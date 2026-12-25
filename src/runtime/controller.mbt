@@ -848,7 +848,20 @@ pub async fn ActionWriteContext::read_external_blob(
   self : ActionWriteContext,
   descriptor : @storage.ExternalBlobDescriptor,
 ) -> Bytes raise @storage.ExternalBlobReadError {
-  read_noted_blob(self.storage, descriptor, self.touched_secret_values)
+  read_noted_blob(
+    self.storage,
+    (sql, params) => {
+      self.read(async fn(tx) raise RuntimeError {
+        tx.query(sql, params) catch {
+          err => raise RuntimeError::Driver(err)
+        }
+      }) catch {
+        err => raise as_driver_error(err)
+      }
+    },
+    descriptor,
+    self.touched_secret_values,
+  )
 }
 
 ///|
@@ -1223,7 +1236,7 @@ pub async fn Controller::read_external_blob(
   self : Controller,
   descriptor : @storage.ExternalBlobDescriptor,
 ) -> Bytes raise @storage.ExternalBlobReadError {
-  self.storage.read_external_blob(descriptor)
+  self.storage.read_external_blob(self.driver, descriptor)
 }
 
 ///|
@@ -3161,10 +3174,28 @@ fn Controller::serialize_payload_json(
     if !secrets.items.contains(name) &&
       self.payload_item_kept(name, value, secrets) is Some(value) {
       refuse_item_with_half_pair(interaction_name, name, value)
+      self.refuse_blob_in_item(interaction_name, name, value)
       obj.set(name, sql_value_to_json(value))
     }
   }
   @text.json_text(Json::object(obj))
+}
+
+///|
+/// Refuses an item that is not declared `ExternalBlobRef` and refers to an external content.
+fn Controller::refuse_blob_in_item(
+  self : Controller,
+  interaction_name : String,
+  item : String,
+  value : @driver.SqlValue,
+) -> Unit raise RuntimeError {
+  self.storage.refuse_external_blob_reference(
+    @kernel.Cap::mint(),
+    "\{interaction_name}.\{item}",
+    value,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
 }
 
 ///|
@@ -3194,8 +3225,8 @@ fn omitted_payload_item() -> Json {
 
 ///|
 /// The payload for telemetry, which is told of what has happened and so cannot
-/// refuse it. It leaves out the same `secrets` as what is stored, and
-/// keeps the same large ones elsewhere.
+/// refuse it. It leaves out the same `secrets` as what is stored. Of an item that is too large to
+/// be stored inline it has the digest and the length: no row would ever refer to its content.
 async fn Controller::telemetry_payload_json(
   self : Controller,
   name : String,
@@ -3209,11 +3240,22 @@ async fn Controller::telemetry_payload_json(
       self.payload_item_kept(item, value, secrets) is Some(value) else {
       continue
     }
-    let json = self.payload_item_json(
+    let json = payload_item_json(
       name,
       item,
       value,
       blob_thresholds.get(item),
+      refer=_ => (),
+      refuse=_ => (),
+      keep=content => {
+        Json::object(
+          Map([
+            ("__axiom_payload_large__", Json::boolean(true)),
+            ("sha256", Json::string(@storage.sha256_bytes_hex(content))),
+            ("byte_length", Json::number(content.length().to_double())),
+          ]),
+        )
+      },
     ) catch {
       _ => omitted_payload_item()
     }
@@ -3229,7 +3271,7 @@ async fn Controller::telemetry_payload_json(
 }
 
 ///|
-/// `Controller::telemetry_payload_json` for an interaction.
+/// `telemetry_payload_json` for an interaction.
 async fn Controller::interaction_telemetry_payload_json(
   self : Controller,
   interaction : @core.Interaction,
@@ -3245,7 +3287,7 @@ async fn Controller::interaction_telemetry_payload_json(
 }
 
 ///|
-/// `Controller::telemetry_payload_json` for an event source, which declares no
+/// `telemetry_payload_json` for an event source, which declares no
 /// item to be kept elsewhere.
 async fn Controller::event_source_telemetry_payload_json(
   self : Controller,
@@ -3321,26 +3363,35 @@ fn payload_blob_thresholds(
 
 ///|
 /// The JSON of one payload item. One that has a threshold and is beyond it goes
-/// to the blob store, and its descriptor stands in its place.
-async fn Controller::payload_item_json(
-  self : Controller,
+/// to `keep`, and what that gives stands in its place; `refer` is told of one that stands for a
+/// content that is kept already. `refuse` is asked of one that has no threshold.
+async fn payload_item_json(
   interaction_name : String,
   item : String,
   value : @driver.SqlValue,
   max_inline_bytes : Int32?,
+  keep~ : async (Bytes) -> Json raise RuntimeError,
+  refer~ : async (@storage.ExternalBlobDescriptor) -> Unit raise RuntimeError,
+  refuse~ : (@driver.SqlValue) -> Unit raise RuntimeError,
 ) -> Json raise RuntimeError {
   refuse_item_with_half_pair(interaction_name, item, value)
   guard max_inline_bytes is Some(max_inline_bytes) else {
+    refuse(value)
     return sql_value_to_json(value)
   }
-  let json = match value {
-    @driver.SqlValue::Null => return Json::null()
-    @driver.SqlValue::Text(s) =>
-      match @storage.ExternalBlobDescriptor::parse(s) {
-        Some(desc) => return desc.to_json()
-        None => sql_value_to_json(value)
-      }
-    _ => sql_value_to_json(value)
+  let referred_to = @storage.external_blob_reference(
+    "\{interaction_name}.\{item}",
+    value,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  if referred_to is Some(descriptor) {
+    refer(descriptor)
+    return descriptor.to_json()
+  }
+  let json = sql_value_to_json(value)
+  if value is Null {
+    return json
   }
   let raw = match value {
     @driver.SqlValue::Text(s) => @storage.utf8_encode_string(s)
@@ -3350,10 +3401,7 @@ async fn Controller::payload_item_json(
   if raw.length() <= max_inline_bytes {
     return json
   }
-  let desc = self.storage.put_external_blob(@kernel.Cap::mint(), raw) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  desc.to_json()
+  keep(raw)
 }
 
 ///|
@@ -3365,6 +3413,7 @@ async fn Controller::payload_item_json(
 /// replacing them with canonical `ExternalBlobDescriptor` JSON objects.
 async fn Controller::serialize_interaction_payload_json(
   self : Controller,
+  tx : &@driver.TransactionConn,
   interaction : @core.Interaction,
   plan_opt : @core.InteractionExecutionPlan?,
   payload : InteractionFields,
@@ -3375,11 +3424,31 @@ async fn Controller::serialize_interaction_payload_json(
   for item, value in payload {
     if !secrets.items.contains(item) &&
       self.payload_item_kept(item, value, secrets) is Some(value) {
-      let json = self.payload_item_json(
+      let json = payload_item_json(
         interaction.name,
         item,
         value,
         thresholds.get(item),
+        refer=async fn(descriptor) raise RuntimeError {
+          self.storage.refer_to_external_blob_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            descriptor,
+          ) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+        },
+        refuse=value => self.refuse_blob_in_item(interaction.name, item, value),
+        keep=async fn(content) raise RuntimeError {
+          let kept = self.storage.keep_external_blob_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            content,
+          ) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+          kept.to_json()
+        },
       )
       obj.set(item, json)
     }
@@ -3644,7 +3713,8 @@ priv struct DispatchAttemptOutput {
   outcome : DispatchOutcome?
   after_dispatch_context : Map[String, Json]
   persisted_payload_json : String?
-  blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
+  /// As for `Controller::tell_committed`.
+  also_let_go : Array[String]
 }
 
 ///|
@@ -3867,12 +3937,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       outcome: Some(DispatchOutcome::Replayed),
       after_dispatch_context: replayed.after_dispatch_context,
       persisted_payload_json: None,
-      blobs_to_delete: [],
+      also_let_go: [],
     }
   }
 
   let (ev_id, persisted_payload_json) : (String, String?) = if persist_event {
     let payload_json = self.serialize_interaction_payload_json(
+      tx,
       interaction,
       plan_opt,
       ctx.payload,
@@ -4019,8 +4090,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     }
     None => ()
   }
-  let attempt_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
-  let seen_blob_uris : Map[String, Bool] = Map([])
+  let also_let_go : Array[String] = []
   if scheduled_erasures.length() > 0 {
     let skip_ev : (String, String)? = if ev_id.length() > 0 {
       Some((interaction.event_entity_name, ev_id))
@@ -4035,7 +4105,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     })
     for req in scheduled_erasures {
       let erase_events : Array[@storage.RecordMutationEvent] = []
-      let (_rep, erase_blobs) = {
+      let (_rep, erased_let_go) = {
         // Also when the erasure fails half way
         defer events.append(erase_events)
         self.erase_subject_in_tx(
@@ -4053,12 +4123,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           left_running~,
         )
       }
-      for desc in erase_blobs {
-        if !seen_blob_uris.contains(desc.uri) {
-          seen_blob_uris.set(desc.uri, true)
-          attempt_blobs_to_delete.push(desc)
-        }
-      }
+      also_let_go.append(@storage.external_blobs_let_go(erase_events))
+      also_let_go.append(erased_let_go)
     }
   }
 
@@ -4203,7 +4269,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     outcome,
     after_dispatch_context: clean_after_dispatch_context,
     persisted_payload_json,
-    blobs_to_delete: attempt_blobs_to_delete,
+    also_let_go,
   }
 }
 
@@ -4616,11 +4682,7 @@ async fn Controller::dispatch_claimed(
         })
       }
 
-      let earlier_failures = self.delete_blobs_of_committed(
-        attempt_out.blobs_to_delete,
-        secret_values~,
-      )
-
+      let earlier_failures : Array[PostCommitPhaseFailure] = []
       let redacted_ctx = self.redact_interaction_context_secrets(
         ctx, secret_keys, payload_secrets,
       )
@@ -4659,6 +4721,7 @@ async fn Controller::dispatch_claimed(
         event_id,
         events,
         after_dispatch_context,
+        also_let_go=attempt_out.also_let_go,
         earlier_failures~,
         secret_keys~,
         secret_values~,

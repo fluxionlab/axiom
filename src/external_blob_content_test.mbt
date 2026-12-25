@@ -3,25 +3,16 @@
 priv struct EbcStore {
   held : Map[String, Bytes]
   mut read_as : (Bytes) -> Bytes
-  mut described_as : (@storage.ExternalBlobDescriptor) -> @storage.ExternalBlobDescriptor
 }
 
 ///|
 fn EbcStore::new() -> EbcStore {
-  { held: Map([]), read_as: b => b, described_as: d => d, }
+  { held: Map([]), read_as: b => b, }
 }
 
 ///|
-impl @storage.ExternalBlobStore for EbcStore with fn put(self, data) {
-  let uri = "blobs/" + self.held.length().to_string()
+impl @storage.ExternalBlobStore for EbcStore with fn put(self, uri, data) {
   self.held.set(uri, data)
-  (self.described_as)(
-    @storage.ExternalBlobDescriptor::new(
-      uri~,
-      sha256=@storage.sha256_bytes_hex(data),
-      byte_length=data.length(),
-    ),
-  )
 }
 
 ///|
@@ -144,39 +135,4 @@ async test "external blob: content that is not what the descriptor says is not h
     byte_length=descriptor.byte_length,
   )
   assert_eq(rt.controller.read_external_blob(upper), whole)
-}
-
-///|
-async test "external blob: a descriptor that is not of what was put is not stored" {
-  let described : Array[
-    (
-      String,
-      (@storage.ExternalBlobDescriptor) -> @storage.ExternalBlobDescriptor,
-    ),
-  ] = [
-    ("another digest", d => { ..d, sha256: @core.sha256_hex("another"), }),
-    ("no digest", d => { ..d, sha256: "", }),
-    ("another length", d => { ..d, byte_length: d.byte_length + 1, }),
-    ("no address", d => { ..d, uri: "", }),
-  ]
-  for each in described {
-    let (name, described_as) = each
-    for interaction in ["Text", "Bytes", "Told"] {
-      let store = EbcStore::new()
-      let rt = ebc_runtime(store, @driver.SqliteDriver::open_memory())
-      store.described_as = described_as
-      let refused = try {
-        ignore(rt.dispatch(interaction, ebc_payload()))
-        false
-      } catch {
-        _ => true
-      }
-      if !refused {
-        fail("stored by \{interaction}: \{name}")
-      }
-      assert_eq(rt.controller.find_records("Doc").length(), 0)
-      store.described_as = d => d
-      ignore(rt.dispatch(interaction, ebc_payload()))
-    }
-  }
 }

@@ -865,25 +865,8 @@ async fn find_catalog_superset_violations(
   let violations : Array[SchemaSupersetViolation] = []
   let pg_type_cache : Map[String, String] = Map([])
 
-  // 1. Verify framework-internal tables required by ERStorage, Controller & declared v2 ports
-  let required_internal_tables : Array[String] = [
-    @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
-  ]
-  if declared_manifest.outboxes.length() > 0 ||
-    declared_manifest.external_processes.length() > 0 {
-    required_internal_tables.push(@async_computations.outbox_table_name)
-  }
-  if declared_manifest.scheduled_triggers.length() > 0 ||
-    declared_manifest.external_processes.length() > 0 {
-    required_internal_tables.push(
-      @async_computations.scheduled_trigger_table_name,
-    )
-  }
-  for internal_tbl in required_internal_tables {
-    if !catalog.tables.contains(internal_tbl) {
-      violations.push(SchemaSupersetViolation::missing_table(internal_tbl, []))
-    }
-  }
+  // 1. Verify the tables of the framework
+  violations.append(framework_table_violations(storage, driver))
 
   // 2. Verify all declared physical tables, columns, and column types
   for tbl in declared_manifest.storage.tables {
@@ -1075,21 +1058,15 @@ async fn MigrationEngine::run_create_baseline(
 }
 
 ///|
-async fn ensure_v2_port_system_tables(
-  schema : @core.Schema,
-  schema_dialect : @storage.SchemaDialect,
+/// Makes the tables of the framework that the model of `storage` needs and no engine has made: those
+/// of its queues.
+async fn ensure_framework_tables(
+  storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
-  if schema_needs_outbox_table(schema) {
-    for sql in @async_computations.compile_outbox_ddl(schema_dialect) {
-      let _ = driver.execute(sql, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-    }
-  }
-  if schema_needs_scheduled_trigger_table(schema) {
-    for sql in @async_computations.compile_scheduled_trigger_ddl(schema_dialect) {
-      let _ = driver.execute(sql, []) catch {
+  for table in framework_tables_of(storage) {
+    for sql in table.statements {
+      ignore(driver.execute(sql, [])) catch {
         err => raise MigrationError::Driver(err)
       }
     }
@@ -1149,11 +1126,7 @@ async fn MigrationEngine::run_install(
           "). Fix the underlying error and re-run setup with install=true (do not switch to attach mode).",
       )
   }
-  ensure_v2_port_system_tables(
-    controller.schema,
-    controller.storage(@kernel.Cap::mint()).schema_dialect,
-    driver,
-  )
+  ensure_framework_tables(controller.storage(@kernel.Cap::mint()), driver)
   // `IF NOT EXISTS` takes whatever has the name for the index.
   require_relation_rules_kept(
     controller.storage(@kernel.Cap::mint()),
@@ -1310,7 +1283,7 @@ async fn accept_database(
   }
   if mode is Exact {
     require_relation_rules_kept(storage, driver, declared)
-    require_text_collation(storage, driver, declared.model_hash)
+    require_what_is_not_in_the_manifest(storage, driver, declared.model_hash)
     return Some((mode, stored.model_hash))
   }
   let violations = if acceptance.require_schema_superset {
@@ -1328,6 +1301,7 @@ async fn accept_database(
     let catalog = introspect_database_catalog(driver)
     find_constraint_reconciliation_violations(storage, catalog)
     ..append(relation_index_violations(storage, catalog))
+    ..append(framework_table_violations(storage, driver))
     ..append(text_collation_violations(storage, catalog))
   }
   refuse_violations(violations, declared.model_hash, stored.model_hash, mode)
@@ -1484,7 +1458,7 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup
   _mode,
 ) {
   if self.last_mode is None {
-    ensure_v2_port_system_tables(schema, storage.schema_dialect, driver) catch {
+    ensure_framework_tables(storage, driver) catch {
       err => raise self.refused(err)
     }
     let declared = build_migration_manifest(

@@ -13,8 +13,7 @@
 //   `fact_rows_erased`;
 // - the in-flight event row of a same-transaction tail erasure is kept.
 //
-// The blob store is content-addressed, so every row offloads distinct bytes:
-// rows sharing a payload would share one blob and hide a leftover.
+// Every row offloads distinct bytes, so that a leftover says which row it was of.
 
 ///|
 fn iee_text(s : String) -> @driver.SqlValue {

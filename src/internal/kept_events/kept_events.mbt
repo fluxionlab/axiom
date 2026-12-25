@@ -34,6 +34,12 @@ pub fn KeptEvents::is_empty(self : KeptEvents) -> Bool {
 }
 
 ///|
+/// The contents outside the database that rows have come to refer to by the events.
+pub fn KeptEvents::external_blobs(self : KeptEvents) -> Array[String] {
+  @storage.external_blobs_referred_to(self.events)
+}
+
+///|
 pub fn KeptEvents::iter(self : KeptEvents) -> Iter[KeptEvent] {
   self.events.iter().map(event => { event, })
 }

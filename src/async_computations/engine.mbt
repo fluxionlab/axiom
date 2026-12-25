@@ -564,6 +564,10 @@ async fn insert_pending_task_in_tx(
     )
   }
   let args_text = @text.json_text(args)
+  refuse_blob_uri_not_found(
+    "the arguments of a task of '\{computation}'",
+    args_text,
+  )
   match entry.def.target {
     @runtime.ComputationTarget::Property(..)
     | @runtime.ComputationTarget::Properties(..) => {
@@ -748,11 +752,15 @@ impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup(
     admit_for_hook(entry, hook.declared)
   }
   for entry in self.entries {
-    setup_async_task_table(
-      storage.schema_dialect,
+    execute_managed_ddl(
       driver,
-      entry.def.target,
-      entry.task_table_name,
+      async_task_setup_statements(
+        storage.schema_dialect,
+        entry.def.target,
+        entry.task_table_name,
+      ) catch {
+        err => raise @runtime.RuntimeError::Storage(err)
+      },
     )
   }
 }
@@ -989,6 +997,13 @@ pub async fn AsyncComputationEngine::complete_task_as_worker(
       ),
     )
   }
+  let result = @text.json_text(result)
+  @storage.refuse_blob_uri_written_otherwise(
+    "the result of a task of '\{computation_id}'",
+    result,
+  ) catch {
+    err => raise AsyncError::Storage(err)
+  }
   let d = driver.dialect()
   let sql = "UPDATE " +
     d.quote_identifier(entry.task_table_name) +
@@ -1009,7 +1024,7 @@ pub async fn AsyncComputationEngine::complete_task_as_worker(
     " = " +
     d.placeholder(4)
   let res = driver.execute(sql, [
-    @driver.SqlValue::Text(@text.json_text(result)),
+    @driver.SqlValue::Text(result),
     @driver.SqlValue::Text(AsyncTaskStatus::Success.to_db_string()),
     @driver.SqlValue::Int(task_id),
     @driver.SqlValue::Text(AsyncTaskStatus::Pending.to_db_string()),

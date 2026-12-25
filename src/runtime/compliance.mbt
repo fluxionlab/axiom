@@ -30,6 +30,12 @@ pub(all) struct SubjectErasureReport {
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
+  /// How many of the contents outside the database that the erased rows referred to, and no other
+  /// row does, are still to be deleted, as the external store has refused it. What is in a queue is not
+  /// asked. `Controller::maintain_external_blobs` goes on until they are deleted, except for those that
+  /// an earlier version has kept (`is_earlier_blob_uri`): they are counted whoever else
+  /// refers to them, `post_commit_failures` names them, and the application deletes them.
+  external_blobs_left : Int32
   /// The errors of the hooks that were told of the erasure. What the report counts has committed.
   post_commit_failures : Array[PostCommitPhaseFailure]
 }
@@ -477,7 +483,7 @@ fn sanitize_runtime_error_with_keys(
       RuntimeError::ConcurrencyConflict(
         kind~,
         entity=whole(entity),
-        record_id=whole(record_id),
+        record_id=s(record_id),
         detail=s(detail),
       )
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -491,7 +497,7 @@ fn sanitize_runtime_error_with_keys(
       last_error~,
     ) =>
       RuntimeError::TransactionRetryExhausted(
-        operation=whole(operation),
+        operation=s(operation),
         attempts~,
         isolation~,
         last_error=s(last_error),
@@ -527,7 +533,7 @@ fn sanitize_runtime_error_with_keys(
     ) =>
       RuntimeError::BusinessTransactionBoundary(
         code~,
-        business_transaction_name=business_transaction_name.map(whole),
+        business_transaction_name=business_transaction_name.map(s),
         message=s(message),
       )
     RuntimeError::InsufficientIsolation(
@@ -540,7 +546,7 @@ fn sanitize_runtime_error_with_keys(
         interaction=whole(interaction),
         required~,
         actual~,
-        business_transaction_name=whole(business_transaction_name),
+        business_transaction_name=s(business_transaction_name),
       )
     RuntimeError::PostCommitRerun(
       code~,
@@ -551,14 +557,14 @@ fn sanitize_runtime_error_with_keys(
     ) =>
       RuntimeError::PostCommitRerun(
         code~,
-        record_name=record_name.map(whole),
-        record_id=record_id.map(whole),
-        business_transaction_name=business_transaction_name.map(whole),
+        record_name=record_name.map(s),
+        record_id=record_id.map(s),
+        business_transaction_name=business_transaction_name.map(s),
         message=s(message),
       )
     RuntimeError::AfterCommitFailed(operation~, failures~) =>
       RuntimeError::AfterCommitFailed(
-        operation=whole(operation),
+        operation=s(operation),
         failures=told(failures),
       )
     RuntimeError::RetentionIncomplete(report~, error~) =>
@@ -1178,7 +1184,8 @@ fn auto_erase_mode_to_pii_erasure_mode(
 ///   and `run_before_commit=false` so all erasure mutations merge into the dispatch's single
 ///   `before_commit` hook invocation.
 /// `fact_events` is an empty array the caller gives: whether the erasure ends well or not, it
-/// then holds the mutations the erasure made.
+/// then holds the mutations the erasure made. Beside the report it gives the contents outside the
+/// database that rows have let go of whose deletion is not in there.
 async fn Controller::erase_subject_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -1193,7 +1200,7 @@ async fn Controller::erase_subject_in_tx(
   run_before_commit~ : Bool = true,
   force_full_old_record~ : Bool = false,
   left_running~ : Ref[Bool] = Ref(false),
-) -> (SubjectErasureReport, Array[@storage.ExternalBlobDescriptor]) raise RuntimeError {
+) -> (SubjectErasureReport, Array[String]) raise RuntimeError {
   if subject_kind.trim().length() == 0 {
     raise RuntimeError::InvalidPayload(
       interaction="erase_subject",
@@ -1708,6 +1715,8 @@ async fn Controller::erase_subject_in_tx(
   // - mutation events: propagated like any fact mutation, except the deletion of
   //   a `_InteractionEvent_` row that matched no `@pii` column.
   let mut interaction_events_erased = 0
+  // Of the rows whose deletion is not in `fact_events`
+  let also_let_go : Array[String] = []
   for ename in erasure_entities {
     let blob_cols = self.storage
       .table_map(@kernel.Cap::mint())
@@ -1790,6 +1799,8 @@ async fn Controller::erase_subject_in_tx(
       }
     }
 
+    also_let_go.append(@storage.external_blobs_let_go(internal_events))
+
     // An entity reports a `records` entry when it declares `@pii` columns for
     // this subject kind.
     if entity_bucket_keys.contains(ename) {
@@ -1826,6 +1837,14 @@ async fn Controller::erase_subject_in_tx(
     )
   }
   let derived_mutations_propagated = fact_events.length() - before_prop_len
+
+  self.storage.note_external_blobs_erased_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    [..@storage.external_blobs_let_go(fact_events), ..also_let_go],
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
 
   // Phase D: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
   let idem_tokens : Array[String] = [subject_id]
@@ -1891,7 +1910,7 @@ async fn Controller::erase_subject_in_tx(
     subject_id~,
     mode~,
     before_snapshots~,
-    external_blobs=blobs_to_delete.copy(),
+    external_blobs=blobs_to_delete,
   )
   let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
     @kernel.Cap::mint(),
@@ -1913,9 +1932,10 @@ async fn Controller::erase_subject_in_tx(
     interaction_events_erased,
     idempotency_rows_erased,
     hook_rows_erased,
+    external_blobs_left: 0,
     post_commit_failures: [],
   }
-  (rep, blobs_to_delete)
+  (rep, also_let_go)
 }
 
 ///|
@@ -1951,7 +1971,7 @@ pub async fn Controller::erase_subject(
     options~,
     async fn(tx, _attempt_iso, _attempt_num, records) {
       let events = records.events
-      let (rep, blobs) = self.erase_subject_in_tx(
+      let (rep, also_let_go) = self.erase_subject_in_tx(
         tx,
         sched,
         now_ms,
@@ -1963,13 +1983,24 @@ pub async fn Controller::erase_subject(
         skip_idempotency_key=None,
         run_before_commit=true,
       )
-      (rep, @kept_events.KeptEvents::new(events), blobs)
+      let let_go = [..@storage.external_blobs_let_go(events), ..also_let_go]
+      (rep, @kept_events.KeptEvents::new(events), let_go)
     },
   )
   .then(async fn(done) noraise {
-    let ((report, events, blobs), _, _) = done
-    let failures = self.delete_blobs_of_committed(blobs)
-    failures.append(self.tell_committed("erase_subject", events))
-    { ..report, post_commit_failures: failures, }
+    let ((report, events, let_go), _, _) = done
+    let failures = self.tell_committed(
+      "erase_subject",
+      events,
+      also_let_go=let_go,
+    )
+    let left = self.storage.count_blobs_let_go(
+      @kernel.Cap::mint(),
+      self.driver,
+      let_go,
+    ) catch {
+      _ => let_go.length()
+    }
+    { ..report, external_blobs_left: left, post_commit_failures: failures, }
   })
 }

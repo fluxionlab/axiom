@@ -1710,7 +1710,20 @@ pub async fn ComputationContext::read_external_blob(
   self : ComputationContext,
   descriptor : @storage.ExternalBlobDescriptor,
 ) -> Bytes raise @storage.ExternalBlobReadError {
-  read_noted_blob(self.storage, descriptor, self.read_secrets)
+  read_noted_blob(
+    self.storage,
+    (sql, params) => {
+      self.read(async fn(tx) raise RuntimeError {
+        tx.query(sql, params) catch {
+          err => raise RuntimeError::Driver(err)
+        }
+      }) catch {
+        err => raise as_driver_error(err)
+      }
+    },
+    descriptor,
+    self.read_secrets,
+  )
 }
 
 ///|
@@ -2529,6 +2542,11 @@ pub fn ComputationRegistry::resolve_schema_handles(
 ///   `register_async_hook` included, exactly one does: with none, whatever writes is refused before
 ///   it writes (`HandlersMissing`, `HandlerKind::AsyncDefinition`), with several the computation
 ///   fails with `DuplicateComputation`.
+/// - `external_blobs_in_use`: which of the given URIs of contents kept outside the database something
+///   that the hook has still to do refers to. They are not deleted yet, although no row refers to
+///   them any more, and it is asked again later. A queue in a table of the database is better noted
+///   there (`@storage.external_blob_queue_statements`), as those of the framework are: it is then
+///   found by a process without the hook too. A hook that hands on to another one hands this on too.
 /// - `on_registered`: tells the hook the schema of the controller it now runs for,
 ///   as part of `Controller::register_hook`. The other methods do not say which
 ///   controller they run for, and not every controller is set up by its process.
@@ -2564,6 +2582,9 @@ pub(open) trait RuntimeHook {
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+  async fn external_blobs_in_use(Self, &@driver.TransactionConn, Array[String]) -> Array[
+    String,
+  ] raise RuntimeError = _
 }
 
 ///|
@@ -2610,6 +2631,9 @@ priv struct RegisteredHook {
   keeps_tasks_of : (ComputationTarget) -> Bool
   on_rollback : (Int64) -> Unit
   requires_full_old_record : (String) -> Bool
+  external_blobs_in_use : async (&@driver.TransactionConn, Array[String]) -> Array[
+    String,
+  ] raise RuntimeError
   /// An engine of the kernel, given to `Controller::register_engine_hook`. A hook cannot say so
   /// itself: one of the application that hands on to an engine would say it too.
   of_kernel : Bool
@@ -2639,6 +2663,7 @@ fn RegisteredHook::new(
     keeps_tasks_of: target => hook.keeps_tasks_of(target),
     on_rollback: tx_id => hook.on_rollback(tx_id),
     requires_full_old_record: name => hook.requires_full_old_record(name),
+    external_blobs_in_use: (tx, uris) => hook.external_blobs_in_use(tx, uris),
     of_kernel,
   }
 }
@@ -2694,6 +2719,11 @@ impl RuntimeHook with fn on_registered(_self, _schema) {
 
 ///|
 impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events) {
+  []
+}
+
+///|
+impl RuntimeHook with fn external_blobs_in_use(_self, _tx, _uris) {
   []
 }
 

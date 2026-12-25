@@ -29,9 +29,8 @@ fn require_distinct_physical_names(
     for task in collect_schema_async_task_targets(schema) {
       let (target, table) = task
       for
-        sql in compile_migration_async_task_table_ddl(
+        sql in @async_computations.compile_async_task_ddl(
           storage.schema_dialect,
-          storage.dialect,
           target,
           table,
         ) {
@@ -57,7 +56,6 @@ fn require_distinct_physical_names(
       }
     }
   } catch {
-    MigrationError::Storage(_) as err => raise err
     @storage.StorageError::Unsupported(_) as err =>
       raise MigrationError::Storage(err)
     err => raise normalize_migration_error(err, "pre-run")

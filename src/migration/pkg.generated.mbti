@@ -780,6 +780,7 @@ pub(all) struct PropertyManifest {
   backfill_generator : String?
   computed : Bool
   sensitivity_json : @json.Json?
+  external_blob : Bool
 }
 
 #derive(Eq, @debug.Debug)

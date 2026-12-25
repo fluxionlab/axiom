@@ -13,7 +13,11 @@ import {
 }
 
 // Values
+pub fn async_task_setup_statements(@storage.SchemaDialect, @runtime.ComputationTarget, String) -> Array[String] raise @storage.StorageError
+
 pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String
+
+pub fn compile_async_task_ddl(@storage.SchemaDialect, @runtime.ComputationTarget, String) -> Array[String] raise @storage.StorageError
 
 pub fn compile_outbox_ddl(@storage.SchemaDialect) -> Array[String]
 
@@ -21,11 +25,17 @@ pub fn compile_scheduled_trigger_ddl(@storage.SchemaDialect) -> Array[String]
 
 pub async fn drain_due_triggers(@runtime.Controller, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[DrainTriggerOutcome] raise AsyncError
 
+pub fn outbox_setup_statements(@storage.SchemaDialect) -> Array[String]
+
 pub let outbox_table_name : String
 
 pub fn parse_external_process_command(@json.Json) -> ExternalProcessCommand raise AsyncError
 
+pub fn queue_note_statements(@driver.Dialect, String) -> Array[String]
+
 pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
+
+pub fn scheduled_trigger_setup_statements(@storage.SchemaDialect) -> Array[String]
 
 pub let scheduled_trigger_table_name : String
 
@@ -278,6 +288,8 @@ pub(all) struct ManagedWorkerTickReport {
   trigger_outcomes : Array[DrainTriggerOutcome]
   outbox_errors : Array[String]
   trigger_errors : Array[String]
+  external_blobs : @storage.ExternalBlobReport
+  external_blob_errors : Array[String]
 }
 pub fn ManagedWorkerTickReport::empty() -> Self
 

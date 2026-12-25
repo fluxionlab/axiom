@@ -90,6 +90,8 @@ pub(all) struct PropertyManifest {
   backfill_generator : String?
   computed : Bool
   sensitivity_json : Json?
+  /// Whether its contents are kept outside the database (`ExternalBlobRef`)
+  external_blob : Bool
 }
 
 ///|
@@ -1517,6 +1519,7 @@ fn build_property_manifest(
     backfill_generator: prop.backfill_generator,
     computed,
     sensitivity_json: encode_field_sensitivity(prop.sensitivity),
+    external_blob: prop.storage_mode is ExternalBlobRef(_),
   }
 }
 
@@ -2756,6 +2759,9 @@ fn property_manifest_to_json(p : PropertyManifest) -> Json {
     Some(sj) => obj.set("sensitivity", sj)
     None => ()
   }
+  if p.external_blob {
+    obj.set("external_blob", Json::boolean(true))
+  }
   Json::object(obj)
 }
 
@@ -3700,6 +3706,8 @@ fn property_manifest_from_json(
     backfill_generator: opt_str(m, "backfill_generator", "PropertyManifest"),
     computed: req_bool(m, "computed", "PropertyManifest"),
     sensitivity_json: opt_json_field(m, "sensitivity"),
+    external_blob: m.contains("external_blob") &&
+    req_bool(m, "external_blob", "PropertyManifest"),
   }
 }
 

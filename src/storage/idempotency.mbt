@@ -42,12 +42,9 @@ pub(all) enum DispatchIdempotencyClaimOutcome {
 }
 
 ///|
-/// Creates the `_DispatchIdempotency_` ledger table if absent with fixed-width
+/// What makes the `_DispatchIdempotency_` ledger table if it is absent, with fixed-width
 /// `PRIMARY KEY ("namespace", "key_hash")`.
-async fn setup_dispatch_idempotency_table(
-  driver : &@driver.DatabaseDriver,
-) -> Unit raise StorageError {
-  let d = driver.dialect()
+fn create_dispatch_idempotency_table_sql(d : @driver.Dialect) -> String {
   let ts_ty = match d {
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
@@ -56,32 +53,29 @@ async fn setup_dispatch_idempotency_table(
   let qhash = d.quote_identifier("key_hash")
   let qkey = d.quote_identifier("idempotency_key")
   let text = text_column_type(d)
-  let sql = "CREATE TABLE IF NOT EXISTS " +
-    d.quote_identifier(dispatch_idempotency_table_name) +
-    " (" +
-    qns +
-    " \{text} NOT NULL, " +
-    qhash +
-    " \{text} NOT NULL, " +
-    qkey +
-    " \{text} NOT NULL, " +
-    d.quote_identifier("state") +
-    " \{text} NOT NULL, " +
-    d.quote_identifier("result_json") +
-    " \{text}, " +
-    d.quote_identifier("context_json") +
-    " \{text}, " +
-    d.quote_identifier("created_at") +
-    " " +
-    ts_ty +
-    " NOT NULL, PRIMARY KEY (" +
-    qns +
-    ", " +
-    qhash +
-    "))"
-  let _ = driver.execute(sql, []) catch {
-    err => raise StorageError::Driver(err)
-  }
+  "CREATE TABLE IF NOT EXISTS " +
+  d.quote_identifier(dispatch_idempotency_table_name) +
+  " (" +
+  qns +
+  " \{text} NOT NULL, " +
+  qhash +
+  " \{text} NOT NULL, " +
+  qkey +
+  " \{text} NOT NULL, " +
+  d.quote_identifier("state") +
+  " \{text} NOT NULL, " +
+  d.quote_identifier("result_json") +
+  " \{text}, " +
+  d.quote_identifier("context_json") +
+  " \{text}, " +
+  d.quote_identifier("created_at") +
+  " " +
+  ts_ty +
+  " NOT NULL, PRIMARY KEY (" +
+  qns +
+  ", " +
+  qhash +
+  "))"
 }
 
 ///|

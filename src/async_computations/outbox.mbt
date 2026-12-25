@@ -184,6 +184,9 @@ fn outbox_sql_value_to_json(val : @driver.SqlValue) -> Json {
     @driver.SqlValue::Decimal(d) => Json::string(d.to_string())
     @driver.SqlValue::Text(s) => Json::string(s)
     @driver.SqlValue::Bool(b) => Json::boolean(b)
+    // What stands for a content outside the database is a text in any column, and is found as one.
+    @driver.SqlValue::Bytes(b) if @storage.external_blob_reference_text(b)
+      is Some(text) => Json::string(text)
     @driver.SqlValue::Bytes(b) => {
       let arr : Array[Json] = []
       for i = 0; i < b.length(); i = i + 1 {
@@ -1395,6 +1398,9 @@ async fn insert_outbox_entry_in_tx(
   lease_timeout_ms~ : Int64,
   now_ms~ : Int64,
 ) -> Unit raise @runtime.RuntimeError {
+  for text in [payload_json, old_record_json.unwrap_or("")] {
+    refuse_blob_uri_not_found("an entry of the outbox '\{spec_name}'", text)
+  }
   let d = tx.dialect()
   let qtable = d.quote_identifier(outbox_table_name)
   let sql = "INSERT INTO " +

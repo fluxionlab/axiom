@@ -129,7 +129,7 @@ async fn verify_controller_external_blob_read(
 
   // The storage handle a setup hook received reads the same payload.
   assert_eq(hook.kept.length(), 1)
-  assert_eq(hook.kept[0].read_external_blob(desc), read)
+  assert_eq(hook.kept[0].read_external_blob(driver, desc), read)
 
   // A URI the store does not hold raises the typed NotFound error.
   let absent = @storage.ExternalBlobDescriptor::new(

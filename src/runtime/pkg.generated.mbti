@@ -476,6 +476,7 @@ pub fn Controller::last_routed_candidate_count(Self) -> Int32
 pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, user_id? : String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
+pub async fn Controller::maintain_external_blobs(Self, now_ms? : Int64?, batch_size? : Int32) -> @storage.ExternalBlobReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, @kernel.Cap, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
 pub async fn Controller::notify_after_commit(Self, String, @kept_events.KeptEvents) -> Array[PostCommitPhaseFailure] noraise
 pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
@@ -932,6 +933,7 @@ pub(all) struct SubjectErasureReport {
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
+  external_blobs_left : Int32
   post_commit_failures : Array[PostCommitPhaseFailure]
 }
 
@@ -1073,6 +1075,7 @@ pub(open) trait RuntimeHook {
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+  async fn external_blobs_in_use(Self, &@driver.TransactionConn, Array[String]) -> Array[String] raise RuntimeError = _
 }
 
 pub(open) trait SetupAcceptanceHook {

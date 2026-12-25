@@ -142,6 +142,10 @@ fn Controller::can_use_direct_window_cap_delete(
   if has_view_dep {
     return false
   }
+  // The contents outside that the rows refer to have to be noted.
+  if self.storage.may_refer_to_external_blobs(@kernel.Cap::mint(), entity_name) {
+    return false
+  }
   if mapping.has_discriminator || mapping.relation_endpoints.length() > 0 {
     return false
   }

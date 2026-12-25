@@ -17,6 +17,8 @@ pub fn all_migration_fault_points() -> Array[@migration.MigrationFaultPoint]
 
 pub fn approve_migration_diff(@migration.MigrationDiff, Array[@migration.MigrationDecision]) -> @migration.MigrationDiff
 
+pub fn async_task_setup_statements(@storage.SchemaDialect, @runtime.ComputationTarget, String) -> Array[String] raise @storage.StorageError
+
 pub fn bool_exp_to_match_exp(@core.BoolExp) -> @storage.MatchExp
 
 pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String
@@ -81,6 +83,8 @@ pub fn encode_record_json(@core.Schema, String, @storage.Record, options? : @sto
 
 pub fn encode_scoped_sequence_key(@core.ScopedSequenceSpec, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
 
+pub fn external_blob_queue_statements(@driver.Dialect, String, ArrayView[String], finished~ : ArrayView[String]) -> Array[String]
+
 pub let external_blob_ref_marker_key : String
 
 pub let external_blob_uri_prefix : String
@@ -94,6 +98,8 @@ pub let hard_deletion_property_name : String
 pub let interaction_event_entity_name : String
 
 pub async fn introspect_database_catalog(&@driver.DatabaseDriver) -> @migration.DatabaseCatalog raise @migration.MigrationError
+
+pub fn is_earlier_blob_uri(String) -> Bool
 
 pub fn is_index_method_supported(@driver.Dialect, @core.IndexMethod) -> Bool
 
@@ -145,11 +151,15 @@ pub fn new_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.
 
 pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> ManagedRuntime
 
+pub fn outbox_setup_statements(@storage.SchemaDialect) -> Array[String]
+
 pub let outbox_table_name : String
 
 pub fn parse_external_process_command(@json.Json) -> @async_computations.ExternalProcessCommand raise @async_computations.AsyncError
 
 pub let postgres_id_sequence_name : String
+
+pub fn queue_note_statements(@driver.Dialect, String) -> Array[String]
 
 pub async fn[R : @runtime.RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
 
@@ -180,6 +190,8 @@ pub fn sanitize_secret_text(String, Array[String]) -> String
 pub fn sanitize_storage_error(@storage.StorageError, Array[String]) -> @storage.StorageError
 
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
+
+pub fn scheduled_trigger_setup_statements(@storage.SchemaDialect) -> Array[String]
 
 pub let scheduled_trigger_table_name : String
 
@@ -562,7 +574,11 @@ pub using @core {type ExternalBlobColumn}
 
 pub using @storage {type ExternalBlobDescriptor}
 
+pub using @storage {type ExternalBlobFailure}
+
 pub using @storage {type ExternalBlobReadError}
+
+pub using @storage {type ExternalBlobReport}
 
 pub using @async_computations {type ExternalProcessCommand}
 

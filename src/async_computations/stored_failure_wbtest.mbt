@@ -39,6 +39,16 @@ fn stf_of_storage(err : @storage.StorageError) -> String {
 }
 
 ///|
+/// What a handler gets that reads a large object which has been deleted, or is not what it was.
+fn stf_of_blob_read(err : @storage.ExternalBlobReadError) -> String {
+  match err {
+    NotFound(..) => "ExternalBlobNotFound"
+    Store(err) => stf_of_storage(err)
+    ContentMismatch(..) => "ExternalBlobContentMismatch"
+  }
+}
+
+///|
 fn stf_of_runtime(err : @runtime.RuntimeError) -> String {
   match err {
     UnknownInteraction(_) => "UnknownInteraction"
@@ -131,6 +141,20 @@ let stf_storage_errors : Array[@storage.StorageError] = [
   InvalidRecord("m"),
   InvalidQuery("m"),
   Unsupported("m"),
+]
+
+///|
+let stf_blob_read_errors : Array[@storage.ExternalBlobReadError] = [
+  NotFound(uri="u"),
+  ContentMismatch(
+    descriptor=@storage.ExternalBlobDescriptor::new(
+      uri="u",
+      sha256="s",
+      byte_length=1,
+    ),
+    actual_sha256="t",
+    actual_byte_length=1,
+  ),
 ]
 
 ///|
@@ -238,6 +262,10 @@ test "a stored failure says which error of the framework it was" {
   for err in stf_storage_errors {
     told(err, stf_of_storage(err))
     told(@runtime.RuntimeError::Storage(err), stf_of_storage(err))
+    told(@storage.ExternalBlobReadError::Store(err), stf_of_storage(err))
+  }
+  for err in stf_blob_read_errors {
+    told(err, stf_of_blob_read(err))
   }
   for err in stf_runtime_errors {
     told(err, stf_of_runtime(err))
