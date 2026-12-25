@@ -32,6 +32,7 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
     alone: true,
     after: [],
     changed: Map([]),
+    looks: [],
     spent: false,
     under_way: false,
   }

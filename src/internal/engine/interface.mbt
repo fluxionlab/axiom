@@ -98,12 +98,21 @@ fn steps_of(program : @plan.Program) -> Array[@plan.StepPlan] {
 
 ///|
 /// Test support, and only that: the same application, the same database and connections, with
-/// somebody standing beside it. Each dispatch that is to be told apart gets one of its own.
+/// somebody standing beside it. Each dispatch that is to be told apart gets one of its own. `new_id`
+/// gives the ids of the rows it makes, so that they are the same however two of them meet.
 pub fn Engine::probed(
   self : Engine,
   probe : @run.Probe,
+  new_id? : () -> String,
 ) -> Engine raise @run.Stop {
-  { ..self, env: self.env.probed(probe), }
+  let env = self.env.probed(probe)
+  {
+    ..self,
+    env: match new_id {
+      Some(new_id) => env.numbered(new_id)
+      None => env
+    },
+  }
 }
 
 ///|
@@ -114,7 +123,25 @@ pub async fn ask(
   query : @plan.QueryPlan,
   args : @plan.Cells,
 ) -> @read.Page raise @run.Stop {
-  raise Broken("not written yet")
+  if run.spent {
+    raise Broken(
+      "a dispatch in this transaction was refused or broke, and nothing more is done in it",
+    )
+  }
+  if run.under_way {
+    raise Broken("a query is asked while a dispatch is under way")
+  }
+  let engine = run.engine
+  let (page, looks) = @read.ask_in(
+    run.held.tx(),
+    engine.env,
+    engine.tables,
+    by,
+    query,
+    args,
+  )
+  run.looks.append(looks)
+  page
 }
 
 ///|
@@ -142,7 +169,7 @@ pub async fn seed(
       work.insert(
         row.entity,
         cells,
-        { rule: "seed", arm: 0, node: 0, },
+        { rule: "seed", node: 0, step: 0, branch: Decided, effect: 0, },
         id=row.id,
       ),
     )

@@ -120,8 +120,9 @@ fn Work::new(
     swept: [],
     versions: [],
     first_steps: [],
-    turns: 0,
     deep: 0,
+    ledger: Ledger::new(),
+    handed_over: None,
   }
 }
 
@@ -253,14 +254,16 @@ async fn asked(
       )
     }
   }
-  for need in ask.needs {
-    work.needs(need, start, interaction)
-  }
-  work.queue.push({ node: 0, kind: Start, row: None, cells, })
-  if ask.decides {
-    work.decide(ask, cells)
-  }
-  work.rules_from_start(ask.steps)
+  work.through(work => {
+    for need in ask.needs {
+      work.needs(need, start, interaction)
+    }
+    work.starts(None, cells)
+    if ask.decides {
+      work.decide(ask, cells)
+    }
+    work.rules_from_start(ask.steps)
+  })
   let personal = work.personal_of(ask, cells)
   let payload : @plan.Cells = Map([])
   for item in ask.items {
@@ -279,13 +282,25 @@ async fn asked(
 }
 
 ///|
+/// What it all starts from is the first to cause rules.
+fn Work::starts(self : Work, row : @plan.RowKey?, cells : @plan.Cells) -> Unit {
+  self.queue.push({ node: 0, kind: Start, row, cells, causes: [], path: [], })
+}
+
+///|
 /// The rules of the payload, the answer or the timer itself, then those of all that was handed over.
 async fn Work::rules_from_start(
   self : Work,
   steps : Array[@plan.StepPlan],
 ) -> Unit {
   self.first_steps = steps
+  self.decided_rows_count()
+  self.ledger.totals.clear()
+  self.ledger.lines.clear()
   self.follow(0)
+  if self.dry is None && !self.once_more() {
+    self.order_matters()
+  }
   for one in self.versions {
     guard one.written else {
       raise @run.Stop::Broken(
@@ -344,8 +359,23 @@ async fn Work::needs(
   }
   if found is Some(id) {
     let eyes = on(eyes, { row: Row({ entity, id, }), newborn: false, })
-    guard self.ask(() => @eval.holds(need.cond, eyes)) else {
-      raise @run.Stop::Refused(need.or_refuse, at~, about=None)
+    let ledger = self.ledger
+    let gone_by = []
+    ledger.basing = Some(gone_by)
+    let yes = {
+      defer {
+        ledger.basing = None
+      }
+      self.ask(() => @eval.holds(need.cond, eyes))
+    }
+    guard yes else { raise @run.Stop::Refused(need.or_refuse, at~, about=None) }
+    for one in gone_by {
+      ledger.bases.push({
+        at: one.0,
+        value: one.1,
+        why: need.as_read,
+        batch: None,
+      })
     }
   }
 }
@@ -438,13 +468,15 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     }
     run.changed[key.entity] = ()
   }
-  for one in run.engine.post_commit {
-    let (name, f) = one
-    run.after_commit(async fn() {
-      f(told) catch {
-        _ => trouble(run.engine, "post_commit", name)
-      }
-    })
+  if told.changes is [_, ..] {
+    for one in run.engine.post_commit {
+      let (name, f) = one
+      run.after_commit(async fn() {
+        f(told) catch {
+          _ => trouble(run.engine, "post_commit", name)
+        }
+      })
+    }
   }
   { ..outcome, event: Some(self.event), }
 }

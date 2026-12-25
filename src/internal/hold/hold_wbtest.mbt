@@ -185,6 +185,23 @@ async test "postgres: everything is taken in one order, however it was asked" {
     }
     @debug.assert_eq(orders[0], orders[1])
     assert_eq(passed.val, 8)
+    // The doors stand in the order of their numbers, not in that of the rows.
+    let doors = orders[0].filter(s => s.has_prefix("door"))
+    assert_eq(doors.length(), 4)
+    let numbers = (which : String, id : String) => {
+      (small_number("public \{which} A"), small_number(id))
+    }
+    let right = [
+      (numbers("share", "3"), "door A 3"),
+      (numbers("share", "10"), "door A 10"),
+      (numbers("share", "1"), "door A 1"),
+      (numbers("key", "2"), "door A 2"),
+    ]
+    right.sort_by((a, b) => a.0.compare(b.0))
+    assert_eq(doors, right.map(x => x.1))
+    assert_true(
+      right.map(x => x.1) != ["door A 1", "door A 10", "door A 2", "door A 3"],
+    )
     assert_eq(orders[0][0], "key once")
     assert_eq(
       orders[0].map(s => s[:4].to_owned()).join(""),
@@ -357,6 +374,17 @@ async test "postgres: two rows with one door between them" {
     // It is passed alone, though the last of them would have shared it.
     assert_true(got(env, two, wants([(row("A", "r102831"), Share)])) is Err(_))
   })
+  // The same where it is the last one that would share it.
+  beside("one_door_turned", async fn(env, begin) {
+    let one = begin()
+    let two = begin()
+    take(
+      env,
+      one,
+      wants([(row("A", "r102831"), Change), (row("A", "r50007"), Share)]),
+    )
+    assert_true(got(env, two, wants([(row("A", "r50007"), Share)])) is Err(_))
+  })
 }
 
 ///|
@@ -405,10 +433,14 @@ async test "sqlite: nothing is locked, and what would be is written down" {
       keys=["k"],
     )
     wanted.row(row("A", "1"), KeyShare, other)
+    wanted.row(row("B", "1"), KeyShare, some)
+    wanted.row(row("B", "1"), Strong, other)
     take(env, held, wanted)
+    // As strongly as the strongest of those who want it.
     @debug.assert_eq(held.taken(), [
       Key("k", [some]),
       Row(row("A", "1"), Change, [some, other]),
+      Row(row("B", "1"), Strong, [some, other]),
     ])
     assert_true(held.missed(row("B", "gone")))
     // Somebody has put it there since.
