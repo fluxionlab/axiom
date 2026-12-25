@@ -579,16 +579,14 @@ async fn marked_another_way(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "open",
   )
-  // Of somebody else from now on: the rows that are there are his, too.
-  let later = with_("v4", his, "to", size, "moves")
-  assert_eq(opening(driver, later), "open")
-  let later = Tables::new(later, driver.dialect())
-  let of_ = async fn(id : String) {
-    within(driver, tx => rows_of(tx, later, { kind: "Human", id, })).map(r => {
-      r.0.id
-    })
-  }
-  assert_eq((of_("u1"), of_("u2")), ([], ["n1"]))
+  // Whoever was erased before was erased by whose it was then.
+  let told = opening(driver, with_("v4", his, "to", size, "moves"))
+  assert_true(
+    told.contains(
+      "Note.words: is of the Human at by in the database, and is declared to be of the Human at to",
+    ),
+    msg=told,
+  )
 }
 
 ///|
@@ -847,7 +845,7 @@ async test "postgres: names that are the same for long are two" {
 
 ///|
 /// Something received with a name in it that was never done: nobody knows whose it is, and that is
-/// said, until somebody closes it.
+/// said, until somebody closes it. When it is given up it goes at once.
 async fn names_of_nobody(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = opened(driver, club())
   let ends : Array[(String, Conclusion?)] = [
@@ -871,7 +869,7 @@ async fn names_of_nobody(driver : &@driver.DatabaseDriver) -> Unit {
     "done",
   )
   let left = async fn() { within(driver, tx => of_nobody_yet(tx, tables)) }
-  assert_eq(left(), ["r1", "r2", "r3", "r4"])
+  assert_eq(left(), ["r1", "r2", "r4"])
   assert_true(all_text(driver, tables).contains("Annabel"))
   for one in ends {
     within(driver, tx => conclude(tx, tables, one.0, Closed("told"), at=5L))
@@ -1729,6 +1727,27 @@ async fn read_by_another_version(driver : &@driver.DatabaseDriver) -> Unit {
     assert_eq(within(driver, tx => told_otherwise(tx, tables, "r1")), one.1)
     assert_eq(tables.request_otherwise("Pay", shape), one.1)
   }
+  // The row comes into the state once more, under another version: it is as that one means it.
+  let whole = version([("sum", Decimal(12, 0)), ("note", Text(0, 9))])
+  assert_eq(
+    outcome(
+      landed(driver, whole, event("e2"), [], requests=[
+        {
+          process: "Pay",
+          host: key("Post", "p1"),
+          entry: 2,
+          content: { "sum": Int(2L), "note": Text("n") },
+        },
+      ]),
+    ),
+    "done",
+  )
+  let rows = driver.query("SELECT \"shape\" FROM \"_Request_\"", [])
+  guard rows is [row] && row.get_at(0) is Some(Text(anew)) else {
+    fail("no request")
+  }
+  assert_eq(whole.request_otherwise("Pay", anew), [])
+  assert_eq(old.request_otherwise("Pay", anew), ["sum"])
   // A hundred and fifty is not one and a half.
   let new = version([("sum", Decimal(12, 0)), ("note", Text(0, 9))])
   assert_eq(keep_one(new, told("r4", "Pay", "12", 150L)), Other("r1"))
@@ -1742,4 +1761,130 @@ async test "sqlite: what was put down tells what it meant then" {
 ///|
 async test "postgres: what was put down tells what it meant then" {
   on_postgres(read_by_another_version)
+}
+
+///|
+/// A trigger somebody has made may write something else than the kernel has, and nobody would see it.
+async fn a_trigger_of_somebody(driver : &@driver.DatabaseDriver) -> Unit {
+  let program = plain_program("v1", [("Human", [col("nr", Int)])])
+  assert_eq(opening(driver, program), "open")
+  let pg = driver.dialect() is Postgres
+  let run = async fn(sql : String) { ignore(driver.execute(sql, [])) }
+  if pg {
+    run(
+      "CREATE FUNCTION one_more() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN NEW.nr := NEW.nr + 1; RETURN NEW; END'",
+    )
+  }
+  let of_table = async fn(name : String, table : String) {
+    run(
+      if pg {
+        "CREATE TRIGGER \"\{name}\" BEFORE UPDATE ON \"\{table}\" FOR EACH ROW EXECUTE FUNCTION one_more()"
+      } else {
+        "CREATE TRIGGER \"\{name}\" AFTER UPDATE ON \"\{table}\" BEGIN DELETE FROM \"Human\"; END"
+      },
+    )
+  }
+  let gone = async fn(name : String, table : String) {
+    run(
+      if pg {
+        "DROP TRIGGER \"\{name}\" ON \"\{table}\""
+      } else {
+        "DROP TRIGGER \"\{name}\""
+      },
+    )
+  }
+  for table in ["Human", "_Event_"] {
+    of_table("one more", table)
+    let told = opening(driver, program)
+    assert_true(
+      told.has_suffix(
+        "\n\{table}: is in the database, and not declared: TRIGGER \"one more\"",
+      ),
+      msg=told,
+    )
+    gone("one more", table)
+    assert_eq(opening(driver, program), "open")
+  }
+  // One on a table of somebody else's is his own affair.
+  run("CREATE TABLE theirs (nr INTEGER)")
+  of_table("his own", "theirs")
+  assert_eq(opening(driver, program), "open")
+  if pg {
+    run("CREATE RULE no_more AS ON DELETE TO \"Human\" DO INSTEAD NOTHING")
+    assert_true(opening(driver, program).contains("RULE \"no_more\""))
+  }
+}
+
+///|
+async test "sqlite: a trigger that somebody has made is told, and not opened" {
+  on_sqlite(a_trigger_of_somebody)
+}
+
+///|
+async test "postgres: a trigger that somebody has made is told, and not opened" {
+  on_postgres(a_trigger_of_somebody)
+}
+
+///|
+/// With another digest key nothing that came before is known again.
+async fn another_digest_key(driver : &@driver.DatabaseDriver) -> Unit {
+  let opens = async fn(fingerprint : String, keys : Array[(String, Bytes)]) {
+    let program : @plan.Program = {
+      ..plain_program(fingerprint, [("Human", [])]),
+      digest_keys: keys.map(k => k.0),
+    }
+    let env = @run.Env::new(
+      @kernel.Cap::mint(),
+      driver,
+      program,
+      clock=() => 1L,
+      blobs=None,
+      settings=Map([]),
+      digest_keys=Map::from_array(keys),
+      in_test=false,
+    )
+    try
+      Tables::new(program, driver.dialect()).open(env, take_back=false)
+    catch {
+      Broken(why) => why
+      err => raise err
+    } noraise {
+      _ => "open"
+    }
+  }
+  assert_eq(opens("v1", [("phones", b"first-secret")]), "open")
+  assert_eq(opens("v1", [("phones", b"first-secret")]), "open")
+  let before = whole_of(driver)
+  assert_false(before.contains("first-secret"))
+  for version in ["v1", "v2"] {
+    let told = opens(version, [("phones", b"two")])
+    assert_true(
+      told.has_prefix(
+        "not the digest keys the database was worked on with: phones.",
+      ),
+      msg=told,
+    )
+  }
+  assert_eq(whole_of(driver), before)
+  // One more is no other, and one that was taken away for a while is still known.
+  assert_eq(
+    opens("v3", [("phones", b"first-secret"), ("cards", b"two")]),
+    "open",
+  )
+  assert_eq(opens("v4", [("phones", b"first-secret")]), "open")
+  assert_true(
+    opens("v5", [("phones", b"first-secret"), ("cards", b"six")]).contains(
+      ": cards.",
+    ),
+  )
+}
+
+///|
+async test "sqlite: with another digest key it is not opened" {
+  on_sqlite(another_digest_key)
+}
+
+///|
+async test "postgres: with another digest key it is not opened" {
+  on_postgres(another_digest_key)
 }

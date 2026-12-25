@@ -158,6 +158,17 @@ async fn Writer::erase(
   for event, items in items {
     self.forget_once(event.0, event.1, event.2, items)
   }
+  // Not all that came was done and has an event.
+  let received = self.query(
+    "SELECT r.\"id\", r.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Received)} r ON r.\"id\" = his.\"of_id\" WHERE his.\"of\" = 'Received' AND r.\"cause\" = 'Asked' AND his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} ORDER BY r.\"id\", his.\"item\"",
+    [Text(owner.kind), Text(owner.id)],
+  )
+  for row in received {
+    let name = text_in(row.get_at(1))
+    if self.tables.in_once_key(name, [text_in(row.get_at(2))]) {
+      self.forget_their_key(text_in(row.get_at(0)), name)
+    }
+  }
   let _ = self.execute(
     "DELETE FROM \{personal} AS p WHERE EXISTS (SELECT 1 FROM \{personal} AS his WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} AND his.\"of\" = p.\"of\" AND his.\"of_id\" = p.\"of_id\" AND his.\"item\" = p.\"item\")",
     [Text(owner.kind), Text(owner.id)],
@@ -185,15 +196,25 @@ async fn Writer::forget_once(
   // The key a report is found by is made of the same items. Others that came with it were not done,
   // and have no event to tell whom they are about.
   if in_key && received is Some(id) {
-    let _ = self.execute(
-      "UPDATE \{@names.kernel_table(Received)} SET \"their_key\" = NULL WHERE \"cause\" = 'Asked' AND \"name\" = \{self.word(1)} AND \"their_key\" = (SELECT \"their_key\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(2)} AND \"cause\" = 'Asked')",
-      [Text(name), Text(id)],
-    )
+    self.forget_their_key(id, name)
   }
   let key = if in_key { "\"once_key\" = NULL, " } else { "" }
   let _ = self.execute(
     "UPDATE \{@names.kernel_table(Event)} SET \{key}\"payload_digest\" = NULL WHERE \"id\" = \{self.word(1)}",
     [Text(event)],
+  )
+}
+
+///|
+/// The key of this report, and of all others that came with it.
+async fn Writer::forget_their_key(
+  self : Writer,
+  id : String,
+  name : String,
+) -> Unit raise @run.Stop {
+  let _ = self.execute(
+    "UPDATE \{@names.kernel_table(Received)} SET \"their_key\" = NULL WHERE \"cause\" = 'Asked' AND \"name\" = \{self.word(1)} AND \"their_key\" = (SELECT \"their_key\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(2)} AND \"cause\" = 'Asked')",
+    [Text(name), Text(id)],
   )
 }
 
@@ -322,7 +343,7 @@ async fn Writer::request(
       ("next_at", Int(event.done_at)),
       ("fence", Int(0L)),
     ],
-    or_else=" ON CONFLICT (\"process\", \"host_entity\", \"host_id\") DO UPDATE SET \"entry\" = excluded.\"entry\", \"event\" = excluded.\"event\", \"content\" = excluded.\"content\", \"step\" = excluded.\"step\", \"tries\" = 0, \"first_at\" = NULL, \"next_at\" = excluded.\"next_at\", \"holder\" = NULL, \"until\" = NULL, \"fence\" = \{@names.kernel_table(Request)}.\"fence\" + 1, \"fault\" = NULL",
+    or_else=" ON CONFLICT (\"process\", \"host_entity\", \"host_id\") DO UPDATE SET \"entry\" = excluded.\"entry\", \"event\" = excluded.\"event\", \"content\" = excluded.\"content\", \"shape\" = excluded.\"shape\", \"step\" = excluded.\"step\", \"tries\" = 0, \"first_at\" = NULL, \"next_at\" = excluded.\"next_at\", \"holder\" = NULL, \"until\" = NULL, \"fence\" = \{@names.kernel_table(Request)}.\"fence\" + 1, \"fault\" = NULL",
   )
 }
 
@@ -467,12 +488,55 @@ async fn Writer::concluded(
   if done != 1L {
     raise Again("what was received is concluded already")
   }
-  if conclusion is (Done | Closed(_)) {
-    let _ = self.execute(
-      "DELETE FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)} AND \"who\" = ''",
-      [Text(id)],
-    )
+  let personal = @names.kernel_table(Personal)
+  match conclusion {
+    Done => {
+      let _ = self.execute(
+        "DELETE FROM \{personal} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)} AND \"who\" = ''",
+        [Text(id)],
+      )
+    }
+    // Nothing came of it, so nobody needs what is in it, whosever it is.
+    GaveUp | Closed(_) => {
+      self.tell_given_up(id)
+      let _ = self.execute(
+        "DELETE FROM \{personal} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)}",
+        [Text(id)],
+      )
+    }
+    Refused(_) | Differs => ()
   }
+}
+
+///|
+/// Puts it down in the shape which items lose their content now. If somebody has it done after all, it
+/// is told that they are missing, and they are not taken for those of somebody who was erased.
+async fn Writer::tell_given_up(
+  self : Writer,
+  id : String,
+) -> Unit raise @run.Stop {
+  let received = @names.kernel_table(Received)
+  let items = self.ids(
+    "SELECT DISTINCT \"item\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)}",
+    [Text(id)],
+  )
+  if items.is_empty() {
+    return
+  }
+  let rows = self.query(
+    "SELECT \"shape\" FROM \{received} WHERE \"id\" = \{self.word(1)}",
+    [Text(id)],
+  )
+  guard rows is [row] && json_in(row.get_at(0)) is Object(shape) else {
+    raise not_as_kept()
+  }
+  for item in items {
+    shape[item_of(item)] = given_up
+  }
+  let _ = self.execute(
+    "UPDATE \{received} SET \"shape\" = \{self.word(1)} WHERE \"id\" = \{self.word(2)}",
+    [text_of(Json::object(shape)), Text(id)],
+  )
 }
 
 ///|

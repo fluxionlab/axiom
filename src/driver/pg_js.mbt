@@ -110,7 +110,22 @@ extern "js" fn js_pg_pool_connect(
   #|     if (signal) signal.addEventListener("abort", onAbort, { once: true });
   #|     if (pool.__axiomWaiters) pool.__axiomWaiters.add(onClose);
   #|     pool.connect().then(
-  #|       (client) => {
+  #|       async (client) => {
+  #|         // Most statements are over before the JIT would have made anything of them.
+  #|         if (!client.__axiomSet) {
+  #|           try {
+  #|             await client.query("SET jit = off");
+  #|             client.__axiomSet = true;
+  #|           } catch (err) {
+  #|             cleanup();
+  #|             try { client.release(true); } catch (_) {}
+  #|             if (!done) {
+  #|               done = true;
+  #|               resolve({ ok: false, client: null, message: String(err?.message || err) });
+  #|             }
+  #|             return;
+  #|           }
+  #|         }
   #|         cleanup();
   #|         if (done || pool.__axiomClosed) {
   #|           try { client.release(true); } catch (_) {}

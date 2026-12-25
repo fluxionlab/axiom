@@ -47,6 +47,7 @@ async fn Tables::open_in(
   driver : &@driver.DatabaseDriver,
   take_back : Bool,
   for_tests~ : Bool = false,
+  keys~ : Map[String, Json] = Map([]),
 ) -> Unit raise @run.Stop {
   let alike = self.names_alike()
   if !alike.is_empty() {
@@ -56,8 +57,9 @@ async fn Tables::open_in(
     if self.make_or_look(tx) {
       stamped_alike(tx, for_tests)
       self.meant_alike(tx)
+      same_keys(tx, keys)
     }
-    self.take_over(tx, take_back, for_tests)
+    self.take_over(tx, take_back, for_tests, keys)
   }) catch {
     NotOpened::NotOpened(why) => raise Broken(why)
     @driver.DriverError::RetryableConflict(..)
@@ -193,12 +195,42 @@ async fn Tables::meant_alike(
 }
 
 ///|
+/// No version there has been had another key of one of these names.
+async fn same_keys(
+  tx : &@driver.TransactionConn,
+  keys : Map[String, Json],
+) -> Unit {
+  let others : Map[String, Unit] = Map([])
+  for
+    row in tx.query(
+      "SELECT \"digest_keys\" FROM \{@names.kernel_table(Engine)}",
+      [],
+    ) {
+    guard row.get_at(0) is Some(Text(text)) &&
+      @text.parse_json(text) is Object(before) else {
+      raise NotOpened("the database does not tell its digest keys")
+    }
+    for name, made in keys {
+      if before.get(name) is Some(then) && then != made {
+        others[name] = ()
+      }
+    }
+  }
+  if !others.is_empty() {
+    raise NotOpened(
+      "not the digest keys the database was worked on with: \{others.keys().collect().join(", ")}. With another key a request that comes again is not known, and is done twice",
+    )
+  }
+}
+
+///|
 /// Makes this fingerprint the current one, unless another has already taken its place.
 async fn Tables::take_over(
   self : Tables,
   tx : &@driver.TransactionConn,
   take_back : Bool,
   for_tests : Bool,
+  keys : Map[String, Json],
 ) -> Unit {
   let engine = @names.kernel_table(Engine)
   let mine = self.program.fingerprint
@@ -218,8 +250,12 @@ async fn Tables::take_over(
     [],
   )
   let _ = tx.execute(
-    "INSERT INTO \{engine} (\"fingerprint\", \"current\", \"for_tests\", \"meanings\") VALUES (\{first}, 1, \{if for_tests { 1 } else { 0 }}, \{self.dialect.placeholder(2)}) ON CONFLICT (\"fingerprint\") DO UPDATE SET \"current\" = 1",
-    [Text(mine), Text(@text.json_text(self.meanings()))],
+    "INSERT INTO \{engine} (\"fingerprint\", \"current\", \"for_tests\", \"meanings\", \"digest_keys\") VALUES (\{first}, 1, \{if for_tests { 1 } else { 0 }}, \{self.dialect.placeholder(2)}, \{self.dialect.placeholder(3)}) ON CONFLICT (\"fingerprint\") DO UPDATE SET \"current\" = 1",
+    [
+      Text(mine),
+      Text(@text.json_text(self.meanings())),
+      Text(@text.json_text(Json::object(keys))),
+    ],
   )
 }
 
@@ -289,7 +325,8 @@ async fn own_schema_alone(
 }
 
 ///|
-/// What there is of each table: a line for each column, constraint and index.
+/// What there is of each table: a line for each column, constraint, index, and trigger that somebody
+/// has made. One of those may write something else than it was told to.
 async fn live_lines(
   tx : &@driver.TransactionConn,
 ) -> Map[String, Array[String]] {
@@ -307,6 +344,18 @@ async fn live_lines(
         ) {
         if row.values is [Text(table), Text(sql)] {
           out.set(table, [..out.get(table).unwrap_or([]), ..lines_of(sql)])
+        }
+      }
+      for
+        row in tx.query(
+          "SELECT m.name, t.name FROM sqlite_master t JOIN sqlite_master m ON m.type = 'table' AND m.name = t.tbl_name COLLATE NOCASE WHERE t.type = 'trigger' ORDER BY t.name",
+          [],
+        ) {
+        if row.values is [Text(table), Text(name)] {
+          out.set(
+            table,
+            [..out.get(table).unwrap_or([]), "TRIGGER \"\{name}\""],
+          )
         }
       }
       out
@@ -374,6 +423,12 @@ async fn catalog_lines(
     $|  UNION ALL
     $|  SELECT 3, i.indexrelid::bigint, pg_get_indexdef(i.indexrelid, 0, true) || CASE WHEN i.indisvalid THEN '' ELSE ' INVALID' END
     $|  FROM pg_index i WHERE i.indrelid = c.oid
+    $|  UNION ALL
+    $|  SELECT 4, t.oid::bigint, 'TRIGGER "' || t.tgname || '"'
+    $|  FROM pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+    $|  UNION ALL
+    $|  SELECT 5, r.oid::bigint, 'RULE "' || r.rulename || '"'
+    $|  FROM pg_rewrite r WHERE r.ev_class = c.oid AND r.ev_enabled <> 'D'
     $|) l WHERE c.relnamespace = \{schema} AND c.relkind IN ('r', 'p') ORDER BY c.relname, l.part, l.nr
   let out : Map[String, Array[String]] = Map([])
   for row in tx.query(sql, []) {

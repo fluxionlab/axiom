@@ -54,6 +54,8 @@ let kernel_plans : Array[KernelPlan] = [
       must("for_tests", Number),
       // What the values of each column mean, which the tables do not tell.
       must("meanings", Words),
+      // For each key digests are made with, what it makes of a text that is always the same.
+      must("digest_keys", Words),
     ],
     primary: ["fingerprint"],
     indexes: [("current", true, ["current"], "\"current\" = 1")],
@@ -139,6 +141,12 @@ let kernel_plans : Array[KernelPlan] = [
     indexes: [
       ("their_key", false, ["name", "their_key"], "\"their_key\" IS NOT NULL"),
       ("open", false, ["at", "id"], "\"conclusion\" IS NULL"),
+      (
+        "left",
+        false,
+        ["at"],
+        "\"conclusion\" IN ('refused', 'gave_up', 'differs')",
+      ),
     ],
   },
   {
