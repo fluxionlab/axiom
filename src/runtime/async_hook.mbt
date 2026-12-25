@@ -30,11 +30,19 @@ pub(open) trait AsyncTaskLifecycleHook {
   /// schedule would queue two tasks. The runtime raises `KeeperMissing` or
   /// `DuplicateComputation` instead of calling any.
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+  /// The tables that this hook has the tasks in, each with what makes it: what `on_setup` makes. The
+  /// runtime does not work on a database where one of them is another application's.
+  fn task_tables(Self, @storage.ERStorage) -> Array[@storage.FrameworkTable] raise RuntimeError = _
 }
 
 ///|
 impl AsyncTaskLifecycleHook with fn keeps_tasks_of(_self, _target) {
   false
+}
+
+///|
+impl AsyncTaskLifecycleHook with fn task_tables(_self, _storage) {
+  []
 }
 
 ///|

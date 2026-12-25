@@ -1065,12 +1065,47 @@ async fn MigrationEngine::run_create_baseline(
 }
 
 ///|
+/// Whether the application is on PostgreSQL and its `search_path` goes on to another schema.
+async fn is_beside_others(
+  driver : &@driver.DatabaseDriver,
+) -> Bool raise MigrationError {
+  guard driver.dialect() is Postgres else { return false }
+  @own_schema.goes_on((sql, params) => driver.query(sql, params)) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+/// Refuses to work on a database where one of the tables would be another application's.
+async fn refuse_tables_elsewhere(
+  driver : &@driver.DatabaseDriver,
+  storage : @storage.ERStorage,
+) -> Unit raise MigrationError {
+  guard driver.dialect() is Postgres else { return }
+  let tasks = queue_tables_of(storage, false)
+  let refused = @own_tables.refused_for_tables_elsewhere(
+    (sql, params) => driver.query(sql, params),
+    storage,
+    tasks~,
+  ) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if refused is Some(message) {
+    raise MigrationError::Storage(Unsupported(message))
+  }
+}
+
+///|
 /// Makes those of the framework's tables that are not there.
 async fn ensure_framework_tables(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
-  for table in framework_tables_of(storage) {
+  for
+    table in framework_tables_of(
+      storage,
+      beside_others=is_beside_others(driver),
+    ) {
     for sql in table.statements {
       ignore(driver.execute(sql, [])) catch {
         err => raise MigrationError::Driver(err)
@@ -1369,6 +1404,7 @@ async fn accept_database(
   // That the queues are as they are to be is asked before what is in them.
   if mode is Exact {
     require_model_there(storage, driver, declared)
+    refuse_tables_elsewhere(driver, storage)
     refuse_unfinished_work(driver, stored)
     require_text_collation(storage, driver, declared.model_hash)
     return Some((mode, stored.model_hash))
@@ -1392,6 +1428,7 @@ async fn accept_database(
     ..append(text_collation_violations(storage, catalog))
   }
   refuse_violations(violations, declared.model_hash, stored.model_hash, mode)
+  refuse_tables_elsewhere(driver, storage)
   refuse_unfinished_work(driver, stored)
   Some((mode, stored.model_hash))
 }

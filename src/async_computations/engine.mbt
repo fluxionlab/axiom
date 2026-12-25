@@ -751,18 +751,28 @@ impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup(
   for entry in self.entries {
     admit_for_hook(entry, hook.declared)
   }
-  for entry in self.entries {
-    execute_managed_ddl(
-      driver,
-      async_task_setup_statements(
-        storage.schema_dialect,
-        entry.def.target,
-        entry.task_table_name,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      },
-    )
+  for table in @runtime.AsyncTaskLifecycleHook::task_tables(hook, storage) {
+    execute_managed_ddl(driver, [..table.statements])
   }
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn task_tables(
+  hook,
+  storage,
+) {
+  let tables = []
+  for entry in hook.engine.entries {
+    let statements = async_task_setup_statements(
+      storage.schema_dialect,
+      entry.def.target,
+      entry.task_table_name,
+    ) catch {
+      err => raise @runtime.RuntimeError::Storage(err)
+    }
+    tables.push(@storage.FrameworkTable::new(entry.task_table_name, statements))
+  }
+  tables
 }
 
 ///|

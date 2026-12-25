@@ -143,77 +143,6 @@ pub fn task_table_event_name_collision(
 let migration_shadow_table_prefix : String = "__axiom_shadow_"
 
 ///|
-fn async_utf8_byte_length(s : String) -> Int32 {
-  let mut total : Int32 = 0
-  for c in s.to_array() {
-    let cp = c.to_int()
-    if cp <= 0x7f {
-      total = total + 1
-    } else if cp <= 0x7ff {
-      total = total + 2
-    } else if cp <= 0xffff {
-      total = total + 3
-    } else {
-      total = total + 4
-    }
-  }
-  total
-}
-
-///|
-fn async_hex_nibble(n : Int32) -> Char {
-  match n {
-    0 => '0'
-    1 => '1'
-    2 => '2'
-    3 => '3'
-    4 => '4'
-    5 => '5'
-    6 => '6'
-    7 => '7'
-    8 => '8'
-    9 => '9'
-    10 => 'a'
-    11 => 'b'
-    12 => 'c'
-    13 => 'd'
-    14 => 'e'
-    _ => 'f'
-  }
-}
-
-///|
-fn async_fnv1a64_hex(input : String) -> String {
-  let mut h : UInt64 = 0xcbf29ce484222325UL
-  let prime : UInt64 = 0x100000001b3UL
-  let feed = fn(b : Int32) -> Unit { h = (h ^ (b & 0xff).to_uint64()) * prime }
-  for c in input.to_array() {
-    let cp = c.to_int()
-    if cp <= 0x7f {
-      feed(cp)
-    } else if cp <= 0x7ff {
-      feed(0xc0 | (cp >> 6))
-      feed(0x80 | (cp & 0x3f))
-    } else if cp <= 0xffff {
-      feed(0xe0 | (cp >> 12))
-      feed(0x80 | ((cp >> 6) & 0x3f))
-      feed(0x80 | (cp & 0x3f))
-    } else {
-      feed(0xf0 | (cp >> 18))
-      feed(0x80 | ((cp >> 12) & 0x3f))
-      feed(0x80 | ((cp >> 6) & 0x3f))
-      feed(0x80 | (cp & 0x3f))
-    }
-  }
-  let buf = StringBuilder()
-  for shift = 60; shift >= 0; shift = shift - 4 {
-    let nib = ((h >> shift) & 0x0fUL).to_int()
-    buf.write_char(async_hex_nibble(nib))
-  }
-  buf.to_string()
-}
-
-///|
 /// Builds a deterministic index identifier guaranteed to fit within `schema_dialect.max_identifier_length`
 /// (preventing PostgreSQL 63-byte NAMEDATALEN truncation or collision for long task table names).
 pub fn bounded_async_index_name(
@@ -221,11 +150,7 @@ pub fn bounded_async_index_name(
   short_prefix : String,
   raw_name : String,
 ) -> String {
-  if async_utf8_byte_length(raw_name) <= schema_dialect.max_identifier_length {
-    raw_name
-  } else {
-    short_prefix + "_" + async_fnv1a64_hex(raw_name)
-  }
+  @own_tables.bounded_index_name(schema_dialect, short_prefix, raw_name)
 }
 
 ///|
@@ -278,7 +203,7 @@ pub fn compile_async_task_ddl(
     "CREATE INDEX IF NOT EXISTS \{d.quote_identifier(name)} ON \{qtable} (\{columns})"
   }
   let statements = [
-    "CREATE TABLE IF NOT EXISTS \{qtable} (\{managed_pk_column_ddl(d)}, " +
+    "CREATE TABLE IF NOT EXISTS \{qtable} (\{@own_tables.pk_column_ddl(d)}, " +
     "\"status\" \{text} NOT NULL, \"args\" \{text} NOT NULL, \"result\" \{text}, " +
     "\"freshness_key\" \{text} NOT NULL, \{scope_context_column_ddl(d, target)})",
     index("idx_atf", "_freshness_id", "\"freshness_key\", \"id\" DESC"),

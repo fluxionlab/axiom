@@ -462,6 +462,29 @@ async fn heartbeat_lock_opt(
 }
 
 ///|
+/// Refuses where a table that the version before has is gone from the own schema and one of its name is
+/// in another one: the rows would be taken from there. What the version before may not have is made.
+async fn refuse_to_migrate_tables_elsewhere(
+  driver : &@driver.DatabaseDriver,
+  previous : MigrationManifest,
+) -> Unit raise MigrationError {
+  guard driver.dialect() is Postgres else { return }
+  let found = @own_schema.found_elsewhere(
+    (sql, params) => driver.query(sql, params),
+    previous.storage.tables.map(table => table.table_name),
+  ) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if !found.is_empty() {
+    raise MigrationError::Storage(
+      Unsupported(
+        "Cannot migrate: the schema of this application has not all the tables of the model it was set up with, and a schema further on in the search_path has some of the same name, which are another application's: \{found.map(t => "'\{t.0}' in '\{t.1}'").join(", ")}. Restore those that are gone",
+      ),
+    )
+  }
+}
+
+///|
 async fn MigrationEngine::migrate_with_lock(
   self : MigrationEngine,
   controller : @runtime.Controller,
@@ -476,6 +499,7 @@ async fn MigrationEngine::migrate_with_lock(
     Some(m) => m
     None => refuse_without_manifest(driver, "Cannot migrate")
   }
+  refuse_to_migrate_tables_elsewhere(driver, previous_manifest)
   let next_manifest = self.build_manifest(controller.schema)
 
   // Check for unfinished migration run BEFORE diff validation so target-model switch

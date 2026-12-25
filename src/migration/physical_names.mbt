@@ -30,7 +30,7 @@ fn require_distinct_physical_names(
     for task in collect_schema_async_task_targets(schema) {
       task_of[task.1] = "the asynchronous computation on '\{task.0.source_key()}'"
     }
-    for table in queue_tables_of(storage) {
+    for table in queue_tables_of(storage, false) {
       // The tables that have a fixed name are claimed with the framework's.
       let made = indexes_made_by(table).map(index => index.1)
       if task_of.contains(table.name) {
