@@ -1,0 +1,20 @@
+// One small application under many names: whatever its columns, references and tables are called, each
+// condition says what its author wrote down here that it has to say.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/read",
+  "fluxionlab/axiom/internal/run",
+  "fluxionlab/axiom/internal/trial",
+  "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"
