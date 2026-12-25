@@ -585,7 +585,15 @@ async fn Grid::differs(
     }
   }
   // What holds is what a read lets through.
-  if known.values().any(v => v is Bool(_)) && given.length() == ids.length() {
+  // Where a row is let through or not, a database may begin with what `eval` never gets to, and that
+  // may be too large.
+  let ids = ids.filter(id => {
+    !grid_too_large_somewhere(x, { rows: self.rows, at: id, })
+  })
+  hold.retain(id => ids.contains(id))
+  if known.values().any(v => v is Bool(_)) &&
+    ids.iter().all(id => given.contains(id)) &&
+    !ids.is_empty() {
     let (sql, binds) = self.asks(x, ids, holds=true)
     let got = self.bench.engine.env.driver
       .query(sql, binds)
@@ -603,20 +611,64 @@ async fn Grid::differs(
 }
 
 ///|
-/// Where `eval` cannot work it out and the database gives a value all the same.
+/// The same where one part has settled an `And` or an `Or`. `eval` goes from the left and never gets
+/// there where a part before it cannot be worked out; a database begins with whichever it likes.
+fn grid_settled(x : @plan.Ast, eyes : GridEyes) -> @plan.Ast {
+  guard x is Apply(op, parts) else { return x }
+  let parts = parts.map(p => grid_settled(p, eyes))
+  let ends : Bool? = match op {
+    And => Some(false)
+    Or => Some(true)
+    _ => None
+  }
+  if ends is Some(end) {
+    for part in parts {
+      let said = @eval.value(part, eyes) catch { _ => Null }
+      if said is Bool(b) && b == end {
+        return Lit(Bool(end))
+      }
+    }
+  }
+  Apply(op, parts)
+}
+
+///|
+/// Whether a number is too large somewhere in it, though it may not be asked for.
+fn grid_too_large_somewhere(x : @plan.Ast, eyes : GridEyes) -> Bool {
+  let mut found = false
+  x.walk(y => {
+    ignore(@eval.value(y, eyes)) catch {
+      Wrong(why) => found = found || why.contains("beyond the largest")
+      _ => ()
+    }
+  })
+  found
+}
+
+///|
+/// Where `eval` cannot work it out and the database gives a value all the same: another one than
+/// there is in whatever order it is worked out.
 async fn Grid::answers(
   self : Grid,
   name : String,
   x : @plan.Ast,
 ) -> Array[String] {
   let (_, wrong) = self.in_memory(x)
-  let given = self.given(x, wrong)
-  match given.iter().next() {
-    None => []
-    Some((id, v)) =>
-      [
-        "\{name}: a value instead of an error, \{given.length()} times; first \{id}, \{grid_given(v, Null)}",
-      ]
+  let bad = []
+  for id, v in self.given(x, wrong) {
+    let eyes : GridEyes = { rows: self.rows, at: id, }
+    let should = @eval.value(grid_settled(x, eyes), eyes) catch { _ => Gone }
+    let got = grid_given(v, should)
+    if should is Gone || got != grid_told(should) {
+      bad.push("\{id}, \{got}")
+    }
+  }
+  if bad.is_empty() {
+    []
+  } else {
+    [
+      "\{name}: a value instead of an error, \{bad.length()} times; first \{bad[0]}",
+    ]
   }
 }
 
@@ -962,6 +1014,44 @@ fn grid_others() -> Array[(String, @plan.Ast)] {
     ("near does not count", grid_do(Not, [IsLive(grid_who(), cell("near"))])),
   )
   out.push(("now", Now))
+  out.push(("now, however late", EvenLate("it only waits")))
+  // A value that no other way of writing one can tell.
+  out.push(
+    (
+      "z at that very moment",
+      grid_do(Equal, [cell("z"), Lit(Of(Time, Int(1000L)))]),
+    ),
+  )
+  out.push(
+    (
+      "near is that one",
+      grid_do(Equal, [cell("near"), Lit(Of(Id("Grid"), Text(grid_id(3))))]),
+    ),
+  )
+  // What becomes of personal data is as personal as it was, and erased where that was.
+  let name = cell("name")
+  let becomes = grid_do(Inside, [
+    name,
+    grid_do(If, [
+      grid_do(Equal, [grid_do(Opened, [name]), cell("x")]),
+      cell("w"),
+      grid_do(Opened, [name]),
+    ]),
+  ])
+  out.push(
+    ("what a name becomes, or else", grid_do(OrErased, [becomes, cell("y")])),
+  )
+  for if_erased in [true, false] {
+    out.push(
+      (
+        "what a name becomes = w, erased \{if_erased}",
+        grid_do(UnlessErased(if_erased), [
+          becomes,
+          grid_do(Equal, [grid_do(Opened, [becomes]), cell("w")]),
+        ]),
+      ),
+    )
+  }
   let choice = grid_do(If, [cell("b"), cell("d"), cell("e")])
   out.push(("d if b, else e", choice))
   out.push(
@@ -1241,10 +1331,14 @@ fn grid_rounds() -> Array[Map[String, String]] {
 fn grid_said_by_both(op : @plan.Op) -> Bool {
   match op {
     // What a payload changes and a digest are only worked out where something is written, and what a
-    // policy hides only in a read.
-    OrKeep | Digest(_) | OrHidden => false
-    // Of personal data, which this grid has none of that is changed; and what is not done yet.
-    Inside | DateOf | WeekdayOf | MinuteOfDay | MomentOf => false
+    // policy hides only in a read. The days of a time zone are never asked of a database.
+    OrKeep
+    | Digest(_)
+    | OrHidden
+    | DateOf
+    | WeekdayOf
+    | MinuteOfDay
+    | MomentOf => false
     Add
     | Sub
     | Times
@@ -1264,6 +1358,7 @@ fn grid_said_by_both(op : @plan.Op) -> Bool {
     | UnlessErased(_)
     | There
     | Opened
+    | Inside
     | OrElse
     | OrErased
     | If => true
@@ -1294,19 +1389,18 @@ test "every way of writing a condition is among those compared" {
         Held(_) => kinds["a name"] = ()
         // Only a query has them, and `eval` raises on each.
         Arg(_, _) | IfGiven(_, _) | Beside(_) => abort("only of a query")
-        // Only a dispatch has them.
-        EvenLate(_)
-        | Received
-        | Setting(_, _)
-        | Answer(_, _)
-        | Newborn(_)
-        | HowMany(_) => abort("only of a dispatch")
+        EvenLate(_) => kinds["now, however late"] = ()
+        // Only a dispatch knows them, and a read raises on each.
+        Received | Answer(_, _) | Newborn(_) | HowMany(_) =>
+          abort("only of a dispatch")
+        // No read has it yet.
+        Setting(_, _) => abort("a setting")
       }
     })
   }
   // Three ways of rounding, and `Known` and `UnlessErased` with either answer.
-  assert_eq(ops.length(), 26)
-  assert_eq(kinds.length(), 9)
+  assert_eq(ops.length(), 27)
+  assert_eq(kinds.length(), 10)
 }
 
 ///|
