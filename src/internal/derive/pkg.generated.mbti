@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/derive"
+
+import {
+  "fluxionlab/axiom/internal/eval",
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn pick(@plan.DerivedPlan, Array[(String, &@eval.View)]) -> (@plan.Value, String)? raise @eval.Short
+
+pub fn touched(@plan.DerivedPlan, @plan.RowKey, was~ : &@eval.View?, now~ : &@eval.View?, (String) -> (@plan.Value, String)? raise @eval.Short) -> Array[Touch] raise @eval.Short
+
+pub fn watched(@plan.Program, String) -> Array[String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Move {
+  Add(@plan.Value)
+  Put(value~ : @plan.Value, by~ : @plan.Value, from~ : String)
+  Again
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Touch {
+  host : @plan.RowKey
+  column : String
+  becomes : Move
+}
+
+// Type aliases
+
+// Traits

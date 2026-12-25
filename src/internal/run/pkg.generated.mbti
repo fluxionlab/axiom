@@ -1,0 +1,116 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/run"
+
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn stop_of(@driver.DriverError) -> Stop
+
+// Errors
+pub(all) suberror Stop {
+  Refused(@plan.RefusalPlan, at~ : String, about~ : About?)
+  Again(String)
+  Broken(String)
+  Outdated
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct About {
+  field : String
+  rule : String
+  limit : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Answer {
+  Completed(Map[String, @plan.Value])
+  Failed(code~ : String, message~ : String)
+  Unknown
+}
+
+pub(all) enum Cause {
+  Asked(interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value], seen~ : Map[String, Int32])
+  Reported(received~ : String, interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value])
+  Answered(received~ : String?, process~ : String, host~ : @plan.RowKey, against~ : String?, Answer)
+  Due(timer~ : String, host~ : @plan.RowKey, at~ : Int64)
+}
+
+pub struct Env {
+  cap : @kernel.Cap
+  driver : &@driver.DatabaseDriver
+  program : @plan.Program
+  clock : () -> Int64
+  new_id : () -> String
+  blobs : &BlobStore?
+  settings : Map[String, @plan.Value]
+  in_test : Bool
+  probe : Probe?
+  // private fields
+}
+pub fn Env::digest(Self, String, String) -> String raise Stop
+pub fn Env::new(@kernel.Cap, &@driver.DatabaseDriver, @plan.Program, clock~ : () -> Int64, blobs~ : &BlobStore?, settings~ : Map[String, @plan.Value], digest_keys~ : Map[String, Bytes], in_test~ : Bool) -> Self raise Stop
+pub fn Env::numbered(Self, () -> String) -> Self raise Stop
+pub fn Env::probed(Self, Probe) -> Self raise Stop
+
+pub struct Halt {
+  // private fields
+}
+pub fn Halt::ask(Self) -> Unit
+pub fn Halt::asked(Self) -> Bool
+pub fn Halt::new() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Outcome {
+  event : String?
+  result : (@plan.RowKey, String?)?
+  given : Map[String, @plan.Value]
+  born : Array[@plan.RowKey]
+  replayed : Bool
+  nowhere : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Point {
+  Rehearsed
+  BeforeDoor(@plan.RowKey)
+  AfterDoor(@plan.RowKey)
+  BeforeKey(String, Array[@plan.Spot])
+  AfterKey(String, Array[@plan.Spot])
+  BeforeRow(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
+  AfterRow(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
+  Held
+  Now(Int64)
+  BeforeLanding
+  AfterLanding
+  BeforeCommit
+  AfterCommit
+  Again(String)
+}
+
+pub(all) struct Probe {
+  at : async (Point) -> Unit
+  leaves_out : (@plan.Spot) -> Bool
+  unchecked : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Round {
+  did : Int32
+  more : Bool
+  next_at : Int64?
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait BlobStore {
+  async fn put(Self, String, Bytes) -> Unit
+  async fn get(Self, String) -> Bytes?
+  async fn delete(Self, String) -> Unit
+}

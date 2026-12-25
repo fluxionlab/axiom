@@ -1,0 +1,18 @@
+// Test support, imported by tests only: both kinds of database, a clock that is set by hand, rows
+// put there without a dispatch, and somebody standing beside a dispatch.
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/hold",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/land",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
+}
+
+// Until the bodies are written.
+
+warnings = "-unused_value-unused_field-unused_constructor-unused_package-unused_async-struct_never_constructed"
+
+supported_targets = "native+js"

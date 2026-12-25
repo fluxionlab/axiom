@@ -159,8 +159,16 @@ fn beside(
   used : @plan.EntityPlan?,
   where_ : (@plan.Row) -> @plan.Ast,
 ) -> @plan.Ast {
-  let row = where_(Beside(0)).highest() + 1
-  Has({ of, used, row, cond: where_(Beside(row)), })
+  let number = where_(Beside(0)).highest() + 1
+  Beside({
+    asked: There,
+    entity: of,
+    used,
+    number,
+    under: None,
+    at: None,
+    where_: where_(Beside(number)),
+  })
 }
 
 ///|

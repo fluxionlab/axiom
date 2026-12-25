@@ -1,0 +1,60 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/outside"
+
+import {
+  "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub async fn close(@engine.Engine, by~ : @plan.ByPlan, String, why~ : String) -> Unit raise @run.Stop
+
+pub async fn leftovers(@engine.Engine, by~ : @plan.ByPlan) -> Array[Leftover] raise @run.Stop
+
+pub async fn receive(@engine.Engine, Told) -> Heard raise @run.Stop
+
+pub fn request_key(String, @plan.RowKey) -> String
+
+pub async fn try_again(@engine.Engine, by~ : @plan.ByPlan, String) -> Heard raise @run.Stop
+
+// Errors
+
+// Types and methods
+#derive(@debug.Debug)
+pub(all) enum Heard {
+  Done(@run.Outcome)
+  Refused(@plan.RefusalPlan)
+  Waiting
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Leftover {
+  id : String
+  at : String
+  row : @plan.RowKey?
+  since : Int64
+  why : String
+}
+
+pub(all) enum Told {
+  Reported(interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value])
+  Answered(process~ : String, by~ : @plan.ByPlan, key~ : String, @code.Reply)
+}
+
+pub struct Worker {
+  engine : @engine.Engine
+  name : String
+  // private fields
+}
+pub async fn Worker::deliver_round(Self, @run.Halt) -> @run.Round raise @run.Stop
+pub async fn Worker::due_round(Self, @run.Halt) -> @run.Round raise @run.Stop
+pub async fn Worker::give_back(Self) -> Int32 raise @run.Stop
+pub fn Worker::new(@engine.Engine, name~ : String, Array[@code.Handler]) -> Self raise @run.Stop
+pub async fn Worker::received_round(Self, @run.Halt) -> @run.Round raise @run.Stop
+
+// Type aliases
+
+// Traits

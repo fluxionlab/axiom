@@ -4,6 +4,7 @@ pub fn Teller::named(
   self : Teller,
   n : @plan.NamedPlan,
   entity : (String) -> @plan.EntityPlan?,
+  keys : (String) -> Array[@plan.KeyPlan],
 ) -> Array[String] {
   let each = if n.many { "each " } else { "" }
   let head = "  \{item(n.names)}: \{each}\{n.whose.to}"
@@ -24,7 +25,7 @@ pub fn Teller::named(
       self.note(HisOwn)
       "his own"
     }
-    Code(column, given) => {
+    Code(column, given, _) => {
       self.note(Condition)
       "whoever holds the code: \{column.text()} = $\{told(given)}"
     }
@@ -43,7 +44,7 @@ pub fn Teller::named(
     }
   }
   self.note(Locks)
-  out.push("    locks: \{self.locks(n.locks(entity)).join("; ")}")
+  out.push("    locks: \{self.locks(n.locks(entity, keys)).join("; ")}")
   out
 }
 
@@ -57,13 +58,15 @@ pub fn item(names : Array[String]) -> String {
 }
 
 ///|
-fn Teller::locks(self : Teller, locks : Array[@plan.LockPlan]) -> Array[String] {
+fn Teller::locks(
+  self : Teller,
+  locks : Array[@plan.NamedLock],
+) -> Array[String] {
   let rows = []
   let sets = []
   for lock in locks {
     match lock {
-      Rows(of, KeyShare) => rows.push("\{of} key share")
-      Rows(of, Share) => rows.push("\{of} share")
+      Rows(of, how) => rows.push("\{of} \{strength(how)}")
       Found(of, by) => {
         self.note(FoundBy)
         sets.push("\{of} found by (\{by.join(", ")}), still that one")
@@ -131,5 +134,16 @@ fn Teller::lay_one(
       // The brackets around several joined by one word.
       out.push("\{before}\{said[1:said.length() - 1]}")
     _ => out.push("\{before}\{said}")
+  }
+}
+
+///|
+/// How strongly a row is held.
+fn strength(how : @plan.Strength) -> String {
+  match how {
+    KeyShare => "key share"
+    Share => "share"
+    Change => "change"
+    Strong => "strong"
   }
 }

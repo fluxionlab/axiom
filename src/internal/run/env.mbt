@@ -1,0 +1,113 @@
+///|
+/// Where large objects are kept.
+pub(open) trait BlobStore {
+  async fn put(Self, String, Bytes) -> Unit
+  async fn get(Self, String) -> Bytes?
+  /// Taking away what is not there is no error.
+  async fn delete(Self, String) -> Unit
+}
+
+///|
+/// What an application was opened with. It is handed on as an argument; nothing of it is global.
+pub struct Env {
+  cap : @kernel.Cap
+  driver : &@driver.DatabaseDriver
+  program : @plan.Program
+  /// Milliseconds. The one clock: the moment of a dispatch, due dates, leases and credentials all go
+  /// by it, and none by that of the database.
+  clock : () -> Int64
+  /// The id of a new row, event or request: 128 random bits, never counted on from what is there, so
+  /// that none is given twice. Only `trial` puts another in its place.
+  new_id : () -> String
+  blobs : &BlobStore?
+  settings : Map[String, @plan.Value]
+  priv digest_keys : Map[String, Bytes]
+  /// The database is one for tests, and stamped so. What only warns in service stops a test.
+  in_test : Bool
+  /// Only `trial` sets it, and an application never sees an `Env`.
+  probe : Probe?
+}
+
+///|
+/// Raises when a setting or a key that was declared is not given, or one that was not is.
+pub fn Env::new(
+  cap : @kernel.Cap,
+  driver : &@driver.DatabaseDriver,
+  program : @plan.Program,
+  clock~ : () -> Int64,
+  blobs~ : &BlobStore?,
+  settings~ : Map[String, @plan.Value],
+  digest_keys~ : Map[String, Bytes],
+  in_test~ : Bool,
+) -> Env raise Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// The digest of a text with the key of this name. The keys themselves cannot be read.
+pub fn Env::digest(
+  self : Env,
+  key : String,
+  text : String,
+) -> String raise Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// Where a test stands beside a dispatch.
+pub(all) struct Probe {
+  /// Called at each of these points; the dispatch waits until it returns. Where it raises `Again`,
+  /// this attempt is given up and the next begins, as after a deadlock.
+  at : async (Point) -> Unit
+  /// This place is left out of what is locked, and `Held` does not have it either. A row that
+  /// another place asks for too is still held, as strongly as that one asks.
+  leaves_out : (@plan.Spot) -> Bool
+  /// Both checks are left out: that every row written is held, and that no row is read after the
+  /// locks that is not. With either of them left on, a lock taken away would always end in `Broken`
+  /// and never show what it was for.
+  unchecked : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum Point {
+  /// The decision has been tried: the snapshot it was tried in is closed, and the transaction that
+  /// writes has not begun. Only on PostgreSQL, where an interaction has guarded reads, and not in a
+  /// transaction of the application.
+  Rehearsed
+  BeforeDoor(@plan.RowKey)
+  AfterDoor(@plan.RowKey)
+  BeforeKey(String, Array[@plan.Spot])
+  AfterKey(String, Array[@plan.Spot])
+  BeforeRow(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
+  AfterRow(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
+  /// All is held and read again; the decision comes next.
+  Held
+  /// The moment was taken, each time it is.
+  Now(Int64)
+  BeforeLanding
+  AfterLanding
+  BeforeCommit
+  AfterCommit
+  /// It begins again, for this reason.
+  Again(String)
+}
+
+///|
+/// Test support, and only that: the same with somebody standing beside it. `Broken` where the
+/// application was not opened for a test.
+pub fn Env::probed(self : Env, probe : Probe) -> Env raise Stop {
+  if !self.in_test {
+    raise Broken("only an application opened for a test can be probed")
+  }
+  { ..self, probe: Some(probe), }
+}
+
+///|
+/// Test support, and only that: new rows get their ids from here.
+pub fn Env::numbered(self : Env, new_id : () -> String) -> Env raise Stop {
+  if !self.in_test {
+    raise Broken("only an application opened for a test can be given its ids")
+  }
+  { ..self, new_id, }
+}

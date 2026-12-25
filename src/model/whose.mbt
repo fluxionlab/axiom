@@ -54,7 +54,7 @@ pub fn[I, R, U, T, K : Own, L : InPayload] by_code(
   code : Field[I, T, L],
 ) -> Whose[I, R, U, Told] {
   {
-    by: Code(column.path(), code.name),
+    by: Code(column.path(), code.name, code.ty.plan),
     also: [],
     on_its_own: None,
     kept: None,
@@ -81,7 +81,7 @@ pub fn[I, R, U, K, S, L : InPayload] Whose::fits(
   let to = other.ty.plan.points_to().unwrap_or("")
   let there = beside(to, None, row => {
     Apply(And, [
-      Apply(Equal, [IdOf(row), Arg(other.name)]),
+      Apply(Equal, [IdOf(row), Arg(other.name, other.ty.plan)]),
       how({ unit: (), }, { row, }).ast,
     ])
   })

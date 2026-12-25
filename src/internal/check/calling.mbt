@@ -75,11 +75,9 @@ let calling : Array[Rule] = [
           used(e)
         }
       }
-      for i in w.interactions {
-        i.appends.each(used)
-      }
+      w.in_hand.each(x => used(x.1))
       for p in w.places {
-        p.cond.walk(x => if x is Has({ used: Some(e), .. }) { used(e) })
+        p.cond.walk(x => if x is Beside({ used: Some(e), .. }) { used(e) })
       }
       out
     },
@@ -118,7 +116,7 @@ let calling : Array[Rule] = [
       for i in w.interactions {
         let there = i.who.layers().filter_map(l => l.of.map(e => e.name))
         for used in i.appends {
-          let e = w.by_name.get(used.name).unwrap_or(used)
+          guard w.by_name.get(used) is Some(e) else { continue }
           for c in e.columns {
             if c.how is Caller(kind) &&
               !c.ty.nullable() &&

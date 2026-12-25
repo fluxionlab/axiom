@@ -110,6 +110,8 @@ fn Teller::bare(self : Teller, ty : @plan.TypePlan) -> String {
     Json => "json"
     Blob => "blob"
     Vector(n) => "vector(\{n})"
+    Date => "date"
+    Zone => "time zone"
     OneOf(all) => "one of \{all.map(told).join("|")}"
     Id(_) => "id"
     Points(_, _) => "points"

@@ -1,14 +1,16 @@
 ///|
 /// Something an expression asks of a row.
 #derive(Debug)
-pub(all) enum Asked {
+pub(all) enum Asking {
   /// A column, or the id. `None` is the caller's own row.
   Column(Row?, ReadPlan)
   /// Whether there is a row in another table: 1 where there has to be one, -1 where there must be
   /// none, 0 where neither can be told.
-  Row(HasPlan, Int32)
+  Row(BesidePlan, Int32)
   /// Whether somebody still counts, and the way to him.
   Live(WhoPlan, Ast)
+  /// How many rows there are in a set. `Line` in what is asked next is a row of it.
+  Set(SetPlan)
 }
 
 ///|
@@ -42,7 +44,7 @@ pub fn Ast::look(
   self : Ast,
   line~ : String,
   me~ : String,
-  visit : (Asked) -> Unit,
+  visit : (Asking) -> Unit,
 ) -> Unit {
   self.look_in(Map([(Line, line)]), Map([]), me, 1, visit)
 }
@@ -56,7 +58,7 @@ fn Ast::look_in(
   moved : Map[Row, (Row, Array[Hop])],
   me : String,
   side : Int32,
-  visit : (Asked) -> Unit,
+  visit : (Asking) -> Unit,
 ) -> Unit {
   let column = (row : Row, path : Path?) => {
     let (at, before) = moved.get(row).unwrap_or((row, []))
@@ -69,7 +71,15 @@ fn Ast::look_in(
     Mine(path) =>
       visit(Column(None, { from: me, before: [], path: Some(path), }))
     MineId => visit(Column(None, { from: me, before: [], path: None, }))
-    Claim(_, _) | Lit(_) | Now | Arg(_) => ()
+    Claim(_, _)
+    | Lit(_)
+    | Now
+    | Arg(_, _)
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _)
+    | Newborn(_) => ()
     IsLive(who, id) => {
       visit(Live(who, id))
       sub(id, 0)
@@ -81,11 +91,18 @@ fn Ast::look_in(
       ])
       h.body.look_in(rows, inside, me, side, visit)
     }
-    Has(h) => {
-      visit(Row(h, side))
+    IfGiven(_, x) => sub(x, side)
+    Beside(b) => {
+      let side = if b.asked is There { side } else { 0 }
+      visit(Row(b, side))
       let inside = rows.copy()
-      inside[Beside(h.row)] = h.of
-      h.cond.look_in(inside, moved, me, side, visit)
+      inside[Beside(b.number)] = b.entity
+      b.where_.look_in(inside, moved, me, side, visit)
+    }
+    HowMany(set) => {
+      sub(set.of, 0)
+      visit(Set(set))
+      set.where_.look_in(Map([(Line, set.entity)]), Map([]), me, 0, visit)
     }
     Apply(And | Or, parts) => parts.each(p => sub(p, side))
     Apply(Not, [a]) => sub(a, -side)

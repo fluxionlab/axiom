@@ -13,7 +13,9 @@ pub struct Finding {
 pub struct World {
   priv entities : Array[@plan.EntityPlan]
   priv by_name : Map[String, @plan.EntityPlan]
-  priv interactions : Array[@plan.InteractionPlan]
+  priv interactions : Array[@plan.AskPlan]
+  /// Every entity as somebody had it in hand, with what he used it for.
+  priv in_hand : Array[(String, @plan.EntityPlan)]
   /// Every use of a kind of caller, the layers below and those `is_live` asks about included.
   priv used : Array[@plan.WhoPlan]
   /// The first use of each name.
@@ -39,11 +41,11 @@ priv struct Place {
 fn World::new(modules : Array[@plan.ModulePlan]) -> World {
   let entities : Array[@plan.EntityPlan] = []
   let by_name : Map[String, @plan.EntityPlan] = Map([])
-  let interactions : Array[@plan.InteractionPlan] = []
+  let interactions : Array[@plan.AskPlan] = []
   for m in modules {
     for p in m.parts {
       match p {
-        Entity(e) => {
+        Entity(e, _) => {
           entities.push(e)
           if !by_name.contains(e.name) {
             by_name[e.name] = e
@@ -60,7 +62,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
       kinds.push(w)
     }
   }
-  let items = interactions.map(i => i.items().map(p => (i.name, p))).flatten()
+  let items = interactions.map(i => i.placed().map(p => (i.name, p))).flatten()
   let places : Array[Place] = []
   for u in used {
     u
@@ -79,7 +81,16 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
       }
     }
   }
-  { entities, by_name, interactions, used, kinds, items, places, }
+  {
+    entities,
+    by_name,
+    interactions,
+    in_hand: modules.map(m => m.used).flatten(),
+    used,
+    kinds,
+    items,
+    places,
+  }
 }
 
 ///|

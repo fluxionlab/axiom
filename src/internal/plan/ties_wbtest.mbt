@@ -24,8 +24,22 @@ fn equal(a : Ast, b : Ast) -> Ast {
 }
 
 ///|
+/// There is a seat for which this holds.
+fn seats(number : Int32, where_ : Ast) -> BesidePlan {
+  {
+    asked: There,
+    entity: "Seat",
+    used: None,
+    number,
+    under: None,
+    at: None,
+    where_,
+  }
+}
+
+///|
 fn has(n : Int32, cond : Ast) -> Ast {
-  Has({ of: "Seat", used: None, row: n, cond, })
+  Beside(seats(n, cond))
 }
 
 ///|
@@ -147,7 +161,7 @@ test "whether a row has to be tied to who is calling" {
 let person_plan : WhoPlan = {
   kind: Account,
   name: "person",
-  of: Some({ name: "User", columns: [], keys: [], }),
+  of: Some({ name: "User", columns: [], }),
   live: [],
   never_stops: None,
   layer: None,
@@ -157,10 +171,7 @@ let person_plan : WhoPlan = {
 
 ///|
 test "in which set there is none" {
-  let batch = (cond : Ast) => {
-    let h : HasPlan = { of: "Seat", used: None, row: 1, cond, }
-    h.batch()
-  }
+  let batch = (cond : Ast) => seats(1, cond).batch()
   let on_it = equal(Cell(Beside(1), seat_on), IdOf(Line))
   let of_him = equal(Cell(Beside(1), seat_of), MineId)
   let by_n = equal(Cell(Beside(1), seat_n), Lit(Int(1L)))
@@ -188,10 +199,7 @@ test "in which set there is none" {
 
 ///|
 test "how a row beside it is found" {
-  let by = (cond : Ast) => {
-    let h : HasPlan = { of: "Seat", used: None, row: 1, cond, }
-    h.found_by()
-  }
+  let by = (cond : Ast) => seats(1, cond).found_by()
   let row = (path : Path) => Ast::Cell(Beside(1), path)
   assert_eq(
     by(
@@ -230,8 +238,9 @@ test "what an expression asks, of which row, and whether a row has to be there" 
         match a {
           Column(row, read) =>
             "\{read.of()}.\{read.path.map_or("id", p => p.column)}\{if row is None { " his" } else { "" }}"
-          Row(h, side) => "\{h.of} \{side}"
+          Row(h, side) => "\{h.entity} \{side}"
           Live(who, _) => "\{who.name}?"
+          Set(set) => "all \{set.entity}"
         },
       )
     })
@@ -257,6 +266,24 @@ test "what an expression asks, of which row, and whether a row has to be there" 
       (MineId, "User.id his"),
       (Mine({ ..slot, from: "User", hops: [boss], }), "User.owner his"),
       (IsLive(person_plan, open), "person?, Slot.owner"),
+      (IfGiven("n", one), "Seat 1, Seat.n"),
+      // How many there are is asked even where there is to be none.
+      (
+        equal(Beside({ ..seats(1, open), asked: HowMany, }), Lit(Int(0L))),
+        "Seat 0, Slot.owner",
+      ),
+      (
+        Apply(Less, [
+          HowMany({
+            entity: "Seat",
+            within: "on",
+            of: open,
+            where_: Cell(Line, seat_n),
+          }),
+          Lit(Int(3L)),
+        ]),
+        "Slot.owner, all Seat, Seat.n",
+      ),
       (
         Held({
           name: "c",
@@ -288,13 +315,12 @@ test "how strongly each row is held" {
     group: None,
   }
   let entities = [
-    EntityPlan::{ name: "Slot", columns: [column("owner", Link)], keys: [], },
+    EntityPlan::{ name: "Slot", columns: [column("owner", Link)], },
     {
       name: "Seat",
       columns: [column("of", Link), column("on", Link), column("n", Mutable)],
-      keys: [],
     },
-    { name: "User", columns: [column("boss", Mutable)], keys: [], },
+    { name: "User", columns: [column("boss", Mutable)], },
   ]
   let locks = (way : Ast) => {
     let whose : WhosePlan = {
@@ -309,6 +335,9 @@ test "how strongly each row is held" {
       whose: Some(whose),
       repeats: false,
       missing: None,
+      seen: false,
+      only_noted: false,
+      owners: [],
     }
     let named : NamedPlan = {
       at: "s",
@@ -319,9 +348,9 @@ test "how strongly each row is held" {
       beside: [item],
       many: false,
     }
-    named.locks(name => entities.iter().find_first(e => e.name == name))
+    named.locks(name => entities.iter().find_first(e => e.name == name), _ => [])
   }
-  let slot_is_there = LockPlan::Rows("Slot", KeyShare)
+  let slot_is_there = NamedLock::Rows("Slot", KeyShare)
   assert_eq(locks(Lit(Bool(true))), [slot_is_there])
   // A reference that may change is held as it is, the row it leads to as what is asked of it.
   assert_eq(locks(Cell(Line, { ..slot, hops: [{ ..boss, now: true, }], })), [
@@ -383,7 +412,7 @@ test "how strongly each row is held" {
   let through = {
     ..person_plan,
     name: "aide",
-    of: Some({ name: "Aide", columns: [], keys: [], }),
+    of: Some({ name: "Aide", columns: [], }),
     layer: Some({
       through: {
         from: "Aide",
@@ -399,7 +428,7 @@ test "how strongly each row is held" {
               {
                 ..person_plan,
                 name: "firm",
-                of: Some({ name: "Firm", columns: [], keys: [], }),
+                of: Some({ name: "Firm", columns: [], }),
               },
               Mine(slot),
             ),
@@ -448,7 +477,7 @@ test "the numbers of the rows beside it follow the order they are written in" {
   assert_eq(written.highest(), 3)
   assert_eq(Ast::Apply(Not, [written]).highest(), 3)
   assert_eq(has(1, has(2, open)).highest(), 2)
-  assert_eq(open.highest(), 0)
+  assert_eq(open.highest(), -1)
   assert_eq(
     written.numbered(),
     has(

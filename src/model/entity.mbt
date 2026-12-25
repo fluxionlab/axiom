@@ -254,6 +254,7 @@ pub struct Entity[E] {
   name : Name[E]
   f : E
   priv plan : @plan.EntityPlan
+  priv limits : @plan.LimitsPlan
 }
 
 ///|
@@ -269,10 +270,15 @@ pub fn[E] entity(
   {
     name,
     f,
-    plan: {
-      name: name.raw,
-      columns: c.columns.copy(),
+    plan: { name: name.raw, columns: c.columns.copy(), },
+    limits: {
+      entity: name.raw,
       keys: keys(f).map(k => k.plan),
+      gates: [],
+      checks: [],
+      one_of: [],
+      on_remove: Map([]),
+      sequences: [],
     },
   }
 }
@@ -286,18 +292,30 @@ pub struct Key[E] {
 ///|
 /// Whoever would make the second row is answered with `or_refuse`.
 pub fn[E] key(columns : Array[Col[E]], or_refuse~ : Refusal) -> Key[E] {
-  { plan: { columns: columns.map(c => c.name), or_refuse: or_refuse.plan, }, }
+  {
+    plan: {
+      columns: columns.map(c => c.name),
+      while_: None,
+      or_refuse: or_refuse.plan,
+      replays: false,
+      gives_back: [],
+      pair: false,
+      itself: None,
+    },
+  }
 }
 
 ///|
 /// Something a module holds.
 pub struct Part {
   priv plan : @plan.PartPlan
+  /// The entities it was declared with, as its author had them in hand.
+  priv used : Array[(String, @plan.EntityPlan)]
 }
 
 ///|
 pub fn[E] Entity::part(self : Entity[E]) -> Part {
-  { plan: Entity(self.plan), }
+  { plan: Entity(self.plan, self.limits), used: [], }
 }
 
 ///|
@@ -308,7 +326,13 @@ pub struct Module {
 
 ///|
 pub fn module_(name : String, parts : Array[Part]) -> Module {
-  { plan: { name, parts: parts.map(p => p.plan), }, }
+  {
+    plan: {
+      name,
+      parts: parts.map(p => p.plan),
+      used: parts.map(p => p.used).flatten(),
+    },
+  }
 }
 
 ///|

@@ -10,7 +10,7 @@ pub fn[T] Ast::forces(
   truth : Bool,
   leaf : (Ast, Ast) -> T?,
   both : (T, T) -> T?,
-  beside~ : (HasPlan) -> T? = _ => None,
+  beside~ : (BesidePlan) -> T? = _ => None,
 ) -> T? {
   let sub = (x : Ast, truth : Bool) => x.forces(truth, leaf, both, beside~)
   let every = (a : T?, b : T?) => {
@@ -53,7 +53,7 @@ pub fn[T] Ast::forces(
       } else {
         None
       }
-    Has(h) => if truth { beside(h) } else { None }
+    Beside(h) => if truth && h.asked is There { beside(h) } else { None }
     // It is about one row and those it refers to: no other row and nobody who calls is in it.
     Held(_) => None
     Apply(_, _)
@@ -65,7 +65,15 @@ pub fn[T] Ast::forces(
     | IsLive(_, _)
     | Lit(_)
     | Now
-    | Arg(_) => None
+    | Arg(_, _)
+    // Left out, it says nothing.
+    | IfGiven(_, _)
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _)
+    | Newborn(_)
+    | HowMany(_) => None
   }
 }
 
@@ -111,7 +119,7 @@ pub fn Ast::ties(self : Ast, truth : Bool, row : Row) -> Bool {
     },
     (_, _) => Some(()),
     beside=h => {
-      if h.linked(row) && h.cond.ties(true, Beside(h.row)) {
+      if h.linked(row) && h.where_.ties(true, Beside(h.number)) {
         Some(())
       } else {
         None
@@ -123,9 +131,9 @@ pub fn Ast::ties(self : Ast, truth : Bool, row : Row) -> Bool {
 
 ///|
 /// The row it looks for has to be the same in something as `outer`.
-pub fn HasPlan::linked(self : HasPlan, outer : Row) -> Bool {
-  let row : Row = Beside(self.row)
-  self.cond.forces(
+pub fn BesidePlan::linked(self : BesidePlan, outer : Row) -> Bool {
+  let row : Row = Beside(self.number)
+  self.where_.forces(
     true,
     (a, b) => {
       if a.mentions(row) && !b.mentions(row) && b.mentions(outer) {
@@ -143,9 +151,9 @@ pub fn HasPlan::linked(self : HasPlan, outer : Row) -> Bool {
 /// Within which set there is to be none: the column of the row looked for that groups it, and the
 /// entity of the anchor row it points at. That row is what can be locked; the one that is not there
 /// cannot.
-pub fn HasPlan::batch(self : HasPlan) -> (String, String)? {
-  let row : Row = Beside(self.row)
-  self.cond.forces(
+pub fn BesidePlan::batch(self : BesidePlan) -> (String, String)? {
+  let row : Row = Beside(self.number)
+  self.where_.forces(
     true,
     (a, b) => {
       if a is Cell(r, path) &&
@@ -166,17 +174,17 @@ pub fn HasPlan::batch(self : HasPlan) -> (String, String)? {
 ///|
 /// It asks only the columns of the row looked for, not a row one step further, nor another table, nor
 /// whether somebody still counts.
-pub fn HasPlan::own_only(self : HasPlan) -> Bool {
-  let row : Row = Beside(self.row)
+pub fn BesidePlan::own_only(self : BesidePlan) -> Bool {
+  let row : Row = Beside(self.number)
   let mut only = true
-  self.cond.look(line="", me="", x => {
+  self.where_.look(line="", me="", x => {
     match x {
       Column(Some(r), read) =>
         if r == row && read.hops() is [_, ..] {
           only = false
         }
       Column(None, _) => ()
-      Row(_, _) | Live(_, _) => only = false
+      Row(_, _) | Live(_, _) | Set(_) => only = false
     }
   })
   only
@@ -185,8 +193,8 @@ pub fn HasPlan::own_only(self : HasPlan) -> Bool {
 ///|
 /// The columns of the row looked for that have to be the same as something given from outside; `id`
 /// where its id is.
-fn HasPlan::found_by(self : HasPlan) -> Array[String] {
-  let row : Row = Beside(self.row)
+fn BesidePlan::found_by(self : BesidePlan) -> Array[String] {
+  let row : Row = Beside(self.number)
   let out = []
   fn go(x : Ast) -> Unit {
     match x {
@@ -209,6 +217,6 @@ fn HasPlan::found_by(self : HasPlan) -> Array[String] {
     }
   }
 
-  go(self.cond)
+  go(self.where_)
   out
 }

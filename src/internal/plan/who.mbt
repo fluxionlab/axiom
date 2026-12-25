@@ -194,18 +194,6 @@ pub fn EntityPlan::changing(self : EntityPlan) -> Array[ColumnPlan] {
 }
 
 ///|
-/// What an interaction was declared with.
-#derive(Eq, Debug)
-pub(all) struct InteractionPlan {
-  name : String
-  who : WhoPlan
-  /// What the caller gives.
-  takes : Array[ItemPlan]
-  /// The entities its decision makes rows of.
-  appends : Array[EntityPlan]
-}
-
-///|
 /// One layer of who is calling.
 #derive(Eq, Debug)
 pub(all) struct StandingPlan {

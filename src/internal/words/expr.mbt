@@ -38,13 +38,40 @@ fn Teller::expr(self : Teller, x : @plan.Ast) -> String {
         "\{row_name(h.on)}\{at} is <\{told(h.name)}>"
       }
     }
-    Arg(name) => {
+    Apply(op, parts) => self.apply(x, op, parts)
+    Arg(name, _) => {
       self.note(Condition)
       "$\{told(name)}"
     }
-    Has(h) => "has(\{h.of} x\{h.row}: \{self.expr(h.cond)})"
-    Apply(op, parts) => self.apply(x, op, parts)
+    IfGiven(name, y) => "if given $\{told(name)}: \{self.expr(y)}"
+    Beside(b) => self.beside(b)
+    EvenLate(why) =>
+      "now (HOWEVER LATE IT IS DONE, because \{@text.quoted(why)})"
+    Received => "when it was received"
+    Setting(name, _) => "setting \{told(name)}"
+    Answer(name, _) => "answer.\{told(name)}"
+    Newborn(row) => {
+      let row = row_name(row)
+      "\{row[:row.length() - 1]} is newborn"
+    }
+    HowMany(set) =>
+      "how many \{set.entity} whose \{set.within} is \{self.expr(set.of)}: \{self.expr(set.where_)}"
   }
+}
+
+///|
+/// What there is in another table.
+fn Teller::beside(self : Teller, b : @plan.BesidePlan) -> String {
+  let by = b.under.unwrap_or([]).map(p => told(p.name)).join(", ")
+  if b.at is Some(path) {
+    return "\{path.text()} is visible under \{by}"
+  }
+  let what = match b.asked {
+    There => "has"
+    HowMany => "count"
+  }
+  let under = if b.under is None { "" } else { " under \{by}" }
+  "\{what}(\{b.entity} x\{b.number}\{under}: \{self.expr(b.where_)})"
 }
 
 ///|
@@ -109,9 +136,17 @@ fn Teller::apply(
       "\{self.expr(a)} (if none: \{self.expr(b)})"
     }
     (OrErased, [a, b]) => "\{self.expr(a)} (if erased: \{self.expr(b)})"
+    (OrHidden, [a, b]) => "\{self.expr(a)} (if hidden: \{self.expr(b)})"
     (OrKeep, [a, b]) => "\{self.expr(a)} (if not given: \{self.expr(b)})"
     (If, [c, a, b]) =>
       "(if \{self.expr(c)} then \{self.expr(a)} else \{self.expr(b)})"
+    (DateOf, [a, zone]) => "the date of \{self.expr(a)} in \{self.expr(zone)}"
+    (WeekdayOf, [a, zone]) =>
+      "the weekday of \{self.expr(a)} in \{self.expr(zone)}"
+    (MinuteOfDay, [a, zone]) =>
+      "the minute of day of \{self.expr(a)} in \{self.expr(zone)}"
+    (MomentOf, [day, minute, zone]) =>
+      "the moment \{self.expr(day)}, minute \{self.expr(minute)} in \{self.expr(zone)}"
     (Digest(key), [a]) => "digest of \{self.expr(a)} with key \{told(key)}"
     _ => abort("an operation with the wrong number of parts")
   }

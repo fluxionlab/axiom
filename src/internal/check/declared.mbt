@@ -76,15 +76,13 @@ let declared : Array[Rule] = [
           used(e.name, who.name)
         }
       }
-      for i in w.interactions {
-        i.appends.each(e => used(e.name, i.name))
-      }
+      w.in_hand.each(x => used(x.1.name, x.0))
       for x in w.items {
         let (act, p) = x
         p.item.ty.targets().each(to => used(to, "\{act}.\{p.at}"))
       }
       for p in w.places {
-        p.cond.walk(x => if x is Has(h) { used(h.of, p.at) })
+        p.cond.walk(x => if x is Beside(b) { used(b.entity, p.at) })
       }
       for e in w.entities {
         for c in e.columns {
@@ -640,7 +638,7 @@ fn inside(
     }
     if payload {
       for i in w.interactions {
-        i.takes.each(item => look(parameter(i.name, item.name), item.ty))
+        i.items.each(item => look(parameter(i.name, item.name), item.ty))
       }
     }
     out

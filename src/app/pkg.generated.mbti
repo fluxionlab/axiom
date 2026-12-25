@@ -2,6 +2,7 @@
 package "fluxionlab/axiom/app"
 
 import {
+  "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/model",
   "moonbitlang/core/debug",
 }
@@ -10,6 +11,10 @@ import {
 pub fn check_all(Array[@model.Module]) -> Array[Finding]
 
 pub fn listing(Array[@model.Module]) -> String
+
+pub fn postgres(String, max_connections? : Int32) -> Store
+
+pub fn sqlite(String) -> Store
 
 // Errors
 pub suberror Rejected {
@@ -21,6 +26,9 @@ pub struct App {
   // private fields
 }
 pub fn App::open(Array[@model.Module]) -> (Self, @model.Door) raise Rejected
+pub async fn[U] App::put(Self, by~ : @model.By[U], Bytes, media_type~ : String) -> @model.Blob
+pub async fn App::run_loops(Self, name~ : String, halt~ : Halt) -> Unit raise Rejected
+pub async fn[U, T] App::transaction(Self, by~ : @model.By[U], within~ : @model.Span, async (Tx[U]) -> T) -> T
 
 #derive(Eq, @debug.Debug)
 pub struct Finding {
@@ -30,6 +38,21 @@ pub struct Finding {
 }
 pub impl Show for Finding
 
+pub struct Halt {
+  // private fields
+}
+pub fn Halt::ask(Self) -> Unit
+pub fn Halt::new() -> Self
+
+pub struct Store {
+  // private fields
+}
+
+pub struct Tx[U] {
+  // private fields
+}
+
 // Type aliases
+pub using @run {trait BlobStore}
 
 // Traits

@@ -41,7 +41,8 @@ pub(all) enum Op {
   Less
   AtMost
   Equal
-  /// The first is one of the others.
+  /// The first is one of the others. Where the only other one is an argument with a list, it is one of
+  /// that list.
   In
   Contains
   And
@@ -59,11 +60,21 @@ pub(all) enum Op {
   Opened
   OrElse
   OrErased
+  /// `[Cell(Line, _), other]`: a column that only some of the policies show, and what it counts as in
+  /// a row he sees by none of those. Only a query has it.
+  OrHidden
   /// What a payload says a column shall become, or what it is now where the payload says nothing.
   OrKeep
   If
   /// With the key of this name.
   Digest(String)
+  /// Of a moment and a time zone: the day it is there, the day of the week, the minute of that day.
+  /// Only the kernel works these out, never the database.
+  DateOf
+  WeekdayOf
+  MinuteOfDay
+  /// Of a day, a minute of it and a time zone: the moment it is there.
+  MomentOf
 }
 
 ///|
@@ -86,22 +97,59 @@ pub(all) enum Ast {
   Apply(Op, Array[Ast])
   /// A condition with a name, said of a row.
   Held(HeldPlan)
-  /// What the payload gives for this item.
-  Arg(String)
-  /// There is such a row in another table.
-  Has(HasPlan)
+  /// An argument of a query, or an item of a payload, by its name. The condition, the order and the
+  /// shows of that query have it, and the check of whose row the payload names: neither a policy nor a
+  /// rule.
+  Arg(String, TypePlan)
+  /// A condition that goes by this argument, which may be left out. Where it is, the condition counts
+  /// as not written, under `And`, `Or` and `Not` alike. Only a query has it.
+  IfGiven(String, Ast)
+  /// What there is in another table. Policies and queries have it, and the check of whose row a payload
+  /// names. A rule, a limit, a named condition and `live` cannot say it, for what it reads is not
+  /// locked; whoever computes one of those meets it only by an error of the kernel.
+  Beside(BesidePlan)
+  /// The same as `Now`, where it is said to be meant however late it is done, and why.
+  EvenLate(String)
+  /// The moment what is being done was received: where another system tells of it, some time may have
+  /// gone by. `Now` where nothing was.
+  Received
+  /// A value the application was given when it was opened.
+  Setting(String, TypePlan)
+  /// A column of what the other side has answered.
+  Answer(String, TypePlan)
+  /// Whether the row was born in this dispatch.
+  Newborn(Row)
+  /// How many rows there are in the set, counted under the lock on its anchor.
+  HowMany(SetPlan)
 }
 
 ///|
+/// What is asked of the rows of another table.
 #derive(Eq, Debug)
-pub(all) struct HasPlan {
-  /// The entity the row is of.
-  of : String
-  /// The same as it was declared, where the author had it in hand.
+pub(all) enum Asked {
+  /// Whether there is one.
+  There
+  HowMany
+}
+
+///|
+/// The rows of another table that are asked about together.
+#derive(Eq, Debug)
+pub(all) struct BesidePlan {
+  asked : Asked
+  entity : String
+  /// The entity as the author had it in hand, where he had: it has to be the one that is declared.
   used : EntityPlan?
-  /// `Beside` of this number is the row, in `cond` only. Every `Has` inside has a lower one.
-  row : Int32
-  cond : Ast
+  /// By which name `where_` speaks of a row there: `Row::Beside(number)`. The innermost is 0, and
+  /// one around another has a greater number.
+  number : Int32
+  /// The policies by which a row there is seen, whole, as a policy is had only by its value. One that
+  /// is no use to the caller shows no row. None: every row counts, which only a policy may say.
+  under : Array[PolicyPlan]?
+  /// The row is the one this reference of `Line` points at, which is what `visible_at` says. It
+  /// stands in `where_` as well.
+  at : Path?
+  where_ : Ast
 }
 
 ///|
@@ -129,39 +177,46 @@ pub fn Ast::parts(self : Ast) -> Array[Ast] {
     | Claim(_, _)
     | Lit(_)
     | Now
-    | Arg(_) => []
+    | Arg(_, _)
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _)
+    | Newborn(_) => []
     IsLive(_, id) => [id]
     Apply(_, parts) => parts
     Held(h) => [h.body]
-    Has(h) => [h.cond]
+    IfGiven(_, x) => [x]
+    Beside(b) => [b.where_]
+    HowMany(set) => [set.of, set.where_]
   }
 }
 
 ///|
 /// Visits it and every part of it, the conditions with a name included. What `is_live` asks of
-/// somebody is not a part of it.
+/// somebody is not a part of it, and neither is what the policies ask by which another table is seen.
 pub fn Ast::walk(self : Ast, visit : (Ast) -> Unit) -> Unit {
   visit(self)
   self.parts().each(p => p.walk(visit))
 }
 
 ///|
-/// The highest number of a `Has` in it; 0 where there is none.
+/// The highest number of a `Beside` in it; -1 where there is none.
 pub fn Ast::highest(self : Ast) -> Int32 {
-  let mut most = 0
-  self.walk(x => if x is Has(h) && h.row > most { most = h.row })
+  let mut most = -1
+  self.walk(x => if x is Beside(b) && b.number > most { most = b.number })
   most
 }
 
 ///|
-/// The same, the rows of other tables numbered in the order they are written: numbers that only keep
-/// one row apart from another say nothing to a reader.
+/// The same, the rows of other tables numbered from 1 on in the order they are written: numbers that
+/// only keep one row apart from another say nothing to a reader.
 pub fn Ast::numbered(self : Ast) -> Ast {
   let mut last = 0
   fn go(x : Ast, now : Map[Int32, Int32]) -> Ast {
     let row = (r : Row) => {
       match r {
-        Beside(n) => Beside(now.get(n).unwrap_or(n))
+        Beside(n) => Row::Beside(now.get(n).unwrap_or(n))
         r => r
       }
     }
@@ -171,14 +226,27 @@ pub fn Ast::numbered(self : Ast) -> Ast {
       IsLive(who, id) => IsLive(who, go(id, now))
       Apply(op, parts) => Apply(op, parts.map(p => go(p, now)))
       Held(h) => Held({ ..h, on: row(h.on), })
-      Has(h) => {
+      IfGiven(name, y) => IfGiven(name, go(y, now))
+      Beside(b) => {
         last += 1
         let number = last
         let now = now.copy()
-        now[h.row] = number
-        Has({ ..h, row: number, cond: go(h.cond, now), })
+        now[b.number] = number
+        Beside({ ..b, number, where_: go(b.where_, now), })
       }
-      Mine(_) | MineId | Claim(_, _) | Lit(_) | Now | Arg(_) => x
+      Newborn(r) => Newborn(row(r))
+      HowMany(set) =>
+        HowMany({ ..set, of: go(set.of, now), where_: go(set.where_, now), })
+      Mine(_)
+      | MineId
+      | Claim(_, _)
+      | Lit(_)
+      | Now
+      | Arg(_, _)
+      | EvenLate(_)
+      | Received
+      | Setting(_, _)
+      | Answer(_, _) => x
     }
   }
 

@@ -86,11 +86,15 @@ let left_out : String = "Only what follows from the declarations and who is give
 /// are divided into modules.
 pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
   let entities = []
-  let interactions : Array[@plan.InteractionPlan] = []
+  let limits : Array[@plan.LimitsPlan] = []
+  let interactions : Array[@plan.AskPlan] = []
   for m in modules {
     for p in m.parts {
       match p {
-        Entity(e) => entities.push(e)
+        Entity(e, l) => {
+          entities.push(e)
+          limits.push(l)
+        }
         Interaction(i) => interactions.push(i)
       }
     }
@@ -110,7 +114,7 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     ..section("anyone's rows, by who may name them", anyones(interactions)),
     ..section(
       "interactions",
-      interactions.map(i => interaction(i, entities, teller)),
+      interactions.map(i => interaction(i, entities, limits, teller)),
     ),
     ..section("refusals", codes),
   ]
@@ -198,7 +202,7 @@ fn kinds(
 ///|
 fn claims(
   used : Array[@plan.WhoPlan],
-  interactions : Array[@plan.InteractionPlan],
+  interactions : Array[@plan.AskPlan],
   teller : @words.Teller,
 ) -> Array[Array[String]] {
   let out : Array[String] = []
@@ -223,7 +227,7 @@ fn claims(
 
 ///|
 /// The items that take anybody's row, together under who may give them.
-fn anyones(interactions : Array[@plan.InteractionPlan]) -> Array[Array[String]] {
+fn anyones(interactions : Array[@plan.AskPlan]) -> Array[Array[String]] {
   let by : Map[String, Array[String]] = Map([])
   for i in interactions {
     for n in i.named() {
@@ -241,18 +245,21 @@ fn anyones(interactions : Array[@plan.InteractionPlan]) -> Array[Array[String]] 
 
 ///|
 fn interaction(
-  i : @plan.InteractionPlan,
+  i : @plan.AskPlan,
   entities : Array[@plan.EntityPlan],
+  limits : Array[@plan.LimitsPlan],
   teller : @words.Teller,
 ) -> Array[String] {
   let out = ["\{@words.told(i.name)} <- \{teller.used(i.who)}"]
   for n in i.named() {
     out.append(
-      teller.named(n, name => entities.iter().find_first(e => e.name == name)),
+      teller.named(n, name => entities.iter().find_first(e => e.name == name), name => {
+        limits.iter().find_first(l => l.entity == name).map_or([], l => l.keys)
+      }),
     )
   }
   if i.appends is [_, ..] {
-    out.push("  appends: \{sorted(i.appends.map(e => e.name)).join(", ")}")
+    out.push("  appends: \{sorted(i.appends).join(", ")}")
   }
   out
 }
@@ -261,7 +268,7 @@ fn interaction(
 /// Every code an application answers with, and when.
 fn refusals(
   used : Array[@plan.WhoPlan],
-  interactions : Array[@plan.InteractionPlan],
+  interactions : Array[@plan.AskPlan],
 ) -> Array[Array[String]] {
   let when : Map[String, Array[String]] = Map([])
   let add = (code : String, what : String) => {
@@ -289,7 +296,7 @@ fn refusals(
         let not_so = match n.whose.by {
           Anyones => "it does not meet what is asked of a named row"
           His(_) => "it is not his own"
-          Code(_, _) => "the code is wrong"
+          Code(_, _, _) => "the code is wrong"
         }
         add(
           "not_found",

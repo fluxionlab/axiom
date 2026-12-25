@@ -14,6 +14,10 @@ pub(all) enum TypePlan {
   Json
   Blob
   Vector(Int32)
+  /// A day of the calendar, told as the days since the first of 1970.
+  Date
+  /// The name of a time zone.
+  Zone
   OneOf(Array[String])
   /// The id of a row of this entity.
   Id(String)

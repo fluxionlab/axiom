@@ -8,3 +8,5 @@ import {
 } for "wbtest"
 
 warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"

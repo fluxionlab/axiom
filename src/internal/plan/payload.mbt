@@ -10,6 +10,11 @@ pub(all) struct ItemPlan {
   repeats : Bool
   /// The answer where the row it names is not there, when the author gave one.
   missing : RefusalPlan?
+  /// It comes with the version the caller has seen.
+  seen : Bool
+  /// Kept with the event only: no rule and no decision uses it.
+  only_noted : Bool
+  owners : Array[OwnerPlan]
 }
 
 ///|
@@ -18,6 +23,8 @@ pub(all) struct ItemPlan {
 pub(all) struct RecordPlan {
   who : WhoPlan
   items : Array[ItemPlan]
+  /// What has to hold among them.
+  checks : Array[CheckPlan]
 }
 
 ///|
@@ -40,7 +47,7 @@ pub(all) enum PickPlan {
   /// One of these ways has to tie him to it, the first that does being the one told; each has a name.
   His(Array[(String, Ast)])
   /// The column that has to be the same as this item of the payload.
-  Code(Path, String)
+  Code(Path, String, TypePlan)
 }
 
 ///|
@@ -48,7 +55,7 @@ pub(all) enum PickPlan {
 pub(all) enum AlsoPlan {
   /// It must not be his own: what would make it so.
   Never(Ast)
-  /// It fits the row another item names: that item, and that there is such a row, a `Has`.
+  /// It fits the row another item names: that item, and that there is such a row, a `Beside`.
   Fits(String, Ast)
 }
 
@@ -71,8 +78,8 @@ pub fn WhosePlan::ways(self : WhosePlan) -> Array[(String, Ast)] {
   let ways : Array[(String, Ast?)] = match self.by {
     Anyones => if self.also is [] { [] } else { [("anyones", None)] }
     His(ways) => ways.map(w => (w.0, Some(w.1)))
-    Code(column, item) =>
-      [("code", Some(Apply(Equal, [Cell(Line, column), Arg(item)])))]
+    Code(column, item, ty) =>
+      [("code", Some(Apply(Equal, [Cell(Line, column), Arg(item, ty)])))]
   }
   ways.map(w => {
     let mut all = w.1
@@ -124,7 +131,7 @@ pub(all) struct PlacedPlan {
 ///|
 /// Every item of the payload, those in records included. Whoever looks at a payload item by item
 /// goes through this, so that a row named in a record is not passed over.
-pub fn InteractionPlan::items(self : InteractionPlan) -> Array[PlacedPlan] {
+pub fn AskPlan::placed(self : AskPlan) -> Array[PlacedPlan] {
   let out = []
   fn go(
     items : Array[ItemPlan],
@@ -147,15 +154,15 @@ pub fn InteractionPlan::items(self : InteractionPlan) -> Array[PlacedPlan] {
     }
   }
 
-  go(self.takes, self.who, [], false)
+  go(self.items, self.who, [], false)
   out
 }
 
 ///|
 /// Every row the payload names.
-pub fn InteractionPlan::named(self : InteractionPlan) -> Array[NamedPlan] {
+pub fn AskPlan::named(self : AskPlan) -> Array[NamedPlan] {
   self
-  .items()
+  .placed()
   .filter_map(p => {
     p.item.whose.map(whose => {
       at: p.at,
@@ -172,9 +179,9 @@ pub fn InteractionPlan::named(self : InteractionPlan) -> Array[NamedPlan] {
 ///|
 /// All that has to be known to tell whether he may, as `WhoPlan::needed` says it, those that whose a
 /// row is asks about included.
-pub fn InteractionPlan::needed(self : InteractionPlan) -> Array[WhoPlan] {
+pub fn AskPlan::needed(self : AskPlan) -> Array[WhoPlan] {
   let out = self.who.needed()
-  for p in self.items() {
+  for p in self.placed() {
     if p.item.ty.innermost() is Record(r) && r.who.kind is Account {
       out.append(r.who.needed())
     }

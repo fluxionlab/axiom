@@ -91,16 +91,6 @@ pub(all) struct ColumnPlan {
 pub(all) struct EntityPlan {
   name : String
   columns : Array[ColumnPlan]
-  keys : Array[KeyPlan]
-}
-
-///|
-/// No two rows have the same in all of these columns.
-#derive(Eq, Debug)
-pub(all) struct KeyPlan {
-  columns : Array[String]
-  /// The answer to whoever would make the second one.
-  or_refuse : RefusalPlan
 }
 
 ///|
@@ -112,8 +102,8 @@ pub fn EntityPlan::column(self : EntityPlan, name : String) -> ColumnPlan? {
 /// What a module holds.
 #derive(Debug)
 pub(all) enum PartPlan {
-  Entity(EntityPlan)
-  Interaction(InteractionPlan)
+  Entity(EntityPlan, LimitsPlan)
+  Interaction(AskPlan)
 }
 
 ///|
@@ -121,4 +111,7 @@ pub(all) enum PartPlan {
 pub(all) struct ModulePlan {
   name : String
   parts : Array[PartPlan]
+  /// Every entity as an author had it in hand where he used it, with what he used it for: each has to
+  /// be the one that is declared.
+  used : Array[(String, EntityPlan)]
 }

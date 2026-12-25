@@ -51,7 +51,7 @@ let named : Array[Rule] = [
     run: w => {
       let out = []
       for i in w.interactions {
-        for p in i.items() {
+        for p in i.placed() {
           if p.item.ty.innermost() is Record(r) &&
             !(r.who.kind is Anyone) &&
             !r.who.same_kind(i.who) {
@@ -106,11 +106,11 @@ let named : Array[Rule] = [
     code: "C30",
     run: rows((_, n) => {
       n.whose.also.filter_map(a => {
-        if a is Fits(other, Has(there)) && !fits_there(n, other, there) {
+        if a is Fits(other, Beside(there)) && !fits_there(n, other, there) {
           Some(
             (
               ", fits",
-              "the payload has no \{other} that points at a \{there.of}",
+              "the payload has no \{other} that points at a \{there.entity}",
             ),
           )
         } else {
@@ -124,7 +124,7 @@ let named : Array[Rule] = [
     code: "C30",
     run: rows((_, n) => {
       n.whose.also.filter_map(a => {
-        if a is Fits(other, Has(there)) &&
+        if a is Fits(other, Beside(there)) &&
           fits_there(n, other, there) &&
           !there.linked(Line) {
           Some(
@@ -161,7 +161,7 @@ let named : Array[Rule] = [
     id: "C30.no_code_in_payload",
     code: "C30",
     run: rows((_, n) => {
-      guard !nobody(n) && n.whose.by is Code(_, item) else { [] }
+      guard !nobody(n) && n.whose.by is Code(_, item, _) else { [] }
       if n.beside.iter().any(i => i.name == item && !i.ty.nullable()) {
         []
       } else {
@@ -173,7 +173,7 @@ let named : Array[Rule] = [
     id: "C30.code_not_secret",
     code: "C30",
     run: rows((_, n) => {
-      guard !nobody(n) && n.whose.by is Code(column, _) else { [] }
+      guard !nobody(n) && n.whose.by is Code(column, _, _) else { [] }
       if column.ty.secret() {
         []
       } else {
@@ -221,7 +221,7 @@ let named : Array[Rule] = [
       looked_for(n, way).filter_map(h => {
         if h.1 < 0 && h.0.batch() is None {
           Some(
-            "asks that there is no \{h.0.of} and does not say within which set: it needs an equality that ties one of its references to this row, to a row on the way, or to him",
+            "asks that there is no \{h.0.entity} and does not say within which set: it needs an equality that ties one of its references to this row, to a row on the way, or to him",
           )
         } else {
           None
@@ -236,7 +236,7 @@ let named : Array[Rule] = [
       looked_for(n, way).filter_map(h => {
         if h.1 < 0 && !h.0.own_only() {
           Some(
-            "asks that there is no \{h.0.of}, which may only go by the columns of \{h.0.of} itself: the anchor row does not guard a row read one step further",
+            "asks that there is no \{h.0.entity}, which may only go by the columns of \{h.0.entity} itself: the anchor row does not guard a row read one step further",
           )
         } else {
           None
@@ -354,7 +354,7 @@ fn taken(
   w => {
     let out = []
     for i in w.interactions {
-      for item in i.takes {
+      for item in i.items {
         if told(item.ty) is Some(what) {
           out.push((parameter(i.name, item.name), what))
         }
@@ -423,12 +423,14 @@ fn nobody(n : @plan.NamedPlan) -> Bool {
 fn fits_there(
   n : @plan.NamedPlan,
   other : String,
-  there : @plan.HasPlan,
+  there : @plan.BesidePlan,
 ) -> Bool {
   n.beside
   .iter()
   .any(i => {
-    i.name == other && i.ty.points_to() == Some(there.of) && !i.ty.nullable()
+    i.name == other &&
+    i.ty.points_to() == Some(there.entity) &&
+    !i.ty.nullable()
   })
 }
 
@@ -437,7 +439,7 @@ fn fits_there(
 fn looked_for(
   n : @plan.NamedPlan,
   way : @plan.Ast,
-) -> Array[(@plan.HasPlan, Int32)] {
+) -> Array[(@plan.BesidePlan, Int32)] {
   let out = []
   way.look(line=n.whose.to, me="", x => {
     if x is Row(h, side) {

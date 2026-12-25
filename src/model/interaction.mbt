@@ -4,12 +4,14 @@
 pub struct Asks[I, U] {
   priv of : String
   priv takes : Array[@plan.ItemPlan]
-  priv appends : Array[@plan.EntityPlan]
+  priv appends : Array[String]
+  /// The entities it was declared with.
+  priv used : Array[(String, @plan.EntityPlan)]
 }
 
 ///|
 fn[I, U] Asks::new(of : String) -> Asks[I, U] {
-  { of, takes: [], appends: [], }
+  { of, takes: [], appends: [], used: [], }
 }
 
 ///|
@@ -22,7 +24,16 @@ fn[I, U, T, K] Asks::add(
   missing? : @plan.RefusalPlan,
   kept? : K,
 ) -> Field[I, T, K] {
-  self.takes.push({ name, ty: ty.plan, whose, repeats, missing, })
+  self.takes.push({
+    name,
+    ty: ty.plan,
+    whose,
+    repeats,
+    missing,
+    seen: false,
+    only_noted: false,
+    owners: [],
+  })
   { of: self.of, hops: [], name, ty, kept, once: false, }
 }
 
@@ -107,7 +118,8 @@ pub fn[I, U, E] Asks::appends(
   self : Asks[I, U],
   entity : Entity[E],
 ) -> Appends[I, E] {
-  self.appends.push(entity.plan)
+  self.appends.push(entity.plan.name)
+  self.used.push((self.of, entity.plan))
   { unit: (), }
 }
 
@@ -133,7 +145,7 @@ pub fn[L, U] record(who : Who[U], items : (Asks[L, U]) -> L) -> Record[L] {
   {
     f,
     ty: {
-      plan: Record({ who: who.plan, items: a.takes.copy(), }),
+      plan: Record({ who: who.plan, items: a.takes.copy(), checks: [], }),
       enc: args => One(args.values),
       dec: v => {
         if v is One(values) {
@@ -153,7 +165,8 @@ pub struct Interaction[I, U] {
   name : String
   /// What `asks` declared.
   i : I
-  priv plan : @plan.InteractionPlan
+  priv plan : @plan.AskPlan
+  priv used : Array[(String, @plan.EntityPlan)]
 }
 
 ///|
@@ -171,13 +184,24 @@ pub fn[I, U] interaction(
     plan: {
       name,
       who: who.plan,
-      takes: a.takes.copy(),
+      items: a.takes.copy(),
+      checks: [],
+      needs: [],
+      once: None,
+      outcome: Done(ignoring=[]),
       appends: a.appends.copy(),
+      reads: [],
+      rewrites: [],
+      refuses: [],
+      digests: [],
+      steps: [],
+      decides: false,
     },
+    used: a.used.copy(),
   }
 }
 
 ///|
 pub fn[I, U] Interaction::part(self : Interaction[I, U]) -> Part {
-  { plan: Interaction(self.plan), }
+  { plan: Interaction(self.plan), used: self.used, }
 }
