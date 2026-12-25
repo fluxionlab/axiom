@@ -9,9 +9,8 @@
 // committed mutation events, the `before_commit` batch, derived counts, the
 // blob store, pre-erasure hook snapshots and the report. The only differences
 // allowed are:
-// - `Pseudonymize` deletes the event row while it overwrites the fact row;
 // - the event row is counted in `interaction_events_erased`, the fact row in
-//   `fact_rows_erased` / `fact_rows_pseudonymized`;
+//   `fact_rows_erased`;
 // - the in-flight event row of a same-transaction tail erasure is kept.
 //
 // The blob store is content-addressed, so every row offloads distinct bytes:
@@ -47,10 +46,7 @@ fn iee_payload() -> @core.Payload {
 }
 
 ///|
-fn iee_interactions(
-  event_entity : String,
-  tail_mode : @core.AutoEraseMode,
-) -> Array[@core.Interaction] {
+fn iee_interactions(event_entity : String) -> Array[@core.Interaction] {
   [
     @core.Interaction::public(
       name="Ping",
@@ -68,7 +64,6 @@ fn iee_interactions(
         @core.AutoEraseSubjectSpec::new(
           subject_kind="User",
           subject_id_path="user_id",
-          mode=tail_mode,
         ),
       ),
     ),
@@ -118,9 +113,7 @@ fn iee_pii_row_properties() -> Array[@core.Property] {
 }
 
 ///|
-fn iee_twin_schema(
-  tail_mode : @core.AutoEraseMode,
-) -> @core.Schema raise @core.SchemaError {
+fn iee_twin_schema() -> @core.Schema raise @core.SchemaError {
   let user = @core.Entity::new("User", properties=[
     @core.Property::string("name"),
     @core.Property::int("event_count", nullable=true),
@@ -138,7 +131,7 @@ fn iee_twin_schema(
     @core.SchemaModule::new(
       "iee_twin",
       entities=[user, audit_event, audit_fact],
-      interactions=iee_interactions("AuditEvent", tail_mode),
+      interactions=iee_interactions("AuditEvent"),
       computation_bindings=[
         iee_count_binding("event_count", "AuditEvent"),
         iee_count_binding("fact_count", "AuditFact"),
@@ -404,15 +397,6 @@ async fn iee_seed_fact_twins(ctrl : @runtime.Controller) -> Unit {
 }
 
 ///|
-fn iee_pii_mode(mode : @core.AutoEraseMode) -> @runtime.PiiErasureMode {
-  match mode {
-    @core.AutoEraseMode::Erase => @runtime.PiiErasureMode::Erase
-    @core.AutoEraseMode::Pseudonymize(token) =>
-      @runtime.PiiErasureMode::Pseudonymize(token)
-  }
-}
-
-///|
 fn iee_record_entry(
   report : @runtime.SubjectErasureReport,
   record_name : String,
@@ -433,13 +417,9 @@ fn iee_record_entry(
 /// entity, compared with their fact twins. `tail` runs the erasure as the
 /// same-transaction tail of `dispatch("Forget")`, whose own event row is in
 /// flight; otherwise `Controller::erase_subject` runs it.
-async fn iee_twin_run(
-  drv : &@driver.DatabaseDriver,
-  mode : @core.AutoEraseMode,
-  tail : Bool,
-) -> Unit {
+async fn iee_twin_run(drv : &@driver.DatabaseDriver, tail : Bool) -> Unit {
   let blob_store = @storage.InMemoryBlobStore::new()
-  let schema = iee_twin_schema(mode)
+  let schema = iee_twin_schema()
   let ctrl = @computations.new_controller(
     schema,
     drv,
@@ -451,7 +431,6 @@ async fn iee_twin_run(
   ctrl.setup()
   iee_seed_events(ctrl)
   iee_seed_fact_twins(ctrl)
-  let is_erase = mode is @core.AutoEraseMode::Erase
 
   // Before: the twins are in the same state.
   let event_row_u1 = iee_seed_row(ctrl, "AuditEvent", "u1")
@@ -479,7 +458,7 @@ async fn iee_twin_run(
     assert_true(res.event_id.length() > 0)
     in_flight_id = res.event_id
   } else {
-    report = Some(ctrl.erase_subject("User", "u1", iee_pii_mode(mode)))
+    report = Some(ctrl.erase_subject("User", "u1", Erase))
   }
 
   // Blob store: the subject's offloaded `@pii` bytes are reclaimed for the
@@ -522,15 +501,11 @@ async fn iee_twin_run(
     event_row_u1.id().unwrap_or("") + ":payload_json+user_id",
   ])
 
-  // Rows: the event row is deleted in both modes; the fact twin is deleted by
-  // `Erase` and overwritten by `Pseudonymize`. The in-flight event row is kept.
+  // Rows: the event row and its fact twin are deleted. The in-flight event row
+  // is kept.
   let fact_rows = iee_rows(ctrl.find_records("AuditFact"))
   let event_rows = iee_rows(ctrl.find_records("AuditEvent"))
-  if is_erase {
-    assert_eq(fact_rows, ["Ping|u2"])
-  } else {
-    assert_eq(fact_rows, ["Ping|ANON", "Ping|u2"])
-  }
+  assert_eq(fact_rows, ["Ping|u2"])
   if tail {
     assert_eq(event_rows, ["Forget|u1", "Ping|u2"])
   } else {
@@ -540,14 +515,13 @@ async fn iee_twin_run(
   // Committed mutation events and the `before_commit` batch: one event per
   // row, `Delete` for the event row, in the same single `before_commit` call
   // as the event of the fact twin.
-  let fact_kind = if is_erase { "Delete" } else { "Update" }
   let in_flight_kinds : Array[String] = if tail { ["Create"] } else { [] }
-  assert_eq(iee_kinds_of(spy.committed, "AuditFact"), [fact_kind])
+  assert_eq(iee_kinds_of(spy.committed, "AuditFact"), ["Delete"])
   assert_eq(
     iee_kinds_of(spy.committed, "AuditEvent"),
     [..in_flight_kinds, "Delete"],
   )
-  assert_eq(iee_before_commit_kinds(spy, "AuditFact"), [[fact_kind]])
+  assert_eq(iee_before_commit_kinds(spy, "AuditFact"), [["Delete"]])
   assert_eq(iee_before_commit_kinds(spy, "AuditEvent"), [
     [..in_flight_kinds, "Delete"],
   ])
@@ -574,8 +548,7 @@ async fn iee_twin_run(
         iee_record_entry(rep, "AuditFact"),
       )
       assert_eq(rep.interaction_events_erased, 1)
-      assert_eq(rep.fact_rows_erased, if is_erase { 1 } else { 0 })
-      assert_eq(rep.fact_rows_pseudonymized, if is_erase { 0 } else { 1 })
+      assert_eq(rep.fact_rows_erased, 1)
     }
     None => ()
   }
@@ -602,58 +575,22 @@ async fn iee_on_pg(f : async (&@driver.DatabaseDriver) -> Unit) -> Unit {
 
 ///|
 async test "interaction event row erasure effects sqlite: standalone Erase matches the fact twin" {
-  iee_on_sqlite(async fn(drv) {
-    iee_twin_run(drv, @core.AutoEraseMode::Erase, false)
-  })
+  iee_on_sqlite(async fn(drv) { iee_twin_run(drv, false) })
 }
 
 ///|
 async test "interaction event row erasure effects pg: standalone Erase matches the fact twin" {
-  iee_on_pg(async fn(drv) {
-    iee_twin_run(drv, @core.AutoEraseMode::Erase, false)
-  })
-}
-
-///|
-async test "interaction event row erasure effects sqlite: standalone Pseudonymize matches the fact twin except for deleting the row" {
-  iee_on_sqlite(async fn(drv) {
-    iee_twin_run(drv, @core.AutoEraseMode::Pseudonymize("ANON"), false)
-  })
-}
-
-///|
-async test "interaction event row erasure effects pg: standalone Pseudonymize matches the fact twin except for deleting the row" {
-  iee_on_pg(async fn(drv) {
-    iee_twin_run(drv, @core.AutoEraseMode::Pseudonymize("ANON"), false)
-  })
+  iee_on_pg(async fn(drv) { iee_twin_run(drv, false) })
 }
 
 ///|
 async test "interaction event row erasure effects sqlite: tail Erase matches the fact twin and keeps the in-flight row" {
-  iee_on_sqlite(async fn(drv) {
-    iee_twin_run(drv, @core.AutoEraseMode::Erase, true)
-  })
+  iee_on_sqlite(async fn(drv) { iee_twin_run(drv, true) })
 }
 
 ///|
 async test "interaction event row erasure effects pg: tail Erase matches the fact twin and keeps the in-flight row" {
-  iee_on_pg(async fn(drv) {
-    iee_twin_run(drv, @core.AutoEraseMode::Erase, true)
-  })
-}
-
-///|
-async test "interaction event row erasure effects sqlite: tail Pseudonymize matches the fact twin and keeps the in-flight row" {
-  iee_on_sqlite(async fn(drv) {
-    iee_twin_run(drv, @core.AutoEraseMode::Pseudonymize("ANON"), true)
-  })
-}
-
-///|
-async test "interaction event row erasure effects pg: tail Pseudonymize matches the fact twin and keeps the in-flight row" {
-  iee_on_pg(async fn(drv) {
-    iee_twin_run(drv, @core.AutoEraseMode::Pseudonymize("ANON"), true)
-  })
+  iee_on_pg(async fn(drv) { iee_twin_run(drv, true) })
 }
 
 ///|
@@ -662,7 +599,6 @@ async test "interaction event row erasure effects pg: tail Pseudonymize matches 
 /// which the event rows leave empty.
 fn iee_unmatched_schema(
   owner_pii : Bool,
-  tail_mode : @core.AutoEraseMode,
 ) -> @core.Schema raise @core.SchemaError {
   let user = @core.Entity::new("User", properties=[
     @core.Property::string("name"),
@@ -692,7 +628,7 @@ fn iee_unmatched_schema(
     @core.SchemaModule::new(
       "iee_unmatched",
       entities=[user, audit_event],
-      interactions=iee_interactions("AuditEvent", tail_mode),
+      interactions=iee_interactions("AuditEvent"),
       computation_bindings=[iee_count_binding("event_count", "AuditEvent")],
     ),
   ])
@@ -706,11 +642,10 @@ fn iee_unmatched_schema(
 async fn iee_unmatched_run(
   drv : &@driver.DatabaseDriver,
   owner_pii : Bool,
-  mode : @core.AutoEraseMode,
   tail : Bool,
 ) -> Unit {
   let blob_store = @storage.InMemoryBlobStore::new()
-  let schema = iee_unmatched_schema(owner_pii, mode)
+  let schema = iee_unmatched_schema(owner_pii)
   let ctrl = @computations.new_controller(
     schema,
     drv,
@@ -721,7 +656,6 @@ async fn iee_unmatched_run(
   ctrl.register_pii_erasure_hook(spy)
   ctrl.setup()
   iee_seed_events(ctrl)
-  let is_erase = mode is @core.AutoEraseMode::Erase
   let mut owned_row_id = ""
   if owner_pii {
     let owned = ctrl
@@ -755,7 +689,7 @@ async fn iee_unmatched_run(
     )
     assert_true(res.event_id.length() > 0)
   } else {
-    report = Some(ctrl.erase_subject("User", "u1", iee_pii_mode(mode)))
+    report = Some(ctrl.erase_subject("User", "u1", Erase))
   }
 
   // Derived count: the deletion of the event row is propagated. Only the
@@ -768,22 +702,19 @@ async fn iee_unmatched_run(
   if tail {
     expected_rows.push("Forget|u1")
   }
-  if owner_pii && !is_erase {
-    expected_rows.push("Import|importer")
-  }
   expected_rows.push("Ping|u2")
   assert_eq(iee_rows(ctrl.find_records("AuditEvent")), expected_rows)
 
   // Mutation events: one `Delete` for the event row, handed to the single
   // `before_commit` call and committed. The row owned through `owner_id` is
-  // deleted by `Erase` and overwritten by `Pseudonymize`.
+  // deleted as well.
   let expected_kinds : Array[String] = []
   if tail {
     expected_kinds.push("Create")
   }
   expected_kinds.push("Delete")
   if owner_pii {
-    expected_kinds.push(if is_erase { "Delete" } else { "Update" })
+    expected_kinds.push("Delete")
   }
   let committed_kinds = iee_kinds_of(spy.committed, "AuditEvent")
   committed_kinds.sort_by(fn(a, b) { a.lexical_compare(b) })
@@ -813,12 +744,10 @@ async fn iee_unmatched_run(
           iee_record_entry(rep, "AuditEvent"),
           "rows=1 columns=owner_id",
         )
-        assert_eq(rep.fact_rows_erased, if is_erase { 1 } else { 0 })
-        assert_eq(rep.fact_rows_pseudonymized, if is_erase { 0 } else { 1 })
+        assert_eq(rep.fact_rows_erased, 1)
       } else {
         assert_eq(iee_record_entry(rep, "AuditEvent"), "<no entry>")
         assert_eq(rep.fact_rows_erased, 0)
-        assert_eq(rep.fact_rows_pseudonymized, 0)
       }
     }
     None => ()
@@ -831,13 +760,7 @@ async fn iee_unmatched_grid(
   tail : Bool,
 ) -> Unit {
   for owner_pii in [false, true] {
-    for
-      mode in [
-        @core.AutoEraseMode::Erase,
-        @core.AutoEraseMode::Pseudonymize("ANON"),
-      ] {
-      on_db(async fn(drv) { iee_unmatched_run(drv, owner_pii, mode, tail) })
-    }
+    on_db(async fn(drv) { iee_unmatched_run(drv, owner_pii, tail) })
   }
 }
 
@@ -864,9 +787,7 @@ async test "interaction event row erasure effects pg: tail erasure propagates th
 ///|
 /// The schema declares the default `_InteractionEvent_` entity itself, with
 /// `@pii` on `user_id` and on an offloaded `payload_json`.
-fn iee_declared_default_schema(
-  tail_mode : @core.AutoEraseMode,
-) -> @core.Schema raise @core.SchemaError {
+fn iee_declared_default_schema() -> @core.Schema raise @core.SchemaError {
   let user = @core.Entity::new("User", properties=[
     @core.Property::string("name"),
   ])
@@ -878,9 +799,7 @@ fn iee_declared_default_schema(
     @core.SchemaModule::new(
       "iee_declared_default",
       entities=[user, event],
-      interactions=iee_interactions(
-        @core.interaction_event_entity_name, tail_mode,
-      ),
+      interactions=iee_interactions(@core.interaction_event_entity_name),
     ),
   ])
 }
@@ -891,12 +810,11 @@ fn iee_declared_default_schema(
 /// snapshot and the `records` entry.
 async fn iee_declared_default_run(
   drv : &@driver.DatabaseDriver,
-  mode : @core.AutoEraseMode,
   tail : Bool,
 ) -> Unit {
   let blob_store = @storage.InMemoryBlobStore::new()
   let ctrl = @computations.new_controller(
-    iee_declared_default_schema(mode),
+    iee_declared_default_schema(),
     drv,
     blob_store=Some(blob_store),
   )
@@ -922,7 +840,7 @@ async fn iee_declared_default_run(
     assert_true(res.event_id.length() > 0)
     in_flight_id = res.event_id
   } else {
-    report = Some(ctrl.erase_subject("User", "u1", iee_pii_mode(mode)))
+    report = Some(ctrl.erase_subject("User", "u1", Erase))
   }
 
   assert_eq(blob_store.contains(event_blob_u1), false)
@@ -951,7 +869,6 @@ async fn iee_declared_default_run(
       )
       assert_eq(rep.interaction_events_erased, 1)
       assert_eq(rep.fact_rows_erased, 0)
-      assert_eq(rep.fact_rows_pseudonymized, 0)
     }
     None => ()
   }
@@ -962,13 +879,7 @@ async fn iee_declared_default_grid(
   on_db : async (async (&@driver.DatabaseDriver) -> Unit) -> Unit,
   tail : Bool,
 ) -> Unit {
-  for
-    mode in [
-      @core.AutoEraseMode::Erase,
-      @core.AutoEraseMode::Pseudonymize("ANON"),
-    ] {
-    on_db(async fn(drv) { iee_declared_default_run(drv, mode, tail) })
-  }
+  on_db(async fn(drv) { iee_declared_default_run(drv, tail) })
 }
 
 ///|
@@ -994,9 +905,7 @@ async test "interaction event row erasure effects pg: tail erasure honours @pii 
 ///|
 /// The schema-declared default event entity with `@pii` columns, plus a
 /// data-based keyed count over it.
-fn iee_declared_default_counted_schema(
-  tail_mode : @core.AutoEraseMode,
-) -> @core.Schema raise @core.SchemaError {
+fn iee_declared_default_counted_schema() -> @core.Schema raise @core.SchemaError {
   let user = @core.Entity::new("User", properties=[
     @core.Property::string("name"),
     @core.Property::int("event_count", nullable=true),
@@ -1009,9 +918,7 @@ fn iee_declared_default_counted_schema(
     @core.SchemaModule::new(
       "iee_declared_default_counted",
       entities=[user, event],
-      interactions=iee_interactions(
-        @core.interaction_event_entity_name, tail_mode,
-      ),
+      interactions=iee_interactions(@core.interaction_event_entity_name),
       computation_bindings=[
         iee_count_binding("event_count", @core.interaction_event_entity_name),
       ],
@@ -1025,11 +932,10 @@ fn iee_declared_default_counted_schema(
 /// propagated to derivations, handed to `before_commit` and committed.
 async fn iee_declared_default_propagation_run(
   drv : &@driver.DatabaseDriver,
-  mode : @core.AutoEraseMode,
   tail : Bool,
 ) -> Unit {
   let blob_store = @storage.InMemoryBlobStore::new()
-  let schema = iee_declared_default_counted_schema(mode)
+  let schema = iee_declared_default_counted_schema()
   let ctrl = @computations.new_controller(
     schema,
     drv,
@@ -1052,7 +958,7 @@ async fn iee_declared_default_propagation_run(
     )
     assert_true(res.event_id.length() > 0)
   } else {
-    let _ = ctrl.erase_subject("User", "u1", iee_pii_mode(mode))
+    let _ = ctrl.erase_subject("User", "u1", Erase)
   }
 
   // Derived count: the deletion of the event row is propagated. Only the
@@ -1076,15 +982,7 @@ async fn iee_declared_default_propagation_grid(
   on_db : async (async (&@driver.DatabaseDriver) -> Unit) -> Unit,
   tail : Bool,
 ) -> Unit {
-  for
-    mode in [
-      @core.AutoEraseMode::Erase,
-      @core.AutoEraseMode::Pseudonymize("ANON"),
-    ] {
-    on_db(async fn(drv) {
-      iee_declared_default_propagation_run(drv, mode, tail)
-    })
-  }
+  on_db(async fn(drv) { iee_declared_default_propagation_run(drv, tail) })
 }
 
 ///|

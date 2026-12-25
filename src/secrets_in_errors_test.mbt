@@ -458,7 +458,7 @@ async test "secrets in errors: what an application raises in any entry point is 
     app.refusal.on = false
     app.ctrl.register_pii_erasure_hook(SieErasure::{ _unused: (), })
     app.tells("a failed erasure", "erasure", () => {
-      ignore(app.ctrl.erase_subject("Owner", "v1", Pseudonymize("x")))
+      ignore(app.ctrl.erase_subject("Owner", "v1", Erase))
     })
     for at in [1L, 2L, 3L] {
       app.make("Temp", "t\{at}", more=[

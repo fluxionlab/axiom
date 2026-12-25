@@ -503,7 +503,7 @@ async fn er_operate(ctrl : @runtime.Controller, operation : String) -> Unit {
       let _ = ctrl.erase_subject(
         "Person",
         "p-1",
-        @runtime.PiiErasureMode::Pseudonymize("tok"),
+        @runtime.PiiErasureMode::Erase,
       )
     }
   }
@@ -824,26 +824,32 @@ async test "engine registration: what an engine without a history leaves" {
   er_on_both(async fn(d) {
     let cases : Array[(String, Bool, String, Array[String], Array[String])] = [
       // engine, at `other`, operation, there, not there
-      ("OutboxEngine", false, "a commit", ["\"own.topic\"", "\"j2\""], []),
+      (
+        "OutboxEngine",
+        false,
+        "a commit",
+        ["\"own.topic\"", "\"j2\"", "PLAIN-HOLDER"],
+        [],
+      ),
       (
         "OutboxEngine",
         true,
         "a commit",
-        ["\"other.topic\"", "\"j2\""],
+        ["\"other.topic\"", "\"j2\"", "PLAIN-HOLDER"],
         ["\"own.topic\""],
       ),
       (
         "OutboxEngine",
         false,
         "an erasure of a row that is gone",
-        ["tok"],
+        [],
         ["PLAIN-HOLDER"],
       ),
       (
         "OutboxEngine",
         true,
         "an erasure of a row that is gone",
-        ["tok"],
+        [],
         ["PLAIN-HOLDER", "PLAIN-ALIAS"],
       ),
       (

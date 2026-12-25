@@ -2628,10 +2628,6 @@ fn encode_auto_erase_subject_spec(spec : @core.AutoEraseSubjectSpec) -> Json {
   let mode_obj : Map[String, Json] = Map([])
   match spec.mode {
     @core.AutoEraseMode::Erase => mode_obj.set("tag", Json::string("Erase"))
-    @core.AutoEraseMode::Pseudonymize(tok) => {
-      mode_obj.set("tag", Json::string("Pseudonymize"))
-      mode_obj.set("token", Json::string(tok))
-    }
   }
   obj.set("mode", Json::object(mode_obj))
   Json::object(obj)

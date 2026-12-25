@@ -22,8 +22,6 @@ priv enum Given {
   Value(@driver.SqlValue)
   InJson(Json)
   Listed(String)
-  /// What is kept elsewhere under one of these names. It is a secret if one of them is.
-  Elsewhere(Array[String], Bytes)
 }
 
 ///|
@@ -41,6 +39,8 @@ const LONGEST_DECIMAL : Int32 = 1024
 /// in a text.
 struct SecretValues {
   given : Array[Given]
+  /// What is kept elsewhere, by the names it has there. It is a secret if one of them is.
+  elsewhere : Map[Array[String], Bytes]
   /// The forms of what is given, made when they are first asked for.
   mut forms : Forms?
 }
@@ -51,23 +51,28 @@ priv struct Forms {
   numbers : Numbers
   /// Whether there is one that is `AsList`.
   mut lists : Bool
-  /// How many units are looked through at once, halved (`Forms::find`).
-  half_piece : Int32
+  /// The longest text that is made ready for the secrets, and not they for it.
+  longest_indexed : Int32
   steps : Steps
 }
 
 ///|
-const HALF_PIECE : Int32 = 262144
+/// That takes some hundred bytes for each unit, and on js some seconds for some millions of them.
+const LONGEST_INDEXED : Int32 = 524288
 
 ///|
 pub fn SecretValues::new() -> SecretValues {
-  { given: [], forms: None, }
+  { given: [], elsewhere: Map([]), forms: None, }
 }
 
 ///|
 /// Of texts the application says are secret.
 pub fn SecretValues::listed(texts : ArrayView[String]) -> SecretValues {
-  { given: [..texts.map(text => Listed(text))], forms: None, }
+  {
+    given: [..texts.map(text => Listed(text))],
+    elsewhere: Map([]),
+    forms: None,
+  }
 }
 
 ///|
@@ -92,13 +97,17 @@ pub fn SecretValues::add_json(self : SecretValues, value : Json) -> Unit {
 
 ///|
 /// Adds `content`, which is kept elsewhere, for when a value given before or after this is or has in
-/// it one of `names`, by which it is found there.
+/// it one of `names`, by which it is found there. Under the same names is the same content, which is
+/// kept once however often it is read.
 pub fn SecretValues::add_kept_elsewhere(
   self : SecretValues,
   names : Array[String],
   content : Bytes,
 ) -> Unit {
-  self.give(Elsewhere(names, content))
+  if !self.elsewhere.contains(names) {
+    self.elsewhere[names.copy()] = content
+    self.forms = None
+  }
 }
 
 ///|
@@ -107,22 +116,30 @@ pub fn SecretValues::append(self : SecretValues, other : SecretValues) -> Unit {
     self.given.append(other.given.copy())
     self.forms = None
   }
+  for names, content in other.elsewhere {
+    self.add_kept_elsewhere(names, content)
+  }
 }
 
 ///|
 pub fn SecretValues::copy(self : SecretValues) -> SecretValues {
-  { given: self.given.copy(), forms: self.forms, }
+  {
+    given: self.given.copy(),
+    elsewhere: self.elsewhere.copy(),
+    forms: self.forms,
+  }
 }
 
 ///|
 pub fn SecretValues::clear(self : SecretValues) -> Unit {
   self.given.clear()
+  self.elsewhere.clear()
   self.forms = None
 }
 
 ///|
 pub fn SecretValues::is_empty(self : SecretValues) -> Bool {
-  self.given.is_empty()
+  self.given.is_empty() && self.elsewhere.is_empty()
 }
 
 ///|
@@ -283,12 +300,12 @@ fn SecretValues::forms(self : SecretValues) -> Forms {
   if self.forms is Some(forms) {
     return forms
   }
-  let steps : Steps = { taken: 0.0, nodes: 0.0, }
+  let steps : Steps = { taken: 0.0, nodes: 0, }
   let forms : Forms = {
     texts: Map([]),
     numbers: Numbers::new(steps),
     lists: false,
-    half_piece: HALF_PIECE,
+    longest_indexed: LONGEST_INDEXED,
     steps,
   }
   for given in self.given {
@@ -296,16 +313,15 @@ fn SecretValues::forms(self : SecretValues) -> Forms {
       Value(value) => note_value(forms, value)
       InJson(value) => note_json(forms, value)
       Listed(text) => note_text(forms, text, Anywhere)
-      Elsewhere(_) => ()
     }
   }
-  let contents = self.given.filter_map(given => {
-    match given {
-      Elsewhere(names, content) if names.any(name => forms.texts.contains(name)) =>
-        Some(content)
-      _ => None
+  // Which of them are secrets is known before any is noted: what is in one is no name of another.
+  let contents = []
+  for names, content in self.elsewhere {
+    if names.any(name => forms.texts.contains(name)) {
+      contents.push(content)
     }
-  })
+  }
   for content in contents {
     note_content(forms, content)
   }
@@ -401,54 +417,43 @@ fn SecretValues::redact_all(
 }
 
 ///|
-/// Finds in `units` the secrets that are lists, or all the others.
-///
-/// It takes some hundred bytes for each unit to be looked through, so that a long text is taken in
-/// pieces, each of which has the second half of the one before it. A secret that is no longer than
-/// half a piece is found in the piece in whose second half it ends. There all of it is, and the unit
-/// before it. The few that are longer are looked for one by one.
+/// Finds in `units` the secrets that are lists, or all the others, in a time that grows with the
+/// length of both and with no more kept in the meantime than some times `units`.
 fn Forms::find(
   self : Forms,
   units : Array[Int32],
   lists~ : Bool,
   tell : (Int32, Int32) -> Unit,
 ) -> Unit {
-  let half = self.half_piece
-  let long : Map[String, Stands] = Map([])
-  let mut from = 0
-  while true {
-    let to = if units.length() - from <= 2 * half {
-      units.length()
-    } else {
-      from + 2 * half
+  let secrets = []
+  let mut length = 0.0
+  for secret, stands in self.texts {
+    if (stands is AsList) == lists && secret.length() <= units.length() {
+      secrets.push((secret, stands))
+      length += secret.length().to_double()
     }
-    let one_piece = from == 0 && to == units.length()
-    // With the unit after it, which says whether a secret may end there.
-    let after = if to < units.length() { to + 1 } else { to }
-    let search = Search::new(units[from:after].to_owned(), self.steps)
-    for secret, stands in self.texts {
-      if (stands is AsList) != lists || secret.length() > units.length() {
-        continue
-      }
-      if one_piece || secret.length() <= half {
-        search.note(secret, stands)
-      } else if !long.contains(secret) && search.begins(secret, half) {
-        long[secret] = stands
-      }
-    }
-    let told = if from == 0 { 0 } else { from + half }
-    search.each((start, end) => {
-      if from + end > told && from + end <= to {
-        tell(from + start, from + end)
-      }
-    })
-    if to == units.length() {
-      break
-    }
-    from += half
   }
-  for secret, stands in long {
-    find_long(units, secret, stands, self.steps, tell)
+  if length > units.length().to_double() &&
+    units.length() <= self.longest_indexed {
+    let search = Search::new(units, self.steps)
+    for one in secrets {
+      search.note(one.0, one.1)
+    }
+    search.each(tell)
+    return
+  }
+  // No more secrets at once than are as long as the text. Two of these lots are longer than it, so
+  // that it is not gone through more often than the secrets are longer than it, twice.
+  let mut tree = Tree::new(self.steps)
+  for one in secrets {
+    if tree.length > units.length() - one.0.length() {
+      tree.each(units, tell)
+      tree = Tree::new(self.steps)
+    }
+    tree.add(one.0, one.1)
+  }
+  if tree.length > 0 {
+    tree.each(units, tell)
   }
 }
 
@@ -493,10 +498,10 @@ pub fn SecretValues::steps(self : SecretValues) -> Int64 {
 }
 
 ///|
-/// How much has been kept in the meantime, for tests that it grows with what is looked through and
-/// not with the secrets.
-pub fn SecretValues::nodes(self : SecretValues) -> Int64 {
-  self.forms().steps.nodes.to_int64()
+/// How much has been kept in the meantime, at most, for tests that it grows with what is looked
+/// through and not with the secrets.
+pub fn SecretValues::nodes(self : SecretValues) -> Int32 {
+  self.forms().steps.nodes
 }
 
 ///|
