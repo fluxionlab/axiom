@@ -222,6 +222,10 @@ let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
   pass.part(),
   card.part(),
   desk.part(),
+  visitor.part(),
+  passer.part(),
+  that_was_me.part(),
+  visit.part(),
 ]).plan(cap).parts.filter_map(p => {
   if p is Entity(e, _) {
     Some(owned(e, "Desk", "last", by="guest", to="Person"))
@@ -271,7 +275,13 @@ let program : @plan.Program = {
     looks_up(desk, "name", desk.f.card.maybe_then(card.f.name).see()),
     looks_up(desk, "phone", desk.f.card.maybe_then(card.f.phone).see()),
   ],
-  queries: [one_booking.plan(cap), ..card_queries, ..slot_queries],
+  queries: [
+    one_booking.plan(cap),
+    ..card_queries,
+    ..slot_queries,
+    visits.plan(cap),
+  ],
+  contacts,
   waits: [payment_done.plan(cap), moved_late.plan(cap)],
 }
 
