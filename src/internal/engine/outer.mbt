@@ -35,6 +35,8 @@ priv struct Memory {
   mut more : Bool
   /// What `ask_in` has shown, to be written down even if the run comes to nothing.
   looks : Array[@read.Look]
+  /// When it was asked for, however often it is tried.
+  since : Int64
 }
 
 ///|
@@ -67,7 +69,9 @@ pub async fn dispatch(
   engine : Engine,
   cause : @run.Cause,
 ) -> @run.Outcome raise @run.Stop {
-  attempts(engine, alone=true, run => step(run, cause)) catch {
+  attempts(engine, alone=true, run => step(run, cause), before=memory => {
+    rehearse(engine, cause, memory)
+  }) catch {
     error => raise @run.Stop::from(error, at="a dispatch")
   }
 }
@@ -99,17 +103,24 @@ pub async fn[T] together(
 }
 
 ///|
-async fn[T] attempts(engine : Engine, alone~ : Bool, f : async (Run) -> T) -> T {
+async fn[T] attempts(
+  engine : Engine,
+  alone~ : Bool,
+  before~ : async (Memory) -> Unit = async fn(_) {  },
+  f : async (Run) -> T,
+) -> T {
   let memory : Memory = {
     known: @hold.Wanted::new(),
     codes: [],
     ids: [],
     more: false,
     looks: [],
+    since: (engine.env.clock)(),
   }
   let mut tried = 0
   let mut found = 0
   for ;; {
+    before(memory)
     let known = memory.known.weight()
     memory.more = false
     let (run, done) = attempt(engine, memory, alone, f) catch {

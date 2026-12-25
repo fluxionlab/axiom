@@ -238,7 +238,7 @@ fn Work::collect(
     match (node, only) {
       (_, None) => true
       (Some(node), Some(only)) => node == only
-      (None, Some(_)) => false
+      (None, Some(only)) => only == on_reads
     }
   }
   for i, lock in self.root.rows {
@@ -336,6 +336,9 @@ async fn Work::guess(self : Work, start : Stand) -> @hold.Wanted {
 /// Holds what the lines say of a row that has just come about, or of one a rule is now to be done
 /// for. It was foreseen as a rule, and is held; what was not is taken now.
 async fn Work::hold_for(self : Work, node : Int32, stand : Stand) -> Unit {
+  if self.root.root is Seed {
+    return self.hold_keys(stand)
+  }
   let wanted = self.ask(() => self.collect(_ => [stand], hint=false, only=node))
   self.hold(wanted)
 }
@@ -393,4 +396,21 @@ async fn Work::make_sure(self : Work, taken : Array[@hold.Taken]) -> Unit {
   guard same else {
     raise Anew("what was read before it was held has changed since")
   }
+}
+
+///|
+/// A row a test puts there has no plan: its keys are held, whatever they are, and each row above it
+/// when a total of that one changes.
+async fn Work::hold_keys(self : Work, stand : Stand) -> Unit {
+  guard stand.event is Kept(key, cells) &&
+    self.program().limits_of(key.entity) is Some(limits) else {
+    return
+  }
+  let wanted = @hold.Wanted::new()
+  for i, plan in limits.keys {
+    if @names.key_lock(key.entity, i, plan, cells) is Some(name) {
+      self.want_key(wanted, name, Key(Seed, i))
+    }
+  }
+  self.hold(wanted)
 }

@@ -20,6 +20,9 @@ fn Happened::name(self : Happened) -> String {
 ///|
 /// The rules this causes, and those causes whose rules are to be done before.
 fn Work::rules_of(self : Work, event : Happened) -> Array[@plan.StepPlan] {
+  if event.kind is Start {
+    return self.first_steps
+  }
   let out = []
   for wire in self.program().wires {
     if event.is_(wire.on) {

@@ -17,6 +17,9 @@ fn Work::node(
   what : String,
   is_it : (@plan.HappensPlan) -> Bool,
 ) -> Int32 raise @run.Stop {
+  if self.root.root is Seed {
+    return 0
+  }
   guard self.root.child(doing.node, doing.rule, entity, is_it) is Some(n) else {
     raise Broken(
       "\{doing.rule}: the plan of what is held says nothing of \{what}",
@@ -58,6 +61,12 @@ async fn Work::row_of(
   }
   for column in entity.columns {
     if sequences.iter().any(s => s.0 == column.name) {
+      continue
+    }
+    if self.root.root is Seed &&
+      !(column.how is (Derived | Tail(_, _))) &&
+      given.get(column.name) is Some(value) {
+      cells[column.name] = value
       continue
     }
     let value = match column.how {

@@ -36,6 +36,8 @@ priv struct Work {
   swept : Array[(String, String)]
   /// The versions of whole rows the decision has handed over, each to be written by one rule.
   versions : Array[Version]
+  /// The rules of what it starts from.
+  mut first_steps : Array[@plan.StepPlan]
   mut turns : Int32
   mut deep : Int32
 }
@@ -166,7 +168,9 @@ async fn Work::take_now(self : Work) -> Unit {
   let now = (env.clock)()
   self.now = Some(now)
   self.now_with = held
-  tell(env, Now(now))
+  if self.dry is None {
+    tell(env, Now(now))
+  }
 }
 
 ///|

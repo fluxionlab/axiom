@@ -99,6 +99,11 @@ async fn Work::comes_to(
   by : @land.Origin,
 ) -> Unit {
   guard host.cells.get(column) != Some(value) else { return }
+  if self.root.root is Seed {
+    let wanted = @hold.Wanted::new()
+    self.want(wanted, host.key, Change, Row(Seed, 0))
+    self.hold(wanted)
+  }
   let cells = host.cells.copy()
   cells[column] = value
   self.write(host.key, host, cells, by)

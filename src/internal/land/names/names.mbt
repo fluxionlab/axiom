@@ -163,7 +163,7 @@ fn before(a : String, b : String) -> Bool {
 
 ///|
 /// No two values, and no two rows of values, are spelled alike.
-fn spelled(value : @plan.Value) -> String {
+pub fn spelled(value : @plan.Value) -> String {
   match value {
     Null => "n;"
     Gone => "g;"

@@ -119,7 +119,7 @@ pub async fn ask(
 
 ///|
 /// Test support, and only that: one row, in whatever state, without a rule, a request or a record of
-/// a look. Its type, references, keys, checks and gates are made sure of all the same, computed
+/// a look. Its type, references, keys and checks are made sure of all the same, computed
 /// columns are worked out, here and in the rows above, and it goes through `land` with an event
 /// whose cause is `Seed`.
 pub async fn seed(
@@ -127,5 +127,41 @@ pub async fn seed(
   row : @plan.RowKey,
   cells : @plan.Cells,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  attempts(engine, alone=true, run => {
+    let work = Work::new(
+      run,
+      { root: Seed, nodes: [], rows: [], keys: [], },
+      None,
+      event => Given("", event, Map([])),
+      Map([]),
+      run.memory.since,
+      None,
+    )
+    work.take_now()
+    ignore(
+      work.insert(
+        row.entity,
+        cells,
+        { rule: "seed", arm: 0, node: 0, },
+        id=row.id,
+      ),
+    )
+    // What a state asks of whoever comes into it held then, and need not hold any more.
+    work.entered.clear()
+    work.queue.clear()
+    ignore(
+      work.finish({
+        what: "seed",
+        outcome: Done(ignoring=[]),
+        payload: Map([]),
+        personal: [],
+        same: None,
+        received: None,
+        fired: [],
+        troubles: [],
+      }),
+    )
+  }) catch {
+    error => raise @run.Stop::from(error, at="a seed")
+  }
 }

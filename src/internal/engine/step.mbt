@@ -35,6 +35,453 @@ pub async fn step(
 }
 
 ///|
+/// One dispatch, begun again in the same transaction where that is allowed.
 async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
-  raise @run.Stop::Broken("not written yet")
+  let (ids, draws, numbers) = (run.ids, run.draws, run.numbers.length())
+  for ;; {
+    let known = run.memory.known.weight()
+    return go(run, cause) catch {
+      Anew(why) => {
+        run.memory.known.also(run.held.known())
+        if run.alone && run.held.tx().dialect() is Postgres {
+          run.memory.more = true
+          raise @run.Stop::Again(why)
+        }
+        guard run.memory.known.weight() > known else {
+          raise @run.Stop::Broken(
+            "it began again to hold more, and knew of nothing more: \{why}",
+          )
+        }
+        tell(run.engine.env, Again(why))
+        run.ids = ids
+        run.draws = draws
+        for one in run.numbers[numbers:] {
+          one.used = false
+        }
+        continue
+      }
+      error => raise error
+    }
+  }
+}
+
+///|
+async fn go(run : Run, cause : @run.Cause) -> @run.Outcome {
+  match cause {
+    Asked(interaction~, by~, cells~, seen~) =>
+      asked(run, interaction, by, cells, seen, None, None)
+    Reported(received~, interaction~, by~, cells~) => {
+      guard run.alone else {
+        raise @run.Stop::Broken(
+          "what another system reports is done by itself, not in a transaction of the application",
+        )
+      }
+      asked(run, interaction, by, cells, Map([]), Some(received), None)
+    }
+    Answered(received~, process~, host~, against~, answer) =>
+      answered(run, received, process, host, against, answer)
+    Due(timer~, host~, at~) => due(run, timer, host, at)
+  }
+}
+
+///|
+fn Work::new(
+  run : Run,
+  root : @plan.RootPlan,
+  by : @plan.ByPlan?,
+  start : (String) -> At,
+  answer : @plan.Cells,
+  received : Int64,
+  dry : @hold.Wanted?,
+) -> Work {
+  let event = run.new_id()
+  {
+    run,
+    root,
+    by,
+    event,
+    start: start(event),
+    answer,
+    received,
+    store: Store::new(run.engine.tables, run.engine.env.program),
+    read: Map([]),
+    settings: Map([]),
+    now: None,
+    now_used: false,
+    now_with: 0,
+    settled: false,
+    quiet: 0,
+    dry,
+    queue: [],
+    entered: [],
+    made: Map([]),
+    come_upon: [],
+    origins: Map([]),
+    swept: [],
+    versions: [],
+    first_steps: [],
+    turns: 0,
+    deep: 0,
+  }
+}
+
+///|
+/// All it can do and has to hold. Without it nothing is held, and nothing is done.
+fn plan_of(run : Run, root : @plan.RootKey) -> @plan.RootPlan raise @run.Stop {
+  guard run.engine.env.program.root(root) is Some(plan) else {
+    raise Broken("there is no plan of what \{@debug.to_string(root)} holds")
+  }
+  plan
+}
+
+///|
+async fn asked(
+  run : Run,
+  interaction : String,
+  by : @plan.ByPlan,
+  cells : @plan.Cells,
+  seen : Map[String, Int32],
+  received : String?,
+  dry : @hold.Wanted?,
+) -> @run.Outcome {
+  let env = run.engine.env
+  let tables = run.engine.tables
+  let tx = run.held.tx()
+  guard env.program.ask(interaction) is Some(ask) else {
+    raise @run.Stop::Broken("there is no interaction \{interaction}")
+  }
+  let root = plan_of(run, Asked(interaction))
+  let at = match received {
+    None => run.memory.since
+    Some(id) => {
+      guard @land.received(tx, tables, id) is Some(report) else {
+        raise @run.Stop::Broken("there is nothing received under that id")
+      }
+      report.at
+    }
+  }
+  let work = Work::new(
+    run,
+    root,
+    Some(by),
+    event => Given(interaction, event, cells),
+    Map([]),
+    at,
+    dry,
+  )
+  let same = same_of(ask, by, cells)
+  let past = async fn() -> @land.PastEvent? {
+    match same {
+      Some(same) => @land.event_by_once(tx, tables, same.key)
+      None => None
+    }
+  }
+  @read.admit(tx, env, tables, by, ask.who, now=(env.clock)()) catch {
+    Refused(_, ..) as error => {
+      // It was done when he was still let in. That much he may know, and no more.
+      if past() is Some(_) {
+        raise @run.Stop::Refused(
+          { code: "already_done", status: 409, },
+          at=interaction,
+          about=None,
+        )
+      }
+      raise error
+    }
+    error => raise error
+  }
+  work.payload_holds(interaction, ask.items, ask.checks, cells)
+  if same is Some(same) {
+    if dry is None {
+      let wanted = @hold.Wanted::new()
+      for i, line in root.keys {
+        if line.key is Once {
+          let spot = @plan.Spot::Key(root.root, i)
+          if !work.left_out(spot) {
+            wanted.first(same.key, spot)
+          }
+        }
+      }
+      @hold.take(env, run.held, wanted)
+    }
+    if past() is Some(past) {
+      guard past.row.payload_digest == Some(same.digest) else {
+        raise @run.Stop::Refused(
+          { code: "replay_mismatch", status: 409, },
+          at=interaction,
+          about=None,
+        )
+      }
+      return {
+        event: Some(past.row.id),
+        result: past.row.result,
+        given: Map([]),
+        born: past.born,
+        replayed: true,
+        nowhere: false,
+      }
+    }
+  }
+  let start : Stand = { event: work.start, was: Some(work.start), }
+  work.settle(start)
+  work.take_now()
+  let now = work.now.unwrap_or(at)
+  // What was found before the locks may be so no longer.
+  @read.admit(tx, env, tables, by, ask.who, now~)
+  for named in @read.whose(tx, env, tables, by, ask, cells, now~) {
+    work.ask(() => {
+      work.look(There(named.row))
+      for row in named.over {
+        work.look(There(row))
+      }
+    })
+  }
+  for item, version in seen {
+    let ids = []
+    ids_in(One(cells), item.split(".").map(x => x.to_owned()).to_array(), ids)
+    guard ask.items.iter().find_first(i => i.name == item) is Some(plan) &&
+      plan.ty.points_to() is Some(entity) &&
+      ids is [id] else {
+      raise @run.Stop::Broken("\{interaction}: \{item} does not name one row")
+    }
+    guard work.ask(() => work.store.get({ entity, id, })) is Some(row) &&
+      row.version == version else {
+      raise @run.Stop::Refused(
+        { code: "stale_version", status: 409, },
+        at="\{interaction}.\{item}",
+        about=None,
+      )
+    }
+  }
+  for need in ask.needs {
+    work.needs(need, start, interaction)
+  }
+  work.queue.push({ node: 0, kind: Start, row: None, cells, })
+  if ask.decides {
+    work.decide(ask, cells)
+  }
+  work.rules_from_start(ask.steps)
+  let personal = work.personal_of(ask, cells)
+  let payload : @plan.Cells = Map([])
+  for item in ask.items {
+    payload[item.name] = masked(item.ty, cells.get(item.name).unwrap_or(Null))
+  }
+  work.finish({
+    what: interaction,
+    outcome: ask.outcome,
+    payload,
+    personal,
+    same,
+    received,
+    fired: [],
+    troubles: [],
+  })
+}
+
+///|
+/// The rules of the payload, the answer or the timer itself, then those of all that was handed over.
+async fn Work::rules_from_start(
+  self : Work,
+  steps : Array[@plan.StepPlan],
+) -> Unit {
+  self.first_steps = steps
+  self.follow(0)
+  for one in self.versions {
+    guard one.written else {
+      raise @run.Stop::Broken(
+        "a version of a \{one.row.entity} was decided, and no rule writes it",
+      )
+    }
+  }
+}
+
+///|
+/// What has to hold before the decision, of the row it speaks of.
+async fn Work::needs(
+  self : Work,
+  need : @plan.NeedPlan,
+  start : Stand,
+  at : String,
+) -> Unit {
+  let eyes = self.eyes(event=start.event)
+  let entity = need.entity
+  let otherwise = (then : @plan.ThenPlan) => {
+    if then is Refuse(plan) {
+      raise @run.Stop::Refused(plan, at~, about=None)
+    }
+  }
+  let by_id = async fn(id : @plan.Value, missing : @plan.ThenPlan) -> String? {
+    if id is Text(id) && self.ask(() => eyes.there({ entity, id, })) {
+      Some(id)
+    } else {
+      otherwise(missing)
+      None
+    }
+  }
+  let found = match need.find {
+    ById(ast, missing~) =>
+      by_id(self.ask(() => @eval.value(ast, eyes)), missing)
+    ByMaybe(ast, none~, missing~) =>
+      match self.ask(() => @eval.value(ast, eyes)) {
+        Null => {
+          otherwise(none)
+          None
+        }
+        id => by_id(id, missing)
+      }
+    ByKey(key~, cells, missing~) => {
+      let of = self.ask(() => self.cells(entity, cells, eyes))
+      match self.with_key(entity, key, of, at) {
+        Some(id) => Some(id)
+        None => {
+          otherwise(missing)
+          None
+        }
+      }
+    }
+    OrBorn(key=_, _, rest=_) | OwnRow =>
+      raise @run.Stop::Broken("\{at}: a need cannot find its row that way")
+  }
+  if found is Some(id) {
+    let eyes = on(eyes, { row: Row({ entity, id, }), newborn: false, })
+    guard self.ask(() => @eval.holds(need.cond, eyes)) else {
+      raise @run.Stop::Refused(need.or_refuse, at~, about=None)
+    }
+  }
+}
+
+///|
+/// What is known of the dispatch besides what it has done to the rows.
+priv struct Ending {
+  what : String
+  outcome : @plan.OutcomePlan
+  payload : @plan.Cells
+  personal : Array[@land.PersonalItem]
+  same : Same?
+  received : String?
+  fired : Array[@land.Fired]
+  troubles : Array[@land.Trouble]
+}
+
+///|
+/// What is left to do when no rule is left: erase whom it erases, write the records, make sure that
+/// everything holds, and land it.
+async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
+  let run = self.run
+  let env = run.engine.env
+  let erased = self.erase()
+  let told = self.told_of(ending.what)
+  if told.changes is [_, ..] {
+    self.audits(told)
+  }
+  self.close()
+  let result = self.result_of(ending)
+  let outcome : @run.Outcome = {
+    event: None,
+    result,
+    given: Map([]),
+    born: self.made.keys().collect(),
+    replayed: false,
+    nowhere: false,
+  }
+  let requests = self.requests()
+  let writes = self.writes()
+  if self.dry is Some(_) {
+    return outcome
+  }
+  let fired = ending.fired.copy()
+  fired.append(self.silenced(ending.fired))
+  if writes is [] &&
+    requests is [] &&
+    erased is [] &&
+    ending.same is None &&
+    ending.received is None &&
+    fired is [] &&
+    ending.troubles is [] {
+    return outcome
+  }
+  let now = self.now.unwrap_or(self.received)
+  tell(env, BeforeLanding)
+  ignore(
+    @land.land(env, run.engine.tables, {
+      held: run.held,
+      event: {
+        id: self.event,
+        cause: self.root.root,
+        layers: match self.by {
+          Some(by) => by.layers.map(l => @land.Owner::{ kind: l.of, id: l.id, })
+          None => []
+        },
+        from: None,
+        received_at: self.received,
+        done_at: now,
+        payload: ending.payload,
+        received: ending.received,
+        result,
+        settings: self.settings,
+        once_key: ending.same.map(s => s.key),
+        payload_digest: ending.same.map(s => s.digest),
+      },
+      writes,
+      personal: ending.personal,
+      requests,
+      concludes: ending.received.map(id => (id, @land.Conclusion::Done)),
+      erased,
+      troubles: ending.troubles,
+      fired,
+    }),
+  )
+  tell(env, AfterLanding)
+  for write in writes {
+    let key = match write {
+      Born(key, ..) | Changed(key, ..) | Removed(key, ..) => key
+    }
+    run.changed[key.entity] = ()
+  }
+  for one in run.engine.post_commit {
+    let (name, f) = one
+    run.after_commit(async fn() {
+      f(told) catch {
+        _ => trouble(run.engine, "post_commit", name)
+      }
+    })
+  }
+  { ..outcome, event: Some(self.event), }
+}
+
+///|
+/// The answer: the state of the one row the interaction is about.
+async fn Work::result_of(
+  self : Work,
+  ending : Ending,
+) -> (@plan.RowKey, String?)? {
+  let (entity, column, tells_old) = match ending.outcome {
+    StateOf(entity~, column~) => (entity, column, true)
+    StateOrNumber(entity~, column~) => (entity, column, false)
+    Done(..) => return None
+  }
+  let rows = []
+  for key, _ in self.made {
+    if key.entity == entity {
+      rows.push(key)
+    }
+  }
+  for key in self.come_upon {
+    if key.entity == entity && !rows.contains(key) {
+      rows.push(key)
+    }
+  }
+  guard rows is [key] else {
+    raise @run.Stop::Broken(
+      "\{ending.what} answers with the state of the \{entity} it makes, and has made \{rows.length()}",
+    )
+  }
+  if self.come_upon.contains(key) && !tells_old {
+    return Some((key, None))
+  }
+  match self.ask(() => self.store.get(key)) {
+    Some({ cells, .. }) if cells.get(column) is Some(Text(state)) =>
+      Some((key, Some(state)))
+    _ => raise @run.Stop::Broken("\{entity}.\{column} is not a state")
+  }
 }

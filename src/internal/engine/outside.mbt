@@ -1,0 +1,252 @@
+///|
+/// The other side has answered a request of ours, or no attempt has told what became of it. Which
+/// rules that has hangs on the state of the row, which is only looked at before it is held, and
+/// asked again after.
+async fn answered(
+  run : Run,
+  received : String?,
+  process : String,
+  host : @plan.RowKey,
+  against : String?,
+  answer : @run.Answer,
+) -> @run.Outcome {
+  let env = run.engine.env
+  let tables = run.engine.tables
+  let tx = run.held.tx()
+  guard env.program.process(process) is Some(plan) else {
+    raise @run.Stop::Broken("there is no process \{process}")
+  }
+  let at = match received {
+    None => run.memory.since
+    Some(id) => {
+      guard @land.received(tx, tables, id) is Some(it) else {
+        raise @run.Stop::Broken("there is nothing received under that id")
+      }
+      it.at
+    }
+  }
+  let look = Store::new(tables, env.program)
+  look.lacks.rows[host] = ()
+  look.fetch(tx)
+  let before = look.base.get(host).unwrap_or(None)
+  let (root, steps) = answer_root(plan, before, against, answer)
+  let cells = match answer {
+    Completed(cells) => cells
+    Failed(code~, message~) =>
+      Map::from_array([("code", Text(code)), ("message", Text(message))])
+    Unknown => Map([])
+  }
+  let work = Work::new(
+    run,
+    plan_of(run, root),
+    None,
+    _ => Caused(host, before.map(r => r.cells).unwrap_or(Map([]))),
+    cells,
+    at,
+    None,
+  )
+  work.settle({ event: work.start, was: Some(work.start), })
+  let row = work.ask(() => work.store.get(host))
+  guard answer_root(plan, row, against, answer).0 == root else {
+    raise @run.Stop::Again(
+      "the state of the row has changed before it was held",
+    )
+  }
+  let nowhere : @run.Outcome = {
+    event: None,
+    result: None,
+    given: Map([]),
+    born: [],
+    replayed: false,
+    nowhere: true,
+  }
+  guard row is Some(row) && !(root is Nowhere(_)) else { return nowhere }
+  let turned = root is (TurnedCompleted(_) | TurnedFailed(_))
+  if turned {
+    guard received is Some(received) &&
+      @land.standing(tx, tables, process~, host~, before=received)
+      is Some(standing) &&
+      Some(standing.received) == against &&
+      standing.completed != (answer is Completed(_)) else {
+      return nowhere
+    }
+  }
+  work.take_now()
+  let work = { ..work, start: Caused(host, row.cells), }
+  work.queue.push({ node: 0, kind: Start, row: Some(host), cells: row.cells, })
+  work.rules_from_start(steps)
+  work.finish({
+    what: process,
+    outcome: Done(ignoring=[]),
+    payload: masked_answer(plan, answer, cells),
+    personal: [],
+    same: None,
+    received,
+    fired: [],
+    troubles: if turned {
+      [{ kind: "turned", at: process, row: Some(host), due: None, }]
+    } else {
+      []
+    },
+  })
+}
+
+///|
+/// Which plan an answer goes by, and its rules.
+fn answer_root(
+  plan : @plan.ProcessPlan,
+  row : @plan.Stored?,
+  against : String?,
+  answer : @run.Answer,
+) -> (@plan.RootKey, Array[@plan.StepPlan]) {
+  let waits = row is Some(row) &&
+    row.cells.get(plan.column) is Some(Text(state)) &&
+    plan.starts.contains(state)
+  let name = plan.name
+  match (answer, waits) {
+    (Unknown, true) => (Unknown(name), [unknown_step(plan)])
+    (Unknown, false) => (Nowhere(name), [])
+    (Completed(_), true) => (Completed(name), plan.completed)
+    (Failed(..), true) => (Failed(name), plan.failed)
+    (Completed(_), false) if against is Some(_) && row is Some(_) =>
+      (
+        TurnedCompleted(name),
+        if plan.turned is Rules(completed~, ..) {
+          completed
+        } else {
+          []
+        },
+      )
+    (Failed(..), false) if against is Some(_) && row is Some(_) =>
+      (
+        TurnedFailed(name),
+        if plan.turned is Rules(failed~, ..) {
+          failed
+        } else {
+          []
+        },
+      )
+    (Completed(_), false) =>
+      match plan.late {
+        Rules(completed=[_, ..] as steps, failed=_) if row is Some(_) =>
+          (LateCompleted(name), steps)
+        _ => (Nowhere(name), [])
+      }
+    (Failed(..), false) =>
+      match plan.late {
+        Rules(completed=_, failed=[_, ..] as steps) if row is Some(_) =>
+          (LateFailed(name), steps)
+        _ => (Nowhere(name), [])
+      }
+  }
+}
+
+///|
+/// Nobody writes this rule: the row goes to the state the process names for it.
+fn unknown_step(plan : @plan.ProcessPlan) -> @plan.StepPlan {
+  {
+    name: "unknown",
+    entity: plan.entity,
+    host: At(OwnRow),
+    arms: [
+      {
+        if_: Always,
+        then: Apply([
+          Moves(column=plan.column, from=plan.starts, to=plan.unknown, or_refuse={
+            code: "not_waiting",
+            status: 409,
+          }),
+        ]),
+      },
+    ],
+    after_above: false,
+    counts_all: None,
+  }
+}
+
+///|
+fn masked_answer(
+  plan : @plan.ProcessPlan,
+  answer : @run.Answer,
+  cells : @plan.Cells,
+) -> @plan.Cells {
+  guard answer is Completed(_) else {
+    // What the other side says of a failure may name somebody: the code is enough here.
+    let out : @plan.Cells = Map([])
+    if cells.get("code") is Some(code) {
+      out["code"] = code
+    }
+    return out
+  }
+  let out : @plan.Cells = Map([])
+  for item in plan.receipt {
+    if cells.get(item.name) is Some(value) {
+      out[item.name] = masked(item.ty, value)
+    }
+  }
+  out
+}
+
+///|
+/// The moment in a column has come. Whether it still has, for this very moment and not yet done, is
+/// asked again once the row is held.
+async fn due(
+  run : Run,
+  name : String,
+  host : @plan.RowKey,
+  at : Int64,
+) -> @run.Outcome {
+  let env = run.engine.env
+  let tables = run.engine.tables
+  let tx = run.held.tx()
+  guard env.program.timer(name) is Some(timer) else {
+    raise @run.Stop::Broken("there is no timer \{name}")
+  }
+  let work = Work::new(
+    run,
+    plan_of(run, Due(name)),
+    None,
+    _ => Row(host),
+    Map([]),
+    run.memory.since,
+    None,
+  )
+  work.settle({ event: work.start, was: Some(work.start), })
+  work.take_now()
+  let eyes = work.eyes(host=Row(host), event=Row(host))
+  guard work.ask(() => work.store.get(host)) is Some(row) &&
+    row.cells.get(timer.at) == Some(Int(at)) &&
+    work.now is Some(now) &&
+    at <= now &&
+    @land.fired_at(tx, tables, timer=name, row=host) != Some(at) &&
+    work.ask(() => @eval.holds(timer.while_, eyes)) else {
+    return {
+      event: None,
+      result: None,
+      given: Map([]),
+      born: [],
+      replayed: false,
+      nowhere: true,
+    }
+  }
+  let work = { ..work, start: Caused(host, row.cells), }
+  work.queue.push({ node: 0, kind: Start, row: Some(host), cells: row.cells, })
+  work.rules_from_start(timer.steps)
+  // It has gone off for this moment, unless the row has nothing to wait for now: then that is kept.
+  let there = work.ask(() => work.store.get(host)) is Some(_)
+  let waits = there && work.ask(() => @eval.holds(timer.while_, eyes))
+  work.finish({
+    what: name,
+    outcome: Done(ignoring=[]),
+    payload: Map([]),
+    personal: [],
+    same: None,
+    received: None,
+    fired: if there {
+      [{ row: host, timer: name, at: if waits { Some(at) } else { None }, }]
+    } else {
+      []
+    },
+    troubles: [],
+  })
+}

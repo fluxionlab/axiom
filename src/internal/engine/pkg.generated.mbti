@@ -3,7 +3,6 @@ package "fluxionlab/axiom/internal/engine"
 
 import {
   "fluxionlab/axiom/internal/code",
-  "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/land",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/read",
@@ -14,8 +13,6 @@ import {
 pub async fn ask(Run, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value]) -> @read.Page raise @run.Stop
 
 pub async fn dispatch(Engine, @run.Cause) -> @run.Outcome raise @run.Stop
-
-pub async fn rehearse(Engine, @run.Cause, @hold.Wanted) -> @hold.Wanted
 
 pub async fn seed(Engine, @plan.RowKey, Map[String, @plan.Value]) -> Unit raise @run.Stop
 
