@@ -468,7 +468,7 @@ async test "in a queue: tables in a schema of their own (PostgreSQL)" {
     }
     for
       sql in [
-        "CREATE TABLE \"_Outbox_\" (\"status\" TEXT)",
+        "CREATE TABLE \"_Outbox_\" (\"status\" TEXT COLLATE \"C\")",
         "CREATE SCHEMA app",
         "ALTER DATABASE \"\{name}\" SET search_path = app",
         "SET search_path = app",
