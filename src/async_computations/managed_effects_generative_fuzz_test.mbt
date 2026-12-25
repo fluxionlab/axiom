@@ -191,7 +191,6 @@ priv struct ManagedFuzzCoverage {
   mut trigger_reclaims : Int32
   mut trigger_cancels : Int32
   mut trigger_cleanups : Int32
-  mut pii_pseudonymize_runs : Int32
   mut pii_erase_runs : Int32
 }
 
@@ -234,7 +233,6 @@ fn ManagedFuzzCoverage::new() -> ManagedFuzzCoverage {
     trigger_reclaims: 0,
     trigger_cancels: 0,
     trigger_cleanups: 0,
-    pii_pseudonymize_runs: 0,
     pii_erase_runs: 0,
   }
 }
@@ -354,10 +352,6 @@ fn assert_full_managed_fuzz_coverage(
   assert_true(
     cov.trigger_cleanups > 0,
     msg=db_label + ": trigger_cleanups == 0",
-  )
-  assert_true(
-    cov.pii_pseudonymize_runs > 0,
-    msg=db_label + ": pii_pseudonymize_runs == 0",
   )
   assert_true(cov.pii_erase_runs > 0, msg=db_label + ": pii_erase_runs == 0")
 }
@@ -1228,7 +1222,7 @@ priv struct OracleTriggerRow {
 /// - `FuzzAccount` + downstream `total_held` exact Decimal summation
 /// - `FuzzJob` host state & `ExternalProcess` generation-fenced attempt lifecycle
 /// - `_Outbox_` transactional capture, FIFO claim/ack/fail/backoff/DLQ/reclaim/replay/cleanup,
-///   `@secret` zero-leakage & `@pii` erasure/pseudonymization
+///   `@secret` zero-leakage & `@pii` erasure
 /// - `_ScheduledTrigger_` `Spec` + `ExternalProcessTimeout` lifecycle, stalled leases,
 ///   `drain_due_triggers` batch claim+execute, `StaleFenceSkipped`, cancel/reclaim/cleanup
 priv struct ManagedEffectsOracle {
@@ -3890,7 +3884,7 @@ async fn run_managed_effects_fuzz_seed(
     }
   }
 
-  // Final compliance phase on every seed: exercise `@pii` Pseudonymize (odd seeds) or Erase (even seeds)
+  // Final compliance phase on every seed: exercise `@pii` erasure
   // on `"acc-1"` while keeping prefix-overlapping `"acc-10"` 100% intact across DB & `_Outbox_`!
   let acc10_outbox_before : Array[Int64] = []
   for row in oracle.outbox {
@@ -3900,119 +3894,61 @@ async fn run_managed_effects_fuzz_seed(
   }
   let acc10_held_before = oracle.accounts.get("acc-10").unwrap().total_held
 
-  if seed % 2 == 1 {
-    let _ = controller.erase_subject(
-      "FuzzAccount",
-      "acc-1",
-      @runtime.PiiErasureMode::Pseudonymize("ANON-ACC-1"),
-    )
-    let after_ob = outbox.list_entries(driver)
-    let acc10_found : Array[Int64] = []
-    for e in after_ob {
-      let p_str = e.payload.stringify()
-      let o_str = match e.old_record {
-        Some(oj) => oj.stringify()
-        None => ""
-      }
-      if p_str.contains("acc-1@fuzz.test") ||
-        o_str.contains("acc-1@fuzz.test") ||
-        p_str.contains("note-acc-1-") ||
-        o_str.contains("note-acc-1-") {
-        mf_fail(
-          db_label,
-          seed,
-          ops_count + 1,
-          fault,
-          "PII Pseudonymize leaked raw acc-1 PII in outbox id=" +
-          e.id.to_string(),
-          op_log,
-        )
-      }
-      for sr in e.subject_refs {
-        if sr.subject_kind == "FuzzAccount" && sr.subject_id == "acc-1" {
-          mf_fail(
-            db_label,
-            seed,
-            ops_count + 1,
-            fault,
-            "PII Pseudonymize left subject_id=acc-1 in outbox id=" +
-            e.id.to_string(),
-            op_log,
-          )
-        }
-      }
-      if acc10_outbox_before.contains(e.id) {
-        acc10_found.push(e.id)
-      }
+  let _ = controller.erase_subject(
+    "FuzzAccount",
+    "acc-1",
+    @runtime.PiiErasureMode::Erase,
+  )
+  let after_ob = outbox.list_entries(driver)
+  let acc10_found : Array[Int64] = []
+  for e in after_ob {
+    let p_str = e.payload.stringify()
+    let o_str = match e.old_record {
+      Some(oj) => oj.stringify()
+      None => ""
     }
-    if acc10_found.length() != acc10_outbox_before.length() {
+    if p_str.contains("acc-1@fuzz.test") ||
+      o_str.contains("acc-1@fuzz.test") ||
+      p_str.contains("note-acc-1-") ||
+      o_str.contains("note-acc-1-") {
       mf_fail(
         db_label,
         seed,
         ops_count + 1,
         fault,
-        "PII Pseudonymize damaged prefix-overlapping acc-10 outbox entries",
+        "PII Erase left acc-1 PII in outbox id=" + e.id.to_string(),
         op_log,
       )
     }
-    cov.pii_pseudonymize_runs = cov.pii_pseudonymize_runs + 1
-  } else {
-    let _ = controller.erase_subject(
-      "FuzzAccount",
-      "acc-1",
-      @runtime.PiiErasureMode::Erase,
-    )
-    let after_ob = outbox.list_entries(driver)
-    let acc10_found : Array[Int64] = []
-    for e in after_ob {
-      let p_str = e.payload.stringify()
-      let o_str = match e.old_record {
-        Some(oj) => oj.stringify()
-        None => ""
-      }
-      if p_str.contains("acc-1@fuzz.test") ||
-        o_str.contains("acc-1@fuzz.test") ||
-        p_str.contains("note-acc-1-") ||
-        o_str.contains("note-acc-1-") {
+    for sr in e.subject_refs {
+      if sr.subject_kind == "FuzzAccount" && sr.subject_id == "acc-1" {
         mf_fail(
           db_label,
           seed,
           ops_count + 1,
           fault,
-          "PII Erase left acc-1 PII in outbox id=" + e.id.to_string(),
+          "PII Erase left subject_id=acc-1 in outbox id=" + e.id.to_string(),
           op_log,
         )
       }
-      for sr in e.subject_refs {
-        if sr.subject_kind == "FuzzAccount" && sr.subject_id == "acc-1" {
-          mf_fail(
-            db_label,
-            seed,
-            ops_count + 1,
-            fault,
-            "PII Erase left subject_id=acc-1 in outbox id=" + e.id.to_string(),
-            op_log,
-          )
-        }
-      }
-      if acc10_outbox_before.contains(e.id) {
-        acc10_found.push(e.id)
-      }
     }
-    if acc10_found.length() != acc10_outbox_before.length() {
-      mf_fail(
-        db_label,
-        seed,
-        ops_count + 1,
-        fault,
-        "PII Erase damaged prefix-overlapping acc-10 outbox entries",
-        op_log,
-      )
+    if acc10_outbox_before.contains(e.id) {
+      acc10_found.push(e.id)
     }
-    cov.pii_erase_runs = cov.pii_erase_runs + 1
   }
+  if acc10_found.length() != acc10_outbox_before.length() {
+    mf_fail(
+      db_label,
+      seed,
+      ops_count + 1,
+      fault,
+      "PII Erase damaged prefix-overlapping acc-10 outbox entries",
+      op_log,
+    )
+  }
+  cov.pii_erase_runs = cov.pii_erase_runs + 1
 
-  // Verify `acc-10` account & `total_held` remained 100% intact after `acc-1` erasure/pseudonymization
+  // Verify `acc-10` account & `total_held` remained 100% intact after `acc-1` erasure
   let acc10_opt = controller
     .storage(@kernel.Cap::mint())
     .find_one(

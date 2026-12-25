@@ -3828,14 +3828,6 @@ fn validate_pii_annotations(
             detail="auto_erase_subject.subject_id_path '\{spec.subject_id_path}' must be a valid dotted path",
           )
         }
-        match spec.mode {
-          AutoEraseMode::Pseudonymize(tok) if tok.trim().length() == 0 =>
-            raise SchemaError::InvalidInteraction(
-              interaction=it.name,
-              detail="auto_erase_subject Pseudonymize token must not be empty",
-            )
-          _ => ()
-        }
         if options.enforce_pii_subject_entities &&
           !idx.entity_map.contains(spec.subject_kind) {
           raise SchemaError::UnknownReference(

@@ -42,7 +42,7 @@ pub fn OutboxStatus::is_terminal(self : OutboxStatus) -> Bool {
 
 ///|
 /// Subject ownership reference recorded alongside an `_Outbox_` entry for exact,
-/// prefix-safe `@pii` erasure and pseudonymization.
+/// prefix-safe `@pii` erasure.
 #derive(Eq, Debug)
 pub(all) struct OutboxSubjectRef {
   subject_kind : String
@@ -91,7 +91,6 @@ pub(all) enum OutboxFailOutcome {
 priv struct OutboxTxErasureGuard {
   subject_kind : String
   subject_id : String
-  mode : @runtime.PiiErasureMode
 }
 
 ///|
@@ -122,7 +121,7 @@ pub fn OutboxEngine::new(
 ///|
 /// Attaches this `OutboxEngine` to `controller` as both a `RuntimeHook` (transactional
 /// `_Outbox_` setup and commit-time persistence) and a `PiiErasureHook` (atomic cross-outbox
-/// `@pii` erasure and pseudonymization).
+/// `@pii` erasure).
 ///
 /// The engine must have been built from `controller.schema`, or from a schema
 /// that says the same in every detail. Otherwise it is registered to refuse:
@@ -746,51 +745,6 @@ fn outbox_text_mentions_subject_id(text : String, needle : String) -> Bool {
 }
 
 ///|
-/// Replaces boundary-aligned occurrences of `needle` inside `text` with `replacement`
-/// without corrupting longer identifiers (e.g. `"u1"` does not alter `"u10"`).
-fn outbox_replace_subject_token(
-  text : String,
-  needle : String,
-  replacement : String,
-) -> String {
-  let tlen = text.length()
-  let nlen = needle.length()
-  if nlen == 0 || tlen < nlen {
-    return text
-  }
-  let buf = StringBuilder()
-  let mut i = 0
-  while i < tlen {
-    let mut matched = false
-    if i + nlen <= tlen {
-      matched = true
-      for j = 0; j < nlen; j = j + 1 {
-        if text.code_unit_at(i + j) != needle.code_unit_at(j) {
-          matched = false
-          break
-        }
-      }
-      if matched {
-        let left_ok = i == 0 || !is_ascii_alnum_cu(text.code_unit_at(i - 1))
-        let right_ok = i + nlen == tlen ||
-          !is_ascii_alnum_cu(text.code_unit_at(i + nlen))
-        if !left_ok || !right_ok {
-          matched = false
-        }
-      }
-    }
-    if matched {
-      buf.write_string(replacement)
-      i = i + nlen
-    } else {
-      buf.write_char(text.code_unit_at(i).to_int().unsafe_to_char())
-      i = i + 1
-    }
-  }
-  buf.to_string()
-}
-
-///|
 fn encode_subject_refs_json(refs : Array[OutboxSubjectRef]) -> String {
   let arr : Array[Json] = []
   for r in refs {
@@ -1207,14 +1161,12 @@ async fn extract_subject_refs_in_tx(
 fn build_subject_pii_maps(
   schema : @core.Schema,
   subject_kind : String,
-) -> (Map[String, Map[String, Bool]], Map[String, Bool], Map[String, Bool]) {
+) -> (Map[String, Map[String, Bool]], Map[String, Bool]) {
   let by_record : Map[String, Map[String, Bool]] = Map([])
-  let all_cols : Map[String, Bool] = Map([])
   let root_records : Map[String, Bool] = Map([])
   root_records.set(subject_kind, true)
   for pair in schema.plan().pii_bindings_for_subject(subject_kind) {
     let (rec_name, binding) = pair
-    all_cols.set(binding.column, true)
     match by_record.get(rec_name) {
       Some(m) => m.set(binding.column, true)
       None => {
@@ -1227,7 +1179,7 @@ fn build_subject_pii_maps(
       root_records.set(rec_name, true)
     }
   }
-  (by_record, all_cols, root_records)
+  (by_record, root_records)
 }
 
 ///|
@@ -1265,209 +1217,6 @@ fn outbox_row_matches_subject(
     Some(oj) => outbox_text_mentions_subject_id(oj, subject_id)
     None => false
   }
-}
-
-///|
-fn pseudonym_json_value_for_field(
-  table_map : @storage.EntityToTableMap,
-  record_name : String,
-  field_name : String,
-  original : Json,
-  token : String,
-) -> Json {
-  let col_opt : @storage.ColumnMapping? = {
-    let base_ent = table_map.resolve_base_entity_name(record_name)
-    match table_map.get_entity(base_ent) {
-      Some(em) => em.column_by_property.get(field_name)
-      None => {
-        let base_rel = table_map.resolve_base_relation_name(record_name)
-        match table_map.get_relation(base_rel) {
-          Some(rm) => rm.column_by_property.get(field_name)
-          None => None
-        }
-      }
-    }
-  }
-  match col_opt {
-    Some(cm) =>
-      match cm.logical_kind {
-        @storage.ColumnLogicalKind::Text
-        | @storage.ColumnLogicalKind::Custom(_)
-        | @storage.ColumnLogicalKind::Json => Json::string(token)
-        @storage.ColumnLogicalKind::Int | @storage.ColumnLogicalKind::Float =>
-          if cm.nullable {
-            Json::null()
-          } else {
-            Json::number(0.0)
-          }
-        @storage.ColumnLogicalKind::Decimal(scale~, ..) =>
-          if cm.nullable {
-            Json::null()
-          } else {
-            let z = @core.DecimalValue::from_int64(0L, scale~) catch {
-              _ => return Json::null()
-            }
-            Json::string(z.to_string())
-          }
-        @storage.ColumnLogicalKind::Bool =>
-          if cm.nullable {
-            Json::null()
-          } else {
-            Json::boolean(false)
-          }
-        @storage.ColumnLogicalKind::Bytes =>
-          if cm.nullable {
-            Json::null()
-          } else {
-            Json::array([])
-          }
-      }
-    None =>
-      match original {
-        Null => Json::null()
-        String(_) | Object(_) | Array(_) => Json::string(token)
-        Number(_, ..) => Json::number(0.0)
-        True | False => Json::boolean(false)
-      }
-  }
-}
-
-///|
-fn pseudonymize_json_tree(
-  table_map : @storage.EntityToTableMap,
-  source_record : String,
-  val : Json,
-  record_pii_cols : Map[String, Bool],
-  all_pii_cols : Map[String, Bool],
-  subject_id : String,
-  token : String,
-  is_top_level : Bool,
-) -> Json {
-  match val {
-    Object(map) => {
-      let out : Map[String, Json] = Map([])
-      map.each(fn(k, v) {
-        let is_pii_key = if is_top_level &&
-          source_record != @core.interaction_event_entity_name {
-          record_pii_cols.contains(k)
-        } else {
-          record_pii_cols.contains(k) || all_pii_cols.contains(k)
-        }
-        if is_pii_key {
-          out.set(
-            k,
-            pseudonym_json_value_for_field(
-              table_map, source_record, k, v, token,
-            ),
-          )
-        } else if is_top_level &&
-          source_record == @core.interaction_event_entity_name &&
-          k == "payload_json" {
-          match v {
-            String(raw_pj) => {
-              let parsed_pj = @text.parse_json(raw_pj) catch {
-                _ => {
-                  out.set(
-                    k,
-                    Json::string(
-                      outbox_replace_subject_token(raw_pj, subject_id, token),
-                    ),
-                  )
-                  return
-                }
-              }
-              let cleaned_pj = pseudonymize_json_tree(
-                table_map, source_record, parsed_pj, record_pii_cols, all_pii_cols,
-                subject_id, token, false,
-              )
-              out.set(
-                k,
-                Json::string(@core.canonical_json_stringify(cleaned_pj)),
-              )
-            }
-            other =>
-              out.set(
-                k,
-                pseudonymize_json_tree(
-                  table_map, source_record, other, record_pii_cols, all_pii_cols,
-                  subject_id, token, false,
-                ),
-              )
-          }
-        } else {
-          out.set(
-            k,
-            pseudonymize_json_tree(
-              table_map, source_record, v, record_pii_cols, all_pii_cols, subject_id,
-              token, false,
-            ),
-          )
-        }
-      })
-      Json::object(out)
-    }
-    Array(items) =>
-      Json::array(
-        items.map(fn(item) {
-          pseudonymize_json_tree(
-            table_map, source_record, item, record_pii_cols, all_pii_cols, subject_id,
-            token, false,
-          )
-        }),
-      )
-    String(s) =>
-      if s == subject_id {
-        Json::string(token)
-      } else if outbox_text_mentions_subject_id(s, subject_id) {
-        Json::string(outbox_replace_subject_token(s, subject_id, token))
-      } else {
-        val
-      }
-    other => other
-  }
-}
-
-///|
-fn pseudonymize_json_string(
-  table_map : @storage.EntityToTableMap,
-  source_record : String,
-  raw : String,
-  record_pii_cols : Map[String, Bool],
-  all_pii_cols : Map[String, Bool],
-  subject_id : String,
-  token : String,
-) -> String {
-  let parsed = @text.parse_json(raw) catch {
-    _ => return outbox_replace_subject_token(raw, subject_id, token)
-  }
-  let cleaned = pseudonymize_json_tree(
-    table_map, source_record, parsed, record_pii_cols, all_pii_cols, subject_id,
-    token, true,
-  )
-  @core.canonical_json_stringify(cleaned)
-}
-
-///|
-fn pseudonymize_subject_refs(
-  refs : Array[OutboxSubjectRef],
-  subject_kind : String,
-  subject_id : String,
-  token : String,
-) -> Array[OutboxSubjectRef] {
-  let out : Array[OutboxSubjectRef] = []
-  for r in refs {
-    if (r.subject_kind == subject_kind || r.subject_kind == "*") &&
-      r.subject_id == subject_id {
-      out.push({
-        subject_kind: r.subject_kind,
-        subject_id: token,
-        record_name: r.record_name,
-      })
-    } else {
-      out.push(r)
-    }
-  }
-  out
 }
 
 ///|
@@ -1996,9 +1745,9 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
         primary_fields,
         spec.payload_fields,
       )
-      let mut payload_json = @core.canonical_json_stringify(payload_val)
+      let payload_json = @core.canonical_json_stringify(payload_val)
 
-      let mut old_record_json : String? = if spec.include_old_record {
+      let old_record_json : String? = if spec.include_old_record {
         match ev.old_record {
           Some(old) => {
             let old_val = sent_record_json(
@@ -2049,7 +1798,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
         None
       }
 
-      let mut refs = match cached_refs {
+      let refs = match cached_refs {
         Some(r) => r.copy()
         None => {
           let r = extract_subject_refs_in_tx(
@@ -2064,10 +1813,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
       // trailing `before_commit(tx, fact_events)` from re-inserting raw PII.
       let mut suppressed = false
       for g in guards {
-        let (by_rec, all_cols, root_recs) = build_subject_pii_maps(
-          schema,
-          g.subject_kind,
-        )
+        let (by_rec, root_recs) = build_subject_pii_maps(schema, g.subject_kind)
         let mut matched_guard = outbox_row_matches_subject(
           ev.record_name,
           ev.record_id,
@@ -2095,45 +1841,8 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
           }
         }
         if matched_guard {
-          match g.mode {
-            @runtime.PiiErasureMode::Erase => {
-              suppressed = true
-              break
-            }
-            @runtime.PiiErasureMode::Pseudonymize(token) => {
-              let rec_pii = by_rec.get(ev.record_name).unwrap_or(Map([]))
-              payload_json = pseudonymize_json_string(
-                table_map,
-                ev.record_name,
-                payload_json,
-                rec_pii,
-                all_cols,
-                g.subject_id,
-                token,
-              )
-              old_record_json = match old_record_json {
-                Some(oj) =>
-                  Some(
-                    pseudonymize_json_string(
-                      table_map,
-                      ev.record_name,
-                      oj,
-                      rec_pii,
-                      all_cols,
-                      g.subject_id,
-                      token,
-                    ),
-                  )
-                None => None
-              }
-              refs = pseudonymize_subject_refs(
-                refs,
-                g.subject_kind,
-                g.subject_id,
-                token,
-              )
-            }
-          }
+          suppressed = true
+          break
         }
       }
       if suppressed {
@@ -2194,31 +1903,27 @@ pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
 /// Participates atomically in `Controller::erase_subject` inside the same SQL transaction
 /// (with same-transaction anti-reinsertion guard):
 /// - Registers a per-`tx_id` guard so trailing `before_commit(tx, fact_events)` never
-///   re-inserts raw PII for erased/pseudonymized subjects;
-/// - Under `Erase`, deletes all matching `_Outbox_` entries;
-/// - Under `Pseudonymize(token)`, scrubs PII columns, subject identifiers, and
-///   `subject_refs_json` across both `payload_json` and `old_record_json`.
+///   re-inserts raw PII for erased subjects;
+/// - Deletes all matching `_Outbox_` entries.
 pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
   self,
   tx,
   subject_kind,
   subject_id,
-  mode,
+  _mode,
 ) {
-  let (schema, table_map) = self.schema.declared()
+  let (schema, _) = self.schema.declared()
   let tx_id = tx.tx_id()
   if self.tx_erasure_guards.length() > 4096 {
     self.tx_erasure_guards.clear()
   }
-  let guard_entry : OutboxTxErasureGuard = { subject_kind, subject_id, mode, }
+  let guard_entry : OutboxTxErasureGuard = { subject_kind, subject_id, }
   match self.tx_erasure_guards.get(tx_id) {
     Some(list) => list.push(guard_entry)
     None => self.tx_erasure_guards.set(tx_id, [guard_entry])
   }
 
-  let (by_record, all_pii_cols, root_records) = build_subject_pii_maps(
-    schema, subject_kind,
-  )
+  let (_, root_records) = build_subject_pii_maps(schema, subject_kind)
   let d = tx.dialect()
   let qtable = d.quote_identifier(outbox_table_name)
   let like_pat = escape_like_pattern_bang(subject_id)
@@ -2264,11 +1969,6 @@ pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
     err => raise @runtime.RuntimeError::Driver(err)
   }
 
-  let now_ms = match self.tx_timestamps.get(tx_id) {
-    Some(ts) => ts
-    None => self.clock.now_ms()
-  }
-
   let matched_delete_ids : Array[Int64] = []
   let mut affected : Int32 = 0
 
@@ -2306,61 +2006,7 @@ pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
       continue
     }
 
-    match mode {
-      @runtime.PiiErasureMode::Erase => matched_delete_ids.push(id)
-      @runtime.PiiErasureMode::Pseudonymize(token) => {
-        let rec_pii = by_record.get(source_record).unwrap_or(Map([]))
-        let new_payload = pseudonymize_json_string(
-          table_map, source_record, payload_json, rec_pii, all_pii_cols, subject_id,
-          token,
-        )
-        let new_old : @driver.SqlValue = match old_record_json {
-          Some(oj) =>
-            @driver.SqlValue::Text(
-              pseudonymize_json_string(
-                table_map, source_record, oj, rec_pii, all_pii_cols, subject_id,
-                token,
-              ),
-            )
-          None => @driver.SqlValue::Null
-        }
-        let new_refs = encode_subject_refs_json(
-          pseudonymize_subject_refs(refs, subject_kind, subject_id, token),
-        )
-        let upd_sql = "UPDATE " +
-          qtable +
-          " SET " +
-          d.quote_identifier("payload_json") +
-          " = " +
-          d.placeholder(1) +
-          ", " +
-          d.quote_identifier("old_record_json") +
-          " = " +
-          d.placeholder(2) +
-          ", " +
-          d.quote_identifier("subject_refs_json") +
-          " = " +
-          d.placeholder(3) +
-          ", " +
-          d.quote_identifier("updated_at_ms") +
-          " = " +
-          d.placeholder(4) +
-          " WHERE " +
-          d.quote_identifier("id") +
-          " = " +
-          d.placeholder(5)
-        let res = tx.execute(upd_sql, [
-          @driver.SqlValue::Text(new_payload),
-          new_old,
-          @driver.SqlValue::Text(new_refs),
-          @driver.SqlValue::Int(now_ms),
-          @driver.SqlValue::Int(id),
-        ]) catch {
-          err => raise @runtime.RuntimeError::Driver(err)
-        }
-        affected = affected + res.rows_affected.to_int()
-      }
-    }
+    matched_delete_ids.push(id)
   }
 
   if matched_delete_ids.length() > 0 {

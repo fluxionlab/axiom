@@ -404,11 +404,10 @@ pub fn Data::new(record_name : String, policy~ : DataPolicy? = None) -> Data {
 }
 
 ///|
-/// Declarative PII erasure mode for `Interaction.auto_erase_subject`.
+/// What `Interaction.auto_erase_subject` does with the rows of the subject: they are deleted.
 #derive(Eq, Debug)
 pub(all) enum AutoEraseMode {
   Erase
-  Pseudonymize(String)
 }
 
 ///|

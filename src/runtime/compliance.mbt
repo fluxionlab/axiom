@@ -1,5 +1,5 @@
 ///|
-/// Per-record-type summary of `@pii` erasure or pseudonymization performed by
+/// Per-record-type summary of `@pii` erasure performed by
 /// `Controller::erase_subject`.
 #derive(Eq, Debug)
 pub(all) struct SubjectErasureRecordReport {
@@ -23,13 +23,10 @@ pub(all) struct SubjectErasureReport {
   records : Array[SubjectErasureRecordReport]
   /// Rows deleted by `Erase`, interaction event rows excluded.
   fact_rows_erased : Int32
-  /// Rows overwritten by `Pseudonymize`. Interaction event rows are deleted in
-  /// both modes and are never counted here.
-  fact_rows_pseudonymized : Int32
   derived_mutations_propagated : Int32
   /// Interaction event rows of the subject deleted from `_InteractionEvent_` and
-  /// from every dedicated event entity (`Interaction.event_entity_name`), in both
-  /// modes. Each such row is counted here and in neither `fact_rows_*` field.
+  /// from every dedicated event entity (`Interaction.event_entity_name`). Each such
+  /// row is counted here and not in `fact_rows_erased`.
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
@@ -997,57 +994,6 @@ fn topological_sort_entities_for_erase(
 }
 
 ///|
-/// Produces the deterministic pseudonym value for `col` under `PiiErasureMode::Pseudonymize(token)`:
-/// - `Text` / `Custom`: `SqlValue::Text(token)`
-/// - `Json`: valid JSON string encoding `Json::string(token).stringify()` (PostgreSQL `JSONB`-safe)
-/// - Nullable non-text (`Int`, `Float`, `Decimal`, `Bool`, `Bytes`): `SqlValue::Null`
-/// - Non-nullable non-text: deterministic zero/empty value of the column's scalar type
-fn pseudonym_value_for_column(
-  col : @storage.ColumnMapping,
-  token : String,
-) -> @driver.SqlValue {
-  match col.logical_kind {
-    @storage.ColumnLogicalKind::Text | @storage.ColumnLogicalKind::Custom(_) =>
-      @driver.SqlValue::Text(token)
-    @storage.ColumnLogicalKind::Json =>
-      @driver.SqlValue::Text(@text.json_text(Json::string(token)))
-    @storage.ColumnLogicalKind::Int =>
-      if col.nullable {
-        @driver.SqlValue::Null
-      } else {
-        @driver.SqlValue::Int(0L)
-      }
-    @storage.ColumnLogicalKind::Float =>
-      if col.nullable {
-        @driver.SqlValue::Null
-      } else {
-        @driver.SqlValue::Float(0.0)
-      }
-    @storage.ColumnLogicalKind::Decimal(scale~, ..) =>
-      if col.nullable {
-        @driver.SqlValue::Null
-      } else {
-        let zero = @core.DecimalValue::from_int64(0L, scale~) catch {
-          _ => return @driver.SqlValue::Null
-        }
-        @driver.SqlValue::Decimal(zero)
-      }
-    @storage.ColumnLogicalKind::Bool =>
-      if col.nullable {
-        @driver.SqlValue::Null
-      } else {
-        @driver.SqlValue::Bool(false)
-      }
-    @storage.ColumnLogicalKind::Bytes =>
-      if col.nullable {
-        @driver.SqlValue::Null
-      } else {
-        @driver.SqlValue::Bytes(b"")
-      }
-  }
-}
-
-///|
 /// Resolves all matching `(link_id, source_id, target_id, record)` tuples for a fact relation
 /// with `@pii` bindings for `subject_id` while foreign keys are still intact.
 async fn find_matching_pii_relation_links_in_tx(
@@ -1202,15 +1148,13 @@ async fn find_matching_pii_relation_links_in_tx(
 }
 
 ///|
-/// Atomically erases or pseudonymizes all `@sensitivity(Pii)` data belonging to
+/// Atomically erases all `@sensitivity(Pii)` data belonging to
 /// `(subject_kind, subject_id)` inside a single retryable database transaction:
 /// 1. Collects all target fact entities and relations from `schema.plan().pii_bindings_for_subject(subject_kind)`
 ///    (skipping derived records and filtered/abstract views) and pre-resolves matching record IDs
 ///    along direct or multi-hop FK/relation `subject_key_path`s;
-/// 2. Applies `PiiErasureMode::Erase` (via `ERStorage::delete_in_tx` / `delete_relation_in_tx` in
-///    FK-safe children-before-parents topological order) or `PiiErasureMode::Pseudonymize(token)`
-///    (via `ERStorage::update_in_tx` / `update_relation_by_id_in_tx` overwriting all `@pii` columns
-///    deterministically);
+/// 2. Deletes them (via `ERStorage::delete_in_tx` / `delete_relation_in_tx` in FK-safe
+///    children-before-parents topological order);
 /// 3. Propagates all fact mutations through `Scheduler::propagate_with_async_hooks` in the same
 ///    transaction so downstream derived tables and columns (`Count`, `Summation`, `FilteredEntity`,
 ///    etc.) converge atomically;
@@ -1226,8 +1170,6 @@ fn auto_erase_mode_to_pii_erasure_mode(
 ) -> PiiErasureMode {
   match mode {
     @core.AutoEraseMode::Erase => PiiErasureMode::Erase
-    @core.AutoEraseMode::Pseudonymize(token) =>
-      PiiErasureMode::Pseudonymize(token)
   }
 }
 
@@ -1417,40 +1359,11 @@ async fn Controller::erase_subject_in_tx(
       None => ()
     }
   }
-  let ordered_entities = match mode {
-    PiiErasureMode::Erase =>
-      topological_sort_entities_for_erase(
-        self.storage,
-        entity_names,
-        entity_all_key_paths,
-      )
-    PiiErasureMode::Pseudonymize(_) => {
-      let sorted = entity_names.copy()
-      sorted.sort_by(fn(a, b) { a.lexical_compare(b) })
-      sorted
-    }
-  }
-
-  // Precompute pure `DataBased` derived columns once: `Pseudonymize` skips ONLY pure
-  // `DataBased` IVM columns while allowing atomic overwrite of `RecordStateMachine`,
-  // `StateMachine`, `ExternalProcess`, and `ScheduledTrigger` governed persistent columns.
-  let data_based_derived_set : Map[String, Bool] = Map([])
-  for pair in self.schema.data_based_derived_fields() {
-    let (rn, pn) = pair
-    data_based_derived_set.set(rn + "\u0000" + pn, true)
-  }
-  let is_pure_data_based_derived = fn(
-    rec_name : String,
-    base_name : String,
-    col_name : String,
-  ) -> Bool {
-    data_based_derived_set.contains(rec_name + "\u0000" + col_name) ||
-    (
-      base_name != rec_name &&
-      data_based_derived_set.contains(base_name + "\u0000" + col_name)
-    )
-  }
-
+  let ordered_entities = topological_sort_entities_for_erase(
+    self.storage,
+    entity_names,
+    entity_all_key_paths,
+  )
   let dyn_full = self.compute_dynamic_full_old_record_entities(
     force_full_old_record~,
   )
@@ -1461,7 +1374,7 @@ async fn Controller::erase_subject_in_tx(
   // same interaction event columns and are matched the same way. This phase only
   // labels rows; it performs no write and produces no effect:
   // - `interaction_event_rows`: the subject's interaction event rows per event
-  //   entity. They are deleted in both modes and counted in
+  //   entity. They are deleted and counted in
   //   `interaction_events_erased` (see Phase B);
   // - `in_flight_event_row`: the event row of the in-flight interaction named by
   //   `skip_event`, when it matches. It is kept untouched by every phase.
@@ -1698,7 +1611,7 @@ async fn Controller::erase_subject_in_tx(
   }
 
   // Pre-Phase B: Extract deduplicated `ExternalBlobDescriptor`s from target
-  // `ExternalBlobRef` PII/`SecretPii` columns BEFORE overwrite/deletion, and
+  // `ExternalBlobRef` PII/`SecretPii` columns BEFORE deletion, and
   // capture secret-redacted pre-erasure snapshots for `PiiErasureHookContext`.
   let before_snapshots : Array[PiiErasureSnapshot] = []
   let blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
@@ -1747,109 +1660,44 @@ async fn Controller::erase_subject_in_tx(
     )
   }
 
-  // Phase B: Execute Erase or Pseudonymize on relation links (first) and entity rows.
+  // Phase B: Delete relation links (first) and entity rows.
   let record_reports : Array[SubjectErasureRecordReport] = []
   let mut fact_rows_erased = 0
-  let mut fact_rows_pseudonymized = 0
 
   for rname in relation_names {
-    let base_rel = self.storage
-      .table_map(@kernel.Cap::mint())
-      .resolve_base_relation_name(rname)
-    let rel_map_opt = self.storage
-      .table_map(@kernel.Cap::mint())
-      .get_relation(base_rel)
     let blob_cols = self.storage
       .table_map(@kernel.Cap::mint())
       .external_blob_columns(plan, rname)
     let links = resolved_rel_links.get(rname).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
-    match mode {
-      PiiErasureMode::Erase => {
-        for col in relation_all_columns.get(rname).unwrap_or([]) {
-          affected_cols.push(col)
+    for col in relation_all_columns.get(rname).unwrap_or([]) {
+      affected_cols.push(col)
+    }
+    for link in links {
+      if link.sid.length() > 0 && link.tid.length() > 0 {
+        collect_pre_erasure(
+          rname,
+          true,
+          link.lid,
+          link.record,
+          link.matched_columns,
+          blob_cols,
+        )
+        let deleted = self.storage.delete_relation_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          rname,
+          link.sid,
+          link.tid,
+          fact_events,
+        ) catch {
+          err => raise RuntimeError::Storage(err)
         }
-        for link in links {
-          if link.sid.length() > 0 && link.tid.length() > 0 {
-            collect_pre_erasure(
-              rname,
-              true,
-              link.lid,
-              link.record,
-              link.matched_columns,
-              blob_cols,
-            )
-            let deleted = self.storage.delete_relation_in_tx(
-              @kernel.Cap::mint(),
-              tx,
-              rname,
-              link.sid,
-              link.tid,
-              fact_events,
-            ) catch {
-              err => raise RuntimeError::Storage(err)
-            }
-            affected = affected + deleted.length()
-          }
-        }
-        fact_rows_erased = fact_rows_erased + affected
-      }
-      PiiErasureMode::Pseudonymize(token) => {
-        match rel_map_opt {
-          Some(rm) =>
-            for link in links {
-              if link.lid.length() == 0 {
-                continue
-              }
-              let patch : Map[String, @driver.SqlValue] = Map([])
-              let eff_cols : Array[String] = []
-              for col_name in link.matched_columns {
-                if is_pure_data_based_derived(rname, base_rel, col_name) {
-                  continue
-                }
-                match rm.column_by_property.get(col_name) {
-                  Some(col_map) => {
-                    patch.set(
-                      col_name,
-                      pseudonym_value_for_column(col_map, token),
-                    )
-                    eff_cols.push(col_name)
-                    if !affected_cols.contains(col_name) {
-                      affected_cols.push(col_name)
-                    }
-                  }
-                  None => ()
-                }
-              }
-              if !patch.is_empty() {
-                collect_pre_erasure(
-                  rname,
-                  true,
-                  link.lid,
-                  link.record,
-                  eff_cols,
-                  blob_cols,
-                )
-                let _ = self.storage.update_relation_by_id_in_tx(
-                  @kernel.Cap::mint(),
-                  tx,
-                  rname,
-                  link.lid,
-                  patch,
-                  fact_events,
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                affected = affected + 1
-              }
-            }
-          None => ()
-        }
-        affected_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
-        fact_rows_pseudonymized = fact_rows_pseudonymized + affected
+        affected = affected + deleted.length()
       }
     }
+    fact_rows_erased = fact_rows_erased + affected
     record_reports.push({
       record_name: rname,
       is_relation: true,
@@ -1860,10 +1708,8 @@ async fn Controller::erase_subject_in_tx(
 
   // Every entity row of the subject goes through this one loop. What happens to
   // a row is decided by its classification alone:
-  // - operation: an interaction event row is deleted in both modes; any other
-  //   row is deleted by `Erase` and overwritten by `Pseudonymize`;
   // - counter: an interaction event row counts in `interaction_events_erased`,
-  //   any other row in `fact_rows_erased` / `fact_rows_pseudonymized`;
+  //   any other row in `fact_rows_erased`;
   // - pre-erasure snapshot, external blob reclamation and the entity's `records`
   //   entry: exactly the rows with matched `@pii` columns;
   // - mutation events: propagated like any fact mutation, except the deletion of
@@ -1872,106 +1718,36 @@ async fn Controller::erase_subject_in_tx(
   // Of the rows whose deletion is not in `fact_events`
   let also_let_go : Array[String] = []
   for ename in erasure_entities {
-    let base_ent = self.storage
-      .table_map(@kernel.Cap::mint())
-      .resolve_base_entity_name(ename)
-    let ent_map_opt = self.storage
-      .table_map(@kernel.Cap::mint())
-      .get_entity(base_ent)
     let blob_cols = self.storage
       .table_map(@kernel.Cap::mint())
       .external_blob_columns(plan, ename)
     let rows = resolved_ent_rows.get(ename).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
-    let pseudonym_token : String? = match mode {
-      PiiErasureMode::Erase => None
-      PiiErasureMode::Pseudonymize(token) => Some(token)
-    }
-    let is_erase = pseudonym_token is None
-    if is_erase {
-      for col in entity_all_columns.get(ename).unwrap_or([]) {
-        affected_cols.push(col)
-      }
+    for col in entity_all_columns.get(ename).unwrap_or([]) {
+      affected_cols.push(col)
     }
     let is_default_event_entity = ename == @core.interaction_event_entity_name
 
-    // Rows to delete, and rows to overwrite grouped by their exact effective
-    // pseudonymized column set so single-path rows never overwrite counterparty
-    // columns while multi-path hits on the same row execute in a single atomic
-    // UPDATE.
     let rows_by_id : Map[String, MatchedPiiEntityRow] = Map([])
     let propagated_delete_ids : Array[String] = []
     let internal_delete_ids : Array[String] = []
-    let group_sigs : Array[String] = []
-    let group_cols : Map[String, Array[String]] = Map([])
-    let group_ids : Map[String, Array[String]] = Map([])
     for entry in rows {
-      if is_erase || entry.is_interaction_event {
-        if entry.matched_columns.length() > 0 {
-          collect_pre_erasure(
-            ename,
-            false,
-            entry.rid,
-            entry.record,
-            entry.matched_columns,
-            blob_cols,
-          )
-          if !is_erase {
-            for c in entry.matched_columns {
-              if !affected_cols.contains(c) {
-                affected_cols.push(c)
-              }
-            }
-          }
-        }
-        rows_by_id.set(entry.rid, entry)
-        if is_default_event_entity && entry.matched_columns.length() == 0 {
-          internal_delete_ids.push(entry.rid)
-        } else {
-          propagated_delete_ids.push(entry.rid)
-        }
+      if entry.matched_columns.length() > 0 {
+        collect_pre_erasure(
+          ename,
+          false,
+          entry.rid,
+          entry.record,
+          entry.matched_columns,
+          blob_cols,
+        )
+      }
+      rows_by_id.set(entry.rid, entry)
+      if is_default_event_entity && entry.matched_columns.length() == 0 {
+        internal_delete_ids.push(entry.rid)
       } else {
-        match ent_map_opt {
-          Some(em) => {
-            let eff_cols : Array[String] = []
-            for col_name in entry.matched_columns {
-              if is_pure_data_based_derived(ename, base_ent, col_name) {
-                continue
-              }
-              if em.column_by_property.contains(col_name) {
-                eff_cols.push(col_name)
-              }
-            }
-            if eff_cols.length() == 0 {
-              continue
-            }
-            eff_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
-            collect_pre_erasure(
-              ename,
-              false,
-              entry.rid,
-              entry.record,
-              eff_cols,
-              blob_cols,
-            )
-            for c in eff_cols {
-              if !affected_cols.contains(c) {
-                affected_cols.push(c)
-              }
-            }
-            let sig = eff_cols.join("\u0000")
-            match group_ids.get(sig) {
-              Some(id_list) => id_list.push(entry.rid)
-              None => {
-                group_sigs.push(sig)
-                group_cols.set(sig, eff_cols)
-                group_ids.set(sig, [entry.rid])
-              }
-            }
-          }
-          None => ()
-        }
+        propagated_delete_ids.push(entry.rid)
       }
     }
 
@@ -2025,59 +1801,9 @@ async fn Controller::erase_subject_in_tx(
 
     also_let_go.append(@storage.external_blobs_let_go(internal_events))
 
-    // Overwrites.
-    match (ent_map_opt, pseudonym_token) {
-      (Some(em), Some(token)) =>
-        for sig in group_sigs {
-          let cols = group_cols.get(sig).unwrap()
-          let ids = group_ids.get(sig).unwrap()
-          let patch : Map[String, @driver.SqlValue] = Map([])
-          for col_name in cols {
-            match em.column_by_property.get(col_name) {
-              Some(col_map) =>
-                patch.set(col_name, pseudonym_value_for_column(col_map, token))
-              None => ()
-            }
-          }
-          if !patch.is_empty() {
-            let mut idx = 0
-            while idx < ids.length() {
-              let end = if idx + 200 < ids.length() {
-                idx + 200
-              } else {
-                ids.length()
-              }
-              let id_vals : Array[@driver.SqlValue] = []
-              for j = idx; j < end; j = j + 1 {
-                id_vals.push(@driver.SqlValue::Text(ids[j]))
-              }
-              let updated = self.storage.update_in_tx(
-                @kernel.Cap::mint(),
-                tx,
-                ename,
-                @storage.MatchExp::In("id", id_vals),
-                patch,
-                fact_events,
-                old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
-              ) catch {
-                err => raise RuntimeError::Storage(err)
-              }
-              affected = affected + updated.length()
-              fact_rows_pseudonymized = fact_rows_pseudonymized +
-                updated.length()
-              idx = end
-            }
-          }
-        }
-      _ => ()
-    }
-
     // An entity reports a `records` entry when it declares `@pii` columns for
     // this subject kind.
     if entity_bucket_keys.contains(ename) {
-      if !is_erase {
-        affected_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
-      }
       record_reports.push({
         record_name: ename,
         is_relation: false,
@@ -2202,7 +1928,6 @@ async fn Controller::erase_subject_in_tx(
     mode,
     records: record_reports,
     fact_rows_erased,
-    fact_rows_pseudonymized,
     derived_mutations_propagated,
     interaction_events_erased,
     idempotency_rows_erased,
@@ -2214,7 +1939,7 @@ async fn Controller::erase_subject_in_tx(
 }
 
 ///|
-/// Atomically erases or pseudonymizes all `@pii` subject data across fact entities, relations,
+/// Atomically erases all `@pii` subject data across fact entities, relations,
 /// derived tables, `_InteractionEvent_`, `_DispatchIdempotency_`, and registered `PiiErasureHook`s
 /// in a single retryable transaction, reclaiming external blobs strictly post-commit.
 pub async fn Controller::erase_subject(

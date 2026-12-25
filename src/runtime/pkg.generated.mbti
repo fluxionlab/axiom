@@ -762,7 +762,6 @@ pub fn PiiErasureHookContext::new(subject_kind~ : String, subject_id~ : String, 
 #derive(Eq, @debug.Debug)
 pub(all) enum PiiErasureMode {
   Erase
-  Pseudonymize(String)
 }
 pub fn PiiErasureMode::delete() -> Self
 
@@ -930,7 +929,6 @@ pub(all) struct SubjectErasureReport {
   mode : PiiErasureMode
   records : Array[SubjectErasureRecordReport]
   fact_rows_erased : Int32
-  fact_rows_pseudonymized : Int32
   derived_mutations_propagated : Int32
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32

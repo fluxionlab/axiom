@@ -169,7 +169,8 @@ pub async fn HandlerReads::read_external_blob(
 
 ///|
 /// Whether the descriptor is of a secret column is known only when an error is told: the row it is
-/// in may be noted after this, as one that a dispatch has written is.
+/// in may be noted after this, as one that a dispatch has written is. So the content is kept until
+/// then, unless the schema has no secret at all.
 ///
 /// `query` asks the database as the other reads of the context do: a content that the transaction
 /// itself has written is there for it alone.
@@ -184,8 +185,13 @@ async fn read_noted_blob(
     query,
     descriptor,
   )
-  // A column of bytes has the descriptor as the bytes of its text, which is not looked into.
-  out.add_kept_elsewhere([descriptor.uri, descriptor.to_json_string()], content)
+  if !collect_all_schema_secret_keys(storage.schema).is_empty() {
+    // A column of bytes has the descriptor as the bytes of its text, which is not looked into.
+    out.add_kept_elsewhere(
+      [descriptor.uri, descriptor.to_json_string()],
+      content,
+    )
+  }
   content
 }
 

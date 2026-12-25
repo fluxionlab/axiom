@@ -351,18 +351,6 @@ async fn run_explicit_record_id_e2e(drv : &@axiom.DatabaseDriver) -> Unit {
   expected.sort_by(fn(a, b) { a.lexical_compare(b) })
   assert_eq(ob_ids, expected)
 
-  // PII erasure resolves the subject by its application ID.
-  let rep = ctrl.erase_subject(
-    "XCustomer",
-    cus_id,
-    @axiom.PiiErasureMode::Pseudonymize("[ANON]"),
-  )
-  assert_eq(rep.fact_rows_pseudonymized, 3)
-  let oa = ctrl
-    .find_one("XOrder", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(ord_a)))
-    .unwrap()
-  assert_eq(oa.get("contact"), Some(@axiom.SqlValue::Text("[ANON]")))
-
   // Application IDs coexist with automatic `rec_<n>` IDs (explicit non-`rec_` IDs are not
   // observed by the sequence).
   let auto = ctrl
@@ -376,6 +364,21 @@ async fn run_explicit_record_id_e2e(drv : &@axiom.DatabaseDriver) -> Unit {
     modifier=Some(@axiom.Modifier::new(order_by=[@axiom.OrderBy::asc("id")])),
   )
   assert_eq(by_id.map(fn(r) { r.id().unwrap() }), expected)
+
+  // PII erasure resolves the subject by its application ID.
+  let rep = ctrl.erase_subject(
+    "XCustomer",
+    cus_id,
+    @axiom.PiiErasureMode::Erase,
+  )
+  assert_eq(rep.fact_rows_erased, 3)
+  assert_true(
+    ctrl.find_one(
+      "XOrder",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(ord_a)),
+    )
+    is None,
+  )
 }
 
 ///|

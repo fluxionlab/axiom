@@ -888,36 +888,28 @@ async fn lob_send(
 ///|
 async test "large objects: an erasure has them deleted, at once or when the store is there again" {
   let told : Array[String] = []
-  for
-    mode in ([Erase, Pseudonymize("someone")] : Array[@runtime.PiiErasureMode]) {
-    for away in [false, true] {
-      let end = rcl_on_both("lob_erase_\{told.length()}", async fn(db) {
-        let store = LobStore::new()
-        let ctrl = lob_app(lob_schema(), db, store)
-        ctrl.setup()
-        lob_send(ctrl, db)
-        let before = lob_end(ctrl, db, store)
-        store.away = away
-        ignore(ctrl.erase_subject("Person", "p", mode))
-        let after = store.kept.length()
-        store.away = false
-        // Of another process
-        let ctrl = lob_app(lob_schema(), db, store)
-        "\{before}; \{after} in the store; \{lob_end(ctrl, db, store)}"
-      })
-      let there = if away { "away" } else { "there" }
-      told.push(
-        "\{if mode is Erase { "erased" } else { "renamed" }}, \{there}: \{end}",
-      )
-    }
+  for away in [false, true] {
+    let end = rcl_on_both("lob_erase_\{away}", async fn(db) {
+      let store = LobStore::new()
+      let ctrl = lob_app(lob_schema(), db, store)
+      ctrl.setup()
+      lob_send(ctrl, db)
+      let before = lob_end(ctrl, db, store)
+      store.away = away
+      ignore(ctrl.erase_subject("Person", "p", Erase))
+      let after = store.kept.length()
+      store.away = false
+      // Of another process
+      let ctrl = lob_app(lob_schema(), db, store)
+      "\{before}; \{after} in the store; \{lob_end(ctrl, db, store)}"
+    })
+    told.push("\{if away { "away" } else { "there" }}: \{end}")
   }
   inspect(
     told.join("\n"),
     content=(
-      #|erased, there: 3 held, 0 left, 0 gone; 1 in the store; 1 held, 0 left, 0 gone
-      #|erased, away: 3 held, 0 left, 0 gone; 3 in the store; 1 held, 0 left, 0 gone
-      #|renamed, there: 3 held, 0 left, 0 gone; 1 in the store; 1 held, 0 left, 0 gone
-      #|renamed, away: 3 held, 0 left, 0 gone; 3 in the store; 1 held, 0 left, 0 gone
+      #|there: 3 held, 0 left, 0 gone; 1 in the store; 1 held, 0 left, 0 gone
+      #|away: 3 held, 0 left, 0 gone; 3 in the store; 1 held, 0 left, 0 gone
     ),
   )
 }

@@ -2762,11 +2762,10 @@ impl RuntimeHook with fn requires_full_old_record(_self, _record_name) {
 }
 
 ///|
-/// Subject erasure mode passed to `PiiErasureHook::on_erase_subject`.
+/// What `Controller::erase_subject` does with the rows of the subject: they are deleted.
 #derive(Eq, Debug)
 pub(all) enum PiiErasureMode {
   Erase
-  Pseudonymize(String)
 }
 
 ///|
@@ -2776,7 +2775,7 @@ pub fn PiiErasureMode::delete() -> PiiErasureMode {
 }
 
 ///|
-/// Pre-erasure record snapshot captured before Phase B overwrite or deletion,
+/// Pre-erasure record snapshot captured before Phase B deletion,
 /// with all Pass 4 `@secret` / `SecretPii` plaintext fields stripped.
 #derive(Eq, Debug)
 pub(all) struct PiiErasureSnapshot {

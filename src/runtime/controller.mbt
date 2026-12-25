@@ -1025,7 +1025,7 @@ pub fn ActionWriteContext::reject(
 }
 
 ///|
-/// Queues an atomic subject PII erasure/pseudonymization to run in the tail phase of
+/// Queues an atomic subject PII erasure to run in the tail phase of
 /// this interaction's database transaction (committing or rolling back together with the
 /// action's writes, while external blob deletion runs strictly post-commit).
 pub fn ActionWriteContext::schedule_erase_subject(
@@ -1568,7 +1568,7 @@ pub fn Controller::register_pii_erasure_hook(
 
 ///|
 /// Invokes all registered `PiiErasureHook::on_erase_subject_with_context` callbacks
-/// inside an active transaction `tx`, returning the total number of erased/pseudonymized
+/// inside an active transaction `tx`, returning the total number of erased
 /// rows reported. Legacy hooks implementing only `on_erase_subject` are dispatched
 /// automatically via the trait's default implementation. Each hook is given a context of its own.
 ///

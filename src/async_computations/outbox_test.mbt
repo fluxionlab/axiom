@@ -1518,9 +1518,7 @@ fn build_pii_outbox_schema() -> @core.Schema raise @core.SchemaError {
 }
 
 ///|
-async fn run_pii_erasure_and_pseudonymize_suite(
-  driver : &@driver.DatabaseDriver,
-) -> Unit {
+async fn run_pii_erasure_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_pii_outbox_schema()
   let clock = @runtime.ManualClock::new(initial_ms=5000L)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
@@ -1631,17 +1629,16 @@ async fn run_pii_erasure_and_pseudonymize_suite(
   assert_eq(outbox.list_entries(driver).length(), pre_entries.length())
   bad_hook.should_fail = false
 
-  // Case A: Pseudonymize("ANON-U1") on "u1" (with Update+old_record OutboxSpecs active!)
-  let pseudo_rep = controller.erase_subject(
+  // Case A: "u1", whose rows were also updated (with Update+old_record OutboxSpecs active!)
+  let u1_rep = controller.erase_subject(
     "User",
     "u1",
-    @runtime.PiiErasureMode::Pseudonymize("ANON-U1"),
+    @runtime.PiiErasureMode::Erase,
   )
-  assert_true(pseudo_rep.hook_rows_erased > 0)
-  let after_pseudo = outbox.list_entries(driver)
-  let mut saw_anon_token = false
+  assert_true(u1_rep.hook_rows_erased > 0)
+  let after_u1 = outbox.list_entries(driver)
   let mut saw_u10_intact = false
-  for e in after_pseudo {
+  for e in after_u1 {
     let p_str = e.payload.stringify()
     let o_str = match e.old_record {
       Some(oj) => oj.stringify()
@@ -1658,21 +1655,14 @@ async fn run_pii_erasure_and_pseudonymize_suite(
     assert_true(!o_str.contains("1 Main St"))
     for sr in e.subject_refs {
       assert_true(sr.subject_id != "u1")
-      if sr.subject_id == "ANON-U1" {
-        saw_anon_token = true
-      }
-    }
-    if p_str.contains("ANON-U1") {
-      saw_anon_token = true
     }
     if p_str.contains("u10-new@example.com") || p_str.contains("10 Oak Ave") {
       saw_u10_intact = true
     }
   }
-  assert_true(saw_anon_token)
   assert_true(saw_u10_intact)
 
-  // Now create a fresh subject "u2" alongside "u20" and test Erase mode (with Delete+old_record OutboxSpecs active!)
+  // Now create a fresh subject "u2" alongside "u20" which were never updated (with Delete+old_record OutboxSpecs active!)
   let _ = controller
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
@@ -1758,15 +1748,15 @@ async fn run_pii_erasure_and_pseudonymize_suite(
 }
 
 ///|
-async test "PiiErasureHook Erase & Pseudonymize with prefix-overlapping subjects and same-tx anti-reinsertion on SQLite and real PostgreSQL" {
+async test "PiiErasureHook with prefix-overlapping subjects and same-tx anti-reinsertion on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
-  run_pii_erasure_and_pseudonymize_suite(sqlite_ref)
+  run_pii_erasure_suite(sqlite_ref)
   sqlite_ref.close()
 
   @driver.with_isolated_pg_db("q04_c01_pii", async fn(pg) {
     let pg_ref : &@driver.DatabaseDriver = pg
-    run_pii_erasure_and_pseudonymize_suite(pg_ref)
+    run_pii_erasure_suite(pg_ref)
   })
 }
 

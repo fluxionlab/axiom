@@ -2082,9 +2082,9 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   let report = rt.controller.erase_subject(
     "FacadeV21User",
     u1_id,
-    @axiom.PiiErasureMode::Pseudonymize("anon"),
+    @axiom.PiiErasureMode::Erase,
   )
-  assert_true(report.fact_rows_pseudonymized >= 1)
+  assert_true(report.fact_rows_erased >= 1)
   assert_true(ctx_spy.snapshot_count >= 1)
   assert_eq(ctx_spy.blob_count, 1)
   assert_eq(ctx_spy.blob_uris.length(), 1)

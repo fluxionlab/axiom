@@ -1378,130 +1378,6 @@ impl @runtime.ComputationHandle for PiiNoteScoreSumHandle with fn apply_event(
 }
 
 ///|
-/// Derived property handle mirroring `PiiUser.email` into `PiiUser.email_mirror`
-/// to verify that `PiiErasureMode::Pseudonymize` cascades updates into derived columns.
-priv struct PiiEmailMirrorHandle {
-  id_ : String
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn id(self) {
-  self.id_
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn target(_self) {
-  @runtime.ComputationTarget::Property(
-    entity="PiiUser",
-    property="email_mirror",
-  )
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn kind(_self) {
-  @runtime.ComputationKind::DataBased
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn data_dep_sources(
-  _self,
-) {
-  ["entity:PiiUser"]
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn event_dep_sources(
-  _self,
-) {
-  []
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn plan_incremental(
-  _self,
-  event,
-) {
-  if event.record_name == "PiiUser" &&
-    event.kind != @core.MutationEventKind::Delete {
-    @runtime.IncrementalPlan::Incremental([], false)
-  } else {
-    @runtime.IncrementalPlan::Skip("unrelated")
-  }
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn resolve_target_ids(
-  _self,
-  _ctx,
-  event,
-) {
-  if event.record_name == "PiiUser" && event.record_id.length() > 0 {
-    [event.record_id]
-  } else {
-    []
-  }
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn compute_full(
-  _self,
-  ctx,
-  target_id,
-) {
-  match target_id {
-    None => @runtime.ComputationOutput::Skip
-    Some(id) =>
-      match
-        ctx.find_one(
-          "PiiUser",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
-        ) {
-        Some(rec) =>
-          match rec.get("email") {
-            Some(@driver.SqlValue::Text(e)) =>
-              @runtime.ComputationOutput::Value(
-                @driver.SqlValue::Text("mirror:" + e),
-              )
-            _ => @runtime.ComputationOutput::Skip
-          }
-        None => @runtime.ComputationOutput::Skip
-      }
-  }
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn compute_incremental(
-  _self,
-  _ctx,
-  event,
-  _target_id,
-  _last_value,
-) {
-  match event.record {
-    Some(rec) =>
-      match rec.get("email") {
-        Some(@driver.SqlValue::Text(e)) =>
-          @runtime.ComputationOutput::Value(
-            @driver.SqlValue::Text("mirror:" + e),
-          )
-        _ => @runtime.ComputationOutput::Skip
-      }
-    None => @runtime.ComputationOutput::Skip
-  }
-}
-
-///|
-impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn apply_event(
-  _self,
-  _ctx,
-  _event,
-  _target_id,
-  _last_value,
-) {
-  @runtime.ComputationOutput::Skip
-}
-
-///|
 /// Transactional `PiiErasureHook` writing to a custom shadow table `_PiiShadowOutbox_`
 /// inside `tx`, with an optional fault switch to verify atomic rollback.
 priv struct TransactionalPiiOutboxHook {
@@ -1697,10 +1573,6 @@ async fn verify_erase_subject_end_to_end(
         subject_key_path="id",
       ),
     ),
-    @core.Property::string(
-      "email_mirror",
-      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
-    ),
   ])
   let active_user = @core.Entity::filtered(
     "ActivePiiUser",
@@ -1851,10 +1723,8 @@ async fn verify_erase_subject_end_to_end(
   )
   let count_handle : PiiUserCountHandle = { id_: "count_pii_users", }
   let sum_handle : PiiNoteScoreSumHandle = { id_: "sum_note_scores", }
-  let mirror_handle : PiiEmailMirrorHandle = { id_: "mirror_pii_email", }
   ctrl.register_computation(@kernel.Cap::mint(), count_handle)
   ctrl.register_computation(@kernel.Cap::mint(), sum_handle)
-  ctrl.register_computation(@kernel.Cap::mint(), mirror_handle)
 
   ctrl.register_action("onboard_pii_user", async fn(wctx, ctx) {
     let uid = match ctx.payload.get("uid") {
@@ -2045,58 +1915,13 @@ async fn verify_erase_subject_end_to_end(
   )
   assert_eq(shadow_after_rb[0].get("cnt"), Some(@driver.SqlValue::Int(1L)))
 
-  // --- Sub-scenario B: Pseudonymize("anon_u1") mode ---
+  // --- Sub-scenario B: a subject whose idempotency key does not name it ---
   outbox_hook.should_fail = false
-  let pseudo_rep = ctrl.erase_subject(
-    "User",
-    "u1",
-    @runtime.PiiErasureMode::Pseudonymize("anon_u1"),
-  )
-  assert_eq(pseudo_rep.fact_rows_erased, 0)
-  assert_true(pseudo_rep.fact_rows_pseudonymized >= 4) // PiiUserTag + PiiUser + PiiProfile + PiiNote
-  assert_true(pseudo_rep.derived_mutations_propagated >= 1)
-  assert_eq(pseudo_rep.interaction_events_erased, 1)
-  assert_eq(pseudo_rep.idempotency_rows_erased, 1)
-  assert_eq(pseudo_rep.hook_rows_erased, 1)
-
-  // Verify u1 PII columns are deterministically pseudonymized & derived email_mirror cascaded!
-  let u1_after = ctrl
-    .find_one(
-      "PiiUser",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
-    )
-    .unwrap()
-  assert_eq(u1_after.get("email"), Some(@driver.SqlValue::Text("anon_u1")))
-  assert_eq(u1_after.get("age_nullable"), Some(@driver.SqlValue::Null))
-  assert_eq(
-    u1_after.get("prefs_json"),
-    Some(@driver.SqlValue::Text("\"anon_u1\"")),
-  )
-  assert_eq(
-    u1_after.get("email_mirror"),
-    Some(@driver.SqlValue::Text("mirror:anon_u1")),
-  )
-  let p1_after = ctrl
-    .find_one(
-      "PiiProfile",
-      @storage.MatchExp::Eq("owner.id", @driver.SqlValue::Text("u1")),
-    )
-    .unwrap()
-  assert_eq(p1_after.get("bio"), Some(@driver.SqlValue::Text("anon_u1")))
-  assert_eq(p1_after.get("phone"), Some(@driver.SqlValue::Text("anon_u1")))
-  let n1_after = ctrl
-    .find_one(
-      "PiiNote",
-      @storage.MatchExp::Eq("profile.owner.id", @driver.SqlValue::Text("u1")),
-    )
-    .unwrap()
-  assert_eq(n1_after.get("content"), Some(@driver.SqlValue::Text("anon_u1")))
-  let t1_after = ctrl.find_relations("PiiUserTag", source_id=Some("u1"))
-  assert_eq(t1_after.length(), 1)
-  assert_eq(
-    t1_after[0].get("tag_note"),
-    Some(@driver.SqlValue::Text("anon_u1")),
-  )
+  let u1_rep = ctrl.erase_subject("User", "u1", @runtime.PiiErasureMode::Erase)
+  assert_true(u1_rep.fact_rows_erased >= 4) // PiiUserTag + PiiUser + PiiProfile + PiiNote
+  assert_eq(u1_rep.interaction_events_erased, 1)
+  assert_eq(u1_rep.idempotency_rows_erased, 1)
+  assert_eq(u1_rep.hook_rows_erased, 1)
 
   // Verify u1 internal tables have ZERO residue while bystander u10 is 100% untouched!
   let (ev_u1_rem, idem_u1_rem) = count_internal_subject_rows(
@@ -2114,7 +1939,7 @@ async fn verify_erase_subject_end_to_end(
     _ => -1L
   }
   assert_pii_erasure_audit_oracle(
-    "u1", ev_u1_rem, idem_u1_rem, total_users_b, 4L, total_score_b, 100L,
+    "u1", ev_u1_rem, idem_u1_rem, total_users_b, 3L, total_score_b, 90L,
   )
   let u10_check = ctrl
     .find_one(
@@ -2135,13 +1960,12 @@ async fn verify_erase_subject_end_to_end(
   assert_eq(ev_u10_rem, 1)
   assert_eq(idem_u10_rem, 1)
 
-  // --- Sub-scenario C: Erase mode (3-level FK chain PiiNote -> PiiProfile -> PiiUser + M:N) ---
+  // --- Sub-scenario C: 3-level FK chain PiiNote -> PiiProfile -> PiiUser + M:N ---
   let erase_rep = ctrl.erase_subject(
     "User",
     "u2",
     @runtime.PiiErasureMode::Erase,
   )
-  assert_eq(erase_rep.fact_rows_pseudonymized, 0)
   assert_true(erase_rep.fact_rows_erased >= 4) // PiiUserTag + PiiNote + PiiProfile + PiiUser
   assert_eq(erase_rep.interaction_events_erased, 1)
   assert_eq(erase_rep.idempotency_rows_erased, 1)
@@ -2191,7 +2015,7 @@ async fn verify_erase_subject_end_to_end(
   )
   assert_eq(shadow_after_erase[0].get("cnt"), Some(@driver.SqlValue::Int(0L)))
 
-  // Verify downstream derived globals converged atomically (4 -> 3 users, 100 -> 70 score)
+  // Verify downstream derived globals converged atomically (3 -> 2 users, 90 -> 60 score)
   let (ev_u2_rem, idem_u2_rem) = count_internal_subject_rows(
     driver,
     ctrl,
@@ -2207,7 +2031,7 @@ async fn verify_erase_subject_end_to_end(
     _ => -1L
   }
   assert_pii_erasure_audit_oracle(
-    "u2", ev_u2_rem, idem_u2_rem, total_users_c, 3L, total_score_c, 70L,
+    "u2", ev_u2_rem, idem_u2_rem, total_users_c, 2L, total_score_c, 60L,
   )
 
   // Verify bystander u20 is 100% untouched
@@ -2258,14 +2082,14 @@ async test "@sensitivity(Secret) full-channel zero-leak audit and bad-oracle sel
 }
 
 ///|
-async test "Controller::erase_subject Erase/Pseudonymize, FK order, downstream cascade, internal zero-residue, hook rollback, and bad-oracle self-check (SQLite)" {
+async test "Controller::erase_subject FK order, downstream cascade, internal zero-residue, hook rollback, and bad-oracle self-check (SQLite)" {
   let driver = @driver.SqliteDriver::open_memory()
   verify_erase_subject_end_to_end(driver)
   @driver.DatabaseDriver::close(driver)
 }
 
 ///|
-async test "Controller::erase_subject Erase/Pseudonymize, FK order, downstream cascade, internal zero-residue, hook rollback, and bad-oracle self-check (PostgreSQL 18.4)" {
+async test "Controller::erase_subject FK order, downstream cascade, internal zero-residue, hook rollback, and bad-oracle self-check (PostgreSQL 18.4)" {
   @driver.with_isolated_pg_db("m03_2_erase_subject", async fn(pg) {
     verify_erase_subject_end_to_end(pg)
   })
