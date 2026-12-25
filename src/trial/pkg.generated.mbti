@@ -25,10 +25,13 @@ pub fn LooseEnds::none(Self) -> Bool
 pub struct Trial {
   // private fields
 }
+pub async fn[E, P] Trial::answers(Self, @model.Process[E, P], @model.Id[E], @model.Reply[P]) -> Unit
 pub fn Trial::app(Self) -> @app.App
+pub async fn Trial::close(Self) -> Unit
 pub fn Trial::door(Self) -> @model.Door
+pub async fn[E, P] Trial::goes_silent(Self, @model.Process[E, P], @model.Id[E]) -> Unit
 pub async fn Trial::loose_ends(Self) -> LooseEnds
-pub async fn Trial::open(Array[@model.Module], store~ : @app.Store, starts_at~ : @model.Time) -> Self raise @app.Rejected
+pub async fn Trial::open(Array[@model.Module], store~ : @app.Store, starts_at~ : @model.Time, settings? : Array[@model.SetTo]) -> Self raise @app.Rejected
 pub async fn Trial::pass(Self, @model.Span) -> Unit
 pub async fn[E] Trial::seed(Self, @model.Entity[E], Array[Holds[E]]) -> @model.Id[E]
 

@@ -111,7 +111,12 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
         }
         Interaction(i) => interactions.push(i)
         // Told of below, as what is not told yet.
-        Process(_) | Timer(_) | Setting(_) | Unfinished(_) => ()
+        Process(_)
+        | Timer(_)
+        | Setting(_)
+        | Unfinished(_)
+        | Query(_)
+        | Wait(_) => ()
       }
     }
   }
@@ -134,7 +139,7 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     ),
     ..section("refusals", codes),
     ..section(
-      "declared, and NOT TOLD HERE YET: the application cannot be opened with it",
+      "declared, and NOT TOLD HERE YET",
       unbuilt(modules).map(line => [line]),
     ),
   ]

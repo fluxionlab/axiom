@@ -284,6 +284,7 @@ pub struct Blob {
   // private fields
 }
 pub fn Blob::of(@plan.Value, @kernel.Cap) -> Self raise BadValue
+pub impl HasBlob for Blob
 
 pub struct By[U] {
   // private fields
@@ -401,6 +402,7 @@ pub impl Readable for Derived
 pub struct DigestKey {
   // private fields
 }
+pub fn DigestKey::text(Self, @kernel.Cap) -> String
 
 pub struct Digests[I] {
   // private fields
@@ -446,6 +448,7 @@ pub fn[E] Entity::born(Self[E]) -> Source[E]
 pub fn[E, S : State] Entity::outcome(Self[E], (E) -> Field[E, S, Staged]) -> Outcome[S]
 pub fn[E, S : State] Entity::outcome_or_number(Self[E], (E) -> Field[E, S, Staged]) -> Outcome[OrNumber[S]]
 pub fn[E] Entity::part(Self[E]) -> Part
+pub fn[E] Entity::plan(Self[E], @kernel.Cap) -> @plan.EntityPlan
 
 pub struct Event[H, V] {
   // private fields
@@ -521,10 +524,12 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then(Self[E, Id[R]?, K], Se
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(Self[E, Id[R]?, K], Self[R, T?, L]) -> Self[E, T?, Walked[L]]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_personal_opt(Self[E, Id[R]?, K], Self[R, Personal[T?], L]) -> Self[E, Personal[T]?, Walked[L]]
 pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R]?, K], Self[R, T, L]) -> Self[E, T?, WalkedNow]
+pub fn[E, T, K] Field::place(Self[E, T, K], @kernel.Cap) -> (String, String)
 pub fn[E, R, K : Anchor] Field::present(Self[E, Id[R]?, K]) -> Self[E, Id[R], Present[K]]
 pub fn[E, T : Ordered, K : Stored] Field::rising(Self[E, T, K]) -> RowOrder[E]
 pub fn[E, T, K : Readable] Field::see(Self[E, T, K]) -> See[E]
 pub fn[Q, T] Field::shown(Self[Q, T, Shown], @kernel.Cap) -> String
+pub fn[E, T, K] Field::taken(Self[E, T, K], @plan.Value, @kernel.Cap) -> T raise BadValue
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
 pub fn[H, V, E, T, K : AtBirth] Field::to(Self[E, T, K], T) -> Cell[H, V, E]
 pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
@@ -795,6 +800,7 @@ pub fn[T, U] Personal::inside(Self[T], (T) -> U raise?) -> Self[U] raise?
 pub fn[T] Personal::of(T) -> Self[T]
 pub impl[T : Textual] Digested for Personal[T]
 pub impl[T : TextualOpt] DigestedOpt for Personal[T]
+pub impl[T : HasBlob] HasBlob for Personal[T]
 pub impl[T] OfSomebody for Personal[T]
 pub impl[T] @debug.Debug for Personal[T]
 
@@ -823,6 +829,7 @@ pub struct Process[E, P] {
 }
 pub fn[E, P] Process::handled_by(Self[E, P], async (Sending) -> Reply[P], look_up? : async (String) -> Reply[P]) -> Handler
 pub fn[E, P] Process::part(Self[E, P]) -> Part
+pub fn[E, P] Process::plan(Self[E, P], @kernel.Cap) -> @plan.ProcessPlan
 
 pub struct Protects[I, E] {
   // private fields
@@ -837,8 +844,10 @@ pub struct Query[Q] {
   f : Q
   // private fields
 }
+pub fn[Q] Query::args(Self[Q], Array[Cell[Plain, Plain, Q]], @kernel.Cap) -> Map[String, @plan.Value] raise
 pub fn[Q] Query::got(Self[Q], Map[String, @plan.Value], @kernel.Cap) -> Got[Q]
 pub fn[Q] Query::on_record(Self[Q]) -> Self[Q]
+pub fn[Q] Query::part(Self[Q]) -> Part
 pub fn[Q] Query::plan(Self[Q], @kernel.Cap) -> @plan.QueryPlan
 
 pub struct QueryArgs[E, Q] {
@@ -1074,12 +1083,14 @@ pub(all) enum Visible[T] {
   Visible(T)
   Hidden
 }
+pub impl[T : HasBlob] HasBlob for Visible[T]
 
 pub struct Wait[Q] {
   name : String
   query : Query[Q]
   // private fields
 }
+pub fn[Q] Wait::part(Self[Q]) -> Part
 pub fn[Q] Wait::plan(Self[Q], @kernel.Cap) -> @plan.WaitPlan
 
 pub(all) enum Waited[Q] {
@@ -1180,6 +1191,10 @@ pub impl[T : Digested] DigestedOpt for T?
 
 pub trait Groups {
 }
+
+pub trait HasBlob {
+}
+pub impl[T : HasBlob] HasBlob for T?
 
 pub trait InEvent {
 }

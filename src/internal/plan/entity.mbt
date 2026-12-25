@@ -110,6 +110,8 @@ pub(all) enum PartPlan {
   Timer(TimerPlan)
   Setting(SettingPlan)
   Unfinished(UnfinishedPlan)
+  Query(QueryPlan)
+  Wait(WaitPlan)
 }
 
 ///|

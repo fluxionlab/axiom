@@ -64,7 +64,7 @@ async fn Work::requests(self : Work) -> Array[@land.Request] {
       let eyes = self.eyes(host=Row(one.row), event=Row(one.row))
       let content : @plan.Cells = Map([])
       for sent in process.sends {
-        if sent.anew is None && !sent.ty.holds_personal() && !sent.ty.secret() {
+        if sent.anew is None && !sent.ty.any_personal() && !sent.ty.secret() {
           content[sent.name] = self.ask(() => {
             @eval.value_for(sent.value, sent.ty, eyes)
           })

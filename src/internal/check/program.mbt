@@ -8,6 +8,8 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let processes = []
   let timers = []
   let settings = []
+  let queries = []
+  let waits = []
   let mut unfinished : @plan.UnfinishedPlan? = None
   for m in modules {
     for part in m.parts {
@@ -21,6 +23,8 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
         Timer(t) => timers.push(t)
         Setting(s) => settings.push(s)
         Unfinished(u) => if unfinished is None { unfinished = Some(u) }
+        Query(q) => queries.push(q)
+        Wait(w) => waits.push(w)
       }
     }
   }
@@ -34,6 +38,9 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     processes,
     timers,
     settings,
+    policies: policies(queries, asks),
+    queries,
+    waits,
     unfinished,
     audits: modules.map(m => m.audits).flatten(),
   }
@@ -61,6 +68,61 @@ fn fingerprint(program : @plan.Program) -> String {
       max_depth=1_000_000,
     ),
   )
+}
+
+///|
+/// Those the queries go by, in what they hand over and in the ids they are given, and those that these
+/// go by in turn; so for the check of whose row a payload names.
+fn policies(
+  queries : Array[@plan.QueryPlan],
+  asks : Array[@plan.AskPlan],
+) -> Array[@plan.PolicyPlan] {
+  let out : Array[@plan.PolicyPlan] = []
+  fn see(x : @plan.Ast) -> Unit {
+    x.walk(part => {
+      if part is Beside({ under: Some(under), .. }) {
+        for policy in under {
+          if !out.contains(policy) {
+            out.push(policy)
+            see(policy.where_)
+          }
+        }
+      }
+    })
+  }
+
+  let add = (policy : @plan.PolicyPlan) => {
+    if !out.contains(policy) {
+      out.push(policy)
+      see(policy.where_)
+    }
+  }
+  for q in queries {
+    q.under.each(add)
+    for arg in q.args {
+      arg.visible_by.unwrap_or([]).each(add)
+    }
+    see(q.where_)
+    for show in q.shows {
+      if show.what is Told(x, _) {
+        see(x)
+      }
+    }
+    match q.order {
+      Sorted(sorts) => sorts.each(s => see(s.by))
+      Chosen(_, ways) => ways.each(w => w.1.each(s => see(s.by)))
+      Nearest(by, to~, ..) => {
+        see(by)
+        see(to)
+      }
+    }
+  }
+  for a in asks {
+    for n in a.named() {
+      n.whose.ways().each(w => see(w.1))
+    }
+  }
+  out
 }
 
 ///|

@@ -28,11 +28,12 @@ fn plans(modules : Array[@model.Module]) -> Array[@plan.ModulePlan] {
 ///|
 /// What is wrong with the declarations. It opens nothing and needs no database.
 pub fn check_all(modules : Array[@model.Module]) -> Array[Finding] {
-  @check.findings(plans(modules)).map(f => {
-    check: f.check,
-    at: f.at,
-    what: f.what,
-  })
+  found_in(plans(modules))
+}
+
+///|
+fn found_in(plans : Array[@plan.ModulePlan]) -> Array[Finding] {
+  @check.findings(plans).map(f => { check: f.check, at: f.at, what: f.what, })
 }
 
 ///|
@@ -45,12 +46,18 @@ pub fn listing(modules : Array[@model.Module]) -> String {
 ///|
 /// An application that was opened.
 pub struct App {
-  priv unit : Unit
+  priv cap : @kernel.Cap
+  priv engine : @engine.Engine
+  priv door : @model.Door
+  /// By their names, so that whatever is handed in can be told to be what was opened.
+  priv asks : Map[String, @plan.AskPlan]
+  priv processes : Map[String, @plan.ProcessPlan]
 }
 
 ///|
-/// Checks the declarations and opens the application. This version can declare and check, and cannot
-/// dispatch yet: what passes every check is still refused, and told so.
+/// Checks the declarations and opens the application on this database. An empty one is given its
+/// tables; one that is not as the declarations have it is refused and left as it is. What passes every
+/// check and is not done by this version of the framework is refused too, and told so.
 ///
 /// The `Door` that comes with it lets callers in. Hand it to the code that signs people in and takes
 /// messages from other systems, and to nothing else.
@@ -68,27 +75,163 @@ pub async fn App::open(
   clock? : () -> @model.Time,
   take_back~ : Bool = false,
 ) -> (App, @model.Door) raise Rejected {
-  ignore((store, settings, post_commit, blobs, digest_keys, clock, take_back))
-  let found = check_all(modules)
+  let cap = @kernel.Cap::mint()
+  let keys : Map[String, Bytes] = Map([])
+  for one in digest_keys {
+    let name = one.0.text(cap)
+    if keys.contains(name) {
+      raise rejected("the digest key \{name} is given twice")
+    }
+    keys[name] = one.1
+  }
+  App::open_as(
+    modules,
+    cap,
+    store~,
+    settings~,
+    post_commit~,
+    blobs=_ => blobs,
+    digest_keys=_ => keys,
+    clock=match clock {
+      Some(clock) => () => clock().ms()
+      None => () => @env.now().reinterpret_as_int64()
+    },
+    take_back~,
+    in_test=false,
+  )
+}
+
+///|
+/// The same for whoever makes up what the declarations ask for. Only a package of the framework can ask.
+/// `blobs` is told whether there are large objects, and `digest_keys` the names of the keys.
+pub async fn App::open_as(
+  modules : Array[@model.Module],
+  cap : @kernel.Cap,
+  store~ : Store,
+  settings~ : Array[@model.SetTo],
+  post_commit~ : Array[PostCommit],
+  blobs~ : (Bool) -> &BlobStore?,
+  digest_keys~ : (Array[String]) -> Map[String, Bytes],
+  clock~ : () -> Int64,
+  take_back~ : Bool,
+  in_test~ : Bool,
+) -> (App, @model.Door) raise Rejected {
+  let plans = modules.map(m => m.plan(cap))
+  let found = found_in(plans)
   if found is [_, ..] {
     raise Rejected(found)
   }
-  let undone = plans(modules)
-    .map(m => m.unbuilt())
-    .flatten()
+  let program = @check.program(plans)
+  let undone : Array[Finding] = program
+    .undone()
     .map(one => {
       check: "open",
       at: one.0,
       what: "this version of the framework cannot do this yet: \{one.1}",
     })
-  raise Rejected(
-    [
-      ..undone,
-      {
-        check: "open",
-        at: "App::open",
-        what: "nothing is wrong with the declarations, but this version of the framework cannot dispatch yet",
-      },
-    ],
-  )
+  if undone is [_, ..] {
+    raise Rejected(undone)
+  }
+  let values : Map[String, @plan.Value] = Map([])
+  for one in settings {
+    let (name, value) = one.plan(cap)
+    if values.contains(name) {
+      raise rejected("the setting \{name} is given twice")
+    }
+    match value {
+      Ok(value) => values[name] = value
+      Err(wanted) => raise rejected("the setting \{name} is not \{wanted}")
+    }
+  }
+  let holds = holds_blobs(program)
+  let blobs = blobs(holds)
+  match (blobs, holds) {
+    (None, true) =>
+      raise rejected(
+        "there are large objects, and nowhere to keep them (blobs=)",
+      )
+    (Some(_), false) =>
+      raise rejected("there is a store for large objects, and none is declared")
+    _ => ()
+  }
+  let codes : @code.Codes = Map([])
+  for m in modules {
+    for key, code in m.codes(cap) {
+      codes[key] = code
+    }
+  }
+  let driver = store.driver() catch {
+    error => raise rejected(broken_by(@run.stop_of(error)))
+  }
+  let engine = try {
+    let env = @run.Env::new(
+      cap,
+      driver,
+      program,
+      clock~,
+      blobs~,
+      settings=values,
+      digest_keys=digest_keys(program.digest_keys),
+      in_test~,
+    )
+    @engine.Engine::open(
+      env,
+      codes,
+      post_commit=post_commit.map(p => {
+        (p.name, async fn(told) { (p.run)(@model.Dispatched::of(told, cap)) })
+      }),
+      take_back~,
+    )
+  } catch {
+    stop => {
+      driver.close() catch {
+        _ => ()
+      }
+      raise rejected(broken_by(stop))
+    }
+  }
+  let door = @model.Door::new(cap)
+  let app = {
+    cap,
+    engine,
+    door,
+    asks: Map::from_iter(program.asks.iter().map(a => (a.name, a))),
+    processes: Map::from_iter(program.processes.iter().map(p => (p.name, p))),
+  }
+  (app, door)
+}
+
+///|
+fn rejected(what : String) -> Rejected {
+  Rejected([{ check: "open", at: "App::open", what, }])
+}
+
+///|
+/// Whether a row or a payload can have a large object in it.
+fn holds_blobs(program : @plan.Program) -> Bool {
+  let mut found = false
+  let look = (ty : @plan.TypePlan) => {
+    ty.walk(t => if t is Blob { found = true })
+  }
+  for e in program.entities {
+    e.columns.each(c => look(c.ty))
+  }
+  for a in program.asks {
+    a.items.each(i => look(i.ty))
+  }
+  found
+}
+
+///|
+/// Gives the connections back. Nothing can be asked of it afterwards.
+pub async fn App::close(self : App) -> Unit {
+  self.engine.env.driver.close() catch {
+    error => raise meant(error)
+  }
+}
+
+///|
+/// What does the work. Only a package of the framework can ask.
+pub fn App::engine(self : App, _cap : @kernel.Cap) -> @engine.Engine {
+  self.engine
 }

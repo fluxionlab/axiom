@@ -1,16 +1,19 @@
-// Opens what was declared: checks it, says what it does, and refuses it with every reason at once.
+// What an application is opened and called with. No type of a package under `internal/` stands in what
+// it hands out, but where a capability asks for it.
 import {
+  "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/land",
   "fluxionlab/axiom/internal/listing",
+  "fluxionlab/axiom/internal/outside",
   "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/read",
   "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/model",
+  "moonbitlang/core/env",
 }
-
-// Nothing makes an `App` until it can dispatch, and the bodies of `surface.mbt` are not written.
-
-warnings = "-struct_never_constructed-unused_field-unused_value-unused_constructor-unused_async"
 
 supported_targets = "native+js"
