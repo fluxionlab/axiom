@@ -231,9 +231,9 @@ pub(all) struct Wrote {
 ///|
 pub(all) struct Landed {
   wrote : Array[Wrote]
-  /// Something was put on the list of large objects to be taken away: after the commit a round of
-  /// `blob_round` is worth while.
-  let_go : Bool
+  /// A large object is to be handed to the store or taken away: after the commit a `blob_round` is
+  /// worth while.
+  blobs : Bool
 }
 
 ///|
@@ -350,9 +350,31 @@ pub async fn conclude(
 }
 
 ///|
-/// A round of taking away large objects nothing points at any more. It asks once more whether
-/// something does, takes the object away, and only then crosses it off the list: cut off in between,
-/// it is done again.
+/// Keeps a large object in the database, in a transaction of its own, and gives the value that goes
+/// into a payload. One that no row points at within a day is taken away again.
+pub async fn put_blob(
+  env : @run.Env,
+  tables : Tables,
+  media~ : String,
+  body : Bytes,
+) -> @plan.Value raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// The body, from the store or, where that does not have it yet, from the database.
+pub async fn blob_body(
+  env : @run.Env,
+  tables : Tables,
+  key : String,
+) -> Bytes? raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// Hands bodies to the store and clears them here; takes away the objects nothing points at any
+/// more. Of each it asks again what is so, does it in the store, and only then writes that down:
+/// cut off in between, it is done again, which does no harm.
 pub async fn blob_round(
   env : @run.Env,
   tables : Tables,

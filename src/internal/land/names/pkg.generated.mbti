@@ -39,7 +39,7 @@ pub(all) enum Table {
   Received
   Personal
   Erasing
-  LetGo
+  Blob
   Access
   Trouble
   Number

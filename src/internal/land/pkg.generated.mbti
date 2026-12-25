@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub async fn blob_body(@run.Env, Tables, String) -> Bytes? raise @run.Stop
+
 pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.Stop
 
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
@@ -25,6 +27,8 @@ pub async fn land(@run.Env, Tables, Landing) -> Landed raise @run.Stop
 pub async fn next_number(@hold.Held, Tables, String, String, Map[String, @plan.Value]) -> Int64 raise @run.Stop
 
 pub async fn plant(@run.Env, Tables, Array[(@plan.RowKey, Map[String, @plan.Value])]) -> Unit raise @run.Stop
+
+pub async fn put_blob(@run.Env, Tables, media~ : String, Bytes) -> @plan.Value raise @run.Stop
 
 pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? raise @run.Stop
 
@@ -59,7 +63,7 @@ pub(all) struct EventRow {
 
 pub(all) struct Landed {
   wrote : Array[Wrote]
-  let_go : Bool
+  blobs : Bool
 }
 
 pub(all) struct Landing {

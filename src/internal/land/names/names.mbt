@@ -21,8 +21,8 @@ pub(all) enum Table {
   Received
   Personal
   Erasing
-  /// Large objects nothing points at any more, still to be taken away.
-  LetGo
+  /// Every large object: its body until the store has it, and whether anything still points at it.
+  Blob
   Access
   Trouble
   /// The last number given out within each group of a sequence.
