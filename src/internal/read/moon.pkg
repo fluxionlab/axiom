@@ -19,6 +19,7 @@ import {
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/trial",
   "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/bigint",
 } for "wbtest"
 
 // Until the bodies are written.

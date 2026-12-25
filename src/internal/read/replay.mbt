@@ -84,10 +84,9 @@ pub async fn gives_now(
     0 => ()
     n => raise Refused(admission(by)[n - 1].1, at=act, about=None)
   }
+  guard came.get("_id") is Some(Text(_)) else { return OnlyId(columns) }
   let hidden = columns.filter(c => !yes(came, "\{c}?"))
-  if !hidden.is_empty() || !(came.get("_id") is Some(Text(_))) {
-    return OnlyId(hidden)
-  }
+  guard hidden.is_empty() else { return OnlyId(hidden) }
   let applying = []
   for kind in kinds {
     if applies(came, print.whys, kind.1) {
@@ -101,9 +100,8 @@ pub async fn gives_now(
       raise Broken("\{act}: \{path.column} is seen and is hidden")
     }
     out[path.column] = v
-    if !(v is Gone) &&
-      print.kept.iter().find_first(k => k.name == path.column) is Some(kept) {
-      looking.sees(kept, came, row)
+    if print.kept.iter().find_first(k => k.name == path.column) is Some(kept) {
+      looking.sees(kept, v, came, row)
     }
   }
   keep_looks(tx, tables, looking.looks)

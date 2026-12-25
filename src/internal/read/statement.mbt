@@ -176,7 +176,7 @@ fn Print::page(
   for show in query.shows {
     cols.append(self.shown(s, show))
   }
-  for i, path in looked_up(query) {
+  for i, path in looked_up(self.program, query) {
     self.holder_and_owners(s, "_by\{i + 1}", path, cols)
   }
   if until is Some(cond) {
@@ -427,10 +427,13 @@ fn ids_given(value : @plan.Value) -> Array[String] {
 ///|
 /// The columns kept on record by which this query looks for a row: whoever asks has the value
 /// already, and that he has asked is put on record whether there is such a row or not.
-fn looked_up(query : @plan.QueryPlan) -> Array[@plan.Path] {
+fn looked_up(
+  program : @plan.Program,
+  query : @plan.QueryPlan,
+) -> Array[@plan.Path] {
   guard query.under is [first, .. rest] else { return [] }
   first.only_by.filter(path => {
-    path.ty.on_record() &&
+    goes_on_record(program, path) &&
     rest.iter().all(p => p.only_by.iter().any(q => same_column(q, path)))
   })
 }
