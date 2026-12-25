@@ -391,9 +391,14 @@ fn has_atomic_rollback_coupling(
   if deletion_scope.length() > 0 {
     return true
   }
+  // Links go over to another name together with the manifest, or are of neither version
+  if !retired_links(previous_manifest, next_manifest).is_empty() {
+    return true
+  }
   for dec in approved_diff.decisions {
     match dec {
-      MigrationDecision::DestructiveScope(..) => return true
+      MigrationDecision::DestructiveScope(..)
+      | MigrationDecision::UnclaimedLinks(..) => return true
       MigrationDecision::ComputationTakeover(
         target_type=TakeoverTargetType::Entity
         | TakeoverTargetType::Relation,

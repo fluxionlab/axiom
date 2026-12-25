@@ -31,7 +31,7 @@ fix-commit: 66236ea4
   - 同一份应用把装库、写入、发件箱与计时器、大对象、迁移、再附着、迁移后的工作走一遍。一次旁边什么也没有，一次旁边有一份同名的应用。两次说的话、留下的表、列、索引、约束必须逐项相同；旁边那一份的表与每一行必须一点没变，之后它自己也迁移得成。迁移里有去掉索引、唯一约束、检查约束，一对一的关系改成多对一，改列的类型，加两张互相引用的表。
   - 四种位置：`app`；`app` 后面列着 `public`；应用在 `public`、别人在 `app`；名字里有大写与点、要加引号的 schema。
   - 自己的索引被手工删掉，而旁边有同名的；定好计划之后、删之前索引才没了的，另有一条，因为查对了 schema 之后只剩这个口子；自己的序列没有了，而旁边有同名的；自己的 schema 空着，而后面列着的 `public` 有整份应用；后来多出一个与用户同名的 schema；`search_path` 里的 schema 一个也不存在。后三种，附着、挂钩子的 `setup`、不挂的 `setup`、比较、迁移、补基线、两种写明安装的，逐个写出结果。
-  - 锁：一份应用拿着迁移的锁，同一份的另一个进程拿不到，别的应用拿得到；一份的计时器正在触发时，另一份的照样触发（`src/the_lock_of_the_triggers_test.mbt`）。
+  - 锁：一份应用拿着迁移的锁，或正在开始、结束安装，同一份的另一个进程拿不到，别的应用拿得到；一份的计时器正在触发时，另一份的照样触发（`src/the_lock_of_the_triggers_test.mbt`）。
 - 类别普查（修复后）：非测试代码里所有查系统表、用名字删东西、拿锁的地方。
 
   | 哪里 | 以前 | 现在 |
@@ -40,10 +40,11 @@ fix-commit: 66236ea4
   | `external_blob_ledger.mbt` 找队列；附着时查框架的表 | 看得见的都算 | `current_schema()`；后者改用 `introspect_database_catalog`，不再另有一条查询 |
   | 建外键之前查有没有（`sql_compiler.mbt`、`ddl_executor.mbt`） | 整个库里同名就算有 | 只看这张表上的 |
   | `DROP INDEX IF EXISTS`（`ddl_executor.mbt` 四处，`relation_indexes.mbt` 一处） | 只写名字 | 写明自己的 schema，都经过 `drop_own_index_in_tx` |
+  | 去掉一列之前先删它的索引（`unclaimed_links.mbt`） | 只写名字 | 只在 SQLite 上这样做；PostgreSQL 去掉列时自己会带走索引 |
   | `DROP TABLE IF EXISTS`、`ALTER TABLE … DROP CONSTRAINT IF EXISTS` | 只写表名 | 不用改：删表之前先在自己的 schema 里查到了它；约束跟着表走 |
   | `CREATE … IF NOT EXISTS` | 数据库只看 `current_schema()` | 不用改 |
   | 编号用的序列（`nextval`、`setval`） | 只写名字 | 仍只写名字；附着时自己的 schema 里没有它就拒绝，写明建它的语句 |
-  | 迁移的锁、计时器的锁 | 一个库一把 | 一个 schema 一把，键由 `own_lock_key` 算；`public` 的键不变 |
+  | 安装的锁、迁移的锁、计时器的锁 | 一个库一把 | 一个 schema 一把，键由 `own_lock_key` 算；`public` 的键不变 |
   | `to_regtype`（列的类型） | 照 `search_path` | 不变：扩展与自定义类型可以装在别处 |
 
 - 修复分三步：`a8337d36` 改查表、删索引与锁，`7d75203e` 加上「自己没有、后面有」的拒绝，`66236ea4` 让带着安装选项的钩子照样能装。

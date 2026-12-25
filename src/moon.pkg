@@ -8,6 +8,7 @@ import {
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/computations",
   "fluxionlab/axiom/async_computations",
+  "fluxionlab/axiom/manifest",
   "fluxionlab/axiom/migration",
 }
 

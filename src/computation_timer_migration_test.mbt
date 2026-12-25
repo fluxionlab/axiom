@@ -23,6 +23,7 @@ fn ctm_column(record : String, property : String) -> @core.BindingTarget {
 fn ctm_schema(
   timed : Array[CtmTimed],
   version? : String,
+  triggers~ : Array[@core.ScheduledTriggerSpec] = [],
 ) -> @core.Schema raise @core.SchemaError {
   let text = fn(name : String) { @core.Property::string(name, nullable=true) }
   let bindings = timed.map(c => {
@@ -65,6 +66,7 @@ fn ctm_schema(
       ],
       dictionaries=[@core.RealDictionary::new("g", @core.ScalarType::String)],
       computation_bindings=bindings,
+      scheduled_triggers=triggers,
     ),
   ])
 }
@@ -421,7 +423,13 @@ async test "a computation made anew on its target keeps its timers, and so do th
       ]
       let of_t = ["t - r1 1000", "t late r1 2000"]
       let check = async fn(timed : Array[CtmTimed], expected : Array[String]) {
-        let (ctrl, _) = ctm_controller(driver, ctm_schema(timed, version="2"), [])
+        let trigger = @core.ScheduledTriggerSpec::new(
+          name="t",
+          host_entity="Host",
+          due_at_property="due",
+        )
+        let schema = ctm_schema(timed, version="2", triggers=[trigger])
+        let (ctrl, _) = ctm_controller(driver, schema, [])
         ctm_migrate(ctrl, batch_size)
         expected.sort()
         assert_eq(ctm_waiting(driver), expected)

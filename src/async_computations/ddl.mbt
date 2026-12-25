@@ -12,21 +12,7 @@ pub fn resolve_task_table_name(
   target : @runtime.ComputationTarget,
   config : @core.AsyncConfig,
 ) -> String {
-  if config.task_record_name.length() > 0 {
-    return config.task_record_name
-  }
-  match target {
-    @runtime.ComputationTarget::Property(entity~, property~) =>
-      "_AsyncTask_" + entity + "_" + property
-    @runtime.ComputationTarget::Properties(record~, properties~) =>
-      "_AsyncTask_" +
-      record +
-      "_" +
-      @core.canonical_target_properties(properties).join("_")
-    @runtime.ComputationTarget::Global(name) => "_AsyncTask_" + name
-    @runtime.ComputationTarget::Entity(name) => "_AsyncTask_entity_" + name
-    @runtime.ComputationTarget::Relation(name) => "_AsyncTask_relation_" + name
-  }
+  target.binding_target().async_task_table_name(config)
 }
 
 ///|

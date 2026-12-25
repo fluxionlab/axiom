@@ -688,7 +688,7 @@ async test "json: other text with half a surrogate pair that is read as JSON end
         (
           "manifest",
           fn() raise {
-            ignore(@migration.MigrationManifest::from_json_string(text))
+            ignore(@migration.migration_manifest_from_json_string(text))
           },
         ),
         (

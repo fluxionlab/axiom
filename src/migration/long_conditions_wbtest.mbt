@@ -109,7 +109,7 @@ test "long conditions: JSON that looks like them is kept as it is" {
       ]),
     ])
     let manifest = build_migration_manifest(schema)
-    let read = MigrationManifest::from_json_string(
+    let read = migration_manifest_from_json_string(
       manifest_text_to_save(manifest),
     )
     assert_true(read == manifest)

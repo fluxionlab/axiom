@@ -177,6 +177,12 @@ fn build_approved_rebuild_plan(
     seed_state_only,
     seed_state_remap_ids=seed_state_remap,
     preserve_takeover_ids~,
+    other_links=approved_diff.decisions.filter_map(decision => {
+      match decision {
+        UnclaimedLinks(relation~, ..) => Some(relation)
+        _ => None
+      }
+    }),
   )
 }
 
@@ -467,6 +473,23 @@ fn get_recompute_blocking_changes(
     }
   }
   blocking
+}
+
+///|
+/// The changes to the storage that no decision of `approved_diff` makes possible.
+fn blocking_whatever_is_decided(
+  expected_diff : MigrationDiff,
+  approved_diff : MigrationDiff,
+) -> Array[StorageBlockingChange] {
+  expected_diff.safety.blocking_changes.filter(b => {
+    !(is_removed_fact_record_blocking(b) &&
+    approved_diff.decisions
+    .iter()
+    .any(d => {
+      d is EmptyFactRecordRemoval(record_name~, ..) &&
+      record_name == b.logical_path
+    }))
+  })
 }
 
 ///|
@@ -766,6 +789,16 @@ fn validate_approved_diff_pure(
     req_map.set(requirement_key(req), req)
   }
 
+  // Nothing is asked for that would be decided on in vain.
+  raise_on_blocking_changes(
+    blocking_whatever_is_decided(expected_diff, approved_diff),
+  )
+  require_unfinished_work_decided(
+    expected_diff.required_decisions,
+    decision_keys,
+  )
+  require_links_decided(expected_diff.required_decisions, decision_keys)
+
   // Validate every supplied decision
   for dec in approved_diff.decisions {
     let k = decision_key(dec)
@@ -990,6 +1023,31 @@ fn validate_approved_diff_pure(
               ": a Transform of data goes by it as the account of the rows it made, and the migration makes them anew. Discard it, or, if the rows and the state are its own, record the schema with create_migration_baseline",
           )
         }
+      MigrationDecision::UnfinishedWork(
+        kind~,
+        name~,
+        host_record~,
+        decision~,
+        ..
+      ) =>
+        validate_unfinished_work_decision(
+          kind,
+          name,
+          host_record,
+          decision,
+          previous_manifest,
+          next_manifest,
+          required=req_map.contains(k),
+        )
+      MigrationDecision::UnclaimedLinks(relation~, decision~, ..) =>
+        validate_links_decision(
+          relation,
+          decision,
+          req_map.get(k),
+          approved_diff,
+          previous_manifest,
+          next_manifest,
+        )
       MigrationDecision::ScopedSequenceSeed(
         id~,
         data_context~,
@@ -1412,22 +1470,7 @@ fn validate_approved_diff_pure(
   }
 
   // Check remaining blocking changes (storage + recompute)
-  let approved_empty_recs : Map[String, Bool] = Map([])
-  for d in approved_diff.decisions {
-    match d {
-      MigrationDecision::EmptyFactRecordRemoval(record_name~, ..) =>
-        approved_empty_recs.set(record_name, true)
-      _ => ()
-    }
-  }
-  let all_blocking : Array[StorageBlockingChange] = []
-  for b in expected_diff.safety.blocking_changes {
-    if is_removed_fact_record_blocking(b) &&
-      approved_empty_recs.contains(b.logical_path) {
-      continue
-    }
-    all_blocking.push(b)
-  }
+  let all_blocking = blocking_whatever_is_decided(expected_diff, approved_diff)
   let recompute_blocking = get_recompute_blocking_changes(
     previous_manifest, next_manifest, approved_diff, handlers, rebuild_plan,
   )
@@ -1511,6 +1554,23 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
           ids=ids.copy(),
           reason~,
         )
+      UnfinishedWork(kind~, name~, host_record~, topics~, entries~, reason~) =>
+        MigrationDecisionRequirement::UnfinishedWork(
+          kind~,
+          name~,
+          host_record~,
+          topics=topics.copy(),
+          entries~,
+          reason~,
+        )
+      UnclaimedLinks(relation~, place~, entries~, rename_to~, reason~) =>
+        MigrationDecisionRequirement::UnclaimedLinks(
+          relation~,
+          place~,
+          entries~,
+          rename_to=rename_to.copy(),
+          reason~,
+        )
       Computation(..)
       | ComputationTakeover(..)
       | UnclaimedComputationState(..)
@@ -1540,6 +1600,8 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
       Computation(..)
       | ComputationTakeover(..)
       | UnclaimedComputationState(..)
+      | UnfinishedWork(..)
+      | UnclaimedLinks(..)
       | EventRebuildHandler(..)
       | AsyncCompletionHandler(..)
       | EmptyFactRecordRemoval(..)
@@ -1675,8 +1737,9 @@ async fn MigrationEngine::run_validate_diff(
     None => false
   }
 
-  let (scope_entries, scope_exact, use_sim, broken) = if can_simulate {
+  let (scope_entries, infeasible, use_sim, broken) = if can_simulate {
     let d = approved_diff.unwrap()
+    raise_on_blocking_changes(blocking_whatever_is_decided(expected_diff, d))
     let planned = build_approved_rebuild_plan(
       previous_manifest, next_manifest, d,
     )
@@ -1685,7 +1748,7 @@ async fn MigrationEngine::run_validate_diff(
       controller.storage(@kernel.Cap::mint()),
       catalog,
       schema_plan,
-      collect_approved_dropped_tables(d),
+      collect_approved_dropped_tables(d, previous_manifest, next_manifest),
       columns_written_by_plan(
         controller.storage(@kernel.Cap::mint()),
         next_manifest,
@@ -1701,7 +1764,9 @@ async fn MigrationEngine::run_validate_diff(
       planned,
       approved_diff=Some(d),
       handlers~,
-      dropped_tables=collect_approved_dropped_tables(d),
+      dropped_tables=collect_approved_dropped_tables(
+        d, previous_manifest, next_manifest,
+      ),
       ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
     ) catch {
       // Those that the trial has left as they are, are there to be found.
@@ -1719,10 +1784,11 @@ async fn MigrationEngine::run_validate_diff(
       }
       err => raise err
     }
-    (scope_res.entries, scope_res.exact, true, broken)
+    (scope_res.entries, scope_res.infeasible, true, broken)
   } else {
-    ([], true, false, [])
+    ([], None, false, [])
   }
+  let scope_exact = infeasible is None
 
   let resuming_checkpointed_run = resumed is Some((run, _)) &&
     run.checkpoint_json is Some(_)
@@ -1763,6 +1829,11 @@ async fn MigrationEngine::run_validate_diff(
   // unless these rows are why it could not be.
   if (scope_entries.is_empty() || !scope_exact) && !broken.is_empty() {
     raise rows_against_schema(broken, computed=false)
+  }
+  // What the rebuild cannot be tried for, it would fail for once the migration has begun.
+  // Where a run goes on, part of it is done, and only that part may be in the way.
+  if infeasible is Some(err) && resumed is None {
+    raise err
   }
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(

@@ -287,12 +287,31 @@ async fn q1_run_qualification_on_backend(
     legacy_ctrl.get_global_value("compat_cnt"),
     Some(@driver.SqlValue::Int(1L)),
   )
-  // Controller::setup_with_mode(Install) with MigrationSetupHook registered writes manifest baseline
+  // The tables that setup has made are not those of an installation by the hook: it does not take
+  // them, and what is there is recorded as a baseline.
   let engine = MigrationEngine::new()
-  let hooked_ctrl = @computations.new_controller(compat_schema, drv, clock~)
-  let hook = engine.as_setup_hook(options=SetupMigrationOptions::install())
-  hooked_ctrl.register_setup_hook(hook)
-  hooked_ctrl.setup_with_mode(@runtime.SetupMode::Install)
+  let hooked = fn(options : SetupMigrationOptions) {
+    let ctrl = @computations.new_controller(compat_schema, drv, clock~)
+    let hook = engine.as_setup_hook(options~)
+    ctrl.register_setup_hook(hook)
+    (ctrl, hook)
+  }
+  let (installing, refused) = hooked(SetupMigrationOptions::install())
+  try {
+    installing.setup_with_mode(@runtime.SetupMode::Install)
+    fail("tables of a setup without the hook were taken")
+  } catch {
+    @runtime.RuntimeError::Unsupported(message) =>
+      assert_true(message.contains("create_migration_baseline"), msg=message)
+    err => raise err
+  }
+  assert_true(refused.last_error() is Some(_))
+  assert_true(load_migration_manifest(drv) is None)
+  // The engine wants a table for timers where anything is computed.
+  ensure_framework_tables(legacy_ctrl.storage(@kernel.Cap::mint()), drv)
+  let _ = engine.create_migration_baseline(legacy_ctrl)
+  let (hooked_ctrl, hook) = hooked(SetupMigrationOptions::attach())
+  hooked_ctrl.setup_with_mode(@runtime.SetupMode::Attach)
   assert_eq(hook.last_error(), None)
   let manifest_opt = load_migration_manifest(drv)
   assert_true(manifest_opt is Some(_))

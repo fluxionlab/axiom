@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/unclaimed_rows"
+
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub async fn left_behind(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, @storage.EntityToTableMap) -> Array[Rows] raise @driver.DriverError
+
+pub fn message(String, String, Array[Rows]) -> String
+
+pub async fn of_no_input(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, @storage.EntityToTableMap) -> Array[Rows] raise @driver.DriverError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Place {
+  Table(String)
+  Column(table~ : String, column~ : String)
+  Input(table~ : String, input~ : String, links~ : Bool)
+  Elsewhere(table~ : String, column~ : String, of~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rows {
+  place : Place
+  entries : Int64
+}
+pub fn Rows::text(Self) -> String
+
+// Type aliases
+
+// Traits

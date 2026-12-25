@@ -434,13 +434,19 @@ async test "applications in one database: what one lacks is not taken from the o
 ///|
 /// An index that is there when the migration is planned can be gone when it is dropped. The plan is
 /// that of the application in `public`; it is carried out where the own schema has the table without
-/// its indexes, and the `search_path` goes on to `public`.
+/// its indexes, and the `search_path` goes on to `public`. So is taking a column away that has one.
 async test "applications in one database: an index that is gone meanwhile is not dropped elsewhere (PostgreSQL)" {
   ais_applications("ais_gone", [("public", "public"), ("app", "app,public")], async fn(
     admin,
     apps,
   ) {
     ignore(apps[0].first("own"))
+    for
+      sql in [
+        "ALTER TABLE \"public\".\"Item\" ADD COLUMN \"byHand\" TEXT", "CREATE INDEX \"ofHand\" ON \"public\".\"Item\" (\"byHand\")",
+      ] {
+      ignore(admin.execute(sql, []))
+    }
     let next = apps[0].controller(false)
     let engine = MigrationEngine::new()
     let diff = engine.generate_migration_diff(next)
@@ -455,10 +461,13 @@ async test "applications in one database: an index that is gone meanwhile is not
       ),
     )
     let was = ais_catalog(admin, "public", rows=false)
+    let catalog = introspect_database_catalog(apps[0].driver)
+    assert_true(catalog.tables.get("Item").unwrap().indexes.contains("ofHand"))
     let driver = apps[1].driver
     let tx = driver.begin_transaction(ReadCommitted)
     drop_relation_indexes_in_tx(tx, plan.relation_index_changes)
     apply_pre_recompute_constraint_cleanup_in_tx(tx, plan)
+    drop_column_in_tx(tx, catalog, "Item", "byHand")
     driver.commit(tx)
     assert_true(!plan.relation_index_changes.is_empty())
     assert_true(!plan.constraint_changes.is_empty())
@@ -657,6 +666,36 @@ async test "applications in one database: they do not wait for each other (Postg
         said.push("\{app.schema}: \{outcome}")
       }
       lock.release(apps[1].driver)
+      inspect(said.join(", "), content="app: busy, public: free")
+    },
+  )
+}
+
+///|
+/// What an installation keeps while it begins and while it ends holds up its own application only.
+async test "applications in one database: they are installed at the same time (PostgreSQL)" {
+  ais_applications(
+    "ais_installed",
+    [("app", "app,public"), ("app", "app,public"), ("public", "public")],
+    async fn(_admin, apps) {
+      let said = []
+      let tx = apps[0].driver.begin_transaction(ReadCommitted)
+      lock_installations_in_tx(tx)
+      for app in apps[1:] {
+        let beside = app.driver.begin_transaction(ReadCommitted)
+        ignore(beside.execute("SET LOCAL lock_timeout = '300ms'", []))
+        let outcome = try {
+          lock_installations_in_tx(beside)
+          "free"
+        } catch {
+          @driver.DriverError::RetryableConflict(sqlstate=Some("55P03"), ..) =>
+            "busy"
+          err => @debug.to_string(err)
+        }
+        app.driver.rollback(beside)
+        said.push("\{app.schema}: \{outcome}")
+      }
+      apps[0].driver.rollback(tx)
       inspect(said.join(", "), content="app: busy, public: free")
     },
   )

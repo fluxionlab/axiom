@@ -2,6 +2,7 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/manifest",
   "fluxionlab/axiom/internal/committed",
   "fluxionlab/axiom/internal/kept_events",
   "fluxionlab/axiom/internal/kernel",
@@ -9,7 +10,9 @@ import {
   "fluxionlab/axiom/internal/exact_int",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/internal/own_schema",
+  "fluxionlab/axiom/internal/unclaimed_rows",
   "fluxionlab/axiom/internal/unfinished_run",
+  "fluxionlab/axiom/internal/unfinished_work",
   "fluxionlab/axiom/internal/test_support",
   "moonbitlang/core/async",
 }

@@ -67,7 +67,7 @@ pub fn ComputationTarget::host_columns(
 
 ///|
 /// The binding target this computation target denotes.
-fn ComputationTarget::binding_target(
+pub fn ComputationTarget::binding_target(
   self : ComputationTarget,
 ) -> @core.BindingTarget {
   match self {
@@ -1877,26 +1877,7 @@ pub type ComputationBindingBuilder = (
 ///|
 /// Canonical operator kind key for a declarative `@core.ComputationSpec`.
 pub fn computation_spec_kind_key(spec : @core.ComputationSpec) -> String {
-  match spec {
-    @core.ComputationSpec::Count(_) => "Count"
-    @core.ComputationSpec::Summation(_) => "Summation"
-    @core.ComputationSpec::WeightedSummation(_) => "WeightedSummation"
-    @core.ComputationSpec::Average(_) => "Average"
-    @core.ComputationSpec::Every(_) => "Every"
-    @core.ComputationSpec::Any(_) => "Any"
-    @core.ComputationSpec::Transform(_) => "Transform"
-    @core.ComputationSpec::StateMachine(_) => "StateMachine"
-    @core.ComputationSpec::RealTime(_) => "RealTime"
-    @core.ComputationSpec::ScopedSequence(_) => "ScopedSequence"
-    @core.ComputationSpec::RealDictionary(_) => "RealDictionary"
-    @core.ComputationSpec::Custom(_) => "Custom"
-    @core.ComputationSpec::Min(_) => "Min"
-    @core.ComputationSpec::Max(_) => "Max"
-    @core.ComputationSpec::LatestBy(_) => "LatestBy"
-    @core.ComputationSpec::Lookup(_) => "Lookup"
-    @core.ComputationSpec::KeyedProjection(_) => "KeyedProjection"
-    @core.ComputationSpec::RecordStateMachine(_) => "RecordStateMachine"
-  }
+  spec.kind_key()
 }
 
 ///|

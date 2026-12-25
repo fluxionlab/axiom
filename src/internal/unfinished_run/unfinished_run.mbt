@@ -208,6 +208,19 @@ fn unfinished_condition(d : @driver.Dialect) -> String {
 }
 
 ///|
+/// The hash in the manifest of the database, which need not have the table of it.
+pub async fn manifest_hash(
+  driver : &@driver.DatabaseDriver,
+) -> String? raise @driver.DriverError {
+  let d = driver.dialect()
+  let query = (sql, params) => driver.query(sql, params)
+  if count_there(d, query, [manifest_table_name]) == 0 {
+    return None
+  }
+  model_hash_there(d, query)
+}
+
+///|
 /// The hash of the model the database has. Its manifest has to be there.
 pub async fn model_hash_there(
   dialect : @driver.Dialect,
@@ -305,7 +318,7 @@ pub fn LockedRun::has_begun_without_saying(self : LockedRun) -> Bool {
 
 ///|
 /// How many of the tables `names` the database has.
-async fn count_there(
+pub async fn count_there(
   dialect : @driver.Dialect,
   query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   names : Array[String],

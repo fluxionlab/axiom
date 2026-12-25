@@ -333,12 +333,25 @@ fn find_column_mapping_on_table(
 /// Collects physical table names scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`).
 fn collect_approved_dropped_tables(
   approved_diff : MigrationDiff,
+  previous : MigrationManifest,
+  next : MigrationManifest,
 ) -> Map[String, Bool] {
   let out : Map[String, Bool] = Map([])
+  // Made anew for links between other records, also where there are none.
+  for left in retired_links(previous, next) {
+    if left.1 is Own(table) && next.has_table(table) {
+      out.set(table, true)
+    }
+  }
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::EmptyFactRecordRemoval(table_name~, ..) =>
         out.set(table_name, true)
+      // Its links are taken over by another table, or discarded.
+      MigrationDecision::UnclaimedLinks(relation~, ..) =>
+        if previous.link_store(relation) is Some(Own(table)) {
+          out.set(table, true)
+        }
       _ => ()
     }
   }
@@ -700,205 +713,6 @@ fn collect_schema_async_task_targets(
     }
   }
   out
-}
-
-///|
-/// The tables of the framework for the model of `storage`, those of the queues included.
-fn framework_tables_of(
-  storage : @storage.ERStorage,
-) -> Array[@storage.FrameworkTable] raise MigrationError {
-  let dialect = storage.schema_dialect
-  let tables = @storage.framework_tables(storage.dialect)
-  for pair in collect_schema_async_task_targets(storage.schema) {
-    let (target, name) = pair
-    let statements = @async_computations.async_task_setup_statements(
-      dialect, target, name,
-    ) catch {
-      err => raise MigrationError::Storage(err)
-    }
-    tables.push(@storage.FrameworkTable::new(name, statements))
-  }
-  if schema_needs_outbox_table(storage.schema) {
-    tables.push(
-      @storage.FrameworkTable::new(
-        @async_computations.outbox_table_name,
-        @async_computations.outbox_setup_statements(dialect),
-      ),
-    )
-  }
-  if schema_needs_scheduled_trigger_table(storage.schema) {
-    tables.push(
-      @storage.FrameworkTable::new(
-        @async_computations.scheduled_trigger_table_name,
-        @async_computations.scheduled_trigger_setup_statements(dialect),
-      ),
-    )
-  }
-  tables
-}
-
-///|
-/// The columns that `statement`, which makes a table of the framework, gives it, each with what adds
-/// it to a table that is there. A column that needs a value in every row cannot be added.
-fn columns_made_by(
-  dialect : @driver.Dialect,
-  statement : String,
-) -> Array[(String, String?)] {
-  let chars = statement.to_array()
-  guard sql_tokens(chars, dialect~) is Some(tokens) &&
-    tokens.search_by(t => t.kind is Symbol('(')) is Some(open) &&
-    sql_group_end(tokens, open) is Some(end) else {
-    return []
-  }
-  sql_table_parts(tokens[open + 1:end]).filter_map(part => {
-    guard part.column is Some(column) else { return None }
-    let has = (word : String) => {
-      part.tokens.iter().any(token => token.is_keyword([word]))
-    }
-    let added = if has("PRIMARY") || (has("NULL") && !has("DEFAULT")) {
-      None
-    } else {
-      let last = part.tokens[part.tokens.length() - 1]
-      Some(sql_text(chars[part.tokens[0].start:last.end]))
-    }
-    Some((column, added))
-  })
-}
-
-///|
-fn columns_by_table(catalog : DatabaseCatalog) -> Map[String, Array[String]] {
-  Map::from_iter(
-    catalog.tables
-    .iter()
-    .map(table => (table.0, table.1.columns.keys().collect())),
-  )
-}
-
-///|
-/// What is to be done so that `catalog` has the tables of the framework for the model of `storage` as
-/// they are now: each statement with what it is known by in the log of a run, and whether what it
-/// makes is there already. An earlier version may have made a table that has got columns since.
-fn framework_table_steps(
-  storage : @storage.ERStorage,
-  catalog : DatabaseCatalog,
-) -> Array[(String, Bool, String)] raise MigrationError {
-  let steps : Array[(String, Bool, String)] = []
-  for table in framework_tables_of(storage) {
-    let there = catalog.tables.get(table.name)
-    if there is Some(there) {
-      for column in columns_made_by(storage.dialect, table.statements[0]) {
-        if column is (name, Some(definition)) && !there.columns.contains(name) {
-          steps.push(
-            (
-              "pre-ddl:framework-column:\{table.name}:\{name}",
-              false,
-              "ALTER TABLE \{storage.dialect.quote_identifier(table.name)} ADD COLUMN \{definition}",
-            ),
-          )
-        }
-      }
-    }
-    for i, sql in table.statements {
-      steps.push(
-        (
-          "pre-ddl:framework:\{table.name}:\{i}",
-          i == 0 && there is Some(_),
-          sql,
-        ),
-      )
-    }
-  }
-  // A queue that the model does not have is there with its entries all the same.
-  let made = framework_tables_of(storage).map(table => table.name)
-  let there = columns_by_table(catalog)
-  for name in @storage.queue_tables_among(there.iter2()) {
-    if !made.contains(name) {
-      for
-        i, sql in @async_computations.queue_note_statements(
-          storage.dialect,
-          name,
-        ) {
-        steps.push(("pre-ddl:framework-note:\{name}:\{i}", false, sql))
-      }
-    }
-  }
-  steps
-}
-
-///|
-/// What of the tables of the framework that the model of `storage` cannot do without is not in the
-/// database, and the statements that make it. A manifest does not tell of these tables. Where the
-/// model has large objects, a queue that is not noted is missing too: as long as it is not, none of
-/// them is deleted.
-async fn framework_table_violations(
-  storage : @storage.ERStorage,
-  driver : &@driver.DatabaseDriver,
-) -> Array[SchemaSupersetViolation] raise MigrationError {
-  let found = columns_by_table(introspect_database_catalog(driver))
-  let violations : Array[SchemaSupersetViolation] = []
-  for table in framework_tables_of(storage) {
-    let { name, statements, } = table
-    // Without it the ids would be counted in that of another application, if the `search_path` goes on
-    // to one.
-    if storage.dialect is Postgres && name == @storage.postgres_id_sequence_name {
-      if !live_object_kinds(driver).contains(@core.table_name_key(name)) {
-        violations.push({
-          ..SchemaSupersetViolation::missing_table(name, []),
-          reason: "missing sequence \"\{name}\", which is made by: \{statements.iter().join("; ")}",
-        })
-      }
-      continue
-    }
-    // Whether a computation sets a timer is not declared.
-    if !storage.needs_framework_table(table) ||
-      (
-        name == @async_computations.scheduled_trigger_table_name &&
-        storage.schema.scheduled_triggers.is_empty() &&
-        storage.schema.external_processes.is_empty()
-      ) {
-      continue
-    }
-    guard found.get(name) is Some(there) else {
-      let missing = SchemaSupersetViolation::missing_table(name, [])
-      violations.push({
-        ..missing,
-        reason: "\{missing.reason}, which is made by: \{statements.iter().join("; ")}",
-      })
-      continue
-    }
-    for column in columns_made_by(storage.dialect, statements[0]) {
-      let (column, definition) = column
-      if !there.contains(column) {
-        let missing = SchemaSupersetViolation::missing_column(name, column)
-        let made = match definition {
-          Some(definition) =>
-            ", which is made by: ALTER TABLE \{storage.dialect.quote_identifier(name)} ADD COLUMN \{definition}"
-          None =>
-            " (framework-internal table), which cannot be added to a table with rows: when its entries are finished, drop the table; it is then made by: \{statements.iter().join("; ")}"
-        }
-        violations.push({ ..missing, reason: missing.reason + made, })
-      }
-    }
-  }
-  let not_noted = storage.queue_tables_not_noted(driver, found) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  for table in not_noted {
-    let statements = @async_computations.queue_note_statements(
-      storage.dialect,
-      table,
-    )
-    violations.push(
-      make_managed_index_violation(
-        "queue-not-noted",
-        table,
-        table,
-        table,
-        "missing note of the queue \"\{table}\" in \"_ExternalBlobPlace_\", which is made by: \{statements.join("; ")}",
-      ),
-    )
-  }
-  violations
 }
 
 ///|

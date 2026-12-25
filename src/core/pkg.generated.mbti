@@ -171,6 +171,7 @@ pub(all) enum BindingTarget {
   Property(record~ : String, property~ : String)
   Properties(record~ : String, properties~ : ReadOnlyArray[String])
 }
+pub fn BindingTarget::async_task_table_name(Self, AsyncConfig) -> String
 pub fn BindingTarget::canonical_key(Self) -> String
 
 #derive(@debug.Debug)
@@ -314,6 +315,7 @@ pub(all) enum ComputationSpec {
 }
 pub fn ComputationSpec::async_config(Self) -> AsyncConfig?
 pub fn ComputationSpec::is_event_based(Self) -> Bool
+pub fn ComputationSpec::kind_key(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Condition {

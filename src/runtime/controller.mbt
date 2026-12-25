@@ -2177,6 +2177,16 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message~)
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    RuntimeError::ManifestMismatch(
+      declared_model_hash~,
+      database_model_hash~,
+      message~,
+    ) =>
+      RuntimeError::ManifestMismatch(
+        declared_model_hash~,
+        database_model_hash~,
+        message~,
+      )
     RuntimeError::UnfinishedMigration(
       migration_id~,
       target_model_hash~,
@@ -2191,6 +2201,10 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         changed~,
         message~,
       )
+    RuntimeError::UnfinishedWork(found~, message~) =>
+      RuntimeError::UnfinishedWork(found~, message~)
+    RuntimeError::UnclaimedRows(found~, message~) =>
+      RuntimeError::UnclaimedRows(found~, message~)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
@@ -2446,6 +2460,15 @@ pub async fn Controller::setup_on(
     Default => self.setup_hooks.iter().any(hook => hook.installs())
   }
   refuse_tables_further_on(driver, new~)
+  for hook in self.setup_hooks {
+    hook.setup_begins(ignore_unsupported_index_methods~)
+  }
+  if !self.setup_hooks.any(hook => hook.reads_manifest()) {
+    if !self.refuse_another_model(driver) {
+      self.refuse_unclaimed_rows(driver)
+    }
+    self.refuse_unfinished_work(driver)
+  }
   if self.setup_hooks.is_empty() {
     refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
@@ -2513,6 +2536,93 @@ async fn refuse_tables_further_on(
   }
   if refused is Some(message) {
     raise RuntimeError::Storage(Unsupported(message))
+  }
+}
+
+///|
+/// Raises `ManifestMismatch` where the manifest of the database is not that of this controller's
+/// schema, and is whether there is one. A database without one has never been installed by the
+/// migration engine.
+async fn Controller::refuse_another_model(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Bool raise RuntimeError {
+  let there = @unfinished_run.manifest_hash(driver) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  guard there is Some(database_model_hash) else { return false }
+  let declared_model_hash = @manifest.build_migration_manifest(self.schema).model_hash
+  if declared_model_hash != database_model_hash {
+    raise ManifestMismatch(
+      declared_model_hash~,
+      database_model_hash~,
+      message="Cannot set up: the manifest of the database is of the model \{database_model_hash}, and the controller's schema is the model \{declared_model_hash}. Nothing was changed. Migrate the database with MigrationEngine, or register MigrationEngine::as_setup_hook on the controller, which also knows the function versions and the models that are compatible",
+    )
+  }
+  true
+}
+
+///|
+/// Raises `UnclaimedRows` where the database has rows that nothing of the schema reads. Asked
+/// only without a manifest: with one, another name is another model.
+async fn Controller::refuse_unclaimed_rows(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let found = @unclaimed_rows.left_behind(
+    driver.dialect(),
+    (sql, params) => driver.query(sql, params),
+    self.storage.table_map(@kernel.Cap::mint()),
+  ) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  if !found.is_empty() {
+    raise UnclaimedRows(
+      found=found.map(rows => rows.text()),
+      message=@unclaimed_rows.message(
+        "Cannot set up", "the controller's schema", found,
+      ),
+    )
+  }
+}
+
+///|
+/// Raises `UnfinishedWork` where the database has work that the controller's schema has
+/// no declaration for, on an entity or a relation of that schema.
+async fn Controller::refuse_unfinished_work(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let found = @unfinished_work.by_declaration(
+    @unfinished_work.rows_not_declared(
+      driver.dialect(),
+      (sql, params) => driver.query(sql, params),
+      {
+        hosts: [
+          ..self.schema.entities.map(e => e.name),
+          ..self.schema.relations.map(r => r.name),
+        ],
+        topics: [..self.schema.outboxes.map(o => o.topic)],
+        timers: [
+          ..self.schema.scheduled_triggers.map(t => (t.name, t.host_entity)),
+        ],
+        processes: [
+          ..self.schema.external_processes.map(p => {
+            (p.name, p.host_entity, p.outbox_topic)
+          }),
+        ],
+      },
+    ),
+  ) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  if !found.is_empty() {
+    raise UnfinishedWork(
+      found=found.map(work => work.text()),
+      message=@unfinished_work.message(
+        "Cannot set up", "the controller's schema", found, @unfinished_work.way_for_setup,
+      ),
+    )
   }
 }
 
