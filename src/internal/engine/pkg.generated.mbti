@@ -35,7 +35,7 @@ pub fn Engine::probed(Self, @run.Probe, new_id? : () -> String) -> Self raise @r
 pub struct Run {
   // private fields
 }
-pub fn Run::after_commit(Self, async () -> Unit) -> Unit
+pub fn Run::after_commit(Self, async () -> Unit) -> Unit raise @run.Stop
 
 // Type aliases
 

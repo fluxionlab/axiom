@@ -6,8 +6,11 @@ priv struct Asking {
   mut over : Bool
   /// The ids it was given for rows it has still to hand over.
   handed : Array[(String, String)]
-  /// It has asked for a row that is not held. Whatever it makes of the error, it is begun again.
-  mut anew : String?
+  /// The first read that could not be answered: a row that is not held, a deadlock, a connection
+  /// that is lost. Whatever the decision makes of the error, that is what the dispatch ends with.
+  mut failed : Error?
+  /// A read is under way.
+  mut busy : Bool
   /// What it has been told.
   bases : Array[Basis]
   sets : Array[BasisSet]
@@ -17,6 +20,52 @@ priv struct Asking {
 fn Asking::open(self : Asking) -> Unit raise @run.Stop {
   guard !self.over else {
     raise Broken("the decision of \{self.ask.name} is over, and still asks")
+  }
+}
+
+///|
+/// One read. Two at once would be told what the other one is told.
+async fn[T] Asking::reads(self : Asking, f : async () -> T) -> T {
+  self.sure(() => {
+    self.open()
+    if self.busy {
+      raise @run.Stop::Broken(
+        "the decision of \{self.ask.name} asks for something while it still waits for something else: one after the other",
+      )
+    }
+  })
+  self.busy = true
+  defer {
+    self.busy = false
+  }
+  // Also where it has given up waiting itself.
+  errdefer (if self.failed is None {
+    self.failed = Some(
+      @run.Stop::Broken("a read of \{self.ask.name} was cut off"),
+    )
+  })
+  f() catch {
+    error => {
+      self.fail(error)
+      raise error
+    }
+  }
+}
+
+///|
+fn[T] Asking::sure(self : Asking, f : () -> T raise) -> T raise {
+  f() catch {
+    error => {
+      self.fail(error)
+      raise error
+    }
+  }
+}
+
+///|
+fn Asking::fail(self : Asking, error : Error) -> Unit {
+  if self.failed is None {
+    self.failed = Some(error)
   }
 }
 
@@ -50,7 +99,6 @@ async fn Asking::stop_for(self : Asking, wanted : @hold.Wanted) -> Unit {
   }
   self.work.run.memory.known.also(wanted)
   let why = "the decision of \{self.ask.name} asks for more than is held"
-  self.anew = Some(why)
   raise Anew(why)
 }
 
@@ -87,7 +135,7 @@ async fn Asking::give(
       defer {
         ledger.basing = None
       }
-      cells[column] = eyes.read(Row(key), column)
+      cells[column] = copied(eyes.read(Row(key), column))
       if work.quiet == 0 {
         for one in gone_by {
           self.bases.push({
@@ -105,150 +153,166 @@ async fn Asking::give(
 
 ///|
 impl @code.Port for Asking with fn one(self, number, id) {
-  guard self.read(number) is One(entity~, key=None, columns~, as_read~) else {
-    raise @run.Stop::Broken(
-      "\{self.ask.name}: read \{number} is not of one row",
-    )
-  }
-  self.note(number, false, id)
-  self.need()
-  self.give({ entity, id, }, columns, as_read~)
+  self.reads(() => {
+    guard self.read(number) is One(entity~, key=None, columns~, as_read~) else {
+      raise @run.Stop::Broken(
+        "\{self.ask.name}: read \{number} is not of one row",
+      )
+    }
+    self.note(number, false, id)
+    self.need()
+    self.give({ entity, id, }, columns, as_read~)
+  })
 }
 
 ///|
 impl @code.Port for Asking with fn many(self, number, ids) {
-  guard self.read(number) is One(entity~, key=None, columns~, as_read~) else {
-    raise @run.Stop::Broken(
-      "\{self.ask.name}: read \{number} is not of one row",
-    )
-  }
-  for id in ids {
-    self.note(number, false, id)
-  }
-  self.need()
-  let out = []
-  for id in ids {
-    out.push(self.give({ entity, id, }, columns, as_read~))
-  }
-  out
+  self.reads(() => {
+    guard self.read(number) is One(entity~, key=None, columns~, as_read~) else {
+      raise @run.Stop::Broken(
+        "\{self.ask.name}: read \{number} is not of one row",
+      )
+    }
+    for id in ids {
+      self.note(number, false, id)
+    }
+    self.need()
+    let out = []
+    for id in ids {
+      out.push(self.give({ entity, id, }, columns, as_read~))
+    }
+    out
+  })
 }
 
 ///|
 impl @code.Port for Asking with fn one_by(self, number, cells) {
-  guard self.read(number) is One(entity~, key=Some(key), columns~, as_read~) else {
-    raise @run.Stop::Broken(
-      "\{self.ask.name}: read \{number} does not go by a key",
-    )
-  }
-  let work = self.work
-  let plan = work.ask(() => work.store.key_plan(entity, key))
-  guard @names.key_lock(entity, key, plan, cells) is Some(name) else {
-    return None
-  }
-  let wanted = @hold.Wanted::new()
-  let mut said = false
-  for i, line in work.root.keys {
-    if line.key is Of(entity=e, key=k, _) &&
-      e == entity &&
-      k == key &&
-      line.why is LookedFor &&
-      line.when is Rehearsed {
-      said = true
-      work.want_key(wanted, name, Key(work.root.root, i))
+  self.reads(() => {
+    guard self.read(number) is One(entity~, key=Some(key), columns~, as_read~) else {
+      raise @run.Stop::Broken(
+        "\{self.ask.name}: read \{number} does not go by a key",
+      )
     }
-  }
-  guard said else {
-    raise @run.Stop::Broken(
-      "\{self.ask.name}: the plan of what is held says nothing of the key that read \{number} goes by",
-    )
-  }
-  self.stop_for(wanted)
-  match work.ask(() => work.store.with_key(entity, key, cells)) {
-    [id, ..] => {
-      self.note(number, false, id)
-      self.need()
-      self.give({ entity, id, }, columns, as_read~)
+    let work = self.work
+    let plan = work.ask(() => work.store.key_plan(entity, key))
+    guard @names.key_lock(entity, key, plan, cells) is Some(name) else {
+      return None
     }
-    [] => None
-  }
+    let wanted = @hold.Wanted::new()
+    let mut said = false
+    for i, line in work.root.keys {
+      if line.key is Of(entity=e, key=k, _) &&
+        e == entity &&
+        k == key &&
+        line.why is LookedFor &&
+        line.when is Rehearsed {
+        said = true
+        work.want_key(wanted, name, Key(work.root.root, i))
+      }
+    }
+    guard said else {
+      raise @run.Stop::Broken(
+        "\{self.ask.name}: the plan of what is held says nothing of the key that read \{number} goes by",
+      )
+    }
+    self.stop_for(wanted)
+    match work.ask(() => work.store.with_key(entity, key, cells)) {
+      [id, ..] => {
+        self.note(number, false, id)
+        self.need()
+        self.give({ entity, id, }, columns, as_read~)
+      }
+      [] => None
+    }
+  })
 }
 
 ///|
 impl @code.Port for Asking with fn all(self, number, anchor, except~) {
-  guard self.read(number)
-    is All(entity~, within~, where_~, order~, columns~, as_read~, ..) else {
-    raise @run.Stop::Broken("\{self.ask.name}: read \{number} is not of a set")
-  }
-  let work = self.work
-  self.note(number, true, anchor)
-  let row = (id : String) => {
-    let at = At::Row({ entity, id, })
-    { ..work.eyes(host=at, event=work.start), line: Some(at), }
-  }
-  let ids = work.ask(() => {
-    work.quietly(() => {
-      work.store
-      .children({ entity, column: within, of: anchor, })
-      .filter(id => {
-        let mut in_it = true
-        if except is Some((column, other)) &&
-          row(id).read(Row({ entity, id, }), column) == Text(other) {
-          in_it = false
-        }
-        if in_it && where_ is Some(where_) {
-          in_it = @eval.holds(where_, row(id))
-        }
-        in_it
+  self.reads(() => {
+    guard self.read(number)
+      is All(entity~, within~, where_~, order~, columns~, as_read~, ..) else {
+      raise @run.Stop::Broken(
+        "\{self.ask.name}: read \{number} is not of a set",
+      )
+    }
+    let work = self.work
+    self.note(number, true, anchor)
+    let row = (id : String) => {
+      let at = At::Row({ entity, id, })
+      { ..work.eyes(host=at, event=work.start), line: Some(at), }
+    }
+    let ids = work.ask(() => {
+      work.quietly(() => {
+        work.store
+        .children({ entity, column: within, of: anchor, })
+        .filter(id => {
+          let mut in_it = true
+          if except is Some((column, other)) &&
+            row(id).read(Row({ entity, id, }), column) == Text(other) {
+            in_it = false
+          }
+          if in_it && where_ is Some(where_) {
+            in_it = @eval.holds(where_, row(id))
+          }
+          in_it
+        })
       })
     })
-  })
-  for id in ids {
-    self.note(number, false, id)
-  }
-  self.need()
-  work.unnoted(() => work.sort(entity, order, ids, row))
-  let set : Children = { entity, column: within, of: anchor, }
-  self.sets.push({
-    set,
-    except,
-    where_: where_.unwrap_or(Lit(Bool(true))),
-    ids: ids.copy(),
-  })
-  let out = []
-  for id in ids {
-    if self.give({ entity, id, }, columns, as_read~, batch=set) is Some(row) {
-      out.push(row)
+    for id in ids {
+      self.note(number, false, id)
     }
-  }
-  out
+    self.need()
+    work.unnoted(() => work.sort(entity, order, ids, row))
+    let set : Children = { entity, column: within, of: anchor, }
+    self.sets.push({
+      set,
+      except,
+      where_: where_.unwrap_or(Lit(Bool(true))),
+      ids: ids.copy(),
+    })
+    let out = []
+    for id in ids {
+      if self.give({ entity, id, }, columns, as_read~, batch=set) is Some(row) {
+        out.push(row)
+      }
+    }
+    out
+  })
 }
 
 ///|
 impl @code.Port for Asking with fn peek(self, number, id) {
-  guard self.read(number) is Peek(entity~, columns~, why=_) else {
-    raise @run.Stop::Broken("\{self.ask.name}: read \{number} is not a peek")
-  }
-  let work = self.work
-  work.unwatched(() => work.unnoted(() => self.give({ entity, id, }, columns)))
+  self.reads(() => {
+    guard self.read(number) is Peek(entity~, columns~, why=_) else {
+      raise @run.Stop::Broken("\{self.ask.name}: read \{number} is not a peek")
+    }
+    let work = self.work
+    work.unwatched(() => work.unnoted(() => self.give({ entity, id, }, columns)))
+  })
 }
 
 ///|
 impl @code.Port for Asking with fn old(self, number, id) {
-  self.open()
-  guard self.ask.rewrites.get(number) is Some(rewrite) else {
-    raise @run.Stop::Broken("\{self.ask.name} has no rewrite \{number}")
-  }
-  self.give({ entity: rewrite.entity, id, }, rewrite.columns)
+  self.reads(() => {
+    self.open()
+    guard self.ask.rewrites.get(number) is Some(rewrite) else {
+      raise @run.Stop::Broken("\{self.ask.name} has no rewrite \{number}")
+    }
+    self.give({ entity: rewrite.entity, id, }, rewrite.columns)
+  })
 }
 
 ///|
 impl @code.Port for Asking with fn caller(self, entity) {
-  self.open()
-  guard self.work.by is Some(by) &&
-    by.layers.iter().find_first(l => l.of == entity) is Some(layer) else {
-    raise @run.Stop::Broken("nobody with a row of \{entity} is calling")
-  }
-  layer.id
+  self.sure(() => {
+    self.open()
+    guard self.work.by is Some(by) &&
+      by.layers.iter().find_first(l => l.of == entity) is Some(layer) else {
+      raise @run.Stop::Broken("nobody with a row of \{entity} is calling")
+    }
+    layer.id
+  })
 }
 
 ///|
@@ -258,24 +322,28 @@ impl @code.Port for Asking with fn took(self, item) {
 
 ///|
 impl @code.Port for Asking with fn now(self) {
+  self.sure(() => self.open())
   self.work.now_used = true
   self.work.now.unwrap_or(self.work.received)
 }
 
 ///|
 impl @code.Port for Asking with fn received(self) {
+  self.sure(() => self.open())
   self.work.received
 }
 
 ///|
 impl @code.Port for Asking with fn digest(self, key, text) {
-  self.open()
-  self.work.run.engine.env.digest(key, text)
+  self.sure(() => {
+    self.open()
+    self.work.run.engine.env.digest(key, text)
+  })
 }
 
 ///|
 impl @code.Port for Asking with fn number(self, entity) {
-  self.open()
+  self.sure(() => self.open())
   let id = self.work.run.new_id()
   self.handed.push((entity, id))
   id
@@ -283,8 +351,10 @@ impl @code.Port for Asking with fn number(self, entity) {
 
 ///|
 impl @code.Port for Asking with fn random_code(self, length~, among~) {
-  self.open()
-  self.work.run.random_code(length, among)
+  self.sure(() => {
+    self.open()
+    self.work.run.random_code(length, among)
+  })
 }
 
 ///|
@@ -422,35 +492,45 @@ async fn Work::decision(
     ask,
     over: false,
     handed: [],
-    anew: None,
+    failed: None,
+    busy: false,
     bases: [],
     sets: [],
   }
-  let given = decide(asking, cells) catch {
-    error => {
+  let given = {
+    defer {
       asking.over = true
-      if asking.anew is Some(why) {
-        raise Anew(why)
-      }
-      match error {
-        @code.Declined::Declined(plan) => {
-          guard ask.refuses.contains(plan) else {
-            raise @run.Stop::Broken(
-              "\{ask.name} has not said that it refuses with \{plan.code}",
-            )
-          }
-          raise @run.Stop::Refused(plan, at=ask.name, about=None)
+    }
+    decide(asking, copied_cells(cells)) catch {
+      error => {
+        if asking.failed is Some(failed) {
+          raise failed
         }
-        Anew(_) => raise error
-        error => raise @run.Stop::from(error, at="the decision of \{ask.name}")
+        match error {
+          @code.Declined::Declined(plan) => {
+            guard ask.refuses.contains(plan) else {
+              raise @run.Stop::Broken(
+                "\{ask.name} has not said that it refuses with \{plan.code}",
+              )
+            }
+            raise @run.Stop::Refused(plan, at=ask.name, about=None)
+          }
+          Anew(_) => raise error
+          error =>
+            raise @run.Stop::from(error, at="the decision of \{ask.name}")
+        }
       }
     }
   }
-  asking.over = true
-  if asking.anew is Some(why) {
-    raise Anew(why)
+  if asking.failed is Some(failed) {
+    raise failed
+  }
+  if asking.busy {
+    raise @run.Stop::Broken(
+      "the decision of \{ask.name} is over while a read of it is still under way",
+    )
   }
   self.ledger.bases.append(asking.bases)
   self.ledger.sets.append(asking.sets)
-  (given, asking.handed)
+  (given.map(copied_given), asking.handed)
 }
