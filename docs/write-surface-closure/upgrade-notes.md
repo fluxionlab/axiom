@@ -1458,7 +1458,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - **`Bytes` 列里的引用，在发件箱、计时器、外部过程的载荷里，和 `encode_record_json` 给出的 JSON 里，都是描述符的文字**，与文本列一样；以前前者是一串数字，后者是十六进制。`decode_entity_fields_json` 等解码认得它。内容没有存到库外的，写法不变。
 - **旧版本存进去的，自己找一遍**：在文本与 JSON 列里找含 `__axiom_blob_ref__` 而整个值不是描述符的行。旧地址的引用升级之后照样读得到，框架不会删它们的内容；要让框架管起来，读出原文，写进声明过的列。
 - **引用从客户端的载荷进来的，要自己核这个人能不能碰它。** 内核只核它在登记里。拿到别人的引用、把它写进自己的行，就读得到那份内容。写入模型会补上这一条。
-- **还没有提交的长内容，用上下文的 `read_external_blob` 读得到，用 `Controller::read_external_blob` 读不到。** 上下文的方法经它所在的事务读库；`Controller` 的在事务之外读，在 SQLite 上事务开着时报 `ConnectionBusy`。
+- **还没有提交的长内容，用上下文的 `read_external_blob` 读得到，用 `Controller::read_external_blob` 读不到。** 上下文的方法经它所在的事务读库；`Controller` 的在事务之外读，在 SQLite 上事务开着时报 `ConnectionBusy`。动作、业务事务与计算的上下文与它们别的读方法受一样的限制：已经结束的，或正在它的一次写里运行回调的，报 `Store(Driver(TransactionCapability(_)))`。
 - **不再声明一列为 `ExternalBlobRef`**，要先用旧的 schema 把这一列里的引用换掉：把 `max_inline_bytes` 调大，重新写入原文。还有引用时，`migrate` 报 `InvalidApprovedDiff`，写明是哪一列。改这个声明算 schema 的改动，要迁移；只改 `max_inline_bytes` 不算。
 - **遥测里不再有引用**：超过阈值的项写成 `{"__axiom_payload_large__":true,"sha256":…,"byte_length":…}`。以前为它存下的内容没有任何行引用，谁也找不到。
 - 逐个字段构造 `SubjectErasureReport`、`ManagedWorkerTickReport` 与 `PropertyManifest` 的，分别加上 `external_blobs_left`、`external_blobs` 与 `external_blob_errors`、`external_blob`。
