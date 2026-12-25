@@ -273,12 +273,13 @@ async test "external contents: a table of tasks that is not noted is told, whate
     ends.push(blob_of_a_task(sqlite, false, table, earlier=true))
     @driver.DatabaseDriver::close(sqlite)
   }
+  let known = " (the queue is not known)"
+  let wanted = "written: 1, deleted: 1\{known}, worked on: 1\{known}, applied: 1\{known}, set up: 1, skipped: 0"
+  assert_eq(ends, [wanted, wanted])
   for table in ["_AsyncTask_seen", "TasksOfTheApp"] {
     @driver.with_isolated_pg_db("blob_of_an_earlier_task", async fn(pg) {
       ends.push(blob_of_a_task(pg, false, table, earlier=true))
     })
   }
-  let known = " (the queue is not known)"
-  let wanted = "written: 1, deleted: 1\{known}, worked on: 1\{known}, applied: 1\{known}, set up: 1, skipped: 0"
   assert_eq(ends, [wanted, wanted, wanted, wanted])
 }
