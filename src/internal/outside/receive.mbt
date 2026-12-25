@@ -12,6 +12,13 @@ let already_closed : @plan.RefusalPlan = {
 let already_done : @plan.RefusalPlan = { code: "already_done", status: 409, }
 
 ///|
+/// The answer before this one has not been done, and this one says the opposite of it.
+let earlier_not_done : @plan.RefusalPlan = {
+  code: "earlier_not_done",
+  status: 409,
+}
+
+///|
 /// Another telling of the same thing has not ended yet.
 let still_tried : @plan.RefusalPlan = { code: "still_tried", status: 409, }
 
@@ -51,7 +58,23 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
   let id = match kept {
     New => id
     Same(id, None) => id
-    Same(id, Some(Done)) => return self.told_again(id)
+    Same(id, Some(Done)) => {
+      let it = self.look(id)
+      // Nobody can tell whether it is an old letter once more or the other side has changed its mind
+      // again.
+      if self.turned_since(it) && answers(it) is Some((process, host, _)) {
+        self.within(tx => {
+          @land.note(
+            tx,
+            self.tables,
+            { kind: "turned_again", at: process, row: Some(host), due: None, },
+            at=(self.clock)(),
+          )
+        })
+        return Refused(for_review)
+      }
+      return self.told_again(id)
+    }
     // It may go through this time: the other side does not send it again for nothing.
     Same(id, Some(Refused(_) | GaveUp)) => {
       self.within(tx => self.reopen(tx, id))
@@ -87,6 +110,42 @@ async fn Desk::look(self : Desk, id : String) -> @land.Received raise @run.Stop 
 }
 
 ///|
+/// What an answer comes after.
+priv enum Before {
+  /// Nothing the application has heard.
+  Nothing
+  /// One that was done and says the opposite.
+  Against(String)
+  /// One that says the same in other words, or one that was done after this was received.
+  Alike
+  /// One that has not been done, and somebody has to see to it first.
+  Unheard
+  /// One that is still to be done.
+  Coming
+}
+
+///|
+async fn Desk::before(
+  self : Desk,
+  it : @land.Received,
+) -> Before raise @run.Stop {
+  guard answers(it) is Some((process, host, completed)) else { return Nothing }
+  self.within(async fn(tx) {
+    match @land.standing(tx, self.tables, process~, host~, before=it.id) {
+      None => Nothing
+      Some({ conclusion: Some(Done), completed: said, received, }) =>
+        if said == completed {
+          Alike
+        } else {
+          Against(received)
+        }
+      Some({ conclusion: None, .. }) => Coming
+      Some(_) => Unheard
+    }
+  })
+}
+
+///|
 /// Does one thing that was received, and sees to it that it ends. It is `Waiting` exactly when it
 /// has not.
 async fn Desk::attempt(
@@ -96,50 +155,72 @@ async fn Desk::attempt(
 ) -> Heard raise @run.Stop {
   match self.begin(it.id) {
     Go => ()
-    TooOften => return self.give_up(it.id)
+    TooOften => return self.end(it, GaveUp, for_review)
     Ended => return self.told_again(it.id)
   }
-  let outcome = (self.dispatch)(self.cause_of(it)) catch {
-    _ if @async.is_being_cancelled() => raise Broken("stopped")
-    err =>
-      match self.stop(err) {
-        Refused(why, ..) =>
-          return if self.conclude(it.id, Refused(why)) {
-            Refused(why)
-          } else {
-            self.told_again(it.id)
+  for _ in 0..<Attempts {
+    let against = match self.before(it) {
+      Nothing => None
+      Against(id) => Some(id)
+      Alike => return self.end(it, Differs, for_review)
+      Unheard =>
+        return self.end(it, Refused(earlier_not_done), earlier_not_done)
+      Coming => break
+    }
+    let outcome = (self.dispatch)(self.cause_of(it, against)) catch {
+      _ if @async.is_being_cancelled() => raise Broken("stopped")
+      err =>
+        match self.stop(err) {
+          Refused(why, ..) => return self.end(it, Refused(why), why)
+          // The version that has taken over does it.
+          Outdated => break
+          Again(_) | Broken(_) => {
+            if !self.came_back(it.id) {
+              return self.told_again(it.id)
+            }
+            return if counts is Some(counts) &&
+              counts.failed(it.id, (self.clock)(), self.patience()) {
+              self.end(it, GaveUp, for_review)
+            } else {
+              Waiting
+            }
           }
-        // The version that has taken over does it.
-        Outdated => {
-          let _ = self.came_back(it.id)
-          return Waiting
         }
-        Again(_) | Broken(_) => {
-          if !self.came_back(it.id) {
-            return self.told_again(it.id)
-          }
-          return if counts is Some(counts) &&
-            counts.failed(it.id, (self.clock)(), self.patience()) {
-            self.give_up(it.id)
-          } else {
-            Waiting
-          }
-        }
-      }
+    }
+    // The one before it has been seen to in the meantime: it comes after something else now.
+    if outcome.nowhere && against is Some(_) && self.is_open(it.id) {
+      continue
+    }
+    if counts is Some(counts) {
+      counts.of.remove(it.id)
+    }
+    if against is Some(_) || (answers(it) is Some(_) && self.kept_back(it)) {
+      self.within(tx => self.let_go(tx, it))
+    }
+    return Done(outcome)
   }
-  if counts is Some(counts) {
-    counts.of.remove(it.id)
-  }
-  Done(outcome)
+  let _ = self.came_back(it.id)
+  Waiting
 }
 
 ///|
-async fn Desk::give_up(self : Desk, id : String) -> Heard raise @run.Stop {
-  if self.conclude(id, GaveUp) {
-    Refused(for_review)
+/// It ends without having been done; or it has ended another way meanwhile, and that counts.
+async fn Desk::end(
+  self : Desk,
+  it : @land.Received,
+  conclusion : @land.Conclusion,
+  why : @plan.RefusalPlan,
+) -> Heard raise @run.Stop {
+  if self.conclude(it, conclusion) {
+    Refused(why)
   } else {
-    self.told_again(id)
+    self.told_again(it.id)
   }
+}
+
+///|
+async fn Desk::is_open(self : Desk, id : String) -> Bool raise @run.Stop {
+  self.within(tx => self.ending(tx, id)) is Some(None)
 }
 
 ///|
@@ -166,7 +247,7 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
       let it = self.look(id)
       if it.cause is Asked(_) {
         // The key of the report is that of its event: this only reads the first answer.
-        let outcome = (self.dispatch)(self.cause_of(it)) catch {
+        let outcome = (self.dispatch)(self.cause_of(it, None)) catch {
           _ if @async.is_being_cancelled() => raise Broken("stopped")
           err =>
             match self.stop(err) {
@@ -199,6 +280,7 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
 fn Desk::cause_of(
   self : Desk,
   it : @land.Received,
+  against : String?,
 ) -> @run.Cause raise @run.Stop {
   match (it.cause, it.host) {
     (Asked(interaction), _) => {
@@ -220,7 +302,13 @@ fn Desk::cause_of(
       )
     }
     (Completed(process), Some(host)) =>
-      Answered(received=Some(it.id), process~, host~, Completed(it.cells))
+      Answered(
+        received=Some(it.id),
+        process~,
+        host~,
+        against~,
+        Completed(it.cells),
+      )
     (Failed(process), Some(host)) => {
       let word = (name : String) => {
         if it.cells.get(name) is Some(Text(s)) {
@@ -233,6 +321,7 @@ fn Desk::cause_of(
         received=Some(it.id),
         process~,
         host~,
+        against~,
         Failed(code=word("code"), message=word("message")),
       )
     }
@@ -272,13 +361,37 @@ fn spelled(value : @plan.Value) -> String raise @run.Stop {
 }
 
 ///|
-/// The row a key is of. None where it is no key of this process.
-fn Desk::host_of(self : Desk, process : String, key : String) -> @plan.RowKey? {
-  guard self.program.process(process) is Some(p) else { return None }
-  let before = request_key(process, { entity: p.entity, id: "", })
-  match key.strip_prefix(before) {
-    Some(id) if id.length() > 0 =>
-      Some({ entity: p.entity, id: id.to_owned(), })
+/// The row a key is of. None where nothing was ever to be sent under it.
+async fn Desk::host_of(
+  self : Desk,
+  process : String,
+  key : String,
+) -> @plan.RowKey? raise @run.Stop {
+  guard self.program.process(process) is Some(p) &&
+    key.strip_prefix(request_key(process, { entity: p.entity, id: "", }))
+    is Some(id) else {
+    return None
+  }
+  let host : @plan.RowKey = { entity: p.entity, id: id.to_owned(), }
+  let rows = self.driver.query(
+    "SELECT 1 FROM \{@names.kernel_table(Request)} WHERE \"process\" = \{self.parameter(1, Text(0, 0))} AND \"host_entity\" = \{self.parameter(2, Text(0, 0))} AND \"host_id\" = \{self.parameter(3, Text(0, 0))}",
+    [Text(process), Text(host.entity), Text(host.id)],
+  ) catch {
+    err => raise self.stop(err)
+  }
+  if rows.is_empty() {
+    None
+  } else {
+    Some(host)
+  }
+}
+
+///|
+/// The process, the row and whether it is done; None for a report.
+fn answers(it : @land.Received) -> (String, @plan.RowKey, Bool)? {
+  match (it.cause, it.host) {
+    (Completed(p), Some(host)) => Some((p, host, true))
+    (Failed(p), Some(host)) => Some((p, host, false))
     _ => None
   }
 }

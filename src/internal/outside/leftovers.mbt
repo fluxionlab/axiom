@@ -47,8 +47,74 @@ async fn Desk::leftovers(
       }
       out.push(Leftover::{ id, at, row: host, since, why, })
     }
+    // One that says the opposite and could not be done is among those above already.
+    for one in self.troubles(tx) {
+      let (trouble, since) = one
+      if trouble.kind != "turned_undone" {
+        out.push(Leftover::{
+          id: trouble_id(trouble),
+          at: trouble.at,
+          row: trouble.row,
+          since,
+          why: trouble.kind,
+        })
+      }
+    }
+    out.sort_by((a, b) => (a.since, a.id).compare((b.since, b.id)))
     out
   })
+}
+
+///|
+/// What somebody has to look at though nothing is left to be done, and since when.
+async fn Desk::troubles(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+) -> Array[(@land.Trouble, Int64)] {
+  let rows = tx.query(
+    "SELECT \"kind\", \"at\", \"row_entity\", \"row_id\", \"due\", \"since\" FROM \{@names.kernel_table(Trouble)} WHERE \"closed_at\" IS NULL",
+    [],
+  )
+  let out = []
+  for row in rows {
+    guard (0).until(5).map(i => row.get_at(i)).collect()
+      is [
+        Some(Text(kind)),
+        Some(Text(at)),
+        Some(Text(entity)),
+        Some(Text(id)),
+        Some(Text(due)),
+      ] &&
+      row.get_at(5) is Some(Int(since)) else {
+      raise @run.Broken("a trouble that is not whole")
+    }
+    let trouble : @land.Trouble = {
+      kind,
+      at,
+      row: if entity == "" {
+        None
+      } else {
+        Some({ entity, id, })
+      },
+      due: if due == "" {
+        None
+      } else {
+        Some(@string.parse_int64(due))
+      },
+    }
+    out.push((trouble, since))
+  }
+  out
+}
+
+///|
+fn trouble_id(trouble : @land.Trouble) -> String {
+  let row = match trouble.row {
+    Some(row) => "\{row.entity.length()}.\{row.entity}.\{row.id}"
+    None => ""
+  }
+  let due = trouble.due.map(t => t.to_string()).unwrap_or("")
+  "\{trouble.kind}.\{trouble.at.length()}.\{trouble.at}.\{due}.\{row}"
 }
 
 ///|
@@ -59,11 +125,27 @@ async fn Desk::try_again(
   id : String,
 ) -> Heard raise @run.Stop {
   self.minds(by)
-  let answer = self.within(tx => self.choose(tx, id))
+  let answer = self.within(async fn(tx) {
+    match self.choose(tx, id) {
+      Some({ code: "not_found", .. }) if self.trouble(tx, id) is Some(_) =>
+        // Nothing of it is left to be done.
+        Some(already_done)
+      answer => answer
+    }
+  })
   match answer {
     Some(why) => Refused(why)
     None => self.in_turn(id, None)
   }
+}
+
+///|
+async fn Desk::trouble(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  id : String,
+) -> @land.Trouble? {
+  self.troubles(tx).map(t => t.0).iter().find_first(t => trouble_id(t) == id)
 }
 
 ///|
@@ -79,7 +161,13 @@ async fn Desk::close(
   }
   let answer = self.within(async fn(tx) {
     match self.ending(tx, id) {
-      None => return Some(not_found)
+      None => {
+        guard self.trouble(tx, id) is Some(trouble) else {
+          return Some(not_found)
+        }
+        @land.settle(tx, self.tables, trouble, at=(self.clock)())
+        return None
+      }
       Some(Some("closed")) => return Some(already_closed)
       Some(Some("done")) => return Some(already_done)
       _ => ()
@@ -91,6 +179,9 @@ async fn Desk::close(
       Closed("\{by.name} \{by.id}: \{why}"),
       at=(self.clock)(),
     )
+    if @land.received(tx, self.tables, id) is Some(it) {
+      self.let_go(tx, it)
+    }
     None
   })
   if answer is Some(why) {

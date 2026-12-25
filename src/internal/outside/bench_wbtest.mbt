@@ -30,11 +30,13 @@ priv struct Hold {
   mut landed : (async () -> Unit)?
   /// Right before the transaction in which something is written down commits.
   mut kept : (async () -> Unit)?
+  /// In the dispatch, before it asks again what the answer comes after.
+  mut asked : (async () -> Unit)?
 }
 
 ///|
 fn Hold::none() -> Hold {
-  { landed: None, kept: None, }
+  { landed: None, kept: None, asked: None, }
 }
 
 ///|
@@ -185,6 +187,7 @@ fn small() -> @plan.Program {
     receipt: [item("receipt", text)],
     completed: [],
     failed: [],
+    turned: OnlyRecorded("it is a test"),
     late: OnlyRecorded("it is a test"),
   }
   {
@@ -232,6 +235,12 @@ async fn Bench::new(driver : &@driver.DatabaseDriver) -> Bench {
     "CREATE TABLE \"did\" (\"what\" TEXT NOT NULL, \"received\" TEXT NOT NULL)",
     [],
   )
+  for id in ["b1", "b2"] {
+    let _ = driver.execute(
+      "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{}', 'asked', 1, 0, 1)",
+      [],
+    )
+  }
   { driver, tables, program, now: 1000L, ids: 0, ways: Map([]), did: [], }
 }
 
@@ -271,19 +280,25 @@ async fn Bench::dispatch(
   let (id, what) = match cause {
     Reported(received~, cells~, ..) =>
       (received, "\{say(cells["number"])} \{say(cells["amount"])}")
-    Answered(received=Some(id), host~, Completed(_), ..) =>
-      (id, "\{host.id} completed")
-    Answered(received=Some(id), host~, Failed(code~, ..), ..) =>
-      (id, "\{host.id} failed \{code}")
+    Answered(received=Some(id), host~, against~, Completed(_), ..) =>
+      (id, "\{host.id}\{turned(against)} completed")
+    Answered(received=Some(id), host~, against~, Failed(code~, ..), ..) =>
+      (id, "\{host.id}\{turned(against)} failed \{code}")
     _ => fail("not told by anybody")
   }
-  let answer = (replayed : Bool) => @run.Outcome::{
+  let against = match cause {
+    Answered(against~, process~, host~, received=_, _) =>
+      Some((process, host, against))
+    _ => None
+  }
+  let nowhere = Ref(false)
+  let answer = (replayed : Bool, nowhere : Bool) => @run.Outcome::{
     event: Some("of \{id}"),
     result: None,
     given: Map([]),
     born: [],
     replayed,
-    nowhere: false,
+    nowhere,
   }
   let cap = @kernel.Cap::mint()
   let d = self.driver.dialect()
@@ -295,6 +310,18 @@ async fn Bench::dispatch(
     )
     if rows[0].get_at(0) is Some(Text("done")) {
       return false
+    }
+    if against is Some((process, host, Some(against))) {
+      if hold.asked is Some(f) {
+        hold.asked = None
+        f()
+      }
+      if !(@land.standing(tx, self.tables, process~, host~, before=id)
+        is Some({ received, conclusion: Some(Done), .. }) &&
+        received == against) {
+        nowhere.val = true
+        return false
+      }
     }
     match self.ways.get(what) {
       Some(Says(code)) =>
@@ -308,6 +335,14 @@ async fn Bench::dispatch(
       [Text(what), Text(id)],
     )
     @land.conclude(tx, self.tables, id, Done, at=self.now)
+    if against is Some((process, host, Some(_))) {
+      @land.note(
+        tx,
+        self.tables,
+        { kind: "turned", at: process, row: Some(host), due: None, },
+        at=self.now,
+      )
+    }
     if hold.landed is Some(f) {
       hold.landed = None
       f()
@@ -317,7 +352,16 @@ async fn Bench::dispatch(
   if done {
     self.did.push(what)
   }
-  answer(!done)
+  answer(!done && !nowhere.val, nowhere.val)
+}
+
+///|
+fn turned(against : String?) -> String {
+  if against is Some(_) {
+    " turned"
+  } else {
+    ""
+  }
 }
 
 ///|

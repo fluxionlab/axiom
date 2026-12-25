@@ -8,9 +8,10 @@ pub(all) enum Told {
 }
 
 ///|
-/// By which the other side knows a request: the process and the row, and nothing else.
+/// By which the other side knows a request: the process and the row, and nothing else. No two are
+/// spelled alike, whatever the names.
 pub fn request_key(process : String, host : @plan.RowKey) -> String {
-  "\{process}/\{host.entity}/\{host.id}"
+  "\{process.length()}.\{process}.\{host.entity.length()}.\{host.entity}.\{host.id}"
 }
 
 ///|

@@ -211,34 +211,16 @@ async test "closing the wrong telling leaves the way free for the right one" {
 }
 
 ///|
-async test "first that it failed and then that it is done: somebody has to look" {
-  on_both("opposite", async fn(bench) {
-    let desk = bench.process()
-    assert_eq(
-      told(desk.receive(answered("b1", Failed(code="no", message="No")))),
-      "done",
-    )
-    assert_eq(
-      told(desk.receive(answered("b1", Completed({ "receipt": Text("x") })))),
-      "kept_for_review",
-    )
-    assert_eq(left(desk), [("Collect", "differs")])
-    assert_eq(bench.did, ["b1 failed no"])
-    // Of another row it is another thing.
-    assert_eq(
-      told(desk.receive(answered("b2", Completed({ "receipt": Text("x") })))),
-      "done",
-    )
-  })
-}
-
-///|
 async test "an answer under a key nobody has sent is not kept" {
   on_both("key", async fn(bench) {
     let desk = bench.process()
     for
       key in [
-        "", "Collect/", "Collect/Bill/", "Other/Bill/b1", "Collect/Other/b1",
+        "",
+        request_key("Collect", { entity: "Bill", id: "", }),
+        request_key("Collect", { entity: "Bill", id: "b3", }),
+        request_key("Other", { entity: "Bill", id: "b1", }),
+        request_key("Collect", { entity: "Other", id: "b1", }),
       ] {
       let heard = desk.receive(
         Answered(

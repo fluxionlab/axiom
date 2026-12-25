@@ -133,7 +133,7 @@ priv enum Turn {
 
 ///|
 /// Writes down that it is being tried, and commits that: if the process ends in the middle of it,
-/// the count stays. `next_at` is when an attempt counts again.
+/// the count stays. Attempts within `apart` of the last that counted do not count.
 ///
 /// It is given up only when the last attempt that counted is long past. Until then somebody may
 /// still be at it.
@@ -143,8 +143,8 @@ async fn Desk::begin(self : Desk, id : String) -> Turn raise @run.Stop {
   self.within(async fn(tx) {
     let now = (self.clock)()
     let counted = tx.query(
-      "UPDATE \{received} SET \"tries\" = \"tries\" + 1, \"next_at\" = \{self.parameter(1, Int)} WHERE \"id\" = \{self.parameter(2, Text(0, 0))} AND \"conclusion\" IS NULL AND \"next_at\" <= \{self.parameter(3, Int)} RETURNING \"tries\"",
-      [Int(now + apart), Text(id), Int(now)],
+      "UPDATE \{received} SET \"tries\" = \"tries\" + 1, \"counted_at\" = \{self.parameter(1, Int)} WHERE \"id\" = \{self.parameter(2, Text(0, 0))} AND \"conclusion\" IS NULL AND (\"counted_at\" IS NULL OR \"counted_at\" <= \{self.parameter(3, Int)}) RETURNING \"tries\"",
+      [Int(now), Text(id), Int(now - apart)],
     )
     if counted is [row] {
       guard row.get_at(0) is Some(Int(count)) else {
@@ -179,16 +179,32 @@ async fn Desk::came_back(self : Desk, id : String) -> Bool raise @run.Stop {
 
 ///|
 /// Concludes it where the dispatch could not. False where somebody has concluded it meanwhile.
+///
+/// Where it said the opposite of what was answered before, the application goes on as if it had
+/// never been said. That is among the troubles as well.
 async fn Desk::conclude(
   self : Desk,
-  id : String,
+  it : @land.Received,
   conclusion : @land.Conclusion,
 ) -> Bool raise @run.Stop {
   self.within(async fn(tx) {
-    guard self.ending(tx, id) is Some(None) else { return false }
-    @land.conclude(tx, self.tables, id, conclusion, at=(self.clock)())
+    guard self.ending(tx, it.id) is Some(None) else { return false }
+    let at = (self.clock)()
+    @land.conclude(tx, self.tables, it.id, conclusion, at~)
+    if conclusion is (Refused(_) | GaveUp) &&
+      answers(it) is Some((process, host, completed)) &&
+      @land.standing(tx, self.tables, process~, host~, before=it.id)
+      is Some({ completed: before, conclusion: Some(Done), .. }) &&
+      before != completed {
+      @land.note(tx, self.tables, turned_undone(process, host), at~)
+    }
     true
   })
+}
+
+///|
+fn turned_undone(process : String, host : @plan.RowKey) -> @land.Trouble {
+  { kind: "turned_undone", at: process, row: Some(host), due: None, }
 }
 
 ///|
@@ -230,59 +246,118 @@ async fn Desk::open_again(
   ended : String,
 ) -> Unit raise @driver.DriverError {
   let _ = tx.execute(
-    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"next_at\" = 0 WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IN (\{ended})",
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IN (\{ended})",
     [Text(id)],
   )
 }
 
 ///|
-/// Somebody has chosen this one of all that was told under its key. Only one of them can be done, so
-/// the one that counted until now is put with those that differ. None where this one may be tried.
+/// Somebody wants this one done, of all that was told under its key. Of those that say the same
+/// only one can be: the one that counted until now is put with those that differ. None where this
+/// one may be tried.
 async fn Desk::choose(
   self : Desk,
   tx : &@driver.TransactionConn,
   id : String,
 ) -> @plan.RefusalPlan? raise @driver.DriverError {
   let received = @names.kernel_table(Received)
-  let hold = if tx.dialect() is Postgres {
-    " ORDER BY \"id\" FOR NO KEY UPDATE"
-  } else {
-    ""
-  }
-  let same_key = "(\"id\" = \{self.parameter(1, Text(0, 0))} OR (\"name\", \"their_key\") = (SELECT \"name\", \"their_key\" FROM \{received} WHERE \"id\" = \{self.parameter(2, Text(0, 0))}))"
+  let hold = if tx.dialect() is Postgres { " FOR NO KEY UPDATE" } else { "" }
   let rows = tx.query(
-    "SELECT \"id\", \"conclusion\" FROM \{received} WHERE \{same_key}\{hold}",
+    "SELECT \"id\", \"cause\", \"conclusion\", \"at\" FROM \{received} WHERE \{self.same_key()} ORDER BY \"at\", \"id\"\{hold}",
     [Text(id), Text(id)],
   )
-  let mut mine : @driver.SqlValue? = None
-  let mut done = false
-  let mut open = false
-  for row in rows {
-    let ending = row.get_at(1)
-    if row.get_at(0) == Some(Text(id)) {
-      mine = ending
-    } else if ending is Some(Null) {
-      open = true
-    }
-    if ending is Some(Text("done")) {
-      done = true
-    }
+  guard rows.iter().find_first(r => r.get_at(0) == Some(Text(id))) is Some(mine) else {
+    return Some(not_found)
   }
-  match mine {
-    None => return Some(not_found)
+  match mine.get_at(2) {
     Some(Text("closed")) => return Some(already_closed)
-    _ if done => return Some(already_done)
+    Some(Text("done")) => return Some(already_done)
     Some(Null) => return None
-    // It may be done at this very moment. Whoever wants this one closes that one first.
-    _ if open => return Some(still_tried)
     _ => ()
   }
+  let mut open = false
+  let mut passed = false
+  // Whether what the application has heard last says the same as this one.
+  let mut heard = false
+  for row in rows {
+    if row.get_at(0) == Some(Text(id)) {
+      passed = true
+      continue
+    }
+    let same = row.get_at(1) == mine.get_at(1)
+    match row.get_at(2) {
+      // What came after it has been done: it would undo that.
+      Some(Text("done")) => heard = passed || same
+      Some(Null) if same => open = true
+      _ => ()
+    }
+  }
+  if heard {
+    return Some(already_done)
+  }
+  // It may be done at this very moment. Whoever wants this one closes that one first.
+  if open {
+    return Some(still_tried)
+  }
   let _ = tx.execute(
-    "UPDATE \{received} SET \"conclusion\" = 'differs', \"reason\" = NULL, \"status\" = NULL WHERE \{same_key} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"conclusion\" IN ('refused', 'gave_up')",
-    [Text(id), Text(id), Text(id)],
+    "UPDATE \{received} SET \"conclusion\" = 'differs', \"reason\" = NULL, \"status\" = NULL WHERE \{self.same_key()} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"cause\" = \{self.parameter(4, Text(0, 0))} AND \"conclusion\" IN ('refused', 'gave_up')",
+    [Text(id), Text(id), Text(id), mine.get_at(1).unwrap_or(Null)],
   )
   self.open_again(tx, id, "'refused', 'gave_up', 'differs'")
   None
+}
+
+///|
+/// The rows told under the key of this one, itself among them. The id is the first two parameters.
+fn Desk::same_key(self : Desk) -> String {
+  "(\"id\" = \{self.parameter(1, Text(0, 0))} OR (\"name\", \"their_key\") = (SELECT \"name\", \"their_key\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.parameter(2, Text(0, 0))}))"
+}
+
+///|
+/// This answer has ended for good, done or closed: those that stood back for it are tried again.
+async fn Desk::let_go(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  it : @land.Received,
+) -> Unit raise @run.Stop {
+  guard answers(it) is Some((process, host, _)) else { return }
+  @land.settle(tx, self.tables, turned_undone(process, host), at=(self.clock)())
+  let _ = tx.execute(
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \{self.same_key()} AND \"conclusion\" = 'refused' AND \"reason\" = '\{earlier_not_done.code}'",
+    [Text(it.id), Text(it.id)],
+  ) catch {
+    err => raise self.stop(err)
+  }
+}
+
+///|
+/// Whether something waits for `let_go`. Mostly nothing does, and then nothing is written.
+async fn Desk::kept_back(
+  self : Desk,
+  it : @land.Received,
+) -> Bool raise @run.Stop {
+  !(self.driver.query(
+    "SELECT 1 FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"conclusion\" = 'refused' LIMIT 1",
+    [Text(it.id), Text(it.id), Text(it.id)],
+  ) catch {
+    err => raise self.stop(err)
+  }).is_empty()
+}
+
+///|
+/// Whether the last of the answers that were done says the opposite of this one, which was done too.
+async fn Desk::turned_since(
+  self : Desk,
+  it : @land.Received,
+) -> Bool raise @run.Stop {
+  guard answers(it) is Some((_, _, completed)) else { return false }
+  let rows = self.driver.query(
+    "SELECT \"cause\" FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"conclusion\" = 'done' ORDER BY \"at\" DESC, \"id\" DESC LIMIT 1",
+    [Text(it.id), Text(it.id)],
+  ) catch {
+    err => raise self.stop(err)
+  }
+  rows is [row] && (row.get_at(0) == Some(Text("Completed"))) != completed
 }
 
 ///|
