@@ -98,6 +98,7 @@ let user : @plan.EntityPlan = {
         once: true,
       },
     ]),
+    column("account", Secret(Text(1, 100)), Mutable),
     state(["Active", "Stopped"], ["Active"], [
       ("Active", ["Stopped"]),
       ("Stopped", ["Active"]),
@@ -291,6 +292,14 @@ let send_payout : @plan.ProcessPlan = {
         { via: "owner", to: "User", maybe: false, now: false, },
       ]),
       anew: Some("his name as it is then"),
+    },
+    {
+      name: "account",
+      ty: Secret(Text(1, 100)),
+      value: cell(Host, "Payout", "account", Secret(Text(1, 100)), hops=[
+        { via: "owner", to: "User", maybe: false, now: false, },
+      ]),
+      anew: Some("it is never written down"),
     },
   ],
   times: 2,
@@ -513,8 +522,24 @@ let codes : @code.Codes = Map::from_array([
 async fn on_both(name : String, f : async (@trial.Bench) -> Unit) -> Unit {
   @trial.on_both("outside_real_\{name}", application, codes, async fn(bench) {
     bench.seed([
-      ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
-      ("User", "cat", { "name": Text("Cat"), "state": Text("Stopped") }),
+      (
+        "User",
+        "ann",
+        {
+          "name": Text("Ann"),
+          "account": Text("secret-Ann"),
+          "state": Text("Active"),
+        },
+      ),
+      (
+        "User",
+        "cat",
+        {
+          "name": Text("Cat"),
+          "account": Text("secret-Cat"),
+          "state": Text("Stopped"),
+        },
+      ),
     ])
     f(bench)
   }) catch {
@@ -610,7 +635,9 @@ async test "real: a payout is sent, and the answer is done" {
     let one = bank.worker(bench.engine)
     let row = pays_out(bench, 1250L)
     assert_eq(one.deliver_round(@run.Halt::new()).did, 1)
-    assert_eq(bank.sent, ["1 {\"amount\":\"12.50\",\"to\":\"Ann\"}"])
+    assert_eq(bank.sent, [
+      "1 {\"amount\":\"12.50\",\"to\":\"Ann\",\"account\":\"secret-Ann\"}",
+    ])
     assert_eq(state_of(bench, row), "Sent")
     assert_eq(bench.table("Payout")[0].cells.get("reference"), Some(Text("b7")))
     // The same letter once more changes nothing.
@@ -935,7 +962,15 @@ async test "real: what is due and what is to be sent next door is not touched" {
       let open = async fn(schema) {
         let bench = @trial.Bench::postgres(url~, schema~, application, codes)
         bench.seed([
-          ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
+          (
+            "User",
+            "ann",
+            {
+              "name": Text("Ann"),
+              "account": Text("secret-Ann"),
+              "state": Text("Active"),
+            },
+          ),
           (
             "Place",
             "a",
@@ -993,7 +1028,15 @@ async test "real: two processes on one PostgreSQL send everything once" {
         take_back=false,
       )
       first.seed([
-        ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
+        (
+          "User",
+          "ann",
+          {
+            "name": Text("Ann"),
+            "account": Text("secret-Ann"),
+            "state": Text("Active"),
+          },
+        ),
       ])
       for i in 0..<20 {
         ignore(pays_out(first, 100L + i.to_int64()))
@@ -1046,4 +1089,107 @@ async test "real: two processes on one PostgreSQL send everything once" {
       first.close()
     })
   })
+}
+
+///|
+/// Every cell of the framework's own tables, in one text.
+async fn all_kept(bench : @trial.Bench) -> String {
+  let out = StringBuilder()
+  for table in ["_Request_", "_Received_", "_Personal_", "_Trouble_", "_Event_"] {
+    for row in bench.engine.env.driver.query("SELECT * FROM \"\{table}\"", []) {
+      out.write_string(@debug.to_string(row.values))
+    }
+  }
+  out.to_string()
+}
+
+///|
+async test "real: a secret is sent, and is nowhere else" {
+  on_both("secret", async fn(bench) {
+    let bank = Bank::new()
+    let one = bank.worker(bench.engine)
+    ignore(pays_out(bench, 1250L))
+    assert_eq(one.deliver_round(@run.Halt::new()).did, 1)
+    assert_true(bank.sent[0].contains("secret-Ann"))
+    bank.replies.push(done_with("b7"))
+    bench.clock.pass(30_000L)
+    assert_eq(one.deliver_round(@run.Halt::new()).did, 1)
+    assert_true(bank.sent[1].contains("secret-Ann"))
+    let kept = all_kept(bench)
+    assert_true(kept.contains("b7"))
+    assert_true(!kept.contains("secret-Ann"))
+  })
+}
+
+///|
+async test "real: whichever way an answer comes, it leaves the same" {
+  let after = async fn(reply : @code.Reply, name : String) -> Array[String] {
+    let out = []
+    on_both(name, async fn(bench) {
+      let seen = []
+      for way in 0..<3 {
+        let bank = Bank::new()
+        let one = bank.worker(bench.engine)
+        let row = pays_out(bench, 1250L)
+        let round = async fn() { one.deliver_round(@run.Halt::new()).did }
+        match way {
+          0 => {
+            bank.replies.push(reply)
+            assert_eq(round(), 1)
+          }
+          1 => {
+            bank.replies.push(Accepted)
+            bank.answers.push(reply)
+            assert_eq(round(), 1)
+            bench.clock.pass(30_000L)
+            assert_eq(round(), 1)
+          }
+          _ => {
+            bank.replies.push(Accepted)
+            assert_eq(round(), 1)
+            ignore(
+              @outside.receive(
+                bench.engine,
+                Answered(
+                  process="SendPayout",
+                  by=by_bank,
+                  key=@outside.request_key("SendPayout", row),
+                  reply,
+                ),
+              ),
+            ) catch {
+              @run.Stop::Broken(_) => ()
+              err => raise err
+            }
+          }
+        }
+        let text = StringBuilder()
+        for
+          query in [
+            "SELECT \"state\", \"reference\" FROM \"Payout\" WHERE \"id\" = '\{row.id}'",
+            "SELECT \"step\" = 'answered', \"holder\" FROM \"_Request_\" WHERE \"host_id\" = '\{row.id}'",
+            "SELECT \"cause\", \"conclusion\", \"cells\" FROM \"_Received_\" WHERE \"host_id\" = '\{row.id}'",
+          ] {
+          for found in bench.engine.env.driver.query(query, []) {
+            text.write_string(@debug.to_string(found.values))
+          }
+          text.write_string("| ")
+        }
+        seen.push(text.to_string())
+        // Nothing of this one is left for the next.
+        sql(bench, "DELETE FROM \"_Request_\"")
+      }
+      assert_eq(seen[0], seen[1])
+      assert_eq(seen[0], seen[2])
+      out.push(seen[0])
+    })
+    out
+  }
+  for text in after(done_with("b7"), "ways") {
+    assert_true(text.contains("Sent") && text.contains("b7"))
+  }
+  // One that is not as declared has not been received at all, and the request goes on.
+  for text in after(Completed({ "reference": Int(1L) }), "wrong_ways") {
+    assert_true(text.contains("Asking") && !text.contains("Completed"))
+  }
 }
