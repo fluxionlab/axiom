@@ -127,23 +127,24 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
     }
     cells[name] = without_personal(ty, v, name, personal)
   }
-  if self.put_received(r, cells, personal, None) {
-    return New
-  }
-  // The other is there, and committed. Whoever else comes with this key waits here.
-  let first = self.with_their_key(r, first=true)
-  guard first is [(first, _, _)] else {
+  if self.with_their_key(r, first=false).is_empty() {
+    // Of two at once the second waits here for the first.
+    if self.put_received(r, cells, personal, None) {
+      return New
+    }
     raise Again("the same report was received just now")
   }
   let own = self.tables.own_items(r.cause)
   for one in self.with_their_key(r, first=false) {
-    let (id, conclusion, text) = one
-    if self.same_content(id, unkept_cells(text), cells, personal, own) {
+    let (id, conclusion, text, cause) = one
+    if cause == cause_words(r.cause).0 &&
+      self.same_content(id, unkept_cells(text), cells, personal, own) {
       return Same(id, conclusion)
     }
   }
+  let first = self.with_their_key(r, first=false)[0].0
   guard self.put_received(r, cells, personal, Some(Differs)) else {
-    raise Again("the same report was received just now")
+    raise Again("the differing report was received just now")
   }
   Other(first)
 }
@@ -178,7 +179,7 @@ async fn Writer::put_received(
   let done = self.add(
     Received,
     put,
-    or_else=" ON CONFLICT (\"cause\", \"name\", \"their_key\") WHERE \{the_first} DO NOTHING",
+    or_else=" ON CONFLICT (\"name\", \"their_key\") WHERE \{the_first} DO NOTHING",
   )
   if done == 0L {
     return false
@@ -202,16 +203,16 @@ async fn Writer::with_their_key(
   self : Writer,
   r : Received,
   first~ : Bool,
-) -> Array[(String, Conclusion?, Json)] raise @run.Stop {
-  let (cause, name) = cause_words(r.cause)
+) -> Array[(String, Conclusion?, Json, String)] raise @run.Stop {
+  let (_, name) = cause_words(r.cause)
   let which = if first { " AND \{the_first}" } else { "" }
   let lock = match self.tables.dialect {
     Postgres if first => " FOR UPDATE"
     _ => ""
   }
   let rows = self.query(
-    "SELECT \"id\", \"conclusion\", \"reason\", \"status\", \"cells\" FROM \{@names.kernel_table(Received)} WHERE \"cause\" = \{self.word(1)} AND \"name\" = \{self.word(2)} AND \"their_key\" = \{self.word(3)}\{which} ORDER BY \"at\", \"id\"\{lock}",
-    [Text(cause), Text(name), maybe(r.their_key)],
+    "SELECT \"id\", \"conclusion\", \"reason\", \"status\", \"cells\", \"cause\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)}\{which} ORDER BY \"at\", \"id\"\{lock}",
+    [Text(name), maybe(r.their_key)],
   )
   let out = []
   for row in rows {
@@ -220,6 +221,7 @@ async fn Writer::with_their_key(
         text_in(row.get_at(0)),
         conclusion_in(row.get_at(1), row.get_at(2), row.get_at(3)),
         json_in(row.get_at(4)),
+        text_in(row.get_at(5)),
       ),
     )
   }
