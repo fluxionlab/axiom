@@ -616,7 +616,7 @@ async test "it begins again fifteen times and no more, with the same ids and cod
     let engine = engine.probed(probe)
     assert_eq(
       ends(() => ignore(@engine.dispatch(engine, paying("ann", "o1", 1L, "k1")))),
-      "broken: it had to begin again 15 times, the last time because the test",
+      "again: it had to begin again 15 times, the last time because the test",
     )
     assert_eq((n, count(engine, "Payout"), after), (15, 0, 0))
     assert_true(drawn.iter().all(d => d == drawn[0]))

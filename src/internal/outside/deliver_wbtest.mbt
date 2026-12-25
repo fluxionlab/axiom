@@ -394,6 +394,51 @@ async test "who has lost a request writes nothing about it, but what he was answ
 }
 
 ///|
+async test "that the other side has it lets go of no request somebody else has in hand" {
+  on_both("late_accepted", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other, name="one")
+    let two = bench.sender(other, name="two")
+    let three = bench.sender(other, name="three")
+    bench.bill("n1")
+    let holder = async fn() {
+      let rows = bench.driver.query(
+        "SELECT \"holder\" FROM \"_Request_\" WHERE \"host_id\" = 'n1'",
+        [],
+      )
+      rows[0].get_at(0)
+    }
+    let seen = []
+    // The first is slow, and the second has taken it over when the first hears that they have it.
+    other.held = Some(async fn() {
+      bench.now += 60_000L
+      other.held = Some(async fn() {
+        guard bench.program.process("Collect") is Some(process) else {
+          fail("the process")
+        }
+        let host : @plan.RowKey = { entity: "Bill", id: "n1", }
+        let first : Lease = { process: "Collect", host, fence: 1L, }
+        one.desk.accepted(process, host, Some(first))
+        seen.push(holder())
+        assert_eq(told(one.desk.receive(answered("n1", Accepted))), "done")
+        seen.push(holder())
+        // Nobody else takes it while the second is at it.
+        bench.now += 1_000L
+        assert_eq(three.once(), 0)
+        other.replies.push(Accepted)
+      })
+      assert_eq(two.once(), 1)
+      seen.push(holder())
+      other.replies.push(Accepted)
+    })
+    assert_eq(one.once(), 1)
+    assert_eq(seen, [Some(Text("two")), Some(Text("two")), Some(Null)])
+    assert_eq(other.sent.length(), 2)
+    assert_eq(bench.stands("n1"), "Asking, accepted")
+  })
+}
+
+///|
 async test "what was taken and not sent is given back" {
   on_both("give_back", async fn(bench) {
     let other = Other::new(replies=[Completed(receipt)])

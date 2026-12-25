@@ -91,7 +91,7 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
           guard self.program.process(process) is Some(p) else {
             return Refused(not_found)
           }
-          self.accepted(p, host)
+          self.accepted(p, host, None)
           return Done(nothing_done)
         }
       }

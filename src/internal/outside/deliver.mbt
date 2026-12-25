@@ -260,19 +260,34 @@ async fn Desk::left(self : Desk, lease : Lease) -> Unit raise @run.Stop {
 
 ///|
 /// The other side has it. When nobody asks for it, it has until the end of its time to answer.
+///
+/// Whoever has sent it has it in hand, and lets go of it; if somebody else has it by now, nothing is
+/// changed. When it is told by itself, whoever has the request in hand keeps it.
 async fn Desk::accepted(
   self : Desk,
   process : @plan.ProcessPlan,
   host : @plan.RowKey,
+  lease : Lease?,
 ) -> Unit raise @run.Stop {
   let next = match process.look_up {
     Every(ms) => (self.clock)() + ms
     Never(_) => (self.clock)()
   }
+  let word = (n : Int32) => self.parameter(n, Text(0, 0))
+  let (let_go, which, told) = match lease {
+    Some(lease) =>
+      (", \"holder\" = NULL, \"until\" = NULL", self.this_one(2), lease.told())
+    None =>
+      (
+        "",
+        "\"process\" = \{word(2)} AND \"host_entity\" = \{word(3)} AND \"host_id\" = \{word(4)}",
+        [Text(process.name), Text(host.entity), Text(host.id)],
+      )
+  }
   let _ = self.within(tx => {
     tx.execute(
-      "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'accepted', \"holder\" = NULL, \"until\" = NULL, \"next_at\" = \{self.parameter(1, Int)}, \"fault\" = NULL WHERE \"process\" = \{self.parameter(2, Text(0, 0))} AND \"host_entity\" = \{self.parameter(3, Text(0, 0))} AND \"host_id\" = \{self.parameter(4, Text(0, 0))} AND \{@land.under_way}",
-      [Int(next), Text(process.name), Text(host.entity), Text(host.id)],
+      "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'accepted', \"next_at\" = \{self.parameter(1, Int)}, \"fault\" = NULL\{let_go} WHERE \{which} AND \{@land.under_way}",
+      [Int(next), ..told],
     )
   })
 }
@@ -322,7 +337,7 @@ async fn Sender::deliver(self : Sender, lease : Lease) -> Unit raise @run.Stop {
     }
   }
   let fault = match reply {
-    Ok(Accepted) => return desk.accepted(process, lease.host)
+    Ok(Accepted) => return desk.accepted(process, lease.host, Some(lease))
     Ok(reply) =>
       try {
         let _ = desk.receive(
