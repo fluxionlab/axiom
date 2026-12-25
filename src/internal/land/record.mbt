@@ -170,11 +170,12 @@ async fn Writer::forget_once(
   items : Array[String],
 ) -> Unit raise @run.Stop {
   let in_key = self.tables.in_once_key(name, items)
-  // The key a report is found by is made of the same items.
+  // The key a report is found by is made of the same items. Others that came with it were not done,
+  // and have no event to tell whom they are about.
   if in_key && received is Some(id) {
     let _ = self.execute(
-      "UPDATE \{@names.kernel_table(Received)} SET \"their_key\" = NULL WHERE \"id\" = \{self.word(1)} AND \"cause\" = 'Asked'",
-      [Text(id)],
+      "UPDATE \{@names.kernel_table(Received)} SET \"their_key\" = NULL WHERE \"cause\" = 'Asked' AND \"name\" = \{self.word(1)} AND \"their_key\" = (SELECT \"their_key\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(2)} AND \"cause\" = 'Asked')",
+      [Text(name), Text(id)],
     )
   }
   let key = if in_key { "\"once_key\" = NULL, " } else { "" }

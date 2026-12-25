@@ -2464,6 +2464,34 @@ async fn answers_that_turn(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(before("b3"), None)
   // Another thing is none of this.
   assert_eq(told("c1", "C", "yes"), New)
+  // An answer may have in it what a failure has. Done and failed are not the same for that.
+  let program = club()
+  let echo : @plan.ProcessPlan = {
+    ..program.processes[0],
+    name: "Echo",
+    receipt: [
+      item("code", Text(0, 9)),
+      item("message", Personal(Text(0, 9), false)),
+    ],
+  }
+  let tables = Tables::new(
+    { ..program, processes: [..program.processes, echo], },
+    driver.dialect(),
+  )
+  let echoed = async fn(id : String, cause : @plan.RootKey) {
+    at += 1L
+    let r : Received = {
+      ..report(id),
+      cause,
+      their_key: Some("D"),
+      at,
+      cells: { "code": Text("x"), "message": Text("y") },
+    }
+    within(driver, tx => keep(tx, tables, r))
+  }
+  assert_eq(echoed("d1", Completed("Echo")), New)
+  assert_eq(echoed("d2", Failed("Echo")), New)
+  assert_eq(echoed("d3", Completed("Echo")), Same("d1", None))
 }
 
 ///|
@@ -2478,7 +2506,17 @@ async test "postgres: an answer is taken back, told again, or does not agree" {
 
 ///|
 async fn the_key_of_a_report(driver : &@driver.DatabaseDriver) -> Unit {
-  let tables = opened(driver, club())
+  let program = club()
+  let tables = opened(driver, {
+    ..program,
+    asks: program.asks.map(a => {
+      if a.name == "Tell" {
+        { ..a, items: [item("nr", Int)], }
+      } else {
+        a
+      }
+    }),
+  })
   let ann : Owner = { kind: "Person", id: "u1", }
   let put_report = async fn(id : String, item : String) {
     let r : Received = {
@@ -2488,7 +2526,7 @@ async fn the_key_of_a_report(driver : &@driver.DatabaseDriver) -> Unit {
       their_key: Some("key of \{id}"),
       at: 1L,
       by: [],
-      cells: {},
+      cells: { "nr": Int(1L) },
     }
     assert_eq(within(driver, tx => keep(tx, tables, r)), New)
     assert_eq(
@@ -2507,6 +2545,17 @@ async fn the_key_of_a_report(driver : &@driver.DatabaseDriver) -> Unit {
   }
   put_report("r1", "to")
   put_report("r2", "topic")
+  // Another with the key of the first, which was not done as it says something else.
+  let other : Received = {
+    id: "r1 again",
+    cause: Asked("Tell"),
+    host: None,
+    their_key: Some("key of r1"),
+    at: 2L,
+    by: [],
+    cells: { "nr": Int(2L) },
+  }
+  assert_eq(within(driver, tx => keep(tx, tables, other)), Other("r1"))
   assert_eq(
     outcome(landed(driver, tables, event("e"), [], erased=[ann])),
     "done",
@@ -2519,6 +2568,7 @@ async fn the_key_of_a_report(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(rows.map(r => r.values), [
     [Text("r1"), Null],
+    [Text("r1 again"), Null],
     [Text("r2"), Text("key of r2")],
     [Text("r3"), Null],
   ])
