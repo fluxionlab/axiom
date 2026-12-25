@@ -144,27 +144,43 @@ is_file_of_some_targets() { # file, target
 }
 
 # Every test in the source has to be in what moon lists for both targets, but for those that are declared
-# for some targets only: they have to be in one of the two. What `#skip` keeps from running is told.
+# for some targets only: they have to be in one of the two. Whatever moon lists has to be in the source,
+# once for each time that it is listed. `#skip` is not allowed.
 compare_with_source() {
-  local target test some missing=0
+  local target test some others wrong=0
   tests_in_source >"$PARTS_DIR/source"
+  while read -r test some; do
+    [[ "$some" == skip ]] || continue
+    echo "error: #skip keeps the test at $test from running" >&2
+    wrong=1
+  done <"$PARTS_DIR/source"
+
   for target in native js; do
     cut -d' ' -f1 "$PARTS_DIR/$target.tests" >"$PARTS_DIR/$target.lines"
+    awk 'FILENAME == ARGV[1] { found[$1]++; next } --found[$1] < 0' \
+      "$PARTS_DIR/source" "$PARTS_DIR/$target.lines" >"$PARTS_DIR/$target.unknown"
+    while read -r test; do
+      echo "error: moon lists a test at $test for $target, where the source has none, or fewer" >&2
+      wrong=1
+    done <"$PARTS_DIR/$target.unknown"
   done
+
   for target in native js; do
     while read -r test some; do
-      if [[ "$some" == skip ]]; then
-        echo "note: #skip keeps the test at $test from running on $target"
-        continue
-      fi
+      [[ "$some" != skip ]] || continue
       if [[ "$some" == some ]] || is_file_of_some_targets "${test%:*}" "$target"; then
         if grep -Fqx "$test" "$PARTS_DIR/native.lines" "$PARTS_DIR/js.lines"; then continue; fi
       fi
-      echo "error: the test at $test is not among those that moon lists for $target" >&2
-      missing=$((missing + 1))
+      echo "error: the source has a test at $test, where moon lists none for $target" >&2
+      others=$(awk -v file="${test%:*}" '{ at = $1; sub(/:[0-9]+$/, "", at); if (at == file) { sub(/.*:/, ""); print } }' \
+        "$PARTS_DIR/$target.unknown" | paste -sd' ' -)
+      if [[ -n "$others" ]]; then
+        echo "  In this file moon lists some at line $others instead. Is a comment between an attribute and its test?" >&2
+      fi
+      wrong=1
     done < <(awk 'FILENAME == ARGV[1] { listed[$1]; next } !($1 in listed)' "$PARTS_DIR/$target.lines" "$PARTS_DIR/source")
   done
-  [[ $missing -eq 0 ]]
+  return "$wrong"
 }
 
 # Prints `file tests` for the files of one package.

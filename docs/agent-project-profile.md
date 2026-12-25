@@ -141,7 +141,7 @@
   5. `moon test --target native`（原生 C-FFI SQLite + 真实 PostgreSQL 全量测试）；
   6. `NODE_PATH="$PWD/node_modules" moon test --target js`（Node 26 `node:sqlite` + `pg` 真实 PostgreSQL 全量测试）。
 
-  第 5、6 步默认先后执行，并写明原因。本机防火墙的连接状态上限调高过（`sudo pfctl -s memory` 可见，重启后复原）、测试容器的 `max_connections` 也够时，用 `AXIOM_PF_STATES_MAX=100000 bash scripts/ci.sh` 让两个目标同时分份执行，最长的两个包按文件分给几个进程；`AXIOM_CI_IN_PARTS=0` 退回先后执行。两种走法都先拿 `moon test --outline` 与源码里的测试逐条对过，再核对每一份通过的条数；新加的测试文件自动归入某一份。根包里 README 的例子必须以 `readme: ` 开头命名，别的测试不能这样开头。
+  第 5、6 步默认先后执行，并写明原因。本机防火墙的连接状态上限调高过（`sudo pfctl -s memory` 可见，重启后复原）、测试容器的 `max_connections` 也够时，用 `AXIOM_PF_STATES_MAX=100000 bash scripts/ci.sh` 让两个目标同时分份执行，最长的两个包按文件分给几个进程；`AXIOM_CI_IN_PARTS=0` 退回先后执行。两种走法都先拿 `moon test --outline` 与源码里的测试逐条对过，多一条、少一条或用了 `#skip` 都不通过，再核对每一份通过的条数；新加的测试文件自动归入某一份。根包里 README 的例子必须以 `readme: ` 开头命名，别的测试不能这样开头。
 - **测试分层与双数据库对账要求**：
   - 凡涉及 SQL 下推、索引/Check/Decimal DDL、事务隔离、层级递归 CTE、Outbox `SKIP LOCKED`、迁移 Advisory Lock 与集合回填的测试，必须在 SQLite 与真实 PostgreSQL 上同时验证。
   - 生成式/差分模糊测试默认在常驻 CI 运行固定种子池（如 `seeds = 1..40`，每种子 `30..60` 步），开发与验收阶段以扩展种子池（`>= 150` 种子）验证零失败。
