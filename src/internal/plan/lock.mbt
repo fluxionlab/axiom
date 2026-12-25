@@ -224,13 +224,15 @@ pub(all) enum HappensPlan {
 
 ///|
 /// What can happen in a dispatch, and what brought it about. The checks, the locks and the listing
-/// go by this one tree; the parent comes before the child.
+/// go by this one tree; the parent comes before the child. Whether two nodes are one event is told
+/// by `from`, `entity` and `happens` together, and never by the entity, the state or a name alone:
+/// one branch can bring a new row into a state and move its own row into the same one.
 #derive(Eq, Debug)
 pub(all) struct NodePlan {
   entity : String
   happens : HappensPlan
-  /// The node that caused it and the rule that did it; none for the root.
-  from : (Int32, String)?
+  /// None for the root.
+  from : FromPlan?
 }
 
 ///|
