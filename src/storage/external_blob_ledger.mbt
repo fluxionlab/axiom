@@ -556,10 +556,10 @@ priv enum NotedBlob {
 ///|
 async fn ERStorage::noted_external_blob(
   self : ERStorage,
-  driver : &@driver.DatabaseDriver,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   uri : String,
 ) -> NotedBlob raise StorageError {
-  let rows = driver.query(
+  let rows = query(
     "SELECT \"state\", \"content\" FROM \"\{external_blob_table_name}\" WHERE \"uri\" = \{self.dialect.placeholder(1)}",
     [Text(uri)],
   ) catch {
@@ -1157,7 +1157,11 @@ async fn ERStorage::upload_blob(
   told : @secret_values.SecretValues,
 ) -> Bool raise StorageError {
   let at = i => self.dialect.placeholder(i)
-  guard self.noted_external_blob(driver, taken.uri) is Waiting(content) else {
+  guard self.noted_external_blob(
+      (sql, params) => driver.query(sql, params),
+      taken.uri,
+    )
+    is Waiting(content) else {
     return false
   }
   // The store may tell what it was given, and that may be secret.

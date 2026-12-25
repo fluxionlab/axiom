@@ -40,8 +40,7 @@ priv struct TransactionalAuditHandlerEntry {
 /// it raises rolls the transaction back. `dispatch` raises `NestedDispatch`.
 /// Strictly Perceus cycle-free (holds no reference to `Controller`).
 pub struct TransactionalAuditContext {
-  priv reader : ReadExecutor
-  priv storage : @storage.ERStorage
+  priv reads : HandlerReads
   interaction_name : String
   event_id : String
   user_id : String?
@@ -75,7 +74,7 @@ pub async fn TransactionalAuditContext::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> @storage.Record? raise RuntimeError {
-  self.reader.find_one(self.storage, entity_name, match_exp, query~)
+  self.reads.find_one(entity_name, match_exp, query)
 }
 
 ///|
@@ -85,7 +84,7 @@ pub async fn TransactionalAuditContext::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.find_records(self.storage, entity_name, match_exp~, query~)
+  self.reads.find_records(entity_name, match_exp, query)
 }
 
 ///|
@@ -100,8 +99,7 @@ pub async fn TransactionalAuditContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  self.reader.find_page(
-    self.storage,
+  self.reads.find_page(
     entity_name,
     match_exp~,
     query~,
@@ -114,6 +112,16 @@ pub async fn TransactionalAuditContext::find_page(
 }
 
 ///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn TransactionalAuditContext::read_external_blob(
+  self : TransactionalAuditContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
+}
+
+///|
 /// Batch-hydrates cross-entity equi-join lookups onto cloned `records` inside the audit
 /// transaction using constant $K$ parameterized SQL queries and automatic Pass 4
 /// `@secret`/`@secretPii` redaction.
@@ -122,7 +130,7 @@ pub async fn TransactionalAuditContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.hydrate_lookups(self.storage, records, lookups)
+  self.reads.hydrate_lookups(records, lookups)
 }
 
 ///|
@@ -132,12 +140,7 @@ pub async fn TransactionalAuditContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.find_relations(
-    self.storage,
-    relation_name,
-    source_id~,
-    target_id~,
-  )
+  self.reads.find_relations(relation_name, source_id, target_id)
 }
 
 ///|
@@ -146,7 +149,7 @@ pub async fn TransactionalAuditContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.reader.count(self.storage, entity_name, match_exp~)
+  self.reads.count(entity_name, match_exp)
 }
 
 ///|
@@ -155,7 +158,7 @@ pub async fn TransactionalAuditContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.reader.aggregate(self.storage, entity_name, request)
+  self.reads.aggregate(entity_name, request)
 }
 
 ///|
@@ -163,7 +166,7 @@ pub async fn TransactionalAuditContext::get_global_value(
   self : TransactionalAuditContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.reader.get_global_value(self.storage, key)
+  self.reads.get_global_value(key)
 }
 
 ///|
@@ -577,8 +580,7 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
     event_ids.copy()
   }
   let audit_ctx : TransactionalAuditContext = {
-    reader: ReadExecutor::Tx(tx),
-    storage: self.storage,
+    reads: { reader: Tx(tx), storage: self.storage, secret_values, },
     interaction_name,
     event_id,
     user_id,

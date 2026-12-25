@@ -106,6 +106,14 @@ fn values_equal_for_cas(
   match (a, b) {
     (@driver.SqlValue::Int(i), @driver.SqlValue::Float(f)) => i.to_double() == f
     (@driver.SqlValue::Float(f), @driver.SqlValue::Int(i)) => f == i.to_double()
+    // 1.5 is 1.50.
+    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Decimal(y)) =>
+      x.numeric_eq(y)
+    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Int(i))
+    | (@driver.SqlValue::Int(i), @driver.SqlValue::Decimal(x)) =>
+      x.numeric_eq(@core.DecimalValue::from_int64(i)) catch {
+        _ => false
+      }
     (@driver.SqlValue::Text(sa), @driver.SqlValue::Text(sb)) =>
       if is_json ||
         (looks_like_json_container(sa) && looks_like_json_container(sb)) {
@@ -193,9 +201,10 @@ pub async fn ERStorage::atomic_increment_in_tx(
 }
 
 ///|
-/// Adds `delta` to the dictionary entry `key`, which starts at zero, and gives
-/// the sum: an integer while both are, else a float. An entry that holds
-/// anything but an integer, a float or a null is refused and stays as it is.
+/// Adds `delta` to the dictionary entry `key`, which starts at the default of
+/// the dictionary or else at zero, and gives the sum: an integer while both are,
+/// else a float. An entry that holds anything but an integer, a float or a null
+/// is refused and stays as it is.
 /// Where `events` is given, it gets the event of the change: what the entry was
 /// before is read under the lock the sum is written under.
 async fn ERStorage::increment_global_row(
@@ -234,15 +243,21 @@ async fn ERStorage::increment_global_row(
   if older is Some(older_key) {
     key_params.push(@driver.SqlValue::Text(older_key))
   }
-  let seeded = tx.execute(
-    build_ensure_global_placeholder_sql(d, unless_older=older is Some(_)),
-    key_params,
-  ) catch {
-    err => raise StorageError::Driver(err)
+  let default_value = self.default_of_global(key)
+  let is_new = match default_value {
+    Some(value) => insert_global_row(tx, key, value)
+    None => {
+      let seeded = tx.execute(
+        build_ensure_global_placeholder_sql(d, unless_older=older is Some(_)),
+        key_params,
+      ) catch {
+        err => raise StorageError::Driver(err)
+      }
+      seeded.rows_affected > 0L
+    }
   }
-  let old_value : @driver.SqlValue? = if events is None ||
-    seeded.rows_affected > 0L {
-    None
+  let old_value : @driver.SqlValue? = if events is None || is_new {
+    default_value
   } else {
     self
     .select_global_row(query, d, key, for_update=d == Postgres)
@@ -427,7 +442,8 @@ pub async fn ERStorage::atomic_increment(
 /// inside an active transaction, and says whether it did. The row is locked
 /// where `supports_for_update` is true and compared, a record field by the
 /// database, JSON and dictionary values by canonical JSON / typed equality; the
-/// lock keeps the answer true until the write. A null counts as `default_value`.
+/// lock keeps the answer true until the write. A null counts as `default_value`, and so does a
+/// key that is not there, unless its dictionary declares a default.
 ///
 /// Where it sets, `events` gets the events of the change: for a record field
 /// those of `update_in_tx`, which makes the write, for a global key that of
@@ -585,8 +601,9 @@ async fn ERStorage::lock_row_that_holds(
 
 ///|
 /// Gives the dictionary entry `key` the value `next`, if it has `expected`, and
-/// says whether it did. An entry that is not there or is null counts as
-/// `default_value`. Where `events` is given, it gets the event of the change.
+/// says whether it did. An entry that is not there has the default of its
+/// dictionary; without one, and where it is null, it counts as `eff_default`.
+/// Where `events` is given, it gets the event of the change.
 async fn ERStorage::compare_and_set_global_row(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -626,44 +643,12 @@ async fn ERStorage::compare_and_set_global_row(
   let qvs = d.quote_identifier("value_text")
   let qvb = d.quote_identifier("value_bytes")
   guard row is Some(row) else {
-    if !values_equal_for_cas(eff_default, expected) {
+    let declared = self.default_of_global(key)
+    if !values_equal_for_cas(declared.unwrap_or(eff_default), expected) {
       return false
     }
-    let ins_sql = "INSERT INTO " +
-      qdict +
-      " (" +
-      qk +
-      ", " +
-      qvt +
-      ", " +
-      qvi +
-      ", " +
-      qvf +
-      ", " +
-      qvs +
-      ", " +
-      qvb +
-      ") VALUES (" +
-      d.placeholder(1) +
-      ", " +
-      d.placeholder(2) +
-      ", " +
-      d.placeholder(3) +
-      ", " +
-      d.placeholder(4) +
-      ", " +
-      d.placeholder(5) +
-      ", " +
-      d.placeholder(6) +
-      ") ON CONFLICT (" +
-      qk +
-      ") DO NOTHING RETURNING " +
-      qk
-    let inserted = tx.query(ins_sql, encode_global_params(key, next)) catch {
-      err => raise StorageError::Driver(err)
-    }
-    guard !inserted.is_empty() else { return false }
-    changed(None)
+    guard insert_global_row(tx, key, next) else { return false }
+    changed(declared)
     return true
   }
   let cur = decode_global_row(row)

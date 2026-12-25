@@ -64,6 +64,7 @@ fn stf_of_runtime(err : @runtime.RuntimeError) -> String {
     ComputationFailed(..) => "ComputationFailed"
     Unsupported(_) => "Unsupported"
     KeeperMissing(..) => "KeeperMissing"
+    UnfinishedMigration(..) => "UnfinishedMigration"
     UnknownHandlerName(..) => "UnknownHandlerName"
     HandlersMissing(..) => "HandlersMissing"
     SequenceExhausted(..) => "SequenceExhausted"
@@ -183,6 +184,13 @@ let stf_runtime_errors : Array[@runtime.RuntimeError] = [
   ComputationFailed(computation="a", message="m"),
   Unsupported("m"),
   KeeperMissing(computation="a", work=Timers),
+  UnfinishedMigration(
+    migration_id="a",
+    target_model_hash="b",
+    phase="p",
+    changed=[],
+    message="m",
+  ),
   UnknownHandlerName(kind=ExternalProcess, name="a", similar=[]),
   HandlersMissing(needed_by="n", missing=[]),
   SequenceExhausted(sequence="a", scope="s"),

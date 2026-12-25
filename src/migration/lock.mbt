@@ -170,6 +170,8 @@ priv struct MigrationLockGuard {
   owner_id : String
   lease_ttl_ms : Int64
   advisory_handle : &@driver.AdvisoryLockHandle
+  /// On PostgreSQL, the server process of the session that has the lock.
+  session : Int64?
   mut released : Bool
 }
 
@@ -203,9 +205,13 @@ fn resolve_migration_lock_owner_id(
 /// - SQLite: Layer 1 in-process `try_acquire_advisory_lock(lock_key)` followed by Layer 2
 ///   atomic claim on `_MigrationLock_` (succeeding iff absent or `expires_at <= now_ms`);
 ///   on Layer 2 contention or error, Layer 1 is immediately released before raising.
+///
+/// The lease is by the time of the machine, here and in `heartbeat`, and never by the
+/// `Clock` of the application, which may stand still: another process has to see when
+/// this one has stopped. Only tests give `now_ms`.
 async fn acquire_migration_lock(
   driver : &@driver.DatabaseDriver,
-  now_ms : Int64,
+  now_ms~ : Int64 = @driver.current_time_ms(),
   lock_key~ : Int64 = migration_advisory_lock_key,
   lease_ttl_ms~ : Int64 = default_migration_lock_lease_ttl_ms,
   owner_id~ : String? = None,
@@ -225,23 +231,53 @@ async fn acquire_migration_lock(
         err => raise MigrationError::Driver(err)
       }
       match handle_opt {
-        Some(advisory_handle) =>
+        Some(advisory_handle) => {
+          let holder = postgres_lock_holder(
+            (sql, params) => driver.query(sql, params),
+            lock_key,
+          ) catch {
+            err => {
+              advisory_handle.release() catch {
+                _ => ()
+              }
+              raise MigrationError::Driver(err)
+            }
+          }
           {
             dialect,
             lock_key,
             owner_id: resolved_owner_id,
             lease_ttl_ms,
             advisory_handle,
+            session: holder.map(holder => holder.0),
             released: false,
           }
-        None =>
+        }
+        None => {
+          // It has no time at which it expires: it is held until that session ends.
+          let suffix = match
+            (postgres_lock_holder(
+              (sql, params) => driver.query(sql, params),
+              lock_key,
+            ) catch {
+              _ => None
+            }) {
+            Some((process, "")) =>
+              " (the server process \{process}, until its session ends)"
+            Some((process, name)) =>
+              " (the server process \{process} of '\{name}', until its session ends)"
+            None => ""
+          }
           raise MigrationError::MigrationLockBusy(
             lock_key~,
             holder_id=None,
             message="Migration advisory lock (key=" +
               lock_key.to_string() +
-              ") is currently held by another active PostgreSQL session.",
+              ") is currently held by another active PostgreSQL session" +
+              suffix +
+              ".",
           )
+        }
       }
     }
     @driver.Dialect::Sqlite => {
@@ -363,6 +399,7 @@ async fn acquire_migration_lock(
         owner_id: resolved_owner_id,
         lease_ttl_ms,
         advisory_handle,
+        session: None,
         released: false,
       }
     }
@@ -371,12 +408,11 @@ async fn acquire_migration_lock(
 
 ///|
 /// Refreshes the active migration lock lease heartbeat (fenced by `owner_id` on SQLite;
-/// verifies session-lock liveness on PostgreSQL). Reads `now_ms` directly without touching
-/// `_MigrationRunState_` monotonic `next_ts()`.
+/// verifies session-lock liveness on PostgreSQL).
 async fn MigrationLockGuard::heartbeat(
   self : MigrationLockGuard,
   driver : &@driver.DatabaseDriver,
-  now_ms : Int64,
+  now_ms~ : Int64 = @driver.current_time_ms(),
 ) -> Unit raise MigrationError {
   if self.released {
     return
@@ -432,6 +468,76 @@ async fn MigrationLockGuard::heartbeat(
         )
       }
     }
+  }
+}
+
+///|
+/// Refuses a transaction of whoever has lost the lock: on SQLite the lease is no
+/// longer theirs, on PostgreSQL the session that had the lock has ended. A lease
+/// that has expired and that nobody has taken still is theirs.
+///
+/// Whoever takes the lock after this looks at the run, and waits for this
+/// transaction to do so.
+async fn MigrationLockGuard::require_held_in_tx(
+  self : MigrationLockGuard,
+  tx : &@driver.TransactionConn,
+) -> Unit raise MigrationError {
+  let holder = match self.dialect {
+    Postgres => {
+      let holder = postgres_lock_holder(
+        (sql, params) => tx.query(sql, params),
+        self.lock_key,
+      ) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      let holder = holder.map(holder => holder.0)
+      if self.advisory_handle.is_held() && holder == self.session {
+        return
+      }
+      holder.map(process => "the server process \{process}")
+    }
+    Sqlite => {
+      let rows = tx.query(
+        "SELECT \"owner_id\" FROM \"\{migration_lock_table_name}\" WHERE \"lock_key\" = ?",
+        [Int(self.lock_key)],
+      ) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      let holder = rows
+        .get(0)
+        .bind(row => row.get_at(0))
+        .bind(@driver.SqlValue::as_text)
+      if holder == Some(self.owner_id) {
+        return
+      }
+      holder
+    }
+  }
+  raise MigrationError::MigrationLockBusy(
+    lock_key=self.lock_key,
+    holder_id=if self.dialect is Sqlite { holder } else { None },
+    message="The lock of the migration (key=\{self.lock_key}) is no longer that of '\{self.owner_id}': \{holder.map(id => "'\{id}' has taken it").unwrap_or("nobody has it")}. Nothing more is changed here",
+  )
+}
+
+///|
+/// The server process that has the lock on PostgreSQL, and the name of its
+/// application.
+async fn postgres_lock_holder(
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  lock_key : Int64,
+) -> (Int64, String)? raise @driver.DriverError {
+  let rows = query(
+    "SELECT l.pid::BIGINT, COALESCE(a.application_name, '') FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1 AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND ((l.classid::BIGINT << 32) | l.objid::BIGINT) = $1::BIGINT",
+    [Int(lock_key)],
+  )
+  match rows {
+    [row, ..] =>
+      match (row.get_at(0), row.get_at(1)) {
+        (Some(Int(process)), Some(Text(name))) => Some((process, name))
+        _ => None
+      }
+    [] => None
   }
 }
 

@@ -69,15 +69,9 @@ async test "NOT NULL again: a column goes back to actions by the steps of the up
     let _ = db.execute("UPDATE \"Job\" SET \"fence\" = NULL", [])
     let refused = nna_migrate(db, owned=false, nullable=false)
     assert_true(
-      @debug.to_string(refused).contains("NotNullViolation"),
+      refused is Some(RowsAgainstSchema(..)),
       msg=@debug.to_string(refused),
     )
-    // The migration that was refused is still under way, and is given up first.
-    guard nna_migrate(db, owned=false, nullable=true)
-      is Some(MigrationRunConflict(active_run_id~, ..)) else {
-      fail("no MigrationRunConflict")
-    }
-    assert_true(discard_unfinished_migration_run(db, active_run_id))
     assert_eq(
       @debug.to_string(nna_migrate(db, owned=false, nullable=true)),
       "None",

@@ -173,7 +173,11 @@ pub(all) struct AsyncCleanupFailure {
 ///|
 /// Transactional execution context passed to `on_tasks_deleted` callbacks inside each
 /// per-table retryable transaction of `AsyncComputationEngine::cleanup_async_tasks`.
+///
+/// What is read by its methods is taken out of an error of the callback where it is secret. What is
+/// read by `tx` or `storage` themselves is not.
 pub(all) struct AsyncCleanupHookContext {
+  priv reads : @runtime.HandlerReads
   storage : @storage.ERStorage
   tx : &@driver.TransactionConn
   isolation : @driver.IsolationLevel
@@ -181,6 +185,46 @@ pub(all) struct AsyncCleanupHookContext {
   computation_id : String
   task_table_name : String
   deleted_tasks : Array[AsyncTaskRecord]
+}
+
+///|
+pub async fn AsyncCleanupHookContext::find_records(
+  self : AsyncCleanupHookContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> Array[@storage.Record] raise @runtime.RuntimeError {
+  self.reads.find_records(entity_name, match_exp, query)
+}
+
+///|
+pub async fn AsyncCleanupHookContext::find_one(
+  self : AsyncCleanupHookContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise @runtime.RuntimeError {
+  self.reads.find_one(entity_name, match_exp, query)
+}
+
+///|
+pub async fn AsyncCleanupHookContext::find_relations(
+  self : AsyncCleanupHookContext,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise @runtime.RuntimeError {
+  self.reads.find_relations(relation_name, source_id, target_id)
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn AsyncCleanupHookContext::read_external_blob(
+  self : AsyncCleanupHookContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
 }
 
 ///|

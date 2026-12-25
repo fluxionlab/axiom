@@ -896,8 +896,6 @@ pub using @core {type RealTimeSpec}
 
 pub type RealTimeValueFn = async (@runtime.ComputationContext, Int64, @computations.ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError
 
-pub using @migration {type RecomputeExecutionOutcome}
-
 pub using @storage {type Record}
 
 pub using @core {type RecordAnalysisPlan}

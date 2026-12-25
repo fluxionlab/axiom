@@ -415,6 +415,8 @@ fn assert_executed_deletions_approved(
 ///|
 priv suberror SimulationRollbackSentinel {
   Rollback
+  /// The rebuild cannot be tried.
+  Infeasible(Error)
 }
 
 ///|
@@ -460,6 +462,7 @@ async fn simulate_cascade_deletion_scope_inner(
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
   dropped_tables~ : Map[String, Bool] = Map([]),
   propagate_faults~ : Bool = false,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[DestructiveScopeEntry]? raise MigrationError {
   let driver = controller.driver(@kernel.Cap::mint())
   let sim_diff = match approved_diff {
@@ -476,86 +479,74 @@ async fn simulate_cascade_deletion_scope_inner(
   }
 
   let audit = MigrationDeletionAudit::new(MigrationAuditMode::Simulate)
-  // The connection is kept from the first look at the catalog until the foreign keys are on again.
-  let trial : Result[Unit, Error] = @driver.with_connection_held(
-    @kernel.Cap::mint(),
+  let trial : Result[Unit, Error] = with_table_evolutions_tx(
     driver,
-    async fn(held) {
-      let run = async fn() -> Result[Unit, Error] {
-        @driver.with_transaction(
-          @kernel.Cap::mint(),
-          held,
-          isolation=@driver.IsolationLevel::Serializable,
-          async fn(tx) -> Result[Unit, Error] {
-            // The transaction's clock reading for the rows the rebuild inserts.
-            let tx_now_ms = controller.now_ms()
-            let pre_catalog = introspect_database_catalog_in_tx(tx)
-            apply_pre_recompute_ddl_in_tx(
-              controller.storage(@kernel.Cap::mint()),
-              tx,
-              schema_plan,
-              pre_catalog,
-            )
-            apply_table_evolutions_in_tx(
-              controller.storage(@kernel.Cap::mint()),
-              tx,
-              previous_manifest,
-              schema_plan,
-              pre_catalog,
-              effective_dropped,
-            )
-            apply_pre_recompute_constraint_cleanup_in_tx(
-              tx,
-              schema_plan,
-              dropped_tables=effective_dropped,
-            )
-            let initial_events : Array[@storage.RecordMutationEvent] = []
-            backfill_new_fact_property_defaults_in_tx(
-              controller,
-              tx,
-              schema_plan.fact_property_backfills,
-              handlers,
-              initial_events,
-            )
-            let filtered_events = recompute_filtered_memberships_in_tx(
-              controller, tx, previous_manifest, next_manifest,
-            )
-            for fe in filtered_events {
-              initial_events.push(fe)
-            }
-            let _ = run_migration_recomputations_in_tx(
-              controller,
-              tx,
-              tx_now_ms,
-              previous_manifest,
-              next_manifest,
-              sim_diff,
-              rebuild_plan,
-              handlers,
-              initial_events,
-              audit=Some(audit),
-            )
-            raise SimulationRollbackSentinel::Rollback
-          },
-        ) catch {
-          SimulationRollbackSentinel::Rollback => Ok(())
-          err => Err(err)
-        }
-      }
-      if held.dialect() == @driver.Dialect::Sqlite &&
-        !collect_evolution_tables_for_dialect(
-          held.dialect(),
+    previous_manifest,
+    schema_plan,
+    effective_dropped,
+    async fn(tx) -> Result[Unit, Error] {
+      try {
+        // The transaction's clock reading for the rows the rebuild inserts.
+        let tx_now_ms = controller.now_ms()
+        let pre_catalog = introspect_database_catalog_in_tx(tx)
+        apply_pre_recompute_ddl_in_tx(
+          controller.storage(@kernel.Cap::mint()),
+          tx,
+          schema_plan,
+          pre_catalog,
+        )
+        apply_table_evolutions_in_tx(
+          controller.storage(@kernel.Cap::mint()),
+          tx,
           previous_manifest,
           schema_plan,
-          introspect_database_catalog(held),
+          pre_catalog,
           effective_dropped,
-        ).is_empty() {
-        with_foreign_keys_off(held, run)
-      } else {
-        run()
+          // How exactly numbers are kept is asked before and after the trial.
+          (_, _) => true,
+        )
+        drop_relation_indexes_in_tx(tx, schema_plan.relation_index_changes)
+        apply_pre_recompute_constraint_cleanup_in_tx(
+          tx,
+          schema_plan,
+          dropped_tables=effective_dropped,
+        )
+        backfill_new_fact_property_defaults_in_tx(
+          controller,
+          tx,
+          schema_plan.fact_property_backfills,
+          handlers,
+        )
+        let _ = run_migration_recomputations_in_tx(
+          controller,
+          tx,
+          tx_now_ms,
+          previous_manifest,
+          next_manifest,
+          sim_diff,
+          rebuild_plan,
+          handlers,
+          audit=Some(audit),
+        )
+      } catch {
+        err => raise SimulationRollbackSentinel::Infeasible(err)
       }
+      // What the rows come to is known now. That the database does not take them is
+      // told before the migration begins.
+      if approved_diff is Some(approved) {
+        let _ = settle_schema_in_tx(
+          controller.storage(@kernel.Cap::mint()),
+          tx,
+          previous_manifest,
+          approved,
+          ignore_unsupported_index_methods~,
+        )
+      }
+      raise SimulationRollbackSentinel::Rollback
     },
   ) catch {
+    SimulationRollbackSentinel::Rollback => Ok(())
+    SimulationRollbackSentinel::Infeasible(err) => Err(err)
     err => raise normalize_migration_error(err, "simulation")
   }
   if trial is Err(err) {
@@ -698,6 +689,7 @@ async fn get_cascade_aware_deletion_scope(
   provisional_decisions~ : Array[MigrationDecision] = [],
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
   dropped_tables~ : Map[String, Bool] = Map([]),
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> CascadeDeletionScopeResult raise MigrationError {
   let comp_by_id : Map[String, ComputationManifest] = Map([])
   for c in next_manifest.computations {
@@ -753,6 +745,7 @@ async fn get_cascade_aware_deletion_scope(
       handlers~,
       dropped_tables~,
       propagate_faults=true,
+      ignore_unsupported_index_methods~,
     ) {
     Some(entries) => { entries, exact: true, }
     None => {

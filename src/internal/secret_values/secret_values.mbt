@@ -12,7 +12,7 @@ priv enum Stands {
   /// With no letter, digit or underscore next to it. For what is so short that it is part of
   /// words that have nothing to do with it: a 5 is not in HTTP_500.
   AsWord
-  /// As `AsWord`, with any white space in it: `Debug` writes the bytes of a value one by one, on
+  /// As `AsWord`, with any white space between its items, each of which is a word: `Debug` writes the bytes of a value one by one, on
   /// lines of their own where they are many.
   AsList
 }
@@ -22,7 +22,18 @@ priv enum Given {
   Value(@driver.SqlValue)
   InJson(Json)
   Listed(String)
+  /// What is kept elsewhere under one of these names. It is a secret if one of them is.
+  Elsewhere(Array[String], Bytes)
 }
+
+///|
+/// Of a longer content that is kept elsewhere only the whole of its text is looked for, and not what
+/// is in it if it is JSON, nor its bytes as numbers: that takes seconds for some megabytes.
+const LONGEST_CONTENT_IN_EVERY_FORM : Int32 = 65536
+
+///|
+/// No column holds a decimal with more digits.
+const LONGEST_DECIMAL : Int32 = 1024
 
 ///|
 /// The values of secret columns and secret payload items that an operation has come across, to be
@@ -31,8 +42,22 @@ priv enum Given {
 struct SecretValues {
   given : Array[Given]
   /// The forms of what is given, made when they are first asked for.
-  mut forms : Map[String, Stands]?
+  mut forms : Forms?
 }
+
+///|
+priv struct Forms {
+  texts : Map[String, Stands]
+  numbers : Numbers
+  /// Whether there is one that is `AsList`.
+  mut lists : Bool
+  /// How many units are looked through at once, halved (`Forms::find`).
+  half_piece : Int32
+  steps : Steps
+}
+
+///|
+const HALF_PIECE : Int32 = 262144
 
 ///|
 pub fn SecretValues::new() -> SecretValues {
@@ -66,6 +91,17 @@ pub fn SecretValues::add_json(self : SecretValues, value : Json) -> Unit {
 }
 
 ///|
+/// Adds `content`, which is kept elsewhere, for when a value given before or after this is or has in
+/// it one of `names`, by which it is found there.
+pub fn SecretValues::add_kept_elsewhere(
+  self : SecretValues,
+  names : Array[String],
+  content : Bytes,
+) -> Unit {
+  self.give(Elsewhere(names, content))
+}
+
+///|
 pub fn SecretValues::append(self : SecretValues, other : SecretValues) -> Unit {
   if !other.given.is_empty() {
     self.given.append(other.given.copy())
@@ -90,54 +126,51 @@ pub fn SecretValues::is_empty(self : SecretValues) -> Bool {
 }
 
 ///|
-fn note(forms : Map[String, Stands], text : String, stands : Stands) -> Unit {
+fn Forms::note(self : Forms, text : String, stands : Stands) -> Unit {
   if text.is_empty() {
     return
   }
-  let stands = match (forms.get(text), stands) {
+  let stands = match (self.texts.get(text), stands) {
     (Some(Anywhere), _) | (_, Anywhere) => Anywhere
     (Some(AsNumber), _) | (_, AsNumber) => AsNumber
     (_, AsList) => AsList
     _ => AsWord
   }
-  forms.set(text, stands)
+  if stands is AsList {
+    self.lists = true
+  }
+  self.texts.set(text, stands)
 }
 
 ///|
 /// `text`, also as JSON and `Debug` write it, and as an error has it once the halves of surrogate
 /// pairs are replaced in it.
-fn note_text(
-  forms : Map[String, Stands],
-  text : String,
-  stands : Stands,
-) -> Unit {
+fn note_text(forms : Forms, text : String, stands : Stands) -> Unit {
   let quoted = @text.json_text(Json::string(text))
   let escaped = quoted.unsafe_substring(start=1, end=quoted.length() - 1)
   for form in [text, escaped] {
-    note(forms, form, stands)
-    note(forms, @text.without_half_pairs(form), stands)
+    forms.note(form, stands)
+    forms.note(@text.without_half_pairs(form), stands)
   }
 }
 
 ///|
 /// A number without its sign.
-fn note_number(forms : Map[String, Stands], text : String) -> Unit {
+fn note_number(forms : Forms, text : String) -> Unit {
   let text = if text.has_prefix("-") {
     text.unsafe_substring(start=1, end=text.length())
   } else {
     text
   }
   let digits = text.iter().filter(c => c is ('0'..<='9')).count()
-  note(forms, text, if digits < 4 { AsWord } else { AsNumber })
+  forms.note(text, stands_of(digits.to_int64()))
+  forms.numbers.note(text)
 }
 
 ///|
 /// A decimal number as it is written, and as `Debug` writes it, which is without its point. Both also
 /// without the zeros at its end.
-fn note_decimal(
-  forms : Map[String, Stands],
-  number : @core.DecimalValue,
-) -> Unit {
+fn note_decimal(forms : Forms, number : @core.DecimalValue) -> Unit {
   for number in [number, number.normalize()] {
     note_number(forms, number.to_string())
     note_number(forms, number.unscaled.to_string())
@@ -145,7 +178,7 @@ fn note_decimal(
 }
 
 ///|
-fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
+fn note_json(forms : Forms, value : Json) -> Unit {
   let left = [value]
   while left.pop() is Some(value) {
     match value {
@@ -165,13 +198,16 @@ fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
             _ => ()
           }
         }
-        // Decimals are texts in JSON.
-        note_decimal(forms, @core.DecimalValue::from_string(text)) catch {
-          _ => ()
+        // Decimals are texts in JSON. To read one takes the square of its length.
+        if text.length() <= LONGEST_DECIMAL {
+          note_decimal(forms, @core.DecimalValue::from_string(text)) catch {
+            _ => ()
+          }
         }
       }
       Number(number, repr~) => {
         note_number(forms, @text.number_text(number, repr))
+        forms.numbers.note_double(number)
         if repr is Some(text) {
           note_number(forms, text)
         }
@@ -187,7 +223,7 @@ fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
 }
 
 ///|
-fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
+fn note_value(forms : Forms, value : @driver.SqlValue) -> Unit {
   match value {
     Null | Bool(_) => ()
     Text(text) => {
@@ -202,7 +238,10 @@ fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
     }
     Int(number) => note_number(forms, number.to_string())
     Decimal(number) => note_decimal(forms, number)
-    Float(number) => note_number(forms, @text.number_text(number, None))
+    Float(number) => {
+      note_number(forms, @text.number_text(number, None))
+      forms.numbers.note_double(number)
+    }
     Bytes(bytes) => {
       if bytes.is_empty() {
         return
@@ -212,11 +251,10 @@ fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
         hex.write_string(byte.to_hex())
       }
       let hex = hex.to_string()
-      note(forms, hex.to_lower(), Anywhere)
-      note(forms, hex.to_upper(), Anywhere)
-      note(forms, bytes.to_string(), Anywhere)
-      note(
-        forms,
+      forms.note(hex.to_lower(), Anywhere)
+      forms.note(hex.to_upper(), Anywhere)
+      forms.note(bytes.to_string(), Anywhere)
+      forms.note(
         bytes.iter().map(byte => "0x" + byte.to_hex().to_lower()).join(","),
         AsList,
       )
@@ -227,53 +265,73 @@ fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
 }
 
 ///|
-fn SecretValues::forms(self : SecretValues) -> Map[String, Stands] {
+fn note_content(forms : Forms, content : Bytes) -> Unit {
+  let whole = content.length() <= LONGEST_CONTENT_IN_EVERY_FORM
+  if whole {
+    note_value(forms, Bytes(content))
+  }
+  let text = @utf8.decode(content) catch { _ => return }
+  if whole {
+    note_value(forms, Text(text))
+  } else {
+    note_text(forms, text, Anywhere)
+  }
+}
+
+///|
+fn SecretValues::forms(self : SecretValues) -> Forms {
   if self.forms is Some(forms) {
     return forms
   }
-  let forms : Map[String, Stands] = Map([])
+  let steps : Steps = { taken: 0.0, nodes: 0.0, }
+  let forms : Forms = {
+    texts: Map([]),
+    numbers: Numbers::new(steps),
+    lists: false,
+    half_piece: HALF_PIECE,
+    steps,
+  }
   for given in self.given {
     match given {
       Value(value) => note_value(forms, value)
       InJson(value) => note_json(forms, value)
       Listed(text) => note_text(forms, text, Anywhere)
+      Elsewhere(_) => ()
     }
   }
+  let contents = self.given.filter_map(given => {
+    match given {
+      Elsewhere(names, content) if names.any(name => forms.texts.contains(name)) =>
+        Some(content)
+      _ => None
+    }
+  })
+  for content in contents {
+    note_content(forms, content)
+  }
+  forms.numbers.sort()
   self.forms = Some(forms)
   forms
 }
 
 ///|
-fn is_digit(unit : UInt16) -> Bool {
+fn is_digit(unit : Int32) -> Bool {
   unit is ('0'..<='9')
 }
 
 ///|
-fn is_of_word(unit : UInt16) -> Bool {
+fn is_of_word(unit : Int32) -> Bool {
   unit is ('0'..<='9' | 'a'..<='z' | 'A'..<='Z' | '_')
 }
 
 ///|
-/// Where `secret` ends in `text`, if it starts at `start`.
-fn Stands::end_of(
-  self : Stands,
-  secret : String,
-  text : String,
-  start : Int32,
-) -> Int32? {
-  let mut at = start
-  for unit in secret.code_units() {
-    if self is AsList {
-      while at < text.length() && text.code_unit_at(at) is (' ' | '\n') {
-        at += 1
-      }
-    }
-    if at == text.length() || text.code_unit_at(at) != unit {
-      return None
-    }
-    at += 1
+/// Whether it is part of something else next to `unit`.
+fn Stands::joins(self : Stands, unit : Int32) -> Bool {
+  match self {
+    Anywhere => false
+    AsNumber => is_digit(unit)
+    AsWord | AsList => is_of_word(unit)
   }
-  Some(at)
 }
 
 ///|
@@ -284,35 +342,119 @@ fn Stands::holds(
   start : Int32,
   end : Int32,
 ) -> Bool {
-  let joins = match self {
-    Anywhere => return true
-    AsNumber => is_digit
-    AsWord | AsList => is_of_word
-  }
-  !(start > 0 && joins(text.code_unit_at(start - 1))) &&
-  !(end < text.length() && joins(text.code_unit_at(end)))
+  !(start > 0 && self.joins(text.code_unit_at(start - 1).to_int())) &&
+  !(end < text.length() && self.joins(text.code_unit_at(end).to_int()))
 }
 
 ///|
 /// `text` without the secrets. Where some of them overlap, one placeholder stands for all, so that
 /// no end of one is left. A placeholder is not looked through again.
 pub fn SecretValues::redact(self : SecretValues, text : String) -> String {
-  if text.is_empty() || self.given.is_empty() {
-    return text
+  self.redact_all([text])[0]
+}
+
+///|
+/// Each of `texts` without the secrets, in about the time that is taken for one that is as long as
+/// all of them.
+fn SecretValues::redact_all(
+  self : SecretValues,
+  texts : Array[String],
+) -> Array[String] {
+  if self.given.is_empty() || texts.iter().all(text => text.is_empty()) {
+    return texts
   }
-  let found : Array[(Int32, Int32)] = []
-  for secret, stands in self.forms() {
-    let first = secret.code_unit_at(0)
-    for start in 0..<=(text.length() - secret.length()) {
-      if text.code_unit_at(start) != first {
-        continue
-      }
-      if stands.end_of(secret, text, start) is Some(end) &&
-        stands.holds(text, start, end) {
-        found.push((start, end))
+  let forms = self.forms()
+  let found : Array[Array[(Int32, Int32)]] = texts.map(text => {
+    let found = []
+    forms.numbers.find(text, found)
+    found
+  })
+  let units = units_of(texts)
+  // Where in `units` each text begins.
+  let begins = []
+  let mut begin = 0
+  for text in texts {
+    begins.push(begin)
+    begin += text.length() + 1
+  }
+  let tell = (start : Int32, end : Int32) => {
+    let mut text = 0
+    let mut after = texts.length()
+    while after - text > 1 {
+      let middle = text + (after - text) / 2
+      if begins[middle] <= start {
+        text = middle
+      } else {
+        after = middle
       }
     }
+    found[text].push((start - begins[text], end - begins[text]))
   }
+  forms.find(units, lists=false, tell)
+  if forms.lists {
+    let (units, places) = without_spaces(units)
+    forms.find(units, lists=true, (start, end) => {
+      tell(places[start], places[end - 1] + 1)
+    })
+  }
+  texts.mapi((i, text) => without(text, found[i]))
+}
+
+///|
+/// Finds in `units` the secrets that are lists, or all the others.
+///
+/// It takes some hundred bytes for each unit to be looked through, so that a long text is taken in
+/// pieces, each of which has the second half of the one before it. A secret that is no longer than
+/// half a piece is found in the piece in whose second half it ends. There all of it is, and the unit
+/// before it. The few that are longer are looked for one by one.
+fn Forms::find(
+  self : Forms,
+  units : Array[Int32],
+  lists~ : Bool,
+  tell : (Int32, Int32) -> Unit,
+) -> Unit {
+  let half = self.half_piece
+  let long : Map[String, Stands] = Map([])
+  let mut from = 0
+  while true {
+    let to = if units.length() - from <= 2 * half {
+      units.length()
+    } else {
+      from + 2 * half
+    }
+    let one_piece = from == 0 && to == units.length()
+    // With the unit after it, which says whether a secret may end there.
+    let after = if to < units.length() { to + 1 } else { to }
+    let search = Search::new(units[from:after].to_owned(), self.steps)
+    for secret, stands in self.texts {
+      if (stands is AsList) != lists || secret.length() > units.length() {
+        continue
+      }
+      if one_piece || secret.length() <= half {
+        search.note(secret, stands)
+      } else if !long.contains(secret) && search.begins(secret, half) {
+        long[secret] = stands
+      }
+    }
+    let told = if from == 0 { 0 } else { from + half }
+    search.each((start, end) => {
+      if from + end > told && from + end <= to {
+        tell(from + start, from + end)
+      }
+    })
+    if to == units.length() {
+      break
+    }
+    from += half
+  }
+  for secret, stands in long {
+    find_long(units, secret, stands, self.steps, tell)
+  }
+}
+
+///|
+/// `text` with a placeholder for what stands at the places `found`.
+fn without(text : String, found : Array[(Int32, Int32)]) -> String {
   if found.is_empty() {
     return text
   }
@@ -344,6 +486,20 @@ pub fn SecretValues::redact(self : SecretValues, text : String) -> String {
 }
 
 ///|
+/// How much has been done to find the secrets given until now, for tests that it does not grow
+/// faster than the texts do.
+pub fn SecretValues::steps(self : SecretValues) -> Int64 {
+  self.forms().steps.taken.to_int64()
+}
+
+///|
+/// How much has been kept in the meantime, for tests that it grows with what is looked through and
+/// not with the secrets.
+pub fn SecretValues::nodes(self : SecretValues) -> Int64 {
+  self.forms().steps.nodes.to_int64()
+}
+
+///|
 /// Whether the JSON number is one of the secrets. A number of few digits is not told from any other
 /// that happens to be the same.
 pub fn SecretValues::is_number(
@@ -360,5 +516,7 @@ pub fn SecretValues::is_number(
   } else {
     text
   }
-  self.forms().get(text) is Some(AsNumber | Anywhere)
+  let forms = self.forms()
+  forms.texts.get(text) is Some(AsNumber | Anywhere) ||
+  forms.numbers.get(text) is Some(AsNumber)
 }

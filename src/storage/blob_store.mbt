@@ -513,7 +513,23 @@ pub async fn ERStorage::read_external_blob(
   driver : &@driver.DatabaseDriver,
   descriptor : ExternalBlobDescriptor,
 ) -> Bytes raise ExternalBlobReadError {
-  let bytes = self.kept_external_blob(driver, descriptor.uri)
+  self.read_external_blob_by(
+    @kernel.Cap::mint(),
+    (sql, params) => driver.query(sql, params),
+    descriptor,
+  )
+}
+
+///|
+/// What `read_external_blob` reads, where `query` asks the database. One that asks through an open
+/// transaction finds what that has written too. It is over before the external store is asked.
+pub async fn ERStorage::read_external_blob_by(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  descriptor : ExternalBlobDescriptor,
+) -> Bytes raise ExternalBlobReadError {
+  let bytes = self.kept_external_blob(query, descriptor.uri)
   if descriptor.digest_unless_of(bytes) is Some(actual_sha256) {
     raise ExternalBlobReadError::ContentMismatch(
       descriptor~,
@@ -529,14 +545,14 @@ pub async fn ERStorage::read_external_blob(
 /// even if the external store still has it.
 async fn ERStorage::kept_external_blob(
   self : ERStorage,
-  driver : &@driver.DatabaseDriver,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   uri : String,
 ) -> Bytes raise ExternalBlobReadError {
   guard self.blob_store is Some(store) else {
     raise ExternalBlobReadError::NotFound(uri~)
   }
   let mut busy : StorageError? = None
-  let noted = self.noted_external_blob(driver, uri) catch {
+  let noted = self.noted_external_blob(query, uri) catch {
     // SQLite in a transaction. A row that is there refers to it, so it is not being deleted.
     Driver(ConnectionBusy(_)) as err => {
       busy = Some(err)

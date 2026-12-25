@@ -4442,6 +4442,9 @@ fn manifest_text_to_save(
 
 ///|
 /// Persists `manifest` under key `"current"` in `_MigrationManifest_` (creating the table if absent).
+///
+/// Raises `MigrationError::UnfinishedMigration`, and writes nothing, while a
+/// migration has not finished: what it has done is not known to be of `manifest`.
 pub async fn save_migration_manifest(
   driver : &@driver.DatabaseDriver,
   manifest : MigrationManifest,
@@ -4451,16 +4454,57 @@ pub async fn save_migration_manifest(
   // manifest, whose hash is stored next to the content.
   let json_str = manifest_text_to_save(manifest)
   ensure_migration_manifest_table(driver)
-  let sql = compile_manifest_upsert_sql(driver.dialect())
-  let _ = driver.execute(sql, [
-    @driver.SqlValue::Text(migration_manifest_current_key),
-    @driver.SqlValue::Text(manifest.model_hash),
-    @driver.SqlValue::Text(manifest.generator_version),
-    @driver.SqlValue::Text(json_str),
-    @driver.SqlValue::Int(updated_at),
-  ]) catch {
+  with_migration_tx(driver, ReadCommitted, "manifest", async fn(tx) -> Unit {
+    refuse_manifest_beside_unfinished_run_in_tx(tx)
+    write_manifest_row_in_tx(tx, manifest, json_str, updated_at)
+  })
+}
+
+///|
+async fn refuse_manifest_beside_unfinished_run(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise MigrationError {
+  with_migration_tx(driver, ReadCommitted, "manifest", async fn(tx) -> Unit {
+    refuse_manifest_beside_unfinished_run_in_tx(tx)
+  })
+}
+
+///|
+/// Only the migration itself writes a manifest while it has not finished.
+async fn refuse_manifest_beside_unfinished_run_in_tx(
+  tx : &@driver.TransactionConn,
+) -> Unit raise MigrationError {
+  let run = @unfinished_run.lock_run_before_manifest(tx) catch {
     err => raise MigrationError::Driver(err)
   }
+  if run is Some(run) {
+    raise unfinished_before_manifest(run)
+  }
+}
+
+///|
+fn unfinished_before_manifest(
+  run : @unfinished_run.LockedRun,
+) -> MigrationError {
+  let found = run.changed()
+  if found.superseded || found.manifest_gone is Some(_) {
+    return changed_by_run_error(
+      found, "Cannot write down which model the database has",
+    )
+  }
+  let changed = found.changed
+  let what_then = if changed.is_empty() {
+    "Run it again to finish it, or discard it with `discard_unfinished_migration_run`, first"
+  } else {
+    "It has already changed \{changed.join("; ")}, so it cannot be discarded: run it again to finish it first"
+  }
+  UnfinishedMigration(
+    migration_id=run.id,
+    target_model_hash=run.target_model_hash,
+    phase=run.phase,
+    changed~,
+    message="Cannot write down which model the database has: the migration '\{run.id}' to the model '\{run.target_model_hash}' (phase \{run.phase}, status \{run.status}) has not finished. \{what_then}.",
+  )
 }
 
 ///|
@@ -4471,8 +4515,18 @@ async fn save_migration_manifest_in_tx(
   updated_at : Int64,
 ) -> Unit raise MigrationError {
   ensure_migration_manifest_table_in_tx(tx)
-  let sql = compile_manifest_upsert_sql(tx.dialect())
   let json_str = manifest_text_to_save(manifest)
+  write_manifest_row_in_tx(tx, manifest, json_str, updated_at)
+}
+
+///|
+async fn write_manifest_row_in_tx(
+  tx : &@driver.TransactionConn,
+  manifest : MigrationManifest,
+  json_str : String,
+  updated_at : Int64,
+) -> Unit raise MigrationError {
+  let sql = compile_manifest_upsert_sql(tx.dialect())
   let _ = tx.execute(sql, [
     @driver.SqlValue::Text(migration_manifest_current_key),
     @driver.SqlValue::Text(manifest.model_hash),

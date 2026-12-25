@@ -25,6 +25,9 @@ fn stored_migration_failure(
     InvalidPersistedState(..) => named("InvalidPersistedState")
     FaultInjected(..) => named("FaultInjected")
     MigrationRunConflict(..) => named("MigrationRunConflict")
+    UnfinishedMigration(..) => named("UnfinishedMigration")
+    DuplicateRelationLinks(..) => named("DuplicateRelationLinks")
+    RowsAgainstSchema(..) => named("RowsAgainstSchema")
     MigrationLockBusy(..) => named("MigrationLockBusy")
     ManifestCorrupted(..) => named("ManifestCorrupted")
   }

@@ -74,7 +74,12 @@ pub(all) struct AsyncCleanupHookContext {
   computation_id : String
   task_table_name : String
   deleted_tasks : Array[AsyncTaskRecord]
+  // private fields
 }
+pub async fn AsyncCleanupHookContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise @runtime.RuntimeError
+pub async fn AsyncCleanupHookContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise @runtime.RuntimeError
+pub async fn AsyncCleanupHookContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
+pub async fn AsyncCleanupHookContext::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AsyncCleanupTableReport {

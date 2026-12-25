@@ -109,6 +109,7 @@ pub(all) struct MigrationSchemaPlan {
   text_collations : Array[TextCollationOp]
   column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
+  relation_index_changes : Array[RelationIndexChange]
   blocking_changes : Array[StorageBlockingChange]
   fact_property_backfills : Array[FactPropertyBackfillPlan]
 }
@@ -2047,6 +2048,10 @@ fn plan_migration_schema(
     }
   })
 
+  let relation_index_changes = plan_relation_index_changes(
+    next_storage, previous_manifest, catalog,
+  )
+
   // 3. Safe lossless column promotions & storage blocking changes
   let column_promotions = collect_column_promotions(
     previous_manifest, next_manifest,
@@ -2145,6 +2150,7 @@ fn plan_migration_schema(
     text_collations: plan_text_collations(next_storage, catalog),
     column_promotions,
     constraint_changes,
+    relation_index_changes,
     blocking_changes,
     fact_property_backfills,
   }
@@ -2169,8 +2175,14 @@ fn classify_migration_compatibility(
   decisions : Array[MigrationDecision]?,
   fact_property_backfills : Array[FactPropertyBackfillPlan],
   column_promotions~ : Array[ColumnPromotionOp] = [],
+  relation_index_changes~ : Array[RelationIndexChange] = [],
 ) -> MigrationCompatibility {
   let reasons : Array[String] = []
+  for change in relation_index_changes {
+    if change.index.unique {
+      reasons.push("relation \"\{change.record_name}\": \{change.reason()}")
+    }
+  }
   for v in find_model_superset_violations(previous_manifest, next_manifest) {
     reasons.push(v.reason)
   }
@@ -2431,8 +2443,11 @@ fn classify_migration_compatibility(
       Some(old_idx) =>
         if old_idx.columns != idx.columns ||
           old_idx.unique != idx.unique ||
-          old_idx.where_clause_json != idx.where_clause_json ||
-          old_idx.index_method_json != idx.index_method_json {
+          !is_same_json(old_idx.where_clause_json, idx.where_clause_json) ||
+          !is_same_json(
+            Some(old_idx.index_method_json),
+            Some(idx.index_method_json),
+          ) {
           reasons.push(
             "secondary index changed on existing table \"" +
             idx.table_name +
@@ -2693,7 +2708,10 @@ fn diff_property_lists(
           ),
         )
       Some(old_p) =>
-        if old_p != p {
+        if !is_same_json(
+            Some(property_manifest_to_json(old_p)),
+            Some(property_manifest_to_json(p)),
+          ) {
           let diffs : Array[String] = []
           if old_p.kind_tag != p.kind_tag ||
             old_p.scalar_type != p.scalar_type ||
@@ -2704,7 +2722,7 @@ fn diff_property_lists(
             old_p.postgres_type != p.postgres_type {
             diffs.push("dialect field type")
           }
-          if old_p.custom_args != p.custom_args {
+          if !is_same_json(old_p.custom_args, p.custom_args) {
             diffs.push("args")
           }
           if old_p.collection != p.collection {
@@ -2713,7 +2731,7 @@ fn diff_property_lists(
           if old_p.nullable != p.nullable {
             diffs.push("nullable")
           }
-          if old_p.default_value_json != p.default_value_json {
+          if !is_same_json(old_p.default_value_json, p.default_value_json) {
             diffs.push("default_value")
           }
           if old_p.backfill_generator != p.backfill_generator {
@@ -2722,7 +2740,7 @@ fn diff_property_lists(
           if old_p.computed != p.computed {
             diffs.push("computed")
           }
-          if old_p.sensitivity_json != p.sensitivity_json {
+          if !is_same_json(old_p.sensitivity_json, p.sensitivity_json) {
             diffs.push("sensitivity")
           }
           if old_p.external_blob != p.external_blob {
@@ -2787,20 +2805,20 @@ fn build_migration_diff_pure(
       }
       Some(old_e) => {
         if old_e.is_derived != e.is_derived ||
-          old_e.identity_json != e.identity_json ||
-          old_e.retention_json != e.retention_json ||
-          old_e.merged_json != e.merged_json {
+          !is_same_json(old_e.identity_json, e.identity_json) ||
+          !is_same_json(old_e.retention_json, e.retention_json) ||
+          !is_same_json(old_e.merged_json, e.merged_json) {
           let parts : Array[String] = []
           if old_e.is_derived != e.is_derived {
             parts.push("derived authority")
           }
-          if old_e.identity_json != e.identity_json {
+          if !is_same_json(old_e.identity_json, e.identity_json) {
             parts.push("application identity")
           }
-          if old_e.retention_json != e.retention_json {
+          if !is_same_json(old_e.retention_json, e.retention_json) {
             parts.push("retention")
           }
-          if old_e.merged_json != e.merged_json {
+          if !is_same_json(old_e.merged_json, e.merged_json) {
             parts.push("merged inputs")
           }
           changes.push(
@@ -2812,7 +2830,8 @@ fn build_migration_diff_pure(
             ),
           )
         }
-        if old_e.filtered_json != e.filtered_json && e.filtered_json is Some(_) {
+        if !is_same_json(old_e.filtered_json, e.filtered_json) &&
+          e.filtered_json is Some(_) {
           changes.push(
             MigrationChange::FilteredPredicate(
               id="filtered-predicate:" + e.name,
@@ -2875,8 +2894,8 @@ fn build_migration_diff_pure(
           old_r.is_symmetric != r.is_symmetric ||
           old_r.is_target_reliance != r.is_target_reliance ||
           old_r.is_derived != r.is_derived ||
-          old_r.layout_json != r.layout_json ||
-          old_r.merged_json != r.merged_json {
+          !is_same_json(old_r.layout_json, r.layout_json) ||
+          !is_same_json(old_r.merged_json, r.merged_json) {
           changes.push(
             MigrationChange::Relation(
               id="relation:" + r.name,
@@ -2886,7 +2905,8 @@ fn build_migration_diff_pure(
             ),
           )
         }
-        if old_r.filtered_json != r.filtered_json && r.filtered_json is Some(_) {
+        if !is_same_json(old_r.filtered_json, r.filtered_json) &&
+          r.filtered_json is Some(_) {
           changes.push(
             MigrationChange::FilteredPredicate(
               id="filtered-predicate:" + r.name,
@@ -2939,7 +2959,10 @@ fn build_migration_diff_pure(
           ),
         )
       Some(old_d) =>
-        if old_d != d {
+        if !is_same_json(
+            Some(dictionary_manifest_to_json(old_d)),
+            Some(dictionary_manifest_to_json(d)),
+          ) {
           changes.push(
             MigrationChange::Dictionary(
               id="global:" + d.name,
@@ -3233,6 +3256,17 @@ fn build_migration_diff_pure(
     )
   }
 
+  for change in schema_plan.relation_index_changes {
+    changes.push(
+      MigrationChange::Storage(
+        id=change.index.name,
+        change_type=change.change_type,
+        data_context="relation:" + change.record_name,
+        reason=change.reason(),
+      ),
+    )
+  }
+
   // 6. Managed constraint changes & removal approval requirements
   for cc in schema_plan.constraint_changes {
     let dc = "constraint:" +
@@ -3318,8 +3352,11 @@ fn build_migration_diff_pure(
       Some(old_mi) =>
         if old_mi.columns != mi.columns ||
           old_mi.unique != mi.unique ||
-          old_mi.where_clause_json != mi.where_clause_json ||
-          old_mi.index_method_json != mi.index_method_json {
+          !is_same_json(old_mi.where_clause_json, mi.where_clause_json) ||
+          !is_same_json(
+            Some(old_mi.index_method_json),
+            Some(mi.index_method_json),
+          ) {
           changes.push(
             MigrationChange::Storage(
               id=dc,
@@ -3528,6 +3565,7 @@ fn build_migration_diff_pure(
     schema_plan.constraint_changes,
     schema_plan.fact_property_backfills,
     column_promotions=schema_plan.column_promotions,
+    relation_index_changes=schema_plan.relation_index_changes,
   )
 }
 
@@ -3542,6 +3580,7 @@ fn finalize_diff_structure(
   constraint_changes : Array[MigrationConstraintChange],
   fact_property_backfills : Array[FactPropertyBackfillPlan],
   column_promotions~ : Array[ColumnPromotionOp] = [],
+  relation_index_changes~ : Array[RelationIndexChange] = [],
 ) -> MigrationDiff {
   // Deduplicate & sort changes deterministically by canonical key
   let change_map : Map[String, MigrationChange] = Map([])
@@ -3630,6 +3669,7 @@ fn finalize_diff_structure(
     None,
     fact_property_backfills,
     column_promotions~,
+    relation_index_changes~,
   )
 
   let draft : MigrationDiff = {
@@ -3954,7 +3994,7 @@ fn build_affected_rebuild_plan_from_seeds(
           let _ = dirty.add_channel("lifecycle:" + e.name)
         }
         Some(prev_e) =>
-          if prev_e.filtered_json != e.filtered_json {
+          if !is_same_json(prev_e.filtered_json, e.filtered_json) {
             let _ = dirty.add_channel("lifecycle:" + e.name)
           }
       }
@@ -3965,7 +4005,7 @@ fn build_affected_rebuild_plan_from_seeds(
           let _ = dirty.add_channel("lifecycle:" + e.name)
         }
         Some(prev_e) =>
-          if prev_e.merged_json != e.merged_json {
+          if !is_same_json(prev_e.merged_json, e.merged_json) {
             let _ = dirty.add_channel("lifecycle:" + e.name)
           }
       }
@@ -3982,7 +4022,7 @@ fn build_affected_rebuild_plan_from_seeds(
           let _ = dirty.add_channel("lifecycle:" + r.name)
         }
         Some(prev_r) =>
-          if prev_r.filtered_json != r.filtered_json {
+          if !is_same_json(prev_r.filtered_json, r.filtered_json) {
             let _ = dirty.add_channel("lifecycle:" + r.name)
           }
       }
@@ -3993,9 +4033,33 @@ fn build_affected_rebuild_plan_from_seeds(
           let _ = dirty.add_channel("lifecycle:" + r.name)
         }
         Some(prev_r) =>
-          if prev_r.merged_json != r.merged_json {
+          if !is_same_json(prev_r.merged_json, r.merged_json) {
             let _ = dirty.add_channel("lifecycle:" + r.name)
           }
+      }
+    }
+  }
+
+  // A dictionary gives its default as long as nothing is stored: with another default it may give
+  // another value. Whether something is stored is not known here. One that is computed holds its
+  // default where there was no row to compute from, so it is computed again.
+  let of_another_default : Map[String, Bool] = Map([])
+  for d in next_manifest.dictionaries {
+    let before = previous_manifest.dictionaries
+      .iter()
+      .find_first(p => p.name == d.name && p.computed == d.computed)
+    let is_same = match before {
+      Some(before) =>
+        is_same_json(before.default_value_json, d.default_value_json) &&
+        (d.default_value_json is None || before.scalar_type == d.scalar_type)
+      // A computation that is new is a change of its own.
+      None => d.computed || d.default_value_json is None
+    }
+    if !is_same {
+      if d.computed {
+        of_another_default["global:" + d.name] = true
+      } else {
+        let _ = dirty.add_channel("dict:" + d.name)
       }
     }
   }
@@ -4026,6 +4090,12 @@ fn build_affected_rebuild_plan_from_seeds(
         ) {
         let _ = graph.seed_computation_output(c, dirty, include_deleting=true)
       }
+    }
+    if of_another_default.contains(c.data_context) &&
+      !output_rebuild.contains(c.id) {
+      output_rebuild.set(c.id, true)
+      state_rebuild.set(c.id, true)
+      let _ = graph.seed_computation_output(c, dirty, include_deleting=true)
     }
   }
 
@@ -4162,10 +4232,7 @@ async fn MigrationEngine::run_generate_diff(
   let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m
-    None =>
-      raise MigrationError::MigrationBaseline(
-        message="Cannot generate migration diff: database has no _MigrationManifest_ baseline. Run setup(install=true) or create_migration_baseline() first.",
-      )
+    None => refuse_without_manifest(driver, "Cannot generate migration diff")
   }
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)
@@ -4183,6 +4250,36 @@ async fn MigrationEngine::run_generate_diff(
     controller.storage(@kernel.Cap::mint()),
     catalog,
   )
+  // Which computations will write is not decided yet, nor which rows go. What is not
+  // asked for here is before the migration begins.
+  let written = written_by_rows_of(
+    controller.storage(@kernel.Cap::mint()),
+    next_manifest.computations.filter(c => c.writes_whole_rows()),
+    cascades=true,
+  )
+  require_relation_indexes_can_be_made(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    schema_plan.relation_index_changes,
+    table => written.has_links(table),
+  )
+  let broken = rows_there_against_rules(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    schema_plan,
+    Map([]),
+    columns_written_by(
+      controller.storage(@kernel.Cap::mint()),
+      next_manifest.computations,
+      schema_plan.fact_property_backfills,
+      cascades=true,
+    ),
+  )
+  if !broken.is_empty() {
+    raise rows_against_schema(broken, computed=false)
+  }
   let previous_manifest = previous_manifest.with_live_managed_indexes(
     controller.storage(@kernel.Cap::mint()),
     catalog,
@@ -4570,5 +4667,6 @@ async fn enrich_diff_with_live_db(
     schema_plan.constraint_changes,
     schema_plan.fact_property_backfills,
     column_promotions=schema_plan.column_promotions,
+    relation_index_changes=schema_plan.relation_index_changes,
   )
 }

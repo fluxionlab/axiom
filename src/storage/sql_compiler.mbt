@@ -346,7 +346,6 @@ fn ERStorage::compile_entity_indexes_sql(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[String] raise StorageError {
   let ddls : Array[String] = []
-  let qtable = self.dialect.quote_identifier(mapping.table_name)
   for mc in mapping.managed_constraints {
     if mc.object_type == ManagedConstraintObjectType::Index {
       ddls.push(
@@ -358,32 +357,8 @@ fn ERStorage::compile_entity_indexes_sql(
       )
     }
   }
-  for pair in mapping.unique_indexes {
-    let (idx_name, cols) = pair
-    let safe_name = self.schema_dialect.bounded_index_name("uq", idx_name)
-    let qcols = cols.map(fn(c) { self.dialect.quote_identifier(c) })
-    ddls.push(
-      "CREATE UNIQUE INDEX IF NOT EXISTS " +
-      self.dialect.quote_identifier(safe_name) +
-      " ON " +
-      qtable +
-      " (" +
-      qcols.join(", ") +
-      ")",
-    )
-  }
-  for pair in mapping.fk_indexes {
-    let (idx_name, col_name) = pair
-    let safe_name = self.schema_dialect.bounded_index_name("idx", idx_name)
-    ddls.push(
-      "CREATE INDEX IF NOT EXISTS " +
-      self.dialect.quote_identifier(safe_name) +
-      " ON " +
-      qtable +
-      " (" +
-      self.dialect.quote_identifier(col_name) +
-      ")",
-    )
+  for index in mapping.structural_indexes(self.schema_dialect) {
+    ddls.push(index.ddl(self.dialect))
   }
   let eff_ignore = self.ignore_unsupported_index_methods ||
     ignore_unsupported_index_methods
@@ -402,14 +377,18 @@ fn ERStorage::compile_entity_indexes_sql(
 }
 
 ///|
-fn ERStorage::compile_join_table_sql(
+/// The statement that makes the table of a relation, without its indexes. `None`:
+/// it is in a foreign key.
+pub fn ERStorage::join_table_ddl(
   self : ERStorage,
+  _cap : @kernel.Cap,
   rel : RelationMapping,
-  ignore_unsupported_index_methods~ : Bool = false,
-) -> Array[String] raise StorageError {
-  match rel.layout {
-    RelationLayout::InlineForeignKey(..) => []
-    RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
+) -> String? raise StorageError {
+  guard rel.layout is JoinTable(table_name~, source_column~, target_column~) else {
+    return None
+  }
+  Some(
+    {
       self.schema_dialect.validate_identifier_length("join table", table_name)
       let parts : Array[String] = []
       for col in rel.columns {
@@ -472,148 +451,51 @@ fn ERStorage::compile_join_table_sql(
         }
       }
       let qtable = self.dialect.quote_identifier(table_name)
-      let create_sql = "CREATE TABLE IF NOT EXISTS " +
-        qtable +
-        " (" +
-        parts.join(", ") +
-        ")"
-      let src_unique = rel.cardinality == @core.Cardinality::OneToOne ||
-        rel.cardinality == @core.Cardinality::ManyToOne
-      let tgt_unique = rel.cardinality == @core.Cardinality::OneToOne ||
-        rel.cardinality == @core.Cardinality::OneToMany
-      let src_idx_name = self.schema_dialect.bounded_index_name(
-        if src_unique {
-          "uq"
-        } else {
-          "idx"
-        },
-        (if src_unique { "uq_" } else { "idx_" }) + table_name + "_source",
+      "CREATE TABLE IF NOT EXISTS " + qtable + " (" + parts.join(", ") + ")"
+    },
+  )
+}
+
+///|
+fn ERStorage::compile_join_table_sql(
+  self : ERStorage,
+  rel : RelationMapping,
+  ignore_unsupported_index_methods~ : Bool = false,
+) -> Array[String] raise StorageError {
+  guard self.join_table_ddl(@kernel.Cap::mint(), rel) is Some(create) else {
+    return []
+  }
+  let out = [
+    create,
+    ..rel
+    .structural_indexes(self.schema_dialect)
+    .map(index => index.ddl(self.dialect)),
+  ]
+  for mc in rel.managed_constraints {
+    if mc.object_type == ManagedConstraintObjectType::Index {
+      out.push(
+        compile_managed_constraint_ddl(
+          self.schema_dialect,
+          mc,
+          rel.column_by_property,
+        ),
       )
-      let tgt_idx_name = self.schema_dialect.bounded_index_name(
-        if tgt_unique {
-          "uq"
-        } else {
-          "idx"
-        },
-        (if tgt_unique { "uq_" } else { "idx_" }) + table_name + "_target",
-      )
-      let src_cols = if src_unique && rel.has_discriminator {
-        self.dialect.quote_identifier(merged_type_column_name) +
-        ", " +
-        self.dialect.quote_identifier(source_column)
-      } else {
-        self.dialect.quote_identifier(source_column)
-      }
-      let tgt_cols = if tgt_unique && rel.has_discriminator {
-        self.dialect.quote_identifier(merged_type_column_name) +
-        ", " +
-        self.dialect.quote_identifier(target_column)
-      } else {
-        self.dialect.quote_identifier(target_column)
-      }
-      let idx_src = (if src_unique {
-          "CREATE UNIQUE INDEX IF NOT EXISTS "
-        } else {
-          "CREATE INDEX IF NOT EXISTS "
-        }) +
-        self.dialect.quote_identifier(src_idx_name) +
-        " ON " +
-        qtable +
-        " (" +
-        src_cols +
-        ")"
-      let idx_tgt = (if tgt_unique {
-          "CREATE UNIQUE INDEX IF NOT EXISTS "
-        } else {
-          "CREATE INDEX IF NOT EXISTS "
-        }) +
-        self.dialect.quote_identifier(tgt_idx_name) +
-        " ON " +
-        qtable +
-        " (" +
-        tgt_cols +
-        ")"
-      let out : Array[String] = [create_sql, idx_src, idx_tgt]
-      if rel.has_discriminator {
-        let type_idx_name = self.schema_dialect.bounded_index_name(
-          "idx",
-          "idx_" + table_name + "_" + merged_type_column_name,
-        )
-        out.push(
-          "CREATE INDEX IF NOT EXISTS " +
-          self.dialect.quote_identifier(type_idx_name) +
-          " ON " +
-          qtable +
-          " (" +
-          self.dialect.quote_identifier(merged_type_column_name) +
-          ")",
-        )
-      }
-      if rel.is_symmetric && rel.source_entity == rel.target_entity {
-        let sym_idx_name = self.schema_dialect.bounded_index_name(
-          "uq_sym",
-          "uq_sym_" + table_name,
-        )
-        let qsrc = self.dialect.quote_identifier(source_column)
-        let qtgt = self.dialect.quote_identifier(target_column)
-        let sym_pair = match self.dialect {
-          @driver.Dialect::Sqlite =>
-            "min(" + qsrc + ", " + qtgt + "), max(" + qsrc + ", " + qtgt + ")"
-          @driver.Dialect::Postgres =>
-            "LEAST(" +
-            qsrc +
-            ", " +
-            qtgt +
-            "), GREATEST(" +
-            qsrc +
-            ", " +
-            qtgt +
-            ")"
-        }
-        let sym_expr = if rel.has_discriminator {
-          self.dialect.quote_identifier(merged_type_column_name) +
-          ", " +
-          sym_pair
-        } else {
-          sym_pair
-        }
-        out.push(
-          "CREATE UNIQUE INDEX IF NOT EXISTS " +
-          self.dialect.quote_identifier(sym_idx_name) +
-          " ON " +
-          qtable +
-          " (" +
-          sym_expr +
-          ")",
-        )
-      }
-      for mc in rel.managed_constraints {
-        if mc.object_type == ManagedConstraintObjectType::Index {
-          out.push(
-            compile_managed_constraint_ddl(
-              self.schema_dialect,
-              mc,
-              rel.column_by_property,
-            ),
-          )
-        }
-      }
-      let eff_ignore = self.ignore_unsupported_index_methods ||
-        ignore_unsupported_index_methods
-      for idx in rel.indexes {
-        if !should_skip_managed_index(self.dialect, idx, eff_ignore) {
-          out.push(
-            compile_managed_index_ddl(
-              self.schema_dialect,
-              idx,
-              rel.column_by_property,
-            ),
-          )
-        }
-      }
-      out
     }
   }
+  let eff_ignore = self.ignore_unsupported_index_methods ||
+    ignore_unsupported_index_methods
+  for idx in rel.indexes {
+    if !should_skip_managed_index(self.dialect, idx, eff_ignore) {
+      out.push(
+        compile_managed_index_ddl(
+          self.schema_dialect,
+          idx,
+          rel.column_by_property,
+        ),
+      )
+    }
+  }
+  out
 }
 
 ///|

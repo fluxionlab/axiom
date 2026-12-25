@@ -17,14 +17,44 @@ priv struct Cleaning {
   /// The names of the fields that are left out.
   names : Map[String, Bool]
   left : Array[Left]
+  /// What has to be looked through, in the order it is come to: a name of a field, or a string, which
+  /// may be JSON itself.
+  asked : Array[Asked]
+  /// The same without the secrets, once all of it is known, and how many of them were used.
+  mut told : Array[String]?
+  mut used : Int32
   mut changed : Bool
+}
+
+///|
+priv enum Asked {
+  Name(String)
+  Value(String)
+}
+
+///|
+/// The text without the secrets. As long as not all are known it is as it was, and is noted. So JSON
+/// is gone through twice, and the secrets are looked for once in all of it.
+fn Cleaning::ask(self : Cleaning, asked : Asked) -> String {
+  match self.told {
+    Some(told) => {
+      self.used += 1
+      told[self.used - 1]
+    }
+    None => {
+      self.asked.push(asked)
+      match asked {
+        Name(text) | Value(text) => text
+      }
+    }
+  }
 }
 
 ///|
 fn Cleaning::of(self : Cleaning, value : Json) -> Json {
   match value {
     String(text) => {
-      let clean = self.secrets.redact_text(text, self.names)
+      let clean = self.ask(Value(text))
       if clean == text {
         value
       } else {
@@ -57,16 +87,22 @@ fn Cleaning::name(
   name : String,
   fields : Map[String, Json],
   to : Map[String, Json],
+  /// The number to go on with for each name that was given to more than one field.
+  numbers : Map[String, Int32],
 ) -> String {
-  let clean = self.secrets.redact(name)
+  let clean = self.ask(Name(name))
   if clean == name {
     return name
   }
   self.changed = true
   let mut unused = clean
-  for n = 2; fields.contains(unused) || to.contains(unused); n = n + 1 {
+  let mut n = numbers.get(clean).unwrap_or(2)
+  while fields.contains(unused) || to.contains(unused) {
+    self.secrets.forms().steps.taken += 1.0
     unused = "\{clean} \{n}"
+    n += 1
   }
+  numbers[clean] = n
   unused
 }
 
@@ -78,24 +114,48 @@ fn Cleaning::run(self : Cleaning) -> Unit {
         for item in items {
           to.push(self.of(item))
         }
-      Fields(fields, to~) =>
+      Fields(fields, to~) => {
+        let numbers = Map([])
         for name, item in fields {
           if self.names.contains(name) {
             self.changed = true
           } else {
-            to.set(self.name(name, fields, to), self.of(item))
+            to.set(self.name(name, fields, to, numbers), self.of(item))
           }
         }
+      }
     }
   }
 }
 
 ///|
-fn SecretValues::cleaning(
+/// Each of `values` without the fields that are called one of `names` and without the secrets, and
+/// whether that changed it.
+fn SecretValues::redact_values(
   self : SecretValues,
+  values : Array[Json],
   names : Map[String, Bool],
-) -> Cleaning {
-  { secrets: self, names, left: [], changed: false, }
+) -> Array[(Json, Bool)] {
+  let cleaning : Cleaning = {
+    secrets: self,
+    names,
+    left: [],
+    asked: [],
+    told: None,
+    used: 0,
+    changed: false,
+  }
+  for value in values {
+    ignore(cleaning.of(value))
+    cleaning.run()
+  }
+  cleaning.told = Some(self.redact_asked(cleaning.asked, names))
+  values.map(value => {
+    cleaning.changed = false
+    let clean = cleaning.of(value)
+    cleaning.run()
+    (clean, cleaning.changed)
+  })
 }
 
 ///|
@@ -107,10 +167,10 @@ pub fn SecretValues::redact_fields(
   fields : Map[String, Json],
   names : Map[String, Bool],
 ) -> Map[String, Json] {
-  let clean : Map[String, Json] = Map([])
-  let cleaning = self.cleaning(names)
-  cleaning.left.push(Fields(fields, to=clean))
-  cleaning.run()
+  guard self.redact_values([Json::object(fields)], names)
+    is [(Object(clean), _)] else {
+    abort("an object without some of its fields is an object")
+  }
   clean
 }
 
@@ -127,30 +187,57 @@ pub fn fields_without(
 ///|
 /// `fields_without` for any JSON.
 pub fn json_without(value : Json, names : Map[String, Bool]) -> Json {
-  let cleaning = SecretValues::new().cleaning(names)
-  let clean = cleaning.of(value)
-  cleaning.run()
-  clean
+  SecretValues::new().redact_values([value], names)[0].0
 }
 
 ///|
-/// A string of JSON without the secrets. One that is JSON itself is also without the fields that are
-/// called one of `names`, and stays JSON; it is the same text where there is nothing to take out. Of
-/// one that is too deep to be searched for `names` nothing is told but that.
-fn SecretValues::redact_text(
+/// Names and strings of JSON without the secrets. A string that is JSON itself is also without the
+/// fields that are called one of `names`, and stays JSON; it is the same text where there is nothing
+/// to take out. Of one that is too deep to be searched for `names` nothing is told but that.
+///
+/// JSON in a string has a string that is JSON in turn, and so on, for no more than a few levels: each
+/// of them doubles what is written before a quote.
+fn SecretValues::redact_asked(
   self : SecretValues,
-  text : String,
+  asked : Array[Asked],
   names : Map[String, Bool],
-) -> String {
-  guard text.trim_start() is ['{' | '[' | '"', ..] else {
-    return self.redact(text)
+) -> Array[String] {
+  let texts = []
+  let too_deep = []
+  let values = []
+  let places = []
+  for i, one in asked {
+    match one {
+      Name(text) => texts.push(text)
+      Value(text) => {
+        texts.push(text)
+        if text.trim_start() is ['{' | '[' | '"', ..] {
+          try @text.parse_json(text) catch {
+            TooDeep if !names.is_empty() => {
+              texts[i] = ""
+              too_deep.push(i)
+            }
+            _ => ()
+          } noraise {
+            value => {
+              values.push(value)
+              places.push(i)
+            }
+          }
+        }
+      }
+    }
   }
-  let value = @text.parse_json(text) catch {
-    TooDeep if !names.is_empty() => return @text.UNSEARCHED_JSON
-    _ => return self.redact(text)
+  if !values.is_empty() {
+    for i, clean in self.redact_values(values, names) {
+      if clean.1 {
+        texts[places[i]] = @text.json_text(clean.0)
+      }
+    }
   }
-  let cleaning = self.cleaning(names)
-  let clean = cleaning.of(value)
-  cleaning.run()
-  self.redact(if cleaning.changed { @text.json_text(clean) } else { text })
+  let told = self.redact_all(texts)
+  for i in too_deep {
+    told[i] = @text.UNSEARCHED_JSON
+  }
+  told
 }

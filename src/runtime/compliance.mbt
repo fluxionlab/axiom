@@ -460,6 +460,20 @@ fn sanitize_runtime_error_with_keys(
         message=s(message),
       )
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
+    RuntimeError::UnfinishedMigration(
+      migration_id~,
+      target_model_hash~,
+      phase~,
+      changed~,
+      message~,
+    ) =>
+      RuntimeError::UnfinishedMigration(
+        migration_id~,
+        target_model_hash~,
+        phase~,
+        changed~,
+        message~,
+      )
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>

@@ -8,6 +8,7 @@ pub let postgres_id_sequence_name : String = "_axiom_id_seq"
 pub struct ERStorage {
   schema : @core.Schema
   priv table_map : EntityToTableMap
+  priv dictionary_defaults : Map[String, @driver.SqlValue]
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
   property_types : PropertyTypeRegistry
@@ -54,6 +55,7 @@ pub fn ERStorage::new(
   {
     schema,
     table_map: EntityToTableMap::from_schema(schema),
+    dictionary_defaults: dictionary_defaults(schema),
     dialect,
     schema_dialect: SchemaDialect::from_dialect(dialect),
     property_types: registry,

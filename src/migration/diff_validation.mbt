@@ -545,7 +545,6 @@ fn approved_changes_match_expected(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   live_catalog : DatabaseCatalog?,
-  already_promoted_tables~ : Map[String, Bool] = Map([]),
   resuming_checkpointed_run~ : Bool = false,
 ) -> Bool {
   if approved_changes == expected_changes {
@@ -594,41 +593,13 @@ fn approved_changes_match_expected(
             areason == ereason => ()
           _ => return false
         }
-      Some(
-        MigrationChange::Constraint(
-          change_type=act,
-          constraint_kind=@storage.ManagedConstraintKind::PartialUnique,
-          table_name=atbl,
-          physical_name=aphys,
-          next_definition=anext,
-          ..
-        ),
-      ) =>
-        match ch {
-          MigrationChange::Constraint(
-            change_type=ect,
-            constraint_kind=@storage.ManagedConstraintKind::PartialUnique,
-            table_name=etbl,
-            physical_name=ephys,
-            next_definition=enext,
-            ..
-          ) if act == ect &&
-            atbl == etbl &&
-            aphys == ephys &&
-            anext == enext &&
-            already_promoted_tables.contains(atbl) => ()
-          _ => return false
-        }
       _ => return false
     }
   }
-  // Any extra change in approved_changes is permitted ONLY if:
-  // 1. It is an Added constraint on a brand-new table (absent from previous_manifest, present
-  //    in next_manifest) that was already materialized during an interrupted `schema-applied`
-  //    pre-recompute DDL phase (e.g. inline NonNull CHECK or EntityIdentity index); OR
-  // 2. It is a `ManagedConstraintKind::Check` (`axiom_chk_*`) change on a table whose Phase 1
-  //    evolution op (`pre-ddl:promote-table:...`) is already recorded complete in `_MigrationOpLog_`
-  // for this exact resuming run.
+  // Any extra change in approved_changes is permitted ONLY if it is an Added constraint on a
+  // brand-new table (absent from previous_manifest, present in next_manifest) that was already
+  // materialized during an interrupted `schema-applied` pre-recompute DDL phase (e.g. inline
+  // NonNull CHECK or EntityIdentity index).
   let prev_tables : Map[String, Bool] = Map([])
   for t in previous_manifest.storage.tables {
     prev_tables.set(t.table_name, true)
@@ -643,11 +614,6 @@ fn approved_changes_match_expected(
       continue
     }
     match ch {
-      MigrationChange::Constraint(
-        constraint_kind=@storage.ManagedConstraintKind::Check,
-        table_name~,
-        ..
-      ) if already_promoted_tables.contains(table_name) => ()
       // Done, by this run before it was interrupted or by hand
       TextCollation(..) => ()
       MigrationChange::Constraint(
@@ -686,7 +652,6 @@ fn validate_approved_diff_pure(
   use_simulated_scopes~ : Bool = false,
   destructive_scope_exact~ : Bool = true,
   live_catalog~ : DatabaseCatalog? = None,
-  already_promoted_tables~ : Map[String, Bool] = Map([]),
   resuming_checkpointed_run~ : Bool = false,
 ) -> Array[ComputationRebuildItem] raise MigrationError {
   let approved_diff = match approved_diff_opt {
@@ -800,7 +765,6 @@ fn validate_approved_diff_pure(
   for req in effective_reqs {
     req_map.set(requirement_key(req), req)
   }
-  let satisfied_promoted_req_keys : Map[String, Bool] = Map([])
 
   // Validate every supplied decision
   for dec in approved_diff.decisions {
@@ -1270,56 +1234,19 @@ fn validate_approved_diff_pure(
       MigrationDecision::ConstraintRemoval(
         table_name~,
         physical_name~,
-        constraint_kind~,
         previous_definition~,
         ..
       ) =>
         if !req_map.contains(k) {
-          if constraint_kind == @storage.ManagedConstraintKind::Check &&
-            already_promoted_tables.contains(table_name) {
-            ()
-          } else if constraint_kind ==
-            @storage.ManagedConstraintKind::PartialUnique &&
-            already_promoted_tables.contains(table_name) {
-            let mut matched_promoted = false
-            for req in effective_reqs {
-              match req {
-                MigrationDecisionRequirement::ConstraintRemoval(
-                  table_name=rtbl,
-                  physical_name=rphys,
-                  constraint_kind=rkind,
-                  ..
-                ) if rtbl == table_name &&
-                  rphys == physical_name &&
-                  rkind == constraint_kind => {
-                  satisfied_promoted_req_keys.set(requirement_key(req), true)
-                  matched_promoted = true
-                }
-                _ => ()
-              }
-            }
-            if !matched_promoted {
-              raise MigrationError::InvalidApprovedDiff(
-                message="Constraint removal decision does not match live database definition for '" +
-                  physical_name +
-                  "' on '" +
-                  table_name +
-                  "' (approved fingerprint: " +
-                  previous_definition +
-                  "). Regenerate the diff and review again.",
-              )
-            }
-          } else {
-            raise MigrationError::InvalidApprovedDiff(
-              message="Constraint removal decision does not match live database definition for '" +
-                physical_name +
-                "' on '" +
-                table_name +
-                "' (approved fingerprint: " +
-                previous_definition +
-                "). Regenerate the diff and review again.",
-            )
-          }
+          raise MigrationError::InvalidApprovedDiff(
+            message="Constraint removal decision does not match live database definition for '" +
+              physical_name +
+              "' on '" +
+              table_name +
+              "' (approved fingerprint: " +
+              previous_definition +
+              "). Regenerate the diff and review again.",
+          )
         }
       MigrationDecision::EventRebuildHandler(data_context~, handler_ref~, ..) => {
         if !req_map.contains(k) {
@@ -1402,7 +1329,7 @@ fn validate_approved_diff_pure(
   // Verify every effective requirement is satisfied
   for req in effective_reqs {
     let k = requirement_key(req)
-    if !decision_keys.contains(k) && !satisfied_promoted_req_keys.contains(k) {
+    if !decision_keys.contains(k) {
       match req {
         MigrationDecisionRequirement::EventRebuildHandler(data_context~, ..) => {
           let comp_id = match
@@ -1477,7 +1404,6 @@ fn validate_approved_diff_pure(
       previous_manifest,
       next_manifest,
       live_catalog,
-      already_promoted_tables~,
       resuming_checkpointed_run~,
     ) {
     raise MigrationError::InvalidApprovedDiff(
@@ -1672,10 +1598,7 @@ async fn MigrationEngine::run_validate_diff(
   let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m
-    None =>
-      raise MigrationError::MigrationBaseline(
-        message="Cannot validate migration diff: database has no _MigrationManifest_ baseline. Run setup(install=true) or create_migration_baseline() first.",
-      )
+    None => refuse_without_manifest(driver, "Cannot validate migration diff")
   }
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)
@@ -1752,10 +1675,23 @@ async fn MigrationEngine::run_validate_diff(
     None => false
   }
 
-  let (scope_entries, scope_exact, use_sim) = if can_simulate {
+  let (scope_entries, scope_exact, use_sim, broken) = if can_simulate {
     let d = approved_diff.unwrap()
     let planned = build_approved_rebuild_plan(
       previous_manifest, next_manifest, d,
+    )
+    let broken = rows_there_against_rules(
+      driver,
+      controller.storage(@kernel.Cap::mint()),
+      catalog,
+      schema_plan,
+      collect_approved_dropped_tables(d),
+      columns_written_by_plan(
+        controller.storage(@kernel.Cap::mint()),
+        next_manifest,
+        planned,
+        schema_plan.fact_property_backfills,
+      ),
     )
     let scope_res = get_cascade_aware_deletion_scope(
       controller,
@@ -1766,31 +1702,30 @@ async fn MigrationEngine::run_validate_diff(
       approved_diff=Some(d),
       handlers~,
       dropped_tables=collect_approved_dropped_tables(d),
-    )
-    (scope_res.entries, scope_res.exact, true)
+      ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+    ) catch {
+      // Those that the trial has left as they are, are there to be found.
+      RowsAgainstSchema(found~, ..) as err => {
+        let left = broken.filter(rule => {
+          found
+          .iter()
+          .any(f => f.table_name == rule.table_name && f.rule == rule.rule)
+        })
+        raise if left.is_empty() {
+          err
+        } else {
+          rows_against_schema(left, computed=false)
+        }
+      }
+      err => raise err
+    }
+    (scope_res.entries, scope_res.exact, true, broken)
   } else {
-    ([], true, false)
+    ([], true, false, [])
   }
 
-  let (already_promoted_tables, resuming_checkpointed_run) : (
-    Map[String, Bool],
-    Bool,
-  ) = match resumed {
-    Some((run, d)) =>
-      (
-        collect_already_promoted_tables(
-          driver,
-          controller.storage(@kernel.Cap::mint()),
-          previous_manifest,
-          schema_plan,
-          catalog,
-          collect_approved_dropped_tables(d),
-          run.id,
-        ),
-        run.checkpoint_json is Some(_),
-      )
-    None => (Map([]), false)
-  }
+  let resuming_checkpointed_run = resumed is Some((run, _)) &&
+    run.checkpoint_json is Some(_)
 
   let rebuild_plan = validate_approved_diff_pure(
     approved_diff,
@@ -1802,12 +1737,33 @@ async fn MigrationEngine::run_validate_diff(
     use_simulated_scopes=use_sim,
     destructive_scope_exact=scope_exact,
     live_catalog=Some(catalog),
-    already_promoted_tables~,
     resuming_checkpointed_run~,
   )
   require_account_of_replaced_rows(
     controller, previous_manifest, next_manifest, rebuild_plan,
   )
+  let written = written_by_rows_of(
+    controller.storage(@kernel.Cap::mint()),
+    next_manifest.computations.filter(c => {
+      c.writes_whole_rows() &&
+      rebuild_plan
+      .iter()
+      .any(item => item.computation_id == c.id && item.rebuild_output)
+    }),
+    cascades=false,
+  )
+  require_relation_indexes_can_be_made(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    schema_plan.relation_index_changes,
+    table => !scope_entries.is_empty() || written.has_links(table),
+  )
+  // Where rows go, the migration has been tried, and those that stay were asked then,
+  // unless these rows are why it could not be.
+  if (scope_entries.is_empty() || !scope_exact) && !broken.is_empty() {
+    raise rows_against_schema(broken, computed=false)
+  }
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(
     verified_diff,
@@ -1822,6 +1778,7 @@ async fn MigrationEngine::run_validate_diff(
     Some(verified_diff.decisions),
     schema_plan.fact_property_backfills,
     column_promotions=schema_plan.column_promotions,
+    relation_index_changes=schema_plan.relation_index_changes,
   )
   {
     diff: verified_diff,

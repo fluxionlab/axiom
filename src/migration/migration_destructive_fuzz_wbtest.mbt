@@ -2928,7 +2928,8 @@ async fn run_v2_destructive_variant(
         ]),
       ])
       let uqs : Array[@core.UniqueConstraint] = if mode == 0 {
-        [@core.UniqueConstraint::new("uq_guard_code", ["code"])]
+        // Every row gets the same: known only when they have been written.
+        [@core.UniqueConstraint::new("uq_guard_extra", ["extra"])]
       } else {
         []
       }
@@ -3005,13 +3006,13 @@ async fn run_v2_destructive_variant(
 
       let drv2 = open_driver()
       let c2 = make_ctrl(s2, drv2, None)
-      let diff = engine.generate_migration_diff(c2)
-      let approved = approve_migration_diff(
-        diff,
-        mig_fuzz_build_decisions(diff),
-      )
       let mut rejected = false
       try {
+        let diff = engine.generate_migration_diff(c2)
+        let approved = approve_migration_diff(
+          diff,
+          mig_fuzz_build_decisions(diff),
+        )
         let _ = engine.migrate(
           c2,
           options=MigrationOptions::new(
@@ -3022,6 +3023,7 @@ async fn run_v2_destructive_variant(
       } catch {
         MigrationError::Driver(_)
         | MigrationError::Storage(_)
+        | MigrationError::RowsAgainstSchema(..)
         | MigrationError::InvalidApprovedDiff(..) => rejected = true
         err => {
           drv2.close()
@@ -3059,11 +3061,17 @@ async fn run_v2_destructive_variant(
       }
       // Verify zero backfilled values leaked onto existing rows!
       let q_tbl = drv2.dialect().quote_identifier("V2GuardUser")
-      let check_extra = drv2.query(
-        "SELECT COUNT(*) FROM " + q_tbl + " WHERE \"extra\" IS NOT NULL",
-        [],
-      ) catch {
-        _ => []
+      // SQLite takes the name of a column that is not there for a text.
+      let has_extra = introspect_database_catalog(drv2).tables
+      .get("V2GuardUser")
+      .unwrap().columns.contains("extra")
+      let check_extra = if has_extra {
+        drv2.query(
+          "SELECT COUNT(*) FROM " + q_tbl + " WHERE \"extra\" IS NOT NULL",
+          [],
+        )
+      } else {
+        []
       }
       if check_extra.length() > 0 {
         let leaked = match check_extra[0].get_at(0) {

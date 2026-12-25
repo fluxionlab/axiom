@@ -175,13 +175,11 @@ pub fn DispatchResult::final_records(
 /// Uses `ReadExecutor::Driver` during transaction-free `ReadOnlyQuery` execution and
 /// `ReadExecutor::Tx` inside active transactions.
 pub struct ConditionCheckContext {
-  priv reader : ReadExecutor
-  priv storage : @storage.ERStorage
+  priv reads : HandlerReads
   priv current_ms : Int64
   priv isolation : @driver.IsolationLevel
   priv snapshot : AdmissionSnapshotView
   priv interaction_name : String
-  priv touched_secret_values : @secret_values.SecretValues
   interaction_ctx : InteractionContext
 }
 
@@ -231,22 +229,7 @@ pub async fn ConditionCheckContext::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> Array[@storage.Record] raise RuntimeError {
-  let rows = self.reader.find_records(
-    self.storage,
-    entity_name,
-    match_exp~,
-    query~,
-  )
-  for rec in rows {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map(@kernel.Cap::mint()),
-      entity_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  rows
+  self.reads.find_records(entity_name, match_exp, query)
 }
 
 ///|
@@ -256,24 +239,7 @@ pub async fn ConditionCheckContext::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> @storage.Record? raise RuntimeError {
-  let rec_opt = self.reader.find_one(
-    self.storage,
-    entity_name,
-    match_exp,
-    query~,
-  )
-  match rec_opt {
-    Some(rec) =>
-      append_record_secret_values(
-        self.storage.schema.plan(),
-        self.storage.table_map(@kernel.Cap::mint()),
-        entity_name,
-        rec,
-        self.touched_secret_values,
-      )
-    None => ()
-  }
-  rec_opt
+  self.reads.find_one(entity_name, match_exp, query)
 }
 
 ///|
@@ -283,22 +249,7 @@ pub async fn ConditionCheckContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  let rows = self.reader.find_relations(
-    self.storage,
-    relation_name,
-    source_id~,
-    target_id~,
-  )
-  for rec in rows {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map(@kernel.Cap::mint()),
-      relation_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  rows
+  self.reads.find_relations(relation_name, source_id, target_id)
 }
 
 ///|
@@ -306,7 +257,7 @@ pub async fn ConditionCheckContext::get_global_value(
   self : ConditionCheckContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.reader.get_global_value(self.storage, key)
+  self.reads.get_global_value(key)
 }
 
 ///|
@@ -315,7 +266,7 @@ pub async fn ConditionCheckContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.reader.count(self.storage, entity_name, match_exp~)
+  self.reads.count(entity_name, match_exp)
 }
 
 ///|
@@ -324,7 +275,7 @@ pub async fn ConditionCheckContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.reader.aggregate(self.storage, entity_name, request)
+  self.reads.aggregate(entity_name, request)
 }
 
 ///|
@@ -339,8 +290,7 @@ pub async fn ConditionCheckContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  let page_res = self.reader.find_page(
-    self.storage,
+  self.reads.find_page(
     entity_name,
     match_exp~,
     query~,
@@ -350,16 +300,16 @@ pub async fn ConditionCheckContext::find_page(
     include_distance_as~,
     iterative_scan~,
   )
-  for rec in page_res.items {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map(@kernel.Cap::mint()),
-      entity_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  page_res
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn ConditionCheckContext::read_external_blob(
+  self : ConditionCheckContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
 }
 
 ///|
@@ -370,7 +320,7 @@ pub async fn ConditionCheckContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.hydrate_lookups(self.storage, records, lookups)
+  self.reads.hydrate_lookups(records, lookups)
 }
 
 ///|
@@ -881,17 +831,37 @@ pub async fn ActionWriteContext::find_page(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    for rec in page_res.items {
-      append_record_secret_values(
-        self.storage.schema.plan(),
-        self.storage.table_map(@kernel.Cap::mint()),
-        entity_name,
-        rec,
-        self.touched_secret_values,
-      )
-    }
+    note_rows_read(
+      self.storage,
+      entity_name,
+      page_res.items,
+      self.touched_secret_values,
+    )
     page_res
   })
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn ActionWriteContext::read_external_blob(
+  self : ActionWriteContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  read_noted_blob(
+    self.storage,
+    (sql, params) => {
+      self.read(async fn(tx) raise RuntimeError {
+        tx.query(sql, params) catch {
+          err => raise RuntimeError::Driver(err)
+        }
+      }) catch {
+        err => raise as_driver_error(err)
+      }
+    },
+    descriptor,
+    self.touched_secret_values,
+  )
 }
 
 ///|
@@ -952,7 +922,8 @@ fn ActionWriteContext::atomic_policy(
 
 ///|
 /// Adds `delta` to a record field or `_RealDictionary_` key inside the active dispatch transaction
-/// and gives the sum; a null, and a key that is not there, count as zero. The database adds, so
+/// and gives the sum; a null counts as zero, and so does a key that is not there, unless its
+/// dictionary declares a default, from which it goes. The database adds, so
 /// increments of transactions that run at the same time are all counted.
 ///
 /// A key holds a value of any type. An integer added to a float gives a float, as in a float
@@ -988,8 +959,9 @@ pub async fn ActionWriteContext::atomic_increment(
 
 ///|
 /// Gives a record field or `_RealDictionary_` key the value `next` inside the active dispatch
-/// transaction, if it has `expected` now, and says whether it did. A null, and a key that is not
-/// there, count as `default_value`. Of transactions that run at the same time and expect the same
+/// transaction, if it has `expected` now, and says whether it did. A null counts as
+/// `default_value`, and so does a key that is not there, unless its dictionary declares a default,
+/// which it has then. Of transactions that run at the same time and expect the same
 /// value, one sets.
 ///
 /// It is a write as `update_fact` is one. A target that a declaration owns is refused, as is a
@@ -1258,6 +1230,8 @@ pub fn Controller::blob_store(
 /// is stored at the URI, `@storage.ExternalBlobReadError::Store` when the store
 /// itself fails, and `@storage.ExternalBlobReadError::ContentMismatch` when what
 /// it holds has not the digest and the length the descriptor tells.
+/// A function that is given a context reads by the method of the same name of that context: only
+/// that one knows of which errors to take the content out.
 pub async fn Controller::read_external_blob(
   self : Controller,
   descriptor : @storage.ExternalBlobDescriptor,
@@ -2201,6 +2175,20 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message~)
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    RuntimeError::UnfinishedMigration(
+      migration_id~,
+      target_model_hash~,
+      phase~,
+      changed~,
+      message~,
+    ) =>
+      RuntimeError::UnfinishedMigration(
+        migration_id~,
+        target_model_hash~,
+        phase~,
+        changed~,
+        message~,
+      )
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
@@ -2451,6 +2439,7 @@ pub async fn Controller::setup_on(
   self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
   if self.setup_hooks.is_empty() {
+    refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
       self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
@@ -2467,6 +2456,7 @@ pub async fn Controller::setup_on(
     }) {
     Handled => return
     SkipInit => {
+      refuse_between_two_versions(driver)
       self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
       for hook in self.setup_hooks {
@@ -2474,7 +2464,7 @@ pub async fn Controller::setup_on(
       }
       return
     }
-    Proceed => ()
+    Proceed => refuse_between_two_versions(driver)
   }
   @driver.with_connection_held(cap, driver, async fn(held) {
     let action = if held.dialect() is Sqlite {
@@ -2497,6 +2487,27 @@ pub async fn Controller::setup_on(
   }) catch {
     RuntimeError::_ as err => raise err
     err => raise lift_runtime_error("setup", err)
+  }
+}
+
+///|
+/// Raises `UnfinishedMigration` for the version before a migration that has not
+/// finished and has changed what that version reads or writes. No hook has to know
+/// of migrations for it.
+async fn refuse_between_two_versions(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let refused = @unfinished_run.attach_version_before(driver, accepted=None) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  if refused is Some(run) {
+    raise UnfinishedMigration(
+      migration_id=run.migration_id,
+      target_model_hash=run.target_model_hash,
+      phase=run.phase,
+      changed=run.changed,
+      message=run.message("Cannot set up"),
+    )
   }
 }
 
@@ -3446,22 +3457,31 @@ async fn Controller::serialize_interaction_payload_json(
 }
 
 ///|
-/// Delivers a `TelemetryEvent` to the configured `TelemetrySink`, isolating any sink error
-/// so telemetry failures can never roll back committed transactions or fail read dispatches.
+/// Delivers a `TelemetryEvent` to the configured `TelemetrySink`. An error of the sink rolls back
+/// no committed transaction and fails no read: it is given back, for the report of what comes
+/// after the commit.
 /// It has U+FFFD for half a surrogate pair in the id of the user: a sink writes it out.
 async fn Controller::emit_telemetry_best_effort(
   self : Controller,
   event : TelemetryEvent,
-) -> Unit noraise {
-  match self.telemetry_sink {
-    Some(sink) =>
-      sink.emit({
-        ..event,
-        user_id: event.user_id.map(@text.without_half_pairs),
-      }) catch {
-        _ => ()
-      }
-    None => ()
+  secret_values : @secret_values.SecretValues,
+) -> Array[PostCommitPhaseFailure] noraise {
+  guard self.telemetry_sink is Some(sink) else { return [] }
+  try
+    sink.emit({ ..event, user_id: event.user_id.map(@text.without_half_pairs), })
+  catch {
+    err =>
+      [
+        {
+          name: "telemetry",
+          record_name: None,
+          record_id: None,
+          mutation_kind: None,
+          message: post_commit_error_text(err, secret_values),
+        },
+      ]
+  } noraise {
+    _ => []
   }
 }
 
@@ -3579,13 +3599,11 @@ async fn Controller::execute_readonly_get_dispatch(
         let empty_snapshot = AdmissionSnapshotView::new()
         empty_snapshot.seal()
         let check_ctx : ConditionCheckContext = {
-          reader,
-          storage: self.storage,
+          reads: { reader, storage: self.storage, secret_values, },
           current_ms: now_ms,
           isolation,
           snapshot: empty_snapshot,
           interaction_name,
-          touched_secret_values: secret_values,
           interaction_ctx: ctx,
         }
         let (admitted, fail_info) = self.evaluate_conditions(
@@ -3609,8 +3627,7 @@ async fn Controller::execute_readonly_get_dispatch(
     match self.after_dispatch_handlers.get(interaction_name) {
       Some(handlers) => {
         let after_ctx : AfterDispatchContext = {
-          reader,
-          storage: self.storage,
+          reads: { reader, storage: self.storage, secret_values, },
           current_ms: now_ms,
           isolation,
           interaction_name,
@@ -3819,13 +3836,11 @@ async fn Controller::admit_in_tx(
   match self.schema.effective_conditions(interaction_name) {
     Some(conds) => {
       let check_ctx : ConditionCheckContext = {
-        reader: ReadExecutor::Tx(tx),
-        storage: self.storage,
+        reads: { reader: Tx(tx), storage: self.storage, secret_values, },
         current_ms: now_ms,
         isolation: attempt_isolation,
         snapshot,
         interaction_name,
-        touched_secret_values: secret_values,
         interaction_ctx: ctx,
       }
       let (admitted, fail_info) = self.evaluate_conditions(
@@ -4175,8 +4190,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   match self.after_dispatch_handlers.get(interaction_name) {
     Some(handlers) => {
       let after_ctx : AfterDispatchContext = {
-        reader: ReadExecutor::Tx(tx),
-        storage: self.storage,
+        reads: { reader: Tx(tx), storage: self.storage, secret_values, },
         current_ms: now_ms,
         isolation: attempt_isolation,
         interaction_name,
@@ -4558,28 +4572,35 @@ async fn Controller::dispatch_claimed(
           secret_keys,
           secret_values,
         )
+        let mut telemetry_failures : Array[PostCommitPhaseFailure] = []
         if emit_telemetry && self.telemetry_sink is Some(_) {
           let payload_json = self.interaction_telemetry_payload_json(
             interaction,
             plan_opt,
             ctx.payload,
           )
-          self.emit_telemetry_best_effort({
-            interaction_name,
-            is_event_source: false,
-            event_id: ro_res.event_id,
-            user_id: ctx.user_id,
-            payload_json,
-            read_only: true,
-            result_count: ro_res.data.length(),
-            mutation_count: 0,
-            occurred_at_ms: now_ms,
-          })
+          telemetry_failures = self.emit_telemetry_best_effort(
+            {
+              interaction_name,
+              is_event_source: false,
+              event_id: ro_res.event_id,
+              user_id: ctx.user_id,
+              payload_json,
+              read_only: true,
+              result_count: ro_res.data.length(),
+              mutation_count: 0,
+              occurred_at_ms: now_ms,
+            },
+            secret_values,
+          )
         }
         if !self.take_claim(claim, interaction_name, options, takes_effect=true) {
           return None
         }
-        return Some(ro_res)
+        return Some({
+          ..ro_res,
+          post_commit_phase: PostCommitPhase::of_uncommitted(telemetry_failures),
+        })
       }
       _ => ()
     }
@@ -4661,6 +4682,7 @@ async fn Controller::dispatch_claimed(
         })
       }
 
+      let earlier_failures : Array[PostCommitPhaseFailure] = []
       let redacted_ctx = self.redact_interaction_context_secrets(
         ctx, secret_keys, payload_secrets,
       )
@@ -4675,17 +4697,22 @@ async fn Controller::dispatch_claimed(
               ctx.payload,
             )
         }
-        self.emit_telemetry_best_effort({
-          interaction_name,
-          is_event_source: false,
-          event_id,
-          user_id: ctx.user_id,
-          payload_json,
-          read_only: false,
-          result_count: data.length(),
-          mutation_count: events.length(),
-          occurred_at_ms: now_ms,
-        })
+        earlier_failures.append(
+          self.emit_telemetry_best_effort(
+            {
+              interaction_name,
+              is_event_source: false,
+              event_id,
+              user_id: ctx.user_id,
+              payload_json,
+              read_only: false,
+              result_count: data.length(),
+              mutation_count: events.length(),
+              occurred_at_ms: now_ms,
+            },
+            secret_values,
+          ),
+        )
       }
 
       let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
@@ -4695,6 +4722,7 @@ async fn Controller::dispatch_claimed(
         events,
         after_dispatch_context,
         also_let_go=attempt_out.also_let_go,
+        earlier_failures~,
         secret_keys~,
         secret_values~,
         post_commit_depth~,
@@ -4907,21 +4935,25 @@ async fn Controller::dispatch_event_source_claimed(
       if !self.take_claim(claim, event_source_name, options, takes_effect=false) {
         return None
       }
+      let mut telemetry_failures : Array[PostCommitPhaseFailure] = []
       if emit_telemetry && self.telemetry_sink is Some(_) {
-        self.emit_telemetry_best_effort({
-          interaction_name: event_source_name,
-          is_event_source: true,
-          event_id: "",
-          user_id: ctx.user_id,
-          payload_json: self.event_source_telemetry_payload_json(
-            es,
-            ctx.payload,
-          ),
-          read_only: false,
-          result_count: 0,
-          mutation_count: 0,
-          occurred_at_ms: now_ms,
-        })
+        telemetry_failures = self.emit_telemetry_best_effort(
+          {
+            interaction_name: event_source_name,
+            is_event_source: true,
+            event_id: "",
+            user_id: ctx.user_id,
+            payload_json: self.event_source_telemetry_payload_json(
+              es,
+              ctx.payload,
+            ),
+            read_only: false,
+            result_count: 0,
+            mutation_count: 0,
+            occurred_at_ms: now_ms,
+          },
+          secret_values,
+        )
       }
       if !self.take_claim(claim, event_source_name, options, takes_effect=true) {
         return None
@@ -4936,7 +4968,7 @@ async fn Controller::dispatch_event_source_claimed(
         outcome: None,
         attempts: 1,
         isolation: effective_options.isolation,
-        post_commit_phase: PostCommitPhase::not_run(),
+        post_commit_phase: PostCommitPhase::of_uncommitted(telemetry_failures),
         side_effect_results: [],
         after_dispatch_context: Map([]),
         scheduled_trigger_deferred_to_ms: None,
@@ -5013,8 +5045,11 @@ async fn Controller::dispatch_event_source_claimed(
             match self.after_dispatch_handlers.get(event_source_name) {
               Some(handlers) => {
                 let after_ctx : AfterDispatchContext = {
-                  reader: ReadExecutor::Tx(tx),
-                  storage: self.storage,
+                  reads: {
+                    reader: Tx(tx),
+                    storage: self.storage,
+                    secret_values,
+                  },
                   current_ms: now_ms,
                   isolation: attempt_isolation,
                   interaction_name: event_source_name,
@@ -5109,21 +5144,25 @@ async fn Controller::dispatch_event_source_claimed(
         ctx, secret_keys, payload_secrets,
       )
 
+      let mut telemetry_failures : Array[PostCommitPhaseFailure] = []
       if emit_telemetry && self.telemetry_sink is Some(_) {
-        self.emit_telemetry_best_effort({
-          interaction_name: event_source_name,
-          is_event_source: true,
-          event_id,
-          user_id: ctx.user_id,
-          payload_json: self.event_source_telemetry_payload_json(
-            es,
-            ctx.payload,
-          ),
-          read_only: false,
-          result_count: 0,
-          mutation_count: events.length(),
-          occurred_at_ms: now_ms,
-        })
+        telemetry_failures = self.emit_telemetry_best_effort(
+          {
+            interaction_name: event_source_name,
+            is_event_source: true,
+            event_id,
+            user_id: ctx.user_id,
+            payload_json: self.event_source_telemetry_payload_json(
+              es,
+              ctx.payload,
+            ),
+            read_only: false,
+            result_count: 0,
+            mutation_count: events.length(),
+            occurred_at_ms: now_ms,
+          },
+          secret_values,
+        )
       }
 
       let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
@@ -5132,6 +5171,7 @@ async fn Controller::dispatch_event_source_claimed(
         event_id,
         events,
         after_dispatch_context,
+        earlier_failures=telemetry_failures,
         secret_keys~,
         secret_values~,
         post_commit_depth~,

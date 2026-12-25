@@ -236,13 +236,12 @@ async fn apply_fact_backfill_row_in_tx(
 ///|
 /// Backfills declared default values (`Literal`, `NowMs`) and backfill generators on all existing
 /// rows whose newly added fact property column is currently NULL, preserving any already
-/// populated column values and emitting real storage `RecordMutationEvent`s inside the active migration transaction.
+/// populated column values, inside the active migration transaction.
 async fn backfill_new_fact_property_defaults_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   backfills : Array[FactPropertyBackfillPlan],
   handlers : MigrationHandlers,
-  emitted_out : Array[@storage.RecordMutationEvent],
   stats~ : ExecutionStatsTracker? = None,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Unit raise MigrationError {
@@ -289,8 +288,15 @@ async fn backfill_new_fact_property_defaults_in_tx(
         break
       }
       for rec in rows {
+        // Nobody asks for the events: a backfill deletes nothing.
         apply_fact_backfill_row_in_tx(
-          controller, tx, bf, rec, now_ms, handlers, emitted_out,
+          controller,
+          tx,
+          bf,
+          rec,
+          now_ms,
+          handlers,
+          [],
         )
       }
       if rows.length() < batch_size {
@@ -305,388 +311,6 @@ async fn backfill_new_fact_property_defaults_in_tx(
 }
 
 ///|
-fn decode_match_op_json(j : Json) -> @core.MatchOp raise MigrationError {
-  let obj = match j {
-    Object(m) => m
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Expected JSON object for MatchOp",
-      )
-  }
-  let tag = match obj.get("tag") {
-    Some(String(s)) => s
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Missing 'tag' in MatchOp JSON",
-      )
-  }
-  let req_val = fn() -> Json raise MigrationError {
-    match obj.get("value") {
-      Some(v) => v
-      None =>
-        raise MigrationError::ManifestCorrupted(
-          message="Missing 'value' in MatchOp '" + tag + "'",
-        )
-    }
-  }
-  let req_str_val = fn() -> String raise MigrationError {
-    match obj.get("value") {
-      Some(String(s)) => s
-      _ =>
-        raise MigrationError::ManifestCorrupted(
-          message="Expected string 'value' in MatchOp '" + tag + "'",
-        )
-    }
-  }
-  let req_arr_val = fn() -> Array[Json] raise MigrationError {
-    match obj.get("values") {
-      Some(Array(vs)) => vs
-      _ =>
-        raise MigrationError::ManifestCorrupted(
-          message="Expected array 'values' in MatchOp '" + tag + "'",
-        )
-    }
-  }
-  match tag {
-    "Eq" => @core.MatchOp::eq(req_val())
-    "Ne" => @core.MatchOp::ne(req_val())
-    "Gt" => @core.MatchOp::gt(req_val())
-    "Gte" => @core.MatchOp::gte(req_val())
-    "Lt" => @core.MatchOp::lt(req_val())
-    "Lte" => @core.MatchOp::lte(req_val())
-    "In" => @core.MatchOp::in_(req_arr_val())
-    "NotIn" => @core.MatchOp::not_in(req_arr_val())
-    "IsNull" => @core.MatchOp::IsNull
-    "IsNotNull" => @core.MatchOp::IsNotNull
-    "Contains" => @core.MatchOp::Contains(req_str_val())
-    "StartsWith" => @core.MatchOp::StartsWith(req_str_val())
-    "EndsWith" => @core.MatchOp::EndsWith(req_str_val())
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Unknown MatchOp tag '" + tag + "'",
-      )
-  }
-}
-
-///|
-fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
-  if flat_parts(j) is Some((tag, terms, shape)) {
-    let join = if tag == "And" {
-      @core.BoolExp::and_
-    } else {
-      @core.BoolExp::or_
-    }
-    guard join_in_shape(terms.map(decode_bool_exp_json), shape, join)
-      is Some(whole) else {
-      raise MigrationError::ManifestCorrupted(
-        message="'$shape' in BoolExp::\{tag} JSON does not join its terms",
-      )
-    }
-    return whole
-  }
-  let obj = match j {
-    Object(m) => m
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Expected JSON object for BoolExp",
-      )
-  }
-  let tag = match obj.get("tag") {
-    Some(String(s)) => s
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Missing 'tag' in BoolExp JSON",
-      )
-  }
-  match tag {
-    "True" => @core.BoolExp::True
-    "False" => @core.BoolExp::False
-    "Atom" => {
-      let key = match obj.get("key") {
-        Some(String(s)) => s
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'key' in BoolExp::Atom JSON",
-          )
-      }
-      let op_json = match obj.get("op") {
-        Some(v) => v
-        None =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'op' in BoolExp::Atom JSON",
-          )
-      }
-      @core.BoolExp::atom(key, decode_match_op_json(op_json))
-    }
-    "And" => {
-      let l = match obj.get("left") {
-        Some(v) => decode_bool_exp_json(v)
-        None =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'left' in BoolExp::And JSON",
-          )
-      }
-      let r = match obj.get("right") {
-        Some(v) => decode_bool_exp_json(v)
-        None =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'right' in BoolExp::And JSON",
-          )
-      }
-      @core.BoolExp::and_(l, r)
-    }
-    "Or" => {
-      let l = match obj.get("left") {
-        Some(v) => decode_bool_exp_json(v)
-        None =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'left' in BoolExp::Or JSON",
-          )
-      }
-      let r = match obj.get("right") {
-        Some(v) => decode_bool_exp_json(v)
-        None =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'right' in BoolExp::Or JSON",
-          )
-      }
-      @core.BoolExp::or_(l, r)
-    }
-    "Not" => {
-      let inner = match obj.get("inner") {
-        Some(v) => decode_bool_exp_json(v)
-        None =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'inner' in BoolExp::Not JSON",
-          )
-      }
-      @core.BoolExp::not_(inner)
-    }
-    "FieldRef" => {
-      let lhs = match obj.get("lhs") {
-        Some(String(s)) => s
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'lhs' in BoolExp::FieldRef JSON",
-          )
-      }
-      let op = match obj.get("op") {
-        Some(String("Eq")) => @core.ScalarCompareOp::Eq
-        Some(String("Ne")) => @core.ScalarCompareOp::Ne
-        Some(String("Gt")) => @core.ScalarCompareOp::Gt
-        Some(String("Gte")) => @core.ScalarCompareOp::Gte
-        Some(String("Lt")) => @core.ScalarCompareOp::Lt
-        Some(String("Lte")) => @core.ScalarCompareOp::Lte
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Invalid or missing 'op' in BoolExp::FieldRef JSON",
-          )
-      }
-      let rhs = match obj.get("rhs") {
-        Some(String(s)) => s
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'rhs' in BoolExp::FieldRef JSON",
-          )
-      }
-      @core.BoolExp::field_ref(lhs, op, rhs)
-    }
-    "HierarchyMatch" => {
-      let parent_key = match obj.get("parent_key") {
-        Some(String(s)) => s
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'parent_key' in BoolExp::HierarchyMatch JSON",
-          )
-      }
-      let root_id = match obj.get("root_id") {
-        Some(v) => v
-        None =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'root_id' in BoolExp::HierarchyMatch JSON",
-          )
-      }
-      let direction = match obj.get("direction") {
-        Some(String("Descendants")) => @core.HierarchyDirection::Descendants
-        Some(String("Ancestors")) => @core.HierarchyDirection::Ancestors
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Invalid or missing 'direction' in BoolExp::HierarchyMatch JSON",
-          )
-      }
-      let include_self = match obj.get("include_self") {
-        Some(True) => true
-        Some(False) => false
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'include_self' in BoolExp::HierarchyMatch JSON",
-          )
-      }
-      let max_depth = match obj.get("max_depth") {
-        Some(Number(n, ..)) => n.to_int()
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'max_depth' in BoolExp::HierarchyMatch JSON",
-          )
-      }
-      if max_depth <= 0 {
-        raise MigrationError::ManifestCorrupted(
-          message="Invalid non-positive 'max_depth' in BoolExp::HierarchyMatch JSON",
-        )
-      }
-      @core.BoolExp::HierarchyMatch(
-        parent_key~,
-        root_id=@core.JsonLiteral::new(root_id),
-        direction~,
-        include_self~,
-        max_depth~,
-      )
-    }
-    "Exists" | "NotExists" => {
-      let target_entity = match obj.get("target_entity") {
-        Some(String(s)) if s.length() > 0 => s
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing or empty 'target_entity' in BoolExp::" +
-              tag +
-              " JSON",
-          )
-      }
-      let join_pairs : Array[@core.KeyEquiJoinPair] = []
-      match obj.get("join_pairs") {
-        Some(Array(items)) if items.length() > 0 =>
-          for item in items {
-            match item {
-              Object(pobj) => {
-                let hp = match pobj.get("host_property") {
-                  Some(String(s)) if s.length() > 0 => s
-                  _ =>
-                    raise MigrationError::ManifestCorrupted(
-                      message="Missing or empty 'host_property' in BoolExp::" +
-                        tag +
-                        " join_pairs JSON",
-                    )
-                }
-                let sp = match pobj.get("source_property") {
-                  Some(String(s)) if s.length() > 0 => s
-                  _ =>
-                    raise MigrationError::ManifestCorrupted(
-                      message="Missing or empty 'source_property' in BoolExp::" +
-                        tag +
-                        " join_pairs JSON",
-                    )
-                }
-                join_pairs.push(
-                  @core.KeyEquiJoinPair::new(
-                    host_property=hp,
-                    source_property=sp,
-                  ),
-                )
-              }
-              _ =>
-                raise MigrationError::ManifestCorrupted(
-                  message="Invalid join_pair entry in BoolExp::" + tag + " JSON",
-                )
-            }
-          }
-        _ =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing or empty 'join_pairs' in BoolExp::" + tag + " JSON",
-          )
-      }
-      let filter = match obj.get("filter") {
-        Some(v) => decode_bool_exp_json(v)
-        None =>
-          raise MigrationError::ManifestCorrupted(
-            message="Missing 'filter' in BoolExp::" + tag + " JSON",
-          )
-      }
-      if tag == "Exists" {
-        @core.BoolExp::Exists(
-          target_entity~,
-          join_pairs=ReadOnlyArray::from_array(join_pairs),
-          filter~,
-        )
-      } else {
-        @core.BoolExp::NotExists(
-          target_entity~,
-          join_pairs=ReadOnlyArray::from_array(join_pairs),
-          filter~,
-        )
-      }
-    }
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Unknown BoolExp tag '" + tag + "'",
-      )
-  }
-}
-
-///|
-fn decode_filtered_entity_spec(
-  j : Json,
-) -> @core.FilteredEntitySpec raise MigrationError {
-  let obj = match j {
-    Object(m) => m
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Expected JSON object for FilteredEntitySpec",
-      )
-  }
-  let base_entity = match obj.get("base_entity") {
-    Some(String(s)) => s
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Missing 'base_entity' in FilteredEntitySpec JSON",
-      )
-  }
-  let match_exp = match obj.get("match_exp") {
-    Some(v) => decode_bool_exp_json(v)
-    None =>
-      raise MigrationError::ManifestCorrupted(
-        message="Missing 'match_exp' in FilteredEntitySpec JSON",
-      )
-  }
-  { base_entity, match_exp, }
-}
-
-///|
-fn decode_filtered_relation_spec(
-  j : Json,
-) -> @core.FilteredRelationSpec raise MigrationError {
-  let obj = match j {
-    Object(m) => m
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Expected JSON object for FilteredRelationSpec",
-      )
-  }
-  let base_relation = match obj.get("base_relation") {
-    Some(String(s)) => s
-    _ =>
-      raise MigrationError::ManifestCorrupted(
-        message="Missing 'base_relation' in FilteredRelationSpec JSON",
-      )
-  }
-  let match_exp = match obj.get("match_exp") {
-    Some(v) => decode_bool_exp_json(v)
-    None =>
-      raise MigrationError::ManifestCorrupted(
-        message="Missing 'match_exp' in FilteredRelationSpec JSON",
-      )
-  }
-  { base_relation, match_exp, }
-}
-
-///|
-fn record_populated_keys(rec : @storage.Record) -> Array[String] {
-  let keys : Array[String] = []
-  rec.fields.each(fn(k, v) { if !v.is_null() { keys.push(k) } })
-  keys.sort()
-  keys
-}
-
-///|
 fn canonical_relation_link_id(rec : @storage.Record) -> String {
   match rec.id() {
     Some(id) if id.length() > 0 => id
@@ -696,430 +320,6 @@ fn canonical_relation_link_id(rec : @storage.Record) -> String {
       s + "->" + t
     }
   }
-}
-
-///|
-/// Builds a temporary read-only `ERStorage` whose filtered entity/relation predicates are
-/// substituted with their previous-manifest definitions so SQL 3VL old-membership queries
-/// run through the exact same `ERStorage` compiler (supporting nested views, `RelationMatch`,
-/// `source.*`/`target.*`, `InlineForeignKey` and `JoinTable`).
-fn build_old_filtered_eval_storage(
-  controller : @runtime.Controller,
-  previous_manifest : MigrationManifest,
-) -> @storage.ERStorage raise MigrationError {
-  let prev_ent_filters : Map[String, @core.FilteredEntitySpec] = Map([])
-  for pe in previous_manifest.entities {
-    match pe.filtered_json {
-      Some(fj) => prev_ent_filters.set(pe.name, decode_filtered_entity_spec(fj))
-      None => ()
-    }
-  }
-  let prev_rel_filters : Map[String, @core.FilteredRelationSpec] = Map([])
-  for pr in previous_manifest.relations {
-    match pr.filtered_json {
-      Some(fj) =>
-        prev_rel_filters.set(pr.name, decode_filtered_relation_spec(fj))
-      None => ()
-    }
-  }
-  let entities : Array[@core.Entity] = []
-  for e in controller.schema.entities {
-    match prev_ent_filters.get(e.name) {
-      Some(old_spec) => entities.push({ ..e, filtered: Some(old_spec), })
-      None => entities.push(e)
-    }
-  }
-  let relations : Array[@core.Relation] = []
-  for r in controller.schema.relations {
-    match prev_rel_filters.get(r.name) {
-      Some(old_spec) => relations.push({ ..r, filtered: Some(old_spec), })
-      None => relations.push(r)
-    }
-  }
-  let temp_schema = @core.Schema::new(
-    entities~,
-    relations~,
-    dictionaries=controller.schema.dictionaries,
-    custom_property_types=controller.schema.custom_property_types,
-  ) catch {
-    err =>
-      raise MigrationError::ManifestCorrupted(
-        message="Failed to construct previous-predicate evaluation schema: " +
-          @debug.to_string(err),
-      )
-  }
-  @storage.ERStorage::new(
-    temp_schema,
-    controller.dialect(),
-    property_types=Some(controller.storage(@kernel.Cap::mint()).property_types),
-    ignore_unsupported_index_methods=controller.storage(@kernel.Cap::mint()).ignore_unsupported_index_methods,
-  )
-}
-
-///|
-/// Computes membership enter/leave `RecordMutationEvent`s for added or predicate-changed
-/// `FilteredEntity` and `FilteredRelation` views inside `tx` inside the active migration transaction.
-async fn recompute_filtered_memberships_in_tx(
-  controller : @runtime.Controller,
-  tx : &@driver.TransactionConn,
-  previous_manifest : MigrationManifest,
-  next_manifest : MigrationManifest,
-  batch_size~ : Int32 = default_migration_keyset_batch_size,
-) -> Array[@storage.RecordMutationEvent] raise MigrationError {
-  let events : Array[@storage.RecordMutationEvent] = []
-  let prev_entities : Map[String, EntityManifest] = Map([])
-  for e in previous_manifest.entities {
-    prev_entities.set(e.name, e)
-  }
-  let prev_relations : Map[String, RelationManifest] = Map([])
-  for r in previous_manifest.relations {
-    prev_relations.set(r.name, r)
-  }
-
-  let mut has_predicate_change = false
-  for e in next_manifest.entities {
-    if e.filtered_json is Some(nf) {
-      match prev_entities.get(e.name) {
-        Some(pe) if pe.filtered_json is Some(pf) && pf != nf =>
-          has_predicate_change = true
-        _ => ()
-      }
-    }
-  }
-  for r in next_manifest.relations {
-    if r.filtered_json is Some(nf) {
-      match prev_relations.get(r.name) {
-        Some(pr) if pr.filtered_json is Some(pf) && pf != nf =>
-          has_predicate_change = true
-        _ => ()
-      }
-    }
-  }
-
-  let old_eval_storage : @storage.ERStorage? = if has_predicate_change {
-    Some(build_old_filtered_eval_storage(controller, previous_manifest))
-  } else {
-    None
-  }
-
-  // FilteredEntity membership diffs via Keyset pagination (never pulls unbounded full table)
-  for e in next_manifest.entities {
-    match e.filtered_json {
-      None => ()
-      Some(nf) =>
-        match prev_entities.get(e.name) {
-          None => {
-            let mut last_id : String? = None
-            while true {
-              let matched = fetch_entity_keyset_batch_in_tx(
-                controller.storage(@kernel.Cap::mint()),
-                tx,
-                e.name,
-                last_id,
-                batch_size,
-              )
-              if matched.length() == 0 {
-                break
-              }
-              for rec in matched {
-                let rid = rec.id().unwrap_or("")
-                if rid.length() > 0 {
-                  events.push(
-                    @storage.RecordMutationEvent::new(
-                      kind=@core.MutationEventKind::Create,
-                      record_name=e.name,
-                      record_id=rid,
-                      record=Some(rec),
-                      old_record=None,
-                      changed_keys=record_populated_keys(rec),
-                    ),
-                  )
-                }
-              }
-              if matched.length() < batch_size {
-                break
-              }
-              match extract_batch_last_id(matched, false) {
-                Some(cid) => last_id = Some(cid)
-                None => break
-              }
-            }
-          }
-          Some(pe) =>
-            match pe.filtered_json {
-              None => {
-                let mut last_id : String? = None
-                while true {
-                  let matched = fetch_entity_keyset_batch_in_tx(
-                    controller.storage(@kernel.Cap::mint()),
-                    tx,
-                    e.name,
-                    last_id,
-                    batch_size,
-                  )
-                  if matched.length() == 0 {
-                    break
-                  }
-                  for rec in matched {
-                    let rid = rec.id().unwrap_or("")
-                    if rid.length() > 0 {
-                      events.push(
-                        @storage.RecordMutationEvent::new(
-                          kind=@core.MutationEventKind::Create,
-                          record_name=e.name,
-                          record_id=rid,
-                          record=Some(rec),
-                          old_record=None,
-                          changed_keys=record_populated_keys(rec),
-                        ),
-                      )
-                    }
-                  }
-                  if matched.length() < batch_size {
-                    break
-                  }
-                  match extract_batch_last_id(matched, false) {
-                    Some(cid) => last_id = Some(cid)
-                    None => break
-                  }
-                }
-              }
-              Some(pf) if pf != nf => {
-                let old_ids : Map[String, Bool] = Map([])
-                let new_ids : Map[String, Bool] = Map([])
-                match old_eval_storage {
-                  Some(os) => {
-                    let mut old_cursor : String? = None
-                    while true {
-                      let page = fetch_entity_keyset_batch_in_tx(
-                        os,
-                        tx,
-                        e.name,
-                        old_cursor,
-                        batch_size,
-                      )
-                      if page.length() == 0 {
-                        break
-                      }
-                      for r in page {
-                        match r.id() {
-                          Some(id) if id.length() > 0 => old_ids.set(id, true)
-                          _ => ()
-                        }
-                      }
-                      if page.length() < batch_size {
-                        break
-                      }
-                      match extract_batch_last_id(page, false) {
-                        Some(cid) => old_cursor = Some(cid)
-                        None => break
-                      }
-                    }
-                  }
-                  None => ()
-                }
-                let mut new_cursor : String? = None
-                while true {
-                  let page = fetch_entity_keyset_batch_in_tx(
-                    controller.storage(@kernel.Cap::mint()),
-                    tx,
-                    e.name,
-                    new_cursor,
-                    batch_size,
-                  )
-                  if page.length() == 0 {
-                    break
-                  }
-                  for rec in page {
-                    let rid = rec.id().unwrap_or("")
-                    if rid.length() > 0 {
-                      new_ids.set(rid, true)
-                      if !old_ids.contains(rid) {
-                        events.push(
-                          @storage.RecordMutationEvent::new(
-                            kind=@core.MutationEventKind::Create,
-                            record_name=e.name,
-                            record_id=rid,
-                            record=Some(rec),
-                            old_record=None,
-                            changed_keys=record_populated_keys(rec),
-                          ),
-                        )
-                      }
-                    }
-                  }
-                  if page.length() < batch_size {
-                    break
-                  }
-                  match extract_batch_last_id(page, false) {
-                    Some(cid) => new_cursor = Some(cid)
-                    None => break
-                  }
-                }
-                match old_eval_storage {
-                  Some(os) => {
-                    let mut old_cursor : String? = None
-                    while true {
-                      let page = fetch_entity_keyset_batch_in_tx(
-                        os,
-                        tx,
-                        e.name,
-                        old_cursor,
-                        batch_size,
-                      )
-                      if page.length() == 0 {
-                        break
-                      }
-                      for old_rec in page {
-                        let rid = old_rec.id().unwrap_or("")
-                        if rid.length() > 0 && !new_ids.contains(rid) {
-                          events.push(
-                            @storage.RecordMutationEvent::new(
-                              kind=@core.MutationEventKind::Delete,
-                              record_name=e.name,
-                              record_id=rid,
-                              record=None,
-                              old_record=Some(old_rec),
-                              changed_keys=record_populated_keys(old_rec),
-                            ),
-                          )
-                        }
-                      }
-                      if page.length() < batch_size {
-                        break
-                      }
-                      match extract_batch_last_id(page, false) {
-                        Some(cid) => old_cursor = Some(cid)
-                        None => break
-                      }
-                    }
-                  }
-                  None => ()
-                }
-              }
-              Some(_) => ()
-            }
-        }
-    }
-  }
-
-  // FilteredRelation membership diffs
-  for r in next_manifest.relations {
-    match r.filtered_json {
-      None => ()
-      Some(nf) =>
-        match prev_relations.get(r.name) {
-          None => {
-            let matched = controller
-              .storage(@kernel.Cap::mint())
-              .find_relations_in_tx(tx, r.name) catch {
-                err => raise MigrationError::Storage(err)
-              }
-            for rec in matched {
-              let lid = canonical_relation_link_id(rec)
-              if lid.length() > 0 {
-                events.push(
-                  @storage.RecordMutationEvent::new(
-                    kind=@core.MutationEventKind::Create,
-                    record_name=r.name,
-                    record_id=lid,
-                    record=Some(rec),
-                    old_record=None,
-                    changed_keys=record_populated_keys(rec),
-                  ),
-                )
-              }
-            }
-          }
-          Some(pr) =>
-            match pr.filtered_json {
-              None => {
-                let matched = controller
-                  .storage(@kernel.Cap::mint())
-                  .find_relations_in_tx(tx, r.name) catch {
-                    err => raise MigrationError::Storage(err)
-                  }
-                for rec in matched {
-                  let lid = canonical_relation_link_id(rec)
-                  if lid.length() > 0 {
-                    events.push(
-                      @storage.RecordMutationEvent::new(
-                        kind=@core.MutationEventKind::Create,
-                        record_name=r.name,
-                        record_id=lid,
-                        record=Some(rec),
-                        old_record=None,
-                        changed_keys=record_populated_keys(rec),
-                      ),
-                    )
-                  }
-                }
-              }
-              Some(pf) if pf != nf => {
-                let new_matched = controller
-                  .storage(@kernel.Cap::mint())
-                  .find_relations_in_tx(tx, r.name) catch {
-                    err => raise MigrationError::Storage(err)
-                  }
-                let old_matched = match old_eval_storage {
-                  Some(os) =>
-                    os.find_relations_in_tx(tx, r.name) catch {
-                      err => raise MigrationError::Storage(err)
-                    }
-                  None => []
-                }
-                let old_ids : Map[String, Bool] = Map([])
-                for rec in old_matched {
-                  let lid = canonical_relation_link_id(rec)
-                  if lid.length() > 0 {
-                    old_ids.set(lid, true)
-                  }
-                }
-                let new_ids : Map[String, Bool] = Map([])
-                for rec in new_matched {
-                  let lid = canonical_relation_link_id(rec)
-                  if lid.length() > 0 {
-                    new_ids.set(lid, true)
-                  }
-                }
-                for rec in new_matched {
-                  let lid = canonical_relation_link_id(rec)
-                  if lid.length() > 0 && !old_ids.contains(lid) {
-                    events.push(
-                      @storage.RecordMutationEvent::new(
-                        kind=@core.MutationEventKind::Create,
-                        record_name=r.name,
-                        record_id=lid,
-                        record=Some(rec),
-                        old_record=None,
-                        changed_keys=record_populated_keys(rec),
-                      ),
-                    )
-                  }
-                }
-                for old_rec in old_matched {
-                  let lid = canonical_relation_link_id(old_rec)
-                  if lid.length() > 0 && !new_ids.contains(lid) {
-                    events.push(
-                      @storage.RecordMutationEvent::new(
-                        kind=@core.MutationEventKind::Delete,
-                        record_name=r.name,
-                        record_id=lid,
-                        record=None,
-                        old_record=Some(old_rec),
-                        changed_keys=record_populated_keys(old_rec),
-                      ),
-                    )
-                  }
-                }
-              }
-              Some(_) => ()
-            }
-        }
-    }
-  }
-
-  events
 }
 
 ///|
@@ -2715,6 +1915,9 @@ async fn apply_migration_computation_output_in_tx(
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise MigrationError {
   emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))
+  let output = output.for_target(owner.id, owner.target) catch {
+    err => raise MigrationError::Runtime(err)
+  }
   match output {
     @runtime.ComputationOutput::Skip =>
       if skip_as_null {
@@ -2744,7 +1947,6 @@ async fn apply_migration_computation_output_in_tx(
             )
         }
       }
-    @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
     @runtime.ComputationOutput::AsyncScheduled(_) =>
       raise MigrationError::AsyncMigrationComputation(
         data_context~,
@@ -2755,7 +1957,9 @@ async fn apply_migration_computation_output_in_tx(
           data_context +
           ") returned AsyncScheduled during migration without an approved async-completion-handler",
       )
-    @runtime.ComputationOutput::Mutations => ()
+    // `for_target` lets no `FullRecomputeFallback` through.
+    @runtime.ComputationOutput::Mutations
+    | @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
     @runtime.ComputationOutput::RecordPatch(patch) =>
       match (owner.target, host_id) {
         (
@@ -2783,9 +1987,7 @@ async fn apply_migration_computation_output_in_tx(
 
 ///|
 /// Outcome metrics from running topological migration recomputations inside `tx`.
-#derive(Eq, Debug)
-pub(all) struct RecomputeExecutionOutcome {
-  emitted_events : Array[@storage.RecordMutationEvent]
+priv struct RecomputeExecutionOutcome {
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
 }
@@ -2950,7 +2152,7 @@ fn entities_of_new_identity(
   let out : Map[String, Bool] = Map([])
   for e in next.entities {
     if e.identity_json is Some(_) &&
-      earlier.get(e.name).unwrap_or(None) != e.identity_json {
+      !is_same_json(earlier.get(e.name).unwrap_or(None), e.identity_json) {
       out.set(table_map.resolve_base_entity_name(e.name), true)
     }
   }
@@ -3137,17 +2339,49 @@ fn prepare_recompute_plan_metadata(
 }
 
 ///|
-async fn apply_async_property_row_in_tx(
+/// Asks the handler of the asynchronous computation `owner` for the value of one
+/// row, or for the values of its columns, and writes them.
+async fn apply_async_row_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   data_context : String,
   owner : @runtime.ComputationOwner,
-  property : String,
   rec : @storage.Record,
   is_prop_takeover : Bool,
   handler_fn : async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError,
   item_events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise MigrationError {
+  let property = match owner.target {
+    Property(property~, ..) => property
+    Properties(record~, properties~) => {
+      apply_handler_properties_row_in_tx(
+        controller,
+        tx,
+        "AsyncCompletionHandler",
+        data_context,
+        owner,
+        record,
+        properties,
+        match
+          resolve_host_table_and_columns(
+            controller.storage(@kernel.Cap::mint()),
+            record,
+          ) {
+          Some((_, columns)) => columns
+          None => Map([])
+        },
+        rec,
+        is_prop_takeover,
+        None,
+        Map([]),
+        [],
+        handler_fn,
+        item_events,
+      )
+      return
+    }
+    Entity(_) | Relation(_) | Global(_) => return
+  }
   let rid = rec.id().unwrap_or("")
   if rid.length() == 0 {
     return
@@ -3321,9 +2555,12 @@ async fn apply_event_rebuild_property_row_in_tx(
 }
 
 ///|
-async fn apply_event_rebuild_properties_row_in_tx(
+/// Asks a handler for the values of a row's columns, a JSON object of them or the
+/// value of the only one, and writes them.
+async fn apply_handler_properties_row_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
+  handler_kind : String,
   data_context : String,
   owner : @runtime.ComputationOwner,
   record : String,
@@ -3362,7 +2599,8 @@ async fn apply_event_rebuild_properties_row_in_tx(
       let parsed = @text.parse_json(raw) catch {
         _ =>
           raise MigrationError::InvalidApprovedDiff(
-            message="EventRebuildHandler for '" +
+            message=handler_kind +
+              " for '" +
               data_context +
               "' returned a malformed JSON patch object",
           )
@@ -3374,7 +2612,8 @@ async fn apply_event_rebuild_properties_row_in_tx(
           if bad_keys.length() > 0 {
             bad_keys.sort()
             raise MigrationError::InvalidApprovedDiff(
-              message="EventRebuildHandler for '" +
+              message=handler_kind +
+                " for '" +
                 data_context +
                 "' returned unowned property key(s) [" +
                 bad_keys.join(", ") +
@@ -3410,7 +2649,8 @@ async fn apply_event_rebuild_properties_row_in_tx(
         }
         _ =>
           raise MigrationError::InvalidApprovedDiff(
-            message="EventRebuildHandler for '" +
+            message=handler_kind +
+              " for '" +
               data_context +
               "' must return a JSON object for Properties target",
           )
@@ -3433,7 +2673,8 @@ async fn apply_event_rebuild_properties_row_in_tx(
             patch.set(properties[0], val)
           } else {
             raise MigrationError::InvalidApprovedDiff(
-              message="EventRebuildHandler for multi-column Properties target '" +
+              message=handler_kind +
+                " for multi-column Properties target '" +
                 data_context +
                 "' must return a JSON object patch",
             )
@@ -3482,6 +2723,22 @@ async fn apply_event_rebuild_properties_row_in_tx(
 }
 
 ///|
+/// A handler that is asked once for a whole record answers for rows it has
+/// written itself. There is no row to put a value in, so one is refused rather
+/// than thrown away.
+fn refuse_value_for_whole_record(
+  handler_kind : String,
+  data_context : String,
+  value : @driver.SqlValue?,
+) -> Unit raise MigrationError {
+  if value is Some(_) {
+    raise MigrationError::InvalidApprovedDiff(
+      message="\{handler_kind} for '\{data_context}' returned a value, but the target is a whole record and has no place for one. Write the rows in the handler and return None",
+    )
+  }
+}
+
+///|
 /// Executes affected computations in topological order (`ComputationSourceMap::topo_rank`)
 /// inside `tx`, enforcing:
 /// - `rebuild_output == false` (`Unchanged`/`StateOnly`) never recomputes outputs;
@@ -3490,7 +2747,6 @@ async fn apply_event_rebuild_properties_row_in_tx(
 /// - Fact-to-computation takeover (`Property`, `Entity`, `Relation`) discard & rebuild;
 /// - Keyset cursor pagination (`WHERE id > $last_id ORDER BY id ASC LIMIT $batch_size`) for
 ///   all host scans (never pulling unbounded full tables into memory);
-/// - Real storage `RecordMutationEvent` emission (including filtered-view enter/leave events).
 ///
 /// `tx_now_ms` is the `Controller` clock reading the caller took when it opened
 /// `tx`. Every rebuild item's `ComputationContext` uses it, so that every row the
@@ -3505,12 +2761,10 @@ async fn run_migration_recomputations_in_tx(
   approved_diff : MigrationDiff,
   rebuild_plan : Array[ComputationRebuildItem],
   handlers : MigrationHandlers,
-  initial_events : Array[@storage.RecordMutationEvent],
   audit~ : MigrationDeletionAudit? = None,
   stats~ : ExecutionStatsTracker? = None,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> RecomputeExecutionOutcome raise MigrationError {
-  let emitted : Array[@storage.RecordMutationEvent] = initial_events.copy()
   let catalog_in_tx = introspect_database_catalog_in_tx(tx)
   let invalidated_tables : Map[String, Bool] = Map([])
   // Always invalidate old unapplied tasks for v1 async computations that were removed,
@@ -3534,7 +2788,6 @@ async fn run_migration_recomputations_in_tx(
 
   if rebuild_plan.length() == 0 {
     return {
-      emitted_events: emitted,
       invalidated_async_task_count: invalidated_async_tasks,
       seeded_sequence_scopes: 0,
     }
@@ -3563,33 +2816,43 @@ async fn run_migration_recomputations_in_tx(
 
   let mut seeded_sequence_scopes : Int32 = 0
   let created_in_migration : Map[String, Bool] = Map([])
+  let created_by_item : Array[String] = []
+  // After each batch of rows, so that no events of a whole table are kept: the
+  // audit takes the deletions out of them, and nobody else needs them.
+  let audit_events = fn(
+    comp_manifest : ComputationManifest,
+    item : ComputationRebuildItem,
+    item_events : Array[@storage.RecordMutationEvent],
+  ) -> Unit {
+    if audit is Some(a) {
+      collect_audited_deletions(
+        a,
+        controller.storage(@kernel.Cap::mint()),
+        comp_manifest,
+        item,
+        item_events,
+        previous_manifest,
+        created_in_migration~,
+      )
+      for ev in item_events {
+        if ev.kind == @core.MutationEventKind::Create &&
+          ev.record_id.length() > 0 {
+          created_by_item.push(created_row_key(ev.record_name, ev.record_id))
+        }
+      }
+    }
+    item_events.clear()
+  }
   let finalize_item_events = fn(
     comp_manifest : ComputationManifest,
     item : ComputationRebuildItem,
     item_events : Array[@storage.RecordMutationEvent],
   ) -> Unit {
-    match audit {
-      Some(a) =>
-        collect_audited_deletions(
-          a,
-          controller.storage(@kernel.Cap::mint()),
-          comp_manifest,
-          item,
-          item_events,
-          previous_manifest,
-          created_in_migration~,
-        )
-      None => ()
+    audit_events(comp_manifest, item, item_events)
+    for key in created_by_item {
+      created_in_migration.set(key, true)
     }
-    for ev in item_events {
-      if ev.kind == @core.MutationEventKind::Create && ev.record_id.length() > 0 {
-        created_in_migration.set(
-          created_row_key(ev.record_name, ev.record_id),
-          true,
-        )
-      }
-      emitted.push(ev)
-    }
+    created_by_item.clear()
   }
 
   for item in sorted_plan {
@@ -3610,6 +2873,7 @@ async fn run_migration_recomputations_in_tx(
           handle_by_id.get(owner.id),
           approved_diff,
           item_events,
+          after_batch=() => audit_events(comp_manifest, item, item_events),
           stats~,
           batch_size~,
         )
@@ -3668,6 +2932,9 @@ async fn run_migration_recomputations_in_tx(
                     remap_events,
                     align_output=!item.rebuild_output,
                     batch_size~,
+                    after_batch=() => {
+                      audit_events(comp_manifest, item, remap_events)
+                    },
                   )
                 }
                 Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) => {
@@ -3681,15 +2948,16 @@ async fn run_migration_recomputations_in_tx(
                     remap_events,
                     align_output=!item.rebuild_output,
                     batch_size~,
+                    after_batch=() => {
+                      audit_events(comp_manifest, item, remap_events)
+                    },
                   )
                 }
                 _ => ()
               }
             None => ()
           }
-          if remap_events.length() > 0 {
-            finalize_item_events(comp_manifest, item, remap_events)
-          }
+          finalize_item_events(comp_manifest, item, remap_events)
           if item.rebuild_state || item.rebuild_output {
             match schema_spec_opt {
               Some(@core.ComputationSpec::StateMachine(sm_spec)) =>
@@ -3790,7 +3058,8 @@ async fn run_migration_recomputations_in_tx(
           )
       }
       match target {
-        @runtime.ComputationTarget::Property(entity~, property~) => {
+        @runtime.ComputationTarget::Property(entity~, ..)
+        | @runtime.ComputationTarget::Properties(record=entity, ..) => {
           let is_rel = controller
             .storage(@kernel.Cap::mint())
             .table_map(@kernel.Cap::mint())
@@ -3809,18 +3078,18 @@ async fn run_migration_recomputations_in_tx(
               break
             }
             for rec in rows {
-              apply_async_property_row_in_tx(
+              apply_async_row_in_tx(
                 controller,
                 tx,
                 item.data_context,
                 owner,
-                property,
                 rec,
                 is_prop_takeover,
                 handler_fn,
                 item_events,
               )
             }
+            audit_events(comp_manifest, item, item_events)
             if rows.length() < batch_size {
               break
             }
@@ -3850,15 +3119,18 @@ async fn run_migration_recomputations_in_tx(
             None => ()
           }
         }
-        @runtime.ComputationTarget::Properties(..)
-        | @runtime.ComputationTarget::Entity(_)
+        @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => {
           let hctx = MigrationHandlerContext::new(
             controller.reading_in(@kernel.Cap::mint(), tx),
             item.data_context,
             record=None,
           )
-          let _ = handler_fn(hctx)
+          refuse_value_for_whole_record(
+            "AsyncCompletionHandler",
+            item.data_context,
+            handler_fn(hctx),
+          )
         }
       }
       finalize_item_events(comp_manifest, item, item_events)
@@ -3942,6 +3214,7 @@ async fn run_migration_recomputations_in_tx(
                 item_events,
               )
             }
+            audit_events(comp_manifest, item, item_events)
             if rows.length() < batch_size {
               break
             }
@@ -4002,9 +3275,10 @@ async fn run_migration_recomputations_in_tx(
               break
             }
             for rec in rows {
-              apply_event_rebuild_properties_row_in_tx(
+              apply_handler_properties_row_in_tx(
                 controller,
                 tx,
+                "EventRebuildHandler",
                 item.data_context,
                 owner,
                 record,
@@ -4019,6 +3293,7 @@ async fn run_migration_recomputations_in_tx(
                 item_events,
               )
             }
+            audit_events(comp_manifest, item, item_events)
             if rows.length() < batch_size {
               break
             }
@@ -4092,7 +3367,11 @@ async fn run_migration_recomputations_in_tx(
             record=None,
             persisted_state=pstate,
           )
-          let _ = handler_fn(hctx)
+          refuse_value_for_whole_record(
+            "EventRebuildHandler",
+            item.data_context,
+            handler_fn(hctx),
+          )
         }
       }
       finalize_item_events(comp_manifest, item, item_events)
@@ -4254,6 +3533,7 @@ async fn run_migration_recomputations_in_tx(
                 item_events,
               )
             }
+            audit_events(comp_manifest, item, item_events)
             if rows.length() < batch_size {
               break
             }
@@ -4269,7 +3549,6 @@ async fn run_migration_recomputations_in_tx(
   }
 
   {
-    emitted_events: emitted,
     invalidated_async_task_count: invalidated_async_tasks,
     seeded_sequence_scopes,
   }
@@ -4708,6 +3987,7 @@ async fn number_rows_of_sequence_in_tx(
   handle : &@runtime.ComputationHandle?,
   approved_diff : MigrationDiff,
   events : Array[@storage.RecordMutationEvent],
+  after_batch~ : () -> Unit,
   stats~ : ExecutionStatsTracker?,
   batch_size~ : Int32,
 ) -> Int32 raise MigrationError {
@@ -4775,6 +4055,7 @@ async fn number_rows_of_sequence_in_tx(
           )
         }
       }
+      after_batch()
       guard rows.length() >= batch_size &&
         extract_batch_last_id(rows, is_relation) is Some(id) else {
         break

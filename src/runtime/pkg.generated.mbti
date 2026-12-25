@@ -38,8 +38,6 @@ pub fn handler_error(@kernel.Cap, Error, (String) -> RuntimeError) -> RuntimeErr
 
 pub fn inline_fk_host_info(@storage.EntityToTableMap?, String) -> (String, String)?
 
-pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
-
 pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
 pub fn is_qualified_property_dep(@storage.EntityToTableMap?, String?, String) -> Bool
@@ -74,8 +72,6 @@ pub fn row_without_secrets(@kernel.Cap, @storage.ERStorage, String, @storage.Rec
 
 pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
 
-pub fn settle_deletion(@storage.ERStorage, String, Map[String, @driver.SqlValue]) -> Bool raise RuntimeError
-
 pub fn strip_link_field_prefix(String) -> String
 
 pub fn table_map_entity_has_field(@storage.EntityToTableMap, String, String) -> Bool
@@ -83,6 +79,8 @@ pub fn table_map_entity_has_field(@storage.EntityToTableMap, String, String) -> 
 pub fn table_map_relation_has_field(@storage.EntityToTableMap, String, String) -> Bool
 
 pub fn top_level_segment(String) -> String
+
+pub async fn write_computation_columns_in_tx(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, owner~ : ComputationOwner?, record~ : String, id~ : String, patch~ : Map[String, @driver.SqlValue], emitted~ : Array[@storage.RecordMutationEvent], old_record_policy~ : @storage.UpdateOldRecordPolicy) -> Unit raise RuntimeError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -100,6 +98,7 @@ pub(all) suberror RuntimeError {
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
   UnknownHandlerName(kind~ : HandlerKind, name~ : String, similar~ : Array[String])
   HandlersMissing(needed_by~ : String, missing~ : Array[MissingHandler])
   SequenceExhausted(sequence~ : String, scope~ : String)
@@ -142,6 +141,7 @@ pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlVa
 pub async fn ActionWriteContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::lock_records(Self, Array[LockRecordTarget], lock_mode? : @storage.RowLockMode) -> Array[@storage.Record] raise RuntimeError
 pub fn ActionWriteContext::now_ms(Self) -> Int64
+pub async fn ActionWriteContext::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub fn ActionWriteContext::reject(Self, code~ : String, message~ : String, status_hint? : Int32?, retryable? : Bool, params? : Map[String, @json.Json]?) -> Unit raise RuntimeError
 pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit raise RuntimeError
 pub async fn ActionWriteContext::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
@@ -175,6 +175,7 @@ pub async fn AfterDispatchContext::find_relations(Self, String, source_id? : Str
 pub async fn AfterDispatchContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub async fn AfterDispatchContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn AfterDispatchContext::now_ms(Self) -> Int64
+pub async fn AfterDispatchContext::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub impl RecordReader for AfterDispatchContext
 
 pub struct AttemptRecords {
@@ -249,6 +250,7 @@ pub fn BusinessTransactionScope::is_aborted(Self) -> Bool
 pub fn BusinessTransactionScope::is_active(Self) -> Bool
 pub async fn BusinessTransactionScope::lock_records(Self, Array[LockRecordTarget], lock_mode? : @storage.RowLockMode) -> Array[@storage.Record] raise RuntimeError
 pub fn BusinessTransactionScope::now_ms(Self) -> Int64
+pub async fn BusinessTransactionScope::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub fn BusinessTransactionScope::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
 pub fn BusinessTransactionScope::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
 pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> BusinessTransactionResult[T] raise RuntimeError
@@ -286,6 +288,7 @@ pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, asyn
 pub async fn ComputationContext::lock_internal_state(Self, @storage.InternalStateSlot) -> @driver.SqlValue? raise RuntimeError
 pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
 pub fn ComputationContext::own_timer(Self, String) -> @storage.ComputationTimer?
+pub async fn ComputationContext::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub fn ComputationContext::require_own_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
 pub async fn ComputationContext::schedule_timer(Self, host_id~ : String?, due_at_ms~ : Int64, name? : String?, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Unit raise RuntimeError
 pub fn ComputationContext::schema(Self) -> @core.Schema
@@ -324,6 +327,7 @@ pub(all) enum ComputationOutput {
   AsyncScheduled(@json.Json)
   FullRecomputeFallback(String)
 }
+pub fn ComputationOutput::for_target(Self, String, ComputationTarget) -> Self raise RuntimeError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ComputationOwner {
@@ -430,6 +434,7 @@ pub fn ConditionCheckContext::get_locked_record(Self, String, String) -> @storag
 pub fn ConditionCheckContext::get_locked_records(Self, String) -> Array[@storage.Record]
 pub async fn ConditionCheckContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn ConditionCheckContext::now_ms(Self) -> Int64
+pub async fn ConditionCheckContext::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub fn ConditionCheckContext::snapshot(Self) -> AdmissionSnapshotView
 pub impl RecordReader for ConditionCheckContext
 
@@ -644,6 +649,16 @@ pub(all) enum HandlerKind {
   AsyncDefinition
 }
 
+pub struct HandlerReads {
+  // private fields
+}
+pub async fn HandlerReads::find_one(Self, String, @storage.MatchExp, @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn HandlerReads::find_records(Self, String, @storage.MatchExp, @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn HandlerReads::find_relations(Self, String, String?, String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn HandlerReads::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+pub fn HandlerReads::redact(Self, @kernel.Cap, RuntimeError) -> RuntimeError
+pub fn HandlerReads::within(@kernel.Cap, @storage.ERStorage, &@driver.TransactionConn) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) enum IdempotencyErrorCode {
   InFlight
@@ -788,6 +803,7 @@ pub async fn PostCommitContext::find_relations(Self, String, source_id? : String
 pub async fn PostCommitContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub async fn PostCommitContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn PostCommitContext::now_ms(Self) -> Int64
+pub async fn PostCommitContext::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub impl RecordReader for PostCommitContext
 
 #derive(Eq, @debug.Debug)
@@ -881,6 +897,7 @@ pub async fn SideEffectContext::find_relations(Self, String, source_id? : String
 pub async fn SideEffectContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub async fn SideEffectContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn SideEffectContext::now_ms(Self) -> Int64
+pub async fn SideEffectContext::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub impl RecordReader for SideEffectContext
 
 #derive(Eq, @debug.Debug)
@@ -987,6 +1004,7 @@ pub async fn TransactionalAuditContext::find_relations(Self, String, source_id? 
 pub async fn TransactionalAuditContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub async fn TransactionalAuditContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn TransactionalAuditContext::now_ms(Self) -> Int64
+pub async fn TransactionalAuditContext::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub impl RecordReader for TransactionalAuditContext
 
 // Type aliases
