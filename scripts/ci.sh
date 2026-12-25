@@ -13,6 +13,12 @@ export AXIOM_PG_PASSWORD="${AXIOM_PG_PASSWORD:-axiom}"
 export AXIOM_PG_DB="${AXIOM_PG_DB:-axiom_default}"
 export AXIOM_PG_URL="${AXIOM_PG_URL:-postgresql://${AXIOM_PG_USER}:${AXIOM_PG_PASSWORD}@${AXIOM_PG_HOST}:${AXIOM_PG_PORT}/${AXIOM_PG_DB}}"
 
+AXIOM_PF_STATES_MAX="${AXIOM_PF_STATES_MAX:-10000}"
+if [[ ! "$AXIOM_PF_STATES_MAX" =~ ^[1-9][0-9]{4,8}$ ]]; then
+  echo "error: AXIOM_PF_STATES_MAX is '$AXIOM_PF_STATES_MAX', not a whole number from 10000 up." >&2
+  exit 1
+fi
+
 echo "==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (${AXIOM_PG_HOST}:${AXIOM_PG_PORT})..."
 bash scripts/ensure-deps.sh "$ROOT_DIR"
 
@@ -67,14 +73,20 @@ fi
 
 # macOS keeps a state for each TCP connection, for some 90 s after it is closed, and at most 10000 of
 # them; beyond that a new connection times out. The whole suite opens more than fit. So it runs in
-# three parts that each fit, and each part waits until the states of what ran before are gone.
+# three parts that each fit, and each part waits until 8500 states are free.
+#
+# The limit can be raised until the next start of the machine, and only root can read it:
+#   echo 'set limit states 100000' | sudo pfctl -m -O -f -
+#   sudo pfctl -s memory
+# Whoever has seen it raised says so with AXIOM_PF_STATES_MAX=100000. Without it, 10000 is assumed.
+PF_STATES_ALLOWED=$((AXIOM_PF_STATES_MAX - 8500))
 pf_states() { zprint pfstatepl 2>/dev/null | awk '$1 == "pfstatepl" { print $(NF-2) }'; }
 
 wait_for_pf_states() {
   local states waited=0
-  while states=$(pf_states) && [[ -n "$states" && "$states" -gt 1500 ]]; do
+  while states=$(pf_states) && [[ -n "$states" && "$states" -gt "$PF_STATES_ALLOWED" ]]; do
     if [[ $waited -ge 300 ]]; then
-      echo "error: $states connection states are in use after $waited s; another program opens connections." >&2
+      echo "error: $states connection states are in use after $waited s, more than $PF_STATES_ALLOWED; another program opens connections." >&2
       exit 1
     fi
     sleep 5
