@@ -145,7 +145,8 @@ pub(all) enum When {
   /// Before anything is locked, in this round of reading: everything that is asked in one round
   /// hangs only on what the rounds before have brought.
   Round(Int32)
-  /// Before anything is locked too, but only once the decision has been tried without locks.
+  /// Before anything is locked too, but only known once the decision has been tried. Where it is not
+  /// tried, or asks for others when it is run for good, the dispatch begins again knowing them.
   Rehearsed
   /// Not until the row of this node is born or found in the course of the dispatch.
   Node(Int32)
@@ -244,6 +245,9 @@ pub(all) enum RootKey {
   Failed(String)
   LateCompleted(String)
   LateFailed(String)
+  /// The opposite of what was answered before. Every process has both, be it for the row alone.
+  TurnedCompleted(String)
+  TurnedFailed(String)
   /// All attempts are used up, and nothing is known of it: the row goes to `ProcessPlan::unknown`.
   Unknown(String)
   /// The answer has no rules left that could be done.

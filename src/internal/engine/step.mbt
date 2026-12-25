@@ -3,6 +3,10 @@
 /// run. It neither begins nor commits, and it does not try again. The next `step` of the same run
 /// reads what this one has landed.
 ///
+/// A decision that asks for a row not held ends there, before it has handed over anything. In
+/// `dispatch` that is `Again`. In `together`, and on SQLite, this function begins anew by itself in
+/// the same transaction, with that row known and every lock kept.
+///
 /// `Broken` when the run is spent, when a decision of it is still going on, when there is no
 /// `RootPlan` for the cause, and for `Reported` in a run of `together`.
 pub async fn step(

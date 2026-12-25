@@ -38,7 +38,7 @@ pub(all) enum Answer {
 pub(all) enum Cause {
   Asked(interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value], seen~ : Map[String, Int32])
   Reported(received~ : String, interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value])
-  Answered(received~ : String?, process~ : String, host~ : @plan.RowKey, Answer)
+  Answered(received~ : String?, process~ : String, host~ : @plan.RowKey, against~ : String?, Answer)
   Due(timer~ : String, host~ : @plan.RowKey, at~ : Int64)
 }
 

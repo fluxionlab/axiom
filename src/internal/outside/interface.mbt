@@ -3,7 +3,7 @@
 pub(all) enum Told {
   Reported(interaction~ : String, by~ : @plan.ByPlan, cells~ : @plan.Cells)
   /// `key` as it was sent. An `Accepted` changes nothing but when it is asked again. One that says
-  /// the opposite of an earlier answer is kept for somebody to look at, and nothing is done.
+  /// the opposite of the answer before it is dispatched as `against` that one.
   Answered(process~ : String, by~ : @plan.ByPlan, key~ : String, @code.Reply)
 }
 

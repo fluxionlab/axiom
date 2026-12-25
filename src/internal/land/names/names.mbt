@@ -176,3 +176,9 @@ fn spelled(value : @plan.Value) -> String {
     }
   }
 }
+
+///|
+/// Beside a row: for which moment the timer has gone off last.
+pub fn fired(timer : String) -> String {
+  "\"\{timer}.fired\""
+}
