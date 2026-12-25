@@ -568,6 +568,10 @@ async fn ERStorage::compare_and_set_global_row(
   }
   refuse_half_pairs([expected, next, eff_default])
   self.refuse_deep_global(key, next)
+  let is_json = self.schema.dictionaries.any(dictionary => {
+    dictionary.name == key &&
+    (dictionary.scalar_type is Json || dictionary.collection)
+  })
   let row = self.select_global_row(
     async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
     d,
@@ -583,7 +587,11 @@ async fn ERStorage::compare_and_set_global_row(
   let qvb = d.quote_identifier("value_bytes")
   guard row is Some(row) else {
     let declared = self.default_of_global(key)
-    if !values_equal_for_cas(declared.unwrap_or(eff_default), expected) {
+    if !values_equal_for_cas(
+        declared.unwrap_or(eff_default),
+        expected,
+        is_json~,
+      ) {
       return false
     }
     guard insert_global_row(tx, key, next) else { return false }
@@ -592,7 +600,7 @@ async fn ERStorage::compare_and_set_global_row(
   }
   let cur = decode_global_row(row)
   let eff_cur = if cur.is_null() { eff_default } else { cur }
-  if !values_equal_for_cas(eff_cur, expected) {
+  if !values_equal_for_cas(eff_cur, expected, is_json~) {
     return false
   }
   let encoded = encode_global_params(key, next)

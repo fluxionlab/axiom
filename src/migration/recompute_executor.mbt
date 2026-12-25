@@ -3647,28 +3647,6 @@ fn seq_extract_record_path(
 }
 
 ///|
-fn seq_canonicalize_json(val : Json) -> Json {
-  match val {
-    Object(map) => {
-      let keys : Array[String] = []
-      map.each(fn(k, _v) { keys.push(k) })
-      keys.sort()
-      let sorted : Map[String, Json] = Map([])
-      for k in keys {
-        match map.get(k) {
-          Some(v) => sorted.set(k, seq_canonicalize_json(v))
-          None => ()
-        }
-      }
-      Json::object(sorted)
-    }
-    Array(items) => Json::array(items.map(seq_canonicalize_json))
-    // As in `canonicalize_json_for_scope` of the sequence.
-    other => other
-  }
-}
-
-///|
 fn seq_bytes_to_hex(bs : Bytes) -> String {
   let buf = StringBuilder()
   for b in bs {
@@ -3850,7 +3828,7 @@ fn seq_encode_scope_json_for_row(
                     Json::array([
                       Json::string(name),
                       Json::string("json"),
-                      seq_canonicalize_json(parsed),
+                      @text.json_with_sorted_keys(parsed),
                     ])
                   }
                   _ =>

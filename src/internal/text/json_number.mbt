@@ -334,6 +334,27 @@ pub fn is_same_json(a : Json, b : Json) -> Bool {
 }
 
 ///|
+/// `value` with the keys of its objects sorted: `json_text` then writes one text for one value,
+/// numbers by their exact amount. The counters of sequences are stored under it.
+pub fn json_with_sorted_keys(value : Json) -> Json {
+  match value {
+    Object(fields) => {
+      let keys = fields.keys().to_array()
+      keys.sort()
+      let sorted : Map[String, Json] = Map([])
+      for key in keys {
+        if fields.get(key) is Some(field) {
+          sorted[key] = json_with_sorted_keys(field)
+        }
+      }
+      Json::object(sorted)
+    }
+    Array(items) => Json::array(items.map(json_with_sorted_keys))
+    other => other
+  }
+}
+
+///|
 /// The texts earlier versions wrote for the JSON `text`, which `json_text` wrote; those that are
 /// `text` itself are left out. They read every number as a float, and wrote an integer beyond 2^53
 /// at first in the shortest text of the float and later as the integer the float is. What is stored

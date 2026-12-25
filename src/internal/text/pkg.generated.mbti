@@ -40,6 +40,8 @@ pub fn json_texts_of_earlier_versions(String) -> Array[String]
 
 pub fn json_to_tell(@json.Json) -> @json.Json
 
+pub fn json_with_sorted_keys(@json.Json) -> @json.Json
+
 pub fn json_within_depth(@json.Json) -> @json.Json
 
 pub fn may_be_rounded(Double, String?) -> Bool
