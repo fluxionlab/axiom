@@ -7,10 +7,12 @@ mechanism: migration-state
 module: migration
 lanes: wbtest, pg
 status: closed
-fix-commit: eb7f3c4c
+fix-commit: 6dee88ce
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-121。跟踪去向是该登记表，不另开 issue。
+
+修复是 `eb7f3c4c`；`6dee88ce` 改了它的误拒：同一个库里另有一个应用、它有没办完的事时，本应用的 `setup` 与迁移把那些行也当作没有人接的，拒绝，而且教人丢弃，照做会毁掉对方的行。独立检查查出。现在只看宿主是本应用的行。
 
 ## Escaped defect
 
@@ -31,6 +33,7 @@ fix-commit: eb7f3c4c
   - 名字没变而围栏列换了的不算接得上；名字没变只换主题的可以移交给自己。
   - 移交只动这个声明自己的行：另一个实体上同名的、计算设的而键相像的，都不动；新的键已被别的行占着的，拒绝并退回，改为丢弃就能做完。
   - 三条 `setup` 的路都拒绝，迁移到同一个模型可以裁定；没有清单的库先补基线，再这样做，走得通。
+  - 同一个库里另一个应用的发件在等（`work of another application in the same database is left alone`，两库）：没有清单的 `setup`、补基线、迁移到改了名的版本、之后的 `setup` 都通过，对方的行仍是 `pending`；宿主同名的照样拒绝，报错先说可能是别的应用的，后说怎样丢弃。
 - 现在的做法：差异里多一种待裁定的 `UnfinishedWork`；换清单的那个事务一开始就再查一遍，再丢弃或移交。PostgreSQL 上先锁住两张表，等别人的事务结束再看。
 - 类别普查（修复后）：库里凭名字认声明、换版本时可能没有人接的行。
 
@@ -40,10 +43,13 @@ fix-commit: eb7f3c4c
   | `_ScheduledTrigger_` 里声明的触发器、外部过程的超时 | covered |
   | `_ScheduledTrigger_` 里计算设的 | 原来就随计算清掉 |
   | 工人已领走的外部过程 | 迁移时 covered：没有行在等，丢弃它不改任何行，只记条数，宿主留在原来的状态；`setup` 只看等着的行，因为旧声明的样子已经不在了 |
+  | 宿主不是本模型、也不是清单里有过的实体或关系的行 | 放过：可能是别的应用的，分不出来 |
+  | 两个应用有同名的宿主 | 拒绝，报错提醒先看是谁的；已知限度 |
   | 异步任务表 | 没有做：等派生计算的写入模型定了再说 |
   | 迁移之后仍在运行的旧控制器再写进来的行 | 下一次 `setup` 报出来；挡住旧控制器是 OOS-27 |
 
 - 持久化的旧数据：以前的迁移留下的行，升级之后 `setup` 会拒绝，迁移到同一个模型时裁定。见升级说明第 8 节。
 - red-first 证明：取修复之前的提交 `fef25356`，加一份不用新接口的同样情形（4 条：去掉、改名、已领走、`setup`）；SQLite，native 与 js 都是 4 条断言失败，答的都是 `ok`。同一份在 `eb7f3c4c` 上 4 条通过。PostgreSQL 那一半没有在旧代码上跑。
+  两个应用那一条：把 `unfinished_work_wbtest.mbt` 放到 `baf11fac` 上，SQLite，native 与 js 都报 `UnfinishedWork`；`6dee88ce` 上通过。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。

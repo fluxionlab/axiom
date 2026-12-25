@@ -466,7 +466,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **PostgreSQL 上，文本里有 NUL 的一律拒绝**，不论是列值、条件还是 `id`：报 `QueryFailed(sqlstate="22021")`，`native` 与 `js` 相同，什么都没有发出，事务仍然可用。以前 `native` 在 NUL 处截断，不报错，写到或读到的是另一个值。SQLite 能存 NUL，照旧。
 - **要存进数据库、或拿去与库里的值比较的文本，有半个字符就拒绝**，两种库、`native` 与 `js` 都一样。半个字符是不成对的 UTF-16 代理项，多半来自按长度截断、切开了表情符号的字符串。语句或参数里有的，报 `QueryFailed(sqlstate="22021")`，什么都没有发出，事务仍然可用；存到库外的大文本报 `InvalidRecord`；要记进事件的请求内容报 `InvalidPayload`，指出是哪一项；`decode_entity_patch_json` 与 `decode_interaction_payload_json` 解码时就报 `InvalidPayload`，不等到写入；数据库的路径或地址里有的，报 `ConnectionFailed`。以前 `native` 进程直接退出，`js` 悄悄存成 `U+FFFD`；文本要写进 JSON 的，后半个字符紧挨着引号、反斜杠或换行时，`js` 的进程也会退出；文本要当作 JSON 来读的，后半个字符在字符串之外时也是。在 `js` 上靠这种替换的应用，现在会收到错误：截断时不要切开代理对，或者自己先替换（`js` 有 `toWellFormed()`）。完整的表情、中文与 `U+FFFD` 本身不受影响。以前已经换成 `U+FFFD` 的数据找不回原文。
 - **`atomic_compare_and_set` 的期望值、新值或默认值里有半个字符就拒绝**，报 `QueryFailed(sqlstate="22021")`，不论比较的结果是否相等。以前对字典返回 `false`，对 JSON 列可能让进程退出。
-- **读不懂的 JSON 照常报错，不再让进程退出**：翻页的游标、`MigrationManifest::from_json_string`、`MigrationBatchCheckpoint::from_json_string`、`reserve_sequence_range` 的 `scope_key`，在 JSON 的字符串之外有半个字符时，与别的读不懂的文本报同样的错误。
+- **读不懂的 JSON 照常报错，不再让进程退出**：翻页的游标、`@migration` 的 `migration_manifest_from_json_string`、`MigrationBatchCheckpoint::from_json_string`、`reserve_sequence_range` 的 `scope_key`，在 JSON 的字符串之外有半个字符时，与别的读不懂的文本报同样的错误。
 - **错误与失败记录里的半个字符写成 `U+FFFD`**：抛出的错误，以及发件箱、定时触发器与迁移记下的失败原因。这些是说明，不是值，所以照样记下。外部过程以 `Failed` 报告的内容也按说明处理。动作与回调自己抛出的错误，框架认得的几种（`RuntimeError`、`StorageError`、`DriverError`）每个文本字段都这样换；迁移的处理器抛出的 `MigrationError` 也是。
 - **外部过程的 `Completed` 回答里有半个字符的，整个拒绝**，不论在值里还是键名里，也不论声明的补丁用不用得到它：`settle_external_process` 报 `QueryFailed(sqlstate="22021")`。由后台进程的处理器交回的，算这次处理失败：`attempts` 加一，记下原因，重试用完后进死信。以前进程在记下失败之前就退出，这一条会一直重领。
 - **不存的请求不因半个字符被拒绝**：交互或事件源不记事件时（例如只读的 `Get`、只发遥测的），载荷里的半个字符不妨碍派发；动作拿它去写库或查询时才拒绝。请求的 `metadata` 不存，也不核对。
@@ -1362,6 +1362,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
   - 迁移的每条语句、每个事务之间，别的任务等着的语句与事务会插进来，包括分批迁移的批与批之间。不想让它们写，就在迁移时停掉它们。
   - 中间不会插进来的：一个事务之内；要重建表的迁移，从关掉外键、开始事务到外键重新打开，重算也在里面；生成差异时的试算；要安装时的整个 `setup`，从核对清单、建表、钩子的 `on_setup`、算初始值到写下清单（`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup`；接上已有的库时不占，没有挂钩子的 `Controller::setup` 也不占）。这几段占着连接，超过 5 秒时，别的任务会得到 `ConnectionBusy`。
   - 安装时，`RuntimeHook`、`AsyncTaskLifecycleHook` 的 `on_setup` 与 `SetupAcceptanceHook` 的 `after_setup` 要用传进来的 driver。用自己手里的那个 driver 或 `Controller`，等的就是这次安装自己，5 秒后报 `ConnectionBusy`，安装失败。传进来的 driver 也不要留着：安装结束之后用它会报错。
+  - `SetupAcceptanceHook` 又多了一个方法 `setup_begins`，有默认实现，可以不写。每次 `setup` 最先调用它，告诉钩子这次有没有要求 `ignore_unsupported_index_methods`。迁移引擎的钩子照它核对：以前只看引擎自己的开关，`setup_with_mode(…, ignore_unsupported_index_methods=true)` 略过的索引会被报成缺少。
   - `SetupAcceptanceHook` 多了一个方法 `before_install`，有默认实现，可以不写。SQLite 上，占住连接之后、建第一张表之前问一次；要保证「看过之后没有别人动过」的检查，放在这里。PostgreSQL 上不调用。
   - 新增 `Controller::setup_on(cap, driver, mode)`，要 `Cap`：与 `setup_with_mode` 相同，只是语句经给它的 driver 执行，供已经占着连接的框架代码用。应用照旧用 `setup` 或 `setup_with_mode`。
   - 迁移、生成差异与 `setup` 自己等满 5 秒时报 `ConnectionBusy`，种类保留在 `MigrationError::Driver`、`Storage` 或 `Runtime` 里，不再是 `InstallFailed`、`QueryFailed` 或 `MigrationLockBusy`；挂了迁移钩子的 `Controller::setup` 报 `RuntimeError::Driver(ConnectionBusy(_))`，不再是 `Unsupported`。那条语句没有执行，用同一份批准重跑，从停下的地方接着做；迁移锁已经释放，不用等 30 秒。
@@ -1385,8 +1386,9 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - **安装不再用别人的表**（`2026-12-25-an-installation-takes-tables-it-did-not-make.md`）。`install=true` 时，要建的名字已被库里的表、视图或索引占着的，建表之前就报 `Storage(Unsupported(_))`，写明是哪些，什么都不改；以前直接用它。要接管已有的表，用 `create_migration_baseline`。
   - 装到一半停下的，再装一次照旧接着做；这期间换成表不同的模型，或去补基线，报 `InstallFailed`。旧版框架装到一半的库，新版分不出是谁的表，会拒绝：清空重装，或用原来的版本装完。
   - 装完会再看一遍表、列、索引与约束，有建不成的报 `SchemaSuperset`。以前约束的名字被占了也报成功。
-- **框架自己的表，`setup` 也看**（`2026-12-25-a-migration-makes-the-framework-tables-with-less.md`）。清单相同（`Exact`）时，缺表、缺列都报 `SchemaSuperset`，附上建表的语句。以前的版本迁移出来的 `_RealDictionary_` 可能只有三列，会被报出来，照语句用 `ALTER TABLE … ADD COLUMN` 补上；迁移遇到这种表在动手之前拒绝。
+- **框架自己的表，`setup` 也看**（`2026-12-25-a-migration-makes-the-framework-tables-with-less.md`）。清单相同（`Exact`）时，缺表、缺列都报 `SchemaSuperset`，附上建表与建索引的语句，一次给全。以前的版本迁移出来的 `_RealDictionary_` 可能只有三列，会被报出来，照语句用 `ALTER TABLE … ADD COLUMN` 补上；迁移遇到这种表在动手之前拒绝。
 - **待删的行列全了**（`2026-12-25-a-migration-deletes-rows-it-did-not-ask-about.md`）。`DestructiveScope` 现在也列跟着删的：依赖它的子记录、连接表上的行，每个记录一项，各要批准。以前不列，照批就删了。自动批准的脚本会看到更多项。
+  - `CascadeDeletionScopeResult` 已删，没有代替的类型。会删哪些行，看差异里的 `DestructiveScope`。
   - 状态图去掉了状态、去向还没有定的，按「去向为空」试算；原因里写着。定的去向不同、会多删的，`migrate` 报错并列出。
 - **去掉或改名的声明还有没办完的事时，迁移在动手之前拒绝**（`2026-12-25-a-migration-leaves-work-nobody-takes-up.md`）。看的是 `OutboxSpec`、`ScheduledTriggerSpec` 与 `ExternalProcessSpec` 三种，报 `MigrationError::UnfinishedWork(found~, message~)`，逐个声明写出各有几条；以前不提，那些行就没有人办了。
   - 最简单的是让旧版先办完，再迁移。迁移已经开始、停在半路的，只要旧版还接得上（本节「迁移停在半路时」一条），也可以这样做。
@@ -1397,7 +1399,11 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
   - 已经被工人领走、还没有交回结果的外部过程也算一条。它没有行在等，丢弃时只记条数：宿主留在当时的状态，之后交回的结果没有声明可认，会报错；要改宿主的状态，由应用自己改。
   - 要去掉的声明不看宿主还在不在：宿主已删、到时也只会跳过的计时器同样要裁定。
   - 批准之后又新增的，在换清单的那个事务里查出来，整个退回；重新生成差异，裁定之后接着做。PostgreSQL 上，这个事务从头到尾锁着两张表不让别人写。
-- **`setup` 旁边有没有声明可认的行时，也拒绝**，三条路都一样：`MigrationEngine::setup`、挂了迁移钩子的与没有挂的 `Controller::setup`；没有挂的报新增的 `RuntimeError::UnfinishedWork(found~, message~)`。`ManagedRuntime::setup` 就是 `Controller::setup`。以前的迁移留下过这种行的库，升级之后会在这里报出来。用 `MigrationEngine` 迁移到同一个模型，差异里会问，裁定之后就接得上；没有清单的库先补基线（第 1.5 节）。升级之前可以先查有没有，再对照声明：
+- **`setup` 旁边有没有声明可认的行时，也拒绝**，三条路都一样：`MigrationEngine::setup`、挂了迁移钩子的与没有挂的 `Controller::setup`；没有挂的报新增的 `RuntimeError::UnfinishedWork(found~, message~)`。`ManagedRuntime::setup` 就是 `Controller::setup`。以前的迁移留下过这种行的库，升级之后会在这里报出来。先看这些行是谁的：同一个库里还有别的应用时，可能是它的。是自己的，用 `MigrationEngine` 迁移到同一个模型，差异里会问，裁定之后就接得上；没有清单的库先补基线（第 1.5 节）。
+  - 只看宿主是自己的实体或关系的行：`setup` 看本模型里有的，迁移再加上清单里有过的。别的宿主上的行放过，不报也不改。
+  - **已知限度**：两个应用都有同名的宿主，分不出是谁的，会报出来，不要照着丢弃，要分开放。反过来，没有清单的库里，本应用以前的版本留在已经去掉的实体上的行，也不报。
+
+  升级之前可以先查有没有，再对照声明：
 
   ```sql
   SELECT "spec_name", "source_record", "topic", COUNT(*) FROM "_Outbox_"
@@ -1416,8 +1422,16 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
   - 名字没变而存法变了的（例如 n:n 改成 n:1）、合并关系改成普通关系或反过来，挡住，要换一个名字。合并实体的输入改名也挡住。
   - 每个裁定办了几条，在 `MigrationPlan.unclaimed_links` 里。逐个字段构造 `MigrationPlan` 的要加上这个字段。
   - 两条关系互换名字，迁移认不出来，连接会各读成对方的，不要这样改。
+- **关系的两端对调，迁移一律挡住**，写没写 `name`、哪一种基数都一样，报 `PhysicalLayoutChange`。例如自连的关系原来是 `parent` 到 `child`，新声明写成 `child` 到 `parent`。以前照差异给的 `RenameTo` 裁定，或写了 `name` 而问都不问，迁移报成功，每条连接都反了。哪一端写在前面没有别的意思，照原来的次序写回去就行；报错里写着原来的次序。
+  - 写了 `name` 的 n:1 从另一端声明（成为 1:n）照旧可以：外键还在同一列，读出来不变。对称的关系不分两端，不受影响。
+  - **已知限度**：自连的关系对调两端，同时两个端点名都换成新的，看上去与只换端点名一样，认不出来。不要一次改两样。
+- **关系的一端换成另一个实体，原有的连接要人定。** 名字没变的也算。差异里列出 `UnclaimedLinks`：不要了的写 `Discard(entries=条数)`，另有一条关系接着用这些连接的写 `RenameTo`。以前写了 `name` 的 n:n 换了端点，迁移不提，报成功，连接读成 0 条，新连接因外键还指着旧表而写不进去。
+  - 没有连接的，不问，表或列照新的一端重建。
+  - 由计算产出的、合并关系与它的输入、另有关系以它为一端的，挡住：换一个名字，或把两端改回去。写了 `name` 的 n:1 换了实体，外键列还是同一列，也照旧挡住。
+  - 换成原实体的视图的，连接照旧读得到，不问。
 - **没有清单的库，`setup` 与补基线遇到没有人认领的连接也拒绝。** 看的是三处：声明里没有的 `rel_*` 连接表里有行、而且至少有一端是声明里的表，实体的表上声明里没有的 `fk_*` 列里有值，合并表里有不属于任何输入的 `__type`（合并实体的表同样看）。没有挂迁移钩子的 `Controller::setup` 报 `RuntimeError::UnclaimedRows(found~, message~)`，补基线报 `MigrationError::UnclaimedLinks`。先按旧名字补基线（第 1.5 节），再迁移到新名字。
   - 每次这样的 `setup` 都要把合并表读一遍，表大时会慢；有清单的库不读。
+  - 名字没变而两端换成了别的实体的，也拒绝：看外键指着的表是不是声明里的那一张。自连的关系两端对调，外键指着的还是同一张表；写了 `name` 的 n:n、合并关系的输入，没有清单就看不出对调。
   - 同一个库里并排放着两个不相干的模型，互不影响：两端都不是自己的表的连接表不算。共用一张实体表的，另一个模型的连接会被报出来，要分开放。
   - **已知限度：实体或属性改名，库里没有清单，又不挂迁移钩子，`setup` 分不出是改名还是新加，不报错，读到的是空**，旧的表与列都还在。改名之前，先用旧声明补基线存下清单（第 1.5 节），或者先挂上迁移钩子；有了清单，改名会报出来。
 - **全局值改了名字，旧值留在 `_RealDictionary_` 的旧名字下，要自己搬。** 迁移不提这件事，报成功；没有清单的 `setup` 与补基线也不报。经新名字读到的是空，或新声明的缺省值。有清单而没有迁移的 `setup` 会拒绝，但那只说明声明变了。

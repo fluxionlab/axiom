@@ -7,10 +7,12 @@ mechanism: migration-state
 module: migration, storage
 lanes: wbtest, pg
 status: closed
-fix-commit: aad84139
+fix-commit: 6dee88ce
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-63 与 OOS-69。跟踪去向是该登记表，不另开 issue。
+
+修复是 `aad84139`；`6dee88ce` 使报错一次给全：以前先报缺表，照着建了再报缺哪个索引，五张表都不在时要来回五轮。
 
 ## Escaped defect
 
@@ -24,7 +26,7 @@ fix-commit: aad84139
 - 逃逸证明：该文件在提交 `0fb7602b` 上单独跑过，SQLite 与 PostgreSQL，native 与 js，全部通过。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：没有「库里框架的表缺了一样」这一维。
-- 要补的覆盖（层、推导方法、目标文件）：`src/migration/framework_tables_wbtest.mbt`，两库，3 条。五张表都去掉再迁移，与安装建的逐列、逐索引相同，字典写得进浮点；五张表逐一不在，`setup` 与补基线都报出来并给出建表语句，任务表另提示改名，迁移会建上；少一列、少一个索引都报。
+- 要补的覆盖（层、推导方法、目标文件）：`src/migration/framework_tables_wbtest.mbt`，两库，4 条。五张表都去掉再迁移，与安装建的逐列、逐索引相同，字典写得进浮点；五张表逐一不在，`setup` 与补基线都报出来并给出建表语句，任务表另提示改名，迁移会建上；少一列、少一个索引都报。五张表都去掉，照报错里的语句执行一遍，`setup` 就通过，表与安装建的相同（在 `baf11fac` 上这一条失败）。
 - 类别普查（修复后；第二写者）：框架有哪些表，只有 `src/migration/framework_tables.mbt` 一处，用的就是运行时建表的语句；列与索引的名字从语句里读出来。
 
   | 用在哪里 | 状态 |
