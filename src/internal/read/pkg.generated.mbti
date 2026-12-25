@@ -22,11 +22,20 @@ pub async fn gives_now(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.B
 
 pub fn may_replay(@plan.Program, @plan.WhoPlan, String, Array[String]) -> Array[String]
 
+pub async fn wait(@run.Env, @land.Tables, Bells, @plan.ByPlan, @plan.WaitPlan, Map[String, @plan.Value], within~ : Int64) -> Waited raise @run.Stop
+
 pub async fn whose(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPlan, @plan.AskPlan, Map[String, @plan.Value], now~ : Int64) -> Array[Named] raise @run.Stop
 
 // Errors
 
 // Types and methods
+pub struct Bells {
+  // private fields
+}
+pub fn Bells::new() -> Self
+pub fn Bells::ring(Self, Array[String]) -> Unit
+pub fn Bells::waiting(Self) -> Int32
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Named {
   item : String
@@ -58,6 +67,13 @@ pub(all) struct Seen {
 pub(all) enum Shown {
   Value(@plan.Value)
   Hidden
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Waited {
+  Ready(Seen)
+  NotYet(Seen)
+  NotThere
 }
 
 // Type aliases

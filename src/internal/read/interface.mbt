@@ -115,7 +115,15 @@ pub async fn ask(
   args : @plan.Cells,
   after~ : String?,
 ) -> Page raise @run.Stop {
-  raise Broken("not written yet")
+  ignore(tables)
+  if after is Some(_) {
+    raise not_yet("the page after another")
+  }
+  let looked = Site::of(env).look(by, query, args, until=None)
+  if looked.more {
+    raise not_yet("the page after another")
+  }
+  { rows: looked.rows.map(r => r.0), next: None, }
 }
 
 ///|
