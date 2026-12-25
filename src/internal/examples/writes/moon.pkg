@@ -5,6 +5,7 @@ import {
   "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/locks",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/model" @m,

@@ -105,6 +105,16 @@ pub fn ThenPlan::change(self : ThenPlan) -> Int32? {
 }
 
 ///|
+/// A rule in the list it was written in: which list, and the place there. The rules a dispatch begins
+/// with are the list -1, the others go by the place in `Program::wires`.
+#derive(Debug)
+pub(all) struct ListedPlan {
+  list : Int32
+  nth : Int32
+  step : StepPlan
+}
+
+///|
 /// The rules a node causes, in the order in which `FromPlan::step` counts them. That says nothing of
 /// which is done first.
 pub fn Program::caused_by(
@@ -112,24 +122,43 @@ pub fn Program::caused_by(
   root : RootKey,
   node : NodePlan,
 ) -> Array[StepPlan] {
-  guard node.from is Some(from) else { return self.first_steps(root) }
+  self.listed(root, node).map(l => l.step)
+}
+
+///|
+/// The same, each with where it was written.
+pub fn Program::listed(
+  self : Program,
+  root : RootKey,
+  node : NodePlan,
+) -> Array[ListedPlan] {
+  guard node.from is Some(from) else {
+    return self.first_steps(root).mapi((nth, step) => { list: -1, nth, step, })
+  }
   // Nothing hangs on a record.
   if from.branch is Recorded {
     return []
   }
   let out = []
-  for wire in self.wires {
-    let hears = match (wire.on, node.happens) {
-      (Born(entity), Born) => entity == node.entity
-      (Enters(entity~, column~, state~), Enters(column=c, state=s)) =>
-        entity == node.entity && column == c && state == s
-      _ => false
-    }
-    if hears {
-      out.append(wire.steps)
+  for list, wire in self.wires {
+    if wire.on.is_(node) {
+      for nth, step in wire.steps {
+        out.push({ list, nth, step, })
+      }
     }
   }
   out
+}
+
+///|
+/// Whether it is this that has happened.
+pub fn SourcePlan::is_(self : SourcePlan, node : NodePlan) -> Bool {
+  match (self, node.happens) {
+    (Born(entity), Born) => entity == node.entity
+    (Enters(entity~, column~, state~), Enters(column=c, state=s)) =>
+      entity == node.entity && column == c && state == s
+    _ => false
+  }
 }
 
 ///|

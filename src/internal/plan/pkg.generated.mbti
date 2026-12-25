@@ -114,8 +114,11 @@ pub(all) struct BesidePlan {
   where_ : Ast
 }
 pub fn BesidePlan::batch(Self) -> (String, String)?
+pub fn BesidePlan::its_id(Self) -> Ast?
 pub fn BesidePlan::linked(Self, Row) -> Bool
 pub fn BesidePlan::own_only(Self) -> Bool
+pub fn BesidePlan::same_columns(Self) -> Array[String]
+pub fn BesidePlan::within(Self) -> (String, String, Ast)?
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum BranchPlan {
@@ -165,6 +168,7 @@ pub(all) struct ColumnPlan {
   owners : Array[OwnerPlan]
   group : (String, String)?
 }
+pub fn ColumnPlan::varies(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ContactPlan {
@@ -403,6 +407,13 @@ pub(all) struct LimitsPlan {
   sequences : Array[(String, Array[String])]
 }
 
+#derive(@debug.Debug)
+pub(all) struct ListedPlan {
+  list : Int32
+  nth : Int32
+  step : StepPlan
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Lit {
   NoValue
@@ -598,6 +609,13 @@ pub(all) struct PlacedPlan {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Pointing {
+  entity : String
+  column : String
+  too : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PolicyPlan {
   name : String
   entity : String
@@ -654,8 +672,11 @@ pub fn Program::caused_by(Self, RootKey, NodePlan) -> Array[StepPlan]
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
 pub fn Program::expressions(Self, (Ast) -> Unit) -> Unit
+pub fn Program::goes_along(Self, String) -> Array[String]
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
+pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]
+pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
 pub fn Program::recorded(Self, String) -> FromPlan?
@@ -690,6 +711,7 @@ pub(all) enum Reach {
   Received
   Read(Int32)
   ReadAnchor(Int32)
+  Tied(String)
   Row(node~ : Int32)
   Hosts(node~ : Int32, rule~ : String)
 }
@@ -830,6 +852,7 @@ pub(all) enum SourcePlan {
   Born(String)
   Enters(entity~ : String, column~ : String, state~ : String)
 }
+pub fn SourcePlan::is_(Self, NodePlan) -> Bool
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum Spot {
@@ -1062,6 +1085,7 @@ pub(all) enum Why {
   Sweep
   SweepEnter
   Read
+  ReadOf
   ReadAnchor
   ReadEnter
   Rewrite

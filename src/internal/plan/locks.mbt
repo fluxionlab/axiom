@@ -50,7 +50,7 @@ pub fn NamedPlan::locks(
   let add = (lock : NamedLock) => if !out.contains(lock) { out.push(lock) }
   let changes = (of : String, column : String) => {
     match entity(of).bind(e => e.column(column)) {
-      Some(c) => !(c.how is (Fixed | Link | Caller(_))) || c.ty.personal()
+      Some(c) => c.varies()
       None => true
     }
   }
@@ -99,7 +99,7 @@ pub fn NamedPlan::locks(
             looks_at.sort_by((a, b) => by_letters(a.0, b.0))
             add(NoneOf({ of: h.entity, within, anchor, looks_at, }))
           } else {
-            let by = h.found_by()
+            let by = h.same_columns()
             if by.contains("id") {
               return
             }

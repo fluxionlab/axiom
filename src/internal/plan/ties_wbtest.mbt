@@ -199,7 +199,7 @@ test "in which set there is none" {
 
 ///|
 test "how a row beside it is found" {
-  let by = (cond : Ast) => seats(1, cond).found_by()
+  let by = (cond : Ast) => seats(1, cond).same_columns()
   let row = (path : Path) => Ast::Cell(Beside(1), path)
   assert_eq(
     by(

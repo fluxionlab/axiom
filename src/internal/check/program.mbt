@@ -1,9 +1,6 @@
 ///|
 /// The whole application, as everything that runs reads it. Only for modules `findings` has nothing
 /// against: of two things with one name the first is found, whichever is meant.
-///
-/// `roots` and `doors` are empty so far. The engine finds nothing there that a dispatch has to hold, and
-/// does none for that reason.
 pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let entities = []
   let limits = []
@@ -40,7 +37,15 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     unfinished,
     audits: modules.map(m => m.audits).flatten(),
   }
-  let program = { ..program, digest_keys: digest_keys(program), }
+  // What is held is worked out from the declarations, so it need not be in the fingerprint for its own
+  // sake; it is, because two kernels that hold other rows for the same declarations do not go together.
+  let roots = @locks.roots(program)
+  let program = {
+    ..program,
+    digest_keys: digest_keys(program),
+    roots,
+    doors: @locks.doors(roots),
+  }
   { ..program, fingerprint: fingerprint(program), }
 }
 

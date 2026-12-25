@@ -127,3 +127,10 @@ pub(all) struct ModulePlan {
   /// What could not be told in a plan because it is wrong already: the check, where, and what.
   unfit : Array[(String, String, String)]
 }
+
+///|
+/// What it says of a row may be something else later. Of what stays as it was given, only what is
+/// personal: erasing clears it.
+pub fn ColumnPlan::varies(self : ColumnPlan) -> Bool {
+  !(self.how is (Fixed | Link | Caller(_) | Sequence)) || self.ty.personal()
+}

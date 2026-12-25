@@ -152,6 +152,12 @@ pub fn BesidePlan::linked(self : BesidePlan, outer : Row) -> Bool {
 /// entity of the anchor row it points at. That row is what can be locked; the one that is not there
 /// cannot.
 pub fn BesidePlan::batch(self : BesidePlan) -> (String, String)? {
+  self.within().map(w => (w.0, w.1))
+}
+
+///|
+/// The same, with what tells the id of the anchor row.
+pub fn BesidePlan::within(self : BesidePlan) -> (String, String, Ast)? {
   let row : Row = Beside(self.number)
   self.where_.forces(
     true,
@@ -161,12 +167,23 @@ pub fn BesidePlan::batch(self : BesidePlan) -> (String, String)? {
         path.hops is [] &&
         !b.mentions(row) &&
         path.ty.points_to() is Some(to) {
-        Some((path.column, to))
+        Some((path.column, to, b))
       } else {
         None
       }
     },
     // Two sets, and it cannot be told which one.
+    (_, _) => None,
+  )
+}
+
+///|
+/// What the id of the row looked for has to be, where that is said.
+pub fn BesidePlan::its_id(self : BesidePlan) -> Ast? {
+  let row : Row = Beside(self.number)
+  self.where_.forces(
+    true,
+    (a, b) => if a == IdOf(row) && !b.mentions(row) { Some(b) } else { None },
     (_, _) => None,
   )
 }
@@ -193,7 +210,7 @@ pub fn BesidePlan::own_only(self : BesidePlan) -> Bool {
 ///|
 /// The columns of the row looked for that have to be the same as something given from outside; `id`
 /// where its id is.
-fn BesidePlan::found_by(self : BesidePlan) -> Array[String] {
+pub fn BesidePlan::same_columns(self : BesidePlan) -> Array[String] {
   let row : Row = Beside(self.number)
   let out = []
   fn go(x : Ast) -> Unit {

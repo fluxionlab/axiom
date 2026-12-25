@@ -2,6 +2,7 @@
 // Free of FFI: native, js and wasm-gc.
 import {
   "fluxionlab/axiom/internal/digest",
+  "fluxionlab/axiom/internal/locks",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/internal/words",
