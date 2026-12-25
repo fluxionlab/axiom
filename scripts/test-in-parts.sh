@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Runs the native and the js suites at once, each in three parts. `ci.sh` sources this file.
+# Runs the native and the js suites at once, with the files of the two longest packages dealt out to
+# several processes: a test program runs its tests on one core. `ci.sh` sources this file.
 #
-# A part that ran more or fewer tests than `moon test --outline` lists for its packages fails.
+# What a part has to run is taken from `moon test --outline` of the whole package. So a new file is in
+# some part without being named anywhere, and a part that ran more or fewer tests than its share fails.
 
 PART_NAMES=()
 PART_PIDS=()
@@ -79,6 +81,50 @@ await_parts() {
   return "$failed"
 }
 
+# Reads the outline of one package and prints `part file tests` for each of its files. The slowest file
+# goes first, always to the part with the least to do.
+deal_out() { # package directory, number of parts
+  awk -v dir="$1" '
+    FILENAME != "-" { if ($1 !~ /^#/) seconds[$2] = $1; next }
+    $1 ~ /^[0-9]+\.$/ && $4 ~ /^index=/ { file = $3; sub(/:[0-9]+$/, "", file); tests[file]++; next }
+    NF { print "error: not understood in the outline of " dir ": " $0 > "/dev/stderr"; exit 1 }
+    END {
+      for (file in tests) {
+        path = dir "/" file
+        printf "%.1f %s %d\n", (path in seconds) ? seconds[path] : 0.2 * tests[file], path, tests[file]
+      }
+    }' scripts/slow-test-files.txt - |
+    sort -k1,1nr -k2,2 |
+    awk -v parts="$2" '{
+      least = 1
+      for (i = 2; i <= parts; i++) if (load[i] < load[least]) least = i
+      load[least] += $1
+      print least, $2, $3
+    }'
+}
+
+start_package_in_parts() { # target, package directory, number of parts
+  local target=$1 pkg=$2 parts=$3 dealt n files tests part file count
+  local moon_test=(moon test --target "$target" --target-dir "$(target_dir "$target")")
+  dealt=$("${moon_test[@]}" --outline "./$pkg" | deal_out "$pkg" "$parts")
+  for ((n = 1; n <= parts; n++)); do
+    files=()
+    tests=0
+    while read -r part file count; do
+      [[ "$part" -eq "$n" ]] || continue
+      # `src/README.mbt.md` is a link out of the package, which moon does not take as a file of it.
+      if [[ "$file" == src/README.mbt.md ]]; then
+        start_part "$target $pkg, examples of the README" "$count" "${moon_test[@]}" ./src -f 'readme: *'
+        continue
+      fi
+      files+=("$file")
+      tests=$((tests + count))
+    done <<<"$dealt"
+    [[ ${#files[@]} -gt 0 ]] || continue
+    start_part "$target $pkg, part $n of $parts" "$tests" "${moon_test[@]}" "${files[@]}"
+  done
+}
+
 # Two targets in one directory would wait for each other's build.
 target_dir() { if [[ "$1" == js ]]; then echo _build/js-suites; else echo _build; fi; }
 
@@ -105,8 +151,8 @@ run_suites_in_parts() {
   await_parts
 
   for target in native js; do
-    start_packages "$target src/migration" "$target" ./src/migration
-    start_packages "$target src" "$target" ./src
+    start_package_in_parts "$target" src/migration 4
+    start_package_in_parts "$target" src 3
     start_packages "$target, the other packages" "$target" "${OTHER_PKGS[@]}"
   done
   await_parts
