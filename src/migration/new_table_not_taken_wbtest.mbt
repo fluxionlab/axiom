@@ -438,7 +438,7 @@ async test "a table or a column a discarded migration made is not used once some
   // what somebody did, on which dialects, and whether the table can be used
   let changes : Array[(String, Array[String], @driver.Dialect?, Bool)] = [
     ("nothing", [], None, true),
-    ("an index less", ["DROP INDEX \"rel_Pair_src_idx\""], None, true),
+    ("an index less", ["DROP INDEX \"idx_rel_Pair_source\""], None, true),
     ("a column", ["ALTER TABLE \"Note\" ADD COLUMN extra TEXT"], None, false),
     (
       "a column of the links",

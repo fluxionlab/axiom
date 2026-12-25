@@ -839,9 +839,9 @@ async fn bid_old_index(
     []
   }
   let after = @axiom.new_managed_controller(schema(added), db).controller
-  let diff = engine.generate_migration_diff(after)
-  assert_eq(listed(diff), 1)
   let migrated = try {
+    let diff = engine.generate_migration_diff(after)
+    assert_eq(listed(diff), 1)
     let _ = engine.migrate(
       after,
       options=@migration.MigrationOptions::new(
@@ -852,7 +852,7 @@ async fn bid_old_index(
     true
   } catch {
     error if twice => {
-      assert_true(error is @migration.MigrationError::Driver(_))
+      assert_true(error is @migration.MigrationError::RowsAgainstSchema(..))
       false
     }
     error => raise error
@@ -860,13 +860,22 @@ async fn bid_old_index(
   assert_eq(migrated, !twice)
   if twice {
     // Two rows that the condition writes: the index cannot be made. The old one is there, and
-    // no row got what the migration was to give it.
-    assert_eq(listed(engine.generate_migration_diff(after)), 1)
-    let given = db.query(
-      "SELECT 1 AS one FROM \{quoted(index.table_name)} WHERE \"more\" IS NOT NULL",
+    // the migration has not begun: it was to add a column.
+    let there = db.query(
+      if db.dialect() is Sqlite {
+        "SELECT sql AS made FROM sqlite_master WHERE name = '\{index.physical_name}'"
+      } else {
+        "SELECT indexdef AS made FROM pg_indexes WHERE indexname = '\{index.physical_name}'"
+      },
       [],
     )
-    assert_eq(given.length(), 0)
+    assert_true(
+      there is [row] &&
+      row.get("made") is Some(Text(made)) &&
+      made.contains("9007199254740992"),
+    )
+    let rows = db.query("SELECT * FROM \{quoted(index.table_name)}", [])
+    assert_eq(rows.map(row => row.get("more") is None), [true, true])
     return
   }
   assert_eq(engine.generate_migration_diff(after).changes.length(), 0)

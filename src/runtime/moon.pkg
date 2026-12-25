@@ -8,6 +8,7 @@ import {
   "fluxionlab/axiom/internal/secret_values",
   "fluxionlab/axiom/internal/exact_int",
   "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/internal/unfinished_run",
   "fluxionlab/axiom/internal/test_support",
   "moonbitlang/core/async",
 }

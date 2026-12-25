@@ -115,6 +115,8 @@ pub fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @runtime.RuntimeError::ComputationFailed(..) => named("ComputationFailed")
     @runtime.RuntimeError::Unsupported(_) => named("Unsupported")
     @runtime.RuntimeError::KeeperMissing(..) => named("KeeperMissing")
+    @runtime.RuntimeError::UnfinishedMigration(..) =>
+      named("UnfinishedMigration")
     @runtime.RuntimeError::UnknownHandlerName(..) => named("UnknownHandlerName")
     @runtime.RuntimeError::HandlersMissing(..) => named("HandlersMissing")
     @runtime.RuntimeError::SequenceExhausted(..) => named("SequenceExhausted")

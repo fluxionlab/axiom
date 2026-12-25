@@ -328,6 +328,21 @@ pub(all) suberror MigrationError {
     requested_target_model_hash~ : String,
     message~ : String,
   )
+  /// The database is between two versions: the unfinished run `migration_id` has
+  /// changed what the earlier version wrote. `setup` does not attach to it, and
+  /// the run cannot be discarded. `changed` says what it has changed.
+  UnfinishedMigration(
+    migration_id~ : String,
+    target_model_hash~ : String,
+    phase~ : String,
+    changed~ : Array[String],
+    message~ : String,
+  )
+  /// The database has links that a relation as declared does not allow.
+  DuplicateRelationLinks(found~ : Array[RelationDuplicates], message~ : String)
+  /// Rows in the database, or as the migration computes them, break rules of the
+  /// schema. Raised with nothing of them changed.
+  RowsAgainstSchema(found~ : Array[RowsAgainstRule], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -354,6 +369,9 @@ pub fn MigrationError::message(self : MigrationError) -> String {
     MigrationError::InvalidPersistedState(message~, ..) => message
     MigrationError::FaultInjected(message~, ..) => message
     MigrationError::MigrationRunConflict(message~, ..) => message
+    MigrationError::UnfinishedMigration(message~, ..) => message
+    MigrationError::DuplicateRelationLinks(message~, ..) => message
+    MigrationError::RowsAgainstSchema(message~, ..) => message
     MigrationError::MigrationLockBusy(message~, ..) => message
     MigrationError::ManifestCorrupted(message~) => message
     MigrationError::Runtime(e) => @debug.to_string(e)
@@ -482,6 +500,46 @@ fn whole_migration_error(err : MigrationError) -> MigrationError {
         active_target_model_hash=whole(active_target_model_hash),
         active_phase=whole(active_phase),
         requested_target_model_hash=whole(requested_target_model_hash),
+        message=whole(message),
+      )
+    UnfinishedMigration(
+      migration_id~,
+      target_model_hash~,
+      phase~,
+      changed~,
+      message~,
+    ) =>
+      UnfinishedMigration(
+        migration_id=whole(migration_id),
+        target_model_hash=whole(target_model_hash),
+        phase=whole(phase),
+        changed=changed.map(whole),
+        message=whole(message),
+      )
+    DuplicateRelationLinks(found~, message~) =>
+      DuplicateRelationLinks(
+        found=found.map(d => {
+          relation: whole(d.relation),
+          rule: whole(d.rule),
+          group_count: d.group_count,
+          groups: d.groups.map(g => {
+            common: g.common.map(whole),
+            ids: g.ids.map(whole),
+            count: g.count,
+          }),
+        }),
+        message=whole(message),
+      )
+    RowsAgainstSchema(found~, message~) =>
+      RowsAgainstSchema(
+        found=found.map(r => {
+          table_name: whole(r.table_name),
+          rule: whole(r.rule),
+          columns: r.columns.map(whole),
+          row_count: r.row_count,
+          ids: r.ids.map(whole),
+          statement: r.statement.map(whole),
+        }),
         message=whole(message),
       )
     MigrationLockBusy(lock_key~, holder_id~, message~) =>

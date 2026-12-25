@@ -385,6 +385,7 @@ fn has_atomic_rollback_coupling(
   approved_diff : MigrationDiff,
   deletion_scope : Array[DestructiveScopeEntry],
   dropped_tables : Map[String, Bool],
+  storage : @storage.ERStorage,
 ) -> Bool {
   // (a) Destructive deletion audit / DestructiveScope / Transform / Entity / Relation / _isDeleted_
   if deletion_scope.length() > 0 {
@@ -428,8 +429,16 @@ fn has_atomic_rollback_coupling(
       None => ()
     }
   }
+  if writes_constrained_columns(storage, next_manifest, rebuild_plan) {
+    return true
+  }
 
-  // (b) Existing retained table constraint tightening / rebuild
+  // (b) The version before reads other numbers in a converted column, and has no way back
+  if !schema_plan.column_promotions.is_empty() {
+    return true
+  }
+
+  // (c) Existing retained table constraint tightening / rebuild
   let prev_retained_tables : Map[String, Bool] = Map([])
   for t in previous_manifest.storage.tables {
     if !dropped_tables.contains(t.table_name) {
@@ -442,10 +451,13 @@ fn has_atomic_rollback_coupling(
         @storage.ManagedConstraintKind::Unique
         | @storage.ManagedConstraintKind::PartialUnique
         | @storage.ManagedConstraintKind::Check
-        | @storage.ManagedConstraintKind::NonNull => return true
-        @storage.ManagedConstraintKind::EntityIdentity => ()
+        | @storage.ManagedConstraintKind::NonNull
+        | @storage.ManagedConstraintKind::EntityIdentity => return true
       }
     }
+  }
+  if !schema_plan.relation_index_changes.is_empty() {
+    return true
   }
   // Also guard added/changed `unique = true` ManagedIndexSpec on existing retained tables
   let prev_idx_by_key : Map[String, ManagedIndexManifest] = Map([])
@@ -458,6 +470,53 @@ fn has_atomic_rollback_coupling(
       match prev_idx_by_key.get(k) {
         Some(prev_idx) if prev_idx == idx => ()
         _ => return true
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Whether a computation of `rebuild_plan` writes a column that a constraint or a
+/// unique index is about: whether the database takes the values is only known when
+/// they are written, and then all of them have to go again.
+fn writes_constrained_columns(
+  storage : @storage.ERStorage,
+  next : MigrationManifest,
+  rebuild_plan : Array[ComputationRebuildItem],
+) -> Bool {
+  let table_map = storage.table_map(@kernel.Cap::mint())
+  let constraints = table_map.managed_constraints()
+  let indexes = table_map.managed_indexes()
+  for item in rebuild_plan {
+    guard (item.rebuild_output || item.rebuild_state) &&
+      next.computations.iter().find_first(c => c.id == item.computation_id)
+      is Some(c) &&
+      resolve_host_table_and_columns(storage, c.target_record)
+      is Some((table, columns)) else {
+      continue
+    }
+    let written = c.target_properties.copy()
+    if c.target_property is Some(property) {
+      written.push(property)
+    }
+    for property in written {
+      guard columns.get(property) is Some({ column_name, .. }) else { continue }
+      // What the condition of an index is about is not looked into.
+      if constraints
+        .iter()
+        .any(k => {
+          k.table_name == table &&
+          (k.columns.contains(column_name) || k.where_clause is Some(_))
+        }) ||
+        indexes
+        .iter()
+        .any(k => {
+          k.table_name == table &&
+          k.unique &&
+          (k.columns.contains(column_name) || k.where_clause is Some(_))
+        }) {
+        return true
       }
     }
   }
@@ -481,10 +540,12 @@ async fn[T] with_migration_tx(
 }
 
 ///|
-/// Outcome of running Phase 2 in Keyset batched short-transaction mode.
-priv struct BatchedPhase2Outcome {
-  invalidated_async_task_count : Int64
-  seeded_sequence_scopes : Int32
+/// The key, in the log of a run, of the plan its checkpoint counts the items of.
+fn recompute_plan_op_key(plan : Array[ComputationRebuildItem]) -> String {
+  let items = plan.map(item => {
+    "\{item.data_context}\u{0}\{item.computation_id}\u{0}\{item.rebuild_output}\u{0}\{item.rebuild_state}"
+  })
+  recompute_plan_op_prefix + @core.sha256_hex(items.join("\n"))
 }
 
 ///|
@@ -493,25 +554,40 @@ priv struct BatchedPhase2Outcome {
 /// LIMIT $batch_size`), persisting `MigrationBatchCheckpoint` atomically into
 /// `_MigrationRunState_.checkpoint_json` on every committed batch, refreshing SQLite lease lock
 /// heartbeats per batch, and checking `MigrationFaultInjector::check_recompute_batch` right
-/// after each committed batch.
+/// after each committed batch. Returns how many asynchronous tasks it invalidated, and how
+/// many counters of sequences it seeded.
 async fn run_batched_short_tx_phase2(
   controller : @runtime.Controller,
   driver : &@driver.DatabaseDriver,
   lock_guard : MigrationLockGuard?,
-  run : MigrationRunState,
+  own : RunOwnership,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   approved_diff : MigrationDiff,
   schema_plan : MigrationSchemaPlan,
   rebuild_plan : Array[ComputationRebuildItem],
   handlers : MigrationHandlers,
-  dropped_tables : Map[String, Bool],
   batch_size : Int32,
   fault_injector : MigrationFaultInjector?,
   stats_tracker : ExecutionStatsTracker,
   next_ts : () -> Int64,
-) -> BatchedPhase2Outcome raise MigrationError {
+) -> (Int64, Int32) raise MigrationError {
   stats_tracker.mark_batched_short_tx()
+  let run = own.run
+  let steps : RunSteps = {
+    storage: controller.storage(@kernel.Cap::mint()),
+    previous: previous_manifest,
+    sequences: next_manifest.sequences,
+    keep_state: approved_diff.decisions.filter_map(decision => {
+      match decision {
+        UnclaimedComputationState(computation_id~, decision=Keep, ..) =>
+          Some(computation_id)
+        _ => None
+      }
+    }),
+    next_ts,
+    own,
+  }
   let mut invalidated_async_tasks : Int64 = 0L
 
   // Decode existing checkpoint (if resuming an interrupted batched run)
@@ -535,57 +611,45 @@ async fn run_batched_short_tx_phase2(
   // task invalidation, state left under the id of a computation by another target, entity
   // identity indexes) — runs once before batch 1.
   if cp.stage == "init" {
-    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-    let stage0_invalidated = with_migration_tx(
-      driver,
-      @driver.IsolationLevel::ReadCommitted,
-      "schema-applied",
-      async fn(tx) {
-        apply_pre_recompute_constraint_cleanup_in_tx(
-          tx,
-          schema_plan,
-          dropped_tables~,
-        )
-        assert_computation_takeover_in_tx(
-          controller.storage(@kernel.Cap::mint()),
-          tx,
-          previous_manifest,
-          next_manifest,
-          approved_diff,
-        )
-        assert_unseeded_sequence_hosts_empty_in_tx(
-          controller, tx, approved_diff,
-        )
-        let catalog_in_tx = introspect_database_catalog_in_tx(tx)
-        let inv_tables : Map[String, Bool] = Map([])
-        let inv_cnt = invalidate_retired_async_task_tables_in_tx(
-          tx, previous_manifest, next_manifest, catalog_in_tx, inv_tables,
-        )
-        clear_leavings_of_earlier_targets_in_tx(
-          controller, tx, previous_manifest, next_manifest, approved_diff, catalog_in_tx,
-        )
-        ensure_entity_identity_indexes_in_tx(
-          controller.storage(@kernel.Cap::mint()),
-          tx,
-          skip_entities=meta.deferred_identity_entities,
-        )
-        let next_cp : MigrationBatchCheckpoint = {
-          stage: "fact-backfill",
-          item_index: 0,
-          last_id: None,
-          processed_rows: 0L,
-          batches_completed: 0,
-        }
-        update_migration_run_checkpoint_in_tx(
-          tx,
-          run.id,
-          Some(next_cp),
-          next_ts(),
-        )
-        cp = next_cp
-        inv_cnt
-      },
-    )
+    heartbeat_lock_opt(lock_guard, driver)
+    let stage0_invalidated = steps.step(async fn(tx, _) {
+      assert_computation_takeover_in_tx(
+        controller.storage(@kernel.Cap::mint()),
+        tx,
+        previous_manifest,
+        next_manifest,
+        approved_diff,
+      )
+      assert_unseeded_sequence_hosts_empty_in_tx(controller, tx, approved_diff)
+      let catalog_in_tx = introspect_database_catalog_in_tx(tx)
+      let inv_tables : Map[String, Bool] = Map([])
+      let inv_cnt = invalidate_retired_async_task_tables_in_tx(
+        tx, previous_manifest, next_manifest, catalog_in_tx, inv_tables,
+      )
+      clear_leavings_of_earlier_targets_in_tx(
+        controller, tx, previous_manifest, next_manifest, approved_diff, catalog_in_tx,
+      )
+      ensure_entity_identity_indexes_in_tx(
+        controller.storage(@kernel.Cap::mint()),
+        tx,
+        skip_entities=meta.deferred_identity_entities,
+      )
+      let next_cp : MigrationBatchCheckpoint = {
+        stage: "fact-backfill",
+        item_index: 0,
+        last_id: None,
+        processed_rows: 0L,
+        batches_completed: 0,
+      }
+      update_migration_run_checkpoint_in_tx(
+        tx,
+        run.id,
+        Some(next_cp),
+        next_ts(),
+      )
+      cp = next_cp
+      inv_cnt
+    })
     invalidated_async_tasks = invalidated_async_tasks + stage0_invalidated
   }
 
@@ -619,117 +683,22 @@ async fn run_batched_short_tx_phase2(
       // Fast path: set-based parameterized SQL backfill when starting fresh on this item
       let mut done_with_bf = false
       if cp.last_id is None {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-        let used_set_sql = with_migration_tx(
-          driver,
-          @driver.IsolationLevel::ReadCommitted,
-          "schema-applied",
-          async fn(tx) {
-            if try_backfill_fact_property_set_sql_in_tx(
-                controller,
-                tx,
-                bf,
-                now_ms,
-                Some(stats_tracker),
-              ) {
-              let next_cp : MigrationBatchCheckpoint = {
-                stage: "fact-backfill",
-                item_index: bf_idx + 1,
-                last_id: None,
-                processed_rows: cp.processed_rows,
-                batches_completed: cp.batches_completed,
-              }
-              update_migration_run_checkpoint_in_tx(
-                tx,
-                run.id,
-                Some(next_cp),
-                next_ts(),
-              )
-              cp = next_cp
-              true
-            } else {
-              false
-            }
-          },
-        )
-        if used_set_sql {
-          done_with_bf = true
-        }
-      }
-
-      // Keyset batched short-transaction fallback (e.g. a backfill generator)
-      let is_rel = tm.is_relation_or_relation_view(bf.record_name)
-      while !done_with_bf {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-        let (rows_read, finished_item) = with_migration_tx(
-          driver,
-          @driver.IsolationLevel::ReadCommitted,
-          "schema-applied",
-          async fn(tx) {
-            let base_match = if is_rel {
-              @storage.MatchExp::All
-            } else {
-              @storage.MatchExp::IsNull(bf.property_name)
-            }
-            let rows = fetch_record_keyset_batch_in_tx(
-              controller.storage(@kernel.Cap::mint()),
+        heartbeat_lock_opt(lock_guard, driver)
+        let used_set_sql = steps.step(async fn(tx, writes) {
+          if try_backfill_fact_property_set_sql_in_tx(
+              controller,
               tx,
-              bf.record_name,
-              cp.last_id,
-              batch_size,
-              base_match~,
-              stats=Some(stats_tracker),
-            )
-            let batch_events : Array[@storage.RecordMutationEvent] = []
-            for rec in rows {
-              apply_fact_backfill_row_in_tx(
-                controller, tx, bf, rec, now_ms, handlers, batch_events,
-              )
-            }
-            let n_read = rows.length()
-            let new_processed = cp.processed_rows + n_read.to_int64()
-            let new_batches = if n_read > 0 {
-              cp.batches_completed + 1
-            } else {
-              cp.batches_completed
-            }
-            let (next_cp, is_done) = if n_read < batch_size {
-              (
-                MigrationBatchCheckpoint::{
-                  stage: "fact-backfill",
-                  item_index: bf_idx + 1,
-                  last_id: None,
-                  processed_rows: new_processed,
-                  batches_completed: new_batches,
-                },
-                true,
-              )
-            } else {
-              let next_cursor = extract_batch_last_id(rows, is_rel)
-              match next_cursor {
-                Some(cid) =>
-                  (
-                    MigrationBatchCheckpoint::{
-                      stage: "fact-backfill",
-                      item_index: bf_idx,
-                      last_id: Some(cid),
-                      processed_rows: new_processed,
-                      batches_completed: new_batches,
-                    },
-                    false,
-                  )
-                None =>
-                  (
-                    MigrationBatchCheckpoint::{
-                      stage: "fact-backfill",
-                      item_index: bf_idx + 1,
-                      last_id: None,
-                      processed_rows: new_processed,
-                      batches_completed: new_batches,
-                    },
-                    true,
-                  )
-              }
+              bf,
+              now_ms,
+              Some(stats_tracker),
+            ) {
+            writes.whole_columns.push((bf.record_name, bf.property_name))
+            let next_cp : MigrationBatchCheckpoint = {
+              stage: "fact-backfill",
+              item_index: bf_idx + 1,
+              last_id: None,
+              processed_rows: cp.processed_rows,
+              batches_completed: cp.batches_completed,
             }
             update_migration_run_checkpoint_in_tx(
               tx,
@@ -738,9 +707,95 @@ async fn run_batched_short_tx_phase2(
               next_ts(),
             )
             cp = next_cp
-            (n_read, is_done)
-          },
-        )
+            true
+          } else {
+            false
+          }
+        })
+        if used_set_sql {
+          done_with_bf = true
+        }
+      }
+
+      // Keyset batched short-transaction fallback (e.g. a backfill generator)
+      let is_rel = tm.is_relation_or_relation_view(bf.record_name)
+      while !done_with_bf {
+        heartbeat_lock_opt(lock_guard, driver)
+        let (rows_read, finished_item) = steps.step(async fn(tx, writes) {
+          let base_match = if is_rel {
+            @storage.MatchExp::All
+          } else {
+            @storage.MatchExp::IsNull(bf.property_name)
+          }
+          let rows = fetch_record_keyset_batch_in_tx(
+            controller.storage(@kernel.Cap::mint()),
+            tx,
+            bf.record_name,
+            cp.last_id,
+            batch_size,
+            base_match~,
+            stats=Some(stats_tracker),
+          )
+          let batch_events = writes.events
+          for rec in rows {
+            apply_fact_backfill_row_in_tx(
+              controller, tx, bf, rec, now_ms, handlers, batch_events,
+            )
+          }
+          let n_read = rows.length()
+          let new_processed = cp.processed_rows + n_read.to_int64()
+          let new_batches = if n_read > 0 {
+            cp.batches_completed + 1
+          } else {
+            cp.batches_completed
+          }
+          let (next_cp, is_done) = if n_read < batch_size {
+            (
+              MigrationBatchCheckpoint::{
+                stage: "fact-backfill",
+                item_index: bf_idx + 1,
+                last_id: None,
+                processed_rows: new_processed,
+                batches_completed: new_batches,
+              },
+              true,
+            )
+          } else {
+            let next_cursor = extract_batch_last_id(rows, is_rel)
+            match next_cursor {
+              Some(cid) =>
+                (
+                  MigrationBatchCheckpoint::{
+                    stage: "fact-backfill",
+                    item_index: bf_idx,
+                    last_id: Some(cid),
+                    processed_rows: new_processed,
+                    batches_completed: new_batches,
+                  },
+                  false,
+                )
+              None =>
+                (
+                  MigrationBatchCheckpoint::{
+                    stage: "fact-backfill",
+                    item_index: bf_idx + 1,
+                    last_id: None,
+                    processed_rows: new_processed,
+                    batches_completed: new_batches,
+                  },
+                  true,
+                )
+            }
+          }
+          update_migration_run_checkpoint_in_tx(
+            tx,
+            run.id,
+            Some(next_cp),
+            next_ts(),
+          )
+          cp = next_cp
+          (n_read, is_done)
+        })
         if rows_read > 0 {
           check_recompute_batch_fault_opt(fault_injector, cp.batches_completed)
         }
@@ -752,34 +807,45 @@ async fn run_batched_short_tx_phase2(
     }
 
     // Transition checkpoint from "fact-backfill" -> "recompute"
-    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-    with_migration_tx(
-      driver,
-      @driver.IsolationLevel::ReadCommitted,
-      "schema-applied",
-      async fn(tx) -> Unit {
-        let next_cp : MigrationBatchCheckpoint = {
-          stage: "recompute",
-          item_index: 0,
-          last_id: None,
-          processed_rows: cp.processed_rows,
-          batches_completed: cp.batches_completed,
-        }
-        update_migration_run_checkpoint_in_tx(
-          tx,
-          run.id,
-          Some(next_cp),
-          next_ts(),
-        )
-        cp = next_cp
-      },
-    )
+    heartbeat_lock_opt(lock_guard, driver)
+    steps.step(async fn(tx, _) -> Unit {
+      let next_cp : MigrationBatchCheckpoint = {
+        stage: "recompute",
+        item_index: 0,
+        last_id: None,
+        processed_rows: cp.processed_rows,
+        batches_completed: cp.batches_completed,
+      }
+      mark_migration_op_complete_in_tx(
+        tx,
+        run.id,
+        recompute_plan_op_key(meta.sorted_plan),
+        next_ts(),
+      )
+      update_migration_run_checkpoint_in_tx(
+        tx,
+        run.id,
+        Some(next_cp),
+        next_ts(),
+      )
+      cp = next_cp
+    })
   }
 
   let mut seeded : Int32 = 0
   // Stage 2: Topological recomputation over `meta.sorted_plan`
   if cp.stage == "recompute" {
     let sorted_plan = meta.sorted_plan
+    // The checkpoint counts the items of the plan it was made for.
+    if !is_migration_op_complete(
+        driver,
+        run.id,
+        recompute_plan_op_key(sorted_plan),
+      ) {
+      raise MigrationError::InvalidApprovedDiff(
+        message="The unfinished migration run '\{run.id}' has begun to compute with other decisions on the computations than the approved diff has now. Approve the same as when it began",
+      )
+    }
     let mut item_idx = cp.item_index
     while item_idx < sorted_plan.length() {
       let item = sorted_plan[item_idx]
@@ -794,41 +860,38 @@ async fn run_batched_short_tx_phase2(
       let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
       // One transaction: a number is given only when all there are are known.
       if comp_manifest.computation_type == "ScopedSequence" {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-        with_migration_tx(
-          driver,
-          @driver.IsolationLevel::ReadCommitted,
-          "schema-applied",
-          async fn(tx) -> Unit {
-            seeded = seeded +
-              number_rows_of_sequence_in_tx(
-                controller,
-                tx,
-                controller.now_ms(),
-                comp_manifest,
-                owner,
-                meta.handle_by_id.get(owner.id),
-                approved_diff,
-                [],
-                stats=Some(stats_tracker),
-                batch_size~,
-              )
-            let next_cp : MigrationBatchCheckpoint = {
-              stage: "recompute",
-              item_index: item_idx + 1,
-              last_id: None,
-              processed_rows: cp.processed_rows,
-              batches_completed: cp.batches_completed,
-            }
-            update_migration_run_checkpoint_in_tx(
+        heartbeat_lock_opt(lock_guard, driver)
+        steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
+          writes.had_counters = steps.has_counters_in_tx(tx, comp_manifest)
+          seeded = seeded +
+            number_rows_of_sequence_in_tx(
+              controller,
               tx,
-              run.id,
-              Some(next_cp),
-              next_ts(),
+              controller.now_ms(),
+              comp_manifest,
+              owner,
+              meta.handle_by_id.get(owner.id),
+              approved_diff,
+              writes.events,
+              after_batch=() => steps.note_events(Some(comp_manifest), writes),
+              stats=Some(stats_tracker),
+              batch_size~,
             )
-            cp = next_cp
-          },
-        )
+          let next_cp : MigrationBatchCheckpoint = {
+            stage: "recompute",
+            item_index: item_idx + 1,
+            last_id: None,
+            processed_rows: cp.processed_rows,
+            batches_completed: cp.batches_completed,
+          }
+          update_migration_run_checkpoint_in_tx(
+            tx,
+            run.id,
+            Some(next_cp),
+            next_ts(),
+          )
+          cp = next_cp
+        })
         item_idx = cp.item_index
         continue
       }
@@ -856,36 +919,31 @@ async fn run_batched_short_tx_phase2(
 
       // 2a. TakeoverPreserveExisting: validate & sync atomically per item using Keyset pagination
       if is_preserve_takeover {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-        with_migration_tx(
-          driver,
-          @driver.IsolationLevel::ReadCommitted,
-          "schema-applied",
-          async fn(tx) -> Unit {
-            validate_and_sync_takeover_preserve_existing_in_tx(
-              controller,
-              tx,
-              item,
-              owner,
-              schema_spec_opt,
-              batch_size~,
-            )
-            let next_cp : MigrationBatchCheckpoint = {
-              stage: "recompute",
-              item_index: item_idx + 1,
-              last_id: None,
-              processed_rows: cp.processed_rows,
-              batches_completed: cp.batches_completed,
-            }
-            update_migration_run_checkpoint_in_tx(
-              tx,
-              run.id,
-              Some(next_cp),
-              next_ts(),
-            )
-            cp = next_cp
-          },
-        )
+        heartbeat_lock_opt(lock_guard, driver)
+        steps.step(by=Some(comp_manifest), async fn(tx, _) -> Unit {
+          validate_and_sync_takeover_preserve_existing_in_tx(
+            controller,
+            tx,
+            item,
+            owner,
+            schema_spec_opt,
+            batch_size~,
+          )
+          let next_cp : MigrationBatchCheckpoint = {
+            stage: "recompute",
+            item_index: item_idx + 1,
+            last_id: None,
+            processed_rows: cp.processed_rows,
+            batches_completed: cp.batches_completed,
+          }
+          update_migration_run_checkpoint_in_tx(
+            tx,
+            run.id,
+            Some(next_cp),
+            next_ts(),
+          )
+          cp = next_cp
+        })
         item_idx = cp.item_index
         continue
       }
@@ -898,95 +956,94 @@ async fn run_batched_short_tx_phase2(
             let sm_op_key = "recompute:sm-state:" + item.computation_id
             if cp.last_id is None &&
               !is_migration_op_complete(driver, run.id, sm_op_key) {
-              heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-              with_migration_tx(
-                driver,
-                @driver.IsolationLevel::ReadCommitted,
-                "schema-applied",
-                async fn(tx) -> Unit {
-                  let remap_events : Array[@storage.RecordMutationEvent] = []
-                  match meta.state_graph_mapping_by_ctx.get(item.data_context) {
-                    Some(mapping) =>
-                      match schema_spec_opt {
-                        Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
-                          let _ = apply_state_graph_mapping_in_tx(
-                            controller,
-                            tx,
-                            owner,
-                            sm_spec,
-                            mapping,
-                            handlers,
-                            remap_events,
-                            align_output=!item.rebuild_output,
-                            batch_size~,
-                          )
-                        }
-                        Some(
-                          @core.ComputationSpec::RecordStateMachine(rsm_spec),
-                        ) => {
-                          let _ = apply_rsm_state_graph_mapping_in_tx(
-                            controller,
-                            tx,
-                            owner,
-                            rsm_spec,
-                            mapping,
-                            handlers,
-                            remap_events,
-                            align_output=!item.rebuild_output,
-                            batch_size~,
-                          )
-                        }
-                        _ => ()
-                      }
-                    None => ()
-                  }
-                  if item.rebuild_state || item.rebuild_output {
+              heartbeat_lock_opt(lock_guard, driver)
+              steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
+                let remap_events = writes.events
+                match meta.state_graph_mapping_by_ctx.get(item.data_context) {
+                  Some(mapping) =>
                     match schema_spec_opt {
-                      Some(@core.ComputationSpec::StateMachine(sm_spec)) =>
-                        assert_persisted_states_legal_in_tx(
+                      Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
+                        let _ = apply_state_graph_mapping_in_tx(
                           controller,
                           tx,
-                          item.data_context,
                           owner,
                           sm_spec,
+                          mapping,
+                          handlers,
+                          remap_events,
+                          align_output=!item.rebuild_output,
                           batch_size~,
+                          after_batch=() => {
+                            steps.note_events(Some(comp_manifest), writes)
+                          },
                         )
-                      Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) =>
-                        assert_rsm_persisted_states_legal_in_tx(
+                      }
+                      Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) => {
+                        let _ = apply_rsm_state_graph_mapping_in_tx(
                           controller,
                           tx,
-                          item.data_context,
-                          target,
+                          owner,
                           rsm_spec,
+                          mapping,
+                          handlers,
+                          remap_events,
+                          align_output=!item.rebuild_output,
                           batch_size~,
+                          after_batch=() => {
+                            steps.note_events(Some(comp_manifest), writes)
+                          },
                         )
+                      }
                       _ => ()
                     }
+                  None => ()
+                }
+                if item.rebuild_state || item.rebuild_output {
+                  match schema_spec_opt {
+                    Some(@core.ComputationSpec::StateMachine(sm_spec)) =>
+                      assert_persisted_states_legal_in_tx(
+                        controller,
+                        tx,
+                        item.data_context,
+                        owner,
+                        sm_spec,
+                        batch_size~,
+                      )
+                    Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) =>
+                      assert_rsm_persisted_states_legal_in_tx(
+                        controller,
+                        tx,
+                        item.data_context,
+                        target,
+                        rsm_spec,
+                        batch_size~,
+                      )
+                    _ => ()
                   }
-                  mark_migration_op_complete_in_tx(
+                }
+                mark_migration_op_complete_in_tx(
+                  tx,
+                  run.id,
+                  sm_op_key,
+                  next_ts(),
+                )
+                if !item.rebuild_output {
+                  let next_cp : MigrationBatchCheckpoint = {
+                    stage: "recompute",
+                    item_index: item_idx + 1,
+                    last_id: None,
+                    processed_rows: cp.processed_rows,
+                    batches_completed: cp.batches_completed,
+                  }
+                  update_migration_run_checkpoint_in_tx(
                     tx,
                     run.id,
-                    sm_op_key,
+                    Some(next_cp),
                     next_ts(),
                   )
-                  if !item.rebuild_output {
-                    let next_cp : MigrationBatchCheckpoint = {
-                      stage: "recompute",
-                      item_index: item_idx + 1,
-                      last_id: None,
-                      processed_rows: cp.processed_rows,
-                      batches_completed: cp.batches_completed,
-                    }
-                    update_migration_run_checkpoint_in_tx(
-                      tx,
-                      run.id,
-                      Some(next_cp),
-                      next_ts(),
-                    )
-                    cp = next_cp
-                  }
-                },
-              )
+                  cp = next_cp
+                }
+              })
               if !item.rebuild_output {
                 item_idx = cp.item_index
                 continue
@@ -998,28 +1055,23 @@ async fn run_batched_short_tx_phase2(
       }
 
       if !item.rebuild_output {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-        with_migration_tx(
-          driver,
-          @driver.IsolationLevel::ReadCommitted,
-          "schema-applied",
-          async fn(tx) -> Unit {
-            let next_cp : MigrationBatchCheckpoint = {
-              stage: "recompute",
-              item_index: item_idx + 1,
-              last_id: None,
-              processed_rows: cp.processed_rows,
-              batches_completed: cp.batches_completed,
-            }
-            update_migration_run_checkpoint_in_tx(
-              tx,
-              run.id,
-              Some(next_cp),
-              next_ts(),
-            )
-            cp = next_cp
-          },
-        )
+        heartbeat_lock_opt(lock_guard, driver)
+        steps.step(by=Some(comp_manifest), async fn(tx, _) -> Unit {
+          let next_cp : MigrationBatchCheckpoint = {
+            stage: "recompute",
+            item_index: item_idx + 1,
+            last_id: None,
+            processed_rows: cp.processed_rows,
+            batches_completed: cp.batches_completed,
+          }
+          update_migration_run_checkpoint_in_tx(
+            tx,
+            run.id,
+            Some(next_cp),
+            next_ts(),
+          )
+          cp = next_cp
+        })
         item_idx = cp.item_index
         continue
       }
@@ -1050,19 +1102,18 @@ async fn run_batched_short_tx_phase2(
             )
         }
         match target {
-          @runtime.ComputationTarget::Property(entity~, property~) => {
+          @runtime.ComputationTarget::Property(entity~, ..)
+          | @runtime.ComputationTarget::Properties(record=entity, ..) => {
             let is_rel = controller
               .storage(@kernel.Cap::mint())
               .table_map(@kernel.Cap::mint())
               .is_relation_or_relation_view(entity)
             let mut done_item = false
             while !done_item {
-              heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-              let (rows_read, inv_cnt, finished_item) = with_migration_tx(
-                driver,
-                @driver.IsolationLevel::ReadCommitted,
-                "schema-applied",
-                async fn(tx) {
+              heartbeat_lock_opt(lock_guard, driver)
+              let (rows_read, inv_cnt, finished_item) = steps.step(
+                by=Some(comp_manifest),
+                async fn(tx, writes) {
                   let mut local_inv : Int64 = 0L
                   if cp.last_id is None {
                     let cat_tx = introspect_database_catalog_in_tx(tx)
@@ -1083,14 +1134,13 @@ async fn run_batched_short_tx_phase2(
                     batch_size,
                     stats=Some(stats_tracker),
                   )
-                  let batch_events : Array[@storage.RecordMutationEvent] = []
+                  let batch_events = writes.events
                   for rec in rows {
-                    apply_async_property_row_in_tx(
+                    apply_async_row_in_tx(
                       controller,
                       tx,
                       item.data_context,
                       owner,
-                      property,
                       rec,
                       is_prop_takeover,
                       handler_fn,
@@ -1164,63 +1214,64 @@ async fn run_batched_short_tx_phase2(
             }
           }
           _ => {
-            heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-            let inv_cnt = with_migration_tx(
-              driver,
-              @driver.IsolationLevel::ReadCommitted,
-              "schema-applied",
-              async fn(tx) {
-                let cat_tx = introspect_database_catalog_in_tx(tx)
-                let inv_tbls : Map[String, Bool] = Map([])
-                let local_inv = invalidate_async_tasks_for_target_in_tx(
-                  controller.schema,
-                  tx,
-                  target,
-                  cat_tx,
-                  inv_tbls,
-                )
-                let batch_events : Array[@storage.RecordMutationEvent] = []
-                let hctx = MigrationHandlerContext::new(
-                  controller.reading_in(@kernel.Cap::mint(), tx),
-                  item.data_context,
-                  record=None,
-                )
-                match target {
-                  @runtime.ComputationTarget::Global(_) =>
-                    match handler_fn(hctx) {
-                      Some(val) =>
-                        write_migration_scalar_value_in_tx(
-                          controller.storage(@kernel.Cap::mint()),
-                          tx,
-                          owner,
-                          target,
-                          None,
-                          val,
-                          batch_events,
-                        )
-                      None => ()
-                    }
-                  _ => {
-                    let _ = handler_fn(hctx)
+            heartbeat_lock_opt(lock_guard, driver)
+            let inv_cnt = steps.step(by=Some(comp_manifest), async fn(
+              tx,
+              writes,
+            ) {
+              let cat_tx = introspect_database_catalog_in_tx(tx)
+              let inv_tbls : Map[String, Bool] = Map([])
+              let local_inv = invalidate_async_tasks_for_target_in_tx(
+                controller.schema,
+                tx,
+                target,
+                cat_tx,
+                inv_tbls,
+              )
+              let batch_events = writes.events
+              let hctx = MigrationHandlerContext::new(
+                controller.reading_in(@kernel.Cap::mint(), tx),
+                item.data_context,
+                record=None,
+              )
+              match target {
+                @runtime.ComputationTarget::Global(_) =>
+                  match handler_fn(hctx) {
+                    Some(val) =>
+                      write_migration_scalar_value_in_tx(
+                        controller.storage(@kernel.Cap::mint()),
+                        tx,
+                        owner,
+                        target,
+                        None,
+                        val,
+                        batch_events,
+                      )
+                    None => ()
                   }
-                }
-                let next_cp : MigrationBatchCheckpoint = {
-                  stage: "recompute",
-                  item_index: item_idx + 1,
-                  last_id: None,
-                  processed_rows: cp.processed_rows,
-                  batches_completed: cp.batches_completed,
-                }
-                update_migration_run_checkpoint_in_tx(
-                  tx,
-                  run.id,
-                  Some(next_cp),
-                  next_ts(),
-                )
-                cp = next_cp
-                local_inv
-              },
-            )
+                _ =>
+                  refuse_value_for_whole_record(
+                    "AsyncCompletionHandler",
+                    item.data_context,
+                    handler_fn(hctx),
+                  )
+              }
+              let next_cp : MigrationBatchCheckpoint = {
+                stage: "recompute",
+                item_index: item_idx + 1,
+                last_id: None,
+                processed_rows: cp.processed_rows,
+                batches_completed: cp.batches_completed,
+              }
+              update_migration_run_checkpoint_in_tx(
+                tx,
+                run.id,
+                Some(next_cp),
+                next_ts(),
+              )
+              cp = next_cp
+              local_inv
+            })
             invalidated_async_tasks = invalidated_async_tasks + inv_cnt
           }
         }
@@ -1276,12 +1327,10 @@ async fn run_batched_short_tx_phase2(
               .is_relation_or_relation_view(entity)
             let mut done_item = false
             while !done_item {
-              heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-              let (rows_read, finished_item) = with_migration_tx(
-                driver,
-                @driver.IsolationLevel::ReadCommitted,
-                "schema-applied",
-                async fn(tx) {
+              heartbeat_lock_opt(lock_guard, driver)
+              let (rows_read, finished_item) = steps.step(
+                by=Some(comp_manifest),
+                async fn(tx, writes) {
                   let rows = fetch_record_keyset_batch_in_tx(
                     controller.storage(@kernel.Cap::mint()),
                     tx,
@@ -1290,7 +1339,7 @@ async fn run_batched_short_tx_phase2(
                     batch_size,
                     stats=Some(stats_tracker),
                   )
-                  let batch_events : Array[@storage.RecordMutationEvent] = []
+                  let batch_events = writes.events
                   for rec in rows {
                     apply_event_rebuild_property_row_in_tx(
                       controller,
@@ -1396,12 +1445,10 @@ async fn run_batched_short_tx_phase2(
             }
             let mut done_item = false
             while !done_item {
-              heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-              let (rows_read, finished_item) = with_migration_tx(
-                driver,
-                @driver.IsolationLevel::ReadCommitted,
-                "schema-applied",
-                async fn(tx) {
+              heartbeat_lock_opt(lock_guard, driver)
+              let (rows_read, finished_item) = steps.step(
+                by=Some(comp_manifest),
+                async fn(tx, writes) {
                   let rows = fetch_record_keyset_batch_in_tx(
                     controller.storage(@kernel.Cap::mint()),
                     tx,
@@ -1410,11 +1457,12 @@ async fn run_batched_short_tx_phase2(
                     batch_size,
                     stats=Some(stats_tracker),
                   )
-                  let batch_events : Array[@storage.RecordMutationEvent] = []
+                  let batch_events = writes.events
                   for rec in rows {
-                    apply_event_rebuild_properties_row_in_tx(
+                    apply_handler_properties_row_in_tx(
                       controller,
                       tx,
+                      "EventRebuildHandler",
                       item.data_context,
                       owner,
                       record,
@@ -1492,99 +1540,93 @@ async fn run_batched_short_tx_phase2(
             }
           }
           @runtime.ComputationTarget::Global(_) => {
-            heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-            with_migration_tx(
-              driver,
-              @driver.IsolationLevel::ReadCommitted,
-              "schema-applied",
-              async fn(tx) -> Unit {
-                let batch_events : Array[@storage.RecordMutationEvent] = []
-                let pstate = if is_state_machine {
-                  read_persisted_sm_state_in_tx(
+            heartbeat_lock_opt(lock_guard, driver)
+            steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
+              let batch_events = writes.events
+              let pstate = if is_state_machine {
+                read_persisted_sm_state_in_tx(
+                  controller.storage(@kernel.Cap::mint()),
+                  tx,
+                  owner,
+                  None,
+                )
+              } else {
+                None
+              }
+              let hctx = MigrationHandlerContext::new(
+                controller.reading_in(@kernel.Cap::mint(), tx),
+                item.data_context,
+                record=None,
+                persisted_state=pstate,
+              )
+              match handler_fn(hctx) {
+                Some(val) =>
+                  write_migration_scalar_value_in_tx(
                     controller.storage(@kernel.Cap::mint()),
                     tx,
                     owner,
+                    target,
                     None,
+                    val,
+                    batch_events,
                   )
-                } else {
-                  None
-                }
-                let hctx = MigrationHandlerContext::new(
-                  controller.reading_in(@kernel.Cap::mint(), tx),
-                  item.data_context,
-                  record=None,
-                  persisted_state=pstate,
-                )
-                match handler_fn(hctx) {
-                  Some(val) =>
-                    write_migration_scalar_value_in_tx(
-                      controller.storage(@kernel.Cap::mint()),
-                      tx,
-                      owner,
-                      target,
-                      None,
-                      val,
-                      batch_events,
-                    )
-                  None => ()
-                }
-                let next_cp : MigrationBatchCheckpoint = {
-                  stage: "recompute",
-                  item_index: item_idx + 1,
-                  last_id: None,
-                  processed_rows: cp.processed_rows,
-                  batches_completed: cp.batches_completed,
-                }
-                update_migration_run_checkpoint_in_tx(
-                  tx,
-                  run.id,
-                  Some(next_cp),
-                  next_ts(),
-                )
-                cp = next_cp
-              },
-            )
+                None => ()
+              }
+              let next_cp : MigrationBatchCheckpoint = {
+                stage: "recompute",
+                item_index: item_idx + 1,
+                last_id: None,
+                processed_rows: cp.processed_rows,
+                batches_completed: cp.batches_completed,
+              }
+              update_migration_run_checkpoint_in_tx(
+                tx,
+                run.id,
+                Some(next_cp),
+                next_ts(),
+              )
+              cp = next_cp
+            })
           }
           _ => {
-            heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-            with_migration_tx(
-              driver,
-              @driver.IsolationLevel::ReadCommitted,
-              "schema-applied",
-              async fn(tx) -> Unit {
-                let pstate = if is_state_machine {
-                  read_persisted_sm_state_in_tx(
-                    controller.storage(@kernel.Cap::mint()),
-                    tx,
-                    owner,
-                    None,
-                  )
-                } else {
-                  None
-                }
-                let hctx = MigrationHandlerContext::new(
-                  controller.reading_in(@kernel.Cap::mint(), tx),
-                  item.data_context,
-                  record=None,
-                  persisted_state=pstate,
-                )
-                let _ = handler_fn(hctx)
-                let next_cp : MigrationBatchCheckpoint = {
-                  stage: "recompute",
-                  item_index: item_idx + 1,
-                  last_id: None,
-                  processed_rows: cp.processed_rows,
-                  batches_completed: cp.batches_completed,
-                }
-                update_migration_run_checkpoint_in_tx(
+            heartbeat_lock_opt(lock_guard, driver)
+            steps.step(by=Some(comp_manifest), async fn(tx, _) -> Unit {
+              let pstate = if is_state_machine {
+                read_persisted_sm_state_in_tx(
+                  controller.storage(@kernel.Cap::mint()),
                   tx,
-                  run.id,
-                  Some(next_cp),
-                  next_ts(),
+                  owner,
+                  None,
                 )
-                cp = next_cp
-              },
-            )
+              } else {
+                None
+              }
+              let hctx = MigrationHandlerContext::new(
+                controller.reading_in(@kernel.Cap::mint(), tx),
+                item.data_context,
+                record=None,
+                persisted_state=pstate,
+              )
+              refuse_value_for_whole_record(
+                "EventRebuildHandler",
+                item.data_context,
+                handler_fn(hctx),
+              )
+              let next_cp : MigrationBatchCheckpoint = {
+                stage: "recompute",
+                item_index: item_idx + 1,
+                last_id: None,
+                processed_rows: cp.processed_rows,
+                batches_completed: cp.batches_completed,
+              }
+              update_migration_run_checkpoint_in_tx(
+                tx,
+                run.id,
+                Some(next_cp),
+                next_ts(),
+              )
+              cp = next_cp
+            })
           }
         }
         item_idx = cp.item_index
@@ -1613,55 +1655,50 @@ async fn run_batched_short_tx_phase2(
 
       match target {
         @runtime.ComputationTarget::Global(_) => {
-          heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-          with_migration_tx(
-            driver,
-            @driver.IsolationLevel::ReadCommitted,
-            "schema-applied",
-            async fn(tx) -> Unit {
-              clear_computation_internal_cache_in_tx(
-                controller.storage(@kernel.Cap::mint()),
-                tx,
-                owner,
-                clear_transform_state=clear_tf,
-              )
-              let comp_ctx = controller.rebuild_context(
-                @kernel.Cap::mint(),
-                tx~,
-                now_ms=controller.now_ms(),
-                owner=@runtime.ComputationOwner::of_handle(handle),
-              )
-              let out = handle.compute_full(comp_ctx, None) catch {
-                err => raise MigrationError::Runtime(err)
-              }
-              let batch_events : Array[@storage.RecordMutationEvent] = []
-              apply_migration_computation_output_in_tx(
-                comp_ctx,
-                controller.storage(@kernel.Cap::mint()),
-                tx,
-                item.data_context,
-                owner,
-                None,
-                out,
-                false,
-                batch_events,
-              )
-              let next_cp : MigrationBatchCheckpoint = {
-                stage: "recompute",
-                item_index: item_idx + 1,
-                last_id: None,
-                processed_rows: cp.processed_rows,
-                batches_completed: cp.batches_completed,
-              }
-              update_migration_run_checkpoint_in_tx(
-                tx,
-                run.id,
-                Some(next_cp),
-                next_ts(),
-              )
-              cp = next_cp
-            },
-          )
+          heartbeat_lock_opt(lock_guard, driver)
+          steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
+            clear_computation_internal_cache_in_tx(
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              owner,
+              clear_transform_state=clear_tf,
+            )
+            let comp_ctx = controller.rebuild_context(
+              @kernel.Cap::mint(),
+              tx~,
+              now_ms=controller.now_ms(),
+              owner=@runtime.ComputationOwner::of_handle(handle),
+            )
+            let out = handle.compute_full(comp_ctx, None) catch {
+              err => raise MigrationError::Runtime(err)
+            }
+            let batch_events = writes.events
+            apply_migration_computation_output_in_tx(
+              comp_ctx,
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              item.data_context,
+              owner,
+              None,
+              out,
+              false,
+              batch_events,
+            )
+            let next_cp : MigrationBatchCheckpoint = {
+              stage: "recompute",
+              item_index: item_idx + 1,
+              last_id: None,
+              processed_rows: cp.processed_rows,
+              batches_completed: cp.batches_completed,
+            }
+            update_migration_run_checkpoint_in_tx(
+              tx,
+              run.id,
+              Some(next_cp),
+              next_ts(),
+            )
+            cp = next_cp
+          })
         }
         @runtime.ComputationTarget::Property(entity~, ..)
         | @runtime.ComputationTarget::Properties(record=entity, ..) => {
@@ -1675,12 +1712,10 @@ async fn run_batched_short_tx_phase2(
           )
           let mut done_item = false
           while !done_item {
-            heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-            let (rows_read, used_set_sql, finished_item) = with_migration_tx(
-              driver,
-              @driver.IsolationLevel::ReadCommitted,
-              "schema-applied",
-              async fn(tx) {
+            heartbeat_lock_opt(lock_guard, driver)
+            let (rows_read, used_set_sql, finished_item) = steps.step(
+              by=Some(comp_manifest),
+              async fn(tx, writes) {
                 let is_first_batch = cp.last_id is None
                 if is_first_batch {
                   clear_computation_internal_cache_in_tx(
@@ -1697,6 +1732,15 @@ async fn run_batched_short_tx_phase2(
                       schema_spec_opt,
                       Some(stats_tracker),
                     ) {
+                    match target {
+                      Property(entity~, property~) =>
+                        writes.whole_columns.push((entity, property))
+                      Properties(record~, properties~) =>
+                        for property in properties {
+                          writes.whole_columns.push((record, property))
+                        }
+                      _ => ()
+                    }
                     let next_cp : MigrationBatchCheckpoint = {
                       stage: "recompute",
                       item_index: item_idx + 1,
@@ -1728,7 +1772,7 @@ async fn run_batched_short_tx_phase2(
                   now_ms=controller.now_ms(),
                   owner=@runtime.ComputationOwner::of_handle(handle),
                 )
-                let batch_events : Array[@storage.RecordMutationEvent] = []
+                let batch_events = writes.events
                 for rec in rows {
                   let rid = rec.id().unwrap_or("")
                   if rid.length() == 0 {
@@ -1799,28 +1843,23 @@ async fn run_batched_short_tx_phase2(
         }
         _ => {
           // Entity/Relation targets are routed to atomic mode by `has_atomic_rollback_coupling`.
-          heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-          with_migration_tx(
-            driver,
-            @driver.IsolationLevel::ReadCommitted,
-            "schema-applied",
-            async fn(tx) -> Unit {
-              let next_cp : MigrationBatchCheckpoint = {
-                stage: "recompute",
-                item_index: item_idx + 1,
-                last_id: None,
-                processed_rows: cp.processed_rows,
-                batches_completed: cp.batches_completed,
-              }
-              update_migration_run_checkpoint_in_tx(
-                tx,
-                run.id,
-                Some(next_cp),
-                next_ts(),
-              )
-              cp = next_cp
-            },
-          )
+          heartbeat_lock_opt(lock_guard, driver)
+          steps.step(by=Some(comp_manifest), async fn(tx, _) -> Unit {
+            let next_cp : MigrationBatchCheckpoint = {
+              stage: "recompute",
+              item_index: item_idx + 1,
+              last_id: None,
+              processed_rows: cp.processed_rows,
+              batches_completed: cp.batches_completed,
+            }
+            update_migration_run_checkpoint_in_tx(
+              tx,
+              run.id,
+              Some(next_cp),
+              next_ts(),
+            )
+            cp = next_cp
+          })
         }
       }
       item_idx = cp.item_index
@@ -1828,43 +1867,30 @@ async fn run_batched_short_tx_phase2(
   }
 
   // Stage 3: advance durable phase -> `computation-applied`
-  heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-  with_migration_tx(
-    driver,
-    @driver.IsolationLevel::ReadCommitted,
-    "schema-applied",
-    async fn(tx) -> Unit {
-      check_fault_opt(
-        fault_injector,
-        MigrationFaultPoint::BeforeComputationApplied,
-      )
-      let done_cp : MigrationBatchCheckpoint = {
-        stage: "recompute-done",
-        item_index: meta.sorted_plan.length(),
-        last_id: None,
-        processed_rows: cp.processed_rows,
-        batches_completed: cp.batches_completed,
-      }
-      update_migration_run_checkpoint_in_tx(
-        tx,
-        run.id,
-        Some(done_cp),
-        next_ts(),
-      )
-      update_migration_run_phase_in_tx(
-        tx,
-        run.id,
-        MigrationPhase::ComputationApplied,
-        MigrationRunStatus::Running,
-        next_ts(),
-      )
-      cp = done_cp
-    },
-  )
+  heartbeat_lock_opt(lock_guard, driver)
+  steps.step(async fn(tx, _) {
+    check_fault_opt(
+      fault_injector,
+      MigrationFaultPoint::BeforeComputationApplied,
+    )
+    let done_cp : MigrationBatchCheckpoint = {
+      stage: "recompute-done",
+      item_index: meta.sorted_plan.length(),
+      last_id: None,
+      processed_rows: cp.processed_rows,
+      batches_completed: cp.batches_completed,
+    }
+    update_migration_run_checkpoint_in_tx(tx, run.id, Some(done_cp), next_ts())
+    update_migration_run_phase_in_tx(
+      tx,
+      run.id,
+      MigrationPhase::ComputationApplied,
+      MigrationRunStatus::Running,
+      next_ts(),
+    )
+    cp = done_cp
+  })
   check_fault_opt(fault_injector, MigrationFaultPoint::AfterComputationApplied)
 
-  {
-    invalidated_async_task_count: invalidated_async_tasks,
-    seeded_sequence_scopes: seeded,
-  }
+  (invalidated_async_tasks, seeded)
 }

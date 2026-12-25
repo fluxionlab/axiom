@@ -5359,7 +5359,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(c_del_v2.storage(@kernel.Cap::mint()).count(drv_del, "K10Doc"), 34L)
 
   // 2. Retained table UniqueConstraint tightening auto-guard: even with `batch_size = Some(17)`,
-  //    MUST run atomically so UniqueViolation rolls back Phase 2 Custom updates completely!
+  //    MUST run in one transaction, so that two values computed alike take all of them back.
   let s_uq_v1 = @core.Schema::new(entities=[
     @core.Entity::new("K10User", properties=[
       @core.Property::string("email", nullable=false),
@@ -5377,7 +5377,9 @@ async fn run_c02_10_atomic_guards_on_driver(
           @core.Property::string("tag"),
           @core.Property::string("norm_email"),
         ],
-        constraints=[@core.UniqueConstraint::new("k10_email_uq", ["email"])],
+        constraints=[
+          @core.UniqueConstraint::new("k10_email_uq", ["norm_email"]),
+        ],
       ),
     ]),
     @core.SchemaModule::new("k10uq_rules", computation_bindings=[
@@ -5476,11 +5478,10 @@ async fn run_c02_10_atomic_guards_on_driver(
       ),
     )
   } catch {
-    MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
-      caught_uq = true
+    MigrationError::RowsAgainstSchema(..) => caught_uq = true
     err =>
       fail(
-        "expected UniqueViolation on constraint tightening, got " +
+        "expected RowsAgainstSchema on constraint tightening, got " +
         err.message(),
       )
   }

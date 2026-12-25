@@ -69,3 +69,60 @@ async fn[T] with_foreign_keys_off(
     Err(err) => raise err
   }
 }
+
+///|
+/// Runs `f` in the transaction in which `apply_table_evolutions_in_tx` makes tables anew. If
+/// SQLite does so, the foreign keys are off for all of `f`, and the connection is kept until they
+/// are on again. What `f` wrote is then looked at as a whole before it is committed.
+async fn[T] with_table_evolutions_tx(
+  driver : &@driver.DatabaseDriver,
+  previous : MigrationManifest,
+  schema_plan : MigrationSchemaPlan,
+  dropped_tables : Map[String, Bool],
+  f : async (&@driver.TransactionConn) -> T,
+) -> T {
+  let in_transaction = async fn(
+    on : &@driver.DatabaseDriver,
+    body : async (&@driver.TransactionConn) -> T,
+  ) -> T {
+    @driver.with_transaction(
+      @kernel.Cap::mint(),
+      on,
+      isolation=@driver.IsolationLevel::Serializable,
+      body,
+    )
+  }
+  if driver.dialect() is Postgres {
+    return in_transaction(driver, f)
+  }
+  @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
+    let rebuilt = collect_evolution_tables_for_dialect(
+      Sqlite,
+      previous,
+      schema_plan,
+      introspect_database_catalog(held),
+      dropped_tables,
+    )
+    if rebuilt.is_empty() {
+      return in_transaction(held, f)
+    }
+    with_foreign_keys_off(held, () => {
+      in_transaction(held, async fn(tx) {
+        // With foreign keys off the database may have had such rows before.
+        let before = sqlite_dangling_references(tx)
+        let result = f(tx)
+        let added = sqlite_dangling_references(tx).filter(row => {
+          !before.contains(row)
+        })
+        if !added.is_empty() {
+          raise MigrationError::Driver(
+            ForeignKeyViolation(
+              message="after the migration \{added.length()} row(s) would refer to what is not there: \{added.join("; ")}",
+            ),
+          )
+        }
+        result
+      })
+    })
+  })
+}

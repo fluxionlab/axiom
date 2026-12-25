@@ -1572,6 +1572,17 @@ fn gen_v2_takeover_label(t : GenV2TakeoverKind) -> String {
 }
 
 ///|
+/// Whether the migration changes the type of a column, or lets it be null, which it
+/// does in the one transaction with all the rest.
+fn gen_v2_one_transaction(
+  promo : GenV2PromoKind,
+  takeover : GenV2TakeoverKind,
+) -> Bool {
+  !(promo is PromoNone) ||
+  takeover is (TakeoverGroupByBackfill | TakeoverGroupByPreserve)
+}
+
+///|
 fn gen_v2_pick_config(
   seed : Int32,
   rng : MigFuzzRng,
@@ -1593,7 +1604,11 @@ fn gen_v2_pick_config(
     GenV2TakeoverKind::TakeoverRsmBackfill,
     GenV2TakeoverKind::TakeoverRsmPreserve,
   ]
-  let base_promo = if seed >= 1 && seed <= 15 {
+  // Every other one is a migration in batches, stopped between two of them.
+  let in_batches = seed % 2 == 0
+  let base_promo = if in_batches {
+    GenV2PromoKind::PromoNone
+  } else if seed >= 1 && seed <= 15 {
     promos[(seed - 1) % promos.length()]
   } else {
     rng.pick(promos)
@@ -1612,7 +1627,12 @@ fn gen_v2_pick_config(
   let takeover = match bad_truth {
     GenV2BadTruth::KeysetBatchResumeRowOmitted =>
       GenV2TakeoverKind::TakeoverNone
-    _ => base_takeover
+    _ =>
+      if in_batches && gen_v2_one_transaction(promo, base_takeover) {
+        GenV2TakeoverKind::TakeoverNone
+      } else {
+        base_takeover
+      }
   }
   let use_bs17 = seed % 5 == 0 && bad_truth == GenV2BadTruth::NoFault
   let batch_size : Int32 = if use_bs17 {
@@ -1627,10 +1647,10 @@ fn gen_v2_pick_config(
   } else {
     batch_size * 2 + 4 + rng.next_int(5)
   }
-  let atomic_coupled = promo == GenV2PromoKind::PromoCombinedWithCheck
+  let atomic_coupled = gen_v2_one_transaction(promo, takeover)
   let inject_batch_fault = match bad_truth {
     GenV2BadTruth::KeysetBatchResumeRowOmitted => true
-    _ => !atomic_coupled && seed % 2 == 0
+    _ => in_batches && !atomic_coupled
   }
   let fault_batch_index : Int32 = if inject_batch_fault {
     1 + rng.next_int(2)
@@ -1710,9 +1730,11 @@ fn gen_v2_build_schema(
     @core.Property::int("manual_cnt", nullable=false),
     @core.Property::string("manual_profile_tag", nullable=true),
     @core.Property::timestamp("due_at", nullable=true),
+    // The process takes it over, and it may be null from then on. Where the migration is to go in
+    // batches it may be from the beginning: to let a column be null takes the one transaction.
     @core.Property::int(
       "trig_fence",
-      nullable=false,
+      nullable=cfg.inject_batch_fault,
       default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ]
@@ -2719,7 +2741,10 @@ async fn run_v2_modular_generative_fuzz_seed(
   // ---- Oracle 1: White-box MigrationExecutionStats ----
   match final_plan {
     Some(p) => {
-      let atomic_coupled = cfg.promo == GenV2PromoKind::PromoCombinedWithCheck
+      let atomic_coupled = (
+          cfg.add_outbox_and_trigger && !cfg.inject_batch_fault
+        ) ||
+        gen_v2_one_transaction(cfg.promo, cfg.takeover)
       if p.execution_stats.used_batched_short_tx != !atomic_coupled {
         fail(
           fail_ctx(

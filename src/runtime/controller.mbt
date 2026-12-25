@@ -2162,6 +2162,20 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message~)
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    RuntimeError::UnfinishedMigration(
+      migration_id~,
+      target_model_hash~,
+      phase~,
+      changed~,
+      message~,
+    ) =>
+      RuntimeError::UnfinishedMigration(
+        migration_id~,
+        target_model_hash~,
+        phase~,
+        changed~,
+        message~,
+      )
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
@@ -2412,6 +2426,7 @@ pub async fn Controller::setup_on(
   self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
   if self.setup_hooks.is_empty() {
+    refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
       self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
@@ -2428,6 +2443,7 @@ pub async fn Controller::setup_on(
     }) {
     Handled => return
     SkipInit => {
+      refuse_between_two_versions(driver)
       self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
       for hook in self.setup_hooks {
@@ -2435,7 +2451,7 @@ pub async fn Controller::setup_on(
       }
       return
     }
-    Proceed => ()
+    Proceed => refuse_between_two_versions(driver)
   }
   @driver.with_connection_held(cap, driver, async fn(held) {
     let action = if held.dialect() is Sqlite {
@@ -2458,6 +2474,27 @@ pub async fn Controller::setup_on(
   }) catch {
     RuntimeError::_ as err => raise err
     err => raise lift_runtime_error("setup", err)
+  }
+}
+
+///|
+/// Raises `UnfinishedMigration` for the version before a migration that has not
+/// finished and has changed what that version reads or writes. No hook has to know
+/// of migrations for it.
+async fn refuse_between_two_versions(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let refused = @unfinished_run.attach_version_before(driver, accepted=None) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  if refused is Some(run) {
+    raise UnfinishedMigration(
+      migration_id=run.migration_id,
+      target_model_hash=run.target_model_hash,
+      phase=run.phase,
+      changed=run.changed,
+      message=run.message("Cannot set up"),
+    )
   }
 }
 

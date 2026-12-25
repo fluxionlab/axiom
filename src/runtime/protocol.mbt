@@ -1449,7 +1449,8 @@ pub async fn ComputationContext::ensure_group_host_by_key(
 
 ///|
 /// Updates a single derived property on an entity or join-table relation row owned by
-/// the active `Property` or `Properties` computation scope.
+/// the active `Property` or `Properties` computation scope. A property that has the
+/// value already is not written, and no event tells of it.
 pub async fn ComputationContext::update_owned_property(
   self : ComputationContext,
   record_name : String,
@@ -1462,51 +1463,17 @@ pub async fn ComputationContext::update_owned_property(
   patch.set(property, value)
   let record = written => self.report_write(written, emitted)
   self.write(record, async fn(tx, written) raise RuntimeError {
-    self.authorize_write(RecordColumns(record=record_name, columns=[property]))
-    if settle_deletion(self.storage, record_name, patch) {
-      let _ = hard_delete_host_in_tx(
-        self.storage,
-        tx,
-        record_name,
-        record_id,
-        written,
-      )
-      return
-    }
-    if self.storage
-      .table_map(@kernel.Cap::mint())
-      .is_relation_or_relation_view(record_name) {
-      let link = self.storage.find_relation_by_id_in_tx(
-        tx, record_name, record_id,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      // A link that is gone, with a value before this one perhaps, has nothing to write to;
-      // as for an entity.
-      guard link is Some(_) else { return }
-      let _ = self.storage.update_relation_by_id_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        record_name,
-        record_id,
-        patch,
-        written,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-    } else {
-      let _ = self.storage.update_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        record_name,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
-        patch,
-        written,
-        old_record_policy=self.update_old_record_policy(record_name),
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-    }
+    write_computation_columns_in_tx(
+      @kernel.Cap::mint(),
+      storage=self.storage,
+      tx~,
+      owner=self.active_owner,
+      record=record_name,
+      id=record_id,
+      patch~,
+      emitted=written,
+      old_record_policy=self.update_old_record_policy(record_name),
+    )
   })
 }
 
