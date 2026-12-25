@@ -1026,7 +1026,7 @@ async fn MigrationEngine::run_create_baseline(
   controller : @runtime.Controller,
 ) -> MigrationManifest raise MigrationError {
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
-  refuse_tables_further_on(controller.driver(@kernel.Cap::mint()), new=true)
+  refuse_tables_further_on(controller.driver(@kernel.Cap::mint()), new=false)
   let declared = self.build_manifest(controller.schema)
   // Also here, as what the run has not done yet would be told as violations.
   refuse_manifest_beside_unfinished_run(controller.driver(@kernel.Cap::mint()))

@@ -1405,7 +1405,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
   - `search_path` 后面还列着别的 schema 的（例如 `app, public`），那里的同名表不当成自己的，不读来当清单，也不改、不删。自定义类型与扩展（例如装在 `public` 的向量）仍照 `search_path` 找，所以要用它们的，`public` 照样列在后面。
   - **一个应用的所有连接要用同一个 `search_path`。** 设在连接地址里（`?options=-c%20search_path%3Dapp`）、角色上（`ALTER ROLE … SET`）或库上（`ALTER DATABASE … SET`）。只在一个会话里执行 `SET` 不算：连接池里别的连接、拿锁的连接看不到它。照前三种设的，语句超时、连接断了重连、`RESET`、`DISCARD ALL` 之后仍是同一个 schema，因为会话的缺省值就是它。
   - `search_path` 里一个存在的 schema 都没有时，迁移引擎与附着报 `QueryFailed`（`3F000`），写明是哪个 `search_path`；以前当成空库。框架不替你建 schema。没有挂迁移引擎的 `setup` 也一样，都在建表之前。
-  - **自己的 schema 里没有框架的表，而 `search_path` 后面的 schema 里有，附着、迁移、不写明安装的 `setup` 报 `Storage(Unsupported(_))`，什么都不建。** 常见的是默认的 `"$user", public`：表都在 `public` 里，后来有人建了一个与用户同名的 schema，「自己的」就变成了它。处理办法是把 `search_path` 写成 `public`。真要在旁边另装一份的，把自己的 schema 写在 `search_path` 最前面，用 `install=true`（写在迁移引擎的 `setup` 或 `as_setup_hook` 的选项里）或 `setup_with_mode(Install)`；自己实现 `SetupAcceptanceHook`、由钩子决定安装的，实现 `installs` 返回 `true`；自己的 schema 只是靠 `"$user"` 得来的，写明安装也不行。
+  - **自己的 schema 里没有框架的表，而 `search_path` 后面的 schema 里有，附着、迁移、补基线、不写明安装的 `setup` 报 `Storage(Unsupported(_))`，什么都不建。** 常见的是默认的 `"$user", public`：表都在 `public` 里，后来有人建了一个与用户同名的 schema，「自己的」就变成了它。处理办法是把 `search_path` 写成 `public`。真要在旁边另装一份的，把自己的 schema 写在 `search_path` 最前面，用 `install=true`（写在迁移引擎的 `setup` 或 `as_setup_hook` 的选项里）或 `setup_with_mode(Install)`；自己实现 `SetupAcceptanceHook`、由钩子决定安装的，实现 `installs` 返回 `true`；自己的 schema 只是靠 `"$user"` 得来的，写明安装也不行。
   - 表不在 `public` 的库，以前用 `MigrationEngine` 附着时查到的是空的，或是 `public` 里别人的表；升级之后查到的是自己的，清单与表对不上的会照实报出来，照第 1.5 节补基线或迁移。
 
 ## 9. 大对象与擦除
