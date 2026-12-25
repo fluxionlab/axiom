@@ -390,6 +390,13 @@ async test "a table missing in the own schema: a database of an earlier version 
       }
       tmo_neighbour(apps[1])
       let was = ais_catalog(admin, "public", rows=true)
+      // It has work of each kind waiting, which a migration of the own application does not ask about.
+      for table in ["_Outbox_", "_ScheduledTrigger_", "_AsyncTask_Doc_code"] {
+        assert_true(
+          was.iter().any(line => line.has_prefix("row of \{table} ")),
+          msg=table,
+        )
+      }
       for how in ["attach", "attach by the engine", "attach by the hook"] {
         let said = tmo_set_up(tmo_controller(apps[0], full=false), how)
         assert_true(
@@ -477,7 +484,9 @@ async test "a table missing in the own schema: a hook that decides itself does n
       tmo_set_up(tmo_controller(apps[0], full=false), "install"),
       "done",
     )
-    ignore(admin.execute("DROP TABLE \"app\".\"_ScheduledTrigger_\"", []))
+    ignore(
+      admin.execute("DROP TABLE IF EXISTS \"app\".\"_ScheduledTrigger_\"", []),
+    )
     for action in actions {
       assert_eq(set_up(action), "done")
     }

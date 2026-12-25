@@ -426,15 +426,15 @@ async fn MigrationEngine::run_migrate(
     _ => ()
   }
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
+  let driver = controller.driver(@kernel.Cap::mint())
+  // Before the lock, which makes its table.
+  refuse_database_of_others(driver, new=false)
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }
   controller.require_registered(@kernel.Cap::mint(), "migrate", Rebuild) catch {
     err => raise MigrationError::Runtime(err)
   }
-  let driver = controller.driver(@kernel.Cap::mint())
-  // The lock makes its table.
-  refuse_database_of_others(driver, new=false)
   let lock_guard = acquire_migration_lock(
     driver,
     lease_ttl_ms=options.lock_lease_ttl_ms,

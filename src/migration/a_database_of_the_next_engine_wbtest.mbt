@@ -69,6 +69,35 @@ async fn dne_ways(app : AisApp) -> Array[(String, String)] raise Error {
       told(async fn() { ignore(MigrationEngine::new().migrate(next())) }),
     ),
   )
+  said.push(
+    (
+      "migrate, to look only",
+      told(async fn() {
+        ignore(
+          MigrationEngine::new().migrate(
+            next(),
+            options=MigrationOptions::new(dry_run=true),
+          ),
+        )
+      }),
+    ),
+  )
+  said.push(
+    (
+      "compare",
+      told(async fn() {
+        ignore(MigrationEngine::new().generate_migration_diff(next()))
+      }),
+    ),
+  )
+  said.push(
+    (
+      "validate",
+      told(async fn() {
+        ignore(MigrationEngine::new().validate_approved_diff(next(), None))
+      }),
+    ),
+  )
   said
 }
 
