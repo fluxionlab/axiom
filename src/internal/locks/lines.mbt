@@ -197,7 +197,7 @@ fn Lines::step(
 
 ///|
 /// A column that is copied from above is not there to be read: the way goes on to where it stands.
-fn stored(
+pub fn stored(
   program : @plan.Program,
   entity : String,
   hops : Array[@plan.Hop],

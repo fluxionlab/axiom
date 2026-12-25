@@ -7,11 +7,17 @@ import {
 }
 
 // Values
-pub fn findings(Array[@plan.ModulePlan], without? : Array[String]) -> Array[Finding]
+pub let done_rules : Array[Rule]
+
+pub fn findings(Array[@plan.ModulePlan]) -> Array[Finding]
+
+pub fn only_told_by_one(Array[@plan.ModulePlan]) -> Array[String]
 
 pub fn program(Array[@plan.ModulePlan]) -> @plan.Program
 
 pub let rules : Array[Rule]
+
+pub let said_rules : Array[Rule]
 
 // Errors
 

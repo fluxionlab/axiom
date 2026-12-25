@@ -190,6 +190,7 @@ let u01_actdo : @m.Interaction[U01A, Unit, @m.System] = @m.interaction(
   who=@m.system,
   i => { rows: i.appends(u01_k_), },
   outcome=@m.done(),
+  decide=(_, _, _) => [],
   does=(_, _) => [],
 )
 
@@ -1558,6 +1559,7 @@ let w15_actdo : @m.Interaction[W15A, Unit, User] = @m.interaction(
   who=person,
   i => { rows: i.appends(w15_k_), },
   outcome=@m.done(),
+  decide=(_, _, _) => [],
   does=(_, _) => [],
 )
 
@@ -1582,6 +1584,7 @@ let w16_actdo : @m.Interaction[W16A, Unit, Membership] = @m.interaction(
   who=teammate,
   i => { rows: i.appends(w16_k_), },
   outcome=@m.done(),
+  decide=(_, _, _) => [],
   does=(_, _) => [],
 )
 
@@ -1606,6 +1609,7 @@ let w17_actdo : @m.Interaction[W17A, Unit, @m.System] = @m.interaction(
   who=@m.system,
   i => { rows: i.appends(w17_k_), },
   outcome=@m.done(),
+  decide=(_, _, _) => [],
   does=(_, _) => [],
 )
 
@@ -2601,6 +2605,8 @@ let callers : Array[Example] = [
     refused: [],
     listed: [
       "K.by id -> User, stamped: who is calling", "Do <- teammate", "  appends: K",
+      "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
+      "Do: a decision (decide=)",
     ],
   },
   {
@@ -2610,6 +2616,8 @@ let callers : Array[Example] = [
     refused: [],
     listed: [
       "K.by id? -> User, stamped: who is calling", "Do <- system", "  appends: K",
+      "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
+      "Do: a decision (decide=)",
     ],
   },
   {

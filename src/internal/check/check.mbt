@@ -29,6 +29,11 @@ pub struct World {
   priv unfit : Array[(String, String, String)]
   /// The entities the record of every dispatch goes into.
   priv audits : Array[String]
+  /// The same all in one, as whoever runs it would have it, only that nothing of it is made sure of yet.
+  priv program : @plan.Program
+  priv caused : Array[Caused]
+  /// What each kind of dispatch can come to.
+  priv trees : Array[@locks.Tree]
 }
 
 ///|
@@ -56,7 +61,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
           }
         }
         Interaction(i) => interactions.push(i)
-        // Neither checked nor told of yet, and `App::open` refuses them: see `ModulePlan::unbuilt`.
+        // These are asked of `program`.
         Process(_) | Timer(_) | Setting(_) | Unfinished(_) => ()
       }
     }
@@ -87,6 +92,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
       }
     }
   }
+  let program = declared_in(modules)
   {
     entities,
     by_name,
@@ -98,6 +104,9 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
     places,
     unfit: modules.map(m => m.unfit).flatten(),
     audits: modules.map(m => m.audits).flatten(),
+    program,
+    caused: caused(program),
+    trees: @locks.trees(program),
   }
 }
 
@@ -118,10 +127,18 @@ pub struct Rule {
 }
 
 ///|
-/// Every check there is.
-pub let rules : Array[Rule] = [
+/// The checks of what is said of entities, of callers and of what an interaction takes.
+pub let said_rules : Array[Rule] = [
   ..declared, ..calling, ..named, ..unfit, two_records,
 ]
+
+///|
+/// The checks of what is done: by rules, processes and timers, and to whom.
+pub let done_rules : Array[Rule] = [..silent]
+
+///|
+/// Every check there is.
+pub let rules : Array[Rule] = [..said_rules, ..done_rules]
 
 ///|
 /// Mistakes that are seen while something is declared, for no plan can hold them.
@@ -152,29 +169,49 @@ let two_records : Rule = {
 }
 
 ///|
-/// What is wrong, each thing told once. `without` leaves rules out by their id: a test does so to
-/// see that every rule is needed.
-pub fn findings(
-  modules : Array[@plan.ModulePlan],
-  without~ : Array[String] = [],
-) -> Array[Finding] {
-  let world = World::new(modules)
+/// What is wrong, each thing once however many checks tell of it.
+pub fn findings(modules : Array[@plan.ModulePlan]) -> Array[Finding] {
   let out : Array[Finding] = []
-  for rule in rules {
-    if without.contains(rule.id) {
-      continue
-    }
-    for found in (rule.run)(world) {
-      // A name may break the line where it is not checked yet.
-      let finding : Finding = {
-        check: rule.code,
-        at: @text.one_line(found.0),
-        what: @text.one_line(found.1),
-      }
+  for one in found_by_rule(modules) {
+    for finding in one.1 {
       if !out.contains(finding) {
         out.push(finding)
       }
     }
   }
   out
+}
+
+///|
+/// The ids of the checks without which something would not be told: a test sees by it that each of
+/// them is needed.
+pub fn only_told_by_one(modules : Array[@plan.ModulePlan]) -> Array[String] {
+  let all = found_by_rule(modules)
+  let out = []
+  for i, one in all {
+    let others = all.mapi((j, x) => if i == j { [] } else { x.1 }).flatten()
+    if one.1.iter().any(f => !others.contains(f)) {
+      out.push(one.0)
+    }
+  }
+  out
+}
+
+///|
+/// What each check tells, by its id.
+fn found_by_rule(
+  modules : Array[@plan.ModulePlan],
+) -> Array[(String, Array[Finding])] {
+  let world = World::new(modules)
+  rules.map(rule => {
+    (
+      rule.id,
+      // A name may break the line where it is not checked yet.
+      (rule.run)(world).map(found => {
+        check: rule.code,
+        at: @text.one_line(found.0),
+        what: @text.one_line(found.1),
+      }),
+    )
+  })
 }

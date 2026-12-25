@@ -148,7 +148,7 @@ fn counted(program : @plan.Program) -> Array[(String, String)] {
 }
 
 ///|
-fn formula(
+pub fn formula(
   program : @plan.Program,
   entity : String,
   column : String,

@@ -96,12 +96,13 @@ async fn opened(
     }
   })
   let clock = Dial::at(1_750_000_000_000L)
+  let shelf : Shelf = { there: Map([]), }
   let env = @run.Env::new(
     @kernel.Cap::mint(),
     driver,
     program,
     clock=clock.clock(),
-    blobs=None,
+    blobs=Some(shelf),
     settings~,
     digest_keys~,
     in_test=true,
@@ -315,4 +316,25 @@ pub fn Stops::probe(
     leaves_out: spot => without.contains(spot),
     unchecked,
   }
+}
+
+///|
+/// Large objects, kept as long as the bench is.
+priv struct Shelf {
+  there : Map[String, Bytes]
+}
+
+///|
+impl @run.BlobStore for Shelf with fn put(self, key, body) {
+  self.there[key] = body
+}
+
+///|
+impl @run.BlobStore for Shelf with fn get(self, key) {
+  self.there.get(key)
+}
+
+///|
+impl @run.BlobStore for Shelf with fn delete(self, key) {
+  self.there.remove(key)
 }

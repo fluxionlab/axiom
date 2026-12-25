@@ -1,0 +1,12 @@
+// Examples of what a rule, a process or a timer is refused for, and of what is not refused though it
+// looks much like it.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/model" @m,
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"

@@ -617,6 +617,7 @@ fn row_made(row : @m.Entity[Count]) -> @m.Module {
     who=person,
     asks => { rows: asks.appends(row), },
     outcome=@m.done(),
+    decide=(_, _, _) => [],
     does=(_, _) => [],
   )
   @m.module_("own", [act.part()])
@@ -704,6 +705,7 @@ test "what is declared cannot be added to afterwards" {
     who=@m.anyone,
     a => asks = Some(a),
     outcome=@m.done(),
+    decide=(_, _, _) => [],
     does=(_, _) => [],
   )
   let mut columns : @m.Columns[Firm]? = None

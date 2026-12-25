@@ -57,6 +57,47 @@ test "everything declared is given, and nothing else" {
 }
 
 ///|
+test "a setting cannot be changed from outside afterwards, however deep it is" {
+  let deep : Array[@plan.Value] = [Int(1L)]
+  let env = opened(
+    Map([("most", Many([Many(deep)]))]),
+    Map([("phones", b"secret")]),
+  )
+  deep.push(Int(2L))
+  @debug.assert_eq(env.settings.get("most"), Some(Many([Many([Int(1L)])])))
+}
+
+///|
+test "large objects need a place to be kept" {
+  let entity : @plan.EntityPlan = {
+    name: "Sheet",
+    columns: [
+      { name: "scan", ty: Opt(Blob), how: Fixed, owners: [], group: None, },
+    ],
+  }
+  let said = try
+    Env::new(
+      @kernel.Cap::mint(),
+      @driver.SqliteDriver::open_memory(),
+      { ..@plan.Program::empty(), entities: [entity], },
+      clock=() => 0L,
+      blobs=None,
+      settings=Map([]),
+      digest_keys=Map([]),
+      in_test=true,
+    )
+  catch {
+    Stop::Broken(why) => why
+    _ => "something else"
+  } noraise {
+    _ => "opened"
+  }
+  assert_eq(
+    said, "not given: where large objects are kept (blobs=), as in Sheet.scan",
+  )
+}
+
+///|
 test "a digest is made with the key of its name" {
   let env = opened(Map([("most", Int(9L))]), Map([("phones", b"secret")]))
   assert_eq(

@@ -10,11 +10,15 @@ pub fn conjuncts(@plan.Ast) -> Array[@plan.Ast]
 
 pub fn doors(Array[@plan.RootPlan]) -> Array[@plan.DoorPlan]
 
+pub fn formula(@plan.Program, String, String) -> @plan.FormulaPlan?
+
 pub fn roots(@plan.Program) -> Array[@plan.RootPlan]
 
 pub fn sets(@plan.Program) -> Array[Batch]
 
 pub fn settled(@plan.Ast, Array[(@plan.Row, Map[String, @plan.Lit])]) -> Bool?
+
+pub fn stored(@plan.Program, String, Array[@plan.Hop], String?) -> (Array[@plan.Hop], String?)
 
 pub fn strength(@plan.Why, changes~ : Bool, strong~ : Bool) -> @plan.Strength
 
@@ -65,9 +69,17 @@ pub struct Tree {
   mut too_many : Bool
   // private fields
 }
+pub fn Tree::apart_from_event(Self, Int32, Int32) -> Bool
+pub fn Tree::before(Self, Int32, Int32) -> Bool
+pub fn Tree::drift(Self, Int32, String, Array[String]) -> Array[String]
+pub fn Tree::exclusive(Self, Int32, Int32) -> Bool
+pub fn Tree::hosts_apart(Self, Int32, Int32) -> Bool
 pub fn Tree::is_sure(Self, Int32) -> Bool
+pub fn Tree::later_than(Self, Int32, Int32) -> Bool
+pub fn Tree::may_precede(Self, Int32, Int32, Int32, Int32, Bool) -> Bool
 pub fn Tree::of(@plan.Program, @plan.RootKey) -> Self
 pub fn Tree::repeats(Self, Int32) -> Bool
+pub fn Tree::siblings(Self, Int32, Int32) -> Bool
 
 // Type aliases
 pub type Known = Map[String, @plan.Lit]

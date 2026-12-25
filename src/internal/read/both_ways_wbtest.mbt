@@ -135,7 +135,7 @@ async fn trying(bench : @trial.Bench) -> Trying {
       bench.engine.env.driver,
       bench.engine.env.program,
       clock=() => now.val,
-      blobs=None,
+      blobs=bench.engine.env.blobs,
       settings=Map([]),
       digest_keys=Map([]),
       in_test=true,
