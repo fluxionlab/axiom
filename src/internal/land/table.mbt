@@ -16,6 +16,8 @@ priv struct Table {
   columns : Array[Column]
   keys : Array[@plan.KeyPlan]
   timers : Array[Timer]
+  /// Whether it is kept when a row was born.
+  born : Bool
 }
 
 ///|
@@ -109,6 +111,7 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       Some(l) => l.keys
       None => []
     },
+    born: keys_plan_of(program, e.name).iter().any(k => k.replays),
     timers: {
       let states = e.columns.filter(c => c.how is State(_)).map(c => c.name)
       program.timers
@@ -233,6 +236,9 @@ fn statements(
     if !t.keys.is_empty() {
       lines.push("\{@names.own(Aside)} \{whole} NOT NULL DEFAULT 0")
     }
+    if t.born {
+      lines.push("\{@names.own(Born)} \{whole} NOT NULL")
+    }
     for timer in t.timers {
       lines.push("\{@names.fired(timer.name)} \{whole}")
     }
@@ -297,4 +303,12 @@ fn Tables::statements(
     ..kernel_statements(self.dialect, temporary~),
     ..statements(self.tables, self.dialect, temporary~),
   ]
+}
+
+///|
+fn keys_plan_of(
+  program : @plan.Program,
+  entity : String,
+) -> Array[@plan.KeyPlan] {
+  program.limits.filter(l => l.entity == entity).map(l => l.keys).flatten()
 }

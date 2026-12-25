@@ -436,6 +436,10 @@ async fn Writer::standing_answer(
     [Text(before), Text(process), Text(host.entity), Text(host.id)],
   )
   for row in rows {
+    let conclusion = conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4))
+    if conclusion is Some(Closed(_)) {
+      continue
+    }
     let id = text_in(row.get_at(0))
     let completed = is_completed(text_in(row.get_at(1)))
     if completed == mine &&
@@ -443,11 +447,7 @@ async fn Writer::standing_answer(
       told_again(other.cells, this.cells) {
       continue
     }
-    return Some({
-      received: id,
-      completed,
-      conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
-    })
+    return Some({ received: id, completed, conclusion, })
   }
   None
 }

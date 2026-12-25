@@ -522,6 +522,17 @@ pub async fn standing(
 }
 
 ///|
+/// The moment of the dispatch that put this row there; of an entity with a key that `replays` alone.
+/// None when there is no such row.
+pub async fn born_at(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  row : @plan.RowKey,
+) -> Int64? raise @run.Stop {
+  { tables, tx, }.born_at(row)
+}
+
+///|
 /// For which moment this timer has gone off last for the row. Asked again under the lock.
 pub async fn fired_at(
   tx : &@driver.TransactionConn,

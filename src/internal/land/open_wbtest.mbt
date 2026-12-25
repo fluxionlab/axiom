@@ -441,3 +441,84 @@ test "no name in the database is there twice, nor longer than PostgreSQL takes" 
     }
   }
 }
+
+///|
+async fn stamps_are_told_apart(driver : &@driver.DatabaseDriver) -> Unit {
+  let cap = @kernel.Cap::mint()
+  let tables = Tables::new(seats(), driver.dialect())
+  let ending_of = async fn(for_tests : Bool) {
+    try tables.open_in(cap, driver, false, for_tests~) catch {
+      Broken(why) => why
+      err => raise err
+    } noraise {
+      _ => "open"
+    }
+  }
+  assert_eq(ending_of(true), "open")
+  assert_eq(ending_of(true), "open")
+  assert_eq(
+    ending_of(false),
+    "the database is one for tests: open it for a test, or give this application another",
+  )
+  let _ = driver.execute("UPDATE \"_Engine_\" SET \"for_tests\" = 0", [])
+  assert_eq(ending_of(false), "open")
+  assert_eq(
+    ending_of(true),
+    "the database is one in service: give the test one that is empty",
+  )
+}
+
+///|
+async test "sqlite: a database for tests is told from one in service" {
+  on_sqlite(stamps_are_told_apart)
+}
+
+///|
+async test "postgres: a database for tests is told from one in service" {
+  on_postgres(stamps_are_told_apart)
+}
+
+///|
+/// The same column, that points at another entity than before.
+async fn a_reference_turned_elsewhere(driver : &@driver.DatabaseDriver) -> Unit {
+  let points_at = (to : String) => {
+    let entity = (name : String, columns : Array[@plan.ColumnPlan]) => @plan.EntityPlan::{
+      name,
+      columns,
+    }
+    Tables::new(
+      {
+        ..@plan.Program::empty(),
+        entities: [
+          entity("Cat", []),
+          entity("Dog", []),
+          entity("Leash", [
+            { name: "on", ty: Id(to), how: Link, owners: [], group: None, },
+          ]),
+        ],
+      },
+      driver.dialect(),
+    )
+  }
+  let cap = @kernel.Cap::mint()
+  points_at("Cat").open_in(cap, driver, false)
+  points_at("Cat").open_in(cap, driver, false)
+  let found = try points_at("Dog").open_in(cap, driver, false) catch {
+    Broken(why) => why
+    err => raise err
+  } noraise {
+    _ => "open"
+  }
+  assert_true(found.contains("Leash: is declared"), msg=found)
+  assert_true(found.contains("Dog"), msg=found)
+}
+
+///|
+async test "sqlite: a reference that points at another entity than before is told" {
+  on_sqlite(a_reference_turned_elsewhere)
+}
+
+///|
+async test "postgres: a reference that points at another entity than before is told" {
+  on_postgres(a_reference_turned_elsewhere)
+}

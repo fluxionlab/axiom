@@ -16,6 +16,8 @@ pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.St
 
 pub async fn blobs_are_his(&@driver.TransactionConn, Tables, by~ : Owner?, Array[String]) -> Bool raise @run.Stop
 
+pub async fn born_at(&@driver.TransactionConn, Tables, @plan.RowKey) -> Int64? raise @run.Stop
+
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn earliest_open(&@driver.TransactionConn, Tables, until~ : Int64, but~ : Array[String]) -> Received? raise @run.Stop
