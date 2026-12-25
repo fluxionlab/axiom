@@ -19,6 +19,7 @@ import {
 
 import {
   "fluxionlab/axiom/internal/trial",
+  "fluxionlab/axiom/internal/kernel",
 } for "test"
 
 // Until the bodies are written.

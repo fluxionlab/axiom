@@ -20,7 +20,12 @@
 async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit {
   let driver = engine.env.driver
   guard driver.dialect() is Postgres && reads_of(engine, cause) else { return }
-  let tx = driver.begin_transaction(ReadCommitted) catch { _ => return }
+  let begun = begin(engine) catch {
+    @run.Stop::Broken(_) as stop => raise stop
+    _ => return
+  }
+  let line = Line::over(begun)
+  let tx : &@driver.TransactionConn = line
   let dry = @hold.Wanted::new()
   let run : Run = {
     engine,
@@ -34,10 +39,17 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
     changed: Map([]),
     looks: [],
     failed: None,
-    under_way: false,
-    asking: 0,
+    turn: @async.Mutex(),
+    begun: 0,
     over: false,
   }
+  // However it ends, be it that somebody has given up waiting, which no `catch` sees.
+  errdefer @async.protect_from_cancel(async fn() {
+    line.end()
+    driver.rollback(begun) catch {
+      _ => ()
+    }
+  })
   let mut lost = false
   try {
     // Before any other statement, or the database does not take it.
@@ -46,10 +58,11 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
     )
     ignore(try_out(run, cause, dry))
   } catch {
-    error => lost = @async.is_being_cancelled() || error is @run.Stop::Outdated
+    error => lost = error is @run.Stop::Outdated
   }
   @async.protect_from_cancel(async fn() {
-    driver.rollback(tx) catch {
+    line.end()
+    driver.rollback(begun) catch {
       _ => ()
     }
   })

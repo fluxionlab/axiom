@@ -9,6 +9,17 @@ pub struct Engine {
   priv index : Index
   /// What the application does with a copy of every dispatch that has written something.
   priv post_commit : Array[(String, async (@code.Told) -> Unit)]
+  /// Milliseconds a transaction waits for a connection.
+  priv connection_within : Int32
+  /// How often something went wrong after a commit and could not even be put among the troubles.
+  priv unheard : Ref[Int32]
+}
+
+///|
+/// How often something went wrong after a commit and could not even be put among the troubles, since
+/// the application was opened. The dispatches went through all the same.
+pub fn Engine::unheard(self : Engine) -> Int32 {
+  self.unheard.val
 }
 
 ///|
@@ -18,6 +29,7 @@ pub async fn Engine::open(
   codes : @code.Codes,
   post_commit~ : Array[(String, async (@code.Told) -> Unit)],
   take_back~ : Bool,
+  connection_within~ : Int32 = 10_000,
 ) -> Engine raise @run.Stop {
   let missing = codes_missing(env.program, codes)
   guard missing is [] else {
@@ -31,7 +43,9 @@ pub async fn Engine::open(
     bells: @read.Bells::new(),
     codes,
     index: Index::new(env.program),
-    post_commit,
+    post_commit: post_commit.copy(),
+    connection_within,
+    unheard: Ref(0),
   }
 }
 
@@ -123,33 +137,19 @@ pub async fn ask(
   query : @plan.QueryPlan,
   args : @plan.Cells,
 ) -> @read.Page raise @run.Stop {
-  run.open() catch {
-    error => {
-      run.fail(error)
-      raise error
-    }
-  }
-  run.asking += 1
-  defer {
-    run.asking -= 1
-  }
-  errdefer run.fail(Broken("a query in this transaction was cut off"))
-  let engine = run.engine
-  let (page, looks) = @read.ask_in(
-    run.held.tx(),
-    engine.env,
-    engine.tables,
-    by,
-    query,
-    args,
-  ) catch {
-    error => {
-      run.fail(error)
-      raise error
-    }
-  }
-  run.looks.append(looks)
-  page
+  let (engine, args) = (run.engine, copied_cells(args))
+  run.does("a query", () => {
+    let (page, looks) = @read.ask_in(
+      run.held.tx(),
+      engine.env,
+      engine.tables,
+      by,
+      query,
+      args,
+    )
+    run.looks.append(looks)
+    page
+  })
 }
 
 ///|
