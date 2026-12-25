@@ -8,14 +8,13 @@ pub(all) enum Own {
   /// `"_version"`
   Version
   /// `"_event"`: the event that changed the row last.
-  Event
+  LastEvent
 }
 
 ///|
 /// The tables of the kernel.
 #derive(Eq, Debug)
-pub(all) enum Table {
-  Of(String)
+pub(all) enum KernelTable {
   Event
   Request
   Received
@@ -32,9 +31,14 @@ pub(all) enum Table {
 }
 
 ///|
-/// Each of these gives the name as it stands in a statement, in quotes. One of more than 63 bytes
-/// becomes its beginning and a digest of the whole, the same every time.
-pub fn table(table : Table) -> String {
+/// The table of an entity. Each of these gives the name as it stands in a statement, in quotes. One
+/// of more than 63 bytes becomes its beginning and a digest of the whole, the same every time.
+pub fn table(entity : String) -> String {
+  abort("not written yet")
+}
+
+///|
+pub fn kernel_table(table : KernelTable) -> String {
   abort("not written yet")
 }
 
@@ -46,7 +50,7 @@ pub fn column(name : String) -> String {
 
 ///|
 /// `"door_code.erased"`: whether what stood there has been erased.
-pub fn erased(column : String) -> String {
+pub fn erased_mark(column : String) -> String {
   abort("not written yet")
 }
 

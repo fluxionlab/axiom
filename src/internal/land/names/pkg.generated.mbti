@@ -9,7 +9,9 @@ import {
 // Values
 pub fn column(String) -> String
 
-pub fn erased(String) -> String
+pub fn erased_mark(String) -> String
+
+pub fn kernel_table(KernelTable) -> String
 
 pub fn key_index(String, Int32) -> String
 
@@ -19,21 +21,13 @@ pub fn own(Own) -> String
 
 pub fn reference(String, String) -> String
 
-pub fn table(Table) -> String
+pub fn table(String) -> String
 
 // Errors
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) enum Own {
-  Aside
-  Version
-  Event
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum Table {
-  Of(String)
+pub(all) enum KernelTable {
   Event
   Request
   Received
@@ -44,6 +38,13 @@ pub(all) enum Table {
   Trouble
   Number
   Engine
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Own {
+  Aside
+  Version
+  LastEvent
 }
 
 // Type aliases
