@@ -114,6 +114,20 @@ fn rea_cases() -> Array[ReaCase] {
     outcome,
     without,
   }
+  // Relations from Doc to Person, each by its name and those of its ends.
+  let two = (label, without, cardinality, before, after) => {
+    let all = (relations : Array[(String, String, String)]) => {
+      relations.map(r => {
+        rea_rel(Some(r.0), ("Doc", r.1), ("Person", r.2), cardinality)
+      })
+    }
+    {
+      label,
+      relations: new => all(if new { after } else { before }),
+      outcome: Blocked,
+      without,
+    }
+  }
   let p = (property : String) => ("Person", property)
   let d = (property : String) => ("Doc", property)
   let t = (property : String) => ("Team", property)
@@ -265,6 +279,49 @@ fn rea_cases() -> Array[ReaCase] {
       rea_rel(None, d("owner"), p("docs"), OneToOne),
       rea_rel(None, p("docs"), d("owner"), OneToOne),
     ),
+    // Which of the two new names is that of which end, nothing tells.
+    one(
+      "self n:n with a name, both ends renamed",
+      Blocked,
+      "read as Person2.elder=Person1 Person1.younger=Person2",
+      rea_rel(Some("Kin"), p("parent"), p("child"), ManyToMany),
+      rea_rel(Some("Kin"), p("younger"), p("elder"), ManyToMany),
+    ),
+    two(
+      "two n:n with names, each with the name of the other",
+      "read as Person1.docs=Doc2 Doc2.owner=Person1 Person2.edits=Doc1 Doc1.editor=Person2",
+      ManyToMany,
+      [("X", "owner", "docs"), ("Y", "editor", "edits")],
+      [("Y", "owner", "docs"), ("X", "editor", "edits")],
+    ),
+    two(
+      "two n:1 with names, each with the name of the other",
+      "read as before",
+      ManyToOne,
+      [("X", "owner", "docs"), ("Y", "editor", "edits")],
+      [("Y", "owner", "docs"), ("X", "editor", "edits")],
+    ),
+    two(
+      "two n:n with names, each with an end of the other",
+      "read as Person2.docs=Doc1 Doc2.owner=Person1 Person1.edits=Doc2 Doc1.editor=Person2",
+      ManyToMany,
+      [("X", "owner", "docs"), ("Y", "editor", "edits")],
+      [("X", "editor", "docs"), ("Y", "owner", "edits")],
+    ),
+    two(
+      "n:n with a name, that of another which is gone",
+      "1 link in the table 'rel_Y' | rel_Y 1",
+      ManyToMany,
+      [("X", "owner", "docs"), ("Y", "editor", "edits")],
+      [("X", "editor", "edits")],
+    ),
+    two(
+      "n:1 with a name, that of another which has a new one",
+      "read as before",
+      ManyToOne,
+      [("X", "owner", "docs"), ("Y", "editor", "edits")],
+      [("X", "editor", "edits"), ("Z", "owner", "docs")],
+    ),
     {
       label: "an input of a merged relation, another target of all",
       relations: new => {
@@ -310,13 +367,14 @@ fn rea_cases() -> Array[ReaCase] {
         ]
       },
       outcome: Blocked,
-      without: "read as Person1.b=Person2 Person2.a=Person1 Person1.all=Person2 Person1.ofa=Person2 Person2.ofb=Person1 Person2.ofall=Person1",
+      without: "read as Person2.a=Person1 Person2.b=Person1 Person1.all=Person2 Person1.ofa=Person2 Person1.ofb=Person2 Person2.all=Person1 Person1.ofall=Person2 Person2.ofall=Person1",
     },
   ]
 }
 
 ///|
-/// One link of each relation that has its own, from the first record to the second.
+/// One link of each relation that has its own: that of the first relation from the first record to
+/// the second, and those of the others from the second to the first.
 async fn rea_begin(
   driver : &@driver.DatabaseDriver,
   of : ReaCase,
@@ -337,12 +395,13 @@ async fn rea_begin(
       )
     }
   }
-  for relation in (of.relations)(false) {
+  for i, relation in (of.relations)(false) {
     if linked && relation.merged is None {
+      let (from, to) = if i == 0 { ("1", "2") } else { ("2", "1") }
       let _ = writer.create_relation(
         relation.name,
-        relation.source + "1",
-        relation.target + "2",
+        relation.source + from,
+        relation.target + to,
       )
     }
   }
@@ -582,5 +641,155 @@ async test "links can go to a new relation where the old one goes between other 
       let _ = writer.create_relation("Owns", "d", "t")
       assert_eq(count(next), [Some(Int(1L))])
     }
+  })
+}
+
+///|
+/// A relation that keeps its name and has another column leaves the one it had to a new relation:
+/// the links are then of the one they were given to, and of no other.
+async test "links in a column are of one relation where another has the column now" {
+  let told : Array[String] = []
+  iskm_on_both("rea_column", async fn(driver) {
+    for cardinality in ([ManyToOne, OneToOne] : Array[@core.Cardinality]) {
+      let of = {
+        label: "",
+        relations: new => {
+          let on = (name, own, far) => {
+            rea_rel(Some(name), ("Doc", own), ("Person", far), cardinality)
+          }
+          if new {
+            [on("Y", "reviewer", "reviews"), on("Z", "editor", "edits")]
+          } else {
+            [on("Y", "editor", "edits")]
+          }
+        },
+        outcome: Kept,
+        without: "",
+      }
+      for to in ["Y", "Z", ""] {
+        rea_begin(driver, of)
+        let next = rea_controller(driver, of, true)
+        let choices = []
+        let done = ucl_refused(() => {
+          let _ = ucl_migrate(next, (_, to_any, entries) => {
+            choices.append(to_any)
+            Some(if to == "" { Discard(entries~) } else { RenameTo(to~) })
+          })
+        })
+        told.push(
+          "'\{to}' of \{choices.join(" ")}: \{done}, \{rea_read(next, of, true)}",
+        )
+      }
+    }
+  })
+  let once = [
+    "'Y' of Y Z: ok, Person2.reviews=Doc1 Doc1.reviewer=Person2", "'Z' of Y Z: ok, Person2.edits=Doc1 Doc1.editor=Person2",
+    "'' of Y Z: ok, ",
+  ]
+  assert_eq(told.length() % 6, 0)
+  for i, line in told {
+    assert_eq(line, once[i % 3])
+  }
+}
+
+///|
+/// A new relation with an end that another one had is no other name of a third: its links would be
+/// read where those of the other were.
+async test "links do not go to a relation with an end of another" {
+  iskm_on_both("rea_third", async fn(driver) {
+    for cardinality in ([ManyToOne, ManyToMany] : Array[@core.Cardinality]) {
+      let of = {
+        label: "",
+        relations: new => {
+          let on = (name, own, far) => {
+            rea_rel(Some(name), ("Doc", own), ("Person", far), cardinality)
+          }
+          if new {
+            [on("Y", "reviewer", "reviews"), on("Z", "editor", "edits")]
+          } else {
+            [on("X", "owner", "docs"), on("Y", "editor", "edits")]
+          }
+        },
+        outcome: Kept,
+        without: "",
+      }
+      rea_begin(driver, of)
+      let next = rea_controller(driver, of, true)
+      let choices : Map[String, Array[String]] = Map([])
+      let _ = ucl_migrate(next, (relation, to, entries) => {
+        choices[relation] = to
+        Some(if to.is_empty() { Discard(entries~) } else { RenameTo(to=to[0]) })
+      })
+      assert_eq(choices.get("X"), Some([]))
+      assert_eq(
+        rea_read(next, of, true),
+        "Person1.reviews=Doc2 Doc2.reviewer=Person1",
+      )
+    }
+  })
+}
+
+///|
+/// Where the ends of a relation between rows of one table both have new names, who decides is told
+/// which is which.
+async test "a relation between the rows of one table tells which end is which" {
+  iskm_on_both("rea_which", async fn(driver) {
+    let of = {
+      label: "",
+      relations: new => {
+        let on = (a, b) => {
+          rea_rel(None, ("Person", a), ("Person", b), ManyToMany)
+        }
+        [if new { on("younger", "elder") } else { on("parent", "child") }]
+      },
+      outcome: Kept,
+      without: "",
+    }
+    rea_begin(driver, of)
+    let diff = MigrationEngine::new().generate_migration_diff(
+      rea_controller(driver, of, true),
+    )
+    let reasons = diff.required_decisions.filter_map(r => {
+      if r is UnclaimedLinks(reason~, ..) {
+        Some(reason)
+      } else {
+        None
+      }
+    })
+    assert_eq(reasons.length(), 1)
+    assert_true(
+      reasons[0].contains(
+        "a link from 'Person.parent' to 'Person.child' is one from 'Person.younger' to 'Person.elder' then",
+      ),
+      msg=reasons[0],
+    )
+  })
+}
+
+///|
+/// The way out that a refusal tells of: one of the two names at a time.
+async test "both ends of a relation between the rows of one table get other names in two steps" {
+  iskm_on_both("rea_steps", async fn(driver) {
+    let of = (a, b) => {
+      label: "",
+      relations: _ => {
+        [rea_rel(Some("Kin"), ("Person", a), ("Person", b), ManyToMany)]
+      },
+      outcome: Kept,
+      without: "",
+    }
+    rea_begin(driver, of("parent", "child"))
+    for ends in [("elder", "child"), ("elder", "younger")] {
+      let _ = ucl_migrate(rea_controller(driver, of(ends.0, ends.1), true), (
+        _,
+        _,
+        _,
+      ) => None)
+    }
+    let last = of("elder", "younger")
+    assert_eq(
+      rea_read(rea_controller(driver, last, true), last, true),
+      "Person1.elder=Person2 Person2.younger=Person1",
+    )
   })
 }

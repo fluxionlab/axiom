@@ -229,6 +229,62 @@ fn turned_round(
 }
 
 ///|
+/// The end of `now`, by the record and the property, that another relation of `previous` had. Who
+/// reads that end reads the links of `now` where those of the other were. A view and a relation
+/// made of others have no links themselves.
+fn end_of_another(
+  previous : MigrationManifest,
+  now : RelationManifest,
+) -> (String, String)? {
+  let had = (end : (String, String)) => {
+    previous.relations
+    .iter()
+    .any(r => {
+      r.name != now.name &&
+      previous.link_store(r.name) is Some(_) &&
+      (
+        (r.source, r.source_property) == end ||
+        (r.target, r.target_property) == end
+      )
+    })
+  }
+  let has = (end : (String, String)) => {
+    previous.relation(now.name) is Some(r) &&
+    (
+      (r.source, r.source_property) == end ||
+      (r.target, r.target_property) == end
+    )
+  }
+  if now.filtered_json is Some(_) || now.merged_json is Some(_) {
+    return None
+  }
+  [(now.source, now.source_property), (now.target, now.target_property)]
+  .iter()
+  .find_first(end => had(end) && !has(end))
+}
+
+///|
+/// Whether `before` goes between rows of one table, stays where it is in `next` by its name, and
+/// has two other names for its ends: which of them is that of which end, nothing tells.
+fn has_two_new_ends(
+  previous : MigrationManifest,
+  next : MigrationManifest,
+  before : RelationManifest,
+) -> Bool {
+  next.relation(before.name) is Some(now) &&
+  !before.is_symmetric &&
+  !now.is_symmetric &&
+  previous.link_store(before.name) is Some(store) &&
+  !(store is Column(..)) &&
+  next.link_store(before.name) == Some(store) &&
+  previous.table_of(before.source) == previous.table_of(before.target) &&
+  !has_other_ends(previous, next, before) &&
+  [now.source_property, now.target_property]
+  .iter()
+  .all(name => name != before.source_property && name != before.target_property)
+}
+
+///|
 /// The relations whose links stay where they are and would be read as something else, whatever
 /// is decided on them.
 fn misread_links(
@@ -238,8 +294,14 @@ fn misread_links(
   let out : Array[(RelationManifest, LinkStore, StorageBlockingChange)] = []
   for before in previous.relations {
     guard previous.link_store(before.name) is Some(store) else { continue }
+    let as_it_was = "Declare it as it was: source '\{before.source}.\{before.source_property}', target '\{before.target}.\{before.target_property}'"
     let reason = if turned_round(previous, next, before) is Some(now) {
-      "the ends of the relation '\{before.name}' are the other way round\{if now.name == before.name { "" } else { " in '\{now.name}'" }}: its links go from '\{before.source}.\{before.source_property}' to '\{before.target}.\{before.target_property}', and would be read from the wrong end. Which end is the source means nothing by itself. Declare it as it was: source '\{before.source}.\{before.source_property}', target '\{before.target}.\{before.target_property}'"
+      "the ends of the relation '\{before.name}' are the other way round\{if now.name == before.name { "" } else { " in '\{now.name}'" }}: its links go from '\{before.source}.\{before.source_property}' to '\{before.target}.\{before.target_property}', and would be read from the wrong end. Which end is the source means nothing by itself. \{as_it_was}"
+    } else if next.relation(before.name) is Some(now) &&
+      end_of_another(previous, now) is Some((record, property)) {
+      "the relation '\{before.name}' has the end '\{record}.\{property}' now, which was that of another relation: whether its links go with its name or with its ends, nothing tells. \{as_it_was}. For another name of the end, take one that no relation had, or first migrate to a schema in which '\{record}.\{property}' is gone"
+    } else if has_two_new_ends(previous, next, before) {
+      "the relation '\{before.name}' goes between rows of one table, and both its ends have other names: which is which, nothing tells, and its links may be read from the wrong end. \{as_it_was}. To give both another name, migrate twice, with one of them each time"
     } else if next.link_store(before.name) == Some(store) &&
       !(store is Column(..)) &&
       has_other_ends(previous, next, before) &&
@@ -341,7 +403,11 @@ fn retired_links(
   for r in previous.relations {
     guard previous.link_store(r.name) is Some(store) else { continue }
     let there = next.link_store(r.name)
-    if turned_round(previous, next, r) is Some(_) {
+    if turned_round(previous, next, r) is Some(_) ||
+      (
+        next.relation(r.name) is Some(now) &&
+        end_of_another(previous, now) is Some(_)
+      ) {
       continue
     }
     if there == Some(store) {
@@ -390,6 +456,7 @@ fn links_can_go_to(
   for r in next.relations {
     if (previous.relation(r.name) is None || r.name == relation) &&
       before.same_links(r) &&
+      end_of_another(previous, { ..r, name: relation, }) is None &&
       !next.computes_relation(r.name) &&
       next.link_store(r.name) is Some(there) {
       let fits = match (store, there) {
@@ -544,7 +611,18 @@ fn LinksLeft::requirement(
     !rename_to.contains(self.relation) {
     "It has a relation of this name whose links are in another place, and links are not moved from one to the other. Discard them, or leave the relation as it was"
   } else if !rename_to.is_empty() {
-    "They are those of \{rename_to.map(r => "'\{r}'").join(" or ")} from now on, or they are discarded"
+    let ends = rename_to.map(r => {
+      if previous.relation(self.relation) is Some(before) &&
+        next.relation(r) is Some(now) &&
+        !now.is_symmetric &&
+        previous.table_of(before.source) == previous.table_of(before.target) {
+        ": a link from '\{before.source}.\{before.source_property}' to '\{before.target}.\{before.target_property}' is one from '\{now.source}.\{now.source_property}' to '\{now.target}.\{now.target_property}' then"
+      } else {
+        ""
+      }
+    })
+    let to = rename_to.mapi((i, r) => "'\{r}'\{ends[i]}").join(" or ")
+    "They are those of \{to} from now on, or they are discarded"
   } else if previous.relation(self.relation) is None {
     "The version before does not have it either. Discard them, or migrate to a schema that has it again and give it its new name after that"
   } else {
@@ -744,8 +822,9 @@ async fn settle_links_in_tx(
         if decision is Some(RenameTo(to~)) &&
           next.link_store(to) is Some(Column(column=new_column, ..)) &&
           new_column != column {
+          // Another relation may have the column from now on.
           run(
-            "UPDATE \{q(table)} SET \{q(new_column)} = \{q(column)} WHERE \{q(column)} IS NOT NULL",
+            "UPDATE \{q(table)} SET \{q(new_column)} = \{q(column)}, \{q(column)} = NULL WHERE \{q(column)} IS NOT NULL",
             [],
           )
         }
