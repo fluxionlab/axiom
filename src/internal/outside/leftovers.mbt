@@ -180,26 +180,27 @@ async fn Desk::close(
   if @text.is_blank(why) {
     raise Broken("closing what is left over takes a reason")
   }
+  let reason = "\{by.name} \{by.id}: \{why}"
   let answer = self.within(async fn(tx) {
     match self.ending(tx, id) {
       None => {
         guard self.trouble(tx, id) is Some(trouble) else {
           return Some(not_found)
         }
-        @land.settle(tx, self.tables, trouble, at=(self.clock)())
+        @land.settle(
+          tx,
+          self.tables,
+          trouble,
+          why=Some(reason),
+          at=(self.clock)(),
+        )
         return None
       }
       Some(Some("closed")) => return Some(already_closed)
       Some(Some("done")) => return Some(already_done)
       _ => ()
     }
-    @land.conclude(
-      tx,
-      self.tables,
-      id,
-      Closed("\{by.name} \{by.id}: \{why}"),
-      at=(self.clock)(),
-    )
+    @land.conclude(tx, self.tables, id, Closed(reason), at=(self.clock)())
     if @land.received(tx, self.tables, id) is Some(it) {
       self.let_go(tx, it)
     }

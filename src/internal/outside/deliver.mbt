@@ -418,7 +418,9 @@ async fn Desk::unknown(
       return self.put_back(lease, (self.clock)() + self.patience().1, Some(why))
     }
   }
-  self.within(tx => @land.settle(tx, self.tables, trouble, at=(self.clock)()))
+  self.within(tx => {
+    @land.settle(tx, self.tables, trouble, why=None, at=(self.clock)())
+  })
   match process.look_up {
     Every(ms) => self.put_back(lease, (self.clock)() + ms, None)
     Never(_) => self.left(lease)

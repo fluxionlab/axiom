@@ -326,7 +326,13 @@ async fn Desk::let_go(
   it : @land.Received,
 ) -> Unit raise @run.Stop {
   guard answers(it) is Some((process, host, _)) else { return }
-  @land.settle(tx, self.tables, turned_undone(process, host), at=(self.clock)())
+  @land.settle(
+    tx,
+    self.tables,
+    turned_undone(process, host),
+    why=None,
+    at=(self.clock)(),
+  )
   let _ = tx.execute(
     "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \{self.same_key()} AND \"conclusion\" = 'refused' AND \"reason\" = '\{earlier_not_done.code}'",
     [Text(it.id), Text(it.id)],
