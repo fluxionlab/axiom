@@ -2464,6 +2464,34 @@ async fn answers_that_turn(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(before("b3"), None)
   // Another thing is none of this.
   assert_eq(told("c1", "C", "yes"), New)
+  // An answer may have in it what a failure has. Done and failed are not the same for that.
+  let program = club()
+  let echo : @plan.ProcessPlan = {
+    ..program.processes[0],
+    name: "Echo",
+    receipt: [
+      item("code", Text(0, 9)),
+      item("message", Personal(Text(0, 9), false)),
+    ],
+  }
+  let tables = Tables::new(
+    { ..program, processes: [..program.processes, echo], },
+    driver.dialect(),
+  )
+  let echoed = async fn(id : String, cause : @plan.RootKey) {
+    at += 1L
+    let r : Received = {
+      ..report(id),
+      cause,
+      their_key: Some("D"),
+      at,
+      cells: { "code": Text("x"), "message": Text("y") },
+    }
+    within(driver, tx => keep(tx, tables, r))
+  }
+  assert_eq(echoed("d1", Completed("Echo")), New)
+  assert_eq(echoed("d2", Failed("Echo")), New)
+  assert_eq(echoed("d3", Completed("Echo")), Same("d1", None))
 }
 
 ///|
