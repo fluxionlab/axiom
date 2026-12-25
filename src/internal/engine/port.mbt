@@ -16,6 +16,11 @@ priv struct Asking {
   /// What it has been told.
   bases : Array[Basis]
   sets : Array[BasisSet]
+  /// What it has looked at, for `loose_ends`: the items of the payload, whether a row had something
+  /// personal in it, and the keys of the digests it has made.
+  taken : Map[String, Unit]
+  mut personal : Bool
+  digested : Map[String, Unit]
 }
 
 ///|
@@ -138,7 +143,14 @@ async fn Asking::give(
       defer {
         ledger.basing = None
       }
-      cells[column] = copied(eyes.read(Row(key), column))
+      let value = copied(eyes.read(Row(key), column))
+      cells[column] = value
+      if !(value is Null) &&
+        work.program().entity(key.entity) is Some(entity) &&
+        entity.column(column) is Some(c) &&
+        c.ty.any_personal() {
+        self.personal = true
+      }
       if work.quiet == 0 {
         for one in gone_by {
           self.bases.push({
@@ -327,7 +339,8 @@ impl @code.Port for Asking with fn caller(self, entity) {
 
 ///|
 impl @code.Port for Asking with fn took(self, item) {
-  ignore((self, item))
+  self.sure(() => self.open())
+  self.taken[item] = ()
 }
 
 ///|
@@ -347,7 +360,9 @@ impl @code.Port for Asking with fn received(self) {
 impl @code.Port for Asking with fn digest(self, key, text) {
   self.sure(() => {
     self.open()
-    self.work.run.engine.env.digest(key, text)
+    let digest = self.work.run.engine.env.digest(key, text)
+    self.digested[key] = ()
+    digest
   })
 }
 
@@ -521,6 +536,9 @@ async fn Work::decision(
     busy: false,
     bases: [],
     sets: [],
+    taken: Map([]),
+    personal: false,
+    digested: Map([]),
   }
   let given = {
     defer {
@@ -555,6 +573,7 @@ async fn Work::decision(
       "the decision of \{ask.name} is over while a read of it is still under way",
     )
   }
+  self.tally(asking, cells, given)
   self.ledger.bases.append(asking.bases)
   self.ledger.sets.append(asking.sets)
   (given.map(copied_given), asking.handed)

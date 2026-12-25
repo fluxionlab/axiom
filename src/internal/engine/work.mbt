@@ -146,6 +146,7 @@ fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
     Key(_, _, _) => return
   }
   if varies && !self.made.contains(row) && self.run.held.row(row) is None {
+    self.run.engine.tally.unlocked["a row of \{row.entity} is asked for and not held"] = ()
     raise Wrong("\{place.text()} is asked for and the row is not held")
   }
 }
@@ -164,7 +165,7 @@ fn Work::varies(self : Work, entity : String, column : String) -> Bool {
     return true
   }
   match c.how {
-    Fixed | Link | Caller(_) | Sequence => c.ty.holds_personal()
+    Fixed | Link | Caller(_) | Sequence => c.ty.any_personal()
     Kept(_) | Mutable | State(_) | Tail(_, _) | Derived => true
   }
 }

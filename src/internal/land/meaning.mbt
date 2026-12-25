@@ -30,6 +30,20 @@ fn meaning(ty : @plan.TypePlan) -> String {
 }
 
 ///|
+/// Whom it is of: who was erased before, was erased by that. Who may see it besides is not in it.
+fn whose_it_is(column : @plan.ColumnPlan) -> String {
+  let all = column.owners
+    .filter(o => !o.shared)
+    .map(o => "the \{o.to} at \{o.path.text()}")
+  all.sort()
+  if all.is_empty() {
+    "nobody"
+  } else {
+    all.join(" and ")
+  }
+}
+
+///|
 /// How a column comes by its values, where the kernel works them out: those that are there were worked
 /// out so, and nobody works them out again.
 fn worked_out(
@@ -87,7 +101,7 @@ fn spelled_path(path : @plan.Path) -> String {
 
 ///|
 /// All of it, as it is kept beside the fingerprint: for each table each column, with what its values
-/// are and, where the kernel works them out, a digest of how.
+/// are, where the kernel works them out a digest of how, and whom they are of.
 fn Tables::meanings(self : Tables) -> Json {
   let out : Map[String, Json] = Map([])
   for e in self.program.entities {
@@ -100,6 +114,7 @@ fn Tables::meanings(self : Tables) -> Json {
       columns[c.name] = Json::array([
         Json::string(meaning(c.ty)),
         Json::string(if how == "" { "" } else { @digest.sha256_hex(how) }),
+        Json::string(whose_it_is(c)),
       ])
     }
     out[e.name] = Json::object(columns)
@@ -119,8 +134,8 @@ fn meant_otherwise(before : Json, now : Json) -> Array[String] {
     for name, one in columns {
       guard (old.get(name), one)
         is (
-          Some(Array([String(was), String(was_how)])),
-          Array([String(is_), String(how)]),
+          Some(Array([String(was), String(was_how), String(was_whose)])),
+          Array([String(is_), String(how), String(whose)]),
         ) else {
         continue
       }
@@ -131,6 +146,10 @@ fn meant_otherwise(before : Json, now : Json) -> Array[String] {
       } else if was_how != how {
         out.push(
           "\{entity}.\{name}: is worked out in another way than what the database has in it",
+        )
+      } else if was_whose != whose {
+        out.push(
+          "\{entity}.\{name}: is of \{was_whose} in the database, and is declared to be of \{whose}",
         )
       }
     }

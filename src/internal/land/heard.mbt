@@ -127,8 +127,11 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
     }
     cells[name] = without_personal(ty, v, name, personal)
   }
+  let owners = if personal.is_empty() { Map([]) } else { self.whose(r) }
+  let personal = self.but_of_the_erased(owners, personal)
   guard r.their_key is Some(their_key) else {
-    self.put_received(r, cells, shape_of(items), personal, None)
+    self.put_received(r, cells, shape_of(items), None)
+    self.put_personal(r.id, personal, owners)
     return New
   }
   let (cause, name) = cause_words(r.cause)
@@ -146,12 +149,22 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
       self.same_content(
         one.id,
         unkept_cells(one.cells),
-        shaped_otherwise(one.shape, items),
+        shaped_otherwise(one.shape, items).filter(n => {
+          !was_given_up(one.shape, n)
+        }),
         cells,
         personal,
         own,
         items,
       ) {
+      if one.conclusion is Some(GaveUp) {
+        // It may be done now, and what was personal in it went when it was given up.
+        let _ = self.execute(
+          "UPDATE \{@names.kernel_table(Received)} SET \"cells\" = \{self.word(1)}, \"shape\" = \{self.word(2)} WHERE \"id\" = \{self.word(3)}",
+          [text_of(kept_cells(cells)), text_of(shape_of(items)), Text(one.id)],
+        )
+        self.put_personal(one.id, personal, owners)
+      }
       return Same(one.id, one.conclusion)
     }
   }
@@ -163,12 +176,14 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   match last {
     // It says something else of the same outcome: one of them is wrong, and nobody can tell which.
     Some(last) if last.cause == cause => {
-      self.put_received(r, cells, shape_of(items), personal, Some(Differs))
+      self.put_received(r, cells, shape_of(items), Some(Differs))
+      self.put_personal(r.id, personal, owners)
       Other(last.id)
     }
     // There is none, or it takes back what was said last.
     _ => {
-      self.put_received(r, cells, shape_of(items), personal, None)
+      self.put_received(r, cells, shape_of(items), None)
+      self.put_personal(r.id, personal, owners)
       New
     }
   }
@@ -180,7 +195,6 @@ async fn Writer::put_received(
   r : Received,
   cells : @plan.Cells,
   shape : Json,
-  personal : Array[(String, @plan.Value)],
   conclusion : Conclusion?,
 ) -> Unit raise @run.Stop {
   let (cause, name) = cause_words(r.cause)
@@ -202,16 +216,183 @@ async fn Writer::put_received(
     put.push(("concluded_at", Int(r.at)))
   }
   let _ = self.add(Received, put)
+}
+
+///|
+/// The personal data of something received, each with whom it is of, as far as that is told already.
+async fn Writer::put_personal(
+  self : Writer,
+  id : String,
+  personal : Array[(String, @plan.Value)],
+  owners : Map[String, Array[Owner]],
+) -> Unit raise @run.Stop {
   for one in personal {
-    let _ = self.add(Personal, [
-      ("of", Text("Received")),
-      ("of_id", Text(r.id)),
-      ("item", Text(one.0)),
-      ("value", text_of(kept(one.1))),
-      ("who", Text("")),
-      ("id", Text("")),
-    ])
+    let his = match owners.get(item_of(one.0)) {
+      Some([_, ..] as all) => all.map(o => (o.kind, o.id))
+      _ => [("", "")]
+    }
+    for owner in his {
+      let _ = self.add(
+        Personal,
+        [
+          ("of", Text("Received")),
+          ("of_id", Text(id)),
+          ("item", Text(one.0)),
+          ("value", text_of(kept(one.1))),
+          ("who", Text(owner.0)),
+          ("id", Text(owner.1)),
+        ],
+        or_else=" ON CONFLICT (\"of\", \"of_id\", \"item\", \"who\", \"id\") DO NOTHING",
+      )
+    }
   }
+}
+
+///|
+/// The item of a place in it: `to` of `to.name`.
+fn item_of(place : String) -> String {
+  match place.split(".").next() {
+    Some(first) => first.to_owned()
+    None => place
+  }
+}
+
+///|
+/// What stands in the shape for an item whose content went when somebody gave up.
+let given_up : Json = Json::string("given up")
+
+///|
+fn was_given_up(shape : Json, item : String) -> Bool {
+  shape is Object(all) && all.get(item) == Some(given_up)
+}
+
+///|
+/// Whom the items of something received are of, as far as it can be told before anything is done about
+/// it: of a report by what is in it, of the words of a failure by the row it was sent for. Whose the
+/// items of an answer are is told by whoever keeps it. A version that was replaced does not know how
+/// the rows are now, and tells of nobody.
+async fn Writer::whose(
+  self : Writer,
+  r : Received,
+) -> Map[String, Array[Owner]] raise @run.Stop {
+  let out : Map[String, Array[Owner]] = Map([])
+  let paths : Array[(String, @plan.RowKey, @plan.Path, String)] = []
+  let there : Map[@plan.RowKey, @plan.Cells?] = Map([])
+  match (r.cause, r.host) {
+    (Asked(name), _) => {
+      guard self.tables.program.ask(name) is Some(ask) else { return out }
+      // Told from as if it were a row.
+      let itself : @plan.RowKey = { entity: name, id: "", }
+      there[itself] = Some(r.cells)
+      for item in ask.items {
+        for o in item.owners {
+          if !o.shared && o.path.from == name {
+            paths.push((item.name, itself, o.path, o.to))
+          }
+        }
+      }
+    }
+    (Failed(name) | LateFailed(name) | TurnedFailed(name), Some(host)) => {
+      guard self.tables.program.process(name) is Some(process) else {
+        return out
+      }
+      for sent in process.sends {
+        sent.value.walk(x => {
+          if x is Cell(_, path) && path.from == host.entity {
+            for o in self.tables.owners_along(path) {
+              paths.push(("message", host, o.0, o.1))
+            }
+          }
+        })
+      }
+    }
+    _ => ()
+  }
+  if paths.is_empty() {
+    return out
+  }
+  self.tables.current_in(self.tx) catch {
+    Outdated => return out
+    err => raise err
+  }
+  let known : Map[(@plan.RowKey, String), @plan.Value] = Map([])
+  for one in paths {
+    let (item, from, path, kind) = one
+    if self.walk(from, path, there, known) is Some(id) {
+      let owner : Owner = { kind, id, }
+      match out.get(item) {
+        Some(all) => if !all.contains(owner) { all.push(owner) }
+        None => out[item] = [owner]
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Whose the column at the end of this path is: the way to each from where the path begins.
+fn Tables::owners_along(
+  self : Tables,
+  path : @plan.Path,
+) -> Array[(@plan.Path, String)] {
+  let last = match path.hops {
+    [.., hop] => hop.to
+    [] => path.from
+  }
+  guard self.program.entity(last) is Some(entity) &&
+    entity.column(path.column) is Some(column) else {
+    return []
+  }
+  column.owners
+  .filter(o => !o.shared)
+  .map(o => {
+    ({ ..o.path, from: path.from, hops: [..path.hops, ..o.path.hops], }, o.to)
+  })
+}
+
+///|
+/// Those that are of nobody who has been erased. Whoever erases somebody has his row, so it is looked
+/// at after that is over.
+async fn Writer::but_of_the_erased(
+  self : Writer,
+  owners : Map[String, Array[Owner]],
+  personal : Array[(String, @plan.Value)],
+) -> Array[(String, @plan.Value)] raise @run.Stop {
+  let asked : Map[Owner, Bool] = Map([])
+  for _, all in owners {
+    for owner in all {
+      asked[owner] = false
+    }
+  }
+  if asked.is_empty() {
+    return personal
+  }
+  if self.tables.dialect is Postgres {
+    let all = asked.keys().collect()
+    all.sort_by((a, b) => {
+      let (a, b) : (@plan.RowKey, @plan.RowKey) = (
+        { entity: a.kind, id: a.id, },
+        { entity: b.kind, id: b.id, },
+      )
+      if a == b {
+        0
+      } else if a.before(b) {
+        -1
+      } else {
+        1
+      }
+    })
+    for owner in all {
+      let _ = self.query(
+        "SELECT 1 FROM \{@names.table(owner.kind)} WHERE \"id\" = \{self.word(1)} FOR KEY SHARE",
+        [Text(owner.id)],
+      )
+    }
+  }
+  self.look_for_erased(asked)
+  personal.filter(p => {
+    !(owners.get(item_of(p.0)) is Some(all) && all.iter().any(o => asked[o]))
+  })
 }
 
 ///|

@@ -582,6 +582,8 @@ pub(all) enum PartPlan {
   Timer(TimerPlan)
   Setting(SettingPlan)
   Unfinished(UnfinishedPlan)
+  Query(QueryPlan)
+  Wait(WaitPlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -686,6 +688,7 @@ pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit
 pub fn Program::timer(Self, String) -> TimerPlan?
+pub fn Program::undone(Self) -> Array[(String, String)]
 pub fn Program::wait(Self, String) -> WaitPlan?
 
 #derive(Eq, @debug.Debug)
@@ -969,6 +972,7 @@ pub(all) enum TypePlan {
   Personal(TypePlan, Bool)
   NotPersonal(TypePlan, String)
 }
+pub fn TypePlan::any_personal(Self) -> Bool
 pub fn TypePlan::bare(Self) -> Self
 pub fn TypePlan::holds_personal(Self) -> Bool
 pub fn TypePlan::innermost(Self) -> Self
@@ -1007,6 +1011,7 @@ pub(all) enum Value {
   Floats(Array[Double])
   Gone
 }
+pub fn Value::copy(Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WaitPlan {

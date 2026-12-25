@@ -773,6 +773,20 @@ async test "real: sent twice, and somebody has said it was not" {
 }
 
 ///|
+async test "real: while the row waits for an answer once more, any answer is the one it waits for" {
+  tells("moved_6", ["no", "to Asking", "never"], [
+    "done, Refused", "done, Refused", "",
+  ])
+}
+
+///|
+async test "real: the same where nobody knew what had become of it" {
+  tells("moved_7", ["sent a", "to Unclear", "sent b"], [
+    "done, Sent", "done, Sent", "",
+  ])
+}
+
+///|
 async test "real: word for word the same is an old letter, wherever the row stands" {
   tells("moved_5", ["sent a", "to Refused", "sent a"], [
     "done, Sent", "before, Refused", "",
@@ -943,6 +957,45 @@ async test "real: a moment put off right before the row is held does not count a
       let round = Bank::new().worker(bench.engine).due_round(@run.Halt::new())
       assert_eq(round.did, 1)
       assert_eq(state_of(bench, { entity: "Place", id: "a", }), "Lapsed")
+      bench.close()
+    })
+  })
+}
+
+///|
+async test "real: a timer that goes off right before the row is held does not go off once more" {
+  in_words(() => {
+    @trial.on_postgres("outside_real_at_once", async fn(url) {
+      let bench = @trial.Bench::postgres(
+        url~,
+        schema="axiom_test_at_once",
+        application,
+        codes,
+      )
+      let now = bench.clock.clock()()
+      bench.seed([
+        (
+          "Place",
+          "a",
+          {
+            "state": Text("Open"),
+            "until": Int(now + 1000L),
+            "reminds": Int(now),
+          },
+        ),
+      ])
+      let stops = @trial.Stops::new(point => point is BeforeRow(_, _, _))
+      let one = Bank::new().worker(bench.engine.probed(stops.probe()))
+      let two = Bank::new().worker(bench.engine)
+      @async.with_task_group(async fn(group) {
+        let round = group.spawn(() => one.due_round(@run.Halt::new()))
+        ignore(stops.reached())
+        assert_eq(two.due_round(@run.Halt::new()).did, 1)
+        stops.let_go()
+        assert_eq(round.wait().did, 0)
+      })
+      // The row is as it was, and only that it went off tells the second.
+      assert_eq(bench.table("Reminder").length(), 1)
       bench.close()
     })
   })

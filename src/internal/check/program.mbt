@@ -2,12 +2,30 @@
 /// The whole application, as everything that runs reads it. Only for modules `findings` has nothing
 /// against: of two things with one name the first is found, whichever is meant.
 pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
+  // What is held is worked out from the declarations, so it need not be in the fingerprint for its own
+  // sake; it is, because two kernels that hold other rows for the same declarations do not go together.
+  let program = declared_in(modules)
+  let roots = @locks.roots(program)
+  let program = {
+    ..program,
+    digest_keys: digest_keys(program),
+    roots,
+    doors: @locks.doors(roots),
+  }
+  { ..program, fingerprint: fingerprint(program), }
+}
+
+///|
+/// All that is declared, as it stands: the checks go by it too, so nothing is taken for granted here.
+fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let entities = []
   let limits = []
   let asks = []
   let processes = []
   let timers = []
   let settings = []
+  let queries = []
+  let waits = []
   let mut unfinished : @plan.UnfinishedPlan? = None
   for m in modules {
     for part in m.parts {
@@ -21,10 +39,12 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
         Timer(t) => timers.push(t)
         Setting(s) => settings.push(s)
         Unfinished(u) => if unfinished is None { unfinished = Some(u) }
+        Query(q) => queries.push(q)
+        Wait(w) => waits.push(w)
       }
     }
   }
-  let program : @plan.Program = {
+  {
     ..@plan.Program::empty(),
     entities,
     limits,
@@ -34,19 +54,12 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     processes,
     timers,
     settings,
+    policies: policies(queries, asks),
+    queries,
+    waits,
     unfinished,
     audits: modules.map(m => m.audits).flatten(),
   }
-  // What is held is worked out from the declarations, so it need not be in the fingerprint for its own
-  // sake; it is, because two kernels that hold other rows for the same declarations do not go together.
-  let roots = @locks.roots(program)
-  let program = {
-    ..program,
-    digest_keys: digest_keys(program),
-    roots,
-    doors: @locks.doors(roots),
-  }
-  { ..program, fingerprint: fingerprint(program), }
 }
 
 ///|
@@ -61,6 +74,61 @@ fn fingerprint(program : @plan.Program) -> String {
       max_depth=1_000_000,
     ),
   )
+}
+
+///|
+/// Those the queries go by, in what they hand over and in the ids they are given, and those that these
+/// go by in turn; so for the check of whose row a payload names.
+fn policies(
+  queries : Array[@plan.QueryPlan],
+  asks : Array[@plan.AskPlan],
+) -> Array[@plan.PolicyPlan] {
+  let out : Array[@plan.PolicyPlan] = []
+  fn see(x : @plan.Ast) -> Unit {
+    x.walk(part => {
+      if part is Beside({ under: Some(under), .. }) {
+        for policy in under {
+          if !out.contains(policy) {
+            out.push(policy)
+            see(policy.where_)
+          }
+        }
+      }
+    })
+  }
+
+  let add = (policy : @plan.PolicyPlan) => {
+    if !out.contains(policy) {
+      out.push(policy)
+      see(policy.where_)
+    }
+  }
+  for q in queries {
+    q.under.each(add)
+    for arg in q.args {
+      arg.visible_by.unwrap_or([]).each(add)
+    }
+    see(q.where_)
+    for show in q.shows {
+      if show.what is Told(x, _) {
+        see(x)
+      }
+    }
+    match q.order {
+      Sorted(sorts) => sorts.each(s => see(s.by))
+      Chosen(_, ways) => ways.each(w => w.1.each(s => see(s.by)))
+      Nearest(by, to~, ..) => {
+        see(by)
+        see(to)
+      }
+    }
+  }
+  for a in asks {
+    for n in a.named() {
+      n.whose.ways().each(w => see(w.1))
+    }
+  }
+  out
 }
 
 ///|

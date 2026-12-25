@@ -481,9 +481,57 @@ fn Tree::apart(self : Tree, a : Origin, b : Origin) -> Bool {
 }
 
 ///|
+/// The rows these two rules are about are two for certain.
+pub fn Tree::hosts_apart(self : Tree, a : Int32, b : Int32) -> Bool {
+  self.apart(self.host_row(a), self.host_row(b))
+}
+
+///|
+/// The row that has caused `b` is another one than the row `a` is about, for certain.
+pub fn Tree::apart_from_event(self : Tree, a : Int32, b : Int32) -> Bool {
+  self.apart(self.host_row(a), self.event_row(b))
+}
+
+///|
+/// The same row has caused both: by the same effect, or by two of one branch that moved the row it is
+/// about. Two rows that one branch has made are two rows, be they in the same state.
+pub fn Tree::siblings(self : Tree, a : Int32, b : Int32) -> Bool {
+  let (x, y) = (self.doings[a], self.doings[b])
+  let (p, q) = (self.nodes[x.node], self.nodes[y.node])
+  let moved = match (p.plan.from, q.plan.from) {
+    (Some(f), Some(g)) => f == g || (!p.newborn && !q.newborn)
+    _ => false
+  }
+  x.node == y.node ||
+  (x.path == y.path && p.plan.entity == q.plan.entity && moved)
+}
+
+///|
+/// `a` stands on the way to `b`.
+pub fn Tree::before(self : Tree, a : Int32, b : Int32) -> Bool {
+  self.doings[b].path.iter().any(p => p.0 == a)
+}
+
+///|
+/// One branch or the other is done, and never both.
+pub fn Tree::exclusive(self : Tree, a : Int32, b : Int32) -> Bool {
+  let (p, q) = (self.doings[a].path, self.doings[b].path)
+  for i = 0; i < p.length() && i < q.length(); i = i + 1 {
+    if p[i].0 != q[i].0 {
+      return false
+    }
+    if p[i].1 != q[i].1 {
+      // A rule that had to make its row goes on with its own arms.
+      return !(p[i].1 is Newborn || q[i].1 is Newborn)
+    }
+  }
+  false
+}
+
+///|
 /// Of two rules caused by the same thing, or by two things the same branch has done: `a` is done after
 /// `b` for certain. Only an order that is written down counts.
-fn Tree::later_than(self : Tree, a : Int32, b : Int32) -> Bool {
+pub fn Tree::later_than(self : Tree, a : Int32, b : Int32) -> Bool {
   let (x, y) = (self.doings[a], self.doings[b])
   if x.node == y.node {
     return x.listed.list == y.listed.list &&
@@ -506,7 +554,7 @@ fn Tree::is_batch(self : Tree, i : Int32) -> Bool {
 /// Whether arm `arm` of `m` may be done before `n`, as far as that is told by what stands from the place
 /// `from` on in the path of `n`. `mine`: what `m` changes is the very row that has caused `n`, so the
 /// rounds of other rows do not count.
-fn Tree::may_precede(
+pub fn Tree::may_precede(
   self : Tree,
   m : Int32,
   arm : Int32,
@@ -577,7 +625,7 @@ pub fn Tree::repeats(self : Tree, i : Int32) -> Bool {
 
 ///|
 /// The states the row that has caused `n` may be in when its turn comes, where it was in one of `from`.
-fn Tree::drift(
+pub fn Tree::drift(
   self : Tree,
   n : Int32,
   column : String,

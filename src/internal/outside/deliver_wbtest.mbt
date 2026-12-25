@@ -281,13 +281,63 @@ async test "a request put down as something else is not sent" {
     older()
     bench.bill("n2")
     assert_eq(one.once(), 2)
-    assert_eq(bench.did, ["n1 failed content_otherwise"])
+    // Nobody says for the other side that it has failed.
+    assert_eq(bench.did, [])
+    assert_eq(bench.stands("n1"), "Asking, left")
     assert_eq(other.sent.length(), 1)
+    assert_eq(left(one.desk), [("Collect", "content_otherwise: amount")])
+    // Once more it cannot be told either, until the version is there that had put it down.
+    let wish = async fn() {
+      one.desk.try_again(clerk, one.desk.leftovers(clerk)[0].id)
+    }
+    assert_eq(told(wish()), "waiting")
+    assert_eq(one.once(), 1)
+    assert_eq(left(one.desk), [("Collect", "content_otherwise: amount")])
+    bench.run("UPDATE \"_Request_\" SET \"shape\" = '\{sent_shape}'")
+    assert_eq(told(wish()), "waiting")
+    assert_eq(left(one.desk), [])
+    other.replies.push(Completed(receipt))
+    assert_eq(one.once(), 1)
+    assert_eq(bench.did, ["n1 completed"])
     // The other may have arrived: it is only asked for.
     older()
     bench.now += 200_000L
     assert_eq(one.once(), 1)
-    assert_eq((other.sent.length(), other.looked_up.length()), (1, 1))
+    assert_eq((other.sent.length(), other.looked_up.length()), (2, 1))
+  })
+}
+
+///|
+async test "a secret that is not there any more is left to somebody, and one that may be absent is sent so" {
+  on_both("no_secret", async fn(bench) {
+    let sends = async fn(ty : @plan.TypePlan, id : String) {
+      let program = {
+        ..bench.program,
+        processes: bench.program.processes.map(p => {
+          ..p,
+          sends: [
+            ..p.sends,
+            {
+              name: "pin",
+              ty,
+              value: Lit(NoValue),
+              anew: Some("it is never written down"),
+            },
+          ],
+        }),
+      }
+      let other = Other::new()
+      let one = { ..bench, program, }.sender(other)
+      bench.bill(id)
+      assert_eq(one.once(), 1)
+      other.sent
+    }
+    assert_eq(sends(Secret(Text(1, 9)), "n1"), [])
+    assert_eq(left(bench.process()), [("Collect", "content_missing")])
+    assert_eq(bench.stands("n1"), "Asking, left")
+    let sent = sends(Opt(Secret(Text(1, 9))), "n2")
+    assert_eq(sent.length(), 1)
+    assert_true(sent[0].contains("\"pin\":null"))
   })
 }
 
@@ -350,6 +400,27 @@ async test "when a process ends, another sends it once the time it was taken for
 }
 
 ///|
+async test "a request that ends the process as often as it may be sent is not sent again" {
+  on_never("sent_ends", async fn(bench) {
+    let other = Other::new()
+    bench.bill("n1")
+    for _ in 0..<3 {
+      bench.sender(other, look_up=false).ends_in_it(other)
+      bench.now += 60_000L
+    }
+    assert_eq(other.sent.map(s => s[:1].to_owned()), ["1", "2", "3"])
+    // Nobody knows what has become of it, and that is what the row says.
+    let one = bench.sender(other, look_up=false)
+    for _ in 0..<2 {
+      ignore(one.once())
+      bench.now += 600_000L
+    }
+    assert_eq(other.sent.length(), 3)
+    assert_eq(bench.stands("n1"), "Unclear, left")
+  })
+}
+
+///|
 async test "who has lost a request writes nothing about it, but what he was answered counts" {
   on_both("fence", async fn(bench) {
     let other = Other::new()
@@ -390,6 +461,51 @@ async test "who has lost a request writes nothing about it, but what he was answ
     assert_eq(seen[0], seen[1])
     assert_eq(bench.did, ["n1 completed"])
     assert_eq(bench.stands("n1"), "Held, answered")
+  })
+}
+
+///|
+async test "that the other side has it lets go of no request somebody else has in hand" {
+  on_both("late_accepted", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other, name="one")
+    let two = bench.sender(other, name="two")
+    let three = bench.sender(other, name="three")
+    bench.bill("n1")
+    let holder = async fn() {
+      let rows = bench.driver.query(
+        "SELECT \"holder\" FROM \"_Request_\" WHERE \"host_id\" = 'n1'",
+        [],
+      )
+      rows[0].get_at(0)
+    }
+    let seen = []
+    // The first is slow, and the second has taken it over when the first hears that they have it.
+    other.held = Some(async fn() {
+      bench.now += 60_000L
+      other.held = Some(async fn() {
+        guard bench.program.process("Collect") is Some(process) else {
+          fail("the process")
+        }
+        let host : @plan.RowKey = { entity: "Bill", id: "n1", }
+        let first : Lease = { process: "Collect", host, fence: 1L, }
+        one.desk.accepted(process, host, Some(first))
+        seen.push(holder())
+        assert_eq(told(one.desk.receive(answered("n1", Accepted))), "done")
+        seen.push(holder())
+        // Nobody else takes it while the second is at it.
+        bench.now += 1_000L
+        assert_eq(three.once(), 0)
+        other.replies.push(Accepted)
+      })
+      assert_eq(two.once(), 1)
+      seen.push(holder())
+      other.replies.push(Accepted)
+    })
+    assert_eq(one.once(), 1)
+    assert_eq(seen, [Some(Text("two")), Some(Text("two")), Some(Null)])
+    assert_eq(other.sent.length(), 2)
+    assert_eq(bench.stands("n1"), "Asking, accepted")
   })
 }
 

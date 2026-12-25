@@ -38,6 +38,9 @@ pub fn[I, T, K : InPayload] Args::at(
   self : Args[I],
   f : Field[I, T, K],
 ) -> T raise {
+  if self.wrong is Some(wanted) {
+    raise @code.Misused("this is not \{wanted}")
+  }
   if self.port is Some(port) {
     port.took(f.name)
   }

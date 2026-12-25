@@ -13,6 +13,7 @@ pub struct Engine {
   priv connection_within : Int32
   /// How often something went wrong after a commit and could not even be put among the troubles.
   priv unheard : Ref[Int32]
+  priv tally : Tally
 }
 
 ///|
@@ -46,6 +47,7 @@ pub async fn Engine::open(
     post_commit: post_commit.copy(),
     connection_within,
     unheard: Ref(0),
+    tally: Tally::new(),
   }
 }
 
@@ -93,6 +95,7 @@ fn steps_of(program : @plan.Program) -> Array[@plan.StepPlan] {
     out.append(w.steps)
   }
   for p in program.processes {
+    out.push(p.lost())
     out.append(p.completed)
     out.append(p.failed)
     if p.late is Rules(completed~, failed~) {

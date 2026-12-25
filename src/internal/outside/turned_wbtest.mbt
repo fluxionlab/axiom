@@ -145,8 +145,6 @@ async test "an answer looks again when the one before it is closed under way" {
   on_postgres("looks_again", async fn(bench) {
     let desk = bench.process()
     assert_eq(bench.hears(desk, failed("no")), "done")
-    // As if it had not been done.
-    bench.run("UPDATE \"Bill\" SET \"state\" = 'Asking'")
     let hold = Hold::none()
     let one = bench.process(hold~)
     hold.asked = Some(async fn() {
@@ -157,7 +155,8 @@ async test "an answer looks again when the one before it is closed under way" {
     })
     assert_eq(bench.hears(one, Completed(receipt)), "done")
     assert_true(hold.asked is None)
-    assert_eq(bench.did, ["b1 failed no", "b1 completed"])
+    // It is the first answer now, and comes too late: the row does not wait for one.
+    assert_eq(bench.did, ["b1 failed no"])
   })
 }
 

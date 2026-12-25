@@ -1041,6 +1041,7 @@ let nc13x_do2 : @m.Interaction[Nc13xDo2, Unit, User] = @m.interaction(
   who=person,
   i => { t: i.arg("t", nc13x_mx.ty), out: i.appends(nc13x_memo), },
   outcome=@m.done(),
+  decide=(_, _, _) => [],
   does=(_, _) => [],
 )
 
@@ -1088,6 +1089,7 @@ let nc14x_do2 : @m.Interaction[Nc14xDo2, Unit, User] = @m.interaction(
   who=person,
   i => { t: i.arg("t", nc14x_mx.ty), out: i.appends(nc14x_memo), },
   outcome=@m.done(),
+  decide=(_, _, _) => [],
   does=(_, _) => [],
 )
 
@@ -1135,6 +1137,7 @@ let nc15_do2 : @m.Interaction[Nc15Do2, Unit, User] = @m.interaction(
   who=person,
   i => { t: i.arg("t", nc15_mx.ty), out: i.appends(nc15_memo), },
   outcome=@m.done(),
+  decide=(_, _, _) => [],
   does=(_, _) => [],
 )
 
@@ -2419,7 +2422,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal, on_record of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo",
+      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
+      "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2429,7 +2433,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo",
+      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
+      "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2439,7 +2444,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo",
+      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
+      "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2862,6 +2868,10 @@ test "the rows a payload names, whose they are and what is locked to tell" {
       #|  Several.visit_ids: there is no such row, or it is not his own; the answer is the same for both
       #|  UseSlip.slip_id: there is no such row, or it is not his own; the answer is the same for both
       #|  UseSlip.visit_id: there is no such row, or it is not his own; the answer is the same for both
+      #|== declared, and NOT TOLD HERE YET: the application cannot be opened with it
+      #|Agree: a decision (decide=)
+      #|AgreeOpen: a decision (decide=)
+      #|NoteAll: a decision (decide=)
     ),
   )
 }

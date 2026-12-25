@@ -1,6 +1,4 @@
-// What an application calls once it is open. No type of a package under `internal/` is told here but
-// by a name of this one. Still to come: `dispatch`, `answered`, `ask`, `wait`, `content`, and the
-// handlers of `run_loops`.
+// What an application is handed and what it hands over. What it calls is in `calls.mbt`.
 
 ///|
 /// Which database, and how it is reached.
@@ -27,6 +25,25 @@ pub fn sqlite(path : String) -> Store {
 
 ///|
 pub using @run {trait BlobStore}
+
+///|
+async fn Store::driver(
+  self : Store,
+) -> &@driver.DatabaseDriver raise @driver.DriverError {
+  match self.at {
+    Postgres(url, max_connections) => {
+      let driver : &@driver.DatabaseDriver = @driver.PostgresDriver::open(
+        url,
+        max_connections~,
+      )
+      driver
+    }
+    Sqlite(path) => {
+      let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open(path)
+      driver
+    }
+  }
+}
 
 ///|
 /// Something to be done after each dispatch that has changed something.
@@ -64,46 +81,104 @@ pub fn Halt::ask(self : Halt) -> Unit {
 }
 
 ///|
+/// Something is wrong with the declarations, with what the application was asked for or with the
+/// framework, and it shows only now. Nothing was done, unless it says that this is not known. It is not
+/// for whoever called, and somebody has to look at it.
+#derive(Debug)
+pub suberror Broken {
+  Broken(String)
+}
+
+///|
+/// What came of a dispatch.
+pub struct Done[S] {
+  result : S
+  /// It was done before, and this is the answer of that time.
+  replayed : Bool
+  /// It has written something.
+  changed : Bool
+  priv cap : @kernel.Cap
+  priv born : Array[@plan.RowKey]
+  priv given : Map[String, @plan.Value]
+  priv of : String?
+}
+
+///|
+/// The ids of the rows of this entity it has made, in the order they were made in. What is in them is
+/// asked for by a query.
+pub fn[S, E] Done::born(
+  self : Done[S],
+  entity : @model.Entity[E],
+) -> Array[@model.Id[E]] {
+  let name = entity.plan(self.cap).name
+  self.born.filter(r => r.entity == name).map(r => @model.Id::parse(r.id))
+}
+
+///|
+/// What a key that `replays` hands back in this column, by its `gives_back`. None where only the id of
+/// the row may be told: he does not see it, or something was written.
+pub fn[S, E, T, K] Done::given(
+  self : Done[S],
+  column : @model.Field[E, T, K],
+) -> T? raise @model.BadValue {
+  let (entity, name) = column.place(self.cap)
+  guard self.of == Some(entity) && self.given.get(name) is Some(value) else {
+    return None
+  }
+  Some(column.taken(value, self.cap))
+}
+
+///|
+/// Where the next page starts. It can be given to whoever asks and taken back as text: it is made sure
+/// of when it is used, and tells nothing he was not told.
+#derive(Eq, Debug)
+pub struct Cursor {
+  text : String
+}
+
+///|
+pub fn Cursor::parse(text : String) -> Cursor {
+  { text, }
+}
+
+///|
+pub struct Page[Q] {
+  rows : Array[@model.Got[Q]]
+  /// None where this was the last.
+  next : Cursor?
+}
+
+///|
+/// The content of a large object, or why there is none.
+#derive(Eq, Debug)
+pub(all) enum Content {
+  Bytes(Bytes)
+  /// There is no such row, or he does not see it.
+  NoRow
+  /// Nothing was put there.
+  NoContent
+  /// He sees the row and not this column.
+  Hidden
+  Erased
+}
+
+///|
+/// Something from outside, or something due, that came to nothing and waits for somebody.
+#derive(Eq, Debug)
+pub struct Leftover {
+  id : String
+  /// The interaction, the process or the timer.
+  at : String
+  /// The entity and the id of the row it is about.
+  row : (String, String)?
+  since : @model.Time
+  why : String
+}
+
+///|
 /// Several things done in one transaction, or none of them.
 pub struct Tx[U] {
+  priv app : App
   priv run : @engine.Run
   priv by : @model.By[U]
-}
-
-///|
-/// Runs `f`, from its start again when the database asks for that, and commits what it has done.
-/// Whatever is refused or fails in it undoes all of it, also where `f` catches the error.
-pub async fn[U, T] App::transaction(
-  self : App,
-  by~ : @model.By[U],
-  within~ : @model.Span,
-  f : async (Tx[U]) -> T,
-) -> T {
-  raise @run.Broken("not written yet")
-}
-
-///|
-/// Hands in a large object. Only he can put it into a payload.
-pub async fn[U] App::put(
-  self : App,
-  by~ : @model.By[U],
-  body : Bytes,
-  media_type~ : String,
-) -> @model.Blob {
-  raise @run.Broken("not written yet")
-}
-
-///|
-/// Does what falls due, what was received and what is to be sent, and takes large objects away,
-/// until `halt` is asked; then gives back the leases on what was not sent and returns. Nothing of
-/// this happens unless some process runs it. `name` tells the leases of one process from those of
-/// another.
-pub async fn App::run_loops(
-  self : App,
-  name~ : String,
-  halt~ : Halt,
-) -> Unit raise Rejected {
-  raise Rejected([
-    { check: "run", at: "App::run_loops", what: "not written yet", },
-  ])
 }

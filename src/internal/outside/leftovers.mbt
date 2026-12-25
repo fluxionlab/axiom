@@ -55,12 +55,17 @@ async fn Desk::leftovers(
     for one in self.troubles(tx) {
       let (trouble, since) = one
       if trouble.kind != "turned_undone" {
+        let items = self.items_otherwise(tx, trouble)
         out.push(Leftover::{
           id: trouble_id(trouble),
           at: trouble.at,
           row: trouble.row,
           since,
-          why: trouble.kind,
+          why: if items.is_empty() {
+            trouble.kind
+          } else {
+            "\{trouble.kind}: \{items.join(", ")}"
+          },
         })
       }
     }
@@ -78,6 +83,56 @@ async fn Desk::leftovers(
     }
     out.sort_by((a, b) => (a.since, a.id).compare((b.since, b.id)))
     out
+  })
+}
+
+///|
+/// Which items of a request that was not sent were declared otherwise when it was put down.
+async fn Desk::items_otherwise(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  trouble : @land.Trouble,
+) -> Array[String] {
+  guard trouble
+    is { kind: "content_otherwise", at: process, row: Some(host), .. } else {
+    return []
+  }
+  let rows = tx.query(
+    "SELECT \"shape\" FROM \{@names.kernel_table(Request)} WHERE \{self.request_of(1)}",
+    [Text(process), Text(host.entity), Text(host.id)],
+  )
+  guard rows is [row] && row.get_at(0) is Some(Text(shape)) else { return [] }
+  self.tables.request_otherwise(process, shape)
+}
+
+///|
+/// It is sent after all, if it can be by now. Only what was left because it could not be told.
+async fn Desk::send_again(
+  self : Desk,
+  trouble : @land.Trouble,
+) -> Heard raise @run.Stop {
+  guard trouble
+    is {
+      kind: "content_otherwise"
+      | "content_missing",
+      at: process,
+      row: Some(host),
+      ..
+    } else {
+    return Refused(already_done)
+  }
+  self.within(async fn(tx) {
+    let at = (self.clock)()
+    let again = tx.execute(
+      "UPDATE \{@names.kernel_table(Request)} SET \"step\" = CASE WHEN \"tries\" = 0 THEN 'to_send' ELSE 'asked' END, \"next_at\" = \{self.parameter(1, Int)} WHERE \{self.request_of(2)} AND \"step\" = 'left'",
+      [Int(at), Text(process), Text(host.entity), Text(host.id)],
+    )
+    @land.settle(tx, self.tables, trouble, why=Some("once more"), at~)
+    if again.rows_affected == 0L {
+      Refused(already_done)
+    } else {
+      Waiting
+    }
   })
 }
 
@@ -187,8 +242,7 @@ async fn Desk::try_again(
   match what {
     No(why) => Refused(why)
     Received => self.in_turn(id)
-    // Nothing of it is left to be done.
-    Told({ due: None, .. }) => Refused(already_done)
+    Told({ due: None, .. } as trouble) => self.send_again(trouble)
     Told(trouble) => self.fire_again(trouble)
     // Nobody has given it up.
     Overdue(_) => Refused(kept_waiting)

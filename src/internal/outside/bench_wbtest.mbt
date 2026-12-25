@@ -448,16 +448,15 @@ async fn Bench::dispatch(
       return false
     }
     let ended = rows[0].get_at(0)
+    // While the row waits, whatever comes is the answer it waits for.
+    let mut waits = false
     if against is Some((process, host, against)) {
       let rows = tx.query(
         "SELECT \"state\" FROM \"Bill\" WHERE \"id\" = '\{host.id}'\{hold_it}",
         [],
       )
-      if rows.is_empty() ||
-        (
-          against is None &&
-          !(rows[0].get_at(0) is Some(Text("Asking" | "Unclear")))
-        ) {
+      waits = rows is [row] && row.get_at(0) is Some(Text("Asking" | "Unclear"))
+      if rows.is_empty() || (against is None && !waits) {
         nowhere.val = true
         if ended is Some(Null) {
           @land.conclude(tx, self.tables, id, Done, at=self.now)
@@ -474,7 +473,7 @@ async fn Bench::dispatch(
         return true
       }
     }
-    if against is Some((process, host, Some(against))) {
+    if !waits && against is Some((process, host, Some(against))) {
       if hold.asked is Some(f) {
         hold.asked = None
         f()
@@ -518,7 +517,7 @@ async fn Bench::dispatch(
         [],
       )
     }
-    if against is Some((process, host, Some(_))) {
+    if !waits && against is Some((process, host, Some(_))) {
       @land.note(
         tx,
         self.tables,

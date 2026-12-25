@@ -322,7 +322,7 @@ fn apply(
         v => Text(view.digest(key, text(v)))
       }
     (OrHidden, _) => raise Wrong(of_a_query)
-    // An application that asks it cannot be opened: see `ModulePlan::unbuilt`.
+    // An application that asks it cannot be opened: see `Program::undone`.
     (DateOf | WeekdayOf | MinuteOfDay | MomentOf, _) =>
       raise Wrong("the days of a time zone are not worked out yet")
     (

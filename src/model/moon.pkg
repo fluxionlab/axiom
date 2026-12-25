@@ -5,6 +5,7 @@
 // other packages through a capability, so the warnings about them say nothing.
 import {
   "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/given",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",

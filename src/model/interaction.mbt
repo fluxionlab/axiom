@@ -107,22 +107,55 @@ pub fn[I, U, R, K] Asks::arg_ids(
 }
 
 ///|
-/// Names anybody's row, with the answer where there is none. From it one can walk on: what it refers
-/// to is there too. Where it has to be somebody's, the answer is `not_found` and there is no other:
-/// that is `arg_id`.
+/// Names a row one can walk on from: what it refers to is there too. `whose` as with `arg_id`: where
+/// there is none, and where it is not his, the answer is `not_found`. Where it is left out it is
+/// anybody's, and `missing` is the answer where there is none. Which of several ways tied him to it is
+/// not told here, so they are written as one `mine`.
 pub fn[I, U, R] Asks::arg_row(
   self : Asks[I, U],
   name : String,
   to : Name[R],
-  missing~ : Refusal,
+  whose? : Whose[I, R, U, Told],
+  missing? : Refusal,
   on_its_own? : String,
   seen~ : Bool = false,
 ) -> Field[I, Id[R], Found] {
+  let no = (what : String) => {
+    self.gathered.unfit.push(("C30", "\{self.of}.\{name}", what))
+  }
+  let plan : @plan.WhosePlan = match whose {
+    None => {
+      if missing is None {
+        no(
+          "is read through, and nobody says what to answer when that \{to.raw} is not there: missing=..",
+        )
+      }
+      { to: to.raw, by: Anyones, also: [], on_its_own, }
+    }
+    Some(whose) => {
+      let plan = whose.plan(to)
+      if missing is Some(r) && plan.looks() {
+        no(
+          "missing=\{r.plan.code} is never the answer: whether the \{to.raw} is there is asked together with whose it is, and both are answered not_found. Leave missing= out; it is for anyones()",
+        )
+      }
+      if missing is None && !plan.looks() {
+        no(
+          "is read through, and nobody says what to answer when that \{to.raw} is not there: missing=..",
+        )
+      }
+      if on_its_own is Some(_) {
+        { ..plan, on_its_own, }
+      } else {
+        plan
+      }
+    }
+  }
   self.add(
     name,
     id_type(to.raw),
-    whose={ to: to.raw, by: Anyones, also: [], on_its_own, },
-    missing=missing.plan,
+    whose=plan,
+    missing?=missing.map(r => r.plan),
     seen~,
   )
 }
@@ -308,6 +341,8 @@ pub struct Args[L] {
   priv values : @plan.Cells
   /// Where these are the payload of a decision: what it looks at is noted there.
   priv port : &@code.Port?
+  /// What it has to be, where it was made in code and is not.
+  priv wrong : String?
 }
 
 ///|
@@ -328,10 +363,15 @@ pub fn[L, U] record(
         items: a.takes.copy(),
         checks: checks(f).map(c => c.plan),
       }),
-      enc: args => One(args.values),
+      enc: args => {
+        if args.wrong is Some(wanted) {
+          raise BadValue(wanted)
+        }
+        One(args.values)
+      },
       dec: v => {
         if v is One(values) {
-          { values, port: None, }
+          { values, port: None, wrong: None, }
         } else {
           raise BadValue("a record")
         }
@@ -504,7 +544,9 @@ pub fn[I, S, U] interaction(
   if decide is Some(decide) {
     let me = who.plan.of.map(e => e.name)
     into.codes[Decide(name)] = Decide(async fn(port, values) {
-      decide({ port, me, }, { values, port: Some(port), }, i).map(r => r.given)
+      decide({ port, me, }, { values, port: Some(port), wrong: None, }, i).map(r => {
+        r.given
+      })
     })
   }
   let plan : @plan.AskPlan = {

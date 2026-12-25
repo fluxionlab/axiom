@@ -1,6 +1,6 @@
 ///|
-/// What was declared and this version of the framework neither checks nor tells nor does yet: where, and
-/// what it is. An application with any of it cannot be opened, for it would start and leave that undone.
+/// What was declared and this version of the framework neither checks nor tells yet: where, and what it
+/// is. What it does not do either, and refuses to be opened with, is `Program::undone`.
 ///
 /// Every field is taken apart by its name, so that one that is added later does not compile until it is
 /// said here how it stands.
@@ -17,6 +17,8 @@ pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
       Process(p) => out.push((p.name, "a process"))
       Timer(t) => out.push((t.name, "a timer"))
       Setting(s) => out.push((s.name, "a setting"))
+      Query(q) => out.push((q.name, "a query"))
+      Wait(w) => out.push((w.name, "a wait"))
       Unfinished(_) =>
         out.push((name, "where goes what could not be done (unfinished_..)"))
     }

@@ -302,6 +302,12 @@ pub fn[Q] Query::on_record(self : Query[Q]) -> Query[Q] {
 }
 
 ///|
+/// A query that is in no module cannot be asked.
+pub fn[Q] Query::part(self : Query[Q]) -> Part {
+  Part::of(Query(self.plan), Gathered::new())
+}
+
+///|
 /// What it says, with the types taken off. Only a package of the framework can ask.
 pub fn[Q] Query::plan(self : Query[Q], _cap : @kernel.Cap) -> @plan.QueryPlan {
   self.plan
@@ -356,6 +362,12 @@ pub fn[Q] wait(
     query: on,
     plan: { name, query: on.plan, until: until({ unit: (), }).ast, },
   }
+}
+
+///|
+/// The query it waits on is a part of its own.
+pub fn[Q] Wait::part(self : Wait[Q]) -> Part {
+  Part::of(Wait(self.plan), Gathered::new())
 }
 
 ///|

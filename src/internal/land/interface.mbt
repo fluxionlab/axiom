@@ -18,7 +18,8 @@ pub fn Tables::new(
 /// Makes what is missing in an empty database, and makes sure of one that is not: it belongs to
 /// this engine; every table that is used, the kernel's too, is in `current_schema()` and not merely
 /// found along the `search_path`; its columns, keys, references and indexes are those declared; and
-/// it is stamped as a database for tests exactly when `env.in_test`, where only an empty one will do.
+/// the digest keys are those it was worked on with before, as with another the same request would not
+/// be known again and be done twice; and it is stamped as a database for tests exactly when `env.in_test`, where only an empty one will do.
 /// Anything else is `Broken`, with all that is wrong. `App::open` calls it before anything else
 /// touches the database.
 ///
@@ -30,7 +31,11 @@ pub async fn Tables::open(
   env : @run.Env,
   take_back~ : Bool,
 ) -> Unit raise @run.Stop {
-  self.open_in(env.cap, env.driver, take_back, for_tests=env.in_test)
+  let keys : Map[String, Json] = Map([])
+  for name in self.program.digest_keys {
+    keys[name] = Json::string(env.digest(name, "which key this is"))
+  }
+  self.open_in(env.cap, env.driver, take_back, for_tests=env.in_test, keys~)
 }
 
 ///|
@@ -379,8 +384,8 @@ pub async fn land(
 }
 
 ///|
-/// What was received, has personal data in it, and nobody has found out whose: it was refused, given
-/// up, does not agree with another, or is not done yet. Whoever says that somebody is erased says
+/// What was received, has personal data in it, and nobody has found out whose: it was refused, does
+/// not agree with another, or is not done yet. Whoever says that somebody is erased says
 /// these, too, for one of them may be about him. It is empty once each is done or closed.
 pub async fn of_nobody_yet(
   tx : &@driver.TransactionConn,
@@ -503,8 +508,9 @@ pub async fn received(
 
 ///|
 /// Concludes it without a dispatch having done it: refused, given up, differing, closed. One that
-/// was done is concluded by `land`. `Done` and `Closed` are the last word: personal data of which
-/// nobody knows whose they are go then. After the others somebody may still have it done, so they stay.
+/// was done is concluded by `land`. When it is `Done`, the personal data of which nobody knows whose
+/// they are go; when it is given up or `Closed`, all of them. After the others they stay, as somebody
+/// may still have it done. One that was given up and is told again has those of the new telling.
 pub async fn conclude(
   tx : &@driver.TransactionConn,
   tables : Tables,

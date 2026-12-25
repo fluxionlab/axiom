@@ -204,6 +204,13 @@ pub fn TypePlan::holds_personal(self : TypePlan) -> Bool {
 }
 
 ///|
+/// Some of it is personal data, wherever the word stands: marked as a whole, inside another one, or an
+/// item of a record in it. The others ask for one of these ways, this one for whether there is any.
+pub fn TypePlan::any_personal(self : TypePlan) -> Bool {
+  self.personal() || self.personal_inside() || self.holds_personal()
+}
+
+///|
 /// The reasons an author gave inside it, each with the word it was given to.
 pub fn TypePlan::reasons(self : TypePlan) -> Array[(String, String)] {
   match self {

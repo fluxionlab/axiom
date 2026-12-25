@@ -182,6 +182,9 @@ pub impl AtBirth for Told
 pub impl[P] AtBirth for Way[P]
 
 ///|
+pub impl AtBirth for Given
+
+///|
 pub impl AtBirth for Found
 
 ///|

@@ -1,15 +1,22 @@
 // For the tests of an application: a database that is stamped as one for tests, rows put there
-// without a dispatch, a clock that is set by hand. Nothing here stands beside a dispatch or leaves a
-// lock out: that is `internal/trial`.
+// without a dispatch, a clock that is set by hand, and the other side of every process. Nothing here
+// stands beside a dispatch or leaves a lock out: that is `internal/trial`.
 import {
   "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/outside",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/model",
+  "moonbitlang/core/encoding/utf8",
 }
 
-// Until the bodies are written.
-
-warnings = "-struct_never_constructed-unused_field-unused_value-unused_async-unused_package-unused_error_type-unused_type_variable-unused_trait_bound"
+import {
+  "fluxionlab/axiom/internal/trial" @bench,
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+} for "test"
 
 supported_targets = "native+js"

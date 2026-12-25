@@ -71,10 +71,16 @@ fn Lease::key(self : Lease) -> String {
 }
 
 ///|
+/// The three parameters from `first` on that tell the request of a row.
+fn Desk::request_of(self : Desk, first : Int32) -> String {
+  let word = n => self.parameter(first + n, Text(0, 0))
+  "\"process\" = \{word(0)} AND \"host_entity\" = \{word(1)} AND \"host_id\" = \{word(2)}"
+}
+
+///|
 /// The parameters from `first` on that tell this one, and that it is still in the same hand.
 fn Desk::this_one(self : Desk, first : Int32) -> String {
-  let word = n => self.parameter(first + n, Text(0, 0))
-  "\"process\" = \{word(0)} AND \"host_entity\" = \{word(1)} AND \"host_id\" = \{word(2)} AND \"fence\" = \{self.parameter(first + 3, Int)}"
+  "\{self.request_of(first)} AND \"fence\" = \{self.parameter(first + 3, Int)}"
 }
 
 ///|
@@ -197,23 +203,26 @@ async fn Desk::next(
     let otherwise = !self.tables
       .request_otherwise(process.name, shape)
       .is_empty()
-    guard !otherwise &&
+    let filled = if otherwise {
+      Unsaid(ContentOtherwise)
+    } else {
       self.filled(tx, process, host, self.tables.request_content(content))
-      is Some(content) else {
-      let why = if otherwise { "content_otherwise" } else { "content_erased" }
-      if tries == 0L {
-        return Lost(why)
+    }
+    let content = match filled {
+      All(content) => content
+      Forgotten if tries == 0L => return Lost("content_erased")
+      _ if tries > 0L && asks => return LookUp
+      other => {
+        // Nobody may say for the other side that it has failed, nor send something else.
+        let kind = if other is Unsaid(why) { why } else { "content_erased" }
+        @land.note(
+          tx,
+          self.tables,
+          { kind, at: process.name, row: Some(lease.host), due: None, },
+          at=now,
+        )
+        return leave()
       }
-      if asks {
-        return LookUp
-      }
-      @land.note(
-        tx,
-        self.tables,
-        { kind: why, at: process.name, row: Some(lease.host), due: None, },
-        at=now,
-      )
-      return leave()
     }
     let _ = tx.execute(
       "UPDATE \{request} SET \"step\" = 'asked', \"tries\" = \"tries\" + 1, \"first_at\" = COALESCE(\"first_at\", \{self.parameter(1, Int)}) WHERE \{self.this_one(2)}",
@@ -260,19 +269,33 @@ async fn Desk::left(self : Desk, lease : Lease) -> Unit raise @run.Stop {
 
 ///|
 /// The other side has it. When nobody asks for it, it has until the end of its time to answer.
+///
+/// Whoever has sent it has it in hand, and lets go of it; if somebody else has it by now, nothing is
+/// changed. When it is told by itself, whoever has the request in hand keeps it.
 async fn Desk::accepted(
   self : Desk,
   process : @plan.ProcessPlan,
   host : @plan.RowKey,
+  lease : Lease?,
 ) -> Unit raise @run.Stop {
   let next = match process.look_up {
     Every(ms) => (self.clock)() + ms
     Never(_) => (self.clock)()
   }
+  let (let_go, which, told) = match lease {
+    Some(lease) =>
+      (", \"holder\" = NULL, \"until\" = NULL", self.this_one(2), lease.told())
+    None =>
+      (
+        "",
+        self.request_of(2),
+        [Text(process.name), Text(host.entity), Text(host.id)],
+      )
+  }
   let _ = self.within(tx => {
     tx.execute(
-      "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'accepted', \"holder\" = NULL, \"until\" = NULL, \"next_at\" = \{self.parameter(1, Int)}, \"fault\" = NULL WHERE \"process\" = \{self.parameter(2, Text(0, 0))} AND \"host_entity\" = \{self.parameter(3, Text(0, 0))} AND \"host_id\" = \{self.parameter(4, Text(0, 0))} AND \{@land.under_way}",
-      [Int(next), Text(process.name), Text(host.entity), Text(host.id)],
+      "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'accepted', \"next_at\" = \{self.parameter(1, Int)}, \"fault\" = NULL\{let_go} WHERE \{which} AND \{@land.under_way}",
+      [Int(next), ..told],
     )
   })
 }
@@ -322,7 +345,7 @@ async fn Sender::deliver(self : Sender, lease : Lease) -> Unit raise @run.Stop {
     }
   }
   let fault = match reply {
-    Ok(Accepted) => return desk.accepted(process, lease.host)
+    Ok(Accepted) => return desk.accepted(process, lease.host, Some(lease))
     Ok(reply) =>
       try {
         let _ = desk.receive(
