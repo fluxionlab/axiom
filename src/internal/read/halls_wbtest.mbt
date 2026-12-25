@@ -271,8 +271,8 @@ let program : @plan.Program = {
     looks_up(desk, "name", desk.f.card.maybe_then(card.f.name).see()),
     looks_up(desk, "phone", desk.f.card.maybe_then(card.f.phone).see()),
   ],
-  queries: [one_booking.plan(cap), ..card_queries],
-  waits: [payment_done.plan(cap)],
+  queries: [one_booking.plan(cap), ..card_queries, ..slot_queries],
+  waits: [payment_done.plan(cap), moved_late.plan(cap)],
 }
 
 ///|
@@ -310,6 +310,7 @@ priv struct Halls {
 ///|
 /// Where the pictures are.
 priv struct Shelf {
+  mut down : Bool
   there : Map[String, Bytes]
 }
 
@@ -320,6 +321,9 @@ impl @run.BlobStore for Shelf with fn put(self, key, body) {
 
 ///|
 impl @run.BlobStore for Shelf with fn get(self, key) {
+  if self.down {
+    fail("the store is down")
+  }
   self.there.get(key)
 }
 
@@ -357,6 +361,8 @@ fn Pausing::pause(self : Pausing) -> Pause {
 priv struct Watched {
   driver : &@driver.DatabaseDriver
   asked : Array[String]
+  /// What the last one was asked with.
+  mut binds : Array[@driver.SqlValue]
   /// The rows that have come back, outside of a transaction.
   came : Array[@driver.SqlRow]
   mut after_query : async (Int32) -> Unit
@@ -377,6 +383,7 @@ impl @driver.DatabaseDriver for Watched with fn query(self, sql, binds) {
   errdefer println("refused: \{sql}")
   let rows = self.driver.query(sql, binds)
   self.asked.push(sql)
+  self.binds = binds
   self.came.append(rows)
   (self.after_query)(self.asked.length()) catch {
     e => {
@@ -422,10 +429,11 @@ async fn opened(bench : @trial.Bench) -> Halls {
   let driver : Watched = {
     driver: bench.engine.env.driver,
     asked: [],
+    binds: [],
     came: [],
     after_query: _ => (),
   }
-  let shelf : Shelf = { there: Map([]), }
+  let shelf : Shelf = { down: false, there: Map([]), }
   let h : Halls = {
     bench,
     env: @run.Env::new(
@@ -609,6 +617,8 @@ async fn[T] answer(f : async () -> T) -> String {
   } catch {
     @run.Refused(plan, ..) => "\{plan.code} \{plan.status}"
     @run.Broken(why) => "broken: \{why}"
+    @run.Stop::Outdated => "outdated"
+    @run.Again(why) => "again: \{why}"
     e => "\{e}"
   }
 }

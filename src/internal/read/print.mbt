@@ -428,7 +428,7 @@ fn Print::at_scale(
 ) -> String raise @run.Stop {
   match x {
     Apply(Add | Sub | Times, _) => self.exact(self.sum(s, x, to))
-    _ => self.longer(self.show(s, x), @eval.scale(x), to)
+    _ => self.longer(self.show(s, x), @eval.scale(x), to, self.most(x, to))
   }
 }
 
@@ -442,21 +442,98 @@ fn Print::sum(
   to : Int32?,
 ) -> String raise @run.Stop {
   let has = @eval.scale(x)
+  let most = self.most(x, has)
   let shown = match x {
-    Apply(Add, [a, b]) => "(\{self.sum(s, a, has)} + \{self.sum(s, b, has)})"
-    Apply(Sub, [a, b]) => "(\{self.sum(s, a, has)} - \{self.sum(s, b, has)})"
-    Apply(Times, [a, n]) => "(\{self.sum(s, a, has)} * \{self.sum(s, n, None)})"
+    Apply(Add, [a, b]) =>
+      "(\{self.sum(s, a, has)} + \{self.apart(self.sum(s, b, has), most)})"
+    Apply(Sub, [a, b]) =>
+      "(\{self.sum(s, a, has)} - \{self.apart(self.sum(s, b, has), most)})"
+    Apply(Times, [a, n]) =>
+      "(\{self.sum(s, a, has)} * \{self.apart(self.sum(s, n, None), most)})"
     _ => self.show(s, x)
   }
-  times(shown, self.to_make_longer(has, to))
+  match self.to_make_longer(has, to) {
+    None => shown
+    Some(by) => "(\{shown} * \{self.apart(by, self.most(x, to))})"
+  }
 }
 
 ///|
-fn times(shown : String, by : String?) -> String {
-  match by {
-    Some(by) => "(\{shown} * \{by})"
-    None => shown
+/// A part of an operation that may come to `most`. PostgreSQL works out what is the same for every
+/// row before it has any, also where a condition never lets it come to that, and refuses the whole
+/// statement if it is too large. It does not do so with what a `SELECT` has.
+fn Print::apart(self : Print, shown : String, most : Double?) -> String {
+  if self.dialect is Postgres && most is Some(n) && n >= 9.0e18 {
+    "(SELECT \{shown})"
+  } else {
+    shown
   }
+}
+
+///|
+/// How large this may be with so many digits after the point, where it may be known before there is
+/// a row; none where it takes one.
+fn Print::most(self : Print, x : @plan.Ast, to : Int32?) -> Double? {
+  let size = (v : @plan.Value) => {
+    match v {
+      Int(n) => n.to_double().abs()
+      _ => 0.0
+    }
+  }
+  let has = @eval.scale(x)
+  let either = (a : @plan.Ast, b : @plan.Ast) => {
+    match (self.most(a, has), self.most(b, has)) {
+      (Some(a), Some(b)) => Some(@cmp.maximum(a, b))
+      (None, b) => b
+      (a, None) => a
+    }
+  }
+  let both = (a : @plan.Ast, b : @plan.Ast, f : (Double, Double) -> Double) => {
+    guard self.most(a, @eval.scale(a)) is Some(a) &&
+      self.most(b, @eval.scale(b)) is Some(b) else {
+      return None
+    }
+    Some(f(a, b))
+  }
+  let most = match x {
+    Lit(Int(n) | Span(n) | Decimal(n, _)) => Some(size(Int(n)))
+    Lit(Forever) => Some(size(Int(FOREVER)))
+    Lit(_) => Some(0.0)
+    Now => Some(size(Int(self.now)))
+    Arg(name, _) => Some(size(self.args.get(name).unwrap_or(Null)))
+    Claim(name, _) =>
+      Some(
+        self.by.claims
+        .iter()
+        .find_first(c => c.0 == name)
+        .map_or(0.0, c => size(c.2)),
+      )
+    Apply(If, [_, a, b]) | Apply(OrElse | OrErased | OrHidden, [a, b]) =>
+      either(a, b)
+    Apply(Opened, [a]) => self.most(a, has)
+    Apply(Add | Sub, [a, b]) =>
+      match (self.most(a, has), self.most(b, has)) {
+        (Some(a), Some(b)) => Some(a + b)
+        _ => None
+      }
+    Apply(Later | Since, [a, b]) => both(a, b, (a, b) => a + b)
+    Apply(Times, [a, b]) => both(a, b, (a, b) => a * b)
+    Apply(Over(_), [a, n, zero]) =>
+      match (both(a, n, (a, _) => a), self.most(zero, has)) {
+        (Some(a), Some(zero)) => Some(@cmp.maximum(a, zero))
+        (Some(a), None) | (None, Some(a)) => Some(a)
+        _ => None
+      }
+    _ => None
+  }
+  guard most is Some(most) else { return None }
+  let mut out = most
+  if (has, to) is (Some(has), Some(to)) {
+    for _ in has..<to {
+      out *= 10.0
+    }
+  }
+  Some(out)
 }
 
 ///|
@@ -470,6 +547,33 @@ fn Print::exact(self : Print, shown : String) -> String {
         "CASE WHEN typeof(\{v[0]}) = 'real' THEN abs(-9223372036854775807 - 1) ELSE \{v[0]} END"
       })
   }
+}
+
+///|
+/// Whether an id is in a list, which is one parameter however long it is: PostgreSQL takes 65535 in
+/// one statement, and SQLite half as many.
+fn Print::in_list(self : Print, shown : String, list : String) -> String {
+  match self.dialect {
+    Sqlite => "\{shown} IN (SELECT value FROM json_each(\{list}))"
+    // Not `= ANY` of an array, which goes through all of it for each row.
+    Postgres => "\{shown} IN (SELECT jsonb_array_elements_text(\{list}::jsonb))"
+  }
+}
+
+///|
+/// The same of these ids of an entity. The name tells the list from others in the same statement.
+fn Print::one_of(
+  self : Print,
+  host : Host,
+  ids : Array[String],
+  name : String,
+) -> String raise @run.Stop {
+  let list = self.bind(
+    "ids \{name}",
+    List(Id(host.entity)),
+    Many(ids.map(id => Text(id))),
+  )
+  self.in_list(id_of(host.at), list)
 }
 
 ///|
@@ -496,10 +600,11 @@ fn Print::longer(
   shown : String,
   has : Int32?,
   to : Int32?,
+  most : Double?,
 ) -> String {
   match self.to_make_longer(has, to) {
     None => shown
-    by => self.exact(times(shown, by))
+    Some(by) => self.exact("(\{shown} * \{self.apart(by, most)})")
   }
 }
 
@@ -580,6 +685,7 @@ fn Print::apply(
   op : @plan.Op,
   parts : Array[@plan.Ast],
 ) -> String raise @run.Stop {
+  let x : @plan.Ast = Apply(op, parts)
   match (op, parts) {
     (And, _) => "(\{self.each(s, parts).join(" AND ")})"
     (Or, _) => "(\{self.each(s, parts).join(" OR ")})"
@@ -596,14 +702,8 @@ fn Print::apply(
       let (a, b) = self.both(s, a, b)
       "\{a} <= \{b}"
     }
-    (In, [a, Arg(_, ty) as list]) if ty.bare() is List(_) => {
-      let (a, list) = (self.show(s, a), self.show(s, list))
-      match self.dialect {
-        Sqlite => "\{a} IN (SELECT value FROM json_each(\{list}))"
-        Postgres =>
-          "\{a} = ANY (ARRAY(SELECT jsonb_array_elements_text(\{list}::jsonb)))"
-      }
-    }
+    (In, [a, Arg(_, ty) as list]) if ty.bare() is List(_) =>
+      self.in_list(self.show(s, a), self.show(s, list))
     (In, [_]) => "FALSE"
     (In, [a, .. all]) if all.iter().all(x => @eval.scale(x) == @eval.scale(a)) =>
       "\{self.show(s, a)} IN (\{self.each(s, all.to_owned()).join(", ")})"
@@ -635,7 +735,7 @@ fn Print::apply(
     }
     (OrErased, [a, b]) => {
       let to = wider(@eval.scale(a), @eval.scale(b))
-      let value = self.longer(self.opened(s, a), @eval.scale(a), to)
+      let value = self.longer(self.opened(s, a), @eval.scale(a), to, None)
       "CASE WHEN \{self.erased(s, a)} THEN \{self.at_scale(s, b, to)} ELSE \{value} END"
     }
     (If, [c, a, b]) => {
@@ -647,31 +747,32 @@ fn Print::apply(
       let (a, b) = self.both(s, a, b)
       "CASE WHEN \{self.seen(s, path)} THEN \{a} ELSE \{b} END"
     }
-    (Add | Sub, [_, _]) | (Times, [_, _]) => {
-      let x : @plan.Ast = Apply(op, parts)
-      self.at_scale(s, x, @eval.scale(x))
-    }
+    (Add | Sub | Times, [_, _]) => self.at_scale(s, x, @eval.scale(x))
     (Over(round), [a, n, zero]) => {
       let has = @eval.scale(a)
       let to = wider(has, @eval.scale(zero))
       let zero = self.at_scale(s, zero, to)
-      self.once([self.show(s, a), self.show(s, n)], v => {
+      let most = self.most(Apply(op, [a, n, Lit(NoValue)]), to)
+      let n = self.apart(self.show(s, n), most)
+      self.once([self.show(s, a), n], v => {
         // It is rounded to the digits of what is divided, not to those of the other value.
         let out = self.exact("(\{over(v[0], v[1], round)})")
-        "CASE WHEN \{v[1]} = 0 THEN \{zero} ELSE \{self.longer(out, has, to)} END"
+        "CASE WHEN \{v[1]} = 0 THEN \{zero} ELSE \{self.longer(out, has, to, most)} END"
       })
     }
     // A moment later than the last one is the last one.
     (Later, [a, b]) => {
       let last = self.whole(FOREVER)
-      self.once([self.show(s, a), self.show(s, b)], v => {
+      let b = self.apart(self.show(s, b), self.most(x, None))
+      self.once([self.show(s, a), b], v => {
         let (a, b) = (v[0], v[1])
         "CASE WHEN \{a} = \{last} OR (\{b} > 0 AND \{a} > \{last} - \{b}) THEN \{last} ELSE \{self.exact("(\{a} + \{b})")} END"
       })
     }
     (Since, [a, b]) => {
       let last = self.whole(FOREVER)
-      self.once([self.show(s, a), self.show(s, b)], v => {
+      let b = self.apart(self.show(s, b), self.most(x, None))
+      self.once([self.show(s, a), b], v => {
         let (a, b) = (v[0], v[1])
         "CASE WHEN \{b} < 0 AND \{a} > \{last} + \{b} THEN \{last} ELSE \{self.exact("(\{a} - \{b})")} END"
       })

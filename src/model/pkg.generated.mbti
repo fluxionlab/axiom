@@ -283,6 +283,7 @@ pub struct Blob {
   media : String
   // private fields
 }
+pub fn Blob::of(@plan.Value, @kernel.Cap) -> Self raise BadValue
 
 pub struct By[U] {
   // private fields
@@ -512,6 +513,7 @@ pub fn[E, S : State] Field::enters(Self[E, S, Staged], S) -> Source[E]
 pub fn[E, T, K : Stored] Field::equal_to(Self[E, T, K], T) -> Match[Plain, Plain, E]
 pub fn[E, T : Ordered, K : Stored] Field::falling(Self[E, T, K]) -> RowOrder[E]
 pub fn[H, V, E, T, K : AtBirth] Field::from(Self[E, T, K], Expr[H, V, T]) -> Cell[H, V, E]
+pub fn[E, T, K] Field::holding(Self[E, T, K], T, @kernel.Cap) -> (String, Result[@plan.Value, String])
 pub fn[E, S : State] Field::ignored(Self[E, S, Staged]) -> Ignored
 pub fn[E, S : State] Field::in_(Self[E, S, Staged], Array[S]) -> InStates[E]
 pub fn[H, V, E, T, K : Stored] Field::matches(Self[E, T, K], Expr[H, V, T]) -> Match[H, V, E]
@@ -522,6 +524,7 @@ pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R]?, 
 pub fn[E, R, K : Anchor] Field::present(Self[E, Id[R]?, K]) -> Self[E, Id[R], Present[K]]
 pub fn[E, T : Ordered, K : Stored] Field::rising(Self[E, T, K]) -> RowOrder[E]
 pub fn[E, T, K : Readable] Field::see(Self[E, T, K]) -> See[E]
+pub fn[Q, T] Field::shown(Self[Q, T, Shown], @kernel.Cap) -> String
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
 pub fn[H, V, E, T, K : AtBirth] Field::to(Self[E, T, K], T) -> Cell[H, V, E]
 pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
@@ -599,6 +602,7 @@ pub struct Id[E] {
 }
 pub fn[E] Id::parse(String) -> Self[E]
 pub fn[E] Id::pointer(Self[E]) -> Points[E]
+pub fn[E] Id::text(Self[E], @kernel.Cap) -> String
 pub impl[R] Refers for Id[R]
 pub impl[E] Same for Id[E]
 pub impl[E] Eq for Id[E]

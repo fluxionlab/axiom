@@ -27,9 +27,8 @@ pub async fn admit(
     // Whether he is who he says comes before whether he may.
     None => []
   }
-  let cols = ["_me._admit", ..print.whys.map(w => "_me.\{w.name}")]
   let (sql, binds) = print.finished(
-    "WITH \{print.me()}\nSELECT \{cols.join(", ")} FROM _me",
+    "WITH \{print.me()}\nSELECT \{print.of_him().join(", ")} FROM _me",
   )
   let rows = tx.query(sql, binds) catch { e => raise tables.stop_of(e) }
   guard rows is [row] else {

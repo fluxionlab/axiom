@@ -68,10 +68,9 @@ pub async fn gives_now(
   }
   let id = print.bind("row", Id(row.entity), Text(row.id))
   let me = print.me()
-  let whys = print.whys.map(w => "_me.\{w.name}")
   let lines = [
     "WITH \{me}",
-    "SELECT \{["_me._admit", ..whys, ..cols].join(",\n       ")}",
+    "SELECT \{[..print.of_him(), ..cols].join(",\n       ")}",
     "  FROM _me LEFT JOIN \{print.from(row.entity)} r ON \{id_of("r")} = \{id}",
     ..s.joins.map(j => "  \{j.text}"),
   ]
@@ -80,10 +79,7 @@ pub async fn gives_now(
   guard rows is [came] else {
     raise Broken("\{act}: the row handed back has not come as one")
   }
-  match place_of(came, "_admit") {
-    0 => ()
-    n => raise Refused(admission(by)[n - 1].1, at=act, about=None)
-  }
+  admitted(came, by, act)
   guard came.get("_id") is Some(Text(_)) else { return OnlyId(columns) }
   let hidden = columns.filter(c => !yes(came, "\{c}?"))
   guard hidden.is_empty() else { return OnlyId(hidden) }

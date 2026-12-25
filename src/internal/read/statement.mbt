@@ -69,7 +69,9 @@ fn order_by(at : String, sorts : Array[(@plan.Ast, Bool)]) -> String {
 /// is told otherwise; the columns were told when they were made, and what is worked out was not.
 fn Print::key(self : Print, s : Scope, x : @plan.Ast) -> String raise @run.Stop {
   let shown = self.show(s, x)
-  if self.dialect is Postgres && is_text(x) && !(x is (Cell(_, _) | IdOf(_))) {
+  if self.dialect is Postgres &&
+    sort_of(x) is Words &&
+    !(x is (Cell(_, _) | IdOf(_))) {
     "(\{shown}) COLLATE \"C\""
   } else {
     shown
@@ -77,22 +79,53 @@ fn Print::key(self : Print, s : Scope, x : @plan.Ast) -> String raise @run.Stop 
 }
 
 ///|
-/// Whether it comes to a text.
-fn is_text(x : @plan.Ast) -> Bool {
+/// What the database makes of something the rows can be ordered by.
+priv enum Sort {
+  Words
+  Truth
+  Number
+}
+
+///|
+fn sort_of(x : @plan.Ast) -> Sort {
   match x {
-    Lit(Text(_) | Choice(_)) | IdOf(_) | MineId => true
-    Cell(_, path) | Mine(path) => words(path.ty)
-    Arg(_, ty) | Claim(_, ty) => words(ty)
-    Apply(OrElse | OrErased | OrHidden | OrKeep, [a, ..]) => is_text(a)
-    Apply(Opened, [a]) => is_text(a)
-    Apply(If, [_, a, _]) => is_text(a)
-    _ => false
+    Lit(Text(_) | Choice(_)) | IdOf(_) | MineId => Words
+    Cell(_, path) | Mine(path) => sort_of_type(path.ty)
+    Arg(_, ty) | Claim(_, ty) => sort_of_type(ty)
+    Apply(OrElse | OrErased | OrHidden | OrKeep | Opened, [a, ..]) => sort_of(a)
+    Apply(If, [_, a, _]) => sort_of(a)
+    Apply(Digest(_), _) => Words
+    Lit(Bool(_))
+    | IsLive(_, _)
+    | IfGiven(_, _)
+    | Beside({ asked: There, .. }) => Truth
+    Apply(
+      Less
+      | AtMost
+      | Equal
+      | In
+      | Contains
+      | And
+      | Or
+      | Not
+      | IsNone
+      | Known(_)
+      | UnlessErased(_)
+      | There,
+      _,
+    ) => Truth
+    Held(h) => sort_of(h.body)
+    _ => Number
   }
 }
 
 ///|
-fn words(ty : @plan.TypePlan) -> Bool {
-  ty.bare() is (Text(_, _) | OneOf(_) | Id(_) | Points(_, _))
+fn sort_of_type(ty : @plan.TypePlan) -> Sort {
+  match ty.bare() {
+    Text(_, _) | OneOf(_) | Id(_) | Points(_, _) => Words
+    Bool => Truth
+    _ => Number
+  }
 }
 
 ///|
@@ -125,7 +158,6 @@ fn Print::page(
   let (parts, from) : (Array[String], Array[String]) = match after {
     None => ([], [])
     Some(Keys(keys)) => {
-      guard keys.length() == sorts.length() else { raise stale(query) }
       let from = []
       for i, key in keys {
         from.push(self.known_key("after \{i + 1}", key, query))
@@ -184,10 +216,9 @@ fn Print::page(
   }
   // Only here is it known what is asked of him.
   let me = self.me()
-  let whys = self.whys.map(w => "_me.\{w.name}")
   let lines = [
     "WITH \{[me, ..parts, "_hit AS (\n\{either(branches)}\n)"].join(",\n")}",
-    "SELECT \{["_me._admit", ..whys, ..cols].join(",\n       ")}",
+    "SELECT \{[..self.of_him(), ..cols].join(",\n       ")}",
     "  FROM _me LEFT JOIN \{top} t ON TRUE",
     "  LEFT JOIN \{self.from(query.entity)} r ON \{id_of("r")} = t.k\{sorts.length()}",
     ..s.joins.map(j => "  \{j.text}"),
@@ -216,10 +247,9 @@ fn Print::counted(
     "(SELECT COUNT(*) FROM (\n\{either(branches)}\n) t) AS _n",
   ]
   let me = self.me()
-  let whys = self.whys.map(w => "_me.\{w.name}")
   Some(
     self.statement(
-      "WITH \{me}\nSELECT \{["_me._admit", ..whys, ..cols].join(",\n       ")}\n  FROM _me",
+      "WITH \{me}\nSELECT \{[..self.of_him(), ..cols].join(",\n       ")}\n  FROM _me",
       kinds,
     ),
   )
@@ -231,7 +261,13 @@ fn Print::nobody(self : Print) -> Statement? raise @run.Stop {
   if self.by.layers.is_empty() {
     None
   } else {
-    Some(self.statement("WITH \{self.me()}\nSELECT _me._admit FROM _me", []))
+    let me = self.me()
+    Some(
+      self.statement(
+        "WITH \{me}\nSELECT \{self.of_him().join(", ")} FROM _me",
+        [],
+      ),
+    )
   }
 }
 
@@ -383,12 +419,8 @@ fn Print::named(
       }
       let host = { at: self.name("x"), entity: to, }
       let s = Scope::new(Nobody, host)
-      let binds = []
-      for id in ids {
-        binds.push(self.bind("id \{id}", Id(to), Text(id)))
-      }
       let conds = [
-        "\{id_of(host.at)} IN (\{binds.join(", ")})",
+        self.one_of(host, ids, "arg \{arg.name}"),
         self.any_lets_through(s.joins, under, host, loose=false),
       ]
       "(SELECT COUNT(*) \{from_where(self.from(to), host.at, s.joins, conds)}) = \{ids.length()}"
@@ -410,18 +442,19 @@ fn target(ty : @plan.TypePlan) -> String? {
 ///|
 /// The ids in an argument, each once.
 fn ids_given(value : @plan.Value) -> Array[String] {
-  let out = []
   match value {
-    Text(id) => out.push(id)
-    Many(all) =>
+    Text(id) => [id]
+    Many(all) => {
+      let ids : Map[String, Unit] = Map([])
       for one in all {
-        if one is Text(id) && !out.contains(id) {
-          out.push(id)
+        if one is Text(id) {
+          ids[id] = ()
         }
       }
-    _ => ()
+      ids.keys().collect()
+    }
+    _ => []
   }
-  out
 }
 
 ///|
