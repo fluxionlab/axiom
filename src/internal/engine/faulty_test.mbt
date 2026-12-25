@@ -141,6 +141,25 @@ impl @driver.TransactionConn for FaultyTx with fn rollback_to_savepoint(
 }
 
 ///|
+/// Large objects, kept in memory.
+priv struct Shelf(Map[String, Bytes])
+
+///|
+impl @run.BlobStore for Shelf with fn put(self, key, body) {
+  self.0[key] = body
+}
+
+///|
+impl @run.BlobStore for Shelf with fn get(self, key) {
+  self.0.get(key)
+}
+
+///|
+impl @run.BlobStore for Shelf with fn delete(self, key) {
+  self.0.remove(key)
+}
+
+///|
 /// The application over such a database, with the people of the example in it.
 async fn over(
   driver : Faulty,
@@ -154,9 +173,11 @@ async fn over(
     driver,
     program,
     clock~,
-    blobs=None,
+    blobs=Some(Shelf(Map([]))),
     settings=Map([]),
-    digest_keys=Map([]),
+    digest_keys=Map::from_iter(
+      program.digest_keys.iter().map(k => (k, b"the key \{k}")),
+    ),
     in_test=true,
   )
   let engine = @engine.Engine::open(

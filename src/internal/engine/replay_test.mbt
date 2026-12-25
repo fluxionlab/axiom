@@ -204,6 +204,11 @@ let slips_codes : @code.Codes = Map::from_array([
     Decide("PutDown"),
     @code.Code::Decide(async fn(port, told) {
       guard told["at"] is Int(at) else { fail("no moment") }
+      let code = if told["x"] == Int(5L) {
+        "no. \{port.random_code(length=8, among="abcdefgh")}"
+      } else {
+        port.random_code(length=8, among="abcdefgh")
+      }
       let due = match told["x"] {
         // From now, as far ahead as is said.
         Int(1L) => port.now() + a_day
@@ -224,11 +229,6 @@ let slips_codes : @code.Codes = Map::from_array([
           0L
         }
         _ => 0L
-      }
-      let code = if told["x"] == Int(5L) {
-        "no. \{port.random_code(length=8, among="abcdefgh")}"
-      } else {
-        port.random_code(length=8, among="abcdefgh")
       }
       let cells : @plan.Cells = Map::from_array([
         ("name", told["name"]),
@@ -336,6 +336,7 @@ async test "the same name with something else is refused" {
     for x in 0L..<=5L {
       ignore(@engine.dispatch(engine, putting("s\{x}", x, at~)))
     }
+    ignore(@engine.dispatch(engine, putting("s7", 1L, at~, extra=4L)))
     now += an_hour
     let differs = async fn(name, x, at, extra) {
       let how = ends(() => {
@@ -353,6 +354,8 @@ async test "the same name with something else is refused" {
     differs("s1", 2L, at, None)
     // Something that was not said the first time.
     differs("s1", 1L, at, Some(4L))
+    // Something that was, and is not now.
+    differs("s7", 1L, at, None)
     // A code within other words cannot be told from another word.
     differs("s5", 5L, at, None)
     // All the same, but at the moment that one was born it would not have been let in.
@@ -362,6 +365,6 @@ async test "the same name with something else is refused" {
       "too_early",
     )
     ignore(@engine.dispatch(engine, putting("s1", 1L, at~)))
-    assert_eq(count(engine, "Slip"), 6)
+    assert_eq(count(engine, "Slip"), 7)
   })
 }

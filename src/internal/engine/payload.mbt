@@ -318,3 +318,42 @@ async fn Work::blobs_hold(
     }
   }
 }
+
+///|
+/// An item that need not be given and is not is the same as one that is given as nothing, wherever
+/// it stands. Of one that says what a column is to become, not to speak of it is a thing of its own.
+fn filled(
+  items : Array[(String, @plan.TypePlan)],
+  cells : @plan.Cells,
+) -> @plan.Cells {
+  let out = cells.copy()
+  for item in items {
+    match out.get(item.0) {
+      Some(value) => out[item.0] = filled_value(item.1, value)
+      None => if may_miss(item.1) { out[item.0] = Null }
+    }
+  }
+  out
+}
+
+///|
+fn may_miss(ty : @plan.TypePlan) -> Bool {
+  match ty {
+    Opt(_) | Edit(_) => true
+    Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) => may_miss(ty)
+    _ => false
+  }
+}
+
+///|
+fn filled_value(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
+  match (ty, value) {
+    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+      filled_value(ty, value)
+    (Edit(ty), One({ "to": to, .. } as cells)) if cells.length() == 1 =>
+      One({ "to": filled_value(ty, to) })
+    (List(ty), Many(values)) => Many(values.map(v => filled_value(ty, v)))
+    (Record(items), One(cells)) => One(filled(items, cells))
+    _ => value
+  }
+}

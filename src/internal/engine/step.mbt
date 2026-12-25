@@ -137,6 +137,7 @@ async fn asked(
   guard env.program.ask(interaction) is Some(ask) else {
     raise @run.Stop::Broken("there is no interaction \{interaction}")
   }
+  let cells = filled(ask.items.map(i => (i.name, i.ty)), cells)
   let root = plan_of(run, Asked(interaction))
   let at = match received {
     None => run.memory.since
