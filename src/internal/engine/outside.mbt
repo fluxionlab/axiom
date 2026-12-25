@@ -106,7 +106,7 @@ fn answer_root(
     plan.starts.contains(state)
   let name = plan.name
   match (answer, waits) {
-    (Unknown, true) => (Unknown(name), [unknown_step(plan)])
+    (Unknown, true) => (Unknown(name), [plan.lost()])
     (Unknown, false) => (Nowhere(name), [])
     (Completed(_), true) => (Completed(name), plan.completed)
     (Failed(..), true) => (Failed(name), plan.failed)
@@ -140,29 +140,6 @@ fn answer_root(
           (LateFailed(name), steps)
         _ => (Nowhere(name), [])
       }
-  }
-}
-
-///|
-/// Nobody writes this rule: the row goes to the state the process names for it.
-fn unknown_step(plan : @plan.ProcessPlan) -> @plan.StepPlan {
-  {
-    name: "unknown",
-    entity: plan.entity,
-    host: At(OwnRow),
-    arms: [
-      {
-        if_: Always,
-        then: Apply([
-          Moves(column=plan.column, from=plan.starts, to=plan.unknown, or_refuse={
-            code: "not_waiting",
-            status: 409,
-          }),
-        ]),
-      },
-    ],
-    after_above: false,
-    counts_all: None,
   }
 }
 

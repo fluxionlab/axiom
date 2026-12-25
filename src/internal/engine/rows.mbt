@@ -2,9 +2,39 @@
 /// What a rule or the decision does to a row: which one it is, and at which node of the plan.
 priv struct Doing {
   rule : String
-  arm : Int32
-  /// The node of what caused it.
+  /// The node of what caused it, the place of the rule among those of that node, its branch, and the
+  /// effect. By all of them the plan knows it.
   node : Int32
+  step : Int32
+  branch : @plan.BranchPlan
+  effect : Int32
+}
+
+///|
+fn Doing::of(from : @plan.FromPlan) -> Doing {
+  {
+    rule: from.rule,
+    node: from.node,
+    step: from.step,
+    branch: from.branch,
+    effect: from.effect,
+  }
+}
+
+///|
+fn Doing::from(self : Doing) -> @plan.FromPlan {
+  {
+    node: self.node,
+    rule: self.rule,
+    step: self.step,
+    branch: self.branch,
+    effect: self.effect,
+  }
+}
+
+///|
+fn Doing::origin(self : Doing) -> @land.Origin {
+  { rule: self.rule, arm: if self.branch is Arm(i) { i } else { 0 }, }
 }
 
 ///|
@@ -14,18 +44,14 @@ fn Work::node(
   self : Work,
   doing : Doing,
   entity : String,
-  what : String,
-  is_it : (@plan.HappensPlan) -> Bool,
+  happens : @plan.HappensPlan,
 ) -> Int32 raise @run.Stop {
   if self.root.root is Seed {
     return 0
   }
-  guard self.root.child(doing.node, doing.rule, entity, is_it) is Some(n) else {
-    raise Broken(
-      "\{doing.rule}: the plan of what is held says nothing of \{what}",
-    )
+  self.root.child(doing.from(), entity, happens) catch {
+    Astray(why) => raise Broken(why)
   }
-  n
 }
 
 ///|
@@ -173,7 +199,7 @@ async fn Work::insert(
   id? : String,
 ) -> @plan.RowKey {
   let entity = self.entity(name)
-  let node = self.node(doing, name, "a \{name} being born", h => h is Born)
+  let node = self.node(doing, name, Born)
   // The locks come first: the number is counted, and the key looked for, under them.
   let key : @plan.RowKey = {
     entity: name,
@@ -182,7 +208,7 @@ async fn Work::insert(
       None => self.run.new_id()
     },
   }
-  let before = @land.Origin::{ rule: doing.rule, arm: doing.arm, }
+  let before = doing.origin()
   let cells = {
     self.hold_for(node, stand_of(key, self.told(entity, given)))
     self.row_of(entity, given, doing)
@@ -301,12 +327,7 @@ async fn Work::enters(
   cells : @plan.Cells,
   doing : Doing,
 ) -> Unit {
-  let node = self.node(
-    doing,
-    key.entity,
-    "a \{key.entity} coming into \{state}",
-    h => h is Enters(column=c, state=s) && c == column && s == state,
-  )
+  let node = self.node(doing, key.entity, Enters(column~, state~))
   self.entered.push({ row: key, column, state, rule: doing.rule, })
   self.ledger.entered_by[(key, column, state)] = doing.rule
   self.hold_for(node, stand_of(key, cells))
@@ -419,9 +440,7 @@ async fn Work::update(
   }
   guard !changed.is_empty() else { return }
   tails(entity, cells)
-  let node = self.node(doing, key.entity, "a \{key.entity} being changed", h => {
-    h is Changed(_)
-  })
+  let node = self.node(doing, key.entity, Changed([]))
   self.hold_for(node, {
     event: Kept(key, cells),
     was: Some(Kept(key, row.cells)),
@@ -431,7 +450,7 @@ async fn Work::update(
     cells,
     doing,
   )
-  let by = @land.Origin::{ rule: doing.rule, arm: doing.arm, }
+  let by = doing.origin()
   for column, value in changed {
     ledger.becomes(
       Cell(key, column),
@@ -480,9 +499,7 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
       "\{doing.rule}: a \{key.entity} was made by this very dispatch and is removed again",
     )
   }
-  let node = self.node(doing, key.entity, "a \{key.entity} being removed", h => {
-    h is Removed
-  })
+  let node = self.node(doing, key.entity, Removed)
   self.hold_for(node, stand_of(key, row.cells))
   // What it takes to come into a state is asked while the row and those of it are still there.
   for one in self.entered.copy() {
@@ -543,7 +560,7 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
     }
   }
   self.keys_written(entity, key, Some(last.cells), None)
-  let by = @land.Origin::{ rule: doing.rule, arm: doing.arm, }
+  let by = doing.origin()
   self.say_who(key, by)
   self.spread(key, Some(last.cells), None, by)
 }

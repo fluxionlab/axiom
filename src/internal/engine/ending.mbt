@@ -221,6 +221,7 @@ fn Work::told_of(self : Work, what : String) -> @code.Told {
 /// The records the application keeps of every dispatch that has written something.
 async fn Work::audits(self : Work, told : @code.Told) -> Unit {
   for entity in self.program().audits {
+    guard self.program().recorded(entity) is Some(from) else { continue }
     guard self.run.engine.codes.get(Audit(entity)) is Some(Audit(make)) else {
       raise @run.Stop::Broken("the record in \{entity} is missing")
     }
@@ -228,16 +229,12 @@ async fn Work::audits(self : Work, told : @code.Told) -> Unit {
       error => raise @run.Stop::from(error, at="the record in \{entity}")
     }
     for cells in rows {
-      ignore(self.insert(entity, cells, { rule: recorded, arm: 0, node: 0, }))
+      ignore(self.insert(entity, cells, Doing::of(from)))
     }
   }
   // Nothing hangs on them.
   self.queue.clear()
 }
-
-///|
-/// The name under which the plan has the records of every dispatch.
-let recorded : String = "record"
 
 ///|
 /// The timers of the rows it has changed that have nothing left to wait for: they forget for which

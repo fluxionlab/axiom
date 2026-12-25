@@ -379,11 +379,16 @@ async fn Work::decide(
       )
     }
     let (i, entity, id, cells) = left.remove(at)
+    guard ask.decided(entity) is Some(by) else {
+      raise @run.Stop::Broken(
+        "\{ask.name} has not said that it adds a \{entity}",
+      )
+    }
     self.ledger.nth = i
     let row = self.insert(
       entity,
       cells,
-      { rule: decided, arm: 0, node: 0, },
+      Doing::of(by),
       id?,
     )
     guard id is None || id == Some(row.id) else {
@@ -405,10 +410,6 @@ async fn Work::decide(
     }
   }
 }
-
-///|
-/// The name under which the plan has what a decision hands over.
-let decided : String = "decide"
 
 ///|
 /// Stands for the lines of the plan that hang on what a decision asks for, and on no node.

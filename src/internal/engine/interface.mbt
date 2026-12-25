@@ -142,7 +142,7 @@ pub async fn seed(
       work.insert(
         row.entity,
         cells,
-        { rule: "seed", arm: 0, node: 0, },
+        { rule: "seed", node: 0, step: 0, branch: Decided, effect: 0, },
         id=row.id,
       ),
     )

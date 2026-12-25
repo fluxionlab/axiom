@@ -18,7 +18,7 @@ fn Work::hosts(
   self : Work,
   step : @plan.StepPlan,
   stand : Stand,
-) -> (Array[Hosted], @plan.ThenPlan?) raise @eval.Short {
+) -> (Array[Hosted], (@plan.BranchPlan, @plan.ThenPlan)?) raise @eval.Short {
   let eyes = self.eyes(event=stand.event, was?=stand.was, hint=true)
   let entity = step.entity
   let row = (id : String) => Hosted::{
@@ -29,21 +29,21 @@ fn Work::hosts(
     if id is Text(id) && eyes.there({ entity, id, }) {
       ([row(id)], None)
     } else {
-      ([], Some(missing))
+      ([], Some((@plan.Missing, missing)))
     }
   }
   match step.host {
     At(ById(ast, missing~)) => by_id(@eval.value(ast, eyes), missing)
     At(ByMaybe(ast, none~, missing~)) =>
       match @eval.value(ast, eyes) {
-        Null => ([], Some(none))
+        Null => ([], Some((Nobody, none)))
         id => by_id(id, missing)
       }
     At(OwnRow) => ([row(stand.event.id())], None)
     At(ByKey(key~, cells, missing~)) =>
       match self.store.with_key(entity, key, self.cells(entity, cells, eyes)) {
         [id, ..] => ([row(id)], None)
-        [] => ([], Some(missing))
+        [] => ([], Some((Missing, missing)))
       }
     At(OrBorn(key~, cells, rest~)) => {
       let of = self.cells(entity, cells, eyes)
@@ -133,19 +133,21 @@ fn Work::foretell(
   stands : Array[Array[Stand]],
   node : Int32,
   step : @plan.StepPlan,
+  place : Int32,
   stand : Stand,
 ) -> Unit raise @eval.Short {
+  let from = step.from(node~, step=place, branch=Arm(0), effect=0)
   let (hosts, missing) = self.hosts(step, stand)
   let eyes = self.eyes(event=stand.event, was?=stand.was, hint=true)
-  if missing is Some(then) {
-    self.foretell_effects(stands, node, step.name, step.entity, then, eyes)
+  if missing is Some((branch, then)) {
+    self.foretell_effects(stands, { ..from, branch, }, step.entity, then, eyes)
   }
   for host in hosts {
     let eyes = on(eyes, host)
     if host.newborn && host.row is Given(entity, _, cells) {
-      self.foretell_birth(stands, node, step.name, entity, cells)
+      self.foretell_birth(stands, { ..from, branch: Newborn, }, entity, cells)
     }
-    for arm in step.arms {
+    for i, arm in step.arms {
       let holds = try {
         match arm.if_ {
           Always | Otherwise => Some(true)
@@ -158,8 +160,7 @@ fn Work::foretell(
       if !(holds is Some(false)) {
         self.foretell_effects(
           stands,
-          node,
-          step.name,
+          { ..from, branch: Arm(i), },
           step.entity,
           arm.then,
           eyes,
@@ -173,25 +174,34 @@ fn Work::foretell(
 }
 
 ///|
+/// Where the plan does not have it, whoever really does it is told so.
+fn Work::child(
+  self : Work,
+  from : @plan.FromPlan,
+  entity : String,
+  happens : @plan.HappensPlan,
+) -> Int32? {
+  Some(self.root.child(from, entity, happens)) catch {
+    _ => None
+  }
+}
+
+///|
 fn Work::foretell_birth(
   self : Work,
   stands : Array[Array[Stand]],
-  node : Int32,
-  rule : String,
+  from : @plan.FromPlan,
   entity : String,
   cells : @plan.Cells,
 ) -> Unit {
   let born = At::Given(entity, "", cells)
   let stand : Stand = { event: born, was: Some(born), }
-  if self.root.child(node, rule, entity, h => h is Born) is Some(n) {
+  if self.child(from, entity, Born) is Some(n) {
     stands[n].push(stand)
   }
   for column, value in cells {
     if value is Text(state) &&
-      self.root.child(node, rule, entity, h => {
-        h is Enters(column=c, state=s) && c == column && s == state
-      })
-      is Some(n) {
+      self.child(from, entity, Enters(column~, state~)) is Some(n) {
       stands[n].push(stand)
     }
   }
@@ -201,8 +211,7 @@ fn Work::foretell_birth(
 fn Work::foretell_effects(
   self : Work,
   stands : Array[Array[Stand]],
-  node : Int32,
-  rule : String,
+  from : @plan.FromPlan,
   entity : String,
   then : @plan.ThenPlan,
   eyes : Eyes,
@@ -210,7 +219,8 @@ fn Work::foretell_effects(
   guard then is Apply(effects) else { return }
   let patch : @plan.Cells = Map([])
   let moved = []
-  for effect in effects {
+  let mut removes = None
+  for i, effect in effects {
     match effect {
       Set(cell) =>
         for column, value in self.foretold_cells(entity, [cell], eyes) {
@@ -223,18 +233,18 @@ fn Work::foretell_effects(
         }
       Moves(column~, from=_, to~, or_refuse=_) => {
         patch[column] = Text(to)
-        moved.push((column, to))
+        moved.push((column, to, i))
       }
       Born(entity~, cells) =>
         self.foretell_birth(
           stands,
-          node,
-          rule,
+          { ..from, effect: i, },
           entity,
           // The row after the change is not known here: whatever goes by it is left out.
           self.foretold_cells(entity, cells, eyes),
         )
-      Remove | Rewrite(_) => ()
+      Remove => removes = Some(i)
+      Rewrite(_) => ()
     }
   }
   guard eyes.host is Some(Row(key)) && self.store.get(key) is Some(row) else {
@@ -247,21 +257,24 @@ fn Work::foretell_effects(
       cells[column] = value
     }
     let stand : Stand = { event: Kept(key, cells), was: Some(was), }
-    if self.root.child(node, rule, entity, h => h is Changed(_)) is Some(n) {
+    let effect = then.change().unwrap_or(0)
+    if self.child({ ..from, effect, }, entity, Changed([])) is Some(n) {
       stands[n].push(stand)
     }
     for one in moved {
-      if self.root.child(node, rule, entity, h => {
-          h is Enters(column=c, state=s) && c == one.0 && s == one.1
-        })
+      if self.child(
+          { ..from, effect: one.2, },
+          entity,
+          Enters(column=one.0, state=one.1),
+        )
         is Some(n) {
         // For the rules it causes, what it was is what it was when it had come into the state.
         stands[n].push({ event: stand.event, was: Some(stand.event), })
       }
     }
   }
-  if effects.iter().any(e => e is Remove) {
-    self.foretell_removal(stands, node, rule, key, row)
+  if removes is Some(effect) {
+    self.foretell_removal(stands, { ..from, effect, }, key, row)
   }
 }
 
@@ -269,12 +282,11 @@ fn Work::foretell_effects(
 fn Work::foretell_removal(
   self : Work,
   stands : Array[Array[Stand]],
-  node : Int32,
-  rule : String,
+  from : @plan.FromPlan,
   key : @plan.RowKey,
   row : @plan.Stored,
 ) -> Unit raise @eval.Short {
-  if self.root.child(node, rule, key.entity, h => h is Removed) is Some(n) {
+  if self.child(from, key.entity, Removed) is Some(n) {
     let at = At::Kept(key, row.cells)
     stands[n].push({ event: at, was: Some(at), })
   }
@@ -283,7 +295,7 @@ fn Work::foretell_removal(
     for id in self.store.children({ entity, column, of: key.id, }) {
       let key = @plan.RowKey::{ entity, id, }
       if self.store.get(key) is Some(row) {
-        self.foretell_removal(stands, node, rule, key, row)
+        self.foretell_removal(stands, from, key, row)
       }
     }
   }
@@ -323,22 +335,15 @@ fn Work::foreseen(self : Work, start : Stand) -> Array[Array[Stand]] {
   first.push(start)
   for n, node in self.root.nodes {
     // The parent stands before the child, so that all rows of this one are known by now.
-    let done : Array[String] = []
-    for child in self.root.nodes {
-      guard child.from is Some((parent, rule)) && parent == n else { continue }
-      guard !done.contains(rule) &&
-        self.run.engine.index.steps.get(rule) is Some(step) else {
-        continue
-      }
-      done.push(rule)
+    guard stands[n] is [_, ..] else { continue }
+    for i, step in self.program().caused_by(self.root.root, node) {
       for stand in stands[n].copy() {
         // What is missing is noted, and the whole is gone through again once it is there.
-        self.foretell(stands, n, step, stand) catch {
+        self.foretell(stands, n, step, i, stand) catch {
           _ => ()
         }
       }
     }
-    ignore(node)
   }
   stands
 }

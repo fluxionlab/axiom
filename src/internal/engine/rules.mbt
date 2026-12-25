@@ -17,7 +17,8 @@ fn Happened::cause(self : Happened) -> Cause {
 }
 
 ///|
-/// The rules this causes, each with the list it stands in and its place there.
+/// The rules this causes, each with the list it stands in and its place there. Their order is that
+/// of `Program::caused_by`, by which the plan counts them.
 fn Work::rules_of(
   self : Work,
   event : Happened,
@@ -77,9 +78,9 @@ async fn Work::follow(self : Work, from : Int32) -> Unit {
         ledger.not_yet = [..was, ..later]
       }
     }
-    for rule in rules {
+    for i, rule in rules {
       let (list, nth, step) = rule
-      self.step(step, list, nth, event)
+      self.step(step, i, list, nth, event)
     }
     ledger.not_yet = was
   }
@@ -118,6 +119,7 @@ fn Work::later_ones(
 async fn Work::step(
   self : Work,
   step : @plan.StepPlan,
+  place : Int32,
   list : Int32,
   nth : Int32,
   event : Happened,
@@ -133,7 +135,9 @@ async fn Work::step(
   // Which rows it is about may be told by what has been done since the locks were taken.
   self.hold_for(event.node, stand)
   let none = self.eyes(event=stand.event, was?=stand.was)
-  let doing : Doing = { rule: step.name, arm: 0, node: event.node, }
+  let doing = Doing::of(
+    step.from(node=event.node, step=place, branch=Arm(0), effect=0),
+  )
   let entity = step.entity
   let by_id = async fn(id : @plan.Value, missing : @plan.ThenPlan) {
     if id is Text(id) && self.ask(() => none.there({ entity, id, })) {
@@ -143,7 +147,7 @@ async fn Work::step(
         doing,
       )
     } else {
-      self.act(missing, none, doing, entity)
+      self.act(missing, none, { ..doing, branch: Missing, }, entity)
     }
   }
   match step.host {
@@ -151,7 +155,7 @@ async fn Work::step(
       by_id(self.ask(() => @eval.value(ast, none)), missing)
     At(ByMaybe(ast, none=nobody, missing~)) =>
       match self.ask(() => @eval.value(ast, none)) {
-        Null => self.act(nobody, none, doing, entity)
+        Null => self.act(nobody, none, { ..doing, branch: Nobody, }, entity)
         id => by_id(id, missing)
       }
     At(OwnRow) => {
@@ -179,7 +183,7 @@ async fn Work::step(
             on(none, { row: Row({ entity, id, }), newborn: false, }),
             doing,
           )
-        None => self.act(missing, none, doing, entity)
+        None => self.act(missing, none, { ..doing, branch: Missing, }, entity)
       }
     }
     At(OrBorn(key~, cells, rest~)) => {
@@ -200,7 +204,7 @@ async fn Work::step(
           for column, value in rest {
             of[column] = value
           }
-          let row = self.insert(entity, of, doing)
+          let row = self.insert(entity, of, { ..doing, branch: Newborn, })
           turn.first = ledger.nth
           turn.born = Some(row)
           self.account()
@@ -514,7 +518,7 @@ async fn Work::choose(
     ledger.looked(places, refuses, "arm \{i + 1} of \{step.name}")
     ledger.sees_all = all
     if yes {
-      self.act(arm.then, eyes, { ..doing, arm: i, }, step.entity)
+      self.act(arm.then, eyes, { ..doing, branch: Arm(i), }, step.entity)
       return
     }
   }
@@ -602,8 +606,8 @@ async fn Work::act(
   let hows : Map[String, Wrote] = Map([])
   let moved = []
   let births = []
-  let mut removes = false
-  for effect in effects {
+  let mut removes = None
+  for n, effect in effects {
     match effect {
       Set(cell) => {
         let key = own()
@@ -649,7 +653,7 @@ async fn Work::act(
         }
         patch[column] = Text(to)
         hows[column] = Moved(Text(to))
-        moved.push((column, to))
+        moved.push((column, to, n))
       }
       Rewrite(columns) =>
         for column, value in self.version_of(own(), columns, doing) {
@@ -660,6 +664,7 @@ async fn Work::act(
         let after = cells.iter().any(c => says_after(c.value))
         births.push(
           (
+            n,
             born,
             cells,
             if after {
@@ -672,25 +677,26 @@ async fn Work::act(
       }
       Remove => {
         ignore(own())
-        removes = true
+        removes = Some(n)
       }
     }
   }
-  let before = if births.iter().any(b => b.2 is None) {
+  let before = if births.iter().any(b => b.3 is None) {
     Some(self.store.now.copy())
   } else {
     None
   }
   if host is Some(key) && !patch.is_empty() {
-    self.update(key, patch, hows, doing)
+    let effect = then.change().unwrap_or(0)
+    self.update(key, patch, hows, { ..doing, effect, })
     for one in moved {
       ledger.nth += 1
       let cells = self.cells_now(key)
-      self.enters(key, one.0, one.1, cells, doing)
+      self.enters(key, one.0, one.1, cells, { ..doing, effect: one.2, })
     }
   }
   for birth in births {
-    let (born, cells, values) = birth
+    let (effect, born, cells, values) = birth
     let values = match values {
       Some(values) => values
       None => {
@@ -698,10 +704,10 @@ async fn Work::act(
         self.ask(() => self.cells(born, cells, eyes))
       }
     }
-    ignore(self.insert(born, values, doing))
+    ignore(self.insert(born, values, { ..doing, effect, }))
   }
-  if removes {
-    self.remove(own(), doing)
+  if removes is Some(effect) {
+    self.remove(own(), { ..doing, effect, })
   }
   self.account()
 }
