@@ -1616,8 +1616,15 @@ async fn cleanup_single_task_table_in_tx(
     }
     match on_tasks_deleted {
       Some(cb) => {
+        let storage = controller.storage(@kernel.Cap::mint())
+        let reads = @runtime.HandlerReads::within(
+          @kernel.Cap::mint(),
+          storage,
+          tx,
+        )
         let hook_ctx : AsyncCleanupHookContext = {
-          storage: controller.storage(@kernel.Cap::mint()),
+          reads,
+          storage,
           tx,
           isolation,
           attempt,
@@ -1626,7 +1633,11 @@ async fn cleanup_single_task_table_in_tx(
           deleted_tasks,
         }
         cb(hook_ctx) catch {
-          err => raise lift_async_callback_error(computation, err)
+          err =>
+            raise reads.redact(
+              @kernel.Cap::mint(),
+              lift_async_callback_error(computation, err),
+            )
         }
       }
       None => ()

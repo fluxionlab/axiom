@@ -352,15 +352,7 @@ fn ComputationContext::has_read(
   record_name : String,
   records : Array[@storage.Record],
 ) -> Array[@storage.Record] {
-  for record in records {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map(@kernel.Cap::mint()),
-      record_name,
-      record,
-      self.read_secrets,
-    )
-  }
+  note_rows_read(self.storage, record_name, records, self.read_secrets)
   records
 }
 
@@ -1709,6 +1701,16 @@ pub async fn ComputationContext::aggregate(
   })
   self.has_grouped(entity_name, request, rows)
   rows
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn ComputationContext::read_external_blob(
+  self : ComputationContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  read_noted_blob(self.storage, descriptor, self.read_secrets)
 }
 
 ///|

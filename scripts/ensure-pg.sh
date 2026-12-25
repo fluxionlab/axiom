@@ -40,7 +40,24 @@ needs_pgvector_upgrade() {
   return 0
 }
 
+# On a busy machine a test may compute for more than a minute without yielding, while a connection of
+# its is logging in: at the default of 60 seconds the server closes that connection.
+AUTH_TIMEOUT_SECONDS=600
+
+# For a container that was made without the setting. Only the dedicated test instance is changed.
+allow_slow_logins() {
+  if [[ "$PG_HOST" != "127.0.0.1" || "$PG_PORT" != "55439" ]]; then
+    return 0
+  fi
+  local sql=(env "PGPASSWORD=$PG_PASSWORD" psql -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -qtA)
+  if [[ "$("${sql[@]}" -c "SELECT setting FROM pg_settings WHERE name = 'authentication_timeout'")" == "$AUTH_TIMEOUT_SECONDS" ]]; then
+    return 0
+  fi
+  "${sql[@]}" -c "ALTER SYSTEM SET authentication_timeout = $AUTH_TIMEOUT_SECONDS" -c "SELECT pg_reload_conf()" >/dev/null
+}
+
 if is_ready && ! needs_pgvector_upgrade; then
+  allow_slow_logins
   exit 0
 fi
 
@@ -49,6 +66,7 @@ LOCK_DIR="/tmp/${CONTAINER_NAME}.lock"
 WAIT_LOCK=0
 while ! mkdir "$LOCK_DIR" 2>/dev/null; do
   if is_ready && ! needs_pgvector_upgrade; then
+    allow_slow_logins
     exit 0
   fi
   sleep 0.5
@@ -60,6 +78,7 @@ done
 trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
 if is_ready && ! needs_pgvector_upgrade; then
+  allow_slow_logins
   exit 0
 fi
 
@@ -87,6 +106,7 @@ start_fresh_container() {
     -e "POSTGRES_DB=${PG_DB}" \
     "$PG_IMAGE" \
     -c max_connections=200 \
+    -c "authentication_timeout=$AUTH_TIMEOUT_SECONDS" \
     -c fsync=off \
     -c synchronous_commit=off \
     -c full_page_writes=off >/dev/null
@@ -106,6 +126,7 @@ fi
 
 for _ in $(seq 1 60); do
   if is_ready && ! needs_pgvector_upgrade; then
+    allow_slow_logins
     exit 0
   fi
   sleep 0.5

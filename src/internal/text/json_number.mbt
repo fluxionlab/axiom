@@ -74,7 +74,7 @@ fn written_exponent(text : StringView) -> Int64? {
 ///|
 /// `split_written_number` with no zero at either end of the digits: two texts of one number have
 /// the same.
-fn number_of_text(text : String) -> (Bool, String, Int64)? {
+pub fn number_of_text(text : String) -> (Bool, String, Int64)? {
   guard split_written_number(text) is Some((negative, digits, shift)) else {
     return None
   }

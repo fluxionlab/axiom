@@ -1661,8 +1661,7 @@ fn gen_v2_pick_config(
     promo,
     takeover,
     remove_legacy_global: rng.chance(1, 2),
-    // Not in batches: the process takes the fence over, which may be null from then on.
-    add_outbox_and_trigger: rng.chance(1, 2) && !inject_batch_fault,
+    add_outbox_and_trigger: rng.chance(1, 2),
     add_extremum_ops: bad_truth == GenV2BadTruth::MissingManagedIndex ||
     rng.chance(3, 4),
     add_partial_index: bad_truth == GenV2BadTruth::MissingManagedIndex ||
@@ -1731,9 +1730,11 @@ fn gen_v2_build_schema(
     @core.Property::int("manual_cnt", nullable=false),
     @core.Property::string("manual_profile_tag", nullable=true),
     @core.Property::timestamp("due_at", nullable=true),
+    // The process takes it over, and it may be null from then on. Where the migration is to go in
+    // batches it may be from the beginning: to let a column be null takes the one transaction.
     @core.Property::int(
       "trig_fence",
-      nullable=false,
+      nullable=cfg.inject_batch_fault,
       default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ]
@@ -2740,7 +2741,9 @@ async fn run_v2_modular_generative_fuzz_seed(
   // ---- Oracle 1: White-box MigrationExecutionStats ----
   match final_plan {
     Some(p) => {
-      let atomic_coupled = cfg.add_outbox_and_trigger ||
+      let atomic_coupled = (
+          cfg.add_outbox_and_trigger && !cfg.inject_batch_fault
+        ) ||
         gen_v2_one_transaction(cfg.promo, cfg.takeover)
       if p.execution_stats.used_batched_short_tx != !atomic_coupled {
         fail(

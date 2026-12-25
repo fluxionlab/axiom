@@ -590,70 +590,8 @@ fn resolve_extremum_target_meta(
         Some(s) => {
           for d in s.dictionaries {
             if d.name == name {
-              let kind : @storage.ColumnLogicalKind = match d.scalar_type {
-                @core.ScalarType::String | @core.ScalarType::Id =>
-                  @storage.ColumnLogicalKind::Text
-                @core.ScalarType::Int | @core.ScalarType::Timestamp =>
-                  @storage.ColumnLogicalKind::Int
-                @core.ScalarType::Float => @storage.ColumnLogicalKind::Float
-                @core.ScalarType::Decimal(precision~, scale~) =>
-                  @storage.ColumnLogicalKind::Decimal(precision~, scale~)
-                @core.ScalarType::Boolean => @storage.ColumnLogicalKind::Bool
-                @core.ScalarType::Json => @storage.ColumnLogicalKind::Json
-                @core.ScalarType::Bytes => @storage.ColumnLogicalKind::Bytes
-              }
-              let def_val : @driver.SqlValue = match d.default_value {
-                Some(@core.DefaultValueSpec::Literal(literal)) => {
-                  let j = literal.to_json()
-                  match (j, kind) {
-                    (Null, _) => @driver.SqlValue::Null
-                    (True, _) => @driver.SqlValue::Bool(true)
-                    (False, _) => @driver.SqlValue::Bool(false)
-                    (
-                      String(str),
-                      @storage.ColumnLogicalKind::Decimal(scale~, ..),
-                    ) => {
-                      let parsed = @core.DecimalValue::from_string(str) catch {
-                        _ => return (@driver.SqlValue::Text(str), Some(kind))
-                      }
-                      let rescaled = parsed.normalize().rescale(scale) catch {
-                          _ => parsed
-                        }
-                      @driver.SqlValue::Decimal(rescaled)
-                    }
-                    (String(str), _) => @driver.SqlValue::Text(str)
-                    // `Schema::compile` refuses a number that is no `Int64`.
-                    (Number(n, repr~), @storage.ColumnLogicalKind::Int) =>
-                      @exact_int.value_from_json_number(n, repr)
-                    (
-                      Number(n, repr~),
-                      @storage.ColumnLogicalKind::Decimal(scale~, ..),
-                    ) => {
-                      guard json_to_decimal_opt(j) is Some(parsed) else {
-                        return (
-                          @driver.SqlValue::Text(@text.number_text(n, repr)),
-                          Some(kind),
-                        )
-                      }
-                      let rescaled = parsed.normalize().rescale(scale) catch {
-                          _ => parsed
-                        }
-                      @driver.SqlValue::Decimal(rescaled)
-                    }
-                    (Number(n, repr~), @storage.ColumnLogicalKind::Text) =>
-                      @driver.SqlValue::Text(
-                        @exact_int.text_from_json_number(n, repr),
-                      )
-                    (Number(_), @storage.ColumnLogicalKind::Json) =>
-                      @driver.SqlValue::Text(@text.json_text(j))
-                    (Number(n, ..), _) =>
-                      @driver.SqlValue::Float(sanitize_double(n))
-                    _ => @driver.SqlValue::Text(@text.json_text(j))
-                  }
-                }
-                _ => @driver.SqlValue::Null
-              }
-              return (def_val, Some(kind))
+              let (default_value, kind) = @storage.dictionary_default(d)
+              return (default_value.unwrap_or(Null), Some(kind))
             }
           }
           (@driver.SqlValue::Null, None)

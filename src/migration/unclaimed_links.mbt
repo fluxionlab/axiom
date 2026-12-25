@@ -157,14 +157,17 @@ fn RelationManifest::same_links(
   self : RelationManifest,
   other : RelationManifest,
 ) -> Bool {
-  {
+  let renamed = {
     ..self,
     name: other.name,
     source_property: other.source_property,
     target_property: other.target_property,
     layout_json: other.layout_json,
-  } ==
-  other
+  }
+  is_same_json(
+    Some(relation_manifest_to_json(renamed)),
+    Some(relation_manifest_to_json(other)),
+  )
 }
 
 ///|

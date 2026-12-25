@@ -15,6 +15,8 @@ pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, S
 
 pub fn canonical_json_stringify(@json.Json) -> String
 
+pub fn dictionary_manifest_to_json(DictionaryManifest) -> @json.Json
+
 pub fn encode_bool_exp(@core.BoolExp) -> @json.Json
 
 pub fn encode_conditions(@core.Conditions) -> @json.Json
@@ -27,6 +29,8 @@ pub fn flat_where_deep(@json.Json) -> @json.Json
 
 pub fn is_nested_too_deep(@json.Json) -> Bool
 
+pub fn is_same_json(@json.Json?, @json.Json?) -> Bool
+
 pub fn[T] join_in_shape(ArrayView[T], String, (T, T) -> T) -> T?
 
 pub fn managed_constraint_kind_str(@storage.ManagedConstraintKind) -> String
@@ -36,6 +40,10 @@ pub let migration_manifest_generator_version : String
 pub fn opt_json_to_json(@json.Json?) -> @json.Json
 
 pub fn opt_string_to_json(String?) -> @json.Json
+
+pub fn property_manifest_to_json(PropertyManifest) -> @json.Json
+
+pub fn relation_manifest_to_json(RelationManifest) -> @json.Json
 
 pub fn sha256_canonical_json(@json.Json) -> String
 

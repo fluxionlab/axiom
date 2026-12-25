@@ -147,7 +147,8 @@ pub struct BusinessTransactionScope {
   priv max_retries : Int32
   priv retry_backoff_ms : Array[Int32]
   priv deferred : Array[DeferredPostCommitItem]
-  priv deferred_telemetry : Array[TelemetryEvent]
+  /// Each with the item of `deferred` it is of. A read has none.
+  priv deferred_telemetry : Array[(TelemetryEvent, Int32?)]
   priv audit_entries : Array[DeferredAuditInteraction]
   priv audit_events : Array[@storage.RecordMutationEvent]
   /// The secret values registered in this transaction: those in the rows the scope's own reads
@@ -567,17 +568,22 @@ pub async fn BusinessTransactionScope::dispatch(
               plan_opt,
               ctx.payload,
             )
-            self.deferred_telemetry.push({
-              interaction_name,
-              is_event_source: false,
-              event_id: ro_res.event_id,
-              user_id: ctx.user_id,
-              payload_json,
-              read_only: true,
-              result_count: ro_res.data.length(),
-              mutation_count: 0,
-              occurred_at_ms: now_ms,
-            })
+            self.deferred_telemetry.push(
+              (
+                {
+                  interaction_name,
+                  is_event_source: false,
+                  event_id: ro_res.event_id,
+                  user_id: ctx.user_id,
+                  payload_json,
+                  read_only: true,
+                  result_count: ro_res.data.length(),
+                  mutation_count: 0,
+                  occurred_at_ms: now_ms,
+                },
+                None,
+              ),
+            )
           }
           return ro_res
         } catch {
@@ -738,17 +744,22 @@ pub async fn BusinessTransactionScope::dispatch(
               ctx.payload,
             )
         }
-        self.deferred_telemetry.push({
-          interaction_name,
-          is_event_source: false,
-          event_id: final_ev_id,
-          user_id: ctx.user_id,
-          payload_json,
-          read_only: false,
-          result_count: final_data.length(),
-          mutation_count: events.length(),
-          occurred_at_ms: now_ms,
-        })
+        self.deferred_telemetry.push(
+          (
+            {
+              interaction_name,
+              is_event_source: false,
+              event_id: final_ev_id,
+              user_id: ctx.user_id,
+              payload_json,
+              read_only: false,
+              result_count: final_data.length(),
+              mutation_count: events.length(),
+              occurred_at_ms: now_ms,
+            },
+            Some(self.deferred.length()),
+          ),
+        )
       }
       self.deferred.push({
         interaction_name,
@@ -1077,17 +1088,24 @@ pub async fn BusinessTransactionScope::find_page(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    for rec in page_res.items {
-      append_record_secret_values(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map(@kernel.Cap::mint()),
-        entity_name,
-        rec,
-        self.known_secret_values,
-      )
-    }
+    note_rows_read(
+      self.controller.storage,
+      entity_name,
+      page_res.items,
+      self.known_secret_values,
+    )
     page_res
   })
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn BusinessTransactionScope::read_external_blob(
+  self : BusinessTransactionScope,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  read_noted_blob(self.controller.storage, descriptor, self.known_secret_values)
 }
 
 ///|
@@ -1278,7 +1296,7 @@ pub async fn[T] Controller::run_in_business_transaction(
   committed.then(async fn(value) noraise {
     let (deferred_items, deferred_telemetry, known_secret_values) : (
       Array[DeferredPostCommitItem],
-      Array[TelemetryEvent],
+      Array[(TelemetryEvent, Int32?)],
       @secret_values.SecretValues,
     ) = match scope_opt {
       Some(bt) => {
@@ -1296,9 +1314,9 @@ pub async fn[T] Controller::run_in_business_transaction(
     }
 
     let asked : Map[String, Bool] = Map([])
-    let blob_failures : Array[Array[PostCommitPhaseFailure]] = []
+    let earlier_failures : Array[Array[PostCommitPhaseFailure]] = []
     for item in deferred_items {
-      blob_failures.push(
+      earlier_failures.push(
         self.delete_blobs_of_committed(
           item.blobs_to_delete,
           asked~,
@@ -1307,8 +1325,13 @@ pub async fn[T] Controller::run_in_business_transaction(
       )
     }
 
-    for tel_ev in deferred_telemetry {
-      self.emit_telemetry_best_effort(tel_ev)
+    for sent in deferred_telemetry {
+      let (event, item) = sent
+      let failures = self.emit_telemetry_best_effort(event, known_secret_values)
+      // The result has nothing of a read.
+      if item is Some(item) {
+        earlier_failures[item].append(failures)
+      }
     }
 
     let finalized_results : Array[DispatchResult] = []
@@ -1319,7 +1342,7 @@ pub async fn[T] Controller::run_in_business_transaction(
         item.event_id,
         item.events,
         item.after_dispatch_context,
-        earlier_failures=blob_failures[i],
+        earlier_failures=earlier_failures[i],
         secret_keys=item.secret_keys,
         secret_values=known_secret_values,
       )

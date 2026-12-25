@@ -2698,7 +2698,7 @@ fn build_storage_manifest(
 }
 
 ///|
-fn property_manifest_to_json(p : PropertyManifest) -> Json {
+pub fn property_manifest_to_json(p : PropertyManifest) -> Json {
   let obj : Map[String, Json] = Map([])
   obj.set("name", Json::string(p.name))
   obj.set("kind_tag", Json::string(p.kind_tag))
@@ -2741,7 +2741,7 @@ fn entity_manifest_to_json(e : EntityManifest) -> Json {
 }
 
 ///|
-fn relation_manifest_to_json(r : RelationManifest) -> Json {
+pub fn relation_manifest_to_json(r : RelationManifest) -> Json {
   let obj : Map[String, Json] = Map([])
   obj.set("name", Json::string(r.name))
   obj.set("source", Json::string(r.source))
@@ -2765,7 +2765,7 @@ fn relation_manifest_to_json(r : RelationManifest) -> Json {
 }
 
 ///|
-fn dictionary_manifest_to_json(d : DictionaryManifest) -> Json {
+pub fn dictionary_manifest_to_json(d : DictionaryManifest) -> Json {
   let obj : Map[String, Json] = Map([])
   obj.set("name", Json::string(d.name))
   obj.set("scalar_type", Json::string(d.scalar_type))

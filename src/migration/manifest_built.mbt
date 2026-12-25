@@ -29,13 +29,17 @@ pub using @manifest {
 ///|
 using @manifest {
   canonical_json_stringify,
+  dictionary_manifest_to_json,
   flat_parts,
   flat_where_deep,
   is_nested_too_deep,
+  is_same_json,
   managed_constraint_kind_str,
   migration_manifest_generator_version,
   opt_json_to_json,
   opt_string_to_json,
+  property_manifest_to_json,
+  relation_manifest_to_json,
   sha256_canonical_json,
   sorted_strings,
   storage_manifest_to_json,

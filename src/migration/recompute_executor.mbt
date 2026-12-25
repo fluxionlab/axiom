@@ -2152,7 +2152,7 @@ fn entities_of_new_identity(
   let out : Map[String, Bool] = Map([])
   for e in next.entities {
     if e.identity_json is Some(_) &&
-      earlier.get(e.name).unwrap_or(None) != e.identity_json {
+      !is_same_json(earlier.get(e.name).unwrap_or(None), e.identity_json) {
       out.set(table_map.resolve_base_entity_name(e.name), true)
     }
   }

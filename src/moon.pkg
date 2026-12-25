@@ -22,6 +22,7 @@ import {
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/computations",
   "fluxionlab/axiom/internal/test_support",
+  "moonbitlang/core/encoding/utf8",
 } for "test"
 
 supported_targets = "native+js"
