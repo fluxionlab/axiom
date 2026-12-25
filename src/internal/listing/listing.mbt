@@ -6,10 +6,10 @@ let how_to_read : Array[(Array[String], String)] = [
     "personal .. of somebody: his personal data, cleared when he is erased.",
   ),
   (
-    ["on_record"],
+    ["on_record", "ON RECORD"],
     "personal, on_record: personal data too, erased with him in the same way; besides, every time somebody else sees it, that is put on record, and his own seeing it is not.",
   ),
-  (["secret"], "secret: handed to its owner only."),
+  (["secret", "SECRET"], "secret: handed to its owner only."),
   (
     ["shared with"],
     "shared with somebody: he may see it too, and that is not put on record; erasing him does not clear it.",
@@ -19,11 +19,11 @@ let how_to_read : Array[(Array[String], String)] = [
     "not personal: the author says that it is not personal data, with the reason in brackets.",
   ),
   (
-    ["== erased on"],
+    ["erased on"],
     "erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.",
   ),
   (
-    ["   ["],
+    ["   [", "    [", "  ["],
     "What stands in square brackets is a remark of the kernel, not of the author: not always an error, but somebody should look at each one.",
   ),
 ]

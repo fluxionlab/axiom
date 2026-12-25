@@ -174,7 +174,7 @@ let own : Array[Example] = [
     "C2 X.ID: every row has an id already: give the column another name",
   ]),
   refused("named_badly", "a name with a dot", only(c => c.col("a.b", @m.int)), [
-    "C2 X.a.b: will not do as a name: letters, digits and _ only, a letter first, at most 63 of them",
+    "C2 X.a.b: will not do as a name: letters, digits and _ only, a letter first",
   ]),
   refused(
     "column_twice",
@@ -206,6 +206,86 @@ let own : Array[Example] = [
     [
       "C2 X.price: decimal(20, 2) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
     ],
+  ),
+  refused(
+    "named_by_digit",
+    "a name that begins with a digit",
+    only(c => c.col("2nd", @m.int)),
+    [
+      "C2 X.2nd: will not do as a name: letters, digits and _ only, a letter first",
+    ],
+  ),
+  refused(
+    "named_at_length",
+    "a name of 64 letters",
+    only(c => {
+      c.col(
+        "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", @m.int,
+      )
+    }),
+    [
+      "C2 X.nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn: the name is longer than 63 characters",
+    ],
+  ),
+  refused(
+    "edit_in_column",
+    "a change kept in a column",
+    only(c => c.col("n", @m.edit(@m.int))),
+    [
+      "C2 X.n: edit(..) is what a payload says of a column: a column holds the value itself",
+    ],
+  ),
+  refused(
+    "empty_text",
+    "a text of no characters",
+    only(c => {
+      c.col("code", @m.not_personal(@m.text(least=0, most=0), why="a code"))
+    }),
+    ["C2 X.code: no text has at least 0 and at most 0 characters"],
+  ),
+  refused(
+    "less_than_no_text",
+    "fewer than no characters",
+    only(c => {
+      c.col("code", @m.not_personal(@m.text(least=-1, most=2), why="a code"))
+    }),
+    ["C2 X.code: no text has at least -1 and at most 2 characters"],
+  ),
+  refused(
+    "digits_after_the_point",
+    "more digits after the point than in all",
+    only(c => c.col("price", @m.list(@m.decimal(2, 3)))),
+    [
+      "C2 X.price: decimal(2, 3) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
+    ],
+  ),
+  refused(
+    "less_than_no_digits",
+    "fewer than no digits after the point",
+    only(c => c.col("price", @m.decimal(2, -1))),
+    [
+      "C2 X.price: decimal(2, -1) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
+    ],
+  ),
+  refused(
+    "no_digits",
+    "no digits",
+    only(c => c.col("price", @m.decimal(0, 0))),
+    [
+      "C2 X.price: decimal(0, 0) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
+    ],
+  ),
+  refused(
+    "no_vector",
+    "a vector without a dimension",
+    only(c => c.col("near", @m.vector(0))),
+    ["C2 X.near: a vector of 0 numbers"],
+  ),
+  refused(
+    "no_choice",
+    "a choice of nothing",
+    only(c => c.col("kind", @m.one_of(([] : Array[Loose])))),
+    ["C2 X.kind: one of nothing"],
   ),
   refused(
     "same_choice",

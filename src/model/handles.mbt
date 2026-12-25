@@ -6,8 +6,15 @@ pub struct Expr[H, V, T] {
 }
 
 ///|
-/// `V` where nothing caused the condition: a limit, a named condition, when a caller still counts.
+/// `V` where nothing caused the condition: a limit, and when a caller still counts.
 pub struct Plain {
+  priv unit : Unit
+}
+
+///|
+/// `V` inside a condition with a name. No other handle has it, so neither the caller nor a row of
+/// another declaration can be brought in.
+pub struct Named {
   priv unit : Unit
 }
 
@@ -169,7 +176,7 @@ pub struct Condition[E] {
 pub fn[E] condition(
   name : String,
   of~ : Entity[E],
-  when : (Host[E, Plain]) -> Expr[E, Plain, Bool],
+  when : (Host[E, Named]) -> Expr[E, Named, Bool],
 ) -> Condition[E] {
   { name, of: of.name.raw, body: when({ unit: (), }).ast, }
 }

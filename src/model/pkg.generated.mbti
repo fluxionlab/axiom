@@ -17,7 +17,7 @@ pub let bool : Type[Bool]
 
 pub fn[H, V, T] choose(Expr[H, V, Bool], Expr[H, V, T], Expr[H, V, T]) -> Expr[H, V, T]
 
-pub fn[E] condition(String, of~ : Entity[E], (Host[E, Plain]) -> Expr[E, Plain, Bool]) -> Condition[E]
+pub fn[E] condition(String, of~ : Entity[E], (Host[E, Named]) -> Expr[E, Named, Bool]) -> Condition[E]
 
 pub fn days(Int64) -> Span
 
@@ -293,6 +293,10 @@ pub impl Settable for Mutable
 pub impl Stored for Mutable
 
 pub struct Name[E] {
+  // private fields
+}
+
+pub struct Named {
   // private fields
 }
 

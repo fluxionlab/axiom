@@ -172,3 +172,19 @@ pub fn TypePlan::targets(self : TypePlan) -> Array[String] {
     _ => []
   }
 }
+
+///|
+/// Visits it and every type in it.
+pub fn TypePlan::walk(self : TypePlan, visit : (TypePlan) -> Unit) -> Unit {
+  visit(self)
+  match self {
+    List(t)
+    | Opt(t)
+    | Edit(t)
+    | Secret(t)
+    | Personal(t, _)
+    | NotPersonal(t, _) => t.walk(visit)
+    Record(cells) => cells.each(c => c.1.walk(visit))
+    _ => ()
+  }
+}

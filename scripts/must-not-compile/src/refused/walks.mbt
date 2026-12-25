@@ -40,6 +40,14 @@ pub fn walks(
 }
 
 ///|
+/// A condition with a name is about a row and those it refers to, never about who is calling.
+pub fn conditions(me : @m.Me[@m.Plain, User], h : @m.Host[Shop, @m.Plain]) -> Unit {
+  let s = shop.f
+  ignore(@m.condition("a", of=shop, x => x[s.owner].equals(me.id()))) //! 4014
+  ignore(@m.condition("b", of=shop, _ => h[s.open])) //! 4014
+}
+
+///|
 /// Columns with a mark that does not let them be walked, asked or written once.
 pub struct Odd {
   shop : @m.Field[Order, @m.Id[Shop], @m.Derived]

@@ -609,8 +609,15 @@ let ported : Array[Example] = [
 ///|
 test "the listing of what the examples stand next to" {
   inspect(
-    without_help(@app.listing([bookings])),
+    @app.listing([bookings]),
     content=(
+      #|== how to read this
+      #|personal .. of somebody: his personal data, cleared when he is erased.
+      #|personal, on_record: personal data too, erased with him in the same way; besides, every time somebody else sees it, that is put on record, and his own seeing it is not.
+      #|secret: handed to its owner only.
+      #|not personal: the author says that it is not personal data, with the reason in brackets.
+      #|erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.
+      #|What stands in square brackets is a remark of the kernel, not of the author: not always an error, but somebody should look at each one.
       #|== columns
       #|Appeal.by id -> User, stamped: who is calling
       #|Appeal.text text(0..200) not personal (the words stay when their author leaves)

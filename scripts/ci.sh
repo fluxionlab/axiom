@@ -66,6 +66,7 @@ else
   fi
 fi
 bash scripts/must-not-compile.sh
+python3 scripts/every-bound-is-needed.py
 
 # macOS keeps a state for each TCP connection, for some 90 s after it is closed, and at most 10000 of
 # them; beyond that a new connection times out. The whole suite opens more than fit. So it runs in

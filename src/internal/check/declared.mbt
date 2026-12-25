@@ -78,27 +78,41 @@ let declared : Array[Rule] = [
     },
   },
   {
-    id: "C2.name",
+    id: "C2.column_id",
     code: "C2",
-    run: w => {
-      let out = []
-      for e in w.entities {
-        if !is_name(e.name) {
-          out.push((e.name, bad_name))
-        }
-        for c in e.columns {
-          let at = "\{e.name}.\{c.name}"
-          if c.name.to_lower() == "id" {
-            out.push(
-              (at, "every row has an id already: give the column another name"),
-            )
-          } else if !is_name(c.name) {
-            out.push((at, bad_name))
-          }
-        }
+    run: columns((_, _, c) => {
+      if c.name.to_lower() == "id" {
+        ["every row has an id already: give the column another name"]
+      } else {
+        []
       }
-      out
-    },
+    }),
+  },
+  {
+    id: "C2.name_letters",
+    code: "C2",
+    run: names(name => {
+      if name.iter().next() is Some('a'..<='z' | 'A'..<='Z') &&
+        name.iter().all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_')) {
+        None
+      } else {
+        Some(
+          "will not do as a name: letters, digits and _ only, a letter first",
+        )
+      }
+    }),
+  },
+  {
+    // PostgreSQL cuts a longer one off without a word.
+    id: "C2.name_length",
+    code: "C2",
+    run: names(name => {
+      if name.length() > 63 {
+        Some("the name is longer than 63 characters")
+      } else {
+        None
+      }
+    }),
   },
   {
     id: "C2.column_twice",
@@ -125,14 +139,68 @@ let declared : Array[Rule] = [
     }),
   },
   {
-    id: "C2.no_value",
+    id: "C2.edit_in_column",
     code: "C2",
-    run: columns((_, _, c) => {
-      // The states of a column are told by C1.
-      if c.how is State(_) {
-        []
+    run: inside(t => {
+      if t is Edit(_) {
+        Some(
+          "edit(..) is what a payload says of a column: a column holds the value itself",
+        )
       } else {
-        nothing_fits(c.ty)
+        None
+      }
+    }),
+  },
+  {
+    id: "C2.no_text",
+    code: "C2",
+    run: inside(t => {
+      if t is Text(least, most) && (least < 0 || most < 1 || least > most) {
+        Some("no text has at least \{least} and at most \{most} characters")
+      } else {
+        None
+      }
+    }),
+  },
+  {
+    id: "C2.no_decimal",
+    code: "C2",
+    run: inside(t => {
+      if t is Decimal(precision, scale) &&
+        (precision < 1 || precision > 18 || scale < 0 || scale > precision) {
+        Some(
+          "decimal(\{precision}, \{scale}) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
+        )
+      } else {
+        None
+      }
+    }),
+  },
+  {
+    id: "C2.no_vector",
+    code: "C2",
+    run: inside(t => {
+      if t is Vector(n) && n < 1 {
+        Some("a vector of \{n} numbers")
+      } else {
+        None
+      }
+    }),
+  },
+  {
+    // The states of a column are told by C1.
+    id: "C2.no_choice",
+    code: "C2",
+    run: inside(t => if t is OneOf([]) { Some("one of nothing") } else { None }),
+  },
+  {
+    id: "C2.choice_twice",
+    code: "C2",
+    run: inside(t => {
+      if t is OneOf(all) && again(all, names=false) is [x, ..] {
+        Some("two choices are both stored as \{x}")
+      } else {
+        None
       }
     }),
   },
@@ -468,49 +536,36 @@ fn again(all : Array[String], names~ : Bool) -> Array[String] {
 }
 
 ///|
-let bad_name = "will not do as a name: letters, digits and _ only, a letter first, at most 63 of them"
-
-///|
-fn is_name(name : String) -> Bool {
-  name.length() <= 63 &&
-  name.iter().all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_')) &&
-  name.iter().next() is Some('a'..<='z' | 'A'..<='Z')
+/// What is told of the names of entities and columns.
+fn names(told : (String) -> String?) -> (World) -> Array[(String, String)] {
+  w => {
+    let out = []
+    for e in w.entities {
+      if told(e.name) is Some(what) {
+        out.push((e.name, what))
+      }
+      for c in e.columns {
+        if told(c.name) is Some(what) {
+          out.push(("\{e.name}.\{c.name}", what))
+        }
+      }
+    }
+    out
+  }
 }
 
 ///|
-/// A type no value is of, or one no database keeps.
-fn nothing_fits(ty : @plan.TypePlan) -> Array[String] {
-  match ty {
-    Text(least, most) =>
-      if least < 0 || most < 1 || least > most {
-        ["no text has at least \{least} and at most \{most} characters"]
-      } else {
-        []
-      }
-    Decimal(precision, scale) =>
-      if precision < 1 || precision > 18 || scale < 0 || scale > precision {
-        [
-          "decimal(\{precision}, \{scale}) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
-        ]
-      } else {
-        []
-      }
-    Vector(n) => if n < 1 { ["a vector of \{n} numbers"] } else { [] }
-    OneOf(all) =>
-      if all is [] {
-        ["one of nothing"]
-      } else {
-        again(all, names=false).map(x => "two choices are both stored as \{x}")
-      }
-    List(t)
-    | Opt(t)
-    | Edit(t)
-    | Secret(t)
-    | Personal(t, _)
-    | NotPersonal(t, _) => nothing_fits(t)
-    Record(cells) => cells.map(c => nothing_fits(c.1)).flatten()
-    _ => []
-  }
+/// What is told of the type of a column and of every type in it.
+fn inside(
+  told : (@plan.TypePlan) -> String?,
+) -> (World) -> Array[(String, String)] {
+  columns((_, _, c) => {
+    let out = []
+    if !(c.how is State(_)) {
+      c.ty.walk(t => if told(t) is Some(what) { out.push(what) })
+    }
+    out
+  })
 }
 
 ///|
