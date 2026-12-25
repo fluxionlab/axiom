@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/given"
+
+import {
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn filled(Array[@plan.ItemPlan], Map[String, @plan.Value]) -> Map[String, @plan.Value]
+
+pub fn read(Array[@plan.ItemPlan], @json.Json) -> Map[String, @plan.Value] raise Unfit
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror Unfit {
+  Unfit(field~ : String, rule~ : String, limit~ : Int32?)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits

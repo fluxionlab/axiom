@@ -223,6 +223,11 @@ pub(all) suberror BadValue {
   BadValue(String)
 }
 
+#derive(@debug.Debug)
+pub(all) suberror Refused {
+  Refused(code~ : String, status~ : Int32, about~ : BadInput?)
+}
+
 // Types and methods
 pub struct After[H, V] {
   // private fields
@@ -264,6 +269,13 @@ pub fn[I, U, E] Asks::protects(Self[I, U], Entity[E], (E) -> Array[Col[E]], by? 
 pub fn[I, U, E, A, K : Groups] Asks::protects_set(Self[I, U], Entity[E], within~ : (E) -> Field[E, Id[A], K], where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool], may_leave_out? : (E) -> Array[Col[E]], order_by? : (E) -> Array[RowOrder[E]], (E) -> Array[Col[E]]) -> ProtectsSet[I, E, A]
 pub fn[I, U] Asks::refuses(Self[I, U], Refusal) -> Refuses[I]
 pub fn[I, U, E] Asks::rewrites(Self[I, U], Entity[E], (E) -> Array[Col[E]], blind? : String) -> Rewrites[I, E]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BadInput {
+  field : String
+  rule : String
+  limit : Int32?
+}
 
 #derive(Eq, @debug.Debug)
 pub struct Blob {
@@ -604,6 +616,7 @@ pub struct Interaction[I, S, U] {
   f : I
   // private fields
 }
+pub fn[I, S, U] Interaction::decode(Self[I, S, U], @json.Json) -> Array[Cell[Plain, Plain, I]] raise Refused
 pub fn[I, S, U] Interaction::part(Self[I, S, U]) -> Part
 pub fn[I, S, U] Interaction::payload(Self[I, S, U], Array[Cell[Plain, Plain, I]], @kernel.Cap) -> Map[String, @plan.Value] raise
 pub fn[I, S, U] Interaction::plan(Self[I, S, U], @kernel.Cap) -> @plan.AskPlan
@@ -848,6 +861,7 @@ pub struct Record[L] {
   f : L
   ty : Type[Args[L]]
 }
+pub fn[L] Record::of(Self[L], Array[Cell[Plain, Plain, L]]) -> Args[L]
 
 pub struct Refusal {
   // private fields
