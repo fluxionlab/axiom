@@ -1065,3 +1065,87 @@ async test "ActionWriteContext relation write secret sanitization (SQLite)" {
   verify_action_relation_write_secret_sanitization(drv)
   @driver.DatabaseDriver::close(drv)
 }
+
+///|
+/// A row with a column of each of two persons. What is pinned here is not what is wanted in the
+/// end: an erasure is to clear the columns of the one person and keep the row. Until it does, the
+/// whole row is deleted, and nobody is to find out by accident that this has changed.
+async fn verify_row_of_two_persons_is_deleted_whole(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let email_of = fn(name : String, path : String) {
+    @core.Property::string(
+      name,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="TpPerson",
+        subject_key_path=path,
+      ),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("two_persons_mod", entities=[
+      @core.Entity::new("TpPerson", properties=[email_of("email", "id")]),
+      @core.Entity::new("TpTransfer", properties=[
+        @core.Property::int("amount"),
+        @core.Property::string("sender_id"),
+        email_of("sender_email", "sender_id"),
+        @core.Property::string("receiver_id"),
+        email_of("receiver_email", "receiver_id"),
+      ]),
+    ]),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
+  ctrl.setup()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  for id in ["ann", "ben", "cid"] {
+    let _ = writer.create_fact(
+      "TpPerson",
+      Map([("id", Text(id)), ("email", Text(id + "@example.com"))]),
+    )
+  }
+  for ends in [("ann", "ben"), ("ben", "cid")] {
+    let (from, to) = ends
+    let _ = writer.create_fact(
+      "TpTransfer",
+      Map([
+        ("id", Text(from + "-" + to)),
+        ("amount", Int(5L)),
+        ("sender_id", Text(from)),
+        ("sender_email", Text(from + "@example.com")),
+        ("receiver_id", Text(to)),
+        ("receiver_email", Text(to + "@example.com")),
+      ]),
+    )
+  }
+  let ids = async fn(entity : String) -> Array[String] {
+    let out = ctrl.find_records(entity).map(r => r.id().unwrap())
+    out.sort()
+    out
+  }
+  let report = ctrl.erase_subject("TpPerson", "ann", Erase)
+  // The row of ann and ben is gone, with the email of ben and the amount.
+  assert_eq(ids("TpTransfer"), ["ben-cid"])
+  // Ben's own row, and what he has with others, are as they were.
+  assert_eq(ids("TpPerson"), ["ben", "cid"])
+  // The report counts it: the row of ann, and the one she shared.
+  assert_eq(report.fact_rows_erased, 2)
+  let told = report.records.map(r => {
+    r.record_name + " " + r.affected_rows.to_string()
+  })
+  told.sort()
+  assert_eq(told, ["TpPerson 1", "TpTransfer 1"])
+}
+
+///|
+async test "erase_subject deletes the whole of a row that also has a column of another person (SQLite)" {
+  let drv = @driver.SqliteDriver::open_memory()
+  verify_row_of_two_persons_is_deleted_whole(drv)
+  @driver.DatabaseDriver::close(drv)
+}
+
+///|
+async test "erase_subject deletes the whole of a row that also has a column of another person (PostgreSQL)" {
+  @driver.with_isolated_pg_db("v21_two_persons", async fn(pg) {
+    verify_row_of_two_persons_is_deleted_whole(pg)
+  })
+}
