@@ -1,32 +1,26 @@
 ///|
-/// What a decision has asked for while it was tried. The number is the place in `AskPlan::reads`, or
-/// in `AskPlan::rewrites`.
-#derive(Eq, Debug)
-pub(all) enum Wish {
-  One(read~ : Int32, id~ : String)
-  ByKey(read~ : Int32, @plan.Cells)
-  /// The anchor. Every row of the set is meant, as the read says.
-  All(read~ : Int32, anchor~ : String)
-  Old(rewrite~ : Int32, id~ : String)
-}
-
-///|
-/// Tries the decision before anything it reads is locked, to learn which rows it will ask for. Only
-/// where the interaction has guarded reads.
+/// Tries the decision to learn what it will ask for, and gives that together with `known`. Called by
+/// `dispatch` before each of its attempts, where the interaction has guarded reads and the database
+/// is PostgreSQL. SQLite has nothing to gain by it, and in a transaction of the application the
+/// snapshot would not see what the dispatches before this one have written.
 ///
-/// It is given a transaction to read by, and neither the `Run` nor what is held: it has nothing it
-/// could leave a trace in. It takes no lock, and tells no probe of one. Whatever the decision raises
-/// counts for nothing, and what it had asked for until then is given all the same; the rows it hands
-/// over are dropped. Only an error of the database is raised, as `Again` or `Broken`.
+/// It opens a transaction of its own, `REPEATABLE READ, READ ONLY`, and closes it before the one that
+/// writes begins: two statements of a decision then see rows that were there at one time, and an
+/// index into them does not go too far. That the database lets nothing be written in it is what
+/// keeps it from leaving a trace; besides, it is given neither a `Run` nor what is held.
 ///
-/// Under the locks the decision is run anew, with the moment taken anew. When it then asks for more
-/// than is held, `Again`, with that known.
+/// In it who is admitted, the payload, the same key, `whose` and `needs` are asked first. If one of
+/// them is not as it should be, or it was done before, the decision is not tried. Whatever the
+/// decision raises counts for nothing, and what it had asked for until then counts all the same: the
+/// rows, the sets with their anchors, the keys. For the rows it hands over the cascade is gone
+/// through as well, for the locks that will take.
+///
+/// All of this is a hint and never an answer. An error of the snapshot is as if it had not been
+/// tried. What is missing is found under the locks, and what is too much is only waited for.
 pub async fn rehearse(
   engine : Engine,
-  tx : &@driver.TransactionConn,
-  by : @plan.ByPlan,
-  ask : @plan.AskPlan,
-  cells : @plan.Cells,
-) -> Array[Wish] raise @run.Stop {
-  raise Broken("not written yet")
+  cause : @run.Cause,
+  known : @hold.Wanted,
+) -> @hold.Wanted {
+  raise @run.Broken("not written yet")
 }

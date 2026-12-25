@@ -99,13 +99,13 @@ fn Tables::items(
   let items = match cause {
     Asked(name) =>
       self.program.asks.iter().find_first(a => a.name == name).map(a => a.items)
-    Completed(name) | LateCompleted(name) =>
+    Completed(name) | LateCompleted(name) | TurnedCompleted(name) =>
       self.program.processes
       .iter()
       .find_first(p => p.name == name)
       .map(p => p.receipt)
     // The other side writes the message, and may write anybody's name there.
-    Failed(_) | LateFailed(_) =>
+    Failed(_) | LateFailed(_) | TurnedFailed(_) =>
       return { "code": Text(0, 0), "message": Personal(Text(0, 0), false) }
     _ => None
   }
@@ -169,7 +169,6 @@ async fn Writer::put_received(
     ("by", text_of(layers_json(r.by))),
     ("cells", text_of(kept_cells(cells))),
     ("tries", Int(0L)),
-    ("next_at", Int(r.at)),
   ]
   if conclusion is Some(c) {
     put.push(("conclusion", Text(c.words().0)))
@@ -412,4 +411,62 @@ async fn Writer::event_by_once(
     },
     born,
   })
+}
+
+///|
+/// `standing`.
+async fn Writer::standing_answer(
+  self : Writer,
+  process : String,
+  host : @plan.RowKey,
+  before : String,
+) -> Standing? raise @run.Stop {
+  let received = @names.kernel_table(Received)
+  guard self.received(before) is Some(this) else {
+    raise Broken("there is nothing received by that id")
+  }
+  let mine = is_completed(cause_words(this.cause).0)
+  let rows = self.query(
+    "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND (r.\"at\" < b.\"at\" OR (r.\"at\" = b.\"at\" AND r.\"id\" < b.\"id\")) ORDER BY r.\"at\" DESC, r.\"id\" DESC",
+    [Text(before), Text(process), Text(host.entity), Text(host.id)],
+  )
+  for row in rows {
+    let id = text_in(row.get_at(0))
+    let completed = is_completed(text_in(row.get_at(1)))
+    if completed == mine &&
+      self.received(id) is Some(other) &&
+      told_again(other.cells, this.cells) {
+      continue
+    }
+    return Some({
+      received: id,
+      completed,
+      conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
+    })
+  }
+  None
+}
+
+///|
+fn is_completed(cause : String) -> Bool {
+  cause.has_suffix("Completed")
+}
+
+///|
+/// The same content, as far as it is still there.
+fn told_again(old : @plan.Cells, new : @plan.Cells) -> Bool {
+  old.length() == new.length() &&
+  old.iter().all(c => new.get(c.0) is Some(v) && as_far_as_kept(c.1, v))
+}
+
+///|
+fn as_far_as_kept(old : @plan.Value, new : @plan.Value) -> Bool {
+  match (old, new) {
+    (Gone, _) | (_, Gone) => true
+    (One(a), One(b)) => told_again(a, b)
+    (Many(a), Many(b)) =>
+      a.length() == b.length() &&
+      a.iter().zip(b.iter()).all(p => as_far_as_kept(p.0, p.1))
+    _ => old == new
+  }
 }

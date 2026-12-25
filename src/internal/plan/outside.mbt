@@ -27,6 +27,18 @@ pub(all) enum LatePlan {
 }
 
 ///|
+/// An answer that says the opposite of the one that was done before it. The steps are about the row
+/// that has sent the request, in whatever state it is, and none of them has an arm that refuses.
+/// Somebody is to look at it all the same.
+#derive(Eq, Debug)
+pub(all) enum TurnedPlan {
+  /// `completed`: it was said to have failed before, and now to be done; `failed` the other way round.
+  /// One of them may be empty: that way it is only recorded.
+  Rules(completed~ : Array[StepPlan], failed~ : Array[StepPlan])
+  OnlyRecorded(String)
+}
+
+///|
 /// Something another system does for a row of ours.
 #derive(Eq, Debug)
 pub(all) struct ProcessPlan {
@@ -46,6 +58,7 @@ pub(all) struct ProcessPlan {
   completed : Array[StepPlan]
   /// Of a failure `Event` has two columns: `code` and `message`.
   failed : Array[StepPlan]
+  turned : TurnedPlan
   late : LatePlan
 }
 

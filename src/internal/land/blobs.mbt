@@ -329,7 +329,7 @@ async fn Writer::points_at_blob(
   let received = @names.kernel_table(Received)
   let open = "(r.\"conclusion\" IS NULL OR r.\"conclusion\" NOT IN ('done', 'closed'))"
   let places = [
-    "\{@names.kernel_table(Request)} WHERE \{within("\"content\"")} AND \"stage\" <> 'done'",
+    "\{@names.kernel_table(Request)} WHERE \{within("\"content\"")} AND \{under_way}",
     "\{received} r WHERE \{open} AND \{within("r.\"cells\"")}",
     "\{received} r JOIN \{@names.kernel_table(Personal)} p ON p.\"of\" = 'Received' AND p.\"of_id\" = r.\"id\" WHERE \{open} AND \{within("p.\"value\"")}",
   ]

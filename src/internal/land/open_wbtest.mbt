@@ -70,7 +70,13 @@ fn seats() -> @plan.Program {
         name: "Leave",
         entity: "Seat",
         at: "at",
-        while_: Lit(Bool(true)),
+        while_: Apply(And, [
+          Apply(Equal, [
+            Cell(Host, { from: "Seat", hops: [], column: "mood", ty: Bool, }),
+            Lit(Choice("glad")),
+          ]),
+          Lit(Bool(true)),
+        ]),
         steps: [],
       },
     ],
@@ -259,6 +265,56 @@ async test "postgres: a new version waits for the dispatches under way" {
       })
     })
     assert_eq(order, ["dispatched", "taken over"])
+  })
+}
+
+///|
+async test "postgres: what is due is found by the index of its timer" {
+  on_postgres(async fn(driver) {
+    let tables = Tables::new(seats(), Postgres)
+    tables.open_in(@kernel.Cap::mint(), driver, false)
+    let rows = within(driver, async fn(tx) {
+      let _ = tx.execute("SET LOCAL enable_seqscan = off", [])
+      tx.query(
+        "EXPLAIN SELECT s.\"id\" FROM \"Seat\" s WHERE \{tables.waits("Leave", "s")} AND s.\"at\" <= 5 ORDER BY s.\"at\"",
+        [],
+      )
+    })
+    let plan = rows.map(r => {
+      match r.get_at(0) {
+        Some(Text(line)) => line
+        _ => ""
+      }
+    })
+    assert_true(plan.join("\n").contains("Seat.Leave.due"), msg=plan.join("\n"))
+  })
+}
+
+///|
+async test "sqlite: what is looked for is found by the index made for it" {
+  on_sqlite(async fn(driver) {
+    let tables = Tables::new(seats(), Sqlite)
+    tables.open_in(@kernel.Cap::mint(), driver, false)
+    let by = async fn(where_ : String) {
+      let rows = driver.query(
+        "EXPLAIN QUERY PLAN SELECT s.\"room\" FROM \"Seat\" s WHERE \{where_}",
+        [],
+      )
+      rows
+      .map(r => {
+        match r.get("detail") {
+          Some(Text(line)) => line
+          _ => ""
+        }
+      })
+      .join("\n")
+    }
+    let due = by("\{tables.waits("Leave", "s")} AND s.\"at\" <= 5")
+    assert_true(due.contains("Seat.Leave.due"), msg=due)
+    let key = by(
+      "s.\"room\" = 'r' AND s.\"place\" = 1 AND \{tables.key_holds("Seat", 0, "s")}",
+    )
+    assert_true(key.contains("Seat.key.0"), msg=key)
   })
 }
 

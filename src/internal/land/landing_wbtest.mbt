@@ -92,6 +92,7 @@ fn club() -> @plan.Program {
         ],
         completed: [],
         failed: [],
+        turned: OnlyRecorded("no"),
         late: OnlyRecorded("no"),
       },
     ],
@@ -190,6 +191,7 @@ async fn landed(
   concludes? : (String, Conclusion),
   erased~ : Array[Owner] = [],
   troubles~ : Array[Trouble] = [],
+  fired~ : Array[Fired] = [],
   holds~ : Holds = every_lock,
   unchecked~ : Bool = false,
 ) -> Result[Landed, String] {
@@ -206,6 +208,7 @@ async fn landed(
           concludes,
           erased,
           troubles,
+          fired,
         },
         holds,
         unchecked,
@@ -394,6 +397,19 @@ async fn nothing_wrong_is_landed(driver : &@driver.DatabaseDriver) -> Unit {
       }),
     ]),
     "broken: Board.posts of b1 does not come to what is added to it",
+  )
+  let most = 9223372036854775807L
+  assert_eq(
+    try_it([
+      changed(
+        "Board",
+        "b1",
+        a_board("sea", most),
+        { "posts": Int(most + 1L) },
+        adds={ "posts": Int(1L) },
+      ),
+    ]),
+    "broken: Board.posts goes beyond the largest number that can be kept",
   )
   assert_eq(
     try_it([changed("Board", "b9", sea, { "title": Text("a") })]),
@@ -625,6 +641,19 @@ async fn a_person_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
   ])
   assert_eq(within(driver, tx => is_erased(tx, tables, ann)), false)
   let person = stored_in(driver, tables, "Person", "u1").cells
+  // Her name is not given up before the dispatch that erases it is over.
+  let erased = changed("Person", "u1", person, { "name": Gone, "nick": Gone })
+  for
+    other in [
+      born("Person", "u7", a_person("Annabel")),
+      changed("Person", "u2", a_person("name"), { "name": Text("Annabel") }),
+    ] {
+    assert_eq(
+      outcome(landed(driver, tables, event("e2"), [erased, other])),
+      "name_taken at Person.key(name)",
+    )
+  }
+  let only_rows : Holds = { row: _ => Some(Strong), key: _ => false, }
   assert_eq(
     outcome(
       landed(
@@ -636,6 +665,7 @@ async fn a_person_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
           changed("Post", "p1", hello, { "body": Gone }),
         ],
         erased=[ann],
+        holds=only_rows,
         // Of what comes with the erasing itself nothing is kept either.
         personal=[{ item: "why", value: Text("Annabel is tired"), owner: ann, }],
       ),
@@ -930,7 +960,12 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
     entry: 1,
     content: { "copies": Int(2L) },
   }
-  let trouble : Trouble = { kind: "nowhere", at: "Print", row: None, }
+  let trouble : Trouble = {
+    kind: "nowhere",
+    at: "Print",
+    row: None,
+    due: None,
+  }
   assert_eq(
     outcome(
       landed(driver, tables, event("e1"), [], requests=[request], troubles=[
@@ -945,6 +980,10 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
   }
   let with_row = { ..trouble, row: Some(key("Post", "p1")), }
   assert_eq(open(), [trouble, with_row])
+  let of_a_moment = { ..trouble, due: Some(-5L), }
+  within(driver, tx => note(tx, tables, of_a_moment, at=7L))
+  assert_eq(open(), [trouble, of_a_moment, with_row])
+  within(driver, tx => settle(tx, tables, of_a_moment, at=8L))
   within(driver, tx => note(tx, tables, trouble, at=8L))
   assert_eq(open().length(), 2)
   within(driver, tx => settle(tx, tables, trouble, at=9L))
@@ -953,7 +992,7 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
   within(driver, tx => note(tx, tables, trouble, at=9L))
   assert_eq(open(), [with_row, trouble])
   let _ = driver.execute(
-    "UPDATE \"_Request_\" SET \"stage\" = 'done', \"tries\" = 3, \"leased_by\" = 'w', \"failure\" = 'x'",
+    "UPDATE \"_Request_\" SET \"step\" = 'left', \"tries\" = 3, \"holder\" = 'w', \"fault\" = 'x', \"first_at\" = 1, \"until\" = 2, \"fence\" = 4",
     [],
   )
   assert_eq(
@@ -965,7 +1004,7 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
     "done",
   )
   let rows = driver.query(
-    "SELECT \"entry\", \"event\", \"content\", \"stage\", \"tries\", \"next_at\", \"leased_by\", \"failure\" FROM \"_Request_\"",
+    "SELECT \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"holder\", \"fault\", \"first_at\", \"until\", \"fence\" FROM \"_Request_\"",
     [],
   )
   assert_eq(rows.map(r => r.values), [
@@ -973,11 +1012,14 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
       Int(2L),
       Text("e2"),
       Text("{\"copies\":2}"),
-      Text("waiting"),
+      Text("to_send"),
       Int(0L),
       Int(7L),
       Null,
       Null,
+      Null,
+      Null,
+      Int(5L),
     ],
   ])
   // The same request a second time finds the first.
@@ -1312,4 +1354,160 @@ async test "sqlite: a value that does not fit is not sent" {
 ///|
 async test "postgres: a value that does not fit is not sent" {
   on_postgres(values_fit)
+}
+
+///|
+async fn timers_go_off(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, seats())
+  let glad = a_seat("s1", { "at": Int(100L) })
+  let sad = a_seat("s2", { "at": Int(100L), "mood": Text("sad") })
+  let row = key("Seat", "s1")
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e1"), [
+        born("Seat", "s1", glad),
+        born("Seat", "s2", sad),
+        born("Seat", "s3", a_seat("s3", {})),
+      ]),
+    ),
+    "done",
+  )
+  let waiting = async fn() {
+    driver
+    .query(
+      "SELECT s.\"id\" FROM \"Seat\" s WHERE \{tables.waits("Leave", "s")} ORDER BY s.\"id\"",
+      [],
+    )
+    .map(r => r.get_at(0))
+  }
+  let fired = async fn() {
+    within(driver, tx => fired_at(tx, tables, timer="Leave", row~))
+  }
+  assert_eq((waiting(), fired()), ([Some(Text("s1"))], None))
+  // It has gone off, and nothing else of the row changes.
+  let once = landed(driver, tables, event("e2"), [], fired=[
+    { row, timer: "Leave", at: Some(100L), },
+  ])
+  guard once is Ok(done) else { fail(outcome(once)) }
+  assert_eq(done.wrote, [{ row, statements: 1, aside: false, version: 1, }])
+  assert_eq((waiting(), fired()), ([], Some(100L)))
+  assert_eq(stored_in(driver, tables, "Seat", "s1").event, "e1")
+  // Another moment, in one statement with the row.
+  let again = landed(
+    driver,
+    tables,
+    event("e3"),
+    [changed("Seat", "s1", glad, { "at": Int(200L), "one": Text("x") })],
+    fired=[{ row, timer: "Leave", at: Some(100L), }],
+  )
+  guard again is Ok(done) else { fail(outcome(again)) }
+  assert_eq(done.wrote, [{ row, statements: 1, aside: false, version: 2, }])
+  assert_eq((waiting(), fired()), ([Some(Text("s1"))], Some(100L)))
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e4"), [], fired=[
+        { row, timer: "Leave", at: None, },
+      ]),
+    ),
+    "done",
+  )
+  assert_eq(fired(), None)
+  assert_eq(
+    outcome(
+      landed(
+        driver,
+        tables,
+        event("e5"),
+        [],
+        fired=[{ row, timer: "Leave", at: None, }],
+        holds={ row: _ => Some(KeyShare), key: _ => true, },
+      ),
+    ),
+    "broken: writes what is not held: Seat s1",
+  )
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e5"), [], fired=[
+        { row, timer: "Go", at: None, },
+      ]),
+    ),
+    "broken: Seat has no timer Go",
+  )
+}
+
+///|
+async test "sqlite: a timer goes off once for a moment" {
+  on_sqlite(timers_go_off)
+}
+
+///|
+async test "postgres: a timer goes off once for a moment" {
+  on_postgres(timers_go_off)
+}
+
+///|
+async fn one_answer_and_the_next(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let host = key("Post", "p1")
+  let put_answer = async fn(
+    id : String,
+    at : Int64,
+    cause : @plan.RootKey,
+    cells : @plan.Cells,
+  ) {
+    assert_eq(
+      within(driver, tx => {
+        keep(tx, tables, { ..report(id), cause, their_key: None, at, cells, })
+      }),
+      New,
+    )
+  }
+  let no : @plan.Cells = {
+    "code": Text("no"),
+    "message": Text("Annabel is out"),
+  }
+  let yes = report("").cells
+  put_answer("a1", 1L, Failed("Print"), no)
+  put_answer("a2", 2L, Completed("Print"), yes)
+  put_answer("a3", 3L, Completed("Print"), yes)
+  put_answer("a4", 3L, Failed("Print"), no)
+  let before = async fn(id : String) {
+    within(driver, tx => standing(tx, tables, process="Print", host~, before=id))
+  }
+  within(driver, tx => conclude(tx, tables, "a1", Done, at=4L))
+  within(driver, tx => conclude(tx, tables, "a2", GaveUp, at=4L))
+  assert_eq(before("a1"), None)
+  assert_eq(
+    before("a2"),
+    Some({ received: "a1", completed: false, conclusion: Some(Done), }),
+  )
+  // What says the same again is not what it stands against.
+  assert_eq(
+    before("a3"),
+    Some({ received: "a1", completed: false, conclusion: Some(Done), }),
+  )
+  assert_eq(
+    before("a4"),
+    Some({ received: "a3", completed: true, conclusion: None, }),
+  )
+  let other = within(driver, tx => {
+    standing(tx, tables, process="Print", host=key("Post", "p2"), before="a4")
+  })
+  assert_eq(other, None)
+  // The other side may write a name into its message.
+  let rows = driver.query(
+    "SELECT \"id\" FROM \"_Received_\" WHERE \"cells\" LIKE '%Annabel%'",
+    [],
+  )
+  assert_eq(rows.length(), 0)
+}
+
+///|
+async test "sqlite: which answer another one stands against" {
+  on_sqlite(one_answer_and_the_next)
+}
+
+///|
+async test "postgres: which answer another one stands against" {
+  on_postgres(one_answer_and_the_next)
 }
