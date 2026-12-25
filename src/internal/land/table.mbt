@@ -16,6 +16,8 @@ priv struct Table {
   columns : Array[Column]
   keys : Array[@plan.KeyPlan]
   timers : Array[Timer]
+  /// Whether it is kept when a row was born.
+  born : Bool
 }
 
 ///|
@@ -53,14 +55,14 @@ fn states_in(
 ) -> Array[(String, Array[String])] {
   let column = (x : @plan.Ast) => {
     match x {
-      Cell(_, path) if path.hops is [] && columns.contains(path.column) =>
+      Cell(Host, path) if path.hops is [] && columns.contains(path.column) =>
         Some(path.column)
       _ => None
     }
   }
   match x {
     Apply(And, parts) => parts.map(p => states_in(p, columns)).flatten()
-    Held(h) if h.at is [] => states_in(h.body, columns)
+    Held(h) if h.on is Host && h.at is [] => states_in(h.body, columns)
     Apply(Equal, [a, Lit(Choice(s))]) | Apply(Equal, [Lit(Choice(s)), a]) =>
       match column(a) {
         Some(c) => [(c, [s])]
@@ -109,6 +111,7 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       Some(l) => l.keys
       None => []
     },
+    born: keys_plan_of(program, e.name).iter().any(k => k.replays),
     timers: {
       let states = e.columns.filter(c => c.how is State(_)).map(c => c.name)
       program.timers
@@ -233,6 +236,9 @@ fn statements(
     if !t.keys.is_empty() {
       lines.push("\{@names.own(Aside)} \{whole} NOT NULL DEFAULT 0")
     }
+    if t.born {
+      lines.push("\{@names.own(Born)} \{whole} NOT NULL")
+    }
     for timer in t.timers {
       lines.push("\{@names.fired(timer.name)} \{whole}")
     }
@@ -297,4 +303,12 @@ fn Tables::statements(
     ..kernel_statements(self.dialect, temporary~),
     ..statements(self.tables, self.dialect, temporary~),
   ]
+}
+
+///|
+fn keys_plan_of(
+  program : @plan.Program,
+  entity : String,
+) -> Array[@plan.KeyPlan] {
+  program.limits.filter(l => l.entity == entity).map(l => l.keys).flatten()
 }

@@ -950,6 +950,25 @@ async fn a_number_comes_once(driver : &@driver.DatabaseDriver) -> Unit {
     "done",
   )
   assert_eq(next("b2"), 8L)
+  // The row with the highest goes, and its number is not given again.
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e2"), [
+        removed(
+          "Post",
+          "p1",
+          with_cells(a_post("b2", "u1", "x"), { "nr": Int(7L) }),
+        ),
+      ]),
+    ),
+    "done",
+  )
+  let two = within(driver, async fn(tx) {
+    let held = @hold.Held::none(tx)
+    let one = next_number(held, tables, "Post", "nr", { "board": Text("b2") })
+    (one, next_number(held, tables, "Post", "nr", { "board": Text("b2") }))
+  })
+  assert_eq(two, (9L, 10L))
 }
 
 ///|
@@ -995,6 +1014,7 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
   within(driver, tx => note(tx, tables, of_a_moment, at=7L))
   assert_eq(open(), [trouble, of_a_moment, with_row])
   within(driver, tx => settle(tx, tables, of_a_moment, at=8L))
+  assert_eq(open(), [trouble, with_row])
   within(driver, tx => note(tx, tables, trouble, at=8L))
   assert_eq(open().length(), 2)
   within(driver, tx => settle(tx, tables, trouble, at=9L))
@@ -1145,6 +1165,40 @@ async fn objects_come_and_go(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "not_found at Post.photo",
   )
+  // What is not landed in the end takes nothing away.
+  let undone = try
+    within(driver, async fn(tx) -> Unit {
+      let _ = tables.land_in(
+        tx,
+        {
+          held: @hold.Held::none(tx),
+          event: { ..event("e9"), done_at: now, },
+          writes: [
+            changed("Post", "p1", with_photo(one), { "photo": Null }),
+            changed("Post", "p2", with_photo(one), { "photo": Null }),
+          ],
+          personal: [],
+          requests: [],
+          concludes: None,
+          erased: [],
+          troubles: [],
+          fired: [],
+        },
+        every_lock,
+        false,
+      )
+      raise Failure::Failure("thought better of it")
+    })
+  catch {
+    Failure::Failure(why) => why
+    err => raise err
+  } noraise {
+    _ => "done"
+  }
+  assert_eq(undone, "thought better of it")
+  now += Day
+  assert_eq(round().did, 0)
+  assert_eq(tables.blob_body(keeping, "key-number-1"), Some(b"abc"))
   // One row lets go of it, and the other still has it.
   let let_go = landed(driver, tables, { ..event("e3"), done_at: now, }, [
     changed("Post", "p1", with_photo(one), { "photo": Null }),
@@ -1409,20 +1463,20 @@ async fn timers_go_off(driver : &@driver.DatabaseDriver) -> Unit {
     tables,
     event("e3"),
     [changed("Seat", "s1", glad, { "at": Int(200L), "one": Text("x") })],
-    fired=[{ row, timer: "Leave", at: Some(100L), }],
+    fired=[{ row, timer: "Leave", at: None, }],
   )
   guard again is Ok(done) else { fail(outcome(again)) }
   assert_eq(done.wrote, [{ row, statements: 1, aside: false, version: 2, }])
-  assert_eq((waiting(), fired()), ([Some(Text("s1"))], Some(100L)))
+  assert_eq((waiting(), fired()), ([Some(Text("s1"))], None))
   assert_eq(
     outcome(
       landed(driver, tables, event("e4"), [], fired=[
-        { row, timer: "Leave", at: None, },
+        { row, timer: "Leave", at: Some(200L), },
       ]),
     ),
     "done",
   )
-  assert_eq(fired(), None)
+  assert_eq((waiting(), fired()), ([], Some(200L)))
   assert_eq(
     outcome(
       landed(
@@ -1500,6 +1554,12 @@ async fn one_answer_and_the_next(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(
     before("a4"),
     Some({ received: "a3", completed: true, conclusion: None, }),
+  )
+  // One that somebody has closed does not count.
+  within(driver, tx => conclude(tx, tables, "a3", Closed("asked them"), at=5L))
+  assert_eq(
+    before("a4"),
+    Some({ received: "a2", completed: true, conclusion: Some(GaveUp), }),
   )
   let other = within(driver, tx => {
     standing(tx, tables, process="Print", host=key("Post", "p2"), before="a4")
@@ -1650,6 +1710,12 @@ async fn every_type_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
+  // JSON that says the same in other words is no change.
+  let same_words = landed(driver, tables, event("e9"), [
+    changed("Human", "u1", human, { "json": Text("[1.0]") }),
+  ])
+  guard same_words is Ok(done) else { fail(outcome(same_words)) }
+  assert_eq(done.wrote, [])
   let him : Owner = { kind: "Human", id: "u1", }
   let his = within(driver, tx => rows_of(tx, tables, him))
   let columns = human.keys().filter(n => n != "shared").collect()
@@ -1884,4 +1950,264 @@ async test "postgres: two dispatches never have one number" {
     given.sort()
     assert_eq(given, [1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L])
   })
+}
+
+///|
+async fn a_key_among_states(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, seats())
+  let sad = (id : String) => {
+    a_seat(id, { "room": Text("r"), "mood": Text("sad") })
+  }
+  let glad = (id : String) => a_seat(id, { "room": Text("r") })
+  let done_with = async fn(id : String, writes : Array[Write]) {
+    outcome(landed(driver, tables, event(id), writes))
+  }
+  // Two that are outside have the same.
+  assert_eq(
+    done_with("e1", [
+      born("Seat", "s1", sad("s1")),
+      born("Seat", "s2", sad("s2")),
+    ]),
+    "done",
+  )
+  let comes_in = (id : String) => {
+    changed("Seat", id, sad(id), { "mood": Text("glad") })
+  }
+  let goes_out = (id : String) => {
+    changed("Seat", id, glad(id), { "mood": Text("sad") })
+  }
+  assert_eq(done_with("e2", [comes_in("s1")]), "done")
+  assert_eq(
+    done_with("e3", [comes_in("s2")]),
+    "seat_taken at Seat.key(room, place)",
+  )
+  // One goes out and the other comes in, in one dispatch, and in either order.
+  assert_eq(done_with("e4", [goes_out("s1"), comes_in("s2")]), "done")
+  assert_eq(done_with("e5", [comes_in("s1"), goes_out("s2")]), "done")
+  // The old one is over and a new one is born with its key; one is removed for a new one.
+  assert_eq(
+    done_with("e6", [born("Seat", "s3", glad("s3")), goes_out("s1")]),
+    "done",
+  )
+  assert_eq(
+    done_with("e7", [
+      born("Seat", "s4", glad("s4")),
+      removed("Seat", "s3", glad("s3")),
+    ]),
+    "done",
+  )
+  assert_eq(count_of(driver, "\"Seat\" WHERE \"mood\" = 'glad'"), 1L)
+  assert_eq(count_of(driver, "\"Seat\" WHERE \"_aside\" = 1"), 0L)
+}
+
+///|
+async test "sqlite: a key among states is had on coming in, and given up on going out" {
+  on_sqlite(a_key_among_states)
+}
+
+///|
+async test "postgres: a key among states is had on coming in, and given up on going out" {
+  on_postgres(a_key_among_states)
+}
+
+///|
+/// A whole number that no floating point number is, everywhere the kernel keeps something of its own.
+async fn a_whole_number_stays(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let n = 9007199254740993L
+  let sea = a_board("sea", 0L)
+  assert_eq(
+    outcome(
+      landed(
+        driver,
+        tables,
+        {
+          ..event("e1"),
+          payload: { "n": Int(n) },
+          settings: { "most": Int(n) },
+          once_key: Some("once"),
+        },
+        [
+          born("Person", "u1", a_person("Ann")),
+          born("Board", "b1", sea),
+          born("Post", "p1", a_post("b1", "u1", "x")),
+        ],
+        requests=[
+          {
+            process: "Print",
+            host: key("Post", "p1"),
+            entry: 1,
+            content: { "n": Int(n) },
+          },
+        ],
+      ),
+    ),
+    "done",
+  )
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e2"), [
+        changed("Board", "b1", sea, { "posts": Int(n) }, adds={
+          "posts": Int(n),
+        }),
+        changed("Post", "p1", a_post("b1", "u1", "x"), { "nr": Int(n) }),
+      ]),
+    ),
+    "done",
+  )
+  assert_eq(stored_in(driver, tables, "Board", "b1").cells["posts"], Int(n))
+  let again = within(driver, tx => event_by_once(tx, tables, "once"))
+  guard again is Some(e) else { fail("no event") }
+  assert_eq((e.row.payload["n"], e.row.settings["most"]), (Int(n), Int(n)))
+  let r = report("r1")
+  r.cells["number"] = Int(n)
+  assert_eq(within(driver, tx => keep(tx, tables, r)), New)
+  let back = within(driver, tx => received(tx, tables, "r1"))
+  assert_eq(back.map(b => b.cells["number"]), Some(Int(n)))
+  for
+    kept in ["\"_Request_\" WHERE \"content\"", "\"_Event_\" WHERE \"changes\""] {
+    assert_true(count_of(driver, "\{kept} LIKE '%\{n}%'") >= 1L, msg=kept)
+  }
+}
+
+///|
+async test "sqlite: a whole number stays the same wherever it is kept" {
+  on_sqlite(a_whole_number_stays)
+}
+
+///|
+async test "postgres: a whole number stays the same wherever it is kept" {
+  on_postgres(a_whole_number_stays)
+}
+
+///|
+async fn a_birth_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
+  let plan = seats()
+  let tables = opened(driver, {
+    ..plan,
+    limits: [
+      limits("Seat", [{ ..key_of(["phone"], "phone_taken"), replays: true, }]),
+    ],
+  })
+  let row = key("Seat", "s1")
+  let first = a_seat("s1", {})
+  assert_eq(
+    outcome(
+      landed(driver, tables, { ..event("e1"), done_at: 70L, }, [
+        born("Seat", "s1", first),
+      ]),
+    ),
+    "done",
+  )
+  assert_eq(
+    outcome(
+      landed(driver, tables, { ..event("e2"), done_at: 80L, }, [
+        changed("Seat", "s1", first, { "room": Text("r") }),
+      ]),
+    ),
+    "done",
+  )
+  assert_eq(within(driver, tx => born_at(tx, tables, row)), Some(70L))
+  assert_eq(
+    within(driver, tx => born_at(tx, tables, { ..row, id: "s2", })),
+    None,
+  )
+}
+
+///|
+async test "sqlite: when a row was born is kept for a key that replays" {
+  on_sqlite(a_birth_is_kept)
+}
+
+///|
+async test "postgres: when a row was born is kept for a key that replays" {
+  on_postgres(a_birth_is_kept)
+}
+
+///|
+async fn a_refusal_writes_nothing(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let (ann, bob) = (a_person("Ann"), a_person("Bob"))
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e1"), [
+        born("Person", "u1", ann),
+        born("Person", "u2", bob),
+        born("Board", "b1", a_board("sea", 0L)),
+        born("Post", "p1", a_post("b1", "u1", "x")),
+      ]),
+    ),
+    "done",
+  )
+  let nick = changed("Person", "u2", bob, { "nick": Text("Bobby") })
+  for
+    wrong in [
+      (born("Person", "u7", ann), "name_taken at Person.key(name)"),
+      (born("Post", "p2", a_post("b9", "u1", "x")), "not_found at Post.board"),
+      (removed("Person", "u1", ann), "still_referenced at Post.by"),
+    ] {
+    // Whoever catches it goes on in the same transaction, and finds everything as it was.
+    within(driver, async fn(tx) {
+      let landing : Landing = {
+        held: @hold.Held::none(tx),
+        event: event("e2"),
+        writes: [nick, wrong.0],
+        personal: [],
+        requests: [],
+        concludes: None,
+        erased: [],
+        troubles: [],
+        fired: [],
+      }
+      let told = try tables.land_in(tx, landing, every_lock, false) catch {
+        @run.Stop::Refused(why, at~, ..) => "\{why.code} at \{at}"
+        err => raise err
+      } noraise {
+        _ => "done"
+      }
+      assert_eq(told, wrong.1)
+      let rows = tx.query(
+        "SELECT COUNT(*) FROM \"Person\" WHERE \"nick\" IS NOT NULL",
+        [],
+      )
+      assert_eq(rows.map(r => r.get_at(0)), [Some(Int(0L))])
+    })
+  }
+}
+
+///|
+async test "sqlite: what is refused has written nothing" {
+  on_sqlite(a_refusal_writes_nothing)
+}
+
+///|
+async test "postgres: what is refused has written nothing" {
+  on_postgres(a_refusal_writes_nothing)
+}
+
+///|
+test "a number of JSON is what it says" {
+  let alike = (a : String, b : String) => same(Json, Text(a), Text(b))
+  for
+    pair in [
+      ("1", "1.0"),
+      ("100", "1e2"),
+      ("-0", "0.00"),
+      ("{\"a\":1,\"b\":2}", "{\"b\":2.0,\"a\":1}"),
+    ] {
+    assert_true(alike(pair.0, pair.1), msg=pair.0)
+  }
+  for
+    pair in [
+      ("9007199254740992", "9007199254740993"),
+      ("1e400", "2e400"),
+      ("1e-400", "0"),
+      ("1e9999999999999999", "2e9999999999999999"),
+      ("1e-9999999999999999", "0"),
+      ("1", "\"1\""),
+      ("[1,2]", "[2,1]"),
+      ("{\"a\":null}", "{}"),
+    ] {
+    assert_false(alike(pair.0, pair.1), msg=pair.0)
+  }
 }

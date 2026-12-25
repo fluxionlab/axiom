@@ -411,6 +411,7 @@ async fn Writer::rows(
   rows : Array[Turned],
   standing : Map[@plan.RowKey, (Int64, String)],
   event : String,
+  at : Int64,
   fired : Array[Fired],
 ) -> Array[Wrote] raise @run.Stop {
   let wrote = []
@@ -487,7 +488,7 @@ async fn Writer::rows(
   }
   for r in rows {
     if r.was is None && r.now is Some(now) {
-      self.bear(r, now, event)
+      self.bear(r, now, event, at)
       wrote.push({ row: r.key, statements: 1, aside: false, version: 1, })
     }
   }
@@ -555,10 +556,16 @@ async fn Writer::bear(
   r : Turned,
   now : @plan.Cells,
   event : String,
+  at : Int64,
 ) -> Unit raise @run.Stop {
   let names = ["\"id\"", @names.own(Version), @names.own(LastEvent)]
   let sent : Array[@driver.SqlValue] = [Text(r.key.id), Int(1L), Text(event)]
   let marks = [self.word(1), self.whole(2), self.word(3)]
+  if r.table.born {
+    names.push(@names.own(Born))
+    sent.push(Int(at))
+    marks.push(self.whole(sent.length()))
+  }
   for c in r.table.columns {
     for i, cell in r.table.written(c, now[c.name]) {
       sent.push(cell.1)
@@ -598,7 +605,13 @@ async fn Tables::land_in(
   writer.references_hold(rows)
   let standing = writer.standing(rows)
   let blobs = writer.blobs_told(rows, landing.event.done_at)
-  let wrote = writer.rows(rows, standing, landing.event.id, landing.fired)
+  let wrote = writer.rows(
+    rows,
+    standing,
+    landing.event.id,
+    landing.event.done_at,
+    landing.fired,
+  )
   for row, fired in alone {
     wrote.push(writer.fire(row, fired))
   }
@@ -701,6 +714,25 @@ async fn Writer::fired_at(
   }
   let found = self.query(
     "SELECT \{@names.fired(timer)} FROM \{@names.table(row.entity)} WHERE \"id\" = \{self.word(1)}",
+    [Text(row.id)],
+  )
+  match found {
+    [one] if one.get_at(0) is Some(Int(at)) => Some(at)
+    _ => None
+  }
+}
+
+///|
+/// `born_at`.
+async fn Writer::born_at(
+  self : Writer,
+  row : @plan.RowKey,
+) -> Int64? raise @run.Stop {
+  if !self.tables.table(row.entity).born {
+    raise Broken("it is not kept when a row of \{row.entity} was born")
+  }
+  let found = self.query(
+    "SELECT \{@names.own(Born)} FROM \{@names.table(row.entity)} WHERE \"id\" = \{self.word(1)}",
     [Text(row.id)],
   )
   match found {

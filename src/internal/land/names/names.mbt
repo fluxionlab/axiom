@@ -10,6 +10,9 @@ pub(all) enum Own {
   Version
   /// `"_event"`: the event that changed the row last.
   LastEvent
+  /// `"_born"`: the moment of the dispatch that put the row there. A table has it when the entity has
+  /// a key that says `replays`.
+  Born
 }
 
 ///|
@@ -90,6 +93,7 @@ pub fn own(own : Own) -> String {
     Aside => "\"_aside\""
     Version => "\"_version\""
     LastEvent => "\"_event\""
+    Born => "\"_born\""
   }
 }
 
