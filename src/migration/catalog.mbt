@@ -392,7 +392,7 @@ async fn introspect_catalog_with_query(
     }
     @driver.Dialect::Postgres => {
       let tbl_rows = run_query(
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name",
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -413,7 +413,7 @@ async fn introspect_catalog_with_query(
         })
       }
       let col_rows = run_query(
-        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale, collation_name FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
+        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale, collation_name FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -469,7 +469,7 @@ async fn introspect_catalog_with_query(
         }
       }
       let idx_rows = run_query(
-        "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY tablename, indexname",
+        "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() ORDER BY tablename, indexname",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -500,7 +500,7 @@ async fn introspect_catalog_with_query(
         }
       }
       let chk_rows = run_query(
-        "SELECT c.relname AS table_name, con.conname AS constraint_name, pg_get_constraintdef(con.oid) AS definition FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND con.contype = 'c' ORDER BY c.relname, con.conname",
+        "SELECT c.relname AS table_name, con.conname AS constraint_name, pg_get_constraintdef(con.oid) AS definition FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND con.contype = 'c' ORDER BY c.relname, con.conname",
         [],
       ) catch {
         err => raise lift_catalog_error(err)

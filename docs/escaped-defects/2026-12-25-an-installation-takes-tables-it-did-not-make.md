@@ -14,6 +14,8 @@ fix-commit: 6dee88ce
 
 修复是 `ca814d84`；`6dee88ce` 改了它带来的误拒：装完再看一遍索引时，只看引擎自己的开关，不看 `setup_with_mode` 这次给的 `ignore_unsupported_index_methods=true`。引擎没有开、调用时开了的，略过的 `Gin`、`Hnsw` 等索引被报成缺少，清单写不下，重试也一样。只有 SQLite 会略过索引，所以只在 SQLite 上有这种情形。独立检查查出；测试是 `src/migration/v21_schema_perf_and_index_degradation_wbtest.mbt` 的最后一条，在 `baf11fac` 上 native 与 js 都失败。
 
+还有一处误拒，是本批自己带来的，没有合入过：PostgreSQL 上表不在 `public`、靠 `search_path` 找到时，建表照建，而装完之后与接上时的核对只在 `public` 里找，报每张表都缺；在 `main`（`756c9e9e`）上这样的库能装、能接上。根因是看库的查询都写死了 `public`。现在一律看 `current_schema()`，就是建表落在的那个模式；迁移与补基线以前在这样的库上报没有清单，现在也能用。测试是 `src/migration/another_schema_wbtest.mbt`，`public` 里放着别人的同名表；在 `d4893498` 上 native 与 js 都失败。
+
 ## Escaped defect
 
 - 症状：库里已经有一张与声明同名、不是这个 schema 建的表时，`setup(install=true)` 报成功并直接用它。行混在别人的行里，列对不上的以后才报错。同名的索引占了约束的名字时，约束不会建，也不报错。

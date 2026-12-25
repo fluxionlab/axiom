@@ -118,7 +118,7 @@ pub async fn rows_not_declared(
       Sqlite =>
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('\{outbox_table_name}', '\{scheduled_trigger_table_name}')"
       Postgres =>
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('\{outbox_table_name}', '\{scheduled_trigger_table_name}')"
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('\{outbox_table_name}', '\{scheduled_trigger_table_name}')"
     },
     [],
   ).filter_map(row => row.get_at(0).bind(@driver.SqlValue::as_text))

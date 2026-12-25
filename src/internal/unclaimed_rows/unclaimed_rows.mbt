@@ -77,7 +77,7 @@ async fn tables_with(
       Sqlite =>
         "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name = \{literal(column)} ORDER BY m.name"
       Postgres =>
-        "SELECT CAST(c.table_name AS TEXT) FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.column_name = \{literal(column)} ORDER BY 1"
+        "SELECT CAST(c.table_name AS TEXT) FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name WHERE c.table_schema = current_schema() AND t.table_type = 'BASE TABLE' AND c.column_name = \{literal(column)} ORDER BY 1"
     },
   )
 }
@@ -94,7 +94,7 @@ async fn columns_of(
       Sqlite =>
         "SELECT name FROM pragma_table_info(\{literal(table)}) ORDER BY cid"
       Postgres =>
-        "SELECT CAST(column_name AS TEXT) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = \{literal(table)} ORDER BY ordinal_position"
+        "SELECT CAST(column_name AS TEXT) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = \{literal(table)} ORDER BY ordinal_position"
     },
   )
 }
@@ -110,7 +110,7 @@ async fn references(
       Sqlite =>
         "SELECT m.name, f.\"from\", f.\"table\" FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' ORDER BY m.name, f.\"from\""
       Postgres =>
-        "SELECT CAST(t.relname AS TEXT), CAST(a.attname AS TEXT), CAST(o.relname AS TEXT) FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_class t ON t.oid = c.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace JOIN pg_catalog.pg_class o ON o.oid = c.confrelid JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = c.conkey[1] WHERE c.contype = 'f' AND n.nspname = 'public' ORDER BY t.relname, a.attname"
+        "SELECT CAST(t.relname AS TEXT), CAST(a.attname AS TEXT), CAST(o.relname AS TEXT) FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_class t ON t.oid = c.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace JOIN pg_catalog.pg_class o ON o.oid = c.confrelid JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = c.conkey[1] WHERE c.contype = 'f' AND n.nspname = current_schema() ORDER BY t.relname, a.attname"
     },
     [],
   ).filter_map(row => {

@@ -1383,6 +1383,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
   两种做法都会**锁住那张表，并重建有这些列的索引**，外键与检查约束也重新核对，大表要算好时间。有视图或写明了列的触发器用到这些列时，PostgreSQL 不让改，先去掉，改完再建。清单里多了 `text_collation` 一项，不算在 `modelHash` 里；逐项匹配 `MigrationChange` 的代码要加 `TextCollation`，直接写出 `CatalogColumn`、`MigrationManifest` 或 `MigrationSchemaPlan` 的值的代码，要补上新字段。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 - **没有挂迁移钩子的 `Controller::setup` 也看清单**（`2026-12-25-a-setup-without-the-engine-takes-another-model-for-its-own.md`）。库里有清单而与控制器的 schema 不同，报 `RuntimeError::ManifestMismatch(declared_model_hash~, database_model_hash~, message~)`，什么都不改；以前照样接上，按自己的模型建表、重算。没有清单的库照旧。要做的：先用 `MigrationEngine` 迁移；用了函数版本（`function_versions`）或要接上相容版本的，挂上 `MigrationEngine::as_setup_hook`。自己实现 `SetupAcceptanceHook` 而且自己比对清单的，实现 `reads_manifest` 返回 `true`，框架就不再比；默认是 `false`。
+- **PostgreSQL 上，框架只看表所在的那个模式**（`current_schema()`，即 `search_path` 里第一个存在的模式），以前写死 `public`。表就在 `public` 里的，没有变。放在别的模式里的，迁移、补基线以前报没有清单，现在能用；不挂迁移钩子的 `setup` 现在也看得到那里的清单与没办完的事。`search_path` 把别的模式排在 `public` 前面、而表在 `public` 里的，要把 `public` 排到前面。
 - **安装不再用别人的表**（`2026-12-25-an-installation-takes-tables-it-did-not-make.md`）。`install=true` 时，要建的名字已被库里的表、视图或索引占着的，建表之前就报 `Storage(Unsupported(_))`，写明是哪些，什么都不改；以前直接用它。要接管已有的表，用 `create_migration_baseline`。
   - 装到一半停下的，再装一次照旧接着做；这期间换成表不同的模型，或去补基线，报 `InstallFailed`。旧版框架装到一半的库，新版分不出是谁的表，会拒绝：清空重装，或用原来的版本装完。
   - 装完会再看一遍表、列、索引与约束，有建不成的报 `SchemaSuperset`。以前约束的名字被占了也报成功。
