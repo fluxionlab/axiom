@@ -52,14 +52,28 @@ fn print_of(modules : Array[@m.Module]) -> String {
 }
 
 ///|
+/// It has this number, said as deep down as this among others.
+fn has_been(
+  b : @m.Host[Bulb, Turned],
+  n : Int64,
+  deep : Int32,
+) -> @m.Expr[Bulb, Turned, Bool] {
+  let mut all = b[bulb.f.times].equals(@m.lit(n))
+  for i in 0..<deep {
+    all = all | b[bulb.f.times].equals(@m.lit(i.to_int64()))
+  }
+  all
+}
+
+///|
 /// A rule that sets this number, for the bulbs that have that one.
-fn sets_to(n : Int64, has~ : Int64 = 0) -> Array[@m.Module] {
+fn sets_to(n : Int64, has~ : Int64 = 0, deep~ : Int32 = 0) -> Array[@m.Module] {
   bulbs([
     turned(i => {
       [
         @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
           @m.when(
-            b[bulb.f.times].equals(@m.lit(has)),
+            has_been(b, has, deep),
             @m.apply(b.set(bulb.f.times, @m.lit(n))),
           ).otherwise(@m.skip(why="it has another"))
         }),
@@ -74,6 +88,11 @@ test "two applications that differ in one thing alone have two fingerprints" {
   let same_ones = [
     ("a number a rule sets", sets_to(big), sets_to(big + 1L)),
     ("a number a rule asks for", sets_to(1, has=big), sets_to(1, has=big + 1L)),
+    (
+      "a number deep down in a condition",
+      sets_to(1, has=big, deep=60),
+      sets_to(1, has=big + 1L, deep=60),
+    ),
     ("where a choice ends", sheets(kinds=["a,b"]), sheets(kinds=["a", "b"])),
     ("a quote in a choice", sheets(kinds=["a\",\"b"]), sheets(kinds=["a", "b"])),
     ("the order of a key", sheets(), sheets(key_of=s => [s.b.col(), s.a.col()])),
