@@ -42,13 +42,6 @@ let trees : @plan.Program = {
     decides: false,
     steps: [step],
   }
-  let from = arm => @plan.FromPlan::{
-    node: 0,
-    rule: "turns",
-    step: 0,
-    branch: Arm(arm),
-    effect: 0,
-  }
   let what = cell(Event, "Turn", "what", Int)
   let when = (i : Int64) => @plan.GuardPlan::When(same(what, number(i)))
   let gone = refusal("not_found", status=404)
@@ -57,11 +50,11 @@ let trees : @plan.Program = {
       column="state",
       from=[from],
       to~,
-      or_refuse=refusal("there_already"),
+      or_refuse=Some(refusal("there_already")),
     )
   }
   let up = hop("tree", "Tree")
-  {
+  whole({
     ..@plan.Program::empty(),
     entities: [
       user,
@@ -134,7 +127,7 @@ let trees : @plan.Program = {
             At(
               ById(
                 cell(Event, "Turn", "leaf", Id("Leaf")),
-                missing=Refuse(gone),
+                missing=Some(Refuse(gone)),
               ),
             ),
             [],
@@ -164,7 +157,7 @@ let trees : @plan.Program = {
           At(
             ById(
               cell(Event, "Grow", "branch", Id("Branch")),
-              missing=Refuse(gone),
+              missing=Some(Refuse(gone)),
             ),
           ),
           [
@@ -187,71 +180,15 @@ let trees : @plan.Program = {
           At(
             ById(
               cell(Event, "Cut", "branch", Id("Branch")),
-              missing=Refuse(gone),
+              missing=Some(Refuse(gone)),
             ),
           ),
           [Remove],
         ),
       ),
     ],
-    roots: [
-      {
-        root: Asked("Turn"),
-        nodes: [
-          node("Turn", Asked),
-          node("Leaf", Changed(["n"]), from=from(0)),
-          node("Leaf", Changed(["state"]), from=from(1)),
-          node("Leaf", Enters(column="state", state="Out"), from=from(1)),
-          node("Leaf", Changed(["state"]), from=from(2)),
-          node("Leaf", Enters(column="state", state="In"), from=from(2)),
-          node("Leaf", Removed, from=from(3)),
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("Leaf", Item("leaf"), Strong, Host),
-          lock("Branch", Along(line=1, hop("branch", "Branch")), Change, Total),
-          lock("Branch", Along(line=1, hop("other", "Branch")), Change, Total),
-          lock("Tree", Along(line=2, up), Change, TotalUp),
-          lock("Tree", Along(line=3, up), Change, TotalUp),
-        ],
-        keys: [],
-      },
-      {
-        root: Asked("Grow"),
-        nodes: [
-          node("Grow", Asked),
-          node("Leaf", Born, from=by(0, "grows")),
-          node("Leaf", Enters(column="state", state="In"), from=by(0, "grows")),
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("Branch", Item("branch"), Change, Host),
-          lock("Branch", Item("other"), Change, Total),
-          lock("Tree", Along(line=1, up), Change, TotalUp),
-          lock("Tree", Along(line=2, up), Change, TotalUp),
-        ],
-        keys: [],
-      },
-      {
-        root: Asked("Cut"),
-        nodes: [
-          node("Cut", Asked),
-          node("Branch", Removed, from=by(0, "cuts")),
-          node("Leaf", Removed, from=by(0, "cuts")),
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("Branch", Item("branch"), Strong, Host),
-          lock("Leaf", Within(line=1, "branch"), Strong, RemovedToo),
-          lock("Branch", Along(line=2, hop("other", "Branch")), Change, Total),
-          lock("Tree", Along(line=1, up), Change, Total),
-          lock("Tree", Along(line=3, up), Change, TotalUp),
-        ],
-        keys: [],
-      },
-    ],
     fingerprint: "trees",
-  }
+  })
 }
 
 ///|
@@ -413,13 +350,13 @@ async test "the rows that go with another are taken off everywhere, and one name
         "done",
       )
     }
-    let had = whole(engine)
+    let had = everything(engine)
     // Two leaves name it, and they do not go with it.
     assert_eq(
       end_of(engine, asks_for("Cut", [("branch", Text("b3"))])),
       "still_referenced",
     )
-    assert_eq(whole(engine), had)
+    assert_eq(everything(engine), had)
     // The leaves on it go with it, also the one that names it as well.
     assert_eq(end_of(engine, asks_for("Cut", [("branch", Text("b1"))])), "done")
     assert_eq(ids(bench.table("Branch")), ["b2", "b3", "b4"])
@@ -450,10 +387,10 @@ async test "a sum is exact where a floating point number is not, and no sum goes
     )
     assert_eq(sums(), (most, 0L))
     assert_eq(otherwise_than_anew(bench), [])
-    let had = whole(engine)
+    let had = everything(engine)
     let how = end_of(engine, growing("b1", "b3", 1L, 4L))
     assert_eq(how, "broken: Branch.sum has grown too large")
-    assert_eq(whole(engine), had)
+    assert_eq(everything(engine), had)
   })
 }
 
@@ -490,13 +427,13 @@ async test "a sum that has no room on the way is an error, also where it would h
       bench.seed([leaf_of("l2", "b1", one.1, 2L)])
       bench.seed([leaf_of("l3", "b2", most, 3L)])
       assert_eq(otherwise_than_anew(bench), [])
-      let had = whole(engine)
+      let had = everything(engine)
       assert_eq(
         end_of(engine, asks_for("Cut", [("branch", Text("b1"))])),
         one.2,
       )
       assert_eq(otherwise_than_anew(bench), [])
-      assert_eq(whole(engine) == had, one.2 != "done")
+      assert_eq(everything(engine) == had, one.2 != "done")
     })
   }
 }

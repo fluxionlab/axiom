@@ -124,7 +124,7 @@ fn shelf(
     asks: [ask],
     fingerprint: "shelf",
   }
-  { ..program, roots: [held_all(program, Asked("Go"))], }
+  whole(program)
 }
 
 ///|
@@ -198,7 +198,7 @@ fn hands_over(more : Array[(String, @plan.Value)]) -> @code.Codes {
 
 ///|
 /// Every cell of every table of the database, those of the kernel too.
-async fn whole(engine : @engine.Engine) -> String {
+async fn everything(engine : @engine.Engine) -> String {
   let driver = engine.env.driver
   let names = driver.query(
     match driver.dialect() {
@@ -345,7 +345,7 @@ async test "a number that has no room any more stops the dispatch, wherever it i
           if_: When(Apply(Less, [value, number(0L)])),
           then: Apply([Set(put("sum", number(1L)))]),
         },
-        { if_: Otherwise, then: Skip("no"), },
+        { if_: Otherwise, then: Skip(Some("no")), },
       ],
     }
     assert_true(too_large(ends(shelf([asks]), x)))

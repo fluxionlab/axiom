@@ -88,30 +88,7 @@ let attic : @plan.Program = {
   let a_box = item("box", Id("Box"))
   let to_thing = hop("thing", "Thing")
   let gone = refusal("not_found", status=404)
-  let from = (name : String, effect) => @plan.FromPlan::{
-    node: 0,
-    rule: name,
-    step: 0,
-    branch: Decided,
-    effect,
-  }
-  let recorded = [
-    node("LogA", Born, from={
-      node: 0,
-      rule: "LogA",
-      step: 0,
-      branch: Recorded,
-      effect: 0,
-    }),
-    node("LogB", Born, from={
-      node: 0,
-      rule: "LogB",
-      step: 0,
-      branch: Recorded,
-      effect: 1,
-    }),
-  ]
-  {
+  whole({
     ..@plan.Program::empty(),
     entities: [left_behind, boxes, things, notes, logs("LogA"), logs("LogB")],
     limits: [
@@ -166,7 +143,10 @@ let attic : @plan.Program = {
             "drops",
             "Box",
             At(
-              ById(cell(Event, "Drop", "box", Id("Box")), missing=Refuse(gone)),
+              ById(
+                cell(Event, "Drop", "box", Id("Box")),
+                missing=Some(Refuse(gone)),
+              ),
             ),
             [Remove],
           ),
@@ -183,7 +163,7 @@ let attic : @plan.Program = {
             At(
               ById(
                 cell(Event, "Mark", "note", Id("Note")),
-                missing=Refuse(gone),
+                missing=Some(Refuse(gone)),
               ),
             ),
             [Set(put("n", cell(Host, "Note", "n", Int, hops=[to_thing])))],
@@ -195,12 +175,12 @@ let attic : @plan.Program = {
         "Leave",
         [],
         [
-          step("leaves", "User", At(ById(MineId, missing=Refuse(gone))), [
+          step("leaves", "User", At(ById(MineId, missing=Some(Refuse(gone)))), [
             Moves(
               column="standing",
               from=["Active"],
               to="Left",
-              or_refuse=refusal("gone"),
+              or_refuse=Some(refusal("gone")),
             ),
           ]),
         ],
@@ -209,73 +189,7 @@ let attic : @plan.Program = {
     ],
     audits: ["LogA", "LogB"],
     fingerprint: "attic",
-    roots: [
-      {
-        root: Asked("Put"),
-        nodes: [
-          node("Put", Asked),
-          node("Thing", Born, from=from("Put", 0)),
-          ..recorded,
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("Box", Item("box"), Change, Total),
-        ],
-        keys: [],
-      },
-      {
-        root: Asked("Drop"),
-        nodes: [
-          node("Drop", Asked),
-          node("Box", Removed, from=by(0, "drops")),
-          node("Thing", Removed, from=by(0, "drops")),
-          node("Note", Removed, from=by(0, "drops")),
-          ..recorded,
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("Box", Item("box"), Strong, Host),
-          lock("Thing", Within(line=1, "box"), Strong, RemovedToo),
-          lock("Note", Within(line=2, "thing"), Strong, RemovedToo),
-        ],
-        keys: [],
-      },
-      {
-        root: Asked("Mark"),
-        nodes: [
-          node("Mark", Asked),
-          node("Note", Changed(["n"]), from=by(0, "marks")),
-          ..recorded,
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("Note", Item("note"), Change, Host),
-          lock("Thing", Along(line=1, to_thing), Share, Up),
-        ],
-        keys: [],
-      },
-      {
-        root: Asked("Leave"),
-        nodes: [
-          node("Leave", Asked),
-          node("User", Changed(["standing"]), from=by(0, "leaves")),
-          node(
-            "User",
-            Enters(column="standing", state="Left"),
-            from=by(0, "leaves"),
-          ),
-          ..recorded,
-        ],
-        rows: [
-          lock("User", Layer(0), Change, Host),
-          lock("Box", Within(line=0, "owner"), Change, Total),
-          lock("Thing", Within(line=1, "box"), Change, Erased),
-          lock("User", Layer(0), Change, Erased),
-        ],
-        keys: [],
-      },
-    ],
-  }
+  })
 }
 
 ///|
@@ -423,7 +337,7 @@ async test "of somebody who is erased nothing is left anywhere, and what was cou
       bench.table("Box").map(r => r.cells.get("spoken"))
     }
     assert_eq(spoken(), [Some(Int(3L)), Some(Int(2L))])
-    let before = whole(engine)
+    let before = everything(engine)
     for word in ["Zebedee", "Quixotic", "Vermilion"] {
       assert_true(before.contains(word))
     }
@@ -435,7 +349,7 @@ async test "of somebody who is erased nothing is left anywhere, and what was cou
       Some(Int(3L)),
       Some(Int(2L)),
     ])
-    let after = whole(engine)
+    let after = everything(engine)
     for word in ["Zebedee", "Quixotic", "Vermilion"] {
       assert_true(!after.contains(word))
     }
@@ -583,10 +497,10 @@ async test "whatever a decision does to what it was handed, however deep, nothin
     ..step("judges", "Thing", things(yes, with_new=true), []),
     arms: [
       {
-        if_: Judged(Judge("judges", 0), data, data),
+        if_: Judged(Judge("judges", 0), data, data, called="judges"),
         then: Apply([Set(put("n", plus(of_thing("n"), number(10L))))]),
       },
-      { if_: Otherwise, then: Skip("it is not"), },
+      { if_: Otherwise, then: Skip(Some("it is not")), },
     ],
   }
   let program = shelf(
@@ -631,23 +545,24 @@ async test "whatever a decision does to what it was handed, however deep, nothin
     assert_eq(new.cells.get("data"), Some(deep(5L)))
     assert_eq(old.cells.get("n"), Some(Int(10L)))
     assert_eq(new.cells.get("n"), Some(Int(11L)))
-    assert_true(!whole(bench.engine).contains("770077"))
+    assert_true(!everything(bench.engine).contains("770077"))
   })
 }
 
 ///|
-/// The locks that can be left out of a plan of these rows without the dispatch saying so. Each row
-/// is held by one line here, so that leaving it out leaves it free.
-async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
-  let program : @plan.Program = {
-    ..attic,
-    roots: attic.roots.map(root => {
-      ..root,
-      rows: root.rows.filter(l => !(l.why is Erased && l.entity == "User")),
-    }),
+fn ask_of(cause : @run.Cause) -> @plan.RootKey {
+  match cause {
+    Asked(interaction~, ..) => Asked(interaction)
+    _ => Seed
   }
+}
+
+///|
+/// The locks that can be left out of a plan of these rows without the dispatch saying so. All
+/// lines of one entity are left out together but the one on whoever asks, so that nothing holds them.
+async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
   let asked = [
-    asks_for("Put", [
+    asks_for("Put", who="bob", [
       ("box", Text("b1")),
       ("n", Int(4L)),
       ("said", Text("Vermilion")),
@@ -658,21 +573,29 @@ async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
     asks_for("Leave", []),
   ]
   let went = []
-  for i, root in program.roots {
+  for root in attic.roots {
+    guard asked.iter().find_first(ask => ask_of(ask) == root.root) is Some(ask) else {
+      continue
+    }
     for line, one in root.rows {
       guard which(one) else { continue }
-      @trial.on_sqlite(program, attic_codes([]), async fn(bench) {
+      // Two lines may lead to the same rows, and then the one holds them for the other.
+      let without = []
+      for i, other in root.rows {
+        if other.entity == one.entity &&
+          (other.why is Caller) == (one.why is Caller) {
+          without.push(@plan.Spot::Row(root.root, i))
+        }
+      }
+      @trial.on_sqlite(attic, attic_codes([]), async fn(bench) {
         plainly(async fn() {
           bench.seed(in_the_attic)
-          let had = whole(bench.engine)
+          let had = everything(bench.engine)
           let stops = @trial.Stops::new(_ => false)
-          let how = end_of(
-            bench.engine.probed(stops.probe(without=[Row(root.root, line)])),
-            asked[i],
-          )
-          if !how.has_prefix("broken: ") || whole(bench.engine) != had {
+          let how = end_of(bench.engine.probed(stops.probe(without~)), ask)
+          if !how.has_prefix("broken: ") || everything(bench.engine) != had {
             went.push(
-              "\{@debug.to_string(root.root)} \{one.entity} \{line}: \{how}",
+              "\{@debug.to_string(root.root)} \{one.entity} \{line} \{@debug.to_string((one.why, one.reach, one.strength))}: \{how}",
             )
           }
         })
@@ -684,7 +607,7 @@ async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
 
 ///|
 async test "whichever lock the plan forgets, the dispatch says so and does nothing" {
-  assert_eq(passed_over(l => !(l.why is Caller)), [])
+  assert_eq(passed_over(l => !(l.why is (Caller | Owner))), [])
 }
 
 ///|

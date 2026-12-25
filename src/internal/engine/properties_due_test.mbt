@@ -19,6 +19,12 @@ async test "due: the lock on whoever asks is missed too when the plan forgets it
 }
 
 ///|
+/// Without it he can be erased between the look whether he is and the commit of what is his.
+async test "due: the lock on whom something is about is missed too when the plan forgets it" {
+  assert_eq(passed_over(l => l.why is Owner && l.entity == "User"), [])
+}
+
+///|
 async test "due: what comes of somebody after he was erased is not kept" {
   on_attic("late", async fn(bench, _) {
     let engine = bench.engine
@@ -35,7 +41,7 @@ async test "due: what comes of somebody after he was erased is not kept" {
         ]),
       ),
     )
-    assert_true(!whole(engine).contains("Marigold"))
+    assert_true(!everything(engine).contains("Marigold"))
   })
 }
 
