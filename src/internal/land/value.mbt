@@ -1,14 +1,8 @@
 ///|
 /// A value that does not fit the column it is for, or that the database gave for a column that cannot
 /// have it. It tells the column and never the value, which may be personal data or a secret.
-pub(all) suberror Misfit {
-  Misfit(table~ : String, column~ : String)
-}
-
-///|
-pub impl Show for Misfit with fn output(self, logger) {
-  let Misfit(table~, column~) = self
-  logger.write_string("not a value of the column \{table}.\{column}")
+fn misfit(table : Table, column : Column) -> @run.Stop {
+  Broken("not a value of the column \{table.name}.\{column.name}")
 }
 
 ///|
@@ -19,40 +13,45 @@ priv suberror Unfit {
 ///|
 /// What is written for `value` in this column, by name: its own column, and the mark beside it when
 /// it has one.
-pub fn Table::written(
+fn Table::written(
   self : Table,
   column : Column,
   value : @plan.Value,
-) -> Array[(String, @driver.SqlValue)] raise Misfit {
+) -> Array[(String, @driver.SqlValue)] raise @run.Stop {
   let gone = value is Gone
   if (gone && !column.ty.personal()) || (value is Null && !column.ty.nullable()) {
-    raise Misfit(table=self.name, column=column.name)
+    raise misfit(self, column)
   }
   let kept : @driver.SqlValue = if gone {
     Null
   } else {
     to_sql(column.ty, value) catch {
-      Unfit => raise Misfit(table=self.name, column=column.name)
+      Unfit => raise misfit(self, column)
     }
   }
   if column.has_mark() {
-    [(column.name, kept), (mark_name(column.name), Bool(gone))]
+    [
+      (bare(@names.column(column.name)), kept),
+      (bare(@names.erased_mark(column.name)), Bool(gone)),
+    ]
   } else {
-    [(column.name, kept)]
+    [(bare(@names.column(column.name)), kept)]
   }
 }
 
 ///|
 /// The value of this column in `row`, which has the columns `written` tells of.
-pub fn Table::read(
+fn Table::read(
   self : Table,
   column : Column,
   row : @driver.SqlRow,
-) -> @plan.Value raise Misfit {
-  let misfit = Misfit(table=self.name, column=column.name)
-  guard row.get(column.name) is Some(kept) else { raise misfit }
+) -> @plan.Value raise @run.Stop {
+  let misfit = misfit(self, column)
+  guard row.get(bare(@names.column(column.name))) is Some(kept) else {
+    raise misfit
+  }
   let gone = if column.has_mark() {
-    guard row.get(mark_name(column.name)) is Some(v) &&
+    guard row.get(bare(@names.erased_mark(column.name))) is Some(v) &&
       v.as_bool() is Some(gone) else {
       raise misfit
     }
@@ -183,4 +182,36 @@ fn whole(n : Double, repr : String?) -> Int64 raise Unfit {
   @string.parse_int64(@text.number_text(n, repr)) catch {
     _ => raise Unfit
   }
+}
+
+///|
+/// A name as a row tells it, without its quotes. No name has any in it.
+fn bare(name : String) -> String {
+  name[1:name.length() - 1].to_owned()
+}
+
+///|
+fn Tables::table(self : Tables, entity : String) -> Table raise @run.Stop {
+  match self.tables.iter().find_first(t => t.name == entity) {
+    Some(t) => t
+    None => raise Broken("there is no entity \{entity}")
+  }
+}
+
+///|
+/// A row as `Tables::columns` has brought it.
+fn Table::stored(
+  self : Table,
+  row : @driver.SqlRow,
+) -> @plan.Stored raise @run.Stop {
+  guard row.get("id") is Some(Text(id)) &&
+    row.get(bare(@names.own(Version))) is Some(Int(version)) &&
+    row.get(bare(@names.own(LastEvent))) is Some(Text(event)) else {
+    raise Broken("a row of \{self.name} has not its own columns")
+  }
+  let cells : @plan.Cells = Map([])
+  for c in self.columns {
+    cells[c.name] = self.read(c, row)
+  }
+  { key: { entity: self.name, id, }, cells, version: version.to_int(), event, }
 }

@@ -1,7 +1,7 @@
 ///|
 /// A column of a table, as the plan declares it.
 #derive(Eq, Debug)
-pub struct Column {
+priv struct Column {
   name : String
   ty : @plan.TypePlan
   /// The entity whose row it has the id of, when the database is to hold it to that.
@@ -11,45 +11,47 @@ pub struct Column {
 ///|
 /// The table of an entity.
 #derive(Eq, Debug)
-pub struct Table {
+priv struct Table {
   name : String
   columns : Array[Column]
 }
 
 ///|
 /// Whether it has the mark `erased_mark` beside it.
-pub fn Column::has_mark(self : Column) -> Bool {
+fn Column::has_mark(self : Column) -> Bool {
   self.ty.personal() && self.ty.nullable()
 }
 
 ///|
-/// The tables of the entities in `modules`, in the order they are declared.
-pub fn tables(modules : Array[@plan.ModulePlan]) -> Array[Table] {
-  let out = []
-  for m in modules {
-    for part in m.parts {
-      if part is Entity(e) {
-        out.push({
-          name: e.name,
-          columns: e.columns.map(c => {
-            name: c.name,
-            ty: c.ty,
-            // What is computed has the id from a row that is held to it already.
-            refers: if c.how is (Derived | Tail(_, _)) {
-              None
-            } else {
-              c.ty.points_to()
-            },
-          }),
-        })
-      }
-    }
-  }
-  out
+/// The tables of the entities, in the order they are declared.
+fn tables_of(program : @plan.Program) -> Array[Table] {
+  program.entities.map(e => {
+    name: e.name,
+    columns: e.columns
+    .filter(c => !looks_up(program, e.name, c.name))
+    .map(c => {
+      name: c.name,
+      ty: c.ty,
+      // What is computed has the id from a row that is held to it already.
+      refers: if c.how is (Derived | Tail(_, _)) {
+        None
+      } else {
+        c.ty.points_to()
+      },
+    }),
+  })
 }
 
 ///|
-pub fn Table::column(self : Table, name : String) -> Column? {
+/// Whether the column is one of the row above. It is not kept.
+fn looks_up(program : @plan.Program, entity : String, column : String) -> Bool {
+  program.derived
+  .iter()
+  .any(d => d.entity == entity && d.column == column && d.formula is Lookup(_))
+}
+
+///|
+fn Table::column(self : Table, name : String) -> Column? {
   self.columns.iter().find_first(c => c.name == name)
 }
 
@@ -67,6 +69,17 @@ fn sql_type(ty : @plan.TypePlan, dialect : @driver.Dialect) -> String {
     (Bool, Sqlite) => "INTEGER"
     (Vector(n), Postgres) => "vector(\{n})"
     _ => @storage.text_column_type(dialect)
+  }
+}
+
+///|
+/// The type a parameter is told to be of on PostgreSQL.
+fn cast_type(ty : @plan.TypePlan) -> String {
+  match ty.bare() {
+    Int | Time | Span | Decimal(_, _) => "bigint"
+    Bool => "boolean"
+    Vector(n) => "vector(\{n})"
+    _ => "text"
   }
 }
 
@@ -104,47 +117,47 @@ fn statements(
   let after = []
   for t in tables {
     let lines = [
-      "\{column("id")} \{text} NOT NULL",
-      "\{own(Version)} \{whole} NOT NULL",
-      "\{own(LastEvent)} \{text} NOT NULL",
+      "\{@names.column("id")} \{text} NOT NULL",
+      "\{@names.own(Version)} \{whole} NOT NULL",
+      "\{@names.own(LastEvent)} \{text} NOT NULL",
     ]
     let limits = [
-      "CONSTRAINT \{quoted(name_within(t.name, "id"))} PRIMARY KEY (\{column("id")})",
+      "CONSTRAINT \{@names.primary_key(t.name)} PRIMARY KEY (\{@names.column("id")})",
     ]
     for c in t.columns {
-      let name = column(c.name)
+      let name = @names.column(c.name)
       // An erased value is none.
       let may_be_none = c.ty.nullable() || c.ty.personal()
       lines.push(
         "\{name} \{sql_type(c.ty, dialect)}\{if may_be_none { "" } else { " NOT NULL" }}",
       )
       if c.has_mark() {
-        let mark = erased_mark(c.name)
+        let mark = @names.erased_mark(c.name)
         lines.push("\{mark} \{flag} NOT NULL DEFAULT \{no}")
         limits.push(
-          "CONSTRAINT \{quoted(name_within(t.name, mark_name(c.name)))} CHECK (NOT (\{mark} AND \{name} IS NOT NULL))",
+          "CONSTRAINT \{@names.erased_check(t.name, c.name)} CHECK (NOT (\{mark} AND \{name} IS NOT NULL))",
         )
       }
       if c.refers is Some(to) {
-        let index = quoted(name_within(t.name, c.name))
-        let held = "CONSTRAINT \{index} FOREIGN KEY (\{name}) REFERENCES \{table(to)} (\{column("id")}) DEFERRABLE INITIALLY DEFERRED"
+        let index = @names.reference(t.name, c.name)
+        let held = "CONSTRAINT \{index} FOREIGN KEY (\{name}) REFERENCES \{@names.table(to)} (\{@names.column("id")}) DEFERRABLE INITIALLY DEFERRED"
         match dialect {
           Sqlite => limits.push(held)
           Postgres =>
             after.push({
               table: t.name,
-              sql: "ALTER TABLE \{table(t.name)} ADD \{held}",
+              sql: "ALTER TABLE \{@names.table(t.name)} ADD \{held}",
             })
         }
         after.push({
           table: t.name,
-          sql: "CREATE INDEX \{index} ON \{table(t.name)} (\{name})",
+          sql: "CREATE INDEX \{index} ON \{@names.table(t.name)} (\{name})",
         })
       }
     }
     out.push({
       table: t.name,
-      sql: "\{make} \{table(t.name)} (\n\{[..lines, ..limits].join(",\n")}\n)\{kind}",
+      sql: "\{make} \{@names.table(t.name)} (\n\{[..lines, ..limits].join(",\n")}\n)\{kind}",
     })
   }
   [..out, ..after]
@@ -152,6 +165,6 @@ fn statements(
 
 ///|
 /// What makes the tables in an empty database.
-pub fn ddl(tables : Array[Table], dialect : @driver.Dialect) -> Array[String] {
+fn ddl(tables : Array[Table], dialect : @driver.Dialect) -> Array[String] {
   statements(tables, dialect).map(s => s.sql)
 }

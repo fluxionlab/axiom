@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/code"
+
+import {
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+pub(all) suberror Declined {
+  Declined(@plan.RefusalPlan)
+}
+
+// Types and methods
+pub(all) enum Code {
+  Decide(async (&Port, Map[String, @plan.Value]) -> Array[Given])
+  Judge((@plan.Value, @plan.Value) -> Bool raise)
+  Audit((Told) -> Array[Map[String, @plan.Value]] raise)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Given {
+  Append(entity~ : String, id~ : String?, Map[String, @plan.Value])
+  Version(rewrite~ : Int32, id~ : String, version~ : Int32, Map[String, @plan.Value])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Told {
+  what : String
+  who : String
+  at : Int64
+  changes : Array[ToldChange]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToldChange {
+  row : @plan.RowKey
+  by : String
+  before : Map[String, @plan.Value]
+  after : Map[String, @plan.Value]
+}
+
+// Type aliases
+pub type Codes = Map[@plan.CodeKey, Code]
+
+// Traits
+pub(open) trait Port {
+  async fn one(Self, Int32, String) -> @plan.Stored?
+  async fn one_by(Self, Int32, Map[String, @plan.Value]) -> @plan.Stored?
+  async fn many(Self, Int32, Array[String]) -> Array[@plan.Stored?]
+  async fn all(Self, Int32, String, except~ : (String, String)?) -> Array[@plan.Stored]
+  async fn peek(Self, Int32, String) -> @plan.Stored?
+  async fn old(Self, Int32, String) -> @plan.Stored?
+  fn caller(Self, String) -> String raise
+  fn now(Self) -> Int64
+  fn received(Self) -> Int64
+  fn digest(Self, String, String) -> String raise
+  fn number(Self, String) -> String raise
+  fn random_code(Self, length~ : Int32, among~ : String) -> String raise
+}

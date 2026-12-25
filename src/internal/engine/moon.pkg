@@ -1,0 +1,20 @@
+// One dispatch: who is admitted, what is held, what is decided, what that causes, and what is
+// landed. And the transaction around it, which begins again when it has to.
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/derive",
+  "fluxionlab/axiom/internal/eval",
+  "fluxionlab/axiom/internal/hold",
+  "fluxionlab/axiom/internal/land",
+  "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/read",
+  "fluxionlab/axiom/internal/run",
+}
+
+// Until the bodies are written.
+
+warnings = "-unused_value-unused_field-unused_constructor-unused_package-unused_async-struct_never_constructed"
+
+supported_targets = "native+js"

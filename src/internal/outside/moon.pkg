@@ -1,0 +1,16 @@
+// What comes from outside a dispatch: reports and answers of other systems, moments that have come,
+// requests to be sent; and what came to nothing.
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/land",
+  "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
+}
+
+// Until the bodies are written.
+
+warnings = "-unused_value-unused_field-unused_constructor-unused_package-unused_async-struct_never_constructed"
+
+supported_targets = "native+js"

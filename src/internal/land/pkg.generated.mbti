@@ -3,62 +3,156 @@ package "fluxionlab/axiom/internal/land"
 
 import {
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn column(String) -> String
+pub async fn blob_body(@run.Env, Tables, String) -> Bytes? raise @run.Stop
 
-pub fn ddl(Array[Table], @driver.Dialect) -> Array[String]
+pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.Stop
 
-pub fn erased_mark(String) -> String
+pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
 
-pub async fn open_tables(&@driver.DatabaseDriver, Array[Table]) -> Unit
+pub async fn event_by_once(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
 
-pub fn own(Own) -> String
+pub async fn is_erased(&@driver.TransactionConn, Tables, Owner) -> Bool raise @run.Stop
 
-pub fn table(String) -> String
+pub async fn keep(&@driver.TransactionConn, Tables, Received) -> Unit raise @run.Stop
 
-pub fn tables(Array[@plan.ModulePlan]) -> Array[Table]
+pub async fn land(@run.Env, Tables, Landing) -> Landed raise @run.Stop
+
+pub async fn next_number(@hold.Held, Tables, String, String, Map[String, @plan.Value]) -> Int64 raise @run.Stop
+
+pub async fn plant(@run.Env, Tables, Array[(@plan.RowKey, Map[String, @plan.Value])]) -> Unit raise @run.Stop
+
+pub async fn put_blob(@run.Env, Tables, media~ : String, Bytes) -> @plan.Value raise @run.Stop
+
+pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? raise @run.Stop
+
+pub async fn rows_of(&@driver.TransactionConn, Tables, Owner) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop
 
 // Errors
-pub(all) suberror Misfit {
-  Misfit(table~ : String, column~ : String)
-}
-pub impl Show for Misfit
-
-pub(all) suberror NotOpened {
-  Differs(Array[String])
-  OfTheOtherEngine(table~ : String)
-  WhichSchema(String)
-}
-pub impl Show for NotOpened
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct Column {
-  name : String
-  ty : @plan.TypePlan
-  refers : String?
-}
-pub fn Column::has_mark(Self) -> Bool
-
-#derive(Eq, @debug.Debug)
-pub(all) enum Own {
-  Aside
-  Version
-  LastEvent
+pub(all) enum Conclusion {
+  Done
+  Refused(@plan.RefusalPlan)
+  GaveUp
+  Differs
+  Closed(String)
 }
 
-#derive(Eq, @debug.Debug)
-pub struct Table {
-  name : String
-  columns : Array[Column]
+pub(all) struct EventRow {
+  id : String
+  cause : @plan.RootKey
+  layers : Array[Owner]
+  from : String?
+  received_at : Int64
+  done_at : Int64
+  payload : Map[String, @plan.Value]
+  received : String?
+  result : (@plan.RowKey, String?)?
+  settings : Map[String, @plan.Value]
+  once_key : String?
+  payload_digest : String?
 }
-pub fn Table::column(Self, String) -> Column?
-pub fn Table::read(Self, Column, @driver.SqlRow) -> @plan.Value raise Misfit
-pub fn Table::written(Self, Column, @plan.Value) -> Array[(String, @driver.SqlValue)] raise Misfit
+
+pub(all) struct Landed {
+  wrote : Array[Wrote]
+  blobs : Bool
+}
+
+pub(all) struct Landing {
+  held : @hold.Held
+  event : EventRow
+  writes : Array[Write]
+  personal : Array[PersonalItem]
+  requests : Array[Request]
+  concludes : (String, Conclusion)?
+  erased : Array[Owner]
+  troubles : Array[Trouble]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Origin {
+  rule : String
+  arm : Int32
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct Owner {
+  kind : String
+  id : String
+}
+
+pub(all) struct PastEvent {
+  row : EventRow
+  born : Array[@plan.RowKey]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PersonalItem {
+  item : String
+  value : @plan.Value
+  owner : Owner
+}
+
+pub(all) struct Received {
+  id : String
+  cause : @plan.RootKey
+  host : @plan.RowKey?
+  their_key : String?
+  at : Int64
+  by : Array[Owner]
+  cells : Map[String, @plan.Value]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Request {
+  process : String
+  host : @plan.RowKey
+  entry : Int32
+  content : Map[String, @plan.Value]
+}
+
+pub struct Tables {
+  // private fields
+}
+pub fn Tables::bind(Self, @plan.TypePlan, @plan.Value) -> @driver.SqlValue raise @run.Stop
+pub fn Tables::columns(Self, String, String) -> String
+pub fn Tables::has_mark(Self, String, String) -> Bool
+pub fn Tables::new(@plan.Program, @driver.Dialect) -> Self
+pub async fn Tables::open(Self, @run.Env, take_back~ : Bool) -> Unit raise @run.Stop
+pub fn Tables::parameter(Self, @plan.TypePlan, Int32) -> String
+pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Stop
+pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn) -> Unit raise @run.Stop
+pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
+pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Trouble {
+  kind : String
+  at : String
+  row : @plan.RowKey?
+}
+
+pub(all) enum Write {
+  Born(@plan.RowKey, now~ : Map[String, @plan.Value], by~ : Array[Origin])
+  Changed(@plan.RowKey, was~ : Map[String, @plan.Value], now~ : Map[String, @plan.Value], adds~ : Map[String, @plan.Value], by~ : Array[Origin])
+  Removed(@plan.RowKey, was~ : Map[String, @plan.Value], by~ : Array[Origin])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Wrote {
+  row : @plan.RowKey
+  statements : Int32
+  aside : Bool
+  version : Int32
+}
 
 // Type aliases
 

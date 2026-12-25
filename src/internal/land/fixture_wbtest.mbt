@@ -151,15 +151,23 @@ let example : @m.Module = @m.module_("example", [
 ])
 
 ///|
-fn tables_of(modules : Array[@m.Module]) -> Array[Table] {
+fn program_of(modules : Array[@m.Module]) -> @plan.Program {
   let cap = @kernel.Cap::mint()
-  tables(modules.map(m => m.plan(cap)))
+  let entities = []
+  for m in modules {
+    for part in m.plan(cap).parts {
+      if part is Entity(e) {
+        entities.push(e)
+      }
+    }
+  }
+  { ..@plan.Program::empty(), entities, }
 }
 
 ///|
 /// A module with one entity.
 fn[E] alone(entity : @m.Entity[E]) -> Array[Table] {
-  tables_of([@m.module_("alone", [entity.part()])])
+  tables_of(program_of([@m.module_("alone", [entity.part()])]))
 }
 
 ///|
@@ -187,8 +195,8 @@ async fn put(
   } else {
     let all = [
       ("id", @driver.SqlValue::Text(id)),
-      (own_name(Version), Int(1L)),
-      (own_name(LastEvent), Text("e1")),
+      (bare(@names.own(Version)), Int(1L)),
+      (bare(@names.own(LastEvent)), Text("e1")),
       ..cells,
     ]
     let _ = tx.execute(
@@ -215,15 +223,11 @@ async fn got(
 ) -> Map[String, @plan.Value] {
   let d = driver.dialect()
   let rows = driver.query(
-    "SELECT * FROM \{d.quote_identifier(table.name)} WHERE \"id\" = \{d.placeholder(1)}",
+    "SELECT * FROM \{@names.table(table.name)} WHERE \"id\" = \{d.placeholder(1)}",
     [Text(id)],
   )
   guard rows is [row] else { fail("no row \{id}") }
-  let out : Map[String, @plan.Value] = Map([])
-  for c in table.columns {
-    out[c.name] = table.read(c, row)
-  }
-  out
+  table.stored(row).cells
 }
 
 ///|

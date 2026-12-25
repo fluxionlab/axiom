@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/trial"
+
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
+}
+
+// Values
+pub async fn on_both(String, @plan.Program, Map[@plan.CodeKey, @code.Code], probe? : @run.Probe, async (Bench) -> Unit) -> Unit
+
+pub async fn on_postgres(String, @plan.Program, Map[@plan.CodeKey, @code.Code], probe? : @run.Probe, async (Bench) -> Unit) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct Bench {
+  engine : @engine.Engine
+  clock : Dial
+  dialect : @driver.Dialect
+}
+pub async fn Bench::seed(Self, Array[(String, String, Map[String, @plan.Value])]) -> Unit
+pub async fn Bench::table(Self, String) -> Array[@plan.Stored]
+
+pub struct Dial {
+  // private fields
+}
+pub fn Dial::at(Int64) -> Self
+pub fn Dial::pass(Self, Int64) -> Unit
+pub impl @run.Clock for Dial
+
+pub struct Stops {
+  // private fields
+}
+pub fn Stops::let_go(Self) -> Unit
+pub fn Stops::new((@run.Point) -> Bool) -> Self
+pub fn Stops::probe(Self, without? : Array[@plan.Why], unchecked? : Bool) -> @run.Probe
+pub async fn Stops::reached(Self) -> @run.Point
+pub fn Stops::seen(Self) -> Array[@run.Point]
+
+// Type aliases
+
+// Traits

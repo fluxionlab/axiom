@@ -1,6 +1,6 @@
 ///|
 /// Why the tables of the application are not worked on in this database. Nothing was changed there.
-pub(all) suberror NotOpened {
+priv suberror NotOpened {
   /// The tables are not those that are declared: what differs, a line for each.
   Differs(Array[String])
   /// It has the tables of the other engine. One database is of one engine, as neither knows what the
@@ -11,7 +11,7 @@ pub(all) suberror NotOpened {
 }
 
 ///|
-pub impl Show for NotOpened with fn output(self, logger) {
+impl Show for NotOpened with fn output(self, logger) {
   logger.write_string(
     match self {
       Differs(lines) =>
@@ -32,7 +32,7 @@ let tables_of_the_other : Array[String] = [
 ///|
 /// Makes the tables in an empty database. In one that has them it looks whether they are as they are
 /// declared, and changes nothing: a difference raises `NotOpened`.
-pub async fn open_tables(
+async fn open_tables(
   driver : &@driver.DatabaseDriver,
   tables : Array[Table],
 ) -> Unit {
@@ -52,7 +52,7 @@ pub async fn open_tables(
       .iter()
       .filter(x => {
         tables.iter().any(t => t.name == x.0) ||
-        x.1.iter().any(l => l.has_prefix(own(Version)))
+        x.1.iter().any(l => l.has_prefix(@names.own(Version)))
       })
       .map(x => x.0)
       .collect()
@@ -64,7 +64,7 @@ pub async fn open_tables(
     }
     let found = differences(declared_lines(tx, tables), live, ours)
     if !found.is_empty() {
-      raise Differs(found)
+      raise NotOpened::Differs(found)
     }
   })
 }

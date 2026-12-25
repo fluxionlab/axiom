@@ -48,7 +48,7 @@ fn edges() -> Array[Map[String, @plan.Value]] {
 
 ///|
 async fn every_value_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
-  let tables = tables_of([example])
+  let tables = tables_of(program_of([example]))
   assert_eq(said(driver, tables), [])
   // A second time there is nothing to do, and nothing is lost.
   let every = tables.iter().find_first(t => t.name == "Every").unwrap()
@@ -76,7 +76,7 @@ async test "postgres: every value comes back as it was written" {
 
 ///|
 async fn erased_is_not_none(driver : &@driver.DatabaseDriver) -> Unit {
-  let tables = tables_of([example])
+  let tables = tables_of(program_of([example]))
   assert_eq(said(driver, tables), [])
   let person = tables[0]
   let put_nick = async fn(id : String, nick : @plan.Value) {
@@ -163,7 +163,7 @@ async test "postgres: a sum that is too large is refused" {
 ///|
 /// The mark of `long` has a name that was cut.
 async fn a_cut_name_is_found_again(driver : &@driver.DatabaseDriver) -> Unit {
-  let tables = tables_of([example])
+  let tables = tables_of(program_of([example]))
   assert_eq(said(driver, tables), [])
   let (person, named) = (tables[0], tables[3])
   let row = (long_value : @plan.Value) => {
@@ -230,7 +230,7 @@ async test "postgres: a record comes back, and records in a list" {
 
 ///|
 async fn references_hold(driver : &@driver.DatabaseDriver) -> Unit {
-  let tables = tables_of([example])
+  let tables = tables_of(program_of([example]))
   assert_eq(said(driver, tables), [])
   let (person, pet) = (tables[0], tables[1])
   // Each refers to one that is written later.
@@ -353,7 +353,7 @@ async test "postgres: tables that differ from the declared are told and not touc
 ///|
 async test "postgres: what somebody took away by hand is told" {
   on_postgres(async fn(driver) {
-    let tables = tables_of([example])
+    let tables = tables_of(program_of([example]))
     assert_eq(said(driver, tables), [])
     for
       sql in [
@@ -394,7 +394,7 @@ async test "postgres: a database of the other engine is refused" {
 ///|
 async test "postgres: two that open an empty database at once both have it" {
   on_postgres(async fn(driver) {
-    let tables = tables_of([example])
+    let tables = tables_of(program_of([example]))
     let out : Array[Array[String]] = []
     @async.with_task_group(fn(group) {
       for _ in 0..<4 {
@@ -437,10 +437,104 @@ async test "postgres: a search_path that leads nowhere is told" {
 }
 
 ///|
+/// Every row with each value as a parameter: it is found by it, and comes back by `columns`.
+async fn a_value_is_found_by_itself(driver : &@driver.DatabaseDriver) -> Unit {
+  let program = program_of([example])
+  let tables = Tables::new(program, driver.dialect())
+  assert_eq(said(driver, tables.tables), [])
+  let every = tables.table("Every")
+  let row = edges()[0]
+  within(driver, tx => put(tx, every, "r", row))
+  let sent = []
+  let asked = []
+  for c in every.columns {
+    if row[c.name] is Null {
+      continue
+    }
+    sent.push(tables.bind(c.ty, row[c.name]))
+    asked.push(
+      "t.\{@names.column(c.name)} = \{tables.parameter(c.ty, sent.length())}",
+    )
+  }
+  let found = driver.query(
+    "SELECT \{tables.columns("Every", "t")} FROM \{@names.table("Every")} t WHERE \{asked.join(" AND ")}",
+    sent,
+  )
+  guard found is [one] else { fail("found \{found.length()}") }
+  let stored = tables.read("Every", one)
+  assert_eq(stored.cells, row)
+  assert_eq(stored.key, { entity: "Every", id: "r", })
+  assert_eq((stored.version, stored.event), (1, "e1"))
+}
+
+///|
+async test "sqlite: a row is found by the values of it, and read whole" {
+  on_sqlite(a_value_is_found_by_itself)
+}
+
+///|
+async test "postgres: a row is found by the values of it, and read whole" {
+  on_postgres(a_value_is_found_by_itself)
+}
+
+///|
+/// A parameter is meant by its number, not by where it stands, and may stand twice.
+async fn a_parameter_is_its_number(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = Tables::new(@plan.Program::empty(), driver.dialect())
+  let p = (ty : @plan.TypePlan, n : Int32) => tables.parameter(ty, n)
+  let rows = driver.query(
+    "SELECT \{p(Text(0, 9), 2)}, \{p(Int, 1)}, \{p(Text(0, 9), 2)}",
+    [tables.bind(Int, Int(7L)), tables.bind(Text(0, 9), Text("two"))],
+  )
+  guard rows is [row] else { fail("no row") }
+  assert_eq(row.values, [Text("two"), Int(7L), Text("two")])
+}
+
+///|
+async test "sqlite: a parameter is meant by its number" {
+  on_sqlite(a_parameter_is_its_number)
+}
+
+///|
+async test "postgres: a parameter is meant by its number" {
+  on_postgres(a_parameter_is_its_number)
+}
+
+///|
+test "what is looked up from the row above has no column" {
+  let program = program_of([example])
+  let with_one : @plan.Program = {
+    ..program,
+    derived: [
+      {
+        entity: "Pet",
+        column: "latest",
+        formula: Lookup({
+          from: "Pet",
+          hops: [],
+          column: "id",
+          ty: Id("Person"),
+        }),
+        source: "Pet",
+        by: "mother",
+        where_: Lit(Bool(true)),
+      },
+    ],
+  }
+  assert_true(
+    Tables::new(program, Sqlite).columns("Pet", "p").contains("latest"),
+  )
+  assert_false(
+    Tables::new(with_one, Sqlite).columns("Pet", "p").contains("latest"),
+  )
+}
+
+///|
 test "a value that does not fit is told by its column alone" {
   let told_of = (t : Table, name : String, value : @plan.Value) => {
     try t.written(t.column(name).unwrap(), value) catch {
-      err => "\{err}"
+      Broken(why) => why
+      _ => "another"
     } noraise {
       _ => "taken"
     }
@@ -471,7 +565,7 @@ test "a value that does not fit is told by its column alone" {
 ///|
 test "what makes the tables on SQLite" {
   inspect(
-    ddl(tables_of([example]), Sqlite).join(";\n"),
+    ddl(tables_of(program_of([example])), Sqlite).join(";\n"),
     content=(
       #|CREATE TABLE "Person" (
       #|"id" TEXT NOT NULL,
@@ -535,13 +629,12 @@ test "what makes the tables on SQLite" {
       #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.a11987a6b20a" PRIMARY KEY ("id"),
       #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.67472a9e401a" FOREIGN KEY ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab") REFERENCES "Person" ("id") DEFERRABLE INITIALLY DEFERRED,
       #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.539fe1c734e7" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
-      #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.453a35296f86" CHECK (NOT ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.6d8e9d29e2fd" AND "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" IS NOT NULL))
+      #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.14254b6d957b" CHECK (NOT ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.6d8e9d29e2fd" AND "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" IS NOT NULL))
       #|) STRICT;
       #|CREATE INDEX "Person.best" ON "Person" ("best");
       #|CREATE INDEX "Pet.keeper" ON "Pet" ("keeper");
       #|CREATE INDEX "Pet.mother" ON "Pet" ("mother");
       #|CREATE INDEX "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.67472a9e401a" ON "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")
-
     ),
   )
 }
@@ -549,7 +642,7 @@ test "what makes the tables on SQLite" {
 ///|
 test "what makes the tables on PostgreSQL" {
   inspect(
-    ddl(tables_of([example]), Postgres).join(";\n"),
+    ddl(tables_of(program_of([example])), Postgres).join(";\n"),
     content=(
       #|CREATE TABLE "Person" (
       #|"id" TEXT COLLATE "C" NOT NULL,
@@ -609,7 +702,7 @@ test "what makes the tables on PostgreSQL" {
       #|"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.6d8e9d29e2fd" boolean NOT NULL DEFAULT false,
       #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.a11987a6b20a" PRIMARY KEY ("id"),
       #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.539fe1c734e7" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
-      #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.453a35296f86" CHECK (NOT ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.6d8e9d29e2fd" AND "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" IS NOT NULL))
+      #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.14254b6d957b" CHECK (NOT ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.6d8e9d29e2fd" AND "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" IS NOT NULL))
       #|);
       #|ALTER TABLE "Person" ADD CONSTRAINT "Person.best" FOREIGN KEY ("best") REFERENCES "Pet" ("id") DEFERRABLE INITIALLY DEFERRED;
       #|CREATE INDEX "Person.best" ON "Person" ("best");

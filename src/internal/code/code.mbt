@@ -1,0 +1,70 @@
+///|
+/// The decision declines, with one of the refusals it said it would use.
+pub(all) suberror Declined {
+  Declined(@plan.RefusalPlan)
+}
+
+///|
+/// What a decision may ask while it runs. The number is the place in `AskPlan::reads`. Every row
+/// it can get is held already, but for `peek`; asked after the decision is over, each raises.
+pub(open) trait Port {
+  async fn one(Self, Int32, String) -> @plan.Stored?
+  async fn one_by(Self, Int32, @plan.Cells) -> @plan.Stored?
+  async fn many(Self, Int32, Array[String]) -> Array[@plan.Stored?]
+  /// The anchor; the column and the id to leave out.
+  async fn all(Self, Int32, String, except~ : (String, String)?) -> Array[
+    @plan.Stored,
+  ]
+  async fn peek(Self, Int32, String) -> @plan.Stored?
+  /// The row a rewrite is about. The number is the place in `AskPlan::rewrites`.
+  async fn old(Self, Int32, String) -> @plan.Stored?
+  /// The layer of the caller that is of this entity.
+  fn caller(Self, String) -> String raise
+  fn now(Self) -> Int64
+  fn received(Self) -> Int64
+  fn digest(Self, String, String) -> String raise
+  /// The id a row that is still to be handed over will have.
+  fn number(Self, String) -> String raise
+  fn random_code(Self, length~ : Int32, among~ : String) -> String raise
+}
+
+///|
+/// What a decision hands over.
+#derive(Eq, Debug)
+pub(all) enum Given {
+  /// The entity, the id `number` gave if it was asked, and the cells. A column that is not given
+  /// is an error, not `Null`.
+  Append(entity~ : String, id~ : String?, @plan.Cells)
+  /// The place in `AskPlan::rewrites`, the row, the version that was read, and the cells.
+  Version(rewrite~ : Int32, id~ : String, version~ : Int32, @plan.Cells)
+}
+
+///|
+/// One change of a dispatch, as the record of it tells: no secret and no personal data.
+#derive(Eq, Debug)
+pub(all) struct ToldChange {
+  row : @plan.RowKey
+  by : String
+  before : @plan.Cells
+  after : @plan.Cells
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct Told {
+  what : String
+  who : String
+  at : Int64
+  changes : Array[ToldChange]
+}
+
+///|
+pub(all) enum Code {
+  /// The payload in full. It may be run several times.
+  Decide(async (&Port, @plan.Cells) -> Array[Given])
+  Judge((@plan.Value, @plan.Value) -> Bool raise)
+  Audit((Told) -> Array[@plan.Cells] raise)
+}
+
+///|
+pub type Codes = Map[@plan.CodeKey, Code]
