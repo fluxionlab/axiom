@@ -106,6 +106,12 @@ pub fn reference(entity : String, column : String) -> String {
 }
 
 ///|
+/// The index by which the rows are found whose moment in this column has come.
+pub fn due_index(entity : String, column : String) -> String {
+  quoted("\{entity}.\{column}.due")
+}
+
+///|
 /// The constraint that nothing stands beside the mark of an erased value.
 pub fn erased_check(entity : String, column : String) -> String {
   quoted("\{entity}.\{column}.erased")

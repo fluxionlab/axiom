@@ -125,6 +125,7 @@ pub struct Tables {
 pub fn Tables::bind(Self, @plan.TypePlan, @plan.Value) -> @driver.SqlValue raise @run.Stop
 pub fn Tables::columns(Self, String, String) -> String
 pub fn Tables::has_mark(Self, String, String) -> Bool
+pub fn Tables::key_holds(Self, String, Int32, String) -> String
 pub fn Tables::new(@plan.Program, @driver.Dialect) -> Self
 pub async fn Tables::open(Self, @run.Env, take_back~ : Bool) -> Unit raise @run.Stop
 pub fn Tables::parameter(Self, @plan.TypePlan, Int32) -> String

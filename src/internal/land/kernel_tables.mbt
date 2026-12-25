@@ -1,0 +1,266 @@
+// The tables of the kernel. Whoever puts a statement about one of them together takes the names of
+// the columns from here.
+
+///|
+/// How a column of the kernel is kept.
+priv enum Kept {
+  Words
+  Number
+  Body
+}
+
+///|
+priv struct KernelColumn {
+  name : String
+  kept : Kept
+  must : Bool
+}
+
+///|
+/// A table of the kernel: its columns, the ones that make its primary key, its indexes.
+priv struct KernelPlan {
+  table : @names.KernelTable
+  columns : Array[KernelColumn]
+  primary : Array[String]
+  /// The name after that of the table, whether it is unique, the columns, and for which rows.
+  indexes : Array[(String, Bool, Array[String], String)]
+}
+
+///|
+fn must(name : String, kept : Kept) -> KernelColumn {
+  { name, kept, must: true, }
+}
+
+///|
+fn may(name : String, kept : Kept) -> KernelColumn {
+  { name, kept, must: false, }
+}
+
+///|
+/// Every table of the kernel, in the order they are made. `_Engine_` is the first: by it another
+/// engine tells whose database this is.
+let kernel_plans : Array[KernelPlan] = [
+  {
+    table: Engine,
+    columns: [
+      must("fingerprint", Words),
+      // 1 for the one that may dispatch.
+      must("current", Number),
+    ],
+    primary: ["fingerprint"],
+    indexes: [("current", true, ["current"], "\"current\" = 1")],
+  },
+  {
+    // One row for each dispatch that wrote something. Only added to.
+    table: Event,
+    columns: [
+      must("id", Words),
+      // What it came from, and the name of that: `Asked`, `Due` and so on.
+      must("cause", Words),
+      must("name", Words),
+      must("layers", Words),
+      may("from", Words),
+      must("received_at", Number),
+      must("done_at", Number),
+      must("payload", Words),
+      may("received", Words),
+      may("result_entity", Words),
+      may("result_id", Words),
+      may("result_state", Words),
+      must("settings", Words),
+      must("fingerprint", Words),
+      must("born", Words),
+      must("changes", Words),
+      may("once_key", Words),
+      may("payload_digest", Words),
+    ],
+    primary: ["id"],
+    indexes: [("once_key", true, ["once_key"], "\"once_key\" IS NOT NULL")],
+  },
+  {
+    // What is to be sent, one row at most for a process and a row. `land` adds it; the rest is
+    // written by whoever sends.
+    table: Request,
+    columns: [
+      must("process", Words),
+      must("host_entity", Words),
+      must("host_id", Words),
+      must("entry", Number),
+      must("event", Words),
+      must("content", Words),
+      must("stage", Words),
+      must("tries", Number),
+      must("next_at", Number),
+      may("leased_by", Words),
+      may("leased_until", Number),
+      may("failure", Words),
+    ],
+    primary: ["process", "host_entity", "host_id"],
+    indexes: [("next_at", false, ["next_at"], "")],
+  },
+  {
+    table: Received,
+    columns: [
+      must("id", Words),
+      must("cause", Words),
+      must("name", Words),
+      may("host_entity", Words),
+      may("host_id", Words),
+      may("their_key", Words),
+      must("at", Number),
+      must("by", Words),
+      must("cells", Words),
+      must("tries", Number),
+      must("next_at", Number),
+      may("conclusion", Words),
+      may("reason", Words),
+      may("concluded_at", Number),
+    ],
+    primary: ["id"],
+    indexes: [
+      (
+        "their_key",
+        true,
+        ["cause", "name", "their_key"],
+        "\"their_key\" IS NOT NULL",
+      ),
+      ("open", false, ["at", "id"], "\"conclusion\" IS NULL"),
+    ],
+  },
+  {
+    // An item of the payload of an event, or of something received, that is personal data. An item
+    // that is of two people has two rows, and goes with either.
+    table: Personal,
+    columns: [
+      // The table it was taken out of, `Event` or `Received`, and the row there.
+      must("of", Words),
+      must("of_id", Words),
+      must("item", Words),
+      must("value", Words),
+      // Empty as long as nobody knows whose it is.
+      must("who", Words),
+      must("id", Words),
+    ],
+    primary: ["of", "of_id", "item", "who", "id"],
+    indexes: [("who", false, ["who", "id"], "")],
+  },
+  {
+    table: Erasing,
+    columns: [must("who", Words), must("id", Words), must("event", Words)],
+    primary: ["who", "id"],
+    indexes: [],
+  },
+  {
+    table: Blob,
+    columns: [
+      must("key", Words),
+      must("media", Words),
+      must("size", Number),
+      // Empty once the store has it.
+      may("body", Body),
+      must("made_at", Number),
+      // When it is to be asked whether anything still points at it.
+      may("ask_at", Number),
+    ],
+    primary: ["key"],
+    indexes: [
+      ("ask_at", false, ["ask_at"], "\"ask_at\" IS NOT NULL"),
+      ("made_at", false, ["made_at"], "\"body\" IS NOT NULL"),
+    ],
+  },
+  {
+    table: Access,
+    columns: [
+      must("id", Words),
+      must("at", Number),
+      must("who", Words),
+      // The query or the interaction by which it was seen.
+      must("query", Words),
+      must("found", Words),
+    ],
+    primary: ["id"],
+    indexes: [("at", false, ["at"], "")],
+  },
+  {
+    table: Trouble,
+    columns: [
+      must("id", Words),
+      must("kind", Words),
+      must("at", Words),
+      may("row_entity", Words),
+      may("row_id", Words),
+      must("since", Number),
+      may("event", Words),
+      may("closed", Words),
+    ],
+    primary: ["id"],
+    indexes: [("open", false, ["since"], "\"closed\" IS NULL")],
+  },
+  {
+    table: Number,
+    columns: [
+      must("entity", Words),
+      must("column", Words),
+      // The digest of what makes the group.
+      must("within", Words),
+      must("last", Number),
+    ],
+    primary: ["entity", "column", "within"],
+    indexes: [],
+  },
+]
+
+///|
+/// What makes them, a line for each column and constraint.
+fn kernel_statements(
+  dialect : @driver.Dialect,
+  temporary~ : Bool,
+) -> Array[Statement] {
+  let out = []
+  let after = []
+  for plan in kernel_plans {
+    let quoted = @names.kernel_table(plan.table)
+    let name = bare(quoted)
+    let lines = plan.columns.map(c => {
+      let ty = match (c.kept, dialect) {
+        (Words, _) => @storage.text_column_type(dialect)
+        (Number, Postgres) => "bigint"
+        (Number, Sqlite) => "INTEGER"
+        (Body, Postgres) => "bytea"
+        (Body, Sqlite) => "BLOB"
+      }
+      "\"\{c.name}\" \{ty}\{if c.must { " NOT NULL" } else { "" }}"
+    })
+    let listed = (names : Array[String]) => {
+      names.map(n => "\"\{n}\"").join(", ")
+    }
+    lines.push(
+      "CONSTRAINT \"\{name}.primary\" PRIMARY KEY (\{listed(plan.primary)})",
+    )
+    out.push({ table: name, sql: made(quoted, lines, dialect, temporary), })
+    for index in plan.indexes {
+      let (part, unique, columns, where_) = index
+      after.push({
+        table: name,
+        sql: "CREATE \{if unique { "UNIQUE " } else { "" }}INDEX \"\{name}.\{part}\" ON \{quoted} (\{listed(columns)})\{if where_ == "" { "" } else { " WHERE " + where_ }}",
+      })
+    }
+  }
+  [..out, ..after]
+}
+
+///|
+fn made(
+  table : String,
+  lines : Array[String],
+  dialect : @driver.Dialect,
+  temporary : Bool,
+) -> String {
+  let make = if temporary { "CREATE TEMPORARY TABLE" } else { "CREATE TABLE" }
+  // Without it SQLite makes a sum that is too large a floating point number, and keeps that.
+  let kind = match dialect {
+    Postgres => ""
+    Sqlite => " STRICT"
+  }
+  "\{make} \{table} (\n\{lines.join(",\n")}\n)\{kind}"
+}
