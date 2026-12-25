@@ -248,32 +248,91 @@ fn is_the_other_way_round(
 }
 
 ///|
-/// The end of `now`, by the record and the property, that another relation of `previous` had. Who
+/// The records whose rows `name` has: a view has those of its base, and what is merged those of
+/// its inputs. Two inputs of one table have none in common.
+fn MigrationManifest::rows_of(
+  self : MigrationManifest,
+  name : String,
+) -> Array[String] {
+  let out = []
+  let seen : Map[String, Bool] = Map([])
+  let left = [name]
+  while left.pop() is Some(name) {
+    if seen.contains(name) {
+      continue
+    }
+    seen[name] = true
+    let (filtered, merged) = if self.entities
+      .iter()
+      .find_first(e => e.name == name)
+      is Some(entity) {
+      (entity.filtered_json, entity.merged_json)
+    } else if self.relation(name) is Some(relation) {
+      (relation.filtered_json, relation.merged_json)
+    } else {
+      (None, None)
+    }
+    match (filtered, merged) {
+      (
+        Some(
+          Object({ "base_entity": String(base), .. })
+          | Object({ "base_relation": String(base), .. }),
+        ),
+        _,
+      ) => left.push(base)
+      (
+        _,
+        Some(
+          Object({ "input_entities": Array(inputs), .. })
+          | Object({ "input_relations": Array(inputs), .. }),
+        ),
+      ) =>
+        for input in inputs {
+          if input is String(input) {
+            left.push(input)
+          }
+        }
+      _ => out.push(name)
+    }
+  }
+  out
+}
+
+///|
+/// The end of `now`, by the record and the property, that another relation of `previous` had, on
+/// the same rows, whatever name they had there. Who
 /// reads that end reads the links of `now` where those of the other were. A view and a relation
 /// made of others have no links themselves.
+///
+/// Links in a column are in one that has its name from the property: there two records of one
+/// table are in each other's way without a row in common.
 fn end_of_another(
   previous : MigrationManifest,
+  next : MigrationManifest,
   now : RelationManifest,
 ) -> (String, String)? {
-  let had = (end : (String, String)) => {
+  let is_end_of = (end : (String, String), r : RelationManifest) => {
+    let rows = next.rows_of(end.0)
+    let in_a_column = previous.link_store(r.name) is Some(Column(..))
+    let same = (record, property) => {
+      property == end.1 &&
+      (
+        previous.rows_of(record).iter().any(name => rows.contains(name)) ||
+        (in_a_column && previous.table_of(record) == next.table_of(end.0))
+      )
+    }
+    same(r.source, r.source_property) || same(r.target, r.target_property)
+  }
+  let had = end => {
     previous.relations
     .iter()
     .any(r => {
       r.name != now.name &&
       previous.link_store(r.name) is Some(_) &&
-      (
-        (r.source, r.source_property) == end ||
-        (r.target, r.target_property) == end
-      )
+      is_end_of(end, r)
     })
   }
-  let has = (end : (String, String)) => {
-    previous.relation(now.name) is Some(r) &&
-    (
-      (r.source, r.source_property) == end ||
-      (r.target, r.target_property) == end
-    )
-  }
+  let has = end => previous.relation(now.name) is Some(r) && is_end_of(end, r)
   if now.filtered_json is Some(_) || now.merged_json is Some(_) {
     return None
   }
@@ -313,7 +372,7 @@ fn is_in_doubt(
   turned_round(previous, next, before) is Some(_) ||
   (
     next.relation(before.name) is Some(now) &&
-    end_of_another(previous, now) is Some(_)
+    end_of_another(previous, next, now) is Some(_)
   ) ||
   has_two_new_ends(previous, next, before)
 }
@@ -343,7 +402,7 @@ async fn misread_links(
         "the ends of the relation '\{before.name}' are the other way round\{if now.name == before.name { "" } else { " in '\{now.name}'" }}: its links go from '\{before.source}.\{before.source_property}' to '\{before.target}.\{before.target_property}', and would be read from the wrong end. Which end is the source means nothing by itself. \{as_it_was}\{twice}",
       )
     } else if next.relation(before.name) is Some(now) &&
-      end_of_another(previous, now) is Some((record, property)) {
+      end_of_another(previous, next, now) is Some((record, property)) {
       Some(
         "the relation '\{before.name}' has the end '\{record}.\{property}' now, which was that of another relation: whether its links go with its name or with its ends, nothing tells. \{as_it_was}. For another name of the end, take one that no relation had, or first migrate to a schema in which '\{record}.\{property}' is gone",
       )
@@ -506,7 +565,7 @@ fn links_can_go_to(
     if (previous.relation(r.name) is None || r.name == relation) &&
       before.same_links(r) &&
       !is_the_other_way_round(previous, next, before, r) &&
-      end_of_another(previous, { ..r, name: relation, }) is None &&
+      end_of_another(previous, next, { ..r, name: relation, }) is None &&
       !next.computes_relation(r.name) &&
       next.link_store(r.name) is Some(there) {
       let fits = match (store, there) {

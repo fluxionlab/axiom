@@ -1346,9 +1346,10 @@ async fn accept_database(
       begins~,
     )
   }
-  refuse_unfinished_work(driver, stored)
+  // That the queues are as they are to be is asked before what is in them.
   if mode is Exact {
     require_model_there(storage, driver, declared)
+    refuse_unfinished_work(driver, stored)
     require_text_collation(storage, driver, declared.model_hash)
     return Some((mode, stored.model_hash))
   }
@@ -1371,6 +1372,7 @@ async fn accept_database(
     ..append(text_collation_violations(storage, catalog))
   }
   refuse_violations(violations, declared.model_hash, stored.model_hash, mode)
+  refuse_unfinished_work(driver, stored)
   Some((mode, stored.model_hash))
 }
 

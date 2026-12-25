@@ -60,6 +60,11 @@ fn rea_controller(
             base_entity="Person",
             match_exp=@core.BoolExp::atom("who", IsNotNull),
           ),
+          @core.Entity::new("Note", properties=[who]),
+          @core.Entity::new("Memo", properties=[who]),
+          @core.Entity::merged("Paper", input_entities=["Note", "Memo"], common_properties=[
+            who,
+          ]),
         ],
         relations=(of.relations)(new),
       ),
@@ -387,7 +392,7 @@ async fn rea_begin(
     options=SetupMigrationOptions::install(),
   )
   let writer = before.test_writer(@test_support.TestCap::mint())
-  for entity in ["Doc", "Person", "Team"] {
+  for entity in ["Doc", "Person", "Team", "Note", "Memo"] {
     for i in ["1", "2"] {
       let _ = writer.create_fact(
         entity,
@@ -400,10 +405,20 @@ async fn rea_begin(
       let (from, to) = if i == 0 { ("1", "2") } else { ("2", "1") }
       let _ = writer.create_relation(
         relation.name,
-        relation.source + from,
-        relation.target + to,
+        rea_id(relation.source, from),
+        rea_id(relation.target, to),
       )
     }
+  }
+}
+
+///|
+/// The record `n` of an entity, as which a view and a merged entity have it too.
+fn rea_id(entity : String, n : String) -> String {
+  match entity {
+    "Known" => "Person" + n
+    "Paper" => "Note" + n
+    _ => entity + n
   }
 }
 
@@ -418,8 +433,8 @@ async fn rea_write(
     .test_writer(@test_support.TestCap::mint())
     .create_relation(
       relation.name,
-      relation.source + "2",
-      relation.target + "1",
+      rea_id(relation.source, "2"),
+      rea_id(relation.target, "1"),
     )
 }
 
@@ -920,6 +935,89 @@ async test "a link that comes after the approval is not read as another" {
       }
     }
   })
+}
+
+///|
+/// Two relations exchange the names of an end each. An end on a view, or on what is merged of
+/// others, is one on the rows of these. Two inputs have no row in common, but they have the columns
+/// of one table. Two tables have neither.
+async test "the names of ends are exchanged on the same rows, whatever they are declared on" {
+  let wrong : Array[String] = []
+  iskm_on_both("rea_same_rows", async fn(driver) {
+    for
+      pair in [
+        ("Person", "Person", Some(true)),
+        ("Person", "Known", Some(true)),
+        ("Known", "Person", Some(true)),
+        ("Note", "Paper", Some(true)),
+        ("Paper", "Note", Some(true)),
+        ("Note", "Memo", None),
+        ("Person", "Team", Some(false)),
+      ] {
+      let (one, other, refused) = pair
+      for
+        cardinality in (
+          [ManyToMany, ManyToOne, OneToOne] : Array[@core.Cardinality]) {
+        let of = {
+          label: "",
+          relations: new => {
+            let (a, b) = if new {
+              ("likes", "reads")
+            } else {
+              ("reads", "likes")
+            }
+            [
+              rea_rel(Some("L"), (one, a), ("Doc", "l"), cardinality),
+              rea_rel(Some("M"), (other, b), ("Doc", "m"), cardinality),
+            ]
+          },
+          outcome: Kept,
+          without: "",
+        }
+        rea_begin(driver, of)
+        let next = rea_controller(driver, of, true)
+        let told = ucl_refused(() => {
+          let _ = ucl_migrate(next, (relation, to, entries) => {
+            Some(
+              if to.contains(relation) {
+                RenameTo(to=relation)
+              } else {
+                Discard(entries~)
+              },
+            )
+          })
+        })
+        let refused = refused.unwrap_or(!(cardinality is ManyToMany))
+        let l = rea_id(one, "1")
+        let m = rea_id(other, "2")
+        let links = [
+          "\{l}.likes=Doc2",
+          "\{m}.reads=Doc1",
+          "Doc2.l=\{l}",
+          "Doc1.m=\{m}",
+        ]
+        let read = if told == "ok" {
+          rea_read(next, of, true).split(" ").map(x => x.to_owned()).collect()
+        } else {
+          []
+        }
+        links.sort()
+        read.sort()
+        let as_expected = if refused {
+          told.contains("PhysicalLayoutChange") &&
+          told.contains("Declare it as it was: source")
+        } else {
+          told == "ok" && read == links
+        }
+        if !as_expected {
+          wrong.push(
+            "\{one}, \{other}, \{cardinality is ManyToMany}: \{told}, \{read.join(" ")}",
+          )
+        }
+      }
+    }
+  })
+  assert_eq(wrong.join("\n"), "")
 }
 
 ///|
