@@ -210,11 +210,12 @@ async fn Writer::request(
       ("entry", Int(request.entry.to_int64())),
       ("event", Text(event.id)),
       ("content", text_of(kept_cells(request.content))),
-      ("stage", Text("waiting")),
+      ("step", Text("to_send")),
       ("tries", Int(0L)),
       ("next_at", Int(event.done_at)),
+      ("fence", Int(0L)),
     ],
-    or_else=" ON CONFLICT (\"process\", \"host_entity\", \"host_id\") DO UPDATE SET \"entry\" = excluded.\"entry\", \"event\" = excluded.\"event\", \"content\" = excluded.\"content\", \"stage\" = excluded.\"stage\", \"tries\" = 0, \"next_at\" = excluded.\"next_at\", \"leased_by\" = NULL, \"leased_until\" = NULL, \"failure\" = NULL",
+    or_else=" ON CONFLICT (\"process\", \"host_entity\", \"host_id\") DO UPDATE SET \"entry\" = excluded.\"entry\", \"event\" = excluded.\"event\", \"content\" = excluded.\"content\", \"step\" = excluded.\"step\", \"tries\" = 0, \"first_at\" = NULL, \"next_at\" = excluded.\"next_at\", \"holder\" = NULL, \"until\" = NULL, \"fence\" = \{@names.kernel_table(Request)}.\"fence\" + 1, \"fault\" = NULL",
   )
 }
 
@@ -265,10 +266,11 @@ async fn Writer::note(
       ("at", Text(trouble.at)),
       ("row_entity", Text(entity)),
       ("row_id", Text(id)),
+      ("due", Text(trouble.due_words())),
       ("since", Int(at)),
       ("event", maybe(event)),
     ],
-    or_else=" ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\") DO UPDATE SET \"since\" = excluded.\"since\", \"event\" = excluded.\"event\", \"closed_at\" = NULL WHERE \{@names.kernel_table(Trouble)}.\"closed_at\" IS NOT NULL",
+    or_else=" ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\") DO UPDATE SET \"since\" = excluded.\"since\", \"event\" = excluded.\"event\", \"closed_at\" = NULL WHERE \{@names.kernel_table(Trouble)}.\"closed_at\" IS NOT NULL",
   )
 }
 
@@ -281,17 +283,25 @@ fn Trouble::row_words(self : Trouble) -> (String, String) {
 }
 
 ///|
+fn Trouble::due_words(self : Trouble) -> String {
+  match self.due {
+    Some(at) => at.to_string()
+    None => ""
+  }
+}
+
+///|
 async fn Writer::troubles(
   self : Writer,
   kind : String,
 ) -> Array[Trouble] raise @run.Stop {
   let rows = self.query(
-    "SELECT \"at\", \"row_entity\", \"row_id\" FROM \{@names.kernel_table(Trouble)} WHERE \"kind\" = \{self.word(1)} AND \"closed_at\" IS NULL ORDER BY \"since\", \"at\", \"row_entity\", \"row_id\"",
+    "SELECT \"at\", \"row_entity\", \"row_id\", \"due\" FROM \{@names.kernel_table(Trouble)} WHERE \"kind\" = \{self.word(1)} AND \"closed_at\" IS NULL ORDER BY \"since\", \"at\", \"row_entity\", \"row_id\", \"due\"",
     [Text(kind)],
   )
   let out = []
   for row in rows {
-    guard row.values is [Text(at), Text(entity), Text(id)] else {
+    guard row.values is [Text(at), Text(entity), Text(id), Text(due)] else {
       raise not_as_kept()
     }
     out.push(Trouble::{
@@ -302,7 +312,11 @@ async fn Writer::troubles(
       } else {
         Some({ entity, id, })
       },
-      due: None,
+      due: if due == "" {
+        None
+      } else {
+        Some(@string.parse_int64(due) catch { _ => raise not_as_kept() })
+      },
     })
   }
   out
@@ -316,8 +330,15 @@ async fn Writer::settle(
 ) -> Unit raise @run.Stop {
   let (entity, id) = trouble.row_words()
   let _ = self.execute(
-    "UPDATE \{@names.kernel_table(Trouble)} SET \"closed_at\" = \{self.whole(1)} WHERE \"kind\" = \{self.word(2)} AND \"at\" = \{self.word(3)} AND \"row_entity\" = \{self.word(4)} AND \"row_id\" = \{self.word(5)} AND \"closed_at\" IS NULL",
-    [Int(at), Text(trouble.kind), Text(trouble.at), Text(entity), Text(id)],
+    "UPDATE \{@names.kernel_table(Trouble)} SET \"closed_at\" = \{self.whole(1)} WHERE \"kind\" = \{self.word(2)} AND \"at\" = \{self.word(3)} AND \"row_entity\" = \{self.word(4)} AND \"row_id\" = \{self.word(5)} AND \"due\" = \{self.word(6)} AND \"closed_at\" IS NULL",
+    [
+      Int(at),
+      Text(trouble.kind),
+      Text(trouble.at),
+      Text(entity),
+      Text(id),
+      Text(trouble.due_words()),
+    ],
   )
 }
 

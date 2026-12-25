@@ -167,6 +167,7 @@ pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Sto
 pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn) -> Unit raise @run.Stop
 pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
+pub fn Tables::waits(Self, String, String) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Trouble {

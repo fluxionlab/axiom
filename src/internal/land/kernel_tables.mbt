@@ -36,6 +36,11 @@ fn may(name : String, kind : Kind) -> KernelColumn {
 }
 
 ///|
+/// The requests somebody has still to do something about. Whoever looks for them writes it so, or
+/// the index is not used.
+let under_way : String = "\"step\" IN ('to_send', 'asked')"
+
+///|
 /// Of the reports with one key only the first counts; one that says something else is kept too.
 let the_first : String = "\"their_key\" IS NOT NULL AND (\"conclusion\" IS NULL OR \"conclusion\" <> 'differs')"
 
@@ -93,15 +98,21 @@ let kernel_plans : Array[KernelPlan] = [
       must("entry", Number),
       must("event", Words),
       must("content", Words),
-      must("stage", Words),
+      // `to_send`; `asked`, when it was sent and nobody knows what became of it; `answered`; `left`,
+      // when it is not sent any more.
+      must("step", Words),
       must("tries", Number),
+      may("first_at", Number),
       must("next_at", Number),
-      may("leased_by", Words),
-      may("leased_until", Number),
-      may("failure", Words),
+      may("holder", Words),
+      may("until", Number),
+      // One more each time somebody takes it, and it never goes back: whoever had it before cannot
+      // write any more.
+      must("fence", Number),
+      may("fault", Words),
     ],
     primary: ["process", "host_entity", "host_id"],
-    indexes: [("next_at", false, ["next_at"], "")],
+    indexes: [("next_at", false, ["next_at"], under_way)],
   },
   {
     table: Received,
@@ -115,8 +126,9 @@ let kernel_plans : Array[KernelPlan] = [
       must("at", Number),
       must("by", Words),
       must("cells", Words),
+      // How often somebody has begun with it and was cut off, and when that was counted last.
       must("tries", Number),
-      must("next_at", Number),
+      may("counted_at", Number),
       may("conclusion", Words),
       may("reason", Words),
       may("status", Number),
@@ -193,11 +205,13 @@ let kernel_plans : Array[KernelPlan] = [
       // Empty where it is about no row.
       must("row_entity", Words),
       must("row_id", Words),
+      // The moment a timer went by, in digits; empty where there is none.
+      must("due", Words),
       must("since", Number),
       may("event", Words),
       may("closed_at", Number),
     ],
-    primary: ["kind", "at", "row_entity", "row_id"],
+    primary: ["kind", "at", "row_entity", "row_id", "due"],
     indexes: [("open", false, ["kind", "since"], "\"closed_at\" IS NULL")],
   },
   {

@@ -106,9 +106,9 @@ pub fn reference(entity : String, column : String) -> String {
 }
 
 ///|
-/// The index by which the rows are found whose moment in this column has come.
-pub fn due_index(entity : String, column : String) -> String {
-  quoted("\{entity}.\{column}.due")
+/// The index by which the rows are found for which this timer has not gone off yet.
+pub fn due_index(entity : String, timer : String) -> String {
+  quoted("\{entity}.\{timer}.due")
 }
 
 ///|
@@ -180,5 +180,5 @@ fn spelled(value : @plan.Value) -> String {
 ///|
 /// Beside a row: for which moment the timer has gone off last.
 pub fn fired(timer : String) -> String {
-  "\"\{timer}.fired\""
+  quoted("\{timer}.fired")
 }

@@ -167,6 +167,22 @@ pub fn Tables::key_holds(
 }
 
 ///|
+/// The rows for which this timer has not gone off for the moment that is there now, as the index of
+/// the timer has it: the moment is there, it has not gone off for it, and the row is in one of the
+/// states `while_` names. Whether all of `while_` holds is still to be asked. Whoever looks for what
+/// is due writes it as it is given, or the index is not used.
+pub fn Tables::waits(self : Tables, timer : String, alias_ : String) -> String {
+  for t in self.tables {
+    for one in t.timers {
+      if one.name == timer {
+        return one.waits("\{alias_}.")
+      }
+    }
+  }
+  abort("there is no timer \{timer}")
+}
+
+///|
 /// Which declaration a violation is of. The names are made here, so they are only taken apart here.
 /// The text of the database is not in it, as that may have a value in it.
 pub fn Tables::stop_of(self : Tables, error : @driver.DriverError) -> @run.Stop {
@@ -341,12 +357,18 @@ pub async fn land(
   landing : Landing,
 ) -> Landed raise @run.Stop {
   let held = landing.held
-  tables.land_in(
+  let done = tables.land_in(
     held.tx(),
     landing,
     { row: k => held.row(k), key: name => held.key(name), },
     env.probe is Some(probe) && probe.unchecked,
   )
+  for w in landing.writes {
+    if w is Born(row, ..) {
+      held.born(row)
+    }
+  }
+  done
 }
 
 ///|
@@ -496,7 +518,7 @@ pub async fn standing(
   host~ : @plan.RowKey,
   before~ : String,
 ) -> Standing? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.standing_answer(process, host, before)
 }
 
 ///|
@@ -507,7 +529,7 @@ pub async fn fired_at(
   timer~ : String,
   row~ : @plan.RowKey,
 ) -> Int64? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.fired_at(timer, row)
 }
 
 ///|

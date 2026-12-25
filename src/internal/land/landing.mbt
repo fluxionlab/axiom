@@ -48,6 +48,23 @@ fn keys_of(table : Table, cells : @plan.Cells) -> Array[HasKey] {
 }
 
 ///|
+/// The keys the row has before the dispatch, and which of them it gives up only when that is over:
+/// those of which something is erased.
+fn Turned::keys_before(self : Turned) -> (Array[HasKey], Array[HasKey]) {
+  guard self.was is Some(was) else { return ([], []) }
+  let (still, given) = ([], [])
+  for k in keys_of(self.table, was) {
+    if self.now is Some(now) &&
+      k.plan.columns.iter().any(c => !(was[c] is Gone) && now[c] is Gone) {
+      still.push(k)
+    } else {
+      given.push(k)
+    }
+  }
+  (given, still)
+}
+
+///|
 /// Every write once, each with all the columns of its table and no other.
 fn Tables::looked_over(
   self : Tables,
@@ -75,10 +92,18 @@ fn Tables::looked_over(
     }
     let changed = match (was, now) {
       (Some(was), Some(now)) =>
-        table.columns.filter(c => was[c.name] != now[c.name])
+        table.columns.filter(c => !same(c.ty, was[c.name], now[c.name]))
       _ => table.columns
     }
     for name, by in adds {
+      if was is Some(was) &&
+        (was.get(name), by) is (Some(Int(a)), Int(b)) &&
+        (a < 0L) == (b < 0L) &&
+        (a + b < 0L) != (a < 0L) {
+        raise Broken(
+          "\{key.entity}.\{name} goes beyond the largest number that can be kept",
+        )
+      }
       let right = match (was, now) {
         (Some(was), Some(now)) =>
           match (was.get(name), by, now.get(name)) {
@@ -149,7 +174,7 @@ fn all_held(rows : Array[Turned], holds : Holds) -> Unit raise @run.Stop {
       !((holds.row)(r.key) is Some(has) && has.at_least(need)) {
       missing.push("\{r.key.entity} \{r.key.id}")
     }
-    let before = r.was.map(c => keys_of(r.table, c)).unwrap_or([])
+    let (before, _) = r.keys_before()
     let after = r.now.map(c => keys_of(r.table, c)).unwrap_or([])
     for one in [..before, ..after] {
       let same = (k : HasKey) => k.lock == one.lock
@@ -175,6 +200,11 @@ async fn Writer::keys_free(
 ) -> Unit raise @run.Stop {
   let taken : Map[String, @plan.RowKey] = Map([])
   let written : Map[@plan.RowKey, Unit] = Map([])
+  for r in rows {
+    for one in r.keys_before().1 {
+      taken[one.lock] = r.key
+    }
+  }
   for r in rows {
     written[r.key] = ()
     guard r.now is Some(now) else { continue }
@@ -381,6 +411,7 @@ async fn Writer::rows(
   rows : Array[Turned],
   standing : Map[@plan.RowKey, (Int64, String)],
   event : String,
+  fired : Array[Fired],
 ) -> Array[Wrote] raise @run.Stop {
   let wrote = []
   let by_table = (f : (Turned) -> Bool) => {
@@ -417,8 +448,7 @@ async fn Writer::rows(
   }
   let aside = (r : Turned) => {
     r.now is Some(_) &&
-    r.was is Some(was) &&
-    keys_of(r.table, was)
+    r.keys_before().0
     .iter()
     .any(k => wanted.get(k.lock) is Some(who) && who != r.key)
   }
@@ -435,7 +465,14 @@ async fn Writer::rows(
       (Some(_), Some(now)) => {
         let (before, _) = standing[r.key]
         let put_aside = aside(r)
-        let version = self.change(r, now, put_aside, before, event)
+        let version = self.change(
+          r,
+          now,
+          put_aside,
+          before,
+          event,
+          fired.filter(f => f.row == r.key),
+        )
         wrote.push({ row: r.key, statements: 1, aside: put_aside, version, })
       }
       (Some(_), None) =>
@@ -465,6 +502,7 @@ async fn Writer::change(
   put_aside : Bool,
   before : Int64,
   event : String,
+  fired : Array[Fired],
 ) -> Int32 raise @run.Stop {
   let sets = []
   let sent : Array[@driver.SqlValue] = []
@@ -487,6 +525,7 @@ async fn Writer::change(
       )
     }
   }
+  self.set_fired(fired, sets, sent)
   let version = if r.own_change() { before + 1L } else { before }
   if r.own_change() {
     sent.push(Int(version))
@@ -546,14 +585,23 @@ async fn Tables::land_in(
 ) -> Landed raise @run.Stop {
   let writer : Writer = { tables: self, tx, }
   let rows = self.looked_over(landing.writes)
+  let alone = self.fired_alone(landing.fired, rows)
   if !unchecked {
     all_held(rows, holds)
+    for row, _ in alone {
+      if !((holds.row)(row) is Some(has) && has.at_least(Change)) {
+        raise Broken("writes what is not held: \{row.entity} \{row.id}")
+      }
+    }
   }
   writer.keys_free(rows)
   writer.references_hold(rows)
   let standing = writer.standing(rows)
   let blobs = writer.blobs_told(rows, landing.event.done_at)
-  let wrote = writer.rows(rows, standing, landing.event.id)
+  let wrote = writer.rows(rows, standing, landing.event.id, landing.fired)
+  for row, fired in alone {
+    wrote.push(writer.fire(row, fired))
+  }
   if landing.event.cause is Seed {
     writer.count_on(rows)
   }
@@ -564,4 +612,99 @@ async fn Tables::land_in(
     let _ = writer.execute("SET CONSTRAINTS ALL DEFERRED", [])
   }
   { wrote, blobs, }
+}
+
+///|
+/// What timers have gone off, of the rows that are not written for anything else.
+fn Tables::fired_alone(
+  self : Tables,
+  fired : Array[Fired],
+  rows : Array[Turned],
+) -> Map[@plan.RowKey, Array[Fired]] raise @run.Stop {
+  let out : Map[@plan.RowKey, Array[Fired]] = Map([])
+  let seen : Map[(@plan.RowKey, String), Unit] = Map([])
+  for f in fired {
+    if !self.table(f.row.entity).timers.iter().any(t => t.name == f.timer) {
+      raise Broken("\{f.row.entity} has no timer \{f.timer}")
+    }
+    if seen.contains((f.row, f.timer)) {
+      raise Broken("the timer \{f.timer} of \{f.row.id} is written twice")
+    }
+    seen[(f.row, f.timer)] = ()
+    match rows.iter().find_first(r => r.key == f.row) {
+      // One that is removed has none any more, and one that is born has them as it is born.
+      Some(r) =>
+        if r.was is None && f.at is Some(_) {
+          raise Broken(
+            "the timer \{f.timer} of \{f.row.id} has gone off before it was born",
+          )
+        }
+      None =>
+        match out.get(f.row) {
+          Some(all) => all.push(f)
+          None => out[f.row] = [f]
+        }
+    }
+  }
+  out
+}
+
+///|
+fn Writer::set_fired(
+  self : Writer,
+  fired : Array[Fired],
+  sets : Array[String],
+  sent : Array[@driver.SqlValue],
+) -> Unit {
+  for f in fired {
+    sent.push(
+      match f.at {
+        Some(at) => Int(at)
+        None => Null
+      },
+    )
+    sets.push("\{@names.fired(f.timer)} = \{self.whole(sent.length())}")
+  }
+}
+
+///|
+async fn Writer::fire(
+  self : Writer,
+  row : @plan.RowKey,
+  fired : Array[Fired],
+) -> Wrote raise @run.Stop {
+  let sets = []
+  let sent = []
+  self.set_fired(fired, sets, sent)
+  sent.push(Text(row.id))
+  let found = self.query(
+    "UPDATE \{@names.table(row.entity)} SET \{sets.join(", ")} WHERE \"id\" = \{self.word(sent.length())} RETURNING \{@names.own(Version)}",
+    sent,
+  )
+  guard found is [one] && one.get_at(0) is Some(Int(version)) else {
+    raise Broken(
+      "\{row.entity} \{row.id} has a timer that went off and is not there",
+    )
+  }
+  { row, statements: 1, aside: false, version: version.to_int(), }
+}
+
+///|
+/// `fired_at`.
+async fn Writer::fired_at(
+  self : Writer,
+  timer : String,
+  row : @plan.RowKey,
+) -> Int64? raise @run.Stop {
+  if !self.tables.table(row.entity).timers.iter().any(t => t.name == timer) {
+    raise Broken("\{row.entity} has no timer \{timer}")
+  }
+  let found = self.query(
+    "SELECT \{@names.fired(timer)} FROM \{@names.table(row.entity)} WHERE \"id\" = \{self.word(1)}",
+    [Text(row.id)],
+  )
+  match found {
+    [one] if one.get_at(0) is Some(Int(at)) => Some(at)
+    _ => None
+  }
 }
