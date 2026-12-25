@@ -163,6 +163,10 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
           "UPDATE \{@names.kernel_table(Received)} SET \"cells\" = \{self.word(1)}, \"shape\" = \{self.word(2)} WHERE \"id\" = \{self.word(3)}",
           [text_of(kept_cells(cells)), text_of(shape_of(items)), Text(one.id)],
         )
+        let _ = self.execute(
+          "DELETE FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)}",
+          [Text(one.id)],
+        )
         self.put_personal(one.id, personal, owners)
       }
       return Same(one.id, one.conclusion)
@@ -475,6 +479,10 @@ async fn Writer::same_content(
     let item = text_in(row.get_at(0))
     let value = unkept(json_in(row.get_at(1)))
     let mine = personal.iter().find_first(p => p.0 == item)
+    // It went when that one was given up or closed.
+    if value is Gone {
+      continue
+    }
     if !own.iter().any(n => item == n || item.has_prefix("\{n}.")) &&
       mine.map(p => p.1) != Some(value) {
       return false
