@@ -159,15 +159,21 @@ pub async fn HandlerReads::read_external_blob(
 
 ///|
 /// Whether the descriptor is of a secret column is known only when an error is told: the row it is
-/// in may be noted after this, as one that a dispatch has written is.
+/// in may be noted after this, as one that a dispatch has written is. So the content is kept until
+/// then, unless the schema has no secret at all.
 async fn read_noted_blob(
   storage : @storage.ERStorage,
   descriptor : @storage.ExternalBlobDescriptor,
   out : @secret_values.SecretValues,
 ) -> Bytes raise @storage.ExternalBlobReadError {
   let content = storage.read_external_blob(descriptor)
-  // A column of bytes has the descriptor as the bytes of its text, which is not looked into.
-  out.add_kept_elsewhere([descriptor.uri, descriptor.to_json_string()], content)
+  if !collect_all_schema_secret_keys(storage.schema).is_empty() {
+    // A column of bytes has the descriptor as the bytes of its text, which is not looked into.
+    out.add_kept_elsewhere(
+      [descriptor.uri, descriptor.to_json_string()],
+      content,
+    )
+  }
   content
 }
 

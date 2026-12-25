@@ -142,7 +142,6 @@ pub(all) enum AsyncFreshnessStrategy {
 #derive(Eq, @debug.Debug)
 pub(all) enum AutoEraseMode {
   Erase
-  Pseudonymize(String)
 }
 
 #derive(Eq, @debug.Debug)
