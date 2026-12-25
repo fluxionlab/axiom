@@ -374,7 +374,7 @@ async test "a timer the database has no time for was not tried" {
     bench.sets("b1", "lapses", 2000L)
     bench.now = 2000L
     bench.ways["b1 Lapse"] = NoTime
-    for _ in 0..<5 {
+    for _ in 0..<20 {
       assert_eq(one.due(), 0)
       bench.now += 60_000L
     }

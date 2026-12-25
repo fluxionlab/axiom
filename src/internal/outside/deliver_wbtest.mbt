@@ -400,6 +400,27 @@ async test "when a process ends, another sends it once the time it was taken for
 }
 
 ///|
+async test "a request that ends the process as often as it may be sent is not sent again" {
+  on_never("sent_ends", async fn(bench) {
+    let other = Other::new()
+    bench.bill("n1")
+    for _ in 0..<3 {
+      bench.sender(other, look_up=false).ends_in_it(other)
+      bench.now += 60_000L
+    }
+    assert_eq(other.sent.map(s => s[:1].to_owned()), ["1", "2", "3"])
+    // Nobody knows what has become of it, and that is what the row says.
+    let one = bench.sender(other, look_up=false)
+    for _ in 0..<2 {
+      ignore(one.once())
+      bench.now += 600_000L
+    }
+    assert_eq(other.sent.length(), 3)
+    assert_eq(bench.stands("n1"), "Unclear, left")
+  })
+}
+
+///|
 async test "who has lost a request writes nothing about it, but what he was answered counts" {
   on_both("fence", async fn(bench) {
     let other = Other::new()

@@ -351,7 +351,7 @@ async test "what the database has no time for was not tried" {
     let counts : Counts = Counts::new()
     bench.ways["a 5"] = NoTime
     assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
-    for _ in 0..<5 {
+    for _ in 0..<20 {
       bench.now += 60_000L
       assert_eq(desk.received_round(counts, @run.Halt::new()).did, 0)
     }
