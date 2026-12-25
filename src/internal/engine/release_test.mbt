@@ -129,7 +129,9 @@ async fn payouts_once(bench : @trial.Bench) -> Unit {
 
 ///|
 async test "one payout, from the asking to the answer, on SQLite" {
-  @trial.on_sqlite(payments, payments_codes, payouts_once)
+  @trial.on_sqlite(payments, payments_codes, bench => {
+    plainly(() => payouts_once(bench))
+  })
 }
 
 ///|
@@ -141,7 +143,7 @@ async test "one payout, from the asking to the answer, on PostgreSQL" {
       payments,
       payments_codes,
     )
-    payouts_once(bench)
+    plainly(() => payouts_once(bench))
     bench.close()
   })
 }

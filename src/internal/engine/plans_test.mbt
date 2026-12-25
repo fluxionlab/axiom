@@ -191,7 +191,7 @@ fn by_user(id : String) -> @plan.ByPlan {
     claims: [],
     layers: [
       {
-        hung: false,
+        hung: true,
         name: "user",
         of: "User",
         id,
@@ -465,3 +465,15 @@ let payments_codes : @code.Codes = Map::from_array([
     }),
   ),
 ])
+
+///|
+/// An error in words, as the test would otherwise only tell its kind.
+async fn plainly(f : async () -> Unit) -> Unit {
+  f() catch {
+    @run.Stop::Refused(plan, at~, about~) =>
+      fail("refused with \{plan.code} at \{at} \{@debug.to_string(about)}")
+    @run.Stop::Broken(why) => fail("broken: \{why}")
+    @run.Stop::Again(why) => fail("again: \{why}")
+    error => raise error
+  }
+}

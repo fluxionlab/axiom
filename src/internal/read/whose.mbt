@@ -81,8 +81,14 @@ fn named_in(
       raise Broken("\{at}: the payload has no \{before}\{item.name}")
     }
     let place = "\{before}\{item.name}"
+    let entity = match item.ty.bare() {
+      List(t) => t.points_to()
+      _ => item.ty.points_to()
+    }
     let ids = []
-    ids_in(value, place, ids)
+    if entity is Some(_) {
+      ids_in(value, place, ids)
+    }
     for i, id in ids {
       if !item.repeats && ids[:i].iter().any(other => other.id == id.id) {
         raise Refused(
@@ -91,10 +97,6 @@ fn named_in(
           about=Some({ field: place, rule: "no id twice", limit: None, }),
         )
       }
-    }
-    let entity = match item.ty.bare() {
-      List(t) => t.points_to()
-      _ => item.ty.points_to()
     }
     if !ids.is_empty() &&
       ways_of(program, item, entity, place, at) is Some(ways) {
