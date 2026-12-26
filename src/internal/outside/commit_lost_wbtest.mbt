@@ -433,6 +433,88 @@ async test "what somebody has chosen is done" {
 }
 
 ///|
+async test "that a row could not go where nothing is known is over once it has" {
+  both_ways("settled", async fn(bench, desk, losing, loss) {
+    let other = Other::new()
+    let one = Sender::new(
+      desk.sends_once(),
+      "one",
+      [other.handler()],
+      longest=10_000,
+    )
+    bench.bill("n1")
+    bench.ways["n1 unknown"] = Breaks
+    assert_eq(one.once(), 1)
+    bench.now += 600_000L
+    assert_eq(one.once(), 1)
+    assert_eq(left(desk), [("Collect", "unknown_undone")])
+    bench.ways.clear()
+    bench.now += 60_000L
+    // It is taken, and looked at; it goes there, and that is what is lost.
+    losing.loses(loss, after=2)
+    assert_eq(one.once(), 1)
+    assert_true(losing.has_lost())
+    assert_eq(bench.stands("n1"), "Unclear, asked")
+    assert_eq(left(desk), [])
+  })
+}
+
+///|
+async test "what came to its end does not count as one that ended the process" {
+  both_ways("came_back", async fn(bench, desk, losing, loss) {
+    bench.ways["a 5"] = NoTime
+    assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
+    let it = desk.look(bench.one_word("SELECT \"id\" FROM \"_Received_\""))
+    losing.loses(loss, after=2)
+    bench.now += 60_000L
+    assert_eq(told(desk.attempt(it, None)), "waiting")
+    assert_true(losing.has_lost())
+    assert_eq(bench.one_word("SELECT \"tries\" FROM \"_Received_\""), "0")
+  })
+}
+
+///|
+async test "a timer that was given up goes off when somebody wants it to" {
+  both_ways("due_came_back", async fn(bench, desk, losing, loss) {
+    bench.sets("b1", "lapses", 2000L)
+    bench.now = 2000L
+    let due : Due = {
+      timer: "Lapse",
+      host: { entity: "Bill", id: "b1", },
+      at: 2000L,
+    }
+    for _ in 0..<3 {
+      assert_true(desk.begin_due(due))
+      bench.now += 60_000L
+    }
+    // It is counted, and somebody is told; then the count is taken away.
+    losing.loses(loss, after=2)
+    assert_eq(
+      told(desk.fire(due, Pass::new(None, now=bench.now))),
+      "kept_for_review",
+    )
+    assert_true(losing.has_lost())
+    let id = desk.leftovers(clerk)[0].id
+    assert_eq(told(desk.try_again(clerk, id)), "done")
+    assert_eq(bench.did, ["b1 Lapse"])
+  })
+}
+
+///|
+async test "somebody is told of an answer that is not as declared" {
+  both_ways("bad_answer", async fn(bench, desk, losing, loss) {
+    losing.loses(loss, after=0)
+    let said = said_to_him(() => {
+      told(desk.receive(answered("b1", Completed({ "receipt": Int(5L) }))))
+    })
+    assert_true(losing.has_lost())
+    assert_true(said.contains("is not as declared"))
+    assert_eq(left(desk), [("Collect", "bad_answer")])
+    ignore(bench)
+  })
+}
+
+///|
 /// Everything there is to be done once: an answer that is taken back and one that waits for it, a report, two
 /// timers, and two requests of which each may be sent once.
 async fn Bench::everything(self : Bench, desk : Desk) -> Unit {

@@ -204,7 +204,7 @@ async fn Desk::is_a_receipt(
     }
   }
   if wrong is Some(name) {
-    self.within(tx => {
+    self.within(unsure=Anew, tx => {
       @land.note(
         tx,
         self.tables,

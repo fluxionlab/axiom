@@ -410,7 +410,7 @@ async fn Desk::begin_due(self : Desk, due : Due) -> Bool raise @run.Stop {
 /// not less so where this cannot be written: the count stays there and does no harm, as a moment that
 /// is over does not come again.
 async fn Desk::due_came_back(self : Desk, due : Due) -> Unit raise @run.Stop {
-  let _ = self.within(tx => {
+  let _ = self.within(unsure=Anew, tx => {
     tx.execute(
       "DELETE FROM \{@names.kernel_table(Trouble)} WHERE \"kind\" = '\{Trying}' AND \"at\" = \{self.parameter(1, Text(0, 0))} AND \"row_entity\" = \{self.parameter(2, Text(0, 0))} AND \"row_id\" = \{self.parameter(3, Text(0, 0))}",
       [Text(due.timer), Text(due.host.entity), Text(due.host.id)],

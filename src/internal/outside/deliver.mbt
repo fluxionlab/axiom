@@ -502,7 +502,8 @@ async fn Desk::unknown(
       return self.put_back(lease, (self.clock)() + self.patience().1, Some(why))
     }
   }
-  self.within(tx => {
+  // Nobody comes back to this: from here on the row is no more what it was.
+  self.within(unsure=Anew, tx => {
     @land.settle(tx, self.tables, trouble, why=None, at=(self.clock)())
   })
   match process.look_up {

@@ -209,7 +209,7 @@ async fn Desk::begin(self : Desk, id : String) -> Turn raise @run.Stop {
 /// This attempt came to its end, be it a bad one: the process is still there. False where somebody
 /// has concluded it meanwhile.
 async fn Desk::came_back(self : Desk, id : String) -> Bool raise @run.Stop {
-  let done = self.within(tx => {
+  let done = self.within(unsure=Anew, tx => {
     tx.execute(
       "UPDATE \{@names.kernel_table(Received)} SET \"tries\" = 0 WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IS NULL",
       [Text(id)],
