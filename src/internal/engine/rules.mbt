@@ -273,30 +273,46 @@ fn adds_to(column : String, value : @plan.Ast) -> @plan.Ast? {
 
 ///|
 /// The same for every turn of the dispatch, whatever the others do. What a payload says is; of a row it
-/// names, only what never changes.
-fn Work::always(self : Work, value : @plan.Ast, event : Kind) -> Bool {
-  if value is Cell(Event, path) &&
-    event is Start &&
-    self.start is Given(_, _, _) {
-    return match path.hops {
-      [] => true
-      [.. before, last] =>
-        !last.now &&
-        before.iter().all(h => !h.now) &&
-        self.steady(Cell({ entity: last.to, id: ANY, }, path.column))
+/// names, only what never changes. `of`: it is the same for all who are about one row of this entity, so
+/// that what never changes of that row, its id too, counts as well.
+fn Work::always(
+  self : Work,
+  value : @plan.Ast,
+  event : Kind,
+  of? : String,
+) -> Bool {
+  let steady = (hops : Array[@plan.Hop], entity : String, column : String) => {
+    let mut entity = entity
+    let mut yes = true
+    for hop in hops {
+      yes = yes && !hop.now && self.steady(Cell({ entity, id: ANY, }, hop.via))
+      entity = hop.to
     }
+    yes && self.steady(Cell({ entity, id: ANY, }, column))
   }
+  let payload = event is Start && self.start is Given(_, _, _)
   let mut yes = true
   value.walk(x => {
-    if x
-      is (Cell(_, _)
+    match x {
+      Cell(Event, path) if payload =>
+        // The payload itself says which row the first of them is.
+        if path.hops is [first, .. rest] {
+          yes = yes &&
+            !first.now &&
+            steady(rest.to_owned(), first.to, path.column)
+        }
+      IdOf(Host) if of is Some(_) => ()
+      Cell(Host, path) if of is Some(entity) =>
+        yes = yes && steady(path.hops, entity, path.column)
+      Cell(_, _)
       | IdOf(_)
       | Mine(_)
       | IsLive(_, _)
+      | Held(_)
       | Beside(_)
       | HowMany(_)
-      | Newborn(_)) {
-      yes = false
+      | Newborn(_) => yes = false
+      _ => ()
     }
   })
   yes

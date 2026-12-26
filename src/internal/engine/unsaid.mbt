@@ -70,38 +70,14 @@ fn same_way(a : Array[@plan.EffectPlan], b : Array[@plan.EffectPlan]) -> Bool {
 /// what has caused it. So they are one and the same function of the rows, done twice, and to change them
 /// about changes nothing, whatever it reads and writes.
 ///
-/// What tells which row it is about may go by the cause, for that has come to the same for both. But then
-/// neither may write what it goes by: the second is told anew, and could come to another row than the
-/// first would have in its place.
+/// What tells which row it is about may go by the cause, for that has come to the same for both. It would
+/// come to another one if either wrote what it goes by, and the second were told anew. But then it is not
+/// told what they are about (`kept` in `Work::foresee`).
 fn same_twice(a : Call, b : Call, x : May, y : May) -> Bool {
-  guard physical_equal(a.step, b.step) &&
-    x.about != "" &&
-    x.about == y.about &&
-    !goes_by_event(a.step) else {
-    return false
-  }
-  let stays = (may : May) => {
-    may.asks
-    .iter()
-    .all(one => {
-      !one.1.finds ||
-      [x, y].iter().all(w => w.done(one.0).iter().all(d => d.act is Counts))
-    })
-  }
-  !found_by_event(a.step) || (stays(x) && stays(y))
-}
-
-///|
-/// Whether what has caused the rule has a say in which row, key or set it is about.
-fn found_by_event(step : @plan.StepPlan) -> Bool {
-  match step.host {
-    At(ById(ast, missing=_)) | At(ByMaybe(ast, none=_, missing=_)) =>
-      by_event(ast)
-    At(ByKey(key=_, cells, missing=_)) | At(OrBorn(key=_, cells, rest=_)) =>
-      cells.iter().any(c => by_event(c.value))
-    At(OwnRow) => true
-    Each(each) => by_event(each.of)
-  }
+  physical_equal(a.step, b.step) &&
+  x.about != "" &&
+  x.about == y.about &&
+  !goes_by_event(a.step)
 }
 
 ///|
@@ -123,12 +99,13 @@ fn make_alike(a : Call, b : Call, x : May, y : May) -> Bool {
 }
 
 ///|
-/// **The third case.** Both do one and the same thing to the row r, and this thing is `both`: an arm that
-/// moves r to another state or removes it. What it writes of r is called S here, and that is all of r where
-/// it is removed.
+/// **The third case.** One and the same thing may be done to the row r by both, or by one of the two only
+/// while the other looks at r to tell whether to do it as well. This thing is an arm that moves r to
+/// another state or removes it. What it writes of r is called S here, and that is all of r where it is
+/// removed.
 ///
 /// 1. Whatever either of the two may do that writes anything of S is this arm, on r; and what the arm writes
-///    is constant (`Work::same_for_both`).
+///    is constant, or what never changes of r itself (`Work::same_for_both`).
 /// 2. What either of them writes besides, the other neither reads nor writes: totals, keys, rows that are
 ///    born or go along, other rows. The arm itself is left out where both write by it, for it is done once.
 ///    Where both only add, or both give or take a key, the first and the fifth case hold here too.
@@ -139,11 +116,16 @@ fn make_alike(a : Call, b : Call, x : May, y : May) -> Bool {
 /// 4. The rule is not kept to the first few of a set and does not ask for one at least; and where r is
 ///    removed, it says that nothing is done if there is none (`finds_quietly`).
 ///
-/// Then the first of the two leaves r as the arm leaves it. By 3 the second does the arm to r or nothing:
-/// it finds that r has been brought there already, and nothing more is done to it, and nothing goes along
-/// with it once more. All else that the second does goes by nothing the first has written, by 2 and 3, and
-/// so does what it does whoever is first; by 4 it matters to no other row that this one is out. So both
-/// orders come to: the arm done to r once, with constants, and the rest of both.
+/// None of this asks whether both do it this time: it is told from what they may do, so that the same two
+/// rules are not let through with some rows and refused with others.
+///
+/// Where neither does the arm to r, neither writes anything of S. Else one of them is the first to do it,
+/// and leaves r as the arm leaves it. By 3 the other does the arm to r or nothing: if it comes later, it
+/// finds that r has been brought there already, and nothing more is done to it, and nothing goes along with
+/// it once more; if it came earlier and did nothing, r was as before. All else that either does goes by
+/// nothing the other has written, by 2 and 3, and so is the same whoever is first; by 4 it matters to no
+/// other row that this one is out. So both orders come to: the arm done to r once, with the same values, and
+/// the rest of both.
 fn same_arm(
   arm : Array[@plan.EffectPlan],
   other : Array[@plan.EffectPlan],
@@ -170,7 +152,8 @@ fn same_arm(
 }
 
 ///|
-/// Whether the arm writes the same whichever of the two does it, and whenever.
+/// Whether the arm writes the same whichever of the two does it, and whenever. It is done to one row, so
+/// that what never changes of this row is the same for both as well.
 fn Work::same_for_both(
   self : Work,
   a : Call,
@@ -178,8 +161,8 @@ fn Work::same_for_both(
   arm : Array[@plan.EffectPlan],
 ) -> Bool {
   let fixed = (cell : @plan.CellPlan) => {
-    self.always(cell.value, a.event.kind) &&
-    self.always(cell.value, b.event.kind)
+    self.always(cell.value, a.event.kind, of=a.step.entity) &&
+    self.always(cell.value, b.event.kind, of=b.step.entity)
   }
   arm
   .iter()
@@ -196,15 +179,15 @@ fn Work::same_for_both(
 ///|
 /// Whether it is nothing to the rule that the other one has done this to the row before. Of a set the row
 /// is out then. A row by itself is still found, but where it is removed: then it is said that nothing is
-/// done where it is not there. One that is said always to be there is not, and one that would be made anew
-/// is made and removed.
+/// done where it is not there. One that is said always to be there is not. Who finds it by its key goes by
+/// the key, which goes with the row: that is no case of 2, and nothing is asked here.
 fn finds_quietly(step : @plan.StepPlan, arm : Array[@plan.EffectPlan]) -> Bool {
   let stays = !arm.iter().any(e => e is Remove)
   match step.host {
     At(ById(_, missing~)) | At(ByMaybe(_, none=_, missing~)) =>
       stays || missing is Some(Skip(_))
-    At(ByKey(key=_, _, missing~)) => stays || missing is Skip(_)
-    At(OwnRow | OrBorn(key=_, _, rest=_)) => stays
+    At(OwnRow) => stays
+    At(ByKey(_, ..) | OrBorn(_, ..)) => true
     Each(each) => each.take is None && each.if_none is None
   }
 }
@@ -243,9 +226,24 @@ fn Work::between(
   let makes = make_alike(a, b, x, y)
   let hits = []
   let mut together = false
-  // What both do to a row, by the row; and of two arms whether they are one.
-  let both : Map[@plan.RowKey, Array[@plan.EffectPlan]] = Map([])
+  // Of two arms whether they are the one thing both may do to a row.
   let known : Array[(Array[@plan.EffectPlan], Array[@plan.EffectPlan], Bool)] = []
+  let alike = (p : Array[@plan.EffectPlan], q : Array[@plan.EffectPlan]) => {
+    match
+      known
+      .iter()
+      .find_first(k => physical_equal(k.0, p) && physical_equal(k.1, q)) {
+      Some((_, _, yes)) => yes
+      None => {
+        let yes = same_arm(p, q) &&
+          self.same_for_both(a, b, p) &&
+          finds_quietly(a.step, p) &&
+          finds_quietly(b.step, p)
+        known.push((p, q, yes))
+        yes
+      }
+    }
+  }
   let one_thing = (p : Does, q : Does) => {
     guard p.row is Some(row) &&
       q.row is Some(other) &&
@@ -253,24 +251,7 @@ fn Work::between(
       !is_any(row.id) else {
       return false
     }
-    let yes = match
-      known
-      .iter()
-      .find_first(k => physical_equal(k.0, p.arm) && physical_equal(k.1, q.arm)) {
-      Some((_, _, yes)) => yes
-      None => {
-        let yes = same_arm(p.arm, q.arm) &&
-          self.same_for_both(a, b, p.arm) &&
-          finds_quietly(a.step, p.arm) &&
-          finds_quietly(b.step, p.arm)
-        known.push((p.arm, q.arm, yes))
-        yes
-      }
-    }
-    if yes {
-      both[row] = p.arm
-    }
-    yes
+    alike(p.arm, q.arm)
   }
   let made = (d : Does) => makes && d.act is Makes(true)
   for at, mine in x.does {
@@ -304,9 +285,9 @@ fn Work::between(
           use_.decides is Some(from) &&
           at_row(at, p.row) &&
           p.row is Some(row) &&
-          both.get(row) is Some(arm) &&
-          same_arm(p.arm, arm) &&
-          arms_only(reader.step, from, arm) {
+          !is_any(row.id) &&
+          alike(p.arm, p.arm) &&
+          arms_only(reader.step, from, p.arm) {
           continue
         }
         if !hits.contains(at) {

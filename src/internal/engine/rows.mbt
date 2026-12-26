@@ -577,19 +577,28 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
 /// that has been removed. It is asked when all is done; and also where a rule has come upon such a row
 /// and cannot go on, for then this is the reason, and not an error of the application.
 async fn Work::nothing_points_at_removed(self : Work) -> Unit {
-  for key, row in self.store.now.copy() {
-    guard row is None else { continue }
-    for one in self.pointing_at(key.entity) {
+  // By what is declared, and not by who was first to remove something: of several that are pointed at it is
+  // always the same that is told.
+  let removed = self.store.now
+    .iter()
+    .filter(r => r.1 is None)
+    .map(r => r.0)
+    .collect()
+  for of in self.program().entities {
+    for one in self.pointing_at(of.name) {
       let (entity, column, _) = one
-      let ids = self.ask(() => {
-        self.store.children({ entity, column, of: key.id, })
-      })
-      if ids is [_, ..] {
-        raise @run.Stop::Refused(
-          { code: "still_referenced", status: 409, },
-          at="\{entity}.\{column}",
-          about=None,
-        )
+      for key in removed {
+        guard key.entity == of.name else { continue }
+        let ids = self.ask(() => {
+          self.store.children({ entity, column, of: key.id, })
+        })
+        if ids is [_, ..] {
+          raise @run.Stop::Refused(
+            { code: "still_referenced", status: 409, },
+            at="\{entity}.\{column}",
+            about=None,
+          )
+        }
       }
     }
   }

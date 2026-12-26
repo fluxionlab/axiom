@@ -1116,3 +1116,382 @@ async test "a row is new to all that see it, and to nobody who does not" {
     [made(i), marks_new(e => e[i.hall], OnlyOld)]
   })
 }
+
+///|
+/// Each of a set makes another row and gives it of what is left, and how much is left is told by what
+/// those before it in the set have made. The first gets all it asks for and the second what remains.
+async test "each of a set makes a row with what those before it have left" {
+  let f = stool.f
+  let shares = (from_ : Int64) => {
+    (i : Ask_) => {
+      [
+        @m.each(
+          stool,
+          within=f.hall,
+          of=e => e[i.hall],
+          where_=(_, _) => @m.lit(true),
+          order_by=[f.k.rising()],
+          rows=@m.OnlyOld,
+          (x, _) => {
+            // The hall holds so many altogether, those that are asked for included.
+            let left = @m.lit(from_) - x[f.hall.then(hall.f.sum)]
+            @m.when(
+              left.more(@m.lit(0L)),
+              @m.apply(
+                @m.born(stool, _ => {
+                  [
+                    f.hall.from(x[f.hall]),
+                    f.k.from(x[f.k] + @m.lit(10L)),
+                    f.n.from(@m.choose(x[f.n].less(left), x[f.n], left)),
+                    f.m.from(@m.lit(0L)),
+                    f.st.born(P),
+                  ]
+                }),
+              ),
+            ).otherwise(@m.skip(why="nothing is left"))
+          },
+        ),
+      ]
+    }
+  }
+  let two = [(1L, 4L, 0L, P), (2L, 5L, 0L, P)]
+  asked(
+    "one unit is left for the second",
+    "1 4 0 p, 2 5 0 p, 11 4 0 p, 12 1 0 p | 0 0",
+    two,
+    shares(14L),
+  )
+  asked(
+    "nothing is left for the second",
+    "1 4 0 p, 2 5 0 p, 11 4 0 p | 0 0",
+    two,
+    shares(13L),
+  )
+}
+
+///|
+/// Which hall it is cannot be told beforehand, for that goes by a number which a rule before changes. So it
+/// cannot be told either which stools these are, but each of them is one by itself: what is done to the one
+/// is not done to another, and nothing need be said of who is first.
+async test "a set of which it cannot be told whose it is, and a new row in it" {
+  let f = stool.f
+  asked(
+    "all of them are dropped, the new one too",
+    "1 3 0 d, 2 5 0 d, 9 1 0 d | 0 0",
+    [(1L, 4L, 0L, P), (2L, 5L, 0L, P)],
+    i => {
+      [
+        at_place(
+          @m.at(stool, e => @m.by_id(e[i.one]), (x, _) => {
+            @m.always(
+              @m.apply(x.set(f.n, @m.lit(3L)), more=[
+                @m.born(stool, _ => {
+                  [
+                    f.hall.from(x[f.hall]),
+                    f.k.from(@m.lit(9L)),
+                    f.n.from(@m.lit(1L)),
+                    f.m.from(@m.lit(0L)),
+                    f.st.born(P),
+                  ]
+                }),
+              ]),
+            )
+          }),
+          Some(0),
+          stool,
+        ),
+        at_place(
+          @m.each(
+            stool,
+            within=f.hall,
+            of=e => {
+              @m.choose(
+                e[i.one.then(f.n)].less(@m.lit(4L)),
+                e[i.hall],
+                e[i.one.then(f.hall)],
+              )
+            },
+            where_=(_, _) => @m.lit(true),
+            any_order="each on its own",
+            rows=@m.WithNew,
+            (x, _) => {
+              @m.always(@m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
+            },
+          ),
+          Some(1),
+          stool,
+        ),
+      ]
+    },
+  )
+}
+
+///|
+priv enum Stay {
+  In
+  Left
+}
+
+///|
+impl @m.Choice for Stay with fn text(self) {
+  match self {
+    In => "in"
+    Left => "left"
+  }
+}
+
+///|
+impl @m.State for Stay with fn next(self) {
+  match self {
+    In => [Left]
+    Left => []
+  }
+}
+
+///|
+/// A guest, the last two characters of his number, and those he was known by.
+priv struct Guest {
+  tel : @m.Field[Guest, @m.Personal[String], @m.Mutable]
+  other : @m.Field[Guest, @m.Personal[String], @m.Mutable]
+  known : @m.Field[Guest, @m.Personal[String], @m.Mutable]
+  end : @m.Field[Guest, @m.Personal[String], @m.Derived]
+  stay : @m.Field[Guest, Stay, @m.Staged]
+}
+
+///|
+let guest : @m.Entity[Guest] = @m.entity(@m.name("Guest"), c => {
+  let his = (name : String, most : Int32) => {
+    c.held_by_itself(c.mutable(name, @m.personal(@m.text(least=0, most~))))
+  }
+  let tel = his("tel", 20)
+  {
+    tel,
+    other: his("other", 20),
+    known: his("known", 2),
+    end: c.tail("end", of=tel, keep=2),
+    stay: c.erases(c.state("stay", all=[Stay::In, Left], born=[Stay::In]), on=[
+      Stay::Left,
+    ]),
+  }
+})
+
+///|
+priv struct Calls {
+  guest : @m.Field[Calls, @m.Id[Guest], @m.Found]
+}
+
+///|
+let calls_from : @m.Interaction[Calls, Unit, @m.System] = @m.interaction(
+  "Calls",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    guest: i.arg_row(
+      "guest_id",
+      guest.name,
+      missing=no,
+      on_its_own="for this example",
+    ),
+  },
+  does=(_, _) => [],
+)
+
+///|
+/// Whoever writes a column writes the last characters of it as well.
+async test "one goes by the last characters of what one before it writes" {
+  let f = guest.f
+  let at_guest = (
+    does : (@m.Host[Guest, Calls]) -> @m.Effect[Guest, Calls],
+    place : Int32?,
+  ) => {
+    at_place(
+      @m.at(guest, e => @m.by_id(e[calls_from.f.guest]), (x, _) => {
+        @m.always(@m.apply(does(x)))
+      }),
+      place,
+      guest,
+    )
+  }
+  let takes_other = (place : Int32?) => {
+    at_guest(x => x.set(f.tel, x[f.other]), place)
+  }
+  let is_known = (place : Int32?) => {
+    at_guest(x => x.set(f.known, x[f.end]), place)
+  }
+  for
+    one in [
+      ("the number is written first", Some(0), Some(1), "78"),
+      ("the number is written afterwards", Some(1), Some(0), "34"),
+      // It goes by what was, and that is what a layer means.
+      ("nothing is said", None, None, "34"),
+    ] {
+    let (name, writes, reads, known) = one
+    let m = stools_module([], more=[guest.part(), calls_from.part()], wires=w => {
+      w.when_asked(calls_from, (_, _) => [takes_other(writes), is_known(reads)])
+    })
+    came(
+      name,
+      "5678 78 \{known}",
+      m,
+      [("Guest", "\"tel\", \"end\", \"known\"")],
+      async fn(t) {
+        let id = t.seed(guest, [
+          @trial.holds(f.tel, @m.Personal::of("1234")),
+          @trial.holds(f.other, @m.Personal::of("5678")),
+          @trial.holds(f.known, @m.Personal::of("")),
+          @trial.holds(f.stay, In),
+        ])
+        ignore(
+          t
+          .app()
+          .dispatch(calls_from, by=t.door().system("c"), [
+            calls_from.f.guest.to(id),
+          ]),
+        )
+      },
+    )
+  }
+}
+
+///|
+/// A stool is made where there is none with this number, and it counts already for what is done along with
+/// it.
+async test "what is made along with a new row goes by a total that this one has moved" {
+  let f = stool.f
+  let sure = (i : Ask_) => {
+    @m.at(
+      stool,
+      e => {
+        @m.or_born([f.hall.matches(e[i.hall]), f.k.matches(@m.lit(7L))], [
+          f.n.from(@m.lit(3L)),
+          f.m.from(@m.lit(0L)),
+          f.st.born(P),
+        ])
+      },
+      (x, _) => {
+        @m.always(
+          @m.apply(
+            @m.born(stool, _ => {
+              [
+                f.hall.from(x[f.hall]),
+                f.k.from(@m.lit(20L)),
+                f.n.from(x[f.hall.then(hall.f.sum)]),
+                f.m.from(@m.lit(0L)),
+                f.st.born(P),
+              ]
+            }),
+          ),
+        )
+      },
+    )
+  }
+  asked(
+    "there is none",
+    "1 4 0 p, 7 3 0 p, 20 7 0 p | 0 0",
+    [(1L, 4L, 0L, P)],
+    i => [sure(i)],
+  )
+  asked(
+    "there is one",
+    "1 4 0 p, 7 5 0 p, 20 9 0 p | 0 0",
+    [(1L, 4L, 0L, P), (7L, 5L, 0L, P)],
+    i => [sure(i)],
+  )
+}
+
+///|
+/// A cushion on a stool; each has the next number of those on its stool.
+struct Cushion {
+  stool : @m.Field[Cushion, @m.Id[Stool], @m.Link]
+  n : @m.Field[Cushion, Int64, @m.Fixed]
+  nth : @m.Field[Cushion, Int64, @m.Stamped]
+}
+
+///|
+let cushion : @m.Entity[Cushion] = @m.entity(
+  @m.name("Cushion"),
+  c => {
+    let stool = c.refers("stool_id", stool.name)
+    {
+      stool,
+      n: c.col("n", @m.int),
+      nth: c.sequence("nth", within=[stool.col()]),
+    }
+  },
+  keys=c => [@m.key([c.stool.col(), c.n.col()], or_refuse=no)],
+)
+
+///|
+/// A rule makes sure of a stool and puts a cushion on it: both rows are new then, and the one points at the
+/// other. A second rule finds the stool and puts its own cushion there; which of them gets the first number
+/// has to be said.
+async test "a new row points at another that is made just before it" {
+  let f = stool.f
+  let puts = (n : Int64, place : Int32?) => {
+    (i : Ask_) => {
+      at_place(
+        @m.at(
+          stool,
+          e => {
+            @m.or_born([f.hall.matches(e[i.hall]), f.k.matches(@m.lit(7L))], [
+              f.n.from(@m.lit(1L)),
+              f.m.from(@m.lit(0L)),
+              f.st.born(P),
+            ])
+          },
+          (x, _) => {
+            @m.always(
+              @m.apply(
+                @m.born(cushion, _ => {
+                  [cushion.f.stool.from(x.id()), cushion.f.n.from(@m.lit(n))]
+                }),
+              ),
+            )
+          },
+        ),
+        place,
+        stool,
+      )
+    }
+  }
+  let there = "1 5, 7 1 | "
+  for
+    one in [
+      ((Some(0), Some(1)), there + "7 3 1, 7 4 2"),
+      ((Some(1), Some(0)), there + "7 3 2, 7 4 1"),
+      ((None, None), "needs an order"),
+    ] {
+    let (places, expect) = one
+    for old in [[(1L, 5L, 0L, P)], [(1L, 5L, 0L, P), (7L, 1L, 0L, P)]] {
+      let m = stools_module([], more=[asks_of.part(), cushion.part()], wires=w => {
+        w.when_asked(asks_of, (i, _) => {
+          [puts(3L, places.0)(i), puts(4L, places.1)(i)]
+        })
+      })
+      came(
+        "two rules put a cushion on one stool",
+        expect,
+        m,
+        [
+          ("Stool", "\"k\", \"n\""),
+          (
+            "Cushion",
+            "(SELECT \"k\" FROM \{@names.table("Stool")} s WHERE s.\"id\" = \"stool_id\"), \"n\", \"nth\"",
+          ),
+        ],
+        async fn(t) {
+          let (id, all) = seated(t, 0L, old)
+          ignore(
+            t
+            .app()
+            .dispatch(asks_of, by=t.door().system("c"), [
+              asks_of.f.hall.to(id),
+              asks_of.f.one.to(all[0]),
+              asks_of.f.two.to(all[0]),
+            ]),
+          )
+        },
+      )
+    }
+  }
+}

@@ -32,14 +32,17 @@ fn Work::hosts(
   let found = []
   let none = []
   let by_id = (id : @plan.Value, missing : @plan.ThenPlan?) => {
-    if id is Text(id) && eyes.there({ entity, id, }) {
+    let there = id is Text(id) && eyes.there({ entity, id, })
+    if there && id is Text(id) {
       found.push(row(id))
-    } else if missing is Some(then) {
-      // Where nothing is said of it the row is there for certain, and `apply` makes sure of that.
+    }
+    // Where nothing is said of it the row is there for certain, and `apply` makes sure of that.
+    if missing is Some(then) &&
+      !(there && id is Text(id) && self.stays(node, step, stand, id, [])) {
       none.push((@plan.BranchPlan::Missing, then))
     }
   }
-  // Whether there is one that has this key now.
+  // Whether there is one that has this key now, and will have it.
   let by_key = (key : Int32, of : @plan.Cells) => {
     let others = self.others_with_key(node, step, stand, key, of)
     let now = self.keyed_now(entity, key, of)
@@ -47,7 +50,12 @@ fn Work::hosts(
       found.push(row(id))
     }
     found.append(others)
-    now is [_, ..]
+    let plan = self.store.key_plan(entity, key)
+    let goes_by = plan.columns.copy()
+    if plan.while_ is Some((state, _)) {
+      goes_by.push(state)
+    }
+    now is [id, ..] && self.stays(node, step, stand, id, goes_by)
   }
   match step.host {
     At(ById(ast, missing~)) =>
@@ -139,6 +147,26 @@ fn Work::hosts(
   }
   (found, none)
 }
+
+///|
+/// Whether this row is still there when the rule has its turn, with the same in these columns.
+fn Work::stays(
+  self : Work,
+  node : Int32,
+  step : @plan.StepPlan,
+  stand : Stand,
+  id : String,
+  columns : Array[String],
+) -> Bool {
+  let row = At::Row({ entity: step.entity, id, })
+  let turning = self.turning_of(node, step, stand, row)
+  !turning.contains(GONE) && !columns.iter().any(c => turning.contains(c))
+}
+
+///|
+/// Stands among the columns that are foretold to be written for the row itself, where it is foretold to be
+/// taken away. No column has this name.
+const GONE : String = ""
 
 ///|
 /// So the names begin that foretold rows go by.
@@ -658,8 +686,9 @@ fn Work::foretell_effects(
       }
     }
   }
-  if removes is Some(effect) {
-    self.foretell_removal(stands, { ..from, effect, }, entity, was)
+  if removes is Some(effect) && self.step_of(from) is Some(step) {
+    let by = (step, self.root.layer_of(from.node), eyes.event)
+    self.foretell_removal(stands, { ..from, effect, }, entity, was, by)
   }
 }
 
@@ -764,7 +793,9 @@ fn Work::foretell_removal(
   from : @plan.FromPlan,
   entity : String,
   at : At,
+  by : (@plan.StepPlan, Int32, At?),
 ) -> Unit raise @eval.Short {
+  self.foretell_writes(at, by.0, by.1, by.2, Map([]), [GONE])
   if self.child(from, entity, Removed) is Some(n) {
     Stand::{ event: at, was: Some(at), }.goes_to(stands[n])
   }
@@ -775,13 +806,13 @@ fn Work::foretell_removal(
       for id in self.store.children({ entity, column, of, }) {
         let key = @plan.RowKey::{ entity, id, }
         if self.store.get(key) is Some(row) {
-          self.foretell_removal(stands, from, entity, Kept(key, row.cells))
+          self.foretell_removal(stands, from, entity, Kept(key, row.cells), by)
         }
       }
     }
     for one in self.coming {
       if one.entity == entity && one.cells.get(column) == Some(Text(of)) {
-        self.foretell_removal(stands, from, entity, one.at())
+        self.foretell_removal(stands, from, entity, one.at(), by)
       }
     }
   }

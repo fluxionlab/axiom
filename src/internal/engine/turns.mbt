@@ -177,6 +177,8 @@ async fn Work::foresee(
         call: calls[i],
         stand: stands[i],
         loose,
+        turn: None,
+        own: mays[i],
         shifting,
         goes: may_go,
         keyed,
@@ -550,6 +552,15 @@ fn Turns::as_foreseen(
   let not_foreseen = (does : String, at : Place) => {
     @run.Stop::Broken("NOT-FORESEEN \{name} \{does} \{at.text()}")
   }
+  // A key or a number may be one of those that point at a new row, and go by its name then.
+  let others : Map[Place, Array[Place]] = Map([])
+  for part in one.parts {
+    for op in part.ops {
+      if op is In(key, _, _, _) {
+        self.names_of_new(key, part.work.made, may, others)
+      }
+    }
+  }
   // Under which names it was foreseen: a row that is made in this layer has one of its own only now.
   let names = (at : Place, made : Map[@plan.RowKey, Made]) => {
     match at {
@@ -563,7 +574,7 @@ fn Turns::as_foreseen(
           Some(rows) => rows.map(r => Place::Cell(r, column))
           None => [at]
         }
-      Key(_, _, _) | Next(_, _, _) => [at]
+      Key(_, _, _) | Next(_, _, _) => [at, ..others.get(at).unwrap_or([])]
     }
   }
   for part in one.parts {
@@ -595,6 +606,42 @@ fn Turns::as_foreseen(
 }
 
 ///|
+/// Under which names the keys and the numbers of this new row were foreseen.
+fn Turns::names_of_new(
+  self : Turns,
+  row : @plan.RowKey,
+  made : Map[@plan.RowKey, Made],
+  may : May,
+  into : Map[Place, Array[Place]],
+) -> Unit {
+  guard self.new_row(row, made) is Some(rows) &&
+    made.get(row) is Some(one) &&
+    self.was.program().limits_of(row.entity) is Some(limits) else {
+    return
+  }
+  let entity = row.entity
+  for came in may.came {
+    guard rows.contains(came.row) else { continue }
+    for i, plan in limits.keys {
+      guard @names.key_lock(entity, i, plan, one.birth) is Some(name) else {
+        continue
+      }
+      for at in came.keys {
+        if at is Key(_, j, _) && i == j {
+          into.get_or_init(Key(entity, i, name), () => []).push(at)
+        }
+      }
+    }
+    for sequence in limits.sequences {
+      let (column, group) = sequence
+      into
+      .get_or_init(Next(entity, column, group_of(group, one.birth)), () => [])
+      .push(Next(entity, column, group_of(group, came.cells)))
+    }
+  }
+}
+
+///|
 /// The rows it was foreseen as: those made by the same rule for the same cause, of which nothing that is
 /// known is otherwise. None where it was not made in this layer.
 fn Turns::new_row(
@@ -609,11 +656,24 @@ fn Turns::new_row(
     return Some(rows)
   }
   let rows = []
+  // It may point at another that is made in this layer as well: that one was foreseen by its own name.
+  let is_it = (column : String, foreseen : @plan.Value) => {
+    guard one.birth.get(column) is Some(value) && value != foreseen else {
+      return one.birth.contains(column)
+    }
+    value is Text(id) &&
+    foreseen is Text(name) &&
+    self.was.program().entity(row.entity) is Some(plan) &&
+    plan.column(column) is Some(plan) &&
+    plan.ty.points_to() is Some(entity) &&
+    self.new_row({ entity, id, }, made) is Some(names) &&
+    names.contains({ entity, id: name, })
+  }
   if one.call is Some(call) &&
     self.calls.search_by(c => c.same(call)) is Some(i) {
     for came in self.mays[i].came {
       if came.row.entity == row.entity &&
-        came.cells.iter().all(c => one.birth.get(c.0) == Some(c.1)) {
+        came.cells.iter().all(c => is_it(c.0, c.1)) {
         rows.push(came.row)
       }
     }
