@@ -85,9 +85,9 @@ priv enum Unsure {
   /// It ends here. The next round reads anew what there is, and goes by that. `Again` is raised, which
   /// is no trouble and which nobody in this package begins anew for.
   NextRound
-  /// It is done anew, as if it had not committed. Only where doing it twice writes the same and
-  /// answers the same, or where it finds what it has written and goes by that; and where something
-  /// would be lost if it ended here.
+  /// It is done anew, as if it had not committed. Only where it writes nothing, where doing it twice
+  /// writes the same and answers the same, or where it finds what it has written and goes by that; and
+  /// where something would be lost if it ended here.
   Anew
   /// Somebody has asked for it and waits for the answer: he is told to look before he asks again.
   LookFirst
@@ -159,14 +159,21 @@ fn Desk::ours(self : Desk, found : @driver.SqlValue?) -> Unit raise @run.Stop {
 }
 
 ///|
-/// Asks without a transaction: only whether there is something to do, or for what nothing hangs on.
+/// Reads with one statement by itself. Where the connection is lost it reads once more: that writes nothing,
+/// and nobody may come back to what was to be done with it.
 async fn Desk::glance(
   self : Desk,
   sql : String,
   sent : Array[@driver.SqlValue],
 ) -> Array[@driver.SqlRow] raise @run.Stop {
-  self.driver.query(sql, sent) catch {
-    err => raise self.stop(err)
+  for left = Attempts - 1; ; left = left - 1 {
+    return self.driver.query(sql, sent) catch {
+      err =>
+        match self.stop(err) {
+          Again(_) if left > 0 && !@async.is_being_cancelled() => continue
+          stop => raise stop
+        }
+    }
   }
 }
 
@@ -191,10 +198,7 @@ async fn Desk::alone(
   let mut unknown = false
   for left = Attempts - 1; ; left = left - 1 {
     if unknown && written is Some(written) {
-      let had = written() catch {
-        Again(_) if left > 0 && !@async.is_being_cancelled() => continue
-        stop => raise stop
-      }
+      let had = written()
       if !had.is_empty() {
         return had
       }

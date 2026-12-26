@@ -503,8 +503,18 @@ async fn Desk::unknown(
         Refused(why, ..) => why.code
         Again(why) | Broken(why) => why
       }
-      // The row cannot stay as if it were still under way, and nobody would notice.
-      self.within(tx => @land.note(tx, self.tables, trouble, at=(self.clock)()))
+      // The row cannot stay as if it were still under way, and nobody would notice. But where the connection
+      // was lost it may have gone there all the same.
+      self.within(async fn(tx) {
+        let at = (self.clock)()
+        if self.row(tx, lease.host) is Some(host) &&
+          host.cells.get(process.column) is Some(Text(state)) &&
+          process.starts.contains(state) {
+          @land.note(tx, self.tables, trouble, at~)
+        } else {
+          @land.settle(tx, self.tables, trouble, why=None, at~)
+        }
+      })
       return self.put_back(lease, (self.clock)() + self.patience().1, Some(why))
     }
   }
