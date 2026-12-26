@@ -26,12 +26,49 @@ priv struct Call {
 }
 
 ///|
+/// What has gone wrong in a layer. All that is wrong is gathered before anything is told, as one thing may
+/// happen to many rows, and they stand in the order of their ids or in none: told is what is declared
+/// first, by what has caused the rule, the rule, and the arm of it.
+priv struct Wrong {
+  mut first : ((Int32, Int32, Int32, String), @run.Stop)?
+}
+
+///|
+fn Wrong::add(
+  self : Wrong,
+  event : Happened,
+  place : Int32,
+  arm : Int32,
+  error : @run.Stop,
+) -> Unit {
+  let code = match error {
+    Refused(plan, ..) => plan.code
+    // Nobody is to be told that he is refused where the application is at fault.
+    _ => ""
+  }
+  let at = (event.node, place, arm, code)
+  if !(self.first is Some((before, _)) && before <= at) {
+    self.first = Some((at, error))
+  }
+}
+
+///|
+fn Wrong::tell(self : Wrong) -> Unit raise @run.Stop {
+  if self.first is Some((_, error)) {
+    raise error
+  }
+}
+
+///|
 /// What came of it.
 priv struct Ran {
   call : Call
   work : Work
   turn : Turn
   ops : Array[Op]
+  /// Who is to be on record for what: what it has done by itself, where nothing says that it comes after
+  /// others who do the same.
+  origins : Map[@plan.RowKey, @land.Origins]
   /// Which row it was about.
   host : @plan.RowKey?
   err : @run.Stop?
@@ -147,9 +184,12 @@ async fn Work::layer(
     }
   }
   let touched = touched.copy()
+  // From here on it has what was computed there before anything of this layer.
+  ledger.totals.clear()
   for one in order {
     self.take_over(one, touched)
   }
+  self.together(order, start)
   self.settle_entered(entered, start)
   for i, h in self.queue {
     if h.row is Some(row) && self.store.now.get(row) is Some(Some(_)) {
@@ -159,17 +199,15 @@ async fn Work::layer(
   ledger.turn = None
   ledger.totals.clear()
   ledger.lines.clear()
-  for one in self.entered[entered:].to_owned() {
-    if self.ask(() => self.store.get(one.row) is Some(_)) {
-      self.gates_hold(one)
-    }
-  }
+  self.gates_hold(self.still_there(self.entered[entered:].to_owned()))
   self.gated = self.entered.length()
   let seen : Map[@plan.RowKey, Unit] = Map([])
   for row in touched {
-    if !seen.contains(row) {
-      seen[row] = ()
-      self.came_in(row, start)
+    seen[row] = ()
+  }
+  for door in self.run.engine.index.shut {
+    for row, _ in seen {
+      self.came_in(door, row, start)
     }
   }
 }
@@ -317,10 +355,10 @@ async fn Work::take_over(
           now[column] = value
         }
         tails(self.entity(key.entity), now)
-        self.write(key, row, now, doing.origin())
+        self.write(key, row, now, [])
         touched.push(key)
       }
-      In(key, cells, made, doing) => {
+      In(key, cells, made, _) => {
         self.made[key] = { ..made, at: ledger.tick(), }
         self.store.now[key] = Some({
           key,
@@ -328,20 +366,27 @@ async fn Work::take_over(
           version: 1,
           event: self.event,
         })
-        self.say_who(key, doing.origin())
-        self.spread(key, None, Some(cells), doing.origin())
+        self.spread(key, None, Some(cells), [])
         touched.push(key)
       }
-      Out(key, doing) => {
+      Out(key, _) => {
         guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
         self.store.now[key] = None
-        self.say_who(key, doing.origin())
-        self.spread(key, Some(row.cells), None, doing.origin())
+        self.spread(key, Some(row.cells), None, [])
       }
     }
   }
   for at, changed in one.work.ledger.changed {
     ledger.changed[at] = (ledger.tick(), changed.1)
+  }
+  // Several may have written the same, or taken the same row away. Then all of them did, whoever is put
+  // down here first: so each is asked what it has done by itself, and not what was still left to do. Whoever
+  // was left nothing at all may have been the first, too.
+  for key, by in one.origins {
+    self.say_who(key, None, by.row)
+    for column, all in by.cells {
+      self.say_who(key, Some(column), all)
+    }
   }
   guard !one.work.met else { return }
   for entered in one.work.entered {
@@ -356,16 +401,112 @@ async fn Work::take_over(
 }
 
 ///|
+/// What none of them would have changed alone, and all together have: the last of several rows, say, where
+/// each of the last two was taken away by another rule. It is by all who have changed a row it is computed
+/// from.
+async fn Work::together(
+  self : Work,
+  order : Array[Ran],
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Unit {
+  for at, before in self.ledger.totals {
+    guard at is Cell(row, column) &&
+      !named(order, row, column) &&
+      self.ask(() => self.store.get(row)) is Some(now) &&
+      now.cells.get(column) != Some(before) else {
+      continue
+    }
+    self.say_who(row, Some(column), self.fed_by(at, order, start))
+  }
+}
+
+///|
+fn named(order : Array[Ran], row : @plan.RowKey, column : String) -> Bool {
+  order
+  .iter()
+  .any(one => {
+    one.origins.get(row) is Some(by) && by.cells.get(column) is Some([_, ..])
+  })
+}
+
+///|
+async fn Work::fed_by(
+  self : Work,
+  at : Place,
+  order : Array[Ran],
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Array[@land.Origin] {
+  let out : Array[@land.Origin] = []
+  guard at is Cell(host, _) && self.derived_at(at) is Some(derived) else {
+    return out
+  }
+  let asked = [derived.by]
+  let look = (x : @plan.Ast) => {
+    x.walk(x => if x is Cell(_, { hops: [], column, .. }) { asked.push(column) })
+  }
+  look(derived.where_)
+  match derived.formula {
+    Count | Lookup(_) => ()
+    Sum(x) => look(x)
+    Latest(value~, by~) | Earliest(value~, by~) => {
+      look(value)
+      look(by)
+    }
+  }
+  let below = async fn(key : @plan.RowKey) {
+    guard key.entity == derived.source else { return false }
+    let was = match start.get(key) {
+      Some(found) => found
+      None if self.made.contains(key) => None
+      None => self.ask(() => self.store.before(key))
+    }
+    [was, self.ask(() => self.store.get(key))]
+    .iter()
+    .any(r => r is Some(r) && r.cells.get(derived.by) == Some(Text(host.id)))
+  }
+  let add = (all : Array[@land.Origin]) => {
+    for one in all {
+      if !out.contains(one) {
+        out.push(one)
+      }
+    }
+  }
+  for one in order {
+    for key, by in one.origins {
+      guard below(key) else { continue }
+      let mine = by.row.copy()
+      for column in asked {
+        mine.append(by.cells.get(column).unwrap_or([]))
+      }
+      if mine is [_, ..] {
+        add(mine)
+      }
+    }
+  }
+  // It may be computed from what is so itself.
+  for from, _ in self.ledger.totals {
+    if from is Cell(key, column) &&
+      asked.contains(column) &&
+      !named(order, key, column) &&
+      below(key) {
+      add(self.fed_by(from, order, start))
+    }
+  }
+  out
+}
+
+///|
 /// The row may have come in among those of a set behind which the door is shut. The door is as the
 /// layer found it: where it is only shut in this layer, the set is gone through in the next, and the
 /// row with it.
 async fn Work::came_in(
   self : Work,
+  door : Shut,
   key : @plan.RowKey,
   start : Map[@plan.RowKey, @plan.Stored?],
 ) -> Unit {
   let was = self.at_start(key, start).map(row => row.cells)
-  self.come_in(key, was, () => {
+  self.come_through(door, key, was, () => {
     let then = start.copy()
     then[key] = self.ask(() => self.store.get(key))
     self.fork(then)
@@ -597,6 +738,7 @@ async fn Work::try_call(
     } else {
       work.ops.unwrap_or([])
     },
+    origins: work.origins,
     host: work.host,
     err,
   }

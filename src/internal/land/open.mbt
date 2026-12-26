@@ -131,6 +131,7 @@ async fn Tables::make_or_look(
     .map(x => x.0)
     .collect()
   if ours.is_empty() {
+    self.what_keeps_apart(tx)
     for s in self.statements() {
       ignore(tx.execute(s.sql, []))
     }
@@ -386,6 +387,7 @@ async fn Tables::declared_lines(
     }
     Postgres => {
       tx.savepoint("axiom_declared")
+      self.what_keeps_apart(tx)
       for s in self.statements(temporary=true) {
         ignore(tx.execute(s.sql, []))
       }

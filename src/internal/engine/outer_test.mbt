@@ -60,7 +60,7 @@ async test "two dispatches in one transaction: the second sees the first, nobody
   let mut now = 1_750_000_000_000L
   let told : Array[(Int64, Int32)] = []
   let after : async (@code.Told) -> Unit = async fn(one) {
-    told.push((one.at, one.changes.length()))
+    told.push((one.at, (one.changes)().length()))
   }
   on_each(
     "outer_two",
@@ -662,19 +662,21 @@ async test "after the commit: each once, one that raises stops nobody, and nothi
     (
       "breaks",
       async fn(told) {
-        heard.push("breaks \{told.changes.length()}")
-        for change in told.changes {
-          change.after.clear()
+        let changes = (told.changes)()
+        heard.push("breaks \{changes.length()}")
+        for change in changes {
+          change.cells.clear()
         }
-        told.changes.clear()
+        changes.clear()
         fail("pin 7319")
       },
     ),
     (
       "hears",
       async fn(told) {
-        let cells = told.changes.iter().map(c => c.after.length()).to_array()
-        heard.push("hears \{@debug.to_string(cells)}")
+        let changes = (told.changes)()
+        let columns = changes.map(c => c.cells.map(c => c.column)).flatten()
+        heard.push("hears \{changes.length()} \{@debug.to_string(columns)}")
       },
     ),
   ]
@@ -685,11 +687,8 @@ async test "after the commit: each once, one that raises stops nobody, and nothi
     heard.clear()
     let ask = paying("ann", "o1", 1L, "k1")
     let done = @engine.dispatch(engine, ask)
-    guard heard is [breaks, hears] && breaks.has_prefix("breaks ") else {
-      fail("heard: \{@debug.to_string(heard)}")
-    }
-    // It is given one of its own, and not what the first has left of it.
-    assert_true(hears != "hears []" && !hears.contains("0"))
+    // Each reads the record itself, and not what the first has left of it.
+    assert_eq(heard, ["breaks 2", "hears 2 [\"paid_out\"]"])
     let env = engine.env
     let troubles = async fn() {
       @driver.with_transaction(env.cap, env.driver, async fn(tx) {

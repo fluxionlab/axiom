@@ -12,6 +12,8 @@ priv struct Turn {
   wrote : Map[Place, Wrote]
   /// Written, and still what it was.
   still : Map[Place, Unit]
+  /// Which arm it has come to. Before that, -1.
+  mut arm : Int32
 }
 
 ///|
@@ -214,6 +216,7 @@ fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn raise @run.Stop {
     from_only: Map([]),
     wrote: Map([]),
     still: Map([]),
+    arm: -1,
   }
   self.turns.push(turn)
   self.turn = Some(turn)

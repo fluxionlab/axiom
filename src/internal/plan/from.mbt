@@ -16,8 +16,6 @@ pub(all) enum BranchPlan {
   Newborn
   /// The decision. The effect is the place in `AskPlan::appends`.
   Decided
-  /// The record of every dispatch. The effect is the place in `Program::audits`.
-  Recorded
 }
 
 ///|
@@ -59,14 +57,6 @@ pub fn AskPlan::decided(self : AskPlan, entity : String) -> FromPlan? {
   self.appends
   .search(entity)
   .map(effect => { node: 0, rule: self.name, step: 0, branch: Decided, effect, })
-}
-
-///|
-/// Of a record that goes into this entity; none where there is no such record.
-pub fn Program::recorded(self : Program, entity : String) -> FromPlan? {
-  self.audits
-  .search(entity)
-  .map(effect => { node: 0, rule: entity, step: 0, branch: Recorded, effect, })
 }
 
 ///|
@@ -132,12 +122,8 @@ pub fn Program::listed(
   root : RootKey,
   node : NodePlan,
 ) -> Array[ListedPlan] {
-  guard node.from is Some(from) else {
+  guard node.from is Some(_) else {
     return self.first_steps(root).mapi((nth, step) => { list: -1, nth, step, })
-  }
-  // Nothing hangs on a record.
-  if from.branch is Recorded {
-    return []
   }
   let out = []
   for list, wire in self.wires {

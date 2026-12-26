@@ -3,13 +3,15 @@ let bad_value : @plan.RefusalPlan = { code: "bad_value", status: 422, }
 
 ///|
 /// What is wrong with the payload by itself: an item outside the bounds of its type is the caller's
-/// fault, one of another type that of whoever calls the engine.
+/// fault, one of another type that of whoever calls the engine. `kept`: it was put down before, and what is
+/// personal in it may have been erased since; the rest is done without it.
 async fn Work::payload_holds(
   self : Work,
   name : String,
   items : Array[@plan.ItemPlan],
   checks : Array[@plan.CheckPlan],
   cells : @plan.Cells,
+  kept~ : Bool,
 ) -> Unit {
   let wrong = (field : String, rule : String, limit : Int32?) => {
     @run.Stop::Refused(bad_value, at=name, about=Some({ field, rule, limit, }))
@@ -23,7 +25,7 @@ async fn Work::payload_holds(
     guard cells.get(item.name) is Some(value) else {
       raise @run.Stop::Broken("\{name}: \{item.name} is not given")
     }
-    match fault(item.ty, value) {
+    match fault(item.ty, value, kept) {
       Fits => ()
       Outside(rule, limit) => raise wrong(item.name, rule, limit)
       Other =>
@@ -54,6 +56,7 @@ async fn Work::payload_holds(
           record.items,
           record.checks,
           one,
+          kept~,
         )
       }
     }
@@ -96,15 +99,16 @@ priv enum Fault {
 }
 
 ///|
-fn fault(ty : @plan.TypePlan, value : @plan.Value) -> Fault {
+fn fault(ty : @plan.TypePlan, value : @plan.Value, kept : Bool) -> Fault {
   match (ty, value) {
+    (Personal(_, _), Gone) if kept => Fits
     (Opt(_), Null) => Fits
     (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), _) =>
-      fault(ty, value)
+      fault(ty, value, kept)
     // Nothing is said, or what it is to become.
     (Edit(ty), One(cells)) =>
       match cells.get("to") {
-        Some(value) if cells.length() == 1 => fault(ty, value)
+        Some(value) if cells.length() == 1 => fault(ty, value, kept)
         None if cells.is_empty() => Fits
         _ => Other
       }
@@ -151,7 +155,7 @@ fn fault(ty : @plan.TypePlan, value : @plan.Value) -> Fault {
       }
     (List(ty), Many(values)) => {
       for value in values {
-        match fault(ty, value) {
+        match fault(ty, value, kept) {
           Fits => ()
           other => return other
         }

@@ -7,6 +7,12 @@ import {
 }
 
 // Values
+pub fn apart(String, Int32) -> String
+
+pub fn apart_lock(String, Int32, @plan.ApartPlan, Map[String, @plan.Value]) -> String?
+
+pub fn apart_order(String, Int32) -> String
+
 pub fn column(String) -> String
 
 pub fn due_index(String, String) -> String
@@ -43,6 +49,7 @@ pub fn table(String) -> String
 #derive(Eq, @debug.Debug)
 pub(all) enum KernelTable {
   Event
+  Change
   Request
   Received
   Personal
@@ -60,6 +67,7 @@ pub(all) enum Own {
   Version
   LastEvent
   Born
+  BornAs
 }
 
 // Type aliases

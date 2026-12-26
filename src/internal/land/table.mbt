@@ -7,6 +7,9 @@ priv struct Column {
   refers : String?
   /// The kernel works it out from other rows.
   computed : Bool
+  /// Nothing the kernel keeps besides the row says what is in it: it is personal, secret, or was taken out
+  /// of what is personal.
+  hidden : Bool
 }
 
 ///|
@@ -18,8 +21,13 @@ priv struct Table {
   timers : Array[Timer]
   /// What always holds of a row, as the database can say it, and which of the checks it is.
   checks : Array[(Int32, @plan.Ast)]
+  aparts : Array[@plan.ApartPlan]
   /// Whether it is kept when a row was born.
   born : Bool
+  /// The columns of which it is kept what they were then.
+  born_as : Array[String]
+  /// Whether it is put on record what becomes of its rows.
+  recorded : Bool
   /// The lines columns of other rows are taken from: the name of the index, the reference, the order.
   lines : Array[(String, String, String)]
 }
@@ -96,6 +104,7 @@ fn Column::has_mark(self : Column) -> Bool {
 ///|
 /// The tables of the entities, in the order they are declared.
 fn tables_of(program : @plan.Program) -> Array[Table] {
+  let hidden = program.hidden()
   program.entities.map(e => {
     name: e.name,
     columns: e.columns
@@ -110,6 +119,7 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
         c.ty.points_to()
       },
       computed: c.how is Derived,
+      hidden: hidden.column(e.name, c),
     }),
     keys: match program.limits_of(e.name) {
       Some(l) => l.keys
@@ -119,7 +129,21 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       Some(l) => l.checks.mapi((i, c) => (i, c.cond))
       None => []
     },
+    aparts: match program.limits_of(e.name) {
+      Some(l) => l.aparts
+      None => []
+    },
     born: keys_plan_of(program, e.name).iter().any(k => k.replays),
+    born_as: if keys_plan_of(program, e.name).iter().any(k => k.replays) {
+      e.columns
+      .filter(c => {
+        c.how is (Mutable | Kept(_) | State(_)) && !hidden.column(e.name, c)
+      })
+      .map(c => c.name)
+    } else {
+      []
+    },
+    recorded: !program.unrecorded.contains(e.name),
     lines: program.derived.filter_map(d => {
       if d.source == e.name && line_in_sql(d) is Some((by, _)) {
         Some((@names.line_index(d.entity, d.column), d.by, by))
@@ -260,6 +284,9 @@ fn statements(
     if t.born {
       lines.push("\{@names.own(Born)} \{whole} NOT NULL")
     }
+    if !t.born_as.is_empty() {
+      lines.push("\{@names.own(BornAs)} \{text} NOT NULL")
+    }
     for timer in t.timers {
       lines.push("\{@names.fired(timer.name)} \{whole}")
     }
@@ -302,6 +329,14 @@ fn statements(
         limits.push(
           "CONSTRAINT \{@names.row_check(t.name, one.0)} CHECK ((\{said}) IS TRUE)",
         )
+      }
+    }
+    for i, apart in t.aparts {
+      limits.push(apart_order(t, i, apart))
+      match dialect {
+        Postgres => limits.push(apart_constraint(t, i, apart))
+        Sqlite =>
+          after.push({ table: t.called(), sql: apart_index(t, i, apart), })
       }
     }
     out.push({

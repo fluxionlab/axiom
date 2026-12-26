@@ -253,6 +253,9 @@ async fn Work::choose(
     let refuses = if yes { rest_refuse } else { arm.then is Refuse(_) }
     ledger.looked(places, refuses, "arm \{i + 1} of \{step.name}")
     if yes {
+      if ledger.turn is Some(turn) {
+        turn.arm = i
+      }
       self.act(arm.then, eyes, { ..doing, branch: Arm(i), }, step.entity)
       return
     }

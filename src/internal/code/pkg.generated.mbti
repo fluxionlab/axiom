@@ -19,10 +19,16 @@ pub(all) suberror Misused {
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Became {
+  Born
+  Changed
+  Removed
+}
+
 pub(all) enum Code {
   Decide(async (&Port, Map[String, @plan.Value]) -> Array[Given])
   Judge((@plan.Value, @plan.Value) -> Bool raise)
-  Audit((Told) -> Array[Map[String, @plan.Value]] raise)
 }
 
 #derive(Eq, @debug.Debug)
@@ -50,20 +56,28 @@ pub(all) struct Sending {
   content : @json.Json
 }
 
-#derive(Eq, @debug.Debug)
 pub(all) struct Told {
   what : String
   who : String
   at : Int64
-  changes : Array[ToldChange]
+  changes : async () -> Array[ToldChange]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToldCell {
+  column : String
+  by : Array[String]
+  hidden : Bool
+  was : @plan.Value
+  now : @plan.Value
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ToldChange {
   row : @plan.RowKey
-  by : String
-  before : Map[String, @plan.Value]
-  after : Map[String, @plan.Value]
+  what : Became
+  by : Array[String]
+  cells : Array[ToldCell]
 }
 
 // Type aliases

@@ -4,7 +4,7 @@
 fn Work::writes(self : Work) -> Array[@land.Write] {
   let out = []
   for key, now in self.store.now {
-    let by = self.origins.get(key).unwrap_or([])
+    let by = self.origins.get(key).unwrap_or({ row: [], cells: Map([]), })
     match (self.store.base.get(key).unwrap_or(None), now) {
       (None, Some(row)) => out.push(@land.Write::Born(key, now=row.cells, by~))
       (Some(was), None) =>
@@ -64,7 +64,8 @@ fn Work::births(self : Work) -> Map[@plan.RowKey, @plan.Cells] {
 
 ///|
 /// What is to be sent to the other side: for each row that has come into a state in which it is, and
-/// is still in it. What is personal is not worked out here; whoever sends reads it then.
+/// is still in it. What is personal, or was taken out of that, is not worked out here; whoever sends reads
+/// it then.
 async fn Work::requests(self : Work) -> Array[@land.Request] {
   let out = []
   for one in self.entered {
@@ -86,7 +87,7 @@ async fn Work::requests(self : Work) -> Array[@land.Request] {
       let eyes = self.eyes(host=Row(one.row), event=Row(one.row))
       let content : @plan.Cells = Map([])
       for sent in process.sends {
-        if sent.anew is None && !sent.ty.any_personal() && !sent.ty.secret() {
+        if !self.run.engine.tables.read_anew(sent) {
           content[sent.name] = self.ask(() => {
             @eval.value_for(sent.value, sent.ty, eyes)
           })

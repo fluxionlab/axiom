@@ -89,6 +89,9 @@ async fn answered(
     }
   }
   work.take_now()
+  if answer is Completed(_) {
+    work.payload_holds(process, plan.receipt, plan.checks, cells, kept=true)
+  }
   let work = { ..work, start: Caused(host, row.cells), }
   work.through(work => {
     work.starts(Some(host), row.cells)

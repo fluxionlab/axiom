@@ -13,6 +13,7 @@ fn item(
     missing: None,
     repeats,
     only_noted: false,
+    holder: None,
     owners: [],
   }
 }

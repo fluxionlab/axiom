@@ -27,8 +27,8 @@ pub(all) struct Program {
   digest_keys : Array[String]
   contacts : Array[ContactPlan]
   unfinished : UnfinishedPlan?
-  /// The entities the record of every dispatch goes into.
-  audits : Array[String]
+  /// The entities of which it is not put on record what becomes of their rows.
+  unrecorded : Array[String]
   /// What each kind of dispatch holds, and how strongly. Whoever runs one takes it from here and
   /// from `doors`, and works none of it out again.
   roots : Array[RootPlan]
@@ -55,7 +55,7 @@ pub fn Program::empty() -> Program {
     digest_keys: [],
     contacts: [],
     unfinished: None,
-    audits: [],
+    unrecorded: [],
     roots: [],
     doors: [],
     fingerprint: "",

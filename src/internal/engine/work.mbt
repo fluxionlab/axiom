@@ -33,7 +33,7 @@ priv struct Work {
   /// The rows it has put there, and those that were there already where it would have.
   made : Map[@plan.RowKey, Made]
   come_upon : Array[@plan.RowKey]
-  origins : Map[@plan.RowKey, Array[@land.Origin]]
+  origins : Map[@plan.RowKey, @land.Origins]
   /// The sets gone through: the rule, and the row they belong to.
   swept : Array[(String, String)]
   /// The versions of whole rows the decision has handed over, each to be written by one rule.

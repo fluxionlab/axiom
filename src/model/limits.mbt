@@ -126,6 +126,65 @@ pub fn[E] check(
 }
 
 ///|
+/// Rows of `E` of which no two that belong together overlap in time.
+pub struct Apart[E] {
+  priv plan : @plan.ApartPlan
+}
+
+///|
+/// Where a row begins or ends, for `no_overlap`: a moment, a day or a number. Where it may be empty, a row
+/// without it has no such end.
+pub trait Bound {}
+
+///|
+pub impl Bound for Time
+
+///|
+pub impl Bound for Date
+
+///|
+pub impl Bound for Int64
+
+///|
+pub impl[T : Bound] Bound for T?
+
+///|
+/// No two rows with the same values in `columns` overlap, when a dispatch is over: within one, a row may
+/// come where another still is that goes away. Whoever would make two overlap is answered with
+/// `or_refuse`, whichever rule or decision it comes from.
+///
+/// A row lasts from `from` up to `until`, and `until` is no part of it: one may begin where another ends.
+/// Without `from` it began before everything, without `until` it never ends. One that ends where it
+/// begins takes up nothing and is in nobody's way; whoever does not want such a row says so in `checks`.
+/// One that ends before it begins is refused as well. A row without a value in one of `columns`, or in
+/// a state that is not in `while_`, does not count.
+///
+/// A dispatch that breaks several things at once is told one of them, and the same whatever the database:
+/// first what is in `checks`, then the keys, then these. Of these it is told first of a row that ends before
+/// it begins, and then of two that overlap; of each kind by the first that is declared, the entities in
+/// the order of their modules.
+///
+/// This is for what must never be. What should only be pointed out, and is taken all the same, is no
+/// `no_overlap`: count the rows that overlap in a decision and hand the number over.
+pub fn[E, A : Bound, B : Bound, K : Stored, L : Stored] no_overlap(
+  columns : Array[Col[E]],
+  from~ : Field[E, A, K],
+  until~ : Field[E, B, L],
+  while_? : InStates[E],
+  or_refuse~ : Refusal,
+) -> Apart[E] {
+  {
+    plan: {
+      columns: columns.map(c => c.name),
+      from: from.name,
+      until: until.name,
+      while_: while_.map(w => w.plan()),
+      or_refuse: or_refuse.plan,
+    },
+  }
+}
+
+///|
 /// Which of the keys has exactly these columns, in any order, and holds in the same states; -1 where
 /// none has.
 fn @plan.LimitsPlan::key_of(

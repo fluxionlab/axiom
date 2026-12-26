@@ -508,7 +508,7 @@ fn Work::foretell_birth(
   of : At?,
 ) -> At? {
   let layer = match from.branch {
-    Decided | Recorded => 0
+    Decided => 0
     _ => self.root.layer_of(from.node)
   }
   let nth = match of {

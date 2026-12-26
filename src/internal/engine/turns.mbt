@@ -303,6 +303,9 @@ priv struct Turns {
   mut over : (Work, Array[Piece])?
   /// The new rows, each with those it was foreseen as.
   foreseen : Map[@plan.RowKey, Array[@plan.RowKey]]
+  wrong : Wrong
+  /// The last one that did not come to an end was stopped by what it does itself.
+  mut stopped : Bool
 }
 
 ///|
@@ -357,9 +360,24 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
   was.same_moment(on)
   was.swept.append(on.swept)
   if one.err is Some(error) {
-    if error is Broken(_) {
-      on.nothing_points_at_removed()
+    let error = if error is Broken(_) {
+      try {
+        on.nothing_points_at_removed()
+        error
+      } catch {
+        @run.Stop::Refused(plan, at~, about~) =>
+          @run.Stop::Refused(plan, at~, about~)
+        error => raise error
+      }
+    } else {
+      error
     }
+    let arm = match one.parts.last() {
+      Some(part) if part.err is Some(_) => part.turn.arm
+      _ => -1
+    }
+    self.wrong.add(call.event, call.place, arm, error)
+    self.stopped = true
     raise error
   }
   if self.mays[i].lost {
@@ -377,6 +395,76 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
     self.done[name] = one
   }
   one
+}
+
+///|
+/// Of those of which nothing says who is first, each might have been that one: so it is told of it what it
+/// does by itself, and not what the others have left for it to do.
+async fn Turns::by_itself(self : Turns, i : Int32, one : Piece) -> Piece {
+  let before = self.before[i]
+  guard self.need(i).iter().any(j => !before.contains(j)) &&
+    (
+      one.call.step.host is Each(_) ||
+      one.parts
+      .iter()
+      .any(part => {
+        part.ops.is_empty() ||
+        !part.turn.still.is_empty() ||
+        (part.host is Some(row) && self.was.is_of_layer(row, part))
+      })
+    ) else {
+    return one
+  }
+  let alone = Some(self.piece(i, Some([]))) catch {
+    // Then it could not have been the first.
+    error => if self.stopped { None } else { raise error }
+  }
+  guard alone is Some(alone) else { return one }
+  let parts = one.parts.map(part => {
+    match alone.parts.iter().find_first(a => a.call.row == part.call.row) {
+      Some(first) => part.as_the_first(first)
+      None => part
+    }
+  })
+  // One that found the row no more in its set has nothing to show for it, and might have been the first.
+  for first in alone.parts {
+    if !parts.iter().any(p => p.call.row == first.call.row) {
+      parts.push({ ..first, ops: [], work: { ..first.work, met: true, }, })
+    }
+  }
+  { ..one, parts, }
+}
+
+///|
+/// Whether the row was made in this layer, and by another.
+fn Work::is_of_layer(self : Work, row : @plan.RowKey, by : Ran) -> Bool {
+  by.work.made.get(row) is Some(made) &&
+  made.layer == self.layer &&
+  !by.ops.iter().any(op => op is In(key, _, _, _) && key == row)
+}
+
+///|
+/// What it is on record for is what it does as the first. The row it then makes, or takes by its key, is the
+/// one it has found; other rows it has made are its own.
+fn Ran::as_the_first(self : Ran, first : Ran) -> Ran {
+  let made = (one : Ran, key : @plan.RowKey) => {
+    one.ops.iter().any(op => op is In(other, _, _, _) && other == key)
+  }
+  let origins : Map[@plan.RowKey, @land.Origins] = Map([])
+  for key, by in first.origins {
+    // Whoever has made that row may be another each time, and it has another id then.
+    if first.host == Some(key) && self.host is Some(row) {
+      origins[row] = by
+    } else if !made(first, key) {
+      origins[key] = by
+    }
+  }
+  for key, by in self.origins {
+    if made(self, key) && self.host != Some(key) {
+      origins[key] = by
+    }
+  }
+  { ..self, origins, }
 }
 
 ///|
@@ -526,10 +614,22 @@ async fn Work::in_order(
     done: Map([]),
     over: None,
     foreseen: Map([]),
+    wrong: { first: None, },
+    stopped: false,
   }
   let ran : Array[Piece?] = Array::make(n, None)
   for i in line {
-    ran[i] = Some(turns.piece(i, None))
+    turns.stopped = false
+    ran[i] = Some(turns.piece(i, None)) catch {
+      // The others are gone through all the same: another may have to be told first.
+      error => if turns.stopped { None } else { raise error }
+    }
+  }
+  turns.wrong.tell()
+  for i in line {
+    if ran[i] is Some(one) {
+      ran[i] = Some(turns.by_itself(i, one))
+    }
   }
   let out = []
   for i in line {

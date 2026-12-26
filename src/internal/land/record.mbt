@@ -2,83 +2,11 @@
 // sent, and what became of something received.
 
 ///|
-/// The record of what has changed, a line for each row: which rules did it, the event that changed
-/// the row before, and each column before and after; of a new row one value, and two where it was born
-/// with another than it ended with. Of personal data and secrets only that they
-/// changed. Computed columns are not in it, as they follow from the rest.
-fn changes_json(
-  rows : Array[Turned],
-  standing : Map[@plan.RowKey, (Int64, String)],
-  births : Map[@plan.RowKey, @plan.Cells],
-) -> Json raise @run.Stop {
-  let out = []
-  for r in rows {
-    if !r.own_change() && r.was is Some(_) && r.now is Some(_) {
-      continue
-    }
-    let line : Map[String, Json] = {
-      "what": Json::string(
-        match (r.was, r.now) {
-          (None, _) => "born"
-          (_, None) => "removed"
-          _ => "changed"
-        },
-      ),
-      "entity": Json::string(r.key.entity),
-      "id": Json::string(r.key.id),
-      "by": Json::array(
-        r.by.map(o => {
-          Json::array([
-            Json::string(o.rule),
-            @text.json_of_int(o.arm.to_int64()),
-          ])
-        }),
-      ),
-    }
-    if standing.get(r.key) is Some((_, event)) {
-      line["before"] = Json::string(event)
-    }
-    let columns : Map[String, Json] = Map([])
-    for c in r.changed {
-      if c.computed {
-        continue
-      }
-      columns[c.name] = if c.ty.personal() ||
-        c.ty.personal_inside() ||
-        c.ty.secret() {
-        Json::boolean(true)
-      } else {
-        let both = []
-        // Of a new row the value it was born with, where that is another.
-        let was = if r.was is None &&
-          r.now is Some(now) &&
-          births.get(r.key) is Some(birth) &&
-          birth.get(c.name) is Some(first) &&
-          !same(c.ty, first, now[c.name]) {
-          Some(birth)
-        } else {
-          r.was
-        }
-        for cells in [was, r.now] {
-          if cells is Some(cells) {
-            both.push(kept(cells[c.name]))
-          }
-        }
-        Json::array(both)
-      }
-    }
-    line["columns"] = Json::object(columns)
-    out.push(Json::object(line))
-  }
-  Json::array(out)
-}
-
-///|
 async fn Writer::record(
   self : Writer,
   landing : Landing,
   rows : Array[Turned],
-  standing : Map[@plan.RowKey, (Int64, String)],
+  holds : Holds,
 ) -> Unit raise @run.Stop {
   let event = landing.event
   for owner in landing.erased {
@@ -110,11 +38,10 @@ async fn Writer::record(
     ("settings", text_of(kept_cells(event.settings))),
     ("fingerprint", Text(self.tables.program.fingerprint)),
     ("born", text_of(Json::array(born))),
-    ("changes", text_of(changes_json(rows, standing, landing.births))),
     ("once_key", maybe(event.once_key)),
     ("payload_digest", maybe(event.payload_digest)),
   ])
-  self.personal(landing)
+  self.personal(landing, holds)
   for some in landing.requests.chunks(200) {
     self.request(some.to_owned(), event)
   }
@@ -249,11 +176,14 @@ async fn Writer::erased(self : Writer, owner : Owner) -> Bool raise @run.Stop {
 ///|
 /// The personal data of the payload, apart from it. What was received is kept already, without
 /// anybody it is of: it is kept anew with him, and what is not told to be anybody's is dropped.
-/// What is of somebody who has been erased, in this dispatch or before, is not kept at all.
+/// What is of somebody who has been erased, in this dispatch or before, is not kept at all, nor what is
+/// of one who is not there.
 async fn Writer::personal(
   self : Writer,
   landing : Landing,
+  holds : Holds,
 ) -> Unit raise @run.Stop {
+  let personal = [..landing.personal, ..self.found_by_key(landing.event)]
   let (of, of_id) = match landing.event.received {
     Some(id) => {
       let _ = self.execute(
@@ -265,13 +195,17 @@ async fn Writer::personal(
     None => ("Event", landing.event.id)
   }
   let gone : Map[Owner, Bool] = Map([])
-  for p in landing.personal {
+  let nobody : Map[Owner, Unit] = Map([])
+  for p in personal {
     if !gone.contains(p.owner) {
+      if !self.is_there(p.owner, holds) {
+        nobody[p.owner] = ()
+      }
       gone[p.owner] = self.erased(p.owner)
     }
   }
   let dropped : Map[String, Unit] = Map([])
-  for p in landing.personal {
+  for p in personal {
     if gone[p.owner] {
       dropped[p.item] = ()
     }
@@ -286,8 +220,10 @@ async fn Writer::personal(
     )
   }
   let kept_once : Map[(String, Owner), Unit] = Map([])
-  for p in landing.personal {
-    if dropped.contains(p.item) || kept_once.contains((p.item, p.owner)) {
+  for p in personal {
+    if dropped.contains(p.item) ||
+      nobody.contains(p.owner) ||
+      kept_once.contains((p.item, p.owner)) {
       continue
     }
     kept_once[(p.item, p.owner)] = ()
@@ -300,6 +236,62 @@ async fn Writer::personal(
       ("id", Text(p.owner.id)),
     ])
   }
+}
+
+///|
+/// What a report has brought with it of somebody who is found by a key, now that all is written: he may
+/// have come with it.
+async fn Writer::found_by_key(
+  self : Writer,
+  event : EventRow,
+) -> Array[PersonalItem] raise @run.Stop {
+  guard event is { cause: Asked(name), received: Some(id), .. } &&
+    self.tables.program.ask(name) is Some(ask) &&
+    ask.holders() is ([_, ..] as holders) &&
+    self.received(id) is Some(told) else {
+    return []
+  }
+  let out = []
+  for one in holders {
+    let (name, holder) = one
+    guard ask.items.iter().find_first(i => i.name == name) is Some(item) &&
+      told.cells.get(name) is Some(value) &&
+      self.with_his_key(holder, told.cells) is Some(owner) else {
+      continue
+    }
+    let parts = []
+    ignore(without_personal(item.ty, value, name, parts, secrets=[]))
+    for part in parts {
+      out.push(PersonalItem::{ item: part.0, value: part.1, owner, })
+    }
+  }
+  out
+}
+
+///|
+/// Whether there is such a row. From here on nobody erases him before this is committed: who has him in
+/// hand to do so is not waited for, as he might wait for this one.
+async fn Writer::is_there(
+  self : Writer,
+  owner : Owner,
+  holds : Holds,
+) -> Bool raise @run.Stop {
+  if (holds.row)({ entity: owner.kind, id: owner.id, }) is Some(_) {
+    return true
+  }
+  let one = "SELECT 1 FROM \{@names.table(owner.kind)} WHERE \"id\" = \{self.word(1)}"
+  guard self.tables.dialect is Postgres else {
+    return !self.query(one, [Text(owner.id)]).is_empty()
+  }
+  if !self
+    .query("\{one} FOR KEY SHARE SKIP LOCKED", [Text(owner.id)])
+    .is_empty() {
+    return true
+  }
+  if self.query(one, [Text(owner.id)]).is_empty() {
+    return false
+  }
+  raise Again("\{owner.kind} \{owner.id} is held by another")
 }
 
 ///|
@@ -318,13 +310,7 @@ async fn Writer::request(
       continue
     }
     for sent in process.sends {
-      if request.content.contains(sent.name) &&
-        (
-          sent.ty.personal() ||
-          sent.ty.personal_inside() ||
-          sent.ty.holds_personal() ||
-          sent.ty.secret()
-        ) {
+      if request.content.contains(sent.name) && self.tables.hidden.sent(sent) {
         raise Broken(
           "a request of \{process.name} would keep \{sent.name}, which is personal data or a secret",
         )
@@ -747,7 +733,13 @@ fn @plan.Program::has_people(self : @plan.Program, entity : String) -> Bool {
       )
     })
   }) ||
-  self.asks.iter().any(a => a.items.iter().any(i => his(i.owners))) ||
+  self.asks
+  .iter()
+  .any(a => {
+    a.items
+    .iter()
+    .any(i => his(i.owners) || (i.holder is Some(h) && h.to == entity))
+  }) ||
   self.processes.iter().any(p => p.receipt.iter().any(i => his(i.owners)))
 }
 
