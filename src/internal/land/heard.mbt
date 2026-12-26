@@ -642,6 +642,23 @@ async fn Writer::received(
 }
 
 ///|
+/// The one event of which this column says that, as far as whoever asks once more is told of it.
+async fn Writer::past_answer(
+  self : Writer,
+  column : String,
+  says : String,
+) -> PastAnswer? raise @run.Stop {
+  let rows = self.query(
+    "SELECT \{answer_columns("e").join(", ")} FROM \{@names.kernel_table(Event)} e WHERE e.\"\{column}\" = \{self.word(1)}",
+    [Text(says)],
+  )
+  match rows {
+    [row] => answer_in(row, 0)
+    _ => None
+  }
+}
+
+///|
 /// The one event of which this column says that.
 async fn Writer::past_event(
   self : Writer,

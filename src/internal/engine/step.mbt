@@ -211,8 +211,8 @@ async fn asked(
   )
   let same = same_of(env, ask, by, cells)
   // The same key, and something else said with it.
-  let no_other = (past : @land.PastEvent, at : String) => {
-    guard past.row.payload_digest == same.map(s => s.digest) else {
+  let no_other = (past : @land.PastAnswer, at : String) => {
+    guard past.payload_digest == same.map(s => s.digest) else {
       raise @run.Stop::Refused(
         { code: "replay_mismatch", status: 409, },
         at~,
@@ -220,26 +220,36 @@ async fn asked(
       )
     }
   }
-  let past = async fn() -> @land.PastEvent? {
+  let past = async fn() -> @land.PastAnswer? {
     match same {
-      Some(same) => @land.event_by_once(tx, tables, same.key)
+      Some(same) => @land.answer_by_once(tx, tables, same.key)
       None => None
     }
   }
-  @read.admit(tx, env, tables, by, ask.who, now=(env.clock)()) catch {
-    Refused(_, ..) as error => {
-      // It was done when he was still let in. That much he may know, and no more.
-      if past() is Some(past) {
-        no_other(past, interaction)
-        raise already_done(interaction)
-      }
-      raise error
+  let door = @read.admission_beside(
+    tx,
+    env,
+    tables,
+    by,
+    ask.who,
+    now=(env.clock)(),
+    once_key?=same.map(s => s.key),
+  )
+  if door.refused is Some(error) {
+    // It was done when he was still let in. That much he may know, and no more.
+    let past = match door.past {
+      Some(past) => past
+      None => past()
     }
-    error => raise error
+    if past is Some(past) {
+      no_other(past, interaction)
+      raise already_done(interaction)
+    }
+    raise error
   }
-  let told_again = (past : @land.PastEvent) => @run.Outcome::{
-    event: Some(past.row.id),
-    result: past.row.result,
+  let told_again = (past : @land.PastAnswer) => @run.Outcome::{
+    event: Some(past.event),
+    result: past.result,
     given: Map([]),
     born: past.born,
     replayed: true,
@@ -248,7 +258,7 @@ async fn asked(
   // Told once more after it has been done, it is known by what it was received as. What is personal in
   // it need not be there any more, neither to be looked at nor to be known by.
   if received is Some(id) && has_ended(run, id) {
-    return match @land.event_of_received(tx, tables, id) {
+    return match @land.answer_of_received(tx, tables, id) {
       Some(past) => told_again(past)
       None =>
         {
@@ -269,6 +279,12 @@ async fn asked(
     kept=received is Some(_),
   )
   if same is Some(same) {
+    // It is done, and nothing about that changes any more: nobody has to be waited for. That he is let in
+    // and that it was done were so at one moment.
+    if door.past is Some(Some(past)) {
+      no_other(past, interaction)
+      return told_again(past)
+    }
     if dry is None {
       let wanted = @hold.Wanted::new()
       for i, line in root.keys {

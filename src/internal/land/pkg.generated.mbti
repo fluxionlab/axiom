@@ -11,6 +11,14 @@ import {
 }
 
 // Values
+pub async fn answer_by_once(&@driver.TransactionConn, Tables, String) -> PastAnswer? raise @run.Stop
+
+pub fn answer_columns(String) -> Array[String]
+
+pub fn answer_in(@driver.SqlRow, Int32) -> PastAnswer? raise @run.Stop
+
+pub async fn answer_of_received(&@driver.TransactionConn, Tables, String) -> PastAnswer? raise @run.Stop
+
 pub async fn births_of(&@driver.TransactionConn, Tables, String, Array[String]) -> Map[String, Birth] raise @run.Stop
 
 pub async fn blob_body(@run.Env, Tables, String) -> Bytes? raise @run.Stop
@@ -32,8 +40,6 @@ pub async fn draw_numbers(@hold.Held, Tables, Array[Count], Array[Int32]) -> Arr
 pub async fn erased_since(&@driver.TransactionConn, Tables, Owner, Int64) -> Bool raise @run.Stop
 
 pub async fn event_by_once(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
-
-pub async fn event_of_received(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
 
 pub async fn fired_at(&@driver.TransactionConn, Tables, timer~ : String, row~ : @plan.RowKey) -> Int64? raise @run.Stop
 
@@ -153,6 +159,13 @@ pub(all) struct Origins {
 pub(all) struct Owner {
   kind : String
   id : String
+}
+
+pub(all) struct PastAnswer {
+  event : String
+  result : (@plan.RowKey, String?)?
+  born : Array[@plan.RowKey]
+  payload_digest : String?
 }
 
 pub(all) struct PastEvent {

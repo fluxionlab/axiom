@@ -498,14 +498,64 @@ pub async fn event_by_once(
 }
 
 ///|
+/// What somebody is told who asks for the same once more: of the event only that.
+pub(all) struct PastAnswer {
+  event : String
+  result : (@plan.RowKey, String?)?
+  born : Array[@plan.RowKey]
+  payload_digest : String?
+}
+
+///|
+/// The columns of `PastAnswer`, for whoever asks for it in a statement that he sends anyway and that has
+/// `_Event_` in it by this name.
+pub fn answer_columns(alias_ : String) -> Array[String] {
+  ["id", "result_entity", "result_id", "result_state", "payload_digest", "born"].map(name => {
+      "\{alias_}.\"\{name}\""
+    },
+  )
+}
+
+///|
+/// Reads them from the place `from` on. None where there is no such event.
+pub fn answer_in(
+  row : @driver.SqlRow,
+  from : Int32,
+) -> PastAnswer? raise @run.Stop {
+  guard maybe_in(row.get_at(from)) is Some(event) else { return None }
+  Some({
+    event,
+    result: match row_in(row.get_at(from + 1), row.get_at(from + 2)) {
+      Some(host) => Some((host, maybe_in(row.get_at(from + 3))))
+      None => None
+    },
+    born: layers_in(json_in(row.get_at(from + 5))).map(o => @plan.RowKey::{
+      entity: o.kind,
+      id: o.id,
+    }),
+    payload_digest: maybe_in(row.get_at(from + 4)),
+  })
+}
+
+///|
+/// The same by itself, by the key it was asked for with.
+pub async fn answer_by_once(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  once_key : String,
+) -> PastAnswer? raise @run.Stop {
+  { tables, tx, }.past_answer("once_key", once_key)
+}
+
+///|
 /// The event by which something received was done. By then nothing personal in it may be left that
 /// would tell it by its content.
-pub async fn event_of_received(
+pub async fn answer_of_received(
   tx : &@driver.TransactionConn,
   tables : Tables,
   id : String,
-) -> PastEvent? raise @run.Stop {
-  { tables, tx, }.past_event("received", id)
+) -> PastAnswer? raise @run.Stop {
+  { tables, tx, }.past_answer("received", id)
 }
 
 ///|

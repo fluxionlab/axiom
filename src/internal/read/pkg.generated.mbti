@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub async fn admission_beside(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPlan, @plan.WhoPlan, now~ : Int64, once_key? : String) -> Beside raise @run.Stop
+
 pub async fn admit(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPlan, @plan.WhoPlan, now~ : Int64) -> Unit raise @run.Stop
 
 pub async fn ask(@run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value], after~ : String?, at_most? : Int32) -> Page raise @run.Stop
@@ -45,6 +47,11 @@ pub fn Bells::hang(Self, Array[String]) -> Bell
 pub fn Bells::new() -> Self
 pub fn Bells::ring(Self, Array[String]) -> Unit
 pub fn Bells::take_down(Self, Bell) -> Unit
+
+pub(all) struct Beside {
+  refused : @run.Stop?
+  past : @land.PastAnswer??
+}
 
 pub(all) enum Content {
   Bytes(Bytes)
