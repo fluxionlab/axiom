@@ -33,7 +33,7 @@ fix-commit: 82b07701
 | 删同一行；连带删掉的行 | covered（这次修的） |
 | 一批里各行由不同的规则删 | covered |
 | 算出来的列因几条规则而变 | covered（这次修的） |
-| 按同一个键「有就用、没有就新建」 | 没有改：新建只记先列出的那条 |
+| 按同一个键「有就用、没有就新建」 | 这次没有改；见 `2026-12-26-of-two-rules-that-make-one-row-only-one-is-on-record.md` |
 
 ## Red-first
 
