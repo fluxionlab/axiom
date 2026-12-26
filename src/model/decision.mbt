@@ -117,6 +117,8 @@ pub fn[I, U, V] Ctx::caller(self : Ctx[I, U], who : Who[V]) -> Id[V] raise {
 }
 
 ///|
+/// Each question goes to the database for itself. Whoever wants several asks with `many`: that takes the same few
+/// statements however many there are.
 pub async fn[I, U, E] Ctx::one(
   self : Ctx[I, U],
   what : Protects[I, E],
@@ -142,6 +144,7 @@ pub async fn[I, U, E] Ctx::one_by(
 
 ///|
 /// In the order of `ids`, with none where there is no such row.
+/// All of them are asked for at once.
 pub async fn[I, U, E] Ctx::many(
   self : Ctx[I, U],
   what : Protects[I, E],

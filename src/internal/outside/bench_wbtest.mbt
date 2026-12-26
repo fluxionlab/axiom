@@ -137,6 +137,113 @@ impl @driver.DatabaseDriver for Paused with fn close(self) {
 }
 
 ///|
+/// Goes to the database as `inner` does, and keeps what is sent within transactions.
+priv struct Kept {
+  inner : &@driver.DatabaseDriver
+  said : Array[String]
+  open : Map[Int64, &@driver.TransactionConn]
+}
+
+///|
+priv struct KeptTx {
+  driver : Kept
+  inner : &@driver.TransactionConn
+}
+
+///|
+impl @driver.DatabaseDriver for Kept with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for Kept with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for Kept with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for Kept with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for Kept with fn begin_transaction(self, isolation) {
+  let inner = self.inner.begin_transaction(isolation)
+  self.open[inner.tx_id()] = inner
+  KeptTx::{ driver: self, inner, }
+}
+
+///|
+impl @driver.DatabaseDriver for Kept with fn commit(self, tx) {
+  if self.open.get(tx.tx_id()) is Some(inner) {
+    self.open.remove(tx.tx_id())
+    self.inner.commit(inner)
+  }
+}
+
+///|
+impl @driver.DatabaseDriver for Kept with fn rollback(self, tx) {
+  if self.open.get(tx.tx_id()) is Some(inner) {
+    self.open.remove(tx.tx_id())
+    self.inner.rollback(inner)
+  }
+}
+
+///|
+impl @driver.DatabaseDriver for Kept with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @driver.TransactionConn for KeptTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for KeptTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
+impl @driver.TransactionConn for KeptTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for KeptTx with fn query(self, sql, values) {
+  self.driver.said.push(sql)
+  self.inner.query(sql, values)
+}
+
+///|
+impl @driver.TransactionConn for KeptTx with fn execute(self, sql, values) {
+  self.driver.said.push(sql)
+  self.inner.execute(sql, values)
+}
+
+///|
+impl @driver.TransactionConn for KeptTx with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for KeptTx with fn release_savepoint(self, name) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for KeptTx with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
 fn who(kind : @plan.WhoKind, name : String) -> @plan.WhoPlan {
   {
     kind,

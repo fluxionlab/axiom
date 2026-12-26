@@ -554,6 +554,36 @@ async test "of several that were taken those are given back that are still in th
 }
 
 ///|
+async test "to give back many takes no more than to give back one" {
+  on_both("give_back_many", async fn(bench) {
+    let kept = Kept::{ inner: bench.driver, said: [], open: Map([]), }
+    let desk : Desk = { ..bench.process(), driver: kept, }
+    let sender = Sender::new(
+      desk,
+      "one",
+      [Other::new().handler()],
+      longest=10_000,
+    )
+    let took = []
+    // No more than so many are taken at once.
+    for many in [1, 2, AtOnce] {
+      for i in 0..<many {
+        bench.bill("n\{many}_\{i}")
+      }
+      for lease in sender.take() {
+        sender.idle[lease.key()] = lease
+      }
+      kept.said.clear()
+      assert_eq(sender.give_back(), many)
+      took.push(kept.said.length())
+      bench.run("DELETE FROM \"_Request_\"")
+    }
+    assert_true(took[0] > 0)
+    assert_eq(took, [took[0], took[0], took[0]])
+  })
+}
+
+///|
 async test "an answer that comes by itself ends the sending" {
   on_both("by_itself", async fn(bench) {
     let other = Other::new()

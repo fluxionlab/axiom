@@ -85,33 +85,28 @@ fn Asking::read(
 }
 
 ///|
-/// The rows this read has come to have to be held, with all that hangs on them. Where they are not,
-/// the decision ends here, before it has been told anything of them.
+/// The rows this read has come to have to be held, with all that hangs on them, before the decision is
+/// told anything of them.
 async fn Asking::need(self : Asking) -> Unit {
   guard !self.to_compare else { return }
   let work = self.work
   let wanted = work.ask(() => work.collect(_ => [], hint=false, only=on_reads))
-  self.stop_for(wanted)
+  self.hold(wanted)
 }
 
 ///|
-async fn Asking::stop_for(self : Asking, wanted : @hold.Wanted) -> Unit {
+/// Holds it there and then, and the decision goes on: to begin anew would ask once more all that was asked
+/// before, for each row that is asked for.
+///
+/// On PostgreSQL what comes before a lock that is held is only tried, so nobody waits for one who waits for
+/// him: where it is not to be had, all of it begins again, and holds from its beginning whatever was asked for.
+/// What was read before it was held is looked at again.
+///
+/// On SQLite a decision runs in a transaction that has had the whole database to itself since before its first
+/// question: in between nobody can have changed anything.
+async fn Asking::hold(self : Asking, wanted : @hold.Wanted) -> Unit {
   guard wanted.weight() > 0 && !self.to_compare else { return }
-  if self.work.dry is Some(dry) {
-    dry.also(wanted)
-    return
-  }
-  let run = self.work.run
-  // Only where it goes back to the beginning of its transaction do the locks come in their order. Where it cannot,
-  // it would ask all of it anew for each row, and take the same locks one after the other: so it goes on. On
-  // SQLite the whole database is its own from the beginning; on PostgreSQL what was read before is looked at again.
-  if !run.alone || run.held.tx().dialect() is Sqlite {
-    self.work.hold(wanted)
-    return
-  }
-  run.memory.known.also(wanted)
-  let why = "the decision of \{self.ask.name} asks for more than is held"
-  raise Anew(why)
+  self.work.hold(wanted)
 }
 
 ///|
@@ -242,7 +237,7 @@ impl @code.Port for Asking with fn one_by(self, number, cells) {
         "\{self.ask.name}: the plan of what is held says nothing of the key that read \{number} goes by",
       )
     }
-    self.stop_for(wanted)
+    self.hold(wanted)
     match work.ask(() => work.store.with_key(entity, key, cells)) {
       [id, ..] => {
         self.note(number, false, id)
