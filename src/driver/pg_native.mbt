@@ -439,10 +439,11 @@ async fn run_pg_raw_native(
   refuse_unheld_text(Postgres, sql, params)
   let encoded = encode_pg_params_native(params)
   if c_pg_send_query(slot.handle, @utf8.encode(sql), encoded) == 0 {
+    let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
     if c_pg_is_ok(slot.handle) == 0 {
       slot.broken = true
+      raise DriverError::ConnectionFailed(msg)
     }
-    let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
     raise DriverError::QueryFailed(sqlstate=None, message=msg)
   }
   let mut wire_busy = true
@@ -455,7 +456,7 @@ async fn run_pg_raw_native(
     if f < 0 {
       slot.broken = true
       let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
-      raise DriverError::QueryFailed(sqlstate=None, message=msg)
+      raise DriverError::ConnectionFailed(msg)
     }
     wait_pg_event(slot, PG_WAIT_READ_WRITE)
   }
@@ -467,7 +468,7 @@ async fn run_pg_raw_native(
     if r < 0 {
       slot.broken = true
       let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
-      raise DriverError::QueryFailed(sqlstate=None, message=msg)
+      raise DriverError::ConnectionFailed(msg)
     }
     wait_pg_event(slot, PG_WAIT_READ)
   }
@@ -492,12 +493,13 @@ async fn run_pg_raw_native(
     None
   }
   let column_opt = if column_str.length() > 0 { Some(column_str) } else { None }
-  if c_pg_is_ok(slot.handle) == 0 || is_connection_fatal_sqlstate(sqlstate_opt) {
-    slot.broken = true
-  }
-  let err = classify_postgres_error(
+  let mut err = classify_postgres_error(
     sqlstate_opt, constraint_opt, column_opt, msg,
   )
+  if c_pg_is_ok(slot.handle) == 0 || is_connection_fatal_sqlstate(sqlstate_opt) {
+    slot.broken = true
+    err = lost_with_connection(err)
+  }
   if slot.failure is None {
     slot.failure = Some(err)
   }
