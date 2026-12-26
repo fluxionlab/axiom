@@ -793,12 +793,20 @@ async test "postgres: nothing is asked beside what has the constraint looked at"
 /// change places, and when what is written has nothing to do with it. A lock that was foreseen goes with
 /// the others that are taken in one statement; here it was not.
 async fn what_it_costs(driver : &@driver.DatabaseDriver) -> Unit {
-  let with_it = opened(driver, stays())
-  let without = Tables::new(stays(aparts=[]), driver.dialect())
+  let beside = (program : @plan.Program) => @plan.Program::{
+    ..program,
+    entities: [
+      ..program.entities,
+      ..program_of([@m.module_("boards", [board.part()])]).entities,
+    ],
+  }
+  let program = beside(stays())
+  let with_it = opened(driver, program)
+  let without = Tables::new(beside(stays(aparts=[])), driver.dialect())
   let env = @run.Env::new(
     @kernel.Cap::mint(),
     driver,
-    stays(),
+    program,
     clock=() => 1L,
     blobs=None,
     settings=Map([]),
@@ -827,6 +835,10 @@ async fn what_it_costs(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     ("no concern of it", [born("Stay", "s3", sad)]),
     ("changed, and no concern of it", [change("s3", sad, sad_later)]),
+    (
+      "of another entity",
+      [born("Board", "b1", { "title": Text("a"), "posts": Int(0L) })],
+    ),
   ]
   let count = async fn(
     tables : Tables,
@@ -884,6 +896,7 @@ async fn what_it_costs(driver : &@driver.DatabaseDriver) -> Unit {
     ("changed over", one),
     ("no concern of it", 0),
     ("changed, and no concern of it", 0),
+    ("of another entity", 0),
   ])
 }
 

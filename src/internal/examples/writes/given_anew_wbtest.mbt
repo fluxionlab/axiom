@@ -63,7 +63,7 @@ let empty_ : @m.Refusal = @m.refusal("empty", status=409)
 ///|
 struct Spend {
   purse : @m.Field[Spend, @m.Id[Purse], @m.Told]
-  amounts : @m.Field[Spend, Array[Int64], @m.Told]
+  amount : @m.Field[Spend, Int64, @m.Told]
   purses : @m.Protects[Spend, Purse]
   rows : @m.Appends[Spend, Spent]
   empty : @m.Refuses[Spend]
@@ -77,9 +77,9 @@ let spend : @m.Interaction[Spend, Unit, @m.System] = @m.interaction(
   outcome=@m.done(),
   i => {
     purse: i.arg_id("purse_id", purse.name, @m.anyones()),
-    amounts: i.arg("amounts", @m.list(@m.int)),
+    amount: i.arg("amount", @m.int),
     purses: i.protects(purse, p => [p.left.col()]),
-    rows: i.appends(spent),
+    rows: i.appends_one(spent),
     empty: i.refuses(empty_),
   },
   decide=(ctx, args, i) => {
@@ -87,15 +87,13 @@ let spend : @m.Interaction[Spend, Unit, @m.System] = @m.interaction(
       row[purse.f.left] > 0L else {
       raise ctx.refuse(i.empty)
     }
-    let mut left = row[purse.f.left]
-    args[i.amounts].map(amount => {
-      left -= amount
+    [
       i.rows.row([
         spent.f.purse.to(args[i.purse]),
-        spent.f.amount.to(amount),
-        spent.f.leaves.to(left),
-      ])
-    })
+        spent.f.amount.to(args[i.amount]),
+        spent.f.leaves.to(row[purse.f.left] - args[i.amount]),
+      ]),
+    ]
   },
   does=(_, _) => [],
 )
@@ -172,13 +170,18 @@ fn said_outright(
 ) -> Array[@m.Module] {
   purses(w => {
     w.on(spent.born(), [to_purse((p, e) => p.set(purse.f.left, value(p, e)))])
-    w.on(purse.f.state.enters(PutAway), [
-      @m.at(purse, _ => @m.own_row(), (p, _) => {
-        @m.always(@m.apply(p.set(purse.f.left, @m.lit(0L))))
-      }),
-    ])
   })
 }
+
+///|
+/// Who puts it away leaves nothing in it.
+let left_empty : Array[@m.Module] = purses(w => {
+  w.on(purse.f.state.enters(PutAway), [
+    @m.at(purse, _ => @m.own_row(), (p, _) => {
+      @m.always(@m.apply(p.set(purse.f.left, @m.lit(0L))))
+    }),
+  ])
+})
 
 ///|
 /// The decision has worked it out from what it has read and holds, and nothing else changes it.
@@ -195,18 +198,14 @@ async fn a_purse(t : @trial.Trial) -> @m.Id[Purse] {
 }
 
 ///|
-async fn spends(
-  t : @trial.Trial,
-  one : @m.Id[Purse],
-  amounts : Array[Int64],
-) -> String {
+async fn spends(t : @trial.Trial, one : @m.Id[Purse], amount : Int64) -> String {
   said_by(() => {
     ignore(
       t
       .app()
       .dispatch(spend, by=t.door().system("the till"), [
         spend.f.purse.to(one),
-        spend.f.amounts.to(amounts),
+        spend.f.amount.to(amount),
       ]),
     )
   })
@@ -236,7 +235,7 @@ async fn on_purses(
 async test "a decision has gone by a number, and what follows takes away from it: it is told" {
   on_purses("anew_taken", taken_away, async fn(t) {
     let one = a_purse(t)
-    let said = spends(t, one, [3L])
+    let said = spends(t, one, 3L)
     assert_true(said.contains("it went by Purse"), msg=said)
     assert_eq(left_in(t, one), 10L)
   })
@@ -254,7 +253,7 @@ async test "a decision has gone by a number, and a rule says what it is from now
     let (what, modules, left) = one
     on_purses("anew_said_\{i}", modules, async fn(t) {
       let one = a_purse(t)
-      assert_eq((what, spends(t, one, [3L])), (what, "done"))
+      assert_eq((what, spends(t, one, 3L)), (what, "done"))
       assert_eq((what, left_in(t, one)), (what, left))
     })
   }
@@ -262,7 +261,7 @@ async test "a decision has gone by a number, and a rule says what it is from now
 
 ///|
 async test "it is taken away from, and then set to nothing in the same dispatch" {
-  on_purses("anew_nothing", as_decided, async fn(t) {
+  on_purses("anew_nothing", left_empty, async fn(t) {
     let one = a_purse(t)
     ignore(
       t
@@ -289,7 +288,7 @@ async test "postgres: of many whose decision says what is left none is lost, and
       let said = []
       @async.with_task_group(fn(group) {
         for _ in 0..<12 {
-          group.spawn_bg(async fn() { said.push(spends(t, one, [1L])) })
+          group.spawn_bg(async fn() { said.push(spends(t, one, 1L)) })
         }
       })
       said.sort()
