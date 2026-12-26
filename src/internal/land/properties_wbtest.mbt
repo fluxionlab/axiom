@@ -704,15 +704,9 @@ async fn numbers_that_are_nearly_one(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(back.map(e => e.row.payload), Some(said.payload))
   assert_eq(done.wrote.length(), 1)
   assert_eq(stored_in(driver, tables, "Raw", "a").cells["raw"], Text(other))
-  let rows = driver.query(
-    "SELECT \"changes\" FROM \"_Event_\" WHERE \"id\" = 'e2'",
-    [],
-  )
-  guard rows is [row] && row.get_at(0) is Some(Text(changes)) else {
-    fail("no event")
-  }
-  assert_true(changes.contains("9007199254740992"), msg=changes)
-  assert_true(changes.contains("9007199254740993"), msg=changes)
+  assert_eq(on_record(driver, "e2"), [
+    "Raw a raw changed \{one} \{other} 0 [[\"Rename\",1]]",
+  ])
   // Sums, up to the last number at either end.
   let mut count = 2
   let add = async fn(id : String, was : Int64, by : Int64) {

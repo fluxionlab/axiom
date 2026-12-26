@@ -2,83 +2,10 @@
 // sent, and what became of something received.
 
 ///|
-/// The record of what has changed, a line for each row: which rules did it, the event that changed
-/// the row before, and each column before and after; of a new row one value, and two where it was born
-/// with another than it ended with. Of personal data and secrets only that they
-/// changed. Computed columns are not in it, as they follow from the rest.
-fn changes_json(
-  rows : Array[Turned],
-  standing : Map[@plan.RowKey, (Int64, String)],
-  births : Map[@plan.RowKey, @plan.Cells],
-) -> Json raise @run.Stop {
-  let out = []
-  for r in rows {
-    if !r.own_change() && r.was is Some(_) && r.now is Some(_) {
-      continue
-    }
-    let line : Map[String, Json] = {
-      "what": Json::string(
-        match (r.was, r.now) {
-          (None, _) => "born"
-          (_, None) => "removed"
-          _ => "changed"
-        },
-      ),
-      "entity": Json::string(r.key.entity),
-      "id": Json::string(r.key.id),
-      "by": Json::array(
-        r.by.map(o => {
-          Json::array([
-            Json::string(o.rule),
-            @text.json_of_int(o.arm.to_int64()),
-          ])
-        }),
-      ),
-    }
-    if standing.get(r.key) is Some((_, event)) {
-      line["before"] = Json::string(event)
-    }
-    let columns : Map[String, Json] = Map([])
-    for c in r.changed {
-      if c.computed {
-        continue
-      }
-      columns[c.name] = if c.ty.personal() ||
-        c.ty.personal_inside() ||
-        c.ty.secret() {
-        Json::boolean(true)
-      } else {
-        let both = []
-        // Of a new row the value it was born with, where that is another.
-        let was = if r.was is None &&
-          r.now is Some(now) &&
-          births.get(r.key) is Some(birth) &&
-          birth.get(c.name) is Some(first) &&
-          !same(c.ty, first, now[c.name]) {
-          Some(birth)
-        } else {
-          r.was
-        }
-        for cells in [was, r.now] {
-          if cells is Some(cells) {
-            both.push(kept(cells[c.name]))
-          }
-        }
-        Json::array(both)
-      }
-    }
-    line["columns"] = Json::object(columns)
-    out.push(Json::object(line))
-  }
-  Json::array(out)
-}
-
-///|
 async fn Writer::record(
   self : Writer,
   landing : Landing,
   rows : Array[Turned],
-  standing : Map[@plan.RowKey, (Int64, String)],
   holds : Holds,
 ) -> Unit raise @run.Stop {
   let event = landing.event
@@ -111,7 +38,6 @@ async fn Writer::record(
     ("settings", text_of(kept_cells(event.settings))),
     ("fingerprint", Text(self.tables.program.fingerprint)),
     ("born", text_of(Json::array(born))),
-    ("changes", text_of(changes_json(rows, standing, landing.births))),
     ("once_key", maybe(event.once_key)),
     ("payload_digest", maybe(event.payload_digest)),
   ])

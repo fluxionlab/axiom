@@ -123,6 +123,7 @@ pub async fn Bench::clear(self : Bench) -> Unit {
   let env = self.engine.env
   let kernel : Array[@names.KernelTable] = [
     Event,
+    Change,
     Request,
     Received,
     Personal,

@@ -104,6 +104,21 @@ fn unbuilt(modules : Array[@plan.ModulePlan]) -> Array[String] {
 }
 
 ///|
+/// Those that switch off the record of what becomes of their rows.
+fn unrecorded(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
+  modules
+  .map(m => m.unrecorded)
+  .flatten()
+  .map(one => {
+    let why = match one.1 {
+      Some(why) => "because \{@text.quoted(why)}"
+      None => "and NO REASON is given"
+    }
+    ["\{@words.told(one.0)}: who has changed what is not kept, \{why}"]
+  })
+}
+
+///|
 /// The whole listing. Its order goes by name, not by the order of the declarations or by how they
 /// are divided into modules.
 pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
@@ -152,6 +167,7 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
       interactions.map(i => interaction(i, entities, limits, teller)),
     ),
     ..section("refusals", codes),
+    ..section("rows of which no record is kept", unrecorded(modules)),
     ..section(
       "declared, and NOT TOLD HERE YET",
       unbuilt(modules).map(line => [line]),

@@ -26,7 +26,7 @@ async test "due: the lock on whom something is about is missed too when the plan
 
 ///|
 async test "due: what comes of somebody after he was erased is not kept" {
-  on_attic("late", async fn(bench, _) {
+  on_attic("late", async fn(bench) {
     let engine = bench.engine
     assert_eq(end_of(engine, asks_for("Leave", [])), "done")
     // Somebody else puts it into the box that was his.

@@ -134,17 +134,14 @@ test "what is held by the applications the write side was settled with" {
       #|Asked("Join")
       #|  0 Join Asked
       #|  1 User Born <- 0 Join Decided 0
-      #|  2 Audit Born <- 0 Audit Recorded 0
       #|Asked("AddSlots")
       #|  0 AddSlots Asked
       #|  1 Slot Born <- 0 AddSlots Decided 0
       #|  2 Slot Enters(column="state", state="open") <- 0 AddSlots Decided 0
-      #|  3 Audit Born <- 0 Audit Recorded 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, AddSlots
       #|Asked("EditSlot")
       #|  0 EditSlot Asked
       #|  1 Slot Changed(["title", "note"]) <- 0 EditSlot#1 Arm(0) 0
-      #|  2 Audit Born <- 0 Audit Recorded 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, EditSlot
       #|  [1] Slot KeyShare Mine, Item("slot_id"), round 0, EditSlot.slot_id
       #|  [2] Slot Change Host, 0: hosts of EditSlot#1, round 0, EditSlot#1
@@ -154,7 +151,6 @@ test "what is held by the applications the write side was settled with" {
       #|  2 Booking Enters(column="state", state="declined") <- 0 Book#1 Arm(1) 0
       #|  3 Booking Born <- 0 Book#1 Arm(2) 0
       #|  4 Booking Enters(column="state", state="held") <- 0 Book#1 Arm(2) 0
-      #|  5 Audit Born <- 0 Audit Recorded 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, Book
       #|  [1] Slot Share HostAsked, 0: hosts of Book#1, round 0, Book#1
       #|  [2] Slot Change Total, 1: Event.slot_id, node 1, Book#1
@@ -168,7 +164,6 @@ test "what is held by the applications the write side was settled with" {
       #|  2 Slot Enters(column="state", state="closed") <- 0 CloseSlot#1 Arm(0) 0
       #|  3 Booking Changed(["state"]) <- 0 CloseSlot#2 Arm(0) 0
       #|  4 Booking Enters(column="state", state="cancelled") <- 0 CloseSlot#2 Arm(0) 0
-      #|  5 Audit Born <- 0 Audit Recorded 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, CloseSlot
       #|  [1] Slot KeyShare Mine, Item("slot_id"), round 0, CloseSlot.slot_id
       #|  [2] Slot Change Host, 0: hosts of CloseSlot#1, round 0, CloseSlot#1
@@ -180,7 +175,6 @@ test "what is held by the applications the write side was settled with" {
       #|  0 IssuePass Asked
       #|  1 Pass Born <- 0 IssuePass Decided 0
       #|  2 Pass Enters(column="state", state="unused") <- 0 IssuePass Decided 0
-      #|  3 Audit Born <- 0 Audit Recorded 0
       #|  [0] Booking KeyShare PointedAt, 1: Event.booking_id, node 1, IssuePass
       #|  [1] Booking KeyShare PointedAt, Item("booking_id"), round 0, IssuePass, as is guessed
       #|Asked("ShowPass")
@@ -196,17 +190,14 @@ test "what is held by the applications the write side was settled with" {
       #|  9 CheckIn Born <- 0 ShowPass#1 Arm(3) 0
       #|  10 CheckIn Enters(column="verdict", state="wrong_code") <- 0 ShowPass#1 Arm(3) 0
       #|  11 Pass Enters(column="state", state="locked") <- 0 ShowPass#1 Arm(3) 1
-      #|  12 Audit Born <- 0 Audit Recorded 0
       #|  [0] Pass Change Host, 0: hosts of ShowPass#1, round 0, ShowPass#1
       #|Asked("MakeOffer")
       #|  0 MakeOffer Asked
       #|  1 Offer Born <- 0 MakeOffer Decided 0
-      #|  2 Audit Born <- 0 Audit Recorded 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, MakeOffer
       #|Asked("EditOffer")
       #|  0 EditOffer Asked
       #|  1 Offer Changed(["title", "price"]) <- 0 EditOffer#1 Arm(0) 0
-      #|  2 Audit Born <- 0 Audit Recorded 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, EditOffer
       #|  [1] Offer Share Seen, Item("offer_id"), round 0, EditOffer.offer_id
       #|  [2] Offer KeyShare Mine, Item("offer_id"), round 0, EditOffer.offer_id
@@ -215,7 +206,6 @@ test "what is held by the applications the write side was settled with" {
       #|  0 PlaceOrder Asked
       #|  1 Order Born <- 0 PlaceOrder#1 Arm(1) 0
       #|  2 Order Enters(column="state", state="unpaid") <- 0 PlaceOrder#1 Arm(1) 0
-      #|  3 Audit Born <- 0 Audit Recorded 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, PlaceOrder
       #|  [1] Offer Share HostAsked, 0: hosts of PlaceOrder#1, round 0, PlaceOrder#1
       #|  key once Once, node 0, round 0, PlaceOrder
@@ -231,7 +221,6 @@ test "what is held by the applications the write side was settled with" {
       #|  8 Receipt Born <- 0 MoneyIn#1 Arm(2) 0
       #|  9 Receipt Enters(column="state", state="counted") <- 0 MoneyIn#1 Arm(2) 0
       #|  10 Order Enters(column="state", state="paid") <- 0 MoneyIn#1 Arm(2) 1
-      #|  11 Audit Born <- 0 Audit Recorded 0
       #|  [0] _Received_ Change Received, Received, round 0, MoneyIn
       #|  [1] Order Change Host, 0: hosts of MoneyIn#1, round 0, MoneyIn#1
       #|  [2] Order Change Total, 1: Event.order_id, node 1, MoneyIn#1
@@ -244,14 +233,12 @@ test "what is held by the applications the write side was settled with" {
       #|Asked("Hire")
       #|  0 Hire Asked
       #|  1 Clerk Born <- 0 Hire Decided 0
-      #|  2 Audit Born <- 0 Audit Recorded 0
       #|Asked("Pair")
       #|  0 Pair Asked
       #|  1 Pairing Born <- 0 Pair#1 Newborn 0
       #|  2 Pairing Changed(["at"]) <- 0 Pair#1 Arm(1) 0
       #|  3 Booking Removed <- 0 Pair#2 Arm(0) 0
       #|  4 Pairing Born <- 0 Pair Decided 0
-      #|  5 Audit Born <- 0 Audit Recorded 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, Pair
       #|  [1] Slot Share Seen, Item("slot_id"), round 0, Pair.slot_id
       #|  [2] Slot Share Needs, 0: Event.slot_id, round 1, Pair
@@ -280,7 +267,6 @@ test "what is held by the applications the write side was settled with" {
       #|  0 Refund Answered
       #|  1 Refund Changed(["state", "reference"]) <- 0 SendRefund completed#1 Arm(0) 0
       #|  2 Refund Enters(column="state", state="sent") <- 0 SendRefund completed#1 Arm(0) 0
-      #|  3 Audit Born <- 0 Audit Recorded 0
       #|  [0] _Received_ Change Received, Received, round 0, SendRefund
       #|  [1] Refund Change Answered, Cause, round 0, SendRefund
       #|  [2] Refund Change Host, 0: hosts of SendRefund completed#1, round 0, SendRefund completed#1
@@ -288,25 +274,21 @@ test "what is held by the applications the write side was settled with" {
       #|  0 Refund Answered
       #|  1 Refund Changed(["state"]) <- 0 SendRefund failed#1 Arm(0) 0
       #|  2 Refund Enters(column="state", state="refused") <- 0 SendRefund failed#1 Arm(0) 0
-      #|  3 Audit Born <- 0 Audit Recorded 0
       #|  [0] _Received_ Change Received, Received, round 0, SendRefund
       #|  [1] Refund Change Answered, Cause, round 0, SendRefund
       #|  [2] Refund Change Host, 0: hosts of SendRefund failed#1, round 0, SendRefund failed#1
       #|TurnedCompleted("SendRefund")
       #|  0 Refund Answered
-      #|  1 Audit Born <- 0 Audit Recorded 0
       #|  [0] _Received_ Change Received, Received, round 0, SendRefund
       #|  [1] Refund Change AnsweredLate, Cause, round 0, SendRefund
       #|TurnedFailed("SendRefund")
       #|  0 Refund Answered
-      #|  1 Audit Born <- 0 Audit Recorded 0
       #|  [0] _Received_ Change Received, Received, round 0, SendRefund
       #|  [1] Refund Change AnsweredLate, Cause, round 0, SendRefund
       #|Unknown("SendRefund")
       #|  0 Refund Answered
       #|  1 Refund Changed(["state"]) <- 0 SendRefund unknown Arm(0) 0
       #|  2 Refund Enters(column="state", state="unclear") <- 0 SendRefund unknown Arm(0) 0
-      #|  3 Audit Born <- 0 Audit Recorded 0
       #|  [0] Refund Change Answered, Cause, round 0, SendRefund
       #|  [1] Refund Change Host, 0: hosts of SendRefund unknown, round 0, SendRefund unknown
       #|Nowhere("SendRefund")
@@ -317,7 +299,6 @@ test "what is held by the applications the write side was settled with" {
       #|  0 Order Due
       #|  1 Order Changed(["state"]) <- 0 OrderLapses due#1 Arm(0) 0
       #|  2 Order Enters(column="state", state="lapsed") <- 0 OrderLapses due#1 Arm(0) 0
-      #|  3 Audit Born <- 0 Audit Recorded 0
       #|  [0] Order Change Due, Cause, round 0, OrderLapses
       #|  [1] Order Change Host, 0: hosts of OrderLapses due#1, round 0, OrderLapses due#1
       #|door Booking key

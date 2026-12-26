@@ -3,6 +3,7 @@ package "fluxionlab/axiom/internal/land"
 
 import {
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
@@ -19,6 +20,8 @@ pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.St
 pub async fn blobs_are_his(&@driver.TransactionConn, Tables, by~ : Owner?, Array[String]) -> Bool raise @run.Stop
 
 pub async fn born_at(&@driver.TransactionConn, Tables, @plan.RowKey) -> Int64? raise @run.Stop
+
+pub async fn changes_of(@run.Env, Tables, String) -> Array[@code.ToldChange] raise @run.Stop
 
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
 
@@ -127,6 +130,11 @@ pub(all) struct Origin {
   arm : Int32
 }
 
+pub(all) struct Origins {
+  row : Array[Origin]
+  cells : Map[String, Array[Origin]]
+}
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct Owner {
   kind : String
@@ -209,9 +217,9 @@ pub(all) struct Trouble {
 }
 
 pub(all) enum Write {
-  Born(@plan.RowKey, now~ : Map[String, @plan.Value], by~ : Array[Origin])
-  Changed(@plan.RowKey, was~ : Map[String, @plan.Value], now~ : Map[String, @plan.Value], adds~ : Map[String, @plan.Value], by~ : Array[Origin])
-  Removed(@plan.RowKey, was~ : Map[String, @plan.Value], by~ : Array[Origin])
+  Born(@plan.RowKey, now~ : Map[String, @plan.Value], by~ : Origins)
+  Changed(@plan.RowKey, was~ : Map[String, @plan.Value], now~ : Map[String, @plan.Value], adds~ : Map[String, @plan.Value], by~ : Origins)
+  Removed(@plan.RowKey, was~ : Map[String, @plan.Value], by~ : Origins)
 }
 
 #derive(Eq, @debug.Debug)

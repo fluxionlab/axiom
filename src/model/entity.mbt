@@ -422,7 +422,6 @@ pub fn module_(
     name,
     wires: [],
     derived: [],
-    audits: [],
     asked: [],
     gathered: Gathered::new(),
   }
@@ -466,7 +465,7 @@ pub fn module_(
       parts: parts.map(p => p.plan),
       wires: w.wires.copy(),
       derived: w.derived.copy(),
-      audits: w.audits.copy(),
+      unrecorded: all.map(g => g.unrecorded).flatten(),
       used: all.map(g => g.used).flatten(),
       unfit: all.map(g => g.unfit).flatten(),
     },

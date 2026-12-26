@@ -28,7 +28,12 @@ let writer : @m.Entity[Writer] = @m.entity(
   },
   keys=m => {
     [
-      @m.key([m.number.col()], or_refuse=@m.refusal("number_taken", status=409)),
+      // For its sake it is kept beside the row what was in it when it was born.
+      @m.key(
+        [m.number.col()],
+        or_refuse=@m.refusal("number_taken", status=409),
+        replays=true,
+      ),
       @m.key([m.phone.col()], or_refuse=@m.refusal("phone_taken", status=409)),
     ]
   },
@@ -219,8 +224,10 @@ async fn PostRoom::kept(self : PostRoom, nr : Int64) -> Array[String] {
       (@names.kernel_table(Personal), "value"),
       (@names.kernel_table(Received), "cells"),
       (@names.kernel_table(Event), "payload"),
-      (@names.kernel_table(Event), "changes"),
+      (@names.kernel_table(Change), "was"),
+      (@names.kernel_table(Change), "now"),
       (@names.table("Writer"), "words"),
+      (@names.table("Writer"), "_born_as"),
     ]
     let mut found = false
     for one in places {
@@ -239,6 +246,24 @@ async fn PostRoom::kept(self : PostRoom, nr : Int64) -> Array[String] {
     }
   }
   out
+}
+
+///|
+/// What is on record of the words of writers: how often they have changed, and how often it is told what
+/// they were or are.
+async fn PostRoom::on_record(self : PostRoom) -> (Int32, Int32) {
+  let lines = async fn(more : String) {
+    self.trial.under().env.driver
+    .query(
+      "SELECT 1 FROM \{@names.kernel_table(Change)} WHERE \"entity\" = 'Writer' AND \"column\" = 'words'\{more}",
+      [],
+    )
+    .length()
+  }
+  (
+    lines(""),
+    lines(" AND (\"hidden\" = 0 OR \"was\" IS NOT NULL OR \"now\" IS NOT NULL)"),
+  )
 }
 
 ///|
@@ -325,6 +350,10 @@ async test "once it is done, his is kept with it until he is erased, and nobody'
     assert_eq(post.kept(10L), ["named", "numbered", "rung"])
     assert_eq(post.kept(11L), ["named", "numbered", "rung"])
     assert_eq(post.nobodys(), [])
+    // Of the words that went from the letter to the writer it is on record that they changed, and no more.
+    let (changed, told) = post.on_record()
+    assert_true(changed > 0)
+    assert_eq(told, 0)
     assert_eq(post.leaves(5L), "done")
     assert_eq(post.kept(11L), ["named"])
     assert_eq(post.leaves(1L), "done")

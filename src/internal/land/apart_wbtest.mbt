@@ -754,7 +754,7 @@ async fn asked_once(driver : &@driver.DatabaseDriver) -> Unit {
         was: r.0,
         now: Some(r.1),
         adds: Map([]),
-        by: [],
+        by: { row: [], cells: Map([]), },
         changed: match r.0 {
           Some(was) =>
             tables.table("Stay").columns.filter(c => {
@@ -821,7 +821,7 @@ async fn what_it_costs(driver : &@driver.DatabaseDriver) -> Unit {
   })
   let sad_later = with_cells(sad, { "from": moment(Some(0L)) })
   let change = (id : String, was : @plan.Cells, now : @plan.Cells) => {
-    Write::Changed(key("Stay", id), was~, now~, adds=Map([]), by=[])
+    changed("Stay", id, was, now)
   }
   let cases : Array[(String, Array[Write])] = [
     ("written", [born("Stay", "s1", first), born("Stay", "s2", second)]),
