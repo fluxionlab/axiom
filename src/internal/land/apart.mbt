@@ -1,6 +1,10 @@
 // Rows that do not overlap. PostgreSQL has a constraint for it; on SQLite the rows that were written
 // are asked about in one statement, which is as good there, as no other transaction writes meanwhile.
 // Either is asked when all of a dispatch is written, so that two rows may change places in it.
+//
+// One dispatch may break several at once. Which of them it is told follows from what is declared, and from
+// nothing else: first whether any row ends before it begins, then whether any two overlap, each by the
+// order of the entities and of what they declare.
 
 ///|
 /// Which rows count, as the index has it.
@@ -69,9 +73,9 @@ fn apart_overlaps(
 }
 
 ///|
-/// Adds what has to be held before these are written, and tells whether there is any. Without it two that
-/// come at once would each wait for the other to be over: the constraint finds that out, but only after
-/// a second, and one of many might never get through. Whoever leaves is among them as well, or two that
+/// Adds what has to be held before these are written, and tells whether there is any. The constraint is
+/// kept without it as well, but two that come at once could each wait for the other to be over, and
+/// PostgreSQL finds that out only after a second. Whoever leaves is among them as well, or two that
 /// change over from one room to the other would wait in a circle.
 pub fn Tables::wants_apart(
   self : Tables,
@@ -117,13 +121,36 @@ fn @plan.ApartPlan::asks(self : @plan.ApartPlan) -> Array[String] {
 }
 
 ///|
-/// Whether something was written that counts and may overlap with something else. On SQLite it is looked at here;
-/// PostgreSQL is to be told to look at once.
+/// The database has a check for it, and stops at whatever row comes first: the ids of new rows are drawn, so
+/// that would be another one each time.
+fn Tables::none_backwards(
+  self : Tables,
+  rows : Array[Turned],
+) -> Unit raise @run.Stop {
+  for t in self.tables {
+    for i, apart in t.aparts {
+      for r in rows {
+        if r.table.name == t.name &&
+          r.now is Some(now) &&
+          (now.get(apart.from), now.get(apart.until))
+          is (Some(Int(from)), Some(Int(until))) &&
+          from > until &&
+          @names.apart_lock(t.name, i, apart, now) is Some(_) {
+          raise refused_by_apart(t.name, apart)
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Looks whether anything that was written, and counts, overlaps with something else. SQLite is asked for
+/// each constraint that may be broken. PostgreSQL has them looked at one after the other; left to
+/// itself it would go by the order in which the rows were written.
 async fn Writer::stay_apart(
   self : Writer,
   rows : Array[Turned],
-) -> Bool raise @run.Stop {
-  let mut any = false
+) -> Unit raise @run.Stop {
   for t in self.tables.tables {
     for i, apart in t.aparts {
       let asks = apart.asks()
@@ -138,17 +165,22 @@ async fn Writer::stay_apart(
       if ids.is_empty() {
         continue
       }
-      any = true
-      if self.tables.dialect is Sqlite {
-        for part in self.parts(ids, 1) {
-          if self.ids(apart_overlaps(t, apart, part.0), part.1) is [_, ..] {
-            raise refused_by_apart(t.name, apart)
+      match self.tables.dialect {
+        Sqlite =>
+          for part in self.parts(ids, 1) {
+            if self.ids(apart_overlaps(t, apart, part.0), part.1) is [_, ..] {
+              raise refused_by_apart(t.name, apart)
+            }
           }
+        Postgres => {
+          let _ = self.execute(
+            "SET CONSTRAINTS \{@names.apart(t.name, i)} IMMEDIATE",
+            [],
+          )
         }
       }
     }
   }
-  any
 }
 
 ///|

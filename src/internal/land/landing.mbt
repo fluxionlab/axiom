@@ -829,6 +829,7 @@ async fn Tables::land_in(
   }
   writer.keys_free(rows)
   writer.references_hold(rows, there)
+  self.none_backwards(rows)
   let standing = writer.standing(rows, known)
   let blobs = writer.blobs_told(rows, landing.event.done_at)
   let wrote = writer.rows(
@@ -846,13 +847,11 @@ async fn Tables::land_in(
     writer.count_on(rows)
   }
   writer.record(landing, rows, holds)
-  let apart = writer.stay_apart(rows)
-  if self.dialect is Postgres && (!last || apart) {
+  writer.stay_apart(rows)
+  // Another dispatch may follow in the same transaction.
+  if self.dialect is Postgres && !last {
     let _ = writer.execute("SET CONSTRAINTS ALL IMMEDIATE", [])
-    // Another dispatch may follow in the same transaction.
-    if !last {
-      let _ = writer.execute("SET CONSTRAINTS ALL DEFERRED", [])
-    }
+    let _ = writer.execute("SET CONSTRAINTS ALL DEFERRED", [])
   }
   { wrote, blobs, }
 }

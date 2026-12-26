@@ -416,8 +416,8 @@ async test "postgres: many want one room at once, and no two get it for the same
     )
     t.close()
     assert_eq(overlapping.length(), 0)
-    // Whoever is not let in is told why, and nothing else goes wrong: without the lock of the room they
-    // would wait for each other in a circle, a second each time, until some are told that it broke.
+    // Whoever is not let in is told why. The constraint alone would see to that as well; the lock of the room
+    // is there so that no two wait for each other in a circle, which the database ends after a second.
     for what, _ in said {
       assert_true(what is ("done" | "room_taken" | "not_now"), msg=what)
     }

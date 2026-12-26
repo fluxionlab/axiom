@@ -159,6 +159,11 @@ pub impl[T : Bound] Bound for T?
 /// One that ends before it begins is refused as well. A row without a value in one of `columns`, or in
 /// a state that is not in `while_`, does not count.
 ///
+/// A dispatch that breaks several things at once is told one of them, and the same whatever the database:
+/// first what is in `checks`, then the keys, then these. Of these it is told first of a row that ends before
+/// it begins, and then of two that overlap; of each kind by the first that is declared, the entities in
+/// the order of their modules.
+///
 /// This is for what must never be. What should only be pointed out, and is taken all the same, is no
 /// `no_overlap`: count the rows that overlap in a decision and hand the number over.
 pub fn[E, A : Bound, B : Bound, K : Stored, L : Stored] no_overlap(
