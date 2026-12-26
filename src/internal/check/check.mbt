@@ -132,7 +132,7 @@ pub let said_rules : Array[Rule] = [..declared, ..calling, ..named, two_records]
 
 ///|
 /// The checks of what is done: by rules, processes and timers, and to whom.
-pub let done_rules : Array[Rule] = [..silent]
+pub let done_rules : Array[Rule] = [..silent, ..first_few]
 
 ///|
 /// Every check there is.
