@@ -119,6 +119,28 @@ fn unrecorded(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
 }
 
 ///|
+/// What a process does not keep with a request, but reads when it sends it: whoever sees it here knows that
+/// a second attempt may tell the other side something else.
+fn read_anew(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
+  let program = @check.declared_in(modules)
+  let hidden = program.hidden()
+  let out = []
+  for p in program.processes {
+    for one in p.sends {
+      guard hidden.read_anew(one) else { continue }
+      let why = match one.anew {
+        Some(why) => ", because \{@text.quoted(why)}"
+        None => ""
+      }
+      out.push([
+        "\{@words.told(p.name)}, \{@words.told(one.name)}: read when it is sent, at each attempt, so two attempts may differ\{why}",
+      ])
+    }
+  }
+  out
+}
+
+///|
 /// The whole listing. Its order goes by name, not by the order of the declarations or by how they
 /// are divided into modules.
 pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
@@ -168,6 +190,7 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     ),
     ..section("refusals", codes),
     ..section("rows of which no record is kept", unrecorded(modules)),
+    ..section("read when it is sent", read_anew(modules)),
     ..section(
       "declared, and NOT TOLD HERE YET",
       unbuilt(modules).map(line => [line]),

@@ -44,23 +44,23 @@ let nobody_there : @m.Refusal = @m.refusal("nobody_there", status=409)
 
 ///|
 /// How the letter tells who has written it.
-struct Letter {
-  digests : @m.Digests[Letter]
-  letter : @m.Field[Letter, Int64, @m.Told]
-  writer : @m.Field[Letter, @m.Id[Writer], @m.Told]
-  number : @m.Field[Letter, Int64, @m.Told]
-  phone : @m.Field[Letter, @m.Personal[String?], @m.Told]
+struct Posted {
+  digests : @m.Digests[Posted]
+  letter : @m.Field[Posted, Int64, @m.Told]
+  writer : @m.Field[Posted, @m.Id[Writer], @m.Told]
+  number : @m.Field[Posted, Int64, @m.Told]
+  phone : @m.Field[Posted, @m.Personal[String?], @m.Told]
   /// Of the one that is named, of the one with the number, of the one with the telephone, and of nobody
   /// that is told.
-  named : @m.Field[Letter, @m.Personal[String?], @m.Told]
-  numbered : @m.Field[Letter, @m.Personal[String?], @m.Told]
-  rung : @m.Field[Letter, @m.Personal[String?], @m.Told]
-  loose : @m.Field[Letter, @m.Personal[String?], @m.Told]
-  early : @m.Field[Letter, Bool, @m.Told]
+  named : @m.Field[Posted, @m.Personal[String?], @m.Told]
+  numbered : @m.Field[Posted, @m.Personal[String?], @m.Told]
+  rung : @m.Field[Posted, @m.Personal[String?], @m.Told]
+  loose : @m.Field[Posted, @m.Personal[String?], @m.Told]
+  early : @m.Field[Posted, Bool, @m.Told]
 }
 
 ///|
-let letter : @m.Interaction[Letter, Unit, @m.System] = @m.interaction(
+let letter : @m.Interaction[Posted, Unit, @m.System] = @m.interaction(
   "Letter",
   who=@m.system,
   outcome=@m.done(),
@@ -68,7 +68,7 @@ let letter : @m.Interaction[Letter, Unit, @m.System] = @m.interaction(
     let who = i.arg_id("writer_id", writer.name, @m.anyones())
     let number = i.arg("number", @m.int)
     let phone = i.arg("phone", words)
-    let by_phone = (item : @m.Field[Letter, @m.Personal[String?], @m.Told]) => {
+    let by_phone = (item : @m.Field[Posted, @m.Personal[String?], @m.Told]) => {
       i.held_by_one(item, writer, by=m => [m.phone.told_by(phone)])
     }
     {

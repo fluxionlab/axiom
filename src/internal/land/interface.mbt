@@ -4,6 +4,7 @@ pub struct Tables {
   priv program : @plan.Program
   priv dialect : @driver.Dialect
   priv tables : Array[Table]
+  priv hidden : @plan.Hidden
 }
 
 ///|
@@ -11,7 +12,7 @@ pub fn Tables::new(
   program : @plan.Program,
   dialect : @driver.Dialect,
 ) -> Tables {
-  { program, dialect, tables: tables_of(program), }
+  { program, dialect, tables: tables_of(program), hidden: program.hidden(), }
 }
 
 ///|
@@ -732,6 +733,35 @@ pub fn Tables::request_otherwise(
   shape : String,
 ) -> Array[String] raise @run.Stop {
   shaped_otherwise(json_in(Some(Text(shape))), self.sent_items(process))
+}
+
+///|
+/// Whether this is read at each attempt, and so has no place in a request.
+pub fn Tables::read_anew(self : Tables, one : @plan.SentPlan) -> Bool {
+  self.hidden.read_anew(one)
+}
+
+///|
+/// Whether something in it was taken out of personal data. Unlike that, it has a value when he is erased.
+pub fn Tables::takes_out(self : Tables, value : @plan.Ast) -> Bool {
+  self.hidden.takes_out(value)
+}
+
+///|
+/// Whether he was erased at this moment or later. Where nothing tells when it was, he was.
+pub async fn erased_since(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  who : Owner,
+  since : Int64,
+) -> Bool raise @run.Stop {
+  let writer : Writer = { tables, tx, }
+  !writer
+  .query(
+    "SELECT 1 FROM \{@names.kernel_table(Erasing)} g LEFT JOIN \{@names.kernel_table(Event)} e ON e.\"id\" = g.\"event\" WHERE g.\"who\" = \{writer.word(1)} AND g.\"id\" = \{writer.word(2)} AND (e.\"done_at\" IS NULL OR e.\"done_at\" >= \{tables.parameter(Int, 3)})",
+    [Text(who.kind), Text(who.id), Int(since)],
+  )
+  .is_empty()
 }
 
 ///|

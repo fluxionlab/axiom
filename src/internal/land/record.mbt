@@ -310,13 +310,7 @@ async fn Writer::request(
       continue
     }
     for sent in process.sends {
-      if request.content.contains(sent.name) &&
-        (
-          sent.ty.personal() ||
-          sent.ty.personal_inside() ||
-          sent.ty.holds_personal() ||
-          sent.ty.secret()
-        ) {
+      if request.content.contains(sent.name) && self.tables.hidden.sent(sent) {
         raise Broken(
           "a request of \{process.name} would keep \{sent.name}, which is personal data or a secret",
         )

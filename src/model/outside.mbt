@@ -60,8 +60,9 @@ pub struct Sent[E] {
 
 ///|
 /// It is taken when the request is made and kept with it, so every attempt sends the same. Personal
-/// data and secrets are not kept, and are read each time. `read_anew`: why another value is to be read
-/// each time too, so that two attempts may differ.
+/// data, what was taken out of it with `or_erased`, and secrets are not kept, and are read each time. What
+/// stands in for somebody who was erased is sent only if nothing was sent before that. `read_anew`: why
+/// another value is to be read each time too, so that two attempts may differ.
 pub fn[E, T] Expr::sent(
   self : Expr[E, Plain, T],
   name : String,

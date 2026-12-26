@@ -398,7 +398,7 @@ async fn Writer::with_his_key(
 
 ///|
 /// Whose the column at the end of this path is: the way to each from where the path begins.
-fn Tables::owners_along(
+pub fn Tables::owners_along(
   self : Tables,
   path : @plan.Path,
 ) -> Array[(@plan.Path, String)] {

@@ -186,9 +186,12 @@ async fn Work::layer(
     }
   }
   let touched = touched.copy()
+  // From here on it has what was computed there before anything of this layer.
+  ledger.totals.clear()
   for one in order {
     self.take_over(one, touched)
   }
+  self.together(order, start)
   for i, h in self.queue {
     if h.row is Some(row) && self.store.now.get(row) is Some(Some(_)) {
       self.queue[i] = { ..h, cells: self.cells_now(row), }
@@ -783,7 +786,6 @@ async fn Work::take_over(
       self.come_upon.push(old)
     }
   }
-  let origin = (doing : Doing) => [..doing.origin(), ..one.also]
   for op in one.ops {
     match op {
       Up(key, cells, adds, doing) => {
@@ -809,11 +811,7 @@ async fn Work::take_over(
           now[column] = value
         }
         tails(self.entity(key.entity), now)
-        self.write(key, row, now, origin(doing))
-        // Another may have written the same: then both did, whoever is put down here first.
-        for column, _ in cells {
-          self.say_who(key, Some(column), origin(doing))
-        }
+        self.write(key, row, now, [])
         touched.push(key)
       }
       In(key, cells, made, doing) => {
@@ -824,15 +822,13 @@ async fn Work::take_over(
           version: 1,
           event: self.event,
         })
-        self.say_who(key, None, origin(doing))
-        self.spread(key, None, Some(cells), origin(doing))
+        self.spread(key, None, Some(cells), [])
         touched.push(key)
       }
-      Out(key, doing) => {
+      Out(key, _) => {
         guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
         self.store.now[key] = None
-        self.say_who(key, None, origin(doing))
-        self.spread(key, Some(row.cells), None, origin(doing))
+        self.spread(key, Some(row.cells), None, [])
       }
     }
   }
@@ -840,6 +836,18 @@ async fn Work::take_over(
     ledger.changed[at] = (ledger.tick(), changed.1)
   }
   guard !one.work.met else { return }
+  // Several may have written the same, or taken the same row away. Then all of them did, whoever is put
+  // down here first: so each is asked what it has done by itself, and not what was still left to do.
+  for key, by in one.work.origins {
+    if by.row is [_, ..] {
+      self.say_who(key, None, [..by.row, ..one.also])
+    }
+    for column, all in by.cells {
+      if all is [_, ..] {
+        self.say_who(key, Some(column), [..all, ..one.also])
+      }
+    }
+  }
   for key, by in one.work.ledger.entered_by {
     ledger.entered_by[key] = by
   }
@@ -873,6 +881,102 @@ async fn Work::take_over(
     }
     self.queue.push(event)
   }
+}
+
+///|
+/// What none of them would have changed alone, and all together have: the last of several rows, say, where
+/// each of the last two was taken away by another rule. It is by all who have changed a row it is computed
+/// from.
+async fn Work::together(
+  self : Work,
+  order : Array[Ran],
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Unit {
+  for at, before in self.ledger.totals {
+    guard at is Cell(row, column) &&
+      !named(order, row, column) &&
+      self.ask(() => self.store.get(row)) is Some(now) &&
+      now.cells.get(column) != Some(before) else {
+      continue
+    }
+    self.say_who(row, Some(column), self.fed_by(at, order, start))
+  }
+}
+
+///|
+fn named(order : Array[Ran], row : @plan.RowKey, column : String) -> Bool {
+  order
+  .iter()
+  .any(one => {
+    one.work.origins.get(row) is Some(by) &&
+    by.cells.get(column) is Some([_, ..])
+  })
+}
+
+///|
+async fn Work::fed_by(
+  self : Work,
+  at : Place,
+  order : Array[Ran],
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Array[@land.Origin] {
+  let out : Array[@land.Origin] = []
+  guard at is Cell(host, _) && self.derived_at(at) is Some(derived) else {
+    return out
+  }
+  let asked = [derived.by]
+  let look = (x : @plan.Ast) => {
+    x.walk(x => if x is Cell(_, { hops: [], column, .. }) { asked.push(column) })
+  }
+  look(derived.where_)
+  match derived.formula {
+    Count | Lookup(_) => ()
+    Sum(x) => look(x)
+    Latest(value~, by~) | Earliest(value~, by~) => {
+      look(value)
+      look(by)
+    }
+  }
+  let below = async fn(key : @plan.RowKey) {
+    guard key.entity == derived.source else { return false }
+    let was = match start.get(key) {
+      Some(found) => found
+      None if self.made.contains(key) => None
+      None => self.ask(() => self.store.before(key))
+    }
+    [was, self.ask(() => self.store.get(key))]
+    .iter()
+    .any(r => r is Some(r) && r.cells.get(derived.by) == Some(Text(host.id)))
+  }
+  let add = (all : Array[@land.Origin]) => {
+    for one in all {
+      if !out.contains(one) {
+        out.push(one)
+      }
+    }
+  }
+  for one in order {
+    for key, by in one.work.origins {
+      guard below(key) else { continue }
+      let mine = by.row.copy()
+      for column in asked {
+        mine.append(by.cells.get(column).unwrap_or([]))
+      }
+      if mine is [_, ..] {
+        add([..mine, ..one.also])
+      }
+    }
+  }
+  // It may be computed from what is so itself.
+  for from, _ in self.ledger.totals {
+    if from is Cell(key, column) &&
+      asked.contains(column) &&
+      !named(order, key, column) &&
+      below(key) {
+      add(self.fed_by(from, order, start))
+    }
+  }
+  out
 }
 
 ///|
