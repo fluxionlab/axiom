@@ -16,3 +16,4 @@ fix-commit: efe64cca
 - 为什么没有测出来：原有的条数测试只有三种动作，规则都沿引用找行，没有一种用到键、号、最新一条。
 - 补的覆盖：`src/internal/examples/counted`，十种动作与十五种「一件引起一件」的写法，1、10、100 行逐类条数相同，两种数据库；`src/internal/outside/line_wbtest.mbt`，排队的五条。现在各是多少写在 `src/internal/examples/counted/COUNTS.md`，由 `scripts/statement-counts.sh` 重写。
 - Red-first：把这个包与 `src/internal/trial` 放到修复之前的提交上跑。`escape-proof.sh` 只换测试文件，不带新的测试支持包，在那里编译不过，所以是手工放过去的。
+- 后来又查到一处（`ed6fc606`）：一条规则走一个集合、逐行删掉时，「谁跟着它一起删」仍是一行一条。预见到第一行缺东西就停下，读回来从头再走，下一行又停。`gone_wbtest.mbt` 的第一个例子，3 只与 30 只时读 20 条与 128 条；改后先把各行缺的都记下，一次读回。原有的例子没有测出来，是因为每个起因名下只有一行要删。同一个文件里还有轮到时已经跟着前一行没了的行：预先读的、给的号、锁的，条数都不随行数变。
