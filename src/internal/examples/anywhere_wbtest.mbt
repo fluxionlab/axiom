@@ -1324,6 +1324,13 @@ test "a column is found along references any number of which may be absent" {
       }
     }
   }
+  // Beyond one that may be absent nothing is always there.
+  for way in all {
+    if beyond(way, "n", Int) is Some({ ty: Opt(_), .. } as path) &&
+      asked({ ..path, ty: Int, }) is [] {
+      wrong.push("n, \{@debug.render(@debug.Repr(way))}: said to be there")
+    }
+  }
   // To each of the three that are always there 58, to each of the four that may be empty 85.
   @debug.assert_eq(tried, 3 * 58 + 4 * 85)
   // Wherever it can be written down.
