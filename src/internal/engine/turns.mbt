@@ -41,11 +41,14 @@ async fn Work::foresee(
   // are about the same row may hang on that itself, and what is not known does not come to be known.
   let kept : Array[Map[(String, String), Unit]] = Array::makei(n, _ => Map([]))
   for pass = 0; pass < most_passes; pass = pass + 1 {
-    // Who may write which column.
+    // Who may write which column. A row that is removed is gone or has still what never changes, and gone it
+    // moves nothing; that two are about one row is told by the row itself.
     let writers : Map[(String, String), Array[Int32]] = Map([])
     for i in line {
       for at, all in mays[i].does {
-        if at is Cell(row, column) && all.iter().any(d => !(d.act is Makes(_))) {
+        if at is Cell(row, column) &&
+          !self.steady(at) &&
+          all.iter().any(d => !(d.act is Makes(_))) {
           let who = writers.get_or_init((row.entity, column), () => [])
           if who.last() != Some(i) {
             who.push(i)
@@ -59,7 +62,7 @@ async fn Work::foresee(
     let alike : Map[String, Array[Int32]] = Map([])
     for i, may in mays {
       if may.about != "" {
-        let name = if self.sure_of(calls[i].step) is Some(_) {
+        let name = if self.sure_of(calls[i].step) is Some(_) && may.makes_sure() {
           may.about
         } else {
           "\{calls[i].step.name} \{may.about}"
