@@ -16,6 +16,9 @@ priv struct Sight {
   /// The rows it begins at, where a column that can change is asked of them. None where they are held
   /// strongly enough as it is.
   own : @plan.Why?
+  /// Why the caller's own row is held, where a column that can change is asked of it. None where it is asked
+  /// whether he counts: whoever changes that takes the strongest lock, so it is enough that he stays there.
+  his : @plan.Why?
   /// Those walked to.
   up : @plan.Why
   /// Another row that has to be there.
@@ -341,7 +344,7 @@ fn Lines::ask(self : Lines, ast : @plan.Ast, sight : Sight) -> Unit {
         let (start, why) = match row {
           Some(Beside(_) as row) => (sight.rows.get(row), Some(sight.other))
           Some(row) => (sight.rows.get(row), own)
-          None => (sight.me, own.map(_ => @plan.Why::Caller))
+          None => (sight.me, sight.his)
         }
         if start is Some(start) {
           ignore(
@@ -429,6 +432,7 @@ fn Lines::counts(
       rows: Map([]),
       me: Some(Held(here)),
       own: None,
+      his: None,
       up: why,
       other: why,
       item: None,
@@ -487,6 +491,7 @@ fn Lines::begins(self : Lines) -> Start? {
           rows: Map([(Host, Held(line))]),
           me: None,
           own: None,
+          his: None,
           up: DueUp,
           other: DueUp,
           item: None,
@@ -549,6 +554,7 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
       rows: Map([]),
       me: Some(Held(line)),
       own: None,
+      his: None,
       up: CallerUp,
       other: CallerUp,
       item: None,
@@ -584,6 +590,7 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
       rows: of_payload,
       me,
       own: Some(Up),
+      his: Some(Caller),
       up: Up,
       other: Up,
       item: None,
@@ -595,6 +602,7 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
       rows: of_payload,
       me,
       own: Some(Needs),
+      his: Some(Caller),
       up: NeedsUp,
       other: NeedsUp,
       item: None,
@@ -697,6 +705,7 @@ fn Lines::named(
       rows: Map([(Line, Held(line))]),
       me,
       own: Some(own),
+      his: Some(Caller),
       up,
       other,
       item: Some((p.at, before)),
@@ -785,6 +794,7 @@ fn Lines::reads(
           rows: Map([(Line, Held(line))]),
           me: None,
           own: None,
+          his: None,
           up: Up,
           other: Up,
           item: None,
@@ -877,6 +887,7 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
     rows: Map([(Event, Of(node, Event, of)), (Was, Of(node, Was, of))]),
     me,
     own: None,
+    his: Some(Caller),
     up: Up,
     other: Up,
     item: None,
@@ -986,6 +997,7 @@ fn Lines::happens(self : Lines, n : Int32) -> Unit {
     rows: Map([(Host, now)]),
     me: None,
     own: None,
+    his: None,
     up,
     other: up,
     item: None,
@@ -1249,6 +1261,7 @@ fn Lines::enters(
         rows: Map([(Host, from), (Event, Held(anchor))]),
         me: None,
         own: Some(b.enters),
+        his: None,
         up: Up,
         other: Up,
         item: None,
@@ -1335,6 +1348,7 @@ fn Lines::limits_ask(
       rows: Map([(Host, from)]),
       me: None,
       own: None,
+      his: None,
       up: LimitUp,
       other: LimitUp,
       item: None,
