@@ -528,8 +528,15 @@ fn Work::say_who(
 
 ///|
 /// Takes the row away, and with it those that go when it does. Whether another still points at it is
-/// asked when all is done, for that one may go as well.
-async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
+/// asked when all is done, for that one may go as well. `been`: those that have gone by this, and those whose
+/// turn it is. One that is reached a second time, past another that goes along or in a circle, goes only once.
+async fn Work::remove(
+  self : Work,
+  key : @plan.RowKey,
+  doing : Doing,
+  been~ : Map[@plan.RowKey, Unit] = Map([]),
+) -> Unit {
+  been[key] = ()
   guard self.ask(() => self.store.get(key)) is Some(row) else {
     raise @run.Stop::Broken(
       "\{doing.rule}: the \{key.entity} it removes is gone",
@@ -550,7 +557,10 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
       self.store.children({ entity, column, of: key.id, })
     })
     for id in ids {
-      self.remove({ entity, id, }, doing)
+      let key = @plan.RowKey::{ entity, id, }
+      if !been.contains(key) {
+        self.remove(key, doing, been~)
+      }
     }
   }
   // Those that went may have changed what is computed from them.

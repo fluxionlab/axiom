@@ -1,34 +1,7 @@
 ///|
 /// Whether it asks for this column of the line, or goes on from there.
 fn asks_line(ast : @plan.Ast, column : String) -> Bool {
-  asks_of(ast, Line, column)
-}
-
-///|
-/// The same of this row. Every kind is written here, so that a new one cannot be passed over.
-fn asks_of(ast : @plan.Ast, row : @plan.Row, column : String) -> Bool {
-  match ast {
-    Cell(r, { hops: [hop, ..], .. }) => r == row && hop.via == column
-    Cell(r, path) => r == row && path.column == column
-    // A condition with a name is written about `Host`, whichever row it is said of.
-    Held({ on, at: [hop, ..], .. }) => on == row && hop.via == column
-    Held({ on, body, .. }) => on == row && asks_of(body, Host, column)
-    Apply(_, _) | IsLive(_, _) | IfGiven(_, _) | Beside(_) | HowMany(_) =>
-      ast.parts().iter().any(x => asks_of(x, row, column))
-    // Which row it is never changes, and the others are of no row, or of whoever calls.
-    IdOf(_)
-    | Newborn(_)
-    | Mine(_)
-    | MineId
-    | Claim(_, _)
-    | Lit(_)
-    | Now
-    | EvenLate(_)
-    | Received
-    | Setting(_, _)
-    | Answer(_, _)
-    | Arg(_, _) => false
-  }
+  ast.goes_by_own(Line, column)
 }
 
 ///|

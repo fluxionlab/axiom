@@ -37,7 +37,7 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
   let stand = event.stand(self)
   // Which rows it is about may be told by what has been done since the locks were taken.
   self.hold_for(event.node, stand, rule=step.name)
-  let none = self.eyes(event=stand.event, was?=stand.was)
+  let none = self.eyes(event=stand.event, was?=stand.was, rule=step.name)
   let doing = Doing::of(
     step.from(node=event.node, step=place, branch=Arm(0), effect=0),
   )
@@ -51,7 +51,7 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
       )
     } else {
       guard missing is Some(missing) else {
-        raise self.not_there(step.name, entity, id)
+        raise self.not_there(step.name, entity, id, cause=stand.event)
       }
       self.act(missing, none, { ..doing, branch: Missing, }, entity)
     }
@@ -67,9 +67,7 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
     OwnRow => {
       let id = stand.event.id()
       guard self.ask(() => none.there({ entity, id, })) else {
-        raise @run.Stop::Broken(
-          "\{step.name}: the \{entity} that caused it is gone by the time the rule comes to it",
-        )
+        raise @run.Stop::Broken("\{step.name}: \{cause_is_gone(entity)}")
       }
       self.choose(
         step,
@@ -128,14 +126,31 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
 }
 
 ///|
-/// It was not said what is done where there is no such row. If the payload names it, the caller has
-/// given an id that leads nowhere; otherwise there always is one.
+/// Another has removed it, before its turn. A rule about some other row can go by what stood in it all the same.
+fn cause_is_gone(entity : String) -> String {
+  "the \{entity} that caused it is gone by the time the rule comes to it (a rule about another row reads what stood in it then with `was`)"
+}
+
+///|
+/// It was not said what is done where there is no such row. If this dispatch has removed the very row that
+/// caused the rule, two rules of the application are at odds, and it is no fault of the caller's, whoever has
+/// named the row. Else, if the payload names it, the caller has given an id that leads nowhere; otherwise there
+/// always is one.
 fn Work::not_there(
   self : Work,
   rule : String,
   entity : String,
   id : @plan.Value,
+  cause? : At,
 ) -> @run.Stop {
+  if cause is Some(Caused(key, _)) &&
+    key.entity == entity &&
+    id == Text(key.id) &&
+    self.store.now.get(key) is Some(None) {
+    return Broken(
+      "\{rule}: \{cause_is_gone(entity)}, and what is done then is not said",
+    )
+  }
   if id is Text(id) && self.named(id) {
     return Refused({ code: "not_found", status: 404, }, at=rule, about=None)
   }
@@ -320,11 +335,7 @@ fn adds_to(column : String, value : @plan.Ast) -> @plan.Ast? {
   let is_it = (x : @plan.Ast) => {
     x is Cell(Host | After, path) && path.hops is [] && path.column == column
   }
-  let free = (x : @plan.Ast) => {
-    let mut yes = true
-    x.walk(y => if is_it(y) { yes = false })
-    yes
-  }
+  let free = (x : @plan.Ast) => !goes_by(x, column)
   match value {
     Apply(Add, [a, x]) if is_it(a) && a is Cell(Host, _) && free(x) => Some(x)
     Apply(Add, [x, a]) if is_it(a) && a is Cell(Host, _) && free(x) => Some(x)
@@ -590,14 +601,9 @@ async fn Work::act(
 }
 
 ///|
+/// Whether what is written into this column is worked out from what stood there.
 fn goes_by(value : @plan.Ast, column : String) -> Bool {
-  let mut out = false
-  value.walk(x => {
-    if x is Cell(Host | After, { hops: [], column: c, .. }) && c == column {
-      out = true
-    }
-  })
-  out
+  value.goes_by_own(Host, column) || value.goes_by_own(After, column)
 }
 
 ///|

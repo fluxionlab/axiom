@@ -420,3 +420,55 @@ async test "a large object in a payload has to be his" {
     assert_eq(count(engine, "Memo"), 3)
   })
 }
+
+///|
+async test "JSON written in another way is the same wherever in the payload it lies" {
+  let noted = record([item("d", Json), item("e", Opt(Json))])
+  let places : Array[(@plan.TypePlan, (String) -> @plan.Value)] = [
+    (Json, s => Text(s)),
+    (List(Json), s => Many([Text("[]"), Text(s)])),
+    (Edit(Json), s => One({ "to": Text(s) })),
+    (noted, s => One({ "d": Text("[]"), "e": Text(s) })),
+    (List(noted), s => Many([One({ "d": Text(s), "e": Null })])),
+  ]
+  let pairs = [
+    ("{\"a\":1}", "{ \"a\" : 10e-1 }", true),
+    ("{\"a\":{\"x\":1,\"y\":[2]}}", "{\"a\":{\"y\":[2.0],\"x\":1}}", true),
+    ("\"A\"", "\"\\u0041\"", true),
+    ("9007199254740993", "9007199254740992", false),
+    ("[1,2]", "[2,1]", false),
+  ]
+  for n, place in places {
+    let (ty, of) = place
+    // As something that is asked with the key, and as a part of the key.
+    for in_key in [false, true] {
+      let program = shelf(
+        [],
+        items=[item("x", Int), item("key", words), item("data", ty)],
+        once=Some(PerCaller(if in_key { ["key", "data"] } else { ["key"] })),
+      )
+      let ask = (key : String, data : String) => {
+        go_with([("x", Int(1L)), ("key", Text(key)), ("data", of(data))])
+      }
+      plainly(() => {
+        on_shelf(name="json_\{n}_\{in_key}", program, Map([]), async fn(bench) {
+          for i, pair in pairs {
+            let (one, other, same) = pair
+            assert_eq(end_of(bench.engine, ask("k\{i}", one)), "done")
+            assert_eq(
+              end_of(bench.engine, ask("k\{i}", other)),
+              if same {
+                "replayed"
+              } else if in_key {
+                "done"
+              } else {
+                "replay_mismatch"
+              },
+              msg="\{@debug.to_string(ty)}, in the key \{in_key}: \{one} and \{other}",
+            )
+          }
+        })
+      })
+    }
+  }
+}

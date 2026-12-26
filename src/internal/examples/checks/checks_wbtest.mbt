@@ -27,7 +27,7 @@ fn yes(id : String, about : String, modules : Array[@m.Module]) -> Example {
 ///|
 /// Each of them stands alone. A list more is one line more here.
 fn examples() -> Array[Example] {
-  [..silent, ..each_way, ..first_few]
+  [..silent, ..shown, ..each_way, ..promised, ..first_few]
 }
 
 ///|

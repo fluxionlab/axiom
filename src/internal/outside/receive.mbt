@@ -28,6 +28,7 @@ let nothing_done : @run.Outcome = {
   event: None,
   result: None,
   given: Map([]),
+  versions: Map([]),
   born: [],
   replayed: false,
   nowhere: false,

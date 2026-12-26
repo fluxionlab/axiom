@@ -118,6 +118,11 @@ fn Question::prepared(
   after~ : After?,
   until~ : @plan.Ast?,
 ) -> Statement raise @run.Stop {
+  if self.query.under.iter().find_first(p => p.shows.is_empty()) is Some(p) {
+    raise Broken(
+      "\{self.query.name}: the policy \{p.name} shows nothing, so its rows can only be counted",
+    )
+  }
   match self.print(now).page(self.query, self.at_most, after~, until~) {
     Some(statement) => statement
     None => raise Refused(nobody_for(self.by), at=self.query.name, about=None)
@@ -247,7 +252,7 @@ async fn Question::judged(
     }
   }
   for path in given_filters(query, self.args) {
-    if !applying.iter().all(p => gives(p, path)) {
+    if !applying.iter().all(p => p.gives(path)) {
       raise Refused(filter_not_allowed, at=query.name, about=None)
     }
   }
@@ -283,65 +288,34 @@ fn yes(row : @driver.SqlRow, name : String) -> Bool {
 }
 
 ///|
-/// The columns that are only asked for because the caller has given an argument, or has chosen that
-/// order. Whether every policy shows the others is made sure of when the application is opened.
+/// The columns that are only gone by because the caller has given an argument, or has chosen that
+/// order. That every policy shows the others is made sure of when the application is opened.
 fn given_filters(
   query : @plan.QueryPlan,
   args : @plan.Cells,
 ) -> Array[@plan.Path] raise @run.Stop {
   let out = []
-  asked_if_given(query.where_, args, false, None, out)
+  let see = (x : @plan.Ast, chosen : Bool) => {
+    for one in x.goes_by() {
+      if one.beside is None &&
+        (chosen || !one.if_given.is_empty()) &&
+        one.if_given.iter().all(a => !(args.get(a).unwrap_or(Null) is Null)) {
+        out.push(one.path)
+      }
+    }
+  }
+  see(query.where_, false)
   if query.order is Chosen(_, _) {
     for by in chosen(query, args) {
-      asked_if_given(by.by, args, true, None, out)
+      see(by.by, true)
     }
   }
   for show in query.shows {
     if show.what is Told(x, _) {
-      asked_if_given(x, args, false, None, out)
+      see(x, false)
     }
   }
   out
-}
-
-///|
-/// `at`: the way to the row a named condition is said of.
-fn asked_if_given(
-  x : @plan.Ast,
-  args : @plan.Cells,
-  given : Bool,
-  at : Array[@plan.Hop]?,
-  out : Array[@plan.Path],
-) -> Unit {
-  let go = (x : @plan.Ast) => asked_if_given(x, args, given, at, out)
-  let ask = (hops : Array[@plan.Hop], path : @plan.Path) => {
-    if given {
-      out.push({ ..path, hops: [..hops, ..path.hops], })
-    }
-  }
-  match x {
-    IfGiven(name, x) =>
-      if !(args.get(name).unwrap_or(Null) is Null) {
-        asked_if_given(x, args, true, at, out)
-      }
-    Cell(Line, path) => ask([], path)
-    Cell(Host, path) if at is Some(hops) => ask(hops, path)
-    IdOf(Line) => ask([], { from: "", hops: [], column: "id", ty: Int, })
-    Held(h) => {
-      let at = match (h.on, at) {
-        (Line, _) => Some(h.at)
-        (Host, Some(hops)) => Some([..hops, ..h.at])
-        _ => None
-      }
-      asked_if_given(h.body, args, given, at, out)
-    }
-    // It asks itself whether he sees the column.
-    Apply(OrHidden, [_, b]) => go(b)
-    Apply(op, parts) => parts_under(op, parts).each(go)
-    Beside(b) => go(b.where_)
-    IsLive(_, id) => go(id)
-    _ => ()
-  }
 }
 
 ///|
@@ -357,6 +331,14 @@ fn Question::row(
     shows.push(
       match show.what {
         Id => Shown::Value(self.tables.value(Id(self.query.entity), value()))
+        Version(None) =>
+          Value(Text(@plan.version_text(id, place_of(row, "_version"))))
+        Version(Some(_)) =>
+          match (value(), came(row, "\{show.name}#", self.query.name)) {
+            (Int(version), Text(id)) =>
+              Value(Text(@plan.version_text(id, version.to_int())))
+            _ => Value(Null)
+          }
         Told(_, ty) => Value(self.tables.value(ty, value()))
         Column(path, if_visible~) =>
           column_of(

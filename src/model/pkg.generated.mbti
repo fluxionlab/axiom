@@ -595,6 +595,7 @@ pub fn[H, V, E, T, K : AtBirth] Field::from(Self[E, T, K], Expr[H, V, T]) -> Cel
 pub fn[E, T, K] Field::holding(Self[E, T, K], T, @kernel.Cap) -> (String, Result[@plan.Value, String])
 pub fn[E, S : State] Field::ignored(Self[E, S, Staged]) -> Ignored
 pub fn[E, S : State] Field::in_(Self[E, S, Staged], Array[S]) -> InStates[E]
+pub fn[I, R, K] Field::looked_at(Self[I, Id[R], K], Version[R]) -> Looked[I]
 pub fn[H, V, E, T, K : Stored] Field::matches(Self[E, T, K], Expr[H, V, T]) -> Match[H, V, E]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then(Self[E, Id[R]?, K], Self[R, T, L]) -> Self[E, T?, Walked[L]]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(Self[E, Id[R]?, K], Self[R, T?, L]) -> Self[E, T?, Walked[L]]
@@ -716,6 +717,7 @@ pub struct Interaction[I, S, U] {
   // private fields
 }
 pub fn[I, S, U] Interaction::decode(Self[I, S, U], @json.Json) -> Array[Cell[Plain, Plain, I]] raise Refused
+pub fn[I, S, U] Interaction::looked(Self[I, S, U], Array[Looked[I]], @kernel.Cap) -> Map[String, String] raise BadValue
 pub fn[I, S, U] Interaction::part(Self[I, S, U]) -> Part
 pub fn[I, S, U] Interaction::payload(Self[I, S, U], Array[Cell[Plain, Plain, I]], @kernel.Cap) -> Map[String, @plan.Value] raise
 pub fn[I, S, U] Interaction::plan(Self[I, S, U], @kernel.Cap) -> @plan.AskPlan
@@ -750,7 +752,7 @@ pub struct Line[E, V] {
 #alias("_[_]")
 pub fn[E, V, T, K : Readable] Line::at(Self[E, V], Field[E, T, K]) -> Expr[E, V, T]
 pub fn[E, V, R] Line::count_visible(Self[E, V], Array[Grant[R]], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Int64]
-pub fn[E, V, R] Line::has(Self[E, V], Entity[R], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Bool]
+pub fn[E, R] Line::has(Self[E, Reader], Entity[R], (Other[E, Reader, R]) -> Expr[E, Reader, Bool]) -> Expr[E, Reader, Bool]
 pub fn[E, V, R] Line::has_visible(Self[E, V], Array[Grant[R]], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Bool]
 pub fn[E, V] Line::holds(Self[E, V], Condition[E]) -> Expr[E, V, Bool]
 pub fn[E, V, R, K : Anchor] Line::holds_at(Self[E, V], Field[E, Id[R], K], Condition[R]) -> Expr[E, V, Bool]
@@ -775,6 +777,10 @@ pub impl Stored for Link
 pub impl Ties for Link
 
 pub struct LookUp {
+  // private fields
+}
+
+pub struct Looked[I] {
   // private fields
 }
 
@@ -1224,6 +1230,14 @@ pub struct Vector {
 }
 pub fn Vector::new(Array[Double]) -> Self
 
+#derive(@debug.Debug)
+pub struct Version[E] {
+  // private fields
+}
+pub fn[E] Version::parse(String) -> Self[E]
+pub fn[E] Version::text(Self[E]) -> String
+pub impl[E] Eq for Version[E]
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Visible[T] {
   Visible(T)
@@ -1271,6 +1285,9 @@ pub fn[Q, E, R] Wants::arg_ids(Self[Q, E], String, Name[R], visible_by? : Array[
 pub fn[Q, E] Wants::id(Self[Q, E]) -> Field[Q, Id[E], Shown]
 pub fn[Q, E, T, K : Readable] Wants::shows(Self[Q, E], String, Field[E, T, K]) -> Field[Q, T, Shown]
 pub fn[Q, E, T, K : Readable] Wants::shows_if_visible(Self[Q, E], String, Field[E, T, K]) -> Field[Q, Visible[T], Shown]
+pub fn[Q, E] Wants::version(Self[Q, E]) -> Field[Q, Version[E], Shown]
+pub fn[Q, E, R, K : Readable] Wants::version_of(Self[Q, E], String, Field[E, Id[R], K]) -> Field[Q, Version[R], Shown]
+pub fn[Q, E, R, K : Readable] Wants::version_of_opt(Self[Q, E], String, Field[E, Id[R]?, K]) -> Field[Q, Version[R]?, Shown]
 
 pub struct Way[P] {
   // private fields

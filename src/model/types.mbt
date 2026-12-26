@@ -18,6 +18,33 @@ pub fn[E] Id::parse(raw : String) -> Id[E] {
 }
 
 ///|
+/// Which version of which row of `E` somebody has looked at. A query hands it over (`version`), and a
+/// dispatch is given it back (`looked_at`). It is another one as soon as somebody has written the row; what
+/// the framework computes in it is not counted, so a total may have changed and the version be the same.
+#derive(Debug)
+pub struct Version[E] {
+  priv raw : String
+}
+
+///|
+pub impl[E] Eq for Version[E] with fn equal(a, b) {
+  a.raw == b.raw
+}
+
+///|
+/// To be sent along with a page, and taken back by `parse`. The id of the row is in it.
+pub fn[E] Version::text(self : Version[E]) -> String {
+  self.raw
+}
+
+///|
+/// What came back as text. Text that is none, and that of another row than the one it is given for, is
+/// refused as `bad_value` by the dispatch it is given to.
+pub fn[E] Version::parse(raw : String) -> Version[E] {
+  { raw, }
+}
+
+///|
 /// The id of a row of `R`, kept in a column that can change. It is a value only: it cannot be walked
 /// with `then`, and it does not say whose the row is.
 #derive(Debug)
@@ -304,6 +331,7 @@ pub fn Vector::new(at : Array[Double]) -> Vector {
 }
 
 ///|
+/// On PostgreSQL it takes the extension `vector`, which is made when the application is opened.
 pub fn vector(dimensions : Int32) -> Type[Vector] {
   // All zeros has no direction, so there is no angle to it.
   let fits = (at : Array[Double]) => {
@@ -433,6 +461,21 @@ fn[R] id_type(to : String) -> Type[Id[R]] {
     plan: Id(to),
     enc: id => Text(id.raw),
     dec: v => if v is Text(raw) { { raw, } } else { raise BadValue("an id") },
+  }
+}
+
+///|
+fn[R] version_type() -> Type[Version[R]] {
+  {
+    plan: Text(1, 1000),
+    enc: v => Text(v.raw),
+    dec: v => {
+      if v is Text(raw) {
+        { raw, }
+      } else {
+        raise BadValue("a version")
+      }
+    },
   }
 }
 

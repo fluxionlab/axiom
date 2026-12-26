@@ -362,6 +362,10 @@ pub fn[H, E, P] Event::row(
 ///|
 /// One rule. It does something only where it is put into the `does` of an interaction, of a process or
 /// of a timer, or wired to a cause in a module.
+///
+/// All rules one layer of a dispatch causes read the rows as they were when it was done, columns that are
+/// computed no less than those that are given: none sees what another beside it does. What they cause in
+/// turn reads the latest, with every total brought up to date.
 pub struct Step[V] {
   priv plan : @plan.StepPlan
   priv judges : Map[Int32, @code.Code]
@@ -475,7 +479,8 @@ pub(all) enum Rows {
 }
 
 ///|
-/// Whether rows may still come in after a sweep. `A` is the anchor and `H` a row of the set.
+/// Whether rows may still come in after a sweep. Where it is not said, they may. `A` is the anchor and `H`
+/// a row of the set.
 pub struct Shut[H, A] {
   priv plan : @plan.ShutPlan
 }
@@ -483,6 +488,11 @@ pub struct Shut[H, A] {
 ///|
 /// While this holds none may, whichever rule or decision would bring it in: the first is the anchor as
 /// it is then, the second the row that would come in.
+///
+/// Whether a row comes in is asked when that row is written. So what chooses the rows, `where_`, goes by the
+/// columns the row is given itself: written out, or asked as whether the row itself still counts as somebody.
+/// An application is not opened in which it goes by anything that changes without the row, such as whether
+/// somebody else still counts, a column that is computed, what time it is, or a setting.
 pub fn[H, A] closed(
   cond : (Event[H, A], Raw[H, A]) -> Expr[H, A, Bool],
   or_refuse~ : Refusal,
@@ -506,8 +516,8 @@ pub fn[H, A] still_open(why~ : String) -> Shut[H, A] {
 ///
 /// `order_by`, or `any_order` with the reason why it makes no difference: where one row has a bearing on
 /// the next; where both are said the order is kept. `take`: only the first so many. `rows`: whether those made in this dispatch count; where it
-/// is not said and there is one, the dispatch ends. `door`: whether others may come in later; where the
-/// anchor is changed in the same dispatch it has to be said.
+/// is not said and there is one, the dispatch ends. `door`: whether others may come in later; where it is
+/// not said they may, after all of this dispatch is done.
 pub fn[H, V, A, K : Groups] each(
   entity : Entity[H],
   within~ : Field[H, Id[A], K],

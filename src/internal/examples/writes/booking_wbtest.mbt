@@ -310,6 +310,16 @@ let close_slot : @m.Interaction[CloseSlot, Unit, User] = @m.interaction(
 )
 
 ///|
+fn counts_taken(w : @m.Wiring) -> Unit {
+  w.compute(
+    slot.f.taken,
+    @m.count(booking, by=booking.f.slot, where_=b => {
+      b[booking.f.state].among([Held])
+    }),
+  )
+}
+
+///|
 let bookings : @m.Module = @m.module_(
   "bookings",
   [
@@ -322,12 +332,5 @@ let bookings : @m.Module = @m.module_(
     book.part(),
     close_slot.part(),
   ],
-  wires=w => {
-    w.compute(
-      slot.f.taken,
-      @m.count(booking, by=booking.f.slot, where_=b => {
-        b[booking.f.state].among([Held])
-      }),
-    )
-  },
+  wires=counts_taken,
 )

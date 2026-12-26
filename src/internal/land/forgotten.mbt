@@ -290,11 +290,5 @@ fn copied_from(
   if from is Cell(_, { hops: [], column, .. }) {
     return cells.get(column) == Some(value)
   }
-  let mut found = false
-  from.walk(x => {
-    if x is Cell(_, { hops: [], column, .. }) && cells.contains(column) {
-      found = true
-    }
-  })
-  found
+  from.own_columns(Line).iter().any(column => cells.contains(column))
 }

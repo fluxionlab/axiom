@@ -153,7 +153,7 @@ async fn Work::looked_up_anew(self : Work) -> Array[@plan.RowKey] {
   for derived in self.program().derived {
     guard derived.formula is Lookup(path) &&
       self.program().limits_of(derived.entity) is Some(limits) &&
-      limits.checks.iter().any(c => mentions(c.cond, derived.column)) else {
+      limits.checks.iter().any(c => c.cond.goes_by_own(Host, derived.column)) else {
       continue
     }
     for i, hop in path.hops {
@@ -201,17 +201,6 @@ async fn Work::looked_up_anew(self : Work) -> Array[@plan.RowKey] {
 }
 
 ///|
-fn mentions(cond : @plan.Ast, column : String) -> Bool {
-  let mut out = false
-  cond.walk(x => {
-    if x is Cell(Host, path) && path.hops is [] && path.column == column {
-      out = true
-    }
-  })
-  out
-}
-
-///|
 /// A sweep that says that nothing more comes in after it, and under what condition.
 priv struct Shut {
   rule : String
@@ -234,7 +223,7 @@ fn shut_doors(steps : Map[String, @plan.StepPlan]) -> Array[Shut] {
       rule: step.name,
       entity: step.entity,
       each,
-      inside: parts(each.where_).filter(p => !speaks_of_more(p)),
+      inside: each.of_the_row(),
       closed,
       or_refuse,
     })
@@ -245,30 +234,7 @@ fn shut_doors(steps : Map[String, @plan.StepPlan]) -> Array[Shut] {
 ///|
 /// What has to hold all together, taken apart.
 fn parts(cond : @plan.Ast) -> Array[@plan.Ast] {
-  match cond {
-    Apply(And, xs) => xs.iter().flat_map(x => parts(x).iter()).collect()
-    _ => [cond]
-  }
-}
-
-///|
-/// Whether it hangs on anything but the row itself.
-fn speaks_of_more(cond : @plan.Ast) -> Bool {
-  let mut out = false
-  cond.walk(x => {
-    match x {
-      Cell(Event | Was | After, _)
-      | IdOf(Event | Was | After)
-      | Held({ on: Event | Was | After, .. })
-      | Mine(_)
-      | MineId
-      | Claim(_, _)
-      | Answer(_, _)
-      | HowMany(_) => out = true
-      _ => ()
-    }
-  })
-  out
+  cond.all_of()
 }
 
 ///|

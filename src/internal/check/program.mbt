@@ -8,7 +8,10 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let roots = @locks.roots(program)
   let program = {
     ..program,
-    digest_keys: digest_keys(program),
+    digest_keys: digest_keys(
+      program.asks,
+      @plan.all_written(modules).expressions,
+    ),
     roots,
     doors: @locks.doors(roots),
   }
@@ -57,7 +60,7 @@ pub fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     processes,
     timers,
     settings,
-    policies: policies(queries, asks),
+    policies: @plan.all_written(modules).policies,
     queries,
     waits,
     unfinished,
@@ -81,71 +84,19 @@ fn fingerprint(program : @plan.Program) -> String {
 }
 
 ///|
-/// Those the queries go by, in what they hand over and in the ids they are given, and those that these
-/// go by in turn; so for the check of whose row a payload names.
-fn policies(
-  queries : Array[@plan.QueryPlan],
-  asks : Array[@plan.AskPlan],
-) -> Array[@plan.PolicyPlan] {
-  let out : Array[@plan.PolicyPlan] = []
-  fn see(x : @plan.Ast) -> Unit {
-    x.walk(part => {
-      if part is Beside({ under: Some(under), .. }) {
-        for policy in under {
-          if !out.contains(policy) {
-            out.push(policy)
-            see(policy.where_)
-          }
-        }
-      }
-    })
-  }
-
-  let add = (policy : @plan.PolicyPlan) => {
-    if !out.contains(policy) {
-      out.push(policy)
-      see(policy.where_)
-    }
-  }
-  for q in queries {
-    q.under.each(add)
-    for arg in q.args {
-      arg.visible_by.unwrap_or([]).each(add)
-    }
-    see(q.where_)
-    for show in q.shows {
-      if show.what is Told(x, _) {
-        see(x)
-      }
-    }
-    match q.order {
-      Sorted(sorts) => sorts.each(s => see(s.by))
-      Chosen(_, ways) => ways.each(w => w.1.each(s => see(s.by)))
-      Nearest(by, to~, ..) => {
-        see(by)
-        see(to)
-      }
-    }
-  }
-  for a in asks {
-    for n in a.named() {
-      n.whose.ways().each(w => see(w.1))
-    }
-  }
-  out
-}
-
-///|
 /// The keys digests are made with, by rules and conditions as by decisions, each once.
-fn digest_keys(program : @plan.Program) -> Array[String] {
+fn digest_keys(
+  asks : Array[@plan.AskPlan],
+  written : Array[@plan.WrittenPlan],
+) -> Array[String] {
   let out : Array[String] = []
   let add = (name : String) => if !out.contains(name) { out.push(name) }
-  for a in program.asks {
+  for a in asks {
     a.digests.each(add)
   }
-  program.expressions(x => {
-    x.walk(part => if part is Apply(Digest(name), _) { add(name) })
-  })
+  for x in written {
+    x.ast.walk(part => if part is Apply(Digest(name), _) { add(name) })
+  }
   out.sort_by((a, b) => a.compare(b))
   out
 }

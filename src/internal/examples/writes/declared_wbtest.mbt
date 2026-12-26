@@ -485,14 +485,19 @@ async fn asking(
   let come = @m.wait("come", on=my_slots, until~)
   let trial = @trial.Trial::open(
     [
-      @m.module_("m", [
-        user.part(),
-        slot.part(),
-        look.part(),
-        my_slots.part(),
-        come.part(),
-        most_games.part(),
-      ]),
+      @m.module_(
+        "m",
+        [
+          user.part(),
+          slot.part(),
+          booking.part(),
+          look.part(),
+          my_slots.part(),
+          come.part(),
+          most_games.part(),
+        ],
+        wires=counts_taken,
+      ),
     ],
     store~,
     starts_at=start,
@@ -554,6 +559,84 @@ async fn asking_the_nearest(store : @app.Store) -> String {
 }
 
 ///|
+priv enum Way {
+  ByTitle
+  ByHour
+}
+
+///|
+impl @m.Choice for Way with fn text(self) {
+  match self {
+    ByTitle => "by_title"
+    ByHour => "by_hour"
+  }
+}
+
+///|
+priv struct Turned {
+  way : @m.Field[Turned, Way, @m.Given]
+  id : @m.Field[Turned, @m.Id[Slot], @m.Shown]
+}
+
+///|
+/// The same of the second of two orders he may choose from.
+async fn asking_in_the_order_he_chooses(store : @app.Store) -> String {
+  let seen = @m.grant(
+    "seen",
+    of=slot,
+    to=me,
+    allows=(s, me) => is_owner(s, me),
+    shows=_ => [slot.f.title.see()],
+  )
+  let turned : @m.Query[Turned] = @m.query(
+    "turned",
+    of=slot,
+    under=[seen],
+    at_most=1,
+    q => { way: q.arg("way", @m.one_of([ByTitle, ByHour])), id: q.id(), },
+    order=(s, a, q) => {
+      a.choose(q.way, all=[ByTitle, ByHour], way => {
+        match way {
+          ByTitle => [s[slot.f.title].asc()]
+          ByHour => [after_noon(s.now()).asc()]
+        }
+      })
+    },
+  )
+  opening(store, [turned.part()])
+}
+
+///|
+/// The same of whoever looks after what was not done.
+async fn asking_who_looks_after_it(store : @app.Store) -> String {
+  let late_riser = @m.callers("late_riser", of=user, live=x => {
+    [(after_noon(x.now()), too_late)]
+  })
+  opening(store, [@m.unfinished_goes_to(late_riser).part()])
+}
+
+///|
+/// How it goes with these besides.
+async fn opening(store : @app.Store, more : Array[@m.Part]) -> String {
+  let trial = @trial.Trial::open(
+    [
+      @m.module_(
+        "m",
+        [user.part(), slot.part(), booking.part(), most_games.part(), ..more],
+        wires=counts_taken,
+      ),
+    ],
+    store~,
+    starts_at=start,
+    settings=[most_games.set_to(3L)],
+  ) catch {
+    error => return told_of(error)
+  }
+  trial.close()
+  "opened"
+}
+
+///|
 async test "what the database cannot be asked refuses the application, wherever it is asked" {
   let newborn = @m.condition("newborn", of=slot, s => s.newborn())
   let quick = @m.condition("quick", of=slot, s => {
@@ -590,6 +673,8 @@ async test "what the database cannot be asked refuses the application, wherever 
       ),
       ("calendar, a wait", asking(store, until=s => after_noon(s.now()))),
       ("the nearest", asking_the_nearest(store)),
+      ("one of several orders", asking_in_the_order_he_chooses(store)),
+      ("who looks after it", asking_who_looks_after_it(store)),
     ]
     inspect(
       told.map(t => "\{t.0}: \{t.1}").join("\n"),
@@ -611,6 +696,8 @@ async test "what the database cannot be asked refuses the application, wherever 
         #|calendar, an order: open my_slots: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
         #|calendar, a wait: open come: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
         #|the nearest: open near: which rows are the nearest (nearest) cannot be asked of the database yet
+        #|one of several orders: open turned: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+        #|who looks after it: open late_riser: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
       ),
     )
   }

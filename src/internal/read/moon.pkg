@@ -16,6 +16,7 @@ import {
 }
 
 import {
+  "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/trial",
   "fluxionlab/axiom/model" @m,

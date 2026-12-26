@@ -122,7 +122,9 @@ fn through_shows(
     Cell(Line, { hops: [], column, .. }) =>
       match
         query.shows.iter().find_first(s => s.name == column).map(s => s.what) {
-        Some(Id) => IdOf(Line)
+        // Of a version it can only be asked whether there is a row.
+        Some(Id | Version(None)) => IdOf(Line)
+        Some(Version(Some(path))) => Cell(Line, path)
         Some(Column(path, if_visible=false)) => Cell(Line, path)
         Some(Told(y, _)) => y
         Some(Column(_, if_visible=true)) | None =>

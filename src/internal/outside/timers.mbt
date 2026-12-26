@@ -175,12 +175,10 @@ async fn Desk::going_off(
   })
   let there : Map[@plan.RowKey, @plan.Stored?] = Map([])
   self.fetch_rows(tx, wanted, there)
-  let now = (self.clock)()
   let sights : Array[Sight?] = page.mapi((i, may) => {
     match there.get(wanted[i]) {
       Some(Some(row)) if row.cells.get(self.program.timers[may.nr].at) ==
-        Some(Int(may.at)) =>
-        Some({ desk: self, host: row, there: Map([]), now, known: Some(there), })
+        Some(Int(may.at)) => Some(self.sight(row, read=there))
       _ => None
     }
   })

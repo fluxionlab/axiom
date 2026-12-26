@@ -14,8 +14,8 @@ pub struct Zone {
 }
 
 ///|
-/// Whether there is such a zone is asked where it is used: in a rule when the application is opened, in a
-/// decision when it gets there.
+/// Whether there is such a zone is asked where it is used: when the application is opened of one that is
+/// written into a declaration, and in a decision when it gets there.
 pub fn zone(name : String) -> Zone {
   { name, }
 }

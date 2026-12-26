@@ -343,7 +343,7 @@ async test "a name that is sent as a plain value goes out, and the request does 
     assert_true(request.contains("copies"), msg=request)
     assert_false(request.contains("Barnaby"))
     guard t.sent() is [one] else { fail("one letter") }
-    assert_eq(one.content.stringify(), "{\"to\":\"Barnaby\",\"copies\":3}")
+    assert_eq(@text.json_text(one.content), "{\"to\":\"Barnaby\",\"copies\":3}")
     assert_false(all_in(t, @names.kernel_table(Request)).contains("Barnaby"))
   })
 }

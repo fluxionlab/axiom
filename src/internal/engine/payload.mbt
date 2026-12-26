@@ -64,6 +64,49 @@ async fn Work::payload_holds(
 }
 
 ///|
+/// He has said of each item that asks for it which version of the row he has looked at, and of no other
+/// item. Where he has not, nothing would be compared and nobody be told: that is refused like an item
+/// that is left out. So is what is no version, or is one of another row than he names.
+fn versions_told(
+  name : String,
+  items : Array[@plan.ItemPlan],
+  cells : @plan.Cells,
+  seen : Map[String, String],
+) -> Map[@plan.RowKey, Int32] raise @run.Stop {
+  for item, _ in seen {
+    guard items.iter().any(i => i.name == item && i.seen) else {
+      raise Broken("\{name}.\{item} asks for no version (seen=)")
+    }
+  }
+  let out : Map[@plan.RowKey, Int32] = Map([])
+  for item in items {
+    guard item.seen else { continue }
+    let wrong = (rule : String) => {
+      @run.Stop::Refused(
+        bad_value,
+        at=name,
+        about=Some({ field: "seen.\{item.name}", rule, limit: None, }),
+      )
+    }
+    guard seen.get(item.name) is Some(text) else { raise wrong("required") }
+    guard @plan.version_of(text) is Some((id, version)) else {
+      raise wrong("version")
+    }
+    guard item.ty.points_to() is Some(entity) &&
+      cells.get(item.name) is Some(Text(named)) else {
+      raise Broken("\{name}: \{item.name} does not name one row")
+    }
+    guard id == named else { raise wrong("version_of_the_row") }
+    // Two items may name one row, and he can have looked at one version of it only.
+    guard out.get({ entity, id, }).unwrap_or(version) == version else {
+      raise wrong("version")
+    }
+    out[{ entity, id, }] = version
+  }
+  out
+}
+
+///|
 /// A row that may be anybody's has to be there where it was said what the answer is if it is not. It
 /// is asked under the locks: nobody takes it away any more. Whether one is there that has to be his is
 /// told by `whose`, and in the same words as whether it is his.

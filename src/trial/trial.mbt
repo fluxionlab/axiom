@@ -397,6 +397,18 @@ pub async fn[E] Trial::row(
 }
 
 ///|
+/// The version of a row by its number: a row is born as 1, and each dispatch that changes it makes one
+/// more. An application is handed the version by a query or a dispatch; an example also has to name one
+/// that is over, or one that is not there yet.
+pub fn[E] Trial::version(
+  self : Trial,
+  id : @model.Id[E],
+  number : Int32,
+) -> @model.Version[E] {
+  @model.Version::parse("\{number}.\{id.text(self.cap)}")
+}
+
+///|
 /// What the layers of every dispatch up to now have met: what was put one after the other, what was
 /// reached already, and who went by what was while another changed it.
 pub fn Trial::layer_notes(self : Trial) -> Array[String] {

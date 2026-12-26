@@ -464,6 +464,7 @@ async fn Bench::dispatch(
     event: Some("of \{id}"),
     result: None,
     given: Map([]),
+    versions: Map([]),
     born: [],
     replayed,
     nowhere,

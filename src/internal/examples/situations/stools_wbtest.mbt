@@ -431,6 +431,10 @@ priv struct Row_ {
   /// Which turn has made it as a row of its own, whether there is one with its number or not.
   mut by : String
   mut gone : Bool
+  /// Whether its two numbers are told by what is written in the rules, whatever the rows that were there and the
+  /// payload say: it is born with it, or is given it later.
+  mut sure_n : Bool
+  mut sure_m : Bool
 }
 
 ///|
@@ -498,9 +502,74 @@ fn World::is_(self : World, c : C, r : Row_, by : Int64) -> Bool {
 }
 
 ///|
+/// Whether it is told by what is written in the rules, and by the number of the stool, which never changes.
+fn V::sure(self : V, r : Row_, on_n : Bool) -> Bool {
+  match self {
+    Lit(_) | K => true
+    OtherOf => if on_n { r.sure_m } else { r.sure_n }
+    Plus(_) => if on_n { r.sure_n } else { r.sure_m }
+    By | Most | TheSum | PlusBy => false
+  }
+}
+
+///|
+/// The same of whether the condition holds. The state may be gone by as well, and so may the number that whoever
+/// has caused it has: it stands in a column that never changes.
+fn C::sure(self : C, r : Row_) -> Bool {
+  match self {
+    All | IsP => true
+    NLess(_) | NBy => r.sure_n
+    MLess(_) => r.sure_m
+    KMost | Sum(_) | Held(_) | Counts(_) => false
+  }
+}
+
+///|
+/// The rows this one comes to, a new one among them where it makes one.
+fn World::comes_to(self : World, how : How) -> Array[Row_] {
+  match how {
+    Each(_, _, old, _) => self.rows.filter(r => !(old && r.made))
+    ByK(k, _) => self.rows.filter(r => r.k == k)
+    OrMake(k) =>
+      match self.rows.filter(r => r.k == k) {
+        [] =>
+          [
+            {
+              k,
+              n: 0L,
+              m: 0L,
+              st: "p",
+              here: "",
+              made: true,
+              by: "",
+              gone: false,
+              sure_n: true,
+              sure_m: true,
+            },
+          ]
+        found => found
+      }
+    Most_(_) | New_(_) => []
+  }
+}
+
+///|
+/// Whether it may be that this arm is done to one of them, the first arm or the other: it is not where what is
+/// written in the rules says that the condition holds, or that it does not, for each of them. `by`: the number that
+/// the one that causes it has.
+fn World::may_do(self : World, one : R, first : Bool, by : Int64) -> Bool {
+  one.how is (Most_(_) | New_(_)) ||
+  self
+  .comes_to(one.how)
+  .any(r => !one.cond.sure(r) || self.is_(one.cond, r, by) == first)
+}
+
+///|
 fn World::act(self : World, a : Act, r : Row_, by : Int64) -> Unit raise No_ {
   let n = if a.n is Some(v) { self.val(v, r, by, true) } else { r.n }
   let m = if a.m is Some(v) { self.val(v, r, by, false) } else { r.m }
+  let sure_n = if a.n is Some(v) { v.sure(r, true) } else { r.sure_n }
+  let sure_m = if a.m is Some(v) { v.sure(r, false) } else { r.sure_m }
   match a.move_ {
     // Reached already only where the same transition has brought it there.
     1 =>
@@ -533,6 +602,8 @@ fn World::act(self : World, a : Act, r : Row_, by : Int64) -> Unit raise No_ {
   }
   r.n = n
   r.m = m
+  r.sure_n = sure_n
+  r.sure_m = sure_m
 }
 
 ///|
@@ -542,11 +613,22 @@ fn World::does(
   nth : Int64,
   by : Int64,
 ) -> Unit raise No_ {
+  // Where the numbers have a say in which arm it is, or in how many rows are taken before this one, what either
+  // arm writes is told by them as well.
+  let told = one.how is Each(Some(_), _, _, _)
   let body = (r : Row_) => {
+    let sure = one.cond.sure(r) && !told
     if self.is_(one.cond, r, by) {
       self.act(one.yes, r, by)
     } else if one.other is Some(o) {
       self.act(o, r, by)
+    }
+    if !sure {
+      for a in [Some(one.yes), one.other] {
+        guard a is Some(a) && a.move_ != 3 else { continue }
+        r.sure_n = r.sure_n && a.n is None
+        r.sure_m = r.sure_m && a.m is None
+      }
     }
   }
   match one.how {
@@ -571,6 +653,8 @@ fn World::does(
         made: true,
         by: "",
         gone: false,
+        sure_n: true,
+        sure_m: true,
       })
     }
     ByK(k, must) =>
@@ -589,6 +673,8 @@ fn World::does(
           made: true,
           by: "",
           gone: false,
+          sure_n: true,
+          sure_m: true,
         })
       }
       body(self.rows.iter().find_first(r => r.k == k).unwrap())
@@ -684,6 +770,8 @@ fn all_orders(
         made: false,
         by: "",
         gone: false,
+        sure_n: false,
+        sure_m: false,
       }),
       most,
       few,
@@ -736,25 +824,14 @@ fn all_orders(
     (i, line) => {
       let one = turns[i].0
       let reads = []
-      // Whether the one arm or the other is ever done where it is only asked for the state.
-      let there = Some(after(line).rows) catch { No_ => None }
-      let some = (free : Bool) => {
-        guard one.cond is IsP && there is Some(rows) else { return true }
-        match one.how {
-          Each(_) => rows.any(r => (r.st == "p") == free)
-          ByK(k, _) => rows.any(r => r.k == k && (r.st == "p") == free)
-          OrMake(k) =>
-            match rows.iter().find_first(r => r.k == k) {
-              Some(r) => (r.st == "p") == free
-              None => free
-            }
-          Most_(_) | New_(_) => true
-        }
+      let there = Some(after(line)) catch { No_ => None }
+      let some = (first : Bool) => {
+        there.map_or(true, w => w.may_do(one, first, by[turns[i].1]))
       }
-      // One that is removed is not written, and what is done otherwise is never done where it always holds.
+      // One that is removed is not written.
       let values = (a : Act) => if a.move_ == 3 { [] } else { [a.n, a.m] }
       let all = if some(true) { values(one.yes) } else { [] }
-      if one.other is Some(a) && !(one.cond is All) && some(false) {
+      if one.other is Some(a) && some(false) {
         all.append(values(a))
       }
       for v in all {
@@ -848,6 +925,8 @@ fn World::of(
         made: !stools.any(s => s.0 == k),
         by: "",
         gone: false,
+        sure_n: false,
+        sure_m: false,
       })
     }
   }

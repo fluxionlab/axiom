@@ -26,8 +26,6 @@ pub async fn gives_now(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.B
 
 pub async fn keep_looks(&@driver.TransactionConn, @land.Tables, Array[Look]) -> Unit raise @run.Stop
 
-pub fn may_replay(@plan.Program, @plan.WhoPlan, String, Array[String]) -> Array[String]
-
 pub fn unwritten(@plan.Program, @driver.Dialect) -> Array[(String, String)]
 
 pub async fn wait(@run.Env, @land.Tables, Bells, @plan.ByPlan, @plan.WaitPlan, Map[String, @plan.Value], within~ : Int64) -> Waited raise @run.Stop

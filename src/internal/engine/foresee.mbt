@@ -789,7 +789,7 @@ fn Work::foretell_effects(
   }
   if removes is Some(effect) && self.step_of(from) is Some(step) {
     let by = (step, self.root.layer_of(from.node), eyes.event)
-    self.foretell_removal(stands, { ..from, effect, }, entity, was, by)
+    self.foretell_removal(stands, { ..from, effect, }, entity, was, by, Map([]))
   }
 }
 
@@ -893,6 +893,7 @@ fn Work::foretell_writes(
 }
 
 ///|
+/// `been`: the rows met on the way. Each goes once, however many ways lead to it.
 fn Work::foretell_removal(
   self : Work,
   stands : Gathered,
@@ -900,7 +901,12 @@ fn Work::foretell_removal(
   entity : String,
   at : At,
   by : (@plan.StepPlan, Int32, At?),
+  been : Map[@plan.RowKey, Unit],
 ) -> Unit raise @eval.Short {
+  if at is (Row(key) | Kept(key, _) | Caused(key, _)) {
+    guard !been.contains(key) else { return }
+    been[key] = ()
+  }
   self.foretell_writes(at, by.0, by.1, by.2, Map([]), [GONE])
   if self.child(from, entity, Removed) is Some(n) {
     Stand::{ event: at, was: Some(at), }.goes_to(stands, n)
@@ -912,13 +918,20 @@ fn Work::foretell_removal(
       for id in self.store.children({ entity, column, of, }) {
         let key = @plan.RowKey::{ entity, id, }
         if self.store.get(key) is Some(row) {
-          self.foretell_removal(stands, from, entity, Kept(key, row.cells), by)
+          self.foretell_removal(
+            stands,
+            from,
+            entity,
+            Kept(key, row.cells),
+            by,
+            been,
+          )
         }
       }
     }
     for one in self.coming {
       if one.entity == entity && one.cells.get(column) == Some(Text(of)) {
-        self.foretell_removal(stands, from, entity, one.at(), by)
+        self.foretell_removal(stands, from, entity, one.at(), by, been)
       }
     }
   }

@@ -537,7 +537,7 @@ fn Trying::end(self : Trying) -> Unit raise {
 
 ///|
 /// The same ones every time. To look further, take another seed and more worlds.
-let worlds : Int32 = 40
+let worlds : Int32 = 44
 
 ///|
 fn made_up_bench() -> @plan.Program {

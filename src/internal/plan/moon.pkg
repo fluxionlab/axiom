@@ -2,6 +2,7 @@
 // checks, the listing, the evaluator and the printers of SQL read this and nothing else.
 // Free of FFI: native, js and wasm-gc.
 import {
+  "moonbitlang/core/string",
   "moonbitlang/core/quickcheck",
 }
 

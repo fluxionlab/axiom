@@ -13,6 +13,10 @@ pub fn all_written(Array[ModulePlan]) -> AllWritten
 
 pub fn by_letters(String, String) -> Int32
 
+pub fn version_of(String) -> (String, Int32)?
+
+pub fn version_text(String, Int32) -> String
+
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror Astray {
@@ -24,7 +28,7 @@ pub(all) suberror Astray {
 pub(all) struct AllWritten {
   expressions : Array[WrittenPlan]
   callers : Array[WhoPlan]
-  // private fields
+  policies : Array[PolicyPlan]
 }
 
 #derive(Eq, @debug.Debug)
@@ -76,6 +80,7 @@ pub fn AskPlan::decided(Self, String) -> FromPlan?
 pub fn AskPlan::named(Self) -> Array[NamedPlan]
 pub fn AskPlan::needed(Self) -> Array[WhoPlan]
 pub fn AskPlan::placed(Self) -> Array[PlacedPlan]
+pub fn AskPlan::written(Self) -> AllWritten
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Asked {
@@ -113,11 +118,18 @@ pub(all) enum Ast {
   Newborn(Row)
   HowMany(SetPlan)
 }
+pub fn Ast::all_of(Self) -> Array[Self]
+pub fn Ast::asks_that_equals(Self, Row, Path) -> Bool
+pub fn Ast::asks_who_counts(Self) -> Bool
 pub fn[T] Ast::forces(Self, Bool, (Self, Self) -> T?, (T, T) -> T?, beside? : (BesidePlan) -> T?) -> T?
+pub fn Ast::goes_by(Self, host? : Bool) -> Array[GoneBy]
+pub fn Ast::goes_by_own(Self, Row, String) -> Bool
 pub fn Ast::highest(Self) -> Int32
+pub fn Ast::in_full(Self) -> Self
 pub fn Ast::look(Self, line~ : String, me~ : String, (Asking) -> Unit) -> Unit
 pub fn Ast::mentions(Self, Row) -> Bool
 pub fn Ast::numbered(Self) -> Self
+pub fn Ast::own_columns(Self, Row) -> Array[String]
 pub fn Ast::parts(Self) -> Array[Self]
 pub fn Ast::settled(Self, (Self) -> Lit?) -> Lit?
 pub fn Ast::ties(Self, Bool, Row) -> Bool
@@ -134,6 +146,7 @@ pub(all) struct BesidePlan {
   at : Path?
   where_ : Ast
 }
+pub fn BesidePlan::asks_who_counts(Self) -> String?
 pub fn BesidePlan::batch(Self) -> (String, String)?
 pub fn BesidePlan::its_id(Self) -> Ast?
 pub fn BesidePlan::linked(Self, Row) -> Bool
@@ -158,6 +171,13 @@ pub(all) struct ByPlan {
   claims : Array[(String, TypePlan, Value)]
   layers : Array[StandingPlan]
   until : Int64?
+}
+
+#derive(@debug.Debug)
+pub(all) struct CausedPlan {
+  step : StepPlan
+  event : String
+  ask : AskPlan?
 }
 
 #derive(Eq, @debug.Debug)
@@ -230,6 +250,8 @@ pub(all) struct EachPlan {
   with_new : Bool?
   shut : ShutPlan
 }
+pub fn EachPlan::of_each_row(Self) -> Array[Ast]
+pub fn EachPlan::of_the_row(Self) -> Array[Ast]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EffectPlan {
@@ -284,6 +306,13 @@ pub(all) struct GatePlan {
   state : String
   cond : Ast
   or_refuse : RefusalPlan
+}
+
+#derive(@debug.Debug)
+pub(all) struct GoneBy {
+  beside : BesidePlan?
+  path : Path
+  if_given : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -470,7 +499,9 @@ pub(all) enum Lit {
   Forever
   Of(TypePlan, Value)
 }
+pub fn Lit::no_json(wanted~ : String, looks~ : String) -> Self
 pub fn Lit::type_of(Self) -> TypePlan?
+pub fn Lit::why_no_json(Self) -> (String, String)?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LockPlan {
@@ -665,6 +696,7 @@ pub(all) struct Path {
   ty : TypePlan
 }
 pub fn Path::ends_in(Self) -> String
+pub fn Path::same_column(Self, Self) -> Bool
 pub fn Path::text(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -701,6 +733,7 @@ pub(all) struct PolicyPlan {
   only_by : Array[Path]
   only_to_exclude : Bool
 }
+pub fn PolicyPlan::gives(Self, Path) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ProcessPlan {
@@ -745,10 +778,10 @@ pub(all) struct Program {
   fingerprint : String
 }
 pub fn Program::ask(Self, String) -> AskPlan?
+pub fn Program::caused(Self) -> Array[CausedPlan]
 pub fn Program::caused_by(Self, RootKey, NodePlan) -> Array[StepPlan]
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
-pub fn Program::expressions(Self, (Ast) -> Unit) -> Unit
 pub fn Program::goes_along(Self, String) -> Array[String]
 pub fn Program::hidden(Self) -> Hidden
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
@@ -917,6 +950,7 @@ pub(all) struct ShowPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum ShowWhat {
   Id
+  Version(Path?)
   Column(Path, if_visible~ : Bool)
   Told(Ast, TypePlan)
 }
@@ -982,7 +1016,6 @@ pub(all) struct StepPlan {
   line : LinePlan?
 }
 pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
-pub fn StepPlan::expressions(Self, (Ast) -> Unit) -> Unit
 pub fn StepPlan::from(Self, node~ : Int32, step~ : Int32, branch~ : BranchPlan, effect~ : Int32) -> FromPlan
 
 #derive(Eq, @debug.Debug)
@@ -1148,6 +1181,7 @@ pub fn WhoPlan::counted_by_layer(Self) -> Array[(Self, Array[TermPlan])]
 pub fn WhoPlan::counts(Self, Array[(String, String)]) -> Bool?
 pub fn WhoPlan::layers(Self) -> Array[Self]
 pub fn WhoPlan::needed(Self) -> Array[Self]
+pub fn WhoPlan::own_columns(Self) -> Array[String]
 pub fn WhoPlan::same_kind(Self, Self) -> Bool
 pub fn WhoPlan::terms(Self) -> Array[TermPlan]
 

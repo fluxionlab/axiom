@@ -28,7 +28,7 @@ pub struct World {
   priv places : Array[@plan.WrittenPlan]
   /// The same all in one, as whoever runs it would have it, only that nothing of it is made sure of yet.
   priv program : @plan.Program
-  priv caused : Array[Caused]
+  priv caused : Array[@plan.CausedPlan]
 }
 
 ///|
@@ -57,7 +57,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
       }
     }
   }
-  let { expressions, callers, } = @plan.all_written(modules)
+  let { expressions, callers, policies: _, } = @plan.all_written(modules)
   let kinds : Array[@plan.WhoPlan] = []
   for w in callers {
     if !kinds.iter().any(k => k.name == w.name) {
@@ -76,7 +76,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
     items,
     places: expressions,
     program,
-    caused: caused(program),
+    caused: program.caused(),
   }
 }
 
@@ -103,8 +103,8 @@ pub let said_rules : Array[Rule] = [
 ]
 
 ///|
-/// The checks of what is done: by rules, processes and timers, and to whom.
-pub let done_rules : Array[Rule] = [..silent, ..first_few]
+/// The checks of what is done: by rules, processes and timers, and to whom; and of what queries let out.
+pub let done_rules : Array[Rule] = [..silent, ..shown, ..promised, ..first_few]
 
 ///|
 /// Every check there is.

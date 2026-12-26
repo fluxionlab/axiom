@@ -22,6 +22,23 @@ pub(all) enum Lit {
 }
 
 ///|
+/// JSON in the code that cannot be written, so that the application is not opened: what JSON has to be
+/// here, and how this one looks. What is written is always a text.
+pub fn Lit::no_json(wanted~ : String, looks~ : String) -> Lit {
+  Of(Json, Many([Text(wanted), Text(looks)]))
+}
+
+///|
+/// What `no_json` was told: what is wanted, and how this one looks.
+pub fn Lit::why_no_json(self : Lit) -> (String, String)? {
+  if self is Of(Json, Many([Text(wanted), Text(looks)])) {
+    Some((wanted, looks))
+  } else {
+    None
+  }
+}
+
+///|
 /// Which way a division that does not come out even goes.
 #derive(Eq, Debug)
 pub(all) enum Round {

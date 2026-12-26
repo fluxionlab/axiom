@@ -20,6 +20,29 @@ fn with_(columns : (@m.Columns[Plainly]) -> Unit) -> Array[@m.Module] {
 }
 
 ///|
+priv struct Worked[T] {
+  up : @m.Field[Worked[T], @m.Id[Worked[T]], @m.Link]
+  from : @m.Field[Worked[T], T, @m.Fixed]
+  a : @m.Field[Worked[T], T, @m.Derived]
+}
+
+///|
+/// An entity `X` with one column, computed from what is stored in the row above.
+fn[T] computed(as_ : @m.Type[T], stored : @m.Type[T]) -> Array[@m.Module] {
+  let name : @m.Name[Worked[T]] = @m.name("X")
+  let row : @m.Entity[Worked[T]] = @m.entity(name, c => {
+    up: c.refers("up_id", name),
+    from: c.col("from", stored),
+    a: c.derived("a", as_),
+  })
+  [
+    @m.module_("m", [row.part()], wires=w => {
+      w.compute(row.f.a, @m.lookup(row.f.up.then(row.f.from)))
+    }),
+  ]
+}
+
+///|
 fn opened(
   id : String,
   about : String,
@@ -428,6 +451,7 @@ let limits : Array[Example] = [
       )
     }),
     [
+      "C8 Middle.to: is derived, and nothing computes it: say how in the wires of a module, with compute(..), or leave it out",
       "C2 First.p: Middle.to is not as declared in its module: the type, the marks or the owner differ",
     ],
   ),
@@ -494,8 +518,11 @@ let limits : Array[Example] = [
   opened(
     "derived_text",
     "computed text: what it is computed from says it",
-    with_(c => ignore(c.derived("a", words))),
-    ["X.a text(0..9)"],
+    computed(words, @m.not_personal(words, why="w")),
+    [
+      "X.a text(0..9)", "X.from text(0..9) not personal (\"w\")", "== declared, and NOT TOLD HERE YET",
+      "X.a: how a derived column is computed (compute)",
+    ],
   ),
   // ---- reasons
   refused(
@@ -540,11 +567,22 @@ let limits : Array[Example] = [
         c.col("b", @m.list(@m.opt(@m.points_to(user_name, why="who came")))),
       )
       ignore(c.mutable("c", @m.points_to(user_name, why="for now")))
-      ignore(c.derived("d", @m.points_to(user_name, why="who came last")))
     }),
     [
       "X.a points -> User, because \"as it was\"", "X.b list of points? -> User, because \"who came\"",
-      "X.c points -> User, MUTABLE because \"for now\"", "X.d points -> User, MUTABLE because \"who came last\"",
+      "X.c points -> User, MUTABLE because \"for now\"",
+    ],
+  ),
+  opened(
+    "reference_computed",
+    "a reference with a reason, in a column that is computed",
+    computed(
+      @m.points_to(user_name, why="who came last"),
+      @m.points_to(user_name, why="as it was"),
+    ),
+    [
+      "X.a points -> User, MUTABLE because \"who came last\"", "X.from points -> User, because \"as it was\"",
+      "== declared, and NOT TOLD HERE YET", "X.a: how a derived column is computed (compute)",
     ],
   ),
   opened(

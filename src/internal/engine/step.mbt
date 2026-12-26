@@ -182,7 +182,7 @@ async fn asked(
   interaction : String,
   by : @plan.ByPlan,
   cells : @plan.Cells,
-  seen : Map[String, Int32],
+  seen : Map[String, String],
   received : String?,
   dry : @hold.Wanted?,
 ) -> @run.Outcome {
@@ -254,6 +254,7 @@ async fn asked(
     event: Some(past.event),
     result: past.result,
     given: Map([]),
+    versions: Map([]),
     born: past.born,
     replayed: true,
     nowhere: false,
@@ -268,6 +269,7 @@ async fn asked(
           event: None,
           result: None,
           given: Map([]),
+          versions: Map([]),
           born: [],
           replayed: true,
           nowhere: false,
@@ -281,6 +283,7 @@ async fn asked(
     cells,
     kept=received is Some(_),
   )
+  let looked_at = versions_told(interaction, ask.items, cells, seen)
   if same is Some(same) {
     // It is done, and nothing about that changes any more: nobody has to be waited for. That he is let in
     // and that it was done were so at one moment.
@@ -317,6 +320,7 @@ async fn asked(
       event: None,
       result: None,
       given: Map([]),
+      versions: Map([]),
       born: [],
       replayed: true,
       nowhere: false,
@@ -332,19 +336,15 @@ async fn asked(
   @read.admit(tx, env, tables, by, ask.who, now~)
   work.whose(ask, by, cells, now)
   work.rows_are_there(ask, cells)
-  for item, version in seen {
-    let ids = []
-    ids_in(One(cells), item.split(".").map(x => x.to_owned()).to_array(), ids)
-    guard ask.items.iter().find_first(i => i.name == item) is Some(plan) &&
-      plan.ty.points_to() is Some(entity) &&
-      ids is [id] else {
-      raise @run.Stop::Broken("\{interaction}: \{item} does not name one row")
-    }
-    guard work.ask(() => work.store.get({ entity, id, })) is Some(row) &&
+  for key, version in looked_at {
+    guard work.ask(() => work.store.get(key)) is Some(row) &&
       row.version == version else {
+      let item = ask.items
+        .iter()
+        .find_first(i => i.seen && cells.get(i.name) == Some(Text(key.id)))
       raise @run.Stop::Refused(
         { code: "stale_version", status: 409, },
-        at="\{interaction}.\{item}",
+        at="\{interaction}.\{item.map_or("", i => i.name)}",
         about=None,
       )
     }
@@ -371,6 +371,7 @@ async fn asked(
     payload,
     personal,
     same,
+    looked_at,
     received,
     fired: [],
     troubles: [],
@@ -529,6 +530,8 @@ priv struct Ending {
   payload : @plan.Cells
   personal : Array[@land.PersonalItem]
   same : Same?
+  /// The versions he has said he had looked at, and that were compared.
+  looked_at : Map[@plan.RowKey, Int32]
   received : String?
   fired : Array[@land.Fired]
   troubles : Array[@land.Trouble]
@@ -547,6 +550,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     event: None,
     result,
     given: Map([]),
+    versions: ending.looked_at,
     born: self.made.keys().collect(),
     replayed: false,
     nowhere: false,
@@ -572,47 +576,61 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   self.holds_what_it_writes(writes)
   let now = self.now.unwrap_or(self.received)
   tell(env, BeforeLanding)
-  ignore(
-    @land.land(
-      env,
-      run.engine.tables,
-      {
-        held: run.held,
-        event: {
-          id: self.event,
-          cause: self.root.root,
-          layers: match self.by {
-            Some(by) =>
-              by.layers.map(l => @land.Owner::{ kind: l.of, id: l.id, })
-            None => []
-          },
-          from: None,
-          received_at: self.received,
-          done_at: now,
-          payload: ending.payload,
-          received: ending.received,
-          result,
-          settings: self.settings,
-          once_key: ending.same.map(s => s.key),
-          payload_digest: ending.same.map(s => s.digest),
+  let landed = @land.land(
+    env,
+    run.engine.tables,
+    {
+      held: run.held,
+      event: {
+        id: self.event,
+        cause: self.root.root,
+        layers: match self.by {
+          Some(by) => by.layers.map(l => @land.Owner::{ kind: l.of, id: l.id, })
+          None => []
         },
-        writes,
-        births: self.births(),
-        personal: ending.personal,
-        requests,
-        concludes: ending.received.map(id => (id, @land.Conclusion::Done)),
-        erased,
-        troubles: ending.troubles,
-        fired,
+        from: None,
+        received_at: self.received,
+        done_at: now,
+        payload: ending.payload,
+        received: ending.received,
+        result,
+        settings: self.settings,
+        once_key: ending.same.map(s => s.key),
+        payload_digest: ending.same.map(s => s.digest),
       },
-      standing=self.standing(writes),
-      last=run.alone,
-    ),
+      writes,
+      births: self.births(),
+      personal: ending.personal,
+      requests,
+      concludes: ending.received.map(id => (id, @land.Conclusion::Done)),
+      erased,
+      troubles: ending.troubles,
+      fired,
+    },
+    standing=self.standing(writes),
+    last=run.alone,
   )
   tell(env, AfterLanding)
+  let versions = ending.looked_at.copy()
+  let wrote = (key : @plan.RowKey) => {
+    landed.wrote.iter().find_first(w => w.row == key).map(w => w.version)
+  }
   for write in writes {
     let key = match write {
-      Born(key, ..) | Changed(key, ..) | Removed(key, ..) => key
+      Born(key, ..) => {
+        versions[key] = wrote(key).unwrap_or(1)
+        key
+      }
+      Changed(key, ..) => {
+        if versions.contains(key) && wrote(key) is Some(version) {
+          versions[key] = version
+        }
+        key
+      }
+      Removed(key, ..) => {
+        versions.remove(key)
+        key
+      }
     }
     run.changed[key.entity] = ()
   }
@@ -627,7 +645,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
       })
     }
   }
-  { ..outcome, event: Some(self.event), }
+  { ..outcome, event: Some(self.event), versions, }
 }
 
 ///|

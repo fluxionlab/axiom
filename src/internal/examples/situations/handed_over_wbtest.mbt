@@ -96,6 +96,22 @@ async test "a row handed over by a decision, and the first rules" {
       ]
     },
   )
+  // What the decision has put there does not rule it out: another time it may be another number.
+  hands(
+    "those of which a number that may be changed is below one: the new one has one",
+    "needs an order",
+    i => {
+      [
+        @m.each(
+          stool,
+          of=e => e[i.hall],
+          within=f.hall,
+          where_=(x, _) => x[f.n].less(@m.lit(1L)),
+          (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(0L)))),
+        ),
+      ]
+    },
+  )
   hands("the rule takes the one with that key or makes it", "needs an order", i => {
     [
       @m.at(

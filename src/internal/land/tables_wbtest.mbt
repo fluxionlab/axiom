@@ -8,15 +8,7 @@ async fn on_sqlite(f : async (&@driver.DatabaseDriver) -> Unit) -> Unit {
 
 ///|
 async fn on_postgres(f : async (&@driver.DatabaseDriver) -> Unit) -> Unit {
-  @driver.with_isolated_pg_db("land", async fn(driver) {
-    // The application installs what the types of its columns need.
-    let _ = @driver.DatabaseDriver::execute(
-      driver,
-      "CREATE EXTENSION IF NOT EXISTS vector",
-      [],
-    )
-    f(driver)
-  })
+  @driver.with_isolated_pg_db("land", async fn(driver) { f(driver) })
 }
 
 ///|
@@ -433,6 +425,38 @@ async test "postgres: a schema that is named like the user does not hide the tab
     assert_eq(user[0].get_at(0), Some(Text("axiom")))
     assert_eq(said(driver, alone(thing)), [
       "the sessions have the schema axiom for their own, as it is named like the user, and the tables are in public: write the schema that is meant out in the search_path of all connections",
+    ])
+  })
+}
+
+///|
+pub struct Near {
+  at : @m.Field[Near, @m.Vector, @m.Fixed]
+}
+
+///|
+let near_by : @m.Entity[Near] = @m.entity(@m.name("Near"), c => {
+  at: c.col("at", @m.vector(2)),
+})
+
+///|
+/// Nobody has prepared the database for it.
+async test "postgres: whoever has a vector finds what it takes, or is told where that is" {
+  let near = alone(near_by)
+  on_postgres(async fn(driver) {
+    let out : Array[Array[String]] = []
+    @async.with_task_group(fn(group) {
+      for _ in 0..<4 {
+        group.spawn_bg(async fn() { out.push(said(driver, near)) })
+      }
+    })
+    assert_eq(out, [[], [], [], []])
+  })
+  on_postgres(async fn(driver) {
+    let _ = driver.execute("CREATE SCHEMA aside", [])
+    let _ = driver.execute("CREATE EXTENSION vector SCHEMA aside", [])
+    assert_eq(said(driver, near), [
+      "a vector needs the extension vector, which is in the schema aside, and that is not on the search_path of the connections: write it there, or have the extension moved",
     ])
   })
 }
