@@ -16,13 +16,12 @@ priv enum Way {
 ///|
 priv struct Bench {
   driver : &@driver.DatabaseDriver
+  env : @run.Env
   tables : @land.Tables
   program : @plan.Program
   mut now : Int64
   mut ids : Int32
   ways : Map[String, Way]
-  /// Another version has the database.
-  mut older : Bool
   /// What was done, in the order it was committed.
   did : Array[String]
 }
@@ -40,11 +39,20 @@ priv struct Hold {
   mut begins : (async () -> Unit)?
   /// Every connection is taken.
   mut busy : Bool
+  /// The database does not answer.
+  mut away : Bool
 }
 
 ///|
 fn Hold::none() -> Hold {
-  { landed: None, kept: None, asked: None, begins: None, busy: false, }
+  {
+    landed: None,
+    kept: None,
+    asked: None,
+    begins: None,
+    busy: false,
+    away: false,
+  }
 }
 
 ///|
@@ -65,8 +73,21 @@ impl @driver.DatabaseDriver for Paused with fn capabilities(self) {
 }
 
 ///|
+/// A statement that writes by itself is a transaction as any other, and can be held up where they can.
 impl @driver.DatabaseDriver for Paused with fn query(self, sql, params) {
-  self.inner.query(sql, params)
+  if !sql.has_prefix("WITH ours") {
+    return self.inner.query(sql, params)
+  }
+  let driver : &@driver.DatabaseDriver = self
+  @driver.with_transaction(@kernel.Cap::mint(), driver, tx => {
+    tx.query(sql, params)
+  }) catch {
+    err =>
+      match driver_error(err) {
+        Some(err) => raise err
+        None => raise @driver.DriverError::Unsupported("\{err}")
+      }
+  }
 }
 
 ///|
@@ -87,6 +108,9 @@ impl @driver.DatabaseDriver for Paused with fn begin_transaction(
   }
   if self.hold.busy {
     raise ConnectionBusy("a test")
+  }
+  if self.hold.away {
+    raise Unsupported("the database is away")
   }
   self.inner.begin_transaction(isolation)
 }
@@ -349,16 +373,7 @@ async fn Bench::new(
       [],
     )
   }
-  {
-    driver,
-    tables,
-    program,
-    now: 1000L,
-    ids: 0,
-    ways: Map([]),
-    older: false,
-    did: [],
-  }
+  { driver, env, tables, program, now: 1000L, ids: 0, ways: Map([]), did: [], }
 }
 
 ///|
@@ -375,8 +390,21 @@ fn rows_of(id : String) -> Array[String] {
 }
 
 ///|
+/// Another version has the database, or this one has it again.
+async fn Bench::older(self : Bench, older : Bool) -> Unit {
+  let now = if older { "another" } else { self.program.fingerprint }
+  self.run(
+    "UPDATE \"_Engine_\" SET \"fingerprint\" = '\{now}' WHERE \"current\" = 1",
+  )
+}
+
+///|
 /// One process: what it has counted is its own.
-fn Bench::process(self : Bench, hold~ : Hold = Hold::none()) -> Desk {
+fn Bench::process(
+  self : Bench,
+  hold~ : Hold = Hold::none(),
+  line? : Line,
+) -> Desk {
   let cap = @kernel.Cap::mint()
   {
     cap,
@@ -390,7 +418,7 @@ fn Bench::process(self : Bench, hold~ : Hold = Hold::none()) -> Desk {
     },
     settings: Map([]),
     digest: (_, text) => text,
-    current: _ => if self.older { raise @run.Outdated },
+    current: tx => self.tables.still_current(self.env, tx),
     dispatch: cause => self.dispatch(hold, cause),
     admit: (who, by) => {
       if who.name != by.name {
@@ -401,6 +429,7 @@ fn Bench::process(self : Bench, hold~ : Hold = Hold::none()) -> Desk {
         )
       }
     },
+    line,
   }
 }
 

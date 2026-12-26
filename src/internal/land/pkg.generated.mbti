@@ -29,8 +29,6 @@ pub let current_lock : String
 
 pub async fn draw_numbers(@hold.Held, Tables, Array[Count], Array[Int32]) -> Array[Int64] raise @run.Stop
 
-pub async fn earliest_open(&@driver.TransactionConn, Tables, until~ : Int64, but~ : Array[String]) -> Received? raise @run.Stop
-
 pub async fn erased_since(&@driver.TransactionConn, Tables, Owner, Int64) -> Bool raise @run.Stop
 
 pub async fn event_by_once(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
@@ -41,7 +39,9 @@ pub async fn fired_at(&@driver.TransactionConn, Tables, timer~ : String, row~ : 
 
 pub async fn is_erased(&@driver.TransactionConn, Tables, Owner) -> Bool raise @run.Stop
 
-pub async fn keep(&@driver.TransactionConn, Tables, Received) -> Kept raise @run.Stop
+pub async fn keep(&@driver.TransactionConn, Tables, Received, alone? : Bool) -> Kept raise @run.Stop
+
+pub fn key_told_lock(@plan.RootKey, String) -> (String, Array[@driver.SqlValue])
 
 pub async fn land(@run.Env, Tables, Landing, standing? : Map[@plan.RowKey, (Int64, String)], last? : Bool) -> Landed raise @run.Stop
 

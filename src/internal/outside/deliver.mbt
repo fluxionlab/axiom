@@ -101,38 +101,33 @@ async fn Sender::take(self : Sender) -> Array[Lease] raise @run.Stop {
     return []
   }
   let request = @names.kernel_table(Request)
-  desk.within(async fn(tx) {
-    let now = (desk.clock)()
-    let sent : Array[@driver.SqlValue] = [
-      Text(self.name),
-      Int(now + Taken),
-      Int(now),
-      Int(now),
-    ]
-    let known = []
-    for process, _ in self.handlers {
-      sent.push(Text(process))
-      known.push(desk.parameter(sent.length(), Text(0, 0)))
-    }
-    let skip = if tx.dialect() is Postgres {
-      " FOR NO KEY UPDATE SKIP LOCKED"
-    } else {
-      ""
-    }
-    let rows = tx.query(
-      "UPDATE \{request} SET \"holder\" = \{desk.parameter(1, Text(0, 0))}, \"until\" = \{desk.parameter(2, Int)}, \"fence\" = \"fence\" + 1 WHERE (\"process\", \"host_entity\", \"host_id\") IN (SELECT \"process\", \"host_entity\", \"host_id\" FROM \{request} WHERE \{@land.under_way} AND \"next_at\" <= \{desk.parameter(3, Int)} AND (\"until\" IS NULL OR \"until\" <= \{desk.parameter(4, Int)}) AND \"process\" IN (\{known.join(", ")}) ORDER BY \"next_at\" LIMIT \{AtOnce}\{skip}) RETURNING \"process\", \"host_entity\", \"host_id\", \"fence\"",
-      sent,
-    )
-    rows.map(row => {
-      guard row.get_at(0) is Some(Text(process)) &&
-        row.get_at(1) is Some(Text(entity)) &&
-        row.get_at(2) is Some(Text(id)) &&
-        row.get_at(3) is Some(Int(fence)) else {
-        raise @run.Broken("a request that is not whole")
-      }
-      Lease::{ process, host: { entity, id, }, fence, }
-    })
+  let now = (desk.clock)()
+  let given = desk.given()
+  let skip = if desk.driver.dialect() is Postgres {
+    " FOR NO KEY UPDATE SKIP LOCKED"
+  } else {
+    ""
+  }
+  let rows = desk.alone(given, ours => {
+    "UPDATE \{request} SET \"holder\" = \{given.word(self.name)}, \"until\" = \{given.whole(now + Taken)}, \"fence\" = \"fence\" + 1 WHERE (\"process\", \"host_entity\", \"host_id\") IN (SELECT \"process\", \"host_entity\", \"host_id\" FROM \{request} WHERE \{@land.under_way} AND \"next_at\" <= \{given.whole(now)} AND (\"until\" IS NULL OR \"until\" <= \{given.whole(now)}) AND \"process\" IN (\{self.known(given)}) AND \{ours} ORDER BY \"next_at\" LIMIT \{AtOnce}\{skip}) RETURNING \"process\", \"host_entity\", \"host_id\", \"fence\""
   })
+  let leases = []
+  for row in rows {
+    guard row.get_at(0) is Some(Text(process)) &&
+      row.get_at(1) is Some(Text(entity)) &&
+      row.get_at(2) is Some(Text(id)) &&
+      row.get_at(3) is Some(Int(fence)) else {
+      raise Broken("a request that is not whole")
+    }
+    leases.push(Lease::{ process, host: { entity, id, }, fence, })
+  }
+  leases
+}
+
+///|
+/// The processes there is a handler for.
+fn Sender::known(self : Sender, given : Given) -> String {
+  self.handlers.keys().map(name => given.word(name)).collect().join(", ")
 }
 
 ///|
@@ -158,13 +153,19 @@ async fn Desk::next(
   process : @plan.ProcessPlan,
 ) -> Next raise @run.Stop {
   let request = @names.kernel_table(Request)
-  self.within(async fn(tx) {
+  self.of_any_version(async fn(tx) {
     let hold = if tx.dialect() is Postgres { " FOR NO KEY UPDATE" } else { "" }
+    let given = self.given()
+    let which = self.lease_in(given, lease)
+    let ours = self.while_ours(given)
     let rows = tx.query(
-      "SELECT \"step\", \"tries\", \"first_at\", \"content\", \"shape\" FROM \{request} WHERE \{self.this_one(1)} AND \{@land.under_way}\{hold}",
-      lease.told(),
+      "\{ours} SELECT \"step\", \"tries\", \"first_at\", \"content\", \"shape\" FROM \{request} WHERE \{which} AND \{@land.under_way} AND EXISTS (SELECT 1 FROM ours)\{hold}",
+      given.values,
     )
-    guard rows is [row] else { return Nothing }
+    guard rows is [row] else {
+      (self.current)(tx)
+      return Nothing
+    }
     guard row.get_at(0) is Some(Text(step)) &&
       row.get_at(1) is Some(Int(tries)) &&
       row.get_at(3) is Some(Text(content)) &&
@@ -250,29 +251,39 @@ async fn Desk::put_back(
   until : Int64,
   fault : String?,
 ) -> Unit raise @run.Stop {
-  let _ = self.within(tx => {
-    tx.execute(
-      "UPDATE \{@names.kernel_table(Request)} SET \"holder\" = NULL, \"until\" = NULL, \"next_at\" = \{self.parameter(1, Int)}, \"fault\" = \{self.parameter(2, Text(0, 0))} WHERE \{self.this_one(3)} AND \{@land.under_way}",
-      [
-        Int(until),
-        match fault {
-          Some(s) => Text(told_in(s, 200))
-          None => Null
-        },
-        ..lease.told(),
-      ],
-    )
+  let given = self.given()
+  let _ = self.alone(given, ours => {
+    let fault = match fault {
+      Some(s) => given.word(told_in(s, 200))
+      None => "NULL"
+    }
+    "UPDATE \{@names.kernel_table(Request)} SET \"holder\" = NULL, \"until\" = NULL, \"next_at\" = \{given.whole(until)}, \"fault\" = \{fault} WHERE \{self.lease_in(given, lease)} AND \{@land.under_way} AND \{ours} RETURNING 1"
   })
+}
+
+///|
+/// This one, still in the same hand.
+fn Desk::lease_in(self : Desk, given : Given, lease : Lease) -> String {
+  ignore(self)
+  "\{given.request(lease.process, lease.host)} AND \"fence\" = \{given.whole(lease.fence)}"
+}
+
+///|
+/// The request of a row.
+fn Given::request(
+  self : Given,
+  process : String,
+  host : @plan.RowKey,
+) -> String {
+  "\"process\" = \{self.word(process)} AND \"host_entity\" = \{self.word(host.entity)} AND \"host_id\" = \{self.word(host.id)}"
 }
 
 ///|
 /// It is not taken up any more. An answer may still come.
 async fn Desk::left(self : Desk, lease : Lease) -> Unit raise @run.Stop {
-  let _ = self.within(tx => {
-    tx.execute(
-      "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'left', \"holder\" = NULL, \"until\" = NULL WHERE \{self.this_one(1)} AND \{@land.under_way}",
-      lease.told(),
-    )
+  let given = self.given()
+  let _ = self.alone(given, ours => {
+    "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'left', \"holder\" = NULL, \"until\" = NULL WHERE \{self.lease_in(given, lease)} AND \{@land.under_way} AND \{ours} RETURNING 1"
   })
 }
 
@@ -291,21 +302,15 @@ async fn Desk::accepted(
     Every(ms) => (self.clock)() + ms
     Never(_) => (self.clock)()
   }
-  let (let_go, which, told) = match lease {
-    Some(lease) =>
-      (", \"holder\" = NULL, \"until\" = NULL", self.this_one(2), lease.told())
-    None =>
-      (
-        "",
-        self.request_of(2),
-        [Text(process.name), Text(host.entity), Text(host.id)],
-      )
-  }
-  let _ = self.within(tx => {
-    tx.execute(
-      "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'accepted', \"next_at\" = \{self.parameter(1, Int)}, \"fault\" = NULL\{let_go} WHERE \{which} AND \{@land.under_way}",
-      [Int(next), ..told],
-    )
+  let given = self.given()
+  let _ = self.alone(given, ours => {
+    let next = given.whole(next)
+    let (let_go, which) = match lease {
+      Some(lease) =>
+        (", \"holder\" = NULL, \"until\" = NULL", self.lease_in(given, lease))
+      None => ("", given.request(process.name, host))
+    }
+    "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'accepted', \"next_at\" = \{next}, \"fault\" = NULL\{let_go} WHERE \{which} AND \{@land.under_way} AND \{ours} RETURNING 1"
   })
 }
 
@@ -357,7 +362,7 @@ async fn Sender::deliver(self : Sender, lease : Lease) -> Unit raise @run.Stop {
     Ok(Accepted) => return desk.accepted(process, lease.host, Some(lease))
     Ok(reply) =>
       try {
-        let _ = desk.receive(
+        let (_, new) = desk.receive_for(
           Answered(
             process=process.name,
             by={
@@ -371,7 +376,12 @@ async fn Sender::deliver(self : Sender, lease : Lease) -> Unit raise @run.Stop {
             key~,
             reply,
           ),
+          Some(lease.host),
         )
+        // With it the request was marked as answered.
+        if new {
+          return
+        }
         None
       } catch {
         _ if @async.is_being_cancelled() => raise Broken("stopped")
@@ -475,6 +485,11 @@ async fn Sender::deliver_round(
     self.owed.val = None
     raise err
   }
+  let now = (self.desk.clock)()
+  match self.next_request() {
+    Some(at) if at <= now => ()
+    next_at => return { did: 0, more: false, next_at, }
+  }
   let leases = self.take()
   for lease in leases {
     self.idle[lease.key()] = lease
@@ -511,21 +526,25 @@ async fn Sender::deliver_round(
   {
     did: did.val,
     more: leases.length() == AtOnce,
-    next_at: self.desk.next_request(),
+    next_at: self.next_request(),
   }
 }
 
 ///|
-/// When there is something to do again, as far as is known now.
-async fn Desk::next_request(self : Desk) -> Int64? raise @run.Stop {
-  let rows = self.driver.query(
-    "SELECT MIN(CASE WHEN \"until\" > \"next_at\" THEN \"until\" ELSE \"next_at\" END) FROM \{@names.kernel_table(Request)} WHERE \{@land.under_way}",
-    [],
-  ) catch {
-    err => raise self.stop(err)
+/// When there is something to do again, as far as is known now; no later than now where there is.
+async fn Sender::next_request(self : Sender) -> Int64? raise @run.Stop {
+  if self.handlers.is_empty() {
+    return None
   }
-  match rows {
-    [row] if row.get_at(0) is Some(Int(at)) => Some(at)
+  let desk = self.desk
+  let given = desk.given()
+  let rows = desk.glance(
+    "SELECT \"fingerprint\", (SELECT MIN(CASE WHEN \"until\" > \"next_at\" THEN \"until\" ELSE \"next_at\" END) FROM \{@names.kernel_table(Request)} WHERE \{@land.under_way} AND \"process\" IN (\{self.known(given)})) FROM \{@names.kernel_table(Engine)} WHERE \"current\" = 1",
+    given.values,
+  )
+  desk.ours(rows.get(0).bind(row => row.get_at(0)))
+  match rows[0].get_at(1) {
+    Some(Int(at)) => Some(at)
     _ => None
   }
 }

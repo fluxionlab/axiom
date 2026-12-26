@@ -104,7 +104,7 @@ async test "a process whose version was replaced stops by itself" {
     let other = Other::new()
     let loops = bench.loops(other, "one")
     bench.bill("n1")
-    bench.older = true
+    bench.older(true)
     let mut outdated = false
     @async.with_timeout(Never, () => loops.run(@run.Halt::new())) catch {
       @run.Stop::Outdated => outdated = true

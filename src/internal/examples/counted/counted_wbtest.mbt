@@ -199,6 +199,7 @@ async fn each_takes_the_same(
   each : (Int32) -> Array[String],
 ) -> Unit {
   let all = []
+  let all_sent = []
   for many in amounts {
     let (sent, says) = does(many)
     for one in each(many) {
@@ -206,6 +207,13 @@ async fn each_takes_the_same(
     }
     let done = dispatches(sent)
     assert_eq(done.length(), many)
+    // Whatever is done beside the dispatches is no more for each of many that come at once than for one alone.
+    all_sent.push(sent.length())
+    let alone = all_sent[0]
+    assert_true(
+      sent.length() <= many * alone,
+      msg="\{many} took \{sent.length()}, one alone \{alone}",
+    )
     all.append(done.map(one => (many, one)))
   }
   assert_false(yard.watched.watching)
@@ -228,6 +236,40 @@ async test "each timer that goes off" {
       ["\{n} have lapsed"]
     })
   })
+}
+
+///|
+async test "however many timers there are, none that goes off takes more, nor a round with nothing to do" {
+  let all : Map[String, Array[(Int32, Array[Sent])]] = Map([])
+  for timers in [1, 10] {
+    on_both(under => Yard::with_timers(under, timers), async fn(yard) {
+      let halt = @run.Halt::new()
+      let worker = yard.worker
+      let rounds : Array[(String, async () -> @run.Round raise @run.Stop)] = [
+        ("received", () => worker.received_round(halt)),
+        ("due", () => worker.due_round(halt)),
+        ("deliver", () => worker.deliver_round(halt)),
+      ]
+      for round in rounds {
+        let (name, does) = round
+        let sent = yard.watched.during(() => assert_eq(does().did, 0))
+        assert_true(
+          sent is [{ tx: 0, .. }],
+          msg="\{name}: \{sent.map(s => s.sql).join(" | ")}",
+        )
+      }
+      let (sent, says) = yard.lapses(3)
+      assert_true(says.contains("3 have lapsed"), msg=says)
+      let on = "\{yard.watched.under.dialect() is Postgres}"
+      all.get_or_init(on, () => []).push((timers, sent))
+    })
+  }
+  assert_eq(all.length(), 2)
+  for _, sent in all {
+    if told_apart(sent) is Some(why) {
+      fail(why)
+    }
+  }
 }
 
 ///|

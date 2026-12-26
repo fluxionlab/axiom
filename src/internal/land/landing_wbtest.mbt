@@ -948,12 +948,6 @@ async fn a_report_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
     Same("r2", Some(Differs)),
   )
   assert_eq(keep_one("r6", { "who": Text("Bob") }), Other("r1"))
-  let earliest = async fn(until : Int64, but : Array[String]) {
-    within(driver, tx => earliest_open(tx, tables, until~, but~)).map(r => r.id)
-  }
-  assert_eq(earliest(2L, []), None)
-  assert_eq(earliest(3L, []), Some("r1"))
-  assert_eq(earliest(3L, ["r1", "r7"]), None)
   // Done: one item has turned out to be of Ann, and what nobody owns is gone.
   assert_eq(
     outcome(

@@ -6,6 +6,8 @@ priv struct Sight {
   /// The rows referred to, by the columns that lead there.
   there : Map[String, @plan.Stored?]
   now : Int64
+  /// Rows that were read for several at once.
+  known : Map[@plan.RowKey, @plan.Stored?]?
 }
 
 ///|
@@ -112,7 +114,11 @@ async fn Sight::go(
       any = true
       self.there[by] = if from is Some(row) &&
         row.cells.get(hop.via) is Some(Text(id)) {
-        self.desk.row(tx, { entity: hop.to, id, })
+        let key : @plan.RowKey = { entity: hop.to, id, }
+        match self.known.bind(known => known.get(key)) {
+          Some(row) => row
+          None => self.desk.row(tx, key)
+        }
       } else {
         None
       }
@@ -120,6 +126,36 @@ async fn Sight::go(
     from = self.there[by]
   }
   any
+}
+
+///|
+/// The rows these expressions lead to and that are not known yet, as far as the way to them is.
+fn Sight::next_ones(
+  self : Sight,
+  value : @plan.Ast,
+  out : Array[@plan.RowKey],
+) -> Unit {
+  let along = (way : @plan.Path) => {
+    let mut from = self.host
+    for hop in way.hops {
+      guard from.cells.get(hop.via) is Some(Text(id)) else { return }
+      let key : @plan.RowKey = { entity: hop.to, id, }
+      match self.known.bind(known => known.get(key)) {
+        Some(Some(row)) => from = row
+        Some(None) => return
+        None => {
+          out.push(key)
+          return
+        }
+      }
+    }
+  }
+  for one in @eval.needed(value) {
+    along(self.desk.home(self.leads(one.1)))
+  }
+  for path in paths_of(value) {
+    along(self.desk.home(path))
+  }
 }
 
 ///|
@@ -320,7 +356,13 @@ async fn Desk::filled(
   kept : @plan.Cells,
   asked : Int64?,
 ) -> Filled {
-  let eyes : Sight = { desk: self, host, there: Map([]), now: (self.clock)(), }
+  let eyes : Sight = {
+    desk: self,
+    host,
+    there: Map([]),
+    now: (self.clock)(),
+    known: None,
+  }
   let out : Map[String, Json] = Map([])
   for one in process.sends {
     let value = match kept.get(one.name) {
@@ -413,6 +455,13 @@ fn decimal(n : Int64, after : Int32) -> String {
 }
 
 ///|
+/// Whether something of its answer belongs to somebody who can be found.
+fn Desk::has_owners(self : Desk, process : String) -> Bool {
+  self.program.process(process) is Some(plan) &&
+  plan.receipt.iter().any(i => i.owners.iter().any(o => !o.shared))
+}
+
+///|
 /// Whose the items of an answer are: that is told by the row the request was sent for. A version that
 /// was replaced cannot tell; the one that does it will.
 async fn Desk::owners(
@@ -422,8 +471,7 @@ async fn Desk::owners(
   host : @plan.RowKey,
   cells : @plan.Cells,
 ) -> Array[(@plan.ItemPlan, Array[@land.Owner])] {
-  guard self.program.process(process) is Some(plan) &&
-    plan.receipt.iter().any(i => i.owners.iter().any(o => !o.shared)) else {
+  guard self.has_owners(process) && self.program.process(process) is Some(plan) else {
     return []
   }
   (self.current)(tx) catch {
@@ -453,6 +501,7 @@ async fn Desk::owners(
         },
         there: Map([]),
         now: (self.clock)(),
+        known: None,
       }
       eyes.fetch(tx, Cell(Host, owner.path))
       let id = @eval.View::cell(eyes, Host, owner.path) catch { _ => Null }

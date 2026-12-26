@@ -570,7 +570,7 @@ async test "an older version sends nothing" {
     let other = Other::new()
     let one = bench.sender(other)
     bench.bill("n1")
-    bench.older = true
+    bench.older(true)
     let mut outdated = false
     let _ = one.once() catch {
       @run.Stop::Outdated => {

@@ -252,7 +252,7 @@ async fn Desk::try_again(
   })
   match what {
     No(why) => Refused(why)
-    Received => self.in_turn(id)
+    Received => self.in_turn(id, None)
     Told({ due: None, .. } as trouble) => self.send_again(trouble)
     Told(trouble) => self.fire_again(trouble)
     // Nobody has given it up.

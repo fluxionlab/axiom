@@ -390,7 +390,7 @@ async test "an older version lets no timer go off" {
     let one = bench.runs()
     bench.sets("b1", "lapses", 2000L)
     bench.now = 2000L
-    bench.older = true
+    bench.older(true)
     let mut outdated = false
     let _ = one.due() catch {
       @run.Stop::Outdated => {
@@ -555,17 +555,9 @@ async test "a round that goes wrong tells what it has done before" {
   on_both("part", async fn(bench) {
     bench.sets("b1", "lapses", 900L)
     bench.sets("b2", "lapses", 901L)
-    let one = bench.process()
-    let away = Ref(true)
-    let desk : Desk = {
-      ..one,
-      current: tx => {
-        (one.current)(tx)
-        if away.val && bench.did.length() == 1 {
-          raise @run.Broken("the database is away")
-        }
-      },
-    }
+    let hold = Hold::none()
+    let desk = bench.process(hold~)
+    hold.landed = Some(() => hold.away = true)
     let counts : Counts = Counts::new()
     let halt = @run.Halt::new()
     let round = desk.due_round(counts, halt)
@@ -579,7 +571,7 @@ async test "a round that goes wrong tells what it has done before" {
       err => raise err
     }
     assert_true(told)
-    away.val = false
+    hold.away = false
     assert_eq(desk.due_round(counts, halt).did, 1)
     assert_eq(bench.did, ["b1 Lapse", "b2 Lapse"])
   })

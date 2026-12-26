@@ -757,285 +757,298 @@ fn[V] room_goes(
 }
 
 ///|
-let many_ways : @m.Module = @m.module_(
-  "many_ways",
-  [
-    room.part(),
-    mark.part(),
-    guest.part(),
-    card.part(),
-    card_lapses.part(),
-    line.part(),
-    item.part(),
-    locker.part(),
-    tally.part(),
-    slip.part(),
-    stub.part(),
-    seat.part(),
-    seats.part(),
-    errand.part(),
-    runner.part(),
-    stack.part(),
-    leaf.part(),
-    clip.part(),
-    tag.part(),
-    sheet.part(),
-    label.part(),
-    docket.part(),
-    stamp.part(),
-    proof.part(),
-    token.part(),
-    says.part(),
-    turns_at_once.part(),
-    turns_by_count.part(),
-    fill.part(),
-    @m.unfinished_goes_to(@m.system).part(),
-  ],
-  wires=w => {
-    w.compute(room.f.marks, @m.count(mark, by=mark.f.room))
-    w.compute(
-      card.f.last,
-      @m.latest(line, by=line.f.card, value=x => x[line.f.body], order=x => {
-        x[line.f.at]
-      }),
-    )
-    w.compute(
-      card.f.seats,
-      @m.count(seat, by=seat.f.card, where_=x => x[seat.f.state].among([Open])),
-    )
-    w.compute(seat.f.title, @m.lookup(seat.f.card.then(card.f.title)))
-    w.compute(token.f.title, @m.lookup(token.f.tag.then(tag.f.title)))
-    w.when_asked(says, (i, _) => {
-      [
+let many_ways : @m.Module = ways_with([])
+
+///|
+/// `more`: timers there are beside the one.
+fn ways_with(more : Array[@m.Timer]) -> @m.Module {
+  @m.module_(
+    "many_ways",
+    [
+      ..more.map(t => t.part()),
+      room.part(),
+      mark.part(),
+      guest.part(),
+      card.part(),
+      card_lapses.part(),
+      line.part(),
+      item.part(),
+      locker.part(),
+      tally.part(),
+      slip.part(),
+      stub.part(),
+      seat.part(),
+      seats.part(),
+      errand.part(),
+      runner.part(),
+      stack.part(),
+      leaf.part(),
+      clip.part(),
+      tag.part(),
+      sheet.part(),
+      label.part(),
+      docket.part(),
+      stamp.part(),
+      proof.part(),
+      token.part(),
+      says.part(),
+      turns_at_once.part(),
+      turns_by_count.part(),
+      fill.part(),
+      @m.unfinished_goes_to(@m.system).part(),
+    ],
+    wires=w => {
+      w.compute(room.f.marks, @m.count(mark, by=mark.f.room))
+      w.compute(
+        card.f.last,
+        @m.latest(line, by=line.f.card, value=x => x[line.f.body], order=x => {
+          x[line.f.at]
+        }),
+      )
+      w.compute(
+        card.f.seats,
+        @m.count(seat, by=seat.f.card, where_=x => x[seat.f.state].among([Open])),
+      )
+      w.compute(seat.f.title, @m.lookup(seat.f.card.then(card.f.title)))
+      w.compute(token.f.title, @m.lookup(token.f.tag.then(tag.f.title)))
+      w.when_asked(says, (i, _) => {
+        [
+          @m.at(
+            guest,
+            e => {
+              @m.by_key(
+                [guest.f.number.matches(e[i.number])],
+                missing=@m.refuse(not_found),
+              )
+            },
+            (_, _) => @m.always(@m.skip(why="it is on record")),
+          ),
+        ]
+      })
+      w.when_asked(turns_at_once, (i, _) => {
+        [
+          @m.at(room, e => @m.by_id(e[i.room], missing=@m.refuse(not_found)), (
+            h,
+            e,
+          ) => room_goes(h, e[i.way], @m.lit(true))),
+        ]
+      })
+      w.when_asked(turns_by_count, (i, _) => {
+        [
+          @m.at(room, e => @m.by_id(e[i.room], missing=@m.refuse(not_found)), (
+            h,
+            e,
+          ) => {
+            @m.always(
+              mark_pen.births(_ => {
+                [mark.f.room.from(h.id()), mark.f.way.from(e[i.way])]
+              }),
+            )
+          }),
+        ]
+      })
+      w.on(mark.born(), [
+        @m.at(room, e => @m.by_id(e[mark.f.room]), (h, e) => {
+          room_goes(h, e[mark.f.way], h[room.f.marks].at_least(@m.lit(1L)))
+        }),
+      ])
+      for way in ways {
+        w.on(room.f.way.enters(way), [
+          @m.each(
+            item,
+            within=item.f.room,
+            of=e => e.id(),
+            where_=(x, _) => x[item.f.way].among([Idle]),
+            door=@m.still_open(why="a room is filled once"),
+            (x, _) => {
+              @m.always(
+                item_pen.apply(
+                  x.moves(item.f.way, from=[Idle], to=way, or_refuse=over),
+                ),
+              )
+            },
+          ),
+        ])
+      }
+      w.on(item.f.way.enters(Follows), [
+        @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
+          goes(card_pen, c, card.f.state, Ended)
+        }),
+      ])
+      w.on(item.f.way.enters(Keys), [
         @m.at(
-          guest,
+          locker,
           e => {
             @m.by_key(
-              [guest.f.number.matches(e[i.number])],
+              [locker.f.word.matches(e[item.f.word])],
               missing=@m.refuse(not_found),
             )
           },
-          (_, _) => @m.always(@m.skip(why="it is on record")),
+          (l, _) => goes(locker_pen, l, locker.f.state, Ended),
         ),
-      ]
-    })
-    w.when_asked(turns_at_once, (i, _) => {
-      [
-        @m.at(room, e => @m.by_id(e[i.room], missing=@m.refuse(not_found)), (
-          h,
-          e,
-        ) => room_goes(h, e[i.way], @m.lit(true))),
-      ]
-    })
-    w.when_asked(turns_by_count, (i, _) => {
-      [
-        @m.at(room, e => @m.by_id(e[i.room], missing=@m.refuse(not_found)), (
-          h,
-          e,
-        ) => {
+      ])
+      w.on(item.f.way.enters(Makes), [
+        @m.at(
+          tally,
+          e => tally_pen.or_born([tally.f.item.matches(e.id())], []),
+          (t, _) => {
+            @m.always(
+              tally_pen.apply(t.set(tally.f.n, t[tally.f.n] + @m.lit(1L))),
+            )
+          },
+        ),
+      ])
+      w.on(item.f.way.enters(Alike), [
+        @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
+          @m.always(slip_pen.births(_ => [slip.f.room.from(h.id())]))
+        }),
+      ])
+      w.on(item.f.way.enters(Apart), [
+        @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
+          @m.always(stub_pen.births(_ => [stub.f.card.from(c.id())]))
+        }),
+      ])
+      w.on(item.f.way.enters(Tells), [
+        @m.at(card, e => @m.by_id(e[item.f.card]), (c, e) => {
           @m.always(
-            mark_pen.births(_ => {
-              [mark.f.room.from(h.id()), mark.f.way.from(e[i.way])]
+            line_pen.births(_ => {
+              [
+                line.f.card.from(c.id()),
+                line.f.body.from(@m.lit("told")),
+                line.f.at.from(e.now()),
+              ]
             }),
           )
         }),
-      ]
-    })
-    w.on(mark.born(), [
-      @m.at(room, e => @m.by_id(e[mark.f.room]), (h, e) => {
-        room_goes(h, e[mark.f.way], h[room.f.marks].at_least(@m.lit(1L)))
-      }),
-    ])
-    for way in ways {
-      w.on(room.f.way.enters(way), [
+      ])
+      w.on(item.f.way.enters(Sits), [
+        @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
+          @m.always(
+            seat_pen.births(_ => {
+              [seat.f.card.from(c.id()), seat.f.state.born(Open)]
+            }),
+          )
+        }),
+      ])
+      w.on(item.f.way.enters(Sends), [
+        @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
+          @m.always(
+            errand_pen.births(_ => {
+              [errand.f.card.from(c.id()), errand.f.state.born(Asked)]
+            }),
+          )
+        }),
+      ])
+      w.on(item.f.way.enters(Erases), [
+        @m.at(guest, e => @m.by_id(e[item.f.guest]), (g, _) => {
+          goes(guest_pen, g, guest.f.state, Done)
+        }),
+      ])
+      w.on(item.f.way.enters(Drops), [
+        @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
+          @m.always(card_pen.apply(c.set(card.f.picture, @m.none())))
+        }),
+      ])
+      w.on(item.f.way.enters(Removes), [
         @m.each(
-          item,
-          within=item.f.room,
+          stack,
+          within=stack.f.item,
           of=e => e.id(),
-          where_=(x, _) => x[item.f.way].among([Idle]),
-          door=@m.still_open(why="a room is filled once"),
-          (x, _) => {
+          where_=(_, _) => @m.lit(true),
+          door=@m.still_open(why="an item has its stack from the beginning"),
+          (s, _) => @m.always(stack_pen.apply(s.remove())),
+        ),
+      ])
+      w.on(item.f.way.enters(Unsays), [
+        @m.each(
+          line,
+          within=line.f.card,
+          of=e => e[item.f.card],
+          where_=(l, _) => l[line.f.body].equals(@m.lit("then")),
+          door=@m.still_open(why="more may be said"),
+          (l, _) => @m.always(line_pen.apply(l.remove())),
+        ),
+      ])
+      w.on(item.f.way.enters(Labels), [
+        @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
+          @m.always(sheet_pen.births(_ => [sheet.f.room.from(h.id())]))
+        }),
+      ])
+      w.on(sheet.born(), [
+        @m.at(
+          label,
+          e => {
+            label_pen.or_born(
+              [
+                label.f.room.matches(e[sheet.f.room]),
+                label.f.no.matches(e[sheet.f.no]),
+              ],
+              [],
+            )
+          },
+          (l, _) => {
             @m.always(
-              item_pen.apply(
-                x.moves(item.f.way, from=[Idle], to=way, or_refuse=over),
+              label_pen.apply(
+                l.set(label.f.sheets, l[label.f.sheets] + @m.lit(1L)),
               ),
             )
           },
         ),
       ])
-    }
-    w.on(item.f.way.enters(Follows), [
-      @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-        goes(card_pen, c, card.f.state, Ended)
-      }),
-    ])
-    w.on(item.f.way.enters(Keys), [
-      @m.at(
-        locker,
-        e => {
-          @m.by_key(
-            [locker.f.word.matches(e[item.f.word])],
-            missing=@m.refuse(not_found),
-          )
-        },
-        (l, _) => goes(locker_pen, l, locker.f.state, Ended),
-      ),
-    ])
-    w.on(item.f.way.enters(Makes), [
-      @m.at(tally, e => tally_pen.or_born([tally.f.item.matches(e.id())], []), (
-        t,
-        _,
-      ) => {
-        @m.always(tally_pen.apply(t.set(tally.f.n, t[tally.f.n] + @m.lit(1L))))
-      }),
-    ])
-    w.on(item.f.way.enters(Alike), [
-      @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
-        @m.always(slip_pen.births(_ => [slip.f.room.from(h.id())]))
-      }),
-    ])
-    w.on(item.f.way.enters(Apart), [
-      @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-        @m.always(stub_pen.births(_ => [stub.f.card.from(c.id())]))
-      }),
-    ])
-    w.on(item.f.way.enters(Tells), [
-      @m.at(card, e => @m.by_id(e[item.f.card]), (c, e) => {
-        @m.always(
-          line_pen.births(_ => {
-            [
-              line.f.card.from(c.id()),
-              line.f.body.from(@m.lit("told")),
-              line.f.at.from(e.now()),
-            ]
-          }),
-        )
-      }),
-    ])
-    w.on(item.f.way.enters(Sits), [
-      @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-        @m.always(
-          seat_pen.births(_ => {
-            [seat.f.card.from(c.id()), seat.f.state.born(Open)]
-          }),
-        )
-      }),
-    ])
-    w.on(item.f.way.enters(Sends), [
-      @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-        @m.always(
-          errand_pen.births(_ => {
-            [errand.f.card.from(c.id()), errand.f.state.born(Asked)]
-          }),
-        )
-      }),
-    ])
-    w.on(item.f.way.enters(Erases), [
-      @m.at(guest, e => @m.by_id(e[item.f.guest]), (g, _) => {
-        goes(guest_pen, g, guest.f.state, Done)
-      }),
-    ])
-    w.on(item.f.way.enters(Drops), [
-      @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-        @m.always(card_pen.apply(c.set(card.f.picture, @m.none())))
-      }),
-    ])
-    w.on(item.f.way.enters(Removes), [
-      @m.each(
-        stack,
-        within=stack.f.item,
-        of=e => e.id(),
-        where_=(_, _) => @m.lit(true),
-        door=@m.still_open(why="an item has its stack from the beginning"),
-        (s, _) => @m.always(stack_pen.apply(s.remove())),
-      ),
-    ])
-    w.on(item.f.way.enters(Unsays), [
-      @m.each(
-        line,
-        within=line.f.card,
-        of=e => e[item.f.card],
-        where_=(l, _) => l[line.f.body].equals(@m.lit("then")),
-        door=@m.still_open(why="more may be said"),
-        (l, _) => @m.always(line_pen.apply(l.remove())),
-      ),
-    ])
-    w.on(item.f.way.enters(Labels), [
-      @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
-        @m.always(sheet_pen.births(_ => [sheet.f.room.from(h.id())]))
-      }),
-    ])
-    w.on(sheet.born(), [
-      @m.at(
-        label,
-        e => {
-          label_pen.or_born(
-            [
-              label.f.room.matches(e[sheet.f.room]),
-              label.f.no.matches(e[sheet.f.no]),
-            ],
-            [],
-          )
-        },
-        (l, _) => {
+      w.on(item.f.way.enters(Stamps), [
+        @m.at(room, e => @m.by_id(e[item.f.room]), (h, e) => {
           @m.always(
-            label_pen.apply(
-              l.set(label.f.sheets, l[label.f.sheets] + @m.lit(1L)),
-            ),
+            docket_pen.births(_ => {
+              [docket.f.room.from(h.id()), docket.f.at.from(e.now())]
+            }),
           )
-        },
-      ),
-    ])
-    w.on(item.f.way.enters(Stamps), [
-      @m.at(room, e => @m.by_id(e[item.f.room]), (h, e) => {
-        @m.always(
-          docket_pen.births(_ => {
-            [docket.f.room.from(h.id()), docket.f.at.from(e.now())]
-          }),
-        )
-      }),
-    ])
-    w.on(docket.born(), [
-      @m.at(room, e => @m.by_id(e[docket.f.room]), (h, e) => {
-        @m.always(
-          stamp_pen.births(_ => {
-            [stamp.f.room.from(h.id()), stamp.f.no.from(e[docket.f.no])]
-          }),
-        )
-      }),
-    ])
-    w.on(stamp.born(), [
-      @m.at(room, e => @m.by_id(e[stamp.f.room]), (h, e) => {
-        @m.always(
-          proof_pen.births(_ => {
-            [proof.f.room.from(h.id()), proof.f.no.from(e[stamp.f.no])]
-          }),
-        )
-      }),
-    ])
-    w.on(item.f.way.enters(Weighs), [
-      @m.at(room, e => @m.by_id(e[item.f.room]), (_, e) => {
-        @m.always(
-          token_pen.births(_ => {
-            [token.f.tag.from(e[item.f.tag]), token.f.state.born(Open)]
-          }),
-        )
-      }).in_turn(place=0, by=(e : @m.Event[Item, Item]) => {
-        [e[item.f.tag.then(tag.f.weight)].first_least()]
-      }),
-    ])
-    w.on(card.f.state.enters(Ended), [
-      @m.each(
-        seat,
-        within=seat.f.card,
-        of=e => e.id(),
-        where_=(s, _) => s[seat.f.state].among([Open]),
-        door=@m.closed((e, _) => e[card.f.state].among([Ended]), or_refuse=over),
-        (s, _) => goes(seat_pen, s, seat.f.state, Ended),
-      ),
-    ])
-  },
-)
+        }),
+      ])
+      w.on(docket.born(), [
+        @m.at(room, e => @m.by_id(e[docket.f.room]), (h, e) => {
+          @m.always(
+            stamp_pen.births(_ => {
+              [stamp.f.room.from(h.id()), stamp.f.no.from(e[docket.f.no])]
+            }),
+          )
+        }),
+      ])
+      w.on(stamp.born(), [
+        @m.at(room, e => @m.by_id(e[stamp.f.room]), (h, e) => {
+          @m.always(
+            proof_pen.births(_ => {
+              [proof.f.room.from(h.id()), proof.f.no.from(e[stamp.f.no])]
+            }),
+          )
+        }),
+      ])
+      w.on(item.f.way.enters(Weighs), [
+        @m.at(room, e => @m.by_id(e[item.f.room]), (_, e) => {
+          @m.always(
+            token_pen.births(_ => {
+              [token.f.tag.from(e[item.f.tag]), token.f.state.born(Open)]
+            }),
+          )
+        }).in_turn(place=0, by=(e : @m.Event[Item, Item]) => {
+          [e[item.f.tag.then(tag.f.weight)].first_least()]
+        }),
+      ])
+      w.on(card.f.state.enters(Ended), [
+        @m.each(
+          seat,
+          within=seat.f.card,
+          of=e => e.id(),
+          where_=(s, _) => s[seat.f.state].among([Open]),
+          door=@m.closed(
+            (e, _) => e[card.f.state].among([Ended]),
+            or_refuse=over,
+          ),
+          (s, _) => goes(seat_pen, s, seat.f.state, Ended),
+        ),
+      ])
+    },
+  )
+}
 
 ///|
 test "nothing is wrong with the ways that are declared" {
@@ -1296,7 +1309,29 @@ async fn Yard::lapses(self : Yard, many : Int32) -> (Array[Sent], String) {
 ///|
 /// The yard in which the rooms are.
 async fn Yard::of_ways(under : &@driver.DatabaseDriver) -> Yard {
-  Yard::open(under, many_ways, at_once(runner), digest_keys={
+  Yard::with_timers(under, 1)
+}
+
+///|
+/// The same, with so many timers.
+async fn Yard::with_timers(
+  under : &@driver.DatabaseDriver,
+  timers : Int32,
+) -> Yard {
+  let more = Array::makei(timers - 1, i => {
+    @m.timer(
+      "CardIsLate\{i}",
+      of=card,
+      at=x => x.due,
+      while_=x => x[card.f.state].among([Ended]),
+      does=[
+        @m.at(card, _ => @m.own_row(), (x, _) => {
+          goes(card_pen, x, card.f.state, Done)
+        }),
+      ],
+    )
+  })
+  Yard::open(under, ways_with(more), at_once(runner), digest_keys={
     "told": b"0123456789abcdef0123456789abcdef",
   })
 }

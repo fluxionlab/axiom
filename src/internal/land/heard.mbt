@@ -127,7 +127,11 @@ fn Tables::items(
 
 ///|
 /// `keep`. Everything told of one thing is under one key, whatever it says of it.
-async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
+async fn Writer::keep(
+  self : Writer,
+  r : Received,
+  alone~ : Bool,
+) -> Kept raise @run.Stop {
   let items = self.tables.items(r.cause)
   let personal = []
   let secrets = []
@@ -157,11 +161,9 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   }
   let (cause, name) = cause_words(r.cause)
   // One after the other: the next statement sees what whoever was here before has put down.
-  if self.tables.dialect is Postgres {
-    let _ = self.query(
-      "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ' ' || length(\{self.word(1)}) || ' ' || \{self.word(1)} || ' ' || \{self.word(2)}, 0))",
-      [Text(name), Text(their_key)],
-    )
+  if self.tables.dialect is Postgres && !alone {
+    let (lock, of) = key_told_lock(r.cause, their_key)
+    let _ = self.query("SELECT \{lock}", of)
   }
   let own = self.tables.own_items(r.cause)
   let told = self.with_their_key(name, their_key)
@@ -562,32 +564,6 @@ async fn Writer::same_content(
     }
   }
   true
-}
-
-///|
-async fn Writer::earliest_open(
-  self : Writer,
-  until : Int64,
-  but : Array[String],
-) -> Received? raise @run.Stop {
-  let sent : Array[@driver.SqlValue] = [Int(until)]
-  let mut others = ""
-  if !but.is_empty() {
-    let marks = []
-    for id in but {
-      sent.push(Text(id))
-      marks.push(self.word(sent.length()))
-    }
-    others = " AND \"id\" NOT IN (\{marks.join(", ")})"
-  }
-  let ids = self.ids(
-    "SELECT \"id\" FROM \{@names.kernel_table(Received)} WHERE \"conclusion\" IS NULL AND \"at\" <= \{self.whole(1)}\{others} ORDER BY \"at\", \"id\" LIMIT 1",
-    sent,
-  )
-  match ids {
-    [id] => self.received(id)
-    _ => None
-  }
 }
 
 ///|

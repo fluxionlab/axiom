@@ -542,19 +542,22 @@ pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,
   received : Received,
+  alone~ : Bool = false,
 ) -> Kept raise @run.Stop {
-  { tables, tx, }.keep(received)
+  { tables, tx, }.keep(received, alone~)
 }
 
 ///|
-/// The earliest that has not ended and was received no later than this, but for those named.
-pub async fn earliest_open(
-  tx : &@driver.TransactionConn,
-  tables : Tables,
-  until~ : Int64,
-  but~ : Array[String],
-) -> Received? raise @run.Stop {
-  { tables, tx, }.earliest_open(until, but)
+/// The lock under which all that is told by one key is put down one after the other, for whoever takes it on
+/// PostgreSQL in a statement that he needs anyway: he says `alone=true`. The parameters are the first two.
+pub fn key_told_lock(
+  cause : @plan.RootKey,
+  their_key : String,
+) -> (String, Array[@driver.SqlValue]) {
+  (
+    "pg_advisory_xact_lock(hashtextextended(current_schema() || ' ' || length($1::text) || ' ' || $1::text || ' ' || $2::text, 0))",
+    [Text(cause_words(cause).1), Text(their_key)],
+  )
 }
 
 ///|

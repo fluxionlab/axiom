@@ -16,6 +16,24 @@ priv struct Desk {
   dispatch : async (@run.Cause) -> @run.Outcome
   /// Raises unless he is one of them and still counts.
   admit : async (@plan.WhoPlan, @plan.ByPlan) -> Unit
+  /// Whoever works through what there is to do does one thing at a time. None for whoever only wants his
+  /// own done.
+  line : Line?
+}
+
+///|
+/// All that comes from outside is done in one order. Were several of one process at it, each would go for
+/// the same thing, the earliest, and all but one of them for nothing.
+priv struct Line {
+  turn : @async.Mutex
+  /// What somebody of this process has in hand and waits for its turn with, and what came of it where another
+  /// has done it meanwhile, as it was the earliest.
+  waiting : Map[String, Heard?]
+}
+
+///|
+fn Line::new() -> Line {
+  { turn: @async.Mutex(), waiting: Map([]), }
 }
 
 ///|
@@ -37,7 +55,23 @@ fn desk_of(engine : @engine.Engine) -> Desk {
         @read.admit(tx, env, engine.tables, by, who, now=(env.clock)())
       })
     },
+    line: None,
   }
+}
+
+///|
+/// Does it when nobody else of this process is at something.
+async fn[T] Desk::one_at_a_time(
+  self : Desk,
+  f : async () -> T raise @run.Stop,
+) -> T raise @run.Stop {
+  guard self.line is Some(line) else { return f() }
+  line.turn.acquire()
+  defer line.turn.release()
+  if @async.is_being_cancelled() {
+    raise Broken("stopped")
+  }
+  f()
 }
 
 ///|
@@ -74,6 +108,99 @@ async fn[T] Desk::of_any_version(
         }
     }
   }
+}
+
+///|
+/// Raises where the version that counts, as the database tells it, is not this one.
+fn Desk::ours(self : Desk, found : @driver.SqlValue?) -> Unit raise @run.Stop {
+  match found {
+    Some(Text(now)) => if now != self.program.fingerprint { raise Outdated }
+    _ =>
+      raise Broken(
+        "the database does not tell which version of the application it is for",
+      )
+  }
+}
+
+///|
+/// Asks without a transaction: only whether there is something to do, or for what nothing hangs on.
+async fn Desk::glance(
+  self : Desk,
+  sql : String,
+  sent : Array[@driver.SqlValue],
+) -> Array[@driver.SqlRow] raise @run.Stop {
+  self.driver.query(sql, sent) catch {
+    err => raise self.stop(err)
+  }
+}
+
+///|
+/// Writes with one statement by itself, and gives what it returns: nothing where nothing was written. As in
+/// `within`, a version that has been replaced writes nothing. It is the row of the version that is held here
+/// and not a lock beside it: whoever takes over changes that row, so either he waits for this statement, or
+/// this one sees what he has written.
+///
+/// `sql` is given the condition under which it may write.
+async fn Desk::alone(
+  self : Desk,
+  given : Given,
+  sql : (String) -> String,
+) -> Array[@driver.SqlRow] raise @run.Stop {
+  let sql = "\{self.while_ours(given)} \{sql("EXISTS (SELECT 1 FROM ours)")}"
+  for left = Attempts - 1; ; left = left - 1 {
+    let rows = self.driver.query(sql, given.values) catch {
+      err =>
+        match self.stop(err) {
+          Again(_) if left > 0 && !@async.is_being_cancelled() => continue
+          stop => raise stop
+        }
+    }
+    if rows.is_empty() {
+      self.still_ours()
+    }
+    return rows
+  }
+}
+
+///|
+/// The row of this version, held until the end, by the name `ours`: there is none where another has taken
+/// over. It has the parameter after those that are given already.
+fn Desk::while_ours(self : Desk, given : Given) -> String {
+  let hold = if self.driver.dialect() is Postgres { " FOR SHARE" } else { "" }
+  "WITH ours AS (SELECT 1 FROM \{@names.kernel_table(Engine)} WHERE \"current\" = 1 AND \"fingerprint\" = \{given.word(self.program.fingerprint)}\{hold})"
+}
+
+///|
+async fn Desk::still_ours(self : Desk) -> Unit raise @run.Stop {
+  let rows = self.glance(
+    "SELECT \"fingerprint\" FROM \{@names.kernel_table(Engine)} WHERE \"current\" = 1",
+    [],
+  )
+  self.ours(rows.get(0).bind(row => row.get_at(0)))
+}
+
+///|
+/// The values that are sent with a statement. Each is named where it stands in it, one after the other.
+priv struct Given {
+  desk : Desk
+  values : Array[@driver.SqlValue]
+}
+
+///|
+fn Desk::given(self : Desk) -> Given {
+  { desk: self, values: [], }
+}
+
+///|
+fn Given::word(self : Given, value : String) -> String {
+  self.values.push(Text(value))
+  self.desk.parameter(self.values.length(), Text(0, 0))
+}
+
+///|
+fn Given::whole(self : Given, value : Int64) -> String {
+  self.values.push(Int(value))
+  self.desk.parameter(self.values.length(), Int)
 }
 
 ///|
