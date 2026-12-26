@@ -411,7 +411,7 @@ async fn stamps_and_wipes(
         cells([
           ("card", Text("c")),
           ("says", Text("Quixotic")),
-          ("score", Int(77123L)),
+          ("score", Int(-77123L)),
         ]),
       ),
     ])
@@ -442,12 +442,13 @@ async fn stamps_and_wipes(
       ("card", card),
       ("plain", Text("in the open")),
       ("word", Text("Quixotic")),
-      ("score", Int(77123L)),
+      ("score", Int(-77123L)),
       ("given", One(cells([("to", Text("Vermilion"))]))),
     ]),
   )
   let stands = @debug.to_string(bench.table("Card").length())
-  let taken = ["Barnaby", "Quixotic", "Vermilion", "77123"]
+  // None of them can be part of an id: those are digits and the letters up to f, drawn anew each time.
+  let taken = ["Barnaby", "Quixotic", "Vermilion", "-77123"]
   let cards = bench.table("Card")
   guard cards is [one] else { fail("there are \{stands} cards") }
   hears(asks_for("Copy", [("card", Text(one.key.id))]))
