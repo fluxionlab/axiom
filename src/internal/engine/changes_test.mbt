@@ -803,7 +803,7 @@ async fn statements(
 }
 
 ///|
-async test "the record takes no statement more on PostgreSQL, and none for each row" {
+async test "as many statements for one row as for a hundred and fifty, and the record takes none more on PostgreSQL" {
   let took : Map[String, Array[Int32]] = Map([])
   for quiet in [false, true] {
     let program = if quiet {
@@ -871,6 +871,10 @@ async test "the record takes no statement more on PostgreSQL, and none for each 
       }
       took["\{on} \{quiet}"] = counts
     })
+  }
+  // Of the parts some are changed and the others only looked at, so they are held in different ways.
+  for on, counts in took {
+    @debug.assert_eq((on, counts), (on, Array::make(6, counts[0])))
   }
   // As many as without it. SQLite has no statement that writes into two tables, and takes as many more
   // for one row as for a hundred and fifty.
