@@ -374,6 +374,65 @@ async test "what is concluded is told as it was concluded" {
 }
 
 ///|
+async test "what the other side has accepted is not taken for unanswered" {
+  both_ways("accepted", async fn(bench, desk, losing, loss) {
+    let other = Other::new(replies=[Accepted])
+    let one = Sender::new(
+      desk.sends_once(),
+      "one",
+      [other.handler()],
+      longest=10_000,
+    )
+    bench.bill("n1")
+    // It is taken, and written down that it is sent; then that the other side has it.
+    losing.loses(loss, after=2)
+    assert_eq(one.once(), 1)
+    assert_true(losing.has_lost())
+    assert_eq(bench.stands("n1"), "Asking, accepted")
+    other.answers.push(Completed(receipt))
+    bench.now += 60_000L
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Held, answered")
+    assert_eq(other.sent.length(), 1)
+    assert_eq(left(desk), [])
+  })
+}
+
+///|
+async test "what is to be sent again later is put back until then" {
+  both_ways("put_back", async fn(bench, desk, losing, loss) {
+    // It says nothing the first time.
+    let other = Other::new()
+    let one = Sender::new(desk, "one", [other.handler()], longest=10_000)
+    bench.bill("n1")
+    losing.loses(loss, after=2)
+    assert_eq(one.once(), 1)
+    assert_true(losing.has_lost())
+    assert_eq(
+      bench.one_word(
+        "SELECT \"next_at\" FROM \"_Request_\" WHERE \"host_id\" = 'n1' AND \"holder\" IS NULL",
+      ),
+      "\{bench.now + 200_000L}",
+    )
+  })
+}
+
+///|
+async test "what somebody has chosen is done" {
+  both_ways("chosen", async fn(bench, desk, losing, loss) {
+    bench.ways["a 5"] = Says("too_many")
+    assert_eq(told(desk.receive(paid("a", 5L))), "too_many")
+    let id = desk.leftovers(clerk)[0].id
+    bench.ways.clear()
+    losing.loses(loss, after=0)
+    assert_eq(told(desk.try_again(clerk, id)), "done")
+    assert_true(losing.has_lost())
+    assert_eq(bench.did, ["a 5"])
+    assert_eq(left(desk), [])
+  })
+}
+
+///|
 /// Everything there is to be done once: an answer that is taken back and one that waits for it, a report, two
 /// timers, and two requests of which each may be sent once.
 async fn Bench::everything(self : Bench, desk : Desk) -> Unit {
