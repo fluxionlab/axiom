@@ -94,7 +94,8 @@ fn Dice::num(self : Dice) -> Num {
   match self.roll(6) {
     0 => AsMost
     1 => AsOne
-    _ => Nr([1L, 2L, 3L, 7L][self.roll(4)])
+    // The last two are those that the first rule makes.
+    _ => Nr([1L, 2L, 3L, 1L, 2L, 3L, 7L, 7L, 20L, 1_001L][self.roll(10)])
   }
 }
 
@@ -135,9 +136,7 @@ fn Dice::rule(self : Dice, nth : Int32, said : Int32) -> OnShelf {
   } else {
     { n, m, edit, move_, }
   }
-  // A set would make one for each of its rows, all with the same number.
-  let new_ : New_book? = if self.roll(2) == 0 &&
-    !(finds is (All_(_, _, _, _, _) | Shelf_(_, _))) {
+  let new_ : New_book? = if self.roll(5) < 2 {
     Some({
       on: if self.roll(3) == 0 {
         None
@@ -149,7 +148,11 @@ fn Dice::rule(self : Dice, nth : Int32, said : Int32) -> OnShelf {
       } else {
         Some(self.val())
       },
-      next: self.roll(3) == 0,
+      leads: match self.roll(4) {
+        0 => ToFirst
+        1 => ToHost
+        _ => Nowhere
+      },
     })
   } else {
     None
@@ -238,6 +241,57 @@ fn Dice::case(self : Dice, said : Int32) -> Case {
 }
 
 ///|
+/// The same rules, called with the same, and the numbers that rules change are others.
+fn Dice::other_numbers(self : Dice, case : Case) -> Case {
+  let small = (n : Int32) => self.roll(n).to_int64()
+  {
+    ..case,
+    books: case.books.map(b => (b.0, b.1, small(5), small(3), b.4, b.5)),
+    most: [small(6), small(6)],
+  }
+}
+
+///|
+fn Case::laid(self : Case) -> Shelves {
+  {
+    after: self.after,
+    turn: self.turn,
+    books: self.books.map(b => {
+      nr: b.0,
+      k: b.1,
+      next: b.5,
+      n: b.2,
+      m: b.3,
+      st: b.4,
+      was: b.4,
+      here: "",
+      gone: false,
+    }),
+    most: self.most.copy(),
+    by: self.by,
+    edit: self.edit,
+    few: self.few,
+    met: [],
+  }
+}
+
+///|
+/// What each rule comes upon and finds out about it, if it were the only one.
+fn Case::each_alone(self : Case, set : Bool) -> String {
+  self.ones
+  .mapi((i, one) => {
+    let w = self.laid()
+    let end = try w.does(one, i, set, false) catch {
+      Stops(why) => why
+    } noraise {
+      _ => "through"
+    }
+    "\{w.met.join(", ")}, \{end}"
+  })
+  .join("; ")
+}
+
+///|
 /// Every order that is not said against, and what comes of each.
 fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
   let out : Map[String, Unit] = Map([])
@@ -249,25 +303,7 @@ fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
         self.ones[a].place is Some(p) && self.ones[b].place is Some(q) && p < q
       },
       line => {
-        let w : Shelves = {
-          after: self.after,
-          turn: self.turn,
-          books: self.books.map(b => {
-            nr: b.0,
-            k: b.1,
-            next: b.5,
-            n: b.2,
-            m: b.3,
-            st: b.4,
-            was: b.4,
-            here: "",
-            gone: false,
-          }),
-          most: self.most.copy(),
-          by: self.by,
-          edit: self.edit,
-          few: self.few,
-        }
+        let w = self.laid()
         try {
           for i in line {
             w.does(self.ones[i], i, set, turned)
@@ -410,6 +446,33 @@ async test "whichever way a row, a set or a value is found, it is by what those 
         may_ask=any,
         show,
       )
+      // Whether two have to say who is first is told by what they may do, and not by the numbers there
+      // happen to be: with others, where each does the same to the same rows, it is no other answer.
+      if said > 0 &&
+        set == (seed % 2 == 0) &&
+        !(case.after is Some(_) && case.turn is Unsaid) {
+        let other = dice.other_numbers(case)
+        let hand = other.by_hand(set)
+        guard !hand.contains(TOO_MANY) else { continue }
+        let its = tries.on(store => other.by_engine(store, set))
+        let show = "\{seed} with other numbers \{@debug.to_string(other)}"
+        ignore(tries.compare(its, hand, said=false, may_ask=any, show))
+        if case.each_alone(set) == other.each_alone(set) {
+          let asks = got.0 == "needs an order"
+          if asks != (its.0 == "needs an order") {
+            tries.differs(
+              "\{show}\n  with the numbers of the seed \{@debug.to_string((case.books, case.most))}\n  it comes to \{got.0}, and with these to \{its.0}, though each does the same to the same rows",
+            )
+          }
+          tries.note(
+            if asks {
+              "the same is done with other numbers, needs an order"
+            } else {
+              "the same is done with other numbers, needs none"
+            },
+          )
+        }
+      }
       if case.after is Some(_) {
         let how = match case.turn {
           Unsaid => ", whenever it likes"
@@ -438,6 +501,7 @@ async test "whichever way a row, a set or a value is found, it is by what those 
     "all said: done", "all said: refused", "free: done", "free: needs an order",
     "one row or the other, all said: done", "one set or the other, all said: done",
     "made in one or the other, all said: done", "one that is taken does more, all said: done",
+    "the same is done with other numbers, needs an order", "the same is done with other numbers, needs none",
     "one that is taken does more, whenever it likes, free: done", "one that is taken does more, by what changes, all said: done",
   ])
 }

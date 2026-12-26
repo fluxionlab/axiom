@@ -27,10 +27,10 @@ fix-commit: 146ab402fdc1aa3275db8abbbd5c47e7d10752f3
 
   | 处 | 拿什么锁 | 状态 |
   |---|---|---|
-  | 他算不算数（`live`、`only`）所看的本行的列 | 不许删；写这些列的（含被它问到的合计、擦除）一律拿最强的锁 | covered：`the lock on whoever asks is missed when the plan forgets it` |
+  | 他算不算数（`live`、`only`）所看的本行的列 | 不许删；写这些列的（含被它问到的合计、擦除）一律拿最强的锁 | covered：`what is held by the applications the write side was settled with`（逐条列出锁与强弱） |
   | 个人数据的列参与资格 | 共享 | covered：同上 |
   | 代谁行事所沿的引用 | 引用从不改，走到的行拿共享锁 | 不适用于本行，走到的行 covered |
-  | 替别人问「他还算不算数」（`is_live`） | 共享，逐层 | covered：`whether somebody counts is one and the same, whoever asks` 一族 |
+  | 替别人问「他还算不算数」（`is_live`） | 共享，逐层 | covered：`whether somebody counts is the same, whoever asks: he himself, a rule, a query` |
   | 载荷点名的行是不是他的（`mine`、`fits`） | 会变的列拿共享锁 | covered：`whichever lock the plan forgets*` |
   | 载荷的 `checks`、`needs` | 共享 | covered：同上 |
   | 决策读来人自己的行 | 决策里没有来人的列，只能按编号去读，与读别的行一样，拿可以改的锁 | covered：同上 |

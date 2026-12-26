@@ -999,6 +999,10 @@ fn Guess::given(
       | Held(_)) {
       plain = false
     }
+    // It may be one row or another.
+    if x is IdOf(Host) && of.host is Some(host) && is_any(host.row.id) {
+      plain = false
+    }
   })
   guard plain else { return None }
   let at = of.host.map(h => {
