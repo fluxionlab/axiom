@@ -299,32 +299,35 @@ fn told_under(title : String, modules : Array[@m.Module]) -> Array[String] {
 ///|
 test "each code is told with when it is the answer, wherever it is written down" {
   let told = told_under("refusals", told_app())
-  debug_inspect(told, content=(
-    #|[
-    #|  "clerk_away: clerk no longer counts",
-    #|  "clerk_left: clerk has no row any more, or it leads to somebody else; also where the code is let through",
-    #|  "desk_empty: Files: what is needed of a Desk does not hold",
-    #|  "desk_gone: Files#1: the rule says so",
-    #|  "desk_not_off: Files#1: glow is not off",
-    #|  "desk_not_ready: a Desk comes into glow = on without what that takes",
-    #|  "desk_of_both: another Desk has the same a_id, b_id",
-    #|  "desk_of_one: a Desk has the same twice in a_id and b_id",
-    #|  "desk_taken: another Desk has the same n, while glow = on",
-    #|  "desk_too_little: Files#1: the rule says so",
-    #|  "desk_too_much: a Desk would be as none may be",
-    #|  "desk_twice: a Desk overlaps with another of the same n",
-    #|  "n_unfit: Files: what is given does not hold together",
-    #|  "no_desk: Files.desk: there is no such row",
-    #|  "no_desk_of_papers: Files#2: the Desk whose rows are meant is not there",
-    #|  "no_paper: Files#2: there is no Paper to do it to",
-    #|  "not_senior: is clerk, and not senior",
-    #|  "not_today: Files: its decision says so",
-    #|  "paper_too_late: Files#2: a Paper comes in where none may any more",
-    #|  "part_unfit: Files.parts: what is given does not hold together",
-    #|  "stamp_unfit: Stamp: what is given does not hold together",
-    #|  "watcher_left: watcher no longer counts",
-    #|]
-  ))
+  debug_inspect(
+    told,
+    content=(
+      #|[
+      #|  "clerk_away: clerk no longer counts",
+      #|  "clerk_left: clerk has no row any more, or it leads to somebody else; also where the code is let through",
+      #|  "desk_empty: Files: what is needed of a Desk does not hold",
+      #|  "desk_gone: Files#1: the rule says so",
+      #|  "desk_not_off: Files#1: glow is not off",
+      #|  "desk_not_ready: a Desk comes into glow = on without what that takes",
+      #|  "desk_of_both: another Desk has the same a_id, b_id",
+      #|  "desk_of_one: a Desk has the same twice in a_id and b_id",
+      #|  "desk_taken: another Desk has the same n, while glow = on",
+      #|  "desk_too_little: Files#1: the rule says so",
+      #|  "desk_too_much: a Desk would be as none may be",
+      #|  "desk_twice: a Desk overlaps with another of the same n",
+      #|  "n_unfit: Files: what is given does not hold together",
+      #|  "no_desk: Files.desk: there is no such row",
+      #|  "no_desk_of_papers: Files#2: the Desk whose rows are meant is not there",
+      #|  "no_paper: Files#2: there is no Paper to do it to",
+      #|  "not_senior: is clerk, and not senior",
+      #|  "not_today: Files: its decision says so",
+      #|  "paper_too_late: Files#2: a Paper comes in where none may any more",
+      #|  "part_unfit: Files.parts: what is given does not hold together",
+      #|  "stamp_unfit: Stamp: what is given does not hold together",
+      #|  "watcher_left: watcher no longer counts",
+      #|]
+    ),
+  )
 }
 
 ///|
@@ -390,16 +393,22 @@ test "no code that is declared is left out, however the walk goes" {
 
 ///|
 test "what is no new version and what may come later is told" {
-  debug_inspect(told_under("what is no new version", told_app()), content=(
-    #|["Files.desk: he is not told where only papers of the Desk changed since he looked at it, for the framework computes that"]
-  ))
-  debug_inspect(told_under("what may still come later", told_app()), content=(
-    #|[
-    #|  "Files#3: a Paper may come in once all is done, and nothing is done to it",
-    #|  "Files#4: a Paper may come in once all is done, and nothing is done to it, because \"they are read later\"",
-    #|  "Stamp: an answer that comes when another rule has taken the Desk on is only kept, for somebody to look at",
-    #|]
-  ))
+  debug_inspect(
+    told_under("what is no new version", told_app()),
+    content=(
+      #|["Files.desk: he is not told where only papers of the Desk changed since he looked at it, for the framework computes that"]
+    ),
+  )
+  debug_inspect(
+    told_under("what may still come later", told_app()),
+    content=(
+      #|[
+      #|  "Files#3: a Paper may come in once all is done, and nothing is done to it",
+      #|  "Files#4: a Paper may come in once all is done, and nothing is done to it, because \"they are read later\"",
+      #|  "Stamp: an answer that comes when another rule has taken the Desk on is only kept, for somebody to look at",
+      #|]
+    ),
+  )
 }
 
 ///|
