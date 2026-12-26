@@ -130,6 +130,16 @@ pub fn TypePlan::personal_apart(self : TypePlan) -> Bool {
 }
 
 ///|
+/// Of a value that may be absent altogether: no value there and no value here count as one, and what is
+/// personal in it is what there is.
+pub fn TypePlan::apart(self : TypePlan) -> TypePlan {
+  match self {
+    Personal(Opt(inner), on_record) => Opt(Personal(inner, on_record))
+    other => Opt(other)
+  }
+}
+
+///|
 /// Something secret that may be empty under the word `secret`: a rule could not empty it.
 pub fn TypePlan::secret_of_none(self : TypePlan) -> Bool {
   match self {

@@ -338,29 +338,26 @@ impl @eval.View for Eyes with fn claim(self, name) {
 
 ///|
 impl @eval.View for Eyes with fn is_live(self, who, id) {
-  let mut who = who
   let mut id = id
-  for ;; {
+  for layer in who.counted_by_layer() {
+    let (who, terms) = layer
     guard who.of is Some(entity) else {
       raise Wrong("\{who.name} has no row to ask")
     }
     let key = @plan.RowKey::{ entity: entity.name, id, }
     guard self.there(key) else { return false }
     let eyes = { ..self, me: Some((entity.name, id)), }
-    for term in who.live {
+    for term in terms {
       guard @eval.holds(term.cond, eyes) else { return false }
     }
-    guard who.layer is Some(layer) else { return true }
-    match eyes.walk(Row(key), layer.through.hops, layer.through.column) {
-      Text(next) => {
-        id = next
-        who = layer.as_
+    if who.layer is Some(below) {
+      match eyes.walk(Row(key), below.through.hops, below.through.column) {
+        Text(next) => id = next
+        _ => return false
       }
-      _ => return false
     }
-  } nobreak {
-    false
   }
+  true
 }
 
 ///|

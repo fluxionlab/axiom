@@ -17,8 +17,10 @@ pub(all) enum Asking {
 /// A column read, or the id of the row where `path` is `None`.
 #derive(Debug)
 pub(all) struct ReadPlan {
-  /// The entity of the row the reading begins at.
+  /// The entity of the row the reading begins at; empty where there is no such row.
   from : String
+  /// It begins at no row: `from` is the name of a payload, a record or a query.
+  given : Bool
   /// The references walked before `path` begins, where a condition with a name is said of the row they
   /// lead to.
   before : Array[Hop]
@@ -46,15 +48,15 @@ pub fn Ast::look(
   me~ : String,
   visit : (Asking) -> Unit,
 ) -> Unit {
-  self.look_in(Map([(Line, line)]), Map([]), me, 1, visit)
+  self.look_in(Map([(Line, Entity(line))]), Map([]), me, 1, visit)
 }
 
 ///|
-/// `rows`: of which entity each row is. `moved`: in the body of a condition with a name, the row it
+/// `rows`: what each row is. `moved`: in the body of a condition with a name, the row it
 /// is said of and the references that lead from there.
 fn Ast::look_in(
   self : Ast,
-  rows : Map[Row, String],
+  rows : Map[Row, RowOf],
   moved : Map[Row, (Row, Array[Hop])],
   me : String,
   side : Int32,
@@ -62,15 +64,23 @@ fn Ast::look_in(
 ) -> Unit {
   let column = (row : Row, path : Path?) => {
     let (at, before) = moved.get(row).unwrap_or((row, []))
-    visit(Column(Some(at), { from: rows.get(at).unwrap_or(""), before, path, }))
+    let (from, given) = match rows.get(at) {
+      Some(Entity(name)) => (name, false)
+      Some(Given(name)) => (name, true)
+      Some(Nothing) | None => ("", false)
+    }
+    visit(Column(Some(at), { from, given, before, path, }))
   }
   let sub = (x : Ast, side : Int32) => x.look_in(rows, moved, me, side, visit)
   match self {
     Cell(row, path) => column(row, Some(path))
     IdOf(row) => column(row, None)
     Mine(path) =>
-      visit(Column(None, { from: me, before: [], path: Some(path), }))
-    MineId => visit(Column(None, { from: me, before: [], path: None, }))
+      visit(
+        Column(None, { from: me, given: false, before: [], path: Some(path), }),
+      )
+    MineId =>
+      visit(Column(None, { from: me, given: false, before: [], path: None, }))
     Claim(_, _)
     | Lit(_)
     | Now
@@ -96,13 +106,19 @@ fn Ast::look_in(
       let side = if b.asked is There { side } else { 0 }
       visit(Row(b, side))
       let inside = rows.copy()
-      inside[Beside(b.number)] = b.entity
+      inside[Beside(b.number)] = Entity(b.entity)
       b.where_.look_in(inside, moved, me, side, visit)
     }
     HowMany(set) => {
       sub(set.of, 0)
       visit(Set(set))
-      set.where_.look_in(Map([(Line, set.entity)]), Map([]), me, 0, visit)
+      set.where_.look_in(
+        Map([(Line, Entity(set.entity))]),
+        Map([]),
+        me,
+        0,
+        visit,
+      )
     }
     Apply(And | Or, parts) => parts.each(p => sub(p, side))
     Apply(Not, [a]) => sub(a, -side)
