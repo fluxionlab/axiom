@@ -323,7 +323,7 @@ test "each way of walking keeps what it may meet" {
     f.owner.then(f.open).path().hops,
     f.parent.maybe_then(f.open).path().hops,
     f.parent.maybe_then_opt(f.tag).path().hops,
-    f.boss.now_then(f.open).path().hops,
+    f.boss.maybe_now_then(f.open).path().hops,
     f.owner.then(f.parent.maybe_then(f.open)).path().hops,
     f.owner.then(f.parent).present().path().hops,
     f.owner.then(f.boss).written_once().path().hops,
@@ -340,7 +340,7 @@ test "each way of walking keeps what it may meet" {
   // Where a step may lead to nobody the value may be absent, and once at most.
   assert_eq(f.owner.then(f.open).path().ty, Bool)
   assert_eq(f.parent.maybe_then(f.open).path().ty, Opt(Bool))
-  assert_eq(f.boss.now_then(f.open).path().ty, Opt(Bool))
+  assert_eq(f.boss.maybe_now_then(f.open).path().ty, Opt(Bool))
   assert_eq(f.parent.maybe_then_opt(f.tag).path().ty, f.tag.path().ty)
   assert_eq(f.parent.present().path().ty, Id("Kiosk"))
 }

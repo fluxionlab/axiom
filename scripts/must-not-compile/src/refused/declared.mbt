@@ -75,7 +75,7 @@ pub fn[V] allowed(
   ignore(h[o.shop.then(s.owner).then(user.f.name)].equals(m[user.f.name]))
   ignore(h[o.shop.then(s.open)])
   ignore(l[s.helper])
-  ignore(l[s.helper.now_then(user.f.name)])
+  ignore(l[s.helper.maybe_now_then(user.f.name)])
   ignore(l[s.parent.maybe_then(s.open)])
   ignore(l[s.parent.maybe_then_opt(s.parent)])
   ignore(l.holds(is_open))

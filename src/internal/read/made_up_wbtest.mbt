@@ -369,7 +369,7 @@ fn columns() -> Map[String, @m.See[Ware]] {
     "phone3": agent.maybe_then(user.f.phone).see(),
     "bio1": f.host.then(user.f.bio).see(),
     "bio3": agent.maybe_then(user.f.bio).see(),
-    "bio4": f.helper.now_then(user.f.bio).see(),
+    "bio4": f.helper.maybe_now_then(user.f.bio).see(),
     "live1": f.host.then(user.f.life).see(),
     "mate": f.mate.see(),
     "mate_life": f.mate.maybe_then(mate.f.life).see(),
@@ -797,7 +797,7 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
         }
       28 | 29 =>
         if use_("bio4") {
-          return r[f.helper.now_then(user.f.bio)].known(
+          return r[f.helper.maybe_now_then(user.f.bio)].known(
             p => p.unless_erased(x => x.contains(@m.lit("n")), if_erased=gone),
             if_none=none,
           )

@@ -58,8 +58,8 @@ pub struct Walked[L] {
 }
 
 ///|
-/// Reached along a reference that can change: it tells what the reference points at now. Only a
-/// read may ask it, for a rule would have to lock a row that is no longer the one.
+/// Reached along a reference that can change: it tells what the reference points at now. A read asks it as it is.
+/// A rule goes by a column that is looked up along it, which stands among those of its row where it can be seen.
 #warnings("-unused_field")
 pub struct WalkedNow {
   priv unit : Unit
@@ -70,6 +70,14 @@ pub struct WalkedNow {
 /// rows; it has no value to be read. `K` is the mark of the reference itself.
 #warnings("-unused_field")
 pub struct Present[K] {
+  priv unit : Unit
+}
+
+///|
+/// A reference that can change, taken where it is there. It tells to which row one is counted now, and nothing else:
+/// neither whose the row is nor through which rows a rule goes.
+#warnings("-unused_field")
+pub struct Pointed {
   priv unit : Unit
 }
 
@@ -179,6 +187,33 @@ pub impl Groups for Stamped
 
 ///|
 pub impl[K : Groups] Groups for Present[K]
+
+///|
+/// Tells to which row one is counted, for what is computed of many rows: whatever groups them, or where they point
+/// now.
+pub trait Belongs {}
+
+///|
+pub impl Belongs for Link
+
+///|
+pub impl Belongs for Stamped
+
+///|
+pub impl[K : Groups] Belongs for Present[K]
+
+///|
+pub impl Belongs for Pointed
+
+///|
+/// A column of a row further up, for `lookup`.
+pub trait FurtherUp {}
+
+///|
+pub impl[L] FurtherUp for Walked[L]
+
+///|
+pub impl FurtherUp for WalkedNow
 
 ///|
 /// Says as whom a row acts, for `acting`: a reference of the row itself that is always there.

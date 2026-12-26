@@ -187,7 +187,7 @@ fn known(x : @m.Personal[String]) -> String {
 let far_ways : Array[(String, async (@app.Store) -> String, String)] = {
   let f = rung.f
   let two = f.up.maybe_then(f.up.maybe_then(f.title))
-  let moved = f.next.now_then(f.next.now_then(f.title))
+  let moved = f.next.maybe_now_then(f.next.maybe_now_then(f.title))
   let is_c_or_d = "a: c, b: d, c: -, d: -"
   [
     (
@@ -199,7 +199,7 @@ let far_ways : Array[(String, async (@app.Store) -> String, String)] = {
     ("two that are moved", shows_far(moved, twice), is_c_or_d),
     (
       "a moved one, then one that is not",
-      shows_far(f.next.now_then(f.up.maybe_then(f.title)), twice),
+      shows_far(f.next.maybe_now_then(f.up.maybe_then(f.title)), twice),
       is_c_or_d,
     ),
     (
@@ -363,7 +363,7 @@ struct Hook {
 /// condition or a column in. It is taken from `f`, the rung as it is had in hand there.
 fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
   let two = f.up.maybe_then(f.up.maybe_then(f.title))
-  let moved = f.next.now_then(f.next.now_then(f.title))
+  let moved = f.next.maybe_now_then(f.next.maybe_now_then(f.title))
   let own = rung.f
   let holding = (parts : Array[@m.Part], wires : (@m.Wiring) -> Unit) => {
     let kept = @m.unfinished_only_kept(why="nobody looks").part()

@@ -33,7 +33,7 @@ fn[E, R, T, K] formula(
 
 ///|
 /// How many rows of `of` point at this one.
-pub fn[E, R, K : Groups] count(
+pub fn[E, R, K : Belongs] count(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
@@ -46,7 +46,7 @@ pub fn[E, R, K : Groups] count(
 /// largest that can be kept, be it for one row or all together, the whole dispatch ends and nothing is written. To
 /// refuse it instead, bound what comes in by the `checks` of the interaction: those of an entity are asked once
 /// everything has been added up.
-pub fn[E, R, T : Amount, K : Groups] sum(
+pub fn[E, R, T : Amount, K : Belongs] sum(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
@@ -58,7 +58,7 @@ pub fn[E, R, T : Amount, K : Groups] sum(
 ///|
 /// `value` of the row that points at this one and has the greatest `order`, the greatest id where two
 /// have the same; none where there is no row. With the same column in both it is the maximum.
-pub fn[E, R, T, O : Ordered, K : Groups] latest(
+pub fn[E, R, T, O : Ordered, K : Belongs] latest(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
@@ -71,7 +71,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] latest(
 
 ///|
 /// The same of the row with the least `order`.
-pub fn[E, R, T, O : Ordered, K : Groups] earliest(
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
@@ -85,7 +85,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] earliest(
 ///|
 /// The same as `latest` of a value that may be absent. No row and no value count as one: to tell them apart, count
 /// the rows in another column.
-pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(
+pub fn[E, R, T, O : Ordered, K : Belongs] latest_opt(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?],
@@ -98,7 +98,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(
 
 ///|
 /// The same of personal data that may be absent. `Some(Erased)` is a value that was there and is erased.
-pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(
+pub fn[E, R, T, O : Ordered, K : Belongs] latest_personal_opt(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]],
@@ -112,7 +112,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(
 ///|
 /// The same as `earliest` of a value that may be absent. No row and no value count as one: to tell them apart, count
 /// the rows in another column.
-pub fn[E, R, T, O : Ordered, K : Groups] earliest_opt(
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest_opt(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?],
@@ -125,7 +125,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] earliest_opt(
 
 ///|
 /// The same of personal data that may be absent. `Some(Erased)` is a value that was there and is erased.
-pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest_personal_opt(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]],
@@ -137,8 +137,11 @@ pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(
 }
 
 ///|
-/// The column of a row further up. It is not kept: whoever asks for it reads it there.
-pub fn[E, T, L] lookup(from : Field[E, T, Walked[L]]) -> Formula[E, T, Derived] {
+/// The column of a row further up, along references of which some may be moved: then it is that of the row they
+/// point at now. It is not kept: whoever asks for it reads it there.
+pub fn[E, T, L : FurtherUp] lookup(
+  from : Field[E, T, L],
+) -> Formula[E, T, Derived] {
   {
     formula: Lookup(from.path()),
     source: from.hops.last().map_or("", h => h.to),

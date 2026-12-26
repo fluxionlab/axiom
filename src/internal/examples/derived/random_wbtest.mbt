@@ -42,6 +42,9 @@ fn Dice::roll(self : Dice, n : Int32) -> Int32 {
 priv struct Seen {
   id : String
   depot : String
+  now : @m.Points[Depot]?
+  seen : Int64?
+  no : Int64
   qty : Int64
   price : Int64
   rank : Int64
@@ -60,6 +63,9 @@ async fn all_seen(t : @trial.Trial) -> Array[Seen] {
   .map(r => {
     id: r.id().text(cap),
     depot: r[f.depot].text(cap),
+    now: r[f.now],
+    seen: r[f.seen],
+    no: r[f.no],
     qty: r[f.qty],
     price: r[f.price],
     rank: r[f.rank],
@@ -117,9 +123,8 @@ fn worked_out(all : Array[Seen]) -> Array[String] {
 async fn not_the_same(t : @trial.Trial) -> Array[String] {
   let all = all_seen(t)
   let wrong = []
-  let f = depot.f
-  for d in t.rows(depot) {
-    let id = d.id().text(cap)
+  let depots : Array[(@m.Points[Depot], Int64)] = []
+  let same = (d : @m.Row[Depot], what : String, f : Counted, mine : Array[Seen]) => {
     let is_ = [
       "every=\{d[f.every]}",
       "many=\{d[f.many]}",
@@ -129,10 +134,34 @@ async fn not_the_same(t : @trial.Trial) -> Array[String] {
       "last_note=\{@debug.to_string(d[f.last_note])}",
       "first_note=\{@debug.to_string(d[f.first_note])}",
     ]
-    for i, one in worked_out(all.filter(p => p.depot == id)) {
+    for i, one in worked_out(mine) {
       if is_[i] != one {
-        wrong.push("depot \{d[f.no]}: is \{is_[i]}, comes to \{one}")
+        wrong.push(
+          "depot \{d[depot.f.no]}, \{what}: is \{is_[i]}, comes to \{one}",
+        )
       }
+    }
+  }
+  for d in t.rows(depot) {
+    let id = d.id().text(cap)
+    let at = d.id().pointer()
+    depots.push((at, d[depot.f.level]))
+    same(d, "its own", depot.f.own, all.filter(p => p.depot == id))
+    same(d, "here now", depot.f.at_now, all.filter(p => p.now == Some(at)))
+  }
+  let page = t
+    .app()
+    .ask(levels, by=t.door().visitor(until=start.plus(@m.days(1)), claims=[]), [])
+  assert_eq(page.rows.length(), all.length())
+  for got in page.rows {
+    let p = all.iter().find_first(p => p.no == got[levels.f.no]).unwrap()
+    let there = p.now.bind(at => {
+      depots.iter().find_first(l => l.0 == at).map(l => l.1)
+    })
+    if got[levels.f.level] != there {
+      wrong.push(
+        "parcel \{p.no}: its level is \{@debug.to_string(got[levels.f.level])}, that of its depot \{@debug.to_string(there)}",
+      )
     }
   }
   wrong
@@ -156,6 +185,41 @@ fn Tally::note(self : Tally, what : String) -> Unit {
 }
 
 ///|
+/// Where each parcel is and what level it has seen, and the level of each depot, gone through by hand.
+priv struct ByHand {
+  parcels : Map[Int64, (Int32?, Int64?)]
+  levels : Array[Int64]
+}
+
+///|
+/// The acts one after the other: first what the parcels do, and then what the depots do.
+fn ByHand::does(
+  self : ByHand,
+  acts : Array[Array[Int64]],
+  at : Array[Int32],
+) -> Unit {
+  for i, one in acts {
+    let (no, makes) = (one[1], one[3])
+    guard self.parcels.get(no) is Some((now, seen)) else { continue }
+    match whats[one[0].to_int()] {
+      Moves => self.parcels[no] = (Some(at[i]), seen)
+      Away => self.parcels[no] = (None, seen)
+      Looks => self.parcels[no] = (now, now.map(d => self.levels[d]))
+      Goes => self.parcels.remove(no)
+      Doubles => self.parcels[makes] = (None, None)
+      _ => ()
+    }
+  }
+  for i, one in acts {
+    match whats[one[0].to_int()] {
+      Comes => self.parcels[one[3]] = (None, None)
+      Lifts => self.levels[at[i]] = one[2]
+      _ => ()
+    }
+  }
+}
+
+///|
 async fn goes_through(
   modules : Array[@m.Module],
   store : @app.Store,
@@ -175,32 +239,44 @@ async fn goes_through(
       ]),
     )
   }
+  let depots = []
   for no in 0..<3 {
-    ignore(t.seed(depot, [@trial.holds(depot.f.no, no.to_int64())]))
+    depots.push(
+      t.seed(depot, [
+        @trial.holds(depot.f.no, no.to_int64()),
+        @trial.holds(depot.f.level, 0L),
+      ]),
+    )
   }
   let mut made = 0L
+  let hand : ByHand = { parcels: Map([]), levels: [0L, 0L, 0L], }
   let wrong = []
   for turn in 0..<6 {
     let acts : Array[Array[Int64]] = []
+    let at = []
     let of_whom = []
     for _ in 0..<(1 + dice.roll(8)) {
-      let what = if made < 3L { 6 } else { dice.roll(whats.length()) }
+      let what = if made < 3L {
+        Comes
+      } else {
+        whats[dice.roll(whats.length())]
+      }
       // Whoever has left does not come back, so few do.
-      let what = if what == 8 && dice.roll(3) != 0 { 6 } else { what }
+      let what = if what is Leaves && dice.roll(3) != 0 { Comes } else { what }
       let parcel = dice.roll(made.to_int() + 1).to_int64()
-      let makes = if what is (6 | 7) {
+      let makes = if what is (Comes | Doubles) {
         made += 1L
         made - 1L
       } else {
         -1L
       }
       acts.push([
-        what.to_int64(),
+        whats.search(what).unwrap().to_int64(),
         parcel,
-        dice.roll(3).to_int64(),
         dice.roll(7).to_int64(),
         makes,
       ])
+      at.push(dice.roll(3))
       of_whom.push(who[dice.roll(3)])
     }
     let end = try {
@@ -209,6 +285,7 @@ async fn goes_through(
         .app()
         .dispatch(doing, by=system, [
           doing.f.acts.to(acts),
+          doing.f.depots.to(at.map(d => depots[d])),
           doing.f.who.to(of_whom),
         ]),
       )
@@ -226,6 +303,26 @@ async fn goes_through(
     if !(end is ("done" | "made and removed")) {
       wrong.push(
         "seed \{seed} turn \{turn}: \{end}\n  \{@debug.to_string(acts)}",
+      )
+    }
+    if end == "done" {
+      hand.does(acts, at)
+    }
+    let is_ = t
+      .rows(parcel)
+      .map(p => {
+        (
+          p[parcel.f.no],
+          depots.search_by(d => p[parcel.f.now] == Some(d.pointer())),
+          p[parcel.f.seen],
+        )
+      })
+    is_.sort_by_key(p => p.0)
+    let has_to = hand.parcels.to_array().map(p => (p.0, p.1.0, p.1.1))
+    has_to.sort_by_key(p => p.0)
+    if @debug.to_string(is_) != @debug.to_string(has_to) {
+      wrong.push(
+        "seed \{seed} turn \{turn}: where they are and what they have seen is \{@debug.to_string(is_)}, by hand \{@debug.to_string(has_to)}\n  \{@debug.to_string(acts)} \{@debug.to_string(at)}",
       )
     }
     for one in not_the_same(t) {
