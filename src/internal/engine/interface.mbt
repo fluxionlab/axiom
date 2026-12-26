@@ -123,31 +123,10 @@ fn codes_missing(program : @plan.Program, codes : @code.Codes) -> Array[String] 
 }
 
 ///|
-/// Every rule there is.
+/// Every rule there is, and what is done of itself where the other side is not known to have done anything.
 fn steps_of(program : @plan.Program) -> Array[@plan.StepPlan] {
-  let out = []
-  for a in program.asks {
-    out.append(a.steps)
-  }
-  for w in program.wires {
-    out.append(w.steps)
-  }
-  for p in program.processes {
-    out.push(p.lost())
-    out.append(p.completed)
-    out.append(p.failed)
-    if p.late is Rules(completed~, failed~) {
-      out.append(completed)
-      out.append(failed)
-    }
-    if p.turned is Rules(completed~, failed~) {
-      out.append(completed)
-      out.append(failed)
-    }
-  }
-  for t in program.timers {
-    out.append(t.steps)
-  }
+  let out = program.processes.map(p => p.lost())
+  program.steps(step => out.push(step))
   out
 }
 

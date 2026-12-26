@@ -51,8 +51,8 @@ fn Index::new(program : @plan.Program) -> Index {
     }
   }
   for _, step in steps {
-    for then in thens_of(step) {
-      if then is Apply(effects) && effects.iter().any(e => e is Remove) {
+    for branch in step.branches() {
+      if branch.1 is Apply(effects) && effects.iter().any(e => e is Remove) {
         goes(step.entity)
       }
     }
@@ -98,22 +98,4 @@ fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
     Along(line~, _) | Within(line~, _) => self.node_of(line)
     Read(_) | ReadAnchor(_) | Tied(_) => None
   }
-}
-
-///|
-/// Everything a rule can do, whatever it finds.
-fn thens_of(step : @plan.StepPlan) -> Array[@plan.ThenPlan] {
-  let out = step.arms.map(a => a.then)
-  match step.host {
-    At(ByKey(key=_, _, missing~)) => out.push(missing)
-    At(ById(_, missing=Some(then))) => out.push(then)
-    At(ByMaybe(_, none~, missing~)) => {
-      out.push(none)
-      if missing is Some(then) {
-        out.push(then)
-      }
-    }
-    _ => ()
-  }
-  out
 }
