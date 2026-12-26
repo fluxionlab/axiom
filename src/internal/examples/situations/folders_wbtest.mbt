@@ -244,6 +244,53 @@ async test "what goes along with a row is told as well as the row itself" {
 }
 
 ///|
+/// The one that goes is found by its number, and leaves this number. The one pinned to it leaves its own.
+async test "a sheet found by its number goes, and one pinned to it" {
+  let f = sheet.f
+  let goes = @m.at(
+    sheet,
+    _ => @m.by_key([f.k.matches(@m.lit(1L))], missing=@m.skip(why="none")),
+    (x, _ : @m.Event[Sheet, File_]) => @m.always(@m.apply(x.remove())),
+  )
+  let looks = (i : File_, k : Int64) => {
+    @m.at(
+      sheet,
+      e => {
+        @m.by_key(
+          [f.k.matches(@m.lit(k))],
+          missing=@m.apply(
+            @m.born(sheet, _ => {
+              [
+                f.folder.from(e[i.two]),
+                f.pinned.from(@m.none()),
+                f.k.from(@m.lit(k)),
+                f.n.from(@m.lit(7L)),
+              ]
+            }),
+          ),
+        )
+      },
+      (_, _) => @m.always(@m.skip(why="there is one")),
+    )
+  }
+  let pinned : Array[(Int32, Int64, Int64, Int32?)] = [
+    (0, 1L, 1L, None),
+    (0, 2L, 1L, Some(0)),
+    (1, 3L, 1L, None),
+  ]
+  for
+    one in [
+      (1L, "needs an order"),
+      (2L, "needs an order"),
+      (3L, "3 1 | 1 0, 2 1 | 0 0"),
+    ] {
+    files("number \{one.0} is looked for", one.1, pinned, i => {
+      [goes, looks(i, one.0)]
+    })
+  }
+}
+
+///|
 async test "how far a rule reaches does not hang on what has been read already" {
   let f = drawer.f
   let marks = (

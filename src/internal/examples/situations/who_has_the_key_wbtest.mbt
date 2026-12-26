@@ -304,15 +304,29 @@ async fn pegs(
     Array[@m.Effect[Peg, Shift]],
   ],
   many : Int32,
+  by_key~ : Bool = false,
 ) -> Unit {
   let f = peg.f
   let m = @m.module_("board", [peg.part(), shift.part()], wires=w => {
     w.when_asked(shift, (i, _) => {
       let rules = Array::makei(many, nth => {
-        @m.at(peg, e => @m.by_id(e[i.peg]), (x, e) => {
-          let all = sets(x, e)[nth]
-          @m.always(@m.apply(all[0], more=all[1:].to_owned()))
-        })
+        @m.at(
+          peg,
+          e => {
+            if by_key {
+              @m.by_key(
+                [f.a.matches(@m.lit(1L)), f.b.matches(@m.lit(1L))],
+                missing=@m.skip(why="none"),
+              )
+            } else {
+              @m.by_id(e[i.peg])
+            }
+          },
+          (x, e) => {
+            let all = sets(x, e)[nth]
+            @m.always(@m.apply(all[0], more=all[1:].to_owned()))
+          },
+        )
       })
       rules.push(
         @m.at(
@@ -377,6 +391,8 @@ async test "a key of two columns, which are written together or each by another"
     [[x.set(f.a, x[f.a] + @m.lit(1L))], [x.set(f.a, x[f.a] + @m.lit(1L))]]
   }
   pegs("both add to it", ask, 3L, 1L, more, 2)
+  // Each finds it by the key it has, and what it comes to is told as little.
+  pegs("both add to the one with a key", ask, 3L, 1L, more, 2, by_key=true)
 }
 
 ///|
