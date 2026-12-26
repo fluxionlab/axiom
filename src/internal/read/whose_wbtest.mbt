@@ -43,6 +43,7 @@ fn asking(who : @plan.WhoPlan, items : Array[@plan.ItemPlan]) -> @plan.AskPlan {
     once: None,
     outcome: Done(ignoring=[]),
     appends: [],
+    ones: [],
     reads: [],
     rewrites: [],
     refuses: [],

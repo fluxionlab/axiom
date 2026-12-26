@@ -46,6 +46,7 @@ pub struct Doing {
   listed : @plan.ListedPlan
   same_row : Bool
   mut now : Array[Map[String, @plan.Lit]]
+  mut was : Array[Map[String, @plan.Lit]]
   arms : Array[Int32]
   path : Array[(Int32, @plan.BranchPlan)]
   // private fields

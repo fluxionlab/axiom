@@ -495,9 +495,7 @@ fn Guess::moved_by_its_own(
     return self.own
       .done(self.ground, Cell(row, column))
       .iter()
-      .any(d => {
-        writes(d) && (d.row != Some(turn) || turn.id.has_prefix(FOR_ALL))
-      })
+      .any(d => writes(d) && (d.row != Some(turn) || is_crowd(turn.id)))
   }
   for at, all in self.own.does {
     if at is Cell(r, c) &&
@@ -519,7 +517,7 @@ fn Guess::as_found(
   was : Map[String, Holding],
 ) -> Array[Known] {
   // One that stands for many is in no one state.
-  guard !host.row.id.has_prefix(FOR_ALL) &&
+  guard !is_crowd(host.row.id) &&
     self.facts().entity(host.row.entity) is Some(entity) else {
     return [host]
   }
@@ -819,6 +817,12 @@ let most_ways : Int32 = 32
 ///|
 /// So the name begins of a row that stands for all that one effect makes out of new ones.
 const FOR_ALL : String = "some "
+
+///|
+/// Whether the id stands for all that one effect makes out of new rows: see `May::crowded`.
+pub fn is_crowd(id : String) -> Bool {
+  id.has_prefix(FOR_ALL)
+}
 
 ///|
 /// Whether it holds, where that can be told. `row`: the one these cells are of, where it is told which.
@@ -1302,8 +1306,7 @@ fn Guess::stays_as_told(self : Guess, ast : @plan.Ast, of : Spoken) -> Bool {
         .done(self.ground, at)
         .iter()
         .any(d => {
-          self.turn is Some(turn) &&
-          (d.row != Some(turn) || turn.id.has_prefix(FOR_ALL))
+          self.turn is Some(turn) && (d.row != Some(turn) || is_crowd(turn.id))
         })
       _ => true
     }

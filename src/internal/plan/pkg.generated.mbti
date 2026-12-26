@@ -69,6 +69,7 @@ pub(all) struct AskPlan {
   once : OncePlan?
   outcome : OutcomePlan
   appends : Array[String]
+  ones : Array[String]
   reads : Array[GuardedPlan]
   rewrites : Array[RewritePlan]
   refuses : Array[RefusalPlan]

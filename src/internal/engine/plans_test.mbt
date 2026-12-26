@@ -274,6 +274,7 @@ let pay_out : @plan.AskPlan = {
   once: Some(PerCaller(["key"])),
   outcome: StateOf(entity="Payout", column="state"),
   appends: ["Payout"],
+  ones: [],
   reads: [],
   rewrites: [],
   refuses: [],

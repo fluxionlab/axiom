@@ -296,6 +296,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     once: Some(Reported(["number"], sent_as=["letter"])),
     outcome: Done(ignoring=[]),
     appends: [],
+    ones: [],
     reads: [],
     rewrites: [],
     refuses: [],

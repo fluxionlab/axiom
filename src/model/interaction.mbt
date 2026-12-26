@@ -665,6 +665,7 @@ pub fn[I, S, U] interaction(
     once: once.map(o => (o.make)(i)),
     outcome: outcome.plan,
     appends: a.appends.copy(),
+    ones: a.ones.copy(),
     reads: a.reads.copy(),
     rewrites: a.rewrites.copy(),
     refuses: a.refuses.copy(),

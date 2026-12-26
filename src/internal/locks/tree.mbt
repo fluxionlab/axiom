@@ -28,7 +28,7 @@ pub struct Doing {
   /// What the row of the node may be like when the turn of this rule comes, and before it when its layer
   /// begins: what is done before may have changed it.
   mut now : Array[Known]
-  priv mut was : Array[Known]
+  mut was : Array[Known]
   /// The places of the arms that can be done.
   arms : Array[Int32]
   /// What led to the node: each rule and which of its branches, the first one first. A row the decision

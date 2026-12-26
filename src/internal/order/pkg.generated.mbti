@@ -40,6 +40,8 @@ pub fn handed(&Ground, @plan.StepPlan, Array[(@plan.RowKey, Map[String, @plan.Va
 
 pub fn is_any(String) -> Bool
 
+pub fn is_crowd(String) -> Bool
+
 pub fn is_plain(@plan.Ast, (@plan.Path) -> Bool) -> Bool
 
 pub fn may_be_one(&Ground, Place, Place) -> Bool
