@@ -25,9 +25,10 @@ pub struct Doing {
   listed : @plan.ListedPlan
   /// The row it is about is the row of the node.
   same_row : Bool
-  /// What the row of the node may be like when the turn of this rule comes: what is done before it may
-  /// have changed it.
+  /// What the row of the node may be like when the turn of this rule comes, and before it when its layer
+  /// begins: what is done before may have changed it.
   mut now : Array[Known]
+  priv mut was : Array[Known]
   /// The places of the arms that can be done.
   arms : Array[Int32]
   /// What led to the node: each rule and which of its branches, the first one first. A row the decision
@@ -198,6 +199,7 @@ fn Tree::cause(
     listed,
     same_row: own && step.entity == self.nodes[node].plan.entity,
     now: [],
+    was: [],
     arms: [],
     path,
     sure: false,
@@ -215,7 +217,8 @@ fn Tree::cause(
 /// Tells anew which arms can be done, and goes on from those that are new. Whether there are any.
 fn Tree::look_again(self : Tree, i : Int32) -> Bool {
   let doing = self.doings[i]
-  doing.now = self.may_be(i)
+  doing.was = self.begins_as(i)
+  doing.now = self.may_be(i, doing.was)
   let mut grew = false
   for arm in self.can_be_done(i) {
     if !doing.arms.contains(arm) {
@@ -398,14 +401,13 @@ pub fn settled(ast : @plan.Ast, known : Array[(@plan.Row, Known)]) -> Bool? {
 /// The arms that can be done when its turn comes.
 fn Tree::can_be_done(self : Tree, i : Int32) -> Array[Int32] {
   let doing = self.doings[i]
-  let was = self.nodes[doing.node].ways
   let out : Array[Int32] = []
   for now in doing.now {
     let known : Array[(@plan.Row, Known)] = [(Event, now)]
     if doing.same_row {
       known.push((Host, now))
     }
-    if was is [was] {
+    if doing.was is [was] {
       known.push((Was, was))
     }
     for n, arm in doing.step().arms {
@@ -521,76 +523,24 @@ pub fn Tree::exclusive(self : Tree, a : Int32, b : Int32) -> Bool {
 }
 
 ///|
-/// Of two rules caused by the same thing, or by two things the same branch has done: `a` is done after
-/// `b` for certain. Only an order that is written down counts.
-pub fn Tree::later_than(self : Tree, a : Int32, b : Int32) -> Bool {
-  let (x, y) = (self.doings[a], self.doings[b])
-  if x.node == y.node {
-    return x.listed.list == y.listed.list &&
-      x.listed.nth > y.listed.nth &&
-      x.step().after_above
-  }
-  let (p, q) = (self.nodes[x.node].plan, self.nodes[y.node].plan)
-  self.program.wires
-  .iter()
-  .any(w => w.on.is_(p) && !w.on.is_(q) && w.after.iter().any(o => o.is_(q)))
+/// In which layer it is done, the first being 0. What the decision hands over is of the first layer too.
+fn Tree::layer(self : Tree, i : Int32) -> Int32 {
+  self.doings[i].path.length()
+}
+
+///|
+/// Of two rules of one layer: `a` is done after `b` for certain. Only an order that is written down
+/// counts.
+fn Tree::later_than(self : Tree, a : Int32, b : Int32) -> Bool {
+  self.doings[a].step().line is Some(x) &&
+  self.doings[b].step().line is Some(y) &&
+  x.place > y.place
 }
 
 ///|
 /// The rule is done for several rows, one after the other.
 fn Tree::is_batch(self : Tree, i : Int32) -> Bool {
   i < 0 || self.doings[i].step().host is Each(_)
-}
-
-///|
-/// Whether arm `arm` of `m` may be done before `n`, as far as that is told by what stands from the place
-/// `from` on in the path of `n`. `mine`: what `m` changes is the very row that has caused `n`, so the
-/// rounds of other rows do not count.
-pub fn Tree::may_precede(
-  self : Tree,
-  m : Int32,
-  arm : Int32,
-  n : Int32,
-  from : Int32,
-  mine : Bool,
-) -> Bool {
-  let p = self.doings[n].path
-  let q = self.doings[m].path
-  // A rule that had to make its row goes on with its own arms.
-  let alike = (x : @plan.BranchPlan, y : @plan.BranchPlan) => {
-    x == y || x is Newborn || y is Newborn
-  }
-  let mut d = 0
-  while d < p.length() &&
-        d < q.length() &&
-        p[d].0 == q[d].0 &&
-        alike(p[d].1, q[d].1) {
-    d += 1
-  }
-  let a = if d < q.length() { q[d].0 } else { m }
-  // The round of a row before this one is over by then, with all that it has caused.
-  let rounds = (upto : Int32) => {
-    let mut yes = false
-    for j in from..<upto {
-      yes = yes || self.is_batch(p[j].0)
-    }
-    yes && !mine
-  }
-  if d < p.length() && a == p[d].0 {
-    if d == q.length() && d == p.length() - 1 && p[d].1 is Newborn {
-      return true
-    }
-    return d >= from &&
-      ((d == q.length() && p[d].1 == Arm(arm)) || rounds(d + 1))
-  }
-  if d < from {
-    return false
-  }
-  let b = if d < p.length() { p[d].0 } else { n }
-  if a == b {
-    return self.is_batch(n) || rounds(d)
-  }
-  a < 0 || b < 0 || rounds(d) || !self.later_than(a, b)
 }
 
 ///|
@@ -616,33 +566,21 @@ pub fn Tree::repeats(self : Tree, i : Int32) -> Bool {
 }
 
 ///|
-/// The states the row that has caused `n` may be in when its turn comes, where it was in one of `from`.
-pub fn Tree::drift(
+/// The states the row that has caused `n` may have come to, where it was in one of `from`, by those
+/// rules of the layer `layer` of which `may` holds.
+fn Tree::drift(
   self : Tree,
   n : Int32,
   column : String,
   from : Array[String],
+  layer : Int32,
+  may : (Int32) -> Bool,
 ) -> Array[String] {
-  let doing = self.doings[n]
-  let entity = self.nodes[doing.node].plan.entity
+  let entity = self.nodes[self.doings[n].node].plan.entity
   guard self.moves.get((entity, column)) is Some(all) else { return from }
   let row = self.event_row(n)
-  // All rows a decision hands over are there before the first of them causes anything.
-  let level = if doing.path is [(i, _)] && i < 0 {
-    0
-  } else {
-    doing.path.length()
-  }
   let near = all.filter(x => {
-    let host = self.host_row(x.0)
-    let mine = self.doings[x.0].same_row &&
-      (
-        (host is BornOf(_) && row is BornOf(_)) ||
-        (host is OwnOne && row is OwnOne)
-      )
-    !self.apart(host, row) &&
-    !self.leaves_out(x.0, n) &&
-    self.may_precede(x.0, x.1, n, level, mine)
+    self.layer(x.0) == layer && may(x.0) && !self.apart(self.host_row(x.0), row)
   })
   let out = from.copy()
   for more = true; more; {
@@ -659,17 +597,49 @@ pub fn Tree::drift(
 }
 
 ///|
-/// All that the row that has caused it may be like when its turn comes.
-fn Tree::may_be(self : Tree, i : Int32) -> Array[Known] {
+/// All that the row that has caused it may be like when its layer begins: whoever comes later in the
+/// layer before may have changed it once more. The state it has entered is the one it has kept, or
+/// nothing would have come of it.
+fn Tree::begins_as(self : Tree, i : Int32) -> Array[Known] {
   let node = self.nodes[self.doings[i].node]
-  let entity = self.program.entity(node.plan.entity)
+  self.turned(i, node.ways, (column, s) => {
+    if node.plan.happens is Enters(column=c, ..) && c == column {
+      [s]
+    } else {
+      self.drift(i, column, [s], self.layer(i) - 1, m => {
+        node.by < 0 || !self.later_than(node.by, m)
+      })
+    }
+  })
+}
+
+///|
+/// All that it may be like when the turn of the rule comes, `was` being what it is like when the layer
+/// begins.
+fn Tree::may_be(self : Tree, i : Int32, was : Array[Known]) -> Array[Known] {
+  self.turned(i, was, (column, s) => {
+    self.drift(i, column, [s], self.layer(i), m => {
+      !self.later_than(m, i) && !self.leaves_out(m, i)
+    })
+  })
+}
+
+///|
+/// All that comes of these when each state may have become one of those that `to` tells.
+fn Tree::turned(
+  self : Tree,
+  i : Int32,
+  ways : Array[Known],
+  to : (String, String) -> Array[String],
+) -> Array[Known] {
+  let entity = self.program.entity(self.nodes[self.doings[i].node].plan.entity)
   let all : Array[Known] = []
-  for way in node.ways {
+  for way in ways {
     let mut out : Array[Known] = [Map([])]
     for column, value in way {
       let may = if value is Choice(s) &&
         entity.bind(e => e.column(column)) is Some({ how: State(_), .. }) {
-        self.drift(i, column, [s]).map(s => @plan.Lit::Choice(s))
+        to(column, s).map(s => @plan.Lit::Choice(s))
       } else {
         [value]
       }

@@ -7,7 +7,8 @@ priv enum At {
   Caused(@plan.RowKey, @plan.Cells)
   /// As it was then.
   Kept(@plan.RowKey, @plan.Cells)
-  /// Not a row: a payload, an answer, or one still to be born. The entity, the id and the cells.
+  /// Not a row: a payload, an answer, or one still to be born. The entity, the id and the cells. Of one
+  /// that is foretold, the id is the name it goes by until it has one.
   Given(String, String, @plan.Cells)
 }
 
@@ -20,6 +21,18 @@ fn At::id(self : At) -> String {
 }
 
 ///|
+/// Whether the two are one row.
+fn At::same_row(self : At, other : At) -> Bool {
+  match (self, other) {
+    (Given(a, x, cells), Given(b, y, others)) =>
+      a == b && x == y && (x != "" || cells == others)
+    (Row(a) | Caused(a, _) | Kept(a, _), Row(b) | Caused(b, _) | Kept(b, _)) =>
+      a == b
+    _ => false
+  }
+}
+
+///|
 /// Everything an expression sees at one place of the dispatch.
 priv struct Eyes {
   work : Work
@@ -28,13 +41,10 @@ priv struct Eyes {
   was : At?
   after : At?
   line : At?
-  newborn : Bool
   /// The rows as they were before the host was changed; `After` alone sees them as they are.
   frame : Map[@plan.RowKey, @plan.Stored?]?
   /// Whom `Mine` speaks of, where it is not who calls: the entity and the id.
   me : (String, String)?
-  /// Every row is counted, also those whose turn has not come.
-  whole : Bool
   /// Only to guess what will be needed: nothing hangs on it, and nobody makes sure of it.
   hint : Bool
 }
@@ -46,7 +56,6 @@ fn Work::eyes(
   event? : At,
   was? : At,
   line? : At,
-  newborn~ : Bool = false,
   hint~ : Bool = false,
 ) -> Eyes {
   {
@@ -56,10 +65,8 @@ fn Work::eyes(
     was,
     after: None,
     line,
-    newborn,
     frame: None,
     me: None,
-    whole: false,
     hint,
   }
 }
@@ -111,6 +118,9 @@ fn Eyes::stored(
 ///|
 /// Whether the row is there. That was asked, too.
 fn Eyes::there(self : Eyes, key : @plan.RowKey) -> Bool raise @eval.Short {
+  if self.hint && self.work.foretold(key) is Some(_) {
+    return true
+  }
   let row = self.stored(key)
   if !self.hint {
     self.work.look(There(key))
@@ -176,88 +186,10 @@ fn Eyes::asks(
   if self.hint {
     return value
   }
-  let value = self.so_far(key, column, value)
   let at = Place::Cell(key, column)
   self.work.look(at)
   self.work.ledger.saw(at, value~)
   value
-}
-
-///|
-/// A total without the rows of this dispatch whose turn has not come: what it would be if they came
-/// one after the other.
-fn Eyes::so_far(
-  self : Eyes,
-  key : @plan.RowKey,
-  column : String,
-  value : @plan.Value,
-) -> @plan.Value raise @eval.Short {
-  let ledger = self.work.ledger
-  guard ledger.not_yet is [_, ..] && !self.whole && !ledger.sees_all else {
-    return value
-  }
-  guard self.work.run.engine.index.derived.get((key.entity, column)) is Some(d) &&
-    !(d.formula is Lookup(_)) else {
-    return value
-  }
-  ledger.mute += 1
-  self.work.quiet += 1
-  defer {
-    ledger.mute -= 1
-    self.work.quiet -= 1
-  }
-  let bare = self.work.eyes()
-  let worth = (row : @plan.RowKey, whole : Bool) => {
-    let eyes = { ..bare, line: Some(Row(row)), whole, }
-    if !@eval.holds(d.where_, eyes) {
-      return 0L
-    }
-    match d.formula {
-      Sum(ast) => if @eval.value(ast, eyes) is Int(n) { n } else { 0L }
-      _ => 1L
-    }
-  }
-  let mut missed = false
-  let mut less = 0L
-  for row, now in self.work.store.now {
-    guard row.entity == d.source &&
-      now is Some(now) &&
-      now.cells.get(d.by) == Some(Text(key.id)) else {
-      continue
-    }
-    let full = worth(row, true)
-    if ledger.not_yet.contains(row) {
-      missed = missed ||
-        @eval.holds(d.where_, { ..bare, line: Some(Row(row)), })
-      less += full
-    } else {
-      less += full - worth(row, false)
-    }
-  }
-  if missed && ledger.turn is Some(turn) {
-    ledger.missed["\{turn.label()} asks \{d.entity}.\{d.column}, which already counts every \{d.source} made in the same dispatch"] = ()
-  }
-  match (d.formula, value) {
-    (Count | Sum(_), Int(n)) => Int(n - less)
-    (Latest(..) | Earliest(..), _) if missed => {
-      guard self.work.program().entity(d.entity) is Some(entity) &&
-        entity.column(column) is Some({ ty, .. }) else {
-        return value
-      }
-      let rows : Array[(String, &@eval.View)] = []
-      for id in self.work.store.in_line(d, key.id) {
-        let row : @plan.RowKey = { entity: d.source, id, }
-        if !ledger.not_yet.contains(row) {
-          rows.push((id, { ..bare, line: Some(At::Row(row)), }))
-        }
-      }
-      match @derive.pick(d, ty~, rows) {
-        Some((value, _)) => value
-        None => Null
-      }
-    }
-    _ => value
-  }
 }
 
 ///|
@@ -270,7 +202,7 @@ fn Eyes::walk(
   let mut at = from
   for hop in hops {
     match self.read(at, hop.via) {
-      Text(id) => at = Row({ entity: hop.to, id, })
+      Text(id) => at = self.row({ entity: hop.to, id, })
       Null => return Null
       Gone => return Gone
       _ => raise Wrong("\{hop.via} is not a reference")
@@ -290,11 +222,20 @@ fn Eyes::as_it_was(self : Eyes, key : @plan.RowKey) -> At? {
 }
 
 ///|
+/// The row with this id. Where it is only guessed what will be needed, it may be one that is foretold.
+fn Eyes::row(self : Eyes, key : @plan.RowKey) -> At {
+  if self.hint && self.work.foretold(key) is Some(one) {
+    return one.at()
+  }
+  Row(key)
+}
+
+///|
 /// The row this layer of the caller has, or of whoever is asked about.
 fn Eyes::mine_at(self : Eyes, entity : String) -> At raise @eval.Short {
   if self.me is Some((kind, id)) && kind == entity {
     let key = @plan.RowKey::{ entity, id, }
-    return self.as_it_was(key).unwrap_or(Row(key))
+    return self.as_it_was(key).unwrap_or_else(() => self.row(key))
   }
   guard self.work.by is Some(by) &&
     by.layers.iter().find_first(l => l.of == entity) is Some(layer) else {
@@ -368,7 +309,7 @@ impl @eval.View for Eyes with fn is_live(self, who, id) {
       guard @eval.holds(term.cond, eyes) else { return false }
     }
     if who.layer is Some(below) {
-      match eyes.walk(Row(key), below.through.hops, below.through.column) {
+      match eyes.walk(eyes.row(key), below.through.hops, below.through.column) {
         Text(next) => id = next
         _ => return false
       }
@@ -421,15 +362,27 @@ impl @eval.View for Eyes with fn answer(self, name) {
 }
 
 ///|
-impl @eval.View for Eyes with fn newborn(self, _) {
-  self.newborn
+impl @eval.View for Eyes with fn newborn(self, row) {
+  let at = match row {
+    Host => self.host
+    After => self.after
+    Line => self.line
+    Event | Was => self.event
+    Beside(_) => None
+  }
+  match at {
+    Some(Row(key) | Kept(key, _) | Caused(key, _)) =>
+      self.work.made.contains(key)
+    // One that is only foretold; a payload is no row.
+    Some(Given(_, _, _)) => self.hint
+    None => raise Wrong("there is no such row here")
+  }
 }
 
 ///|
 impl @eval.View for Eyes with fn how_many(self, set) {
   guard @eval.value(set.of, self) is Text(of) else { return 0L }
   let mut n = 0L
-  let had = []
   // Whoever would make one of them count holds the row they point at, and that is held.
   self.work.quiet += 1
   defer {
@@ -444,21 +397,7 @@ impl @eval.View for Eyes with fn how_many(self, set) {
     let line = At::Row({ entity: set.entity, id, })
     if @eval.holds(set.where_, { ..self, line: Some(line), }) {
       n += 1L
-      had.push(@plan.RowKey::{ entity: set.entity, id, })
     }
-  }
-  let ledger = self.work.ledger
-  if !self.hint && ledger.mute == 0 && ledger.turn is Some(turn) {
-    ledger.sweeps.push({
-      turn,
-      entity: set.entity,
-      within: set.within,
-      anchor: of,
-      where_: set.where_,
-      with_new: Some(true),
-      at: ledger.tick(),
-      had: had.filter(row => self.work.made.contains(row)),
-    })
   }
   n
 }

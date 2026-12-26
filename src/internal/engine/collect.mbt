@@ -1,6 +1,6 @@
 ///|
-/// The ids a line of the plan comes to, for these rows of its node. What cannot be told is an error;
-/// whoever only guesses passes over it.
+/// The ids a line of the plan comes to, for these rows of its node; where one is only foretold, its
+/// name. What cannot be told is an error; whoever only guesses passes over it.
 fn Work::reach(
   self : Work,
   line : Int32,
@@ -9,6 +9,10 @@ fn Work::reach(
 ) -> Array[String] raise @eval.Short {
   let lock = self.root.rows[line]
   let out : Array[String] = []
+  let cells_of = (node : Int32, stand : Stand, cells, eyes) => {
+    let unsure = self.unsure_at(node, stand)
+    self.cells_told(lock.entity, cells, eyes, unsure, guess=true)
+  }
   // One that fails does not keep the others from being found, and from being read.
   let each = (f : (Stand, Eyes) -> Unit raise @eval.Short) => {
     let mut bad : @eval.Short? = None
@@ -35,29 +39,40 @@ fn Work::reach(
         )
       }
     Cause => out.push(self.start.id())
-    Told(node=_, ast) =>
-      each((_, eyes) => ids_in(@eval.value(ast, eyes), [], out))
-    Keyed(node=_, key~, cells) =>
-      each((_, eyes) => {
-        out.append(
-          self.store.with_key(
-            lock.entity,
-            key,
-            self.cells(lock.entity, cells, eyes),
-          ),
-        )
+    Told(node~, ast) =>
+      each((stand, eyes) => {
+        let unsure = self.unsure_at(node, stand)
+        for id in unsure.tell(ast, eyes, x => @eval.value(x, eyes)).values {
+          ids_in(id, [], out)
+        }
+      })
+    Keyed(node~, key~, cells) =>
+      each((stand, eyes) => {
+        for of in cells_of(node, stand, cells, eyes) {
+          out.append(self.keyed_now(lock.entity, key, of))
+        }
       })
     Along(line~, hop) => {
       let entity = self.root.rows[line].entity
+      if self.root.rows[line].reach is Hosts(node~, rule~) &&
+        self.run.engine.index.steps.get(rule) is Some(step) {
+        each((stand, _) => {
+          for host in self.hosts(node, step, stand).0 {
+            if host.row is Given(_, _, cells) && cells.get(hop.via) is Some(id) {
+              ids_in(id, [], out)
+            }
+          }
+        })
+      }
       let mut bad : @eval.Short? = None
       for id in self.reach(line, stands, hint) {
         let eyes = self.eyes(hint=true)
         try {
           if eyes.there({ entity, id, }) {
-            ids_in(eyes.read(Row({ entity, id, }), hop.via), [], out)
+            ids_in(eyes.read(eyes.row({ entity, id, }), hop.via), [], out)
           }
         } catch {
-          error => bad = Some(error)
+          error => if !(error is Wrong(_)) || !hint { bad = Some(error) }
         }
       }
       if bad is Some(bad) {
@@ -67,6 +82,9 @@ fn Work::reach(
     Within(line~, column) => {
       let mut bad : @eval.Short? = None
       for of in self.reach(line, stands, hint) {
+        if is_foretold(of) {
+          continue
+        }
         out.append(self.store.children({ entity: lock.entity, column, of, })) catch {
           error => bad = Some(error)
         }
@@ -86,18 +104,19 @@ fn Work::reach(
     ReadAnchor(n) => out.append(self.asked(n, true))
     Row(node=_) =>
       for stand in stands {
-        if !(stand.event is Given(_, _, _)) {
-          out.push(stand.event.id())
+        let id = stand.event.id()
+        if !(stand.event is Given(_, _, _)) || is_foretold(id) {
+          out.push(id)
         }
       }
-    Hosts(node=_, rule~) => {
+    Hosts(node~, rule~) => {
       guard self.run.engine.index.steps.get(rule) is Some(step) else {
         raise Wrong("there is no rule \{rule}")
       }
       each((stand, _) => {
-        for host in self.hosts(step, stand).0 {
-          if host.row is Row(key) {
-            out.push(key.id)
+        for host in self.hosts(node, step, stand).0 {
+          if host.row is Row(_) || is_foretold(host.row.id()) {
+            out.push(host.row.id())
           }
         }
       })
@@ -166,9 +185,13 @@ fn Work::keys_at(
         @names.key_lock(entity, key, plan, was) {
         continue
       }
-      if @names.key_lock(entity, key, plan, self.cells(entity, cells, eyes))
-        is Some(name) {
-        out.push(name)
+      let unsure = self.unsure_at(line.node, stand)
+      for of in self.cells_told(entity, cells, eyes, unsure, guess=true) {
+        // Nobody else has a key in which a row stands that is still to be born.
+        if !self.leads_to_foretold(entity, of) &&
+          @names.key_lock(entity, key, plan, of) is Some(name) {
+          out.push(name)
+        }
       }
     } catch {
       error => if !(error is Wrong(_)) || !hint { bad = Some(error) }
@@ -178,6 +201,39 @@ fn Work::keys_at(
     raise bad
   }
   out
+}
+
+///|
+/// The rows there are that have this key now.
+fn Work::keyed_now(
+  self : Work,
+  entity : String,
+  key : Int32,
+  of : @plan.Cells,
+) -> Array[String] raise @eval.Short {
+  if self.leads_to_foretold(entity, of) {
+    []
+  } else {
+    self.store.with_key(entity, key, of)
+  }
+}
+
+///|
+/// Whether one of these columns points at a row that is only foretold.
+fn Work::leads_to_foretold(
+  self : Work,
+  entity : String,
+  cells : @plan.Cells,
+) -> Bool {
+  guard self.program().entity(entity) is Some(plan) else { return false }
+  cells
+  .iter()
+  .any(cell => {
+    cell.1 is Text(id) &&
+    is_foretold(id) &&
+    plan.column(cell.0) is Some(column) &&
+    column.ty.points_to() is Some(_)
+  })
 }
 
 ///|
@@ -234,12 +290,27 @@ fn Work::left_out(self : Work, spot : @plan.Spot) -> Bool {
 }
 
 ///|
+/// The rule whose hosts a line starts from, where it starts from any.
+fn Work::rule_of(self : Work, line : Int32) -> String? {
+  for at = line {
+    match self.root.rows[at].reach {
+      Hosts(rule~, ..) => break Some(rule)
+      Along(line~, _) | Within(line~, _) => continue line
+      _ => break None
+    }
+  }
+}
+
+///|
 /// Everything the lines say of these rows that is not held yet. `stands` has the rows of each node.
+/// `rule`: it is the turn of this one, and which rows another is about is not to be told from what this
+/// one finds.
 fn Work::collect(
   self : Work,
   stands : (Int32) -> Array[Stand],
   hint~ : Bool,
   only? : Int32,
+  rule? : String,
 ) -> @hold.Wanted raise @eval.Short {
   let wanted = @hold.Wanted::new()
   let mut bad : @eval.Short? = None
@@ -253,6 +324,9 @@ fn Work::collect(
   for i, lock in self.root.rows {
     let node = self.root.node_of(i)
     guard here(node) else { continue }
+    if rule is Some(rule) && self.rule_of(i) is Some(other) && other != rule {
+      continue
+    }
     let rows = match node {
       Some(node) => stands(node)
       None => []
@@ -266,6 +340,9 @@ fn Work::collect(
       }
     }
     for id in ids {
+      if is_foretold(id) {
+        continue
+      }
       self.want(
         wanted,
         { entity: lock.entity, id, },
@@ -361,16 +438,33 @@ async fn Work::guess(self : Work, start : Stand) -> @hold.Wanted {
 
 ///|
 /// Holds what the lines say of a row that has just come about, or of one a rule is now to be done
-/// for. It was foreseen as a rule, and is held; what was not is taken now.
-async fn Work::hold_for(self : Work, node : Int32, stand : Stand) -> Unit {
+/// for, `rule`. It was foreseen as a rule, and is held; what was not is taken now. Among the lines are
+/// those of other rules, which may go by a row that is gone by now, and those of arms that are not
+/// taken; so what cannot be told is passed over. Where the rule needs it itself, the rule will say so.
+async fn Work::hold_for(
+  self : Work,
+  node : Int32,
+  stand : Stand,
+  rule? : String,
+) -> Unit {
   if self.root.root is Seed {
     return self.hold_keys(stand)
   }
   if self.once_more() {
     return
   }
-  let wanted = self.ask(() => self.collect(_ => [stand], hint=false, only=node))
+  let wanted = self.ask(() => {
+    self.collect(_ => [stand], hint=true, only=node, rule?)
+  })
+  let before = self.run.held.taken().length()
   self.hold(wanted)
+  for one in self.run.held.taken()[before:] {
+    let what = match one {
+      Row(row, _, _) => "the row \{row.entity} \{row.id}"
+      Key(name, _) => "the key \{name}"
+    }
+    self.run.engine.note("held late: \{what}")
+  }
 }
 
 ///|

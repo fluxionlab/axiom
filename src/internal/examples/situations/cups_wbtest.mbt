@@ -1,0 +1,331 @@
+// One row, a cup, and what several pokes at once or several rules of one poke come to on it.
+
+///|
+enum Walk {
+  WA
+  WB
+  WC
+}
+
+///|
+impl @m.Choice for Walk with fn text(self) {
+  match self {
+    WA => "a"
+    WB => "b"
+    WC => "c"
+  }
+}
+
+///|
+impl @m.State for Walk with fn next(self) {
+  match self {
+    WA => [WB]
+    WB => [WC]
+    WC => []
+  }
+}
+
+///|
+struct Cup {
+  n : @m.Field[Cup, Int64, @m.Mutable]
+  a : @m.Field[Cup, Int64, @m.Mutable]
+  b : @m.Field[Cup, Int64, @m.Mutable]
+  on : @m.Field[Cup, Bool, @m.Mutable]
+  walk : @m.Field[Cup, Walk, @m.Staged]
+}
+
+///|
+let cup : @m.Entity[Cup] = @m.entity(@m.name("Cup"), c => {
+  n: c.mutable("n", @m.int),
+  a: c.mutable("a", @m.int),
+  b: c.mutable("b", @m.int),
+  on: c.mutable("on", @m.bool),
+  walk: c.state("walk", all=[WA, WB, WC], born=[WA]),
+})
+
+///|
+struct Poke {
+  cup : @m.Field[Poke, @m.Id[Cup], @m.Link]
+  nth : @m.Field[Poke, Int64, @m.Fixed]
+  by : @m.Field[Poke, Int64, @m.Fixed]
+}
+
+///|
+let poke : @m.Entity[Poke] = @m.entity(@m.name("Poke"), c => {
+  cup: c.refers("cup_id", cup.name),
+  nth: c.col("nth", @m.int),
+  by: c.col("by", @m.int),
+})
+
+///|
+struct PokeAll {
+  cup : @m.Field[PokeAll, @m.Id[Cup], @m.Told]
+  by : @m.Field[PokeAll, Array[Int64], @m.Told]
+  pokes : @m.Appends[PokeAll, Poke]
+}
+
+///|
+let poke_all : @m.Interaction[PokeAll, Unit, @m.System] = @m.interaction(
+  "PokeAll",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    cup: i.arg_id("cup_id", cup.name, @m.anyones()),
+    by: i.arg("by", @m.list(@m.int)),
+    pokes: i.appends(poke),
+  },
+  decide=(_, args, i) => {
+    let all = args[i.by]
+    Array::makei(all.length(), n => {
+      i.pokes.row([
+        poke.f.cup.to(args[i.cup]),
+        poke.f.nth.to(n.to_int64()),
+        poke.f.by.to(all[n]),
+      ])
+    })
+  },
+  does=(_, _) => [],
+)
+
+///|
+type On = @m.Step[Poke]
+
+///|
+fn on_cup(
+  cases : (@m.Host[Cup, Poke], @m.Event[Cup, Poke]) -> @m.Cases[Cup, Poke],
+) -> On {
+  @m.at(cup, e => @m.by_id(e[poke.f.cup]), cases)
+}
+
+///|
+/// A cup with these numbers, and one dispatch that pokes it once for each of `by`. What is there
+/// afterwards: n, a, b, whether it is on, and how far it has walked.
+async fn cup_case(
+  name : String,
+  steps : Array[On],
+  by : Array[Int64],
+  expect : String,
+  n~ : Int64 = 0L,
+  a~ : Int64 = 1L,
+  b~ : Int64 = 2L,
+) -> Unit {
+  let m = @m.module_("cups", [cup.part(), poke.part(), poke_all.part()], wires=w => {
+    w.on(poke.born(), steps)
+  })
+  let cols = "\"n\", \"a\", \"b\", \"on\", \"walk\""
+  came(name, expect, m, [("Cup", cols)], async fn(t) {
+    let id = t.seed(cup, [
+      @trial.holds(cup.f.n, n),
+      @trial.holds(cup.f.a, a),
+      @trial.holds(cup.f.b, b),
+      @trial.holds(cup.f.on, false),
+      @trial.holds(cup.f.walk, WA),
+    ])
+    poked(t, id, by)
+  })
+}
+
+///|
+async fn poked(t : @trial.Trial, id : @m.Id[Cup], by : Array[Int64]) -> Unit {
+  ignore(
+    t
+    .app()
+    .dispatch(poke_all, by=t.door().system("c"), [
+      poke_all.f.cup.to(id),
+      poke_all.f.by.to(by),
+    ]),
+  )
+}
+
+///|
+async test "two pokes, or two rules of one poke, on one cup" {
+  let f = cup.f
+  let one = @m.lit(1L)
+  cup_case(
+    "twice plus one",
+    [on_cup((x, _) => @m.always(@m.apply(x.set(f.n, x[f.n] + one))))],
+    [1L, 1L],
+    "2 1 2 0 a",
+  )
+  cup_case(
+    "plus one up to three",
+    [
+      on_cup((x, _) => {
+        @m.when(x[f.n].less(@m.lit(3L)), @m.apply(x.set(f.n, x[f.n] + one))).otherwise(
+          @m.skip(why="full"),
+        )
+      }),
+    ],
+    [1L, 1L],
+    "3 1 2 0 a",
+    n=2L,
+  )
+  cup_case(
+    "swap twice",
+    [
+      on_cup((x, _) => {
+        @m.always(@m.apply(x.set(f.a, x[f.b]), more=[x.set(f.b, x[f.a])]))
+      }),
+    ],
+    [1L, 1L],
+    "0 1 2 0 a",
+  )
+  cup_case(
+    "switch twice",
+    [
+      on_cup((x, _) => {
+        @m.when(x[f.on], @m.apply(x.set(f.on, @m.lit(false)))).otherwise(
+          @m.apply(x.set(f.on, @m.lit(true))),
+        )
+      }),
+    ],
+    [1L, 1L],
+    "0 1 2 0 a",
+  )
+  cup_case(
+    "a step twice",
+    [
+      on_cup((x, _) => {
+        @m.when(
+          x[f.walk].among([WA]),
+          @m.apply(x.moves(f.walk, from=[WA], to=WB)),
+        )
+        .when(
+          x[f.walk].among([WB]),
+          @m.apply(x.moves(f.walk, from=[WB], to=WC)),
+        )
+        .otherwise(@m.skip(why="there"))
+      }),
+    ],
+    [1L, 1L],
+    "0 1 2 0 c",
+  )
+  cup_case(
+    "only added, by different amounts",
+    [on_cup((x, e) => @m.always(@m.apply(x.set(f.n, x[f.n] + e[poke.f.by]))))],
+    [3L, 4L],
+    "7 1 2 0 a",
+  )
+  cup_case(
+    "each writes its own column and reads the other",
+    [
+      on_cup((x, _) => {
+        @m.when(x[f.a].equals(one), @m.apply(x.set(f.b, @m.lit(7L)))).otherwise(
+          @m.skip(why="no"),
+        )
+      }),
+      on_cup((x, _) => {
+        @m.always(@m.apply(x.set(f.a, @m.lit(0L)), more=[x.set(f.n, x[f.b])]))
+      }),
+    ],
+    [1L],
+    "2 0 7 0 a",
+  )
+  cup_case(
+    "overwritten by what is told, no order",
+    [on_cup((x, e) => @m.always(@m.apply(x.set(f.n, e[poke.f.by]))))],
+    [3L, 4L],
+    "needs an order",
+  )
+  let put = (place : Int32?) => {
+    let s = on_cup((x, e) => {
+      @m.when(
+        e[poke.f.by].more(@m.lit(0L)),
+        @m.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
+      ).otherwise(@m.skip(why="not in"))
+    })
+    at_place(s, place, cup)
+  }
+  let take = (place : Int32?) => {
+    let s = on_cup((x, e) => {
+      @m.when(
+        e[poke.f.by].less(@m.lit(0L)) & x[f.n].at_least(@m.lit(120L)),
+        @m.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
+      ).otherwise(@m.skip(why="not enough"))
+    })
+    at_place(s, place, cup)
+  }
+  cup_case(
+    "put, then take what is there: no order",
+    [put(None), take(None)],
+    [50L, -120L],
+    "needs an order",
+    n=100L,
+  )
+  cup_case(
+    "put, then take what is there: in order",
+    [put(Some(0)), take(Some(1))],
+    [50L, -120L],
+    "30 1 2 0 a",
+    n=100L,
+  )
+}
+
+///|
+struct Drop {
+  cup : @m.Field[Drop, @m.Id[Cup], @m.Link]
+  k : @m.Field[Drop, Int64, @m.Fixed]
+  hit : @m.Field[Drop, Bool, @m.Mutable]
+}
+
+///|
+let drop_ : @m.Entity[Drop] = @m.entity(@m.name("Drop"), c => {
+  cup: c.refers("cup_id", cup.name),
+  k: c.col("k", @m.int),
+  hit: c.mutable("hit", @m.bool),
+})
+
+///|
+/// One before it changes what the set goes by, on the side of the cause: with a higher limit a row
+/// more is in it, with a lower one a row less.
+async test "a set whose limit is changed by one before it" {
+  for one in [(5L, 10L, "1 1, 8 1"), (10L, 5L, "1 1, 8 0")] {
+    let (from, to, want) = one
+    let m = @m.module_(
+      "drops",
+      [cup.part(), poke.part(), drop_.part(), poke_all.part()],
+      wires=w => {
+        w.on(poke.born(), [
+          on_cup((x, e) => @m.always(@m.apply(x.set(cup.f.n, e[poke.f.by])))).in_turn(
+            place=0,
+            by=(_ : @m.Event[Cup, Poke]) => [],
+          ),
+          @m.each(
+            drop_,
+            within=drop_.f.cup,
+            of=e => e[poke.f.cup],
+            if_none=None,
+            where_=(d, e) => d[drop_.f.k].less(e[poke.f.cup.then(cup.f.n)]),
+            any_order="each on its own",
+            (d, _) => @m.always(@m.apply(d.set(drop_.f.hit, @m.lit(true)))),
+          ).in_turn(place=1, by=(_ : @m.Event[Drop, Poke]) => []),
+        ])
+      },
+    )
+    came(
+      "a set up to a limit, which goes from \{from} to \{to} before it",
+      want,
+      m,
+      [("Drop", "\"k\", \"hit\"")],
+      async fn(t) {
+        let id = t.seed(cup, [
+          @trial.holds(cup.f.n, from),
+          @trial.holds(cup.f.a, 0L),
+          @trial.holds(cup.f.b, 0L),
+          @trial.holds(cup.f.on, false),
+          @trial.holds(cup.f.walk, WA),
+        ])
+        for k in [1L, 8L] {
+          ignore(
+            t.seed(drop_, [
+              @trial.holds(drop_.f.cup, id),
+              @trial.holds(drop_.f.k, k),
+              @trial.holds(drop_.f.hit, false),
+            ]),
+          )
+        }
+        poked(t, id, [to])
+      },
+    )
+  }
+}

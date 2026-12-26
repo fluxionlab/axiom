@@ -12,12 +12,16 @@ priv enum Start {
 ///|
 /// What an expression speaks of, and why the rows it reads are held.
 priv struct Sight {
-  rows : Map[@plan.Row, Start]
+  /// More than one for a row that is looked for by an id that may be this or that.
+  rows : Map[@plan.Row, Array[Start]]
   /// The row of the caller.
   me : Start?
   /// The rows it begins at, where a column that can change is asked of them. None where they are held
   /// strongly enough as it is.
   own : @plan.Why?
+  /// Why the caller's own row is held, where a column that can change is asked of it. None where it is asked
+  /// whether he counts: whoever changes that takes the strongest lock, so it is enough that he stays there.
+  his : @plan.Why?
   /// Those walked to.
   up : @plan.Why
   /// Another row that has to be there.
@@ -262,21 +266,24 @@ fn Lines::walk(
 }
 
 ///|
-/// The row whose id this comes to, held for this reason, with all that is read to find it.
-fn Lines::row_of(
+/// The rows whose id this may come to, held for this reason, with all that is read to find them. More than one
+/// where it is this or that: which of them it is may only be told later. None where it comes to no id, or to
+/// that of a row that nothing here speaks of.
+fn Lines::rows_of(
   self : Lines,
   id : @plan.Ast,
   sight : Sight,
   why : @plan.Why,
   changes~ : Bool = false,
-) -> Int32? {
+) -> Array[Int32] {
   let at = sight.at
-  let begun = (start : Start?) => {
+  let begun = (start : Start) => {
     match start {
-      Some(Held(line)) => Some(self.also(line, why, changes~, at~))
-      Some(Of(node, row, entity)) =>
+      Held(line) => [self.also(line, why, changes~, at~)]
+      Of(node, row, entity) =>
+        // What was asked for is no row.
         if self.program.entity(entity) is Some(_) {
-          Some(
+          [
             self.hold(
               entity,
               Told(node~, IdOf(row)),
@@ -285,18 +292,16 @@ fn Lines::row_of(
               when=when_of(node),
               at~,
             ),
-          )
+          ]
         } else {
-          None
+          []
         }
       // It is no row, and has no id.
-      Some(Listed(_)) | None => None
+      Listed(_) => []
     }
   }
-  let along = (start : Start?, path : @plan.Path) => {
-    guard start is Some(start) && path.ty.points_to() is Some(to) else {
-      return None
-    }
+  let along = (start : Start, path : @plan.Path) => {
+    guard path.ty.points_to() is Some(to) else { return [] }
     let (here, column) = self.walk(
       start,
       path.hops,
@@ -309,29 +314,134 @@ fn Lines::row_of(
     let hop = self
       .hop(self.entity_at(here), via)
       .unwrap_or({ via, to, maybe: path.ty.nullable(), now: false, })
-    Some(self.step(here, hop, why, changes~, at~))
+    [self.step(here, hop, why, changes~, at~)]
+  }
+  let said = (row : @plan.Row) => sight.rows.get(row).unwrap_or([])
+  let me = match sight.me {
+    Some(me) => [me]
+    None => []
+  }
+  let out : Array[Int32] = []
+  for one in may_be(id) {
+    let lines = match one {
+      OfRow(row) => said(row).map(begun).flatten()
+      Along(row, path) => said(row).map(start => along(start, path)).flatten()
+      OfMe => me.map(begun).flatten()
+      AlongMe(path) => me.map(start => along(start, path)).flatten()
+      Named(name, to) => {
+        let before = sight.item.map_or("", i => i.1)
+        [
+          self.hold(
+            to,
+            Item("\{before}\{name}"),
+            why,
+            changes~,
+            when=Round(0),
+            at~,
+          ),
+        ]
+      }
+      Value(ast, to) =>
+        [self.hold(to, Told(node=0, ast), why, changes~, when=Round(0), at~)]
+    }
+    for line in lines {
+      if !out.contains(line) {
+        out.push(line)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Where one id comes from.
+priv enum MayBe {
+  OfRow(@plan.Row)
+  Along(@plan.Row, @plan.Path)
+  OfMe
+  AlongMe(@plan.Path)
+  /// The item of the payload with this name.
+  Named(String, String)
+  /// Known before anything is read, and it does not change while it is being done: what the other side has
+  /// answered, what the credentials say, a setting, a constant.
+  Value(@plan.Ast, String)
+}
+
+///|
+/// All the ids an expression may come to. Every kind of expression is written here: one that is not would come
+/// to a row that nobody holds, and nobody would be told.
+fn may_be(id : @plan.Ast) -> Array[MayBe] {
+  let value = (ty : @plan.TypePlan) => {
+    match ty.points_to() {
+      Some(to) => [Value(id, to)]
+      None => []
+    }
   }
   match id {
-    IdOf(row) => begun(sight.rows.get(row))
-    MineId => begun(sight.me)
-    Cell(row, path) => along(sight.rows.get(row), path)
-    Mine(path) => along(sight.me, path)
-    Arg(name, ty) => {
-      guard ty.points_to() is Some(to) else { return None }
-      let before = sight.item.map_or("", i => i.1)
-      Some(
-        self.hold(
-          to,
-          Item("\{before}\{name}"),
-          why,
-          changes~,
-          when=Round(0),
-          at~,
-        ),
-      )
-    }
-    Apply(There | Opened, [a]) => self.row_of(a, sight, why, changes~)
-    _ => None
+    IdOf(row) => [OfRow(row)]
+    Cell(row, path) => [Along(row, path)]
+    MineId => [OfMe]
+    Mine(path) => [AlongMe(path)]
+    Arg(name, ty) =>
+      match ty.points_to() {
+        Some(to) => [Named(name, to)]
+        None => []
+      }
+    Answer(_, ty) | Claim(_, ty) | Setting(_, ty) | Lit(Of(ty, _)) => value(ty)
+    // An id is only ever written down with its type.
+    Lit(
+      NoValue
+      | Text(_)
+      | Int(_)
+      | Bool(_)
+      | Span(_)
+      | Decimal(_, _)
+      | Choice(_)
+      | Empty
+      | Forever,
+    ) => []
+    // A moment.
+    Now | EvenLate(_) | Received => []
+    // Yes or no, or how many.
+    IsLive(_, _)
+    | Held(_)
+    | IfGiven(_, _)
+    | Beside(_)
+    | Newborn(_)
+    | HowMany(_) => []
+    Apply(op, parts) =>
+      match op {
+        // The same id with less around it, and one or the other.
+        There | Opened | OrElse | OrErased | OrHidden | OrKeep =>
+          parts.map(may_be).flatten()
+        // What is asked in order to choose is not what it comes to.
+        If | Inside => parts[1:].to_owned().map(may_be).flatten()
+        // Yes or no.
+        Less
+        | AtMost
+        | Equal
+        | In
+        | Contains
+        | And
+        | Or
+        | Not
+        | IsNone
+        | Known(_)
+        | UnlessErased(_) => []
+        // A number, a moment, a length of time, a day, a digest.
+        Add
+        | Sub
+        | Times
+        | Over(_)
+        | Later
+        | Since
+        | Digest(_)
+        | DateOf
+        | WeekdayOf
+        | MinuteOfDay
+        | MomentOf
+        | DaysAfter => []
+      }
   }
 }
 
@@ -346,9 +456,10 @@ fn Lines::ask(self : Lines, ast : @plan.Ast, sight : Sight) -> Unit {
         let (start, why) = match row {
           Some(Beside(_) as row) => (sight.rows.get(row), Some(sight.other))
           Some(row) => (sight.rows.get(row), own)
-          None => (sight.me, own.map(_ => @plan.Why::Caller))
+          None => (sight.me.map(me => [me]), sight.his)
         }
-        if start is Some(start) {
+        // There is none where he who asks has no row, and where it is a row of a set: see `Set` below.
+        for start in start.unwrap_or([]) {
           ignore(
             self.walk(
               start,
@@ -365,11 +476,11 @@ fn Lines::ask(self : Lines, ast : @plan.Ast, sight : Sight) -> Unit {
         let row = @plan.Row::Beside(b.number)
         sight.rows.remove(row)
         if side <= 0 && b.within() is Some((_, _, id)) {
-          ignore(self.row_of(id, sight, NoneAnchor))
+          ignore(self.rows_of(id, sight, NoneAnchor))
         }
         if side >= 0 {
-          let line = match b.its_id() {
-            Some(id) => self.row_of(id, sight, sight.other)
+          let lines = match b.its_id() {
+            Some(id) => self.rows_of(id, sight, sight.other)
             None => {
               // It is found by what it says. By a key of which a column can change it could be
               // another one by now.
@@ -377,31 +488,35 @@ fn Lines::ask(self : Lines, ast : @plan.Ast, sight : Sight) -> Unit {
                 .same_columns()
                 .iter()
                 .any(c => self.column(b.entity, c) is Some(c) && c.varies())
-              sight.item.map(item => {
-                self.hold(
-                  b.entity,
-                  Tied(item.0),
-                  if changes {
-                    FoundByKey
-                  } else {
-                    sight.other
-                  },
-                  changes~,
-                  when=Round(1),
-                  at~,
-                )
+              // Only the check of an item asks for such a row.
+              sight.item.map_or([], item => {
+                [
+                  self.hold(
+                    b.entity,
+                    Tied(item.0),
+                    if changes {
+                      FoundByKey
+                    } else {
+                      sight.other
+                    },
+                    changes~,
+                    when=Round(1),
+                    at~,
+                  ),
+                ]
               })
             }
           }
-          if line is Some(line) {
-            sight.rows[row] = Held(line)
+          if lines is [_, ..] {
+            sight.rows[row] = lines.map(line => Held(line))
           }
         }
       }
       Live(who, id) =>
-        if self.row_of(id, sight, up, changes=true) is Some(line) {
+        for line in self.rows_of(id, sight, up, changes=true) {
           self.counts(who, line, up, at)
         }
+      // The rows of a set are held by its anchor: see `sets`.
       Set(_) => ()
     }
   })
@@ -422,6 +537,7 @@ fn Lines::counts(
       rows: Map([]),
       me: Some(Held(here)),
       own: None,
+      his: None,
       up: why,
       other: why,
       item: None,
@@ -431,7 +547,7 @@ fn Lines::counts(
       self.ask(t.cond, sight)
     }
     if w.layer is Some(l) &&
-      self.row_of(Mine(l.through), sight, why, changes=true) is Some(next) {
+      self.rows_of(Mine(l.through), sight, why, changes=true) is [next, ..] {
       here = next
     }
   }
@@ -477,9 +593,10 @@ fn Lines::begins(self : Lines) -> Start? {
       if self.program.timer(name) is Some(t) {
         let line = self.hold(t.entity, Cause, Due, when=Round(0), at=name)
         self.ask(t.while_, {
-          rows: Map([(Host, Held(line))]),
+          rows: Map([(Host, [Held(line)])]),
           me: None,
           own: None,
+          his: None,
           up: DueUp,
           other: DueUp,
           item: None,
@@ -542,6 +659,7 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
       rows: Map([]),
       me: Some(Held(line)),
       own: None,
+      his: None,
       up: CallerUp,
       other: CallerUp,
       item: None,
@@ -564,7 +682,9 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
     }
   }
   let me = lines.get(0).map(l => Start::Held(l))
-  let of_payload : Map[@plan.Row, Start] = Map([(Event, Of(0, Event, ask.name))])
+  let of_payload : Map[@plan.Row, Array[Start]] = Map([
+    (Event, [Of(0, Event, ask.name)]),
+  ])
   for p in ask.placed() {
     let his = match layers.search_by(w => w.same_kind(p.who)) {
       Some(i) => Some(Start::Held(lines[i]))
@@ -576,9 +696,10 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
   let checked = (checks : Array[@plan.CheckPlan], of : Start, at : String) => {
     for c in checks {
       self.ask(c.cond, {
-        rows: Map([(Host, of)]),
+        rows: Map([(Host, [of])]),
         me,
         own: Some(Up),
+        his: Some(Caller),
         up: Up,
         other: Up,
         item: None,
@@ -597,6 +718,7 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
       rows: of_payload,
       me,
       own: Some(Needs),
+      his: Some(Caller),
       up: NeedsUp,
       other: NeedsUp,
       item: None,
@@ -631,7 +753,7 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
       OwnRow => continue
     }
     let rows = of_payload.copy()
-    rows[Host] = Held(line)
+    rows[Host] = [Held(line)]
     self.ask(need.cond, { ..sight, rows, })
   }
   for n, read in ask.reads {
@@ -696,9 +818,10 @@ fn Lines::named(
   ) => {
     let line = hold(own, false)
     self.ask(cond, {
-      rows: Map([(Line, Held(line))]),
+      rows: Map([(Line, [Held(line)])]),
       me,
       own: Some(own),
+      his: Some(Caller),
       up,
       other,
       item: Some((p.at, before)),
@@ -784,9 +907,10 @@ fn Lines::reads(
       copied(line, columns)
       if where_ is Some(where_) {
         self.ask(where_, {
-          rows: Map([(Line, Held(line))]),
+          rows: Map([(Line, [Held(line)])]),
           me: None,
           own: None,
+          his: None,
           up: Up,
           other: Up,
           item: None,
@@ -876,13 +1000,18 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
     )
   }
   let sight : Sight = {
-    rows: Map([(Event, Of(node, Event, of)), (Was, Of(node, Was, of))]),
+    rows: Map([(Event, [Of(node, Event, of)]), (Was, [Of(node, Was, of)])]),
     me,
     own: None,
+    his: Some(Caller),
     up: Up,
     other: Up,
     item: None,
     at,
+  }
+  // Which of several has its turn first is told by what is read here, when the layer begins.
+  if step.line is Some(line) {
+    line.by.each(by => self.ask(by.0, sight))
   }
   let look_for = (key : Int32, cells : Array[@plan.CellPlan]) => {
     self.keys.push({
@@ -899,7 +1028,7 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
       then
       .change()
       .bind(effect => self.came_of(from(branch, effect), h => h is Changed(_))) {
-      Some(n) => rows[After] = Of(n, Event, step.entity)
+      Some(n) => rows[After] = [Of(n, Event, step.entity)]
       None => if rows.get(Host) is Some(host) { rows[After] = host }
     }
     then.expressions(x => self.ask(x, { ..sight, rows, }))
@@ -920,8 +1049,8 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
       self.ask(each.of, sight)
       ignore(self.hold(each.anchor, Told(node~, each.of), Sweep, when~, at~))
       let rows = sight.rows.copy()
-      rows[Line] = host
-      rows[Host] = host
+      rows[Line] = [host]
+      rows[Host] = [host]
       self.ask(each.where_, { ..sight, rows, })
     }
   }
@@ -932,7 +1061,7 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
   }
   let arms = (host : Start) => {
     let rows = sight.rows.copy()
-    rows[Host] = host
+    rows[Host] = [host]
     let sight = { ..sight, rows, }
     let last = doing.arms.last().unwrap_or(-1)
     for a, arm in step.arms {
@@ -981,9 +1110,10 @@ fn Lines::happens(self : Lines, n : Int32) -> Unit {
     None => root_name(self.tree.root)
   }
   let sight = (up : @plan.Why) => Sight::{
-    rows: Map([(Host, now)]),
+    rows: Map([(Host, [now])]),
     me: None,
     own: None,
+    his: None,
     up,
     other: up,
     item: None,
@@ -1244,9 +1374,10 @@ fn Lines::enters(
     let anchor = self.step(from, hop, b.enters, at~)
     if b.shut is Some(shut) {
       self.ask(shut, {
-        rows: Map([(Host, from), (Event, Held(anchor))]),
+        rows: Map([(Host, [from]), (Event, [Held(anchor)])]),
         me: None,
         own: Some(b.enters),
+        his: None,
         up: Up,
         other: Up,
         item: None,
@@ -1330,9 +1461,10 @@ fn Lines::limits_ask(
   guard self.program.limits_of(entity) is Some(limits) else { return }
   for c in limits.checks {
     self.ask(c.cond, {
-      rows: Map([(Host, from)]),
+      rows: Map([(Host, [from])]),
       me: None,
       own: None,
+      his: None,
       up: LimitUp,
       other: LimitUp,
       item: None,
@@ -1609,7 +1741,20 @@ fn Lines::guesses(self : Lines) -> Unit {
         guard guessed.get(from) is Some(from) else { continue }
         (Along(line=from, hop), self.after(from))
       }
-      _ => continue
+      // Held as it is told, at its own time: only for the row a decision has pointed at can another one be
+      // guessed beforehand.
+      Told(_)
+      | Layer(_)
+      | Item(_)
+      | Cause
+      | Keyed(_)
+      | Within(_)
+      | Received
+      | Read(_)
+      | ReadAnchor(_)
+      | Tied(_)
+      | Row(_)
+      | Hosts(_) => continue
     }
     let there = self.rows.search_by(r => {
       r.reach == reach && r.why == line.why && r.entity == line.entity
@@ -1632,6 +1777,13 @@ fn Lines::may_be_many(self : Lines, line : @plan.LockPlan) -> Bool {
       self.program.ask(ask) is Some(ask) &&
       ask.placed().iter().any(p => p.at == name && p.many)
     Along(line~, _) => self.may_be_many(self.rows[line])
-    _ => false
+    Within(line=_, _) | Tied(_) | Read(_) | Hosts(node=_, rule=_) => true
+    Layer(_)
+    | Cause
+    | Told(node=_, _)
+    | Keyed(node=_, key=_, _)
+    | Received
+    | ReadAnchor(_)
+    | Row(node=_) => false
   }
 }

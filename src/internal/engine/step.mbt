@@ -21,12 +21,16 @@ pub async fn step(
 ///|
 /// One dispatch, begun again in the same transaction where that is allowed.
 async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
-  let (ids, draws, numbers) = (run.ids, run.draws, run.numbers.length())
+  let (ids, draws) = (run.ids, run.draws)
+  run.counted = run.numbers.length()
+  run.births.clear()
   for ;; {
     let known = run.memory.known.weight()
-    return go(run, cause) catch {
+    return in_hand(run, cause) catch {
       Anew(why) => {
         run.memory.known.also(run.held.known())
+        run.memory.unforeseen = None
+        run.lacks = None
         if run.alone && run.held.tx().dialect() is Postgres {
           run.memory.more = true
           raise @run.Stop::Again(why)
@@ -39,13 +43,24 @@ async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
         tell(run.engine.env, Again(why))
         run.ids = ids
         run.draws = draws
-        for one in run.numbers[numbers:] {
-          one.used = false
-        }
+        run.births.clear()
         continue
       }
       error => raise error
     }
+  }
+}
+
+///|
+/// Whatever comes of it, an answer, a refusal or an error, only counts if all that it has gone by was held.
+async fn in_hand(run : Run, cause : @run.Cause) -> @run.Outcome {
+  let done : Result[@run.Outcome, Error] = Ok(go(run, cause)) catch {
+    error => Err(error)
+  }
+  run.nothing_lacks()
+  match done {
+    Ok(done) => done
+    Err(error) => raise error
   }
 }
 
@@ -128,12 +143,18 @@ fn Work::new(
     swept: [],
     versions: [],
     first_steps: [],
-    deep: 0,
+    layer: 0,
+    call: None,
     ledger: Ledger::new(),
     handed_over: None,
     asked: None,
     decided_from: (0, 0),
     tied: Map([]),
+    coming: [],
+    coming_as: Map([]),
+    makers: Map([]),
+    turning: Map([]),
+    told: 0,
     ops: None,
     reached: Map([]),
     met: false,
@@ -385,7 +406,7 @@ async fn Work::whose(
 ///|
 /// What it all starts from is the first to cause rules.
 fn Work::starts(self : Work, row : @plan.RowKey?, cells : @plan.Cells) -> Unit {
-  self.queue.push({ node: 0, kind: Start, row, cells, causes: [], path: [], })
+  self.queue.push({ node: 0, kind: Start, row, cells, })
 }
 
 ///|
@@ -398,14 +419,7 @@ async fn Work::rules_from_start(
   self.decided_rows_count()
   self.ledger.totals.clear()
   self.ledger.lines.clear()
-  if self.run.engine.layered {
-    self.layers()
-  } else {
-    self.follow(0)
-    if self.dry is None && !self.once_more() {
-      self.order_matters()
-    }
-  }
+  self.layers()
   for one in self.versions {
     guard one.written else {
       raise @run.Stop::Broken(
@@ -538,6 +552,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     ending.troubles is [] {
     return self.gives_back(ending, outcome)
   }
+  self.holds_what_it_writes(writes)
   let now = self.now.unwrap_or(self.received)
   tell(env, BeforeLanding)
   let landed = @land.land(
