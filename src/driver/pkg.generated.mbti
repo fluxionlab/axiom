@@ -39,6 +39,7 @@ pub(all) suberror DriverError {
   Closed
   Unsupported(String)
 }
+pub fn DriverError::lost_connection(Self) -> Bool
 
 // Types and methods
 #derive(Eq, @debug.Debug)

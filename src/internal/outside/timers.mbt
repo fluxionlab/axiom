@@ -364,7 +364,7 @@ async fn Desk::begin_due(self : Desk, due : Due) -> Bool raise @run.Stop {
   let trouble = @names.kernel_table(Trouble)
   let word = (n : Int32) => self.parameter(n, Text(0, 0))
   let whole = (n : Int32) => self.parameter(n, Int)
-  self.within(async fn(tx) {
+  self.within(unsure=Anew, async fn(tx) {
     let now = (self.clock)()
     let counted = tx.query(
       "INSERT INTO \{trouble} (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\", \"since\", \"closed_at\", \"why\") VALUES ('\{Trying}', \{word(1)}, \{word(2)}, \{word(3)}, \{word(4)}, \{whole(5)}, \{whole(6)}, '1') ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\") DO UPDATE SET \"since\" = excluded.\"since\", \"closed_at\" = excluded.\"closed_at\", \"why\" = CAST(CAST(\{trouble}.\"why\" AS BIGINT) + 1 AS TEXT) WHERE \{trouble}.\"since\" <= \{whole(7)} RETURNING \"why\"",
@@ -378,7 +378,21 @@ async fn Desk::begin_due(self : Desk, due : Due) -> Bool raise @run.Stop {
         Int(now - apart),
       ],
     )
-    guard counted is [row] else { return true }
+    let rows = if counted.is_empty() {
+      // It was counted just now. Beyond that number whoever has counted gives it up.
+      tx.query(
+        "SELECT \"why\" FROM \{trouble} WHERE \"kind\" = '\{Trying}' AND \"at\" = \{word(1)} AND \"row_entity\" = \{word(2)} AND \"row_id\" = \{word(3)} AND \"due\" = \{word(4)}",
+        [
+          Text(due.timer),
+          Text(due.host.entity),
+          Text(due.host.id),
+          Text(due.at.to_string()),
+        ],
+      )
+    } else {
+      counted
+    }
+    guard rows is [row] else { return true }
     guard row.get_at(0) is Some(Text(count)) else {
       raise @run.Broken("a count that is none")
     }
@@ -391,7 +405,7 @@ async fn Desk::begin_due(self : Desk, due : Due) -> Bool raise @run.Stop {
 /// not less so where this cannot be written: the count stays there and does no harm, as a moment that
 /// is over does not come again.
 async fn Desk::due_came_back(self : Desk, due : Due) -> Unit raise @run.Stop {
-  let _ = self.within(tx => {
+  let _ = self.within(unsure=Anew, tx => {
     tx.execute(
       "DELETE FROM \{@names.kernel_table(Trouble)} WHERE \"kind\" = '\{Trying}' AND \"at\" = \{self.parameter(1, Text(0, 0))} AND \"row_entity\" = \{self.parameter(2, Text(0, 0))} AND \"row_id\" = \{self.parameter(3, Text(0, 0))}",
       [Text(due.timer), Text(due.host.entity), Text(due.host.id)],
@@ -571,7 +585,7 @@ async fn Desk::fire_again(
     return Refused(already_done)
   }
   let due : Due = { timer, host, at, }
-  let gone = self.within(tx => {
+  let gone = self.within(unsure=LookFirst, tx => {
     tx.execute(
       "DELETE FROM \{@names.kernel_table(Trouble)} WHERE \"at\" = \{self.parameter(1, Text(0, 0))} AND \"row_entity\" = \{self.parameter(2, Text(0, 0))} AND \"row_id\" = \{self.parameter(3, Text(0, 0))} AND \"due\" = \{self.parameter(4, Text(0, 0))} AND \"closed_at\" IS NULL",
       [Text(timer), Text(host.entity), Text(host.id), Text(at.to_string())],

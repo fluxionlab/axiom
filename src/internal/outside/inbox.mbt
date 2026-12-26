@@ -38,7 +38,8 @@ async fn Desk::keep(
   by : @plan.ByPlan,
   cells : @plan.Cells,
 ) -> (String, @land.Kept) raise @run.Stop {
-  self.of_any_version(async fn(tx) {
+  // Told a second time it is found by their key.
+  self.of_any_version(unsure=Anew, async fn(tx) {
     let owners = match (cause, host) {
       (Completed(process), Some(host)) => self.owners(tx, process, host, cells)
       _ => []
@@ -177,7 +178,7 @@ priv enum Turn {
 async fn Desk::begin(self : Desk, id : String) -> Turn raise @run.Stop {
   let (tries, apart) = self.patience()
   let received = @names.kernel_table(Received)
-  self.within(async fn(tx) {
+  self.within(unsure=Anew, async fn(tx) {
     let now = (self.clock)()
     let counted = tx.query(
       "UPDATE \{received} SET \"tries\" = \"tries\" + 1, \"counted_at\" = \{self.parameter(1, Int)} WHERE \"id\" = \{self.parameter(2, Text(0, 0))} AND \"conclusion\" IS NULL AND (\"counted_at\" IS NULL OR \"counted_at\" <= \{self.parameter(3, Int)}) RETURNING \"tries\"",
@@ -190,13 +191,16 @@ async fn Desk::begin(self : Desk, id : String) -> Turn raise @run.Stop {
       return if count > tries.to_int64() { TooOften } else { Go }
     }
     let rows = tx.query(
-      "SELECT \"conclusion\" FROM \{received} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
+      "SELECT \"conclusion\", \"tries\" FROM \{received} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
       [Text(id)],
     )
-    if rows is [row] && row.get_at(0) is Some(Null) {
-      Go
+    guard rows is [row] && row.get_at(0) is Some(Null) else { return Ended }
+    // Whoever has counted beyond that gives it up, and tries it no more: he may not have heard that he
+    // has counted, or has ended before he could write down that it is given up.
+    if row.get_at(1) is Some(Int(count)) && count > tries.to_int64() {
+      TooOften
     } else {
-      Ended
+      Go
     }
   })
 }
@@ -205,7 +209,7 @@ async fn Desk::begin(self : Desk, id : String) -> Turn raise @run.Stop {
 /// This attempt came to its end, be it a bad one: the process is still there. False where somebody
 /// has concluded it meanwhile.
 async fn Desk::came_back(self : Desk, id : String) -> Bool raise @run.Stop {
-  let done = self.within(tx => {
+  let done = self.within(unsure=Anew, tx => {
     tx.execute(
       "UPDATE \{@names.kernel_table(Received)} SET \"tries\" = 0 WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IS NULL",
       [Text(id)],
@@ -224,7 +228,7 @@ async fn Desk::conclude(
   it : @land.Received,
   conclusion : @land.Conclusion,
 ) -> Bool raise @run.Stop {
-  self.within(async fn(tx) {
+  self.within(unsure=Anew, async fn(tx) {
     guard self.ending(tx, it.id) is Some(None) else { return false }
     let at = (self.clock)()
     @land.conclude(tx, self.tables, it.id, conclusion, at~)
@@ -380,12 +384,25 @@ async fn Desk::kept_back(
   self : Desk,
   it : @land.Received,
 ) -> Bool raise @run.Stop {
-  !(self.driver.query(
+  !self
+  .glance(
     "SELECT 1 FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"conclusion\" = 'refused' LIMIT 1",
     [Text(it.id), Text(it.id), Text(it.id)],
-  ) catch {
-    err => raise self.stop(err)
-  }).is_empty()
+  )
+  .is_empty()
+}
+
+///|
+/// This one has been done. Nobody comes back to it from here on, so those that stood back for it are let go
+/// now, whether it was done just now or is found to be done: whoever has done it may not have heard so.
+async fn Desk::makes_way(
+  self : Desk,
+  it : @land.Received,
+  against~ : Bool,
+) -> Unit raise @run.Stop {
+  if against || (answers(it) is Some(_) && self.kept_back(it)) {
+    self.within(unsure=Anew, tx => self.let_go(tx, it))
+  }
 }
 
 ///|
@@ -395,12 +412,10 @@ async fn Desk::turned_since(
   it : @land.Received,
 ) -> Bool raise @run.Stop {
   guard answers(it) is Some((_, _, completed)) else { return false }
-  let rows = self.driver.query(
+  let rows = self.glance(
     "SELECT \"cause\" FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"conclusion\" = 'done' ORDER BY \"at\" DESC, \"id\" DESC LIMIT 1",
     [Text(it.id), Text(it.id)],
-  ) catch {
-    err => raise self.stop(err)
-  }
+  )
   rows is [row] && (row.get_at(0) == Some(Text("Completed"))) != completed
 }
 
