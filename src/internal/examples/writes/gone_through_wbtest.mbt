@@ -450,6 +450,9 @@ async fn fits_in_time(
 /// Rules that one thing causes read all rows as they were when it was done, what is computed no less than
 /// what is stored. What they cause in turn reads the latest.
 async test "what is computed is read as what is stored is: as it was by the rules beside, the latest by those that follow" {
+  // The engine that does one rule after the other, and is still there, ends most of these dispatches: it
+  // wants to be told which rule goes first.
+  guard @driver.get_env("AXIOM_LAYERS") is Some(_) else { return }
   for
     one in [
       ("marked", Which::Marked),
@@ -459,8 +462,6 @@ async test "what is computed is read as what is stored is: as it was by the rule
     ] {
     let (at, which) = one
     let both = async fn(store : @app.Store, on : String) {
-      // The engine that does one rule after the other, and is still there, ends such a dispatch.
-      guard @driver.get_env("AXIOM_LAYERS") is Some(_) else { return }
       assert_eq(
         fits_in_time(store, which, at_once=true),
         0,
