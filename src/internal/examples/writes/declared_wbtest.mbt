@@ -451,6 +451,8 @@ async fn asking(
   until~ : (@m.Line[Mine, Mine]) -> @m.Expr[Mine, Mine, Bool] = _ => {
     @m.lit(true)
   },
+  at_most~ : Int32 = 1,
+  listed~ : (@m.Query[Mine]) -> Array[@m.Part] = q => [q.part()],
 ) -> String {
   let him = @m.callers("him", of=user, live=x => [(live(x), too_late)])
   let look : @m.Interaction[Look, Unit, User] = @m.interaction(
@@ -477,7 +479,7 @@ async fn asking(
     "my_slots",
     of=slot,
     under=[his_own],
-    at_most=1,
+    at_most~,
     q => { id: q.id(), },
     where_=(s, _, _) => where_(s),
     order=(s, _, _) => order(s),
@@ -492,9 +494,9 @@ async fn asking(
           slot.part(),
           booking.part(),
           look.part(),
-          my_slots.part(),
           come.part(),
           most_games.part(),
+          ..listed(my_slots),
         ],
         wires=counts_taken,
       ),
@@ -701,4 +703,22 @@ async test "what the database cannot be asked refuses the application, wherever 
       ),
     )
   }
+}
+
+///|
+/// A query that is in no module cannot be asked, so what waits on it would break off whenever it is come to.
+async test "a wait that could never be waited refuses the application" {
+  let store = @app.sqlite(":memory:")
+  let told = [
+    ("of one row, listed", asking(store)),
+    ("of two rows", asking(store, at_most=2)),
+    ("of one row, not listed", asking(store, listed=_ => [])),
+    ("of two rows, not listed", asking(store, at_most=2, listed=_ => [])),
+  ]
+  inspect(told.map(t => "\{t.0}: \{t.1}").join("\n"), content=(
+    #|of one row, listed: opened
+    #|of two rows: open come: come: only a query of one row can be waited for
+    #|of one row, not listed: open come: it waits on the query my_slots, which is in no module: list its part in one
+    #|of two rows, not listed: open come: it waits on the query my_slots, which is in no module: list its part in one
+  ))
 }
