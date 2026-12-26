@@ -42,13 +42,22 @@ pub(all) struct AllWritten {
   expressions : Array[WrittenPlan]
   /// Every use of a kind of caller, the layers below included.
   callers : Array[WhoPlan]
-  priv policies : Array[PolicyPlan]
+  /// Those the queries go by, and those that anything asked goes by in turn, each once.
+  policies : Array[PolicyPlan]
 }
 
 ///|
 pub fn all_written(modules : Array[ModulePlan]) -> AllWritten {
   let all : AllWritten = { expressions: [], callers: [], policies: [], }
   modules.each(m => all.module_(m))
+  all
+}
+
+///|
+/// All that is written down in one interaction, its rules included.
+pub fn AskPlan::written(self : AskPlan) -> AllWritten {
+  let all : AllWritten = { expressions: [], callers: [], policies: [], }
+  all.ask(self)
   all
 }
 

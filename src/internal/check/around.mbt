@@ -2,43 +2,9 @@
 // expression reads goes through here, so that a new place to write something in is seen by all.
 
 ///|
-/// A rule, with what causes it.
-priv struct Caused {
-  step : @plan.StepPlan
-  /// The entity of the row that causes it, or the interaction where that does.
-  event : String
-  /// The interaction, where it is one of its own rules.
-  ask : @plan.AskPlan?
-}
-
-///|
-/// Every rule there is, be it reached or not.
-fn caused(program : @plan.Program) -> Array[Caused] {
-  let out : Array[Caused] = []
-  let add = (
-    steps : Array[@plan.StepPlan],
-    event : String,
-    ask : @plan.AskPlan?,
-  ) => steps.each(step => out.push({ step, event, ask, }))
-  program.asks.each(a => add(a.steps, a.name, Some(a)))
-  for w in program.wires {
-    add(
-      w.steps,
-      match w.on {
-        Born(entity) | Enters(entity~, ..) => entity
-      },
-      None,
-    )
-  }
-  program.processes.each(p => add(p.steps(), p.entity, None))
-  program.timers.each(t => add(t.steps, t.entity, None))
-  out
-}
-
-///|
 /// What is told of every rule.
 fn each_rule(
-  told : (World, Caused) -> Array[String],
+  told : (World, @plan.CausedPlan) -> Array[String],
 ) -> (World) -> Array[(String, String)] {
   w => w.caused.map(c => told(w, c).map(what => (c.step.name, what))).flatten()
 }

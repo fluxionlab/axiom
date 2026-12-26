@@ -28,7 +28,7 @@ pub(all) suberror Astray {
 pub(all) struct AllWritten {
   expressions : Array[WrittenPlan]
   callers : Array[WhoPlan]
-  // private fields
+  policies : Array[PolicyPlan]
 }
 
 #derive(Eq, @debug.Debug)
@@ -80,6 +80,7 @@ pub fn AskPlan::decided(Self, String) -> FromPlan?
 pub fn AskPlan::named(Self) -> Array[NamedPlan]
 pub fn AskPlan::needed(Self) -> Array[WhoPlan]
 pub fn AskPlan::placed(Self) -> Array[PlacedPlan]
+pub fn AskPlan::written(Self) -> AllWritten
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Asked {
@@ -165,6 +166,13 @@ pub(all) struct ByPlan {
   claims : Array[(String, TypePlan, Value)]
   layers : Array[StandingPlan]
   until : Int64?
+}
+
+#derive(@debug.Debug)
+pub(all) struct CausedPlan {
+  step : StepPlan
+  event : String
+  ask : AskPlan?
 }
 
 #derive(Eq, @debug.Debug)
@@ -753,6 +761,7 @@ pub(all) struct Program {
   fingerprint : String
 }
 pub fn Program::ask(Self, String) -> AskPlan?
+pub fn Program::caused(Self) -> Array[CausedPlan]
 pub fn Program::caused_by(Self, RootKey, NodePlan) -> Array[StepPlan]
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
@@ -988,7 +997,6 @@ pub(all) struct StepPlan {
   line : LinePlan?
 }
 pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
-pub fn StepPlan::expressions(Self, (Ast) -> Unit) -> Unit
 pub fn StepPlan::from(Self, node~ : Int32, step~ : Int32, branch~ : BranchPlan, effect~ : Int32) -> FromPlan
 
 #derive(Eq, @debug.Debug)

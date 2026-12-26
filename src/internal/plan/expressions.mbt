@@ -1,24 +1,89 @@
 ///|
+/// A rule, with what causes it.
+#derive(Debug)
+pub(all) struct CausedPlan {
+  step : StepPlan
+  /// The entity of the row that causes it, or the interaction where that does.
+  event : String
+  /// The interaction, where it is one of its own rules.
+  ask : AskPlan?
+}
+
+///|
+/// Every rule there is, be it reached or not. The application is taken apart by its fields: one that is
+/// added does not compile until it is said here whether there are rules in it.
+pub fn Program::caused(self : Program) -> Array[CausedPlan] {
+  let {
+    asks,
+    wires,
+    processes,
+    timers,
+    entities: _,
+    limits: _,
+    derived: _,
+    policies: _,
+    queries: _,
+    waits: _,
+    settings: _,
+    digest_keys: _,
+    contacts: _,
+    unfinished: _,
+    unrecorded: _,
+    roots: _,
+    doors: _,
+    fingerprint: _,
+  } = self
+  let out = []
+  let add = (steps : Array[StepPlan], event : String, ask : AskPlan?) => {
+    steps.each(step => out.push({ step, event, ask, }))
+  }
+  asks.each(a => add(a.steps, a.name, Some(a)))
+  for w in wires {
+    let event = match w.on {
+      Born(entity) | Enters(entity~, column=_, state=_) => entity
+    }
+    add(w.steps, event, None)
+  }
+  processes.each(p => add(p.steps(), p.entity, None))
+  timers.each(t => add(t.steps, t.entity, None))
+  out
+}
+
+///|
 /// Every rule, whatever causes it.
 pub fn Program::steps(self : Program, visit : (StepPlan) -> Unit) -> Unit {
-  self.asks.each(a => a.steps.each(visit))
-  self.wires.each(w => w.steps.each(visit))
-  self.processes.each(p => p.steps().each(visit))
-  self.timers.each(t => t.steps.each(visit))
+  self.caused().each(c => visit(c.step))
 }
 
 ///|
 /// All its rules, whichever answer they are for.
 pub fn ProcessPlan::steps(self : ProcessPlan) -> Array[StepPlan] {
-  let out = [..self.completed, ..self.failed]
-  match self.late {
+  let {
+    completed,
+    failed,
+    turned,
+    late,
+    name: _,
+    entity: _,
+    column: _,
+    starts: _,
+    sends: _,
+    times: _,
+    within: _,
+    unknown: _,
+    look_up: _,
+    receipt: _,
+    checks: _,
+  } = self
+  let out = [..completed, ..failed]
+  match late {
     Rules(completed~, failed~) => {
       out.append(completed)
       out.append(failed)
     }
     OnlyRecorded(_) | Unsaid => ()
   }
-  match self.turned {
+  match turned {
     Rules(completed~, failed~) => {
       out.append(completed)
       out.append(failed)
@@ -26,31 +91,6 @@ pub fn ProcessPlan::steps(self : ProcessPlan) -> Array[StepPlan] {
     OnlyRecorded(_) => ()
   }
   out
-}
-
-///|
-pub fn StepPlan::expressions(self : StepPlan, visit : (Ast) -> Unit) -> Unit {
-  match self.host {
-    At(find) => find.expressions(visit)
-    Each(each) => {
-      visit(each.of)
-      visit(each.where_)
-      if each.shut is Closed(x, _) {
-        visit(x)
-      }
-    }
-  }
-  for arm in self.arms {
-    match arm.if_ {
-      Always | Otherwise => ()
-      When(x) => visit(x)
-      Judged(_, a, b, called=_) => {
-        visit(a)
-        visit(b)
-      }
-    }
-    arm.then.expressions(visit)
-  }
 }
 
 ///|
