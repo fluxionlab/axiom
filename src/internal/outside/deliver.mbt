@@ -497,8 +497,18 @@ async fn Desk::unknown(
         Refused(why, ..) => why.code
         Again(why) | Broken(why) => why
       }
-      // The row cannot stay as if it were still under way, and nobody would notice.
-      self.within(tx => @land.note(tx, self.tables, trouble, at=(self.clock)()))
+      // The row cannot stay as if it were still under way, and nobody would notice. But where the connection
+      // was lost it may have gone there all the same.
+      self.within(async fn(tx) {
+        let at = (self.clock)()
+        if self.row(tx, lease.host) is Some(host) &&
+          host.cells.get(process.column) is Some(Text(state)) &&
+          process.starts.contains(state) {
+          @land.note(tx, self.tables, trouble, at~)
+        } else {
+          @land.settle(tx, self.tables, trouble, why=None, at~)
+        }
+      })
       return self.put_back(lease, (self.clock)() + self.patience().1, Some(why))
     }
   }
@@ -567,12 +577,10 @@ async fn Sender::deliver_round(
 ///|
 /// When there is something to do again, as far as is known now.
 async fn Desk::next_request(self : Desk) -> Int64? raise @run.Stop {
-  let rows = self.driver.query(
+  let rows = self.glance(
     "SELECT MIN(CASE WHEN \"until\" > \"next_at\" THEN \"until\" ELSE \"next_at\" END) FROM \{@names.kernel_table(Request)} WHERE \{@land.under_way}",
     [],
-  ) catch {
-    err => raise self.stop(err)
-  }
+  )
   match rows {
     [row] if row.get_at(0) is Some(Int(at)) => Some(at)
     _ => None

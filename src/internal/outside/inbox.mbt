@@ -384,12 +384,25 @@ async fn Desk::kept_back(
   self : Desk,
   it : @land.Received,
 ) -> Bool raise @run.Stop {
-  !(self.driver.query(
+  !self
+  .glance(
     "SELECT 1 FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"conclusion\" = 'refused' LIMIT 1",
     [Text(it.id), Text(it.id), Text(it.id)],
-  ) catch {
-    err => raise self.stop(err)
-  }).is_empty()
+  )
+  .is_empty()
+}
+
+///|
+/// This one has been done. Nobody comes back to it from here on, so those that stood back for it are let go
+/// now, whether it was done just now or is found to be done: whoever has done it may not have heard so.
+async fn Desk::makes_way(
+  self : Desk,
+  it : @land.Received,
+  against~ : Bool,
+) -> Unit raise @run.Stop {
+  if against || (answers(it) is Some(_) && self.kept_back(it)) {
+    self.within(unsure=Anew, tx => self.let_go(tx, it))
+  }
 }
 
 ///|
@@ -399,12 +412,10 @@ async fn Desk::turned_since(
   it : @land.Received,
 ) -> Bool raise @run.Stop {
   guard answers(it) is Some((_, _, completed)) else { return false }
-  let rows = self.driver.query(
+  let rows = self.glance(
     "SELECT \"cause\" FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"conclusion\" = 'done' ORDER BY \"at\" DESC, \"id\" DESC LIMIT 1",
     [Text(it.id), Text(it.id)],
-  ) catch {
-    err => raise self.stop(err)
-  }
+  )
   rows is [row] && (row.get_at(0) == Some(Text("Completed"))) != completed
 }
 

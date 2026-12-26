@@ -260,7 +260,7 @@ async fn Desk::in_turn(self : Desk, id : String) -> Heard raise @run.Stop {
 
 ///|
 async fn Desk::look(self : Desk, id : String) -> @land.Received raise @run.Stop {
-  match self.within(tx => @land.received(tx, self.tables, id)) {
+  match self.within(unsure=Anew, tx => @land.received(tx, self.tables, id)) {
     Some(it) => it
     None => raise Broken("something received is gone")
   }
@@ -363,7 +363,7 @@ async fn Desk::attempt(
         }
     }
     if outcome.nowhere {
-      match self.within(tx => self.ending(tx, it.id)) {
+      match self.within(unsure=Anew, tx => self.ending(tx, it.id)) {
         // The one before it was seen to in the meantime, and it comes after something else now.
         Some(None) => {
           // Nothing was seen to, and it would stand before all the others for ever.
@@ -382,10 +382,7 @@ async fn Desk::attempt(
     if counts is Some(counts) {
       counts.over(it.id)
     }
-    if against is Some(_) || (answers(it) is Some(_) && self.kept_back(it)) {
-      // Nobody else does it once this one has ended.
-      self.within(unsure=Anew, tx => self.let_go(tx, it))
-    }
+    self.makes_way(it, against=against is Some(_))
     return Done(outcome)
   }
   let _ = self.came_back(it.id)
@@ -410,7 +407,7 @@ async fn Desk::end(
 ///|
 /// It has ended before: with the answer of that time.
 async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
-  let ending = self.within(async fn(tx) {
+  let ending = self.within(unsure=Anew, async fn(tx) {
     let rows = tx.query(
       "SELECT \"conclusion\", \"reason\", \"status\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
       [Text(id)],
@@ -442,6 +439,7 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
         }
         return Done(outcome)
       }
+      self.makes_way(it, against=false)
       Done({ ..nothing_done, replayed: true, })
     }
     ("refused", "earlier_not_done", _) => Refused(for_review)
@@ -562,12 +560,10 @@ async fn Desk::host_of(
     return None
   }
   let host : @plan.RowKey = { entity: p.entity, id: id.to_owned(), }
-  let rows = self.driver.query(
+  let rows = self.glance(
     "SELECT 1 FROM \{@names.kernel_table(Request)} WHERE \"process\" = \{self.parameter(1, Text(0, 0))} AND \"host_entity\" = \{self.parameter(2, Text(0, 0))} AND \"host_id\" = \{self.parameter(3, Text(0, 0))}",
     [Text(process), Text(host.entity), Text(host.id)],
-  ) catch {
-    err => raise self.stop(err)
-  }
+  )
   if rows.is_empty() {
     None
   } else {
