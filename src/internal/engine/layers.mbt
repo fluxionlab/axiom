@@ -223,8 +223,10 @@ async fn Work::layer(
   for row in touched {
     seen[row] = ()
   }
+  let come = seen.keys().collect()
   for door in self.run.engine.index.shut {
-    for row, _ in seen {
+    self.doors_ahead(door, come, start)
+    for row in come {
       self.came_in(door, row, start)
     }
   }

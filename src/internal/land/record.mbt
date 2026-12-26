@@ -130,7 +130,7 @@ async fn Writer::erase_part(
   }
   self.forget_their_keys(reports)
   let _ = self.execute(
-    "DELETE FROM \{personal} AS p WHERE EXISTS (SELECT 1 FROM \{personal} AS his WHERE \{theirs} AND his.\"of\" = p.\"of\" AND his.\"of_id\" = p.\"of_id\" AND his.\"item\" = p.\"item\")",
+    "DELETE FROM \{personal} WHERE (\"of\", \"of_id\", \"item\") IN (SELECT his.\"of\", his.\"of_id\", his.\"item\" FROM \{personal} AS his WHERE \{theirs})",
     sent,
   )
 }

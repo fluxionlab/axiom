@@ -313,10 +313,18 @@ async fn Desk::clear(
   // A report names its rows in what it says.
   let telling = []
   if minded {
-    for id in [..reports, ..pass.but] {
+    let all = [..reports, ..pass.but]
+    let new = []
+    for id in all {
       if !seen.contains(id) {
-        seen[id] = @land.received(tx, self.tables, id)
+        seen[id] = None
+        new.push(id)
       }
+    }
+    for id, it in @land.received_all(tx, self.tables, new) {
+      seen[id] = Some(it)
+    }
+    for id in all {
       if seen.get(id) is Some(Some(it)) {
         telling.push(it)
       }
@@ -734,7 +742,7 @@ async fn Desk::soonest(self : Desk) -> (Bool, Int64?) raise @run.Stop {
     )
   }
   let rows = self.glance(
-    "SELECT \"fingerprint\", x.\"due\", x.\"next\" FROM \{@names.kernel_table(Engine)} CROSS JOIN (SELECT min(\"next\") AS \"next\", max(\"due\") AS \"due\" FROM (\{all.join(" UNION ALL ")}) every_one) x WHERE \"current\" = 1",
+    "SELECT \"fingerprint\", found.\"due\", found.\"next\" FROM \{@names.kernel_table(Engine)} CROSS JOIN (SELECT min(\"next\") AS \"next\", max(\"due\") AS \"due\" FROM (\{all.join(" UNION ALL ")}) every_one) found WHERE \"current\" = 1",
     given.values,
   )
   self.ours(rows.get(0).bind(row => row.get_at(0)))

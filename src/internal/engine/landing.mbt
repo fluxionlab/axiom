@@ -68,6 +68,31 @@ fn Work::births(self : Work) -> Map[@plan.RowKey, @plan.Cells] {
 /// it then.
 async fn Work::requests(self : Work) -> Array[@land.Request] {
   let out = []
+  let says = (process : @plan.ProcessPlan, row : @plan.RowKey) => {
+    let eyes = self.eyes(host=Row(row), event=Row(row))
+    let content : @plan.Cells = Map([])
+    for sent in process.sends {
+      if !self.run.engine.tables.read_anew(sent) {
+        content[sent.name] = @eval.value_for(sent.value, sent.ty, eyes)
+      }
+    }
+    content
+  }
+  for process in self.program().processes {
+    let starting = self.entered
+      .iter()
+      .filter(one => {
+        process.entity == one.row.entity &&
+        process.column == one.column &&
+        process.starts.contains(one.state)
+      })
+      .collect()
+    self.read_ahead(starting, one => {
+      if self.store.get(one.row) is Some(_) {
+        ignore(says(process, one.row))
+      }
+    })
+  }
   for one in self.entered {
     for process in self.program().processes {
       guard process.entity == one.row.entity &&
@@ -84,15 +109,7 @@ async fn Work::requests(self : Work) -> Array[@land.Request] {
         }) {
         continue
       }
-      let eyes = self.eyes(host=Row(one.row), event=Row(one.row))
-      let content : @plan.Cells = Map([])
-      for sent in process.sends {
-        if !self.run.engine.tables.read_anew(sent) {
-          content[sent.name] = self.ask(() => {
-            @eval.value_for(sent.value, sent.ty, eyes)
-          })
-        }
-      }
+      let content = self.ask(() => says(process, one.row))
       out.push({ process: process.name, host: one.row, entry: 0, content, })
     }
   }

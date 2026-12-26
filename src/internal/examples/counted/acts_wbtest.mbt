@@ -29,6 +29,8 @@ priv struct Yard {
   /// Whoever asks where it does not matter who.
   mut ann : String
   mut keys : Int32
+  /// The time it is there. It goes on whenever somebody asks.
+  now : Ref[Int64]
 }
 
 ///|
@@ -37,11 +39,11 @@ async fn Yard::open(
   module_ : @m.Module,
   handler : @m.Handler,
   digest_keys~ : Map[String, Bytes] = Map([]),
+  now~ : Ref[Int64] = Ref(1_750_000_000_000L),
 ) -> Yard {
   let cap = @kernel.Cap::mint()
   let watched = Watched::over(under)
   let program = @check.program([module_.plan(cap)])
-  let now = Ref(1_750_000_000_000L)
   let env = @run.Env::new(
     cap,
     watched,
@@ -66,7 +68,16 @@ async fn Yard::open(
   let worker = @outside.Worker::new(engine, name="the worker", [
     handler.code(cap),
   ])
-  { engine, watched, cap, door: @m.Door::new(cap), worker, ann: "", keys: 0, }
+  {
+    engine,
+    watched,
+    cap,
+    door: @m.Door::new(cap),
+    worker,
+    ann: "",
+    keys: 0,
+    now,
+  }
 }
 
 ///|
@@ -80,8 +91,11 @@ fn[E] at_once(process : @m.Process[E, Receipt]) -> @m.Handler {
 
 ///|
 /// The yard in which the ten things are done.
-async fn Yard::of_acts(under : &@driver.DatabaseDriver) -> Yard {
-  let yard = Yard::open(under, counted, at_once(printer))
+async fn Yard::of_acts(
+  under : &@driver.DatabaseDriver,
+  now? : Ref[Int64],
+) -> Yard {
+  let yard = Yard::open(under, counted, at_once(printer), now?)
   yard.ann = yard.starts(start_users, 1)[0]
   yard
 }

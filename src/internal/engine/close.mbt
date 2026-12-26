@@ -333,6 +333,43 @@ async fn Work::come_through(
 }
 
 ///|
+/// What it takes to say of each of these rows whether it came in behind this door, read for all at once.
+/// They are asked in their turn; here nothing is refused.
+async fn Work::doors_ahead(
+  self : Work,
+  door : Shut,
+  rows : Array[@plan.RowKey],
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Unit {
+  let mine = rows.filter(row => row.entity == door.entity)
+  guard mine.length() > 1 else { return }
+  let then = start.copy()
+  for row in mine {
+    if self.store.now.get(row) is Some(is_now) {
+      then[row] = is_now
+    }
+  }
+  let before = self.fork(then)
+  self.read_ahead(mine, key => {
+    guard self.store.get(key) is Some(row) &&
+      row.cells.get(door.each.within) is Some(Text(of)) else {
+      return
+    }
+    let eyes = { ..self.eyes(host=Row(key)), line: Some(Row(key)), }
+    for part in door.inside {
+      guard @eval.holds(part, eyes) else { return }
+    }
+    let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
+    guard before.store.get(anchor) is Some(_) else { return }
+    ignore(
+      before.quietly(() => {
+        @eval.holds(door.closed, before.eyes(host=Row(key), event=Row(anchor)))
+      }),
+    )
+  })
+}
+
+///|
 /// Whoever has gone through a set and said that nothing comes in after it has to have shut the door:
 /// what the condition asks of the anchor alone holds by the end.
 async fn Work::doors_are_shut(self : Work) -> Unit {

@@ -71,12 +71,14 @@ async fn Work::owner_of(self : Work, item : @plan.ItemPlan) -> @land.Owner? {
       }
       rows
     }
-    for at in from {
-      let id = self.ask(() => {
-        self.quietly(() => {
-          self.eyes().walk(at, owner.path.hops, owner.path.column)
-        })
+    let walks = (at : At) => {
+      self.quietly(() => {
+        self.eyes().walk(at, owner.path.hops, owner.path.column)
       })
+    }
+    self.read_ahead(from, at => ignore(walks(at)))
+    for at in from {
+      let id = self.ask(() => walks(at))
       if id is Text(id) {
         return Some({ kind: owner.to, id, })
       }
@@ -207,17 +209,23 @@ async fn Work::silenced(
 ) -> Array[@land.Fired] {
   let out : Array[@land.Fired] = []
   for timer in self.program().timers {
-    for key, row in self.store.now.copy() {
-      guard key.entity == timer.entity &&
+    let mine = []
+    for key, row in self.store.now {
+      if key.entity == timer.entity &&
         row is Some(row) &&
         !self.made.contains(key) &&
-        self.is_new(key, row) else {
-        continue
+        self.is_new(key, row) {
+        mine.push(key)
       }
-      let eyes = self.eyes(host=Row(key), event=Row(key))
-      let holds = self.ask(() => {
-        self.quietly(() => @eval.holds(timer.while_, eyes))
+    }
+    let waits = (key : @plan.RowKey) => {
+      self.quietly(() => {
+        @eval.holds(timer.while_, self.eyes(host=Row(key), event=Row(key)))
       })
+    }
+    self.read_ahead(mine, key => ignore(waits(key)))
+    for key in mine {
+      let holds = self.ask(() => waits(key))
       if !holds && !but.iter().any(f => f.row == key && f.timer == timer.name) {
         out.push({ row: key, timer: timer.name, at: None, })
       }

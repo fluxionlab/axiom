@@ -857,6 +857,10 @@ fn Tables::fired_alone(
 ) -> Map[@plan.RowKey, Array[Fired]] raise @run.Stop {
   let out : Map[@plan.RowKey, Array[Fired]] = Map([])
   let seen : Map[(@plan.RowKey, String), Unit] = Map([])
+  let written : Map[@plan.RowKey, Turned] = Map([])
+  for r in rows {
+    written[r.key] = r
+  }
   for f in fired {
     if !self.table(f.row.entity).timers.iter().any(t => t.name == f.timer) {
       raise Broken("\{f.row.entity} has no timer \{f.timer}")
@@ -865,7 +869,7 @@ fn Tables::fired_alone(
       raise Broken("the timer \{f.timer} of \{f.row.id} is written twice")
     }
     seen[(f.row, f.timer)] = ()
-    match rows.iter().find_first(r => r.key == f.row) {
+    match written.get(f.row) {
       // One that is removed has none any more, and one that is born has them as it is born.
       Some(r) =>
         if r.was is None && f.at is Some(_) {

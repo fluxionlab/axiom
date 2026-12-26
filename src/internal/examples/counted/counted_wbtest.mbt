@@ -65,17 +65,24 @@ fn more_often(few : Array[Sent], many : Array[Sent]) -> String {
 }
 
 ///|
-/// Does it in a yard of its own on each of the databases.
+/// Does it in a yard of its own on each of the databases. Of whatever it sends, nothing may have to read a
+/// table from one end to the other.
 async fn on_both(
   open : async (&@driver.DatabaseDriver) -> Yard,
   f : async (Yard) -> Unit,
 ) -> Unit {
   let on = async fn(name : String, under : &@driver.DatabaseDriver) {
-    f(open(under)) catch {
+    let yard = open(under)
+    f(yard) catch {
       @run.Stop::Broken(why) | @run.Stop::Again(why) =>
         fail("on \{name}: \{why}")
       error => fail("on \{name}: \{error}")
     }
+    let whole = yard.watched.paths.whole(under)
+    assert_true(
+      whole.is_empty(),
+      msg="on \{name}, read whole:\n\{whole.join("\n")}",
+    )
     under.close()
   }
   on("SQLite", @driver.SqliteDriver::open_memory())
@@ -85,10 +92,52 @@ async fn on_both(
 }
 
 ///|
+/// Whether a table is read whole is asked of the database, and it has to tell: nothing said of a column with an
+/// index, a column without one, and the second column of an index alone.
+async test "a statement that no index helps is told" {
+  on_both(under => Yard::of_acts(under), async fn(yard) {
+    let driver = yard.watched.under
+    let first = if driver.dialect() is Postgres { "$1::text" } else { "?1" }
+    let told = async fn(sql : String, values : Int32) {
+      let one = @bench.Paths::new()
+      one.sent(sql, values)
+      assert_eq(one.length(), 1)
+      one.whole(driver).length()
+    }
+    for
+      case in [
+        ("SELECT t.\"id\" FROM \"Booking\" t WHERE t.\"id\" = \{first}", 1, 0),
+        ("SELECT t.\"id\" FROM \"Booking\" t WHERE t.\"note\" = \{first}", 1, 1),
+        (
+          "SELECT t.\"id\" FROM \"Booking\" t WHERE t.\"note\" = \{first} ORDER BY t.\"id\"",
+          1,
+          1,
+        ),
+        ("SELECT t.\"id\" FROM \"Booking\" t ORDER BY t.\"id\"", 0, 1),
+        (
+          "SELECT p.\"item\" FROM \"_Personal_\" p WHERE p.\"who\" = \{first}",
+          1,
+          0,
+        ),
+        (
+          "SELECT p.\"item\" FROM \"_Personal_\" p WHERE p.\"of_id\" = \{first}",
+          1,
+          1,
+        ),
+        ("DELETE FROM \"_Personal_\" WHERE \"of_id\" = \{first}", 1, 1),
+      ] {
+      let (sql, values, many) = case
+      assert_eq((sql, told(sql, values)), (sql, many))
+    }
+  })
+}
+
+///|
 /// Done for one, for ten and for a hundred, it comes to what it should and takes the same statements.
 /// `each`: what one of them came to, by the amount, stands in what is said of it.
 async fn takes_the_same(
   yard : Yard,
+  what : String,
   does : async (Int32) -> (Array[Sent], String),
   each : (Int32) -> Array[String],
 ) -> Unit {
@@ -104,12 +153,32 @@ async fn takes_the_same(
   if told_apart(all) is Some(why) {
     fail(why)
   }
+  yard.tells(what, all[0].1)
+}
+
+///|
+/// How many it takes now, for whoever has asked: `scripts/statement-counts.sh` writes them down.
+/// `more`: how many every further thousand takes.
+fn Yard::tells(
+  self : Yard,
+  what : String,
+  sent : Array[Sent],
+  more~ : Int32 = 0,
+) -> Unit {
+  guard @env.get_env_var("AXIOM_COUNTS") is Some(_) else { return }
+  let on = match self.watched.under.dialect() {
+    Postgres => "PostgreSQL"
+    Sqlite => "SQLite"
+  }
+  let begun = sent.iter().filter(s => s.sql == "BEGIN").count()
+  let kinds = by_kind(sent).map(n => "\{n}").join(" ")
+  println("COUNT|\{what}|\{on}|\{sent.length()}|\{kinds}|\{begun}|\{more}")
 }
 
 ///|
 async fn act_takes_the_same(act : Act, each : (Int32) -> Array[String]) -> Unit {
-  on_both(Yard::of_acts, async fn(yard) {
-    takes_the_same(yard, many => yard.act(act, many), each)
+  on_both(under => Yard::of_acts(under), async fn(yard) {
+    takes_the_same(yard, act.name(), many => yard.act(act, many), each)
   })
 }
 
@@ -195,15 +264,20 @@ fn dispatches(sent : Array[Sent]) -> Array[Array[Sent]] {
 /// Of so many that are done each in a dispatch of its own, every one takes the same.
 async fn each_takes_the_same(
   yard : Yard,
+  what : String,
   does : async (Int32) -> (Array[Sent], String),
   each : (Int32) -> Array[String],
 ) -> Unit {
   let all = []
   let all_sent = []
+  let mut one_alone : Array[Sent] = []
   for many in amounts {
     let (sent, says) = does(many)
     for one in each(many) {
       assert_true(says.contains(one), msg="\{many}: not \{one}, but \{says}")
+    }
+    if one_alone.is_empty() {
+      one_alone = sent
     }
     let done = dispatches(sent)
     assert_eq(done.length(), many)
@@ -220,21 +294,83 @@ async fn each_takes_the_same(
   if told_apart(all) is Some(why) {
     fail(why)
   }
+  yard.tells("\{what}, each dispatch", all[0].1)
+  yard.tells("\{what}, one from first to last", one_alone)
 }
 
 ///|
 async test "each answer that comes from outside" {
-  on_both(Yard::of_acts, async fn(yard) {
-    each_takes_the_same(yard, many => yard.act(Prints, many), _ => ["asked 0,"])
+  on_both(under => Yard::of_acts(under), async fn(yard) {
+    each_takes_the_same(
+      yard,
+      "an answer from outside",
+      many => yard.act(Prints, many),
+      _ => ["asked 0,"],
+    )
+  })
+}
+
+///|
+/// Two processes at once: each has a line of its own, and nothing between them but the database. Everything is
+/// done once all the same. Whoever goes for what the other is at has asked for nothing, and that is no more
+/// than doing it all twice.
+async test "answers that come to two processes at once are done once each" {
+  on_both(under => Yard::of_acts(under), async fn(yard) {
+    let (alone, _) = yard.act(Prints, 40)
+    let other = Yard::of_acts(yard.watched.under, now=yard.now)
+    ignore(
+      yard.does(ask_prints, yard.one(yard.ann), [ask_prints.f.many.to(40L)]),
+    )
+    let sent = [[], []]
+    @async.with_task_group(group => {
+      for i, one in [yard, other] {
+        group.spawn_bg(async fn() {
+          sent[i] = one.watched.during(() => one.all_printed())
+        })
+      }
+    })
+    let says = yard.says(Prints, "")
+    assert_true(says.contains("asked 0, printed 80, links 80"), msg=says)
+    let done = sent.map(all => dispatches(all).length())
+    assert_eq(done[0] + done[1], 40)
+    let both = sent[0].length() + sent[1].length()
+    assert_true(
+      both <= 2 * alone.length(),
+      msg="two took \{both}, one alone \{alone.length()}",
+    )
   })
 }
 
 ///|
 async test "each timer that goes off" {
   on_both(Yard::of_ways, async fn(yard) {
-    each_takes_the_same(yard, many => yard.lapses(many), n => {
+    each_takes_the_same(yard, "a timer", many => yard.lapses(many), n => {
       ["\{n} have lapsed"]
     })
+  })
+}
+
+///|
+async test "a timer that goes off when nobody has seen to so many reports" {
+  on_both(Yard::of_ways, async fn(yard) {
+    takes_the_same(
+      yard,
+      "a timer behind reports nobody has seen to",
+      many => yard.lapses_after(many),
+      n => ["1 have lapsed, \{n} left over"],
+    )
+  })
+}
+
+///|
+async test "what is told after so many who say otherwise" {
+  on_both(Yard::of_ways, async fn(yard) {
+    takes_the_same(
+      yard,
+      "a report others have contradicted",
+      many => yard.said_otherwise(many),
+      n => ["\{n + 1} differ"],
+    )
   })
 }
 
@@ -297,14 +433,26 @@ fn Way::comes_to(self : Way, n : Int32) -> Array[String] {
 }
 
 ///|
+fn foretold(by : @m.Interaction[Turns, Unit, @m.System]) -> String {
+  if by.name == turns_at_once.name {
+    ", foretold"
+  } else {
+    ", not foretold"
+  }
+}
+
+///|
 async fn way_takes_the_same(
   way : Way,
   by : @m.Interaction[Turns, Unit, @m.System],
 ) -> Unit {
   on_both(Yard::of_ways, async fn(yard) {
-    takes_the_same(yard, many => yard.goes_way(by, way, many), n => {
-      way.comes_to(n)
-    })
+    takes_the_same(
+      yard,
+      "\{@m.Choice::text(way)}\{foretold(by)}",
+      many => yard.goes_way(by, way, many),
+      n => way.comes_to(n),
+    )
   })
 }
 
@@ -457,6 +605,7 @@ async test "it begins again once, however many are locked too late and in howeve
     for by in [turns_at_once, turns_by_count] {
       takes_the_same(
         yard,
+        "stamps\{foretold(by)}",
         async fn(many) {
           let (sent, says) = yard.goes_way(by, Stamps, many)
           assert_eq(
@@ -478,7 +627,7 @@ async test "it begins again once, however many are locked too late and in howeve
 ///|
 async test "seats at so many places that are named" {
   on_both(Yard::of_ways, async fn(yard) {
-    takes_the_same(yard, many => yard.seated(many, again=false), n => {
+    takes_the_same(yard, "seats", many => yard.seated(many, again=false), n => {
       ["seats \{n};"]
     })
   })
@@ -487,23 +636,28 @@ async test "seats at so many places that are named" {
 ///|
 async test "the same seats once more" {
   on_both(Yard::of_ways, async fn(yard) {
-    takes_the_same(yard, many => yard.seated(many, again=true), n => {
-      ["seats \{n};"]
-    })
+    takes_the_same(
+      yard,
+      "the same seats",
+      many => yard.seated(many, again=true),
+      n => ["seats \{n};"],
+    )
   })
 }
 
 ///|
 async test "a list of what is personal is told" {
   on_both(Yard::of_ways, async fn(yard) {
-    takes_the_same(yard, many => yard.is_told(many), n => ["\{n} on record"])
+    takes_the_same(yard, "is told", many => yard.is_told(many), n => {
+      ["\{n} on record"]
+    })
   })
 }
 
 ///|
 async test "somebody leaves of whom much was told" {
   on_both(Yard::of_ways, async fn(yard) {
-    takes_the_same(yard, many => yard.quits_after(many), n => {
+    takes_the_same(yard, "leaves after that", many => yard.quits_after(many), n => {
       ["\{n} on record, 0 left"]
     })
   })
@@ -512,7 +666,7 @@ async test "somebody leaves of whom much was told" {
 ///|
 /// One after the other, each in a dispatch: that does go by how many there are, and is told apart.
 async test "what is done one by one is told apart" {
-  on_both(Yard::of_acts, async fn(yard) {
+  on_both(under => Yard::of_acts(under), async fn(yard) {
     let all = []
     for many in amounts[:2] {
       let at = yard.starts(start_one_slot, 0)[0]
@@ -537,7 +691,7 @@ async test "what is done one by one is told apart" {
 /// thousand takes as many more as the one before, no statement has more values for it, and that is five
 /// times what a single row takes at the most: a part is two hundred rows or more.
 async test "beyond a thousand every further thousand takes the same few more" {
-  on_both(Yard::of_acts, async fn(yard) {
+  on_both(under => Yard::of_acts(under), async fn(yard) {
     for act in [Act::Closes, Leaves, ShutsOut] {
       let count = async fn(many : Int32) { yard.act(act, many).0 }
       let one = count(1).length()
@@ -551,6 +705,7 @@ async test "beyond a thousand every further thousand takes the same few more" {
         .fold(init=0, (m, s) => if s.values > m { s.values } else { m })
       }
       assert_eq(most(all[2]), most(all[0]))
+      yard.tells("\{act.name()}, a thousand", all[0], more~)
     }
   })
 }

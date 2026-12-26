@@ -621,6 +621,16 @@ pub async fn received(
 }
 
 ///|
+/// The same of several at once, by their ids; one that is not there is not among them.
+pub async fn received_all(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  ids : Array[String],
+) -> Map[String, Received] raise @run.Stop {
+  { tables, tx, }.received_all(ids)
+}
+
+///|
 /// Concludes it without a dispatch having done it: refused, given up, differing, closed. One that
 /// was done is concluded by `land`. When it is `Done`, the personal data of which nobody knows whose
 /// they are go; when it is given up or `Closed`, all of them. After the others they stay, as somebody

@@ -154,7 +154,23 @@ let picture_type : @m.Type[@m.Blob] = @m.not_personal(
 )
 
 ///|
+struct Tag {
+  title : @m.Field[Tag, String, @m.Fixed]
+  weight : @m.Field[Tag, Int64, @m.Fixed]
+}
+
+///|
+let tag_pen : @m.Pen[Tag] = @m.pen(@m.name("Tag"), c => {
+  title: c.col("title", plain(1, 200)),
+  weight: c.col("weight", @m.int),
+})
+
+///|
+let tag : @m.Entity[Tag] = tag_pen.entity()
+
+///|
 struct Card {
+  tag : @m.Field[Card, @m.Id[Tag], @m.Link]
   title : @m.Field[Card, String, @m.Fixed]
   due : @m.Field[Card, @m.Time, @m.Fixed]
   picture : @m.Field[Card, @m.Blob?, @m.Mutable]
@@ -165,6 +181,7 @@ struct Card {
 
 ///|
 let card_pen : @m.Pen[Card] = @m.pen(@m.name("Card"), c => {
+  tag: c.refers("tag_id", tag.name),
   title: c.col("title", plain(1, 200)),
   due: c.col("due", @m.time),
   picture: c.mutable("picture", @m.opt(picture_type)),
@@ -190,6 +207,23 @@ let card_lapses : @m.Timer = @m.timer(
 )
 
 ///|
+/// It waits as long as the tag of the card says so: whoever changes a card has to look there.
+let card_waits : @m.Timer = @m.timer(
+  "CardWaits",
+  of=card,
+  at=x => x.due,
+  while_=x => {
+    x[card.f.tag.then(tag.f.weight)].at_most(@m.lit(-1L)) &
+    x[card.f.state].among([Open])
+  },
+  does=[
+    @m.at(card, _ => @m.own_row(), (x, _) => {
+      goes(card_pen, x, card.f.state, Done)
+    }),
+  ],
+)
+
+///|
 struct Line {
   card : @m.Field[Line, @m.Id[Card], @m.Link]
   body : @m.Field[Line, String, @m.Fixed]
@@ -205,21 +239,6 @@ let line_pen : @m.Pen[Line] = @m.pen(@m.name("Line"), c => {
 
 ///|
 let line : @m.Entity[Line] = line_pen.entity()
-
-///|
-struct Tag {
-  title : @m.Field[Tag, String, @m.Fixed]
-  weight : @m.Field[Tag, Int64, @m.Fixed]
-}
-
-///|
-let tag_pen : @m.Pen[Tag] = @m.pen(@m.name("Tag"), c => {
-  title: c.col("title", plain(1, 200)),
-  weight: c.col("weight", @m.int),
-})
-
-///|
-let tag : @m.Entity[Tag] = tag_pen.entity()
 
 ///|
 struct Item {
@@ -498,7 +517,12 @@ let runner : @m.Process[Errand, Receipt] = errand_pen.process(
   "Runner",
   state=x => x.state,
   starts=[Asked],
-  sends=x => [x[errand.f.card.then(card.f.title)].sent("title")],
+  sends=x => {
+    [
+      x[errand.f.card.then(card.f.title)].sent("title"),
+      x[errand.f.card.then(card.f.tag).then(tag.f.title)].sent("tag"),
+    ]
+  },
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { link: c.col("link", @m.text(least=1, most=200)), },
   completed=_ => {
@@ -606,7 +630,11 @@ let seats : @m.Interaction[Seats, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => {
-    cards: i.arg_ids("card_ids", card.name, @m.anyones()),
+    cards: i.arg_ids(
+      "card_ids",
+      card.name,
+      @m.anyones().on_its_own(why="nobody asks for the tag of a card here"),
+    ),
     rows: i.appends(seat),
   },
   decide=(_, args, i) => {
@@ -687,7 +715,12 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
     let at = room_pen.numbered(ctx, i.rooms, [room.f.way.born(Idle)])
     let out = [at.row()]
     for n in args[i.from]..<(args[i.from] + args[i.many]) {
+      let t = tag_pen.numbered(ctx, i.tags, [
+        tag.f.title.to("a tag"),
+        tag.f.weight.to(n),
+      ])
       let c = card_pen.numbered(ctx, i.cards, [
+        card.f.tag.to(t.id()),
         card.f.title.to("a card"),
         card.f.picture.to(args[i.pictures].get((n - args[i.from]).to_int())),
         card.f.due.to(args[i.due]),
@@ -699,10 +732,6 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
         guest.f.state.born(Open),
       ])
       let word = "word \{n}"
-      let t = tag_pen.numbered(ctx, i.tags, [
-        tag.f.title.to("a tag"),
-        tag.f.weight.to(n),
-      ])
       let said = (body : String, at : Int64) => {
         line_pen.row(i.lines, [
           line.f.card.to(c.id()),
@@ -720,9 +749,9 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
       ])
       let s = stack_pen.numbered(ctx, i.stacks, [stack.f.item.to(x.id())])
       out.append([
+        t.row(),
         c.row(),
         g.row(),
-        t.row(),
         said("first", 1L),
         said("then", 2L),
         said("then", 3L),
@@ -771,6 +800,7 @@ fn ways_with(more : Array[@m.Timer]) -> @m.Module {
       guest.part(),
       card.part(),
       card_lapses.part(),
+      card_waits.part(),
       line.part(),
       item.part(),
       locker.part(),
@@ -1033,6 +1063,23 @@ fn ways_with(more : Array[@m.Timer]) -> @m.Module {
           [e[item.f.tag.then(tag.f.weight)].first_least()]
         }),
       ])
+      // Whether a stub may still come to a card hangs on the tag of the card, which nobody else asks.
+      w.on(card.f.state.enters(Done), [
+        @m.each(
+          stub,
+          within=stub.f.card,
+          of=e => e.id(),
+          where_=(_, _) => @m.lit(true),
+          door=@m.closed(
+            (e, _) => {
+              e[card.f.tag.then(tag.f.weight)].at_most(@m.lit(-1L)) |
+              e[card.f.state].among([Done])
+            },
+            or_refuse=over,
+          ),
+          (_, _) => @m.always(@m.skip(why="it stays")),
+        ),
+      ])
       w.on(card.f.state.enters(Ended), [
         @m.each(
           seat,
@@ -1213,7 +1260,20 @@ async fn Yard::hears(
   number : Int64,
   many : Int32,
 ) -> Unit {
-  let heard = @outside.receive(
+  guard self.reports(nr, number, many) is Done(_) else {
+    fail("it was not done")
+  }
+}
+
+///|
+async fn Yard::reports(
+  self : Yard,
+  nr : Int64,
+  number : Int64,
+  many : Int32,
+  word~ : String = "word",
+) -> @outside.Heard {
+  @outside.receive(
     self.engine,
     Reported(
       interaction=says.name,
@@ -1223,14 +1283,54 @@ async fn Yard::hears(
           says.f.nr.to(nr),
           says.f.number.to(number),
           says.f.words.to(
-            Array::makei(many, i => @m.Personal::of("word \{i + 1}")),
+            Array::makei(many, i => @m.Personal::of("\{word} \{i + 1}")),
           ),
         ],
         self.cap,
       ),
     ),
   )
-  guard heard is Done(_) else { fail("it was not done") }
+}
+
+///|
+/// How many reports say something else than one before them.
+async fn Yard::left_over(self : Yard) -> Int32 {
+  self.watched.under
+  .query("SELECT \"id\" FROM \"_Received_\" WHERE \"conclusion\" = 'differs'", [])
+  .length()
+}
+
+///|
+/// So many reports are told once more and otherwise, which nobody has seen to when a timer goes off: each may
+/// name the row it is of.
+async fn Yard::lapses_after(self : Yard, many : Int32) -> (Array[Sent], String) {
+  let before = self.left_over()
+  let number = self.filled(1).1
+  for i in 0..<many {
+    let nr = number + i.to_int64()
+    self.hears(nr, number, 1)
+    ignore(self.reports(nr, number, 2))
+  }
+  let (sent, says) = self.lapses(1, due=(self.engine.env.clock)())
+  (sent, "\{says}, \{self.left_over() - before} left over")
+}
+
+///|
+/// The same thing is told once more, after so many tellings that all say something else of it.
+async fn Yard::said_otherwise(
+  self : Yard,
+  many : Int32,
+) -> (Array[Sent], String) {
+  let before = self.left_over()
+  let number = self.filled(1).1
+  self.hears(number, number, 1)
+  for i in 0..<many {
+    ignore(self.reports(number, number, 1, word="other \{i}"))
+  }
+  let sent = self.watched.during(() => {
+    ignore(self.reports(number, number, 1, word="last"))
+  })
+  (sent, "\{self.left_over() - before} differ")
 }
 
 ///|
@@ -1291,8 +1391,12 @@ async fn Yard::seated(
 
 ///|
 /// The timers of so many cards go off.
-async fn Yard::lapses(self : Yard, many : Int32) -> (Array[Sent], String) {
-  let born = self.filled(many, due=1_750_000_000_000L).0
+async fn Yard::lapses(
+  self : Yard,
+  many : Int32,
+  due~ : Int64 = 1_750_000_000_000L,
+) -> (Array[Sent], String) {
+  let born = self.filled(many, due~).0
   let halt = @run.Halt::new()
   let sent = self.watched.during(() => {
     while self.worker.due_round(halt).did > 0 {

@@ -166,6 +166,13 @@ let kernel_plans : Array[KernelPlan] = [
     primary: ["id"],
     indexes: [
       ("their_key", false, ["name", "their_key"], "\"their_key\" IS NOT NULL"),
+      // What a row was answered before.
+      (
+        "host",
+        false,
+        ["host_id", "name", "at", "id"],
+        "\"host_id\" IS NOT NULL",
+      ),
       ("open", false, ["at", "id"], "\"conclusion\" IS NULL"),
       (
         "left",
@@ -249,7 +256,11 @@ let kernel_plans : Array[KernelPlan] = [
       may("why", Words),
     ],
     primary: ["kind", "at", "row_entity", "row_id", "due"],
-    indexes: [("open", false, ["kind", "since"], "\"closed_at\" IS NULL")],
+    indexes: [
+      ("open", false, ["kind", "since"], "\"closed_at\" IS NULL"),
+      // Whether there is trouble with a timer of a row, of whatever kind.
+      ("row", false, ["row_id", "at", "due"], ""),
+    ],
   },
   {
     table: Number,

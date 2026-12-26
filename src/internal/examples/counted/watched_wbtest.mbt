@@ -79,6 +79,8 @@ priv struct Sent {
 priv struct Watched {
   under : &@driver.DatabaseDriver
   sent : Array[Sent]
+  /// Every statement there was, watched or not.
+  paths : @bench.Paths
   mut watching : Bool
   mut last : Int32
   /// The transactions that are open: the number each has here, and what lies under it.
@@ -87,7 +89,14 @@ priv struct Watched {
 
 ///|
 fn Watched::over(under : &@driver.DatabaseDriver) -> Watched {
-  { under, sent: [], watching: false, last: 0, open: Map([]), }
+  {
+    under,
+    sent: [],
+    paths: @bench.Paths::new(),
+    watching: false,
+    last: 0,
+    open: Map([]),
+  }
 }
 
 ///|
@@ -97,6 +106,7 @@ fn Watched::note(
   sql : String,
   values~ : Int32 = 0,
 ) -> Unit {
+  self.paths.sent(sql, values)
   if self.watching {
     self.sent.push({ tx, sql, values, })
   }

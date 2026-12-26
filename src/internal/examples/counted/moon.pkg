@@ -13,6 +13,7 @@ import {
   "fluxionlab/axiom/model" @m,
   "moonbitlang/core/async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/env",
 } for "wbtest"
 
 warnings = "-unused_field-unused_value-unused_constructor"

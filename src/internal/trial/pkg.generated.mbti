@@ -44,6 +44,14 @@ pub fn Dial::at(Int64) -> Self
 pub fn Dial::clock(Self) -> () -> Int64
 pub fn Dial::pass(Self, Int64) -> Unit
 
+pub struct Paths {
+  // private fields
+}
+pub fn Paths::length(Self) -> Int32
+pub fn Paths::new() -> Self
+pub fn Paths::sent(Self, String, Int32) -> Unit
+pub async fn Paths::whole(Self, &@driver.DatabaseDriver) -> Array[String]
+
 pub struct Stops {
   // private fields
 }
