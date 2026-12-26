@@ -24,6 +24,7 @@ priv struct Turned {
 /// One of its keys, before or after.
 priv struct HasKey {
   table : Table
+  place : Int32
   plan : @plan.KeyPlan
   cells : @plan.Cells
   lock : String
@@ -41,7 +42,7 @@ fn keys_of(table : Table, cells : @plan.Cells) -> Array[HasKey] {
       }
     }
     if @names.key_lock(table.name, place, plan, cells) is Some(lock) {
-      out.push({ table, plan, cells, lock, })
+      out.push({ table, place, plan, cells, lock, })
     }
   }
   out
@@ -200,54 +201,45 @@ async fn Writer::keys_free(
 ) -> Unit raise @run.Stop {
   let taken : Map[String, @plan.RowKey] = Map([])
   let written : Map[@plan.RowKey, Unit] = Map([])
+  let have : Map[(String, Int32), Array[(Turned, HasKey)]] = Map([])
   for r in rows {
+    written[r.key] = ()
     for one in r.keys_before().1 {
       taken[one.lock] = r.key
     }
-  }
-  for r in rows {
-    written[r.key] = ()
     guard r.now is Some(now) else { continue }
     for one in keys_of(r.table, now) {
-      if one.plan.pair &&
-        one.plan.itself is Some(why) &&
-        one.plan.columns is [a, b] &&
-        now[a] == now[b] {
-        raise Refused(why, at="\{r.key.entity}.key(\{a}, \{b})", about=None)
-      }
-      if taken.contains(one.lock) {
-        raise refused_by_key(r.key.entity, one.plan)
-      }
-      taken[one.lock] = r.key
+      have.get_or_init((r.table.name, one.place), () => []).push((r, one))
     }
   }
-  let asked : Array[(@plan.KeyPlan, Array[HasKey])] = []
-  for r in rows {
-    guard r.now is Some(now) else { continue }
-    let before = r.was.map(c => keys_of(r.table, c)).unwrap_or([])
-    for one in keys_of(r.table, now) {
-      if before.iter().any(k => k.lock == one.lock) {
-        continue
+  for t in self.tables.tables {
+    for place, plan in t.keys {
+      guard have.get((t.name, place)) is Some(all) else { continue }
+      if plan.pair && plan.itself is Some(why) && plan.columns is [a, b] {
+        for one in all {
+          if one.1.cells[a] == one.1.cells[b] {
+            raise Refused(why, at="\{t.name}.key(\{a}, \{b})", about=None)
+          }
+        }
       }
-      match
-        asked
-        .iter()
-        .find_first(a => {
-          physical_equal(a.0, one.plan) && a.1[0].table.name == one.table.name
-        }) {
-        Some(a) => a.1.push(one)
-        None => asked.push((one.plan, [one]))
+      for one in all {
+        if taken.contains(one.1.lock) {
+          raise refused_by_key(t.name, plan)
+        }
+        taken[one.1.lock] = one.0.key
       }
-    }
-  }
-  for one in asked {
-    let (plan, all) = one
-    for some in all.chunks(200) {
-      let entity = some[0].table.name
-      for id in self.with_keys(some.to_owned()) {
-        // A row that is written too has its last word above.
-        if !written.contains({ entity, id, }) {
-          raise refused_by_key(entity, plan)
+      let asked = all
+        .filter(one => {
+          !(one.0.was is Some(was) &&
+          keys_of(t, was).iter().any(k => k.lock == one.1.lock))
+        })
+        .map(one => one.1)
+      for some in asked.chunks(200) {
+        for id in self.with_keys(some.to_owned()) {
+          // A row that is written too has its last word above.
+          if !written.contains({ entity: t.name, id, }) {
+            raise refused_by_key(t.name, plan)
+          }
         }
       }
     }

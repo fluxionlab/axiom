@@ -7,7 +7,8 @@
 struct Lane {
   a : @m.Field[Lane, Int64?, @m.Fixed]
   b : @m.Field[Lane, Int64?, @m.Fixed]
-  number : @m.Field[Lane, Int64, @m.Fixed]
+  tag : @m.Field[Lane, Int64?, @m.Fixed]
+  number : @m.Field[Lane, Int64?, @m.Fixed]
   size : @m.Field[Lane, Int64, @m.Fixed]
   from : @m.Field[Lane, Int64, @m.Fixed]
   until : @m.Field[Lane, Int64, @m.Fixed]
@@ -23,17 +24,27 @@ fn lane(name : String) -> @m.Entity[Lane] {
     c => {
       a: c.col("a", @m.opt(@m.int)),
       b: c.col("b", @m.opt(@m.int)),
-      number: c.col("number", @m.int),
+      tag: c.col("tag", @m.opt(@m.int)),
+      number: c.col("number", @m.opt(@m.int)),
       size: c.col("size", @m.int),
       from: c.col("from", @m.int),
       until: c.col("until", @m.int),
     },
-    keys=l => [@m.key([l.number.col()], or_refuse=taken("number"))],
+    keys=l => {
+      [
+        @m.key([l.number.col()], or_refuse=taken("number")),
+        @m.key([l.tag.col()], or_refuse=taken("tag")),
+      ]
+    },
     checks=l => {
       [
         @m.check(
           x => x[l.size].less(@m.lit(100L)),
           or_refuse=@m.refusal("\{name.to_lower()}_too_wide", status=422),
+        ),
+        @m.check(
+          x => x[l.size].at_least(@m.lit(1L)),
+          or_refuse=@m.refusal("\{name.to_lower()}_too_narrow", status=422),
         ),
       ]
     },
@@ -63,7 +74,7 @@ struct Stretch {
   upper : @m.Field[Stretch, Bool, @m.Told]
   a : @m.Field[Stretch, Int64?, @m.Told]
   b : @m.Field[Stretch, Int64?, @m.Told]
-  /// None is one that is free.
+  tag : @m.Field[Stretch, Int64?, @m.Told]
   number : @m.Field[Stretch, Int64?, @m.Told]
   size : @m.Field[Stretch, Int64, @m.Told]
   until : @m.Field[Stretch, Int64, @m.Told]
@@ -74,6 +85,7 @@ let stretch : @m.Record[Stretch] = @m.record(@m.anyone, i => {
   upper: i.arg("upper", @m.bool),
   a: i.arg("a", @m.opt(@m.int)),
   b: i.arg("b", @m.opt(@m.int)),
+  tag: i.arg("tag", @m.opt(@m.int)),
   number: i.arg("number", @m.opt(@m.int)),
   size: i.arg("size", @m.int),
   until: i.arg("until", @m.int),
@@ -97,7 +109,7 @@ let take_lanes : @m.Interaction[TakeLanes, Unit, @m.System] = @m.interaction(
     lower: i.appends(lower),
   },
   decide=(_, args, i) => {
-    args[i.all].mapi((n, s) => {
+    args[i.all].map(s => {
       let (rows, f) = if s[stretch.f.upper] {
         (i.upper, upper.f)
       } else {
@@ -106,7 +118,8 @@ let take_lanes : @m.Interaction[TakeLanes, Unit, @m.System] = @m.interaction(
       rows.row([
         f.a.to(s[stretch.f.a]),
         f.b.to(s[stretch.f.b]),
-        f.number.to(s[stretch.f.number].unwrap_or(1000L + n.to_int64())),
+        f.tag.to(s[stretch.f.tag]),
+        f.number.to(s[stretch.f.number]),
         f.size.to(s[stretch.f.size]),
         f.from.to(10L),
         f.until.to(s[stretch.f.until]),
@@ -128,6 +141,7 @@ fn stretched(
   in_upper : Bool,
   a : Int64?,
   b : Int64?,
+  tag? : Int64,
   number? : Int64,
   size~ : Int64 = 1L,
   until~ : Int64 = 20L,
@@ -136,6 +150,7 @@ fn stretched(
     stretch.f.upper.to(in_upper),
     stretch.f.a.to(a),
     stretch.f.b.to(b),
+    stretch.f.tag.to(tag),
     stretch.f.number.to(number),
     stretch.f.size.to(size),
     stretch.f.until.to(until),
@@ -154,8 +169,8 @@ async test "of several that are broken at once, what is declared says which is t
     // 1 is taken in each, by `a` and by `b`; the rest is free.
     assert_eq(
       take([
-        stretched(true, Some(1L), Some(1L), number=1L),
-        stretched(false, Some(1L), Some(1L), number=1L),
+        stretched(true, Some(1L), Some(1L), number=1L, tag=1L),
+        stretched(false, Some(1L), Some(1L), number=1L, tag=1L),
       ]),
       "done",
     )
@@ -246,7 +261,69 @@ async test "of several that are broken at once, what is declared says which is t
         "lower_number_taken",
       ),
       (
-        "all four",
+        "two keys, one each",
+        () => {
+          [
+            stretched(u, None, None, tag=1L),
+            stretched(u, None, None, number=1L),
+          ]
+        },
+        "upper_number_taken",
+      ),
+      (
+        "two keys of two entities",
+        () => {
+          [
+            stretched(l, None, None, number=1L),
+            stretched(u, None, None, tag=1L),
+          ]
+        },
+        "upper_tag_taken",
+      ),
+      (
+        "one key by each other, and one by what is there",
+        () => {
+          [
+            stretched(u, None, None, tag=7L),
+            stretched(u, None, None, tag=7L),
+            stretched(u, None, None, number=1L),
+          ]
+        },
+        "upper_number_taken",
+      ),
+      (
+        "one key by what is there, and one by each other",
+        () => {
+          [
+            stretched(u, None, None, number=7L),
+            stretched(u, None, None, number=7L),
+            stretched(u, None, None, tag=1L),
+          ]
+        },
+        "upper_number_taken",
+      ),
+      (
+        "two checks, one each",
+        () => {
+          [
+            stretched(u, None, None, size=0L),
+            stretched(u, None, None, size=100L),
+          ]
+        },
+        "upper_too_wide",
+      ),
+      (
+        "two checks of two entities",
+        () => {
+          [
+            stretched(l, None, None, size=100L),
+            stretched(u, None, None, size=0L),
+          ]
+        },
+        "upper_too_narrow",
+      ),
+      (
+        "one of each kind",
         () => {
           [
             stretched(u, None, one),

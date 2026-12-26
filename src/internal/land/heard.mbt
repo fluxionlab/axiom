@@ -390,7 +390,7 @@ async fn Writer::with_his_key(
       Some(value) => cells[column] = value
     }
   }
-  match self.with_keys([{ table, plan, cells, lock: "", }]) {
+  match self.with_keys([{ table, place: 0, plan, cells, lock: "", }]) {
     [id] => Some({ kind: holder.to, id, })
     _ => None
   }
