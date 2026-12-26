@@ -5,6 +5,8 @@ priv struct Faulty {
   under : &@driver.DatabaseDriver
   /// Called before and after every statement of a transaction, its beginning and its end.
   mut at : async (Moment) -> Unit
+  /// How many rows the statements of its transactions have brought.
+  mut came : Int32
   /// The transactions that are open, by their number.
   open : Map[Int64, &@driver.TransactionConn]
 }
@@ -17,7 +19,7 @@ priv enum Moment {
 
 ///|
 fn Faulty::over(under : &@driver.DatabaseDriver) -> Faulty {
-  { under, at: _ => (), open: Map([]), }
+  { under, at: _ => (), came: 0, open: Map([]), }
 }
 
 ///|
@@ -114,7 +116,9 @@ impl @driver.TransactionConn for FaultyTx with fn dialect(self) {
 
 ///|
 impl @driver.TransactionConn for FaultyTx with fn query(self, sql, values) {
-  self.driver.through(sql, () => self.under.query(sql, values))
+  let rows = self.driver.through(sql, () => self.under.query(sql, values))
+  self.driver.came += rows.length()
+  rows
 }
 
 ///|
