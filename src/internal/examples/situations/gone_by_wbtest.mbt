@@ -77,8 +77,9 @@ priv enum GoesBy {
   ItsNumber
   ItsKey
   ItsState
-  /// Whether it is said to be near a cellar.
-  ItsReference
+  /// Whether it is near no cellar, or whether it is near one.
+  NearNone
+  NearOne
 }
 
 ///|
@@ -87,7 +88,7 @@ fn GoesBy::is_firm(self : GoesBy) -> Bool {
   match self {
     NewNumber(by) | NewInTheSet(by) => by is (WrittenOut | WhatStays)
     ItsKey | ItsState => true
-    ItsNumber | ItsReference => false
+    ItsNumber | NearNone | NearOne => false
   }
 }
 
@@ -167,7 +168,8 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
               let cond = match goes_by {
                 ItsKey => x[f.k].less(few)
                 ItsState => x[f.st].among([P])
-                ItsReference => x[f.near].is_none()
+                NearNone => x[f.near].is_none()
+                NearOne => x[f.near].is_none().negate()
                 _ => x[f.n].less(few)
               }
               @m.when(cond, @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(skip)
@@ -199,7 +201,14 @@ async fn tins_come_to(
     @trial.holds(tin.f.k, n),
     @trial.holds(tin.f.n, if goes_by is ItsNumber { n } else { 3L }),
     @trial.holds(tin.f.m, 0L),
-    @trial.holds(tin.f.near, if yes { None } else { Some(at.pointer()) }),
+    @trial.holds(
+      tin.f.near,
+      if yes == (goes_by is NearOne) {
+        Some(at.pointer())
+      } else {
+        None
+      },
+    ),
     @trial.holds(tin.f.st, if yes { P } else { H }),
   ])
   let cap = trial.under().env.cap
@@ -242,7 +251,7 @@ async fn tins_come_to(
 
 ///|
 async test "whether an order has to be said does not hang on what stands in a column that may be changed" {
-  let all = [GoesBy::ItsNumber, ItsKey, ItsState, ItsReference]
+  let all = [GoesBy::ItsNumber, ItsKey, ItsState, NearNone, NearOne]
   for by in [GivenBy::WrittenOut, WhatStays, WhatMayChange, ThePayload] {
     all.push(NewNumber(by))
     all.push(NewInTheSet(by))
