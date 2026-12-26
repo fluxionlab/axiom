@@ -80,14 +80,8 @@ pub async fn Paths::whole(
           [],
         ),
       )
-      // As if there were a million rows in each: of a page or two it reads all, whatever is asked. One in
-      // which there is nothing is taken for a small one where nobody has counted it.
-      ignore(
-        tx.query(
-          "UPDATE pg_class SET reltuples = CASE WHEN pg_relation_size(oid) = 0 THEN -1 ELSE 1000000 END, relpages = CASE WHEN pg_relation_size(oid) = 0 THEN 0 ELSE 1 END WHERE relnamespace = current_schema()::regnamespace AND relkind IN ('r', 'i')",
-          [],
-        ),
-      )
+      // As if there were a million rows in each: of a page or two it reads all, whatever is asked.
+      as_if_there_were(tx, 1000000)
       // What was counted of the few that are there says nothing of a million.
       ignore(
         tx.query(
@@ -123,7 +117,12 @@ pub async fn Paths::whole(
       // whether the one could be entered for each row of the other: one way without is enough.
       Postgres => {
         let mut told = []
-        for beside in ["on", "off"] {
+        // Where nobody has counted, a value is taken to stand in one row of two hundred: of a million that is five
+        // thousand for each, so that by its count what somebody has two steps away is best looked for in all of
+        // them. Of ten thousand it is fifty. An index that is not there is missed whatever the number.
+        for way in [("on", 1000000), ("off", 1000000), ("off", 10000)] {
+          let (beside, rows) = way
+          as_if_there_were(tx, rows)
           for way in ["hashjoin", "mergejoin", "material"] {
             ignore(
               tx.query(
@@ -160,6 +159,18 @@ pub async fn Paths::whole(
     }
   }
   out
+}
+
+///|
+/// So many rows in each table and index. One in which there is nothing is taken for a small one where nobody has
+/// counted it.
+async fn as_if_there_were(tx : &@driver.TransactionConn, rows : Int32) -> Unit {
+  ignore(
+    tx.query(
+      "UPDATE pg_class SET reltuples = CASE WHEN pg_relation_size(oid) = 0 THEN -1 ELSE \{rows} END, relpages = CASE WHEN pg_relation_size(oid) = 0 THEN 0 ELSE 1 END WHERE relnamespace = current_schema()::regnamespace AND relkind IN ('r', 'i')",
+      [],
+    ),
+  )
 }
 
 ///|

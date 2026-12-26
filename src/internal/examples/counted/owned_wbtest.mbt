@@ -388,6 +388,36 @@ async test "one among many has been erased" {
 }
 
 ///|
+/// What somebody has two steps away is found by two indexes, however the database reckons. Without the first of them
+/// it is told.
+async test "a statement over two tables that no index helps is told" {
+  on_both(under => Yard::open(under, owned, [carries([])]), async fn(yard) {
+    ignore(
+      yard.does(opens, yard.door.system("the yard"), [opens.f.many.to(20L)]),
+    )
+    let driver = yard.watched.under
+    let first = if driver.dialect() is Postgres { "$1::text" } else { "?1" }
+    let told = async fn() {
+      let one = @bench.Paths::new()
+      one.sent(
+        "SELECT t0.\"id\" FROM \"Note\" t0 JOIN \"Folio\" t1 ON t1.\"id\" = t0.\"folio_id\" WHERE t1.\"owner_id\" IN (\{first})",
+        1,
+      )
+      one.whole(driver).length()
+    }
+    assert_eq(told(), 0)
+    ignore(driver.execute("DROP INDEX \"Folio.owner_id\"", []))
+    assert_eq(told(), 1)
+    ignore(
+      driver.execute(
+        "CREATE INDEX \"Folio.owner_id\" ON \"Folio\" (\"owner_id\")",
+        [],
+      ),
+    )
+  })
+}
+
+///|
 /// Puts down what it was given, and never arrives.
 fn carries(given : Array[String]) -> @m.Handler {
   courier.handled_by(it => {
