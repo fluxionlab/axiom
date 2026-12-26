@@ -125,6 +125,7 @@ pub fn[T] Ast::forces(Self, Bool, (Self, Self) -> T?, (T, T) -> T?, beside? : (B
 pub fn Ast::goes_by(Self, host? : Bool) -> Array[GoneBy]
 pub fn Ast::goes_by_own(Self, Row, String) -> Bool
 pub fn Ast::highest(Self) -> Int32
+pub fn Ast::in_full(Self) -> Self
 pub fn Ast::look(Self, line~ : String, me~ : String, (Asking) -> Unit) -> Unit
 pub fn Ast::mentions(Self, Row) -> Bool
 pub fn Ast::numbered(Self) -> Self

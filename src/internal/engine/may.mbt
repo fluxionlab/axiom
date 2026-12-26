@@ -548,13 +548,14 @@ fn Work::lit_of(
 }
 
 ///|
-/// Whether it holds, where that can be told.
+/// Whether it holds, where that can be told. By whether the very row still counts it is told as by what that asks.
 fn Guess::holds(
   self : Guess,
   cond : @plan.Ast,
   entity : String,
   cells : Map[String, Holding],
 ) -> Bool? {
+  let cond = cond.in_full()
   let held = cond.settled(x => {
     match x {
       Cell(Host | Line, { hops: [], column, .. }) =>
@@ -710,9 +711,17 @@ fn Guess::reads(self : Guess, out : May, ast : @plan.Ast, of : Spoken) -> Unit {
             (None, Some(by)) => by.id
             (None, None) => ANY
           }
+        IdOf(Host) => of.host.map_or(ANY, k => k.row.id)
+        IdOf(Line) => of.line.map_or(ANY, k => k.row.id)
         _ => ANY
       }
-      self.counts(out, who, id)
+      let full = ast.in_full()
+      if full != ast && who.of is Some(entity) {
+        out.ask(There({ entity: entity.name, id, }))
+        self.reads(out, full, of)
+      } else {
+        self.counts(out, who, id)
+      }
     }
     HowMany(set) => {
       self.reads(out, set.of, of)
@@ -909,7 +918,7 @@ fn Guess::pushes(
         continue
       }
       if !valued {
-        let mine = parts(d.where_).filter(p => asks_line(p, column))
+        let mine = parts(d.where_.in_full()).filter(p => asks_line(p, column))
         let same = mine
           .iter()
           .all(p => {
@@ -1373,6 +1382,7 @@ fn Guess::given(
   cell : @plan.CellPlan,
   of : Spoken,
 ) -> Holding? raise @eval.Short {
+  let cell = { ..cell, value: cell.value.in_full(), }
   guard self.sure([cell.value], of) else { return None }
   let mut plain = true
   cell.value.walk(x => {
