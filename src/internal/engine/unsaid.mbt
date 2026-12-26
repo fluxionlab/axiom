@@ -10,8 +10,8 @@
 /// Two of these on one place. `asks`: one of the two rules goes by what stands there.
 ///
 /// **The first case.** Both add to a number, or both write the same value, which is a constant: a literal,
-/// what the payload says, or a column that never changes; and neither asks for the cell. Adding comes to
-/// the same in whatever order, and so does writing one value twice. As neither asks for the cell, nothing
+/// what the payload says, or a column that never changes, also of the very row that is written, and its id;
+/// and neither asks for the cell. Adding comes to the same in whatever order, and so does writing one value twice. As neither asks for the cell, nothing
 /// else that they do hangs on what stands in it in between.
 ///
 /// **The fifth case.** What meets is a key, and both do no more than give it to a row or take it from one.

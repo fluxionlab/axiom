@@ -810,7 +810,11 @@ fn Guess::effects(
           }
           None => {
             self.reads(out, cell.value, of)
-            if self.work.always(cell.value, self.call.event.kind) {
+            if self.work.always(
+                cell.value,
+                self.call.event.kind,
+                of=self.call.step.entity,
+              ) {
               Same(cell.value)
             } else {
               Sets

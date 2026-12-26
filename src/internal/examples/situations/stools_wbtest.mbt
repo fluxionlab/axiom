@@ -733,13 +733,28 @@ fn all_orders(
   let asks = has_to_ask(
     turns.length(),
     before,
-    (i, _) => {
+    (i, line) => {
       let one = turns[i].0
       let reads = []
+      // Whether the one arm or the other is ever done where it is only asked for the state.
+      let there = Some(after(line).rows) catch { No_ => None }
+      let some = (free : Bool) => {
+        guard one.cond is IsP && there is Some(rows) else { return true }
+        match one.how {
+          Each(_) => rows.any(r => (r.st == "p") == free)
+          ByK(k, _) => rows.any(r => r.k == k && (r.st == "p") == free)
+          OrMake(k) =>
+            match rows.iter().find_first(r => r.k == k) {
+              Some(r) => (r.st == "p") == free
+              None => free
+            }
+          Most_(_) | New_(_) => true
+        }
+      }
       // One that is removed is not written, and what is done otherwise is never done where it always holds.
       let values = (a : Act) => if a.move_ == 3 { [] } else { [a.n, a.m] }
-      let all = values(one.yes)
-      if one.other is Some(a) && !(one.cond is All) {
+      let all = if some(true) { values(one.yes) } else { [] }
+      if one.other is Some(a) && !(one.cond is All) && some(false) {
         all.append(values(a))
       }
       for v in all {

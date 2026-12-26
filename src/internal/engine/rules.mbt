@@ -419,7 +419,7 @@ async fn Work::act(
           let value = self.ask(() => self.cell(entity, cell, eyes))
           patch[cell.column] = value
           hows[cell.column] = if self.call is Some(call) &&
-            self.always(cell.value, call.event.kind) {
+            self.always(cell.value, call.event.kind, of=entity) {
             Always(value)
           } else {
             Worked(value, goes_by(cell.value, cell.column))
