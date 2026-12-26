@@ -63,8 +63,12 @@ priv enum First {
 }
 
 ///|
-/// How many rows are read at a time.
-const Page : Int32 = 50
+/// How many rows are read at first: mostly one of the first goes off.
+const Page : Int32 = 200
+
+///|
+/// And after that, where none of those does.
+const Further : Int32 = 1000
 
 ///|
 /// The rows for which this timer can go off for a moment no later than `until`, but for those somebody has
@@ -101,6 +105,7 @@ async fn Desk::in_line(
 ) -> ((String, Int64)?, Array[May]) {
   let given = self.given()
   let received = @names.kernel_table(Received)
+  let size = page_after(last)
   let first = "WITH fact AS (SELECT \"id\", \"at\" FROM \{received} WHERE \"conclusion\" IS NULL AND \"at\" <= \{given.whole(until)}\{pass.but_for(given)} ORDER BY \"at\", \"id\" LIMIT 1)"
   let all = []
   for i, timer in self.program.timers {
@@ -119,13 +124,13 @@ async fn Desk::in_line(
       None => ""
     }
     all.push(
-      "SELECT * FROM (SELECT \{i} AS \"nr\", \{at} AS \"at\", t.\"id\" AS \"id\" FROM \{falls}\{before}\{after} ORDER BY \{at}, t.\"id\" LIMIT \{Page}) t\{i}",
+      "SELECT * FROM (SELECT \{i} AS \"nr\", \{at} AS \"at\", t.\"id\" AS \"id\" FROM \{falls}\{before}\{after} ORDER BY \{at}, t.\"id\" LIMIT \{size}) t\{i}",
     )
   }
   let timers = if all.is_empty() {
     ""
   } else {
-    " UNION ALL SELECT * FROM (SELECT * FROM (\{all.join(" UNION ALL ")}) every_one ORDER BY \"at\", \"nr\", \"id\" LIMIT \{Page}) a_page"
+    " UNION ALL SELECT * FROM (SELECT * FROM (\{all.join(" UNION ALL ")}) every_one ORDER BY \"at\", \"nr\", \"id\" LIMIT \{size}) a_page"
   }
   let rows = tx.query(
     "\{first} SELECT -2 AS \"nr\", 0 AS \"at\", \"fingerprint\" AS \"id\" FROM \{@names.kernel_table(Engine)} WHERE \"current\" = 1 UNION ALL SELECT -1, \"at\", \"id\" FROM fact\{timers}",
@@ -150,6 +155,15 @@ async fn Desk::in_line(
   // Nobody has said that the order of a part is that of the whole.
   page.sort_by((a, b) => (a.at, a.nr).compare((b.at, b.nr)))
   (fact, page)
+}
+
+///|
+fn page_after(last : May?) -> Int32 {
+  if last is None {
+    Page
+  } else {
+    Further
+  }
 }
 
 ///|
@@ -469,7 +483,7 @@ async fn Desk::front(
       if before is Some(id) {
         return received(id)
       }
-      if page.length() == Page {
+      if page.length() == page_after(last) {
         last = page.last()
         continue
       }

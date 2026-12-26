@@ -50,6 +50,7 @@ struct House {
   last : @m.Field[House, Int64?, @m.Derived]
   words : @m.Field[House, Int64?, @m.Derived]
   keeper : @m.Field[House, @m.Id[Keeper], @m.Link]
+  since : @m.Field[House, @m.Time, @m.Fixed]
   state : @m.Field[House, Phase, @m.Staged]
 }
 
@@ -59,6 +60,7 @@ let house_pen : @m.Pen[House] = @m.pen(@m.name("House"), c => {
   last: c.derived("last", @m.opt(@m.int)),
   words: c.derived("words", @m.opt(@m.int)),
   keeper: c.refers("keeper_id", keeper.name),
+  since: c.col("since", @m.time),
   state: c.state("state", all=[Open, Done, Ended], born=[Open]),
 })
 
@@ -133,6 +135,7 @@ let lays : @m.Interaction[Lays, Unit, @m.System] = @m.interaction(
       let h = house_pen.numbered(ctx, i.houses, [
         house.f.street.to(at.id()),
         house.f.keeper.to(k.id()),
+        house.f.since.to(@m.at_ms(1_600_000_000_000L)),
         house.f.state.born(Open),
       ])
       out.append([
@@ -255,85 +258,108 @@ let shuts : @m.Interaction[Shuts, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-let streets : @m.Module = @m.module_(
-  "streets",
-  [
-    office.part(),
-    keeper.part(),
-    street.part(),
-    house.part(),
-    chamber.part(),
-    notice.part(),
-    walk.part(),
-    lays.part(),
-    walks_at_once.part(),
-    walks_each.part(),
-    shuts.part(),
-    @m.unfinished_goes_to(@m.system).part(),
-  ],
-  wires=w => {
-    w.compute(
-      house.f.last,
-      @m.latest(chamber, by=chamber.f.house, value=x => x[chamber.f.nr], order=x => {
-        x[chamber.f.nr]
-      }),
-    )
-    w.compute(
-      house.f.words,
-      @m.latest(chamber, by=chamber.f.house, value=x => x[chamber.f.nr], order=x => {
-        x[chamber.f.nr] + @m.lit(1L)
-      }),
-    )
-    w.when_asked(shuts, (i, _) => {
-      [
-        @m.at(
-          street,
-          e => @m.by_id(e[i.street], missing=@m.refuse(not_found)),
-          (s, _) => goes(street_pen, s, street.f.state, Ended),
-        ),
-      ]
-    })
-    w.on(street.f.state.enters(Ended), [
-      @m.each(
-        house,
-        within=house.f.street,
-        of=e => e.id(),
-        where_=(h, _) => h[house.f.state].among([Open]),
-        door=@m.closed(
-          (s, _) => s[street.f.state].among([Ended]),
-          or_refuse=over,
-        ),
-        (h, _) => goes(house_pen, h, house.f.state, Ended),
-      ),
-    ])
-    w.on(house.f.state.enters(Ended), [
-      @m.each(
-        chamber,
-        within=chamber.f.house,
-        of=e => e.id(),
-        where_=(c, _) => c[chamber.f.state].among([Open]),
-        door=@m.closed(
-          (h, _) => {
-            h[house.f.state].among([Ended]) &
-            h[house.f.keeper.then(keeper.f.keys)].at_least(@m.lit(1L))
-          },
-          or_refuse=over,
-        ),
-        (c, _) => goes(chamber_pen, c, chamber.f.state, Ended),
-      ),
-      @m.at(house, e => @m.by_id(e.id()), (h, _) => {
-        @m.always(
-          notice_pen.births(_ => {
-            [
-              notice.f.house.from(h.id()),
-              notice.f.office.from(h[house.f.keeper.then(keeper.f.office)]),
-            ]
-          }),
-        )
-      }),
-    ])
+/// Its moment is there from the beginning, and it waits for a keeper who has no key: there is none.
+let house_is_left : @m.Timer = @m.timer(
+  "HouseIsLeft",
+  of=house,
+  at=h => h.since,
+  while_=h => {
+    h[house.f.keeper.then(keeper.f.keys)].at_most(@m.lit(0L)) &
+    h[house.f.state].among([Open])
   },
+  does=[
+    @m.at(house, _ => @m.own_row(), (h, _) => {
+      goes(house_pen, h, house.f.state, Ended)
+    }),
+  ],
 )
+
+///|
+let streets : @m.Module = streets_with([])
+
+///|
+fn streets_with(more : Array[@m.Part]) -> @m.Module {
+  @m.module_(
+    "streets",
+    [
+      ..more,
+      office.part(),
+      keeper.part(),
+      street.part(),
+      house.part(),
+      chamber.part(),
+      notice.part(),
+      walk.part(),
+      lays.part(),
+      walks_at_once.part(),
+      walks_each.part(),
+      shuts.part(),
+      @m.unfinished_goes_to(@m.system).part(),
+    ],
+    wires=w => {
+      w.compute(
+        house.f.last,
+        @m.latest(chamber, by=chamber.f.house, value=x => x[chamber.f.nr], order=x => {
+          x[chamber.f.nr]
+        }),
+      )
+      w.compute(
+        house.f.words,
+        @m.latest(chamber, by=chamber.f.house, value=x => x[chamber.f.nr], order=x => {
+          x[chamber.f.nr] + @m.lit(1L)
+        }),
+      )
+      w.when_asked(shuts, (i, _) => {
+        [
+          @m.at(
+            street,
+            e => @m.by_id(e[i.street], missing=@m.refuse(not_found)),
+            (s, _) => goes(street_pen, s, street.f.state, Ended),
+          ),
+        ]
+      })
+      w.on(street.f.state.enters(Ended), [
+        @m.each(
+          house,
+          within=house.f.street,
+          of=e => e.id(),
+          where_=(h, _) => h[house.f.state].among([Open]),
+          door=@m.closed(
+            (s, _) => s[street.f.state].among([Ended]),
+            or_refuse=over,
+          ),
+          (h, _) => goes(house_pen, h, house.f.state, Ended),
+        ),
+      ])
+      w.on(house.f.state.enters(Ended), [
+        @m.each(
+          chamber,
+          within=chamber.f.house,
+          of=e => e.id(),
+          where_=(c, _) => c[chamber.f.state].among([Open]),
+          door=@m.closed(
+            (h, _) => {
+              h[house.f.state].among([Ended]) &
+              h[house.f.keeper.then(keeper.f.keys)].at_least(@m.lit(1L))
+            },
+            or_refuse=over,
+          ),
+          (c, _) => goes(chamber_pen, c, chamber.f.state, Ended),
+        ),
+        @m.at(house, e => @m.by_id(e.id()), (h, _) => {
+          @m.always(
+            notice_pen.births(_ => {
+              [
+                notice.f.house.from(h.id()),
+                notice.f.office.from(h[house.f.keeper.then(keeper.f.office)]),
+              ]
+            }),
+          )
+        }),
+      ])
+    },
+  )
+}
 
 ///|
 test "nothing is wrong with a street and its houses" {
@@ -492,6 +518,29 @@ async test "a decision asks for one row after the other" {
       }
     }
   })
+}
+
+///|
+/// The moment of so many has come, and their condition says no: that is seen for all of them at once.
+async test "timers whose moment has come and that wait" {
+  on_both(
+    under => Yard::open(under, streets_with([house_is_left.part()]), []),
+    async fn(yard) {
+      takes_the_same(
+        yard,
+        "a round in which so many timers wait",
+        async fn(many) {
+          ignore(yard.lays(many))
+          let halt = @run.Halt::new()
+          let sent = yard.watched.during(() => {
+            assert_eq(yard.worker.due_round(halt).did, 0)
+          })
+          (sent, "")
+        },
+        _ => [],
+      )
+    },
+  )
 }
 
 ///|
