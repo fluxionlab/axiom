@@ -4,5 +4,5 @@
 ///|
 let promised : Array[Rule] = [
   written_once, by_setting, own_row, not_computed, zone_named, json_written, newborn,
-  left_out,
+  left_out, of_another,
 ]
