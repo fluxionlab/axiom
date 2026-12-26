@@ -620,3 +620,120 @@ async test "whoever it may come to is held, wherever it is asked whether he coun
     fail(wrong.join("\n"))
   }
 }
+
+///|
+struct Leaving {
+  porter : @m.Field[Leaving, @m.Id[Porter], @m.Told]
+}
+
+///|
+/// Afterwards he counts no longer.
+let leaves : @m.Interaction[Leaving, Unit, @m.System] = @m.interaction(
+  "Leaves",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    porter: i.arg_id(
+      "porter_id",
+      porter_row.name,
+      @m.anyones().on_its_own(why="he goes himself"),
+    ),
+  },
+  does=(i, _) => {
+    [
+      @m.at(porter_row, e => @m.by_id(e[i.porter]), (p, _) => {
+        @m.always(@m.apply(p.set(porter_row.f.open, @m.lit(false))))
+      }),
+    ]
+  },
+)
+
+///|
+/// He is asked about and counts; then another connection makes him count no longer; then what he was asked
+/// for is written. The other has to wait until that is done: on SQLite for the whole dispatch, on PostgreSQL
+/// for his row. Here nothing else would tell, for the database is asked in one go, before the engine works
+/// anything out.
+async test "whoever counts when he is asked about still does when it is done, though another says he does not meanwhile" {
+  let wrong = []
+  let tried = async fn(store : @app.Store, place : Placed_, told : Told_) {
+    let going : Ref[async () -> Unit] = Ref(() => ())
+    let (parts, asked) = (place.asking)(told, () => (going.val)())
+    let t = @trial.Trial::open(
+      [
+        @m.module_(
+          "m",
+          [
+            porter_row.part(),
+            helper_row.part(),
+            stand_row.part(),
+            trunk_row.part(),
+            leaves.part(),
+            ..parts,
+          ],
+        ),
+      ],
+      store~,
+      starts_at=start,
+    )
+    let one = async fn(open) {
+      t.seed(porter_row, [@trial.holds(porter_row.f.open, open)])
+    }
+    let (a, b, c) = (one(true), one(false), one(true))
+    let hands = { a, b, c: Some(c), counts: true, }
+    // Whom it comes to. `a` is the caller himself in some places, and is held as such.
+    let he = if told is OneOfTwo { a } else { c }
+    let order = []
+    let mut counted = false
+    @async.with_task_group(async fn(group) {
+      going.val = async fn() {
+        // A trial decides everything twice, to see that it comes to the same.
+        going.val = () => ()
+        group.spawn_bg(async fn() {
+          ignore(
+            t
+            .app()
+            .dispatch(leaves, by=t.door().system("the clerk"), [
+              leaves.f.porter.to(he),
+            ]),
+          )
+          order.push("he left")
+        })
+        // Time enough for the other, if it need not wait.
+        for _ in 0..<30 {
+          if order is [_, ..] {
+            break
+          }
+          @async.sleep(10)
+        }
+        order.push("it is about to be written")
+      }
+      counted = asked(t, hands)
+    })
+    let open = t.row(porter_row, he).unwrap()[porter_row.f.open]
+    t.close()
+    assert_eq(order, ["it is about to be written", "he left"])
+    assert_eq((counted, open), (true, false))
+  }
+  for p, place in every_place {
+    guard [
+      "whether the caller counts", "whether he may act for another", "whose row it is",
+    ].contains(place.at) else {
+      continue
+    }
+    for k, told in each_told {
+      let on = async fn(store, on) {
+        tried(store, place, told.1) catch {
+          error =>
+            wrong.push("\{on}, \{place.at}, \{told.0}: \{told_of(error)}")
+        }
+      }
+      on(@app.sqlite(":memory:"), "SQLite")
+      @bench.on_postgres("leaves_meanwhile_\{p}_\{k}", async fn(url) {
+        on(@app.postgres(url), "PostgreSQL")
+      })
+    }
+  }
+  if wrong is [_, ..] {
+    fail(wrong.join("\n"))
+  }
+}
