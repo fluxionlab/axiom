@@ -1,12 +1,14 @@
 // What a total counts by and what is checked of a row are worked out when that row is written, and what comes
-// of it is kept. So they may go only by what cannot be another without the row being written again. What
-// that is, is said here of every kind of expression, one by one; whatever is not among it is refused.
+// of it is kept. Whether a row comes in behind a door that is shut is asked when it is written, too. So they may
+// go only by what cannot be another without the row being written again. What that is, is said here of every
+// kind of expression, one by one; whatever is not among it is refused.
 
 ///|
-/// A total and the rows it is of, or a check of the rows of an entity.
+/// A total and the rows it is of, a check of the rows of an entity, or the rows behind a door that is shut.
 priv enum Kept {
   Total
   Check
+  Door
 }
 
 ///|
@@ -75,8 +77,8 @@ fn Own::column(self : Own, row : SeenAs, column : String) -> Unit {
   let that = "when that one changes"
   match row {
     Itself =>
-      // A check is asked again when what is computed of its row is another; a total does not see it.
-      if self.kept is Total &&
+      // A check is asked again when what is computed of its row is another; a total and a door do not see it.
+      if self.kept is (Total | Door) &&
         self.world.column(self.of, column) is Some({ how: Derived, .. }) {
         self.asks("\{self.of}.\{column}, which is computed itself", that)
       }
@@ -261,8 +263,8 @@ fn Own::live(
 }
 
 ///|
-/// What each total and each check of a row goes by that is not its own: where it is written, which of the two
-/// it is, the entity of the row, and all there is of it, each once.
+/// What each total, each check of a row and each door that is shut goes by that is not the row's own: where it is
+/// written, which of them it is, the entity of the row, and all there is of it, each once.
 fn World::kept_by_others(
   self : World,
 ) -> Array[(String, Kept, String, Array[Outside])] {
@@ -271,7 +273,7 @@ fn World::kept_by_others(
     let own = { world: self, kept, of, found: [], }
     for x in asked {
       match kept {
-        Total => own.go(x, host=Another, line=Itself, me=Another)
+        Total | Door => own.go(x, host=Another, line=Itself, me=Another)
         Check => own.go(x, host=Itself, line=Another, me=Another)
       }
     }
@@ -292,12 +294,18 @@ fn World::kept_by_others(
       add(l.entity, Check, l.entity, [c.cond])
     }
   }
+  self.program.steps(step => {
+    if step.host is Each({ shut: Closed(_, _), .. } as each) {
+      add(step.name, Door, step.entity, each.of_the_row())
+    }
+  })
   out
 }
 
 ///|
 /// The setting may be another the next time the application is opened. What was computed by it and is
-/// kept stays as it was, and so do the rows a check was asked of.
+/// kept stays as it was, and so do the rows a check was asked of; and others are behind a door that is shut,
+/// though nobody has written them.
 let by_setting : Rule = {
   id: "C72.kept_by_a_setting",
   code: "C72",
@@ -317,6 +325,10 @@ let by_setting : Rule = {
           Total =>
             (
               "it is computed, and", "keep the value in a column of the row, or ask for it in the rule or the decision that uses the total",
+            )
+          Door =>
+            (
+              "which rows it goes through, and shuts the door behind,", "choose them by columns of the row itself, or say with door=still_open(..) that others may come in",
             )
           Check =>
             (
@@ -361,6 +373,8 @@ let own_row : Rule = {
             match kept {
               Total =>
                 "\{asks}, and is not computed anew \{changes}: it can only go by columns \{of} is given itself"
+              Door =>
+                "chooses the \{of} it goes through by a condition that \{asks}, and shuts the door behind them. Whether one more comes in is asked when that \{of} is written, and not \{changes}: choose them by columns \{of} is given itself, or say with door=still_open(..) that others may come in"
               Check => {
                 let ever = match above {
                   Some(column) =>

@@ -189,6 +189,18 @@ pub fn BesidePlan::its_id(self : BesidePlan) -> Ast? {
 }
 
 ///|
+/// Of whom it asks whether he still counts, the first.
+pub fn BesidePlan::asks_who_counts(self : BesidePlan) -> String? {
+  let mut out : String? = None
+  self.where_.walk(x => {
+    if x is IsLive(who, _) && out is None {
+      out = Some(who.name)
+    }
+  })
+  out
+}
+
+///|
 /// It asks only the columns of the row looked for, not a row one step further, nor another table, nor
 /// whether somebody still counts.
 pub fn BesidePlan::own_only(self : BesidePlan) -> Bool {

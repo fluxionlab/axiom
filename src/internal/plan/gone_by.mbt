@@ -36,12 +36,22 @@ priv struct PartAt {
 ///|
 /// All of them, from the left. A column that says itself what counts where he does not see it
 /// (`OrHidden`) is none. Of the caller's own row nothing is told, and of somebody else's, where it is
-/// asked whether he still counts, all that goes by.
-pub fn Ast::goes_by(self : Ast) -> Array[GoneBy] {
+/// asked whether he still counts, all that goes by. `host`: it is about one row, `Host`, and not about a line.
+pub fn Ast::goes_by(self : Ast, host~ : Bool = false) -> Array[GoneBy] {
   let out : Array[GoneBy] = []
   // A chain of conditions may be long, so nothing here calls itself.
   let left : Array[PartAt] = [
-    { part: self, host: None, he: None, inside: [], if_given: [], },
+    {
+      part: self,
+      host: if host {
+        Some({ beside: None, hops: [], })
+      } else {
+        None
+      },
+      he: None,
+      inside: [],
+      if_given: [],
+    },
   ]
   while left.pop() is Some(at) {
     let row = (of : Row) => {

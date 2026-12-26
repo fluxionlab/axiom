@@ -488,6 +488,11 @@ pub struct Shut[H, A] {
 ///|
 /// While this holds none may, whichever rule or decision would bring it in: the first is the anchor as
 /// it is then, the second the row that would come in.
+///
+/// Whether a row comes in is asked when that row is written. So what chooses the rows, `where_`, goes by the
+/// columns the row is given itself: written out, or asked as whether the row itself still counts as somebody.
+/// An application is not opened in which it goes by anything that changes without the row, such as whether
+/// somebody else still counts, a column that is computed, what time it is, or a setting.
 pub fn[H, A] closed(
   cond : (Event[H, A], Raw[H, A]) -> Expr[H, A, Bool],
   or_refuse~ : Refusal,

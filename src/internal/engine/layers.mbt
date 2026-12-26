@@ -991,9 +991,7 @@ async fn Work::fed_by(
     return out
   }
   let asked = [derived.by]
-  let look = (x : @plan.Ast) => {
-    x.walk(x => if x is Cell(_, { hops: [], column, .. }) { asked.push(column) })
-  }
+  let look = (x : @plan.Ast) => asked.append(x.own_columns(Line))
   look(derived.where_)
   match derived.formula {
     Count | Lookup(_) => ()

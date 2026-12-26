@@ -234,7 +234,11 @@ let named : Array[Rule] = [
     code: "C30",
     run: ways((n, way) => {
       looked_for(n, way).filter_map(h => {
-        if h.1 < 0 && !h.0.own_only() {
+        if h.1 < 0 && h.0.asks_who_counts() is Some(who) {
+          Some(
+            "asks that there is no \{h.0.entity}, and asks whether \{who} still counts. That may only go by the columns of \{h.0.entity} itself, for the anchor row does not guard who counts: write out what is meant of him by columns of \{h.0.entity}",
+          )
+        } else if h.1 < 0 && !h.0.own_only() {
           Some(
             "asks that there is no \{h.0.entity}, which may only go by the columns of \{h.0.entity} itself: the anchor row does not guard a row read one step further",
           )

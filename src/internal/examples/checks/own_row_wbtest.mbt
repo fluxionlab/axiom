@@ -109,10 +109,7 @@ fn Goes::of_host(
 }
 
 ///|
-fn Goes::of_line(
-  self : Goes,
-  x : @m.Raw[Boat, @m.Plain],
-) -> @m.Expr[Boat, @m.Plain, Bool] {
+fn[V] Goes::of_line(self : Goes, x : @m.Raw[Boat, V]) -> @m.Expr[Boat, V, Bool] {
   match self {
     Holds(c) => x.holds(c)
     Steered(who) => who.is_live(x[boat.f.pilot])
@@ -173,15 +170,46 @@ fn each_total(goes : Goes) -> Array[(String, String, (@m.Wiring) -> Unit)] {
 }
 
 ///|
+/// Goes through the boats of a dock, and shuts the door behind them.
+priv struct Sails {
+  dock : @m.Field[Sails, @m.Id[Dock], @m.Told]
+}
+
+///|
+fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Part {
+  let ask : @m.Interaction[Sails, Unit, @m.System] = @m.interaction(
+    "Sails",
+    who=@m.system,
+    outcome=@m.done(),
+    i => { dock: i.arg_id("dock_id", dock.name, @m.anyones()), },
+    does=(i, _) => {
+      [
+        @m.each(
+          boat,
+          within=boat.f.dock,
+          of=e => e[i.dock],
+          // What it asks of what has caused it is the same for all of them.
+          where_=(b, e) => goes.of_line(b) & e[i.dock].equals(b[boat.f.dock]),
+          door~,
+          (b, _) => @m.always(@m.apply(b.set(boat.f.n, @m.lit(0L)))),
+        ),
+      ]
+    },
+  )
+  ask.part()
+}
+
+///|
 /// What is told of it for what it goes by; of anything else nothing is asked here.
 fn kept_by_others(
   boat : @m.Entity[Boat],
   wires : (@m.Wiring) -> Unit,
+  more~ : Array[@m.Part] = [],
 ) -> Array[String] {
   @app.check_all([
     @m.module_(
       "docks",
-      [dock.part(), pilot_row.part(), boat.part(), most.part()],
+      [dock.part(), pilot_row.part(), boat.part(), most.part(), ..more],
       wires~,
     ),
   ])
@@ -361,6 +389,29 @@ test "what is kept goes by the row alone, and whatever else it asks is told, whe
         }),
       )
     }
+    let shut : @m.Shut[Boat, Dock] = @m.closed(
+      (_, b) => b[boat.f.n].less(@m.lit(0L)),
+      or_refuse=gone_off,
+    )
+    see(
+      "\{about}, behind a door that is shut",
+      kept_by_others(boat, _ => (), more=[sails(goes, shut)]),
+      of_total.map(what => {
+        match what.split(" | ").collect() {
+          [asks, changes] =>
+            "C8 Sails#1: chooses the Boat it goes through by a condition that \{asks}, and shuts the door behind them. Whether one more comes in is asked when that Boat is written, and not \{changes}: choose them by columns Boat is given itself, or say with door=still_open(..) that others may come in"
+          _ =>
+            "C72 Sails#1: which rows it goes through, and shuts the door behind, goes by \{what}, which may be another the next time the application is opened, and what is stored already would stay as it is: choose them by columns of the row itself, or say with door=still_open(..) that others may come in"
+        }
+      }),
+    )
+    see(
+      "\{about}, behind a door that is open",
+      kept_by_others(boat, _ => (), more=[
+        sails(goes, @m.still_open(why="only a try")),
+      ]),
+      [],
+    )
     see(
       "\{about}, a check of the row",
       kept_by_others(boat_checked((x, b) => goes.of_host(x, b)), _ => ()),

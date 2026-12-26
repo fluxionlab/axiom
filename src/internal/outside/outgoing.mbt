@@ -87,7 +87,7 @@ async fn Sight::fetch(
   for one in @eval.needed(value) {
     ignore(self.go(tx, self.desk.home(self.leads(one.1))))
   }
-  for path in paths_of(value) {
+  for path in self.paths_of(value) {
     ignore(self.go(tx, self.desk.home(path)))
   }
 }
@@ -123,10 +123,11 @@ async fn Sight::go(
 }
 
 ///|
-fn paths_of(value : @plan.Ast) -> Array[@plan.Path] {
-  let out = []
-  value.walk(x => if x is Cell(_, path) { out.push(path) })
-  out
+/// The way from this row to each column it goes by, in what tells whether somebody still counts as well.
+fn Sight::paths_of(self : Sight, value : @plan.Ast) -> Array[@plan.Path] {
+  value
+  .goes_by(host=true)
+  .map(one => { ..one.path, from: self.host.key.entity, })
 }
 
 ///|
@@ -226,7 +227,7 @@ impl @eval.View for Sight with fn how_many(_, _) {
 ///|
 /// One of the rows it goes by was removed since: the way to it is there, and it is not.
 fn Sight::lost(self : Sight, value : @plan.Ast) -> Bool {
-  for path in paths_of(value) {
+  for path in self.paths_of(value) {
     let way = self.desk.home(path)
     let mut at = self.host
     for i, hop in way.hops {
@@ -252,7 +253,7 @@ async fn Sight::erased_since(
   since : Int64,
 ) -> Bool {
   let desk = self.desk
-  for path in paths_of(value) {
+  for path in self.paths_of(value) {
     let path = desk.home(path)
     let entity = path.ends_in()
     guard desk.program.entity(entity) is Some(plan) &&

@@ -35,7 +35,7 @@ pub fn sets(program : @plan.Program) -> Array[Batch] {
       each_row: false,
       where_: each.where_,
       row: Line,
-      looks_at: own_columns(each.where_, Line),
+      looks_at: each.where_.own_columns(Line),
       shut: if each.shut is Closed(cond, _) {
         Some(cond)
       } else {
@@ -59,7 +59,7 @@ pub fn sets(program : @plan.Program) -> Array[Batch] {
         each_row: where_ is None,
         where_: where_.unwrap_or(Lit(Bool(true))),
         row: Line,
-        looks_at: where_.map_or([], w => own_columns(w, Line)),
+        looks_at: where_.map_or([], w => w.own_columns(Line)),
         shut: None,
         at: a.name,
       })
@@ -80,7 +80,7 @@ pub fn sets(program : @plan.Program) -> Array[Batch] {
             each_row: false,
             where_: b.where_,
             row: Beside(b.number),
-            looks_at: own_columns(b.where_, Beside(b.number)),
+            looks_at: b.where_.own_columns(Beside(b.number)),
             shut: None,
             at: "\{a.name}.\{named.at}",
           })
@@ -88,23 +88,6 @@ pub fn sets(program : @plan.Program) -> Array[Batch] {
       }
     }
   }
-  out
-}
-
-///|
-/// The columns of this very row that are asked, those the way to another row begins with included.
-fn own_columns(ast : @plan.Ast, row : @plan.Row) -> Array[String] {
-  let out : Array[String] = []
-  ast.look(line="", me="", x => {
-    guard x is Column(Some(r), read) && r == row else { return }
-    let column = match read.hops() {
-      [first, ..] => first.via
-      [] => read.path.map_or("id", p => p.column)
-    }
-    if !out.contains(column) {
-      out.push(column)
-    }
-  })
   out
 }
 
@@ -122,25 +105,12 @@ fn counted(program : @plan.Program) -> Array[(String, String)] {
   for a in program.asks {
     for w in a.who.layers() {
       guard w.of is Some(of) else { continue }
-      for t in w.terms() {
-        t.cond.look(line="", me=of.name, x => {
-          guard x is Column(None, read) else { return }
-          let hops = read.hops()
-          match (hops, read.path) {
-            ([first, ..], _) => add(of.name, first.via)
-            ([], Some(path)) =>
-              match formula(program, of.name, path.column) {
-                // Copied from above: what is asked of his own row is the way there.
-                Some(Lookup({ hops: [first, ..], .. })) =>
-                  add(of.name, first.via)
-                _ => add(of.name, path.column)
-              }
-            ([], None) => ()
-          }
-        })
-      }
-      if w.layer is Some(l) {
-        add(of.name, l.through.hops.get(0).map_or(l.through.column, h => h.via))
+      for column in w.own_columns() {
+        match formula(program, of.name, column) {
+          // Copied from above: what is asked of his own row is the way there.
+          Some(Lookup({ hops: [first, ..], .. })) => add(of.name, first.via)
+          _ => add(of.name, column)
+        }
       }
     }
   }

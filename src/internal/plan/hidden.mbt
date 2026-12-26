@@ -78,7 +78,8 @@ pub fn Path::ends_in(self : Path) -> String {
 }
 
 ///|
-/// Something in it was taken out of personal data, here or before it came into a column.
+/// Something in it was taken out of personal data, here or before it came into a column, or in what tells
+/// whether somebody still counts.
 pub fn Hidden::takes_out(self : Hidden, value : Ast) -> Bool {
   let mut out = false
   value.walk(part => {
@@ -86,6 +87,10 @@ pub fn Hidden::takes_out(self : Hidden, value : Ast) -> Bool {
       Apply(OrErased, _) => out = true
       Cell(_, path) | Mine(path) =>
         if self.columns.contains((path.ends_in(), path.column)) {
+          out = true
+        }
+      IsLive(who, _) =>
+        if who.counted_by().iter().any(t => self.takes_out(t.cond)) {
           out = true
         }
       _ => ()

@@ -118,14 +118,17 @@ pub(all) enum Ast {
   Newborn(Row)
   HowMany(SetPlan)
 }
+pub fn Ast::all_of(Self) -> Array[Self]
 pub fn Ast::asks_that_equals(Self, Row, Path) -> Bool
 pub fn Ast::asks_who_counts(Self) -> Bool
 pub fn[T] Ast::forces(Self, Bool, (Self, Self) -> T?, (T, T) -> T?, beside? : (BesidePlan) -> T?) -> T?
-pub fn Ast::goes_by(Self) -> Array[GoneBy]
+pub fn Ast::goes_by(Self, host? : Bool) -> Array[GoneBy]
+pub fn Ast::goes_by_own(Self, Row, String) -> Bool
 pub fn Ast::highest(Self) -> Int32
 pub fn Ast::look(Self, line~ : String, me~ : String, (Asking) -> Unit) -> Unit
 pub fn Ast::mentions(Self, Row) -> Bool
 pub fn Ast::numbered(Self) -> Self
+pub fn Ast::own_columns(Self, Row) -> Array[String]
 pub fn Ast::parts(Self) -> Array[Self]
 pub fn Ast::settled(Self, (Self) -> Lit?) -> Lit?
 pub fn Ast::ties(Self, Bool, Row) -> Bool
@@ -142,6 +145,7 @@ pub(all) struct BesidePlan {
   at : Path?
   where_ : Ast
 }
+pub fn BesidePlan::asks_who_counts(Self) -> String?
 pub fn BesidePlan::batch(Self) -> (String, String)?
 pub fn BesidePlan::its_id(Self) -> Ast?
 pub fn BesidePlan::linked(Self, Row) -> Bool
@@ -245,6 +249,7 @@ pub(all) struct EachPlan {
   with_new : Bool?
   shut : ShutPlan
 }
+pub fn EachPlan::of_the_row(Self) -> Array[Ast]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EffectPlan {
@@ -1173,6 +1178,7 @@ pub fn WhoPlan::counted_by_layer(Self) -> Array[(Self, Array[TermPlan])]
 pub fn WhoPlan::counts(Self, Array[(String, String)]) -> Bool?
 pub fn WhoPlan::layers(Self) -> Array[Self]
 pub fn WhoPlan::needed(Self) -> Array[Self]
+pub fn WhoPlan::own_columns(Self) -> Array[String]
 pub fn WhoPlan::same_kind(Self, Self) -> Bool
 pub fn WhoPlan::terms(Self) -> Array[TermPlan]
 

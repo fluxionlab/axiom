@@ -567,11 +567,7 @@ fn adds_to(column : String, value : @plan.Ast) -> @plan.Ast? {
   let is_it = (x : @plan.Ast) => {
     x is Cell(Host | After, path) && path.hops is [] && path.column == column
   }
-  let free = (x : @plan.Ast) => {
-    let mut yes = true
-    x.walk(y => if is_it(y) { yes = false })
-    yes
-  }
+  let free = (x : @plan.Ast) => !goes_by(x, column)
   match value {
     Apply(Add, [a, x]) if is_it(a) && a is Cell(Host, _) && free(x) => Some(x)
     Apply(Add, [x, a]) if is_it(a) && a is Cell(Host, _) && free(x) => Some(x)
@@ -781,14 +777,9 @@ async fn Work::act(
 }
 
 ///|
+/// Whether what is written into this column is worked out from what stood there.
 fn goes_by(value : @plan.Ast, column : String) -> Bool {
-  let mut out = false
-  value.walk(x => {
-    if x is Cell(Host | After, { hops: [], column: c, .. }) && c == column {
-      out = true
-    }
-  })
-  out
+  value.goes_by_own(Host, column) || value.goes_by_own(After, column)
 }
 
 ///|

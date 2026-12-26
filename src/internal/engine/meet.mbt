@@ -1,19 +1,7 @@
 ///|
 /// Whether it asks for this column of the line, or goes on from there.
 fn asks_line(ast : @plan.Ast, column : String) -> Bool {
-  let mut out = false
-  ast.walk(x => {
-    if x is Cell(Line, path) {
-      let first = match path.hops {
-        [hop, ..] => hop.via
-        [] => path.column
-      }
-      if first == column {
-        out = true
-      }
-    }
-  })
-  out
+  ast.goes_by_own(Line, column)
 }
 
 ///|
