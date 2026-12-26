@@ -561,7 +561,7 @@ async fn Writer::take_away(
       by: "w.\"by\"",
     }
     let cells = table.columns.map(c => {
-      let hidden = is_hidden(c.ty)
+      let hidden = c.hidden
       {
         ..went,
         column: c.name,
@@ -642,7 +642,7 @@ async fn Writer::change(
       if r.table.recorded {
         let by = put(sent.once(told_by(r.did(c.name))))
         if n == 0 {
-          let hidden = is_hidden(c.ty)
+          let hidden = c.hidden
           let text = (x : String) => {
             if hidden {
               "NULL"
@@ -768,7 +768,7 @@ async fn Writer::bear(
           birth.get(c.name) is Some(first) &&
           !same(c.ty, first, now[c.name]) {
           let by = r.did(c.name)
-          if is_hidden(c.ty) {
+          if c.hidden {
             tell(c.name, "changed", "NULL", "NULL", true, by)
           } else {
             let was = sent.typed(c.ty, table.written(c, first)[0].1)

@@ -78,7 +78,8 @@ pub(all) struct ToldChange {
 pub(all) struct ToldCell {
   column : String
   by : Array[String]
-  /// Personal data or a secret: it is told that it has changed, and both values are `Null`.
+  /// Personal data, something taken out of it, or a secret: it is told that it has changed, and both
+  /// values are `Null`.
   hidden : Bool
   was : @plan.Value
   now : @plan.Value

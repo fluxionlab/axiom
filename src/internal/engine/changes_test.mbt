@@ -73,11 +73,17 @@ let crates : @plan.Program = {
       shut: Unsaid,
     })
   }
-  let born_part = (crate : @plan.Ast, n : @plan.Ast, at : @plan.Ast) => {
+  let born_part = (
+    crate : @plan.Ast,
+    n : @plan.Ast,
+    at : @plan.Ast,
+    says : String,
+  ) => {
     @plan.EffectPlan::Born(entity="Part", [
       put("crate", crate),
       put("n", n),
       put("at", at),
+      put("says", Lit(Of(private_words, Text(says)))),
     ])
   }
   let of_line = cell(Line, "Part", "n", Int)
@@ -139,6 +145,12 @@ let crates : @plan.Program = {
           column("n", Int, Mutable),
           column("at", Int, Fixed),
           column("up", Int, Kept(Ok(Int(0L)))),
+          column(
+            "says",
+            private_words,
+            Fixed,
+            owners=of_the_owner("Part", [hop("crate", "Crate")]),
+          ),
         ],
       },
     ],
@@ -231,7 +243,7 @@ let crates : @plan.Program = {
             Set(put("pin", said("pin", Opt(hidden_pin)))),
           ]),
           does("puts", "Crate", its("Stir"), when("part", 1L), [
-            born_part(the_crate, said("n", Int), said("at", Int)),
+            born_part(the_crate, said("n", Int), said("at", Int), "Quixotic"),
           ]),
           does("grows", "Part", parts(yes), when("all", 1L), [
             Set(put("n", plus(cell(Host, "Part", "n", Int), number(1L)))),
@@ -281,6 +293,7 @@ let crates : @plan.Program = {
               IdOf(Event),
               cell(Event, "Crate", "note", Int),
               number(0L),
+              "Vermilion",
             ),
           ]),
         ],
@@ -296,6 +309,64 @@ let crates : @plan.Program = {
       },
     ],
     fingerprint: "crates",
+  })
+}
+
+///|
+/// The same, and a crate has two columns more. What is in them is his, though their type does not say so:
+/// `said` is worked out from what is personal, and `echo` is written with that.
+let talking : @plan.Program = {
+  let stir = crates.asks[1]
+  whole({
+    ..crates,
+    entities: crates.entities.map(e => {
+      if e.name == "Crate" {
+        {
+          ..e,
+          columns: [
+            ..e.columns,
+            column("said", Opt(words), Derived),
+            column("echo", Opt(words), Kept(Ok(Null))),
+          ],
+        }
+      } else {
+        e
+      }
+    }),
+    derived: [
+      ..crates.derived,
+      {
+        entity: "Crate",
+        column: "said",
+        formula: Latest(
+          value=Apply(OrErased, [
+            cell(Line, "Part", "says", private_words),
+            Lit(Text("nothing")),
+          ]),
+          by=cell(Line, "Part", "at", Int),
+        ),
+        source: "Part",
+        by: "crate",
+        where_: yes,
+      },
+    ],
+    asks: crates.asks.map(a => {
+      guard a.name == "Stir" else { return a }
+      let echoes : @plan.StepPlan = {
+        ..step("echoes", "Crate", stir.steps[0].host, []),
+        arms: [
+          {
+            if_: When(same(cell(Event, "Stir", "cells", Int), number(1L))),
+            then: Apply([
+              Set(put("echo", cell(Host, "Crate", "said", Opt(words)))),
+            ]),
+          },
+          { if_: Otherwise, then: Skip(Some("not told to")), },
+        ],
+      }
+      { ..a, steps: [..a.steps, echoes], }
+    }),
+    fingerprint: "talking crates",
   })
 }
 
@@ -320,7 +391,7 @@ fn between(
 ) -> Map[String, String] {
   let out : Map[String, String] = Map([])
   let line = (row : @plan.RowKey, column : String, was, now) => {
-    let hidden = column is ("word" | "pin" | "name")
+    let hidden = column is ("word" | "pin" | "name" | "says" | "said" | "echo")
     out["\{row.entity} \{row.id} \{column}"] = if hidden {
       "hidden"
     } else {
@@ -357,11 +428,20 @@ fn between(
 fn in_the_beginning(entity : String, now : @plan.Cells) -> @plan.Cells {
   let cells = now.copy()
   match entity {
-    "Part" => cells["up"] = Int(0L)
+    "Part" => {
+      cells["up"] = Int(0L)
+      // Its rule gave it something, and he whose it is had been erased.
+      if cells["says"] is Gone {
+        cells["says"] = Null
+      }
+    }
     "Crate" => {
       cells["count"] = Int(0L)
       cells["sum"] = Int(0L)
       cells["last"] = Null
+      if cells.contains("said") {
+        cells["said"] = Null
+      }
     }
     _ => ()
   }
@@ -453,6 +533,7 @@ fn done_by(
     ("Found", "Crate", "") => ["founds"]
     ("Found" | "Stir", "Part", "up") if after.contains(row) =>
       ["fills", "fills too"]
+    ("Found" | "Stir", "Part", "says") if after.contains(row) => ["erase"]
     ("Found", _, _) => ["first"]
     // Both at once where nobody comes after them. One after the other, the second finds it done.
     (_, "Crate", "note") => {
@@ -494,7 +575,8 @@ fn done_by(
       out
     }
     // Whichever of them put the last one there or took it away.
-    (_, "Crate", "last") => return None
+    (_, "Crate", "last" | "said") => return None
+    (_, "Crate", "echo") => ["echoes"]
     (_, "Crate", _) => ["cells"]
     (_, _, "") => if before.contains(row) { ["sheds"] } else { ["puts"] }
     (_, _, "n") if after.contains(row) => ["grows"]
@@ -550,12 +632,13 @@ fn stirring(
 
 ///|
 /// Dispatches made up at random, and after each one the record held against the rows. `quiet`: the
-/// entities of which none is kept.
+/// entities of which none is kept. In dispatch `leaves` ann goes, and what is hers.
 async fn record_is_right(
   bench : @trial.Bench,
   quiet : Array[String],
   from : Int64,
   times : Int32,
+  leaves : Int32,
 ) -> Map[String, Int32] {
   bench.seed([in_the_attic[0], in_the_attic[1]])
   let mut seed = from
@@ -568,7 +651,7 @@ async fn record_is_right(
   for i in 0..<times {
     let crates = bench.table("Crate")
     let whom = if any(2) == 0 { "ann" } else { "bob" }
-    let (name, told, cause) = if i == times / 2 {
+    let (name, told, cause) = if i == leaves {
       ("Leave", Map([]), asks_for("Leave", []))
     } else if crates.length() < 2 || any(8) == 0 {
       let n = any(4).to_int64()
@@ -640,7 +723,7 @@ async fn record_is_right(
 async test "after any dispatch, what is on record is what lies between the rows before and after it" {
   @trial.on_both("record_random", crates, Map([]), async fn(bench) {
     plainly(async fn() {
-      let seen = record_is_right(bench, [], 20261226L, 160)
+      let seen = record_is_right(bench, [], 20261226L, 160, 80)
       for
         what in [
           "born", "removed", "note true 1", "note true 2", "up true 2", "sum true 2",
@@ -648,6 +731,22 @@ async test "after any dispatch, what is on record is what lies between the rows 
           "flag true 1", "label true 1", "name true 1", "standing true 1", "state true 2",
           "shut true 1", "shut true 2",
         ] {
+        assert_true(
+          seen.contains(what),
+          msg="\{what}: \{@debug.to_string(seen)}",
+        )
+      }
+      nobodys_own(bench.engine)
+    })
+  })
+}
+
+///|
+async test "what is taken out of personal data is not on record either, whatever type it has then" {
+  @trial.on_both("record_taken_out", talking, Map([]), async fn(bench) {
+    plainly(async fn() {
+      let seen = record_is_right(bench, [], 3L, 60, 59)
+      for what in ["said true 1", "echo true 1"] {
         assert_true(
           seen.contains(what),
           msg="\{what}: \{@debug.to_string(seen)}",
@@ -676,7 +775,7 @@ async test "of an entity that keeps none nothing is on record, and of the others
   let program = { ..crates, unrecorded: ["Part"], fingerprint: "quiet", }
   @trial.on_both("record_quiet", program, Map([]), async fn(bench) {
     plainly(async fn() {
-      ignore(record_is_right(bench, ["Part"], 7L, 40))
+      ignore(record_is_right(bench, ["Part"], 7L, 40, 20))
       let there = bench.engine.env.driver.query(
         "SELECT DISTINCT \"entity\" FROM \{@names.kernel_table(Change)} ORDER BY 1",
         [],
@@ -737,6 +836,7 @@ async test "the record takes no statement more on PostgreSQL, and none for each 
               ("crate", Text(crate.id)),
               ("n", Int((i % 7).to_int64())),
               ("at", Int(i.to_int64())),
+              ("says", Text("Quixotic")),
             ]),
           )
         }

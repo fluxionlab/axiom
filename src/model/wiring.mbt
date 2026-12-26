@@ -199,7 +199,8 @@ pub struct Change {
 pub struct ChangedCell {
   /// The rules that did it.
   by : Array[String]
-  /// Of personal data and of secrets it is only on record that they have changed: both values are none.
+  /// Of personal data, of what a rule or a formula takes out of it with `or_erased`, and of secrets it is
+  /// only on record that they have changed: both values are none.
   hidden : Bool
   before : Json
   after : Json
