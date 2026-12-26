@@ -244,6 +244,22 @@ async test "where the turns are the same, the ids of the rows that have caused t
       ranks,
     )
   }
+  // Nor where each goes by another column, which has the same number in some rows and not in others.
+  let by_number = numbers_the_bus(10L).in_turn(place=0, by=(
+    e : @m.Event[Boarding, Boarding],
+  ) => [e[f.k].first_least()])
+  for ranks in [(1L, 2L), (2L, 1L), (5L, 6L)] {
+    for
+      steps in [
+        [by_rank(numbers_the_bus(0L), 0), by_number],
+        [by_number, by_rank(numbers_the_bus(0L), 0)],
+      ] {
+      go(
+        "two rules with one place and one cause, by two columns", "needs an order",
+        steps, ranks,
+      )
+    }
+  }
   go(
     "two rules, one place after the other",
     by_id,
@@ -260,20 +276,35 @@ async test "where the turns are the same, the ids of the rows that have caused t
     ] {
     go("two rules with one place, and two causes", by_id, steps, (1L, 1L))
   }
-  // What the one says has no meaning for the other, whichever of them says more and whichever is listed first.
-  let says_more = (step : @m.Step[Boarding]) => {
-    step.in_turn(place=0, by=(e : @m.Event[Boarding, Boarding]) => {
-      [e[f.rider.then(rider.f.rank)].first_least(), e[f.k].first_least()]
-    })
-  }
+  // What the one says has no meaning for the other: that is so with whatever ranks there are, whichever of them
+  // says more and whichever is listed first.
+  let turned = (
+    step : @m.Step[Boarding],
+    by : (@m.Event[Boarding, Boarding]) -> Array[@m.InTurn[Boarding]],
+  ) => step.in_turn(place=0, by~)
+  let rank = (e : @m.Event[Boarding, Boarding]) => e[f.rider.then(rider.f.rank)]
   for
-    steps in [
-      [by_rank(first, 0), says_more(second)],
-      [says_more(second), by_rank(first, 0)],
-      [says_more(first), by_rank(second, 0)],
-      [by_rank(second, 0), says_more(first)],
+    one in [
+      (
+        "one goes by more than the other",
+        (e : @m.Event[Boarding, Boarding]) => {
+          [rank(e).first_least(), e[f.k].first_least()]
+        },
+      ),
+      ("the one goes up and the other down", e => [rank(e).first_greatest()]),
+      ("the other goes by nothing", _ => []),
     ] {
-    go("one goes by more than the other", "needs an order", steps, (1L, 1L))
+    for ranks in [(1L, 1L), (1L, 2L), (2L, 1L)] {
+      for
+        steps in [
+          [by_rank(first, 0), turned(second, one.1)],
+          [turned(second, one.1), by_rank(first, 0)],
+          [turned(first, one.1), by_rank(second, 0)],
+          [by_rank(second, 0), turned(first, one.1)],
+        ] {
+        go(one.0, "needs an order", steps, ranks)
+      }
+    }
   }
 }
 

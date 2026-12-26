@@ -951,6 +951,9 @@ priv struct Shelves {
   met : Array[String]
   /// Whether it is told as well what a rule would do to a row for which its condition does not hold.
   would : Bool
+  /// Whether the rows of a set of which no order is said find nothing of each other, as it is where each goes
+  /// by what was there. Else they are gone through one after the other, for it may not matter.
+  apart : Bool
 }
 
 ///|
@@ -1246,6 +1249,8 @@ fn Shelves::make(
   guard !(next is Some(at) && self.books[at].gone) else {
     raise Stops("refused")
   }
+  // What it is born with tells whether it may be in a set of another.
+  self.met.push("born \{nr} \{k} \{n}")
   self.books.push({
     nr,
     k,
@@ -1323,6 +1328,10 @@ fn Shelves::does(
           AnyOrder => up(!turned, a.k.compare(b.k))
         }
       })
+      if self.apart && order is AnyOrder {
+        self.each_apart(one, nth, set, all.map(b => (b.nr, b.k)), must)
+        return
+      }
       let mut left = take.unwrap_or(1000)
       let mut any = false
       for b in all {
@@ -1364,6 +1373,42 @@ fn Shelves::does(
         self.make(nr, k, n, next)
       }
     }
+  }
+}
+
+///|
+/// The rows of a set in no order: each finds the shelves as they were before any of them had its turn, and
+/// changes its own book, or makes one.
+fn Shelves::each_apart(
+  self : Shelves,
+  one : OnShelf,
+  nth : Int32,
+  set : Bool,
+  all : Array[(Int32, Int64)],
+  must : Bool,
+) -> Unit raise Stops {
+  let was = self.copy()
+  let mut any = false
+  for its in all {
+    let w = was.copy()
+    let at = w.books.search_by(b => !b.gone && (b.nr, b.k) == its).unwrap()
+    if set && one.asks.by_set() && !w.is_(one.asks, w.books[at]) {
+      continue
+    }
+    any = true
+    if w.is_(one.asks, w.books[at]) {
+      w.deed(one, w.books[at], nth)
+    }
+    self.books[at] = w.books[at]
+    for new in w.books[was.books.length():] {
+      guard !self.there().any(b => b.nr == new.nr && b.k == new.k) else {
+        raise Stops("refused")
+      }
+      self.books.push(new)
+    }
+  }
+  if must && !any {
+    raise Stops("refused")
   }
 }
 
@@ -2003,4 +2048,44 @@ async test "doing the same to a row is no reason to say nothing where others are
     deed(None, 3),
     "needs an order",
   )
+}
+
+///|
+/// A rule makes sure of a book, and a new one would get the number of another, which has been removed before.
+/// Where the book is there, nobody asks for that number.
+async test "what a row would be born with is asked for only where one is made" {
+  let case = (third : Int32) => {
+    (
+      {
+        ones: [
+          {
+            finds: The(One, false),
+            asks: Any_,
+            deed: { n: None, m: None, edit: false, move_: 3, },
+            new_: None,
+            place: Some(0),
+          },
+          {
+            finds: Sure(Here, Nr(3L), NOfOne),
+            asks: Any_,
+            deed: { n: Some(Add_(1L)), m: None, edit: false, move_: 0, },
+            new_: None,
+            place: Some(1),
+          },
+        ],
+        after: None,
+        turn: ByShelf,
+        books: [
+          (1, 1L, 2L, 0L, "p", None),
+          (2, 2L, 3L, 2L, "p", None),
+          (third, 3L, 0L, 1L, "p", None),
+        ],
+        most: [2L, 2L],
+        by: 1L,
+        edit: None,
+        few: false,
+      } : Case)
+  }
+  case(1).is_("it is there", "1 3 1 1 p, 2 2 3 2 p | 2, 2")
+  case(2).is_("it has to be made", "read of a row that is gone")
 }

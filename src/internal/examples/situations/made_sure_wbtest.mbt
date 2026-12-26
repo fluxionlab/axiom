@@ -288,6 +288,72 @@ async test "one rule that makes sure of a row, for two causes" {
 }
 
 ///|
+/// Two rules about stool number 6 for each of two causes: the causes come one after the other, by their ids,
+/// and of the two rules for one cause nothing says who is first. One of the four makes the stool.
+async test "several rules that make sure of a row, for several causes" {
+  let f = stool.f
+  let key = (e : @m.Event[Stool, Push]) => {
+    [f.hall.matches(e[push_.f.hall]), f.k.matches(@m.lit(6L))]
+  }
+  let adds = (x : @m.Host[Stool, Push], _ : @m.Event[Stool, Push]) => {
+    @m.always(@m.apply(x.set(f.m, x[f.m] + @m.lit(1L))))
+  }
+  let by_key = @m.at(
+    stool,
+    e => {
+      @m.by_key(
+        key(e),
+        missing=@m.apply(
+          @m.born(stool, _ => {
+            [
+              f.hall.from(e[push_.f.hall]),
+              f.k.from(@m.lit(6L)),
+              f.n.from(@m.lit(4L)),
+              f.m.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
+        ),
+      )
+    },
+    adds,
+  )
+  let or_born = @m.at(
+    stool,
+    e => {
+      @m.or_born(key(e), [
+        f.n.from(@m.lit(4L)),
+        f.m.from(@m.lit(0L)),
+        f.st.born(P),
+      ])
+    },
+    adds,
+  )
+  // With `or_born` the new one goes through the arms as well.
+  for one in [("by its key", by_key, 1L), ("or born", or_born, 0L)] {
+    for place in [None, Some(0)] {
+      for many in [2, 3] {
+        for causes in [1, 2, 3] {
+          let said = if place is Some(_) { ", with a place" } else { "" }
+          came(
+            "\{one.0}, \{many} rules, \{causes} causes\{said}",
+            "6 4 \{(many * causes).to_int64() - one.2}",
+            stools_module(
+              Array::makei(many, _ => at_place(one.1, place, stool)),
+            ),
+            [("Stool", "\"k\", \"n\", \"m\"")],
+            async fn(t) {
+              let id = t.seed(hall, [@trial.holds(hall.f.most, 0L)])
+              pushed(t, id, Array::makei(causes, i => i.to_int64()))
+            },
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
 /// Whoever is second finds the desk that the first has made, and changes it. Nothing says which of the two that
 /// is, so each is on record for both: for the new row, and for what has then been done to it.
 async test "what two that make sure of one row do to it is on record by both" {

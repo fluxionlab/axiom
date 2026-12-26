@@ -157,3 +157,49 @@ async test "one rule refuses for two rows in no order: the arm that is written f
   codes("zulu is the first arm", "zulu", i => [both(i, false)])
   codes("alpha is the first arm", "alpha", i => [both(i, true)])
 }
+
+///|
+/// It refuses where no swing of the porch is in this state.
+fn wants_one(
+  i : Repaint,
+  st : St,
+  code : @m.Refusal,
+  place? : Int32,
+) -> @m.Step[Repaint] {
+  let step = @m.each(
+    swing,
+    within=swing.f.porch,
+    of=e => e[i.porch],
+    where_=(x, _) => x[swing.f.st].among([st]),
+    order_by=[],
+    any_order="nothing is done to them",
+    rows=@m.OnlyOld,
+    if_none=Some(code),
+    (_, _) => @m.always(@m.skip(why="there is one")),
+  )
+  at_place(step, place, swing)
+}
+
+///|
+/// That there is none is told when the set has been looked for, before any row has gone through an arm. It has
+/// no more say for that than what an arm refuses: what is written first is told.
+async test "that a set is empty is told in the turn of its rule, and not before what others refuse" {
+  codes("an arm, and then an empty set", "zulu", i => {
+    [says_no(i, P, zulu), wants_one(i, D, alpha)]
+  })
+  codes("an empty set, and then an arm", "alpha", i => {
+    [wants_one(i, D, alpha), says_no(i, P, zulu)]
+  })
+  codes("two empty sets", "zulu", i => {
+    [wants_one(i, D, zulu), wants_one(i, D, alpha)]
+  })
+  codes("the arm is said to be first", "zulu", i => {
+    [wants_one(i, D, alpha, place=2), says_no(i, P, zulu, place=1)]
+  })
+  codes("the empty set is said to be first", "alpha", i => {
+    [says_no(i, P, zulu, place=2), wants_one(i, D, alpha, place=1)]
+  })
+  codes("the set has a row, and so only the arm refuses", "zulu", i => {
+    [wants_one(i, H, alpha), says_no(i, P, zulu)]
+  })
+}

@@ -70,6 +70,24 @@ async fn on_both(
 }
 
 ///|
+/// Why the engine has stopped a dispatch, in a few words.
+fn stopped_by(why : String) -> String {
+  // What came of it the other way round is told in this one, and may be any of those below: that the two ways
+  // differ is an error of the engine, whatever the other way has come to.
+  if why.contains("ORDER-SHOWS") {
+    "BROKEN \{why}"
+  } else if why.contains("NEEDS-ORDER") {
+    "needs an order"
+  } else if why.contains("made by this very dispatch and is removed") {
+    "made and removed"
+  } else if why.contains("is not there") {
+    "read of a row that is gone"
+  } else {
+    "BROKEN \{why}"
+  }
+}
+
+///|
 /// What came of a dispatch: what `rows` reads afterwards, or in a few words why nothing has.
 async fn outcome(
   dispatch : async () -> Unit,
@@ -79,20 +97,7 @@ async fn outcome(
     dispatch()
     rows()
   } catch {
-    @app.Broken(why) =>
-      // What came of it the other way round is told in this one, and may be any of those below: that the two
-      // ways differ is an error of the engine, whatever the other way has come to.
-      if why.contains("ORDER-SHOWS") {
-        "BROKEN \{why}"
-      } else if why.contains("NEEDS-ORDER") {
-        "needs an order"
-      } else if why.contains("made by this very dispatch and is removed") {
-        "made and removed"
-      } else if why.contains("is not there") {
-        "read of a row that is gone"
-      } else {
-        "BROKEN \{why}"
-      }
+    @app.Broken(why) => stopped_by(why)
     error =>
       if "\{error}".contains("Refused") {
         "refused"
@@ -177,5 +182,28 @@ fn[H, V] at_place(
   match place {
     Some(place) => step.in_turn(place~, by=(_ : @m.Event[H, V]) => [])
     None => step
+  }
+}
+
+///|
+/// The words of an error of the engine have those in them of what the other way round has come to. It is told by
+/// itself all the same: a rule that is let through one way and asked for an order the other way is no rule that
+/// is asked for an order.
+test "that the two ways round differ is an error, whatever the other way has come to" {
+  for
+    one in [
+      (
+        "NEEDS-ORDER a ; b meet in Hall 1.sum, and nothing says which of them is first",
+        "needs an order",
+      ),
+      (
+        "a: Hall 1 was made by this very dispatch and is removed", "made and removed",
+      ),
+      ("a: Hall 1 is not there", "read of a row that is gone"),
+    ] {
+    let (why, told) = one
+    assert_eq(stopped_by(why), told)
+    let why = "ORDER-SHOWS: the other way round it ends differently (it stops: \{why})"
+    assert_eq(stopped_by(why), "BROKEN \{why}")
   }
 }
