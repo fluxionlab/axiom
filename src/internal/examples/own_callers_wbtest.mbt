@@ -714,7 +714,13 @@ test "what is declared cannot be added to afterwards" {
     { n: c.col("n", @m.int), }
   })
   let modules = [@m.module_("own", [row.part(), act.part()])]
-  let plans = () => modules.map(m => @debug.to_string(m.plan(cap)))
+  let plans = () => {
+    modules.map(m => {
+      let { name, parts, wires, derived, audits, used, unfit, } = m.plan(cap)
+      assert_eq(unfit.length(), 0)
+      @debug.to_string((name, parts, wires, derived, audits, used))
+    })
+  }
   let before = plans()
   let listed = @app.listing(modules)
   ignore(asks.unwrap().appends(row))

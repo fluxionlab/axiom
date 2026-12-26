@@ -16,6 +16,7 @@ pub let failure : Failure = {
 
 ///|
 /// A moment has come. It brings nothing with it.
+#warnings("-unused_field")
 pub struct Due {
   priv unit : Unit
 }

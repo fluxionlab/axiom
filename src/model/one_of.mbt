@@ -9,6 +9,7 @@ pub struct OneOf[E] {
 ///|
 /// `points_to_one`: one of several references. It is given at birth together with the others, and never
 /// changed.
+#warnings("-unused_field")
 pub struct Picked {
   priv unit : Unit
 }

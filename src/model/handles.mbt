@@ -7,6 +7,7 @@ pub struct Expr[H, V, T] {
 
 ///|
 /// `V` where nothing caused the condition: a limit, and when a caller still counts.
+#warnings("-unused_field")
 pub struct Plain {
   priv unit : Unit
 }
@@ -14,18 +15,21 @@ pub struct Plain {
 ///|
 /// `V` inside a condition with a name. No other handle has it, so neither the caller nor a row of
 /// another declaration can be brought in.
+#warnings("-unused_field")
 pub struct Named {
   priv unit : Unit
 }
 
 ///|
 /// `V` where rows are read: a policy, and whose row a payload names.
+#warnings("-unused_field")
 pub struct Reader {
   priv unit : Unit
 }
 
 ///|
 /// The row a rule, a limit or a named condition is about, as it is under its lock.
+#warnings("-unused_field")
 pub struct Host[H, V] {
   priv unit : Unit
 }
@@ -103,6 +107,7 @@ pub fn[H, V] Raw::holds(self : Raw[H, V], c : Condition[H]) -> Expr[H, V, Bool] 
 
 ///|
 /// The row that caused the rule, as it is now.
+#warnings("-unused_field")
 pub struct Event[H, V] {
   priv unit : Unit
 }
@@ -146,6 +151,7 @@ pub fn[H, V] Event::received(_self : Event[H, V]) -> Expr[H, V, Time] {
 
 ///|
 /// The host after the change. Only what a rule gives birth to can ask it.
+#warnings("-unused_field")
 pub struct After[H, V] {
   priv unit : Unit
 }
@@ -162,6 +168,7 @@ pub fn[H, V, T, K : Stored] After::at(
 ///|
 /// A row that is read: by a policy, by a query, or to tell whose the row is that a payload names.
 /// Unlike `Host`, it can ask what a changeable reference points at now.
+#warnings("-unused_field")
 pub struct Line[E, V] {
   priv unit : Unit
 }
@@ -256,6 +263,7 @@ pub fn[E, V, R, S, K : Anchor] Other::holds_at(
 ///|
 /// The caller: a row of `U`. The same type in a rule, a policy and in when he still counts, so it
 /// never asks what a changeable reference points at now.
+#warnings("-unused_field")
 pub struct Me[V, U] {
   priv unit : Unit
 }
