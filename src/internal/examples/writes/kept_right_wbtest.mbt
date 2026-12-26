@@ -223,3 +223,146 @@ async fn on_both_kept(name : String, on : async (@app.Store) -> Unit) -> Unit {
     error => fail("on PostgreSQL: \{told_of(error)}")
   }
 }
+
+///|
+/// A tent for so many, which may be made smaller.
+struct Tent {
+  most : @m.Field[Tent, Int64, @m.Mutable]
+  largest : @m.Field[Tent, Int64?, @m.Derived]
+}
+
+///|
+let tent : @m.Entity[Tent] = @m.entity(@m.name("Tent"), c => {
+  most: c.mutable("most", @m.int),
+  largest: c.derived("largest", @m.opt(@m.int)),
+})
+
+///|
+struct Party {
+  tent : @m.Field[Party, @m.Id[Tent], @m.Link]
+  many : @m.Field[Party, Int64, @m.Mutable]
+}
+
+///|
+let party : @m.Entity[Party] = @m.entity(@m.name("Party"), c => {
+  tent: c.refers("tent_id", tent.name),
+  many: c.mutable("many", @m.int),
+})
+
+///|
+struct Grows {
+  party : @m.Field[Grows, @m.Id[Party], @m.Told]
+  many : @m.Field[Grows, Int64, @m.Told]
+}
+
+///|
+struct Shrinks {
+  tent : @m.Field[Shrinks, @m.Id[Tent], @m.Told]
+  most : @m.Field[Shrinks, Int64, @m.Told]
+}
+
+///|
+/// A party is never larger than its tent. A check of the party cannot say so, for the tent changes without it. So
+/// both ends ask: whoever writes the party asks the tent, and whoever writes the tent asks its largest party.
+let grows : @m.Interaction[Grows, Unit, @m.System] = @m.interaction(
+  "Grows",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    party: i.arg_id("party_id", party.name, @m.anyones()),
+    many: i.arg("many", @m.int),
+  },
+  does=(i, _) => {
+    [
+      @m.at(party, e => @m.by_id(e[i.party]), (p, e) => {
+        @m.when(
+          e[i.many].at_most(p[party.f.tent.then(tent.f.most)]),
+          @m.apply(p.set(party.f.many, e[i.many])),
+        ).otherwise(@m.refuse(over_the_most))
+      }),
+    ]
+  },
+)
+
+///|
+let shrinks : @m.Interaction[Shrinks, Unit, @m.System] = @m.interaction(
+  "Shrinks",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    tent: i.arg_id("tent_id", tent.name, @m.anyones()),
+    most: i.arg("most", @m.int),
+  },
+  does=(i, _) => {
+    [
+      @m.at(tent, e => @m.by_id(e[i.tent]), (t, e) => {
+        @m.when(
+          t[tent.f.largest].or(@m.lit(0)).at_most(e[i.most]),
+          @m.apply(t.set(tent.f.most, e[i.most])),
+        ).otherwise(@m.refuse(over_the_most))
+      }),
+    ]
+  },
+)
+
+///|
+async test "what a check of the row cannot ask of the row above is asked at both ends, and holds ever after" {
+  let modules = [
+    @m.module_(
+      "tents",
+      [tent.part(), party.part(), grows.part(), shrinks.part()],
+      wires=w => {
+        w.compute(
+          tent.f.largest,
+          @m.latest(party, by=party.f.tent, value=p => p[party.f.many], order=p => {
+            p[party.f.many]
+          }),
+        )
+      },
+    ),
+  ]
+  on_both_kept("both_ends", async fn(store) {
+    let t = @trial.Trial::open(modules, store~, starts_at=start)
+    let id = t.seed(tent, [@trial.holds(tent.f.most, 5L)])
+    let one = t.seed(party, [
+      @trial.holds(party.f.tent, id),
+      @trial.holds(party.f.many, 2L),
+    ])
+    let by = t.door().system("the clerk")
+    let grows_to = async fn(many) {
+      code(() => {
+        ignore(
+          t
+          .app()
+          .dispatch(grows, by~, [grows.f.party.to(one), grows.f.many.to(many)]),
+        )
+      })
+    }
+    let shrinks_to = async fn(most) {
+      code(() => {
+        ignore(
+          t
+          .app()
+          .dispatch(shrinks, by~, [
+            shrinks.f.tent.to(id),
+            shrinks.f.most.to(most),
+          ]),
+        )
+      })
+    }
+    assert_eq(grows_to(6L), "over_the_most")
+    assert_eq(grows_to(4L), "done")
+    assert_eq(shrinks_to(3L), "over_the_most")
+    assert_eq(shrinks_to(4L), "done")
+    // Both at once: whichever comes second is asked of what the first has left.
+    assert_eq(grows_to(1L), "done")
+    let said = []
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() { said.push(grows_to(4L)) })
+      group.spawn_bg(async fn() { said.push(shrinks_to(2L)) })
+    })
+    said.sort()
+    assert_eq(said, ["done", "over_the_most"])
+    t.close()
+  })
+}

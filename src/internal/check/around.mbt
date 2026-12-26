@@ -19,29 +19,6 @@ fn World::column(
 }
 
 ///|
-/// A column an expression reads: the references it walks, and the entity the column is of.
-priv struct Reading {
-  hops : Array[@plan.Hop]
-  entity : String
-  column : String
-}
-
-///|
-fn readings(x : @plan.Ast) -> Array[Reading] {
-  let out = []
-  x.look(line="", me="", a => {
-    if a is Column(_, read) && read.path is Some(path) {
-      out.push({
-        hops: read.hops(),
-        entity: path.hops.last().map_or(path.from, h => h.to),
-        column: path.column,
-      })
-    }
-  })
-  out
-}
-
-///|
 /// The names of the rules, each once, in this order.
 fn listed(all : Array[String]) -> String {
   let out = []
