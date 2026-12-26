@@ -424,15 +424,15 @@ pub async fn of_nobody_yet(
 }
 
 ///|
-/// The rows with something of his, and which of their columns are cleared: found along the
+/// The rows with something of one of them, and which of their columns are cleared: found along the
 /// references of `held_by`, read without a lock. Whoever erases locks them, asks again, and puts
 /// `Gone` into the columns.
 pub async fn rows_of(
   tx : &@driver.TransactionConn,
   tables : Tables,
-  owner : Owner,
+  owners : Array[Owner],
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
-  { tables, tx, }.rows_of(owner)
+  { tables, tx, }.rows_of(owners)
 }
 
 ///|

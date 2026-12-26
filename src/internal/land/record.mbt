@@ -9,9 +9,7 @@ async fn Writer::record(
   holds : Holds,
 ) -> Unit raise @run.Stop {
   let event = landing.event
-  for owner in landing.erased {
-    self.erase(owner, event.id)
-  }
+  self.erase(landing.erased, event.id)
   let (cause, name) = cause_words(event.cause)
   let (entity, id, state) = match event.result {
     Some((row, state)) => (Some(row.entity), Some(row.id), state)
@@ -52,20 +50,57 @@ async fn Writer::record(
 }
 
 ///|
-/// Every item that is his goes, also where it is somebody else's too, and nothing of his is kept
-/// from now on.
+/// Those of each kind, by their ids.
+fn by_kind(owners : Array[Owner]) -> Map[String, Array[String]] {
+  let out : Map[String, Array[String]] = Map([])
+  for owner in owners {
+    let ids = out.get_or_init(owner.kind, () => [])
+    if !ids.contains(owner.id) {
+      ids.push(owner.id)
+    }
+  }
+  out
+}
+
+///|
+/// Every item that is of one of them goes, also where it is somebody else's too, and nothing of theirs is
+/// kept from now on.
 async fn Writer::erase(
   self : Writer,
-  owner : Owner,
+  owners : Array[Owner],
   event : String,
 ) -> Unit raise @run.Stop {
-  if !self.tables.tables.iter().any(t => t.name == owner.kind) {
-    raise Broken("there is no \{owner.kind} that could be erased")
+  for kind, ids in by_kind(owners) {
+    if !self.tables.tables.iter().any(t => t.name == kind) {
+      raise Broken("there is no \{kind} that could be erased")
+    }
+    for part in self.parts(ids, 2) {
+      self.erase_part(kind, part.0, part.1)
+    }
+    let _ = self.add_all(
+      Erasing,
+      ids.map(id => {
+        [("who", Text(kind)), ("id", Text(id)), ("event", Text(event))]
+      }),
+      or_else=" ON CONFLICT (\"who\", \"id\") DO NOTHING",
+    )
   }
+}
+
+///|
+/// `listed`: the ids of some of one kind, as parameters from the second on.
+async fn Writer::erase_part(
+  self : Writer,
+  kind : String,
+  listed : String,
+  ids : Array[@driver.SqlValue],
+) -> Unit raise @run.Stop {
+  let theirs = "his.\"who\" = \{self.word(1)} AND his.\"id\" IN (\{listed})"
+  let sent : Array[@driver.SqlValue] = [Text(kind), ..ids]
   let personal = @names.kernel_table(Personal)
   let told = self.query(
-    "SELECT e.\"id\", e.\"received\", e.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Event)} e ON (his.\"of\" = 'Event' AND e.\"id\" = his.\"of_id\") OR (his.\"of\" = 'Received' AND e.\"received\" = his.\"of_id\") WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} ORDER BY e.\"id\"",
-    [Text(owner.kind), Text(owner.id)],
+    "SELECT e.\"id\", e.\"received\", e.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Event)} e ON (his.\"of\" = 'Event' AND e.\"id\" = his.\"of_id\") OR (his.\"of\" = 'Received' AND e.\"received\" = his.\"of_id\") WHERE \{theirs} ORDER BY e.\"id\"",
+    sent,
   )
   let items : Map[(String, String?, String), Array[String]] = Map([])
   for row in told {
@@ -83,8 +118,8 @@ async fn Writer::erase(
   self.forget_once(items.iter().map(e => (e.0.0, e.0.1, e.0.2, e.1)).collect())
   // Not all that came was done and has an event.
   let received = self.query(
-    "SELECT r.\"id\", r.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Received)} r ON r.\"id\" = his.\"of_id\" WHERE his.\"of\" = 'Received' AND r.\"cause\" = 'Asked' AND his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} ORDER BY r.\"id\", his.\"item\"",
-    [Text(owner.kind), Text(owner.id)],
+    "SELECT r.\"id\", r.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Received)} r ON r.\"id\" = his.\"of_id\" WHERE his.\"of\" = 'Received' AND r.\"cause\" = 'Asked' AND \{theirs} ORDER BY r.\"id\", his.\"item\"",
+    sent,
   )
   let reports = []
   for row in received {
@@ -95,13 +130,8 @@ async fn Writer::erase(
   }
   self.forget_their_keys(reports)
   let _ = self.execute(
-    "DELETE FROM \{personal} AS p WHERE EXISTS (SELECT 1 FROM \{personal} AS his WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} AND his.\"of\" = p.\"of\" AND his.\"of_id\" = p.\"of_id\" AND his.\"item\" = p.\"item\")",
-    [Text(owner.kind), Text(owner.id)],
-  )
-  let _ = self.add(
-    Erasing,
-    [("who", Text(owner.kind)), ("id", Text(owner.id)), ("event", Text(event))],
-    or_else=" ON CONFLICT (\"who\", \"id\") DO NOTHING",
+    "DELETE FROM \{personal} AS p WHERE EXISTS (SELECT 1 FROM \{personal} AS his WHERE \{theirs} AND his.\"of\" = p.\"of\" AND his.\"of_id\" = p.\"of_id\" AND his.\"item\" = p.\"item\")",
+    sent,
   )
 }
 
@@ -581,14 +611,17 @@ async fn Writer::tell_given_up(
 }
 
 ///|
-/// The rows with something of his, in the order of rows.
+/// The rows with something of one of them, in the order of rows.
 async fn Writer::rows_of(
   self : Writer,
-  owner : Owner,
+  owners : Array[Owner],
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
-  let _ = self.tables.table(owner.kind)
-  if !self.tables.program.has_people(owner.kind) {
-    raise Broken("nothing is ever of a \{owner.kind}: there is nobody to erase")
+  let of_kind = by_kind(owners)
+  for kind, _ in of_kind {
+    let _ = self.tables.table(kind)
+    if !self.tables.program.has_people(kind) {
+      raise Broken("nothing is ever of a \{kind}: there is nobody to erase")
+    }
   }
   let found : Map[@plan.RowKey, Array[String]] = Map([])
   for e in self.tables.program.entities {
@@ -598,17 +631,22 @@ async fn Writer::rows_of(
         continue
       }
       for whose in c.owners {
-        if whose.shared || whose.to != owner.kind {
+        guard !whose.shared && of_kind.get(whose.to) is Some(theirs) else {
           continue
         }
         let mut from = "\{@names.table(e.name)} t0"
         for i, hop in whose.path.hops {
           from += " JOIN \{@names.table(hop.to)} t\{i + 1} ON t\{i + 1}.\"id\" = t\{i}.\{@names.column(hop.via)}"
         }
-        let ids = self.ids(
-          "SELECT t0.\"id\" FROM \{from} WHERE t\{whose.path.hops.length()}.\{@names.column(whose.path.column)} = \{self.word(1)} AND t0.\{@names.column(c.name)} IS NOT NULL",
-          [Text(owner.id)],
-        )
+        let ids = []
+        for part in self.parts(theirs, 1) {
+          ids.append(
+            self.ids(
+              "SELECT t0.\"id\" FROM \{from} WHERE t\{whose.path.hops.length()}.\{@names.column(whose.path.column)} IN (\{part.0}) AND t0.\{@names.column(c.name)} IS NOT NULL",
+              part.1,
+            ),
+          )
+        }
         for id in ids {
           let key : @plan.RowKey = { entity: e.name, id, }
           match found.get(key) {

@@ -60,6 +60,8 @@ async fn Yard::open(
     module_.codes(cap),
     post_commit=[],
     take_back=false,
+    // Only the statements are looked at. A machine with much to do may take long to give a connection.
+    connection_within=120_000,
   )
   let worker = @outside.Worker::new(engine, name="the worker", [
     handler.code(cap),

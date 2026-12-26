@@ -751,7 +751,7 @@ async fn a_person_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
     ),
   )
   let rows = async fn(owner : Owner) {
-    within(driver, tx => rows_of(tx, tables, owner))
+    within(driver, tx => rows_of(tx, tables, [owner]))
   }
   assert_eq(rows(ann), [
     (key("Person", "u1"), ["nick", "name"]),
@@ -851,7 +851,7 @@ async fn nobody_of_that_kind(driver : &@driver.DatabaseDriver) -> Unit {
     outcome(landed(driver, tables, event("e1"), [], erased=[who])),
     "broken: there is no Persn that could be erased",
   )
-  let said = try within(driver, tx => rows_of(tx, tables, who)) catch {
+  let said = try within(driver, tx => rows_of(tx, tables, [who])) catch {
     @run.Stop::Broken(why) => why
     err => raise err
   } noraise {
@@ -1879,7 +1879,7 @@ async fn every_type_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
   guard same_words is Ok(done) else { fail(outcome(same_words)) }
   assert_eq(done.wrote, [])
   let him : Owner = { kind: "Human", id: "u1", }
-  let his = within(driver, tx => rows_of(tx, tables, him))
+  let his = within(driver, tx => rows_of(tx, tables, [him]))
   let columns = human.keys().filter(n => n != "shared").collect()
   assert_eq(his, [(key("Human", "u1"), columns), (key("Line", "l1"), ["words"])])
   let gone : @plan.Cells = Map([])
