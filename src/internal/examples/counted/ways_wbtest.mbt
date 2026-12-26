@@ -1385,6 +1385,43 @@ async fn Yard::said_otherwise(
 }
 
 ///|
+/// So many reports and so many requests were put down as something else than what is declared now, and all of
+/// them are left to somebody, who asks which.
+async fn Yard::left_to_somebody(
+  self : Yard,
+  many : Int32,
+) -> (Array[Sent], String) {
+  let run = async fn(sql : String) {
+    ignore(self.watched.under.execute(sql, []))
+  }
+  let ask = () => {
+    @outside.leftovers(
+      self.engine,
+      by=self.door.system("the yard").plan(self.cap),
+    )
+  }
+  let before = ask().length()
+  ignore(self.said_otherwise(many - 1))
+  run(
+    "UPDATE \"_Received_\" SET \"conclusion\" = 'refused', \"reason\" = 'told_otherwise', \"shape\" = REPLACE(\"shape\", '\"nr\"', '\"its_nr\"') WHERE \"conclusion\" = 'differs'",
+  )
+  ignore(self.goes_way(turns_at_once, Sends, many))
+  run(
+    "UPDATE \"_Request_\" SET \"shape\" = REPLACE(\"shape\", '\"tag\"', '\"its_tag\"')",
+  )
+  while self.worker.deliver_round(@run.Halt::new()).did > 0 {
+
+  }
+  let mut all = []
+  let sent = self.watched.during(() => all = ask())
+  let of = (why : String) => all.iter().filter(l => l.why == why).count()
+  (
+    sent,
+    "\{all.length() - before} more, \{of("told_otherwise: its_nr, nr") + of("content_otherwise: its_tag, tag") - before} of them otherwise",
+  )
+}
+
+///|
 /// How much of what was told of guests is on record.
 async fn Yard::on_record(self : Yard) -> Int32 {
   self.watched.under

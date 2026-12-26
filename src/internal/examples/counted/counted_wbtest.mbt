@@ -375,6 +375,18 @@ async test "what is told after so many who say otherwise" {
 }
 
 ///|
+async test "what is left to somebody is told" {
+  on_both(Yard::of_ways, async fn(yard) {
+    takes_the_same(
+      yard,
+      "what is left over",
+      many => yard.left_to_somebody(many),
+      n => ["\{2 * n} more, \{2 * n} of them otherwise"],
+    )
+  })
+}
+
+///|
 async test "however many timers there are, none that goes off takes more, nor a round with nothing to do" {
   let all : Map[String, Array[(Int32, Array[Sent])]] = Map([])
   for timers in [1, 10] {

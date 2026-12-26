@@ -19,6 +19,8 @@ pub fn answer_in(@driver.SqlRow, Int32) -> PastAnswer? raise @run.Stop
 
 pub async fn answer_of_received(&@driver.TransactionConn, Tables, String) -> PastAnswer? raise @run.Stop
 
+pub async fn any_erased_since(&@driver.TransactionConn, Tables, String, Array[String], Int64) -> Bool raise @run.Stop
+
 pub async fn births_of(&@driver.TransactionConn, Tables, String, Array[String]) -> Map[String, Birth] raise @run.Stop
 
 pub async fn blob_body(@run.Env, Tables, String) -> Bytes? raise @run.Stop
@@ -36,8 +38,6 @@ pub async fn count_from(@hold.Held, Tables, Array[Count], Array[Int64]) -> Unit 
 pub let current_lock : String
 
 pub async fn draw_numbers(@hold.Held, Tables, Array[Count], Array[Int32]) -> Array[Int64] raise @run.Stop
-
-pub async fn erased_since(&@driver.TransactionConn, Tables, Owner, Int64) -> Bool raise @run.Stop
 
 pub async fn event_by_once(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
 
@@ -230,6 +230,7 @@ pub fn Tables::owners_along(Self, @plan.Path) -> Array[(@plan.Path, String)]
 pub fn Tables::parameter(Self, @plan.TypePlan, Int32) -> String
 pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Stop
 pub fn Tables::read_anew(Self, @plan.SentPlan) -> Bool
+pub fn Tables::received_otherwise(Self, String, String, String) -> Array[String] raise @run.Stop
 pub fn Tables::request_content(Self, String) -> Map[String, @plan.Value] raise @run.Stop
 pub fn Tables::request_otherwise(Self, String, String) -> Array[String] raise @run.Stop
 pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn, locked? : Bool) -> Unit raise @run.Stop

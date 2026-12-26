@@ -799,6 +799,20 @@ pub async fn told_otherwise(
 }
 
 ///|
+/// The same of one that has been read: from the texts in its columns `cause`, `name` and `shape`.
+pub fn Tables::received_otherwise(
+  self : Tables,
+  cause : String,
+  name : String,
+  shape : String,
+) -> Array[String] raise @run.Stop {
+  shaped_otherwise(
+    json_in(Some(Text(shape))),
+    self.items(cause_in(Some(Text(cause)), Some(Text(name)))),
+  )
+}
+
+///|
 /// The same of a request, from the text in its column `shape`.
 pub fn Tables::request_otherwise(
   self : Tables,
@@ -821,20 +835,26 @@ pub fn Tables::takes_out(self : Tables, value : @plan.Ast) -> Bool {
 }
 
 ///|
-/// Whether he was erased at this moment or later. Where nothing tells when it was, he was.
-pub async fn erased_since(
+/// Whether any of these, who are all of this kind, was erased at this moment or later. Where nothing tells
+/// when it was, he was.
+pub async fn any_erased_since(
   tx : &@driver.TransactionConn,
   tables : Tables,
-  who : Owner,
+  kind : String,
+  ids : Array[String],
   since : Int64,
 ) -> Bool raise @run.Stop {
   let writer : Writer = { tables, tx, }
-  !writer
-  .query(
-    "SELECT 1 FROM \{@names.kernel_table(Erasing)} g LEFT JOIN \{@names.kernel_table(Event)} e ON e.\"id\" = g.\"event\" WHERE g.\"who\" = \{writer.word(1)} AND g.\"id\" = \{writer.word(2)} AND (e.\"done_at\" IS NULL OR e.\"done_at\" >= \{tables.parameter(Int, 3)})",
-    [Text(who.kind), Text(who.id), Int(since)],
-  )
-  .is_empty()
+  for part in writer.parts(ids, 3) {
+    let found = writer.query(
+      "SELECT 1 FROM \{@names.kernel_table(Erasing)} g LEFT JOIN \{@names.kernel_table(Event)} e ON e.\"id\" = g.\"event\" WHERE g.\"who\" = \{writer.word(1)} AND g.\"id\" IN (\{part.0}) AND (e.\"done_at\" IS NULL OR e.\"done_at\" >= \{tables.parameter(Int, 2)}) LIMIT 1",
+      [Text(kind), Int(since), ..part.1],
+    )
+    if !found.is_empty() {
+      return true
+    }
+  }
+  false
 }
 
 ///|
