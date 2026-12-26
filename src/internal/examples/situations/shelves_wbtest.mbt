@@ -1171,15 +1171,16 @@ fn Shelves::deed(
   }
   b.n = n
   b.m = m
+  // So does what is done to it at once by the rule that makes it.
+  if b.was == "" {
+    self.met.push("then \{n} \{m}")
+  }
   if made is Some((on, n, next)) {
     let nr = on.unwrap_or(b.nr)
     let k = if one.finds is All_(_, _, _, _, _) {
       b.k + of_a_set(nth)
     } else {
       by_itself(nth)
-    }
-    guard !self.there().any(o => o.nr == nr && o.k == k) else {
-      raise Stops("refused")
     }
     self.make(nr, k, n.unwrap_or(b.n), next)
   }
@@ -1230,6 +1231,16 @@ fn Shelves::stops(self : Shelves, why : String) -> Stops {
 /// where a rule comes upon such a one and cannot go on.
 fn Shelves::leads_nowhere(self : Shelves) -> Bool {
   self.there().any(b => b.next is Some(at) && self.books[at].gone)
+}
+
+///|
+/// Whether two have one number on one shelf. That is refused when all is done, and not before: a rule that comes
+/// after it may stop for a reason of its own.
+fn Shelves::twice(self : Shelves) -> Bool {
+  let there = self.there()
+  there.any(a => {
+    there.any(b => !physical_equal(a, b) && a.nr == b.nr && a.k == b.k)
+  })
 }
 
 ///|
@@ -1366,11 +1377,7 @@ fn Shelves::does(
       })
       self.most[nr - 1] = most
       if made is Some((nr, n, next)) {
-        let k = by_itself(nth)
-        guard !self.there().any(o => o.nr == nr && o.k == k) else {
-          raise Stops("refused")
-        }
-        self.make(nr, k, n, next)
+        self.make(nr, by_itself(nth), n, next)
       }
     }
   }
@@ -1401,9 +1408,6 @@ fn Shelves::each_apart(
     }
     self.books[at] = w.books[at]
     for new in w.books[was.books.length():] {
-      guard !self.there().any(b => b.nr == new.nr && b.k == new.k) else {
-        raise Stops("refused")
-      }
       self.books.push(new)
     }
   }
@@ -1421,7 +1425,7 @@ fn Shelves::then_does(
   does : Does_then,
   it : Int32,
   had : Int64,
-) -> Unit raise Stops {
+) -> Unit {
   let cause = self.books[it]
   let body = (b : Row_book) => {
     match does {
@@ -1429,14 +1433,10 @@ fn Shelves::then_does(
       AddIts => b.n += cause.n
       TellWas => b.m = had
       TellSum => b.m = self.sum(b.nr)
-      Another => {
-        let k = b.k + 100L
-        guard !self.there().any(o => o.nr == b.nr && o.k == k) else {
-          raise Stops("refused")
-        }
+      Another =>
         self.books.push({
           nr: b.nr,
-          k,
+          k: b.k + 100L,
           next: Some(it),
           n: cause.n,
           first_n: cause.n,
@@ -1446,7 +1446,6 @@ fn Shelves::then_does(
           here: "",
           gone: false,
         })
-      }
     }
   }
   match finds {
@@ -1511,14 +1510,14 @@ fn Shelves::text(self : Shelves) -> String {
 const TOO_MANY : String = "too many orders"
 
 ///|
-/// What comes of it, layer by layer: of a row only what it has come to, and was not before. Where
-/// nothing is said of the last rule it is done at every place there is among the others, and `out` has
-/// all that comes of that. `left`: how many orders may still be gone through.
-fn Shelves::ends(
-  self : Shelves,
-  out : Map[String, Unit],
-  left : Ref[Int32],
-) -> Unit {
+/// What is done to the shelves, one thing after the other.
+type Steps_ = Array[(Shelves) -> Unit raise Stops]
+
+///|
+/// What the next layer does: of a row only what it has come to, and was not before. What is said of a shelf
+/// is done here. The first of the two come in this order, and so do the last ones where their turns are said,
+/// after them. `None` where nothing is left to do.
+fn Shelves::follows(self : Shelves) -> (Steps_, Steps_)? {
   let line = Array::makei(self.books.length(), i => i).filter(i => {
     !self.books[i].gone
   })
@@ -1548,23 +1547,21 @@ fn Shelves::ends(
     b.here = ""
   }
   guard made is [_, ..] || taken is [_, ..] || dropped is [_, ..] else {
-    out[if self.leads_nowhere() { "refused" } else { self.text() }] = ()
-    left.val -= 1
-    return
+    return None
   }
   for one in [(made, 1_000_000L), (taken, 10_000L), (dropped, 100L)] {
     for i in one.0 {
       self.most[self.books[i].nr - 1] += one.1
     }
   }
-  let first : Array[(Shelves) -> Unit raise Stops] = []
+  let first : Steps_ = []
   for i in taken {
     first.push(w => w.books[i].m += 10L)
   }
   for i in dropped {
     first.push(w => if w.books[i].next is Some(at) { w.books[at].n += 100L })
   }
-  let last : Array[(Shelves) -> Unit raise Stops] = []
+  let last : Steps_ = []
   if self.after is Some((finds, does)) {
     let by = (i : Int32) => {
       match self.turn {
@@ -1586,6 +1583,23 @@ fn Shelves::ends(
       let i = one.2
       last.push(w => w.then_does(finds, does, i, had[i]))
     }
+  }
+  Some((first, last))
+}
+
+///|
+/// What comes of it, layer by layer. Where nothing is said of the last rule it is done at every place there is
+/// among the others, and `out` has all that comes of that. `left`: how many orders may still be gone through.
+fn Shelves::ends(
+  self : Shelves,
+  out : Map[String, Unit],
+  left : Ref[Int32],
+) -> Unit {
+  guard self.follows() is Some((first, last)) else {
+    let refused = self.leads_nowhere() || self.twice()
+    out[if refused { "refused" } else { self.text() }] = ()
+    left.val -= 1
+    return
   }
   // What `first` has comes in this order; one of the others may come at any place.
   fn go(w : Shelves, at : Int32, rest : Array[Int32]) -> Unit {
@@ -2088,4 +2102,42 @@ async test "what a row would be born with is asked for only where one is made" {
   }
   case(1).is_("it is there", "1 3 1 1 p, 2 2 3 2 p | 2, 2")
   case(2).is_("it has to be made", "read of a row that is gone")
+}
+
+///|
+/// A rule makes sure of a book, and writes the total of the shelf into it where its number is less than two.
+/// Another makes a book on that shelf. Where the new one is given two, nobody reads the total.
+async test "a new row to which nothing is done reads nothing" {
+  let case = (given : Int64) => {
+    (
+      {
+        ones: [
+          {
+            finds: All_(Of(Two), AnyOrder, None, false, false),
+            asks: Any_,
+            deed: { n: Some(FirstOf), m: None, edit: false, move_: 0, },
+            new_: Some({ on: Some(Of(One)), n: None, leads: ToFirst, }),
+            place: None,
+          },
+          {
+            finds: Sure(Of(One), Nr(3L), Is_(given)),
+            asks: NIs(2L),
+            deed: { n: Some(Is_(0L)), m: Some(SumOf), edit: false, move_: 0, },
+            new_: None,
+            place: None,
+          },
+        ],
+        after: None,
+        turn: ByShelf,
+        books: [(1, 1L, 4L, 0L, "p", None), (2, 2L, 1L, 0L, "h", None)],
+        most: [2L, 2L],
+        by: 1L,
+        edit: None,
+        few: false,
+      } : Case)
+  }
+  case(2).is_(
+    "it is given two", "1 1 4 0 p, 1 3 2 0 p, 1 1002 1 0 p, 2 2 1 0 h | 2000002, 2",
+  )
+  case(1).is_("it is given one", "needs an order")
 }

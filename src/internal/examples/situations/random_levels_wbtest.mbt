@@ -680,6 +680,7 @@ async fn house_by_engine(
   rules : Array[(Int32, OnLevel)],
   lims : (Int64, Int64, Int64),
   lamps : Array[(Int32, Int64, String)],
+  tries? : Tries,
 ) -> (String, Bool) {
   let (h, d, s) = (house.f, flat.f, lamp.f)
   let m = @m.module_(
@@ -763,7 +764,7 @@ async fn house_by_engine(
     },
   )
   let old = trial.layer_notes().any(n => n.contains("goes by what was"))
-  let late = held_late(trial)
+  let late = held_late(trial, tries?)
   trial.close()
   let got = if got == "made and removed" { "refused" } else { got }
   ("\{got}\{late}", old)
@@ -772,7 +773,7 @@ async fn house_by_engine(
 ///|
 async test "rules over three levels, at random" {
   let tries = Tries::new("levels")
-  for seed in tries.first..<(tries.first + tries.many) {
+  for seed in tries.seeds() {
     let dice = Dice::new(seed, 177UL)
     let said = dice.roll(3)
     let rules : Array[(Int32, OnLevel)] = Array::makei(2 + dice.roll(2), i => {
@@ -844,7 +845,9 @@ async test "rules over three levels, at random" {
         ["p", "p", "h", "d"][dice.roll(4)],
       )
     })
-    let got = tries.on(store => house_by_engine(store, rules, lims, lamps))
+    let got = tries.on(store => {
+      house_by_engine(store, rules, lims, lamps, tries~)
+    })
     let before = (a, b) => {
       rules[a].1.place is Some(p) && rules[b].1.place is Some(q) && p < q
     }

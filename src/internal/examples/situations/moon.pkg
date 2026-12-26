@@ -3,7 +3,10 @@
 import {
   "fluxionlab/axiom/app",
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/internal/trial" @bench,
   "fluxionlab/axiom/model" @m,
   "fluxionlab/axiom/trial",

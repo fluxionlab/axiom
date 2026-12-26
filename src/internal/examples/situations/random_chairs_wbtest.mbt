@@ -595,6 +595,7 @@ async fn done_by(
   by : Array[Int64],
   chairs : Array[(Int64, Int64)],
   limit : Int64,
+  tries? : Tries,
 ) -> (String, Bool) {
   let m = @m.module_(
     "chairs",
@@ -639,7 +640,7 @@ async fn done_by(
     },
   )
   let old = trial.layer_notes().any(n => n.contains("goes by what was"))
-  let late = held_late(trial)
+  let late = held_late(trial, tries?)
   trial.close()
   let got = if got == "made and removed" { "refused" } else { got }
   ("\{got}\{late}", old)
@@ -648,7 +649,7 @@ async fn done_by(
 ///|
 async test "asked by the arm and asked by the set are one business" {
   let tries = Tries::new("chairs")
-  for seed in tries.first..<(tries.first + tries.many) {
+  for seed in tries.seeds() {
     let dice = Dice::new(seed, 17UL)
     let how_said = dice.roll(4)
     let all_said = how_said < 2
@@ -720,7 +721,7 @@ async test "asked by the arm and asked by the set are one business" {
     })
     let limit = dice.roll(7).to_int64()
     let run = (on_set : Bool) => {
-      tries.on(store => done_by(store, ones, on_set, by, chairs, limit))
+      tries.on(store => done_by(store, ones, on_set, by, chairs, limit, tries~))
     }
     let arm = run(false).0
     let got = run(true)

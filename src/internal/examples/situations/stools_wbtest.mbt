@@ -919,6 +919,7 @@ async fn engine_does(
   stools : Array[(Int64, Int64, Int64, String)],
   most : Int64,
   few : Bool,
+  tries? : Tries,
 ) -> (String, Bool) {
   let m = stools_module(
     ones.map(one => one.step(set)),
@@ -955,7 +956,7 @@ async fn engine_does(
     "\{stools} | \{found(trial, "SELECT \"most\" FROM \{@names.table("Hall")}")}"
   })
   let old = trial.layer_notes().any(n => n.contains("goes by what was"))
-  let late = held_late(trial)
+  let late = held_late(trial, tries?)
   trial.close()
   let got = if got == "made and removed" { "refused" } else { got }
   ("\{got}\{late}", old)

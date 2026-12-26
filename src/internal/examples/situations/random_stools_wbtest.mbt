@@ -7,7 +7,7 @@ async test "every order not said against comes to what the engine does" {
   let tries = Tries::new("stools")
   // Every rule says where it stands, and many a number is nought to begin with.
   let only_said = @env.get_env_var("AXIOM_RANDOM_SAID") is Some(_)
-  for seed in tries.first..<(tries.first + tries.many) {
+  for seed in tries.seeds() {
     let dice = Dice::new(seed, 31UL)
     let said = if only_said { 0 } else { dice.roll(3) }
     let small = (n : Int32) => dice.roll(n).to_int64()
@@ -229,7 +229,9 @@ async test "every order not said against comes to what the engine does" {
     let most = small(7)
     let few = dice.roll(2) == 0
     let run = (set : Bool) => {
-      tries.on(store => engine_does(store, ones, set, by, stools, most, few))
+      tries.on(store => {
+        engine_does(store, ones, set, by, stools, most, few, tries~)
+      })
     }
     let (arm, got) = (run(false), run(true))
     let (hand, together, asks) = all_orders(ones, by, stools, most, few)

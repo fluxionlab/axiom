@@ -549,6 +549,27 @@ async test "one goes through a set the other adds to" {
 }
 
 ///|
+/// A new row is in the set for a rule that comes after the one that makes it, and not for one that comes
+/// before. What is said of their places tells this, and not which of them is listed first.
+async test "whether a new row is in the set is told by the places of the two" {
+  let at_place = (step : @plan.StepPlan, place : Int32) => {
+    ({ ..step, line: Some({ place, by: [], }), } : @plan.StepPlan)
+  }
+  let all = step("a", "Thing", things(yes, with_new=true), [
+    Set(put("m", plus(of_thing("m"), number(1L)))),
+  ])
+  let adds = step("b", "Box", named, [new_thing(the_box, told("x"))])
+  let after = [at_place(adds, 0), at_place(all, 1)]
+  let before = [at_place(all, 0), at_place(adds, 1)]
+  for two in [after, after.rev()] {
+    assert_eq(goes_through(boxes(two)).get("total"), Some(Int(14L)))
+  }
+  for two in [before, before.rev()] {
+    assert_eq(goes_through(boxes(two)).get("total"), Some(Int(13L)))
+  }
+}
+
+///|
 async test "one goes through a set the other brings a row into" {
   let some = step(
     "a",
