@@ -49,13 +49,22 @@ fn Work::reach(
       })
     Along(line~, hop) => {
       let entity = self.root.rows[line].entity
-      if self.root.rows[line].reach is Hosts(node=_, rule~) &&
+      // What others are foretold to have it point at by then.
+      let turned = (turning : Turning) => {
+        for one in turning.get(hop.via).unwrap_or([]) {
+          if one.value is Some(id) {
+            ids_in(id, [], out)
+          }
+        }
+      }
+      if self.root.rows[line].reach is Hosts(node~, rule~) &&
         self.run.engine.index.steps.get(rule) is Some(step) {
         each((stand, _) => {
-          for host in self.hosts(step, stand).0 {
+          for host in self.hosts(node, step, stand).0 {
             if host.row is Given(_, _, cells) && cells.get(hop.via) is Some(id) {
               ids_in(id, [], out)
             }
+            turned(self.turning_of(node, step, host.row))
           }
         })
       }
@@ -100,12 +109,12 @@ fn Work::reach(
           out.push(stand.event.id())
         }
       }
-    Hosts(node=_, rule~) => {
+    Hosts(node~, rule~) => {
       guard self.run.engine.index.steps.get(rule) is Some(step) else {
         raise Wrong("there is no rule \{rule}")
       }
       each((stand, _) => {
-        for host in self.hosts(step, stand).0 {
+        for host in self.hosts(node, step, stand).0 {
           if host.row is Row(key) {
             out.push(key.id)
           }

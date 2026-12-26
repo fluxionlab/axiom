@@ -62,7 +62,33 @@ priv struct Work {
   tied : Map[String, Array[@plan.RowKey]]
   /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
   /// comes, and what they point at has to be held.
-  coming : Array[(String, @plan.Cells)]
+  coming : Array[Foretold]
+  /// What is foretold to be written into the rows that are there.
+  turning : Map[@plan.RowKey, Turning]
+  /// How much has been foretold.
+  mut told : Int32
+}
+
+///|
+/// The columns of a row that are foretold to be written, and by whom.
+type Turning = Map[String, Array[Turned]]
+
+///|
+priv struct Turned {
+  /// None where it cannot be told yet.
+  value : @plan.Value?
+  step : @plan.StepPlan
+  layer : Int32
+}
+
+///|
+/// A row that is foretold to be born.
+priv struct Foretold {
+  entity : String
+  cells : @plan.Cells
+  /// The first layer in which it is.
+  mut layer : Int32
+  turning : Turning
 }
 
 ///|
@@ -157,7 +183,7 @@ fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
   let (row, varies) = match place {
     There(row) => (row, self.run.engine.index.can_go.contains(row.entity))
     Cell(row, column) => (row, self.varies(row.entity, column))
-    Key(_, _, _) => return
+    Key(_, _, _) | Next(_, _, _) => return
   }
   if varies && !self.made.contains(row) && self.run.held.row(row) is None {
     self.run.engine.tally.unlocked["a row of \{row.entity} is asked for and not held"] = ()
@@ -222,6 +248,17 @@ fn Run::new_id(self : Run) -> String {
 }
 
 ///|
+/// The id of a new row that goes by this name. In one dispatch it is given the same one each time.
+fn Run::id_for(self : Run, birth : String) -> String {
+  if self.births.get(birth) is Some(id) {
+    return id
+  }
+  let id = self.new_id()
+  self.births[birth] = id
+  id
+}
+
+///|
 /// A number that was counted for a row. It is not counted twice where the dispatch begins again in
 /// the same transaction.
 priv struct Numbered {
@@ -229,7 +266,6 @@ priv struct Numbered {
   column : String
   group : @plan.Cells
   number : Int64
-  mut used : Bool
 }
 
 ///|

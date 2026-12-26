@@ -458,15 +458,13 @@ async fn Work::decide(
     raise @run.Stop::Broken("the decision of \{ask.name} is missing")
   }
   let (draws, ids) = (self.run.draws, self.run.ids)
-  self.asked = Some({ ask, cells, decide, })
-  self.decided_from = (draws, ids)
   let (given, handed) = match self.handed_over {
-    Some((given, handed)) => {
-      // It has been asked already. The ids it was given are not given to anybody else.
-      self.run.ids += handed.length()
-      (given, handed)
+    Some(handed_over) => handed_over
+    None => {
+      self.asked = Some({ ask, cells, decide, })
+      self.decided_from = (draws, ids)
+      self.decision(ask, cells, decide)
     }
-    None => self.decision(ask, cells, decide)
   }
   let first = self.handed_over is None
   self.handed_over = Some((given, handed))

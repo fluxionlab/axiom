@@ -21,7 +21,9 @@ pub async fn step(
 ///|
 /// One dispatch, begun again in the same transaction where that is allowed.
 async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
-  let (ids, draws, numbers) = (run.ids, run.draws, run.numbers.length())
+  let (ids, draws) = (run.ids, run.draws)
+  run.counted = run.numbers.length()
+  run.births.clear()
   for ;; {
     let known = run.memory.known.weight()
     return go(run, cause) catch {
@@ -39,9 +41,7 @@ async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
         tell(run.engine.env, Again(why))
         run.ids = ids
         run.draws = draws
-        for one in run.numbers[numbers:] {
-          one.used = false
-        }
+        run.births.clear()
         continue
       }
       error => raise error
@@ -136,6 +136,8 @@ fn Work::new(
     decided_from: (0, 0),
     tied: Map([]),
     coming: [],
+    turning: Map([]),
+    told: 0,
     ops: None,
     reached: Map([]),
     met: false,

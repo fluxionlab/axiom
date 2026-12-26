@@ -7,6 +7,9 @@ priv enum Place {
   Cell(@plan.RowKey, String)
   /// Which row has this key: the entity, the place of the key, and its name.
   Key(String, Int32, String)
+  /// The next number of a group: the entity, the column, and the group. Every birth that is given one
+  /// goes by it and changes it.
+  Next(String, String, String)
 }
 
 ///|
@@ -16,6 +19,7 @@ fn Place::text(self : Place) -> String {
     There(row) => "\{row.entity} \{row.id}"
     Cell(row, column) => "\{row.entity} \{row.id}.\{column}"
     Key(entity, key, _) => "the \{entity} with key \{key}"
+    Next(entity, column, _) => "the next number of \{entity}.\{column}"
   }
 }
 

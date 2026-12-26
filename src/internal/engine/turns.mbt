@@ -14,7 +14,12 @@ async fn Work::foresee(
   line : Array[Int32],
   handed : May,
 ) -> Array[May] {
+  ignore(self)
   let n = calls.length()
+  let place = Array::make(n, 0)
+  for at, i in line {
+    place[i] = at
+  }
   let mut mays : Array[May] = Array::makei(n, _ => May::new())
   let stands = []
   for call in calls {
@@ -29,11 +34,10 @@ async fn Work::foresee(
     }
     out
   })
-  // A new row may be the host of another that makes a row, and so on.
-  let mut known = -1
-  let mut wide = -1
-  for pass = 0; pass < 6; pass = pass + 1 {
-    let came = mays.fold(init=0, (s, m) => s + m.came.length())
+  // What one may change tells what is known of the rows of another, and the less is known, the more
+  // there is that it may change: so it is gone through until there is nothing more.
+  let mut last : (Int32, Int32, Int32, Int32, Int32) = (-1, -1, -1, -1, -1)
+  for pass = 0; pass < most_passes; pass = pass + 1 {
     // Who may write which column.
     let writers : Map[(String, String), Array[Int32]] = Map([])
     for i in line {
@@ -46,15 +50,6 @@ async fn Work::foresee(
         }
       }
     }
-    let mut width = 0
-    for _, who in writers {
-      width += who.length()
-    }
-    if pass > 1 && came == known && width == wide {
-      break
-    }
-    known = came
-    wide = width
     let next : Array[May] = Array::makei(n, _ => May::new())
     // Those about the same row, by the same rule or by the same key: what one of them writes the
     // other may find written.
@@ -88,21 +83,33 @@ async fn Work::foresee(
               into[(row.entity, column)] = ()
             }
           There(_) => if all.iter().any(d => d.act is Goes) { takes = true }
-          Key(_, _, _) => ()
+          Key(_, _, _) | Next(_, _, _) => ()
         }
       }
       takes
     }
     for at, i in line {
       let keyed = []
+      let led = []
+      let within = match calls[i].step.host {
+        Each(each) => Some((calls[i].step.entity, each.within))
+        At(_) => None
+      }
       let keys_of = (may : May) => {
         for at, all in may.does {
-          if at is Key(_, _, _) {
-            for d in all {
-              if d.act is Rekeys {
-                keyed.push((at, d.row))
+          match at {
+            Key(_, _, _) =>
+              for d in all {
+                if d.act is Rekeys {
+                  keyed.push((at, d.row))
+                }
               }
-            }
+            Cell(row, column) =>
+              if within == Some((row.entity, column)) &&
+                all.iter().any(d => !(d.act is (Makes(_) | Goes))) {
+                led.push((row, column))
+              }
+            _ => ()
           }
         }
       }
@@ -140,23 +147,34 @@ async fn Work::foresee(
         }
       }
       let coming = handed.came.copy()
-      let place = Map([])
+      // Those it finds the rows of: whoever is said to be before it, and of those that do the same for
+      // the same row whoever comes first.
+      let found = Map([])
       for j in before[i] {
-        place[j] = ()
+        found[j] = ()
+      }
+      if twin.get(i) is Some(all) {
+        for j in all {
+          if place[j] < at {
+            found[j] = ()
+          }
+        }
+      }
+      for j, _ in found {
         for one in next[j].came {
           coming.push({ ..one, said: true, })
         }
       }
-      if known > 0 {
-        for j, may in mays {
-          if j != i &&
-            may.came is [_, ..] &&
-            !place.contains(j) &&
-            !before[j].contains(i) {
-            coming.append(may.came)
-          }
+      for j, may in mays {
+        if j != i &&
+          may.came is [_, ..] &&
+          !found.contains(j) &&
+          !earlier[j].contains(i) &&
+          !(twin.get(i) is Some(all) && all.contains(j)) {
+          coming.append(may.came)
         }
       }
+      let lacks = Ref(false)
       let guess : Guess = {
         work: was,
         piece: i,
@@ -166,15 +184,22 @@ async fn Work::foresee(
         shifting,
         goes: may_go,
         keyed,
+        led,
         coming,
+        lacks,
       }
       next[i] = was.ask(() => {
         was.quietly(() => {
-          guess.look() catch {
+          lacks.val = false
+          let may = guess.look() catch {
             NotRead(_, _) as error => raise error
             // What cannot be worked out here stops the rule itself, and that is told in its turn.
             Wrong(_) => { ..May::new(), lost: true, }
           }
+          if lacks.val {
+            raise @eval.Short::NotRead(Host, [])
+          }
+          may
         })
       })
       if tell(written, next[i]) {
@@ -182,9 +207,50 @@ async fn Work::foresee(
       }
     }
     mays = next
+    let now = measure(mays)
+    guard now.1 < most_births else {
+      raise @run.Stop::Broken("one rule causes another without end")
+    }
+    if pass > 0 && now == last {
+      return mays
+    }
+    last = now
   }
-  ignore(self)
-  mays
+  raise @run.Stop::Broken(
+    "\{calls.map(c => c.step.name).join(" ; ")}: it cannot be told what they may do",
+  )
+}
+
+///|
+/// Far more than there can be: each time through some column is one more of those that may change.
+let most_passes : Int32 = 1000
+
+///|
+let most_births : Int32 = 100_000
+
+///|
+/// How much they may do. Each time it is gone through it can only become more, or be less certain which
+/// row it is about; so where this is the same everything is.
+fn measure(mays : Array[May]) -> (Int32, Int32, Int32, Int32, Int32) {
+  let writes : Map[(Int32, String, String), Unit] = Map([])
+  let mut came = 0
+  let mut cells = 0
+  let mut places = 0
+  let mut any = 0
+  for i, may in mays {
+    for at, all in may.does {
+      if at is Cell(row, column) && all.iter().any(d => !(d.act is Makes(_))) {
+        writes[(i, row.entity, column)] = ()
+      }
+    }
+    came += may.came.length()
+    for one in may.came {
+      cells += one.cells.length()
+    }
+    places += may.asks.length() + may.does.length()
+    any += may.any_asks.length() + may.any_does.length()
+  }
+  (writes.length(), came, cells, places, any)
 }
 
 ///|
@@ -238,6 +304,8 @@ priv struct Turns {
   done : Map[String, Piece]
   /// The rows with these done already, for the next that finds the same.
   mut over : (Work, Array[Piece])?
+  /// The new rows, each with those it was foreseen as.
+  foreseen : Map[@plan.RowKey, Array[@plan.RowKey]]
 }
 
 ///|
@@ -295,7 +363,7 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
   let one = if gone {
     Piece::{ call, parts: [], aside: Map([]), err: None, }
   } else {
-    on.go_through(call)
+    on.go_through(call, need is [_, ..])
   }
   over.same_moment(on)
   was.same_moment(on)
@@ -311,7 +379,7 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
   if need is [_, ..] {
     was.run.engine.note("after \{need.length()} others: \{call.step.name}")
   }
-  was.as_foreseen(one, self.mays[i])
+  self.as_foreseen(one, self.mays[i], on.made)
   if whole {
     self.whole[i] = Some(one)
   } else {
@@ -396,12 +464,26 @@ async fn Work::in_order(
     )
   }
   guard n > 0 else { return [] }
-  let handed = if first && !self.made.is_empty() {
-    self.handed(calls[0].step)
+  let handed = if first {
+    self.handed(calls[0].step, Map([]))
   } else {
     May::new()
   }
   let mays = self.foresee(was, calls, before, line, handed)
+  // What it does may come to count for a rule only by what another rule changes.
+  let handed = if handed.came is [_, ..] {
+    let shifting = Map([])
+    for may in mays {
+      for at, all in may.does {
+        if at is Cell(row, column) && all.iter().any(d => !(d.act is Makes(_))) {
+          shifting[(row.entity, column)] = ()
+        }
+      }
+    }
+    self.handed(calls[0].step, shifting)
+  } else {
+    handed
+  }
   let name = (hits : Array[Place]) => hits.map(p => p.text()).join(", ")
   if handed.does.length() > 0 {
     for i, may in mays {
@@ -457,6 +539,7 @@ async fn Work::in_order(
     chain: Array::make(n, None),
     done: Map([]),
     over: None,
+    foreseen: Map([]),
   }
   let ran : Array[Piece?] = Array::make(n, None)
   for i in line {
@@ -477,45 +560,89 @@ async fn Work::in_order(
 
 ///|
 /// What it has asked and written is among what was foreseen, or what was told before it began says
-/// nothing. An error of the kernel.
-fn Work::as_foreseen(
-  self : Work,
+/// nothing. An error of the kernel. `there`: the new rows it could find.
+fn Turns::as_foreseen(
+  self : Turns,
   one : Piece,
   may : May,
+  there : Map[@plan.RowKey, Made],
 ) -> Unit raise @run.Stop {
-  guard self.run.engine.env.in_test else { return }
-  let known = (at : Place) => {
+  let was = self.was
+  guard was.run.engine.env.in_test else { return }
+  let name = one.call.step.name
+  let not_foreseen = (does : String, at : Place) => {
+    @run.Stop::Broken("NOT-FORESEEN \{name} \{does} \{at.text()}")
+  }
+  // Under which names it was foreseen: a row that is made in this layer has one of its own only now.
+  let names = (at : Place, made : Map[@plan.RowKey, Made]) => {
     match at {
-      There(row) | Cell(row, _) =>
-        !self.made.contains(row) &&
-        self.peek(row) is Some(_) &&
-        !self.steady(at)
-      Key(_, _, _) => true
+      There(row) =>
+        match self.new_row(row, made) {
+          Some(rows) => rows.map(r => Place::There(r))
+          None => [at]
+        }
+      Cell(row, column) =>
+        match self.new_row(row, made) {
+          Some(rows) => rows.map(r => Place::Cell(r, column))
+          None => [at]
+        }
+      Key(_, _, _) | Next(_, _, _) => [at]
     }
   }
   for part in one.parts {
+    let made = part.work.made
+    for op in part.ops {
+      if op is In(key, _, _, _) && names(There(key), made) is [] {
+        raise not_foreseen("makes", There(key))
+      }
+    }
     for at, _ in part.turn.seen {
-      if known(at) && !part.turn.from_only.contains(at) && !may.asked(at) {
-        raise @run.Stop::Broken(
-          "NOT-FORESEEN \{one.call.step.name} asks for \{at.text()}",
-        )
+      if !was.steady(at) &&
+        !part.turn.from_only.contains(at) &&
+        !names(at, made).iter().any(x => may.asked(x)) {
+        raise not_foreseen("asks for", at)
       }
     }
     for at, _ in part.turn.wrote {
-      if known(at) && !part.turn.still.contains(at) && may.done(at) is [] {
-        raise @run.Stop::Broken(
-          "NOT-FORESEEN \{one.call.step.name} writes \{at.text()}",
-        )
+      if !part.turn.still.contains(at) &&
+        !names(at, made).iter().any(x => may.done(x) is [_, ..]) {
+        raise not_foreseen("writes", at)
       }
     }
   }
   for at, _ in one.aside {
-    if known(at) && !may.asked(at) {
-      raise @run.Stop::Broken(
-        "NOT-FORESEEN \{one.call.step.name} asks for \{at.text()}",
-      )
+    if !was.steady(at) && !names(at, there).iter().any(x => may.asked(x)) {
+      raise not_foreseen("asks for", at)
     }
   }
+}
+
+///|
+/// The rows it was foreseen as: those made by the same rule for the same cause, of which nothing that is
+/// known is otherwise. None where it was not made in this layer.
+fn Turns::new_row(
+  self : Turns,
+  row : @plan.RowKey,
+  made : Map[@plan.RowKey, Made],
+) -> Array[@plan.RowKey]? {
+  guard made.get(row) is Some(one) && one.layer == self.was.layer else {
+    return None
+  }
+  if self.foreseen.get(row) is Some(rows) {
+    return Some(rows)
+  }
+  let rows = []
+  if one.call is Some(call) &&
+    self.calls.search_by(c => c.same(call)) is Some(i) {
+    for came in self.mays[i].came {
+      if came.row.entity == row.entity &&
+        came.cells.iter().all(c => one.birth.get(c.0) == Some(c.1)) {
+        rows.push(came.row)
+      }
+    }
+  }
+  self.foreseen[row] = rows
+  Some(rows)
 }
 
 ///|
@@ -530,6 +657,7 @@ fn Work::note_old(self : Work, a : Call, x : May, b : Call, y : May) -> Unit {
         Cell(row, column) => "\{row.entity}.\{column}"
         There(row) => row.entity
         Key(entity, _, _) => "a key of \{entity}"
+        Next(_, _, _) => continue
       }
       self.run.engine.note(
         "goes by what was: \{reader.step.name} reads \{what}, which \{writer.step.name} changes",

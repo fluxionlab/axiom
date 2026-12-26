@@ -123,25 +123,9 @@ async fn Work::still_true(self : Work) -> Unit {
 /// the other way round: whether it comes to the same. Nothing is held for it that is not held already,
 /// and nothing of it is kept.
 async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
-  let run = self.run
-  let (ids, draws) = (run.ids, run.draws)
-  let numbers = run.numbers.map(n => n.used)
   go(self)
-  guard self.dry is None && run.engine.both_ways else { return }
+  guard self.dry is None && self.run.engine.both_ways else { return }
   // What it has come to is asked before the checks, so a refusal is told as what it is.
-  let after = (run.ids, run.draws, run.numbers.map(n => n.used))
-  run.ids = ids
-  run.draws = draws
-  for i, one in run.numbers {
-    one.used = numbers.get(i).unwrap_or(false)
-  }
-  defer {
-    run.ids = after.0
-    run.draws = after.1
-    for i, one in run.numbers {
-      one.used = after.2.get(i).unwrap_or(false)
-    }
-  }
   let two = {
     ..self,
     store: self.store.anew(),
@@ -231,7 +215,8 @@ async fn Work::differs(self : Work, other : Work) -> String? {
 }
 
 ///|
-/// The ids of new rows are others when they are made in another order: here each is only a new one.
+/// Where one rule is done twice for one row, whichever is first makes the new one, and each has an id of
+/// its own for it. So here each is only a new row.
 fn Work::but_new(self : Work, value : @plan.Value) -> @plan.Value {
   match value {
     Text(id) if self.made.keys().any(k => k.id == id) => Text("(a new row)")

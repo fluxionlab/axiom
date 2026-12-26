@@ -35,8 +35,6 @@ priv struct Ran {
   /// Which row it was about.
   host : @plan.RowKey?
   err : @run.Stop?
-  /// The numbers it has drawn.
-  drawn : Array[Int32]
 }
 
 ///|
@@ -436,7 +434,8 @@ async fn Work::line_up_set(
 ///|
 /// Goes through one piece over the rows as they are in `self`. Where the rows of a set have an order,
 /// each finds what the ones before it have done, and is asked for only then; else all find the same.
-async fn Work::go_through(self : Work, call : Call) -> Piece {
+/// `after`: there are some before it in the layer.
+async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
   let one_by_one = call.step.host is Each({ order: By(_), .. })
   let out : Piece = { call, parts: [], aside: Map([]), err: None, }
   guard call.step.host is Each(each) else {
@@ -449,6 +448,10 @@ async fn Work::go_through(self : Work, call : Call) -> Piece {
   let entity = step.entity
   try {
     let stand = call.event.stand(self)
+    // Those before it may have brought others in, or have made the rows of the set point elsewhere.
+    if after {
+      self.hold_for(call.event.node, stand)
+    }
     let none = self.eyes(event=stand.event, was?=stand.was)
     let row = (id : String) => {
       on(none, { row: Row({ entity, id, }), newborn: false, })
@@ -476,8 +479,22 @@ async fn Work::go_through(self : Work, call : Call) -> Piece {
     let ordered = each.order is By(_)
     if each.order is By(by) {
       self.unwatched_sort(entity, by, ids, row)
-    } else if self.ledger.other_way {
-      ids.rev_in_place()
+    } else {
+      // Which of them are taken is settled before any is done, by their ids.
+      if each.take is Some(most) {
+        ids.sort_by((a, b) => {
+          let a = @plan.RowKey::{ entity, id: a, }
+          if a.before({ entity, id: b, }) {
+            -1
+          } else {
+            1
+          }
+        })
+        ids.truncate(if most < 0 { 0 } else { most })
+      }
+      if self.ledger.other_way {
+        ids.rev_in_place()
+      }
     }
     let mut taken = 0
     for n, id in ids {
@@ -550,7 +567,6 @@ async fn Work::try_call(
   now : Map[@plan.RowKey, @plan.Stored?],
 ) -> Ran {
   let work = { ..self.fork(now), call: Some(call), }
-  let used = self.run.numbers.map(n => n.used)
   let err = try {
     work.perform(call)
     None
@@ -564,12 +580,6 @@ async fn Work::try_call(
   guard work.ledger.turn is Some(turn) else {
     raise @run.Stop::Broken("\{call.step.name}: it was not begun")
   }
-  let drawn = []
-  for i, n in self.run.numbers {
-    if n.used && !(used.get(i) is Some(true)) {
-      drawn.push(i)
-    }
-  }
   {
     call,
     work,
@@ -581,7 +591,6 @@ async fn Work::try_call(
     },
     host: work.host,
     err,
-    drawn,
   }
 }
 
@@ -607,6 +616,7 @@ async fn Work::perform(self : Work, call : Call) -> Unit {
 }
 
 ///|
+/// Whether what has caused the rule has a say in what it does, whichever row it finds.
 fn goes_by_event(step : @plan.StepPlan) -> Bool {
   let mut out = asks_new(step)
   let look = (ast : @plan.Ast) => {
@@ -623,9 +633,6 @@ fn goes_by_event(step : @plan.StepPlan) -> Bool {
   if step.host is Each(each) {
     look(each.where_)
   }
-  if step.host is At(OrBorn(key=_, _, rest~)) {
-    rest.each(c => look(c.value))
-  }
   for arm in step.arms {
     match arm.if_ {
       When(cond) => look(cond)
@@ -635,127 +642,22 @@ fn goes_by_event(step : @plan.StepPlan) -> Bool {
       }
       Always | Otherwise => ()
     }
-    if arm.then is Apply(effects) {
-      for effect in effects {
-        match effect {
-          Set(cell) | SetIfGiven(cell) => look(cell.value)
-          Born(entity=_, cells) => cells.each(c => look(c.value))
-          Moves(..) | Remove | Rewrite(_) => ()
-        }
-      }
-    }
   }
-  out
-}
-
-///|
-/// The columns that those whose turn is said may change. They are told by name.
-fn Work::in_turn_columns(self : Work) -> Array[String] {
-  let out = []
-  for wire in self.program().wires {
-    for step in wire.steps {
-      guard step.line is Some(_) else { continue }
-      out.append(columns_of(step))
-    }
-  }
-  self.derived_by(out)
-}
-
-///|
-/// The columns its arms write; `*` where it makes rows or takes them away.
-fn columns_of(step : @plan.StepPlan) -> Array[String] {
-  let out = []
-  if step.host is At(OrBorn(key=_, _, rest=_)) {
-    out.push(ANY)
-  }
-  for arm in step.arms {
-    guard arm.then is Apply(effects) else { continue }
+  for one in step.branches() {
+    guard one.1 is Apply(effects) else { continue }
     for effect in effects {
       match effect {
-        Set(cell) | SetIfGiven(cell) => out.push(cell.column)
-        Moves(column~, ..) => out.push(column)
-        Rewrite(columns) => out.append(columns)
-        Born(entity=_, _) | Remove => out.push(ANY)
+        Set(cell) | SetIfGiven(cell) => look(cell.value)
+        // Of a row found by its key the cells of the key are the same, or it is not the same key.
+        Born(entity=_, cells) =>
+          if step.host is At(OrBorn(key=_, _, rest~)) && one.0 is Newborn {
+            rest.each(c => look(c.value))
+          } else {
+            cells.each(c => look(c.value))
+          }
+        Moves(..) | Remove | Rewrite(_) => ()
       }
     }
   }
   out
-}
-
-///|
-/// These, and the totals that go by them, and those that go by the totals. They are told by name.
-fn Work::derived_by(self : Work, columns : Array[String]) -> Array[String] {
-  let out = columns.copy()
-  let mut more = true
-  while more {
-    more = false
-    for d in self.program().derived {
-      guard !out.contains(d.column) else { continue }
-      let goes_by = match d.formula {
-        Count | Lookup(_) => false
-        Sum(value) => out.iter().any(c => asks_line(value, c))
-        Latest(value~, by~) | Earliest(value~, by~) =>
-          out.iter().any(c => asks_line(value, c) || asks_line(by, c))
-      }
-      if out.contains(ANY) ||
-        goes_by ||
-        out.iter().any(c => asks_line(d.where_, c)) {
-        out.push(d.column)
-        more = true
-      }
-    }
-  }
-  out
-}
-
-///|
-fn Work::is_derived(self : Work, entity : String, column : String) -> Bool {
-  self.run.engine.index.derived.contains((entity, column))
-}
-
-///|
-/// The parts of the condition of a set that one before it in the same layer may turn.
-fn Work::turned(
-  self : Work,
-  step : @plan.StepPlan,
-  each : @plan.EachPlan,
-) -> Array[@plan.Ast] {
-  if step.line is None {
-    // The same rule done twice sees what it has done the first time. The rows it has written it holds;
-    // what it may have changed beside them may let others in.
-    let own = self.derived_by(columns_of(step))
-    return parts(each.where_).filter(p => {
-      let mut yes = false
-      p.walk(x => {
-        if x is Cell(row, path) &&
-          own.contains(path.column) &&
-          !(row is (Host | Line) &&
-          path.hops is [] &&
-          !self.is_derived(step.entity, path.column)) {
-          yes = true
-        }
-      })
-      yes
-    })
-  }
-  let columns = self.in_turn_columns()
-  parts(each.where_).filter(p => {
-    let mut yes = false
-    p.walk(x => {
-      if x is Cell(_, path) && columns.contains(path.column) {
-        yes = true
-      }
-    })
-    yes
-  })
-}
-
-///|
-fn Work::staying(
-  self : Work,
-  step : @plan.StepPlan,
-  each : @plan.EachPlan,
-) -> Array[@plan.Ast] {
-  let turned = self.turned(step, each)
-  parts(each.where_).filter(p => !turned.contains(p))
 }

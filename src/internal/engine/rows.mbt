@@ -168,17 +168,32 @@ async fn Work::number(
   column : String,
   group : @plan.Cells,
 ) -> Int64 {
-  for one in self.run.numbers {
-    if !one.used &&
-      one.entity == entity &&
-      one.column == column &&
-      one.group == group {
-      one.used = true
-      return one.number
-    }
-  }
   if self.dry is Some(_) {
     return 0L
+  }
+  let at = Place::Next(
+    entity,
+    column,
+    group_name(group.keys().collect(), group),
+  )
+  self.ledger.put(at, Worked(Null, true))
+  // Those that rows of this very dispatch have which are there at this point. A row that is made once
+  // more, as somebody else finds it, is given the one it had.
+  let taken : Map[Int64, Unit] = Map([])
+  for key, made in self.made {
+    if key.entity == entity &&
+      made.birth.get(column) is Some(Int(n)) &&
+      group.iter().all(g => made.birth.get(g.0).unwrap_or(Null) == g.1) {
+      taken[n] = ()
+    }
+  }
+  for one in self.run.numbers[self.run.counted:] {
+    if one.entity == entity &&
+      one.column == column &&
+      one.group == group &&
+      !taken.contains(one.number) {
+      return one.number
+    }
   }
   let number = @land.next_number(
     self.run.held,
@@ -187,7 +202,7 @@ async fn Work::number(
     column,
     group,
   )
-  self.run.numbers.push({ entity, column, group, number, used: true, })
+  self.run.numbers.push({ entity, column, group, number, })
   number
 }
 
@@ -208,7 +223,7 @@ async fn Work::insert(
     entity: name,
     id: match id {
       Some(id) => id
-      None => self.run.new_id()
+      None => self.run.id_for(self.birth())
     },
   }
   let before = doing.origin()
@@ -224,7 +239,12 @@ async fn Work::insert(
   self.points_somewhere(entity, cells, doing)
   let ledger = self.ledger
   self.made[key] = {
-    layer: self.layer,
+    // What the decision hands over belongs to the first one.
+    layer: if self.layer == 0 {
+      1
+    } else {
+      self.layer
+    },
     call: self.call,
     turn: ledger.turn.map(t => t.n),
     at: ledger.tick(),
@@ -247,6 +267,24 @@ async fn Work::insert(
     }
   }
   key
+}
+
+///|
+/// Which birth this is, told by what has caused it and not by how many there were before: whichever is
+/// done first, the same one is given the same id. What nobody has written an order for goes by the ids.
+fn Work::birth(self : Work) -> String {
+  guard self.call is Some(call) else { return "\{self.made.length()}" }
+  let cause = match (call.event.kind, call.event.row) {
+    (Enters(column, state), Some(row)) =>
+      "\{row.entity} \{row.id} \{column} \{state}"
+    (_, Some(row)) => "\{row.entity} \{row.id}"
+    (_, None) => ""
+  }
+  let before = match self.ops {
+    Some(ops) => ops.iter().filter(o => o is In(_, _, _, _)).count()
+    None => 0
+  }
+  "\{self.layer} \{call.step.name} \{before} \{call.row.unwrap_or("")} \{cause}"
 }
 
 ///|

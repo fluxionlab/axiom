@@ -9,8 +9,12 @@ pub struct Run {
   /// How many random codes this attempt has asked for, and how many ids.
   priv mut draws : Int32
   priv mut ids : Int32
-  /// The numbers of sequences this transaction was given.
+  /// The ids of the rows the dispatch under way makes, by which birth each is.
+  priv births : Map[String, String]
+  /// The numbers of sequences this transaction was given, and how many of them the dispatches before the
+  /// one under way have used.
   priv numbers : Array[Numbered]
+  priv mut counted : Int32
   /// The transaction is there for one dispatch alone.
   priv alone : Bool
   priv after : Array[async () -> Unit]
@@ -289,7 +293,9 @@ async fn[T] attempt(
     memory,
     draws: 0,
     ids: 0,
+    births: Map([]),
     numbers: [],
+    counted: 0,
     alone,
     after: [],
     changed: Map([]),
