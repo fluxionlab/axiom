@@ -8,7 +8,10 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let roots = @locks.roots(program)
   let program = {
     ..program,
-    digest_keys: digest_keys(program),
+    digest_keys: digest_keys(
+      program.asks,
+      @plan.all_written(modules).expressions,
+    ),
     roots,
     doors: @locks.doors(roots),
   }
@@ -136,15 +139,18 @@ fn policies(
 
 ///|
 /// The keys digests are made with, by rules and conditions as by decisions, each once.
-fn digest_keys(program : @plan.Program) -> Array[String] {
+fn digest_keys(
+  asks : Array[@plan.AskPlan],
+  written : Array[@plan.WrittenPlan],
+) -> Array[String] {
   let out : Array[String] = []
   let add = (name : String) => if !out.contains(name) { out.push(name) }
-  for a in program.asks {
+  for a in asks {
     a.digests.each(add)
   }
-  program.expressions(x => {
-    x.walk(part => if part is Apply(Digest(name), _) { add(name) })
-  })
+  for x in written {
+    x.ast.walk(part => if part is Apply(Digest(name), _) { add(name) })
+  }
   out.sort_by((a, b) => a.compare(b))
   out
 }

@@ -756,7 +756,6 @@ pub fn Program::ask(Self, String) -> AskPlan?
 pub fn Program::caused_by(Self, RootKey, NodePlan) -> Array[StepPlan]
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
-pub fn Program::expressions(Self, (Ast) -> Unit) -> Unit
 pub fn Program::goes_along(Self, String) -> Array[String]
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?

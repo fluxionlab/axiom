@@ -53,7 +53,7 @@ let silent : Array[Rule] = [
     id: "C41.known_without_a_key",
     code: "C41",
     run: w => {
-      if digest_keys(w.program) is [_, ..] {
+      if digest_keys(w.interactions, w.places) is [_, ..] {
         return []
       }
       let out = []
