@@ -242,6 +242,12 @@ fn Work::first_in_line(
   host : String,
 ) -> Array[String] raise @eval.Short {
   let store = self.store
+  let set : Children = { entity: d.source, column: d.by, of: host, }
+  // No row of the database points at one that this dispatch has made.
+  if self.made.contains({ entity: d.entity, id: host, }) &&
+    !store.sets.contains(set) {
+    store.sets[set] = []
+  }
   guard self.run.engine.index.lines.get(d.source) is Some(all) &&
     all.iter().find_first(x => x.1.entity == d.entity && x.1.column == d.column)
     is Some((place, _)) &&
@@ -249,17 +255,11 @@ fn Work::first_in_line(
     return store.in_line(d, host)
   }
   let at = (place, host)
-  let set : Children = { entity: d.source, column: d.by, of: host, }
   let (ids, all_there) = match store.sets.get(set) {
     Some(ids) => (self.as_they_stand(at, d, ids), true)
     None =>
       match store.firsts.get(at) {
         Some((many, ids)) => (ids, ids.length() != many)
-        // No row of the database points at one that this dispatch has made.
-        None if self.made.contains({ entity: d.entity, id: host, }) => {
-          store.lacks.firsts[at] = 1
-          raise NotRead(Host, [])
-        }
         // It says what is lacking.
         None => return store.in_line(d, host)
       }
