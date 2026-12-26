@@ -34,7 +34,7 @@ fix-commit: 64813f1343650767f8d5f3ccda1b2063b410e02e
   | `engine/ending.mbt` 告诉应用哪几列变了 | 不带类型；只换写法时会多报一列。没有改 |
   | 其余在引擎里比较两个值的地方 | 比的是派生列、引用、拷贝来的值，没有找到能看出差别的写法（读代码所得，没有跑） |
 
-- red-first 证明（两种数据库）：
+- red-first 证明（`AXIOM_LAYERS=1`；引擎的一条红在先跑到的那种数据库上就停；修复后两种都绿；落库的两种各一条，都红过）：
   - `bash scripts/escape-proof.sh src/internal/engine 8458df52 'the same JSON in other words*'` → `red [test-failure]`；
   - `bash scripts/escape-proof.sh src/internal/land 8458df52 '*the same answer written in another way*'` → `red [test-failure]`，SQLite 与 PostgreSQL 各一条；
   - 修复后都是 `green`。

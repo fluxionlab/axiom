@@ -33,6 +33,6 @@ fix-commit: 21e42536ce05060e8a4ec5365e34602a99a66d1b
   | 自己两条，没有绑 | 没有、只有第一条、只有第二条、次序相反、第二条不同 | covered |
 
   每一格都单独派发一次、在应用的事务里派发一次。只有决策函数的函数体不同的两份声明仍算同一份：计划里没有函数体，执行的始终是打开时检查过的那一个。
-- red-first 证明（两种数据库）：分别只退回到两种比法，`src/internal/examples/writes` 的 `an interaction is known by all that it says itself, whatever rules it was given` → 都是 `red [test-failure]`；修复后 `green`。
+- red-first 证明（第一种比法红在先跑到的那种数据库上就停；修复后两种都绿；第二种两种数据库都红过）：分别只退回到两种比法，`src/internal/examples/writes` 的 `an interaction is known by all that it says itself, whatever rules it was given` → 都是 `red [test-failure]`；修复后 `green`。
 - 最小 schema 复现：`src/internal/examples/writes/when_asked_wbtest.mbt`。
 - 依赖缺陷（仅 C2）：不适用。

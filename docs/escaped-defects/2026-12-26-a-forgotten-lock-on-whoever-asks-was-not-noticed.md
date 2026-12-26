@@ -30,6 +30,6 @@ fix-commit: 0ce8be02ac4cf96949cf333c7922d390c3e065f9
   | 事关谁（注销） | covered：`the lock on whom something is about is missed when the plan forgets it`，`8458df52` 上已经是绿的 |
   | 其余各种 | covered：原来的测试 |
 
-- red-first 证明（两种数据库）：`bash scripts/escape-proof.sh src/internal/engine 8458df52 'the lock on whoever asks*'` → `red [test-failure]`，在目标断言；修复后 `green`。
+- red-first 证明（`AXIOM_LAYERS=1`；红在先跑到的那种数据库上就停；修复后两种都绿）：`bash scripts/escape-proof.sh src/internal/engine 8458df52 'the lock on whoever asks*'` → `red [test-failure]`，在目标断言；修复后 `green`。
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。

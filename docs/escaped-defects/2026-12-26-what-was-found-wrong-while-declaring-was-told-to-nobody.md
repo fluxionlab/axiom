@@ -23,6 +23,6 @@ fix-commit: 8940c428aa944848e3701d082c1ca92c331096c1
 - 类别依据：它从登记的检查出发逐条核对，没有登记的看不到，与被测的代码漏的是同一处。
 - 测试体系的修复：要有例子的种类取自枚举本身，不取自清单；`scripts/ci.sh` 核对两个记错的地方不共用一种。
 - 类别普查：全部种类与全部存放处见 `src/internal/examples/unfit_wbtest.mbt`（每种一个）与 `src/internal/examples/writes/unfit_wbtest.mbt`（各存放处），都是 covered。外部过程请求项与查询结果项的类型也会查，没有单独的例子。
-- red-first 证明（两种数据库）：`bash scripts/escape-proof.sh src/internal/examples/writes 8458df52 'whatever is wrong where*'` 与 `'none of them is opened'` → 都是 `red [test-failure]`；修复后都是 `green`。
+- red-first 证明（`AXIOM_LAYERS=1`；前一条不用数据库，后一条两种都试）：`bash scripts/escape-proof.sh src/internal/examples/writes 8458df52 'whatever is wrong where*'` 与 `'none of them is opened'` → 都是 `red [test-failure]`；修复后都是 `green`。
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。

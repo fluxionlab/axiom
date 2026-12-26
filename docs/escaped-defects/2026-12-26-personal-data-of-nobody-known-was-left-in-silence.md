@@ -30,6 +30,6 @@ fix-commit: 1c7b4c969699fbcde8d0d72a8a3f0ad8342f4902
   | 办成的外部消息 | covered：办成就删 |
   | 被拒的外部消息，不知道是谁的 | covered：清单写明，关掉即删 |
 
-- red-first 证明（两种数据库）：同一种退回，`src/internal/examples/writes` 的 `refused and left over, it says which personal data in it is of nobody known, until it is closed` → `red [test-failure]`；修复后 `green`。
+- red-first 证明（红在先跑到的那种数据库上就停；修复后两种都绿）：同一种退回，`src/internal/examples/writes` 的 `refused and left over, it says which personal data in it is of nobody known, until it is closed` → `red [test-failure]`；修复后 `green`。
 - 最小 schema 复现：`src/internal/examples/writes/told_twice_wbtest.mbt`。
 - 依赖缺陷（仅 C2）：不适用。

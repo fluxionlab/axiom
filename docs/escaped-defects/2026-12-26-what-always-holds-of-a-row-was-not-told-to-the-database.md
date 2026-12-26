@@ -30,6 +30,6 @@ fix-commit: 1c7b4c969699fbcde8d0d72a8a3f0ad8342f4902
   | 恒定约束，涉及别的行、个人数据、机密、JSON 或小数位数不同的数 | 只由引擎判断，靠锁保证 |
   | 进入某状态的条件（门） | 只由引擎判断：它说的是那一刻，不是一直成立 |
 
-- red-first 证明（两种数据库）：同一种退回，`src/internal/examples/writes` 的 `the kernel and the database say the same of what always holds of a row` → `red [test-failure]`；修复后 `green`。
+- red-first 证明（红在先跑到的那种数据库上就停；修复后两种都绿）：同一种退回，`src/internal/examples/writes` 的 `the kernel and the database say the same of what always holds of a row` → `red [test-failure]`；修复后 `green`。
 - 最小 schema 复现：`src/internal/examples/writes/row_checks_wbtest.mbt`。
 - 依赖缺陷（仅 C2）：不适用。

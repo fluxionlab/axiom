@@ -15,4 +15,4 @@ fix-commit: d5e5c7a7502c0a1548e4ca68183f3c508a6adad9
 修复：打开时用以后真正拼 SQL 的那些函数，把应用会用到的每条语句各拼一次，拼不出来就拒绝，写明是哪个声明、哪一处、用了什么。没有另写一份「哪些不支持」的清单，所以读侧多支持一种、少支持一种，这里都不用改（`src/internal/read/unwritten.mbt`）。
 
 - 回归测试：`src/internal/examples/writes/declared_wbtest.mbt` 的 `what the database cannot be asked refuses the application, wherever it is asked`（`live`、`mine`、策略、查询、次序、等待、最近的一个 × 四种写不出来的东西，两种数据库）；同一文件的 `none of what the listing leaves out keeps an application from being opened` 看住不误拒
-- red-first：`bash scripts/escape-proof.sh src/internal/examples/writes 8458df52 'what the database cannot be asked*'` → `ESCAPE-PROOF: red [test-failure]`，逐个列出打开了的；修复后 → `ESCAPE-PROOF: green`
+- red-first（`AXIOM_LAYERS=1`）：`bash scripts/escape-proof.sh src/internal/examples/writes 8458df52 'what the database cannot be asked*'` → `ESCAPE-PROOF: red [test-failure]`，逐个列出打开了的；修复后 → `ESCAPE-PROOF: green`
