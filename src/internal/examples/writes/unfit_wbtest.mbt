@@ -162,6 +162,32 @@ let label : @m.Entity[Label] = @m.entity(@m.name("Label"), c => {
 })
 
 ///|
+struct Pattern {
+  n : @m.Field[Pattern, Int64, @m.Fixed]
+}
+
+///|
+/// Two groups may be declared with the same columns, and are two all the same.
+fn pattern(name : String) -> @m.Group[Pattern] {
+  @m.group(name, c => { n: c.col("n", @m.int), })
+}
+
+///|
+struct Tray {
+  first : @m.Placed[Tray, Pattern, @m.Fixed]
+  now : @m.Placed[Tray, Pattern, @m.Mutable]
+}
+
+///|
+let tray_pen : @m.Pen[Tray] = @m.pen(@m.name("Tray"), c => {
+  first: c.group("first", pattern("Shelf")),
+  now: c.mutable_group("now", pattern("Table")),
+})
+
+///|
+let tray : @m.Entity[Tray] = tray_pen.entity()
+
+///|
 /// Makes a row of a word its column does not take.
 fn[E, V] too_long(host : @m.Entity[E]) -> @m.Step[V] {
   @m.at(host, _ => @m.own_row(), (_, _) => {
@@ -618,6 +644,23 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
       "a rule of an answer",
       going(send(c => nothing(c.col("n", @m.int)), more=[too_long(crate)])),
       too_long_words("Send completed#2"),
+    ),
+    (
+      "a whole group written over one that is there",
+      [
+        @m.module_("m", [tray.part()], wires=w => {
+          w.on(tray.born(), [
+            @m.at(tray, _ => @m.own_row(), (h, e) => {
+              @m.always(
+                tray_pen.apply(h.takes(tray.f.now, e.whole(tray.f.first))),
+              )
+            }),
+          ])
+        }),
+      ],
+      [
+        "C3 m: Tray born#1: Tray.now_n is given a value that is not of the group Table, but of Shelf",
+      ],
     ),
     (
       "a rule of a birth",
