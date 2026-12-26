@@ -180,7 +180,7 @@ async test "what is gone by and was not foreseen to be held is held in service, 
     step("a", "Thing", things(yes, order=AnyOrder("each on its own")), [
       Set(put("m", number(1L))),
     ]),
-    last(sets("b", "note", number(5L))),
+    sets("b", "note", number(5L)),
   ])
   let note = "SELECT \"note\" FROM \{@names.table("Box")}"
   again("what the set belongs to is", each, 1, note, 5L)
