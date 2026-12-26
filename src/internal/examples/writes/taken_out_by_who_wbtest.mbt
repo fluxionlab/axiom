@@ -529,6 +529,44 @@ async test "what whether the row counts takes out of a name is not in the record
 }
 
 ///|
+/// The words are personal data of whoever the request told of. They go as soon as something is done about
+/// them; here they say once more, otherwise, that it has failed, and stay as they were received.
+async test "what the other side says when it fails is of whoever it was told of, whichever way it was told" {
+  assert_eq(
+    of_each("words_of_failure", async fn(t, by_who) {
+      let ann = t.seed(sitter, [@trial.holds(sitter.f.standing, Welcome)])
+      ignore(hang_ann(t, ann))
+      guard t.rows(portrait) is [one] else { fail("one portrait") }
+      let told = tells(by_who)
+      t.answers(told, one.id(), Failed(code="closed", message="come back"))
+      t.pass(@m.minutes(1))
+      // Somebody has to look at it, and is told so.
+      ignore(
+        code(() => {
+          t.answers(
+            told,
+            one.id(),
+            Failed(code="no_such_mark", message="there is no \{of_ann}"),
+          )
+        }),
+      )
+      let kept = stands_in(t, "there is no")
+      ignore(
+        t
+        .app()
+        .dispatch(goes_, by=t.door().system("the clerk"), [goes_.f.of.to(ann)]),
+      )
+      match (kept, stands_in(t, "there is no")) {
+        (["_Personal_.value"], []) => []
+        (kept, left) =>
+          ["kept in [\{kept.join(" ")}], left in [\{left.join(" ")}]"]
+      }
+    }),
+    "",
+  )
+}
+
+///|
 async test "she can be erased where a total goes by whether the row of hers counts, which goes by her name" {
   assert_eq(
     of_each("can_be_erased", async fn(t, _) {
