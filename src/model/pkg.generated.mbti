@@ -331,12 +331,18 @@ pub struct Cell[H, V, E] {
 }
 
 pub struct Change {
-  by : String
   entity : String
   row : String
   what : String
-  before : Map[String, @json.Json]
-  after : Map[String, @json.Json]
+  by : Array[String]
+  cells : Map[String, ChangedCell]
+}
+
+pub struct ChangedCell {
+  by : Array[String]
+  hidden : Bool
+  before : @json.Json
+  after : @json.Json
 }
 
 pub struct Check[E] {
@@ -459,8 +465,9 @@ pub struct Dispatched {
   what : String
   who : String
   at : Time
-  changes : Array[Change]
+  // private fields
 }
+pub async fn Dispatched::changes(Self) -> Array[Change]
 pub fn Dispatched::of(@code.Told, @kernel.Cap) -> Self
 
 pub struct Door {
@@ -879,12 +886,12 @@ pub struct Pen[E] {
 pub fn[E, V] Pen::apply(Self[E], Effect[E, V], more? : Array[Effect[E, V]]) -> Then[E, V]
 pub fn[E, H, V] Pen::births(Self[E], (After[H, V]) -> Array[Cell[H, V, E]]) -> Then[H, V]
 pub fn[E, H, V] Pen::born(Self[E], (After[H, V]) -> Array[Cell[H, V, E]]) -> Effect[H, V]
-pub fn[E] Pen::each_dispatch(Self[E], Wiring, (Dispatched) -> Array[Array[Cell[Plain, Plain, E]]]) -> Unit
 pub fn[E] Pen::entity(Self[E]) -> Entity[E]
 pub fn[E, I, U] Pen::numbered(Self[E], Ctx[I, U], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> Numbered[I, E] raise
 pub fn[E, V] Pen::or_born(Self[E], Array[Match[E, V, E]], Array[Cell[E, V, E]]) -> Target[E, V]
 pub fn[E, S : State, P] Pen::process(Self[E], String, state~ : (E) -> Field[E, S, Staged], starts~ : Array[S], sends~ : (Host[E, Plain]) -> Array[Sent[E]], retry~ : Retry, receipt~ : (Columns[P]) -> P, completed~ : (P) -> Array[Step[Answer[E, P]]], failed~ : Array[Step[Answer[E, Failure]]], unknown~ : S, look_up~ : LookUp, turned~ : Turned[E, P], late? : Late[E, P]) -> Process[E, P]
 pub fn[E, I] Pen::row(Self[E], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> NewRow[I] raise
+pub fn[E] Pen::unrecorded(Self[E], why? : String) -> Self[E]
 pub fn[E, I] Pen::version(Self[E], Rewrites[I, E], Row[E], Array[Rewritten[E]]) -> NewRow[I] raise
 
 #derive(Eq)
@@ -1291,7 +1298,6 @@ pub struct Wiring {
   // private fields
 }
 pub fn[E, T, K] Wiring::compute(Self, Field[E, T, K], Formula[E, T, K]) -> Unit
-pub fn[E] Wiring::each_dispatch(Self, Entity[E], (Dispatched) -> Array[Array[Cell[Plain, Plain, E]]]) -> Unit
 pub fn[V] Wiring::on(Self, Source[V], Array[Step[V]], after? : Array[Cause]) -> Unit
 pub fn[I, S, U] Wiring::when_asked(Self, Interaction[I, S, U], (I, Me[I, U]) -> Array[Step[I]]) -> Unit
 

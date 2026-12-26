@@ -15,7 +15,7 @@ priv struct Turned {
   was : @plan.Cells?
   now : @plan.Cells?
   adds : @plan.Cells
-  by : Array[Origin]
+  by : Origins
   /// The columns that are to be written.
   changed : Array[Column]
 }
@@ -431,8 +431,8 @@ async fn Writer::standing(
 }
 
 ///|
-/// Whether the version goes up and the event is told: not when only computed columns have changed,
-/// which neither whoever read the row before nor the record of changes has to know.
+/// Whether the version goes up and the row says that this event was the last: not when only computed
+/// columns have changed, which whoever read the row before need not know.
 fn Turned::own_change(self : Turned) -> Bool {
   self.changed.iter().any(c => !c.computed)
 }
@@ -443,6 +443,7 @@ async fn Writer::rows(
   self : Writer,
   rows : Array[Turned],
   standing : Map[@plan.RowKey, (Int64, String)],
+  births : Map[@plan.RowKey, @plan.Cells],
   event : String,
   at : Int64,
   fired : Array[Fired],
@@ -460,15 +461,15 @@ async fn Writer::rows(
     }
     out
   }
-  for entity, ids in by_table(r => r.now is None) {
-    for part in self.parts(ids, 1) {
-      let done = self.execute(
-        "DELETE FROM \{@names.table(entity)} WHERE \"id\" IN (\{part.0})",
-        part.1,
-      )
-      if done != part.1.length().to_int64() {
-        raise Broken("not every row of \{entity} that is removed was there")
-      }
+  let removed : Map[String, Array[Turned]] = Map([])
+  for r in rows {
+    if r.now is None {
+      removed.get_or_init(r.table.name, () => []).push(r)
+    }
+  }
+  for _, all in removed {
+    for some in all.chunks(Most) {
+      self.take_away(some.to_owned(), event)
     }
   }
   // Which keys the rows that change come to have, and who still has one of them.
@@ -495,55 +496,28 @@ async fn Writer::rows(
     }
   }
   let alike : Map[String, Array[(Turned, @plan.Cells, Int64)]] = Map([])
-  let together : Map[@plan.RowKey, Int32] = Map([])
   for r in rows {
-    if r.was is Some(_) && r.now is Some(now) {
+    guard r.was is Some(_) else { continue }
+    let before = standing[r.key].0
+    wrote.push({
+      row: r.key,
+      statements: 1,
+      aside: aside(r),
+      version: (if r.now is Some(_) && r.own_change() {
+        before + 1L
+      } else {
+        before
+      }).to_int(),
+    })
+    if r.now is Some(now) {
       let gone_off = fired.filter(f => f.row == r.key).map(f => f.timer)
       let shape = "\{r.key.entity} \{aside(r)} \{r.changed.map(c => "\{c.name}\{r.adds.contains(c.name)}").join(" ")} \{gone_off.join(" ")}"
-      alike.get_or_init(shape, () => []).push((r, now, standing[r.key].0))
+      alike.get_or_init(shape, () => []).push((r, now, before))
     }
   }
   for _, all in alike {
-    if all is [(r, _, _), _, ..] {
-      for some in all.chunks(200) {
-        self.change_all(some.to_owned(), aside(r), event, fired)
-      }
-      for one in all {
-        together[one.0.key] = if one.0.own_change() {
-          one.2.to_int() + 1
-        } else {
-          one.2.to_int()
-        }
-      }
-    }
-  }
-  for r in rows {
-    match (r.was, r.now) {
-      (Some(_), Some(now)) => {
-        let (before, _) = standing[r.key]
-        let put_aside = aside(r)
-        let version = match together.get(r.key) {
-          Some(version) => version
-          None =>
-            self.change(
-              r,
-              now,
-              put_aside,
-              before,
-              event,
-              fired.filter(f => f.row == r.key),
-            )
-        }
-        wrote.push({ row: r.key, statements: 1, aside: put_aside, version, })
-      }
-      (Some(_), None) =>
-        wrote.push({
-          row: r.key,
-          statements: 1,
-          aside: false,
-          version: standing[r.key].0.to_int(),
-        })
-      _ => ()
+    for some in all.chunks(200) {
+      self.change(some.to_owned(), aside(all[0].0), event, fired)
     }
   }
   let born : Map[String, Array[(Turned, @plan.Cells)]] = Map([])
@@ -555,85 +529,174 @@ async fn Writer::rows(
   }
   for _, all in born {
     for some in all.chunks(200) {
-      self.bear(some.to_owned(), event, at)
+      self.bear(some.to_owned(), births, event, at)
     }
   }
   wrote
 }
 
 ///|
-/// Several rows of one entity of which the same columns change.
-async fn Writer::change_all(
+/// Rows of one entity, and what is put on record of each.
+async fn Writer::take_away(
+  self : Writer,
+  rows : Array[Turned],
+  event : String,
+) -> Unit raise @run.Stop {
+  guard rows is [first, ..] else { return }
+  let table = first.table
+  let sent = Sent::new(self)
+  let lines = rows.map(r => {
+    let marks = [sent.add(Text(r.key.id))]
+    if table.recorded {
+      marks.push(sent.once(told_by(r.by.row)))
+    }
+    "(\{marks.join(", ")})"
+  })
+  let log = if table.recorded {
+    let went = ToldCell::{
+      column: "",
+      was: "NULL",
+      now: "NULL",
+      hidden: false,
+      by: "w.\"by\"",
+      other: "TRUE",
+    }
+    let cells = table.columns.map(c => {
+      let hidden = is_hidden(c.ty)
+      {
+        ..went,
+        column: c.name,
+        was: if hidden {
+          "NULL"
+        } else {
+          self.as_text(c.ty, "t.\{@names.column(c.name)}")
+        },
+        hidden,
+      }
+    })
+    Some(self.telling(table, "removed", [went, ..cells], sent.once(event)))
+  } else {
+    None
+  }
+  let names = if table.recorded { "\"id\", \"by\"" } else { "\"id\"" }
+  let done = self.telling_too(
+    "w(\{names}) AS (VALUES \{lines.join(", ")})",
+    log,
+    "DELETE FROM \{@names.table(table.name)} WHERE \"id\" IN (SELECT \"id\" FROM w)",
+    sent.values,
+  )
+  if done != rows.length().to_int64() {
+    raise Broken("not every row of \{table.name} that is removed was there")
+  }
+}
+
+///|
+/// Rows of one entity of which the same columns change, and what is put on record of each: which rules
+/// did it is told row by row, so rows that were changed by others go together all the same.
+async fn Writer::change(
   self : Writer,
   rows : Array[(Turned, @plan.Cells, Int64)],
   put_aside : Bool,
   event : String,
   fired : Array[Fired],
 ) -> Unit raise @run.Stop {
-  let sent : Array[@driver.SqlValue] = []
+  guard rows is [(first, _, _), ..] else { return }
+  let table = @names.table(first.table.name)
+  let sent = Sent::new(self)
   let sets = []
   let names = ["\"id\""]
   let lines = []
-  guard rows is [(first, _, _), ..] else { return }
-  let table = @names.table(first.table.name)
+  let told : Array[ToldCell] = []
   for n, one in rows {
     let (r, now, before) = one
-    sent.push(Text(r.key.id))
-    let marks = [self.word(sent.length())]
-    let put = (
-      value : @driver.SqlValue,
-      name : String,
-      mark : (Int32) -> String,
-      adds : Bool,
-    ) => {
-      sent.push(value)
-      marks.push(mark(sent.length()))
+    let marks = [sent.add(Text(r.key.id))]
+    // The name it has in `w`.
+    let put = (mark : String) => {
+      let name = "\"v\{marks.length()}\""
+      marks.push(mark)
       if n == 0 {
-        let v = "\"v\{names.length()}\""
-        names.push(v)
-        sets.push(
-          if adds {
-            "\{name} = \{table}.\{name} + w.\{v}"
-          } else {
-            "\{name} = w.\{v}"
-          },
-        )
+        names.push(name)
       }
+      "w.\{name}"
     }
     for c in r.changed {
       let by = r.adds.get(c.name)
+      let other = []
+      let mut comes_to = ""
       for i, cell in r.table.written(c, by.unwrap_or(now[c.name])) {
-        put(
-          cell.1,
-          "\"\{cell.0}\"",
-          k => self.tables.parameter(if i == 0 { c.ty } else { Bool }, k),
-          by is Some(_) && i == 0,
-        )
+        let name = "\"\{cell.0}\""
+        let v = put(sent.typed(if i == 0 { c.ty } else { Bool }, cell.1))
+        let adds = by is Some(_) && i == 0
+        let next = (before : String) => {
+          if adds {
+            "\{before} + \{v}"
+          } else {
+            v
+          }
+        }
+        if i == 0 {
+          comes_to = next("t.\{name}")
+        }
+        other.push(self.is_other("t.\{name}", next("t.\{name}")))
+        if n == 0 {
+          sets.push("\{name} = \{next("\{table}.\{name}")}")
+        }
+      }
+      if r.table.recorded {
+        let by = put(sent.once(told_by(r.did(c.name))))
+        if n == 0 {
+          let hidden = is_hidden(c.ty)
+          let text = (x : String) => {
+            if hidden {
+              "NULL"
+            } else {
+              self.as_text(c.ty, x)
+            }
+          }
+          told.push({
+            column: c.name,
+            was: text("t.\{@names.column(c.name)}"),
+            now: text(comes_to),
+            hidden,
+            by,
+            other: other.join(" OR "),
+          })
+        }
       }
     }
     if r.own_change() {
-      put(Int(before + 1L), @names.own(Version), k => self.whole(k), false)
-      put(Text(event), @names.own(LastEvent), k => self.word(k), false)
+      let v = put(sent.typed(Int, Int(before + 1L)))
+      if n == 0 {
+        sets.push("\{@names.own(Version)} = \{v}")
+      }
     }
     for f in fired {
       if f.row == r.key {
-        put(
-          f.at.map(at => @driver.SqlValue::Int(at)).unwrap_or(Null),
-          @names.fired(f.timer),
-          k => self.whole(k),
-          false,
-        )
+        let v = put(sent.typed(Int, f.at.map_or(Null, at => Int(at))))
+        if n == 0 {
+          sets.push("\{@names.fired(f.timer)} = \{v}")
+        }
       }
     }
     lines.push("(\{marks.join(", ")})")
+  }
+  if first.own_change() {
+    sets.push("\{@names.own(LastEvent)} = \{sent.once(event)}")
   }
   if put_aside {
     sets.push("\{@names.own(Aside)} = 0")
   }
   sets.append(first.moments_anew(fired.filter(f => f.row == first.key)))
-  let done = self.execute(
-    "WITH w(\{names.join(", ")}) AS (VALUES \{lines.join(", ")}) UPDATE \{table} SET \{sets.join(", ")} FROM w WHERE \{table}.\"id\" = w.\"id\"",
-    sent,
+  let log = if told.is_empty() {
+    None
+  } else {
+    Some(self.telling(first.table, "changed", told, sent.once(event)))
+  }
+  let done = self.telling_too(
+    "w(\{names.join(", ")}) AS (VALUES \{lines.join(", ")})",
+    log,
+    "UPDATE \{table} SET \{sets.join(", ")} FROM w WHERE \{table}.\"id\" = w.\"id\"",
+    sent.values,
   )
   if done != rows.length().to_int64() {
     raise Broken(
@@ -655,97 +718,87 @@ fn Turned::moments_anew(self : Turned, fired : Array[Fired]) -> Array[String] {
 }
 
 ///|
-async fn Writer::change(
-  self : Writer,
-  r : Turned,
-  now : @plan.Cells,
-  put_aside : Bool,
-  before : Int64,
-  event : String,
-  fired : Array[Fired],
-) -> Int32 raise @run.Stop {
-  let sets = []
-  let sent : Array[@driver.SqlValue] = []
-  for c in r.changed {
-    let by = r.adds.get(c.name)
-    for i, cell in r.table.written(c, by.unwrap_or(now[c.name])) {
-      sent.push(cell.1)
-      let name = "\"\{cell.0}\""
-      let mark = if i == 0 {
-        self.tables.parameter(c.ty, sent.length())
-      } else {
-        self.tables.parameter(Bool, sent.length())
-      }
-      sets.push(
-        if by is Some(_) && i == 0 {
-          "\{name} = \{name} + \{mark}"
-        } else {
-          "\{name} = \{mark}"
-        },
-      )
-    }
-  }
-  self.set_fired(fired, sets, sent)
-  sets.append(r.moments_anew(fired))
-  let version = if r.own_change() { before + 1L } else { before }
-  if r.own_change() {
-    sent.push(Int(version))
-    sets.push("\{@names.own(Version)} = \{self.whole(sent.length())}")
-    sent.push(Text(event))
-    sets.push("\{@names.own(LastEvent)} = \{self.word(sent.length())}")
-  }
-  if put_aside {
-    sets.push("\{@names.own(Aside)} = 0")
-  }
-  sent.push(Text(r.key.id))
-  let done = self.execute(
-    "UPDATE \{@names.table(r.table.name)} SET \{sets.join(", ")} WHERE \"id\" = \{self.word(sent.length())}",
-    sent,
-  )
-  if done != 1L {
-    raise Broken(
-      "\{r.key.entity} \{r.key.id} is to be changed and is not there",
-    )
-  }
-  version.to_int()
-}
-
-///|
+/// New rows of one entity. On record is that each was born, and which cells were changed since: the
+/// others stand in the row, and are told as they were by whoever changes them first.
 async fn Writer::bear(
   self : Writer,
   rows : Array[(Turned, @plan.Cells)],
+  births : Map[@plan.RowKey, @plan.Cells],
   event : String,
   at : Int64,
 ) -> Unit raise @run.Stop {
-  let mut names : Array[String] = []
-  let sent : Array[@driver.SqlValue] = []
-  let lines = []
   guard rows is [(first, _), ..] else { return }
+  let table = first.table
+  let mut names : Array[String] = []
+  let sent = Sent::new(self)
+  let last = sent.once(event)
+  let born = sent.add_whole(1L)
+  let moment = if table.born { sent.add_whole(at) } else { "" }
+  let lines = []
+  let told = []
   for one in rows {
     let (r, now) = one
     names = ["\"id\"", @names.own(Version), @names.own(LastEvent)]
-    let n = sent.length()
-    sent.append([Text(r.key.id), Int(1L), Text(event)])
-    let marks = [self.word(n + 1), self.whole(n + 2), self.word(n + 3)]
-    if r.table.born {
+    let id = sent.add(Text(r.key.id))
+    let marks = [id, born, last]
+    if table.born {
       names.push(@names.own(Born))
-      sent.push(Int(at))
-      marks.push(self.whole(sent.length()))
+      marks.push(moment)
     }
-    for c in r.table.columns {
-      for i, cell in r.table.written(c, now[c.name]) {
-        sent.push(cell.1)
+    let birth = births.get(r.key).unwrap_or(now)
+    if !table.born_as.is_empty() {
+      let cells : @plan.Cells = Map([])
+      for c in table.born_as {
+        cells[c] = birth.get(c).unwrap_or(now[c])
+      }
+      names.push(@names.own(BornAs))
+      marks.push(sent.add(text_of(kept_cells(cells))))
+    }
+    let tell = (column : String, what : String, was, comes_to, hidden, by) => {
+      told.push(
+        "(\{last}, \{literal(table.name)}, \{id}, \{literal(column)}, '\{what}', \{was}, \{comes_to}, \{if hidden { 1 } else { 0 }}, \{sent.once(told_by(by))})",
+      )
+    }
+    if table.recorded {
+      tell("", "born", "NULL", "NULL", false, r.by.row)
+    }
+    for c in table.columns {
+      for i, cell in table.written(c, now[c.name]) {
         names.push("\"\{cell.0}\"")
-        marks.push(
-          self.tables.parameter(if i == 0 { c.ty } else { Bool }, sent.length()),
-        )
+        let mark = sent.typed(if i == 0 { c.ty } else { Bool }, cell.1)
+        marks.push(mark)
+        if i == 0 &&
+          table.recorded &&
+          birth.get(c.name) is Some(first) &&
+          !same(c.ty, first, now[c.name]) {
+          let by = r.did(c.name)
+          if is_hidden(c.ty) {
+            tell(c.name, "changed", "NULL", "NULL", true, by)
+          } else {
+            let was = sent.typed(c.ty, table.written(c, first)[0].1)
+            tell(
+              c.name,
+              "changed",
+              self.as_text(c.ty, was),
+              self.as_text(c.ty, mark),
+              false,
+              by,
+            )
+          }
+        }
       }
     }
     lines.push("(\{marks.join(", ")})")
   }
-  let _ = self.execute(
-    "INSERT INTO \{@names.table(first.table.name)} (\{names.join(", ")}) VALUES \{lines.join(", ")}",
-    sent,
+  let _ = self.telling_too(
+    "",
+    if told.is_empty() {
+      None
+    } else {
+      Some("\{into_changes} VALUES \{told.join(", ")}")
+    },
+    "INSERT INTO \{@names.table(table.name)} (\{names.join(", ")}) VALUES \{lines.join(", ")}",
+    sent.values,
   )
 }
 
@@ -785,6 +838,7 @@ async fn Tables::land_in(
   let wrote = writer.rows(
     rows,
     standing,
+    landing.births,
     landing.event.id,
     landing.event.done_at,
     landing.fired,
@@ -795,7 +849,7 @@ async fn Tables::land_in(
   if landing.event.cause is Seed {
     writer.count_on(rows)
   }
-  writer.record(landing, rows, standing)
+  writer.record(landing, rows)
   if self.dialect is Postgres && !last {
     let _ = writer.execute("SET CONSTRAINTS ALL IMMEDIATE", [])
     // Another dispatch may follow in the same transaction.

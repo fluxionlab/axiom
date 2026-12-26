@@ -5,7 +5,7 @@
 /// Every field is taken apart by its name, so that one that is added later does not compile until it is
 /// said here how it stands.
 pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
-  let { name, parts, wires, derived, audits, used: _, unfit: _, } = self
+  let { name, parts, wires, derived, unrecorded: _, used: _, unfit: _, } = self
   let out : Array[(String, String)] = []
   for part in parts {
     match part {
@@ -32,9 +32,6 @@ pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
     out.push(
       ("\{d.entity}.\{d.column}", "how a derived column is computed (compute)"),
     )
-  }
-  if audits is [_, ..] {
-    out.push((name, "the record of every dispatch (each_dispatch)"))
   }
   out
 }

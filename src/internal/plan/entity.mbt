@@ -122,8 +122,9 @@ pub(all) struct ModulePlan {
   parts : Array[PartPlan]
   wires : Array[WirePlan]
   derived : Array[DerivedPlan]
-  /// The entities the record of every dispatch goes into.
-  audits : Array[String]
+  /// The entities of which it is not put on record what becomes of their rows, and why, where that is
+  /// said.
+  unrecorded : Array[(String, String?)]
   /// Every entity as an author had it in hand where he used it, with what he used it for: each has to
   /// be the one that is declared.
   used : Array[(String, EntityPlan)]

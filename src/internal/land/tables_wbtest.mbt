@@ -213,6 +213,8 @@ async fn a_record_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
     timers: [],
     checks: [],
     born: false,
+    born_as: [],
+    recorded: true,
     lines: [],
   }
   assert_eq(said(driver, [table]), [])

@@ -52,22 +52,46 @@ pub(all) enum Given {
 }
 
 ///|
-/// One change of a dispatch, as the record of it tells: no secret and no personal data.
+/// What has become of a row in one dispatch.
+#derive(Eq, Debug)
+pub(all) enum Became {
+  Born
+  Changed
+  Removed
+}
+
+///|
+/// What a dispatch has done to one row, as the record of it tells.
 #derive(Eq, Debug)
 pub(all) struct ToldChange {
   row : @plan.RowKey
-  by : String
-  before : @plan.Cells
-  after : @plan.Cells
+  what : Became
+  /// The rules that put it there or took it away; none where it was only changed.
+  by : Array[String]
+  /// The cells that have become something else. Of a new row only those that did after its birth, as the
+  /// others stand in the row; of one that was removed all of them, as they were last.
+  cells : Array[ToldCell]
 }
 
 ///|
 #derive(Eq, Debug)
+pub(all) struct ToldCell {
+  column : String
+  by : Array[String]
+  /// Personal data or a secret: it is told that it has changed, and both values are `Null`.
+  hidden : Bool
+  was : @plan.Value
+  now : @plan.Value
+}
+
+///|
+/// What whoever is told after the commit is told.
 pub(all) struct Told {
   what : String
   who : String
   at : Int64
-  changes : Array[ToldChange]
+  /// Reads the record of it, each time it is asked.
+  changes : async () -> Array[ToldChange]
 }
 
 ///|
@@ -77,7 +101,6 @@ pub(all) enum Code {
   /// nothing from one time to the next.
   Decide(async (&Port, @plan.Cells) -> Array[Given])
   Judge((@plan.Value, @plan.Value) -> Bool raise)
-  Audit((Told) -> Array[@plan.Cells] raise)
 }
 
 ///|

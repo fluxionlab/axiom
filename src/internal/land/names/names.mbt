@@ -13,6 +13,9 @@ pub(all) enum Own {
   /// `"_born"`: the moment of the dispatch that put the row there. A table has it when the entity has
   /// a key that says `replays`.
   Born
+  /// `"_born_as"`: what stood in the row at that moment, of the columns that may have become something
+  /// else since. A table has it when it has `Born` and such a column.
+  BornAs
 }
 
 ///|
@@ -20,6 +23,8 @@ pub(all) enum Own {
 #derive(Eq, Debug)
 pub(all) enum KernelTable {
   Event
+  /// What has become of each row, and of each cell of it.
+  Change
   Request
   Received
   Personal
@@ -62,6 +67,7 @@ pub fn table(entity : String) -> String {
 pub fn kernel_table(table : KernelTable) -> String {
   match table {
     Event => "\"_Event_\""
+    Change => "\"_Change_\""
     Request => "\"_Request_\""
     Received => "\"_Received_\""
     Personal => "\"_Personal_\""
@@ -94,6 +100,7 @@ pub fn own(own : Own) -> String {
     Version => "\"_version\""
     LastEvent => "\"_event\""
     Born => "\"_born\""
+    BornAs => "\"_born_as\""
   }
 }
 

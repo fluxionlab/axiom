@@ -47,14 +47,6 @@ fn labelled(label : String) -> Array[@m.Module] {
 }
 
 ///|
-fn recorded(times : Int32) -> Array[@m.Module] {
-  Array::makei(times, i => {
-    let parts = if i == 0 { [mark.part()] } else { [] }
-    @m.module_("m\{i}", parts, wires=w => w.each_dispatch(mark, _ => []))
-  })
-}
-
-///|
 let unfit : Array[Example] = [
   refused(
     "no_such_key",
@@ -74,12 +66,6 @@ let unfit : Array[Example] = [
       "C3 m: Slot born#1: Mark.label is given a value that is not text of at most 5 characters",
     ],
   ),
-  refused(
-    "two_records",
-    "two functions that write the same record",
-    recorded(2),
-    ["C29 Mark: two functions make the record of every dispatch in it"],
-  ),
 ]
 
 ///|
@@ -91,7 +77,7 @@ test "the same where nothing is wrong with it" {
       missing=@m.refuse(no_mark),
     )
   })
-  for modules in [key, labelled("fits"), recorded(1)] {
+  for modules in [key, labelled("fits")] {
     @debug.assert_eq(@app.check_all([bookings, ..modules]), [])
   }
 }

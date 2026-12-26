@@ -33,8 +33,8 @@ fn Doing::from(self : Doing) -> @plan.FromPlan {
 }
 
 ///|
-fn Doing::origin(self : Doing) -> @land.Origin {
-  { rule: self.rule, arm: if self.branch is Arm(i) { i } else { 0 }, }
+fn Doing::origin(self : Doing) -> Array[@land.Origin] {
+  [{ rule: self.rule, arm: if self.branch is Arm(i) { i } else { 0 }, }]
 }
 
 ///|
@@ -228,7 +228,7 @@ async fn Work::insert(
   let path = ledger.next(Birth(name))
   self.made[key] = { causes, path, at: ledger.tick(), birth: cells, }
   self.store.now[key] = Some({ key, cells, version: 1, event: self.event, })
-  self.origins.get_or_init(key, () => []).push(before)
+  self.say_who(key, None, before)
   self.keys_written(entity, key, None, Some(cells))
   if self.ops is Some(ops) {
     ops.push(In(key, cells.copy(), self.made[key], doing))
@@ -491,18 +491,34 @@ async fn Work::write(
   key : @plan.RowKey,
   row : @plan.Stored,
   cells : @plan.Cells,
-  by : @land.Origin,
+  by : Array[@land.Origin],
 ) -> Unit {
   self.store.now[key] = Some({ ..row, cells, })
-  self.say_who(key, by)
+  for column, value in cells {
+    if row.cells.get(column) != Some(value) {
+      self.say_who(key, Some(column), by)
+    }
+  }
   self.spread(key, Some(row.cells), Some(cells), by)
 }
 
 ///|
-fn Work::say_who(self : Work, key : @plan.RowKey, by : @land.Origin) -> Unit {
-  let origins = self.origins.get_or_init(key, () => [])
-  if !origins.contains(by) {
-    origins.push(by)
+/// Who has made this column something else; or, without one, put the row there or taken it away.
+fn Work::say_who(
+  self : Work,
+  key : @plan.RowKey,
+  column : String?,
+  by : Array[@land.Origin],
+) -> Unit {
+  let all = self.origins.get_or_init(key, () => { row: [], cells: Map([]), })
+  let origins = match column {
+    Some(column) => all.cells.get_or_init(column, () => [])
+    None => all.row
+  }
+  for one in by {
+    if !origins.contains(one) {
+      origins.push(one)
+    }
   }
 }
 
@@ -583,6 +599,6 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   }
   self.keys_written(entity, key, Some(last.cells), None)
   let by = doing.origin()
-  self.say_who(key, by)
+  self.say_who(key, None, by)
   self.spread(key, Some(last.cells), None, by)
 }

@@ -20,6 +20,10 @@ priv struct Table {
   checks : Array[(Int32, @plan.Ast)]
   /// Whether it is kept when a row was born.
   born : Bool
+  /// The columns of which it is kept what they were then.
+  born_as : Array[String]
+  /// Whether it is put on record what becomes of its rows.
+  recorded : Bool
   /// The lines columns of other rows are taken from: the name of the index, the reference, the order.
   lines : Array[(String, String, String)]
 }
@@ -120,6 +124,14 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       None => []
     },
     born: keys_plan_of(program, e.name).iter().any(k => k.replays),
+    born_as: if keys_plan_of(program, e.name).iter().any(k => k.replays) {
+      e.columns
+      .filter(c => c.how is (Mutable | Kept(_) | State(_)) && !is_hidden(c.ty))
+      .map(c => c.name)
+    } else {
+      []
+    },
+    recorded: !program.unrecorded.contains(e.name),
     lines: program.derived.filter_map(d => {
       if d.source == e.name && line_in_sql(d) is Some((by, _)) {
         Some((@names.line_index(d.entity, d.column), d.by, by))
@@ -259,6 +271,9 @@ fn statements(
     }
     if t.born {
       lines.push("\{@names.own(Born)} \{whole} NOT NULL")
+    }
+    if !t.born_as.is_empty() {
+      lines.push("\{@names.own(BornAs)} \{text} NOT NULL")
     }
     for timer in t.timers {
       lines.push("\{@names.fired(timer.name)} \{whole}")

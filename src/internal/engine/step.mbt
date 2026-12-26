@@ -490,16 +490,12 @@ priv struct Ending {
 }
 
 ///|
-/// What is left to do when no rule is left: erase whom it erases, write the records, make sure that
-/// everything holds, and land it.
+/// What is left to do when no rule is left: erase whom it erases, make sure that everything holds, and
+/// land it.
 async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let run = self.run
   let env = run.engine.env
   let erased = self.erase()
-  let told = self.told_of(ending.what)
-  if told.changes is [_, ..] {
-    self.audits(told)
-  }
   self.close()
   let result = self.result_of(ending)
   let outcome : @run.Outcome = {
@@ -572,11 +568,12 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     }
     run.changed[key.entity] = ()
   }
-  if told.changes is [_, ..] {
+  if writes is [_, ..] {
+    let told = self.told_of(ending.what)
     for one in run.engine.post_commit {
       let (name, f) = one
       run.after_commit(async fn() {
-        f(copied_told(told)) catch {
+        f(told) catch {
           _ => trouble(run.engine, "post_commit", name)
         }
       })

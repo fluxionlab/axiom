@@ -43,6 +43,7 @@ pub fn table(String) -> String
 #derive(Eq, @debug.Debug)
 pub(all) enum KernelTable {
   Event
+  Change
   Request
   Received
   Personal
@@ -60,6 +61,7 @@ pub(all) enum Own {
   Version
   LastEvent
   Born
+  BornAs
 }
 
 // Type aliases

@@ -6,7 +6,7 @@ async fn Work::spread(
   key : @plan.RowKey,
   was : @plan.Cells?,
   now : @plan.Cells?,
-  by : @land.Origin,
+  by : Array[@land.Origin],
 ) -> Unit {
   guard self.run.engine.index.sources.get(key.entity) is Some(all) else {
     return
@@ -109,7 +109,7 @@ async fn Work::comes_to(
   host : @plan.Stored,
   column : String,
   value : @plan.Value,
-  by : @land.Origin,
+  by : Array[@land.Origin],
 ) -> Unit {
   guard host.cells.get(column) is Some(before) && before != value else {
     return

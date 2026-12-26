@@ -127,7 +127,6 @@ pub(all) enum BranchPlan {
   Nobody
   Newborn
   Decided
-  Recorded
 }
 
 #derive(Eq, @debug.Debug)
@@ -157,7 +156,6 @@ pub(all) struct CheckPlan {
 pub(all) enum CodeKey {
   Decide(String)
   Judge(String, Int32)
-  Audit(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -457,7 +455,7 @@ pub(all) struct ModulePlan {
   parts : Array[PartPlan]
   wires : Array[WirePlan]
   derived : Array[DerivedPlan]
-  audits : Array[String]
+  unrecorded : Array[(String, String?)]
   used : Array[(String, EntityPlan)]
   unfit : Array[(String, String, String)]
 }
@@ -674,7 +672,7 @@ pub(all) struct Program {
   digest_keys : Array[String]
   contacts : Array[ContactPlan]
   unfinished : UnfinishedPlan?
-  audits : Array[String]
+  unrecorded : Array[String]
   roots : Array[RootPlan]
   doors : Array[DoorPlan]
   fingerprint : String
@@ -691,7 +689,6 @@ pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]
 pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
-pub fn Program::recorded(Self, String) -> FromPlan?
 pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit

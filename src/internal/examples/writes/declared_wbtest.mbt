@@ -60,7 +60,6 @@ async test "what is declared and cannot be done yet is refused, each by its name
       #|open orders: this version of the framework cannot do this yet: where goes what could not be done (unfinished_..)
       #|open orders: this version of the framework cannot do this yet: rules wired to what happens to a row (on)
       #|open Order.received: this version of the framework cannot do this yet: how a derived column is computed (compute)
-      #|open orders: this version of the framework cannot do this yet: the record of every dispatch (each_dispatch)
       #|open Pairing.no: this version of the framework cannot do this yet: a number counted within a group (sequence)
       #|open Pairing: this version of the framework cannot do this yet: a key by which a row is handed back (replays=)
       #|open Pairing: this version of the framework cannot do this yet: columns that are handed back (gives_back=)
@@ -137,9 +136,7 @@ test "every rule has a name of its own, and every function is found by it" {
   for m in all {
     for key, code in m.codes(cap) {
       let fits = match (key, code) {
-        (Decide(_), Decide(_))
-        | (Judge(_, _), Judge(_))
-        | (Audit(_), Audit(_)) => true
+        (Decide(_), Decide(_)) | (Judge(_, _), Judge(_)) => true
         _ => false
       }
       assert_true(fits)
@@ -150,7 +147,6 @@ test "every rule has a name of its own, and every function is found by it" {
   inspect(
     codes.join("\n"),
     content=(
-      #|Audit("Audit")
       #|Decide("Hire")
       #|Decide("Join")
       #|Decide("Pair")
