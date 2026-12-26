@@ -851,3 +851,88 @@ async test "whatever comes from outside, it takes as many statements for one row
     msg="\{uneven.length()} of \{some.length()}:\n\{uneven[:uneven.length().min(5)].to_owned().join("\n")}",
   )
 }
+
+///|
+/// The statements of which there is one more for every few of so many further rows. The smallest part is two
+/// hundred rows, and several places may send what looks the same here.
+fn one_by_one(
+  few : Array[Sent],
+  many : Array[Sent],
+  further : Int32,
+) -> String? {
+  let count = (all : Array[Sent]) => {
+    let out : Map[String, Int32] = Map([])
+    for one in all {
+      // However many values are listed in it, it is the same statement.
+      let sql = one.sql
+        .split("(")
+        .map(part => {
+          match part.find(")") {
+            Some(end) => part[end:].to_owned()
+            None => part.to_owned()
+          }
+        })
+      let sql = sql.join("()").split(", ()").join("")
+      out[sql] = out.get(sql).unwrap_or(0) + 1
+    }
+    out
+  }
+  let had = count(few)
+  let out = []
+  for sql, n in count(many) {
+    let more = n - had.get(sql).unwrap_or(0)
+    if more * 20 > further {
+      let short = if sql.length() > 200 { sql[:200].to_owned() } else { sql }
+      out.push("\{more} x \{short}")
+    }
+  }
+  if out.is_empty() {
+    None
+  } else {
+    Some(out.join(" | "))
+  }
+}
+
+///|
+/// As many at once as a statement has room for, and no fewer because there are more. `AXIOM_PEALS`: as above.
+async test "whatever comes from outside, very many rows are dealt with in parts" {
+  let all = all_peals()
+  let some = match @env.get_env_var("AXIOM_PEALS") {
+    Some(part) => {
+      guard part.split("/").to_array() is [n, m] else { fail("n/m") }
+      let (n, m) = (@string.parse_int(n), @string.parse_int(m))
+      n.until(all.length(), step=m * 20).map(i => all[i]).collect()
+    }
+    None =>
+      all.filter(one => {
+        (one.by is Moment && one.weight() == 0) ||
+        (
+          one.weight() == 6 &&
+          one.among is Two &&
+          one.door is Two &&
+          one.waits is Two &&
+          one.body is Somebody &&
+          one.by is Report
+        )
+      })
+  }
+  let wrong = []
+  let goes = async fn(one : Peal, under : &@driver.DatabaseDriver) {
+    let sent = one.sends(under, [300, 900]) catch {
+      error => fail("\{@debug.to_string(one)}: \{error}")
+    }
+    under.close()
+    if one_by_one(sent[0].1, sent[1].1, 600) is Some(why) {
+      wrong.push(
+        "\{@debug.to_string(under.dialect())} \{@debug.to_string(one)} \{why}",
+      )
+    }
+  }
+  for one in some {
+    goes(one, @driver.SqliteDriver::open_memory())
+    @bench.on_postgres("counted", async fn(url) {
+      goes(one, @driver.PostgresDriver::open(url, max_connections=4))
+    })
+  }
+  assert_true(wrong.is_empty(), msg="\{wrong.length()}:\n\{wrong.join("\n")}")
+}
