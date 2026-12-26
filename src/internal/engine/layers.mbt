@@ -415,6 +415,35 @@ async fn Work::take_over(
 }
 
 ///|
+/// What the rules of a layer have done, by what is asked of it here.
+priv struct Doers {
+  order : Array[Ran]
+  start : Touched
+  /// The columns of rows of which some rule is on record that it has changed them.
+  named : Map[(@plan.RowKey, String), Unit]
+  /// By the source of a derived column and the column it goes by, and then by the host: the rows that were or
+  /// are below it, each with who has changed it, in the order of the rules.
+  rows : Map[(String, String), Map[String, Array[@land.Origins]]]
+  /// The same of the derived columns that have changed.
+  totals : Map[(String, String), Map[String, Array[Place]]]
+}
+
+///|
+fn Doers::new(order : Array[Ran], start : Touched) -> Doers {
+  let named : Map[(@plan.RowKey, String), Unit] = Map([])
+  for one in order {
+    for row, by in one.origins {
+      for column, all in by.cells {
+        if all is [_, ..] {
+          named[(row, column)] = ()
+        }
+      }
+    }
+  }
+  { order, start, named, rows: Map([]), totals: Map([]), }
+}
+
+///|
 /// What none of them would have changed alone, and all together have: the last of several rows, say, where
 /// each of the last two was taken away by another rule. It is by all who have changed a row it is computed
 /// from.
@@ -423,32 +452,44 @@ async fn Work::together(
   order : Array[Ran],
   start : Touched,
 ) -> Unit {
+  guard !self.ledger.totals.is_empty() else { return }
+  let doers = Doers::new(order, start)
   for at, before in self.ledger.totals {
     guard at is Cell(row, column) &&
-      !named(order, row, column) &&
+      !doers.named.contains((row, column)) &&
       self.ask(() => self.store.get(row)) is Some(now) &&
       now.cells.get(column) != Some(before) else {
       continue
     }
-    self.say_who(row, Some(column), self.fed_by(at, order, start))
+    self.say_who(row, Some(column), self.fed_by(at, doers))
   }
 }
 
 ///|
-fn named(order : Array[Ran], row : @plan.RowKey, column : String) -> Bool {
-  order
-  .iter()
-  .any(one => {
-    one.origins.get(row) is Some(by) && by.cells.get(column) is Some([_, ..])
-  })
+/// The hosts the row was or is below, by this column.
+async fn Work::hosts_of(
+  self : Work,
+  key : @plan.RowKey,
+  by : String,
+  start : Touched,
+) -> Array[String] {
+  let was = self.at_start(key, start)
+  let out = []
+  for row in [was, self.ask(() => self.store.get(key))] {
+    if row is Some(row) &&
+      row.cells.get(by) is Some(Text(host)) &&
+      !out.contains(host) {
+      out.push(host)
+    }
+  }
+  out
 }
 
 ///|
 async fn Work::fed_by(
   self : Work,
   at : Place,
-  order : Array[Ran],
-  start : Touched,
+  doers : Doers,
 ) -> Array[@land.Origin] {
   let out : Array[@land.Origin] = []
   guard at is Cell(host, _) && self.derived_at(at) is Some(derived) else {
@@ -467,17 +508,6 @@ async fn Work::fed_by(
       look(by)
     }
   }
-  let below = async fn(key : @plan.RowKey) {
-    guard key.entity == derived.source else { return false }
-    let was = match start.get(key) {
-      Some(found) => found
-      None if self.made.contains(key) => None
-      None => self.ask(() => self.store.before(key))
-    }
-    [was, self.ask(() => self.store.get(key))]
-    .iter()
-    .any(r => r is Some(r) && r.cells.get(derived.by) == Some(Text(host.id)))
-  }
   let add = (all : Array[@land.Origin]) => {
     for one in all {
       if !out.contains(one) {
@@ -485,25 +515,41 @@ async fn Work::fed_by(
       }
     }
   }
-  for one in order {
-    for key, by in one.origins {
-      guard below(key) else { continue }
-      let mine = by.row.copy()
-      for column in asked {
-        mine.append(by.cells.get(column).unwrap_or([]))
+  let line = (derived.source, derived.by)
+  if !doers.rows.contains(line) {
+    let rows : Map[String, Array[@land.Origins]] = Map([])
+    for one in doers.order {
+      for key, by in one.origins {
+        guard key.entity == derived.source else { continue }
+        for host in self.hosts_of(key, derived.by, doers.start) {
+          rows.get_or_init(host, () => []).push(by)
+        }
       }
-      if mine is [_, ..] {
-        add(mine)
+    }
+    doers.rows[line] = rows
+    let totals : Map[String, Array[Place]] = Map([])
+    for from, _ in self.ledger.totals {
+      guard from is Cell(key, _) && key.entity == derived.source else {
+        continue
       }
+      for host in self.hosts_of(key, derived.by, doers.start) {
+        totals.get_or_init(host, () => []).push(from)
+      }
+    }
+    doers.totals[line] = totals
+  }
+  for by in doers.rows[line].get(host.id).unwrap_or([]) {
+    add(by.row)
+    for column in asked {
+      add(by.cells.get(column).unwrap_or([]))
     }
   }
   // It may be computed from what is so itself.
-  for from, _ in self.ledger.totals {
+  for from in doers.totals[line].get(host.id).unwrap_or([]) {
     if from is Cell(key, column) &&
       asked.contains(column) &&
-      !named(order, key, column) &&
-      below(key) {
-      add(self.fed_by(from, order, start))
+      !doers.named.contains((key, column)) {
+      add(self.fed_by(from, doers))
     }
   }
   out
