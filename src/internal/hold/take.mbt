@@ -263,31 +263,37 @@ async fn take_keys(
   }
   wanted.sort_by((a, b) => a.0.compare(b.0))
   if env.probe is None && held.tx.dialect() is Postgres && wanted is [_, _, ..] {
-    let (waited, tried) = (
-      wanted.filter(w => held.may_wait(place(w.0))),
-      wanted.filter(w => !held.may_wait(place(w.0))),
-    )
-    for one in [(tried, true), (waited, false)] {
-      let (all, only_tried) = one
-      for some in all.chunks(1000) {
-        several(
-          held,
-          "one of \{some.length()} keys",
-          only_tried,
-          if only_tried {
-            "pg_try_advisory_xact_lock(k)"
-          } else {
-            "pg_advisory_xact_lock(k)"
-          },
-          "(VALUES \{some.mapi((i, _) => "($\{i + 1}::bigint)").join(", ")}) v(k)",
-          some.map(w => @driver.SqlValue::Int(w.0)),
-        )
-        for one in some {
-          let (number, name, places) = one
-          held.keys[number] = ()
-          held.reach(place(number))
-          held.taken.push(Key(name, places))
-        }
+    // Those that are tried come first: what is held already is after them.
+    let waits = (one : (Int64, String, Array[@plan.Spot])) => {
+      held.may_wait(place(one.0))
+    }
+    let all = [
+      ..wanted.filter(w => !waits(w)).map(w => (w, false)),
+      ..wanted.filter(waits).map(w => (w, true)),
+    ]
+    for some in all.chunks(1000) {
+      let values : Array[@driver.SqlValue] = []
+      let marks = some
+        .map(w => {
+          values.push(Int(w.0.0))
+          values.push(Bool(w.1))
+          let n = values.length()
+          "($\{n - 1}::bigint, $\{n}::bool)"
+        })
+        .join(", ")
+      several(
+        held,
+        "one of \{some.length()} keys",
+        "k",
+        marks,
+        f => "\{f}(k)",
+        values,
+      )
+      for one in some {
+        let (number, name, places) = one.0
+        held.keys[number] = ()
+        held.reach(place(number))
+        held.taken.push(Key(name, places))
       }
     }
     return
@@ -356,35 +362,39 @@ async fn take_doors(
     })
   doors.sort_by((a, b) => a.0.compare(b.0))
   if env.probe is None {
-    // Those that are tried come first: what is held already is after them.
-    for only_tried in [true, false] {
-      let these = doors.filter(d => {
-        held.may_wait(Door(d.0.0, d.0.1)) != only_tried
-      })
-      for some in these.chunks(1000) {
-        let values : Array[@driver.SqlValue] = []
-        let marks = some
-          .map(d => {
-            values.push(Int(d.0.0.to_int64()))
-            values.push(Int(d.0.1.to_int64()))
-            values.push(Bool(d.1.0))
-            let n = values.length()
-            "($\{n - 2}::int, $\{n - 1}::int, $\{n}::bool)"
-          })
-          .join(", ")
-        let how = if only_tried { "pg_try_advisory" } else { "pg_advisory" }
-        several(
-          held,
-          "one of \{some.length()} doors",
-          only_tried,
-          "CASE WHEN alone THEN \{how}_xact_lock(a, b) ELSE \{how}_xact_lock_shared(a, b) END",
-          "(VALUES \{marks}) v(a, b, alone)",
-          values,
-        )
-        for d in some {
-          held.doors[d.0] = d.1.0
-          held.reach(Door(d.0.0, d.0.1))
-        }
+    // As with the keys, those that are tried come first.
+    let waits = (d : ((Int32, Int32), (Bool, @plan.RowKey))) => {
+      held.may_wait(Door(d.0.0, d.0.1))
+    }
+    let all = [
+      ..doors.filter(d => !waits(d)).map(d => (d, false)),
+      ..doors.filter(waits).map(d => (d, true)),
+    ]
+    for some in all.chunks(1000) {
+      let values : Array[@driver.SqlValue] = []
+      let marks = some
+        .map(one => {
+          let (d, waits) = one
+          values.push(Int(d.0.0.to_int64()))
+          values.push(Int(d.0.1.to_int64()))
+          values.push(Bool(d.1.0))
+          values.push(Bool(waits))
+          let n = values.length()
+          "($\{n - 3}::int, $\{n - 2}::int, $\{n - 1}::bool, $\{n}::bool)"
+        })
+        .join(", ")
+      several(
+        held,
+        "one of \{some.length()} doors",
+        "a, b, alone",
+        marks,
+        f => "CASE WHEN alone THEN \{f}(a, b) ELSE \{f}_shared(a, b) END",
+        values,
+      )
+      for one in some {
+        let (d, _) = one
+        held.doors[d.0] = d.1.0
+        held.reach(Door(d.0.0, d.0.1))
       }
     }
     return
@@ -411,18 +421,25 @@ async fn take_doors(
 }
 
 ///|
-/// Many of them with one statement: waited for in this order, or tried once where they come before one
-/// that is held already.
+/// Many of them with one statement: those that come before one that is held already are tried once, all others are
+/// waited for, in the order of the lines. Where one that was tried is not had none is waited for.
+///
+/// `lines` have `waits` as their last column. `lock` is what takes one of them, given how the functions begin.
 async fn several(
   held : Held,
   what : String,
-  only_tried : Bool,
-  lock : String,
-  among : String,
+  columns : String,
+  lines : String,
+  lock : (String) -> String,
   values : Array[@driver.SqlValue],
 ) -> Unit raise @run.Stop {
-  let got = ask(held, what, "SELECT \{lock} FROM \{among}", values)
-  guard !only_tried || got.iter().all(row => row.get_at(0) is Some(Bool(true))) else {
+  let got = ask(
+    held,
+    what,
+    "WITH v(\{columns}, waits) AS (VALUES \{lines}), tried AS MATERIALIZED (SELECT coalesce(bool_and(\{lock("pg_try_advisory_xact_lock")}), true) AS had FROM v WHERE NOT waits) SELECT had FROM tried UNION ALL SELECT (\{lock("pg_advisory_xact_lock")}) IS NOT NULL FROM v CROSS JOIN tried WHERE waits AND had",
+    values,
+  )
+  guard got.iter().all(row => row.get_at(0) is Some(Bool(true))) else {
     raise Again("\{what} is held by another")
   }
 }
