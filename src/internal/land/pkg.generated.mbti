@@ -47,7 +47,9 @@ pub async fn fired_at(&@driver.TransactionConn, Tables, timer~ : String, row~ : 
 
 pub async fn is_erased(&@driver.TransactionConn, Tables, Owner) -> Bool raise @run.Stop
 
-pub async fn keep(&@driver.TransactionConn, Tables, Received, alone? : Bool) -> Kept raise @run.Stop
+pub async fn keep(&@driver.TransactionConn, Tables, Received) -> Kept raise @run.Stop
+
+pub async fn keep_at(&@driver.TransactionConn, Tables, Received, alone? : Bool) -> (Kept, Int64) raise @run.Stop
 
 pub fn key_told_lock(@plan.RootKey, String) -> (String, Array[@driver.SqlValue])
 

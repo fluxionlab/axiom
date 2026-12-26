@@ -609,8 +609,19 @@ pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,
   received : Received,
-  alone~ : Bool = false,
 ) -> Kept raise @run.Stop {
+  keep_at(tx, tables, received).0
+}
+
+///|
+/// `keep`, and the moment it stands under: a later one than its own where something that was told by its key
+/// before it stands under that or a later one. `alone`: whoever calls has the lock of `key_told_lock`.
+pub async fn keep_at(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  received : Received,
+  alone~ : Bool = false,
+) -> (Kept, Int64) raise @run.Stop {
   { tables, tx, }.keep(received, alone~)
 }
 

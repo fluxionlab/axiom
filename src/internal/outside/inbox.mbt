@@ -61,10 +61,10 @@ async fn Desk::keep(
       by: [{ kind: by.name, id: by.id, }],
       cells,
     }
-    let kept = @land.keep(tx, self.tables, it, alone=true)
+    let (kept, at) = @land.keep_at(tx, self.tables, it, alone=true)
     // What is somebody's may have been left out as it was put down.
     let it = if kept is New && !self.has_personal(cause) {
-      Some(it)
+      Some({ ..it, at, })
     } else {
       None
     }

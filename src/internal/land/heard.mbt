@@ -145,12 +145,12 @@ fn Tables::items(
 }
 
 ///|
-/// `keep`. Everything told of one thing is under one key, whatever it says of it.
+/// `keep_at`. Everything told of one thing is under one key, whatever it says of it.
 async fn Writer::keep(
   self : Writer,
   r : Received,
   alone~ : Bool,
-) -> Kept raise @run.Stop {
+) -> (Kept, Int64) raise @run.Stop {
   let items = self.tables.items(r.cause)
   let personal = []
   let secrets = []
@@ -176,7 +176,7 @@ async fn Writer::keep(
   guard r.their_key is Some(their_key) else {
     self.put_received(r, cells, shape_of(items), None)
     apart(r.id)
-    return New
+    return (New, r.at)
   }
   let (cause, name) = cause_words(r.cause)
   // One after the other: the next statement sees what whoever was here before has put down.
@@ -223,7 +223,7 @@ async fn Writer::keep(
         )
         apart(one.id)
       }
-      return Same(one.id, one.conclusion)
+      return (Same(one.id, one.conclusion), one.at)
     }
   }
   // What somebody has closed, or what was not done as it did not agree, is not what it is held
@@ -236,13 +236,13 @@ async fn Writer::keep(
     Some(last) if last.cause == cause => {
       self.put_received(r, cells, shape_of(items), Some(Differs))
       apart(r.id)
-      Other(last.id)
+      (Other(last.id), r.at)
     }
     // There is none, or it takes back what was said last.
     _ => {
       self.put_received(r, cells, shape_of(items), None)
       apart(r.id)
-      New
+      (New, r.at)
     }
   }
 }
