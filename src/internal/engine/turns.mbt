@@ -533,8 +533,10 @@ async fn Turns::as_the_second(
     }
     there.sort_by((a, b) => self.place[a].compare(self.place[b]))
     self.stopped = false
-    for j in [..there, other] {
-      let found = Some(self.piece(j, Some([]))) catch {
+    // Each of these finds those of them that come before it, as it does where it is really done.
+    there.push(other)
+    for j in there {
+      let found = Some(self.piece(j, Some(there))) catch {
         error => if self.stopped { None } else { raise error }
       }
       guard found is Some(found) else { return one }
