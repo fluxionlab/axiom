@@ -18,6 +18,24 @@ pub struct Engine {
   priv both_ways : Bool
   /// In a test: what the layers have met with.
   priv notes : Array[String]
+  /// In a test: the dispatches that ended with an error, in words.
+  priv broke : Array[String]
+  /// Test support: what this rule may do is not foreseen.
+  priv overlooks : String?
+}
+
+///|
+/// Test support, and only that: an engine that does not foresee what this rule may do, as if the kernel had
+/// an error there. It is to be seen that nothing wrong is written then, in service too.
+pub fn Engine::overlooking(self : Engine, rule : String) -> Engine {
+  { ..self, overlooks: Some(rule), }
+}
+
+///|
+/// Test support, and only that: the dispatches that have ended with an error since the application was
+/// opened, in words, whoever has asked for them. Nothing is kept of them outside a test.
+pub fn Engine::broke(self : Engine) -> Array[String] {
+  self.broke.copy()
 }
 
 ///|
@@ -71,6 +89,8 @@ pub async fn Engine::open(
     tally: Tally::new(),
     both_ways: env.in_test && both_ways,
     notes: [],
+    broke: [],
+    overlooks: None,
   }
 }
 

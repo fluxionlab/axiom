@@ -144,7 +144,14 @@ async fn Work::with_key(
   cells : @plan.Cells,
   rule : String,
 ) -> String? {
-  match self.ask(() => self.store.with_key(entity, key, cells)) {
+  let place = self.key_place(entity, key, cells)
+  let found = self.ask(() => {
+    if place is Some(at) {
+      self.look_for_key(at, cells)
+    }
+    self.store.with_key(entity, key, cells)
+  })
+  match found {
     [] => None
     [id] => Some(id)
     _ => {

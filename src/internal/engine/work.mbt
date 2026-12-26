@@ -191,26 +191,122 @@ fn[T] Work::quietly(
 }
 
 ///|
-/// Somebody goes by what stands here. In a test it has to be held, or another could change it before
-/// this commits; what never changes need not be.
+/// Somebody goes by what stands here. It has to be held, or another could change it before this commits;
+/// what never changes need not be.
 fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
-  guard self.settled && self.quiet == 0 && !self.once_more() else { return }
-  guard self.dry is None && self.run.engine.env.in_test else { return }
-  guard !(self.run.engine.env.probe is Some({ unchecked: true, .. })) else {
-    return
-  }
-  let (row, varies) = match place {
-    There(row) => (row, self.run.engine.index.can_go.contains(row.entity))
-    Cell(row, column) => (row, self.varies(row.entity, column))
+  guard self.makes_sure() else { return }
+  let (row, varies, need) : (@plan.RowKey, Bool, @plan.Strength) = match place {
+    There(row) =>
+      (row, self.run.engine.index.can_go.contains(row.entity), KeyShare)
+    // Whoever has no more than its key in hand lets others change the rest of it.
+    Cell(row, column) => (row, self.varies(row.entity, column), Share)
     Key(_, _, _) | Next(_, _, _) => return
   }
   if varies &&
     !self.made.contains(row) &&
-    self.run.held.row(row) is None &&
+    !(self.run.held.row(row) is Some(has) && has.at_least(need)) &&
     // One that is not there stays away: nobody can put a row there under its id.
     !(place is There(_) && self.store.base.get(row) is Some(None)) {
-    self.run.engine.tally.unlocked["a row of \{row.entity} is asked for and not held"] = ()
-    raise Wrong("\{place.text()} is asked for and the row is not held")
+    self.not_held(
+      "a row of \{row.entity}",
+      "\{place.text()} is asked for and the row is not held",
+      wanted => wanted.row(row, need, NotForeseen),
+    )
+  }
+}
+
+///|
+/// Somebody goes by which rows point at this one. Whoever adds one or takes one away has a share in it.
+fn Work::look_among(
+  self : Work,
+  anchor : @plan.RowKey,
+) -> Unit raise @eval.Short {
+  guard self.makes_sure() && !self.made.contains(anchor) else { return }
+  if !(self.run.held.row(anchor) is Some(has) && has.at_least(Change)) {
+    self.not_held(
+      "what points at a \{anchor.entity}",
+      "what points at \{anchor.entity} \{anchor.id} is asked for and the row is not held",
+      wanted => wanted.row(anchor, Change, NotForeseen),
+    )
+  }
+}
+
+///|
+/// Somebody goes by who has this key, or by there being none. A key with a row in it which this dispatch
+/// makes nobody else has.
+fn Work::look_for_key(
+  self : Work,
+  at : Place,
+  cells : @plan.Cells,
+) -> Unit raise @eval.Short {
+  guard self.makes_sure() && at is Key(entity, _, name) else { return }
+  guard !self.run.held.key(name) && !self.leads_to_new(entity, cells) else {
+    return
+  }
+  self.not_held(
+    "a key of \{entity}",
+    "\{at.text()} is asked for and the key is not held",
+    wanted => wanted.key(name, NotForeseen),
+  )
+}
+
+///|
+fn Work::leads_to_new(
+  self : Work,
+  entity : String,
+  cells : @plan.Cells,
+) -> Bool {
+  guard self.program().entity(entity) is Some(plan) else { return false }
+  cells
+  .iter()
+  .any(cell => {
+    cell.1 is Text(id) &&
+    plan.column(cell.0) is Some(column) &&
+    column.ty.points_to() is Some(to) &&
+    self.made.contains({ entity: to, id, })
+  })
+}
+
+///|
+/// Whether what somebody goes by has to be held now. What this dispatch is told of the locks beforehand is
+/// a foresight, and it is made sure of in service as in a test: what it misses would else be wrong now and
+/// then, and nobody would know.
+fn Work::makes_sure(self : Work) -> Bool {
+  self.settled &&
+  self.quiet == 0 &&
+  self.dry is None &&
+  !self.once_more() &&
+  !(self.run.engine.env.probe is Some({ unchecked: true, .. }))
+}
+
+///|
+/// It was not foreseen that this is needed, and so it is not held. That is an error of the kernel, and a
+/// test stops with it. In service the dispatch goes on, to find whatever else is not held; but nothing that
+/// it comes to counts: see `Work::nothing_lacks`. Then it begins again and holds all of that from the start,
+/// in its place among the others, before anything is read. So it comes to the same as if it had been
+/// foreseen.
+fn Work::not_held(
+  self : Work,
+  what : String,
+  why : String,
+  wants : (@hold.Wanted) -> Unit,
+) -> Unit raise @eval.Short {
+  if self.run.engine.env.in_test {
+    self.run.engine.tally.unlocked["\{what} is asked for and not held"] = ()
+    raise Wrong(why)
+  }
+  wants(self.run.memory.known)
+  if self.run.lacks is None {
+    self.run.lacks = Some(why)
+  }
+}
+
+///|
+/// Raises where something was gone by that is not held. Whatever has come of the dispatch, be it an answer,
+/// a refusal or an error, may then be wrong, and nobody is told of it; and nothing is written.
+fn Run::nothing_lacks(self : Run) -> Unit raise Anew {
+  if self.lacks is Some(why) {
+    raise Anew(why)
   }
 }
 

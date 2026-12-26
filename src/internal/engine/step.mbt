@@ -26,9 +26,11 @@ async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
   run.births.clear()
   for ;; {
     let known = run.memory.known.weight()
-    return go(run, cause) catch {
+    return in_hand(run, cause) catch {
       Anew(why) => {
         run.memory.known.also(run.held.known())
+        run.memory.unforeseen = None
+        run.lacks = None
         if run.alone && run.held.tx().dialect() is Postgres {
           run.memory.more = true
           raise @run.Stop::Again(why)
@@ -46,6 +48,19 @@ async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
       }
       error => raise error
     }
+  }
+}
+
+///|
+/// Whatever comes of it, an answer, a refusal or an error, only counts if all that it has gone by was held.
+async fn in_hand(run : Run, cause : @run.Cause) -> @run.Outcome {
+  let done : Result[@run.Outcome, Error] = Ok(go(run, cause)) catch {
+    error => Err(error)
+  }
+  run.nothing_lacks()
+  match done {
+    Ok(done) => done
+    Err(error) => raise error
   }
 }
 
@@ -525,6 +540,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     ending.troubles is [] {
     return self.gives_back(ending, outcome)
   }
+  self.holds_what_it_writes(writes)
   let now = self.now.unwrap_or(self.received)
   tell(env, BeforeLanding)
   ignore(

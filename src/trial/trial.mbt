@@ -219,12 +219,24 @@ pub async fn Trial::pass(self : Trial, by : @model.Span) -> Unit {
   guard by.ms() >= 0L else { raise self.broken("the clock does not go back") }
   let end = self.now.val + by.ms()
   for ;; {
-    match self.all_that_is_due() {
+    match self.told_of_errors(() => self.all_that_is_due()) {
       Some(at) if at > self.now.val && at <= end => self.now.val = at
       _ if self.now.val < end => self.now.val = end
       _ => return
     }
   }
+}
+
+///|
+/// What comes in from outside and what falls due is done by the worker, and it goes on where one of these
+/// ends with an error: that is put down for somebody to look at. A test is told at once.
+async fn[T] Trial::told_of_errors(self : Trial, f : async () -> T) -> T {
+  let before = self.engine.broke().length()
+  let done = f()
+  if self.engine.broke()[before:] is [why, ..] {
+    raise self.broken(why)
+  }
+  done
 }
 
 ///|
@@ -278,12 +290,14 @@ pub async fn[E, P] Trial::answers(
   reply : @model.Reply[P],
 ) -> Unit {
   self.delivered()
-  self.app.answered(
-    process,
-    by=self.door.system("the other side"),
-    key=@outside.request_key(process.name, self.host(process, id)),
-    reply,
-  )
+  self.told_of_errors(() => {
+    self.app.answered(
+      process,
+      by=self.door.system("the other side"),
+      key=@outside.request_key(process.name, self.host(process, id)),
+      reply,
+    )
+  })
 }
 
 ///|

@@ -22,6 +22,8 @@ pub struct Run {
   priv changed : Map[String, Unit]
   /// What queries in it have shown, written down in it.
   priv looks : Array[@read.Look]
+  /// What was gone by and is not held, for that was not foreseen. The next attempt holds it.
+  priv mut lacks : String?
   /// The first thing that went wrong in it: nothing more is done in it, and it does not commit,
   /// whether the application has caught the error or not.
   priv mut failed : @run.Stop?
@@ -105,6 +107,8 @@ priv struct Memory {
   decided : Map[String, Array[(String, @plan.Cells)]]
   /// It begins again only because more was found to be needed than was known.
   mut more : Bool
+  /// The rule that has done something of which it was not foreseen that it may.
+  mut unforeseen : String?
   /// What queries have shown the application in attempts that came to nothing: it has seen it all the
   /// same, so that is written down in a transaction of its own.
   looks : Array[@read.Look]
@@ -155,7 +159,13 @@ pub async fn dispatch(
   attempts(engine, alone=true, run => step(run, cause), before=memory => {
     rehearse(engine, cause, memory)
   }) catch {
-    error => raise @run.Stop::from(error, at="a dispatch")
+    error => {
+      let stop = @run.Stop::from(error, at="a dispatch")
+      if stop is Broken(why) && engine.env.in_test {
+        engine.broke.push(why)
+      }
+      raise stop
+    }
   }
 }
 
@@ -198,6 +208,7 @@ async fn[T] attempts(
     ids: [],
     decided: Map([]),
     more: false,
+    unforeseen: None,
     looks: [],
     since: (engine.env.clock)(),
   }
@@ -234,7 +245,14 @@ async fn[T] attempts(
       }
       // Whoever has waited that long does not wait as long once more.
       NoConnection(why) => raise @run.Stop::Again(why)
-      error => raise error
+      error => {
+        // Nothing of it has been done. Nobody but the kernel can put that right, and whoever has asked may
+        // not be there any more: so it stands among the troubles.
+        if memory.unforeseen is Some(rule) {
+          trouble(engine, "not_foreseen", rule)
+        }
+        raise error
+      }
     }
     had = run.looks
     // It has committed. Whoever gives up waiting now is told all the same what came of it.
@@ -300,6 +318,7 @@ async fn[T] attempt(
     after: [],
     changed: Map([]),
     looks: [],
+    lacks: None,
     failed: None,
     turn: @async.Mutex(),
     begun: 0,

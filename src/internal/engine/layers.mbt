@@ -429,7 +429,10 @@ async fn Work::line_up_set(
     }
   }
   let ids = self
-    .ask(() => self.store.children({ entity, column: each.within, of, }))
+    .ask(() => {
+      self.look_among({ entity: each.anchor, id: of, })
+      self.store.children({ entity, column: each.within, of, })
+    })
     .filter(id => {
       !(each.with_new == Some(false) && self.made.contains({ entity, id, }))
     })

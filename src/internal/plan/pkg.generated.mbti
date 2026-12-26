@@ -901,6 +901,7 @@ pub(all) enum Spot {
   Row(RootKey, Int32)
   Key(RootKey, Int32)
   Doors(String)
+  NotForeseen
 }
 
 #derive(Eq, @debug.Debug)

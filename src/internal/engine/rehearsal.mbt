@@ -41,6 +41,7 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
     after: [],
     changed: Map([]),
     looks: [],
+    lacks: None,
     failed: None,
     turn: @async.Mutex(),
     begun: 0,

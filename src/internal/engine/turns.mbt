@@ -457,6 +457,13 @@ async fn Work::in_order(
   guard n > 0 else { return [] }
   let handed = if first { self.handed(calls[0].step) } else { May::new() }
   let mays = self.foresee(was, calls, before, line, handed)
+  if self.run.engine.overlooks is Some(rule) {
+    for i, call in calls {
+      if call.step.name == rule {
+        mays[i] = May::new()
+      }
+    }
+  }
   let name = (hits : Array[Place]) => hits.map(p => p.text()).join(", ")
   if handed.does.length() > 0 {
     for i, may in mays {
@@ -539,7 +546,9 @@ async fn Work::in_order(
 
 ///|
 /// What it has asked and written is among what was foreseen, or what was told before it began says
-/// nothing. An error of the kernel. `there`: the new rows it could find.
+/// nothing: two could have met without anybody having been asked for an order. That is an error of the
+/// kernel, and in service as in a test nothing of the dispatch is done then. `there`: the new rows it could
+/// find.
 fn Turns::as_foreseen(
   self : Turns,
   one : Piece,
@@ -547,9 +556,9 @@ fn Turns::as_foreseen(
   there : Map[@plan.RowKey, Made],
 ) -> Unit raise @run.Stop {
   let was = self.was
-  guard was.run.engine.env.in_test else { return }
   let name = one.call.step.name
   let not_foreseen = (does : String, at : Place) => {
+    was.run.memory.unforeseen = Some(name)
     @run.Stop::Broken("NOT-FORESEEN \{name} \{does} \{at.text()}")
   }
   // A key or a number may be one of those that point at a new row, and go by its name then.
