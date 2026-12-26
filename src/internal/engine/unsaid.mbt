@@ -30,6 +30,8 @@ fn Work::either_way(
   match (a, b) {
     (Counts, Counts) => true
     (Makes(false) | Rekeys, Makes(false) | Rekeys) => true
+    // Both take the row that is there, and neither makes one.
+    (Takes, Takes) => true
     (Adds, Adds) => !asks
     (Same(x), Same(y)) => x == y && !asks
     _ => false
@@ -81,21 +83,203 @@ fn same_twice(a : Call, b : Call, x : May, y : May) -> Bool {
 }
 
 ///|
-/// **The fourth case.** Both take the row with one key, or make it where there is none, and would give it
-/// the same values, in which the cause has no say. Whoever is first makes the row, or finds it; the second
-/// finds that row, which is what it would have made itself. Asked whether the row is new, it is so to both,
-/// for that is whether this dispatch has made it, and not whether this rule has. What both then do to the
-/// row is looked at like everything else.
-fn make_alike(a : Call, b : Call, x : May, y : May) -> Bool {
-  guard a.step.host is At(OrBorn(key=_, _, rest~)) &&
-    b.step.host is At(OrBorn(key=_, _, rest=other)) else {
-    return false
+/// A rule that makes sure of a row: it takes the one with a key, or makes one with this key where there is
+/// none. It is written in two ways. With `or_born` what is done to the row is done to the new one as well.
+/// Where a row is looked for by its key and it is said which one is born if there is none (`by_key`,
+/// `by_key_while`), nothing more is done to the new one.
+priv struct Sure {
+  key : Int32
+  /// What the new row is given besides its key.
+  rest : Array[@plan.CellPlan]
+  /// The new row is given for its key the very values that were looked for.
+  same_key : Bool
+  /// What else is done where the row is made, and which of all this the birth is.
+  along : Array[@plan.EffectPlan]
+  at : Int32
+  /// The arms are gone through for the new row too.
+  goes_on : Bool
+}
+
+///|
+/// Whether the rule is one that makes sure of a row, in whichever way it is written. A birth of which it is
+/// not said that it is given the key is one of these as well (`same_key`). What it is this time, when the
+/// values are known, `Guess::born` tells.
+fn Work::sure_of(self : Work, step : @plan.StepPlan) -> Sure? {
+  match step.host {
+    At(OrBorn(key~, _, rest~)) =>
+      Some({ key, rest, same_key: true, along: [], at: 0, goes_on: true, })
+    At(ByKey(key~, cells, missing=Apply(effects))) => {
+      guard self.program().limits_of(step.entity) is Some(limits) &&
+        limits.keys.get(key) is Some(plan) else {
+        return None
+      }
+      let mut out : Sure? = None
+      for at, effect in effects {
+        guard effect is Born(entity~, given) && entity == step.entity else {
+          continue
+        }
+        let same_key = plan.columns
+          .iter()
+          .all(c => {
+            cells
+            .iter()
+            .any(x => {
+              x.column == c &&
+              given.iter().any(y => y.column == c && y.value == x.value)
+            })
+          })
+        if out is None || same_key {
+          out = Some({
+            key,
+            rest: given.filter(c => !plan.columns.contains(c.column)),
+            same_key,
+            along: [..effects[:at], ..effects[at + 1:]],
+            at,
+            goes_on: false,
+          })
+        }
+        if same_key {
+          break
+        }
+      }
+      out
+    }
+    _ => None
   }
-  x.about != "" &&
-  x.about == y.about &&
-  a.step.entity == b.step.entity &&
-  rest == other &&
-  !rest.iter().any(c => by_event(c.value))
+}
+
+///|
+/// The same is written into the same columns, and the cause has no say in it.
+fn same_cells(a : Array[@plan.CellPlan], b : Array[@plan.CellPlan]) -> Bool {
+  a.length() == b.length() &&
+  a
+  .iter()
+  .all(x => {
+    !by_event(x.value) &&
+    b.iter().any(y => x.column == y.column && x.value == y.value)
+  })
+}
+
+///|
+/// Whether nothing is done to the row that is found, whichever it is.
+fn does_nothing(step : @plan.StepPlan) -> Bool {
+  step.arms.iter().all(arm => arm.then is Skip(_))
+}
+
+///|
+/// Whether what is done to the row that is found may leave its key with nobody: it is removed, gets another
+/// key, or comes into a state in which it has none. Whoever is next makes a row then.
+fn Work::gives_up(self : Work, step : @plan.StepPlan, key : Int32) -> Bool {
+  guard self.program().limits_of(step.entity) is Some(limits) &&
+    limits.keys.get(key) is Some(plan) &&
+    step.host is At(OrBorn(cells, ..) | ByKey(cells, ..)) else {
+    return true
+  }
+  let is_state = (column : String) => {
+    plan.while_ is Some((state, _)) && state == column
+  }
+  step.arms
+  .iter()
+  .any(arm => {
+    guard arm.then is Apply(effects) else { return false }
+    effects
+    .iter()
+    .any(effect => {
+      match effect {
+        Remove => true
+        Set(c) | SetIfGiven(c) =>
+          is_state(c.column) ||
+          (
+            plan.columns.contains(c.column) &&
+            // Unless it is the very one it was looked for by.
+            !cells.iter().any(x => x.column == c.column && x.value == c.value)
+          )
+        Rewrite(columns) =>
+          columns.iter().any(c => is_state(c) || plan.columns.contains(c))
+        Moves(column~, to~, ..) =>
+          plan.while_ is Some((state, all)) &&
+          state == column &&
+          !all.contains(to)
+        Born(_, ..) => false
+      }
+    })
+  })
+}
+
+///|
+/// **The fourth case.** Both make sure of a row with one key, and would give it the same values, in which
+/// the cause has no say. Whoever is first makes the row, or finds it; the second finds that row, which is what
+/// it would have made itself. Asked whether the row is new, it is so to both, for that is whether this
+/// dispatch has made it, and not whether this rule has.
+///
+/// What is done to the row that is found counts in as well, for not every rule does it to the row it makes:
+///
+/// * `Alike`: both do it (`or_born`). Then it is looked at like everything else.
+/// * `Alike`: one does it, and the other makes the row and nothing more, and does nothing to one that it
+///   finds. Whoever is first, the row is made and the first of these is done to it, once.
+/// * `Twice`: neither does it to a row that it has made. The one that is first does nothing more to the new
+///   row, and the other does its own; so both have to do the same to a row that they find, in which the cause
+///   has no say, or nothing at all. Then they are one and the same function of the rows, done twice, as in
+///   the second case.
+///
+/// None of this holds where what is done to a row that is found leaves the key with nobody (`gives_up`): the
+/// second would find none, and make another.
+///
+/// If one does it to the new row and the other does not, it is not enough that both do the same to a row
+/// they find. Both add 1: one makes the row, adds 1 and the other finds it and adds 1; but if the other makes
+/// it, 1 is added only once.
+priv enum BothSure {
+  Alike
+  Twice
+  No
+}
+
+///|
+fn Work::both_sure(
+  self : Work,
+  a : Call,
+  b : Call,
+  x : May,
+  y : May,
+) -> BothSure {
+  guard self.sure_of(a.step) is Some(p) && self.sure_of(b.step) is Some(q) else {
+    return No
+  }
+  guard x.about != "" &&
+    x.about == y.about &&
+    a.step.entity == b.step.entity &&
+    p.key == q.key &&
+    p.same_key &&
+    q.same_key &&
+    same_cells(p.rest, q.rest) &&
+    !self.gives_up(a.step, p.key) &&
+    !self.gives_up(b.step, q.key) else {
+    return No
+  }
+  let bare = (one : Sure, step : @plan.StepPlan) => {
+    one.along is [] && does_nothing(step)
+  }
+  match (p.goes_on, q.goes_on) {
+    (true, true) => Alike
+    (true, false) => if bare(q, b.step) { Alike } else { No }
+    (false, true) => if bare(p, a.step) { Alike } else { No }
+    (false, false) => {
+      // Without what tells which row it is about, that is without its key and what is born with it.
+      let found = (step : @plan.StepPlan) => { ..step, host: At(OwnRow), }
+      let along = p.at == q.at &&
+        p.along == q.along &&
+        !goes_by_event({
+          ..found(a.step),
+          arms: [{ if_: Always, then: Apply(p.along), }],
+        })
+      let same = a.step.arms == b.step.arms && !goes_by_event(found(a.step))
+      if along && (same || (does_nothing(a.step) && does_nothing(b.step))) {
+        Twice
+      } else {
+        No
+      }
+    }
+  }
 }
 
 ///|
@@ -223,7 +407,11 @@ fn Work::between(
   if same_twice(a, b, x, y) {
     return ([], true)
   }
-  let makes = make_alike(a, b, x, y)
+  let makes = match self.both_sure(a, b, x, y) {
+    Twice => return ([], true)
+    Alike => true
+    No => false
+  }
   let hits = []
   let mut together = false
   // Of two arms whether they are the one thing both may do to a row.
@@ -253,7 +441,7 @@ fn Work::between(
     }
     alike(p.arm, q.arm)
   }
-  let made = (d : Does) => makes && d.act is Makes(true)
+  let made = (d : Does) => makes && d.act is (Makes(true) | Takes)
   for at, mine in x.does {
     let theirs = y.done(at)
     guard theirs is [_, ..] else { continue }
@@ -277,7 +465,7 @@ fn Work::between(
     let (reader, may, writer) = one
     for at, use_ in may.asks {
       for p in writer.done(at) {
-        if p.act is Counts || made(p) {
+        if !p.act.changes() || made(p) {
           continue
         }
         if !use_.finds &&
