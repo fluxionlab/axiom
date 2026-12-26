@@ -765,6 +765,123 @@ async fn asked_of_two(
 }
 
 ///|
+/// Two halls, and it is said that they are not one.
+priv struct Beside_ {
+  here : @m.Field[Beside_, @m.Id[Hall], @m.Found]
+  there : @m.Field[Beside_, @m.Id[Hall], @m.Found]
+}
+
+///|
+let beside_ : @m.Interaction[Beside_, Unit, @m.System] = @m.interaction(
+  "Beside",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    here: i.arg_row(
+      "here_id",
+      hall.name,
+      missing=no,
+      on_its_own="for this example",
+    ),
+    there: i.arg_row(
+      "there_id",
+      hall.name,
+      missing=no,
+      on_its_own="for this example",
+    ),
+  },
+  checks=i => {
+    [@m.check(e => e[i.here].equals(e[i.there]).negate(), or_refuse=no)]
+  },
+)
+
+///|
+/// In which hall the new stool stands is not told before the first hall has its number. But whichever it is, a rule about
+/// the stools of the one hall has nothing to do with it unless it stands there: so that rule does not move the total of
+/// the other hall, and one that moves that and goes by it does not meet it.
+async test "a new row that is one of a set stands where the set is" {
+  let f = stool.f
+  let rules = (i : Beside_) => {
+    [
+      at_place(
+        @m.at(hall, e => @m.by_id(e[i.here]), (x, _) => {
+          @m.always(@m.apply(x.set(hall.f.most, @m.lit(5L))))
+        }),
+        Some(0),
+        hall,
+      ),
+      at_place(
+        @m.at(hall, e => @m.by_id(e[i.here]), (_, e) => {
+          @m.always(
+            @m.apply(
+              @m.born(stool, _ => {
+                [
+                  f.hall.from(
+                    @m.choose(
+                      e[i.here.then(hall.f.most)].at_least(@m.lit(1L)),
+                      e[i.here],
+                      e[i.there],
+                    ),
+                  ),
+                  f.k.from(@m.lit(9L)),
+                  f.n.from(@m.lit(2L)),
+                  f.m.from(@m.lit(0L)),
+                  f.st.born(P),
+                ]
+              }),
+            ),
+          )
+        }),
+        Some(1),
+        hall,
+      ),
+      at_place(
+        @m.each(
+          stool,
+          within=f.hall,
+          of=e => e[i.here],
+          where_=(_, _) => @m.lit(true),
+          rows=@m.WithNew,
+          (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(7L)))),
+        ),
+        Some(2),
+        stool,
+      ),
+      at_place(
+        @m.each(
+          stool,
+          within=f.hall,
+          of=e => e[i.there],
+          where_=(_, _) => @m.lit(true),
+          order_by=[f.k.rising()],
+          rows=@m.OnlyOld,
+          (x, _) => @m.always(@m.apply(x.set(f.n, x[f.hall.then(hall.f.sum)]))),
+        ),
+        Some(2),
+        stool,
+      ),
+    ]
+  }
+  let m = stools_module([], more=[beside_.part()], wires=w => {
+    w.when_asked(beside_, (i, _) => rules(i))
+  })
+  came("beside", "1 7 0 p, 3 4 0 p, 9 7 0 p | 0 0, 5 0", m, stool_tables, async fn(
+    t,
+  ) {
+    let (one, _) = seated(t, 0L, [(1L, 1L, 0L, P)])
+    let (other, _) = seated(t, 0L, [(3L, 4L, 0L, P)])
+    ignore(
+      t
+      .app()
+      .dispatch(beside_, by=t.door().system("c"), [
+        beside_.f.here.to(one),
+        beside_.f.there.to(other),
+      ]),
+    )
+  })
+}
+
+///|
 async test "what a new row is given hangs on what one before changes" {
   let f = stool.f
   // The hall it is made in: the total of either may be moved.

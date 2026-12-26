@@ -896,11 +896,17 @@ fn Guess::where_it_holds(
   self : Guess,
   cond : @plan.Ast,
   host : Known,
+  within? : (String, String),
 ) -> Known raise @eval.Short {
   let cells = host.cells.copy()
   let so = host.so.copy()
   let lasts = (column : String) => {
     self.facts().may_rule_out(host.row.entity, column)
+  }
+  // Whichever row of the set it is, it is one of the set.
+  if within is Some((column, of)) && !cells.contains(column) {
+    cells[column] = { value: Text(of), lasts: lasts(column), }
+    so[column] = Text(of)
   }
   let left = [cond]
   let nobody = Spoken::of(None)
@@ -2391,6 +2397,7 @@ fn Guess::look_at_new(
     }
     return
   }
+  let within = if is_any(of) { None } else { Some((each.within, of)) }
   let seen : Map[@plan.RowKey, Array[Map[String, Holding]]] = Map([])
   for new in self.coming {
     guard new.row.entity == entity else { continue }
@@ -2420,7 +2427,7 @@ fn Guess::look_at_new(
       }
       if each.take is None && each.if_none is None && guess.passes_by(host) {
         if new.said {
-          guess.arms(may, guess.where_it_holds(each.where_, host))
+          guess.arms(may, guess.where_it_holds(each.where_, host, within?))
         } else {
           self.ground.saw(PassedBy, None, None)
         }
@@ -2430,7 +2437,7 @@ fn Guess::look_at_new(
       // Whoever makes one of which nothing says that it is first has met the set already: what would
       // become of the row is not asked any more.
       if new.said {
-        guess.arms(may, guess.where_it_holds(each.where_, host))
+        guess.arms(may, guess.where_it_holds(each.where_, host, within?))
       }
     }
   }
