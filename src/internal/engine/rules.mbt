@@ -162,6 +162,19 @@ fn Work::of_key(
 }
 
 ///|
+/// A row that is born in a state in which the key does not hold is not the one that is looked for by it.
+fn Work::key_holds(
+  self : Work,
+  entity : String,
+  key : Int32,
+  cells : @plan.Cells,
+) -> Bool {
+  self.program().limits_of(entity) is Some(limits) &&
+  limits.keys.get(key) is Some(plan) &&
+  plan.holds_in(cells)
+}
+
+///|
 /// The one row with this key at this point.
 async fn Work::with_key(
   self : Work,
@@ -508,7 +521,8 @@ async fn Work::act(
     for birth in births {
       if birth.1 == entity &&
         birth.3 is Some(cells) &&
-        self.of_key(entity, key, cells) == name {
+        self.of_key(entity, key, cells) == name &&
+        self.key_holds(entity, key, cells) {
         by = name
       }
     }
