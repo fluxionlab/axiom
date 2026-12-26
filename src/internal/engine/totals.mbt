@@ -57,7 +57,24 @@ async fn Work::spread(
           self.comes_to(host, touch.column, Int(sum), by)
         }
       }
-      Latest(..) | Earliest(..) => {
+      Latest(value~, by=order) | Earliest(value~, by=order) => {
+        // Where nothing has changed that it goes by, it is the same as before.
+        if was is Some(was) &&
+          now is Some(now) &&
+          !now
+          .iter()
+          .any(cell => {
+            let (column, value_now) = cell
+            was.get(column) != Some(value_now) &&
+            (
+              column == derived.by ||
+              [derived.where_, value, order]
+              .iter()
+              .any(ast => asks_line(ast, column))
+            )
+          }) {
+          continue
+        }
         let hosts = []
         for cells in [was, now] {
           if cells is Some(cells) &&

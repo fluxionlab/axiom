@@ -120,6 +120,22 @@ fn Asking::note(
 }
 
 ///|
+/// Reads what all these rows are given out with: a column may be looked up in another row.
+async fn Asking::given_ahead(
+  self : Asking,
+  entity : String,
+  ids : Array[String],
+  columns : Array[String],
+) -> Unit {
+  let eyes = self.work.eyes()
+  self.work.read_ahead(ids, id => {
+    let row : @plan.RowKey = { entity, id, }
+    guard eyes.there(row) else { return }
+    each_as_far(columns, column => ignore(eyes.read(Row(row), column)))
+  })
+}
+
+///|
 /// The row as the decision gets it: the columns it has said it reads.
 async fn Asking::give(
   self : Asking,
@@ -191,7 +207,7 @@ impl @code.Port for Asking with fn many(self, number, ids) {
       self.note(number, false, id)
     }
     self.need()
-    self.work.read_ahead(ids, id => ignore(self.work.store.get({ entity, id, })))
+    self.given_ahead(entity, ids, columns)
     let out = []
     for id in ids {
       out.push(self.give({ entity, id, }, columns, as_read~))
@@ -303,6 +319,7 @@ impl @code.Port for Asking with fn all(self, number, anchor, except~) {
       ids: ids.copy(),
       why: may_grow,
     })
+    self.given_ahead(entity, ids, columns)
     let out = []
     for id in ids {
       if self.give({ entity, id, }, columns, as_read~, batch=set) is Some(row) {
@@ -471,7 +488,7 @@ async fn Work::decide(
   let (given, handed) = match self.handed_over {
     Some(handed_over) => handed_over
     None => {
-      self.asked = Some({ ask, cells, decide, })
+      self.asked = Some({ ask, cells, decide, then: Map([]), })
       self.decided_from = (draws, ids)
       self.decision(ask, cells, decide)
     }
