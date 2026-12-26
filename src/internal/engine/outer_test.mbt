@@ -804,7 +804,7 @@ async test "after the commit: each once, one that raises stops nobody, and nothi
       fail("no trouble is noted")
     }
     assert_eq(engine.unheard(), 0)
-    assert_eq(@engine.dispatch(engine, ask), { ..done, replayed: true, })
+    assert_eq(@engine.dispatch(engine, ask), { ..done, versions: Map([]), replayed: true, })
     assert_eq(heard.length(), 2)
     // Not even that can be written down: it can be counted, and the dispatch is done all the same.
     faulty.at = async fn(moment) {

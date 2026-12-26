@@ -80,9 +80,9 @@ async fn payouts_once(bench : @trial.Bench) -> Unit {
     refused(() => @engine.dispatch(engine, paying("ann", "o1", 0L, "k6"))),
     "nothing_to_pay",
   )
-  // The same thing asked again is told what came of it, and done once.
+  // The same thing asked again is told what came of it, but for the versions, and done once.
   let again = @engine.dispatch(engine, paying("ann", "o1", 60L, "k1"))
-  assert_eq(again, { ..done, replayed: true, })
+  assert_eq(again, { ..done, versions: Map([]), replayed: true, })
   assert_eq(bench.table("Payout").length(), 1)
   assert_eq(
     refused(() => @engine.dispatch(engine, paying("ann", "o1", 61L, "k1"))),
