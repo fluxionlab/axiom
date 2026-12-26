@@ -40,16 +40,36 @@ priv struct Coming {
 }
 
 ///|
+/// What a place is asked for, all that asks for it taken together.
+priv struct Use {
+  /// It is in what tells which row, key or set the rule is about.
+  finds : Bool
+  /// It tells of the very row it is of whether the arms from this one on are done to it.
+  decides : Int32?
+  /// It is asked for anything else: a value, another row, which row comes first.
+  more : Bool
+}
+
+///|
+/// For what it is asked just now.
+priv enum Purpose {
+  Finding
+  Deciding(@plan.RowKey, Int32)
+  Working
+}
+
+///|
 priv struct May {
-  asks : Map[Place, Unit]
+  asks : Map[Place, Use]
+  /// What it is told by which of several has its turn first. That is told when the layer begins, before
+  /// anybody has done anything, and so it is not among what it asks for in its turn.
+  turns : Map[Place, Unit]
   does : Map[Place, Array[Does]]
   /// Those of them of which it cannot be told which row it is.
   any_asks : Array[Place]
   any_does : Array[Place]
   /// Of a set, what each of its rows may ask for and do.
   each : Array[May]
-  /// What may become of each row it is about: an arm that may be the one that is taken.
-  takes : Array[(@plan.RowKey, @plan.ThenPlan)]
   /// The rows it may make.
   came : Array[Coming]
   /// It could not be looked through: it has to stop by itself when its turn comes.
@@ -57,21 +77,23 @@ priv struct May {
   /// Which row, key or set it is about; empty where that cannot be told.
   mut about : String
   mut host : @plan.RowKey?
+  mut purpose : Purpose
 }
 
 ///|
 fn May::new() -> May {
   {
     asks: Map([]),
+    turns: Map([]),
     does: Map([]),
     any_asks: [],
     any_does: [],
     each: [],
-    takes: [],
     came: [],
     lost: false,
     about: "",
     host: None,
+    purpose: Finding,
   }
 }
 
@@ -126,10 +148,40 @@ fn Place::apart(self : Place, other : Place) -> Bool {
 
 ///|
 fn May::ask(self : May, at : Place) -> Unit {
-  if !self.asks.contains(at) {
-    self.asks[at] = ()
-    if at.any() {
-      self.any_asks.push(at)
+  self.ask_for(
+    at,
+    match self.purpose {
+      Finding => { finds: true, decides: None, more: false, }
+      Deciding(row, arm) if at_row(at, Some(row)) =>
+        { finds: false, decides: Some(arm), more: false, }
+      _ => { finds: false, decides: None, more: true, }
+    },
+  )
+}
+
+///|
+/// The row it is about is asked for.
+fn May::ask_host(self : May, row : @plan.RowKey) -> Unit {
+  self.ask_for(There(row), { finds: false, decides: Some(0), more: false, })
+}
+
+///|
+fn May::ask_for(self : May, at : Place, use_ : Use) -> Unit {
+  match self.asks.get(at) {
+    Some(before) =>
+      self.asks[at] = {
+        finds: before.finds || use_.finds,
+        decides: match (before.decides, use_.decides) {
+          (Some(i), Some(j)) => Some(if i < j { i } else { j })
+          (i, None) | (None, i) => i
+        },
+        more: before.more || use_.more,
+      }
+    None => {
+      self.asks[at] = use_
+      if at.any() {
+        self.any_asks.push(at)
+      }
     }
   }
 }
@@ -148,37 +200,15 @@ fn May::does_(self : May, at : Place, does : Does) -> Unit {
 
 ///|
 fn May::with_(self : May, other : May) -> Unit {
-  for at, _ in other.asks {
-    self.ask(at)
+  for at, use_ in other.asks {
+    self.ask_for(at, use_)
   }
   for at, all in other.does {
     for one in all {
       self.does_(at, one)
     }
   }
-  self.takes.append(other.takes)
   self.came.append(other.came)
-}
-
-///|
-/// Whether this is all it may do to the row, if it does anything. What is done only as long as the row
-/// has not been brought there hangs on who is first.
-fn May::only(
-  self : May,
-  row : @plan.RowKey,
-  arm : Array[@plan.EffectPlan],
-) -> Bool {
-  self.takes
-  .iter()
-  .all(one => {
-    let (host, then) = one
-    !Place::There(host).like(There(row)) ||
-    (match then {
-      Skip(_) => true
-      Apply(effects) => same_way(effects, arm)
-      Refuse(_) => false
-    })
-  })
 }
 
 ///|
@@ -515,6 +545,8 @@ fn Guess::walk(
       _ => ANY
     }
     at = self.row_known({ entity: hop.to, id, })
+    // Also where only what never changes is read of it, for it may be removed.
+    out.ask(There(at.row))
   }
   Some(at)
 }
@@ -569,6 +601,8 @@ fn Guess::sure(self : Guess, asts : Array[@plan.Ast], of : Spoken) -> Bool {
     match x.0 {
       Cell(row, column) =>
         !is_any(row.id) && !self.loose.contains((row.entity, column))
+      // Where it has been removed by then, there is nothing it comes to.
+      There(row) => !is_any(row.id)
       _ => false
     }
   })
@@ -656,6 +690,19 @@ fn Guess::push(
 }
 
 ///|
+/// The columns that are the end of this one, and are written with it.
+fn Work::tails_of(
+  self : Work,
+  entity : String,
+  column : String,
+) -> Array[String] {
+  guard self.program().entity(entity) is Some(plan) else { return [] }
+  plan.columns
+  .filter(c => c.how is Tail(of, _) && of == column)
+  .map(c => c.name)
+}
+
+///|
 fn Guess::writes(
   self : Guess,
   out : May,
@@ -670,9 +717,11 @@ fn Guess::writes(
   let entity = host.row.entity
   let from = from.map(c => self.settled_of(entity, c, column))
   let to = self.settled_of(entity, to, column)
-  out.does_(Cell(host.row, column), one)
-  self.rekeys(out, host.row, Some(column), from, to, { ..one, act: Rekeys, })
-  self.pushes(out, host.row, column, from, to, one)
+  for column in [column, ..self.work.tails_of(entity, column)] {
+    out.does_(Cell(host.row, column), one)
+    self.rekeys(out, host.row, Some(column), from, to, { ..one, act: Rekeys, })
+    self.pushes(out, host.row, column, from, to, one)
+  }
 }
 
 ///|
@@ -733,6 +782,8 @@ fn Guess::effects(
   way : String,
 ) -> Unit raise @eval.Short {
   guard then is Apply(effects) else { return }
+  let before = out.purpose
+  out.purpose = Working
   let of : Spoken = {
     ..Spoken::of(host),
     after: host.map(h => self.changed_by(h, effects)),
@@ -814,6 +865,7 @@ fn Guess::effects(
         }
     }
   }
+  out.purpose = before
 }
 
 ///|
@@ -1079,7 +1131,9 @@ fn group_name(group : Array[String], cells : @plan.Cells) -> String {
 /// All that may become of this host.
 fn Guess::arms(self : Guess, out : May, host : Known) -> Unit raise @eval.Short {
   let of = Spoken::of(Some(host))
+  let before = out.purpose
   for i, arm in self.call.step.arms {
+    out.purpose = Deciding(host.row, i)
     let holds = match arm.if_ {
       Always | Otherwise => Some(true)
       When(cond) => {
@@ -1095,12 +1149,12 @@ fn Guess::arms(self : Guess, out : May, host : Known) -> Unit raise @eval.Short 
     if holds == Some(false) {
       continue
     }
-    out.takes.push((host.row, arm.then))
     self.effects(out, arm.then, Some(host), ".\{host.row.id}.\{i}")
     if holds == Some(true) {
       break
     }
   }
+  out.purpose = before
 }
 
 ///|
@@ -1144,7 +1198,7 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
       out.ask(There(any.row))
       self.arms(out, any)
     } else if id is Text(id) {
-      out.ask(There({ entity, id, }))
+      out.ask_host({ entity, id, })
       out.host = Some({ entity, id, })
       out.about = "row \{id}"
       match row_of(id) {
@@ -1164,6 +1218,7 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
     for cell in cells {
       self.reads(out, cell.value, nobody)
     }
+    out.purpose = Working
     guard self.sure(cells.map(c => c.value), nobody) else {
       out.ask(Key(entity, key, ANY))
       out.ask(There(any.row))
@@ -1180,7 +1235,7 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
     let hosts = []
     for id in self.work.store.with_key(entity, key, of) {
       if row_of(id) is Some(host) {
-        out.ask(There(host.row))
+        out.ask_host(host.row)
         hosts.push(host)
       }
     }
@@ -1197,7 +1252,7 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
           _ => any
         }
         if !hosts.iter().any(h => h.row == host.row) {
-          out.ask(There(host.row))
+          out.ask_host(host.row)
           hosts.push(host)
         }
       }
@@ -1207,11 +1262,20 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
       if one.said &&
         one.row.entity == entity &&
         one.keys.iter().any(k => k.like(at)) {
-        out.ask(There(one.row))
+        out.ask_host(one.row)
         hosts.push(self.known_new(one))
       }
     }
     (hosts, free)
+  }
+  if step.line is Some(line) {
+    let by = May::new()
+    for one in line.by {
+      self.reads(by, one.0, nobody)
+    }
+    for at, _ in by.asks {
+      out.turns[at] = ()
+    }
   }
   match step.host {
     At(ById(ast, missing~)) => {
@@ -1228,7 +1292,7 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
     }
     At(OwnRow) => {
       let id = self.stand.event.id()
-      out.ask(There({ entity, id, }))
+      out.ask_host({ entity, id, })
       out.host = Some({ entity, id, })
       out.about = "row \{id}"
       if row_of(id) is Some(host) {
@@ -1293,12 +1357,14 @@ fn Guess::look_through(
   let look_at = (host : Known) => {
     let may = rows.get_or_init(host.row, () => {
       let may = May::new()
-      may.ask(There(host.row))
+      may.ask_host(host.row)
       may
     })
     let of = Spoken::of(Some(host))
+    may.purpose = Deciding(host.row, 0)
     self.asks_cell(may, host, each.within)
     self.reads(may, each.where_, of)
+    may.purpose = Working
     if each.order is By(by) {
       for column in by {
         self.asks_cell(may, host, column.0)
@@ -1314,6 +1380,7 @@ fn Guess::look_through(
   }
   if self.sure([each.of], nobody) {
     guard @eval.value(each.of, none) is Text(of) else { return }
+    out.purpose = Working
     out.ask(There({ entity: each.anchor, id: of, }))
     out.about = "of \{of}"
     guard self.work.store.get({ entity: each.anchor, id: of, }) is Some(_) else {
@@ -1381,316 +1448,6 @@ fn Guess::look_at_new(
       self.arms(may, host)
     }
   }
-}
-
-///|
-/// Two of these on one place, by two that nothing says the order of: whether it comes to the same.
-/// `asks`: one of the two goes by what stands there.
-fn Work::either_way(
-  self : Work,
-  at : Place,
-  a : Act,
-  b : Act,
-  asks : Bool,
-) -> Bool {
-  match (a, b) {
-    (Counts, Counts) => true
-    (Counts, _) | (_, Counts) => false
-    // Two that make a row with one key are told so by the key, and so is one that makes a row and one
-    // that gives the key to another: when all is done there has to be one.
-    (Makes(false) | Rekeys, Makes(false) | Rekeys) => true
-    (Rekeys, _) | (_, Rekeys) => false
-    (Adds, Adds) => !asks
-    (Same(x), Same(y)) if x == y => !asks
-    (Makes(_) | Goes | Moves(_, _) | Sets | Same(_), _)
-    | (_, Makes(_) | Goes | Moves(_, _) | Sets | Same(_)) => {
-      ignore(at)
-      false
-    }
-  }
-}
-
-///|
-/// Whether both are one transition: out of the same states into the same one, and the same is written
-/// along with it and born of it. The values may be others, as those of a parameter are.
-fn same_way(a : Array[@plan.EffectPlan], b : Array[@plan.EffectPlan]) -> Bool {
-  guard a.length() == b.length() else { return false }
-  for i, x in a {
-    let same = match (x, b[i]) {
-      (
-        Moves(column=c, from=f, to=t, or_refuse=_),
-        Moves(column=d, from=g, to=u, or_refuse=_),
-      ) =>
-        c == d &&
-        t == u &&
-        f.length() == g.length() &&
-        f.iter().all(s => g.contains(s))
-      (Set(x) | SetIfGiven(x), Set(y) | SetIfGiven(y)) => x.column == y.column
-      (Rewrite(x), Rewrite(y)) => x == y
-      (Born(entity=x, cells), Born(entity=y, others)) =>
-        x == y &&
-        cells.length() == others.length() &&
-        cells.iter().all(c => others.iter().any(o => o.column == c.column))
-      (Remove, Remove) => true
-      _ => false
-    }
-    guard same else { return false }
-  }
-  true
-}
-
-///|
-/// Whether both arms bring the row to the same and say the same of it.
-fn same_arm(a : Array[@plan.EffectPlan], b : Array[@plan.EffectPlan]) -> Bool {
-  guard a.length() == b.length() && a.iter().any(e => e is (Moves(..) | Remove)) else {
-    return false
-  }
-  for i, x in a {
-    let same = match (x, b[i]) {
-      (
-        Moves(column=c, from=f, to=t, or_refuse=_),
-        Moves(column=d, from=g, to=u, or_refuse=_),
-      ) =>
-        c == d &&
-        t == u &&
-        f.length() == g.length() &&
-        f.iter().all(s => g.contains(s))
-      (x, y) => x == y
-    }
-    guard same else { return false }
-  }
-  true
-}
-
-///|
-/// Once a row has been brought there by such an arm, whether the rule does nothing more to it, and to
-/// no other row instead.
-fn Work::rests(
-  self : Work,
-  step : @plan.StepPlan,
-  arm : Array[@plan.EffectPlan],
-) -> Bool {
-  let columns = []
-  let mut to : (String, String)? = None
-  let mut goes = false
-  for e in arm {
-    match e {
-      Moves(column~, to=state, ..) => {
-        columns.push(column)
-        to = Some((column, state))
-      }
-      Set(cell) | SetIfGiven(cell) => columns.push(cell.column)
-      Rewrite(all) => columns.append(all)
-      Remove => goes = true
-      Born(entity=_, _) => ()
-    }
-  }
-  let quiet = (then : @plan.ThenPlan?) => then is (None | Some(Skip(_)))
-  if goes {
-    return match step.host {
-      At(ById(_, missing~)) | At(ByMaybe(_, none=_, missing~)) => quiet(missing)
-      At(ByKey(key=_, _, missing~)) => quiet(Some(missing))
-      At(OwnRow) => true
-      At(OrBorn(key=_, _, rest=_)) => false
-      Each(each) => each.take is None && each.if_none is None
-    }
-  }
-  guard to is Some((column, state)) else { return false }
-  let holds = (cond : @plan.Ast) => {
-    cond.settled(x => {
-      if x is Cell(Host | Line, { hops: [], column: c, .. }) && c == column {
-        Some(Choice(state))
-      } else {
-        None
-      }
-    })
-  }
-  if step.host is Each(each) {
-    if each.take is Some(_) || each.if_none is Some(_) {
-      let mut turns = each.order is By(by) &&
-        by.iter().any(o => columns.contains(o.0))
-      each.where_.walk(x => {
-        if x is Cell(Host | Line, path) &&
-          (path.hops is [_, ..] || columns.contains(path.column)) {
-          turns = true
-        }
-      })
-      if turns {
-        return false
-      }
-    }
-    if holds(each.where_) == Some(Bool(false)) {
-      return true
-    }
-  }
-  ignore(self)
-  for one in step.arms {
-    let yes = match one.if_ {
-      Always | Otherwise => Some(@plan.Lit::Bool(true))
-      When(cond) => holds(cond)
-      Judged(_, _, _, called=_) => None
-    }
-    if yes == Some(Bool(false)) {
-      continue
-    }
-    let still = match one.then {
-      Skip(_) => true
-      Apply(effects) => same_way(effects, arm)
-      Refuse(_) => false
-    }
-    guard still else { return false }
-    if yes == Some(Bool(true)) {
-      return true
-    }
-  }
-  true
-}
-
-///|
-/// What an arm says of a row is the same whichever of the two says it.
-fn Work::says_the_same(
-  self : Work,
-  a : Call,
-  b : Call,
-  arm : Array[@plan.EffectPlan],
-) -> Bool {
-  let mut fixed = true
-  let mut by_cause = false
-  for e in arm {
-    match e {
-      Set(cell) => {
-        if !self.always(cell.value, a.event.kind) ||
-          !self.always(cell.value, b.event.kind) {
-          fixed = false
-        }
-        if by_event(cell.value) {
-          by_cause = true
-        }
-      }
-      SetIfGiven(_) | Rewrite(_) => by_cause = true
-      Born(entity=_, cells) => {
-        fixed = false
-        if cells.iter().any(c => by_event(c.value)) {
-          by_cause = true
-        }
-      }
-      Moves(..) | Remove => ()
-    }
-  }
-  fixed || (!by_cause && a.line is None && b.line is None)
-}
-
-///|
-/// The same rule for the same row or the same set, and nothing in it goes by what has caused it.
-fn twins(a : Call, b : Call, x : May, y : May) -> Bool {
-  physical_equal(a.step, b.step) &&
-  x.about != "" &&
-  x.about == y.about &&
-  !goes_by_event(a.step)
-}
-
-///|
-/// Both would make the row with this key, or take the one there is, and say the same of it.
-fn make_alike(a : Call, b : Call, x : May, y : May) -> Bool {
-  guard a.step.host is At(OrBorn(key=_, _, rest~)) &&
-    b.step.host is At(OrBorn(key=_, _, rest=other)) else {
-    return false
-  }
-  x.about != "" &&
-  x.about == y.about &&
-  a.step.entity == b.step.entity &&
-  rest == other &&
-  !rest.iter().any(c => by_event(c.value)) &&
-  !asks_new(a.step) &&
-  !asks_new(b.step)
-}
-
-///|
-/// Two that nothing says the order of: where they meet; and whether whichever is second has to find
-/// what the first has done, for it to come to the same.
-fn Work::between(
-  self : Work,
-  a : Call,
-  b : Call,
-  x : May,
-  y : May,
-) -> (Array[Place], Bool) {
-  if twins(a, b, x, y) {
-    return ([], true)
-  }
-  let makes = make_alike(a, b, x, y)
-  let hits = []
-  let mut together = false
-  // The arms of both that bring one row to the same.
-  let agreed = []
-  let agree = (p : Does, q : Does) => {
-    guard p.row is Some(row) &&
-      q.row is Some(other) &&
-      row == other &&
-      row.id != ANY else {
-      return false
-    }
-    if agreed.iter().any(z => physical_equal(z, p.arm)) &&
-      agreed.iter().any(z => physical_equal(z, q.arm)) &&
-      same_arm(p.arm, q.arm) {
-      return true
-    }
-    let yes = same_arm(p.arm, q.arm) &&
-      self.says_the_same(a, b, p.arm) &&
-      self.says_the_same(a, b, q.arm) &&
-      x.only(row, p.arm) &&
-      y.only(row, q.arm) &&
-      self.rests(a.step, q.arm) &&
-      self.rests(b.step, p.arm)
-    if yes {
-      agreed.push(p.arm)
-      agreed.push(q.arm)
-    }
-    yes
-  }
-  let made = (d : Does) => makes && d.act is Makes(true)
-  for at, mine in x.does {
-    let theirs = y.done(at)
-    guard theirs is [_, ..] else { continue }
-    let asks = x.asked(at) || y.asked(at)
-    let mut bad = false
-    for p in mine {
-      for q in theirs {
-        if made(p) || made(q) {
-          together = true
-        } else if agree(p, q) {
-          together = true
-        } else if !self.either_way(at, p.act, q.act, asks) {
-          bad = true
-        }
-      }
-    }
-    if bad {
-      hits.push(at)
-    }
-  }
-  if together {
-    // Whichever is second sees the first: it must not go by anything else the first does.
-    for pair in [(x, y), (y, x)] {
-      let (reader, writer) = pair
-      for at, _ in reader.asks {
-        for p in writer.done(at) {
-          if p.act is Counts ||
-            made(p) ||
-            (
-              at_row(at, p.row) &&
-              agreed.iter().any(z => physical_equal(z, p.arm))
-            ) {
-            continue
-          }
-          if !hits.contains(at) {
-            hits.push(at)
-          }
-        }
-      }
-    }
-  }
-  (hits, together)
 }
 
 ///|

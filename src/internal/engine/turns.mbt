@@ -352,7 +352,8 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
   let call = self.calls[i]
   // Taken away by one that wanted the same: that is what was asked for.
   let gone = self.beside[i] is [_, ..] &&
-    call.step.host is At(OwnRow | ById(_, missing=None)) &&
+    call.step.host
+    is At(OwnRow | ById(_, missing=None) | ByMaybe(_, none=_, missing=None)) &&
     self.mays[i].host is Some(row) &&
     on.ask(() => on.store.get(row)) is None
   let one = if gone {
@@ -364,6 +365,9 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
   was.same_moment(on)
   was.swept.append(on.swept)
   if one.err is Some(error) {
+    if error is Broken(_) {
+      on.nothing_points_at_removed()
+    }
     raise error
   }
   if self.mays[i].lost {
@@ -484,6 +488,9 @@ async fn Work::in_order(
         )
       }
     }
+  }
+  if self.run.engine.env.in_test && !self.once_more() {
+    self.note_turns(calls, mays)
   }
   // Those that have to find what each other has done, though it does not matter who is first.
   let beside : Array[Array[Int32]] = Array::makei(n, _ => [])
@@ -665,19 +672,45 @@ fn Work::note_old_rows(self : Work, call : Call, may : May) -> Unit {
 }
 
 ///|
+/// Whose turn is first among several is told when the layer begins. Where somebody of the layer changes
+/// what that goes by, also one who comes before all of them, they are lined up by what was.
+fn Work::note_turns(
+  self : Work,
+  calls : Array[Call],
+  mays : Array[May],
+) -> Unit {
+  for i, may in mays {
+    for at, _ in may.turns {
+      for j, other in mays {
+        if i != j && other.done(at).iter().any(d => !(d.act is Counts)) {
+          self.run.engine.note(
+            "goes in turn by what was: \{calls[i].step.name} reads \{at.what()}, which \{calls[j].step.name} changes",
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
+fn Place::what(self : Place) -> String {
+  match self {
+    Cell(row, column) => "\{row.entity}.\{column}"
+    There(row) => row.entity
+    Key(entity, _, _) => "a key of \{entity}"
+    Next(entity, column, _) => "the next \{entity}.\{column}"
+  }
+}
+
+///|
 fn Work::note_read(
   self : Work,
   reader : Call,
   at : Place,
   writer : Call,
 ) -> Unit {
-  let what = match at {
-    Cell(row, column) => "\{row.entity}.\{column}"
-    There(row) => row.entity
-    Key(entity, _, _) => "a key of \{entity}"
-    Next(_, _, _) => return
-  }
+  guard !(at is Next(_, _, _)) else { return }
   self.run.engine.note(
-    "goes by what was: \{reader.step.name} reads \{what}, which \{writer.step.name} changes",
+    "goes by what was: \{reader.step.name} reads \{at.what()}, which \{writer.step.name} changes",
   )
 }

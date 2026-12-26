@@ -397,6 +397,14 @@ async test "doing the same is no reason to say nothing where one may do somethin
     [(1L, 2L, 0L, "p")],
     "needs an order",
   )
+  // Of one row of the two sets both do the same, and of the other they do not.
+  let all = Each(None, false, false, false)
+  said(
+    "one that is taken is dropped by both, and one that is free gets one more first",
+    [rule(all, All, drop, None, None), rule(all, IsP, more, Some(drop), None)],
+    [(1L, 0L, 0L, "h"), (3L, 0L, 0L, "p")],
+    "needs an order",
+  )
   // Where it may do nothing else before, there is nothing to say.
   said(
     "both drop it, each while it is free",

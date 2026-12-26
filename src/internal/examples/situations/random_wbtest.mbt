@@ -86,6 +86,12 @@ async fn Tries::on(
 }
 
 ///|
+/// It stopped, for this reason or for that, and nothing of it was written.
+fn nothing_done(end : String) -> Bool {
+  end is ("refused" | "made and removed" | "read of a row that is gone")
+}
+
+///|
 /// Compares one seed. `got`: what the engine came to, and whether a rule has gone by what was there
 /// before another changed it, of which nothing was said. `hand`: what the orders come to that are not
 /// said against. `said`: of every rule it is said where it stands. Says what became of it.
@@ -101,7 +107,7 @@ fn Tries::compare(
   let kind = if said { "all said" } else if old { "old read" } else { "free" }
   let end = if got.contains("BROKEN") {
     "broken"
-  } else if got is ("needs an order" | "refused") {
+  } else if got == "needs an order" || nothing_done(got) {
     got
   } else {
     "done"
@@ -125,7 +131,14 @@ fn Tries::compare(
     _ =>
       // Whoever goes by what was there has said so by leaving the order out.
       if !old {
-        if hand.length() != 1 {
+        if hand.length() > 1 &&
+          nothing_done(got) &&
+          hand.iter().all(nothing_done) {
+          // Which of the reasons is told may hang on the row that a set begins with.
+          if !hand.contains(got) {
+            tell("it stops for another reason than by hand")
+          }
+        } else if hand.length() != 1 {
           tell("the orders do not come to the same, and none was asked for")
         } else if hand[0] != got {
           tell("it is not what comes of it by hand")

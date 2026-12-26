@@ -331,14 +331,16 @@ fn Work::always(self : Work, value : @plan.Ast, event : Kind) -> Bool {
 }
 
 ///|
-/// Whether what caused the rule has a say in it.
+/// Whether what caused the rule has a say in it. Whether a row is new may be asked of the cause as well.
 fn by_event(value : @plan.Ast) -> Bool {
   let mut out = false
   value.walk(x => {
     if x
       is (Cell(Event | Was, _)
       | IdOf(Event | Was)
-      | Held({ on: Event | Was, .. })) {
+      | Held({ on: Event | Was, .. })
+      | Newborn(_)
+      | Answer(_, _)) {
       out = true
     }
   })

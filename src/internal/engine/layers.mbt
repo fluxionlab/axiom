@@ -72,6 +72,19 @@ fn Work::same_moment(self : Work, other : Work) -> Unit {
 ///|
 /// All that follows from where it starts.
 async fn Work::layers(self : Work) -> Unit {
+  try self.each_layer() catch {
+    @run.Stop::Broken(_) as error => {
+      self.nothing_points_at_removed()
+      raise error
+    }
+    error => raise error
+  } noraise {
+    _ => self.nothing_points_at_removed()
+  }
+}
+
+///|
+async fn Work::each_layer(self : Work) -> Unit {
   let first = []
   let rest = []
   for one in self.queue {
@@ -610,18 +623,8 @@ async fn Work::perform(self : Work, call : Call) -> Unit {
 ///|
 /// Whether what has caused the rule has a say in what it does, whichever row it finds.
 fn goes_by_event(step : @plan.StepPlan) -> Bool {
-  let mut out = asks_new(step)
-  let look = (ast : @plan.Ast) => {
-    ast.walk(x => {
-      if x
-        is (Cell(Event | Was, _)
-        | IdOf(Event | Was)
-        | Held({ on: Event | Was, .. })
-        | Answer(_, _)) {
-        out = true
-      }
-    })
-  }
+  let mut out = false
+  let look = (ast : @plan.Ast) => if by_event(ast) { out = true }
   if step.host is Each(each) {
     look(each.where_)
   }

@@ -9,6 +9,7 @@ priv struct Case {
   ones : Array[OnShelf]
   /// What each book does that is taken.
   after : (Finds_then, Does_then)?
+  turn : Turn_
   /// On which shelf, the number, n, m, the state, and the book it leads to. The first two are named.
   books : Array[(Int32, Int64, Int64, Int64, String, Int32?)]
   most : Array[Int64]
@@ -101,7 +102,7 @@ fn Dice::num(self : Dice) -> Num {
 /// `said`: 0 each has a place of its own, 1 some have one, 2 none has.
 fn Dice::rule(self : Dice, nth : Int32, said : Int32) -> OnShelf {
   let finds = match self.roll(14) {
-    0 | 1 => The(self.which())
+    0 | 1 => The(self.which(), self.roll(4) == 0)
     2 => Next(self.which(), self.roll(3) == 0)
     3 | 4 => With(self.at_shelf(), self.num(), self.roll(3) == 0)
     5 => Sure(self.at_shelf(), self.num(), self.val())
@@ -117,12 +118,13 @@ fn Dice::rule(self : Dice, nth : Int32, said : Int32) -> OnShelf {
       } else {
         None
       }
-      All_(self.at_shelf(), order, take, self.roll(5) == 0)
+      All_(self.at_shelf(), order, take, self.roll(5) == 0, self.roll(5) == 0)
     }
   }
   let move_ = match self.roll(6) {
     0 | 1 => 1
     2 => 2
+    3 => if self.roll(2) == 0 { 3 } else { 0 }
     _ => 0
   }
   let n = if self.roll(3) != 0 { Some(self.val()) } else { None }
@@ -135,7 +137,7 @@ fn Dice::rule(self : Dice, nth : Int32, said : Int32) -> OnShelf {
   }
   // A set would make one for each of its rows, all with the same number.
   let new_ : New_book? = if self.roll(2) == 0 &&
-    !(finds is (All_(_, _, _, _) | Shelf_(_, _))) {
+    !(finds is (All_(_, _, _, _, _) | Shelf_(_, _))) {
     Some({
       on: if self.roll(3) == 0 {
         None
@@ -172,7 +174,7 @@ fn Dice::case(self : Dice, said : Int32) -> Case {
     } else {
       {
         ..first,
-        finds: The(One),
+        finds: The(One, false),
         asks: Any_,
         deed: { ..first.deed, n: Some(Is_(small(5))), },
       }
@@ -209,9 +211,20 @@ fn Dice::case(self : Dice, said : Int32) -> Case {
   } else {
     None
   }
+  let turn = if after is None {
+    ByShelf
+  } else {
+    match self.roll(6) {
+      0 | 1 => Unsaid
+      2 | 3 => ByShelf
+      4 => ByWhatItHas(self.roll(2) == 0)
+      _ => ByItsNumber(self.roll(2) == 0)
+    }
+  }
   {
     ones,
     after,
+    turn,
     books,
     most: [small(6), small(6)],
     by: 1L + small(4),
@@ -228,6 +241,7 @@ fn Dice::case(self : Dice, said : Int32) -> Case {
 /// Every order that is not said against, and what comes of each.
 fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
   let out : Map[String, Unit] = Map([])
+  let left = Ref(3000)
   for turned in [false, true] {
     let ends = every_order(
       self.ones.length(),
@@ -237,6 +251,7 @@ fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
       line => {
         let w : Shelves = {
           after: self.after,
+          turn: self.turn,
           books: self.books.map(b => {
             nr: b.0,
             k: b.1,
@@ -246,6 +261,7 @@ fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
             st: b.4,
             was: b.4,
             here: "",
+            gone: false,
           }),
           most: self.most.copy(),
           by: self.by,
@@ -256,14 +272,17 @@ fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
           for i in line {
             w.does(self.ones[i], i, set, turned)
           }
-          w.ends()
+          w.ends(out, left)
+          ""
         } catch {
-          No_ => "refused"
+          Stops(why) => why
         }
       },
     )
     for end in ends {
-      out[end] = ()
+      if end != "" {
+        out[end] = ()
+      }
     }
   }
   out.keys().collect()
@@ -277,7 +296,7 @@ async fn Case::by_engine(
 ) -> (String, Bool) {
   let f = book.f
   let trial = @trial.Trial::open(
-    [shelves_module(self.ones, self.after, set~, few=self.few)],
+    [shelves_module(self.ones, self.after, turn=self.turn, set~, few=self.few)],
     store~,
     starts_at=start,
   )
@@ -352,11 +371,11 @@ fn Case::looks_for_what_changes(self : Case) -> Bool {
 ///|
 fn OnShelf::chooses(self : OnShelf) -> (Bool, Bool, Bool) {
   let host = match self.finds {
-    The(Either(_)) | Next(Either(_), _) | Shelf_(Of(Either(_)), _) => true
+    The(Either(_), _) | Next(Either(_), _) | Shelf_(Of(Either(_)), _) => true
     With(Of(Either(_)), _, _) | Sure(Of(Either(_)), _, _) => true
     _ => false
   }
-  let anchor = self.finds is All_(Of(Either(_)), _, _, _)
+  let anchor = self.finds is All_(Of(Either(_)), _, _, _, _)
   let made = self.new_ is Some({ on: Some(Of(Either(_))), .. })
   (host, anchor, made)
 }
@@ -375,19 +394,29 @@ async test "whichever way a row, a set or a value is found, it is by what those 
         case.books[i] = (b.0, b.1, b.2, b.3, b.4, None)
       }
     }
-    let any = case.ones.any(one => one.finds is All_(_, AnyOrder, _, _))
+    let any = case.ones.any(one => one.finds is All_(_, AnyOrder, _, _, _))
     for set in [false, true] {
       let got = tries.on(store => case.by_engine(store, set))
       let show = "\{seed} \{if set { "by the set" } else { "by the arm" }} \{@debug.to_string(case)}"
+      let hand = case.by_hand(set)
+      if hand.contains(TOO_MANY) {
+        tries.note("not compared, for there are too many orders")
+        continue
+      }
       let end = tries.compare(
         got,
-        case.by_hand(set),
-        said=said == 0,
+        hand,
+        said=said == 0 && !(case.turn is Unsaid),
         may_ask=any,
         show,
       )
       if case.after is Some(_) {
-        tries.note("one that is taken does more, \{end}")
+        let how = match case.turn {
+          Unsaid => ", whenever it likes"
+          ByShelf => ""
+          ByWhatItHas(_) | ByItsNumber(_) => ", by what changes"
+        }
+        tries.note("one that is taken does more\{how}, \{end}")
       }
       if said == 0 && set {
         for one in case.ones {
@@ -409,5 +438,6 @@ async test "whichever way a row, a set or a value is found, it is by what those 
     "all said: done", "all said: refused", "free: done", "free: needs an order",
     "one row or the other, all said: done", "one set or the other, all said: done",
     "made in one or the other, all said: done", "one that is taken does more, all said: done",
+    "one that is taken does more, whenever it likes, free: done", "one that is taken does more, by what changes, all said: done",
   ])
 }

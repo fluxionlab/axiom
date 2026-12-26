@@ -72,7 +72,7 @@ fn Work::reach(
             ids_in(eyes.read(eyes.row({ entity, id, }), hop.via), [], out)
           }
         } catch {
-          error => bad = Some(error)
+          error => if !(error is Wrong(_)) || !hint { bad = Some(error) }
         }
       }
       if bad is Some(bad) {
@@ -438,7 +438,9 @@ async fn Work::guess(self : Work, start : Stand) -> @hold.Wanted {
 
 ///|
 /// Holds what the lines say of a row that has just come about, or of one a rule is now to be done
-/// for, `rule`. It was foreseen as a rule, and is held; what was not is taken now.
+/// for, `rule`. It was foreseen as a rule, and is held; what was not is taken now. Among the lines are
+/// those of other rules, which may go by a row that is gone by now, and those of arms that are not
+/// taken; so what cannot be told is passed over. Where the rule needs it itself, the rule will say so.
 async fn Work::hold_for(
   self : Work,
   node : Int32,
@@ -452,7 +454,7 @@ async fn Work::hold_for(
     return
   }
   let wanted = self.ask(() => {
-    self.collect(_ => [stand], hint=false, only=node, rule?)
+    self.collect(_ => [stand], hint=true, only=node, rule?)
   })
   let before = self.run.held.taken().length()
   self.hold(wanted)

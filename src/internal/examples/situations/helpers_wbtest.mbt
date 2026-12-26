@@ -84,6 +84,8 @@ async fn outcome(
         "needs an order"
       } else if why.contains("made by this very dispatch and is removed") {
         "made and removed"
+      } else if why.contains("is not there") {
+        "read of a row that is gone"
       } else {
         "BROKEN \{why}"
       }

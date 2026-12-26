@@ -527,7 +527,8 @@ fn Work::say_who(self : Work, key : @plan.RowKey, by : @land.Origin) -> Unit {
 }
 
 ///|
-/// Takes the row away, and with it those that go when it does.
+/// Takes the row away, and with it those that go when it does. Whether another still points at it is
+/// asked when all is done, for that one may go as well.
 async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   guard self.ask(() => self.store.get(key)) is Some(row) else {
     raise @run.Stop::Broken(
@@ -544,19 +545,12 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   let ledger = self.ledger
   for one in self.pointing_at(key.entity) {
     let (entity, column, too) = one
+    guard too else { continue }
     let ids = self.ask(() => {
       self.store.children({ entity, column, of: key.id, })
     })
-    if too {
-      for id in ids {
-        self.remove({ entity, id, }, doing)
-      }
-    } else if ids is [_, ..] {
-      raise @run.Stop::Refused(
-        { code: "still_referenced", status: 409, },
-        at="\{entity}.\{column}",
-        about=None,
-      )
+    for id in ids {
+      self.remove({ entity, id, }, doing)
     }
   }
   // Those that went may have changed what is computed from them.
@@ -576,4 +570,27 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   let by = doing.origin()
   self.say_who(key, by)
   self.spread(key, Some(last.cells), None, by)
+}
+
+///|
+/// As with a key, what they all have come to together tells: nothing that is there may point at a row
+/// that has been removed. It is asked when all is done; and also where a rule has come upon such a row
+/// and cannot go on, for then this is the reason, and not an error of the application.
+async fn Work::nothing_points_at_removed(self : Work) -> Unit {
+  for key, row in self.store.now.copy() {
+    guard row is None else { continue }
+    for one in self.pointing_at(key.entity) {
+      let (entity, column, _) = one
+      let ids = self.ask(() => {
+        self.store.children({ entity, column, of: key.id, })
+      })
+      if ids is [_, ..] {
+        raise @run.Stop::Refused(
+          { code: "still_referenced", status: 409, },
+          at="\{entity}.\{column}",
+          about=None,
+        )
+      }
+    }
+  }
 }
