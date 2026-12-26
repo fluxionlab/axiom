@@ -1,9 +1,9 @@
 ///|
 /// What came along with something that was declared: the entities its author had in hand, each of which
-/// has to be the one a module holds, and what is wrong already, with the check that says so.
+/// has to be the one a module holds, and what is wrong already.
 priv struct Bag {
   used : Array[@plan.EntityPlan]
-  unfit : Array[(String, String)]
+  unfit : Array[(@plan.MistakeKind, String)]
   /// Whose pen wrote here.
   signed : Array[(String, Mark)]
 }
@@ -159,7 +159,7 @@ fn[H, V, E] plans_of(
         if c.value is Some(Err(wanted)) {
           Some(
             (
-              "C3",
+              ValueNotOfItsType,
               "\{entity}.\{c.plan.column} is given a value that is not \{wanted}",
             ),
           )

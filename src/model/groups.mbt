@@ -13,7 +13,7 @@ priv struct GroupPlan {
   on_remove : Map[String, @plan.OnRemove]
   checks : Array[@plan.CheckPlan]
   /// What is wrong wherever it is placed.
-  unfit : Array[(String, String, String)]
+  unfit : Array[@plan.Mistake]
 }
 
 ///|
@@ -25,6 +25,7 @@ pub fn[P] group(
 ) -> Group[P] {
   let c : Columns[P] = Columns::new(name)
   let f = columns(c)
+  c.judge_group()
   {
     f,
     plan: {
@@ -32,34 +33,32 @@ pub fn[P] group(
       columns: c.columns.copy(),
       on_remove: c.on_remove.copy(),
       checks: checks(f).map(c => c.plan),
-      unfit: [..c.gathered.unfit, ..unfit_columns(c)],
+      unfit: c.gathered.unfit.copy(),
     },
   }
 }
 
 ///|
 /// What belongs to one entity, or is said where the group is placed.
-fn[P] unfit_columns(c : Columns[P]) -> Array[(String, String, String)] {
-  let out = []
+fn[P] Columns::judge_group(c : Columns[P]) -> Unit {
   for column in c.columns {
     let at = "\{c.of}.\{column.name}"
     let one_of = c.one_of.iter().any(g => g.0.contains(column.name))
     if !(column.how is (Fixed | Link)) || column.group is Some(_) || one_of {
-      out.push(
-        (
-          "C60", at, "a group holds plain columns and references, col(..) and refers(..): states, stamps, counted and computed columns belong to one entity, and whether a column may change is said where the group is placed, group(..) or mutable_group(..)",
-        ),
+      c.gathered.wrong(
+        NotForAGroup,
+        at,
+        "a group holds plain columns and references, col(..) and refers(..): states, stamps, counted and computed columns belong to one entity, and whether a column may change is said where the group is placed, group(..) or mutable_group(..)",
       )
     }
     if column.owners is [_, ..] {
-      out.push(
-        (
-          "C60", at, "whose it is is said where the group is placed, group(..).held_by(..), and not in the group",
-        ),
+      c.gathered.wrong(
+        OwnerInsideGroup,
+        at,
+        "whose it is is said where the group is placed, group(..).held_by(..), and not in the group",
       )
     }
   }
-  out
 }
 
 ///|
@@ -108,12 +107,10 @@ fn[E, P, K] Columns::place(
   for c in of.plan.columns {
     let column = placed.column(c.name)
     if c.how is Link && changes {
-      self.gathered.unfit.push(
-        (
-          "C60",
-          "\{self.of}.\{name}",
-          "\{of.plan.name}.\{c.name} is a reference, and a reference never changes: place the group with group(..), or take the reference out of it",
-        ),
+      self.gathered.wrong(
+        ReferenceThatChanges,
+        "\{self.of}.\{name}",
+        "\{of.plan.name}.\{c.name} is a reference, and a reference never changes: place the group with group(..), or take the reference out of it",
       )
     }
     self.columns.push({
@@ -180,12 +177,10 @@ pub fn[I, U, P] Asks::group(
   }
   for c in of.plan.columns {
     if c.ty.innermost() is (Id(_) | Points(_, _)) {
-      self.gathered.unfit.push(
-        (
-          "C60",
-          "\{self.of}.\{name}",
-          "\{of.plan.name}.\{c.name} names a row, and a payload says whose that row has to be: take it out of the group and ask for it with arg_id(..) or arg_row(..)",
-        ),
+      self.gathered.wrong(
+        RowNamedByGroup,
+        "\{self.of}.\{name}",
+        "\{of.plan.name}.\{c.name} names a row, and a payload says whose that row has to be: take it out of the group and ask for it with arg_id(..) or arg_row(..)",
       )
     }
     takes.push({
@@ -211,12 +206,10 @@ fn[E, P, K] Placed::owned(
 ) -> Placed[E, P, K] {
   let personal = self.group.columns.filter(c => c.ty.personal())
   if personal is [] {
-    self.gathered.unfit.push(
-      (
-        "C18",
-        "\{self.of}.\{self.name}",
-        "is said to be somebody's, and nothing in \{self.group.name} is personal",
-      ),
+    self.gathered.wrong(
+      NothingPersonalInGroup,
+      "\{self.of}.\{self.name}",
+      "is said to be somebody's, and nothing in \{self.group.name} is personal",
     )
   }
   personal.each(c => (self.own)(self.column(c.name), owner))
@@ -280,6 +273,7 @@ pub fn[E, P, K] Placed::cols(self : Placed[E, P, K]) -> Array[Col[E]] {
 
 ///|
 /// All of a group, as it is in one row or was given in a payload.
+#warnings("-unused_field")
 pub struct Whole[H, V, P] {
   /// The group it is a copy of.
   priv group : String
@@ -372,6 +366,7 @@ pub fn[E, P, K] Row::whole(
 
 ///|
 /// A column that is not copied with the rest of its group.
+#warnings("-unused_field")
 pub struct Except[P] {
   priv column : String
   priv why : String

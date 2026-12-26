@@ -123,6 +123,7 @@ test "rows he sees by the policies that are named" {
 }
 
 ///|
+#warnings("-unused_field")
 priv struct Wanted {
   boss : Field[Wanted, Id[Kiosk]?, Given]
   some : Field[Wanted, Array[Id[Kiosk]], Given]

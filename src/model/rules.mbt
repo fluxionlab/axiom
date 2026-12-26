@@ -319,7 +319,7 @@ fn[H, V, E] @plan.LimitsPlan::found(
     }
     unfit.push(
       (
-        "C2",
+        @plan.MistakeKind::FoundByNoKey,
         "a \{self.entity} is looked for by (\{columns.join(", ")})\{during}, which is not one of its keys",
       ),
     )
@@ -330,6 +330,7 @@ fn[H, V, E] @plan.LimitsPlan::found(
 ///|
 /// What an answer of another system, or a moment that has come, brings with it: `E` is the row it is
 /// about and `P` what it tells.
+#warnings("-unused_field")
 pub struct Answer[E, P] {
   priv unit : Unit
 }
@@ -547,7 +548,7 @@ pub fn[H, V, A, K : Groups] each(
 priv struct Gathered {
   codes : @code.Codes
   used : Array[(String, @plan.EntityPlan)]
-  unfit : Array[(String, String, String)]
+  unfit : Array[@plan.Mistake]
   /// The entities that are declared here, and whose pens wrote.
   owns : Array[(String, Mark)]
   signed : Array[(String, String, Mark)]
@@ -561,8 +562,19 @@ fn Gathered::new() -> Gathered {
 ///|
 fn Gathered::add(self : Gathered, at : String, bag : Bag) -> Unit {
   self.used.append(bag.used.map(e => (at, e)))
-  self.unfit.append(bag.unfit.map(u => (u.0, at, u.1)))
+  bag.unfit.each(u => self.wrong(u.0, at, u.1))
   self.signed.append(bag.signed.map(x => (at, x.0, x.1)))
+}
+
+///|
+/// What is wrong already, and where.
+fn Gathered::wrong(
+  self : Gathered,
+  kind : @plan.MistakeKind,
+  at : String,
+  what : String,
+) -> Unit {
+  self.unfit.push({ kind, at, what, })
 }
 
 ///|

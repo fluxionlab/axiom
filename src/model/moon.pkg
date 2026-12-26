@@ -1,8 +1,10 @@
 // The words an application declares itself with. Pure declarations, free of FFI: native, js and
 // wasm-gc.
 //
-// Most type parameters here only mark what may be done with a value, and most fields are read by
-// other packages through a capability, so the warnings about them say nothing.
+// Most type parameters here only mark what may be done with a value, so the warnings about them say
+// nothing. A field nobody reads is warned of: what is wrong with a declaration is carried from field to
+// field until it stands in a plan, and one that is dropped on the way would be told to nobody. Where a
+// field is a mark, or is not read on purpose, its struct says so.
 import {
   "fluxionlab/axiom/internal/calendar",
   "fluxionlab/axiom/internal/code",
@@ -19,4 +21,4 @@ import {
   "moonbitlang/core/double",
 } for "wbtest"
 
-warnings = "-unused_type_variable-unused_field-unused_value-unused_constructor-struct_never_constructed-unused_trait_bound"
+warnings = "-unused_type_variable-unused_value-unused_constructor-struct_never_constructed-unused_trait_bound"
