@@ -911,3 +911,83 @@ async fn found_of(t : @trial.Trial, text : String) -> Array[String] {
   }
   out
 }
+
+///|
+struct NameTag {
+  by : @m.Field[NameTag, @m.Id[Hiker], @m.Link]
+  name : @m.Field[NameTag, @m.Personal[String], @m.Mutable]
+}
+
+///|
+/// No two have the same name on them.
+let name_tag : @m.Entity[NameTag] = @m.entity(
+  @m.name("NameTag"),
+  c => {
+    let by = c.refers("by_id", hiker.name)
+    { by, name: c.held_by(c.mutable("name", a_name), by), }
+  },
+  keys=b => [@m.key([b.name.col()], or_refuse=not_signed)],
+)
+
+///|
+struct TiesTag {
+  by : @m.Field[TiesTag, @m.Id[Hiker], @m.Told]
+  name : @m.Field[TiesTag, @m.Personal[String], @m.Told]
+}
+
+///|
+let ties_tag : @m.Interaction[TiesTag, Unit, @m.System] = @m.interaction(
+  "TiesTag",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    by: i.arg_id("by_id", hiker.name, @m.anyones()),
+    name: i.arg("name", a_name),
+  },
+  does=(i, _) => {
+    [
+      @m.at(hiker, e => @m.by_id(e[i.by]), (_, e) => {
+        @m.always(
+          @m.apply(
+            @m.born(name_tag, _ => {
+              [name_tag.f.by.from(e[i.by]), name_tag.f.name.from(e[i.name])]
+            }),
+          ),
+        )
+      }),
+    ]
+  },
+)
+
+///|
+async test "a name that is not kept is in nobody's way, though it is the only one of its kind" {
+  let modules = [
+    @m.module_(
+      "tags",
+      [hiker.part(), name_tag.part(), ties_tag.part(), goes_home.part()],
+      wires=_ => (),
+    ),
+  ]
+  on_new("tags_after", modules, async fn(t) {
+    let comes = () => t.seed(hiker, [@trial.holds(hiker.f.presence, Here)])
+    let (ann, bob) = (comes(), comes())
+    let by = t.door().system("the desk")
+    let cells = [goes_home.f.who.to(ann)]
+    ignore(t.app().dispatch(goes_home, by~, cells))
+    let tie = async fn(who : @m.Id[Hiker], name : String) {
+      let cells = [
+        ties_tag.f.by.to(who),
+        ties_tag.f.name.to(@m.Personal::of(name)),
+      ]
+      code(() => ignore(t.app().dispatch(ties_tag, by~, cells)))
+    }
+    assert_eq(tie(bob, "BOB"), "done")
+    assert_eq(tie(bob, "BOB"), "not_signed")
+    assert_eq(tie(ann, "BOB"), "done")
+    assert_eq(tie(ann, "ANN"), "done")
+    assert_eq(tie(ann, "ANN"), "done")
+    let names = t.rows(name_tag).map(r => left_of(r[name_tag.f.name]))
+    names.sort()
+    assert_eq(names, ["BOB", "gone", "gone", "gone"])
+  })
+}
