@@ -426,12 +426,10 @@ pub fn module_(
   wires(w)
   for one in w.asked {
     if !parts.iter().any(p => p.plan is Interaction(i) && i.name == one.0) {
-      w.gathered.unfit.push(
-        (
-          "C1",
-          one.0,
-          "rules are given to it here, and it is no part of this module",
-        ),
+      w.gathered.wrong(
+        GivenElsewhere,
+        one.0,
+        "module \{name} gives it rules, and it is no part of that module: they would never be done. Give them with when_asked in the module that holds it",
       )
     }
   }

@@ -116,7 +116,6 @@ pub(all) enum PartPlan {
 }
 
 ///|
-#derive(Debug)
 pub(all) struct ModulePlan {
   name : String
   parts : Array[PartPlan]
@@ -128,8 +127,9 @@ pub(all) struct ModulePlan {
   /// Every entity as an author had it in hand where he used it, with what he used it for: each has to
   /// be the one that is declared.
   used : Array[(String, EntityPlan)]
-  /// What could not be told in a plan because it is wrong already: the check, where, and what.
-  unfit : Array[(String, String, String)]
+  /// What could not be told in a plan because it is wrong already. Read it with `mistakes`: the records in
+  /// it have theirs.
+  unfit : Array[Mistake]
 }
 
 ///|

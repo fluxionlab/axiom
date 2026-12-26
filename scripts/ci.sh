@@ -85,6 +85,18 @@ if grep -nE '@json\.parse|Json::stringify|\.stringify\(' src/{app,model,trial}/*
   echo "error: read and write JSON with @text.parse_json and @text.json_text" >&2
   exit 1
 fi
+# Every kind of mistake a declaration can bring with it has an example, which a test sees to. That is one for
+# every place that writes a mistake down only where no two places share a kind.
+KINDS="$(awk '/^pub\(all\) enum MistakeKind \{/ { on = 1; next } /^}/ { on = 0 } on { print $1 }' \
+  src/internal/plan/pkg.generated.mbti)"
+[[ -n "$KINDS" ]] || { echo "error: no MistakeKind in src/internal/plan/pkg.generated.mbti" >&2; exit 1; }
+for kind in $KINDS; do
+  places="$(find src/model -name '*.mbt' ! -name '*test.mbt' -exec grep -hvE '^ *//' {} + | grep -cw "$kind" || true)"
+  if [[ "$places" -ne 1 ]]; then
+    echo "error: MistakeKind $kind is written in $places places of src/model: give each place a kind of its own" >&2
+    exit 1
+  fi
+done
 # trial puts rows there without a dispatch, and internal/trial can leave a lock out: only tests
 # import either.
 if find src -name moon.pkg -exec awk '

@@ -1,3 +1,6 @@
 // What the declarations of an application say, with the types of the application taken off. The
 // checks, the listing, the evaluator and the printers of SQL read this and nothing else.
 // Free of FFI: native, js and wasm-gc.
+import {
+  "moonbitlang/core/quickcheck",
+}

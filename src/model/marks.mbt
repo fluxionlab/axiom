@@ -3,48 +3,56 @@
 
 ///|
 /// `col`: given at birth, never changed.
+#warnings("-unused_field")
 pub struct Fixed {
   priv unit : Unit
 }
 
 ///|
 /// `refers`: points at a row of another entity. Given at birth, never changed, so it can be walked.
+#warnings("-unused_field")
 pub struct Link {
   priv unit : Unit
 }
 
 ///|
 /// `mutable`: given at birth, changed by rules.
+#warnings("-unused_field")
 pub struct Mutable {
   priv unit : Unit
 }
 
 ///|
 /// `kept`: born with the value its declaration says, changed by rules.
+#warnings("-unused_field")
 pub struct Kept {
   priv unit : Unit
 }
 
 ///|
 /// `state`: born in one of the states named for it, then moved along the graph of states by rules.
+#warnings("-unused_field")
 pub struct Staged {
   priv unit : Unit
 }
 
 ///|
 /// `caller`, `sequence`: written by the kernel at birth. No one gives it, no one changes it.
+#warnings("-unused_field")
 pub struct Stamped {
   priv unit : Unit
 }
 
 ///|
 /// Computed by the kernel from other rows.
+#warnings("-unused_field")
 pub struct Derived {
   priv unit : Unit
 }
 
 ///|
 /// Reached along references none of which can change. `L` is the mark of the last column.
+#warnings("-unused_field")
 pub struct Walked[L] {
   priv unit : Unit
 }
@@ -52,6 +60,7 @@ pub struct Walked[L] {
 ///|
 /// Reached along a reference that can change: it tells what the reference points at now. Only a
 /// read may ask it, for a rule would have to lock a row that is no longer the one.
+#warnings("-unused_field")
 pub struct WalkedNow {
   priv unit : Unit
 }
@@ -59,6 +68,7 @@ pub struct WalkedNow {
 ///|
 /// A reference that may be absent, taken only where it is there. It ties a row to another or groups
 /// rows; it has no value to be read. `K` is the mark of the reference itself.
+#warnings("-unused_field")
 pub struct Present[K] {
   priv unit : Unit
 }
@@ -66,24 +76,28 @@ pub struct Present[K] {
 ///|
 /// A reference written once: absent at birth, never changed after it is filled in. Only
 /// `shared_with` takes it.
+#warnings("-unused_field")
 pub struct Once {
   priv unit : Unit
 }
 
 ///|
 /// An item of a payload or of a record.
+#warnings("-unused_field")
 pub struct Told {
   priv unit : Unit
 }
 
 ///|
 /// The id of a row named by a payload, with the answer where there is none: from it one can walk on.
+#warnings("-unused_field")
 pub struct Found {
   priv unit : Unit
 }
 
 ///|
 /// The id of a row named by a payload, with the way it was found to belong to the caller.
+#warnings("-unused_field")
 pub struct Way[P] {
   priv options : Array[P]
 }

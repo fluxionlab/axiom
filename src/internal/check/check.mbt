@@ -25,8 +25,6 @@ pub struct World {
   /// Every condition there is. Whatever is told of conditions goes through this, so that a new place to
   /// write one in is looked at by all of it.
   priv places : Array[Place]
-  /// What was wrong already when it was declared: the check, where, and what.
-  priv unfit : Array[(String, String, String)]
   /// The same all in one, as whoever runs it would have it, only that nothing of it is made sure of yet.
   priv program : @plan.Program
   priv caused : Array[Caused]
@@ -104,7 +102,6 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
     kinds,
     items,
     places,
-    unfit: modules.map(m => m.unfit).flatten(),
     program,
     caused: caused(program),
   }
@@ -128,7 +125,7 @@ pub struct Rule {
 
 ///|
 /// The checks of what is said of entities, of callers and of what an interaction takes.
-pub let said_rules : Array[Rule] = [..declared, ..calling, ..named, ..unfit]
+pub let said_rules : Array[Rule] = [..declared, ..calling, ..named]
 
 ///|
 /// The checks of what is done: by rules, processes and timers, and to whom.
@@ -137,14 +134,6 @@ pub let done_rules : Array[Rule] = [..silent]
 ///|
 /// Every check there is.
 pub let rules : Array[Rule] = [..said_rules, ..done_rules]
-
-///|
-/// Mistakes that are seen while something is declared, for no plan can hold them.
-let unfit : Array[Rule] = ["C2", "C3", "C30"].map(code => {
-  id: "\{code}.unfit",
-  code,
-  run: w => w.unfit.filter(u => u.0 == code).map(u => (u.1, u.2)),
-})
 
 ///|
 /// What is wrong, each thing once however many checks tell of it.
@@ -176,20 +165,57 @@ pub fn only_told_by_one(modules : Array[@plan.ModulePlan]) -> Array[String] {
 }
 
 ///|
-/// What each check tells, by its id.
+/// What each check tells, by its id, and what was wrong already where it was declared, by the id of its
+/// kind. The latter goes by no list: whatever was written down is told.
 fn found_by_rule(
   modules : Array[@plan.ModulePlan],
 ) -> Array[(String, Array[Finding])] {
   let world = World::new(modules)
-  rules.map(rule => {
-    (
-      rule.id,
-      // A name may break the line where it is not checked yet.
-      (rule.run)(world).map(found => {
-        check: rule.code,
-        at: @text.one_line(found.0),
-        what: @text.one_line(found.1),
-      }),
-    )
+  // A name may break the line where it is not checked yet.
+  let finding = (check : String, at : String, what : String) => Finding::{
+    check,
+    at: @text.one_line(at),
+    what: @text.one_line(what),
+  }
+  let out = rules.map(rule => {
+    (rule.id, (rule.run)(world).map(f => finding(rule.code, f.0, f.1)))
   })
+  let mistakes : Map[String, Array[Finding]] = Map([])
+  for m in world.mistakes(modules) {
+    let told = finding(m.kind.code(), m.at, m.what)
+    match mistakes.get(m.kind.id()) {
+      Some(all) => all.push(told)
+      None => mistakes[m.kind.id()] = [told]
+    }
+  }
+  [..out, ..mistakes.to_array()]
+}
+
+///|
+/// All that was wrong already where it was declared: what the modules bring with them, and the records a
+/// claim is of, for a claim is part of no module.
+fn World::mistakes(
+  self : World,
+  modules : Array[@plan.ModulePlan],
+) -> Array[@plan.Mistake] {
+  let out = modules.map(m => m.mistakes()).flatten()
+  let claims = self.claims()
+  let see = (x : @plan.Ast) => {
+    x.walk(part => {
+      if part is Claim(name, ty) && !claims.contains((name, ty)) {
+        claims.push((name, ty))
+      }
+    })
+  }
+  for policy in self.program.policies {
+    see(policy.where_)
+    for who in policy.who.needed() {
+      who.terms().each(t => see(t.cond))
+    }
+  }
+  self.program.expressions(see)
+  for c in claims {
+    c.1.mistakes("claim \{c.0}", out)
+  }
+  out
 }

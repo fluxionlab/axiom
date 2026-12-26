@@ -126,28 +126,16 @@ pub fn[I, U, R] Asks::arg_row(
   on_its_own? : String,
   seen~ : Bool = false,
 ) -> Field[I, Id[R], Found] {
-  let no = (what : String) => {
-    self.gathered.unfit.push(("C30", "\{self.of}.\{name}", what))
-  }
+  let at = "\{self.of}.\{name}"
   let plan : @plan.WhosePlan = match whose {
-    None => {
-      if missing is None {
-        no(
-          "is read through, and nobody says what to answer when that \{to.raw} is not there: missing=..",
-        )
-      }
-      { to: to.raw, by: Anyones, also: [], on_its_own, }
-    }
+    None => { to: to.raw, by: Anyones, also: [], on_its_own, }
     Some(whose) => {
       let plan = whose.plan(to)
       if missing is Some(r) && plan.looks() {
-        no(
+        self.gathered.wrong(
+          AnswerNeverGiven,
+          at,
           "missing=\{r.plan.code} is never the answer: whether the \{to.raw} is there is asked together with whose it is, and both are answered not_found. Leave missing= out; it is for anyones()",
-        )
-      }
-      if missing is None && !plan.looks() {
-        no(
-          "is read through, and nobody says what to answer when that \{to.raw} is not there: missing=..",
         )
       }
       if on_its_own is Some(_) {
@@ -156,6 +144,13 @@ pub fn[I, U, R] Asks::arg_row(
         plan
       }
     }
+  }
+  if missing is None && !plan.looks() {
+    self.gathered.wrong(
+      NoAnswerWhereNone,
+      at,
+      "is read through, and nobody says what to answer when that \{to.raw} is not there: missing=..",
+    )
   }
   self.add(
     name,
@@ -234,12 +229,10 @@ pub fn[I, U, E] Asks::protects(
     let by = by(entity.f).map(c => c.name)
     let place = entity.limits.key_of(by, while_.map(w => w(entity.f).plan()))
     if place < 0 {
-      self.gathered.unfit.push(
-        (
-          "C2",
-          self.of,
-          "it reads a \{entity.plan.name} by (\{by.join(", ")}), which is not one of its keys",
-        ),
+      self.gathered.wrong(
+        ReadByNoKey,
+        self.of,
+        "it reads a \{entity.plan.name} by (\{by.join(", ")}), which is not one of its keys",
       )
     }
     place
@@ -375,7 +368,7 @@ pub fn[L, U] record(
   items : (Asks[L, U]) -> L,
   checks~ : (L) -> Array[Check[L]] = _ => [],
 ) -> Record[L] {
-  let a : Asks[L, U] = Asks::new("record")
+  let a : Asks[L, U] = Asks::new(@plan.RECORD)
   let f = items(a)
   {
     f,

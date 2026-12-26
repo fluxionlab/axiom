@@ -15,6 +15,7 @@ pub fn[E] name(raw : String) -> Name[E] {
 ///
 /// It holds where the column is and nothing that the entity says of it later: whose it is, what it
 /// is computed from. Those are looked up when the application is opened.
+#warnings("-unused_field")
 pub struct Field[E, T, K] {
   /// The entity the walk begins at.
   priv of : String
