@@ -590,7 +590,7 @@ fn Bank::worker(
     {
       process: "SendPayout",
       send: it => {
-        self.sent.push("\{it.attempt} \{it.content.stringify()}")
+        self.sent.push("\{it.attempt} \{@text.json_text(it.content)}")
         self.keys.push(it.key)
         if self.replies.is_empty() {
           raise Away
