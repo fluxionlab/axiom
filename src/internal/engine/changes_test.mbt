@@ -21,6 +21,14 @@ let crates : @plan.Program = {
       ),
     )
   }
+  let if_there = (ask : String) => {
+    @plan.HostPlan::At(
+      ById(
+        cell(Event, ask, "crate", Id("Crate")),
+        missing=Some(Skip(Some("it is gone"))),
+      ),
+    )
+  }
   let does = (
     name : String,
     entity : String,
@@ -38,12 +46,18 @@ let crates : @plan.Program = {
     ..step,
     line: Some({ place, by: [], }),
   }
-  // Two that turn it the same way, of which only one is done, and another that goes by what they have done:
+  // Two that turn it the same way, of which only one is done, and others that go by what they have done:
   // the one that is done has its turn among those in line.
-  let turns = (name : String) => {
-    let to = (n : Int64, from : String, to : String) => @plan.ArmPlan::{
-      if_: when("turn", n),
-      then: Apply([
+  let turns = (
+    name : String,
+    place : Int32,
+    n : Int64,
+    from : String,
+    to : String,
+  ) => {
+    in_line(
+      place,
+      does(name, "Crate", its("Stir"), when("turn", n), [
         Moves(
           column="state",
           from=[from],
@@ -51,15 +65,7 @@ let crates : @plan.Program = {
           or_refuse=Some(refusal("stands")),
         ),
       ]),
-    }
-    in_line(4, {
-      ..step(name, "Crate", its("Stir"), []),
-      arms: [
-        to(1L, "Open", "Shut"),
-        to(2L, "Shut", "Open"),
-        { if_: Otherwise, then: Skip(Some("not told to")), },
-      ],
-    })
+    )
   }
   let parts = (where_ : @plan.Ast) => {
     @plan.HostPlan::Each({
@@ -228,16 +234,17 @@ let crates : @plan.Program = {
               Set(put("note", number(9L))),
             ]),
           ),
-          // The same cell, and the same value: neither has to come first.
+          // The same cell, and the same value: whoever comes second finds it done.
           in_line(
             2,
             does("two", "Crate", its("Stir"), when("two", 1L), [
               Set(put("note", number(9L))),
             ]),
           ),
-          turns("turns"),
-          turns("turns too"),
-          in_line(5, {
+          turns("turns", 4, 1L, "Open", "Shut"),
+          turns("turns too", 4, 1L, "Open", "Shut"),
+          turns("turns back", 5, 2L, "Shut", "Open"),
+          in_line(6, {
             ..step("sees", "Crate", its("Stir"), []),
             arms: [
               {
@@ -260,26 +267,39 @@ let crates : @plan.Program = {
             Set(put("word", said("word", Opt(private_words)))),
             Set(put("pin", said("pin", Opt(hidden_pin)))),
           ]),
-          does("puts", "Crate", its("Stir"), when("part", 1L), [
-            born_part(the_crate, said("n", Int), said("at", Int), "Quixotic"),
-          ]),
-          does("grows", "Part", parts(yes), when("all", 1L), [
-            Set(put("n", plus(cell(Host, "Part", "n", Int), number(1L)))),
-          ]),
-          does(
-            "sheds",
-            "Part",
-            parts(Apply(Less, [of_line, said("n", Int)])),
-            when("all", 2L),
-            [Remove],
+          in_line(
+            7,
+            does("grows", "Part", parts(yes), when("all", 1L), [
+              Set(put("n", plus(cell(Host, "Part", "n", Int), number(1L)))),
+            ]),
+          ),
+          in_line(
+            8,
+            does(
+              "sheds",
+              "Part",
+              parts(Apply(Less, [of_line, said("n", Int)])),
+              when("all", 2L),
+              [Remove],
+            ),
           ),
           // Some it takes away with the other, and some alone.
-          does(
-            "culls",
-            "Part",
-            parts(Apply(Less, [number(1L), of_line])),
-            when("all", 2L),
-            [Remove],
+          in_line(
+            8,
+            does(
+              "culls",
+              "Part",
+              parts(Apply(Less, [number(1L), of_line])),
+              when("all", 2L),
+              [Remove],
+            ),
+          ),
+          // The new one is none of those that were there.
+          in_line(
+            9,
+            does("puts", "Crate", its("Stir"), when("part", 1L), [
+              born_part(the_crate, said("n", Int), said("at", Int), "Quixotic"),
+            ]),
           ),
           in_line(
             3,
@@ -290,8 +310,8 @@ let crates : @plan.Program = {
         ],
       ),
       ask("Clear", [item("crate", Id("Crate"))], [
-        step("clears", "Crate", its("Clear"), [Remove]),
-        step("clears too", "Crate", its("Clear"), [Remove]),
+        step("clears", "Crate", if_there("Clear"), [Remove]),
+        step("clears too", "Crate", if_there("Clear"), [Remove]),
       ]),
       ask("Leave", [], [
         step(
@@ -572,7 +592,11 @@ fn done_by(
   let out = match (name, entity, column) {
     // Two do the very same, and only one of them is done.
     ("Stir", "User", "shut") | ("Stir", "Crate", "state") =>
-      ["turns", "turns too"]
+      if told("turn") == 2L {
+        ["turns back"]
+      } else {
+        ["turns", "turns too"]
+      }
     ("Clear", _, _) => ["clears", "clears too"]
     ("Leave", "User", "standing") => ["leaves"]
     // What was his went because he did.
@@ -597,15 +621,16 @@ fn done_by(
     ("Found" | "Stir" | "Do", "Part", "says") if after.contains(row) =>
       ["erase"]
     ("Found", _, _) => ["first"]
-    // Both at once where nobody comes after them. One after the other, the second finds it done.
+    // One comes after the other, and finds it done.
     (_, "Crate", "note") => {
       let first = if before[row]["note"] == Int(9L) {
         []
       } else {
         ["one", "two"].filter(rule => told(rule) == 1L)
       }
+      let first = first.iter().take(1).collect()
       if told("later") == 1L {
-        [..first.iter().take(1), "later"]
+        [..first, "later"]
       } else {
         first
       }

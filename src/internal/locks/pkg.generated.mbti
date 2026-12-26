@@ -71,12 +71,9 @@ pub struct Tree {
 }
 pub fn Tree::apart_from_event(Self, Int32, Int32) -> Bool
 pub fn Tree::before(Self, Int32, Int32) -> Bool
-pub fn Tree::drift(Self, Int32, String, Array[String]) -> Array[String]
 pub fn Tree::exclusive(Self, Int32, Int32) -> Bool
 pub fn Tree::hosts_apart(Self, Int32, Int32) -> Bool
 pub fn Tree::is_sure(Self, Int32) -> Bool
-pub fn Tree::later_than(Self, Int32, Int32) -> Bool
-pub fn Tree::may_precede(Self, Int32, Int32, Int32, Int32, Bool) -> Bool
 pub fn Tree::of(@plan.Program, @plan.RootKey) -> Self
 pub fn Tree::repeats(Self, Int32) -> Bool
 pub fn Tree::siblings(Self, Int32, Int32) -> Bool

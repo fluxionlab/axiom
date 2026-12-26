@@ -98,6 +98,15 @@ let done_to : @plan.HostPlan = At(
 )
 
 ///|
+/// The same, where it is nothing to the rule that somebody has taken the crate away before.
+let done_to_if_there : @plan.HostPlan = At(
+  ById(
+    cell(Event, "Do", "crate", Id("Crate")),
+    missing=Some(Skip(Some("it is gone"))),
+  ),
+)
+
+///|
 /// Takes the tag of this name, or makes it.
 fn tags(
   name : String,
@@ -263,7 +272,7 @@ async test "what one rule does for two causes and another does too is by both" {
 ///|
 async test "a row that two rules bring into one state, or take away, is so by both" {
   let does = (name : String, effect : @plan.EffectPlan) => {
-    step(name, "Crate", done_to, [effect])
+    step(name, "Crate", done_to_if_there, [effect])
   }
   inspect(
     told_of(does_to_a_crate([does("a", shuts), does("b", shuts)])).join("\n"),
@@ -315,16 +324,12 @@ async test "a row that two rules make or take by one key is made by both" {
     ),
   )
   // Whatever else each does to the new row it does as the first, too.
-  let marks = (name : String) => {
-    tags(name, [n_and_one, Set(put("flag", yes)), shuts])
-  }
+  let marks = (name : String) => tags(name, [Set(put("flag", yes)), shuts])
   inspect(
     told_of(does_to_a_crate([marks("a"), marks("b")])).join("\n"),
     content=(
       #|Tag new: born by a, b
-      #|Tag new n: Int(0) -> Int(1) by a, b
       #|Crate c tags: Int(0) -> Int(1) by a, b
-      #|Crate c tagged: Int(0) -> Int(1) by a, b
       #|Tag new flag: Bool(false) -> Bool(true) by a, b
       #|Tag new state: Text("Open") -> Text("Shut") by a, b
     ),

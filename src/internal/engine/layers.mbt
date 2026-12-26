@@ -15,9 +15,8 @@ priv enum Op {
 /// One rule to be done for one thing that has happened; of a set, for one row of it.
 priv struct Call {
   step : @plan.StepPlan
+  /// Which of the rules it causes this is: by that the plan knows it.
   place : Int32
-  list : Int32
-  nth : Int32
   event : Happened
   row : String?
   /// Its place among the rows of the set, where an order was chosen.
@@ -29,50 +28,16 @@ priv struct Call {
 ///|
 /// What came of it.
 priv struct Ran {
+  call : Call
   work : Work
   turn : Turn
   ops : Array[Op]
+  /// Who is to be on record for what: what it has done by itself, where nothing says that it comes after
+  /// others who do the same.
+  origins : Map[@plan.RowKey, @land.Origins]
   /// Which row it was about.
   host : @plan.RowKey?
   err : @run.Stop?
-  /// The numbers it has drawn.
-  drawn : Array[Int32]
-  /// Other rules that would have done the very same, and were left out for it.
-  also : Array[@land.Origin]
-}
-
-///|
-/// What has gone wrong in a layer. All that is wrong is gathered before anything is told, as one thing may
-/// happen to many rows, and they stand in the order of their ids or in none: told is what is declared
-/// first, by what has caused the rule, the rule, and the arm of it.
-priv struct Wrong {
-  mut first : ((Int32, Int32, Int32, String), @run.Stop)?
-}
-
-///|
-fn Wrong::add(
-  self : Wrong,
-  event : Happened,
-  place : Int32,
-  arm : Int32,
-  error : @run.Stop,
-) -> Unit {
-  let code = match error {
-    Refused(plan, ..) => plan.code
-    // Nobody is to be told that he is refused where the application is at fault.
-    _ => ""
-  }
-  let at = (event.node, place, arm, code)
-  if !(self.first is Some((before, _)) && before <= at) {
-    self.first = Some((at, error))
-  }
-}
-
-///|
-fn Wrong::tell(self : Wrong) -> Unit raise @run.Stop {
-  if self.first is Some((_, error)) {
-    raise error
-  }
 }
 
 ///|
@@ -83,6 +48,7 @@ fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
     store: { ..self.store, now, },
     queue: [],
     entered: [],
+    reached: self.reached.map((_, ways) => ways.copy()),
     made: self.made.copy(),
     come_upon: [],
     origins: Map([]),
@@ -94,7 +60,6 @@ fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
       turns: self.ledger.turns,
       clock: self.ledger.clock,
       other_way: self.ledger.other_way,
-      layered: true,
     },
   }
 }
@@ -110,6 +75,19 @@ fn Work::same_moment(self : Work, other : Work) -> Unit {
 ///|
 /// All that follows from where it starts.
 async fn Work::layers(self : Work) -> Unit {
+  try self.each_layer() catch {
+    @run.Stop::Broken(_) as error => {
+      self.nothing_points_at_removed()
+      raise error
+    }
+    error => raise error
+  } noraise {
+    _ => self.nothing_points_at_removed()
+  }
+}
+
+///|
+async fn Work::each_layer(self : Work) -> Unit {
   let first = []
   let rest = []
   for one in self.queue {
@@ -123,20 +101,15 @@ async fn Work::layers(self : Work) -> Unit {
   self.queue.append(rest)
   // What the decision has handed over is of this layer too: the rules read what it has read.
   self.layer(first, Map([]), 0, self.store.now.keys().collect())
-  let mut deep = 1
   while self.queue is [_, ..] {
-    guard deep < 100 else {
+    guard self.layer < 100 else {
       raise @run.Stop::Broken("one rule causes another without end")
     }
     let events = self.queue.copy()
     self.queue.clear()
     self.layer(events, self.store.now.copy(), self.entered.length(), [])
-    deep += 1
   }
-  if self.dry is None && !self.once_more() {
-    self.no_ties()
-  }
-  self.run.engine.notes.val.push("layers \{deep}")
+  self.run.engine.note("layers \{self.layer}")
 }
 
 ///|
@@ -150,25 +123,16 @@ async fn Work::layer(
   touched : Array[@plan.RowKey],
 ) -> Unit {
   let ledger = self.ledger
+  self.layer += 1
   let was = self.fork(start)
   let calls : Array[Call] = []
-  let wrong : Wrong = { first: None, }
   for event in events {
-    calls.append(self.calls_of(event, was, wrong))
-  }
-  wrong.tell()
-  self.same_moment(was)
-  for one in was.swept {
-    self.swept.push(one)
+    calls.append(self.calls_of(event, was))
   }
   if ledger.other_way {
     calls.rev_in_place()
   }
-  let ran = []
-  for call in calls {
-    ran.push(self.try_call(call, start.copy()))
-  }
-  let order = self.in_order(calls, ran, start)
+  let order = self.in_order(was, calls, start, start.is_empty())
   // From here on it is known what each has done.
   for one in order {
     ledger.clock = if one.work.ledger.clock > ledger.clock {
@@ -192,6 +156,7 @@ async fn Work::layer(
     self.take_over(one, touched)
   }
   self.together(order, start)
+  self.settle_entered(entered, start)
   for i, h in self.queue {
     if h.row is Some(row) && self.store.now.get(row) is Some(Some(_)) {
       self.queue[i] = { ..h, cells: self.cells_now(row), }
@@ -214,56 +179,69 @@ async fn Work::layer(
 }
 
 ///|
-/// Every rule this causes, and of a set for every row that is in it when the layer begins.
-async fn Work::calls_of(
+/// What the row was when the layer began; none where it was not there.
+async fn Work::at_start(
   self : Work,
-  event : Happened,
-  was : Work,
-  wrong : Wrong,
-) -> Array[Call] {
-  let rules = self.rules_of(event)
-  guard rules is [_, ..] else { return [] }
-  let stand = event.stand(was)
-  was.hold_for(event.node, stand)
-  let out = []
-  for i, rule in rules {
-    let (list, nth, step) = rule
-    let call = Call::{
-      step,
-      place: i,
-      list,
-      nth,
-      event,
-      row: None,
-      rank: None,
-      line: was.line_of(step, stand),
+  key : @plan.RowKey,
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> @plan.Stored? {
+  match start.get(key) {
+    Some(found) => found
+    None if self.made.contains(key) => None
+    None => self.ask(() => self.store.before(key))
+  }
+}
+
+///|
+/// Only what a row has come to when the layer ends has happened. Where it has gone through a state on
+/// the way, or is back where it was, nothing comes of that, and it is not asked what that state asks.
+async fn Work::settle_entered(
+  self : Work,
+  entered : Int32,
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Unit {
+  let truly = async fn(key : @plan.RowKey, column : String, state : String) {
+    guard self.ask(() => self.store.get(key)) is Some(row) &&
+      row.cells.get(column) == Some(Text(state)) else {
+      return false
     }
-    guard step.host is Each(each) else {
-      out.push(call)
-      continue
-    }
-    let none = was.eyes(event=stand.event, was?=stand.was)
-    let ordered = each.order is By(_)
-    let ids = was.set_of(step, each, none) catch {
-      @run.Stop::Refused(plan, at~, about~) => {
-        wrong.add(event, i, -1, Refused(plan, at~, about~))
-        return out
-      }
-      error => raise error
-    }
-    for n, id in ids {
-      out.push({
-        ..call,
-        row: Some(id),
-        rank: if ordered {
-          Some(n)
-        } else {
-          None
-        },
-      })
+    match self.at_start(key, start) {
+      Some(was) => was.cells.get(column) != Some(Text(state))
+      None => true
     }
   }
-  out
+  // Where a row has been there twice, the last time is the one that counts.
+  let last : Map[(@plan.RowKey, String, String), Int32] = Map([])
+  let new = self.entered[entered:].to_owned()
+  for i, one in new {
+    last[(one.row, one.column, one.state)] = i
+  }
+  self.entered.truncate(entered)
+  for i, one in new {
+    if last.get((one.row, one.column, one.state)) == Some(i) &&
+      truly(one.row, one.column, one.state) {
+      self.entered.push(one)
+    }
+  }
+  let caused = self.queue.copy()
+  self.queue.clear()
+  last.clear()
+  for i, one in caused {
+    if (one.kind, one.row) is (Enters(column, state), Some(key)) {
+      last[(key, column, state)] = i
+    }
+  }
+  for i, one in caused {
+    let stays = match (one.kind, one.row) {
+      (Enters(column, state), Some(key)) =>
+        last.get((key, column, state)) == Some(i) && truly(key, column, state)
+      (Birth, Some(key)) => self.ask(() => self.store.get(key)) is Some(_)
+      _ => true
+    }
+    if stays {
+      self.queue.push(one)
+    }
+  }
 }
 
 ///|
@@ -282,559 +260,58 @@ async fn Work::line_of(
 }
 
 ///|
-/// Less than nought where the first goes first; None where nothing says so.
+/// One rule and one cause; of a set, whichever row.
+fn Call::same(self : Call, other : Call) -> Bool {
+  physical_equal(self.step, other.step) &&
+  physical_equal(self.event, other.event)
+}
+
+///|
+/// Less than nought where the first goes first; None where nothing says so. First comes the place, then what
+/// each goes by, and where that is the same, the ids of the rows that have caused them: whether two causes
+/// happen to have the same number has no say in whether an order is asked for. Two rules with one place and
+/// one cause have nothing to tell them apart.
 fn Call::first(self : Call, other : Call) -> Int32? {
-  let by_rank = physical_equal(self.step, other.step) &&
-    physical_equal(self.event, other.event) &&
-    self.rank is Some(_) &&
-    other.rank is Some(_)
-  if self.line is Some(a) && other.line is Some(b) {
-    for i, x in a {
-      guard b.get(i) is Some(y) else { return None }
-      let c = @eval.compare(x.0, y.0) catch { _ => return None }
-      if c != 0 {
-        // Within one place all go by the same.
-        return if x.1 != y.1 { None } else if x.1 { Some(c) } else { Some(-c) }
-      }
+  if self.line is Some([(a_place, _), .. a]) &&
+    other.line is Some([(b_place, _), .. b]) {
+    let by_place = @eval.compare(a_place, b_place) catch { _ => return None }
+    if by_place != 0 {
+      return Some(by_place)
     }
-  } else if !by_rank {
-    return None
+    // Two rules of one place may have been told to go by different things. That is seen from how they are
+    // written, and nothing tells who is first then, whatever the rows have.
+    guard a.length() == b.length() &&
+      a.mapi((i, x) => x.1 == b[i].1).all(yes => yes) else {
+      return None
+    }
+    if !self.same(other) {
+      // For one cause nothing tells them apart, even where they go by two columns that differ in this row.
+      guard (self.event.row, other.event.row) is (Some(x), Some(y)) && x != y else {
+        return None
+      }
+      for i, one in a {
+        let c = @eval.compare(one.0, b[i].0) catch { _ => return None }
+        if c != 0 {
+          return Some(if one.1 { c } else { -c })
+        }
+      }
+      let c = if x.entity == y.entity {
+        @eval.compare(Text(x.id), Text(y.id)) catch {
+          _ => return None
+        }
+      } else {
+        x.entity.compare(y.entity)
+      }
+      return Some(c)
+    }
   }
-  guard by_rank && self.rank is Some(a) && other.rank is Some(b) && a != b else {
+  guard self.same(other) &&
+    self.rank is Some(a) &&
+    other.rank is Some(b) &&
+    a != b else {
     return None
   }
   Some(a.compare(b))
-}
-
-///|
-/// The rows of a set, as the layer finds them, in the order that was chosen.
-async fn Work::set_of(
-  self : Work,
-  step : @plan.StepPlan,
-  each : @plan.EachPlan,
-  none : Eyes,
-) -> Array[String] {
-  let entity = step.entity
-  guard self.ask(() => {
-      @eval.value(each.of, none) is Text(id) &&
-      none.there({ entity: each.anchor, id, })
-    }) &&
-    self.ask(() => @eval.value(each.of, none)) is Text(of) else {
-    raise match each.missing {
-      Some(missing) => @run.Stop::Refused(missing, at=step.name, about=None)
-      None =>
-        self.not_there(
-          step.name,
-          each.anchor,
-          self.ask(() => @eval.value(each.of, none)),
-        )
-    }
-  }
-  self.swept.push((step.name, of))
-  let row = (id : String) => {
-    on(none, { row: Row({ entity, id, }), newborn: false, })
-  }
-  let ids = []
-  for
-    id in self.ask(() => {
-      self.store.children({ entity, column: each.within, of, })
-    }) {
-    let new = self.made.contains({ entity, id, })
-    if new && each.with_new == Some(false) {
-      continue
-    }
-    // One that is not in it is not held either.
-    if self.fits(each.where_, row(id)).0 {
-      guard !new || each.with_new == Some(true) else {
-        raise @run.Stop::Broken(
-          "\{step.name}: it meets a \{entity} that this very dispatch has made, and does not say whether that one is meant too",
-        )
-      }
-      ids.push(id)
-    }
-  }
-  if ids is [] && each.if_none is Some(plan) {
-    raise @run.Stop::Refused(plan, at=step.name, about=None)
-  }
-  if each.order is By(by) {
-    self.sort(entity, by, ids, row)
-  }
-  match each.take {
-    Some(n) if ids.length() > n => ids[:n].to_owned()
-    _ => ids
-  }
-}
-
-///|
-/// Does one of them over these rows, and keeps what it has done apart.
-async fn Work::try_call(
-  self : Work,
-  call : Call,
-  now : Map[@plan.RowKey, @plan.Stored?],
-) -> Ran {
-  let work = self.fork(now)
-  let used = self.run.numbers.map(n => n.used)
-  let err = try {
-    work.perform(call)
-    None
-  } catch {
-    @run.Stop::Refused(plan, at~, about~) =>
-      Some(@run.Stop::Refused(plan, at~, about~))
-    @run.Stop::Broken(why) => Some(@run.Stop::Broken(why))
-    error => raise error
-  }
-  self.same_moment(work)
-  guard work.ledger.turn is Some(turn) else {
-    raise @run.Stop::Broken("\{call.step.name}: it was not begun")
-  }
-  let drawn = []
-  for i, n in self.run.numbers {
-    if n.used && !(used.get(i) is Some(true)) {
-      drawn.push(i)
-    }
-  }
-  {
-    work,
-    turn,
-    ops: if work.met || err is Some(_) {
-      []
-    } else {
-      work.ops.unwrap_or([])
-    },
-    host: work.host,
-    err,
-    drawn,
-    also: [],
-  }
-}
-
-///|
-async fn Work::perform(self : Work, call : Call) -> Unit {
-  guard call.row is Some(id) else {
-    self.step(call.step, call.place, call.list, call.nth, call.event)
-    return
-  }
-  let { step, event, .. } = call
-  let path = [
-    ..event.path,
-    Mark::Nth(call.list, call.nth, false),
-    Pass(call.rank.unwrap_or(0), call.rank is Some(_)),
-  ]
-  ignore(
-    self.ledger.begin(step, call.list, call.nth, event, path, event.causes),
-  )
-  let stand = event.stand(self)
-  let row = At::Row({ entity: step.entity, id, })
-  self.choose(
-    step,
-    on(self.eyes(event=stand.event, was?=stand.was), { row, newborn: false, }),
-    Doing::of(
-      step.from(node=event.node, step=call.place, branch=Arm(0), effect=0),
-    ),
-  )
-}
-
-///|
-/// Where two of them meet: nothing says which of them is first, and it would make a difference.
-fn Work::meet(self : Work, a : Ran, b : Ran) -> Array[Place] {
-  let out = []
-  let asks = (at : Place) => {
-    a.turn.seen.contains(at) || b.turn.seen.contains(at)
-  }
-  for at, how in a.turn.wrote {
-    guard b.turn.wrote.get(at) is Some(other) else { continue }
-    let derived = self.derived_at(at) is Some(_)
-    let same = match (how, other) {
-      // Who looks by a key finds whoever had it when the layer began, and two that take it are
-      // refused at the end: there is nothing for an order to tell.
-      (Adds, Adds) => at is Key(_, _, _) || !asks(at)
-      (Always(x), Always(y)) | (Moved(x), Moved(y)) if x == y => true
-      (Gone, Gone) => true
-      _ => derived && !asks(at)
-    }
-    if !same {
-      out.push(at)
-    }
-  }
-  out
-}
-
-///|
-/// What it has done, told without whom it has done it for, and new rows only by their number.
-fn Ran::says(self : Ran) -> Array[(String, @plan.RowKey?, @plan.Cells)] {
-  let new : Array[String] = []
-  for op in self.ops {
-    if op is In(key, _, _, _) {
-      new.push(key.id)
-    }
-  }
-  let name = (id : String) => {
-    match new.search(id) {
-      Some(i) => "(new \{i})"
-      None => id
-    }
-  }
-  let plain = (cells : @plan.Cells) => {
-    let out : @plan.Cells = Map([])
-    for column, value in cells {
-      out[column] = if value is Text(id) { Text(name(id)) } else { value }
-    }
-    out
-  }
-  self.ops.map(op => {
-    match op {
-      Up(key, cells, _, _) =>
-        ("becomes", Some({ ..key, id: name(key.id), }), plain(cells))
-      In(key, cells, _, _) =>
-        ("is born", Some({ ..key, id: name(key.id), }), plain(cells))
-      Out(key, _) => ("goes", Some(key), Map([]))
-    }
-  })
-}
-
-///|
-/// Both bring the same row into the same state.
-fn both_move(a : Ran, b : Ran) -> Place? {
-  for at, how in a.turn.wrote {
-    if how is Moved(x) && b.turn.wrote.get(at) is Some(Moved(y)) && x == y {
-      return Some(at)
-    }
-  }
-  None
-}
-
-///|
-/// The same rule for the same row, and nothing in it goes by what has caused it: whichever is first,
-/// it comes to the same.
-fn same_twice(a : (Call, Ran), b : (Call, Ran)) -> Bool {
-  physical_equal(a.0.step, b.0.step) &&
-  a.1.host is Some(x) &&
-  b.1.host is Some(y) &&
-  x == y &&
-  !goes_by_event(a.0.step)
-}
-
-///|
-fn goes_by_event(step : @plan.StepPlan) -> Bool {
-  let mut out = asks_new(step)
-  for arm in step.arms {
-    let look = (ast : @plan.Ast) => {
-      ast.walk(x => {
-        if x
-          is (Cell(Event | Was, _)
-          | IdOf(Event | Was)
-          | Held({ on: Event | Was, .. })
-          | Answer(_, _)) {
-          out = true
-        }
-      })
-    }
-    match arm.if_ {
-      When(cond) => look(cond)
-      Judged(_, a, b, called=_) => {
-        look(a)
-        look(b)
-      }
-      Always | Otherwise => ()
-    }
-    if arm.then is Apply(effects) {
-      for effect in effects {
-        match effect {
-          Set(cell) | SetIfGiven(cell) => look(cell.value)
-          Born(entity=_, cells) => cells.each(c => look(c.value))
-          Moves(..) | Remove | Rewrite(_) => ()
-        }
-      }
-    }
-  }
-  out
-}
-
-///|
-/// Both would make the row with this key, or take the one there is, and say the same of it; and all
-/// else they do to it is to add.
-fn both_make(a : Ran, b : Ran) -> Bool {
-  a.turn.born_by is Some((k, x)) &&
-  b.turn.born_by is Some((l, y)) &&
-  k == l &&
-  x == y &&
-  !a.turn.asks_new &&
-  !b.turn.asks_new
-}
-
-///|
-fn comes_after_any(
-  calls : Array[Call],
-  group : Array[Int32],
-  i : Int32,
-) -> Bool {
-  group.iter().any(j => i != j && calls[j].first(calls[i]) is Some(c) && c < 0)
-}
-
-///|
-/// As they are listed, but none before one of which it is said that it comes first.
-fn said_first(calls : Array[Call], group : Array[Int32]) -> Array[Int32] {
-  let left = group.copy()
-  let out = []
-  while left is [_, ..] {
-    let mut at = 0
-    while at + 1 < left.length() && comes_after_any(calls, left, left[at]) {
-      at += 1
-    }
-    out.push(left.remove(at))
-  }
-  out
-}
-
-///|
-/// Of those that take one row by its key or make it, the one that has its turn first makes it, and the
-/// others find it. Where nothing says that it comes after another, each might have been that one: so it is
-/// told of it what it has done by itself, before there was such a row, and not what was left for it to do.
-/// Other rows that it has made are its own. `row`: the one they share.
-fn Ran::as_the_first(self : Ran, alone : Ran, row : @plan.RowKey) -> Ran {
-  guard alone.turn.born is Some(mine) else { return self }
-  let made = (one : Ran, key : @plan.RowKey) => {
-    one.ops.iter().any(op => op is In(other, _, _, _) && other == key)
-  }
-  let origins : Map[@plan.RowKey, @land.Origins] = Map([])
-  for key, by in alone.work.origins {
-    if key == mine {
-      origins[row] = by
-    } else if !made(alone, key) {
-      origins[key] = by
-    }
-  }
-  for key, by in self.work.origins {
-    if key != row && made(self, key) {
-      origins[key] = by
-    }
-  }
-  { ..self, work: { ..self.work, origins, }, }
-}
-
-///|
-/// Those that meet are done one after the other, in the order that was chosen; and where none was,
-/// it stops. Gives back all of them in the order in which they are put together.
-async fn Work::in_order(
-  self : Work,
-  calls : Array[Call],
-  ran : Array[Ran],
-  start : Map[@plan.RowKey, @plan.Stored?],
-) -> Array[Ran] {
-  let n = calls.length()
-  let up = Array::makei(n, i => i)
-  let find = (i : Int32) => {
-    let mut at = i
-    while up[at] != at {
-      at = up[at]
-    }
-    at
-  }
-  let dropped = Array::make(n, false)
-  let hits : Map[Int32, Array[Place]] = Map([])
-  let notes = self.run.engine.notes.val
-  for i in 0..<n {
-    for j in (i + 1)..<n {
-      guard !dropped[i] && !dropped[j] && !ran[i].work.met && !ran[j].work.met else {
-        continue
-      }
-      let hit = self.meet(ran[i], ran[j])
-      if hit is [] && both_move(ran[i], ran[j]) is Some(at) {
-        if ran[i].says() == ran[j].says() {
-          dropped[j] = true
-          for op in ran[j].ops {
-            let Up(_, _, _, doing) | In(_, _, _, doing) | Out(_, doing) = op
-            for by in [..doing.origin(), ..ran[j].also] {
-              if !ran[i].also.contains(by) {
-                ran[i].also.push(by)
-              }
-            }
-          }
-          notes.push("reached in one layer: \{calls[j].step.name}")
-          continue
-        }
-        hit.push(at)
-      }
-      if calls[i].first(calls[j]) is Some(c) {
-        // Where it is said which comes first, the later one goes by what the earlier one has done.
-        let turns = if c < 0 {
-          [(ran[j], ran[i])]
-        } else if c > 0 {
-          [(ran[i], ran[j])]
-        } else {
-          [(ran[i], ran[j]), (ran[j], ran[i])]
-        }
-        for one in turns {
-          let (later, earlier) = one
-          for at, _ in later.turn.seen {
-            if earlier.turn.wrote.contains(at) &&
-              !earlier.turn.still.contains(at) {
-              hit.push(at)
-            }
-          }
-        }
-      }
-      if hit is [_, ..] {
-        up[find(i)] = find(j)
-        hits[i] = hit
-        hits[j] = hit
-      } else {
-        self.note_old(calls[i], ran[i], calls[j], ran[j])
-      }
-    }
-  }
-  let groups : Map[Int32, Array[Int32]] = Map([])
-  for i in 0..<n {
-    if !dropped[i] {
-      groups.get_or_init(find(i), () => []).push(i)
-    }
-  }
-  let out = []
-  let wrong : Wrong = { first: None, }
-  let goes_wrong = (i : Int32, one : Ran, error : @run.Stop) => {
-    wrong.add(calls[i].event, calls[i].place, one.turn.arm, error)
-  }
-  for _, group in groups {
-    if group is [i] {
-      if ran[i].err is Some(error) {
-        goes_wrong(i, ran[i], error)
-        continue
-      }
-      if ran[i].work.met {
-        notes.push("reached already: \{calls[i].step.name}")
-      }
-      out.push(ran[i])
-      continue
-    }
-    let first = group[0]
-    let alike = group
-      .iter()
-      .all(i => same_twice((calls[first], ran[first]), (calls[i], ran[i])))
-    let making = group.iter().all(i => both_make(ran[first], ran[i])) &&
-      group
-      .iter()
-      .all(i => {
-        ran[i].turn.wrote
-        .iter()
-        .all(w => {
-          (w.1 is Adds && !ran[i].turn.seen.contains(w.0)) ||
-          w.0 is Key(_, _, _) ||
-          (w.0 is Cell(row, _) && ran[i].turn.born == Some(row))
-        })
-      })
-    let line = if making { said_first(calls, group) } else { group.copy() }
-    if !alike && !making {
-      guard group
-        .iter()
-        .all(i => {
-          group.iter().all(j => i == j || calls[i].first(calls[j]) is Some(_))
-        }) else {
-        let mut any = false
-        for i in group {
-          if ran[i].err is Some(error) {
-            goes_wrong(i, ran[i], error)
-            any = true
-          }
-        }
-        if any {
-          continue
-        }
-        raise @run.Stop::Broken(
-          "NEEDS-ORDER \{group.map(i => calls[i].step.name).join(" ; ")} meet in \{hits.get(first).unwrap_or([]).map(p => p.text()).join(", ")}, and nothing says which of them is first",
-        )
-      }
-      line.sort_by((a, b) => {
-        if a == b {
-          0
-        } else {
-          calls[a].first(calls[b]).unwrap_or(0)
-        }
-      })
-      self.apart_by_order(calls, line, start)
-    }
-    // Their numbers are given back, and drawn again as each has its turn.
-    for i in line {
-      for at in ran[i].drawn {
-        self.run.numbers[at].used = false
-      }
-    }
-    let over = self.fork(start.copy())
-    let touched = []
-    let mut made = None
-    for i in line {
-      let one = {
-        ..over.try_call(calls[i], over.store.now.copy()),
-        also: ran[i].also,
-      }
-      if one.err is Some(error) {
-        goes_wrong(i, one, error)
-        break
-      }
-      self.same_moment(over)
-      over.take_over(one, touched)
-      if made is None {
-        made = one.turn.born
-      }
-      out.push(
-        match made {
-          Some(row) if making && !comes_after_any(calls, group, i) =>
-            one.as_the_first(ran[i], row)
-          _ => one
-        },
-      )
-    }
-    notes.push(
-      "one after the other: \{calls[first].step.name} x\{group.length()}",
-    )
-  }
-  wrong.tell()
-  out
-}
-
-///|
-/// Two rows made here that stand at the same place of the order: only their ids would tell.
-async fn Work::apart_by_order(
-  self : Work,
-  calls : Array[Call],
-  line : Array[Int32],
-  start : Map[@plan.RowKey, @plan.Stored?],
-) -> Unit {
-  guard line is [first, ..] &&
-    line.iter().all(i => physical_equal(calls[i].step, calls[first].step)) &&
-    calls[first].line is None &&
-    calls[first].step.host is Each({ order: By(by), .. }) else {
-    return
-  }
-  self
-  .fork(start)
-  .no_equals(
-    calls[first].step.entity,
-    by,
-    line.map(i => calls[i].row.unwrap_or("")),
-    calls[first].step.name,
-  )
-}
-
-///|
-/// One reads what the other changes in the same layer: it has gone by what was before. That is what
-/// a layer means, and it is told all the same.
-fn Work::note_old(self : Work, a : Call, x : Ran, b : Call, y : Ran) -> Unit {
-  guard self.run.engine.env.in_test && !self.once_more() else { return }
-  for one in [(a, x, b, y), (b, y, a, x)] {
-    let (reader, r, writer, w) = one
-    for at, _ in r.turn.seen {
-      if w.turn.wrote.contains(at) && !w.turn.still.contains(at) {
-        let what = match at {
-          Cell(row, column) => "\{row.entity}.\{column}"
-          There(row) => row.entity
-          Key(entity, _, _) => "a key of \{entity}"
-        }
-        self.run.engine.notes.val.push(
-          "goes by what was: \{reader.step.name} reads \{what}, which \{writer.step.name} changes",
-        )
-      }
-    }
-  }
 }
 
 ///|
@@ -865,14 +342,6 @@ async fn Work::take_over(
             (Some(n), Some(Int(m))) => @plan.Value::Int(m + n)
             _ => value
           }
-          if row.cells.get(column) != Some(value) {
-            ledger.becomes(
-              Cell(key, column),
-              row.cells.get(column).unwrap_or(Null),
-              value,
-              doing.rule,
-            )
-          }
           now[column] = value
         }
         tails(self.entity(key.entity), now)
@@ -880,6 +349,12 @@ async fn Work::take_over(
         touched.push(key)
       }
       In(key, cells, made, doing) => {
+        // Two rows with one id would be one row, and nobody would be told that the other is lost.
+        guard !self.made.contains(key) else {
+          raise @run.Stop::Broken(
+            "\{doing.rule}: the \{key.entity} it makes has the id of another that is made in this layer",
+          )
+        }
         self.made[key] = { ..made, at: ledger.tick(), }
         self.store.now[key] = Some({
           key,
@@ -903,50 +378,22 @@ async fn Work::take_over(
   // Several may have written the same, or taken the same row away. Then all of them did, whoever is put
   // down here first: so each is asked what it has done by itself, and not what was still left to do. Whoever
   // was left nothing at all may have been the first, too.
-  for key, by in one.work.origins {
-    if by.row is [_, ..] {
-      self.say_who(key, None, [..by.row, ..one.also])
-    }
+  for key, by in one.origins {
+    self.say_who(key, None, by.row)
     for column, all in by.cells {
-      if all is [_, ..] {
-        self.say_who(key, Some(column), [..all, ..one.also])
-      }
+      self.say_who(key, Some(column), all)
     }
   }
   guard !one.work.met else { return }
-  for key, by in one.work.ledger.entered_by {
-    ledger.entered_by[key] = by
-  }
   for entered in one.work.entered {
-    let key = (entered.row, entered.column, entered.state)
-    if self.reached.contains(key) &&
-      self.entered
-      .iter()
-      .any(e => {
-        e.row == entered.row &&
-        e.column == entered.column &&
-        e.state == entered.state
-      }) {
-      continue
-    }
-    self.reached[key] = ()
     self.entered.push(entered)
-  }
-  for event in one.work.queue {
-    if event.kind is Enters(column, state) &&
-      event.row is Some(row) &&
-      self.queue
-      .iter()
-      .any(q => {
-        q.row == Some(row) &&
-        q.kind is Enters(c, s) &&
-        c == column &&
-        s == state
-      }) {
-      continue
+    if entered.arm is [_, ..] {
+      self.reached
+      .get_or_init((entered.row, entered.column, entered.state), () => [])
+      .push(entered.arm)
     }
-    self.queue.push(event)
   }
+  self.queue.append(one.work.queue)
 }
 
 ///|
@@ -974,8 +421,7 @@ fn named(order : Array[Ran], row : @plan.RowKey, column : String) -> Bool {
   order
   .iter()
   .any(one => {
-    one.work.origins.get(row) is Some(by) &&
-    by.cells.get(column) is Some([_, ..])
+    one.origins.get(row) is Some(by) && by.cells.get(column) is Some([_, ..])
   })
 }
 
@@ -1020,14 +466,14 @@ async fn Work::fed_by(
     }
   }
   for one in order {
-    for key, by in one.work.origins {
+    for key, by in one.origins {
       guard below(key) else { continue }
       let mine = by.row.copy()
       for column in asked {
         mine.append(by.cells.get(column).unwrap_or([]))
       }
       if mine is [_, ..] {
-        add([..mine, ..one.also])
+        add(mine)
       }
     }
   }
@@ -1053,42 +499,312 @@ async fn Work::came_in(
   key : @plan.RowKey,
   start : Map[@plan.RowKey, @plan.Stored?],
 ) -> Unit {
-  guard door.entity == key.entity &&
-    self.ask(() => self.store.get(key)) is Some(row) &&
-    row.cells.get(door.each.within) is Some(Text(of)) else {
-    return
-  }
-  let before = match start.get(key) {
-    Some(found) => found
-    None if self.made.contains(key) => None
-    None => self.ask(() => self.store.before(key))
-  }
-  let inside = async fn(at : At) {
-    let eyes = { ..self.eyes(host=at), line: Some(at), }
-    self.ask(() => {
-      self.quietly(() => {
-        for part in door.inside {
-          guard @eval.holds(part, eyes) else { return false }
-        }
-        true
-      })
+  let was = self.at_start(key, start).map(row => row.cells)
+  self.come_through(door, key, was, () => {
+    let then = start.copy()
+    then[key] = self.ask(() => self.store.get(key))
+    self.fork(then)
+  })
+}
+
+///|
+/// One rule and one thing that has caused it: of a set, all the rows it goes through. This is what
+/// comes before or after another as a whole.
+priv struct Piece {
+  call : Call
+  parts : Array[Ran]
+  /// What was asked of the rows that are not in the set.
+  aside : Map[Place, Unit]
+  mut err : @run.Stop?
+}
+
+///|
+/// Every rule this causes.
+async fn Work::calls_of(
+  self : Work,
+  event : Happened,
+  was : Work,
+) -> Array[Call] {
+  let rules = self.rules_of(event)
+  guard rules is [_, ..] else { return [] }
+  let stand = event.stand(was)
+  was.hold_for(event.node, stand)
+  let out = []
+  for i, rule in rules {
+    out.push(Call::{
+      step: rule,
+      place: i,
+      event,
+      row: None,
+      rank: None,
+      line: was.line_of(rule, stand),
     })
   }
-  guard inside(Row(key)) else { return }
-  if before is Some(before) &&
-    before.cells.get(door.each.within) == Some(Text(of)) &&
-    inside(Kept(key, before.cells)) {
-    return
+  out
+}
+
+///|
+/// The rows a set speaks of, in the order that was chosen: all that point at the one, whether they
+/// are in it or not.
+async fn Work::line_up_set(
+  self : Work,
+  step : @plan.StepPlan,
+  each : @plan.EachPlan,
+  none : Eyes,
+) -> (String, Array[String]) {
+  let entity = step.entity
+  guard self.ask(() => {
+      @eval.value(each.of, none) is Text(id) &&
+      none.there({ entity: each.anchor, id, })
+    }) &&
+    self.ask(() => @eval.value(each.of, none)) is Text(of) else {
+    raise match each.missing {
+      Some(missing) => @run.Stop::Refused(missing, at=step.name, about=None)
+      None =>
+        self.not_there(
+          step.name,
+          each.anchor,
+          self.ask(() => @eval.value(each.of, none)),
+        )
+    }
   }
-  let mixed = start.copy()
-  mixed[key] = Some(row)
-  let then = self.fork(mixed)
-  let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
-  guard then.ask(() => then.store.get(anchor)) is Some(_) else { return }
-  let closed = then.ask(() => {
-    @eval.holds(door.closed, then.eyes(host=Row(key), event=Row(anchor)))
-  })
-  if closed {
-    raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
+  let ids = self
+    .ask(() => {
+      self.look_among({ entity: each.anchor, id: of, })
+      self.store.children({ entity, column: each.within, of, })
+    })
+    .filter(id => {
+      !(each.with_new == Some(false) && self.made.contains({ entity, id, }))
+    })
+  (of, ids)
+}
+
+///|
+/// Goes through one piece over the rows as they are in `self`. Where the rows of a set have an order,
+/// each finds what the ones before it have done, and is asked for only then; else all find the same.
+/// `after`: there are some before it in the layer.
+async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
+  let one_by_one = call.step.host is Each({ order: By(_), .. })
+  let out : Piece = { call, parts: [], aside: Map([]), err: None, }
+  guard call.step.host is Each(each) else {
+    let one = self.try_call(call, self.store.now.copy())
+    out.err = one.err
+    out.parts.push(one)
+    return out
   }
+  let step = call.step
+  let entity = step.entity
+  try {
+    let stand = call.event.stand(self)
+    // Those before it may have brought others in.
+    if after {
+      self.hold_for(call.event.node, stand, rule=step.name)
+    }
+    let none = self.eyes(event=stand.event, was?=stand.was)
+    let row = (id : String) => {
+      on(none, { row: Row({ entity, id, }), newborn: false, })
+    }
+    let (of, all) = self.line_up_set(step, each, none)
+    self.swept.push((step.name, of))
+    let in_it : Map[String, Array[Place]] = Map([])
+    let ids = if one_by_one {
+      all
+    } else {
+      let ids = []
+      for id in all {
+        let (yes, places) = self.fits(each.where_, row(id))
+        if yes {
+          ids.push(id)
+          in_it[id] = places
+        } else {
+          for at in places {
+            out.aside[at] = ()
+          }
+        }
+      }
+      ids
+    }
+    let ordered = each.order is By(_)
+    if each.order is By(by) {
+      self.unwatched_sort(entity, by, ids, row)
+    } else {
+      // Which of them are taken is settled before any is done, by their ids.
+      if each.take is Some(most) {
+        ids.sort_by((a, b) => {
+          let a = @plan.RowKey::{ entity, id: a, }
+          if a.before({ entity, id: b, }) {
+            -1
+          } else {
+            1
+          }
+        })
+        ids.truncate(if most < 0 { 0 } else { most })
+      }
+      if self.ledger.other_way {
+        ids.rev_in_place()
+      }
+    }
+    let mut taken = 0
+    // Where the rows have no order, each is asked, and it is told what is written first in the rule.
+    let mut no : No? = None
+    for n, id in ids {
+      if each.take is Some(most) && taken >= most {
+        break
+      }
+      let places = if one_by_one {
+        let (yes, places) = self.fits(each.where_, row(id))
+        if !yes {
+          for at in places {
+            out.aside[at] = ()
+          }
+          continue
+        }
+        places
+      } else {
+        in_it[id]
+      }
+      let one = self.try_call(
+        { ..call, row: Some(id), rank: if ordered { Some(n) } else { None }, },
+        self.store.now.copy(),
+      )
+      for at in places {
+        one.turn.seen[at] = ()
+        one.turn.from_only.remove(at)
+      }
+      out.parts.push(one)
+      taken += 1
+      if one.err is Some(error) {
+        if !one_by_one && error is Refused(plan, at~, about~) {
+          no = Some(No::first(no, self.no(step, plan, at, about)))
+          continue
+        }
+        out.err = one.err
+        return out
+      }
+      if one_by_one {
+        self.same_moment(one.work)
+        self.take_over(one, [])
+      }
+    }
+    if no is Some(no) {
+      out.err = Some(no.stop())
+    } else if taken == 0 && each.if_none is Some(plan) {
+      out.err = Some(@run.Stop::Refused(plan, at=step.name, about=None))
+    }
+  } catch {
+    @run.Stop::Refused(plan, at~, about~) =>
+      out.err = Some(@run.Stop::Refused(plan, at~, about~))
+    @run.Stop::Broken(why) => out.err = Some(@run.Stop::Broken(why))
+    error => raise error
+  }
+  out
+}
+
+///|
+async fn Work::unwatched_sort(
+  self : Work,
+  entity : String,
+  by : Array[(String, Bool)],
+  ids : Array[String],
+  row : (String) -> Eyes,
+) -> Unit {
+  self.quiet += 1
+  defer {
+    self.quiet -= 1
+  }
+  self.sort(entity, by, ids, row)
+}
+
+///|
+/// Does one of them over these rows, and keeps what it has done apart.
+async fn Work::try_call(
+  self : Work,
+  call : Call,
+  now : Map[@plan.RowKey, @plan.Stored?],
+) -> Ran {
+  let work = { ..self.fork(now), call: Some(call), }
+  let err = try {
+    work.perform(call)
+    None
+  } catch {
+    @run.Stop::Refused(plan, at~, about~) =>
+      Some(@run.Stop::Refused(plan, at~, about~))
+    @run.Stop::Broken(why) => Some(@run.Stop::Broken(why))
+    error => raise error
+  }
+  self.same_moment(work)
+  guard work.ledger.turn is Some(turn) else {
+    raise @run.Stop::Broken("\{call.step.name}: it was not begun")
+  }
+  {
+    call,
+    work,
+    turn,
+    ops: if work.met || err is Some(_) {
+      []
+    } else {
+      work.ops.unwrap_or([])
+    },
+    origins: work.origins,
+    host: work.host,
+    err,
+  }
+}
+
+///|
+async fn Work::perform(self : Work, call : Call) -> Unit {
+  let { step, event, .. } = call
+  ignore(self.ledger.begin(step))
+  let id = match (step.host, call.row) {
+    (At(find), _) => return self.step(find, call)
+    (Each(_), Some(id)) => id
+    (Each(_), None) =>
+      raise @run.Stop::Broken("\{step.name}: it is not said of which row")
+  }
+  let stand = event.stand(self)
+  let row = At::Row({ entity: step.entity, id, })
+  self.choose(
+    step,
+    on(self.eyes(event=stand.event, was?=stand.was), { row, newborn: false, }),
+    Doing::of(
+      step.from(node=event.node, step=call.place, branch=Arm(0), effect=0),
+    ),
+  )
+}
+
+///|
+/// Whether what has caused the rule has a say in what it does, whichever row it finds.
+fn goes_by_event(step : @plan.StepPlan) -> Bool {
+  let mut out = false
+  let look = (ast : @plan.Ast) => if by_event(ast) { out = true }
+  if step.host is Each(each) {
+    look(each.where_)
+  }
+  for arm in step.arms {
+    match arm.if_ {
+      When(cond) => look(cond)
+      Judged(_, a, b, called=_) => {
+        look(a)
+        look(b)
+      }
+      Always | Otherwise => ()
+    }
+  }
+  for one in step.branches() {
+    guard one.1 is Apply(effects) else { continue }
+    for effect in effects {
+      match effect {
+        Set(cell) | SetIfGiven(cell) => look(cell.value)
+        // Of a row found by its key the cells of the key are the same, or it is not the same key.
+        Born(entity=_, cells) =>
+          if step.host is At(OrBorn(key=_, _, rest~)) && one.0 is Newborn {
+            rest.each(c => look(c.value))
+          } else {
+            cells.each(c => look(c.value))
+          }
+        Moves(..) | Remove | Rewrite(_) => ()
+      }
+    }
+  }
+  out
 }

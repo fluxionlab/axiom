@@ -186,17 +186,32 @@ async fn Work::number(
   column : String,
   group : @plan.Cells,
 ) -> Int64 {
-  for one in self.run.numbers {
-    if !one.used &&
-      one.entity == entity &&
-      one.column == column &&
-      one.group == group {
-      one.used = true
-      return one.number
-    }
-  }
   if self.dry is Some(_) {
     return 0L
+  }
+  let at = Place::Next(
+    entity,
+    column,
+    group_name(group.keys().collect(), group),
+  )
+  self.ledger.put(at, Worked(Null, true))
+  // Those that rows of this very dispatch have which are there at this point. A row that is made once
+  // more, as somebody else finds it, is given the one it had.
+  let taken : Map[Int64, Unit] = Map([])
+  for key, made in self.made {
+    if key.entity == entity &&
+      made.birth.get(column) is Some(Int(n)) &&
+      group.iter().all(g => made.birth.get(g.0).unwrap_or(Null) == g.1) {
+      taken[n] = ()
+    }
+  }
+  for one in self.run.numbers[self.run.counted:] {
+    if one.entity == entity &&
+      one.column == column &&
+      one.group == group &&
+      !taken.contains(one.number) {
+      return one.number
+    }
   }
   let number = @land.next_number(
     self.run.held,
@@ -205,7 +220,7 @@ async fn Work::number(
     column,
     group,
   )
-  self.run.numbers.push({ entity, column, group, number, used: true, })
+  self.run.numbers.push({ entity, column, group, number, })
   number
 }
 
@@ -217,6 +232,7 @@ async fn Work::insert(
   given : @plan.Cells,
   doing : Doing,
   id? : String,
+  by? : String,
   by_kernel~ : Array[String] = [],
 ) -> @plan.RowKey {
   let entity = self.entity(name)
@@ -226,7 +242,7 @@ async fn Work::insert(
     entity: name,
     id: match id {
       Some(id) => id
-      None => self.run.new_id()
+      None => self.id_for(name, self.birth(doing, by))
     },
   }
   let before = doing.origin()
@@ -241,30 +257,61 @@ async fn Work::insert(
   }
   self.points_somewhere(entity, cells, doing)
   let ledger = self.ledger
-  let causes = ledger.causes()
-  ledger.nth += 1
-  let path = ledger.next(Birth(name))
-  self.made[key] = { causes, path, at: ledger.tick(), birth: cells, }
+  self.made[key] = {
+    // What the decision hands over belongs to the first one.
+    layer: if self.layer == 0 {
+      1
+    } else {
+      self.layer
+    },
+    call: self.call,
+    turn: ledger.turn.map(t => t.n),
+    at: ledger.tick(),
+    birth: cells,
+  }
   self.store.now[key] = Some({ key, cells, version: 1, event: self.event, })
   self.say_who(key, None, before)
   self.keys_written(entity, key, None, Some(cells))
   if self.ops is Some(ops) {
     ops.push(In(key, cells.copy(), self.made[key], doing))
   } else {
-    if ledger.turn is Some(turn) {
-      self.in_the_line(turn, key, None, true)
-    }
-    self.come_in(key, None, doing)
+    self.come_in(key, None, () => self)
   }
   self.spread(key, None, Some(cells), before)
   let cells = self.cells_now(key)
-  self.queue.push({ node, kind: Birth, row: Some(key), cells, causes, path, })
+  self.queue.push({ node, kind: Birth, row: Some(key), cells, })
   for column in entity.columns {
     if column.how is State(_) && cells.get(column.name) is Some(Text(state)) {
-      self.enters(key, column.name, state, cells, doing)
+      self.enters(key, column.name, state, cells, doing, [])
     }
   }
   key
+}
+
+///|
+/// Which birth this is, told by what has brought it about and not by how many there were before: whichever is
+/// done first, the same one is given the same id. What nobody has written an order for goes by the ids.
+/// `by`: what it comes along with, where another rule may bring that about as well, and only the first does.
+/// Then it is not told by the rule.
+fn Work::birth(self : Work, doing : Doing, by : String?) -> String {
+  guard self.call is Some(call) else { return "\{self.made.length()}" }
+  if by is Some(by) {
+    return "\{self.layer} \{by} \{doing.effect}"
+  }
+  let cause = match (call.event.kind, call.event.row) {
+    (Enters(column, state), Some(row)) =>
+      "\{row.entity} \{row.id} \{column} \{state}"
+    (_, Some(row)) => "\{row.entity} \{row.id}"
+    (_, None) => ""
+  }
+  let branch = match doing.branch {
+    Arm(i) => "\{i}"
+    Missing => "missing"
+    Nobody => "nobody"
+    Newborn => "new"
+    Decided => ""
+  }
+  "\{self.layer} \{call.step.name} \{branch} \{doing.effect} \{call.row.unwrap_or("")} \{cause}"
 }
 
 ///|
@@ -288,7 +335,7 @@ fn Work::keys_written(
     }
     if was is Some(before) &&
       now is Some(after) &&
-      plan.while_ is None &&
+      plan.holds_in(before) == plan.holds_in(after) &&
       plan.columns.iter().all(c => before.get(c) == after.get(c)) {
       continue
     }
@@ -351,19 +398,12 @@ async fn Work::enters(
   state : String,
   cells : @plan.Cells,
   doing : Doing,
+  arm : Array[@plan.EffectPlan],
 ) -> Unit {
   let node = self.node(doing, key.entity, Enters(column~, state~))
-  self.entered.push({ row: key, column, state, rule: doing.rule, })
-  self.ledger.entered_by[(key, column, state)] = doing.rule
+  self.entered.push({ row: key, column, state, arm, })
   self.hold_for(node, stand_of(key, cells))
-  self.queue.push({
-    node,
-    kind: Enters(column, state),
-    row: Some(key),
-    cells,
-    causes: self.ledger.causes(),
-    path: self.ledger.next(Enters(key.entity, column, state)),
-  })
+  self.queue.push({ node, kind: Enters(column, state), row: Some(key), cells, })
 }
 
 ///|
@@ -431,9 +471,6 @@ async fn Work::update(
   for column, how in hows {
     let at = Place::Cell(key, column)
     let same = row.cells.get(column) == patch.get(column)
-    if ledger.turn is Some(turn) && self.ops is None {
-      self.crosses(turn, key, column, !same)
-    }
     ledger.put(at, how, grows=!same && how is (Adds | Worked(_, true)))
     // It was written, and is what it was: who is first makes no difference to whoever asks.
     if ledger.turn is Some(turn) {
@@ -476,14 +513,6 @@ async fn Work::update(
     doing,
   )
   let by = doing.origin()
-  for column, value in changed {
-    ledger.becomes(
-      Cell(key, column),
-      row.cells.get(column).unwrap_or(Null),
-      value,
-      doing.rule,
-    )
-  }
   self.keys_written(entity, key, Some(row.cells), Some(cells))
   if self.ops is Some(ops) {
     let adds : Map[String, Int64] = Map([])
@@ -498,7 +527,7 @@ async fn Work::update(
   }
   self.write(key, row, cells, by)
   if self.ops is None {
-    self.come_in(key, Some(row.cells), doing)
+    self.come_in(key, Some(row.cells), () => self)
   }
 }
 
@@ -543,7 +572,8 @@ fn Work::say_who(
 }
 
 ///|
-/// Takes the row away, and with it those that go when it does.
+/// Takes the row away, and with it those that go when it does. Whether another still points at it is
+/// asked when all is done, for that one may go as well.
 async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   guard self.ask(() => self.store.get(key)) is Some(row) else {
     raise @run.Stop::Broken(
@@ -557,55 +587,23 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   }
   let node = self.node(doing, key.entity, Removed)
   self.hold_for(node, stand_of(key, row.cells))
-  // What it takes to come into a state is asked while the row and those of it are still there.
-  self.gates_hold(self.entered.filter(one => one.row == key))
   let ledger = self.ledger
   for one in self.pointing_at(key.entity) {
     let (entity, column, too) = one
-    // All of them are gone through, also when there are none.
-    if too && ledger.turn is Some(turn) {
-      ledger.sweeps.push({
-        turn,
-        entity,
-        within: column,
-        anchor: key.id,
-        where_: Lit(Bool(true)),
-        with_new: Some(true),
-        at: ledger.tick(),
-        had: [],
-      })
-    }
+    guard too else { continue }
     let ids = self.ask(() => {
       self.store.children({ entity, column, of: key.id, })
     })
-    if too {
-      for id in ids {
-        self.remove({ entity, id, }, doing)
-      }
-    } else if ids is [_, ..] {
-      raise @run.Stop::Refused(
-        { code: "still_referenced", status: 409, },
-        at="\{entity}.\{column}",
-        about=None,
-      )
+    for id in ids {
+      self.remove({ entity, id, }, doing)
     }
   }
   // Those that went may have changed what is computed from them.
   let last = self.ask(() => self.store.get(key)).unwrap_or(row)
   if self.ops is Some(ops) {
     ops.push(Out(key, doing))
-  } else if ledger.turn is Some(turn) {
-    self.in_the_line(turn, key, None, true)
   }
   self.store.now[key] = None
-  ledger.taken.push({
-    row: last,
-    turn: match ledger.turn {
-      Some(turn) => turn.n
-      None => -1
-    },
-    at: ledger.tick(),
-  })
   ledger.put(There(key), Gone)
   let entity = self.entity(key.entity)
   for column in entity.columns {
@@ -617,4 +615,36 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   let by = doing.origin()
   self.say_who(key, None, by)
   self.spread(key, Some(last.cells), None, by)
+}
+
+///|
+/// As with a key, what they all have come to together tells: nothing that is there may point at a row
+/// that has been removed. It is asked when all is done; and also where a rule has come upon such a row
+/// and cannot go on, for then this is the reason, and not an error of the application.
+async fn Work::nothing_points_at_removed(self : Work) -> Unit {
+  // By what is declared, and not by who was first to remove something: of several that are pointed at it is
+  // always the same that is told.
+  let removed = self.store.now
+    .iter()
+    .filter(r => r.1 is None)
+    .map(r => r.0)
+    .collect()
+  for of in self.program().entities {
+    for one in self.pointing_at(of.name) {
+      let (entity, column, _) = one
+      for key in removed {
+        guard key.entity == of.name else { continue }
+        let ids = self.ask(() => {
+          self.store.children({ entity, column, of: key.id, })
+        })
+        if ids is [_, ..] {
+          raise @run.Stop::Refused(
+            { code: "still_referenced", status: 409, },
+            at="\{entity}.\{column}",
+            about=None,
+          )
+        }
+      }
+    }
+  }
 }

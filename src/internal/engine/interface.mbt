@@ -14,17 +14,42 @@ pub struct Engine {
   /// How often something went wrong after a commit and could not even be put among the troubles.
   priv unheard : Ref[Int32]
   priv tally : Tally
-  /// Trial: what a thing has caused is done as one layer.
-  priv layered : Bool
-  /// Trial: each dispatch is done once more with every layer the other way round.
-  priv twice : Bool
-  priv notes : Ref[Array[String]]
+  /// In a test: each dispatch is done once more with every layer the other way round.
+  priv both_ways : Bool
+  /// In a test: what the layers have met with.
+  priv notes : Array[String]
+  /// In a test: the dispatches that ended with an error, in words.
+  priv broke : Array[String]
+  /// Test support: what this rule may do is not foreseen.
+  priv overlooks : String?
 }
 
 ///|
-/// Trial: what the layers have met with.
+/// Test support, and only that: an engine that does not foresee what this rule may do, as if the kernel had
+/// an error there. It is to be seen that nothing wrong is written then, in service too.
+pub fn Engine::overlooking(self : Engine, rule : String) -> Engine {
+  { ..self, overlooks: Some(rule), }
+}
+
+///|
+/// Test support, and only that: the dispatches that have ended with an error since the application was
+/// opened, in words, whoever has asked for them. Nothing is kept of them outside a test.
+pub fn Engine::broke(self : Engine) -> Array[String] {
+  self.broke.copy()
+}
+
+///|
+/// Test support, and only that: what the layers have met with since the application was opened, in
+/// words. Nothing is noted outside a test.
 pub fn Engine::layer_notes(self : Engine) -> Array[String] {
-  self.notes.val
+  self.notes.copy()
+}
+
+///|
+fn Engine::note(self : Engine, what : String) -> Unit {
+  if self.env.in_test {
+    self.notes.push(what)
+  }
 }
 
 ///|
@@ -36,12 +61,15 @@ pub fn Engine::unheard(self : Engine) -> Int32 {
 
 ///|
 /// Raises when the database is not that of this application, and when a piece of code is missing.
+/// `both_ways` counts in a test only: whatever nothing says the order of is done the other way round
+/// as well, and has to come to the same.
 pub async fn Engine::open(
   env : @run.Env,
   codes : @code.Codes,
   post_commit~ : Array[(String, async (@code.Told) -> Unit)],
   take_back~ : Bool,
   connection_within~ : Int32 = 10_000,
+  both_ways~ : Bool = true,
 ) -> Engine raise @run.Stop {
   let missing = codes_missing(env.program, codes)
   guard missing is [] else {
@@ -59,9 +87,10 @@ pub async fn Engine::open(
     connection_within,
     unheard: Ref(0),
     tally: Tally::new(),
-    layered: @driver.get_env("AXIOM_LAYERS") is Some(_),
-    twice: env.in_test && !(@driver.get_env("AXIOM_LAYERS") is Some("once")),
-    notes: Ref([]),
+    both_ways: env.in_test && both_ways,
+    notes: [],
+    broke: [],
+    overlooks: None,
   }
 }
 

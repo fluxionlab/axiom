@@ -549,6 +549,27 @@ async test "one goes through a set the other adds to" {
 }
 
 ///|
+/// A new row is in the set for a rule that comes after the one that makes it, and not for one that comes
+/// before. What is said of their places tells this, and not which of them is listed first.
+async test "whether a new row is in the set is told by the places of the two" {
+  let at_place = (step : @plan.StepPlan, place : Int32) => {
+    ({ ..step, line: Some({ place, by: [], }), } : @plan.StepPlan)
+  }
+  let all = step("a", "Thing", things(yes, with_new=true), [
+    Set(put("m", plus(of_thing("m"), number(1L)))),
+  ])
+  let adds = step("b", "Box", named, [new_thing(the_box, told("x"))])
+  let after = [at_place(adds, 0), at_place(all, 1)]
+  let before = [at_place(all, 0), at_place(adds, 1)]
+  for two in [after, after.rev()] {
+    assert_eq(goes_through(boxes(two)).get("total"), Some(Int(14L)))
+  }
+  for two in [before, before.rev()] {
+    assert_eq(goes_through(boxes(two)).get("total"), Some(Int(13L)))
+  }
+}
+
+///|
 async test "one goes through a set the other brings a row into" {
   let some = step(
     "a",
@@ -956,39 +977,110 @@ async test "a decision goes by a number that it makes another itself" {
 }
 
 ///|
-async test "a decision numbers two rows as the next one" {
-  let codes = (one : Int64, other : Int64) => {
-    let out : @code.Codes = Map::from_array([
-      (
-        @plan.CodeKey::Decide("Go"),
-        @code.Code::Decide(async fn(port, told) {
-          guard told["box"] is Text(id) else { fail("there is no box") }
-          ignore(port.one(0, id))
-          [one, other].map(at => {
-            @code.Given::Append(
-              entity="Thing",
-              id=None,
-              Map::from_array([
-                ("box", told["box"]),
-                ("kind", Int(0L)),
-                ("n", Int(0L)),
-                ("m", Int(0L)),
-                ("at", Int(at)),
-                ("state", Text("New")),
-              ]),
-            )
-          })
-        }),
-      ),
-    ])
-    out
-  }
+/// The decision asks which thing of the box is the last one, and hands over two more, at these places
+/// in the line. What it ends with, the things by their ids, and what the box then has as the last.
+async fn two_next(
+  name : String,
+  places : (Int64, Int64),
+  keys~ : Array[@plan.KeyPlan],
+) -> Array[(String, Array[(String, @plan.Value)], @plan.Value)] {
+  let codes : @code.Codes = Map::from_array([
+    (
+      @plan.CodeKey::Decide("Go"),
+      @code.Code::Decide(async fn(port, told) {
+        guard told["box"] is Text(id) else { fail("there is no box") }
+        ignore(port.one(0, id))
+        [(1L, places.0), (2L, places.1)].map(one => {
+          @code.Given::Append(
+            entity="Thing",
+            id=None,
+            Map::from_array([
+              ("box", told["box"]),
+              ("kind", Int(0L)),
+              ("n", Int(one.0)),
+              ("m", Int(0L)),
+              ("at", Int(one.1)),
+              ("state", Text("New")),
+            ]),
+          )
+        })
+      }),
+    ),
+  ])
   let program = boxes([], reads=[
     One(entity="Box", key=None, columns=["last"], as_read=[("last", "it is")]),
   ])
-  let how = goes(program, codes=codes(7L, 7L)).0
-  assert_true(how.contains("made because of it, are both the latest"))
-  assert_eq(goes(program, codes=codes(7L, 8L)).0, "done")
+  let program = whole({
+    ..program,
+    limits: program.limits.map(l => {
+      if l.entity == "Thing" {
+        { ..l, keys, }
+      } else {
+        l
+      }
+    }),
+  })
+  let out = []
+  @trial.on_both(name, program, codes, async fn(bench) {
+    plainly(async fn() {
+      bench.seed([
+        people[0],
+        (
+          "Box",
+          "b1",
+          Map([("sum", Int(0L)), ("note", Int(0L)), ("state", Text("Open"))]),
+        ),
+      ])
+      let how = end_of(
+        bench.engine,
+        Asked(
+          interaction="Go",
+          by=by_user("ann"),
+          cells=Map([("box", Text("b1")), ("x", Int(2L)), ("y", Int(3L))]),
+          seen=Map([]),
+        ),
+      )
+      let things = bench.table("Thing").map(t => (t.key.id, t.cells["n"]))
+      things.sort_by((a, b) => a.0.compare(b.0))
+      out.push((how, things, bench.table("Box")[0].cells["last"]))
+    })
+  })
+  out
+}
+
+///|
+async test "a decision hands over two rows at one place in the line: the greater id is the last" {
+  for places in [(7L, 7L), (7L, 8L)] {
+    let ends = two_next("two_last_\{places.1}", places, keys=[])
+    // On SQLite, and on PostgreSQL.
+    assert_eq(ends.length(), 2)
+    for end in ends {
+      let (how, things, last) = end
+      assert_eq(how, "done")
+      guard things is [_, (_, greater)] else {
+        fail("there are \{things.length()} things")
+      }
+      assert_eq(last, if places.0 == places.1 { greater } else { Int(2L) })
+    }
+  }
+}
+
+///|
+async test "where no two may have one place in the line, a key says so and refuses" {
+  let one_each : @plan.KeyPlan = {
+    columns: ["box", "at"],
+    while_: None,
+    or_refuse: refusal("place_taken"),
+    replays: false,
+    gives_back: [],
+    pair: false,
+    itself: None,
+  }
+  let tied = two_next("two_places_tied", (7L, 7L), keys=[one_each])
+  assert_eq(tied.map(e => e.0), ["place_taken", "place_taken"])
+  assert_eq(tied.map(e => e.1.length()), [0, 0])
+  let apart = two_next("two_places_apart", (7L, 8L), keys=[one_each])
+  assert_eq(apart.map(e => (e.0, e.2)), [("done", Int(2L)), ("done", Int(2L))])
 }
 
 ///|
@@ -1039,4 +1131,44 @@ async test "a decision goes by a set, and one more comes into it" {
   }
   assert_eq(goes(boxes([adds], reads~, checks=[check]), codes~).0, "done")
   assert_eq(goes(boxes([], reads~), codes~).0, "done")
+}
+
+///|
+/// It says where it stands among all that meet.
+fn stands(step : @plan.StepPlan, place : Int32) -> @plan.StepPlan {
+  { ..step, line: Some({ place, by: [], }), }
+}
+
+///|
+async test "in layers: one goes through a set the other adds to" {
+  let all = step("a", "Thing", things(yes, with_new=true), [
+    Set(put("m", plus(of_thing("m"), number(1L)))),
+  ])
+  let adds = step("b", "Box", named, [new_thing(the_box, told("x"))])
+  stops_at(boxes([all, adds]), "NEEDS-ORDER")
+  stops_at(boxes([adds, all]), "NEEDS-ORDER")
+  for turned in [false, true] {
+    let two = (a : @plan.StepPlan, b : @plan.StepPlan) => {
+      boxes(if turned { [b, a] } else { [a, b] })
+    }
+    assert_eq(
+      goes_through(two(stands(adds, 0), stands(all, 1))).get("total"),
+      Some(Int(14L)),
+    )
+    assert_eq(
+      goes_through(two(stands(all, 0), stands(adds, 1))).get("total"),
+      Some(Int(13L)),
+    )
+  }
+  let old = step("a", "Thing", things(yes, with_new=false), [
+    Set(put("m", plus(of_thing("m"), number(1L)))),
+  ])
+  ignore(goes_through(boxes([adds, old])))
+  let kind = step(
+    "a",
+    "Thing",
+    things(same(of_thing("kind"), number(7L)), with_new=true),
+    [Set(put("m", plus(of_thing("m"), number(1L))))],
+  )
+  ignore(goes_through(boxes([kind, adds])))
 }

@@ -32,6 +32,28 @@ fn Work::writes(self : Work) -> Array[@land.Write] {
 }
 
 ///|
+/// Nothing is written where something was gone by that is not held, or where one of the rows that are
+/// written is not: see `Work::not_held`. In a test, and of the keys, whoever writes says so.
+fn Work::holds_what_it_writes(
+  self : Work,
+  writes : Array[@land.Write],
+) -> Unit raise Anew {
+  guard !self.run.engine.env.in_test else { return }
+  for write in writes {
+    let (row, need) : (@plan.RowKey, @plan.Strength) = match write {
+      Born(_, ..) => continue
+      Changed(row, ..) => (row, Change)
+      Removed(row, ..) => (row, Strong)
+    }
+    if !(self.run.held.row(row) is Some(has) && has.at_least(need)) {
+      self.run.memory.known.row(row, need, NotForeseen)
+      self.run.lacks = Some("\{row.entity} \{row.id} is written and not held")
+    }
+  }
+  self.run.nothing_lacks()
+}
+
+///|
 fn Work::births(self : Work) -> Map[@plan.RowKey, @plan.Cells] {
   let out : Map[@plan.RowKey, @plan.Cells] = Map([])
   for key, made in self.made {

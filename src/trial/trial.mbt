@@ -28,7 +28,7 @@ pub struct Sent {
 }
 
 ///|
-/// Trial: what lies under it.
+/// What lies under it, for a test that has to look at the engine itself.
 pub fn Trial::under(self : Trial) -> @engine.Engine {
   self.engine
 }
@@ -67,13 +67,16 @@ impl @app.BlobStore for Shelf with fn delete(self, key) {
 ///|
 /// Opens it on an empty database and stamps that as one for tests: `App::open` refuses it from then
 /// on, and this refuses any that is not empty. `numbered`: ids are given in the order the rows are made
-/// in, so that the same test makes the same rows twice.
+/// in, so that the same test makes the same rows twice. `both_ways`: whatever nothing says the order of
+/// is done the other way round as well, within the same dispatch, and has to come to the same; a test
+/// that is only about time or about many at once can do without.
 pub async fn Trial::open(
   modules : Array[@model.Module],
   store~ : @app.Store,
   starts_at~ : @model.Time,
   settings~ : Array[@model.SetTo] = [],
   numbered~ : Bool = false,
+  both_ways~ : Bool = true,
 ) -> Trial raise @app.Rejected {
   let cap = @kernel.Cap::mint()
   let now = Ref(starts_at.ms())
@@ -105,6 +108,7 @@ pub async fn Trial::open(
     clock=() => now.val,
     take_back=false,
     in_test=true,
+    both_ways~,
     new_id?=if numbered { Some(new_id) } else { None },
   )
   let engine = app.engine(cap)
@@ -218,12 +222,24 @@ pub async fn Trial::pass(self : Trial, by : @model.Span) -> Unit {
   guard by.ms() >= 0L else { raise self.broken("the clock does not go back") }
   let end = self.now.val + by.ms()
   for ;; {
-    match self.all_that_is_due() {
+    match self.told_of_errors(() => self.all_that_is_due()) {
       Some(at) if at > self.now.val && at <= end => self.now.val = at
       _ if self.now.val < end => self.now.val = end
       _ => return
     }
   }
+}
+
+///|
+/// What comes in from outside and what falls due is done by the worker, and it goes on where one of these
+/// ends with an error: that is put down for somebody to look at. A test is told at once.
+async fn[T] Trial::told_of_errors(self : Trial, f : async () -> T) -> T {
+  let before = self.engine.broke().length()
+  let done = f()
+  if self.engine.broke()[before:] is [why, ..] {
+    raise self.broken(why)
+  }
+  done
 }
 
 ///|
@@ -287,12 +303,14 @@ pub async fn[E, P] Trial::answers(
   reply : @model.Reply[P],
 ) -> Unit {
   self.delivered()
-  self.app.answered(
-    process,
-    by=self.door.system("the other side"),
-    key=@outside.request_key(process.name, self.host(process, id)),
-    reply,
-  )
+  self.told_of_errors(() => {
+    self.app.answered(
+      process,
+      by=self.door.system("the other side"),
+      key=@outside.request_key(process.name, self.host(process, id)),
+      reply,
+    )
+  })
 }
 
 ///|

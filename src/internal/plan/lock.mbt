@@ -215,6 +215,9 @@ pub(all) enum Spot {
   Key(RootKey, Int32)
   /// The doors before the rows of this entity.
   Doors(String)
+  /// No place in either: what had to be held was not foreseen, and was found out only when somebody went
+  /// by it.
+  NotForeseen
   /// Those among whom the rows of this entity do not overlap: the place in `LimitsPlan::aparts`.
   Apart(String, Int32)
 }

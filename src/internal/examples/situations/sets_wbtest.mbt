@@ -1,0 +1,240 @@
+// What a set goes through when the rows that belong to it change in the same layer.
+
+///|
+struct Seat {
+  cup : @m.Field[Seat, @m.Id[Cup], @m.Link]
+  k : @m.Field[Seat, Int64, @m.Fixed]
+  n : @m.Field[Seat, Int64, @m.Mutable]
+  st : @m.Field[Seat, St, @m.Staged]
+}
+
+///|
+let seat_ : @m.Entity[Seat] = @m.entity(@m.name("Seat"), c => {
+  cup: c.refers("cup_id", cup.name),
+  k: c.col("k", @m.int),
+  n: c.mutable("n", @m.int),
+  st: c.state("st", all=all_st, born=[P]),
+})
+
+///|
+/// `seats`: k and n of each that is there. What is there afterwards: k, n and the state.
+async fn seats_case(
+  name : String,
+  expect : String,
+  steps : Array[On],
+  by : Array[Int64],
+  seats : Array[(Int64, Int64)],
+) -> Unit {
+  let m = @m.module_(
+    "seats",
+    [cup.part(), poke.part(), seat_.part(), poke_all.part()],
+    wires=w => w.on(poke.born(), steps),
+  )
+  let cols = "\"k\", \"n\", \"st\""
+  came(name, expect, m, [("Seat", cols)], async fn(t) {
+    let id = t.seed(cup, [
+      @trial.holds(cup.f.n, 0L),
+      @trial.holds(cup.f.a, 0L),
+      @trial.holds(cup.f.b, 0L),
+      @trial.holds(cup.f.on, false),
+      @trial.holds(cup.f.walk, WA),
+    ])
+    for one in seats {
+      ignore(
+        t.seed(seat_, [
+          @trial.holds(seat_.f.cup, id),
+          @trial.holds(seat_.f.k, one.0),
+          @trial.holds(seat_.f.n, one.1),
+          @trial.holds(seat_.f.st, P),
+        ]),
+      )
+    }
+    poked(t, id, by)
+  })
+}
+
+///|
+fn through(
+  where_ : (@m.Raw[Seat, Poke]) -> @m.Expr[Seat, Poke, Bool],
+  cases : (@m.Host[Seat, Poke], @m.Event[Seat, Poke]) -> @m.Cases[Seat, Poke],
+  take? : Int32,
+) -> On {
+  @m.each(
+    seat_,
+    within=seat_.f.cup,
+    of=e => e[poke.f.cup],
+    if_none=None,
+    where_=(d, _) => where_(d),
+    order_by=[seat_.f.k.rising()],
+    any_order="each on its own",
+    take?,
+    rows=@m.WithNew,
+    cases,
+  )
+}
+
+///|
+async test "sets whose rows change in the same layer" {
+  let f = seat_.f
+  let first = (s : On) => at_place(s, Some(0), seat_)
+  let second = (s : On) => at_place(s, Some(1), seat_)
+  let makes = on_cup((x, _) => {
+    @m.always(
+      @m.apply(
+        @m.born(seat_, _ => {
+          [
+            f.cup.from(x.id()),
+            f.k.from(@m.lit(9L)),
+            f.n.from(@m.lit(0L)),
+            f.st.born(P),
+          ]
+        }),
+      ),
+    )
+  })
+  let all = through(_ => @m.lit(true), (x, _) => {
+    @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+  })
+  // A rule before it makes a row that belongs to the set: whether it is in the set goes by the order.
+  seats_case(
+    "one is made, then all are gone through",
+    "1 1 p, 9 1 p",
+    [first(makes), second(all)],
+    [1L],
+    [(1L, 0L)],
+  )
+  seats_case(
+    "all are gone through, then one is made",
+    "1 1 p, 9 0 p",
+    [first(all), second(makes)],
+    [1L],
+    [(1L, 0L)],
+  )
+  // The same business, with the condition on the arm and on the set. Two causes, one rule.
+  seats_case(
+    "plus one up to three, twice, asked on the arm",
+    "1 3 p",
+    [
+      through(_ => @m.lit(true), (x, _) => {
+        @m.when(
+          x[f.n].less(@m.lit(3L)),
+          @m.apply(x.set(f.n, x[f.n] + @m.lit(1L))),
+        ).otherwise(@m.skip(why="full"))
+      }),
+    ],
+    [1L, 1L],
+    [(1L, 2L)],
+  )
+  seats_case(
+    "plus one up to three, twice, asked on the set",
+    "1 3 p",
+    [
+      through(x => x[f.n].less(@m.lit(3L)), (x, _) => {
+        @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+      }),
+    ],
+    [1L, 1L],
+    [(1L, 2L)],
+  )
+  // Each takes the first that is free. Two causes, one rule that goes by nothing of the cause: the
+  // second sees what the first has done.
+  seats_case(
+    "each of two takes the first free seat, no order",
+    "1 0 h, 2 0 h",
+    [
+      through(
+        x => x[f.st].among([P]),
+        (x, _) => {
+          @m.always(@m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
+        },
+        take=1,
+      ),
+    ],
+    [1L, 1L],
+    [(1L, 0L), (2L, 0L)],
+  )
+  seats_case(
+    "each of two takes the first free seat, as in the payload",
+    "1 0 h, 2 0 h",
+    [
+      through(
+        x => x[f.st].among([P]),
+        (x, _) => {
+          @m.always(@m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
+        },
+        take=1,
+      ).in_turn(by=(e : @m.Event[Seat, Poke]) => [e[poke.f.nth].first_least()]),
+    ],
+    [1L, 1L],
+    [(1L, 0L), (2L, 0L)],
+  )
+}
+
+///|
+/// Two rules, each from its own side, that call off the same trip for the same reason: whichever is
+/// first, it comes to the same. Asked on the arm, and left to the move itself.
+async test "called off for one reason from two sides" {
+  let off = (strict : Bool) => {
+    (w : @m.Wiring) => {
+      w.when_asked(ban, (i, _) => {
+        [
+          @m.at(left_, e => @m.by_id(e[i.l]), (x, _) => {
+            @m.always(
+              @m.apply(x.moves(left_.f.st, from=[P], to=H, or_refuse=no)),
+            )
+          }),
+          @m.at(right_, e => @m.by_id(e[i.r]), (x, _) => {
+            @m.always(
+              @m.apply(x.moves(right_.f.st, from=[P], to=H, or_refuse=no)),
+            )
+          }),
+        ]
+      })
+      w.on(left_.f.st.enters(H), [
+        call_off(e => e[left_.f.trip], 1L, None, strict~),
+      ])
+      w.on(right_.f.st.enters(H), [
+        call_off(e => e[right_.f.trip], 1L, None, strict~),
+      ])
+    }
+  }
+  banned("one reason from two sides, left to the move", "d 1", P, off(true))
+  banned("one reason from two sides, asked on the arm", "d 1", P, off(false))
+}
+
+///|
+/// Two at the same place that meet only once a third, before both, has done its part.
+async test "they meet only when it is their turn" {
+  let f = cup.f
+  let z = at_place(
+    on_cup((x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(5L))))),
+    Some(0),
+    cup,
+  )
+  let x_ = at_place(
+    on_cup((x, _) => {
+      @m.when(x[f.n].more(@m.lit(3L)), @m.apply(x.set(f.a, @m.lit(1L)))).otherwise(
+        @m.skip(why="not yet"),
+      )
+    }),
+    Some(1),
+    cup,
+  )
+  let y_ = at_place(
+    on_cup((x, _) => @m.always(@m.apply(x.set(f.a, x[f.n])))),
+    Some(1),
+    cup,
+  )
+  cup_case(
+    "they meet only after the one before them, one listed first",
+    [z, x_, y_],
+    [1L],
+    "needs an order",
+  )
+  cup_case(
+    "they meet only after the one before them, the other listed first",
+    [z, y_, x_],
+    [1L],
+    "needs an order",
+  )
+}

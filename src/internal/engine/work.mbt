@@ -24,6 +24,8 @@ priv struct Work {
   mut now_with : Int32
   /// All that was foreseen is held and read again: from here on whatever is asked has to be held.
   mut settled : Bool
+  /// In a test: which line of the plan has told of which row, so far.
+  told_of : Map[(@plan.RowKey, @plan.Spot), Unit]
   /// What is asked just now is no ground for anything.
   mut quiet : Int32
   /// Where it is only tried: what it would hold. Nothing is locked then, and nothing landed.
@@ -40,7 +42,9 @@ priv struct Work {
   versions : Array[Version]
   /// The rules of what it starts from.
   mut first_steps : Array[@plan.StepPlan]
-  mut deep : Int32
+  /// The layer that is being done, and within it the one that this is the work of.
+  mut layer : Int32
+  call : Call?
   ledger : Ledger
   /// What the decision has handed over. When all is done once more it is not run again.
   mut handed_over : (Array[@code.Given], Array[(String, String)])?
@@ -50,7 +54,7 @@ priv struct Work {
   /// Done in layers: what this one call has done, to be put together with what the others have.
   ops : Array[Op]?
   /// The states this dispatch has brought a row into.
-  reached : Map[(@plan.RowKey, String, String), Unit]
+  reached : Map[(@plan.RowKey, String, String), Array[Array[@plan.EffectPlan]]]
   /// It would bring the row where this dispatch has brought it already.
   mut met : Bool
   mut host : @plan.RowKey?
@@ -58,6 +62,54 @@ priv struct Work {
   mut gated : Int32
   /// What `whose` told each named row to hang on, by the item that names it.
   tied : Map[String, Array[@plan.RowKey]]
+  /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
+  /// comes, and what they point at has to be held.
+  coming : Array[Foretold]
+  /// Which of them has this name, and which is born with this: the entity and the cells, spelled out.
+  coming_as : Map[String, Int32]
+  /// How many rules can make rows in each layer, one for each of its causes.
+  makers : Map[Int32, Int32]
+  /// What is foretold to be written into the rows that are there.
+  turning : Map[@plan.RowKey, Turning]
+  /// How much has been foretold.
+  mut told : Int32
+}
+
+///|
+/// The columns of a row that are foretold to be written, and by whom.
+type Turning = Map[String, Array[Turned]]
+
+///|
+priv struct Turned {
+  /// None where it cannot be told yet.
+  value : @plan.Value?
+  step : @plan.StepPlan
+  layer : Int32
+  /// The row that caused it. None where several have.
+  mut cause : At?
+}
+
+///|
+/// A row that is foretold to be born.
+priv struct Foretold {
+  /// What stands for its id as long as it has none. No row in the database has such a one.
+  name : String
+  entity : String
+  cells : @plan.Cells
+  /// The first layer in which it is.
+  mut layer : Int32
+  /// Who makes it in that layer.
+  makers : Array[Maker]
+  /// So many rows had to be made in that layer, one after the other, for this one to be made.
+  mut nth : Int32
+  turning : Turning
+}
+
+///|
+/// A rule and what has caused it. In a layer each has its turn once.
+priv struct Maker {
+  rule : String
+  cause : At
 }
 
 ///|
@@ -69,9 +121,6 @@ priv struct Happened {
   row : @plan.RowKey?
   /// The row as it was right then.
   cells : @plan.Cells
-  /// The turns without which it would not have happened, and the way to it.
-  causes : Array[Int32]
-  path : Array[Mark]
 }
 
 ///|
@@ -82,12 +131,13 @@ priv enum Kind {
 }
 
 ///|
-/// A row has come into a state. The conditions of the state are asked when all is done.
+/// A row has come into a state. What the state asks for is asked when the layer is done.
 priv struct Entered {
   row : @plan.RowKey
   column : String
   state : String
-  rule : String
+  /// The transition that has brought it there; empty where it was born so.
+  arm : Array[@plan.EffectPlan]
 }
 
 ///|
@@ -143,36 +193,129 @@ fn[T] Work::quietly(
 }
 
 ///|
-/// Somebody goes by what stands here. In a test it has to be held, or another could change it before
-/// this commits; what never changes need not be. For what can become something else, that nobody can take
-/// the row away is not enough.
+/// Somebody goes by what stands here. It has to be held, or another could change it before this commits;
+/// what never changes need not be.
 fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
-  guard self.settled && self.quiet == 0 && !self.once_more() else { return }
-  guard self.dry is None && self.run.engine.env.in_test else { return }
-  guard !(self.run.engine.env.probe is Some({ unchecked: true, .. })) else {
-    return
-  }
-  let (row, varies, least) : (@plan.RowKey, Bool, @plan.Strength) = match
-    place {
+  guard self.makes_sure() else { return }
+  let (row, varies, need) : (@plan.RowKey, Bool, @plan.Strength) = match place {
     There(row) =>
       (row, self.run.engine.index.can_go.contains(row.entity), KeyShare)
+    // Whoever has no more than its key in hand lets others change the rest of it.
     Cell(row, column) => (row, self.varies(row.entity, column), Share)
-    Key(_, _, _) => return
+    Key(_, _, _) | Next(_, _, _) => return
   }
   if varies &&
     !self.made.contains(row) &&
-    !(self.run.held.row(row) is Some(held) && held.at_least(least)) &&
+    !(self.run.held.row(row) is Some(has) && has.at_least(need)) &&
     // One that is not there stays away: nobody can put a row there under its id.
     !(place is There(_) && self.store.base.get(row) is Some(None)) {
-    self.run.engine.tally.unlocked["a row of \{row.entity} is asked for and not held"] = ()
-    raise Wrong("\{place.text()} is asked for and the row is not held")
+    self.not_held(
+      "a row of \{row.entity}",
+      "\{place.text()} is asked for and the row is not held",
+      wanted => wanted.row(row, need, NotForeseen),
+    )
+  }
+}
+
+///|
+/// Somebody goes by which rows point at this one. Whoever adds one or takes one away has a share in it.
+fn Work::look_among(
+  self : Work,
+  anchor : @plan.RowKey,
+) -> Unit raise @eval.Short {
+  guard self.makes_sure() && !self.made.contains(anchor) else { return }
+  if !(self.run.held.row(anchor) is Some(has) && has.at_least(Change)) {
+    self.not_held(
+      "what points at a \{anchor.entity}",
+      "what points at \{anchor.entity} \{anchor.id} is asked for and the row is not held",
+      wanted => wanted.row(anchor, Change, NotForeseen),
+    )
+  }
+}
+
+///|
+/// Somebody goes by who has this key, or by there being none. A key with a row in it which this dispatch
+/// makes nobody else has.
+fn Work::look_for_key(
+  self : Work,
+  at : Place,
+  cells : @plan.Cells,
+) -> Unit raise @eval.Short {
+  guard self.makes_sure() && at is Key(entity, _, name) else { return }
+  guard !self.run.held.key(name) && !self.leads_to_new(entity, cells) else {
+    return
+  }
+  self.not_held(
+    "a key of \{entity}",
+    "\{at.text()} is asked for and the key is not held",
+    wanted => wanted.key(name, NotForeseen),
+  )
+}
+
+///|
+fn Work::leads_to_new(
+  self : Work,
+  entity : String,
+  cells : @plan.Cells,
+) -> Bool {
+  guard self.program().entity(entity) is Some(plan) else { return false }
+  cells
+  .iter()
+  .any(cell => {
+    cell.1 is Text(id) &&
+    plan.column(cell.0) is Some(column) &&
+    column.ty.points_to() is Some(to) &&
+    self.made.contains({ entity: to, id, })
+  })
+}
+
+///|
+/// Whether what somebody goes by has to be held now. What this dispatch is told of the locks beforehand is
+/// a foresight, and it is made sure of in service as in a test: what it misses would else be wrong now and
+/// then, and nobody would know.
+fn Work::makes_sure(self : Work) -> Bool {
+  self.settled &&
+  self.quiet == 0 &&
+  self.dry is None &&
+  !self.once_more() &&
+  !(self.run.engine.env.probe is Some({ unchecked: true, .. }))
+}
+
+///|
+/// It was not foreseen that this is needed, and so it is not held. That is an error of the kernel, and a
+/// test stops with it. In service the dispatch goes on, to find whatever else is not held; but nothing that
+/// it comes to counts: see `Work::nothing_lacks`. Then it begins again and holds all of that from the start,
+/// in its place among the others, before anything is read. So it comes to the same as if it had been
+/// foreseen.
+fn Work::not_held(
+  self : Work,
+  what : String,
+  why : String,
+  wants : (@hold.Wanted) -> Unit,
+) -> Unit raise @eval.Short {
+  if self.run.engine.env.in_test {
+    self.run.engine.tally.unlocked["\{what} is asked for and not held"] = ()
+    raise Wrong(why)
+  }
+  wants(self.run.memory.known)
+  if self.run.lacks is None {
+    self.run.lacks = Some(why)
+  }
+}
+
+///|
+/// Raises where something was gone by that is not held. Whatever has come of the dispatch, be it an answer,
+/// a refusal or an error, may then be wrong, and nobody is told of it; and nothing is written.
+fn Run::nothing_lacks(self : Run) -> Unit raise Anew {
+  if self.lacks is Some(why) {
+    raise Anew(why)
   }
 }
 
 ///|
 /// It has all been done, under its locks, and is done once more to see whether it comes to the same.
 fn Work::once_more(self : Work) -> Bool {
-  self.ledger.second_look || self.ledger.other_way
+  self.ledger.other_way
 }
 
 ///|
@@ -203,7 +346,10 @@ async fn Work::take_now(self : Work) -> Unit {
     }
   }
   let env = self.run.engine.env
-  let now = (env.clock)()
+  // It is done after it was received, whatever the clock says here: of two things received at once, or by
+  // clocks that differ, the later one is put down with a later moment than it was.
+  let clock = (env.clock)()
+  let now = if clock < self.received { self.received } else { clock }
   self.now = Some(now)
   self.now_with = held
   if self.dry is None {
@@ -226,6 +372,29 @@ fn Run::new_id(self : Run) -> String {
 }
 
 ///|
+/// The id of a new row that goes by this name. In one dispatch it is given the same one each time.
+fn Run::id_for(self : Run, birth : String) -> String {
+  if self.births.get(birth) is Some(id) {
+    return id
+  }
+  let id = self.new_id()
+  self.births[birth] = id
+  id
+}
+
+///|
+/// The id for the row that is born of this. Where the same comes about more than once, one after the
+/// other, each has its own.
+fn Work::id_for(self : Work, entity : String, birth : String) -> String {
+  for n = 0; ; n = n + 1 {
+    let id = self.run.id_for("\{birth} \{n}")
+    if !self.made.contains({ entity, id, }) {
+      break id
+    }
+  }
+}
+
+///|
 /// A number that was counted for a row. It is not counted twice where the dispatch begins again in
 /// the same transaction.
 priv struct Numbered {
@@ -233,7 +402,6 @@ priv struct Numbered {
   column : String
   group : @plan.Cells
   number : Int64
-  mut used : Bool
 }
 
 ///|
