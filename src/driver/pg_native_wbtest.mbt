@@ -3,6 +3,8 @@ extern "C" fn c_pg_count_open_fds() -> Int32 = "axiom_pg_count_open_fds"
 
 ///|
 async test "whitebox native: zero fd leak across 30 rounds of open, concurrent queries, advisory locks, SQL errors, connect errors, cancellation, and close" {
+  turn.acquire()
+  defer turn.release()
   let _ : Unit = with_isolated_pg_db("fd_leak_native", max_connections=2, async fn(
     anchor_pg,
   ) {

@@ -2,6 +2,18 @@
 // no SQLSTATE; it is a lost connection all the same, and not a statement the database has refused.
 
 ///|
+/// The tests of a package run beside each other. Here one goes by which sockets there are, and one in
+/// `pg_native_wbtest.mbt` by how many: they take turns.
+let turn : @async.Mutex = @async.Mutex()
+
+///|
+async fn in_turn(f : async () -> Unit) -> Unit {
+  turn.acquire()
+  defer turn.release()
+  f()
+}
+
+///|
 /// Closes the connection of the transaction that is open under this driver, as a network that fails does.
 #cfg(target="native")
 fn cut(driver : PostgresDriver, before : Array[Int32]) -> Unit {
@@ -78,55 +90,92 @@ fn kind(error : DriverError?) -> String {
 
 ///|
 async test "postgres: a connection that goes away while a statement is under way is told as lost" {
-  with_isolated_pg_db("lost_under_way", max_connections=2, async fn(anchor) {
-    let _ = DatabaseDriver::query(anchor, "SELECT 1", [])
-    let before = sockets(anchor)
-    let driver = PostgresDriver::open(anchor.url(), max_connections=1)
-    let tx = DatabaseDriver::begin_transaction(driver, ReadCommitted)
-    let mut told : DriverError? = None
-    @async.with_task_group(async fn(group) {
-      group.spawn_bg(async fn() {
-        let _ = tx.query("SELECT pg_sleep(20)", []) catch {
-          err => {
-            told = Some(err)
-            return
+  in_turn(() => {
+    with_isolated_pg_db("lost_under_way", max_connections=2, async fn(anchor) {
+      let _ = DatabaseDriver::query(anchor, "SELECT 1", [])
+      let before = sockets(anchor)
+      let driver = PostgresDriver::open(anchor.url(), max_connections=1)
+      let tx = DatabaseDriver::begin_transaction(driver, ReadCommitted)
+      let mut told : DriverError? = None
+      @async.with_task_group(async fn(group) {
+        group.spawn_bg(async fn() {
+          let _ = tx.query("SELECT pg_sleep(20)", []) catch {
+            err => {
+              told = Some(err)
+              return
+            }
           }
-        }
+        })
+        @async.sleep(200)
+        cut(driver, before)
       })
-      @async.sleep(200)
-      cut(driver, before)
-    })
-    DatabaseDriver::rollback(driver, tx) catch {
-      _ => ()
-    }
-    assert_eq(kind(told), "the connection")
-    // The driver goes on with another one. A statement the database refuses is told as before.
-    let refused : Ref[DriverError?] = Ref(None)
-    let _ = DatabaseDriver::query(driver, "SELECT 1 / 0", []) catch {
-      err => {
-        refused.val = Some(err)
-        []
+      DatabaseDriver::rollback(driver, tx) catch {
+        _ => ()
       }
-    }
-    assert_eq(kind(refused.val), "22012")
-    DatabaseDriver::close(driver)
+      assert_eq(kind(told), "the connection")
+      // The driver goes on with another one. A statement the database refuses is told as before.
+      let refused : Ref[DriverError?] = Ref(None)
+      let _ = DatabaseDriver::query(driver, "SELECT 1 / 0", []) catch {
+        err => {
+          refused.val = Some(err)
+          []
+        }
+      }
+      assert_eq(kind(refused.val), "22012")
+      DatabaseDriver::close(driver)
+    })
   })
 }
 
 ///|
 async test "postgres: a session somebody ends says so with its SQLSTATE" {
-  with_isolated_pg_db("lost_ended", max_connections=2, async fn(anchor) {
-    let mut told : DriverError? = None
-    let _ = DatabaseDriver::query(
-      anchor,
-      "SELECT pg_terminate_backend(pg_backend_pid())",
-      [],
-    ) catch {
-      err => {
-        told = Some(err)
-        []
+  in_turn(() => {
+    with_isolated_pg_db("lost_ended", max_connections=2, async fn(anchor) {
+      let mut told : DriverError? = None
+      let _ = DatabaseDriver::query(
+        anchor,
+        "SELECT pg_terminate_backend(pg_backend_pid())",
+        [],
+      ) catch {
+        err => {
+          told = Some(err)
+          []
+        }
       }
-    }
-    assert_eq(kind(told), "57P01")
+      assert_eq(kind(told), "57P01")
+    })
+  })
+}
+
+///|
+async test "postgres: a connection that goes away between two statements is told as lost" {
+  in_turn(() => {
+    with_isolated_pg_db("lost_between", max_connections=2, async fn(anchor) {
+      let _ = DatabaseDriver::query(anchor, "SELECT 1", [])
+      let before = sockets(anchor)
+      let driver = PostgresDriver::open(anchor.url(), max_connections=1)
+      for sql in ["SELECT 1", "COMMIT"] {
+        let tx = DatabaseDriver::begin_transaction(driver, ReadCommitted)
+        cut(driver, before)
+        let mut told : DriverError? = None
+        if sql == "COMMIT" {
+          DatabaseDriver::commit(driver, tx) catch {
+            err => told = Some(err)
+          }
+        } else {
+          let _ = tx.query(sql, []) catch {
+            err => {
+              told = Some(err)
+              []
+            }
+          }
+          DatabaseDriver::rollback(driver, tx) catch {
+            _ => ()
+          }
+        }
+        assert_eq((sql, kind(told)), (sql, "the connection"))
+      }
+      DatabaseDriver::close(driver)
+    })
   })
 }
