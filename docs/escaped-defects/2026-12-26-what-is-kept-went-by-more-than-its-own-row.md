@@ -44,7 +44,8 @@ fix-commit: 9e456438f53ec87aa58243816b9e9b98c89a9e4a
   | 是不是刚生的 | added | added |
   | 设置、摘要的键 | 原来就拒绝 | 原来就拒绝 |
   | 别人算不算数，凭他的列、设置、时间 | added | added |
-  | 自己算不算数，凭自己的列 | 准；算错的一处见 `2026-12-26-a-row-as-it-was-was-asked-about-as-it-is.md` | 准 |
+  | 自己算不算数，凭自己存着的列 | 打得开，而这一次修完仍会错：求值看错了行，见 `2026-12-26-a-row-as-it-was-was-asked-about-as-it-is.md`；没有当成凭那些列，见 `2026-12-26-that-a-row-still-counts-was-not-seen-to-go-by-its-columns.md`。两处修完才准 | 同左 |
+  | 自己算不算数，凭自己算出来的列（查上来的、合计） | added，拒绝 | 准，后一篇修完才对 |
   | 自己算不算数，凭设置、时间、上面的列、别人、代谁行事 | added | added |
 
   合计的位置有八处：算上哪些（`count`、`sum`、`latest`、`earliest`）、取什么值与按什么次序（`latest`、`earliest`）。`sum` 加的只能是一列，写不出别的。
@@ -52,3 +53,7 @@ fix-commit: 9e456438f53ec87aa58243816b9e9b98c89a9e4a
 - red-first 证明：`bash scripts/escape-proof.sh src/internal/examples/checks 4b9af9f4 'what is kept goes by*'` → `red [test-failure]`；修复后 `green`。
 - 最小 schema 复现：`src/internal/examples/checks/own_row_wbtest.mbt`。
 - 依赖缺陷（仅 C2）：不适用。
+
+## 更正
+
+这一篇只管「什么打得开」。当时写成「准」的那一格（自己算不算数，凭自己的列）只在每次改一行、又另有一个直接写列的合计时试过，单独用时不对，后面两篇补上。写明关门的集合也只能凭那一行自己，当时没有列进来，见 `2026-12-26-a-row-came-in-behind-a-door-that-was-shut.md`。
