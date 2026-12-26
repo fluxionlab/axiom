@@ -59,7 +59,7 @@ async fn Work::foresee(
     let alike : Map[String, Array[Int32]] = Map([])
     for i, may in mays {
       if may.about != "" {
-        let name = if calls[i].step.host is At(OrBorn(key=_, _, rest=_)) {
+        let name = if self.sure_of(calls[i].step) is Some(_) {
           may.about
         } else {
           "\{calls[i].step.name} \{may.about}"
@@ -698,7 +698,7 @@ fn Work::note_old(self : Work, a : Call, x : May, b : Call, y : May) -> Unit {
   for one in [(a, x, b, y), (b, y, a, x)] {
     let (reader, r, writer, w) = one
     for at, _ in r.asks {
-      if w.done(at).iter().any(d => !(d.act is Counts)) {
+      if w.done(at).iter().any(d => d.act.changes()) {
         self.note_read(reader, at, writer)
       }
     }
@@ -713,7 +713,7 @@ fn Work::note_old_rows(self : Work, call : Call, may : May) -> Unit {
   let by : Map[Place, Int32] = Map([])
   for i, one in may.each {
     for at, all in one.does {
-      if all.iter().any(d => !(d.act is Counts)) {
+      if all.iter().any(d => d.act.changes()) {
         by[at] = if by.contains(at) { -1 } else { i }
       }
     }
@@ -741,7 +741,7 @@ fn Work::note_turns(
   for i, may in mays {
     for at, _ in may.turns {
       for j, other in mays {
-        if i != j && other.done(at).iter().any(d => !(d.act is Counts)) {
+        if i != j && other.done(at).iter().any(d => d.act.changes()) {
           self.run.engine.note(
             "goes in turn by what was: \{calls[i].step.name} reads \{at.what()}, which \{calls[j].step.name} changes",
           )
