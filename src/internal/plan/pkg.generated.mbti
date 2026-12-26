@@ -493,6 +493,7 @@ pub(all) enum MistakeKind {
   OwnerInsideGroup
   ReferenceThatChanges
   RowNamedByGroup
+  AnswerCheckedElsewhere
 }
 pub fn MistakeKind::code(Self) -> String
 pub fn MistakeKind::id(Self) -> String
@@ -696,6 +697,7 @@ pub(all) struct ProcessPlan {
   unknown : String
   look_up : LookUpPlan
   receipt : Array[ItemPlan]
+  checks : Array[CheckPlan]
   completed : Array[StepPlan]
   failed : Array[StepPlan]
   turned : TurnedPlan

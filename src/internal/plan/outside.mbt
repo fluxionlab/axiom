@@ -58,6 +58,8 @@ pub(all) struct ProcessPlan {
   unknown : String
   look_up : LookUpPlan
   receipt : Array[ItemPlan]
+  /// What holds among the items of an answer. They ask of nothing else.
+  checks : Array[CheckPlan]
   completed : Array[StepPlan]
   /// Of a failure `Event` has two columns: `code` and `message`.
   failed : Array[StepPlan]

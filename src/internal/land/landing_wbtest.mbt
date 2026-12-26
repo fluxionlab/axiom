@@ -143,6 +143,7 @@ fn club() -> @plan.Program {
           item("scan", Opt(NotPersonal(Blob, "no"))),
           item("raw", Opt(NotPersonal(Json, "no"))),
         ],
+        checks: [],
         completed: [],
         failed: [],
         turned: OnlyRecorded("no"),

@@ -325,6 +325,7 @@ let send_payout : @plan.ProcessPlan = {
   unknown: "Unclear",
   look_up: Never("the example has nobody to ask"),
   receipt: [item("reference", words)],
+  checks: [],
   completed: [
     step("sent", "Payout", At(OwnRow), [
       Moves(

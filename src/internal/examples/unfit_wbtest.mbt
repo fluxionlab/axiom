@@ -55,7 +55,65 @@ fn recorded(times : Int32) -> Array[@m.Module] {
 }
 
 ///|
+priv struct Seat {
+  slot : @m.Field[Seat, @m.Id[Slot], @m.Link]
+  paid : @m.Field[Seat, Int64, @m.Fixed]
+}
+
+///|
+let short : @m.Refusal = @m.refusal("short", status=422)
+
+///|
+priv struct Seated {
+  seat : @m.Placed[Seated, Seat, @m.Fixed]
+}
+
+///|
+/// The other side answers with a group in which this holds.
+fn seated(
+  holds : (Seat, @m.Host[Seat, @m.Plain]) -> @m.Expr[Seat, @m.Plain, Bool],
+) -> Array[@m.Module] {
+  let seat : @m.Group[Seat] = @m.group(
+    "Seat",
+    c => { slot: c.refers("slot_id", slot.name), paid: c.col("paid", @m.int), },
+    checks=s => [@m.check(h => holds(s, h), or_refuse=short)],
+  )
+  let p : @m.Process[Slot, Seated] = @m.process(
+    "Seating",
+    of=slot,
+    state=s => s.state,
+    starts=[Open],
+    sends=_ => [],
+    retry=@m.retry(times=2, within=@m.minutes(1)),
+    receipt=c => { seat: c.group("seat", seat), },
+    completed=_ => [closed()],
+    failed=[closed()],
+    unknown=Closed,
+    look_up=@m.never_look_up(why="nobody can be asked"),
+    turned=@m.turned_only_recorded(why="it is settled by hand"),
+  )
+  [@m.module_("s", [p.part()])]
+}
+
+///|
+fn[V] closed() -> @m.Step[V] {
+  @m.at(slot, _ => @m.own_row(), (s, _) => {
+    @m.always(
+      @m.apply(s.moves(slot.f.state, from=[Open], to=Closed, or_refuse=short)),
+    )
+  })
+}
+
+///|
 let unfit : Array[Example] = [
+  refused(
+    "answer_checked_elsewhere",
+    "a check of an answer that asks another row",
+    seated((s, h) => h[s.paid].at_least(h[s.slot.then(slot.f.price)])),
+    [
+      "C60 Seating: a check of a group in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out of the group",
+    ],
+  ),
   refused(
     "no_such_key",
     "a row is looked for by columns that are not a key",
@@ -91,7 +149,8 @@ test "the same where nothing is wrong with it" {
       missing=@m.refuse(no_mark),
     )
   })
-  for modules in [key, labelled("fits"), recorded(1)] {
+  let answer = seated((s, h) => h[s.paid].at_least(@m.lit(1)))
+  for modules in [key, labelled("fits"), recorded(1), answer] {
     @debug.assert_eq(@app.check_all([bookings, ..modules]), [])
   }
 }

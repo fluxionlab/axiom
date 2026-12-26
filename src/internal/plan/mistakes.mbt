@@ -30,6 +30,7 @@ pub(all) enum MistakeKind {
   OwnerInsideGroup
   ReferenceThatChanges
   RowNamedByGroup
+  AnswerCheckedElsewhere
 }
 
 ///|
@@ -48,6 +49,7 @@ pub fn MistakeKind::id(self : MistakeKind) -> String {
     OwnerInsideGroup => "C60.owner_inside_group"
     ReferenceThatChanges => "C60.reference_that_changes"
     RowNamedByGroup => "C60.row_named_by_group"
+    AnswerCheckedElsewhere => "C60.answer_checked_elsewhere"
   }
 }
 
@@ -105,6 +107,7 @@ pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
           unknown: _,
           look_up: _,
           receipt,
+          checks: _,
           completed: _,
           failed: _,
           turned: _,

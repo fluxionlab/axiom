@@ -307,6 +307,7 @@ let send_payout : @plan.ProcessPlan = {
   unknown: "Unclear",
   look_up: Every(30_000L),
   receipt: [item("reference", words)],
+  checks: [],
   completed: [sent(["Asking", "Unclear"])],
   failed: [
     step("refused", "Payout", At(OwnRow), [

@@ -252,6 +252,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
         ],
       },
     ],
+    checks: [],
     completed: [],
     failed: [],
     turned: OnlyRecorded("it is a test"),
