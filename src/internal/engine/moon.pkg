@@ -16,6 +16,7 @@ import {
   "fluxionlab/axiom/internal/text",
   "moonbitlang/core/async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/priority_queue",
 }
 
 import {
