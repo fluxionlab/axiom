@@ -559,7 +559,6 @@ async fn Writer::take_away(
       now: "NULL",
       hidden: false,
       by: "w.\"by\"",
-      other: "TRUE",
     }
     let cells = table.columns.map(c => {
       let hidden = is_hidden(c.ty)
@@ -621,7 +620,6 @@ async fn Writer::change(
     }
     for c in r.changed {
       let by = r.adds.get(c.name)
-      let other = []
       let mut comes_to = ""
       for i, cell in r.table.written(c, by.unwrap_or(now[c.name])) {
         let name = "\"\{cell.0}\""
@@ -637,7 +635,6 @@ async fn Writer::change(
         if i == 0 {
           comes_to = next("t.\{name}")
         }
-        other.push(self.is_other("t.\{name}", next("t.\{name}")))
         if n == 0 {
           sets.push("\{name} = \{next("\{table}.\{name}")}")
         }
@@ -659,7 +656,6 @@ async fn Writer::change(
             now: text(comes_to),
             hidden,
             by,
-            other: other.join(" OR "),
           })
         }
       }

@@ -26,8 +26,6 @@ priv struct ToldCell {
   now : String
   hidden : Bool
   by : String
-  /// Whether there is anything to tell.
-  other : String
 }
 
 ///|
@@ -111,15 +109,6 @@ fn Writer::as_text(self : Writer, ty : @plan.TypePlan, x : String) -> String {
 }
 
 ///|
-/// `None` is a value here like any other.
-fn Writer::is_other(self : Writer, a : String, b : String) -> String {
-  match self.tables.dialect {
-    Postgres => "\{a} IS DISTINCT FROM \{b}"
-    Sqlite => "\{a} IS NOT \{b}"
-  }
-}
-
-///|
 /// Puts on record what becomes of the rows of this table that are named in `w`.
 fn Writer::telling(
   self : Writer,
@@ -135,14 +124,14 @@ fn Writer::telling(
     // Goes through the rows once, however many columns there are.
     Postgres => {
       let lines = cells.map(c => {
-        "(\{literal(c.column)}, \{c.was}, \{c.now}, \{hidden(c)}, \{c.by}, \{c.other})"
+        "(\{literal(c.column)}, \{c.was}, \{c.now}, \{hidden(c)}, \{c.by})"
       })
-      "\{into_changes} SELECT \{head}, c.\"column\", '\{what}', c.\"was\", c.\"now\", c.\"hidden\", c.\"by\" \{from} CROSS JOIN LATERAL (VALUES \{lines.join(", ")}) c(\"column\", \"was\", \"now\", \"hidden\", \"by\", \"other\") WHERE c.\"other\""
+      "\{into_changes} SELECT \{head}, c.\"column\", '\{what}', c.\"was\", c.\"now\", c.\"hidden\", c.\"by\" \{from} CROSS JOIN LATERAL (VALUES \{lines.join(", ")}) c(\"column\", \"was\", \"now\", \"hidden\", \"by\")"
     }
     // Has no such join.
     Sqlite => {
       let lines = cells.map(c => {
-        "SELECT \{head}, \{literal(c.column)}, '\{what}', \{c.was}, \{c.now}, \{hidden(c)}, \{c.by} \{from} WHERE \{c.other}"
+        "SELECT \{head}, \{literal(c.column)}, '\{what}', \{c.was}, \{c.now}, \{hidden(c)}, \{c.by} \{from}"
       })
       "\{into_changes} \{lines.join(" UNION ALL ")}"
     }
