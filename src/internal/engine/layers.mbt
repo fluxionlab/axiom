@@ -42,7 +42,7 @@ priv struct Ran {
 
 ///|
 /// The same dispatch over other rows, with a ledger of its own.
-fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
+fn Work::fork(self : Work, now : Touched) -> Work {
   {
     ..self,
     store: { ..self.store, now, },
@@ -100,7 +100,7 @@ async fn Work::each_layer(self : Work) -> Unit {
   self.queue.clear()
   self.queue.append(rest)
   // What the decision has handed over is of this layer too: the rules read what it has read.
-  self.layer(first, Map([]), 0, self.store.now.keys().collect())
+  self.layer(first, Touched::new(), 0, self.store.now.keys().collect())
   while self.queue is [_, ..] {
     guard self.layer < 100 else {
       raise @run.Stop::Broken("one rule causes another without end")
@@ -118,7 +118,7 @@ async fn Work::each_layer(self : Work) -> Unit {
 async fn Work::layer(
   self : Work,
   events : Array[Happened],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
   entered : Int32,
   touched : Array[@plan.RowKey],
 ) -> Unit {
@@ -203,7 +203,7 @@ async fn Work::layer(
 async fn Work::at_start(
   self : Work,
   key : @plan.RowKey,
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> @plan.Stored? {
   match start.get(key) {
     Some(found) => found
@@ -218,7 +218,7 @@ async fn Work::at_start(
 async fn Work::settle_entered(
   self : Work,
   entered : Int32,
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> Unit {
   let truly = async fn(key : @plan.RowKey, column : String, state : String) {
     guard self.ask(() => self.store.get(key)) is Some(row) &&
@@ -421,7 +421,7 @@ async fn Work::take_over(
 async fn Work::together(
   self : Work,
   order : Array[Ran],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> Unit {
   for at, before in self.ledger.totals {
     guard at is Cell(row, column) &&
@@ -448,7 +448,7 @@ async fn Work::fed_by(
   self : Work,
   at : Place,
   order : Array[Ran],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> Array[@land.Origin] {
   let out : Array[@land.Origin] = []
   guard at is Cell(host, _) && self.derived_at(at) is Some(derived) else {
@@ -517,12 +517,12 @@ async fn Work::came_in(
   self : Work,
   door : Shut,
   key : @plan.RowKey,
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> Unit {
   let was = self.at_start(key, start).map(row => row.cells)
   self.come_through(door, key, was, () => {
     let then = start.copy()
-    then[key] = self.ask(() => self.store.get(key))
+    then.puts(key, self.ask(() => self.store.get(key)))
     self.fork(then)
   })
 }
@@ -742,11 +742,7 @@ async fn Work::unwatched_sort(
 
 ///|
 /// Does one of them over these rows, and keeps what it has done apart.
-async fn Work::try_call(
-  self : Work,
-  call : Call,
-  now : Map[@plan.RowKey, @plan.Stored?],
-) -> Ran {
+async fn Work::try_call(self : Work, call : Call, now : Touched) -> Ran {
   let work = { ..self.fork(now), call: Some(call), }
   let err = try {
     work.perform(call)

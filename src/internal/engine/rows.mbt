@@ -487,15 +487,6 @@ async fn Work::update(
 }
 
 ///|
-/// From here on the row is this, or is gone. Every change of a row goes by here.
-fn Work::puts(self : Work, key : @plan.RowKey, row : @plan.Stored?) -> Unit {
-  self.store.now[key] = row
-  if row is Some(row) {
-    self.turning_as.has(self.program(), key, Some(row.cells))
-  }
-}
-
-///|
 /// The row becomes this, and so do the columns that are computed from it.
 async fn Work::write(
   self : Work,

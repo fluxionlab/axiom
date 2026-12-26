@@ -47,8 +47,10 @@ priv struct Store {
   firsts : Map[(Int32, String), (Int32, Array[String])]
   /// What was asked to get those.
   asked_keys : Map[String, (String, Int32, @plan.Cells)]
+  /// Of a line all of whose rows were read: them, and those that stand in it in their order.
+  ordered : Map[(Int32, String), (Array[String], Array[String])]
   /// Every row the dispatch has changed, put there or taken away.
-  now : Map[@plan.RowKey, @plan.Stored?]
+  now : Touched
   /// What was asked for and is not here yet.
   lacks : Lacks
 }
@@ -71,7 +73,8 @@ fn Store::new(tables : @land.Tables, program : @plan.Program) -> Store {
     keyed: Map([]),
     firsts: Map([]),
     asked_keys: Map([]),
-    now: Map([]),
+    ordered: Map([]),
+    now: Touched::new(),
     lacks: { rows: Map([]), sets: Map([]), keys: Map([]), firsts: Map([]), },
   }
 }
@@ -79,7 +82,7 @@ fn Store::new(tables : @land.Tables, program : @plan.Program) -> Store {
 ///|
 /// As the database has it, and nothing done yet. What is read is read for both.
 fn Store::anew(self : Store) -> Store {
-  { ..self, now: Map([]), }
+  { ..self, now: Touched::new(), }
 }
 
 ///|
@@ -91,6 +94,7 @@ fn Store::forget(self : Store) -> Unit {
   self.keyed.clear()
   self.firsts.clear()
   self.asked_keys.clear()
+  self.ordered.clear()
   self.lacks.none()
 }
 

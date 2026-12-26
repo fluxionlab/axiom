@@ -339,14 +339,14 @@ async fn Work::doors_ahead(
   self : Work,
   door : Shut,
   rows : Array[@plan.RowKey],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> Unit {
   let mine = rows.filter(row => row.entity == door.entity)
   guard mine.length() > 1 else { return }
   let then = start.copy()
   for row in mine {
     if self.store.now.get(row) is Some(is_now) {
-      then[row] = is_now
+      then.puts(row, is_now)
     }
   }
   let before = self.fork(then)

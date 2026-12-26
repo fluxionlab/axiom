@@ -50,7 +50,7 @@ priv struct Eyes {
   after : At?
   line : At?
   /// The rows as they were before the host was changed; `After` alone sees them as they are.
-  frame : Map[@plan.RowKey, @plan.Stored?]?
+  frame : Touched?
   /// Whom `Mine` speaks of, where it is not who calls: the entity and the id.
   me : (String, String)?
   /// Only to guess what will be needed: nothing hangs on it, and nobody makes sure of it.

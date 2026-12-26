@@ -298,7 +298,7 @@ fn lined_up(before : Array[Array[Int32]]) -> Array[Int32]? {
 /// A layer being done.
 priv struct Turns {
   was : Work
-  start : Map[@plan.RowKey, @plan.Stored?]
+  start : Touched
   calls : Array[Call]
   mays : Array[May]
   /// Those said to be before it.
@@ -728,7 +728,7 @@ async fn Work::in_order(
   self : Work,
   was : Work,
   calls : Array[Call],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
   first : Bool,
 ) -> Array[Ran] {
   let n = calls.length()

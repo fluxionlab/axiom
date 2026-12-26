@@ -79,7 +79,7 @@ async fn Work::spread(
           let value = self.ask(() => {
             self.quietly(() => {
               let rows : Array[(String, &@eval.View)] = []
-              for source in self.store.in_line(derived, id) {
+              for source in self.first_in_line(derived, id) {
                 let line = At::Row({ entity: derived.source, id: source, })
                 rows.push((source, self.eyes(line~)))
               }
