@@ -5,7 +5,26 @@ priv struct Sight {
   host : @plan.Stored
   /// The rows referred to, by the columns that lead there.
   there : Map[String, @plan.Stored?]
+  /// The same, and whatever else was asked for, by the row.
+  read : Map[@plan.RowKey, @plan.Stored?]
+  /// Asked for and not read yet.
+  wanted : Array[@plan.RowKey]
+  /// Whom `me` speaks of, in what is asked of whether somebody still counts.
+  me : @plan.RowKey?
   now : Int64
+}
+
+///|
+fn Desk::sight(self : Desk, host : @plan.Stored) -> Sight {
+  {
+    desk: self,
+    host,
+    there: Map([]),
+    read: Map([]),
+    wanted: [],
+    me: None,
+    now: (self.clock)(),
+  }
 }
 
 ///|
@@ -112,7 +131,7 @@ async fn Sight::go(
       any = true
       self.there[by] = if from is Some(row) &&
         row.cells.get(hop.via) is Some(Text(id)) {
-        self.desk.row(tx, { entity: hop.to, id, })
+        self.look(tx, { entity: hop.to, id, })
       } else {
         None
       }
@@ -120,6 +139,61 @@ async fn Sight::go(
     from = self.there[by]
   }
   any
+}
+
+///|
+async fn Sight::look(
+  self : Sight,
+  tx : &@driver.TransactionConn,
+  key : @plan.RowKey,
+) -> @plan.Stored? {
+  if self.read.get(key) is Some(row) {
+    return row
+  }
+  let row = self.desk.row(tx, key)
+  self.read[key] = row
+  row
+}
+
+///|
+/// Reads what was asked for and was not there, and tells whether that was anything.
+async fn Sight::look_again(self : Sight, tx : &@driver.TransactionConn) -> Bool {
+  let wanted = self.wanted.copy()
+  self.wanted.clear()
+  for key in wanted {
+    ignore(self.look(tx, key))
+  }
+  wanted is [_, ..]
+}
+
+///|
+/// The row, or whoever asks is told that it has to be read first.
+fn Sight::row(
+  self : Sight,
+  key : @plan.RowKey,
+) -> @plan.Stored? raise @eval.Short {
+  guard self.read.get(key) is Some(row) else {
+    self.wanted.push(key)
+    raise NotRead(Host, [])
+  }
+  row
+}
+
+///|
+/// Works it out, and reads whatever is asked for on the way and is not here yet: something looked up within
+/// a condition that is asked of another row, or whoever is asked about.
+async fn[T] Sight::worked_out(
+  self : Sight,
+  tx : &@driver.TransactionConn,
+  value : () -> T raise @eval.Short,
+) -> T {
+  for ;; {
+    break value() catch {
+      NotRead(_, hops) if self.look_again(tx) || self.go(tx, self.leads(hops)) =>
+        continue
+      error => raise error
+    }
+  }
 }
 
 ///|
@@ -184,13 +258,31 @@ fn[T] nothing_there(what : String) -> T raise @eval.Short {
 }
 
 ///|
-impl @eval.View for Sight with fn my_id(_) {
-  nothing_there("who calls")
+/// Nobody calls: `me` is only whoever is asked about.
+fn Sight::whom(self : Sight) -> @plan.RowKey raise @eval.Short {
+  guard self.me is Some(me) else { nothing_there("who calls") }
+  me
 }
 
 ///|
-impl @eval.View for Sight with fn mine(_, _) {
-  nothing_there("who calls")
+impl @eval.View for Sight with fn my_id(self) {
+  self.whom().id
+}
+
+///|
+impl @eval.View for Sight with fn mine(self, path) {
+  let path = self.desk.home(path)
+  let mut at = self.whom()
+  for hop in path.hops {
+    guard self.row(at) is Some(row) else { return Gone }
+    match row.cells.get(hop.via) {
+      Some(Text(id)) => at = { entity: hop.to, id, }
+      Some(Gone) => return Gone
+      _ => return Null
+    }
+  }
+  guard self.row(at) is Some(row) else { return Gone }
+  row.cells.get(path.column).unwrap_or(Null)
 }
 
 ///|
@@ -199,13 +291,34 @@ impl @eval.View for Sight with fn claim(_, _) {
 }
 
 ///|
-impl @eval.View for Sight with fn is_live(_, _, _) {
-  nothing_there("who still counts")
+/// Whether he counts at this attempt. He may have at the one before and not any more.
+impl @eval.View for Sight with fn is_live(self, who, id) {
+  let mut id = id
+  for layer in who.counted_by_layer() {
+    let (who, terms) = layer
+    guard who.of is Some({ name: entity, .. }) else {
+      raise Wrong("\{who.name} has no row to ask")
+    }
+    let me : @plan.RowKey = { entity, id, }
+    guard self.row(me) is Some(_) else { return false }
+    let eyes = { ..self, me: Some(me), }
+    for term in terms {
+      guard @eval.holds(term.cond, eyes) else { return false }
+    }
+    if who.layer is Some(below) {
+      guard @eval.View::mine(eyes, below.through) is Text(next) else {
+        return false
+      }
+      id = next
+    }
+  }
+  true
 }
 
 ///|
-impl @eval.View for Sight with fn received(_) {
-  nothing_there("when it was received")
+/// Nothing is received here, and where nothing is, it is now.
+impl @eval.View for Sight with fn received(self) {
+  self.now
 }
 
 ///|
@@ -320,7 +433,7 @@ async fn Desk::filled(
   kept : @plan.Cells,
   asked : Int64?,
 ) -> Filled {
-  let eyes : Sight = { desk: self, host, there: Map([]), now: (self.clock)(), }
+  let eyes = self.sight(host)
   let out : Map[String, Json] = Map([])
   for one in process.sends {
     let value = match kept.get(one.name) {
@@ -335,17 +448,14 @@ async fn Desk::filled(
           ) {
           return Forgotten
         }
-        for ;; {
-          break @eval.value_for(one.value, one.ty, eyes) catch {
-            Wrong(why) =>
-              raise @run.Broken("\{process.name}, \{one.name}: \{why}")
-            // Something is looked up within a condition that is asked of another row.
-            NotRead(_, hops) if eyes.go(tx, eyes.leads(hops)) => continue
-            NotRead(_, _) =>
-              raise @run.Broken(
-                "\{process.name}, \{one.name}: a row was not read",
-              )
-          }
+        eyes.worked_out(tx, () => @eval.value_for(one.value, one.ty, eyes)) catch {
+          @eval.Short::Wrong(why) =>
+            raise @run.Broken("\{process.name}, \{one.name}: \{why}")
+          @eval.Short::NotRead(_, _) =>
+            raise @run.Broken(
+              "\{process.name}, \{one.name}: a row was not read",
+            )
+          error => raise error
         }
       }
     }
@@ -444,16 +554,13 @@ async fn Desk::owners(
       if owner.shared {
         continue
       }
-      let eyes : Sight = {
-        desk: self,
-        host: if owner.path.from == process {
+      let eyes = self.sight(
+        if owner.path.from == process {
           of_answer
         } else {
           row
         },
-        there: Map([]),
-        now: (self.clock)(),
-      }
+      )
       eyes.fetch(tx, Cell(Host, owner.path))
       let id = @eval.View::cell(eyes, Host, owner.path) catch { _ => Null }
       guard id is Text(id) else { continue }

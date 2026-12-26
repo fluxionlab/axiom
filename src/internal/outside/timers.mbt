@@ -126,12 +126,7 @@ async fn Desk::goes_off(
   timer : @plan.TimerPlan,
   row : @plan.Stored,
 ) -> Bool {
-  let eyes : Sight = {
-    desk: self,
-    host: row,
-    there: Map([]),
-    now: (self.clock)(),
-  }
+  let eyes = self.sight(row)
   eyes.fetch(tx, timer.while_)
   @eval.holds(timer.while_, eyes) catch {
     _ => true
