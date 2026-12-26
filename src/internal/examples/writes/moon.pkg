@@ -2,6 +2,7 @@
 // stands in one of them or in `few_wbtest.mbt`.
 import {
   "fluxionlab/axiom/app",
+  "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/kernel",

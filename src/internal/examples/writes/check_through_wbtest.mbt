@@ -271,3 +271,63 @@ async test "a check that reads a row comes after whose it is and after what was 
     assert_eq(use_it(ben, "a"), "not_found")
   })
 }
+
+///|
+/// What comes of `f` when another transaction has changed something it wants and has not committed yet:
+/// `f` finds it as it was, waits for it, and only then does the other commit.
+async fn while_it_changes(
+  url : String,
+  change : String,
+  f : async () -> Unit,
+) -> String {
+  let other : &@driver.DatabaseDriver = @driver.PostgresDriver::open(
+    url,
+    max_connections=2,
+  )
+  let mut said = ""
+  @async.with_task_group(async fn(group) {
+    let tx = other.begin_transaction(ReadCommitted)
+    ignore(tx.execute(change, []))
+    group.spawn_bg(async fn() { said = code(f) })
+    for _ in 0..<3000 {
+      let rows = other.query(
+        "SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database()",
+        [],
+      )
+      if rows is [_, ..] {
+        break
+      }
+      @async.sleep(10)
+    } nobreak {
+      fail("nobody waits for it")
+    }
+    other.commit(tx)
+  })
+  other.close()
+  said
+}
+
+///|
+async test "postgres: what a check has found before it could hold the row does not count" {
+  @bench.on_postgres("check_waits", async fn(url) {
+    let t = @trial.Trial::open(
+      [tokens],
+      store=@app.postgres(url),
+      starts_at=start,
+    )
+    let (ann, by) = a_member(t, "Ann")
+    let one = a_token(t, ann)
+    let said = while_it_changes(url, "UPDATE \"Token\" SET \"used\" = true", () => {
+      ignore(
+        t
+        .app()
+        .dispatch(use_token, by~, [
+          use_token.f.token.to(one),
+          use_token.f.key.to("k"),
+        ]),
+      )
+    })
+    t.close()
+    assert_eq(said, "used_up")
+  })
+}
