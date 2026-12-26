@@ -2,6 +2,7 @@
 import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/land",
@@ -14,6 +15,7 @@ import {
   "moonbitlang/core/async",
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
+  "moonbitlang/core/string",
 } for "wbtest"
 
 warnings = "-unused_field-unused_value-unused_constructor"
