@@ -4,7 +4,8 @@ pub let migration_lock_table_name : String = "_MigrationLock_"
 
 ///|
 /// Deterministic global 64-bit advisory lock key protecting online schema migrations
-/// (`ASCII "AXIOM_MI"` = `0x4158_494F_4D5F_4D49`).
+/// (`ASCII "AXIOM_MI"` = `0x4158_494F_4D5F_4D49`). On PostgreSQL it is that of an application in the
+/// schema `public`; one in another schema has a key made of this one and the name of its schema.
 pub let migration_advisory_lock_key : Int64 = 4708594013561376073L
 
 ///|
@@ -227,6 +228,12 @@ async fn acquire_migration_lock(
   let dialect = driver.dialect()
   match dialect {
     @driver.Dialect::Postgres => {
+      let lock_key = @own_schema.own_lock_key(
+        (sql, params) => driver.query(sql, params),
+        lock_key,
+      ) catch {
+        err => raise MigrationError::Driver(err)
+      }
       let handle_opt = driver.try_acquire_advisory_lock(lock_key) catch {
         err => raise MigrationError::Driver(err)
       }

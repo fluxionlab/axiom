@@ -70,7 +70,7 @@ pub fn ScheduledTriggerKind::to_db_string(
 ) -> String {
   match self {
     Spec => "spec"
-    RealTime => "realtime"
+    RealTime => @own_tables.computation_timer_kind
     ExternalProcessTimeout => "external_process_timeout"
   }
 }
@@ -428,6 +428,7 @@ async fn upsert_scheduled_trigger_in_tx(
   payload_json~ : String,
   now_ms~ : Int64,
 ) -> Unit raise @runtime.RuntimeError {
+  refuse_blob_uri_not_found("the payload of a trigger", payload_json)
   let d = tx.dialect()
   let qtable = d.quote_identifier(scheduled_trigger_table_name)
   let pending_str = ScheduledTriggerStatus::Pending.to_db_string()
@@ -614,6 +615,7 @@ async fn refresh_pending_trigger_payload_in_tx(
   payload_json : String,
   now_ms : Int64,
 ) -> Unit raise @runtime.RuntimeError {
+  refuse_blob_uri_not_found("the payload of a trigger", payload_json)
   let d = tx.dialect()
   let qtable = d.quote_identifier(scheduled_trigger_table_name)
   let sql = "UPDATE " +
@@ -1037,11 +1039,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagati
 /// SQL that holds for the triggers of computations' timers whose key is of the
 /// older format, which does not say for certain whose timer it is.
 fn older_computation_timer_sql(d : @driver.Dialect) -> String {
-  d.quote_identifier("trigger_kind") +
-  " = '" +
-  ScheduledTriggerKind::RealTime.to_db_string() +
-  "' AND " +
-  @storage.not_computation_timer_sql(d.quote_identifier("trigger_key"))
+  @own_tables.older_computation_timer_sql(d)
 }
 
 ///|

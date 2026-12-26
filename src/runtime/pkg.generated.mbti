@@ -98,7 +98,10 @@ pub(all) suberror RuntimeError {
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  ManifestMismatch(declared_model_hash~ : String, database_model_hash~ : String, message~ : String)
   UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
+  UnfinishedWork(found~ : Array[String], message~ : String)
+  UnclaimedRows(found~ : Array[String], message~ : String)
   UnknownHandlerName(kind~ : HandlerKind, name~ : String, similar~ : Array[String])
   HandlersMissing(needed_by~ : String, missing~ : Array[MissingHandler])
   SequenceExhausted(sequence~ : String, scope~ : String)
@@ -393,6 +396,7 @@ pub(all) enum ComputationTarget {
   Properties(record~ : String, properties~ : ReadOnlyArray[String])
   Relation(String)
 }
+pub fn ComputationTarget::binding_target(Self) -> @core.BindingTarget
 pub fn ComputationTarget::host_columns(Self) -> (String, ReadOnlyArray[String])?
 pub fn ComputationTarget::of_binding_target(@core.BindingTarget) -> Self
 pub fn ComputationTarget::record_name(Self) -> String
@@ -476,6 +480,7 @@ pub fn Controller::last_routed_candidate_count(Self) -> Int32
 pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, user_id? : String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
+pub async fn Controller::maintain_external_blobs(Self, now_ms? : Int64?, batch_size? : Int32) -> @storage.ExternalBlobReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, @kernel.Cap, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
 pub async fn Controller::notify_after_commit(Self, String, @kept_events.KeptEvents) -> Array[PostCommitPhaseFailure] noraise
 pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
@@ -761,7 +766,6 @@ pub fn PiiErasureHookContext::new(subject_kind~ : String, subject_id~ : String, 
 #derive(Eq, @debug.Debug)
 pub(all) enum PiiErasureMode {
   Erase
-  Pseudonymize(String)
 }
 pub fn PiiErasureMode::delete() -> Self
 
@@ -929,11 +933,11 @@ pub(all) struct SubjectErasureReport {
   mode : PiiErasureMode
   records : Array[SubjectErasureRecordReport]
   fact_rows_erased : Int32
-  fact_rows_pseudonymized : Int32
   derived_mutations_propagated : Int32
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
+  external_blobs_left : Int32
   post_commit_failures : Array[PostCommitPhaseFailure]
 }
 
@@ -1020,6 +1024,7 @@ pub(open) trait AsyncTaskLifecycleHook {
   async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
   async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+  fn task_tables(Self, @storage.ERStorage) -> Array[@storage.FrameworkTable] raise RuntimeError = _
 }
 
 pub(open) trait Clock {
@@ -1075,12 +1080,16 @@ pub(open) trait RuntimeHook {
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+  async fn external_blobs_in_use(Self, &@driver.TransactionConn, Array[String]) -> Array[String] raise RuntimeError = _
 }
 
 pub(open) trait SetupAcceptanceHook {
+  fn installs(Self) -> Bool = _
   async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
   async fn before_install(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError = _
   async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+  fn setup_begins(Self, ignore_unsupported_index_methods~ : Bool) -> Unit = _
+  fn reads_manifest(Self) -> Bool = _
 }
 
 pub(open) trait TelemetrySink {

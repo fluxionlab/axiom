@@ -49,6 +49,8 @@ pub(all) struct DatabaseCatalog {
   dialect : @driver.Dialect
   tables : Map[String, CatalogTable]
   table_names : Array[String]
+  /// Whether a name without a table here may be found in another schema: `@own_schema.goes_on`.
+  priv goes_on : Bool
   /// The triggers and views of a SQLite database, oldest first.
   priv sqlite_dependents : Array[CatalogDependent]
 }
@@ -298,7 +300,7 @@ fn parse_sqlite_check_constraints(
 ///|
 async fn introspect_catalog_with_query(
   dialect : @driver.Dialect,
-  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
 ) -> DatabaseCatalog raise MigrationError {
   let tables : Map[String, CatalogTable] = Map([])
   let table_names : Array[String] = []
@@ -392,10 +394,16 @@ async fn introspect_catalog_with_query(
     }
     @driver.Dialect::Postgres => {
       let tbl_rows = run_query(
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name",
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
+      }
+      if tbl_rows.is_empty() {
+        // Without a schema of its own the database would look as if it were empty.
+        ignore(@own_schema.own_schema(run_query)) catch {
+          err => raise lift_catalog_error(err)
+        }
       }
       for row in tbl_rows {
         let tname = match row.get("table_name") {
@@ -413,7 +421,7 @@ async fn introspect_catalog_with_query(
         })
       }
       let col_rows = run_query(
-        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale, collation_name FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
+        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale, collation_name FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -469,7 +477,7 @@ async fn introspect_catalog_with_query(
         }
       }
       let idx_rows = run_query(
-        "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY tablename, indexname",
+        "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() ORDER BY tablename, indexname",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -500,7 +508,7 @@ async fn introspect_catalog_with_query(
         }
       }
       let chk_rows = run_query(
-        "SELECT c.relname AS table_name, con.conname AS constraint_name, pg_get_constraintdef(con.oid) AS definition FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND con.contype = 'c' ORDER BY c.relname, con.conname",
+        "SELECT c.relname AS table_name, con.conname AS constraint_name, pg_get_constraintdef(con.oid) AS definition FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND con.contype = 'c' ORDER BY c.relname, con.conname",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -530,7 +538,14 @@ async fn introspect_catalog_with_query(
       }
     }
   }
-  { dialect, tables, table_names, sqlite_dependents, }
+  let goes_on = if dialect is Postgres {
+    @own_schema.goes_on(run_query) catch {
+      err => raise lift_catalog_error(err)
+    }
+  } else {
+    false
+  }
+  { dialect, tables, table_names, goes_on, sqlite_dependents, }
 }
 
 ///|
@@ -584,7 +599,7 @@ fn lift_catalog_error(err : Error) -> MigrationError {
 pub async fn introspect_database_catalog(
   driver : &@driver.DatabaseDriver,
 ) -> DatabaseCatalog raise MigrationError {
-  introspect_catalog_with_query(driver.dialect(), async fn(sql, params) {
+  introspect_catalog_with_query(driver.dialect(), (sql, params) => {
     driver.query(sql, params)
   })
 }
@@ -594,7 +609,7 @@ pub async fn introspect_database_catalog(
 async fn introspect_database_catalog_in_tx(
   tx : &@driver.TransactionConn,
 ) -> DatabaseCatalog raise MigrationError {
-  introspect_catalog_with_query(tx.dialect(), async fn(sql, params) {
+  introspect_catalog_with_query(tx.dialect(), (sql, params) => {
     tx.query(sql, params)
   })
 }

@@ -1,0 +1,9 @@
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/own_schema",
+  "fluxionlab/axiom/internal/unfinished_work",
+}
+
+supported_targets = "native+js"

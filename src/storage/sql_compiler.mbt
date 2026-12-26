@@ -262,10 +262,12 @@ fn ERStorage::compile_deferred_fk_sql(
   ref_table : String,
 ) -> String {
   let con_name = managed_deferred_fk_name(table_name, column_name, ref_table)
-  let lit_name = "'" + con_name.replace_all(old="'", new="''") + "'"
+  let lit_name = sql_text_literal(con_name)
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = " +
   lit_name +
-  ") THEN ALTER TABLE " +
+  " AND conrelid = " +
+  sql_text_literal(self.dialect.quote_identifier(table_name)) +
+  "::regclass) THEN ALTER TABLE " +
   self.dialect.quote_identifier(table_name) +
   " ADD CONSTRAINT " +
   self.dialect.quote_identifier(con_name) +

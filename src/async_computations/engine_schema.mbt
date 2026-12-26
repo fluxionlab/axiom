@@ -61,9 +61,8 @@ fn written_out(schema : @core.Schema) -> String {
 /// Whether the two schemas say the same in every detail. Any difference counts,
 /// also one that may have no effect: which ones have none is not decided here.
 ///
-/// Not `==`: on a `Json` number it does not compare how the number was written,
-/// and a condition on a decimal column goes by exactly that. Being one and the
-/// same value is only the short way to the same answer.
+/// Not `==`, for which 1 and 1.0 are the same condition. Being one and the same
+/// value is only the short way to the same answer.
 fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {
   physical_equal(a, b) || written_out(a) == written_out(b)
 }

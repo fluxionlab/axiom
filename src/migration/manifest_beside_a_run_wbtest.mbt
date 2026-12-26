@@ -208,8 +208,16 @@ async test "a run whose manifest somebody else has written is over, and clears n
           }
           assert_eq((here, rows(roc_all(driver))), (here, rows(there)))
           assert_true(load_unfinished_migration_run(driver) is None, msg=here)
-          assert_eq((here, btv_attach(ctrl)), (here, "Some(Exact)"))
-          if model == half {
+          let attached = btv_attach(ctrl)
+          if model != half {
+            // Its manifest is there, its column is not.
+            assert_true(
+              attached.has_prefix("SchemaSuperset") &&
+              attached.contains("MissingColumn"),
+              msg="\{here}: \{attached}",
+            )
+          } else {
+            assert_eq((here, attached), (here, "Some(Exact)"))
             // What it had made is the model's by now, and in the way of nothing.
             let next = btv_migrate(
               MigrationEngine::new(),

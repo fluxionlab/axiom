@@ -90,6 +90,7 @@ async fn cwa_on_both(
   let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let on_sqlite = run(sqlite)
   sqlite.close()
+  assert_eq("sqlite: " + on_sqlite, "sqlite: " + expected)
   let on_postgres = @driver.with_isolated_pg_db("cwa_" + label, async fn(pg) {
     let db : &@driver.DatabaseDriver = pg
     run(db)

@@ -4809,7 +4809,7 @@ async fn run_c02_09_batched_kill_resume(
 
 ///|
 async test "Batched short-tx _MigrationRunState_.checkpoint_json, legacy table auto-upgrade, multi-crash at_recompute_batch kill-resume & RecordStateMachine Properties parity (SQLite + PG)" {
-  let db_path = "/tmp/axiom_c02_09_resume_" + @driver.test_pg_wt_hash() + ".db"
+  let db_path = test_sqlite_file("c02_09_resume")
   lock_test_reset_sqlite_file_db(db_path)
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let mut sql_open_cnt = 0
@@ -5165,7 +5165,7 @@ async fn run_c02_09_exact_multiple_takeover_resume(
 
 ///|
 async test "Exact-multiple table size (N=34, batch_size=17) & TakeoverWithBackfill mid-batch kill-resume parity (SQLite + PG)" {
-  let db_path = "/tmp/axiom_c02_09_exact_" + @driver.test_pg_wt_hash() + ".db"
+  let db_path = test_sqlite_file("c02_09_exact")
   lock_test_reset_sqlite_file_db(db_path)
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_09_exact_multiple_takeover_resume(

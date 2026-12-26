@@ -71,7 +71,9 @@ fn compile_migration_deferred_fk_sql(
   let cname = ddl_deferred_fk_name(table_name, column_name, ref_table)
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '" +
   cname +
-  "') THEN ALTER TABLE " +
+  "' AND conrelid = '" +
+  dialect.quote_identifier(table_name).replace_all(old="'", new="''") +
+  "'::regclass) THEN ALTER TABLE " +
   dialect.quote_identifier(table_name) +
   " ADD CONSTRAINT " +
   dialect.quote_identifier(cname) +
@@ -331,12 +333,25 @@ fn find_column_mapping_on_table(
 /// Collects physical table names scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`).
 fn collect_approved_dropped_tables(
   approved_diff : MigrationDiff,
+  previous : MigrationManifest,
+  next : MigrationManifest,
 ) -> Map[String, Bool] {
   let out : Map[String, Bool] = Map([])
+  // Made anew for links between other records, also where there are none.
+  for left in retired_links(previous, next) {
+    if left.1 is Own(table) && next.has_table(table) {
+      out.set(table, true)
+    }
+  }
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::EmptyFactRecordRemoval(table_name~, ..) =>
         out.set(table_name, true)
+      // Its links are taken over by another table, or discarded.
+      MigrationDecision::UnclaimedLinks(relation~, ..) =>
+        if previous.link_store(relation) is Some(Own(table)) {
+          out.set(table, true)
+        }
       _ => ()
     }
   }
@@ -701,121 +716,6 @@ fn collect_schema_async_task_targets(
 }
 
 ///|
-/// Compiles idempotent `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` DDL
-/// for an async computation task table, matching `src/async_computations/ddl.mbt` verbatim.
-fn compile_migration_async_task_table_ddl(
-  schema_dialect : @storage.SchemaDialect,
-  dialect : @driver.Dialect,
-  target : @runtime.ComputationTarget,
-  task_table_name : String,
-) -> Array[String] raise MigrationError {
-  schema_dialect.validate_identifier_length("async task table", task_table_name) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  let qtable = dialect.quote_identifier(task_table_name)
-  let id_col_ddl = match dialect {
-    @driver.Dialect::Sqlite =>
-      dialect.quote_identifier("id") + " INTEGER PRIMARY KEY AUTOINCREMENT"
-    @driver.Dialect::Postgres =>
-      dialect.quote_identifier("id") + " BIGSERIAL PRIMARY KEY"
-  }
-  let text = @storage.text_column_type(dialect)
-  let scope_col_ddl = match target {
-    @runtime.ComputationTarget::Property(..)
-    | @runtime.ComputationTarget::Properties(..) =>
-      dialect.quote_identifier("host_record_id") + " \{text}"
-    @runtime.ComputationTarget::Global(_) =>
-      dialect.quote_identifier("global_key") + " \{text} NOT NULL"
-    @runtime.ComputationTarget::Entity(_) =>
-      dialect.quote_identifier("entity_name") + " \{text} NOT NULL"
-    @runtime.ComputationTarget::Relation(_) =>
-      dialect.quote_identifier("relation_name") + " \{text} NOT NULL"
-  }
-  let create_sql = "CREATE TABLE IF NOT EXISTS " +
-    qtable +
-    " (" +
-    id_col_ddl +
-    ", " +
-    dialect.quote_identifier("status") +
-    " \{text} NOT NULL, " +
-    dialect.quote_identifier("args") +
-    " \{text} NOT NULL, " +
-    dialect.quote_identifier("result") +
-    " \{text}, " +
-    dialect.quote_identifier("freshness_key") +
-    " \{text} NOT NULL, " +
-    scope_col_ddl +
-    ")"
-  let ddls : Array[String] = [create_sql]
-
-  let freshness_idx = @async_computations.bounded_async_index_name(
-    schema_dialect,
-    "idx_atf",
-    "idx_" + task_table_name + "_freshness_id",
-  )
-  schema_dialect.validate_identifier_length("async task index", freshness_idx) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  ddls.push(
-    "CREATE INDEX IF NOT EXISTS " +
-    dialect.quote_identifier(freshness_idx) +
-    " ON " +
-    qtable +
-    " (" +
-    dialect.quote_identifier("freshness_key") +
-    ", " +
-    dialect.quote_identifier("id") +
-    " DESC)",
-  )
-
-  let status_idx = @async_computations.bounded_async_index_name(
-    schema_dialect,
-    "idx_ats",
-    "idx_" + task_table_name + "_status_fk",
-  )
-  schema_dialect.validate_identifier_length("async task index", status_idx) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  ddls.push(
-    "CREATE INDEX IF NOT EXISTS " +
-    dialect.quote_identifier(status_idx) +
-    " ON " +
-    qtable +
-    " (" +
-    dialect.quote_identifier("status") +
-    ", " +
-    dialect.quote_identifier("freshness_key") +
-    ")",
-  )
-
-  match target {
-    @runtime.ComputationTarget::Property(..) => {
-      let host_idx = @async_computations.bounded_async_index_name(
-        schema_dialect,
-        "idx_ath",
-        "idx_" + task_table_name + "_host_status",
-      )
-      schema_dialect.validate_identifier_length("async task index", host_idx) catch {
-        err => raise MigrationError::Storage(err)
-      }
-      ddls.push(
-        "CREATE INDEX IF NOT EXISTS " +
-        dialect.quote_identifier(host_idx) +
-        " ON " +
-        qtable +
-        " (" +
-        dialect.quote_identifier("host_record_id") +
-        ", " +
-        dialect.quote_identifier("status") +
-        ")",
-      )
-    }
-    _ => ()
-  }
-  ddls
-}
-
-///|
 async fn execute_ddl_stmt(
   exec : async (String) -> Unit raise MigrationError,
   sql : String,
@@ -935,57 +835,10 @@ async fn apply_pre_recompute_ddl_with_exec(
     }
   }
 
-  // 4. Ensure framework system tables & PG auto-ID sequence exist idempotently
-  let qdict = storage.dialect.quote_identifier(
-    @storage.real_dictionary_table_name,
-  )
-  let text = @storage.text_column_type(storage.dialect)
-  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
-    qdict +
-    " (" +
-    storage.dialect.quote_identifier("key") +
-    " \{text} PRIMARY KEY, " +
-    storage.dialect.quote_identifier("value_type") +
-    " \{text} NOT NULL, " +
-    storage.dialect.quote_identifier("value_text") +
-    " \{text})"
-  execute_ddl_stmt(exec, dict_sql)
-
-  if storage.dialect == @driver.Dialect::Postgres {
-    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
-      storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
-      " START WITH 1 INCREMENT BY 1"
-    execute_ddl_stmt(exec, seq_sql)
-  }
-
-  // 5. Ensure all declared async computation task tables & indexes exist idempotently
-  for pair in collect_schema_async_task_targets(storage.schema) {
-    let (target, task_table_name) = pair
-    for
-      ddl in compile_migration_async_task_table_ddl(
-        storage.schema_dialect,
-        storage.dialect,
-        target,
-        task_table_name,
-      ) {
-      execute_ddl_stmt(exec, ddl)
-    }
-  }
-
-  // 6. Ensure declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables exist idempotently
-  // by directly reusing `@async_computations` DDL compilers.
-  if schema_needs_outbox_table(storage.schema) {
-    for ddl in @async_computations.compile_outbox_ddl(storage.schema_dialect) {
-      execute_ddl_stmt(exec, ddl)
-    }
-  }
-  if schema_needs_scheduled_trigger_table(storage.schema) {
-    for
-      ddl in @async_computations.compile_scheduled_trigger_ddl(
-        storage.schema_dialect,
-      ) {
-      execute_ddl_stmt(exec, ddl)
-    }
+  // 4. The tables of the framework, those of the queues included
+  for step in framework_table_steps(storage, pre_catalog) {
+    let (_, _, sql) = step
+    execute_ddl_stmt(exec, sql)
   }
 }
 
@@ -1314,80 +1167,10 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
-  // 4. Framework system tables & PG auto-ID sequence
-  let qdict = storage.dialect.quote_identifier(
-    @storage.real_dictionary_table_name,
-  )
-  let text = @storage.text_column_type(storage.dialect)
-  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
-    qdict +
-    " (" +
-    storage.dialect.quote_identifier("key") +
-    " \{text} PRIMARY KEY, " +
-    storage.dialect.quote_identifier("value_type") +
-    " \{text} NOT NULL, " +
-    storage.dialect.quote_identifier("value_text") +
-    " \{text})"
-  run_logged_ddl(
-    "pre-ddl:sys-table:" + @storage.real_dictionary_table_name,
-    pre_catalog.tables.contains(@storage.real_dictionary_table_name),
-    dict_sql,
-  )
-
-  if storage.dialect == @driver.Dialect::Postgres {
-    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
-      storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
-      " START WITH 1 INCREMENT BY 1"
-    run_logged_ddl(
-      "pre-ddl:pg-seq:" + @storage.postgres_id_sequence_name,
-      false,
-      seq_sql,
-    )
-  }
-
-  // 5. Async computation task tables & indexes
-  for pair in collect_schema_async_task_targets(storage.schema) {
-    let (target, task_table_name) = pair
-    let ddls = compile_migration_async_task_table_ddl(
-      storage.schema_dialect,
-      storage.dialect,
-      target,
-      task_table_name,
-    )
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 && pre_catalog.tables.contains(task_table_name)
-      run_logged_ddl(
-        "pre-ddl:async-task:" + task_table_name + ":" + i.to_string(),
-        already,
-        ddls[i],
-      )
-    }
-  }
-
-  // 6. Declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables
-  if schema_needs_outbox_table(storage.schema) {
-    let ddls = @async_computations.compile_outbox_ddl(storage.schema_dialect)
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 &&
-        pre_catalog.tables.contains(@async_computations.outbox_table_name)
-      run_logged_ddl("pre-ddl:outbox:" + i.to_string(), already, ddls[i])
-    }
-  }
-  if schema_needs_scheduled_trigger_table(storage.schema) {
-    let ddls = @async_computations.compile_scheduled_trigger_ddl(
-      storage.schema_dialect,
-    )
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 &&
-        pre_catalog.tables.contains(
-          @async_computations.scheduled_trigger_table_name,
-        )
-      run_logged_ddl(
-        "pre-ddl:scheduled-trigger:" + i.to_string(),
-        already,
-        ddls[i],
-      )
-    }
+  // 4. The tables of the framework, those of the queues included
+  for step in framework_table_steps(storage, pre_catalog) {
+    let (op_key, there, sql) = step
+    run_logged_ddl(op_key, there, sql)
   }
 }
 
@@ -1410,6 +1193,28 @@ async fn apply_pre_recompute_ddl_in_tx(
 }
 
 ///|
+/// Drops the index `name` of the own schema, if it has one. On PostgreSQL a statement with the bare
+/// name would otherwise drop that of another application, in a schema further on in the `search_path`.
+async fn drop_own_index_in_tx(
+  tx : &@driver.TransactionConn,
+  name : String,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let index = match d {
+    Sqlite => d.quote_identifier(name)
+    Postgres => {
+      let schema = @own_schema.own_schema((sql, params) => tx.query(sql, params)) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      "\{d.quote_identifier(schema)}.\{d.quote_identifier(name)}"
+    }
+  }
+  let _ = tx.execute("DROP INDEX IF EXISTS \{index}", []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
 /// Drops removed or redefined managed constraints INSIDE the migration transaction BEFORE
 /// recomputation so relaxed/redefined constraints never block new recomputed writes.
 /// Removed CHECK constraints on tables scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`)
@@ -1424,13 +1229,8 @@ async fn apply_pre_recompute_constraint_cleanup_in_tx(
     match ch.change_type {
       ChangeType::Removed | ChangeType::Changed =>
         match ch.object_type {
-          @storage.ManagedConstraintObjectType::Index => {
-            let sql = "DROP INDEX IF EXISTS " +
-              d.quote_identifier(ch.physical_name)
-            let _ = tx.execute(sql, []) catch {
-              err => raise MigrationError::Driver(err)
-            }
-          }
+          @storage.ManagedConstraintObjectType::Index =>
+            drop_own_index_in_tx(tx, ch.physical_name)
           @storage.ManagedConstraintObjectType::Check => {
             if ch.change_type == ChangeType::Removed &&
               dropped_tables.contains(ch.table_name) {
@@ -1542,6 +1342,7 @@ async fn ensure_entity_identity_indexes_in_tx(
 /// Re-verifies inside `tx` that every approved `EmptyFactRecordRemoval` target table still has
 /// 0 live rows and drops it (`DROP TABLE IF EXISTS`), rolling back if any row appeared.
 async fn assert_and_drop_empty_fact_tables_in_tx(
+  storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   approved_diff : MigrationDiff,
 ) -> Array[String] raise MigrationError {
@@ -1600,6 +1401,13 @@ async fn assert_and_drop_empty_fact_tables_in_tx(
         let _ = tx.execute(drop_sql, []) catch {
           err => raise MigrationError::Driver(err)
         }
+        storage.forget_external_blob_places_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          table_name,
+        ) catch {
+          err => raise MigrationError::Storage(err)
+        }
         dropped.push(table_name)
       }
       _ => ()
@@ -1651,11 +1459,7 @@ async fn reconcile_post_recompute_constraints_in_tx(
                 col_map,
                 actual_idx,
               ) {
-              let drop_sql = "DROP INDEX IF EXISTS " +
-                d.quote_identifier(spec.physical_name)
-              let _ = tx.execute(drop_sql, []) catch {
-                err => raise MigrationError::Driver(err)
-              }
+              drop_own_index_in_tx(tx, spec.physical_name)
               let create_sql = @storage.compile_managed_constraint_ddl(
                 storage.schema_dialect,
                 spec,
@@ -1847,11 +1651,7 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
             col_map,
             actual_idx,
           ) {
-          let drop_sql = "DROP INDEX IF EXISTS " +
-            d.quote_identifier(spec.physical_name)
-          let _ = tx.execute(drop_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
+          drop_own_index_in_tx(tx, spec.physical_name)
           let create_sql = compile_migration_managed_index_ddl(
             storage.schema_dialect,
             spec,
@@ -1880,13 +1680,8 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
     let key = prev_idx.table_name + "\u0000" + prev_idx.physical_name
     if !declared_keys.contains(key) && !structural_idx_keys.contains(key) {
       match catalog.tables.get(prev_idx.table_name) {
-        Some(cat_tbl) if cat_tbl.indexes.contains(prev_idx.physical_name) => {
-          let drop_sql = "DROP INDEX IF EXISTS " +
-            d.quote_identifier(prev_idx.physical_name)
-          let _ = tx.execute(drop_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
-        }
+        Some(cat_tbl) if cat_tbl.indexes.contains(prev_idx.physical_name) =>
+          drop_own_index_in_tx(tx, prev_idx.physical_name)
         _ => ()
       }
     }
@@ -1922,7 +1717,9 @@ async fn settle_schema_in_tx(
   approved_diff : MigrationDiff,
   ignore_unsupported_index_methods~ : Bool,
 ) -> Array[String] raise MigrationError {
-  let dropped = assert_and_drop_empty_fact_tables_in_tx(tx, approved_diff)
+  let dropped = assert_and_drop_empty_fact_tables_in_tx(
+    storage, tx, approved_diff,
+  )
   let broken = find_rows_against(
     rule_questions(storage, introspect_database_catalog_in_tx(tx), [], (_, _) => {
       false

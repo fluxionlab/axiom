@@ -60,6 +60,12 @@ pub(all) struct MigrationPlan {
   dropped_empty_tables : Array[String]
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
+  /// What was done with unfinished work the schema has no declaration for. None on
+  /// a dry run, and none where the run had only its last mark to make: the log of
+  /// the run says it too.
+  unfinished_work : Array[SettledUnfinishedWork]
+  /// What was done with links the schema has no relation for, likewise.
+  unclaimed_links : Array[SettledUnclaimedLinks]
   execution_stats : MigrationExecutionStats
 }
 
@@ -262,6 +268,8 @@ fn normalize_migration_error(
     MigrationError::UnfinishedMigration(..) as err => err
     MigrationError::DuplicateRelationLinks(..) as err => err
     MigrationError::RowsAgainstSchema(..) as err => err
+    MigrationError::UnfinishedWork(..) as err => err
+    MigrationError::UnclaimedLinks(..) as err => err
     MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~) =>
       MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~)
     MigrationError::ManifestCorrupted(message~) =>
@@ -418,13 +426,15 @@ async fn MigrationEngine::run_migrate(
     _ => ()
   }
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
+  let driver = controller.driver(@kernel.Cap::mint())
+  // Before the lock, which makes its table.
+  refuse_database_of_others(driver, new=false, phase="pre-run")
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }
   controller.require_registered(@kernel.Cap::mint(), "migrate", Rebuild) catch {
     err => raise MigrationError::Runtime(err)
   }
-  let driver = controller.driver(@kernel.Cap::mint())
   let lock_guard = acquire_migration_lock(
     driver,
     lease_ttl_ms=options.lock_lease_ttl_ms,
@@ -452,6 +462,30 @@ async fn heartbeat_lock_opt(
 }
 
 ///|
+/// Refuses where a table that the version before has is gone from the own schema and one of its name is
+/// in another one: the rows would be taken from there. What the version before may not have is made.
+async fn refuse_to_migrate_tables_elsewhere(
+  driver : &@driver.DatabaseDriver,
+  previous : MigrationManifest,
+) -> Unit raise MigrationError {
+  guard driver.dialect() is Postgres else { return }
+  let found = @own_schema.found_elsewhere(
+    (sql, params) => driver.query(sql, params),
+    previous.storage.tables.map(table => table.table_name),
+  ) catch {
+    err =>
+      raise normalize_migration_error(MigrationError::Driver(err), "pre-run")
+  }
+  if !found.is_empty() {
+    raise MigrationError::Storage(
+      Unsupported(
+        "Cannot migrate: the schema of this application has not all the tables of the model it was set up with, and a schema further on in the search_path has some of the same name, which are another application's: \{found.map(t => "'\{t.0}' in '\{t.1}'").join(", ")}. Restore those that are gone",
+      ),
+    )
+  }
+}
+
+///|
 async fn MigrationEngine::migrate_with_lock(
   self : MigrationEngine,
   controller : @runtime.Controller,
@@ -466,6 +500,7 @@ async fn MigrationEngine::migrate_with_lock(
     Some(m) => m
     None => refuse_without_manifest(driver, "Cannot migrate")
   }
+  refuse_to_migrate_tables_elsewhere(driver, previous_manifest)
   let next_manifest = self.build_manifest(controller.schema)
 
   // Check for unfinished migration run BEFORE diff validation so target-model switch
@@ -521,6 +556,8 @@ async fn MigrationEngine::migrate_with_lock(
             dropped_empty_tables: [],
             invalidated_async_task_count: 0L,
             seeded_sequence_scopes: 0,
+            unfinished_work: [],
+            unclaimed_links: [],
             execution_stats: MigrationExecutionStats::empty(),
           }
         }
@@ -576,6 +613,8 @@ async fn MigrationEngine::migrate_with_lock(
           dropped_empty_tables: [],
           invalidated_async_task_count: 0L,
           seeded_sequence_scopes: 0,
+          unfinished_work: [],
+          unclaimed_links: [],
           execution_stats: MigrationExecutionStats::empty(),
         }
       }
@@ -608,7 +647,9 @@ async fn MigrationEngine::migrate_with_lock(
   }
   let approved_diff = validated.diff
   let approved_diff_hash = compute_migration_diff_hash(approved_diff)
-  let dropped_tables = collect_approved_dropped_tables(approved_diff)
+  let dropped_tables = collect_approved_dropped_tables(
+    approved_diff, previous_manifest, next_manifest,
+  )
 
   // Fail fast before any DDL if target dialect cannot safely execute planned constraint/index changes
   assert_dialect_capabilities_for_schema_plan(
@@ -634,6 +675,8 @@ async fn MigrationEngine::migrate_with_lock(
       dropped_empty_tables: [],
       invalidated_async_task_count: 0L,
       seeded_sequence_scopes: 0,
+      unfinished_work: [],
+      unclaimed_links: [],
       execution_stats: MigrationExecutionStats::empty(),
     }
   }
@@ -678,6 +721,16 @@ async fn MigrationEngine::migrate_with_lock(
   }
 
   let stats_tracker = ExecutionStatsTracker::new()
+  let mut settled_work : Array[SettledUnfinishedWork] = []
+  let mut settled_links : Array[SettledUnclaimedLinks] = []
+  let lock_work = async fn(
+    tx : &@driver.TransactionConn,
+  ) -> Unit raise @driver.DriverError {
+    lock_unfinished_work_in_tx(
+      tx, pre_catalog, previous_manifest, next_manifest, approved_diff,
+    )
+    lock_links_in_tx(tx, pre_catalog, previous_manifest, next_manifest)
+  }
   let (
     dropped_empty_tables,
     invalidated_async_task_count,
@@ -792,10 +845,28 @@ async fn MigrationEngine::migrate_with_lock(
             @kernel.Cap::mint(),
             driver,
             isolation=@driver.IsolationLevel::Serializable,
-            f,
+            async fn(tx) {
+              lock_work(tx)
+              f(tx)
+            },
           )
         },
         async fn(tx, _) {
+          settled_work = settle_unfinished_work_in_tx(
+            tx,
+            run.id,
+            previous_manifest,
+            next_manifest,
+            approved_diff,
+            next_ts(),
+          )
+          settled_links = settle_links_in_tx(
+            tx,
+            controller.storage(@kernel.Cap::mint()),
+            previous_manifest,
+            next_manifest,
+            approved_diff,
+          )
           let dropped_tbls = settle_schema_in_tx(
             controller.storage(@kernel.Cap::mint()),
             tx,
@@ -829,6 +900,12 @@ async fn MigrationEngine::migrate_with_lock(
             approved_diff_hash
           if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
             ensure_migration_manifest_table_in_tx(tx)
+            refuse_references_left_behind_in_tx(
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              previous_manifest,
+              next_manifest,
+            )
             save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
             settle_what_discarded_runs_made_in_tx(tx, next_manifest)
             mark_migration_op_complete_in_tx(
@@ -865,12 +942,30 @@ async fn MigrationEngine::migrate_with_lock(
             previous_manifest,
             validated.schema_plan,
             dropped_tables,
-            f,
+            async fn(tx) {
+              lock_work(tx)
+              f(tx)
+            },
           )
         },
         async fn(tx, _) {
           // The transaction's clock reading for the rows the rebuild inserts.
           let tx_now_ms = controller.now_ms()
+          settled_work = settle_unfinished_work_in_tx(
+            tx,
+            run.id,
+            previous_manifest,
+            next_manifest,
+            approved_diff,
+            next_ts(),
+          )
+          settled_links = settle_links_in_tx(
+            tx,
+            controller.storage(@kernel.Cap::mint()),
+            previous_manifest,
+            next_manifest,
+            approved_diff,
+          )
           // 0. Convert columns, and make tables of SQLite anew for their checks
           apply_table_evolutions_in_tx(
             controller.storage(@kernel.Cap::mint()),
@@ -997,6 +1092,12 @@ async fn MigrationEngine::migrate_with_lock(
             approved_diff_hash
           if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
             ensure_migration_manifest_table_in_tx(tx)
+            refuse_references_left_behind_in_tx(
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              previous_manifest,
+              next_manifest,
+            )
             save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
             settle_what_discarded_runs_made_in_tx(tx, next_manifest)
             mark_migration_op_complete_in_tx(
@@ -1075,6 +1176,8 @@ async fn MigrationEngine::migrate_with_lock(
     dropped_empty_tables,
     invalidated_async_task_count,
     seeded_sequence_scopes,
+    unfinished_work: settled_work,
+    unclaimed_links: settled_links,
     execution_stats: stats_tracker.snapshot(),
   }
 }

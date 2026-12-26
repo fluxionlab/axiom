@@ -1217,10 +1217,15 @@ async test "top-level @axiom facade re-exports v2 physical-layer, pushdown, and 
   )
   let blob_store = @axiom.InMemoryBlobStore::new()
   let blob_trait : &@axiom.ExternalBlobStore = blob_store
-  let desc : @axiom.ExternalBlobDescriptor = blob_trait.put(
-    @axiom.utf8_encode_string("facade-payload"),
+  let kept = @axiom.utf8_encode_string("facade-payload")
+  blob_trait.put("axiom-blob://facade", kept)
+  let desc : @axiom.ExternalBlobDescriptor = @axiom.ExternalBlobDescriptor::new(
+    uri="axiom-blob://facade",
+    sha256=@axiom.sha256_bytes_hex(kept),
+    byte_length=kept.length(),
   )
-  assert_eq(desc.byte_length, 14)
+  assert_eq(blob_trait.get(desc.uri), Some(kept))
+  let _ : @axiom.ExternalBlobReport = @axiom.ExternalBlobReport::empty()
   assert_eq(@axiom.dispatch_idempotency_key_hash("k").length(), 64)
   assert_eq(
     @axiom.sanitize_secret_text("secret=TOP_SECRET", ["TOP_SECRET"]),
@@ -2077,9 +2082,9 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   let report = rt.controller.erase_subject(
     "FacadeV21User",
     u1_id,
-    @axiom.PiiErasureMode::Pseudonymize("anon"),
+    @axiom.PiiErasureMode::Erase,
   )
-  assert_true(report.fact_rows_pseudonymized >= 1)
+  assert_true(report.fact_rows_erased >= 1)
   assert_true(ctx_spy.snapshot_count >= 1)
   assert_eq(ctx_spy.blob_count, 1)
   assert_eq(ctx_spy.blob_uris.length(), 1)

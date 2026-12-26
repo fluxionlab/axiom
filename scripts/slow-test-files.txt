@@ -1,0 +1,18 @@
+# Seconds that a test file takes alone on native, for the files of ./src and ./src/migration that take
+# ten or more. `test-in-parts.sh` deals the files out by it. It only evens the parts out: a file that is
+# not here is dealt out as well, by the number of its tests.
+118 src/migration/run_ownership_wbtest.mbt
+78 src/migration/text_collation_wbtest.mbt
+74 src/migration/between_two_versions_random_wbtest.mbt
+65 src/migration/migration_generative_fuzz_wbtest.mbt
+40 src/migration/migration_beside_other_tasks_wbtest.mbt
+36 src/migration/kill_resume_contract_wbtest.mbt
+32 src/migration/between_two_versions_wbtest.mbt
+31 src/migration/numbers_of_rows_there_wbtest.mbt
+30 src/migration/hard_delete_output_wbtest.mbt
+27 src/migration/computation_replaced_wbtest.mbt
+18 src/migration/migration_destructive_fuzz_wbtest.mbt
+17 src/migration/new_table_not_taken_wbtest.mbt
+13 src/migration/rows_against_rules_wbtest.mbt
+12 src/migration/transform_rows_traded_wbtest.mbt
+12 src/migration/migration_qualification_wbtest.mbt

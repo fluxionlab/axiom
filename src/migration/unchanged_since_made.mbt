@@ -286,7 +286,7 @@ async fn postgres_table_as_is(
       err => raise MigrationError::Driver(err)
     }
   }
-  let of_table = "(SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = $1)"
+  let of_table = "(SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relname = $1)"
   let text = (row : @driver.SqlRow, at : Int32) => {
     match row.get_at(at) {
       Some(Text(value)) => value

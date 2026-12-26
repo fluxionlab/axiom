@@ -303,8 +303,9 @@ pub async fn ConditionCheckContext::find_page(
 }
 
 ///|
-/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
-/// is taken out of an error that is raised afterwards, as the column itself is.
+/// What `Controller::read_external_blob` reads, and what this transaction has written and not yet
+/// committed, which that does not. If the descriptor is of a secret column, the content is taken out
+/// of an error that is raised afterwards, as the column itself is.
 pub async fn ConditionCheckContext::read_external_blob(
   self : ConditionCheckContext,
   descriptor : @storage.ExternalBlobDescriptor,
@@ -842,13 +843,27 @@ pub async fn ActionWriteContext::find_page(
 }
 
 ///|
-/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
-/// is taken out of an error that is raised afterwards, as the column itself is.
+/// What `Controller::read_external_blob` reads, and what this transaction has written and not yet
+/// committed, which that does not. If the descriptor is of a secret column, the content is taken out
+/// of an error that is raised afterwards, as the column itself is.
 pub async fn ActionWriteContext::read_external_blob(
   self : ActionWriteContext,
   descriptor : @storage.ExternalBlobDescriptor,
 ) -> Bytes raise @storage.ExternalBlobReadError {
-  read_noted_blob(self.storage, descriptor, self.touched_secret_values)
+  read_noted_blob(
+    self.storage,
+    (sql, params) => {
+      self.read(async fn(tx) raise RuntimeError {
+        tx.query(sql, params) catch {
+          err => raise RuntimeError::Driver(err)
+        }
+      }) catch {
+        err => raise as_driver_error(err)
+      }
+    },
+    descriptor,
+    self.touched_secret_values,
+  )
 }
 
 ///|
@@ -1012,7 +1027,7 @@ pub fn ActionWriteContext::reject(
 }
 
 ///|
-/// Queues an atomic subject PII erasure/pseudonymization to run in the tail phase of
+/// Queues an atomic subject PII erasure to run in the tail phase of
 /// this interaction's database transaction (committing or rolling back together with the
 /// action's writes, while external blob deletion runs strictly post-commit).
 pub fn ActionWriteContext::schedule_erase_subject(
@@ -1223,7 +1238,7 @@ pub async fn Controller::read_external_blob(
   self : Controller,
   descriptor : @storage.ExternalBlobDescriptor,
 ) -> Bytes raise @storage.ExternalBlobReadError {
-  self.storage.read_external_blob(descriptor)
+  self.storage.read_external_blob(self.driver, descriptor)
 }
 
 ///|
@@ -1555,7 +1570,7 @@ pub fn Controller::register_pii_erasure_hook(
 
 ///|
 /// Invokes all registered `PiiErasureHook::on_erase_subject_with_context` callbacks
-/// inside an active transaction `tx`, returning the total number of erased/pseudonymized
+/// inside an active transaction `tx`, returning the total number of erased
 /// rows reported. Legacy hooks implementing only `on_erase_subject` are dispatched
 /// automatically via the trait's default implementation. Each hook is given a context of its own.
 ///
@@ -2162,6 +2177,16 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message~)
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    RuntimeError::ManifestMismatch(
+      declared_model_hash~,
+      database_model_hash~,
+      message~,
+    ) =>
+      RuntimeError::ManifestMismatch(
+        declared_model_hash~,
+        database_model_hash~,
+        message~,
+      )
     RuntimeError::UnfinishedMigration(
       migration_id~,
       target_model_hash~,
@@ -2176,6 +2201,10 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         changed~,
         message~,
       )
+    RuntimeError::UnfinishedWork(found~, message~) =>
+      RuntimeError::UnfinishedWork(found~, message~)
+    RuntimeError::UnclaimedRows(found~, message~) =>
+      RuntimeError::UnclaimedRows(found~, message~)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
@@ -2425,9 +2454,25 @@ pub async fn Controller::setup_on(
   self.refuse_within("set up the database")
   self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
+  let new = match mode {
+    Install => true
+    Attach => false
+    Default => self.setup_hooks.iter().any(hook => hook.installs())
+  }
+  refuse_database_of_others(driver, new~)
+  for hook in self.setup_hooks {
+    hook.setup_begins(ignore_unsupported_index_methods~)
+  }
+  if !self.setup_hooks.any(hook => hook.reads_manifest()) {
+    if !self.refuse_another_model(driver) {
+      self.refuse_unclaimed_rows(driver)
+    }
+    self.refuse_unfinished_work(driver)
+  }
   if self.setup_hooks.is_empty() {
     refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
+      self.refuse_tables_elsewhere(driver)
       self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
     } else {
@@ -2441,9 +2486,13 @@ pub async fn Controller::setup_on(
     ask_setup_hooks(self.setup_hooks, hook => {
       hook.before_setup(self.schema, self.storage, driver, mode)
     }) {
-    Handled => return
+    Handled => {
+      self.refuse_tables_elsewhere(driver)
+      return
+    }
     SkipInit => {
       refuse_between_two_versions(driver)
+      self.refuse_tables_elsewhere(driver)
       self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
       for hook in self.setup_hooks {
@@ -2474,6 +2523,156 @@ pub async fn Controller::setup_on(
   }) catch {
     RuntimeError::_ as err => raise err
     err => raise lift_runtime_error("setup", err)
+  }
+}
+
+///|
+/// `@own_schema.refused`, before anything is read or made.
+async fn refuse_database_of_others(
+  driver : &@driver.DatabaseDriver,
+  new~ : Bool,
+) -> Unit raise RuntimeError {
+  let refused = @own_schema.refused(
+    driver.dialect(),
+    (sql, params) => driver.query(sql, params),
+    new~,
+  ) catch {
+    err => raise RuntimeError::Driver(err)
+  }
+  if refused is Some(message) {
+    raise RuntimeError::Storage(Unsupported(message))
+  }
+}
+
+///|
+/// Makes the tables of the outbox and of the timers also for a model that declares nothing for them, if
+/// the `search_path` goes on to another schema: a worker looks into them, and would find those of the
+/// application there, now or once it is installed.
+async fn make_queues_beside_others(
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  guard driver.dialect() is Postgres else { return }
+  try {
+    if @own_schema.goes_on((sql, params) => driver.query(sql, params)) {
+      for table in @own_tables.queues(storage.schema_dialect) {
+        for sql in table.statements {
+          ignore(driver.execute(sql, []))
+        }
+      }
+    }
+  } catch {
+    err => raise RuntimeError::Driver(err)
+  }
+}
+
+///|
+/// Refuses to work on a database where one of the tables would be another application's.
+async fn Controller::refuse_tables_elsewhere(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  guard driver.dialect() is Postgres else { return }
+  let tasks = []
+  for hook in self.async_hooks {
+    tasks.append(hook.task_tables(self.storage))
+  }
+  let refused = @own_tables.refused_for_tables_elsewhere(
+    (sql, params) => driver.query(sql, params),
+    self.storage,
+    tasks~,
+  ) catch {
+    err => raise RuntimeError::Driver(err)
+  }
+  if refused is Some(message) {
+    raise RuntimeError::Storage(Unsupported(message))
+  }
+}
+
+///|
+/// Raises `ManifestMismatch` where the manifest of the database is not that of this controller's
+/// schema, and is whether there is one. A database without one has never been installed by the
+/// migration engine.
+async fn Controller::refuse_another_model(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Bool raise RuntimeError {
+  let there = @unfinished_run.manifest_hash(driver) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  guard there is Some(database_model_hash) else { return false }
+  let declared_model_hash = @manifest.build_migration_manifest(self.schema).model_hash
+  if declared_model_hash != database_model_hash {
+    raise ManifestMismatch(
+      declared_model_hash~,
+      database_model_hash~,
+      message="Cannot set up: the manifest of the database is of the model \{database_model_hash}, and the controller's schema is the model \{declared_model_hash}. Nothing was changed. Migrate the database with MigrationEngine, or register MigrationEngine::as_setup_hook on the controller, which also knows the function versions and the models that are compatible",
+    )
+  }
+  true
+}
+
+///|
+/// Raises `UnclaimedRows` where the database has rows that nothing of the schema reads. Asked
+/// only without a manifest: with one, another name is another model.
+async fn Controller::refuse_unclaimed_rows(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let found = @unclaimed_rows.left_behind(
+    driver.dialect(),
+    (sql, params) => driver.query(sql, params),
+    self.storage.table_map(@kernel.Cap::mint()),
+  ) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  if !found.is_empty() {
+    raise UnclaimedRows(
+      found=found.map(rows => rows.text()),
+      message=@unclaimed_rows.message(
+        "Cannot set up", "the controller's schema", found,
+      ),
+    )
+  }
+}
+
+///|
+/// Raises `UnfinishedWork` where the database has work that the controller's schema has
+/// no declaration for, on an entity or a relation of that schema.
+async fn Controller::refuse_unfinished_work(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let found = @unfinished_work.by_declaration(
+    @unfinished_work.rows_not_declared(
+      driver.dialect(),
+      (sql, params) => driver.query(sql, params),
+      {
+        hosts: [
+          ..self.schema.entities.map(e => e.name),
+          ..self.schema.relations.map(r => r.name),
+        ],
+        topics: [..self.schema.outboxes.map(o => o.topic)],
+        timers: [
+          ..self.schema.scheduled_triggers.map(t => (t.name, t.host_entity)),
+        ],
+        processes: [
+          ..self.schema.external_processes.map(p => {
+            (p.name, p.host_entity, p.outbox_topic)
+          }),
+        ],
+      },
+    ),
+  ) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  if !found.is_empty() {
+    raise UnfinishedWork(
+      found=found.map(work => work.text()),
+      message=@unfinished_work.message(
+        "Cannot set up", "the controller's schema", found, @unfinished_work.way_for_setup,
+      ),
+    )
   }
 }
 
@@ -2537,12 +2736,14 @@ async fn Controller::install_on(
   self.storage.setup(driver, ignore_unsupported_index_methods~) catch {
     err => raise RuntimeError::Storage(err)
   }
+  make_queues_beside_others(self.storage, driver)
   for hook in self.hooks {
     (hook.on_setup)(self.storage, driver)
   }
   for ahook in self.async_hooks {
     ahook.on_setup(self.storage, driver)
   }
+  self.refuse_tables_elsewhere(driver)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   self
@@ -3161,10 +3362,28 @@ fn Controller::serialize_payload_json(
     if !secrets.items.contains(name) &&
       self.payload_item_kept(name, value, secrets) is Some(value) {
       refuse_item_with_half_pair(interaction_name, name, value)
+      self.refuse_blob_in_item(interaction_name, name, value)
       obj.set(name, sql_value_to_json(value))
     }
   }
   @text.json_text(Json::object(obj))
+}
+
+///|
+/// Refuses an item that is not declared `ExternalBlobRef` and refers to an external content.
+fn Controller::refuse_blob_in_item(
+  self : Controller,
+  interaction_name : String,
+  item : String,
+  value : @driver.SqlValue,
+) -> Unit raise RuntimeError {
+  self.storage.refuse_external_blob_reference(
+    @kernel.Cap::mint(),
+    "\{interaction_name}.\{item}",
+    value,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
 }
 
 ///|
@@ -3194,8 +3413,8 @@ fn omitted_payload_item() -> Json {
 
 ///|
 /// The payload for telemetry, which is told of what has happened and so cannot
-/// refuse it. It leaves out the same `secrets` as what is stored, and
-/// keeps the same large ones elsewhere.
+/// refuse it. It leaves out the same `secrets` as what is stored. Of an item that is too large to
+/// be stored inline it has the digest and the length: no row would ever refer to its content.
 async fn Controller::telemetry_payload_json(
   self : Controller,
   name : String,
@@ -3209,11 +3428,22 @@ async fn Controller::telemetry_payload_json(
       self.payload_item_kept(item, value, secrets) is Some(value) else {
       continue
     }
-    let json = self.payload_item_json(
+    let json = payload_item_json(
       name,
       item,
       value,
       blob_thresholds.get(item),
+      refer=_ => (),
+      refuse=_ => (),
+      keep=content => {
+        Json::object(
+          Map([
+            ("__axiom_payload_large__", Json::boolean(true)),
+            ("sha256", Json::string(@storage.sha256_bytes_hex(content))),
+            ("byte_length", Json::number(content.length().to_double())),
+          ]),
+        )
+      },
     ) catch {
       _ => omitted_payload_item()
     }
@@ -3229,7 +3459,7 @@ async fn Controller::telemetry_payload_json(
 }
 
 ///|
-/// `Controller::telemetry_payload_json` for an interaction.
+/// `telemetry_payload_json` for an interaction.
 async fn Controller::interaction_telemetry_payload_json(
   self : Controller,
   interaction : @core.Interaction,
@@ -3245,7 +3475,7 @@ async fn Controller::interaction_telemetry_payload_json(
 }
 
 ///|
-/// `Controller::telemetry_payload_json` for an event source, which declares no
+/// `telemetry_payload_json` for an event source, which declares no
 /// item to be kept elsewhere.
 async fn Controller::event_source_telemetry_payload_json(
   self : Controller,
@@ -3321,26 +3551,35 @@ fn payload_blob_thresholds(
 
 ///|
 /// The JSON of one payload item. One that has a threshold and is beyond it goes
-/// to the blob store, and its descriptor stands in its place.
-async fn Controller::payload_item_json(
-  self : Controller,
+/// to `keep`, and what that gives stands in its place; `refer` is told of one that stands for a
+/// content that is kept already. `refuse` is asked of one that has no threshold.
+async fn payload_item_json(
   interaction_name : String,
   item : String,
   value : @driver.SqlValue,
   max_inline_bytes : Int32?,
+  keep~ : async (Bytes) -> Json raise RuntimeError,
+  refer~ : async (@storage.ExternalBlobDescriptor) -> Unit raise RuntimeError,
+  refuse~ : (@driver.SqlValue) -> Unit raise RuntimeError,
 ) -> Json raise RuntimeError {
   refuse_item_with_half_pair(interaction_name, item, value)
   guard max_inline_bytes is Some(max_inline_bytes) else {
+    refuse(value)
     return sql_value_to_json(value)
   }
-  let json = match value {
-    @driver.SqlValue::Null => return Json::null()
-    @driver.SqlValue::Text(s) =>
-      match @storage.ExternalBlobDescriptor::parse(s) {
-        Some(desc) => return desc.to_json()
-        None => sql_value_to_json(value)
-      }
-    _ => sql_value_to_json(value)
+  let referred_to = @storage.external_blob_reference(
+    "\{interaction_name}.\{item}",
+    value,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  if referred_to is Some(descriptor) {
+    refer(descriptor)
+    return descriptor.to_json()
+  }
+  let json = sql_value_to_json(value)
+  if value is Null {
+    return json
   }
   let raw = match value {
     @driver.SqlValue::Text(s) => @storage.utf8_encode_string(s)
@@ -3350,10 +3589,7 @@ async fn Controller::payload_item_json(
   if raw.length() <= max_inline_bytes {
     return json
   }
-  let desc = self.storage.put_external_blob(@kernel.Cap::mint(), raw) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  desc.to_json()
+  keep(raw)
 }
 
 ///|
@@ -3365,6 +3601,7 @@ async fn Controller::payload_item_json(
 /// replacing them with canonical `ExternalBlobDescriptor` JSON objects.
 async fn Controller::serialize_interaction_payload_json(
   self : Controller,
+  tx : &@driver.TransactionConn,
   interaction : @core.Interaction,
   plan_opt : @core.InteractionExecutionPlan?,
   payload : InteractionFields,
@@ -3375,11 +3612,31 @@ async fn Controller::serialize_interaction_payload_json(
   for item, value in payload {
     if !secrets.items.contains(item) &&
       self.payload_item_kept(item, value, secrets) is Some(value) {
-      let json = self.payload_item_json(
+      let json = payload_item_json(
         interaction.name,
         item,
         value,
         thresholds.get(item),
+        refer=async fn(descriptor) raise RuntimeError {
+          self.storage.refer_to_external_blob_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            descriptor,
+          ) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+        },
+        refuse=value => self.refuse_blob_in_item(interaction.name, item, value),
+        keep=async fn(content) raise RuntimeError {
+          let kept = self.storage.keep_external_blob_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            content,
+          ) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+          kept.to_json()
+        },
       )
       obj.set(item, json)
     }
@@ -3644,7 +3901,8 @@ priv struct DispatchAttemptOutput {
   outcome : DispatchOutcome?
   after_dispatch_context : Map[String, Json]
   persisted_payload_json : String?
-  blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
+  /// As for `Controller::tell_committed`.
+  also_let_go : Array[String]
 }
 
 ///|
@@ -3867,12 +4125,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       outcome: Some(DispatchOutcome::Replayed),
       after_dispatch_context: replayed.after_dispatch_context,
       persisted_payload_json: None,
-      blobs_to_delete: [],
+      also_let_go: [],
     }
   }
 
   let (ev_id, persisted_payload_json) : (String, String?) = if persist_event {
     let payload_json = self.serialize_interaction_payload_json(
+      tx,
       interaction,
       plan_opt,
       ctx.payload,
@@ -4019,8 +4278,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     }
     None => ()
   }
-  let attempt_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
-  let seen_blob_uris : Map[String, Bool] = Map([])
+  let also_let_go : Array[String] = []
   if scheduled_erasures.length() > 0 {
     let skip_ev : (String, String)? = if ev_id.length() > 0 {
       Some((interaction.event_entity_name, ev_id))
@@ -4035,7 +4293,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     })
     for req in scheduled_erasures {
       let erase_events : Array[@storage.RecordMutationEvent] = []
-      let (_rep, erase_blobs) = {
+      let (_rep, erased_let_go) = {
         // Also when the erasure fails half way
         defer events.append(erase_events)
         self.erase_subject_in_tx(
@@ -4053,12 +4311,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           left_running~,
         )
       }
-      for desc in erase_blobs {
-        if !seen_blob_uris.contains(desc.uri) {
-          seen_blob_uris.set(desc.uri, true)
-          attempt_blobs_to_delete.push(desc)
-        }
-      }
+      also_let_go.append(@storage.external_blobs_let_go(erase_events))
+      also_let_go.append(erased_let_go)
     }
   }
 
@@ -4203,7 +4457,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     outcome,
     after_dispatch_context: clean_after_dispatch_context,
     persisted_payload_json,
-    blobs_to_delete: attempt_blobs_to_delete,
+    also_let_go,
   }
 }
 
@@ -4616,11 +4870,7 @@ async fn Controller::dispatch_claimed(
         })
       }
 
-      let earlier_failures = self.delete_blobs_of_committed(
-        attempt_out.blobs_to_delete,
-        secret_values~,
-      )
-
+      let earlier_failures : Array[PostCommitPhaseFailure] = []
       let redacted_ctx = self.redact_interaction_context_secrets(
         ctx, secret_keys, payload_secrets,
       )
@@ -4659,6 +4909,7 @@ async fn Controller::dispatch_claimed(
         event_id,
         events,
         after_dispatch_context,
+        also_let_go=attempt_out.also_let_go,
         earlier_failures~,
         secret_keys~,
         secret_values~,

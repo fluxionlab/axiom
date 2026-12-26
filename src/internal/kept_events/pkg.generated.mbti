@@ -21,6 +21,7 @@ pub fn KeptEvent::record_name(Self) -> String
 pub struct KeptEvents {
   // private fields
 }
+pub fn KeptEvents::external_blobs(Self) -> Array[String]
 pub fn KeptEvents::for_application(Self, (String, @storage.Record) -> @storage.Record) -> Array[@storage.RecordMutationEvent]
 pub fn KeptEvents::is_empty(Self) -> Bool
 pub fn KeptEvents::iter(Self) -> Iter[KeptEvent]

@@ -1,7 +1,7 @@
 ///|
 /// Full-stack `@axiom` end-to-end verification of `OutboxSpec.trigger_on_enter_match`
 /// across `RecordStateMachine` transitions, `ExternalProcessSpec::settle_external_process`,
-/// direct non-status column updates, and `Controller::erase_subject(..., Pseudonymize("ANON"))`
+/// direct non-status column updates, and `Controller::erase_subject`
 /// on both SQLite and isolated PostgreSQL (`127.0.0.1:55439`).
 
 ///|
@@ -272,7 +272,7 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
 
   // Path B: RSM `draft -> queued` triggers ExternalProcess -> `settle_external_process`
   //         transitions `queued -> approved` -> +1 rising-edge (total 3), then unrelated
-  //         update + `erase_subject(Pseudonymize("ANON"))` -> strictly 0 duplicate rising-edge
+  //         update -> strictly 0 duplicate rising-edge
   let _ = rt.controller
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
@@ -335,36 +335,19 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
   assert_eq(count_entries_by_outbox(e5, "ob_work_approved_edge"), 3)
   assert_eq(count_entries_by_outbox(e5, "ob_work_approved_cdc"), 5)
 
-  // Pseudonymize subject `sub_1` (touches BOTH `wi_rsm` and `wi_ep` which are in `approved`)
-  // -> rising-edge stays strictly 3 (0 duplicate); default CDC receives 2 sanitized updates (total 7)
+  // Erase subject `sub_1`, which has BOTH `wi_rsm` and `wi_ep`: their messages go with them, and
+  // their deletion leaves no message.
   let rep = rt.controller.erase_subject(
     "Subscriber",
     "sub_1",
-    @axiom.PiiErasureMode::Pseudonymize("ANON"),
+    @axiom.PiiErasureMode::Erase,
   )
-  assert_true(rep.fact_rows_pseudonymized >= 3)
-
-  let e6 = outbox.list_entries(drv)
-  assert_eq(count_entries_by_outbox(e6, "ob_work_approved_edge"), 3)
-  assert_eq(count_entries_by_outbox(e6, "ob_work_approved_cdc"), 7)
-  let mut cdc_anon_hits = 0
-  for e in e6 {
-    let p_str = e.payload.stringify()
-    let o_str = match e.old_record {
-      Some(oj) => oj.stringify()
-      None => ""
-    }
-    assert_false(p_str.contains("bob@example.com"))
-    assert_false(o_str.contains("bob@example.com"))
-    if e.spec_name == "ob_work_approved_cdc" && p_str.contains("ANON") {
-      cdc_anon_hits = cdc_anon_hits + 1
-    }
-  }
-  assert_true(cdc_anon_hits >= 2)
+  assert_eq(rep.fact_rows_erased, 3)
+  assert_eq(outbox.list_entries(drv).length(), 0)
 }
 
 ///|
-async test "Full-stack RSM + ExternalProcess + PII Pseudonymize rising-edge outbox parity on SQLite and real PostgreSQL" {
+async test "Full-stack RSM + ExternalProcess + PII erasure rising-edge outbox parity on SQLite and real PostgreSQL" {
   let sqlite = @axiom.SqliteDriver::open_memory()
   let sqlite_ref : &@axiom.DatabaseDriver = sqlite
   run_v212_rsm_and_ep_outbox_edge_e2e(sqlite_ref)

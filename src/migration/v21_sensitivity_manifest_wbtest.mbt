@@ -66,7 +66,7 @@ async fn run_sensitivity_manifest_migration_test(
 
   let spii_json_str = m_spii.to_canonical_json_string()
   assert_true(spii_json_str.contains("\"SecretPii\""))
-  let round_tripped = MigrationManifest::from_json_string(spii_json_str)
+  let round_tripped = migration_manifest_from_json_string(spii_json_str)
   assert_eq(round_tripped, m_spii)
 
   // 3. Live baseline + diff detection + online migrate Public -> Secret/Pii -> SecretPii

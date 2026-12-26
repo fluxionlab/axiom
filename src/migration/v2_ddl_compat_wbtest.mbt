@@ -98,6 +98,7 @@ async fn run_v2_migration_compat_suite(
   let schema_v1 = build_v2_migration_compat_schema(include_check=true)
   let storage_v1 = @storage.ERStorage::new(schema_v1, driver.dialect())
   storage_v1.setup(driver)
+  ensure_framework_tables(storage_v1, driver)
 
   // 1. Setup acceptance & catalog superset check must report 0 violations
   //    (zero false-positive "extra managed index" for idx_*, exact match for axiom_chk_* & Decimal)

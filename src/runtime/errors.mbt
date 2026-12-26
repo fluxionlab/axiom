@@ -112,6 +112,13 @@ pub(all) suberror RuntimeError {
   /// would ever come of it: attach the engine that does (`ScheduledTriggerEngine`, or the
   /// `AsyncComputationEngine` that defines the computation) before `setup`.
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  /// The database is of another model than the controller's: by its manifest, whose hash is
+  /// `database_model_hash`. Nothing of the database was changed.
+  ManifestMismatch(
+    declared_model_hash~ : String,
+    database_model_hash~ : String,
+    message~ : String,
+  )
   /// The database is between two versions: a migration that has not finished has
   /// changed what the version before it reads or writes. `setup` does not start on
   /// it. `changed` says what it has changed.
@@ -122,6 +129,14 @@ pub(all) suberror RuntimeError {
     changed~ : Array[String],
     message~ : String,
   )
+  /// Entries of the outbox, timers or attempts of external processes are not finished,
+  /// and the schema has no declaration that would take them up. `setup` does not start.
+  /// `found` says of which declarations, and how many of each.
+  UnfinishedWork(found~ : Array[String], message~ : String)
+  /// The database has links, or rows of an input of a merged entity, that nothing of the
+  /// schema reads: what they are of has another name in it, or is gone. `setup` does not
+  /// start. `found` says where they are, and how many.
+  UnclaimedRows(found~ : Array[String], message~ : String)
   /// A handler was to be registered under `name`, and the schema declares nothing of the kind
   /// by that name, so it would never run. `similar` are the declared names it may have been
   /// meant for.

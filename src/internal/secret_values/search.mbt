@@ -1,11 +1,12 @@
 // Where any of many secrets stands in a text. Who uses an application chooses its secrets and much of
 // what an error says. To look for one secret after another, from every place on, takes the product of
 // the two lengths, and on js nothing else runs in the meantime. And the secrets may be all the rows
-// that a handler has read, so that nothing is kept for each of them.
+// that a handler has read, so that what is kept in the meantime has to be bound by the text.
 //
-// So it is the text of which every part is made ready to be found (its suffix automaton), and each
-// secret is followed in it for as far as it goes. Where there are many texts, as in JSON, they are
-// looked through as one: each secret is followed once, and not once for each text.
+// Where there are more secrets than text it is the text of which every part is made ready to be found
+// (its suffix automaton), and each secret is followed in it for as far as it goes, and leaves nothing
+// behind. Else it is the secrets (`secret_tree.mbt`). Where there are many texts, as in JSON, they are
+// looked through as one: all secrets are gone through once, and not once for each text.
 
 ///|
 /// The unit between two texts, which is in no secret.
@@ -32,8 +33,14 @@ fn units_of(texts : ArrayView[String]) -> Array[Int32] {
 priv struct Steps {
   /// Grows with the length of the texts, whatever is in them.
   mut taken : Double
-  /// How many nodes were made. Grows with the length of what is looked through alone.
-  mut nodes : Double
+  /// How many nodes there were at once, at most. Grows with the length of what is looked through
+  /// alone.
+  mut nodes : Int32
+}
+
+///|
+fn Steps::keep(self : Steps, nodes : Int32) -> Unit {
+  self.nodes = larger(self.nodes, nodes)
 }
 
 ///|
@@ -155,6 +162,7 @@ fn Search::new(text : Array[Int32], steps : Steps) -> Search {
     last = search.add_unit(last, text[at], at + 1)
     search.before.push(last)
   }
+  steps.keep(search.lengths.length())
   search
 }
 
@@ -165,7 +173,6 @@ fn Search::add_node(
   link~ : Int32,
   end~ : Int32,
 ) -> Int32 {
-  self.steps.nodes += 1.0
   self.lengths.push(length)
   self.links.push(link)
   self.ends.push(end)
@@ -269,19 +276,6 @@ fn Search::part_after(
   }
   self.links[next] = part
   part
-}
-
-///|
-/// Whether the first units of `secret`, so many of them, are in the text.
-fn Search::begins(self : Search, secret : String, length : Int32) -> Bool {
-  let mut node = 0
-  for at in 0..<length {
-    guard self.next(node, secret.code_unit_at(at).to_int()) is Some(next) else {
-      return false
-    }
-    node = next
-  }
-  true
 }
 
 ///|
@@ -391,50 +385,6 @@ fn larger(a : Int32, b : Int32) -> Int32 {
     a
   } else {
     b
-  }
-}
-
-///|
-/// Calls `found` with each place where `secret` stands in `text` (Knuth, Morris and Pratt).
-fn find_long(
-  text : Array[Int32],
-  secret : String,
-  stands : Stands,
-  steps : Steps,
-  found : (Int32, Int32) -> Unit,
-) -> Unit {
-  // For each number of first units, how many of them are also the last of these, and not all.
-  let backs = FixedArray::make(secret.length() + 1, 0)
-  let after = (same : Int32, unit : Int32) => {
-    let mut same = same
-    while same > 0 &&
-          (
-            same == secret.length() ||
-            secret.code_unit_at(same).to_int() != unit
-          ) {
-      steps.taken += 1.0
-      same = backs[same]
-    }
-    steps.taken += 1.0
-    if secret.code_unit_at(same).to_int() == unit {
-      same + 1
-    } else {
-      same
-    }
-  }
-  for at in 1..<secret.length() {
-    backs[at + 1] = after(backs[at], secret.code_unit_at(at).to_int())
-  }
-  let mut same = 0
-  for at, unit in text {
-    same = after(same, unit)
-    if same == secret.length() {
-      let start = at + 1 - same
-      if !(start > 0 && stands.joins(text[start - 1])) &&
-        !(at + 1 < text.length() && stands.joins(text[at + 1])) {
-        found(start, at + 1)
-      }
-    }
   }
 }
 

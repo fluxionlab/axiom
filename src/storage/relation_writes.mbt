@@ -433,14 +433,16 @@ pub async fn ERStorage::update_relation_in_tx(
   patch : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  self.update_relation_in_tx_with_ledger(
-    tx,
-    relation_name,
-    match_exp,
-    patch,
-    events,
-    MembershipLedger::new(),
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.update_relation_in_tx_with_ledger(
+      tx,
+      relation_name,
+      match_exp,
+      patch,
+      events,
+      MembershipLedger::new(),
+    )
+  }) catch {
     err => raise self.sanitize_write_error(relation_name, patch, err)
   }
 }
@@ -561,7 +563,9 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
     return []
   }
   let patch = self.offload_external_blob_fields(
+    tx,
     relation_name,
+    base_rel_name,
     rel.columns,
     patch,
   )
@@ -759,14 +763,16 @@ pub async fn ERStorage::update_relation_by_id_in_tx(
   patch : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> Record raise StorageError {
-  self.update_relation_by_id_in_tx_with_ledger(
-    tx,
-    relation_name,
-    link_id,
-    patch,
-    events,
-    MembershipLedger::new(),
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.update_relation_by_id_in_tx_with_ledger(
+      tx,
+      relation_name,
+      link_id,
+      patch,
+      events,
+      MembershipLedger::new(),
+    )
+  }) catch {
     err => raise self.sanitize_write_error(relation_name, patch, err)
   }
 }
@@ -1592,16 +1598,18 @@ pub async fn ERStorage::create_with_relations_in_tx(
       Map([]),
     )
     let ledger = MembershipLedger::new()
-    self.create_nested_node_in_tx(
-      tx,
-      entity_name,
-      input.fields,
-      input.relations,
-      input.nested_nodes,
-      Map([]),
-      events,
-      ledger,
-    )
+    self.noting_blobs(tx, events, async fn() raise StorageError {
+      self.create_nested_node_in_tx(
+        tx,
+        entity_name,
+        input.fields,
+        input.relations,
+        input.nested_nodes,
+        Map([]),
+        events,
+        ledger,
+      )
+    })
   } catch {
     err => raise self.sanitize_write_with_relations_error(input, err)
   }
@@ -1651,9 +1659,11 @@ pub async fn ERStorage::update_with_relations_in_tx(
   input : WriteWithRelations,
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  self.update_with_relations_in_tx_inner(
-    tx, entity_name, match_exp, input, events,
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.update_with_relations_in_tx_inner(
+      tx, entity_name, match_exp, input, events,
+    )
+  }) catch {
     err => raise self.sanitize_write_with_relations_error(input, err)
   }
 }

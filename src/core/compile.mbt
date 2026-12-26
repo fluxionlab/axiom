@@ -3828,14 +3828,6 @@ fn validate_pii_annotations(
             detail="auto_erase_subject.subject_id_path '\{spec.subject_id_path}' must be a valid dotted path",
           )
         }
-        match spec.mode {
-          AutoEraseMode::Pseudonymize(tok) if tok.trim().length() == 0 =>
-            raise SchemaError::InvalidInteraction(
-              interaction=it.name,
-              detail="auto_erase_subject Pseudonymize token must not be empty",
-            )
-          _ => ()
-        }
         if options.enforce_pii_subject_entities &&
           !idx.entity_map.contains(spec.subject_kind) {
           raise SchemaError::UnknownReference(
@@ -4181,6 +4173,9 @@ pub fn Schema::compile(
 
   // 7d. No computation reads in an event what is not stored with it
   validate_payload_reads(cached_draft, idx, secrets)
+
+  // 7e. No declaration copies the reference to an external content where it is not looked for
+  validate_external_content_copies(cached_draft, idx)
 
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
   let (compiled_plan, non_wildcard_interaction_subscribers) = run_backward_inference_passes(

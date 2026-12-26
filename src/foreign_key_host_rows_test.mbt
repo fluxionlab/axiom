@@ -365,32 +365,36 @@ async fn fkh_check(
 ) -> Unit raise Error {
   let actual : Array[String] = []
   let expected : Array[String] = []
-  for entry in cases {
-    let (c, acts) = entry
-    for pair in acts {
-      let (act, outcome) = pair
-      let run = async fn(driver : &@driver.DatabaseDriver) {
-        fkh_run(driver, c, act) catch {
-          err =>
-            "failed: " +
-            @debug.to_string(err)
-            .split("\n")
-            .map(line => line.trim().to_owned())
-            .join(" ")
+  for on_sqlite in [true, false] {
+    let on = if on_sqlite { "sqlite" } else { "postgres" }
+    for entry in cases {
+      let (c, acts) = entry
+      for pair in acts {
+        let (act, outcome) = pair
+        let run = async fn(driver : &@driver.DatabaseDriver) {
+          fkh_run(driver, c, act) catch {
+            err =>
+              "failed: " +
+              @debug.to_string(err)
+              .split("\n")
+              .map(line => line.trim().to_owned())
+              .join(" ")
+          }
         }
+        let got = if on_sqlite {
+          let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+          let got = run(sqlite)
+          sqlite.close()
+          got
+        } else {
+          @driver.with_isolated_pg_db("fkh", async fn(pg) { run(pg) })
+        }
+        actual.push("\{c.label}, \{act}, \{on}: " + got)
+        expected.push("\{c.label}, \{act}, \{on}: " + outcome)
       }
-      let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-      actual.push("\{c.label}, \{act}, sqlite: " + run(sqlite))
-      sqlite.close()
-      actual.push(
-        "\{c.label}, \{act}, postgres: " +
-        @driver.with_isolated_pg_db("fkh", async fn(pg) { run(pg) }),
-      )
-      expected.push("\{c.label}, \{act}, sqlite: " + outcome)
-      expected.push("\{c.label}, \{act}, postgres: " + outcome)
     }
+    assert_eq(actual.join("\n"), expected.join("\n"))
   }
-  assert_eq(actual.join("\n"), expected.join("\n"))
 }
 
 ///|

@@ -292,3 +292,103 @@ pub fn may_be_rounded(value : Double, repr : String?) -> Bool {
   repr.map(text => text.trim().length() > 0) != Some(true) &&
   value.abs() > max_safe_integer.to_double()
 }
+
+///|
+/// Whether two pieces of JSON stand for the same value: numbers by their exact amount, however they
+/// are written, objects in whatever order their keys are, and the rest letter by letter. `Json`
+/// compares its numbers as floats, to which 9007199254740992 and 9007199254740993 are one. What is
+/// left to compare is kept in an array, not on the stack: JSON may be nested deeper than that is.
+pub fn is_same_json(a : Json, b : Json) -> Bool {
+  let rest = [(a, b)]
+  while rest.pop() is Some((a, b)) {
+    let is_same = match (a, b) {
+      (Null, Null) | (True, True) | (False, False) => true
+      (String(a), String(b)) => a == b
+      (Number(a, repr=written_a), Number(b, repr=written_b)) =>
+        number_text(a, written_a) == number_text(b, written_b)
+      (Array(a), Array(b)) => {
+        for i, item in a {
+          if b.get(i) is Some(other) {
+            rest.push((item, other))
+          }
+        }
+        a.length() == b.length()
+      }
+      (Object(a), Object(b)) => {
+        let mut found = 0
+        for key, field in a {
+          if b.get(key) is Some(other) {
+            rest.push((field, other))
+            found += 1
+          }
+        }
+        found == a.length() && found == b.length()
+      }
+      _ => false
+    }
+    if !is_same {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// `value` with the keys of its objects sorted: `json_text` then writes one text for one value,
+/// numbers by their exact amount. The counters of sequences are stored under it.
+pub fn json_with_sorted_keys(value : Json) -> Json {
+  match value {
+    Object(fields) => {
+      let keys = fields.keys().to_array()
+      keys.sort()
+      let sorted : Map[String, Json] = Map([])
+      for key in keys {
+        if fields.get(key) is Some(field) {
+          sorted[key] = json_with_sorted_keys(field)
+        }
+      }
+      Json::object(sorted)
+    }
+    Array(items) => Json::array(items.map(json_with_sorted_keys))
+    other => other
+  }
+}
+
+///|
+/// The texts earlier versions wrote for the JSON `text`, which `json_text` wrote; those that are
+/// `text` itself are left out. They read every number as a float, and wrote an integer beyond 2^53
+/// at first in the shortest text of the float and later as the integer the float is. What is stored
+/// under such a text belongs to every number that is the same float.
+pub fn json_texts_of_earlier_versions(text : String) -> Array[String] {
+  let value = parse_json_of_any_depth(text) catch { _ => return [] }
+  let texts : Array[String] = []
+  for
+    number in [
+      (n : Double) => Json::number(n),
+      n => {
+        if n.is_inf() {
+          Json::number(n)
+        } else {
+          Json::number(n, repr=n.to_string())
+        }
+      },
+    ] {
+    let before = json_text(with_numbers(value, number))
+    if before != text && !texts.contains(before) {
+      texts.push(before)
+    }
+  }
+  texts
+}
+
+///|
+/// `value` with each of its numbers as `number` makes it of the float.
+fn with_numbers(value : Json, number : (Double) -> Json) -> Json {
+  match value {
+    Number(n, ..) => number(n)
+    Array(items) => Json::array(items.map(item => with_numbers(item, number)))
+    Object(fields) =>
+      Json::object(fields.map((_, field) => with_numbers(field, number)))
+    other => other
+  }
+}

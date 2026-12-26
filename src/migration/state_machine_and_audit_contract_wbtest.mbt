@@ -1907,6 +1907,15 @@ async fn run_c2_e3_def_c7_02_regressions(
       other => other
     }
   })
+  // The part of the job goes with it.
+  del_decs_exact.push(
+    MigrationDecision::DestructiveScope(
+      data_context="DelJob._isDeleted_",
+      record_name=Some("DelSub"),
+      ids=[sb1.id().unwrap_or("")],
+      reason="goes with bad-job",
+    ),
+  )
   let appr_del = approve_migration_diff(diff_del, del_decs_exact)
   let del_dry = engine.migrate(
     c_del2,
@@ -1914,7 +1923,8 @@ async fn run_c2_e3_def_c7_02_regressions(
   )
   let mut saw_del_exact_id = false
   for ds in del_dry.deletion_scope {
-    if ds.data_context == "DelJob._isDeleted_" {
+    if ds.data_context == "DelJob._isDeleted_" &&
+      ds.record_name == Some("DelJob") {
       assert_eq(ds.ids, [j1_id])
       saw_del_exact_id = true
     }
@@ -3714,6 +3724,7 @@ async fn run_c2_e4_def_c7_01_regressions(
     match req {
       MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:RelParent",
+        record_name=Some("RelParent"),
         ids~,
         ..
       ) => {
@@ -3862,6 +3873,7 @@ async fn run_c2_e4_def_c7_01_regressions(
     match req {
       MigrationDecisionRequirement::DestructiveScope(
         data_context="HdParent._isDeleted_",
+        record_name=Some("HdParent"),
         ids~,
         ..
       ) => {
@@ -4071,6 +4083,7 @@ async fn run_c2_e4_def_c7_01_regressions(
     match req {
       MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:ZParent1d",
+        record_name=Some("ZParent1d"),
         ids~,
         ..
       ) => {
@@ -4079,6 +4092,7 @@ async fn run_c2_e4_def_c7_01_regressions(
       }
       MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:AChildMirror1d",
+        record_name=Some("AChildMirror1d"),
         ids~,
         ..
       ) => {
@@ -5377,23 +5391,20 @@ async fn run_c2_e4_def_c8_02_regressions(
     state_mappings=Map([
       ("GrandNode2.tier", Map([("legacy_vip", Some("gold"))])),
     ]),
-  ).map(fn(d) {
-    match d {
-      MigrationDecision::DestructiveScope(
-        data_context~,
-        record_name~,
-        reason~,
+  )
+  // The rows that go are listed whole: the parent, what relies on it and the links of both.
+  assert_true(
+    decs_2h.any(d => {
+      d
+      is DestructiveScope(
+        data_context="entity:ZParent2",
+        record_name=Some("ZParent2"),
+        ids=[id],
         ..
-      ) if data_context == "entity:ZParent2" =>
-        MigrationDecision::DestructiveScope(
-          data_context~,
-          record_name~,
-          ids=[p2_drop_id],
-          reason~,
-        )
-      other => other
-    }
-  })
+      ) &&
+      id == p2_drop_id
+    }),
+  )
   let appr_2h = approve_migration_diff(diff_2h, decs_2h)
   let _ = engine.migrate(
     c_2h2,

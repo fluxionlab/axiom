@@ -503,7 +503,7 @@ async fn er_operate(ctrl : @runtime.Controller, operation : String) -> Unit {
       let _ = ctrl.erase_subject(
         "Person",
         "p-1",
-        @runtime.PiiErasureMode::Pseudonymize("tok"),
+        @runtime.PiiErasureMode::Erase,
       )
     }
   }
@@ -529,6 +529,8 @@ async fn ErDb::soundly(
     e.given_to(ctrl, way)
   }
   let error = er_error(async fn() {
+    // It would not set up beside what the engines of the other schema have left.
+    self.empty()
     ctrl.setup()
     self.ready(other, operation)
     er_operate(ctrl, operation)
@@ -539,6 +541,36 @@ async fn ErDb::soundly(
   let rows = self.rows()
   self.sound.set(key, rows)
   rows
+}
+
+///|
+/// What the setup of a controller leaves in an empty database, where an engine
+/// built from its schema is given to it alone and in the same ways.
+async fn ErDb::soundly_set_up(
+  self : ErDb,
+  engine : String,
+  other : Bool,
+  ways : Array[String],
+) -> Array[String] {
+  let key = [engine, er_side(other), ways.join("+"), "setup"].join(" | ")
+  if self.sound.get(key) is Some(rows) {
+    return rows
+  }
+  self.empty()
+  let ctrl = er_controller(self.db, self.schema(other))
+  let e = ErEngine::new(engine, self.schema(other))
+  for way in ways {
+    e.given_to(ctrl, way)
+  }
+  ctrl.setup()
+  let rows = self.rows()
+  self.sound.set(key, rows)
+  rows
+}
+
+///|
+fn er_ways_at(steps : ArrayView[ErStep], other : Bool) -> Array[String] {
+  steps.iter().filter(s => s.other == other).map(s => s.way).collect()
 }
 
 ///|
@@ -629,12 +661,30 @@ async fn ErDb::rig(
     own: er_controller(self.db, self.own),
     other: er_controller(self.db, self.other),
   }
+  if judged {
+    // They empty the database: before the history, not in it
+    for i in 0..<steps.length() {
+      for at_other in [false, true] {
+        let ways = er_ways_at(steps[:i + 1], at_other)
+        ignore(self.soundly_set_up(engine, at_other, ways))
+      }
+    }
+  }
   self.empty()
   let set_up = async fn(at_other : Bool, so_far : ArrayView[ErStep]) {
     let before = self.rows()
     let error = er_error(async fn() { rig.at(at_other).setup() })
     let after = self.rows()
     if judged {
+      // What is there already is not written again.
+      let sound = before.copy()
+      let ways = er_ways_at(so_far, at_other)
+      for row in self.soundly_set_up(engine, at_other, ways) {
+        if !sound.contains(row) {
+          sound.push(row)
+        }
+      }
+      sound.sort_by((a, b) => a.lexical_compare(b))
       self.judge(
         "\{rig.name}: setup of \{er_side(at_other)}",
         engine,
@@ -642,7 +692,7 @@ async fn ErDb::rig(
         error,
         before,
         after,
-        before,
+        sound,
       )
     }
   }
@@ -676,7 +726,7 @@ async fn ErDb::history(
 ) -> Unit {
   let _ = self.rig(engine, steps, setup, judged=true)
   for at_other in [false, true] {
-    let ways = steps.filter(s => s.other == at_other).map(s => s.way)
+    let ways = er_ways_at(steps, at_other)
     if ways.is_empty() {
       continue
     }
@@ -775,6 +825,10 @@ async fn er_on_both(body : async (ErDb) -> Int32) -> Unit {
   let lite = @driver.SqliteDriver::open_memory()
   one("sqlite", lite)
   @driver.DatabaseDriver::close(lite)
+  // Told before PostgreSQL is asked, which need not be there.
+  if !all.is_empty() {
+    fail("\n" + all.join("\n"))
+  }
   @driver.with_isolated_pg_db("engine_reg", async fn(pg) { one("pg", pg) })
   if !all.is_empty() {
     fail("\n" + all.join("\n"))
@@ -822,26 +876,32 @@ async test "engine registration: what an engine without a history leaves" {
   er_on_both(async fn(d) {
     let cases : Array[(String, Bool, String, Array[String], Array[String])] = [
       // engine, at `other`, operation, there, not there
-      ("OutboxEngine", false, "a commit", ["\"own.topic\"", "\"j2\""], []),
+      (
+        "OutboxEngine",
+        false,
+        "a commit",
+        ["\"own.topic\"", "\"j2\"", "PLAIN-HOLDER"],
+        [],
+      ),
       (
         "OutboxEngine",
         true,
         "a commit",
-        ["\"other.topic\"", "\"j2\""],
+        ["\"other.topic\"", "\"j2\"", "PLAIN-HOLDER"],
         ["\"own.topic\""],
       ),
       (
         "OutboxEngine",
         false,
         "an erasure of a row that is gone",
-        ["tok"],
+        [],
         ["PLAIN-HOLDER"],
       ),
       (
         "OutboxEngine",
         true,
         "an erasure of a row that is gone",
-        ["tok"],
+        [],
         ["PLAIN-HOLDER", "PLAIN-ALIAS"],
       ),
       (
@@ -894,6 +954,44 @@ async test "engine registration: what an engine without a history leaves" {
         }
       }
     }
+    // A setup notes the queues that the engine writes to, whatever the ports are.
+    let queues = [
+      ("OutboxEngine", ["_Outbox_"]),
+      ("ScheduledTriggerEngine", ["_ScheduledTrigger_"]),
+      ("ExternalProcessEngine", ["_Outbox_", "_ScheduledTrigger_"]),
+    ]
+    for queue in queues {
+      let (engine, tables) = queue
+      let wanted : Array[String] = []
+      for table in tables {
+        for column in @storage.queue_reference_columns(table) {
+          wanted.push("\{table} \{column}")
+        }
+      }
+      wanted.sort_by((a, b) => a.lexical_compare(b))
+      for other in [false, true] {
+        for way in ["attach", "hook"] {
+          let rows = d.soundly_set_up(engine, other, [way])
+          let noted = wanted.filter(place => {
+            guard place.split(" ").collect() is [table, column] else {
+              return false
+            }
+            rows
+            .iter()
+            .any(row => {
+              row.has_prefix("_ExternalBlobPlace_ ") &&
+              row.contains("column_name=Text(\"\{column}\")") &&
+              row.contains("table_name=Text(\"\{table}\")")
+            })
+          })
+          if noted != wanted || rows.length() != wanted.length() {
+            d.wrong.push(
+              "\{engine}, \{er_side(other)}, \{way}: the setup leaves\n\{rows.join("\n")}",
+            )
+          }
+        }
+      }
+    }
     cases.length()
   })
 }
@@ -928,6 +1026,8 @@ async test "engine registration: a trigger of the same name does not reach the r
       if fired != 1 || !before.contains("taken=Text(\"of the twin\")") {
         d.wrong.push("\{name}: the twin's own trigger, \{fired}: \{before}")
       }
+      // The own model has no outbox of this topic, and would not set up beside its entry.
+      d.exec("DELETE FROM \"_Outbox_\" WHERE \"topic\" = 'other.topic'")
       let e = ErEngine::new("ScheduledTriggerEngine", d.own)
       let own = er_controller(d.db, d.own)
       let other = er_controller(d.db, d.other)

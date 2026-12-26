@@ -62,8 +62,8 @@ test "all texts are found in one pass where each is found alone" {
   }
   let mut taken_out = 0
   for round in 0..<8000 {
-    // The texts are longer than some pieces, and some secrets are longer than half of one.
-    let half = if round < 4000 { HALF_PIECE } else { 1 + below(9) }
+    // Either way to look for them.
+    let longest_indexed = if round < 4000 { LONGEST_INDEXED } else { 0 }
     let letters = ["ab", "a1 ", "01.", "ab,\n ", "a_1-"][round % 5]
     let secrets : Map[String, Stands] = Map([])
     for _ in 0..<=below(8) {
@@ -77,15 +77,19 @@ test "all texts are found in one pass where each is found alone" {
         secrets[secret] = stands
       }
     }
-    let steps : Steps = { taken: 0.0, nodes: 0.0, }
+    let steps : Steps = { taken: 0.0, nodes: 0, }
     let forms : Forms = {
       texts: secrets,
       numbers: Numbers::new(steps),
       lists: secrets.values().any(stands => stands is AsList),
-      half_piece: half,
+      longest_indexed,
       steps,
     }
-    let known : SecretValues = { given: [Listed("")], forms: Some(forms), }
+    let known : SecretValues = {
+      given: [Listed("")],
+      elsewhere: Map([]),
+      forms: Some(forms),
+    }
     let error = text(letters, below(40))
     let plainly = sw_plainly(secrets, error)
     if known.redact(error) != plainly {
@@ -110,8 +114,8 @@ test "a number is found near one of many as it is near each, also next to none" 
   // So few that they are often the same but for their last digits. None is whole: of a whole number
   // every digit has to be the same.
   let number = () => {
-    let value = ["0.12345", "1250.75", "77777.5", "0.30000000000000004"][below(
-        4,
+    let value = ["0.12345", "1250.75", "77777.5", "0.30000000000000004", "0.3"][below(
+        5,
       )]
     value +
     ["", "0000000000001", "00000000000000001", "9999999999999"][below(4)] +
@@ -119,7 +123,7 @@ test "a number is found near one of many as it is near each, also next to none" 
   }
   let mut taken_out = 0
   for _ in 0..<4000 {
-    let steps : Steps = { taken: 0.0, nodes: 0.0, }
+    let steps : Steps = { taken: 0.0, nodes: 0, }
     let numbers = Numbers::new(steps)
     let secrets = []
     for _ in 0..<=below(6) {
@@ -140,18 +144,81 @@ test "a number is found near one of many as it is near each, also next to none" 
       guard double_of(written) is Some(value) else {
         fail("\{written} is a number")
       }
-      let near = secrets.any(secret => {
+      let near = secrets.filter(secret => {
         (value - secret).abs() <= secret * AS_ONE_IN_FIFTEEN_DIGITS
       })
-      if (numbers.get(written) is Some(_)) != near {
+      // Of those near it the one that need not stand as a word counts.
+      let same = match numbers.get(written) {
+        None => near.is_empty()
+        Some(AsWord) => near.contains(0.3) && near.all(secret => secret == 0.3)
+        _ => near.any(secret => secret != 0.3)
+      }
+      if !same {
         fail(
-          "\{written} is near one of \{secrets.map(secret => secret.to_string()).join(", ")}: \{near}",
+          "\{written} is near one of \{secrets.map(secret => secret.to_string()).join(", ")}: \{near.length()}",
         )
       }
-      if near {
+      if !near.is_empty() {
         taken_out += 1
       }
     }
   }
   assert_true(taken_out > 1000)
+}
+
+///|
+test "in a long text of many letters what is found is the same, too" {
+  let mut seed = 20261225L
+  let below = (n : Int32) => {
+    seed = (seed * 1103515245L + 12345L) % 2147483648L
+    (seed / 65536L % n.to_int64()).to_int()
+  }
+  let letters = "abcdefghijklmnopqrstuvwxyz0123456789_., -\n中文字"
+  let mut taken_out = 0
+  for round in 0..<60 {
+    let out = StringBuilder()
+    for _ in 0..<3000 {
+      let at = below(letters.length())
+      out.write_string(letters.unsafe_substring(start=at, end=at + 1))
+    }
+    let error = out.to_string()
+    let secrets : Map[String, Stands] = Map([])
+    // Longer than the text, all together.
+    for _ in 0..<100 {
+      // Some are in the text, and some are but for their end.
+      let start = below(2900)
+      let length = 1 + below(99)
+      let secret = error.unsafe_substring(start~, end=start + length) +
+        ["", "", "x"][below(3)]
+      secrets[secret] = [Anywhere, AsNumber, AsWord][below(3)]
+    }
+    let steps : Steps = { taken: 0.0, nodes: 0, }
+    let forms : Forms = {
+      texts: secrets,
+      numbers: Numbers::new(steps),
+      lists: false,
+      longest_indexed: if round % 2 == 0 {
+        LONGEST_INDEXED
+      } else {
+        0
+      },
+      steps,
+    }
+    let known : SecretValues = {
+      given: [Listed("")],
+      elsewhere: Map([]),
+      forms: Some(forms),
+    }
+    let plainly = sw_plainly(secrets, error)
+    assert_true(known.redact(error) == plainly)
+    // Fewer than two for each unit, or one if only so many secrets are looked for at once.
+    assert_true(steps.nodes <= 2 * error.length())
+    if round % 2 == 1 {
+      assert_true(steps.nodes <= error.length() + 1)
+    }
+    if plainly != error {
+      taken_out += 1
+    }
+  }
+  assert_eq(taken_out, 60)
 }

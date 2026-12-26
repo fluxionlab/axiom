@@ -1080,14 +1080,17 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
 }
 
 ///|
+#cfg(target="native")
+const REOPEN_TEST_TARGET : String = "native"
+
+///|
+#cfg(target="js")
+const REOPEN_TEST_TARGET : String = "js"
+
+///|
 async test "ERStorage safely parameterizes SQL-injection payloads and avoids auto-ID collision across persistent reopen" {
   let schema = build_blog_schema()
-  let db_path = "/tmp/axiom_storage_reopen_test_" +
-    (match @driver.Dialect::Sqlite {
-      @driver.Dialect::Sqlite => "sqlite"
-      @driver.Dialect::Postgres => "pg"
-    }) +
-    ".db"
+  let db_path = "/tmp/axiom_storage_reopen_test_\{@driver.test_pg_wt_hash()}_\{REOPEN_TEST_TARGET}.db"
   let d1 : &@driver.DatabaseDriver = @driver.SqliteDriver::open(db_path)
   let s1 = @storage.ERStorage::new(schema, d1.dialect())
   s1.setup(d1)

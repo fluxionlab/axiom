@@ -70,6 +70,7 @@ async fn cowm_on_both(
   let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let on_sqlite = cowm_run(sqlite, target, output)
   sqlite.close()
+  assert_eq("sqlite: " + on_sqlite, "sqlite: " + expected)
   let on_postgres = @driver.with_isolated_pg_db("cowm_" + label, async fn(pg) {
     let db : &@driver.DatabaseDriver = pg
     cowm_run(db, target, output)

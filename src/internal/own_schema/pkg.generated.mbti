@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/own_schema"
+
+import {
+  "fluxionlab/axiom/driver",
+}
+
+// Values
+pub async fn found_elsewhere(async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, Array[String]) -> Array[(String, String)] raise @driver.DriverError
+
+pub async fn goes_on(async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError) -> Bool raise @driver.DriverError
+
+pub async fn own_lock_key(async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, Int64) -> Int64 raise @driver.DriverError
+
+pub async fn own_schema(async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError) -> String raise @driver.DriverError
+
+pub async fn refused(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, new~ : Bool) -> String? raise @driver.DriverError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,7 +1,9 @@
 // An end of a relation gets another name, as one that was called `link` has to. The column of the
 // foreign key has the name of the end that holds it, and a relation without a name of its own is
 // called after both of its ends, as its table is. A migration does not guess that one is the other:
-// it refuses. With the column or the table renamed by hand and a new baseline, the links are there.
+// it asks, and nothing is changed until it is told. With the column or the table renamed by hand and
+// a new baseline, the links are there. What a migration does that is told, and which links are asked
+// for, is in `unclaimed_links_wbtest.mbt`.
 
 ///|
 fn rer_schema(
@@ -56,14 +58,9 @@ async fn rer_told(run : async () -> Unit raise Error) -> String {
     "taken"
   } catch {
     MigrationError::PhysicalLayoutChange(..) => "refused"
-    err => {
-      let told = @debug.to_string(err)
-      if told.contains("column") && told.contains("fk_") {
-        "no column"
-      } else {
-        told
-      }
-    }
+    MigrationError::UnclaimedLinks(..)
+    | @runtime.RuntimeError::UnclaimedRows(..) => "told of"
+    err => @debug.to_string(err)
   }
 }
 
@@ -126,8 +123,9 @@ async fn rer_run(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
         })
         let after_migration = rer_links(db, new)
         close(db)
-        // Without the engine.
+        // Without the engine, and never with it.
         let db = install()
+        let _ = db.execute("DROP TABLE \"_MigrationManifest_\"", [])
         let alone = rer_told(async fn() raise Error {
           @computations.new_controller(new, db).setup()
         })
@@ -173,18 +171,12 @@ async fn rer_run(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
         let _ = writer(ctrl).create_relation(new_name, "d2", "p2")
         let by_hand = "\{before}, then \{rer_links(db, new)}"
         close(db)
-        // A migration refuses another name of the relation too. A controller alone does not look: it
-        // makes an empty table, or fails at the index of the column. The SQLite of the system makes
-        // that index, of the text that the name is, and only what reads the column fails.
-        let alone = if has_key && statement != "" && alone == "no column" {
-          "taken"
-        } else {
-          alone
-        }
+        // A migration asks for another name of the relation too. A controller alone knows of no name
+        // before: it finds a table or a column that nothing of the schema reads.
         let expected = if statement == "" {
-          "\{if named { "taken" } else { "refused" }} 1; alone taken 1; by hand 1, then 2"
+          "\{if named { "taken" } else { "told of" }} 1; alone taken 1; by hand 1, then 2"
         } else {
-          "refused unreadable; alone taken \{if has_key { "unreadable" } else { "0" }}; by hand 1, then 2"
+          "told of unreadable; alone told of unreadable; by hand 1, then 2"
         }
         let told = "\{migrated} \{after_migration}; alone \{alone} \{after_setup}; by hand \{by_hand}"
         if told != expected {
@@ -267,6 +259,9 @@ async fn rer_run_merged(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
         let _ = writer.create_fact(one.0, Map([("id", Text(one.1))]))
       }
       let _ = writer.create_relation("Doc_owner_docs_Person", "d1", "p1")
+      if !by_engine {
+        let _ = db.execute("DROP TABLE \"_MigrationManifest_\"", [])
+      }
       let schema = rer_merged("mine", named)
       let next = @computations.new_controller(schema, db)
       let how = rer_told(async fn() raise Error {
@@ -295,11 +290,10 @@ async fn rer_run_merged(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
       }
     }
   }
-  // Without the old name the rows stay in the merged relation, and are of an input that is no more:
-  // nothing tells of it.
+  // Without the old name the rows in the merged relation would be of an input that is no more.
   assert_eq(told, [
-    "named, migrated: taken 1 1", "named, alone: taken 1 1", "not named, migrated: taken 1 0",
-    "not named, alone: taken 1 0",
+    "named, migrated: taken 1 1", "named, alone: taken 1 1", "not named, migrated: told of 1 0",
+    "not named, alone: told of 1 0",
   ])
 }
 

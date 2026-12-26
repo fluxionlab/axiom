@@ -36,7 +36,7 @@ fix-commit: 70ef70ed
   | `settle_external_process` | covered |
   | `recompute_time_dependent` | covered |
   | 测试写入（`TestWriter`） | covered |
-  | `cleanup_async_tasks`、`invalidate_unapplied_tasks` | 走同一个函数，没有单独的用例；`on_tasks_deleted` 收到的任务参数与结果照原样，任务里的内容是不是机密，内核不知道，也没有登记 |
+  | `cleanup_async_tasks`、`invalidate_unapplied_tasks` | 走同一个函数，没有单独的用例；`on_tasks_deleted` 收到的任务参数与结果照原样，任务里的内容是不是机密，内核不知道，也没有登记；它用上下文的 `storage`、`tx` 自己读到的行，内核也没有登记，写进错误就原样带出 |
   | `setup` 里的初次计算、`drain_due_triggers` | 走同一个函数；`drain_due_triggers` 交回的错误文字由 `v21_secret_pii_channels_test.mbt` 查，`setup` 没有单独的用例 |
   | 提交之后的处理函数与副作用的错误 | 用同一份名单清洗；经上下文读到的行登记 |
   | 迁移的回调与生成器 | 见 `2026-12-25-a-migration-hands-out-and-notes-secrets.md`：生成器不再收到机密列，内核自己的错误不带值；处理器仍收到，它写进错误的照原样抛给执行迁移的一方 |

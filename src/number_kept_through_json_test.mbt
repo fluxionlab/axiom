@@ -539,7 +539,7 @@ async test "a number of a trigger that no Float is reaches its target with its d
 }
 
 ///|
-async test "an integer has its digits in an outbox message, also after a subject is erased" {
+async test "an integer has its digits in an outbox message" {
   css_on_both("nkj_outbox", async fn(db) {
     let schema = @core.Schema::compile([
       @core.SchemaModule::new(
@@ -577,17 +577,11 @@ async test "an integer has its digits in an outbox message, also after a subject
         ("data", css_text("{\"m\":9007199254740992.5}")),
       ]),
     )
-    let holds = async fn() raise Error {
-      let rows = db.query("SELECT \"payload_json\" FROM \"_Outbox_\"", [])
-      guard rows is [row] && row.get("payload_json") is Some(Text(payload)) else {
-        fail("one message")
-      }
-      assert_true(payload.contains("\"n\":1152921504606846976"))
-      assert_true(payload.contains("\"m\":9007199254740992.5"))
-      payload
+    let rows = db.query("SELECT \"payload_json\" FROM \"_Outbox_\"", [])
+    guard rows is [row] && row.get("payload_json") is Some(Text(payload)) else {
+      fail("one message")
     }
-    let before = holds()
-    let _ = ctrl.erase_subject("User", "u", Pseudonymize("someone"))
-    assert_not_eq(holds(), before)
+    assert_true(payload.contains("\"n\":1152921504606846976"))
+    assert_true(payload.contains("\"m\":9007199254740992.5"))
   })
 }

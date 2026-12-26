@@ -122,6 +122,7 @@ async test "link target membership: a link to a row the declared end does not ha
         )
         sqlite.close()
         wanted.push((label + ", sqlite", expected))
+        assert_eq(actual, wanted)
         let _ : Unit = @driver.with_isolated_pg_db("ltm", async fn(pg) {
           actual.push(
             (

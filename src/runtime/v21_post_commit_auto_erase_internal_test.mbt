@@ -377,24 +377,9 @@ async fn run_same_tx_auto_erase_and_blob_lifecycle_suite(
       kind=@core.ActionKind::Delete,
     ),
   )
-  let pseudo_account_decl = @core.Interaction::public(
-    name="AePseudoAccountDecl",
-    action=@core.Action::new(
-      "AePseudoAccountDecl",
-      kind=@core.ActionKind::Update,
-    ),
-    auto_erase_subject=Some(
-      @core.AutoEraseSubjectSpec::new(
-        subject_kind="AeUser",
-        subject_id_path="payload.target_uid",
-        mode=@core.AutoEraseMode::Pseudonymize("[ANON_V21]"),
-      ),
-    ),
-  )
-
   let schema = @core.Schema::compile([
     @core.SchemaModule::new("ae_mod", entities=[user_ent, deletion_log_ent], interactions=[
-      prior_action_inter, delete_account_decl, delete_account_imp, pseudo_account_decl,
+      prior_action_inter, delete_account_decl, delete_account_imp,
     ]),
   ])
   let blob_store = @storage.InMemoryBlobStore::new()
@@ -442,13 +427,6 @@ async fn run_same_tx_auto_erase_and_blob_lifecycle_suite(
     )
     wctx.schedule_erase_subject("AeUser", uid, @runtime.PiiErasureMode::Erase)
   })
-  ctrl.register_action("AePseudoAccountDecl", async fn(wctx, _ictx) {
-    let _ = wctx.create_fact(
-      "AeDeletionLog",
-      Map([("note", @driver.SqlValue::Text("pseudo-log"))]),
-    )
-  })
-
   // Helper to create user with offloaded blob and return blob URI
   let create_user_with_blob = async fn(
     uid : String,
@@ -656,28 +634,6 @@ async fn run_same_tx_auto_erase_and_blob_lifecycle_suite(
     .length(),
     0,
   )
-
-  // --- 4. Declarative Pseudonymize mode ---
-  let uri3 = create_user_with_blob(
-    "u_ae_3", "large-avatar-payload-for-user-u_ae_3",
-  )
-  let _ = ctrl.dispatch(
-    "AePseudoAccountDecl",
-    @runtime.InteractionContext::new(
-      payload=Map([("target_uid", @driver.SqlValue::Text("u_ae_3"))]),
-    ),
-  )
-  let pseudo_user = ctrl
-    .find_one(
-      "AeUser",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_ae_3")),
-    )
-    .unwrap()
-  assert_eq(
-    pseudo_user.get("email"),
-    Some(@driver.SqlValue::Text("[ANON_V21]")),
-  )
-  assert_true(@storage.ExternalBlobStore::get(blob_store, uri3) is None)
 
   // --- 5. BusinessTransactionScope strict post-commit Blob lifecycle ---
   // 5a: `with_savepoint` rollback -> blob MUST NOT be deleted even when outer BT commits!

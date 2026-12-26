@@ -380,7 +380,8 @@ async test "text collation: which refusal tells the statements" {
         run()
         "taken"
       } catch {
-        MigrationError::ManifestMismatch(message~, ..) =>
+        MigrationError::ManifestMismatch(message~, ..)
+        | @runtime.RuntimeError::ManifestMismatch(message~, ..) =>
           kind("another model", message)
         MigrationError::MigrationBaseline(message~) =>
           kind("no baseline", message)
@@ -411,7 +412,8 @@ async test "text collation: which refusal tells the statements" {
     // Of the same model, of another, and of none
     assert_eq(ways(false), Array::make(5, of_collation))
     assert_eq(ways(true), [
-      "another model, not told", of_collation, of_collation, of_collation, of_collation,
+      "another model, not told", of_collation, "another model, not told", "another model, not told",
+      of_collation,
     ])
     let _ = driver.execute("DROP TABLE \"_MigrationManifest_\"", [])
     assert_eq(ways(false), [
@@ -630,7 +632,7 @@ test "text collation: a manifest written before the rule is read, and is of the 
   assert_true(fields.get("text_collation") is Some(String("C")))
   let old = fields.copy()
   old.remove("text_collation")
-  let read = MigrationManifest::from_json(Json::object(old))
+  let read = migration_manifest_from_json(Json::object(old))
   assert_eq(read.text_collation, None)
   assert_eq(read.model_hash, manifest.model_hash)
 }

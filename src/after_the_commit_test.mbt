@@ -15,10 +15,9 @@ priv struct AtcBlobs {
 }
 
 ///|
-impl @storage.ExternalBlobStore for AtcBlobs with fn put(self, bytes) {
-  let blob = (self.kept : &@storage.ExternalBlobStore).put(bytes)
-  self.put.push(blob.uri)
-  blob
+impl @storage.ExternalBlobStore for AtcBlobs with fn put(self, uri, bytes) {
+  (self.kept : &@storage.ExternalBlobStore).put(uri, bytes)
+  self.put.push(uri)
 }
 
 ///|

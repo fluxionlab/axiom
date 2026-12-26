@@ -490,7 +490,7 @@ async test "Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-comp
   assert_eq(distinct_types.length(), 12)
   assert_eq(m_base.sequences.length(), 1)
   // Verify full JSON round-trip
-  let rt = MigrationManifest::from_json_string(
+  let rt = migration_manifest_from_json_string(
     m_base.to_canonical_json_string(),
   )
   assert_eq(rt, m_base)

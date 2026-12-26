@@ -15,6 +15,8 @@ test "the condition of an outbox judges a literal as it judges its JSON" {
     Json::array([Json::number(1.0)]),
     Json::object(Map([])),
     Json::object(Map([("a", Json::number(1.0))])),
+    Json::array([Json::number(9007199254740992.0, repr="9007199254740992")]),
+    Json::array([Json::number(9007199254740992.0, repr="9007199254740993")]),
   ]
   let values : Array[@driver.SqlValue?] = [
     None,
@@ -49,5 +51,5 @@ test "the condition of an outbox judges a literal as it judges its JSON" {
     }
   }
   // An array or an object equals itself in the JSON of a record, for a value of no kind and of bytes.
-  assert_eq(equal, 2 * 4)
+  assert_eq(equal, 2 * 6)
 }

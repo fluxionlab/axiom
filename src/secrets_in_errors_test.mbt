@@ -458,7 +458,7 @@ async test "secrets in errors: what an application raises in any entry point is 
     app.refusal.on = false
     app.ctrl.register_pii_erasure_hook(SieErasure::{ _unused: (), })
     app.tells("a failed erasure", "erasure", () => {
-      ignore(app.ctrl.erase_subject("Owner", "v1", Pseudonymize("x")))
+      ignore(app.ctrl.erase_subject("Owner", "v1", Erase))
     })
     for at in [1L, 2L, 3L] {
       app.make("Temp", "t\{at}", more=[
@@ -629,6 +629,69 @@ async test "secrets in errors: a failure is noted where the row cannot be read" 
     "\{@debug.to_string(entry.status)}, \{entry.attempts} failed, tells \{sie_told(entry.last_error)}"
   })
   assert_eq(actual, "Pending, 1 failed, tells nothing")
+}
+
+///|
+/// The id of a record and the name of a business transaction are given while the application
+/// runs, so they may be made of anything. What is declared in the schema is told as it is.
+test "secrets in errors: an id and a name given at run time are told without them" {
+  let given = "x7319x"
+  let errors : Array[@runtime.RuntimeError] = [
+    Storage(RecordNotFound(entity="Vault", id=given)),
+    ConcurrencyConflict(
+      kind=VersionConflict,
+      entity="Vault",
+      record_id=given,
+      detail="",
+    ),
+    PostCommitRerun(
+      code=UnknownRecordName,
+      record_name=Some("Vault"),
+      record_id=Some(given),
+      business_transaction_name=None,
+      message="",
+    ),
+    PostCommitRerun(
+      code=InBusinessTransaction,
+      record_name=Some("Vault"),
+      record_id=None,
+      business_transaction_name=Some(given),
+      message="",
+    ),
+    BusinessTransactionBoundary(
+      code=TransactionsUnsupported,
+      business_transaction_name=Some(given),
+      message="Vault",
+    ),
+    InsufficientIsolation(
+      interaction="Vault",
+      required=Serializable,
+      actual=ReadCommitted,
+      business_transaction_name=given,
+    ),
+    PostCommitRerun(
+      code=UnknownRecordName,
+      record_name=Some(given),
+      record_id=None,
+      business_transaction_name=None,
+      message="Vault",
+    ),
+    TransactionRetryExhausted(
+      operation="settle_external_process:Vault:" + given,
+      attempts=1,
+      isolation=Serializable,
+      last_error="",
+    ),
+    AfterCommitFailed(operation="drain_due_triggers:Vault:" + given, failures=[]),
+  ]
+  for error in errors {
+    let told = @debug.to_string(
+      @runtime.sanitize_runtime_error(error, ["7319"]),
+    )
+    assert_true(told.contains("Vault"))
+    assert_true(told.contains("x[REDACTED]x"))
+    assert_false(told.contains("7319"))
+  }
 }
 
 ///|

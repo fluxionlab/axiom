@@ -110,16 +110,18 @@ fn double_of(text : String) -> Double? {
 }
 
 ///|
-/// How the secret that `text` writes has to stand, if it writes one.
+/// How the secret that `text` writes has to stand, if it writes one. It may write more than one: they
+/// differ by less than who writes 15 digits tells. Then the one that is found in more places counts.
 fn Numbers::get(self : Numbers, text : String) -> Stands? {
   guard @text.number_of_text(text) is Some((_, digits, shift)) else {
     return None
   }
-  if self.exact.get((digits, shift)) is Some(stands) {
-    return Some(stands)
+  let mut found = self.exact.get((digits, shift))
+  if found is Some(AsNumber) {
+    return found
   }
   guard !self.near.is_empty() && double_of(text) is Some(value) else {
-    return None
+    return found
   }
   let value = value.abs()
   let exponent = text.contains("e") || text.contains("E")
@@ -136,6 +138,7 @@ fn Numbers::get(self : Numbers, text : String) -> Stands? {
       to = middle
     }
   }
+  // None is in it twice, and fewer than two hundred are so near.
   for at in from..<self.near.length() {
     self.steps.taken += 1.0
     let near = self.near[at]
@@ -143,10 +146,13 @@ fn Numbers::get(self : Numbers, text : String) -> Stands? {
       break
     }
     if exponent || !near.only_with_exponent {
-      return Some(near.stands)
+      found = Some(near.stands)
+      if near.stands is AsNumber {
+        break
+      }
     }
   }
-  None
+  found
 }
 
 ///|

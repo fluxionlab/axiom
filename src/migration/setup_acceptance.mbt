@@ -865,25 +865,8 @@ async fn find_catalog_superset_violations(
   let violations : Array[SchemaSupersetViolation] = []
   let pg_type_cache : Map[String, String] = Map([])
 
-  // 1. Verify framework-internal tables required by ERStorage, Controller & declared v2 ports
-  let required_internal_tables : Array[String] = [
-    @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
-  ]
-  if declared_manifest.outboxes.length() > 0 ||
-    declared_manifest.external_processes.length() > 0 {
-    required_internal_tables.push(@async_computations.outbox_table_name)
-  }
-  if declared_manifest.scheduled_triggers.length() > 0 ||
-    declared_manifest.external_processes.length() > 0 {
-    required_internal_tables.push(
-      @async_computations.scheduled_trigger_table_name,
-    )
-  }
-  for internal_tbl in required_internal_tables {
-    if !catalog.tables.contains(internal_tbl) {
-      violations.push(SchemaSupersetViolation::missing_table(internal_tbl, []))
-    }
-  }
+  // 1. The framework's own tables
+  violations.append(framework_table_violations(storage, driver, catalog))
 
   // 2. Verify all declared physical tables, columns, and column types
   for tbl in declared_manifest.storage.tables {
@@ -1043,9 +1026,20 @@ async fn MigrationEngine::run_create_baseline(
   controller : @runtime.Controller,
 ) -> MigrationManifest raise MigrationError {
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
+  refuse_database_of_others(
+    controller.driver(@kernel.Cap::mint()),
+    new=false,
+    phase="baseline",
+  )
   let declared = self.build_manifest(controller.schema)
+  refuse_baseline_of_an_installation(controller.driver(@kernel.Cap::mint()))
   // Also here, as what the run has not done yet would be told as violations.
   refuse_manifest_beside_unfinished_run(controller.driver(@kernel.Cap::mint()))
+  refuse_unclaimed_rows(
+    controller.driver(@kernel.Cap::mint()),
+    controller.storage(@kernel.Cap::mint()),
+    "Cannot record this model as the one of the database",
+  )
   let catalog_violations = find_catalog_superset_violations(
     controller.storage(@kernel.Cap::mint()),
     controller.driver(@kernel.Cap::mint()),
@@ -1075,21 +1069,49 @@ async fn MigrationEngine::run_create_baseline(
 }
 
 ///|
-async fn ensure_v2_port_system_tables(
-  schema : @core.Schema,
-  schema_dialect : @storage.SchemaDialect,
+/// Whether the application is on PostgreSQL and its `search_path` goes on to another schema.
+async fn is_beside_others(
+  driver : &@driver.DatabaseDriver,
+) -> Bool raise MigrationError {
+  guard driver.dialect() is Postgres else { return false }
+  @own_schema.goes_on((sql, params) => driver.query(sql, params)) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+/// Refuses to work on a database where one of the tables would be another application's.
+async fn refuse_tables_elsewhere(
+  driver : &@driver.DatabaseDriver,
+  storage : @storage.ERStorage,
+) -> Unit raise MigrationError {
+  guard driver.dialect() is Postgres else { return }
+  let tasks = queue_tables_of(storage, false)
+  let refused = @own_tables.refused_for_tables_elsewhere(
+    (sql, params) => driver.query(sql, params),
+    storage,
+    tasks~,
+  ) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if refused is Some(message) {
+    raise MigrationError::Storage(Unsupported(message))
+  }
+}
+
+///|
+/// Makes those of the framework's tables that are not there.
+async fn ensure_framework_tables(
+  storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
-  if schema_needs_outbox_table(schema) {
-    for sql in @async_computations.compile_outbox_ddl(schema_dialect) {
-      let _ = driver.execute(sql, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-    }
-  }
-  if schema_needs_scheduled_trigger_table(schema) {
-    for sql in @async_computations.compile_scheduled_trigger_ddl(schema_dialect) {
-      let _ = driver.execute(sql, []) catch {
+  for
+    table in framework_tables_of(
+      storage,
+      beside_others=is_beside_others(driver),
+    ) {
+    for sql in table.statements {
+      ignore(driver.execute(sql, [])) catch {
         err => raise MigrationError::Driver(err)
       }
     }
@@ -1109,19 +1131,34 @@ fn[T] refuse_install_over(
 }
 
 ///|
-/// Writes down that `declared` is what the database has now, unless another model has been
-/// installed since it was looked at: on PostgreSQL nothing keeps that from happening.
-async fn save_installed_manifest(
+/// Ends an installation: what the schema's own statements do not make is made, all of it is looked
+/// for, since `IF NOT EXISTS` takes whatever has the name, and then it is written down that
+/// `declared` is what the database has now. Unless another model has been installed since it was
+/// looked at: on PostgreSQL nothing keeps that from happening.
+async fn finish_installation(
+  storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   declared : MigrationManifest,
   now_ms : Int64,
+  ignore_unsupported_index_methods~ : Bool,
 ) -> Unit raise MigrationError {
   @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
-    if load_migration_manifest(held) is Some(stored) &&
-      stored.model_hash != declared.model_hash {
+    ensure_framework_tables(storage, held)
+    refuse_violations(
+      find_catalog_superset_violations(
+        storage,
+        held,
+        declared,
+        ignore_unsupported_index_methods~,
+      ),
+      declared.model_hash,
+      declared.model_hash,
+      Exact,
+    )
+    if !end_installation(held, declared, now_ms) &&
+      load_migration_manifest(held) is Some(stored) {
       refuse_install_over(stored, declared)
     }
-    save_migration_manifest(held, declared, now_ms)
   }) catch {
     err => raise normalize_migration_error(err, "controller_setup")
   }
@@ -1149,18 +1186,13 @@ async fn MigrationEngine::run_install(
           "). Fix the underlying error and re-run setup with install=true (do not switch to attach mode).",
       )
   }
-  ensure_v2_port_system_tables(
-    controller.schema,
-    controller.storage(@kernel.Cap::mint()).schema_dialect,
-    driver,
-  )
-  // `IF NOT EXISTS` takes whatever has the name for the index.
-  require_relation_rules_kept(
+  finish_installation(
     controller.storage(@kernel.Cap::mint()),
     driver,
     declared,
+    controller.now_ms(),
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   )
-  save_installed_manifest(driver, declared, controller.now_ms())
   {
     mode: None,
     installed: true,
@@ -1194,7 +1226,14 @@ async fn MigrationEngine::run_setup(
   let driver = controller.driver(@kernel.Cap::mint())
   // First without taking the connection: a database that is only attached to is not written, and
   // to take the connection is to begin a transaction that could write.
-  if self.attach_or_refuse(controller, driver, declared, options, acceptance)
+  if self.attach_or_refuse(
+      controller,
+      driver,
+      declared,
+      options,
+      acceptance,
+      begins=installs_beside_others(driver),
+    )
     is Some(outcome) {
     return outcome
   }
@@ -1202,7 +1241,14 @@ async fn MigrationEngine::run_setup(
   // same time, the second finds the first there, and makes no table.
   @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
     if held.dialect() is Sqlite &&
-      self.attach_or_refuse(controller, held, declared, options, acceptance)
+      self.attach_or_refuse(
+        controller,
+        held,
+        declared,
+        options,
+        acceptance,
+        begins=true,
+      )
       is Some(outcome) {
       return outcome
     }
@@ -1213,19 +1259,38 @@ async fn MigrationEngine::run_setup(
 }
 
 ///|
-/// Refuses a database with the manifest of `declared` in which a relation is not
-/// held to its cardinality, as migrations of earlier versions have left them.
-async fn require_relation_rules_kept(
+/// Whether the database has what the model it is of needs, as far as a start would go on
+/// without: the tables and columns, the framework's own, and the rules of relations.
+async fn require_model_there(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   declared : MigrationManifest,
 ) -> Unit raise MigrationError {
-  refuse_violations(
-    relation_index_violations(storage, introspect_database_catalog(driver)),
-    declared.model_hash,
-    declared.model_hash,
-    Exact,
-  )
+  let catalog = introspect_database_catalog(driver)
+  let violations = framework_table_violations(storage, driver, catalog)
+  for table in declared.storage.tables {
+    guard catalog.tables.get(table.table_name) is Some(there) else {
+      violations.push(
+        SchemaSupersetViolation::missing_table(
+          table.table_name,
+          table.record_names.copy(),
+        ),
+      )
+      continue
+    }
+    for column in table.columns {
+      if !there.columns.contains(column.column_name) {
+        violations.push(
+          SchemaSupersetViolation::missing_column(
+            table.table_name,
+            column.column_name,
+          ),
+        )
+      }
+    }
+  }
+  violations.append(relation_index_violations(storage, catalog))
+  refuse_violations(violations, declared.model_hash, declared.model_hash, Exact)
 }
 
 ///|
@@ -1249,6 +1314,25 @@ fn refuse_violations(
 }
 
 ///|
+/// `@own_schema.refused`, before anything is read or made.
+async fn refuse_database_of_others(
+  driver : &@driver.DatabaseDriver,
+  new~ : Bool,
+  phase~ : String,
+) -> Unit raise MigrationError {
+  let refused = @own_schema.refused(
+    driver.dialect(),
+    (sql, params) => driver.query(sql, params),
+    new~,
+  ) catch {
+    err => raise normalize_migration_error(MigrationError::Driver(err), phase)
+  }
+  if refused is Some(message) {
+    raise MigrationError::Storage(Unsupported(message))
+  }
+}
+
+///|
 /// How `declared` is attached to the model that `driver` has, and the hash of that
 /// one; or refuses it. `None`: there is none, and `declared` is to be installed.
 ///
@@ -1260,14 +1344,18 @@ async fn accept_database(
   options : SetupMigrationOptions,
   acceptance : SetupAcceptance,
   ignore_unsupported_index_methods~ : Bool,
+  begins~ : Bool,
 ) -> (SetupManifestMode, String)? raise MigrationError {
+  refuse_database_of_others(
+    driver,
+    new=options.install,
+    phase="controller_setup",
+  )
   guard load_migration_manifest(driver) is Some(stored) else {
     if options.install {
       // Before a table is made. The manifest is saved by the same rule at the end.
       refuse_manifest_beside_unfinished_run(driver)
-      return None
-    }
-    if has_existing_database_state(introspect_database_catalog(driver)) {
+    } else if has_existing_database_state(introspect_database_catalog(driver)) {
       if unfinished_run_without_manifest(driver) is Some(run) {
         raise changed_by_run_error(run, "Cannot attach")
       }
@@ -1275,12 +1363,25 @@ async fn accept_database(
         message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.",
       )
     }
-    if acceptance.accept_model_hashes.length() > 0 {
+    if !options.install && acceptance.accept_model_hashes.length() > 0 {
       raise MigrationError::MigrationBaseline(
         message="Cannot attach with accept_model_hashes on an empty database without an existing _MigrationManifest_.",
       )
     }
-    return None
+    if !begins ||
+      begin_installation(storage, driver, declared, @driver.current_time_ms()) {
+      return None
+    }
+    // Another has installed meanwhile.
+    return accept_database(
+      storage,
+      driver,
+      declared,
+      options,
+      acceptance,
+      ignore_unsupported_index_methods~,
+      begins~,
+    )
   }
   if options.install && stored.model_hash != declared.model_hash {
     refuse_install_over(stored, declared)
@@ -1306,10 +1407,14 @@ async fn accept_database(
       options,
       acceptance,
       ignore_unsupported_index_methods~,
+      begins~,
     )
   }
+  // That the queues are as they are to be is asked before what is in them.
   if mode is Exact {
-    require_relation_rules_kept(storage, driver, declared)
+    require_model_there(storage, driver, declared)
+    refuse_tables_elsewhere(driver, storage)
+    refuse_unfinished_work(driver, stored)
     require_text_collation(storage, driver, declared.model_hash)
     return Some((mode, stored.model_hash))
   }
@@ -1328,9 +1433,12 @@ async fn accept_database(
     let catalog = introspect_database_catalog(driver)
     find_constraint_reconciliation_violations(storage, catalog)
     ..append(relation_index_violations(storage, catalog))
+    ..append(framework_table_violations(storage, driver, catalog))
     ..append(text_collation_violations(storage, catalog))
   }
   refuse_violations(violations, declared.model_hash, stored.model_hash, mode)
+  refuse_tables_elsewhere(driver, storage)
+  refuse_unfinished_work(driver, stored)
   Some((mode, stored.model_hash))
 }
 
@@ -1344,6 +1452,7 @@ async fn MigrationEngine::attach_or_refuse(
   declared : MigrationManifest,
   options : SetupMigrationOptions,
   acceptance : SetupAcceptance,
+  begins~ : Bool,
 ) -> SetupOutcome? raise MigrationError {
   guard accept_database(
       controller.storage(@kernel.Cap::mint()),
@@ -1352,6 +1461,7 @@ async fn MigrationEngine::attach_or_refuse(
       options,
       acceptance,
       ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+      begins~,
     )
     is Some((mode, database_model_hash)) else {
     return None
@@ -1373,6 +1483,8 @@ async fn MigrationEngine::attach_or_refuse(
 pub struct MigrationSetupHook {
   priv function_versions : Map[String, String]
   priv ignore_unsupported_index_methods : Bool
+  /// The same, of the setup that is going on.
+  priv mut ignored_by_call : Bool
   priv options : SetupMigrationOptions
   priv mut last_error : MigrationError?
   priv mut last_mode : SetupManifestMode?
@@ -1386,6 +1498,7 @@ pub fn MigrationEngine::as_setup_hook(
   {
     function_versions: self.function_versions.copy(),
     ignore_unsupported_index_methods: self.ignore_unsupported_index_methods,
+    ignored_by_call: false,
     options,
     last_error: None,
     last_mode: None,
@@ -1421,6 +1534,13 @@ fn MigrationSetupHook::refused(
 }
 
 ///|
+pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn installs(
+  self,
+) {
+  self.options.install
+}
+
+///|
 pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(
   self,
   schema,
@@ -1428,6 +1548,32 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
   driver,
   mode,
 ) {
+  self.look_at(
+    schema,
+    storage,
+    driver,
+    mode,
+    begins=installs_beside_others(driver),
+  )
+}
+
+///|
+/// Whether nothing keeps other tasks and processes from `driver`'s database during an installation,
+/// which then has to say that it has begun when it first looks at it. Where the connection is kept
+/// it is looked at again, and that is the time.
+fn installs_beside_others(driver : &@driver.DatabaseDriver) -> Bool {
+  driver.dialect() is Postgres
+}
+
+///|
+async fn MigrationSetupHook::look_at(
+  self : MigrationSetupHook,
+  schema : @core.Schema,
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+  mode : @runtime.SetupMode,
+  begins~ : Bool,
+) -> @runtime.SetupAction raise @runtime.RuntimeError {
   self.last_error = None
   self.last_mode = None
   let effective_opts : SetupMigrationOptions = match mode {
@@ -1448,17 +1594,34 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
     declared,
     effective_opts,
     acceptance,
-    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods ||
+      self.ignored_by_call,
+    begins~,
   ) catch {
     err => raise self.refused(err)
   }
   match accepted {
     Some((mode, _)) => {
       self.last_mode = Some(mode)
-      SkipInit
+      @runtime.SetupAction::SkipInit
     }
     None => Proceed
   }
+}
+
+///|
+pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn reads_manifest(
+  _self,
+) {
+  true
+}
+
+///|
+pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn setup_begins(
+  self,
+  ignore_unsupported_index_methods~,
+) {
+  self.ignored_by_call = ignore_unsupported_index_methods
 }
 
 ///|
@@ -1470,9 +1633,7 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_inst
   driver,
   mode,
 ) {
-  @runtime.SetupAcceptanceHook::before_setup(
-    self, schema, storage, driver, mode,
-  )
+  self.look_at(schema, storage, driver, mode, begins=true)
 }
 
 ///|
@@ -1484,14 +1645,18 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup
   _mode,
 ) {
   if self.last_mode is None {
-    ensure_v2_port_system_tables(schema, storage.schema_dialect, driver) catch {
-      err => raise self.refused(err)
-    }
     let declared = build_migration_manifest(
       schema,
       function_versions=self.function_versions,
     )
-    save_installed_manifest(driver, declared, @driver.current_time_ms()) catch {
+    finish_installation(
+      storage,
+      driver,
+      declared,
+      @driver.current_time_ms(),
+      ignore_unsupported_index_methods=self.ignore_unsupported_index_methods ||
+        self.ignored_by_call,
+    ) catch {
       err => raise self.refused(err)
     }
   }

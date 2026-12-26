@@ -675,5 +675,15 @@ async test "the content of a row that the dispatch has written itself is not tol
       assert_true(!srh_tells(told))
       assert_true(told.contains("[REDACTED] a memo of no secret"))
     }
+    place.val = ""
+    let read = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(),
+      async fn(scope) {
+        ignore(scope.dispatch("Put", @runtime.InteractionContext::new()))
+        let content : SrhContent = { read: d => scope.read_external_blob(d), }
+        content.text(scope.find_one("Vault", All), "paper")
+      },
+    )
+    assert_eq(read.value, "a paper, PAPER-5151")
   })
 }

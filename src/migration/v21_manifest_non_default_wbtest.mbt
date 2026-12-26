@@ -328,7 +328,7 @@ test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_
   let m_both = build_migration_manifest(
     build_ep_schema(["result_url"], Some(sm_a)),
   )
-  let decoded = MigrationManifest::from_json(m_both.to_json())
+  let decoded = migration_manifest_from_json(m_both.to_json())
   assert_eq(decoded, m_both)
 }
 
@@ -399,39 +399,37 @@ test "MigrationManifest omits default interactions and deterministically encodes
   assert_false(int_json.contains("auto_erase_subject"))
   assert_true(m_int.model_hash != m_pub.model_hash)
 
-  // Non-default auto_erase_subject (Erase vs Pseudonymize) changes model_hash deterministically
+  // Non-default auto_erase_subject changes model_hash deterministically
   let ae_erase = @core.AutoEraseSubjectSpec::new(
     subject_kind="User",
     subject_id_path="user_id",
     mode=@core.AutoEraseMode::Erase,
   )
-  let ae_pseudo = @core.AutoEraseSubjectSpec::new(
+  let ae_payload = @core.AutoEraseSubjectSpec::new(
     subject_kind="User",
-    subject_id_path="user_id",
-    mode=@core.AutoEraseMode::Pseudonymize("[ANON]"),
+    subject_id_path="payload.user_id",
   )
   let m_erase = build_migration_manifest(
     build_inter_schema(@core.InteractionVisibility::Public, Some(ae_erase)),
   )
-  let m_pseudo = build_migration_manifest(
-    build_inter_schema(@core.InteractionVisibility::Public, Some(ae_pseudo)),
+  let m_payload = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Public, Some(ae_payload)),
   )
   let erase_json = m_erase.to_canonical_json_string()
-  let pseudo_json = m_pseudo.to_canonical_json_string()
+  let payload_json = m_payload.to_canonical_json_string()
   assert_true(erase_json.contains("\"auto_erase_subject\""))
   assert_true(erase_json.contains("\"tag\":\"Erase\""))
-  assert_true(pseudo_json.contains("\"tag\":\"Pseudonymize\""))
-  assert_true(pseudo_json.contains("\"[ANON]\""))
+  assert_true(payload_json.contains("\"payload.user_id\""))
   assert_true(m_erase.model_hash != m_pub.model_hash)
-  assert_true(m_pseudo.model_hash != m_erase.model_hash)
+  assert_true(m_payload.model_hash != m_erase.model_hash)
 
   // Combined Internal + auto_erase_subject round-trips cleanly through JSON codec
   let m_both = build_migration_manifest(
-    build_inter_schema(@core.InteractionVisibility::Internal, Some(ae_pseudo)),
+    build_inter_schema(@core.InteractionVisibility::Internal, Some(ae_payload)),
   )
   assert_true(m_both.model_hash != m_int.model_hash)
-  assert_true(m_both.model_hash != m_pseudo.model_hash)
-  let decoded = MigrationManifest::from_json(m_both.to_json())
+  assert_true(m_both.model_hash != m_payload.model_hash)
+  let decoded = migration_manifest_from_json(m_both.to_json())
   assert_eq(decoded, m_both)
 }
 
@@ -589,6 +587,6 @@ test "MigrationManifest TransferCasGuard omits default Inherit (zero hash drift)
   assert_eq(m_both_1.model_hash, m_both_2.model_hash)
   assert_true(m_both_1.model_hash != m_v_snap.model_hash)
   assert_true(m_both_1.model_hash != m_f_req.model_hash)
-  let decoded_both = MigrationManifest::from_json(m_both_1.to_json())
+  let decoded_both = migration_manifest_from_json(m_both_1.to_json())
   assert_eq(decoded_both, m_both_1)
 }

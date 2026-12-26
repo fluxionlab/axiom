@@ -30,7 +30,7 @@ impl @axiom.PiiErasureHook for FacadeContextPiiSpy with fn on_erase_subject_with
 }
 
 ///|
-async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
+async fn verify_e2e_rsm_ep_outbox_blob_erase(
   driver : &@axiom.DatabaseDriver,
 ) -> Unit {
   let user = @axiom.Entity::new("E2eUser", properties=[
@@ -190,7 +190,7 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
   let schema = @axiom.Schema::compile(
     [
       @axiom.SchemaModule::new(
-        "v21_e2e_rsm_ep_pseudo",
+        "v21_e2e_rsm_ep_erase",
         entities=[user, job],
         interactions=[submit_inter],
         computation_bindings=[
@@ -324,42 +324,26 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
   ).unwrap()
   assert_true(blob_store.contains(artifact_desc.uri))
 
-  // 3. Execute Controller::erase_subject(Pseudonymize) -> overwrites RSM + EP + SecretPii + ExternalBlobRef
+  // 3. Execute Controller::erase_subject -> deletes the row with its RSM + EP + SecretPii + ExternalBlobRef
   //    columns, passes redacted pre-erasure snapshot & blob descriptor to PiiErasureHookContext,
   //    reclaims ExternalBlobRef strictly post-commit, and keeps DataBased Count accurate!
   let rep = rt.controller.erase_subject(
     "E2eUser",
     "u_e2e",
-    @axiom.PiiErasureMode::Pseudonymize("[ANON_E2E]"),
+    @axiom.PiiErasureMode::Erase,
   )
-  assert_eq(rep.fact_rows_pseudonymized, 1)
+  assert_eq(rep.fact_rows_erased, 1)
 
-  let after_raw = rt.controller
+  assert_true(
+    rt.controller
     .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "E2eJob",
       @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("job_e2e_1")),
     )
-    .unwrap()
-  assert_eq(
-    after_raw.get("rsm_actor_email"),
-    Some(@axiom.SqlValue::Text("[ANON_E2E]")),
+    is None,
   )
-  assert_eq(
-    after_raw.get("ep_result_contact"),
-    Some(@axiom.SqlValue::Text("[ANON_E2E]")),
-  )
-  assert_eq(
-    after_raw.get("ep_secret_token"),
-    Some(@axiom.SqlValue::Text("[ANON_E2E]")),
-  )
-  assert_eq(
-    after_raw.get("ep_artifact_blob"),
-    Some(@axiom.SqlValue::Text("[ANON_E2E]")),
-  )
-  assert_eq(after_raw.get("state"), Some(@axiom.SqlValue::Text("completed")))
-  assert_eq(after_raw.get("attempt_fence"), Some(@axiom.SqlValue::Int(1L)))
 
   // DataBased Count column remains accurate
   let u_after = rt
@@ -368,7 +352,7 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
       @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("u_e2e")),
     )
     .unwrap()
-  assert_eq(u_after.get("job_count"), Some(@axiom.SqlValue::Int(1L)))
+  assert_eq(u_after.get("job_count"), Some(@axiom.SqlValue::Int(0L)))
 
   // Context hook received redacted snapshot (ep_secret_token stripped!) & artifact blob descriptor
   assert_eq(ctx_spy.contexts.length(), 1)
@@ -392,13 +376,13 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
 ///|
 async test "v21 E2E ManagedRuntime: RSM + ExternalProcess + Outbox + ExternalBlobRef + PiiErasureHookContext (SQLite)" {
   let drv = @axiom.SqliteDriver::open_memory()
-  verify_e2e_rsm_ep_outbox_blob_pseudonymize(drv)
+  verify_e2e_rsm_ep_outbox_blob_erase(drv)
   @axiom.close_driver(drv)
 }
 
 ///|
 async test "v21 E2E ManagedRuntime: RSM + ExternalProcess + Outbox + ExternalBlobRef + PiiErasureHookContext (PostgreSQL)" {
   @axiom.with_isolated_pg_db("v21_e2e_rsm_ep_pii", async fn(pg) {
-    verify_e2e_rsm_ep_outbox_blob_pseudonymize(pg)
+    verify_e2e_rsm_ep_outbox_blob_erase(pg)
   })
 }

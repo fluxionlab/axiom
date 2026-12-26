@@ -6,9 +6,9 @@
 ///    self-write idempotence, and leave/re-enter rising-edge transitions.
 /// 2. `@pii` host entity settled via `ExternalProcessSpec::settle_external_process`
 ///    (without `interaction_name`) -> strictly 1 rising-edge enqueue, followed by
-///    unrelated column updates and `Controller::erase_subject(..., Pseudonymize("ANON"))`
-///    -> strictly 0 duplicate rising-edge enqueues while coexisting default CDC Outbox
-///    (`trigger_on_enter_match = false`) continues receiving sanitized updates.
+///    unrelated column updates -> strictly 0 duplicate rising-edge enqueues while coexisting
+///    default CDC Outbox (`trigger_on_enter_match = false`) continues receiving updates;
+///    `Controller::erase_subject` then leaves no message of either.
 
 ///|
 fn count_outbox_entries_for_spec(
@@ -187,7 +187,7 @@ async fn run_v212_direct_composite_enter_match_suite(
 }
 
 ///|
-async fn run_v212_ep_settle_and_pii_pseudonymize_suite(
+async fn run_v212_ep_settle_and_pii_erasure_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let customer = @core.Entity::new("Customer", properties=[
@@ -379,44 +379,18 @@ async fn run_v212_ep_settle_and_pii_pseudonymize_suite(
     2,
   )
 
-  // 3. Pseudonymize PII subject `cust_1` ->
-  //    rising-edge stays strictly 1 (0 duplicates, and existing entry is pseudonymized);
-  //    default CDC outbox receives the sanitized Pseudonymize update (count -> 3)
+  // 3. Erase PII subject `cust_1`: its messages go with it, and the deletion of its rows leaves none
   let rep = controller.erase_subject(
     "Customer",
     "cust_1",
-    @runtime.PiiErasureMode::Pseudonymize("ANON"),
+    @runtime.PiiErasureMode::Erase,
   )
-  assert_true(rep.fact_rows_pseudonymized >= 2)
-
-  let after_pseudo = outbox.list_entries(driver)
-  assert_eq(
-    count_outbox_entries_for_spec(after_pseudo, "ob_media_settled_edge"),
-    1,
-  )
-  assert_eq(
-    count_outbox_entries_for_spec(after_pseudo, "ob_media_settled_cdc"),
-    3,
-  )
-  let mut saw_cdc_anon = false
-  for e in after_pseudo {
-    let p_str = e.payload.stringify()
-    let o_str = match e.old_record {
-      Some(oj) => oj.stringify()
-      None => ""
-    }
-    // Zero raw PII remains anywhere in outbox entries
-    assert_false(p_str.contains("alice@example.com"))
-    assert_false(o_str.contains("alice@example.com"))
-    if e.spec_name == "ob_media_settled_cdc" && p_str.contains("ANON") {
-      saw_cdc_anon = true
-    }
-  }
-  assert_true(saw_cdc_anon)
+  assert_eq(rep.fact_rows_erased, 2)
+  assert_eq(outbox.list_entries(driver).length(), 0)
 }
 
 ///|
-async test "OutboxSpec.trigger_on_enter_match direct composite & ExternalProcess+PII Pseudonymize parity on SQLite and real PostgreSQL" {
+async test "OutboxSpec.trigger_on_enter_match direct composite & ExternalProcess+PII erasure parity on SQLite and real PostgreSQL" {
   let sqlite_a = @driver.SqliteDriver::open_memory()
   let sqlite_a_ref : &@driver.DatabaseDriver = sqlite_a
   run_v212_direct_composite_enter_match_suite(sqlite_a_ref)
@@ -424,13 +398,13 @@ async test "OutboxSpec.trigger_on_enter_match direct composite & ExternalProcess
 
   let sqlite_b = @driver.SqliteDriver::open_memory()
   let sqlite_b_ref : &@driver.DatabaseDriver = sqlite_b
-  run_v212_ep_settle_and_pii_pseudonymize_suite(sqlite_b_ref)
+  run_v212_ep_settle_and_pii_erasure_suite(sqlite_b_ref)
   sqlite_b_ref.close()
 
   @driver.with_isolated_pg_db("v212_ob_edge_direct", async fn(pg) {
     run_v212_direct_composite_enter_match_suite(pg)
   })
   @driver.with_isolated_pg_db("v212_ob_edge_ep_pii", async fn(pg) {
-    run_v212_ep_settle_and_pii_pseudonymize_suite(pg)
+    run_v212_ep_settle_and_pii_erasure_suite(pg)
   })
 }

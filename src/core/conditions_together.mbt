@@ -242,6 +242,12 @@ fn an_amount_to_try(
 fn amount_of(value : Json, type_ : ScalarType) -> DecimalValue? {
   let text = match (value, type_) {
     (String(text), Decimal(..)) => text
+    // Such a column is compared with the number that is written, not with the float nearest to it.
+    (Number(number, repr~), Decimal(..)) =>
+      match @text.without_exponent(@text.number_text(number, repr)) {
+        Some(text) => text
+        None => return None
+      }
     // A larger number may have been written with digits it does not keep.
     (Number(number, ..), _) if number.abs() <= 9007199254740992.0 =>
       number.to_string()

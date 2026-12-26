@@ -61,6 +61,7 @@ fn between_schema(
 fn between_controller(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
+  blob_store~ : &@storage.ExternalBlobStore? = None,
 ) -> @runtime.Controller {
   let callbacks = @computations.ComputationCallbacks::new()
   for binding in schema.resolved_bindings() {
@@ -77,6 +78,7 @@ fn between_controller(
     schema,
     driver,
     callbacks=Some(callbacks),
+    blob_store~,
   )
   tasks_kept(ctrl)
   ctrl

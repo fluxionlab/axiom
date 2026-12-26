@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/manifest_json"
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/storage",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn as_signed(@json.Json) -> @json.Json
+
+pub fn canonical_json_stringify(@json.Json) -> String
+
+pub fn encode_bool_exp(@core.BoolExp) -> @json.Json
+
+pub fn encode_conditions(@core.Conditions) -> @json.Json
+
+pub fn encode_outbox_spec(@core.OutboxSpec) -> @json.Json
+
+pub fn encode_scalar_compare_op(@core.ScalarCompareOp) -> String
+
+pub fn flat_parts(@json.Json) -> (String, Array[@json.Json], String)?
+
+pub fn flat_where_deep(@json.Json) -> @json.Json
+
+pub fn is_nested_too_deep(@json.Json) -> Bool
+
+pub fn is_same_json(@json.Json?, @json.Json?) -> Bool
+
+pub fn[T] join_in_shape(ArrayView[T], String, (T, T) -> T) -> T?
+
+pub fn managed_constraint_kind_str(@storage.ManagedConstraintKind) -> String
+
+pub let migration_manifest_generator_version : String
+
+pub fn mutation_event_kind_str(@core.MutationEventKind) -> String
+
+pub fn opt_json_to_json(@json.Json?) -> @json.Json
+
+pub fn opt_string_to_json(String?) -> @json.Json
+
+pub fn sha256_canonical_json(@json.Json) -> String
+
+pub fn sha256_hex(String) -> String
+
+pub fn signed_text(@json.Json) -> String
+
+pub fn sorted_strings(ArrayView[String]) -> Array[String]
+
+pub fn string_array_to_json(ArrayView[String]) -> @json.Json
+
+// Errors
+
+// Types and methods
+type JoinedJson
+pub fn JoinedJson::join(Self, Int32, Int32) -> Int32
+pub fn JoinedJson::new(String) -> Self
+pub fn JoinedJson::term(Self, @json.Json) -> Int32
+pub fn JoinedJson::to_json(Self, Int32) -> @json.Json
+
+// Type aliases
+
+// Traits

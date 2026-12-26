@@ -600,8 +600,6 @@ async fn efe_observe(
       efe_mentions(Some(e.payload), "u1@example.test").to_string() +
       " old_u1=" +
       efe_mentions(e.old_record, "u1@example.test").to_string() +
-      " payload_anon=" +
-      efe_mentions(Some(e.payload), "ANON-U1").to_string() +
       " subjects=" +
       @debug.to_string(e.subject_refs.map(fn(s) { s.subject_id })),
     )
@@ -617,48 +615,23 @@ async fn efe_observe(
 }
 
 ///|
-fn efe_mode_name(mode : @runtime.PiiErasureMode) -> String {
-  match mode {
-    @runtime.PiiErasureMode::Erase => "Erase"
-    @runtime.PiiErasureMode::Pseudonymize(_) => "Pseudonymize"
-  }
-}
-
-///|
 /// The fact controls, checked on their own before they are used as the
 /// expectation for the event-folded records.
-async fn efe_assert_fact_controls(
-  h : EfeHarness,
-  mode : @runtime.PiiErasureMode,
-) -> Unit {
+async fn efe_assert_fact_controls(h : EfeHarness) -> Unit {
   let docs = efe_rows(h.ctrl, "FactDoc", false)
   let links = efe_rows(h.ctrl, "FactLink", true)
-  match mode {
-    @runtime.PiiErasureMode::Erase => {
-      assert_eq(docs, ["u2|u2-doc|u2@example.test"])
-      assert_eq(links, ["u2|u2-doc|u2@example.test"])
-    }
-    @runtime.PiiErasureMode::Pseudonymize(_) => {
-      assert_eq(docs.length(), 2)
-      assert_eq(links.length(), 2)
-      assert_true(docs.contains("u2|u2-doc|u2@example.test"))
-      assert_true(links.contains("u2|u2-doc|u2@example.test"))
-      for line in docs + links {
-        assert_true(!line.contains("u1@example.test"))
-      }
-    }
-  }
+  assert_eq(docs, ["u2|u2-doc|u2@example.test"])
+  assert_eq(links, ["u2|u2-doc|u2@example.test"])
 }
 
 ///|
 /// Runs one erasure and appends `(event-folded observation, fact observation)`
 /// for the entity and the relation to `acc`. The fact controls are asserted on
-/// their own first; the comparison itself is asserted by the caller over every
-/// mode at once, so a failure shows all records and modes that differ.
+/// their own first; the comparison itself is asserted by the caller over both at once,
+/// so a failure shows all records that differ.
 async fn efe_run(
   drv : &@driver.DatabaseDriver,
   folder : EfeFolder,
-  mode : @runtime.PiiErasureMode,
   acc : Array[(String, String)],
 ) -> Unit {
   let schema = efe_schema(folder)
@@ -679,9 +652,9 @@ async fn efe_run(
   assert_eq(efe_rows(h.ctrl, "Doc", false), efe_rows(h.ctrl, "FactDoc", false))
   assert_eq(efe_rows(h.ctrl, "Link", true), efe_rows(h.ctrl, "FactLink", true))
   assert_eq(efe_rows(h.ctrl, "Doc", false).length(), 2)
-  let report = h.ctrl.erase_subject("User", "u1", mode)
-  efe_assert_fact_controls(h, mode)
-  let label = efe_folder_name(folder) + " / " + efe_mode_name(mode)
+  let report = h.ctrl.erase_subject("User", "u1", Erase)
+  efe_assert_fact_controls(h)
+  let label = efe_folder_name(folder)
   acc.push(
     (
       label + " / entity\n" + efe_observe(h, drv, report, "Doc", false),
@@ -705,17 +678,12 @@ fn efe_assert_matches(acc : Array[(String, String)]) -> Unit raise {
 }
 
 ///|
-async fn efe_both_modes(
+async fn efe_match(
   drv_factory : async (async (&@driver.DatabaseDriver) -> Unit) -> Unit,
   folder : EfeFolder,
 ) -> Unit {
   let acc : Array[(String, String)] = []
-  drv_factory(async fn(drv) {
-    efe_run(drv, folder, @runtime.PiiErasureMode::Erase, acc)
-  })
-  drv_factory(async fn(drv) {
-    efe_run(drv, folder, @runtime.PiiErasureMode::Pseudonymize("ANON-U1"), acc)
-  })
+  drv_factory(async fn(drv) { efe_run(drv, folder, acc) })
   efe_assert_matches(acc)
 }
 
@@ -740,42 +708,42 @@ async fn efe_on_pg(f : async (&@driver.DatabaseDriver) -> Unit) -> Unit {
 
 ///|
 async test "event-folded erase sqlite: event-track Transform entity and relation match the fact controls" {
-  efe_both_modes(efe_on_sqlite, EfeFolder::EventTrackTransform)
+  efe_match(efe_on_sqlite, EfeFolder::EventTrackTransform)
 }
 
 ///|
 async test "event-folded erase pg: event-track Transform entity and relation match the fact controls" {
-  efe_both_modes(efe_on_pg, EfeFolder::EventTrackTransform)
+  efe_match(efe_on_pg, EfeFolder::EventTrackTransform)
 }
 
 ///|
 async test "event-folded erase sqlite: event Custom entity and relation match the fact controls" {
-  efe_both_modes(efe_on_sqlite, EfeFolder::EventCustom)
+  efe_match(efe_on_sqlite, EfeFolder::EventCustom)
 }
 
 ///|
 async test "event-folded erase pg: event Custom entity and relation match the fact controls" {
-  efe_both_modes(efe_on_pg, EfeFolder::EventCustom)
+  efe_match(efe_on_pg, EfeFolder::EventCustom)
 }
 
 ///|
 async test "event-folded erase sqlite: whole-record StateMachine entity and relation match the fact controls" {
-  efe_both_modes(efe_on_sqlite, EfeFolder::EventStateMachine)
+  efe_match(efe_on_sqlite, EfeFolder::EventStateMachine)
 }
 
 ///|
 async test "event-folded erase pg: whole-record StateMachine entity and relation match the fact controls" {
-  efe_both_modes(efe_on_pg, EfeFolder::EventStateMachine)
+  efe_match(efe_on_pg, EfeFolder::EventStateMachine)
 }
 
 ///|
 async test "event-folded erase sqlite: async_config Transform on the builtin registry matches the fact controls" {
-  efe_both_modes(efe_on_sqlite, EfeFolder::AsyncConfigTransform)
+  efe_match(efe_on_sqlite, EfeFolder::AsyncConfigTransform)
 }
 
 ///|
 async test "event-folded erase pg: async_config Transform on the builtin registry matches the fact controls" {
-  efe_both_modes(efe_on_pg, EfeFolder::AsyncConfigTransform)
+  efe_match(efe_on_pg, EfeFolder::AsyncConfigTransform)
 }
 
 // ---------------------------------------------------------------------------
@@ -823,7 +791,6 @@ fn efe_engine() -> @async_computations.AsyncComputationEngine raise {
 ///|
 async fn efe_engine_run(
   drv : &@driver.DatabaseDriver,
-  mode : @runtime.PiiErasureMode,
   acc : Array[(String, String)],
 ) -> Unit {
   let schema = efe_schema(EfeFolder::AsyncConfigTransform)
@@ -859,9 +826,9 @@ async fn efe_engine_run(
   }
   assert_eq(efe_rows(h.ctrl, "Doc", false), efe_rows(h.ctrl, "FactDoc", false))
   assert_eq(efe_rows(h.ctrl, "Doc", false).length(), 2)
-  let report = h.ctrl.erase_subject("User", "u1", mode)
-  efe_assert_fact_controls(h, mode)
-  let label = "engine takeover / " + efe_mode_name(mode)
+  let report = h.ctrl.erase_subject("User", "u1", Erase)
+  efe_assert_fact_controls(h)
+  let label = "engine takeover"
   acc.push(
     (
       label + "\n" + efe_observe(h, drv, report, "Doc", false),
@@ -873,24 +840,14 @@ async fn efe_engine_run(
 ///|
 async test "event-folded erase sqlite: AsyncComputationEngine-backed entity matches the fact control" {
   let acc : Array[(String, String)] = []
-  efe_on_sqlite(async fn(drv) {
-    efe_engine_run(drv, @runtime.PiiErasureMode::Erase, acc)
-  })
-  efe_on_sqlite(async fn(drv) {
-    efe_engine_run(drv, @runtime.PiiErasureMode::Pseudonymize("ANON-U1"), acc)
-  })
+  efe_on_sqlite(async fn(drv) { efe_engine_run(drv, acc) })
   efe_assert_matches(acc)
 }
 
 ///|
 async test "event-folded erase pg: AsyncComputationEngine-backed entity matches the fact control" {
   let acc : Array[(String, String)] = []
-  efe_on_pg(async fn(drv) {
-    efe_engine_run(drv, @runtime.PiiErasureMode::Erase, acc)
-  })
-  efe_on_pg(async fn(drv) {
-    efe_engine_run(drv, @runtime.PiiErasureMode::Pseudonymize("ANON-U1"), acc)
-  })
+  efe_on_pg(async fn(drv) { efe_engine_run(drv, acc) })
   efe_assert_matches(acc)
 }
 
@@ -947,10 +904,7 @@ fn efe_view_schema() -> @core.Schema raise @core.SchemaError {
 }
 
 ///|
-async fn efe_view_run(
-  drv : &@driver.DatabaseDriver,
-  mode : @runtime.PiiErasureMode,
-) -> Unit {
+async fn efe_view_run(drv : &@driver.DatabaseDriver) -> Unit {
   let schema = efe_view_schema()
   assert_true(schema.is_derived_entity("View"))
   assert_true(!schema.is_event_folded_entity("View"))
@@ -1000,7 +954,7 @@ async fn efe_view_run(
   }
   assert_eq(efe_rows(ctrl, "View", false), efe_rows(ctrl, "FactDoc", false))
   assert_eq(efe_rows(ctrl, "ViewLink", true), efe_rows(ctrl, "FactDoc", false))
-  let report = ctrl.erase_subject("User", "u1", mode)
+  let report = ctrl.erase_subject("User", "u1", Erase)
   // The views are not erased directly ...
   let names = report.records.map(fn(r) { r.record_name })
   assert_true(names.contains("FactDoc"))
@@ -1008,34 +962,17 @@ async fn efe_view_run(
   assert_true(!names.contains("ViewLink"))
   // ... they follow the erased source through recomputation.
   let facts = efe_rows(ctrl, "FactDoc", false)
-  match mode {
-    @runtime.PiiErasureMode::Erase =>
-      assert_eq(facts, ["u2|u2-doc|u2@example.test"])
-    @runtime.PiiErasureMode::Pseudonymize(_) => {
-      assert_eq(facts.length(), 2)
-      for line in facts {
-        assert_true(!line.contains("u1@example.test"))
-      }
-    }
-  }
+  assert_eq(facts, ["u2|u2-doc|u2@example.test"])
   assert_eq(efe_rows(ctrl, "View", false), facts)
   assert_eq(efe_rows(ctrl, "ViewLink", true), facts)
 }
 
 ///|
 async test "state-derived view erase sqlite: views are not erased directly and follow their sources" {
-  efe_on_sqlite(async fn(drv) {
-    efe_view_run(drv, @runtime.PiiErasureMode::Erase)
-  })
-  efe_on_sqlite(async fn(drv) {
-    efe_view_run(drv, @runtime.PiiErasureMode::Pseudonymize("ANON-U1"))
-  })
+  efe_on_sqlite(efe_view_run)
 }
 
 ///|
 async test "state-derived view erase pg: views are not erased directly and follow their sources" {
-  efe_on_pg(async fn(drv) { efe_view_run(drv, @runtime.PiiErasureMode::Erase) })
-  efe_on_pg(async fn(drv) {
-    efe_view_run(drv, @runtime.PiiErasureMode::Pseudonymize("ANON-U1"))
-  })
+  efe_on_pg(efe_view_run)
 }

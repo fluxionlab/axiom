@@ -707,3 +707,80 @@ test "processes of one state with long conditions are looked at to the end" {
   }
   cases.done()
 }
+
+///|
+/// A column of `Decimal` tells apart more numbers than a float does, so two conditions on it are
+/// compared by the amounts that are written.
+test "processes of one state are kept apart by two decimals that are one float" {
+  let number = (text : String, near : Double) => {
+    pot_json(Json::number(near, repr=text))
+  }
+  let compiles = fn(
+    type_ : @core.ScalarType,
+    first : @core.MatchOp,
+    second : @core.MatchOp,
+  ) -> Bool raise {
+    let process = (
+      name : String,
+      op : @core.MatchOp,
+      on_completed : Array[@core.FieldPatchSpec],
+    ) => {
+      ..pot_process(trigger_match=Some(pot_is("amount", op)), on_completed~),
+      name,
+      attempt_fence_property: "\{name}_fence",
+    }
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "pot",
+        entities=[
+          @core.Entity::new("Job", properties=[
+            @core.Property::string("st", nullable=true),
+            @core.Property::new("amount", Scalar(type_), nullable=true),
+            @core.Property::int("first_fence", nullable=true),
+            @core.Property::int("second_fence", nullable=true),
+          ]),
+        ],
+        external_processes=[
+          process("first", first, [pot_set(Json::string("done"))]),
+          process("second", second, []),
+        ],
+      ),
+    ]) catch {
+      InvalidExternalProcess(process="second", ..) => return false
+      error => raise error
+    }
+    true
+  }
+  let whole = @core.ScalarType::Decimal(precision=20, scale=0)
+  let parts = @core.ScalarType::Decimal(precision=30, scale=20)
+  let even = number("9007199254740992", 9007199254740992.0)
+  let odd = number("9007199254740993", 9007199254740992.0)
+  let odd_again = number("9007199254740993.0", 9007199254740992.0)
+  let tenth = number("0.1", 0.1)
+  let more = number("0.10000000000000000001", 0.1)
+  let answers = [
+    // No row meets both.
+    ("two integers", compiles(whole, Eq(even), Eq(odd)), true),
+    ("beyond the odd one", compiles(whole, Eq(odd), Gt(odd)), true),
+    ("two fractions", compiles(parts, Eq(tenth), Eq(more)), true),
+    // One row does.
+    ("the same integer", compiles(whole, Eq(odd), Eq(odd_again)), false),
+    ("from the odd one on", compiles(whole, Eq(odd), Gte(odd)), false),
+    ("beyond the even one", compiles(whole, Gt(even), Eq(odd)), false),
+    ("the same fraction", compiles(parts, Eq(more), Eq(more)), false),
+    (
+      "a small one, written in two ways",
+      compiles(
+        parts,
+        Eq(number("1e-7", 0.0000001)),
+        Eq(number("0.0000001", 0.0000001)),
+      ),
+      false,
+    ),
+    // To a column of floats these are one number.
+    ("floats", compiles(Float, Eq(tenth), Eq(more)), false),
+  ]
+  for answer in answers {
+    assert_eq(answer.1, answer.2, msg=answer.0)
+  }
+}

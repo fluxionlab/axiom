@@ -25,13 +25,25 @@ fn Controller::told_events(
 ///
 /// What was written stays written whatever a hook makes of it, so an error of one is not an error
 /// of the operation: the next hook is told all the same, and the errors are given back.
+///
+/// Before that, it has what was written outside the database given to the external store, and what
+/// was let go of deleted there; `also_let_go` is what `events` do not tell of.
 async fn Controller::tell_committed(
   self : Controller,
   operation_id : String,
   events : @kept_events.KeptEvents,
+  also_let_go~ : Array[String] = [],
   secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
 ) -> Array[PostCommitPhaseFailure] noraise {
-  let failures : Array[PostCommitPhaseFailure] = []
+  let failures = if self.storage.blob_store(@kernel.Cap::mint()) is Some(_) {
+    self.work_on_blobs_of_committed(
+      events.external_blobs(),
+      also_let_go,
+      secret_values,
+    )
+  } else {
+    []
+  }
   let told_row = self.told_row()
   for hook in self.hooks {
     hook.after_commit.tell(operation_id, events, told_row) catch {
@@ -83,40 +95,6 @@ async fn[T] Controller::value_of_committed(
     raise RuntimeError::AfterCommitFailed(operation~, failures~)
   }
   value
-}
-
-///|
-/// Deletes from the external store what a committed erasure has left without a row. Every object
-/// is asked for once, whatever becomes of the others: one that is still there is a failure that
-/// names it. `asked` is what the same commit has been asked for already.
-async fn Controller::delete_blobs_of_committed(
-  self : Controller,
-  blobs : Array[@storage.ExternalBlobDescriptor],
-  asked~ : Map[String, Bool] = Map([]),
-  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
-) -> Array[PostCommitPhaseFailure] noraise {
-  let failures : Array[PostCommitPhaseFailure] = []
-  guard self.storage.blob_store(@kernel.Cap::mint()) is Some(store) else {
-    return failures
-  }
-  for blob in blobs {
-    if asked.contains(blob.uri) {
-      continue
-    }
-    asked.set(blob.uri, true)
-    ignore(store.delete(blob.uri)) catch {
-      err =>
-        failures.push({
-          name: "external_blob_delete",
-          record_name: None,
-          record_id: None,
-          mutation_kind: None,
-          message: "'\{blob.uri}' was not deleted from the external store: " +
-          post_commit_error_text(err, secret_values),
-        })
-    }
-  }
-  failures
 }
 
 ///|

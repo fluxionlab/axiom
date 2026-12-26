@@ -39,6 +39,16 @@ fn stf_of_storage(err : @storage.StorageError) -> String {
 }
 
 ///|
+/// What a handler gets that reads a large object which has been deleted, or is not what it was.
+fn stf_of_blob_read(err : @storage.ExternalBlobReadError) -> String {
+  match err {
+    NotFound(..) => "ExternalBlobNotFound"
+    Store(err) => stf_of_storage(err)
+    ContentMismatch(..) => "ExternalBlobContentMismatch"
+  }
+}
+
+///|
 fn stf_of_runtime(err : @runtime.RuntimeError) -> String {
   match err {
     UnknownInteraction(_) => "UnknownInteraction"
@@ -54,7 +64,10 @@ fn stf_of_runtime(err : @runtime.RuntimeError) -> String {
     ComputationFailed(..) => "ComputationFailed"
     Unsupported(_) => "Unsupported"
     KeeperMissing(..) => "KeeperMissing"
+    ManifestMismatch(..) => "ManifestMismatch"
     UnfinishedMigration(..) => "UnfinishedMigration"
+    UnfinishedWork(..) => "UnfinishedWork"
+    UnclaimedRows(..) => "UnclaimedRows"
     UnknownHandlerName(..) => "UnknownHandlerName"
     HandlersMissing(..) => "HandlersMissing"
     SequenceExhausted(..) => "SequenceExhausted"
@@ -134,6 +147,20 @@ let stf_storage_errors : Array[@storage.StorageError] = [
 ]
 
 ///|
+let stf_blob_read_errors : Array[@storage.ExternalBlobReadError] = [
+  NotFound(uri="u"),
+  ContentMismatch(
+    descriptor=@storage.ExternalBlobDescriptor::new(
+      uri="u",
+      sha256="s",
+      byte_length=1,
+    ),
+    actual_sha256="t",
+    actual_byte_length=1,
+  ),
+]
+
+///|
 let stf_runtime_errors : Array[@runtime.RuntimeError] = [
   UnknownInteraction("I"),
   InvalidPayload(interaction="I", detail="m"),
@@ -160,6 +187,11 @@ let stf_runtime_errors : Array[@runtime.RuntimeError] = [
   ComputationFailed(computation="a", message="m"),
   Unsupported("m"),
   KeeperMissing(computation="a", work=Timers),
+  ManifestMismatch(
+    declared_model_hash="a",
+    database_model_hash="b",
+    message="m",
+  ),
   UnfinishedMigration(
     migration_id="a",
     target_model_hash="b",
@@ -167,6 +199,8 @@ let stf_runtime_errors : Array[@runtime.RuntimeError] = [
     changed=[],
     message="m",
   ),
+  UnfinishedWork(found=[], message="m"),
+  UnclaimedRows(found=[], message="m"),
   UnknownHandlerName(kind=ExternalProcess, name="a", similar=[]),
   HandlersMissing(needed_by="n", missing=[]),
   SequenceExhausted(sequence="a", scope="s"),
@@ -238,6 +272,10 @@ test "a stored failure says which error of the framework it was" {
   for err in stf_storage_errors {
     told(err, stf_of_storage(err))
     told(@runtime.RuntimeError::Storage(err), stf_of_storage(err))
+    told(@storage.ExternalBlobReadError::Store(err), stf_of_storage(err))
+  }
+  for err in stf_blob_read_errors {
+    told(err, stf_of_blob_read(err))
   }
   for err in stf_runtime_errors {
     told(err, stf_of_runtime(err))

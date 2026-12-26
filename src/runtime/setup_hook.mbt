@@ -18,6 +18,8 @@ pub(all) enum SetupAction {
   /// Skip physical DDL and computation initialization; only build/attach the scheduler and run `after_setup`.
   SkipInit
   /// Hook completely handled setup; return immediately without running storage setup, initialization, or `after_setup`.
+  /// Here and after `SkipInit`, a database is still refused where a table of the application would be found in a later
+  /// schema of the `search_path` on PostgreSQL.
   Handled
 }
 
@@ -26,6 +28,10 @@ pub(all) enum SetupAction {
 /// declared read-compatibility engines. Registered via `Controller::register_setup_hook`
 /// without altering existing `RuntimeHook` or `Controller::setup` contracts.
 pub(open) trait SetupAcceptanceHook {
+  /// Whether a `setup` that does not say so is to install all the same, because the hook has been
+  /// told to. It makes a difference on PostgreSQL where the schema of the application has no table
+  /// and a later one in the `search_path` has: only an installation goes on there.
+  fn installs(Self) -> Bool = _
   async fn before_setup(
     Self,
     @core.Schema,
@@ -52,6 +58,30 @@ pub(open) trait SetupAcceptanceHook {
     &@driver.DatabaseDriver,
     SetupMode,
   ) -> Unit raise RuntimeError
+  /// Told before anything else of a setup: whether it was called to leave out the indexes of a
+  /// method the database does not have.
+  fn setup_begins(Self, ignore_unsupported_index_methods~ : Bool) -> Unit = _
+  /// Whether this hook compares the manifest of the database with the schema. If none does,
+  /// `setup` itself refuses a database whose manifest is of another model.
+  fn reads_manifest(Self) -> Bool = _
+}
+
+///|
+impl SetupAcceptanceHook with fn setup_begins(
+  _self,
+  ignore_unsupported_index_methods~,
+) {
+  ignore(ignore_unsupported_index_methods)
+}
+
+///|
+impl SetupAcceptanceHook with fn reads_manifest(_self) {
+  false
+}
+
+///|
+impl SetupAcceptanceHook with fn installs(_self) {
+  false
 }
 
 ///|

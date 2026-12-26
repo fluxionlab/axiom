@@ -7,8 +7,13 @@
 pub let framework_table_names : ReadOnlyArray[String] = [
   "_axiom_id_seq", interaction_event_entity_name, "_RealDictionary_", "_DispatchIdempotency_",
   "_Outbox_", "_ScheduledTrigger_", "_MigrationLock_", "_MigrationManifest_", "_MigrationOpLog_",
-  "_MigrationRunState_",
+  "_MigrationRunState_", "_ExternalBlob_", "_ExternalBlobPlace_",
 ]
+
+///|
+/// The table by which a database is known to be of the engine that comes after this one, and is not to
+/// be worked on by this one. Its installation makes it first, in one transaction with the others.
+pub let next_engine_table_name : String = "_Engine_"
 
 ///|
 /// The beginnings of names no table of an application may have: those of the
@@ -148,6 +153,7 @@ fn validate_table_names(schema : Schema) -> Unit raise SchemaError {
   for name in framework_table_names {
     owners[table_name_key(name)] = "the framework's own table '\{name}'"
   }
+  owners[table_name_key(next_engine_table_name)] = "the engine that comes after this one"
   let claim = fn(
     kind : String,
     name : String,
