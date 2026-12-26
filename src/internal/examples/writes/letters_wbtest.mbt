@@ -349,6 +349,10 @@ async test "once it is done, his is kept with it until he is erased, and nobody'
     assert_eq(post.told(10L, ann, 1L, early=false), "done")
     assert_eq(post.kept(10L), ["named", "numbered", "rung"])
     assert_eq(post.kept(11L), ["named", "numbered", "rung"])
+    // Nobody there is owns what is said of him, and nothing would ever erase it.
+    let nobody = @m.Id::parse("nobody")
+    assert_eq(post.told(12L, nobody, 1L, early=false), "done")
+    assert_eq(post.kept(12L), ["numbered", "rung"])
     assert_eq(post.nobodys(), [])
     // Of the words that went from the letter to the writer it is on record that they changed, and no more.
     let (changed, told) = post.on_record()
