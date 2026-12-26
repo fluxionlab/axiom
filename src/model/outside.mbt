@@ -177,7 +177,15 @@ pub fn[E, S : State, P] process(
   into.used.push((name, of.plan))
   into.unfit.append(c.gathered.unfit)
   // An answer is looked at by itself: nothing else is held for it.
-  for check in c.checks {
+  let checks = c.checks.copy()
+  for column in c.columns {
+    column.ty.walk(ty => {
+      if ty is Record(record) {
+        checks.append(record.checks)
+      }
+    })
+  }
+  for check in checks {
     let mut elsewhere = false
     check.cond.walk(x => {
       if x is (Cell(_, { hops: [_, ..], .. }) | IsLive(_, _) | HowMany(_)) {
@@ -188,7 +196,7 @@ pub fn[E, S : State, P] process(
       into.wrong(
         AnswerCheckedElsewhere,
         name,
-        "a check of a group in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out of the group",
+        "a check of a group or a record in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out",
       )
     }
   }

@@ -96,6 +96,52 @@ fn seated(
 }
 
 ///|
+priv struct Row_ {
+  slot : @m.Field[Row_, @m.Id[Slot], @m.Found]
+  paid : @m.Field[Row_, Int64, @m.Told]
+}
+
+///|
+priv struct Listed {
+  rows : @m.Field[Listed, Array[@m.Args[Row_]], @m.Fixed]
+}
+
+///|
+/// The same of a record.
+fn listed_answer() -> Array[@m.Module] {
+  let row : @m.Record[Row_] = @m.record(
+    @m.anyone,
+    i => {
+      slot: i.arg_row("slot", slot.name, missing=short),
+      paid: i.arg("paid", @m.int),
+    },
+    checks=r => {
+      [
+        @m.check(
+          h => h[r.paid].at_least(h[r.slot.then(slot.f.price)]),
+          or_refuse=short,
+        ),
+      ]
+    },
+  )
+  let p : @m.Process[Slot, Listed] = @m.process(
+    "Listing",
+    of=slot,
+    state=s => s.state,
+    starts=[Open],
+    sends=_ => [],
+    retry=@m.retry(times=2, within=@m.minutes(1)),
+    receipt=c => { rows: c.col("rows", @m.list(row.ty)), },
+    completed=_ => [closed()],
+    failed=[closed()],
+    unknown=Closed,
+    look_up=@m.never_look_up(why="nobody can be asked"),
+    turned=@m.turned_only_recorded(why="it is settled by hand"),
+  )
+  [@m.module_("l", [p.part()])]
+}
+
+///|
 fn[V] closed() -> @m.Step[V] {
   @m.at(slot, _ => @m.own_row(), (s, _) => {
     @m.always(
@@ -154,11 +200,19 @@ fn given_elsewhere() -> Array[@m.Module] {
 ///|
 let unfit : Array[Example] = [
   refused(
+    "answer_checked_elsewhere_in_record",
+    "a check of a record in an answer that asks another row",
+    listed_answer(),
+    [
+      "C60 Listing: a check of a group or a record in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out",
+    ],
+  ),
+  refused(
     "answer_checked_elsewhere",
     "a check of an answer that asks another row",
     seated((s, h) => h[s.paid].at_least(h[s.slot.then(slot.f.price)])),
     [
-      "C60 Seating: a check of a group in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out of the group",
+      "C60 Seating: a check of a group or a record in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out",
     ],
   ),
   refused(
