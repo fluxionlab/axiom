@@ -276,7 +276,8 @@ fn tells(by_who : Bool) -> @m.Process[Portrait, Stamp] {
 }
 
 ///|
-fn portraits(by_who : Bool) -> Array[@m.Module] {
+/// `total`: whether the one on the wall is asked so too.
+fn portraits(by_who : Bool, total~ : Bool = by_who) -> Array[@m.Module] {
   [
     @m.module_(
       "portraits",
@@ -297,7 +298,7 @@ fn portraits(by_who : Bool) -> Array[@m.Module] {
             portrait,
             by=portrait.f.wall,
             order=p => p[portrait.f.rung],
-            value=p => one_or_other(is_ann(by_who, p.id(), p[portrait.f.name])),
+            value=p => one_or_other(is_ann(total, p.id(), p[portrait.f.name])),
           ),
         )
       },
@@ -469,6 +470,7 @@ async test "what is taken out of a name by whether the row counts is kept where 
 async fn of_each(
   name : String,
   f : async (@trial.Trial, Bool) -> Array[String],
+  portraits~ : (Bool) -> Array[@m.Module] = by_who => portraits(by_who),
 ) -> String {
   let wrong = []
   for by_who in [false, true] {
@@ -533,35 +535,39 @@ async test "what whether the row counts takes out of a name is not in the record
 /// them; here they say once more, otherwise, that it has failed, and stay as they were received.
 async test "what the other side says when it fails is of whoever it was told of, whichever way it was told" {
   assert_eq(
-    of_each("words_of_failure", async fn(t, by_who) {
-      let ann = t.seed(sitter, [@trial.holds(sitter.f.standing, Welcome)])
-      ignore(hang_ann(t, ann))
-      guard t.rows(portrait) is [one] else { fail("one portrait") }
-      let told = tells(by_who)
-      t.answers(told, one.id(), Failed(code="closed", message="come back"))
-      t.pass(@m.minutes(1))
-      // Somebody has to look at it, and is told so.
-      ignore(
-        code(() => {
-          t.answers(
-            told,
-            one.id(),
-            Failed(code="no_such_mark", message="there is no \{of_ann}"),
-          )
-        }),
-      )
-      let kept = stands_in(t, "there is no")
-      ignore(
-        t
-        .app()
-        .dispatch(goes_, by=t.door().system("the clerk"), [goes_.f.of.to(ann)]),
-      )
-      match (kept, stands_in(t, "there is no")) {
-        (["_Personal_.value"], []) => []
-        (kept, left) =>
-          ["kept in [\{kept.join(" ")}], left in [\{left.join(" ")}]"]
-      }
-    }),
+    of_each(
+      portraits=by_who => portraits(by_who, total=false),
+      "words_of_failure",
+      async fn(t, by_who) {
+        let ann = t.seed(sitter, [@trial.holds(sitter.f.standing, Welcome)])
+        ignore(hang_ann(t, ann))
+        guard t.rows(portrait) is [one] else { fail("one portrait") }
+        let told = tells(by_who)
+        t.answers(told, one.id(), Failed(code="closed", message="come back"))
+        t.pass(@m.minutes(1))
+        // Somebody has to look at it, and is told so.
+        ignore(
+          code(() => {
+            t.answers(
+              told,
+              one.id(),
+              Failed(code="no_such_mark", message="there is no \{of_ann}"),
+            )
+          }),
+        )
+        let kept = stands_in(t, "there is no")
+        ignore(
+          t
+          .app()
+          .dispatch(goes_, by=t.door().system("the clerk"), [goes_.f.of.to(ann)]),
+        )
+        match (kept, stands_in(t, "there is no")) {
+          (["_Personal_.value"], []) => []
+          (kept, left) =>
+            ["kept in [\{kept.join(" ")}], left in [\{left.join(" ")}]"]
+        }
+      },
+    ),
     "",
   )
 }

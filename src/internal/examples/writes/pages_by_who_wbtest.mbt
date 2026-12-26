@@ -47,7 +47,7 @@ async fn goes_on_by(
 ) -> String {
   let look = hung(by_who, beside~)
   let t = @trial.Trial::open(
-    [..portraits(by_who), @m.module_("looks", [user.part(), look.part()])],
+    [..portraits(false), @m.module_("looks", [user.part(), look.part()])],
     store~,
     starts_at=start,
   )
