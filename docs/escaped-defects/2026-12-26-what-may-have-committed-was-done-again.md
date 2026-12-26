@@ -65,7 +65,7 @@ outside 里开事务的 35 处（`within`、`of_any_version`），由程序列�
 | `Desk::left`、`Sender::give_back` | 相同 | 不重做：租约到期以后有人再取，再走到这里；交还租约 covered，另一处是读代码的判断 |
 | 重新打开、记下「又变了一次」 | 相同 | 不重做：报了错，对方会再发一遍；读代码的判断 |
 | `Desk::undone`、去不成「不知道结果」时记的麻烦、循环自己记的与销的麻烦 | 相同 | 不重做：定时器还到期、请求还在原处、循环记得没有写成，下一轮再走到；读代码的判断 |
-| 只读的 11 处 | 没有写 | 不重做，下一轮再读 |
+| 只读的 11 处 | 没有写 | 8 处不重做，下一轮再读；3 处在事情办成以后，没有下一轮，改为重做（[另一条](2026-12-27-what-is-read-after-something-is-done-was-read-once.md)） |
 
 outside 以外直接用 `with_transaction` 的地方都不重做：`land/open.mbt`、`land/blobs.mbt`、`read/look.mbt`、`engine/outer.mbt` 的两处、`internal/trial`、`internal/unfinished_run`。其中 `land/blobs.mbt` 把提交时断线报成 `Again`：清理的几步都由下一轮按 `ask_at` 再走到；放一个大对象时断线，要的人得到错误，写下的那一行到期由清理收走。
 
