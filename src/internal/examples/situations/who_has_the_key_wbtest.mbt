@@ -378,3 +378,19 @@ async test "a key of two columns, which are written together or each by another"
   }
   pegs("both add to it", ask, 3L, 1L, more, 2)
 }
+
+///|
+/// It is known of the new row that it has not the key that was looked for: another number, or a state in which
+/// it has none. Then that rule only goes by there being none, and does not find what the other makes.
+async test "one looks for a number and makes a row without it, another makes one with it" {
+  for held in [false, true] {
+    boats_meet("1 5 p, 2 0 p, 7 0 p, 8 0 p | 0", held, [
+      Looks(8L, Adds(1L), { ..as_new(0L), k: 7L, }),
+      made(Adds(1L)),
+    ])
+  }
+  boats_meet("1 5 p, 2 0 p, 8 0 p, 8 3 d | 0", true, [
+    Looks(8L, Adds(1L), { ..as_new(3L), k: 8L, done: true, }),
+    made(Adds(1L)),
+  ])
+}

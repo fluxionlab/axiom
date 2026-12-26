@@ -62,7 +62,7 @@ async fn Work::foresee(
     let alike : Map[String, Array[Int32]] = Map([])
     for i, may in mays {
       if may.about != "" {
-        let name = if self.sure_of(calls[i].step) is Some(_) {
+        let name = if self.sure_of(calls[i].step) is Some(_) && may.makes_sure() {
           may.about
         } else {
           "\{calls[i].step.name} \{may.about}"

@@ -118,13 +118,6 @@ fn Work::sure_of(self : Work, step : @plan.StepPlan) -> Sure? {
         guard effect is Born(entity~, given) && entity == step.entity else {
           continue
         }
-        // Born in a state in which the key does not hold, it is not the one that is looked for.
-        if plan.while_ is Some((state, all)) &&
-          given.iter().find_first(c => c.column == state)
-          is Some({ value: Lit(Choice(s) | Text(s)), .. }) &&
-          !all.contains(s) {
-          continue
-        }
         let same_key = plan.columns
           .iter()
           .all(c => {
@@ -153,6 +146,14 @@ fn Work::sure_of(self : Work, step : @plan.StepPlan) -> Sure? {
     }
     _ => None
   }
+}
+
+///|
+/// Whether this time it makes sure of the row it looks for: the one it makes, or would make if there were
+/// none, has the key that was looked for, or it cannot be told that it has not. Where it is known that it has
+/// another one, or none, it only goes by there being no row with the key.
+fn May::makes_sure(self : May) -> Bool {
+  self.does.iter().any(x => x.1.iter().any(d => d.act is (Makes(true) | Takes)))
 }
 
 ///|
@@ -254,6 +255,8 @@ fn Work::both_sure(
   }
   guard x.about != "" &&
     x.about == y.about &&
+    x.makes_sure() &&
+    y.makes_sure() &&
     a.step.entity == b.step.entity &&
     p.key == q.key &&
     p.same_key &&

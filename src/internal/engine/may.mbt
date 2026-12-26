@@ -1389,7 +1389,8 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
                   .iter()
                   .find_first(new => new.said && new.row == row) {
                   Some(new) => self.known_new(new)
-                  None => any
+                  // Which one it is is known, and nothing else.
+                  None => { row, cells: Map([]), }
                 }
             }
           _ => any
