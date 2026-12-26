@@ -412,6 +412,7 @@ async fn done_with_ann(by_who : Bool, store : @app.Store) -> Array[String] {
   // She is hung without her name: whatever goes by it is as for anybody else.
   let second = t.seed(wall, [])
   put("she is hung once more", () => hang(second, ann))
+  sent()
   let third = t.seed(wall, [])
   // Another of that name, of whom the request goes out before she goes.
   let other = t.seed(sitter, [@trial.holds(sitter.f.standing, Welcome)])
@@ -437,6 +438,7 @@ let kept_of_ann : Array[String] = [
   "she is hung: done; Portrait.name Wall.last", "she is marked: done; Portrait.name Wall.last Portrait.mark Portrait.due",
   "she goes: done; Portrait.mark Portrait.due", "sent: {\"mark\":1717171717,\"copies\":3}",
   "days go by: done; Portrait.mark Portrait.due", "she is hung once more: done; Portrait.mark Portrait.due",
+  "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":1717171717,\"copies\":3}",
   "another is hung: done; Portrait.name Wall.last Portrait.mark Portrait.due", "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
   "the other goes: done; Portrait.mark Portrait.due", "an hour goes by: done; Portrait.mark Portrait.due",
   "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
