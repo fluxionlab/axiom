@@ -26,7 +26,7 @@ async test "whoever changes who has a number meets whoever takes the row with it
   let gives = [
     To(0, Ends), // it is out of the condition of the key
     To(0, Comes(3L)),
-    To(0, Leaves),
+    To(0, CastOff),
     Fills(0), // it goes along with another
     To(1, Comes(1L)),
     New(1L),
@@ -57,7 +57,7 @@ async test "whoever makes a row with another number goes by who had it" {
   let other = Looks(1L, Nothing, { ..as_new(0L), k: 7L, })
   boats_meet("1 5 d, 2 0 p | 0", true, [To(0, Ends), other])
   boats_meet("2 0 p, 3 5 p | 0", false, [To(0, Comes(3L)), other])
-  boats_meet("2 0 p | 0", false, [To(0, Leaves), other])
+  boats_meet("2 0 p | 0", false, [To(0, CastOff), other])
   boats_meet("2 0 p | 0", false, [Fills(0), other])
   // It is born in a state in which it does not have the number.
   boats_meet("1 5 d, 2 0 p | 0", true, [
@@ -162,7 +162,7 @@ async test "two that make sure of a row, and give up its number" {
     for k in [1L, 8L] {
       let looks = (with_ : With) => Looks(k, with_, { ..as_new(0L), k, })
       let sure = (with_ : With) => Berth::Sure(k, with_, 0L)
-      for with_ in [With::Comes(3L), Leaves] {
+      for with_ in [With::Comes(3L), CastOff] {
         boats_meet(ask, held, [looks(with_), looks(with_)])
         if !held {
           boats_meet(ask, held, [sure(with_), sure(with_)])
@@ -195,4 +195,185 @@ async test "two that make sure of a row, and give up its number" {
       false,
     ).0
   })
+}
+
+///|
+/// All of them said, on both databases, and there are 1 5 p and 2 0 p.
+async fn boats_in_turn(expect : String, rules : Array[Berth]) -> Unit {
+  let rules : Array[OnBoats] = rules.mapi((i, berth) => {
+    berth,
+    place: Some(i),
+  })
+  on_both(rules.map(r => r.t()).join("; "), expect, store => {
+    boats_by_engine(store, rules, [(1L, 5L, "p"), (2L, 0L, "p")], false).0
+  })
+}
+
+///|
+async test "one looks for the number that another has given to a new row" {
+  let sure = (k : Int64, with_ : With) => Berth::Sure(k, with_, 0L)
+  boats_in_turn("1 5 p, 2 0 p, 7 1 p | 0", [
+    sure(8L, Comes(7L)),
+    sure(7L, Adds(1L)),
+  ])
+  boats_in_turn("1 5 p, 2 0 p, 6 0 p | 0", [
+    sure(8L, Comes(7L)),
+    sure(7L, Comes(6L)),
+  ])
+  // The row that is there has another number by then, and the second makes one.
+  boats_in_turn("1 5 p, 6 0 p, 7 0 p | 0", [
+    sure(2L, Comes(7L)),
+    sure(2L, Comes(8L)),
+    sure(8L, Comes(6L)),
+  ])
+}
+
+///|
+async test "two that have to do with different numbers do not meet" {
+  for held in [false, true] {
+    let looks = (k : Int64, with_ : With) => {
+      Looks(k, with_, { ..as_new(0L), k, })
+    }
+    let meet = async fn(expect, a, b) { boats_meet(expect, held, [a, b]) }
+    // The number it is given is written down, and so is that by which it is found.
+    meet("1 6 p, 3 0 p | 0", looks(2L, Comes(3L)), looks(1L, Adds(1L)))
+    meet("1 6 p, 3 0 p | 0", To(1, Comes(3L)), looks(1L, Adds(1L)))
+    meet("1 6 p, 2 0 p, 8 0 p | 0", looks(8L, Comes(3L)), looks(1L, Adds(1L)))
+    meet("3 5 p, 4 0 p | 0", looks(1L, Comes(3L)), looks(2L, Comes(4L)))
+    // Whoever finds a row by its number and removes it, leaves that number.
+    meet("1 6 p | 0", looks(2L, CastOff), looks(1L, Adds(1L)))
+    meet(" | 0", looks(1L, CastOff), looks(2L, CastOff))
+    // The one gets the number the other looks for.
+    meet("needs an order", looks(2L, Comes(1L)), looks(1L, Adds(1L)))
+    meet("needs an order", looks(2L, Comes(8L)), looks(8L, Adds(1L)))
+    if !held {
+      let sure = (k : Int64, with_ : With) => Berth::Sure(k, with_, 0L)
+      meet("1 6 p, 2 0 p, 7 0 p | 0", sure(8L, Comes(7L)), looks(1L, Adds(1L)))
+      meet("1 6 p | 0", sure(2L, CastOff), looks(1L, Adds(1L)))
+      meet("needs an order", sure(8L, Comes(1L)), looks(1L, Adds(1L)))
+    }
+  }
+}
+
+///|
+/// A place on a board, of which the key has two columns.
+struct Peg {
+  a : @m.Field[Peg, Int64, @m.Mutable]
+  b : @m.Field[Peg, Int64, @m.Mutable]
+  n : @m.Field[Peg, Int64, @m.Mutable]
+}
+
+///|
+let peg : @m.Entity[Peg] = @m.entity(
+  @m.name("Peg"),
+  c => {
+    a: c.mutable("a", @m.int),
+    b: c.mutable("b", @m.int),
+    n: c.mutable("n", @m.int),
+  },
+  keys=c => [@m.key([c.a.col(), c.b.col()], or_refuse=no)],
+)
+
+///|
+struct Shift {
+  peg : @m.Field[Shift, @m.Id[Peg], @m.Told]
+  a : @m.Field[Shift, Int64, @m.Told]
+}
+
+///|
+let shift : @m.Interaction[Shift, Unit, @m.System] = @m.interaction(
+  "Shift",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    peg: i.arg_id("peg_id", @m.name("Peg"), @m.anyones()),
+    a: i.arg("a", @m.int),
+  },
+)
+
+///|
+/// There is one at 1 1, which `cells` are written into by as many rules as there are lists; and another rule
+/// looks for the one at `a` `b`, or makes it.
+async fn pegs(
+  name : String,
+  expect : String,
+  a : Int64,
+  b : Int64,
+  sets : (@m.Host[Peg, Shift], @m.Event[Peg, Shift]) -> Array[
+    Array[@m.Effect[Peg, Shift]],
+  ],
+  many : Int32,
+) -> Unit {
+  let f = peg.f
+  let m = @m.module_("board", [peg.part(), shift.part()], wires=w => {
+    w.when_asked(shift, (i, _) => {
+      let rules = Array::makei(many, nth => {
+        @m.at(peg, e => @m.by_id(e[i.peg]), (x, e) => {
+          let all = sets(x, e)[nth]
+          @m.always(@m.apply(all[0], more=all[1:].to_owned()))
+        })
+      })
+      rules.push(
+        @m.at(
+          peg,
+          _ => {
+            @m.by_key(
+              [f.a.matches(@m.lit(a)), f.b.matches(@m.lit(b))],
+              missing=@m.apply(
+                @m.born(peg, _ => {
+                  [
+                    f.a.from(@m.lit(a)),
+                    f.b.from(@m.lit(b)),
+                    f.n.from(@m.lit(0L)),
+                  ]
+                }),
+              ),
+            )
+          },
+          (x, _) => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
+        ),
+      )
+      rules
+    })
+  })
+  came(name, expect, m, [("Peg", "\"a\", \"b\", \"n\"")], async fn(t) {
+    let id = t.seed(peg, [
+      @trial.holds(f.a, 1L),
+      @trial.holds(f.b, 1L),
+      @trial.holds(f.n, 5L),
+    ])
+    ignore(
+      t
+      .app()
+      .dispatch(shift, by=t.door().system("c"), [
+        shift.f.peg.to(id),
+        shift.f.a.to(2L),
+      ]),
+    )
+  })
+}
+
+///|
+async test "a key of two columns, which are written together or each by another" {
+  let f = peg.f
+  let ask = "needs an order"
+  let both = (x : @m.Host[Peg, Shift], e : @m.Event[Peg, Shift]) => {
+    [[x.set(f.a, e[shift.f.a]), x.set(f.b, @m.lit(3L))]]
+  }
+  pegs("it comes there", ask, 2L, 3L, both, 1)
+  pegs("it was there", ask, 1L, 1L, both, 1)
+  // It is never there, for both are written at once.
+  pegs("not half of the way", "2 1 0, 2 3 5", 2L, 1L, both, 1)
+  pegs("nor the other half", "1 3 0, 2 3 5", 1L, 3L, both, 1)
+  // Neither of the two knows where it comes to, and nor does the one that looks.
+  let each = (x : @m.Host[Peg, Shift], e : @m.Event[Peg, Shift]) => {
+    [[x.set(f.a, e[shift.f.a])], [x.set(f.b, @m.lit(3L))]]
+  }
+  pegs("by two of them", ask, 2L, 3L, each, 2)
+  pegs("half of the way by one of two", ask, 2L, 1L, each, 2)
+  // What is added to may be more by then.
+  let more = (x : @m.Host[Peg, Shift], _ : @m.Event[Peg, Shift]) => {
+    [[x.set(f.a, x[f.a] + @m.lit(1L))], [x.set(f.a, x[f.a] + @m.lit(1L))]]
+  }
+  pegs("both add to it", ask, 3L, 1L, more, 2)
 }
