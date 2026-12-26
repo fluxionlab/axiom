@@ -343,6 +343,63 @@ fn Case::each_alone(self : Case, set : Bool) -> String {
 }
 
 ///|
+/// Which rows, shelves and numbers of books the rules speak of, where that is told by the numbers there are: as it
+/// is when nobody has done anything, and as each finds it whose place is said. What a condition comes to is not
+/// among it, and neither is what is written. So two that speak of the same are to have one answer to whether an
+/// order has to be said.
+fn Case::speaks_of(self : Case, set : Bool) -> String {
+  let out = []
+  let part = (name : String, of : () -> Int64 raise Stops) => {
+    out.push(
+      try of() catch {
+        Stops(why) => "\{name} \{why}"
+      } noraise {
+        n => "\{name} \{n}"
+      },
+    )
+  }
+  let named = (i : Int32, w : Shelves) => {
+    let one = self.ones[i]
+    let shelf = (on : AtShelf) => part("\{i} shelf", () => w.at(on).to_int64())
+    match one.finds {
+      The(which, _) | Next(which, _) =>
+        part("\{i} book", () => w.which(which).to_int64())
+      With(on, num, _) | Sure(on, num, _) => {
+        shelf(on)
+        part("\{i} number", () => w.num(num))
+      }
+      All_(on, _, _, _, _) | Shelf_(on, _) => shelf(on)
+    }
+    if one.asks is Open_(on, _) {
+      shelf(on)
+    }
+    if one.new_ is Some({ on: Some(on), .. }) {
+      shelf(on)
+    }
+  }
+  for i, _ in self.ones {
+    named(i, self.laid())
+  }
+  let line = Array::makei(self.ones.length(), i => i).filter(i => {
+    self.ones[i].place is Some(_)
+  })
+  line.sort_by_key(i => self.ones[i].place)
+  let w = self.laid()
+  for i in line {
+    named(i, w)
+    try w.does(self.ones[i], i, set, false) catch {
+      Stops(why) => {
+        out.push(why)
+        break
+      }
+    } noraise {
+      _ => ()
+    }
+  }
+  out.join(", ")
+}
+
+///|
 /// Every order that is not said against, and what comes of each.
 fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
   let out : Map[String, Unit] = Map([])
@@ -417,20 +474,19 @@ fn Shelves::rows(self : Shelves) -> Rows_ {
 }
 
 ///|
-/// Whether it makes the book itself, and then does nothing to it: by what the new one is given, which goes by
-/// nothing that is changed, the condition does not hold. Who makes sure of a book asks that of a new one as well.
+/// Whether it makes the book itself, and then does nothing to it: by what is written out as given to the new one,
+/// whatever the rows and the payload say, the condition does not hold. Who makes sure of a book asks that of a new
+/// one as well.
 fn OnShelf::leaves_its_own_alone(
   self : OnShelf,
   w : Shelves,
 ) -> Bool raise Stops {
-  guard self.finds is Sure(on, num, n) && !(n is (NOfOne | MostOfHere | If_(_))) else {
-    return false
-  }
+  guard self.finds is Sure(on, num, Is_(n)) else { return false }
   let (nr, k) = (w.at(on), w.num(num))
   guard !w.there().any(b => b.nr == nr && b.k == k) else { return false }
   match self.asks {
-    NIs(most) => w.told(n) >= most
-    Small => w.told(n) >= 2L
+    NIs(most) => n >= most
+    Small => n >= 2L
     MIs(most) => 0L >= most
     _ => false
   }
@@ -835,7 +891,8 @@ async fn Case::goes_through(
       show,
     )
     // Whether two have to say who is first is told by what they may do, and not by the numbers there
-    // happen to be: with others, where each does the same to the same rows, it is no other answer.
+    // happen to be: with others, where they speak of the same rows, it is no other answer, whatever their
+    // conditions come to. Which rows there are for those that one that is taken causes hangs on more than that.
     if said > 0 &&
       !(case.after is Some(_) && case.turn is Unsaid) &&
       with_others(set) is Some(other) {
@@ -861,18 +918,28 @@ async fn Case::goes_through(
           show,
         ),
       )
-      if case.each_alone(set) == other.each_alone(set) {
-        let asks = got.0 == "needs an order"
-        if asks != (its.0 == "needs an order") {
+      let asks = got.0 == "needs an order"
+      let alike = asks == (its.0 == "needs an order")
+      if case.speaks_of(set) != other.speaks_of(set) {
+        tries.note(
+          "with other numbers they speak of others\{if alike { "" } else { ", and the answer is another" }}",
+        )
+      } else if case.after is Some(_) &&
+        case.each_alone(set) != other.each_alone(set) {
+        tries.note(
+          "with other numbers they do something else to the same, and cause other things\{if alike { "" } else { ", and the answer is another" }}",
+        )
+      } else {
+        if !alike {
           tries.differs(
-            "\{show}\n  with the numbers of the seed \{@debug.to_string((case.books, case.most))}\n  it comes to \{got.0}, and with these to \{its.0}, though each does the same to the same rows",
+            "\{show}\n  with the numbers of the seed \{@debug.to_string((case.books, case.most))}\n  it comes to \{got.0}, and with these to \{its.0}, though they speak of the same rows",
           )
         }
         tries.note(
           if asks {
-            "the same is done with other numbers, needs an order"
+            "with other numbers they speak of the same, needs an order"
           } else {
-            "the same is done with other numbers, needs none"
+            "with other numbers they speak of the same, needs none"
           },
         )
       }
@@ -934,7 +1001,7 @@ async test "whichever way a row, a set or a value is found, it is by what those 
     "all said: done", "all said: refused", "free: done", "free: needs an order",
     "one row or the other, all said: done", "one set or the other, all said: done",
     "made in one or the other, all said: done", "one that is taken does more, all said: done",
-    "the same is done with other numbers, needs an order", "the same is done with other numbers, needs none",
+    "with other numbers they speak of the same, needs an order", "with other numbers they speak of the same, needs none",
     "one that is taken does more, whenever it likes, free: done", "one that is taken does more, by what changes, all said: done",
   ])
 }
