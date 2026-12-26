@@ -42,6 +42,40 @@ priv struct Ran {
 }
 
 ///|
+/// What has gone wrong in a layer. All that is wrong is gathered before anything is told, as one thing may
+/// happen to many rows, and they stand in the order of their ids or in none: told is what is declared
+/// first, by what has caused the rule, the rule, and the arm of it.
+priv struct Wrong {
+  mut first : ((Int32, Int32, Int32, String), @run.Stop)?
+}
+
+///|
+fn Wrong::add(
+  self : Wrong,
+  event : Happened,
+  place : Int32,
+  arm : Int32,
+  error : @run.Stop,
+) -> Unit {
+  let code = match error {
+    Refused(plan, ..) => plan.code
+    // Nobody is to be told that he is refused where the application is at fault.
+    _ => ""
+  }
+  let at = (event.node, place, arm, code)
+  if !(self.first is Some((before, _)) && before <= at) {
+    self.first = Some((at, error))
+  }
+}
+
+///|
+fn Wrong::tell(self : Wrong) -> Unit raise @run.Stop {
+  if self.first is Some((_, error)) {
+    raise error
+  }
+}
+
+///|
 /// The same dispatch over other rows, with a ledger of its own.
 fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
   {
@@ -118,9 +152,11 @@ async fn Work::layer(
   let ledger = self.ledger
   let was = self.fork(start)
   let calls : Array[Call] = []
+  let wrong : Wrong = { first: None, }
   for event in events {
-    calls.append(self.calls_of(event, was))
+    calls.append(self.calls_of(event, was, wrong))
   }
+  wrong.tell()
   self.same_moment(was)
   for one in was.swept {
     self.swept.push(one)
@@ -161,17 +197,15 @@ async fn Work::layer(
   ledger.turn = None
   ledger.totals.clear()
   ledger.lines.clear()
-  for one in self.entered[entered:].to_owned() {
-    if self.ask(() => self.store.get(one.row) is Some(_)) {
-      self.gates_hold(one)
-    }
-  }
+  self.gates_hold(self.still_there(self.entered[entered:].to_owned()))
   self.gated = self.entered.length()
   let seen : Map[@plan.RowKey, Unit] = Map([])
   for row in touched {
-    if !seen.contains(row) {
-      seen[row] = ()
-      self.came_in(row, start)
+    seen[row] = ()
+  }
+  for door in self.run.engine.index.shut {
+    for row, _ in seen {
+      self.came_in(door, row, start)
     }
   }
 }
@@ -182,6 +216,7 @@ async fn Work::calls_of(
   self : Work,
   event : Happened,
   was : Work,
+  wrong : Wrong,
 ) -> Array[Call] {
   let rules = self.rules_of(event)
   guard rules is [_, ..] else { return [] }
@@ -206,7 +241,14 @@ async fn Work::calls_of(
     }
     let none = was.eyes(event=stand.event, was?=stand.was)
     let ordered = each.order is By(_)
-    for n, id in was.set_of(step, each, none) {
+    let ids = was.set_of(step, each, none) catch {
+      @run.Stop::Refused(plan, at~, about~) => {
+        wrong.add(event, i, -1, Refused(plan, at~, about~))
+        return out
+      }
+      error => raise error
+    }
+    for n, id in ids {
       out.push({
         ..call,
         row: Some(id),
@@ -590,10 +632,15 @@ async fn Work::in_order(
     }
   }
   let out = []
+  let wrong : Wrong = { first: None, }
+  let goes_wrong = (i : Int32, one : Ran, error : @run.Stop) => {
+    wrong.add(calls[i].event, calls[i].place, one.turn.arm, error)
+  }
   for _, group in groups {
     if group is [i] {
       if ran[i].err is Some(error) {
-        raise error
+        goes_wrong(i, ran[i], error)
+        continue
       }
       if ran[i].work.met {
         notes.push("reached already: \{calls[i].step.name}")
@@ -624,10 +671,15 @@ async fn Work::in_order(
         .all(i => {
           group.iter().all(j => i == j || calls[i].first(calls[j]) is Some(_))
         }) else {
+        let mut any = false
         for i in group {
           if ran[i].err is Some(error) {
-            raise error
+            goes_wrong(i, ran[i], error)
+            any = true
           }
+        }
+        if any {
+          continue
         }
         raise @run.Stop::Broken(
           "NEEDS-ORDER \{group.map(i => calls[i].step.name).join(" ; ")} meet in \{hits.get(first).unwrap_or([]).map(p => p.text()).join(", ")}, and nothing says which of them is first",
@@ -656,7 +708,8 @@ async fn Work::in_order(
         also: ran[i].also,
       }
       if one.err is Some(error) {
-        raise error
+        goes_wrong(i, one, error)
+        break
       }
       self.same_moment(over)
       over.take_over(one, touched)
@@ -666,6 +719,7 @@ async fn Work::in_order(
       "one after the other: \{calls[first].step.name} x\{group.length()}",
     )
   }
+  wrong.tell()
   out
 }
 
@@ -827,47 +881,46 @@ async fn Work::take_over(
 /// row with it.
 async fn Work::came_in(
   self : Work,
+  door : Shut,
   key : @plan.RowKey,
   start : Map[@plan.RowKey, @plan.Stored?],
 ) -> Unit {
-  for door in self.run.engine.index.shut {
-    guard door.entity == key.entity &&
-      self.ask(() => self.store.get(key)) is Some(row) &&
-      row.cells.get(door.each.within) is Some(Text(of)) else {
-      continue
-    }
-    let before = match start.get(key) {
-      Some(found) => found
-      None if self.made.contains(key) => None
-      None => self.ask(() => self.store.before(key))
-    }
-    let inside = async fn(at : At) {
-      let eyes = { ..self.eyes(host=at), line: Some(at), }
-      self.ask(() => {
-        self.quietly(() => {
-          for part in door.inside {
-            guard @eval.holds(part, eyes) else { return false }
-          }
-          true
-        })
+  guard door.entity == key.entity &&
+    self.ask(() => self.store.get(key)) is Some(row) &&
+    row.cells.get(door.each.within) is Some(Text(of)) else {
+    return
+  }
+  let before = match start.get(key) {
+    Some(found) => found
+    None if self.made.contains(key) => None
+    None => self.ask(() => self.store.before(key))
+  }
+  let inside = async fn(at : At) {
+    let eyes = { ..self.eyes(host=at), line: Some(at), }
+    self.ask(() => {
+      self.quietly(() => {
+        for part in door.inside {
+          guard @eval.holds(part, eyes) else { return false }
+        }
+        true
       })
-    }
-    guard inside(Row(key)) else { continue }
-    if before is Some(before) &&
-      before.cells.get(door.each.within) == Some(Text(of)) &&
-      inside(Kept(key, before.cells)) {
-      continue
-    }
-    let mixed = start.copy()
-    mixed[key] = Some(row)
-    let then = self.fork(mixed)
-    let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
-    guard then.ask(() => then.store.get(anchor)) is Some(_) else { continue }
-    let closed = then.ask(() => {
-      @eval.holds(door.closed, then.eyes(host=Row(key), event=Row(anchor)))
     })
-    if closed {
-      raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
-    }
+  }
+  guard inside(Row(key)) else { return }
+  if before is Some(before) &&
+    before.cells.get(door.each.within) == Some(Text(of)) &&
+    inside(Kept(key, before.cells)) {
+    return
+  }
+  let mixed = start.copy()
+  mixed[key] = Some(row)
+  let then = self.fork(mixed)
+  let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
+  guard then.ask(() => then.store.get(anchor)) is Some(_) else { return }
+  let closed = then.ask(() => {
+    @eval.holds(door.closed, then.eyes(host=Row(key), event=Row(anchor)))
+  })
+  if closed {
+    raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
   }
 }

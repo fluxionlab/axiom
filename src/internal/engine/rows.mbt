@@ -538,11 +538,7 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   let node = self.node(doing, key.entity, Removed)
   self.hold_for(node, stand_of(key, row.cells))
   // What it takes to come into a state is asked while the row and those of it are still there.
-  for one in self.entered.copy() {
-    if one.row == key {
-      self.gates_hold(one)
-    }
-  }
+  self.gates_hold(self.entered.filter(one => one.row == key))
   let ledger = self.ledger
   for one in self.pointing_at(key.entity) {
     let (entity, column, too) = one

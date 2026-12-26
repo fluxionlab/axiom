@@ -536,6 +536,9 @@ async fn Work::choose(
     ledger.looked(places, refuses, "arm \{i + 1} of \{step.name}")
     ledger.sees_all = all
     if yes {
+      if ledger.turn is Some(turn) {
+        turn.arm = i
+      }
       self.act(arm.then, eyes, { ..doing, branch: Arm(i), }, step.entity)
       return
     }
