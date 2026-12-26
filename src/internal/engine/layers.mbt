@@ -267,25 +267,34 @@ fn Call::same(self : Call, other : Call) -> Bool {
 }
 
 ///|
-/// Less than nought where the first goes first; None where nothing says so. Where a turn is given to both and it
-/// is the same, the rows that have caused them tell it by their ids: whether two causes happen to have the same
-/// number has no say in whether an order is asked for. Two rules with one place and one cause have none.
+/// Less than nought where the first goes first; None where nothing says so. First comes the place, then what
+/// each goes by, and where that is the same, the ids of the rows that have caused them: whether two causes
+/// happen to have the same number has no say in whether an order is asked for. Two rules with one place and
+/// one cause have nothing to tell them apart.
 fn Call::first(self : Call, other : Call) -> Int32? {
-  let by_rank = self.same(other) &&
-    self.rank is Some(_) &&
-    other.rank is Some(_)
-  if self.line is Some(a) && other.line is Some(b) {
-    for i, x in a {
-      guard b.get(i) is Some(y) else { return None }
-      let c = @eval.compare(x.0, y.0) catch { _ => return None }
-      if c != 0 {
-        // Within one place all go by the same.
-        return if x.1 != y.1 { None } else if x.1 { Some(c) } else { Some(-c) }
-      }
+  if self.line is Some([(a_place, _), .. a]) &&
+    other.line is Some([(b_place, _), .. b]) {
+    let by_place = @eval.compare(a_place, b_place) catch { _ => return None }
+    if by_place != 0 {
+      return Some(by_place)
     }
-    // Then they do not go by the same, whichever of the two is asked.
-    guard a.length() == b.length() else { return None }
-    if (self.event.row, other.event.row) is (Some(x), Some(y)) && x != y {
+    // Two rules of one place may have been told to go by different things. That is seen from how they are
+    // written, and nothing tells who is first then, whatever the rows have.
+    guard a.length() == b.length() &&
+      a.mapi((i, x) => x.1 == b[i].1).all(yes => yes) else {
+      return None
+    }
+    if !self.same(other) {
+      // For one cause nothing tells them apart, even where they go by two columns that differ in this row.
+      guard (self.event.row, other.event.row) is (Some(x), Some(y)) && x != y else {
+        return None
+      }
+      for i, one in a {
+        let c = @eval.compare(one.0, b[i].0) catch { _ => return None }
+        if c != 0 {
+          return Some(if one.1 { c } else { -c })
+        }
+      }
       let c = if x.entity == y.entity {
         @eval.compare(Text(x.id), Text(y.id)) catch {
           _ => return None
@@ -295,10 +304,11 @@ fn Call::first(self : Call, other : Call) -> Int32? {
       }
       return Some(c)
     }
-  } else if !by_rank {
-    return None
   }
-  guard by_rank && self.rank is Some(a) && other.rank is Some(b) && a != b else {
+  guard self.same(other) &&
+    self.rank is Some(a) &&
+    other.rank is Some(b) &&
+    a != b else {
     return None
   }
   Some(a.compare(b))
