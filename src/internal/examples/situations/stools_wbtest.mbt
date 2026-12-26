@@ -699,9 +699,16 @@ fn all_orders(
 }
 
 ///|
+/// The same as what counts the held ones, as a condition with a name.
+let is_held : @m.Condition[Stool] = @m.condition("is_held", of=stool, x => {
+  x[stool.f.st].among([H])
+})
+
+///|
 /// `counted`: the stools in these states are in the sum. `held` counts those that are held.
 fn stools_module(
   steps : Array[@m.Step[Push]],
+  named~ : Bool = false,
   counted~ : Array[St] = [P, H],
   more~ : Array[@m.Part] = [],
   wires~ : (@m.Wiring) -> Unit = _ => (),
@@ -718,7 +725,13 @@ fn stools_module(
       )
       w.compute(
         hall.f.held,
-        @m.count(stool, by=stool.f.hall, where_=x => x[stool.f.st].among([H])),
+        @m.count(stool, by=stool.f.hall, where_=x => {
+          if named {
+            x.holds(is_held)
+          } else {
+            x[stool.f.st].among([H])
+          }
+        }),
       )
       w.on(push_.born(), steps)
       wires(w)

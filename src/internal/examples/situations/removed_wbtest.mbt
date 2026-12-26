@@ -326,3 +326,55 @@ async test "two remove the rows of two hosts, going by a total of the host" {
     })
   }
 }
+
+///|
+/// Two causes, and for each the stool with one number is made and removed. What one of them does to the new
+/// stool is told of this stool, and not of any there may be: another one is made beside it.
+async test "a stool is made and removed twice, and another is made" {
+  let make = (k : Int64, move_ : Int32) => {
+    how: OrMake(k),
+    cond: All,
+    yes: { n: Some(Lit(1L)), m: None, move_, },
+    other: None,
+    place: None,
+  }
+  for rules in [[make(7L, 0), make(6L, 3)], [make(6L, 3), make(7L, 0)]] {
+    // Whoever removes what this dispatch has made is refused.
+    on_both("made, and removed", "refused", store => {
+      engine_does(store, rules, false, [4L, 2L], [], 3L, false).0
+    })
+  }
+}
+
+///|
+/// Each takes a stool as long as none is held. Which are held is asked in the condition of the total, or by a
+/// condition with a name that is said there of the row: it is the same.
+async test "two go by a total and move it, whose condition has a name" {
+  let take = (k : Int64) => {
+    how: ByK(k, false),
+    cond: Held(1L),
+    yes: { n: None, m: None, move_: 1, },
+    other: None,
+    place: None,
+  }
+  for named in [false, true] {
+    let m = stools_module([take(1L), take(3L)].map(r => r.step(false)), named~)
+    came("named: \{named}", "needs an order", m, [("Stool", "\"k\", \"st\"")], async fn(
+      t,
+    ) {
+      let id = t.seed(hall, [@trial.holds(hall.f.most, 0L)])
+      for k in [1L, 3L] {
+        ignore(
+          t.seed(stool, [
+            @trial.holds(stool.f.hall, id),
+            @trial.holds(stool.f.k, k),
+            @trial.holds(stool.f.n, 0L),
+            @trial.holds(stool.f.m, 0L),
+            @trial.holds(stool.f.st, P),
+          ]),
+        )
+      }
+      pushed(t, id, [1L])
+    })
+  }
+}
