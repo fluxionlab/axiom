@@ -459,26 +459,8 @@ async fn Work::in_order(
     )
   }
   guard n > 0 else { return [] }
-  let handed = if first {
-    self.handed(calls[0].step, Map([]))
-  } else {
-    May::new()
-  }
+  let handed = if first { self.handed(calls[0].step) } else { May::new() }
   let mays = self.foresee(was, calls, before, line, handed)
-  // What it does may come to count for a rule only by what another rule changes.
-  let handed = if handed.came is [_, ..] {
-    let shifting = Map([])
-    for may in mays {
-      for at, all in may.does {
-        if at is Cell(row, column) && all.iter().any(d => !(d.act is Makes(_))) {
-          shifting[(row.entity, column)] = ()
-        }
-      }
-    }
-    self.handed(calls[0].step, shifting)
-  } else {
-    handed
-  }
   let name = (hits : Array[Place]) => hits.map(p => p.text()).join(", ")
   if handed.does.length() > 0 {
     for i, may in mays {
@@ -670,9 +652,12 @@ fn Work::note_old_rows(self : Work, call : Call, may : May) -> Unit {
       }
     }
   }
+  // Which place one of the two is at may be more than can be told.
+  let vague = by.keys().filter(at => at.any()).collect()
   for i, one in may.each {
     for at, _ in one.asks {
-      if by.get(at) is Some(j) && j != i {
+      let who = if at.any() { by.keys().collect() } else { [at, ..vague] }
+      if who.iter().any(x => x.like(at) && by.get(x) is Some(j) && j != i) {
         self.note_read(call, at, call)
       }
     }

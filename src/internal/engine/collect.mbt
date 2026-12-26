@@ -1,6 +1,6 @@
 ///|
-/// The ids a line of the plan comes to, for these rows of its node. What cannot be told is an error;
-/// whoever only guesses passes over it.
+/// The ids a line of the plan comes to, for these rows of its node; where one is only foretold, its
+/// name. What cannot be told is an error; whoever only guesses passes over it.
 fn Work::reach(
   self : Work,
   line : Int32,
@@ -49,7 +49,7 @@ fn Work::reach(
     Keyed(node~, key~, cells) =>
       each((stand, eyes) => {
         for of in cells_of(node, stand, cells, eyes) {
-          out.append(self.store.with_key(lock.entity, key, of))
+          out.append(self.keyed_now(lock.entity, key, of))
         }
       })
     Along(line~, hop) => {
@@ -69,7 +69,7 @@ fn Work::reach(
         let eyes = self.eyes(hint=true)
         try {
           if eyes.there({ entity, id, }) {
-            ids_in(eyes.read(Row({ entity, id, }), hop.via), [], out)
+            ids_in(eyes.read(eyes.row({ entity, id, }), hop.via), [], out)
           }
         } catch {
           error => bad = Some(error)
@@ -82,6 +82,9 @@ fn Work::reach(
     Within(line~, column) => {
       let mut bad : @eval.Short? = None
       for of in self.reach(line, stands, hint) {
+        if is_foretold(of) {
+          continue
+        }
         out.append(self.store.children({ entity: lock.entity, column, of, })) catch {
           error => bad = Some(error)
         }
@@ -101,8 +104,9 @@ fn Work::reach(
     ReadAnchor(n) => out.append(self.asked(n, true))
     Row(node=_) =>
       for stand in stands {
-        if !(stand.event is Given(_, _, _)) {
-          out.push(stand.event.id())
+        let id = stand.event.id()
+        if !(stand.event is Given(_, _, _)) || is_foretold(id) {
+          out.push(id)
         }
       }
     Hosts(node~, rule~) => {
@@ -111,8 +115,8 @@ fn Work::reach(
       }
       each((stand, _) => {
         for host in self.hosts(node, step, stand).0 {
-          if host.row is Row(key) {
-            out.push(key.id)
+          if host.row is Row(_) || is_foretold(host.row.id()) {
+            out.push(host.row.id())
           }
         }
       })
@@ -183,7 +187,9 @@ fn Work::keys_at(
       }
       let unsure = self.unsure_at(line.node, stand)
       for of in self.cells_told(entity, cells, eyes, unsure, guess=true) {
-        if @names.key_lock(entity, key, plan, of) is Some(name) {
+        // Nobody else has a key in which a row stands that is still to be born.
+        if !self.leads_to_foretold(entity, of) &&
+          @names.key_lock(entity, key, plan, of) is Some(name) {
           out.push(name)
         }
       }
@@ -195,6 +201,39 @@ fn Work::keys_at(
     raise bad
   }
   out
+}
+
+///|
+/// The rows there are that have this key now.
+fn Work::keyed_now(
+  self : Work,
+  entity : String,
+  key : Int32,
+  of : @plan.Cells,
+) -> Array[String] raise @eval.Short {
+  if self.leads_to_foretold(entity, of) {
+    []
+  } else {
+    self.store.with_key(entity, key, of)
+  }
+}
+
+///|
+/// Whether one of these columns points at a row that is only foretold.
+fn Work::leads_to_foretold(
+  self : Work,
+  entity : String,
+  cells : @plan.Cells,
+) -> Bool {
+  guard self.program().entity(entity) is Some(plan) else { return false }
+  cells
+  .iter()
+  .any(cell => {
+    cell.1 is Text(id) &&
+    is_foretold(id) &&
+    plan.column(cell.0) is Some(column) &&
+    column.ty.points_to() is Some(_)
+  })
 }
 
 ///|
@@ -301,6 +340,9 @@ fn Work::collect(
       }
     }
     for id in ids {
+      if is_foretold(id) {
+        continue
+      }
       self.want(
         wanted,
         { entity: lock.entity, id, },

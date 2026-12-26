@@ -915,3 +915,137 @@ async test "the rows of a set of which nothing says who is first go by what was"
     counted=[H],
   )
 }
+
+///|
+/// The same where of whom they ask is one or the other.
+async test "the rows of a set ask of one of two halls, and one of them moves what it is asked for" {
+  let f = stool.f
+  let few_in = @m.callers("few_in", of=hall, live=me => {
+    [(me[hall.f.sum].less(@m.lit(3L)), nobody_in)]
+  })
+  let m = stools_module([], counted=[H], more=[asks_of.part()], wires=w => {
+    w.when_asked(asks_of, (i, _) => {
+      [
+        @m.each(
+          stool,
+          within=f.hall,
+          of=e => e[i.hall],
+          where_=(_, _) => @m.lit(true),
+          any_order="each goes by what was there",
+          (x, e) => {
+            @m.when(
+              few_in.is_live(
+                @m.choose(
+                  e[i.one.then(f.n)].at_least(@m.lit(9L)),
+                  e[i.one.then(f.hall)],
+                  e[i.two.then(f.hall)],
+                ),
+              ),
+              @m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
+            ).otherwise(@m.skip(why="there are enough"))
+          },
+        ),
+      ]
+    })
+  })
+  // Each finds two in the total. Were the second done first, the first would be passed by.
+  on_both("each goes by the two there were", "refused, by what was", store => {
+    let t = @trial.Trial::open([m], store~, starts_at=start)
+    let (id, all) = seated(t, 0L, [(1L, 2L, 0L, H), (2L, 1L, 0L, P)])
+    let got = outcome(
+      () => {
+        ignore(
+          t
+          .app()
+          .dispatch(asks_of, by=t.door().system("c"), [
+            asks_of.f.hall.to(id),
+            asks_of.f.one.to(all[0]),
+            asks_of.f.two.to(all[1]),
+          ]),
+        )
+      },
+      () => "done",
+    )
+    let old = t.layer_notes().any(n => n.contains("goes by what was"))
+    t.close()
+    "\{got}\{if old { ", by what was" } else { "" }}"
+  })
+}
+
+///|
+/// A stool that is made and taken at once. What comes of its having been taken is told before it is
+/// there: about which others that is, about itself, and about what it causes in its turn.
+async test "what is caused by a row that is only to be made is told as well" {
+  let f = stool.f
+  let made = (i : Ask_) => {
+    [
+      @m.at(
+        stool,
+        e => {
+          @m.or_born([f.hall.matches(e[i.hall]), f.k.matches(@m.lit(9L))], [
+            f.n.from(@m.lit(4L)),
+            f.m.from(@m.lit(0L)),
+            f.st.born(P),
+          ])
+        },
+        (x, _) => {
+          @m.always(@m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
+        },
+      ),
+    ]
+  }
+  let three = [(1L, 1L, 0L, P), (2L, 5L, 0L, P), (3L, 2L, 0L, H)]
+  asked(
+    "those with less than it has are dropped",
+    "1 1 0 d, 2 5 0 p, 3 2 0 d, 9 4 0 h | 0 0",
+    three,
+    made,
+    wires=w => {
+      w.on(f.st.enters(H), [
+        @m.each(
+          stool,
+          within=f.hall,
+          of=e => e[f.hall],
+          where_=(x, e) => x[f.n].less(e[f.n]),
+          any_order="each on its own",
+          (x, _) => {
+            @m.always(@m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)))
+          },
+        ),
+      ])
+    },
+  )
+  asked(
+    "it makes another by itself, and that one gives the hall a number",
+    "1 1 0 p, 2 5 0 p, 3 2 0 h, 9 4 0 h, 109 4 0 p | 4 0",
+    three,
+    made,
+    wires=w => {
+      w.on(f.st.enters(H), [
+        @m.at(stool, _ => @m.own_row(), (x, _) => {
+          @m.always(
+            @m.apply(
+              @m.born(stool, _ => {
+                [
+                  f.hall.from(x[f.hall]),
+                  f.k.from(x[f.k] + @m.lit(100L)),
+                  f.n.from(x[f.n]),
+                  f.m.from(@m.lit(0L)),
+                  f.st.born(P),
+                ]
+              }),
+            ),
+          )
+        }),
+      ])
+      w.on(stool.born(), [
+        @m.at(hall, e => @m.by_id(e[f.hall]), (x, e) => {
+          @m.when(
+            e[f.k].at_least(@m.lit(100L)),
+            @m.apply(x.set(hall.f.most, e[f.n])),
+          ).otherwise(@m.skip(why="it is one of the first"))
+        }),
+      ])
+    },
+  )
+}

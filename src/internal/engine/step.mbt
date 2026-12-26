@@ -136,6 +136,8 @@ fn Work::new(
     decided_from: (0, 0),
     tied: Map([]),
     coming: [],
+    coming_as: Map([]),
+    makers: Map([]),
     turning: Map([]),
     told: 0,
     ops: None,

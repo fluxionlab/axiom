@@ -300,10 +300,19 @@ fn adds_to(column : String, value : @plan.Ast) -> @plan.Ast? {
 }
 
 ///|
-/// The same for every turn of the dispatch, whatever the others do.
+/// The same for every turn of the dispatch, whatever the others do. What a payload says is; of a row it
+/// names, only what never changes.
 fn Work::always(self : Work, value : @plan.Ast, event : Kind) -> Bool {
-  if value is Cell(Event, _) && event is Start && self.start is Given(_, _, _) {
-    return true
+  if value is Cell(Event, path) &&
+    event is Start &&
+    self.start is Given(_, _, _) {
+    return match path.hops {
+      [] => true
+      [.. before, last] =>
+        !last.now &&
+        before.iter().all(h => !h.now) &&
+        self.steady(Cell({ entity: last.to, id: ANY, }, path.column))
+    }
   }
   let mut yes = true
   value.walk(x => {

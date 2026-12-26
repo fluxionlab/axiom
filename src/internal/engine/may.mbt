@@ -1695,12 +1695,9 @@ fn Work::between(
 
 ///|
 /// The rows a decision has handed over, before any rule has begun. The first rules do not find them:
-/// they go by what the decision went by. `shifting`: what those rules may change.
-fn Work::handed(
-  self : Work,
-  step : @plan.StepPlan,
-  shifting : Map[(String, String), Unit],
-) -> May {
+/// they go by what the decision went by. So none of them changes such a row, and what it counts for is
+/// told by what it is born with.
+fn Work::handed(self : Work, step : @plan.StepPlan) -> May {
   let out = May::new()
   let guess : Guess = {
     work: self,
@@ -1715,7 +1712,7 @@ fn Work::handed(
     },
     stand: { event: Kept({ entity: "", id: "", }, Map([])), was: None, },
     loose: Map([]),
-    shifting,
+    shifting: Map([]),
     goes: false,
     keyed: [],
     coming: [],

@@ -63,6 +63,10 @@ priv struct Work {
   /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
   /// comes, and what they point at has to be held.
   coming : Array[Foretold]
+  /// Which of them has this name, and which is born with this: the entity and the cells, spelled out.
+  coming_as : Map[String, Int32]
+  /// How many rules can make rows in each layer, one for each of its causes.
+  makers : Map[Int32, Int32]
   /// What is foretold to be written into the rows that are there.
   turning : Map[@plan.RowKey, Turning]
   /// How much has been foretold.
@@ -86,11 +90,24 @@ priv struct Turned {
 ///|
 /// A row that is foretold to be born.
 priv struct Foretold {
+  /// What stands for its id as long as it has none. No row in the database has such a one.
+  name : String
   entity : String
   cells : @plan.Cells
   /// The first layer in which it is.
   mut layer : Int32
+  /// Who makes it in that layer.
+  makers : Array[Maker]
+  /// So many rows had to be made in that layer, one after the other, for this one to be made.
+  mut nth : Int32
   turning : Turning
+}
+
+///|
+/// A rule and what has caused it. In a layer each has its turn once.
+priv struct Maker {
+  rule : String
+  cause : At
 }
 
 ///|

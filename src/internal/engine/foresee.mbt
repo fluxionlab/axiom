@@ -26,7 +26,7 @@ fn Work::hosts(
   let unsure = self.unsure_for(node, step, stand)
   let entity = step.entity
   let row = (id : String) => Hosted::{
-    row: Row({ entity, id, }),
+    row: eyes.row({ entity, id, }),
     newborn: false,
   }
   let found = []
@@ -42,7 +42,7 @@ fn Work::hosts(
   // Whether there is one that has this key now.
   let by_key = (key : Int32, of : @plan.Cells) => {
     let others = self.others_with_key(node, step, stand, key, of)
-    let now = self.store.with_key(entity, key, of)
+    let now = self.keyed_now(entity, key, of)
     if now is [id, ..] {
       found.push(row(id))
     }
@@ -85,7 +85,13 @@ fn Work::hosts(
             unsure,
             guess=false,
           ) {
-          found.push({ row: Given(entity, "", of), newborn: true, })
+          found.push({
+            row: match self.foretold_as(entity, of) {
+              Some(one) => one.at()
+              None => Given(entity, "", of)
+            },
+            newborn: true,
+          })
         }
       }
     }
@@ -105,7 +111,7 @@ fn Work::hosts(
       }
       let anchors = unsure.tell(each.of, eyes, x => @eval.value(x, eyes)).values
       for of in anchors {
-        guard of is Text(of) else { continue }
+        guard of is Text(of) && !is_foretold(of) else { continue }
         for id in self.store.children({ entity, column: each.within, of, }) {
           let host = row(id)
           if fits(host) {
@@ -115,13 +121,10 @@ fn Work::hosts(
       }
       if each.with_new != Some(false) {
         for one in self.coming {
-          guard one.entity == entity && one.layer <= self.root.layer_of(node) else {
+          guard one.entity == entity && self.finds(node, step, stand, one) else {
             continue
           }
-          let host = Hosted::{
-            row: Given(entity, "", one.cells),
-            newborn: false,
-          }
+          let host = Hosted::{ row: one.at(), newborn: false, }
           let of_it = match one.cells.get(each.within) {
             Some(to) => anchors.contains(to)
             // It cannot be told yet where it points.
@@ -135,6 +138,66 @@ fn Work::hosts(
     }
   }
   (found, none)
+}
+
+///|
+/// So the names begin that foretold rows go by.
+const FORETOLD : String = "foretold "
+
+///|
+fn is_foretold(id : String) -> Bool {
+  id.has_prefix(FORETOLD)
+}
+
+///|
+fn Foretold::at(self : Foretold) -> At {
+  Given(self.entity, self.name, self.cells)
+}
+
+///|
+/// The foretold row that goes by this name.
+fn Work::foretold(self : Work, key : @plan.RowKey) -> Foretold? {
+  guard is_foretold(key.id) &&
+    self.coming_as.get(key.id) is Some(nth) &&
+    self.coming[nth].entity == key.entity else {
+    return None
+  }
+  Some(self.coming[nth])
+}
+
+///|
+/// The foretold row that is born with this. Two that are born with the same are looked at as one.
+fn Work::foretold_as(
+  self : Work,
+  entity : String,
+  cells : @plan.Cells,
+) -> Foretold? {
+  self.coming_as.get(spelled(entity, cells)).map(nth => self.coming[nth])
+}
+
+///|
+fn spelled(entity : String, cells : @plan.Cells) -> String {
+  "\{entity} \{@names.spelled(One(cells))}"
+}
+
+///|
+/// Whether the rule may find this new row when it has its turn. What it makes itself for this cause it
+/// does not find.
+fn Work::finds(
+  self : Work,
+  node : Int32,
+  step : @plan.StepPlan,
+  stand : Stand,
+  one : Foretold,
+) -> Bool {
+  let layer = self.root.layer_of(node)
+  one.layer < layer ||
+  (one.layer == layer && !one.makers.iter().all(m => m.is_(step, stand)))
+}
+
+///|
+fn Maker::is_(self : Maker, step : @plan.StepPlan, stand : Stand) -> Bool {
+  self.rule == step.name && self.cause.same_row(stand.event)
 }
 
 ///|
@@ -166,10 +229,10 @@ fn Work::others_with_key(
     }
   }
   for one in self.coming {
-    guard one.entity == entity && one.layer <= self.root.layer_of(node) else {
+    guard one.entity == entity && self.finds(node, step, stand, one) else {
       continue
     }
-    let row = At::Given(entity, "", one.cells)
+    let row = one.at()
     let turning = self.turning_of(node, step, stand, row)
     if plan.columns
       .iter()
@@ -241,11 +304,8 @@ fn Work::turning_of(
 fn Work::turning_by(self : Work, row : At, by : (Turned) -> Bool) -> Turning {
   let all = match row {
     Row(key) | Kept(key, _) | Caused(key, _) => self.turning.get(key)
-    Given(entity, _, cells) =>
-      self.coming
-      .iter()
-      .find_first(o => o.entity == entity && o.cells == cells)
-      .map(o => o.turning)
+    Given(entity, id, _) =>
+      self.foretold({ entity, id, }).map(one => one.turning)
   }
   let out : Turning = Map([])
   guard all is Some(all) else { return out }
@@ -268,9 +328,16 @@ fn asks_turned(
 ) -> Bool {
   guard !turning.is_empty() else { return false }
   let mut out = false
+  let is_it = (row : @plan.Row) => {
+    match row {
+      Event | Was => of_event
+      Host | Line => !of_event
+      _ => false
+    }
+  }
   ast.look(line=entity, me="", x => {
     if x is Column(Some(row), read) &&
-      (if of_event { row is (Event | Was) } else { row is (Host | Line) }) &&
+      is_it(row) &&
       read.hops() is [] &&
       read.path is Some(path) &&
       turning.contains(path.column) {
@@ -283,7 +350,7 @@ fn asks_turned(
 ///|
 /// In what is said of a sweep the row is the host, and it is the line as well.
 fn on(eyes : Eyes, host : Hosted) -> Eyes {
-  { ..eyes, host: Some(host.row), line: Some(host.row), newborn: host.newborn, }
+  { ..eyes, host: Some(host.row), line: Some(host.row), }
 }
 
 ///|
@@ -344,12 +411,19 @@ fn Work::foretell(
     )
   }
   for host in hosts {
+    let host = if host.newborn && host.row is Given(entity, _, cells) {
+      let from = { ..from, branch: Newborn, }
+      let maker = Maker::{ rule: step.name, cause: stand.event, }
+      match self.foretell_birth(stands, from, entity, cells, maker, None) {
+        Some(row) => { ..host, row, }
+        None => continue
+      }
+    } else {
+      host
+    }
     let eyes = on(eyes, host)
     let unsure = self.unsure_for(node, step, stand, host=host.row)
     let turning = unsure.host
-    if host.newborn && host.row is Given(entity, _, cells) {
-      self.foretell_birth(stands, { ..from, branch: Newborn, }, entity, cells)
-    }
     for i, arm in step.arms {
       let holds = try {
         match arm.if_ {
@@ -393,40 +467,98 @@ fn Work::child(
 }
 
 ///|
+/// `of`: the row of which it comes. None where there cannot be such a one.
 fn Work::foretell_birth(
   self : Work,
   stands : Array[Array[Stand]],
   from : @plan.FromPlan,
   entity : String,
   cells : @plan.Cells,
-) -> Unit {
+  maker : Maker,
+  of : At?,
+) -> At? {
   let layer = match from.branch {
     Decided | Recorded => 0
     _ => self.root.layer_of(from.node)
   }
-  match
-    self.coming.iter().find_first(o => o.entity == entity && o.cells == cells) {
-    Some(one) =>
+  let nth = match of {
+    Some(Given(entity, id, _)) if self.foretold({ entity, id, }) is Some(of) &&
+      of.layer == layer => of.nth + 1
+    _ => 1
+  }
+  // Each has its turn once, so what makes a row out of what another has made comes to an end. The
+  // first of them may also have been handed over by the decision.
+  if nth > 1 && self.makers.get(layer) is Some(most) && nth > most + 1 {
+    return None
+  }
+  let one = match self.foretold_as(entity, cells) {
+    Some(one) => {
       if layer < one.layer {
         one.layer = layer
+        one.nth = nth
+        one.makers.clear()
+        self.told += 1
+      } else if layer == one.layer && nth < one.nth {
+        one.nth = nth
         self.told += 1
       }
+      one
+    }
     None => {
-      self.coming.push({ entity, cells, layer, turning: Map([]), })
+      let name = "\{FORETOLD}\{self.coming.length()}"
+      let turning : Turning = Map([])
+      let one = Foretold::{
+        name,
+        entity,
+        cells,
+        layer,
+        makers: [],
+        nth,
+        turning,
+      }
+      self.coming_as[name] = self.coming.length()
+      self.coming_as[spelled(entity, cells)] = self.coming.length()
+      self.coming.push(one)
       self.told += 1
+      one
     }
   }
-  let born = At::Given(entity, "", cells)
+  if layer == one.layer &&
+    !one.makers
+    .iter()
+    .any(m => m.rule == maker.rule && m.cause.same_row(maker.cause)) {
+    one.makers.push(maker)
+    self.told += 1
+  }
+  let born = one.at()
   let stand : Stand = { event: born, was: Some(born), }
   if self.child(from, entity, Born) is Some(n) {
-    stands[n].push(stand)
+    stand.goes_to(stands[n])
   }
   for column, value in cells {
     if value is Text(state) &&
       self.child(from, entity, Enters(column~, state~)) is Some(n) {
-      stands[n].push(stand)
+      stand.goes_to(stands[n])
     }
   }
+  Some(born)
+}
+
+///|
+/// Adds it to those of a node, where it is not among them.
+fn Stand::goes_to(self : Stand, all : Array[Stand]) -> Unit {
+  let same = (a : At, b : At) => a.same_row(b) && cells_of(a) == cells_of(b)
+  for one in all {
+    if same(one.event, self.event) &&
+      (match (one.was, self.was) {
+        (Some(a), Some(b)) => same(a, b)
+        (None, None) => true
+        _ => false
+      }) {
+      return
+    }
+  }
+  all.push(self)
 }
 
 ///|
@@ -478,26 +610,37 @@ fn Work::foretell_effects(
   for i, effect in effects {
     guard effect is Born(entity~, cells) else { continue }
     for one in self.cells_told(entity, cells, eyes, unsure, guess=false) {
-      self.foretell_birth(stands, { ..from, effect: i, }, entity, one)
+      let maker = match (self.step_of(from), eyes.event) {
+        (Some(step), Some(cause)) => Maker::{ rule: step.name, cause, }
+        _ => continue
+      }
+      let from = { ..from, effect: i, }
+      ignore(self.foretell_birth(stands, from, entity, one, maker, eyes.host))
     }
   }
   if eyes.host is Some(host) && self.step_of(from) is Some(step) {
     let layer = self.root.layer_of(from.node)
     self.foretell_writes(host, step, layer, eyes.event, patch, lost)
   }
-  guard eyes.host is Some(Row(key)) && self.store.get(key) is Some(row) else {
-    return
+  // The row before this, and with other cells.
+  let (was, now) : (At, (@plan.Cells) -> At) = match eyes.host {
+    Some(Row(key)) => {
+      guard self.store.get(key) is Some(row) else { return }
+      (Kept(key, row.cells), cells => Kept(key, cells))
+    }
+    Some(Given(entity, id, cells)) if is_foretold(id) =>
+      (Given(entity, id, cells), cells => Given(entity, id, cells))
+    _ => return
   }
-  let was = At::Kept(key, row.cells)
-  if !patch.is_empty() || lost is [_, ..] {
-    let cells = row.cells.copy()
+  if (!patch.is_empty() || lost is [_, ..]) && cells_of(was) is Some(cells) {
+    let cells = cells.copy()
     for column, value in patch {
       cells[column] = value
     }
-    let stand : Stand = { event: Kept(key, cells), was: Some(was), }
+    let stand : Stand = { event: now(cells), was: Some(was), }
     let effect = then.change().unwrap_or(0)
     if self.child({ ..from, effect, }, entity, Changed([])) is Some(n) {
-      stands[n].push(stand)
+      stand.goes_to(stands[n])
     }
     for one in moved {
       if self.child(
@@ -507,12 +650,14 @@ fn Work::foretell_effects(
         )
         is Some(n) {
         // For the rules it causes, what it was is what it was when it had come into the state.
-        stands[n].push({ event: stand.event, was: Some(stand.event), })
+        Stand::{ event: stand.event, was: Some(stand.event), }.goes_to(
+          stands[n],
+        )
       }
     }
   }
   if removes is Some(effect) {
-    self.foretell_removal(stands, { ..from, effect, }, key, row)
+    self.foretell_removal(stands, { ..from, effect, }, entity, was)
   }
 }
 
@@ -569,11 +714,8 @@ fn Work::foretell_writes(
   let turning = match row {
     Row(key) | Kept(key, _) | Caused(key, _) =>
       self.turning.get_or_init(key, () => Map([]))
-    Given(entity, _, cells) =>
-      match
-        self.coming
-        .iter()
-        .find_first(o => o.entity == entity && o.cells == cells) {
+    Given(entity, id, _) =>
+      match self.foretold({ entity, id, }) {
         Some(one) => one.turning
         None => return
       }
@@ -618,19 +760,26 @@ fn Work::foretell_removal(
   self : Work,
   stands : Array[Array[Stand]],
   from : @plan.FromPlan,
-  key : @plan.RowKey,
-  row : @plan.Stored,
+  entity : String,
+  at : At,
 ) -> Unit raise @eval.Short {
-  if self.child(from, key.entity, Removed) is Some(n) {
-    let at = At::Kept(key, row.cells)
-    stands[n].push({ event: at, was: Some(at), })
+  if self.child(from, entity, Removed) is Some(n) {
+    Stand::{ event: at, was: Some(at), }.goes_to(stands[n])
   }
-  for one in self.removed_too(key.entity) {
+  let of = at.id()
+  for one in self.removed_too(entity) {
     let (entity, column) = one
-    for id in self.store.children({ entity, column, of: key.id, }) {
-      let key = @plan.RowKey::{ entity, id, }
-      if self.store.get(key) is Some(row) {
-        self.foretell_removal(stands, from, key, row)
+    if !is_foretold(of) {
+      for id in self.store.children({ entity, column, of, }) {
+        let key = @plan.RowKey::{ entity, id, }
+        if self.store.get(key) is Some(row) {
+          self.foretell_removal(stands, from, entity, Kept(key, row.cells))
+        }
+      }
+    }
+    for one in self.coming {
+      if one.entity == entity && one.cells.get(column) == Some(Text(of)) {
+        self.foretell_removal(stands, from, entity, one.at())
       }
     }
   }
@@ -668,15 +817,55 @@ fn Work::pointing_at(
 /// left is held when its turn comes.
 fn Work::foreseen(self : Work, start : Stand) -> Array[Array[Stand]] {
   self.coming.clear()
+  self.coming_as.clear()
+  self.makers.clear()
   self.turning.clear()
   for _ in 0..<most_rounds {
     let told = self.told
     let stands = self.foreseen_once(start)
+    self.count_makers(stands)
     if self.told == told {
       return stands
     }
   }
   self.foreseen_once(start)
+}
+
+///|
+/// How many rules can make rows in each layer, one for each of its causes.
+fn Work::count_makers(self : Work, stands : Array[Array[Stand]]) -> Unit {
+  let out : Map[Int32, Int32] = Map([])
+  for n, node in self.root.nodes {
+    let steps = self
+      .program()
+      .caused_by(self.root.root, node)
+      .filter(makes_rows)
+      .length()
+    let layer = self.root.layer_of(n)
+    out[layer] = out.get(layer).unwrap_or(0) + steps * stands[n].length()
+  }
+  for layer, many in out {
+    if self.makers.get(layer) != Some(many) {
+      self.makers[layer] = many
+      self.told += 1
+    }
+  }
+}
+
+///|
+fn makes_rows(step : @plan.StepPlan) -> Bool {
+  let makes = (then : @plan.ThenPlan) => {
+    then is Apply(effects) && effects.iter().any(e => e is Born(_, ..))
+  }
+  step.arms.iter().any(arm => makes(arm.then)) ||
+  (match step.host {
+    At(OrBorn(_, ..)) => true
+    At(ById(_, missing=Some(then))) | At(ByKey(_, missing=then, ..)) =>
+      makes(then)
+    At(ByMaybe(_, none~, missing~)) =>
+      makes(none) || (missing is Some(then) && makes(then))
+    _ => false
+  })
 }
 
 ///|
@@ -689,7 +878,8 @@ fn Work::foreseen_once(self : Work, start : Stand) -> Array[Array[Stand]] {
     self.run.memory.decided.get(name) is Some(rows) {
     for one in rows {
       if ask.decided(one.0) is Some(from) {
-        self.foretell_birth(stands, from, one.0, one.1)
+        let maker = Maker::{ rule: name, cause: start.event, }
+        ignore(self.foretell_birth(stands, from, one.0, one.1, maker, None))
       }
     }
   }

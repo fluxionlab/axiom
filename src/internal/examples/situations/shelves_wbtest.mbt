@@ -9,6 +9,7 @@ struct Shelf {
   sum : @m.Field[Shelf, Int64, @m.Derived]
   held : @m.Field[Shelf, Int64, @m.Derived]
   last : @m.Field[Shelf, Int64?, @m.Derived]
+  first : @m.Field[Shelf, Int64?, @m.Derived]
 }
 
 ///|
@@ -18,6 +19,7 @@ let shelf : @m.Entity[Shelf] = @m.entity(@m.name("Shelf"), c => {
   sum: c.derived("sum", @m.int),
   held: c.derived("held", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
+  first: c.derived("first", @m.opt(@m.int)),
 })
 
 ///|
@@ -59,9 +61,17 @@ struct Tidy {
 }
 
 ///|
-let tidy : @m.Interaction[Tidy, Unit, @m.System] = @m.interaction(
+/// Whoever sorts them has a shelf himself: the second one.
+let tidier : @m.Who[Shelf] = @m.callers(
+  "tidier",
+  of=shelf,
+  never_stops="for this example",
+)
+
+///|
+let tidy : @m.Interaction[Tidy, Unit, Shelf] = @m.interaction(
   "SortBooks",
-  who=@m.system,
+  who=tidier,
   outcome=@m.done(),
   i => {
     let why = "for this example"
@@ -76,6 +86,17 @@ let tidy : @m.Interaction[Tidy, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+/// What the interaction names, and who calls.
+priv struct Asked_ {
+  here : @m.Field[Tidy, @m.Id[Shelf], @m.Found]
+  one : @m.Field[Tidy, @m.Id[Book], @m.Found]
+  two : @m.Field[Tidy, @m.Id[Book], @m.Found]
+  by : @m.Field[Tidy, Int64, @m.Told]
+  edit : @m.Field[Tidy, @m.Edit[Int64], @m.Told]
+  me : @m.Me[Tidy, Shelf]
+}
+
+///|
 /// What is asked of what the interaction names.
 #derive(Eq, Debug)
 priv enum Q {
@@ -85,6 +106,8 @@ priv enum Q {
   OneHas(Int64)
   /// The number that is told is at least that.
   ByIs(Int64)
+  /// The shelf of the one who calls has at least so much.
+  MineIs(Int64)
 }
 
 ///|
@@ -134,6 +157,10 @@ priv enum Asks_ {
   /// A condition with a name, of the book or of its shelf.
   Small
   Roomy
+  /// The rule has made it just now.
+  JustMade
+  /// The application judges itself: the number, or the total of the shelf, is less than what is told.
+  Judged_(Bool)
 }
 
 ///|
@@ -146,6 +173,7 @@ priv enum Val {
   MostOf
   SumOf
   LastOf
+  FirstOf
   LimOf
   Add_(Int64)
   /// The number of the first book, or of the first shelf.
@@ -212,6 +240,33 @@ priv struct OnShelf {
 type BH = @m.Host[Book, Tidy]
 
 ///|
+/// Which books a rule is about that a book causes by having been taken.
+#derive(Debug)
+priv enum Finds_then {
+  /// The one with the next number, on the same shelf.
+  NextNumber
+  /// The one it leads to.
+  Led
+  /// Those of the shelf with less than it has.
+  Lesser(Row_order)
+  /// Itself.
+  Itself
+}
+
+///|
+/// What becomes of them: they are dropped, get as much more as it has, are told the total, or another
+/// is made that has as much.
+#derive(Debug)
+priv enum Does_then {
+  Drop
+  AddIts
+  /// What it had when it had been taken, whatever it has by now.
+  TellWas
+  TellSum
+  Another
+}
+
+///|
 let shelf_shut : @m.Refusal = @m.refusal("shelf_shut", status=403)
 
 ///|
@@ -238,20 +293,21 @@ let roomy_shelf : @m.Condition[Shelf] = @m.condition("roomy", of=shelf, x => {
 ///|
 fn[H] Q::ex(
   self : Q,
-  i : Tidy,
+  i : Asked_,
   e : @m.Event[H, Tidy],
 ) -> @m.Expr[H, Tidy, Bool] {
   match self {
     MostIs(n) => e[i.here.then(shelf.f.most)].at_least(@m.lit(n))
     OneHas(n) => e[i.one.then(book.f.n)].less(@m.lit(n))
     ByIs(n) => e[i.by].at_least(@m.lit(n))
+    MineIs(n) => i.me[shelf.f.most].at_least(@m.lit(n))
   }
 }
 
 ///|
 fn[H] WhichBook::ex(
   self : WhichBook,
-  i : Tidy,
+  i : Asked_,
   e : @m.Event[H, Tidy],
 ) -> @m.Expr[H, Tidy, @m.Id[Book]] {
   match self {
@@ -264,7 +320,7 @@ fn[H] WhichBook::ex(
 ///|
 fn[H] AtShelf::ex(
   self : AtShelf,
-  i : Tidy,
+  i : Asked_,
   e : @m.Event[H, Tidy],
 ) -> @m.Expr[H, Tidy, @m.Id[Shelf]] {
   let f = book.f
@@ -280,7 +336,7 @@ fn[H] AtShelf::ex(
 ///|
 fn[H] Num::ex(
   self : Num,
-  i : Tidy,
+  i : Asked_,
   e : @m.Event[H, Tidy],
 ) -> @m.Expr[H, Tidy, Int64] {
   match self {
@@ -294,7 +350,7 @@ fn[H] Num::ex(
 /// The same where there is no row to go by yet, or one of another kind.
 fn[H] Val::told(
   self : Val,
-  i : Tidy,
+  i : Asked_,
   e : @m.Event[H, Tidy],
 ) -> @m.Expr[H, Tidy, Int64] {
   match self {
@@ -309,7 +365,7 @@ fn[H] Val::told(
 ///|
 fn Val::ex(
   self : Val,
-  i : Tidy,
+  i : Asked_,
   x : BH,
   e : @m.Event[Book, Tidy],
   mine : @m.Field[Book, Int64, @m.Mutable],
@@ -322,6 +378,7 @@ fn Val::ex(
     MostOf => x[f.shelf.then(shelf.f.most)]
     SumOf => x[f.shelf.then(shelf.f.sum)]
     LastOf => x[f.shelf.then(shelf.f.last)].or(@m.lit(0L))
+    FirstOf => x[f.shelf.then(shelf.f.first)].or(@m.lit(0L))
     LimOf => x[f.lim]
     Add_(n) => x[mine] + @m.lit(n)
     If_(q) => @m.choose(q.ex(i, e), @m.lit(1L), x[f.k])
@@ -332,7 +389,7 @@ fn Val::ex(
 ///|
 fn Asks_::ex(
   self : Asks_,
-  i : Tidy,
+  i : Asked_,
   x : BH,
   e : @m.Event[Book, Tidy],
 ) -> @m.Expr[Book, Tidy, Bool] {
@@ -351,19 +408,28 @@ fn Asks_::ex(
     Open_(on, n) => librarian(n).is_live(on.ex(i, e))
     Small => x.holds(small_book)
     Roomy => x.holds_at(f.shelf, roomy_shelf)
+    JustMade => x.newborn()
+    Judged_(_) => @m.lit(true)
   }
 }
 
 ///|
 /// What a set can ask itself: nothing that is computed, and nothing of another row but by the cause.
 fn Asks_::by_set(self : Asks_) -> Bool {
-  !(self is (KUnderLim | SumIs(_) | HeldIs(_) | LastIs(_) | Roomy))
+  !(self
+  is (KUnderLim
+  | SumIs(_)
+  | HeldIs(_)
+  | LastIs(_)
+  | Roomy
+  | JustMade
+  | Judged_(_)))
 }
 
 ///|
 fn Asks_::raw(
   self : Asks_,
-  i : Tidy,
+  i : Asked_,
   x : @m.Raw[Book, Tidy],
   e : @m.Event[Book, Tidy],
 ) -> @m.Expr[Book, Tidy, Bool] {
@@ -383,7 +449,7 @@ fn Asks_::raw(
 ///|
 fn OnShelf::then(
   self : OnShelf,
-  i : Tidy,
+  i : Asked_,
   x : BH,
   e : @m.Event[Book, Tidy],
   nth : Int32,
@@ -434,19 +500,27 @@ fn OnShelf::then(
 /// `set`: what a set can ask itself it does, and it is not left to the arm.
 fn OnShelf::step(
   self : OnShelf,
-  i : Tidy,
+  i : Asked_,
   nth : Int32,
   set : Bool,
 ) -> @m.Step[Tidy] {
   let f = book.f
   let set = self.finds is All_(_, _, _, _) && set && self.asks.by_set()
   let cases = (x : BH, e : @m.Event[Book, Tidy]) => {
+    let skip = @m.skip(why="it does not hold")
     if set || self.asks is Any_ {
       @m.always(self.then(i, x, e, nth))
+    } else if self.asks is Judged_(total) {
+      let less = (a : Int64, b : Int64) => a < b
+      let then = self.then(i, x, e, nth)
+      if total {
+        let sum = f.shelf.then(shelf.f.sum)
+        @m.when_judged("less", sum, i.by, less, then).otherwise(skip)
+      } else {
+        @m.when_judged("less", f.n, i.by, less, then).otherwise(skip)
+      }
     } else {
-      @m.when(self.asks.ex(i, x, e), self.then(i, x, e, nth)).otherwise(
-        @m.skip(why="it does not hold"),
-      )
+      @m.when(self.asks.ex(i, x, e), self.then(i, x, e, nth)).otherwise(skip)
     }
   }
   let key = (on : AtShelf, num : Num, e : @m.Event[Book, Tidy]) => {
@@ -523,6 +597,7 @@ fn OnShelf::step(
               match v {
                 SumOf => x[shelf.f.sum]
                 LastOf => x[shelf.f.last].or(@m.lit(0L))
+                FirstOf => x[shelf.f.first].or(@m.lit(0L))
                 Add_(n) => x[shelf.f.most] + @m.lit(n)
                 _ => v.told(i, e)
               },
@@ -538,9 +613,81 @@ fn OnShelf::step(
 }
 
 ///|
+fn then_step(finds : Finds_then, does : Does_then) -> @m.Step[Book] {
+  let f = book.f
+  let cases = (x : @m.Host[Book, Book], e : @m.Event[Book, Book]) => {
+    match does {
+      Drop =>
+        @m.when(
+          x[f.st].among([P, H]),
+          @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+        ).otherwise(@m.skip(why="it is dropped"))
+      AddIts => @m.always(@m.apply(x.set(f.n, x[f.n] + e[f.n])))
+      TellWas => @m.always(@m.apply(x.set(f.m, e.was(f.n))))
+      TellSum => @m.always(@m.apply(x.set(f.m, x[f.shelf.then(shelf.f.sum)])))
+      Another =>
+        @m.always(
+          @m.apply(
+            @m.born(book, _ => {
+              [
+                f.shelf.from(x[f.shelf]),
+                f.next.from(@m.some(e.id())),
+                f.k.from(x[f.k] + @m.lit(100L)),
+                f.n.from(e[f.n]),
+                f.m.from(@m.lit(0L)),
+                f.st.born(P),
+              ]
+            }),
+          ),
+        )
+    }
+  }
+  match finds {
+    NextNumber =>
+      @m.at(
+        book,
+        e => {
+          @m.by_key(
+            [f.shelf.matches(e[f.shelf]), f.k.matches(e[f.k] + @m.lit(1L))],
+            missing=@m.skip(why="it is the last"),
+          )
+        },
+        cases,
+      )
+    Led =>
+      @m.at(
+        book,
+        e => @m.by_maybe(e[f.next], none=@m.skip(why="it leads nowhere")),
+        cases,
+      )
+    Lesser(order) =>
+      @m.each(
+        book,
+        within=f.shelf,
+        of=e => e[f.shelf],
+        where_=(x, e) => x[f.n].less(e[f.n]),
+        order_by=match order {
+          ByN(up) =>
+            [if up { f.n.rising() } else { f.n.falling() }, f.k.rising()]
+          ByNumber(false) => [f.k.falling()]
+          _ => [f.k.rising()]
+        },
+        cases,
+      )
+    Itself => @m.at(book, _ => @m.own_row(), cases)
+  }
+}
+
+///|
 /// The rules, and what comes of a book having been made, taken or dropped: the shelf counts it, a book
-/// that is taken gets ten more, and the one that a dropped one leads to a hundred.
-fn shelves_module(ones : Array[OnShelf], set~ : Bool, few~ : Bool) -> @m.Module {
+/// that is taken gets ten more, and the one that a dropped one leads to a hundred; and then `after`,
+/// for each that is taken, in the order they stand in.
+fn shelves_module(
+  ones : Array[OnShelf],
+  after : (Finds_then, Does_then)?,
+  set~ : Bool,
+  few~ : Bool,
+) -> @m.Module {
   let f = book.f
   @m.module_("shelves", [shelf.part(), book.part(), tidy.part()], wires=w => {
     let counted = (x : @m.Raw[Book, @m.Plain]) => {
@@ -561,6 +708,16 @@ fn shelves_module(ones : Array[OnShelf], set~ : Bool, few~ : Bool) -> @m.Module 
         where_=counted,
       ),
     )
+    w.compute(
+      shelf.f.first,
+      @m.earliest(
+        book,
+        by=f.shelf,
+        value=x => x[f.n],
+        order=x => x[f.k],
+        where_=counted,
+      ),
+    )
     w.compute(f.lim, @m.lookup(f.shelf.then(shelf.f.most)))
     let count = (n : Int64) => {
       @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, _) => {
@@ -572,20 +729,36 @@ fn shelves_module(ones : Array[OnShelf], set~ : Bool, few~ : Bool) -> @m.Module 
         @m.always(@m.apply(x.set(at, x[at] + @m.lit(n))))
       }
     }
-    w.on(book.born(), [count(1_000_000L)])
-    w.on(f.st.enters(H), [
-      count(10_000L),
-      @m.at(book, _ => @m.own_row(), more(f.m, 10L)),
-    ])
+    let in_turn = (step : @m.Step[Book], place : Int32) => {
+      step.in_turn(place~, by=(e : @m.Event[Book, Book]) => {
+        [e[f.shelf.then(shelf.f.nr)].first_least(), e[f.k].first_least()]
+      })
+    }
+    let taken = [
+      in_turn(count(10_000L), 0),
+      in_turn(@m.at(book, _ => @m.own_row(), more(f.m, 10L)), 1),
+    ]
+    if after is Some((finds, does)) {
+      taken.push(in_turn(then_step(finds, does), 2))
+    }
+    w.on(book.born(), [in_turn(count(1_000_000L), 0)])
+    w.on(f.st.enters(H), taken)
     w.on(f.st.enters(D), [
-      count(100L),
-      @m.at(
-        book,
-        e => @m.by_maybe(e[f.next], none=@m.skip(why="it leads nowhere")),
-        more(f.n, 100L),
+      in_turn(count(100L), 0),
+      in_turn(
+        @m.at(
+          book,
+          e => @m.by_maybe(e[f.next], none=@m.skip(why="it leads nowhere")),
+          more(f.n, 100L),
+        ),
+        1,
       ),
     ])
-    w.when_asked(tidy, (i, _) => ones.mapi((nth, one) => one.step(i, nth, set)))
+    w.when_asked(tidy, (i, me) => {
+      let { here, one, two, by, edit, } = i
+      let i = Asked_::{ here, one, two, by, edit, me, }
+      ones.mapi((nth, one) => one.step(i, nth, set))
+    })
   })
 }
 
@@ -598,13 +771,15 @@ priv struct Row_book {
   mut n : Int64
   mut m : Int64
   mut st : String
-  was : String
+  /// At the beginning of the layer; empty where it is made in it.
+  mut was : String
   mut here : String
 }
 
 ///|
 priv struct Shelves {
   books : Array[Row_book]
+  after : (Finds_then, Does_then)?
   /// What each shelf has.
   most : Array[Int64]
   by : Int64
@@ -641,12 +816,24 @@ fn Shelves::last(self : Shelves, nr : Int32) -> Int64 {
 }
 
 ///|
+fn Shelves::first(self : Shelves, nr : Int32) -> Int64 {
+  let all = self.counted(nr)
+  all.sort_by((a, b) => a.k.compare(b.k))
+  if all is [b, ..] {
+    b.n
+  } else {
+    0L
+  }
+}
+
+///|
 /// The two books that are named are the first two.
 fn Shelves::q(self : Shelves, q : Q) -> Bool {
   match q {
     MostIs(n) => self.most[0] >= n
     OneHas(n) => self.books[0].n < n
     ByIs(n) => self.by >= n
+    MineIs(n) => self.most[1] >= n
   }
 }
 
@@ -695,6 +882,7 @@ fn Shelves::val(self : Shelves, v : Val, b : Row_book, on_n : Bool) -> Int64 {
     MostOf | LimOf => self.most[b.nr - 1]
     SumOf => self.sum(b.nr)
     LastOf => self.last(b.nr)
+    FirstOf => self.first(b.nr)
     Add_(n) => (if on_n { b.n } else { b.m }) + n
     If_(q) => if self.q(q) { 1L } else { b.k }
     _ => self.told(v)
@@ -721,6 +909,8 @@ fn Shelves::is_(self : Shelves, asks : Asks_, b : Row_book) -> Bool {
     }
     Small => b.n < 2L
     Roomy => most >= 2L
+    JustMade => b.was == ""
+    Judged_(total) => (if total { self.sum(b.nr) } else { b.n }) < self.by
   }
 }
 
@@ -870,6 +1060,7 @@ fn Shelves::does(
       self.most[nr - 1] = match v {
         SumOf => self.sum(nr)
         LastOf => self.last(nr)
+        FirstOf => self.first(nr)
         Add_(n) => self.most[nr - 1] + n
         _ => self.told(v)
       }
@@ -878,25 +1069,120 @@ fn Shelves::does(
 }
 
 ///|
-/// What comes of it: of a row only what it has come to, and was not before.
-fn Shelves::ends(self : Shelves) -> String {
-  for b in self.books.copy() {
-    if b.was == "" {
-      self.most[b.nr - 1] += 1_000_000L
+/// What a book does that has been taken, to the others and to itself. It is known to the rule as it is
+/// when its turn comes. `had`: what it had when the layer began.
+fn Shelves::then_does(
+  self : Shelves,
+  finds : Finds_then,
+  does : Does_then,
+  it : Int32,
+  had : Int64,
+) -> Unit raise No_ {
+  let cause = self.books[it]
+  let body = (b : Row_book) => {
+    match does {
+      Drop => if b.st == "p" || b.st == "h" { b.st = "d" }
+      AddIts => b.n += cause.n
+      TellWas => b.m = had
+      TellSum => b.m = self.sum(b.nr)
+      Another => {
+        let k = b.k + 100L
+        guard !self.books.any(o => o.nr == b.nr && o.k == k) else { raise No_ }
+        self.books.push({
+          nr: b.nr,
+          k,
+          next: Some(it),
+          n: cause.n,
+          m: 0L,
+          st: "p",
+          was: "",
+          here: "",
+        })
+      }
     }
-    if b.st != b.was {
-      match b.st {
-        "h" => {
-          self.most[b.nr - 1] += 10_000L
-          b.m += 10L
+  }
+  match finds {
+    NextNumber =>
+      if self.books
+        .iter()
+        .find_first(b => b.nr == cause.nr && b.k == cause.k + 1L)
+        is Some(b) {
+        body(b)
+      }
+    Led => if cause.next is Some(at) { body(self.books[at]) }
+    Itself => body(cause)
+    Lesser(order) => {
+      let all = self.books.filter(b => b.nr == cause.nr)
+      all.sort_by((a, b) => {
+        let by = match order {
+          ByN(up) => if up { a.n.compare(b.n) } else { b.n.compare(a.n) }
+          ByNumber(false) => b.k.compare(a.k)
+          _ => 0
         }
-        "d" => {
-          self.most[b.nr - 1] += 100L
-          if b.next is Some(at) {
-            self.books[at].n += 100L
-          }
+        if by == 0 {
+          a.k.compare(b.k)
+        } else {
+          by
         }
-        _ => ()
+      })
+      // Each is asked when its turn comes.
+      for b in all {
+        if b.n < cause.n {
+          body(b)
+        }
+      }
+    }
+  }
+}
+
+///|
+/// What comes of it, layer by layer: of a row only what it has come to, and was not before.
+fn Shelves::ends(self : Shelves) -> String raise No_ {
+  while true {
+    let line = Array::makei(self.books.length(), i => i)
+    line.sort_by((i, j) => {
+      let (a, b) = (self.books[i], self.books[j])
+      let by = a.nr.compare(b.nr)
+      if by == 0 {
+        a.k.compare(b.k)
+      } else {
+        by
+      }
+    })
+    let had = self.books.map(b => b.n)
+    let made = line.filter(i => self.books[i].was == "")
+    let (taken, dropped) = ([], [])
+    for i in line {
+      let b = self.books[i]
+      if b.st != b.was {
+        match b.st {
+          "h" => taken.push(i)
+          "d" => dropped.push(i)
+          _ => ()
+        }
+      }
+      b.was = b.st
+      b.here = ""
+    }
+    guard made is [_, ..] || taken is [_, ..] || dropped is [_, ..] else {
+      break
+    }
+    for one in [(made, 1_000_000L), (taken, 10_000L), (dropped, 100L)] {
+      for i in one.0 {
+        self.most[self.books[i].nr - 1] += one.1
+      }
+    }
+    for i in taken {
+      self.books[i].m += 10L
+    }
+    for i in dropped {
+      if self.books[i].next is Some(at) {
+        self.books[at].n += 100L
+      }
+    }
+    if self.after is Some((finds, does)) {
+      for i in taken {
+        self.then_does(finds, does, i, had[i])
       }
     }
   }
@@ -939,7 +1225,9 @@ async test "whether two are about the same row hangs on what they do" {
     books : Array[(Int32, Int64, Int64, Int64, String, Int32?)],
     by : Int64,
     few : Bool,
-  ) => ({ ones, books, most: [2L, 2L], by, edit: None, few, } : Case)
+  ) => {
+    ({ ones, books, most: [2L, 2L], by, edit: None, few, after: None, } : Case)
+  }
   case(
     [
       rule(
@@ -994,5 +1282,121 @@ async test "whether two are about the same row hangs on what they do" {
   ).is_(
     "the first and the last may be about one row, and it is said which comes first",
     "1 1 2 10 h, 1 2 2 0 p, 2 2 1 2 h, 2 3 4 2 p | 1010002, 2",
+  )
+}
+
+///|
+/// Several are taken at once, and each makes another beside every one with less than it has: also
+/// beside those that one before it has made.
+async test "each of several makes rows of those that the one before it has made" {
+  let taken = (order : Row_order) => {
+    let one : OnShelf = {
+      finds: All_(Here, order, None, true),
+      asks: Free,
+      deed: { n: None, m: None, edit: false, move_: 1, },
+      new_: None,
+      place: Some(0),
+    }
+    one
+  }
+  let case = (books : Array[(Int32, Int64, Int64, Int64, String, Int32?)]) => {
+    (
+      {
+        ones: [taken(ByNumber(true))],
+        after: Some((Lesser(ByNumber(true)), Another)),
+        books,
+        most: [0L, 0L],
+        by: 1L,
+        edit: None,
+        few: false,
+      } : Case)
+  }
+  case([
+    (1, 1L, 5L, 0L, "p", None),
+    (1, 2L, 9L, 0L, "p", None),
+    (2, 3L, 1L, 0L, "p", None),
+  ]).is_(
+    "one of the two makes one", "1 1 5 10 h, 1 2 9 10 h, 1 101 9 0 p, 2 3 1 0 p | 1020000, 0",
+  )
+  case([
+    (1, 1L, 1L, 0L, "p", None),
+    (1, 2L, 2L, 0L, "p", None),
+    (1, 3L, 3L, 0L, "p", None),
+    (1, 4L, 4L, 0L, "p", None),
+    (1, 5L, 5L, 0L, "p", None),
+    (1, 6L, 6L, 0L, "p", None),
+  ]).is_("two would make one with the same number", "refused")
+}
+
+///|
+/// Two set one number to the same words. That is the same number only where nobody changes what they
+/// are told by: here one of them has its turn after the row that is named has got another number.
+async test "two that set the same words set the same only where the words stay the same" {
+  let to_shelf = (v : Val, place : Int32?) => {
+    let one : OnShelf = {
+      finds: Shelf_(Here, v),
+      asks: Any_,
+      deed: { n: None, m: None, edit: false, move_: 0, },
+      new_: None,
+      place,
+    }
+    one
+  }
+  let case = (v : Val) => {
+    let one : OnShelf = {
+      finds: The(One),
+      asks: Any_,
+      deed: { n: Some(ByIt), m: None, edit: false, move_: 0, },
+      new_: None,
+      place: Some(0),
+    }
+    (
+      {
+        ones: [to_shelf(v, None), one, to_shelf(v, Some(1))],
+        after: None,
+        books: [(1, 1L, 0L, 0L, "p", None), (2, 2L, 0L, 0L, "p", None)],
+        most: [3L, 3L],
+        by: 1L,
+        edit: None,
+        few: false,
+      } : Case)
+  }
+  on_both("the number of the row that is named", "needs an order", async fn(
+    store,
+  ) {
+    case(NOfOne).by_engine(store, true).0
+  })
+  case(ByIt).is_("the number that is told", "1 1 1 0 p, 2 2 0 0 p | 1, 3")
+}
+
+///|
+/// A row is new to every rule of the dispatch in which it has been made, and not to that alone which
+/// has made it.
+async test "a row that another rule has made is new to the one that finds it" {
+  let makes : OnShelf = {
+    finds: The(One),
+    asks: Any_,
+    deed: { n: Some(Is_(4L)), m: None, edit: false, move_: 0, },
+    new_: Some({ on: None, n: Some(Is_(2L)), next: false, }),
+    place: Some(0),
+  }
+  let finds : OnShelf = {
+    finds: All_(Here, ByNumber(true), None, false),
+    asks: JustMade,
+    deed: { n: Some(Is_(9L)), m: None, edit: false, move_: 0, },
+    new_: None,
+    place: Some(1),
+  }
+  let case : Case = {
+    ones: [makes, finds],
+    after: None,
+    books: [(1, 1L, 0L, 0L, "p", None), (1, 2L, 0L, 0L, "p", None)],
+    most: [3L, 3L],
+    by: 1L,
+    edit: None,
+    few: false,
+  }
+  case.is_(
+    "only the new one gets the number", "1 1 4 0 p, 1 2 0 0 p, 1 20 9 0 p | 1000003, 3",
   )
 }

@@ -7,6 +7,8 @@
 #derive(Debug)
 priv struct Case {
   ones : Array[OnShelf]
+  /// What each book does that is taken.
+  after : (Finds_then, Does_then)?
   /// On which shelf, the number, n, m, the state, and the book it leads to. The first two are named.
   books : Array[(Int32, Int64, Int64, Int64, String, Int32?)]
   most : Array[Int64]
@@ -18,9 +20,10 @@ priv struct Case {
 ///|
 fn Dice::q(self : Dice) -> Q {
   let small = (n : Int32) => self.roll(n).to_int64()
-  match self.roll(5) {
+  match self.roll(6) {
     0 | 1 => MostIs(1L + small(5))
     2 | 3 => OneHas(1L + small(4))
+    4 => MineIs(1L + small(5))
     _ => ByIs(1L + small(4))
   }
 }
@@ -46,7 +49,8 @@ fn Dice::at_shelf(self : Dice) -> AtShelf {
 ///|
 fn Dice::val(self : Dice) -> Val {
   let small = (n : Int32) => self.roll(n).to_int64()
-  match self.roll(13) {
+  match self.roll(14) {
+    13 => FirstOf
     0 => ByIt
     1 => KOf
     2 => OtherOne
@@ -65,7 +69,7 @@ fn Dice::val(self : Dice) -> Val {
 ///|
 fn Dice::asks(self : Dice) -> Asks_ {
   let small = (n : Int32) => self.roll(n).to_int64()
-  match self.roll(20) {
+  match self.roll(24) {
     0 | 1 => NIs(1L + small(4))
     2 => MIs(1L + small(3))
     3 => Free
@@ -78,6 +82,8 @@ fn Dice::asks(self : Dice) -> Asks_ {
     11 | 12 => Open_(self.at_shelf(), 1L + small(3))
     13 => Small
     14 => Roomy
+    15 => JustMade
+    16 | 17 => Judged_(self.roll(2) == 0)
     _ => Any_
   }
 }
@@ -128,7 +134,7 @@ fn Dice::rule(self : Dice, nth : Int32, said : Int32) -> OnShelf {
     { n, m, edit, move_, }
   }
   // A set would make one for each of its rows, all with the same number.
-  let new_ : New_book? = if self.roll(4) == 0 &&
+  let new_ : New_book? = if self.roll(2) == 0 &&
     !(finds is (All_(_, _, _, _) | Shelf_(_, _))) {
     Some({
       on: if self.roll(3) == 0 {
@@ -189,8 +195,23 @@ fn Dice::case(self : Dice, said : Int32) -> Case {
       next,
     )
   })
+  let after = if self.roll(2) == 0 {
+    let finds = match self.roll(5) {
+      0 => NextNumber
+      1 => Led
+      2 => Itself
+      _ => {
+        let up = self.roll(2) == 0
+        Lesser(if self.roll(2) == 0 { ByN(up) } else { ByNumber(up) })
+      }
+    }
+    Some((finds, [Drop, Drop, AddIts, TellWas, TellSum, Another][self.roll(6)]))
+  } else {
+    None
+  }
   {
     ones,
+    after,
     books,
     most: [small(6), small(6)],
     by: 1L + small(4),
@@ -215,6 +236,7 @@ fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
       },
       line => {
         let w : Shelves = {
+          after: self.after,
           books: self.books.map(b => {
             nr: b.0,
             k: b.1,
@@ -255,7 +277,7 @@ async fn Case::by_engine(
 ) -> (String, Bool) {
   let f = book.f
   let trial = @trial.Trial::open(
-    [shelves_module(self.ones, set~, few=self.few)],
+    [shelves_module(self.ones, self.after, set~, few=self.few)],
     store~,
     starts_at=start,
   )
@@ -282,12 +304,15 @@ async fn Case::by_engine(
       ]),
     )
   }
+  let by = trial
+    .door()
+    .signed_in(tidier, shelves[1], until=start.plus(@m.days(1)))
   let got = outcome(
     () => {
       ignore(
         trial
         .app()
-        .dispatch(tidy, by=trial.door().system("c"), [
+        .dispatch(tidy, by~, [
           tidy.f.here.to(shelves[0]),
           tidy.f.one.to(ids[0]),
           tidy.f.two.to(ids[1]),
@@ -361,6 +386,9 @@ async test "whichever way a row, a set or a value is found, it is by what those 
         may_ask=any,
         show,
       )
+      if case.after is Some(_) {
+        tries.note("one that is taken does more, \{end}")
+      }
       if said == 0 && set {
         for one in case.ones {
           let (host, anchor, made) = one.chooses()
@@ -380,6 +408,6 @@ async test "whichever way a row, a set or a value is found, it is by what those 
   tries.ends([
     "all said: done", "all said: refused", "free: done", "free: needs an order",
     "one row or the other, all said: done", "one set or the other, all said: done",
-    "made in one or the other, all said: done",
+    "made in one or the other, all said: done", "one that is taken does more, all said: done",
   ])
 }

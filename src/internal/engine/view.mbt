@@ -7,7 +7,8 @@ priv enum At {
   Caused(@plan.RowKey, @plan.Cells)
   /// As it was then.
   Kept(@plan.RowKey, @plan.Cells)
-  /// Not a row: a payload, an answer, or one still to be born. The entity, the id and the cells.
+  /// Not a row: a payload, an answer, or one still to be born. The entity, the id and the cells. Of one
+  /// that is foretold, the id is the name it goes by until it has one.
   Given(String, String, @plan.Cells)
 }
 
@@ -20,11 +21,11 @@ fn At::id(self : At) -> String {
 }
 
 ///|
-/// Whether the two are one row. Of those that are still to be born, as far as it can be told.
+/// Whether the two are one row.
 fn At::same_row(self : At, other : At) -> Bool {
   match (self, other) {
     (Given(a, x, cells), Given(b, y, others)) =>
-      a == b && x == y && cells == others
+      a == b && x == y && (x != "" || cells == others)
     (Row(a) | Caused(a, _) | Kept(a, _), Row(b) | Caused(b, _) | Kept(b, _)) =>
       a == b
     _ => false
@@ -40,7 +41,6 @@ priv struct Eyes {
   was : At?
   after : At?
   line : At?
-  newborn : Bool
   /// The rows as they were before the host was changed; `After` alone sees them as they are.
   frame : Map[@plan.RowKey, @plan.Stored?]?
   /// Whom `Mine` speaks of, where it is not who calls: the entity and the id.
@@ -56,7 +56,6 @@ fn Work::eyes(
   event? : At,
   was? : At,
   line? : At,
-  newborn~ : Bool = false,
   hint~ : Bool = false,
 ) -> Eyes {
   {
@@ -66,7 +65,6 @@ fn Work::eyes(
     was,
     after: None,
     line,
-    newborn,
     frame: None,
     me: None,
     hint,
@@ -120,6 +118,9 @@ fn Eyes::stored(
 ///|
 /// Whether the row is there. That was asked, too.
 fn Eyes::there(self : Eyes, key : @plan.RowKey) -> Bool raise @eval.Short {
+  if self.hint && self.work.foretold(key) is Some(_) {
+    return true
+  }
   let row = self.stored(key)
   if !self.hint {
     self.work.look(There(key))
@@ -197,7 +198,7 @@ fn Eyes::walk(
   let mut at = from
   for hop in hops {
     match self.read(at, hop.via) {
-      Text(id) => at = Row({ entity: hop.to, id, })
+      Text(id) => at = self.row({ entity: hop.to, id, })
       Null => return Null
       Gone => return Gone
       _ => raise Wrong("\{hop.via} is not a reference")
@@ -207,10 +208,19 @@ fn Eyes::walk(
 }
 
 ///|
+/// The row with this id. Where it is only guessed what will be needed, it may be one that is foretold.
+fn Eyes::row(self : Eyes, key : @plan.RowKey) -> At {
+  if self.hint && self.work.foretold(key) is Some(one) {
+    return one.at()
+  }
+  Row(key)
+}
+
+///|
 /// The row this layer of the caller has, or of whoever is asked about.
 fn Eyes::mine_at(self : Eyes, entity : String) -> At raise @eval.Short {
   if self.me is Some((kind, id)) && kind == entity {
-    return Row({ entity, id, })
+    return self.row({ entity, id, })
   }
   guard self.work.by is Some(by) &&
     by.layers.iter().find_first(l => l.of == entity) is Some(layer) else {
@@ -282,7 +292,7 @@ impl @eval.View for Eyes with fn is_live(self, who, id) {
       guard @eval.holds(term.cond, eyes) else { return false }
     }
     if who.layer is Some(below) {
-      match eyes.walk(Row(key), below.through.hops, below.through.column) {
+      match eyes.walk(eyes.row(key), below.through.hops, below.through.column) {
         Text(next) => id = next
         _ => return false
       }
@@ -335,8 +345,21 @@ impl @eval.View for Eyes with fn answer(self, name) {
 }
 
 ///|
-impl @eval.View for Eyes with fn newborn(self, _) {
-  self.newborn
+impl @eval.View for Eyes with fn newborn(self, row) {
+  let at = match row {
+    Host => self.host
+    After => self.after
+    Line => self.line
+    Event | Was => self.event
+    Beside(_) => None
+  }
+  match at {
+    Some(Row(key) | Kept(key, _) | Caused(key, _)) =>
+      self.work.made.contains(key)
+    // One that is only foretold; a payload is no row.
+    Some(Given(_, _, _)) => self.hint
+    None => raise Wrong("there is no such row here")
+  }
 }
 
 ///|
