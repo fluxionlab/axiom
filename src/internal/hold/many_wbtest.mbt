@@ -56,7 +56,7 @@ impl @driver.TransactionConn for Watched with fn rollback_to_savepoint(
 ///|
 /// Of both entities, rows with something in them.
 async fn with_values(driver : &@driver.DatabaseDriver) -> Unit {
-  for entity in ["A", "B"] {
+  for entity in ["A", "B", "C"] {
     ignore(
       driver.execute(
         "CREATE TABLE \"\{entity}\" (\"id\" TEXT PRIMARY KEY, \"v\" BIGINT NOT NULL)",
@@ -353,13 +353,17 @@ async test "postgres: many at once come to the same end as one by one" {
 }
 
 ///|
-/// Two transactions at a time want the same rows of both entities, each as strongly as is drawn, and name
-/// them in opposite orders. Gives how many had to wait.
-async fn against(driver : &@driver.DatabaseDriver, rounds : Int32) -> Int32 {
-  with_values(driver)
+/// Two transactions at a time want the same rows of these entities, each as strongly as is drawn, and
+/// name them in opposite orders. Gives how many had to wait.
+async fn against(
+  driver : &@driver.DatabaseDriver,
+  rounds : Int32,
+  entities : Array[String],
+) -> Int32 {
   let ids = Array::makei(60, number)
-  puts(driver, "A", ids)
-  puts(driver, "B", ids)
+  for entity in entities {
+    puts(driver, entity, ids)
+  }
   let env = env_of(driver)
   let drawn : Drawn = { last: 4711U, }
   let waited = Ref(0)
@@ -367,7 +371,7 @@ async fn against(driver : &@driver.DatabaseDriver, rounds : Int32) -> Int32 {
     @async.with_task_group(fn(group) {
       for who in 0..<2 {
         let rows = []
-        for entity in ["B", "A"] {
+        for entity in entities {
           for id in ids {
             rows.push((row(entity, id), all[drawn.below(4)]))
           }
@@ -396,7 +400,11 @@ async fn against(driver : &@driver.DatabaseDriver, rounds : Int32) -> Int32 {
 ///|
 async test "postgres: two who want the same rows, named the other way round, never wait for each other in a circle" {
   @driver.with_isolated_pg_db("hold_against", async fn(pg) {
-    let waited = against(pg, 60)
-    assert_true(waited >= 20, msg="\{waited} waited")
+    with_values(pg)
+    // Without doors, which would let one of them through before the other has come to the rows; and with.
+    for entities in [["B"], ["C", "A"]] {
+      let waited = against(pg, 60, entities)
+      assert_true(waited >= 20, msg="\{entities[0]}: \{waited} waited")
+    }
   })
 }

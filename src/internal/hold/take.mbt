@@ -95,6 +95,10 @@ pub async fn take(
 ///|
 /// The same with one statement for all of one entity, however strongly each of them is wanted. It goes
 /// from one to the next in the order of `rows`, and locks each before it comes to the one after it.
+///
+/// A thousand go together, and what is left in the next statement: a statement is given 65535 values at
+/// most on PostgreSQL. So it is one more for every further thousand rows of an entity; one more for
+/// every further thousand doors, of which a row has two at most; and one for every further thousand keys.
 async fn take_rows(
   held : Held,
   rows : Array[(@plan.RowKey, @plan.Strength, Array[@plan.Spot])],

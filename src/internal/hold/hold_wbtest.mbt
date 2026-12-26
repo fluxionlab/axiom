@@ -380,6 +380,31 @@ async test "postgres: who does not stand in the way passes both doors" {
 }
 
 ///|
+async test "postgres: those who want the same weakly pass a door together" {
+  for how in [@plan.Strength::KeyShare, Share] {
+    beside("together", async fn(env, begin) {
+      let one = begin()
+      let two = begin()
+      take(env, one, wants([(row("A", "1"), how), (row("A", "2"), how)]))
+      take(env, two, wants([(row("A", "1"), how), (row("A", "2"), how)]))
+    })
+  }
+}
+
+///|
+async test "postgres: a door is tried once by whoever holds what comes after it" {
+  beside("door_late", async fn(env, begin) {
+    let one = begin()
+    let two = begin()
+    take(env, one, wants([(row("A", "1"), Change)]))
+    take(env, two, wants([(row("B", "1"), Change)]))
+    let started = @driver.current_time_ms()
+    assert_true(got(env, two, wants([(row("A", "1"), Share)])) is Err(_))
+    assert_true(@driver.current_time_ms() - started < 250L)
+  })
+}
+
+///|
 async test "postgres: two rows with one door between them" {
   beside("one_door", async fn(env, begin) {
     // The numbers of these two ids are the same.
