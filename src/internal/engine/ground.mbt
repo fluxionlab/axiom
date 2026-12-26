@@ -101,9 +101,18 @@ impl @order.Ground for Work with fn with_key(self, entity, key, _, cells) {
 }
 
 ///|
-/// It is not gone by that a row is new: a rule may do then what it does to a new row, and what it does to another.
-impl @order.Ground for Work with fn newborn(_, _) {
-  None
+/// Of a row that is there it is told whether this dispatch has made it, and one that has only a name of ours is still to
+/// be made. One that is neither has gone, and it is not known here since when it was there.
+impl @order.Ground for Work with fn newborn(self, row) {
+  if self.made.contains(row) {
+    Some(true)
+  } else if self.store.get(row) is Some(_) {
+    Some(false)
+  } else if row.id.has_prefix("born ") || row.id.has_prefix("key ") {
+    Some(true)
+  } else {
+    None
+  }
 }
 
 ///|

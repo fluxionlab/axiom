@@ -1118,6 +1118,77 @@ async test "a row is new to all that see it, and to nobody who does not" {
 }
 
 ///|
+/// Every stool of the hall gets another mark, whether this dispatch has made it or not.
+fn[V] marks_all(
+  of_ : (@m.Event[Stool, V]) -> @m.Expr[Stool, V, @m.Id[Hall]],
+) -> @m.Step[V] {
+  let f = stool.f
+  @m.each(
+    stool,
+    within=f.hall,
+    of=of_,
+    where_=(_, _) => @m.lit(true),
+    rows=@m.WithNew,
+    (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(5L)))),
+  )
+}
+
+///|
+/// Nothing makes a row new that was there before, and one that this dispatch has made is new to all. So what is
+/// done to new rows alone is not done to the others, whatever the other rule does to those.
+async test "what is done to new rows alone meets nobody at a row that was there before" {
+  let f = stool.f
+  let two = [(1L, 1L, 0L, P), (2L, 5L, 0L, P)]
+  asked("nobody makes any", "1 1 5 p, 2 5 5 p | 0 0", two, i => {
+    [marks_new(e => e[i.hall], WithNew), marks_all(e => e[i.hall])]
+  })
+  let made = (i : Ask_) => {
+    @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
+      @m.always(
+        @m.apply(
+          @m.born(stool, _ => {
+            [
+              f.hall.from(x.id()),
+              f.k.from(@m.lit(9L)),
+              f.n.from(@m.lit(4L)),
+              f.m.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
+        ),
+      )
+    })
+  }
+  // One made in the layer before is there by now, and it is new.
+  asked("one is made first", "needs an order", two, i => [made(i)], wires=w => {
+    w.on(stool.born(), [
+      marks_new(e => e[f.hall], WithNew),
+      marks_all(e => e[f.hall]),
+    ])
+  })
+  let to_new = (new : Bool) => {
+    @m.at(stool, _ => @m.own_row(), (x, _) => {
+      let is_new = x.newborn()
+      @m.when(
+        if new {
+          is_new
+        } else {
+          is_new.negate()
+        },
+        @m.apply(x.set(f.m, @m.lit(if new { 7L } else { 5L }))),
+      ).otherwise(@m.skip(why="it is for the other rule"))
+    })
+  }
+  asked(
+    "one is for the new and the other for the old",
+    "1 1 0 p, 2 5 0 p, 9 4 7 p | 0 0",
+    two,
+    i => [made(i)],
+    wires=w => w.on(stool.born(), [to_new(true), to_new(false)]),
+  )
+}
+
+///|
 /// Each of a set makes another row and gives it of what is left, and how much is left is told by what
 /// those before it in the set have made. The first gets all it asks for and the second what remains.
 async test "each of a set makes a row with what those before it have left" {

@@ -873,6 +873,7 @@ fn Guess::holds(
 /// Whether this dispatch has made the row, as the rule asks for it. One that is there when the layer begins, and of a
 /// kind of which nobody before it makes any, has been there before.
 fn Guess::is_new(self : Guess, row : @plan.RowKey) -> Bool? {
+  guard !is_any(row.id) else { return None }
   let told = self.ground.newborn(row) catch {
     _ => {
       self.lacks.val = true
@@ -880,7 +881,7 @@ fn Guess::is_new(self : Guess, row : @plan.RowKey) -> Bool? {
     }
   }
   match told {
-    None if !is_any(row.id) && self.others.none_made(row.entity) => Some(false)
+    None if self.others.none_made(row.entity) => Some(false)
     told => told
   }
 }
