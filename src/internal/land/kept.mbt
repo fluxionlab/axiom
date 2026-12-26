@@ -1,5 +1,5 @@
-// How what has no column of its own is kept: the cells of a payload, the layers of a caller, the
-// changes of a dispatch. JSON that gives back exactly what was put in, whatever type that had.
+// How what has no column of its own is kept: the cells of a payload, the layers of a caller, what a row
+// was born as. JSON that gives back exactly what was put in, whatever type that had.
 
 ///|
 /// Text, whole numbers, booleans and lists stand as they are. What JSON has no word for is an object

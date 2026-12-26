@@ -135,6 +135,20 @@ pub impl[L : Anchor] Ties for Walked[L]
 pub impl[K] Ties for Present[K]
 
 ///|
+/// Says whose an item of a payload is, for `held_by` there: an item that names him, or a row he is told
+/// from.
+pub trait NamesHim {}
+
+///|
+pub impl NamesHim for Told
+
+///|
+pub impl NamesHim for Found
+
+///|
+pub impl[L : Anchor] NamesHim for Walked[L]
+
+///|
 /// Says who else may see a value, for `shared_with`.
 pub trait Shares {}
 

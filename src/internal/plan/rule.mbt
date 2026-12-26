@@ -166,6 +166,4 @@ pub(all) enum CodeKey {
   Decide(String)
   /// The name of the rule, and which of its arms.
   Judge(String, Int32)
-  /// The entity the record of every dispatch goes into.
-  Audit(String)
 }

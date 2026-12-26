@@ -215,6 +215,8 @@ pub(all) enum Spot {
   Key(RootKey, Int32)
   /// The doors before the rows of this entity.
   Doors(String)
+  /// Those among whom the rows of this entity do not overlap: the place in `LimitsPlan::aparts`.
+  Apart(String, Int32)
 }
 
 ///|

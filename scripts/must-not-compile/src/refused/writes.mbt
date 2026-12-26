@@ -79,6 +79,28 @@ pub fn pairs(
 }
 
 ///|
+pub struct Lodging {
+  who : @m.Field[Lodging, @m.Id[User], @m.Link]
+  from : @m.Field[Lodging, @m.Time, @m.Mutable]
+  until : @m.Field[Lodging, @m.Time?, @m.Mutable]
+  worked_out : @m.Field[Lodging, @m.Time, @m.Derived]
+  private_ : @m.Field[Lodging, @m.Personal[@m.Time], @m.Mutable]
+  hidden : @m.Field[Lodging, @m.Secret[@m.Time], @m.Mutable]
+  length : @m.Field[Lodging, @m.Span, @m.Mutable]
+}
+
+///|
+/// Erased, an end would be as if there were none; and what is computed may change without the row.
+pub fn lodgings(l : Lodging) -> Unit {
+  let one = [l.who.col()]
+  ignore(@m.no_overlap(one, from=l.from, until=l.until, or_refuse=nope))
+  ignore(@m.no_overlap(one, from=l.from, until=l.worked_out, or_refuse=nope)) //! 4018
+  ignore(@m.no_overlap(one, from=l.private_, until=l.until, or_refuse=nope)) //! 4018
+  ignore(@m.no_overlap(one, from=l.from, until=l.hidden, or_refuse=nope)) //! 4018
+  ignore(@m.no_overlap(one, from=l.from, until=l.length, or_refuse=nope)) //! 4018
+}
+
+///|
 pub fn timers(till : @m.Entity[Till]) -> Unit {
   let on = (t : @m.Host[Till, @m.Plain]) => t[till.f.open]
   ignore(@m.timer("T", of=till, at=t => t.at, while_=on, does=[]))

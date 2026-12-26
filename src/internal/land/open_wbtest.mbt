@@ -23,6 +23,7 @@ fn limits(entity : String, keys : Array[@plan.KeyPlan]) -> @plan.LimitsPlan {
     keys,
     gates: [],
     checks: [],
+    aparts: [],
     one_of: [],
     on_remove: Map([]),
     sequences: [],

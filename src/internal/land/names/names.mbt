@@ -13,6 +13,9 @@ pub(all) enum Own {
   /// `"_born"`: the moment of the dispatch that put the row there. A table has it when the entity has
   /// a key that says `replays`.
   Born
+  /// `"_born_as"`: what stood in the row at that moment, of the columns that may have become something
+  /// else since. A table has it when it has `Born` and such a column.
+  BornAs
 }
 
 ///|
@@ -20,6 +23,8 @@ pub(all) enum Own {
 #derive(Eq, Debug)
 pub(all) enum KernelTable {
   Event
+  /// What has become of each row, and of each cell of it.
+  Change
   Request
   Received
   Personal
@@ -62,6 +67,7 @@ pub fn table(entity : String) -> String {
 pub fn kernel_table(table : KernelTable) -> String {
   match table {
     Event => "\"_Event_\""
+    Change => "\"_Change_\""
     Request => "\"_Request_\""
     Received => "\"_Received_\""
     Personal => "\"_Personal_\""
@@ -94,6 +100,7 @@ pub fn own(own : Own) -> String {
     Version => "\"_version\""
     LastEvent => "\"_event\""
     Born => "\"_born\""
+    BornAs => "\"_born_as\""
   }
 }
 
@@ -134,6 +141,19 @@ pub fn row_check(entity : String, check : Int32) -> String {
 }
 
 ///|
+/// What keeps the rows of this entity from overlapping: on PostgreSQL the constraint, and on SQLite the
+/// index by which the others with the same values are found.
+pub fn apart(entity : String, place : Int32) -> String {
+  quoted("\{entity}.apart.\{place}")
+}
+
+///|
+/// The constraint that none of them ends before it begins.
+pub fn apart_order(entity : String, place : Int32) -> String {
+  quoted("\{entity}.apart.\{place}.order")
+}
+
+///|
 pub fn primary_key(entity : String) -> String {
   quoted("\{entity}.id")
 }
@@ -165,6 +185,29 @@ pub fn key_lock(
     values[1] = a
   }
   Some("\{entity}.key.\{key} \{@digest.sha256_hex(values.join(""))}")
+}
+
+///|
+/// What is locked for a row with these values, for as long as it is asked whether it overlaps with
+/// another that has the same: the values stand in it as in `key_lock`. None where the row does not count.
+pub fn apart_lock(
+  entity : String,
+  place : Int32,
+  plan : @plan.ApartPlan,
+  cells : @plan.Cells,
+) -> String? {
+  if plan.while_ is Some((column, states)) &&
+    !(cells.get(column) is Some(Text(s)) && states.contains(s)) {
+    return None
+  }
+  let values = []
+  for c in plan.columns {
+    match cells.get(c) {
+      None | Some(Null | Gone) => return None
+      Some(v) => values.push(spelled(v))
+    }
+  }
+  Some("\{entity}.apart.\{place} \{@digest.sha256_hex(values.join(""))}")
 }
 
 ///|

@@ -189,12 +189,11 @@ test "every branch has a name of its own, and one change the number of its first
 }
 
 ///|
-test "the rules of a cause are counted over all that hear it, and a record causes none" {
+test "the rules of a cause are counted over all that hear it" {
   let step = star_step(At(OwnRow), [])
   let on : SourcePlan = Enters(entity="Star", column="state", state="Lit")
   let program = {
     ..Program::empty(),
-    audits: ["Trace"],
     wires: [
       { on, steps: [{ ..step, name: "a", }], after: [], },
       { on: Born("Star"), steps: [{ ..step, name: "b", }], after: [], },
@@ -212,9 +211,4 @@ test "the rules of a cause are counted over all that hear it, and a record cause
   debug_inspect(names(lit), content="[\"a\", \"c\"]")
   debug_inspect(names({ ..lit, happens: Born, }), content="[\"b\"]")
   debug_inspect(names({ ..lit, happens: Changed(["state"]), }), content="[]")
-  debug_inspect(
-    names({ ..lit, from: program.recorded("Trace"), }),
-    content="[]",
-  )
-  assert_true(program.recorded("Star") is None)
 }

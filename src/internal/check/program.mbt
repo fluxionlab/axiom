@@ -61,7 +61,7 @@ fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     waits,
     unfinished,
     contacts,
-    audits: modules.map(m => m.audits).flatten(),
+    unrecorded: modules.map(m => m.unrecorded.map(u => u.0)).flatten(),
   }
 }
 

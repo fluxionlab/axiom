@@ -4,7 +4,7 @@
 fn Work::writes(self : Work) -> Array[@land.Write] {
   let out = []
   for key, now in self.store.now {
-    let by = self.origins.get(key).unwrap_or([])
+    let by = self.origins.get(key).unwrap_or({ row: [], cells: Map([]), })
     match (self.store.base.get(key).unwrap_or(None), now) {
       (None, Some(row)) => out.push(@land.Write::Born(key, now=row.cells, by~))
       (Some(was), None) =>
