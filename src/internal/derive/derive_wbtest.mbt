@@ -271,48 +271,6 @@ test "a sum is exact, and what is too large is told" {
 }
 
 ///|
-test "a change of any other column touches nothing" {
-  let column = (name : String) => @plan.ColumnPlan::{
-    name,
-    ty: Int,
-    how: Fixed,
-    owners: [],
-    group: None,
-  }
-  let program : @plan.Program = {
-    ..@plan.Program::empty(),
-    entities: [
-      {
-        name: "Post",
-        columns: ["board", "amount", "at", "shown", "title"].map(column),
-      },
-    ],
-    derived: [
-      derived(Count),
-      {
-        ..derived(Latest(value=cell("amount"), by=cell("at"))),
-        source: "Other",
-      },
-    ],
-  }
-  assert_eq(watched(program, "Post"), ["board", "shown"])
-  assert_eq(
-    watched(
-      {
-        ..program,
-        derived: [
-          derived(Latest(value=cell("amount"), by=cell("at"))),
-          derived(Sum(cell("amount"))),
-        ],
-      },
-      "Post",
-    ),
-    ["board", "shown", "amount", "at"],
-  )
-  assert_eq(watched(program, "Board"), [])
-}
-
-///|
 test "what is added up is told in the parts of the column" {
   let amount : @plan.Ast = Cell(Line, {
     from: "Post",

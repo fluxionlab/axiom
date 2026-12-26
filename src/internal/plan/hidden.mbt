@@ -85,10 +85,18 @@ pub fn Hidden::takes_out(self : Hidden, value : Ast) -> Bool {
   value.walk(part => {
     match part {
       Apply(OrErased, _) => out = true
-      Cell(_, path) | Mine(path) =>
-        if self.columns.contains((path.ends_in(), path.column)) {
+      Cell(_, path) | Mine(path) => {
+        let mut entity = path.from
+        for hop in path.hops {
+          if self.columns.contains((entity, hop.via)) {
+            out = true
+          }
+          entity = hop.to
+        }
+        if self.columns.contains((entity, path.column)) {
           out = true
         }
+      }
       IsLive(who, _) =>
         if who.counted_by().iter().any(t => self.takes_out(t.cond)) {
           out = true

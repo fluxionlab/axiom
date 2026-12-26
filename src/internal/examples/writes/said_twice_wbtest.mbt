@@ -11,6 +11,9 @@ priv enum Stands {
   Summed
   Last
   First
+  /// What the last one is worth, and which of them is the last.
+  Valued
+  Ranked
   Checked
   /// The rows of a sweep behind which the door is shut, and of one behind which it is not.
   Closing
@@ -130,7 +133,7 @@ fn gang_of(stands : Stands, bounded~ : Bool = false) -> @m.Entity[Gang] {
   }
   build(
     stands is (Counted | Summed),
-    stands is (Last | First),
+    stands is (Last | First | Valued | Ranked),
     Some(build(true, true, None).f),
   )
 }
@@ -568,7 +571,7 @@ fn Case::modules(self : Case) -> Array[@m.Module] {
     Closing | Sweeping => parts.push(self.pays().part())
     Reading => parts.append([headcount.entity().part(), self.looks().part()])
     Lacking => parts.push(self.is_alone().part())
-    Counted | Summed | Last | First | Checked => ()
+    Counted | Summed | Last | First | Valued | Ranked | Checked => ()
   }
   [
     @m.module_("gangs", parts, wires=w => {
@@ -590,6 +593,23 @@ fn Case::modules(self : Case) -> Array[@m.Module] {
           w.compute(
             gang.f.at_end,
             @m.earliest(digger, by=f.gang, value=worth, order=worth, where_~),
+          )
+        Valued =>
+          w.compute(
+            gang.f.at_end,
+            @m.latest(
+              digger,
+              by=f.gang,
+              value=p => @m.choose(self.fits(p), p[f.worth], @m.lit(0L)),
+              order=worth,
+            ),
+          )
+        Ranked =>
+          w.compute(
+            gang.f.at_end,
+            @m.latest(digger, by=f.gang, value=worth, order=p => {
+              @m.choose(self.fits(p), p[f.worth], p[f.worth] - @m.lit(1000L))
+            }),
           )
         _ => ()
       }
@@ -671,6 +691,20 @@ async fn Tried::looks(self : Tried) -> String {
           @debug.to_string(worth.get(0)),
         ),
       )
+    Valued | Ranked => {
+      let every = all.map(p => p[f.worth])
+      every.sort()
+      let last = if case.stands is Valued {
+        every.last().map(n => if worth.contains(n) { n } else { 0 })
+      } else {
+        // Those who count come after all the others.
+        match worth.last() {
+          Some(n) => Some(n)
+          None => every.last()
+        }
+      }
+      Some((@debug.to_string(gang[case.gang.f.at_end]), @debug.to_string(last)))
+    }
     Checked => Some(("\{fits.length()} right", "\{all.length()} right"))
     Closing =>
       if self.over {
@@ -743,22 +777,30 @@ async fn Tried::do_(self : Tried, what : String, f : async () -> Unit) -> Unit {
 }
 
 ///|
-/// What the last dispatch has left on record of the total: what it was, what it is, and which rules did it.
+/// What the last dispatches have left on record: of each column what it was, what it is, and which rules did it.
+/// The ids are others each time.
 async fn Tried::on_record(self : Tried) -> String {
   let out = []
   let new = []
   for
     r in self.t.under().env.driver.query(
-      "SELECT \"event\", \"was\", \"now\", \"by\" FROM \"_Change_\" WHERE \"entity\" = 'Gang' AND \"column\" IN ('total', 'at_end')",
+      "SELECT \"event\", \"entity\", \"column\", \"what\", \"was\", \"now\", \"hidden\", \"by\" FROM \"_Change_\"",
       [],
     ) {
-    guard r.values is [Text(event), was, now, by] else { fail("four columns") }
+    guard r.values is [Text(event), Text(entity), Text(column), .. rest] else {
+      fail("eight columns")
+    }
     if !self.read.contains(event) {
       new.push(event)
-      out.push("; on record \{@debug.to_string((was, now, by))}")
+      if !column.has_suffix("_id") {
+        out.push(
+          "\n  on record \{entity}.\{column} \{rest.map(v => @debug.to_string(v)).join(", ")}",
+        )
+      }
     }
   }
   new.each(event => self.read[event] = ())
+  out.sort()
   out.join("")
 }
 
@@ -1000,7 +1042,7 @@ fn not_opened(stands : Stands, goes : Goes) -> String? {
       Some(
         "C8 Pays#2: chooses the Digger it goes through by a condition that \{asks}, and shuts the door behind them. Whether one more comes in is asked when that Digger is written, and not \{changes}: choose them by columns Digger is given itself, or say with door=still_open(..) that others may come in",
       )
-    Counted | Summed | Last | First => {
+    Counted | Summed | Last | First | Valued | Ranked => {
       let column = if stands is (Counted | Summed) { "total" } else { "at_end" }
       Some(
         "C8 Gang.\{column}: \{asks}, and is not computed anew \{changes}: it can only go by columns Digger is given itself",
@@ -1015,6 +1057,8 @@ let everywhere : Array[Stands] = [
   Summed,
   Last,
   First,
+  Valued,
+  Ranked,
   Checked,
   Closing,
   Sweeping,
@@ -1067,7 +1111,7 @@ async test "whether the row still counts comes to the same as what it asks, wher
     }
   }
   assert_eq(wrong.map(s => "\n\{s}").join(""), "")
-  assert_eq(opened.length(), 32)
+  assert_eq(opened.length(), 38)
 }
 
 ///|
@@ -1171,8 +1215,31 @@ struct Reckons {
 }
 
 ///|
-/// The decision goes by his slips as they are, and then a rule makes them others by what they were.
-fn Case::reckons(self : Case) -> @m.Interaction[Reckons, Unit, @m.System] {
+/// The condition, of the row a rule is about.
+fn[V] Case::fits_host(
+  self : Case,
+  p : @m.Host[Digger, V],
+) -> @m.Expr[Digger, V, Bool] {
+  let f = self.digger.f
+  if self.through {
+    return self.goes.counts(self.digger, p.id(), () => p[f.chief])
+  }
+  match self.goes {
+    Stored | Smaller | Nested => p[f.slips].less(@m.lit(3))
+    LookedUp => p[f.slips].at_most(p[f.most])
+    OwnTotal => p[f.scars].less(@m.lit(2))
+    AnothersRow => p[f.chief.then(chief.f.slips)].less(@m.lit(3))
+  }
+}
+
+///|
+/// The decision has read his slips, and then rules make them others by whether he counts: one that says what they
+/// are, or two that each add to them.
+fn Case::reckons(
+  self : Case,
+  read : Bool,
+  adds : Bool,
+) -> @m.Interaction[Reckons, Unit, @m.System] {
   let f = self.digger.f
   @m.interaction(
     "Reckons",
@@ -1180,84 +1247,152 @@ fn Case::reckons(self : Case) -> @m.Interaction[Reckons, Unit, @m.System] {
     outcome=@m.done(),
     i => {
       digger: i.arg_id("digger_id", self.digger.name, @m.anyones()),
-      one: i.protects(self.digger, p => [p.slips.col()]),
+      one: i.protects(self.digger, p => {
+        [if read { p.slips.col() } else { p.worth.col() }]
+      }),
     },
     decide=(ctx, args, i) => {
       ignore(ctx.one(i.one, args[i.digger]))
       []
     },
     does=(i, _) => {
-      [
+      let rule = (
+        value : (@m.Host[Digger, Reckons]) -> @m.Expr[Digger, Reckons, Int64],
+      ) => {
         @m.at(self.digger, e => @m.by_id(e[i.digger]), (p, _) => {
-          let counts = if self.through {
-            self.goes.counts(self.digger, p.id(), () => p[f.chief])
-          } else {
-            p[f.slips].less(@m.lit(3))
-          }
-          @m.always(
-            @m.apply(p.set(f.slips, @m.choose(counts, @m.lit(8), @m.lit(2)))),
-          )
-        }),
-      ]
+          @m.always(@m.apply(p.set(f.slips, value(p))))
+        })
+      }
+      if adds {
+        let more = (p : @m.Host[Digger, Reckons]) => {
+          p[f.slips] + @m.choose(self.fits_host(p), @m.lit(1L), @m.lit(4L))
+        }
+        [rule(more), rule(more)]
+      } else {
+        [rule(p => @m.choose(self.fits_host(p), @m.lit(8L), @m.lit(2L)))]
+      }
     },
   )
 }
 
 ///|
-async test "what a decision went by is not made another behind its back, by whether the row counts either" {
+/// What comes of it: the answer, and what is there after it with what is on record.
+async fn Case::reckoned(
+  self : Case,
+  read : Bool,
+  adds : Bool,
+  store : @app.Store,
+) -> String {
+  let ask = self.reckons(read, adds)
+  let f = self.digger.f
+  let modules = [
+    @m.module_(
+      "gangs",
+      [
+        chief.part(),
+        self.gang.part(),
+        self.digger.part(),
+        self.scar.part(),
+        ask.part(),
+      ],
+      wires=w => {
+        match self.goes {
+          LookedUp =>
+            w.compute(f.most, @m.lookup(f.gang.then(self.gang.f.most)))
+          OwnTotal => w.compute(f.scars, @m.count(self.scar, by=self.scar.f.of))
+          _ => ()
+        }
+      },
+    ),
+  ]
+  let found = @app.check_all(modules)
+  guard found is [] else {
+    return "not opened: \{found.map(f => "\{f}").join("; ")}"
+  }
+  let t = @trial.Trial::open(modules, store~, starts_at=start)
+  let gang = t.seed(self.gang, [
+    @trial.holds(self.gang.f.most, 5L),
+    @trial.holds(self.gang.f.over, false),
+  ])
+  let he = t.seed(chief, [@trial.holds(chief.f.slips, 0L)])
+  let tried : Tried = {
+    case: self,
+    t,
+    gang,
+    chiefs: [he],
+    said: [],
+    over: false,
+    round: 0L,
+    read: Map([]),
+  }
+  let id = tried.digger(1L, 0L, 0)
+  let said = code(() => {
+    ignore(
+      t
+      .app()
+      .dispatch(ask, by=t.door().system("the clerk"), [ask.f.digger.to(id)]),
+    )
+  })
+  let slips = t.row(self.digger, id).unwrap()[f.slips]
+  let record = tried.on_record()
+  t.close()
+  "\{no_ids(said)}; he has \{slips}\{record}"
+}
+
+///|
+/// The ids are others each time.
+fn no_ids(said : String) -> String {
+  said
+  .split(" ")
+  .map(w => if w.length() >= 32 { "(id)\{w[32:]}" } else { w.to_owned() })
+  .collect()
+  .join(" ")
+}
+
+///|
+async test "what a rule makes of a column by whether the row counts is told like what it asks, and what a decision went by is not made another behind its back" {
   let wrong = []
   let on = async fn(
     db : String,
     on : async (async (@app.Store) -> Unit) -> Unit,
   ) {
-    for goes in ([Stored, Smaller, Nested] : Array[Goes]) {
-      for through in [false, true] {
-        let case = Case::of(Sweeping, goes, through)
-        let ask = case.reckons()
-        let modules = [
-          @m.module_("gangs", [
-            chief.part(),
-            case.gang.part(),
-            case.digger.part(),
-            ask.part(),
-          ]),
-        ]
-        on(async fn(store) {
-          let t = @trial.Trial::open(modules, store~, starts_at=start)
-          let gang = t.seed(case.gang, [
-            @trial.holds(case.gang.f.most, 5L),
-            @trial.holds(case.gang.f.over, false),
-          ])
-          let he = t.seed(chief, [@trial.holds(chief.f.slips, 0L)])
-          let f = case.digger.f
-          let id = t.seed(case.digger, [
-            @trial.holds(f.gang, gang),
-            @trial.holds(f.chief, he),
-            @trial.holds(f.slips, 0L),
-            @trial.holds(f.worth, 1L),
-            @trial.holds(f.paid, 0L),
-          ])
-          let said = code(() => {
-            ignore(
-              t
-              .app()
-              .dispatch(ask, by=t.door().system("the clerk"), [
-                ask.f.digger.to(id),
-              ]),
-            )
-          })
-          let slips = t.row(case.digger, id).unwrap()[f.slips]
-          t.close()
-          let stopped = said.has_prefix("broken: it went by Digger ") &&
-            said.contains(
-              ".slips, and then Reckons#1 has changed that; nothing that refuses asks for it",
-            )
-          if !stopped || slips != 0 {
-            wrong.push(
-              "\n\{@debug.to_string(goes)} on \{db}, \{if through { "asked" } else { "written out" }}: \{said}, and he has \{slips}",
-            )
+    for goes in by_anything {
+      for read in [true, false] {
+        for adds in [false, true] {
+          let of = async fn(through : Bool) {
+            let mut out = ""
+            on(async fn(store) {
+              out = Case::of(Sweeping, goes, through).reckoned(
+                read, adds, store,
+              )
+            })
+            out
           }
-        })
+          let (mine, its) = (of(true), of(false))
+          // Whether he counts goes by his slips here, and so what they are made does.
+          let by_slips = goes is (Stored | Smaller | Nested | LookedUp)
+          let wants = if adds && by_slips {
+            // Each of the two goes by what the other makes.
+            "broken: "
+          } else if read && adds {
+            // The second is told of: it has written last.
+            "broken: it went by Digger (id).slips, and then Reckons#2 has changed that; nothing that refuses asks for it"
+          } else if read && by_slips {
+            "broken: it went by Digger (id).slips, and then Reckons#1 has changed that; nothing that refuses asks for it"
+          } else if adds {
+            "done; he has 2"
+          } else {
+            "done; he has 8"
+          }
+          let at = "\n\{@debug.to_string(goes)} on \{db}, read \{read}, two that add \{adds}"
+          if mine != its {
+            wrong.push("\{at}: asked: \{mine} | written out: \{its}")
+          }
+          if !mine.has_prefix(wants) ||
+            (wants.has_prefix("broken") && !mine.contains("; he has 0")) {
+            wrong.push("\{at}: \{mine} | and not \{wants}")
+          }
+        }
       }
     }
   }
@@ -1452,13 +1587,7 @@ async test "what a decision went by is watched alike, be it a total of those who
     })
     let rows = t.rows(case.digger).map(p => p[case.digger.f.slips])
     t.close()
-    // The ids are others each time.
-    let said = said
-      .split(" ")
-      .map(w => if w.length() >= 32 { "(id)\{w[32:]}" } else { w.to_owned() })
-      .collect()
-      .join(" ")
-    "\{said}; \{@debug.to_string(rows)}"
+    "\{no_ids(said)}; \{@debug.to_string(rows)}"
   }
   // Whether it goes through, of a slip more, of nine of them, and of one more who counts; first where nothing asks
   // again, and then where there may be at most 100 of them, so that their total is asked for when all is done.
