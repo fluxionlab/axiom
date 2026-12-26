@@ -12,6 +12,8 @@ priv struct Numbers {
   drawn : Array[Int64]
   /// The rows each was given to.
   given : Map[Int64, Array[@plan.RowKey]]
+  /// So many from the start on have a row among these, which only become more.
+  mut gone : (Map[@plan.RowKey, Made], Int32)?
   /// The group belongs to a row this dispatch has made: nobody else counts in it, and no count is there yet.
   new : Bool
 }
@@ -29,6 +31,20 @@ fn Work::has_number(self : Work, of : Numbers, number : Int64) -> Bool {
 }
 
 ///|
+/// The first of those drawn that no row has.
+fn Work::first_free(self : Work, of : Numbers) -> Int64? {
+  let mut gone = match of.gone {
+    Some((made, gone)) if physical_equal(made, self.made) => gone
+    _ => 0
+  }
+  while of.drawn.get(gone) is Some(number) && self.has_number(of, number) {
+    gone += 1
+  }
+  of.gone = Some((self.made, gone))
+  of.drawn.get(gone)
+}
+
+///|
 fn Work::numbers_of(
   self : Work,
   entity : String,
@@ -43,6 +59,7 @@ fn Work::numbers_of(
       group,
       drawn: [],
       given: Map([]),
+      gone: None,
       new: self.leads_to_new(entity, group),
     },
   )
@@ -65,7 +82,7 @@ async fn Work::number(
     Worked(Null, true),
   )
   let mine = self.numbers_of(entity, column, group)
-  let free = () => mine.drawn.iter().find_first(n => !self.has_number(mine, n))
+  let free = () => self.first_free(mine)
   let number = match free() {
     Some(number) => number
     None => {
