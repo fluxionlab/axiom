@@ -1092,9 +1092,11 @@ pub(all) struct WhoPlan {
   only : Array[OnlyPlan]
   waiver : WaiverPlan?
 }
+pub fn WhoPlan::asked(Self) -> Array[TermPlan]
 pub fn WhoPlan::asks_own(Self, String) -> Bool
 pub fn WhoPlan::codes(Self) -> Array[String]
 pub fn WhoPlan::counted_by(Self) -> Array[TermPlan]
+pub fn WhoPlan::counted_by_layer(Self) -> Array[(Self, Array[TermPlan])]
 pub fn WhoPlan::counts(Self, Array[(String, String)]) -> Bool?
 pub fn WhoPlan::layers(Self) -> Array[Self]
 pub fn WhoPlan::needed(Self) -> Array[Self]

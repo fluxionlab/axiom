@@ -103,16 +103,6 @@ fn gone(who : @plan.WhoPlan) -> @plan.RefusalPlan {
 }
 
 ///|
-/// What is asked of this layer, those let through all the same left aside.
-fn asked(who : @plan.WhoPlan) -> Array[@plan.TermPlan] {
-  let waived = who.waiver.map_or([], w => w.codes)
-  [
-    ..who.live.filter(t => !waived.contains(t.or_refuse.code)),
-    ..who.only.map(o => o.term),
-  ]
-}
-
-///|
 /// The answers of `Print::what_holds`, in the same order.
 fn codes(who : @plan.WhoPlan) -> Array[@plan.RefusalPlan] {
   let out = [gone(who)]
@@ -120,7 +110,7 @@ fn codes(who : @plan.WhoPlan) -> Array[@plan.RefusalPlan] {
     out.push(gone(who))
     out.append(codes(l.as_))
   }
-  out.append(asked(who).map(t => t.or_refuse))
+  out.append(who.asked().map(t => t.or_refuse))
   out
 }
 
@@ -141,7 +131,7 @@ fn Print::what_holds(
     out.append(self.what_holds(s, l.as_, layer - 1))
   }
   let me : Caller = At({ at: "m\{layer}", entity: self.by.layers[layer].of, })
-  for t in asked(who) {
+  for t in who.asked() {
     out.push(self.show({ ..s, me, }, t.cond))
   }
   out
@@ -294,8 +284,7 @@ fn Print::somebody(
 }
 
 ///|
-/// What is asked of the caller of this kind who has this row, and of the layers below. Nothing is
-/// let through here: that is for the one who calls.
+/// What is asked of the caller of this kind who has this row, and of the layers below.
 fn Print::counts(
   self : Print,
   s : Scope,
@@ -303,18 +292,21 @@ fn Print::counts(
   host : Host,
 ) -> Array[String] raise @run.Stop {
   let out = []
-  for t in who.terms() {
-    out.push(self.show({ ..s, me: At(host), }, t.cond))
-  }
-  if who.layer is Some(l) && l.as_.of is Some(below) {
-    let hop : @plan.Hop = {
-      via: l.through.column,
-      to: below.name,
-      maybe: false,
-      now: false,
+  let mut host = host
+  for layer in who.counted_by_layer() {
+    let (who, terms) = layer
+    for t in terms {
+      out.push(self.show({ ..s, me: At(host), }, t.cond))
     }
-    let (next, _) = self.walk(s, host, [hop], false)
-    out.append(self.counts(s, l.as_, next))
+    if who.layer is Some(l) && l.as_.of is Some(below) {
+      let hop : @plan.Hop = {
+        via: l.through.column,
+        to: below.name,
+        maybe: false,
+        now: false,
+      }
+      host = self.walk(s, host, [hop], false).0
+    }
   }
   out
 }

@@ -92,24 +92,44 @@ pub fn WhoPlan::needed(self : WhoPlan) -> Array[WhoPlan] {
 }
 
 ///|
-/// All that is asked of him here, of this layer alone.
+/// All that is ever asked of him here, of this layer alone, whatever is let through: for who looks for what
+/// is written there, or takes locks, where one too many does no harm.
 pub fn WhoPlan::terms(self : WhoPlan) -> Array[TermPlan] {
   [..self.live, ..self.only.map(o => o.term)]
 }
 
 ///|
-/// All that has to hold for him to count when somebody else is asked about him. What the layer below
-/// is declared to let through does not count against him, as it does not when he comes himself.
+/// What is asked of him here when he comes himself, of this layer alone: what is let through is left out.
+pub fn WhoPlan::asked(self : WhoPlan) -> Array[TermPlan] {
+  let waived = self.waiver.map_or([], w => w.codes)
+  [
+    ..self.live.filter(t => !waived.contains(t.or_refuse.code)),
+    ..self.only.map(o => o.term),
+  ]
+}
+
+///|
+/// What has to hold for him to count when somebody else is asked about him: each layer from the top, and
+/// what is asked of it. Whoever tells whether somebody counts, a rule, a read or a check, goes by this and
+/// by nothing of his own.
+///
+/// What a layer below is declared to let through does not count against him, as it does not when he comes
+/// himself. On the top layer that is said of the one place he comes to, and says nothing of whether he
+/// still counts.
+pub fn WhoPlan::counted_by_layer(
+  self : WhoPlan,
+) -> Array[(WhoPlan, Array[TermPlan])] {
+  self
+  .layers()
+  .mapi((i, layer) => {
+    (layer, if i == 0 { layer.terms() } else { layer.asked() })
+  })
+}
+
+///|
+/// The same, all layers together.
 pub fn WhoPlan::counted_by(self : WhoPlan) -> Array[TermPlan] {
-  let out = self.terms()
-  let mut at = self
-  while at.layer is Some(l) {
-    at = l.as_
-    let waived = at.waiver.map_or([], w => w.codes)
-    out.append(at.live.filter(t => !waived.contains(t.or_refuse.code)))
-    out.append(at.only.map(o => o.term))
-  }
-  out
+  self.counted_by_layer().map(l => l.1).flatten()
 }
 
 ///|
