@@ -52,7 +52,7 @@ fix-commit: <commit sha> | none
 
 | 值 | 根因机制 |
 |---|---|
-| `compile-validation` | `Schema::compile` 漏拒或误拒非法 / 合法的声明 |
+| `compile-validation` | `Schema::compile`（新引擎是打开应用时的检查）漏拒或误拒非法 / 合法的声明 |
 | `plan-inference` | `CompiledSchemaPlan` 推导错误：活跃度、事件路由、隔离级、索引合成 |
 | `sql-pushdown` | SQL 编译或下推错误：谓词、三值 `NULL`、连接、分页、窗口、标识符转义 |
 | `ddl-generation` | 表列映射、DDL、索引、约束生成错误 |
@@ -83,6 +83,20 @@ fix-commit: <commit sha> | none
 | `migration` | `src/migration` |
 | `facade` | `src/` 根包 |
 | `scripts` | `scripts/`（门禁与测试基础设施） |
+
+以上除 `driver`、`scripts` 外都是旧内核的包。新引擎的包：
+
+| 值 | 路径 |
+|---|---|
+| `model` | `src/model` |
+| `app` | `src/app` |
+| `plan` | `src/internal/plan` |
+| `check` | `src/internal/check` |
+| `given` | `src/internal/given` |
+| `engine` | `src/internal/engine` |
+| `read` | `src/internal/read` |
+| `land` | `src/internal/land` |
+| `outside` | `src/internal/outside` |
 
 ### `lanes`
 
