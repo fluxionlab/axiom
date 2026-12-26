@@ -125,8 +125,11 @@ fn Work::unsure_for(
   {
     entity: step.entity,
     changes: self.firm_for(node, step).changes,
-    host: host.map_or(Map([]), at => self.turning_of(node, step, at)),
-    event: other_than(self.turning_of(node, step, stand.event), stand.event),
+    host: host.map_or(Map([]), at => self.turning_of(node, step, stand, at)),
+    event: other_than(
+      self.turning_of(node, step, stand, stand.event),
+      stand.event,
+    ),
   }
 }
 

@@ -865,3 +865,53 @@ async test "of whom it is asked whether he counts hangs on what one before chang
     i => [most_is(i, 5L, None), taken(i, None)],
   )
 }
+
+///|
+async test "the rows of a set of which nothing says who is first go by what was" {
+  let f = stool.f
+  // The first is in the total and moves it; the second only asks for it. Each goes by the total from
+  // before, whichever is done first.
+  asked(
+    "each is given its place and is told the total",
+    "1 1 3 h, 2 2 3 p | 0 0",
+    [(1L, 3L, 0L, H), (2L, 1L, 1L, P)],
+    i => {
+      [
+        @m.each(
+          stool,
+          within=f.hall,
+          of=e => e[i.hall],
+          where_=(_, _) => @m.lit(true),
+          any_order="each goes by what was there",
+          (x, _) => {
+            @m.always(
+              @m.apply(x.set(f.n, x[f.k]), more=[
+                x.set(f.m, x[f.hall.then(hall.f.sum)]),
+              ]),
+            )
+          },
+        ),
+      ]
+    },
+    counted=[H],
+  )
+  // Both are in the total: then it has to be said.
+  asked(
+    "both move the total and ask for it",
+    "needs an order",
+    [(1L, 3L, 0L, H), (2L, 1L, 1L, H)],
+    i => {
+      [
+        @m.each(
+          stool,
+          within=f.hall,
+          of=e => e[i.hall],
+          where_=(_, _) => @m.lit(true),
+          any_order="for this example",
+          (x, _) => @m.always(@m.apply(x.set(f.n, x[f.hall.then(hall.f.sum)]))),
+        ),
+      ]
+    },
+    counted=[H],
+  )
+}

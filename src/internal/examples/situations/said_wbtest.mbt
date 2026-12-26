@@ -16,8 +16,9 @@ async fn said(
   expect : String,
   by~ : Array[Int64] = [1L],
   few~ : Bool = false,
+  most~ : Int64 = 0L,
 ) -> Unit {
-  let hand = all_orders(ones, by, stools, 0L, few)
+  let hand = all_orders(ones, by, stools, most, few)
   if expect == "needs an order" {
     guard hand.length() > 1 else {
       fail("\{name}: by hand it comes to \{@debug.to_string(hand)}")
@@ -30,7 +31,7 @@ async fn said(
     }
   }
   on_both(name, expect, store => {
-    engine_does(store, ones, true, by, stools, 0L, few).0
+    engine_does(store, ones, true, by, stools, most, few).0
   })
 }
 
@@ -274,5 +275,136 @@ async test "one rule twice for one row needs no order, though it goes by a total
     ],
     [(1L, 1L, 0L, "p"), (3L, 2L, 0L, "p")],
     "needs an order",
+  )
+}
+
+///|
+/// One rule, two causes: the first run changes a column of the row, so the second takes the other arm,
+/// and only that one moves a total or gives the row a state. The row with the total is held before
+/// anything is done all the same. The checks at random have found these four.
+async test "the second run of a rule takes another arm because of the first" {
+  let rule = (how : How, cond : C, yes : Act, other : Act?, place : Int32?) => {
+    ({ how, cond, yes, other, place, } : R)
+  }
+  said(
+    "the number of the second run is in the total",
+    [
+      rule(
+        ByK(3L, true),
+        MLess(3L),
+        act(None, Some(PlusBy), 0),
+        Some(act(Some(Plus(1L)), None, 0)),
+        Some(0),
+      ),
+    ],
+    [(1L, 2L, 1L, "p"), (3L, 3L, 1L, "p"), (5L, 0L, 1L, "p")],
+    "1 2 1 p, 3 4 3 p, 5 0 1 p | 1",
+    by=[2L, 2L],
+    few=true,
+    most=1L,
+  )
+  said(
+    "the first run moves the total, and the second does not",
+    [
+      rule(
+        ByK(1L, false),
+        MLess(2L),
+        act(Some(Plus(1L)), None, 0),
+        Some(act(None, Some(By), 0)),
+        Some(0),
+      ),
+    ],
+    [(1L, 0L, 2L, "h"), (3L, 0L, 0L, "p")],
+    "1 1 1 h, 3 0 0 p | 5",
+    by=[1L, 2L],
+    most=5L,
+  )
+  said(
+    "the second run gives it the total and drops it",
+    [
+      rule(
+        ByK(3L, true),
+        MLess(3L),
+        act(None, Some(PlusBy), 0),
+        Some(act(Some(TheSum), Some(Plus(1L)), 2)),
+        Some(0),
+      ),
+    ],
+    [(1L, 3L, 2L, "p"), (3L, 2L, 2L, "h"), (5L, 1L, 1L, "h")],
+    "1 3 2 p, 3 3 7 d, 5 1 1 h | 103",
+    by=[4L, 2L],
+    few=true,
+    most=3L,
+  )
+  said(
+    "the second run takes it, and nothing is said of who is first",
+    [
+      rule(
+        OrMake(1L),
+        MLess(1L),
+        act(None, Some(Lit(1L)), 0),
+        Some(act(Some(Lit(0L)), Some(TheSum), 1)),
+        None,
+      ),
+      rule(ByK(3L, false), Counts(1L), act(None, None, 2), None, Some(1)),
+      rule(
+        ByK(6L, false),
+        Sum(3L),
+        act(Some(Plus(1L)), None, 2),
+        Some(act(Some(Lit(2L)), Some(By), 2)),
+        Some(0),
+      ),
+    ],
+    [(1L, 2L, 0L, "p")],
+    "1 0 2 h | 10001",
+    by=[2L, 3L],
+    most=1L,
+  )
+}
+
+///|
+/// Two bring a stool to the same, but one of them does something else to it as long as it is not there:
+/// that is done only where this one is first.
+async test "doing the same is no reason to say nothing where one may do something else before" {
+  let rule = (how : How, cond : C, yes : Act, other : Act?, place : Int32?) => {
+    ({ how, cond, yes, other, place, } : R)
+  }
+  let drop = act(None, None, 2)
+  let more = act(Some(Plus(1L)), None, 0)
+  for one in [(None, None), (Some(0), Some(1)), (Some(1), Some(0))] {
+    let (a, b) = one
+    said(
+      "a new one gets one more while it is free, and is dropped, \{@debug.to_string(one)}",
+      [
+        rule(OrMake(6L), IsP, more, Some(drop), a),
+        rule(OrMake(6L), MLess(1L), drop, None, b),
+      ],
+      [(1L, 2L, 2L, "p")],
+      match a {
+        None => "needs an order"
+        Some(0) => "1 2 2 p, 6 1 0 d | 100"
+        _ => "1 2 2 p, 6 0 0 d | 100"
+      },
+    )
+  }
+  said(
+    "the same of one there is, that another may take before the two",
+    [
+      rule(ByK(1L, false), MLess(0L), act(None, None, 1), None, Some(0)),
+      rule(ByK(1L, false), IsP, more, Some(drop), Some(1)),
+      rule(ByK(1L, false), All, drop, None, Some(1)),
+    ],
+    [(1L, 2L, 0L, "p")],
+    "needs an order",
+  )
+  // Where it may do nothing else before, there is nothing to say.
+  said(
+    "both drop it, each while it is free",
+    [
+      rule(ByK(1L, false), IsP, drop, None, None),
+      rule(ByK(1L, false), All, drop, None, None),
+    ],
+    [(1L, 2L, 0L, "p")],
+    "1 2 0 d | 100",
   )
 }

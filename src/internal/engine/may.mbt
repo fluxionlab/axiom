@@ -48,6 +48,8 @@ priv struct May {
   any_does : Array[Place]
   /// Of a set, what each of its rows may ask for and do.
   each : Array[May]
+  /// What may become of each row it is about: an arm that may be the one that is taken.
+  takes : Array[(@plan.RowKey, @plan.ThenPlan)]
   /// The rows it may make.
   came : Array[Coming]
   /// It could not be looked through: it has to stop by itself when its turn comes.
@@ -65,6 +67,7 @@ fn May::new() -> May {
     any_asks: [],
     any_does: [],
     each: [],
+    takes: [],
     came: [],
     lost: false,
     about: "",
@@ -153,7 +156,29 @@ fn May::with_(self : May, other : May) -> Unit {
       self.does_(at, one)
     }
   }
+  self.takes.append(other.takes)
   self.came.append(other.came)
+}
+
+///|
+/// Whether this is all it may do to the row, if it does anything. What is done only as long as the row
+/// has not been brought there hangs on who is first.
+fn May::only(
+  self : May,
+  row : @plan.RowKey,
+  arm : Array[@plan.EffectPlan],
+) -> Bool {
+  self.takes
+  .iter()
+  .all(one => {
+    let (host, then) = one
+    !Place::There(host).like(There(row)) ||
+    (match then {
+      Skip(_) => true
+      Apply(effects) => same_way(effects, arm)
+      Refuse(_) => false
+    })
+  })
 }
 
 ///|
@@ -1070,6 +1095,7 @@ fn Guess::arms(self : Guess, out : May, host : Known) -> Unit raise @eval.Short 
     if holds == Some(false) {
       continue
     }
+    out.takes.push((host.row, arm.then))
     self.effects(out, arm.then, Some(host), ".\{host.row.id}.\{i}")
     if holds == Some(true) {
       break
@@ -1612,6 +1638,8 @@ fn Work::between(
     let yes = same_arm(p.arm, q.arm) &&
       self.says_the_same(a, b, p.arm) &&
       self.says_the_same(a, b, q.arm) &&
+      x.only(row, p.arm) &&
+      y.only(row, q.arm) &&
       self.rests(a.step, q.arm) &&
       self.rests(b.step, p.arm)
     if yes {

@@ -1,0 +1,385 @@
+// Random rules about the books on two shelves. The other checks are about what rules do to each other;
+// this one is about every way of finding a row, of picking those of a set and of taking a value, where
+// what tells which it is, or how much, may be changed by a rule before it.
+
+///|
+/// One seed: the rules, and what there is before.
+#derive(Debug)
+priv struct Case {
+  ones : Array[OnShelf]
+  /// On which shelf, the number, n, m, the state, and the book it leads to. The first two are named.
+  books : Array[(Int32, Int64, Int64, Int64, String, Int32?)]
+  most : Array[Int64]
+  by : Int64
+  edit : Int64?
+  few : Bool
+}
+
+///|
+fn Dice::q(self : Dice) -> Q {
+  let small = (n : Int32) => self.roll(n).to_int64()
+  match self.roll(5) {
+    0 | 1 => MostIs(1L + small(5))
+    2 | 3 => OneHas(1L + small(4))
+    _ => ByIs(1L + small(4))
+  }
+}
+
+///|
+fn Dice::which(self : Dice) -> WhichBook {
+  match self.roll(5) {
+    0 => One
+    1 => Two
+    _ => Either(self.q())
+  }
+}
+
+///|
+fn Dice::at_shelf(self : Dice) -> AtShelf {
+  if self.roll(3) == 0 {
+    Here
+  } else {
+    Of(self.which())
+  }
+}
+
+///|
+fn Dice::val(self : Dice) -> Val {
+  let small = (n : Int32) => self.roll(n).to_int64()
+  match self.roll(13) {
+    0 => ByIt
+    1 => KOf
+    2 => OtherOne
+    3 => MostOf
+    4 => SumOf
+    5 => LastOf
+    6 => LimOf
+    7 => Add_(1L + small(2))
+    8 => NOfOne
+    9 => MostOfHere
+    10 => If_(self.q())
+    _ => Is_(small(4))
+  }
+}
+
+///|
+fn Dice::asks(self : Dice) -> Asks_ {
+  let small = (n : Int32) => self.roll(n).to_int64()
+  match self.roll(20) {
+    0 | 1 => NIs(1L + small(4))
+    2 => MIs(1L + small(3))
+    3 => Free
+    4 => KUnder
+    5 => KUnderLim
+    6 | 7 => Told(self.q())
+    8 => SumIs(1L + small(10))
+    9 => HeldIs(small(3))
+    10 => LastIs(1L + small(4))
+    11 | 12 => Open_(self.at_shelf(), 1L + small(3))
+    13 => Small
+    14 => Roomy
+    _ => Any_
+  }
+}
+
+///|
+fn Dice::num(self : Dice) -> Num {
+  match self.roll(6) {
+    0 => AsMost
+    1 => AsOne
+    _ => Nr([1L, 2L, 3L, 7L][self.roll(4)])
+  }
+}
+
+///|
+/// `said`: 0 each has a place of its own, 1 some have one, 2 none has.
+fn Dice::rule(self : Dice, nth : Int32, said : Int32) -> OnShelf {
+  let finds = match self.roll(14) {
+    0 | 1 => The(self.which())
+    2 => Next(self.which(), self.roll(3) == 0)
+    3 | 4 => With(self.at_shelf(), self.num(), self.roll(3) == 0)
+    5 => Sure(self.at_shelf(), self.num(), self.val())
+    6 | 7 | 8 => Shelf_(self.at_shelf(), self.val())
+    _ => {
+      let order = match self.roll(6) {
+        0 => AnyOrder
+        1 | 2 => ByN(self.roll(2) == 0)
+        _ => ByNumber(self.roll(2) == 0)
+      }
+      let take = if !(order is AnyOrder) && self.roll(4) == 0 {
+        Some(1 + self.roll(2))
+      } else {
+        None
+      }
+      All_(self.at_shelf(), order, take, self.roll(5) == 0)
+    }
+  }
+  let move_ = match self.roll(6) {
+    0 | 1 => 1
+    2 => 2
+    _ => 0
+  }
+  let n = if self.roll(3) != 0 { Some(self.val()) } else { None }
+  let m = if self.roll(3) == 0 { Some(self.val()) } else { None }
+  let edit = self.roll(6) == 0
+  let deed : Deed_ = if move_ == 0 && n is None && m is None && !edit {
+    { n: Some(Add_(1L)), m: None, edit: false, move_: 0, }
+  } else {
+    { n, m, edit, move_, }
+  }
+  // A set would make one for each of its rows, all with the same number.
+  let new_ : New_book? = if self.roll(4) == 0 &&
+    !(finds is (All_(_, _, _, _) | Shelf_(_, _))) {
+    Some({
+      on: if self.roll(3) == 0 {
+        None
+      } else {
+        Some(self.at_shelf())
+      },
+      n: if self.roll(2) == 0 {
+        None
+      } else {
+        Some(self.val())
+      },
+      next: self.roll(3) == 0,
+    })
+  } else {
+    None
+  }
+  let place = match said {
+    0 => Some(nth)
+    1 => if self.roll(3) != 0 { Some(self.roll(2)) } else { None }
+    _ => None
+  }
+  { finds, asks: self.asks(), deed, new_, place, }
+}
+
+///|
+fn Dice::case(self : Dice, said : Int32) -> Case {
+  let small = (n : Int32) => self.roll(n).to_int64()
+  let ones = Array::makei(1 + self.roll(3), i => self.rule(i, said))
+  // What is chosen by is changed first, often enough.
+  if ones.length() >= 2 && self.roll(3) == 0 {
+    let first = ones[0]
+    ones[0] = if self.roll(2) == 0 {
+      { ..first, finds: Shelf_(Here, Is_(small(6))), }
+    } else {
+      {
+        ..first,
+        finds: The(One),
+        asks: Any_,
+        deed: { ..first.deed, n: Some(Is_(small(5))), },
+      }
+    }
+  }
+  let count = 2 + self.roll(3)
+  let books = Array::makei(count, i => {
+    let nr = match i {
+      0 => 1 + self.roll(4) / 3
+      1 => 1 + self.roll(4).min(1)
+      _ => 1 + self.roll(2)
+    }
+    let next = if self.roll(2) == 0 { Some(self.roll(count)) } else { None }
+    (
+      nr,
+      1L + i.to_int64(),
+      small(5),
+      small(3),
+      ["p", "p", "p", "h"][self.roll(4)],
+      next,
+    )
+  })
+  {
+    ones,
+    books,
+    most: [small(6), small(6)],
+    by: 1L + small(4),
+    edit: if self.roll(2) == 0 {
+      Some(small(4))
+    } else {
+      None
+    },
+    few: self.roll(2) == 0,
+  }
+}
+
+///|
+/// Every order that is not said against, and what comes of each.
+fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
+  let out : Map[String, Unit] = Map([])
+  for turned in [false, true] {
+    let ends = every_order(
+      self.ones.length(),
+      (a, b) => {
+        self.ones[a].place is Some(p) && self.ones[b].place is Some(q) && p < q
+      },
+      line => {
+        let w : Shelves = {
+          books: self.books.map(b => {
+            nr: b.0,
+            k: b.1,
+            next: b.5,
+            n: b.2,
+            m: b.3,
+            st: b.4,
+            was: b.4,
+            here: "",
+          }),
+          most: self.most.copy(),
+          by: self.by,
+          edit: self.edit,
+          few: self.few,
+        }
+        try {
+          for i in line {
+            w.does(self.ones[i], i, set, turned)
+          }
+          w.ends()
+        } catch {
+          No_ => "refused"
+        }
+      },
+    )
+    for end in ends {
+      out[end] = ()
+    }
+  }
+  out.keys().collect()
+}
+
+///|
+async fn Case::by_engine(
+  self : Case,
+  store : @app.Store,
+  set : Bool,
+) -> (String, Bool) {
+  let f = book.f
+  let trial = @trial.Trial::open(
+    [shelves_module(self.ones, set~, few=self.few)],
+    store~,
+    starts_at=start,
+  )
+  let shelves = []
+  for i, most in self.most {
+    shelves.push(
+      trial.seed(shelf, [
+        @trial.holds(shelf.f.nr, i.to_int64() + 1L),
+        @trial.holds(shelf.f.most, most),
+      ]),
+    )
+  }
+  let ids : Array[@m.Id[Book]] = []
+  // One leads only to those that are there before it.
+  for b in self.books {
+    ids.push(
+      trial.seed(book, [
+        @trial.holds(f.shelf, shelves[b.0 - 1]),
+        @trial.holds(f.next, b.5.bind(at => ids.get(at))),
+        @trial.holds(f.k, b.1),
+        @trial.holds(f.n, b.2),
+        @trial.holds(f.m, b.3),
+        @trial.holds(f.st, St::of(b.4)),
+      ]),
+    )
+  }
+  let got = outcome(
+    () => {
+      ignore(
+        trial
+        .app()
+        .dispatch(tidy, by=trial.door().system("c"), [
+          tidy.f.here.to(shelves[0]),
+          tidy.f.one.to(ids[0]),
+          tidy.f.two.to(ids[1]),
+          tidy.f.by.to(self.by),
+          tidy.f.edit.to(
+            match self.edit {
+              Some(n) => To(n)
+              None => Keep
+            },
+          ),
+        ]),
+      )
+    },
+    async fn() {
+      let books = found(
+        trial,
+        "SELECT s.\"nr\", b.\"k\", b.\"n\", b.\"m\", b.\"st\" FROM \{@names.table("Book")} b JOIN \{@names.table("Shelf")} s ON s.\"id\" = b.\"shelf_id\" ORDER BY 1, 2",
+      )
+      "\{books} | \{found(trial, "SELECT \"most\" FROM \{@names.table("Shelf")} ORDER BY \"nr\"")}"
+    },
+  )
+  let old = trial.layer_notes().any(n => n.contains("goes by what was"))
+  let late = if self.looks_for_what_changes() { "" } else { held_late(trial) }
+  trial.close()
+  ("\{got}\{late}", old)
+}
+
+///|
+/// Whether a row is looked for by a number that another may change first: which one it is cannot be
+/// told before that, and it is held when it is found.
+fn Case::looks_for_what_changes(self : Case) -> Bool {
+  self.ones.any(one => {
+    one.finds is (With(_, AsMost | AsOne, _) | Sure(_, AsMost | AsOne, _))
+  })
+}
+
+///|
+fn OnShelf::chooses(self : OnShelf) -> (Bool, Bool, Bool) {
+  let host = match self.finds {
+    The(Either(_)) | Next(Either(_), _) | Shelf_(Of(Either(_)), _) => true
+    With(Of(Either(_)), _, _) | Sure(Of(Either(_)), _, _) => true
+    _ => false
+  }
+  let anchor = self.finds is All_(Of(Either(_)), _, _, _)
+  let made = self.new_ is Some({ on: Some(Of(Either(_))), .. })
+  (host, anchor, made)
+}
+
+///|
+async test "whichever way a row, a set or a value is found, it is by what those before have done" {
+  let tries = Tries::new("shelves")
+  let only_said = @env.get_env_var("AXIOM_RANDOM_SAID") is Some(_)
+  for seed in tries.first..<(tries.first + tries.many) {
+    let dice = Dice::new(seed, 71UL)
+    let said = if only_said || dice.roll(2) == 0 { 0 } else { 1 + dice.roll(2) }
+    let case = dice.case(said)
+    // One leads only to those that are there before it.
+    for i, b in case.books {
+      if b.5 is Some(at) && at >= i {
+        case.books[i] = (b.0, b.1, b.2, b.3, b.4, None)
+      }
+    }
+    let any = case.ones.any(one => one.finds is All_(_, AnyOrder, _, _))
+    for set in [false, true] {
+      let got = tries.on(store => case.by_engine(store, set))
+      let show = "\{seed} \{if set { "by the set" } else { "by the arm" }} \{@debug.to_string(case)}"
+      let end = tries.compare(
+        got,
+        case.by_hand(set),
+        said=said == 0,
+        may_ask=any,
+        show,
+      )
+      if said == 0 && set {
+        for one in case.ones {
+          let (host, anchor, made) = one.chooses()
+          if host {
+            tries.note("one row or the other, \{end}")
+          }
+          if anchor {
+            tries.note("one set or the other, \{end}")
+          }
+          if made {
+            tries.note("made in one or the other, \{end}")
+          }
+        }
+      }
+    }
+  }
+  tries.ends([
+    "all said: done", "all said: refused", "free: done", "free: needs an order",
+    "one row or the other, all said: done", "one set or the other, all said: done",
+    "made in one or the other, all said: done",
+  ])
+}

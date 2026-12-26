@@ -41,7 +41,7 @@ fn Work::hosts(
   }
   // Whether there is one that has this key now.
   let by_key = (key : Int32, of : @plan.Cells) => {
-    let others = self.others_with_key(node, step, entity, key, of)
+    let others = self.others_with_key(node, step, stand, key, of)
     let now = self.store.with_key(entity, key, of)
     if now is [id, ..] {
       found.push(row(id))
@@ -92,7 +92,7 @@ fn Work::hosts(
     Each(each) => {
       let firm = self.firm_for(node, step).where_
       let fits = (host : Hosted) => {
-        let turning = self.turning_of(node, step, host.row)
+        let turning = self.turning_of(node, step, stand, host.row)
         firm
         .iter()
         .all(p => {
@@ -143,15 +143,16 @@ fn Work::others_with_key(
   self : Work,
   node : Int32,
   step : @plan.StepPlan,
-  entity : String,
+  stand : Stand,
   key : Int32,
   of : @plan.Cells,
 ) -> Array[Hosted] raise @eval.Short {
+  let entity = step.entity
   let plan = self.store.key_plan(entity, key)
   let out = []
   for row, _ in self.turning {
     guard row.entity == entity else { continue }
-    let turning = self.turning_of(node, step, Row(row))
+    let turning = self.turning_of(node, step, stand, Row(row))
     let turned = (column : String) => turning.contains(column)
     guard plan.columns.iter().any(turned) ||
       (plan.while_ is Some((state, _)) && turned(state)) else {
@@ -169,7 +170,7 @@ fn Work::others_with_key(
       continue
     }
     let row = At::Given(entity, "", one.cells)
-    let turning = self.turning_of(node, step, row)
+    let turning = self.turning_of(node, step, stand, row)
     if plan.columns
       .iter()
       .all(c => may_be(one.cells, turning, c, of.get(c).unwrap_or(Null))) {
@@ -217,17 +218,21 @@ fn Work::found_by(
 }
 
 ///|
-/// What is foretold to be written into this row before the turn of the rule comes, by other rules than
-/// this one.
+/// What is foretold to be written into this row before the turn of the rule comes: by other rules, and
+/// by this one for another cause. For one cause it comes to a row once.
 fn Work::turning_of(
   self : Work,
   node : Int32,
   step : @plan.StepPlan,
+  stand : Stand,
   row : At,
 ) -> Turning {
   self.turning_by(row, t => {
-    !(t.step.name == step.name && t.layer == self.root.layer_of(node)) &&
-    self.found_by((t.step, t.layer), node, step)
+    if t.step.name == step.name && t.layer == self.root.layer_of(node) {
+      !(t.cause is Some(cause) && cause.same_row(stand.event))
+    } else {
+      self.found_by((t.step, t.layer), node, step)
+    }
   })
 }
 
@@ -477,7 +482,8 @@ fn Work::foretell_effects(
     }
   }
   if eyes.host is Some(host) && self.step_of(from) is Some(step) {
-    self.foretell_writes(host, step, self.root.layer_of(from.node), patch, lost)
+    let layer = self.root.layer_of(from.node)
+    self.foretell_writes(host, step, layer, eyes.event, patch, lost)
   }
   guard eyes.host is Some(Row(key)) && self.store.get(key) is Some(row) else {
     return
@@ -555,6 +561,7 @@ fn Work::foretell_writes(
   row : At,
   step : @plan.StepPlan,
   layer : Int32,
+  cause : At?,
   patch : @plan.Cells,
   lost : Array[String],
 ) -> Unit {
@@ -573,11 +580,22 @@ fn Work::foretell_writes(
   }
   let write = (column : String, value : @plan.Value?) => {
     let all = turning.get_or_init(column, () => [])
-    if !all
+    match
+      all
       .iter()
-      .any(t => t.value == value && t.layer == layer && t.step.name == step.name) {
-      all.push({ value, step, layer, })
-      self.told += 1
+      .find_first(t => {
+        t.value == value && t.layer == layer && t.step.name == step.name
+      }) {
+      Some(t) =>
+        if t.cause is Some(before) &&
+          !(cause is Some(cause) && cause.same_row(before)) {
+          t.cause = None
+          self.told += 1
+        }
+      None => {
+        all.push({ value, step, layer, cause, })
+        self.told += 1
+      }
     }
   }
   for column, value in patch {

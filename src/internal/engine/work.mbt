@@ -79,6 +79,8 @@ priv struct Turned {
   value : @plan.Value?
   step : @plan.StepPlan
   layer : Int32
+  /// The row that caused it. None where several have.
+  mut cause : At?
 }
 
 ///|

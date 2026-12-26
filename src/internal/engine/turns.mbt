@@ -37,6 +37,9 @@ async fn Work::foresee(
   // What one may change tells what is known of the rows of another, and the less is known, the more
   // there is that it may change: so it is gone through until there is nothing more.
   let mut last : (Int32, Int32, Int32, Int32, Int32) = (-1, -1, -1, -1, -1)
+  // What those about the same row may write, for each. It is kept once it has been told: whether they
+  // are about the same row may hang on that itself, and what is not known does not come to be known.
+  let kept : Array[Map[(String, String), Unit]] = Array::makei(n, _ => Map([]))
   for pass = 0; pass < most_passes; pass = pass + 1 {
     // Who may write which column.
     let writers : Map[(String, String), Array[Int32]] = Map([])
@@ -51,8 +54,8 @@ async fn Work::foresee(
       }
     }
     let next : Array[May] = Array::makei(n, _ => May::new())
-    // Those about the same row, by the same rule or by the same key: what one of them writes the
-    // other may find written.
+    // Those about the same row, by the same rule or by the same key, of which nothing says who is
+    // first: what one of them writes the other may find written.
     let alike : Map[String, Array[Int32]] = Map([])
     for i, may in mays {
       if may.about != "" {
@@ -66,9 +69,12 @@ async fn Work::foresee(
     }
     let twin : Map[Int32, Array[Int32]] = Map([])
     for _, all in alike {
-      if all.length() > 1 {
-        for i in all {
-          twin[i] = all
+      for i in all {
+        let beside = all.filter(j => {
+          !earlier[i].contains(j) && !earlier[j].contains(i)
+        })
+        if beside.length() > 1 {
+          twin[i] = beside
         }
       }
     }
@@ -122,8 +128,11 @@ async fn Work::foresee(
       }
       if twin.get(i) is Some(all) {
         for j in all {
-          ignore(tell(loose, mays[j]))
+          ignore(tell(kept[i], mays[j]))
         }
+      }
+      for at, _ in kept[i] {
+        loose[at] = ()
       }
       let shifting = Map([])
       if after[i] + 1 < n {
@@ -483,6 +492,9 @@ async fn Work::in_order(
   }
   for i, may in mays {
     if !(calls[i].step.host is Each({ order: By(_), .. })) {
+      if self.run.engine.env.in_test && !self.once_more() {
+        self.note_old_rows(calls[i], may)
+      }
       let hits = self.rows_clash(may)
       if hits is [_, ..] {
         raise @run.Stop::Broken(
@@ -638,16 +650,49 @@ fn Work::note_old(self : Work, a : Call, x : May, b : Call, y : May) -> Unit {
   for one in [(a, x, b, y), (b, y, a, x)] {
     let (reader, r, writer, w) = one
     for at, _ in r.asks {
-      guard w.done(at).iter().any(d => !(d.act is Counts)) else { continue }
-      let what = match at {
-        Cell(row, column) => "\{row.entity}.\{column}"
-        There(row) => row.entity
-        Key(entity, _, _) => "a key of \{entity}"
-        Next(_, _, _) => continue
+      if w.done(at).iter().any(d => !(d.act is Counts)) {
+        self.note_read(reader, at, writer)
       }
-      self.run.engine.note(
-        "goes by what was: \{reader.step.name} reads \{what}, which \{writer.step.name} changes",
-      )
     }
   }
+}
+
+///|
+/// The same of the rows of one set, where nothing says which of them is first.
+fn Work::note_old_rows(self : Work, call : Call, may : May) -> Unit {
+  guard may.each.length() > 1 else { return }
+  // Which row does something there; -1 where several do.
+  let by : Map[Place, Int32] = Map([])
+  for i, one in may.each {
+    for at, all in one.does {
+      if all.iter().any(d => !(d.act is Counts)) {
+        by[at] = if by.contains(at) { -1 } else { i }
+      }
+    }
+  }
+  for i, one in may.each {
+    for at, _ in one.asks {
+      if by.get(at) is Some(j) && j != i {
+        self.note_read(call, at, call)
+      }
+    }
+  }
+}
+
+///|
+fn Work::note_read(
+  self : Work,
+  reader : Call,
+  at : Place,
+  writer : Call,
+) -> Unit {
+  let what = match at {
+    Cell(row, column) => "\{row.entity}.\{column}"
+    There(row) => row.entity
+    Key(entity, _, _) => "a key of \{entity}"
+    Next(_, _, _) => return
+  }
+  self.run.engine.note(
+    "goes by what was: \{reader.step.name} reads \{what}, which \{writer.step.name} changes",
+  )
 }

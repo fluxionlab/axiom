@@ -20,6 +20,18 @@ fn At::id(self : At) -> String {
 }
 
 ///|
+/// Whether the two are one row. Of those that are still to be born, as far as it can be told.
+fn At::same_row(self : At, other : At) -> Bool {
+  match (self, other) {
+    (Given(a, x, cells), Given(b, y, others)) =>
+      a == b && x == y && cells == others
+    (Row(a) | Caused(a, _) | Kept(a, _), Row(b) | Caused(b, _) | Kept(b, _)) =>
+      a == b
+    _ => false
+  }
+}
+
+///|
 /// Everything an expression sees at one place of the dispatch.
 priv struct Eyes {
   work : Work
