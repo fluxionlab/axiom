@@ -569,9 +569,13 @@ fn Switches::weight(self : Switches) -> Int32 {
 
 ///|
 /// What it sends when it is about so many rows, and how many of them have come to what was to be done to them.
-async fn Switches::sends(self : Switches, many : Int32) -> (Array[Sent], Int64) {
+async fn Switches::sends(
+  self : Switches,
+  under : &@driver.DatabaseDriver,
+  many : Int32,
+) -> (Array[Sent], Int64) {
   let (module_, sows, runs) = self.module_()
-  let yard = Yard::open(@driver.SqliteDriver::open_memory(), module_, [])
+  let yard = Yard::open(under, module_, [])
   let system = yard.door.system("the yard")
   let born = yard.does(farms, system, [farms.f.many.to(many.to_int64())]).born
   let of = (entity : String) => {
@@ -632,7 +636,7 @@ async fn Switches::sends(self : Switches, many : Int32) -> (Array[Sent], Int64) 
 
 ///|
 /// `AXIOM_SWITCHES`: `n/m`, every m-th of all there are from the n-th on; otherwise those where no more than two
-/// things hang on the rows.
+/// things hang on the rows. `AXIOM_SWITCHES_ON=pg`: on PostgreSQL.
 async test "whichever come together, it takes as many statements for one row as for twelve" {
   let all = all_switches()
   let some = match @env.get_env_var("AXIOM_SWITCHES") {
@@ -649,6 +653,20 @@ async test "whichever come together, it takes as many statements for one row as 
     }
     None => all.filter(one => one.weight() <= 2)
   }
+  let on_pg = @env.get_env_var("AXIOM_SWITCHES_ON") is Some("pg")
+  let on = async fn(
+    run : async (&@driver.DatabaseDriver) -> (Array[Sent], Int64),
+  ) -> (Array[Sent], Int64) {
+    guard on_pg else { return run(@driver.SqliteDriver::open_memory()) }
+    let mut out = ([], 0L)
+    let mut opened = false
+    @bench.on_postgres("switches", async fn(url) {
+      opened = true
+      out = run(@driver.PostgresDriver::open(url, max_connections=2))
+    })
+    guard opened else { fail("PostgreSQL is asked for and is not there") }
+    out
+  }
   let uneven = []
   // Those that did not come to what was to be done have shown nothing by taking the same.
   let undone = []
@@ -656,7 +674,7 @@ async test "whichever come together, it takes as many statements for one row as 
     let sent = []
     let name = @debug.to_string(one)
     for many in [1, 4, 12] {
-      let (its, done) = one.sends(many) catch {
+      let (its, done) = on(under => one.sends(under, many)) catch {
         @run.Stop::Refused(why, at~, ..) => {
           undone.push("\{name} \{many}: refused, \{why.code} at \{at}")
           break
