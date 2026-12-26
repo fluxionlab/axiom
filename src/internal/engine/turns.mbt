@@ -450,10 +450,8 @@ fn Ran::as_the_first(self : Ran, first : Ran) -> Ran {
   }
   let origins : Map[@plan.RowKey, @land.Origins] = Map([])
   for key, by in first.origins {
-    // Whoever has made that row may be another each time, and it has another id then.
-    if first.host == Some(key) && self.host is Some(row) {
-      origins[row] = by
-    } else if !made(first, key) {
+    // A row that is made for a key or along with a state has the same id whoever makes it.
+    if !made(first, key) || self.host == Some(key) {
       origins[key] = by
     }
   }

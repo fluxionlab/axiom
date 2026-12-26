@@ -286,3 +286,33 @@ async test "one rule that makes sure of a row, for two causes" {
     [1L, 2L],
   )
 }
+
+///|
+/// Whoever is second finds the desk that the first has made, and changes it. Nothing says which of the two that
+/// is, so each is on record for both: for the new row, and for what has then been done to it.
+async test "what two that make sure of one row do to it is on record by both" {
+  let desk = desks_with(false)
+  let sure = { way: ByKey, n: 1L, more: Some(1L), }
+  let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
+    w.when_asked(sit, (_, _) => [sure.step(desk, None), sure.step(desk, None)])
+  })
+  came(
+    "both make it with 1, and add 1 where they find it",
+    "1 5, 7 2 |  born - - [[\"seed\",0]],  born - - [[\"Sit#1\",0],[\"Sit#2\",0]], n changed 1 2 [[\"Sit#1\",0],[\"Sit#2\",0]]",
+    m,
+    [
+      ("Desk", "\"k\", \"n\""),
+      ("_Change_", "\"column\", \"what\", \"was\", \"now\", \"by\""),
+    ],
+    async fn(t) {
+      let id = t.seed(desk, [
+        @trial.holds(desk.f.k, 1L),
+        @trial.holds(desk.f.n, 5L),
+        @trial.holds(desk.f.st, P),
+      ])
+      ignore(
+        t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
+      )
+    },
+  )
+}
