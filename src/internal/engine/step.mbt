@@ -239,7 +239,13 @@ async fn asked(
         }
     }
   }
-  work.payload_holds(interaction, ask.items, ask.checks, cells)
+  work.payload_holds(
+    interaction,
+    ask.items,
+    ask.checks,
+    cells,
+    kept=received is Some(_),
+  )
   if same is Some(same) {
     if dry is None {
       let wanted = @hold.Wanted::new()
