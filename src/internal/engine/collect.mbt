@@ -274,7 +274,7 @@ fn Work::want(
 
 ///|
 /// Notes the rows a line tells of only when a rule has its turn, though another line has had them held from
-/// the start. Those that are held by then for the first time are noted by `hold_for`.
+/// the start. Those that are held by then for the first time are noted by `hold_late`.
 fn Work::when_told_of(
   self : Work,
   row : @plan.RowKey,
@@ -495,7 +495,7 @@ async fn Work::hold_ahead(self : Work, events : Array[Happened]) -> Unit {
       self.guess(from)
     }
     guard wanted.weight() > 0 else { return }
-    self.hold(wanted)
+    self.hold_late(wanted)
     guard self.dry is None else { return }
   }
 }
@@ -528,6 +528,13 @@ async fn Work::hold_for(
       now_only=rule is None && self.ops is Some(_),
     )
   })
+  self.hold_late(wanted)
+}
+
+///|
+/// Holds what was not foreseen at the start. In a test each of these is noted: there are few reasons for which
+/// that is right.
+async fn Work::hold_late(self : Work, wanted : @hold.Wanted) -> Unit {
   let before = self.run.held.taken().length()
   self.hold(wanted)
   guard self.run.engine.env.in_test else { return }
