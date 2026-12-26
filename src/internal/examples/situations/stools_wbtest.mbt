@@ -92,6 +92,8 @@ priv enum C {
   NBy
   Sum(Int64)
   Held(Int64)
+  /// The hall, asked as one who may call, still counts, being one with fewer than so many held.
+  Counts(Int64)
 }
 
 ///|
@@ -147,6 +149,7 @@ fn C::t(self : C) -> String {
     NBy => "n<by"
     Sum(x) => "sum<\{x}"
     Held(x) => "held<\{x}"
+    Counts(x) => "counts, held<\{x}"
   }
 }
 
@@ -250,6 +253,27 @@ fn Act::ex(self : Act, x : SH, e : SE) -> @m.Then[Stool, Push] {
 }
 
 ///|
+let nobody_in : @m.Refusal = @m.refusal("nobody_in", status=403)
+
+///|
+/// A hall counts as long as it has room for one, and here only with fewer than so many held.
+fn keeper(held : Int64) -> @m.Who[Hall] {
+  @m.callers("keeper", of=hall, live=me => {
+    [(me[hall.f.most].at_least(@m.lit(1L)), nobody_in)]
+  }).only(
+    "few_held",
+    me => me[hall.f.held].less(@m.lit(held)),
+    or_refuse=nobody_in,
+  )
+}
+
+///|
+/// Asked by the arm of a rule, and never by a set.
+fn C::by_arm(self : C) -> Bool {
+  self is (Sum(_) | Held(_) | Counts(_))
+}
+
+///|
 fn C::ex(self : C, x : SH, e : SE) -> @m.Expr[Stool, Push, Bool] {
   let f = stool.f
   match self {
@@ -261,6 +285,7 @@ fn C::ex(self : C, x : SH, e : SE) -> @m.Expr[Stool, Push, Bool] {
     NBy => x[f.n].less(e[push_.f.by])
     Sum(n) => x[f.hall.then(hall.f.sum)].less(@m.lit(n))
     Held(n) => x[f.hall.then(hall.f.held)].less(@m.lit(n))
+    Counts(n) => keeper(n).is_live(x[f.hall])
   }
 }
 
@@ -285,7 +310,7 @@ fn C::raw(
 fn R::on_set(self : R, set : Bool) -> Bool {
   guard self.how is Each(take, must, _, _) &&
     self.other is None &&
-    !(self.cond is (Sum(_) | Held(_))) else {
+    !self.cond.by_arm() else {
     return false
   }
   set || take is Some(_) || must
@@ -451,6 +476,11 @@ fn World::sum(self : World) -> Int64 {
 }
 
 ///|
+fn World::held(self : World) -> Int64 {
+  self.rows.filter(r => r.st == "h").length().to_int64()
+}
+
+///|
 fn World::is_(self : World, c : C, r : Row_, by : Int64) -> Bool {
   match c {
     All => true
@@ -460,7 +490,8 @@ fn World::is_(self : World, c : C, r : Row_, by : Int64) -> Bool {
     KMost => r.k < self.most
     NBy => r.n < by
     Sum(x) => self.sum() < x
-    Held(x) => self.rows.filter(r => r.st == "h").length().to_int64() < x
+    Held(x) => self.held() < x
+    Counts(x) => self.most >= 1L && self.held() < x
   }
 }
 
@@ -569,7 +600,7 @@ fn World::does(
       })
       let mut left = take.unwrap_or(1000)
       let mut any = false
-      let picks = one.other is None && !(one.cond is (Sum(_) | Held(_)))
+      let picks = one.other is None && !one.cond.by_arm()
       for r in all {
         if left == 0 {
           break

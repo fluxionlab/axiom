@@ -39,7 +39,7 @@ async test "every order not said against comes to what the engine does" {
       }
     }
     let cond = () => {
-      match dice.roll(9) {
+      match dice.roll(10) {
         0 => NLess(1L + small(4))
         1 => MLess(1L + small(3))
         2 => IsP
@@ -47,6 +47,7 @@ async test "every order not said against comes to what the engine does" {
         4 => NBy
         5 => Sum(1L + small(10))
         6 => Held(small(3))
+        7 => Counts(1L + small(3))
         _ => All
       }
     }
@@ -85,7 +86,7 @@ async test "every order not said against comes to what the engine does" {
       } else {
         None
       }
-      let how = if cond is (Sum(_) | Held(_)) && how is Each(_, _, old, falling) {
+      let how = if cond.by_arm() && how is Each(_, _, old, falling) {
         Each(None, false, old, falling)
       } else {
         how
@@ -156,10 +157,10 @@ async test "every order not said against comes to what the engine does" {
       ones[1] = {
         ..plain(ones[1]),
         place: Some(1),
-        cond: if dice.roll(2) == 0 {
-          Sum(1L + small(10))
-        } else {
-          Held(small(3))
+        cond: match dice.roll(4) {
+          0 | 1 => Sum(1L + small(10))
+          2 => Held(small(3))
+          _ => Counts(1L + small(3))
         },
       }
       ones[2] = { ..ones[2], place: None, }
@@ -174,10 +175,10 @@ async test "every order not said against comes to what the engine does" {
     let alike = said != 0 && dice.roll(6) == 0
     if alike {
       let k = [1L, 3L, 6L][dice.roll(3)]
-      let small_total = if dice.roll(2) == 0 {
-        Sum(1L + small(10))
-      } else {
-        Held(small(3))
+      let small_total = match dice.roll(4) {
+        0 | 1 => Sum(1L + small(10))
+        2 => Held(small(3))
+        _ => Counts(1L + small(3))
       }
       let by_total = dice.roll(3)
       ones[0] = {
@@ -239,13 +240,17 @@ async test "every order not said against comes to what the engine does" {
       )
     }
     let end = tries.compare(got, hand, said=said == 0, show)
+    if ones.any(r => r.cond is Counts(_)) {
+      tries.note("whether somebody counts, \{end}")
+    }
     if by.length() == 2 && ones.any(r => r.alike_and_by_total()) {
       tries.note("twins that go by a total, \{end}")
     }
   }
   tries.ends([
     "all said: done", "all said: refused", "free: done", "free: needs an order",
-    "twins that go by a total, free: done",
+    "twins that go by a total, free: done", "whether somebody counts, all said: done",
+    "whether somebody counts, free: needs an order",
   ])
 }
 
@@ -265,5 +270,5 @@ fn R::alike_and_by_total(self : R) -> Bool {
   self.how is (ByK(_, _) | OrMake(_)) &&
   !(self.cond is NBy) &&
   !values.any(v => v is (By | PlusBy)) &&
-  (self.cond is (Sum(_) | Held(_)) || values.any(v => v is TheSum))
+  (self.cond.by_arm() || values.any(v => v is TheSum))
 }

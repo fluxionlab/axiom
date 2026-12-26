@@ -429,24 +429,27 @@ fn Guess::counts(
   who : @plan.WhoPlan,
   id : String,
 ) -> Unit {
-  guard who.of is Some(entity) else { return }
-  let row : @plan.RowKey = { entity: entity.name, id, }
-  out.ask(There(row))
-  let one = self.row_known(row)
-  let of : Spoken = { host: None, after: None, line: None, me: Some(one), }
-  for term in who.live {
-    self.reads(out, term.cond, of)
-  }
-  if who.layer is Some(layer) {
-    let { hops, column, .. } = layer.through
-    let from = Spoken::of(Some(one))
-    self.way(out, Host, hops, column, from)
-    let next = match
-      self.walk(May::new(), Host, hops, from).bind(k => k.cells.get(column)) {
-      Some(Text(id)) => id
-      _ => ANY
+  let mut id = id
+  for layer in who.counted_by_layer() {
+    let (who, terms) = layer
+    guard who.of is Some(entity) else { return }
+    let row : @plan.RowKey = { entity: entity.name, id, }
+    out.ask(There(row))
+    let one = self.row_known(row)
+    let of : Spoken = { host: None, after: None, line: None, me: Some(one), }
+    for term in terms {
+      self.reads(out, term.cond, of)
     }
-    self.counts(out, layer.as_, next)
+    if who.layer is Some(below) {
+      let { hops, column, .. } = below.through
+      let from = Spoken::of(Some(one))
+      self.way(out, Host, hops, column, from)
+      id = match
+        self.walk(May::new(), Host, hops, from).bind(k => k.cells.get(column)) {
+        Some(Text(id)) => id
+        _ => ANY
+      }
+    }
   }
 }
 

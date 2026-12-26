@@ -144,13 +144,14 @@ fn Changes::turn(
       }
       Live(who, _) =>
         who
-        .layers()
+        .counted_by_layer()
         .iter()
-        .any(w => {
+        .any(one => {
+          let (w, terms) = one
           w.of is Some(of) &&
           (
             self.rows.contains(of.name) ||
-            w.live.iter().any(t => self.turn(t.cond, "", me=of.name)) ||
+            terms.iter().any(t => self.turn(t.cond, "", me=of.name)) ||
             (
               w.layer is Some(l) &&
               self.on_the_way(
