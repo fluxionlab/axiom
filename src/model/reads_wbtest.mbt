@@ -59,7 +59,7 @@ test "a row inside of another has a number of its own" {
     @plan.Ast::Beside({
       asked: There,
       entity: "Kiosk",
-      used: None,
+      used: Some(kiosk.plan),
       number: 0,
       under: None,
       at: None,
@@ -71,7 +71,7 @@ test "a row inside of another has a number of its own" {
     Beside({
       asked: There,
       entity: "Kiosk",
-      used: None,
+      used: Some(kiosk.plan),
       number: 1,
       under: None,
       at: None,
