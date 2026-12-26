@@ -198,6 +198,14 @@ struct Lift {
 }
 
 ///|
+struct Pick {
+  first : @m.Field[Pick, Bool, @m.Told]
+  a : @m.Field[Pick, @m.Id[Porter], @m.Told]
+  b : @m.Field[Pick, @m.Id[Porter], @m.Told]
+  c : @m.Field[Pick, @m.Id[Porter]?, @m.Told]
+}
+
+///|
 struct Send {
   first : @m.Field[Send, Bool, @m.Told]
   a : @m.Field[Send, @m.Id[Porter], @m.Told]
@@ -310,6 +318,62 @@ let every_place : Array[Placed_] = [
                 t
                 .app()
                 .dispatch(lift, by=@m.not_signed_in, [lift.f.trunk.to(trunk)]),
+              )
+            },
+            "not_so",
+          )
+        },
+      )
+    },
+  },
+  {
+    at: "what is given",
+    asking: (told, looks) => {
+      let pick : @m.Interaction[Pick, Unit, @m.Anyone] = @m.interaction(
+        "Pick",
+        who=@m.anyone,
+        outcome=@m.done(),
+        i => {
+          first: i.arg("first", @m.bool),
+          a: i.arg_id("a_id", porter_row.name, @m.anyones()),
+          b: i.arg_id("b_id", porter_row.name, @m.anyones()),
+          c: i.arg_id_opt("c_id", porter_row.name, @m.anyones()),
+        },
+        checks=i => {
+          [
+            @m.check(
+              e => {
+                told.asks({
+                  first: e[i.first],
+                  a: e[i.a],
+                  b: e[i.b],
+                  c: e[i.c],
+                })
+              },
+              or_refuse=not_so,
+            ),
+          ]
+        },
+        decide=async fn(_, _, _) {
+          looks()
+          []
+        },
+        does=(_, _) => [],
+      )
+      (
+        [pick.part()],
+        async fn(t, hands) {
+          lets_through(
+            () => {
+              ignore(
+                t
+                .app()
+                .dispatch(pick, by=@m.not_signed_in, [
+                  pick.f.first.to(hands.counts),
+                  pick.f.a.to(hands.a),
+                  pick.f.b.to(hands.b),
+                  pick.f.c.to(hands.c),
+                ]),
               )
             },
             "not_so",
@@ -628,7 +692,7 @@ struct Leaving {
 
 ///|
 /// Afterwards he counts no longer.
-let leaves : @m.Interaction[Leaving, Unit, @m.System] = @m.interaction(
+let goes_away : @m.Interaction[Leaving, Unit, @m.System] = @m.interaction(
   "Leaves",
   who=@m.system,
   outcome=@m.done(),
@@ -667,7 +731,7 @@ async test "whoever counts when he is asked about still does when it is done, th
             helper_row.part(),
             stand_row.part(),
             trunk_row.part(),
-            leaves.part(),
+            goes_away.part(),
             ..parts,
           ],
         ),
@@ -692,8 +756,8 @@ async test "whoever counts when he is asked about still does when it is done, th
           ignore(
             t
             .app()
-            .dispatch(leaves, by=t.door().system("the clerk"), [
-              leaves.f.porter.to(he),
+            .dispatch(goes_away, by=t.door().system("the clerk"), [
+              goes_away.f.porter.to(he),
             ]),
           )
           order.push("he left")

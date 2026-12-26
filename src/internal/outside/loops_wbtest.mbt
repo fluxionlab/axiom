@@ -12,15 +12,20 @@ fn Bench::loops(
 }
 
 ///|
+/// After so many milliseconds something is taken for never to come, and the test fails instead of standing
+/// still for ever. It says nothing about how fast anything is: it is far longer than all of it takes on a
+/// machine that is busy with other things. The clock of the desks does not go on meanwhile, so what is stuck
+/// stays stuck.
+const Never : Int32 = 120_000
+
+///|
 /// Waits until it is so.
 async fn until(what : String, f : async () -> Bool) -> Unit {
-  for _ in 0..<500 {
-    if f() {
-      return
+  @async.with_timeout_opt(Never, async fn() {
+    while !f() {
+      @async.sleep(10)
     }
-    @async.sleep(10)
-  }
-  fail("it never came to be that \{what}")
+  }).unwrap_or_else(() => fail("it never came to be that \{what}"))
 }
 
 ///|
@@ -101,7 +106,7 @@ async test "a process whose version was replaced stops by itself" {
     bench.bill("n1")
     bench.older = true
     let mut outdated = false
-    @async.with_timeout(5_000, () => loops.run(@run.Halt::new())) catch {
+    @async.with_timeout(Never, () => loops.run(@run.Halt::new())) catch {
       @run.Stop::Outdated => outdated = true
       err => raise err
     }
@@ -121,7 +126,7 @@ async test "whoever is told to stop lets what was sent be answered" {
       halt.ask()
       @async.sleep(200)
     })
-    @async.with_timeout(5_000, () => loops.run(halt))
+    @async.with_timeout(Never, () => loops.run(halt))
     assert_eq(bench.stands("n1"), "Held, answered")
   })
 }
@@ -140,7 +145,7 @@ async test "whoever is told to stop gives back what was taken and not sent" {
     bench.bill("n1")
     // It is being taken when the process is told to stop.
     hold.kept = Some(() => halt.ask())
-    @async.with_timeout(5_000, () => loops.run(halt))
+    @async.with_timeout(Never, () => loops.run(halt))
     assert_eq(other.sent, [])
     let rows = bench.driver.query(
       "SELECT \"step\", \"holder\" FROM \"_Request_\" WHERE \"host_id\" = 'n1'",

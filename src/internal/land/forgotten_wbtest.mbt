@@ -514,3 +514,58 @@ async test "sqlite: the key of what was given up goes with whom it is of" {
 async test "postgres: the key of what was given up goes with whom it is of" {
   on_postgres(the_key_of_what_ended)
 }
+
+///|
+/// Letters of him that were refused and are not known by what is his: the statements that clear them are
+/// as many for one as for two hundred.
+async fn cleared_at_once(driver : &@driver.DatabaseDriver) -> Unit {
+  let told = told_of()
+  let tables = opened(driver, {
+    ..told,
+    asks: told.asks.map(a => {
+      ..a,
+      once: Some(Reported(["nr"], sent_as=[])),
+      items: [item("nr", Int), ..a.items],
+    }),
+  })
+  let asked = async fn(n : Int32) {
+    let who = "u\{n}"
+    assert_eq(
+      outcome(
+        landed(driver, tables, event("b\{n}"), [
+          born("Person", who, a_person("Ann the \{n}th")),
+        ]),
+      ),
+      "done",
+    )
+    within(driver, async fn(tx) {
+      for i in 0..<n {
+        let r = a_telling("r\{n}_\{i}", who, "Marigold")
+        let cells = r.cells.copy()
+        cells["nr"] = Int(i.to_int64())
+        ignore(keep(tx, tables, { ..r, cells, }))
+        conclude(tx, tables, r.id, Refused({ code: "no", status: 409, }), at=4L)
+      }
+    })
+    let asked = []
+    within(driver, tx => {
+      let watched : &@driver.TransactionConn = { tx, asked, }
+      Writer::{ tables, tx: watched, }.erase({ kind: "Person", id: who, }, "e")
+    })
+    assert_false(all_text(driver, tables).contains("Marigold"))
+    asked.length()
+  }
+  let one = asked(1)
+  assert_true(one <= 4, msg="\{one}")
+  assert_eq(asked(200), one)
+}
+
+///|
+async test "sqlite: what is his is cleared by as many statements for one letter as for many" {
+  on_sqlite(cleared_at_once)
+}
+
+///|
+async test "postgres: what is his is cleared by as many statements for one letter as for many" {
+  on_postgres(cleared_at_once)
+}

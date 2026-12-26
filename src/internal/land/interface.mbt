@@ -4,6 +4,7 @@ pub struct Tables {
   priv program : @plan.Program
   priv dialect : @driver.Dialect
   priv tables : Array[Table]
+  priv hidden : @plan.Hidden
 }
 
 ///|
@@ -11,7 +12,7 @@ pub fn Tables::new(
   program : @plan.Program,
   dialect : @driver.Dialect,
 ) -> Tables {
-  { program, dialect, tables: tables_of(program), }
+  { program, dialect, tables: tables_of(program), hidden: program.hidden(), }
 }
 
 ///|
@@ -213,11 +214,20 @@ pub(all) struct Origin {
 }
 
 ///|
+/// Who did what to one row: which rules put it there or took it away, and which rules each of its
+/// columns has become something else by, in the order in which they did. Of a new row the columns count
+/// from its birth on.
+pub(all) struct Origins {
+  row : Array[Origin]
+  cells : Map[String, Array[Origin]]
+}
+
+///|
 /// What becomes of one row, everything put together: its own columns, the derived ones, those that
 /// are erased. `was` and `now` are whole rows. A column that is the same in both is not written.
 /// Neither the version nor the event is told: `land` writes both.
 pub(all) enum Write {
-  Born(@plan.RowKey, now~ : @plan.Cells, by~ : Array[Origin])
+  Born(@plan.RowKey, now~ : @plan.Cells, by~ : Origins)
   /// `adds`: of the columns that are counts and sums, by how much; written as `c = c + ?`. `now` has
   /// what they come to.
   Changed(
@@ -225,9 +235,9 @@ pub(all) enum Write {
     was~ : @plan.Cells,
     now~ : @plan.Cells,
     adds~ : @plan.Cells,
-    by~ : Array[Origin],
+    by~ : Origins,
   )
-  Removed(@plan.RowKey, was~ : @plan.Cells, by~ : Array[Origin])
+  Removed(@plan.RowKey, was~ : @plan.Cells, by~ : Origins)
 }
 
 ///|
@@ -325,8 +335,8 @@ pub(all) struct Landing {
   held : @hold.Held
   event : EventRow
   writes : Array[Write]
-  /// What the rows that are born had in the first moment. A rule may have changed them since, and the
-  /// record tells both.
+  /// What the rows that are born had in the first moment. A rule may have changed them since: the
+  /// record tells both, and the same thing told again is held against the first.
   births : Map[@plan.RowKey, @plan.Cells]
   /// Of what was received only the owner is still to be filled in, and what is not here is dropped.
   personal : Array[PersonalItem]
@@ -371,7 +381,8 @@ pub(all) struct Landed {
 /// Each row it has put there it tells to `Held::born`.
 ///
 /// `standing`: the version and the last event of rows that were read under their lock; of the others it
-/// asks. `last`: the transaction commits next, and the commit looks at the references.
+/// asks. Where rows may not overlap, those with the same values are done one after the other; that is held
+/// here if it is not yet. `last`: the transaction commits next, and the commit looks at the references.
 pub async fn land(
   env : @run.Env,
   tables : Tables,
@@ -380,6 +391,10 @@ pub async fn land(
   last~ : Bool = false,
 ) -> Landed raise @run.Stop {
   let held = landing.held
+  let wanted = @hold.Wanted::new()
+  if tables.wants_apart(landing.writes, wanted) {
+    @hold.take(env, held, wanted)
+  }
   let done = tables.land_in(
     held.tx(),
     landing,
@@ -583,6 +598,17 @@ pub async fn born_at(
 }
 
 ///|
+/// What a dispatch has done, read from the record of it: the rows by their entity and id, the cells by
+/// their name. A row of an entity of which no record is kept is not among them.
+pub async fn changes_of(
+  env : @run.Env,
+  tables : Tables,
+  event : String,
+) -> Array[@code.ToldChange] raise @run.Stop {
+  tables.changes_of(env.driver, event)
+}
+
+///|
 /// For which moment this timer has gone off last for the row. Asked again under the lock.
 pub async fn fired_at(
   tx : &@driver.TransactionConn,
@@ -707,6 +733,35 @@ pub fn Tables::request_otherwise(
   shape : String,
 ) -> Array[String] raise @run.Stop {
   shaped_otherwise(json_in(Some(Text(shape))), self.sent_items(process))
+}
+
+///|
+/// Whether this is read at each attempt, and so has no place in a request.
+pub fn Tables::read_anew(self : Tables, one : @plan.SentPlan) -> Bool {
+  self.hidden.read_anew(one)
+}
+
+///|
+/// Whether something in it was taken out of personal data. Unlike that, it has a value when he is erased.
+pub fn Tables::takes_out(self : Tables, value : @plan.Ast) -> Bool {
+  self.hidden.takes_out(value)
+}
+
+///|
+/// Whether he was erased at this moment or later. Where nothing tells when it was, he was.
+pub async fn erased_since(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  who : Owner,
+  since : Int64,
+) -> Bool raise @run.Stop {
+  let writer : Writer = { tables, tx, }
+  !writer
+  .query(
+    "SELECT 1 FROM \{@names.kernel_table(Erasing)} g LEFT JOIN \{@names.kernel_table(Event)} e ON e.\"id\" = g.\"event\" WHERE g.\"who\" = \{writer.word(1)} AND g.\"id\" = \{writer.word(2)} AND (e.\"done_at\" IS NULL OR e.\"done_at\" >= \{tables.parameter(Int, 3)})",
+    [Text(who.kind), Text(who.id), Int(since)],
+  )
+  .is_empty()
 }
 
 ///|

@@ -58,6 +58,7 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
     missing: None,
     repeats: false,
     only_noted: false,
+    holder: None,
     owners: [],
   }
 }
@@ -306,6 +307,7 @@ let send_payout : @plan.ProcessPlan = {
   unknown: "Unclear",
   look_up: Every(30_000L),
   receipt: [item("reference", words)],
+  checks: [],
   completed: [sent(["Asking", "Unclear"])],
   failed: [
     step("refused", "Payout", At(OwnRow), [
@@ -467,6 +469,7 @@ let application : @plan.Program = {
       keys: [],
       gates: [],
       checks: [],
+      aparts: [],
       one_of: [],
       on_remove: Map([]),
       sequences: [],
@@ -590,7 +593,7 @@ fn Bank::worker(
     {
       process: "SendPayout",
       send: it => {
-        self.sent.push("\{it.attempt} \{it.content.stringify()}")
+        self.sent.push("\{it.attempt} \{@text.json_text(it.content)}")
         self.keys.push(it.key)
         if self.replies.is_empty() {
           raise Away

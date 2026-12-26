@@ -101,7 +101,7 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
       }
     }
   }
-  let by : @land.Origin = { rule: "erase", arm: 0, }
+  let by : Array[@land.Origin] = [{ rule: "erase", arm: 0, }]
   for owner in erased {
     if self.dry is None {
       self.hold_what_is_his(owner)
@@ -165,47 +165,14 @@ async fn Work::hold_what_is_his(self : Work, owner : @land.Owner) -> Unit {
 }
 
 ///|
-/// What the dispatch has done, as the application is told of it: nothing personal and no secret.
+/// What is told after the commit. What was done is on record under the event, and is read from there by
+/// whoever wants to know.
 fn Work::told_of(self : Work, what : String) -> @code.Told {
-  let changes = []
-  let shown = (entity : String, cells : @plan.Cells, but : @plan.Cells?) => {
-    let out : @plan.Cells = Map([])
-    guard self.program().entity(entity) is Some(plan) else { return out }
-    for column in plan.columns {
-      guard cells.get(column.name) is Some(value) else { continue }
-      if but is Some(but) && but.get(column.name) == Some(value) {
-        continue
-      }
-      out[column.name] = masked(column.ty, value)
-    }
-    out
-  }
-  let name = (by : Array[@land.Origin]) => by.map(o => o.rule).join(", ")
-  for write in self.writes() {
-    match write {
-      Born(row, now~, by~) =>
-        changes.push(@code.ToldChange::{
-          row,
-          by: name(by),
-          before: Map([]),
-          after: shown(row.entity, now, None),
-        })
-      Changed(row, was~, now~, by~, ..) =>
-        changes.push({
-          row,
-          by: name(by),
-          before: shown(row.entity, was, Some(now)),
-          after: shown(row.entity, now, Some(was)),
-        })
-      Removed(row, was~, by~) =>
-        changes.push({
-          row,
-          by: name(by),
-          before: shown(row.entity, was, None),
-          after: Map([]),
-        })
-    }
-  }
+  let (env, tables, event) = (
+    self.run.engine.env,
+    self.run.engine.tables,
+    self.event,
+  )
   {
     what,
     who: match self.by {
@@ -213,27 +180,8 @@ fn Work::told_of(self : Work, what : String) -> @code.Told {
       None => "system"
     },
     at: self.now.unwrap_or(self.received),
-    changes,
+    changes: () => @land.changes_of(env, tables, event),
   }
-}
-
-///|
-/// The records the application keeps of every dispatch that has written something.
-async fn Work::audits(self : Work, told : @code.Told) -> Unit {
-  for entity in self.program().audits {
-    guard self.program().recorded(entity) is Some(from) else { continue }
-    guard self.run.engine.codes.get(Audit(entity)) is Some(Audit(make)) else {
-      raise @run.Stop::Broken("the record in \{entity} is missing")
-    }
-    let rows = make(copied_told(told)) catch {
-      error => raise @run.Stop::from(error, at="the record in \{entity}")
-    }
-    for cells in rows {
-      ignore(self.insert(entity, cells, Doing::of(from)))
-    }
-  }
-  // Nothing hangs on them.
-  self.queue.clear()
 }
 
 ///|

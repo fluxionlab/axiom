@@ -13,7 +13,9 @@ priv struct Example {
 /// Each example with what it stands next to: those about callers and named rows have `desk` as well.
 fn placed() -> Array[(Example, Array[@m.Module])] {
   [
-    ..[..ported, ..own, ..limits, ..unfit].map(x => (x, [bookings])),
+    ..[..ported, ..own, ..limits, ..apart, ..reported, ..unfit].map(x => {
+      (x, [bookings])
+    }),
     ..[..callers, ..own_callers, ..named, ..own_named].map(x => {
       (x, [bookings, desk])
     }),
@@ -94,15 +96,39 @@ test "without any one of the checks some example is not refused as it should be"
 }
 
 ///|
-async test "nothing wrong is found, and the application still says that it cannot dispatch" {
-  let said = try
-    @app.App::open([bookings], store=@app.sqlite(":memory:"))
-  catch {
-    Rejected(found) => found.map(f => "\{f}")
-  } noraise {
-    _ => []
+/// Large objects, kept as long as the test goes on.
+priv struct Shelf(Map[String, Bytes])
+
+///|
+impl @app.BlobStore for Shelf with fn put(self, name, body) {
+  self.0[name] = body
+}
+
+///|
+impl @app.BlobStore for Shelf with fn get(self, name) {
+  self.0.get(name)
+}
+
+///|
+impl @app.BlobStore for Shelf with fn delete(self, name) {
+  self.0.remove(name)
+}
+
+///|
+async test "nothing wrong is found, and the application is opened once it has what it asks for" {
+  let opened = async fn(blobs : &@app.BlobStore?) -> Array[String] {
+    let (app, _) = @app.App::open(
+      [bookings],
+      store=@app.sqlite(":memory:"),
+      blobs?,
+    ) catch {
+      Rejected(found) => return found.map(f => "\{f}")
+    }
+    app.close()
+    ["opened"]
   }
-  assert_eq(said, [
-    "open App::open: nothing is wrong with the declarations, but this version of the framework cannot dispatch yet",
+  assert_eq(opened(None), [
+    "open App::open: there are large objects, and nowhere to keep them (blobs=)",
   ])
+  assert_eq(opened(Some(Shelf(Map([])))), ["opened"])
 }

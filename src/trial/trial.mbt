@@ -9,6 +9,9 @@ pub struct Trial {
   priv now : Ref[Int64]
   /// Does what falls due, what was received and what is to be sent, when it is told to.
   priv worker : @outside.Worker
+  /// One delivery after the other, however they are begun: whoever comes second finds nothing left to be
+  /// taken, and the first may not have sent it yet.
+  priv sending : @async.Mutex
   /// What the other side has had, each attempt once.
   priv had : Array[Sent]
 }
@@ -121,7 +124,7 @@ pub async fn Trial::open(
       raise @app.rejected_by(stop, cap)
     }
   }
-  { app, door, cap, engine, now, worker, had, }
+  { app, door, cap, engine, now, worker, sending: @async.Mutex(), had, }
 }
 
 ///|
@@ -247,7 +250,7 @@ async fn Trial::all_that_is_due(self : Trial) -> Int64? {
     let rounds = [
       self.worker.received_round(halt),
       self.worker.due_round(halt),
-      self.worker.deliver_round(halt),
+      self.deliver_round(halt),
     ] catch {
       error => raise @app.public_of(error, self.cap)
     }
@@ -267,12 +270,22 @@ async fn Trial::all_that_is_due(self : Trial) -> Int64? {
 }
 
 ///|
+async fn Trial::deliver_round(
+  self : Trial,
+  halt : @run.Halt,
+) -> @run.Round raise @run.Stop {
+  self.sending.acquire()
+  defer self.sending.release()
+  self.worker.deliver_round(halt)
+}
+
+///|
 /// The other side has all that is on its way to it: nobody answers what he was not sent. What falls due
 /// is not done here, only by `pass`.
 async fn Trial::delivered(self : Trial) -> Unit {
   let halt = @run.Halt::new()
   for ;; {
-    let round = self.worker.deliver_round(halt) catch {
+    let round = self.deliver_round(halt) catch {
       error => raise @app.public_of(error, self.cap)
     }
     if round.did == 0 && !round.more {

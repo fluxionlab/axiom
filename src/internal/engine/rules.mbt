@@ -50,7 +50,9 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
         doing,
       )
     } else {
-      guard missing is Some(missing) else { raise not_there(step.name, entity) }
+      guard missing is Some(missing) else {
+        raise self.not_there(step.name, entity, id)
+      }
       self.act(missing, none, { ..doing, branch: Missing, }, entity)
     }
   }
@@ -126,8 +128,17 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
 }
 
 ///|
-/// It was not said what is done where there is no such row, for there always is one.
-fn not_there(rule : String, entity : String) -> @run.Stop {
+/// It was not said what is done where there is no such row. If the payload names it, the caller has
+/// given an id that leads nowhere; otherwise there always is one.
+fn Work::not_there(
+  self : Work,
+  rule : String,
+  entity : String,
+  id : @plan.Value,
+) -> @run.Stop {
+  if id is Text(id) && self.named(id) {
+    return Refused({ code: "not_found", status: 404, }, at=rule, about=None)
+  }
   Broken(
     "\{rule}: there is no such \{entity}, and what is done then is not said",
   )

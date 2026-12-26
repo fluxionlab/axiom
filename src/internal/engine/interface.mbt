@@ -100,9 +100,7 @@ fn codes_missing(program : @plan.Program, codes : @code.Codes) -> Array[String] 
   let out = []
   let there = (key : @plan.CodeKey, what : String) => {
     let right = match (key, codes.get(key)) {
-      (Decide(_), Some(Decide(_)))
-      | (Judge(_, _), Some(Judge(_)))
-      | (Audit(_), Some(Audit(_))) => true
+      (Decide(_), Some(Decide(_))) | (Judge(_, _), Some(Judge(_))) => true
       _ => false
     }
     if !right {
@@ -120,9 +118,6 @@ fn codes_missing(program : @plan.Program, codes : @code.Codes) -> Array[String] 
         there(key, "a judgement of \{step.name}")
       }
     }
-  }
-  for entity in program.audits {
-    there(Audit(entity), "the record in \{entity}")
   }
   out
 }

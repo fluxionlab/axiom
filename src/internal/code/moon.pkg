@@ -1,5 +1,5 @@
-// The functions of the application, with its types taken off: a decision, a judgement on two values,
-// the record of a dispatch. `model` makes them, the engine calls them.
+// The functions of the application, with its types taken off: a decision, a judgement on two values.
+// `model` makes them, the engine calls them.
 // Free of FFI: native, js and wasm-gc.
 import {
   "fluxionlab/axiom/internal/plan",

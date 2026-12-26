@@ -35,6 +35,21 @@ pub(all) struct CheckPlan {
 }
 
 ///|
+/// No two rows with the same values in `columns` overlap: each lasts from the one moment up to the
+/// other, which is no part of it. Without the first it began before everything, without the second it
+/// never ends. One that ends where it begins takes up nothing, and one that ends before that is refused.
+#derive(Eq, Debug)
+pub(all) struct ApartPlan {
+  /// A row without a value in one of these overlaps with none.
+  columns : Array[String]
+  from : String
+  until : String
+  /// The column of the state, and the states in which a row counts.
+  while_ : (String, Array[String])?
+  or_refuse : RefusalPlan
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum OnRemove {
   Refuse
@@ -49,6 +64,7 @@ pub(all) struct LimitsPlan {
   keys : Array[KeyPlan]
   gates : Array[GatePlan]
   checks : Array[CheckPlan]
+  aparts : Array[ApartPlan]
   /// Groups of references of which exactly one is there; with `true`, at most one.
   one_of : Array[(Array[String], Bool)]
   /// What happens to the row when the one a reference points at is removed; `Refuse` if not here.

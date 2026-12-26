@@ -2607,8 +2607,7 @@ let callers : Array[Example] = [
     refused: [],
     listed: [
       "K.by id -> User, stamped: who is calling", "Do <- teammate", "  appends: K",
-      "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
-      "Do: a decision (decide=)",
+      "== declared, and NOT TOLD HERE YET", "Do: a decision (decide=)",
     ],
   },
   {
@@ -2618,8 +2617,7 @@ let callers : Array[Example] = [
     refused: [],
     listed: [
       "K.by id? -> User, stamped: who is calling", "Do <- system", "  appends: K",
-      "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
-      "Do: a decision (decide=)",
+      "== declared, and NOT TOLD HERE YET", "Do: a decision (decide=)",
     ],
   },
   {
@@ -2689,12 +2687,10 @@ let callers : Array[Example] = [
     modules: [
       @m.module_("m", [w23_aide_row.part(), w23_desk.part(), w23_actdo.part()]),
     ],
-    refused: [],
-    listed: [
-      "aide of Aide live: me.ok else quiet", "sitting of Desk live: aide.is_live(me.by_id) else nope",
-      "Aide.of_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do <- sitting", "nope: sitting no longer counts",
+    refused: [
+      "C35 sitting: is_live is asked of aide with even_if_not_live, which is for where he comes himself and changes nothing here: ask it of aide without that. If one who no longer counts will do here as well, write that in the condition",
     ],
+    listed: [],
   },
   {
     id: "w24",

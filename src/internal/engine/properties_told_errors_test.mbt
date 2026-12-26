@@ -7,8 +7,8 @@ priv suberror Loud {
 }
 
 ///|
-/// A dispatch in which the application has a word at every place it can have one: it decides, it
-/// judges, a record is made of it.
+/// A dispatch in which the application has a word at every place it can have one: it decides, and it
+/// judges.
 let everywhere_code : @plan.Program = {
   let n = cell(Host, "Thing", "n", Int)
   let judges : @plan.StepPlan = {
@@ -21,23 +21,13 @@ let everywhere_code : @plan.Program = {
       { if_: Otherwise, then: Skip(Some("it is not")), },
     ],
   }
-  let program = shelf(
+  shelf(
     [],
     decides=true,
     items=[item("x", Int), item("key", words)],
     once=Some(PerCaller(["key"])),
     wires=[{ on: Born("Thing"), steps: [judges], after: [], }],
   )
-  let log : @plan.EntityPlan = {
-    name: "Log",
-    columns: [column("text", words, Fixed), column("n", Int, Fixed)],
-  }
-  whole({
-    ..program,
-    entities: [..program.entities, log],
-    limits: [..program.limits, limits("Log")],
-    audits: ["Log"],
-  })
 }
 
 ///|
@@ -65,10 +55,6 @@ fn everywhere_codes(raises : Raises) -> @code.Codes {
     raises.here("judges")
     true
   })
-  codes[Audit("Log")] = Audit(told => {
-    raises.here("the record in Log")
-    [Map([("text", Text(told.what)), ("n", Int(1L))])]
-  })
   codes
 }
 
@@ -78,9 +64,7 @@ fn goes_on(x : Int64, key : String) -> @run.Cause {
 }
 
 ///|
-let own_places : Array[String] = [
-  "the decision of Go", "judges", "the record in Log",
-]
+let own_places : Array[String] = ["the decision of Go", "judges"]
 
 ///|
 async test "an error of the application is told by its place, and nothing it says is" {
@@ -274,12 +258,14 @@ async test "a setting that is secret and a digest key are not told by an error" 
   }
   let codes = everywhere_codes({ at: "", with_: Loud(""), })
   let mut held = ""
-  codes[Decide("Go")] = Decide(async fn(port, _) {
+  let loud : @code.Code = Decide(async fn(port, _) {
     held = "\{@debug.to_string(port.setting("door"))} \{port.digest("mine", "x")}"
     raise Loud(held)
   })
+  codes[Decide("Go")] = loud
   let bare = { ..program, settings: [], digest_keys: [], }
   on_shelf(name="setting", bare, codes, async fn(bench) {
+    codes[Decide("Go")] = loud
     let engine = opened_anew(
       bench,
       program,
@@ -325,48 +311,6 @@ async test "a setting that is secret and a digest key are not told by an error" 
 }
 
 ///|
-/// What a record hands over for the one row it makes.
-async fn recorded(cells : Array[(String, @plan.Value)]) -> String {
-  let codes = everywhere_codes({ at: "", with_: Loud(""), })
-  codes[Audit("Log")] = Audit(told => {
-    if told.what == "Go" {
-      [Map::from_array(cells)]
-    } else {
-      []
-    }
-  })
-  let mut how = ""
-  on_shelf(everywhere_code, codes, async fn(bench) {
-    let had = everything(bench.engine)
-    how = answer_to(bench.engine, goes_on(1L, "k"))
-    if !how.has_prefix("done ") {
-      assert_eq(everything(bench.engine), had)
-    } else {
-      assert_eq(bench.table("Log").length(), 1)
-      how = "done"
-    }
-  })
-  how
-}
-
-///|
-async test "a record that does not make a whole row, and one no column takes, stops the dispatch" {
-  let text = ("text", @plan.Value::Text("w"))
-  let n = ("n", @plan.Value::Int(1L))
-  assert_eq(recorded([text, n]), "done")
-  assert_eq(recorded([text]), "broken: Log: Log.n is not given")
-  assert_eq(
-    recorded([text, n, ("more", Int(770077L))]),
-    "broken: Log: Log has no column more",
-  )
-  assert_eq(
-    recorded([text, ("n", Text("770077"))]),
-    "broken: not a value of the column Log.n",
-  )
-  assert_eq(recorded([text, ("n", Null)]), "broken: Log: Log.n is empty")
-}
-
-///|
 async test "an error of the database that the application raises is no refusal" {
   let raises = { at: "", with_: Loud(""), }
   let codes = everywhere_codes(raises)
@@ -394,5 +338,6 @@ async test "an error of the database that the application raises is no refusal" 
         assert_eq(everything(engine), had)
       }
     }
+    raises.at = ""
   })
 }

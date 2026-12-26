@@ -75,3 +75,34 @@ pub fn data(h : @m.Host[Card, @m.Plain], f : Card) -> Unit {
   ignore(a.over(@m.lit(2L), round=Down, if_zero=a)) //! 4018
   ignore(a.same_choice(a)) //! 4018
 }
+
+///|
+priv struct Pupil {
+  name : @m.Field[Pupil, @m.Personal[String?], @m.Mutable]
+  number : @m.Field[Pupil, Int64, @m.Fixed]
+  notes : @m.Field[Pupil, Int64, @m.Derived]
+}
+
+///|
+priv struct Letter {
+  words : @m.Field[Letter, @m.Personal[String], @m.Told]
+  who : @m.Field[Letter, @m.Id[Pupil], @m.Told]
+  maybe : @m.Field[Letter, @m.Id[Pupil]?, @m.Told]
+  number : @m.Field[Letter, Int64, @m.Told]
+}
+
+///|
+/// Whose what was reported is: somebody it names, or who has a key that is in it.
+fn letters(
+  i : @m.Asks[Letter, @m.System],
+  l : Letter,
+  pupil : @m.Entity[Pupil],
+) -> Unit {
+  ignore(i.held_by(l.words, l.who))
+  ignore(i.held_by(l.words, l.number)) //! 4014 4018
+  ignore(i.held_by(l.words, l.maybe)) //! 4014 4018
+  ignore(i.held_by(l.words, pupil.f.number)) //! 4014 4018
+  ignore(i.held_by_one(l.words, pupil, by=p => [p.number.told_by(l.number)]))
+  ignore(i.held_by_one(l.words, pupil, by=p => [p.name.told_by(l.number)])) //! 4014
+  ignore(i.held_by_one(l.words, pupil, by=p => [p.notes.told_by(l.number)])) //! 4018
+}

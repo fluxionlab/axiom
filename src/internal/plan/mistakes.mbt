@@ -21,6 +21,7 @@ pub(all) enum MistakeKind {
   GivenElsewhere
   FoundByNoKey
   ReadByNoKey
+  HeldByNoKey
   ValueNotOfItsType
   NothingPersonalInGroup
   NoAnswerWhereNone
@@ -29,6 +30,7 @@ pub(all) enum MistakeKind {
   OwnerInsideGroup
   ReferenceThatChanges
   RowNamedByGroup
+  AnswerCheckedElsewhere
 }
 
 ///|
@@ -39,6 +41,7 @@ pub fn MistakeKind::id(self : MistakeKind) -> String {
     FoundByNoKey => "C2.found_by_no_key"
     ReadByNoKey => "C2.read_by_no_key"
     ValueNotOfItsType => "C3.value_not_of_its_type"
+    HeldByNoKey => "C18.held_by_no_key"
     NothingPersonalInGroup => "C18.nothing_personal_in_group"
     NoAnswerWhereNone => "C30.no_answer_where_none"
     AnswerNeverGiven => "C30.answer_never_given"
@@ -46,6 +49,7 @@ pub fn MistakeKind::id(self : MistakeKind) -> String {
     OwnerInsideGroup => "C60.owner_inside_group"
     ReferenceThatChanges => "C60.reference_that_changes"
     RowNamedByGroup => "C60.row_named_by_group"
+    AnswerCheckedElsewhere => "C60.answer_checked_elsewhere"
   }
 }
 
@@ -61,7 +65,7 @@ pub fn MistakeKind::code(self : MistakeKind) -> String {
 /// whether there is a type in it.
 pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
   // Their types are those of columns, payloads and answers.
-  let { name: _, parts, wires: _, derived: _, audits: _, used: _, unfit, } = self
+  let { name: _, parts, wires: _, derived: _, unrecorded: _, used: _, unfit, } = self
   let out = unfit.copy()
   for part in parts {
     match part {
@@ -103,6 +107,7 @@ pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
           unknown: _,
           look_up: _,
           receipt,
+          checks: _,
           completed: _,
           failed: _,
           turned: _,
@@ -170,6 +175,7 @@ fn ItemPlan::mistakes(
     missing: _,
     seen: _,
     only_noted: _,
+    holder: _,
     owners: _,
   } = self
   ty.mistakes("\{within}.\{name}", out)

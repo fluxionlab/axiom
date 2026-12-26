@@ -118,7 +118,6 @@ async test "a pen that is not the one of the entity writes nothing" {
         ])
       }),
     ),
-    ("each_dispatch", jars(w => false_pen.each_dispatch(w, _ => []))),
   ]
   for i, one in forged {
     let found = @app.check_all(one.1).filter(f => f.check == "C33.forged_pen")

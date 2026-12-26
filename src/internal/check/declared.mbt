@@ -82,7 +82,18 @@ let declared : Array[Rule] = [
         p.item.ty.targets().each(to => used(to, "\{act}.\{p.at}"))
       }
       for p in w.places {
-        p.cond.walk(x => if x is Beside(b) { used(b.entity, p.at) })
+        for row in [p.host, p.event, p.line] {
+          if row is Entity(name) {
+            used(name, p.at)
+          }
+        }
+        p.ast.walk(x => {
+          match x {
+            Beside({ entity, .. }) | HowMany({ entity, .. }) =>
+              used(entity, p.at)
+            _ => ()
+          }
+        })
       }
       for e in w.entities {
         for c in e.columns {
@@ -354,6 +365,46 @@ let declared : Array[Rule] = [
         c.owners.iter().filter(o => !o.shared).count() > 1 {
         [
           "held_by is written twice. It is of one person, and is erased with that person; for others who may see it write shared_with",
+        ]
+      } else {
+        []
+      }
+    }),
+  },
+  {
+    id: "C18.item_held_twice",
+    code: "C18",
+    run: told_items((_, i) => {
+      let owners = i.owners.iter().filter(o => !o.shared).count()
+      if owners > 1 || (owners == 1 && i.holder is Some(_)) {
+        [
+          "is said to be of two people. It is of one, and is erased with that person: keep one of held_by and held_by_one",
+        ]
+      } else {
+        []
+      }
+    }),
+  },
+  {
+    id: "C18.nothing_personal_in_item",
+    code: "C18",
+    run: told_items((_, i) => {
+      if (i.owners is [_, ..] || i.holder is Some(_)) && !i.ty.any_personal() {
+        [
+          "is said to be somebody's, and nothing in it is personal: write personal(..), or take held_by away",
+        ]
+      } else {
+        []
+      }
+    }),
+  },
+  {
+    id: "C18.found_and_not_reported",
+    code: "C18",
+    run: told_items((ask, i) => {
+      if i.holder is Some(_) && !(ask.once is Some(Reported(_, ..))) {
+        [
+          "says by which key whoever it is of is found (held_by_one), and that is asked of what is kept before it is done: write once=reported(..), or let the payload name him and write held_by",
         ]
       } else {
         []
@@ -735,6 +786,22 @@ fn takes_nothing(ty : @plan.TypePlan) -> Bool {
 }
 
 ///|
+/// Of every item of a payload, those in records not among them: they are of whoever the whole is of.
+fn told_items(
+  say : (@plan.AskPlan, @plan.ItemPlan) -> Array[String],
+) -> (World) -> Array[(String, String)] {
+  w => {
+    w.interactions
+    .map(a => {
+      a.items
+      .map(i => say(a, i).map(what => ("\{a.name}.\{i.name}", what)))
+      .flatten()
+    })
+    .flatten()
+  }
+}
+
+///|
 /// Personal data of which it is not said whose it is.
 fn unheld(c : @plan.ColumnPlan) -> Bool {
   // A computed one is somebody's as well, be it that there may be no row to compute it from.
@@ -762,6 +829,16 @@ fn settled(column : @plan.ColumnPlan) -> Bool {
 ///|
 /// Some personal data is held by a row of this entity.
 fn World::holds_data(self : World, name : String) -> Bool {
+  self.interactions
+  .iter()
+  .any(a => {
+    a.items
+    .iter()
+    .any(i => {
+      (i.holder is Some(h) && h.to == name) ||
+      i.owners.iter().any(o => !o.shared && o.to == name)
+    })
+  }) ||
   self.entities
   .iter()
   .any(e => {

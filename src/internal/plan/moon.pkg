@@ -4,3 +4,8 @@
 import {
   "moonbitlang/core/quickcheck",
 }
+
+// Whoever takes a plan apart by the names of its fields goes by all of them: one that is added has to be
+// said there too.
+
+warnings = "@missing_pattern_field@missing_pattern_arguments"

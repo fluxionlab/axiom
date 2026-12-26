@@ -1,11 +1,11 @@
 ///|
 /// What was declared and this version of the framework neither checks nor tells yet: where, and what it
-/// is. What it does not do either, and refuses to be opened with, is `Program::undone`.
+/// is. What it does not do either, and refuses to be opened with, is `unwritten` in `internal/read`.
 ///
 /// Every field is taken apart by its name, so that one that is added later does not compile until it is
 /// said here how it stands.
 pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
-  let { name, parts, wires, derived, audits, used: _, unfit: _, } = self
+  let { name, parts, wires, derived, unrecorded: _, used: _, unfit: _, } = self
   let out : Array[(String, String)] = []
   for part in parts {
     match part {
@@ -32,9 +32,6 @@ pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
     out.push(
       ("\{d.entity}.\{d.column}", "how a derived column is computed (compute)"),
     )
-  }
-  if audits is [_, ..] {
-    out.push((name, "the record of every dispatch (each_dispatch)"))
   }
   out
 }
@@ -71,7 +68,17 @@ fn LimitsPlan::unbuilt(
   out : Array[(String, String)],
 ) -> Unit {
   // The numbers are told of at their columns.
-  let { entity, keys, gates, checks, one_of, on_remove, sequences: _, } = self
+  // The listing tells the rows that do not overlap.
+  let {
+    entity,
+    keys,
+    gates,
+    checks,
+    aparts: _,
+    one_of,
+    on_remove,
+    sequences: _,
+  } = self
   let say = (yes : Bool, what : String) => if yes { out.push((entity, what)) }
   for k in keys {
     let {
@@ -131,6 +138,7 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
         way.1.unbuilt("\{name}.\{p.at}", out)
       }
     }
+    // Of what is reported it is told.
     let {
       name: _,
       ty,
@@ -139,6 +147,7 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
       missing: _,
       seen,
       only_noted,
+      holder: _,
       owners,
     } = p.item
     let say = (yes : Bool, what : String) => {
@@ -148,7 +157,10 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
     }
     say(seen, "the version the caller has looked at (seen=)")
     say(only_noted, "an item that is only noted (only_noted=)")
-    say(owners is [_, ..], "whose personal data it is (held_by)")
+    say(
+      owners is [_, ..] && !(once is Some(Reported(_, ..))),
+      "whose personal data it is (held_by)",
+    )
     let mut checked = false
     ty.walk(t => if t is Record({ checks: [_, ..], .. }) { checked = true })
     say(checked, "what holds among the items of a record (checks=)")

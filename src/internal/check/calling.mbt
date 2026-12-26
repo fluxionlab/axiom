@@ -77,7 +77,7 @@ let calling : Array[Rule] = [
       }
       w.in_hand.each(x => used(x.1))
       for p in w.places {
-        p.cond.walk(x => if x is Beside({ used: Some(e), .. }) { used(e) })
+        p.ast.walk(x => if x is Beside({ used: Some(e), .. }) { used(e) })
       }
       out
     },
@@ -85,9 +85,14 @@ let calling : Array[Rule] = [
   {
     id: "C2.column_of_other",
     code: "C2",
-    run: asked((_, of, _, path) => {
+    run: asked((_, read, path) => {
+      let of = read.of()
       if path.from == of {
         None
+      } else if of == "" {
+        Some(
+          "\{path.from}.\{path.text()} is used where there is no row to read it of",
+        )
       } else {
         Some(
           "\{path.from}.\{path.text()} is used on \{of}, and is not a column of it",
@@ -98,10 +103,10 @@ let calling : Array[Rule] = [
   {
     id: "C2.asked_differs",
     code: "C2",
-    run: asked((w, of, before, path) => {
-      guard path.from == of else { None }
+    run: asked((w, read, path) => {
+      guard path.from == read.of() else { None }
       w
-      .differs(before, path)
+      .differs(read, path)
       .map(where_ => {
         "\{where_} is not as declared in its module: the type, the marks or the owner differ"
       })
@@ -117,16 +122,64 @@ let calling : Array[Rule] = [
         let there = i.who.layers().filter_map(l => l.of.map(e => e.name))
         for used in i.appends {
           guard w.by_name.get(used) is Some(e) else { continue }
-          for c in e.columns {
-            if c.how is Caller(kind) &&
-              !c.ty.nullable() &&
-              !there.contains(kind) {
+          for stamp in stamps(e) {
+            let (column, kind) = stamp
+            if !there.contains(kind) {
               out.push(
                 (
-                  "\{e.name}.\{c.name}",
+                  "\{e.name}.\{column}",
                   "stamps the caller as \{kind}, but \{i.name} is not only for \{kind}: use may_caller, or let only \{kind} ask",
                 ),
               )
+            }
+          }
+        }
+      }
+      out
+    },
+  },
+  {
+    // The same of a row that a rule makes: whoever has set it all off is the one who is stamped, and where
+    // something falls due or an answer has come nobody has.
+    id: "C15.nobody_to_stamp",
+    code: "C15",
+    run: w => {
+      let out = []
+      if !w.entities.iter().any(e => stamps(e) is [_, ..]) {
+        return out
+      }
+      for tree in @locks.trees(w.program) {
+        let asked = if tree.root is Asked(name) {
+          w.interactions.iter().find_first(i => i.name == name)
+        } else {
+          None
+        }
+        let there = asked.map_or([], i => {
+          i.who.layers().filter_map(l => l.of.map(e => e.name))
+        })
+        for node in tree.nodes {
+          // What the decision itself makes is told above.
+          guard node.plan.happens is Born &&
+            node.by >= 0 &&
+            w.by_name.get(node.plan.entity) is Some(e) else {
+            continue
+          }
+          let rule = tree.doings[node.by].step().name
+          for stamp in stamps(e) {
+            let (column, kind) = stamp
+            if !there.contains(kind) {
+              let nobody = match asked {
+                Some(i) =>
+                  "\{i.name}, which leads to it, is not only for \{kind}"
+                None => "it is done too where nobody calls"
+              }
+              let found = (
+                "\{e.name}.\{column}",
+                "stamps the caller as \{kind}, and \{rule} makes such a row: \{nobody}. Use may_caller, or make it only where a \{kind} calls",
+              )
+              if !out.contains(found) {
+                out.push(found)
+              }
             }
           }
         }
@@ -161,7 +214,7 @@ let calling : Array[Rule] = [
     run: w => {
       let out = []
       for p in w.places {
-        p.cond.walk(x => {
+        p.ast.walk(x => {
           guard x is IsLive(other, _) else { return }
           for asked in other.counted_by() {
             asked.cond.walk(y => {
@@ -302,6 +355,27 @@ let calling : Array[Rule] = [
       }
     }),
   },
+  {
+    // Whoever writes it means something by it, and it would do nothing.
+    id: "C35.waives_for_another",
+    code: "C35",
+    run: w => {
+      let out = []
+      for p in w.places {
+        p.ast.walk(x => {
+          if x is IsLive({ name, waiver: Some(_), .. }, _) {
+            out.push(
+              (
+                p.at,
+                "is_live is asked of \{name} with even_if_not_live, which is for where he comes himself and changes nothing here: ask it of \{name} without that. If one who no longer counts will do here as well, write that in the condition",
+              ),
+            )
+          }
+        })
+      }
+      out
+    },
+  },
   // ---- free text in the credentials
   {
     id: "C41.claim_personal_and_not",
@@ -373,7 +447,7 @@ let calling : Array[Rule] = [
 fn World::claims(self : World) -> Array[(String, @plan.TypePlan)] {
   let out = []
   for p in self.places {
-    p.cond.walk(x => {
+    p.ast.walk(x => {
       if x is Claim(name, ty) && !out.contains((name, ty)) {
         out.push((name, ty))
       }
@@ -425,24 +499,16 @@ fn waivers(
 }
 
 ///|
-/// What is told of each column a condition asks, and of the one `through` names: the entity whose
-/// column it has to be, the references walked before, and the column.
+/// What is told of each column that is asked anywhere: how it is read, and the column.
 fn asked(
-  told : (World, String, (String, Array[@plan.Hop]), @plan.Path) -> String?,
+  told : (World, @plan.ReadPlan, @plan.Path) -> String?,
 ) -> (World) -> Array[(String, String)] {
   w => {
     let out = []
-    for u in w.used {
-      if u.layer is Some(l) &&
-        u.of is Some(of) &&
-        told(w, of.name, (of.name, []), l.through) is Some(what) {
-        out.push((u.name, what))
-      }
-    }
     for p in w.places {
-      p.cond.look(line=p.line, me=p.me.of.map_or("", e => e.name), x => {
+      p.look(x => {
         if x is Column(_, { path: Some(path), .. } as read) &&
-          told(w, read.of(), (read.from, read.before), path) is Some(what) {
+          told(w, read, path) is Some(what) {
           out.push((p.at, what))
         }
       })
@@ -453,29 +519,73 @@ fn asked(
 
 ///|
 /// Where a path first meets a column that is not in the module as the author had it in hand.
-/// `before`: the entity it is walked to from, and how.
 fn World::differs(
   self : World,
-  before : (String, Array[@plan.Hop]),
+  read : @plan.ReadPlan,
   path : @plan.Path,
 ) -> String? {
+  // An item of what is given is no column. From the row it names on, all are.
+  let (from, hops) = match (read.given, read.hops()) {
+    (false, hops) => (read.from, hops)
+    (true, [first, .. rest]) => (first.to, rest.to_owned())
+    (true, []) => return None
+  }
   // That an entity is in no module is told by itself.
-  guard self.by_name.get(before.0) is Some(first) else { None }
+  guard self.by_name.get(from) is Some(first) else { None }
   let mut at = first
-  for hop in [..before.1, ..path.hops] {
+  for hop in hops {
     guard at.column(hop.via) is Some(c) && c.ty.points_to() == Some(hop.to) else {
       return Some("\{at.name}.\{hop.via}")
     }
     guard self.by_name.get(hop.to) is Some(next) else { return None }
     at = next
   }
-  // Along a reference that may be absent the value may be too, whatever the column says.
-  let absent = path.hops.iter().any(h => h.maybe)
   match at.column(path.column) {
-    Some(c) if c.ty == path.ty ||
-      (absent && @plan.TypePlan::Opt(c.ty) == path.ty) => None
+    Some(c) if told_as(c.ty, path.hops).contains(path.ty) => None
     _ => Some("\{at.name}.\{path.column}")
   }
+}
+
+///|
+/// What a column of this type may be told as at the end of this way. Each reference on it that may be absent
+/// makes the value one that may be, whatever is beyond: once more, or not where it may be absent already.
+/// The way does not say which of the two was written, so both will do; read, they are the same.
+fn told_as(
+  ty : @plan.TypePlan,
+  hops : Array[@plan.Hop],
+) -> Array[@plan.TypePlan] {
+  let mut all = [ty]
+  for hop in hops {
+    if !hop.maybe {
+      continue
+    }
+    let before : Array[@plan.TypePlan] = []
+    for beyond in all {
+      let ways : Array[@plan.TypePlan] = [Opt(beyond), beyond.apart()]
+      if beyond is Opt(_) {
+        ways.push(beyond)
+      }
+      for way in ways {
+        if !before.contains(way) {
+          before.push(way)
+        }
+      }
+    }
+    all = before
+  }
+  all
+}
+
+///|
+/// The columns that have to be stamped with whoever calls, each with the kind he has to be of.
+fn stamps(e : @plan.EntityPlan) -> Array[(String, String)] {
+  e.columns.filter_map(c => {
+    if c.how is Caller(kind) && !c.ty.nullable() {
+      Some((c.name, kind))
+    } else {
+      None
+    }
+  })
 }
 
 ///|

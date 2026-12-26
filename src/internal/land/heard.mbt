@@ -52,6 +52,25 @@ fn without_personal(
 }
 
 ///|
+/// The type of what stands at a place as `without_personal` tells it.
+fn type_at(
+  items : Map[String, @plan.TypePlan],
+  place : String,
+) -> @plan.TypePlan? {
+  let steps = place.split(".").map(s => s.to_owned()).collect()
+  let mut at = items.get(steps[0])
+  for step in steps[1:] {
+    at = match at.map(ty => ty.bare()) {
+      Some(List(ty)) => Some(ty)
+      Some(Record(record)) =>
+        record.items.iter().find_first(i => i.name == step).map(i => i.ty)
+      _ => None
+    }
+  }
+  at
+}
+
+///|
 /// The value itself, and not merely something in it.
 fn is_secret(ty : @plan.TypePlan) -> Bool {
   match ty {
@@ -293,19 +312,21 @@ fn was_given_up(shape : Json, item : String) -> Bool {
 
 ///|
 /// Whom the items of something received are of, as far as it can be told before anything is done about
-/// it: of a report by what is in it, of the words of a failure by the row it was sent for. Whose the
-/// items of an answer are is told by whoever keeps it. A version that was replaced does not know how
-/// the rows are now, and tells of nobody.
+/// it: of a report by what is in it, or by a key of his that is in it, of the words of a failure by the
+/// row it was sent for. Whose the items of an answer are is told by whoever keeps it. A version that was
+/// replaced does not know how the rows are now, and tells of nobody.
 async fn Writer::whose(
   self : Writer,
   r : Received,
 ) -> Map[String, Array[Owner]] raise @run.Stop {
   let out : Map[String, Array[Owner]] = Map([])
   let paths : Array[(String, @plan.RowKey, @plan.Path, String)] = []
+  let holders : Array[(String, @plan.HolderPlan)] = []
   let there : Map[@plan.RowKey, @plan.Cells?] = Map([])
   match (r.cause, r.host) {
     (Asked(name), _) => {
       guard self.tables.program.ask(name) is Some(ask) else { return out }
+      holders.append(ask.holders())
       // Told from as if it were a row.
       let itself : @plan.RowKey = { entity: name, id: "", }
       there[itself] = Some(r.cells)
@@ -333,30 +354,70 @@ async fn Writer::whose(
     }
     _ => ()
   }
-  if paths.is_empty() {
+  if paths.is_empty() && holders.is_empty() {
     return out
   }
   self.tables.current_in(self.tx) catch {
     Outdated => return out
     err => raise err
   }
+  let of = (item : String, owner : Owner) => {
+    match out.get(item) {
+      Some(all) => if !all.contains(owner) { all.push(owner) }
+      None => out[item] = [owner]
+    }
+  }
   let known : Map[(@plan.RowKey, String), @plan.Value] = Map([])
   for one in paths {
     let (item, from, path, kind) = one
     if self.walk(from, path, there, known) is Some(id) {
-      let owner : Owner = { kind, id, }
-      match out.get(item) {
-        Some(all) => if !all.contains(owner) { all.push(owner) }
-        None => out[item] = [owner]
-      }
+      of(item, { kind, id, })
+    }
+  }
+  for one in holders {
+    if self.with_his_key(one.1, r.cells) is Some(owner) {
+      of(one.0, owner)
     }
   }
   out
 }
 
 ///|
+/// The items whose owner is found by a key.
+fn @plan.AskPlan::holders(
+  self : @plan.AskPlan,
+) -> Array[(String, @plan.HolderPlan)] {
+  self.items.filter_map(i => i.holder.map(h => (i.name, h)))
+}
+
+///|
+/// Who has the key that was given, as the rows are now. None where one of its items was not given.
+async fn Writer::with_his_key(
+  self : Writer,
+  holder : @plan.HolderPlan,
+  given : @plan.Cells,
+) -> Owner? raise @run.Stop {
+  let table = self.tables.table(holder.to)
+  guard table.keys.get(holder.key) is Some(plan) else {
+    raise Broken("\{holder.to} has no such key")
+  }
+  let cells : @plan.Cells = Map([])
+  for one in holder.by {
+    let (column, item) = one
+    match given.get(item) {
+      None | Some(Null | Gone) => return None
+      Some(value) => cells[column] = value
+    }
+  }
+  match self.with_keys([{ table, place: 0, plan, cells, lock: "", }]) {
+    [id] => Some({ kind: holder.to, id, })
+    _ => None
+  }
+}
+
+///|
 /// Whose the column at the end of this path is: the way to each from where the path begins.
-fn Tables::owners_along(
+pub fn Tables::owners_along(
   self : Tables,
   path : @plan.Path,
 ) -> Array[(@plan.Path, String)] {
@@ -377,7 +438,8 @@ fn Tables::owners_along(
 
 ///|
 /// Those that are of nobody who has been erased. Whoever erases somebody has his row, so it is looked
-/// at after that is over.
+/// at after that is over. An owner of whom there is no row is none: he is taken out of `owners`, for
+/// nobody could ever erase him.
 async fn Writer::but_of_the_erased(
   self : Writer,
   owners : Map[String, Array[Owner]],
@@ -392,32 +454,39 @@ async fn Writer::but_of_the_erased(
   if asked.is_empty() {
     return personal
   }
-  if self.tables.dialect is Postgres {
-    let all = asked.keys().collect()
-    all.sort_by((a, b) => {
-      let (a, b) : (@plan.RowKey, @plan.RowKey) = (
-        { entity: a.kind, id: a.id, },
-        { entity: b.kind, id: b.id, },
-      )
-      if a == b {
-        0
-      } else if a.before(b) {
-        -1
-      } else {
-        1
-      }
-    })
-    for owner in all {
-      let _ = self.query(
-        "SELECT 1 FROM \{@names.table(owner.kind)} WHERE \"id\" = \{self.word(1)} FOR KEY SHARE",
-        [Text(owner.id)],
-      )
+  let all = asked.keys().collect()
+  all.sort_by((a, b) => {
+    let (a, b) : (@plan.RowKey, @plan.RowKey) = (
+      { entity: a.kind, id: a.id, },
+      { entity: b.kind, id: b.id, },
+    )
+    if a == b {
+      0
+    } else if a.before(b) {
+      -1
+    } else {
+      1
+    }
+  })
+  let hold = if self.tables.dialect is Postgres { " FOR KEY SHARE" } else { "" }
+  let nobody = []
+  for owner in all {
+    let row = self.query(
+      "SELECT 1 FROM \{@names.table(owner.kind)} WHERE \"id\" = \{self.word(1)}\{hold}",
+      [Text(owner.id)],
+    )
+    if row.is_empty() {
+      nobody.push(owner)
     }
   }
   self.look_for_erased(asked)
-  personal.filter(p => {
+  let left = personal.filter(p => {
     !(owners.get(item_of(p.0)) is Some(all) && all.iter().any(o => asked[o]))
   })
+  for _, all in owners {
+    all.retain(o => asked[o] || !nobody.contains(o))
+  }
+  left
 }
 
 ///|
@@ -504,8 +573,12 @@ async fn Writer::same_content(
     if value is Gone {
       continue
     }
-    if !own.iter().any(n => item == n || item.has_prefix("\{n}.")) &&
-      mine.map(p => p.1) != Some(value) {
+    let alike = mine is Some((_, now)) &&
+      (match type_at(items, item) {
+        Some(ty) => same(ty, value, now)
+        None => value == now
+      })
+    if !own.iter().any(n => item == n || item.has_prefix("\{n}.")) && !alike {
       return false
     }
   }
@@ -671,6 +744,7 @@ async fn Writer::standing_answer(
     raise Broken("there is nothing received by that id")
   }
   let mine = is_completed(cause_words(this.cause).0)
+  let items = self.tables.items(this.cause)
   let rows = self.query(
     "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND (r.\"at\" < b.\"at\" OR (r.\"at\" = b.\"at\" AND r.\"id\" < b.\"id\")) ORDER BY r.\"at\" DESC, r.\"id\" DESC",
     [Text(before), Text(process), Text(host.entity), Text(host.id)],
@@ -684,7 +758,7 @@ async fn Writer::standing_answer(
     let completed = is_completed(text_in(row.get_at(1)))
     if completed == mine &&
       self.received(id) is Some(other) &&
-      told_again(other.cells, this.cells) {
+      told_again(name => items.get(name), other.cells, this.cells) {
       continue
     }
     return Some({ received: id, completed, conclusion, })
@@ -698,21 +772,45 @@ fn is_completed(cause : String) -> Bool {
 }
 
 ///|
-/// The same content, as far as it is still there.
-fn told_again(old : @plan.Cells, new : @plan.Cells) -> Bool {
+/// The same content, as far as it is still there. What there is no type for any more is the same only as
+/// it stands.
+fn told_again(
+  type_of : (String) -> @plan.TypePlan?,
+  old : @plan.Cells,
+  new : @plan.Cells,
+) -> Bool {
   old.length() == new.length() &&
-  old.iter().all(c => new.get(c.0) is Some(v) && as_far_as_kept(c.1, v))
+  old
+  .iter()
+  .all(c => {
+    guard new.get(c.0) is Some(v) else { return false }
+    match type_of(c.0) {
+      Some(ty) => as_far_as_kept(ty, c.1, v)
+      None => c.1 == v
+    }
+  })
 }
 
 ///|
-fn as_far_as_kept(old : @plan.Value, new : @plan.Value) -> Bool {
-  match (old, new) {
-    (Gone, _) | (_, Gone) => true
-    (One(a), One(b)) => told_again(a, b)
-    (Many(a), Many(b)) =>
+fn as_far_as_kept(
+  ty : @plan.TypePlan,
+  old : @plan.Value,
+  new : @plan.Value,
+) -> Bool {
+  match (ty.bare(), old, new) {
+    (_, Gone, _) | (_, _, Gone) => true
+    (Record(record), One(a), One(b)) =>
+      told_again(
+        name => {
+          record.items.iter().find_first(i => i.name == name).map(i => i.ty)
+        },
+        a,
+        b,
+      )
+    (List(ty), Many(a), Many(b)) =>
       a.length() == b.length() &&
-      a.iter().zip(b.iter()).all(p => as_far_as_kept(p.0, p.1))
-    _ => old == new
+      a.iter().zip(b.iter()).all(p => as_far_as_kept(ty, p.0, p.1))
+    _ => same(ty, old, new)
   }
 }
 

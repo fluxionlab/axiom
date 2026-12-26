@@ -96,6 +96,39 @@ pub fn marks_ties(m : Marked) -> Unit {
 }
 
 ///|
+pub fn[E, T, K : @m.NamesHim] bound_names_him(_f : @m.Field[E, T, K]) -> Unit {
+
+}
+
+///|
+pub fn marks_names_him(m : Marked) -> Unit {
+  bound_names_him(m.fixed) //! 4018
+  bound_names_him(m.link) //! 4018
+  bound_names_him(m.mutable) //! 4018
+  bound_names_him(m.kept) //! 4018
+  bound_names_him(m.staged) //! 4018
+  bound_names_him(m.stamped) //! 4018
+  bound_names_him(m.derived) //! 4018
+  bound_names_him(m.past_fixed) //! 4018
+  bound_names_him(m.past_link)
+  bound_names_him(m.past_mutable) //! 4018
+  bound_names_him(m.past_kept) //! 4018
+  bound_names_him(m.past_staged) //! 4018
+  bound_names_him(m.past_stamped)
+  bound_names_him(m.past_derived) //! 4018
+  bound_names_him(m.past_now) //! 4018
+  bound_names_him(m.past_present) //! 4018
+  bound_names_him(m.now) //! 4018
+  bound_names_him(m.there_link) //! 4018
+  bound_names_him(m.there_stamped) //! 4018
+  bound_names_him(m.there_past) //! 4018
+  bound_names_him(m.once) //! 4018
+  bound_names_him(m.told)
+  bound_names_him(m.way) //! 4018
+  bound_names_him(m.found)
+}
+
+///|
 pub fn[E, T, K : @m.Shares] bound_shares(_f : @m.Field[E, T, K]) -> Unit {
 
 }

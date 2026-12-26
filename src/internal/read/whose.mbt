@@ -446,7 +446,7 @@ fn Print::hangs_on(
       }
       if deeper is [name, ..] {
         raise not_yet(
-          "\{name} counts only as long as somebody else does, in whose a row is",
+          "whether \{name} counts, who does so only as long as somebody else does, in whose a row is,",
         )
       }
       self.least(host, inner, conds, [])

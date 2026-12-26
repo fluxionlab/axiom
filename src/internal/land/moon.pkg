@@ -2,6 +2,7 @@
 // through which everything a dispatch has done goes into the database. It reads the plan of the
 // declarations and knows nothing of the engine that `runtime` is: not its tables, not its schema.
 import {
+  "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/hold",
