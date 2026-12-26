@@ -326,6 +326,17 @@ let each_goes : Array[(String, Goes, Array[String], Array[String])] = {
       ],
     ),
     alike(
+      "whether it still counts itself, by what the caller has with him",
+      Counts(
+        boats(me => {
+          me
+          .claim(@m.claim("rank", @m.int))
+          .known(r => r.less(@m.lit(3)), if_none=false)
+        }),
+      ),
+      ["asks what the caller has with him | when somebody else does"],
+    ),
+    alike(
       "whether it still counts itself, by whether another does",
       Counts(
         boats(me => {
