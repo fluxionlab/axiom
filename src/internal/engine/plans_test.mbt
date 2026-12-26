@@ -489,6 +489,7 @@ async fn plainly(f : async () -> Unit) -> Unit {
       fail("refused with \{plan.code} at \{at} \{@debug.to_string(about)}")
     @run.Stop::Broken(why) => fail("broken: \{why}")
     @run.Stop::Again(why) => fail("again: \{why}")
+    @trial.On::On(on, error) => fail("on \{@debug.to_string(on)}: \{error}")
     error => raise error
   }
 }

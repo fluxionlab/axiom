@@ -510,65 +510,69 @@ async test "the same JSON in other words is no change, and is known again" {
   let ask = (key : String, data : String) => {
     go_with([("x", Int(1L)), ("key", Text(key)), ("data", Text(data))])
   }
-  on_shelf(name="json", program, Map([]), async fn(bench) {
-    let one = "{\"a\":1.0,\"b\":[0,2]}"
-    let other = "{ \"b\": [-0, 2], \"a\": 10e-1 }"
-    assert_eq(end_of(bench.engine, ask("k1", one)), "done")
-    assert_eq(end_of(bench.engine, ask("k1", other)), "replayed")
-    assert_eq(
-      end_of(bench.engine, ask("k1", "{\"a\":1,\"b\":[2,0]}")),
-      "replay_mismatch",
-    )
-    let version = bench.table("Box")[0].version
-    assert_eq(end_of(bench.engine, ask("k2", other)), "done")
-    assert_eq(bench.table("Box")[0].version, version)
+  plainly(() => {
+    on_shelf(name="json", program, Map([]), async fn(bench) {
+      let one = "{\"a\":1.0,\"b\":[0,2]}"
+      let other = "{ \"b\": [-0, 2], \"a\": 10e-1 }"
+      assert_eq(end_of(bench.engine, ask("k1", one)), "done")
+      assert_eq(end_of(bench.engine, ask("k1", other)), "replayed")
+      assert_eq(
+        end_of(bench.engine, ask("k1", "{\"a\":1,\"b\":[2,0]}")),
+        "replay_mismatch",
+      )
+      let version = bench.table("Box")[0].version
+      assert_eq(end_of(bench.engine, ask("k2", other)), "done")
+      assert_eq(bench.table("Box")[0].version, version)
+    })
   })
 }
 
 ///|
 async test "after a number a test has given, the next is greater, also where the group was counted before" {
-  on_shelf(name="given", shelf([], decides=true), hands_over([]), async fn(
-    bench,
-  ) {
-    bench.seed([
-      (
-        "Thing",
-        "t1",
-        Map([
-          ("box", Text("b1")),
-          ("n", Int(1L)),
-          ("by", Text("ann")),
-          ("no", Int(5L)),
-          ("state", Text("New")),
-        ]),
-      ),
-    ])
-    assert_eq(end_of(bench.engine, go_with([("x", Int(1L))])), "done")
-    let numbers = bench.table("Thing").map(t => t.cells["no"])
-    assert_true(numbers.contains(Int(5L)))
-    assert_true(numbers.contains(Int(6L)))
-    // A lower one takes nothing back.
-    for given in [("t2", 9L), ("t3", 2L)] {
-      let (id, no) = given
+  plainly(() => {
+    on_shelf(name="given", shelf([], decides=true), hands_over([]), async fn(
+      bench,
+    ) {
       bench.seed([
         (
           "Thing",
-          id,
+          "t1",
           Map([
             ("box", Text("b1")),
             ("n", Int(1L)),
             ("by", Text("ann")),
-            ("no", Int(no)),
+            ("no", Int(5L)),
             ("state", Text("New")),
           ]),
         ),
       ])
-    }
-    assert_eq(end_of(bench.engine, go_with([("x", Int(1L))])), "done")
-    let numbers = bench.table("Thing").map(t => t.cells["no"])
-    assert_eq(numbers.length(), 5)
-    for no in [2L, 5L, 6L, 9L, 10L] {
-      assert_true(numbers.contains(Int(no)))
-    }
+      assert_eq(end_of(bench.engine, go_with([("x", Int(1L))])), "done")
+      let numbers = bench.table("Thing").map(t => t.cells["no"])
+      assert_true(numbers.contains(Int(5L)))
+      assert_true(numbers.contains(Int(6L)))
+      // A lower one takes nothing back.
+      for given in [("t2", 9L), ("t3", 2L)] {
+        let (id, no) = given
+        bench.seed([
+          (
+            "Thing",
+            id,
+            Map([
+              ("box", Text("b1")),
+              ("n", Int(1L)),
+              ("by", Text("ann")),
+              ("no", Int(no)),
+              ("state", Text("New")),
+            ]),
+          ),
+        ])
+      }
+      assert_eq(end_of(bench.engine, go_with([("x", Int(1L))])), "done")
+      let numbers = bench.table("Thing").map(t => t.cells["no"])
+      assert_eq(numbers.length(), 5)
+      for no in [2L, 5L, 6L, 9L, 10L] {
+        assert_true(numbers.contains(Int(no)))
+      }
+    })
   })
 }
