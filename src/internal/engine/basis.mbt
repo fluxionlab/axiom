@@ -147,7 +147,7 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
     reached: Map([]),
     met: false,
     gated: 0,
-    let_in: [],
+    passed: [],
     ledger: Ledger::new(other_way=true),
   }
   // That the rows are the same is enough: the checks ask nothing else.

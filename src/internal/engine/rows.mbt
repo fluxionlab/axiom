@@ -275,7 +275,7 @@ async fn Work::insert(
   if self.ops is Some(ops) {
     ops.push(In(key, cells.copy(), self.made[key], doing))
   } else {
-    self.come_in(key, None, () => self)
+    self.come_in(key, None)
   }
   self.spread(key, None, Some(cells), before)
   let cells = self.cells_now(key)
@@ -527,7 +527,7 @@ async fn Work::update(
   }
   self.write(key, row, cells, by)
   if self.ops is None {
-    self.come_in(key, Some(row.cells), () => self)
+    self.come_in(key, Some(row.cells))
   }
 }
 

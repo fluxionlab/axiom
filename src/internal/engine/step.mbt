@@ -161,7 +161,7 @@ fn Work::new(
     met: false,
     host: None,
     gated: 0,
-    let_in: [],
+    passed: [],
   }
 }
 

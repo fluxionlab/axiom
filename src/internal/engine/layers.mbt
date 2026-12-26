@@ -48,7 +48,7 @@ fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
     store: { ..self.store, now, },
     queue: [],
     entered: [],
-    let_in: [],
+    passed: [],
     reached: self.reached.map((_, ways) => ways.copy()),
     made: self.made.copy(),
     come_upon: [],
@@ -166,16 +166,33 @@ async fn Work::layer(
   ledger.turn = None
   ledger.totals.clear()
   ledger.lines.clear()
-  self.gates_hold(self.still_there(self.entered[entered:].to_owned()))
+  let came = self.still_there(self.entered[entered:].to_owned())
+  self.gates_hold(came)
   self.gated = self.entered.length()
   let seen : Map[@plan.RowKey, Unit] = Map([])
   for row in touched {
     seen[row] = ()
   }
-  for door in self.run.engine.index.shut {
+  let doors = self.run.engine.index.shut
+  for door in doors {
     for row, _ in seen {
-      self.came_in(door, row, start)
+      if self.comes_too_late(door, row, start) {
+        self.unless_as_kept(door, row, start)
+      }
     }
+  }
+  let judged = came is [_, ..] ||
+    seen.iter().any(one => doors.iter().any(d => d.entity == one.0.entity))
+  if judged &&
+    self.store.now
+    .iter()
+    .any(one => one.1 is Some(row) && self.says_of_somebody(row)) {
+    self.passed.push({
+      start,
+      now: self.store.now.copy(),
+      came,
+      touched: seen.keys().collect(),
+    })
   }
 }
 
@@ -494,14 +511,14 @@ async fn Work::fed_by(
 /// The row may have come in among those of a set behind which the door is shut. The door is as the
 /// layer found it: where it is only shut in this layer, the set is gone through in the next, and the
 /// row with it.
-async fn Work::came_in(
+async fn Work::comes_too_late(
   self : Work,
   door : Shut,
   key : @plan.RowKey,
   start : Map[@plan.RowKey, @plan.Stored?],
-) -> Unit {
+) -> Bool {
   let was = self.at_start(key, start).map(row => row.cells)
-  self.come_through(door, key, was, () => {
+  self.is_shut_out(door, key, was, () => {
     let then = start.copy()
     then[key] = self.ask(() => self.store.get(key))
     self.fork(then)

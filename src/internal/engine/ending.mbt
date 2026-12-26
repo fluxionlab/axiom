@@ -152,22 +152,39 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
 ///|
 /// What this dispatch would write of somebody who was erased before it: it becomes `Gone`, here among all
 /// other changes, for the same reason. While the rules were done it was what they were given. The rows are
-/// born and changed all the same; but whoever has come into a state, or comes into a set that lets nobody in
-/// any more, is judged by the row as it is kept.
+/// born and changed all the same; but whoever has come into a state, or into a set that lets nobody in any
+/// more, is judged once more by the rows as they would have been kept. It is judged by the layer it has come in
+/// with, as it was then: what was done after that has no say in it, now as before.
 async fn Work::forget(self : Work, erased : Array[@land.Owner]) -> @land.Whose {
   let (whose, gone) = self.made_gone(erased)
   guard gone is [_, ..] else { return whose }
-  for key in gone {
-    let was = self.store.base.get(key).unwrap_or(None).map(row => row.cells)
-    self.come_in(key, was, () => self)
-  }
-  for one in self.let_in.copy() {
-    let (now, entered) = one
-    let then = self.fork(now)
-    ignore(then.made_gone([]))
-    then.gates_hold(entered)
+  for one in self.passed.copy() {
+    let then = self.fork(one.now)
+    guard then.made_gone([]).1 is [_, ..] else { continue }
+    then.gates_hold(one.came)
+    let start = self.start_as_kept(one.start)
+    for door in self.run.engine.index.shut {
+      for row in one.touched {
+        if then.comes_too_late(door, row, start) {
+          door.refuses()
+        }
+      }
+    }
   }
   whose
+}
+
+///|
+/// Whether there is anything in the row that would be gone if somebody had been erased.
+fn Work::says_of_somebody(self : Work, row : @plan.Stored) -> Bool {
+  self.program().entity(row.key.entity) is Some(entity) &&
+  entity.columns
+  .iter()
+  .any(c => {
+    c.owners is [_, ..] &&
+    row.cells.get(c.name) is Some(value) &&
+    !(value is (Null | Gone))
+  })
 }
 
 ///|
@@ -179,6 +196,17 @@ async fn Work::as_kept(self : Work) -> Work? {
   } else {
     None
   }
+}
+
+///|
+/// The same of the rows a layer has begun with.
+async fn Work::start_as_kept(
+  self : Work,
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Map[@plan.RowKey, @plan.Stored?] {
+  let then = self.fork(start.copy())
+  ignore(then.made_gone([]))
+  then.store.now
 }
 
 ///|

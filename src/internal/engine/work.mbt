@@ -60,8 +60,8 @@ priv struct Work {
   mut host : @plan.RowKey?
   /// So many of `entered` have been asked what their state asks for.
   mut gated : Int32
-  /// The rows as they were each time that was asked, and what had come into a state then.
-  let_in : Array[(Map[@plan.RowKey, @plan.Stored?], Array[Entered])]
+  /// The layers in which something was asked of who comes into a state or into a set.
+  passed : Array[Passed]
   /// What `whose` told each named row to hang on, by the item that names it.
   tied : Map[String, Array[@plan.RowKey]]
   /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
@@ -444,4 +444,14 @@ async fn Work::version_of(
     out[column] = value
   }
   out
+}
+
+///|
+/// A layer that is over: the rows as it found them and as it left them, what has come into a state in it, and
+/// which rows it has written.
+priv struct Passed {
+  start : Map[@plan.RowKey, @plan.Stored?]
+  now : Map[@plan.RowKey, @plan.Stored?]
+  came : Array[Entered]
+  touched : Array[@plan.RowKey]
 }

@@ -4,21 +4,16 @@
 /// told, whichever row it is about: the order of the rows goes by their ids.
 async fn Work::gates_hold(self : Work, entered : Array[Entered]) -> Unit {
   guard entered is [_, ..] else { return }
-  let mut asked = false
   for limits in self.program().limits {
     for gate in limits.gates {
       for one in entered {
         if one.row.entity == limits.entity &&
           one.column == gate.column &&
           one.state == gate.state {
-          asked = true
           self.gate_holds(gate, one)
         }
       }
     }
-  }
-  if asked {
-    self.let_in.push((self.store.now.copy(), entered))
   }
 }
 
@@ -226,37 +221,67 @@ fn parts(cond : @plan.Ast) -> Array[@plan.Ast] {
 }
 
 ///|
-/// The row is now as `cells` has it in `now`, and was as `was`, none where it was not there. Where that
-/// brings it in among those of a sweep behind which the door is shut in `now`, it is refused. One that
-/// was in already is let be.
+/// The row was as `was`, none where it was not there. Where what it is now brings it in among those of a sweep
+/// behind which the door is shut, it is refused. One that was in already is let be.
 async fn Work::come_in(
   self : Work,
   key : @plan.RowKey,
   was : @plan.Cells?,
-  now : async () -> Work,
 ) -> Unit {
-  for door in self.run.engine.index.shut {
-    self.come_through(door, key, was, now)
+  let doors = self.run.engine.index.shut.filter(d => d.entity == key.entity)
+  guard doors is [_, ..] && self.store.now.get(key) is Some(Some(row)) else {
+    return
+  }
+  let start = self.store.now.copy()
+  start[key] = was.map(cells => { ..row, cells, })
+  for door in doors {
+    if self.is_shut_out(door, key, was, () => self) {
+      self.unless_as_kept(door, key, start)
+    }
+  }
+  if self.says_of_somebody(row) {
+    let now = self.store.now.copy()
+    self.passed.push({ start, now, came: [], touched: [key], })
   }
 }
 
 ///|
-async fn Work::come_through(
+/// It comes in too late by what was given: it is refused, unless by what will be kept of it it does not.
+async fn Work::unless_as_kept(
+  self : Work,
+  door : Shut,
+  key : @plan.RowKey,
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Unit {
+  guard self.as_kept() is Some(kept) &&
+    !kept.comes_too_late(door, key, self.start_as_kept(start)) else {
+    door.refuses()
+  }
+}
+
+///|
+fn[T] Shut::refuses(self : Shut) -> T raise {
+  raise @run.Stop::Refused(self.or_refuse, at=self.rule, about=None)
+}
+
+///|
+/// Whether it comes in, and the door is shut in `now`.
+async fn Work::is_shut_out(
   self : Work,
   door : Shut,
   key : @plan.RowKey,
   was : @plan.Cells?,
   now : async () -> Work,
-) -> Unit {
+) -> Bool {
   guard door.entity == key.entity &&
     self.ask(() => self.store.get(key)) is Some(row) &&
     row.cells.get(door.each.within) is Some(Text(of)) else {
-    return
+    return false
   }
-  let inside = async fn(work : Work, at : At) {
-    let eyes = { ..work.eyes(host=at), line: Some(at), }
-    work.ask(() => {
-      work.quietly(() => {
+  let inside = async fn(at : At) {
+    let eyes = { ..self.eyes(host=at), line: Some(at), }
+    self.ask(() => {
+      self.quietly(() => {
         for part in door.inside {
           guard @eval.holds(part, eyes) else { return false }
         }
@@ -264,15 +289,15 @@ async fn Work::come_through(
       })
     })
   }
-  guard inside(self, Row(key)) else { return }
+  guard inside(Row(key)) else { return false }
   if was is Some(was) &&
     was.get(door.each.within) == Some(Text(of)) &&
-    inside(self, Kept(key, was)) {
-    return
+    inside(Kept(key, was)) {
+    return false
   }
   let then = now()
   let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
-  guard then.ask(() => then.store.get(anchor)) is Some(_) else { return }
+  guard then.ask(() => then.store.get(anchor)) is Some(_) else { return false }
   let eyes = then.eyes(host=Row(key), event=Row(anchor))
   let (closed, places) = then.weigh(() => {
     then.ask(() => @eval.holds(door.closed, eyes))
@@ -281,9 +306,7 @@ async fn Work::come_through(
   if physical_equal(then, self) {
     self.ledger.looked(places, true, "the door \{door.rule} closes")
   }
-  if closed && !(self.as_kept() is Some(kept) && !inside(kept, Row(key))) {
-    raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
-  }
+  closed
 }
 
 ///|
