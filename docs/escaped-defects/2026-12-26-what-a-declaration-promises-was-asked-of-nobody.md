@@ -24,8 +24,8 @@ fix-commit: 722ad0fd789ee6b31be1d3ad5737149192a2151d
 - 修复（前两种在 `caa030b1`，后两种在 `722ad0fd`）：四条检查，各一个文件：`by_setting.mbt`、`not_computed.mbt`、`zone_named.mbt`、`json_written.mbt`。后两条看的是 `all_written` 收到的全部表达式，所以写在规则、检查、派生列、查询、策略里都一样。JSON 常量把写不成的原因与它的样子一起留在计划里，拒绝时说得出是哪一处的哪个常量。
 - 最近的现有测试：`without any one of the checks …`，它从检查出发，核对每条检查都有例子，看不到一条没有写出来的检查。
 - 逃逸证明：`bash scripts/escape-proof.sh src/internal/examples/checks a5cc1534 'without any one of the checks*'` → `green`。
-- 逃逸类别与子类：A8 元契约缺口。
-- 类别依据：测试守的是「写了的检查有用」，没有东西守「说了的检查都写了」。
+- 逃逸类别与子类：B2 缺实例。
+- 类别依据：打开时拒绝的例子已经有一族，说明里许诺过的这几种不在其中。普查从说明的句子出发，不从已有的检查出发；句子不能由程序收集，所以逐句人工核对了一遍，结果如下。
 - 类别普查（声明与计划的说明里每一句「打开时会查」「会拒绝」「必须先说明」，逐句用小例子打开一次）：
 
   | 说明在哪里 | 状态 |
