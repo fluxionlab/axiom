@@ -343,13 +343,13 @@ async fn Writer::whose(
         return out
       }
       for sent in process.sends {
-        sent.value.walk(x => {
-          if x is Cell(_, path) && path.from == host.entity {
-            for o in self.tables.owners_along(path) {
-              paths.push(("message", host, o.0, o.1))
-            }
+        // What tells whether somebody still counts is told by it as well.
+        for one in sent.value.goes_by(host=true) {
+          let path : @plan.Path = { ..one.path, from: host.entity, }
+          for o in self.tables.owners_along(path) {
+            paths.push(("message", host, o.0, o.1))
           }
-        })
+        }
       }
     }
     _ => ()
