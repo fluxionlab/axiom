@@ -1,0 +1,11 @@
+// At the start, before anything is opened: of which two rules it has to be said which is first. What a rule
+// may do and where two meet is told by `order`; here are the rows it is asked of, which are only names.
+// Free of FFI: native, js and wasm-gc.
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/list",
+  "fluxionlab/axiom/internal/eval",
+  "fluxionlab/axiom/internal/locks",
+  "fluxionlab/axiom/internal/order",
+  "fluxionlab/axiom/internal/plan",
+}
