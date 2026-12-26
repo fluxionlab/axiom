@@ -274,6 +274,16 @@ let old_mate : @m.Who[Mate] = @m.acting(
 )
 
 ///|
+/// Below, only some.
+let vip_mate : @m.Who[Mate] = @m.acting(
+  "vip_mate",
+  of=mate,
+  through=mate.f.user,
+  as_=vips,
+  live=me => [(me[mate.f.life].among([On]), left_team)],
+)
+
+///|
 let vips : @m.Who[User] = one_user.only(
   "vips",
   me => me[user.f.vip],
@@ -763,7 +773,10 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
           }
         }
       }
-      56 | 57 => return r[f.mate].known(m => teammate.is_live(m), if_none=none)
+      56 | 57 => {
+        let who = z.pick([teammate, old_mate, vip_mate])
+        return r[f.mate].known(m => who.is_live(m), if_none=none)
+      }
       58 =>
         return r[f.mate].known(
           m => r.has_visible(under, _ => teammate.is_live(m)),

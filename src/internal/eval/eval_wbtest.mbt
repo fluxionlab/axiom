@@ -63,7 +63,7 @@ impl View for Rows with fn claim(_self, name) {
 
 ///|
 impl View for Rows with fn is_live(self, who, id) {
-  for term in who.live {
+  for term in who.counted_by() {
     let there = { ..self, me: Some(id), told_mine: needed_mine(term.cond), }
     if !holds(term.cond, there) {
       return false
