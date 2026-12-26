@@ -122,7 +122,9 @@ async fn inspected(
       )
       w.compute(
         d.weight,
-        @m.sum(crate_, by=f.dock, value=f.n, where_=x => x[f.st].among([D])),
+        @m.sum(crate_, by=f.dock, value=x => x[f.n], where_=x => {
+          x[f.st].among([D])
+        }),
       )
       w.compute(
         d.heavy,

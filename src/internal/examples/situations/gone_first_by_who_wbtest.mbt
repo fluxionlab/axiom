@@ -136,7 +136,7 @@ fn totals(w : @m.Wiring) -> Unit {
       }
     }
   }
-  let value = hamper.f.n
+  let value = (x : @m.Raw[Hamper, @m.Plain]) => x[hamper.f.n]
   w.compute(loft.f.many, @m.count(hamper, by~, where_=small(Written)))
   w.compute(loft.f.many_asked, @m.count(hamper, by~, where_=small(Counts)))
   w.compute(loft.f.all, @m.sum(hamper, by~, value~, where_=small(Written)))

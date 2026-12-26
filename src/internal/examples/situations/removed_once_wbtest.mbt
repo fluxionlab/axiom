@@ -80,7 +80,7 @@ async fn fetched(
 ) -> Unit {
   let f = bale.f
   let mod = @m.module_("barns", [barn.part(), bale.part(), fetch.part()], wires=w => {
-    w.compute(barn.f.sum, @m.sum(bale, by=f.barn, value=f.n))
+    w.compute(barn.f.sum, @m.sum(bale, by=f.barn, value=x => x[f.n]))
     w.compute(barn.f.many, @m.count(bale, by=f.barn))
     w.when_asked(fetch, (i, _) => {
       [

@@ -251,7 +251,7 @@ let nested : @m.Module = @m.module_(
   ],
   wires=w => {
     let f = crate.f
-    w.compute(cellar.f.sum, @m.sum(crate, by=f.cellar, value=f.n))
+    w.compute(cellar.f.sum, @m.sum(crate, by=f.cellar, value=x => x[f.n]))
     w.compute(
       cellar.f.last,
       @m.latest(crate, by=f.cellar, value=x => x[f.nr], order=x => x[f.nr]),

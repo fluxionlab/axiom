@@ -134,7 +134,7 @@ fn each_total(goes : Goes) -> Array[(String, String, (@m.Wiring) -> Unit)] {
     (
       "which are added up",
       "Dock.n",
-      w => w.compute(many, @m.sum(boat, by~, value=boat.f.n, where_~)),
+      w => w.compute(many, @m.sum(boat, by~, value=x => x[boat.f.n], where_~)),
     ),
     (
       "which can be the last",

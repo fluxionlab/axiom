@@ -582,7 +582,7 @@ fn Case::modules(self : Case) -> Array[@m.Module] {
         Summed =>
           w.compute(
             gang.f.total,
-            @m.sum(digger, by=f.gang, value=f.worth, where_~),
+            @m.sum(digger, by=f.gang, value=x => x[f.worth], where_~),
           )
         Last =>
           w.compute(

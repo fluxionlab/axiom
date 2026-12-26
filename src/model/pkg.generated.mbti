@@ -206,7 +206,7 @@ pub let span : Type[Span]
 
 pub fn[H, A] still_open(why~ : String) -> Shut[H, A]
 
-pub fn[E, R, T : Amount, K : Groups, L : Stored] sum(Entity[R], by~ : Field[R, Id[E], K], value~ : Field[R, T, L], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T, Derived]
+pub fn[E, R, T : Amount, K : Groups] sum(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T, Derived]
 
 pub let system : Who[System]
 

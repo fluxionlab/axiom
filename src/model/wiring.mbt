@@ -42,14 +42,17 @@ pub fn[E, R, K : Groups] count(
 }
 
 ///|
-/// A column of the rows that point at this one, added up.
-pub fn[E, R, T : Amount, K : Groups, L : Stored] sum(
+/// What this comes to for each of the rows that point at this one, added up. Where the numbers go beyond the
+/// largest that can be kept, be it for one row or all together, the whole dispatch ends and nothing is written. To
+/// refuse it instead, bound what comes in by the `checks` of the interaction: those of an entity are asked once
+/// everything has been added up.
+pub fn[E, R, T : Amount, K : Groups] sum(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
-  value~ : Field[R, T, L],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
   where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
 ) -> Formula[E, T, Derived] {
-  formula(of, by, where_, Sum(Cell(Line, value.path())))
+  formula(of, by, where_, Sum(value({ row: Line, }).ast))
 }
 
 ///|

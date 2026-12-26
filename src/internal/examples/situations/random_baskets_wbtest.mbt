@@ -631,7 +631,7 @@ async fn baskets_by_engine(
     "cabins",
     [cabin.part(), basket.part(), memo.part(), stow.part()],
     wires=w => {
-      w.compute(cabin.f.sum, @m.sum(basket, by=f.cabin, value=f.n))
+      w.compute(cabin.f.sum, @m.sum(basket, by=f.cabin, value=x => x[f.n]))
       w.compute(cabin.f.many, @m.count(basket, by=f.cabin))
       w.when_asked(stow, (i, _) => rules.mapi((nth, r) => r.step(i, nth, set)))
     },

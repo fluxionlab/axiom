@@ -603,7 +603,9 @@ async fn done_by(
     wires=w => {
       w.compute(
         room.f.sum,
-        @m.sum(chair, by=chair.f.room, value=chair.f.n, where_=_ => @m.lit(true)),
+        @m.sum(chair, by=chair.f.room, value=x => x[chair.f.n], where_=_ => {
+          @m.lit(true)
+        }),
       )
       w.on(nudge.born(), ones.map(one => one.step(on_set)))
     },

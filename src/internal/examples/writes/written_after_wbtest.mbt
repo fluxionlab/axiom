@@ -443,7 +443,7 @@ fn trails(
         w.compute(hut.f.anns, @m.count(scrawl, by~, where_=is_ann))
         w.compute(
           hut.f.steps,
-          @m.sum(scrawl, by~, value=scrawl.f.steps, where_=is_ann),
+          @m.sum(scrawl, by~, value=x => x[scrawl.f.steps], where_=is_ann),
         )
         w.compute(
           hut.f.blank,

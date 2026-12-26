@@ -183,7 +183,10 @@ fn acc_module(
         acc.f.held,
         @m.count(ent, by=ent.f.acc, where_=x => x[ent.f.st].among([H])),
       )
-      w.compute(acc.f.bal, @m.sum(ent, by=ent.f.acc, value=ent.f.amount))
+      w.compute(
+        acc.f.bal,
+        @m.sum(ent, by=ent.f.acc, value=x => x[ent.f.amount]),
+      )
       w.on(ask.born(), steps)
       more(w)
     },

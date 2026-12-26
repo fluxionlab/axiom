@@ -83,7 +83,10 @@ async fn chits_come_to(
     "chits",
     [carton.part(), chit.part(), stub.part(), sort.part()],
     wires=w => {
-      w.compute(carton.f.sum, @m.sum(chit, by=chit.f.carton, value=chit.f.n))
+      w.compute(
+        carton.f.sum,
+        @m.sum(chit, by=chit.f.carton, value=x => x[chit.f.n]),
+      )
     },
   )
   let trial = opened([m], store)
