@@ -38,7 +38,8 @@ async fn Desk::keep(
   by : @plan.ByPlan,
   cells : @plan.Cells,
 ) -> (String, @land.Kept) raise @run.Stop {
-  self.of_any_version(async fn(tx) {
+  // Told a second time it is found by their key.
+  self.of_any_version(unsure=Anew, async fn(tx) {
     let owners = match (cause, host) {
       (Completed(process), Some(host)) => self.owners(tx, process, host, cells)
       _ => []
@@ -177,7 +178,7 @@ priv enum Turn {
 async fn Desk::begin(self : Desk, id : String) -> Turn raise @run.Stop {
   let (tries, apart) = self.patience()
   let received = @names.kernel_table(Received)
-  self.within(async fn(tx) {
+  self.within(unsure=Anew, async fn(tx) {
     let now = (self.clock)()
     let counted = tx.query(
       "UPDATE \{received} SET \"tries\" = \"tries\" + 1, \"counted_at\" = \{self.parameter(1, Int)} WHERE \"id\" = \{self.parameter(2, Text(0, 0))} AND \"conclusion\" IS NULL AND (\"counted_at\" IS NULL OR \"counted_at\" <= \{self.parameter(3, Int)}) RETURNING \"tries\"",
@@ -190,13 +191,16 @@ async fn Desk::begin(self : Desk, id : String) -> Turn raise @run.Stop {
       return if count > tries.to_int64() { TooOften } else { Go }
     }
     let rows = tx.query(
-      "SELECT \"conclusion\" FROM \{received} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
+      "SELECT \"conclusion\", \"tries\" FROM \{received} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
       [Text(id)],
     )
-    if rows is [row] && row.get_at(0) is Some(Null) {
-      Go
+    guard rows is [row] && row.get_at(0) is Some(Null) else { return Ended }
+    // Whoever has counted beyond that gives it up, and tries it no more: he may not have heard that he
+    // has counted, or has ended before he could write down that it is given up.
+    if row.get_at(1) is Some(Int(count)) && count > tries.to_int64() {
+      TooOften
     } else {
-      Ended
+      Go
     }
   })
 }
@@ -224,7 +228,7 @@ async fn Desk::conclude(
   it : @land.Received,
   conclusion : @land.Conclusion,
 ) -> Bool raise @run.Stop {
-  self.within(async fn(tx) {
+  self.within(unsure=Anew, async fn(tx) {
     guard self.ending(tx, it.id) is Some(None) else { return false }
     let at = (self.clock)()
     @land.conclude(tx, self.tables, it.id, conclusion, at~)

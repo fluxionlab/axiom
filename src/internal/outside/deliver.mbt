@@ -31,6 +31,8 @@ priv struct Sender {
   longest : Int32
   /// What went wrong with one while others were sent: the next round tells it.
   owed : Ref[@run.Stop?]
+  /// Until when it has taken something last.
+  until : Ref[Int64]
 }
 
 ///|
@@ -62,7 +64,15 @@ fn Sender::new(
       raise Broken("there is no handler for \{process.name}")
     }
   }
-  { desk, name, handlers: known, idle: Map([]), longest, owed: Ref(None), }
+  {
+    desk,
+    name,
+    handlers: known,
+    idle: Map([]),
+    longest,
+    owed: Ref(None),
+    until: Ref(0L),
+  }
 }
 
 ///|
@@ -101,11 +111,25 @@ async fn Sender::take(self : Sender) -> Array[Lease] raise @run.Stop {
     return []
   }
   let request = @names.kernel_table(Request)
-  desk.within(async fn(tx) {
+  // Until when this one has taken them, if it has committed and nobody knows. No other take of this
+  // name has the same.
+  let mine : Ref[Int64?] = Ref(None)
+  desk.within(unsure=Anew, async fn(tx) {
+    if mine.val is Some(until) {
+      let had = tx.query(
+        "SELECT \"process\", \"host_entity\", \"host_id\", \"fence\" FROM \{request} WHERE \"holder\" = \{desk.parameter(1, Text(0, 0))} AND \"until\" = \{desk.parameter(2, Int)}",
+        [Text(self.name), Int(until)],
+      )
+      if !had.is_empty() {
+        return had.map(Lease::read)
+      }
+    }
     let now = (desk.clock)()
+    let until = self.taken_until(now)
+    mine.val = Some(until)
     let sent : Array[@driver.SqlValue] = [
       Text(self.name),
-      Int(now + Taken),
+      Int(until),
       Int(now),
       Int(now),
     ]
@@ -123,16 +147,33 @@ async fn Sender::take(self : Sender) -> Array[Lease] raise @run.Stop {
       "UPDATE \{request} SET \"holder\" = \{desk.parameter(1, Text(0, 0))}, \"until\" = \{desk.parameter(2, Int)}, \"fence\" = \"fence\" + 1 WHERE (\"process\", \"host_entity\", \"host_id\") IN (SELECT \"process\", \"host_entity\", \"host_id\" FROM \{request} WHERE \{@land.under_way} AND \"next_at\" <= \{desk.parameter(3, Int)} AND (\"until\" IS NULL OR \"until\" <= \{desk.parameter(4, Int)}) AND \"process\" IN (\{known.join(", ")}) ORDER BY \"next_at\" LIMIT \{AtOnce}\{skip}) RETURNING \"process\", \"host_entity\", \"host_id\", \"fence\"",
       sent,
     )
-    rows.map(row => {
-      guard row.get_at(0) is Some(Text(process)) &&
-        row.get_at(1) is Some(Text(entity)) &&
-        row.get_at(2) is Some(Text(id)) &&
-        row.get_at(3) is Some(Int(fence)) else {
-        raise @run.Broken("a request that is not whole")
-      }
-      Lease::{ process, host: { entity, id, }, fence, }
-    })
+    rows.map(Lease::read)
   })
+}
+
+///|
+fn Lease::read(row : @driver.SqlRow) -> Lease raise @run.Stop {
+  guard row.get_at(0) is Some(Text(process)) &&
+    row.get_at(1) is Some(Text(entity)) &&
+    row.get_at(2) is Some(Text(id)) &&
+    row.get_at(3) is Some(Int(fence)) else {
+    raise Broken("a request that is not whole")
+  }
+  { process, host: { entity, id, }, fence, }
+}
+
+///|
+/// Until when what is taken now is taken: `Taken` from now, and a millisecond after the last where that
+/// is as late, so that each take knows its own. A clock that has been put back does not count.
+fn Sender::taken_until(self : Sender, now : Int64) -> Int64 {
+  let last = self.until.val - (now + Taken)
+  let until = if last >= 0L && last < 1000L {
+    self.until.val + 1L
+  } else {
+    now + Taken
+  }
+  self.until.val = until
+  until
 }
 
 ///|
@@ -158,7 +199,10 @@ async fn Desk::next(
   process : @plan.ProcessPlan,
 ) -> Next raise @run.Stop {
   let request = @names.kernel_table(Request)
-  self.within(async fn(tx) {
+  // What this one has written down that it sends, if it has committed and nobody knows. Whoever has the
+  // request in hand is the only one who counts, so where the count stands there it was he.
+  let mut wrote : (Int64, Json)? = None
+  self.within(unsure=Anew, async fn(tx) {
     let hold = if tx.dialect() is Postgres { " FOR NO KEY UPDATE" } else { "" }
     let rows = tx.query(
       "SELECT \"step\", \"tries\", \"first_at\", \"content\", \"shape\" FROM \{request} WHERE \{self.this_one(1)} AND \{@land.under_way}\{hold}",
@@ -188,6 +232,9 @@ async fn Desk::next(
     }
     // The row has gone on before it was its turn.
     guard process.starts.contains(state) else { return leave() }
+    if wrote is Some((count, content)) && count == tries {
+      return Send(count.to_int(), content)
+    }
     let now = (self.clock)()
     let end = match row.get_at(2) {
       Some(Int(first)) => first + process.within
@@ -237,6 +284,7 @@ async fn Desk::next(
       "UPDATE \{request} SET \"step\" = 'asked', \"tries\" = \"tries\" + 1, \"first_at\" = COALESCE(\"first_at\", \{self.parameter(1, Int)}) WHERE \{self.this_one(2)}",
       [Int(now), ..lease.told()],
     )
+    wrote = Some((tries + 1L, content))
     Send((tries + 1L).to_int(), content)
   })
 }
@@ -250,7 +298,7 @@ async fn Desk::put_back(
   until : Int64,
   fault : String?,
 ) -> Unit raise @run.Stop {
-  let _ = self.within(tx => {
+  let _ = self.within(unsure=Anew, tx => {
     tx.execute(
       "UPDATE \{@names.kernel_table(Request)} SET \"holder\" = NULL, \"until\" = NULL, \"next_at\" = \{self.parameter(1, Int)}, \"fault\" = \{self.parameter(2, Text(0, 0))} WHERE \{self.this_one(3)} AND \{@land.under_way}",
       [
@@ -301,7 +349,7 @@ async fn Desk::accepted(
         [Text(process.name), Text(host.entity), Text(host.id)],
       )
   }
-  let _ = self.within(tx => {
+  let _ = self.within(unsure=Anew, tx => {
     tx.execute(
       "UPDATE \{@names.kernel_table(Request)} SET \"step\" = 'accepted', \"next_at\" = \{self.parameter(1, Int)}, \"fault\" = NULL\{let_go} WHERE \{which} AND \{@land.under_way}",
       [Int(next), ..told],

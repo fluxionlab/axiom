@@ -377,18 +377,10 @@ async fn[T] attempt(
 ///|
 /// What an error means that comes when a transaction is to commit.
 fn at_commit(error : @driver.DriverError) -> @run.Stop {
-  match error {
-    // The database says that it has rolled back.
-    RetryableConflict(..) => @run.stop_of(error)
-    UniqueViolation(..)
-    | ForeignKeyViolation(..)
-    | CheckViolation(..)
-    | NotNullViolation(..)
-    | TransactionCapability(_) => @run.stop_of(error)
-    _ =>
-      Broken(
-        "the connection was lost while the transaction was to commit, and whether it did is not known",
-      )
+  if @run.may_have_committed(error) {
+    Broken(@run.not_known_whether_committed)
+  } else {
+    @run.stop_of(error)
   }
 }
 

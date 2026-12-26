@@ -383,7 +383,8 @@ async fn Desk::attempt(
       counts.over(it.id)
     }
     if against is Some(_) || (answers(it) is Some(_) && self.kept_back(it)) {
-      self.within(tx => self.let_go(tx, it))
+      // Nobody else does it once this one has ended.
+      self.within(unsure=Anew, tx => self.let_go(tx, it))
     }
     return Done(outcome)
   }

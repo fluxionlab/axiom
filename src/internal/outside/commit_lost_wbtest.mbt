@@ -1,0 +1,528 @@
+// The connection is lost at the very moment a transaction is to commit. Nobody can tell from the error whether
+// it did, so each of these is run both ways: it had committed, and it had not.
+
+///|
+priv enum Loss {
+  Committed
+  NotCommitted
+}
+
+///|
+/// Goes to the database as `inner` does, and loses one connection while it commits.
+priv struct Losing {
+  inner : &@driver.DatabaseDriver
+  mut loss : Loss?
+  /// How many commits go well before that one.
+  mut after : Int32
+  /// What the driver says then.
+  mut says : @driver.DriverError
+}
+
+///|
+fn Losing::loses(self : Losing, loss : Loss, after~ : Int32) -> Unit {
+  self.loss = Some(loss)
+  self.after = after
+}
+
+///|
+/// Whether it has come to that.
+fn Losing::has_lost(self : Losing) -> Bool {
+  self.loss is None
+}
+
+///|
+impl @driver.DatabaseDriver for Losing with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for Losing with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for Losing with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for Losing with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for Losing with fn begin_transaction(
+  self,
+  isolation,
+) {
+  self.inner.begin_transaction(isolation)
+}
+
+///|
+impl @driver.DatabaseDriver for Losing with fn commit(self, tx) {
+  guard self.loss is Some(loss) else { return self.inner.commit(tx) }
+  if self.after > 0 {
+    self.after -= 1
+    return self.inner.commit(tx)
+  }
+  self.loss = None
+  match loss {
+    Committed => self.inner.commit(tx)
+    NotCommitted => self.inner.rollback(tx)
+  }
+  raise self.says
+}
+
+///|
+impl @driver.DatabaseDriver for Losing with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for Losing with fn close(self) {
+  self.inner.close()
+}
+
+///|
+/// Runs it on both databases and both ways, and tells of all that went wrong and not only of the first.
+async fn both_ways(
+  name : String,
+  f : async (Bench, Desk, Losing, Loss) -> Unit,
+) -> Unit {
+  let wrong = []
+  let one = async fn(
+    at : String,
+    driver : &@driver.DatabaseDriver,
+    loss : Loss,
+  ) {
+    let bench = Bench::new(driver)
+    let losing = Losing::{
+      inner: driver,
+      loss: None,
+      after: 0,
+      says: ConnectionFailed("a test"),
+    }
+    let desk : Desk = { ..bench.process(), driver: losing, }
+    f(bench, desk, losing, loss) catch {
+      _ if @async.is_being_cancelled() => raise Down
+      @run.Stop::Again(why) => wrong.push("\{at}: again: \{why}")
+      @run.Stop::Broken(why) => wrong.push("\{at}: broken: \{why}")
+      err => wrong.push("\{at}: \{err}")
+    }
+  }
+  for way in [(Loss::Committed, "committed"), (NotCommitted, "not_committed")] {
+    let (loss, word) = way
+    let lite = @driver.SqliteDriver::open_memory()
+    one("SQLite, \{word}", lite, loss)
+    @driver.DatabaseDriver::close(lite)
+    @driver.with_isolated_pg_db("outside_lost_\{name}_\{word}", async fn(pg) {
+      one("PostgreSQL, \{word}", pg, loss)
+    })
+  }
+  if !wrong.is_empty() {
+    fail(wrong.join("\n"))
+  }
+}
+
+///|
+/// The same desk where a request may be sent once and never again.
+fn Desk::sends_once(self : Desk) -> Desk {
+  {
+    ..self,
+    program: {
+      ..self.program,
+      processes: self.program.processes.map(p => { ..p, times: 1, }),
+    },
+  }
+}
+
+///|
+/// A round as the loops do it: where the database has no time, the next one looks at everything anew.
+async fn in_a_loop(round : async () -> @run.Round) -> Unit {
+  let _ = round() catch {
+    @run.Stop::Again(_) => return
+    err => raise err
+  }
+}
+
+///|
+/// What somebody is told who has asked for something.
+async fn said_to_him(f : async () -> String) -> String {
+  f() catch {
+    @run.Stop::Refused(why, ..) => why.code
+    @run.Stop::Broken(why) => why
+    err => raise err
+  }
+}
+
+///|
+async fn Bench::one_word(self : Bench, sql : String) -> String {
+  let rows = self.driver.query(sql, [])
+  match rows {
+    [row] =>
+      match row.get_at(0) {
+        Some(Text(s)) => s
+        Some(Int(n)) => "\{n}"
+        _ => "nothing"
+      }
+    _ => "\{rows.length()} rows"
+  }
+}
+
+///|
+let looks_first = "the connection was lost while this was to commit, and it may have been done: look at what is left over before you ask for it again"
+
+///|
+async test "a request that may be sent once is sent, though nobody knows whether that was written down" {
+  both_ways("sent_once", async fn(bench, desk, losing, loss) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let one = Sender::new(
+      desk.sends_once(),
+      "one",
+      [other.handler()],
+      longest=10_000,
+    )
+    bench.bill("n1")
+    // It is taken; then it is written down that it is sent.
+    losing.loses(loss, after=1)
+    assert_eq(one.once(), 1)
+    assert_true(losing.has_lost())
+    assert_eq(other.sent, [
+      "1 {\"amount\":5,\"payer\":\"Ann\",\"title\":\"Acme\"}",
+    ])
+    assert_eq(bench.stands("n1"), "Held, answered")
+    assert_eq(
+      bench.one_word(
+        "SELECT \"tries\" FROM \"_Request_\" WHERE \"host_id\" = 'n1'",
+      ),
+      "1",
+    )
+    assert_eq(left(desk), [])
+  })
+}
+
+///|
+async test "what was taken is sent now, though nobody knows whether it was taken" {
+  both_ways("taken", async fn(bench, desk, losing, loss) {
+    let other = Other::new(replies=[Completed(receipt), Completed(receipt)])
+    let one = Sender::new(desk, "one", [other.handler()], longest=10_000)
+    bench.bill("n1")
+    bench.bill("n2")
+    losing.loses(loss, after=0)
+    assert_eq(one.once(), 2)
+    assert_true(losing.has_lost())
+    assert_eq(other.keys.length(), 2)
+    assert_eq(other.sent.length(), 2)
+    assert_eq(bench.stands("n1"), "Held, answered")
+    assert_eq(bench.stands("n2"), "Held, answered")
+  })
+}
+
+///|
+async test "whoever wants something sent again is told to look first" {
+  both_ways("send_again", async fn(bench, desk, losing, loss) {
+    let one = Sender::new(desk, "one", [Other::new().handler()], longest=10_000)
+    bench.bill("n1")
+    bench.run(
+      "UPDATE \"_Request_\" SET \"shape\" = REPLACE(\"shape\", 'whole number', 'number with 2 digits after the point')",
+    )
+    assert_eq(one.once(), 1)
+    let id = desk.leftovers(clerk)[0].id
+    losing.loses(loss, after=1)
+    assert_eq(said_to_him(() => told(desk.try_again(clerk, id))), looks_first)
+    assert_true(losing.has_lost())
+    // He looks, and sees which it was.
+    match loss {
+      Committed => {
+        assert_eq(left(desk), [])
+        assert_eq(bench.stands("n1"), "Asking, to_send")
+      }
+      NotCommitted => {
+        assert_eq(left(desk), [("Collect", "content_otherwise: amount")])
+        assert_eq(bench.stands("n1"), "Asking, left")
+        assert_eq(told(desk.try_again(clerk, id)), "waiting")
+        assert_eq(bench.stands("n1"), "Asking, to_send")
+      }
+    }
+  })
+}
+
+///|
+async test "whoever closes something is told to look first" {
+  both_ways("closed", async fn(bench, desk, losing, loss) {
+    bench.ways["a 5"] = Says("too_many")
+    assert_eq(told(desk.receive(paid("a", 5L))), "too_many")
+    let id = desk.leftovers(clerk)[0].id
+    losing.loses(loss, after=0)
+    assert_eq(
+      said_to_him(async fn() {
+        desk.close(clerk, id, "enough")
+        "closed"
+      }),
+      looks_first,
+    )
+    assert_true(losing.has_lost())
+    if loss is NotCommitted {
+      assert_eq(left(desk), [("Paid", "too_many")])
+      desk.close(clerk, id, "enough")
+    }
+    assert_eq(left(desk), [])
+    assert_eq(
+      bench.one_word("SELECT \"reason\" FROM \"_Received_\""),
+      "clerk clerk: enough",
+    )
+  })
+}
+
+///|
+async test "whoever wants a timer to go off again is told to look first" {
+  both_ways("fire_again", async fn(bench, desk, losing, loss) {
+    let one : Runs = { desk, counts: Counts::new(), }
+    bench.sets("b1", "lapses", 2000L)
+    bench.now = 2000L
+    bench.ways["b1 Lapse"] = Says("too_many")
+    assert_eq(one.due(), 1)
+    let id = desk.leftovers(clerk)[0].id
+    bench.ways.clear()
+    losing.loses(loss, after=1)
+    assert_eq(said_to_him(() => told(desk.try_again(clerk, id))), looks_first)
+    assert_true(losing.has_lost())
+    match loss {
+      // It is due again, and goes off.
+      Committed => {
+        assert_eq(left(desk), [])
+        assert_eq(one.due(), 1)
+      }
+      NotCommitted => {
+        assert_eq(left(desk), [("Lapse", "too_many")])
+        assert_eq(one.due(), 0)
+        assert_eq(told(desk.try_again(clerk, id)), "done")
+      }
+    }
+    assert_eq(bench.did, ["b1 Lapse"])
+  })
+}
+
+///|
+async test "what has ended the process too often is not tried once more" {
+  both_ways("too_often", async fn(bench, desk, losing, loss) {
+    bench.ways["a 5"] = NoTime
+    assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
+    bench.ways.clear()
+    let id = bench.one_word("SELECT \"id\" FROM \"_Received_\"")
+    bench.run("UPDATE \"_Received_\" SET \"tries\" = 3")
+    bench.now += 60_000L
+    let it = desk.look(id)
+    losing.loses(loss, after=0)
+    assert_eq(told(desk.attempt(it, None)), "kept_for_review")
+    assert_true(losing.has_lost())
+    assert_eq(bench.did, [])
+    assert_eq(left(desk), [("Paid", "gave_up")])
+  })
+}
+
+///|
+async test "a timer that has ended the process too often is not tried once more" {
+  both_ways("due_too_often", async fn(bench, desk, losing, loss) {
+    bench.sets("b1", "lapses", 2000L)
+    bench.now = 2000L
+    let due : Due = {
+      timer: "Lapse",
+      host: { entity: "Bill", id: "b1", },
+      at: 2000L,
+    }
+    for _ in 0..<3 {
+      assert_true(desk.begin_due(due))
+      bench.now += 60_000L
+    }
+    losing.loses(loss, after=0)
+    assert_eq(
+      told(desk.fire(due, Pass::new(None, now=bench.now))),
+      "kept_for_review",
+    )
+    assert_true(losing.has_lost())
+    assert_eq(bench.did, [])
+    assert_eq(left(desk), [("Lapse", "gave_up")])
+  })
+}
+
+///|
+async test "what is received is kept once" {
+  both_ways("kept", async fn(bench, desk, losing, loss) {
+    losing.loses(loss, after=0)
+    assert_eq(told(desk.receive(paid("a", 5L))), "done")
+    assert_true(losing.has_lost())
+    assert_eq(bench.did, ["a 5"])
+    assert_eq(bench.one_word("SELECT count(*) FROM \"_Received_\""), "1")
+  })
+}
+
+///|
+async test "what is concluded is told as it was concluded" {
+  both_ways("concluded", async fn(bench, desk, losing, loss) {
+    bench.ways["a 5"] = NoTime
+    assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
+    bench.ways["a 5"] = Says("too_many")
+    let it = desk.look(bench.one_word("SELECT \"id\" FROM \"_Received_\""))
+    // It is begun, and looked at; then it is refused.
+    losing.loses(loss, after=2)
+    assert_eq(told(desk.attempt(it, None)), "too_many")
+    assert_true(losing.has_lost())
+    assert_eq(bench.did, [])
+    assert_eq(left(desk), [("Paid", "too_many")])
+  })
+}
+
+///|
+/// Everything there is to be done once: an answer that is taken back and one that waits for it, a report, two
+/// timers, and two requests of which each may be sent once.
+async fn Bench::everything(self : Bench, desk : Desk) -> Unit {
+  self.ways["b1 failed no"] = Says("too_late")
+  assert_eq(self.hears(desk, failed("no")), "too_late")
+  assert_eq(self.hears(desk, Completed(receipt)), "kept_for_review")
+  self.ways.clear()
+  self.ways["a 5"] = NoTime
+  assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
+  self.ways.clear()
+  // Somebody wants the first of them done; that leaves the way free for the other.
+  self.run(
+    "UPDATE \"_Received_\" SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"reason\" = 'too_late'",
+  )
+  self.sets("b2", "lapses", 2000L)
+  self.now = 2000L
+  self.bill("n1")
+  self.bill("n2")
+}
+
+///|
+async test "wherever a connection is lost, everything is done once and nothing is left to anybody" {
+  both_ways("everywhere", async fn(bench, desk, losing, loss) {
+    let desk = desk.sends_once()
+    let mut at = 0
+    while true {
+      for table in ["_Received_", "_Trouble_", "_Personal_", "did"] {
+        bench.run("DELETE FROM \"\{table}\"")
+      }
+      bench.run("DELETE FROM \"_Request_\" WHERE \"host_id\" LIKE 'n%'")
+      bench.run("DELETE FROM \"Bill\" WHERE \"id\" LIKE 'n%'")
+      bench.run("DELETE FROM \"Firm\" WHERE \"id\" LIKE 'fn%'")
+      bench.run("UPDATE \"Bill\" SET \"state\" = 'Asking', \"lapses\" = NULL")
+      bench.did.clear()
+      bench.now = 1000L
+      let other = Other::new(replies=[Completed(receipt), Completed(receipt)])
+      let one = Sender::new(desk, "one", [other.handler()], longest=10_000)
+      let counts = Counts::new()
+      bench.everything(desk)
+      losing.loses(loss, after=at)
+      let halt = @run.Halt::new()
+      for _ in 0..<4 {
+        in_a_loop(() => desk.received_round(counts, halt))
+        in_a_loop(() => desk.due_round(counts, halt))
+        in_a_loop(() => one.deliver_round(halt))
+        bench.now += 60_000L
+      }
+      // It has not come to that any more: there is no transaction left in which it could be lost.
+      let over = !losing.has_lost()
+      losing.loss = None
+      let where_ = "lost at \{at}"
+      let did = bench.did.copy()
+      did.sort()
+      let all = [
+        "a 5", "b1 failed no", "b1 turned completed", "b2 Lapse", "n1 completed",
+        "n2 completed",
+      ]
+      all.sort()
+      assert_eq((where_, did), (where_, all))
+      assert_eq((where_, other.sent.length()), (where_, 2))
+      assert_eq((where_, left(desk)), (where_, [("Collect", "turned")]))
+      if over {
+        break
+      }
+      at += 1
+    }
+    assert_true(at > 20)
+  })
+}
+
+///|
+async test "a transaction of which nobody knows whether it has committed is not done again by itself" {
+  both_ways("not_again", async fn(bench, desk, losing, loss) {
+    for
+      says in (
+        [
+          ConnectionFailed("a test"),
+          QueryFailed(sqlstate=None, message="a test"),
+          QueryFailed(sqlstate=Some("57P01"), message="a test"),
+        ] : Array[@driver.DriverError]) {
+      bench.run("DELETE FROM \"did\"")
+      let mut times = 0
+      losing.says = says
+      losing.loses(loss, after=0)
+      let mut stopped = false
+      desk.within(async fn(tx) {
+        times += 1
+        ignore(
+          tx.execute(
+            "INSERT INTO \"did\" (\"what\", \"received\") VALUES ('x', '')",
+            [],
+          ),
+        )
+      }) catch {
+        @run.Stop::Again(_) | @run.Stop::Broken(_) => stopped = true
+        err => raise err
+      }
+      assert_eq((times, stopped), (1, true))
+      assert_eq(bench.lines(), if loss is Committed { 1L } else { 0L })
+    }
+  })
+}
+
+///|
+async test "what is lost before it is to commit, or is rolled back by the database, is done again" {
+  both_ways("again", async fn(bench, desk, losing, loss) {
+    let mut times = 0
+    if loss is NotCommitted {
+      losing.says = RetryableConflict(sqlstate=Some("40001"), message="a test")
+      losing.loses(NotCommitted, after=0)
+    }
+    desk.within(async fn(tx) {
+      times += 1
+      ignore(
+        tx.execute(
+          "INSERT INTO \"did\" (\"what\", \"received\") VALUES ('x', '')",
+          [],
+        ),
+      )
+      if times == 1 && loss is Committed {
+        raise @driver.DriverError::ConnectionFailed("a test")
+      }
+    })
+    assert_eq(times, 2)
+    assert_eq(bench.lines(), 1L)
+  })
+}
+
+///|
+async test "whoever stops while it is not known whether he gave back what he had stops all the same" {
+  both_ways("give_back", async fn(bench, desk, losing, loss) {
+    let other = Other::new()
+    let sender = Sender::new(desk, "one", [other.handler()], longest=10_000)
+    bench.bill("n1")
+    for lease in sender.take() {
+      sender.idle[lease.key()] = lease
+    }
+    let loops : Loops = {
+      desk,
+      sender,
+      counts: Counts::new(),
+      blobs: _ => { did: 0, more: false, next_at: None, },
+      idle: 20,
+    }
+    let halt = @run.Halt::new()
+    halt.ask()
+    losing.loses(loss, after=0)
+    loops.run(halt)
+    assert_true(losing.has_lost())
+    assert_eq(other.sent, [])
+  })
+}

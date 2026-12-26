@@ -53,6 +53,26 @@ pub fn stop_of(error : @driver.DriverError) -> Stop {
 }
 
 ///|
+/// Whether an error that comes when a transaction is to commit leaves it open whether it has. What the
+/// database says of a row or of another transaction it says instead of committing. After anything else
+/// the transaction is never to be done again as if it had not been.
+pub fn may_have_committed(error : @driver.DriverError) -> Bool {
+  match error {
+    RetryableConflict(..)
+    | UniqueViolation(..)
+    | ForeignKeyViolation(..)
+    | CheckViolation(..)
+    | NotNullViolation(..)
+    | TransactionCapability(_) => false
+    _ => true
+  }
+}
+
+///|
+/// What is told then.
+pub let not_known_whether_committed = "the connection was lost while the transaction was to commit, and whether it did is not known"
+
+///|
 /// What an error means that came out of a function which may raise anything. One that is no `Stop`
 /// is `Broken`, and only where it happened is told: its text may quote a value.
 pub fn Stop::from(error : Error, at~ : String) -> Stop {
