@@ -219,22 +219,35 @@ fn May::asked(self : May, at : Place) -> Bool {
 ///|
 /// All it may do to this place.
 fn May::done(self : May, at : Place) -> Array[Does] {
+  if !at.any() && self.any_does is [] {
+    return self.does.get(at).unwrap_or([])
+  }
+  let out = []
+  for one in self.done_near(at) {
+    out.append(one.1)
+  }
+  out
+}
+
+///|
+/// The same, each with the place where the two would meet. Where it cannot be told of one of the two which row it
+/// is, but of the other, it is that of the other: whoever asks for a third has nothing to do with it.
+fn May::done_near(self : May, at : Place) -> Array[(Place, Array[Does])] {
+  let out = []
   if at.any() {
-    let out = []
     for x, all in self.does {
       if x.like(at) {
-        out.append(all)
+        out.push((x, all))
       }
     }
     return out
   }
-  if self.any_does is [] {
-    return self.does.get(at).unwrap_or([])
+  if self.does.get(at) is Some(all) {
+    out.push((at, all))
   }
-  let out = self.does.get(at).unwrap_or([]).copy()
   for x in self.any_does {
     if x.like(at) {
-      out.append(self.does[x])
+      out.push((at, self.does[x]))
     }
   }
   out
@@ -1733,14 +1746,12 @@ fn Work::rows_clash(self : Work, may : May) -> Array[Place] {
       let mine = one.does[at].map(d => d.act)
       for j, other in may.each {
         guard i != j else { continue }
-        let its = []
         for x, all in other.does {
           if x.like(at) && !(at_row(at, one.host) && at_row(x, other.host)) {
-            its.append(all.map(d => d.act))
+            // If they meet, it is there where the other is, which may be told.
+            clash(x, mine, all.map(d => d.act), one.asked(x) || other.asked(x))
           }
         }
-        guard its is [_, ..] else { continue }
-        clash(at, mine, its, one.asked(at) || other.asked(at))
       }
     }
   }

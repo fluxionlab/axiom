@@ -452,22 +452,23 @@ fn Work::between(
     alike(p.arm, q.arm)
   }
   let made = (d : Does) => makes && d.act is (Makes(true) | Takes)
-  for at, mine in x.does {
-    let theirs = y.done(at)
-    guard theirs is [_, ..] else { continue }
-    let asks = x.asked(at) || y.asked(at)
-    let mut bad = false
-    for p in mine {
-      for q in theirs {
-        if made(p) || made(q) || one_thing(p, q) {
-          together = true
-        } else if !self.either_way(at, p.act, q.act, asks) {
-          bad = true
+  for its, mine in x.does {
+    for one in y.done_near(its) {
+      let (at, theirs) = one
+      let asks = x.asked(at) || y.asked(at)
+      let mut bad = false
+      for p in mine {
+        for q in theirs {
+          if made(p) || made(q) || one_thing(p, q) {
+            together = true
+          } else if !self.either_way(at, p.act, q.act, asks) {
+            bad = true
+          }
         }
       }
-    }
-    if bad {
-      hits.push(at)
+      if bad && !hits.contains(at) {
+        hits.push(at)
+      }
     }
   }
   guard together else { return (hits, false) }
