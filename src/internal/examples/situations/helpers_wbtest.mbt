@@ -97,7 +97,7 @@ async fn outcome(
     dispatch()
     rows()
   } catch {
-    @app.Broken(why) => stopped_by(why)
+    @app.Broken(why) | @run.Broken(why) => stopped_by(why)
     error =>
       if "\{error}".contains("Refused") {
         "refused"
@@ -133,13 +133,18 @@ async fn found(trial : @trial.Trial, sql : String) -> String {
 /// foreseen, but for those that `found_on_the_way` tells of: they are counted in `tries`, apart from all
 /// else, and are no error. A key somebody has changed on the way can only be locked then.
 fn held_late(trial : @trial.Trial, tries? : Tries) -> String {
-  let (late, let_through) = late_among(
+  let (late, by_its_key, by_such_a_row) = late_among(
     trial.under().env.program,
     trial.layer_notes(),
   )
   if tries is Some(tries) {
-    for _ in 0..<let_through {
-      tries.note("held when it was found by what another has written")
+    for _ in 0..<by_its_key {
+      tries.note(
+        "held late, for the key it is found by cannot be told from the start",
+      )
+    }
+    for _ in 0..<by_such_a_row {
+      tries.note("held late, for it is told by a row that is found late")
     }
   }
   if late is [] {
@@ -150,31 +155,49 @@ fn held_late(trial : @trial.Trial, tries? : Tries) -> String {
 }
 
 ///|
-/// Of these notes those of a row held late that is an error, and how many rows held late are none.
+/// Of these notes those of a row held late that is an error; and how many rows held late are none, for they are
+/// found by a key that cannot be told from the start, or for they are told by a row that is.
 fn late_among(
   program : @plan.Program,
   notes : Array[String],
-) -> (Array[String], Int32) {
+) -> (Array[String], Int32, Int32) {
   let late = notes.filter(n => n.has_prefix("held late: the row"))
   // Those that were held for another reason, and only told of late, may tell of others too.
   let told = notes.filter(n => n.has_prefix("told of late: the row"))
-  let wrong = late.filter(n => !found_on_the_way(program, n, [..late, ..told]))
-  (wrong, late.length() - wrong.length())
+  let wrong = []
+  let mut by_its_key = 0
+  let mut by_such_a_row = 0
+  for note in late {
+    match found_on_the_way(program, note, [..late, ..told]) {
+      None => wrong.push(note)
+      Some(ByItsKey) => by_its_key += 1
+      Some(BySuchARow) => by_such_a_row += 1
+    }
+  }
+  (wrong, by_its_key, by_such_a_row)
 }
 
 ///|
-/// Whether the row of this note is held late because it is looked for by a key, and what it is looked for by
-/// is written by another rule of the same dispatch. Then the engine may find out which one it is when its
-/// turn has come: it holds it then, makes sure of all it has read, and else begins again. And what is told by
-/// such a row, as the one it points at, cannot be told before it is found. This one place says so, for the
-/// made up rules and for those gone through one by one.
+/// Why a row may be held late.
+#derive(Eq, Debug)
+priv enum FoundLate {
+  ByItsKey
+  BySuchARow
+}
+
+///|
+/// Whether the row of this note is held late because it is looked for by a key, and it cannot be told from the
+/// start what that will be: it goes by what a rule of the same dispatch changes. Then the engine may find out
+/// which one it is when its turn has come: it holds it then, makes sure of all it has read, and else begins
+/// again. And what is told by such a row, as the one it points at, cannot be told before it is found. This one
+/// place says so, for the made up rules and for those gone through one by one.
 ///
 /// Every line that asks for the row has to be such a one. `late`: all that is noted as held or told of late.
 fn found_on_the_way(
   program : @plan.Program,
   note : String,
   late : Array[String],
-) -> Bool {
+) -> FoundLate? {
   for root in program.roots {
     let name = " of \{@debug.to_string(root.root)}"
     guard note.has_suffix(name) else { continue }
@@ -189,19 +212,24 @@ fn found_on_the_way(
       late.any(other => {
         other != note &&
         by(other).contains(line) &&
-        found_on_the_way(program, other, late.filter(n => n != note))
+        found_on_the_way(program, other, late.filter(n => n != note)) is Some(_)
       })
     }
-    return !lines.is_empty() &&
-      !note.contains("no line") &&
-      lines
+    guard !lines.is_empty() && !note.contains("no line") else { return None }
+    if lines.iter().all(i => by_an_untold_key(program, root, i)) {
+      return Some(ByItsKey)
+    }
+    guard lines
       .iter()
       .all(i => {
-        by_what_another_writes(program, root, i) ||
+        by_an_untold_key(program, root, i) ||
         (told_by_the_row_of(program, root, i) is Some(line) && was_late(line))
-      })
+      }) else {
+      return None
+    }
+    return Some(BySuchARow)
   }
-  false
+  None
 }
 
 ///|
@@ -291,68 +319,6 @@ fn told_by_the_row_of(
   }
   guard by_it else { return None }
   root.rows.search_by(l => l.reach == Hosts(node=before, rule~))
-}
-
-///|
-/// Whether the row of this line is looked for by a key, and what it is looked for by is written by another
-/// rule than the one that has caused it.
-fn by_what_another_writes(
-  program : @plan.Program,
-  root : @plan.RootPlan,
-  line : Int32,
-) -> Bool {
-  let (node, key) = match root.rows[line].reach {
-    Keyed(node~, key=_, cells) => (node, cells)
-    Hosts(node~, rule~) =>
-      match step_of(program, root, node, rule) {
-        Some({ host: At(ByKey(cells, ..) | OrBorn(cells, ..)), .. }) =>
-          (node, cells)
-        _ => return false
-      }
-    _ => return false
-  }
-  // Which columns of which entities it is looked for by.
-  let read : Array[(String, String)] = []
-  for cell in key {
-    cell.value.look(line="", me="", asked => {
-      if asked is Column(_, way) {
-        let mut at = if way.from == "" {
-          way.path.map_or("", p => p.from)
-        } else {
-          way.from
-        }
-        for hop in way.hops() {
-          read.push((at, hop.via))
-          at = hop.to
-        }
-        if way.path is Some(path) {
-          read.push((at, path.column))
-        }
-      }
-    })
-  }
-  // What the rule that has caused it has written itself is known from the start.
-  let by = root.nodes[node].from
-  for n, other in root.nodes {
-    for nth, step in program.caused_by(root.root, other) {
-      if by is Some(by) && by.node == n && by.step == nth {
-        continue
-      }
-      for branch in step.branches() {
-        guard branch.1 is Apply(effects) else { continue }
-        for effect in effects {
-          if effect
-            is (Set({ column, .. })
-            | SetIfGiven({ column, .. })
-            | Moves(column~, ..)) &&
-            read.contains((step.entity, column)) {
-            return true
-          }
-        }
-      }
-    }
-  }
-  false
 }
 
 ///|

@@ -217,12 +217,31 @@ fn Tries::compare(
 }
 
 ///|
+/// The seeds, one after the other. Each is counted when it has been gone through and the next is asked for, so
+/// that a check that stops on the way cannot be taken for one that has found nothing.
+fn Tries::seeds(self : Tries) -> Iter[Int32] {
+  let mut seed = self.first
+  Iter(() => {
+    if seed > self.first {
+      self.note("seeds gone through")
+    }
+    guard seed < self.first + self.many else { return None }
+    seed += 1
+    Some(seed - 1)
+  })
+}
+
+///|
 /// `has_to`: what has to have come about at least once, so that the check has compared anything.
 fn Tries::ends(self : Tries, has_to : Array[String]) -> Unit raise {
   if self.told {
     for what, n in self.tally {
       println("TALLY \{self.name} \{what} = \{n}")
     }
+  }
+  let through = self.tally.get("seeds gone through").unwrap_or(0)
+  guard through == self.many else {
+    fail("\{self.name}: of \{self.many} seeds \{through} were gone through")
   }
   guard self.wrong is [] else {
     fail(

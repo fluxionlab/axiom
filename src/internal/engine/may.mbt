@@ -80,6 +80,8 @@ priv struct May {
   each : Array[May]
   /// The rows it may make.
   came : Array[Coming]
+  /// What it may write into a cell of a row that is not there yet; `None` where that cannot be told.
+  gives : Map[Place, Array[@plan.Value?]]
   /// It could not be looked through: it has to stop by itself when its turn comes.
   lost : Bool
   /// Which row, key or set it is about; empty where that cannot be told.
@@ -100,6 +102,7 @@ fn May::new() -> May {
     any_does: [],
     each: [],
     came: [],
+    gives: Map([]),
     lost: false,
     about: "",
     host: None,
@@ -206,6 +209,19 @@ fn May::with_(self : May, other : May) -> Unit {
     }
   }
   self.came.append(other.came)
+  for at, all in other.gives {
+    for value in all {
+      self.gives_(at, value)
+    }
+  }
+}
+
+///|
+fn May::gives_(self : May, at : Place, value : @plan.Value?) -> Unit {
+  let all = self.gives.get_or_init(at, () => [])
+  if !all.contains(value) {
+    all.push(value)
+  }
 }
 
 ///|
@@ -225,6 +241,21 @@ fn May::done(self : May, at : Place) -> Array[Does] {
   let out = []
   for one in self.done_near(at) {
     out.append(one.1)
+  }
+  out
+}
+
+///|
+/// All it may write into this cell of a new row.
+fn May::given(self : May, at : Place) -> Array[@plan.Value?] {
+  if !at.any() && self.any_does is [] {
+    return self.gives.get(at).unwrap_or([])
+  }
+  let out = []
+  for x, all in self.gives {
+    if x.like(at) {
+      out.append(all)
+    }
   }
   out
 }
@@ -277,6 +308,9 @@ priv struct Guess {
   keyed : Array[(Place, @plan.RowKey?)]
   /// What the others may make, those that come after it left out.
   coming : Array[Coming]
+  /// What this column of a row that another makes may be after its birth: what whoever makes it writes into it,
+  /// and what those write that find it, all but those that come after this one.
+  later : (Coming, String) -> Array[@plan.Value?]
   /// Something that has to be read first was not there.
   lacks : Ref[Bool]
 }
@@ -391,6 +425,42 @@ fn Guess::known_new(self : Guess, one : Coming) -> Known {
   }
   { row: one.row, cells: out, }
 }
+
+///|
+/// What may be known of a new row of which nothing says that whoever makes it is first. It is not only what it
+/// is born with: a rule that makes a row goes on with it, and is done as a whole.
+fn Guess::may_be(self : Guess, one : Coming) -> Array[Known] {
+  let born = self.known_new(one)
+  let mut all = [born.cells]
+  for column in born.cells.keys().collect() {
+    let values = (self.later)(one, column)
+    guard values is [_, ..] else { continue }
+    let more = []
+    let told = values.iter().all(v => v is Some(_)) &&
+      all.length() * (values.length() + 1) <= most_ways
+    for cells in all {
+      if told {
+        more.push(cells)
+      }
+      for value in values {
+        let cells = cells.copy()
+        match value {
+          Some(value) if told => cells[column] = value
+          _ => cells.remove(column)
+        }
+        if !more.contains(cells) {
+          more.push(cells)
+        }
+      }
+    }
+    all = more
+  }
+  all.map(cells => { ..born, cells, })
+}
+
+///|
+/// Where there are more ways than these that a new row may be, a column that is changed is not known.
+let most_ways : Int32 = 32
 
 ///|
 fn Work::lit_of(
@@ -745,8 +815,16 @@ fn Guess::writes(
   let entity = host.row.entity
   let from = from.map(c => self.settled_of(entity, c, column))
   let to = self.settled_of(entity, to, column)
-  for column in [column, ..self.work.tails_of(entity, column)] {
+  let value = match act {
+    Moves(_, state) => Some(@plan.Value::Text(state))
+    _ => set.get(column)
+  }
+  let is_there = self.row(host.row) is Some(_)
+  for i, column in [column, ..self.work.tails_of(entity, column)] {
     out.does_(Cell(host.row, column), one)
+    if !is_there {
+      out.gives_(Cell(host.row, column), if i == 0 { value } else { None })
+    }
     self.rekeys(out, host, Some((column, from, to)), true, set, {
       ..one,
       act: Rekeys,
@@ -1612,27 +1690,33 @@ fn Guess::look_at_new(
       _ => ()
     }
     let guess = turn_of(new.row)
-    let host = guess.known_new(new)
-    let before = seen.get_or_init(new.row, () => [])
-    guard !before.contains(host.cells) else { continue }
-    before.push(host.cells)
-    let may = look_at(guess, host)
-    // One that is not among them is nothing to it, and neither is one that it passes by, unless it
-    // stands in the way of another.
-    if guess.holds(each.where_, entity, host.cells) == Some(false) {
-      continue
+    let hosts = if new.said {
+      [guess.known_new(new)]
+    } else {
+      guess.may_be(new)
     }
-    if each.take is None && each.if_none is None && guess.passes_by(host) {
+    let before = seen.get_or_init(new.row, () => [])
+    for host in hosts {
+      guard !before.contains(host.cells) else { continue }
+      before.push(host.cells)
+      let may = look_at(guess, host)
+      // One that is not among them is nothing to it, and neither is one that it passes by, unless it
+      // stands in the way of another.
+      if guess.holds(each.where_, entity, host.cells) == Some(false) {
+        continue
+      }
+      if each.take is None && each.if_none is None && guess.passes_by(host) {
+        if new.said {
+          guess.arms(may, host)
+        }
+        continue
+      }
+      may.does_(There(host.row), { act: Counts, row: Some(host.row), arm: [], })
+      // Whoever makes one of which nothing says that it is first has met the set already: what would
+      // become of the row is not asked any more.
       if new.said {
         guess.arms(may, host)
       }
-      continue
-    }
-    may.does_(There(host.row), { act: Counts, row: Some(host.row), arm: [], })
-    // Whoever makes one of which nothing says that it is first has met the set already: what would
-    // become of the row is not asked any more.
-    if new.said {
-      guess.arms(may, host)
     }
   }
 }
@@ -1662,6 +1746,7 @@ fn Work::handed(self : Work, step : @plan.StepPlan) -> May {
     goes: false,
     keyed: [],
     coming: [],
+    later: (_, _) => [],
     lacks: Ref(false),
   }
   for key, _ in self.made {

@@ -1171,15 +1171,16 @@ fn Shelves::deed(
   }
   b.n = n
   b.m = m
+  // So does what is done to it at once by the rule that makes it.
+  if b.was == "" {
+    self.met.push("then \{n} \{m}")
+  }
   if made is Some((on, n, next)) {
     let nr = on.unwrap_or(b.nr)
     let k = if one.finds is All_(_, _, _, _, _) {
       b.k + of_a_set(nth)
     } else {
       by_itself(nth)
-    }
-    guard !self.there().any(o => o.nr == nr && o.k == k) else {
-      raise Stops("refused")
     }
     self.make(nr, k, n.unwrap_or(b.n), next)
   }
@@ -1230,6 +1231,16 @@ fn Shelves::stops(self : Shelves, why : String) -> Stops {
 /// where a rule comes upon such a one and cannot go on.
 fn Shelves::leads_nowhere(self : Shelves) -> Bool {
   self.there().any(b => b.next is Some(at) && self.books[at].gone)
+}
+
+///|
+/// Whether two have one number on one shelf. That is refused when all is done, and not before: a rule that comes
+/// after it may stop for a reason of its own.
+fn Shelves::twice(self : Shelves) -> Bool {
+  let there = self.there()
+  there.any(a => {
+    there.any(b => !physical_equal(a, b) && a.nr == b.nr && a.k == b.k)
+  })
 }
 
 ///|
@@ -1366,11 +1377,7 @@ fn Shelves::does(
       })
       self.most[nr - 1] = most
       if made is Some((nr, n, next)) {
-        let k = by_itself(nth)
-        guard !self.there().any(o => o.nr == nr && o.k == k) else {
-          raise Stops("refused")
-        }
-        self.make(nr, k, n, next)
+        self.make(nr, by_itself(nth), n, next)
       }
     }
   }
@@ -1401,9 +1408,6 @@ fn Shelves::each_apart(
     }
     self.books[at] = w.books[at]
     for new in w.books[was.books.length():] {
-      guard !self.there().any(b => b.nr == new.nr && b.k == new.k) else {
-        raise Stops("refused")
-      }
       self.books.push(new)
     }
   }
@@ -1421,7 +1425,7 @@ fn Shelves::then_does(
   does : Does_then,
   it : Int32,
   had : Int64,
-) -> Unit raise Stops {
+) -> Unit {
   let cause = self.books[it]
   let body = (b : Row_book) => {
     match does {
@@ -1429,14 +1433,10 @@ fn Shelves::then_does(
       AddIts => b.n += cause.n
       TellWas => b.m = had
       TellSum => b.m = self.sum(b.nr)
-      Another => {
-        let k = b.k + 100L
-        guard !self.there().any(o => o.nr == b.nr && o.k == k) else {
-          raise Stops("refused")
-        }
+      Another =>
         self.books.push({
           nr: b.nr,
-          k,
+          k: b.k + 100L,
           next: Some(it),
           n: cause.n,
           first_n: cause.n,
@@ -1446,7 +1446,6 @@ fn Shelves::then_does(
           here: "",
           gone: false,
         })
-      }
     }
   }
   match finds {
@@ -1597,7 +1596,8 @@ fn Shelves::ends(
   left : Ref[Int32],
 ) -> Unit {
   guard self.follows() is Some((first, last)) else {
-    out[if self.leads_nowhere() { "refused" } else { self.text() }] = ()
+    let refused = self.leads_nowhere() || self.twice()
+    out[if refused { "refused" } else { self.text() }] = ()
     left.val -= 1
     return
   }

@@ -649,7 +649,7 @@ async fn done_by(
 ///|
 async test "asked by the arm and asked by the set are one business" {
   let tries = Tries::new("chairs")
-  for seed in tries.first..<(tries.first + tries.many) {
+  for seed in tries.seeds() {
     let dice = Dice::new(seed, 17UL)
     let how_said = dice.roll(4)
     let all_said = how_said < 2

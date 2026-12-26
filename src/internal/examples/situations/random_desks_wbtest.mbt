@@ -489,7 +489,7 @@ async fn desks_by_engine(
 ///|
 async test "rules about keys that change hands, at random" {
   let tries = Tries::new("desks")
-  for seed in tries.first..<(tries.first + tries.many) {
+  for seed in tries.seeds() {
     let dice = Dice::new(seed, 77UL)
     let held = dice.roll(2) == 0
     let said = dice.roll(3)

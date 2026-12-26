@@ -36,7 +36,7 @@ async fn Work::foresee(
   })
   // What one may change tells what is known of the rows of another, and the less is known, the more
   // there is that it may change: so it is gone through until there is nothing more.
-  let mut last : (Int32, Int32, Int32, Int32, Int32) = (-1, -1, -1, -1, -1)
+  let mut last : Much? = None
   // What those about the same row may write, for each. It is kept once it has been told: whether they
   // are about the same row may hang on that itself, and what is not known does not come to be known.
   let kept : Array[Map[(String, String), Unit]] = Array::makei(n, _ => Map([]))
@@ -80,6 +80,28 @@ async fn Work::foresee(
           twin[i] = beside
         }
       }
+    }
+    // What each of them may write into a column of a new row: whoever makes it, and those that find it.
+    let into_new : Map[
+      (Int32, @plan.RowKey, String),
+      Array[(Int32, Array[@plan.Value?])],
+    ] = Map([])
+    let given_to = (one : Coming, column : String) => {
+      into_new.get_or_init((one.piece, one.row, column), () => {
+        let out = []
+        for j in writers.get((one.row.entity, column)).unwrap_or([]) {
+          guard j == one.piece ||
+            earlier[j].contains(one.piece) ||
+            (twin.get(j) is Some(all) && all.contains(one.piece)) else {
+            continue
+          }
+          let values = mays[j].given(Cell(one.row, column))
+          if values is [_, ..] {
+            out.push((j, values))
+          }
+        }
+        out
+      })
     }
     let written : Map[(String, String), Unit] = Map([])
     let mut goes = false
@@ -186,6 +208,15 @@ async fn Work::foresee(
         goes: may_go,
         keyed,
         coming,
+        later: (one, column) => {
+          let out = []
+          for x in given_to(one, column) {
+            if x.0 != i && !earlier[x.0].contains(i) {
+              out.append(x.1)
+            }
+          }
+          out
+        },
         lacks,
       }
       next[i] = was.ask(() => {
@@ -208,13 +239,13 @@ async fn Work::foresee(
     }
     mays = next
     let now = measure(mays)
-    guard now.1 < most_births else {
+    guard now.came < most_births else {
       raise @run.Stop::Broken("one rule causes another without end")
     }
-    if pass > 0 && now == last {
+    if last == Some(now) {
       return mays
     }
-    last = now
+    last = Some(now)
   }
   raise @run.Stop::Broken(
     "\{calls.map(c => c.step.name).join(" ; ")}: it cannot be told what they may do",
@@ -230,27 +261,54 @@ let most_births : Int32 = 100_000
 
 ///|
 /// How much they may do. Each time it is gone through it can only become more, or be less certain which
-/// row it is about; so where this is the same everything is.
-fn measure(mays : Array[May]) -> (Int32, Int32, Int32, Int32, Int32) {
+/// row it is about and what is written; so where this is the same everything is.
+fn measure(mays : Array[May]) -> Much {
   let writes : Map[(Int32, String, String), Unit] = Map([])
-  let mut came = 0
-  let mut cells = 0
-  let mut places = 0
-  let mut any = 0
+  let much : Much = {
+    writes: 0,
+    came: 0,
+    cells: 0,
+    places: 0,
+    any: 0,
+    told: 0,
+    untold: 0,
+  }
   for i, may in mays {
     for at, all in may.does {
       if at is Cell(row, column) && all.iter().any(d => !(d.act is Makes(_))) {
         writes[(i, row.entity, column)] = ()
       }
     }
-    came += may.came.length()
+    much.came += may.came.length()
     for one in may.came {
-      cells += one.cells.length()
+      much.cells += one.cells.length()
     }
-    places += may.asks.length() + may.does.length()
-    any += may.any_asks.length() + may.any_does.length()
+    much.places += may.asks.length() + may.does.length()
+    much.any += may.any_asks.length() + may.any_does.length()
+    for _, all in may.gives {
+      if all.contains(None) {
+        much.untold += 1
+      } else {
+        much.told += all.length()
+      }
+    }
   }
-  (writes.length(), came, cells, places, any)
+  much.writes = writes.length()
+  much
+}
+
+///|
+#derive(Eq)
+priv struct Much {
+  mut writes : Int32
+  /// The rows that may be made, and what is known of them.
+  mut came : Int32
+  mut cells : Int32
+  mut places : Int32
+  mut any : Int32
+  /// What is written into cells of new rows, and the cells of which it cannot be told.
+  mut told : Int32
+  mut untold : Int32
 }
 
 ///|

@@ -773,7 +773,7 @@ async fn house_by_engine(
 ///|
 async test "rules over three levels, at random" {
   let tries = Tries::new("levels")
-  for seed in tries.first..<(tries.first + tries.many) {
+  for seed in tries.seeds() {
     let dice = Dice::new(seed, 177UL)
     let said = dice.roll(3)
     let rules : Array[(Int32, OnLevel)] = Array::makei(2 + dice.roll(2), i => {

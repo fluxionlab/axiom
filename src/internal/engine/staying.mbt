@@ -195,7 +195,9 @@ priv struct Firm {
 ///
 /// Before it are the layers before its own; in its own layer all whose place is said, where its own
 /// is, and not after it; and in any case the rule itself, for the row before this one, or for another
-/// cause and the same set. Whoever has written a row holds it, and what it is foretold to write is
+/// cause and the same set. Only what the dispatch begins with is one cause: a rule that is about one row has
+/// one turn then, and does nothing before it, but for one that makes its row and goes on with it. Whoever has
+/// written a row holds it, and what it is foretold to write is
 /// known (`Work::turning`), so here only that counts which stands elsewhere.
 fn firm(
   program : @plan.Program,
@@ -218,6 +220,7 @@ fn firm(
   for one in all {
     let (n, layer, step) = one
     let place = step.line.map(l => l.place)
+    let one_turn = n == 0 && step.host is At(host) && !(host is OrBorn(_, ..))
     let changes = known.get_or_init((layer, place, step.name), () => {
       let before = []
       for other in all {
@@ -225,13 +228,12 @@ fn firm(
         if at < layer ||
           (
             at == layer &&
-            (
-              by.name == step.name ||
-              (
-                (by.line, place) is (Some(line), Some(place)) &&
-                line.place <= place
-              )
-            )
+            (if by.name == step.name {
+              !one_turn
+            } else {
+              (by.line, place) is (Some(line), Some(place)) &&
+              line.place <= place
+            })
           ) {
           before.push(by)
         }

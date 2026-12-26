@@ -875,6 +875,528 @@ let kept : Array[(String, Array[Kept])] = [
       },
     ],
   ),
+  (
+    "one that is removed is not written, and no other is made of it",
+    [
+      {
+        case: {
+          ones: [
+            {
+              finds: The(Either(MostIs(1)), false),
+              asks: Any_,
+              deed: { n: None, m: Some(FirstOf), edit: false, move_: 3, },
+              new_: None,
+              place: Some(0),
+            },
+            {
+              finds: Shelf_(Here, Is_(0)),
+              asks: LastIs(4),
+              deed: {
+                n: Some(Add_(2)),
+                m: Some(Is_(1)),
+                edit: false,
+                move_: 2,
+              },
+              new_: None,
+              place: Some(0),
+            },
+            {
+              finds: The(Two, false),
+              asks: Any_,
+              deed: { n: Some(FirstOf), m: None, edit: false, move_: 3, },
+              new_: Some({ on: Some(Here), n: Some(SumOf), leads: Nowhere, }),
+              place: Some(0),
+            },
+          ],
+          after: None,
+          turn: ByShelf,
+          books: [(1, 1, 4, 0, "h", None), (1, 2, 2, 1, "h", None)],
+          most: [3, 5],
+          by: 2,
+          edit: Some(3),
+          few: true,
+        },
+        books: [(1, 1, 2, 0, "h", None), (1, 2, 3, 0, "h", None)],
+        most: [4, 5],
+      },
+    ],
+  ),
+  (
+    "a number that cannot be told is looked for when it is there",
+    [
+      {
+        case: {
+          ones: [
+            {
+              finds: Shelf_(Here, Is_(3)),
+              asks: Any_,
+              deed: { n: Some(MostOf), m: Some(Is_(3)), edit: false, move_: 2, },
+              new_: Some({ on: Some(Here), n: Some(KOf), leads: Nowhere, }),
+              place: Some(1),
+            },
+            {
+              finds: Sure(Of(One), AsOne, MostOfHere),
+              asks: Small,
+              deed: { n: Some(Add_(1)), m: None, edit: false, move_: 1, },
+              new_: None,
+              place: Some(1),
+            },
+            {
+              finds: Next(One, false),
+              asks: KUnderLim,
+              deed: { n: None, m: Some(LastOf), edit: false, move_: 0, },
+              new_: Some({ on: Some(Here), n: None, leads: ToFirst, }),
+              place: None,
+            },
+          ],
+          after: Some((ItsNumber, TellWas)),
+          turn: ByShelf,
+          books: [
+            (1, 1, 2, 1, "p", None),
+            (2, 2, 3, 2, "p", None),
+            (2, 3, 2, 2, "h", Some(1)),
+          ],
+          most: [0, 3],
+          by: 2,
+          edit: Some(1),
+          few: false,
+        },
+        books: [
+          (1, 1, 2, 1, "p", None),
+          (2, 2, 3, 2, "p", None),
+          (2, 3, 2, 2, "h", Some(1)),
+        ],
+        most: [0, 3],
+      },
+      {
+        case: {
+          ones: [
+            {
+              finds: All_(Of(Two), ByN(true), Some(2), false, false),
+              asks: Any_,
+              deed: { n: Some(ByIt), m: Some(ByIt), edit: true, move_: 0, },
+              new_: None,
+              place: Some(0),
+            },
+            {
+              finds: Sure(Of(One), AsOne, LastOf),
+              asks: NIs(2),
+              deed: { n: Some(MostOf), m: Some(FirstOf), edit: true, move_: 1, },
+              new_: None,
+              place: Some(1),
+            },
+          ],
+          after: Some((NextNumber, TellWas)),
+          turn: ByShelf,
+          books: [(1, 1, 0, 2, "p", None), (2, 2, 2, 1, "p", None)],
+          most: [3, 5],
+          by: 1,
+          edit: None,
+          few: true,
+        },
+        books: [(1, 1, 0, 2, "p", None), (2, 2, 2, 1, "p", None)],
+        most: [3, 5],
+      },
+      {
+        case: {
+          ones: [
+            {
+              finds: All_(
+                Of(Either(MostIs(5))),
+                ByNumber(true),
+                None,
+                false,
+                false,
+              ),
+              asks: NIs(2),
+              deed: { n: Some(SumOf), m: Some(SumOf), edit: false, move_: 1, },
+              new_: Some({ on: None, n: Some(LastOf), leads: ToFirst, }),
+              place: Some(0),
+            },
+          ],
+          after: Some((ItsNumber, TellSum)),
+          turn: ByItsNumber(true),
+          books: [
+            (1, 1, 0, 1, "p", None),
+            (1, 2, 2, 2, "h", None),
+            (2, 3, 4, 0, "p", None),
+          ],
+          most: [4, 5],
+          by: 4,
+          edit: None,
+          few: false,
+        },
+        books: [
+          (1, 1, 0, 1, "p", None),
+          (1, 2, 2, 2, "h", None),
+          (2, 3, 4, 0, "p", None),
+        ],
+        most: [4, 5],
+      },
+    ],
+  ),
+  (
+    "whatever can be told is held before anything is done",
+    [
+      {
+        case: {
+          ones: [
+            {
+              finds: With(Of(Either(MineIs(4))), Nr(2), false),
+              asks: Roomy,
+              deed: { n: Some(LastOf), m: None, edit: false, move_: 1, },
+              new_: None,
+              place: None,
+            },
+          ],
+          after: Some((ItsNumber, TellSum)),
+          turn: ByShelf,
+          books: [
+            (1, 1, 3, 1, "p", None),
+            (1, 2, 4, 2, "p", None),
+            (1, 3, 1, 2, "p", Some(1)),
+          ],
+          most: [5, 5],
+          by: 1,
+          edit: Some(3),
+          few: false,
+        },
+        books: [
+          (1, 1, 3, 1, "p", None),
+          (1, 2, 4, 2, "p", None),
+          (1, 3, 1, 2, "p", Some(1)),
+        ],
+        most: [5, 5],
+      },
+      {
+        case: {
+          ones: [
+            {
+              finds: Shelf_(Of(Either(OneHas(3))), Is_(2)),
+              asks: SumIs(2),
+              deed: { n: Some(KOf), m: Some(NOfOne), edit: false, move_: 0, },
+              new_: Some({
+                on: Some(Of(Either(ByIs(3)))),
+                n: Some(If_(MostIs(2))),
+                leads: Nowhere,
+              }),
+              place: Some(0),
+            },
+            {
+              finds: Sure(Of(Either(MineIs(1))), Nr(20), SumOf),
+              asks: Any_,
+              deed: { n: None, m: None, edit: false, move_: 1, },
+              new_: Some({ on: Some(Of(One)), n: Some(Is_(1)), leads: Nowhere, }),
+              place: Some(1),
+            },
+          ],
+          after: Some((Lesser(ByNumber(false)), TellWas)),
+          turn: Unsaid,
+          books: [(1, 1, 1, 1, "h", None), (1, 2, 2, 1, "p", None)],
+          most: [0, 0],
+          by: 1,
+          edit: Some(2),
+          few: false,
+        },
+        books: [(1, 1, 1, 1, "h", None), (1, 2, 2, 1, "p", None)],
+        most: [0, 0],
+      },
+    ],
+  ),
+  (
+    "a rule that makes its row goes on by what that has changed",
+    [
+      {
+        case: {
+          ones: [
+            {
+              finds: Sure(Of(Two), Nr(7), MostOfHere),
+              asks: LastIs(3),
+              deed: { n: None, m: None, edit: false, move_: 1, },
+              new_: Some({
+                on: Some(Here),
+                n: Some(If_(MostIs(2))),
+                leads: Nowhere,
+              }),
+              place: Some(0),
+            },
+            {
+              finds: With(Of(Either(MostIs(3))), Nr(2), false),
+              asks: Any_,
+              deed: { n: Some(ByIt), m: None, edit: false, move_: 3, },
+              new_: Some({ on: Some(Here), n: None, leads: ToFirst, }),
+              place: Some(1),
+            },
+          ],
+          after: None,
+          turn: ByShelf,
+          books: [
+            (1, 1, 3, 0, "p", None),
+            (2, 2, 3, 1, "h", Some(0)),
+            (1, 3, 2, 1, "p", None),
+          ],
+          most: [1, 1],
+          by: 3,
+          edit: Some(1),
+          few: false,
+        },
+        books: [
+          (1, 1, 3, 0, "p", None),
+          (2, 2, 3, 1, "h", Some(0)),
+          (1, 3, 2, 1, "p", None),
+        ],
+        most: [1, 1],
+      },
+      {
+        case: {
+          ones: [
+            {
+              finds: Shelf_(Here, Is_(4)),
+              asks: Any_,
+              deed: { n: None, m: None, edit: false, move_: 1, },
+              new_: None,
+              place: Some(0),
+            },
+            {
+              finds: Sure(Here, Nr(20), Add_(2)),
+              asks: LastIs(2),
+              deed: { n: Some(Is_(0)), m: None, edit: true, move_: 0, },
+              new_: Some({
+                on: Some(Of(Either(MostIs(3)))),
+                n: Some(KOf),
+                leads: Nowhere,
+              }),
+              place: Some(1),
+            },
+          ],
+          after: Some((Led, TellWas)),
+          turn: ByShelf,
+          books: [
+            (2, 1, 2, 2, "p", None),
+            (2, 2, 3, 0, "p", None),
+            (1, 3, 1, 0, "p", None),
+            (1, 4, 2, 0, "p", Some(2)),
+          ],
+          most: [2, 2],
+          by: 1,
+          edit: None,
+          few: false,
+        },
+        books: [
+          (2, 1, 2, 2, "p", None),
+          (2, 2, 3, 0, "p", None),
+          (1, 3, 1, 0, "p", None),
+          (1, 4, 2, 0, "p", Some(2)),
+        ],
+        most: [2, 2],
+      },
+    ],
+  ),
+  (
+    "one is made out of another, and that out of a third",
+    [
+      {
+        case: {
+          ones: [
+            {
+              finds: All_(Here, ByNumber(false), None, false, false),
+              asks: NIs(2),
+              deed: { n: Some(Add_(1)), m: None, edit: false, move_: 0, },
+              new_: Some({
+                on: Some(Of(Either(OneHas(4)))),
+                n: Some(NOfOne),
+                leads: ToHost,
+              }),
+              place: None,
+            },
+            {
+              finds: Sure(Here, Nr(7), Is_(2)),
+              asks: Any_,
+              deed: { n: Some(LimOf), m: None, edit: true, move_: 0, },
+              new_: Some({ on: None, n: None, leads: Nowhere, }),
+              place: None,
+            },
+            {
+              finds: All_(Here, ByN(true), None, false, false),
+              asks: Judged_(true),
+              deed: { n: None, m: Some(FirstOf), edit: false, move_: 1, },
+              new_: Some({
+                on: Some(Of(Either(MineIs(3)))),
+                n: None,
+                leads: ToHost,
+              }),
+              place: None,
+            },
+          ],
+          after: Some((Lesser(ByN(true)), Another)),
+          turn: ByShelf,
+          books: [
+            (1, 1, 0, 0, "h", None),
+            (1, 2, 1, 2, "h", None),
+            (2, 3, 4, 0, "p", Some(0)),
+            (1, 4, 4, 1, "p", None),
+          ],
+          most: [3, 2],
+          by: 2,
+          edit: Some(2),
+          few: true,
+        },
+        books: [
+          (1, 1, 0, 0, "h", None),
+          (1, 2, 1, 2, "h", None),
+          (2, 3, 4, 0, "p", Some(0)),
+          (1, 4, 4, 1, "p", None),
+        ],
+        most: [3, 2],
+      },
+      {
+        case: {
+          ones: [
+            {
+              finds: All_(Here, ByNumber(false), None, false, false),
+              asks: NIs(2),
+              deed: { n: Some(Add_(1)), m: None, edit: false, move_: 0, },
+              new_: Some({
+                on: Some(Of(Either(OneHas(4)))),
+                n: Some(NOfOne),
+                leads: ToHost,
+              }),
+              place: Some(0),
+            },
+            {
+              finds: Sure(Here, Nr(7), Is_(2)),
+              asks: Any_,
+              deed: { n: Some(LimOf), m: None, edit: true, move_: 0, },
+              new_: Some({ on: None, n: None, leads: Nowhere, }),
+              place: Some(1),
+            },
+            {
+              finds: All_(Here, ByN(true), None, false, false),
+              asks: Judged_(true),
+              deed: { n: None, m: Some(FirstOf), edit: false, move_: 1, },
+              new_: Some({
+                on: Some(Of(Either(MineIs(3)))),
+                n: None,
+                leads: ToHost,
+              }),
+              place: Some(2),
+            },
+          ],
+          after: Some((Lesser(ByN(true)), Another)),
+          turn: ByShelf,
+          books: [
+            (1, 1, 0, 0, "h", None),
+            (1, 2, 1, 2, "h", None),
+            (2, 3, 4, 0, "p", Some(0)),
+            (1, 4, 4, 1, "p", None),
+          ],
+          most: [3, 2],
+          by: 2,
+          edit: Some(2),
+          few: true,
+        },
+        books: [
+          (1, 1, 0, 0, "h", None),
+          (1, 2, 1, 2, "h", None),
+          (2, 3, 4, 0, "p", Some(0)),
+          (1, 4, 4, 1, "p", None),
+        ],
+        most: [3, 2],
+      },
+    ],
+  ),
+  (
+    "two have one number, and a rule stops before that is refused",
+    [
+      {
+        case: {
+          ones: [
+            {
+              finds: Sure(Of(One), Nr(20), Is_(0)),
+              asks: Any_,
+              deed: { n: Some(Is_(0)), m: None, edit: false, move_: 1, },
+              new_: Some({ on: Some(Here), n: None, leads: ToHost, }),
+              place: Some(0),
+            },
+            {
+              finds: All_(Of(One), ByNumber(false), None, false, false),
+              asks: NIs(3),
+              deed: { n: Some(MostOfHere), m: None, edit: false, move_: 3, },
+              new_: None,
+              place: Some(1),
+            },
+          ],
+          after: None,
+          turn: ByShelf,
+          books: [
+            (1, 1, 3, 0, "p", None),
+            (2, 2, 3, 2, "h", None),
+            (1, 3, 0, 2, "p", Some(1)),
+          ],
+          most: [1, 3],
+          by: 3,
+          edit: None,
+          few: true,
+        },
+        books: [
+          (1, 1, 3, 0, "p", None),
+          (2, 2, 3, 2, "h", None),
+          (1, 3, 0, 2, "p", Some(1)),
+        ],
+        most: [1, 3],
+      },
+    ],
+  ),
+  (
+    "whether a new one is in a set of another hangs on what is done to it at once",
+    [
+      {
+        case: {
+          ones: [
+            {
+              finds: Sure(Of(Either(ByIs(2))), Nr(20), Is_(3)),
+              asks: Any_,
+              deed: { n: Some(MostOf), m: None, edit: false, move_: 0, },
+              new_: Some({ on: Some(Here), n: Some(LastOf), leads: ToHost, }),
+              place: None,
+            },
+            {
+              finds: All_(
+                Of(Either(ByIs(2))),
+                ByNumber(false),
+                None,
+                false,
+                true,
+              ),
+              asks: NIs(1),
+              deed: { n: Some(ByIt), m: Some(NOfOne), edit: false, move_: 2, },
+              new_: None,
+              place: None,
+            },
+          ],
+          after: None,
+          turn: ByShelf,
+          books: [
+            (2, 1, 3, 2, "p", None),
+            (1, 2, 1, 1, "p", None),
+            (1, 3, 1, 1, "p", None),
+            (1, 4, 1, 1, "p", Some(2)),
+          ],
+          most: [5, 0],
+          by: 3,
+          edit: Some(2),
+          few: true,
+        },
+        books: [
+          (2, 1, 1, 1, "p", None),
+          (1, 2, 4, 1, "p", None),
+          (1, 3, 3, 1, "p", None),
+          (1, 4, 0, 0, "p", Some(2)),
+        ],
+        most: [3, 3],
+      },
+    ],
+  ),
 ]
 
 ///|
@@ -1013,4 +1535,35 @@ test "what is worked out by hand still tells where the engine is wrong" {
     (b.0, b.1, b.2, b.3 + 1L, b.4, b.5)
   }
   assert_eq({ ..case, books: same, }.each_alone(false), case.each_alone(false))
+  // And only if the same is written into it by the rule that makes it: here that is what its shelf has.
+  let { case, books, most, } = kept_as(
+    "whether a new one is in a set of another hangs on what is done to it at once",
+    0,
+  )
+  let other : Case = { ..case, books, most, }
+  assert_true(case.each_alone(false) != other.each_alone(false))
+  assert_eq(case.asks(false).is_empty(), !other.asks(false).is_empty())
+  let same = case.books.copy()
+  same[1] = {
+    let b = same[1]
+    (b.0, b.1, b.2, b.3 + 1L, b.4, b.5)
+  }
+  assert_eq({ ..case, books: same, }.each_alone(false), case.each_alone(false))
+  // One that is removed is asked for nothing, and no other is made of it. One that stays is.
+  let { case, .. } = kept_as(
+    "one that is removed is not written, and no other is made of it", 0,
+  )
+  assert_eq(case.asks(false), [])
+  let ones = case.ones.copy()
+  ones[2] = {
+    ..ones[2],
+    deed: { ..ones[2].deed, n: Some(Is_(1L)), move_: 0, },
+  }
+  assert_eq({ ..case, ones, }.asks(false), [both_add])
+  // Two with one number: that is refused in the end, and what stops a rule before that is told instead.
+  let { case, .. } = kept_as(
+    "two have one number, and a rule stops before that is refused", 0,
+  )
+  assert_eq(case.by_hand(false), ["made and removed"])
+  assert_eq({ ..case, ones: [case.ones[0]], }.by_hand(false), ["refused"])
 }

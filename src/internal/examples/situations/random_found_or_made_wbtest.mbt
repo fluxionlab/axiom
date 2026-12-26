@@ -602,7 +602,7 @@ async fn boats_by_engine(
 ///|
 async test "rules that take a row by its key or make it, at random" {
   let tries = Tries::new("boats")
-  for seed in tries.first..<(tries.first + tries.many) {
+  for seed in tries.seeds() {
     let dice = Dice::new(seed, 131UL)
     let held = dice.roll(2) == 0
     let said = dice.roll(3)

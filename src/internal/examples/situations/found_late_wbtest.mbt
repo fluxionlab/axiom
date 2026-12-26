@@ -1,5 +1,5 @@
 // What `held_late` lets through and what it does not. A row may be held late where it is looked for by a
-// key that another rule of the same dispatch writes, and for no other reason.
+// key of which it cannot be told from the start what it will be, and for no other reason.
 
 ///|
 #derive(Eq)
@@ -134,6 +134,77 @@ let both_by_name : @m.Interaction[OnPagers, Unit, @m.System] = leaves(
 )
 
 ///|
+/// The call names the pager, and one can go on from it.
+struct OnOnePager {
+  one : @m.Field[OnOnePager, @m.Id[Pager], @m.Found]
+}
+
+///|
+/// The one leaves, and the rule that says so gives it a number as well: 3, or as many as were heard. `counts`:
+/// one more is heard before that.
+fn numbered_and_leaves(
+  name : String,
+  by_heard : Bool,
+  counts : Bool,
+) -> @m.Interaction[OnOnePager, Unit, @m.System] {
+  @m.interaction(
+    name,
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      one: i.arg_row(
+        "one_id",
+        pager.name,
+        missing=pager_taken,
+        on_its_own="any one may be called",
+      ),
+    },
+    does=(i, _) => {
+      let out = []
+      if counts {
+        out.push(
+          @m.at(counter, e => @m.by_id(e[i.one.then(pager.f.counter)]), (c, _) => {
+            @m.always(
+              @m.apply(c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L))),
+            )
+          }).in_turn(place=0, by=(_ : @m.Event[Counter, OnOnePager]) => []),
+        )
+      }
+      out.push(
+        @m.at(pager, e => @m.by_id(e[i.one]), (x, _) => {
+          let number = if by_heard {
+            x[pager.f.counter.then(counter.f.heard)]
+          } else {
+            @m.lit(3L)
+          }
+          @m.always(
+            @m.apply(x.set(pager.f.n, number), more=[
+              x.moves(pager.f.st, from=[Quiet], to=Rings, or_refuse=pager_taken),
+            ]),
+          )
+        }).in_turn(place=1, by=(_ : @m.Event[Pager, OnOnePager]) => []),
+      )
+      out
+    },
+  )
+}
+
+///|
+let given_three : @m.Interaction[OnOnePager, Unit, @m.System] = numbered_and_leaves(
+  "GivenThree", false, false,
+)
+
+///|
+let given_as_heard : @m.Interaction[OnOnePager, Unit, @m.System] = numbered_and_leaves(
+  "GivenAsHeard", true, false,
+)
+
+///|
+let given_as_counted : @m.Interaction[OnOnePager, Unit, @m.System] = numbered_and_leaves(
+  "GivenAsCounted", true, true,
+)
+
+///|
 let pagers_ : @m.Module = @m.module_(
   "pagers",
   [
@@ -142,6 +213,9 @@ let pagers_ : @m.Module = @m.module_(
     only_leaves.part(),
     told_and_leaves.part(),
     both_by_name.part(),
+    given_three.part(),
+    given_as_heard.part(),
+    given_as_counted.part(),
   ],
   wires=w => {
     w.on(pager.f.st.enters(Rings), [
@@ -194,12 +268,15 @@ priv enum LeftRow {
 }
 
 ///|
-/// `n`: the number the one has before. `row`: what is left out. Says what there is then, and how many were let through.
-async fn pagers_come_to(
-  what : @m.Interaction[OnPagers, Unit, @m.System],
+/// `n`: the number the one has before. `row`: what is left out. `alone`: the call names one only. `heard`: how
+/// many were heard before. Says what there is then, and how many were let through.
+async fn[I] pagers_come_to(
+  what : @m.Interaction[I, Unit, @m.System],
   n : Int64,
   left_out : LeftOut,
   row : LeftRow,
+  alone~ : Bool = false,
+  heard~ : Int64 = 0L,
 ) -> (String, Int32) {
   let t = @trial.Trial::open(
     [pagers_],
@@ -207,7 +284,7 @@ async fn pagers_come_to(
     starts_at=start,
     both_ways=false,
   )
-  let at = t.seed(counter, [@trial.holds(counter.f.heard, 0L)])
+  let at = t.seed(counter, [@trial.holds(counter.f.heard, heard)])
   let made = async fn(k, n) {
     t.seed(pager, [
       @trial.holds(pager.f.k, k),
@@ -267,9 +344,13 @@ async fn pagers_come_to(
               layers: [],
               until: None,
             },
-            cells={
-              "one_id": Text(one.text(cap)),
-              "other_id": Text(other.text(cap)),
+            cells=if alone {
+              { "one_id": Text(one.text(cap)) }
+            } else {
+              {
+                "one_id": Text(one.text(cap)),
+                "other_id": Text(other.text(cap)),
+              }
             },
             seen={},
           ),
@@ -293,7 +374,7 @@ async fn pagers_come_to(
 }
 
 ///|
-async test "a row is held late only where the number it is looked for by is written by another rule" {
+async test "a row is held late only where the number it is looked for by cannot be told from the start" {
   // It is given number 3 in the same dispatch: which row that is is found out when its turn has come, and
   // so is its counter.
   assert_eq(
@@ -310,6 +391,36 @@ async test "a row is held late only where the number it is looked for by is writ
   assert_eq(
     pagers_come_to(only_leaves, 3L, Nothing, FoundByNumber),
     ("1 3 0, 3 0 100", 0),
+  )
+  // The rule that causes it gives the number. It is one that is written there, or how many there are that were
+  // heard, and nobody comes before that changes it: all is held from the start.
+  assert_eq(
+    pagers_come_to(given_three, 0L, Nothing, FoundByNumber, alone=true),
+    ("1 3 0, 3 0 100", 0),
+  )
+  assert_eq(
+    pagers_come_to(
+      given_as_heard,
+      0L,
+      Nothing,
+      FoundByNumber,
+      alone=true,
+      heard=3L,
+    ),
+    ("1 3 0, 3 0 100", 0),
+  )
+  // One more has been heard before that: what the number is hangs on what another rule writes, two steps away.
+  // The counter is held for that other rule, and only the pager is late.
+  assert_eq(
+    pagers_come_to(
+      given_as_counted,
+      0L,
+      Nothing,
+      FoundByNumber,
+      alone=true,
+      heard=2L,
+    ),
+    ("1 3 0, 3 0 100", 1),
   )
 }
 
@@ -329,6 +440,17 @@ async test "a row that is missed for another reason is an error, in the same tab
     guard got.contains("; BROKEN held late: the row \{entity} ") else {
       fail("\{what.name}, \{entity}: \{got}")
     }
+  }
+  // It is looked for by a number that is given by the rule that causes it, and can be told.
+  let (got, _) = pagers_come_to(
+    given_three,
+    0L,
+    AtTheStart,
+    FoundByNumber,
+    alone=true,
+  )
+  guard got.contains("; BROKEN held late: the row Pager ") else {
+    fail("\{given_three.name}: \{got}")
   }
 }
 
@@ -356,7 +478,7 @@ async test "of several reasons to hold a row late each has to be the one that is
     is Some(root) else {
     fail("no such interaction")
   }
-  // By its number, which is what another writes, and by its name.
+  // By its number, which cannot be told, and by its name.
   let mut found = None
   let mut named = None
   for i, line in root.rows {
@@ -386,6 +508,6 @@ async test "of several reasons to hold a row late each has to be the one that is
       held_by([named, found]),
       found_on_the_way(program, "held late: the row Pager 7 by no line", []),
     ],
-    [true, false, false, false, false],
+    [Some(FoundLate::ByItsKey), None, None, None, None],
   )
 }
