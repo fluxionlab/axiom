@@ -101,6 +101,12 @@ async fn Asking::stop_for(self : Asking, wanted : @hold.Wanted) -> Unit {
     dry.also(wanted)
     return
   }
+  // There the whole database is this transaction's own from its beginning: nobody can be waited for in the wrong
+  // order, and nothing has changed since it was read.
+  if self.work.tx().dialect() is Sqlite {
+    self.work.hold(wanted)
+    return
+  }
   self.work.run.memory.known.also(wanted)
   let why = "the decision of \{self.ask.name} asks for more than is held"
   raise Anew(why)
@@ -188,6 +194,7 @@ impl @code.Port for Asking with fn many(self, number, ids) {
       self.note(number, false, id)
     }
     self.need()
+    self.work.read_ahead(ids, id => ignore(self.work.store.get({ entity, id, })))
     let out = []
     for id in ids {
       out.push(self.give({ entity, id, }, columns, as_read~))

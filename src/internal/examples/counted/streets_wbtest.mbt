@@ -151,6 +151,97 @@ let lays : @m.Interaction[Lays, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+/// How many keys somebody has counted who has walked through a street.
+struct Walk {
+  street : @m.Field[Walk, @m.Id[Street], @m.Link]
+  keys : @m.Field[Walk, Int64, @m.Fixed]
+}
+
+///|
+let walk_pen : @m.Pen[Walk] = @m.pen(@m.name("Walk"), c => {
+  street: c.refers("street_id", street.name),
+  keys: c.col("keys", @m.int),
+})
+
+///|
+let walk : @m.Entity[Walk] = walk_pen.entity()
+
+///|
+struct Walks {
+  street : @m.Field[Walks, @m.Id[Street], @m.Told]
+  keepers : @m.Field[Walks, Array[@m.Id[Keeper]], @m.Told]
+  one : @m.Protects[Walks, Keeper]
+  set : @m.ProtectsSet[Walks, House, Street]
+  walks : @m.Appends[Walks, Walk]
+}
+
+///|
+/// Counts the keys of the keepers it is told of, or where it is told of none, of those of the houses, whom only
+/// the decision comes to know. `each`: it asks for one after the other.
+fn walks(name : String, each : Bool) -> @m.Interaction[Walks, Unit, @m.System] {
+  @m.interaction(
+    name,
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      street: i.arg_id("street_id", street.name, @m.anyones()),
+      keepers: i.arg_ids(
+        "keeper_ids",
+        keeper.name,
+        @m.anyones().on_its_own(
+          why="nobody asks for the office of a keeper here",
+        ),
+      ),
+      one: i.protects(keeper, k => [k.keys.col()]),
+      set: i.protects_set(
+        house,
+        within=h => h.street,
+        may_grow="a street is laid once",
+        h => [h.keeper.col()],
+      ),
+      walks: i.appends(walk),
+    },
+    decide=(ctx, args, i) => {
+      let mut who = args[i.keepers]
+      if who.is_empty() {
+        who = ctx.all(i.set, args[i.street]).map(h => h[house.f.keeper])
+      }
+      let found = if each {
+        let out = []
+        for id in who {
+          out.push(ctx.one(i.one, id))
+        }
+        out
+      } else {
+        ctx.many(i.one, who)
+      }
+      let mut sum = 0L
+      for k in found {
+        if k is Some(k) {
+          sum += k[keeper.f.keys]
+        }
+      }
+      [
+        walk_pen.row(i.walks, [
+          walk.f.street.to(args[i.street]),
+          walk.f.keys.to(sum),
+        ]),
+      ]
+    },
+  )
+}
+
+///|
+let walks_at_once : @m.Interaction[Walks, Unit, @m.System] = walks(
+  "WalksAtOnce", false,
+)
+
+///|
+let walks_each : @m.Interaction[Walks, Unit, @m.System] = walks(
+  "WalksEach", true,
+)
+
+///|
 struct Shuts {
   street : @m.Field[Shuts, @m.Id[Street], @m.Told]
 }
@@ -173,7 +264,10 @@ let streets : @m.Module = @m.module_(
     house.part(),
     chamber.part(),
     notice.part(),
+    walk.part(),
     lays.part(),
+    walks_at_once.part(),
+    walks_each.part(),
     shuts.part(),
     @m.unfinished_goes_to(@m.system).part(),
   ],
@@ -313,4 +407,95 @@ async test "sets in one another, behind doors that another row tells of" {
       n => ["last \{11 * n}; ended \{n}; notices \{n}"],
     )
   })
+}
+
+///|
+/// Somebody walks through a street of so many houses, and is told of the keepers or finds them.
+async fn Yard::walks(
+  self : Yard,
+  by : @m.Interaction[Walks, Unit, @m.System],
+  many : Int32,
+  told~ : Bool,
+) -> (Array[Sent], String) {
+  let (id, _) = self.lays(many)
+  let keepers = if told { self.keepers(id) } else { [] }
+  let sent = self.watched.during(() => {
+    ignore(
+      self.does(by, self.door.system("the yard"), [
+        by.f.street.to(@m.Id::parse(id)),
+        by.f.keepers.to(keepers),
+      ]),
+    )
+  })
+  (sent, self.keys_counted(id))
+}
+
+///|
+fn who_was_met(told : Bool) -> String {
+  if told {
+    "told of them"
+  } else {
+    "found by it"
+  }
+}
+
+///|
+/// A decision asks for many rows, those it is told of and those it comes to know. In one question they take the
+/// same statements however many they are.
+async test "a decision asks for many rows at once" {
+  on_both(under => Yard::open(under, streets, []), async fn(yard) {
+    for told in [true, false] {
+      takes_the_same(
+        yard,
+        "a decision asks for many at once, \{who_was_met(told)}",
+        many => yard.walks(walks_at_once, many, told~),
+        n => ["\{n} keys"],
+      )
+    }
+  })
+}
+
+///|
+/// One that asks for one after the other is asked for them one after the other. Each question takes the same
+/// few statements, whatever was asked before it.
+async test "a decision asks for one row after the other" {
+  on_both(under => Yard::open(under, streets, []), async fn(yard) {
+    for told in [true, false] {
+      let took = []
+      for many in [1, 20, 150] {
+        let (sent, says) = yard.walks(walks_each, many, told~)
+        assert_eq(says, "\{many} keys")
+        took.push(sent.length())
+      }
+      let each = (took[1] - took[0]) / 19
+      assert_eq((took[1] - took[0], took[2] - took[1]), (19 * each, 130 * each))
+      assert_true(each <= 2)
+    }
+  })
+}
+
+///|
+async fn Yard::keepers(self : Yard, street : String) -> Array[@m.Id[Keeper]] {
+  self.watched.under
+  .query(
+    "SELECT \"keeper_id\" FROM \"House\" WHERE \"street_id\" = '\{street}'",
+    [],
+  )
+  .map(row => {
+    guard row.get_at(0) is Some(Text(id)) else { abort("no id") }
+    @m.Id::parse(id)
+  })
+}
+
+///|
+async fn Yard::keys_counted(self : Yard, street : String) -> String {
+  guard self.watched.under.query(
+      "SELECT \"keys\" || ' keys' FROM \"Walk\" WHERE \"street_id\" = '\{street}'",
+      [],
+    )
+    is [row] &&
+    row.get_at(0) is Some(Text(says)) else {
+    fail("nobody has walked")
+  }
+  says
 }
