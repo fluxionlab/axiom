@@ -248,6 +248,11 @@ async fn Work::sort(
   row : (String) -> Eyes,
 ) -> Unit {
   let values : Map[String, Array[@plan.Value]] = Map([])
+  self.read_ahead(ids, id => {
+    for o in by {
+      ignore(row(id).read(Row({ entity, id, }), o.0))
+    }
+  })
   for id in ids {
     values[id] = self.ask(() => {
       by.map(o => row(id).read(Row({ entity, id, }), o.0))

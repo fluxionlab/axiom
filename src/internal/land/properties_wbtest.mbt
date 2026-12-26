@@ -920,7 +920,7 @@ async fn only_what_is_his(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
-  let found = within(driver, tx => rows_of(tx, tables, him))
+  let found = within(driver, tx => rows_of(tx, tables, [him]))
   assert_eq(found, [
     (key("Person", "body"), ["name"]),
     (key("Post", "p1"), ["body"]),
@@ -959,7 +959,7 @@ async fn only_what_is_his(driver : &@driver.DatabaseDriver) -> Unit {
   })
   // Nobody is a board.
   let told = try
-    within(driver, tx => rows_of(tx, tables, { kind: "Board", id: "b1", }))
+    within(driver, tx => rows_of(tx, tables, [{ kind: "Board", id: "b1", }]))
   catch {
     @run.Stop::Broken(why) => why
     err => raise err
@@ -1050,7 +1050,7 @@ async fn objects_of_two(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(there(), ["2", "3"])
   let him : Owner = { kind: "Human", id: "u1", }
-  assert_eq(within(driver, tx => rows_of(tx, tables, him)), [
+  assert_eq(within(driver, tx => rows_of(tx, tables, [him])), [
     (key("Pair", "p"), ["of_a"]),
   ])
   assert_eq(
@@ -1519,7 +1519,7 @@ async fn a_group_in_two_tables(driver : &@driver.DatabaseDriver) -> Unit {
     "done",
   )
   let him : Owner = { kind: "Human", id: "u1", }
-  let found = within(driver, tx => rows_of(tx, tables, him))
+  let found = within(driver, tx => rows_of(tx, tables, [him]))
   let both = ["address_street", "address_town"]
   assert_eq(found, [(key("Invoice", "i1"), both), (key("Order", "o1"), both)])
   assert_eq(

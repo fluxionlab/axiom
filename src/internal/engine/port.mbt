@@ -85,25 +85,28 @@ fn Asking::read(
 }
 
 ///|
-/// The rows this read has come to have to be held, with all that hangs on them. Where they are not,
-/// the decision ends here, before it has been told anything of them.
+/// The rows this read has come to have to be held, with all that hangs on them, before the decision is
+/// told anything of them.
 async fn Asking::need(self : Asking) -> Unit {
   guard !self.to_compare else { return }
   let work = self.work
   let wanted = work.ask(() => work.collect(_ => [], hint=false, only=on_reads))
-  self.stop_for(wanted)
+  self.hold(wanted)
 }
 
 ///|
-async fn Asking::stop_for(self : Asking, wanted : @hold.Wanted) -> Unit {
+/// Holds it there and then, and the decision goes on: to begin anew would ask once more all that was asked
+/// before, for each row that is asked for.
+///
+/// On PostgreSQL what comes before a lock that is held is only tried, so nobody waits for one who waits for
+/// him: where it is not to be had, all of it begins again, and holds from its beginning whatever was asked for.
+/// What was read before it was held is looked at again.
+///
+/// On SQLite a decision runs in a transaction that has had the whole database to itself since before its first
+/// question: in between nobody can have changed anything.
+async fn Asking::hold(self : Asking, wanted : @hold.Wanted) -> Unit {
   guard wanted.weight() > 0 && !self.to_compare else { return }
-  if self.work.dry is Some(dry) {
-    dry.also(wanted)
-    return
-  }
-  self.work.run.memory.known.also(wanted)
-  let why = "the decision of \{self.ask.name} asks for more than is held"
-  raise Anew(why)
+  self.work.hold(wanted)
 }
 
 ///|
@@ -188,6 +191,7 @@ impl @code.Port for Asking with fn many(self, number, ids) {
       self.note(number, false, id)
     }
     self.need()
+    self.work.read_ahead(ids, id => ignore(self.work.store.get({ entity, id, })))
     let out = []
     for id in ids {
       out.push(self.give({ entity, id, }, columns, as_read~))
@@ -233,7 +237,7 @@ impl @code.Port for Asking with fn one_by(self, number, cells) {
         "\{self.ask.name}: the plan of what is held says nothing of the key that read \{number} goes by",
       )
     }
-    self.stop_for(wanted)
+    self.hold(wanted)
     match work.ask(() => work.store.with_key(entity, key, cells)) {
       [id, ..] => {
         self.note(number, false, id)
@@ -416,7 +420,7 @@ async fn Work::hold_for_decided(
       self.quiet -= 1
       self.ledger.mute -= 1
     }
-    self.guess({ event: self.start, was: Some(self.start), })
+    self.guess([(0, { event: self.start, was: Some(self.start), })])
   }
   self.hold(wanted)
 }
@@ -428,12 +432,18 @@ async fn Work::read_pointed_at(
   self : Work,
   rows : Array[(Int32, String, String?, @plan.Cells)],
 ) -> Unit {
+  let these : Map[String, Unit] = Map([])
+  for one in rows {
+    if one.2 is Some(id) {
+      these[id] = ()
+    }
+  }
   for one in rows {
     for column in self.entity(one.1).columns {
       guard column.ty.points_to() is Some(to) &&
         one.3.get(column.name) is Some(Text(id)) &&
         // One of these themselves is not there yet.
-        !rows.iter().any(x => x.2 == Some(id)) &&
+        !these.contains(id) &&
         !self.store.now.contains({ entity: to, id, }) &&
         !self.store.base.contains({ entity: to, id, }) else {
         continue
@@ -507,16 +517,25 @@ async fn Work::decide(
       }
     }
   }
+  let under : Map[(String, String), Int32] = Map([])
+  for one in left {
+    if one.2 is Some(id) {
+      under[(one.1, id)] = under.get((one.1, id)).unwrap_or(0) + 1
+    }
+  }
   for one in handed {
-    let n = left.iter().filter(x => x.1 == one.0 && x.2 == Some(one.1)).count()
-    guard n == 1 else {
+    guard under.get(one) == Some(1) else {
       raise @run.Stop::Broken(
         "\{ask.name} has asked for the id of a new \{one.0} and has not handed over that one row",
       )
     }
   }
+  let given_ids : Map[(String, String), Unit] = Map([])
+  for one in handed {
+    given_ids[one] = ()
+  }
   for one in left {
-    guard one.2 is None || handed.contains((one.1, one.2.unwrap())) else {
+    guard one.2 is None || given_ids.contains((one.1, one.2.unwrap())) else {
       raise @run.Stop::Broken(
         "\{ask.name} hands over a \{one.1} under an id it was not given",
       )
@@ -524,22 +543,23 @@ async fn Work::decide(
   }
   self.read_pointed_at(left)
   self.hold_for_decided(ask, left)
+  let ahead = []
+  for one in left {
+    ahead.push((one.1, self.told(self.entity(one.1), one.3)))
+  }
+  self.births_ahead(ahead)
+  self.lines_ahead(self.lines_with(ahead))
   let from = self.queue.length()
-  let caused : Array[(Int32, Happened)] = []
-  while left is [_, ..] {
-    guard left.search_by(x => {
-        !left
-        .iter()
-        .any(y => {
-          y.0 != x.0 && y.2 is Some(id) && x.3.values().any(v => v == Text(id))
-        })
-      })
-      is Some(at) else {
+  // What each has caused, in the order they were handed over.
+  let caused : Array[Array[Happened]] = Array::makei(given.length(), _ => [])
+  let turns = InTurn::new(left)
+  for _ in 0..<left.length() {
+    guard turns.next() is Some(at) else {
       raise @run.Stop::Broken(
         "\{ask.name}: the new rows point at each other in a circle",
       )
     }
-    let (i, entity, id, cells) = left.remove(at)
+    let (i, entity, id, cells) = left[at]
     guard ask.decided(entity) is Some(by) else {
       raise @run.Stop::Broken(
         "\{ask.name} has not said that it adds a \{entity}",
@@ -552,19 +572,67 @@ async fn Work::decide(
         "\{ask.name}: the \{entity} is there already, so the id it was given is no use",
       )
     }
-    for event in self.queue[from:] {
-      caused.push((i, event))
-    }
+    caused[i].append(self.queue[from:].to_owned())
     self.queue.truncate(from)
   }
   // Those of one row stay in the order they came in.
-  for i in 0..<given.length() {
-    for one in caused {
-      if one.0 == i {
-        self.queue.push(one.1)
-      }
+  for all in caused {
+    self.queue.append(all)
+  }
+}
+
+///|
+/// The rows a decision hands over, each once all it points at of them have been: always the first that
+/// can be, in the order they were handed over.
+priv struct InTurn {
+  /// Of each, which ones point at it.
+  waiting : Array[Array[Int32]]
+  /// How many times each still points at one that has not been.
+  points : Array[Int32]
+  /// Those that can be next. The greatest comes first, so they are in it with the sign turned.
+  ready : @priority_queue.PriorityQueue[Int32]
+}
+
+///|
+fn InTurn::new(rows : Array[(Int32, String, String?, @plan.Cells)]) -> InTurn {
+  let by_id : Map[String, Array[Int32]] = Map([])
+  for at, one in rows {
+    if one.2 is Some(id) {
+      by_id.get_or_init(id, () => []).push(at)
     }
   }
+  let waiting = Array::makei(rows.length(), _ => [])
+  let points = Array::make(rows.length(), 0)
+  let ready = @priority_queue.PriorityQueue([])
+  for at, one in rows {
+    for value in one.3.values() {
+      guard value is Text(id) && by_id.get(id) is Some(all) else { continue }
+      for of in all {
+        // Itself it does not wait for.
+        if of != at {
+          waiting[of].push(at)
+          points[at] += 1
+        }
+      }
+    }
+    if points[at] == 0 {
+      ready.push(-at)
+    }
+  }
+  { waiting, points, ready, }
+}
+
+///|
+/// None where each that is left points at another that is.
+fn InTurn::next(self : InTurn) -> Int32? {
+  guard self.ready.pop() is Some(first) else { return None }
+  for at in self.waiting[-first] {
+    self.points[at] -= 1
+    if self.points[at] == 0 {
+      self.ready.push(-at)
+    }
+  }
+  Some(-first)
 }
 
 ///|

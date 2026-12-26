@@ -7,6 +7,10 @@ priv struct Index {
   /// Which columns are computed, and from which entity each one is.
   derived : Map[(String, String), @plan.DerivedPlan]
   sources : Map[String, Array[@plan.DerivedPlan]]
+  /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
+  lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
+  /// Of each entity the columns by which rows are looked for: the references, and those that stand in a key.
+  found_by : Map[String, Array[String]]
   /// The entities of which a rule can remove a row.
   can_go : Map[String, Unit]
   shut : Array[Shut]
@@ -26,11 +30,28 @@ fn Index::new(program : @plan.Program) -> Index {
   }
   let derived = Map([])
   let sources : Map[String, Array[@plan.DerivedPlan]] = Map([])
-  for d in program.derived {
+  let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
+  for place, d in program.derived {
     derived[(d.entity, d.column)] = d
+    if @land.line_in_sql(d) is Some(_) {
+      lines.get_or_init(d.source, () => []).push((place, d))
+    }
     if !(d.formula is Lookup(_)) {
       sources.get_or_init(d.source, () => []).push(d)
     }
+  }
+  let found_by : Map[String, Array[String]] = Map([])
+  for entity in program.entities {
+    let keyed = match program.limits_of(entity.name) {
+      Some(limits) =>
+        limits.keys.iter().flat_map(k => k.columns.iter()).collect()
+      None => []
+    }
+    found_by[entity.name] = entity.columns
+      .iter()
+      .filter(c => c.ty.points_to() is Some(_) || keyed.contains(c.name))
+      .map(c => c.name)
+      .collect()
   }
   let can_go = Map([])
   let goes = (entity : String) => {
@@ -62,6 +83,8 @@ fn Index::new(program : @plan.Program) -> Index {
     nth,
     derived,
     sources,
+    lines,
+    found_by,
     can_go,
     shut: shut_doors(steps),
     once: written_once(program),

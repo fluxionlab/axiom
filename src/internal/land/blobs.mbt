@@ -78,16 +78,14 @@ async fn Writer::blobs_told(
       raise not_found(at.0, at.1)
     }
   }
-  let gone = let_go.keys().collect()
-  gone.sort()
-  // One after the other: two dispatches then never wait for each other crosswise.
-  for key in gone {
-    let _ = self.execute(
-      "UPDATE \{blob} SET \"ask_at\" = \{self.whole(1)} WHERE \"key\" = \{self.word(2)}",
-      [Int(now), Text(key)],
-    )
-  }
-  !gone.is_empty()
+  self.change_kernel(
+    Blob,
+    "\"ask_at\" = \{self.whole(1)}",
+    [Int(now)],
+    "key",
+    let_go.keys().collect(),
+  )
+  !let_go.is_empty()
 }
 
 ///|
@@ -240,6 +238,10 @@ async fn Tables::blob_round(
 ) -> @run.Round raise @run.Stop {
   let blob = @names.kernel_table(Blob)
   let now = (keeping.clock)()
+  let next_at = self.next_blob(keeping)
+  if next_at is None || (next_at is Some(at) && at > now) {
+    return { did: 0, more: false, next_at, }
+  }
   let due = self.alone(keeping, async fn(w) {
     w.ids(
       "SELECT \"key\" FROM \{blob} WHERE \"ask_at\" <= \{w.whole(1)} ORDER BY \"ask_at\", \"key\" LIMIT \{AtOnce}",
@@ -278,14 +280,26 @@ async fn Tables::blob_round(
     })
     did += 1
   }
-  let next_at = self.alone(keeping, async fn(w) {
-    let rows = w.query("SELECT MIN(\"ask_at\") FROM \{blob}", [])
-    match rows {
-      [row] if row.get_at(0) is Some(Int(at)) => Some(at)
-      _ => None
-    }
-  })
+  let next_at = self.next_blob(keeping)
   { did, more: next_at is Some(at) && at <= now, next_at, }
+}
+
+///|
+/// When the first of them is to be looked at.
+async fn Tables::next_blob(
+  self : Tables,
+  keeping : Keeping,
+) -> Int64? raise @run.Stop {
+  let rows = keeping.driver.query(
+    "SELECT MIN(\"ask_at\") FROM \{@names.kernel_table(Blob)}",
+    [],
+  ) catch {
+    err => raise self.stop_of(err)
+  }
+  match rows {
+    [row] if row.get_at(0) is Some(Int(at)) => Some(at)
+    _ => None
+  }
 }
 
 ///|

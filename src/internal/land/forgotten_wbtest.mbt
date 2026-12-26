@@ -493,7 +493,10 @@ async fn cleared_at_once(driver : &@driver.DatabaseDriver) -> Unit {
     let asked = []
     within(driver, tx => {
       let watched : &@driver.TransactionConn = { tx, asked, }
-      Writer::{ tables, tx: watched, }.erase({ kind: "Person", id: who, }, "e")
+      Writer::{ tables, tx: watched, }.erase(
+        [{ kind: "Person", id: who, }],
+        "e",
+      )
     })
     assert_false(all_text(driver, tables).contains("Marigold"))
     asked.length()

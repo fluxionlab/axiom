@@ -9,9 +9,7 @@ async fn Writer::record(
   holds : Holds,
 ) -> Unit raise @run.Stop {
   let event = landing.event
-  for owner in landing.erased {
-    self.erase(owner, event.id)
-  }
+  self.erase(landing.erased, event.id)
   let (cause, name) = cause_words(event.cause)
   let (entity, id, state) = match event.result {
     Some((row, state)) => (Some(row.entity), Some(row.id), state)
@@ -42,9 +40,7 @@ async fn Writer::record(
     ("payload_digest", maybe(event.payload_digest)),
   ])
   self.personal(landing, holds)
-  for some in landing.requests.chunks(200) {
-    self.request(some.to_owned(), event)
-  }
+  self.request(landing.requests, event)
   if landing.concludes is Some((id, conclusion)) {
     self.concluded(id, conclusion, event.done_at)
   }
@@ -54,20 +50,57 @@ async fn Writer::record(
 }
 
 ///|
-/// Every item that is his goes, also where it is somebody else's too, and nothing of his is kept
-/// from now on.
+/// Those of each kind, by their ids.
+fn by_kind(owners : Array[Owner]) -> Map[String, Array[String]] {
+  let out : Map[String, Array[String]] = Map([])
+  for owner in owners {
+    let ids = out.get_or_init(owner.kind, () => [])
+    if !ids.contains(owner.id) {
+      ids.push(owner.id)
+    }
+  }
+  out
+}
+
+///|
+/// Every item that is of one of them goes, also where it is somebody else's too, and nothing of theirs is
+/// kept from now on.
 async fn Writer::erase(
   self : Writer,
-  owner : Owner,
+  owners : Array[Owner],
   event : String,
 ) -> Unit raise @run.Stop {
-  if !self.tables.tables.iter().any(t => t.name == owner.kind) {
-    raise Broken("there is no \{owner.kind} that could be erased")
+  for kind, ids in by_kind(owners) {
+    if !self.tables.tables.iter().any(t => t.name == kind) {
+      raise Broken("there is no \{kind} that could be erased")
+    }
+    for part in self.parts(ids, 2) {
+      self.erase_part(kind, part.0, part.1)
+    }
+    let _ = self.add_all(
+      Erasing,
+      ids.map(id => {
+        [("who", Text(kind)), ("id", Text(id)), ("event", Text(event))]
+      }),
+      or_else=" ON CONFLICT (\"who\", \"id\") DO NOTHING",
+    )
   }
+}
+
+///|
+/// `listed`: the ids of some of one kind, as parameters from the second on.
+async fn Writer::erase_part(
+  self : Writer,
+  kind : String,
+  listed : String,
+  ids : Array[@driver.SqlValue],
+) -> Unit raise @run.Stop {
+  let theirs = "his.\"who\" = \{self.word(1)} AND his.\"id\" IN (\{listed})"
+  let sent : Array[@driver.SqlValue] = [Text(kind), ..ids]
   let personal = @names.kernel_table(Personal)
   let told = self.query(
-    "SELECT e.\"id\", e.\"received\", e.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Event)} e ON (his.\"of\" = 'Event' AND e.\"id\" = his.\"of_id\") OR (his.\"of\" = 'Received' AND e.\"received\" = his.\"of_id\") WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} ORDER BY e.\"id\"",
-    [Text(owner.kind), Text(owner.id)],
+    "SELECT e.\"id\", e.\"received\", e.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Event)} e ON (his.\"of\" = 'Event' AND e.\"id\" = his.\"of_id\") OR (his.\"of\" = 'Received' AND e.\"received\" = his.\"of_id\") WHERE \{theirs} ORDER BY e.\"id\"",
+    sent,
   )
   let items : Map[(String, String?, String), Array[String]] = Map([])
   for row in told {
@@ -82,67 +115,110 @@ async fn Writer::erase(
       None => items[event] = [item]
     }
   }
-  for event, items in items {
-    self.forget_once(event.0, event.1, event.2, items)
-  }
+  self.forget_once(items.iter().map(e => (e.0.0, e.0.1, e.0.2, e.1)).collect())
   // Not all that came was done and has an event.
   let received = self.query(
-    "SELECT r.\"id\", r.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Received)} r ON r.\"id\" = his.\"of_id\" WHERE his.\"of\" = 'Received' AND r.\"cause\" = 'Asked' AND his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} ORDER BY r.\"id\", his.\"item\"",
-    [Text(owner.kind), Text(owner.id)],
+    "SELECT r.\"id\", r.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Received)} r ON r.\"id\" = his.\"of_id\" WHERE his.\"of\" = 'Received' AND r.\"cause\" = 'Asked' AND \{theirs} ORDER BY r.\"id\", his.\"item\"",
+    sent,
   )
+  let reports = []
   for row in received {
     let name = text_in(row.get_at(1))
     if self.tables.in_once_key(name, [text_in(row.get_at(2))]) {
-      self.forget_their_key(text_in(row.get_at(0)), name)
+      reports.push((text_in(row.get_at(0)), name))
     }
   }
+  self.forget_their_keys(reports)
   let _ = self.execute(
-    "DELETE FROM \{personal} AS p WHERE EXISTS (SELECT 1 FROM \{personal} AS his WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} AND his.\"of\" = p.\"of\" AND his.\"of_id\" = p.\"of_id\" AND his.\"item\" = p.\"item\")",
-    [Text(owner.kind), Text(owner.id)],
-  )
-  let _ = self.add(
-    Erasing,
-    [("who", Text(owner.kind)), ("id", Text(owner.id)), ("event", Text(event))],
-    or_else=" ON CONFLICT (\"who\", \"id\") DO NOTHING",
+    "DELETE FROM \{personal} WHERE (\"of\", \"of_id\", \"item\") IN (SELECT his.\"of\", his.\"of_id\", his.\"item\" FROM \{personal} AS his WHERE \{theirs})",
+    sent,
   )
 }
 
 ///|
-/// Of an event these items are to be known no more. The digest of the payload is one of them too, and
-/// so is the key by which the same request is found again, where one of them is part of it: whoever
-/// has a digest of a telephone number has the number. A key without them stays, or the same request
-/// would be done a second time.
+/// Of each event, by its id, what it was received as, and its name, these items are to be known no more. The
+/// digest of the payload is one of them too, and so is the key by which the same request is found again,
+/// where one of them is part of it: whoever has a digest of a telephone number has the number. A key without
+/// them stays, or the same request would be done a second time.
 async fn Writer::forget_once(
   self : Writer,
-  event : String,
-  received : String?,
-  name : String,
-  items : Array[String],
+  events : Array[(String, String?, String, Array[String])],
 ) -> Unit raise @run.Stop {
-  let in_key = self.tables.in_once_key(name, items)
-  // The key a report is found by is made of the same items. Others that came with it were not done,
-  // and have no event to tell whom they are about.
-  if in_key && received is Some(id) {
-    self.forget_their_key(id, name)
+  let reports = []
+  let with_key = []
+  let without = []
+  for one in events {
+    let (id, received, name, items) = one
+    if self.tables.in_once_key(name, items) {
+      with_key.push(id)
+      // The key a report is found by is made of the same items. Others that came with it were not done,
+      // and have no event to tell whom they are about.
+      if received is Some(received) {
+        reports.push((received, name))
+      }
+    } else {
+      without.push(id)
+    }
   }
-  let key = if in_key { "\"once_key\" = NULL, " } else { "" }
-  let _ = self.execute(
-    "UPDATE \{@names.kernel_table(Event)} SET \{key}\"payload_digest\" = NULL WHERE \"id\" = \{self.word(1)}",
-    [Text(event)],
+  self.forget_their_keys(reports)
+  self.change_kernel(
+    Event,
+    "\"once_key\" = NULL, \"payload_digest\" = NULL",
+    [],
+    "id",
+    with_key,
   )
+  self.change_kernel(Event, "\"payload_digest\" = NULL", [], "id", without)
 }
 
 ///|
-/// The key of this report, and of all others that came with it.
-async fn Writer::forget_their_key(
+/// The key of each of these reports, by its id and its name, and of all others that came with it.
+async fn Writer::forget_their_keys(
   self : Writer,
-  id : String,
-  name : String,
+  reports : Array[(String, String)],
 ) -> Unit raise @run.Stop {
-  let _ = self.execute(
-    "UPDATE \{@names.kernel_table(Received)} SET \"their_key\" = NULL WHERE \"cause\" = 'Asked' AND \"name\" = \{self.word(1)} AND \"their_key\" = (SELECT \"their_key\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(2)} AND \"cause\" = 'Asked')",
-    [Text(name), Text(id)],
-  )
+  let by_name : Map[String, Array[String]] = Map([])
+  for one in reports {
+    by_name.get_or_init(one.1, () => []).push(one.0)
+  }
+  let received = @names.kernel_table(Received)
+  let in_turn = match self.tables.dialect {
+    Postgres => " ORDER BY \"id\" FOR NO KEY UPDATE"
+    Sqlite => ""
+  }
+  for name, ids in by_name {
+    for part in self.parts(ids, 2) {
+      let _ = self.execute(
+        "UPDATE \{received} SET \"their_key\" = NULL WHERE \"id\" IN (SELECT \"id\" FROM \{received} WHERE \"cause\" = 'Asked' AND \"name\" = \{self.word(1)} AND \"their_key\" IN (SELECT \"their_key\" FROM \{received} WHERE \"id\" IN (\{part.0}) AND \"cause\" = 'Asked')\{in_turn})",
+        [Text(name), ..part.1],
+      )
+    }
+  }
+}
+
+///|
+/// Changes these rows of a table of the kernel. PostgreSQL locks them in one order, whoever does it, so that
+/// two never wait for each other crosswise. `sent`: the values that stand in `sets`.
+async fn Writer::change_kernel(
+  self : Writer,
+  table : @names.KernelTable,
+  sets : String,
+  sent : Array[@driver.SqlValue],
+  key : String,
+  ids : Array[String],
+) -> Unit raise @run.Stop {
+  let name = @names.kernel_table(table)
+  for part in self.parts(ids, sent.length() + 1) {
+    let which = match self.tables.dialect {
+      Postgres =>
+        "SELECT \"\{key}\" FROM \{name} WHERE \"\{key}\" IN (\{part.0}) ORDER BY \"\{key}\" FOR NO KEY UPDATE"
+      Sqlite => part.0
+    }
+    let _ = self.execute(
+      "UPDATE \{name} SET \{sets} WHERE \"\{key}\" IN (\{which})",
+      [..sent, ..part.1],
+    )
+  }
 }
 
 ///|
@@ -212,14 +288,12 @@ async fn Writer::personal(
   }
   if !dropped.is_empty() {
     let (_, name) = cause_words(landing.event.cause)
-    self.forget_once(
-      landing.event.id,
-      landing.event.received,
-      name,
-      dropped.keys().collect(),
-    )
+    self.forget_once([
+      (landing.event.id, landing.event.received, name, dropped.keys().collect()),
+    ])
   }
   let kept_once : Map[(String, Owner), Unit] = Map([])
+  let rows = []
   for p in personal {
     if dropped.contains(p.item) ||
       nobody.contains(p.owner) ||
@@ -227,8 +301,8 @@ async fn Writer::personal(
       continue
     }
     kept_once[(p.item, p.owner)] = ()
-    let _ = self.add(Personal, [
-      ("of", Text(of)),
+    rows.push([
+      ("of", @driver.SqlValue::Text(of)),
       ("of_id", Text(of_id)),
       ("item", Text(p.item)),
       ("value", text_of(kept(p.value))),
@@ -236,6 +310,7 @@ async fn Writer::personal(
       ("id", Text(p.owner.id)),
     ])
   }
+  let _ = self.add_all(Personal, rows)
 }
 
 ///|
@@ -536,14 +611,17 @@ async fn Writer::tell_given_up(
 }
 
 ///|
-/// The rows with something of his, in the order of rows.
+/// The rows with something of one of them, in the order of rows.
 async fn Writer::rows_of(
   self : Writer,
-  owner : Owner,
+  owners : Array[Owner],
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
-  let _ = self.tables.table(owner.kind)
-  if !self.tables.program.has_people(owner.kind) {
-    raise Broken("nothing is ever of a \{owner.kind}: there is nobody to erase")
+  let of_kind = by_kind(owners)
+  for kind, _ in of_kind {
+    let _ = self.tables.table(kind)
+    if !self.tables.program.has_people(kind) {
+      raise Broken("nothing is ever of a \{kind}: there is nobody to erase")
+    }
   }
   let found : Map[@plan.RowKey, Array[String]] = Map([])
   for e in self.tables.program.entities {
@@ -553,17 +631,22 @@ async fn Writer::rows_of(
         continue
       }
       for whose in c.owners {
-        if whose.shared || whose.to != owner.kind {
+        guard !whose.shared && of_kind.get(whose.to) is Some(theirs) else {
           continue
         }
         let mut from = "\{@names.table(e.name)} t0"
         for i, hop in whose.path.hops {
           from += " JOIN \{@names.table(hop.to)} t\{i + 1} ON t\{i + 1}.\"id\" = t\{i}.\{@names.column(hop.via)}"
         }
-        let ids = self.ids(
-          "SELECT t0.\"id\" FROM \{from} WHERE t\{whose.path.hops.length()}.\{@names.column(whose.path.column)} = \{self.word(1)} AND t0.\{@names.column(c.name)} IS NOT NULL",
-          [Text(owner.id)],
-        )
+        let ids = []
+        for part in self.parts(theirs, 1) {
+          ids.append(
+            self.ids(
+              "SELECT t0.\"id\" FROM \{from} WHERE t\{whose.path.hops.length()}.\{@names.column(whose.path.column)} IN (\{part.0}) AND t0.\{@names.column(c.name)} IS NOT NULL",
+              part.1,
+            ),
+          )
+        }
         for id in ids {
           let key : @plan.RowKey = { entity: e.name, id, }
           match found.get(key) {
@@ -583,74 +666,183 @@ async fn Writer::rows_of(
 }
 
 ///|
-async fn Writer::next_number(
+async fn Writer::draw_numbers(
   self : Writer,
-  entity : String,
-  column : String,
-  within : @plan.Cells,
-) -> Int64 raise @run.Stop {
+  of : Array[Count],
+  many : Array[Int32],
+) -> Array[Int64] raise @run.Stop {
   let number = @names.kernel_table(Number)
-  let found = self.query(
-    "INSERT INTO \{number} (\"entity\", \"column\", \"within\", \"last\") VALUES (\{self.word(1)}, \{self.word(2)}, \{self.word(3)}, 1) ON CONFLICT (\"entity\", \"column\", \"within\") DO UPDATE SET \"last\" = \{number}.\"last\" + 1 RETURNING \"last\"",
-    [Text(entity), Text(column), Text(self.group(entity, column, within))],
-  )
-  guard found is [row] && row.get_at(0) is Some(Int(n)) else {
-    raise Broken("no number of \{entity}.\{column}")
+  let names = []
+  for one in of {
+    names.push(self.group(one.entity, one.column, one.within))
   }
-  // The group is counted from now on. Rows may be there from a time when it was not, or when it was
-  // counted by other columns.
-  if n != 1L {
-    return n
+  // Whoever else counts in several groups takes them in this order as well.
+  let order = Array::makei(of.length(), i => i)
+  order.sort_by((a, b) => {
+    (of[a].entity, of[a].column, names[a]).compare(
+      (of[b].entity, of[b].column, names[b]),
+    )
+  })
+  let last : Map[(String, String, String), Int64] = Map([])
+  for some in order.chunks(at_once) {
+    let sent : Array[@driver.SqlValue] = []
+    let rows = some.map(i => {
+      sent.append([
+        Text(of[i].entity),
+        Text(of[i].column),
+        Text(names[i]),
+        Int(many[i].to_int64()),
+      ])
+      let n = sent.length()
+      "(\{self.word(n - 3)}, \{self.word(n - 2)}, \{self.word(n - 1)}, \{self.whole(n)})"
+    })
+    for
+      row in self.query(
+        "INSERT INTO \{number} (\"entity\", \"column\", \"within\", \"last\") VALUES \{rows.join(", ")} ON CONFLICT (\"entity\", \"column\", \"within\") DO UPDATE SET \"last\" = \{number}.\"last\" + excluded.\"last\" RETURNING \"entity\", \"column\", \"within\", \"last\"",
+        sent,
+      ) {
+      guard (row.get_at(0), row.get_at(1), row.get_at(2), row.get_at(3))
+        is (Some(Text(e)), Some(Text(c)), Some(Text(w)), Some(Int(n))) else {
+        raise Broken("a number that is none")
+      }
+      last[(e, c, w)] = n
+    }
   }
-  guard self.highest(entity, column, within) is Some(highest) else { return n }
-  if highest == 9223372036854775807L {
-    raise Broken("there is no number after the last of \{entity}.\{column}")
+  let out = []
+  // These groups are counted from now on. Rows may be there from a time when they were not, or when they
+  // were counted by other columns.
+  let new = []
+  for i, one in of {
+    guard last.get((one.entity, one.column, names[i])) is Some(n) else {
+      raise Broken("no number of \{one.entity}.\{one.column}")
+    }
+    let first = n - many[i].to_int64() + 1L
+    if first == 1L {
+      new.push(i)
+    }
+    out.push(first)
   }
-  let _ = self.execute(
-    "UPDATE \{number} SET \"last\" = \{self.whole(4)} WHERE \"entity\" = \{self.word(1)} AND \"column\" = \{self.word(2)} AND \"within\" = \{self.word(3)}",
-    [
-      Text(entity),
-      Text(column),
-      Text(self.group(entity, column, within)),
-      Int(highest + 1L),
-    ],
-  )
-  highest + 1L
+  let higher = []
+  for i, highest in self.highest(new.map(i => of[i])) {
+    guard highest is Some(highest) else { continue }
+    let at = new[i]
+    if highest > 9223372036854775807L - many[at].to_int64() {
+      raise Broken(
+        "there is no number after the last of \{of[at].entity}.\{of[at].column}",
+      )
+    }
+    out[at] = highest + 1L
+    higher.push(at)
+  }
+  if higher is [_, ..] {
+    self.count_from(
+      higher.map(i => of[i]),
+      higher.map(i => out[i] + many[i].to_int64() - 1L),
+    )
+  }
+  out
 }
 
 ///|
-/// The highest number a row of this group has, where that is one at all.
+async fn Writer::count_from(
+  self : Writer,
+  of : Array[Count],
+  last : Array[Int64],
+) -> Unit raise @run.Stop {
+  let all = []
+  for i, one in of {
+    all.push(
+      (
+        one.entity,
+        one.column,
+        self.group(one.entity, one.column, one.within),
+        last[i],
+      ),
+    )
+  }
+  all.sort()
+  for some in all.chunks(at_once) {
+    let sent : Array[@driver.SqlValue] = []
+    let rows = some.map(one => {
+      sent.append([Text(one.0), Text(one.1), Text(one.2), Int(one.3)])
+      let n = sent.length()
+      "(\{self.word(n - 3)}, \{self.word(n - 2)}, \{self.word(n - 1)}, \{self.whole(n)})"
+    })
+    ignore(
+      self.execute(
+        "INSERT INTO \{@names.kernel_table(Number)} (\"entity\", \"column\", \"within\", \"last\") VALUES \{rows.join(", ")} ON CONFLICT (\"entity\", \"column\", \"within\") DO UPDATE SET \"last\" = excluded.\"last\"",
+        sent,
+      ),
+    )
+  }
+}
+
+///|
+/// The highest number a row of each group has, where that is one at all.
 async fn Writer::highest(
   self : Writer,
-  entity : String,
-  column : String,
-  within : @plan.Cells,
-) -> Int64? raise @run.Stop {
-  let table = self.tables.table(entity)
-  let same = []
-  let sent = []
-  for name in self.counted_by(entity, column) {
-    guard table.column(name) is Some(c) && within.get(name) is Some(v) else {
-      raise Broken("the group of \{entity}.\{column} comes without \{name}")
+  of : Array[Count],
+) -> Array[Int64?] raise @run.Stop {
+  let out : Array[Int64?] = of.map(_ => None)
+  // By one statement: those of one column, with a value in the same columns of the group.
+  let alike : Map[(String, String, Array[Bool]), Array[Int32]] = Map([])
+  for i, one in of {
+    let has = []
+    for name in self.counted_by(one.entity, one.column) {
+      guard one.within.get(name) is Some(v) else {
+        raise Broken(
+          "the group of \{one.entity}.\{one.column} comes without \{name}",
+        )
+      }
+      has.push(!(v is (Null | Gone)))
     }
-    if v is (Null | Gone) {
-      same.push("\{@names.column(name)} IS NULL")
+    alike.get_or_init((one.entity, one.column, has), () => []).push(i)
+  }
+  for at, all in alike {
+    let (entity, column, has) = at
+    let table = self.tables.table(entity)
+    let same = []
+    let columns = []
+    for i, name in self.counted_by(entity, column) {
+      guard table.column(name) is Some(c) else {
+        raise Broken("\{entity} has no column \{name}")
+      }
+      if has[i] {
+        same.push("t.\{@names.column(name)} = k.\"c\{columns.length()}\"")
+        columns.push(c)
+      } else {
+        same.push("t.\{@names.column(name)} IS NULL")
+      }
+    }
+    let where_ = if same.is_empty() {
+      ""
     } else {
-      sent.push(self.tables.bind(c.ty, v))
-      same.push(
-        "\{@names.column(name)} = \{self.tables.parameter(c.ty, sent.length())}",
-      )
+      " WHERE \{same.join(" AND ")}"
+    }
+    let names = ["\"_nth\"", ..columns.mapi((i, _) => "\"c\{i}\"")]
+    for some in all.chunks(at_once) {
+      let sent : Array[@driver.SqlValue] = []
+      let asked = []
+      for i in some {
+        let one = ["\{i}"]
+        for c in columns {
+          sent.push(self.tables.bind(c.ty, of[i].within[c.name]))
+          one.push(self.tables.parameter(c.ty, sent.length()))
+        }
+        asked.push("(\{one.join(", ")})")
+      }
+      for
+        row in self.query(
+          "WITH k(\{names.join(", ")}) AS (VALUES \{asked.join(", ")}) SELECT k.\"_nth\", (SELECT MAX(t.\{@names.column(column)}) FROM \{@names.table(entity)} t\{where_}) AS \"highest\" FROM k",
+          sent,
+        ) {
+        if row.get("highest") is Some(Int(n)) && n >= 1L {
+          out[nth(row)] = Some(n)
+        }
+      }
     }
   }
-  let where_ = if same.is_empty() { "" } else { " WHERE \{same.join(" AND ")}" }
-  let rows = self.query(
-    "SELECT MAX(\{@names.column(column)}) FROM \{@names.table(entity)}\{where_}",
-    sent,
-  )
-  match rows {
-    [row] if row.get_at(0) is Some(Int(n)) && n >= 1L => Some(n)
-    _ => None
-  }
+  out
 }
 
 ///|

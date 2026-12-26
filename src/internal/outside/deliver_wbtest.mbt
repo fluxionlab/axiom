@@ -528,6 +528,62 @@ async test "what was taken and not sent is given back" {
 }
 
 ///|
+async test "of several that were taken those are given back that are still in the same hand" {
+  on_both("give_back_several", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    let two = bench.sender(other, name="two")
+    for id in ["n1", "n2", "n3"] {
+      bench.bill(id)
+    }
+    for lease in one.take() {
+      one.idle[lease.key()] = lease
+    }
+    // His time is over for the second, and another has it now.
+    bench.run("UPDATE \"_Request_\" SET \"until\" = 0 WHERE \"host_id\" = 'n2'")
+    assert_eq(two.take().map(lease => lease.host.id), ["n2"])
+    assert_eq(one.give_back(), 2)
+    let held = bench.driver.query(
+      "SELECT \"host_id\", \"holder\" FROM \"_Request_\" WHERE \"holder\" IS NOT NULL",
+      [],
+    )
+    assert_eq(held.map(row => (row.get_at(0), row.get_at(1))), [
+      (Some(Text("n2")), Some(Text("two"))),
+    ])
+  })
+}
+
+///|
+async test "to give back many takes no more than to give back one" {
+  on_both("give_back_many", async fn(bench) {
+    let kept = Kept::{ inner: bench.driver, said: [], open: Map([]), }
+    let desk : Desk = { ..bench.process(), driver: kept, }
+    let sender = Sender::new(
+      desk,
+      "one",
+      [Other::new().handler()],
+      longest=10_000,
+    )
+    let took = []
+    // No more than so many are taken at once.
+    for many in [1, 2, AtOnce] {
+      for i in 0..<many {
+        bench.bill("n\{many}_\{i}")
+      }
+      for lease in sender.take() {
+        sender.idle[lease.key()] = lease
+      }
+      kept.said.clear()
+      assert_eq(sender.give_back(), many)
+      took.push(kept.said.length())
+      bench.run("DELETE FROM \"_Request_\"")
+    }
+    assert_true(took[0] > 0)
+    assert_eq(took, [took[0], took[0], took[0]])
+  })
+}
+
+///|
 async test "an answer that comes by itself ends the sending" {
   on_both("by_itself", async fn(bench) {
     let other = Other::new()
@@ -570,7 +626,7 @@ async test "an older version sends nothing" {
     let other = Other::new()
     let one = bench.sender(other)
     bench.bill("n1")
-    bench.older = true
+    bench.older(true)
     let mut outdated = false
     let _ = one.once() catch {
       @run.Stop::Outdated => {

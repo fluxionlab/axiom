@@ -20,12 +20,14 @@ async fn inbox_lock(
   alone~ : Bool,
 ) -> Unit raise @driver.DriverError {
   if tx.dialect() is Postgres {
-    let kind = if alone { "" } else { "_shared" }
-    let _ = tx.query(
-      "SELECT pg_advisory_xact_lock\{kind}(\{Inbox}, (SELECT oid FROM pg_namespace WHERE nspname = current_schema())::int)",
-      [],
-    )
+    let _ = tx.query("SELECT \{inbox_words(alone~)}", [])
   }
+}
+
+///|
+fn inbox_words(alone~ : Bool) -> String {
+  let kind = if alone { "" } else { "_shared" }
+  "pg_advisory_xact_lock\{kind}(\{Inbox}, (SELECT oid FROM pg_namespace WHERE nspname = current_schema())::int)"
 }
 
 ///|
@@ -37,7 +39,7 @@ async fn Desk::keep(
   their_key : String,
   by : @plan.ByPlan,
   cells : @plan.Cells,
-) -> (String, @land.Kept) raise @run.Stop {
+) -> (String, @land.Kept, @land.Received?) raise @run.Stop {
   // Told a second time it is found by their key.
   self.of_any_version(unsure=Anew, async fn(tx) {
     let owners = match (cause, host) {
@@ -45,9 +47,12 @@ async fn Desk::keep(
       _ => []
     }
     let cells = self.but_of_the_erased(tx, owners, cells)
-    inbox_lock(tx, alone=false)
+    if tx.dialect() is Postgres {
+      let (lock, of) = @land.key_told_lock(cause, their_key)
+      let _ = tx.query("SELECT \{inbox_words(alone=false)}, \{lock}", of)
+    }
     let id = (self.new_id)()
-    let kept = @land.keep(tx, self.tables, {
+    let it : @land.Received = {
       id,
       cause,
       host,
@@ -55,9 +60,16 @@ async fn Desk::keep(
       at: (self.clock)(),
       by: [{ kind: by.name, id: by.id, }],
       cells,
-    })
+    }
+    let kept = @land.keep(tx, self.tables, it, alone=true)
+    // What is somebody's may have been left out as it was put down.
+    let it = if kept is New && !self.has_personal(cause) {
+      Some(it)
+    } else {
+      None
+    }
     guard cause is (Completed(process) | Failed(process)) && host is Some(host) else {
-      return (id, kept)
+      return (id, kept, it)
     }
     if !(kept is Same(_)) {
       self.owned(tx, id, owners)
@@ -69,43 +81,26 @@ async fn Desk::keep(
       Other(_) if @land.standing(tx, self.tables, process~, host~, before=id)
         is Some({ conclusion: None | Some(Done), .. }) => {
         self.open_again(tx, id, "'differs'")
-        return (id, New)
+        return (id, New, None)
       }
       _ => ()
     }
-    (id, kept)
+    (id, kept, it)
   })
 }
 
 ///|
-/// The earliest that has not ended, received no later than this. It is certain that none earlier is
-/// still being written down.
-async fn Desk::first_open(
-  self : Desk,
-  until : Int64,
-  but : Array[String],
-) -> @land.Received? raise @run.Stop {
-  self.within(async fn(tx) {
-    inbox_lock(tx, alone=true)
-    @land.earliest_open(tx, self.tables, until~, but~)
-  })
-}
-
-///|
-/// Does everything that comes before this one: what was received earlier, and the timers whose moment
-/// came before it was received. False where one of them has not ended: then this one has to wait.
-async fn Desk::done_before(
-  self : Desk,
-  it : @land.Received,
-  pass : Pass,
-) -> Bool raise @run.Stop {
-  for ;; {
-    match self.first(pass, it.at) {
-      // Somebody else has done it meanwhile.
-      Nothing => return true
-      Fact(first) if first.id == it.id => return true
-      next => if self.do_next(pass, next) is Waiting { return false }
-    }
+/// Whether something of what is told may be somebody's. The other side writes the message of a failure, and
+/// may write anybody's name there.
+fn Desk::has_personal(self : Desk, cause : @plan.RootKey) -> Bool {
+  let items = match cause {
+    Asked(name) => self.program.ask(name).map(a => a.items)
+    Completed(name) => self.program.process(name).map(p => p.receipt)
+    _ => None
+  }
+  match items {
+    Some(items) => items.iter().any(i => i.ty.hides())
+    None => true
   }
 }
 
@@ -175,47 +170,72 @@ priv enum Turn {
 ///
 /// It is given up only when the last attempt that counted is long past. Until then somebody may
 /// still be at it.
-async fn Desk::begin(self : Desk, id : String) -> Turn raise @run.Stop {
+async fn Desk::begin(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  id : String,
+) -> Turn {
   let (tries, apart) = self.patience()
   let received = @names.kernel_table(Received)
-  self.within(unsure=Anew, async fn(tx) {
-    let now = (self.clock)()
-    let counted = tx.query(
-      "UPDATE \{received} SET \"tries\" = \"tries\" + 1, \"counted_at\" = \{self.parameter(1, Int)} WHERE \"id\" = \{self.parameter(2, Text(0, 0))} AND \"conclusion\" IS NULL AND (\"counted_at\" IS NULL OR \"counted_at\" <= \{self.parameter(3, Int)}) RETURNING \"tries\"",
-      [Int(now), Text(id), Int(now - apart)],
-    )
-    if counted is [row] {
-      guard row.get_at(0) is Some(Int(count)) else {
-        raise @run.Broken("a count that is none")
-      }
-      return if count > tries.to_int64() { TooOften } else { Go }
+  let now = (self.clock)()
+  let counted = tx.query(
+    "UPDATE \{received} SET \"tries\" = \"tries\" + 1, \"counted_at\" = \{self.parameter(1, Int)} WHERE \"id\" = \{self.parameter(2, Text(0, 0))} AND \"conclusion\" IS NULL AND (\"counted_at\" IS NULL OR \"counted_at\" <= \{self.parameter(3, Int)}) RETURNING \"tries\"",
+    [Int(now), Text(id), Int(now - apart)],
+  )
+  if counted is [row] {
+    guard row.get_at(0) is Some(Int(count)) else {
+      raise @run.Broken("a count that is none")
     }
-    let rows = tx.query(
-      "SELECT \"conclusion\", \"tries\" FROM \{received} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
-      [Text(id)],
-    )
-    guard rows is [row] && row.get_at(0) is Some(Null) else { return Ended }
-    // Whoever has counted beyond that gives it up, and tries it no more: he may not have heard that he
-    // has counted, or has ended before he could write down that it is given up.
-    if row.get_at(1) is Some(Int(count)) && count > tries.to_int64() {
-      TooOften
-    } else {
-      Go
-    }
-  })
+    return if count > tries.to_int64() { TooOften } else { Go }
+  }
+  let rows = tx.query(
+    "SELECT \"conclusion\", \"tries\" FROM \{received} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
+    [Text(id)],
+  )
+  guard rows is [row] && row.get_at(0) is Some(Null) else { return Ended }
+  // Whoever has counted beyond that gives it up, and tries it no more: he may not have heard that he
+  // has counted, or has ended before he could write down that it is given up.
+  if row.get_at(1) is Some(Int(count)) && count > tries.to_int64() {
+    TooOften
+  } else {
+    Go
+  }
+}
+
+///|
+/// An attempt that is on record, and what it comes after.
+priv struct Begun {
+  turn : Turn
+  /// It was put down by a version to which its items meant something else.
+  otherwise : Bool
+  before : Before
+}
+
+///|
+/// `mine`: this process has put it down itself just now.
+async fn Desk::begun(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  it : @land.Received,
+  mine~ : Bool,
+) -> Begun {
+  let turn = self.begin(tx, it.id)
+  guard turn is Go else { return { turn, otherwise: false, before: Nothing, } }
+  if !mine && !@land.told_otherwise(tx, self.tables, it.id).is_empty() {
+    return { turn, otherwise: true, before: Nothing, }
+  }
+  { turn, otherwise: false, before: self.before(tx, it), }
 }
 
 ///|
 /// This attempt came to its end, be it a bad one: the process is still there. False where somebody
 /// has concluded it meanwhile.
 async fn Desk::came_back(self : Desk, id : String) -> Bool raise @run.Stop {
-  let done = self.within(unsure=Anew, tx => {
-    tx.execute(
-      "UPDATE \{@names.kernel_table(Received)} SET \"tries\" = 0 WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IS NULL",
-      [Text(id)],
-    )
+  let given = self.given()
+  let done = self.alone(given, ours => {
+    "UPDATE \{@names.kernel_table(Received)} SET \"tries\" = 0 WHERE \"id\" = \{given.word(id)} AND \"conclusion\" IS NULL AND \{ours} RETURNING 1"
   })
-  done.rows_affected > 0L
+  !done.is_empty()
 }
 
 ///|
@@ -379,7 +399,8 @@ async fn Desk::let_go(
 }
 
 ///|
-/// Whether something waits for `let_go`. Mostly nothing does, and then nothing is written.
+/// Whether something waits for `let_go`. Mostly nothing does, and then nothing is written. Where the
+/// connection is lost it may be so: nobody asks again.
 async fn Desk::kept_back(
   self : Desk,
   it : @land.Received,
@@ -438,17 +459,27 @@ async fn Desk::received_round(
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
   counts.pay()
+  if halt.asked() {
+    return { did: 0, more: true, next_at: None, }
+  }
+  if !self.any_open() {
+    return { did: 0, more: false, next_at: None, }
+  }
   let pass = Pass::new(Some(counts), now=(self.clock)())
   let mut did = 0
   while !halt.asked() {
-    let next = self.first(pass, @int64.MAX_VALUE) catch {
+    let seen = self.one_at_a_time(() => {
+      let next = self.first(pass, @int64.MAX_VALUE, None)
+      if next is Nothing {
+        None
+      } else {
+        Some(self.see_to(pass, next))
+      }
+    }) catch {
       err => return did_before(err, did)
     }
-    if next is Nothing {
+    guard seen is Some(heard) else {
       return { did, more: false, next_at: None, }
-    }
-    let heard = self.see_to(pass, next) catch {
-      err => return did_before(err, did)
     }
     guard heard is Some(heard) else { continue }
     if heard is Waiting {
@@ -461,4 +492,16 @@ async fn Desk::received_round(
     did += 1
   }
   { did, more: true, next_at: None, }
+}
+
+///|
+/// Whether there is anything at all that has not ended. What is being put down at this moment is seen the next
+/// time, and whoever puts it down does it himself.
+async fn Desk::any_open(self : Desk) -> Bool raise @run.Stop {
+  let rows = self.glance(
+    "SELECT \"fingerprint\", CASE WHEN EXISTS (SELECT 1 FROM \{@names.kernel_table(Received)} WHERE \"conclusion\" IS NULL) THEN 1 ELSE 0 END FROM \{@names.kernel_table(Engine)} WHERE \"current\" = 1",
+    [],
+  )
+  self.ours(rows.get(0).bind(row => row.get_at(0)))
+  rows[0].get_at(1) is Some(Int(1L))
 }

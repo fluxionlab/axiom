@@ -1,0 +1,21 @@
+// Ten things an application does, and how many statements each takes: as many for one row as for a hundred and fifty.
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/land",
+  "fluxionlab/axiom/internal/outside",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/read",
+  "fluxionlab/axiom/internal/run",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"

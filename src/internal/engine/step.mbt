@@ -3,9 +3,10 @@
 /// run. It neither begins nor commits, and it does not try again. The next `step` of the same run
 /// reads what this one has landed.
 ///
-/// A decision that asks for a row not held ends there, before it has handed over anything. In
-/// `dispatch` that is `Again`. In `together`, and on SQLite, this function begins anew by itself in
-/// the same transaction, with that row known and every lock kept.
+/// A row a decision asks for that is not held yet is held there and then. Where something has changed that was
+/// read before it was held, `dispatch` on PostgreSQL ends there: that is `Again`, and the next attempt holds all
+/// of it from its beginning. In `together` this function begins anew by itself in the same transaction, with
+/// every lock kept.
 ///
 /// One that is asked for while another is under way waits for its turn. `Broken` when the run is
 /// spent or over, when there is no `RootPlan` for the cause, and for `Reported` in a run of
@@ -22,7 +23,7 @@ pub async fn step(
 /// One dispatch, begun again in the same transaction where that is allowed.
 async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
   let (ids, draws) = (run.ids, run.draws)
-  run.counted = run.numbers.length()
+  run.numbers.clear()
   run.births.clear()
   for ;; {
     let known = run.memory.known.weight()
@@ -138,7 +139,7 @@ fn Work::new(
     dry,
     queue: [],
     entered: [],
-    made: Map([]),
+    made: Shared::new(),
     come_upon: [],
     origins: Map([]),
     swept: [],
@@ -148,16 +149,19 @@ fn Work::new(
     call: None,
     ledger: Ledger::new(),
     handed_over: None,
+    old_births: Map([]),
     asked: None,
     decided_from: (0, 0),
     tied: Map([]),
     coming: [],
     coming_as: Map([]),
+    coming_with: ByValue::new(),
     makers: Map([]),
     turning: Map([]),
+    turning_as: ByValue::new(),
     told: 0,
     ops: None,
-    reached: Map([]),
+    reached: Shared::new(),
     met: false,
     host: None,
     gated: 0,
@@ -212,8 +216,8 @@ async fn asked(
   )
   let same = same_of(env, ask, by, cells)
   // The same key, and something else said with it.
-  let no_other = (past : @land.PastEvent, at : String) => {
-    guard past.row.payload_digest == same.map(s => s.digest) else {
+  let no_other = (past : @land.PastAnswer, at : String) => {
+    guard past.payload_digest == same.map(s => s.digest) else {
       raise @run.Stop::Refused(
         { code: "replay_mismatch", status: 409, },
         at~,
@@ -221,26 +225,36 @@ async fn asked(
       )
     }
   }
-  let past = async fn() -> @land.PastEvent? {
+  let past = async fn() -> @land.PastAnswer? {
     match same {
-      Some(same) => @land.event_by_once(tx, tables, same.key)
+      Some(same) => @land.answer_by_once(tx, tables, same.key)
       None => None
     }
   }
-  @read.admit(tx, env, tables, by, ask.who, now=(env.clock)()) catch {
-    Refused(_, ..) as error => {
-      // It was done when he was still let in. That much he may know, and no more.
-      if past() is Some(past) {
-        no_other(past, interaction)
-        raise already_done(interaction)
-      }
-      raise error
+  let door = @read.admission_beside(
+    tx,
+    env,
+    tables,
+    by,
+    ask.who,
+    now=(env.clock)(),
+    once_key?=same.map(s => s.key),
+  )
+  if door.refused is Some(error) {
+    // It was done when he was still let in. That much he may know, and no more.
+    let past = match door.past {
+      Some(past) => past
+      None => past()
     }
-    error => raise error
+    if past is Some(past) {
+      no_other(past, interaction)
+      raise already_done(interaction)
+    }
+    raise error
   }
-  let told_again = (past : @land.PastEvent) => @run.Outcome::{
-    event: Some(past.row.id),
-    result: past.row.result,
+  let told_again = (past : @land.PastAnswer) => @run.Outcome::{
+    event: Some(past.event),
+    result: past.result,
     given: Map([]),
     versions: Map([]),
     born: past.born,
@@ -250,7 +264,7 @@ async fn asked(
   // Told once more after it has been done, it is known by what it was received as. What is personal in
   // it need not be there any more, neither to be looked at nor to be known by.
   if received is Some(id) && has_ended(run, id) {
-    return match @land.event_of_received(tx, tables, id) {
+    return match @land.answer_of_received(tx, tables, id) {
       Some(past) => told_again(past)
       None =>
         {
@@ -273,6 +287,12 @@ async fn asked(
   )
   let looked_at = versions_told(interaction, ask.items, cells, seen)
   if same is Some(same) {
+    // It is done, and nothing about that changes any more: nobody has to be waited for. That he is let in
+    // and that it was done were so at one moment.
+    if door.past is Some(Some(past)) {
+      no_other(past, interaction)
+      return told_again(past)
+    }
     if dry is None {
       let wanted = @hold.Wanted::new()
       for i, line in root.keys {
@@ -544,6 +564,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     ignore(run.engine.tables.wants_apart(writes, dry))
     return outcome
   }
+  self.numbers_settle()
   let fired = ending.fired.copy()
   fired.append(self.silenced(ending.fired))
   if writes is [] &&

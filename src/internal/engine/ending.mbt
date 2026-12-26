@@ -71,12 +71,14 @@ async fn Work::owner_of(self : Work, item : @plan.ItemPlan) -> @land.Owner? {
       }
       rows
     }
-    for at in from {
-      let id = self.ask(() => {
-        self.quietly(() => {
-          self.eyes().walk(at, owner.path.hops, owner.path.column)
-        })
+    let walks = (at : At) => {
+      self.quietly(() => {
+        self.eyes().walk(at, owner.path.hops, owner.path.column)
       })
+    }
+    self.read_ahead(from, at => ignore(walks(at)))
+    for at in from {
+      let id = self.ask(() => walks(at))
       if id is Text(id) {
         return Some({ kind: owner.to, id, })
       }
@@ -86,7 +88,7 @@ async fn Work::owner_of(self : Work, item : @plan.ItemPlan) -> @land.Owner? {
 }
 
 ///|
-/// Whoever has come into a state that erases him: all that is his becomes `Gone`, here among all
+/// Whoever has come into a state that erases him: all that is theirs becomes `Gone`, here among all
 /// other changes, so that what is computed from it and what limits it are asked of the row as it
 /// will be.
 async fn Work::erase(self : Work) -> Array[@land.Owner] {
@@ -101,50 +103,62 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
       }
     }
   }
+  guard erased is [_, ..] else { return erased }
+  let by = [@land.by_erasing]
+  if self.dry is None {
+    self.hold_what_is_theirs(erased)
+  }
+  let rows = @land.rows_of(self.tx(), self.store.tables, erased)
+  self.read_ahead(rows, one => ignore(self.store.get(one.0)))
+  for one in rows {
+    let (key, columns) = one
+    guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
+    let cells = row.cells.copy()
+    for column in columns {
+      if !(cells.get(column) is (None | Some(Null))) {
+        cells[column] = Gone
+      }
+    }
+    if cells != row.cells {
+      tails(self.entity(key.entity), cells)
+      self.write(key, row, cells, by)
+    }
+  }
+  // What this dispatch itself has only now written of theirs.
+  let theirs : Map[(String, String), Unit] = Map([])
   for owner in erased {
-    if self.dry is None {
-      self.hold_what_is_his(owner)
-    }
-    let rows = @land.rows_of(self.tx(), self.store.tables, owner)
-    for one in rows {
-      let (key, columns) = one
-      guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
-      let cells = row.cells.copy()
-      for column in columns {
-        if !(cells.get(column) is (None | Some(Null))) {
-          cells[column] = Gone
-        }
-      }
-      if cells != row.cells {
-        tails(self.entity(key.entity), cells)
-        self.write(key, row, cells, [@land.by_erasing])
-      }
-    }
-    // What this dispatch itself has only now written of his.
-    for key, row in self.store.now.copy() {
-      guard row is Some(row) else { continue }
-      let entity = self.entity(key.entity)
-      let cells = row.cells.copy()
-      for column in entity.columns {
+    theirs[(owner.kind, owner.id)] = ()
+  }
+  let kinds = erased.map(owner => owner.kind)
+  let written = []
+  for key, row in self.store.now {
+    guard row is Some(row) else { continue }
+    for column in self.entity(key.entity).columns {
+      if !(row.cells.get(column.name) is (None | Some(Null | Gone))) {
         for of in column.owners {
-          if !of.shared &&
-            of.to == owner.kind &&
-            !(cells.get(column.name) is (None | Some(Null | Gone))) &&
-            self.ask(() => {
-              self.quietly(() => {
-                self.eyes().walk(Row(key), of.path.hops, of.path.column)
-              })
-            }) ==
-            Text(owner.id) {
-            cells[column.name] = Gone
+          if !of.shared && kinds.contains(of.to) {
+            written.push((key, row, column.name, of))
           }
         }
       }
-      if cells != row.cells {
-        tails(entity, cells)
-        self.write(key, row, cells, [@land.by_erasing])
-      }
     }
+  }
+  let whose = (one : (@plan.RowKey, @plan.Stored, String, @plan.OwnerPlan)) => {
+    self.quietly(() => {
+      self.eyes().walk(Row(one.0), one.3.path.hops, one.3.path.column)
+    })
+  }
+  self.read_ahead(written, one => ignore(whose(one)))
+  let gone : Map[@plan.RowKey, @plan.Cells] = Map([])
+  for one in written {
+    if self.ask(() => whose(one)) is Text(id) && theirs.contains((one.3.to, id)) {
+      gone.get_or_init(one.0, () => one.1.cells.copy())[one.2] = Gone
+    }
+  }
+  for key, cells in gone {
+    guard self.store.now.get(key) is Some(Some(row)) else { continue }
+    tails(self.entity(key.entity), cells)
+    self.write(key, row, cells, by)
   }
   erased
 }
@@ -164,6 +178,7 @@ async fn Work::forget(self : Work, erased : Array[@land.Owner]) -> @land.Whose {
     then.gates_hold(one.came)
     let start = self.start_as_kept(one.start)
     for door in self.run.engine.index.shut {
+      then.doors_ahead(door, one.touched, start)
       for row in one.touched {
         if then.comes_too_late(door, row, start) {
           door.refuses()
@@ -188,22 +203,54 @@ fn Work::says_of_somebody(self : Work, row : @plan.Stored) -> Bool {
 }
 
 ///|
-/// The rows as they would be kept if it were over now. None where that is as they are.
-async fn Work::as_kept(self : Work) -> Work? {
-  let kept = self.fork(self.store.now.copy())
-  if kept.made_gone([]).1 is [_, ..] {
-    Some(kept)
+/// The rows as they would be kept if it were over now, and as those would be that a layer has begun with. It is
+/// only worked out where something would be refused, and once for all that would.
+priv struct AsKept {
+  work : Work
+  start : Touched
+  mut worked_out : (Work, Touched)??
+}
+
+///|
+fn AsKept::new(work : Work, start : Touched) -> AsKept {
+  { work, start, worked_out: None, }
+}
+
+///|
+/// None where that is as they are.
+async fn AsKept::get(self : AsKept) -> (Work, Touched)? {
+  if self.worked_out is Some(kept) {
+    return kept
+  }
+  let work = self.work.fork(self.work.store.now.copy())
+  let kept = if work.made_gone([]).1 is [_, ..] {
+    Some((work, self.work.start_as_kept(self.start)))
   } else {
     None
+  }
+  self.worked_out = Some(kept)
+  kept
+}
+
+///|
+/// These come in too late by what was given: that is refused, unless by what will be kept of them none does.
+async fn AsKept::or_refuse(
+  self : AsKept,
+  door : Shut,
+  late : Array[@plan.RowKey],
+) -> Unit {
+  guard self.get() is Some((kept, start)) else { door.refuses() }
+  kept.doors_ahead(door, late, start)
+  for row in late {
+    if kept.comes_too_late(door, row, start) {
+      door.refuses()
+    }
   }
 }
 
 ///|
-/// The same of the rows a layer has begun with.
-async fn Work::start_as_kept(
-  self : Work,
-  start : Map[@plan.RowKey, @plan.Stored?],
-) -> Map[@plan.RowKey, @plan.Stored?] {
+/// The rows a layer has begun with, as they would be kept.
+async fn Work::start_as_kept(self : Work, start : Touched) -> Touched {
   let then = self.fork(start.copy())
   ignore(then.made_gone([]))
   then.store.now
@@ -235,10 +282,13 @@ async fn Work::made_gone(
 }
 
 ///|
-/// The rows with something of his were foreseen and are held; one that has come since is held now.
-async fn Work::hold_what_is_his(self : Work, owner : @land.Owner) -> Unit {
+/// The rows with something of theirs were foreseen and are held; one that has come since is held now.
+async fn Work::hold_what_is_theirs(
+  self : Work,
+  owners : Array[@land.Owner],
+) -> Unit {
   let wanted = @hold.Wanted::new()
-  for one in @land.rows_of(self.tx(), self.store.tables, owner) {
+  for one in @land.rows_of(self.tx(), self.store.tables, owners) {
     for i, lock in self.root.rows {
       if lock.why is (Erased | ErasedOf) && lock.entity == one.0.entity {
         self.want(wanted, one.0, lock.strength, Row(self.root.root, i))
@@ -277,17 +327,23 @@ async fn Work::silenced(
 ) -> Array[@land.Fired] {
   let out : Array[@land.Fired] = []
   for timer in self.program().timers {
-    for key, row in self.store.now.copy() {
-      guard key.entity == timer.entity &&
+    let mine = []
+    for key, row in self.store.now {
+      if key.entity == timer.entity &&
         row is Some(row) &&
         !self.made.contains(key) &&
-        self.is_new(key, row) else {
-        continue
+        self.is_new(key, row) {
+        mine.push(key)
       }
-      let eyes = self.eyes(host=Row(key), event=Row(key))
-      let holds = self.ask(() => {
-        self.quietly(() => @eval.holds(timer.while_, eyes))
+    }
+    let waits = (key : @plan.RowKey) => {
+      self.quietly(() => {
+        @eval.holds(timer.while_, self.eyes(host=Row(key), event=Row(key)))
       })
+    }
+    self.read_ahead(mine, key => ignore(waits(key)))
+    for key in mine {
+      let holds = self.ask(() => waits(key))
       if !holds && !but.iter().any(f => f.row == key && f.timer == timer.name) {
         out.push({ row: key, timer: timer.name, at: None, })
       }

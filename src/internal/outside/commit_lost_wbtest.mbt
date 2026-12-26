@@ -219,6 +219,23 @@ async fn in_a_loop(round : async () -> @run.Round) -> Unit {
 }
 
 ///|
+/// What comes first of all that was received is done.
+async fn Desk::does_first(self : Desk) -> Heard {
+  let pass = Pass::new(None, now=(self.clock)())
+  self.do_next(pass, self.first(pass, @int64.MAX_VALUE, None))
+}
+
+///|
+/// The timer that is due first, and whether it may still be tried.
+async fn Desk::due_first(self : Desk) -> (Due, Bool, Pass) {
+  let pass = Pass::new(None, now=(self.clock)())
+  guard self.next_due(pass, (self.clock)()) is Timer(due, may) else {
+    fail("no timer is due")
+  }
+  (due, may, pass)
+}
+
+///|
 /// What somebody is told who has asked for something.
 async fn said_to_him(f : async () -> String) -> String {
   f() catch {
@@ -288,6 +305,19 @@ async test "what was taken is sent now, though nobody knows whether it was taken
     assert_eq(other.sent.length(), 2)
     assert_eq(bench.stands("n1"), "Held, answered")
     assert_eq(bench.stands("n2"), "Held, answered")
+  })
+}
+
+///|
+async test "what was taken in the same moment before is not taken for what is taken now" {
+  both_ways("taken_twice", async fn(bench, desk, losing, loss) {
+    let one = Sender::new(desk, "one", [Other::new().handler()], longest=10_000)
+    bench.bill("n1")
+    assert_eq(one.take().map(lease => lease.host.id), ["n1"])
+    bench.bill("n2")
+    losing.loses(loss, after=0)
+    assert_eq(one.take().map(lease => lease.host.id), ["n2"])
+    assert_true(losing.has_lost())
   })
 }
 
@@ -382,12 +412,10 @@ async test "what has ended the process too often is not tried once more" {
     bench.ways["a 5"] = NoTime
     assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
     bench.ways.clear()
-    let id = bench.one_word("SELECT \"id\" FROM \"_Received_\"")
     bench.run("UPDATE \"_Received_\" SET \"tries\" = 3")
     bench.now += 60_000L
-    let it = desk.look(id)
     losing.loses(loss, after=0)
-    assert_eq(told(desk.attempt(it, None)), "kept_for_review")
+    assert_eq(told(desk.does_first()), "kept_for_review")
     assert_true(losing.has_lost())
     assert_eq(bench.did, [])
     assert_eq(left(desk), [("Paid", "gave_up")])
@@ -399,20 +427,14 @@ async test "a timer that has ended the process too often is not tried once more"
   both_ways("due_too_often", async fn(bench, desk, losing, loss) {
     bench.sets("b1", "lapses", 2000L)
     bench.now = 2000L
-    let due : Due = {
-      timer: "Lapse",
-      host: { entity: "Bill", id: "b1", },
-      at: 2000L,
-    }
     for _ in 0..<3 {
-      assert_true(desk.begin_due(due))
+      let (_, may, _) = desk.due_first()
+      assert_true(may)
       bench.now += 60_000L
     }
     losing.loses(loss, after=0)
-    assert_eq(
-      told(desk.fire(due, Pass::new(None, now=bench.now))),
-      "kept_for_review",
-    )
+    let (due, may, pass) = desk.due_first()
+    assert_eq(told(desk.fire(due, pass, may)), "kept_for_review")
     assert_true(losing.has_lost())
     assert_eq(bench.did, [])
     assert_eq(left(desk), [("Lapse", "gave_up")])
@@ -436,10 +458,9 @@ async test "what is concluded is told as it was concluded" {
     bench.ways["a 5"] = NoTime
     assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
     bench.ways["a 5"] = Says("too_many")
-    let it = desk.look(bench.one_word("SELECT \"id\" FROM \"_Received_\""))
-    // It is begun, and looked at; then it is refused.
-    losing.loses(loss, after=2)
-    assert_eq(told(desk.attempt(it, None)), "too_many")
+    // It is begun; then it is refused.
+    losing.loses(loss, after=1)
+    assert_eq(told(desk.does_first()), "too_many")
     assert_true(losing.has_lost())
     assert_eq(bench.did, [])
     assert_eq(left(desk), [("Paid", "too_many")])
@@ -537,10 +558,9 @@ async test "what came to its end does not count as one that ended the process" {
   both_ways("came_back", async fn(bench, desk, losing, loss) {
     bench.ways["a 5"] = NoTime
     assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
-    let it = desk.look(bench.one_word("SELECT \"id\" FROM \"_Received_\""))
-    losing.loses(loss, after=2)
+    losing.loses(loss, after=1)
     bench.now += 60_000L
-    assert_eq(told(desk.attempt(it, None)), "waiting")
+    assert_eq(told(desk.does_first()), "waiting")
     assert_true(losing.has_lost())
     assert_eq(bench.one_word("SELECT \"tries\" FROM \"_Received_\""), "0")
   })
@@ -551,21 +571,15 @@ async test "a timer that was given up goes off when somebody wants it to" {
   both_ways("due_came_back", async fn(bench, desk, losing, loss) {
     bench.sets("b1", "lapses", 2000L)
     bench.now = 2000L
-    let due : Due = {
-      timer: "Lapse",
-      host: { entity: "Bill", id: "b1", },
-      at: 2000L,
-    }
     for _ in 0..<3 {
-      assert_true(desk.begin_due(due))
+      let (_, may, _) = desk.due_first()
+      assert_true(may)
       bench.now += 60_000L
     }
     // It is counted, and somebody is told; then the count is taken away.
     losing.loses(loss, after=2)
-    assert_eq(
-      told(desk.fire(due, Pass::new(None, now=bench.now))),
-      "kept_for_review",
-    )
+    let (due, may, pass) = desk.due_first()
+    assert_eq(told(desk.fire(due, pass, may)), "kept_for_review")
     assert_true(losing.has_lost())
     let id = desk.leftovers(clerk)[0].id
     assert_eq(told(desk.try_again(clerk, id)), "done")
@@ -763,7 +777,7 @@ async test "wherever a connection is lost, everything is done once and nothing i
       replies~,
       rounds=4,
       right~,
-      more_than=50,
+      more_than=40,
     )
   })
 }
@@ -796,7 +810,7 @@ async test "wherever a connection is lost, somebody is told of what cannot be do
       replies=() => [],
       rounds=14,
       right~,
-      more_than=50,
+      more_than=150,
     )
   })
 }

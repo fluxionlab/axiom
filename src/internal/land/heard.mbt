@@ -146,7 +146,11 @@ fn Tables::items(
 
 ///|
 /// `keep`. Everything told of one thing is under one key, whatever it says of it.
-async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
+async fn Writer::keep(
+  self : Writer,
+  r : Received,
+  alone~ : Bool,
+) -> Kept raise @run.Stop {
   let items = self.tables.items(r.cause)
   let personal = []
   let secrets = []
@@ -176,11 +180,9 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   }
   let (cause, name) = cause_words(r.cause)
   // One after the other: the next statement sees what whoever was here before has put down.
-  if self.tables.dialect is Postgres {
-    let _ = self.query(
-      "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ' ' || length(\{self.word(1)}) || ' ' || \{self.word(1)} || ' ' || \{self.word(2)}, 0))",
-      [Text(name), Text(their_key)],
-    )
+  if self.tables.dialect is Postgres && !alone {
+    let (lock, of) = key_told_lock(r.cause, their_key)
+    let _ = self.query("SELECT \{lock}", of)
   }
   let own = self.tables.own_items(r.cause)
   let told = self.with_their_key(name, their_key)
@@ -191,15 +193,20 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
     Some(last) if last.at >= r.at => { ..r, at: last.at + 1L, }
     _ => r
   }
-  for one in told {
-    if one.cause == cause &&
-      self.same_content(
-        one.id,
-        unkept_cells(one.cells),
-        shaped_otherwise(one.shape, items).filter(n => {
-          !was_given_up(one.shape, n)
-        }),
-        cells,
+  let alike = told.filter(one => {
+    one.cause == cause &&
+    same_content(
+      unkept_cells(one.cells),
+      shaped_otherwise(one.shape, items).filter(n => !was_given_up(one.shape, n)),
+      cells,
+      own,
+      items,
+    )
+  })
+  let kept_still = self.personal_received(alike.map(one => one.id))
+  for one in alike {
+    if same_personal(
+        kept_still.get(one.id).unwrap_or([]),
         [..personal, ..secrets],
         own,
         items,
@@ -277,26 +284,28 @@ async fn Writer::put_personal(
   personal : Array[(String, @plan.Value)],
   owners : Map[String, Array[Owner]],
 ) -> Unit raise @run.Stop {
+  let rows = []
   for one in personal {
     let his = match owners.get(item_of(one.0)) {
       Some([_, ..] as all) => all.map(o => (o.kind, o.id))
       _ => [("", "")]
     }
     for owner in his {
-      let _ = self.add(
-        Personal,
-        [
-          ("of", Text("Received")),
-          ("of_id", Text(id)),
-          ("item", Text(one.0)),
-          ("value", text_of(kept(one.1))),
-          ("who", Text(owner.0)),
-          ("id", Text(owner.1)),
-        ],
-        or_else=" ON CONFLICT (\"of\", \"of_id\", \"item\", \"who\", \"id\") DO NOTHING",
-      )
+      rows.push([
+        ("of", @driver.SqlValue::Text("Received")),
+        ("of_id", Text(id)),
+        ("item", Text(one.0)),
+        ("value", text_of(kept(one.1))),
+        ("who", Text(owner.0)),
+        ("id", Text(owner.1)),
+      ])
     }
   }
+  let _ = self.add_all(
+    Personal,
+    rows,
+    or_else=" ON CONFLICT (\"of\", \"of_id\", \"item\", \"who\", \"id\") DO NOTHING",
+  )
 }
 
 ///|
@@ -548,17 +557,15 @@ fn Tables::own_items(self : Tables, cause : @plan.RootKey) -> Array[String] {
 }
 
 ///|
-async fn Writer::same_content(
-  self : Writer,
-  id : String,
+/// Whatever of it is nobody's personal data.
+fn same_content(
   old : @plan.Cells,
   // The items that meant something else then: 150 was 1.50.
   otherwise : Array[String],
   cells : @plan.Cells,
-  personal : Array[(String, @plan.Value)],
   own : Array[String],
   items : Map[String, @plan.TypePlan],
-) -> Bool raise @run.Stop {
+) -> Bool {
   if otherwise.iter().any(n => old.contains(n) && !own.contains(n)) {
     return false
   }
@@ -573,13 +580,43 @@ async fn Writer::same_content(
       }
     }
   }
-  let kept_still = self.query(
-    "SELECT DISTINCT \"item\", \"value\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)}",
-    [Text(id)],
-  )
-  for row in kept_still {
-    let item = text_in(row.get_at(0))
-    let value = unkept(json_in(row.get_at(1)))
+  true
+}
+
+///|
+/// What is still there of the personal data of each of these that were received, item by item.
+async fn Writer::personal_received(
+  self : Writer,
+  ids : Array[String],
+) -> Map[String, Array[(String, @plan.Value)]] raise @run.Stop {
+  let out : Map[String, Array[(String, @plan.Value)]] = Map([])
+  for part in self.parts(ids, 1) {
+    for
+      row in self.query(
+        // An item that is of two people is there twice.
+        "SELECT DISTINCT \"of_id\", \"item\", \"value\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" IN (\{part.0})",
+        part.1,
+      ) {
+      let one = (text_in(row.get_at(1)), unkept(json_in(row.get_at(2))))
+      let id = text_in(row.get_at(0))
+      match out.get(id) {
+        Some(all) => all.push(one)
+        None => out[id] = [one]
+      }
+    }
+  }
+  out
+}
+
+///|
+fn same_personal(
+  kept_still : Array[(String, @plan.Value)],
+  personal : Array[(String, @plan.Value)],
+  own : Array[String],
+  items : Map[String, @plan.TypePlan],
+) -> Bool {
+  for one in kept_still {
+    let (item, value) = one
     let mine = personal.iter().find_first(p => p.0 == item)
     // It went when that one was given up or closed.
     if value is Gone {
@@ -595,32 +632,6 @@ async fn Writer::same_content(
     }
   }
   true
-}
-
-///|
-async fn Writer::earliest_open(
-  self : Writer,
-  until : Int64,
-  but : Array[String],
-) -> Received? raise @run.Stop {
-  let sent : Array[@driver.SqlValue] = [Int(until)]
-  let mut others = ""
-  if !but.is_empty() {
-    let marks = []
-    for id in but {
-      sent.push(Text(id))
-      marks.push(self.word(sent.length()))
-    }
-    others = " AND \"id\" NOT IN (\{marks.join(", ")})"
-  }
-  let ids = self.ids(
-    "SELECT \"id\" FROM \{@names.kernel_table(Received)} WHERE \"conclusion\" IS NULL AND \"at\" <= \{self.whole(1)}\{others} ORDER BY \"at\", \"id\" LIMIT 1",
-    sent,
-  )
-  match ids {
-    [id] => self.received(id)
-    _ => None
-  }
 }
 
 ///|
@@ -680,22 +691,57 @@ async fn Writer::received(
   self : Writer,
   id : String,
 ) -> Received? raise @run.Stop {
+  self.received_all([id]).get(id)
+}
+
+///|
+/// By their ids, those that are there: however many they are, in two statements.
+async fn Writer::received_all(
+  self : Writer,
+  ids : Array[String],
+) -> Map[String, Received] raise @run.Stop {
+  let out : Map[String, Received] = Map([])
+  for part in self.parts(ids, 1) {
+    for
+      row in self.query(
+        "SELECT \"cause\", \"name\", \"host_entity\", \"host_id\", \"their_key\", \"at\", \"by\", \"cells\", \"id\" FROM \{@names.kernel_table(Received)} WHERE \"id\" IN (\{part.0})",
+        part.1,
+      ) {
+      let id = text_in(row.get_at(8))
+      out[id] = {
+        id,
+        cause: cause_in(row.get_at(0), row.get_at(1)),
+        host: row_in(row.get_at(2), row.get_at(3)),
+        their_key: maybe_in(row.get_at(4)),
+        at: number_in(row.get_at(5)),
+        by: layers_in(json_in(row.get_at(6))),
+        cells: unkept_cells(json_in(row.get_at(7))),
+      }
+    }
+  }
+  for id, all in self.personal_received(out.keys().collect()) {
+    for one in all {
+      put_back(out[id].cells, one.0, one.1)
+    }
+  }
+  out
+}
+
+///|
+/// The one event of which this column says that, as far as whoever asks once more is told of it.
+async fn Writer::past_answer(
+  self : Writer,
+  column : String,
+  says : String,
+) -> PastAnswer? raise @run.Stop {
   let rows = self.query(
-    "SELECT \"cause\", \"name\", \"host_entity\", \"host_id\", \"their_key\", \"at\", \"by\", \"cells\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(1)}",
-    [Text(id)],
+    "SELECT \{answer_columns("e").join(", ")} FROM \{@names.kernel_table(Event)} e WHERE e.\"\{column}\" = \{self.word(1)}",
+    [Text(says)],
   )
-  guard rows is [row] else { return None }
-  let cells = unkept_cells(json_in(row.get_at(7)))
-  self.with_personal(cells, "Received", id)
-  Some({
-    id,
-    cause: cause_in(row.get_at(0), row.get_at(1)),
-    host: row_in(row.get_at(2), row.get_at(3)),
-    their_key: maybe_in(row.get_at(4)),
-    at: number_in(row.get_at(5)),
-    by: layers_in(json_in(row.get_at(6))),
-    cells,
-  })
+  match rows {
+    [row] => answer_in(row, 0)
+    _ => None
+  }
 }
 
 ///|

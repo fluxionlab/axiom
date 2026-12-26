@@ -274,7 +274,7 @@ fn Work::want(
 
 ///|
 /// Notes the rows a line tells of only when a rule has its turn, though another line has had them held from
-/// the start. Those that are held by then for the first time are noted by `hold_for`.
+/// the start. Those that are held by then for the first time are noted by `hold_late`.
 fn Work::when_told_of(
   self : Work,
   row : @plan.RowKey,
@@ -322,15 +322,31 @@ fn Work::rule_of(self : Work, line : Int32) -> String? {
 }
 
 ///|
+/// Whether a line speaks of the row a rule is about, or of one walked to from there.
+fn Work::is_of_rules(self : Work, line : Int32) -> Bool {
+  for at = line {
+    let lock = self.root.rows[at]
+    if lock.why is (Host | HostAsked | FoundByKey | Sweep) {
+      break true
+    }
+    match lock.reach {
+      Along(line~, _) | Within(line~, _) => continue line
+      _ => break false
+    }
+  }
+}
+
+///|
 /// Everything the lines say of these rows that is not held yet. `stands` has the rows of each node.
 /// `rule`: it is the turn of this one, and which rows another is about is not to be told from what this
-/// one finds.
+/// one finds. `now_only`: without what only the rules need that this causes.
 fn Work::collect(
   self : Work,
   stands : (Int32) -> Array[Stand],
   hint~ : Bool,
   only? : Int32,
   rule? : String,
+  now_only~ : Bool = false,
 ) -> @hold.Wanted raise @eval.Short {
   let wanted = @hold.Wanted::new()
   let mut bad : @eval.Short? = None
@@ -345,6 +361,9 @@ fn Work::collect(
     let node = self.root.node_of(i)
     guard here(node) else { continue }
     if rule is Some(rule) && self.rule_of(i) is Some(other) && other != rule {
+      continue
+    }
+    if now_only && self.is_of_rules(i) {
       continue
     }
     let rows = match node {
@@ -372,7 +391,9 @@ fn Work::collect(
     }
   }
   for i, line in self.root.keys {
-    guard here(Some(line.node)) else { continue }
+    guard here(Some(line.node)) && !(now_only && line.why is LookedFor) else {
+      continue
+    }
     let names = self.keys_at(line, stands(line.node), hint) catch {
       error => {
         if !hint || !(error is Wrong(_)) {
@@ -404,7 +425,7 @@ async fn Work::settle(self : Work, start : Stand) -> Unit {
   let env = self.run.engine.env
   let mut first = true
   for _ in 0..<most_rounds {
-    let wanted = self.guess(start)
+    let wanted = self.guess([(0, start)])
     if first {
       wanted.also(self.run.memory.known)
       first = false
@@ -444,10 +465,10 @@ async fn Work::take(self : Work, wanted : @hold.Wanted) -> Unit {
 }
 
 ///|
-/// Everything that can be told from the start and is not held yet.
-async fn Work::guess(self : Work, start : Stand) -> @hold.Wanted {
+/// Everything that can be told from these, each at its node, and is not held yet.
+async fn Work::guess(self : Work, from : Array[(Int32, Stand)]) -> @hold.Wanted {
   self.ask(() => {
-    let stands = self.foreseen(start)
+    let stands = self.foreseen(from)
     let wanted = self.collect(node => stands[node], hint=true)
     if !self.store.lacks.is_empty() {
       raise @eval.Short::NotRead(Host, [])
@@ -457,10 +478,35 @@ async fn Work::guess(self : Work, start : Stand) -> @hold.Wanted {
 }
 
 ///|
+/// A layer begins, and by now more can be told of what follows than at the start: what is not held of that
+/// is taken all at once, whichever of these has caused it. Row by row it would take a statement for each, and
+/// they would be taken in no order.
+async fn Work::hold_ahead(self : Work, events : Array[Happened]) -> Unit {
+  guard !(self.root.root is Seed) && !self.once_more() else { return }
+  let from = events.map(event => (event.node, event.stand(self)))
+  for _ in 0..<most_rounds {
+    let wanted = {
+      self.quiet += 1
+      self.ledger.mute += 1
+      defer {
+        self.quiet -= 1
+        self.ledger.mute -= 1
+      }
+      self.guess(from)
+    }
+    guard wanted.weight() > 0 else { return }
+    self.hold_late(wanted)
+    guard self.dry is None else { return }
+  }
+}
+
+///|
 /// Holds what the lines say of a row that has just come about, or of one a rule is now to be done
 /// for, `rule`. It was foreseen as a rule, and is held; what was not is taken now. Among the lines are
 /// those of other rules, which may go by a row that is gone by now, and those of arms that are not
 /// taken; so what cannot be told is passed over. Where the rule needs it itself, the rule will say so.
+/// Within a layer the rules that a new row causes are not done yet: what those need is held when the next
+/// one begins, for all of them at once.
 async fn Work::hold_for(
   self : Work,
   node : Int32,
@@ -474,8 +520,21 @@ async fn Work::hold_for(
     return
   }
   let wanted = self.ask(() => {
-    self.collect(_ => [stand], hint=true, only=node, rule?)
+    self.collect(
+      _ => [stand],
+      hint=true,
+      only=node,
+      rule?,
+      now_only=rule is None && self.ops is Some(_),
+    )
   })
+  self.hold_late(wanted)
+}
+
+///|
+/// Holds what was not foreseen at the start. In a test each of these is noted: there are few reasons for which
+/// that is right.
+async fn Work::hold_late(self : Work, wanted : @hold.Wanted) -> Unit {
   let before = self.run.held.taken().length()
   self.hold(wanted)
   guard self.run.engine.env.in_test else { return }

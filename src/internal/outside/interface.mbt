@@ -56,7 +56,12 @@ pub fn Worker::new(
   {
     engine,
     name,
-    sender: Sender::new(desk_of(engine), name, handlers, longest=50_000),
+    sender: Sender::new(
+      { ..desk_of(engine), line: Some(Line::new()), },
+      name,
+      handlers,
+      longest=50_000,
+    ),
     failed: Counts::new(),
   }
 }
@@ -67,7 +72,7 @@ pub async fn Worker::received_round(
   self : Worker,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  desk_of(self.engine).received_round(self.failed, halt)
+  self.sender.desk.received_round(self.failed, halt)
 }
 
 ///|
@@ -77,7 +82,7 @@ pub async fn Worker::due_round(
   self : Worker,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  desk_of(self.engine).due_round(self.failed, halt)
+  self.sender.desk.due_round(self.failed, halt)
 }
 
 ///|
@@ -109,7 +114,7 @@ pub async fn Worker::run(
 ) -> Unit raise @run.Stop {
   let { engine, sender, failed, .. } = self
   let loops : Loops = {
-    desk: desk_of(engine),
+    desk: sender.desk,
     sender,
     counts: failed,
     blobs: halt => @land.blob_round(engine.env, engine.tables, halt),

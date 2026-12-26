@@ -107,7 +107,7 @@ async fn Writer::his_cells(
   there : Map[@plan.RowKey, @plan.Cells?],
   known : Map[(@plan.RowKey, String), @plan.Value],
 ) -> Array[HisCell] raise @run.Stop {
-  let out = []
+  let ways : Array[(@plan.RowKey, String, @plan.OwnerPlan)] = []
   for w in writes {
     let (row, was, now) = w.parts()
     guard now is Some(now) &&
@@ -132,13 +132,96 @@ async fn Writer::his_cells(
           was.get(first) == now.get(first) {
           continue
         }
-        if self.walk(row, whose.path, there, known) is Some(id) {
-          out.push({ row, column: c.name, owner: { kind: whose.to, id, }, })
+        ways.push((row, c.name, whose))
+      }
+    }
+  }
+  self.cells_ahead(ways.map(way => (way.0, way.2.path)), there, known)
+  let out = []
+  for way in ways {
+    let (row, column, whose) = way
+    if self.walk(row, whose.path, there, known) is Some(id) {
+      out.push({ row, column, owner: { kind: whose.to, id, }, })
+    }
+  }
+  out
+}
+
+///|
+/// Reads into `known` whatever these paths go through, for all of them at once: those of one column with one
+/// statement, and one step farther each time, until nobody has farther to go.
+async fn Writer::cells_ahead(
+  self : Writer,
+  ways : Array[(@plan.RowKey, @plan.Path)],
+  there : Map[@plan.RowKey, @plan.Cells?],
+  known : Map[(@plan.RowKey, String), @plan.Value],
+) -> Unit raise @run.Stop {
+  for ;; {
+    let wanted : Map[(String, String), Map[String, Unit]] = Map([])
+    for way in ways {
+      if not_known(way.0, way.1, there, known) is Some((row, column)) {
+        wanted.get_or_init((row.entity, column), () => Map([]))[row.id] = ()
+      }
+    }
+    if wanted.is_empty() {
+      return
+    }
+    for at, ids in wanted {
+      let (entity, column) = at
+      guard self.tables.table(entity).column(column) is Some(c) else {
+        raise Broken("\{entity}.\{column} is not kept")
+      }
+      let ids = ids.keys().collect()
+      for id in ids {
+        known[({ entity, id, }, column)] = Null
+      }
+      for part in self.parts(ids, 1) {
+        let found = self.query(
+          "SELECT \"id\", \{@names.column(column)} FROM \{@names.table(entity)} WHERE \"id\" IN (\{part.0})",
+          part.1,
+        )
+        for one in found {
+          guard one.get_at(1) is Some(v) else { continue }
+          known[({ entity, id: text_in(one.get_at(0)), }, column)] = self.tables.value(
+            c.ty,
+            v,
+          )
         }
       }
     }
   }
-  out
+}
+
+///|
+/// The first cell on the way that is neither among the rows that are written nor known yet; none where the
+/// way can be gone to its end, or ends before.
+fn not_known(
+  row : @plan.RowKey,
+  path : @plan.Path,
+  there : Map[@plan.RowKey, @plan.Cells?],
+  known : Map[(@plan.RowKey, String), @plan.Value],
+) -> (@plan.RowKey, String)? {
+  let mut at = row
+  for hop in path.hops {
+    let value : @plan.Value = match there.get(at) {
+      _ if hop.via == "id" => Text(at.id)
+      Some(cells) => cells.bind(c => c.get(hop.via)).unwrap_or(Null)
+      None =>
+        match known.get((at, hop.via)) {
+          Some(value) => value
+          None => return Some((at, hop.via))
+        }
+    }
+    guard value is Text(id) else { return None }
+    at = { entity: hop.to, id, }
+  }
+  if path.column == "id" ||
+    there.contains(at) ||
+    known.contains((at, path.column)) {
+    None
+  } else {
+    Some((at, path.column))
+  }
 }
 
 ///|

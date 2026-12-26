@@ -313,7 +313,7 @@ async test "an older version writes nothing but what it is told" {
     bench.ways["a 5"] = Says("moved_on")
     assert_eq(told(desk.receive(paid("a", 5L))), "moved_on")
     let id = desk.leftovers(clerk)[0].id
-    bench.older = true
+    bench.older(true)
     assert_eq(told(desk.receive(paid("b", 6L))), "waiting")
     let mut outdated = 0
     let count = (err : Error) => {
@@ -337,7 +337,7 @@ async test "an older version writes nothing but what it is told" {
     }
     assert_eq(outdated, 3)
     assert_eq(bench.did, [])
-    bench.older = false
+    bench.older(false)
     assert_eq(left(desk), [("Paid", "moved_on")])
     assert_eq(desk.received_round(Counts::new(), @run.Halt::new()).did, 1)
     assert_eq(bench.did, ["b 6"])
@@ -975,5 +975,40 @@ async test "left out and given as nothing are one telling, in a report and in an
       told(desk.receive(answered("b1", Completed(receipt_with("by", Null))))),
       "done before",
     )
+  })
+}
+
+///|
+async test "several that are told at once in one process are done one after the other, and each is told what came of it" {
+  on_both("in_line", async fn(bench) {
+    let hold = Hold::none()
+    let desk = bench.process(hold~, line=Line::new())
+    bench.ways["c 7"] = Says("too_little")
+    let answers : Map[String, String] = Map([])
+    let told_at_once = async fn(all : Array[(String, Int64)]) {
+      @async.with_task_group(group => {
+        for one in all {
+          group.spawn_bg(async fn() {
+            answers[one.0] = told(desk.receive(paid(one.0, one.1)))
+          })
+        }
+      })
+    }
+    told_at_once([("a", 5L), ("b", 6L), ("c", 7L), ("d", 8L)])
+    assert_eq(["a", "b", "c", "d"].map(name => answers[name]), [
+      "done", "done", "too_little", "done",
+    ])
+    assert_eq(bench.did.length(), 3)
+    assert_eq(bench.lines(), 3L)
+    // Where one does not end, whatever was told after it waits, and nobody waits for his turn for ever.
+    bench.ways["e 1"] = Breaks
+    told_at_once([("e", 1L)])
+    told_at_once([("f", 2L), ("g", 3L)])
+    assert_eq(["e", "f", "g"].map(name => answers[name]), [
+      "waiting", "waiting", "waiting",
+    ])
+    bench.ways.clear()
+    assert_eq(desk.received_round(Counts::new(), @run.Halt::new()).did, 3)
+    assert_true(desk.line is Some(line) && line.waiting.is_empty())
   })
 }

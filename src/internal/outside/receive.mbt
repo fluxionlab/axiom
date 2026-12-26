@@ -46,6 +46,17 @@ let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
 
 ///|
 async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
+  self.receive_for(told, None).0
+}
+
+///|
+/// `sent_for`: the row a request was sent for, where this process has just sent it itself. Tells as well
+/// whether it was put down as something new: then the request is marked as answered.
+async fn Desk::receive_for(
+  self : Desk,
+  told : Told,
+  sent_for : @plan.RowKey?,
+) -> (Heard, Bool) raise @run.Stop {
   // The application may still have it in hand and change it while it is being written down.
   let told = match told {
     Reported(interaction~, by~, cells~) =>
@@ -70,9 +81,11 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
       )
     }
     Answered(process~, by~, key~, reply) => {
-      guard self.host_of(process, key) is Some(host) else {
-        return Refused(not_found)
+      let host = match sent_for {
+        Some(_) => sent_for
+        None => self.host_of(process, key)
       }
+      guard host is Some(host) else { return (Refused(not_found), false) }
       match reply {
         Completed(cells) => {
           let cells = match self.program.process(process) {
@@ -90,10 +103,10 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
         }
         Accepted => {
           guard self.program.process(process) is Some(p) else {
-            return Refused(not_found)
+            return (Refused(not_found), false)
           }
           self.accepted(p, host, None)
-          return Done(nothing_done)
+          return (Done(nothing_done), false)
         }
       }
     }
@@ -101,12 +114,13 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
   if cause is Completed(process) && host is Some(host) {
     self.is_a_receipt(process, host, cells)
   }
-  let (id, kept) = self.keep(cause, host, their_key, by, cells)
-  self.kept(id, kept) catch {
+  let (id, kept, it) = self.keep(cause, host, their_key, by, cells)
+  let heard = self.kept(id, kept, it) catch {
     // It is on record, and the version that has taken over does it.
     Outdated => Waiting
     err => raise err
   }
+  (heard, kept is New)
 }
 
 ///|
@@ -134,6 +148,7 @@ async fn Desk::kept(
   self : Desk,
   id : String,
   kept : @land.Kept,
+  it : @land.Received?,
 ) -> Heard raise @run.Stop {
   let id = match kept {
     New => id
@@ -165,7 +180,7 @@ async fn Desk::kept(
     Same(_, Some(Closed(_))) => return Refused(already_closed)
     Same(_, Some(Differs)) | Other(_) => return Refused(for_review)
   }
-  self.in_turn(id)
+  self.in_turn(id, it)
 }
 
 ///|
@@ -249,14 +264,41 @@ fn is_of(ty : @plan.TypePlan, value : @plan.Value) -> Bool {
 }
 
 ///|
-/// Does what comes before it, then it.
-async fn Desk::in_turn(self : Desk, id : String) -> Heard raise @run.Stop {
-  let it = self.look(id)
-  if self.done_before(it, Pass::new(None, now=(self.clock)())) {
-    self.attempt(it, None)
-  } else {
-    Waiting
+/// Does what comes before it, then it: what was received earlier, and the timers whose moment came before it
+/// was received. Where one of them does not end, this one has to wait.
+///
+/// `it`: as this process has put it down just now.
+async fn Desk::in_turn(
+  self : Desk,
+  id : String,
+  it : @land.Received?,
+) -> Heard raise @run.Stop {
+  let line = self.line
+  // The same may be told twice at once.
+  if line is Some(line) && !line.waiting.contains(id) {
+    line.waiting[id] = None
   }
+  defer (if line is Some(line) { line.waiting.remove(id) })
+  self.one_at_a_time(async fn() -> Heard raise @run.Stop {
+    // It was the earliest, and whoever was at it before has done it.
+    if line is Some(line) && line.waiting.get(id) is Some(Some(heard)) {
+      return heard
+    }
+    let at = match it {
+      Some(it) => it.at
+      None => self.look(id).at
+    }
+    let pass = Pass::new(None, now=(self.clock)())
+    for ;; {
+      let next = self.first(pass, at, it)
+      match next {
+        Fact(first, _) if first.id == id => return self.do_next(pass, next)
+        // Somebody else has done it meanwhile.
+        Nothing => return self.told_again(id)
+        _ => if self.do_next(pass, next) is Waiting { return Waiting }
+      }
+    }
+  })
 }
 
 ///|
@@ -285,22 +327,21 @@ priv enum Before {
 ///|
 async fn Desk::before(
   self : Desk,
+  tx : &@driver.TransactionConn,
   it : @land.Received,
 ) -> Before raise @run.Stop {
   guard answers(it) is Some((process, host, completed)) else { return Nothing }
-  self.within(async fn(tx) {
-    match @land.standing(tx, self.tables, process~, host~, before=it.id) {
-      None => Nothing
-      Some({ conclusion: Some(Done), received, .. }) => Against(received)
-      Some({ conclusion: None, .. }) => Coming
-      Some({ completed: said, .. }) =>
-        if said == completed {
-          Alike
-        } else {
-          Unheard
-        }
-    }
-  })
+  match @land.standing(tx, self.tables, process~, host~, before=it.id) {
+    None => Nothing
+    Some({ conclusion: Some(Done), received, .. }) => Against(received)
+    Some({ conclusion: None, .. }) => Coming
+    Some({ completed: said, .. }) =>
+      if said == completed {
+        Alike
+      } else {
+        Unheard
+      }
+  }
 }
 
 ///|
@@ -310,19 +351,19 @@ async fn Desk::attempt(
   self : Desk,
   it : @land.Received,
   counts : Counts?,
+  begun : Begun,
 ) -> Heard raise @run.Stop {
-  match self.begin(it.id) {
+  match begun.turn {
     Go => ()
     TooOften => return self.end(it, GaveUp, for_review)
     Ended => return self.told_again(it.id)
   }
-  // It was put down by a version to which its items meant something else.
-  if !self.within(tx => @land.told_otherwise(tx, self.tables, it.id)).is_empty() {
+  if begun.otherwise {
     return self.end(it, Refused(told_otherwise), told_otherwise)
   }
   // Somebody may have been erased since it was put down.
   let it = match (it.cause, it.host) {
-    (Completed(process), Some(host)) =>
+    (Completed(process), Some(host)) if self.has_owners(process) =>
       {
         ..it,
         cells: self.within(tx => {
@@ -333,8 +374,13 @@ async fn Desk::attempt(
     _ => it
   }
   let mut looked : String? = None
-  for _ in 0..<Attempts {
-    let against = match self.before(it) {
+  for i in 0..<Attempts {
+    let before = if i == 0 {
+      begun.before
+    } else {
+      self.within(tx => self.before(tx, it))
+    }
+    let against = match before {
       Nothing => None
       Against(id) => Some(id)
       Alike => return self.end(it, Differs, for_review)

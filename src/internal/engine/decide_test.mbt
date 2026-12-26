@@ -104,14 +104,14 @@ let going : @run.Cause = Asked(
 )
 
 ///|
-/// One more thing in the first box, of this size.
-fn a_thing(n : Int64) -> Array[@code.Given] {
+/// One more thing in this box, of this size.
+fn a_thing(n : Int64, box~ : String = "b1") -> Array[@code.Given] {
   [
     Append(
       entity="Thing",
       id=None,
       cells([
-        ("box", Text("b1")),
+        ("box", Text(box)),
         ("kind", Int(0L)),
         ("n", Int(n)),
         ("m", Int(0L)),
@@ -563,4 +563,302 @@ async test "a decision has only what it has said it asks for, and hands over onl
     mind.says = (_, _) => raise @code.Declined::Declined(refusal("declined"))
     assert_eq(ends(() => ignore(@engine.dispatch(engine, going))), "declined")
   })
+}
+
+///|
+/// The decision asked for by the one who names this box, by itself or in a transaction of the application.
+async fn decides(engine : @engine.Engine, box : String, shared : Bool) -> Unit {
+  let cause : @run.Cause = Asked(
+    interaction="Go",
+    by=by_user("ann"),
+    cells=Map([("box", Text(box)), ("x", Int(2L)), ("y", Int(3L))]),
+    seen=Map([]),
+  )
+  if shared {
+    @engine.together(engine, within=60_000L, async fn(run) {
+      ignore(@engine.step(run, cause))
+    })
+  } else {
+    ignore(@engine.dispatch(engine, cause))
+  }
+}
+
+///|
+/// The snapshot fails, so that a decision has to hold for itself what it asks for.
+fn no_snapshot(moment : Moment) -> Unit raise {
+  if moment is Before(sql) && sql.contains("SET TRANSACTION") {
+    raise @driver.DriverError::ConnectionFailed("no snapshot")
+  }
+}
+
+///|
+fn begins(moment : Moment) -> Bool {
+  moment is Before(sql) && sql.contains("set_config('jit'")
+}
+
+///|
+async fn more_boxes(engine : @engine.Engine, ids : Array[String]) -> Unit {
+  for id in ids {
+    @engine.seed(
+      engine,
+      { entity: "Box", id, },
+      cells([("sum", Int(0L)), ("note", Int(1L)), ("state", Text("Open"))]),
+    )
+  }
+}
+
+///|
+async test "a decision that asks for one row after the other goes on, whether it was tried before or not" {
+  with_mind("mind_each", async fn(engine, faulty, mind) {
+    let ids = Array::makei(20, i => "c\{100 + i}")
+    more_boxes(engine, ids)
+    for shared in [false, true] {
+      let took = []
+      for many in [1, 10, 20] {
+        let mut sent = 0
+        let mut begun = 0
+        faulty.at = async fn(moment) {
+          if begins(moment) {
+            begun += 1
+          }
+          if moment is Before(_) {
+            sent += 1
+          }
+          no_snapshot(moment)
+        }
+        mind.says = async fn(port, _) {
+          let mut sum = 0L
+          for id in ids[:many] {
+            guard port.one(0, id) is Some(row) && row.cells["note"] is Int(n) else {
+              fail("it is there")
+            }
+            sum += n
+          }
+          a_thing(sum)
+        }
+        decides(engine, "b1", shared)
+        assert_true(sizes(engine).contains(many.to_int64()))
+        if engine.env.driver.dialect() is Postgres {
+          assert_eq(begun, 1)
+        }
+        took.push(sent)
+      }
+      assert_eq(took[2] - took[1], (took[1] - took[0]) / 9 * 10)
+    }
+  })
+}
+
+///|
+/// Each puts a thing into its own box, and in it how many there are in all of them, and one. They ask for the
+/// boxes in opposite orders, and neither goes on before the other has asked for its first. Done one after the
+/// other in whatever order, no number comes twice.
+async test "postgres: two that ask for the same in opposite orders, over and over" {
+  with_mind("mind_crossed", async fn(engine, faulty, mind) {
+    guard engine.env.driver.dialect() is Postgres else { return }
+    more_boxes(engine, ["b3", "b4"])
+    let there : Map[String, Unit] = Map([])
+    let mut begun = 0
+    let mut tried_before = false
+    faulty.at = async fn(moment) {
+      if begins(moment) {
+        begun += 1
+      }
+      if !tried_before {
+        no_snapshot(moment)
+      }
+    }
+    mind.says = async fn(port, told) {
+      guard told["box"] is Text(mine) else { fail("a box is named") }
+      let boxes = ["b1", "b2", "b3", "b4"]
+      if mine != "b1" {
+        boxes.rev_in_place()
+      }
+      let mut all = 0
+      for i, box in boxes {
+        all += port.all(1, box, except=None).length()
+        if i == 0 {
+          there[mine] = ()
+          for n = 0; there.length() < 2; n = n + 1 {
+            guard n < 2000 else { fail("the other does not come") }
+            @async.sleep(5)
+          }
+        }
+      }
+      a_thing(all.to_int64() + 1L, box=mine)
+    }
+    let mut done = 0
+    for way in [(false, false), (false, true), (true, false)] {
+      let (shared, tried) = way
+      tried_before = tried
+      begun = 0
+      for _ in 0..<20 {
+        there.clear()
+        @async.with_task_group(group => {
+          for box in ["b1", "b2"] {
+            group.spawn_bg(() => decides(engine, box, shared))
+          }
+        })
+        done += 2
+      }
+      // One of the two cannot have what the other holds, and begins again. It does so once more where the other
+      // commits just between its first look and its locks.
+      let again = begun - 40
+      assert_true(again <= 40 && (tried || again >= 20))
+    }
+    let numbers = rows(engine, "Thing").filter_map(row => {
+      match row.cells["n"] {
+        Int(n) if row.key.id != "t1" => Some(n)
+        _ => None
+      }
+    })
+    numbers.sort()
+    assert_eq(numbers, Array::makei(done, i => i.to_int64() + 2L))
+    let found = engine.env.driver.query(
+      "SELECT deadlocks::bigint FROM pg_stat_database WHERE datname = current_database()",
+      [],
+    )
+    assert_eq(found[0].get_at(0), Some(Int(0L)))
+  })
+}
+
+///|
+/// After each statement of the decision in its turn somebody else changes what is asked for, if he can: he cannot
+/// once it is held.
+async test "postgres: what was read before it was held, and has changed since, counts as it is now" {
+  with_mind("mind_changed", async fn(engine, faulty, mind) {
+    guard engine.env.driver.dialect() is Postgres else { return }
+    let of : Map[String, (String, String, String)] = Map([
+      ("one", ("Box", "b2", "note")),
+      ("many", ("Box", "b2", "note")),
+      ("all", ("Thing", "t1", "n")),
+      ("one_by", ("Tag", "g1", "n")),
+    ])
+    let puts = async fn(name : String, n : Int64) -> Bool {
+      let (entity, id, column) = of[name]
+      let tx = faulty.under.begin_transaction(ReadCommitted)
+      try {
+        ignore(tx.execute("SET LOCAL lock_timeout = '50ms'", []))
+        ignore(
+          tx.execute(
+            "UPDATE \"\{entity}\" SET \"\{column}\" = \{n} WHERE \"id\" = '\{id}'",
+            [],
+          ),
+        )
+        faulty.under.commit(tx)
+        true
+      } catch {
+        _ => {
+          faulty.under.rollback(tx)
+          false
+        }
+      }
+    }
+    let sum = async fn() { sizes(engine).iter().fold(init=0L, (a, b) => a + b) }
+    let changed_for : Map[String, Int32] = Map([])
+    for shared in [false, true] {
+      for way in ways() {
+        let (name, asks, n) = way
+        for k = 0; ; k = k + 1 {
+          assert_true(puts(name, n))
+          let mut inside = false
+          let mut nth = 0
+          let mut came = false
+          let mut changed = false
+          faulty.at = async fn(moment) {
+            no_snapshot(moment)
+            if inside && moment is After(_) {
+              if nth == k && !came {
+                came = true
+                changed = puts(name, n + 100L)
+              }
+              nth += 1
+            }
+          }
+          mind.says = async fn(port, _) {
+            inside = true
+            defer {
+              inside = false
+            }
+            a_thing(asks(port).unwrap_or(-1L))
+          }
+          let had = sum()
+          decides(engine, "b1", shared)
+          let went_by = sum() - had
+          if went_by != (if changed { n + 100L } else { n }) {
+            fail(
+              "\{name}, shared \{shared}, after \{k}, changed \{changed}: it went by \{went_by}",
+            )
+          }
+          if changed {
+            let at = "\{name}, shared \{shared}"
+            changed_for[at] = changed_for.get(at).unwrap_or(0) + 1
+          }
+          if !came {
+            break
+          }
+        }
+      }
+    }
+    assert_true(changed_for.length() > 0)
+  })
+}
+
+///|
+async test "sqlite: from before the first question of a decision nobody else can write" {
+  // Among what is built, so that no other checkout has the same.
+  let path = "_build/axiom_test_decides.db"
+  let mine = @driver.SqliteDriver::open(path)
+  let other : &@driver.DatabaseDriver = @driver.SqliteDriver::open(path)
+  // Whatever an earlier run has left.
+  let under : &@driver.DatabaseDriver = mine
+  ignore(under.execute("PRAGMA foreign_keys = OFF", []))
+  for
+    row in under.query(
+      "SELECT \"name\" FROM \"sqlite_master\" WHERE \"type\" = 'table'",
+      [],
+    ) {
+    if row.get_at(0) is Some(Text(name)) && !name.has_prefix("sqlite_") {
+      ignore(under.execute("DROP TABLE \"\{name}\"", []))
+    }
+  }
+  ignore(under.execute("PRAGMA foreign_keys = ON", []))
+  ignore(other.query("PRAGMA busy_timeout = 0", []))
+  let mind : Mind = { says: (_, _) => [], }
+  let engine = over(Faulty::over(mine), minded, mind.codes())
+  more_boxes(engine, ["b1", "b2"])
+  let writes = async fn() -> Bool {
+    try {
+      ignore(
+        other.execute(
+          "UPDATE \"Box\" SET \"note\" = \"note\" + 1 WHERE \"id\" = 'b2'",
+          [],
+        ),
+      )
+      true
+    } catch {
+      _ => false
+    }
+  }
+  for shared in [false, true] {
+    let could = []
+    mind.says = async fn(port, _) {
+      let mut last = 0L
+      for id in ["b1", "b2", "b1", "b2"] {
+        could.push(writes())
+        guard port.one(0, id) is Some(row) && row.cells["note"] is Int(n) else {
+          fail("it is there")
+        }
+        last = n
+      }
+      could.push(writes())
+      a_thing(last)
+    }
+    decides(engine, "b1", shared)
+    assert_true(could is [_, ..] && !could.contains(true))
+    // It is only held up as long as that goes on.
+    assert_true(writes())
+  }
+  assert_eq(sizes(engine), [1L, 2L])
+  other.close()
+  under.close()
 }

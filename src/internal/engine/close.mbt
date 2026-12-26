@@ -4,15 +4,47 @@
 /// told, whichever row it is about: the order of the rows goes by their ids.
 async fn Work::gates_hold(self : Work, entered : Array[Entered]) -> Unit {
   guard entered is [_, ..] else { return }
+  let kept = AsKept::new(self, Touched::new())
   for limits in self.program().limits {
     for gate in limits.gates {
-      for one in entered {
-        if one.row.entity == limits.entity &&
-          one.column == gate.column &&
-          one.state == gate.state {
-          self.gate_holds(gate, one)
+      let mine = entered.filter(one => {
+        one.row.entity == limits.entity &&
+        one.column == gate.column &&
+        one.state == gate.state
+      })
+      self.read_ahead(mine, one => {
+        ignore(@eval.holds(gate.cond, self.eyes(host=Row(one.row))))
+      })
+      let not_so = []
+      for one in mine {
+        let (yes, places) = self.gate_holds(gate, one)
+        self.ledger.looked(
+          places,
+          true,
+          "what \{one.row.entity}.\{one.column} asks of \{one.state}",
+        )
+        if !yes {
+          not_so.push(one)
         }
       }
+      guard not_so is [first, ..] else { continue }
+      if kept.get() is Some((kept, _)) {
+        kept.read_ahead(not_so, one => {
+          ignore(@eval.holds(gate.cond, kept.eyes(host=Row(one.row))))
+        })
+        let mut yes = true
+        for one in not_so {
+          yes = yes && kept.gate_holds(gate, one).0
+        }
+        if yes {
+          continue
+        }
+      }
+      raise @run.Stop::Refused(
+        gate.or_refuse,
+        at="\{first.row.entity}.\{first.state}",
+        about=None,
+      )
     }
   }
 }
@@ -22,24 +54,9 @@ async fn Work::gate_holds(
   self : Work,
   gate : @plan.GatePlan,
   one : Entered,
-) -> Unit {
-  let asks = async fn(work : Work) {
-    let eyes = work.eyes(host=Row(one.row))
-    work.weigh(() => work.ask(() => @eval.holds(gate.cond, eyes)))
-  }
-  let (yes, places) = asks(self)
-  self.ledger.looked(
-    places,
-    true,
-    "what \{one.row.entity}.\{one.column} asks of \{one.state}",
-  )
-  guard yes || (self.as_kept() is Some(kept) && asks(kept).0) else {
-    raise @run.Stop::Refused(
-      gate.or_refuse,
-      at="\{one.row.entity}.\{one.state}",
-      about=None,
-    )
-  }
+) -> (Bool, Array[Place]) {
+  let eyes = self.eyes(host=Row(one.row))
+  self.weigh(() => self.ask(() => @eval.holds(gate.cond, eyes)))
 }
 
 ///|
@@ -79,6 +96,7 @@ async fn Work::still_there(
   entered : Array[Entered],
 ) -> Array[Entered] {
   let out = []
+  self.read_ahead(entered, one => ignore(self.store.get(one.row)))
   for one in entered {
     if self.ask(() => self.store.get(one.row) is Some(_)) {
       out.push(one)
@@ -106,6 +124,11 @@ async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
       .map(key => (key, self.eyes(host=Row(key))))
     for check in limits.checks {
       let all = parts(check.cond)
+      self.read_ahead(mine, one => {
+        for part in all {
+          ignore(@eval.holds(part, one.1))
+        }
+      })
       for one in mine {
         let (key, eyes) = one
         for part in all {
@@ -123,6 +146,11 @@ async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
     }
     for group in limits.one_of {
       let (columns, needed) = group
+      self.read_ahead(mine, one => {
+        for column in columns {
+          ignore(one.1.read(Row(one.0), column))
+        }
+      })
       for one in mine {
         let (key, eyes) = one
         let mut n = 0
@@ -174,6 +202,9 @@ async fn Work::looked_up_anew(self : Work) -> Array[@plan.RowKey] {
             path.hops[i - j - 1].to
           }
           let next = []
+          self.read_ahead(ids, of => {
+            ignore(self.store.children({ entity, column: hop.via, of, }))
+          })
           for of in ids {
             next.append(
               self.ask(() => {
@@ -242,29 +273,15 @@ async fn Work::come_in(
     return
   }
   let start = self.store.now.copy()
-  start[key] = was.map(cells => { ..row, cells, })
+  start.puts(key, was.map(cells => { ..row, cells, }))
   for door in doors {
     if self.is_shut_out(door, key, was, () => self) {
-      self.unless_as_kept(door, key, start)
+      AsKept::new(self, start).or_refuse(door, [key])
     }
   }
   if self.says_of_somebody(row) {
     let now = self.store.now.copy()
     self.passed.push({ start, now, came: [], touched: [key], })
-  }
-}
-
-///|
-/// It comes in too late by what was given: it is refused, unless by what will be kept of it it does not.
-async fn Work::unless_as_kept(
-  self : Work,
-  door : Shut,
-  key : @plan.RowKey,
-  start : Map[@plan.RowKey, @plan.Stored?],
-) -> Unit {
-  guard self.as_kept() is Some(kept) &&
-    !kept.comes_too_late(door, key, self.start_as_kept(start)) else {
-    door.refuses()
   }
 }
 
@@ -316,6 +333,43 @@ async fn Work::is_shut_out(
     self.ledger.looked(places, true, "the door \{door.rule} closes")
   }
   closed
+}
+
+///|
+/// What it takes to say of each of these rows whether it came in behind this door, read for all at once.
+/// They are asked in their turn; here nothing is refused.
+async fn Work::doors_ahead(
+  self : Work,
+  door : Shut,
+  rows : Array[@plan.RowKey],
+  start : Touched,
+) -> Unit {
+  let mine = rows.filter(row => row.entity == door.entity)
+  guard mine.length() > 1 else { return }
+  let then = start.copy()
+  for row in mine {
+    if self.store.now.get(row) is Some(is_now) {
+      then.puts(row, is_now)
+    }
+  }
+  let before = self.fork(then)
+  self.read_ahead(mine, key => {
+    guard self.store.get(key) is Some(row) &&
+      row.cells.get(door.each.within) is Some(Text(of)) else {
+      return
+    }
+    let eyes = { ..self.eyes(host=Row(key)), line: Some(Row(key)), }
+    for part in door.inside {
+      guard @eval.holds(part, eyes) else { return }
+    }
+    let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
+    guard before.store.get(anchor) is Some(_) else { return }
+    ignore(
+      before.quietly(() => {
+        @eval.holds(door.closed, before.eyes(host=Row(key), event=Row(anchor)))
+      }),
+    )
+  })
 }
 
 ///|

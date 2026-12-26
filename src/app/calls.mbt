@@ -348,6 +348,11 @@ pub async fn[U] App::put(
 /// Runs `f`, from its start again when the database asks for that, and commits what it has done.
 /// Whatever is refused or fails in it undoes all of it, also where `f` catches the error. What it holds
 /// nobody else can change until it ends: it takes no longer than `within`, or comes to nothing.
+///
+/// `f` may run several times: whenever a lock is not to be had, the connection is lost before the commit, or the
+/// database finds that two transactions cannot both go on, all it has done is undone and it runs from its start.
+/// So nothing in it may have an effect outside the database: no mail, no call to another system, nothing
+/// written down elsewhere. What it gives back is that of the last time.
 pub async fn[U, T] App::transaction(
   self : App,
   by~ : @model.By[U],

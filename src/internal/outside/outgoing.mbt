@@ -5,7 +5,7 @@ priv struct Sight {
   host : @plan.Stored
   /// The rows referred to, by the columns that lead there.
   there : Map[String, @plan.Stored?]
-  /// The same, and whatever else was asked for, by the row.
+  /// The same, and whatever else was asked for, by the row. Several that are looked at together share it.
   read : Map[@plan.RowKey, @plan.Stored?]
   /// Asked for and not read yet.
   wanted : Array[@plan.RowKey]
@@ -15,12 +15,16 @@ priv struct Sight {
 }
 
 ///|
-fn Desk::sight(self : Desk, host : @plan.Stored) -> Sight {
+fn Desk::sight(
+  self : Desk,
+  host : @plan.Stored,
+  read~ : Map[@plan.RowKey, @plan.Stored?] = Map([]),
+) -> Sight {
   {
     desk: self,
     host,
     there: Map([]),
-    read: Map([]),
+    read,
     wanted: [],
     me: None,
     now: (self.clock)(),
@@ -38,25 +42,26 @@ async fn Desk::row(
   tx : &@driver.TransactionConn,
   key : @plan.RowKey,
 ) -> @plan.Stored? {
-  self.rows(tx, key.entity, "id", key.id).get(0)
+  self.rows(tx, key.entity, "id", [key.id]).get(0)
 }
 
 ///|
-/// Those that have this id in that column.
+/// Those that have one of these ids in that column.
 async fn Desk::rows(
   self : Desk,
   tx : &@driver.TransactionConn,
   entity : String,
   column : String,
-  id : String,
+  ids : Array[String],
 ) -> Array[@plan.Stored] {
   let out = []
-  for
-    row in tx.query(
-      "SELECT \{self.tables.columns(entity, "t")} FROM \{@names.table(entity)} t WHERE t.\{@names.column(column)} = \{self.parameter(1, Text(0, 0))}",
-      [Text(id)],
-    ) {
-    out.push(self.tables.read(entity, row))
+  for some in ids.chunks(500) {
+    let given = self.given()
+    let these = some.map(id => given.word(id)).join(", ")
+    let sql = "SELECT \{self.tables.columns(entity, "t")} FROM \{@names.table(entity)} t WHERE t.\{@names.column(column)} IN (\{these})"
+    for row in tx.query(sql, given.values) {
+      out.push(self.tables.read(entity, row))
+    }
   }
   out
 }
@@ -139,6 +144,67 @@ async fn Sight::go(
     from = self.there[by]
   }
   any
+}
+
+///|
+/// The rows these expressions lead to and that are not known yet, as far as the way to them is.
+fn Sight::next_ones(
+  self : Sight,
+  value : @plan.Ast,
+  out : Array[@plan.RowKey],
+) -> Unit {
+  for one in @eval.needed(value) {
+    self.next_along(self.desk.home(self.leads(one.1)), out)
+  }
+  for path in self.paths_of(value) {
+    self.next_along(self.desk.home(path), out)
+  }
+}
+
+///|
+/// The first row on this way that is not known yet.
+fn Sight::next_along(
+  self : Sight,
+  way : @plan.Path,
+  out : Array[@plan.RowKey],
+) -> Unit {
+  let mut from = self.host
+  for hop in way.hops {
+    guard from.cells.get(hop.via) is Some(Text(id)) else { return }
+    let key : @plan.RowKey = { entity: hop.to, id, }
+    match self.read.get(key) {
+      Some(Some(row)) => from = row
+      Some(None) => return
+      None => {
+        out.push(key)
+        return
+      }
+    }
+  }
+}
+
+///|
+/// Goes this way from each of them. They share what is read, and each step is one statement for all.
+async fn Desk::go_all(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  sights : Array[Sight],
+  way : @plan.Path,
+) -> Unit {
+  guard sights is [first, ..] else { return }
+  for ;; {
+    let next = []
+    for sight in sights {
+      sight.next_along(way, next)
+    }
+    guard next is [_, ..] else { break }
+    for some in next.chunks(500) {
+      self.fetch_rows(tx, some.to_owned(), first.read)
+    }
+  }
+  for sight in sights {
+    ignore(sight.go(tx, way))
+  }
 }
 
 ///|
@@ -365,11 +431,33 @@ async fn Sight::erased_since(
   value : @plan.Ast,
   since : Int64,
 ) -> Bool {
-  let desk = self.desk
-  for path in self.paths_of(value) {
-    let path = desk.home(path)
+  self.desk.any_erased_since(tx, [self], value, since)
+}
+
+///|
+/// The same of several rows of one entity, which share what is read: what is asked of one is asked of all of
+/// them at once.
+async fn Desk::any_erased_since(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  sights : Array[Sight],
+  value : @plan.Ast,
+  since : Int64,
+) -> Bool {
+  guard sights is [first, ..] else { return false }
+  let ids_at = (way : @plan.Path) => {
+    let ids : Map[String, Unit] = Map([])
+    for sight in sights {
+      if @eval.View::cell(sight, Host, way) is Text(id) {
+        ids[id] = ()
+      }
+    }
+    ids.keys().collect()
+  }
+  for path in first.paths_of(value) {
+    let path = self.home(path)
     let entity = path.ends_in()
-    guard desk.program.entity(entity) is Some(plan) &&
+    guard self.program.entity(entity) is Some(plan) &&
       plan.column(path.column) is Some(column) else {
       continue
     }
@@ -379,26 +467,28 @@ async fn Sight::erased_since(
     } else {
       path
     }
-    for owner in desk.tables.owners_along(whose) {
-      ignore(self.go(tx, desk.home(owner.0)))
-      if @eval.View::cell(self, Host, owner.0) is Text(id) &&
-        @land.erased_since(tx, desk.tables, { kind: owner.1, id, }, since) {
+    for owner in self.tables.owners_along(whose) {
+      self.go_all(tx, sights, self.home(owner.0))
+      if @land.any_erased_since(
+          tx,
+          self.tables,
+          owner.1,
+          ids_at(owner.0),
+          since,
+        ) {
         return true
       }
     }
-    guard desk.derived(entity, path.column) is Some(derived) &&
+    guard self.derived(entity, path.column) is Some(derived) &&
       derived.formula.takes() is Some(takes) else {
       continue
     }
-    ignore(self.go(tx, path))
-    guard @eval.View::cell(self, Host, { ..path, column: "id", }) is Text(id) else {
-      continue
-    }
-    for row in desk.rows(tx, derived.source, derived.by, id) {
-      let below : Sight = { ..self, host: row, there: Map([]), }
-      if below.erased_since(tx, takes, since) {
-        return true
-      }
+    self.go_all(tx, sights, path)
+    let hosts = ids_at({ ..path, column: "id", })
+    let below = self.rows(tx, derived.source, derived.by, hosts)
+    let below = below.map(row => { ..first, host: row, there: Map([]), })
+    if self.any_erased_since(tx, below, takes, since) {
+      return true
     }
   }
   false
@@ -524,6 +614,13 @@ fn decimal(n : Int64, after : Int32) -> String {
 }
 
 ///|
+/// Whether something of its answer belongs to somebody who can be found.
+fn Desk::has_owners(self : Desk, process : String) -> Bool {
+  self.program.process(process) is Some(plan) &&
+  plan.receipt.iter().any(i => i.owners.iter().any(o => !o.shared))
+}
+
+///|
 /// Whose the items of an answer are: that is told by the row the request was sent for. A version that
 /// was replaced cannot tell; the one that does it will.
 async fn Desk::owners(
@@ -533,8 +630,7 @@ async fn Desk::owners(
   host : @plan.RowKey,
   cells : @plan.Cells,
 ) -> Array[(@plan.ItemPlan, Array[@land.Owner])] {
-  guard self.program.process(process) is Some(plan) &&
-    plan.receipt.iter().any(i => i.owners.iter().any(o => !o.shared)) else {
+  guard self.has_owners(process) && self.program.process(process) is Some(plan) else {
     return []
   }
   (self.current)(tx) catch {

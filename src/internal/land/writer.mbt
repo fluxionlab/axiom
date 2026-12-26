@@ -76,7 +76,8 @@ async fn Writer::add(
 }
 
 ///|
-/// Several rows with the same columns, or none; no two of them have the same key.
+/// Several rows with the same columns, or none; no two of them have the same key. So many at once as a
+/// statement takes.
 async fn Writer::add_all(
   self : Writer,
   table : @names.KernelTable,
@@ -85,22 +86,26 @@ async fn Writer::add_all(
 ) -> Int64 raise @run.Stop {
   guard rows is [first, ..] else { return 0 }
   let names = first.map(c => "\"\{c.0}\"").join(", ")
-  let sent = []
-  let lines = rows.map(cells => {
-    let marks = cells.map(c => {
-      sent.push(c.1)
-      match (c.1, self.tables.dialect) {
-        (Int(_), _) => self.whole(sent.length())
-        (Bytes(_), Postgres) => "$\{sent.length()}::bytea"
-        _ => self.word(sent.length())
-      }
+  let mut done = 0L
+  for some in rows.chunks(at_once) {
+    let sent = []
+    let lines = some.map(cells => {
+      let marks = cells.map(c => {
+        sent.push(c.1)
+        match (c.1, self.tables.dialect) {
+          (Int(_), _) => self.whole(sent.length())
+          (Bytes(_), Postgres) => "$\{sent.length()}::bytea"
+          _ => self.word(sent.length())
+        }
+      })
+      "(\{marks.join(", ")})"
     })
-    "(\{marks.join(", ")})"
-  })
-  self.execute(
-    "INSERT INTO \{@names.kernel_table(table)} (\{names}) VALUES \{lines.join(", ")}\{or_else}",
-    sent,
-  )
+    done += self.execute(
+      "INSERT INTO \{@names.kernel_table(table)} (\{names}) VALUES \{lines.join(", ")}\{or_else}",
+      sent,
+    )
+  }
+  done
 }
 
 ///|

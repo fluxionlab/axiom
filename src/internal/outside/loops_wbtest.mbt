@@ -7,7 +7,10 @@ fn Bench::loops(
     { did: 0, more: false, next_at: None, }
   },
 ) -> Loops raise {
-  let sender = self.sender(other, name~)
+  let sender = {
+    ..self.sender(other, name~),
+    desk: self.process(line=Line::new()),
+  }
   { desk: sender.desk, sender, counts: Counts::new(), blobs, idle: 20, }
 }
 
@@ -104,7 +107,7 @@ async test "a process whose version was replaced stops by itself" {
     let other = Other::new()
     let loops = bench.loops(other, "one")
     bench.bill("n1")
-    bench.older = true
+    bench.older(true)
     let mut outdated = false
     @async.with_timeout(Never, () => loops.run(@run.Halt::new())) catch {
       @run.Stop::Outdated => outdated = true

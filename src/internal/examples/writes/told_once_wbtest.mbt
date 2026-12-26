@@ -71,10 +71,11 @@ async test "of two rules that both ask whether it is still empty only the one sa
         ()
       }),
     ]
-    let said = []
+    let told = []
     on_new("told_once_\{@debug.to_string(places).length()}", modules, async fn(
       t,
     ) {
+      let said = []
       let here = [@trial.holds(hiker.f.presence, Here)]
       let who = [t.seed(hiker, here), t.seed(hiker, here), t.seed(hiker, here)]
       let one = t.seed(tale, [
@@ -110,10 +111,15 @@ async test "of two rules that both ask whether it is still empty only the one sa
           "\{done}, and it names \{if named == "" { "nobody" } else { named }}",
         )
       }
+      // It is the same whichever database it is.
+      let said = said.join("; ")
+      if !told.contains(said) {
+        told.push(said)
+      }
     }) catch {
-      error => said.push(told_of(error))
+      error => told.push(told_of(error))
     }
-    out.push("\{@debug.to_string(places)}: \{said.join("; ")}")
+    out.push("\{@debug.to_string(places)}: \{told.join(" | ")}")
   }
   inspect(
     out.join("\n"),

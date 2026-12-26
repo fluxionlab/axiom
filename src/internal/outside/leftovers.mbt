@@ -24,8 +24,16 @@ async fn Desk::leftovers(
 ) -> Array[Leftover] raise @run.Stop {
   self.minds(by)
   self.within(async fn(tx) {
+    let some = (which : String) => {
+      "SELECT \"id\", \"name\", \"host_entity\", \"host_id\", \"at\", \"conclusion\", \"reason\", \"cause\", \"shape\" FROM \{@names.kernel_table(Received)} WHERE \{which}"
+    }
+    // Apart, as each has an index of its own: with an OR between them SQLite reads the whole table.
+    let given_up = some("\"conclusion\" IN ('refused', 'gave_up', 'differs')")
+    let still_tried = some(
+      "\"conclusion\" IS NULL AND \"at\" <= \{self.parameter(1, Int)}",
+    )
     let rows = tx.query(
-      "SELECT \"id\", \"name\", \"host_entity\", \"host_id\", \"at\", \"conclusion\", \"reason\" FROM \{@names.kernel_table(Received)} WHERE \"conclusion\" IN ('refused', 'gave_up', 'differs') OR (\"conclusion\" IS NULL AND \"at\" <= \{self.parameter(1, Int)}) ORDER BY \"at\", \"id\"",
+      "\{given_up} UNION ALL \{still_tried} ORDER BY \"at\", \"id\"",
       [Int((self.clock)() - TooLong)],
     )
     let of_nobody = @land.of_nobody_yet(tx, self.tables)
@@ -43,7 +51,11 @@ async fn Desk::leftovers(
       }
       let why = match (row.get_at(5), row.get_at(6)) {
         (Some(Text("refused")), Some(Text(code))) if code == told_otherwise.code => {
-          let items = @land.told_otherwise(tx, self.tables, id)
+          guard row.get_at(7) is Some(Text(cause)) &&
+            row.get_at(8) is Some(Text(shape)) else {
+            raise @run.Broken("something received that is not whole")
+          }
+          let items = self.tables.received_otherwise(cause, at, shape)
           "\{code}: \{items.join(", ")}"
         }
         (Some(Text("refused")), Some(Text(code))) => code
@@ -59,13 +71,15 @@ async fn Desk::leftovers(
         of_nobody: of_nobody.get(id).unwrap_or([]),
       })
     }
+    let otherwise = self.requests_otherwise(tx)
     // One that says the opposite and could not be done is among those above already.
     for one in self.troubles(tx) {
       let (trouble, since) = one
       if trouble.kind != "turned_undone" {
-        let items = self.items_otherwise(tx, trouble)
+        let id = trouble_id(trouble)
+        let items = otherwise.get(id).unwrap_or([])
         out.push(Leftover::{
-          id: trouble_id(trouble),
+          id,
           at: trouble.at,
           row: trouble.row,
           since,
@@ -97,22 +111,31 @@ async fn Desk::leftovers(
 }
 
 ///|
-/// Which items of a request that was not sent were declared otherwise when it was put down.
-async fn Desk::items_otherwise(
+/// Which items of each request that was not sent for that were declared otherwise when it was put down, by
+/// the id of the trouble with it.
+async fn Desk::requests_otherwise(
   self : Desk,
   tx : &@driver.TransactionConn,
-  trouble : @land.Trouble,
-) -> Array[String] {
-  guard trouble
-    is { kind: "content_otherwise", at: process, row: Some(host), .. } else {
-    return []
-  }
+) -> Map[String, Array[String]] {
+  let kind = "content_otherwise"
   let rows = tx.query(
-    "SELECT \"shape\" FROM \{@names.kernel_table(Request)} WHERE \{self.request_of(1)}",
-    [Text(process), Text(host.entity), Text(host.id)],
+    "SELECT r.\"process\", r.\"host_entity\", r.\"host_id\", r.\"shape\" FROM \{@names.kernel_table(Trouble)} t JOIN \{@names.kernel_table(Request)} r ON r.\"process\" = t.\"at\" AND r.\"host_entity\" = t.\"row_entity\" AND r.\"host_id\" = t.\"row_id\" WHERE t.\"kind\" = '\{kind}' AND t.\"closed_at\" IS NULL",
+    [],
   )
-  guard rows is [row] && row.get_at(0) is Some(Text(shape)) else { return [] }
-  self.tables.request_otherwise(process, shape)
+  let out : Map[String, Array[String]] = Map([])
+  for row in rows {
+    guard row.values is [Text(process), Text(entity), Text(id), Text(shape)] else {
+      raise @run.Broken("a request that is not whole")
+    }
+    let trouble : @land.Trouble = {
+      kind,
+      at: process,
+      row: Some({ entity, id, }),
+      due: None,
+    }
+    out[trouble_id(trouble)] = self.tables.request_otherwise(process, shape)
+  }
+  out
 }
 
 ///|
@@ -252,7 +275,7 @@ async fn Desk::try_again(
   })
   match what {
     No(why) => Refused(why)
-    Received => self.in_turn(id)
+    Received => self.in_turn(id, None)
     Told({ due: None, .. } as trouble) => self.send_again(trouble)
     Told(trouble) => self.fire_again(trouble)
     // Nobody has given it up.

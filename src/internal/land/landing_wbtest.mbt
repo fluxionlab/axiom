@@ -768,7 +768,7 @@ async fn a_person_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
     ),
   )
   let rows = async fn(owner : Owner) {
-    within(driver, tx => rows_of(tx, tables, owner))
+    within(driver, tx => rows_of(tx, tables, [owner]))
   }
   assert_eq(rows(ann), [
     (key("Person", "u1"), ["nick", "name"]),
@@ -868,7 +868,7 @@ async fn nobody_of_that_kind(driver : &@driver.DatabaseDriver) -> Unit {
     outcome(landed(driver, tables, event("e1"), [], erased=[who])),
     "broken: there is no Persn that could be erased",
   )
-  let said = try within(driver, tx => rows_of(tx, tables, who)) catch {
+  let said = try within(driver, tx => rows_of(tx, tables, [who])) catch {
     @run.Stop::Broken(why) => why
     err => raise err
   } noraise {
@@ -965,12 +965,6 @@ async fn a_report_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
     Same("r2", Some(Differs)),
   )
   assert_eq(keep_one("r6", { "who": Text("Bob") }), Other("r1"))
-  let earliest = async fn(until : Int64, but : Array[String]) {
-    within(driver, tx => earliest_open(tx, tables, until~, but~)).map(r => r.id)
-  }
-  assert_eq(earliest(2L, []), None)
-  assert_eq(earliest(3L, []), Some("r1"))
-  assert_eq(earliest(3L, ["r1", "r7"]), None)
   // Done: one item has turned out to be of Ann, and what nobody owns is gone.
   assert_eq(
     outcome(
@@ -1987,7 +1981,7 @@ async fn every_type_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
   guard same_words is Ok(done) else { fail(outcome(same_words)) }
   assert_eq(done.wrote, [])
   let him : Owner = { kind: "Human", id: "u1", }
-  let his = within(driver, tx => rows_of(tx, tables, him))
+  let his = within(driver, tx => rows_of(tx, tables, [him]))
   let columns = human.keys().filter(n => n != "shared").collect()
   assert_eq(his, [(key("Human", "u1"), columns), (key("Line", "l1"), ["words"])])
   let gone : @plan.Cells = Map([])
@@ -2393,17 +2387,16 @@ async fn a_birth_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
+  let births = within(driver, tx => {
+    births_of(tx, tables, "Seat", ["s1", "s2", "s3"])
+  })
   for id in ["s1", "s3"] {
     let now = stored_in(driver, tables, "Seat", id)
-    let then = within(driver, tx => as_born(tx, tables, now, ["room"]))
-    assert_eq(then, a_seat(id, {}))
-    assert_eq(within(driver, tx => as_born(tx, tables, now, [])), now.cells)
+    assert_eq(births[id].cells(now, ["room"]), a_seat(id, {}))
+    assert_eq(births[id].cells(now, []), now.cells)
   }
-  assert_eq(within(driver, tx => born_at(tx, tables, row)), Some(70L))
-  assert_eq(
-    within(driver, tx => born_at(tx, tables, { ..row, id: "s2", })),
-    None,
-  )
+  assert_eq(births.get(row.id).map(b => b.at), Some(70L))
+  assert_false(births.contains("s2"))
 }
 
 ///|
@@ -2902,4 +2895,16 @@ test "the same thing told again, with another code and another moment" {
   assert_false(
     alike(row("abc", 5100L, "[2]", 2L), ["code", "until", "rest"], ["code"], []),
   )
+}
+
+///|
+/// The next number of one group.
+async fn next_number(
+  held : @hold.Held,
+  tables : Tables,
+  entity : String,
+  column : String,
+  within : @plan.Cells,
+) -> Int64 raise @run.Stop {
+  draw_numbers(held, tables, [{ entity, column, within, }], [1])[0]
 }

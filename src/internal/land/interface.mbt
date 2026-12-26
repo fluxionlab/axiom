@@ -426,15 +426,15 @@ pub async fn of_nobody_yet(
 }
 
 ///|
-/// The rows with something of his, and which of their columns are cleared: found along the
+/// The rows with something of one of them, and which of their columns are cleared: found along the
 /// references of `held_by`, read without a lock. Whoever erases locks them, asks again, and puts
 /// `Gone` into the columns.
 pub async fn rows_of(
   tx : &@driver.TransactionConn,
   tables : Tables,
-  owner : Owner,
+  owners : Array[Owner],
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
-  { tables, tx, }.rows_of(owner)
+  { tables, tx, }.rows_of(owners)
 }
 
 ///|
@@ -462,17 +462,38 @@ pub async fn is_erased(
 }
 
 ///|
-/// The next number of the group. Each group has a count of its own that only goes up, so a number
-/// is never given twice, not even that of a row that was removed. The parent is held with `Change`,
-/// so that nobody waits here for another out of turn; the row of the count itself is locked in any case.
-pub async fn next_number(
+/// A group of rows that are counted: the entity, the column with the number, and what the rows of the group
+/// have in common.
+pub(all) struct Count {
+  entity : String
+  column : String
+  within : @plan.Cells
+}
+
+///|
+/// Draws the next `many[i]` numbers of each group, and tells the first of them. No group is named twice. Each
+/// has a count of its own that only goes up, so a number is never given twice, not even that of a row that
+/// was removed. The parent is held with `Change`, so that nobody waits here for another out of turn; the rows
+/// of the counts themselves are locked in any case, always in the same order.
+pub async fn draw_numbers(
   held : @hold.Held,
   tables : Tables,
-  entity : String,
-  column : String,
-  within : @plan.Cells,
-) -> Int64 raise @run.Stop {
-  { tables, tx: held.tx(), }.next_number(entity, column, within)
+  of : Array[Count],
+  many : Array[Int32],
+) -> Array[Int64] raise @run.Stop {
+  { tables, tx: held.tx(), }.draw_numbers(of, many)
+}
+
+///|
+/// From now on the counts of these groups go on after `last[i]`: for a group nobody else can know of, or of
+/// which this transaction has drawn more than it has given.
+pub async fn count_from(
+  held : @hold.Held,
+  tables : Tables,
+  of : Array[Count],
+  last : Array[Int64],
+) -> Unit raise @run.Stop {
+  { tables, tx: held.tx(), }.count_from(of, last)
 }
 
 ///|
@@ -493,14 +514,64 @@ pub async fn event_by_once(
 }
 
 ///|
+/// What somebody is told who asks for the same once more: of the event only that.
+pub(all) struct PastAnswer {
+  event : String
+  result : (@plan.RowKey, String?)?
+  born : Array[@plan.RowKey]
+  payload_digest : String?
+}
+
+///|
+/// The columns of `PastAnswer`, for whoever asks for it in a statement that he sends anyway and that has
+/// `_Event_` in it by this name.
+pub fn answer_columns(alias_ : String) -> Array[String] {
+  ["id", "result_entity", "result_id", "result_state", "payload_digest", "born"].map(name => {
+      "\{alias_}.\"\{name}\""
+    },
+  )
+}
+
+///|
+/// Reads them from the place `from` on. None where there is no such event.
+pub fn answer_in(
+  row : @driver.SqlRow,
+  from : Int32,
+) -> PastAnswer? raise @run.Stop {
+  guard maybe_in(row.get_at(from)) is Some(event) else { return None }
+  Some({
+    event,
+    result: match row_in(row.get_at(from + 1), row.get_at(from + 2)) {
+      Some(host) => Some((host, maybe_in(row.get_at(from + 3))))
+      None => None
+    },
+    born: layers_in(json_in(row.get_at(from + 5))).map(o => @plan.RowKey::{
+      entity: o.kind,
+      id: o.id,
+    }),
+    payload_digest: maybe_in(row.get_at(from + 4)),
+  })
+}
+
+///|
+/// The same by itself, by the key it was asked for with.
+pub async fn answer_by_once(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  once_key : String,
+) -> PastAnswer? raise @run.Stop {
+  { tables, tx, }.past_answer("once_key", once_key)
+}
+
+///|
 /// The event by which something received was done. By then nothing personal in it may be left that
 /// would tell it by its content.
-pub async fn event_of_received(
+pub async fn answer_of_received(
   tx : &@driver.TransactionConn,
   tables : Tables,
   id : String,
-) -> PastEvent? raise @run.Stop {
-  { tables, tx, }.past_event("received", id)
+) -> PastAnswer? raise @run.Stop {
+  { tables, tx, }.past_answer("received", id)
 }
 
 ///|
@@ -538,19 +609,22 @@ pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,
   received : Received,
+  alone~ : Bool = false,
 ) -> Kept raise @run.Stop {
-  { tables, tx, }.keep(received)
+  { tables, tx, }.keep(received, alone~)
 }
 
 ///|
-/// The earliest that has not ended and was received no later than this, but for those named.
-pub async fn earliest_open(
-  tx : &@driver.TransactionConn,
-  tables : Tables,
-  until~ : Int64,
-  but~ : Array[String],
-) -> Received? raise @run.Stop {
-  { tables, tx, }.earliest_open(until, but)
+/// The lock under which all that is told by one key is put down one after the other, for whoever takes it on
+/// PostgreSQL in a statement that he needs anyway: he says `alone=true`. The parameters are the first two.
+pub fn key_told_lock(
+  cause : @plan.RootKey,
+  their_key : String,
+) -> (String, Array[@driver.SqlValue]) {
+  (
+    "pg_advisory_xact_lock(hashtextextended(current_schema() || ' ' || length($1::text) || ' ' || $1::text || ' ' || $2::text, 0))",
+    [Text(cause_words(cause).1), Text(their_key)],
+  )
 }
 
 ///|
@@ -561,6 +635,16 @@ pub async fn received(
   id : String,
 ) -> Received? raise @run.Stop {
   { tables, tx, }.received(id)
+}
+
+///|
+/// The same of several at once, by their ids; one that is not there is not among them.
+pub async fn received_all(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  ids : Array[String],
+) -> Map[String, Received] raise @run.Stop {
+  { tables, tx, }.received_all(ids)
 }
 
 ///|
@@ -601,17 +685,6 @@ pub async fn standing(
   before~ : String,
 ) -> Standing? raise @run.Stop {
   { tables, tx, }.standing_answer(process, host, before)
-}
-
-///|
-/// The moment of the dispatch that put this row there; of an entity with a key that `replays` alone.
-/// None when there is no such row.
-pub async fn born_at(
-  tx : &@driver.TransactionConn,
-  tables : Tables,
-  row : @plan.RowKey,
-) -> Int64? raise @run.Stop {
-  { tables, tx, }.born_at(row)
 }
 
 ///|
@@ -743,6 +816,20 @@ pub async fn told_otherwise(
 }
 
 ///|
+/// The same of one that has been read: from the texts in its columns `cause`, `name` and `shape`.
+pub fn Tables::received_otherwise(
+  self : Tables,
+  cause : String,
+  name : String,
+  shape : String,
+) -> Array[String] raise @run.Stop {
+  shaped_otherwise(
+    json_in(Some(Text(shape))),
+    self.items(cause_in(Some(Text(cause)), Some(Text(name)))),
+  )
+}
+
+///|
 /// The same of a request, from the text in its column `shape`.
 pub fn Tables::request_otherwise(
   self : Tables,
@@ -765,20 +852,26 @@ pub fn Tables::takes_out(self : Tables, value : @plan.Ast) -> Bool {
 }
 
 ///|
-/// Whether he was erased at this moment or later. Where nothing tells when it was, he was.
-pub async fn erased_since(
+/// Whether any of these, who are all of this kind, was erased at this moment or later. Where nothing tells
+/// when it was, he was.
+pub async fn any_erased_since(
   tx : &@driver.TransactionConn,
   tables : Tables,
-  who : Owner,
+  kind : String,
+  ids : Array[String],
   since : Int64,
 ) -> Bool raise @run.Stop {
   let writer : Writer = { tables, tx, }
-  !writer
-  .query(
-    "SELECT 1 FROM \{@names.kernel_table(Erasing)} g LEFT JOIN \{@names.kernel_table(Event)} e ON e.\"id\" = g.\"event\" WHERE g.\"who\" = \{writer.word(1)} AND g.\"id\" = \{writer.word(2)} AND (e.\"done_at\" IS NULL OR e.\"done_at\" >= \{tables.parameter(Int, 3)})",
-    [Text(who.kind), Text(who.id), Int(since)],
-  )
-  .is_empty()
+  for part in writer.parts(ids, 3) {
+    let found = writer.query(
+      "SELECT 1 FROM \{@names.kernel_table(Erasing)} g LEFT JOIN \{@names.kernel_table(Event)} e ON e.\"id\" = g.\"event\" WHERE g.\"who\" = \{writer.word(1)} AND g.\"id\" IN (\{part.0}) AND (e.\"done_at\" IS NULL OR e.\"done_at\" >= \{tables.parameter(Int, 2)}) LIMIT 1",
+      [Text(kind), Int(since), ..part.1],
+    )
+    if !found.is_empty() {
+      return true
+    }
+  }
+  false
 }
 
 ///|

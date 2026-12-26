@@ -40,7 +40,8 @@ async fn Work::foresee(
   // What those about the same row may write, for each. It is kept once it has been told: whether they
   // are about the same row may hang on that itself, and what is not known does not come to be known.
   let kept : Array[Map[(String, String), Unit]] = Array::makei(n, _ => Map([]))
-  for pass = 0; pass < most_passes; pass = pass + 1 {
+  for pass = 0; pass < most_passes; {
+    let mut unread = false
     // Who may write which column. A row that is removed is gone or has still what never changes, and gone it
     // moves nothing; that two are about one row is told by the row itself.
     let writers : Map[(String, String), Array[Int32]] = Map([])
@@ -219,23 +220,32 @@ async fn Work::foresee(
         },
         lacks,
       }
-      next[i] = was.ask(() => {
-        was.quietly(() => {
-          lacks.val = false
-          let may = guess.look() catch {
-            NotRead(_, _) as error => raise error
-            // What cannot be worked out here stops the rule itself, and that is told in its turn.
-            Wrong(_) => { ..May::new(), lost: true, }
+      was.quietly(() => {
+        next[i] = guess.look() catch {
+          NotRead(_, _) => {
+            lacks.val = true
+            May::new()
           }
-          if lacks.val {
-            raise @eval.Short::NotRead(Host, [])
-          }
-          may
-        })
+          // What cannot be worked out here stops the rule itself, and that is told in its turn.
+          Wrong(_) => { ..May::new(), lost: true, }
+        }
       })
+      if lacks.val {
+        unread = true
+      }
       if tell(written, next[i]) {
         goes = true
       }
+    }
+    // What was missing for any of them is read for all at once, and then they are gone through again.
+    if unread {
+      guard !was.store.lacks.is_empty() else {
+        raise @run.Stop::Broken(
+          "something could not be read, and nobody can say what",
+        )
+      }
+      was.store.fetch(was.tx())
+      continue pass
     }
     mays = next
     let now = measure(mays)
@@ -246,6 +256,7 @@ async fn Work::foresee(
       return mays
     }
     last = Some(now)
+    continue pass + 1
   }
   raise @run.Stop::Broken(
     "\{calls.map(c => c.step.name).join(" ; ")}: it cannot be told what they may do",
@@ -345,7 +356,7 @@ fn lined_up(before : Array[Array[Int32]]) -> Array[Int32]? {
 /// A layer being done.
 priv struct Turns {
   was : Work
-  start : Map[@plan.RowKey, @plan.Stored?]
+  start : Touched
   calls : Array[Call]
   mays : Array[May]
   /// Those said to be before it.
@@ -775,7 +786,7 @@ async fn Work::in_order(
   self : Work,
   was : Work,
   calls : Array[Call],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
   first : Bool,
 ) -> Array[Ran] {
   let n = calls.length()
@@ -849,6 +860,20 @@ async fn Work::in_order(
       self.note_old(calls[i], mays[i], calls[j], mays[j])
     }
   }
+  let coming : Map[@plan.RowKey, Unit] = Map([])
+  for may in mays {
+    for one in may.came {
+      coming[one.row] = ()
+    }
+  }
+  let ahead = []
+  for i in line {
+    for one in mays[i].came {
+      ahead.push((one.row.entity, names_of(one.cells)))
+    }
+  }
+  self.births_ahead(ahead, coming~)
+  self.lines_ahead(self.lines_of(mays, coming))
   let place = Array::make(n, 0)
   for at, i in line {
     place[i] = at
@@ -935,7 +960,7 @@ fn Turns::as_foreseen(
   self : Turns,
   one : Piece,
   may : May,
-  there : Map[@plan.RowKey, Made],
+  there : Shared[@plan.RowKey, Made],
 ) -> Unit raise @run.Stop {
   let was = self.was
   let name = one.call.step.name
@@ -953,7 +978,7 @@ fn Turns::as_foreseen(
     }
   }
   // Under which names it was foreseen: a row that is made in this layer has one of its own only now.
-  let names = (at : Place, made : Map[@plan.RowKey, Made]) => {
+  let names = (at : Place, made : Shared[@plan.RowKey, Made]) => {
     match at {
       There(row) =>
         match self.new_row(row, made) {
@@ -1001,7 +1026,7 @@ fn Turns::as_foreseen(
 fn Turns::names_of_new(
   self : Turns,
   row : @plan.RowKey,
-  made : Map[@plan.RowKey, Made],
+  made : Shared[@plan.RowKey, Made],
   may : May,
   into : Map[Place, Array[Place]],
 ) -> Unit {
@@ -1038,7 +1063,7 @@ fn Turns::names_of_new(
 fn Turns::new_row(
   self : Turns,
   row : @plan.RowKey,
-  made : Map[@plan.RowKey, Made],
+  made : Shared[@plan.RowKey, Made],
 ) -> Array[@plan.RowKey]? {
   guard made.get(row) is Some(one) && one.layer == self.was.layer else {
     return None

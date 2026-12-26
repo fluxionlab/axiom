@@ -33,7 +33,7 @@ priv struct Work {
   queue : Array[Happened]
   entered : Array[Entered]
   /// The rows it has put there, and those that were there already where it would have.
-  made : Map[@plan.RowKey, Made]
+  made : Shared[@plan.RowKey, Made]
   come_upon : Array[@plan.RowKey]
   origins : Map[@plan.RowKey, @land.Origins]
   /// The sets gone through: the rule, and the row they belong to.
@@ -54,7 +54,10 @@ priv struct Work {
   /// Done in layers: what this one call has done, to be put together with what the others have.
   ops : Array[Op]?
   /// The states this dispatch has brought a row into.
-  reached : Map[(@plan.RowKey, String, String), Array[Array[@plan.EffectPlan]]]
+  reached : Shared[
+    (@plan.RowKey, String, String),
+    Array[Array[@plan.EffectPlan]],
+  ]
   /// It would bring the row where this dispatch has brought it already.
   mut met : Bool
   mut host : @plan.RowKey?
@@ -62,6 +65,8 @@ priv struct Work {
   mut gated : Int32
   /// The layers in which something was asked of who comes into a state or into a set.
   passed : Array[Passed]
+  /// How rows were born that are there already where one would have been made.
+  old_births : Map[@plan.RowKey, @land.Birth]
   /// What `whose` told each named row to hang on, by the item that names it.
   tied : Map[String, Array[@plan.RowKey]]
   /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
@@ -69,10 +74,12 @@ priv struct Work {
   coming : Array[Foretold]
   /// Which of them has this name, and which is born with this: the entity and the cells, spelled out.
   coming_as : Map[String, Int32]
+  coming_with : ByValue
   /// How many rules can make rows in each layer, one for each of its causes.
   makers : Map[Int32, Int32]
   /// What is foretold to be written into the rows that are there.
   turning : Map[@plan.RowKey, Turning]
+  turning_as : ByValue
   /// How much has been foretold.
   mut told : Int32
 }
@@ -175,6 +182,26 @@ async fn[T] Work::ask(self : Work, f : () -> T raise @eval.Short) -> T {
         "something could not be read, and nobody can say what",
       )
     }
+    self.store.fetch(self.tx())
+  }
+}
+
+///|
+/// Asks the same of all of these, only to have read what it takes: what is missing for any of them is read
+/// for all at once. Whoever asks then finds it, and what cannot be told is told in its turn.
+async fn[A] Work::read_ahead(
+  self : Work,
+  all : Array[A],
+  f : (A) -> Unit raise @eval.Short,
+) -> Unit {
+  guard all.length() > 1 else { return }
+  for ;; {
+    for one in all {
+      self.quietly(() => f(one)) catch {
+        _ => ()
+      }
+    }
+    guard !self.store.lacks.is_empty() else { return }
     self.store.fetch(self.tx())
   }
 }
@@ -343,8 +370,16 @@ async fn Work::take_now(self : Work) -> Unit {
     guard held != self.now_with && self.tx().dialect() is Postgres else {
       return
     }
+    // It goes on by the moment it has, to find whatever else is locked too late; but nothing of it counts.
+    // Then all of that is held from the start, and it begins again once and not once for each.
     if self.now_used {
-      raise Anew("something was locked after it had been asked what time it is")
+      self.now_with = held
+      if self.run.lacks is None {
+        self.run.lacks = Some(
+          "something was locked after it had been asked what time it is",
+        )
+      }
+      return
     }
   }
   let env = self.run.engine.env
@@ -397,16 +432,6 @@ fn Work::id_for(self : Work, entity : String, birth : String) -> String {
 }
 
 ///|
-/// A number that was counted for a row. It is not counted twice where the dispatch begins again in
-/// the same transaction.
-priv struct Numbered {
-  entity : String
-  column : String
-  group : @plan.Cells
-  number : Int64
-}
-
-///|
 /// The new version of a row, from the one that was read.
 priv struct Version {
   row : @plan.RowKey
@@ -450,8 +475,8 @@ async fn Work::version_of(
 /// A layer that is over: the rows as it found them and as it left them, what has come into a state in it, and
 /// which rows it has written.
 priv struct Passed {
-  start : Map[@plan.RowKey, @plan.Stored?]
-  now : Map[@plan.RowKey, @plan.Stored?]
+  start : Touched
+  now : Touched
   came : Array[Entered]
   touched : Array[@plan.RowKey]
 }

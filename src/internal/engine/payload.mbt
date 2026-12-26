@@ -147,15 +147,39 @@ async fn Work::checks_hold(
   checks : Array[@plan.CheckPlan],
   cells : @plan.Cells,
 ) -> Unit {
-  self.checks_of_payload(name, checks, cells, under_locks=true)
+  let all = []
+  checks_in(name, items, checks, cells, all)
+  self.read_ahead(all, one => {
+    let given = At::Given(one.0, self.event, one.2)
+    let eyes = self.eyes(host=given, event=given)
+    for check in one.1 {
+      ignore(@eval.holds(check.cond, eyes))
+    }
+  })
+  for one in all {
+    self.checks_of_payload(one.0, one.1, one.2, under_locks=true)
+  }
+}
+
+///|
+/// The checks of the payload and of each record in it, with what they are asked of.
+fn checks_in(
+  name : String,
+  items : Array[@plan.ItemPlan],
+  checks : Array[@plan.CheckPlan],
+  cells : @plan.Cells,
+  into : Array[(String, Array[@plan.CheckPlan], @plan.Cells)],
+) -> Unit {
+  into.push((name, checks, cells))
   for item in items {
     if item.ty.innermost() is Record(record) {
       for one in records_in(cells.get(item.name).unwrap_or(Null)) {
-        self.checks_hold(
+        checks_in(
           "\{name}.\{item.name}",
           record.items,
           record.checks,
           one,
+          into,
         )
       }
     }

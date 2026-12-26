@@ -42,14 +42,14 @@ priv struct Ran {
 
 ///|
 /// The same dispatch over other rows, with a ledger of its own.
-fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
+fn Work::fork(self : Work, now : Touched) -> Work {
   {
     ..self,
     store: { ..self.store, now, },
     queue: [],
     entered: [],
     passed: [],
-    reached: self.reached.map((_, ways) => ways.copy()),
+    reached: self.reached.copy(),
     made: self.made.copy(),
     come_upon: [],
     origins: Map([]),
@@ -101,7 +101,7 @@ async fn Work::each_layer(self : Work) -> Unit {
   self.queue.clear()
   self.queue.append(rest)
   // What the decision has handed over is of this layer too: the rules read what it has read.
-  self.layer(first, Map([]), 0, self.store.now.keys().collect())
+  self.layer(first, Touched::new(), 0, self.store.now.keys().collect())
   while self.queue is [_, ..] {
     guard self.layer < 100 else {
       raise @run.Stop::Broken("one rule causes another without end")
@@ -119,13 +119,31 @@ async fn Work::each_layer(self : Work) -> Unit {
 async fn Work::layer(
   self : Work,
   events : Array[Happened],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
   entered : Int32,
   touched : Array[@plan.RowKey],
 ) -> Unit {
   let ledger = self.ledger
   self.layer += 1
   let was = self.fork(start)
+  // What the first one causes was foreseen from the start.
+  if self.layer > 1 {
+    was.hold_ahead(events)
+    self.same_moment(was)
+  }
+  let lined = []
+  for event in events {
+    for rule in self.rules_of(event) {
+      if rule.line is Some(line) {
+        let stand = event.stand(was)
+        let eyes = was.eyes(event=stand.event, was?=stand.was)
+        for by in line.by {
+          lined.push((by.0, eyes))
+        }
+      }
+    }
+  }
+  was.read_ahead(lined, one => ignore(@eval.value(one.0, one.1)))
   let calls : Array[Call] = []
   for event in events {
     calls.append(self.calls_of(event, was))
@@ -175,11 +193,18 @@ async fn Work::layer(
     seen[row] = ()
   }
   let doors = self.run.engine.index.shut
+  let come = seen.keys().collect()
+  let kept = AsKept::new(self, start)
   for door in doors {
-    for row, _ in seen {
+    self.doors_ahead(door, come, start)
+    let late = []
+    for row in come {
       if self.comes_too_late(door, row, start) {
-        self.unless_as_kept(door, row, start)
+        late.push(row)
       }
+    }
+    if late is [_, ..] {
+      kept.or_refuse(door, late)
     }
   }
   let judged = came is [_, ..] ||
@@ -202,7 +227,7 @@ async fn Work::layer(
 async fn Work::at_start(
   self : Work,
   key : @plan.RowKey,
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> @plan.Stored? {
   match start.get(key) {
     Some(found) => found
@@ -217,7 +242,7 @@ async fn Work::at_start(
 async fn Work::settle_entered(
   self : Work,
   entered : Int32,
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> Unit {
   let truly = async fn(key : @plan.RowKey, column : String, state : String) {
     guard self.ask(() => self.store.get(key)) is Some(row) &&
@@ -375,18 +400,16 @@ async fn Work::take_over(
           )
         }
         self.made[key] = { ..made, at: ledger.tick(), }
-        self.store.now[key] = Some({
+        self.puts(
           key,
-          cells: cells.copy(),
-          version: 1,
-          event: self.event,
-        })
+          Some({ key, cells: cells.copy(), version: 1, event: self.event, }),
+        )
         self.spread(key, None, Some(cells), [])
         touched.push(key)
       }
       Out(key, _) => {
         guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
-        self.store.now[key] = None
+        self.puts(key, None)
         self.spread(key, Some(row.cells), None, [])
       }
     }
@@ -407,9 +430,9 @@ async fn Work::take_over(
   for entered in one.work.entered {
     self.entered.push(entered)
     if entered.arm is [_, ..] {
-      self.reached
-      .get_or_init((entered.row, entered.column, entered.state), () => [])
-      .push(entered.arm)
+      let at = (entered.row, entered.column, entered.state)
+      // Others may have the same array.
+      self.reached[at] = [..self.reached.get(at).unwrap_or([]), entered.arm]
     }
   }
   self.queue.append(one.work.queue)
@@ -418,11 +441,7 @@ async fn Work::take_over(
 ///|
 /// Of two that write one constant the later finds it written where it has to wait for the other, and changes
 /// nothing. Where it has not, each changes it. Both are on record, either way.
-async fn Work::says_the_same(
-  self : Work,
-  one : Ran,
-  start : Map[@plan.RowKey, @plan.Stored?],
-) -> Unit {
+async fn Work::says_the_same(self : Work, one : Ran, start : Touched) -> Unit {
   for at, by in one.turn.still {
     guard at is Cell(key, column) &&
       one.turn.wrote.get(at) is Some(Always(value) | Moved(value)) &&
@@ -435,40 +454,81 @@ async fn Work::says_the_same(
 }
 
 ///|
+/// What the rules of a layer have done, by what is asked of it here.
+priv struct Doers {
+  order : Array[Ran]
+  start : Touched
+  /// The columns of rows of which some rule is on record that it has changed them.
+  named : Map[(@plan.RowKey, String), Unit]
+  /// By the source of a derived column and the column it goes by, and then by the host: the rows that were or
+  /// are below it, each with who has changed it, in the order of the rules.
+  rows : Map[(String, String), Map[String, Array[@land.Origins]]]
+  /// The same of the derived columns that have changed.
+  totals : Map[(String, String), Map[String, Array[Place]]]
+}
+
+///|
+fn Doers::new(order : Array[Ran], start : Touched) -> Doers {
+  let named : Map[(@plan.RowKey, String), Unit] = Map([])
+  for one in order {
+    for row, by in one.origins {
+      for column, all in by.cells {
+        if all is [_, ..] {
+          named[(row, column)] = ()
+        }
+      }
+    }
+  }
+  { order, start, named, rows: Map([]), totals: Map([]), }
+}
+
+///|
 /// What none of them would have changed alone, and all together have: the last of several rows, say, where
 /// each of the last two was taken away by another rule. It is by all who have changed a row it is computed
 /// from.
 async fn Work::together(
   self : Work,
   order : Array[Ran],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> Unit {
+  guard !self.ledger.totals.is_empty() else { return }
+  let doers = Doers::new(order, start)
   for at, before in self.ledger.totals {
     guard at is Cell(row, column) &&
-      !named(order, row, column) &&
+      !doers.named.contains((row, column)) &&
       self.ask(() => self.store.get(row)) is Some(now) &&
       now.cells.get(column) != Some(before) else {
       continue
     }
-    self.say_who(row, Some(column), self.fed_by(at, order, start))
+    self.say_who(row, Some(column), self.fed_by(at, doers))
   }
 }
 
 ///|
-fn named(order : Array[Ran], row : @plan.RowKey, column : String) -> Bool {
-  order
-  .iter()
-  .any(one => {
-    one.origins.get(row) is Some(by) && by.cells.get(column) is Some([_, ..])
-  })
+/// The hosts the row was or is below, by this column.
+async fn Work::hosts_of(
+  self : Work,
+  key : @plan.RowKey,
+  by : String,
+  start : Touched,
+) -> Array[String] {
+  let was = self.at_start(key, start)
+  let out = []
+  for row in [was, self.ask(() => self.store.get(key))] {
+    if row is Some(row) &&
+      row.cells.get(by) is Some(Text(host)) &&
+      !out.contains(host) {
+      out.push(host)
+    }
+  }
+  out
 }
 
 ///|
 async fn Work::fed_by(
   self : Work,
   at : Place,
-  order : Array[Ran],
-  start : Map[@plan.RowKey, @plan.Stored?],
+  doers : Doers,
 ) -> Array[@land.Origin] {
   let out : Array[@land.Origin] = []
   guard at is Cell(host, _) && self.derived_at(at) is Some(derived) else {
@@ -485,17 +545,6 @@ async fn Work::fed_by(
       look(by)
     }
   }
-  let below = async fn(key : @plan.RowKey) {
-    guard key.entity == derived.source else { return false }
-    let was = match start.get(key) {
-      Some(found) => found
-      None if self.made.contains(key) => None
-      None => self.ask(() => self.store.before(key))
-    }
-    [was, self.ask(() => self.store.get(key))]
-    .iter()
-    .any(r => r is Some(r) && r.cells.get(derived.by) == Some(Text(host.id)))
-  }
   let add = (all : Array[@land.Origin]) => {
     for one in all {
       if !out.contains(one) {
@@ -503,25 +552,41 @@ async fn Work::fed_by(
       }
     }
   }
-  for one in order {
-    for key, by in one.origins {
-      guard below(key) else { continue }
-      let mine = by.row.copy()
-      for column in asked {
-        mine.append(by.cells.get(column).unwrap_or([]))
+  let line = (derived.source, derived.by)
+  if !doers.rows.contains(line) {
+    let rows : Map[String, Array[@land.Origins]] = Map([])
+    for one in doers.order {
+      for key, by in one.origins {
+        guard key.entity == derived.source else { continue }
+        for host in self.hosts_of(key, derived.by, doers.start) {
+          rows.get_or_init(host, () => []).push(by)
+        }
       }
-      if mine is [_, ..] {
-        add(mine)
+    }
+    doers.rows[line] = rows
+    let totals : Map[String, Array[Place]] = Map([])
+    for from, _ in self.ledger.totals {
+      guard from is Cell(key, _) && key.entity == derived.source else {
+        continue
       }
+      for host in self.hosts_of(key, derived.by, doers.start) {
+        totals.get_or_init(host, () => []).push(from)
+      }
+    }
+    doers.totals[line] = totals
+  }
+  for by in doers.rows[line].get(host.id).unwrap_or([]) {
+    add(by.row)
+    for column in asked {
+      add(by.cells.get(column).unwrap_or([]))
     }
   }
   // It may be computed from what is so itself.
-  for from, _ in self.ledger.totals {
+  for from in doers.totals[line].get(host.id).unwrap_or([]) {
     if from is Cell(key, column) &&
       asked.contains(column) &&
-      !named(order, key, column) &&
-      below(key) {
-      add(self.fed_by(from, order, start))
+      !doers.named.contains((key, column)) {
+      add(self.fed_by(from, doers))
     }
   }
   out
@@ -535,12 +600,12 @@ async fn Work::comes_too_late(
   self : Work,
   door : Shut,
   key : @plan.RowKey,
-  start : Map[@plan.RowKey, @plan.Stored?],
+  start : Touched,
 ) -> Bool {
   let was = self.at_start(key, start).map(row => row.cells)
   self.is_shut_out(door, key, was, () => {
     let then = start.copy()
-    then[key] = self.ask(() => self.store.get(key))
+    then.puts(key, self.ask(() => self.store.get(key)))
     self.fork(then)
   })
 }
@@ -646,6 +711,11 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
     let (of, all) = self.line_up_set(step, each, none)
     self.swept.push((step.name, of))
     let in_it : Map[String, Array[Place]] = Map([])
+    self.read_ahead(all, id => {
+      for part in parts(each.where_) {
+        ignore(@eval.holds(part, row(id)))
+      }
+    })
     let ids = if one_by_one {
       all
     } else {
@@ -760,11 +830,7 @@ async fn Work::unwatched_sort(
 
 ///|
 /// Does one of them over these rows, and keeps what it has done apart.
-async fn Work::try_call(
-  self : Work,
-  call : Call,
-  now : Map[@plan.RowKey, @plan.Stored?],
-) -> Ran {
+async fn Work::try_call(self : Work, call : Call, now : Touched) -> Ran {
   let work = { ..self.fork(now), call: Some(call), }
   let err = try {
     work.perform(call)

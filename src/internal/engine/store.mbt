@@ -41,14 +41,18 @@ priv struct Store {
   /// None where the row is not there.
   base : Map[@plan.RowKey, @plan.Stored?]
   sets : Map[Children, Array[String]]
+  /// The same, to ask whether one is among them.
+  members : Map[Children, (Array[String], Map[String, Unit])]
   keyed : Map[String, Array[String]]
   /// Those that stand first in the line a column is taken from, by the place of the column and the
   /// host: how many were asked for, and which there are.
   firsts : Map[(Int32, String), (Int32, Array[String])]
   /// What was asked to get those.
   asked_keys : Map[String, (String, Int32, @plan.Cells)]
+  /// Of a line all of whose rows were read: them, and those that stand in it in their order.
+  ordered : Map[(Int32, String), (Array[String], Array[String])]
   /// Every row the dispatch has changed, put there or taken away.
-  now : Map[@plan.RowKey, @plan.Stored?]
+  now : Touched
   /// What was asked for and is not here yet.
   lacks : Lacks
 }
@@ -68,10 +72,12 @@ fn Store::new(tables : @land.Tables, program : @plan.Program) -> Store {
     program,
     base: Map([]),
     sets: Map([]),
+    members: Map([]),
     keyed: Map([]),
     firsts: Map([]),
     asked_keys: Map([]),
-    now: Map([]),
+    ordered: Map([]),
+    now: Touched::new(),
     lacks: { rows: Map([]), sets: Map([]), keys: Map([]), firsts: Map([]), },
   }
 }
@@ -79,7 +85,7 @@ fn Store::new(tables : @land.Tables, program : @plan.Program) -> Store {
 ///|
 /// As the database has it, and nothing done yet. What is read is read for both.
 fn Store::anew(self : Store) -> Store {
-  { ..self, now: Map([]), }
+  { ..self, now: Touched::new(), }
 }
 
 ///|
@@ -88,9 +94,11 @@ fn Store::anew(self : Store) -> Store {
 fn Store::forget(self : Store) -> Unit {
   self.base.clear()
   self.sets.clear()
+  self.members.clear()
   self.keyed.clear()
   self.firsts.clear()
   self.asked_keys.clear()
+  self.ordered.clear()
   self.lacks.none()
 }
 
@@ -138,6 +146,22 @@ fn Store::get(
 }
 
 ///|
+/// What is known of the cells of a row: as it is at this point, and as the database has it, for some look at
+/// it so. One that is none stands for a row that was not read.
+fn Store::known(self : Store, row : @plan.RowKey) -> Array[@plan.Cells?] {
+  match (self.now.get(row), self.base.get(row)) {
+    (None, None) => [None]
+    (now, base) =>
+      [now, base].filter_map(found => {
+        match found {
+          Some(Some(row)) => Some(Some(row.cells))
+          _ => None
+        }
+      })
+  }
+}
+
+///|
 /// The ids of those that point at it at this point: those the database has by their ids, then those
 /// the dispatch has put there, in that order.
 fn Store::children(
@@ -158,11 +182,9 @@ fn Store::children(
       None => true
     }
   })
-  for key, row in self.now {
-    if key.entity == set.entity &&
-      row is Some(row) &&
-      points(row) &&
-      !ids.contains(key.id) {
+  for one in self.now.with_these(set.entity, [(set.column, Text(set.of))]) {
+    let (key, row) = one
+    if points(row) && !self.among(set, ids, key.id) {
       out.push(key.id)
     }
   }
@@ -170,8 +192,27 @@ fn Store::children(
 }
 
 ///|
+/// Whether it is one of those of the set that the database has.
+fn Store::among(
+  self : Store,
+  set : Children,
+  ids : Array[String],
+  id : String,
+) -> Bool {
+  if self.members.get(set) is Some((of, members)) && physical_equal(of, ids) {
+    return members.contains(id)
+  }
+  let members : Map[String, Unit] = Map([])
+  for one in ids {
+    members[one] = ()
+  }
+  self.members[set] = (ids, members)
+  members.contains(id)
+}
+
+///|
 /// Of those a column is taken from, enough to tell which it is: all that the dispatch has touched, and
-/// of the others the one that stands first. Where the order cannot be told to the database, all.
+/// of the others the one that stands first. A new row the database cannot bring. Where the order cannot be told to the database, all.
 fn Store::in_line(
   self : Store,
   d : @plan.DerivedPlan,
@@ -186,7 +227,7 @@ fn Store::in_line(
     .unwrap_or(-1)
   let mut touched = 0
   for key, _ in self.now {
-    if key.entity == d.source && !(self.base.get(key) is Some(None)) {
+    if key.entity == d.source && self.stood_in(key, set) {
       touched += 1
     }
   }
@@ -217,6 +258,13 @@ fn Store::in_line(
 }
 
 ///|
+/// Whether the row is one of these as the database has it, as far as it was read.
+fn Store::stood_in(self : Store, row : @plan.RowKey, set : Children) -> Bool {
+  self.base.get(row) is Some(Some(was)) &&
+  was.cells.get(set.column) == Some(Text(set.of))
+}
+
+///|
 /// The rows that have this key at this point. In the middle of a dispatch there can be two: only at
 /// its end are they held to it.
 fn Store::with_key(
@@ -244,12 +292,16 @@ fn Store::with_key(
       None => true
     }
   })
-  for one, row in self.now {
-    if one.entity == entity &&
-      row is Some(row) &&
-      has(row) &&
-      !ids.contains(one.id) {
-      out.push(one.id)
+  // The two of a pair may stand either way.
+  let by = if plan.pair {
+    []
+  } else {
+    plan.columns.map(c => (c, cells.get(c).unwrap_or(Null)))
+  }
+  for one in self.now.with_these(entity, by) {
+    let (key, row) = one
+    if has(row) && !ids.contains(key.id) {
+      out.push(key.id)
     }
   }
   out
@@ -279,8 +331,9 @@ fn @plan.KeyPlan::holds_in(self : @plan.KeyPlan, cells : @plan.Cells) -> Bool {
 }
 
 ///|
-/// Reads what was found missing: one statement for the rows of an entity, one for each set, one for
-/// each key.
+/// Reads what was found missing: one statement for the rows of an entity, one for all that point at some
+/// with the same column, one for all that are looked for by the same key, and one for the first of all lines
+/// a column is taken from.
 async fn Store::fetch(
   self : Store,
   tx : &@driver.TransactionConn,
@@ -339,49 +392,34 @@ async fn Store::fetch(
       }
     }
   }
+  let by_line : Map[(Int32, Int32), Array[String]] = Map([])
   for at, many in self.lacks.firsts {
-    let (place, host) = at
-    let d = self.program.derived[place]
-    let found = self.tables.first_in_line(tx, d, host, many)
-    let ids = found.map(row => row.key.id)
-    ignore(self.brought(found))
-    self.firsts[at] = (many, ids)
+    by_line.get_or_init((at.0, many), () => []).push(at.1)
   }
-  for name, one in self.lacks.keys {
-    let (entity, key, cells) = one
-    let plan = self.key_plan(entity, key) catch {
-      error => raise @run.Stop::from(error, at="a key")
-    }
-    let values : Array[@driver.SqlValue] = []
-    let is_ = (column : String, value : @plan.Value) => {
-      guard self.program.entity(entity) is Some(e) &&
-        e.column(column) is Some(c) else {
-        raise @run.Broken("\{entity} has no column \{column}")
-      }
-      values.push(self.tables.bind(c.ty, value))
-      "t.\{@names.column(column)} = \{self.tables.parameter(c.ty, values.length())}"
-    }
-    let these = (names : Array[String]) => {
-      let out = []
-      for i, column in plan.columns {
-        out.push(is_(column, cells.get(names[i]).unwrap_or(Null)))
-      }
-      out.join(" AND ")
-    }
-    let one_way = these(plan.columns)
-    let match_ = if plan.pair {
-      "(\{one_way} OR \{these(plan.columns.rev())})"
-    } else {
-      one_way
-    }
-    let found = self.select(
+  for at, hosts in by_line {
+    let (place, many) = at
+    let found = self.tables.first_in_lines(
       tx,
-      entity,
-      "\{match_} AND \{self.tables.key_holds(entity, key, "t")}",
-      values,
+      self.program.derived[place],
+      hosts,
+      many,
     )
-    self.keyed[name] = self.brought(found)
-    self.asked_keys[name] = one
+    for i, host in hosts {
+      let ids = found[i].map(row => row.key.id)
+      ignore(self.brought(found[i]))
+      self.firsts[(place, host)] = (many, ids)
+    }
+  }
+  let by_key : Map[(String, Int32), Array[(String, @plan.Cells)]] = Map([])
+  for name, one in self.lacks.keys {
+    by_key.get_or_init((one.0, one.1), () => []).push((name, one.2))
+  }
+  for at, all in by_key {
+    let found = self.tables.with_keys(tx, at.0, at.1, all.map(one => one.1))
+    for i, one in all {
+      self.keyed[one.0] = self.brought(found[i])
+      self.asked_keys[one.0] = (at.0, at.1, one.1)
+    }
   }
   self.lacks.none()
 }
