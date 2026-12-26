@@ -201,7 +201,7 @@ fn Print::page(
     cols.push("(SELECT COUNT(*) FROM _from) AS _from")
     cols.push("(SELECT gone FROM _from) AS _from_gone")
   }
-  let people = by_person(sorts)
+  let people = by_person(sorts, query.entity)
   if !people.is_empty() {
     cols.push("\{self.holds(self.any_gone(s, people))} AS _gone")
   }
@@ -351,7 +351,9 @@ fn Print::last_row(
   for i, by in sorts {
     cols.push("\{self.key(s, by.0)} AS k\{i + 1}")
   }
-  cols.push("\{self.holds(self.any_gone(s, by_person(sorts)))} AS gone")
+  cols.push(
+    "\{self.holds(self.any_gone(s, by_person(sorts, query.entity)))} AS gone",
+  )
   let conds = [
     "\{id_of("r")} = \{self.bind("after", Id(query.entity), Text(id))}",
     self.any_lets_through(s.joins, query.under, line, loose=true),
@@ -360,15 +362,25 @@ fn Print::last_row(
 }
 
 ///|
-/// Personal data the rows are ordered by.
-fn by_person(sorts : Array[(@plan.Ast, Bool)]) -> Array[@plan.Ast] {
+/// Personal data the rows are ordered by, that asked to tell whether somebody still counts as well.
+fn by_person(
+  sorts : Array[(@plan.Ast, Bool)],
+  entity : String,
+) -> Array[@plan.Ast] {
   let out = []
+  let add = (x : @plan.Ast) => if !out.contains(x) { out.push(x) }
   for s in sorts {
-    each_part(s.0, x => {
-      if x is Cell(_, path) && path.ty.personal() && !out.contains(x) {
-        out.push(x)
-      }
-    })
+    each_part(s.0, x => if x is Cell(_, path) && path.ty.personal() { add(x) })
+    for one in s.0.goes_by() {
+      guard one.path.ty.personal() else { continue }
+      add(
+        match one.beside {
+          None => Cell(Line, { ..one.path, from: entity, })
+          // Of the rows of another table nobody can tell here whether it was erased: that is not opened.
+          Some(b) => Cell(Beside(b.number), one.path)
+        },
+      )
+    }
   }
   out
 }

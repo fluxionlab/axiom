@@ -39,7 +39,7 @@ fn Question::cursor(self : Question, last : Row) -> String raise @run.Stop {
   let sorts = chosen(self.query, self.args).map(s => {
     (settled(s.by, self.args), s.desc)
   })
-  let at = if by_person(sorts).is_empty() {
+  let at = if by_person(sorts, self.query.entity).is_empty() {
     let keys = []
     for i, key in last.keys {
       keys.push(
@@ -88,7 +88,7 @@ fn Question::after(self : Question, text : String) -> After raise @run.Stop {
     ..chosen(self.query, self.args).map(s => settled(s.by, self.args)),
     @plan.Ast::IdOf(Line),
   ]
-  let by_row = !by_person(sorts.map(x => (x, false))).is_empty()
+  let by_row = !by_person(sorts.map(x => (x, false)), self.query.entity).is_empty()
   match (all.get("keys"), all.get("row")) {
     (Some(Array(keys)), None) if !by_row && keys.length() == sorts.length() => {
       let out : Array[@driver.SqlValue] = []
