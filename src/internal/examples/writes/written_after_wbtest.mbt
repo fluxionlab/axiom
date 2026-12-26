@@ -27,8 +27,9 @@ struct Hut {
   blank : @m.Field[Hut, Int64, @m.Derived]
   last_is : @m.Field[Hut, Int64?, @m.Derived]
   first_is : @m.Field[Hut, Int64?, @m.Derived]
-  /// What the last one is called.
+  /// What the last one and the first one are called.
   last_name : @m.Field[Hut, String?, @m.Derived]
+  first_name : @m.Field[Hut, String?, @m.Derived]
 }
 
 ///|
@@ -40,6 +41,10 @@ let hut : @m.Entity[Hut] = @m.entity(@m.name("Hut"), c => {
   last_is: c.derived("last_is", @m.opt(@m.int)),
   first_is: c.derived("first_is", @m.opt(@m.int)),
   last_name: c.derived("last_name", @m.opt(public_(@m.text(least=1, most=50)))),
+  first_name: c.derived(
+    "first_name",
+    @m.opt(public_(@m.text(least=1, most=50))),
+  ),
 })
 
 ///|
@@ -466,6 +471,15 @@ fn trails(
             order=steps,
           ),
         )
+        w.compute(
+          hut.f.first_name,
+          @m.earliest(
+            scrawl,
+            by~,
+            value=s => s[scrawl.f.name].or_erased(@m.lit("gone")),
+            order=steps,
+          ),
+        )
       },
     ),
   ]
@@ -648,6 +662,7 @@ async fn Outing::agrees(self : Outing) -> Unit {
     (kept.last().map(which), kept.get(0).map(which)),
   )
   @debug.assert_eq(h[hut.f.last_name], kept.last().map(one => one.1))
+  @debug.assert_eq(h[hut.f.first_name], kept.get(0).map(one => one.1))
 }
 
 ///|

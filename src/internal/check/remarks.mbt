@@ -3,7 +3,13 @@
 ///|
 /// Whether free text is personal is for its author to say, if he likes. Who reads the listing sees what
 /// nobody has said anything of.
-let told_only : Array[Rule] = [
+let told_only : Array[(String, Array[Rule])] = [
+  ("nobody has said whether it is personal", personal_unsaid),
+  ("several may stand at one place in a line", [tied]),
+]
+
+///|
+let personal_unsaid : Array[Rule] = [
   {
     // All of them in one sentence: who adds the marks later wants the whole list.
     id: "C41.columns_unsaid",
@@ -45,16 +51,67 @@ let told_only : Array[Rule] = [
 ]
 
 ///|
-/// What somebody should look at. An application with any of it is opened all the same.
-pub fn remarks(modules : Array[@plan.ModulePlan]) -> Array[Finding] {
+/// The latest and the earliest of rows of which two may stand at the same place. Then it is told by their ids which
+/// comes first, always in the same way, but that has nothing to do with which was there first.
+let tied : Rule = {
+  id: "C8.tied",
+  code: "C8",
+  run: w => {
+    let out = []
+    for d in w.program.derived {
+      guard d.formula is (Latest(by~, ..) | Earliest(by~, ..)) else { continue }
+      let apart = match by {
+        Cell(Line, { hops: [], column, .. }) =>
+          w.program.limits
+          .iter()
+          .any(l => {
+            l.entity == d.source &&
+            (
+              l.sequences.iter().any(s => s.0 == column && s.1 == [d.by]) ||
+              l.keys
+              .iter()
+              .any(k => {
+                k.while_ is None &&
+                k.columns.iter().all(c => c == column || c == d.by)
+              })
+            )
+          })
+        _ => false
+      }
+      if !apart {
+        out.push(
+          (
+            "\{d.entity}.\{d.column}",
+            "nothing says that no two \{d.source} of one \{d.entity} stand at the same place; of two that do, the one with the greater id is the later, which says nothing of which was there first: if that matters, order them by a sequence within \{d.by}",
+          ),
+        )
+      }
+    }
+    out
+  },
+}
+
+///|
+/// What somebody should look at, under the words it is told under. An application with any of it is opened all the
+/// same.
+pub fn remarks(
+  modules : Array[@plan.ModulePlan],
+) -> Array[(String, Array[Finding])] {
   let world = World::new(modules)
   told_only
-  .map(rule => {
-    (rule.run)(world).map(found => Finding::{
-      check: rule.code,
-      at: @text.one_line(found.0),
-      what: @text.one_line(found.1),
-    })
+  .map(kind => {
+    (
+      kind.0,
+      kind.1
+      .map(rule => {
+        (rule.run)(world).map(found => Finding::{
+          check: rule.code,
+          at: @text.one_line(found.0),
+          what: @text.one_line(found.1),
+        })
+      })
+      .flatten(),
+    )
   })
-  .flatten()
+  .filter(kind => !(kind.1 is []))
 }
