@@ -441,6 +441,34 @@ async test "two write one cell" {
 }
 
 ///|
+/// A column that never changes is the same whoever is first. So two rules may both write it into one cell of its
+/// row, where it is the same column. Where one of them writes something else, they may not.
+async test "two write into one cell what never changes of its own row" {
+  let writes = (name : String, value : @plan.Ast) => {
+    step(name, "Thing", things(yes), [Set(put("m", value))])
+  }
+  ignore(
+    goes_through(
+      boxes([writes("a", of_thing("n")), writes("b", of_thing("n"))]),
+    ),
+  )
+  for
+    two in [
+      (of_thing("n"), of_thing("kind")),
+      (of_thing("n"), number(5L)),
+      // This one does change.
+      (of_thing("k"), of_thing("k")),
+    ] {
+    let both = [writes("a", two.0), writes("b", two.1)]
+    stops_at(boxes(both), "NEEDS-ORDER a ; b meet in Thing t0.m, Thing t1.m")
+    stops_at(
+      boxes(both.rev()),
+      "NEEDS-ORDER b ; a meet in Thing t0.m, Thing t1.m",
+    )
+  }
+}
+
+///|
 async test "one writes what the other asks" {
   let asks = sets("b", "note", of_box("sum"))
   let adds = sets("a", "sum", plus(of_box("sum"), told("x")))
