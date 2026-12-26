@@ -91,9 +91,9 @@ async fn Work::rows_are_there(
 }
 
 ///|
-/// The checks that go by more than the payload, in its records too. They are asked under the locks and
-/// nowhere else: what they read can change until then, and whoever is not let in, whose row it is not or
-/// who asks for something that was done already has another answer.
+/// The checks, those in its records too, asked under the locks. Only this counts: what they read can
+/// change until then, and whoever is not let in, whose row it is not or who asks for something that was
+/// done already has another answer.
 async fn Work::checks_hold(
   self : Work,
   name : String,
@@ -117,7 +117,8 @@ async fn Work::checks_hold(
 }
 
 ///|
-/// Those that can be told from the payload alone, or, `under_locks`, the others.
+/// All of them `under_locks`. Before that only those that can be told from the payload alone, so that it
+/// is refused before anybody has to wait for it.
 async fn Work::checks_of_payload(
   self : Work,
   name : String,
@@ -128,7 +129,7 @@ async fn Work::checks_of_payload(
   let given = At::Given(name, self.event, cells)
   let eyes = self.eyes(host=given, event=given)
   for check in checks {
-    guard goes_by_more(check.cond) == under_locks else { continue }
+    guard under_locks || !goes_by_more(check.cond) else { continue }
     guard self.ask(() => @eval.holds(check.cond, eyes)) else {
       raise @run.Stop::Refused(check.or_refuse, at=name, about=None)
     }
