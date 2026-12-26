@@ -696,7 +696,6 @@ pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit
 pub fn Program::timer(Self, String) -> TimerPlan?
-pub fn Program::undone(Self) -> Array[(String, String)]
 pub fn Program::wait(Self, String) -> WaitPlan?
 
 #derive(Eq, @debug.Debug)

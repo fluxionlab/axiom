@@ -1,6 +1,6 @@
 ///|
 /// What was declared and this version of the framework neither checks nor tells yet: where, and what it
-/// is. What it does not do either, and refuses to be opened with, is `Program::undone`.
+/// is. What it does not do either, and refuses to be opened with, is `unwritten` in `internal/read`.
 ///
 /// Every field is taken apart by its name, so that one that is added later does not compile until it is
 /// said here how it stands.

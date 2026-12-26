@@ -27,6 +27,14 @@ pub fn sqlite(path : String) -> Store {
 pub using @run {trait BlobStore}
 
 ///|
+fn Store::dialect(self : Store) -> @driver.Dialect {
+  match self.at {
+    Postgres(_, _) => Postgres
+    Sqlite(_) => Sqlite
+  }
+}
+
+///|
 async fn Store::driver(
   self : Store,
 ) -> &@driver.DatabaseDriver raise @driver.DriverError {

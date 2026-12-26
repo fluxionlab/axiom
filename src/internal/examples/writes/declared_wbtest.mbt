@@ -13,84 +13,98 @@ test "nothing is wrong with these declarations" {
 }
 
 ///|
-/// What an application with these modules is refused with, but for the one sentence every one is.
-async fn refused(modules : Array[@m.Module]) -> Array[String] {
-  try @app.App::open(modules, store=@app.sqlite(":memory:")) catch {
-    Rejected(found) => found.filter(f => f.at != "App::open").map(f => "\{f}")
-  } noraise {
-    _ => ["opened"]
+/// What the listing says is declared, and it does not tell how.
+fn left_out(modules : Array[@m.Module]) -> Array[String] {
+  let lines = @app.listing(modules).split("\n").map(l => l.to_owned()).collect()
+  guard lines.search("== declared, and NOT TOLD HERE YET") is Some(at) else {
+    return []
   }
+  lines[at + 1:].iter().filter(l => l != "").collect()
 }
 
 ///|
-async test "what is declared and cannot be done yet is refused, each by its name" {
-  let said = refused(all)
+test "what is declared and the listing does not tell yet is named there, each by its name" {
   inspect(
-    said.join("\n"),
+    left_out(all).join("\n"),
     content=(
-      #|open Booking: this version of the framework cannot do this yet: a key that holds in some states only (while_=)
-      #|open Booking: this version of the framework cannot do this yet: what has to hold when a row comes into a state (gates=)
-      #|open Join: this version of the framework cannot do this yet: a decision (decide=)
-      #|open AddSlots: this version of the framework cannot do this yet: what its decision refuses with (refuses)
-      #|open AddSlots: this version of the framework cannot do this yet: a decision (decide=)
-      #|open EditSlot: this version of the framework cannot do this yet: rules (does=)
-      #|open Book: this version of the framework cannot do this yet: what the caller is told (outcome=)
-      #|open Book: this version of the framework cannot do this yet: rules (does=)
-      #|open CloseSlot: this version of the framework cannot do this yet: rules (does=)
-      #|open Slot.taken: this version of the framework cannot do this yet: how a derived column is computed (compute)
-      #|open IssuePass: this version of the framework cannot do this yet: a decision (decide=)
-      #|open ShowPass: this version of the framework cannot do this yet: what the caller is told (outcome=)
-      #|open ShowPass: this version of the framework cannot do this yet: rules (does=)
-      #|open MakeOffer: this version of the framework cannot do this yet: a decision (decide=)
-      #|open EditOffer.offer_id: this version of the framework cannot do this yet: the version the caller has looked at (seen=)
-      #|open EditOffer: this version of the framework cannot do this yet: a row written as a whole (rewrites)
-      #|open EditOffer: this version of the framework cannot do this yet: what its decision refuses with (refuses)
-      #|open EditOffer: this version of the framework cannot do this yet: a decision (decide=)
-      #|open EditOffer: this version of the framework cannot do this yet: rules (does=)
-      #|open PlaceOrder: this version of the framework cannot do this yet: that the same thing is done once (once=)
-      #|open PlaceOrder: this version of the framework cannot do this yet: what the caller is told (outcome=)
-      #|open PlaceOrder: this version of the framework cannot do this yet: rules (does=)
-      #|open MoneyIn: this version of the framework cannot do this yet: what holds among what is given (checks=)
-      #|open MoneyIn: this version of the framework cannot do this yet: that the same thing is done once (once=)
-      #|open MoneyIn: this version of the framework cannot do this yet: what the caller is told (outcome=)
-      #|open MoneyIn: this version of the framework cannot do this yet: rules (does=)
-      #|open SendRefund: this version of the framework cannot do this yet: a process
-      #|open OrderLapses: this version of the framework cannot do this yet: a timer
-      #|open Hire: this version of the framework cannot do this yet: a decision (decide=)
-      #|open orders: this version of the framework cannot do this yet: where goes what could not be done (unfinished_..)
-      #|open orders: this version of the framework cannot do this yet: rules wired to what happens to a row (on)
-      #|open Order.received: this version of the framework cannot do this yet: how a derived column is computed (compute)
-      #|open orders: this version of the framework cannot do this yet: the record of every dispatch (each_dispatch)
-      #|open Pairing.no: this version of the framework cannot do this yet: a number counted within a group (sequence)
-      #|open Pairing: this version of the framework cannot do this yet: a key by which a row is handed back (replays=)
-      #|open Pairing: this version of the framework cannot do this yet: columns that are handed back (gives_back=)
-      #|open Pairing: this version of the framework cannot do this yet: a key of two columns in any order (pair_key)
-      #|open Pairing: this version of the framework cannot do this yet: what holds among its columns (checks=)
-      #|open Pairing: this version of the framework cannot do this yet: rows removed with the one they refer to (on_remove=)
-      #|open Pair.slot_id: this version of the framework cannot do this yet: the version the caller has looked at (seen=)
-      #|open Pair.screen: this version of the framework cannot do this yet: an item that is only noted (only_noted=)
-      #|open Pair.leg: this version of the framework cannot do this yet: what holds among the items of a record (checks=)
-      #|open Pair: this version of the framework cannot do this yet: what has to hold before anything is done (needs=)
-      #|open Pair: this version of the framework cannot do this yet: what the caller is told (outcome=)
-      #|open Pair: this version of the framework cannot do this yet: rows its decision reads (protects)
-      #|open Pair: this version of the framework cannot do this yet: what its decision refuses with (refuses)
-      #|open Pair: this version of the framework cannot do this yet: digests its decision makes (digests)
-      #|open Pair: this version of the framework cannot do this yet: a decision (decide=)
-      #|open Pair: this version of the framework cannot do this yet: rules (does=)
-      #|open most_games: this version of the framework cannot do this yet: a setting
+      #|AddSlots: a decision (decide=)
+      #|AddSlots: what its decision refuses with (refuses)
+      #|Book: rules (does=)
+      #|Book: what the caller is told (outcome=)
+      #|Booking: a key that holds in some states only (while_=)
+      #|Booking: what has to hold when a row comes into a state (gates=)
+      #|CloseSlot: rules (does=)
+      #|EditOffer.offer_id: the version the caller has looked at (seen=)
+      #|EditOffer: a decision (decide=)
+      #|EditOffer: a row written as a whole (rewrites)
+      #|EditOffer: rules (does=)
+      #|EditOffer: what its decision refuses with (refuses)
+      #|EditSlot: rules (does=)
+      #|Hire: a decision (decide=)
+      #|IssuePass: a decision (decide=)
+      #|Join: a decision (decide=)
+      #|MakeOffer: a decision (decide=)
+      #|MoneyIn: rules (does=)
+      #|MoneyIn: that the same thing is done once (once=)
+      #|MoneyIn: what holds among what is given (checks=)
+      #|MoneyIn: what the caller is told (outcome=)
+      #|Order.received: how a derived column is computed (compute)
+      #|OrderLapses: a timer
+      #|Pair.leg: what holds among the items of a record (checks=)
+      #|Pair.screen: an item that is only noted (only_noted=)
+      #|Pair.slot_id: the version the caller has looked at (seen=)
+      #|Pair: a decision (decide=)
+      #|Pair: digests its decision makes (digests)
+      #|Pair: rows its decision reads (protects)
+      #|Pair: rules (does=)
+      #|Pair: what has to hold before anything is done (needs=)
+      #|Pair: what its decision refuses with (refuses)
+      #|Pair: what the caller is told (outcome=)
+      #|Pairing.no: a number counted within a group (sequence)
+      #|Pairing: a key by which a row is handed back (replays=)
+      #|Pairing: a key of two columns in any order (pair_key)
+      #|Pairing: columns that are handed back (gives_back=)
+      #|Pairing: rows removed with the one they refer to (on_remove=)
+      #|Pairing: what holds among its columns (checks=)
+      #|PlaceOrder: rules (does=)
+      #|PlaceOrder: that the same thing is done once (once=)
+      #|PlaceOrder: what the caller is told (outcome=)
+      #|SendRefund: a process
+      #|ShowPass: rules (does=)
+      #|ShowPass: what the caller is told (outcome=)
+      #|Slot.taken: how a derived column is computed (compute)
+      #|most_games: a setting
+      #|orders: rules wired to what happens to a row (on)
+      #|orders: the record of every dispatch (each_dispatch)
+      #|orders: where goes what could not be done (unfinished_..)
     ),
   )
 }
 
 ///|
-async test "the listing says what it leaves out" {
-  let listing = @app.listing(all)
-  for line in refused(all) {
-    let what = line
-      .replace(old="open ", new="")
-      .replace(old="this version of the framework cannot do this yet: ", new="")
-    assert_true(listing.contains(what), msg=what)
+async test "none of what the listing leaves out keeps an application from being opened" {
+  let trial = @trial.Trial::open(
+    all,
+    store=@app.sqlite(":memory:"),
+    starts_at=start,
+    settings=[most_games.set_to(3L)],
+  )
+  trial.close()
+  // Put into service it has to be given what it asks for, and says so.
+  assert_eq(
+    opened(all),
+    "open App::open: not given: setting most_games, digest key hints",
+  )
+}
+
+///|
+/// How it goes when these are opened with nothing besides.
+async fn opened(modules : Array[@m.Module]) -> String {
+  let (app, _) = @app.App::open(modules, store=@app.sqlite(":memory:")) catch {
+    error => return told_of(error)
   }
+  app.close()
+  "opened"
 }
 
 ///|
@@ -413,57 +427,192 @@ priv struct Look {
 }
 
 ///|
-async test "what a condition asks and nothing answers yet is refused too" {
-  let asks = (
-    who : @m.Who[User],
-    cond : (@m.Host[Slot, @m.Named]) -> @m.Expr[Slot, @m.Named, Bool],
-  ) => {
-    let held = @m.condition("held", of=slot, cond)
-    let look : @m.Interaction[Look, Unit, User] = @m.interaction(
-      "Look",
-      who~,
-      outcome=@m.done(),
-      i => {
-        slot: i.arg_id(
-          "slot_id",
-          slot.name,
-          @m.mine((s, me) => is_owner(s, me) & s.holds(held)),
-        ),
-      },
-      does=(_, _) => [],
-    )
-    refused([
-      @m.module_("m", [user.part(), look.part()]),
-      @m.module_("n", [slot.part()]),
-    ])
-  }
-  let few = @m.callers("few", of=user, live=_ => {
-    [(@m.lit(1L).less(most_games.now()), too_late)]
-  })
-  let second = @m.day_number(1L)
-  let old : (@m.Host[Slot, @m.Named]) -> @m.Expr[Slot, @m.Named, Bool] = s => {
-    s[slot.f.capacity].less(@m.lit(5))
-  }
-  let said = [
-    ..asks(me, s => s.newborn()),
-    ..asks(me, s => s.received().less(s.now(even_late="so be it"))),
-    ..asks(me, s => s[slot.f.capacity].less(most_games.now())),
-    ..asks(few, old),
-    ..asks(me, s => {
-      s.now().date(@m.lit(@m.zone("Asia/Tokyo"))).less(@m.lit(second))
-    }),
-  ]
-  inspect(
-    said.join("\n"),
-    content=(
-      #|open Look.slot_id: this version of the framework cannot do this yet: whether a row was made in this dispatch (newborn)
-      #|open Look.slot_id: this version of the framework cannot do this yet: when it was received (received)
-      #|open Look.slot_id: this version of the framework cannot do this yet: the moment it is done, however late (even_late=)
-      #|open Look.slot_id: this version of the framework cannot do this yet: a setting
-      #|open few: this version of the framework cannot do this yet: a setting
-      #|open Look.slot_id: this version of the framework cannot do this yet: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days)
-    ),
+priv struct Mine {
+  id : @m.Field[Mine, @m.Id[Slot], @m.Shown]
+}
+
+///|
+/// How it goes when an application is opened that asks this at one of the places where a statement for
+/// the database is made of it: whether the caller counts, whose the row is that a payload names, what a
+/// policy lets through, what a query asks for and in which order, what is waited for.
+async fn asking(
+  store : @app.Store,
+  live~ : (@m.Me[@m.Plain, User]) -> @m.Expr[@m.Plain, @m.Plain, Bool] = x => {
+    x[user.f.name].unless_erased(_ => @m.lit(true), if_erased=false)
+  },
+  mine~ : (@m.Line[Slot, @m.Reader]) -> @m.Expr[Slot, @m.Reader, Bool] = _ => {
+    @m.lit(true)
+  },
+  allows~ : (@m.Line[Slot, @m.Reader]) -> @m.Expr[Slot, @m.Reader, Bool] = _ => {
+    @m.lit(true)
+  },
+  where_~ : (@m.Line[Slot, Mine]) -> @m.Expr[Slot, Mine, Bool] = _ => {
+    @m.lit(true)
+  },
+  order~ : (@m.Line[Slot, Mine]) -> @m.Order[Slot, Mine] = s => {
+    @m.sorted([s.id().asc()])
+  },
+  until~ : (@m.Line[Mine, Mine]) -> @m.Expr[Mine, Mine, Bool] = _ => {
+    @m.lit(true)
+  },
+) -> String {
+  let him = @m.callers("him", of=user, live=x => [(live(x), too_late)])
+  let look : @m.Interaction[Look, Unit, User] = @m.interaction(
+    "Look",
+    who=him,
+    outcome=@m.done(),
+    i => {
+      slot: i.arg_id(
+        "slot_id",
+        slot.name,
+        @m.mine((s, me) => is_owner(s, me) & mine(s)),
+      ),
+    },
+    does=(_, _) => [],
   )
-  // Nothing new in it: only the last word is left, that nothing can be dispatched yet.
-  @debug.assert_eq(asks(me, old), [])
+  let his_own = @m.grant(
+    "his_own",
+    of=slot,
+    to=him,
+    allows=(s, me) => is_owner(s, me) & allows(s),
+    shows=_ => [slot.f.title.see()],
+  )
+  let my_slots : @m.Query[Mine] = @m.query(
+    "my_slots",
+    of=slot,
+    under=[his_own],
+    at_most=1,
+    q => { id: q.id(), },
+    where_=(s, _, _) => where_(s),
+    order=(s, _, _) => order(s),
+  )
+  let come = @m.wait("come", on=my_slots, until~)
+  let trial = @trial.Trial::open(
+    [
+      @m.module_("m", [
+        user.part(),
+        slot.part(),
+        look.part(),
+        my_slots.part(),
+        come.part(),
+        most_games.part(),
+      ]),
+    ],
+    store~,
+    starts_at=start,
+    settings=[most_games.set_to(3L)],
+  ) catch {
+    error => return told_of(error)
+  }
+  trial.close()
+  "opened"
+}
+
+///|
+/// Something of the calendar.
+fn[H, V] after_noon(now : @m.Expr[H, V, @m.Time]) -> @m.Expr[H, V, Bool] {
+  @m.lit(720L).less(now.minute_of_day(@m.lit(@m.zone("Asia/Tokyo"))))
+}
+
+///|
+fn[H, V] by_setting() -> @m.Expr[H, V, Bool] {
+  @m.lit(1L).less(most_games.now())
+}
+
+///|
+priv struct Spot {
+  at : @m.Field[Spot, @m.Vector, @m.Fixed]
+}
+
+///|
+priv struct Near {
+  id : @m.Field[Near, @m.Id[Spot], @m.Shown]
+}
+
+///|
+/// The same of the one order that takes a column of its own kind.
+async fn asking_the_nearest(store : @app.Store) -> String {
+  let spot : @m.Entity[Spot] = @m.entity(@m.name("Spot"), c => {
+    at: c.col("at", @m.vector(2)),
+  })
+  let seen = @m.grant("seen", of=spot, to=me, allows=(_, _) => @m.lit(true), shows=_ => {
+    [spot.f.at.see()]
+  })
+  let near : @m.Query[Near] = @m.query(
+    "near",
+    of=spot,
+    under=[seen],
+    at_most=1,
+    q => { id: q.id(), },
+    order=(s, _, _) => @m.nearest(s[spot.f.at], to=s[spot.f.at]),
+  )
+  let trial = @trial.Trial::open(
+    [@m.module_("m", [user.part(), spot.part(), near.part()])],
+    store~,
+    starts_at=start,
+  ) catch {
+    error => return told_of(error)
+  }
+  trial.close()
+  "opened"
+}
+
+///|
+async test "what the database cannot be asked refuses the application, wherever it is asked" {
+  let newborn = @m.condition("newborn", of=slot, s => s.newborn())
+  let quick = @m.condition("quick", of=slot, s => {
+    s.now().since(s.received()).less(@m.lit(@m.days(1)))
+  })
+  let late = @m.condition("late", of=slot, s => {
+    s.now(even_late="so be it").since(s.now()).less(@m.lit(@m.days(1)))
+  })
+  let store = @app.sqlite(":memory:")
+  assert_eq(asking(store), "opened")
+  assert_eq(asking(store, mine=s => s.holds(late)), "opened")
+  assert_eq(asking(store, allows=s => s.holds(late)), "opened")
+  assert_eq(asking(store, where_=s => s.holds(late)), "opened")
+  // It is told before anything is asked of the database, so there need not be one.
+  for store in [store, @app.postgres("postgresql://127.0.0.1:1/none")] {
+    let told = [
+      ("born, whose it is", asking(store, mine=s => s.holds(newborn))),
+      ("born, a policy", asking(store, allows=s => s.holds(newborn))),
+      ("born, a query", asking(store, where_=s => s.holds(newborn))),
+      ("received, whose it is", asking(store, mine=s => s.holds(quick))),
+      ("received, a policy", asking(store, allows=s => s.holds(quick))),
+      ("received, a query", asking(store, where_=s => s.holds(quick))),
+      ("setting, live", asking(store, live=_ => by_setting())),
+      ("setting, whose it is", asking(store, mine=_ => by_setting())),
+      ("setting, a policy", asking(store, allows=_ => by_setting())),
+      ("setting, a query", asking(store, where_=_ => by_setting())),
+      ("calendar, live", asking(store, live=x => after_noon(x.now()))),
+      ("calendar, whose it is", asking(store, mine=s => after_noon(s.now()))),
+      ("calendar, a policy", asking(store, allows=s => after_noon(s.now()))),
+      ("calendar, a query", asking(store, where_=s => after_noon(s.now()))),
+      (
+        "calendar, an order",
+        asking(store, order=s => @m.sorted([after_noon(s.now()).asc()])),
+      ),
+      ("calendar, a wait", asking(store, until=s => after_noon(s.now()))),
+      ("the nearest", asking_the_nearest(store)),
+    ]
+    inspect(told.map(t => "\{t.0}: \{t.1}").join("\n"), content=(
+      #|born, whose it is: open Look.slot_id: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
+      #|born, a policy: open his_own: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
+      #|born, a query: open my_slots: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
+      #|received, whose it is: open Look.slot_id: when it was received (received) cannot be asked of the database yet
+      #|received, a policy: open his_own: when it was received (received) cannot be asked of the database yet
+      #|received, a query: open my_slots: when it was received (received) cannot be asked of the database yet
+      #|setting, live: open him: the setting most_games cannot be asked of the database yet
+      #|setting, whose it is: open Look.slot_id: the setting most_games cannot be asked of the database yet
+      #|setting, a policy: open his_own: the setting most_games cannot be asked of the database yet
+      #|setting, a query: open my_slots: the setting most_games cannot be asked of the database yet
+      #|calendar, live: open him: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+      #|calendar, whose it is: open Look.slot_id: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+      #|calendar, a policy: open his_own: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+      #|calendar, a query: open my_slots: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+      #|calendar, an order: open my_slots: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+      #|calendar, a wait: open come: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+      #|the nearest: open near: which rows are the nearest (nearest) cannot be asked of the database yet
+    ))
+  }
 }
