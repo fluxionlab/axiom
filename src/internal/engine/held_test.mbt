@@ -69,16 +69,24 @@ async fn meet(
     group.spawn_bg(async fn() {
       b = end_of(bench.engine.probed(second.probe(without~, unchecked~)), other)
     })
-    // Long enough for the second to be through, or to stand before a lock.
-    for _ in 0..<40 {
-      if b != "" {
-        break
-      }
+    // Until the second is through or waits for a lock, however slow the machine is.
+    for n = 0; b == "" && !somebody_waits(bench); n = n + 1 {
+      guard n < 3000 else { fail("the second is neither through nor waiting") }
       @async.sleep(10)
     }
     first.let_go()
   })
   (a, b, second.seen())
+}
+
+///|
+/// Whether anybody waits for a lock in this database.
+async fn somebody_waits(bench : @trial.Bench) -> Bool {
+  bench.engine.env.driver.query(
+    "SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database()",
+    [],
+  )
+  is [_, ..]
 }
 
 ///|
