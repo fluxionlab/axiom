@@ -695,9 +695,10 @@ async test "two that remove one row" {
   let remove = numbered(2L, removes)
   let stools = [(1L, 1L, 0L, P), (2L, 2L, 0L, P)]
   named(
-    "one has it by its id, and says that it is always there",
+    "one has it by its id, and does not say what is done where it is not there",
     None,
-    "BROKEN Ask#2: there is no such Stool, and what is done then is not said",
+    // It is the caller who has named it.
+    "refused",
   )
   named(
     "one has it by its id, and does nothing where it is not there",

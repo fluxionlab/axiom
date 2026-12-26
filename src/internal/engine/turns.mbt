@@ -442,8 +442,8 @@ fn Work::is_of_layer(self : Work, row : @plan.RowKey, by : Ran) -> Bool {
 }
 
 ///|
-/// What it is on record for is what it does as the first. The row it then makes, or takes by its key, is the
-/// one it has found; other rows it has made are its own.
+/// What it is on record for is what it does as the first, and what it has done where it was not the first.
+/// The row it makes then, or takes by its key, is the one it has found; other rows it has made are its own.
 fn Ran::as_the_first(self : Ran, first : Ran) -> Ran {
   let made = (one : Ran, key : @plan.RowKey) => {
     one.ops.iter().any(op => op is In(other, _, _, _) && other == key)
@@ -460,9 +460,92 @@ fn Ran::as_the_first(self : Ran, first : Ran) -> Ran {
   for key, by in self.origins {
     if made(self, key) && self.host != Some(key) {
       origins[key] = by
+    } else {
+      origins[key] = match origins.get(key) {
+        Some(first) => by_both(first, by)
+        None => by
+      }
     }
   }
   { ..self, origins, }
+}
+
+///|
+/// By whoever is among the one or the other.
+fn by_both(one : @land.Origins, other : @land.Origins) -> @land.Origins {
+  let both = (a : Array[@land.Origin], b : Array[@land.Origin]) => {
+    [..a, ..b.filter(by => !a.contains(by))]
+  }
+  let cells = one.cells.copy()
+  for column, by in other.cells {
+    cells[column] = both(cells.get(column).unwrap_or([]), by)
+  }
+  { row: both(one.row, other.row), cells, }
+}
+
+///|
+/// The first of several that would all make one row has made it, and another of them has found it and gone on
+/// from there. In the place of that other this one would have done so: that is on record too.
+async fn Turns::as_the_second(
+  self : Turns,
+  i : Int32,
+  one : Piece,
+  ran : Array[Piece?],
+) -> Piece {
+  let made : Map[@plan.RowKey, Unit] = Map([])
+  for part in one.parts {
+    for op in part.ops {
+      if op is In(key, _, _, _) {
+        made[key] = ()
+      }
+    }
+  }
+  let goes_on = (j : Int32) => {
+    ran[j] is Some(other) &&
+    other.parts
+    .iter()
+    .any(part => {
+      part.ops.iter().any(op => op is Up(key, _, _, _) && made.contains(key))
+    })
+  }
+  guard !made.is_empty() &&
+    self.beside[i].iter().find_first(goes_on) is Some(other) else {
+    return one
+  }
+  let over = self.was.fork(self.start.copy())
+  let there = self.before[i].copy()
+  for j in self.before[other] {
+    if !there.contains(j) && j != i {
+      there.push(j)
+    }
+  }
+  there.sort_by((a, b) => self.place[a].compare(self.place[b]))
+  self.stopped = false
+  for j in [..there, other] {
+    let found = Some(self.piece(j, Some([]))) catch {
+      error => if self.stopped { None } else { raise error }
+    }
+    guard found is Some(found) else { return one }
+    for part in found.parts {
+      over.take_over(part, [])
+    }
+  }
+  let second = over.fork(over.store.now.copy()).go_through(self.calls[i], true)
+  guard second.err is None else { return one }
+  let parts = one.parts.map(part => {
+    guard second.parts.iter().find_first(s => s.call.row == part.call.row)
+      is Some(second) else {
+      return part
+    }
+    let origins = part.origins.copy()
+    for key, by in second.origins {
+      if origins.get(key) is Some(first) && made.contains(key) {
+        origins[key] = by_both(first, by)
+      }
+    }
+    { ..part, origins, }
+  })
+  { ..one, parts, }
 }
 
 ///|
@@ -701,7 +784,7 @@ async fn Work::in_order(
   }
   for i in line {
     if ran[i] is Some(one) {
-      ran[i] = Some(turns.by_itself(i, one))
+      ran[i] = Some(turns.as_the_second(i, turns.by_itself(i, one), ran))
     }
   }
   let out = []

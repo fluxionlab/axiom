@@ -61,17 +61,27 @@ struct Tidy {
 }
 
 ///|
+struct Tidier {
+  shelf : @m.Field[Tidier, @m.Id[Shelf], @m.Link]
+}
+
+///|
+let tidier : @m.Entity[Tidier] = @m.entity(@m.name("Tidier"), c => {
+  shelf: c.refers("shelf_id", shelf.name),
+})
+
+///|
 /// Whoever sorts them has a shelf himself: the second one.
-let tidier : @m.Who[Shelf] = @m.callers(
+let who_tidies : @m.Who[Tidier] = @m.callers(
   "tidier",
-  of=shelf,
+  of=tidier,
   never_stops="for this example",
 )
 
 ///|
-let tidy : @m.Interaction[Tidy, Unit, Shelf] = @m.interaction(
+let tidy : @m.Interaction[Tidy, Unit, Tidier] = @m.interaction(
   "SortBooks",
-  who=tidier,
+  who=who_tidies,
   outcome=@m.done(),
   i => {
     let why = "for this example"
@@ -93,7 +103,7 @@ priv struct Asked_ {
   two : @m.Field[Tidy, @m.Id[Book], @m.Found]
   by : @m.Field[Tidy, Int64, @m.Told]
   edit : @m.Field[Tidy, @m.Edit[Int64], @m.Told]
-  me : @m.Me[Tidy, Shelf]
+  me : @m.Me[Tidy, Tidier]
 }
 
 ///|
@@ -326,7 +336,7 @@ fn[H] Q::ex(
     MostIs(n) => e[i.here.then(shelf.f.most)].at_least(@m.lit(n))
     OneHas(n) => e[i.one.then(book.f.n)].less(@m.lit(n))
     ByIs(n) => e[i.by].at_least(@m.lit(n))
-    MineIs(n) => i.me[shelf.f.most].at_least(@m.lit(n))
+    MineIs(n) => i.me[tidier.f.shelf.then(shelf.f.most)].at_least(@m.lit(n))
   }
 }
 
@@ -794,107 +804,114 @@ fn shelves_module(
   few~ : Bool,
 ) -> @m.Module {
   let f = book.f
-  @m.module_("shelves", [shelf.part(), book.part(), tidy.part()], wires=w => {
-    let counted = (x : @m.Raw[Book, @m.Plain]) => {
-      x[f.st].among(if few { [H] } else { [P, H] })
-    }
-    w.compute(shelf.f.sum, @m.sum(book, by=f.shelf, value=f.n, where_=counted))
-    w.compute(
-      shelf.f.held,
-      @m.count(book, by=f.shelf, where_=x => x[f.st].among([H])),
-    )
-    w.compute(
-      shelf.f.last,
-      @m.latest(
-        book,
-        by=f.shelf,
-        value=x => x[f.n],
-        order=x => x[f.k],
-        where_=counted,
-      ),
-    )
-    w.compute(
-      shelf.f.first,
-      @m.earliest(
-        book,
-        by=f.shelf,
-        value=x => x[f.n],
-        order=x => x[f.k],
-        where_=counted,
-      ),
-    )
-    w.compute(f.lim, @m.lookup(f.shelf.then(shelf.f.most)))
-    let count = (n : Int64) => {
-      @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, _) => {
-        @m.always(@m.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))))
-      })
-    }
-    let more = (at : @m.Field[Book, Int64, @m.Mutable], n : Int64) => {
-      (x : @m.Host[Book, Book], _ : @m.Event[Book, Book]) => {
-        @m.always(@m.apply(x.set(at, x[at] + @m.lit(n))))
+  @m.module_(
+    "shelves",
+    [shelf.part(), tidier.part(), book.part(), tidy.part()],
+    wires=w => {
+      let counted = (x : @m.Raw[Book, @m.Plain]) => {
+        x[f.st].among(if few { [H] } else { [P, H] })
       }
-    }
-    let in_turn = (step : @m.Step[Book], place : Int32) => {
-      step.in_turn(place~, by=(e : @m.Event[Book, Book]) => {
-        [e[f.shelf.then(shelf.f.nr)].first_least(), e[f.k].first_least()]
-      })
-    }
-    let taken = [
-      in_turn(count(10_000L), 0),
-      in_turn(@m.at(book, _ => @m.own_row(), more(f.m, 10L)), 1),
-    ]
-    if after is Some((finds, does)) {
-      let step = then_step(finds, does)
-      let first = (up : Bool, x : @m.Expr[Book, Book, Int64]) => {
-        if up {
-          x.first_least()
-        } else {
-          x.first_greatest()
-        }
-      }
-      let by = (it : (@m.Event[Book, Book]) -> @m.InTurn[Book]) => {
-        step.in_turn(place=2, by=(e : @m.Event[Book, Book]) => {
-          [
-            it(e),
-            e[f.shelf.then(shelf.f.nr)].first_least(),
-            e[f.k].first_least(),
-          ]
+      w.compute(
+        shelf.f.sum,
+        @m.sum(book, by=f.shelf, value=f.n, where_=counted),
+      )
+      w.compute(
+        shelf.f.held,
+        @m.count(book, by=f.shelf, where_=x => x[f.st].among([H])),
+      )
+      w.compute(
+        shelf.f.last,
+        @m.latest(
+          book,
+          by=f.shelf,
+          value=x => x[f.n],
+          order=x => x[f.k],
+          where_=counted,
+        ),
+      )
+      w.compute(
+        shelf.f.first,
+        @m.earliest(
+          book,
+          by=f.shelf,
+          value=x => x[f.n],
+          order=x => x[f.k],
+          where_=counted,
+        ),
+      )
+      w.compute(f.lim, @m.lookup(f.shelf.then(shelf.f.most)))
+      let count = (n : Int64) => {
+        @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, _) => {
+          @m.always(@m.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))))
         })
       }
-      taken.push(
-        match turn {
-          ByShelf => in_turn(step, 2)
-          ByWhatItHas(up) => by(e => first(up, e[f.shelf.then(shelf.f.most)]))
-          ByItsNumber(up) => by(e => first(up, e[f.n]))
-          Unsaid => step
-        },
-      )
-    }
-    w.on(book.born(), [in_turn(count(1_000_000L), 0)])
-    w.on(f.st.enters(H), taken)
-    w.on(f.st.enters(D), [
-      in_turn(count(100L), 0),
-      in_turn(
-        @m.at(
-          book,
-          e => {
-            @m.by_maybe(
-              e[f.next],
-              none=@m.skip(why="it leads nowhere"),
-              missing=@m.skip(why="it is gone"),
-            )
+      let more = (at : @m.Field[Book, Int64, @m.Mutable], n : Int64) => {
+        (x : @m.Host[Book, Book], _ : @m.Event[Book, Book]) => {
+          @m.always(@m.apply(x.set(at, x[at] + @m.lit(n))))
+        }
+      }
+      let in_turn = (step : @m.Step[Book], place : Int32) => {
+        step.in_turn(place~, by=(e : @m.Event[Book, Book]) => {
+          [e[f.shelf.then(shelf.f.nr)].first_least(), e[f.k].first_least()]
+        })
+      }
+      let taken = [
+        in_turn(count(10_000L), 0),
+        in_turn(@m.at(book, _ => @m.own_row(), more(f.m, 10L)), 1),
+      ]
+      if after is Some((finds, does)) {
+        let step = then_step(finds, does)
+        let first = (up : Bool, x : @m.Expr[Book, Book, Int64]) => {
+          if up {
+            x.first_least()
+          } else {
+            x.first_greatest()
+          }
+        }
+        let by = (it : (@m.Event[Book, Book]) -> @m.InTurn[Book]) => {
+          step.in_turn(place=2, by=(e : @m.Event[Book, Book]) => {
+            [
+              it(e),
+              e[f.shelf.then(shelf.f.nr)].first_least(),
+              e[f.k].first_least(),
+            ]
+          })
+        }
+        taken.push(
+          match turn {
+            ByShelf => in_turn(step, 2)
+            ByWhatItHas(up) => by(e => first(up, e[f.shelf.then(shelf.f.most)]))
+            ByItsNumber(up) => by(e => first(up, e[f.n]))
+            Unsaid => step
           },
-          more(f.n, 100L),
+        )
+      }
+      w.on(book.born(), [in_turn(count(1_000_000L), 0)])
+      w.on(f.st.enters(H), taken)
+      w.on(f.st.enters(D), [
+        in_turn(count(100L), 0),
+        in_turn(
+          @m.at(
+            book,
+            e => {
+              @m.by_maybe(
+                e[f.next],
+                none=@m.skip(why="it leads nowhere"),
+                missing=@m.skip(why="it is gone"),
+              )
+            },
+            more(f.n, 100L),
+          ),
+          1,
         ),
-        1,
-      ),
-    ])
-    w.when_asked(tidy, (i, me) => {
-      let { here, one, two, by, edit, } = i
-      let i = Asked_::{ here, one, two, by, edit, me, }
-      ones.mapi((nth, one) => one.step(i, nth, set))
-    })
-  })
+      ])
+      w.when_asked(tidy, (i, me) => {
+        let { here, one, two, by, edit, } = i
+        let i = Asked_::{ here, one, two, by, edit, me, }
+        ones.mapi((nth, one) => one.step(i, nth, set))
+      })
+    },
+  )
 }
 
 ///|

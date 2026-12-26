@@ -590,9 +590,8 @@ async fn Case::by_engine(
       ]),
     )
   }
-  let by = trial
-    .door()
-    .signed_in(tidier, shelves[1], until=start.plus(@m.days(1)))
+  let who = trial.seed(tidier, [@trial.holds(tidier.f.shelf, shelves[1])])
+  let by = trial.door().signed_in(who_tidies, who, until=start.plus(@m.days(1)))
   let got = outcome(
     () => {
       ignore(
