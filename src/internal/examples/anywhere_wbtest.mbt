@@ -2,7 +2,15 @@
 // down. Here each of them is put into every place there is, one at a time.
 
 ///|
-let tables : @plan.EntityPlan = plain_entity("Table", [("n", Int)])
+let tables : @plan.EntityPlan = plain_entity("Table", [
+  ("n", Int),
+  ("on_id", Id("Table")),
+  ("up_id", Opt(Id("Table"))),
+  ("now_id", Opt(Points("Table", "it is moved"))),
+  ("opt", Opt(Int)),
+  ("his", Personal(Int, false)),
+  ("his_opt", Personal(Opt(Int), true)),
+])
 
 ///|
 let dishes : @plan.EntityPlan = plain_entity("Dish", [
@@ -1211,6 +1219,152 @@ test "a column is looked for in the row that is there" {
     }
     if !told(n("Other", Int), ": Other.n is used on \{entity}, and") {
       wrong.push("\{about}: a column of another entity")
+    }
+  }
+  if wrong is [_, ..] {
+    fail("\{wrong.length()}:\n\{wrong.join("\n")}")
+  }
+}
+
+///|
+/// One step along a reference, as each of the ways to write it makes it.
+#derive(Eq, Debug)
+priv enum Step_ {
+  Then
+  MaybeThen
+  MaybeThenOpt
+  MaybeThenPersonalOpt
+  NowThen
+}
+
+///|
+/// The value beyond this step, as it is told before it; none where it cannot be written so.
+fn Step_::makes(self : Step_, ty : @plan.TypePlan) -> @plan.TypePlan? {
+  match (self, ty) {
+    (Then, _) => Some(ty)
+    (MaybeThen | NowThen, _) => Some(Opt(ty))
+    (MaybeThenOpt, Opt(_)) => Some(ty)
+    (MaybeThenPersonalOpt, Personal(Opt(t), on_record)) =>
+      Some(Opt(Personal(t, on_record)))
+    _ => None
+  }
+}
+
+///|
+fn Step_::hop(self : Step_) -> @plan.Hop {
+  {
+    via: match self {
+      Then => "on_id"
+      NowThen => "now_id"
+      _ => "up_id"
+    },
+    to: "Table",
+    maybe: !(self is Then),
+    now: self is NowThen,
+  }
+}
+
+///|
+/// The column of a `Table` these steps lead to, had in hand with this type.
+fn beyond(
+  steps : Array[Step_],
+  column : String,
+  ty : @plan.TypePlan,
+) -> @plan.Path? {
+  let mut told = ty
+  for step in steps.rev() {
+    guard step.makes(told) is Some(next) else { return None }
+    told = next
+  }
+  Some({ from: "Table", hops: steps.map(s => s.hop()), column, ty: told, })
+}
+
+///|
+/// Each reference on the way that may be absent makes the value one that may be, once more or not as it is
+/// written. However many there are, the column is as declared; and one of another type is told by its name.
+test "a column is found along references any number of which may be absent" {
+  let wrong = []
+  // Every way of up to three steps, to every column.
+  let mut ways : Array[Array[Step_]] = [[]]
+  let all = [[]]
+  for _ in 0..<3 {
+    ways = ways
+      .map(way => {
+        [Step_::Then, MaybeThen, MaybeThenOpt, MaybeThenPersonalOpt, NowThen].map(step => {
+            [..way, step]
+          },
+        )
+      })
+      .flatten()
+    all.append(ways)
+  }
+  let q = bare_query()
+  let asked = (path : @plan.Path) => {
+    told_of(holding_all([Query({ ..q, where_: Cell(Line, path), })])).filter(x => {
+      x.contains("is not as declared")
+    })
+  }
+  let mut tried = 0
+  for c in tables.columns {
+    for way in all {
+      if beyond(way, c.name, c.ty) is Some(path) {
+        tried += 1
+        if asked(path) is [_, ..] {
+          wrong.push("\{c.name}, \{@debug.render(@debug.Repr(way))}: told")
+        }
+      }
+      // Had in hand as something else.
+      for other in ([Bool, Secret(c.ty), List(c.ty)] : Array[@plan.TypePlan]) {
+        guard beyond(way, c.name, other) is Some(path) else { continue }
+        if !asked(path).iter().any(x => x.contains(": Table.\{c.name} is not")) {
+          wrong.push(
+            "\{c.name}, \{@debug.render(@debug.Repr(way))}: let through as \{@debug.render(@debug.Repr(other))}",
+          )
+        }
+      }
+    }
+  }
+  // Beyond one that may be absent nothing is always there.
+  for way in all {
+    if beyond(way, "n", Int) is Some({ ty: Opt(_), .. } as path) &&
+      asked({ ..path, ty: Int, }) is [] {
+      wrong.push("n, \{@debug.render(@debug.Repr(way))}: said to be there")
+    }
+  }
+  // To each of the three that are always there 58, to each of the four that may be empty 85.
+  @debug.assert_eq(tried, 3 * 58 + 4 * 85)
+  // Wherever it can be written down.
+  let far : Array[Array[Step_]] = [
+    [MaybeThen, MaybeThen],
+    [NowThen, NowThen],
+    [NowThen, Then, MaybeThen, MaybeThen],
+  ]
+  let told = (all : Array[@plan.ModulePlan]) => {
+    told_of(all).filter(x => x.contains("Table.n is not as declared"))
+  }
+  for way in far {
+    let right = beyond(way, "n", Int).unwrap()
+    let other = beyond(way, "n", Bool).unwrap()
+    for s in places_for() {
+      for row in s.rows {
+        guard row.1 == "Table" else { continue }
+        if told((s.put)(Cell(row.0, right))) is [_, ..] {
+          wrong.push("\{s.about}: told of what is right")
+        }
+        if told((s.put)(Cell(row.0, other))) is [] {
+          wrong.push("\{s.about}: a column of another type")
+        }
+      }
+    }
+    for one in columns_alone() {
+      let (about, entity, put) = one
+      guard entity == "Table" else { continue }
+      if told(put(right)) is [_, ..] {
+        wrong.push("\{about}: told of what is right")
+      }
+      if told(put(other)) is [] {
+        wrong.push("\{about}: a column of another type")
+      }
     }
   }
   if wrong is [_, ..] {
