@@ -61,6 +61,35 @@ async fn Work::payload_holds(
 }
 
 ///|
+/// He has said of each item that asks for it which version of the row he has looked at, and of no other
+/// item. Where he has not, nothing would be compared and nobody be told: that is refused like an item
+/// that is left out.
+fn versions_told(
+  name : String,
+  items : Array[@plan.ItemPlan],
+  seen : Map[String, Int32],
+) -> Unit raise @run.Stop {
+  for item, _ in seen {
+    guard items.iter().any(i => i.name == item && i.seen) else {
+      raise Broken("\{name}.\{item} asks for no version (seen=)")
+    }
+  }
+  for item in items {
+    if item.seen && !seen.contains(item.name) {
+      raise Refused(
+        bad_value,
+        at=name,
+        about=Some({
+          field: "seen.\{item.name}",
+          rule: "required",
+          limit: None,
+        }),
+      )
+    }
+  }
+}
+
+///|
 /// A row that may be anybody's has to be there where it was said what the answer is if it is not. It
 /// is asked under the locks: nobody takes it away any more. Whether one is there that has to be his is
 /// told by `whose`, and in the same words as whether it is his.

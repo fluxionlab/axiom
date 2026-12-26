@@ -240,6 +240,7 @@ async fn asked(
     }
   }
   work.payload_holds(interaction, ask.items, ask.checks, cells)
+  versions_told(interaction, ask.items, seen)
   if same is Some(same) {
     if dry is None {
       let wanted = @hold.Wanted::new()
@@ -286,11 +287,9 @@ async fn asked(
   work.whose(ask, by, cells, now)
   work.rows_are_there(ask, cells)
   for item, version in seen {
-    let ids = []
-    ids_in(One(cells), item.split(".").map(x => x.to_owned()).to_array(), ids)
     guard ask.items.iter().find_first(i => i.name == item) is Some(plan) &&
       plan.ty.points_to() is Some(entity) &&
-      ids is [id] else {
+      cells.get(item) is Some(Text(id)) else {
       raise @run.Stop::Broken("\{interaction}: \{item} does not name one row")
     }
     guard work.ask(() => work.store.get({ entity, id, })) is Some(row) &&

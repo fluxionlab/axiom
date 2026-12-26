@@ -72,6 +72,26 @@ let silent : Array[Rule] = [
     },
   },
   {
+    // It would be kept, be refused each time it is taken up, and never be done.
+    id: "C30.report_of_a_version",
+    code: "C30",
+    run: w => {
+      let out = []
+      for i in w.interactions {
+        if i.once is Some(Reported(_, ..)) &&
+          i.items.iter().find_first(x => x.seen) is Some(item) {
+          out.push(
+            (
+              i.name,
+              "is reported by another system, which has looked at no version of ours, and \{item.name} asks for one: leave seen= out",
+            ),
+          )
+        }
+      }
+      out
+    },
+  },
+  {
     id: "C8.computed_twice",
     code: "C8",
     run: w => {

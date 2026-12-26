@@ -214,7 +214,36 @@ fn told_of(key : Bool) -> @m.Interaction[Told, Unit, @m.System] {
 }
 
 ///|
+/// Another system reports of a bulb, and `seen` whether it has to say which version of it.
+fn reported_of(seen : Bool) -> @m.Part {
+  let burnt : @m.Interaction[Turned, Unit, @m.System] = @m.interaction(
+    "Burnt",
+    who=@m.system,
+    outcome=@m.done(),
+    i => { bulb: i.arg_id("bulb_id", bulb.name, @m.anyones(), seen~), },
+    once=@m.reported(i => [i.bulb.col()]),
+    does=(i, _) => {
+      [
+        @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
+          @m.always(@m.apply(b.set(bulb.f.times, @m.lit(1))))
+        }),
+      ]
+    },
+  )
+  burnt.part()
+}
+
+///|
 let silent : Array[Example] = [
+  no(
+    "report_of_a_version",
+    "a report that would have to say which version was looked at",
+    bulbs([reported_of(true)]),
+    [
+      "C30 Burnt: is reported by another system, which has looked at no version of ours, and bulb_id asks for one: leave seen= out",
+    ],
+  ),
+  yes("report", "the same without", bulbs([reported_of(false)])),
   no(
     "known_without_a_key",
     "a report that is known by a telephone number, and no key to make the digest with",

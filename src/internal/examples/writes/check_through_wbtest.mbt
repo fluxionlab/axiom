@@ -370,6 +370,70 @@ async test "postgres: what a check has found before it could hold the row does n
 }
 
 ///|
+/// What the caller is told, and of which item.
+async fn told_where(f : async () -> Unit) -> String {
+  try f() catch {
+    @m.Refused(code~, about=Some(b), ..) => "\{code}: \{b.field} \{b.rule}"
+    @m.Refused(code~, ..) => code
+    @app.Broken(what) => "broken: \{what}"
+    error => "\{error}"
+  } noraise {
+    _ => "done"
+  }
+}
+
+///|
+async test "whoever does not say which version he has looked at, where that is asked, is told so and nothing is done" {
+  with_tokens("version_untold", async fn(t) {
+    let (ann, _) = a_member(t, "Ann")
+    let gate = t.door().system("the gate")
+    let one = a_token(t, ann)
+    let app = t.app()
+    let cells = [use_seen.f.token.to(one)]
+    assert_eq(
+      told_where(() => ignore(app.dispatch(use_seen, by=gate, cells))),
+      "bad_value: seen.token_id required",
+    )
+    // The same within a transaction of the application.
+    assert_eq(
+      told_where(() => {
+        app.transaction(by=gate, within=@m.seconds(5), async fn(tx) {
+          ignore(tx.dispatch(use_seen, cells))
+        })
+      }),
+      "bad_value: seen.token_id required",
+    )
+    guard t.row(token, one) is Some(row) else { fail("no token") }
+    assert_false(row[token.f.used])
+    assert_eq(
+      told_where(() => {
+        ignore(app.dispatch(use_seen, by=gate, cells, seen={ "token_id": 1 }))
+      }),
+      "done",
+    )
+  })
+}
+
+///|
+async test "a version of an item that asks for none is an error of the application" {
+  with_tokens("version_unasked", async fn(t) {
+    let (ann, _) = a_member(t, "Ann")
+    let gate = t.door().system("the gate")
+    let one = a_token(t, ann)
+    let said = told_where(() => {
+      ignore(
+        t
+        .app()
+        .dispatch(use_needed, by=gate, [use_needed.f.token.to(one)], seen={
+          "token_id": 1,
+        }),
+      )
+    })
+    assert_eq(said, "broken: UseNeeded.token_id asks for no version (seen=)")
+  })
+}
+
+///|
 async test "postgres: the version he has looked at is compared with that of the row as it is held" {
   @bench.on_postgres("seen_waits", async fn(url) {
     let t = @trial.Trial::open(
