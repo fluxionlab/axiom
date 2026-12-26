@@ -95,6 +95,9 @@ fn Lease::told(self : Lease) -> Array[@driver.SqlValue] {
 
 ///|
 /// Takes what is to be done now and nobody has in hand. Two that ask at once get different ones.
+///
+/// Of several that are due at the same moment nothing is promised about which is sent first, nor of any that
+/// are taken together. Where one has to come after another, let what came of the first bring it about.
 async fn Sender::take(self : Sender) -> Array[Lease] raise @run.Stop {
   let desk = self.desk
   if self.handlers.is_empty() {
