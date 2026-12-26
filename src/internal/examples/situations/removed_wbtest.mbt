@@ -257,3 +257,72 @@ async test "two remove one row with all that goes along" {
     )
   }
 }
+
+///|
+struct Clear {
+  one : @m.Field[Clear, @m.Id[Hall], @m.Told]
+  two : @m.Field[Clear, @m.Id[Hall], @m.Told]
+}
+
+///|
+/// Two rules each take the stools of a hall away as long as few of them are held, and how many are held goes
+/// by the stools. In two halls neither has anything to do with the other: a stool that is removed is of
+/// the hall it has always been of.
+async test "two remove the rows of two hosts, going by a total of the host" {
+  let clear = @m.interaction("Clear", who=@m.system, outcome=@m.done(), i => {
+    (
+      {
+        one: i.arg_id("one_id", hall.name, @m.anyones()),
+        two: i.arg_id("two_id", hall.name, @m.anyones()),
+      } : Clear)
+  })
+  let of = (which : @m.Field[Clear, @m.Id[Hall], @m.Told]) => {
+    @m.each(
+      stool,
+      within=stool.f.hall,
+      of=e => e[which],
+      where_=(_, _) => @m.lit(true),
+      rows=@m.OnlyOld,
+      (x, _) => {
+        @m.when(
+          x[stool.f.hall.then(hall.f.held)].less(@m.lit(2L)),
+          @m.apply(x.remove()),
+        ).otherwise(@m.skip(why="many are held"))
+      },
+    )
+  }
+  let m = stools_module([], more=[clear.part()], wires=w => {
+    w.when_asked(clear, (i, _) => [of(i.one), of(i.two)])
+  })
+  for
+    one in [
+      ("of two halls", true, "3 7 p"),
+      ("of one hall", false, "needs an order"),
+    ] {
+    came(one.0, one.2, m, [("Stool", "\"k\", \"n\", \"st\"")], async fn(t) {
+      let halls = []
+      for _ in 0..<3 {
+        halls.push(t.seed(hall, [@trial.holds(hall.f.most, 0L)]))
+      }
+      for i, st in [P, H, P] {
+        ignore(
+          t.seed(stool, [
+            @trial.holds(stool.f.hall, halls[i]),
+            @trial.holds(stool.f.k, i.to_int64() + 1L),
+            @trial.holds(stool.f.n, 7L),
+            @trial.holds(stool.f.m, 0L),
+            @trial.holds(stool.f.st, st),
+          ]),
+        )
+      }
+      ignore(
+        t
+        .app()
+        .dispatch(clear, by=t.door().system("c"), [
+          clear.f.one.to(halls[0]),
+          clear.f.two.to(halls[if one.1 { 1 } else { 0 }]),
+        ]),
+      )
+    })
+  }
+}
