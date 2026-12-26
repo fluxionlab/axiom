@@ -16,8 +16,8 @@ priv struct Losing {
   mut loss : Loss?
   /// How many commits and statements by themselves go well before that one.
   mut after : Int32
-  /// How many are lost right after it.
-  mut more : Int32
+  /// How many go well after it before one more is lost. None where that is the only one.
+  mut again : Int32?
   /// Whether those count as well that only read, and the dispatches.
   mut reads : Bool
   /// What the driver says then.
@@ -29,12 +29,12 @@ fn Losing::loses(
   self : Losing,
   loss : Loss,
   after~ : Int32,
-  more~ : Int32 = 0,
+  again? : Int32,
   reads~ : Bool = false,
 ) -> Unit {
   self.loss = Some(loss)
   self.after = after
-  self.more = more
+  self.again = again
   self.reads = reads
 }
 
@@ -46,10 +46,12 @@ fn Losing::now(self : Losing) -> Loss? {
     return None
   }
   let loss = self.loss
-  if self.more > 0 {
-    self.more -= 1
-  } else {
-    self.loss = None
+  match self.again {
+    Some(n) => {
+      self.after = n
+      self.again = None
+    }
+    None => self.loss = None
   }
   loss
 }
@@ -164,7 +166,7 @@ async fn both_ways(
       inner: driver,
       loss: None,
       after: 0,
-      more: 0,
+      again: None,
       reads: false,
       says: ConnectionFailed("a test"),
     }
@@ -628,13 +630,13 @@ async fn Bench::nothing_goes(self : Bench, desk : Desk) -> Unit {
 }
 
 ///|
-/// Begins with nothing, sets it all up, and lets the loops do it, with a connection lost, and so many more right
+/// Begins with nothing, sets it all up, and lets the loops do it, with a connection lost, and maybe one more
 /// after it; or with none. Gives what has come of it, and whether they were all lost.
 async fn Bench::through(
   self : Bench,
   desk : Desk,
   losing : Losing,
-  loss : (Loss, Int32, Int32)?,
+  loss : (Loss, Int32, Int32?)?,
   set_up : async () -> Unit,
   replies~ : Array[@code.Reply],
   rounds~ : Int32,
@@ -653,8 +655,8 @@ async fn Bench::through(
   let one = Sender::new(desk, "one", [other.handler()], longest=10_000)
   let counts = Counts::new()
   set_up()
-  if loss is Some((loss, at, more)) {
-    losing.loses(loss, after=at, more~, reads=true)
+  if loss is Some((loss, at, again)) {
+    losing.loses(loss, after=at, again?, reads=true)
   }
   let halt = @run.Halt::new()
   for _ in 0..<rounds {
@@ -691,7 +693,8 @@ async fn Bench::through(
 }
 
 ///|
-/// It comes to `right` wherever a connection is lost, and where the one after it is lost as well.
+/// It comes to `right` wherever a connection is lost, and where one more is lost after it, `gaps` places later
+/// at most.
 async fn Bench::wherever(
   self : Bench,
   desk : Desk,
@@ -702,20 +705,21 @@ async fn Bench::wherever(
   rounds~ : Int32,
   right~ : Array[Array[String]],
   more_than~ : Int32,
+  gaps~ : Int32 = 1,
 ) -> Unit {
   let wrong = []
-  for more in 0..<2 {
+  for again in [None, ..Array::makei(gaps, i => Some(i))] {
     for at = 0; ; at = at + 1 {
       let (found, lost) = self.through(
         desk,
         losing,
-        Some((loss, at, more)),
+        Some((loss, at, again)),
         set_up,
         replies=replies(),
         rounds~,
       )
       if found != right {
-        wrong.push("lost at \{at}, and \{more} more: \{Repr(found)}")
+        wrong.push("lost at \{at}, and again \{Repr(again)}: \{Repr(found)}")
       }
       // There is nothing left in which it could be lost.
       if !lost {
@@ -832,7 +836,8 @@ async test "wherever a connection is lost, what waits for an answer that comes t
       replies=() => [],
       rounds=4,
       right~,
-      more_than=10,
+      more_than=5,
+      gaps=8,
     )
   })
 }
