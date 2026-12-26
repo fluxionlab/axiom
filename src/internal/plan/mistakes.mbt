@@ -151,7 +151,7 @@ fn QueryPlan::mistakes(self : QueryPlan, out : Array[Mistake]) -> Unit {
     match what {
       Told(_, ty) => ty.mistakes("\{name}.\{show}", out)
       // The type is that of the column.
-      Column(_, ..) | Id => ()
+      Column(_, ..) | Id | Version(_) => ()
     }
   }
 }

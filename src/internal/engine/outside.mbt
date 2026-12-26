@@ -56,6 +56,7 @@ async fn answered(
     event: None,
     result: None,
     given: Map([]),
+    versions: Map([]),
     born: [],
     replayed: false,
     nowhere: true,
@@ -100,6 +101,7 @@ async fn answered(
     payload: masked_answer(plan, answer, cells),
     personal: [],
     same: None,
+    looked_at: Map([]),
     received,
     fired: [],
     troubles: if turned {
@@ -269,6 +271,7 @@ async fn due(
       event: None,
       result: None,
       given: Map([]),
+      versions: Map([]),
       born: [],
       replayed: false,
       nowhere: true,
@@ -288,6 +291,7 @@ async fn due(
     payload: Map([]),
     personal: [],
     same: None,
+    looked_at: Map([]),
     received: None,
     fired: if there {
       [{ row: host, timer: name, at: if waits { Some(at) } else { None }, }]

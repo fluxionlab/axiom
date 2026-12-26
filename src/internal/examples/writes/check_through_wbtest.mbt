@@ -161,6 +161,38 @@ let use_needed : @m.Interaction[OneToken, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+struct Versions {
+  id : @m.Field[Versions, @m.Id[Token], @m.Shown]
+  version : @m.Field[Versions, @m.Version[Token], @m.Shown]
+}
+
+///|
+let versions : @m.Query[Versions] = @m.query(
+  "versions",
+  of=token,
+  under=[
+    @m.grant(
+      "token_open",
+      of=token,
+      to=@m.anyone,
+      allows=(_, _) => @m.lit(true),
+      shows=p => [p.owner.see()],
+    ),
+  ],
+  at_most=10,
+  q => { id: q.id(), version: q.version(), },
+)
+
+///|
+/// That of the only one there is.
+async fn version_now(
+  t : @trial.Trial,
+  by : @m.By[@m.System],
+) -> @m.Version[Token] {
+  t.app().ask(versions, by~, []).rows[0][versions.f.version]
+}
+
+///|
 let tokens : @m.Module = @m.module_("tokens", [
   user.part(),
   token.part(),
@@ -169,6 +201,7 @@ let tokens : @m.Module = @m.module_("tokens", [
   use_one.part(),
   use_seen.part(),
   use_needed.part(),
+  versions.part(),
 ])
 
 ///|
@@ -407,7 +440,11 @@ async test "whoever does not say which version he has looked at, where that is a
     assert_false(row[token.f.used])
     assert_eq(
       told_where(() => {
-        ignore(app.dispatch(use_seen, by=gate, cells, seen={ "token_id": 1 }))
+        ignore(
+          app.dispatch(use_seen, by=gate, cells, seen=[
+            use_seen.f.token.looked_at(version_now(t, gate)),
+          ]),
+        )
       }),
       "done",
     )
@@ -424,9 +461,9 @@ async test "a version of an item that asks for none is an error of the applicati
       ignore(
         t
         .app()
-        .dispatch(use_needed, by=gate, [use_needed.f.token.to(one)], seen={
-          "token_id": 1,
-        }),
+        .dispatch(use_needed, by=gate, [use_needed.f.token.to(one)], seen=[
+          use_needed.f.token.looked_at(version_now(t, gate)),
+        ]),
       )
     })
     assert_eq(said, "broken: UseNeeded.token_id asks for no version (seen=)")
@@ -443,23 +480,24 @@ async test "postgres: the version he has looked at is compared with that of the 
     )
     let (ann, _) = a_member(t, "Ann")
     let gate = t.door().system("the gate")
-    let use_it = async fn(one : @m.Id[Token], version : Int32) {
+    let use_it = async fn(one : @m.Id[Token], version : @m.Version[Token]) {
       ignore(
         t
         .app()
-        .dispatch(use_seen, by=gate, [use_seen.f.token.to(one)], seen={
-          "token_id": version,
-        }),
+        .dispatch(use_seen, by=gate, [use_seen.f.token.to(one)], seen=[
+          use_seen.f.token.looked_at(version),
+        ]),
       )
     }
     let one = a_token(t, ann)
+    let first = version_now(t, gate)
     let said = while_it_changes(
       url,
       "UPDATE \"Token\" SET \"_version\" = \"_version\" + 1",
-      () => use_it(one, 1),
+      () => use_it(one, first),
     )
     assert_eq(said, "stale_version")
-    assert_eq(code(() => use_it(one, 2)), "done")
+    assert_eq(code(() => use_it(one, version_now(t, gate))), "done")
     t.close()
   })
 }

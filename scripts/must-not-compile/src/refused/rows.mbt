@@ -185,3 +185,25 @@ fn made(l : Line) -> Unit {
   ignore(@m.record(_ => ())) //! 4014 4080
   let _ : @m.Found = { unit: (), } //! 4036
 }
+
+///|
+/// A version is that of a row of one entity, and is told of the item that names such a row.
+fn looked(
+  slips : @m.Version[Slip],
+  shops : @m.Version[Shop],
+  q : @m.Wants[Lines, Slip],
+) -> Array[@m.Looked[Use]] {
+  let _ : @m.Field[Lines, @m.Version[Slip], @m.Shown] = q.version()
+  let _ : @m.Field[Lines, @m.Version[Shop], @m.Shown] = q.version() //! 4014
+  let _ : @m.Field[Lines, @m.Version[Shop], @m.Shown] = q.version_of("s", slip.f.shop)
+  let _ : @m.Field[Lines, @m.Version[Slip], @m.Shown] = q.version_of("s", slip.f.shop) //! 4014 4018
+  ignore(use_.f.shop.looked_at(slips)) //! 4014
+  ignore(use_.f.many.looked_at(slips)) //! 4014
+  ignore(use_.f.shop.looked_at(1)) //! 4014
+  ignore(slips == shops) //! 4014
+  [
+    use_.f.slip.looked_at(slips),
+    use_.f.shop.looked_at(shops),
+    line.f.slip.looked_at(slips), //! 4014
+  ]
+}

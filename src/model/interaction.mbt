@@ -71,7 +71,8 @@ pub fn[I, U, T] Asks::arg(
 
 ///|
 /// Names a row of another entity, and says whose it has to be. `seen`: the caller tells which version of
-/// it he has looked at; where it is another by now, the answer is `stale_version`.
+/// it he has looked at, with `looked_at`, or is refused with `bad_value`; where it is another by now, the
+/// answer is `stale_version`.
 pub fn[I, U, R, K] Asks::arg_id(
   self : Asks[I, U],
   name : String,
@@ -626,6 +627,39 @@ pub fn[I, S, U] Interaction::told(
   _cap : @kernel.Cap,
 ) -> S raise BadValue {
   (self.dec)(state)
+}
+
+///|
+/// Which version of a row he names he has looked at.
+pub struct Looked[I] {
+  priv item : String
+  priv version : String
+}
+
+///|
+/// The row this item names was looked at in this version. The item has to ask for it, by `seen=true`.
+pub fn[I, R, K] Field::looked_at(
+  self : Field[I, Id[R], K],
+  version : Version[R],
+) -> Looked[I] {
+  { item: self.path().text(), version: version.raw, }
+}
+
+///|
+/// The versions by the names of the items. Only a package of the framework can ask.
+pub fn[I, S, U] Interaction::looked(
+  self : Interaction[I, S, U],
+  all : Array[Looked[I]],
+  _cap : @kernel.Cap,
+) -> Map[String, String] raise BadValue {
+  let out : Map[String, String] = Map([])
+  for one in all {
+    guard !out.contains(one.item) else {
+      raise BadValue("\{self.name}: one version of \{one.item}")
+    }
+    out[one.item] = one.version
+  }
+  out
 }
 
 ///|

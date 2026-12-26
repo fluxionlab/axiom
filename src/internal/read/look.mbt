@@ -357,6 +357,14 @@ fn Question::row(
     shows.push(
       match show.what {
         Id => Shown::Value(self.tables.value(Id(self.query.entity), value()))
+        Version(None) =>
+          Value(Text(@plan.version_text(id, place_of(row, "_version"))))
+        Version(Some(_)) =>
+          match (value(), came(row, "\{show.name}#", self.query.name)) {
+            (Int(version), Text(id)) =>
+              Value(Text(@plan.version_text(id, version.to_int())))
+            _ => Value(Null)
+          }
         Told(_, ty) => Value(self.tables.value(ty, value()))
         Column(path, if_visible~) =>
           column_of(

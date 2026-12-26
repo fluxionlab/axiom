@@ -101,12 +101,14 @@ fn[I, S, U] App::done(
     born: outcome.born,
     given: outcome.given,
     of: outcome.result.map(r => r.0.entity),
+    versions: outcome.versions,
   }
 }
 
 ///|
 /// Does what this interaction is for, or nothing: then it raises `Refused` with a code for whoever
-/// calls, or `Broken`. `seen`: the versions he has looked at, by the names of the items with `seen=`.
+/// calls, or `Broken`. `seen`: for each item with `seen=true` the version he has looked at, as in
+/// `seen=[pay.f.order.looked_at(version)]`.
 ///
 /// What another system reports (`once=reported(..)`) is written down first and is not lost from then on.
 /// Where something reported before it is not done yet it is refused with `kept_waiting`, and is done
@@ -116,12 +118,13 @@ pub async fn[I, S, U] App::dispatch(
   interaction : @model.Interaction[I, S, U],
   by~ : @model.By[U],
   cells : Array[@model.Cell[@model.Plain, @model.Plain, I]],
-  seen~ : Map[String, Int32] = Map([]),
+  seen~ : Array[@model.Looked[I]] = [],
 ) -> Done[S] {
   told(() => {
     let caller = self.caller(by)
     let plan = self.known(interaction)
     let cells = interaction.payload(cells, self.cap)
+    let seen = interaction.looked(seen, self.cap)
     let outcome = if plan.once is Some(Reported(_, ..)) {
       if !seen.is_empty() {
         raise Broken::Broken(
@@ -366,11 +369,12 @@ pub async fn[I, S, U] Tx::dispatch(
   self : Tx[U],
   interaction : @model.Interaction[I, S, U],
   cells : Array[@model.Cell[@model.Plain, @model.Plain, I]],
-  seen~ : Map[String, Int32] = Map([]),
+  seen~ : Array[@model.Looked[I]] = [],
 ) -> Done[S] {
   told(() => {
     let plan = self.app.known(interaction)
     let cells = interaction.payload(cells, self.app.cap)
+    let seen = interaction.looked(seen, self.app.cap)
     if plan.once is Some(Reported(_, ..)) {
       raise Broken::Broken(
         "\{plan.name} is reported by another system, and that is done by itself, not in a transaction of the application",

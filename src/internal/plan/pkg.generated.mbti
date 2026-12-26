@@ -11,6 +11,10 @@ pub const RECORD : String = "record"
 
 pub fn by_letters(String, String) -> Int32
 
+pub fn version_of(String) -> (String, Int32)?
+
+pub fn version_text(String, Int32) -> String
+
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror Astray {
@@ -871,6 +875,7 @@ pub(all) struct ShowPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum ShowWhat {
   Id
+  Version(Path?)
   Column(Path, if_visible~ : Bool)
   Told(Ast, TypePlan)
 }

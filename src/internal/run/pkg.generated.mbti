@@ -36,7 +36,7 @@ pub(all) enum Answer {
 }
 
 pub(all) enum Cause {
-  Asked(interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value], seen~ : Map[String, Int32])
+  Asked(interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value], seen~ : Map[String, String])
   Reported(received~ : String, interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value])
   Answered(received~ : String?, process~ : String, host~ : @plan.RowKey, against~ : String?, Answer)
   Due(timer~ : String, host~ : @plan.RowKey, at~ : Int64)
@@ -72,6 +72,7 @@ pub(all) struct Outcome {
   result : (@plan.RowKey, String?)?
   given : Map[String, @plan.Value]
   born : Array[@plan.RowKey]
+  versions : Map[@plan.RowKey, Int32]
   replayed : Bool
   nowhere : Bool
 }

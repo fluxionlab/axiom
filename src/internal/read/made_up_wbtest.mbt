@@ -987,7 +987,10 @@ fn made(z : Rnd, name : String, one~ : Bool) -> @plan.QueryPlan {
     },
   ).plan(cap)
   let y : Rnd = { s: s1, }
-  let shows : Array[@plan.ShowPlan] = [{ name: "id", what: Id, }]
+  let shows : Array[@plan.ShowPlan] = [
+    { name: "id", what: Id, },
+    { name: "version", what: Version(None), },
+  ]
   let paths = @m.grant(
       "all",
       of=ware,
@@ -999,6 +1002,9 @@ fn made(z : Rnd, name : String, one~ : Bool) -> @plan.QueryPlan {
   for c in columns().keys() {
     let path = paths[nth].path
     nth += 1
+    if c is ("host" | "place") && (may.ok)(c) {
+      shows.push({ name: "\{c}_version", what: Version(Some(path)), })
+    }
     let every = c is ("price" | "at")
     let secret = path.ty.secret()
     if one && (secret || path.ty.on_record() || c == "call") {

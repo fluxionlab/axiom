@@ -720,6 +720,17 @@ fn World::asks(
     for show in query.shows {
       match show.what {
         Id => shows.push(Shown::Value(Text(id)))
+        // Every row was written once.
+        Version(None) => shows.push(Value(Text("1.\{id}")))
+        Version(Some(path)) =>
+          shows.push(
+            Value(
+              match self.walk(line, path) {
+                Text(id) => Text("1.\{id}")
+                _ => Null
+              },
+            ),
+          )
         Told(x, ty) => {
           let v = match without(x, args) {
             Some(x) => eye.value(x)

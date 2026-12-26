@@ -481,6 +481,24 @@ fn Print::shown(
 ) -> Array[String] raise @run.Stop {
   match show.what {
     Id => ["\{id_of(s.line.at)} AS \{@names.column(show.name)}"]
+    // It comes with every row.
+    Version(None) => []
+    Version(Some(path)) => {
+      guard path.ty.points_to() is Some(to) else {
+        raise Broken("\{show.name}: \{path.text()} leads to no row")
+      }
+      let hop : @plan.Hop = {
+        via: path.column,
+        to,
+        maybe: path.ty is Opt(_),
+        now: false,
+      }
+      let (host, _) = self.walk(s, s.line, [..path.hops, hop], s.loose)
+      [
+        "\{host.at}.\{@names.own(Version)} AS \{@names.column(show.name)}",
+        "\{id_of(host.at)} AS \{@names.column("\{show.name}#")}",
+      ]
+    }
     Column(path, if_visible~) => self.brings(s, show.name, path, if_visible)
     Told(x, _) =>
       ["\{self.show(s, settled(x, self.args))} AS \{@names.column(show.name)}"]
