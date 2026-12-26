@@ -149,6 +149,14 @@ fn Work::sure_of(self : Work, step : @plan.StepPlan) -> Sure? {
 }
 
 ///|
+/// Whether this time it makes sure of the row it looks for: the one it makes, or would make if there were
+/// none, has the key that was looked for, or it cannot be told that it has not. Where it is known that it has
+/// another one, or none, it only goes by there being no row with the key.
+fn May::makes_sure(self : May) -> Bool {
+  self.does.iter().any(x => x.1.iter().any(d => d.act is (Makes(true) | Takes)))
+}
+
+///|
 /// The same is written into the same columns, and the cause has no say in it.
 fn same_cells(a : Array[@plan.CellPlan], b : Array[@plan.CellPlan]) -> Bool {
   a.length() == b.length() &&
@@ -247,6 +255,8 @@ fn Work::both_sure(
   }
   guard x.about != "" &&
     x.about == y.about &&
+    x.makes_sure() &&
+    y.makes_sure() &&
     a.step.entity == b.step.entity &&
     p.key == q.key &&
     p.same_key &&

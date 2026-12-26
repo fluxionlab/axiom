@@ -110,7 +110,7 @@ priv enum With {
   PutTo(Int64)
   Holds
   Ends
-  Leaves
+  CastOff
   Comes(Int64) // to have this number
 }
 
@@ -154,7 +154,7 @@ fn With::t(self : With) -> String {
     PutTo(x) => "n:=\{x}"
     Holds => "hold"
     Ends => "ends"
-    Leaves => "removed"
+    CastOff => "removed"
     Comes(k) => "k:=\{k}"
   }
 }
@@ -203,7 +203,7 @@ fn OnBoats::step(
           x[f.st].among([P, H]),
           @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
         ).otherwise(@m.skip(why="done"))
-      Leaves => @m.always(@m.apply(x.remove()))
+      CastOff => @m.always(@m.apply(x.remove()))
       Comes(k) => @m.always(@m.apply(x.set(f.k, @m.lit(k))))
     }
   }
@@ -339,7 +339,7 @@ fn boats_after(
       PutTo(v) => r.n = v
       Holds => if r.st == "p" { r.st = "h" }
       Ends => if r.st == "p" || r.st == "h" { r.st = "d" }
-      Leaves => {
+      CastOff => {
         // What a dispatch has made it does not remove.
         if r.of > 1 {
           wrong = true
@@ -615,7 +615,7 @@ async test "rules that take a row by its key or make it, at random" {
         4 => Adds(2L)
         5 => PutTo(dice.roll(2).to_int64())
         6 => Comes(k())
-        7 => if dice.roll(3) == 0 { Leaves } else { AddsTold }
+        7 => if dice.roll(3) == 0 { CastOff } else { AddsTold }
         8 => Holds
         9 => Ends
         _ => Twice
@@ -630,7 +630,7 @@ async test "rules that take a row by its key or make it, at random" {
       let n = if dice.roll(4) == 0 { 7L } else { 0L }
       let berth : Berth = match dice.roll(10) {
         0 => To(dice.roll(2), Ends)
-        1 => To(dice.roll(2), Leaves)
+        1 => To(dice.roll(2), CastOff)
         2 => To(dice.roll(2), Comes(number))
         3 => Fills(dice.roll(2))
         4 => New(number)
