@@ -29,14 +29,14 @@ transaction, ids drawn, locks, reads, writes, the record of what was done. The s
 | is told | 51 (9/0/10/24/7/1; 4 transactions) | 43 (8/0/0/27/7/1; 4 transactions) |
 | keys, foretold | 18 (3/0/5/6/3/1) | 19 (2/0/0/10/6/1) |
 | keys, not foretold | 19 (3/0/5/6/4/1) | 21 (2/0/0/10/8/1) |
-| labels, foretold | 23 (3/0/5/9/5/1) | 23 (2/0/0/11/9/1) |
-| labels, not foretold | 24 (3/0/5/9/6/1) | 25 (2/0/0/11/11/1) |
+| labels, foretold | 24 (3/0/5/10/5/1) | 24 (2/0/0/12/9/1) |
+| labels, not foretold | 25 (3/0/5/10/6/1) | 26 (2/0/0/12/11/1) |
 | leave | 24 (3/0/4/11/5/1) | 27 (2/0/0/16/8/1) |
 | leave, a thousand | 33 (3/0/5/11/13/1), every further thousand 13 | 44 (2/0/0/17/24/1), every further thousand 24 |
 | leaves after that | 23 (3/0/4/9/6/1) | 26 (2/0/0/14/9/1) |
 | list | 1 (0/0/0/1/0/0) | 1 (0/0/0/1/0/0) |
-| makes, foretold | 18 (3/0/4/7/3/1) | 19 (2/0/0/10/6/1) |
-| makes, not foretold | 19 (3/0/4/7/4/1) | 21 (2/0/0/10/8/1) |
+| makes, foretold | 19 (3/0/4/8/3/1) | 20 (2/0/0/11/6/1) |
+| makes, not foretold | 20 (3/0/4/8/4/1) | 22 (2/0/0/11/8/1) |
 | number | 11 (3/0/3/2/2/1) | 11 (2/0/0/5/3/1) |
 | post | 13 (3/0/3/4/2/1) | 14 (2/0/0/7/4/1) |
 | removes, foretold | 24 (3/0/5/11/4/1) | 27 (2/0/0/16/8/1) |
@@ -58,3 +58,4 @@ transaction, ids drawn, locks, reads, writes, the record of what was done. The s
 | unsays, not foretold | 21 (3/0/5/7/5/1) | 26 (2/0/0/13/10/1) |
 | weighs, foretold | 15 (3/0/4/4/3/1) | 18 (2/0/0/9/6/1) |
 | weighs, not foretold | 16 (3/0/4/4/4/1) | 20 (2/0/0/9/8/1) |
+| wishes | 17 (3/0/6/5/2/1) | 16 (2/0/0/9/4/1) |
