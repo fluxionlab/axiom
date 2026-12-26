@@ -75,33 +75,63 @@ let begins : @m.Interaction[Begins, Unit, @m.System] = @m.interaction(
 struct Memos {
   slots : @m.Field[Memos, @m.Id[Slots], @m.Told]
   folios : @m.Field[Memos, Array[@m.Id[Folio]], @m.Told]
+  all : @m.ProtectsSet[Memos, Memo, Slots]?
   rows : @m.Appends[Memos, Memo]
 }
 
 ///|
-let memos : @m.Interaction[Memos, Unit, @m.System] = @m.interaction(
-  "Memos",
-  who=@m.system,
-  outcome=@m.done(),
-  i => {
-    slots: i.arg_id("slots_id", slots.name, @m.anyones()),
-    folios: i.arg_ids(
-      "folio_ids",
-      folio.name,
-      @m.anyones().on_its_own(why="each memo is of whoever has its folio"),
-    ),
-    rows: i.appends(memo),
-  },
-  decide=(_, args, i) => {
-    args[i.folios].map(at => {
-      memo_pen.row(i.rows, [
-        memo.f.slots.to(args[i.slots]),
-        memo.f.folio.to(at),
-        memo.f.body.to(@m.Personal::of("a memo")),
-        memo.f.state.born(Open),
-      ])
-    })
-  },
+/// `looks`: it goes by all memos there are, and is then gone through once before anything is held.
+fn memos_so(
+  name : String,
+  looks : Bool,
+) -> @m.Interaction[Memos, Unit, @m.System] {
+  @m.interaction(
+    name,
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      slots: i.arg_id("slots_id", slots.name, @m.anyones()),
+      folios: i.arg_ids(
+        "folio_ids",
+        folio.name,
+        @m.anyones().on_its_own(why="each memo is of whoever has its folio"),
+      ),
+      all: if looks {
+        Some(
+          i.protects_set(
+            memo,
+            within=x => x.slots,
+            may_grow="these are the ones it adds",
+            x => [x.folio.col()],
+          ),
+        )
+      } else {
+        None
+      },
+      rows: i.appends(memo),
+    },
+    decide=(ctx, args, i) => {
+      if i.all is Some(all) {
+        ignore(ctx.all(all, args[i.slots]))
+      }
+      args[i.folios].map(at => {
+        memo_pen.row(i.rows, [
+          memo.f.slots.to(args[i.slots]),
+          memo.f.folio.to(at),
+          memo.f.body.to(@m.Personal::of("a memo")),
+          memo.f.state.born(Open),
+        ])
+      })
+    },
+  )
+}
+
+///|
+let memos : @m.Interaction[Memos, Unit, @m.System] = memos_so("Memos", false)
+
+///|
+let looks_and_adds_memos : @m.Interaction[Memos, Unit, @m.System] = memos_so(
+  "LooksAndAddsMemos", true,
 )
 
 ///|
@@ -143,6 +173,7 @@ fn memos_where(
       memo.part(),
       begins.part(),
       memos.part(),
+      looks_and_adds_memos.part(),
       closes.part(),
       leaves.part(),
       @m.unfinished_goes_to(@m.system).part(),
@@ -201,6 +232,18 @@ async test "many come too late by what is given, and none by what is kept" {
 
 ///|
 async fn handed_over(module_ : @m.Module, what : String, shut : Bool) -> Unit {
+  for one in [(memos, what), (looks_and_adds_memos, "\{what}, looked at first")] {
+    handed_over_by(module_, one.0, one.1, shut)
+  }
+}
+
+///|
+async fn handed_over_by(
+  module_ : @m.Module,
+  by : @m.Interaction[Memos, Unit, @m.System],
+  what : String,
+  shut : Bool,
+) -> Unit {
   on_both(under => Yard::open(under, module_, []), async fn(yard) {
     let system = yard.door.system("the yard")
     takes_the_same(
@@ -224,9 +267,9 @@ async fn handed_over(module_ : @m.Module, what : String, shut : Bool) -> Unit {
         }
         let sent = yard.watched.during(() => {
           ignore(
-            yard.does(memos, system, [
-              memos.f.slots.to(@m.Id::parse(at)),
-              memos.f.folios.to(of("Folio").map(id => @m.Id::parse(id))),
+            yard.does(by, system, [
+              by.f.slots.to(@m.Id::parse(at)),
+              by.f.folios.to(of("Folio").map(id => @m.Id::parse(id))),
             ]),
           )
         })

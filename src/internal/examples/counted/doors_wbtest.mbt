@@ -4,13 +4,15 @@
 ///|
 struct Adds {
   houses : @m.Field[Adds, Array[@m.Id[House]], @m.Told]
+  street : @m.Field[Adds, @m.Id[Street], @m.Told]
   read : @m.Protects[Adds, House]?
+  all : @m.ProtectsSet[Adds, House, Street]?
   rows : @m.Appends[Adds, Chamber]
 }
 
 ///|
-/// One more chamber for each of these houses, handed over by a decision. `reads`: it asks for the houses first, and
-/// is then gone through once before anything is held.
+/// One more chamber for each of these houses, handed over by a decision. `reads`: it asks for the houses first, each
+/// of them and all of the street, and is then gone through once before anything is held.
 fn adds_so(
   name : String,
   reads : Bool,
@@ -27,8 +29,21 @@ fn adds_so(
           why="nobody asks for the street of a house here",
         ),
       ),
+      street: i.arg_id("street_id", street.name, @m.anyones()),
       read: if reads {
         Some(i.protects(house, h => [h.state.col()]))
+      } else {
+        None
+      },
+      all: if reads {
+        Some(
+          i.protects_set(
+            house,
+            within=h => h.street,
+            may_grow="a street is laid once",
+            h => [h.since.col()],
+          ),
+        )
       } else {
         None
       },
@@ -37,6 +52,9 @@ fn adds_so(
     decide=(ctx, args, i) => {
       if i.read is Some(read) {
         ignore(ctx.many(read, args[i.houses]))
+      }
+      if i.all is Some(all) {
+        ignore(ctx.all(all, args[i.street]))
       }
       args[i.houses].map(at => {
         chamber_pen.row(i.rows, [
@@ -58,6 +76,33 @@ let looks_and_adds : @m.Interaction[Adds, Unit, @m.System] = adds_so(
 )
 
 ///|
+struct LooksAndShuts {
+  street : @m.Field[LooksAndShuts, @m.Id[Street], @m.Told]
+  all : @m.ProtectsSet[LooksAndShuts, House, Street]
+}
+
+///|
+/// The street is shut by a decision that has looked at all its houses.
+let looks_and_shuts : @m.Interaction[LooksAndShuts, Unit, @m.System] = @m.interaction(
+  "LooksAndShuts",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    street: i.arg_id("street_id", street.name, @m.anyones()),
+    all: i.protects_set(
+      house,
+      within=h => h.street,
+      may_grow="a street is laid once",
+      h => [h.since.col()],
+    ),
+  },
+  decide=(ctx, args, i) => {
+    ignore(ctx.all(i.all, args[i.street]))
+    []
+  },
+)
+
+///|
 let doors : @m.Module = @m.module_(
   "doors",
   [
@@ -70,6 +115,7 @@ let doors : @m.Module = @m.module_(
     walk.part(),
     lays.part(),
     shuts.part(),
+    looks_and_shuts.part(),
     adds.part(),
     looks_and_adds.part(),
     @m.unfinished_goes_to(@m.system).part(),
@@ -88,6 +134,15 @@ let doors : @m.Module = @m.module_(
       }),
     )
     w.when_asked(shuts, (i, _) => {
+      [
+        @m.at(
+          street,
+          e => @m.by_id(e[i.street], missing=@m.refuse(not_found)),
+          (s, _) => goes(street_pen, s, street.f.state, Ended),
+        ),
+      ]
+    })
+    w.when_asked(looks_and_shuts, (i, _) => {
       [
         @m.at(
           street,
@@ -133,18 +188,33 @@ let doors : @m.Module = @m.module_(
 ///|
 /// By the end every door has to be shut: what tells of them is read for all of them at once.
 async test "many doors, and what each hangs on is two rows away" {
+  shut_down("many doors are shut, by what is two rows away", (yard, street) => {
+    yard.does(shuts, yard.door.system("the yard"), [shuts.f.street.to(street)])
+  })
+}
+
+///|
+async test "many doors, by a decision that has looked first" {
+  shut_down("many doors are shut, by a decision that has looked", (yard, street) => {
+    yard.does(looks_and_shuts, yard.door.system("the yard"), [
+      looks_and_shuts.f.street.to(street),
+    ])
+  })
+}
+
+///|
+async fn shut_down(
+  what : String,
+  shut : async (Yard, @m.Id[Street]) -> @run.Outcome,
+) -> Unit {
   on_both(under => Yard::open(under, doors, []), async fn(yard) {
     takes_the_same(
       yard,
-      "many doors are shut, by what is two rows away",
+      what,
       async fn(many) {
         let (id, _) = yard.lays(many)
         let sent = yard.watched.during(() => {
-          ignore(
-            yard.does(shuts, yard.door.system("the yard"), [
-              shuts.f.street.to(@m.Id::parse(id)),
-            ]),
-          )
+          ignore(shut(yard, @m.Id::parse(id)))
         })
         (sent, yard.street(id))
       },
@@ -187,7 +257,10 @@ async fn come_in(
           })
         let sent = yard.watched.during(() => {
           ignore(
-            yard.does(by, yard.door.system("the yard"), [by.f.houses.to(houses)]),
+            yard.does(by, yard.door.system("the yard"), [
+              by.f.street.to(@m.Id::parse(id)),
+              by.f.houses.to(houses),
+            ]),
           )
         })
         (sent, yard.street(id))
