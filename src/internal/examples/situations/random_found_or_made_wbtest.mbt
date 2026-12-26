@@ -526,6 +526,7 @@ async fn boats_by_engine(
   rules : Array[OnBoats],
   boats : Array[(Int64, Int64, String)],
   held : Bool,
+  tries? : Tries,
 ) -> (String, Bool) {
   let d = boats_with(held)
   let m = @m.module_(
@@ -585,7 +586,7 @@ async fn boats_by_engine(
   } else {
     old.filter(n => n.contains("a key of"))
   }
-  let late = held_late(trial)
+  let late = held_late(trial, tries?)
   trial.close()
   let got = if nothing_done(got) { "refused" } else { got }
   (
@@ -667,7 +668,9 @@ async test "rules that take a row by its key or make it, at random" {
       (1L, dice.roll(3).to_int64(), st()),
       (2L, dice.roll(3).to_int64(), st()),
     ]
-    let got = tries.on(store => boats_by_engine(store, rules, boats, held))
+    let got = tries.on(store => {
+      boats_by_engine(store, rules, boats, held, tries~)
+    })
     let (together, asks) = boats_together(rules, boats, held)
     ignore(
       tries.compare(

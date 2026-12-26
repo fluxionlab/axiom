@@ -229,7 +229,9 @@ async test "every order not said against comes to what the engine does" {
     let most = small(7)
     let few = dice.roll(2) == 0
     let run = (set : Bool) => {
-      tries.on(store => engine_does(store, ones, set, by, stools, most, few))
+      tries.on(store => {
+        engine_does(store, ones, set, by, stools, most, few, tries~)
+      })
     }
     let (arm, got) = (run(false), run(true))
     let (hand, together, asks) = all_orders(ones, by, stools, most, few)

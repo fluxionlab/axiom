@@ -435,6 +435,7 @@ async fn desks_by_engine(
   rules : Array[OnDesks],
   desks : Array[(Int64, Int64, String, Bool)],
   held : Bool,
+  tries? : Tries,
 ) -> (String, Bool) {
   let d = placed_with(held)
   let m = @m.module_("rekeyed", [d.part(), office.part(), request.part()], wires=w => {
@@ -480,7 +481,7 @@ async fn desks_by_engine(
     },
   )
   let old = trial.layer_notes().any(n => n.contains("goes by what was"))
-  let late = held_late(trial)
+  let late = held_late(trial, tries?)
   trial.close()
   ("\{got}\{late}", old)
 }
@@ -539,7 +540,9 @@ async test "rules about keys that change hands, at random" {
       (1L, dice.roll(3).to_int64(), st(), dice.roll(2) == 0),
       (2L, dice.roll(3).to_int64(), st(), dice.roll(2) == 0),
     ]
-    let got = tries.on(store => desks_by_engine(store, rules, desks, held))
+    let got = tries.on(store => {
+      desks_by_engine(store, rules, desks, held, tries~)
+    })
     let show = "\{seed} [\{rules.map(r => r.t()).join("; ")}] desks \{@debug.to_string(desks)} \{if held { "while held" } else { "always" }}"
     let hand = desks_every_way(rules, desks, held)
     let (together, asks) = desks_together(rules, desks, held)

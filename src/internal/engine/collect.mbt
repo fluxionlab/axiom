@@ -258,6 +258,9 @@ fn Work::want(
   guard !self.made.contains(row) && !self.left_out(spot) else { return }
   if self.dry is None {
     let held = self.run.held
+    if self.run.engine.env.in_test {
+      self.when_told_of(row, spot)
+    }
     if held.row(row) is Some(has) && has.at_least(strength) {
       return
     }
@@ -267,6 +270,23 @@ fn Work::want(
     }
   }
   wanted.row(row, strength, spot)
+}
+
+///|
+/// Notes the rows a line tells of only when a rule has its turn, though another line has had them held from
+/// the start. Those that are held by then for the first time are noted by `hold_for`.
+fn Work::when_told_of(
+  self : Work,
+  row : @plan.RowKey,
+  spot : @plan.Spot,
+) -> Unit {
+  guard !self.told_of.contains((row, spot)) else { return }
+  self.told_of[(row, spot)] = ()
+  if self.settled && self.run.held.row(row) is Some(_) {
+    self.run.engine.note(
+      "told of late: the row \{row.entity} \{row.id} by \{at_line(spot)}",
+    )
+  }
 }
 
 ///|
@@ -458,12 +478,23 @@ async fn Work::hold_for(
   })
   let before = self.run.held.taken().length()
   self.hold(wanted)
+  guard self.run.engine.env.in_test else { return }
   for one in self.run.held.taken()[before:] {
     let what = match one {
-      Row(row, _, _) => "the row \{row.entity} \{row.id}"
+      Row(row, _, spots) =>
+        "the row \{row.entity} \{row.id} by \{spots.map(at_line).join(", ")}"
       Key(name, _) => "the key \{name}"
     }
     self.run.engine.note("held late: \{what}")
+  }
+}
+
+///|
+/// The line of what a dispatch holds, in words a test finds it by again.
+fn at_line(spot : @plan.Spot) -> String {
+  match spot {
+    Row(root, i) => "line \{i} of \{@debug.to_string(root)}"
+    _ => "no line"
   }
 }
 

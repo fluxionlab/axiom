@@ -6,24 +6,29 @@
 // `AXIOM_RANDOM_ON=pg`: on PostgreSQL. Where any of them is given, what came of them is printed too.
 
 ///|
-/// The same numbers for the same seed, wherever it is run.
+/// The same numbers for the same seed, wherever it is run. Seeds that follow each other have nothing to do with
+/// each other (SplitMix64: `at` goes on by one constant, and every number is mixed out of it).
 struct Dice {
   mut at : UInt64
 }
 
 ///|
-fn Dice::new(seed : Int32, apart : UInt64) -> Dice {
-  let dice : Dice = { at: seed.to_uint64() * 104729UL + apart, }
-  for _ in 0..<5 {
-    ignore(dice.roll(7))
-  }
-  dice
+fn mixed(n : UInt64) -> UInt64 {
+  let n = (n ^ (n >> 30)) * 0xBF58476D1CE4E5B9UL
+  let n = (n ^ (n >> 27)) * 0x94D049BB133111EBUL
+  n ^ (n >> 31)
 }
 
 ///|
+fn Dice::new(seed : Int32, apart : UInt64) -> Dice {
+  { at: mixed(mixed(seed.to_uint64()) + apart), }
+}
+
+///|
+/// One of the first `n` numbers, from 0 on.
 fn Dice::roll(self : Dice, n : Int32) -> Int32 {
-  self.at = self.at * 6364136223846793005UL + 1442695040888963407UL
-  ((self.at >> 33) % n.to_uint64()).to_int()
+  self.at = self.at + 0x9E3779B97F4A7C15UL
+  (mixed(self.at) % n.to_uint64()).to_int()
 }
 
 ///|
@@ -514,18 +519,74 @@ fn put_together(
   before : (Int32, Int32) -> Bool,
   after : (Array[Int32]) -> Rows_?,
 ) -> Array[Map[String, Cell_]]? {
+  put_together_of(Array::makei(many, i => i), before, after)
+}
+
+///|
+/// Those that come before one, in an order that leaves what they leave where none of them sees another of whom
+/// nothing is said: that is what this one finds. `None` where one of them refuses, `Some(None)` where there is no
+/// such order.
+fn left_by(
+  these : Array[Int32],
+  before : (Int32, Int32) -> Bool,
+  after : (Array[Int32]) -> Rows_?,
+) -> Array[Int32]?? {
+  if in_one_line(these.length(), (a, b) => before(these[a], these[b]), _ => true)
+    is Some(line) {
+    return Some(Some(line.map(i => these[i])))
+  }
+  let all = []
+  ignore(
+    every_order(these.length(), (a, b) => before(these[a], these[b]), line => {
+      all.push(line.map(i => these[i]))
+      ""
+    }),
+  )
+  guard put_together_of(these, before, after) is Some(at_once) else {
+    return None
+  }
+  let left = all.map(line => after(line).map(rows => rows.cells))
+  // Of several that it may be, it is the one that they come to whoever is first.
+  let it = match at_once {
+    [it] => it
+    [_, ..] =>
+      match left[0] {
+        Some(it) if at_once.contains(it) && left.iter().all(x => x == Some(it)) =>
+          it
+        _ => return Some(None)
+      }
+    [] => return Some(None)
+  }
+  match left.search_by(x => x == Some(it)) {
+    Some(at) => Some(Some(all[at]))
+    None => Some(None)
+  }
+}
+
+///|
+fn put_together_of(
+  these : Array[Int32],
+  before : (Int32, Int32) -> Bool,
+  after : (Array[Int32]) -> Rows_?,
+) -> Array[Map[String, Cell_]]? {
   let start = after([])
   guard start is Some(start) else { return None }
+  let found : Map[Int32, Array[Int32]] = Map([])
   // Of each rule and each cell it changes: what it saw, and what it leaves.
   let changes : Map[String, Array[(Int32, Cell_?, Cell_?)]] = Map([])
-  for i in 0..<many {
-    // Two that come before it, and which of them is first is not said.
-    guard in_one_line(many, before, j => j != i && before(j, i)) is Some(line) else {
-      return Some([])
+  let mut told = true
+  for i in these {
+    guard left_by(these.filter(j => j != i && before(j, i)), before, after)
+      is Some(line) else {
+      return None
+    }
+    guard line is Some(line) else {
+      told = false
+      continue
     }
     guard after(line) is Some(saw) else { return None }
-    line.push(i)
-    guard after(line) is Some(left) else { return None }
+    guard after([..line, i]) is Some(left) else { return None }
+    found[i] = line
     let names : Map[String, Unit] = Map([])
     for name, _ in saw.cells {
       names[name] = ()
@@ -542,6 +603,22 @@ fn put_together(
       }
     }
   }
+  guard told else { return Some([]) }
+  // Two that each make a row of their own with one key are refused, whatever else is not told.
+  for name, all in changes {
+    if name.has_suffix(" by") &&
+      all
+      .iter()
+      .any(x => {
+        all
+        .iter()
+        .any(y => {
+          x.0 != y.0 && !before(x.0, y.0) && !before(y.0, x.0) && x.2 != y.2
+        })
+      }) {
+      return None
+    }
+  }
   let mut out = [start.cells]
   for name, all in changes {
     let last = all[all.length() - 1]
@@ -556,11 +633,25 @@ fn put_together(
     let may : Array[Cell_?] = []
     if in_line {
       may.push(last.2)
-    } else if name.has_suffix(" by") && all.any(x => x.2 != last.2) {
-      // Each makes a row of its own, and both have one key.
-      return None
     } else {
-      if all.iter().all(x => x.2 == last.2) {
+      // Where one that comes after another adds to what that has left, they add.
+      let adds = all
+        .iter()
+        .any(x => {
+          all
+          .iter()
+          .any(y => {
+            x.0 != y.0 &&
+            found[x.0] == found[y.0] &&
+            after([..found[x.0], x.0, y.0]) is Some(both) &&
+            (x.1, x.2, y.2, both.cells.get(name))
+            is (Some(N(was)), Some(N(one)), Some(N(other)), Some(N(two))) &&
+            one == other &&
+            one != was &&
+            two == one + other - was
+          })
+        })
+      if !adds && all.iter().all(x => x.2 == last.2) {
         may.push(last.2)
       }
       // Whoever has added has added to what the others have.

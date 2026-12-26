@@ -24,6 +24,8 @@ priv struct Work {
   mut now_with : Int32
   /// All that was foreseen is held and read again: from here on whatever is asked has to be held.
   mut settled : Bool
+  /// In a test: which line of the plan has told of which row, so far.
+  told_of : Map[(@plan.RowKey, @plan.Spot), Unit]
   /// What is asked just now is no ground for anything.
   mut quiet : Int32
   /// Where it is only tried: what it would hold. Nothing is locked then, and nothing landed.

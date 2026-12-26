@@ -133,6 +133,7 @@ fn Work::new(
     now_used: false,
     now_with: 0,
     settled: false,
+    told_of: Map([]),
     quiet: 0,
     dry,
     queue: [],
