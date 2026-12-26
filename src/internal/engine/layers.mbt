@@ -275,7 +275,12 @@ async fn Work::set_of(
     self.ask(() => @eval.value(each.of, none)) is Text(of) else {
     raise match each.missing {
       Some(missing) => @run.Stop::Refused(missing, at=step.name, about=None)
-      None => not_there(step.name, each.anchor)
+      None =>
+        self.not_there(
+          step.name,
+          each.anchor,
+          self.ask(() => @eval.value(each.of, none)),
+        )
     }
   }
   self.swept.push((step.name, of))

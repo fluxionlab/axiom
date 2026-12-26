@@ -61,6 +61,36 @@ async fn Work::payload_holds(
 }
 
 ///|
+/// A row that may be anybody's has to be there where it was said what the answer is if it is not. It
+/// is asked under the locks: nobody takes it away any more. Whether one is there that has to be his is
+/// told by `whose`, and in the same words as whether it is his.
+async fn Work::rows_are_there(
+  self : Work,
+  ask : @plan.AskPlan,
+  cells : @plan.Cells,
+) -> Unit {
+  for p in ask.placed() {
+    guard p.item.missing is Some(missing) &&
+      p.item.ty.innermost().points_to() is Some(entity) else {
+      continue
+    }
+    let ids = []
+    ids_in(One(cells), p.names, ids)
+    for id in ids {
+      let row : @plan.RowKey = { entity, id, }
+      let there = self.ask(() => {
+        guard self.store.get(row) is Some(_) else { return false }
+        self.look(There(row))
+        true
+      })
+      guard there else {
+        raise @run.Stop::Refused(missing, at="\{ask.name}.\{p.at}", about=None)
+      }
+    }
+  }
+}
+
+///|
 /// The checks that go by more than the payload, in its records too. They are asked under the locks and
 /// nowhere else: what they read can change until then, and whoever is not let in, whose row it is not or
 /// who asks for something that was done already has another answer.

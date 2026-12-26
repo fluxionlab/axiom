@@ -161,7 +161,9 @@ fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
   }
   if varies &&
     !self.made.contains(row) &&
-    !(self.run.held.row(row) is Some(held) && held.at_least(least)) {
+    !(self.run.held.row(row) is Some(held) && held.at_least(least)) &&
+    // One that is not there stays away: nobody can put a row there under its id.
+    !(place is There(_) && self.store.base.get(row) is Some(None)) {
     self.run.engine.tally.unlocked["a row of \{row.entity} is asked for and not held"] = ()
     raise Wrong("\{place.text()} is asked for and the row is not held")
   }

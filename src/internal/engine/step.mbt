@@ -284,6 +284,7 @@ async fn asked(
   // What was found before the locks may be so no longer.
   @read.admit(tx, env, tables, by, ask.who, now~)
   work.whose(ask, by, cells, now)
+  work.rows_are_there(ask, cells)
   for item, version in seen {
     let ids = []
     ids_in(One(cells), item.split(".").map(x => x.to_owned()).to_array(), ids)
@@ -426,7 +427,9 @@ async fn Work::needs(
     if id is Text(id) && self.ask(() => eyes.there({ entity, id, })) {
       Some(id)
     } else {
-      guard missing is Some(missing) else { raise not_there(at, entity) }
+      guard missing is Some(missing) else {
+        raise self.not_there(at, entity, id)
+      }
       otherwise(missing)
       None
     }
