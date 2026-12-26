@@ -396,6 +396,69 @@ fn Turns::need(self : Turns, i : Int32) -> Array[Int32] {
 }
 
 ///|
+/// A refusal of a rule, and where it is written: in which rule, and how far down in it.
+priv struct No {
+  plan : @plan.RefusalPlan
+  at : String
+  about : @run.About?
+  rule : Int32
+  part : Int32
+}
+
+///|
+fn No::stop(self : No) -> @run.Stop {
+  Refused(self.plan, at=self.at, about=self.about)
+}
+
+///|
+/// Which of two is told where nothing says who is first: the one that is written first. Neither in what
+/// order they are done here nor which id a row has makes a difference to that.
+fn No::first(one : No?, other : No) -> No {
+  match one {
+    Some(one) if one.rule < other.rule ||
+      (one.rule == other.rule && one.part <= other.part) => one
+    _ => other
+  }
+}
+
+///|
+fn Work::no(
+  self : Work,
+  step : @plan.StepPlan,
+  plan : @plan.RefusalPlan,
+  at : String,
+  about : @run.About?,
+) -> No {
+  let codes = []
+  if step.host is Each({ missing: Some(missing), .. }) {
+    codes.push(missing.code)
+  }
+  for one in step.branches() {
+    match one.1 {
+      Refuse(plan) => codes.push(plan.code)
+      Apply(effects) =>
+        for effect in effects {
+          if effect is Moves(or_refuse=Some(plan), ..) {
+            codes.push(plan.code)
+          }
+        }
+      Skip(_) => ()
+    }
+  }
+  if step.host is Each({ if_none: Some(plan), .. }) {
+    codes.push(plan.code)
+  }
+  {
+    plan,
+    at,
+    about,
+    rule: self.run.engine.index.nth.get(step.name).unwrap_or(-1),
+    // What is not written in the rule is about the row it starts from, or about what it gives a new one.
+    part: codes.search(plan.code).unwrap_or(-1),
+  }
+}
+
+///|
 /// Those it finds are done as they are done for everybody: none of them has found one that it does not.
 fn Turns::is_chain(self : Turns, i : Int32) -> Bool {
   if self.chain[i] is Some(yes) {
@@ -528,8 +591,26 @@ async fn Work::in_order(
     foreseen: Map([]),
   }
   let ran : Array[Piece?] = Array::make(n, None)
+  // Where several refuse of which nothing says who is first, all are asked, and not only whichever is done
+  // first here. What finds the work of one that refuses is not done.
+  let stopped = Array::make(n, false)
+  let mut no : No? = None
   for i in line {
-    ran[i] = Some(turns.piece(i, None))
+    if turns.need(i).iter().any(j => stopped[j]) {
+      stopped[i] = true
+      continue
+    }
+    ran[i] = Some(turns.piece(i, None)) catch {
+      @run.Stop::Refused(plan, at~, about~) => {
+        stopped[i] = true
+        no = Some(No::first(no, self.no(calls[i].step, plan, at, about)))
+        None
+      }
+      error => raise error
+    }
+  }
+  if no is Some(no) {
+    raise no.stop()
   }
   let out = []
   for i in line {

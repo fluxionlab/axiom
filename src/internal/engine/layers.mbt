@@ -505,6 +505,8 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
       }
     }
     let mut taken = 0
+    // Where the rows have no order, each is asked, and it is told what is written first in the rule.
+    let mut no : No? = None
     for n, id in ids {
       if each.take is Some(most) && taken >= most {
         break
@@ -531,7 +533,11 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
       }
       out.parts.push(one)
       taken += 1
-      if one.err is Some(_) {
+      if one.err is Some(error) {
+        if !one_by_one && error is Refused(plan, at~, about~) {
+          no = Some(No::first(no, self.no(step, plan, at, about)))
+          continue
+        }
         out.err = one.err
         return out
       }
@@ -540,7 +546,9 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
         self.take_over(one, [])
       }
     }
-    if taken == 0 && each.if_none is Some(plan) {
+    if no is Some(no) {
+      out.err = Some(no.stop())
+    } else if taken == 0 && each.if_none is Some(plan) {
       out.err = Some(@run.Stop::Refused(plan, at=step.name, about=None))
     }
   } catch {

@@ -2,6 +2,8 @@
 /// What is asked of the plan again and again, looked up once.
 priv struct Index {
   steps : Map[String, @plan.StepPlan]
+  /// Which of them it is, in the order in which they are written down.
+  nth : Map[String, Int32]
   /// Which columns are computed, and from which entity each one is.
   derived : Map[(String, String), @plan.DerivedPlan]
   sources : Map[String, Array[@plan.DerivedPlan]]
@@ -15,8 +17,10 @@ priv struct Index {
 ///|
 fn Index::new(program : @plan.Program) -> Index {
   let steps = Map([])
-  for step in steps_of(program) {
+  let nth = Map([])
+  for i, step in steps_of(program) {
     steps[step.name] = step
+    nth[step.name] = i
   }
   let derived = Map([])
   let sources : Map[String, Array[@plan.DerivedPlan]] = Map([])
@@ -51,7 +55,15 @@ fn Index::new(program : @plan.Program) -> Index {
       }
     }
   }
-  { steps, derived, sources, can_go, shut: shut_doors(steps), firm: Map([]), }
+  {
+    steps,
+    nth,
+    derived,
+    sources,
+    can_go,
+    shut: shut_doors(steps),
+    firm: Map([]),
+  }
 }
 
 ///|

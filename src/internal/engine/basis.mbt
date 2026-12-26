@@ -120,11 +120,17 @@ async fn Work::still_true(self : Work) -> Unit {
 
 ///|
 /// Does it all, and in a test, unless it was opened otherwise, once more with whatever is in no order
-/// the other way round: whether it comes to the same. Nothing is held for it that is not held already,
-/// and nothing of it is kept.
+/// the other way round: whether it comes to the same, or is refused with the same. Nothing is held for it
+/// that is not held already, and nothing of it is kept.
 async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
-  go(self)
-  guard self.dry is None && self.run.engine.both_ways else { return }
+  guard self.dry is None && self.run.engine.both_ways else { return go(self) }
+  let refused : @run.Stop? = try go(self) catch {
+    @run.Stop::Refused(plan, at~, about~) =>
+      Some(@run.Stop::Refused(plan, at~, about~))
+    error => raise error
+  } noraise {
+    _ => None
+  }
   // What it has come to is asked before the checks, so a refusal is told as what it is.
   let two = {
     ..self,
@@ -146,9 +152,18 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
   // That the rows are the same is enough: the checks ask nothing else.
   let how = try {
     go(two)
-    two.differs(self)
+    if refused is Some(_) {
+      Some("it is not refused")
+    } else {
+      two.differs(self)
+    }
   } catch {
-    @run.Stop::Refused(plan, ..) => Some("it is refused with \{plan.code}")
+    @run.Stop::Refused(plan, ..) =>
+      if refused is Some(Refused(first, ..)) && first.code == plan.code {
+        None
+      } else {
+        Some("it is refused with \{plan.code}")
+      }
     @run.Stop::Broken(why) => Some("it stops: \{why}")
     error => raise error
   }
@@ -156,6 +171,9 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
     raise @run.Stop::Broken(
       "ORDER-SHOWS: the other way round it ends differently (\{how})",
     )
+  }
+  if refused is Some(refused) {
+    raise refused
   }
 }
 
