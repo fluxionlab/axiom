@@ -150,7 +150,9 @@ async fn has_ended(run : Run, received : String) -> Bool {
     .query(
       "SELECT \"id\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{run.engine.tables.parameter(Text(0, 0), 1)} AND \"conclusion\" IN ('done', 'closed')",
       [Text(received)],
-    )
+    ) catch {
+      error => raise @run.stop_of(error)
+    }
   !found.is_empty()
 }
 

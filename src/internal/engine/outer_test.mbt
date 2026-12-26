@@ -530,6 +530,94 @@ async test "a deadlock or a lost connection at any statement: done once all the 
 }
 
 ///|
+async test "a deadlock at any statement of an answer that came too late: it is ended all the same, and what the database says is told" {
+  on_each("outer_late", payments, payments_codes, async fn(engine, faulty) {
+    let asked = @engine.dispatch(engine, paying("ann", "o1", 1L, "asked"))
+    guard asked.result is Some((host, _)) else { fail("nothing was asked") }
+    let answer = (received : String?) => {
+      @run.Cause::Answered(
+        received~,
+        process="SendPayout",
+        host~,
+        against=None,
+        Completed(Map([("reference", Text("one"))])),
+      )
+    }
+    ignore(@engine.dispatch(engine, answer(None)))
+    // Another one of the same that nobody has looked at so far.
+    let kept = async fn(id : String) {
+      @driver.with_transaction(engine.env.cap, engine.env.driver, async fn(tx) {
+        ignore(
+          @land.keep(tx, engine.tables, {
+            id,
+            cause: Completed("SendPayout"),
+            host: Some(host),
+            their_key: None,
+            at: 1L,
+            by: [],
+            cells: Map([("reference", Text("one"))]),
+          }),
+        )
+      })
+    }
+    let ended = async fn(id : String) {
+      engine.env.driver
+      .query(
+        "SELECT \"conclusion\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = '\{id}'",
+        [],
+      )
+      .map(row => row.get_at(0))
+    }
+    for
+      told in [
+        (
+          @driver.DriverError::RetryableConflict(
+            sqlstate=Some("40P01"),
+            message="deadlock",
+          ),
+          "done",
+          "",
+        ),
+        (
+          QueryFailed(message="of ann", sqlstate=Some("42601")),
+          "broken: the database",
+          "broken: the connection was lost while the transaction was to commit, and whether it did is not known",
+        ),
+      ] {
+      let (error, how, at_commit) = told
+      let mut last = false
+      faulty.at = async fn(moment) {
+        last = moment is (Before("COMMIT") | After("COMMIT"))
+        raise error
+      }
+      let mut hits = 0
+      let places = everywhere(faulty, async fn(at) {
+        let id = "\{how} \{at}"
+        let hit = faulty.at
+        faulty.at = _ => ()
+        kept(id)
+        faulty.at = hit
+        last = false
+        let is_ = ends(() => ignore(@engine.dispatch(engine, answer(Some(id)))))
+        faulty.at = _ => ()
+        if last && at_commit != "" {
+          assert_eq(is_, at_commit)
+        } else if is_ != "done" || how == "done" {
+          assert_true(is_.has_prefix(how), msg=is_)
+          assert_true(!is_.contains("ann"), msg=is_)
+          hits += 1
+        }
+        if is_ == "done" {
+          assert_eq(ended(id), [Some(Text("done"))])
+        }
+      })
+      assert_true(places > 5 && hits > 5)
+    }
+    assert_eq(count(engine, "Payout"), 1)
+  })
+}
+
+///|
 async test "given up at any statement: all of it or nothing, and the next goes through" {
   on_each("outer_cut", payments, payments_codes, async fn(engine, faulty) {
     let mut task : @async.Task[Unit]? = None
