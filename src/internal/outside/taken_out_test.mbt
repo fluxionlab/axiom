@@ -315,7 +315,7 @@ async fn told_of(
       {
         process: "SendPayout",
         send: it => {
-          sent.push("\{it.attempt} \{it.content.stringify()}")
+          sent.push("\{it.attempt} \{@text.json_text(it.content)}")
           raise Away
         },
         look_up: if asks_back {
