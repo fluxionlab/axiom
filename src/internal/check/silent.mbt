@@ -102,6 +102,26 @@ let silent : Array[Rule] = [
     },
   },
   {
+    // Whoever reads it would go round for ever.
+    id: "C8.goes_round",
+    code: "C8",
+    run: w => {
+      let out = []
+      for d in w.program.derived {
+        if d.formula is Lookup(path) &&
+          w.program.leads_back(d.entity, path, d.entity, d.column, []) {
+          out.push(
+            (
+              "\{d.entity}.\{d.column}",
+              "is looked up by way of itself, and so there is nowhere a value could come from: look up a column that is written, or keep what is above in the row where it is made",
+            ),
+          )
+        }
+      }
+      out
+    },
+  },
+  {
     id: "C62.own_row",
     code: "C62",
     run: each_rule((_, c) => {
@@ -150,4 +170,36 @@ fn same_name(
       again(names(w), names=column).map(at => (at, "two \{what} have this name"))
     },
   }
+}
+
+///|
+/// Whether this way goes by that column, be it only by way of what is looked up on it.
+fn @plan.Program::leads_back(
+  self : @plan.Program,
+  from : String,
+  path : @plan.Path,
+  entity : String,
+  column : String,
+  met : Array[(String, String)],
+) -> Bool {
+  let mut at = from
+  let by = []
+  for hop in path.hops {
+    by.push((at, hop.via))
+    at = hop.to
+  }
+  by.push((at, path.column))
+  by
+  .iter()
+  .any(one => {
+    if one == (entity, column) {
+      true
+    } else if !met.contains(one) &&
+      @locks.formula(self, one.0, one.1) is Some(Lookup(path)) {
+      met.push(one)
+      self.leads_back(one.0, path, entity, column, met)
+    } else {
+      false
+    }
+  })
 }

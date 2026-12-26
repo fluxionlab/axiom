@@ -18,7 +18,7 @@ pub fn sets(@plan.Program) -> Array[Batch]
 
 pub fn settled(@plan.Ast, Array[(@plan.Row, Map[String, @plan.Lit])]) -> Bool?
 
-pub fn stored(@plan.Program, String, Array[@plan.Hop], String?) -> (Array[@plan.Hop], String?)
+pub fn stored(@plan.Program, String, Array[@plan.Hop], String?, met? : Array[(String, String)]) -> (Array[@plan.Hop], String?)
 
 pub fn strength(@plan.Why, changes~ : Bool, strong~ : Bool) -> @plan.Strength
 

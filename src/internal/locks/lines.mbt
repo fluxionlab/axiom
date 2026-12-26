@@ -204,18 +204,27 @@ fn Lines::step(
 }
 
 ///|
-/// A column that is copied from above is not there to be read: the way goes on to where it stands.
+/// A column that is copied from above is not there to be read: the way goes on to where it stands. Where it leads
+/// back to a column it has come by it stands nowhere, and is left as it is: `C8.goes_round` tells of that.
 pub fn stored(
   program : @plan.Program,
   entity : String,
   hops : Array[@plan.Hop],
   column : String?,
+  met~ : Array[(String, String)] = [],
 ) -> (Array[@plan.Hop], String?) {
   let out : Array[@plan.Hop] = []
   let mut at = entity
   let real = (at : String, column : String) => {
-    if formula(program, at, column) is Some(Lookup(path)) {
-      let (more, last) = stored(program, at, path.hops, Some(path.column))
+    if !met.contains((at, column)) &&
+      formula(program, at, column) is Some(Lookup(path)) {
+      let (more, last) = stored(
+        program,
+        at,
+        path.hops,
+        Some(path.column),
+        met=[..met, (at, column)],
+      )
       out.append(more)
       last.unwrap_or(column)
     } else {
