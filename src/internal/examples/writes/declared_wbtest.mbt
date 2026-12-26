@@ -595,24 +595,27 @@ async test "what the database cannot be asked refuses the application, wherever 
       ("calendar, a wait", asking(store, until=s => after_noon(s.now()))),
       ("the nearest", asking_the_nearest(store)),
     ]
-    inspect(told.map(t => "\{t.0}: \{t.1}").join("\n"), content=(
-      #|born, whose it is: open Look.slot_id: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
-      #|born, a policy: open his_own: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
-      #|born, a query: open my_slots: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
-      #|received, whose it is: open Look.slot_id: when it was received (received) cannot be asked of the database yet
-      #|received, a policy: open his_own: when it was received (received) cannot be asked of the database yet
-      #|received, a query: open my_slots: when it was received (received) cannot be asked of the database yet
-      #|setting, live: open him: the setting most_games cannot be asked of the database yet
-      #|setting, whose it is: open Look.slot_id: the setting most_games cannot be asked of the database yet
-      #|setting, a policy: open his_own: the setting most_games cannot be asked of the database yet
-      #|setting, a query: open my_slots: the setting most_games cannot be asked of the database yet
-      #|calendar, live: open him: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
-      #|calendar, whose it is: open Look.slot_id: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
-      #|calendar, a policy: open his_own: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
-      #|calendar, a query: open my_slots: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
-      #|calendar, an order: open my_slots: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
-      #|calendar, a wait: open come: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
-      #|the nearest: open near: which rows are the nearest (nearest) cannot be asked of the database yet
-    ))
+    inspect(
+      told.map(t => "\{t.0}: \{t.1}").join("\n"),
+      content=(
+        #|born, whose it is: open Look.slot_id: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
+        #|born, a policy: open his_own: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
+        #|born, a query: open my_slots: whether a row was made in this dispatch (newborn) cannot be asked of the database yet
+        #|received, whose it is: open Look.slot_id: when it was received (received) cannot be asked of the database yet
+        #|received, a policy: open his_own: when it was received (received) cannot be asked of the database yet
+        #|received, a query: open my_slots: when it was received (received) cannot be asked of the database yet
+        #|setting, live: open him: the setting most_games cannot be asked of the database yet
+        #|setting, whose it is: open Look.slot_id: the setting most_games cannot be asked of the database yet
+        #|setting, a policy: open his_own: the setting most_games cannot be asked of the database yet
+        #|setting, a query: open my_slots: the setting most_games cannot be asked of the database yet
+        #|calendar, live: open him: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+        #|calendar, whose it is: open Look.slot_id: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+        #|calendar, a policy: open his_own: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+        #|calendar, a query: open my_slots: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+        #|calendar, an order: open my_slots: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+        #|calendar, a wait: open come: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days) cannot be asked of the database yet
+        #|the nearest: open near: which rows are the nearest (nearest) cannot be asked of the database yet
+      ),
+    )
   }
 }
