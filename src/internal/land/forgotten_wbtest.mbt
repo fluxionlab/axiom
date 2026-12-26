@@ -464,3 +464,53 @@ async test "sqlite: a copy that was erased is not one that never was" {
 async test "postgres: a copy that was erased is not one that never was" {
   on_postgres(none_and_erased)
 }
+
+///|
+/// Whoever is erased takes the key of a report with him, too, where nothing came of it and its content
+/// went long before.
+async fn the_key_of_what_ended(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, told_of())
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e1"), [
+        born("Person", "u1", a_person("Ann")),
+        born("Person", "u2", a_person("Bob")),
+      ]),
+    ),
+    "done",
+  )
+  for
+    one in [
+      ("r1", "u1", GaveUp),
+      ("r2", "u1", Closed("told him")),
+      ("r3", "u2", GaveUp),
+    ] {
+    let (id, whom, how) : (String, String, Conclusion) = one
+    let r = a_telling(id, whom, "name of \{id}")
+    assert_eq(within(driver, tx => keep(tx, tables, r)), New)
+    within(driver, tx => conclude(tx, tables, id, how, at=4L))
+  }
+  let keys = async fn() { still_kept(driver).map(r => r.1) }
+  assert_false(all_text(driver, tables).contains("name of"))
+  assert_eq(keys(), [true, true, true])
+  assert_eq(within(driver, tx => of_nobody_yet(tx, tables)), [])
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e2"), [], erased=[
+        { kind: "Person", id: "u1", },
+      ]),
+    ),
+    "done",
+  )
+  assert_eq(keys(), [false, false, true])
+}
+
+///|
+async test "sqlite: the key of what was given up goes with whom it is of" {
+  on_sqlite(the_key_of_what_ended)
+}
+
+///|
+async test "postgres: the key of what was given up goes with whom it is of" {
+  on_postgres(the_key_of_what_ended)
+}

@@ -501,12 +501,17 @@ async fn Writer::concluded(
         [Text(id)],
       )
     }
-    // Nothing came of it, so nobody needs what is in it, whosever it is.
+    // Nothing came of it, so nobody needs what is in it, whosever it is. Whose it was stays: the key it
+    // came with may be made of the same, and goes when he is erased.
     GaveUp | Closed(_) => {
       self.tell_given_up(id)
       let _ = self.execute(
-        "DELETE FROM \{personal} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)}",
+        "DELETE FROM \{personal} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)} AND \"who\" = ''",
         [Text(id)],
+      )
+      let _ = self.execute(
+        "UPDATE \{personal} SET \"value\" = \{self.word(1)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(2)}",
+        [text_of(kept(Gone)), Text(id)],
       )
     }
     Refused(_) | Differs => ()
