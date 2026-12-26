@@ -125,6 +125,10 @@ fn Eyes::read(
   at : At,
   column : String,
 ) -> @plan.Value raise @eval.Short {
+  // The row itself: whose it is where the row is he. It is no column of a table, and never changes.
+  if column == "id" {
+    return Text(at.id())
+  }
   let entity = match at {
     Row(key) | Caused(key, _) | Kept(key, _) => key.entity
     Given(entity, _, _) => entity
