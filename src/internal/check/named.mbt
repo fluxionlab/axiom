@@ -330,7 +330,7 @@ let named : Array[Rule] = [
             out.push(
               (
                 "condition \{h.name}",
-                "asks another table: a condition only goes by the row itself and the rows it refers to. Write it as a policy",
+                "asks another table: a condition only goes by the row itself and the rows it refers to. Ask that beside it, wherever the condition is used, or write it as a policy",
               ),
             )
           }

@@ -146,15 +146,14 @@ pub async fn App::open_as(
     raise Rejected(found)
   }
   let program = @check.program(plans)
-  let undone : Array[Finding] = program
-    .undone()
-    .map(one => {
+  let unwritten : Array[Finding] = @read.unwritten(program, store.dialect()).map(one => {
       check: "open",
       at: one.0,
-      what: "this version of the framework cannot do this yet: \{one.1}",
-    })
-  if undone is [_, ..] {
-    raise Rejected(undone)
+      what: one.1,
+    },
+  )
+  if unwritten is [_, ..] {
+    raise Rejected(unwritten)
   }
   let values : Map[String, @plan.Value] = Map([])
   for one in settings {

@@ -251,6 +251,29 @@ fn wired(held : Bool) -> Array[@m.Module] {
 }
 
 ///|
+/// A rule on every new chest asks whether the one whose it is counts.
+fn whether_he_counts(who : @m.Who[User]) -> Array[@m.Module] {
+  [
+    @m.module_("m", [user.part(), chest.part()], wires=w => {
+      w.on(chest.born(), [
+        @m.at(chest, _ => @m.own_row(), (h, _) => {
+          @m.when(who.is_live(h[chest.f.mine]), @m.skip(why="he counts")).otherwise(
+            @m.skip(why="he does not"),
+          )
+        }),
+      ])
+    }),
+  ]
+}
+
+///|
+fn by_his_credentials(who : String, claim : String) -> Array[String] {
+  [
+    "C40 \{who}: live= asks claim \{claim}, which cannot be asked for somebody else: is_live cannot be used",
+  ]
+}
+
+///|
 /// What is wrong, by what is told of it and the modules it is in.
 fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
   let one = (part : @m.Part) => {
@@ -387,6 +410,31 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
       "a claim only a query asks for",
       one(looking(_ => (), to=saying(line.ty)).part()),
       no_answer("claim line"),
+    ),
+    (
+      "a claim of whoever sees what came to nothing",
+      [
+        @m.module_("m", [
+          user.part(),
+          chest.part(),
+          crate.part(),
+          label.part(),
+          send(c => nothing(c.col("n", @m.int))),
+          @m.unfinished_goes_to(saying(line.ty)).part(),
+        ]),
+      ],
+      no_answer("claim line"),
+    ),
+    (
+      "a claim only a rule asks for",
+      whether_he_counts(saying(line.ty)),
+      [..no_answer("claim line"), ..by_his_credentials("sayer", "line")],
+    ),
+    // ---- whether somebody counts who goes by what his credentials say
+    (
+      "a rule asks whether he counts",
+      whether_he_counts(saying(@m.bool)),
+      by_his_credentials("sayer", "line"),
     ),
     // ---- the other mistakes of a payload, in the interaction and in a record
     (
@@ -628,4 +676,88 @@ async test "none of them is opened" {
   if opened is [_, ..] {
     fail(opened.join("\n"))
   }
+}
+
+///|
+struct Unlisted {
+  by : @m.Field[Unlisted, @m.Id[User], @m.Link]
+  on : @m.Field[Unlisted, Bool, @m.Mutable]
+  at : @m.Field[Unlisted, @m.Time, @m.Mutable]
+}
+
+///|
+/// It is in no module of what follows.
+let unlisted : @m.Entity[Unlisted] = @m.entity(@m.name("Unlisted"), c => {
+  by: c.refers("by_id", user.name),
+  on: c.mutable("on", @m.bool),
+  at: c.mutable("at", @m.time),
+})
+
+///|
+priv struct SeenUnlisted {
+  id : @m.Field[SeenUnlisted, @m.Id[Unlisted], @m.Shown]
+}
+
+///|
+struct Finds {
+  it : @m.Field[Finds, @m.Id[Unlisted], @m.Told]
+}
+
+///|
+/// By nothing else than this the entity is spoken of, so it is told of each or it is not told.
+test "an entity in no module is told of whatever speaks of its rows" {
+  let tell = (parts : Array[@m.Part], wires : (@m.Wiring) -> Unit) => {
+    let kept = @m.unfinished_only_kept(why="nobody looks").part()
+    let all = [user.part(), crate.part(), kept, ..parts]
+    @app.check_all([@m.module_("m", all, wires~)]).map(f => "\{f}").join(" / ")
+  }
+  let by = (who : String) => {
+    "C2 Unlisted: this entity is in no module, and is used by \{who}: list its part in one"
+  }
+  let f = unlisted.f
+  let sees = @m.grant(
+    "sees",
+    of=unlisted,
+    to=@m.anyone,
+    allows=(r, _) => r[f.on],
+    shows=_ => [],
+  )
+  let all : @m.Query[SeenUnlisted] = @m.query(
+    "All",
+    of=unlisted,
+    under=[sees],
+    at_most=2,
+    q => { id: q.id(), },
+  )
+  assert_eq(tell([all.part()], _ => ()), by("sees, All"))
+  let late = @m.timer("Late", of=unlisted, at=l => l.at, while_=h => h[f.on], does=[])
+  assert_eq(tell([late.part()], _ => ()), by("Late"))
+  assert_eq(
+    tell([], w => {
+      w.on(unlisted.born(), [
+        @m.at(user, e => @m.by_id(e[f.by]), (_, _) => {
+          @m.always(@m.skip(why="so"))
+        }),
+      ])
+    }),
+    by("m: Unlisted born#1"),
+  )
+  let finds : @m.Interaction[Finds, Unit, @m.Anyone] = @m.interaction(
+    "Find",
+    who=@m.anyone,
+    outcome=@m.done(),
+    i => { it: i.arg_id("it", unlisted.name, @m.anyones()), },
+    needs=(i, _) => {
+      [
+        @m.need(
+          unlisted,
+          e => @m.by_id(e[i.it]),
+          (h, _) => h[f.on],
+          or_refuse=moved_on,
+        ),
+      ]
+    },
+    does=(_, _) => [],
+  )
+  assert_eq(tell([finds.part()], _ => ()), by("Find, Find.it"))
 }

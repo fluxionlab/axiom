@@ -532,7 +532,12 @@ async fn Work::line_up_set(
     self.ask(() => @eval.value(each.of, none)) is Text(of) else {
     raise match each.missing {
       Some(missing) => @run.Stop::Refused(missing, at=step.name, about=None)
-      None => not_there(step.name, each.anchor)
+      None =>
+        self.not_there(
+          step.name,
+          each.anchor,
+          self.ask(() => @eval.value(each.of, none)),
+        )
     }
   }
   let ids = self

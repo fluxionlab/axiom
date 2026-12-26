@@ -117,7 +117,7 @@ pub fn[U] Who::even_if_not_live(
 ///|
 /// Whether the one this id points at still counts: the same as is asked of him when he calls, `only`
 /// included, and what a layer below is declared to let through left out. An `even_if_not_live` of this very
-/// `Who` is for where he comes himself, and changes nothing here.
+/// `Who` is for where he comes himself: here it is refused when the application is opened.
 pub fn[H, V, U] Who::is_live(
   self : Who[U],
   id : Expr[H, V, Id[U]],

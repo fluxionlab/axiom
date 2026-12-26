@@ -5,6 +5,8 @@ priv enum Start {
   Of(Int32, @plan.Row, String)
   /// The rows had by a line.
   Held(Int32)
+  /// A record in the payload: what stands before the names of its items.
+  Listed(String)
 }
 
 ///|
@@ -148,6 +150,7 @@ fn Lines::entity_at(self : Lines, start : Start) -> String {
   match start {
     Of(_, _, entity) => entity
     Held(line) => self.rows[line].entity
+    Listed(_) => @plan.RECORD
   }
 }
 
@@ -195,6 +198,7 @@ fn Lines::step(
         when_of(node),
       )
     Held(line) => (Along(line~, hop), self.after(line))
+    Listed(before) => (Item("\{before}\{hop.via}"), Round(0))
   }
   self.hold(hop.to, reach, why, changes~, strong~, when~, at~)
 }
@@ -292,6 +296,8 @@ fn Lines::rows_of(
         } else {
           []
         }
+      // It is no row, and has no id.
+      Listed(_) => []
     }
   }
   let along = (start : Start, path : @plan.Path) => {
@@ -686,17 +692,26 @@ fn Lines::asked(self : Lines, ask : @plan.AskPlan) -> Start? {
     }
     self.named(ask, p, his)
   }
-  for c in ask.checks {
-    self.ask(c.cond, {
-      rows: of_payload,
-      me,
-      own: Some(Up),
-      his: Some(Caller),
-      up: Up,
-      other: Up,
-      item: None,
-      at: ask.name,
-    })
+  // A check speaks of what it is said of as a host is spoken of, be it a row or a payload.
+  let checked = (checks : Array[@plan.CheckPlan], of : Start, at : String) => {
+    for c in checks {
+      self.ask(c.cond, {
+        rows: Map([(Host, [of])]),
+        me,
+        own: Some(Up),
+        his: Some(Caller),
+        up: Up,
+        other: Up,
+        item: None,
+        at,
+      })
+    }
+  }
+  checked(ask.checks, Of(0, Event, ask.name), ask.name)
+  for p in ask.placed() {
+    if p.item.ty.innermost() is Record(record) {
+      checked(record.checks, Listed("\{p.at}."), "\{ask.name}.\{p.at}")
+    }
   }
   for need in ask.needs {
     let sight : Sight = {
@@ -1489,6 +1504,7 @@ fn Lines::copies(
         Held(line) => line
         Of(node, _, _) =>
           self.hold(entity, Row(node~), LimitUp, when=when_of(node), at~)
+        Listed(_) => continue
       }
       for j = k - 1; j >= 0; j = j - 1 {
         line = self.hold(

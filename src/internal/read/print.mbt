@@ -111,10 +111,24 @@ fn Print::new(
   under~ : Array[@plan.PolicyPlan] = [],
   args~ : @plan.Cells = Map([]),
 ) -> Print {
+  Print::of(env.program, env.driver.dialect(), tables, by, now, under~, args~)
+}
+
+///|
+/// The same with no database at hand: all that a statement is put together from.
+fn Print::of(
+  program : @plan.Program,
+  dialect : @driver.Dialect,
+  tables : @land.Tables,
+  by : @plan.ByPlan,
+  now : Int64,
+  under~ : Array[@plan.PolicyPlan],
+  args~ : @plan.Cells,
+) -> Print {
   {
     tables,
-    dialect: env.driver.dialect(),
-    program: env.program,
+    dialect,
+    program,
     by,
     now,
     under,
@@ -131,8 +145,10 @@ fn Print::new(
 }
 
 ///|
+/// Something that may be declared and that no statement is written with. An application that would come
+/// to it is not opened, see `unwritten`.
 fn not_yet(what : String) -> @run.Stop {
-  Broken("\{what}: not written yet")
+  Broken("\{what} cannot be asked of the database yet")
 }
 
 ///|
@@ -674,9 +690,12 @@ fn Print::bare(
       )
     IfGiven(_, _) =>
       raise Broken("a condition on an argument that nobody has settled")
-    Setting(name, _) => raise not_yet("a read asks for the setting \{name}")
-    Received | Answer(_, _) | Newborn(_) | HowMany(_) =>
-      raise Broken("a read asks what only a dispatch knows")
+    Setting(name, _) => raise not_yet("the setting \{name}")
+    Received => raise not_yet("when it was received (received)")
+    Newborn(_) =>
+      raise not_yet("whether a row was made in this dispatch (newborn)")
+    Answer(name, _) => raise not_yet("the column \{name} of an answer (answer)")
+    HowMany(_) => raise not_yet("how many rows there are in a set")
     Beside(b) => self.beside(s, b)
     Apply(op, parts) => self.apply(s, op, parts)
   }
@@ -788,7 +807,12 @@ fn Print::apply(
         "CASE WHEN \{b} < 0 AND \{a} > \{last} + \{b} THEN \{last} ELSE \{self.exact("(\{a} - \{b})")} END"
       })
     }
-    (OrKeep | Digest(_), _) => raise Broken("an operation that no read has")
+    (DateOf | WeekdayOf | MinuteOfDay | MomentOf | DaysAfter, _) =>
+      raise not_yet(
+        "the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days)",
+      )
+    (Digest(_), _) => raise not_yet("a digest (digest)")
+    (OrKeep, _) => raise not_yet("what a payload leaves as it is (or_keep)")
     _ => raise Broken("an operation with the wrong parts")
   }
 }

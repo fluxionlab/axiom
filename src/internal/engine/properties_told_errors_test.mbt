@@ -258,12 +258,14 @@ async test "a setting that is secret and a digest key are not told by an error" 
   }
   let codes = everywhere_codes({ at: "", with_: Loud(""), })
   let mut held = ""
-  codes[Decide("Go")] = Decide(async fn(port, _) {
+  let loud : @code.Code = Decide(async fn(port, _) {
     held = "\{@debug.to_string(port.setting("door"))} \{port.digest("mine", "x")}"
     raise Loud(held)
   })
+  codes[Decide("Go")] = loud
   let bare = { ..program, settings: [], digest_keys: [], }
   on_shelf(name="setting", bare, codes, async fn(bench) {
+    codes[Decide("Go")] = loud
     let engine = opened_anew(
       bench,
       program,
@@ -336,5 +338,6 @@ async test "an error of the database that the application raises is no refusal" 
         assert_eq(everything(engine), had)
       }
     }
+    raises.at = ""
   })
 }

@@ -78,18 +78,33 @@ async fn Work::row_of(
   let at = (column : @plan.ColumnPlan) => {
     "\{doing.rule}: \{entity.name}.\{column.name}"
   }
-  for column, _ in given {
-    guard entity.column(column) is Some(_) else {
+  let seeded = self.root.root is Seed
+  for name, _ in given {
+    guard entity.column(name) is Some(column) else {
       raise @run.Stop::Broken(
-        "\{doing.rule}: \{entity.name} has no column \{column}",
+        "\{doing.rule}: \{entity.name} has no column \{name}",
+      )
+    }
+    // Whoever gives one would take it for written.
+    if !seeded &&
+      (
+        column.how is (Caller(_) | Derived | Sequence | Tail(_, _)) ||
+        sequences.iter().any(s => s.0 == name)
+      ) {
+      raise @run.Stop::Broken(
+        "\{at(column)} is given, and only the framework writes it: leave it out",
       )
     }
   }
   for column in entity.columns {
     if sequences.iter().any(s => s.0 == column.name) {
+      // The count goes on after the number a test gives: see `count_on`.
+      if seeded && given.get(column.name) is Some(value) {
+        cells[column.name] = value
+      }
       continue
     }
-    if self.root.root is Seed &&
+    if seeded &&
       !(column.how is (Derived | Tail(_, _))) &&
       given.get(column.name) is Some(value) {
       cells[column.name] = value
@@ -133,6 +148,9 @@ async fn Work::row_of(
   }
   for sequence in sequences {
     let (column, group) = sequence
+    if cells.contains(column) {
+      continue
+    }
     let of : @plan.Cells = Map([])
     for name in group {
       of[name] = cells.get(name).unwrap_or(Null)
