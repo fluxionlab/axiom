@@ -19,28 +19,148 @@ fn Work::bounds(self : Work, entity : String, part : @plan.Ast) -> Bool {
 }
 
 ///|
-/// The columns that count or add up the rows of a set, on the row it belongs to; those that go by
-/// this column of its rows, where one is given.
-fn Work::counted(self : Work, set : Children, column : String?) -> Array[Place] {
-  let out : Array[Place] = []
+/// The totals of the rows of a set, on the row it belongs to, and how each is computed; only those that go
+/// by this column of its rows, where one is given. Which row is the last of them says nothing of the others,
+/// so that is none.
+fn Work::totals_of(
+  self : Work,
+  set : Children,
+  column : String?,
+) -> Array[(Place, @plan.DerivedPlan)] {
+  let out : Array[(Place, @plan.DerivedPlan)] = []
   for d in self.run.engine.index.sources.get(set.entity).unwrap_or([]) {
-    guard d.by == set.column else { continue }
-    let looks = match column {
-      None => true
-      Some(c) =>
-        asks_line(d.where_, c) ||
-        (match d.formula {
-          Sum(value) => asks_line(value, c)
-          Latest(value~, by~) | Earliest(value~, by~) =>
-            asks_line(value, c) || asks_line(by, c)
-          _ => false
-        })
+    guard d.by == set.column && d.formula is (Count | Sum(_)) else { continue }
+    let looks = match (column, d.formula) {
+      (None, _) => true
+      (Some(c), Sum(value)) => asks_line(d.where_, c) || asks_line(value, c)
+      (Some(c), _) => asks_line(d.where_, c)
     }
     if looks {
-      out.push(Cell({ entity: d.entity, id: set.of, }, d.column))
+      out.push((Cell({ entity: d.entity, id: set.of, }, d.column), d))
     }
   }
   out
+}
+
+///|
+/// Whether a total counts the row, as it is in `cells`.
+async fn Work::in_total(
+  self : Work,
+  d : @plan.DerivedPlan,
+  of : String,
+  key : @plan.RowKey,
+  cells : @plan.Cells,
+) -> Bool {
+  guard cells.get(d.by) == Some(Text(of)) else { return false }
+  self.ask(() => {
+    self.quietly(() => @eval.holds(d.where_, self.eyes(line=Kept(key, cells))))
+  })
+}
+
+///|
+/// Whether the row, as it is in `cells`, is one of the set the decision went by.
+async fn Work::in_set(
+  self : Work,
+  one : BasisSet,
+  key : @plan.RowKey,
+  cells : @plan.Cells,
+) -> Bool {
+  guard cells.get(one.set.column) == Some(Text(one.set.of)) else {
+    return false
+  }
+  let line = At::Kept(key, cells)
+  let eyes = { ..self.eyes(host=line, event=self.start), line: Some(line), }
+  self.ask(() => {
+    self.quietly(() => {
+      !(one.except is Some((column, other)) &&
+      eyes.read(line, column) == Text(other)) &&
+      @eval.holds(one.where_, eyes)
+    })
+  })
+}
+
+///|
+/// Writes down since when a row is one of a set the decision went by, and since when each total of that set
+/// counts it: a total that was asked for before that says nothing of it.
+async fn Work::comes_among(
+  self : Work,
+  key : @plan.RowKey,
+  was : @plan.Cells?,
+  now : @plan.Cells?,
+) -> Unit {
+  let ledger = self.ledger
+  guard ledger.sets is [_, ..] else { return }
+  let by = match ledger.turn {
+    // It only writes down what the decision has given.
+    Some(turn) if self.versions.iter().any(v => v.row == key) &&
+      turn.step
+      .branches()
+      .iter()
+      .any(one => {
+        one.1 is Apply(effects) && effects.iter().any(e => e is Rewrite(_))
+      }) => None
+    turn => turn.map(turn => turn.step.name)
+  }
+  if by is Some(_) {
+    ledger.wrote_at = Some(ledger.tick())
+  }
+  let set_of = Map([])
+  for i, one in ledger.sets {
+    guard one.set.entity == key.entity else { continue }
+    set_of[one.set] = ()
+    guard !one.ids.contains(key.id) else { continue }
+    let there = now is Some(cells) && self.in_set(one, key, cells)
+    if !there {
+      ledger.joined.remove((i, key))
+    } else if !(was is Some(cells) && self.in_set(one, key, cells)) {
+      ledger.joined[(i, key)] = (ledger.tick(), by)
+    }
+  }
+  for set, _ in set_of {
+    for total in self.totals_of(set, None) {
+      let (at, d) = total
+      let there = now is Some(cells) && self.in_total(d, set.of, key, cells)
+      if !there {
+        ledger.counts.remove((at, key))
+      } else if !(was is Some(cells) && self.in_total(d, set.of, key, cells)) {
+        ledger.counts[(at, key)] = ledger.tick()
+      }
+    }
+  }
+}
+
+///|
+/// Whether something that refuses has asked for a total of the set after `tick`, and that total had
+/// counted this row by then. `or_before`: it is enough that it had counted it when the decision was taken,
+/// for then the row has gone out of it since.
+async fn Work::counted_after(
+  self : Work,
+  set : Children,
+  key : @plan.RowKey,
+  tick : Int32,
+  column? : String,
+  or_before~ : Bool,
+) -> Bool {
+  let ledger = self.ledger
+  let row = self.ask(() => self.store.get(key))
+  for total in self.totals_of(set, column) {
+    let (at, d) = total
+    guard ledger.asked.get(at) is Some((asked, _)) && asked > tick else {
+      continue
+    }
+    if row is Some(row) && self.in_total(d, set.of, key, row.cells) {
+      if ledger.counts.get((at, key)) is Some(since) && since > asked {
+        continue
+      }
+      return true
+    }
+    if or_before &&
+      self.ask(() => self.store.before(key)) is Some(before) &&
+      self.in_total(d, set.of, key, before.cells) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -72,7 +192,7 @@ async fn Work::still_true(self : Work) -> Unit {
         ) ||
         (
           row.entity == set.entity &&
-          self.counted(set, Some(column)).iter().any(at => again(at, tick))
+          self.counted_after(set, row, tick, column~, or_before=true)
         )
     }
     guard !asked else { continue }
@@ -86,33 +206,41 @@ async fn Work::still_true(self : Work) -> Unit {
       "it went by \{b.at.text()}, and then \{by} has changed that\{asks}. Either let something that refuses ask for it after that (a check, a condition to enter a state, a rule), or, if it is the number from before that counts, say so with as_read and why",
     )
   }
-  for one in ledger.sets {
+  for i, one in ledger.sets {
     if one.why is Some(_) {
       continue
     }
     let set = one.set
-    let counted = self.counted(set, None)
     let ids = self.ask(() => self.store.children(set))
     for id in ids {
       let row : @plan.RowKey = { entity: set.entity, id, }
       guard !one.ids.contains(id) &&
-        self.made.get(row) is Some(made) &&
-        made.turn is Some(n) &&
-        !counted.iter().any(at => again(at, made.at)) else {
+        self.ask(() => self.store.get(row)) is Some(now) &&
+        self.in_set(one, row, now.cells) else {
         continue
       }
-      let line = At::Row(row)
-      let eyes = { ..self.eyes(host=line, event=self.start), line: Some(line), }
-      let fits = self.ask(() => {
-        self.quietly(() => {
-          !(one.except is Some((column, other)) &&
-          eyes.read(line, column) == Text(other)) &&
-          @eval.holds(one.where_, eyes)
-        })
-      })
-      guard fits else { continue }
+      // Whether it fits may hang on another row, which has been written since. Which one is not known: then
+      // it is as if it had come in with the last of all.
+      let since = match ledger.joined.get((i, row)) {
+        Some((_, None)) => None
+        Some((tick, Some(by))) => Some((tick, by))
+        None => ledger.wrote_at.map(tick => (tick, "what followed"))
+      }
+      guard since is Some((tick, by)) &&
+        !self.counted_after(set, row, tick, or_before=false) else {
+        continue
+      }
+      let others = self
+        .totals_of(set, None)
+        .filter(total => again(total.0, tick))
+        .map(total => total.0.text())
+      let others = if others is [] {
+        ""
+      } else {
+        " (\{others.join(", ")} was asked for, and has not counted that one)"
+      }
       raise @run.Stop::Broken(
-        "it went by all \{set.entity} of \{set.of}, and then \{ledger.turns[n].step.name} has added \{id}; nothing counts them again after that: either let a check that refuses ask for a count of them, or, if that row is what the decision has just found room for, say so with may_grow and why",
+        "it went by all \{set.entity} of \{set.of}, and then \{by} has added \{id}; nothing counts them again after that\{others}: either let a check that refuses ask for a count of them, or, if that row is what the decision has just found room for, say so with may_grow and why",
       )
     }
   }

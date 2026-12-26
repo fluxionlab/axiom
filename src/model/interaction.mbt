@@ -324,8 +324,10 @@ pub fn[I, U, E] Asks::protects(
 }
 
 ///|
-/// All the rows that point at one, the anchor. From when they are read until the dispatch is over none
-/// comes in, none leaves and none changes.
+/// All the rows that point at one, the anchor. From when they are read until the dispatch is over no other
+/// dispatch lets one come in, leave or change. Where a rule of this one adds one, or changes one by what it
+/// was, something that refuses has to ask after that for a count or a sum that counts that very one, or the
+/// dispatch stops: one that leaves it out says nothing of it.
 pub struct ProtectsSet[I, E, A] {
   priv place : Int32
   priv entity : String

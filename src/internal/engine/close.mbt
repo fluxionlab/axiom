@@ -56,6 +56,15 @@ async fn Work::close(self : Work) -> Unit {
   for key in self.looked_up_anew() {
     new[key] = ()
   }
+  // One more and one less, and a total is what it was. Of a set the decision went by it is asked all the same, for
+  // it counts others now.
+  for one in self.ledger.sets {
+    for total in self.totals_of(one.set, None) {
+      if total.0 is Cell(key, _) && self.store.now.get(key) is Some(Some(_)) {
+        new[key] = ()
+      }
+    }
+  }
   self.limits_hold(new.keys().collect())
   if !self.once_more() {
     self.still_true()

@@ -8,6 +8,7 @@ async fn Work::spread(
   now : @plan.Cells?,
   by : Array[@land.Origin],
 ) -> Unit {
+  self.comes_among(key, was, now)
   guard self.run.engine.index.sources.get(key.entity) is Some(all) else {
     return
   }
