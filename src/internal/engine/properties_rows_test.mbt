@@ -589,7 +589,7 @@ async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
           without.push(@plan.Spot::Row(root.root, i))
         }
       }
-      @trial.on_sqlite(attic, attic_codes([]), async fn(bench) {
+      @trial.on_both("forgets", attic, attic_codes([]), async fn(bench) {
         plainly(async fn() {
           bench.seed(in_the_attic)
           let had = everything(bench.engine)
@@ -608,7 +608,7 @@ async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
           }
           if !how.has_prefix("broken: ") || everything(bench.engine) != had {
             went.push(
-              "\{@debug.to_string(root.root)} \{one.entity} \{line} \{@debug.to_string((one.why, one.reach, one.strength))}: \{how}",
+              "\{@debug.to_string(bench.dialect)} \{@debug.to_string(root.root)} \{one.entity} \{line} \{@debug.to_string((one.why, one.reach, one.strength))}: \{how}",
             )
           }
         })

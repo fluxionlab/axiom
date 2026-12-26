@@ -227,9 +227,16 @@ async fn taken_from_a_decision(
   let ends = async fn(more : Array[(String, @plan.Value)]) -> (String, Int32) {
     let mut out = ("", 0)
     let program = shelf([], decides=true)
-    on_shelf(program, hands_over(more), async fn(bench) {
-      let how = end_of(bench.engine, go_with([("x", Int(1L))]))
-      out = (how, bench.table("Thing").length())
+    on_shelf(name="cells", program, hands_over(more), async fn(bench) {
+      let now = (
+        end_of(bench.engine, go_with([("x", Int(1L))])),
+        bench.table("Thing").length(),
+      )
+      // The second database says what the first one has said.
+      if out.0 != "" {
+        assert_eq(now, out)
+      }
+      out = now
     })
     out
   }
