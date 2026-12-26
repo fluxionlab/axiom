@@ -502,13 +502,13 @@ fn Work::foretell(
       unsure,
     )
   }
-  for host in hosts {
+  each_as_far(hosts, host => {
     let host = if host.newborn && host.row is Given(entity, _, cells) {
       let from = { ..from, branch: Newborn, }
       let maker = Maker::{ rule: step.name, cause: stand.event, }
       match self.foretell_birth(stands, from, entity, cells, maker, None) {
         Some(row) => { ..host, row, }
-        None => continue
+        None => return
       }
     } else {
       host
@@ -542,6 +542,25 @@ fn Work::foretell(
         break
       }
     }
+  })
+}
+
+///|
+/// Tells it of each of them, also where something is still to be read for one before it. So whatever is missing
+/// for any is noted, and is read for all at once.
+fn[A] each_as_far(
+  all : Array[A],
+  tell : (A) -> Unit raise @eval.Short,
+) -> Unit raise @eval.Short {
+  let mut lacks : @eval.Short? = None
+  for one in all {
+    tell(one) catch {
+      NotRead(_, _) as error => lacks = Some(error)
+      error => raise error
+    }
+  }
+  if lacks is Some(error) {
+    raise error
   }
 }
 
@@ -912,10 +931,10 @@ fn Work::foretell_removal(
     Stand::{ event: at, was: Some(at), }.goes_to(stands, n)
   }
   let of = at.id()
-  for one in self.removed_too(entity) {
+  each_as_far(self.removed_too(entity), one => {
     let (entity, column) = one
     if !is_foretold(of) {
-      for id in self.store.children({ entity, column, of, }) {
+      each_as_far(self.store.children({ entity, column, of, }), id => {
         let key = @plan.RowKey::{ entity, id, }
         if self.store.get(key) is Some(row) {
           self.foretell_removal(
@@ -927,14 +946,14 @@ fn Work::foretell_removal(
             been,
           )
         }
-      }
+      })
     }
-    for one in self.coming {
+    each_as_far(self.coming, one => {
       if one.entity == entity && one.cells.get(column) == Some(Text(of)) {
         self.foretell_removal(stands, from, entity, one.at(), by, been)
       }
-    }
-  }
+    })
+  })
 }
 
 ///|

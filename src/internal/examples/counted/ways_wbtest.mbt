@@ -1503,7 +1503,7 @@ async fn Yard::with_timers(
       ],
     )
   })
-  Yard::open(under, ways_with(more), at_once(runner), digest_keys={
+  Yard::open(under, ways_with(more), [at_once(runner)], digest_keys={
     "told": b"0123456789abcdef0123456789abcdef",
   })
 }

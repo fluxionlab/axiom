@@ -37,7 +37,7 @@ priv struct Yard {
 async fn Yard::open(
   under : &@driver.DatabaseDriver,
   module_ : @m.Module,
-  handler : @m.Handler,
+  handlers : Array[@m.Handler],
   digest_keys~ : Map[String, Bytes] = Map([]),
   now~ : Ref[Int64] = Ref(1_750_000_000_000L),
 ) -> Yard {
@@ -65,9 +65,11 @@ async fn Yard::open(
     // Only the statements are looked at. A machine with much to do may take long to give a connection.
     connection_within=120_000,
   )
-  let worker = @outside.Worker::new(engine, name="the worker", [
-    handler.code(cap),
-  ])
+  let worker = @outside.Worker::new(
+    engine,
+    name="the worker",
+    handlers.map(h => h.code(cap)),
+  )
   {
     engine,
     watched,
@@ -95,7 +97,7 @@ async fn Yard::of_acts(
   under : &@driver.DatabaseDriver,
   now? : Ref[Int64],
 ) -> Yard {
-  let yard = Yard::open(under, counted, at_once(printer), now?)
+  let yard = Yard::open(under, counted, [at_once(printer)], now?)
   yard.ann = yard.starts(start_users, 1)[0]
   yard
 }
