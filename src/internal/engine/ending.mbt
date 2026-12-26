@@ -101,7 +101,6 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
       }
     }
   }
-  let by : Array[@land.Origin] = [{ rule: "erase", arm: 0, }]
   for owner in erased {
     if self.dry is None {
       self.hold_what_is_his(owner)
@@ -118,7 +117,7 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
       }
       if cells != row.cells {
         tails(self.entity(key.entity), cells)
-        self.write(key, row, cells, by)
+        self.write(key, row, cells, [@land.by_erasing])
       }
     }
     // What this dispatch itself has only now written of his.
@@ -143,11 +142,68 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
       }
       if cells != row.cells {
         tails(entity, cells)
-        self.write(key, row, cells, by)
+        self.write(key, row, cells, [@land.by_erasing])
       }
     }
   }
   erased
+}
+
+///|
+/// What this dispatch would write of somebody who was erased before it: it becomes `Gone`, here among all
+/// other changes, for the same reason. While the rules were done it was what they were given. The rows are
+/// born and changed all the same; but whoever has come into a state, or comes into a set that lets nobody in
+/// any more, is judged by the row as it is kept.
+async fn Work::forget(self : Work, erased : Array[@land.Owner]) -> @land.Whose {
+  let (whose, gone) = self.made_gone(erased)
+  guard gone is [_, ..] else { return whose }
+  for key in gone {
+    let was = self.store.base.get(key).unwrap_or(None).map(row => row.cells)
+    self.come_in(key, was, () => self)
+  }
+  for one in self.let_in.copy() {
+    let (now, entered) = one
+    let then = self.fork(now)
+    ignore(then.made_gone([]))
+    then.gates_hold(entered)
+  }
+  whose
+}
+
+///|
+/// The rows as they would be kept if it were over now. None where that is as they are.
+async fn Work::as_kept(self : Work) -> Work? {
+  let kept = self.fork(self.store.now.copy())
+  if kept.made_gone([]).1 is [_, ..] {
+    Some(kept)
+  } else {
+    None
+  }
+}
+
+///|
+/// Makes everything `Gone` that is of one who has been erased, before or as `erased` says, and tells of whom
+/// the rest is, and which rows are another by it.
+async fn Work::made_gone(
+  self : Work,
+  erased : Array[@land.Owner],
+) -> (@land.Whose, Array[@plan.RowKey]) {
+  let (whose, gone) = @land.of_the_erased(
+    self.tx(),
+    self.store.tables,
+    self.writes(),
+    erased,
+  )
+  for key, columns in gone {
+    guard self.store.now.get(key) is Some(Some(row)) else { continue }
+    let cells = row.cells.copy()
+    for column in columns {
+      cells[column] = Gone
+    }
+    tails(self.entity(key.entity), cells)
+    self.write(key, row, cells, [@land.by_erasing])
+  }
+  (whose, gone.keys().collect())
 }
 
 ///|

@@ -637,12 +637,15 @@ async test "postgres: a reference that broke in between is told in the dispatch"
         personal: [],
         requests: [],
         concludes: None,
+        whose: Whose::nobody(),
         erased: [],
         troubles: [],
         fired: [],
         births: Map([]),
       }
-      told = try tables.land_in(tx, landing, every_lock, false) catch {
+      told = try
+        tables.land_in(tx, asked_whose(tx, tables, landing), every_lock, false)
+      catch {
         @run.Stop::Again(_) => "again"
         err => raise err
       } noraise {

@@ -21,6 +21,8 @@ pub async fn blobs_are_his(&@driver.TransactionConn, Tables, by~ : Owner?, Array
 
 pub async fn born_at(&@driver.TransactionConn, Tables, @plan.RowKey) -> Int64? raise @run.Stop
 
+pub let by_erasing : Origin
+
 pub async fn changes_of(@run.Env, Tables, String) -> Array[@code.ToldChange] raise @run.Stop
 
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
@@ -50,6 +52,8 @@ pub async fn next_number(@hold.Held, Tables, String, String, Map[String, @plan.V
 pub async fn note(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn of_nobody_yet(&@driver.TransactionConn, Tables) -> Map[String, Array[String]] raise @run.Stop
+
+pub async fn of_the_erased(&@driver.TransactionConn, Tables, Array[Write], Array[Owner]) -> (Whose, Map[@plan.RowKey, Array[String]]) raise @run.Stop
 
 pub async fn put_blob(@run.Env, Tables, by~ : Owner?, media~ : String, Bytes) -> @plan.Value raise @run.Stop
 
@@ -121,6 +125,7 @@ pub(all) struct Landing {
   personal : Array[PersonalItem]
   requests : Array[Request]
   concludes : (String, Conclusion)?
+  whose : Whose
   erased : Array[Owner]
   troubles : Array[Trouble]
   fired : Array[Fired]
@@ -220,6 +225,11 @@ pub(all) struct Trouble {
   row : @plan.RowKey?
   due : Int64?
 }
+
+pub struct Whose {
+  // private fields
+}
+pub fn Whose::nobody() -> Self
 
 pub(all) enum Write {
   Born(@plan.RowKey, now~ : Map[String, @plan.Value], by~ : Origins)

@@ -4,16 +4,21 @@
 /// told, whichever row it is about: the order of the rows goes by their ids.
 async fn Work::gates_hold(self : Work, entered : Array[Entered]) -> Unit {
   guard entered is [_, ..] else { return }
+  let mut asked = false
   for limits in self.program().limits {
     for gate in limits.gates {
       for one in entered {
         if one.row.entity == limits.entity &&
           one.column == gate.column &&
           one.state == gate.state {
+          asked = true
           self.gate_holds(gate, one)
         }
       }
     }
+  }
+  if asked {
+    self.let_in.push((self.store.now.copy(), entered))
   }
 }
 
@@ -23,16 +28,17 @@ async fn Work::gate_holds(
   gate : @plan.GatePlan,
   one : Entered,
 ) -> Unit {
-  let eyes = self.eyes(host=Row(one.row))
-  let (yes, places) = self.weigh(() => {
-    self.ask(() => @eval.holds(gate.cond, eyes))
-  })
+  let asks = async fn(work : Work) {
+    let eyes = work.eyes(host=Row(one.row))
+    work.weigh(() => work.ask(() => @eval.holds(gate.cond, eyes)))
+  }
+  let (yes, places) = asks(self)
   self.ledger.looked(
     places,
     true,
     "what \{one.row.entity}.\{one.column} asks of \{one.state}",
   )
-  guard yes else {
+  guard yes || (self.as_kept() is Some(kept) && asks(kept).0) else {
     raise @run.Stop::Refused(
       gate.or_refuse,
       at="\{one.row.entity}.\{one.state}",
@@ -247,10 +253,10 @@ async fn Work::come_through(
     row.cells.get(door.each.within) is Some(Text(of)) else {
     return
   }
-  let inside = async fn(at : At) {
-    let eyes = { ..self.eyes(host=at), line: Some(at), }
-    self.ask(() => {
-      self.quietly(() => {
+  let inside = async fn(work : Work, at : At) {
+    let eyes = { ..work.eyes(host=at), line: Some(at), }
+    work.ask(() => {
+      work.quietly(() => {
         for part in door.inside {
           guard @eval.holds(part, eyes) else { return false }
         }
@@ -258,10 +264,10 @@ async fn Work::come_through(
       })
     })
   }
-  guard inside(Row(key)) else { return }
+  guard inside(self, Row(key)) else { return }
   if was is Some(was) &&
     was.get(door.each.within) == Some(Text(of)) &&
-    inside(Kept(key, was)) {
+    inside(self, Kept(key, was)) {
     return
   }
   let then = now()
@@ -275,7 +281,7 @@ async fn Work::come_through(
   if physical_equal(then, self) {
     self.ledger.looked(places, true, "the door \{door.rule} closes")
   }
-  if closed {
+  if closed && !(self.as_kept() is Some(kept) && !inside(kept, Row(key))) {
     raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
   }
 }

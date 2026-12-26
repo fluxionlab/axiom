@@ -342,6 +342,8 @@ pub(all) struct Landing {
   personal : Array[PersonalItem]
   requests : Array[Request]
   concludes : (String, Conclusion)?
+  /// Whose the personal data in them are: what `of_the_erased` has told.
+  whose : Whose
   /// Whom the dispatch erases. The rows with something of his are among the `writes` already.
   erased : Array[Owner]
   troubles : Array[Trouble]
@@ -433,6 +435,20 @@ pub async fn rows_of(
   owner : Owner,
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
   { tables, tx, }.rows_of(owner)
+}
+
+///|
+/// Whose the personal data are that these writes would put down, and of each row the columns with something of
+/// one who has been erased, in this dispatch, as `erased` says, or before. Whoever puts the dispatch together
+/// makes them `Gone`, and with them all that is worked out from them, before he lands it. He holds all rows it
+/// goes by, so that nobody is erased from then on until the commit.
+pub async fn of_the_erased(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  writes : Array[Write],
+  erased : Array[Owner],
+) -> (Whose, Map[@plan.RowKey, Array[String]]) raise @run.Stop {
+  { tables, tx, }.of_the_erased(writes, erased)
 }
 
 ///|

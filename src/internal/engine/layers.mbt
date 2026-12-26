@@ -48,6 +48,7 @@ fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
     store: { ..self.store, now, },
     queue: [],
     entered: [],
+    let_in: [],
     reached: self.reached.map((_, ways) => ways.copy()),
     made: self.made.copy(),
     come_upon: [],

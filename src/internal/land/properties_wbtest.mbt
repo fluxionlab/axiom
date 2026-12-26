@@ -289,15 +289,17 @@ async test "postgres: a schema of any name, beside a neighbour who keeps what is
       let _ = tx.execute("SET LOCAL search_path = \"Our.App\", public", [])
       assert_eq(tables.make_or_look(tx), false)
       assert_eq(tables.make_or_look(tx), true)
+      let writes = [born("Person", "u1", a_person("Ann"))]
       let _ = tables.land_in(
         tx,
         {
           held: @hold.Held::none(tx),
           event: event("e1"),
-          writes: [born("Person", "u1", a_person("Ann"))],
+          writes,
           personal: [],
           requests: [],
           concludes: None,
+          whose: of_the_erased(tx, tables, writes, []).0,
           erased: [{ kind: "Person", id: "u7", }],
           troubles: [],
           fired: [],

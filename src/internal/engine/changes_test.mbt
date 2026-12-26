@@ -665,6 +665,9 @@ fn done_by(
     (_, "Crate", "last" | "said") => return None
     (_, "Crate", "echo") => ["echoes"]
     (_, "Crate", "was_shut") => ["sees"]
+    // It has given one who had been erased a word, and that is why there is none.
+    (_, "Crate", "word") if after.get(row).bind(cells => cells.get(column))
+      is Some(Gone) => ["cells", "erase"]
     (_, "Crate", _) => ["cells"]
     (_, _, "") if !before.contains(row) => ["puts"]
     (_, _, "n") if after.contains(row) => ["grows"]
@@ -1276,4 +1279,60 @@ async test "what no rule has changed alone is by all that have changed it togeth
       })
     })
   }
+}
+
+///|
+/// Whether somebody was erased is asked once for all the rows with something of his, and what is done with the
+/// answer asks for no more: one who was erased takes as many statements as one who is there.
+async test "whether somebody was erased is asked once of all the rows, and one who was takes no more statements" {
+  on_each("erased_statements", crates, Map([]), async fn(engine, faulty) {
+    let took = []
+    for whom in ["bob", "ann"] {
+      let crate : @plan.RowKey = { entity: "Crate", id: "c-\{whom}", }
+      ignore(
+        @engine.seed(
+          engine,
+          crate,
+          Map([
+            ("owner", Text(whom)),
+            ("note", Int(0L)),
+            ("state", Text("Open")),
+          ]),
+        ),
+      )
+      if whom == "ann" {
+        ignore(@engine.dispatch(engine, asks_for("Leave", [])))
+      }
+      let (all, asks) = (Ref(0), Ref(0))
+      faulty.at = async fn(moment) {
+        if moment is Before(sql) {
+          all.val += 1
+          if sql.contains(@names.kernel_table(Erasing)) {
+            asks.val += 1
+          }
+        }
+      }
+      let cells : Array[(String, @plan.Value)] = [
+        ("crate", Text(crate.id)),
+        ("label", Null),
+        ("flag", Bool(true)),
+        ("data", Null),
+        ("price", Int(5L)),
+        ("word", Text("Vermilion")),
+        ("pin", Null),
+        ("n", Int(3L)),
+        ("at", Int(1L)),
+      ]
+      for name in ["one", "two", "later", "turn", "all"] {
+        cells.push((name, Int(0L)))
+      }
+      cells.append([("cells", Int(1L)), ("part", Int(1L))])
+      ignore(@engine.dispatch(engine, asks_for("Stir", who="bob", cells)))
+      faulty.at = _ => ()
+      took.push((all.val, asks.val))
+    }
+    assert_eq(took[0], took[1])
+    // Once for the rows, and once for what he has said himself.
+    assert_eq(took[0].1, 2)
+  })
 }
