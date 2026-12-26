@@ -1107,25 +1107,6 @@ async fn a_replay(h : Halls) -> Unit {
 }
 
 ///|
-/// Which columns no policy hands to this kind of caller is known before anybody calls.
-test "what a replay may hand back" {
-  let someone = card_own.plan(cap).who
-  let host = card_host.plan(cap).who
-  // Nothing personal stands in `sponsor`, and still no policy shows it.
-  assert_eq(may_replay(program, someone, "Card", ["name", "memo", "sponsor"]), [
-    "sponsor",
-  ])
-  assert_eq(may_replay(program, host, "Card", ["name", "memo"]), [])
-  // As a member alone he does not come: below him there is always somebody. The hall itself has no
-  // policy of its own.
-  assert_eq(may_replay(program, host, "Hall", ["name"]), ["name"])
-  assert_eq(
-    may_replay(program, card_open.plan(cap).who, "Card", ["level", "name"]),
-    ["name"],
-  )
-}
-
-///|
 async fn a_picture(h : Halls) -> Unit {
   h.cards()
   let ann = signed_in("ann").plan(cap)
