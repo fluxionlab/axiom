@@ -169,11 +169,7 @@ pub fn WhoPlan::codes(self : WhoPlan) -> Array[String] {
 pub fn WhoPlan::asks_own(self : WhoPlan, column : String) -> Bool {
   let mut hit = false
   for t in self.live {
-    t.cond.walk(x => {
-      if x is Mine({ hops: [], column: c, .. }) && c == column {
-        hit = true
-      }
-    })
+    t.cond.each_own(None, one => if one == column { hit = true })
   }
   hit
 }

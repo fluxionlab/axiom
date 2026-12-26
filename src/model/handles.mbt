@@ -80,7 +80,7 @@ pub fn[H, V] Host::newborn(_self : Host[H, V]) -> Expr[H, V, Bool] {
 }
 
 ///|
-/// The same row where many are filtered at once: only what is stored in it can be asked.
+/// The same row where many are filtered at once. What is computed in it can be asked as what is given.
 pub struct Raw[H, V] {
   /// `Line`, or `Host` where the row is one that would come into a set.
   priv row : @plan.Row
@@ -194,12 +194,13 @@ pub fn[E, V] Line::now(_self : Line[E, V]) -> Expr[E, V, Time] {
 
 ///|
 /// There is such a row in another table: `row.has(block, b => ..)`. Whether it is about this row is
-/// for the condition to say. `where_` may be called more than once.
-pub fn[E, V, R] Line::has(
-  _self : Line[E, V],
+/// for the condition to say. `where_` may be called more than once. Every row there counts, also one the
+/// caller may not see, so only a policy can say it: a query says `has_visible`.
+pub fn[E, R] Line::has(
+  _self : Line[E, Reader],
   of : Entity[R],
-  where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
-) -> Expr[E, V, Bool] {
+  where_ : (Other[E, Reader, R]) -> Expr[E, Reader, Bool],
+) -> Expr[E, Reader, Bool] {
   { ast: beside(of.name.raw, Some(of.plan), row => where_({ row, }).ast), }
 }
 
@@ -296,8 +297,8 @@ pub fn[H, V, U, T] Me::claim(_self : Me[V, U], c : Claim[T]) -> Expr[H, V, T?] {
 ///|
 /// A condition with a name, about one row and the rows it refers to. It is written once and used in
 /// rules, limits, policies and queries alike, so it does not ask what a changeable reference points at
-/// now. A filter over many rows may use it only when it asks stored columns; that is checked when the
-/// application is opened.
+/// now. A filter over many rows uses it as well, computed columns and those along a fixed reference
+/// included: who changes any of them waits for it, or it for him.
 pub struct Condition[E] {
   priv name : String
   priv of : String

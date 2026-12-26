@@ -14,6 +14,7 @@ fn[U, K] doing(
   who : @m.Who[U],
   item : (@m.Asks[Item, U]) -> K,
   beside~ : Array[@m.Part] = [],
+  wires~ : (@m.Wiring) -> Unit = _ => (),
 ) -> Array[@m.Module] {
   let act : @m.Interaction[Item, Unit, U] = @m.interaction(
     "Do",
@@ -25,7 +26,7 @@ fn[U, K] doing(
     outcome=@m.done(),
     does=(_, _) => [],
   )
-  [@m.module_("m", [..beside, act.part()])]
+  [@m.module_("m", [..beside, act.part()], wires~)]
 }
 
 ///|
@@ -306,13 +307,37 @@ let refused_not_his = "not_found: Do.s: there is no such row, or it is not his o
 ///|
 /// Rows that are only told which user they are of.
 priv struct Last {
-  of : @m.Field[Last, @m.Points[User], @m.Derived]
+  of : @m.Field[Last, @m.Points[User]?, @m.Derived]
 }
 
 ///|
 let last : @m.Entity[Last] = @m.entity(@m.name("Last"), c => {
-  of: c.derived("last_id", @m.points_to(user.name, why="who came last")),
+  of: c.derived("last_id", @m.opt(@m.points_to(user.name, why="who came last"))),
 })
+
+///|
+priv struct Came {
+  to : @m.Field[Came, @m.Id[Last], @m.Link]
+  who : @m.Field[Came, @m.Points[User], @m.Fixed]
+  at : @m.Field[Came, Int64, @m.Fixed]
+}
+
+///|
+let came : @m.Entity[Came] = @m.entity(@m.name("Came"), c => {
+  to: c.refers("to_id", last.name),
+  who: c.col("who", @m.points_to(user.name, why="who came")),
+  at: c.col("at", @m.int),
+})
+
+///|
+fn last_told(w : @m.Wiring) -> Unit {
+  w.compute(
+    last.f.of,
+    @m.latest(came, by=came.f.to, value=c => c[came.f.who], order=c => {
+      c[came.f.at]
+    }),
+  )
+}
 
 ///|
 let own_named : Array[Example] = [
@@ -795,12 +820,15 @@ let own_named : Array[Example] = [
         ignore(i.arg_id("t", last.name, @m.anyones()))
         i.arg_id("u", user.name, @m.anyones())
       },
-      beside=[last.part()],
+      beside=[came.part(), last.part()],
+      wires=last_told,
     ),
     refused: [],
     listed: [
-      "Last.last_id points -> User, MUTABLE because \"who came last\"", "Do <- system",
-      "  t: Last, anyone's", "  u: User, anyone's",
+      "Came.who points -> User, because \"who came\"   [points at User and is not stamped: see who fills it in]",
+      "Last.last_id points? -> User, MUTABLE because \"who came last\"", "Do <- system",
+      "  t: Last, anyone's", "  u: User, anyone's", "== declared, and NOT TOLD HERE YET",
+      "Last.last_id: how a derived column is computed (compute)",
     ],
   },
   {
@@ -1099,11 +1127,16 @@ test "each thing about a named row is explained where it stands, and only there"
           slot.name,
           @m.mine((s, me) => {
             own_slot(s, me) &
-            s.has(last, x => x[last.f.of].points_at(me.id())).negate()
+            s
+            .has(last, x => {
+              x[last.f.of].known(who => who.points_at(me.id()), if_none=false)
+            })
+            .negate()
           }),
         )
       },
-      beside=[last.part()],
+      beside=[came.part(), last.part()],
+      wires=last_told,
     ),
   )
   let by_key = @app.listing([

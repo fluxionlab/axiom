@@ -51,6 +51,9 @@ pub(all) struct ShowPlan {
 pub(all) enum ShowWhat {
   /// The id of the row.
   Id
+  /// Which version of the row it is, by `version_text`; or that of the row this reference leads to,
+  /// which is null where there is none.
+  Version(Path?)
   /// `if_visible`: only some of the policies show it, so he is told whether he may see it. Where it
   /// is not set every policy does, which is checked when the application is opened.
   Column(Path, if_visible~ : Bool)

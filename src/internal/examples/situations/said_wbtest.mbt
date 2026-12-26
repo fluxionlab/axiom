@@ -416,3 +416,152 @@ async test "doing the same is no reason to say nothing where one may do somethin
     "1 2 0 d | 100",
   )
 }
+
+///|
+/// Two add to the total of a hall, and one of them reads it, but only where the second number of its stool is
+/// not less than two. Whether it may come to that is told by what is written in the rules, as long as nobody has
+/// put there what the payload says: then no order is asked for. Where the stool has been there before, or has
+/// been given the number of the payload, it may come to that with other numbers, so an order is asked for though
+/// it does not this time. The same is worked out by hand.
+async test "whether one ever reads the total is told by what is written, and not by what the numbers are" {
+  let reads_unless_small = (how : How, place : Int32?) => {
+    (
+      {
+        how,
+        cond: MLess(2L),
+        yes: { n: Some(Plus(1L)), m: None, move_: 0, },
+        other: Some({ n: Some(TheSum), m: None, move_: 0, }),
+        place,
+      } : R)
+  }
+  let gives = (how : How, m : V, place : Int32) => {
+    (
+      {
+        how,
+        cond: All,
+        yes: { n: None, m: Some(m), move_: 0, },
+        other: None,
+        place: Some(place),
+      } : R)
+  }
+  let adds = r(ByK(1L, true), All, Some(Plus(1L)), 0, None)
+  let one = (1L, 0L, 0L, "p")
+  let asked = "needs an order"
+  for
+    c in (
+      [
+        (
+          "it makes the stool itself",
+          [reads_unless_small(OrMake(7L), None)],
+          [one],
+          "1 1 0 p, 7 1 0 p | 0",
+        ),
+        (
+          "it makes the stool itself, and asks for the number that never changes of what has caused it",
+          [{ ..reads_unless_small(OrMake(7L), None), cond: NBy, }],
+          [one],
+          "1 1 0 p, 7 1 0 p | 0",
+        ),
+        (
+          "the stool has been there, with a small number",
+          [reads_unless_small(OrMake(7L), None)],
+          [one, (7L, 0L, 0L, "p")],
+          asked,
+        ),
+        (
+          "one before it has made the stool",
+          [
+            r(OrMake(7L), All, Some(Lit(3L)), 0, Some(0)),
+            reads_unless_small(ByK(7L, true), Some(1)),
+          ],
+          [one],
+          "1 1 0 p, 7 4 0 p | 0",
+        ),
+        (
+          "one before it has made the stool, and given it what the payload says",
+          [gives(OrMake(7L), By, 0), reads_unless_small(ByK(7L, true), Some(1))],
+          [one],
+          asked,
+        ),
+        (
+          "one before it has given an old stool what the payload says",
+          [
+            gives(ByK(3L, true), By, 0),
+            reads_unless_small(ByK(3L, true), Some(1)),
+          ],
+          [one, (3L, 0L, 4L, "p")],
+          asked,
+        ),
+      ] :
+      Array[(String, Array[R], Array[(Int64, Int64, Int64, String)], String)]) {
+    let (name, others, stools, expect) = c
+    let ones = [adds, ..others]
+    let (hand, _, asks) = all_orders(ones, [1L], stools, 0L, false)
+    let by_hand = match (asks, hand) {
+      ([], [end]) => end
+      ([], _) => "several ends: \{hand.join("; ")}"
+      (_, _) => asked
+    }
+    guard by_hand == expect else {
+      fail("\{name}: by hand it is \{by_hand}, and not \{expect}")
+    }
+    on_both(name, expect, store => {
+      engine_does(store, ones, false, [1L], stools, 0L, false).0
+    })
+  }
+}
+
+///|
+/// Two add to the total of a cabin, and one of them reads it for the second basket, but not where the condition
+/// holds. The number of a basket never changes: where that tells that the condition holds, the total is never read
+/// and no order is asked for. Where it goes by what may change, an order is asked for though it holds this time.
+/// The same is worked out by hand.
+async test "whether one ever reads the total is told by a number that never changes" {
+  let baskets : Array[(Int64, Int64?, Int64?)] = [
+    (1L, None, None),
+    (2L, None, None),
+  ]
+  let gives_two : OnBaskets = {
+    about: Named(0),
+    asks: Any,
+    yes: { holds: Gets(2L), makes: Nothing_, },
+    second: None,
+    other: None,
+    place: Some(0),
+  }
+  let asked = "needs an order"
+  for
+    c in (
+      [
+        (
+          "its number is less than three",
+          KLess(3L),
+          "1 2 - -, 2 3 - - | 5 2 | ",
+        ),
+        ("its number is not less than two", KLess(2L), asked),
+        ("what may change is less than three", FewIn(3L), asked),
+      ] : Array[(String, Asks, String)]) {
+    let (name, asks, expect) = c
+    let reads_unless : OnBaskets = {
+      about: Named(1),
+      asks,
+      yes: { holds: Gets(3L), makes: Nothing_, },
+      second: None,
+      other: Some({ holds: GetsSum, makes: Nothing_, }),
+      place: None,
+    }
+    let ones = [reads_unless, gives_two]
+    let by_hand = match
+      (baskets_together(ones, baskets).1, baskets_every_way(ones, baskets)) {
+      ([], [end]) => end
+      ([], all) => "several ends: \{all.join("; ")}"
+      (_, _) => asked
+    }
+    guard by_hand == expect else {
+      fail("\{name}: by hand it is \{by_hand}, and not \{expect}")
+    }
+    on_both(name, expect, store => {
+      baskets_by_engine(store, ones, baskets, true).0
+    })
+  }
+}

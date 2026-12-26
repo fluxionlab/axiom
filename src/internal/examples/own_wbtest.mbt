@@ -234,6 +234,7 @@ let own : Array[Example] = [
     }),
     [
       "C2 X.tel: is optional twice, and an empty value inside could not be told from none: write opt once",
+      "C8 X.tel: is derived, and nothing computes it: say how in the wires of a module, with compute(..), or leave it out",
     ],
   ),
   refused(
@@ -404,6 +405,7 @@ let own : Array[Example] = [
     "whose it is changes in the module, and not in the declaration in hand",
     [@m.module_("m", [shop.part(), note.part()])],
     [
+      "C8 Shop.owner: is derived, and nothing computes it: say how in the wires of a module, with compute(..), or leave it out",
       "C2 Note.text: Shop.owner is not as declared in its module: the type, the marks or the owner differ",
     ],
   ),
@@ -417,6 +419,7 @@ let own : Array[Example] = [
       .written_once()
     }),
     [
+      "C8 Paper.to: is derived, and nothing computes it: say how in the wires of a module, with compute(..), or leave it out",
       "C18 Paper.text: shared_with goes by Paper.to, which is derived and changes along with other rows: several people in turn would see it, and none on record. Only one fixed at birth will do, or one written once (written_once)",
     ],
   ),

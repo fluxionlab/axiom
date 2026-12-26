@@ -47,6 +47,8 @@ priv struct Eyes {
   me : (String, String)?
   /// Only to guess what will be needed: nothing hangs on it, and nobody makes sure of it.
   hint : Bool
+  /// The rule that looks, where it is one. It is named where it cannot go on.
+  rule : String?
 }
 
 ///|
@@ -57,6 +59,7 @@ fn Work::eyes(
   was? : At,
   line? : At,
   hint~ : Bool = false,
+  rule? : String,
 ) -> Eyes {
   {
     work: self,
@@ -68,6 +71,7 @@ fn Work::eyes(
     frame: None,
     me: None,
     hint,
+    rule,
   }
 }
 
@@ -167,7 +171,12 @@ fn Eyes::read(
         None => {
           guard self.work.program().entity(entity) is Some(plan) &&
             plan.column(column) is Some({ how: Fixed | Link | Caller(_), .. }) else {
-            raise Wrong("\{key.entity} \{key.id} is not there any more")
+            let who = self.rule
+              .map(rule => "\{rule}: it")
+              .unwrap_or("something")
+            raise Wrong(
+              "\{who} reads \{column} of what has caused it, and \{key.entity} \{key.id} is not there any more; what stood there then is read with `was`",
+            )
           }
           from(cells)
         }
@@ -212,6 +221,16 @@ fn Eyes::walk(
 }
 
 ///|
+/// The row that is gone over, where it is this one and is looked at as it was at some other time: whoever
+/// asks whether it still counted asks it of that time.
+fn Eyes::as_it_was(self : Eyes, key : @plan.RowKey) -> At? {
+  match self.line {
+    Some(Kept(of, _) as at) if of == key => Some(at)
+    _ => None
+  }
+}
+
+///|
 /// The row with this id. Where it is only guessed what will be needed, it may be one that is foretold.
 fn Eyes::row(self : Eyes, key : @plan.RowKey) -> At {
   if self.hint && self.work.foretold(key) is Some(one) {
@@ -224,7 +243,8 @@ fn Eyes::row(self : Eyes, key : @plan.RowKey) -> At {
 /// The row this layer of the caller has, or of whoever is asked about.
 fn Eyes::mine_at(self : Eyes, entity : String) -> At raise @eval.Short {
   if self.me is Some((kind, id)) && kind == entity {
-    return self.row({ entity, id, })
+    let key = @plan.RowKey::{ entity, id, }
+    return self.as_it_was(key).unwrap_or_else(() => self.row(key))
   }
   guard self.work.by is Some(by) &&
     by.layers.iter().find_first(l => l.of == entity) is Some(layer) else {
@@ -290,7 +310,9 @@ impl @eval.View for Eyes with fn is_live(self, who, id) {
       raise Wrong("\{who.name} has no row to ask")
     }
     let key = @plan.RowKey::{ entity: entity.name, id, }
-    guard self.there(key) else { return false }
+    guard self.as_it_was(key) is Some(_) || self.there(key) else {
+      return false
+    }
     let eyes = { ..self, me: Some((entity.name, id)), }
     for term in terms {
       guard @eval.holds(term.cond, eyes) else { return false }

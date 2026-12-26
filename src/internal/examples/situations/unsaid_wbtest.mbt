@@ -801,7 +801,7 @@ async test "one removes a row, and the other is about the row that has caused it
     "both remove it",
     by_id,
     own,
-    "BROKEN stools: Stool.st enters d#2: the Stool that caused it is gone by the time the rule comes to it",
+    "BROKEN stools: Stool.st enters d#2: the Stool that caused it is gone by the time the rule comes to it (a rule about another row reads what stood in it then with `was`)",
     "2 2 0 p | 0 0",
     false,
     (name, expect, rules) => {

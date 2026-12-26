@@ -371,6 +371,11 @@ fn columns() -> Map[String, @m.See[Ware]] {
     "bio3": agent.maybe_then(user.f.bio).see(),
     "bio4": f.helper.now_then(user.f.bio).see(),
     "live1": f.host.then(user.f.life).see(),
+    "mate": f.mate.see(),
+    "mate_life": f.mate.maybe_then(mate.f.life).see(),
+    "mate_team": f.mate.maybe_then(mate.f.team).maybe_then(team.f.life).see(),
+    "mate_user": f.mate.maybe_then(mate.f.user).maybe_then(user.f.life).see(),
+    "mate_vip": f.mate.maybe_then(mate.f.user).maybe_then(user.f.vip).see(),
   }
 }
 
@@ -408,8 +413,9 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     "pub",
     @m.anyone,
     [
-      "area", "bio4", "bio3", "bio1", "title", "flag", "place", "live1", "host",
-      "phone3", "fee", "agent", "last", "call",
+      "area", "bio4", "bio3", "bio1", "title", "flag", "place", "live1", "mate",
+      "mate_life", "mate_team", "mate_user", "mate_vip", "host", "phone3", "fee",
+      "agent", "last", "call",
     ],
     (r, _) => {
       r[f.place.then(site.f.open)] &
@@ -424,7 +430,8 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     one_user,
     [
       "bio4", "phone3", "bio3", "bio1", "memo", "note", "life", "code", "contact",
-      "phone1", "phone2", "place", "live1", "host", "fee", "tax", "agent",
+      "phone1", "phone2", "place", "live1", "mate", "mate_life", "mate_team", "mate_user",
+      "mate_vip", "host", "fee", "tax", "agent",
     ],
     (r, me) => r[f.host].equals(me.id()),
   )
@@ -433,7 +440,7 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     one_user,
     [
       "phone3", "bio3", "bio1", "memo", "payout", "code", "contact", "name1", "name2",
-      "live1", "tax",
+      "live1", "mate", "mate_life", "mate_team", "mate_user", "mate_vip", "tax",
     ],
     (r, me) => r[f.host2].equals(me.id()),
   )
@@ -442,7 +449,8 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     one_user,
     [
       "area", "bio4", "phone3", "bio3", "bio1", "memo", "payout", "contact", "code",
-      "title", "place", "live1", "host", "fee", "tax", "last", "call",
+      "title", "place", "live1", "mate", "mate_life", "mate_team", "mate_user", "mate_vip",
+      "host", "fee", "tax", "last", "call",
     ],
     (r, me) => r[f.place.then(site.f.owner)].equals(me.id()),
   )
@@ -450,8 +458,9 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     "vip",
     vips,
     [
-      "bio4", "phone3", "bio3", "bio1", "payout", "note", "place", "live1", "host",
-      "fee", "agent", "last", "call",
+      "bio4", "phone3", "bio3", "bio1", "payout", "note", "place", "live1", "mate",
+      "mate_life", "mate_team", "mate_user", "mate_vip", "host", "fee", "agent",
+      "last", "call",
     ],
     (_, _) => @m.lit(true),
   )
@@ -480,7 +489,10 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     teammate
     .even_if_not_live([left_team], why="there is something to hand over")
     .only("leads", me => me[mate.f.lead], or_refuse=no("lead_only")),
-    ["bio4", "memo", "note", "code", "life", "place", "live1", "fee", "tax"],
+    [
+      "bio4", "memo", "note", "code", "life", "place", "live1", "mate", "mate_life",
+      "mate_team", "mate_user", "mate_vip", "fee", "tax",
+    ],
     (r, me) => {
       r[f.place.then(site.f.team)].known(
         t => t.equals(me[mate.f.team]),
@@ -504,15 +516,23 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     .claim(link)
     .known(t => r[f.note].known(n => n.equals(t), if_none=false), if_none=false)
   })
-  out.add("unblocked", one_user, ["flag", "live1", "host"], (r, me) => {
-    r
-    .has(block, b => {
-      (b[block.f.by].equals(r[f.host]) & b[block.f.of].equals(me.id())) |
-      (b[block.f.of].equals(r[f.host]) & b[block.f.by].equals(me.id()))
-    })
-    .negate() &
-    r[f.life].among([On])
-  })
+  out.add(
+    "unblocked",
+    one_user,
+    [
+      "flag", "live1", "mate", "mate_life", "mate_team", "mate_user", "mate_vip",
+      "host",
+    ],
+    (r, me) => {
+      r
+      .has(block, b => {
+        (b[block.f.by].equals(r[f.host]) & b[block.f.of].equals(me.id())) |
+        (b[block.f.of].equals(r[f.host]) & b[block.f.by].equals(me.id()))
+      })
+      .negate() &
+      r[f.life].among([On])
+    },
+  )
   out.add(
     "second",
     one_user.only(
@@ -548,7 +568,10 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
   out.add(
     "robot",
     @m.system,
-    ["memo", "payout", "contact", "place", "live1", "host", "fee", "tax"],
+    [
+      "memo", "payout", "contact", "place", "live1", "mate", "mate_life", "mate_team",
+      "mate_user", "mate_vip", "host", "fee", "tax",
+    ],
     (r, _) => r[f.at].at_most(r.now()),
   )
   out.0
@@ -608,6 +631,27 @@ let tag_via : @m.Grant[Tag] = @m.grant(
 )
 
 ///|
+/// For whoever has the label already.
+let tag_by_label : @m.Grant[Tag] = @m.grant(
+  "tag_by_label",
+  of=tag,
+  to=@m.anyone,
+  allows=(_, _) => @m.lit(true),
+  shows=t => [t.item.see(), t.label.see()],
+  only_by=t => [t.label.see()],
+)
+
+///|
+/// Only there to leave rows out.
+let tag_shut : @m.Grant[Tag] = @m.grant(
+  "tag_shut",
+  of=tag,
+  to=@m.anyone,
+  allows=(t, _) => t[tag.f.inner],
+  shows=_ => [],
+).only_to_exclude()
+
+///|
 /// What a made-up query is given. What it shows is not told here, for it is made up too.
 pub struct Made {
   most : @m.Field[Made, Int64?, @m.Given]
@@ -629,10 +673,14 @@ type A = @m.QueryArgs[Ware, Made]
 type B = @m.Expr[Ware, Made, Bool]
 
 ///|
-/// The columns a query may ask because all of its policies show them, and those that some do.
+/// The columns a query may ask because all of its policies show them, and those that some do. `leak`:
+/// whether this query is to let out this thing it may not, which is written down where it says so. Every
+/// query does it once at most, and most of them never. `use_`: `ok`, or it leaks.
 priv struct May {
   ok : (String) -> Bool
   any : (String) -> Bool
+  leak : (String) -> Bool
+  use_ : (String) -> Bool
 }
 
 ///|
@@ -663,7 +711,7 @@ fn some_places(z : Rnd) -> Array[@m.Grant[Site]] {
 /// One condition.
 fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
   let f = ware.f
-  let { ok, any, } = may
+  let { ok, any, leak, use_, } = may
   let n = z.next(3).to_int64()
   let under = some_tags(z)
   let (none, gone) = (z.one(50), z.one(50))
@@ -673,21 +721,21 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
       1 => return r[f.at].at_most(r.now())
       2 => return g.if_given(q.most, v => r[f.price].at_most(v))
       3 =>
-        if ok("note") {
+        if use_("note") {
           return r[f.note].known(x => x.contains(@m.lit("xY")), if_none=none)
         }
       4 =>
         if ok("note") {
           return g.if_given(q.words, v => r[f.note].or(@m.lit("b")).contains(v))
         }
-      5 => if ok("note") { return r[f.note].is_none() }
-      6 => if ok("payout") { return r[f.payout].more(@m.lit(n)) }
-      7 => if ok("flag") { return r[f.flag] }
+      5 => if use_("note") { return r[f.note].is_none() }
+      6 => if use_("payout") { return r[f.payout].more(@m.lit(n)) }
+      7 => if use_("flag") { return r[f.flag] }
       8 =>
         if ok("flag") {
           return g.if_given(q.flagged, v => r[f.flag].equals(v))
         }
-      9 => if ok("life") { return r[f.life].among([On]) }
+      9 => if use_("life") { return r[f.life].among([On]) }
       10 => return r.id().in_list(g[q.ids])
       11 => return r[f.at].less(g[q.when])
       12 | 13 =>
@@ -711,11 +759,11 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
           return r.visible_or(f.life, hidden=@m.named(Off)).among([Off])
         }
       19 =>
-        if ok("title") {
+        if use_("title") {
           return r[f.place.then(site.f.title)].contains(@m.lit("b"))
         }
       20 =>
-        if ok("name1") && ok("name2") {
+        if ok("name1") && use_("name2") {
           return r[f.host.then(user.f.name)].equals(
             r[f.host2.then(user.f.name)],
           )
@@ -727,28 +775,28 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
           g.if_given(q.words, _ => r[f.price].equals(@m.lit(n)))
         })
       23 | 24 =>
-        if ok("memo") {
+        if use_("memo") {
           return r[f.memo].unless_erased(
             x => x.known(v => v.contains(@m.lit("x")), if_none=none),
             if_erased=gone,
           )
         }
       25 =>
-        if ok("bio1") {
+        if use_("bio1") {
           return r[f.host.then(user.f.bio)].unless_erased(
             x => x.equals(@m.lit("bio-bob")).negate(),
             if_erased=gone,
           )
         }
       26 | 27 =>
-        if ok("bio3") {
+        if use_("bio3") {
           return r[f.place.then(site.f.agent).maybe_then(user.f.bio)].known(
             p => p.unless_erased(x => x.contains(@m.lit("n")), if_erased=gone),
             if_none=none,
           )
         }
       28 | 29 =>
-        if ok("bio4") {
+        if use_("bio4") {
           return r[f.helper.now_then(user.f.bio)].known(
             p => p.unless_erased(x => x.contains(@m.lit("n")), if_erased=gone),
             if_none=none,
@@ -762,7 +810,7 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
         } else {
           ("last", r[f.place.then(site.f.last)])
         }
-        if ok(name) {
+        if use_(name) {
           return if z.one(30) {
             x.is_none()
           } else {
@@ -773,20 +821,27 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
           }
         }
       }
-      56 | 57 => {
-        let who = z.pick([teammate, old_mate, vip_mate])
-        return r[f.mate].known(m => who.is_live(m), if_none=none)
-      }
+      56 | 57 =>
+        if ok("mate_life") &&
+          ok("mate_team") &&
+          ok("mate_user") &&
+          ok("mate_vip") &&
+          use_("mate") {
+          let who = z.pick([teammate, old_mate, vip_mate])
+          return r[f.mate].known(m => who.is_live(m), if_none=none)
+        }
       58 =>
-        return r[f.mate].known(
-          m => r.has_visible(under, _ => teammate.is_live(m)),
-          if_none=none,
-        )
-      31 => if ok("life") { return r.holds(cheap) }
-      32 => if ok("area") { return r[f.area].contains(@m.lit("A")) }
-      34 => if ok("title") { return r.holds_at(f.place, titled) }
+        if ok("mate_life") && ok("mate_team") && ok("mate") && use_("mate_user") {
+          return r[f.mate].known(
+            m => r.has_visible(under, _ => teammate.is_live(m)),
+            if_none=none,
+          )
+        }
+      31 => if use_("life") { return r.holds(cheap) }
+      32 => if use_("area") { return r[f.area].contains(@m.lit("A")) }
+      34 => if use_("title") { return r.holds_at(f.place, titled) }
       35 | 36 =>
-        if ok("fee") && ok("tax") {
+        if ok("fee") && use_("tax") {
           return z.pick([
             r[f.fee].equals(r[f.tax]),
             r[f.fee].less(r[f.tax]),
@@ -802,8 +857,14 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
         if any("tax") {
           return g.if_given(q.fee, v => r[f.tax].at_most(v))
         }
-      40 | 41 => if ok("live1") { return one_user.is_live(r[f.host]) }
-      43 | 44 => if ok("place") { return r.visible_at(f.place, some_places(z)) }
+      40 | 41 =>
+        if ok("host") && use_("live1") {
+          return one_user.is_live(r[f.host])
+        }
+      43 | 44 =>
+        if use_("place") {
+          return r.visible_at(f.place, some_places(z))
+        }
       47 | 48 =>
         if ok("memo") {
           return r[f.memo].unless_erased(
@@ -823,7 +884,7 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
           })
         }
       50 =>
-        if ok("memo") {
+        if use_("memo") {
           return r[f.memo].unless_erased(
             x => {
               x.known(
@@ -840,14 +901,31 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
           g.if_given(q.most, v => t[tag.f.weight].at_most(v))
         })
       46 =>
-        if ok("live1") {
+        if ok("host") && use_("live1") {
           return r
             .count_visible(under, t => {
               t[tag.f.item].equals(r.id()) & one_user.is_live(r[f.host])
             })
             .more(@m.lit(n))
         }
-      _ => if ok("helper") { return r[f.helper].is_none().negate() }
+      // What not all of these policies show of a tag.
+      42 =>
+        if under.iter().all(p => p.plan(cap).name == "tag_own") || leak("inner") {
+          return r.has_visible(under, t => {
+            t[tag.f.item].equals(r.id()) & t[tag.f.inner]
+          })
+        }
+      45 =>
+        if leak("only_by") {
+          return r.has_visible([tag_by_label], t => t[tag.f.item].equals(r.id()))
+        }
+      59 =>
+        if leak("only_to_exclude") {
+          return r
+            .count_visible([tag_shut], t => t[tag.f.item].equals(r.id()))
+            .more(@m.lit(n))
+        }
+      _ => if use_("helper") { return r[f.helper].is_none().negate() }
     }
   }
   r[f.price].at_least(@m.lit(n))
@@ -897,7 +975,7 @@ fn[T : @m.Same] by(
 ///|
 fn sorts(z : Rnd, r : L, may : May) -> Array[@m.Sort[Ware, Made]] {
   let f = ware.f
-  let { ok, any, } = may
+  let { use_: ok, any, .. } = may
   let way = [z.one(50), z.one(50)]
   let out = []
   for _ in 0..<z.next(4) {
@@ -914,7 +992,7 @@ fn sorts(z : Rnd, r : L, may : May) -> Array[@m.Sort[Ware, Made]] {
         by(down, r[f.memo].unless_erased(x => x.is_none(), if_erased=z.one(50)))
       } else if z.one(15) && ok("note") {
         by(down, r[f.note].or(@m.lit("m")))
-      } else if z.one(12) && ok("live1") {
+      } else if z.one(12) && (may.ok)("host") && ok("live1") {
         by(down, one_user.is_live(r[f.host]))
       } else if z.one(20) && ok("fee") {
         by(down, r[f.fee])
@@ -938,17 +1016,37 @@ fn sorts(z : Rnd, r : L, may : May) -> Array[@m.Sort[Ware, Made]] {
 }
 
 ///|
-fn may_of(at : Array[Int32]) -> May {
+/// How many chances to let something out are passed over, and what was let out in the end.
+priv struct Leaks {
+  mut chances : Int32
+  mut what : String?
+}
+
+///|
+fn may_of(at : Array[Int32], leaks : Leaks?) -> May {
+  let ok = c => at.iter().all(k => grants[k].1.contains(c))
+  let leak = what => {
+    if leaks is Some(leaks) && leaks.what is None {
+      leaks.chances -= 1
+      if leaks.chances < 0 {
+        leaks.what = Some(what)
+        return true
+      }
+    }
+    false
+  }
   {
-    ok: c => at.iter().all(k => grants[k].1.contains(c)),
+    ok,
     any: c => at.iter().any(k => grants[k].1.contains(c)),
+    leak,
+    use_: c => ok(c) || leak(c),
   }
 }
 
 ///|
 /// A query, and with `until` the wait on it. `one`: of one row, and nothing in it that is not waited
-/// for.
-fn made(z : Rnd, name : String, one~ : Bool) -> @plan.QueryPlan {
+/// for. `leaks`: it may let out something, and what that was is written there.
+fn made(z : Rnd, name : String, one~ : Bool, leaks? : Leaks) -> @plan.QueryPlan {
   let n = z.pick([1, 1, 2, 2, 3, 3, 4])
   let at : Array[Int32] = []
   while at.length() < n {
@@ -957,7 +1055,7 @@ fn made(z : Rnd, name : String, one~ : Bool) -> @plan.QueryPlan {
       at.push(k)
     }
   }
-  let may = may_of(at)
+  let may = may_of(at, leaks)
   let choosing = z.one(20)
   let (s1, s2, s3) = (z.apart(), z.apart(), z.apart())
   let at_most = if one { 1 } else { z.next(5) + 1 }
@@ -990,8 +1088,9 @@ fn made(z : Rnd, name : String, one~ : Bool) -> @plan.QueryPlan {
       if choosing {
         g.choose(q.by, all=[Life::On, Off], s => {
           match s {
-            On => sorts(y, r, may)
-            Off => sorts(y, r, may)
+            // Of these he is asked when he has chosen.
+            On => sorts(y, r, { ..may, use_: may.ok, })
+            Off => sorts(y, r, { ..may, use_: may.ok, })
           }
         })
       } else {
@@ -1000,7 +1099,10 @@ fn made(z : Rnd, name : String, one~ : Bool) -> @plan.QueryPlan {
     },
   ).plan(cap)
   let y : Rnd = { s: s1, }
-  let shows : Array[@plan.ShowPlan] = [{ name: "id", what: Id, }]
+  let shows : Array[@plan.ShowPlan] = [
+    { name: "id", what: Id, },
+    { name: "version", what: Version(None), },
+  ]
   let paths = @m.grant(
       "all",
       of=ware,
@@ -1012,9 +1114,16 @@ fn made(z : Rnd, name : String, one~ : Bool) -> @plan.QueryPlan {
   for c in columns().keys() {
     let path = paths[nth].path
     nth += 1
+    if c is ("host" | "place") && (may.use_)(c) {
+      shows.push({ name: "\{c}_version", what: Version(Some(path)), })
+    }
     let every = c is ("price" | "at")
     let secret = path.ty.secret()
     if one && (secret || path.ty.on_record() || c == "call") {
+      continue
+    }
+    if !every && !secret && !(may.ok)(c) && y.one(10) && (may.leak)(c) {
+      shows.push({ name: c, what: Column(path, if_visible=false), })
       continue
     }
     if (every || (may.any)(c)) && y.one(if every { 90 } else { 60 }) {

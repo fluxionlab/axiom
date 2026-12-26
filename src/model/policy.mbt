@@ -56,7 +56,8 @@ pub fn[E, U] grant(
 
 ///|
 /// It is there to leave rows out, as those of somebody who has blocked the caller: it stands only in
-/// a `has_visible` that is negated, and nothing is seen by it.
+/// a `has_visible` that is negated, and nothing is seen by it. What is asked there in a query goes by no
+/// argument, or one value after the other could be tried.
 pub fn[E] Grant::only_to_exclude(self : Grant[E]) -> Grant[E] {
   { plan: { ..self.plan, only_to_exclude: true, }, }
 }

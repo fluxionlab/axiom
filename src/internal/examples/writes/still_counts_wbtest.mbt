@@ -149,7 +149,7 @@ fn[U] asking_of(who : @m.Who[U], of : @m.Entity[U]) -> AskedOf[U] {
         of=about,
         to=@m.anyone,
         allows=(a, _) => who.is_live(a[about.f.of]),
-        shows=_ => [],
+        shows=a => [a.of.see()],
       ),
     ],
     at_most=5,

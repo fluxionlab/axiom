@@ -161,6 +161,38 @@ let use_needed : @m.Interaction[OneToken, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+struct Versions {
+  id : @m.Field[Versions, @m.Id[Token], @m.Shown]
+  version : @m.Field[Versions, @m.Version[Token], @m.Shown]
+}
+
+///|
+let versions : @m.Query[Versions] = @m.query(
+  "versions",
+  of=token,
+  under=[
+    @m.grant(
+      "token_open",
+      of=token,
+      to=@m.anyone,
+      allows=(_, _) => @m.lit(true),
+      shows=p => [p.owner.see()],
+    ),
+  ],
+  at_most=10,
+  q => { id: q.id(), version: q.version(), },
+)
+
+///|
+/// That of the only one there is.
+async fn version_now(
+  t : @trial.Trial,
+  by : @m.By[@m.System],
+) -> @m.Version[Token] {
+  t.app().ask(versions, by~, []).rows[0][versions.f.version]
+}
+
+///|
 let tokens : @m.Module = @m.module_("tokens", [
   user.part(),
   token.part(),
@@ -169,6 +201,7 @@ let tokens : @m.Module = @m.module_("tokens", [
   use_one.part(),
   use_seen.part(),
   use_needed.part(),
+  versions.part(),
 ])
 
 ///|
@@ -370,6 +403,74 @@ async test "postgres: what a check has found before it could hold the row does n
 }
 
 ///|
+/// What the caller is told, and of which item.
+async fn told_where(f : async () -> Unit) -> String {
+  try f() catch {
+    @m.Refused(code~, about=Some(b), ..) => "\{code}: \{b.field} \{b.rule}"
+    @m.Refused(code~, ..) => code
+    @app.Broken(what) => "broken: \{what}"
+    error => "\{error}"
+  } noraise {
+    _ => "done"
+  }
+}
+
+///|
+async test "whoever does not say which version he has looked at, where that is asked, is told so and nothing is done" {
+  with_tokens("version_untold", async fn(t) {
+    let (ann, _) = a_member(t, "Ann")
+    let gate = t.door().system("the gate")
+    let one = a_token(t, ann)
+    let app = t.app()
+    let cells = [use_seen.f.token.to(one)]
+    assert_eq(
+      told_where(() => ignore(app.dispatch(use_seen, by=gate, cells))),
+      "bad_value: seen.token_id required",
+    )
+    // The same within a transaction of the application.
+    assert_eq(
+      told_where(() => {
+        app.transaction(by=gate, within=@m.seconds(5), async fn(tx) {
+          ignore(tx.dispatch(use_seen, cells))
+        })
+      }),
+      "bad_value: seen.token_id required",
+    )
+    guard t.row(token, one) is Some(row) else { fail("no token") }
+    assert_false(row[token.f.used])
+    assert_eq(
+      told_where(() => {
+        ignore(
+          app.dispatch(use_seen, by=gate, cells, seen=[
+            use_seen.f.token.looked_at(version_now(t, gate)),
+          ]),
+        )
+      }),
+      "done",
+    )
+  })
+}
+
+///|
+async test "a version of an item that asks for none is an error of the application" {
+  with_tokens("version_unasked", async fn(t) {
+    let (ann, _) = a_member(t, "Ann")
+    let gate = t.door().system("the gate")
+    let one = a_token(t, ann)
+    let said = told_where(() => {
+      ignore(
+        t
+        .app()
+        .dispatch(use_needed, by=gate, [use_needed.f.token.to(one)], seen=[
+          use_needed.f.token.looked_at(version_now(t, gate)),
+        ]),
+      )
+    })
+    assert_eq(said, "broken: UseNeeded.token_id asks for no version (seen=)")
+  })
+}
+
+///|
 async test "postgres: the version he has looked at is compared with that of the row as it is held" {
   @bench.on_postgres("seen_waits", async fn(url) {
     let t = @trial.Trial::open(
@@ -379,23 +480,24 @@ async test "postgres: the version he has looked at is compared with that of the 
     )
     let (ann, _) = a_member(t, "Ann")
     let gate = t.door().system("the gate")
-    let use_it = async fn(one : @m.Id[Token], version : Int32) {
+    let use_it = async fn(one : @m.Id[Token], version : @m.Version[Token]) {
       ignore(
         t
         .app()
-        .dispatch(use_seen, by=gate, [use_seen.f.token.to(one)], seen={
-          "token_id": version,
-        }),
+        .dispatch(use_seen, by=gate, [use_seen.f.token.to(one)], seen=[
+          use_seen.f.token.looked_at(version),
+        ]),
       )
     }
     let one = a_token(t, ann)
+    let first = version_now(t, gate)
     let said = while_it_changes(
       url,
       "UPDATE \"Token\" SET \"_version\" = \"_version\" + 1",
-      () => use_it(one, 1),
+      () => use_it(one, first),
     )
     assert_eq(said, "stale_version")
-    assert_eq(code(() => use_it(one, 2)), "done")
+    assert_eq(code(() => use_it(one, version_now(t, gate))), "done")
     t.close()
   })
 }
@@ -419,4 +521,152 @@ async test "postgres: what is needed is asked of the row as it is held" {
     t.close()
     assert_eq(said, "used_up")
   })
+}
+
+///|
+struct UseInTime {
+  token : @m.Field[UseInTime, @m.Id[Token], @m.Found]
+  until : @m.Field[UseInTime, @m.Time, @m.Told]
+  key : @m.Field[UseInTime, String, @m.Told]
+}
+
+///|
+let past_it : @m.Refusal = @m.refusal("past_it", status=409)
+
+///|
+let use_in_time : @m.Interaction[UseInTime, Unit, User] = @m.interaction(
+  "UseInTime",
+  who=me,
+  outcome=@m.done(),
+  i => {
+    token: i.arg_row(
+      "token_id",
+      token.name,
+      whose=@m.mine((p, me) => p[token.f.owner].equals(me.id())),
+    ),
+    until: i.arg("until", @m.time),
+    key: i.arg("key", @m.text(least=1, most=20)),
+  },
+  checks=i => [@m.check(x => x.now().less(x[i.until]), or_refuse=past_it)],
+  once=@m.once_per(i => [i.key.col()]),
+  does=(i, _) => [uses(e => @m.by_id(e[i.token]))],
+)
+
+///|
+async test "a check that goes by the time comes after whose it is and after what was done already" {
+  let on = async fn(store : @app.Store) {
+    let t = @trial.Trial::open(
+      [@m.module_("in_time", [user.part(), token.part(), use_in_time.part()])],
+      store~,
+      starts_at=start,
+    )
+    let (ann, by) = a_member(t, "Ann")
+    let (_, ben) = a_member(t, "Ben")
+    let one = a_token(t, ann)
+    let until = start.plus(@m.minutes(5L))
+    let use_it = async fn(by : @m.By[User], key : String) {
+      let mut replayed = false
+      let how = code(async fn() {
+        replayed = t
+          .app()
+          .dispatch(use_in_time, by~, [
+            use_in_time.f.token.to(one),
+            use_in_time.f.until.to(until),
+            use_in_time.f.key.to(key),
+          ]).replayed
+      })
+      if replayed {
+        "\{how} before"
+      } else {
+        how
+      }
+    }
+    assert_eq(use_it(by, "a"), "done")
+    t.pass(@m.minutes(10L))
+    assert_eq(use_it(by, "a"), "done before")
+    assert_eq(use_it(by, "b"), "past_it")
+    assert_eq(use_it(ben, "c"), "not_found")
+    t.close()
+  }
+  on(@app.sqlite(":memory:"))
+  @bench.on_postgres("check_in_time", async fn(url) { on(@app.postgres(url)) })
+}
+
+///|
+struct Bundle {
+  lines : @m.Field[Bundle, Array[@m.Args[Listed]], @m.Told]
+  one : @m.Field[Bundle, @m.Args[Listed], @m.Told]
+}
+
+///|
+let bundle : @m.Record[Bundle] = @m.record(@m.anyone, i => {
+  lines: i.arg("lines", @m.list(listed.ty)),
+  one: i.arg("one", listed.ty),
+})
+
+///|
+struct UseBundles {
+  bundles : @m.Field[UseBundles, Array[@m.Args[Bundle]], @m.Told]
+  first : @m.Field[UseBundles, @m.Id[Token], @m.Told]
+}
+
+///|
+/// The same check, in a record that lies in a record of a list.
+let use_bundles : @m.Interaction[UseBundles, Unit, @m.System] = @m.interaction(
+  "UseBundles",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    bundles: i.arg("bundles", @m.list(bundle.ty)),
+    first: i.arg_id("first_id", token.name, @m.anyones()),
+  },
+  does=(i, _) => [uses(e => @m.by_id(e[i.first], missing=@m.refuse(no_token)))],
+)
+
+///|
+async test "so it is with a check in a record that lies in another record" {
+  let on = async fn(store : @app.Store) {
+    let t = @trial.Trial::open(
+      [@m.module_("bundles", [user.part(), token.part(), use_bundles.part()])],
+      store~,
+      starts_at=start,
+    )
+    let (ann, _) = a_member(t, "Ann")
+    let gate = t.door().system("the gate")
+    let of = (one : @m.Id[Token]) => listed.of([listed.f.token.to(one)])
+    let use_first = async fn(
+      in_list : @m.Id[Token],
+      alone : @m.Id[Token],
+      first : @m.Id[Token],
+    ) {
+      ignore(
+        t
+        .app()
+        .dispatch(use_bundles, by=gate, [
+          use_bundles.f.bundles.to([
+            bundle.of([
+              bundle.f.lines.to([of(in_list)]),
+              bundle.f.one.to(of(alone)),
+            ]),
+          ]),
+          use_bundles.f.first.to(first),
+        ]),
+      )
+    }
+    let (a, b, c) = (a_token(t, ann), a_token(t, ann), a_token(t, ann))
+    assert_eq(code(() => use_first(a, b, c)), "done")
+    assert_eq(code(() => use_first(c, b, a)), "used_up")
+    assert_eq(code(() => use_first(b, c, a)), "used_up")
+    let nowhere : @m.Id[Token] = @m.Id::parse("nowhere")
+    assert_eq(code(() => use_first(nowhere, b, a)), "no_token")
+    assert_eq(code(() => use_first(b, nowhere, a)), "no_token")
+    // Each uses what the other only looks at, be it in the list or beside it.
+    let listed = at_once(t, ann, 2, (two, n) => use_first(two[1 - n], b, two[n]))
+    assert_eq(listed, { "done, used_up": 20 })
+    let alone = at_once(t, ann, 2, (two, n) => use_first(b, two[1 - n], two[n]))
+    assert_eq(alone, { "done, used_up": 20 })
+    t.close()
+  }
+  on(@app.sqlite(":memory:"))
+  @bench.on_postgres("check_bundled", async fn(url) { on(@app.postgres(url)) })
 }

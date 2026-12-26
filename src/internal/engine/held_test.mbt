@@ -69,16 +69,24 @@ async fn meet(
     group.spawn_bg(async fn() {
       b = end_of(bench.engine.probed(second.probe(without~, unchecked~)), other)
     })
-    // Long enough for the second to be through, or to stand before a lock.
-    for _ in 0..<40 {
-      if b != "" {
-        break
-      }
+    // Until the second is through or waits for a lock, however slow the machine is.
+    for n = 0; b == "" && !somebody_waits(bench); n = n + 1 {
+      guard n < 3000 else { fail("the second is neither through nor waiting") }
       @async.sleep(10)
     }
     first.let_go()
   })
   (a, b, second.seen())
+}
+
+///|
+/// Whether anybody waits for a lock in this database.
+async fn somebody_waits(bench : @trial.Bench) -> Bool {
+  bench.engine.env.driver.query(
+    "SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database()",
+    [],
+  )
+  is [_, ..]
 }
 
 ///|
@@ -360,5 +368,27 @@ async test "whoever had to wait takes the time after he has waited" {
       fail("each takes the time")
     }
     assert_eq(other - one, 5000L)
+  })
+}
+
+///|
+/// What keeps the plan right: a dispatch in a test ends where it goes by something that it does not hold,
+/// or holds so loosely that another could still change it.
+async test "what is held only so that it stays there is not held for what stands in it" {
+  let loose : @plan.Program = {
+    ..payments,
+    roots: payments.roots.map(root => {
+      ..root,
+      rows: root.rows.map(l => { ..l, strength: KeyShare, }),
+    }),
+  }
+  plainly(() => {
+    @trial.on_both("loosely", loose, payments_codes, async fn(bench) {
+      bench.seed(people)
+      assert_eq(
+        end_of(bench.engine, paying("ann", "o1", 60L, "k1")),
+        "broken: Order o1.paid_out is asked for and the row is not held",
+      )
+    })
   })
 }

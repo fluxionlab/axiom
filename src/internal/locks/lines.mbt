@@ -1400,12 +1400,12 @@ fn Lines::totals(
   for d in self.program.derived {
     guard d.source == entity && !(d.formula is Lookup(_)) else { continue }
     if columns is Some(columns) {
-      let asked = [d.by, ..own_columns(d.where_, Line)]
+      let asked = [d.by, ..d.where_.own_columns(Line)]
       match d.formula {
-        Sum(x) => asked.append(own_columns(x, Line))
+        Sum(x) => asked.append(x.own_columns(Line))
         Latest(value~, by~) | Earliest(value~, by~) => {
-          asked.append(own_columns(value, Line))
-          asked.append(own_columns(by, Line))
+          asked.append(value.own_columns(Line))
+          asked.append(by.own_columns(Line))
         }
         Count | Lookup(_) => ()
       }
@@ -1486,9 +1486,7 @@ fn Lines::copies(
   for d in self.program.derived {
     guard d.formula is Lookup(_) &&
       self.program.limits_of(d.entity) is Some(limits) &&
-      limits.checks
-      .iter()
-      .any(c => own_columns(c.cond, Host).contains(d.column)) else {
+      limits.checks.iter().any(c => c.cond.own_columns(Host).contains(d.column)) else {
       continue
     }
     let (hops, last) = stored(self.program, d.entity, [], Some(d.column))

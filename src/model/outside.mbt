@@ -148,8 +148,9 @@ pub struct Process[E, P] {
 
 ///|
 /// Each way it can come back has its place, and none can be left out: it was done, it was plainly not
-/// done, it is not known, and the other side takes back what it said. `late` has to be said where
-/// another rule can take the row away while the request is out.
+/// done, it is not known, and the other side takes back what it said. `late`: what becomes of an answer
+/// that comes when another rule has taken the row away while the request was out. Where it is not said the
+/// row stays as it is, and the answer stands among what is unfinished until somebody has looked at it.
 ///
 /// What holds in a group or a record of `receipt` is asked of every answer, early, late or against another.
 /// One in which it does not hold writes nothing: it stands among what is unfinished with the code of the
@@ -333,8 +334,9 @@ pub fn[T] Setting::part(self : Setting[T]) -> Part {
 }
 
 ///|
-/// What it is now. It is asked at the moment something is done, so neither a derived column nor a key
-/// nor a check can go by it: what is stored already would no longer be true once it is another.
+/// What it is now. It is asked at the moment something is done. An application in which a derived column
+/// or a check of the rows goes by it is not opened: what is stored already would no longer be true once
+/// it is another.
 pub fn[H, V, T] Setting::now(self : Setting[T]) -> Expr[H, V, T] {
   { ast: Setting(self.name, self.ty.plan), }
 }

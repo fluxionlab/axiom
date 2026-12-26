@@ -675,15 +675,10 @@ fn house_together(
 }
 
 ///|
-async fn house_by_engine(
-  store : @app.Store,
-  rules : Array[(Int32, OnLevel)],
-  lims : (Int64, Int64, Int64),
-  lamps : Array[(Int32, Int64, String)],
-  tries? : Tries,
-) -> (String, Bool) {
+/// A house, its flats and the lamps at them, with these rules.
+fn levels_module(rules : (@m.Wiring) -> Unit) -> @m.Module {
   let (h, d, s) = (house.f, flat.f, lamp.f)
-  let m = @m.module_(
+  @m.module_(
     "levels",
     [house.part(), flat.part(), lamp.part(), ask_all.part()],
     wires=w => {
@@ -707,9 +702,23 @@ async fn house_by_engine(
       )
       w.compute(s.lim, @m.lookup(s.flat.then(d.lim)))
       w.compute(s.cnt, @m.lookup(s.flat.then(d.cnt)))
-      w.when_asked(ask_all, (i, _) => rules.map(r => r.1.step(i, r.0)))
+      rules(w)
     },
   )
+}
+
+///|
+async fn house_by_engine(
+  store : @app.Store,
+  rules : Array[(Int32, OnLevel)],
+  lims : (Int64, Int64, Int64),
+  lamps : Array[(Int32, Int64, String)],
+  tries? : Tries,
+) -> (String, Bool) {
+  let (h, d, s) = (house.f, flat.f, lamp.f)
+  let m = levels_module(w => {
+    w.when_asked(ask_all, (i, _) => rules.map(r => r.1.step(i, r.0)))
+  })
   let trial = opened([m], store)
   let house = trial.seed(house, [@trial.holds(h.max, lims.0)])
   let flats = [

@@ -113,6 +113,13 @@ pub fn[E, S : State] gate(
 
 ///|
 /// What holds among the columns of a row at any time, or among the items of a payload.
+///
+/// A row is asked when it is written. So that it holds ever after, a check of a row goes by the columns of the
+/// row itself and by what never changes of the rows it refers to. An application is not opened in which one
+/// goes by anything else: what time it is, a setting, whether somebody else still counts, a column above that
+/// changes. Whether the row itself still counts as somebody may be asked, as long as that goes by no more than
+/// the check may. What only has to hold when the row is written is asked in the rule that writes it. Where that
+/// is to hold ever after, the rule that changes the column above asks as well.
 pub struct Check[E] {
   priv plan : @plan.CheckPlan
 }

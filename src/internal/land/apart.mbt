@@ -223,32 +223,3 @@ fn Tables::apart_that_broke(self : Tables, message : String) -> @run.Stop? {
   }
   found
 }
-
-///|
-/// PostgreSQL keeps text and numbers in such a constraint only with an extension of its own. Whoever
-/// makes one while another does is told that it is there already, so they take turns, whatever schema
-/// each has.
-async fn Tables::what_keeps_apart(
-  self : Tables,
-  tx : &@driver.TransactionConn,
-) -> Unit {
-  guard self.dialect is Postgres &&
-    self.tables.iter().any(t => t.aparts is [_, ..]) else {
-    return
-  }
-  let there = async fn() {
-    tx.query("SELECT 1 FROM pg_extension WHERE extname = 'btree_gist'", [])
-    is [_, ..]
-  }
-  if there() {
-    return
-  }
-  let _ = tx.query("SELECT pg_advisory_xact_lock(1635279215)", [])
-  let _ = tx.execute("CREATE EXTENSION IF NOT EXISTS btree_gist", []) catch {
-    @driver.DriverError::QueryFailed(message~, ..) =>
-      raise NotOpened(
-        "rows that do not overlap (apart=) need the extension btree_gist, which could not be made: \{message}. Have somebody who may do so run CREATE EXTENSION btree_gist in this database",
-      )
-    err => raise err
-  }
-}

@@ -37,6 +37,27 @@ priv struct Does {
 }
 
 ///|
+/// Who has a key once somebody has changed who has it.
+priv enum Taker {
+  Nobody
+  This(@plan.RowKey)
+}
+
+///|
+/// Which row has the key after this. The row it is done of is not always the one whose key it is: where a row
+/// is removed, those that go along leave theirs too. But whoever goes leaves it, and does not take it.
+fn Does::takes_it(self : Does) -> Taker {
+  if self.arm.iter().any(e => e is Remove) {
+    Nobody
+  } else {
+    match self.row {
+      Some(row) => This(row)
+      None => This({ entity: "", id: ANY, })
+    }
+  }
+}
+
+///|
 /// What a cell holds when the turn of the one that looks has come, as far as that is told before anything is
 /// done. It is good for two things, and not every value is good for both:
 ///
@@ -348,7 +369,7 @@ priv struct Guess {
   /// One of those before it may take a row away.
   goes : Bool
   /// The keys that those before it may give to a row or take from it, and which row that is.
-  keyed : Array[(Place, @plan.RowKey?)]
+  keyed : Array[(Place, Taker)]
   /// What the others may make, those that come after it left out.
   coming : Array[Coming]
   /// What this column of a row that another makes may be after its birth: what whoever makes it writes into it,
@@ -548,13 +569,14 @@ fn Work::lit_of(
 }
 
 ///|
-/// Whether it holds, where that can be told.
+/// Whether it holds, where that can be told. By whether the very row still counts it is told as by what that asks.
 fn Guess::holds(
   self : Guess,
   cond : @plan.Ast,
   entity : String,
   cells : Map[String, Holding],
 ) -> Bool? {
+  let cond = cond.in_full()
   let held = cond.settled(x => {
     match x {
       Cell(Host | Line, { hops: [], column, .. }) =>
@@ -710,9 +732,17 @@ fn Guess::reads(self : Guess, out : May, ast : @plan.Ast, of : Spoken) -> Unit {
             (None, Some(by)) => by.id
             (None, None) => ANY
           }
+        IdOf(Host) => of.host.map_or(ANY, k => k.row.id)
+        IdOf(Line) => of.line.map_or(ANY, k => k.row.id)
         _ => ANY
       }
-      self.counts(out, who, id)
+      let full = ast.in_full()
+      if full != ast && who.of is Some(entity) {
+        out.ask(There({ entity: entity.name, id, }))
+        self.reads(out, full, of)
+      } else {
+        self.counts(out, who, id)
+      }
     }
     HowMany(set) => {
       self.reads(out, set.of, of)
@@ -909,7 +939,7 @@ fn Guess::pushes(
         continue
       }
       if !valued {
-        let mine = parts(d.where_).filter(p => asks_line(p, column))
+        let mine = parts(d.where_.in_full()).filter(p => asks_line(p, column))
         let same = mine
           .iter()
           .all(p => {
@@ -1373,6 +1403,7 @@ fn Guess::given(
   cell : @plan.CellPlan,
   of : Spoken,
 ) -> Holding? raise @eval.Short {
+  let cell = { ..cell, value: cell.value.in_full(), }
   guard self.sure([cell.value], of) else { return None }
   let mut plain = true
   cell.value.walk(x => {
@@ -1656,8 +1687,11 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
     for one in self.keyed {
       if one.0.like(at) {
         free = true
+        if one.1 is Nobody {
+          continue
+        }
         let host = match one.1 {
-          Some(row) if !is_any(row.id) =>
+          This(row) if !is_any(row.id) =>
             match self.row(row) {
               Some(found) => self.known(row, found.cells)
               // One of the new ones, which was born with another key.

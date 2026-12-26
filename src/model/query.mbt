@@ -116,6 +116,34 @@ pub fn[Q, E] Wants::id(self : Wants[Q, E]) -> Field[Q, Id[E], Shown] {
 }
 
 ///|
+/// Which version of the row it is, under the name `version`: for a dispatch that is only to go through as
+/// long as nobody else has written the row.
+pub fn[Q, E] Wants::version(self : Wants[Q, E]) -> Field[Q, Version[E], Shown] {
+  self.show("version", version_type(), Version(None))
+}
+
+///|
+/// The same of the row this reference leads to, one step or several from the row. Every policy of the
+/// query has to show the reference.
+pub fn[Q, E, R, K : Readable] Wants::version_of(
+  self : Wants[Q, E],
+  name : String,
+  f : Field[E, Id[R], K],
+) -> Field[Q, Version[R], Shown] {
+  self.show(name, version_type(), Version(Some(f.path())))
+}
+
+///|
+/// The same where there may be no such row.
+pub fn[Q, E, R, K : Readable] Wants::version_of_opt(
+  self : Wants[Q, E],
+  name : String,
+  f : Field[E, Id[R]?, K],
+) -> Field[Q, Version[R]?, Shown] {
+  self.show(name, opt(version_type()), Version(Some(f.path())))
+}
+
+///|
 /// A column. Every policy of the query has to show it.
 pub fn[Q, E, T, K : Readable] Wants::shows(
   self : Wants[Q, E],
@@ -263,6 +291,14 @@ pub struct Query[Q] {
 ///|
 /// `under`: the policies it goes by. What the caller might see by others does not count here.
 /// `at_most`: how many rows it hands over at a time.
+///
+/// What the rows are chosen and ordered by, a constant condition too, can be told from what comes back.
+/// So every policy has to show those columns as well, or the application is not opened. Where only some
+/// rows are for him, as those that are not deleted, `allows` of the policy says so; `visible_or` says what
+/// counts where he may not see the column. What hangs on an argument that may be left out, or on the order
+/// he chooses, is asked once he gives it: `filter_not_allowed` where he does not see the column.
+///
+/// Under a policy that shows nothing it hands over no rows: it has no shows and is only counted.
 pub fn[Q, E] query(
   name : String,
   of~ : Entity[E],

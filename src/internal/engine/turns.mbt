@@ -120,13 +120,13 @@ async fn Work::foresee(
       takes
     }
     for at, i in line {
-      let keyed = []
+      let keyed : Array[(Place, Taker)] = []
       let keys_of = (may : May) => {
         for at, all in may.does {
           guard at is Key(_, _, _) else { continue }
           for d in all {
             if d.act is Rekeys {
-              keyed.push((at, d.row))
+              keyed.push((at, d.takes_it()))
             }
           }
         }

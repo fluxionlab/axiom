@@ -77,11 +77,21 @@ fn[V] counted_on() -> @m.Step[V] {
 }
 
 ///|
+/// These beside the bulbs and the shops; `counted=false` where it is said there how the bulbs of a shop are
+/// counted.
 fn bulbs(
   more : Array[@m.Part],
   wires~ : (@m.Wiring) -> Unit = _ => (),
+  counted~ : Bool = true,
 ) -> Array[@m.Module] {
-  [@m.module_("m", [bulb.part(), shop.part(), ..more], wires~)]
+  [
+    @m.module_("m", [bulb.part(), shop.part(), ..more], wires=w => {
+      if counted {
+        w.compute(shop.f.used, @m.count(bulb, by=bulb.f.shop))
+      }
+      wires(w)
+    }),
+  ]
 }
 
 ///|
@@ -98,7 +108,7 @@ let new_one : @m.Condition[Bulb] = @m.condition("new", of=bulb, b => {
 ///|
 /// One sum of the shop, over the bulbs for which this holds.
 fn summed(where_ : @m.Condition[Bulb]) -> Array[@m.Module] {
-  bulbs([], wires=w => {
+  bulbs([], counted=false, wires=w => {
     w.compute(
       shop.f.used,
       @m.count(bulb, by=bulb.f.shop, where_=b => b.holds(where_)),
@@ -214,7 +224,36 @@ fn told_of(key : Bool) -> @m.Interaction[Told, Unit, @m.System] {
 }
 
 ///|
+/// Another system reports of a bulb, and `seen` whether it has to say which version of it.
+fn reported_of(seen : Bool) -> @m.Part {
+  let burnt : @m.Interaction[Turned, Unit, @m.System] = @m.interaction(
+    "Burnt",
+    who=@m.system,
+    outcome=@m.done(),
+    i => { bulb: i.arg_id("bulb_id", bulb.name, @m.anyones(), seen~), },
+    once=@m.reported(i => [i.bulb.col()]),
+    does=(i, _) => {
+      [
+        @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
+          @m.always(@m.apply(b.set(bulb.f.times, @m.lit(1))))
+        }),
+      ]
+    },
+  )
+  burnt.part()
+}
+
+///|
 let silent : Array[Example] = [
+  no(
+    "report_of_a_version",
+    "a report that would have to say which version was looked at",
+    bulbs([reported_of(true)]),
+    [
+      "C30 Burnt: is reported by another system, which has looked at no version of ours, and bulb_id asks for one: leave seen= out",
+    ],
+  ),
+  yes("report", "the same without", bulbs([reported_of(false)])),
   no(
     "known_without_a_key",
     "a report that is known by a telephone number, and no key to make the digest with",
@@ -247,7 +286,7 @@ let silent : Array[Example] = [
   no(
     "computed_twice",
     "two sums for one column",
-    bulbs([], wires=w => {
+    bulbs([], counted=false, wires=w => {
       w.compute(shop.f.used, @m.count(bulb, by=bulb.f.shop))
       w.compute(shop.f.used, @m.sum(bulb, by=bulb.f.shop, value=bulb.f.times))
     }),

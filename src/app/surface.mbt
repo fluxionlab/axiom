@@ -110,6 +110,7 @@ pub struct Done[S] {
   priv born : Array[@plan.RowKey]
   priv given : Map[String, @plan.Value]
   priv of : String?
+  priv versions : Map[@plan.RowKey, Int32]
 }
 
 ///|
@@ -121,6 +122,23 @@ pub fn[S, E] Done::born(
 ) -> Array[@model.Id[E]] {
   let name = entity.plan(self.cap).name
   self.born.filter(r => r.entity == name).map(r => @model.Id::parse(r.id))
+}
+
+///|
+/// Which version this row is now, so that he can go on without asking for it again. It is told of a row this
+/// dispatch has made, and of one of which he said which version he had looked at. Of any other it is None,
+/// also where the dispatch has written it: somebody else may have done so since he looked, and nobody has
+/// compared. It is None too of a row that is gone, and where this was done before (`replayed`). Then ask by
+/// a query.
+pub fn[S, E] Done::version(
+  self : Done[S],
+  entity : @model.Entity[E],
+  id : @model.Id[E],
+) -> @model.Version[E]? {
+  let id = id.text(self.cap)
+  self.versions
+  .get({ entity: entity.plan(self.cap).name, id, })
+  .map(version => @model.Version::parse(@plan.version_text(id, version)))
 }
 
 ///|

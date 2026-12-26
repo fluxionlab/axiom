@@ -216,6 +216,78 @@ async test "one before takes a row away, and another is made where there is none
 }
 
 ///|
+/// The row that is there from the start is gone when it is looked for, so another is made; and what the new one
+/// causes is about a third row, which nobody has named. That row is held before anything is done.
+async test "what is caused by a row made where one before has taken the row away is told as well" {
+  for by_id in [true, false] {
+    let name = "looked for by its \{if by_id { "id" } else { "number" }}"
+    let desk = desks_with(false)
+    let f = desk.f
+    let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
+      w.when_asked(sit, (i, _) => {
+        let missing : @m.Then[Desk, Sit] = @m.apply(
+          @m.born(desk, _ => {
+            [f.k.from(@m.lit(7L)), f.n.from(@m.lit(0L)), f.st.born(P)]
+          }),
+        )
+        [
+          at_place(
+            @m.at(desk, e => @m.by_id(e[i.desk]), (x, _) => {
+              @m.always(@m.apply(x.remove()))
+            }),
+            Some(0),
+            desk,
+          ),
+          at_place(
+            @m.at(
+              desk,
+              e => {
+                if by_id {
+                  @m.by_id(e[i.desk], missing~)
+                } else {
+                  @m.by_key([f.k.matches(@m.lit(1L))], missing~)
+                }
+              },
+              (_, _) => @m.always(@m.skip(why="it is still there")),
+            ),
+            Some(1),
+            desk,
+          ),
+        ]
+      })
+      w.on(desk.born(), [
+        @m.at(
+          desk,
+          _ => {
+            @m.by_key(
+              [f.k.matches(@m.lit(3L))],
+              missing=@m.skip(why="there is no third"),
+            )
+          },
+          (x, _) => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
+        ),
+      ])
+    })
+    came(name, "3 6 p, 7 0 p", m, [("Desk", "\"k\", \"n\", \"st\"")], async fn(
+      t,
+    ) {
+      let seeds = async fn(k : Int64) {
+        t.seed(desk, [
+          @trial.holds(f.k, k),
+          @trial.holds(f.n, 5L),
+          @trial.holds(f.st, P),
+        ])
+      }
+      ignore(seeds(3L))
+      let one = seeds(1L)
+      ignore(
+        t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(one)]),
+      )
+    })
+  }
+}
+
+///|
 /// Two rules remove one row, and what points at it goes too: each does all of that, and it is done once.
 async test "two remove one row with all that goes along" {
   let f = way.f

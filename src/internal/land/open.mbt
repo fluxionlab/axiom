@@ -131,7 +131,7 @@ async fn Tables::make_or_look(
     .map(x => x.0)
     .collect()
   if ours.is_empty() {
-    self.what_keeps_apart(tx)
+    self.extensions(tx)
     for s in self.statements() {
       ignore(tx.execute(s.sql, []))
     }
@@ -144,6 +144,60 @@ async fn Tables::make_or_look(
     )
   }
   true
+}
+
+///|
+/// What is declared may need an extension of PostgreSQL. It is made here, so that the same declarations open
+/// on a database of either kind that nobody has prepared.
+async fn Tables::extensions(
+  self : Tables,
+  tx : &@driver.TransactionConn,
+) -> Unit {
+  guard self.dialect is Postgres else { return }
+  if self.tables.iter().any(t => t.aparts is [_, ..]) {
+    // It keeps text and numbers in a constraint against overlapping only with this one.
+    extension(tx, "btree_gist", "rows that do not overlap (apart=) need")
+  }
+  if self.tables
+    .iter()
+    .any(t => t.columns.iter().any(c => c.ty.bare() is Vector(_))) {
+    extension(tx, "vector", "a vector needs")
+    // A type is found by its name alone only along the search_path, and there is one for all schemas.
+    let elsewhere = tx.query(
+      "SELECT n.nspname::text FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector' AND to_regtype('vector') IS NULL",
+      [],
+    )
+    if elsewhere is [row, ..] && row.get_at(0) is Some(Text(schema)) {
+      raise NotOpened(
+        "a vector needs the extension vector, which is in the schema \{schema}, and that is not on the search_path of the connections: write it there, or have the extension moved",
+      )
+    }
+  }
+}
+
+///|
+/// Whoever makes one while another does is told that it is there already, so they take turns, whatever
+/// schema each has.
+async fn extension(
+  tx : &@driver.TransactionConn,
+  name : String,
+  needed : String,
+) -> Unit {
+  let there = async fn() {
+    tx.query("SELECT 1 FROM pg_extension WHERE extname = $1::text", [Text(name)])
+    is [_, ..]
+  }
+  if there() {
+    return
+  }
+  let _ = tx.query("SELECT pg_advisory_xact_lock(1635279215)", [])
+  let _ = tx.execute("CREATE EXTENSION IF NOT EXISTS \{name}", []) catch {
+    @driver.DriverError::QueryFailed(message~, ..) =>
+      raise NotOpened(
+        "\{needed} the extension \{name}, which could not be made: \{message}. Have somebody who may do so run CREATE EXTENSION \{name} in this database",
+      )
+    err => raise err
+  }
 }
 
 ///|
@@ -387,7 +441,7 @@ async fn Tables::declared_lines(
     }
     Postgres => {
       tx.savepoint("axiom_declared")
-      self.what_keeps_apart(tx)
+      self.extensions(tx)
       for s in self.statements(temporary=true) {
         ignore(tx.execute(s.sql, []))
       }

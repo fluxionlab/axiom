@@ -53,7 +53,7 @@ let silent : Array[Rule] = [
     id: "C41.known_without_a_key",
     code: "C41",
     run: w => {
-      if digest_keys(w.program) is [_, ..] {
+      if digest_keys(w.interactions, w.places) is [_, ..] {
         return []
       }
       let out = []
@@ -72,6 +72,26 @@ let silent : Array[Rule] = [
     },
   },
   {
+    // It would be kept, be refused each time it is taken up, and never be done.
+    id: "C30.report_of_a_version",
+    code: "C30",
+    run: w => {
+      let out = []
+      for i in w.interactions {
+        if i.once is Some(Reported(_, ..)) &&
+          i.items.iter().find_first(x => x.seen) is Some(item) {
+          out.push(
+            (
+              i.name,
+              "is reported by another system, which has looked at no version of ours, and \{item.name} asks for one: leave seen= out",
+            ),
+          )
+        }
+      }
+      out
+    },
+  },
+  {
     id: "C8.computed_twice",
     code: "C8",
     run: w => {
@@ -79,48 +99,6 @@ let silent : Array[Rule] = [
           (at, "is computed twice: one of the two would never be seen")
         },
       )
-    },
-  },
-  {
-    // A look up is made of the way it walks; any other is counted over rows, each as it stands itself.
-    id: "C8.not_of_the_row",
-    code: "C8",
-    run: w => {
-      let out = []
-      for d in w.program.derived {
-        let asked = [d.where_]
-        match d.formula {
-          Sum(value) => asked.push(value)
-          Latest(value~, by~) | Earliest(value~, by~) =>
-            asked.append([value, by])
-          Count | Lookup(_) => ()
-        }
-        let said = []
-        for x in asked {
-          for r in readings(x) {
-            let asks = match r.hops {
-              [first, ..] =>
-                "asks \{r.entity}.\{r.column} of the row \{d.source}.\{first.via} refers to"
-              [] =>
-                match w.column(r.entity, r.column) {
-                  Some({ how: Derived, .. }) =>
-                    "asks \{r.entity}.\{r.column}, which is computed itself"
-                  _ => continue
-                }
-            }
-            if !said.contains(asks) {
-              said.push(asks)
-              out.push(
-                (
-                  "\{d.entity}.\{d.column}",
-                  "\{asks}, and is not computed anew when that one changes: it can only go by columns \{d.source} is given itself",
-                ),
-              )
-            }
-          }
-        }
-      }
-      out
     },
   },
   {

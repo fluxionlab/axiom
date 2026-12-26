@@ -1,76 +1,89 @@
 ///|
-/// Every expression that is asked or computed when something is done, wherever it stands. What says who
-/// may call and whose a row is that a payload names is not among them: it is told by `WhoPlan` and
-/// `WhosePlan`.
-pub fn Program::expressions(self : Program, visit : (Ast) -> Unit) -> Unit {
-  for l in self.limits {
-    l.gates.each(g => visit(g.cond))
-    l.checks.each(c => visit(c.cond))
+/// A rule, with what causes it.
+#derive(Debug)
+pub(all) struct CausedPlan {
+  step : StepPlan
+  /// The entity of the row that causes it, or the interaction where that does.
+  event : String
+  /// The interaction, where it is one of its own rules.
+  ask : AskPlan?
+}
+
+///|
+/// Every rule there is, be it reached or not. The application is taken apart by its fields: one that is
+/// added does not compile until it is said here whether there are rules in it.
+pub fn Program::caused(self : Program) -> Array[CausedPlan] {
+  let {
+    asks,
+    wires,
+    processes,
+    timers,
+    entities: _,
+    limits: _,
+    derived: _,
+    policies: _,
+    queries: _,
+    waits: _,
+    settings: _,
+    digest_keys: _,
+    contacts: _,
+    unfinished: _,
+    unrecorded: _,
+    roots: _,
+    doors: _,
+    fingerprint: _,
+  } = self
+  let out = []
+  let add = (steps : Array[StepPlan], event : String, ask : AskPlan?) => {
+    steps.each(step => out.push({ step, event, ask, }))
   }
-  for d in self.derived {
-    match d.formula {
-      Count | Lookup(_) => ()
-      Sum(x) => visit(x)
-      Latest(value~, by~) | Earliest(value~, by~) => {
-        visit(value)
-        visit(by)
-      }
+  asks.each(a => add(a.steps, a.name, Some(a)))
+  for w in wires {
+    let event = match w.on {
+      Born(entity) | Enters(entity~, column=_, state=_) => entity
     }
-    visit(d.where_)
+    add(w.steps, event, None)
   }
-  for a in self.asks {
-    a.checks.each(c => visit(c.cond))
-    for p in a.placed() {
-      p.item.ty.walk(t => {
-        if t is Record(r) {
-          r.checks.each(c => visit(c.cond))
-        }
-      })
-    }
-    for n in a.needs {
-      n.find.expressions(visit)
-      visit(n.cond)
-    }
-    for r in a.reads {
-      if r is All(where_=Some(x), ..) {
-        visit(x)
-      }
-    }
-  }
-  for p in self.processes {
-    p.sends.each(s => visit(s.value))
-    p.checks.each(c => visit(c.cond))
-    for item in p.receipt {
-      item.ty.walk(t => if t is Record(r) { r.checks.each(c => visit(c.cond)) })
-    }
-  }
-  for t in self.timers {
-    visit(t.while_)
-  }
-  self.steps(s => s.expressions(visit))
+  processes.each(p => add(p.steps(), p.entity, None))
+  timers.each(t => add(t.steps, t.entity, None))
+  out
 }
 
 ///|
 /// Every rule, whatever causes it.
 pub fn Program::steps(self : Program, visit : (StepPlan) -> Unit) -> Unit {
-  self.asks.each(a => a.steps.each(visit))
-  self.wires.each(w => w.steps.each(visit))
-  self.processes.each(p => p.steps().each(visit))
-  self.timers.each(t => t.steps.each(visit))
+  self.caused().each(c => visit(c.step))
 }
 
 ///|
 /// All its rules, whichever answer they are for.
 pub fn ProcessPlan::steps(self : ProcessPlan) -> Array[StepPlan] {
-  let out = [..self.completed, ..self.failed]
-  match self.late {
+  let {
+    completed,
+    failed,
+    turned,
+    late,
+    name: _,
+    entity: _,
+    column: _,
+    starts: _,
+    sends: _,
+    times: _,
+    within: _,
+    unknown: _,
+    look_up: _,
+    receipt: _,
+    checks: _,
+  } = self
+  let out = [..completed, ..failed]
+  match late {
     Rules(completed~, failed~) => {
       out.append(completed)
       out.append(failed)
     }
     OnlyRecorded(_) | Unsaid => ()
   }
-  match self.turned {
+  match turned {
     Rules(completed~, failed~) => {
       out.append(completed)
       out.append(failed)
@@ -78,31 +91,6 @@ pub fn ProcessPlan::steps(self : ProcessPlan) -> Array[StepPlan] {
     OnlyRecorded(_) => ()
   }
   out
-}
-
-///|
-pub fn StepPlan::expressions(self : StepPlan, visit : (Ast) -> Unit) -> Unit {
-  match self.host {
-    At(find) => find.expressions(visit)
-    Each(each) => {
-      visit(each.of)
-      visit(each.where_)
-      if each.shut is Closed(x, _) {
-        visit(x)
-      }
-    }
-  }
-  for arm in self.arms {
-    match arm.if_ {
-      Always | Otherwise => ()
-      When(x) => visit(x)
-      Judged(_, a, b, called=_) => {
-        visit(a)
-        visit(b)
-      }
-    }
-    arm.then.expressions(visit)
-  }
 }
 
 ///|

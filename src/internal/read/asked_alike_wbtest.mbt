@@ -69,12 +69,16 @@ let four_lamps : Array[(String, Array[@plan.Value])] = [
 ]
 
 ///|
-/// Puts the four there.
-async fn lamps_put(bench : @trial.Bench, lamp : @m.Entity[Lamp]) -> Unit {
+/// Puts the four there, or these.
+async fn lamps_put(
+  bench : @trial.Bench,
+  lamp : @m.Entity[Lamp],
+  rows~ : Array[(String, Array[@plan.Value])] = four_lamps,
+) -> Unit {
   let env = bench.engine.env
   let tables = bench.engine.tables
   let names = lamp_plan(lamp).columns.map(c => c.name)
-  for one in four_lamps {
+  for one in rows {
     let types = lamp_plan(lamp).columns.map(c => c.ty)
     let values : Array[@plan.Value] = [..one.1, Null]
     let binds : Array[@driver.SqlValue] = [Text(one.0)]

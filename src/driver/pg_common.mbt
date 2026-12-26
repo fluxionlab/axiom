@@ -29,6 +29,28 @@ fn classify_postgres_error(
 }
 
 ///|
+/// The error of a statement during which the connection went away. The server had no time to say what was
+/// wrong, so there is no SQLSTATE, and the statement was not refused by anybody: it is the connection
+/// that has failed. What Node.js calls such an error (`ECONNRESET`) is no SQLSTATE either. Where the
+/// server has said something, that stands.
+fn lost_with_connection(error : DriverError) -> DriverError {
+  match error {
+    QueryFailed(sqlstate=None, message~) => ConnectionFailed(message)
+    QueryFailed(sqlstate=Some(code), message~) if !is_sqlstate(code) =>
+      ConnectionFailed(message)
+    error => error
+  }
+}
+
+///|
+/// Five characters, and a digit among them: `EPIPE` is none.
+fn is_sqlstate(code : String) -> Bool {
+  code.length() == 5 &&
+  code.iter().all(c => c is ('0'..<='9' | 'A'..<='Z')) &&
+  code.iter().any(c => c is ('0'..<='9'))
+}
+
+///|
 fn is_connection_fatal_sqlstate(sqlstate : String?) -> Bool {
   match normalize_non_empty(sqlstate) {
     Some(code) =>

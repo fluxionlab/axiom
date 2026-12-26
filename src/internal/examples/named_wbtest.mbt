@@ -2683,7 +2683,9 @@ let named : Array[Example] = [
     id: "n20",
     about: "there is none in a set seen by a derived column",
     modules: [
-      @m.module_("m", [n20_bar.part(), n20_dot.part(), n20_actdo.part()]),
+      @m.module_("m", [n20_bar.part(), n20_dot.part(), n20_actdo.part()], wires=w => {
+        w.compute(n20_bar.f.n, @m.count(n20_dot, by=n20_dot.f.on))
+      }),
     ],
     refused: [],
     listed: [
@@ -2692,6 +2694,7 @@ let named : Array[Example] = [
       "      - owner = me.id", "      - not has(Bar x1: (x1.by_id = me.id and 0 < x1.n))",
       "    locks: guards the set Bar within by_id, anchor User, looks at by_id, n [derived: whoever keeps it up to date locks the anchor row first too]; Slot key share; User share",
       "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
+      "== declared, and NOT TOLD HERE YET", "Bar.n: how a derived column is computed (compute)",
     ],
   },
   {

@@ -103,33 +103,3 @@ pub async fn gives_now(
   keep_looks(tx, tables, looking.looks)
   Given(out)
 }
-
-///|
-/// Which of these columns no policy gives this kind of caller: asked when the application is
-/// opened. Empty when a replay may hand all of them back.
-pub fn may_replay(
-  program : @plan.Program,
-  who : @plan.WhoPlan,
-  entity : String,
-  columns : Array[String],
-) -> Array[String] {
-  let under = in_use(program, entity).filter(p => is_among(who, p.who))
-  columns.filter(column => {
-    !under
-    .iter()
-    .any(p => gives(p, { from: entity, hops: [], column, ty: Int, }))
-  })
-}
-
-///|
-/// Whether a policy that is for `other` is for whoever comes as `who`: for anybody, or for one of the
-/// layers he comes with.
-fn is_among(who : @plan.WhoPlan, other : @plan.WhoPlan) -> Bool {
-  match other.kind {
-    Anyone => true
-    System | Outside => who.kind == other.kind && who.name == other.name
-    Account =>
-      (who.kind is Account && who.name == other.name) ||
-      (who.layer is Some(l) && is_among(l.as_, other))
-  }
-}

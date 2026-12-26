@@ -3,6 +3,8 @@ extern "C" fn c_pg_count_open_fds() -> Int32 = "axiom_pg_count_open_fds"
 
 ///|
 async test "whitebox native: zero fd leak across 30 rounds of open, concurrent queries, advisory locks, SQL errors, connect errors, cancellation, and close" {
+  turn.acquire()
+  defer turn.release()
   let _ : Unit = with_isolated_pg_db("fd_leak_native", max_connections=2, async fn(
     anchor_pg,
   ) {
@@ -122,5 +124,64 @@ async test "whitebox native: zero fd leak across 30 rounds of open, concurrent q
 
     let after_cancel_fds = c_pg_count_open_fds()
     assert_eq(after_cancel_fds, baseline_fds)
+  })
+}
+
+///|
+#borrow(fds)
+extern "C" fn c_socketpair(
+  domain : Int32,
+  kind : Int32,
+  protocol : Int32,
+  fds : FixedArray[Int32],
+) -> Int32 = "socketpair"
+
+///|
+extern "C" fn c_dup2(from : Int32, to : Int32) -> Int32 = "dup2"
+
+///|
+extern "C" fn c_close_fd(fd : Int32) -> Int32 = "close"
+
+///|
+#borrow(bytes)
+extern "C" fn c_write_fd(fd : Int32, bytes : Bytes, n : UInt64) -> Int64 = "write"
+
+///|
+/// What comes from there is no answer of a server: a message that says it is shorter than its own length.
+/// The library gives the connection up, and tells it as the result of the statement, without an SQLSTATE.
+async test "postgres native: a connection the library gives up while it reads is told as lost" {
+  in_turn(() => {
+    with_isolated_pg_db("lost_in_step", max_connections=2, async fn(anchor) {
+      let _ = DatabaseDriver::query(anchor, "SELECT 1", [])
+      let before = sockets(anchor)
+      let driver = PostgresDriver::open(anchor.url(), max_connections=1)
+      let tx = DatabaseDriver::begin_transaction(driver, ReadCommitted)
+      guard sockets(driver).filter(fd => !before.contains(fd)) is [fd] else {
+        fail("there is not one connection of its own")
+      }
+      let pair : FixedArray[Int32] = [0, 0]
+      // AF_UNIX and SOCK_STREAM.
+      assert_eq(c_socketpair(1, 1, 0, pair), 0)
+      assert_eq(c_write_fd(pair[1], b"T\x00\x00\x00\x01", 5UL), 5L)
+      assert_eq(c_dup2(pair[0], fd), fd)
+      ignore(c_close_fd(pair[0]))
+      let mut told : DriverError? = None
+      let _ = tx.query("SELECT 1", []) catch {
+        err => {
+          told = Some(err)
+          []
+        }
+      }
+      assert_eq(kind(told), "the connection")
+      guard told is Some(ConnectionFailed(message)) &&
+        message.contains("synchronization") else {
+        fail("it is lost in another way: \{kind(told)}")
+      }
+      DatabaseDriver::rollback(driver, tx) catch {
+        _ => ()
+      }
+      DatabaseDriver::close(driver)
+      ignore(c_close_fd(pair[1]))
+    })
   })
 }

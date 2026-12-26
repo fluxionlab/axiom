@@ -99,7 +99,14 @@ test "a list with nothing in it, and JSON" {
   given.planned(Lit(Of(Json, Text("{\"a\":[1,null]}"))))
   // Told when the application is opened.
   let wrong : Expr[Kiosk, Plain, Json] = lit(Json::number(@double.not_a_number))
-  wrong.planned(Lit(Of(Json, Null)))
+  wrong.planned(
+    Lit(
+      @plan.Lit::no_json(
+        wanted="JSON without NaN and infinity",
+        looks="\"NaN\"",
+      ),
+    ),
+  )
 }
 
 ///|

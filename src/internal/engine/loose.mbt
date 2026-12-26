@@ -113,17 +113,7 @@ fn used_by_rules(ask : @plan.AskPlan) -> Map[String, Unit] {
       }
     })
   }
-  ask.steps.each(s => s.expressions(see))
-  ask.checks.each(c => see(c.cond))
-  for n in ask.needs {
-    n.find.expressions(see)
-    see(n.cond)
-  }
-  for r in ask.reads {
-    if r is All(where_=Some(x), ..) {
-      see(x)
-    }
-  }
+  ask.written().expressions.each(x => see(x.ast))
   match ask.once {
     Some(PerCaller(names)) => names.each(n => used[n] = ())
     // What belongs to one letter only stays with what was received.
@@ -135,7 +125,6 @@ fn used_by_rules(ask : @plan.AskPlan) -> Map[String, Unit] {
   }
   for item in ask.items {
     if item.whose is Some(whose) {
-      whose.ways().each(w => see(w.1))
       for also in whose.also {
         if also is Fits(name, _) {
           used[name] = ()

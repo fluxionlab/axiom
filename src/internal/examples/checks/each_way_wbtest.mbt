@@ -53,7 +53,7 @@ fn anew(columns : (Slip) -> Array[@m.Col[Slip]]) -> Array[@m.Module] {
 fn kept_of_bulbs(
   formula : @m.Formula[Shop, Int64, @m.Derived],
 ) -> Array[@m.Module] {
-  bulbs([], wires=w => w.compute(shop.f.used, formula))
+  bulbs([], counted=false, wires=w => w.compute(shop.f.used, formula))
 }
 
 ///|

@@ -2753,7 +2753,6 @@ test "the listing of what the examples of callers stand next to" {
       #|Message.text text(0..200) not personal ("the words stay when their author leaves")
       #|Offer.about text(0..200) not personal ("a description for everybody to see")
       #|Offer.author id -> User, stamped: who is calling
-      #|Offer.done int
       #|Offer.extra json not personal ("further details of what is offered")
       #|Offer.life state on|off
       #|Offer.photo blob not personal ("a picture of what is offered")
@@ -2846,7 +2845,6 @@ test "the head of the listing explains what stands in it" {
       #|Message.text text(0..200) not personal ("the words stay when their author leaves")
       #|Offer.about text(0..200) not personal ("a description for everybody to see")
       #|Offer.author id -> User, stamped: who is calling
-      #|Offer.done int
       #|Offer.extra json not personal ("further details of what is offered")
       #|Offer.life state on|off
       #|Offer.photo blob not personal ("a picture of what is offered")

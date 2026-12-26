@@ -44,7 +44,7 @@ pub async fn App::close(Self) -> Unit
 pub async fn[U] App::close_leftover(Self, by~ : @model.By[U], Leftover, why~ : String) -> Unit
 pub async fn[Q, U, T : @model.HasBlob] App::content(Self, @model.Query[Q], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, Q]], @model.Field[Q, T, @model.Shown]) -> Content
 pub async fn[Q, U] App::count(Self, @model.Query[Q], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, Q]]) -> Int32
-pub async fn[I, S, U] App::dispatch(Self, @model.Interaction[I, S, U], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, I]], seen? : Map[String, Int32]) -> Done[S]
+pub async fn[I, S, U] App::dispatch(Self, @model.Interaction[I, S, U], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, I]], seen? : Array[@model.Looked[I]]) -> Done[S]
 pub fn App::engine(Self, @kernel.Cap) -> @engine.Engine
 pub async fn App::open(Array[@model.Module], store~ : Store, settings? : Array[@model.SetTo], post_commit? : Array[PostCommit], blobs? : &@run.BlobStore, digest_keys? : Array[(@model.DigestKey, Bytes)], clock? : () -> @model.Time, take_back? : Bool) -> (Self, @model.Door) raise Rejected
 pub async fn App::open_as(Array[@model.Module], @kernel.Cap, store~ : Store, settings~ : Array[@model.SetTo], post_commit~ : Array[PostCommit], blobs~ : (Bool) -> &@run.BlobStore?, digest_keys~ : (Array[String]) -> Map[String, Bytes], clock~ : () -> Int64, take_back~ : Bool, in_test~ : Bool, both_ways? : Bool, new_id? : () -> String) -> (Self, @model.Door) raise Rejected
@@ -78,6 +78,7 @@ pub struct Done[S] {
 }
 pub fn[S, E] Done::born(Self[S], @model.Entity[E]) -> Array[@model.Id[E]]
 pub fn[S, E, T, K] Done::given(Self[S], @model.Field[E, T, K]) -> T? raise @model.BadValue
+pub fn[S, E] Done::version(Self[S], @model.Entity[E], @model.Id[E]) -> @model.Version[E]?
 
 #derive(Eq, @debug.Debug)
 pub struct Finding {
@@ -120,7 +121,7 @@ pub struct Tx[U] {
   // private fields
 }
 pub async fn[Q, U] Tx::ask(Self[U], @model.Query[Q], Array[@model.Cell[@model.Plain, @model.Plain, Q]]) -> Page[Q]
-pub async fn[I, S, U] Tx::dispatch(Self[U], @model.Interaction[I, S, U], Array[@model.Cell[@model.Plain, @model.Plain, I]], seen? : Map[String, Int32]) -> Done[S]
+pub async fn[I, S, U] Tx::dispatch(Self[U], @model.Interaction[I, S, U], Array[@model.Cell[@model.Plain, @model.Plain, I]], seen? : Array[@model.Looked[I]]) -> Done[S]
 
 // Type aliases
 pub using @run {trait BlobStore}

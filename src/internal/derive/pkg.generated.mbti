@@ -12,8 +12,6 @@ pub fn pick(@plan.DerivedPlan, ty~ : @plan.TypePlan, Array[(String, &@eval.View)
 
 pub fn touched(@plan.DerivedPlan, ty~ : @plan.TypePlan, @plan.RowKey, was~ : &@eval.View?, now~ : &@eval.View?, (String) -> (@plan.Value, String)? raise @eval.Short) -> Array[Touch] raise @eval.Short
 
-pub fn watched(@plan.Program, String) -> Array[String]
-
 // Errors
 
 // Types and methods

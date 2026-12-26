@@ -232,6 +232,7 @@ pub async fn seed(
         payload: Map([]),
         personal: [],
         same: None,
+        looked_at: Map([]),
         received: None,
         fired: [],
         troubles: [],

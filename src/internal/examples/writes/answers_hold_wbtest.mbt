@@ -139,68 +139,81 @@ fn weighs(p : Carried) -> Array[@m.Step[@m.Answer[Barrel, Carried]]] {
 }
 
 ///|
-let carry : @m.Process[Barrel, Carried] = @m.process(
-  "Carry",
-  of=barrel,
-  state=p => p.state,
-  starts=[Asking],
-  sends=_ => [],
-  retry=@m.retry(times=5, within=@m.minutes(10)),
-  receipt=c => {
-    load: c.group("load", weighed),
-    stops: c.col("stops", @m.list(stop_.ty)),
-    mark: c.col("mark", @m.text(least=1, most=5)),
-  },
-  completed=p => {
-    [
-      @m.at(barrel, _ => @m.own_row(), (r, e) => {
+/// `late` may be left out: nobody has said then what becomes of an answer that comes when the row has gone on.
+fn carries(late? : @m.Late[Barrel, Carried]) -> @m.Process[Barrel, Carried] {
+  @m.process(
+    "Carry",
+    of=barrel,
+    state=p => p.state,
+    starts=[Asking],
+    sends=_ => [],
+    retry=@m.retry(times=5, within=@m.minutes(10)),
+    receipt=c => {
+      load: c.group("load", weighed),
+      stops: c.col("stops", @m.list(stop_.ty)),
+      mark: c.col("mark", @m.text(least=1, most=5)),
+    },
+    completed=p => {
+      [
+        @m.at(barrel, _ => @m.own_row(), (r, e) => {
+          @m.always(
+            @m.apply(
+              r.moves(
+                barrel.f.state,
+                from=[Asking, Unclear],
+                to=Sent,
+                or_refuse=moved_on,
+              ),
+              more=[
+                r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
+                r.set(barrel.f.mark, e.answer(p.mark)),
+              ],
+            ),
+          )
+        }),
+      ]
+    },
+    failed=[
+      @m.at(barrel, _ => @m.own_row(), (r, _) => {
         @m.always(
           @m.apply(
             r.moves(
               barrel.f.state,
               from=[Asking, Unclear],
-              to=Sent,
+              to=Refused,
               or_refuse=moved_on,
             ),
-            more=[
-              r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
-              r.set(barrel.f.mark, e.answer(p.mark)),
-            ],
           ),
         )
       }),
-    ]
-  },
-  failed=[
-    @m.at(barrel, _ => @m.own_row(), (r, _) => {
-      @m.always(
-        @m.apply(
-          r.moves(
-            barrel.f.state,
-            from=[Asking, Unclear],
-            to=Refused,
-            or_refuse=moved_on,
-          ),
-        ),
-      )
-    }),
-  ],
-  unknown=Unclear,
-  look_up=@m.look_up_every(@m.minutes(5)),
-  turned=@m.turned_does(completed=weighs, failed=[]),
+    ],
+    unknown=Unclear,
+    look_up=@m.look_up_every(@m.minutes(5)),
+    turned=@m.turned_does(completed=weighs, failed=[]),
+    late?,
+  )
+}
+
+///|
+let carry : @m.Process[Barrel, Carried] = carries(
   late=@m.late_does(completed=weighs, failed=[]),
 )
 
 ///|
-let carriers : Array[@m.Module] = [
-  @m.module_("carriers", [
-    barrel.part(),
-    post.part(),
-    call_back.part(),
-    carry.part(),
-    @m.unfinished_goes_to(@m.system).part(),
-  ]),
-]
+let carry_unsaid : @m.Process[Barrel, Carried] = carries()
+
+///|
+fn carriers(by : @m.Process[Barrel, Carried]) -> Array[@m.Module] {
+  [
+    @m.module_("carriers", [
+      barrel.part(),
+      post.part(),
+      call_back.part(),
+      by.part(),
+      @m.unfinished_goes_to(@m.system).part(),
+    ]),
+  ]
+}
 
 ///|
 fn carried(grams~ : Int64 = 5L, to~ : Int64 = 2L) -> @m.Reply[Carried] {
@@ -247,9 +260,13 @@ async fn left_over(t : @trial.Trial) -> Array[@app.Leftover] {
 }
 
 ///|
-async fn on_carriers(name : String, run : async (@trial.Trial) -> Unit) -> Unit {
+async fn on_carriers(
+  name : String,
+  run : async (@trial.Trial) -> Unit,
+  by~ : @m.Process[Barrel, Carried] = carry,
+) -> Unit {
   let on = async fn(store : @app.Store) {
-    let t = @trial.Trial::open(carriers, store~, starts_at=start)
+    let t = @trial.Trial::open(carriers(by), store~, starts_at=start)
     run(t)
     t.close()
   }
@@ -276,6 +293,29 @@ async test "an answer in which a check does not hold writes nothing and is left 
     let id = posted(t)
     t.answers(carry, id, carried())
     assert_eq(stands(t, id), ("sent", 5L, "ok"))
+    assert_true(left_over(t) is [])
+  })
+}
+
+///|
+async test "an answer that comes when the row has gone on, and nobody has said what for, is left for somebody" {
+  on_carriers(by=carry_unsaid, "answers_unsaid", async fn(t) {
+    let system = t.door().system("the shop")
+    let answers : Array[@m.Reply[Carried]] = [
+      carried(),
+      Failed(code="full", message=""),
+    ]
+    for answer in answers {
+      let id = posted(t)
+      ignore(
+        t.app().dispatch(call_back, by=system, [call_back.f.barrel.to(id)]),
+      )
+      t.answers(carry_unsaid, id, answer)
+      assert_eq(stands(t, id), ("refused", 0L, ""))
+      guard left_over(t) is [left] else { fail("nobody would know") }
+      assert_eq((left.at, left.why), ("Carry", "nowhere"))
+      t.app().close_leftover(by=system, left, why="settled")
+    }
     assert_true(left_over(t) is [])
   })
 }
@@ -311,7 +351,7 @@ async test "an answer that comes late, or against another, is held to the same" 
 /// With the loops of an application in service, whose clock is put forward by hand.
 async fn handled(store : @app.Store) -> Unit {
   let now = Ref(start)
-  let (app, door) = @app.App::open(carriers, store~, clock=() => now.val)
+  let (app, door) = @app.App::open(carriers(carry), store~, clock=() => now.val)
   let system = door.system("the shop")
   for one in wrong_answers {
     let (answer, why) = one

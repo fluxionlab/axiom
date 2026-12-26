@@ -314,6 +314,9 @@ pub(all) enum IsolationLevel {
 /// Structured error categories emitted by database drivers.
 #derive(Eq, Debug)
 pub(all) suberror DriverError {
+  /// There was no connection to be had, or the one there was went away, be it while a statement was
+  /// under way. The server has said nothing of it. Where it says that it ends the session, that is
+  /// `QueryFailed` with its SQLSTATE: see `lost_connection`.
   ConnectionFailed(String)
   QueryFailed(sqlstate~ : String?, message~ : String)
   UniqueViolation(constraint~ : String?, message~ : String)
@@ -329,6 +332,17 @@ pub(all) suberror DriverError {
   ConnectionBusy(String)
   Closed
   Unsupported(String)
+}
+
+///|
+/// Whether the connection is gone, whoever says so: the driver, or the server with an SQLSTATE of class
+/// 08 or one of 57P01 to 57P03. Whether a transaction that was to commit has done so is not known then.
+pub fn DriverError::lost_connection(self : DriverError) -> Bool {
+  match self {
+    ConnectionFailed(_) => true
+    QueryFailed(sqlstate~, ..) => is_connection_fatal_sqlstate(sqlstate)
+    _ => false
+  }
 }
 
 ///|
