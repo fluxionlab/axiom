@@ -32,5 +32,5 @@ fix-commit: 2e40ac95
 
 ## Red-first
 
-- `AXIOM_LAYERS=1 bash scripts/escape-proof.sh src/internal/examples/writes 8940c428 '*report of*'` → `ESCAPE-PROOF: red [test-failure]`，3 条全部失败，两条红在 `"kept_waiting" != "too_early"`。
+- `AXIOM_LAYERS=1 bash scripts/escape-proof.sh src/internal/examples/writes 8940c428 '*report of*'` → `ESCAPE-PROOF: red [test-failure]`，3 条全部失败，两条红在 `"kept_waiting" != "too_early"`。（测试取自 `d0f40e51`）
 - 同一命令在 `2e40ac95` 上，这两条通过；在 `9a8b9826` 上 → `ESCAPE-PROOF: green`。

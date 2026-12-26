@@ -36,5 +36,5 @@ fix-commit: 2f8614a1
 
 ## Red-first
 
-- `AXIOM_LAYERS=1 bash scripts/escape-proof.sh src/internal/examples/writes d538ed30 '*held to the same'` 与同一命令换成 `'*an answer*'` → 都是 `ESCAPE-PROOF: red [test-failure]`，直接来答的红在 `"done" != "no_weight"`。
+- `AXIOM_LAYERS=1 bash scripts/escape-proof.sh src/internal/examples/writes d538ed30 '*held to the same'` 与同一命令换成 `'*an answer*'` → 都是 `ESCAPE-PROOF: red [test-failure]`，直接来答的红在 `"done" != "no_weight"`。（测试取自 `2f8614a1`）
 - 在 `2f8614a1` 上，两条命令都是 `ESCAPE-PROOF: green`。

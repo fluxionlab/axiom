@@ -32,5 +32,5 @@ SQLite 一次只有一个写事务，不会出现。
 
 ## Red-first
 
-- `AXIOM_LAYERS=1 bash scripts/escape-proof.sh src/internal/examples/writes 2e40ac95 '*report of*'` → `ESCAPE-PROOF: red [test-failure]`，3 条里失败的正是这一条；同一条连跑三次，三次都红。
+- `AXIOM_LAYERS=1 bash scripts/escape-proof.sh src/internal/examples/writes 2e40ac95 '*report of*'` → `ESCAPE-PROOF: red [test-failure]`，3 条里失败的正是这一条；同一条连跑三次，三次都红。（测试取自 `d0f40e51`）
 - 在 `9a8b9826` 上 → `ESCAPE-PROOF: green`，连跑三次都过。
