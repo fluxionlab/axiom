@@ -16,4 +16,4 @@ fix-commit: 391d2e35e7c36ea51058eba75ac0feff6503874f
 - 最近的现有测试：`src/internal/engine/one_more_test.mbt` 的 `one more: what is asked for has to count that one`：只加不删，数总是变的。
 - 逃逸类别与子类：B1 缺维度，没有枚举「一进一出」。
 - 类别整改：`src/internal/examples/situations/one_more_wbtest.mbt` 的 `one more and one less: what is asked is asked of how it is then` 写明六格：一进一出、每一个合计都回到原值而写了检查的办成，没有写检查的停下；个数没变而新来的那一行使另一个合计超了的被拒；检查所问的合计数不到新来的那一行的照样停。`one_more_random_test.mbt` 编进了删除与重用编号，但那里带着个数的行总有别的列在变，走不到这一处，由前一条守。
-- 逃逸证明：把 `src/internal/engine/close.mbt` 换回 `674f6c24` 的，`one more and one less: what is asked is asked of how it is then` 在 SQLite 上为红，红在第一格（写了检查、合计回到原值，却停下）；换回修复后为绿。
+- 逃逸证明：`bash scripts/escape-proof.sh src/internal/examples/situations 674f6c24 'one more and one less*'` 为 red [test-failure]，红在第一格：写了检查，合计都回到原值，却停下。

@@ -17,4 +17,4 @@ fix-commit: 147f1578ecde851844a41118aaa809ddb7a0f0db
 - 把放行写成了期望的测试：`src/internal/examples/writes/said_twice_wbtest.mbt` 的 `what a decision went by is watched alike, be it a total of those who count or all of them` 对「原来不算数、被改得算数」的人写着可以不出声地进来，而同一张表里新生的人要数过才行。已改成两样都要数过。
 - 逃逸类别与子类：B1 缺维度，没有枚举「问的计数数不数得到那一行」与「那一行是新生的、还是改了才合上的」。
 - 类别整改：`one_more_test.mbt` 逐条写明每种情形；`one_more_random_test.mbt` 随机编三层规则、几种筛选与每层之后问或不问，该停还是该过由测试自己按每一步的状态算，并要求列出的每种情形都走到过；其中也有删掉的行、用同一个编号另做的行、一条规则做而另一条找到的行、自己又引起规则的行、一层里出去又进来的行。`src/internal/examples/situations/one_more_wbtest.mbt` 在两种数据库上写明轮到时已经不在的行与起因不在的规则。
-- 逃逸证明：`bash scripts/escape-proof.sh src/internal/engine 2472751c 'one more*'` 为 red [test-failure]，8 条红 6 条，另两条守的是不许多停；`'one of them is another*'` 与 `'made up*'` 同样为 red [test-failure]。
+- 逃逸证明：`bash scripts/escape-proof.sh src/internal/engine ec290368 'one more*'` 为 red [test-failure]，8 条红 6 条，另两条守的是不许多停；`'one of them is another*'` 与 `'made up*'` 同样为 red [test-failure]。
