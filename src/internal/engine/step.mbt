@@ -280,6 +280,7 @@ async fn asked(
   work.settle(start)
   work.take_now()
   let now = work.now.unwrap_or(at)
+  work.caller_is_held(by)
   // What was found before the locks may be so no longer.
   @read.admit(tx, env, tables, by, ask.who, now~)
   work.whose(ask, by, cells, now)
