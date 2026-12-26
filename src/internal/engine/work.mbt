@@ -378,6 +378,18 @@ fn Run::id_for(self : Run, birth : String) -> String {
 }
 
 ///|
+/// The id for the row that is born of this. Where the same comes about more than once, one after the
+/// other, each has its own.
+fn Work::id_for(self : Work, entity : String, birth : String) -> String {
+  for n = 0; ; n = n + 1 {
+    let id = self.run.id_for("\{birth} \{n}")
+    if !self.made.contains({ entity, id, }) {
+      break id
+    }
+  }
+}
+
+///|
 /// A number that was counted for a row. It is not counted twice where the dispatch begins again in
 /// the same transaction.
 priv struct Numbered {

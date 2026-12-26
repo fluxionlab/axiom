@@ -87,7 +87,14 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
             on(none, { row: Row({ entity, id, }), newborn: false, }),
             doing,
           )
-        None => self.act(missing, none, { ..doing, branch: Missing, }, entity)
+        None =>
+          self.act(
+            missing,
+            none,
+            { ..doing, branch: Missing, },
+            entity,
+            sought=(key, of),
+          )
       }
     }
     OrBorn(key~, cells, rest~) => {
@@ -104,7 +111,12 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
           for column, value in rest {
             of[column] = value
           }
-          let row = self.insert(entity, of, { ..doing, branch: Newborn, })
+          let row = self.insert(
+            entity,
+            of,
+            { ..doing, branch: Newborn, },
+            by?=self.of_key(entity, key, of),
+          )
           self.account()
           self.choose(step, on(none, { row: Row(row), newborn: true, }), doing)
         }
@@ -133,6 +145,20 @@ fn Work::key_place(
     raise Broken("\{entity} has no key \{key}")
   }
   @names.key_lock(entity, key, plan, cells).map(name => Key(entity, key, name))
+}
+
+///|
+/// What a row is born of that is made for a key: whoever comes first makes it, and the others find it.
+fn Work::of_key(
+  self : Work,
+  entity : String,
+  key : Int32,
+  cells : @plan.Cells,
+) -> String? raise @run.Stop {
+  match self.key_place(entity, key, cells) {
+    Some(Key(_, _, name)) => Some("\{entity} \{key} \{name}")
+    _ => None
+  }
 }
 
 ///|
@@ -345,13 +371,15 @@ fn by_event(value : @plan.Ast) -> Bool {
 
 ///|
 /// Everything is worked out from the row as it was; then the row is changed, in one go; then the
-/// new ones are born, which may also ask for the row as it has become; last it is removed.
+/// new ones are born, which may also ask for the row as it has become; last it is removed. `sought`: the
+/// key that was looked for and that no row has.
 async fn Work::act(
   self : Work,
   then : @plan.ThenPlan,
   eyes : Eyes,
   doing : Doing,
   entity : String,
+  sought? : (Int32, @plan.Cells),
 ) -> Unit {
   let effects = match then {
     Refuse(plan) => raise @run.Stop::Refused(plan, at=doing.rule, about=None)
@@ -469,6 +497,22 @@ async fn Work::act(
   } else {
     None
   }
+  // Of two that bring a row to one state, or make the row for one key, only the first does what is done along
+  // with it. So what is born then is told by the state, or by the key.
+  let mut by : String? = None
+  if host is Some(key) && moved is [one, ..] {
+    by = Some("\{key.entity} \{key.id} \{one.0} \{one.1}")
+  }
+  if sought is Some((key, of)) {
+    let name = self.of_key(entity, key, of)
+    for birth in births {
+      if birth.1 == entity &&
+        birth.3 is Some(cells) &&
+        self.of_key(entity, key, cells) == name {
+        by = name
+      }
+    }
+  }
   if host is Some(key) && !patch.is_empty() {
     let effect = then.change().unwrap_or(0)
     self.update(key, patch, hows, { ..doing, effect, })
@@ -498,6 +542,7 @@ async fn Work::act(
         born,
         values,
         { ..doing, effect, },
+        by?,
         by_kernel=another_each_time(
           cells,
           match eyes.event {
