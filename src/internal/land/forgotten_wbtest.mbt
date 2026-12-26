@@ -493,7 +493,7 @@ async fn the_key_of_what_ended(driver : &@driver.DatabaseDriver) -> Unit {
   let keys = async fn() { still_kept(driver).map(r => r.1) }
   assert_false(all_text(driver, tables).contains("name of"))
   assert_eq(keys(), [true, true, true])
-  assert_eq(within(driver, tx => of_nobody_yet(tx, tables)), [])
+  assert_eq(within(driver, tx => of_nobody_yet(tx, tables)), {})
   assert_eq(
     outcome(
       landed(driver, tables, event("e2"), [], erased=[

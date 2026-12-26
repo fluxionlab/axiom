@@ -186,10 +186,10 @@ async test "postgres: many say something in one talk, at the same moments, and h
       let lines : Array[@m.Id[Said]] = []
       let said : Map[String, Int32] = Map([])
       let tell = (what : String) => said[what] = said.get(what).unwrap_or(0) + 1
-      @async.with_task_group(async fn(group) {
+      @async.with_task_group(fn(group) {
         for who in 0..<16 {
           group.spawn_bg(async fn() {
-            let mut x = (seed * 7919 + who * 104729 + 1).to_uint()
+            let mut x = (seed * 7919 + who * 104729 + 1).reinterpret_as_uint()
             let next = (n : Int32) => {
               x = x * 1664525U + 1013904223U
               ((x >> 16) % n.reinterpret_as_uint()).reinterpret_as_int()

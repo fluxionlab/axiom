@@ -52,28 +52,24 @@ async fn[T] Asking::reads(self : Asking, f : async () -> T) -> T {
     )
   })
   f() catch {
-    error => {
-      self.fail(error)
-      raise error
-    }
+    error => raise self.noted(error)
   }
 }
 
 ///|
 fn[T] Asking::sure(self : Asking, f : () -> T raise) -> T raise {
   f() catch {
-    error => {
-      self.fail(error)
-      raise error
-    }
+    error => raise self.noted(error)
   }
 }
 
 ///|
-fn Asking::fail(self : Asking, error : Error) -> Unit {
+/// The same error; the first of them is what the dispatch fails with.
+fn Asking::noted(self : Asking, error : Error) -> Error {
   if self.failed is None {
     self.failed = Some(error)
   }
+  error
 }
 
 ///|

@@ -166,8 +166,6 @@ pub async fn Trial::close(self : Trial) -> Unit {
 pub struct Holds[E] {
   priv column : String
   priv value : Result[@plan.Value, String]
-  /// Only marks whose column it is.
-  priv of : Array[@model.Id[E]]
 }
 
 ///|
@@ -178,7 +176,7 @@ pub fn[E, T, K : @model.Stored] holds(
   value : T,
 ) -> Holds[E] {
   let (column, value) = column.holding(value, @kernel.Cap::mint())
-  { column, value, of: [], }
+  { column, value, }
 }
 
 ///|

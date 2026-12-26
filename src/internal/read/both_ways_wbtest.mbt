@@ -417,7 +417,9 @@ async fn Trying::replay(
         Refused(_) => []
         e => raise e
       }
-      guard hits is [hit] else { return "only the id \{columns}" }
+      guard hits is [hit] else {
+        return "only the id \{@debug.to_string(columns)}"
+      }
       let hidden = []
       for i, c in columns {
         if hit.shows[i] is Hidden {
@@ -428,7 +430,7 @@ async fn Trying::replay(
         looks.append(hit.looks)
         @debug.to_string(hit.shows)
       } else {
-        "only the id \{hidden}"
+        "only the id \{@debug.to_string(hidden)}"
       }
     },
     s => s,
@@ -452,7 +454,7 @@ async fn Trying::replay(
       match now {
         Given(cells) =>
           @debug.to_string(columns.map(c => Shown::Value(cells[c])))
-        OnlyId(hidden) => "only the id \{hidden}"
+        OnlyId(hidden) => "only the id \{@debug.to_string(hidden)}"
       }
     },
   )

@@ -519,7 +519,7 @@ async fn Work::choose(
     let (yes, places) = match arm.if_ {
       Always | Otherwise => (true, [])
       When(cond) => self.weigh(() => self.ask(() => @eval.holds(cond, eyes)))
-      Judged(key, a, b) =>
+      Judged(key, a, b, ..) =>
         self.weigh(() => {
           let (a, b) = self.ask(() => {
             (@eval.value(a, eyes), @eval.value(b, eyes))

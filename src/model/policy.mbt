@@ -85,7 +85,7 @@ fn[E, V, R] seen(
   at : @plan.Path?,
   where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
 ) -> @plan.Ast {
-  guard beside(entity, None, row => where_({ row, }).ast) is Beside(b)
+  guard! beside(entity, None, row => where_({ row, }).ast) is Beside(b)
   Beside({ ..b, asked, under: Some(under.map(g => g.plan)), at, })
 }
 

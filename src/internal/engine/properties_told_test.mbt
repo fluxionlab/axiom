@@ -6,7 +6,7 @@ let hidden_pin : @plan.TypePlan = Secret(Text(1, 40))
 
 ///|
 fn record(items : Array[@plan.ItemPlan]) -> @plan.TypePlan {
-  Record({ who: anybody, items, checks: [], })
+  Record({ who: anybody, items, checks: [], unfit: [], })
 }
 
 ///|

@@ -153,7 +153,7 @@ fn Work::foretell(
         match arm.if_ {
           Always | Otherwise => Some(true)
           When(cond) => Some(@eval.holds(cond, eyes))
-          Judged(_, _, _) => None
+          Judged(_, _, _, ..) => None
         }
       } catch {
         _ => None

@@ -674,7 +674,7 @@ async test "after the commit: each once, one that raises stops nobody, and nothi
       "hears",
       async fn(told) {
         let cells = told.changes.iter().map(c => c.after.length()).to_array()
-        heard.push("hears \{cells}")
+        heard.push("hears \{@debug.to_string(cells)}")
       },
     ),
   ]
@@ -686,7 +686,7 @@ async test "after the commit: each once, one that raises stops nobody, and nothi
     let ask = paying("ann", "o1", 1L, "k1")
     let done = @engine.dispatch(engine, ask)
     guard heard is [breaks, hears] && breaks.has_prefix("breaks ") else {
-      fail("heard: \{heard}")
+      fail("heard: \{@debug.to_string(heard)}")
     }
     // It is given one of its own, and not what the first has left of it.
     assert_true(hears != "hears []" && !hears.contains("0"))

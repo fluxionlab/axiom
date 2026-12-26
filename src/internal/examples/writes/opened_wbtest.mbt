@@ -397,11 +397,11 @@ async test "the loops send what is to be sent, and whoever waits is told" {
     t.pass(@m.hours(25))
     let sent : Array[(String, Int32, Json)] = []
     let handler = send_refund.handled_by(
-      async fn(sending) {
+      fn(sending) {
         sent.push((sending.key, sending.attempt, sending.content))
         Completed([send_refund.f.reference.to("ref-1")])
       },
-      look_up=async fn(_) { Accepted },
+      look_up=fn(_) { Accepted },
     )
     let none = code(() => app.run_loops(name="none", halt=@app.Halt::new()))
     assert_true(none.contains("there is no handler for SendRefund"), msg=none)

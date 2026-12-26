@@ -63,15 +63,12 @@ pub async fn Bench::postgres(
     schema.iter().all(c => c is ('a'..<='z' | '0'..<='9' | '_')) else {
     raise @run.Stop::Broken("not the name of a schema for a test: \{schema}")
   }
-  let first = @driver.PostgresDriver::open(url, max_connections=1)
-  let making : &@driver.DatabaseDriver = first
-  ignore(making.execute("CREATE SCHEMA \"\{schema}\"", [])) catch {
-    error => {
-      making.close()
-      raise error
-    }
+  {
+    let first = @driver.PostgresDriver::open(url, max_connections=1)
+    let making : &@driver.DatabaseDriver = first
+    defer @async.protect_from_cancel(() => making.close())
+    ignore(making.execute("CREATE SCHEMA \"\{schema}\"", []))
   }
-  making.close()
   let mark = if url.contains("?") { "&" } else { "?" }
   let driver = @driver.PostgresDriver::open(
     "\{url}\{mark}options=-csearch_path%3D\{schema}",
@@ -155,15 +152,10 @@ pub async fn Bench::clear(self : Bench) -> Unit {
 /// Closes the connections and drops the schema.
 pub async fn Bench::close(self : Bench) -> Unit {
   let driver = self.engine.env.driver
+  defer @async.protect_from_cancel(() => driver.close())
   if self.schema is Some(schema) {
-    ignore(driver.execute("DROP SCHEMA \"\{schema}\" CASCADE", [])) catch {
-      error => {
-        driver.close()
-        raise error
-      }
-    }
+    ignore(driver.execute("DROP SCHEMA \"\{schema}\" CASCADE", []))
   }
-  driver.close()
 }
 
 ///|

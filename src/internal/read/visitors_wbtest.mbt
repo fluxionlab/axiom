@@ -198,9 +198,7 @@ async fn Halls::sees_the_visit(
     .looks()
     .map(look => {
       let at = look.find("\"owner\":").unwrap()
-      look[at + 8:look.length() - 14].to_owned() catch {
-        _ => look
-      }
+      look[at + 8:look.length() - 14].to_owned()
     })
   (lines(visits.plan(cap), page)[0], owners)
 }

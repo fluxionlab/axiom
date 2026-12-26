@@ -222,7 +222,7 @@ let seats : @m.Module = @m.module_(
             ),
           ),
         )
-      }).in_turn(by=e => [e[wish.f.nth].first_least()]),
+      }).in_turn(by=(e : @m.Event[Unit, Wish]) => [e[wish.f.nth].first_least()]),
     ])
     w.on(wish.f.state.enters(Got), [
       @m.at(show, e => @m.by_id(e[wish.f.show], missing=@m.refuse(no_slot)), (
@@ -391,10 +391,10 @@ async test "postgres: many ask at once and shows are called off among them" {
       }
       let said : Map[String, Int32] = Map([])
       let tell = (what : String) => said[what] = said.get(what).unwrap_or(0) + 1
-      @async.with_task_group(async fn(group) {
+      @async.with_task_group(fn(group) {
         for who in 0..<16 {
           group.spawn_bg(async fn() {
-            let mut x = (seed * 7919 + who * 104729 + 1).to_uint()
+            let mut x = (seed * 7919 + who * 104729 + 1).reinterpret_as_uint()
             let next = (n : Int32) => {
               x = x * 1664525U + 1013904223U
               ((x >> 16) % n.reinterpret_as_uint()).reinterpret_as_int()

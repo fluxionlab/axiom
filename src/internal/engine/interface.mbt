@@ -87,7 +87,7 @@ fn codes_missing(program : @plan.Program, codes : @code.Codes) -> Array[String] 
   }
   for step in steps_of(program) {
     for arm in step.arms {
-      if arm.if_ is Judged(key, _, _) {
+      if arm.if_ is Judged(key, _, _, ..) {
         there(key, "a judgement of \{step.name}")
       }
     }

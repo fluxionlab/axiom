@@ -61,7 +61,7 @@ test "a payload from outside is the one the code of the application would give" 
     ),
     Ok(values_of("Move", own)),
   )
-  let keeps = [
+  let keeps : Array[Cell[Plain, Plain, Move]] = [
     move_.f.note.to(Some("a")),
     move_.f.price.to(units(0L, scale=2)),
     move_.f.name.to(Keep),
@@ -90,7 +90,8 @@ test "a record made in code with something wrong in it is told where it is used"
   let f = move_line.f
   let said = (cells : Array[Cell[Plain, Plain, MoveLine]]) => {
     let line = move_line.of(cells)
-    let _ = values_of("Move", [move_.f.lines.to([line])]) catch {
+    let used : Array[Cell[Plain, Plain, Move]] = [move_.f.lines.to([line])]
+    let _ = values_of("Move", used) catch {
       @code.Misused(what) => {
         let _ = line.at(f.count) catch {
           @code.Misused(_) => return what

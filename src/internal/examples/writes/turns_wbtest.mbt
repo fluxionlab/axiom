@@ -82,7 +82,7 @@ let ticks : @m.Module = @m.module_(
         ).otherwise(
           @m.apply(x.set(tick.f.saw, x[tick.f.tally.then(tally.f.counted)])),
         )
-      }).in_turn(by=e => [e[tick.f.nth].first_least()]),
+      }).in_turn(by=(e : @m.Event[Unit, Tick]) => [e[tick.f.nth].first_least()]),
     ])
   },
 )

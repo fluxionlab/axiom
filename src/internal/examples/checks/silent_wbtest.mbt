@@ -144,17 +144,9 @@ priv struct Made {
 
 ///|
 fn made(decides : Bool) -> @m.Part {
-  let decide = if decides {
-    Some(async fn(
-      _ : @m.Ctx[Made, @m.System],
-      _ : @m.Args[Made],
-      _ : Made,
-    ) -> Array[@m.NewRow[Made]] {
-      []
-    })
-  } else {
-    None
-  }
+  let decide : (async (@m.Ctx[Made, @m.System], @m.Args[Made], Made) -> Array[
+    @m.NewRow[Made],
+  ])? = if decides { Some((_, _, _) => []) } else { None }
   let make : @m.Interaction[Made, Unit, @m.System] = @m.interaction(
     "Make",
     who=@m.system,

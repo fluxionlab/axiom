@@ -32,8 +32,6 @@ pub struct World {
   /// The same all in one, as whoever runs it would have it, only that nothing of it is made sure of yet.
   priv program : @plan.Program
   priv caused : Array[Caused]
-  /// What each kind of dispatch can come to.
-  priv trees : Array[@locks.Tree]
 }
 
 ///|
@@ -112,7 +110,6 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
     audits: modules.map(m => m.audits).flatten(),
     program,
     caused: caused(program),
-    trees: @locks.trees(program),
   }
 }
 

@@ -288,6 +288,7 @@ pub async fn[Q, U] App::wait(
 ///|
 /// The content of the large object the query shows here, of its first row. Everything is made sure of
 /// again, and put on record again.
+#warnings("-unused_trait_bound")
 pub async fn[Q, U, T : @model.HasBlob] App::content(
   self : App,
   query : @model.Query[Q],

@@ -15,10 +15,8 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
-import {
-  "fluxionlab/axiom/internal/trial" @bench,
-  "moonbitlang/core/async",
-  "moonbitlang/core/debug",
-} for "test"
+// The entity of `Holds` only marks whose column it is.
+
+warnings = "-unused_type_variable"
 
 supported_targets = "native+js"

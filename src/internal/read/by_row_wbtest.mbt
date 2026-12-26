@@ -301,9 +301,7 @@ fn Eye::value(self : Eye, x : @plan.Ast) -> @plan.Value raise Told {
           None => true
           Some(under) => {
             let eye = { ..self, line: there, }
-            under.iter().any(p => eye.lets(p)) catch {
-              e => raise e
-            }
+            under.iter().any(p => eye.lets(p))
           }
         }
         if seen && eye.holds(b.where_) {

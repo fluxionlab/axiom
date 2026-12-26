@@ -56,29 +56,24 @@ async fn[T] Run::does(
   defer {
     self.begun -= 1
   }
-  errdefer self.fail(Broken("\{what} in this transaction was cut off"))
+  errdefer ignore(self.noted(Broken("\{what} in this transaction was cut off")))
   self.turn.acquire()
   defer self.turn.release()
   self.open() catch {
-    stop => {
-      self.fail(stop)
-      raise stop
-    }
+    stop => raise self.noted(stop)
   }
   f() catch {
-    error => {
-      let stop = @run.Stop::from(error, at=what)
-      self.fail(stop)
-      raise stop
-    }
+    error => raise self.noted(@run.Stop::from(error, at=what))
   }
 }
 
 ///|
-fn Run::fail(self : Run, stop : @run.Stop) -> Unit {
+/// The same stop; the first of them is what the transaction fails with.
+fn Run::noted(self : Run, stop : @run.Stop) -> @run.Stop {
   if self.failed is None {
     self.failed = Some(stop)
   }
+  stop
 }
 
 ///|
