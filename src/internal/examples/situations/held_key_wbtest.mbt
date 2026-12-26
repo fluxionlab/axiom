@@ -11,11 +11,12 @@ priv enum WhenFound {
 }
 
 ///|
-/// The desk number 1, or a new one with it, of which `n` is nought.
+/// The desk number 1, or a new one with it, of which `n` is nought. `born`: the state the new one is born in.
 fn number_one(
   d : @m.Entity[Desk],
   found : WhenFound,
   place : Int32?,
+  born~ : St = P,
 ) -> @m.Step[Sit] {
   let f = d.f
   at_place(
@@ -27,7 +28,7 @@ fn number_one(
           f.st.in_([P, H]),
           missing=@m.apply(
             @m.born(d, _ => {
-              [f.k.from(@m.lit(1L)), f.n.from(@m.lit(0L)), f.st.born(P)]
+              [f.k.from(@m.lit(1L)), f.n.from(@m.lit(0L)), f.st.born(born)]
             }),
           ),
         )
@@ -164,4 +165,14 @@ async test "it is said who is first" {
   let ends = both_look((Ends, Some(1)), (Adds(1L), Some(0)))
   looks_or_makes("ended last", "1 6 d, 9 9 p", Some((5L, P)), ends)
   looks_or_makes("made first, and ended", "1 0 d, 9 9 p", None, ends)
+}
+
+///|
+/// The one that is born done with has the number and not the key: it is not the desk that was looked for. So
+/// each makes one of its own, and neither finds the other's, whichever way they are listed.
+async test "one makes a desk that has not the key it has looked for" {
+  let each_its_own = (d : @m.Entity[Desk], _ : Sit) => {
+    [number_one(d, Adds(2L), None, born=D), number_one(d, Adds(2L), None)]
+  }
+  looks_or_makes("none there", "1 0 d, 1 0 p, 9 9 p", None, each_its_own)
 }

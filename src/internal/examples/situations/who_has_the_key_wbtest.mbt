@@ -140,6 +140,7 @@ async test "two that take the row with one number or make it" {
   meet(ask, sure(Adds(1L), 0L), made(Adds(1L)))
   meet(ask, sure(Nothing, 0L), made(Adds(1L)))
   meet(ask, sure(Nothing, 0L), made(Nothing, n=7L))
+  meet(ask, sure(Nothing, 0L), made(Nothing, pass=true))
   meet(
     "1 7 p, 2 0 p | 0",
     Sure(1L, Adds(1L), 0L),

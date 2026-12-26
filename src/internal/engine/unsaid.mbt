@@ -118,6 +118,13 @@ fn Work::sure_of(self : Work, step : @plan.StepPlan) -> Sure? {
         guard effect is Born(entity~, given) && entity == step.entity else {
           continue
         }
+        // Born in a state in which the key does not hold, it is not the one that is looked for.
+        if plan.while_ is Some((state, all)) &&
+          given.iter().find_first(c => c.column == state)
+          is Some({ value: Lit(Choice(s) | Text(s)), .. }) &&
+          !all.contains(s) {
+          continue
+        }
         let same_key = plan.columns
           .iter()
           .all(c => {
