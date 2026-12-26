@@ -25,11 +25,11 @@ struct Ring {
 }
 
 ///|
+type Ringing = @m.Interaction[Ring, Unit, @m.System]
+
+///|
 /// Everybody can declare one by this name: `times` and `own` are what it says of itself.
-fn ringing(
-  times : String,
-  own : (Ring) -> Array[@m.Step[Ring]],
-) -> @m.Interaction[Ring, Unit, @m.System] {
+fn ringing(times : String, own : (Ring) -> Array[@m.Step[Ring]]) -> Ringing {
   @m.interaction(
     "Ring",
     who=@m.system,
@@ -73,7 +73,7 @@ async fn ring_opened(
   own : (Ring) -> Array[@m.Step[Ring]],
   bound : (Ring) -> Array[@m.Step[Ring]],
   f : async (
-    async (@m.Interaction[Ring, Unit, @m.System], Int64) -> (String, String),
+    async (Ringing, Int64) -> (String, String),
     async () -> (Int64, Int64),
   ) -> Unit,
 ) -> Unit {
@@ -115,67 +115,88 @@ async test "an interaction is known by all that it says itself, whatever rules i
   let unknown = "broken: Ring is not among the interactions the application was opened with"
   let none = (_ : Ring) => []
   // What it says itself, what it is given, what the bell says when it was rung with 3; and those that say
-  // something else: a rule less, one more, another one, them in another order.
+  // something else.
   let ways : Array[
     (
       (Ring) -> Array[@m.Step[Ring]],
       (Ring) -> Array[@m.Step[Ring]],
       (Int64, Int64),
-      Array[(Ring) -> Array[@m.Step[Ring]]],
+      Array[(String, (Ring) -> Array[@m.Step[Ring]])],
     ),
   ] = [
     (
       none,
       i => [rings(i)],
       (3L, 0L),
-      [i => [rings(i)], i => [silences(i)], i => [rings(i), rings(i)]],
+      [
+        ("says none, is given one: says that one", i => [rings(i)]),
+        ("says none, is given one: says another", i => [silences(i)]),
+        ("says none, is given one: says two", i => [rings(i), rings(i)]),
+      ],
     ),
     (
       i => [rings(i)],
       none,
       (3L, 0L),
-      [none, i => [silences(i)], i => [rings(i), notes(i)]],
+      [
+        ("says one: says none", none),
+        ("says one: says another", i => [silences(i)]),
+        ("says one: says one more", i => [rings(i), notes(i)]),
+      ],
     ),
     (
       i => [rings(i)],
       i => [notes(i)],
       (3L, 3L),
-      [none, i => [notes(i)], i => [rings(i), notes(i)]],
+      [
+        ("says one, is given one: says none", none),
+        ("says one, is given one: says the other", i => [notes(i)]),
+        ("says one, is given one: says both", i => [rings(i), notes(i)]),
+      ],
     ),
     (
       i => [rings(i), notes(i)],
       none,
       (3L, 3L),
       [
-        none,
-        i => [rings(i)],
-        i => [notes(i)],
-        i => [notes(i), rings(i)],
-        i => [rings(i), silences(i)],
+        ("says two: says none", none),
+        ("says two: says the first", i => [rings(i)]),
+        ("says two: says the second", i => [notes(i)]),
+        ("says two: says them the other way round", i => [notes(i), rings(i)]),
+        ("says two: says another second", i => [rings(i), silences(i)]),
       ],
     ),
   ]
-  let on = async fn(store : @app.Store, n : Int32) {
+  // All of them are tried, so that one run shows each that is taken for what it is not.
+  let wrong = []
+  let on = async fn(store : @app.Store, at : String, n : Int32) {
     let (own, bound, says, others) = ways[n]
     ring_opened(store, own, bound, async fn(dispatched, bell_says) {
+      let refused = async fn(what : String, other : Ringing) {
+        let (alone, in_one) = dispatched(other, 6L)
+        if (alone, in_one) != (unknown, unknown) || bell_says() != says {
+          let (rung, noted) = bell_says()
+          wrong.push(
+            "\{at}, \{what}: \{alone}; in a transaction: \{in_one}; the bell: \{rung}, \{noted}",
+          )
+          // As it was, for the next one.
+          ignore(dispatched(ringing("times", own), 3L))
+        }
+      }
       // Declared once more to the letter it is the same.
       assert_eq(dispatched(ringing("times", own), 3L), ("done", "done"))
       assert_eq(bell_says(), says)
-      for i, other in others {
-        let said = dispatched(ringing("times", other), 6L)
-        assert_eq((n, i, said), (n, i, (unknown, unknown)))
-        assert_eq(bell_says(), says)
+      for other in others {
+        refused(other.0, ringing("times", other.1))
       }
-      assert_eq(dispatched(ringing("often", own), 6L), (unknown, unknown))
-      assert_eq(bell_says(), says)
+      refused("another payload", ringing("often", own))
     })
   }
   for n in 0..<ways.length() {
-    on(@app.sqlite(":memory:"), n) catch {
-      error => fail("on SQLite: \{told_of(error)}")
-    }
-    @bench.on_postgres("bells_\{n}", async fn(url) { on(@app.postgres(url), n) }) catch {
-      error => fail("on PostgreSQL: \{told_of(error)}")
-    }
+    on(@app.sqlite(":memory:"), "SQLite", n)
+    @bench.on_postgres("bells_\{n}", async fn(url) {
+      on(@app.postgres(url), "PostgreSQL", n)
+    })
   }
+  assert_eq(wrong, [])
 }
