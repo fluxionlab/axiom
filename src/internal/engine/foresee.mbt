@@ -328,6 +328,8 @@ fn asks_turned(
 ) -> Bool {
   guard !turning.is_empty() else { return false }
   let mut out = false
+  // Asked by itself, and not by an `if` within the condition below: written that way, the compiler of
+  // November 2026 stops with a failed assertion when it links for js.
   let is_it = (row : @plan.Row) => {
     match row {
       Event | Was => of_event

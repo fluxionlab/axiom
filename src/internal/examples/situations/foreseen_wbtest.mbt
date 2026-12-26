@@ -1049,3 +1049,70 @@ async test "what is caused by a row that is only to be made is told as well" {
     },
   )
 }
+
+///|
+/// Of every stool of the hall it is asked whether it has been made in this dispatch, and those that
+/// have get a mark.
+fn[V] marks_new(
+  of_ : (@m.Event[Stool, V]) -> @m.Expr[Stool, V, @m.Id[Hall]],
+  rows : @m.Rows,
+) -> @m.Step[V] {
+  let f = stool.f
+  @m.each(
+    stool,
+    within=f.hall,
+    of=of_,
+    where_=(_, _) => @m.lit(true),
+    order_by=[f.k.rising()],
+    rows~,
+    (x, _) => {
+      @m.when(x.newborn(), @m.apply(x.set(f.m, @m.lit(7L)))).otherwise(
+        @m.skip(why="it was there before"),
+      )
+    },
+  )
+}
+
+///|
+/// It does not matter which rule has made it, nor in which layer: whoever sees it sees that it is new.
+/// Whoever does not see it does not take another for it either.
+async test "a row is new to all that see it, and to nobody who does not" {
+  let f = stool.f
+  let two = [(1L, 1L, 0L, P), (2L, 5L, 0L, P)]
+  let made = (i : Ask_) => {
+    @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
+      @m.always(
+        @m.apply(
+          @m.born(stool, _ => {
+            [
+              f.hall.from(x.id()),
+              f.k.from(@m.lit(9L)),
+              f.n.from(@m.lit(4L)),
+              f.m.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
+        ),
+      )
+    })
+  }
+  let there = "1 1 0 p, 2 5 0 p, 9 4 0 p | 0 0"
+  let marked = "1 1 0 p, 2 5 0 p, 9 4 7 p | 0 0"
+  asked("asked in the next layer", marked, two, i => [made(i)], wires=w => {
+    w.on(stool.born(), [marks_new(e => e[f.hall], WithNew)])
+  })
+  for one in [(0, 1, marked), (1, 0, there)] {
+    asked("asked in the same layer, and it is said who is first", one.2, two, i => {
+      [
+        at_place(made(i), Some(one.0), hall),
+        at_place(marks_new(e => e[i.hall], WithNew), Some(one.1), stool),
+      ]
+    })
+  }
+  asked("nothing is said of the two", "needs an order", two, i => {
+    [made(i), marks_new(e => e[i.hall], WithNew)]
+  })
+  asked("nothing is said, and only the old ones are asked", there, two, i => {
+    [made(i), marks_new(e => e[i.hall], OnlyOld)]
+  })
+}
