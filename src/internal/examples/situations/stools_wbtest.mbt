@@ -513,13 +513,14 @@ fn V::sure(self : V, r : Row_, on_n : Bool) -> Bool {
 }
 
 ///|
-/// The same of whether the condition holds. The state may be gone by as well.
+/// The same of whether the condition holds. The state may be gone by as well, and so may the number that whoever
+/// has caused it has: it stands in a column that never changes.
 fn C::sure(self : C, r : Row_) -> Bool {
   match self {
     All | IsP => true
-    NLess(_) => r.sure_n
+    NLess(_) | NBy => r.sure_n
     MLess(_) => r.sure_m
-    KMost | NBy | Sum(_) | Held(_) | Counts(_) => false
+    KMost | Sum(_) | Held(_) | Counts(_) => false
   }
 }
 
@@ -554,12 +555,13 @@ fn World::comes_to(self : World, how : How) -> Array[Row_] {
 
 ///|
 /// Whether it may be that this arm is done to one of them, the first arm or the other: it is not where what is
-/// written in the rules says that the condition holds, or that it does not, for each of them.
-fn World::may_do(self : World, one : R, first : Bool) -> Bool {
+/// written in the rules says that the condition holds, or that it does not, for each of them. `by`: the number that
+/// the one that causes it has.
+fn World::may_do(self : World, one : R, first : Bool, by : Int64) -> Bool {
   one.how is (Most_(_) | New_(_)) ||
   self
   .comes_to(one.how)
-  .any(r => !one.cond.sure(r) || self.is_(one.cond, r, 0L) == first)
+  .any(r => !one.cond.sure(r) || self.is_(one.cond, r, by) == first)
 }
 
 ///|
@@ -823,7 +825,9 @@ fn all_orders(
       let one = turns[i].0
       let reads = []
       let there = Some(after(line)) catch { No_ => None }
-      let some = (first : Bool) => there.map_or(true, w => w.may_do(one, first))
+      let some = (first : Bool) => {
+        there.map_or(true, w => w.may_do(one, first, by[turns[i].1]))
+      }
       // One that is removed is not written.
       let values = (a : Act) => if a.move_ == 3 { [] } else { [a.n, a.m] }
       let all = if some(true) { values(one.yes) } else { [] }

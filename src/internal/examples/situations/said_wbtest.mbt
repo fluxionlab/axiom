@@ -457,6 +457,12 @@ async test "whether one ever reads the total is told by what is written, and not
           "1 1 0 p, 7 1 0 p | 0",
         ),
         (
+          "it makes the stool itself, and asks for the number that never changes of what has caused it",
+          [{ ..reads_unless_small(OrMake(7L), None), cond: NBy, }],
+          [one],
+          "1 1 0 p, 7 1 0 p | 0",
+        ),
+        (
           "the stool has been there, with a small number",
           [reads_unless_small(OrMake(7L), None)],
           [one, (7L, 0L, 0L, "p")],
@@ -501,6 +507,61 @@ async test "whether one ever reads the total is told by what is written, and not
     }
     on_both(name, expect, store => {
       engine_does(store, ones, false, [1L], stools, 0L, false).0
+    })
+  }
+}
+
+///|
+/// Two add to the total of a cabin, and one of them reads it for the second basket, but not where the condition
+/// holds. The number of a basket never changes: where that tells that the condition holds, the total is never read
+/// and no order is asked for. Where it goes by what may change, an order is asked for though it holds this time.
+/// The same is worked out by hand.
+async test "whether one ever reads the total is told by a number that never changes" {
+  let baskets : Array[(Int64, Int64?, Int64?)] = [
+    (1L, None, None),
+    (2L, None, None),
+  ]
+  let gives_two : OnBaskets = {
+    about: Named(0),
+    asks: Any,
+    yes: { holds: Gets(2L), makes: Nothing_, },
+    second: None,
+    other: None,
+    place: Some(0),
+  }
+  let asked = "needs an order"
+  for
+    c in (
+      [
+        (
+          "its number is less than three",
+          KLess(3L),
+          "1 2 - -, 2 3 - - | 5 2 | ",
+        ),
+        ("its number is not less than two", KLess(2L), asked),
+        ("what may change is less than three", FewIn(3L), asked),
+      ] : Array[(String, Asks, String)]) {
+    let (name, asks, expect) = c
+    let reads_unless : OnBaskets = {
+      about: Named(1),
+      asks,
+      yes: { holds: Gets(3L), makes: Nothing_, },
+      second: None,
+      other: Some({ holds: GetsSum, makes: Nothing_, }),
+      place: None,
+    }
+    let ones = [reads_unless, gives_two]
+    let by_hand = match
+      (baskets_together(ones, baskets).1, baskets_every_way(ones, baskets)) {
+      ([], [end]) => end
+      ([], all) => "several ends: \{all.join("; ")}"
+      (_, _) => asked
+    }
+    guard by_hand == expect else {
+      fail("\{name}: by hand it is \{by_hand}, and not \{expect}")
+    }
+    on_both(name, expect, store => {
+      baskets_by_engine(store, ones, baskets, true).0
     })
   }
 }

@@ -518,17 +518,40 @@ fn baskets_together(
       Err(_) => None
     }
   }
-  let reads = (r : OnBaskets) => {
+  // What is asked and what may be done for the baskets there are when these have been done. The number of a basket
+  // never changes, so an arm that this alone rules out for each of them is never done.
+  let reads = (r : OnBaskets, line : Array[Int32]) => {
+    let asks = []
+    let does = []
+    let sure = (a : Asks, k : Int64) => {
+      match a {
+        Any => Some(true)
+        KLess(v) => Some(k < v)
+        FewIn(_) | NamedHolds(_, _) | SumLess(_) | ManyLess(_) => None
+      }
+    }
+    let rows = match baskets_after(line.map(i => rules[i]), baskets) {
+      Ok((rows, _)) => rows
+      Err(_) => []
+    }
+    for x in rows {
+      if r.about is Named(n) && x.k != n.to_int64() + 1L {
+        continue
+      }
+      let mut open = true
+      for arm in [Some((r.asks, r.yes)), r.second] {
+        guard open && arm is Some((a, d)) else { continue }
+        asks.push(a)
+        if sure(a, x.k) != Some(false) {
+          does.push(d)
+        }
+        open = sure(a, x.k) != Some(true)
+      }
+      if open && r.other is Some(d) {
+        does.push(d)
+      }
+    }
     let out = []
-    let asks = [r.asks]
-    let does = [r.yes]
-    if r.second is Some((a, d)) {
-      asks.push(a)
-      does.push(d)
-    }
-    if r.other is Some(d) {
-      does.push(d)
-    }
     if asks.any(a => a is SumLess(_)) || does.any(d => d.holds is GetsSum) {
       out.push("sum")
     }
@@ -540,7 +563,7 @@ fn baskets_together(
   let asks = has_to_ask(
     rules.length(),
     before,
-    (i, _) => {
+    (i, line) => {
       rule: i,
       alike: false,
       set: if rules[i].about is InTurn(_, _, _) {
@@ -549,7 +572,7 @@ fn baskets_together(
         None
       },
       takes: None,
-      reads: reads(rules[i]),
+      reads: reads(rules[i], line),
     },
     after,
   )
