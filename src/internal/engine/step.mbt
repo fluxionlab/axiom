@@ -3,9 +3,10 @@
 /// run. It neither begins nor commits, and it does not try again. The next `step` of the same run
 /// reads what this one has landed.
 ///
-/// On PostgreSQL a decision that asks for a row not held ends there, before it has handed over anything. In
-/// `dispatch` that is `Again`. In `together` this function begins anew by itself in the same
-/// transaction, with that row known and every lock kept. On SQLite the row is held there and then.
+/// Where a decision asks for a row not held, `dispatch` on PostgreSQL ends there, before it has handed over
+/// anything: that is `Again`, and the next attempt holds the row from its beginning. In `together`, and on
+/// SQLite, the row is held there and then. Where something has changed that was read before it was held, this
+/// function begins anew by itself in the same transaction, with every lock kept.
 ///
 /// One that is asked for while another is under way waits for its turn. `Broken` when the run is
 /// spent or over, when there is no `RootPlan` for the cause, and for `Reported` in a run of

@@ -410,45 +410,62 @@ async test "sets in one another, behind doors that another row tells of" {
 }
 
 ///|
-/// Somebody walks through a street of so many houses, and is told of the keepers or finds them.
+/// Somebody walks through a street of so many houses, and is told of the keepers or finds them. `shared`: in a
+/// transaction of the application.
 async fn Yard::walks(
   self : Yard,
   by : @m.Interaction[Walks, Unit, @m.System],
   many : Int32,
   told~ : Bool,
+  shared~ : Bool,
 ) -> (Array[Sent], String) {
   let (id, _) = self.lays(many)
   let keepers = if told { self.keepers(id) } else { [] }
+  let cause : @run.Cause = Asked(
+    interaction=by.name,
+    by=self.door.system("the yard").plan(self.cap),
+    cells=by.payload(
+      [by.f.street.to(@m.Id::parse(id)), by.f.keepers.to(keepers)],
+      self.cap,
+    ),
+    seen=Map([]),
+  )
   let sent = self.watched.during(() => {
-    ignore(
-      self.does(by, self.door.system("the yard"), [
-        by.f.street.to(@m.Id::parse(id)),
-        by.f.keepers.to(keepers),
-      ]),
-    )
+    if shared {
+      @engine.together(self.engine, within=60_000L, async fn(run) {
+        ignore(@engine.step(run, cause))
+      })
+    } else {
+      ignore(@engine.dispatch(self.engine, cause))
+    }
   })
   (sent, self.keys_counted(id))
 }
 
 ///|
-fn who_was_met(told : Bool) -> String {
-  if told {
-    "told of them"
-  } else {
-    "found by it"
-  }
+fn who_was_met(told : Bool, shared : Bool) -> String {
+  "\{if told { "told of them" } else { "found by it" }}\{if shared { ", in a transaction of the application" } else { "" }}"
 }
+
+///|
+let ways_to_walk : Array[(Bool, Bool)] = [
+  (true, false),
+  (false, false),
+  (true, true),
+  (false, true),
+]
 
 ///|
 /// A decision asks for many rows, those it is told of and those it comes to know. In one question they take the
 /// same statements however many they are.
 async test "a decision asks for many rows at once" {
   on_both(under => Yard::open(under, streets, []), async fn(yard) {
-    for told in [true, false] {
+    for way in ways_to_walk {
+      let (told, shared) = way
       takes_the_same(
         yard,
-        "a decision asks for many at once, \{who_was_met(told)}",
-        many => yard.walks(walks_at_once, many, told~),
+        "a decision asks for many at once, \{who_was_met(told, shared)}",
+        many => yard.walks(walks_at_once, many, told~, shared~),
         n => ["\{n} keys"],
       )
     }
@@ -460,16 +477,19 @@ async test "a decision asks for many rows at once" {
 /// few statements, whatever was asked before it.
 async test "a decision asks for one row after the other" {
   on_both(under => Yard::open(under, streets, []), async fn(yard) {
-    for told in [true, false] {
+    for way in ways_to_walk {
+      let (told, shared) = way
       let took = []
       for many in [1, 20, 150] {
-        let (sent, says) = yard.walks(walks_each, many, told~)
+        let (sent, says) = yard.walks(walks_each, many, told~, shared~)
         assert_eq(says, "\{many} keys")
         took.push(sent.length())
       }
       let each = (took[1] - took[0]) / 19
-      assert_eq((took[1] - took[0], took[2] - took[1]), (19 * each, 130 * each))
-      assert_true(each <= 2)
+      guard (took[1] - took[0], took[2] - took[1]) == (19 * each, 130 * each) &&
+        each <= 3 else {
+        fail("\{who_was_met(told, shared)}: \{@debug.to_string(took)}")
+      }
     }
   })
 }

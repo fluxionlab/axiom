@@ -101,13 +101,15 @@ async fn Asking::stop_for(self : Asking, wanted : @hold.Wanted) -> Unit {
     dry.also(wanted)
     return
   }
-  // There the whole database is this transaction's own from its beginning: nobody can be waited for in the wrong
-  // order, and nothing has changed since it was read.
-  if self.work.tx().dialect() is Sqlite {
+  let run = self.work.run
+  // Only where it goes back to the beginning of its transaction do the locks come in their order. Where it cannot,
+  // it would ask all of it anew for each row, and take the same locks one after the other: so it goes on. On
+  // SQLite the whole database is its own from the beginning; on PostgreSQL what was read before is looked at again.
+  if !run.alone || run.held.tx().dialect() is Sqlite {
     self.work.hold(wanted)
     return
   }
-  self.work.run.memory.known.also(wanted)
+  run.memory.known.also(wanted)
   let why = "the decision of \{self.ask.name} asks for more than is held"
   raise Anew(why)
 }
