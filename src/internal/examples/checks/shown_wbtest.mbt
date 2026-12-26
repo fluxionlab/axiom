@@ -370,4 +370,188 @@ let shown : Array[Example] = [
       }),
     ),
   ),
+  no(
+    "nearest_to_hidden",
+    "the nearest first, by where each is, which is not shown",
+    nearest(shown=false),
+    [
+      "C70 near: orders its rows by Spot.at, and the policy sees_spot does not show it: he could tell it from what comes back. Show it there, or write visible_or, which says what counts where he may not see it",
+    ],
+  ),
+  yes("nearest_to_seen", "the same, and it is shown", nearest(shown=true)),
+  no(
+    "counts_instead_hidden",
+    "what counts where he may not see it is itself what he may not see",
+    looks(
+      look([sees_glow, sees_times], where_=(b, _, _) => {
+        b.visible_or(bulb.f.glow, hidden=b[bulb.f.glow]).among([Off])
+      }),
+    ),
+    [
+      "C70 look: chooses its rows by Bulb.glow, and the policy sees_times does not show it: he could tell it from what comes back. Where only such rows are for him, say it in allows(..) of the policy and not here; or show it there; or write visible_or, which says what counts where he may not see it",
+    ],
+  ),
+  no(
+    "orders_by_hidden_beside",
+    "an order that counts rows of another table by what is not shown there",
+    looks(look([sees_times], order=b => @m.sorted([dearer(b).asc()]))),
+    [asks_tax("look")],
+  ),
+  no(
+    "chosen_order_by_hidden_beside",
+    "the same, in one of the orders he can choose",
+    chosen(b => dearer(b)),
+    [asks_tax("pick")],
+  ),
+  no(
+    "asks_hidden_beside_from_within",
+    "from within the rows of a second table, by what is not shown of the first",
+    looks(
+      look([sees_times], where_=(b, _, _) => {
+        b.has_visible([shop_grant(s => [s.used.see()])], s => {
+          b.has_visible([sees_times], x => x[bulb.f.times].equals(s[shop.f.tax]))
+        })
+      }),
+    ),
+    [asks_tax("look")],
+  ),
+  no(
+    "asks_who_counts_below",
+    "whether somebody who acts for another still counts, by what is not shown of the other",
+    stalls_kept(d => [d.whose.see()]),
+    [
+      "C70 stalls: chooses its rows by Stall.whose_id.used, and the policy sees_stall does not show it: he could tell it from what comes back. Where only such rows are for him, say it in allows(..) of the policy and not here; or show it there; or write visible_or, which says what counts where he may not see it",
+    ],
+  ),
+  yes(
+    "asks_who_counts_below_seen",
+    "the same, and it is shown",
+    stalls_kept(d => [d.whose.see(), d.whose.then(shop.f.used).see()]),
+  ),
 ]
+
+///|
+fn asks_tax(query : String) -> String {
+  "C70 \{query}: asks for rows of Shop by Shop.tax, and the policy sees_shop does not show it: he could tell it from what comes back. Where only such rows are for him, say it in allows(..) of the policy and not here; or show it there"
+}
+
+///|
+/// How many shops are dear, by a policy that does not show what they cost.
+fn[H] dearer(b : @m.Line[Bulb, H]) -> @m.Expr[Bulb, H, Int64] {
+  b.count_visible([shop_grant(s => [s.used.see()])], s => {
+    s[shop.f.tax].more(@m.lit(1))
+  })
+}
+
+///|
+#derive(Eq)
+priv enum Way {
+  ByTimes
+  ByOther
+}
+
+///|
+impl @m.Choice for Way with fn text(self) {
+  match self {
+    ByTimes => "times"
+    ByOther => "other"
+  }
+}
+
+///|
+priv struct Pick {
+  way : @m.Field[Pick, Way, @m.Given]
+}
+
+///|
+/// He chooses the order himself.
+fn chosen(
+  by : (@m.Line[Bulb, Pick]) -> @m.Expr[Bulb, Pick, Int64],
+) -> Array[@m.Module] {
+  let pick : @m.Query[Pick] = @m.query(
+    "pick",
+    of=bulb,
+    under=[sees_times],
+    at_most=1,
+    q => { way: q.arg("way", @m.one_of([ByTimes, ByOther])), },
+    order=(b, q, f) => {
+      q.choose(f.way, all=[ByTimes, ByOther], way => {
+        match way {
+          ByTimes => [b[bulb.f.times].asc()]
+          ByOther => [by(b).asc()]
+        }
+      })
+    },
+  )
+  bulbs([pick.part()])
+}
+
+///|
+priv struct Spot {
+  at : @m.Field[Spot, @m.Vector, @m.Fixed]
+  n : @m.Field[Spot, Int64, @m.Mutable]
+}
+
+///|
+priv struct Near {
+  to : @m.Field[Near, @m.Vector, @m.Given]
+}
+
+///|
+fn nearest(shown~ : Bool) -> Array[@m.Module] {
+  let spot : @m.Entity[Spot] = @m.entity(@m.name("Spot"), c => {
+    at: c.col("at", @m.vector(2)),
+    n: c.mutable("n", @m.int),
+  })
+  let sees_spot : @m.Grant[Spot] = @m.grant(
+    "sees_spot",
+    of=spot,
+    to=@m.anyone,
+    allows=(_, _) => @m.lit(true),
+    shows=s => if shown { [s.at.see(), s.n.see()] } else { [s.n.see()] },
+  )
+  let near : @m.Query[Near] = @m.query(
+    "near",
+    of=spot,
+    under=[sees_spot],
+    at_most=1,
+    q => { to: q.arg("to", @m.vector(2)), },
+    order=(s, q, f) => @m.nearest(s[spot.f.at], to=q[f.to]),
+  )
+  bulbs([spot.part(), near.part()])
+}
+
+///|
+/// Where somebody acts for a shop.
+priv struct Stall {
+  whose : @m.Field[Stall, @m.Id[Shop], @m.Link]
+}
+
+///|
+let stall : @m.Entity[Stall] = @m.entity(@m.name("Stall"), c => {
+  whose: c.refers("whose_id", shop.name),
+})
+
+///|
+/// The stalls at which somebody still acts for a shop that is in use.
+fn stalls_kept(shows : (Stall) -> Array[@m.See[Stall]]) -> Array[@m.Module] {
+  let clerk = @m.acting("clerk", of=stall, through=stall.f.whose, as_=keeper, live=_ => {
+    []
+  })
+  let sees_stall : @m.Grant[Stall] = @m.grant(
+    "sees_stall",
+    of=stall,
+    to=@m.anyone,
+    allows=(_, _) => @m.lit(true),
+    shows~,
+  )
+  let stalls : @m.Query[Unit] = @m.query(
+    "stalls",
+    of=stall,
+    under=[sees_stall],
+    at_most=1,
+    _ => (),
+    where_=(d, _, _) => clerk.is_live(d.id()),
+  )
+  bulbs([stall.part(), stalls.part()])
+}

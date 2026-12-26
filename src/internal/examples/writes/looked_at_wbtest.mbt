@@ -508,3 +508,110 @@ async test "a dispatch tells the version of what it has made and of what was com
     ignore(shown(t, by, "e"))
   })
 }
+
+///|
+struct OneGoes {
+  kept : @m.Field[OneGoes, @m.Id[Folio], @m.Told]
+  taken : @m.Field[OneGoes, @m.Id[Folio], @m.Told]
+}
+
+///|
+/// Two he has looked at, and the second one goes.
+let one_goes : @m.Interaction[OneGoes, Unit, User] = @m.interaction(
+  "OneGoes",
+  who=me,
+  outcome=@m.done(),
+  i => {
+    let his = (item : String) => {
+      i.arg_id(
+        item,
+        folio.name,
+        @m.mine((n, me) => n[folio.f.owner].equals(me.id())),
+        seen=true,
+      )
+    }
+    { kept: his("kept_id"), taken: his("taken_id"), }
+  },
+  does=(i, _) => {
+    [
+      @m.at(folio, e => @m.by_id(e[i.taken]), (n, _) => {
+        @m.always(@m.apply(n.remove()))
+      }),
+    ]
+  },
+)
+
+///|
+async test "of one row one version can be looked at, of one item one is said, and of a row that has gone none is told" {
+  let on = async fn(store : @app.Store) {
+    let t = @trial.Trial::open(
+      [
+        @m.module_(
+          "folios",
+          [
+            user.part(),
+            folio.part(),
+            ribbon.part(),
+            retitled_unseen.part(),
+            one_goes.part(),
+          ],
+          wires=w => {
+            w.compute(folio.f.ribbons, @m.count(ribbon, by=ribbon.f.folio))
+          },
+        ),
+      ],
+      store~,
+      starts_at=start,
+    )
+    let (ann, by) = a_member(t, "Ann")
+    let (a, b) = (a_folio(t, ann, "a"), a_folio(t, ann, "b"))
+    let i = one_goes.f
+    let go = async fn(taken : @m.Id[Folio], seen : Array[@m.Looked[OneGoes]]) {
+      told_where(() => {
+        let done = t
+          .app()
+          .dispatch(one_goes, by~, [i.kept.to(a), i.taken.to(taken)], seen~)
+        assert_true(done.version(folio, a) == Some(t.version(a, 1)))
+        assert_true(done.version(folio, taken) is None)
+      })
+    }
+    let (first, second) = (t.version(a, 1), t.version(a, 2))
+    assert_eq(
+      go(a, [i.kept.looked_at(first), i.taken.looked_at(second)]),
+      "bad_value: seen.taken_id version",
+    )
+    // Either of the two may be the one that is over.
+    assert_eq(
+      go(a, [i.kept.looked_at(second), i.taken.looked_at(first)]),
+      "bad_value: seen.taken_id version",
+    )
+    let twice = try {
+      ignore(
+        t
+        .app()
+        .dispatch(one_goes, by~, [i.kept.to(a), i.taken.to(b)], seen=[
+          i.kept.looked_at(first),
+          i.kept.looked_at(first),
+          i.taken.looked_at(t.version(b, 1)),
+        ]),
+      )
+      "done"
+    } catch {
+      @m.BadValue(what) => what
+      error => told_of(error)
+    }
+    assert_eq(twice, "OneGoes: one version of kept_id")
+    assert_eq(
+      go(b, [i.kept.looked_at(first), i.taken.looked_at(t.version(b, 1))]),
+      "done",
+    )
+    assert_true(t.row(folio, b) is None)
+    t.close()
+  }
+  on(@app.sqlite(":memory:")) catch {
+    error => fail("on SQLite: \{told_of(error)}")
+  }
+  @bench.on_postgres("version_of_two", async fn(url) { on(@app.postgres(url)) }) catch {
+    error => fail("on PostgreSQL: \{told_of(error)}")
+  }
+}
