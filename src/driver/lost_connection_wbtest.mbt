@@ -179,3 +179,20 @@ async test "postgres: a connection that goes away between two statements is told
     })
   })
 }
+
+///|
+test "what the server has said of a lost connection stands, and what Node.js calls it is no SQLSTATE" {
+  let of = (code : String?) => {
+    kind(Some(lost_with_connection(QueryFailed(sqlstate=code, message="m"))))
+  }
+  for code in [None, Some("ECONNRESET"), Some("EPIPE"), Some("")] {
+    assert_eq((code, of(code)), (code, "the connection"))
+  }
+  for code in ["57P01", "08006", "XX000", "53300"] {
+    assert_eq(of(Some(code)), code)
+  }
+  guard lost_with_connection(UniqueViolation(constraint=None, message="m"))
+    is UniqueViolation(..) else {
+    fail("a key that is taken is no lost connection")
+  }
+}
