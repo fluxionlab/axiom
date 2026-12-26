@@ -6,27 +6,40 @@
 ///|
 struct Dock {
   n : @m.Field[Dock, Int64, @m.Mutable]
+  /// How many crates are done, what they weigh, and how many of them are heavy.
   done : @m.Field[Dock, Int64, @m.Derived]
+  weight : @m.Field[Dock, Int64, @m.Derived]
+  heavy : @m.Field[Dock, Int64, @m.Derived]
 }
 
 ///|
-/// `most`: how many may be done, where that is asked.
-fn dock_(most? : Int64) -> @m.Entity[Dock] {
+/// What is asked of a dock.
+type OfDock = (Dock) -> @m.Check[Dock]
+
+///|
+fn at_most(
+  total : (Dock) -> @m.Field[Dock, Int64, @m.Derived],
+  most : Int64,
+) -> OfDock {
+  d => @m.check(x => x[total(d)].at_most(@m.lit(most)), or_refuse=no)
+}
+
+///|
+fn dock_(asks : Array[OfDock]) -> @m.Entity[Dock] {
   @m.entity(
     @m.name("Dock"),
-    c => { n: c.mutable("n", @m.int), done: c.derived("done", @m.int), },
-    checks=b => {
-      match most {
-        Some(most) =>
-          [@m.check(x => x[b.done].at_most(@m.lit(most)), or_refuse=no)]
-        None => []
-      }
+    c => {
+      n: c.mutable("n", @m.int),
+      done: c.derived("done", @m.int),
+      weight: c.derived("weight", @m.int),
+      heavy: c.derived("heavy", @m.int),
     },
+    checks=d => asks.map(ask => ask(d)),
   )
 }
 
 ///|
-let dock : @m.Entity[Dock] = dock_()
+let dock : @m.Entity[Dock] = dock_([])
 
 ///|
 struct Crate {
@@ -93,17 +106,29 @@ async fn inspected(
   expect : String,
   crates : Array[St],
   stacked~ : Bool = false,
-  most? : Int64,
+  asks~ : Array[OfDock] = [],
+  weigh~ : Array[Int64] = [],
   wires : (@m.Wiring) -> Unit,
 ) -> Unit {
   let f = crate_.f
   let mod = @m.module_(
     "docks",
-    [dock_(most?).part(), crate_.part(), inspect.part()],
+    [dock_(asks).part(), crate_.part(), inspect.part()],
     wires=w => {
+      let d = dock.f
       w.compute(
-        dock.f.done,
+        d.done,
         @m.count(crate_, by=f.dock, where_=x => x[f.st].among([D])),
+      )
+      w.compute(
+        d.weight,
+        @m.sum(crate_, by=f.dock, value=f.n, where_=x => x[f.st].among([D])),
+      )
+      w.compute(
+        d.heavy,
+        @m.count(crate_, by=f.dock, where_=x => {
+          x[f.st].among([D]) & x[f.n].at_least(@m.lit(5L))
+        }),
       )
       wires(w)
     },
@@ -125,7 +150,7 @@ async fn inspected(
             },
           ),
           @trial.holds(f.k, (i + 1).to_int64()),
-          @trial.holds(f.n, 0L),
+          @trial.holds(f.n, weigh.get(i).unwrap_or(0L)),
           @trial.holds(f.st, st),
         ]),
       )
@@ -204,10 +229,10 @@ async test "one more: a crate that is gone when its turn has come does not come 
     name : String,
     expect : String,
     stacked : Bool,
-    most : Int64?,
+    asks : Array[OfDock],
     second : Bool,
   ) {
-    inspected(name, expect, [P, P, P], stacked~, most?, w => {
+    inspected(name, expect, [P, P, P], stacked~, asks~, w => {
       w.when_asked(inspect, (i, _) => {
         [
           each_crate(i, (x, _) => {
@@ -226,17 +251,17 @@ async test "one more: a crate that is gone when its turn has come does not come 
       })
     })
   }
+  goes("only the one that is gone was to come in", "2 0 p | 0", true, [], false)
+  goes("it is not gone", "stops: crate 3", false, [], false)
+  goes("the second comes in", "stops: crate 2", true, [], true)
+  goes("and is counted", "2 0 d | 0", true, [at_most(d => d.done, 1L)], true)
   goes(
-    "only the one that is gone was to come in",
-    "2 0 p | 0",
+    "and is one too many",
+    "refused: NOT_FROM_THERE",
     true,
-    None,
-    false,
+    [at_most(d => d.done, 0L)],
+    true,
   )
-  goes("it is not gone", "stops: crate 3", false, None, false)
-  goes("the second comes in", "stops: crate 2", true, None, true)
-  goes("and is counted", "2 0 d | 0", true, Some(1L), true)
-  goes("and is one too many", "refused: NOT_FROM_THERE", true, Some(0L), true)
 }
 
 ///|
@@ -304,8 +329,8 @@ async test "one more: the crate that has come in is gone when the rule it has ca
 /// A new crate is not done yet, and what it causes itself finishes it.
 async test "one more: a new crate comes in by the rule it has caused itself" {
   let f = crate_.f
-  let goes = async fn(name : String, expect : String, most : Int64?) {
-    inspected(name, expect, [P], most?, w => {
+  let goes = async fn(name : String, expect : String, asks : Array[OfDock]) {
+    inspected(name, expect, [P], asks~, w => {
       w.when_asked(inspect, (i, _) => {
         [
           @m.at(dock, e => @m.by_id(e[i.dock]), (_, e) => {
@@ -330,9 +355,11 @@ async test "one more: a new crate comes in by the rule it has caused itself" {
       ])
     })
   }
-  goes("nothing counts it", "stops: a new one", None)
-  goes("it is counted", "1 0 p, 5 0 d | 0", Some(1L))
-  goes("it is one too many", "refused: NOT_FROM_THERE", Some(0L))
+  goes("nothing counts it", "stops: a new one", [])
+  goes("it is counted", "1 0 p, 5 0 d | 0", [at_most(d => d.done, 1L)])
+  goes("it is one too many", "refused: NOT_FROM_THERE", [
+    at_most(d => d.done, 0L),
+  ])
 }
 
 ///|
@@ -345,9 +372,9 @@ async test "one more: another crate has the number of one that was there" {
     expect : String,
     makers : Int32,
     first : St,
-    most : Int64?,
+    asks : Array[OfDock],
   ) {
-    inspected(name, expect, [first], most?, w => {
+    inspected(name, expect, [first], asks~, w => {
       w.when_asked(inspect, (i, _) => {
         let makes = (place : Int32) => {
           at_place(
@@ -380,11 +407,112 @@ async test "one more: another crate has the number of one that was there" {
       })
     })
   }
-  goes("it is only removed", " | 0", 0, D, None)
-  goes("one more, and one less", "stops: a new one", 1, D, None)
-  goes("it is counted", "1 1 d | 0", 1, D, Some(1L))
+  goes("it is only removed", " | 0", 0, D, [])
+  goes("one more, and one less", "stops: a new one", 1, D, [])
+  goes("it is counted", "1 1 d | 0", 1, D, [at_most(d => d.done, 1L)])
   // Two rules find or make it: the first makes it, and the second finds that one.
-  goes("two rules, one crate", "stops: a new one", 2, D, None)
-  goes("two rules, one crate, counted", "1 2 d | 0", 2, D, Some(1L))
-  goes("the one before was not done", "stops: a new one", 2, P, None)
+  goes("two rules, one crate", "stops: a new one", 2, D, [])
+  goes("two rules, one crate, counted", "1 2 d | 0", 2, D, [
+    at_most(d => d.done, 1L),
+  ])
+  goes("the one before was not done", "stops: a new one", 2, P, [])
+}
+
+///|
+/// The first crate goes, and another comes in with the number 9 that weighs `comes`.
+async fn swapped(
+  name : String,
+  expect : String,
+  asks : Array[OfDock],
+  weighs~ : Int64,
+  comes~ : Int64,
+) -> Unit {
+  let f = crate_.f
+  inspected(name, expect, [D], asks~, weigh=[weighs], w => {
+    w.when_asked(inspect, (i, _) => {
+      [
+        at_place(
+          @m.at(crate_, e => @m.by_id(e[i.one]), (x, _) => {
+            @m.always(@m.apply(x.remove()))
+          }),
+          Some(0),
+          crate_,
+        ),
+        @m.at(dock, e => @m.by_id(e[i.dock]), (_, e) => {
+          @m.always(
+            @m.apply(
+              @m.born(crate_, _ => {
+                [
+                  f.dock.from(e[i.dock]),
+                  f.on.from(@m.none()),
+                  f.k.from(@m.lit(9L)),
+                  f.n.from(@m.lit(comes)),
+                  f.st.born(D),
+                ]
+              }),
+            ),
+          )
+        }),
+      ]
+    })
+  })
+}
+
+///|
+/// One goes and one comes, so there are as many as before. What is asked of the dock is asked all the same, and of
+/// how it is with the new one: that lets through only what holds then, and only where the new one is counted.
+async test "one more and one less: what is asked is asked of how it is then" {
+  let done = at_most(d => d.done, 1L)
+  swapped("as many", "9 7 d | 0", [done], weighs=7L, comes=7L)
+  swapped("nothing is asked", "stops: a new one", [], weighs=7L, comes=7L)
+  // As many, and the new one is too heavy.
+  let light = at_most(d => d.weight, 7L)
+  swapped(
+    "it weighs more",
+    "refused: NOT_FROM_THERE",
+    [done, light],
+    weighs=7L,
+    comes=8L,
+  )
+  swapped("it weighs less", "9 6 d | 0", [done, light], weighs=7L, comes=6L)
+  // As many heavy ones. The new one is counted among them, or there is none of them before and after.
+  let heavy = at_most(d => d.heavy, 1L)
+  swapped("both are heavy", "9 7 d | 0", [heavy], weighs=7L, comes=7L)
+  swapped("neither is heavy", "stops: a new one", [heavy], weighs=1L, comes=1L)
+}
+
+///|
+/// That a rule removes a row the decision has gone by is what the rule says, as where it writes another value over
+/// one: two have signed, so it is done, and the signatures are taken in. Nobody has to count them again. What is
+/// asked of the rows that are left is asked all the same, and of how it is when they are gone.
+async test "one less: a rule removes what the decision has gone by" {
+  let f = crate_.f
+  // The first makes up for the second.
+  let goes = async fn(
+    name : String,
+    expect : String,
+    all : Bool,
+    asks : Array[OfDock],
+  ) {
+    inspected(name, expect, [D, D, P], asks~, weigh=[-2L, 2L, 0L], w => {
+      w.when_asked(inspect, (i, _) => {
+        [
+          each_crate(i, (x, _) => {
+            let last = if all { 3L } else { 2L }
+            @m.when(x[f.k].less(@m.lit(last)), @m.apply(x.remove())).otherwise(
+              @m.skip(why="it stays"),
+            )
+          }),
+        ]
+      })
+    })
+  }
+  goes("nothing is asked", "2 2 d, 3 0 p | 0", false, [])
+  goes("both are gone", "3 0 p | 0", true, [])
+  goes("the one that is left may weigh that", "2 2 d, 3 0 p | 0", false, [
+    at_most(d => d.weight, 2L),
+  ])
+  let even = at_most(d => d.weight, 0L)
+  goes("it may not", "refused: NOT_FROM_THERE", false, [even])
+  goes("there is none left that weighs anything", "3 0 p | 0", true, [even])
 }
