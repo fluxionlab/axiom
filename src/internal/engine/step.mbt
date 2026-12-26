@@ -301,6 +301,7 @@ async fn asked(
       )
     }
   }
+  work.checks_hold(interaction, ask.items, ask.checks, cells)
   work.through(work => {
     for need in ask.needs {
       work.needs(need, start, interaction)

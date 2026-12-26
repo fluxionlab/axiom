@@ -45,7 +45,7 @@ async fn Work::payload_holds(
       }
     }
   }
-  self.checks_of_payload(name, checks, cells)
+  self.checks_of_payload(name, checks, cells, under_locks=false)
   for item in items {
     if item.ty.innermost() is Record(record) {
       for one in records_in(cells.get(item.name).unwrap_or(Null)) {
@@ -61,19 +61,61 @@ async fn Work::payload_holds(
 }
 
 ///|
+/// The checks that go by more than the payload, in its records too. They are asked under the locks and
+/// nowhere else: what they read can change until then, and whoever is not let in, whose row it is not or
+/// who asks for something that was done already has another answer.
+async fn Work::checks_hold(
+  self : Work,
+  name : String,
+  items : Array[@plan.ItemPlan],
+  checks : Array[@plan.CheckPlan],
+  cells : @plan.Cells,
+) -> Unit {
+  self.checks_of_payload(name, checks, cells, under_locks=true)
+  for item in items {
+    if item.ty.innermost() is Record(record) {
+      for one in records_in(cells.get(item.name).unwrap_or(Null)) {
+        self.checks_hold(
+          "\{name}.\{item.name}",
+          record.items,
+          record.checks,
+          one,
+        )
+      }
+    }
+  }
+}
+
+///|
+/// Those that can be told from the payload alone, or, `under_locks`, the others.
 async fn Work::checks_of_payload(
   self : Work,
   name : String,
   checks : Array[@plan.CheckPlan],
   cells : @plan.Cells,
+  under_locks~ : Bool,
 ) -> Unit {
   let given = At::Given(name, self.event, cells)
   let eyes = self.eyes(host=given, event=given)
   for check in checks {
+    guard goes_by_more(check.cond) == under_locks else { continue }
     guard self.ask(() => @eval.holds(check.cond, eyes)) else {
       raise @run.Stop::Refused(check.or_refuse, at=name, about=None)
     }
   }
+}
+
+///|
+/// Whether it reads a row, or what time it is.
+fn goes_by_more(cond : @plan.Ast) -> Bool {
+  let mut more = !@eval.needed(cond).is_empty() ||
+    !@eval.needed_mine(cond).is_empty()
+  cond.walk(x => {
+    if x is (Now | EvenLate(_) | IsLive(_, _) | HowMany(_) | Beside(_)) {
+      more = true
+    }
+  })
+  more
 }
 
 ///|
