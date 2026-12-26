@@ -645,6 +645,56 @@ let seats : @m.Interaction[Seats, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+struct Wish {
+  card : @m.Field[Wish, @m.Id[Card], @m.Found]
+}
+
+///|
+/// One line of a list: the row has to be there, and something is asked of the one it points at.
+let wish : @m.Record[Wish] = @m.record(
+  @m.system,
+  i => {
+    card: i.arg_row(
+      "card_id",
+      card.name,
+      missing=over,
+      on_its_own="nobody asks for the tag of a card here",
+    ),
+  },
+  checks=i => {
+    [
+      @m.check(
+        x => x[i.card.then(card.f.tag).then(tag.f.weight)].at_least(@m.lit(0L)),
+        or_refuse=over,
+      ),
+    ]
+  },
+)
+
+///|
+struct Wishes {
+  lines : @m.Field[Wishes, Array[@m.Args[Wish]], @m.Told]
+  rows : @m.Appends[Wishes, Seat]
+}
+
+///|
+/// The same, each card in a line of its own that is checked.
+let wishes : @m.Interaction[Wishes, Unit, @m.System] = @m.interaction(
+  "Wishes",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { lines: i.arg("lines", @m.list(wish.ty)), rows: i.appends(seat), },
+  decide=(_, args, i) => {
+    args[i.lines].map(line => {
+      seat_pen.row(i.rows, [
+        seat.f.card.to(line[wish.f.card]),
+        seat.f.state.born(Open),
+      ])
+    })
+  },
+)
+
+///|
 struct Turns {
   room : @m.Field[Turns, @m.Id[Room], @m.Told]
   way : @m.Field[Turns, Way, @m.Told]
@@ -809,6 +859,7 @@ fn ways_with(more : Array[@m.Timer]) -> @m.Module {
       stub.part(),
       seat.part(),
       seats.part(),
+      wishes.part(),
       errand.part(),
       runner.part(),
       stack.part(),
@@ -1387,6 +1438,23 @@ async fn Yard::seated(
     ask()
   }
   (self.watched.during(ask), self.room(born[0].id))
+}
+
+///|
+/// Seats are asked for in so many lines, each with a check of its own.
+async fn Yard::wished(self : Yard, many : Int32) -> (Array[Sent], String) {
+  let born = self.filled(many).0
+  let lines = born
+    .iter()
+    .filter(r => r.entity == "Card")
+    .map(r => wish.of([wish.f.card.to(@m.Id::parse(r.id))]))
+    .collect()
+  let sent = self.watched.during(() => {
+    ignore(
+      self.does(wishes, self.door.system("the yard"), [wishes.f.lines.to(lines)]),
+    )
+  })
+  (sent, self.room(born[0].id))
 }
 
 ///|

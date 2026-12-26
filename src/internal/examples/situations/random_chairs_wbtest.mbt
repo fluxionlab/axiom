@@ -344,36 +344,54 @@ fn Do_::by_hand(
 }
 
 ///|
-/// One after the other, as it is said: by place, then by the place in the payload.
-fn by_hand(
+/// Whether the number in the payload has a say in it, or the place it has there.
+fn One::by_event(self : One) -> Bool {
+  match self.rule {
+    LimitBy | NewChair(_) => true
+    Limit(_) => false
+    AtKey(k, do_, _) | Make(k, do_) => k == 0L || do_ is AddBy
+    Through(if_, do_, _) => if_ is BelowBy || do_ is AddBy
+  }
+}
+
+///|
+/// The chairs by hand: the number, n and the state; and those that are made here.
+priv struct Chairs_ {
+  rows : Array[(Int64, Int64, String)]
+  made : Array[Int64]
+  /// Which turn has made the row with this number as one of its own.
+  by : Map[Int64, Int32]
+  limit : Int64
+}
+
+///|
+/// One turn after the other: which of the rules, and for which of the numbers in the payload. `None`: refused.
+fn chairs_after(
   ones : Array[One],
   by : Array[Int64],
   chairs : Array[(Int64, Int64)],
   limit : Int64,
-) -> String {
+  turns : Array[(Int32, Int32)],
+) -> Chairs_? {
   let mut limit = limit
   let rows : Array[(Int64, Int64, String)] = chairs.map(s => (s.0, s.1, "p"))
   // To make a row and to take it away again in one dispatch is not let through.
   let made : Array[Int64] = []
+  let by_whom : Map[Int64, Int32] = Map([])
   let sweep = () => {
     let bad = rows.any(row => row.2 == "gone" && made.contains(row.0))
     rows.retain(row => row.2 != "gone")
     bad
   }
-  let turns = []
-  for i, one in ones {
-    for nth, n in by {
-      turns.push((one.place.unwrap_or(0), nth, i, n))
-    }
-  }
-  turns.sort_by((a, b) => if a.0 != b.0 { a.0 - b.0 } else { a.1 - b.1 })
   for turn in turns {
-    let (_, nth, i, n) = turn
+    let (i, nth) = turn
+    let n = by[nth]
     match ones[i].rule {
       Limit(x) => limit = x
       LimitBy => limit = n
       NewChair(i) => {
         made.push(nth.to_int64() + 6L + i * 10L)
+        by_whom[nth.to_int64() + 6L + i * 10L] = turn.0 * 100 + nth
         rows.push((nth.to_int64() + 6L + i * 10L, 0L, "p"))
       }
       Through(if_, do_, which) => {
@@ -405,20 +423,20 @@ fn by_hand(
           rows[at] = do_.by_hand((k, m, st), n)
         }
         if which.must && left == before {
-          return "refused"
+          return None
         }
         if sweep() {
-          return "refused"
+          return None
         }
       }
       AtKey(k, do_, must) => {
         let k = if k == 0L { nth.to_int64() + 6L } else { k }
         match rows.search_by(row => row.0 == k) {
           Some(at) => rows[at] = do_.by_hand(rows[at], n)
-          None => if must { return "refused" }
+          None => if must { return None }
         }
         if sweep() {
-          return "refused"
+          return None
         }
       }
       Make(k, do_) => {
@@ -430,11 +448,17 @@ fn by_hand(
         let at = rows.search_by(row => row.0 == k).unwrap()
         rows[at] = do_.by_hand(rows[at], n)
         if sweep() {
-          return "refused"
+          return None
         }
       }
     }
   }
+  Some({ rows, made, by: by_whom, limit, })
+}
+
+///|
+fn Chairs_::t(self : Chairs_) -> String {
+  let { rows, limit, .. } = self
   rows.sort_by((a, b) => {
     if a.0 != b.0 {
       a.0.compare(b.0)
@@ -453,6 +477,117 @@ fn by_hand(
 }
 
 ///|
+/// Every order that is not said against, and what comes of each; and what comes of it where nobody sees
+/// what the others do of whom nothing is said (`put_together`).
+fn chairs_every_way(
+  ones : Array[One],
+  by : Array[Int64],
+  chairs : Array[(Int64, Int64)],
+  limit : Int64,
+) -> (Array[String], Array[String], Array[String]) {
+  let turns = []
+  for i in 0..<ones.length() {
+    for nth in 0..<by.length() {
+      turns.push((i, nth))
+    }
+  }
+  let before = (a : Int32, b : Int32) => {
+    ones[turns[a].0].place is Some(p) &&
+    ones[turns[b].0].place is Some(q) &&
+    (p < q || (p == q && turns[a].1 < turns[b].1))
+  }
+  let after = (line : Array[Int32]) => {
+    chairs_after(ones, by, chairs, limit, line.map(i => turns[i]))
+  }
+  let hand = every_order(turns.length(), before, line => {
+    match after(line) {
+      Some(all) => all.t()
+      None => "refused"
+    }
+  })
+  // The same done for two causes that have no say in it: that is no question of who is first, and the
+  // second finds what the first has done.
+  let in_turn = (a : Int32, b : Int32) => {
+    before(a, b) ||
+    (
+      turns[a].0 == turns[b].0 &&
+      turns[a].1 < turns[b].1 &&
+      !ones[turns[a].0].by_event()
+    )
+  }
+  let rows = (line : Array[Int32]) => {
+    after(line).map(all => {
+      let cells : Map[String, Cell_] = Map([])
+      let born : Map[String, Cell_] = Map([])
+      for r in all.rows {
+        cells["\{r.0} n"] = N(r.1)
+        cells["\{r.0} st"] = T(r.2)
+        cells["\{r.0} by"] = T("\{all.by.get(r.0).unwrap_or(-1)}")
+        if all.made.contains(r.0) {
+          born["\{r.0} n"] = N(0L)
+          born["\{r.0} st"] = T("p")
+        }
+      }
+      cells["limit"] = N(all.limit)
+      let keys : Map[String, String] = Map([])
+      for r in all.rows {
+        keys["\{r.0}"] = "\{r.0}"
+      }
+      let sum = all.rows.fold(init=0L, (s, r) => s + r.1)
+      { cells, born, keys, totals: { "sum": sum }, }
+    })
+  }
+  let asks = has_to_ask(
+    turns.length(),
+    before,
+    (i, _) => {
+      let (rule, nth) = turns[i]
+      let one = ones[rule]
+      {
+        rule,
+        alike: !one.by_event(),
+        set: if one.rule is Through(_, _, { old: false, .. }) {
+          Some("all")
+        } else {
+          None
+        },
+        takes: match one.rule {
+          Make(0L, _) => Some(("\{nth.to_int64() + 6L}", true))
+          Make(k, _) => Some(("\{k}", true))
+          _ => None
+        },
+        reads: if one.rule is Through(SumBelow(_), _, _) {
+          ["sum"]
+        } else {
+          []
+        },
+      }
+    },
+    rows,
+  )
+  let all = put_together(turns.length(), in_turn, rows)
+  let together = match all {
+    None => ["refused"]
+    Some(all) =>
+      all.map(cells => {
+        let rows = []
+        for name, cell in cells {
+          if name.strip_suffix(" st") is Some(k) &&
+            cell is T(st) &&
+            cells.get("\{k} n") is Some(N(n)) {
+            rows.push(
+              (@string.parse_int64(k) catch { _ => abort("no number") }, n, st),
+            )
+          }
+        }
+        let limit = if cells.get("limit") is Some(N(n)) { n } else { 0L }
+        Chairs_::{ rows, made: [], by: Map([]), limit, }.t()
+      })
+  }
+  (hand, together, asks)
+}
+
+///|
 async fn done_by(
   store : @app.Store,
   ones : Array[One],
@@ -460,7 +595,7 @@ async fn done_by(
   by : Array[Int64],
   chairs : Array[(Int64, Int64)],
   limit : Int64,
-) -> String {
+) -> (String, Bool) {
   let m = @m.module_(
     "chairs",
     [room.part(), nudge.part(), chair.part(), nudge_all.part()],
@@ -472,7 +607,7 @@ async fn done_by(
       w.on(nudge.born(), ones.map(one => one.step(on_set)))
     },
   )
-  let trial = @trial.Trial::open([m], store~, starts_at=start)
+  let trial = opened([m], store)
   let id = trial.seed(room, [@trial.holds(room.f.most, limit)])
   for one in chairs {
     ignore(
@@ -503,10 +638,11 @@ async fn done_by(
       "\{chairs} | \{found(trial, "SELECT \"most\" FROM \{@names.table("Room")}")}"
     },
   )
+  let old = trial.layer_notes().any(n => n.contains("goes by what was"))
   let late = held_late(trial)
   trial.close()
   let got = if got == "made and removed" { "refused" } else { got }
-  "\{got}\{late}"
+  ("\{got}\{late}", old)
 }
 
 ///|
@@ -584,13 +720,13 @@ async test "asked by the arm and asked by the set are one business" {
     })
     let limit = dice.roll(7).to_int64()
     let run = (on_set : Bool) => {
-      tries.on(async fn(store) {
-        (done_by(store, ones, on_set, by, chairs, limit), false)
-      }).0
+      tries.on(store => done_by(store, ones, on_set, by, chairs, limit))
     }
-    let (arm, set) = (run(false), run(true))
+    let arm = run(false).0
+    let got = run(true)
+    let set = got.0
     ones.rev_in_place()
-    let turned = run(true)
+    let turned = run(true).0
     ones.rev_in_place()
     let show = "\{seed} [\{ones.map(o => o.text()).join("; ")}] by \{@debug.to_string(by)} chairs \{@debug.to_string(chairs)} limit \{limit}"
     if arm != set {
@@ -601,23 +737,10 @@ async test "asked by the arm and asked by the set are one business" {
     if turned != set {
       tries.differs("\{show}\n  as listed \{set}\n  turned    \{turned}")
     }
-    if all_said {
-      let hand = by_hand(ones, by, chairs, limit)
-      if set != hand {
-        tries.differs("\{show}\n  got     \{set}\n  by hand \{hand}")
-      }
-    }
-    let end = if set.contains("BROKEN") {
-      tries.differs("\{show}\n  \{set}")
-      "broken"
-    } else if set is ("needs an order" | "refused") {
-      set
-    } else {
-      "done"
-    }
-    tries.note("\{if all_said { "all said" } else { "not all said" }}: \{end}")
+    let (hand, together, asks) = chairs_every_way(ones, by, chairs, limit)
+    ignore(tries.compare(got, hand, said=all_said, together~, asks~, show))
   }
   tries.ends([
-    "all said: done", "all said: refused", "not all said: done", "not all said: needs an order",
+    "all said: done", "all said: refused", "free: done", "free: needs an order",
   ])
 }

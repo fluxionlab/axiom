@@ -53,7 +53,7 @@ fn chosen(
       }
       order.1
     }
-    Nearest(_, ..) => raise not_yet("\{query.name}: the nearest rows")
+    Nearest(_, ..) => raise not_yet("which rows are the nearest (nearest)")
   }
 }
 

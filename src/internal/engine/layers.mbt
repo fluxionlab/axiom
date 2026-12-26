@@ -26,40 +26,6 @@ priv struct Call {
 }
 
 ///|
-/// What has gone wrong in a layer. All that is wrong is gathered before anything is told, as one thing may
-/// happen to many rows, and they stand in the order of their ids or in none: told is what is declared
-/// first, by what has caused the rule, the rule, and the arm of it.
-priv struct Wrong {
-  mut first : ((Int32, Int32, Int32, String), @run.Stop)?
-}
-
-///|
-fn Wrong::add(
-  self : Wrong,
-  event : Happened,
-  place : Int32,
-  arm : Int32,
-  error : @run.Stop,
-) -> Unit {
-  let code = match error {
-    Refused(plan, ..) => plan.code
-    // Nobody is to be told that he is refused where the application is at fault.
-    _ => ""
-  }
-  let at = (event.node, place, arm, code)
-  if !(self.first is Some((before, _)) && before <= at) {
-    self.first = Some((at, error))
-  }
-}
-
-///|
-fn Wrong::tell(self : Wrong) -> Unit raise @run.Stop {
-  if self.first is Some((_, error)) {
-    raise error
-  }
-}
-
-///|
 /// What came of it.
 priv struct Ran {
   call : Call
@@ -321,7 +287,9 @@ fn Call::same(self : Call, other : Call) -> Bool {
 }
 
 ///|
-/// Less than nought where the first goes first; None where nothing says so.
+/// Less than nought where the first goes first; None where nothing says so. Where a turn is given to both and it
+/// is the same, the rows that have caused them tell it by their ids: whether two causes happen to have the same
+/// number has no say in whether an order is asked for. Two rules with one place and one cause have none.
 fn Call::first(self : Call, other : Call) -> Int32? {
   let by_rank = self.same(other) &&
     self.rank is Some(_) &&
@@ -334,6 +302,18 @@ fn Call::first(self : Call, other : Call) -> Int32? {
         // Within one place all go by the same.
         return if x.1 != y.1 { None } else if x.1 { Some(c) } else { Some(-c) }
       }
+    }
+    // Then they do not go by the same, whichever of the two is asked.
+    guard a.length() == b.length() else { return None }
+    if (self.event.row, other.event.row) is (Some(x), Some(y)) && x != y {
+      let c = if x.entity == y.entity {
+        @eval.compare(Text(x.id), Text(y.id)) catch {
+          _ => return None
+        }
+      } else {
+        x.entity.compare(y.entity)
+      }
+      return Some(c)
     }
   } else if !by_rank {
     return None
@@ -378,7 +358,13 @@ async fn Work::take_over(
         self.write(key, row, now, [])
         touched.push(key)
       }
-      In(key, cells, made, _) => {
+      In(key, cells, made, doing) => {
+        // Two rows with one id would be one row, and nobody would be told that the other is lost.
+        guard !self.made.contains(key) else {
+          raise @run.Stop::Broken(
+            "\{doing.rule}: the \{key.entity} it makes has the id of another that is made in this layer",
+          )
+        }
         self.made[key] = { ..made, at: ledger.tick(), }
         self.store.now[key] = Some({
           key,
@@ -586,7 +572,12 @@ async fn Work::line_up_set(
     self.ask(() => @eval.value(each.of, none)) is Text(of) else {
     raise match each.missing {
       Some(missing) => @run.Stop::Refused(missing, at=step.name, about=None)
-      None => not_there(step.name, each.anchor)
+      None =>
+        self.not_there(
+          step.name,
+          each.anchor,
+          self.ask(() => @eval.value(each.of, none)),
+        )
     }
   }
   let ids = self
@@ -671,6 +662,8 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
       }
     }
     let mut taken = 0
+    // Where the rows have no order, each is asked, and it is told what is written first in the rule.
+    let mut no : No? = None
     for n, id in ids {
       if each.take is Some(most) && taken >= most {
         break
@@ -697,7 +690,11 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
       }
       out.parts.push(one)
       taken += 1
-      if one.err is Some(_) {
+      if one.err is Some(error) {
+        if !one_by_one && error is Refused(plan, at~, about~) {
+          no = Some(No::first(no, self.no(step, plan, at, about)))
+          continue
+        }
         out.err = one.err
         return out
       }
@@ -706,7 +703,9 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
         self.take_over(one, [])
       }
     }
-    if taken == 0 && each.if_none is Some(plan) {
+    if no is Some(no) {
+      out.err = Some(no.stop())
+    } else if taken == 0 && each.if_none is Some(plan) {
       out.err = Some(@run.Stop::Refused(plan, at=step.name, about=None))
     }
   } catch {

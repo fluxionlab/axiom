@@ -374,7 +374,10 @@ async fn Work::take_now(self : Work) -> Unit {
     }
   }
   let env = self.run.engine.env
-  let now = (env.clock)()
+  // It is done after it was received, whatever the clock says here: of two things received at once, or by
+  // clocks that differ, the later one is put down with a later moment than it was.
+  let clock = (env.clock)()
+  let now = if clock < self.received { self.received } else { clock }
   self.now = Some(now)
   self.now_with = held
   if self.dry is None {
@@ -405,6 +408,18 @@ fn Run::id_for(self : Run, birth : String) -> String {
   let id = self.new_id()
   self.births[birth] = id
   id
+}
+
+///|
+/// The id for the row that is born of this. Where the same comes about more than once, one after the
+/// other, each has its own.
+fn Work::id_for(self : Work, entity : String, birth : String) -> String {
+  for n = 0; ; n = n + 1 {
+    let id = self.run.id_for("\{birth} \{n}")
+    if !self.made.contains({ entity, id, }) {
+      break id
+    }
+  }
 }
 
 ///|

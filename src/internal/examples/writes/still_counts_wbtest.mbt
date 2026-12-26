@@ -303,3 +303,110 @@ async test "whether somebody counts is the same, whoever asks: he himself, a rul
     fail(wrong.join("\n"))
   }
 }
+
+///|
+/// A place somebody looks after, open or shut.
+struct Gatehouse {
+  by : @m.Field[Gatehouse, @m.Id[Sentry], @m.Link]
+  open : @m.Field[Gatehouse, Bool, @m.Mutable]
+}
+
+///|
+let gatehouse : @m.Entity[Gatehouse] = @m.entity(@m.name("Gatehouse"), c => {
+  by: c.refers("by_id", sentry_row.name),
+  open: c.mutable("open", @m.bool),
+})
+
+///|
+struct Duty {
+  by : @m.Field[Duty, @m.Id[Gatehouse], @m.Link]
+  on : @m.Field[Duty, Bool, @m.Mutable]
+}
+
+///|
+let duty_row : @m.Entity[Duty] = @m.entity(@m.name("Duty"), c => {
+  by: c.refers("by_id", gatehouse.name),
+  on: c.mutable("on", @m.bool),
+})
+
+///|
+struct GiveUp {
+  duty : @m.Field[GiveUp, @m.Id[Duty], @m.Found]
+}
+
+///|
+/// The payload names a duty, which is his as long as whoever acts through it counts: `below` is who that is,
+/// one layer down.
+async fn giving_up(below : @m.Who[Gatehouse]) -> String {
+  let duty = @m.acting("duty", of=duty_row, through=duty_row.f.by, as_=below, live=me => {
+    [(me[duty_row.f.on], off)]
+  })
+  let gives_up : @m.Interaction[GiveUp, Unit, Sentry] = @m.interaction(
+    "GiveUp",
+    who=sentry,
+    outcome=@m.done(),
+    i => {
+      duty: i.arg_row(
+        "duty",
+        duty_row.name,
+        whose=@m.mine((d, him) => {
+          duty.is_live(d.id()) &
+          d[duty_row.f.by.then(gatehouse.f.by)].equals(him.id())
+        }),
+      ),
+    },
+    does=(i, _) => {
+      [
+        @m.at(duty_row, e => @m.by_id(e[i.duty]), (d, _) => {
+          @m.always(@m.apply(d.set(duty_row.f.on, @m.lit(false))))
+        }),
+      ]
+    },
+  )
+  let t = @trial.Trial::open(
+    [
+      @m.module_("m", [
+        sentry_row.part(),
+        gatehouse.part(),
+        duty_row.part(),
+        gives_up.part(),
+      ]),
+    ],
+    store=@app.sqlite(":memory:"),
+    starts_at=start,
+  )
+  let him = t.seed(sentry_row, [
+    @trial.holds(sentry_row.f.open, true),
+    @trial.holds(sentry_row.f.strong, true),
+  ])
+  let place = t.seed(gatehouse, [
+    @trial.holds(gatehouse.f.by, him),
+    @trial.holds(gatehouse.f.open, true),
+  ])
+  let id = t.seed(duty_row, [
+    @trial.holds(duty_row.f.by, place),
+    @trial.holds(duty_row.f.on, true),
+  ])
+  let by = t.door().signed_in(sentry, him, until=start.plus(@m.days(1)))
+  let said = code(() => {
+    ignore(t.app().dispatch(gives_up, by~, [gives_up.f.duty.to(id)]))
+  })
+  t.close()
+  said
+}
+
+///|
+/// The row that somebody else's counting hangs on is not among those that are held, so it is not asked for,
+/// however far below it is said.
+async test "whose a row is cannot go by somebody who counts only while another does" {
+  let open_ = (me : @m.Me[@m.Plain, Gatehouse]) => (me[gatehouse.f.open], shut_)
+  let alone = @m.callers("gatehouse", of=gatehouse, live=me => [open_(me)])
+  let leaning = @m.callers("gatehouse", of=gatehouse, live=me => {
+    [open_(me), (sentry.is_live(me[gatehouse.f.by]), weak)]
+  })
+  assert_eq(giving_up(alone), "done")
+  let told = giving_up(leaning) catch { error => told_of(error) }
+  assert_eq(
+    told, "open GiveUp.duty: whether gatehouse counts, who does so only as long as somebody else does, in whose a row is, cannot be asked of the database yet",
+  )
+}

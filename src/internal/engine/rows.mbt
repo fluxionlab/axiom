@@ -79,18 +79,33 @@ async fn Work::row_of(
   let at = (column : @plan.ColumnPlan) => {
     "\{doing.rule}: \{entity.name}.\{column.name}"
   }
-  for column, _ in given {
-    guard entity.column(column) is Some(_) else {
+  let seeded = self.root.root is Seed
+  for name, _ in given {
+    guard entity.column(name) is Some(column) else {
       raise @run.Stop::Broken(
-        "\{doing.rule}: \{entity.name} has no column \{column}",
+        "\{doing.rule}: \{entity.name} has no column \{name}",
+      )
+    }
+    // Whoever gives one would take it for written.
+    if !seeded &&
+      (
+        column.how is (Caller(_) | Derived | Sequence | Tail(_, _)) ||
+        sequences.iter().any(s => s.0 == name)
+      ) {
+      raise @run.Stop::Broken(
+        "\{at(column)} is given, and only the framework writes it: leave it out",
       )
     }
   }
   for column in entity.columns {
     if sequences.iter().any(s => s.0 == column.name) {
+      // The count goes on after the number a test gives: see `count_on`.
+      if seeded && given.get(column.name) is Some(value) {
+        cells[column.name] = value
+      }
       continue
     }
-    if self.root.root is Seed &&
+    if seeded &&
       !(column.how is (Derived | Tail(_, _))) &&
       given.get(column.name) is Some(value) {
       cells[column.name] = value
@@ -134,6 +149,9 @@ async fn Work::row_of(
   }
   for sequence in sequences {
     let (column, group) = sequence
+    if cells.contains(column) {
+      continue
+    }
     let of : @plan.Cells = Map([])
     for name in group {
       of[name] = cells.get(name).unwrap_or(Null)
@@ -169,6 +187,7 @@ async fn Work::insert(
   given : @plan.Cells,
   doing : Doing,
   id? : String,
+  by? : String,
   by_kernel~ : Array[String] = [],
 ) -> @plan.RowKey {
   let entity = self.entity(name)
@@ -178,7 +197,7 @@ async fn Work::insert(
     entity: name,
     id: match id {
       Some(id) => id
-      None => self.run.id_for(self.birth())
+      None => self.id_for(name, self.birth(doing, by))
     },
   }
   let before = doing.origin()
@@ -225,21 +244,29 @@ async fn Work::insert(
 }
 
 ///|
-/// Which birth this is, told by what has caused it and not by how many there were before: whichever is
+/// Which birth this is, told by what has brought it about and not by how many there were before: whichever is
 /// done first, the same one is given the same id. What nobody has written an order for goes by the ids.
-fn Work::birth(self : Work) -> String {
+/// `by`: what it comes along with, where another rule may bring that about as well, and only the first does.
+/// Then it is not told by the rule.
+fn Work::birth(self : Work, doing : Doing, by : String?) -> String {
   guard self.call is Some(call) else { return "\{self.made.length()}" }
+  if by is Some(by) {
+    return "\{self.layer} \{by} \{doing.effect}"
+  }
   let cause = match (call.event.kind, call.event.row) {
     (Enters(column, state), Some(row)) =>
       "\{row.entity} \{row.id} \{column} \{state}"
     (_, Some(row)) => "\{row.entity} \{row.id}"
     (_, None) => ""
   }
-  let before = match self.ops {
-    Some(ops) => ops.iter().filter(o => o is In(_, _, _, _)).count()
-    None => 0
+  let branch = match doing.branch {
+    Arm(i) => "\{i}"
+    Missing => "missing"
+    Nobody => "nobody"
+    Newborn => "new"
+    Decided => ""
   }
-  "\{self.layer} \{call.step.name} \{before} \{call.row.unwrap_or("")} \{cause}"
+  "\{self.layer} \{call.step.name} \{branch} \{doing.effect} \{call.row.unwrap_or("")} \{cause}"
 }
 
 ///|

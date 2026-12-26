@@ -1,0 +1,179 @@
+// Two rules that look for the desk that holds a number, and make one where there is none. The key holds only
+// while a desk is free or held; one that is done with has the number still, and not the key. The one that makes
+// the desk does nothing more to it, and the other finds that desk.
+
+///|
+/// What is done to the desk that is found.
+priv enum WhenFound {
+  Nothing
+  Adds(Int64)
+  Ends
+}
+
+///|
+/// The desk number 1, or a new one with it, which has `n` and is `born` in a state.
+fn number_one(
+  d : @m.Entity[Desk],
+  found : WhenFound,
+  place : Int32?,
+  born~ : St = P,
+  n~ : Int64 = 0L,
+) -> @m.Step[Sit] {
+  let f = d.f
+  at_place(
+    @m.at(
+      d,
+      _ => {
+        @m.by_key_while(
+          [f.k.matches(@m.lit(1L))],
+          f.st.in_([P, H]),
+          missing=@m.apply(
+            @m.born(d, _ => {
+              [f.k.from(@m.lit(1L)), f.n.from(@m.lit(n)), f.st.born(born)]
+            }),
+          ),
+        )
+      },
+      (x, _) => {
+        @m.always(
+          match found {
+            Nothing => @m.skip(why="there is one")
+            Adds(more) => @m.apply(x.set(f.n, x[f.n] + @m.lit(more)))
+            Ends => @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no))
+          },
+        )
+      },
+    ),
+    place,
+    d,
+  )
+}
+
+///|
+/// Listed either way, on both databases. `there`: the desk number 1 that is there before, if any.
+async fn looks_or_makes(
+  name : String,
+  expect : String,
+  there : (Int64, St)?,
+  rules : (@m.Entity[Desk], Sit) -> Array[@m.Step[Sit]],
+) -> Unit {
+  for round in [false, true] {
+    let desk = desks_with(true)
+    let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
+      w.when_asked(sit, (i, _) => {
+        let rules = rules(desk, i)
+        if round {
+          rules.rev_in_place()
+        }
+        rules
+      })
+    })
+    let name = if round { "\{name}, listed the other way" } else { name }
+    came(name, expect, m, [("Desk", "\"k\", \"n\", \"st\"")], async fn(t) {
+      // The payload has to name one.
+      let other = t.seed(desk, [
+        @trial.holds(desk.f.k, 9L),
+        @trial.holds(desk.f.n, 9L),
+        @trial.holds(desk.f.st, P),
+      ])
+      let id = match there {
+        Some((n, st)) =>
+          t.seed(desk, [
+            @trial.holds(desk.f.k, 1L),
+            @trial.holds(desk.f.n, n),
+            @trial.holds(desk.f.st, st),
+          ])
+        None => other
+      }
+      ignore(
+        t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
+      )
+    })
+  }
+}
+
+///|
+fn both_look(
+  a : (WhenFound, Int32?),
+  b : (WhenFound, Int32?),
+) -> (@m.Entity[Desk], Sit) -> Array[@m.Step[Sit]] {
+  (d, _) => [number_one(d, a.0, a.1), number_one(d, b.0, b.1)]
+}
+
+///|
+async test "two that do the same to the desk they find: nobody has to say who is first" {
+  let alike = both_look((Adds(1L), None), (Adds(1L), None))
+  looks_or_makes("none there", "1 1 p, 9 9 p", None, alike)
+  looks_or_makes("one there", "1 7 h, 9 9 p", Some((5L, H)), alike)
+  looks_or_makes(
+    "one there that is done with",
+    "1 1 p, 1 5 d, 9 9 p",
+    Some((5L, D)),
+    alike,
+  )
+  looks_or_makes(
+    "nothing where it is found",
+    "1 0 p, 9 9 p",
+    None,
+    both_look((Nothing, None), (Nothing, None)),
+  )
+}
+
+///|
+async test "two that do not do the same to the desk they find: it has to be said who is first" {
+  // Whoever is second does its own, and the first none: so the two orders end otherwise.
+  let more = both_look((Adds(1L), None), (Adds(2L), None))
+  looks_or_makes("none there", "needs an order", None, more)
+  looks_or_makes(
+    "one there that is done with",
+    "needs an order",
+    Some((5L, D)),
+    more,
+  )
+  // It is there for both, and both only add to it.
+  looks_or_makes("one there", "1 8 p, 9 9 p", Some((5L, P)), more)
+  looks_or_makes(
+    "one of them does nothing",
+    "needs an order",
+    None,
+    both_look((Adds(1L), None), (Nothing, None)),
+  )
+  let ends = both_look((Ends, None), (Adds(1L), None))
+  looks_or_makes("one of them ends it", "needs an order", None, ends)
+  looks_or_makes(
+    "one of them ends it, one there",
+    "needs an order",
+    Some((5L, P)),
+    ends,
+  )
+}
+
+///|
+async test "it is said who is first" {
+  let more = both_look((Adds(1L), Some(0)), (Adds(2L), Some(1)))
+  looks_or_makes("none there", "1 2 p, 9 9 p", None, more)
+  looks_or_makes("one there", "1 8 p, 9 9 p", Some((5L, P)), more)
+  looks_or_makes(
+    "one there that is done with",
+    "1 2 p, 1 5 d, 9 9 p",
+    Some((5L, D)),
+    more,
+  )
+  // The number is given up, and the second makes a new one with it.
+  let ends = both_look((Ends, Some(0)), (Adds(1L), Some(1)))
+  looks_or_makes("ended first", "1 0 p, 1 5 d, 9 9 p", Some((5L, P)), ends)
+  looks_or_makes("made, and so not ended", "1 1 p, 9 9 p", None, ends)
+  let ends = both_look((Ends, Some(1)), (Adds(1L), Some(0)))
+  looks_or_makes("ended last", "1 6 d, 9 9 p", Some((5L, P)), ends)
+  looks_or_makes("made first, and ended", "1 0 d, 9 9 p", None, ends)
+}
+
+///|
+/// The one that is born done with has the number and not the key: it is not the desk that was looked for. So
+/// each makes one of its own, and neither finds the other's, whichever way they are listed.
+async test "one makes a desk that has not the key it has looked for" {
+  let each_its_own = (d : @m.Entity[Desk], _ : Sit) => {
+    [number_one(d, Adds(2L), None, born=D, n=3L), number_one(d, Adds(2L), None)]
+  }
+  looks_or_makes("none there", "1 0 p, 1 3 d, 9 9 p", None, each_its_own)
+}

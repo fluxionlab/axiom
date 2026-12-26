@@ -261,7 +261,7 @@ fn keeper(held : Int64) -> @m.Who[Hall] {
   @m.callers("keeper", of=hall, live=me => {
     [(me[hall.f.most].at_least(@m.lit(1L)), nobody_in)]
   }).only(
-    "few_held",
+    "fewer_than_\{held}_held",
     me => me[hall.f.held].less(@m.lit(held)),
     or_refuse=nobody_in,
   )
@@ -428,6 +428,8 @@ priv struct Row_ {
   mut st : String
   mut here : String
   made : Bool
+  /// Which turn has made it as a row of its own, whether there is one with its number or not.
+  mut by : String
   mut gone : Bool
 }
 
@@ -567,6 +569,7 @@ fn World::does(
         st: "p",
         here: "",
         made: true,
+        by: "",
         gone: false,
       })
     }
@@ -584,6 +587,7 @@ fn World::does(
           st: "p",
           here: "",
           made: true,
+          by: "",
           gone: false,
         })
       }
@@ -649,59 +653,219 @@ fn World::t(self : World) -> String {
 }
 
 ///|
-/// Every order that is not said against, and what comes of each.
+/// Every order that is not said against, and what comes of each; and what comes of it where nobody sees
+/// what the others do of whom nothing is said (`put_together`); and why an order has to be asked for.
 fn all_orders(
   ones : Array[R],
   by : Array[Int64],
   stools : Array[(Int64, Int64, Int64, String)],
   most : Int64,
   few : Bool,
-) -> Array[String] {
+) -> (Array[String], Array[String], Array[String]) {
   let turns = []
   for one in ones {
     for nth in 0..<by.length() {
       turns.push((one, nth))
     }
   }
-  every_order(
-    turns.length(),
-    (a, b) => {
-      turns[a].0.place is Some(p) &&
-      turns[b].0.place is Some(q) &&
-      (p < q || (p == q && turns[a].1 < turns[b].1))
-    },
-    line => {
-      let w : World = {
-        rows: stools.map(s => {
-          k: s.0,
-          n: s.1,
-          m: s.2,
-          st: s.3,
-          here: "",
-          made: false,
-          gone: false,
-        }),
-        most,
-        few,
+  let before = (a, b) => {
+    turns[a].0.place is Some(p) &&
+    turns[b].0.place is Some(q) &&
+    (p < q || (p == q && turns[a].1 < turns[b].1))
+  }
+  let after = (line : Array[Int32]) => {
+    let w : World = {
+      rows: stools.map(s => {
+        k: s.0,
+        n: s.1,
+        m: s.2,
+        st: s.3,
+        here: "",
+        made: false,
+        by: "",
+        gone: false,
+      }),
+      most,
+      few,
+    }
+    for i in line {
+      let (one, nth) = turns[i]
+      w.does(one, nth.to_int64(), by[nth])
+      if one.how is New_(_) {
+        w.rows[w.rows.length() - 1].by = "\{i}"
       }
-      try {
-        for i in line {
-          let (one, nth) = turns[i]
-          w.does(one, nth.to_int64(), by[nth])
-        }
+    }
+    w
+  }
+  let hand = every_order(turns.length(), before, line => {
+    try {
+      let w = after(line)
+      w.ends(stools)
+      w.t()
+    } catch {
+      No_ => "refused"
+    }
+  })
+  // The same done for two causes that have no say in it: that is no question of who is first, and the
+  // second finds what the first has done.
+  let in_turn = (a, b) => {
+    before(a, b) ||
+    (
+      physical_equal(turns[a].0, turns[b].0) &&
+      turns[a].1 < turns[b].1 &&
+      !turns[a].0.by_event()
+    )
+  }
+  let all = put_together(turns.length(), in_turn, line => {
+    Some(after(line).cells()) catch {
+      No_ => None
+    }
+  })
+  let together = match all {
+    None => ["refused"]
+    Some(all) =>
+      all.map(cells => {
+        let w = World::of(cells, stools, few)
         w.ends(stools)
         w.t()
-      } catch {
-        No_ => "refused"
+      })
+  }
+  let asks = has_to_ask(
+    turns.length(),
+    before,
+    (i, line) => {
+      let one = turns[i].0
+      let reads = []
+      // Whether the one arm or the other is ever done where it is only asked for the state.
+      let there = Some(after(line).rows) catch { No_ => None }
+      let some = (free : Bool) => {
+        guard one.cond is IsP && there is Some(rows) else { return true }
+        match one.how {
+          Each(_) => rows.any(r => (r.st == "p") == free)
+          ByK(k, _) => rows.any(r => r.k == k && (r.st == "p") == free)
+          OrMake(k) =>
+            match rows.iter().find_first(r => r.k == k) {
+              Some(r) => (r.st == "p") == free
+              None => free
+            }
+          Most_(_) | New_(_) => true
+        }
+      }
+      // One that is removed is not written, and what is done otherwise is never done where it always holds.
+      let values = (a : Act) => if a.move_ == 3 { [] } else { [a.n, a.m] }
+      let all = if some(true) { values(one.yes) } else { [] }
+      if one.other is Some(a) && !(one.cond is All) && some(false) {
+        all.append(values(a))
+      }
+      for v in all {
+        if v is Some(TheSum) {
+          reads.push("sum")
+        }
+      }
+      if one.cond is Sum(_) {
+        reads.push("sum")
+      }
+      if one.cond is (Held(_) | Counts(_)) {
+        reads.push("held")
+      }
+      {
+        rule: ones.search_by(x => physical_equal(x, one)).unwrap(),
+        alike: !one.by_event(),
+        set: if one.how is Each(_, _, false, _) {
+          Some("all")
+        } else {
+          None
+        },
+        takes: if one.how is OrMake(k) {
+          Some(("\{k}", true))
+        } else {
+          None
+        },
+        reads,
       }
     },
+    line => Some(after(line).cells()) catch { No_ => None },
   )
+  (hand, together, asks)
 }
+
+///|
+/// Whether the number in the payload has a say in it, or the place it has there.
+fn R::by_event(self : R) -> Bool {
+  let of = (v : V?) => v is Some(By | PlusBy)
+  // One that is removed is not written.
+  let act = (a : Act) => a.move_ != 3 && (of(a.n) || of(a.m))
+  self.cond is NBy ||
+  self.how is (New_(_) | Most_(By)) ||
+  act(self.yes) ||
+  (self.other is Some(a) && act(a))
+}
+
+///|
+/// The rows as cells. A stool is known by its number, which never changes.
+fn World::cells(self : World) -> Rows_ {
+  let cells : Map[String, Cell_] = Map([])
+  let born : Map[String, Cell_] = Map([])
+  for r in self.rows {
+    cells["\{r.k} n"] = N(r.n)
+    cells["\{r.k} m"] = N(r.m)
+    cells["\{r.k} st"] = T(r.st)
+    cells["\{r.k} by"] = T(r.by)
+    if r.made {
+      born["\{r.k} n"] = N(0L)
+      born["\{r.k} m"] = N(0L)
+      born["\{r.k} st"] = T("p")
+    }
+  }
+  cells["most"] = N(self.most)
+  let keys : Map[String, String] = Map([])
+  for r in self.rows {
+    keys["\{r.k}"] = "\{r.k}"
+  }
+  { cells, born, keys, totals: { "sum": self.sum(), "held": self.held() }, }
+}
+
+///|
+/// The same back again.
+fn World::of(
+  cells : Map[String, Cell_],
+  stools : Array[(Int64, Int64, Int64, String)],
+  few : Bool,
+) -> World {
+  let rows = []
+  for name, cell in cells {
+    if name.strip_suffix(" st") is Some(k) &&
+      cell is T(st) &&
+      cells.get("\{k} n") is Some(N(n)) &&
+      cells.get("\{k} m") is Some(N(m)) {
+      let k = @string.parse_int64(k) catch { _ => abort("no number") }
+      rows.push(Row_::{
+        k,
+        n,
+        m,
+        st,
+        here: "",
+        made: !stools.any(s => s.0 == k),
+        by: "",
+        gone: false,
+      })
+    }
+  }
+  let most = if cells.get("most") is Some(N(n)) { n } else { 0L }
+  { rows, most, few, }
+}
+
+///|
+/// The same as what counts the held ones, as a condition with a name.
+let is_held : @m.Condition[Stool] = @m.condition("is_held", of=stool, x => {
+  x[stool.f.st].among([H])
+})
 
 ///|
 /// `counted`: the stools in these states are in the sum. `held` counts those that are held.
 fn stools_module(
   steps : Array[@m.Step[Push]],
+  named~ : Bool = false,
   counted~ : Array[St] = [P, H],
   more~ : Array[@m.Part] = [],
   wires~ : (@m.Wiring) -> Unit = _ => (),
@@ -718,7 +882,13 @@ fn stools_module(
       )
       w.compute(
         hall.f.held,
-        @m.count(stool, by=stool.f.hall, where_=x => x[stool.f.st].among([H])),
+        @m.count(stool, by=stool.f.hall, where_=x => {
+          if named {
+            x.holds(is_held)
+          } else {
+            x[stool.f.st].among([H])
+          }
+        }),
       )
       w.on(push_.born(), steps)
       wires(w)
@@ -764,7 +934,7 @@ async fn engine_does(
       w.on(stool.f.st.enters(H), [counted(10000L)])
     },
   )
-  let trial = @trial.Trial::open([m], store~, starts_at=start)
+  let trial = opened([m], store)
   let id = trial.seed(hall, [@trial.holds(hall.f.most, most)])
   for s in stools {
     ignore(

@@ -422,11 +422,16 @@ fn HouseNow::read(
 }
 
 ///|
-fn house_by_hand(
+/// Two rows have one place in an order. Which is first is told by their ids, and those are not known here.
+const BY_THE_IDS : String = "told by the ids"
+
+///|
+/// The rules one after the other, or why they stop.
+fn house_after(
   rules : Array[(Int32, OnLevel)],
   lims : (Int64, Int64, Int64),
   lamps : Array[(Int32, Int64, String)],
-) -> String {
+) -> Result[HouseNow, String] {
   // One that is made here and taken away again: the engine stops, whoever is right.
   let mut undone = false
   let last : FixedArray[Int32] = [0, 0]
@@ -481,12 +486,12 @@ fn house_by_hand(
         })
         // Two that have the number at that moment: the key speaks.
         if r.where_ is WithK(_) && mine.length() > 1 {
-          return "refused"
+          return Err("refused")
         }
         mine.sort_by((a, b) => a.k.compare(b.k))
         if r.where_ is Lamps_(_, true) &&
           mine.mapi((i, s) => i > 0 && mine[i - 1].k == s.k).contains(true) {
-          return "told by the ids"
+          return Err(BY_THE_IDS)
         }
         let told = (s : LampNow) => {
           (s, ok(s.at, s.n), if r.move_ == 0 { value(s.at, s.n) } else { 0L })
@@ -518,12 +523,155 @@ fn house_by_hand(
       }
     }
   }
+  if undone {
+    Err("refused")
+  } else {
+    Ok(w)
+  }
+}
+
+///|
+fn HouseNow::t(self : HouseNow) -> String {
+  let w = self
   w.lamps.sort_by((a, b) => a.k.compare(b.k))
-  if undone ||
-    w.lamps.mapi((i, s) => i > 0 && w.lamps[i - 1].k == s.k).contains(true) {
+  if w.lamps.mapi((i, s) => i > 0 && w.lamps[i - 1].k == s.k).contains(true) {
     return "refused"
   }
   "\{w.max} | \{w.lim[0]}, \{w.lim[1]} | \{w.lamps.map(s => "\{s.k} \{s.n} \{s.st} \{s.no}").join(", ")}"
+}
+
+///|
+fn HouseNow::cells(self : HouseNow) -> Rows_ {
+  let w = self
+  let cells : Map[String, Cell_] = Map([])
+  let born : Map[String, Cell_] = Map([])
+  let keys : Map[String, String] = Map([])
+  let totals : Map[String, Int64] = Map([])
+  cells["max"] = N(w.max)
+  for d in 0..<2 {
+    cells["lim \{d}"] = N(w.lim[d])
+    totals["sum \{d}"] = w.sum(d)
+    totals["cnt \{d}"] = w.cnt(d)
+    totals["top \{d}"] = w.read(1, d, 3, 0L)
+  }
+  totals["peak"] = w.read(0, 0, 1, 0L)
+  for s in w.lamps {
+    cells["\{s.of} k"] = N(s.k)
+    cells["\{s.of} n"] = N(s.n)
+    cells["\{s.of} st"] = T(s.st)
+    cells["\{s.of} no"] = T("\{s.no}")
+    keys["\{s.k}"] = "\{s.of}"
+  }
+  { cells, born, keys, totals, }
+}
+
+///|
+/// The totals this one reads, for the flats of the lamps it is about.
+fn OnLevel::reads(self : OnLevel, w : HouseNow) -> Array[String] {
+  let flats = match self.where_ {
+    House_ => [0]
+    Flat_(d) | NewAt(d) | Lamps_(d, _) => [d]
+    Lamp_(i) => w.lamps.filter(s => s.of == i).map(s => s.at)
+    WithK(k) => w.lamps.filter(s => s.k == k).map(s => s.at)
+  }
+  let out = []
+  let read = (n : Int32) => {
+    for d in flats {
+      match (self.where_.level(), n) {
+        (0, 1) | (1, 5) | (2, 6) => out.push("peak")
+        (1, 1) | (2, 4) => out.push("sum \{d}")
+        (1, 2) | (2, 2) => out.push("cnt \{d}")
+        (1, 3) => out.push("top \{d}")
+        _ => ()
+      }
+    }
+  }
+  if self.asks is Some((n, _)) {
+    read(n)
+  }
+  if self.what is ReadOf(n) && self.move_ == 0 {
+    read(n)
+  }
+  out
+}
+
+///|
+/// What comes of it where nobody sees what the others do of whom nothing is said, empty where that is not
+/// told; and why an order has to be asked for.
+fn house_together(
+  rules : Array[(Int32, OnLevel)],
+  before : (Int32, Int32) -> Bool,
+  lims : (Int64, Int64, Int64),
+  lamps : Array[(Int32, Int64, String)],
+) -> (Array[String], Array[String]) {
+  let mut by_ids = false
+  let after = (line : Array[Int32]) => {
+    match house_after(line.map(i => rules[i]), lims, lamps) {
+      Err(why) => {
+        by_ids = by_ids || why == BY_THE_IDS
+        None
+      }
+      Ok(w) => Some(w)
+    }
+  }
+  let asks = has_to_ask(
+    rules.length(),
+    before,
+    (i, line) => {
+      let one = rules[i].1
+      {
+        rule: i,
+        alike: false,
+        set: if one.where_ is Lamps_(d, _) {
+          Some("\{d}")
+        } else {
+          None
+        },
+        takes: None,
+        reads: after(line).map_or([], w => one.reads(w)),
+      }
+    },
+    line => after(line).map(w => w.cells()),
+  )
+  let all = put_together(rules.length(), before, line => {
+    after(line).map(w => w.cells())
+  })
+  guard !by_ids else { return ([], []) }
+  guard all is Some(all) else { return (["refused"], asks) }
+  let all = all.map(cells => {
+    let n = (name : String) => {
+      if cells.get(name) is Some(N(n)) {
+        n
+      } else {
+        0L
+      }
+    }
+    let lamps = []
+    for name, cell in cells {
+      if name.strip_suffix(" st") is Some(of) &&
+        cell is T(st) &&
+        cells.get("\{of} no") is Some(T(no)) {
+        lamps.push(LampNow::{
+          of: 0,
+          at: 0,
+          k: n("\{of} k"),
+          n: n("\{of} n"),
+          st,
+          no: @string.parse_int(no) catch {
+            _ => abort("no number")
+          },
+        })
+      }
+    }
+    let w : HouseNow = {
+      max: n("max"),
+      lim: [n("lim 0"), n("lim 1")],
+      last: [0, 0],
+      lamps,
+    }
+    w.t()
+  })
+  (all, asks)
 }
 
 ///|
@@ -561,7 +709,7 @@ async fn house_by_engine(
       w.when_asked(ask_all, (i, _) => rules.map(r => r.1.step(i, r.0)))
     },
   )
-  let trial = @trial.Trial::open([m], store~, starts_at=start)
+  let trial = opened([m], store)
   let house = trial.seed(house, [@trial.holds(h.max, lims.0)])
   let flats = [
     trial.seed(flat, [
@@ -697,19 +845,21 @@ async test "rules over three levels, at random" {
       )
     })
     let got = tries.on(store => house_by_engine(store, rules, lims, lamps))
-    let hand = every_order(
-      rules.length(),
-      (a, b) => {
-        rules[a].1.place is Some(p) && rules[b].1.place is Some(q) && p < q
-      },
-      line => house_by_hand(line.map(i => rules[i]), lims, lamps),
-    )
+    let before = (a, b) => {
+      rules[a].1.place is Some(p) && rules[b].1.place is Some(q) && p < q
+    }
+    let hand = every_order(rules.length(), before, line => {
+      match house_after(line.map(i => rules[i]), lims, lamps) {
+        Ok(w) => w.t()
+        Err(why) => why
+      }
+    })
     let show = "\{seed} [\{rules.map(r => r.1.t()).join("; ")}] \{lims.0} | \{lims.1}, \{lims.2} | \{lamps.mapi((i, s) => "\{i}@\{s.0} \{s.1} \{s.2}").join(", ")}"
-    // Which of two with the same k comes first is told by their ids, and those are not known here.
-    if hand.contains("told by the ids") && !got.0.contains("BROKEN") {
+    if hand.contains(BY_THE_IDS) && !got.0.contains("BROKEN") {
       tries.note("two rows at one place of an order")
       continue
     }
+    let (together, asks) = house_together(rules, before, lims, lamps)
     ignore(
       tries.compare(
         got,
@@ -717,6 +867,8 @@ async test "rules over three levels, at random" {
         said=said == 0,
         // Of rows that all do alike it may be asked in which order they come.
         may_ask=rules.any(r => r.1.where_ is Lamps_(_, false)),
+        together~,
+        asks~,
         show,
       ),
     )

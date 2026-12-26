@@ -14,10 +14,18 @@ priv enum Act {
   Goes
   /// A row that may come to be; with `true`, the one with its key would be taken where there is one.
   Makes(Bool)
+  /// There is a row with this key, and it is taken; if there were none, one would be made.
+  Takes
   /// Nothing is written: who is among them tells what becomes of the others.
   Counts
   /// A row that is there comes to have this key, or has it no longer.
   Rekeys
+}
+
+///|
+/// Whether anything is another afterwards.
+fn Act::changes(self : Act) -> Bool {
+  !(self is (Counts | Takes))
 }
 
 ///|
@@ -77,6 +85,8 @@ priv struct May {
   /// Which row, key or set it is about; empty where that cannot be told.
   mut about : String
   mut host : @plan.RowKey?
+  /// The key it finds its row by, where it does. Whichever row that is, it has this key when it is found.
+  mut key : Place?
   mut purpose : Purpose
 }
 
@@ -93,6 +103,7 @@ fn May::new() -> May {
     lost: false,
     about: "",
     host: None,
+    key: None,
     purpose: Finding,
   }
 }
@@ -715,6 +726,7 @@ fn Guess::writes(
   arm : Array[@plan.EffectPlan],
   from : Array[@plan.Cells],
   to : @plan.Cells,
+  set : @plan.Cells,
 ) -> Unit {
   let one : Does = { act, row: Some(host.row), arm, }
   let entity = host.row.entity
@@ -722,28 +734,65 @@ fn Guess::writes(
   let to = self.settled_of(entity, to, column)
   for column in [column, ..self.work.tails_of(entity, column)] {
     out.does_(Cell(host.row, column), one)
-    self.rekeys(out, host.row, Some(column), from, to, { ..one, act: Rekeys, })
+    self.rekeys(out, host, Some((column, from, to)), true, set, {
+      ..one,
+      act: Rekeys,
+    })
     self.pushes(out, host.row, column, from, to, one)
   }
 }
 
 ///|
-/// The keys of this row that a change of the column has a bearing on; with none, all it has.
+/// The columns an arm writes.
+fn Work::written_by(
+  self : Work,
+  entity : String,
+  arm : Array[@plan.EffectPlan],
+) -> Array[String] {
+  let out = []
+  let add = (column : String) => {
+    out.push(column)
+    out.append(self.tails_of(entity, column))
+  }
+  for effect in arm {
+    match effect {
+      Set(cell) | SetIfGiven(cell) => add(cell.column)
+      Moves(column~, ..) => add(column)
+      Rewrite(columns) => columns.each(add)
+      Born(entity=_, _) | Remove => ()
+    }
+  }
+  out
+}
+
+///|
+/// The keys that this row has no longer, or comes to have: by a change of one column, of which it is known
+/// what the row is before and after; or, where there is none, because the row goes. `is_host`: it is the row
+/// that the rule has found, and not one that goes along with it. `set`: what the arm writes into the row,
+/// as far as that can be told.
 fn Guess::rekeys(
   self : Guess,
   out : May,
-  row : @plan.RowKey,
-  column : String?,
-  from : Array[@plan.Cells],
-  to : @plan.Cells,
+  host : Known,
+  change : (String, Array[@plan.Cells], @plan.Cells)?,
+  is_host : Bool,
+  set : @plan.Cells,
   by : Does,
 ) -> Unit {
-  guard self.work.program().limits_of(row.entity) is Some(limits) else {
-    return
+  let entity = host.row.entity
+  guard self.work.program().limits_of(entity) is Some(limits) else { return }
+  let was = match self.row(host.row) {
+    Some(found) => found.cells
+    None => host.cells
   }
+  // Whoever else writes one of these columns may do it first.
+  let stays = (column : String) => {
+    was.contains(column) && !self.shifting.contains((entity, column))
+  }
+  let written = self.work.written_by(entity, by.arm)
   for i, plan in limits.keys {
     let mut other = false
-    if column is Some(column) {
+    if change is Some((column, from, to)) {
       if plan.columns.contains(column) {
         other = true
       } else if plan.while_ is Some((state, all)) && state == column {
@@ -761,18 +810,54 @@ fn Guess::rekeys(
         continue
       }
     }
-    let name = if other ||
-      plan.columns.iter().any(c => self.shifting.contains((row.entity, c))) {
-      ANY
-    } else if self.row(row) is Some(found) {
-      match @names.key_lock(row.entity, i, plan, found.cells) {
-        Some(name) => name
-        None => continue
+    // Where one of the columns cannot be told it may be any key; and with nothing in one it has none.
+    let named = (cells : @plan.Cells?) => {
+      match cells {
+        None => Some(Place::Key(entity, i, ANY))
+        Some(cells) =>
+          @names.key_lock(entity, i, plan, cells).map(name => {
+            Place::Key(entity, i, name)
+          })
       }
-    } else {
-      ANY
     }
-    out.does_(Key(row.entity, i, name), by)
+    let before = if is_host &&
+      out.key is Some(Key(of, nth, _) as at) &&
+      of == entity &&
+      nth == i {
+      Some(at)
+    } else {
+      named(if plan.columns.iter().all(stays) { Some(was) } else { None })
+    }
+    let after = if other {
+      let now : @plan.Cells = Map([])
+      for column in plan.columns {
+        if written.contains(column) {
+          if set.get(column) is Some(value) {
+            now[column] = value
+          }
+        } else if stays(column) {
+          now[column] = was[column]
+        }
+      }
+      named(
+        if now.length() == plan.columns.length() {
+          Some(now)
+        } else {
+          None
+        },
+      )
+    } else {
+      None
+    }
+    // It is given the key it has.
+    if before is Some(at) && !at.any() && after == before {
+      continue
+    }
+    for at in [before, after] {
+      if at is Some(at) {
+        out.does_(at, by)
+      }
+    }
   }
 }
 
@@ -783,6 +868,7 @@ fn Guess::effects(
   then : @plan.ThenPlan,
   host : Known?,
   way : String,
+  sought? : Place,
 ) -> Unit raise @eval.Short {
   guard then is Apply(effects) else { return }
   let before = out.purpose
@@ -790,6 +876,17 @@ fn Guess::effects(
   let of : Spoken = {
     ..Spoken::of(host),
     after: host.map(h => self.changed_by(h, effects)),
+  }
+  // What it writes, where that is the same whenever it is done. What is added to may be more by then.
+  let set : @plan.Cells = Map([])
+  if host is Some(host) {
+    for effect in effects {
+      if effect is Set(cell) &&
+        adds_to(cell.column, cell.value) is None &&
+        self.given(host.row.entity, cell, of) is Some(value) {
+        set[cell.column] = value
+      }
+    }
   }
   for n, effect in effects {
     match effect {
@@ -801,7 +898,11 @@ fn Guess::effects(
           }
           None => {
             self.reads(out, cell.value, of)
-            if self.work.always(cell.value, self.call.event.kind) {
+            if self.work.always(
+                cell.value,
+                self.call.event.kind,
+                of=self.call.step.entity,
+              ) {
               Same(cell.value)
             } else {
               Sets
@@ -811,7 +912,16 @@ fn Guess::effects(
         if host is Some(host) {
           let to = host.cells.copy()
           to.remove(cell.column)
-          self.writes(out, host, cell.column, act, effects, [host.cells], to)
+          self.writes(
+            out,
+            host,
+            cell.column,
+            act,
+            effects,
+            [host.cells],
+            to,
+            set,
+          )
         }
       }
       SetIfGiven(cell) => {
@@ -819,7 +929,16 @@ fn Guess::effects(
         if host is Some(host) {
           let to = host.cells.copy()
           to.remove(cell.column)
-          self.writes(out, host, cell.column, Sets, effects, [host.cells], to)
+          self.writes(
+            out,
+            host,
+            cell.column,
+            Sets,
+            effects,
+            [host.cells],
+            to,
+            set,
+          )
         }
       }
       Moves(column~, from~, to~, or_refuse=_) =>
@@ -841,6 +960,7 @@ fn Guess::effects(
             effects,
             was.map(with_),
             with_(to),
+            set,
           )
         }
       Rewrite(columns) =>
@@ -848,14 +968,16 @@ fn Guess::effects(
           for column in columns {
             let to = host.cells.copy()
             to.remove(column)
-            self.writes(out, host, column, Sets, effects, [host.cells], to)
+            self.writes(out, host, column, Sets, effects, [host.cells], to, set)
           }
         }
       Born(entity~, cells) => {
         for cell in cells {
           self.reads(out, cell.value, of)
         }
-        ignore(self.born(out, entity, cells, of, effects, "\{way}.\{n}", false))
+        ignore(
+          self.born(out, entity, cells, of, effects, "\{way}.\{n}", sought?),
+        )
       }
       Remove =>
         if host is Some(host) {
@@ -907,11 +1029,12 @@ fn Guess::gone(
   been : Map[@plan.RowKey, Unit],
 ) -> Unit {
   guard !been.contains(host.row) else { return }
+  let is_host = been.is_empty()
   been[host.row] = ()
   let entity = host.row.entity
   let host = { ..host, cells: self.settled_of(entity, host.cells, ""), }
   out.does_(There(host.row), by)
-  self.rekeys(out, host.row, None, [], Map([]), { ..by, act: Rekeys, })
+  self.rekeys(out, host, None, is_host, Map([]), { ..by, act: Rekeys, })
   if self.work.program().entity(entity) is Some(plan) {
     for column in plan.columns {
       if !(column.how is Derived) {
@@ -999,6 +1122,10 @@ fn Guess::given(
       | Held(_)) {
       plain = false
     }
+    // It may be one row or another.
+    if x is IdOf(Host) && of.host is Some(host) && is_any(host.row.id) {
+      plain = false
+    }
   })
   guard plain else { return None }
   let at = of.host.map(h => {
@@ -1019,6 +1146,8 @@ fn Guess::given(
 }
 
 ///|
+/// `sought`: the key that a row was looked for by, and none was found. A new row that has this key, or of
+/// which it cannot be told that it has not, is the one that would have been taken.
 fn Guess::born(
   self : Guess,
   out : May,
@@ -1027,7 +1156,7 @@ fn Guess::born(
   of : Spoken,
   arm : Array[@plan.EffectPlan],
   way : String,
-  takes : Bool,
+  sought? : Place,
 ) -> Coming raise @eval.Short {
   let known : @plan.Cells = Map([])
   for cell in cells {
@@ -1075,6 +1204,7 @@ fn Guess::born(
     }
   }
   let row : @plan.RowKey = { entity, id, }
+  let takes = sought is Some(at) && keys.iter().any(k => k.like(at))
   let by : Does = { act: Makes(takes), row: of.host.map(h => h.row), arm, }
   self.work.numbered(out, entity, known)
   out.does_(There(row), by)
@@ -1243,6 +1373,7 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
     }
     let at = Place::Key(entity, key, name)
     out.ask(at)
+    out.key = Some(at)
     out.about = "key \{name}"
     let hosts = []
     for id in self.work.store.with_key(entity, key, of) {
@@ -1259,7 +1390,16 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
           Some(row) if !is_any(row.id) =>
             match self.row(row) {
               Some(found) => self.known(row, found.cells)
-              None => continue
+              // One of the new ones, which was born with another key.
+              None =>
+                match
+                  self.coming
+                  .iter()
+                  .find_first(new => new.said && new.row == row) {
+                  Some(new) => self.known_new(new)
+                  // Which one it is is known, and nothing else.
+                  None => { row, cells: Map([]), }
+                }
             }
           _ => any
         }
@@ -1279,6 +1419,12 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
       }
     }
     (hosts, free)
+  }
+  // The key that a row is looked for by, as far as it can be told.
+  let key_of = (key : Int32) => out.key.unwrap_or(Key(entity, key, ANY))
+  // There is one now. It is said all the same that there has to be one when it is done.
+  let takes = (key : Int32) => {
+    out.does_(key_of(key), { act: Takes, row: None, arm: [], })
   }
   if step.line is Some(line) {
     let by = May::new()
@@ -1317,7 +1463,14 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
         self.arms(out, host)
       }
       if free {
-        self.effects(out, missing, None, ".missing")
+        self.effects(out, missing, None, ".missing", sought=key_of(key))
+      } else {
+        // What would be made if there were none, is not done: it only tells whether it would have the key.
+        let aside = May::new()
+        self.effects(aside, missing, None, ".missing", sought=key_of(key))
+        if aside.does.iter().any(x => x.1.iter().any(d => d.act is Makes(true))) {
+          takes(key)
+        }
       }
     }
     At(OrBorn(key~, cells, rest~)) => {
@@ -1333,17 +1486,12 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
           nobody,
           [],
           ".new",
-          true,
+          sought=key_of(key),
         )
         let guess = { ..self, turn: Some(one.row), }
         guess.arms(out, guess.known_new(one))
       } else {
-        // There is one now. It says all the same that there has to be one when it is done.
-        for at, _ in out.asks {
-          if at is Key(_, i, _) && i == key {
-            out.does_(at, { act: Makes(true), row: None, arm: [], })
-          }
-        }
+        takes(key)
       }
       for host in hosts {
         self.arms(out, host)

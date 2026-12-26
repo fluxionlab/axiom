@@ -198,27 +198,43 @@ async test "whatever the application makes of an error, nothing of that transact
     // It gives up waiting for a dispatch, and goes on as if nothing were.
     let slow = async fn(run : @engine.Run) {
       first(run)
-      faulty.at = async fn(_) { @async.sleep(60_000) }
+      let mut stands = false
+      faulty.at = async fn(_) {
+        stands = true
+        @async.sleep(60_000)
+      }
       defer {
         faulty.at = _ => ()
       }
-      let done = @async.with_timeout_opt(50, async fn() {
-        ignore(@engine.step(run, paying("ann", "o1", 1L, "slow")))
+      @async.with_task_group(async fn(group) {
+        let step = group.spawn(allow_failure=true, async fn() {
+          ignore(@engine.step(run, paying("ann", "o1", 1L, "slow")))
+        })
+        while !stands {
+          @async.pause()
+        }
+        step.cancel()
       })
-      assert_eq(done, None)
     }
     assert_eq(says(slow), "broken: a dispatch in this transaction was cut off")
-    // It takes longer than it said.
-    let how = ends(() => {
-      @engine.together(engine, within=50L, async fn(run) {
-        first(run)
-        @async.sleep(60_000)
+    // It takes longer than it said: between two dispatches, or in the middle of one. How far it has
+    // come by then makes no difference to what is said.
+    for stands_still in [false, true] {
+      let how = ends(() => {
+        @engine.together(engine, within=50L, async fn(run) {
+          if stands_still {
+            faulty.at = async fn(_) { @async.sleep(60_000) }
+          }
+          first(run)
+          @async.sleep(60_000)
+        })
       })
-    })
-    assert_eq(
-      how, "broken: a transaction of the application took longer than it said it would",
-    )
-    assert_eq(count(engine, "Payout"), 0)
+      faulty.at = _ => ()
+      assert_eq(
+        how, "broken: a transaction of the application took longer than it said it would",
+      )
+      assert_eq(count(engine, "Payout"), 0)
+    }
     // And after all that it goes through.
     @engine.together(engine, within=60_000L, first)
     assert_eq(count(engine, "Payout"), 1)
@@ -511,6 +527,139 @@ async test "a deadlock or a lost connection at any statement: done once all the 
       }
     },
   )
+}
+
+///|
+async test "what is received is done no earlier than it was received, though the clock here is behind" {
+  let start = 1_750_000_000_000L
+  let told : Array[Int64] = []
+  on_each(
+    "outer_behind",
+    payments,
+    payments_codes,
+    post_commit=[("tells", async fn(one) { told.push(one.at) })],
+    clock=() => start,
+    async fn(engine, _) {
+      told.clear()
+      let asked = @engine.dispatch(engine, paying("ann", "o1", 1L, "asked"))
+      guard asked.result is Some((host, _)) else { fail("nothing was asked") }
+      // Whoever took it has a clock that is a minute ahead.
+      @driver.with_transaction(engine.env.cap, engine.env.driver, async fn(tx) {
+        ignore(
+          @land.keep(tx, engine.tables, {
+            id: "r",
+            cause: Completed("SendPayout"),
+            host: Some(host),
+            their_key: None,
+            at: start + 60_000L,
+            by: [],
+            cells: Map([("reference", Text("one"))]),
+          }),
+        )
+      })
+      ignore(
+        @engine.dispatch(
+          engine,
+          Answered(
+            received=Some("r"),
+            process="SendPayout",
+            host~,
+            against=None,
+            Completed(Map([("reference", Text("one"))])),
+          ),
+        ),
+      )
+      assert_eq(told, [start, start + 60_000L])
+    },
+  )
+}
+
+///|
+async test "a deadlock at any statement of an answer that came too late: it is ended all the same, and what the database says is told" {
+  on_each("outer_late", payments, payments_codes, async fn(engine, faulty) {
+    let asked = @engine.dispatch(engine, paying("ann", "o1", 1L, "asked"))
+    guard asked.result is Some((host, _)) else { fail("nothing was asked") }
+    let answer = (received : String?) => {
+      @run.Cause::Answered(
+        received~,
+        process="SendPayout",
+        host~,
+        against=None,
+        Completed(Map([("reference", Text("one"))])),
+      )
+    }
+    ignore(@engine.dispatch(engine, answer(None)))
+    // Another one of the same that nobody has looked at so far.
+    let kept = async fn(id : String) {
+      @driver.with_transaction(engine.env.cap, engine.env.driver, async fn(tx) {
+        ignore(
+          @land.keep(tx, engine.tables, {
+            id,
+            cause: Completed("SendPayout"),
+            host: Some(host),
+            their_key: None,
+            at: 1L,
+            by: [],
+            cells: Map([("reference", Text("one"))]),
+          }),
+        )
+      })
+    }
+    let ended = async fn(id : String) {
+      engine.env.driver
+      .query(
+        "SELECT \"conclusion\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = '\{id}'",
+        [],
+      )
+      .map(row => row.get_at(0))
+    }
+    for
+      told in [
+        (
+          @driver.DriverError::RetryableConflict(
+            sqlstate=Some("40P01"),
+            message="deadlock",
+          ),
+          "done",
+          "",
+        ),
+        (
+          QueryFailed(message="of ann", sqlstate=Some("42601")),
+          "broken: the database",
+          "broken: the connection was lost while the transaction was to commit, and whether it did is not known",
+        ),
+      ] {
+      let (error, how, at_commit) = told
+      let mut last = false
+      faulty.at = async fn(moment) {
+        last = moment is (Before("COMMIT") | After("COMMIT"))
+        raise error
+      }
+      let mut hits = 0
+      let places = everywhere(faulty, async fn(at) {
+        let id = "\{how} \{at}"
+        let hit = faulty.at
+        faulty.at = _ => ()
+        kept(id)
+        faulty.at = hit
+        last = false
+        let is_ = ends(() => ignore(@engine.dispatch(engine, answer(Some(id)))))
+        faulty.at = _ => ()
+        if last && at_commit != "" {
+          assert_eq(is_, at_commit)
+        } else if is_ != "done" || how == "done" {
+          assert_true(is_.has_prefix(how), msg=is_)
+          assert_true(!is_.contains("ann"), msg=is_)
+          hits += 1
+        }
+        if is_ == "done" {
+          assert_eq(ended(id), [Some(Text("done"))])
+        }
+      })
+      assert_true(places > 5 && hits > 5)
+    }
+    assert_eq(count(engine, "Payout"), 1)
+  })
 }
 
 ///|

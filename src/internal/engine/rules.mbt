@@ -50,7 +50,9 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
         doing,
       )
     } else {
-      guard missing is Some(missing) else { raise not_there(step.name, entity) }
+      guard missing is Some(missing) else {
+        raise self.not_there(step.name, entity, id)
+      }
       self.act(missing, none, { ..doing, branch: Missing, }, entity)
     }
   }
@@ -87,7 +89,14 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
             on(none, { row: Row({ entity, id, }), newborn: false, }),
             doing,
           )
-        None => self.act(missing, none, { ..doing, branch: Missing, }, entity)
+        None =>
+          self.act(
+            missing,
+            none,
+            { ..doing, branch: Missing, },
+            entity,
+            sought=(key, of),
+          )
       }
     }
     OrBorn(key~, cells, rest~) => {
@@ -104,7 +113,12 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
           for column, value in rest {
             of[column] = value
           }
-          let row = self.insert(entity, of, { ..doing, branch: Newborn, })
+          let row = self.insert(
+            entity,
+            of,
+            { ..doing, branch: Newborn, },
+            by?=self.of_key(entity, key, of),
+          )
           self.account()
           self.choose(step, on(none, { row: Row(row), newborn: true, }), doing)
         }
@@ -114,8 +128,17 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
 }
 
 ///|
-/// It was not said what is done where there is no such row, for there always is one.
-fn not_there(rule : String, entity : String) -> @run.Stop {
+/// It was not said what is done where there is no such row. If the payload names it, the caller has
+/// given an id that leads nowhere; otherwise there always is one.
+fn Work::not_there(
+  self : Work,
+  rule : String,
+  entity : String,
+  id : @plan.Value,
+) -> @run.Stop {
+  if id is Text(id) && self.named(id) {
+    return Refused({ code: "not_found", status: 404, }, at=rule, about=None)
+  }
   Broken(
     "\{rule}: there is no such \{entity}, and what is done then is not said",
   )
@@ -133,6 +156,33 @@ fn Work::key_place(
     raise Broken("\{entity} has no key \{key}")
   }
   @names.key_lock(entity, key, plan, cells).map(name => Key(entity, key, name))
+}
+
+///|
+/// What a row is born of that is made for a key: whoever comes first makes it, and the others find it.
+fn Work::of_key(
+  self : Work,
+  entity : String,
+  key : Int32,
+  cells : @plan.Cells,
+) -> String? raise @run.Stop {
+  match self.key_place(entity, key, cells) {
+    Some(Key(_, _, name)) => Some("\{entity} \{key} \{name}")
+    _ => None
+  }
+}
+
+///|
+/// A row that is born in a state in which the key does not hold is not the one that is looked for by it.
+fn Work::key_holds(
+  self : Work,
+  entity : String,
+  key : Int32,
+  cells : @plan.Cells,
+) -> Bool {
+  self.program().limits_of(entity) is Some(limits) &&
+  limits.keys.get(key) is Some(plan) &&
+  plan.holds_in(cells)
 }
 
 ///|
@@ -258,9 +308,6 @@ async fn Work::choose(
     let refuses = if yes { rest_refuse } else { arm.then is Refuse(_) }
     ledger.looked(places, refuses, "arm \{i + 1} of \{step.name}")
     if yes {
-      if ledger.turn is Some(turn) {
-        turn.arm = i
-      }
       self.act(arm.then, eyes, { ..doing, branch: Arm(i), }, step.entity)
       return
     }
@@ -353,13 +400,15 @@ fn by_event(value : @plan.Ast) -> Bool {
 
 ///|
 /// Everything is worked out from the row as it was; then the row is changed, in one go; then the
-/// new ones are born, which may also ask for the row as it has become; last it is removed.
+/// new ones are born, which may also ask for the row as it has become; last it is removed. `sought`: the
+/// key that was looked for and that no row has.
 async fn Work::act(
   self : Work,
   then : @plan.ThenPlan,
   eyes : Eyes,
   doing : Doing,
   entity : String,
+  sought? : (Int32, @plan.Cells),
 ) -> Unit {
   let effects = match then {
     Refuse(plan) => raise @run.Stop::Refused(plan, at=doing.rule, about=None)
@@ -399,7 +448,7 @@ async fn Work::act(
           let value = self.ask(() => self.cell(entity, cell, eyes))
           patch[cell.column] = value
           hows[cell.column] = if self.call is Some(call) &&
-            self.always(cell.value, call.event.kind) {
+            self.always(cell.value, call.event.kind, of=entity) {
             Always(value)
           } else {
             Worked(value, goes_by(cell.value, cell.column))
@@ -477,6 +526,23 @@ async fn Work::act(
   } else {
     None
   }
+  // Of two that bring a row to one state, or make the row for one key, only the first does what is done along
+  // with it. So what is born then is told by the state, or by the key.
+  let mut by : String? = None
+  if host is Some(key) && moved is [one, ..] {
+    by = Some("\{key.entity} \{key.id} \{one.0} \{one.1}")
+  }
+  if sought is Some((key, of)) {
+    let name = self.of_key(entity, key, of)
+    for birth in births {
+      if birth.1 == entity &&
+        birth.3 is Some(cells) &&
+        self.of_key(entity, key, cells) == name &&
+        self.key_holds(entity, key, cells) {
+        by = name
+      }
+    }
+  }
   if host is Some(key) && !patch.is_empty() {
     let effect = then.change().unwrap_or(0)
     self.update(key, patch, hows, { ..doing, effect, })
@@ -506,6 +572,7 @@ async fn Work::act(
         born,
         values,
         { ..doing, effect, },
+        by?,
         by_kernel=another_each_time(
           cells,
           match eyes.event {

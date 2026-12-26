@@ -392,6 +392,31 @@ async test "two that write the same, or that add" {
     "1 6 0 p, 2 2 0 p | 0 8",
     "1 5 0 p, 2 2 0 p | 0 7",
   )
+  // What the row itself has and never changes is the same for both, wherever either has found the row.
+  let its_number = (x : KX, _ : KE) => {
+    @m.always(@m.apply(x.set(n, x[stool.f.k])))
+  }
+  two(
+    "both write the number of the row itself",
+    numbered(1L, its_number),
+    free_ones(its_number),
+    [(1L, 7L, 0L, P), (2L, 7L, 0L, P)],
+    "1 1 0 p, 2 2 0 p | 0 3",
+    "1 1 0 p, 2 2 0 p | 0 3",
+  )
+  // A column that changes is not the same in the words of the declaration, though nobody changes it here.
+  let what_m_is = numbered(1L, (x, _) => {
+    @m.always(@m.apply(x.set(n, x[stool.f.m])))
+  })
+  two(
+    "both write what another column of the row is",
+    what_m_is,
+    what_m_is,
+    two_free,
+    "1 0 0 p, 2 2 0 p | 0 2",
+    "1 0 0 p, 2 2 0 p | 0 2",
+    asked_for=true,
+  )
 }
 
 ///|
@@ -670,9 +695,10 @@ async test "two that remove one row" {
   let remove = numbered(2L, removes)
   let stools = [(1L, 1L, 0L, P), (2L, 2L, 0L, P)]
   named(
-    "one has it by its id, and says that it is always there",
+    "one has it by its id, and does not say what is done where it is not there",
     None,
-    "BROKEN Ask#2: there is no such Stool, and what is done then is not said",
+    // It is the caller who has named it.
+    "refused",
   )
   named(
     "one has it by its id, and does nothing where it is not there",

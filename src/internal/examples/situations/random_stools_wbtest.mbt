@@ -232,14 +232,14 @@ async test "every order not said against comes to what the engine does" {
       tries.on(store => engine_does(store, ones, set, by, stools, most, few))
     }
     let (arm, got) = (run(false), run(true))
-    let hand = all_orders(ones, by, stools, most, few)
+    let (hand, together, asks) = all_orders(ones, by, stools, most, few)
     let show = "\{seed} [\{ones.map(o => o.t()).join("; ")}] by \{@debug.to_string(by)} stools \{@debug.to_string(stools)} most \{most}\{if few { " sum of the held" } else { "" }}"
     if arm.0 != got.0 {
       tries.differs(
         "\{show}\n  asked by the arm \{arm.0}\n  by the set       \{got.0}",
       )
     }
-    let end = tries.compare(got, hand, said=said == 0, show)
+    let end = tries.compare(got, hand, said=said == 0, together~, asks~, show)
     if ones.any(r => r.cond is Counts(_)) {
       tries.note("whether somebody counts, \{end}")
     }

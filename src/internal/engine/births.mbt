@@ -118,7 +118,8 @@ async fn Work::births_ahead(
     let its = []
     for sequence in limits.sequences {
       let (column, by) = sequence
-      guard by.iter().all(known) else { continue }
+      // A test may give the number itself.
+      guard !cells.contains(column) && by.iter().all(known) else { continue }
       let group : @plan.Cells = Map([])
       for name in by {
         group[name] = cells[name]

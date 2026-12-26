@@ -61,17 +61,27 @@ struct Tidy {
 }
 
 ///|
+struct Tidier {
+  shelf : @m.Field[Tidier, @m.Id[Shelf], @m.Link]
+}
+
+///|
+let tidier : @m.Entity[Tidier] = @m.entity(@m.name("Tidier"), c => {
+  shelf: c.refers("shelf_id", shelf.name),
+})
+
+///|
 /// Whoever sorts them has a shelf himself: the second one.
-let tidier : @m.Who[Shelf] = @m.callers(
+let who_tidies : @m.Who[Tidier] = @m.callers(
   "tidier",
-  of=shelf,
+  of=tidier,
   never_stops="for this example",
 )
 
 ///|
-let tidy : @m.Interaction[Tidy, Unit, Shelf] = @m.interaction(
+let tidy : @m.Interaction[Tidy, Unit, Tidier] = @m.interaction(
   "SortBooks",
-  who=tidier,
+  who=who_tidies,
   outcome=@m.done(),
   i => {
     let why = "for this example"
@@ -93,7 +103,7 @@ priv struct Asked_ {
   two : @m.Field[Tidy, @m.Id[Book], @m.Found]
   by : @m.Field[Tidy, Int64, @m.Told]
   edit : @m.Field[Tidy, @m.Edit[Int64], @m.Told]
-  me : @m.Me[Tidy, Shelf]
+  me : @m.Me[Tidy, Tidier]
 }
 
 ///|
@@ -205,12 +215,21 @@ priv enum Row_order {
 
 ///|
 /// A new book: on the shelf of its host as it is afterwards, or on this one; with the number its host
-/// has afterwards, or with this; and whether it leads to the first book.
+/// has afterwards, or with this; and which one it leads to.
 #derive(Debug)
 priv struct New_book {
   on : AtShelf?
   n : Val?
-  next : Bool
+  leads : Leads
+}
+
+///|
+#derive(Debug)
+priv enum Leads {
+  Nowhere
+  ToFirst
+  /// To the row its rule is about, which may have been made by the same rule.
+  ToHost
 }
 
 ///|
@@ -249,6 +268,8 @@ type BH = @m.Host[Book, Tidy]
 priv enum Finds_then {
   /// The one with the next number, on the same shelf.
   NextNumber
+  /// The one with the number that it has got, which others change.
+  ItsNumber
   /// The one it leads to.
   Led
   /// Those of the shelf with less than it has.
@@ -289,7 +310,7 @@ fn librarian(held : Int64) -> @m.Who[Shelf] {
   @m.callers("librarian", of=shelf, live=me => {
     [(me[shelf.f.most].at_least(@m.lit(1L)), shelf_shut)]
   }).only(
-    "with_few",
+    "with_fewer_than_\{held}",
     me => me[shelf.f.held].less(@m.lit(held)),
     or_refuse=shelf_shut,
   )
@@ -315,7 +336,7 @@ fn[H] Q::ex(
     MostIs(n) => e[i.here.then(shelf.f.most)].at_least(@m.lit(n))
     OneHas(n) => e[i.one.then(book.f.n)].less(@m.lit(n))
     ByIs(n) => e[i.by].at_least(@m.lit(n))
-    MineIs(n) => i.me[shelf.f.most].at_least(@m.lit(n))
+    MineIs(n) => i.me[tidier.f.shelf.then(shelf.f.most)].at_least(@m.lit(n))
   }
 }
 
@@ -402,6 +423,25 @@ fn Val::ex(
 }
 
 ///|
+/// The same of a shelf.
+fn Val::of_shelf(
+  self : Val,
+  i : Asked_,
+  x : @m.Host[Shelf, Tidy],
+  e : @m.Event[Shelf, Tidy],
+) -> @m.Expr[Shelf, Tidy, Int64] {
+  let f = shelf.f
+  match self {
+    MostOf => x[f.most]
+    SumOf => x[f.sum]
+    LastOf => x[f.last].or(@m.lit(0L))
+    FirstOf => x[f.first].or(@m.lit(0L))
+    Add_(n) => x[f.most] + @m.lit(n)
+    _ => self.told(i, e)
+  }
+}
+
+///|
 fn Asks_::ex(
   self : Asks_,
   i : Asked_,
@@ -462,6 +502,19 @@ fn Asks_::raw(
 }
 
 ///|
+/// The number of the book that this rule makes.
+fn by_itself(nth : Int32) -> Int64 {
+  20L + nth.to_int64()
+}
+
+///|
+/// A rule about a set makes one for each of its rows: the number of that row, and so much more. Two rules
+/// never come to the same number by that.
+fn of_a_set(nth : Int32) -> Int64 {
+  [1_000L, 10_000L, 100_000L][nth]
+}
+
+///|
 fn OnShelf::then(
   self : OnShelf,
   i : Asked_,
@@ -497,11 +550,23 @@ fn OnShelf::then(
               None => after[f.shelf]
             },
           ),
-          f.next.from(if new.next { @m.some(e[i.one]) } else { @m.none() }),
-          f.k.from(@m.lit(20L + nth.to_int64())),
+          f.next.from(
+            match new.leads {
+              Nowhere => @m.none()
+              ToFirst => @m.some(e[i.one])
+              ToHost => @m.some(x.id())
+            },
+          ),
+          f.k.from(
+            if self.finds is All_(_, _, _, _, _) {
+              x[f.k] + @m.lit(of_a_set(nth))
+            } else {
+              @m.lit(by_itself(nth))
+            },
+          ),
           f.n.from(
             match new.n {
-              Some(v) => v.told(i, e)
+              Some(v) => v.ex(i, x, e, f.n, f.m)
               None => after[f.n]
             },
           ),
@@ -610,20 +675,38 @@ fn OnShelf::step(
       )
     Shelf_(on, v) =>
       @m.at(shelf, e => @m.by_id(on.ex(i, e)), (x, e) => {
-        @m.always(
-          @m.apply(
-            x.set(
-              shelf.f.most,
-              match v {
-                SumOf => x[shelf.f.sum]
-                LastOf => x[shelf.f.last].or(@m.lit(0L))
-                FirstOf => x[shelf.f.first].or(@m.lit(0L))
-                Add_(n) => x[shelf.f.most] + @m.lit(n)
-                _ => v.told(i, e)
-              },
-            ),
-          ),
-        )
+        let more = []
+        if self.new_ is Some(new) {
+          more.push(
+            @m.born(book, after => {
+              [
+                f.shelf.from(
+                  match new.on {
+                    Some(on) => on.ex(i, e)
+                    None => x.id()
+                  },
+                ),
+                f.next.from(
+                  if new.leads is ToFirst {
+                    @m.some(e[i.one])
+                  } else {
+                    @m.none()
+                  },
+                ),
+                f.k.from(@m.lit(by_itself(nth))),
+                f.n.from(
+                  match new.n {
+                    Some(v) => v.of_shelf(i, x, e)
+                    None => after[shelf.f.most]
+                  },
+                ),
+                f.m.from(@m.lit(0L)),
+                f.st.born(P),
+              ]
+            }),
+          )
+        }
+        @m.always(@m.apply(x.set(shelf.f.most, v.of_shelf(i, x, e)), more~))
       })
   }
   match self.place {
@@ -674,6 +757,17 @@ fn then_step(finds : Finds_then, does : Does_then) -> @m.Step[Book] {
         },
         cases,
       )
+    ItsNumber =>
+      @m.at(
+        book,
+        e => {
+          @m.by_key(
+            [f.shelf.matches(e[f.shelf]), f.k.matches(e[f.n])],
+            missing=@m.skip(why="nobody has it"),
+          )
+        },
+        cases,
+      )
     Led =>
       @m.at(
         book,
@@ -710,107 +804,114 @@ fn shelves_module(
   few~ : Bool,
 ) -> @m.Module {
   let f = book.f
-  @m.module_("shelves", [shelf.part(), book.part(), tidy.part()], wires=w => {
-    let counted = (x : @m.Raw[Book, @m.Plain]) => {
-      x[f.st].among(if few { [H] } else { [P, H] })
-    }
-    w.compute(shelf.f.sum, @m.sum(book, by=f.shelf, value=f.n, where_=counted))
-    w.compute(
-      shelf.f.held,
-      @m.count(book, by=f.shelf, where_=x => x[f.st].among([H])),
-    )
-    w.compute(
-      shelf.f.last,
-      @m.latest(
-        book,
-        by=f.shelf,
-        value=x => x[f.n],
-        order=x => x[f.k],
-        where_=counted,
-      ),
-    )
-    w.compute(
-      shelf.f.first,
-      @m.earliest(
-        book,
-        by=f.shelf,
-        value=x => x[f.n],
-        order=x => x[f.k],
-        where_=counted,
-      ),
-    )
-    w.compute(f.lim, @m.lookup(f.shelf.then(shelf.f.most)))
-    let count = (n : Int64) => {
-      @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, _) => {
-        @m.always(@m.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))))
-      })
-    }
-    let more = (at : @m.Field[Book, Int64, @m.Mutable], n : Int64) => {
-      (x : @m.Host[Book, Book], _ : @m.Event[Book, Book]) => {
-        @m.always(@m.apply(x.set(at, x[at] + @m.lit(n))))
+  @m.module_(
+    "shelves",
+    [shelf.part(), tidier.part(), book.part(), tidy.part()],
+    wires=w => {
+      let counted = (x : @m.Raw[Book, @m.Plain]) => {
+        x[f.st].among(if few { [H] } else { [P, H] })
       }
-    }
-    let in_turn = (step : @m.Step[Book], place : Int32) => {
-      step.in_turn(place~, by=(e : @m.Event[Book, Book]) => {
-        [e[f.shelf.then(shelf.f.nr)].first_least(), e[f.k].first_least()]
-      })
-    }
-    let taken = [
-      in_turn(count(10_000L), 0),
-      in_turn(@m.at(book, _ => @m.own_row(), more(f.m, 10L)), 1),
-    ]
-    if after is Some((finds, does)) {
-      let step = then_step(finds, does)
-      let first = (up : Bool, x : @m.Expr[Book, Book, Int64]) => {
-        if up {
-          x.first_least()
-        } else {
-          x.first_greatest()
-        }
-      }
-      let by = (it : (@m.Event[Book, Book]) -> @m.InTurn[Book]) => {
-        step.in_turn(place=2, by=(e : @m.Event[Book, Book]) => {
-          [
-            it(e),
-            e[f.shelf.then(shelf.f.nr)].first_least(),
-            e[f.k].first_least(),
-          ]
+      w.compute(
+        shelf.f.sum,
+        @m.sum(book, by=f.shelf, value=f.n, where_=counted),
+      )
+      w.compute(
+        shelf.f.held,
+        @m.count(book, by=f.shelf, where_=x => x[f.st].among([H])),
+      )
+      w.compute(
+        shelf.f.last,
+        @m.latest(
+          book,
+          by=f.shelf,
+          value=x => x[f.n],
+          order=x => x[f.k],
+          where_=counted,
+        ),
+      )
+      w.compute(
+        shelf.f.first,
+        @m.earliest(
+          book,
+          by=f.shelf,
+          value=x => x[f.n],
+          order=x => x[f.k],
+          where_=counted,
+        ),
+      )
+      w.compute(f.lim, @m.lookup(f.shelf.then(shelf.f.most)))
+      let count = (n : Int64) => {
+        @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, _) => {
+          @m.always(@m.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))))
         })
       }
-      taken.push(
-        match turn {
-          ByShelf => in_turn(step, 2)
-          ByWhatItHas(up) => by(e => first(up, e[f.shelf.then(shelf.f.most)]))
-          ByItsNumber(up) => by(e => first(up, e[f.n]))
-          Unsaid => step
-        },
-      )
-    }
-    w.on(book.born(), [in_turn(count(1_000_000L), 0)])
-    w.on(f.st.enters(H), taken)
-    w.on(f.st.enters(D), [
-      in_turn(count(100L), 0),
-      in_turn(
-        @m.at(
-          book,
-          e => {
-            @m.by_maybe(
-              e[f.next],
-              none=@m.skip(why="it leads nowhere"),
-              missing=@m.skip(why="it is gone"),
-            )
+      let more = (at : @m.Field[Book, Int64, @m.Mutable], n : Int64) => {
+        (x : @m.Host[Book, Book], _ : @m.Event[Book, Book]) => {
+          @m.always(@m.apply(x.set(at, x[at] + @m.lit(n))))
+        }
+      }
+      let in_turn = (step : @m.Step[Book], place : Int32) => {
+        step.in_turn(place~, by=(e : @m.Event[Book, Book]) => {
+          [e[f.shelf.then(shelf.f.nr)].first_least(), e[f.k].first_least()]
+        })
+      }
+      let taken = [
+        in_turn(count(10_000L), 0),
+        in_turn(@m.at(book, _ => @m.own_row(), more(f.m, 10L)), 1),
+      ]
+      if after is Some((finds, does)) {
+        let step = then_step(finds, does)
+        let first = (up : Bool, x : @m.Expr[Book, Book, Int64]) => {
+          if up {
+            x.first_least()
+          } else {
+            x.first_greatest()
+          }
+        }
+        let by = (it : (@m.Event[Book, Book]) -> @m.InTurn[Book]) => {
+          step.in_turn(place=2, by=(e : @m.Event[Book, Book]) => {
+            [
+              it(e),
+              e[f.shelf.then(shelf.f.nr)].first_least(),
+              e[f.k].first_least(),
+            ]
+          })
+        }
+        taken.push(
+          match turn {
+            ByShelf => in_turn(step, 2)
+            ByWhatItHas(up) => by(e => first(up, e[f.shelf.then(shelf.f.most)]))
+            ByItsNumber(up) => by(e => first(up, e[f.n]))
+            Unsaid => step
           },
-          more(f.n, 100L),
+        )
+      }
+      w.on(book.born(), [in_turn(count(1_000_000L), 0)])
+      w.on(f.st.enters(H), taken)
+      w.on(f.st.enters(D), [
+        in_turn(count(100L), 0),
+        in_turn(
+          @m.at(
+            book,
+            e => {
+              @m.by_maybe(
+                e[f.next],
+                none=@m.skip(why="it leads nowhere"),
+                missing=@m.skip(why="it is gone"),
+              )
+            },
+            more(f.n, 100L),
+          ),
+          1,
         ),
-        1,
-      ),
-    ])
-    w.when_asked(tidy, (i, me) => {
-      let { here, one, two, by, edit, } = i
-      let i = Asked_::{ here, one, two, by, edit, me, }
-      ones.mapi((nth, one) => one.step(i, nth, set))
-    })
-  })
+      ])
+      w.when_asked(tidy, (i, me) => {
+        let { here, one, two, by, edit, } = i
+        let i = Asked_::{ here, one, two, by, edit, me, }
+        ones.mapi((nth, one) => one.step(i, nth, set))
+      })
+    },
+  )
 }
 
 ///|
@@ -826,6 +927,8 @@ priv struct Row_book {
   k : Int64
   next : Int32?
   mut n : Int64
+  /// What it was laid down or born with.
+  first_n : Int64
   mut m : Int64
   mut st : String
   /// At the beginning of the layer; empty where it is made in it.
@@ -844,6 +947,10 @@ priv struct Shelves {
   by : Int64
   edit : Int64?
   few : Bool
+  /// Which rows are come upon, and what is found out about them.
+  met : Array[String]
+  /// Whether it is told as well what a rule would do to a row for which its condition does not hold.
+  would : Bool
 }
 
 ///|
@@ -902,12 +1009,14 @@ fn Shelves::first(self : Shelves, nr : Int32) -> Int64 {
 ///|
 /// The two books that are named are the first two.
 fn Shelves::q(self : Shelves, q : Q) -> Bool raise Stops {
-  match q {
+  let yes = match q {
     MostIs(n) => self.most[0] >= n
     OneHas(n) => self.book(0).n < n
     ByIs(n) => self.by >= n
     MineIs(n) => self.most[1] >= n
   }
+  self.met.push("\{yes}")
+  yes
 }
 
 ///|
@@ -929,11 +1038,13 @@ fn Shelves::at(self : Shelves, on : AtShelf) -> Int32 raise Stops {
 
 ///|
 fn Shelves::num(self : Shelves, num : Num) -> Int64 raise Stops {
-  match num {
+  let k = match num {
     Nr(k) => k
     AsMost => self.most[0]
     AsOne => self.book(0).n
   }
+  self.met.push("number \{k}")
+  k
 }
 
 ///|
@@ -944,6 +1055,18 @@ fn Shelves::told(self : Shelves, v : Val) -> Int64 raise Stops {
     MostOfHere => self.most[0]
     If_(q) => if self.q(q) { 1L } else { 3L }
     _ => self.by
+  }
+}
+
+///|
+fn Shelves::of_shelf(self : Shelves, v : Val, nr : Int32) -> Int64 raise Stops {
+  match v {
+    MostOf => self.most[nr - 1]
+    SumOf => self.sum(nr)
+    LastOf => self.last(nr)
+    FirstOf => self.first(nr)
+    Add_(n) => self.most[nr - 1] + n
+    _ => self.told(v)
   }
 }
 
@@ -970,7 +1093,7 @@ fn Shelves::val(
 ///|
 fn Shelves::is_(self : Shelves, asks : Asks_, b : Row_book) -> Bool raise Stops {
   let most = self.most[b.nr - 1]
-  match asks {
+  let yes = match asks {
     Any_ => true
     NIs(n) => b.n < n
     MIs(n) => b.m < n
@@ -990,6 +1113,8 @@ fn Shelves::is_(self : Shelves, asks : Asks_, b : Row_book) -> Bool raise Stops 
     JustMade => b.was == ""
     Judged_(total) => (if total { self.sum(b.nr) } else { b.n }) < self.by
   }
+  self.met.push("\{b.nr} \{b.k} \{yes}")
+  yes
 }
 
 ///|
@@ -1009,6 +1134,17 @@ fn Shelves::deed(
     self.removes(b)
     return
   }
+  // The state is written before all else, so whether it can be left is asked before anything is worked out.
+  let to = if move_ == 1 { "h" } else { "d" }
+  if move_ != 0 {
+    // Reached already only where the same transition has brought it there.
+    if b.st == to && b.here == one.way() {
+      return
+    }
+    guard b.st == "p" || (b.st == "h" && to == "d") else {
+      raise Stops("refused")
+    }
+  }
   let n = if n is Some(v) { self.val(v, b, true) } else { b.n }
   let m = if edit {
     self.edit.unwrap_or(b.m)
@@ -1017,19 +1153,16 @@ fn Shelves::deed(
   } else {
     b.m
   }
-  // What a new one is given that does not come of its host is what there was before.
+  // What a new one is given is what there was before, but for what is said to be as it is afterwards.
   let made = one.new_.map(new => {
-    (new.on.map(on => self.at(on)), new.n.map(v => self.told(v)), new.next)
+    let leads = match new.leads {
+      Nowhere => None
+      ToFirst => Some(0)
+      ToHost => self.books.search_by(o => !o.gone && o.nr == b.nr && o.k == b.k)
+    }
+    (new.on.map(on => self.at(on)), new.n.map(v => self.val(v, b, true)), leads)
   })
   if move_ != 0 {
-    let to = if move_ == 1 { "h" } else { "d" }
-    // Reached already only where the same transition has brought it there.
-    if b.st == to && b.here == one.way() {
-      return
-    }
-    guard b.st == "p" || (b.st == "h" && to == "d") else {
-      raise Stops("refused")
-    }
     b.st = to
     b.here = one.way()
   }
@@ -1037,11 +1170,44 @@ fn Shelves::deed(
   b.m = m
   if made is Some((on, n, next)) {
     let nr = on.unwrap_or(b.nr)
-    let k = 20L + nth.to_int64()
+    let k = if one.finds is All_(_, _, _, _, _) {
+      b.k + of_a_set(nth)
+    } else {
+      by_itself(nth)
+    }
     guard !self.there().any(o => o.nr == nr && o.k == k) else {
       raise Stops("refused")
     }
     self.make(nr, k, n.unwrap_or(b.n), next)
+  }
+}
+
+///|
+/// Tells what the rule would come upon in doing this, each part for itself, and changes nothing. A condition
+/// that does not hold may do so when the turn of the rule comes, so what it would do then has a say in whether
+/// two may meet.
+fn Shelves::would_do(self : Shelves, one : OnShelf, b : Row_book) -> Unit {
+  let part = (name : String, of : () -> Int64 raise Stops) => {
+    let end = try of() catch {
+      Stops(why) => why
+    } noraise {
+      n => "\{n}"
+    }
+    self.met.push("would \{name} \{end}")
+  }
+  if one.deed.n is Some(v) {
+    part("n", () => self.val(v, b, true))
+  }
+  if one.deed.m is Some(v) {
+    part("m", () => self.val(v, b, false))
+  }
+  if one.new_ is Some(new) {
+    if new.on is Some(on) {
+      part("on", () => self.at(on).to_int64())
+    }
+    if new.n is Some(v) {
+      part("its n", () => self.val(v, b, true))
+    }
   }
 }
 
@@ -1075,18 +1241,17 @@ fn Shelves::make(
   nr : Int32,
   k : Int64,
   n : Int64,
-  next : Bool,
+  next : Int32?,
 ) -> Unit raise Stops {
-  guard !(next && self.books[0].gone) else { raise Stops("refused") }
+  guard !(next is Some(at) && self.books[at].gone) else {
+    raise Stops("refused")
+  }
   self.books.push({
     nr,
     k,
-    next: if next {
-      Some(0)
-    } else {
-      None
-    },
+    next,
     n,
+    first_n: n,
     m: 0L,
     st: "p",
     was: "",
@@ -1107,6 +1272,8 @@ fn Shelves::does(
   let body = (b : Row_book) => {
     if self.is_(one.asks, b) {
       self.deed(one, b, nth)
+    } else if self.would {
+      self.would_do(one, b)
     }
   }
   let with_ = (nr : Int32, k : Int64) => {
@@ -1134,7 +1301,7 @@ fn Shelves::does(
     Sure(on, num, n) => {
       let (nr, k) = (self.at(on), self.num(num))
       if with_(nr, k) is None {
-        self.make(nr, k, self.told(n), false)
+        self.make(nr, k, self.told(n), None)
       }
       body(with_(nr, k).unwrap())
     }
@@ -1175,12 +1342,26 @@ fn Shelves::does(
     }
     Shelf_(on, v) => {
       let nr = self.at(on)
-      self.most[nr - 1] = match v {
-        SumOf => self.sum(nr)
-        LastOf => self.last(nr)
-        FirstOf => self.first(nr)
-        Add_(n) => self.most[nr - 1] + n
-        _ => self.told(v)
+      self.met.push("shelf \{nr}")
+      let most = self.of_shelf(v, nr)
+      let made = one.new_.map(new => {
+        (
+          new.on.map_or(nr, on => self.at(on)),
+          new.n.map_or(most, v => self.of_shelf(v, nr)),
+          if new.leads is ToFirst {
+            Some(0)
+          } else {
+            None
+          },
+        )
+      })
+      self.most[nr - 1] = most
+      if made is Some((nr, n, next)) {
+        let k = by_itself(nth)
+        guard !self.there().any(o => o.nr == nr && o.k == k) else {
+          raise Stops("refused")
+        }
+        self.make(nr, k, n, next)
       }
     }
   }
@@ -1213,6 +1394,7 @@ fn Shelves::then_does(
           k,
           next: Some(it),
           n: cause.n,
+          first_n: cause.n,
           m: 0L,
           st: "p",
           was: "",
@@ -1223,14 +1405,13 @@ fn Shelves::then_does(
     }
   }
   match finds {
-    NextNumber =>
-      if self
-        .there()
-        .iter()
-        .find_first(b => b.nr == cause.nr && b.k == cause.k + 1L)
+    NextNumber | ItsNumber => {
+      let k = if finds is NextNumber { cause.k + 1L } else { cause.n }
+      if self.there().iter().find_first(b => b.nr == cause.nr && b.k == k)
         is Some(b) {
         body(b)
       }
+    }
     Led => if cause.next is Some(at) { body(self.books[at]) }
     Itself => body(cause)
     Lesser(order) => {
@@ -1479,7 +1660,7 @@ async test "whether two are about the same row hangs on what they do" {
       ),
       {
         ..rule(Sure(Here, AsMost, Add_(2L)), NIs(1L), num(MostOfHere), Some(2)),
-        new_: Some({ on: Some(Here), n: None, next: true, }),
+        new_: Some({ on: Some(Here), n: None, leads: ToFirst, }),
       },
     ],
     [
@@ -1582,6 +1763,39 @@ async test "two that set the same words set the same only where the words stay t
 }
 
 ///|
+/// Which of two books a rule is about cannot be told beforehand, for that goes by a number which a rule before
+/// changes; and it makes one that points at it.
+async test "a new row points at the host, and which one that is cannot be told beforehand" {
+  let sets : OnShelf = {
+    finds: The(One, false),
+    asks: Any_,
+    deed: { n: Some(Is_(0L)), m: None, edit: false, move_: 0, },
+    new_: None,
+    place: Some(0),
+  }
+  let makes : OnShelf = {
+    finds: The(Either(OneHas(3L)), false),
+    asks: Any_,
+    deed: { n: None, m: Some(Is_(2L)), edit: false, move_: 0, },
+    new_: Some({ on: Some(Here), n: Some(KOf), leads: ToHost, }),
+    place: Some(1),
+  }
+  let case : Case = {
+    ones: [sets, makes],
+    after: None,
+    turn: ByShelf,
+    books: [(1, 1L, 4L, 0L, "p", None), (1, 2L, 0L, 0L, "p", None)],
+    most: [3L, 3L],
+    by: 1L,
+    edit: None,
+    few: false,
+  }
+  case.is_(
+    "it is the first by then", "1 1 0 2 p, 1 2 0 0 p, 1 21 1 0 p | 1000003, 3",
+  )
+}
+
+///|
 /// A row is new to every rule of the dispatch in which it has been made, and not to that alone which
 /// has made it.
 async test "a row that another rule has made is new to the one that finds it" {
@@ -1589,7 +1803,7 @@ async test "a row that another rule has made is new to the one that finds it" {
     finds: The(One, false),
     asks: Any_,
     deed: { n: Some(Is_(4L)), m: None, edit: false, move_: 0, },
-    new_: Some({ on: None, n: Some(Is_(2L)), next: false, }),
+    new_: Some({ on: None, n: Some(Is_(2L)), leads: Nowhere, }),
     place: Some(0),
   }
   let finds : OnShelf = {

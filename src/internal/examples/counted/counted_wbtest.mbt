@@ -634,6 +634,15 @@ async test "seats at so many places that are named" {
 }
 
 ///|
+async test "seats in so many lines, each with a check of what the row it names points at" {
+  on_both(Yard::of_ways, async fn(yard) {
+    takes_the_same(yard, "wishes", many => yard.wished(many), n => {
+      ["seats \{n};"]
+    })
+  })
+}
+
+///|
 async test "the same seats once more" {
   on_both(Yard::of_ways, async fn(yard) {
     takes_the_same(

@@ -52,6 +52,25 @@ fn without_personal(
 }
 
 ///|
+/// The type of what stands at a place as `without_personal` tells it.
+fn type_at(
+  items : Map[String, @plan.TypePlan],
+  place : String,
+) -> @plan.TypePlan? {
+  let steps = place.split(".").map(s => s.to_owned()).collect()
+  let mut at = items.get(steps[0])
+  for step in steps[1:] {
+    at = match at.map(ty => ty.bare()) {
+      Some(List(ty)) => Some(ty)
+      Some(Record(record)) =>
+        record.items.iter().find_first(i => i.name == step).map(i => i.ty)
+      _ => None
+    }
+  }
+  at
+}
+
+///|
 /// The value itself, and not merely something in it.
 fn is_secret(ty : @plan.TypePlan) -> Bool {
   match ty {
@@ -183,6 +202,7 @@ async fn Writer::keep(
         kept_still.get(one.id).unwrap_or([]),
         [..personal, ..secrets],
         own,
+        items,
       ) {
       if one.conclusion is Some(GaveUp) {
         // It may be done now, and what was personal in it went when it was given up.
@@ -581,6 +601,7 @@ fn same_personal(
   kept_still : Array[(String, @plan.Value)],
   personal : Array[(String, @plan.Value)],
   own : Array[String],
+  items : Map[String, @plan.TypePlan],
 ) -> Bool {
   for one in kept_still {
     let (item, value) = one
@@ -589,8 +610,12 @@ fn same_personal(
     if value is Gone {
       continue
     }
-    if !own.iter().any(n => item == n || item.has_prefix("\{n}.")) &&
-      mine.map(p => p.1) != Some(value) {
+    let alike = mine is Some((_, now)) &&
+      (match type_at(items, item) {
+        Some(ty) => same(ty, value, now)
+        None => value == now
+      })
+    if !own.iter().any(n => item == n || item.has_prefix("\{n}.")) && !alike {
       return false
     }
   }
@@ -765,6 +790,7 @@ async fn Writer::standing_answer(
     raise Broken("there is nothing received by that id")
   }
   let mine = is_completed(cause_words(this.cause).0)
+  let items = self.tables.items(this.cause)
   let rows = self.query(
     "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND (r.\"at\" < b.\"at\" OR (r.\"at\" = b.\"at\" AND r.\"id\" < b.\"id\")) ORDER BY r.\"at\" DESC, r.\"id\" DESC",
     [Text(before), Text(process), Text(host.entity), Text(host.id)],
@@ -778,7 +804,7 @@ async fn Writer::standing_answer(
     let completed = is_completed(text_in(row.get_at(1)))
     if completed == mine &&
       self.received(id) is Some(other) &&
-      told_again(other.cells, this.cells) {
+      told_again(name => items.get(name), other.cells, this.cells) {
       continue
     }
     return Some({ received: id, completed, conclusion, })
@@ -792,21 +818,45 @@ fn is_completed(cause : String) -> Bool {
 }
 
 ///|
-/// The same content, as far as it is still there.
-fn told_again(old : @plan.Cells, new : @plan.Cells) -> Bool {
+/// The same content, as far as it is still there. What there is no type for any more is the same only as
+/// it stands.
+fn told_again(
+  type_of : (String) -> @plan.TypePlan?,
+  old : @plan.Cells,
+  new : @plan.Cells,
+) -> Bool {
   old.length() == new.length() &&
-  old.iter().all(c => new.get(c.0) is Some(v) && as_far_as_kept(c.1, v))
+  old
+  .iter()
+  .all(c => {
+    guard new.get(c.0) is Some(v) else { return false }
+    match type_of(c.0) {
+      Some(ty) => as_far_as_kept(ty, c.1, v)
+      None => c.1 == v
+    }
+  })
 }
 
 ///|
-fn as_far_as_kept(old : @plan.Value, new : @plan.Value) -> Bool {
-  match (old, new) {
-    (Gone, _) | (_, Gone) => true
-    (One(a), One(b)) => told_again(a, b)
-    (Many(a), Many(b)) =>
+fn as_far_as_kept(
+  ty : @plan.TypePlan,
+  old : @plan.Value,
+  new : @plan.Value,
+) -> Bool {
+  match (ty.bare(), old, new) {
+    (_, Gone, _) | (_, _, Gone) => true
+    (Record(record), One(a), One(b)) =>
+      told_again(
+        name => {
+          record.items.iter().find_first(i => i.name == name).map(i => i.ty)
+        },
+        a,
+        b,
+      )
+    (List(ty), Many(a), Many(b)) =>
       a.length() == b.length() &&
-      a.iter().zip(b.iter()).all(p => as_far_as_kept(p.0, p.1))
-    _ => old == new
+      a.iter().zip(b.iter()).all(p => as_far_as_kept(ty, p.0, p.1))
+    _ => same(ty, old, new)
   }
 }
 
