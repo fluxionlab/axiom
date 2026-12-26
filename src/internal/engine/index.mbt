@@ -10,6 +10,8 @@ priv struct Index {
   /// The entities of which a rule can remove a row.
   can_go : Map[String, Unit]
   shut : Array[Shut]
+  /// The references that are written once, and never again: of which entity, and which column.
+  once : Map[(String, String), Unit]
   /// What stays as it is until the turn of a rule comes, once it has been asked of this root.
   firm : Map[@plan.RootKey, Map[(Int32, String), Firm]]
 }
@@ -62,8 +64,25 @@ fn Index::new(program : @plan.Program) -> Index {
     sources,
     can_go,
     shut: shut_doors(steps),
+    once: written_once(program),
     firm: Map([]),
   }
+}
+
+///|
+/// See `Field::written_once`.
+fn written_once(program : @plan.Program) -> Map[(String, String), Unit] {
+  let out = Map([])
+  for e in program.entities {
+    for c in e.columns {
+      for o in c.owners {
+        guard o.once else { continue }
+        let at = o.path.hops.iter().fold(init=e.name, (_, hop) => hop.to)
+        out[(at, o.path.column)] = ()
+      }
+    }
+  }
+  out
 }
 
 ///|

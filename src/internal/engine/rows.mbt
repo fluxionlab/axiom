@@ -497,6 +497,14 @@ async fn Work::update(
         "\{doing.rule}: \{key.entity}.\{column} would be empty",
       )
     }
+    // When it is opened every rule that writes it is asked whether it looks first. This is for one that was
+    // let through all the same: whoever it names has seen what is another's, and now a second one would.
+    if self.run.engine.index.once.contains((key.entity, column)) &&
+      !(row.cells.get(column) is (Some(Null) | None)) {
+      raise @run.Stop::Broken(
+        "\{doing.rule}: \{key.entity}.\{column} is written once, and it has been written",
+      )
+    }
     cells[column] = value
     changed[column] = value
   }
