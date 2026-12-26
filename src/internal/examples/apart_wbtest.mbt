@@ -84,8 +84,10 @@ let apart : Array[Example] = [
       "Berth.note json not personal (\"a plan of it\")", "Berth.state state on|lost",
       "== rows that never overlap", "Berth: from from to until, no two with the same slot_id, state, else berth_taken",
       "Berth: from from to until, no two with the same slot_id, while state = on, else berth_taken",
-      "== declared, and NOT TOLD HERE YET", "Berth.above: how a derived column is computed (compute)",
-      "== nobody has said whether it is personal", "Berth.code: free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
+      "== refusals", "berth_taken:", "  a Berth overlaps with another of the same slot_id",
+      "  a Berth overlaps with another of the same slot_id, state", "== declared, and NOT TOLD HERE YET",
+      "Berth.above: how a derived column is computed (compute)", "== nobody has said whether it is personal",
+      "Berth.code: free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
     ],
   ),
   berth_refused(

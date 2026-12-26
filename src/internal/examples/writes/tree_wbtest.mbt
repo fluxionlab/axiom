@@ -57,12 +57,19 @@ fn turning(
       [
         @m.at(lamp, e => @m.by_id(e[i.lamp]), (l, _) => {
           @m.always(@m.apply(moving(l, [Off], On)))
-        }),
+        })
+        |> standing(0),
         ..more(i),
       ]
     },
   )
   [@m.module_("lamps", [lamp.part(), turn.part()], wires~)]
+}
+
+///|
+/// Said to have this place among all that meet.
+fn[V] standing(step : @m.Step[V], place : Int32) -> @m.Step[V] {
+  step.in_turn(place~, by=(_ : @m.Event[Unit, V]) => [])
 }
 
 ///|
@@ -141,8 +148,8 @@ test "what is done first may have moved it" {
     grown(
       turning(w => {
         w.on(lamp.f.light.enters(On), [
-          if_it_is(On, l => moving(l, [On], Out)),
-          if_it_is(Out, counting).after_above(),
+          if_it_is(On, l => moving(l, [On], Out)) |> standing(0),
+          if_it_is(Out, counting) |> standing(1),
         ])
       }),
     ),
@@ -185,8 +192,8 @@ test "what is done after it cannot have moved it" {
     grown(
       turning(w => {
         w.on(lamp.f.light.enters(On), [
-          if_it_is(Out, counting),
-          if_it_is(On, l => moving(l, [On], Out)).after_above(),
+          if_it_is(Out, counting) |> standing(0),
+          if_it_is(On, l => moving(l, [On], Out)) |> standing(1),
         ])
       }),
     ),
@@ -246,7 +253,8 @@ test "two rows one rule gives birth to are two, and so is the row it moves" {
               @m.always(
                 @m.apply(moving(l, [On], Out), more=[new_one(), new_one()]),
               )
-            }).after_above(),
+            })
+            |> standing(1),
           ]
         },
       ),

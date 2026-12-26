@@ -184,6 +184,13 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   }
   let own = self.tables.own_items(r.cause)
   let told = self.with_their_key(name, their_key)
+  // Which came first is told by the moment, and among those of one moment by the id, which says nothing.
+  // Whoever took the one before may have seen the same millisecond, or have a clock that is ahead of this
+  // one: what is written down later is later all the same.
+  let r = match told.last() {
+    Some(last) if last.at >= r.at => { ..r, at: last.at + 1L, }
+    _ => r
+  }
   for one in told {
     if one.cause == cause &&
       self.same_content(
@@ -493,6 +500,7 @@ async fn Writer::but_of_the_erased(
 /// One of those that were told of the same thing.
 priv struct Telling {
   id : String
+  at : Int64
   cause : String
   conclusion : Conclusion?
   cells : Json
@@ -507,13 +515,17 @@ async fn Writer::with_their_key(
   their_key : String,
 ) -> Array[Telling] raise @run.Stop {
   let rows = self.query(
-    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
+    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\", \"at\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
     [Text(name), Text(their_key)],
   )
   let out = []
   for row in rows {
+    guard row.get_at(7) is Some(Int(at)) else {
+      raise Broken("something received without its moment")
+    }
     out.push(Telling::{
       id: text_in(row.get_at(0)),
+      at,
       cause: text_in(row.get_at(1)),
       conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
       cells: json_in(row.get_at(5)),

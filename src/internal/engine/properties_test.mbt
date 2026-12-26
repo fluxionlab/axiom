@@ -283,20 +283,52 @@ async test "a row is the same whoever makes it, and what looks at it sees what t
   let marks = step("marks", "Box", around, [
     Set(put("sum", plus(of_box("sum"), cell(Event, "Thing", "five", Int)))),
   ])
-  let program = shelf(
-    [one_more],
-    decides=true,
-    thing_checks=[{ cond: is_ann, or_refuse: refusal("no_stamp"), }],
-    thing_gates=[
-      {
-        column: "state",
-        state: "New",
-        cond: five,
-        or_refuse: refusal("no_default"),
-      },
-    ],
-    wires=[{ on: Born("Thing"), steps: [marks], after: [], }],
-  )
+  let of = (steps : Array[@plan.StepPlan], wires : Array[@plan.WirePlan]) => {
+    shelf(
+      steps,
+      decides=true,
+      thing_checks=[{ cond: is_ann, or_refuse: refusal("no_stamp"), }],
+      thing_gates=[
+        {
+          column: "state",
+          state: "New",
+          cond: five,
+          or_refuse: refusal("no_default"),
+        },
+      ],
+      wires=[{ on: Born("Thing"), steps: [marks], after: [], }, ..wires],
+    )
+  }
+  // Both take the next number of the box, and nothing says which of them is first.
+  on_shelf(name="born_beside", of([one_more], []), hands_over([]), async fn(
+    bench,
+  ) {
+    let how = end_of(bench.engine, go_with([("x", Int(3L))]))
+    guard how.contains(
+      "NEEDS-ORDER more ; what the decision hands over meet in the next number of Thing.no,",
+    ) else {
+      fail(how)
+    }
+    assert_eq(bench.table("Thing").length(), 0)
+  })
+  // The rule makes its own a layer later.
+  let fills = step("fills", "Box", named, [
+    Moves(column="state", from=["Open"], to="Full", or_refuse=None),
+  ])
+  let one_later = step("more", "Box", At(OwnRow), [
+    Born(entity="Thing", [
+      put("box", cell(Host, "Box", "id", Id("Box"))),
+      put("n", number(3L)),
+      put("state", Lit(Choice("New"))),
+    ]),
+  ])
+  let program = of([fills], [
+    {
+      on: Enters(entity="Box", column="state", state="Full"),
+      steps: [one_later],
+      after: [],
+    },
+  ])
   on_shelf(name="born", program, hands_over([]), async fn(bench) {
     assert_eq(end_of(bench.engine, go_with([("x", Int(3L))])), "done")
     guard bench.table("Thing") is [one, other] else { fail("there are two") }
@@ -306,6 +338,8 @@ async test "a row is the same whoever makes it, and what looks at it sees what t
       out
     }
     assert_eq(but_number(one.cells), but_number(other.cells))
+    let numbers = [one.cells["no"], other.cells["no"]]
+    assert_true(numbers == [Int(1L), Int(2L)] || numbers == [Int(2L), Int(1L)])
     assert_eq(one.cells.get("by"), Some(Text("ann")))
     assert_eq(one.cells.get("five"), Some(Int(5L)))
     assert_eq(one.cells.get("data"), Some(Null))

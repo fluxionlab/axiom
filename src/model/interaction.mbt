@@ -487,6 +487,10 @@ pub fn[I] once_per(columns : (I) -> Array[Col[I]]) -> OnceFor[I] {
 /// where it could not be done. `columns` tell which thing it was, not which message. `sent_as`: what
 /// belongs to the message alone and may differ when it is sent again; everything else has to be the
 /// same, or somebody has to look at both.
+///
+/// What is received first is done first, as far as the clocks tell: two that are received in the same
+/// moment, or by two machines whose clocks differ, may be done the other way round. Where it matters which
+/// of them happened first, let them say when it happened, and have the rules ask that.
 pub fn[I] reported(
   columns : (I) -> Array[Col[I]],
   sent_as~ : (I) -> Array[Col[I]] = _ => [],

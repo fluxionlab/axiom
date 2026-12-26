@@ -29,6 +29,7 @@ pub(all) struct AllWritten {
   expressions : Array[WrittenPlan]
   callers : Array[WhoPlan]
   policies : Array[PolicyPlan]
+  refusals : Array[RefusedPlan]
 }
 
 #derive(Eq, @debug.Debug)
@@ -852,6 +853,13 @@ pub(all) struct RefusalPlan {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RefusedPlan {
+  code : String
+  at : Array[String]
+  why : WhyRefused
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RewritePlan {
   entity : String
   columns : Array[String]
@@ -1243,6 +1251,27 @@ pub(all) enum Why {
   DueUp
   SentUp
   Received
+}
+
+#derive(Eq, @debug.Debug, @quickcheck.Arbitrary)
+pub(all) enum WhyRefused {
+  NotCounted
+  NoRowOfHis
+  NotOf(String)
+  NotThere
+  GivenUnfit
+  Needed(String)
+  Decided
+  Taken(Array[String], (String, Array[String])?)
+  PairOfOne(Array[String])
+  Gate(String, String)
+  RowUnfit
+  Overlaps(Array[String])
+  RuleSays
+  NoAnchor(String)
+  NoneOf(String)
+  NotIn(String, Array[String])
+  Shut(String)
 }
 
 #derive(Eq, @debug.Debug)

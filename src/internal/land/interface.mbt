@@ -495,6 +495,7 @@ pub(all) struct Received {
   host : @plan.RowKey?
   /// By which the other system knows it; unique together with the cause.
   their_key : String?
+  /// Where something was received under the same key before, it is kept with a later moment than that.
   at : Int64
   by : Array[Owner]
   /// Everything, personal data too: it goes to `_Personal_`, the owner still open. No secrets.

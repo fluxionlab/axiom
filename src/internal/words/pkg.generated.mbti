@@ -43,6 +43,7 @@ pub(all) enum Topic {
   NotPersonal
   ErasedOn
   PutDown
+  Reported
   Overlap
   Condition
   Stops

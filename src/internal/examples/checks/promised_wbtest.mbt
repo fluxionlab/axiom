@@ -41,7 +41,10 @@ let open_yet : @m.Condition[Letter] = @m.condition("open_yet", of=letter, l => {
 })
 
 ///|
-fn letters(does : (Passed) -> Array[@m.Step[Passed]]) -> Array[@m.Module] {
+fn letters(
+  does : (Passed) -> Array[@m.Step[Passed]],
+  checks~ : Array[@m.Check[Passed]] = [],
+) -> Array[@m.Module] {
   let pass : @m.Interaction[Passed, Unit, @m.System] = @m.interaction(
     "Pass",
     who=@m.system,
@@ -54,6 +57,7 @@ fn letters(does : (Passed) -> Array[@m.Step[Passed]]) -> Array[@m.Module] {
       ),
       by: i.arg_id("by_id", shop.name, @m.anyones().on_its_own(why="a try")),
     },
+    checks=_ => checks,
     does=(i, _) => does(i),
   )
   bulbs([letter.part(), pass.part()])
@@ -279,6 +283,29 @@ let promised : Array[Example] = [
     "written_beside",
     "another column of the same row",
     passed((l, _, _) => @m.always(@m.apply(l.set(letter.f.of, @m.lit(1))))),
+  ),
+  // ---- whether a row was made in this dispatch
+  no(
+    "newborn_walked_to",
+    "of a row that is walked to from the one the rule is about",
+    tagged(t => t.holds_at(tag.f.shop, new_shop)),
+    ["C62 Pass#1: \{not_afar}"],
+  ),
+  no(
+    "newborn_given",
+    "of what is given, which is no row",
+    letters(_ => [], checks=[
+      @m.check(i => i.newborn(), or_refuse=@m.refusal("old", status=409)),
+    ]),
+    [
+      "C62 Pass: asks whether what is given was made in this dispatch (newborn), and it is no row: ask it in a rule about the row that is meant",
+    ],
+  ),
+  yes("newborn", "of the one the rule is about", tagged(t => t.newborn())),
+  yes(
+    "newborn_held",
+    "the same by a condition with a name",
+    tagged(t => t.holds(new_tag)),
   ),
   // ---- what goes by a setting and is kept
   no(
@@ -614,6 +641,63 @@ fn deep_json(levels : Int32) -> Json {
     out = [out]
   }
   out
+}
+
+///|
+let not_afar = "asks whether a row that a reference leads to was made in this dispatch (newborn), and that is only known of the row the rule is about: ask it in a rule about that row"
+
+///|
+let new_shop : @m.Condition[Shop] = @m.condition("new_shop", of=shop, s => {
+  s.newborn()
+})
+
+///|
+/// One word for each shop.
+priv struct Tag {
+  shop : @m.Field[Tag, @m.Id[Shop], @m.Link]
+  times : @m.Field[Tag, Int64, @m.Mutable]
+}
+
+///|
+let tag : @m.Entity[Tag] = @m.entity(
+  @m.name("Tag"),
+  c => {
+    shop: c.refers("shop_id", shop.name),
+    times: c.mutable("times", @m.int),
+  },
+  keys=t => [@m.key([t.shop.col()], or_refuse=@m.refusal("tagged", status=409))],
+)
+
+///|
+let new_tag : @m.Condition[Tag] = @m.condition("new_tag", of=tag, t => {
+  t.newborn()
+})
+
+///|
+/// About the tag of a shop, that there is or that is made.
+fn tagged(
+  cond : (@m.Host[Tag, Passed]) -> @m.Expr[Tag, Passed, Bool],
+) -> Array[@m.Module] {
+  [
+    ..letters(i => {
+      [
+        @m.at(
+          tag,
+          e => {
+            @m.or_born([tag.f.shop.matches(e[i.by])], [
+              tag.f.times.from(@m.lit(0L)),
+            ])
+          },
+          (t, _) => {
+            @m.when(cond(t), @m.skip()).otherwise(
+              @m.apply(t.set(tag.f.times, t[tag.f.times] + @m.lit(1L))),
+            )
+          },
+        ),
+      ]
+    }),
+    @m.module_("tags", [tag.part()]),
+  ]
 }
 
 ///|

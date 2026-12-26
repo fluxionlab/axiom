@@ -2159,7 +2159,8 @@ let callers : Array[Example] = [
     listed: [
       "seated of Seat, member_id is person   [ALSO ONE WHO NO LONGER COUNTS: suspended, because \"a try\"]   [whether he counts never asks his own row]",
       "Seat.member_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do <- seated",
+      "Do <- seated", "suspended:", "  person has no row any more, or it leads to somebody else; also where the code is let through",
+      "  person no longer counts",
     ],
   },
   {
@@ -2365,7 +2366,7 @@ let callers : Array[Example] = [
       "peep of Acct live: me.st in ('draft', 'open') else gone; me.st in ('open') else paused",
       "  by st: counts while open; NO LONGER COUNTS while draft, closed", "Acct.st state draft|open|closed",
       "Do <- peep   [ALSO ONE WHO NO LONGER COUNTS: paused, because \"one who is suspended has to see his own\"]   [still refused: gone]",
-      "gone: peep no longer counts", "paused: peep no longer counts",
+      "gone: peep no longer counts",
     ],
   },
   {
@@ -2377,7 +2378,7 @@ let callers : Array[Example] = [
       "peep of Acct live: me.st in ('draft', 'open') else gone; me.st in ('open') else paused",
       "  by st: counts while open; NO LONGER COUNTS while draft, closed", "Acct.st state draft|open|closed",
       "Do <- peep   [ALSO ONE WHO NO LONGER COUNTS: paused, gone, because \"one who is suspended has to see his own\"]",
-      "gone: peep no longer counts", "paused: peep no longer counts",
+      "gone: peep has no row any more, or it leads to somebody else; also where the code is let through",
     ],
   },
   {
@@ -2453,7 +2454,7 @@ let callers : Array[Example] = [
       "sat of Seat9, u_id is person live: me.st in ('on') else nope", "  by st: counts while on; NO LONGER COUNTS while off",
       "Seat9.st state on|off", "Seat9.u_id id -> User   [points at User and is not stamped: see who fills it in]",
       "Do <- sat   [ALSO ONE WHO NO LONGER COUNTS: nope, because \"who left still sees earlier work\"]",
-      "Do1 <- anyone", "nope: sat no longer counts",
+      "Do1 <- anyone", "nope: sat has no row any more, or it leads to somebody else; also where the code is let through",
     ],
   },
   {
@@ -2652,7 +2653,8 @@ let callers : Array[Example] = [
     refused: [],
     listed: [
       "  few: me.name = 'a' else nope", "Do <- person   [ALSO ONE WHO NO LONGER COUNTS: suspended, because \"they may appeal\"]   [still only few]",
-      "nope: is person, and not few",
+      "nope: is person, and not few", "suspended:", "  person has no row any more, or it leads to somebody else; also where the code is let through",
+      "  person no longer counts",
     ],
   },
   {
@@ -2720,7 +2722,7 @@ test "the listing of what the examples of callers stand next to" {
       #|secret: handed to its owner only.
       #|not personal: the author says that it is not personal data, with the reason in brackets.
       #|erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.
-      #|The refusal codes are all in the last section, refusals: when each of them is the answer.
+      #|The codes the application refuses with are all in the last section, refusals: when each of them is the answer. The framework has some of its own, as for what is given in a wrong form, for a version that is no longer the newest, or for nobody signed in; of those only not_found is told.
       #|What stands in square brackets is a remark of the kernel, not of the author: not always an error, but somebody should look at each one.
       #|Only what follows from the declarations and who is given what is told here. Not told are columns and references that nothing follows from, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that.
       #|== callers
@@ -2807,7 +2809,7 @@ test "the head of the listing explains what stands in it" {
       #|secret: handed to its owner only.
       #|not personal: the author says that it is not personal data, with the reason in brackets.
       #|erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.
-      #|The refusal codes are all in the last section, refusals: when each of them is the answer.
+      #|The codes the application refuses with are all in the last section, refusals: when each of them is the answer. The framework has some of its own, as for what is given in a wrong form, for a version that is no longer the newest, or for nobody signed in; of those only not_found is told.
       #|What stands in square brackets is a remark of the kernel, not of the author: not always an error, but somebody should look at each one.
       #|Only what follows from the declarations and who is given what is told here. Not told are columns and references that nothing follows from, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that.
       #|== callers
@@ -2877,7 +2879,9 @@ test "the head of the listing explains what stands in it" {
       #|  is robot, and not few
       #|not_in_team: teammate no longer counts
       #|not_on_duty: staff no longer counts
-      #|suspended: person no longer counts
+      #|suspended:
+      #|  person has no row any more, or it leads to somebody else; also where the code is let through
+      #|  person no longer counts
       #|
     ),
   )
