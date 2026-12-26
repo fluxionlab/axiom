@@ -57,6 +57,15 @@ fn Work::hosts(
     }
     now is [id, ..] && self.stays(node, step, stand, id, goes_by)
   }
+  // Where the key cannot be told yet, it may come to be that of any row, and that of none. Of such a row nothing
+  // is known; but what is done where one is found may be about others that are.
+  let told = (cells : Array[@plan.CellPlan]) => {
+    let sure = self.is_told(entity, cells, eyes, unsure)
+    if !sure {
+      found.push({ row: Given(entity, "", Map([])), newborn: false, })
+    }
+    sure
+  }
   match step.host {
     At(ById(ast, missing~)) =>
       for id in unsure.tell(ast, eyes, x => @eval.value(x, eyes)).values {
@@ -71,14 +80,16 @@ fn Work::hosts(
         }
       }
     At(OwnRow) => found.push(row(stand.event.id()))
-    At(ByKey(key~, cells, missing~)) =>
+    At(ByKey(key~, cells, missing~)) => {
+      let sure = told(cells)
       for of in self.cells_told(entity, cells, eyes, unsure, guess=true) {
-        if !by_key(key, of) {
+        if !by_key(key, of) || !sure {
           none.push((Missing, missing))
         }
       }
+    }
     At(OrBorn(key~, cells, rest~)) => {
-      let mut makes = false
+      let mut makes = !told(cells)
       for of in self.cells_told(entity, cells, eyes, unsure, guess=true) {
         if !by_key(key, of) {
           makes = true

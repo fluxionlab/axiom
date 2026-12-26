@@ -114,6 +114,30 @@ fn Work::cells_told(
 }
 
 ///|
+/// Whether it is told for certain what these columns come to be, be it one value or one of several.
+fn Work::is_told(
+  self : Work,
+  entity : String,
+  cells : Array[@plan.CellPlan],
+  eyes : Eyes,
+  unsure : Unsure,
+) -> Bool raise @eval.Short {
+  for cell in cells {
+    guard self.program().entity(entity) is Some(plan) &&
+      plan.column(cell.column) is Some(column) else {
+      raise Wrong("\{entity} has no column \{cell.column}")
+    }
+    let told = unsure.tell(cell.value, eyes, ast => {
+      @eval.value_for(ast, column.ty, eyes)
+    })
+    if !told.sure {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// What may have changed when this rule has its turn, that is caused by the node.
 fn Work::unsure_for(
   self : Work,

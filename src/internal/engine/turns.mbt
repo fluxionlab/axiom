@@ -84,7 +84,7 @@ async fn Work::foresee(
     // What each of them may write into a column of a new row: whoever makes it, and those that find it.
     let into_new : Map[
       (Int32, @plan.RowKey, String),
-      Array[(Int32, Array[@plan.Value?])],
+      Array[(Int32, Array[Holding?])],
     ] = Map([])
     let given_to = (one : Coming, column : String) => {
       into_new.get_or_init((one.piece, one.row, column), () => {
@@ -1027,7 +1027,7 @@ fn Turns::names_of_new(
       let (column, group) = sequence
       into
       .get_or_init(Next(entity, column, group_of(group, one.birth)), () => [])
-      .push(Next(entity, column, group_of(group, came.cells)))
+      .push(Next(entity, column, group_of(group, names_of(came.cells))))
     }
   }
 }
@@ -1064,7 +1064,7 @@ fn Turns::new_row(
     self.calls.search_by(c => c.same(call)) is Some(i) {
     for came in self.mays[i].came {
       if came.row.entity == row.entity &&
-        came.cells.iter().all(c => is_it(c.0, c.1)) {
+        came.cells.iter().all(c => is_it(c.0, c.1.names())) {
         rows.push(came.row)
       }
     }
