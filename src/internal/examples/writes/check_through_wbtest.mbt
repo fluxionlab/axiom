@@ -126,18 +126,38 @@ let use_one : @m.Interaction[UseOne, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-struct UseSeen {
-  token : @m.Field[UseSeen, @m.Id[Token], @m.Told]
+struct OneToken {
+  token : @m.Field[OneToken, @m.Id[Token], @m.Told]
 }
 
 ///|
 /// He says which version of it he has looked at.
-let use_seen : @m.Interaction[UseSeen, Unit, @m.System] = @m.interaction(
+let use_seen : @m.Interaction[OneToken, Unit, @m.System] = @m.interaction(
   "UseSeen",
   who=@m.system,
   outcome=@m.done(),
   i => { token: i.arg_id("token_id", token.name, @m.anyones(), seen=true), },
   does=(i, _) => [uses(e => @m.by_id(e[i.token], missing=@m.refuse(no_token)))],
+)
+
+///|
+/// The same as a check, asked as what is needed.
+let use_needed : @m.Interaction[OneToken, Unit, @m.System] = @m.interaction(
+  "UseNeeded",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { token: i.arg_id("token_id", token.name, @m.anyones()), },
+  needs=(i, _) => {
+    [
+      @m.need(
+        token,
+        e => @m.by_id(e[i.token], missing=@m.refuse(no_token)),
+        (p, _) => p[token.f.used].negate(),
+        or_refuse=used_up,
+      ),
+    ]
+  },
+  does=(i, _) => [uses(e => @m.by_id(e[i.token]))],
 )
 
 ///|
@@ -148,6 +168,7 @@ let tokens : @m.Module = @m.module_("tokens", [
   use_listed.part(),
   use_one.part(),
   use_seen.part(),
+  use_needed.part(),
 ])
 
 ///|
@@ -376,5 +397,26 @@ async test "postgres: the version he has looked at is compared with that of the 
     assert_eq(said, "stale_version")
     assert_eq(code(() => use_it(one, 2)), "done")
     t.close()
+  })
+}
+
+///|
+async test "postgres: what is needed is asked of the row as it is held" {
+  @bench.on_postgres("need_waits", async fn(url) {
+    let t = @trial.Trial::open(
+      [tokens],
+      store=@app.postgres(url),
+      starts_at=start,
+    )
+    let (ann, _) = a_member(t, "Ann")
+    let gate = t.door().system("the gate")
+    let one = a_token(t, ann)
+    let said = while_it_changes(url, "UPDATE \"Token\" SET \"used\" = true", () => {
+      ignore(
+        t.app().dispatch(use_needed, by=gate, [use_needed.f.token.to(one)]),
+      )
+    })
+    t.close()
+    assert_eq(said, "used_up")
   })
 }

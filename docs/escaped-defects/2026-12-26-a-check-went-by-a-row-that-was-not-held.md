@@ -30,7 +30,7 @@ fix-commit: 3bcd25bb43f49992d155b4dcfa84cbd39392a56d
   | 是不是已经办过（`once`） | 先拿这个键的锁，再查 | covered：`the same thing asked twice at once is done once, and told twice` |
   | 归属（`mine`、`fits` 等） | 只在锁内问 | covered：锁由 `whichever lock the plan forgets*` 逐条核对 |
   | 看过的版本（`seen`） | 只在锁内比 | 原来没有例子，added：`postgres: the version he has looked at is compared with that of the row as it is held` |
-  | `needs` | 只在锁内问 | covered：`two at once pay out of one order, and it is not paid out twice` |
+  | `needs` | 只在锁内问 | 原来没有并发的例子，added：`postgres: what is needed is asked of the row as it is held` |
   | 交互的 `checks` | 没有 | added：下面四条 |
   | 记录里的 `checks` | 没有 | added：`so it is with a check in a record of the payload` |
   | 大对象是不是他交来的 | 归属不会变；是不是将被清走，写入时在锁内再问 | covered：`a large object in a payload has to be his` |
