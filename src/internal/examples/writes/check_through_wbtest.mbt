@@ -126,12 +126,28 @@ let use_one : @m.Interaction[UseOne, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+struct UseSeen {
+  token : @m.Field[UseSeen, @m.Id[Token], @m.Told]
+}
+
+///|
+/// He says which version of it he has looked at.
+let use_seen : @m.Interaction[UseSeen, Unit, @m.System] = @m.interaction(
+  "UseSeen",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { token: i.arg_id("token_id", token.name, @m.anyones(), seen=true), },
+  does=(i, _) => [uses(e => @m.by_id(e[i.token], missing=@m.refuse(no_token)))],
+)
+
+///|
 let tokens : @m.Module = @m.module_("tokens", [
   user.part(),
   token.part(),
   use_token.part(),
   use_listed.part(),
   use_one.part(),
+  use_seen.part(),
 ])
 
 ///|
@@ -329,5 +345,36 @@ async test "postgres: what a check has found before it could hold the row does n
     })
     t.close()
     assert_eq(said, "used_up")
+  })
+}
+
+///|
+async test "postgres: the version he has looked at is compared with that of the row as it is held" {
+  @bench.on_postgres("seen_waits", async fn(url) {
+    let t = @trial.Trial::open(
+      [tokens],
+      store=@app.postgres(url),
+      starts_at=start,
+    )
+    let (ann, _) = a_member(t, "Ann")
+    let gate = t.door().system("the gate")
+    let use_it = async fn(one : @m.Id[Token], version : Int32) {
+      ignore(
+        t
+        .app()
+        .dispatch(use_seen, by=gate, [use_seen.f.token.to(one)], seen={
+          "token_id": version,
+        }),
+      )
+    }
+    let one = a_token(t, ann)
+    let said = while_it_changes(
+      url,
+      "UPDATE \"Token\" SET \"_version\" = \"_version\" + 1",
+      () => use_it(one, 1),
+    )
+    assert_eq(said, "stale_version")
+    assert_eq(code(() => use_it(one, 2)), "done")
+    t.close()
   })
 }
