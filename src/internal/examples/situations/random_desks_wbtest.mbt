@@ -290,8 +290,9 @@ async fn desks_by_engine(
     },
   )
   let old = trial.layer_notes().any(n => n.contains("goes by what was"))
+  let late = held_late(trial)
   trial.close()
-  (got, old)
+  ("\{got}\{late}", old)
 }
 
 ///|

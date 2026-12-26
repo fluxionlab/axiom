@@ -118,6 +118,18 @@ async fn found(trial : @trial.Trial, sql : String) -> String {
 }
 
 ///|
+/// The rows that were not held when the first rule had its turn. Every row a rule comes to has to be
+/// foreseen, and there have to be none. A key somebody has changed on the way can only be locked then.
+fn held_late(trial : @trial.Trial) -> String {
+  let late = trial.layer_notes().filter(n => n.has_prefix("held late: the row"))
+  if late is [] {
+    ""
+  } else {
+    "; BROKEN \{late.join(", ")}"
+  }
+}
+
+///|
 /// One dispatch on a new database. `tables`: which columns of which tables count, in this order.
 async fn came(
   name : String,
@@ -140,6 +152,7 @@ async fn came(
       }
       out.join(" | ")
     })
+    let got = "\{got}\{held_late(trial)}"
     trial.close()
     got
   })

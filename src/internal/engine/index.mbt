@@ -8,8 +8,8 @@ priv struct Index {
   /// The entities of which a rule can remove a row.
   can_go : Map[String, Unit]
   shut : Array[Shut]
-  /// Of each rule about a set, what of the set stays as it is until its turn comes.
-  staying : Map[String, Array[@plan.Ast]]
+  /// What stays as it is until the turn of a rule comes, once it has been asked of this root.
+  firm : Map[@plan.RootKey, Map[(Int32, String), Firm]]
 }
 
 ///|
@@ -51,14 +51,7 @@ fn Index::new(program : @plan.Program) -> Index {
       }
     }
   }
-  {
-    steps,
-    derived,
-    sources,
-    can_go,
-    shut: shut_doors(steps),
-    staying: staying(program, steps.values().collect()),
-  }
+  { steps, derived, sources, can_go, shut: shut_doors(steps), firm: Map([]), }
 }
 
 ///|

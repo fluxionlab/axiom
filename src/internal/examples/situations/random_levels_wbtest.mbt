@@ -615,8 +615,10 @@ async fn house_by_engine(
     },
   )
   let old = trial.layer_notes().any(n => n.contains("goes by what was"))
+  let late = held_late(trial)
   trial.close()
-  (if got == "made and removed" { "refused" } else { got }, old)
+  let got = if got == "made and removed" { "refused" } else { got }
+  ("\{got}\{late}", old)
 }
 
 ///|

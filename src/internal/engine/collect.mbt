@@ -409,8 +409,8 @@ async fn Work::hold_for(
   self.hold(wanted)
   for one in self.run.held.taken()[before:] {
     let what = match one {
-      Row(row, _, _) => "\{row.entity} \{row.id}"
-      Key(name, _) => name
+      Row(row, _, _) => "the row \{row.entity} \{row.id}"
+      Key(name, _) => "the key \{name}"
     }
     self.run.engine.note("held late: \{what}")
   }

@@ -503,12 +503,10 @@ async fn done_by(
       "\{chairs} | \{found(trial, "SELECT \"most\" FROM \{@names.table("Room")}")}"
     },
   )
+  let late = held_late(trial)
   trial.close()
-  if got == "made and removed" {
-    "refused"
-  } else {
-    got
-  }
+  let got = if got == "made and removed" { "refused" } else { got }
+  "\{got}\{late}"
 }
 
 ///|

@@ -1,5 +1,5 @@
-// Which rows a set may come to pick is asked before anything is done, so that they are held. Then
-// only that part of what the set asks may keep a row out which nobody before it in the layer turns.
+// Which rows a rule may come to change is asked before anything is done, so that they are held. Then
+// only that may keep a row out, or a branch, which nobody turns before the rule has its turn.
 
 ///|
 /// What may change: the entity and the column, or that rows of the entity come or go.
@@ -11,14 +11,16 @@ priv struct Changes {
 }
 
 ///|
-/// What these rules may change themselves, and whatever is computed from that.
+/// What these rules may change themselves, and whatever is computed from that. `born`: rows of these
+/// entities come without a rule.
 fn Changes::by(
   program : @plan.Program,
   steps : Array[@plan.StepPlan],
+  born : Array[String],
 ) -> Changes {
   let out : Changes = {
     cells: Map([]),
-    rows: Map([]),
+    rows: Map::from_array(born.map(entity => (entity, ()))),
     computed: Map::from_array(
       program.derived.map(d => ((d.entity, d.column), ())),
     ),
@@ -174,27 +176,97 @@ fn Changes::turn(
 }
 
 ///|
-/// Of each rule about a set, the parts of what the set asks that nobody before it turns, whom it may
-/// find already done in its own layer.
+/// What is as firm at the turn of a rule as it was when the locks were taken.
+priv struct Firm {
+  /// Of a set, those parts of what it asks.
+  where_ : Array[@plan.Ast]
+  /// Of each arm, whether what it asks is.
+  arms : Array[Bool]
+}
+
+///|
+/// Of every node of what is dispatched, and every rule it causes: what nobody turns before the rule
+/// has its turn.
 ///
-/// Those are all whose place is said, where its own is; and in any case the rule itself: done for the
-/// row before this one, or for another cause and the same set. Whoever has written a row holds it, and
-/// what it is foretold to write is known (`Work::turning`), so here only that counts which stands
-/// elsewhere.
-fn staying(
+/// Before it are the layers before its own; in its own layer all whose place is said, where its own
+/// is, and not after it; and in any case the rule itself, for the row before this one, or for another
+/// cause and the same set. Whoever has written a row holds it, and what it is foretold to write is
+/// known (`Work::turning`), so here only that counts which stands elsewhere.
+fn firm(
   program : @plan.Program,
-  steps : Array[@plan.StepPlan],
-) -> Map[String, Array[@plan.Ast]] {
+  root : @plan.RootPlan,
+) -> Map[(Int32, String), Firm] {
+  let all = []
+  let born = []
+  for n, node in root.nodes {
+    let layer = root.layer_of(n)
+    for step in program.caused_by(root.root, node) {
+      all.push((n, layer, step))
+    }
+    if node.from is Some({ branch: Decided | Recorded, .. }) {
+      born.push(node.entity)
+    }
+  }
   let out = Map([])
-  let in_line = steps.filter(s => s.line is Some(_))
-  let those = Changes::by(program, in_line)
-  for step in steps {
-    guard step.host is Each(each) else { continue }
-    let own = Changes::by(program, [step])
-    out[step.name] = parts(each.where_).filter(p => {
-      !own.turn(p, step.entity, own=false) &&
-      !(step.line is Some(_) && those.turn(p, step.entity, own=false))
+  // Most have nobody beside them who goes before.
+  let known : Map[(Int32, Int32?, String), Changes] = Map([])
+  for one in all {
+    let (n, layer, step) = one
+    let place = step.line.map(l => l.place)
+    let changes = known.get_or_init((layer, place, step.name), () => {
+      let before = []
+      for other in all {
+        let (_, at, by) = other
+        if at < layer ||
+          (
+            at == layer &&
+            (
+              by.name == step.name ||
+              (
+                (by.line, place) is (Some(line), Some(place)) &&
+                line.place <= place
+              )
+            )
+          ) {
+          before.push(by)
+        }
+      }
+      Changes::by(program, before, if layer > 0 { born } else { [] })
     })
+    let stays = (ast : @plan.Ast) => !changes.turn(ast, step.entity, own=false)
+    out[(n, step.name)] = {
+      where_: match step.host {
+        Each(each) => parts(each.where_).filter(stays)
+        At(_) => []
+      },
+      arms: step.arms.map(arm => {
+        match arm.if_ {
+          When(cond) => stays(cond)
+          Always | Otherwise | Judged(_, _, _, ..) => true
+        }
+      }),
+    }
   }
   out
+}
+
+///|
+/// In which layer the rules are done that this node causes, the first being 0.
+fn @plan.RootPlan::layer_of(self : @plan.RootPlan, node : Int32) -> Int32 {
+  for n = node, layer = 0 {
+    match self.nodes[n].from {
+      None => break layer
+      Some({ branch: Decided | Recorded, .. }) => break layer + 1
+      Some(from) => continue from.node, layer + 1
+    }
+  }
+}
+
+///|
+/// What is firm for this rule when the node causes it.
+fn Work::firm_for(self : Work, node : Int32, step : @plan.StepPlan) -> Firm {
+  self.run.engine.index.firm
+  .get_or_init(self.root.root, () => firm(self.program(), self.root))
+  .get((node, step.name))
+  .unwrap_or({ where_: [], arms: step.arms.map(_ => false), })
 }

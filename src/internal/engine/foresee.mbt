@@ -67,10 +67,10 @@ fn Work::hosts(
     Each(each) => {
       guard @eval.value(each.of, eyes) is Text(of) else { return ([], None) }
       let out = []
-      let staying = self.run.engine.index.staying.get(step.name).unwrap_or([])
+      let firm = self.firm_for(node, step).where_
       let fits = (host : Hosted) => {
         let turning = self.turning_of(node, step, host.row)
-        staying
+        firm
         .iter()
         .all(p => {
           asks_turned(p, entity, turning) ||
@@ -89,7 +89,7 @@ fn Work::hosts(
       }
       if each.with_new != Some(false) {
         for one in self.coming {
-          guard one.entity == entity && one.layer <= self.layer_of(node) else {
+          guard one.entity == entity && one.layer <= self.root.layer_of(node) else {
             continue
           }
           let host = Hosted::{
@@ -139,7 +139,7 @@ fn Work::others_with_key(
     }
   }
   for one in self.coming {
-    guard one.entity == entity && one.layer <= self.layer_of(node) else {
+    guard one.entity == entity && one.layer <= self.root.layer_of(node) else {
       continue
     }
     let row = At::Given(entity, "", one.cells)
@@ -180,7 +180,7 @@ fn Work::found_by(
   node : Int32,
   step : @plan.StepPlan,
 ) -> Bool {
-  let layer = self.layer_of(node)
+  let layer = self.root.layer_of(node)
   by.1 < layer ||
   (
     by.1 == layer &&
@@ -211,7 +211,7 @@ fn Work::turning_of(
   guard all is Some(all) else { return out }
   for column, by in all {
     let by = by.filter(t => {
-      !(t.step.name == step.name && t.layer == self.layer_of(node)) &&
+      !(t.step.name == step.name && t.layer == self.root.layer_of(node)) &&
       self.found_by((t.step, t.layer), node, step)
     })
     if by is [_, ..] {
@@ -219,18 +219,6 @@ fn Work::turning_of(
     }
   }
   out
-}
-
-///|
-/// In which layer the rules are done that this node causes, the first being 0.
-fn Work::layer_of(self : Work, node : Int32) -> Int32 {
-  for n = node, layer = 0 {
-    match self.root.nodes[n].from {
-      None => break layer
-      Some({ branch: Decided | Recorded, .. }) => break layer + 1
-      Some(from) => continue from.node, layer + 1
-    }
-  }
 }
 
 ///|
@@ -317,6 +305,7 @@ fn Work::foretell(
   let from = step.from(node~, step=place, branch=Arm(0), effect=0)
   let (hosts, missing) = self.hosts(node, step, stand)
   let eyes = self.eyes(event=stand.event, was?=stand.was, hint=true)
+  let firm = self.firm_for(node, step)
   if missing is Some((branch, then)) {
     self.foretell_effects(stands, { ..from, branch, }, step.entity, then, eyes)
   }
@@ -330,7 +319,8 @@ fn Work::foretell(
       let holds = try {
         match arm.if_ {
           Always | Otherwise => Some(true)
-          When(cond) if asks_turned(cond, step.entity, turning) => None
+          When(cond) if !firm.arms[i] || asks_turned(cond, step.entity, turning) =>
+            None
           When(cond) => Some(@eval.holds(cond, eyes))
           Judged(_, _, _, ..) => None
         }
@@ -376,7 +366,7 @@ fn Work::foretell_birth(
 ) -> Unit {
   let layer = match from.branch {
     Decided | Recorded => 0
-    _ => self.layer_of(from.node)
+    _ => self.root.layer_of(from.node)
   }
   match
     self.coming.iter().find_first(o => o.entity == entity && o.cells == cells) {
@@ -449,7 +439,7 @@ fn Work::foretell_effects(
     }
   }
   if eyes.host is Some(host) && self.step_of(from) is Some(step) {
-    self.foretell_writes(host, step, self.layer_of(from.node), patch, lost)
+    self.foretell_writes(host, step, self.root.layer_of(from.node), patch, lost)
   }
   guard eyes.host is Some(Row(key)) && self.store.get(key) is Some(row) else {
     return
