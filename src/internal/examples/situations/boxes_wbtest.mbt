@@ -1,0 +1,576 @@
+// The slips of a box: which one is the latest where two are of the same rank, and what number each
+// gets where several are made in one layer.
+
+///|
+struct Box {
+  most : @m.Field[Box, Int64, @m.Mutable]
+  last : @m.Field[Box, Int64?, @m.Derived]
+  held : @m.Field[Box, Int64, @m.Derived]
+}
+
+///|
+let box : @m.Entity[Box] = @m.entity(@m.name("Box"), c => {
+  most: c.mutable("most", @m.int),
+  last: c.derived("last", @m.opt(@m.int)),
+  held: c.derived("held", @m.int),
+})
+
+///|
+struct Slip {
+  box : @m.Field[Slip, @m.Id[Box], @m.Link]
+  what : @m.Field[Slip, Int64, @m.Fixed]
+  rank : @m.Field[Slip, Int64, @m.Mutable]
+  n : @m.Field[Slip, Int64, @m.Mutable]
+  /// Which one of its box.
+  no : @m.Field[Slip, Int64, @m.Stamped]
+  st : @m.Field[Slip, St, @m.Staged]
+}
+
+///|
+let slip : @m.Entity[Slip] = @m.entity(@m.name("Slip"), c => {
+  let box = c.refers("box_id", box.name)
+  {
+    box,
+    what: c.col("what", @m.int),
+    rank: c.mutable("rank", @m.int),
+    n: c.mutable("n", @m.int),
+    no: c.sequence("no", within=[box.col()]),
+    st: c.state("st", all=all_st, born=[P]),
+  }
+})
+
+///|
+struct Sort_ {
+  box : @m.Field[Sort_, @m.Id[Box], @m.Told]
+}
+
+///|
+let sort_ : @m.Interaction[Sort_, Unit, @m.System] = @m.interaction(
+  "Sort",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { box: i.arg_id("box_id", box.name, @m.anyones()), },
+)
+
+///|
+/// What is computed of the slips of a box.
+fn slips_told(w : @m.Wiring) -> Unit {
+  w.compute(
+    box.f.last,
+    @m.latest(
+      slip,
+      by=slip.f.box,
+      value=x => x[slip.f.what],
+      order=x => x[slip.f.rank],
+      where_=x => x[slip.f.st].among([P, H]),
+    ),
+  )
+  w.compute(
+    box.f.held,
+    @m.count(slip, by=slip.f.box, where_=x => x[slip.f.st].among([H])),
+  )
+}
+
+///|
+/// What, number, rank, n and state of every slip; then of the box.
+let slip_tables : Array[(String, String)] = [
+  ("Slip", "\"what\", \"no\", \"rank\", \"n\", \"st\""),
+  ("Box", "\"most\", \"last\", \"held\""),
+]
+
+///|
+/// Whether the last one is, of those of the highest rank, the one whose id is the greatest.
+let last_by_id : (String, String) = {
+  let s = @names.table("Slip")
+  (
+    "Box",
+    "(SELECT s.\"what\" FROM \{s} AS s WHERE s.\"st\" IN ('p', 'h') ORDER BY s.\"rank\" DESC, s.\"id\" DESC LIMIT 1) = \"last\", 1",
+  )
+}
+
+///|
+fn[V] listed(steps : Array[@m.Step[V]], turned : Bool) -> Array[@m.Step[V]] {
+  let steps = steps.copy()
+  if turned {
+    steps.rev_in_place()
+  }
+  steps
+}
+
+///|
+/// `slips`: what, rank, n and state of each that is there; they are numbered as they come. The rules
+/// are listed both ways round.
+async fn sorts(
+  name : String,
+  expect : String,
+  slips : Array[(Int64, Int64, Int64, St)],
+  rules : (Sort_) -> Array[@m.Step[Sort_]],
+  then~ : Array[@m.Step[Slip]] = [],
+  tables~ : Array[(String, String)] = slip_tables,
+) -> Unit {
+  for turned in [false, true] {
+    let m = @m.module_("slips", [box.part(), slip.part(), sort_.part()], wires=w => {
+      slips_told(w)
+      w.when_asked(sort_, (i, _) => listed(rules(i), turned))
+      if then is [_, ..] {
+        w.on(slip.f.st.enters(H), listed(then, turned))
+      }
+    })
+    let how = if turned { ", listed the other way" } else { "" }
+    came("\{name}\{how}", expect, m, tables, async fn(t) {
+      let id = t.seed(box, [@trial.holds(box.f.most, 0L)])
+      for s in slips {
+        ignore(
+          t.seed(slip, [
+            @trial.holds(slip.f.box, id),
+            @trial.holds(slip.f.what, s.0),
+            @trial.holds(slip.f.rank, s.1),
+            @trial.holds(slip.f.n, s.2),
+            @trial.holds(slip.f.st, s.3),
+          ]),
+        )
+      }
+      ignore(
+        t.app().dispatch(sort_, by=t.door().system("c"), [sort_.f.box.to(id)]),
+      )
+    })
+  }
+}
+
+///|
+/// A new slip in the box.
+fn makes_slip(
+  i : Sort_,
+  what : Int64,
+  rank : Int64,
+  place : Int32?,
+) -> @m.Step[Sort_] {
+  let f = slip.f
+  at_place(
+    @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
+      @m.always(
+        @m.apply(
+          @m.born(slip, _ => {
+            [
+              f.box.from(x.id()),
+              f.what.from(@m.lit(what)),
+              f.rank.from(@m.lit(rank)),
+              f.n.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
+        ),
+      )
+    }),
+    place,
+    box,
+  )
+}
+
+///|
+/// The box is told which one is the last.
+fn takes_last(i : Sort_, place : Int32?) -> @m.Step[Sort_] {
+  at_place(
+    @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
+      @m.always(@m.apply(x.set(box.f.most, x[box.f.last].or(@m.lit(0L)))))
+    }),
+    place,
+    box,
+  )
+}
+
+///|
+/// The slip that says this is given a rank.
+fn ranks(
+  i : Sort_,
+  what : Int64,
+  rank : Int64,
+  place : Int32?,
+) -> @m.Step[Sort_] {
+  at_place(
+    @m.each(
+      slip,
+      of=e => e[i.box],
+      within=slip.f.box,
+      where_=(x, _) => x[slip.f.what].equals(@m.lit(what)),
+      any_order="there is one",
+      (x, _) => @m.always(@m.apply(x.set(slip.f.rank, @m.lit(rank)))),
+    ),
+    place,
+    slip,
+  )
+}
+
+///|
+async test "the latest where two are of the same rank is the one with the greater id" {
+  sorts(
+    "one makes the latest, and another goes by it",
+    "11 1 5 0 p, 12 2 4 0 p | 11 11 0",
+    [],
+    i => {
+      [
+        makes_slip(i, 11L, 5L, Some(0)),
+        makes_slip(i, 12L, 4L, Some(1)),
+        takes_last(i, Some(2)),
+      ]
+    },
+  )
+  sorts(
+    "nothing is said of when it is gone by, so it is as it was before",
+    "11 1 5 0 p, 12 2 4 0 p | 0 11 0",
+    [],
+    i => {
+      [
+        makes_slip(i, 11L, 5L, Some(0)),
+        makes_slip(i, 12L, 4L, Some(1)),
+        takes_last(i, None),
+      ]
+    },
+  )
+  // Which of the two is the last is not told by the order: the ids tell it, and the other way round
+  // each has the same id.
+  sorts(
+    "two are made of the same rank, and another goes by the latest",
+    "1 1",
+    [],
+    i => {
+      [
+        makes_slip(i, 11L, 5L, Some(0)),
+        makes_slip(i, 12L, 5L, Some(1)),
+        takes_last(i, Some(2)),
+      ]
+    },
+    tables=[last_by_id],
+  )
+  for place in [(None, None), (Some(0), Some(1))] {
+    let how = if place.0 is Some(_) { "said" } else { "nothing is said" }
+    sorts(
+      "two that are there are given the same rank, \{how}",
+      "1 1 9 0 p, 2 2 9 0 p | 1 1",
+      [(1L, 1L, 0L, P), (2L, 2L, 0L, P)],
+      i => [ranks(i, 1L, 9L, place.0), ranks(i, 2L, 9L, place.1)],
+      tables=[slip_tables[0], last_by_id],
+    )
+  }
+}
+
+///|
+async test "the second goes by a total out of which the first takes rows" {
+  let f = slip.f
+  let empty_go = (i : Sort_, place : Int32?) => {
+    at_place(
+      @m.each(
+        slip,
+        of=e => e[i.box],
+        within=f.box,
+        where_=(x, _) => x[f.n].less(@m.lit(1L)),
+        any_order="each on its own",
+        (x, _) => {
+          @m.always(@m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)))
+        },
+      ),
+      place,
+      slip,
+    )
+  }
+  let second_goes = (i : Sort_, place : Int32?) => {
+    at_place(
+      @m.each(
+        slip,
+        of=e => e[i.box],
+        within=f.box,
+        where_=(x, _) => x[f.what].equals(@m.lit(2L)),
+        any_order="there is one",
+        (x, _) => {
+          @m.when(
+            x[f.box.then(box.f.held)].less(@m.lit(1L)),
+            @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+          ).otherwise(@m.skip(why="one is held"))
+        },
+      ),
+      place,
+      slip,
+    )
+  }
+  let two = [(1L, 1L, 0L, H), (2L, 2L, 1L, P)]
+  sorts(
+    "the empty ones go, and the second goes if none is held",
+    "needs an order",
+    two,
+    i => [empty_go(i, None), second_goes(i, None)],
+  )
+  sorts("the same, the empty ones first", "1 1 1 0 d, 2 2 2 1 d | 0 - 0", two, i => {
+    [empty_go(i, Some(0)), second_goes(i, Some(1))]
+  })
+  sorts(
+    "the same, the empty ones afterwards",
+    "1 1 1 0 d, 2 2 2 1 p | 0 2 0",
+    two,
+    i => [empty_go(i, Some(1)), second_goes(i, Some(0))],
+  )
+}
+
+///|
+async test "what the row that caused it holds is changed in the same layer" {
+  let f = slip.f
+  let hold = (i : Sort_) => {
+    [
+      @m.each(
+        slip,
+        of=e => e[i.box],
+        within=f.box,
+        where_=(x, _) => x[f.st].among([P]),
+        any_order="each on its own",
+        (x, _) => {
+          @m.always(@m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
+        },
+      ),
+    ]
+  }
+  let own = (place : Int32?) => {
+    at_place(
+      @m.at(slip, e => @m.by_id(e.id()), (x, _) => {
+        @m.always(@m.apply(x.set(f.n, @m.lit(5L))))
+      }),
+      place,
+      slip,
+    )
+  }
+  let up = (place : Int32?) => {
+    at_place(
+      @m.at(box, e => @m.by_id(e[f.box]), (x, e) => {
+        @m.always(@m.apply(x.set(box.f.most, e[f.n])))
+      }),
+      place,
+      box,
+    )
+  }
+  let one = [(1L, 1L, 0L, P)]
+  sorts("it is changed, then gone by", "1 1 1 5 h | 5 1 1", one, hold, then=[
+    own(Some(0)),
+    up(Some(1)),
+  ])
+  sorts("it is gone by, then changed", "1 1 1 5 h | 0 1 1", one, hold, then=[
+    own(Some(1)),
+    up(Some(0)),
+  ])
+  // Whoever reads what another writes, and says nothing of it, reads what was there.
+  sorts("nothing is said", "1 1 1 5 h | 0 1 1", one, hold, then=[
+    own(None),
+    up(None),
+  ])
+}
+
+///|
+async test "each gets the next number, and it has to be said who comes first" {
+  sorts("two make one each, nothing is said", "needs an order", [], i => {
+    [makes_slip(i, 11L, 5L, None), makes_slip(i, 12L, 4L, None)]
+  })
+  sorts("two make one each", "11 1 5 0 p, 12 2 4 0 p | 0 11 0", [], i => {
+    [makes_slip(i, 11L, 5L, Some(0)), makes_slip(i, 12L, 4L, Some(1))]
+  })
+  sorts(
+    "two make one each, in the other order",
+    "11 2 5 0 p, 12 1 4 0 p | 0 11 0",
+    [],
+    i => [makes_slip(i, 11L, 5L, Some(1)), makes_slip(i, 12L, 4L, Some(0))],
+  )
+  let f = slip.f
+  let copies = (i : Sort_, in_order : Bool) => {
+    [
+      @m.each(
+        slip,
+        of=e => e[i.box],
+        within=f.box,
+        rows=@m.OnlyOld,
+        order_by=if in_order { [f.what.falling()] } else { [] },
+        any_order?=if in_order { None } else { Some("as they come") },
+        where_=(_, _) => @m.lit(true),
+        (x, _) => {
+          @m.always(
+            @m.apply(
+              @m.born(slip, _ => {
+                [
+                  f.box.from(x[f.box]),
+                  f.what.from(x[f.what] + @m.lit(10L)),
+                  f.rank.from(x[f.what] + @m.lit(10L)),
+                  f.n.from(@m.lit(0L)),
+                  f.st.born(P),
+                ]
+              }),
+            ),
+          )
+        },
+      ),
+    ]
+  }
+  let two = [(1L, 1L, 0L, P), (2L, 2L, 0L, P)]
+  sorts("one is made for each of a set, in no order", "needs an order", two, i => {
+    copies(i, false)
+  })
+  sorts(
+    "one is made for each of a set, the last one first",
+    "1 1 1 0 p, 2 2 2 0 p, 11 4 11 0 p, 12 3 12 0 p | 0 12 0",
+    two,
+    i => copies(i, true),
+  )
+}
+
+///|
+/// Something told to a box, and the rows that are handed over with it.
+struct Told_ {
+  box : @m.Field[Told_, @m.Id[Box], @m.Link]
+  by : @m.Field[Told_, Int64, @m.Fixed]
+}
+
+///|
+let told_ : @m.Entity[Told_] = @m.entity(@m.name("Told"), c => {
+  box: c.refers("box_id", box.name),
+  by: c.col("by", @m.int),
+})
+
+///|
+struct Tell_ {
+  box : @m.Field[Tell_, @m.Id[Box], @m.Told]
+  other : @m.Field[Tell_, @m.Id[Box], @m.Told]
+  by : @m.Field[Tell_, Array[Int64], @m.Told]
+  slips : @m.Field[Tell_, Array[Int64], @m.Told]
+  rows : @m.Appends[Tell_, Told_]
+  handed : @m.Appends[Tell_, Slip]
+}
+
+///|
+/// One row is told for each of `by`, and a slip handed over for each of `slips`.
+let tell_ : @m.Interaction[Tell_, Unit, @m.System] = @m.interaction(
+  "Tell",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    box: i.arg_id("box_id", box.name, @m.anyones()),
+    other: i.arg_id("other_id", box.name, @m.anyones()),
+    by: i.arg("by", @m.list(@m.int)),
+    slips: i.arg("slips", @m.list(@m.int)),
+    rows: i.appends(told_),
+    handed: i.appends(slip),
+  },
+  decide=(_, args, i) => {
+    let out = args[i.by].map(n => {
+      i.rows.row([told_.f.box.to(args[i.box]), told_.f.by.to(n)])
+    })
+    for what in args[i.slips] {
+      out.push(
+        i.handed.row([
+          slip.f.box.to(args[i.box]),
+          slip.f.what.to(what),
+          slip.f.rank.to(0L),
+          slip.f.n.to(0L),
+          slip.f.st.born(P),
+        ]),
+      )
+    }
+    out
+  },
+)
+
+///|
+/// A slip in this box: what it says, and nothing else of its own.
+fn[V] slip_in(
+  of : (@m.Event[Box, V]) -> @m.Expr[Box, V, @m.Id[Box]],
+  what : (@m.Event[Box, V]) -> @m.Expr[Box, V, Int64],
+) -> @m.Step[V] {
+  let f = slip.f
+  @m.at(box, e => @m.by_id(of(e)), (x, e) => {
+    @m.always(
+      @m.apply(
+        @m.born(slip, _ => {
+          [
+            f.box.from(x.id()),
+            f.what.from(what(e)),
+            f.rank.from(@m.lit(0L)),
+            f.n.from(@m.lit(0L)),
+            f.st.born(P),
+          ]
+        }),
+      ),
+    )
+  })
+}
+
+///|
+/// What and number of every slip, one box after the other.
+async fn tells(
+  name : String,
+  expect : String,
+  by : Array[Int64],
+  slips : Array[Int64],
+  first~ : (Tell_) -> Array[@m.Step[Tell_]] = _ => [],
+  then~ : Array[@m.Step[Told_]] = [],
+) -> Unit {
+  let m = @m.module_(
+    "told",
+    [box.part(), slip.part(), told_.part(), tell_.part()],
+    wires=w => {
+      slips_told(w)
+      w.when_asked(tell_, (i, _) => first(i))
+      if then is [_, ..] {
+        w.on(told_.born(), then)
+      }
+    },
+  )
+  let most = "(SELECT b.\"most\" FROM \{@names.table("Box")} AS b WHERE b.\"id\" = \"box_id\")"
+  came(name, expect, m, [("Slip", "\{most}, \"no\", \"what\"")], async fn(t) {
+    let one = t.seed(box, [@trial.holds(box.f.most, 1L)])
+    let other = t.seed(box, [@trial.holds(box.f.most, 2L)])
+    ignore(
+      t
+      .app()
+      .dispatch(tell_, by=t.door().system("c"), [
+        tell_.f.box.to(one),
+        tell_.f.other.to(other),
+        tell_.f.by.to(by),
+        tell_.f.slips.to(slips),
+      ]),
+    )
+  })
+}
+
+///|
+async test "whose numbers need no order, and whose do" {
+  let f = told_.f
+  tells(
+    "one rule, two causes, and each slip says what its cause says",
+    "needs an order",
+    [7L, 8L],
+    [],
+    then=[slip_in(e => e[f.box], e => e[f.by])],
+  )
+  // Whichever is first, there is a slip with the number 1 and one with the number 2, and they are the
+  // same but for that.
+  tells(
+    "one rule, two causes, and nothing of the slips tells which cause it was",
+    "1 1 9, 1 2 9",
+    [7L, 8L],
+    [],
+    then=[slip_in(e => e[f.box], _ => @m.lit(9L))],
+  )
+  tells(
+    "the decision hands over several: they are numbered as they are listed",
+    "1 1 8, 1 2 7, 1 3 9",
+    [],
+    [8L, 7L, 9L],
+  )
+  tells(
+    "the decision hands one over, and a rule of the same layer makes another in that box",
+    "needs an order",
+    [],
+    [7L],
+    first=i => [slip_in(e => e[i.box], _ => @m.lit(9L))],
+  )
+  tells(
+    "the decision hands one over, and a rule of the same layer makes one in another box",
+    "1 1 7, 2 1 9",
+    [],
+    [7L],
+    first=i => [slip_in(e => e[i.other], _ => @m.lit(9L))],
+  )
+}

@@ -93,9 +93,6 @@ async fn Work::layers(self : Work) -> Unit {
     self.queue.clear()
     self.layer(events, self.store.now.copy(), self.entered.length(), [])
   }
-  if self.dry is None && !self.once_more() {
-    self.no_ties()
-  }
   self.run.engine.note("layers \{self.layer}")
 }
 
@@ -250,11 +247,6 @@ async fn Work::line_of(
 fn Call::same(self : Call, other : Call) -> Bool {
   physical_equal(self.step, other.step) &&
   physical_equal(self.event, other.event)
-}
-
-///|
-fn Call::is_(self : Call, other : Call) -> Bool {
-  self.same(other) && self.row == other.row
 }
 
 ///|
