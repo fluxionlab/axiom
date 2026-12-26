@@ -39,6 +39,10 @@ pub fn Program::expressions(self : Program, visit : (Ast) -> Unit) -> Unit {
   }
   for p in self.processes {
     p.sends.each(s => visit(s.value))
+    p.checks.each(c => visit(c.cond))
+    for item in p.receipt {
+      item.ty.walk(t => if t is Record(r) { r.checks.each(c => visit(c.cond)) })
+    }
   }
   for t in self.timers {
     visit(t.while_)

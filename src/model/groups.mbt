@@ -191,6 +191,7 @@ pub fn[I, U, P] Asks::group(
       missing: None,
       seen: false,
       only_noted: false,
+      holder: None,
       owners: [],
     })
   }

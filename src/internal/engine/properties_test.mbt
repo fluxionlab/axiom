@@ -227,9 +227,16 @@ async fn taken_from_a_decision(
   let ends = async fn(more : Array[(String, @plan.Value)]) -> (String, Int32) {
     let mut out = ("", 0)
     let program = shelf([], decides=true)
-    on_shelf(program, hands_over(more), async fn(bench) {
-      let how = end_of(bench.engine, go_with([("x", Int(1L))]))
-      out = (how, bench.table("Thing").length())
+    on_shelf(name="cells", program, hands_over(more), async fn(bench) {
+      let now = (
+        end_of(bench.engine, go_with([("x", Int(1L))])),
+        bench.table("Thing").length(),
+      )
+      // The second database says what the first one has said.
+      if out.0 != "" {
+        assert_eq(now, out)
+      }
+      out = now
     })
     out
   }
@@ -245,9 +252,15 @@ async fn taken_from_a_decision(
 }
 
 ///|
-async test "a state nothing is born in, and a cell there is not, are not taken from a decision" {
+async test "a state nothing is born in, a cell there is not, and one only the engine writes are not taken from a decision" {
   assert_eq(
-    taken_from_a_decision([("state", Text("Done")), ("nothing", Int(1L))]),
+    taken_from_a_decision([
+      ("state", Text("Done")),
+      ("nothing", Int(1L)),
+      ("by", Text("bob")),
+      ("no", Int(770077L)),
+      ("of_box", Int(1L)),
+    ]),
     [],
   )
 }
@@ -297,16 +310,19 @@ async test "a row is the same whoever makes it, and what looks at it sees what t
     assert_eq(one.cells.get("five"), Some(Int(5L)))
     assert_eq(one.cells.get("data"), Some(Null))
     assert_eq(bench.table("Box")[0].cells.get("sum"), Some(Int(10L)))
-    // They are written down with the event, too.
+    // On record is that they were born, and of what they were born with nothing: it stands there.
     guard bench.engine.env.driver.query(
-        "SELECT \"changes\" FROM \{@names.kernel_table(Event)} WHERE \"name\" = 'Go'",
+        "SELECT \"id\" FROM \{@names.kernel_table(Event)} WHERE \"name\" = 'Go'",
         [],
       )
       is [row] &&
-      row.get_at(0) is Some(Text(changes)) else {
+      row.get_at(0) is Some(Text(event)) else {
       fail("there is one event")
     }
-    assert_true(changes.contains("\"five\"") && changes.contains("\"by\""))
+    let all = @land.changes_of(bench.engine.env, bench.engine.tables, event)
+    let born = all.filter(c => c.what is Born)
+    assert_eq(born.map(c => c.row.entity), ["Thing", "Thing"])
+    assert_eq(born.map(c => c.cells.map(c => c.column)), [[], []])
   })
 }
 
@@ -477,5 +493,96 @@ async test "asked again with JSON in which one digit of a great number is anothe
     assert_eq(end_of(bench.engine, ask("9007199254740993")), "replayed")
     assert_eq(end_of(bench.engine, ask("9007199254740992")), "replay_mismatch")
     assert_eq(bench.table("Thing").length(), 1)
+  })
+}
+
+///|
+async test "the same JSON in other words is no change, and is known again" {
+  let keeps = sets("keeps", "text", cell(Event, "Go", "data", Json))
+  let program = shelf(
+    [keeps],
+    items=[item("x", Int), item("key", words), item("data", Json)],
+    once=Some(PerCaller(["key"])),
+  )
+  let program = {
+    ..program,
+    entities: program.entities.map(e => {
+      if e.name == "Box" {
+        {
+          ..e,
+          columns: [..e.columns, column("text", Opt(Json), Kept(Ok(Null)))],
+        }
+      } else {
+        e
+      }
+    }),
+  }
+  let ask = (key : String, data : String) => {
+    go_with([("x", Int(1L)), ("key", Text(key)), ("data", Text(data))])
+  }
+  plainly(() => {
+    on_shelf(name="json", program, Map([]), async fn(bench) {
+      let one = "{\"a\":1.0,\"b\":[0,2]}"
+      let other = "{ \"b\": [-0, 2], \"a\": 10e-1 }"
+      assert_eq(end_of(bench.engine, ask("k1", one)), "done")
+      assert_eq(end_of(bench.engine, ask("k1", other)), "replayed")
+      assert_eq(
+        end_of(bench.engine, ask("k1", "{\"a\":1,\"b\":[2,0]}")),
+        "replay_mismatch",
+      )
+      let version = bench.table("Box")[0].version
+      assert_eq(end_of(bench.engine, ask("k2", other)), "done")
+      assert_eq(bench.table("Box")[0].version, version)
+    })
+  })
+}
+
+///|
+async test "after a number a test has given, the next is greater, also where the group was counted before" {
+  plainly(() => {
+    on_shelf(name="given", shelf([], decides=true), hands_over([]), async fn(
+      bench,
+    ) {
+      bench.seed([
+        (
+          "Thing",
+          "t1",
+          Map([
+            ("box", Text("b1")),
+            ("n", Int(1L)),
+            ("by", Text("ann")),
+            ("no", Int(5L)),
+            ("state", Text("New")),
+          ]),
+        ),
+      ])
+      assert_eq(end_of(bench.engine, go_with([("x", Int(1L))])), "done")
+      let numbers = bench.table("Thing").map(t => t.cells["no"])
+      assert_true(numbers.contains(Int(5L)))
+      assert_true(numbers.contains(Int(6L)))
+      // A lower one takes nothing back.
+      for given in [("t2", 9L), ("t3", 2L)] {
+        let (id, no) = given
+        bench.seed([
+          (
+            "Thing",
+            id,
+            Map([
+              ("box", Text("b1")),
+              ("n", Int(1L)),
+              ("by", Text("ann")),
+              ("no", Int(no)),
+              ("state", Text("New")),
+            ]),
+          ),
+        ])
+      }
+      assert_eq(end_of(bench.engine, go_with([("x", Int(1L))])), "done")
+      let numbers = bench.table("Thing").map(t => t.cells["no"])
+      assert_eq(numbers.length(), 5)
+      for no in [2L, 5L, 6L, 9L, 10L] {
+        assert_true(numbers.contains(Int(no)))
+      }
+    })
   })
 }

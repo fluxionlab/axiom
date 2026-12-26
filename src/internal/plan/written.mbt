@@ -198,6 +198,7 @@ fn AllWritten::items(
       missing: _,
       seen: _,
       only_noted: _,
+      holder: _,
       owners: _,
     } = item
     let at = "\{within}.\{name}"
@@ -225,7 +226,7 @@ fn AllWritten::checks(
 
 ///|
 fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
-  let { name: _, parts, wires, derived, audits: _, used: _, unfit: _, } = m
+  let { name: _, parts, wires, derived, unrecorded: _, used: _, unfit: _, } = m
   for part in parts {
     match part {
       Entity(e, limits) => {
@@ -285,7 +286,16 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
 
 ///|
 fn AllWritten::limits(self : AllWritten, limits : LimitsPlan) -> Unit {
-  let { entity, keys: _, gates, checks, one_of: _, on_remove: _, sequences: _, } = limits
+  let {
+    entity,
+    keys: _,
+    gates,
+    checks,
+    aparts: _,
+    one_of: _,
+    on_remove: _,
+    sequences: _,
+  } = limits
   let around = Around::new(entity, host=Entity(entity))
   for g in gates {
     let { column: _, state: _, cond, or_refuse: _, } = g
@@ -375,6 +385,7 @@ fn AllWritten::process(self : AllWritten, p : ProcessPlan) -> Unit {
     unknown: _,
     look_up: _,
     receipt,
+    checks,
     completed,
     failed,
     turned,
@@ -387,6 +398,7 @@ fn AllWritten::process(self : AllWritten, p : ProcessPlan) -> Unit {
     self.type_(ty, at)
   }
   self.items(receipt, name, None)
+  self.checks(checks, Around::new(name, host=Given(name)))
   let steps = (all : Array[StepPlan]) => self.steps(all, Entity(entity), None)
   steps(completed)
   steps(failed)

@@ -2,14 +2,15 @@
 // stands in one of them or in `few_wbtest.mbt`.
 import {
   "fluxionlab/axiom/app",
+  "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/land/names",
   "fluxionlab/axiom/internal/locks",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
-  "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/internal/trial" @bench,
   "fluxionlab/axiom/model" @m,
   "fluxionlab/axiom/trial",

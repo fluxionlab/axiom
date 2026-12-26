@@ -72,6 +72,7 @@ fn no_limits(entity : String) -> @plan.LimitsPlan {
     keys: [],
     gates: [],
     checks: [],
+    aparts: [],
     one_of: [],
     on_remove: Map([]),
     sequences: [],
@@ -108,6 +109,7 @@ fn item(ty : @plan.TypePlan, whose? : @plan.WhosePlan) -> @plan.ItemPlan {
     missing: None,
     seen: false,
     only_noted: false,
+    holder: None,
     owners: [],
   }
 }
@@ -133,6 +135,7 @@ fn bare_process() -> @plan.ProcessPlan {
     unknown: "",
     look_up: Never("it cannot be asked"),
     receipt: [],
+    checks: [],
     completed: [],
     failed: [],
     turned: OnlyRecorded("it is enough"),
@@ -187,7 +190,7 @@ fn holding_all(
       ],
       wires,
       derived,
-      audits: [],
+      unrecorded: [],
       used: [],
       unfit: [],
     },
@@ -595,6 +598,9 @@ fn places_for() -> Array[PlaceFor] {
       x => holding_all([Interaction({ ..ask, checks: [check(x)], })]),
       me="Waiter",
     ),
+    place_for("what holds in an answer", [(Host, "Send"), (After, "Send")], x => {
+      holding_all([Process({ ..bare_process(), checks: [check(x)], })])
+    }),
     place_for(
       "the rows a decision goes by",
       [..given, (Line, "Dish")],
@@ -1037,7 +1043,7 @@ test "what is wrong with an expression is told wherever it is written down" {
             parts: bad.beside,
             wires: [],
             derived: [],
-            audits: [],
+            unrecorded: [],
             used: [],
             unfit: [],
           },

@@ -60,7 +60,7 @@ async test "two dispatches in one transaction: the second sees the first, nobody
   let mut now = 1_750_000_000_000L
   let told : Array[(Int64, Int32)] = []
   let after : async (@code.Told) -> Unit = async fn(one) {
-    told.push((one.at, one.changes.length()))
+    told.push((one.at, (one.changes)().length()))
   }
   on_each(
     "outer_two",
@@ -198,27 +198,43 @@ async test "whatever the application makes of an error, nothing of that transact
     // It gives up waiting for a dispatch, and goes on as if nothing were.
     let slow = async fn(run : @engine.Run) {
       first(run)
-      faulty.at = async fn(_) { @async.sleep(60_000) }
+      let mut stands = false
+      faulty.at = async fn(_) {
+        stands = true
+        @async.sleep(60_000)
+      }
       defer {
         faulty.at = _ => ()
       }
-      let done = @async.with_timeout_opt(50, async fn() {
-        ignore(@engine.step(run, paying("ann", "o1", 1L, "slow")))
+      @async.with_task_group(async fn(group) {
+        let step = group.spawn(allow_failure=true, async fn() {
+          ignore(@engine.step(run, paying("ann", "o1", 1L, "slow")))
+        })
+        while !stands {
+          @async.pause()
+        }
+        step.cancel()
       })
-      assert_eq(done, None)
     }
     assert_eq(says(slow), "broken: a dispatch in this transaction was cut off")
-    // It takes longer than it said.
-    let how = ends(() => {
-      @engine.together(engine, within=50L, async fn(run) {
-        first(run)
-        @async.sleep(60_000)
+    // It takes longer than it said: between two dispatches, or in the middle of one. How far it has
+    // come by then makes no difference to what is said.
+    for stands_still in [false, true] {
+      let how = ends(() => {
+        @engine.together(engine, within=50L, async fn(run) {
+          if stands_still {
+            faulty.at = async fn(_) { @async.sleep(60_000) }
+          }
+          first(run)
+          @async.sleep(60_000)
+        })
       })
-    })
-    assert_eq(
-      how, "broken: a transaction of the application took longer than it said it would",
-    )
-    assert_eq(count(engine, "Payout"), 0)
+      faulty.at = _ => ()
+      assert_eq(
+        how, "broken: a transaction of the application took longer than it said it would",
+      )
+      assert_eq(count(engine, "Payout"), 0)
+    }
     // And after all that it goes through.
     @engine.together(engine, within=60_000L, first)
     assert_eq(count(engine, "Payout"), 1)
@@ -514,6 +530,94 @@ async test "a deadlock or a lost connection at any statement: done once all the 
 }
 
 ///|
+async test "a deadlock at any statement of an answer that came too late: it is ended all the same, and what the database says is told" {
+  on_each("outer_late", payments, payments_codes, async fn(engine, faulty) {
+    let asked = @engine.dispatch(engine, paying("ann", "o1", 1L, "asked"))
+    guard asked.result is Some((host, _)) else { fail("nothing was asked") }
+    let answer = (received : String?) => {
+      @run.Cause::Answered(
+        received~,
+        process="SendPayout",
+        host~,
+        against=None,
+        Completed(Map([("reference", Text("one"))])),
+      )
+    }
+    ignore(@engine.dispatch(engine, answer(None)))
+    // Another one of the same that nobody has looked at so far.
+    let kept = async fn(id : String) {
+      @driver.with_transaction(engine.env.cap, engine.env.driver, async fn(tx) {
+        ignore(
+          @land.keep(tx, engine.tables, {
+            id,
+            cause: Completed("SendPayout"),
+            host: Some(host),
+            their_key: None,
+            at: 1L,
+            by: [],
+            cells: Map([("reference", Text("one"))]),
+          }),
+        )
+      })
+    }
+    let ended = async fn(id : String) {
+      engine.env.driver
+      .query(
+        "SELECT \"conclusion\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = '\{id}'",
+        [],
+      )
+      .map(row => row.get_at(0))
+    }
+    for
+      told in [
+        (
+          @driver.DriverError::RetryableConflict(
+            sqlstate=Some("40P01"),
+            message="deadlock",
+          ),
+          "done",
+          "",
+        ),
+        (
+          QueryFailed(message="of ann", sqlstate=Some("42601")),
+          "broken: the database",
+          "broken: the connection was lost while the transaction was to commit, and whether it did is not known",
+        ),
+      ] {
+      let (error, how, at_commit) = told
+      let mut last = false
+      faulty.at = async fn(moment) {
+        last = moment is (Before("COMMIT") | After("COMMIT"))
+        raise error
+      }
+      let mut hits = 0
+      let places = everywhere(faulty, async fn(at) {
+        let id = "\{how} \{at}"
+        let hit = faulty.at
+        faulty.at = _ => ()
+        kept(id)
+        faulty.at = hit
+        last = false
+        let is_ = ends(() => ignore(@engine.dispatch(engine, answer(Some(id)))))
+        faulty.at = _ => ()
+        if last && at_commit != "" {
+          assert_eq(is_, at_commit)
+        } else if is_ != "done" || how == "done" {
+          assert_true(is_.has_prefix(how), msg=is_)
+          assert_true(!is_.contains("ann"), msg=is_)
+          hits += 1
+        }
+        if is_ == "done" {
+          assert_eq(ended(id), [Some(Text("done"))])
+        }
+      })
+      assert_true(places > 5 && hits > 5)
+    }
+    assert_eq(count(engine, "Payout"), 1)
+  })
+}
+
+///|
 async test "given up at any statement: all of it or nothing, and the next goes through" {
   on_each("outer_cut", payments, payments_codes, async fn(engine, faulty) {
     let mut task : @async.Task[Unit]? = None
@@ -662,19 +766,21 @@ async test "after the commit: each once, one that raises stops nobody, and nothi
     (
       "breaks",
       async fn(told) {
-        heard.push("breaks \{told.changes.length()}")
-        for change in told.changes {
-          change.after.clear()
+        let changes = (told.changes)()
+        heard.push("breaks \{changes.length()}")
+        for change in changes {
+          change.cells.clear()
         }
-        told.changes.clear()
+        changes.clear()
         fail("pin 7319")
       },
     ),
     (
       "hears",
       async fn(told) {
-        let cells = told.changes.iter().map(c => c.after.length()).to_array()
-        heard.push("hears \{@debug.to_string(cells)}")
+        let changes = (told.changes)()
+        let columns = changes.map(c => c.cells.map(c => c.column)).flatten()
+        heard.push("hears \{changes.length()} \{@debug.to_string(columns)}")
       },
     ),
   ]
@@ -685,11 +791,8 @@ async test "after the commit: each once, one that raises stops nobody, and nothi
     heard.clear()
     let ask = paying("ann", "o1", 1L, "k1")
     let done = @engine.dispatch(engine, ask)
-    guard heard is [breaks, hears] && breaks.has_prefix("breaks ") else {
-      fail("heard: \{@debug.to_string(heard)}")
-    }
-    // It is given one of its own, and not what the first has left of it.
-    assert_true(hears != "hears []" && !hears.contains("0"))
+    // Each reads the record itself, and not what the first has left of it.
+    assert_eq(heard, ["breaks 2", "hears 2 [\"paid_out\"]"])
     let env = engine.env
     let troubles = async fn() {
       @driver.with_transaction(env.cap, env.driver, async fn(tx) {

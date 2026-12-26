@@ -52,6 +52,7 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
     missing: None,
     repeats: false,
     only_noted: false,
+    holder: None,
     owners: [],
   }
 }
@@ -142,6 +143,7 @@ fn club() -> @plan.Program {
           item("scan", Opt(NotPersonal(Blob, "no"))),
           item("raw", Opt(NotPersonal(Json, "no"))),
         ],
+        checks: [],
         completed: [],
         failed: [],
         turned: OnlyRecorded("no"),
@@ -188,8 +190,15 @@ fn with_cells(row : @plan.Cells, other : @plan.Cells) -> @plan.Cells {
 }
 
 ///|
+/// One rule did all of it.
+fn all_by(rule : String, arm : Int32, cells : @plan.Cells) -> Origins {
+  let by : Array[Origin] = [{ rule, arm, }]
+  { row: by, cells: cells.map((_, _) => by), }
+}
+
+///|
 fn born(entity : String, id : String, now : @plan.Cells) -> Write {
-  Born(key(entity, id), now~, by=[{ rule: "decide", arm: 0, }])
+  Born(key(entity, id), now~, by=all_by("decide", 0, now))
 }
 
 ///|
@@ -200,14 +209,18 @@ fn changed(
   other : @plan.Cells,
   adds~ : @plan.Cells = {},
 ) -> Write {
-  Changed(key(entity, id), was~, now=with_cells(was, other), adds~, by=[
-    { rule: "Rename", arm: 1, },
-  ])
+  Changed(
+    key(entity, id),
+    was~,
+    now=with_cells(was, other),
+    adds~,
+    by=all_by("Rename", 1, other),
+  )
 }
 
 ///|
 fn removed(entity : String, id : String, was : @plan.Cells) -> Write {
-  Removed(key(entity, id), was~, by=[{ rule: "Drop", arm: 0, }])
+  Removed(key(entity, id), was~, by=all_by("Drop", 0, {}))
 }
 
 ///|
@@ -384,16 +397,42 @@ async fn rows_are_landed(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(outcome(last), "done")
   assert_eq(count_of(driver, "\"Post\""), 1L)
   // The record of changes: what somebody is called is not in it, only that it has changed.
-  let changes = driver.query(
-    "SELECT \"changes\" FROM \"_Event_\" WHERE \"id\" = 'e2'",
+  assert_eq(on_record(driver, "e2"), [
+    "Board b1 posts changed 1 2 0 [[\"Rename\",1]]", "Person u1 name changed - - 1 [[\"Rename\",1]]",
+    "Post p2  born - - 0 [[\"decide\",0]]",
+  ])
+  assert_eq(on_record(driver, "e3"), [])
+  // Of a row that goes, all that it had.
+  assert_eq(on_record(driver, "e4"), [
+    "Board b1 posts changed 2 1 0 [[\"Rename\",1]]", "Post p2  removed - - 0 [[\"Drop\",0]]",
+    "Post p2 board removed b1 - 0 [[\"Drop\",0]]", "Post p2 body removed - - 1 [[\"Drop\",0]]",
+    "Post p2 by removed u1 - 0 [[\"Drop\",0]]", "Post p2 nr removed 1 - 0 [[\"Drop\",0]]",
+    "Post p2 photo removed - - 0 [[\"Drop\",0]]",
+  ])
+}
+
+///|
+/// What is on record of this dispatch, a line for each cell.
+async fn on_record(
+  driver : &@driver.DatabaseDriver,
+  event : String,
+) -> Array[String] {
+  let rows = driver.query(
+    "SELECT \"entity\", \"id\", \"column\", \"what\", \"was\", \"now\", \"hidden\", \"by\" FROM \"_Change_\" WHERE \"event\" = '\{event}' ORDER BY \"entity\", \"id\", \"column\"",
     [],
   )
-  guard changes is [row] && row.get_at(0) is Some(Text(changes)) else {
-    fail("no event")
-  }
-  assert_eq(
-    changes, "[{\"what\":\"changed\",\"entity\":\"Person\",\"id\":\"u1\",\"by\":[[\"Rename\",1]],\"before\":\"e1\",\"columns\":{\"name\":true}},{\"what\":\"born\",\"entity\":\"Post\",\"id\":\"p2\",\"by\":[[\"decide\",0]],\"columns\":{\"by\":[\"u1\"],\"board\":[\"b1\"],\"body\":true,\"photo\":[null],\"nr\":[1]}}]",
-  )
+  rows.map(r => {
+    r.values
+    .map(v => {
+      match v {
+        Text(s) => s
+        Int(n) => "\{n}"
+        Null => "-"
+        other => @debug.to_string(other)
+      }
+    })
+    .join(" ")
+  })
 }
 
 ///|
@@ -1608,6 +1647,90 @@ async test "postgres: a timer goes off once for a moment" {
 }
 
 ///|
+/// An answer that says the same is the same answer, whichever way the JSON in it is written.
+async fn the_same_answer_in_other_words(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let tables = opened(driver, club())
+  let host = key("Post", "p1")
+  let mut at = 0L
+  let told = async fn(id : String, cause : @plan.RootKey, cells : @plan.Cells) {
+    at += 1L
+    let r : Received = { ..report(id), cause, their_key: None, at, cells, }
+    assert_eq(within(driver, tx => keep(tx, tables, r)), New)
+    within(driver, tx => standing(tx, tables, process="Print", host~, before=id)).map(s => {
+        s.received
+      },
+    )
+  }
+  let yes = async fn(id : String, raw : String) {
+    told(
+      id,
+      Completed("Print"),
+      with_cells(report(id).cells, { "raw": Text(raw) }),
+    )
+  }
+  assert_eq(
+    told("no", Failed("Print"), { "code": Text("no"), "message": Text("") }),
+    None,
+  )
+  assert_eq(
+    yes("first", "{\"a\":[1.0,2],\"b\":{\"c\":0,\"d\":null}}"),
+    Some("no"),
+  )
+  assert_eq(
+    yes("names", "{\"b\":{\"d\":null,\"c\":0},\"a\":[1.0,2]}"),
+    Some("no"),
+  )
+  assert_eq(
+    yes("numbers", "{\"a\":[1,2.0e0],\"b\":{\"c\":-0,\"d\":null}}"),
+    Some("no"),
+  )
+  // Another order in a list, or nothing in the place of null, is something else.
+  assert_eq(
+    yes("list", "{\"a\":[2,1.0],\"b\":{\"c\":0,\"d\":null}}"),
+    Some("numbers"),
+  )
+  assert_eq(yes("null", "{\"a\":[2,1.0],\"b\":{\"c\":0}}"), Some("list"))
+  // What is personal in it is kept apart, and is compared as well.
+  let program = club()
+  let echo : @plan.ProcessPlan = {
+    ..program.processes[0],
+    name: "Echo",
+    receipt: [item("notes", List(record([("said", Personal(Json, false))])))],
+  }
+  let tables = Tables::new(
+    { ..program, processes: [..program.processes, echo], },
+    driver.dialect(),
+  )
+  let echoed = async fn(id : String, said : String) {
+    at += 1L
+    let r : Received = {
+      ..report(id),
+      cause: Completed("Echo"),
+      their_key: Some("E"),
+      at,
+      cells: { "notes": Many([One({ "said": Text(said) })]) },
+    }
+    within(driver, tx => keep(tx, tables, r))
+  }
+  assert_eq(echoed("e1", "{\"a\":1.0,\"b\":null}"), New)
+  assert_eq(echoed("e2", "{\"b\":null,\"a\":1.0}"), Same("e1", None))
+  assert_eq(echoed("e3", "{\"a\":1,\"b\":null}"), Same("e1", None))
+  assert_eq(echoed("e4", "{\"a\":2,\"b\":null}"), Other("e1"))
+}
+
+///|
+async test "sqlite: the same answer written in another way is the same answer" {
+  on_sqlite(the_same_answer_in_other_words)
+}
+
+///|
+async test "postgres: the same answer written in another way is the same answer" {
+  on_postgres(the_same_answer_in_other_words)
+}
+
+///|
 async fn one_answer_and_the_next(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = opened(driver, club())
   let host = key("Post", "p1")
@@ -2170,8 +2293,7 @@ async fn a_whole_number_stays(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(within(driver, tx => keep(tx, tables, r)), New)
   let back = within(driver, tx => received(tx, tables, "r1"))
   assert_eq(back.map(b => b.cells["number"]), Some(Int(n)))
-  for
-    kept in ["\"_Request_\" WHERE \"content\"", "\"_Event_\" WHERE \"changes\""] {
+  for kept in ["\"_Request_\" WHERE \"content\"", "\"_Change_\" WHERE \"now\""] {
     assert_true(count_of(driver, "\{kept} LIKE '%\{n}%'") >= 1L, msg=kept)
   }
 }
@@ -2213,6 +2335,25 @@ async fn a_birth_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
+  // One that something else has become of already when it is landed.
+  assert_eq(
+    outcome(
+      landed(
+        driver,
+        tables,
+        event("e3"),
+        [born("Seat", "s3", a_seat("s3", { "room": Text("new") }))],
+        births=Map([(key("Seat", "s3"), a_seat("s3", {}))]),
+      ),
+    ),
+    "done",
+  )
+  for id in ["s1", "s3"] {
+    let now = stored_in(driver, tables, "Seat", id)
+    let then = within(driver, tx => as_born(tx, tables, now, ["room"]))
+    assert_eq(then, a_seat(id, {}))
+    assert_eq(within(driver, tx => as_born(tx, tables, now, [])), now.cells)
+  }
   assert_eq(within(driver, tx => born_at(tx, tables, row)), Some(70L))
   assert_eq(
     within(driver, tx => born_at(tx, tables, { ..row, id: "s2", })),

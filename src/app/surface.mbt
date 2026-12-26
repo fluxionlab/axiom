@@ -27,6 +27,14 @@ pub fn sqlite(path : String) -> Store {
 pub using @run {trait BlobStore}
 
 ///|
+fn Store::dialect(self : Store) -> @driver.Dialect {
+  match self.at {
+    Postgres(_, _) => Postgres
+    Sqlite(_) => Sqlite
+  }
+}
+
+///|
 async fn Store::driver(
   self : Store,
 ) -> &@driver.DatabaseDriver raise @driver.DriverError {
@@ -53,7 +61,8 @@ pub struct PostCommit {
 }
 
 ///|
-/// It is given a copy of what was done. What it raises is put down for somebody to look at and changes
+/// It is told which dispatch it was, and `Dispatched::changes` reads what that has done from the record.
+/// What it raises is put down for somebody to look at and changes
 /// nothing; where the process ends before it has run it is not made up for. What has to happen is a
 /// `process`.
 pub fn post_commit(

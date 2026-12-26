@@ -206,13 +206,22 @@ async fn a_record_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
   let table : Table = {
     name: "Kept",
     columns: [
-      { name: "one", ty: inner, refers: None, computed: false, },
-      { name: "many", ty: List(inner), refers: None, computed: false, },
+      { name: "one", ty: inner, refers: None, computed: false, hidden: false, },
+      {
+        name: "many",
+        ty: List(inner),
+        refers: None,
+        computed: false,
+        hidden: false,
+      },
     ],
     keys: [],
     timers: [],
     checks: [],
+    aparts: [],
     born: false,
+    born_as: [],
+    recorded: true,
     lines: [],
   }
   assert_eq(said(driver, [table]), [])

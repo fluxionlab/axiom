@@ -47,10 +47,100 @@ fn labelled(label : String) -> Array[@m.Module] {
 }
 
 ///|
-fn recorded(times : Int32) -> Array[@m.Module] {
-  Array::makei(times, i => {
-    let parts = if i == 0 { [mark.part()] } else { [] }
-    @m.module_("m\{i}", parts, wires=w => w.each_dispatch(mark, _ => []))
+
+///|
+priv struct Seat {
+  slot : @m.Field[Seat, @m.Id[Slot], @m.Link]
+  paid : @m.Field[Seat, Int64, @m.Fixed]
+}
+
+///|
+let short : @m.Refusal = @m.refusal("short", status=422)
+
+///|
+priv struct Seated {
+  seat : @m.Placed[Seated, Seat, @m.Fixed]
+}
+
+///|
+/// The other side answers with a group in which this holds.
+fn seated(
+  holds : (Seat, @m.Host[Seat, @m.Plain]) -> @m.Expr[Seat, @m.Plain, Bool],
+) -> Array[@m.Module] {
+  let seat : @m.Group[Seat] = @m.group(
+    "Seat",
+    c => { slot: c.refers("slot_id", slot.name), paid: c.col("paid", @m.int), },
+    checks=s => [@m.check(h => holds(s, h), or_refuse=short)],
+  )
+  let p : @m.Process[Slot, Seated] = @m.process(
+    "Seating",
+    of=slot,
+    state=s => s.state,
+    starts=[Open],
+    sends=_ => [],
+    retry=@m.retry(times=2, within=@m.minutes(1)),
+    receipt=c => { seat: c.group("seat", seat), },
+    completed=_ => [closed()],
+    failed=[closed()],
+    unknown=Closed,
+    look_up=@m.never_look_up(why="nobody can be asked"),
+    turned=@m.turned_only_recorded(why="it is settled by hand"),
+  )
+  [@m.module_("s", [p.part()])]
+}
+
+///|
+priv struct Row_ {
+  slot : @m.Field[Row_, @m.Id[Slot], @m.Found]
+  paid : @m.Field[Row_, Int64, @m.Told]
+}
+
+///|
+priv struct Listed {
+  rows : @m.Field[Listed, Array[@m.Args[Row_]], @m.Fixed]
+}
+
+///|
+/// The same of a record.
+fn listed_answer() -> Array[@m.Module] {
+  let row : @m.Record[Row_] = @m.record(
+    @m.anyone,
+    i => {
+      slot: i.arg_row("slot", slot.name, missing=short),
+      paid: i.arg("paid", @m.int),
+    },
+    checks=r => {
+      [
+        @m.check(
+          h => h[r.paid].at_least(h[r.slot.then(slot.f.price)]),
+          or_refuse=short,
+        ),
+      ]
+    },
+  )
+  let p : @m.Process[Slot, Listed] = @m.process(
+    "Listing",
+    of=slot,
+    state=s => s.state,
+    starts=[Open],
+    sends=_ => [],
+    retry=@m.retry(times=2, within=@m.minutes(1)),
+    receipt=c => { rows: c.col("rows", @m.list(row.ty)), },
+    completed=_ => [closed()],
+    failed=[closed()],
+    unknown=Closed,
+    look_up=@m.never_look_up(why="nobody can be asked"),
+    turned=@m.turned_only_recorded(why="it is settled by hand"),
+  )
+  [@m.module_("l", [p.part()])]
+}
+
+///|
+fn[V] closed() -> @m.Step[V] {
+  @m.at(slot, _ => @m.own_row(), (s, _) => {
+    @m.always(
+      @m.apply(s.moves(slot.f.state, from=[Open], to=Closed, or_refuse=short)),
+    )
   })
 }
 
@@ -103,6 +193,22 @@ fn given_elsewhere() -> Array[@m.Module] {
 
 ///|
 let unfit : Array[Example] = [
+  refused(
+    "answer_checked_elsewhere_in_record",
+    "a check of a record in an answer that asks another row",
+    listed_answer(),
+    [
+      "C60 Listing: a check of a group or a record in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out",
+    ],
+  ),
+  refused(
+    "answer_checked_elsewhere",
+    "a check of an answer that asks another row",
+    seated((s, h) => h[s.paid].at_least(h[s.slot.then(slot.f.price)])),
+    [
+      "C60 Seating: a check of a group or a record in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out",
+    ],
+  ),
   refused(
     "given_elsewhere",
     "rules for an interaction the module does not hold",
@@ -202,12 +308,6 @@ let unfit : Array[Example] = [
       "C3 m: Slot born#1: Mark.label is given a value that is not text of at most 5 characters",
     ],
   ),
-  refused(
-    "two_records",
-    "two functions that write the same record",
-    recorded(2),
-    ["C29 Mark: two functions make the record of every dispatch in it"],
-  ),
 ]
 
 ///|
@@ -219,7 +319,8 @@ test "the same where nothing is wrong with it" {
       missing=@m.refuse(no_mark),
     )
   })
-  for modules in [key, labelled("fits"), recorded(1)] {
+  let answer = seated((s, h) => h[s.paid].at_least(@m.lit(1)))
+  for modules in [key, labelled("fits"), answer] {
     @debug.assert_eq(@app.check_all([bookings, ..modules]), [])
   }
 }

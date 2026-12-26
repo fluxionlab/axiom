@@ -37,6 +37,8 @@ priv struct Ran {
   err : @run.Stop?
   /// The numbers it has drawn.
   drawn : Array[Int32]
+  /// Other rules that would have done the very same, and were left out for it.
+  also : Array[@land.Origin]
 }
 
 ///|
@@ -275,7 +277,12 @@ async fn Work::set_of(
     self.ask(() => @eval.value(each.of, none)) is Text(of) else {
     raise match each.missing {
       Some(missing) => @run.Stop::Refused(missing, at=step.name, about=None)
-      None => not_there(step.name, each.anchor)
+      None =>
+        self.not_there(
+          step.name,
+          each.anchor,
+          self.ask(() => @eval.value(each.of, none)),
+        )
     }
   }
   self.swept.push((step.name, of))
@@ -352,6 +359,7 @@ async fn Work::try_call(
     host: work.host,
     err,
     drawn,
+    also: [],
   }
 }
 
@@ -539,6 +547,14 @@ async fn Work::in_order(
       if hit is [] && both_move(ran[i], ran[j]) is Some(at) {
         if ran[i].says() == ran[j].says() {
           dropped[j] = true
+          for op in ran[j].ops {
+            let Up(_, _, _, doing) | In(_, _, _, doing) | Out(_, doing) = op
+            for by in [..doing.origin(), ..ran[j].also] {
+              if !ran[i].also.contains(by) {
+                ran[i].also.push(by)
+              }
+            }
+          }
           notes.push("reached in one layer: \{calls[j].step.name}")
           continue
         }
@@ -640,7 +656,10 @@ async fn Work::in_order(
     let over = self.fork(start.copy())
     let touched = []
     for i in line {
-      let one = over.try_call(calls[i], over.store.now.copy())
+      let one = {
+        ..over.try_call(calls[i], over.store.now.copy()),
+        also: ran[i].also,
+      }
       if one.err is Some(error) {
         raise error
       }
@@ -715,6 +734,7 @@ async fn Work::take_over(
       self.come_upon.push(old)
     }
   }
+  let origin = (doing : Doing) => [..doing.origin(), ..one.also]
   for op in one.ops {
     match op {
       Up(key, cells, adds, doing) => {
@@ -740,7 +760,11 @@ async fn Work::take_over(
           now[column] = value
         }
         tails(self.entity(key.entity), now)
-        self.write(key, row, now, doing.origin())
+        self.write(key, row, now, origin(doing))
+        // Another may have written the same: then both did, whoever is put down here first.
+        for column, _ in cells {
+          self.say_who(key, Some(column), origin(doing))
+        }
         touched.push(key)
       }
       In(key, cells, made, doing) => {
@@ -751,15 +775,15 @@ async fn Work::take_over(
           version: 1,
           event: self.event,
         })
-        self.say_who(key, doing.origin())
-        self.spread(key, None, Some(cells), doing.origin())
+        self.say_who(key, None, origin(doing))
+        self.spread(key, None, Some(cells), origin(doing))
         touched.push(key)
       }
       Out(key, doing) => {
         guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
         self.store.now[key] = None
-        self.say_who(key, doing.origin())
-        self.spread(key, Some(row.cells), None, doing.origin())
+        self.say_who(key, None, origin(doing))
+        self.spread(key, Some(row.cells), None, origin(doing))
       }
     }
   }

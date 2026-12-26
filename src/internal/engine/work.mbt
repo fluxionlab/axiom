@@ -33,7 +33,7 @@ priv struct Work {
   /// The rows it has put there, and those that were there already where it would have.
   made : Map[@plan.RowKey, Made]
   come_upon : Array[@plan.RowKey]
-  origins : Map[@plan.RowKey, Array[@land.Origin]]
+  origins : Map[@plan.RowKey, @land.Origins]
   /// The sets gone through: the rule, and the row they belong to.
   swept : Array[(String, String)]
   /// The versions of whole rows the decision has handed over, each to be written by one rule.
@@ -144,19 +144,26 @@ fn[T] Work::quietly(
 
 ///|
 /// Somebody goes by what stands here. In a test it has to be held, or another could change it before
-/// this commits; what never changes need not be.
+/// this commits; what never changes need not be. For what can become something else, that nobody can take
+/// the row away is not enough.
 fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
   guard self.settled && self.quiet == 0 && !self.once_more() else { return }
   guard self.dry is None && self.run.engine.env.in_test else { return }
   guard !(self.run.engine.env.probe is Some({ unchecked: true, .. })) else {
     return
   }
-  let (row, varies) = match place {
-    There(row) => (row, self.run.engine.index.can_go.contains(row.entity))
-    Cell(row, column) => (row, self.varies(row.entity, column))
+  let (row, varies, least) : (@plan.RowKey, Bool, @plan.Strength) = match
+    place {
+    There(row) =>
+      (row, self.run.engine.index.can_go.contains(row.entity), KeyShare)
+    Cell(row, column) => (row, self.varies(row.entity, column), Share)
     Key(_, _, _) => return
   }
-  if varies && !self.made.contains(row) && self.run.held.row(row) is None {
+  if varies &&
+    !self.made.contains(row) &&
+    !(self.run.held.row(row) is Some(held) && held.at_least(least)) &&
+    // One that is not there stays away: nobody can put a row there under its id.
+    !(place is There(_) && self.store.base.get(row) is Some(None)) {
     self.run.engine.tally.unlocked["a row of \{row.entity} is asked for and not held"] = ()
     raise Wrong("\{place.text()} is asked for and the row is not held")
   }

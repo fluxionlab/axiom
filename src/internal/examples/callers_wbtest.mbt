@@ -2607,8 +2607,7 @@ let callers : Array[Example] = [
     refused: [],
     listed: [
       "K.by id -> User, stamped: who is calling", "Do <- teammate", "  appends: K",
-      "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
-      "Do: a decision (decide=)",
+      "== declared, and NOT TOLD HERE YET", "Do: a decision (decide=)",
     ],
   },
   {
@@ -2618,8 +2617,7 @@ let callers : Array[Example] = [
     refused: [],
     listed: [
       "K.by id? -> User, stamped: who is calling", "Do <- system", "  appends: K",
-      "== declared, and NOT TOLD HERE YET: the application cannot be opened with it",
-      "Do: a decision (decide=)",
+      "== declared, and NOT TOLD HERE YET", "Do: a decision (decide=)",
     ],
   },
   {

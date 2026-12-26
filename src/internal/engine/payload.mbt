@@ -3,13 +3,15 @@ let bad_value : @plan.RefusalPlan = { code: "bad_value", status: 422, }
 
 ///|
 /// What is wrong with the payload by itself: an item outside the bounds of its type is the caller's
-/// fault, one of another type that of whoever calls the engine.
+/// fault, one of another type that of whoever calls the engine. `kept`: it was put down before, and what is
+/// personal in it may have been erased since; the rest is done without it.
 async fn Work::payload_holds(
   self : Work,
   name : String,
   items : Array[@plan.ItemPlan],
   checks : Array[@plan.CheckPlan],
   cells : @plan.Cells,
+  kept~ : Bool,
 ) -> Unit {
   let wrong = (field : String, rule : String, limit : Int32?) => {
     @run.Stop::Refused(bad_value, at=name, about=Some({ field, rule, limit, }))
@@ -23,7 +25,7 @@ async fn Work::payload_holds(
     guard cells.get(item.name) is Some(value) else {
       raise @run.Stop::Broken("\{name}: \{item.name} is not given")
     }
-    match fault(item.ty, value) {
+    match fault(item.ty, value, kept) {
       Fits => ()
       Outside(rule, limit) => raise wrong(item.name, rule, limit)
       Other =>
@@ -45,11 +47,68 @@ async fn Work::payload_holds(
       }
     }
   }
-  self.checks_of_payload(name, checks, cells)
+  self.checks_of_payload(name, checks, cells, under_locks=false)
   for item in items {
     if item.ty.innermost() is Record(record) {
       for one in records_in(cells.get(item.name).unwrap_or(Null)) {
         self.payload_holds(
+          "\{name}.\{item.name}",
+          record.items,
+          record.checks,
+          one,
+          kept~,
+        )
+      }
+    }
+  }
+}
+
+///|
+/// A row that may be anybody's has to be there where it was said what the answer is if it is not. It
+/// is asked under the locks: nobody takes it away any more. Whether one is there that has to be his is
+/// told by `whose`, and in the same words as whether it is his.
+async fn Work::rows_are_there(
+  self : Work,
+  ask : @plan.AskPlan,
+  cells : @plan.Cells,
+) -> Unit {
+  for p in ask.placed() {
+    guard p.item.missing is Some(missing) &&
+      p.item.ty.innermost().points_to() is Some(entity) else {
+      continue
+    }
+    let ids = []
+    ids_in(One(cells), p.names, ids)
+    for id in ids {
+      let row : @plan.RowKey = { entity, id, }
+      let there = self.ask(() => {
+        guard self.store.get(row) is Some(_) else { return false }
+        self.look(There(row))
+        true
+      })
+      guard there else {
+        raise @run.Stop::Refused(missing, at="\{ask.name}.\{p.at}", about=None)
+      }
+    }
+  }
+}
+
+///|
+/// The checks, those in its records too, asked under the locks. Only this counts: what they read can
+/// change until then, and whoever is not let in, whose row it is not or who asks for something that was
+/// done already has another answer.
+async fn Work::checks_hold(
+  self : Work,
+  name : String,
+  items : Array[@plan.ItemPlan],
+  checks : Array[@plan.CheckPlan],
+  cells : @plan.Cells,
+) -> Unit {
+  self.checks_of_payload(name, checks, cells, under_locks=true)
+  for item in items {
+    if item.ty.innermost() is Record(record) {
+      for one in records_in(cells.get(item.name).unwrap_or(Null)) {
+        self.checks_hold(
           "\{name}.\{item.name}",
           record.items,
           record.checks,
@@ -61,19 +120,36 @@ async fn Work::payload_holds(
 }
 
 ///|
+/// All of them `under_locks`. Before that only those that can be told from the payload alone, so that it
+/// is refused before anybody has to wait for it.
 async fn Work::checks_of_payload(
   self : Work,
   name : String,
   checks : Array[@plan.CheckPlan],
   cells : @plan.Cells,
+  under_locks~ : Bool,
 ) -> Unit {
   let given = At::Given(name, self.event, cells)
   let eyes = self.eyes(host=given, event=given)
   for check in checks {
+    guard under_locks || !goes_by_more(check.cond) else { continue }
     guard self.ask(() => @eval.holds(check.cond, eyes)) else {
       raise @run.Stop::Refused(check.or_refuse, at=name, about=None)
     }
   }
+}
+
+///|
+/// Whether it reads a row, or what time it is.
+fn goes_by_more(cond : @plan.Ast) -> Bool {
+  let mut more = !@eval.needed(cond).is_empty() ||
+    !@eval.needed_mine(cond).is_empty()
+  cond.walk(x => {
+    if x is (Now | EvenLate(_) | IsLive(_, _) | HowMany(_) | Beside(_)) {
+      more = true
+    }
+  })
+  more
 }
 
 ///|
@@ -96,15 +172,16 @@ priv enum Fault {
 }
 
 ///|
-fn fault(ty : @plan.TypePlan, value : @plan.Value) -> Fault {
+fn fault(ty : @plan.TypePlan, value : @plan.Value, kept : Bool) -> Fault {
   match (ty, value) {
+    (Personal(_, _), Gone) if kept => Fits
     (Opt(_), Null) => Fits
     (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), _) =>
-      fault(ty, value)
+      fault(ty, value, kept)
     // Nothing is said, or what it is to become.
     (Edit(ty), One(cells)) =>
       match cells.get("to") {
-        Some(value) if cells.length() == 1 => fault(ty, value)
+        Some(value) if cells.length() == 1 => fault(ty, value, kept)
         None if cells.is_empty() => Fits
         _ => Other
       }
@@ -151,7 +228,7 @@ fn fault(ty : @plan.TypePlan, value : @plan.Value) -> Fault {
       }
     (List(ty), Many(values)) => {
       for value in values {
-        match fault(ty, value) {
+        match fault(ty, value, kept) {
           Fits => ()
           other => return other
         }
@@ -203,7 +280,8 @@ priv struct Same {
 }
 
 ///|
-/// Where something personal or secret goes into one of them, it is worked out with a key of the
+/// JSON goes into them in one way of writing it, or the same request written by another program would
+/// be another one. Where something personal or secret goes into one of them, it is worked out with a key of the
 /// application: who has the table cannot try all numbers of a telephone.
 fn same_of(
   env : @run.Env,
@@ -212,6 +290,12 @@ fn same_of(
   cells : @plan.Cells,
 ) -> Same? raise @run.Stop {
   guard ask.once is Some(once) else { return None }
+  let cells = cells.copy()
+  for item in ask.items {
+    if cells.get(item.name) is Some(value) {
+      cells[item.name] = written_one_way(item.ty, value)
+    }
+  }
   let of = (names : Array[String]) => {
     names.map(name => cells.get(name).unwrap_or(Null))
   }
@@ -246,6 +330,32 @@ fn same_of(
     key: digest(key, names),
     digest: digest([One(told)], told.keys().collect()),
   })
+}
+
+///|
+/// The value with all JSON in it written in the one way there is for what it says: its names in
+/// order, and one text for one number. What is no JSON stays as it is; it is refused elsewhere.
+fn written_one_way(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
+  match (ty, value) {
+    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+      written_one_way(ty, value)
+    (Json, Text(text)) => {
+      let json = @text.parse_json(text) catch { _ => return value }
+      Text(@text.json_text(@text.json_with_sorted_keys(json)))
+    }
+    (Edit(ty), One({ "to": to, .. })) => One({ "to": written_one_way(ty, to) })
+    (List(ty), Many(values)) => Many(values.map(v => written_one_way(ty, v)))
+    (Record(record), One(cells)) => {
+      let out = cells.copy()
+      for item in record.items {
+        if out.get(item.name) is Some(value) {
+          out[item.name] = written_one_way(item.ty, value)
+        }
+      }
+      One(out)
+    }
+    _ => value
+  }
 }
 
 ///|

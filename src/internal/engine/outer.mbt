@@ -174,12 +174,14 @@ pub async fn[T] together(
         within.to_int()
       },
       () => f(run),
-      error=@run.Stop::Broken(
-        "a transaction of the application took longer than it said it would",
-      ),
+      error=TookLonger,
     )
   })
 }
+
+///|
+/// The time `together` was given is over.
+priv suberror TookLonger
 
 ///|
 async fn[T] attempts(
@@ -307,7 +309,9 @@ async fn[T] attempt(
       let found = tx.query(
         "SELECT set_config('jit', 'off', true), set_config('lock_timeout', $1, true), current_schema(), \{@land.current_lock}",
         [Text("\{lock_timeout}ms")],
-      )
+      ) catch {
+        error => raise @run.stop_of(error)
+      }
       if found is [row] && row.get_at(2) is Some(Text(schema)) {
         run = { ..run, held: @hold.Held::none(tx, schema~), }
       }
@@ -337,6 +341,12 @@ async fn[T] attempt(
     error => {
       memory.known.also(run.held.known())
       memory.looks.append(run.looks)
+      // The dispatch that was under way then was cut off by this, and is not what went wrong.
+      if error is TookLonger {
+        raise @run.Stop::Broken(
+          "a transaction of the application took longer than it said it would",
+        )
+      }
       match run.was() {
         Some(stop) => raise stop
         None => ()

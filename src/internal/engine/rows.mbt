@@ -33,8 +33,8 @@ fn Doing::from(self : Doing) -> @plan.FromPlan {
 }
 
 ///|
-fn Doing::origin(self : Doing) -> @land.Origin {
-  { rule: self.rule, arm: if self.branch is Arm(i) { i } else { 0 }, }
+fn Doing::origin(self : Doing) -> Array[@land.Origin] {
+  [{ rule: self.rule, arm: if self.branch is Arm(i) { i } else { 0 }, }]
 }
 
 ///|
@@ -78,18 +78,33 @@ async fn Work::row_of(
   let at = (column : @plan.ColumnPlan) => {
     "\{doing.rule}: \{entity.name}.\{column.name}"
   }
-  for column, _ in given {
-    guard entity.column(column) is Some(_) else {
+  let seeded = self.root.root is Seed
+  for name, _ in given {
+    guard entity.column(name) is Some(column) else {
       raise @run.Stop::Broken(
-        "\{doing.rule}: \{entity.name} has no column \{column}",
+        "\{doing.rule}: \{entity.name} has no column \{name}",
+      )
+    }
+    // Whoever gives one would take it for written.
+    if !seeded &&
+      (
+        column.how is (Caller(_) | Derived | Sequence | Tail(_, _)) ||
+        sequences.iter().any(s => s.0 == name)
+      ) {
+      raise @run.Stop::Broken(
+        "\{at(column)} is given, and only the framework writes it: leave it out",
       )
     }
   }
   for column in entity.columns {
     if sequences.iter().any(s => s.0 == column.name) {
+      // The count goes on after the number a test gives: see `count_on`.
+      if seeded && given.get(column.name) is Some(value) {
+        cells[column.name] = value
+      }
       continue
     }
-    if self.root.root is Seed &&
+    if seeded &&
       !(column.how is (Derived | Tail(_, _))) &&
       given.get(column.name) is Some(value) {
       cells[column.name] = value
@@ -133,6 +148,9 @@ async fn Work::row_of(
   }
   for sequence in sequences {
     let (column, group) = sequence
+    if cells.contains(column) {
+      continue
+    }
     let of : @plan.Cells = Map([])
     for name in group {
       of[name] = cells.get(name).unwrap_or(Null)
@@ -228,7 +246,7 @@ async fn Work::insert(
   let path = ledger.next(Birth(name))
   self.made[key] = { causes, path, at: ledger.tick(), birth: cells, }
   self.store.now[key] = Some({ key, cells, version: 1, event: self.event, })
-  self.origins.get_or_init(key, () => []).push(before)
+  self.say_who(key, None, before)
   self.keys_written(entity, key, None, Some(cells))
   if self.ops is Some(ops) {
     ops.push(In(key, cells.copy(), self.made[key], doing))
@@ -491,18 +509,34 @@ async fn Work::write(
   key : @plan.RowKey,
   row : @plan.Stored,
   cells : @plan.Cells,
-  by : @land.Origin,
+  by : Array[@land.Origin],
 ) -> Unit {
   self.store.now[key] = Some({ ..row, cells, })
-  self.say_who(key, by)
+  for column, value in cells {
+    if row.cells.get(column) != Some(value) {
+      self.say_who(key, Some(column), by)
+    }
+  }
   self.spread(key, Some(row.cells), Some(cells), by)
 }
 
 ///|
-fn Work::say_who(self : Work, key : @plan.RowKey, by : @land.Origin) -> Unit {
-  let origins = self.origins.get_or_init(key, () => [])
-  if !origins.contains(by) {
-    origins.push(by)
+/// Who has made this column something else; or, without one, put the row there or taken it away.
+fn Work::say_who(
+  self : Work,
+  key : @plan.RowKey,
+  column : String?,
+  by : Array[@land.Origin],
+) -> Unit {
+  let all = self.origins.get_or_init(key, () => { row: [], cells: Map([]), })
+  let origins = match column {
+    Some(column) => all.cells.get_or_init(column, () => [])
+    None => all.row
+  }
+  for one in by {
+    if !origins.contains(one) {
+      origins.push(one)
+    }
   }
 }
 
@@ -583,6 +617,6 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   }
   self.keys_written(entity, key, Some(last.cells), None)
   let by = doing.origin()
-  self.say_who(key, by)
+  self.say_who(key, None, by)
   self.spread(key, Some(last.cells), None, by)
 }

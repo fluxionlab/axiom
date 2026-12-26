@@ -239,7 +239,13 @@ async fn asked(
         }
     }
   }
-  work.payload_holds(interaction, ask.items, ask.checks, cells)
+  work.payload_holds(
+    interaction,
+    ask.items,
+    ask.checks,
+    cells,
+    kept=received is Some(_),
+  )
   if same is Some(same) {
     if dry is None {
       let wanted = @hold.Wanted::new()
@@ -280,9 +286,11 @@ async fn asked(
   work.settle(start)
   work.take_now()
   let now = work.now.unwrap_or(at)
+  work.caller_is_held(by)
   // What was found before the locks may be so no longer.
   @read.admit(tx, env, tables, by, ask.who, now~)
   work.whose(ask, by, cells, now)
+  work.rows_are_there(ask, cells)
   for item, version in seen {
     let ids = []
     ids_in(One(cells), item.split(".").map(x => x.to_owned()).to_array(), ids)
@@ -300,6 +308,7 @@ async fn asked(
       )
     }
   }
+  work.checks_hold(interaction, ask.items, ask.checks, cells)
   work.through(work => {
     for need in ask.needs {
       work.needs(need, start, interaction)
@@ -424,7 +433,9 @@ async fn Work::needs(
     if id is Text(id) && self.ask(() => eyes.there({ entity, id, })) {
       Some(id)
     } else {
-      guard missing is Some(missing) else { raise not_there(at, entity) }
+      guard missing is Some(missing) else {
+        raise self.not_there(at, entity, id)
+      }
       otherwise(missing)
       None
     }
@@ -490,16 +501,12 @@ priv struct Ending {
 }
 
 ///|
-/// What is left to do when no rule is left: erase whom it erases, write the records, make sure that
-/// everything holds, and land it.
+/// What is left to do when no rule is left: erase whom it erases, make sure that everything holds, and
+/// land it.
 async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let run = self.run
   let env = run.engine.env
   let erased = self.erase()
-  let told = self.told_of(ending.what)
-  if told.changes is [_, ..] {
-    self.audits(told)
-  }
   self.close()
   let result = self.result_of(ending)
   let outcome : @run.Outcome = {
@@ -512,7 +519,8 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   }
   let requests = self.requests()
   let writes = self.writes()
-  if self.dry is Some(_) {
+  if self.dry is Some(dry) {
+    ignore(run.engine.tables.wants_apart(writes, dry))
     return outcome
   }
   let fired = ending.fired.copy()
@@ -572,11 +580,12 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     }
     run.changed[key.entity] = ()
   }
-  if told.changes is [_, ..] {
+  if writes is [_, ..] {
+    let told = self.told_of(ending.what)
     for one in run.engine.post_commit {
       let (name, f) = one
       run.after_commit(async fn() {
-        f(copied_told(told)) catch {
+        f(told) catch {
           _ => trouble(run.engine, "post_commit", name)
         }
       })

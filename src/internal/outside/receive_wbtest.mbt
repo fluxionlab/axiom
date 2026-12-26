@@ -475,38 +475,69 @@ async test "postgres: two processes that are told the same thing at once do it o
 }
 
 ///|
-/// The second is told while the first is written down and not yet committed.
-async fn Bench::at_once(self : Bench, first : Told, second : Told) -> String {
-  let hold = Hold::none()
+/// The second is told while the first is written down and not yet committed. From then on nobody waits for
+/// anybody, and each does first whatever came before its own: which of the two does the first is a matter
+/// of who is quicker. So it is said here. The other one stands still until that one is through.
+async fn Bench::at_once(
+  self : Bench,
+  first : Told,
+  second : Told,
+  quicker~ : Int32,
+) -> String {
+  let (hold, other) = (Hold::none(), Hold::none())
   let one = self.process(hold~)
-  let two = self.process()
-  let answer = Ref("")
-  let mine = Ref("")
-  @async.with_task_group(async fn(group) {
-    hold.kept = Some(async fn() {
-      group.spawn_bg(async fn() { answer.val = told(two.receive(second)) })
-      self.waits(1L)
+  let two = self.process(hold=other)
+  let (mine, answer) = (Ref(""), Ref(""))
+  let until = (there : Ref[String]) => {
+    Some(async fn() {
+      while there.val == "" {
+        @async.sleep(5)
+      }
     })
-    mine.val = told(one.receive(first))
+  }
+  @async.with_timeout(60_000, () => {
+    @async.with_task_group(async fn(group) {
+      if quicker == 1 {
+        // Not before its own is committed: the first could not be looked for while it is being written.
+        other.kept = Some(() => other.begins = until(mine))
+      }
+      hold.kept = Some(async fn() {
+        group.spawn_bg(async fn() { answer.val = told(two.receive(second)) })
+        self.waits(1L)
+        if quicker == 2 {
+          hold.begins = until(answer)
+        }
+      })
+      mine.val = told(one.receive(first))
+    })
   })
   "\{mine.val}, \{answer.val}"
 }
 
 ///|
 async test "postgres: of two tellings that arrive at once one counts" {
-  on_postgres("tellings", async fn(bench) {
-    let _ = bench.at_once(paid("a", 5L), paid("a", 5L))
-    assert_eq(bench.did, ["a 5"])
-    assert_eq(
-      bench.at_once(
-        answered("b1", failed("no")),
-        answered("b1", failed("never")),
-      ),
-      "done, kept_for_review",
-    )
-    assert_eq(bench.did, ["a 5", "b1 failed no"])
-    assert_eq(bench.lines(), 2L)
-  })
+  for quicker in 1..<=2 {
+    on_postgres("tellings_\{quicker}", async fn(bench) {
+      // Whoever comes to it second is told that it was done.
+      let (own, the_first) = if quicker == 1 {
+        ("done, done before", "done")
+      } else {
+        ("done before, done", "done before")
+      }
+      assert_eq(bench.at_once(paid("a", 5L), paid("a", 5L), quicker~), own)
+      assert_eq(bench.did, ["a 5"])
+      assert_eq(
+        bench.at_once(
+          answered("b1", failed("no")),
+          answered("b1", failed("never")),
+          quicker~,
+        ),
+        "\{the_first}, kept_for_review",
+      )
+      assert_eq(bench.did, ["a 5", "b1 failed no"])
+      assert_eq(bench.lines(), 2L)
+    })
+  }
 }
 
 ///|
