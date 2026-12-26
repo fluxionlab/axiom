@@ -203,7 +203,8 @@ priv struct Same {
 }
 
 ///|
-/// Where something personal or secret goes into one of them, it is worked out with a key of the
+/// JSON goes into them in one way of writing it, or the same request written by another program would
+/// be another one. Where something personal or secret goes into one of them, it is worked out with a key of the
 /// application: who has the table cannot try all numbers of a telephone.
 fn same_of(
   env : @run.Env,
@@ -212,6 +213,12 @@ fn same_of(
   cells : @plan.Cells,
 ) -> Same? raise @run.Stop {
   guard ask.once is Some(once) else { return None }
+  let cells = cells.copy()
+  for item in ask.items {
+    if cells.get(item.name) is Some(value) {
+      cells[item.name] = written_one_way(item.ty, value)
+    }
+  }
   let of = (names : Array[String]) => {
     names.map(name => cells.get(name).unwrap_or(Null))
   }
@@ -246,6 +253,32 @@ fn same_of(
     key: digest(key, names),
     digest: digest([One(told)], told.keys().collect()),
   })
+}
+
+///|
+/// The value with all JSON in it written in the one way there is for what it says: its names in
+/// order, and one text for one number. What is no JSON stays as it is; it is refused elsewhere.
+fn written_one_way(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
+  match (ty, value) {
+    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+      written_one_way(ty, value)
+    (Json, Text(text)) => {
+      let json = @text.parse_json(text) catch { _ => return value }
+      Text(@text.json_text(@text.json_with_sorted_keys(json)))
+    }
+    (Edit(ty), One({ "to": to, .. })) => One({ "to": written_one_way(ty, to) })
+    (List(ty), Many(values)) => Many(values.map(v => written_one_way(ty, v)))
+    (Record(record), One(cells)) => {
+      let out = cells.copy()
+      for item in record.items {
+        if out.get(item.name) is Some(value) {
+          out[item.name] = written_one_way(item.ty, value)
+        }
+      }
+      One(out)
+    }
+    _ => value
+  }
 }
 
 ///|
