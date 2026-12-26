@@ -540,16 +540,40 @@ fn World::differs(
     guard self.by_name.get(hop.to) is Some(next) else { return None }
     at = next
   }
-  // Along a reference that may be absent the value may be too, whatever the column says.
-  let absent = path.hops.iter().any(h => h.maybe)
   match at.column(path.column) {
-    Some(c) if c.ty == path.ty ||
-      (
-        absent &&
-        (@plan.TypePlan::Opt(c.ty) == path.ty || c.ty.apart() == path.ty)
-      ) => None
+    Some(c) if told_as(c.ty, path.hops).contains(path.ty) => None
     _ => Some("\{at.name}.\{path.column}")
   }
+}
+
+///|
+/// What a column of this type may be told as at the end of this way. Each reference on it that may be absent
+/// makes the value one that may be, whatever is beyond: once more, or not where it may be absent already.
+/// The way does not say which of the two was written, so both will do; read, they are the same.
+fn told_as(
+  ty : @plan.TypePlan,
+  hops : Array[@plan.Hop],
+) -> Array[@plan.TypePlan] {
+  let mut all = [ty]
+  for hop in hops {
+    if !hop.maybe {
+      continue
+    }
+    let before : Array[@plan.TypePlan] = []
+    for beyond in all {
+      let ways : Array[@plan.TypePlan] = [Opt(beyond), beyond.apart()]
+      if beyond is Opt(_) {
+        ways.push(beyond)
+      }
+      for way in ways {
+        if !before.contains(way) {
+          before.push(way)
+        }
+      }
+    }
+    all = before
+  }
+  all
 }
 
 ///|
