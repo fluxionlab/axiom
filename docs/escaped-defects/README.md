@@ -94,6 +94,7 @@ fix-commit: <commit sha> | none
 | `check` | `src/internal/check` |
 | `given` | `src/internal/given` |
 | `engine` | `src/internal/engine` |
+| `locks` | `src/internal/locks` |
 | `read` | `src/internal/read` |
 | `land` | `src/internal/land` |
 | `outside` | `src/internal/outside` |
