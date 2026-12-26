@@ -1400,16 +1400,9 @@ fn Lines::totals(
   for d in self.program.derived {
     guard d.source == entity && !(d.formula is Lookup(_)) else { continue }
     if columns is Some(columns) {
-      let asked = [d.by, ..d.where_.own_columns(Line)]
-      match d.formula {
-        Sum(x) => asked.append(x.own_columns(Line))
-        Latest(value~, by~) | Earliest(value~, by~) => {
-          asked.append(value.own_columns(Line))
-          asked.append(by.own_columns(Line))
-        }
-        Count | Lookup(_) => ()
+      guard d.own_columns().iter().any(c => columns.contains(c)) else {
+        continue
       }
-      guard asked.iter().any(c => columns.contains(c)) else { continue }
     }
     self.total(from, d, why, at)
   }

@@ -787,6 +787,107 @@ async fn Work::has_rows_of(self : Work, one : Ran) -> Bool {
 }
 
 ///|
+/// A rule may make rows point at others, and those have to be there. Reads them for all rows of all rules at
+/// once, as far as it can be told now which they are; the rest is read when its turn comes.
+async fn Work::pointed_at_ahead(
+  self : Work,
+  calls : Array[Call],
+  mays : Array[May],
+) -> Unit {
+  let all : Array[(@plan.StepPlan, @plan.RowKey?, Eyes)] = []
+  for i, call in calls {
+    let step = call.step
+    let leads = (column : String) => {
+      self.leads_to(step.entity, column) is Some(_)
+    }
+    guard step.arms
+      .iter()
+      .any(arm => {
+        arm.then is Apply(effects) &&
+        effects
+        .iter()
+        .any(effect => {
+          match effect {
+            Set(cell) | SetIfGiven(cell) => leads(cell.column)
+            Rewrite(columns) => columns.iter().any(leads)
+            _ => false
+          }
+        })
+      }) else {
+      continue
+    }
+    let stand = call.event.stand(self)
+    let none = self.eyes(event=stand.event, was?=stand.was, rule=step.name)
+    let hosts = if step.host is Each(_) {
+      mays[i].each.map(may => may.host)
+    } else {
+      [mays[i].host]
+    }
+    for host in hosts {
+      match host {
+        Some(row) if !is_any(row.id) && !is_foretold(row.id) =>
+          all.push((step, host, on(none, { row: Row(row), newborn: false, })))
+        _ => all.push((step, None, none))
+      }
+    }
+  }
+  self.read_ahead(all, one => {
+    let (step, host, eyes) = one
+    let look = (column : String, value : @plan.Value) => {
+      if self.leads_to(step.entity, column) is Some(entity) &&
+        value is Text(id) &&
+        !is_foretold(id) {
+        ignore(self.store.get({ entity, id, }))
+      }
+    }
+    for arm in step.arms {
+      let yes = match arm.if_ {
+        Always | Otherwise => Some(true)
+        When(cond) => Some(@eval.holds(cond, eyes))
+        Judged(_, _, _, called=_) => None
+      }
+      if yes == Some(false) {
+        continue
+      }
+      if arm.then is Apply(effects) {
+        for effect in effects {
+          match effect {
+            Set(cell) => look(cell.column, @eval.value(cell.value, eyes))
+            SetIfGiven(cell) =>
+              if @eval.value(cell.value, eyes) is One(m) &&
+                m.get("to") is Some(value) {
+                look(cell.column, value)
+              }
+            Rewrite(columns) =>
+              for one in self.versions {
+                if Some(one.row) == host {
+                  for column in columns {
+                    look(column, one.cells.get(column).unwrap_or(Null))
+                  }
+                }
+              }
+            _ => ()
+          }
+        }
+      }
+      if yes == Some(true) {
+        break
+      }
+    }
+  })
+}
+
+///|
+/// The entity this column refers to.
+fn Work::leads_to(self : Work, entity : String, column : String) -> String? {
+  guard self.program().entity(entity) is Some(plan) &&
+    plan.column(column) is Some(column) else {
+    return None
+  }
+  column.ty.points_to()
+}
+
+///|
 /// Does them all, and gives them back in the order in which they are put together.
 async fn Work::in_order(
   self : Work,
@@ -879,6 +980,7 @@ async fn Work::in_order(
     }
   }
   self.births_ahead(ahead, coming~)
+  self.pointed_at_ahead(calls, mays)
   self.lines_ahead(self.lines_of(mays, coming))
   let place = Array::make(n, 0)
   for at, i in line {

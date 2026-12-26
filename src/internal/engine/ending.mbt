@@ -172,11 +172,18 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
 async fn Work::forget(self : Work, erased : Array[@land.Owner]) -> @land.Whose {
   let (whose, gone) = self.made_gone(erased)
   guard gone is [_, ..] else { return whose }
+  // There is one for each row a decision has handed over behind a door: whom they are of is asked once for all.
+  let states = []
+  for one in self.passed {
+    states.push(self.fork(one.now).writes())
+    states.push(self.fork(one.start).writes())
+  }
+  @land.tell_ahead(self.tx(), self.store.tables, states, whose)
   for one in self.passed.copy() {
     let then = self.fork(one.now)
-    guard then.made_gone([]).1 is [_, ..] else { continue }
+    guard then.made_gone([], told=whose).1 is [_, ..] else { continue }
     then.gates_hold(one.came)
-    let start = self.start_as_kept(one.start)
+    let start = self.start_as_kept(one.start, told=whose)
     for door in self.run.engine.index.shut {
       then.doors_ahead(door, one.touched, start)
       for row in one.touched {
@@ -208,12 +215,13 @@ fn Work::says_of_somebody(self : Work, row : @plan.Stored) -> Bool {
 priv struct AsKept {
   work : Work
   start : Touched
+  told : @land.Whose?
   mut worked_out : (Work, Touched)??
 }
 
 ///|
-fn AsKept::new(work : Work, start : Touched) -> AsKept {
-  { work, start, worked_out: None, }
+fn AsKept::new(work : Work, start : Touched, told? : @land.Whose) -> AsKept {
+  { work, start, told, worked_out: None, }
 }
 
 ///|
@@ -223,8 +231,8 @@ async fn AsKept::get(self : AsKept) -> (Work, Touched)? {
     return kept
   }
   let work = self.work.fork(self.work.store.now.copy())
-  let kept = if work.made_gone([]).1 is [_, ..] {
-    Some((work, self.work.start_as_kept(self.start)))
+  let kept = if work.made_gone([], told?=self.told).1 is [_, ..] {
+    Some((work, self.work.start_as_kept(self.start, told?=self.told)))
   } else {
     None
   }
@@ -250,9 +258,13 @@ async fn AsKept::or_refuse(
 
 ///|
 /// The rows a layer has begun with, as they would be kept.
-async fn Work::start_as_kept(self : Work, start : Touched) -> Touched {
+async fn Work::start_as_kept(
+  self : Work,
+  start : Touched,
+  told? : @land.Whose,
+) -> Touched {
   let then = self.fork(start.copy())
-  ignore(then.made_gone([]))
+  ignore(then.made_gone([], told?))
   then.store.now
 }
 
@@ -262,12 +274,14 @@ async fn Work::start_as_kept(self : Work, start : Touched) -> Touched {
 async fn Work::made_gone(
   self : Work,
   erased : Array[@land.Owner],
+  told? : @land.Whose,
 ) -> (@land.Whose, Array[@plan.RowKey]) {
   let (whose, gone) = @land.of_the_erased(
     self.tx(),
     self.store.tables,
     self.writes(),
     erased,
+    told?,
   )
   for key, columns in gone {
     guard self.store.now.get(key) is Some(Some(row)) else { continue }

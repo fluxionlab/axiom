@@ -461,16 +461,16 @@ async fn Writer::but_of_the_erased(
   owners : Map[String, Array[Owner]],
   personal : Array[(String, @plan.Value)],
 ) -> Array[(String, @plan.Value)] raise @run.Stop {
-  let asked : Map[Owner, Bool] = Map([])
+  let each : Map[Owner, Unit] = Map([])
   for _, all in owners {
     for owner in all {
-      asked[owner] = false
+      each[owner] = ()
     }
   }
-  if asked.is_empty() {
+  if each.is_empty() {
     return personal
   }
-  let all = asked.keys().collect()
+  let all = each.keys().collect()
   all.sort_by((a, b) => {
     let (a, b) : (@plan.RowKey, @plan.RowKey) = (
       { entity: a.kind, id: a.id, },
@@ -495,7 +495,8 @@ async fn Writer::but_of_the_erased(
       nobody.push(owner)
     }
   }
-  self.look_for_erased(asked)
+  let asked : Map[Owner, Bool] = Map([])
+  self.look_for_erased(all, asked)
   let left = personal.filter(p => {
     !(owners.get(item_of(p.0)) is Some(all) && all.iter().any(o => asked[o]))
   })

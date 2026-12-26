@@ -65,6 +65,9 @@ priv struct Work {
   mut gated : Int32
   /// The layers in which something was asked of who comes into a state or into a set.
   passed : Array[Passed]
+  /// Whose the rows are that a decision hands over, and who of them was erased before: only while those are put
+  /// there, and only where one of them comes in behind a door that is shut.
+  mut told_of_new : @land.Whose?
   /// How rows were born that are there already where one would have been made.
   old_births : Map[@plan.RowKey, @land.Birth]
   /// What `whose` told each named row to hang on, by the item that names it.

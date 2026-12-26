@@ -578,17 +578,7 @@ async fn Work::fed_by(
   guard at is Cell(host, _) && self.derived_at(at) is Some(derived) else {
     return out
   }
-  let asked = [derived.by]
-  let look = (x : @plan.Ast) => asked.append(x.own_columns(Line))
-  look(derived.where_)
-  match derived.formula {
-    Count | Lookup(_) => ()
-    Sum(x) => look(x)
-    Latest(value~, by~) | Earliest(value~, by~) => {
-      look(value)
-      look(by)
-    }
-  }
+  let asked = derived.own_columns()
   let add = (all : Array[@land.Origin]) => {
     for one in all {
       if !out.contains(one) {

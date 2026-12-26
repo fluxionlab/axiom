@@ -7,6 +7,9 @@ priv struct Asked {
   ask : @plan.AskPlan
   cells : @plan.Cells
   decide : async (&@code.Port, @plan.Cells) -> Array[@code.Given]
+  /// What it says at another moment, and the random codes it was given; `None` where it declines. Rows that were
+  /// born at one moment are held against one answer.
+  then : Map[Int64, (Array[@code.Given], Array[String])?]
 }
 
 ///|
@@ -102,6 +105,24 @@ async fn Work::replayed(
 }
 
 ///|
+/// Whether there is a row already that this one is held against, for it has the same key and that one replays.
+fn Work::is_told_again(
+  self : Work,
+  entity : String,
+  cells : @plan.Cells,
+) -> Bool raise @eval.Short {
+  guard self.program().limits_of(entity) is Some(limits) else { return false }
+  for i, key in limits.keys {
+    if key.replays &&
+      key.holds_in(cells) &&
+      self.store.with_key(entity, i, cells) is [_, ..] {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Reads how these rows were born, where it is not known yet.
 async fn Work::births_known(
   self : Work,
@@ -125,6 +146,36 @@ async fn Work::decided_then(
   asked : Asked,
   born : Int64,
 ) -> (@plan.Cells, Array[String])? {
+  let then = match asked.then.get(born) {
+    Some(then) => then
+    None => {
+      let then = self.decides_at(asked, born)
+      asked.then[born] = then
+      then
+    }
+  }
+  guard then is Some((given, codes)) else { return None }
+  let kind = (one : @code.Given) => {
+    match one {
+      Append(entity~, _, ..) => (entity, -1)
+      Version(rewrite~, id~, _, ..) => (id, rewrite)
+    }
+  }
+  guard self.handed_over is Some((now, _)) &&
+    now.map(kind) == given.map(kind) &&
+    given.get(self.ledger.nth) is Some(Append(cells, ..)) else {
+    return None
+  }
+  Some((cells, codes))
+}
+
+///|
+/// The decision once more, at this moment and by what there was before anything was done. What it has read is there.
+async fn Work::decides_at(
+  self : Work,
+  asked : Asked,
+  born : Int64,
+) -> (Array[@code.Given], Array[String])? {
   let run = self.run
   let (draws, ids) = (run.draws, run.ids)
   defer {
@@ -135,7 +186,7 @@ async fn Work::decided_then(
   run.ids = self.decided_from.1
   let then = {
     ..self,
-    store: Store::new(self.store.tables, self.program()),
+    store: self.store.anew(),
     read: Map([]),
     now: Some(born),
     quiet: 1,
@@ -154,18 +205,7 @@ async fn Work::decided_then(
     .iter()
     .map(c => c.2)
     .collect()
-  let kind = (one : @code.Given) => {
-    match one {
-      Append(entity~, _, ..) => (entity, -1)
-      Version(rewrite~, id~, _, ..) => (id, rewrite)
-    }
-  }
-  guard self.handed_over is Some((now, _)) &&
-    now.map(kind) == given.map(kind) &&
-    given.get(self.ledger.nth) is Some(Append(cells, ..)) else {
-    return None
-  }
-  Some((cells, codes))
+  Some((given, codes))
 }
 
 ///|

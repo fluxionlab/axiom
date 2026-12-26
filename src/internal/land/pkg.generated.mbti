@@ -61,7 +61,7 @@ pub async fn note(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Uni
 
 pub async fn of_nobody_yet(&@driver.TransactionConn, Tables) -> Map[String, Array[String]] raise @run.Stop
 
-pub async fn of_the_erased(&@driver.TransactionConn, Tables, Array[Write], Array[Owner]) -> (Whose, Map[@plan.RowKey, Array[String]]) raise @run.Stop
+pub async fn of_the_erased(&@driver.TransactionConn, Tables, Array[Write], Array[Owner], told? : Whose) -> (Whose, Map[@plan.RowKey, Array[String]]) raise @run.Stop
 
 pub async fn put_blob(@run.Env, Tables, by~ : Owner?, media~ : String, Bytes) -> @plan.Value raise @run.Stop
 
@@ -74,6 +74,8 @@ pub async fn rows_of(&@driver.TransactionConn, Tables, Array[Owner]) -> Array[(@
 pub async fn settle(&@driver.TransactionConn, Tables, Trouble, why~ : String?, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn standing(&@driver.TransactionConn, Tables, process~ : String, host~ : @plan.RowKey, before~ : String) -> Standing? raise @run.Stop
+
+pub async fn tell_ahead(&@driver.TransactionConn, Tables, Array[Array[Write]], Whose) -> Unit raise @run.Stop
 
 pub async fn told_otherwise(&@driver.TransactionConn, Tables, String) -> Array[String] raise @run.Stop
 

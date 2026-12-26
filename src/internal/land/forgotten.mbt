@@ -25,12 +25,14 @@ pub struct Whose {
   priv asked : Map[Owner, Bool]
   /// What was read on the way to them. They are held until the commit, so it need not be read again.
   priv known : Map[(@plan.RowKey, String), @plan.Value]
+  /// Who had been erased before this dispatch, of all that were asked for.
+  priv before : Map[Owner, Bool]
 }
 
 ///|
 /// Of nobody: nothing personal is written.
 pub fn Whose::nobody() -> Whose {
-  { asked: Map([]), known: Map([]), }
+  { asked: Map([]), known: Map([]), before: Map([]), }
 }
 
 ///|
@@ -50,13 +52,18 @@ async fn Writer::of_the_erased(
   self : Writer,
   writes : Array[Write],
   erased : Array[Owner],
+  told : Whose,
 ) -> (Whose, Map[@plan.RowKey, Array[String]]) raise @run.Stop {
-  let whose = Whose::nobody()
+  let whose : Whose = { ..told, asked: Map([]), }
   let his = self.his_cells(writes, left_by(writes), whose.known)
+  self.look_for_erased(
+    his.map(one => one.owner).filter(owner => !erased.contains(owner)),
+    whose.before,
+  )
   for one in his {
-    whose.asked[one.owner] = erased.contains(one.owner)
+    whose.asked[one.owner] = erased.contains(one.owner) ||
+      whose.before.get(one.owner) == Some(true)
   }
-  self.look_for_erased(whose.asked)
   let gone : Map[@plan.RowKey, Array[String]] = Map([])
   for one in his {
     if whose.asked[one.owner] {
@@ -99,14 +106,12 @@ async fn Writer::nothing_of_the_erased(
 }
 
 ///|
-/// The cells that would be written with a value of somebody's, each with everybody it is of. What
+/// The cells that would be written with a value of somebody's, each with the way to everybody it is of. What
 /// stood there before is not among them, unless the row is somebody else's from now on.
-async fn Writer::his_cells(
+fn Writer::ways(
   self : Writer,
   writes : Array[Write],
-  there : Map[@plan.RowKey, @plan.Cells?],
-  known : Map[(@plan.RowKey, String), @plan.Value],
-) -> Array[HisCell] raise @run.Stop {
+) -> Array[(@plan.RowKey, String, @plan.OwnerPlan)] {
   let ways : Array[(@plan.RowKey, String, @plan.OwnerPlan)] = []
   for w in writes {
     let (row, was, now) = w.parts()
@@ -136,6 +141,18 @@ async fn Writer::his_cells(
       }
     }
   }
+  ways
+}
+
+///|
+/// The same, each with whom it is of.
+async fn Writer::his_cells(
+  self : Writer,
+  writes : Array[Write],
+  there : Map[@plan.RowKey, @plan.Cells?],
+  known : Map[(@plan.RowKey, String), @plan.Value],
+) -> Array[HisCell] raise @run.Stop {
+  let ways = self.ways(writes)
   self.cells_ahead(ways.map(way => (way.0, way.2.path)), there, known)
   let out = []
   for way in ways {
@@ -145,6 +162,59 @@ async fn Writer::his_cells(
     }
   }
   out
+}
+
+///|
+/// Finds out for all of these at once what `of_the_erased` would ask for each: whoever gives it `told` then is
+/// answered without a question. They are states one dispatch goes through. Only the first column of a way, the
+/// one of the row itself, can become another while it does; from there on it goes by what never changes, and is
+/// the same in each state that has the row.
+async fn Writer::tell_ahead(
+  self : Writer,
+  states : Array[Array[Write]],
+  told : Whose,
+) -> Unit raise @run.Stop {
+  let there : Map[@plan.RowKey, @plan.Cells?] = Map([])
+  let ways : Map[(@plan.RowKey, String, String), @plan.Path] = Map([])
+  let owners = []
+  for writes in states {
+    for w in writes {
+      if w.parts() is (row, _, Some(now)) {
+        there[row] = Some(now)
+      }
+    }
+    for way in self.ways(writes) {
+      let (row, _, { path, to, .. }) = way
+      guard there.get(row) is Some(Some(cells)) else { continue }
+      let first = (column : String) => {
+        if column == "id" {
+          Some(@plan.Value::Text(row.id))
+        } else {
+          cells.get(column)
+        }
+      }
+      match path.hops {
+        [] =>
+          if first(path.column) is Some(Text(id)) {
+            owners.push(Owner::{ kind: to, id, })
+          }
+        [hop, .. rest] =>
+          if first(hop.via) is Some(Text(id)) {
+            let hops = rest.to_owned()
+            let by = hops.map(h => h.via).join(".") + "." + path.column
+            ways[({ entity: hop.to, id, }, by, to)] = { ..path, hops, }
+          }
+      }
+    }
+  }
+  let ways = ways.to_array()
+  self.cells_ahead(ways.map(way => (way.0.0, way.1)), there, told.known)
+  for way in ways {
+    if self.walk(way.0.0, way.1, there, told.known) is Some(id) {
+      owners.push({ kind: way.0.2, id, })
+    }
+  }
+  self.look_for_erased(owners, told.before)
 }
 
 ///|
@@ -277,18 +347,17 @@ async fn Writer::cell(
 }
 
 ///|
-/// Tells of each who is not known to be erased whether he is.
+/// Tells of each of whom it is not known yet whether he has been erased.
 async fn Writer::look_for_erased(
   self : Writer,
-  asked : Map[Owner, Bool],
+  owners : Array[Owner],
+  known : Map[Owner, Bool],
 ) -> Unit raise @run.Stop {
   let kinds : Map[String, Array[String]] = Map([])
-  for owner, erased in asked {
-    if !erased {
-      match kinds.get(owner.kind) {
-        Some(all) => all.push(owner.id)
-        None => kinds[owner.kind] = [owner.id]
-      }
+  for owner in owners {
+    if !known.contains(owner) {
+      known[owner] = false
+      kinds.get_or_init(owner.kind, () => []).push(owner.id)
     }
   }
   for kind, ids in kinds {
@@ -298,7 +367,7 @@ async fn Writer::look_for_erased(
         [Text(kind), ..part.1],
       )
       for id in found {
-        asked[{ kind, id, }] = true
+        known[{ kind, id, }] = true
       }
     }
   }

@@ -132,19 +132,22 @@ fn Work::hosts(
         })
       }
       let anchors = unsure.tell(each.of, eyes, x => @eval.value(x, eyes)).values
-      for of in anchors {
-        guard of is Text(of) && !is_foretold(of) else { continue }
-        for id in self.store.children({ entity, column: each.within, of, }) {
-          let host = row(id)
-          if fits(host) {
-            found.push(host)
-          }
+      let there = []
+      each_as_far(anchors, of => {
+        guard of is Text(of) && !is_foretold(of) else { return }
+        there.append(self.store.children({ entity, column: each.within, of, }))
+      })
+      // What the condition goes by may be of another row for each: all of them are read at once.
+      each_as_far(there, id => {
+        let host = row(id)
+        if fits(host) {
+          found.push(host)
         }
-      }
+      })
       if each.with_new != Some(false) {
-        for one in self.coming {
+        each_as_far(self.coming, one => {
           guard one.entity == entity && self.meets(node, step, stand, one) else {
-            continue
+            return
           }
           let host = Hosted::{ row: one.at(), newborn: false, }
           let of_it = match one.cells.get(each.within) {
@@ -155,7 +158,7 @@ fn Work::hosts(
           if of_it && fits(host) {
             found.push(host)
           }
-        }
+        })
       }
     }
   }
@@ -281,14 +284,14 @@ fn Work::others_with_key(
   let entity = step.entity
   let plan = self.store.key_plan(entity, key)
   let out = []
-  for nth in self.turning_as.who_may(entity, plan.columns, of) {
+  each_as_far(self.turning_as.who_may(entity, plan.columns, of), nth => {
     let row = self.turning_as.rows[nth]
-    guard row.entity == entity else { continue }
+    guard row.entity == entity else { return }
     let turning = self.turning_of(node, step, stand, Row(row))
     let turned = (column : String) => turning.contains(column)
     guard plan.columns.iter().any(turned) ||
       (plan.while_ is Some((state, _)) && turned(state)) else {
-      continue
+      return
     }
     if self.store.get(row) is Some(found) &&
       plan.columns
@@ -296,7 +299,7 @@ fn Work::others_with_key(
       .all(c => may_be(found.cells, turning, c, of.get(c).unwrap_or(Null))) {
       out.push({ row: At::Row(row), newborn: false, })
     }
-  }
+  })
   for nth in self.coming_with.who_may(entity, plan.columns, of) {
     let one = self.coming[nth]
     guard one.entity == entity && self.finds(node, step, stand, one) else {

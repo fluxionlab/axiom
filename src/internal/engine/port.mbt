@@ -120,6 +120,22 @@ fn Asking::note(
 }
 
 ///|
+/// Reads what all these rows are given out with: a column may be looked up in another row.
+async fn Asking::given_ahead(
+  self : Asking,
+  entity : String,
+  ids : Array[String],
+  columns : Array[String],
+) -> Unit {
+  let eyes = self.work.eyes()
+  self.work.read_ahead(ids, id => {
+    let row : @plan.RowKey = { entity, id, }
+    guard eyes.there(row) else { return }
+    each_as_far(columns, column => ignore(eyes.read(Row(row), column)))
+  })
+}
+
+///|
 /// The row as the decision gets it: the columns it has said it reads.
 async fn Asking::give(
   self : Asking,
@@ -191,7 +207,7 @@ impl @code.Port for Asking with fn many(self, number, ids) {
       self.note(number, false, id)
     }
     self.need()
-    self.work.read_ahead(ids, id => ignore(self.work.store.get({ entity, id, })))
+    self.given_ahead(entity, ids, columns)
     let out = []
     for id in ids {
       out.push(self.give({ entity, id, }, columns, as_read~))
@@ -303,6 +319,7 @@ impl @code.Port for Asking with fn all(self, number, anchor, except~) {
       ids: ids.copy(),
       why: may_grow,
     })
+    self.given_ahead(entity, ids, columns)
     let out = []
     for id in ids {
       if self.give({ entity, id, }, columns, as_read~, batch=set) is Some(row) {
@@ -471,7 +488,7 @@ async fn Work::decide(
   let (given, handed) = match self.handed_over {
     Some(handed_over) => handed_over
     None => {
-      self.asked = Some({ ask, cells, decide, })
+      self.asked = Some({ ask, cells, decide, then: Map([]), })
       self.decided_from = (draws, ids)
       self.decision(ask, cells, decide)
     }
@@ -550,6 +567,11 @@ async fn Work::decide(
   self.births_ahead(ahead)
   self.sets_ahead(ahead.map(one => ({ entity: one.0, id: "", }, one.1)))
   self.lines_ahead(self.lines_with(ahead))
+  self.come_in_ahead(
+    ahead.mapi((i, one) => {
+      ({ entity: one.0, id: left[i].2.unwrap_or(""), }, one.1)
+    }),
+  )
   let from = self.queue.length()
   // What each has caused, in the order they were handed over.
   let caused : Array[Array[Happened]] = Array::makei(given.length(), _ => [])
@@ -576,6 +598,7 @@ async fn Work::decide(
     caused[i].append(self.queue[from:].to_owned())
     self.queue.truncate(from)
   }
+  self.told_of_new = None
   // Those of one row stay in the order they came in.
   for all in caused {
     self.queue.append(all)
