@@ -295,6 +295,8 @@ pub fn[I, U, R, K] Asks::arg_ids(Self[I, U], String, Name[R], Whose[I, R, U, K],
 pub fn[I, U, R] Asks::arg_row(Self[I, U], String, Name[R], whose? : Whose[I, R, U, Told], missing? : Refusal, on_its_own? : String, seen? : Bool) -> Field[I, Id[R], Found]
 pub fn[I, U] Asks::digests(Self[I, U], DigestKey) -> Digests[I]
 pub fn[I, U, P] Asks::group(Self[I, U], String, Group[P]) -> Placed[I, P, Told]
+pub fn[I, U, T, P, K : NamesHim] Asks::held_by(Self[I, U], Field[I, T, Told], Field[I, Id[P], K]) -> Field[I, T, Told]
+pub fn[I, U, T, P] Asks::held_by_one(Self[I, U], Field[I, T, Told], Entity[P], by~ : (P) -> Array[ToldBy[P, I]], while_? : (P) -> InStates[P]) -> Field[I, T, Told]
 pub fn[I, U, E] Asks::protects(Self[I, U], Entity[E], (E) -> Array[Col[E]], by? : (E) -> Array[Col[E]], while_? : (E) -> InStates[E]) -> Protects[I, E]
 pub fn[I, U, E, A, K : Groups] Asks::protects_set(Self[I, U], Entity[E], within~ : (E) -> Field[E, Id[A], K], where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool], may_leave_out? : (E) -> Array[Col[E]], order_by? : (E) -> Array[RowOrder[E]], may_grow? : String, (E) -> Array[Col[E]]) -> ProtectsSet[I, E, A]
 pub fn[I, U] Asks::refuses(Self[I, U], Refusal) -> Refuses[I]
@@ -599,6 +601,7 @@ pub fn[Q, T] Field::shown(Self[Q, T, Shown], @kernel.Cap) -> String
 pub fn[E, T, K] Field::taken(Self[E, T, K], @plan.Value, @kernel.Cap) -> T raise BadValue
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
 pub fn[H, V, E, T, K : AtBirth] Field::to(Self[E, T, K], T) -> Cell[H, V, E]
+pub fn[E, I, T, K : Stored] Field::told_by(Self[E, T, K], Self[I, T, Told]) -> ToldBy[E, I]
 pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
 
 pub struct Fixed {
@@ -623,6 +626,7 @@ pub impl AtBirth for Found
 pub impl InEvent for Found
 pub impl InPayload for Found
 pub impl InRule for Found
+pub impl NamesHim for Found
 pub impl Own for Found
 pub impl Readable for Found
 
@@ -1186,8 +1190,13 @@ pub impl AtBirth for Told
 pub impl InEvent for Told
 pub impl InPayload for Told
 pub impl InRule for Told
+pub impl NamesHim for Told
 pub impl Own for Told
 pub impl Readable for Told
+
+pub struct ToldBy[E, I] {
+  // private fields
+}
 
 pub struct Turned[E, P] {
   // private fields
@@ -1235,6 +1244,7 @@ pub struct Walked[L] {
 pub impl[L : Anchor] Anchor for Walked[L]
 pub impl[L : Stored] InEvent for Walked[L]
 pub impl[L : InRule] InRule for Walked[L]
+pub impl[L : Anchor] NamesHim for Walked[L]
 pub impl[L : InRule] Readable for Walked[L]
 pub impl[L : Anchor] Shares for Walked[L]
 pub impl[L : Anchor] Ties for Walked[L]
@@ -1374,6 +1384,9 @@ pub impl Literal for @json.Json
 pub trait Moment {
 }
 pub impl[T : Moment] Moment for T?
+
+pub trait NamesHim {
+}
 
 pub trait OfSomebody {
 }

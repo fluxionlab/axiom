@@ -141,6 +141,7 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
     missing: None,
     repeats: false,
     only_noted: false,
+    holder: None,
     owners: [],
   }
 }

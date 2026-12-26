@@ -190,6 +190,7 @@ pub fn[E, S : State, P] process(
       missing: None,
       seen: false,
       only_noted: false,
+      holder: None,
       owners: c.owners,
     }),
     completed: into.steps("\{name} completed", completed(f)),

@@ -21,6 +21,7 @@ pub(all) enum MistakeKind {
   GivenElsewhere
   FoundByNoKey
   ReadByNoKey
+  HeldByNoKey
   ValueNotOfItsType
   NothingPersonalInGroup
   NoAnswerWhereNone
@@ -39,6 +40,7 @@ pub fn MistakeKind::id(self : MistakeKind) -> String {
     FoundByNoKey => "C2.found_by_no_key"
     ReadByNoKey => "C2.read_by_no_key"
     ValueNotOfItsType => "C3.value_not_of_its_type"
+    HeldByNoKey => "C18.held_by_no_key"
     NothingPersonalInGroup => "C18.nothing_personal_in_group"
     NoAnswerWhereNone => "C30.no_answer_where_none"
     AnswerNeverGiven => "C30.answer_never_given"
@@ -170,6 +172,7 @@ fn ItemPlan::mistakes(
     missing: _,
     seen: _,
     only_noted: _,
+    holder: _,
     owners: _,
   } = self
   ty.mistakes("\{within}.\{name}", out)

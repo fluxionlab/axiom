@@ -293,19 +293,21 @@ fn was_given_up(shape : Json, item : String) -> Bool {
 
 ///|
 /// Whom the items of something received are of, as far as it can be told before anything is done about
-/// it: of a report by what is in it, of the words of a failure by the row it was sent for. Whose the
-/// items of an answer are is told by whoever keeps it. A version that was replaced does not know how
-/// the rows are now, and tells of nobody.
+/// it: of a report by what is in it, or by a key of his that is in it, of the words of a failure by the
+/// row it was sent for. Whose the items of an answer are is told by whoever keeps it. A version that was
+/// replaced does not know how the rows are now, and tells of nobody.
 async fn Writer::whose(
   self : Writer,
   r : Received,
 ) -> Map[String, Array[Owner]] raise @run.Stop {
   let out : Map[String, Array[Owner]] = Map([])
   let paths : Array[(String, @plan.RowKey, @plan.Path, String)] = []
+  let holders : Array[(String, @plan.HolderPlan)] = []
   let there : Map[@plan.RowKey, @plan.Cells?] = Map([])
   match (r.cause, r.host) {
     (Asked(name), _) => {
       guard self.tables.program.ask(name) is Some(ask) else { return out }
+      holders.append(ask.holders())
       // Told from as if it were a row.
       let itself : @plan.RowKey = { entity: name, id: "", }
       there[itself] = Some(r.cells)
@@ -333,25 +335,65 @@ async fn Writer::whose(
     }
     _ => ()
   }
-  if paths.is_empty() {
+  if paths.is_empty() && holders.is_empty() {
     return out
   }
   self.tables.current_in(self.tx) catch {
     Outdated => return out
     err => raise err
   }
+  let of = (item : String, owner : Owner) => {
+    match out.get(item) {
+      Some(all) => if !all.contains(owner) { all.push(owner) }
+      None => out[item] = [owner]
+    }
+  }
   let known : Map[(@plan.RowKey, String), @plan.Value] = Map([])
   for one in paths {
     let (item, from, path, kind) = one
     if self.walk(from, path, there, known) is Some(id) {
-      let owner : Owner = { kind, id, }
-      match out.get(item) {
-        Some(all) => if !all.contains(owner) { all.push(owner) }
-        None => out[item] = [owner]
-      }
+      of(item, { kind, id, })
+    }
+  }
+  for one in holders {
+    if self.with_his_key(one.1, r.cells) is Some(owner) {
+      of(one.0, owner)
     }
   }
   out
+}
+
+///|
+/// The items whose owner is found by a key.
+fn @plan.AskPlan::holders(
+  self : @plan.AskPlan,
+) -> Array[(String, @plan.HolderPlan)] {
+  self.items.filter_map(i => i.holder.map(h => (i.name, h)))
+}
+
+///|
+/// Who has the key that was given, as the rows are now. None where one of its items was not given.
+async fn Writer::with_his_key(
+  self : Writer,
+  holder : @plan.HolderPlan,
+  given : @plan.Cells,
+) -> Owner? raise @run.Stop {
+  let table = self.tables.table(holder.to)
+  guard table.keys.get(holder.key) is Some(plan) else {
+    raise Broken("\{holder.to} has no such key")
+  }
+  let cells : @plan.Cells = Map([])
+  for one in holder.by {
+    let (column, item) = one
+    match given.get(item) {
+      None | Some(Null | Gone) => return None
+      Some(value) => cells[column] = value
+    }
+  }
+  match self.with_keys([{ table, plan, cells, lock: "", }]) {
+    [id] => Some({ kind: holder.to, id, })
+    _ => None
+  }
 }
 
 ///|
@@ -377,7 +419,8 @@ fn Tables::owners_along(
 
 ///|
 /// Those that are of nobody who has been erased. Whoever erases somebody has his row, so it is looked
-/// at after that is over.
+/// at after that is over. An owner of whom there is no row is none: he is taken out of `owners`, for
+/// nobody could ever erase him.
 async fn Writer::but_of_the_erased(
   self : Writer,
   owners : Map[String, Array[Owner]],
@@ -392,32 +435,39 @@ async fn Writer::but_of_the_erased(
   if asked.is_empty() {
     return personal
   }
-  if self.tables.dialect is Postgres {
-    let all = asked.keys().collect()
-    all.sort_by((a, b) => {
-      let (a, b) : (@plan.RowKey, @plan.RowKey) = (
-        { entity: a.kind, id: a.id, },
-        { entity: b.kind, id: b.id, },
-      )
-      if a == b {
-        0
-      } else if a.before(b) {
-        -1
-      } else {
-        1
-      }
-    })
-    for owner in all {
-      let _ = self.query(
-        "SELECT 1 FROM \{@names.table(owner.kind)} WHERE \"id\" = \{self.word(1)} FOR KEY SHARE",
-        [Text(owner.id)],
-      )
+  let all = asked.keys().collect()
+  all.sort_by((a, b) => {
+    let (a, b) : (@plan.RowKey, @plan.RowKey) = (
+      { entity: a.kind, id: a.id, },
+      { entity: b.kind, id: b.id, },
+    )
+    if a == b {
+      0
+    } else if a.before(b) {
+      -1
+    } else {
+      1
+    }
+  })
+  let hold = if self.tables.dialect is Postgres { " FOR KEY SHARE" } else { "" }
+  let nobody = []
+  for owner in all {
+    let row = self.query(
+      "SELECT 1 FROM \{@names.table(owner.kind)} WHERE \"id\" = \{self.word(1)}\{hold}",
+      [Text(owner.id)],
+    )
+    if row.is_empty() {
+      nobody.push(owner)
     }
   }
   self.look_for_erased(asked)
-  personal.filter(p => {
+  let left = personal.filter(p => {
     !(owners.get(item_of(p.0)) is Some(all) && all.iter().any(o => asked[o]))
   })
+  for _, all in owners {
+    all.retain(o => asked[o] || !nobody.contains(o))
+  }
+  left
 }
 
 ///|

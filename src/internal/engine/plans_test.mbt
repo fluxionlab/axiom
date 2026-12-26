@@ -258,6 +258,7 @@ let pay_out : @plan.AskPlan = {
       missing: None,
       repeats: false,
       only_noted: false,
+      holder: None,
       owners: [],
     },
     item("amount", Int),
@@ -291,6 +292,7 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
     missing: None,
     repeats: false,
     only_noted: false,
+    holder: None,
     owners: [],
   }
 }

@@ -141,6 +141,7 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
         way.1.unbuilt("\{name}.\{p.at}", out)
       }
     }
+    // Of what is reported it is told.
     let {
       name: _,
       ty,
@@ -149,6 +150,7 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
       missing: _,
       seen,
       only_noted,
+      holder: _,
       owners,
     } = p.item
     let say = (yes : Bool, what : String) => {
@@ -158,7 +160,10 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
     }
     say(seen, "the version the caller has looked at (seen=)")
     say(only_noted, "an item that is only noted (only_noted=)")
-    say(owners is [_, ..], "whose personal data it is (held_by)")
+    say(
+      owners is [_, ..] && !(once is Some(Reported(_, ..))),
+      "whose personal data it is (held_by)",
+    )
     let mut checked = false
     ty.walk(t => if t is Record({ checks: [_, ..], .. }) { checked = true })
     say(checked, "what holds among the items of a record (checks=)")

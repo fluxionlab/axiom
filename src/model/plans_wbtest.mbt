@@ -632,6 +632,7 @@ test "each item of a payload as it was declared" {
     missing: None,
     seen: false,
     only_noted: false,
+    holder: None,
     owners: [],
   }
   assert_eq(i.takes, [

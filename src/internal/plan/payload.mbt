@@ -14,7 +14,22 @@ pub(all) struct ItemPlan {
   seen : Bool
   /// Kept with the event only: no rule and no decision uses it.
   only_noted : Bool
+  /// Whose personal data it is, where he is found by a key of his.
+  holder : HolderPlan?
+  /// The same, where what was given says who he is.
   owners : Array[OwnerPlan]
+}
+
+///|
+/// The one who has a key with what was given, told when it is written down.
+#derive(Eq, Debug)
+pub(all) struct HolderPlan {
+  /// The entity he is a row of.
+  to : String
+  /// The place of the key in `LimitsPlan::keys`, -1 where there is none.
+  key : Int32
+  /// Each column of the key, and the item that has to be the same.
+  by : Array[(String, String)]
 }
 
 ///|

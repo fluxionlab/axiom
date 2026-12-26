@@ -68,6 +68,10 @@ let how_to_read : Array[(@words.Topic, String)] = [
     "rows that never overlap: each lasts from the one up to the other, which is no part of it; without the first it began before everything, without the second it never ends. One without a value in what is to be the same is in nobody's way. One that ends before it begins is refused with the same code. Whoever writes such rows with the same values does it one after the other.",
   ),
   (
+    PutDown,
+    "personal data that is reported: it is put down as soon as it comes, and stays while it is not done or was refused. What is of somebody is cleared when he is erased, then too; where he is not found when it comes it is nobody's, and is told of among what is unfinished. Once it is done, what is nobody's is not kept.",
+  ),
+  (
     ErasedOn,
     "erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.",
   ),
@@ -137,7 +141,11 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     ..section("claims", claims(callers, interactions, teller)),
     ..section("columns", columns(entities, callers, teller)),
     ..section("rows that never overlap", never_overlap(limits, teller)),
-    ..section("erased on", erased_on(entities, teller)),
+    ..section(
+      "personal data that is reported, and whose it is",
+      reported_data(interactions, teller),
+    ),
+    ..section("erased on", erased_on(entities, interactions, teller)),
     ..section("anyone's rows, by who may name them", anyones(interactions)),
     ..section(
       "interactions",
@@ -415,12 +423,53 @@ fn may_lack(
 }
 
 ///|
+/// The personal data another system tells, or a task of the application: it is put down before anything
+/// is done about it, and stays where it is refused.
+fn reported_data(
+  interactions : Array[@plan.AskPlan],
+  teller : @words.Teller,
+) -> Array[Array[String]] {
+  let out = []
+  for i in interactions {
+    guard i.once is Some(Reported(_, ..)) else { continue }
+    for item in i.items {
+      guard item.ty.any_personal() else { continue }
+      teller.note(PutDown)
+      let whose = match (item.owners.filter(o => !o.shared), item.holder) {
+        ([o, ..], _) => "of \{o.to}(\{o.path.text()})"
+        (_, Some(h)) =>
+          "of the \{h.to} whose \{h.by.map(b => "\{b.0} is \{b.1}").join(" and ")}"
+        _ =>
+          "NOBODY'S\{teller.remark("nobody says whose it is: while it is not done, erasing somebody does not reach it, and it is told of among what is unfinished until it is closed (held_by, held_by_one)")}"
+      }
+      out.push(["\{@words.told(i.name)}.\{@words.told(item.name)}: \{whose}"])
+    }
+  }
+  out
+}
+
+///|
 /// Everybody personal data is held by, with the states that erase them.
 fn erased_on(
   entities : Array[@plan.EntityPlan],
+  interactions : Array[@plan.AskPlan],
   teller : @words.Teller,
 ) -> Array[Array[String]] {
   let people : Array[String] = []
+  for i in interactions {
+    guard i.once is Some(Reported(_, ..)) else { continue }
+    for item in i.items {
+      for
+        name in [
+          ..item.owners.filter(o => !o.shared).map(o => o.to),
+          ..item.holder.map_or([], h => [h.to]),
+        ] {
+        if !people.contains(name) {
+          people.push(name)
+        }
+      }
+    }
+  }
   for e in entities {
     for c in e.columns {
       for o in c.owners {
