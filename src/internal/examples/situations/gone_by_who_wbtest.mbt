@@ -52,6 +52,8 @@ priv enum Part {
   State
   /// It is in one of two states, and goes from the one to the other.
   OneOfTwo
+  /// A number of the vat it stands in.
+  Above
 }
 
 ///|
@@ -81,11 +83,14 @@ priv enum SaidIn {
   Total
   /// The same, and the first moves the keg from one state to another.
   TotalMoved
+  /// In the branch of a rule that makes a keg. The other writes the number of another vat.
+  OtherVat
 }
 
 ///|
 struct Tap_vat {
   vat : @m.Field[Tap_vat, @m.Id[Vat], @m.Found]
+  other : @m.Field[Tap_vat, @m.Id[Vat], @m.Found]
   keg : @m.Field[Tap_vat, @m.Id[Keg], @m.Found]
 }
 
@@ -104,6 +109,7 @@ fn[H, V] asked_of(
       Key => me[f.k].less(@m.lit(1L))
       State => me[f.st].among([P])
       OneOfTwo => me[f.st].among([P, H])
+      Above => me[f.vat.then(vat.f.number)].less(@m.lit(1L))
     }
   }
   match said {
@@ -182,6 +188,7 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
       let why = "for this example"
       {
         vat: i.arg_row("vat", vat.name, missing=no, on_its_own=why),
+        other: i.arg_row("other", vat.name, missing=no, on_its_own=why),
         keg: i.arg_row("keg", keg.name, missing=no, on_its_own=why),
       }
     },
@@ -205,6 +212,7 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
               Key => x[f.k].less(@m.lit(1L))
               State => x[f.st].among([P])
               OneOfTwo => x[f.st].among([P, H])
+              Above => x[f.vat.then(vat.f.number)].less(@m.lit(1L))
             }
           },
           x.id(),
@@ -262,6 +270,8 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
                     Key => x[f.k].less(@m.lit(1L))
                     State => x[f.st].among([P])
                     OneOfTwo => x[f.st].among([P, H])
+                    // The types do not let another row in here.
+                    Above => @m.lit(false)
                   }
                 },
                 x.id(),
@@ -274,6 +284,17 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
               @m.always(@m.apply(x.set(f.ok, holds(x))))
             }),
             through(x => x[f.ok]),
+          ]
+        OtherVat =>
+          [
+            @m.at(keg, e => make(self.k(), e), (x, _) => {
+              @m.when(holds(x), @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+                skip,
+              )
+            }),
+            @m.at(vat, e => @m.by_id(e[i.other]), (x, _) => {
+              @m.always(@m.apply(x.set(vat.f.number, @m.lit(8L))))
+            }),
           ]
         Total | TotalMoved =>
           [
@@ -316,6 +337,8 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
                   Key => x[f.k].less(@m.lit(1L))
                   State => x[f.st].among([P])
                   OneOfTwo => x[f.st].among([P, H])
+                  // The types do not let another row in here.
+                  Above => @m.lit(false)
                 }
               },
               x.id(),
@@ -335,6 +358,10 @@ async fn KegCase::comes_to(self : KegCase, store : @app.Store) -> String {
   let trial = opened(self.modules(), store)
   let at = trial.seed(vat, [
     @trial.holds(vat.f.number, self.n()),
+    @trial.holds(vat.f.read, 0L),
+  ])
+  let other = trial.seed(vat, [
+    @trial.holds(vat.f.number, 0L),
     @trial.holds(vat.f.read, 0L),
   ])
   // Of a rule that makes its keg the one that is there is another, of which nothing holds.
@@ -363,7 +390,11 @@ async fn KegCase::comes_to(self : KegCase, store : @app.Store) -> String {
               layers: [],
               until: None,
             },
-            cells={ "vat": Text(at.text(cap)), "keg": Text(one.text(cap)) },
+            cells={
+              "vat": Text(at.text(cap)),
+              "other": Text(other.text(cap)),
+              "keg": Text(one.text(cap)),
+            },
             seen={},
           ),
         ),
@@ -472,6 +503,31 @@ async test "a total is let be alike where the part of it that is written about c
           assert_eq(case.comes_to(store), its, msg="\{at}, \{kind}")
         })
       }
+    }
+  }
+}
+
+///|
+/// What another vat holds is nothing to a keg that is made in this one.
+async test "a row above is asked for alike of a row that is made" {
+  for number in ([[], [Number]] : Array[Array[Part]]) {
+    let case = {
+      place: OtherVat,
+      said: InFull,
+      parts: [Above],
+      yes: number,
+      turned: false,
+    }
+    let its = case.comes_to(@app.sqlite(":memory:"))
+    assert_eq(
+      its,
+      "5 \{case.n()} \{if number is [] { 0 } else { 1 }} 0, 9 3 0 0; 2 noted",
+    )
+    for said in ([Asked, AskedTwice] : Array[Said]) {
+      let case = { ..case, said, }
+      on_both_kinds((kind, store) => {
+        assert_eq(case.comes_to(store), its, msg=kind)
+      })
     }
   }
 }
