@@ -134,6 +134,7 @@ fn Work::new(
     asked: None,
     decided_from: (0, 0),
     tied: Map([]),
+    coming: [],
     ops: None,
     reached: Map([]),
     met: false,

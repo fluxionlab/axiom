@@ -37,6 +37,8 @@ priv struct Turn {
   causes : Array[Int32]
   path : Array[Mark]
   seen : Map[Place, Unit]
+  /// Asked only for whether the row may be moved on from there.
+  from_only : Map[Place, Unit]
   wrote : Map[Place, Wrote]
   /// Written, and still what it was.
   still : Map[Place, Unit]
@@ -278,6 +280,7 @@ fn Ledger::saw(self : Ledger, at : Place, value? : @plan.Value) -> Unit {
       (self.layered && turn.wrote.get(at) is Some(Adds))
     ) {
     turn.seen[at] = ()
+    turn.from_only.remove(at)
   }
 }
 
@@ -294,6 +297,7 @@ fn Ledger::looked(
   for at in places {
     if self.turn is Some(turn) && !turn.wrote.contains(at) {
       turn.seen[at] = ()
+      turn.from_only.remove(at)
     }
     if refuses {
       self.asked[at] = (self.tick(), what)
@@ -368,6 +372,7 @@ fn Ledger::begin(
     causes,
     path,
     seen: Map([]),
+    from_only: Map([]),
     wrote: Map([]),
     still: Map([]),
     born_by: None,

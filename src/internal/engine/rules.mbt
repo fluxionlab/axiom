@@ -281,10 +281,21 @@ async fn Work::with_key(
   match self.ask(() => self.store.with_key(entity, key, cells)) {
     [] => None
     [id] => Some(id)
-    _ =>
+    _ => {
+      // Of those before it two have come to one key: that is what the key refuses.
+      if self.ops is Some(_) &&
+        self.program().limits_of(entity) is Some(limits) &&
+        limits.keys.get(key) is Some(plan) {
+        raise @run.Stop::Refused(
+          plan.or_refuse,
+          at="\{entity}.key(\{plan.columns.join(", ")})",
+          about=None,
+        )
+      }
       raise @run.Stop::Broken(
         "\{rule}: it looks for a \{entity} by a key that two have at this point",
       )
+    }
   }
 }
 
@@ -671,10 +682,16 @@ async fn Work::act(
             eyes.read(Row(key), column) is Text(state) && from.contains(state)
           })
         })
+        let mine = Place::Cell(key, column)
+        let asked = ledger.turn is Some(turn) && turn.seen.contains(mine)
         ledger.looked(places, true, "\{doing.rule}, before it moves it on")
+        if !asked && ledger.turn is Some(turn) && turn.seen.contains(mine) {
+          turn.from_only[mine] = ()
+        }
         guard yes else {
           if self.ops is Some(_) &&
-            self.reached.contains((key, column, to)) &&
+            self.reached.get((key, column, to)) is Some(ways) &&
+            ways.iter().any(w => same_way(w, effects)) &&
             self.ask(() => self.store.get(key)) is Some(row) &&
             row.cells.get(column) == Some(Text(to)) {
             self.met = true
@@ -728,7 +745,14 @@ async fn Work::act(
     for one in moved {
       ledger.nth += 1
       let cells = self.cells_now(key)
-      self.enters(key, one.0, one.1, cells, { ..doing, effect: one.2, })
+      self.enters(
+        key,
+        one.0,
+        one.1,
+        cells,
+        { ..doing, effect: one.2, },
+        effects,
+      )
     }
   }
   for birth in births {

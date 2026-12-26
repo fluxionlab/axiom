@@ -1040,3 +1040,43 @@ async test "a decision goes by a set, and one more comes into it" {
   assert_eq(goes(boxes([adds], reads~, checks=[check]), codes~).0, "done")
   assert_eq(goes(boxes([], reads~), codes~).0, "done")
 }
+
+///|
+/// It says where it stands among all that meet.
+fn stands(step : @plan.StepPlan, place : Int32) -> @plan.StepPlan {
+  { ..step, line: Some({ place, by: [], }), }
+}
+
+///|
+async test "in layers: one goes through a set the other adds to" {
+  let all = step("a", "Thing", things(yes, with_new=true), [
+    Set(put("m", plus(of_thing("m"), number(1L)))),
+  ])
+  let adds = step("b", "Box", named, [new_thing(the_box, told("x"))])
+  stops_at(boxes([all, adds]), "NEEDS-ORDER")
+  stops_at(boxes([adds, all]), "NEEDS-ORDER")
+  for turned in [false, true] {
+    let two = (a : @plan.StepPlan, b : @plan.StepPlan) => {
+      boxes(if turned { [b, a] } else { [a, b] })
+    }
+    assert_eq(
+      goes_through(two(stands(adds, 0), stands(all, 1))).get("total"),
+      Some(Int(14L)),
+    )
+    assert_eq(
+      goes_through(two(stands(all, 0), stands(adds, 1))).get("total"),
+      Some(Int(13L)),
+    )
+  }
+  let old = step("a", "Thing", things(yes, with_new=false), [
+    Set(put("m", plus(of_thing("m"), number(1L)))),
+  ])
+  ignore(goes_through(boxes([adds, old])))
+  let kind = step(
+    "a",
+    "Thing",
+    things(same(of_thing("kind"), number(7L)), with_new=true),
+    [Set(put("m", plus(of_thing("m"), number(1L))))],
+  )
+  ignore(goes_through(boxes([kind, adds])))
+}

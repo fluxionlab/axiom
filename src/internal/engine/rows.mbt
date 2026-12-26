@@ -243,7 +243,7 @@ async fn Work::insert(
   self.queue.push({ node, kind: Birth, row: Some(key), cells, causes, path, })
   for column in entity.columns {
     if column.how is State(_) && cells.get(column.name) is Some(Text(state)) {
-      self.enters(key, column.name, state, cells, doing)
+      self.enters(key, column.name, state, cells, doing, [])
     }
   }
   key
@@ -270,7 +270,7 @@ fn Work::keys_written(
     }
     if was is Some(before) &&
       now is Some(after) &&
-      plan.while_ is None &&
+      plan.holds_in(before) == plan.holds_in(after) &&
       plan.columns.iter().all(c => before.get(c) == after.get(c)) {
       continue
     }
@@ -333,9 +333,10 @@ async fn Work::enters(
   state : String,
   cells : @plan.Cells,
   doing : Doing,
+  arm : Array[@plan.EffectPlan],
 ) -> Unit {
   let node = self.node(doing, key.entity, Enters(column~, state~))
-  self.entered.push({ row: key, column, state, rule: doing.rule, })
+  self.entered.push({ row: key, column, state, rule: doing.rule, arm, })
   self.ledger.entered_by[(key, column, state)] = doing.rule
   self.hold_for(node, stand_of(key, cells))
   self.queue.push({
@@ -522,9 +523,12 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   let node = self.node(doing, key.entity, Removed)
   self.hold_for(node, stand_of(key, row.cells))
   // What it takes to come into a state is asked while the row and those of it are still there.
-  for one in self.entered.copy() {
-    if one.row == key {
-      self.gates_hold(one)
+  // In a layer nothing has come of what is gone when it ends.
+  if self.ops is None {
+    for one in self.entered.copy() {
+      if one.row == key {
+        self.gates_hold(one)
+      }
     }
   }
   let ledger = self.ledger

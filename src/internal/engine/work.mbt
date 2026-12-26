@@ -50,7 +50,7 @@ priv struct Work {
   /// Done in layers: what this one call has done, to be put together with what the others have.
   ops : Array[Op]?
   /// The states this dispatch has brought a row into.
-  reached : Map[(@plan.RowKey, String, String), Unit]
+  reached : Map[(@plan.RowKey, String, String), Array[Array[@plan.EffectPlan]]]
   /// It would bring the row where this dispatch has brought it already.
   mut met : Bool
   mut host : @plan.RowKey?
@@ -58,6 +58,9 @@ priv struct Work {
   mut gated : Int32
   /// What `whose` told each named row to hang on, by the item that names it.
   tied : Map[String, Array[@plan.RowKey]]
+  /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
+  /// comes, and what they point at has to be held.
+  coming : Array[(String, @plan.Cells)]
 }
 
 ///|
@@ -88,6 +91,8 @@ priv struct Entered {
   column : String
   state : String
   rule : String
+  /// The transition that has brought it there; empty where it was born so.
+  arm : Array[@plan.EffectPlan]
 }
 
 ///|

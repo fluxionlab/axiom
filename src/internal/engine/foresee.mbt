@@ -63,8 +63,32 @@ fn Work::hosts(
       let out = []
       for id in self.store.children({ entity, column: each.within, of, }) {
         let host = row(id)
-        if @eval.holds(each.where_, on(eyes, host)) {
+        if self
+          .staying(step, each)
+          .iter()
+          .all(p => @eval.holds(p, on(eyes, host))) {
           out.push(host)
+        }
+      }
+      if each.with_new != Some(false) {
+        for one in self.coming {
+          guard one.0 == entity else { continue }
+          if one.1.get(each.within) is Some(up) && up != Text(of) {
+            continue
+          }
+          let host = Hosted::{ row: Given(entity, "", one.1), newborn: false, }
+          let fits = self
+            .staying(step, each)
+            .iter()
+            .all(p => {
+              @eval.holds(p, on(eyes, host)) catch {
+                NotRead(_, _) as e => raise e
+                Wrong(_) => true
+              }
+            })
+          if fits {
+            out.push(host)
+          }
         }
       }
       (out, None)
@@ -195,6 +219,9 @@ fn Work::foretell_birth(
   entity : String,
   cells : @plan.Cells,
 ) -> Unit {
+  if !self.coming.any(one => one.0 == entity && one.1 == cells) {
+    self.coming.push((entity, cells))
+  }
   let born = At::Given(entity, "", cells)
   let stand : Stand = { event: born, was: Some(born), }
   if self.child(from, entity, Born) is Some(n) {
@@ -331,6 +358,19 @@ fn Work::pointing_at(
 ///|
 /// The rows of every node, as far as they can be told from the start.
 fn Work::foreseen(self : Work, start : Stand) -> Array[Array[Stand]] {
+  self.coming.clear()
+  for _ in 0..<5 {
+    let known = self.coming.length()
+    let stands = self.foreseen_once(start)
+    if self.coming.length() == known {
+      return stands
+    }
+  }
+  self.foreseen_once(start)
+}
+
+///|
+fn Work::foreseen_once(self : Work, start : Stand) -> Array[Array[Stand]] {
   let stands : Array[Array[Stand]] = self.root.nodes.map(_ => [])
   guard stands is [first, ..] else { return stands }
   first.push(start)
