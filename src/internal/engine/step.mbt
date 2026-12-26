@@ -166,6 +166,7 @@ fn Work::new(
     host: None,
     gated: 0,
     passed: [],
+    told_of_new: None,
   }
 }
 

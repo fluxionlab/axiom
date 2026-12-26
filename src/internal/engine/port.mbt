@@ -550,6 +550,11 @@ async fn Work::decide(
   self.births_ahead(ahead)
   self.sets_ahead(ahead.map(one => ({ entity: one.0, id: "", }, one.1)))
   self.lines_ahead(self.lines_with(ahead))
+  self.come_in_ahead(
+    ahead.mapi((i, one) => {
+      ({ entity: one.0, id: left[i].2.unwrap_or(""), }, one.1)
+    }),
+  )
   let from = self.queue.length()
   // What each has caused, in the order they were handed over.
   let caused : Array[Array[Happened]] = Array::makei(given.length(), _ => [])
@@ -576,6 +581,7 @@ async fn Work::decide(
     caused[i].append(self.queue[from:].to_owned())
     self.queue.truncate(from)
   }
+  self.told_of_new = None
   // Those of one row stay in the order they came in.
   for all in caused {
     self.queue.append(all)
