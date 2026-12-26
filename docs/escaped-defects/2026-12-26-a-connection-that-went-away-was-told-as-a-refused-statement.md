@@ -36,7 +36,7 @@ fix-commit: 260cbcef85daac6db6475dcd350966993ce53e37
 | 两条语句之间断开，再发一条，或再发 `COMMIT`（两个目标） | `ConnectionFailed`。native 上落在发送、刷出还是读取，由 libpq 决定，三处写法相同 | covered |
 | 等答复时（native） | `ConnectionFailed` | covered |
 | 等答复时（js） | `ConnectionFailed` | covered |
-| 读得到结果，结果是没有 SQLSTATE 的致命错误（native） | `ConnectionFailed` | debt：掐断套接字走不到这一支，拿掉修法没有测试会红；写法与上面几支相同 |
+| 读得到结果，结果是没有 SQLSTATE 的致命错误（native） | `ConnectionFailed` | covered：掐断套接字走不到这一支；`src/driver/pg_native_wbtest.mbt` 的 `postgres native: a connection the library gives up while it reads is told as lost` 把套接字换成自己的一头，写进一条长度不对的消息 |
 | 服务端结束会话，带 SQLSTATE（两个目标） | `QueryFailed` 带原码 | covered |
 | 上一条语句已经断了，再发 | `ConnectionFailed`，没有改 | 不适用 |
 | SQLite | 没有连接可断 | 不适用 |
