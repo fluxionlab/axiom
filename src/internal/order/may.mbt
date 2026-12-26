@@ -38,6 +38,7 @@ pub(all) struct Does {
 
 ///|
 /// Who has a key once somebody has changed who has it.
+#derive(Eq)
 pub(all) enum Taker {
   Nobody
   This(@plan.RowKey)
@@ -102,12 +103,17 @@ pub fn names_of(cells : Map[String, Holding]) -> @plan.Cells {
 
 ///|
 /// A row that may come to be in this layer, which piece makes it, and what is known of it.
+#derive(Eq)
 pub(all) struct Coming {
   piece : Int32
   /// Whoever makes it is said to come before the one that looks.
   said : Bool
   row : @plan.RowKey
+  /// As it is born.
   cells : Map[String, Holding]
+  /// As it may be once whoever makes it has had its turn: a rule that makes sure of a row goes on with it, and
+  /// nobody of whom nothing is said sees what it is in between.
+  left : Array[Map[String, Holding]]
   keys : Array[Place]
   /// The pieces that have to have had their turns for it to come about: each has made a row out of what the one
   /// before it has made, and the last one makes this. Each has its turn once, and is among them once.
@@ -346,102 +352,41 @@ pub fn May::done(self : May, ground : &Ground, at : Place) -> Array[Does] {
     return self.does.get(at).unwrap_or([])
   }
   let out = []
-  for one in self.done_near(ground, at) {
+  for one in self.done_near(ground, at, _ => true) {
     out.append(one.1)
   }
   out
 }
 
 ///|
-/// All it may write into this cell of a new row.
-pub fn May::given(self : May, ground : &Ground, at : Place) -> Array[Holding?] {
-  if !at.any() && self.any_does is [] && ground.told_apart() {
-    return self.gives.get(at).unwrap_or([])
-  }
-  let out = []
-  for x, all in self.gives {
-    if may_be_one(ground, x, at) {
-      out.append(all)
-    }
-  }
-  out
-}
-
-///|
-/// The same, each with the place where the two would meet. Where it cannot be told of one of the two which row it
-/// is, but of the other, it is that of the other: whoever asks for a third has nothing to do with it.
+/// The places it does something to that may be this one, with what it does there. Where the names that are told are
+/// always of two, each goes by the name of `at`; else by its own. `matters`: what is done there is looked at at all.
 fn May::done_near(
   self : May,
   ground : &Ground,
   at : Place,
+  matters : (Array[Does]) -> Bool,
 ) -> Array[(Place, Array[Does])] {
   let out = []
   if at.any() || !ground.told_apart() {
     for x, all in self.does {
-      if may_be_one(ground, x, at) {
+      // Only where something would come of it is it asked whether the two are one place.
+      if at.is_like(x) && matters(all) && may_be_one(ground, x, at) {
         out.push((if at.any() { x } else { at }, all))
       }
     }
     return out
   }
-  if self.does.get(at) is Some(all) {
+  if self.does.get(at) is Some(all) && matters(all) {
     out.push((at, all))
   }
   for x in self.any_does {
-    if may_be_one(ground, x, at) {
-      out.push((at, self.does[x]))
+    let all = self.does[x]
+    if matters(all) && may_be_one(ground, x, at) {
+      out.push((at, all))
     }
   }
   out
-}
-
-///|
-/// The columns that may have been written before, by the entity and the column, each with the states it may have been
-/// brought into. None where it may be anything. It says so of the column and not of a row: which row somebody writes
-/// is another with other data. A row that is taken away may have been in any state, and it is in none now.
-pub type Loose = Map[(String, String), Array[String]?]
-
-///|
-fn loosen(into : Loose, at : (String, String), states : Array[String]?) -> Unit {
-  into[at] = match (into.get(at), states) {
-    (None, _) => states
-    (Some(Some(before)), Some(states)) =>
-      Some([..before, ..states.filter(s => !before.contains(s))])
-    _ => None
-  }
-}
-
-///|
-/// Adds what others may write as well.
-pub fn loosened(into : Loose, by : Loose) -> Unit {
-  for at, states in by {
-    loosen(into, at, states)
-  }
-}
-
-///|
-/// Adds what this one may write. Whether it may take a row away.
-pub fn May::loosens(self : May, into : Loose) -> Bool {
-  let mut takes = false
-  for at, all in self.does {
-    match at {
-      Cell(row, column) => {
-        let at = (row.entity, column)
-        for one in all {
-          let states : Array[String]? = match one.act {
-            Makes(_) => continue
-            Goes => Some([])
-            Moves(state, to) if state == column => Some([to])
-            _ => None
-          }
-          loosen(into, at, states)
-        }
-      }
-      There(_) => if all.iter().any(d => d.act is Goes) { takes = true }
-      Key(_, _, _) | Next(_, _, _) => ()
-    }
-  }
-  takes
 }
 
 ///|
@@ -449,33 +394,27 @@ pub fn May::loosens(self : May, into : Loose) -> Bool {
 pub(all) struct Guess {
   /// The rows as the layer has found them.
   ground : &Ground
+  /// What the others of its layer may have done by its turn.
+  others : &Others
   piece : Int32
   rule : Rule
   stand : Stand
-  /// What those before it may write: the entity and the column.
-  loose : Loose
-  /// The row that has its turn, where something of the same piece is done before: the rows of a set that
+  /// Only which row, key or set the rule is about is asked, and not what it does.
+  only_about : Bool
+  /// The row that has its turn, where the same rule may have done something before: the rows of a set that
   /// have their turns one after the other, and the making of this very row. That it finds done.
   turn : @plan.RowKey?
   /// What this piece may do, as far as that has been told.
   own : May
-  /// What any of the others may write that is not said to come after it. It does not find those of
-  /// which nothing is said, and yet what it does may come to count for a third only by what they do.
-  shifting : Map[(String, String), Unit]
-  /// One of those before it may take a row away.
-  goes : Bool
-  /// The keys that those before it may give to a row or take from it, and which row that is.
+  /// Keys that rows may have come to have or left by its turn, and which row it was done to.
   keyed : Array[(Place, Taker)]
-  /// What the others may make, those that come after it left out.
+  /// The rows that others may make.
   coming : Array[Coming]
-  /// Of what it makes itself.
+  /// What its own births have in common, where there are too many ways for them to come about.
   crowds : Crowds
-  /// Every way in which a new row may come about, whoever makes it.
+  /// The ways in which the rows of the layer may come to be, one after the other.
   ways : Map[@plan.RowKey, Array[Array[Int32]]]
-  /// What this column of a row that another makes may be after its birth: what whoever makes it writes into it,
-  /// and what those write that find it, all but those that come after this one.
-  later : (Coming, String) -> Array[Holding?]
-  /// Something that has to be read first was not there.
+  /// Something was missing that has to be read first.
   lacks : Ref[Bool]
 }
 
@@ -500,8 +439,16 @@ fn Spoken::of(host : Known?) -> Spoken {
 pub(all) struct Known {
   row : @plan.RowKey
   cells : Map[String, Holding]
-  /// Where it is a new one, the pieces it has come about through: see `Coming`.
+  /// What these are wherever anything is done with the row: see `Guess::where_it_holds`.
+  so : @plan.Cells
+  /// Of a new one, whose turns it has come about by.
   through : Array[Int32]
+}
+
+///|
+/// Which one it is is known at most, and nothing else.
+fn Known::bare(row : @plan.RowKey, through~ : Array[Int32] = []) -> Known {
+  { row, cells: Map([]), so: Map([]), through, }
 }
 
 ///|
@@ -523,35 +470,44 @@ fn Guess::row(self : Guess, key : @plan.RowKey) -> @plan.Cells? {
 }
 
 ///|
-/// Whether this may have been written by the time its turn comes: by those before it, for another row of the
-/// same set, or by the making of the row it is about.
+/// Whether this may have been written by the time its turn comes: by those before it, or by the same rule
+/// for another row of the set, where they have their turns one after the other.
 fn Guess::moves(self : Guess, row : @plan.RowKey, column : String) -> Bool {
-  self.loose.contains((row.entity, column)) ||
-  (
-    self.turn is Some(turn) &&
-    self.own
-    .done(self.ground, Cell(row, column))
-    .iter()
-    .any(d => {
-      !(d.act is Makes(_)) &&
-      (d.row != Some(turn) || turn.id.has_prefix(FOR_ALL))
-    })
-  )
+  self.others.loose(row.entity, column) != Kept ||
+  self.moved_by_its_own(row, column, _ => true)
 }
 
 ///|
 /// Whether another row of the same set, or the making of this very row, may have written this by the time its turn
-/// comes: anything but take the row away.
+/// comes, in a way that `counts`.
+///
+/// Where only one or two rows of a set are looked at, any other does the same: so what one does to a row that is
+/// not its own, any may have done to this one; and what one does to its own, another has done to another row.
 fn Guess::moved_by_its_own(
   self : Guess,
   row : @plan.RowKey,
   column : String,
+  counts : (Act) -> Bool,
 ) -> Bool {
-  self.turn is Some(turn) &&
-  self.own
-  .done(self.ground, Cell(row, column))
-  .iter()
-  .any(d => !(d.act is (Makes(_) | Goes)) && d.row != Some(turn))
+  guard self.turn is Some(turn) else { return false }
+  let writes = (d : Does) => !(d.act is Makes(_)) && counts(d.act)
+  if self.ground.every_row() {
+    return self.own
+      .done(self.ground, Cell(row, column))
+      .iter()
+      .any(d => {
+        writes(d) && (d.row != Some(turn) || turn.id.has_prefix(FOR_ALL))
+      })
+  }
+  for at, all in self.own.does {
+    if at is Cell(r, c) &&
+      r.entity == row.entity &&
+      c == column &&
+      all.iter().any(d => writes(d) && (row != turn || d.row != Some(r))) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -564,7 +520,7 @@ fn Guess::as_found(
 ) -> Array[Known] {
   // One that stands for many is in no one state.
   guard !host.row.id.has_prefix(FOR_ALL) &&
-    self.facts().program.entity(host.row.entity) is Some(entity) else {
+    self.facts().entity(host.row.entity) is Some(entity) else {
     return [host]
   }
   let mut all = [host.cells]
@@ -573,8 +529,9 @@ fn Guess::as_found(
     guard column.how is State(_) &&
       !host.cells.contains(name) &&
       was.get(name) is Some(before) &&
-      self.loose.get((entity.name, name)) is Some(Some(moved)) &&
-      !self.moved_by_its_own(host.row, name) else {
+      self.others.loose(entity.name, name) is To(moved) &&
+      // A row that is taken away is in no state at all.
+      !self.moved_by_its_own(host.row, name, act => !(act is Goes)) else {
       continue
     }
     let states = [before]
@@ -613,11 +570,16 @@ fn Guess::found_as(
 }
 
 ///|
-/// What is known of the row with this id.
+/// The same of a row that somebody makes who comes before.
+fn Guess::found_new(self : Guess, one : Coming) -> Array[Known] {
+  self.as_found(self.known_new(one), one.cells)
+}
+
+///|
 fn Guess::row_known(self : Guess, row : @plan.RowKey) -> Known {
   match self.row(row) {
     Some(found) => self.known(row, found)
-    None => { row, cells: Map([]), through: [], }
+    None => Known::bare(row)
   }
 }
 
@@ -625,7 +587,7 @@ fn Guess::row_known(self : Guess, row : @plan.RowKey) -> Known {
 /// What of this row cannot be another when its turn comes.
 fn Guess::known(self : Guess, row : @plan.RowKey, cells : @plan.Cells) -> Known {
   let out : Map[String, Holding] = Map([])
-  if self.facts().program.entity(row.entity) is Some(entity) {
+  if self.facts().entity(row.entity) is Some(entity) {
     for column in entity.columns {
       guard cells.get(column.name) is Some(value) else { continue }
       let stays = self.facts().steady(row.entity, column.name) ||
@@ -641,7 +603,7 @@ fn Guess::known(self : Guess, row : @plan.RowKey, cells : @plan.Cells) -> Known 
       }
     }
   }
-  { row, cells: out, through: [], }
+  { ..Known::bare(row), cells: out, }
 }
 
 ///|
@@ -652,12 +614,9 @@ fn Guess::settled_of(
   cells : Map[String, Holding],
   own : String,
 ) -> Map[String, Holding] {
-  guard cells.keys().any(c => c != own && self.shifting.contains((entity, c))) else {
-    return cells
-  }
   let out : Map[String, Holding] = Map([])
   for column, value in cells {
-    if column == own || !self.shifting.contains((entity, column)) {
+    if column == own || !self.others.shifting(entity, column) {
       out[column] = value
     }
   }
@@ -674,7 +633,8 @@ fn Guess::known_new(self : Guess, one : Coming) -> Known {
       out[column] = value
     }
   }
-  { row: one.row, cells: out, through: one.through, }
+  // The cells of a row that is not there yet have no names of their own.
+  { row: one.row, cells: out, so: names_of(out), through: one.through, }
 }
 
 ///|
@@ -706,17 +666,17 @@ fn Guess::known_as(self : Guess, row : @plan.RowKey) -> Array[Known] {
     if new.said &&
       one_row(self.ground, new.row, row) &&
       !new.through.contains(self.piece) {
-      out.append(self.as_found(self.known_new(new), new.cells))
+      out.append(self.found_new(new))
     }
   }
   guard out is [] else { return out }
   // Which one it is is known, and nothing else.
   match self.ways_of(row) {
-    None => out.push({ row, cells: Map([]), through: [], })
+    None => out.push(Known::bare(row))
     Some(ways) =>
       for through in ways {
         if !through.contains(self.piece) {
-          out.push({ row, cells: Map([]), through, })
+          out.push(Known::bare(row, through~))
         }
       }
   }
@@ -724,42 +684,132 @@ fn Guess::known_as(self : Guess, row : @plan.RowKey) -> Array[Known] {
 }
 
 ///|
-/// What may be known of a new row of which nothing says that whoever makes it is first. It is not only what it
-/// is born with: a rule that makes a row goes on with it, and is done as a whole.
-fn Guess::may_be(self : Guess, one : Coming) -> Array[Known] {
+/// The host as an expression speaks of it. A row that is there is read, but for what it has to be wherever this is
+/// done; of one that is only made in the layer there is no more than is known.
+fn Guess::at(self : Guess, host : Known) -> At {
+  let cells = match self.row(host.row) {
+    Some(_) if host.so.is_empty() => return Row(host.row)
+    Some(found) => found.copy()
+    None => names_of(host.cells)
+  }
+  for column, value in host.so {
+    cells[column] = value
+  }
+  Given(host.row.entity, host.row.id, cells)
+}
+
+///|
+/// A row that somebody makes of whom nothing is said: it may be as it is born, as the one that makes it leaves it, or
+/// as another has left it that finds it, and of whom it is not said that he comes after this one. Each column by itself
+/// is one or the other; where it cannot be told what is written, the column is not known.
+///
+/// What stands in it then may be gone by only where it does not hang on the numbers there happen to be. A state may
+/// be, and what never changes; of another column nobody can tell whether it is written before this one looks.
+fn Guess::left_new(self : Guess, one : Coming) -> Array[Known] {
   let born = self.known_new(one)
-  let mut all = [born.cells]
-  for column in born.cells.keys().collect() {
-    let values = (self.later)(one, column)
-    guard values is [_, ..] else { continue }
-    let more = []
-    let values = values.map(v => {
-      if v is Some({ lasts: true, .. }) {
-        v
-      } else {
-        None
-      }
-    })
-    let told = values.iter().all(v => v is Some(_)) &&
-      all.length() * (values.length() + 1) <= most_ways
-    for cells in all {
-      if told {
-        more.push(cells)
-      }
-      for value in values {
-        let cells = cells.copy()
-        match value {
-          Some(value) if told => cells[column] = value
-          _ => cells.remove(column)
+  let as_left = self.others.as_left()
+  let out = []
+  let starts = if as_left {
+    one.left.map(cells => self.known_new({ ..one, cells, }).cells)
+  } else {
+    [born.cells]
+  }
+  for start in starts {
+    let mut all = [start]
+    for column in start.keys().collect() {
+      let values : Array[Holding?] = []
+      let add = (value : Holding?) => {
+        let value = if value is Some({ lasts: true, .. }) {
+          value
+        } else {
+          None
         }
-        if !more.contains(cells) {
+        if !values.contains(value) {
+          values.push(value)
+        }
+      }
+      if !as_left {
+        for cells in one.left {
+          let value = cells.get(column)
+          if value != one.cells.get(column) {
+            self.ground.saw(AsBorn("\{one.row.entity}.\{column}"), None, None)
+            add(value)
+          }
+        }
+      }
+      self.others.later(self, one, column).each(add)
+      guard values is [_, ..] else { continue }
+      let more = []
+      let told = values.iter().all(v => v is Some(_)) &&
+        all.length() * (values.length() + 1) <= most_ways
+      for cells in all {
+        if told {
           more.push(cells)
         }
+        for value in values {
+          let cells = cells.copy()
+          match value {
+            Some(value) if told => cells[column] = value
+            _ => cells.remove(column)
+          }
+          if !more.contains(cells) {
+            more.push(cells)
+          }
+        }
+      }
+      all = more
+    }
+    for cells in all {
+      if !out.contains(cells) {
+        out.push(cells)
       }
     }
-    all = more
   }
-  all.map(cells => { ..born, cells, })
+  out.map(cells => { ..born, cells, })
+}
+
+///|
+/// What a rule may write into this column of a new row that it finds, told from its declaration and of a rule that does
+/// not have its turn: so only what is the same for whoever says it of this row, and whenever. None: something of which
+/// it is not known what it is, or which would be another with other numbers.
+pub fn Guess::written_by(
+  self : Guess,
+  step : @plan.StepPlan,
+  one : Coming,
+  column : String,
+) -> Array[Holding?] {
+  let entity = one.row.entity
+  // Its own rows are the only ones into which a rule writes a value. Whatever else it is, is not known.
+  guard step.entity == entity else { return [None] }
+  let out : Array[Holding?] = []
+  let of = Spoken::of(Some(self.known_new(one)))
+  for branch in step.branches() {
+    guard branch.1 is Apply(effects) else { continue }
+    for effect in effects {
+      match effect {
+        Set(cell) if cell.column == column =>
+          out.push(
+            if adds_to(column, cell.value) is None &&
+              self
+              .facts()
+              .always(cell.value, payload=self.rule.payload, of=entity) {
+              self.given(entity, cell, of) catch {
+                _ => None
+              }
+            } else {
+              None
+            },
+          )
+        Moves(column=to_, to~, ..) if to_ == column =>
+          out.push(Some(written(Text(to))))
+        _ =>
+          if self.facts().written_by(entity, [effect]).contains(column) {
+            out.push(None)
+          }
+      }
+    }
+  }
+  out
 }
 
 ///|
@@ -771,37 +821,126 @@ let most_ways : Int32 = 32
 const FOR_ALL : String = "some "
 
 ///|
-/// Whether it holds, where that can be told. By whether the very row still counts it is told as by what that asks.
+/// Whether it holds, where that can be told. `row`: the one these cells are of, where it is told which.
 fn Guess::holds(
   self : Guess,
   cond : @plan.Ast,
   entity : String,
   cells : Map[String, Holding],
+  row? : @plan.RowKey,
 ) -> Bool? {
+  // By whether the very row still counts it is told as by what that asks.
   let cond = cond.in_full()
+  let of = (x : @plan.Ast) => {
+    let (at, told) = match x {
+      Cell(Host | Line, { hops: [], column, .. }) =>
+        ((entity, column), cells.get(column))
+      Cell(Event, { hops: [], column, .. }) =>
+        match self.cause() {
+          Some(at) => ((at.row.entity, column), at.cells.get(column))
+          None => return None
+        }
+      _ => return None
+    }
+    guard told.bind(t => t.rules_out()) is Some(value) &&
+      self.facts().is_gone_by(at.0, at.1, value) else {
+      return None
+    }
+    Some((at, value))
+  }
+  let is_new = (row : @plan.RowKey?) => {
+    row.bind(r => self.is_new(r)).map(yes => @plan.Lit::Bool(yes))
+  }
   let held = cond.settled(x => {
     match x {
-      Cell(Host | Line, { hops: [], column, .. }) =>
-        cells
-        .get(column)
-        .bind(t => t.rules_out())
-        .bind(v => self.facts().lit_of(entity, column, v))
-      Cell(Event, { hops: [], column, .. }) =>
-        self
-        .cause()
-        .bind(at => {
-          at.cells
-          .get(column)
-          .bind(t => t.rules_out())
-          .bind(v => self.facts().lit_of(at.row.entity, column, v))
-        })
-      _ => None
+      Cell(Host | Line | Event, { hops: [], .. }) if of(x) is Some((at, value)) &&
+        self.ground.told(value) => self.facts().lit_of(at.0, at.1, value)
+      Newborn(Host | Line) => is_new(row)
+      Newborn(Event) => is_new(self.cause().map(at => at.row))
+      _ =>
+        self.ground
+        .decides(x, x => of(x).map(one => one.1))
+        .map(yes => @plan.Lit::Bool(yes))
     }
   })
   match held {
     Some(Bool(b)) => Some(b)
     _ => None
   }
+}
+
+///|
+/// Whether this dispatch has made the row, as the rule asks for it. One that is there when the layer begins, and of a
+/// kind of which nobody before it makes any, has been there before.
+fn Guess::is_new(self : Guess, row : @plan.RowKey) -> Bool? {
+  let told = self.ground.newborn(row) catch {
+    _ => {
+      self.lacks.val = true
+      None
+    }
+  }
+  match told {
+    None if !is_any(row.id) && self.others.none_made(row.entity) => Some(false)
+    told => told
+  }
+}
+
+///|
+/// The host as it is wherever this holds. What is done with it is done nowhere else, so there a column that
+/// has to be 3 is 3: a rule for the third that makes the next one makes the fourth. It need not be asked
+/// first whether this is the third.
+///
+/// Only of a column that cannot be another by the time its turn comes.
+fn Guess::where_it_holds(
+  self : Guess,
+  cond : @plan.Ast,
+  host : Known,
+) -> Known raise @eval.Short {
+  let cells = host.cells.copy()
+  let so = host.so.copy()
+  let lasts = (column : String) => {
+    self.facts().may_rule_out(host.row.entity, column)
+  }
+  let left = [cond]
+  let nobody = Spoken::of(None)
+  while left.pop() is Some(one) {
+    match one {
+      Apply(And, parts) => left.append(parts)
+      Apply(Equal, [Cell(Host | Line, { hops: [], column, .. }), value])
+      | Apply(Equal, [value, Cell(Host | Line, { hops: [], column, .. })])
+      | Apply(In, [Cell(Host | Line, { hops: [], column, .. }), value]) => {
+        guard !(value is IsLive(_, _)) &&
+          is_plain(value, _ => false) &&
+          !of_the_row(value) else {
+          continue
+        }
+        // Nothing is known of it so far, or it may be another by then: that has to be told apart.
+        let open = match cells.get(column).map(t => t.value) {
+          Some(Text(s)) if is_any(s) => true
+          Some(was) => if self.ground.told(was) { continue } else { false }
+          None => true
+        }
+        guard (
+            !open ||
+            self.facts().steady(host.row.entity, column) ||
+            !self.moves(host.row, column)
+          ) &&
+          self.sure([value], nobody) else {
+          continue
+        }
+        match self.ground.value(value, self.stand) {
+          Null | Gone => ()
+          Text(s) if is_any(s) => ()
+          v => {
+            cells[column] = { value: v, lasts: lasts(column), }
+            so[column] = v
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  { ..host, cells, so, }
 }
 
 ///|
@@ -859,33 +998,33 @@ fn Guess::cell_lasts(self : Guess, at : Known, column : String) -> Bool {
 }
 
 ///|
-/// The row that has caused it. A payload is not among the rows: what it says is another each time.
+/// The row that has caused the rule. What it was then it stays, but of its columns only those that never change say
+/// more than which row it is.
 fn Guess::cause(self : Guess) -> Known? {
   match self.stand.event {
-    Caused(key, cells) => Some(self.as_was(key, cells))
+    Caused(key, cells) => Some(self.facts().as_was(key, cells))
     _ => None
   }
+}
+
+///|
+/// A row as it was at some time.
+fn Facts::as_was(
+  self : Facts,
+  row : @plan.RowKey,
+  cells : @plan.Cells,
+) -> Known {
+  let out : Map[String, Holding] = Map([])
+  for column, value in cells {
+    out[column] = { value, lasts: self.steady(row.entity, column), }
+  }
+  { ..Known::bare(row), cells: out, }
 }
 
 ///|
 /// A value that is written out.
 fn written(value : @plan.Value) -> Holding {
   { value, lasts: true, }
-}
-
-///|
-/// A row as it was at some time. It stays what it was then, but of its columns only those that never change
-/// say more than that.
-fn Guess::as_was(
-  self : Guess,
-  row : @plan.RowKey,
-  cells : @plan.Cells,
-) -> Known {
-  let out : Map[String, Holding] = Map([])
-  for column, value in cells {
-    out[column] = { value, lasts: self.facts().steady(row.entity, column), }
-  }
-  { row, cells: out, through: [], }
 }
 
 ///|
@@ -903,7 +1042,7 @@ fn Facts::as_handed(
 }
 
 ///|
-/// Everything this asks for.
+/// Everything this asks for. Every kind is written here: a new one has to be thought of.
 fn Guess::reads(self : Guess, out : May, ast : @plan.Ast, of : Spoken) -> Unit {
   match ast {
     Cell(row, path) => self.way(out, row, path.hops, path.column, of)
@@ -929,10 +1068,10 @@ fn Guess::reads(self : Guess, out : May, ast : @plan.Ast, of : Spoken) -> Unit {
             _ => ANY
           }
         MineId =>
-          match (of.me, self.ground.by()) {
+          match (of.me, self.ground.callers()) {
             (Some(me), _) => me.row.id
-            (None, Some(by)) => by.id
-            (None, None) => ANY
+            (None, [first, ..]) => first.2
+            (None, []) => ANY
           }
         IdOf(Host) => of.host.map_or(ANY, k => k.row.id)
         IdOf(Line) => of.line.map_or(ANY, k => k.row.id)
@@ -940,7 +1079,7 @@ fn Guess::reads(self : Guess, out : May, ast : @plan.Ast, of : Spoken) -> Unit {
       }
       let full = ast.in_full()
       if full != ast && who.of is Some(entity) {
-        out.ask(There({ entity: entity.name, id, }))
+        out.ask(There(self.ground.key(entity.name, id)))
         self.reads(out, full, of)
       } else {
         self.counts(out, who, id)
@@ -950,15 +1089,40 @@ fn Guess::reads(self : Guess, out : May, ast : @plan.Ast, of : Spoken) -> Unit {
       self.reads(out, set.of, of)
       let any : @plan.RowKey = { entity: set.entity, id: ANY, }
       out.ask(There(any))
-      let line : Known = { row: any, cells: Map([]), through: [], }
+      let line = Known::bare(any)
       self.asks_cell(out, line, set.within)
       self.reads(out, set.where_, { ..of, line: Some(line), })
     }
-    _ =>
+    Apply(_, parts) =>
+      for part in parts {
+        self.reads(out, part, of)
+      }
+    // Nothing that a rule can change: which row it is, whether this dispatch has made it, and what is one for
+    // the whole dispatch.
+    IdOf(Host | Line | After | Event | Was)
+    | Newborn(Host | Line | After | Event | Was)
+    | MineId
+    | Claim(_, _)
+    | Lit(_)
+    | Now
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _) => ()
+    // A rule has none of these. Should one ever have, it is not known what it goes by.
+    IdOf(Beside(_)) | Newborn(Beside(_)) | Arg(_, _) => self.strange(ast)
+    IfGiven(_, _) | Beside(_) => {
+      self.strange(ast)
       for part in ast.parts() {
         self.reads(out, part, of)
       }
+    }
   }
+}
+
+///|
+fn Guess::strange(self : Guess, ast : @plan.Ast) -> Unit {
+  self.ground.strange(@debug.to_string(ast))
 }
 
 ///|
@@ -967,11 +1131,11 @@ fn Guess::mine(self : Guess, entity : String, of : Spoken) -> Known? {
   if of.me is Some(me) && me.row.entity == entity {
     return Some(me)
   }
-  guard self.ground.by() is Some(by) &&
-    by.layers.iter().find_first(l => l.of == entity) is Some(layer) else {
+  guard self.ground.callers().iter().find_first(l => l.0 == entity)
+    is Some(layer) else {
     return None
   }
-  Some(self.row_known({ entity, id: layer.id, }))
+  Some(self.row_known(self.ground.key(entity, layer.2)))
 }
 
 ///|
@@ -986,7 +1150,7 @@ fn Guess::counts(
   for layer in who.counted_by_layer() {
     let (who, terms) = layer
     guard who.of is Some(entity) else { return }
-    let row : @plan.RowKey = { entity: entity.name, id, }
+    let row = self.ground.key(entity.name, id)
     out.ask(There(row))
     let one = self.row_known(row)
     let of : Spoken = { host: None, after: None, line: None, me: Some(one), }
@@ -1026,14 +1190,15 @@ fn Guess::walk(
       match self.stand.event {
         Caused(key, cells) | Kept(key, cells) => Some(self.known(key, cells))
         Row(key) => Some(self.row_known(key))
-        Given(entity, id, cells) => Some(self.as_was({ entity, id, }, cells))
+        Given(entity, id, cells) =>
+          Some(self.facts().as_was({ entity, id, }, cells))
       }
     Was =>
       match self.stand.was {
         Some(Caused(key, cells) | Kept(key, cells)) =>
-          Some(self.as_was(key, cells))
+          Some(self.facts().as_was(key, cells))
         Some(Given(entity, id, cells)) =>
-          Some(self.as_was({ entity, id, }, cells))
+          Some(self.facts().as_was({ entity, id, }, cells))
         _ => None
       }
     Beside(_) => None
@@ -1046,7 +1211,7 @@ fn Guess::walk(
       Some(Text(id)) => id
       _ => ANY
     }
-    at = self.row_known({ entity: hop.to, id, })
+    at = self.row_known(self.ground.key(hop.to, id))
     // Also where only what never changes is read of it, for it may be removed.
     out.ask(There(at.row))
   }
@@ -1071,7 +1236,10 @@ fn Guess::way(
     self.stand.event is (Given(_, _, _) | Kept(_, _)) {
     return
   }
-  guard self.walk(out, row, hops, of) is Some(at) else { return }
+  guard self.walk(out, row, hops, of) is Some(at) else {
+    self.ground.strange("\{column} of a row there is none of here")
+    return
+  }
   self.asks_cell(out, at, column)
 }
 
@@ -1114,7 +1282,7 @@ fn Guess::sure(self : Guess, asts : Array[@plan.Ast], of : Spoken) -> Bool {
 /// Of one who is gone it is told that he does not count, and so it is of one who is not there yet: other than
 /// where a column of his is read, that is an answer, and it may be another one when the turn comes.
 fn Guess::stays_as_told(self : Guess, ast : @plan.Ast, of : Spoken) -> Bool {
-  guard !self.goes else { return false }
+  guard !self.others.goes() else { return false }
   let out = May::new()
   self.reads(out, ast, of)
   out.asks
@@ -1251,6 +1419,19 @@ fn Guess::writes(
 }
 
 ///|
+/// The state the row is in, where it is told and may be gone by.
+fn Guess::state_of(
+  self : Guess,
+  cells : Map[String, Holding],
+  column : String,
+) -> String? {
+  match cells.get(column).bind(t => t.rules_out()) {
+    Some(Text(s) as value) if self.ground.told(value) && !is_any(s) => Some(s)
+    _ => None
+  }
+}
+
+///|
 /// The keys that this row has no longer, or comes to have: by a change of one column, of which it is known
 /// what the row is before and after; or, where there is none, because the row goes. `is_host`: it is the row
 /// that the rule has found, and not one that goes along with it. `set`: what the arm writes into the row,
@@ -1265,14 +1446,14 @@ fn Guess::rekeys(
   by : Does,
 ) -> Unit {
   let entity = host.row.entity
-  guard self.facts().program.limits_of(entity) is Some(limits) else { return }
+  guard self.facts().limits_of(entity) is Some(limits) else { return }
   let was = match self.row(host.row) {
     Some(found) => found
     None => names_of(host.cells)
   }
   // Whoever else writes one of these columns may do it first.
   let stays = (column : String) => {
-    was.contains(column) && !self.shifting.contains((entity, column))
+    was.contains(column) && !self.others.shifting(entity, column)
   }
   let written = self.facts().written_by(entity, by.arm)
   for i, plan in limits.keys {
@@ -1282,10 +1463,7 @@ fn Guess::rekeys(
         other = true
       } else if plan.while_ is Some((state, all)) && state == column {
         let inside = (cells : Map[String, Holding]) => {
-          match cells.get(state).bind(t => t.rules_out()) {
-            Some(Text(s)) => Some(all.contains(s))
-            _ => None
-          }
+          self.state_of(cells, state).map(s => all.contains(s))
         }
         let now = inside(to)
         if now is Some(_) && from.iter().all(c => inside(c) == now) {
@@ -1355,7 +1533,7 @@ fn Guess::effects(
   way : String,
   sought? : Place,
 ) -> Unit raise @eval.Short {
-  guard then is Apply(effects) else { return }
+  guard !self.only_about && then is Apply(effects) else { return }
   let before = out.purpose
   out.purpose = Working
   let of : Spoken = {
@@ -1435,9 +1613,9 @@ fn Guess::effects(
             cells[column] = written(Text(state))
             cells
           }
-          let was = match host.cells.get(column).bind(t => t.rules_out()) {
-            Some(Text(s)) => [s]
-            _ => from
+          let was = match self.state_of(host.cells, column) {
+            Some(s) => [s]
+            None => from
           }
           self.writes(
             out,
@@ -1496,7 +1674,7 @@ fn Guess::changed_by(
       Born(entity=_, _) | Remove => ()
     }
   }
-  if self.facts().program.entity(host.row.entity) is Some(entity) {
+  if self.facts().entity(host.row.entity) is Some(entity) {
     for column in entity.columns {
       if column.how is Tail(of, _) && !cells.contains(of) {
         cells.remove(column.name)
@@ -1522,7 +1700,7 @@ fn Guess::gone(
   let host = { ..host, cells: self.settled_of(entity, host.cells, ""), }
   out.does_(There(host.row), by)
   self.rekeys(out, host, None, is_host, Map([]), { ..by, act: Rekeys, })
-  if self.facts().program.entity(entity) is Some(plan) {
+  if self.facts().entity(entity) is Some(plan) {
     for column in plan.columns {
       if !(column.how is Derived) {
         out.does_(Cell(host.row, column.name), by)
@@ -1537,6 +1715,14 @@ fn Guess::gone(
   for one in self.facts().removed_too(entity) {
     let (entity, column) = one
     for row in self.pointing(entity, column, host.row.id) {
+      // Those that point at one of their own kind may go on without end where not every row is looked at: only two
+      // are told apart then.
+      let row = if !self.ground.every_row() &&
+        been.keys().filter(k => k.entity == entity).count() > 1 {
+        Known::bare({ entity, id: ANY, })
+      } else {
+        row
+      }
       self.gone(out, row, by, been)
     }
     // Were it first, one that another makes would go along.
@@ -1558,17 +1744,14 @@ fn Guess::may_lead_to(self : Guess, told : Holding?, id : String) -> Bool {
 }
 
 ///|
-/// The rows that may point at this one by the time its turn comes, those included that somebody makes.
-/// A row never comes to point elsewhere.
+/// The rows that go along with one that is removed, those included that somebody makes.
 fn Guess::pointing(
   self : Guess,
   entity : String,
   column : String,
   id : String,
 ) -> Array[Known] {
-  guard !is_any(id) else {
-    return [{ row: { entity, id: ANY, }, cells: Map([]), through: [], }]
-  }
+  guard !is_any(id) else { return [Known::bare({ entity, id: ANY, })] }
   let out = []
   let there = self.ground.children(entity, column, id) catch {
     _ => {
@@ -1577,7 +1760,7 @@ fn Guess::pointing(
     }
   }
   for id in there {
-    out.push(self.row_known({ entity, id, }))
+    out.push(self.row_known(self.ground.key(entity, id)))
   }
   for one in self.coming {
     if one.said &&
@@ -1599,42 +1782,46 @@ fn Guess::given(
 ) -> Holding? raise @eval.Short {
   let cell = { ..cell, value: cell.value.in_full().either_way(), }
   guard self.sure([cell.value], of) else { return None }
-  let mut plain = true
+  guard is_plain(cell.value, _ => false) else { return None }
+  // Of a row that is not there as the layer has found them, no more can be told than is known of it.
+  let unread = of.host is Some(host) && self.row(host.row) is None
+  let mut told = true
   cell.value.walk(x => {
-    if x
-      is (Newborn(_)
-      | HowMany(_)
-      | Beside(_)
-      | Cell(After, _)
-      | IdOf(After)
-      | Held(_)) {
-      plain = false
-    }
-    if x is IsLive(_, _) && !self.stays_as_told(x, of) {
-      plain = false
-    }
-    // It may be one row or another.
-    if x is IdOf(Host) && of.host is Some(host) && is_any(host.row.id) {
-      plain = false
-    }
-  })
-  guard plain else { return None }
-  let at = of.host.map(h => {
-    if self.row(h.row) is Some(_) {
-      At::Row(h.row)
-    } else {
-      Given(h.row.entity, h.row.id, names_of(h.cells))
+    match x {
+      IsLive(_, _) => if !self.stays_as_told(x, of) { told = false }
+      // It may be one row or another.
+      IdOf(Host) =>
+        if of.host is Some(host) && is_any(host.row.id) {
+          told = false
+        }
+      Cell(Host, path) =>
+        if unread &&
+          of.host is Some(host) &&
+          !host.cells.contains(path.first_column()) {
+          told = false
+        }
+      _ => ()
     }
   })
+  guard told else { return None }
+  let value = self.ground.cell(
+    entity,
+    cell,
+    self.stand,
+    of.host.map(h => self.at(h)),
+  ) catch {
+    NotRead(_, _) as error => raise error
+    _ => return None
+  }
+  if value is Text(s) && is_any(s) {
+    return None
+  }
   Some({
-    value: self.ground.cell(entity, cell, self.stand, at),
+    value,
     // Such a column is one that may be gone by, whatever it was given.
     lasts: self.facts().may_rule_out(entity, cell.column) ||
     self.lasts(cell.value, of),
-  }) catch {
-    NotRead(_, _) as error => raise error
-    _ => None
-  }
+  })
 }
 
 ///|
@@ -1657,17 +1844,21 @@ fn Guess::born(
     }
   }
   // Whoever makes it, a column that is not given is born with this.
-  if self.facts().program.entity(entity) is Some(plan) {
+  if self.facts().entity(entity) is Some(plan) {
     for column in plan.columns {
       guard !cells.iter().any(c => c.column == column.name) else { continue }
       match column.how {
         Kept(Ok(value)) => known[column.name] = written(value)
         Kept(Err(_)) => known[column.name] = written(Null)
         Caller(kind) =>
-          if self.ground.by() is Some(by) &&
-            by.layers.iter().find_first(l => l.of == kind || l.name == kind)
+          if self.ground
+            .callers()
+            .iter()
+            .find_first(l => l.0 == kind || l.1 == kind)
             is Some(layer) {
-            known[column.name] = written(Text(layer.id))
+            known[column.name] = written(
+              Text(self.ground.key(layer.0, layer.2).id),
+            )
           }
         _ => ()
       }
@@ -1690,23 +1881,23 @@ fn Guess::born(
   let host = of.host.map_or("", h => ".\{h.row.id}")
   let all = "\{FOR_ALL}\{self.piece}\{way}"
   let mut ids = match (crowd, self.rule.step.host) {
-    (None, _) => ["born \{self.piece}\{host}\{way}"]
+    (None, _) => [self.ground.new_row("\{self.piece}\{host}\{way}")]
     // Of a set each row may have made one: that there are two is told all the same.
     (Some(_), Each(_)) => ["\{all} 1", "\{all} 2"]
     (Some(_), _) => [all]
   }
-  if self.facts().program.limits_of(entity) is Some(limits) {
+  if self.facts().limits_of(entity) is Some(limits) {
     for i, plan in limits.keys {
       // Born in a state in which the key does not hold.
       if plan.while_ is Some((state, all)) &&
-        known.get(state).bind(t => t.rules_out()) is Some(Text(s)) &&
+        self.state_of(known, state) is Some(s) &&
         !all.contains(s) {
         continue
       }
       if plan.columns.iter().all(c => known.contains(c)) {
         if self.ground.key_name(entity, i, plan, names) is Some(name) {
-          if keys is [] {
-            ids = ["key \{i} \{name}"]
+          if keys is [] && !is_any(name) {
+            ids = [self.ground.new_with_key(entity, i, name)]
           }
           keys.push(Place::Key(entity, i, name))
         }
@@ -1726,7 +1917,7 @@ fn Guess::born(
   for key in keys {
     out.does_(key, by)
   }
-  if self.facts().program.entity(entity) is Some(plan) {
+  if self.facts().entity(entity) is Some(plan) {
     for column in plan.columns {
       if !(column.how is Derived) {
         for row in rows {
@@ -1745,6 +1936,7 @@ fn Guess::born(
     said: false,
     row,
     cells: known,
+    left: [known],
     keys,
     through: if crowd is Some(_) {
       [self.piece]
@@ -1768,7 +1960,7 @@ fn numbered(
   entity : String,
   cells : @plan.Cells,
 ) -> Unit {
-  guard ground.facts().program.limits_of(entity) is Some(limits) else { return }
+  guard ground.facts().limits_of(entity) is Some(limits) else { return }
   for one in limits.sequences {
     let (column, group) = one
     out.does_(Next(entity, column, group_of(ground, group, cells)), {
@@ -1794,17 +1986,28 @@ pub fn group_of(
 }
 
 ///|
-/// All that may become of this host.
-fn Guess::arms(self : Guess, out : May, host : Known) -> Unit raise @eval.Short {
+/// All that may become of this host. `left`: is told what it may be then.
+fn Guess::arms(
+  self : Guess,
+  out : May,
+  host : Known,
+  left~ : Array[Map[String, Holding]] = [],
+) -> Unit raise @eval.Short {
+  guard !self.only_about else { return }
   let of = Spoken::of(Some(host))
   let before = out.purpose
+  let leaves = (cells : Map[String, Holding]) => {
+    if !left.contains(cells) {
+      left.push(cells)
+    }
+  }
   for i, arm in self.rule.step.arms {
     out.purpose = Deciding(host.row, i)
     let holds = match arm.if_ {
       Always | Otherwise => Some(true)
       When(cond) => {
         self.reads(out, cond, of)
-        self.holds(cond, host.row.entity, host.cells)
+        self.holds(cond, host.row.entity, host.cells, row=host.row)
       }
       Judged(_, a, b, called=_) => {
         self.reads(out, a, of)
@@ -1815,12 +2018,45 @@ fn Guess::arms(self : Guess, out : May, host : Known) -> Unit raise @eval.Short 
     if holds == Some(false) {
       continue
     }
-    self.effects(out, arm.then, Some(host), ".\{i}")
+    let so = match arm.if_ {
+      When(cond) if holds is None => self.where_it_holds(cond, host)
+      _ => host
+    }
+    self.effects(out, arm.then, Some(so), ".\{i}")
+    match arm.then {
+      Apply(effects) => leaves(self.left_by(so, effects))
+      Skip(_) => leaves(so.cells)
+      // Nothing is left of anything.
+      Refuse(_) => ()
+    }
     if holds == Some(true) {
-      break
+      out.purpose = before
+      return
     }
   }
+  leaves(host.cells)
   out.purpose = before
+}
+
+///|
+/// What the row is once all of these have been done to it, as far as that can be told.
+fn Guess::left_by(
+  self : Guess,
+  host : Known,
+  effects : Array[@plan.EffectPlan],
+) -> Map[String, Holding] raise @eval.Short {
+  let after = self.changed_by(host, effects)
+  let of : Spoken = { ..Spoken::of(Some(host)), after: Some(after), }
+  let out = after.cells.copy()
+  for effect in effects {
+    // What is added to may be more by then.
+    if effect is Set(cell) &&
+      adds_to(cell.column, cell.value) is None &&
+      self.given(host.row.entity, cell, of) is Some(value) {
+      out[cell.column] = value
+    }
+  }
+  out
 }
 
 ///|
@@ -1829,7 +2065,7 @@ fn Guess::passes_by(self : Guess, host : Known) -> Bool {
   for arm in self.rule.step.arms {
     let holds = match arm.if_ {
       Always | Otherwise => Some(true)
-      When(cond) => self.holds(cond, host.row.entity, host.cells)
+      When(cond) => self.holds(cond, host.row.entity, host.cells, row=host.row)
       Judged(_, _, _, called=_) => None
     }
     if holds == Some(false) {
@@ -1849,40 +2085,46 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
   let step = self.rule.step
   let entity = step.entity
   let value = (ast : @plan.Ast) => self.ground.value(ast, self.stand)
-  let any : Known = { row: { entity, id: ANY, }, cells: Map([]), through: [], }
-  let row_of = (id : String) => {
-    let key : @plan.RowKey = { entity, id, }
-    self.ground.row(key).map(found => self.found_as(key, found))
-  }
+  let any : Known = Known::bare({ entity, id: ANY, })
   let nobody = Spoken::of(None)
+  // The row in every state in which it may be found; and where only its name is known, nothing else of it.
+  let host_of = (row : @plan.RowKey) => {
+    match self.ground.row(row) {
+      Some(found) => self.found_as(row, found)
+      None => [Known::bare(row)]
+    }
+  }
   let by_id = (ast : @plan.Ast, id : @plan.Value, missing : @plan.ThenPlan?) => {
     if !self.sure([ast], nobody) {
       out.ask(There(any.row))
       self.arms(out, any)
     } else if id is Text(id) {
-      out.ask_host({ entity, id, })
-      out.host = Some({ entity, id, })
-      out.about = Some(There({ entity, id, }))
-      match row_of(id) {
-        Some(hosts) => {
-          for host in hosts {
-            self.arms(out, host)
-          }
-          guard self.goes else { return }
+      let row = self.ground.key(entity, id)
+      out.ask_host(row)
+      out.host = Some(row)
+      out.about = Some(There(row))
+      let there = self.ground.there(row)
+      if there != Some(false) {
+        for host in host_of(row) {
+          self.arms(out, host)
         }
-        None => ()
+        guard self.others.goes() || there is None else { return }
       }
     }
     if missing is Some(then) {
       self.effects(out, then, None, ".missing")
     }
   }
-  // The rows that have this key or may come to have it, and whether there is none for certain.
+  // The rows that have this key or may come to have it, and whether there may be none.
   let by_key = (key : Int32, cells : Array[@plan.CellPlan]) => {
     for cell in cells {
       self.reads(out, cell.value, nobody)
     }
     out.purpose = Working
+    guard self.facts().limits_of(entity) is Some(limits) &&
+      limits.keys.get(key) is Some(plan) else {
+      raise @eval.Short::Wrong("\{entity} has no key \{key}")
+    }
     guard self.sure(cells.map(c => c.value), nobody) else {
       out.ask(Key(entity, key, ANY))
       out.ask(There(any.row))
@@ -1892,32 +2134,53 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
     for cell in cells {
       of[cell.column] = self.ground.cell(entity, cell, self.stand, None)
     }
-    guard self.facts().program.limits_of(entity) is Some(limits) &&
-      limits.keys.get(key) is Some(plan) else {
-      raise @eval.Short::Wrong("\{entity} has no key \{key}")
-    }
     guard self.ground.key_name(entity, key, plan, of) is Some(name) else {
       return ([], true)
     }
+    // Whichever row is found, it has this key.
+    let so : @plan.Cells = Map([])
+    let known : Map[String, Holding] = Map([])
+    for column in plan.columns {
+      if !plan.pair && of.get(column) is Some(value) {
+        so[column] = value
+        known[column] = {
+          value,
+          lasts: self.facts().may_rule_out(entity, column),
+        }
+      }
+    }
+    let any = { ..any, cells: known, so, }
     let at = Place::Key(entity, key, name)
     out.ask(at)
     out.key = Some(at)
     out.about = Some(at)
-    let hosts = []
-    for id in self.ground.with_key(entity, key, of) {
-      if row_of(id) is Some(all) {
-        out.ask_host({ entity, id, })
-        hosts.append(all)
+    let hosts : Array[Known] = []
+    let find = (host : Known) => {
+      out.ask_host(host.row)
+      if !hosts
+        .iter()
+        .any(h => {
+          h.row == host.row &&
+          h.through == host.through &&
+          h.cells == host.cells
+        }) {
+        hosts.push(host)
       }
     }
-    let mut free = hosts is [] || self.goes
+    let (ids, there) = self.ground.with_key(entity, key, plan, of)
+    for id in ids {
+      let row = self.ground.key(entity, id)
+      match self.ground.row(row) {
+        Some(found) => self.found_as(row, found).each(find)
+        None => find(any)
+      }
+    }
+    let mut free = !there || self.others.goes()
     for one in self.keyed {
       if may_be_one(self.ground, one.0, at) {
         free = true
-        if one.1 is Nobody {
-          continue
-        }
         let found = match one.1 {
+          Nobody => continue
           This(row) if !is_any(row.id) =>
             match self.row(row) {
               Some(found) => self.found_as(row, found)
@@ -1927,11 +2190,11 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
         }
         let had = hosts.copy()
         for host in found {
+          // What is known of one that is found already is known.
           if !had
             .iter()
             .any(h => h.row == host.row && h.through == host.through) {
-            out.ask_host(host.row)
-            hosts.push(host)
+            find(host)
           }
         }
       }
@@ -1942,18 +2205,7 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
         !one.through.contains(self.piece) &&
         one.row.entity == entity &&
         one.keys.iter().any(k => may_be_one(self.ground, k, at)) {
-        out.ask_host(one.row)
-        for host in self.as_found(self.known_new(one), one.cells) {
-          if !hosts
-            .iter()
-            .any(h => {
-              h.row == host.row &&
-              h.cells == host.cells &&
-              h.through == host.through
-            }) {
-            hosts.push(host)
-          }
-        }
+        self.found_new(one).each(find)
       }
     }
     (hosts, free)
@@ -1981,18 +2233,18 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
     At(ByMaybe(ast, none=then, missing~)) => {
       self.reads(out, ast, nobody)
       let id = value(ast)
-      if id is Null || !self.sure([ast], nobody) {
+      if self.ground.is_none(id) != Some(false) || !self.sure([ast], nobody) {
         self.effects(out, then, None, ".nobody")
       }
       by_id(ast, id, missing)
     }
     At(OwnRow) => {
-      let id = self.stand.event.id()
-      out.ask_host({ entity, id, })
-      out.host = Some({ entity, id, })
-      out.about = Some(There({ entity, id, }))
-      if row_of(id) is Some(hosts) {
-        for host in hosts {
+      let row = self.ground.key(entity, self.stand.event.id())
+      out.ask_host(row)
+      out.host = Some(row)
+      out.about = Some(There(row))
+      if self.ground.row(row) is Some(found) {
+        for host in self.found_as(row, found) {
           self.arms(out, host)
         }
       }
@@ -2029,7 +2281,12 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
           sought=key_of(key),
         )
         let guess = { ..self, turn: Some(one.row), }
-        guess.arms(out, guess.known_new(one))
+        let left = []
+        guess.arms(out, guess.known_new(one), left~)
+        if left is [_, ..] {
+          one.left.clear()
+          one.left.append(left)
+        }
       } else {
         takes(key)
       }
@@ -2083,36 +2340,32 @@ fn Guess::look_through(
   }
   let one = (guess : Guess, host : Known) => {
     let may = look_at(guess, host)
-    if guess.holds(each.where_, entity, host.cells) != Some(false) {
-      guess.arms(may, host)
+    if guess.holds(each.where_, entity, host.cells, row=host.row) != Some(false) {
+      guess.arms(may, guess.where_it_holds(each.where_, host))
     }
   }
   if self.sure([each.of], nobody) {
     guard self.ground.value(each.of, self.stand) is Text(of) else { return }
+    let anchor = self.ground.key(each.anchor, of)
     out.purpose = Working
-    out.ask(There({ entity: each.anchor, id: of, }))
-    out.about = Some(There({ entity: each.anchor, id: of, }))
-    guard self.ground.row({ entity: each.anchor, id: of, }) is Some(_) else {
-      return
-    }
-    for id in self.ground.children(entity, each.within, of) {
-      let key : @plan.RowKey = { entity, id, }
-      if each.with_new == Some(false) && self.ground.made(key) {
-        continue
-      }
-      if self.ground.row(key) is Some(found) {
-        let guess = turn_of(key)
-        for host in guess.found_as(key, found) {
+    out.ask(There(anchor))
+    out.about = Some(There(anchor))
+    guard self.ground.row(anchor) is Some(_) && !self.only_about else { return }
+    for id in self.ground.members(each, entity, anchor.id) {
+      let row = self.ground.key(entity, id)
+      if self.ground.row(row) is Some(found) {
+        let guess = turn_of(row)
+        for host in guess.found_as(row, found) {
           one(guess, host)
         }
       }
     }
-    self.look_at_new(each, of, turn_of, look_at)
+    self.look_at_new(each, anchor.id, turn_of, look_at)
   } else {
     self.look_at_new(each, ANY, turn_of, look_at)
     for id in any_two {
       let row : @plan.RowKey = { entity, id, }
-      one(turn_of(row), { row, cells: Map([]), through: [], })
+      one(turn_of(row), Known::bare(row))
     }
   }
   for _, may in rows {
@@ -2131,7 +2384,12 @@ fn Guess::look_at_new(
   look_at : (Guess, Known) -> May,
 ) -> Unit raise @eval.Short {
   let entity = self.rule.step.entity
-  guard each.with_new != Some(false) else { return }
+  guard each.with_new != Some(false) else {
+    if self.coming.iter().any(c => !c.said && c.row.entity == entity) {
+      self.ground.saw(OnlyOld, None, None)
+    }
+    return
+  }
   let seen : Map[@plan.RowKey, Array[Map[String, Holding]]] = Map([])
   for new in self.coming {
     guard new.row.entity == entity else { continue }
@@ -2141,9 +2399,9 @@ fn Guess::look_at_new(
     }
     let guess = turn_of(new.row)
     let hosts = if new.said {
-      guess.as_found(guess.known_new(new), new.cells)
+      guess.found_new(new)
     } else {
-      guess.may_be(new)
+      guess.left_new(new)
     }
     let before = seen.get_or_init(new.row, () => [])
     for host in hosts {
@@ -2152,12 +2410,18 @@ fn Guess::look_at_new(
       let may = look_at(guess, host)
       // One that is not among them is nothing to it, and neither is one that it passes by, unless it
       // stands in the way of another.
-      if guess.holds(each.where_, entity, host.cells) == Some(false) {
+      if guess.holds(each.where_, entity, host.cells, row=host.row) ==
+        Some(false) {
+        if !new.said {
+          self.ground.saw(NotChosen, None, None)
+        }
         continue
       }
       if each.take is None && each.if_none is None && guess.passes_by(host) {
         if new.said {
-          guess.arms(may, host)
+          guess.arms(may, guess.where_it_holds(each.where_, host))
+        } else {
+          self.ground.saw(PassedBy, None, None)
         }
         continue
       }
@@ -2165,16 +2429,46 @@ fn Guess::look_at_new(
       // Whoever makes one of which nothing says that it is first has met the set already: what would
       // become of the row is not asked any more.
       if new.said {
-        guess.arms(may, host)
+        guess.arms(may, guess.where_it_holds(each.where_, host))
       }
     }
   }
 }
 
 ///|
-/// The rows a decision has handed over, before any rule has begun. The first rules do not find them:
-/// they go by what the decision went by. So none of them changes such a row, and what it counts for is
-/// told by what it is born with.
+/// Whether a condition of this rule may hold of a row of its entity in which these stand, as far as that is told
+/// without what has caused the rule.
+pub fn may_hold(
+  ground : &Ground,
+  step : @plan.StepPlan,
+  cond : @plan.Ast,
+  cells : Map[String, Holding],
+) -> Bool {
+  Guess::of(ground, step).holds(cond, step.entity, cells) != Some(false)
+}
+
+///|
+/// The rule by itself, caused by nothing.
+fn Guess::of(ground : &Ground, step : @plan.StepPlan) -> Guess {
+  {
+    ground,
+    others: alone(),
+    piece: -1,
+    rule: { step, payload: false, },
+    stand: { event: Kept({ entity: "", id: "", }, Map([])), was: None, },
+    only_about: false,
+    turn: None,
+    own: May::new(),
+    keyed: [],
+    coming: [],
+    crowds: Map([]),
+    ways: Map([]),
+    lacks: Ref(false),
+  }
+}
+
+///|
+/// What the decision has handed over, as if a rule had made it: each row by the name it goes by, and what is in it.
 pub fn handed(
   ground : &Ground,
   step : @plan.StepPlan,
@@ -2182,39 +2476,28 @@ pub fn handed(
 ) -> May {
   let out = May::new()
   let facts = ground.facts()
-  let guess : Guess = {
-    ground,
-    piece: -1,
-    rule: { step, payload: false, },
-    stand: { event: Kept({ entity: "", id: "", }, Map([])), was: None, },
-    loose: Map([]),
-    turn: None,
-    own: May::new(),
-    shifting: Map([]),
-    goes: false,
-    keyed: [],
-    coming: [],
-    crowds: Map([]),
-    ways: Map([]),
-    later: (_, _) => [],
-    lacks: Ref(false),
-  }
+  let guess = Guess::of(ground, step)
   for one in rows {
     let (key, cells) = one
     let by : Does = { act: Makes(false), row: None, arm: [], }
     out.does_(There(key), by)
+    let told = facts.as_handed(key, cells)
     let keys = []
-    if facts.program.limits_of(key.entity) is Some(limits) {
+    if facts.limits_of(key.entity) is Some(limits) {
       for i, plan in limits.keys {
-        if plan.holds_in(cells) &&
-          ground.key_name(key.entity, i, plan, cells) is Some(name) {
+        // Handed over in a state in which the key does not hold.
+        if plan.while_ is Some((state, all)) &&
+          guess.state_of(told, state) is Some(s) &&
+          !all.contains(s) {
+          continue
+        }
+        if ground.key_name(key.entity, i, plan, cells) is Some(name) {
           keys.push(Place::Key(key.entity, i, name))
           out.does_(Key(key.entity, i, name), by)
         }
       }
     }
     numbered(ground, out, key.entity, cells)
-    let told = facts.as_handed(key, cells)
     for d in facts.sources.get(key.entity).unwrap_or([]) {
       if guess.holds(d.where_, key.entity, told) != Some(false) {
         guess.push(out, d, told, by)
@@ -2225,6 +2508,7 @@ pub fn handed(
       said: false,
       row: key,
       cells: told,
+      left: [told],
       keys,
       through: [],
       by: "",
@@ -2234,49 +2518,63 @@ pub fn handed(
 }
 
 ///|
-/// Where a rule of the first layer meets what a decision has handed over.
+/// Where a rule of the first layer meets what the decision has handed over.
 pub fn meets_handed(ground : &Ground, handed : May, may : May) -> Array[Place] {
   let hits = []
   for at, mine in handed.does {
-    let theirs = may.done(ground, at)
-    guard theirs is [_, ..] else { continue }
-    let asks = may.asked(ground, at)
-    if mine
+    let bad = (theirs : Array[Does], asks : Bool) => {
+      mine
       .iter()
-      .any(p => theirs.iter().any(q => !either_way(p.act, q.act, asks))) {
-      hits.push(at)
+      .any(p => theirs.iter().any(q => !either_way(p.act, q.act, asks)))
+    }
+    for one in may.done_near(ground, at, all => bad(all, true)) {
+      if bad(one.1, may.asked(ground, one.0)) && !hits.contains(one.0) {
+        ground.saw(Meets, Some((at, mine[0])), Some((one.0, one.1[0])))
+        hits.push(one.0)
+      }
     }
   }
   hits
 }
 
 ///|
-/// Where the rows of one set meet, when nothing says which of them is first.
+/// Where the rows of one set meet. A set has each row once, so what each does to itself is not done to one row by
+/// two of them, whatever is known of these rows.
 pub fn rows_clash(ground : &Ground, may : May) -> Array[Place] {
   let hits = []
   guard may.each.length() > 1 else { return hits }
-  let clash = (at : Place, mine : Array[Act], its : Array[Act], asks : Bool) => {
-    if !hits.contains(at) &&
-      mine.iter().any(p => its.iter().any(q => !either_way(p, q, asks))) {
-      hits.push(at)
+  let bad = (mine : Array[Does], its : Array[Does], asks : Bool) => {
+    mine.iter().any(p => its.iter().any(q => !either_way(p.act, q.act, asks)))
+  }
+  let clash = (
+    at : Place,
+    mine : Array[Does],
+    x : Place,
+    its : Array[Does],
+    asks : Bool,
+  ) => {
+    if !hits.contains(x) && bad(mine, its, asks) {
+      ground.saw(Meets, Some((at, mine[0])), Some((x, its[0])))
+      hits.push(x)
     }
   }
-  let seen : Map[Place, (Array[Act], Bool)] = Map([])
-  for one in may.each {
-    for at, all in one.does {
-      guard !at.any() else { continue }
-      let asks = one.asked(ground, at)
-      let acts = all.map(d => d.act)
-      match seen.get(at) {
-        None => seen[at] = (acts, asks)
-        Some((before, asked)) => {
-          clash(at, before, acts, asks || asked)
-          for act in acts {
-            if !before.contains(act) {
-              before.push(act)
+  if ground.told_apart() {
+    let seen : Map[Place, (Array[Does], Bool)] = Map([])
+    for one in may.each {
+      for at, all in one.does {
+        guard !at.any() else { continue }
+        let asks = one.asked(ground, at)
+        match seen.get(at) {
+          None => seen[at] = (all.copy(), asks)
+          Some((before, asked)) => {
+            clash(at, before, at, all, asks || asked)
+            for d in all {
+              if !before.iter().any(b => b.act == d.act) {
+                before.push(d)
+              }
             }
+            seen[at] = (before, asks || asked)
           }
-          seen[at] = (before, asks || asked)
         }
       }
     }
@@ -2284,25 +2582,42 @@ pub fn rows_clash(ground : &Ground, may : May) -> Array[Place] {
   // Where it cannot be told which place it is, it may be any that another of them speaks of. But each has a
   // row of its own, also where it cannot be told which: what two of them do to their own rows is apart.
   for i, one in may.each {
-    for at, all in one.does {
+    for at, mine in one.does {
       guard at.any() || !ground.told_apart() else { continue }
-      let mine = all.map(d => d.act)
       for j, other in may.each {
-        guard i != j else { continue }
-        for x, all in other.does {
-          if may_be_one(ground, x, at) &&
-            !(at_row(at, one.host) && at_row(x, other.host)) {
+        guard i != j && (ground.told_apart() || i < j) else { continue }
+        for x, its in other.does {
+          if at.is_like(x) &&
+            !(at_row(at, one.host) && at_row(x, other.host)) &&
+            bad(mine, its, true) &&
+            may_be_one(ground, at, x) {
             // If they meet, it is there where the other is, which may be told.
-            clash(
-              x,
-              mine,
-              all.map(d => d.act),
-              one.asked(ground, x) || other.asked(ground, x),
-            )
+            let asks = one.asked(ground, x) || other.asked(ground, x)
+            clash(at, mine, x, its, asks)
           }
         }
       }
     }
   }
   hits
+}
+
+///|
+/// What it may write into this column of a row that is only made in the layer. None: something of which it cannot be
+/// told what it is.
+pub fn May::given_to(
+  self : May,
+  row : @plan.RowKey,
+  column : String,
+) -> Array[Holding?] {
+  let out = []
+  for x, all in self.gives {
+    if x is Cell(r, c) &&
+      c == column &&
+      r.entity == row.entity &&
+      (r == row || is_any(r.id) || is_any(row.id)) {
+      out.append(all)
+    }
+  }
+  out
 }

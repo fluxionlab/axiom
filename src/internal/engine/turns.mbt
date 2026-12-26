@@ -4,8 +4,86 @@
 // they have done, the layer is not begun at all.
 
 ///|
+/// The turns of a layer as they stand to each other. Each is one rule for one cause, so that there are no two ways about
+/// who may come before whom.
+priv struct Standing {
+  /// By its number, those said to come before it.
+  earlier : Array[Map[Int32, Unit]]
+  /// By its number, those that do the same for the same row and of which nothing says who is first, itself among them.
+  twin : Array[Map[Int32, Unit]]
+}
+
+///|
+impl @order.Standing for Standing with fn finds(self, i, k) {
+  self.earlier[i].contains(k)
+}
+
+///|
+impl @order.Standing for Standing with fn comes_after(self, i, k) {
+  self.earlier[k].contains(i)
+}
+
+///|
+impl @order.Standing for Standing with fn both(_, i, k) {
+  i != k
+}
+
+///|
+impl @order.Standing for Standing with fn twins(self, i, k) {
+  self.twin[i].contains(k)
+}
+
+///|
+/// The others as one of them finds them.
+priv struct Beside {
+  standing : Standing
+  around : @order.Around
+  /// What each may do, as far as that has been told.
+  mays : (Int32) -> May
+}
+
+///|
+impl @order.Others for Beside with fn loose(self, entity, column) {
+  self.around.loose(self.standing, entity, column)
+}
+
+///|
+impl @order.Others for Beside with fn shifting(self, entity, column) {
+  self.around.shifting(self.standing, entity, column)
+}
+
+///|
+impl @order.Others for Beside with fn goes(self) {
+  self.around.goes(self.standing)
+}
+
+///|
+impl @order.Others for Beside with fn later(self, _, one, column) {
+  let out = []
+  for k in self.around.later(self.standing, one.piece, one.row.entity, column) {
+    out.append((self.mays)(k).given_to(one.row, column))
+  }
+  out
+}
+
+///|
+/// Of a row that is there it is known.
+impl @order.Others for Beside with fn none_made(_, _) {
+  false
+}
+
+///|
+impl @order.Others for Beside with fn as_left(_) {
+  false
+}
+
+///|
 /// Looks at all of them before any is done. `before`: for each, those said to come before it. `line`:
 /// an order in which each comes after those.
+///
+/// What one may change tells what is known of the rows of another, and the less is known, the more there is that it may
+/// change: so it is gone through until there is nothing more. What follows from one round for the next is told by
+/// `@order.Layer`. Here it is only seen to that what is missing gets read, and that there is an end.
 async fn Work::foresee(
   self : Work,
   was : Work,
@@ -16,35 +94,25 @@ async fn Work::foresee(
 ) -> Array[May] {
   ignore(self)
   let n = calls.length()
-  let place = Array::make(n, 0)
-  for at, i in line {
-    place[i] = at
-  }
-  let mut mays : Array[May] = Array::makei(n, _ => May::new())
   let stands = []
   for call in calls {
     stands.push(call.event.stand(was))
   }
   let rules = calls.map(c => was.held_against(c))
-  let after = Array::make(n, 0)
-  let earlier : Array[Map[Int32, Unit]] = before.map(all => {
-    let out = Map([])
-    for j in all {
-      after[j] += 1
-      out[j] = ()
-    }
-    out
-  })
-  // What one may change tells what is known of the rows of another, and the less is known, the more
-  // there is that it may change: so it is gone through until there is nothing more.
+  // Of what one like it may write it stays so once it has been told: whether they are about the same row may hang on
+  // that itself, and what is not known does not come to be known.
+  let kept : Standing = {
+    earlier: before.map(all => Map::from_array(all.map(j => (j, ())))),
+    twin: Array::makei(n, _ => Map([])),
+  }
+  let mut mays : Array[May] = Array::makei(n, _ => May::new())
+  let mut layer = @order.Layer::new(was.facts())
   let mut last : Much? = None
-  // What those about the same row may write, for each. It is kept once it has been told: whether they
-  // are about the same row may hang on that itself, and what is not known does not come to be known.
-  let kept : Array[@order.Loose] = Array::makei(n, _ => Map([]))
   // These too only become more, and where one of them is not told apart any more it stays so.
   let mut crowds : Array[Crowds] = Array::makei(n, _ => Map([]))
   let ways : Map[@plan.RowKey, Array[Array[Int32]]] = Map([])
   for pass = 0; pass < most_passes; {
+    let now = kept.pair_up(calls.map(c => c.step), mays, was.facts())
     let mut unread = false
     // What is only not read yet does not count as not known for good.
     let crowded = crowds.map(all => {
@@ -54,166 +122,30 @@ async fn Work::foresee(
       }
       out
     })
-    // Who may write which column. A row that is removed is gone or has still what never changes, and gone it
-    // moves nothing; that two are about one row is told by the row itself.
-    let writers : Map[(String, String), Array[Int32]] = Map([])
+    let round = layer.copy()
+    let next = mays.copy()
     for i in line {
-      for at, all in mays[i].does {
-        if at is Cell(row, column) &&
-          !self.facts().steady(row.entity, column) &&
-          all.iter().any(d => !(d.act is Makes(_))) {
-          let who = writers.get_or_init((row.entity, column), () => [])
-          if who.last() != Some(i) {
-            who.push(i)
-          }
-        }
-      }
-    }
-    let next : Array[May] = Array::makei(n, _ => May::new())
-    // Those about the same row, by the same rule or by the same key, of which nothing says who is
-    // first: what one of them writes the other may find written.
-    let alike : Map[(String, Place), Array[Int32]] = Map([])
-    for i, may in mays {
-      if may.about is Some(about) {
-        let sure = self.facts().sure_of(calls[i].step) is Some(_) &&
-          may.makes_sure()
-        let rule = if sure { "" } else { calls[i].step.name }
-        alike.get_or_init((rule, about), () => []).push(i)
-      }
-    }
-    let twin : Map[Int32, Array[Int32]] = Map([])
-    for _, all in alike {
-      for i in all {
-        let beside = all.filter(j => {
-          !earlier[i].contains(j) && !earlier[j].contains(i)
-        })
-        if beside.length() > 1 {
-          twin[i] = beside
-        }
-      }
-    }
-    // What each of them may write into a column of a new row: whoever makes it, and those that find it.
-    let into_new : Map[
-      (Int32, @plan.RowKey, String),
-      Array[(Int32, Array[@order.Holding?])],
-    ] = Map([])
-    let given_to = (one : @order.Coming, column : String) => {
-      into_new.get_or_init((one.piece, one.row, column), () => {
-        let out = []
-        for j in writers.get((one.row.entity, column)).unwrap_or([]) {
-          guard j == one.piece ||
-            earlier[j].contains(one.piece) ||
-            (twin.get(j) is Some(all) && all.contains(one.piece)) else {
-            continue
-          }
-          let values = mays[j].given(was, Cell(one.row, column))
-          if values is [_, ..] {
-            out.push((j, values))
-          }
-        }
-        out
+      let (coming, keyed) = @order.found_by(now, line, i, handed.came, j => {
+        next[j]
       })
-    }
-    let written : @order.Loose = Map([])
-    let mut goes = false
-    for at, i in line {
-      let keyed : Array[(Place, @order.Taker)] = []
-      let keys_of = (may : May) => {
-        for at, all in may.does {
-          guard at is Key(_, _, _) else { continue }
-          for d in all {
-            if d.act is Rekeys {
-              keyed.push((at, d.takes_it()))
-            }
-          }
-        }
-      }
-      for j in before[i] {
-        keys_of(next[j])
-      }
-      if twin.get(i) is Some(all) {
-        for j in all {
-          keys_of(mays[j])
-        }
-      }
-      let (loose, may_go) = if before[i].length() == at {
-        (written.copy(), goes)
-      } else {
-        let loose : @order.Loose = Map([])
-        let mut may_go = false
-        for j in before[i] {
-          if next[j].loosens(loose) {
-            may_go = true
-          }
-        }
-        (loose, may_go)
-      }
-      if twin.get(i) is Some(all) {
-        for j in all {
-          ignore(mays[j].loosens(kept[i]))
-        }
-      }
-      @order.loosened(loose, kept[i])
-      let shifting = Map([])
-      if after[i] + 1 < n {
-        for at, who in writers {
-          if who.iter().any(j => j != i && !earlier[j].contains(i)) {
-            shifting[at] = ()
-          }
-        }
-      }
-      let coming = handed.came.copy()
-      // Those it finds the rows of: whoever is said to be before it, and of those that do the same for
-      // the same row whoever comes first.
-      let found = Map([])
-      for j in before[i] {
-        found[j] = ()
-      }
-      if twin.get(i) is Some(all) {
-        for j in all {
-          if place[j] < at {
-            found[j] = ()
-          }
-        }
-      }
-      for j, _ in found {
-        for one in next[j].came {
-          coming.push({ ..one, said: true, })
-        }
-      }
-      for j, may in mays {
-        if j != i &&
-          may.came is [_, ..] &&
-          !found.contains(j) &&
-          !earlier[j].contains(i) &&
-          !(twin.get(i) is Some(all) && all.contains(j)) {
-          coming.append(may.came)
-        }
-      }
       let lacks = Ref(false)
       let guess : @order.Guess = {
         ground: was,
+        others: Beside::{
+          standing: kept,
+          around: round.around(i),
+          mays: j => next[j],
+        },
         piece: i,
         rule: rules[i],
         stand: stands[i],
-        loose,
+        only_about: false,
         turn: None,
         own: mays[i],
-        shifting,
-        goes: may_go,
         keyed,
         coming,
         crowds: crowded[i],
         ways,
-        later: (one, column) => {
-          let out = []
-          for x in given_to(one, column) {
-            if x.0 != i && !earlier[x.0].contains(i) {
-              out.append(x.1)
-            }
-          }
-          out
-        },
         lacks,
       }
       for again = true; again; {
@@ -244,9 +176,7 @@ async fn Work::foresee(
           }
         }
       }
-      if next[i].loosens(written) {
-        goes = true
-      }
+      round.add(i, next[i])
     }
     // What was missing for any of them is read for all at once, and then they are gone through again.
     if unread {
@@ -259,20 +189,55 @@ async fn Work::foresee(
       continue pass
     }
     mays = next
+    layer = round
     crowds = crowded
-    let now = measure(mays, crowds)
-    guard now.came < most_births else {
+    let much = measure(mays, crowds, layer)
+    guard much.came < most_births else {
       raise @run.Stop::Broken("one rule causes another without end")
     }
-    if last == Some(now) {
+    if last == Some(much) {
       return mays
     }
-    last = Some(now)
+    last = Some(much)
     continue pass + 1
   }
   raise @run.Stop::Broken(
     "\{calls.map(c => c.step.name).join(" ; ")}: it cannot be told what they may do",
   )
+}
+
+///|
+/// Those about the same row, by the same rule or by the same key, of which nothing says who is first: what one of them
+/// writes the other may find written. As it is told now; these are kept too.
+fn Standing::pair_up(
+  self : Standing,
+  steps : Array[@plan.StepPlan],
+  mays : Array[May],
+  facts : @order.Facts,
+) -> Standing {
+  let alike : Map[(String, Place), Array[Int32]] = Map([])
+  for i, may in mays {
+    if may.about is Some(about) {
+      let sure = facts.sure_of(steps[i]) is Some(_) && may.makes_sure()
+      let rule = if sure { "" } else { steps[i].name }
+      alike.get_or_init((rule, about), () => []).push(i)
+    }
+  }
+  let twin : Array[Map[Int32, Unit]] = Array::makei(steps.length(), _ => Map([]))
+  for _, all in alike {
+    for i in all {
+      let beside = all.filter(j => {
+        !self.earlier[i].contains(j) && !self.earlier[j].contains(i)
+      })
+      if beside.length() > 1 {
+        for j in beside {
+          twin[i][j] = ()
+          self.twin[i][j] = ()
+        }
+      }
+    }
+  }
+  { ..self, twin, }
 }
 
 ///|
@@ -287,11 +252,13 @@ let most_births : Int32 = 100_000
 ///|
 /// How much they may do. Each time it is gone through it can only become more, or be less certain which
 /// row it is about and what is written; so where this is the same everything is.
-fn measure(mays : Array[May], crowds : Array[Crowds]) -> Much {
+fn measure(
+  mays : Array[May],
+  crowds : Array[Crowds],
+  layer : @order.Layer,
+) -> Much {
   let much : Much = {
-    writes: 0,
-    states: 0,
-    anything: 0,
+    writes: layer.size(),
     came: 0,
     cells: 0,
     places: 0,
@@ -302,15 +269,6 @@ fn measure(mays : Array[May], crowds : Array[Crowds]) -> Much {
     common: 0,
   }
   for may in mays {
-    let loose : @order.Loose = Map([])
-    ignore(may.loosens(loose))
-    much.writes += loose.length()
-    for _, states in loose {
-      match states {
-        Some(states) => much.states += states.length()
-        None => much.anything += 1
-      }
-    }
     much.came += may.came.length()
     for one in may.came {
       much.cells += one.cells.length()
@@ -337,11 +295,7 @@ fn measure(mays : Array[May], crowds : Array[Crowds]) -> Much {
 ///|
 #derive(Eq)
 priv struct Much {
-  /// The columns that may be written, the states that a row may be brought into, and the columns in which it may be
-  /// anything.
-  mut writes : Int32
-  mut states : Int32
-  mut anything : Int32
+  writes : Int32
   /// The rows that may be made, and what is known of them.
   mut came : Int32
   mut cells : Int32

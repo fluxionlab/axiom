@@ -37,8 +37,49 @@ impl @order.Ground for Work with fn facts(self) {
 }
 
 ///|
-impl @order.Ground for Work with fn by(self) {
-  self.by
+/// All rows of a set are looked at.
+impl @order.Ground for Work with fn every_row(_) {
+  true
+}
+
+///|
+impl @order.Ground for Work with fn callers(self) {
+  self.by.map_or([], by => by.layers.map(l => (l.of, l.name, l.id)))
+}
+
+///|
+impl @order.Ground for Work with fn key(_, entity, id) {
+  { entity, id, }
+}
+
+///|
+impl @order.Ground for Work with fn there(self, key) {
+  Some(self.store.get(key) is Some(_))
+}
+
+///|
+impl @order.Ground for Work with fn is_none(_, value) {
+  Some(value is Null)
+}
+
+///|
+impl @order.Ground for Work with fn new_row(_, name) {
+  "born \{name}"
+}
+
+///|
+impl @order.Ground for Work with fn new_with_key(_, _, key, name) {
+  "key \{key} \{name}"
+}
+
+///|
+impl @order.Ground for Work with fn members(self, each, entity, of) {
+  let all = self.store.children({ entity, column: each.within, of, })
+  if each.with_new == Some(false) {
+    all.filter(id => !self.made.contains({ entity, id, }))
+  } else {
+    all
+  }
 }
 
 ///|
@@ -52,13 +93,17 @@ impl @order.Ground for Work with fn children(self, entity, column, of) {
 }
 
 ///|
-impl @order.Ground for Work with fn with_key(self, entity, key, cells) {
-  self.store.with_key(entity, key, cells)
+impl @order.Ground for Work with fn with_key(self, entity, key, _, cells) {
+  let there = self.store
+    .with_key(entity, key, cells)
+    .filter(id => self.store.get({ entity, id, }) is Some(_))
+  (there, !there.is_empty())
 }
 
 ///|
-impl @order.Ground for Work with fn made(self, row) {
-  self.made.contains(row)
+/// It is not gone by that a row is new: a rule may do then what it does to a new row, and what it does to another.
+impl @order.Ground for Work with fn newborn(_, _) {
+  None
 }
 
 ///|

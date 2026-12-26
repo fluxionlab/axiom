@@ -1,8 +1,18 @@
 // What the declarations say, whatever the rows are.
 
 ///|
+/// All that is asked of the declarations. It is laid out once for an application, by what it is asked for, and
+/// never changes: a rule is held against others by asking for one column after another.
 pub struct Facts {
   program : @plan.Program
+  priv entities : Map[String, @plan.EntityPlan]
+  priv limits : Map[String, @plan.LimitsPlan]
+  priv columns : Map[(String, String), @plan.ColumnPlan]
+  /// The columns that cannot become anything else while the row is there.
+  priv steady : Map[(String, String), Unit]
+  /// By the entity that is pointed at: every column that points at its rows, and whether its row goes with the one
+  /// it points at.
+  priv pointing : Map[String, Array[(String, String, Bool)]]
   /// Which columns are computed.
   derived : Map[(String, String), @plan.DerivedPlan]
   /// And from which entity each one is. One that only looks at another row is not among these.
@@ -11,6 +21,32 @@ pub struct Facts {
 
 ///|
 pub fn Facts::new(program : @plan.Program) -> Facts {
+  let limits = Map([])
+  for one in program.limits {
+    limits[one.entity] = one
+  }
+  let entities = Map([])
+  let columns = Map([])
+  let steady = Map([])
+  let pointing : Map[String, Array[(String, String, Bool)]] = Map([])
+  for entity in program.entities {
+    entities[entity.name] = entity
+    let of : @plan.LimitsPlan? = limits.get(entity.name)
+    for column in entity.columns {
+      let at = (entity.name, column.name)
+      columns[at] = column
+      // What is personal can be erased, but by no rule: here it counts as what it is declared.
+      if column.how is (Fixed | Link | Caller(_)) ||
+        (of is Some(l) && l.sequences.iter().any(s => s.0 == column.name)) {
+        steady[at] = ()
+      }
+      if column.ty.points_to() is Some(to) {
+        let too = of is Some(l) &&
+          l.on_remove.get(column.name) is Some(RemoveToo)
+        pointing.get_or_init(to, () => []).push((at.0, at.1, too))
+      }
+    }
+  }
   let derived = Map([])
   let sources : Map[String, Array[@plan.DerivedPlan]] = Map([])
   for d in program.derived {
@@ -19,22 +55,32 @@ pub fn Facts::new(program : @plan.Program) -> Facts {
       sources.get_or_init(d.source, () => []).push(d)
     }
   }
-  { program, derived, sources, }
+  { program, entities, limits, columns, steady, pointing, derived, sources, }
 }
 
 ///|
-/// Whether it cannot become anything else while the row is there. What is personal can be erased,
-/// but by no rule: here it counts as what it is declared.
+pub fn Facts::entity(self : Facts, name : String) -> @plan.EntityPlan? {
+  self.entities.get(name)
+}
+
+///|
+pub fn Facts::limits_of(self : Facts, entity : String) -> @plan.LimitsPlan? {
+  self.limits.get(entity)
+}
+
+///|
+pub fn Facts::column(
+  self : Facts,
+  entity : String,
+  column : String,
+) -> @plan.ColumnPlan? {
+  self.columns.get((entity, column))
+}
+
+///|
+/// Whether it cannot become anything else while the row is there.
 pub fn Facts::steady(self : Facts, entity : String, column : String) -> Bool {
-  guard self.program.entity(entity) is Some(of) &&
-    of.column(column) is Some(plan) else {
-    return false
-  }
-  plan.how is (Fixed | Link | Caller(_)) ||
-  (
-    self.program.limits_of(entity) is Some(limits) &&
-    limits.sequences.iter().any(s => s.0 == column)
-  )
+  self.steady.contains((entity, column))
 }
 
 ///|
@@ -47,10 +93,7 @@ pub fn Facts::may_rule_out(
   column : String,
 ) -> Bool {
   self.steady(entity, column) ||
-  (
-    self.program.entity(entity) is Some(of) &&
-    of.column(column) is Some({ how: State(_), .. })
-  )
+  self.column(entity, column) is Some({ how: State(_), .. })
 }
 
 ///|
@@ -58,46 +101,64 @@ pub fn Facts::may_rule_out(
 /// names, only what never changes. `of`: it is the same for all who are about one row of this entity, so
 /// that what never changes of that row, its id too, counts as well. `payload`: what has caused the rule is a
 /// payload.
+///
+/// Every kind is written here: a new one has to be thought of, and what is not known to stay is not said to.
 pub fn Facts::always(
   self : Facts,
   value : @plan.Ast,
   payload~ : Bool,
   of? : String,
 ) -> Bool {
-  let steady = (hops : Array[@plan.Hop], entity : String, column : String) => {
-    let mut entity = entity
-    let mut yes = true
-    for hop in hops {
-      yes = yes && !hop.now && self.steady(entity, hop.via)
-      entity = hop.to
-    }
-    yes && self.steady(entity, column)
+  match value {
+    // The payload itself says which row the first of them is.
+    Cell(Event, path) =>
+      payload &&
+      (match path.hops {
+        [] => true
+        [first, .. rest] =>
+          !first.now && self.stays_there(rest, first.to, path.column)
+      })
+    Cell(Host, path) =>
+      of is Some(entity) && self.stays_there(path.hops, entity, path.column)
+    IdOf(Host) => of is Some(_)
+    // One for the whole dispatch.
+    MineId
+    | Claim(_, _)
+    | Lit(_)
+    | Now
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _) => true
+    // What is worked out of these alone.
+    Apply(_, parts) => parts.iter().all(x => self.always(x, payload~, of?))
+    Cell(_, _)
+    | IdOf(_)
+    | Mine(_)
+    | IsLive(_, _)
+    | Held(_)
+    | Newborn(_)
+    | HowMany(_)
+    | Arg(_, _)
+    | IfGiven(_, _)
+    | Beside(_) => false
   }
-  let mut yes = true
-  value.walk(x => {
-    match x {
-      Cell(Event, path) if payload =>
-        // The payload itself says which row the first of them is.
-        if path.hops is [first, .. rest] {
-          yes = yes &&
-            !first.now &&
-            steady(rest.to_owned(), first.to, path.column)
-        }
-      IdOf(Host) if of is Some(_) => ()
-      Cell(Host, path) if of is Some(entity) =>
-        yes = yes && steady(path.hops, entity, path.column)
-      Cell(_, _)
-      | IdOf(_)
-      | Mine(_)
-      | IsLive(_, _)
-      | Held(_)
-      | Beside(_)
-      | HowMany(_)
-      | Newborn(_) => yes = false
-      _ => ()
-    }
-  })
-  yes
+}
+
+///|
+/// Whether this column at the end of the way never changes, nor where the way leads.
+fn Facts::stays_there(
+  self : Facts,
+  hops : ArrayView[@plan.Hop],
+  entity : String,
+  column : String,
+) -> Bool {
+  let mut entity = entity
+  for hop in hops {
+    guard !hop.now && self.steady(entity, hop.via) else { return false }
+    entity = hop.to
+  }
+  self.steady(entity, column)
 }
 
 ///|
@@ -117,20 +178,75 @@ pub fn adds_to(column : String, value : @plan.Ast) -> @plan.Ast? {
 
 ///|
 /// Whether what caused the rule has a say in it. Whether the row it is about is new has none: that is so
-/// for all that see a row which this dispatch has made.
+/// for all that see a row which this dispatch has made. Every kind is written here; those that a rule cannot
+/// say count as going by the cause.
 pub fn by_event(value : @plan.Ast) -> Bool {
-  let mut out = false
+  let of_event = (row : @plan.Row) => {
+    match row {
+      Event | Was | Beside(_) => true
+      Host | Line | After => false
+    }
+  }
+  match value {
+    Cell(row, _) | IdOf(row) | Newborn(row) => of_event(row)
+    Held(h) => of_event(h.on) || by_event(h.body)
+    // The other side answers once, and it is what has caused this.
+    Answer(_, _) | Arg(_, _) | IfGiven(_, _) | Beside(_) => true
+    Apply(_, _) | IsLive(_, _) | HowMany(_) =>
+      value.parts().iter().any(x => by_event(x))
+    Mine(_)
+    | MineId
+    | Claim(_, _)
+    | Lit(_)
+    | Now
+    | EvenLate(_)
+    | Received
+    | Setting(_, _) => false
+  }
+}
+
+///|
+/// Whether it is told by the rows as the layer has found them, and by what is one for the whole dispatch.
+/// `after`: which columns are the same after the change as before it. Every kind is written here.
+pub fn is_plain(value : @plan.Ast, after : (@plan.Path) -> Bool) -> Bool {
+  match value {
+    Cell(After, path) => after(path)
+    Cell(Host | Line | Event | Was, _)
+    | IdOf(Host | Line | Event | Was)
+    | Mine(_)
+    | MineId
+    | Claim(_, _)
+    | Lit(_)
+    | Now
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _) => true
+    // Whether somebody counts is told by rows too; see `Guess::stays_as_told`.
+    IsLive(_, id) => is_plain(id, after)
+    Apply(_, parts) => parts.iter().all(x => is_plain(x, after))
+    Cell(Beside(_), _)
+    | IdOf(After | Beside(_))
+    | Held(_)
+    | Newborn(_)
+    | HowMany(_)
+    | Arg(_, _)
+    | IfGiven(_, _)
+    | Beside(_) => false
+  }
+}
+
+///|
+/// Whether the value is one of the very row that is asked about: then the condition holds two of its columns against
+/// each other, and tells of neither what it is.
+fn of_the_row(value : @plan.Ast) -> Bool {
+  let mut found = false
   value.walk(x => {
-    if x
-      is (Cell(Event | Was, _)
-      | IdOf(Event | Was)
-      | Held({ on: Event | Was, .. })
-      | Newborn(Event | Was)
-      | Answer(_, _)) {
-      out = true
+    if x is (Cell(Host | Line | After, _) | IdOf(Host | Line | After)) {
+      found = true
     }
   })
-  out
+  found
 }
 
 ///|
@@ -189,10 +305,7 @@ fn Facts::lit_of(
   column : String,
   value : @plan.Value,
 ) -> @plan.Lit? {
-  guard self.program.entity(entity) is Some(plan) &&
-    plan.column(column) is Some(c) else {
-    return None
-  }
+  guard self.column(entity, column) is Some(c) else { return None }
   match value {
     Null => Some(NoValue)
     Int(n) if c.ty.bare() is Int => Some(Int(n))
@@ -203,13 +316,28 @@ fn Facts::lit_of(
 }
 
 ///|
+/// Whether a rule itself may go by what stands there: a number, a yes or no, a choice, and that there is none.
+fn Facts::is_gone_by(
+  self : Facts,
+  entity : String,
+  column : String,
+  value : @plan.Value,
+) -> Bool {
+  value is Null ||
+  (
+    self.column(entity, column) is Some(c) &&
+    (c.how is State(_) || c.ty.bare() is (Int | Bool | OneOf(_)))
+  )
+}
+
+///|
 /// The columns that are the end of this one, and are written with it.
 fn Facts::tails_of(
   self : Facts,
   entity : String,
   column : String,
 ) -> Array[String] {
-  guard self.program.entity(entity) is Some(plan) else { return [] }
+  guard self.entity(entity) is Some(plan) else { return [] }
   plan.columns
   .filter(c => c.how is Tail(of, _) && of == column)
   .map(c => c.name)
@@ -245,17 +373,7 @@ pub fn Facts::pointing_at(
   self : Facts,
   entity : String,
 ) -> Array[(String, String, Bool)] {
-  let out = []
-  for e in self.program.entities {
-    for c in e.columns {
-      if c.ty.points_to() == Some(entity) {
-        let too = self.program.limits_of(e.name) is Some(limits) &&
-          limits.on_remove.get(c.name) is Some(RemoveToo)
-        out.push((e.name, c.name, too))
-      }
-    }
-  }
-  out
+  self.pointing.get(entity).unwrap_or([])
 }
 
 ///|

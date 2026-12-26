@@ -34,8 +34,43 @@ impl Ground for Named with fn facts(self) {
 }
 
 ///|
-impl Ground for Named with fn by(_) {
+impl Ground for Named with fn every_row(_) {
+  true
+}
+
+///|
+impl Ground for Named with fn callers(_) {
+  []
+}
+
+///|
+impl Ground for Named with fn key(_, entity, id) {
+  { entity, id, }
+}
+
+///|
+impl Ground for Named with fn there(_, _) {
   None
+}
+
+///|
+impl Ground for Named with fn members(_, _, _, _) {
+  []
+}
+
+///|
+impl Ground for Named with fn is_none(_, value) {
+  Some(value is Null)
+}
+
+///|
+impl Ground for Named with fn new_row(_, name) {
+  "new \{name}"
+}
+
+///|
+impl Ground for Named with fn new_with_key(_, _, key, name) {
+  "key \{key} \{name}"
 }
 
 ///|
@@ -49,13 +84,13 @@ impl Ground for Named with fn children(_, _, _, _) {
 }
 
 ///|
-impl Ground for Named with fn with_key(_, _, _, _) {
-  []
+impl Ground for Named with fn with_key(_, _, _, _, _) {
+  ([], false)
 }
 
 ///|
-impl Ground for Named with fn made(_, _) {
-  false
+impl Ground for Named with fn newborn(_, _) {
+  None
 }
 
 ///|

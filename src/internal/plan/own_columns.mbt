@@ -113,7 +113,7 @@ fn Ast::may_be_id_of(self : Ast, row : Row?) -> Bool {
 
 ///|
 /// The column of the row it starts from.
-fn Path::first_column(self : Path) -> String {
+pub fn Path::first_column(self : Path) -> String {
   match self.hops {
     [hop, ..] => hop.via
     [] => self.column

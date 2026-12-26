@@ -698,6 +698,7 @@ pub(all) struct Path {
   ty : TypePlan
 }
 pub fn Path::ends_in(Self) -> String
+pub fn Path::first_column(Self) -> String
 pub fn Path::same_column(Self, Self) -> Bool
 pub fn Path::text(Self) -> String
 

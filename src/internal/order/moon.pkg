@@ -5,4 +5,5 @@
 import {
   "fluxionlab/axiom/internal/eval",
   "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
 }
