@@ -795,7 +795,7 @@ async fn Tables::land_in(
   if landing.event.cause is Seed {
     writer.count_on(rows)
   }
-  writer.record(landing, rows, standing)
+  writer.record(landing, rows, standing, holds)
   if self.dialect is Postgres && !last {
     let _ = writer.execute("SET CONSTRAINTS ALL IMMEDIATE", [])
     // Another dispatch may follow in the same transaction.

@@ -79,6 +79,7 @@ async fn Writer::record(
   landing : Landing,
   rows : Array[Turned],
   standing : Map[@plan.RowKey, (Int64, String)],
+  holds : Holds,
 ) -> Unit raise @run.Stop {
   let event = landing.event
   for owner in landing.erased {
@@ -114,7 +115,7 @@ async fn Writer::record(
     ("once_key", maybe(event.once_key)),
     ("payload_digest", maybe(event.payload_digest)),
   ])
-  self.personal(landing)
+  self.personal(landing, holds)
   for some in landing.requests.chunks(200) {
     self.request(some.to_owned(), event)
   }
@@ -249,10 +250,12 @@ async fn Writer::erased(self : Writer, owner : Owner) -> Bool raise @run.Stop {
 ///|
 /// The personal data of the payload, apart from it. What was received is kept already, without
 /// anybody it is of: it is kept anew with him, and what is not told to be anybody's is dropped.
-/// What is of somebody who has been erased, in this dispatch or before, is not kept at all.
+/// What is of somebody who has been erased, in this dispatch or before, is not kept at all, nor what is
+/// of one who is not there.
 async fn Writer::personal(
   self : Writer,
   landing : Landing,
+  holds : Holds,
 ) -> Unit raise @run.Stop {
   let (of, of_id) = match landing.event.received {
     Some(id) => {
@@ -265,8 +268,12 @@ async fn Writer::personal(
     None => ("Event", landing.event.id)
   }
   let gone : Map[Owner, Bool] = Map([])
+  let nobody : Map[Owner, Unit] = Map([])
   for p in landing.personal {
     if !gone.contains(p.owner) {
+      if !self.is_there(p.owner, holds) {
+        nobody[p.owner] = ()
+      }
       gone[p.owner] = self.erased(p.owner)
     }
   }
@@ -287,7 +294,9 @@ async fn Writer::personal(
   }
   let kept_once : Map[(String, Owner), Unit] = Map([])
   for p in landing.personal {
-    if dropped.contains(p.item) || kept_once.contains((p.item, p.owner)) {
+    if dropped.contains(p.item) ||
+      nobody.contains(p.owner) ||
+      kept_once.contains((p.item, p.owner)) {
       continue
     }
     kept_once[(p.item, p.owner)] = ()
@@ -300,6 +309,32 @@ async fn Writer::personal(
       ("id", Text(p.owner.id)),
     ])
   }
+}
+
+///|
+/// Whether there is such a row. From here on nobody erases him before this is committed: who has him in
+/// hand to do so is not waited for, as he might wait for this one.
+async fn Writer::is_there(
+  self : Writer,
+  owner : Owner,
+  holds : Holds,
+) -> Bool raise @run.Stop {
+  if (holds.row)({ entity: owner.kind, id: owner.id, }) is Some(_) {
+    return true
+  }
+  let one = "SELECT 1 FROM \{@names.table(owner.kind)} WHERE \"id\" = \{self.word(1)}"
+  guard self.tables.dialect is Postgres else {
+    return !self.query(one, [Text(owner.id)]).is_empty()
+  }
+  if !self
+    .query("\{one} FOR KEY SHARE SKIP LOCKED", [Text(owner.id)])
+    .is_empty() {
+    return true
+  }
+  if self.query(one, [Text(owner.id)]).is_empty() {
+    return false
+  }
+  raise Again("\{owner.kind} \{owner.id} is held by another")
 }
 
 ///|
