@@ -330,86 +330,6 @@ async fn Work::choose(
 }
 
 ///|
-/// `n + x` or `n - x` written into `n` itself, where `x` does not go by `n`: that `x`.
-fn adds_to(column : String, value : @plan.Ast) -> @plan.Ast? {
-  let is_it = (x : @plan.Ast) => {
-    x is Cell(Host | After, path) && path.hops is [] && path.column == column
-  }
-  let free = (x : @plan.Ast) => !goes_by(x, column)
-  match value {
-    Apply(Add, [a, x]) if is_it(a) && a is Cell(Host, _) && free(x) => Some(x)
-    Apply(Add, [x, a]) if is_it(a) && a is Cell(Host, _) && free(x) => Some(x)
-    Apply(Sub, [a, x]) if is_it(a) && a is Cell(Host, _) && free(x) => Some(x)
-    _ => None
-  }
-}
-
-///|
-/// The same for every turn of the dispatch, whatever the others do. What a payload says is; of a row it
-/// names, only what never changes. `of`: it is the same for all who are about one row of this entity, so
-/// that what never changes of that row, its id too, counts as well.
-fn Work::always(
-  self : Work,
-  value : @plan.Ast,
-  event : Kind,
-  of? : String,
-) -> Bool {
-  let steady = (hops : Array[@plan.Hop], entity : String, column : String) => {
-    let mut entity = entity
-    let mut yes = true
-    for hop in hops {
-      yes = yes && !hop.now && self.steady(Cell({ entity, id: ANY, }, hop.via))
-      entity = hop.to
-    }
-    yes && self.steady(Cell({ entity, id: ANY, }, column))
-  }
-  let payload = event is Start && self.start is Given(_, _, _)
-  let mut yes = true
-  value.walk(x => {
-    match x {
-      Cell(Event, path) if payload =>
-        // The payload itself says which row the first of them is.
-        if path.hops is [first, .. rest] {
-          yes = yes &&
-            !first.now &&
-            steady(rest.to_owned(), first.to, path.column)
-        }
-      IdOf(Host) if of is Some(_) => ()
-      Cell(Host, path) if of is Some(entity) =>
-        yes = yes && steady(path.hops, entity, path.column)
-      Cell(_, _)
-      | IdOf(_)
-      | Mine(_)
-      | IsLive(_, _)
-      | Held(_)
-      | Beside(_)
-      | HowMany(_)
-      | Newborn(_) => yes = false
-      _ => ()
-    }
-  })
-  yes
-}
-
-///|
-/// Whether what caused the rule has a say in it. Whether the row it is about is new has none: that is so
-/// for all that see a row which this dispatch has made.
-fn by_event(value : @plan.Ast) -> Bool {
-  let mut out = false
-  value.walk(x => {
-    if x
-      is (Cell(Event | Was, _)
-      | IdOf(Event | Was)
-      | Held({ on: Event | Was, .. })
-      | Newborn(Event | Was)
-      | Answer(_, _)) {
-      out = true
-    }
-  })
-  out
-}
-
-///|
 /// Everything is worked out from the row as it was; then the row is changed, in one go; then the
 /// new ones are born, which may also ask for the row as it has become; last it is removed. `sought`: the
 /// key that was looked for and that no row has.
@@ -459,7 +379,13 @@ async fn Work::act(
           let value = self.ask(() => self.cell(entity, cell, eyes))
           patch[cell.column] = value
           hows[cell.column] = if self.call is Some(call) &&
-            self.always(cell.value, call.event.kind, of=entity) {
+            self
+            .facts()
+            .always(
+              cell.value,
+              payload=self.by_payload(call.event.kind),
+              of=entity,
+            ) {
             Always(value)
           } else {
             Worked(value, goes_by(cell.value, cell.column))
@@ -598,12 +524,6 @@ async fn Work::act(
     self.remove(own(), { ..doing, effect, })
   }
   self.account()
-}
-
-///|
-/// Whether what is written into this column is worked out from what stood there.
-fn goes_by(value : @plan.Ast, column : String) -> Bool {
-  value.goes_by_own(Host, column) || value.goes_by_own(After, column)
 }
 
 ///|

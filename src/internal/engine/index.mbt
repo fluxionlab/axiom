@@ -4,9 +4,7 @@ priv struct Index {
   steps : Map[String, @plan.StepPlan]
   /// Which of them it is, in the order in which they are written down.
   nth : Map[String, Int32]
-  /// Which columns are computed, and from which entity each one is.
-  derived : Map[(String, String), @plan.DerivedPlan]
-  sources : Map[String, Array[@plan.DerivedPlan]]
+  facts : @order.Facts
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Of each entity the columns by which rows are looked for: the references, and those that stand in a key.
@@ -26,16 +24,10 @@ fn Index::new(program : @plan.Program) -> Index {
     steps[step.name] = step
     nth[step.name] = i
   }
-  let derived = Map([])
-  let sources : Map[String, Array[@plan.DerivedPlan]] = Map([])
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   for place, d in program.derived {
-    derived[(d.entity, d.column)] = d
     if @land.line_in_sql(d) is Some(_) {
       lines.get_or_init(d.source, () => []).push((place, d))
-    }
-    if !(d.formula is Lookup(_)) {
-      sources.get_or_init(d.source, () => []).push(d)
     }
   }
   let found_by : Map[String, Array[String]] = Map([])
@@ -79,8 +71,7 @@ fn Index::new(program : @plan.Program) -> Index {
   {
     steps,
     nth,
-    derived,
-    sources,
+    facts: @order.Facts::new(program),
     lines,
     found_by,
     can_go,

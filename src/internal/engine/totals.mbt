@@ -8,7 +8,7 @@ async fn Work::spread(
   now : @plan.Cells?,
   by : Array[@land.Origin],
 ) -> Unit {
-  guard self.run.engine.index.sources.get(key.entity) is Some(all) else {
+  guard self.run.engine.index.facts.sources.get(key.entity) is Some(all) else {
     return
   }
   let view = (cells : @plan.Cells?) => {

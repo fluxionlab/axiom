@@ -1,11 +1,4 @@
 ///|
-/// A row of a node: what the lines of the plan speak of when they say `Event`.
-priv struct Stand {
-  event : At
-  was : At?
-}
-
-///|
 /// A row a rule is about, or the one it would give birth to.
 priv struct Hosted {
   row : At
@@ -931,7 +924,7 @@ fn Work::foretell_removal(
     Stand::{ event: at, was: Some(at), }.goes_to(stands, n)
   }
   let of = at.id()
-  each_as_far(self.removed_too(entity), one => {
+  each_as_far(self.facts().removed_too(entity), one => {
     let (entity, column) = one
     if !is_foretold(of) {
       each_as_far(self.store.children({ entity, column, of, }), id => {
@@ -954,32 +947,6 @@ fn Work::foretell_removal(
       }
     })
   })
-}
-
-///|
-/// The columns that point at a row of this entity and take their own row along when it goes.
-fn Work::removed_too(self : Work, entity : String) -> Array[(String, String)] {
-  self.pointing_at(entity).filter(x => x.2).map(x => (x.0, x.1))
-}
-
-///|
-/// Every column that points at rows of this entity, and whether its row goes with the one it points
-/// at.
-fn Work::pointing_at(
-  self : Work,
-  entity : String,
-) -> Array[(String, String, Bool)] {
-  let out = []
-  for e in self.program().entities {
-    for c in e.columns {
-      if c.ty.points_to() == Some(entity) {
-        let too = self.program().limits_of(e.name) is Some(limits) &&
-          limits.on_remove.get(c.name) is Some(RemoveToo)
-        out.push((e.name, c.name, too))
-      }
-    }
-  }
-  out
 }
 
 ///|

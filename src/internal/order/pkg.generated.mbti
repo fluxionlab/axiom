@@ -1,0 +1,221 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/order"
+
+import {
+  "fluxionlab/axiom/internal/eval",
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/ref",
+}
+
+// Values
+pub const ANY : String = "*"
+
+pub fn adds_to(String, @plan.Ast) -> @plan.Ast?
+
+pub fn asks_line(@plan.Ast, String) -> Bool
+
+pub fn between(&Ground, Rule, Rule, May, May) -> (Array[Place], Bool)
+
+pub fn by_event(@plan.Ast) -> Bool
+
+pub fn goes_by(@plan.Ast, String) -> Bool
+
+pub fn goes_by_event(@plan.StepPlan) -> Bool
+
+pub fn group_of(&Ground, Array[String], Map[String, @plan.Value]) -> String
+
+pub fn handed(&Ground, @plan.StepPlan, Array[(@plan.RowKey, Map[String, @plan.Value])]) -> May
+
+pub fn is_any(String) -> Bool
+
+pub fn may_be_one(&Ground, Place, Place) -> Bool
+
+pub fn meets_handed(&Ground, May, May) -> Array[Place]
+
+pub fn names_of(Map[String, Holding]) -> Map[String, @plan.Value]
+
+pub fn rows_clash(&Ground, May) -> Array[Place]
+
+pub fn same_way(Array[@plan.EffectPlan], Array[@plan.EffectPlan]) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) enum Act {
+  Adds
+  Same(@plan.Ast)
+  Sets
+  Moves(String, String)
+  Goes
+  Makes(Bool)
+  Takes
+  Counts
+  Rekeys
+}
+pub fn Act::changes(Self) -> Bool
+
+pub(all) enum At {
+  Row(@plan.RowKey)
+  Caused(@plan.RowKey, Map[String, @plan.Value])
+  Kept(@plan.RowKey, Map[String, @plan.Value])
+  Given(String, String, Map[String, @plan.Value])
+}
+pub fn At::id(Self) -> String
+pub fn At::same_row(Self, Self) -> Bool
+
+pub(all) struct Coming {
+  piece : Int32
+  said : Bool
+  row : @plan.RowKey
+  cells : Map[String, Holding]
+  keys : Array[Place]
+  through : Array[Int32]
+  by : String
+}
+
+pub(all) struct Does {
+  act : Act
+  row : @plan.RowKey?
+  arm : Array[@plan.EffectPlan]
+}
+pub fn Does::takes_it(Self) -> Taker
+
+pub struct Facts {
+  program : @plan.Program
+  derived : Map[(String, String), @plan.DerivedPlan]
+  sources : Map[String, Array[@plan.DerivedPlan]]
+}
+pub fn Facts::always(Self, @plan.Ast, payload~ : Bool, of? : String) -> Bool
+pub fn Facts::may_rule_out(Self, String, String) -> Bool
+pub fn Facts::new(@plan.Program) -> Self
+pub fn Facts::pointing_at(Self, String) -> Array[(String, String, Bool)]
+pub fn Facts::removed_too(Self, String) -> Array[(String, String)]
+pub fn Facts::steady(Self, String, String) -> Bool
+pub fn Facts::sure_of(Self, @plan.StepPlan) -> Sure?
+
+pub(all) struct Guess {
+  ground : &Ground
+  piece : Int32
+  rule : Rule
+  stand : Stand
+  loose : Map[(String, String), Unit]
+  turn : @plan.RowKey?
+  own : May
+  shifting : Map[(String, String), Unit]
+  goes : Bool
+  keyed : Array[(Place, Taker)]
+  coming : Array[Coming]
+  crowds : Map[String, Map[String, Holding]]
+  ways : Map[@plan.RowKey, Array[Array[Int32]]]
+  later : (Coming, String) -> Array[Holding?]
+  lacks : @ref.Ref[Bool]
+}
+pub fn Guess::look(Self) -> May raise @eval.Short
+
+#derive(Eq)
+pub(all) struct Holding {
+  value : @plan.Value
+  lasts : Bool
+}
+pub fn Holding::names(Self) -> @plan.Value
+
+pub(all) struct Known {
+  row : @plan.RowKey
+  cells : Map[String, Holding]
+  through : Array[Int32]
+}
+
+pub(all) struct May {
+  asks : Map[Place, Use]
+  turns : Map[Place, Unit]
+  does : Map[Place, Array[Does]]
+  any_asks : Array[Place]
+  any_does : Array[Place]
+  each : Array[May]
+  came : Array[Coming]
+  gives : Map[Place, Array[Holding?]]
+  lost : Bool
+  mut about : Place?
+  mut host : @plan.RowKey?
+  mut key : Place?
+  mut purpose : Purpose
+}
+pub fn May::asked(Self, &Ground, Place) -> Bool
+pub fn May::crowded(Self, Map[String, Map[String, Holding]], Int32) -> Bool
+pub fn May::done(Self, &Ground, Place) -> Array[Does]
+pub fn May::given(Self, &Ground, Place) -> Array[Holding?]
+pub fn May::makes_sure(Self) -> Bool
+pub fn May::new() -> Self
+
+#derive(Eq, Hash)
+pub(all) enum Place {
+  There(@plan.RowKey)
+  Cell(@plan.RowKey, String)
+  Key(String, Int32, String)
+  Next(String, String, String)
+}
+pub fn Place::any(Self) -> Bool
+pub fn Place::text(Self) -> String
+
+pub(all) enum Purpose {
+  Finding
+  Deciding(@plan.RowKey, Int32)
+  Working
+}
+
+pub(all) struct Rule {
+  step : @plan.StepPlan
+  payload : Bool
+}
+
+pub(all) struct Spoken {
+  host : Known?
+  after : Known?
+  line : Known?
+  me : Known?
+}
+
+pub(all) struct Stand {
+  event : At
+  was : At?
+}
+
+pub struct Sure {
+  key : Int32
+  rest : Array[@plan.CellPlan]
+  same_key : Bool
+  along : Array[@plan.EffectPlan]
+  at : Int32
+  goes_on : Bool
+}
+
+pub(all) enum Taker {
+  Nobody
+  This(@plan.RowKey)
+}
+
+pub(all) struct Use {
+  finds : Bool
+  decides : Int32?
+  more : Bool
+}
+
+// Type aliases
+pub type Crowds = Map[String, Map[String, Holding]]
+
+// Traits
+pub(open) trait Ground {
+  fn same(Self, String, String) -> Bool?
+  fn told_apart(Self) -> Bool
+  fn facts(Self) -> Facts
+  fn by(Self) -> @plan.ByPlan?
+  fn row(Self, @plan.RowKey) -> Map[String, @plan.Value]? raise @eval.Short
+  fn children(Self, String, String, String) -> Array[String] raise @eval.Short
+  fn with_key(Self, String, Int32, Map[String, @plan.Value]) -> Array[String] raise @eval.Short
+  fn made(Self, @plan.RowKey) -> Bool
+  fn value(Self, @plan.Ast, Stand) -> @plan.Value raise @eval.Short
+  fn cell(Self, String, @plan.CellPlan, Stand, At?) -> @plan.Value raise @eval.Short
+  fn key_name(Self, String, Int32, @plan.KeyPlan, Map[String, @plan.Value]) -> String?
+  fn group_name(Self, Array[String], Map[String, @plan.Value]) -> String
+}

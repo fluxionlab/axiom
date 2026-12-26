@@ -254,25 +254,15 @@ async fn[T] Work::unwatched(self : Work, f : async () -> T) -> T {
 }
 
 ///|
-/// Whether it cannot become anything else while the row is there. What is personal can be erased,
-/// but by no rule: here it counts as what it is declared.
+/// Whether it cannot become anything else while the row is there.
 fn Work::steady(self : Work, at : Place) -> Bool {
-  guard at is Cell(row, column) &&
-    self.program().entity(row.entity) is Some(entity) &&
-    entity.column(column) is Some(plan) else {
-    return false
-  }
-  plan.how is (Fixed | Link | Caller(_)) ||
-  (
-    self.program().limits_of(row.entity) is Some(limits) &&
-    limits.sequences.iter().any(s => s.0 == column)
-  )
+  at is Cell(row, column) && self.facts().steady(row.entity, column)
 }
 
 ///|
 fn Work::derived_at(self : Work, at : Place) -> @plan.DerivedPlan? {
   guard at is Cell(row, column) else { return None }
-  self.run.engine.index.derived.get((row.entity, column))
+  self.run.engine.index.facts.derived.get((row.entity, column))
 }
 
 ///|

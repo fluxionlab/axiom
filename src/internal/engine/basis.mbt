@@ -7,7 +7,7 @@ fn Work::bounds(self : Work, entity : String, part : @plan.Ast) -> Bool {
   let mut other = false
   part.walk(x => {
     if x is Cell(Host, { hops: [], column, .. }) {
-      if self.run.engine.index.derived.get((entity, column))
+      if self.run.engine.index.facts.derived.get((entity, column))
         is Some({ formula: Count | Sum(_), .. }) {
         totals += 1
       } else {
@@ -23,7 +23,7 @@ fn Work::bounds(self : Work, entity : String, part : @plan.Ast) -> Bool {
 /// this column of its rows, where one is given.
 fn Work::counted(self : Work, set : Children, column : String?) -> Array[Place] {
   let out : Array[Place] = []
-  for d in self.run.engine.index.sources.get(set.entity).unwrap_or([]) {
+  for d in self.run.engine.index.facts.sources.get(set.entity).unwrap_or([]) {
     guard d.by == set.column else { continue }
     let looks = match column {
       None => true

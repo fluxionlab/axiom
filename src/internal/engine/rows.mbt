@@ -133,7 +133,8 @@ async fn Work::row_of(
         Text(layer.id)
       }
       Derived =>
-        match self.run.engine.index.derived.get((entity.name, column.name)) {
+        match
+          self.run.engine.index.facts.derived.get((entity.name, column.name)) {
           Some({ formula: Count | Sum(_), .. }) => Int(0L)
           Some({ formula: Latest(..) | Earliest(..), .. }) => Null
           // It is not kept: whoever asks reads the row above.
@@ -550,7 +551,7 @@ async fn Work::remove(
   let node = self.node(doing, key.entity, Removed)
   self.hold_for(node, stand_of(key, row.cells))
   let ledger = self.ledger
-  for one in self.pointing_at(key.entity) {
+  for one in self.facts().pointing_at(key.entity) {
     let (entity, column, too) = one
     guard too else { continue }
     let ids = self.ask(() => {
@@ -595,7 +596,7 @@ async fn Work::nothing_points_at_removed(self : Work) -> Unit {
     .map(r => r.0)
     .collect()
   for of in self.program().entities {
-    for one in self.pointing_at(of.name) {
+    for one in self.facts().pointing_at(of.name) {
       let (entity, column, _) = one
       let removed = removed.filter(key => key.entity == of.name)
       self.read_ahead(removed, key => {

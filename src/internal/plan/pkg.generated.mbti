@@ -432,6 +432,7 @@ pub(all) struct KeyPlan {
   pair : Bool
   itself : RefusalPlan?
 }
+pub fn KeyPlan::holds_in(Self, Map[String, Value]) -> Bool
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum KeyWhy {

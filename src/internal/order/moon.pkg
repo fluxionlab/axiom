@@ -1,0 +1,8 @@
+// What a rule may do, told from its declaration, and which two rules of one layer meet, so that somebody has to say
+// which of them is first. A dispatch asks this of the rows it has before it, and the check before anything is opened of
+// rows it only has names for: both go by this one definition.
+// Free of FFI: native, js and wasm-gc.
+import {
+  "fluxionlab/axiom/internal/eval",
+  "fluxionlab/axiom/internal/plan",
+}

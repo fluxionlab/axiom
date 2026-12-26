@@ -25,6 +25,7 @@ async fn Work::foresee(
   for call in calls {
     stands.push(call.event.stand(was))
   }
+  let rules = calls.map(c => was.held_against(c))
   let after = Array::make(n, 0)
   let earlier : Array[Map[Int32, Unit]] = before.map(all => {
     let out = Map([])
@@ -59,7 +60,7 @@ async fn Work::foresee(
     for i in line {
       for at, all in mays[i].does {
         if at is Cell(row, column) &&
-          !self.steady(at) &&
+          !self.facts().steady(row.entity, column) &&
           all.iter().any(d => !(d.act is Makes(_))) {
           let who = writers.get_or_init((row.entity, column), () => [])
           if who.last() != Some(i) {
@@ -71,15 +72,13 @@ async fn Work::foresee(
     let next : Array[May] = Array::makei(n, _ => May::new())
     // Those about the same row, by the same rule or by the same key, of which nothing says who is
     // first: what one of them writes the other may find written.
-    let alike : Map[String, Array[Int32]] = Map([])
+    let alike : Map[(String, Place), Array[Int32]] = Map([])
     for i, may in mays {
-      if may.about != "" {
-        let name = if self.sure_of(calls[i].step) is Some(_) && may.makes_sure() {
-          may.about
-        } else {
-          "\{calls[i].step.name} \{may.about}"
-        }
-        alike.get_or_init(name, () => []).push(i)
+      if may.about is Some(about) {
+        let sure = self.facts().sure_of(calls[i].step) is Some(_) &&
+          may.makes_sure()
+        let rule = if sure { "" } else { calls[i].step.name }
+        alike.get_or_init((rule, about), () => []).push(i)
       }
     }
     let twin : Map[Int32, Array[Int32]] = Map([])
@@ -96,9 +95,9 @@ async fn Work::foresee(
     // What each of them may write into a column of a new row: whoever makes it, and those that find it.
     let into_new : Map[
       (Int32, @plan.RowKey, String),
-      Array[(Int32, Array[Holding?])],
+      Array[(Int32, Array[@order.Holding?])],
     ] = Map([])
-    let given_to = (one : Coming, column : String) => {
+    let given_to = (one : @order.Coming, column : String) => {
       into_new.get_or_init((one.piece, one.row, column), () => {
         let out = []
         for j in writers.get((one.row.entity, column)).unwrap_or([]) {
@@ -107,7 +106,7 @@ async fn Work::foresee(
             (twin.get(j) is Some(all) && all.contains(one.piece)) else {
             continue
           }
-          let values = mays[j].given(Cell(one.row, column))
+          let values = mays[j].given(was, Cell(one.row, column))
           if values is [_, ..] {
             out.push((j, values))
           }
@@ -132,7 +131,7 @@ async fn Work::foresee(
       takes
     }
     for at, i in line {
-      let keyed : Array[(Place, Taker)] = []
+      let keyed : Array[(Place, @order.Taker)] = []
       let keys_of = (may : May) => {
         for at, all in may.does {
           guard at is Key(_, _, _) else { continue }
@@ -208,10 +207,10 @@ async fn Work::foresee(
         }
       }
       let lacks = Ref(false)
-      let guess : Guess = {
-        work: was,
+      let guess : @order.Guess = {
+        ground: was,
         piece: i,
-        call: calls[i],
+        rule: rules[i],
         stand: stands[i],
         loose,
         turn: None,
@@ -849,6 +848,7 @@ async fn Work::in_order(
     )
   }
   guard n > 0 else { return [] }
+  let rules = calls.map(c => self.held_against(c))
   let handed = if first { self.handed(calls[0].step) } else { May::new() }
   let mays = self.foresee(was, calls, before, line, handed)
   if self.run.engine.overlooks is Some(rule) {
@@ -861,7 +861,7 @@ async fn Work::in_order(
   let name = (hits : Array[Place]) => hits.map(p => p.text()).join(", ")
   if handed.does.length() > 0 {
     for i, may in mays {
-      let hits = self.meets_handed(handed, may)
+      let hits = @order.meets_handed(self, handed, may)
       if hits is [_, ..] {
         raise @run.Stop::Broken(
           "NEEDS-ORDER \{calls[i].step.name} ; what the decision hands over meet in \{name(hits)}, and nothing says which of them is first",
@@ -874,7 +874,7 @@ async fn Work::in_order(
       if self.run.engine.env.in_test && !self.once_more() {
         self.note_old_rows(calls[i], may)
       }
-      let hits = self.rows_clash(may)
+      let hits = @order.rows_clash(self, may)
       if hits is [_, ..] {
         raise @run.Stop::Broken(
           "NEEDS-ORDER \{calls[i].step.name} ; itself meet in \{name(hits)}, and nothing says which of them is first",
@@ -889,7 +889,13 @@ async fn Work::in_order(
   let beside : Array[Array[Int32]] = Array::makei(n, _ => [])
   for pair in unsaid {
     let (i, j) = pair
-    let (hits, together) = self.between(calls[i], calls[j], mays[i], mays[j])
+    let (hits, together) = @order.between(
+      self,
+      rules[i],
+      rules[j],
+      mays[i],
+      mays[j],
+    )
     if hits is [_, ..] {
       raise @run.Stop::Broken(
         "NEEDS-ORDER \{calls[i].step.name} ; \{calls[j].step.name} meet in \{name(hits)}, and nothing says which of them is first",
@@ -1045,19 +1051,19 @@ fn Turns::as_foreseen(
     for at, _ in part.turn.seen {
       if !was.steady(at) &&
         !part.turn.from_only.contains(at) &&
-        !names(at, made).iter().any(x => may.asked(x)) {
+        !names(at, made).iter().any(x => may.asked(was, x)) {
         raise not_foreseen("asks for", at)
       }
     }
     for at, _ in part.turn.wrote {
       if !part.turn.still.contains(at) &&
-        !names(at, made).iter().any(x => may.done(x) is [_, ..]) {
+        !names(at, made).iter().any(x => may.done(was, x) is [_, ..]) {
         raise not_foreseen("writes", at)
       }
     }
   }
   for at, _ in one.aside {
-    if !was.steady(at) && !names(at, there).iter().any(x => may.asked(x)) {
+    if !was.steady(at) && !names(at, there).iter().any(x => may.asked(was, x)) {
       raise not_foreseen("asks for", at)
     }
   }
@@ -1093,8 +1099,17 @@ fn Turns::names_of_new(
     for sequence in limits.sequences {
       let (column, group) = sequence
       into
-      .get_or_init(Next(entity, column, group_of(group, one.birth)), () => [])
-      .push(Next(entity, column, group_of(group, names_of(came.cells))))
+      .get_or_init(
+        Next(entity, column, @order.group_of(self.was, group, one.birth)),
+        () => [],
+      )
+      .push(
+        Next(
+          entity,
+          column,
+          @order.group_of(self.was, group, names_of(came.cells)),
+        ),
+      )
     }
   }
 }
@@ -1147,7 +1162,7 @@ fn Work::note_old(self : Work, a : Call, x : May, b : Call, y : May) -> Unit {
   for one in [(a, x, b, y), (b, y, a, x)] {
     let (reader, r, writer, w) = one
     for at, _ in r.asks {
-      if w.done(at).iter().any(d => d.act.changes()) {
+      if w.done(self, at).iter().any(d => d.act.changes()) {
         self.note_read(reader, at, writer)
       }
     }
@@ -1172,7 +1187,11 @@ fn Work::note_old_rows(self : Work, call : Call, may : May) -> Unit {
   for i, one in may.each {
     for at, _ in one.asks {
       let who = if at.any() { by.keys().collect() } else { [at, ..vague] }
-      if who.iter().any(x => x.like(at) && by.get(x) is Some(j) && j != i) {
+      if who
+        .iter()
+        .any(x => {
+          @order.may_be_one(self, x, at) && by.get(x) is Some(j) && j != i
+        }) {
         self.note_read(call, at, call)
       }
     }
@@ -1190,7 +1209,7 @@ fn Work::note_turns(
   for i, may in mays {
     for at, _ in may.turns {
       for j, other in mays {
-        if i != j && other.done(at).iter().any(d => d.act.changes()) {
+        if i != j && other.done(self, at).iter().any(d => d.act.changes()) {
           self.run.engine.note(
             "goes in turn by what was: \{calls[i].step.name} reads \{at.what()}, which \{calls[j].step.name} changes",
           )

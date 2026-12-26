@@ -17,6 +17,16 @@ pub(all) struct KeyPlan {
 }
 
 ///|
+/// Whether a row with these cells is in one of the states in which the key holds.
+pub fn KeyPlan::holds_in(self : KeyPlan, cells : Cells) -> Bool {
+  match self.while_ {
+    None => true
+    Some((column, states)) =>
+      cells.get(column) is Some(Text(s)) && states.contains(s)
+  }
+}
+
+///|
 /// Has to hold of every row that enters the state, when the dispatch is over.
 #derive(Eq, Debug)
 pub(all) struct GatePlan {
