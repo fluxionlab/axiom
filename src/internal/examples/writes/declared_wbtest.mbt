@@ -485,14 +485,19 @@ async fn asking(
   let come = @m.wait("come", on=my_slots, until~)
   let trial = @trial.Trial::open(
     [
-      @m.module_("m", [
-        user.part(),
-        slot.part(),
-        look.part(),
-        my_slots.part(),
-        come.part(),
-        most_games.part(),
-      ]),
+      @m.module_(
+        "m",
+        [
+          user.part(),
+          slot.part(),
+          booking.part(),
+          look.part(),
+          my_slots.part(),
+          come.part(),
+          most_games.part(),
+        ],
+        wires=counts_taken,
+      ),
     ],
     store~,
     starts_at=start,

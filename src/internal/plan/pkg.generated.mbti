@@ -9,6 +9,8 @@ import {
 // Values
 pub const RECORD : String = "record"
 
+pub fn all_written(Array[ModulePlan]) -> AllWritten
+
 pub fn by_letters(String, String) -> Int32
 
 pub fn version_of(String) -> (String, Int32)?
@@ -22,6 +24,13 @@ pub(all) suberror Astray {
 }
 
 // Types and methods
+#derive(@debug.Debug)
+pub(all) struct AllWritten {
+  expressions : Array[WrittenPlan]
+  callers : Array[WhoPlan]
+  // private fields
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum AlsoPlan {
   Never(Ast)
@@ -792,6 +801,7 @@ pub(all) enum Reach {
 #derive(@debug.Debug)
 pub(all) struct ReadPlan {
   from : String
+  given : Bool
   before : Array[Hop]
   path : Path?
 }
@@ -867,6 +877,13 @@ pub(all) struct RowKey {
   id : String
 }
 pub fn RowKey::before(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RowOf {
+  Entity(String)
+  Given(String)
+  Nothing
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SeePlan {
@@ -1046,6 +1063,7 @@ pub(all) enum TypePlan {
   NotPersonal(TypePlan, String)
 }
 pub fn TypePlan::any_personal(Self) -> Bool
+pub fn TypePlan::apart(Self) -> Self
 pub fn TypePlan::bare(Self) -> Self
 pub fn TypePlan::hides(Self) -> Bool
 pub fn TypePlan::holds_personal(Self) -> Bool
@@ -1127,9 +1145,11 @@ pub(all) struct WhoPlan {
   only : Array[OnlyPlan]
   waiver : WaiverPlan?
 }
+pub fn WhoPlan::asked(Self) -> Array[TermPlan]
 pub fn WhoPlan::asks_own(Self, String) -> Bool
 pub fn WhoPlan::codes(Self) -> Array[String]
 pub fn WhoPlan::counted_by(Self) -> Array[TermPlan]
+pub fn WhoPlan::counted_by_layer(Self) -> Array[(Self, Array[TermPlan])]
 pub fn WhoPlan::counts(Self, Array[(String, String)]) -> Bool?
 pub fn WhoPlan::layers(Self) -> Array[Self]
 pub fn WhoPlan::needed(Self) -> Array[Self]
@@ -1202,6 +1222,17 @@ pub(all) struct WirePlan {
   steps : Array[StepPlan]
   after : Array[SourcePlan]
 }
+
+#derive(@debug.Debug)
+pub(all) struct WrittenPlan {
+  at : String
+  ast : Ast
+  host : RowOf
+  event : RowOf
+  line : RowOf
+  me : WhoPlan?
+}
+pub fn WrittenPlan::look(Self, (Asking) -> Unit) -> Unit
 
 // Type aliases
 pub type Cells = Map[String, Value]

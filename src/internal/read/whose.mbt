@@ -435,11 +435,11 @@ fn Print::hangs_on(
     IsLive(who, id) => {
       let (host, inner, conds) = self.somebody(s, who, id)
       let deeper = []
-      for w in who.layers() {
-        for t in w.terms() {
+      for layer in who.counted_by_layer() {
+        for t in layer.1 {
           each_part(t.cond, x => {
             if x is (IsLive(_, _) | Beside(_)) {
-              deeper.push(w.name)
+              deeper.push(layer.0.name)
             }
           })
         }

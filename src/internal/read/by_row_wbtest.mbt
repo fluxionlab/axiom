@@ -471,11 +471,25 @@ fn Eye::apply(
 }
 
 ///|
-/// Whether somebody else counts, on this layer and every one below. Nothing is let through.
-fn Eye::counts(self : Eye, who : @plan.WhoPlan, me : Spot) -> Bool raise Told {
+/// Whether somebody else counts, on this layer and every one below. What a layer below is declared to let
+/// through is no matter; what is let through where it is asked, on the first, says nothing of him.
+fn Eye::counts(
+  self : Eye,
+  who : @plan.WhoPlan,
+  me : Spot,
+  below~ : Bool = false,
+) -> Bool raise Told {
   guard self.world.row(me) is Some(_) else { return false }
-  for t in who.terms() {
-    if !{ ..self, me, }.holds(t.cond) {
+  for t in who.live {
+    let waived = below &&
+      who.waiver is Some(w) &&
+      w.codes.contains(t.or_refuse.code)
+    if !waived && !{ ..self, me, }.holds(t.cond) {
+      return false
+    }
+  }
+  for o in who.only {
+    if !{ ..self, me, }.holds(o.term.cond) {
       return false
     }
   }
@@ -485,7 +499,11 @@ fn Eye::counts(self : Eye, who : @plan.WhoPlan, me : Spot) -> Bool raise Told {
       guard self.world.cell(me, l.through.column) is Text(id) else {
         return false
       }
-      self.counts(l.as_, { entity: l.as_.of.unwrap().name, id: Some(id), })
+      self.counts(
+        l.as_,
+        { entity: l.as_.of.unwrap().name, id: Some(id), },
+        below=true,
+      )
     }
   }
 }

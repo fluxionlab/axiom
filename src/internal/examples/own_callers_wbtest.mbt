@@ -40,6 +40,99 @@ fn sitting(
 }
 
 ///|
+let appealing : @m.Who[User] = person.even_if_not_live(
+  [suspended],
+  why="he may appeal",
+)
+
+///|
+fn asked_of_person(at : String) -> String {
+  "C35 \{at}: is_live is asked of person with even_if_not_live, which is for where he comes himself and changes nothing here: ask it of person without that. If one who no longer counts will do here as well, write that in the condition"
+}
+
+///|
+priv struct Mates {
+  id : @m.Field[Mates, @m.Id[Membership], @m.Shown]
+}
+
+///|
+priv struct Leave {
+  as_ : @m.Field[Leave, @m.Id[Membership], @m.Told]
+}
+
+///|
+priv struct Chit {
+  due : @m.Field[Chit, @m.Time?, @m.Mutable]
+}
+
+///|
+/// A `Chit` is made by a rule when `who` has called, and by another once an earlier one is due. `stamp`: how
+/// it says who that was.
+fn[U] chits(
+  who : @m.Who[U],
+  stamp : (@m.Columns[Chit]) -> Unit,
+) -> Array[@m.Module] {
+  let chit : @m.Entity[Chit] = @m.entity(@m.name("Chit"), c => {
+    stamp(c)
+    { due: c.mutable("due", @m.opt(@m.time)), }
+  })
+  let call : @m.Interaction[Makes, Unit, U] = @m.interaction(
+    "Call",
+    who~,
+    asks => { rows: asks.appends(count_row), },
+    outcome=@m.done(),
+    decide=(_, _, _) => [],
+    does=(_, _) => [],
+  )
+  let again = @m.timer(
+    "Again",
+    of=chit,
+    at=c => c.due,
+    while_=_ => @m.lit(true),
+    does=[
+      @m.at(chit, _ => @m.own_row(), (_, _) => {
+        @m.always(@m.apply(@m.born(chit, _ => [chit.f.due.to(None)])))
+      }),
+    ],
+  )
+  [
+    @m.module_(
+      "own",
+      [count_row.part(), chit.part(), call.part(), again.part()],
+      wires=w => {
+        w.on(count_row.born(), [
+          @m.at(count_row, _ => @m.own_row(), (_, _) => {
+            @m.always(@m.apply(@m.born(chit, _ => [chit.f.due.to(None)])))
+          }),
+        ])
+      },
+    ),
+  ]
+}
+
+///|
+test "a row that a rule makes is stamped only where one of that kind calls" {
+  let of = (modules : Array[@m.Module]) => {
+    @app.check_all([bookings, desk, ..modules])
+    .filter(f => f.check == "C15")
+    .map(f => f.what)
+  }
+  let nobody = "stamps the caller as User, and Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls"
+  let always = (c : @m.Columns[Chit]) => ignore(c.caller("by_id", user.name))
+  // By a person, and by somebody who acts for one.
+  @debug.assert_eq(of(chits(person, always)), [nobody])
+  @debug.assert_eq(of(chits(teammate, always)), [nobody])
+  @debug.assert_eq(of(chits(staff, always)), [
+    "stamps the caller as User, and own: Count born#1 makes such a row: Call, which leads to it, is not only for User. Use may_caller, or make it only where a User calls",
+    nobody,
+  ])
+  @debug.assert_eq(
+    of(chits(@m.anyone, c => ignore(c.may_caller("by_id", user.name)))),
+    [],
+  )
+}
+
+///|
 /// A claim of this type, asked of a person.
 fn[T] claiming(ty : @m.Type[T]) -> Array[@m.Module] {
   let claim = @m.claim("shown", ty)
@@ -552,6 +645,83 @@ let own_callers : Array[Example] = [
     listed: [],
   },
   {
+    id: "waived_in_a_rule",
+    about: "a rule asks whether somebody counts, and lets through who does not",
+    modules: [
+      @m.module_("own", [], wires=w => {
+        w.on(membership.born(), [
+          @m.at(membership, _ => @m.own_row(), (h, _) => {
+            @m.when(
+              appealing.is_live(h[membership.f.user]),
+              @m.skip(why="he counts"),
+            ).otherwise(@m.skip(why="he does not"))
+          }),
+        ])
+      }),
+    ],
+    refused: [asked_of_person("own: Membership born#1")],
+    listed: [],
+  },
+  {
+    id: "waived_in_a_query",
+    about: "a query asks whether somebody counts, and lets through who does not",
+    modules: {
+      let his = @m.grant(
+        "his",
+        of=membership,
+        to=person,
+        allows=(m, me) => m[membership.f.user].equals(me.id()),
+        shows=m => [m.user.see(), m.user.then(user.f.standing).see()],
+      )
+      let mates : @m.Query[Mates] = @m.query(
+        "Mates",
+        of=membership,
+        under=[his],
+        at_most=1,
+        q => { id: q.id(), },
+        where_=(m, _, _) => appealing.is_live(m[membership.f.user]),
+      )
+      [@m.module_("own", [mates.part()])]
+    },
+    refused: [asked_of_person("Mates")],
+    listed: [],
+  },
+  {
+    id: "waived_in_a_payload",
+    about: "whose a row is goes by whether somebody counts, and lets through who does not",
+    modules: {
+      let leave : @m.Interaction[Leave, Unit, User] = @m.interaction(
+        "Leave",
+        who=person,
+        i => {
+          as_: i.arg_id(
+            "member",
+            membership.name,
+            @m.mine((m, me) => {
+              m[membership.f.user].equals(me.id()) &
+              appealing.is_live(m[membership.f.user])
+            }),
+          ),
+        },
+        outcome=@m.done(),
+        does=(_, _) => [],
+      )
+      [@m.module_("own", [leave.part()])]
+    },
+    refused: [asked_of_person("Leave.member")],
+    listed: [],
+  },
+  {
+    id: "stamped_by_a_rule",
+    about: "a rule makes a row that is stamped, and whoever has set it off may be nobody of that kind",
+    modules: chits(@m.anyone, c => ignore(c.caller("by_id", user.name))),
+    refused: [
+      "C15 Chit.by_id: stamps the caller as User, and own: Count born#1 makes such a row: Call, which leads to it, is not only for User. Use may_caller, or make it only where a User calls",
+      "C15 Chit.by_id: stamps the caller as User, and Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls",
+    ],
+    listed: [],
+  },
+  {
     id: "appends_unlisted",
     about: "makes rows of an entity in no module",
     modules: [row_made(count_row)],
@@ -599,12 +769,12 @@ let own_callers : Array[Example] = [
 
 ///|
 priv struct Count {
-  n : @m.Field[Count, Int64, @m.Derived]
+  n : @m.Field[Count, Int64, @m.Kept]
 }
 
 ///|
 let count_row : @m.Entity[Count] = @m.entity(@m.name("Count"), c => {
-  n: c.derived("n", @m.int),
+  n: c.kept("n", @m.int, starts=0L),
 })
 
 ///|

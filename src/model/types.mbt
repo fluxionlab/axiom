@@ -569,10 +569,7 @@ fn[T] personal_as(t : Type[T], on_record : Bool) -> Type[Personal[T]] {
 /// in it, `Some(Erased)` where there was one and it is erased. It is stored as what it is made from.
 fn[T] apart(t : Type[Personal[T?]]) -> Type[Personal[T]?] {
   {
-    plan: match t.plan {
-      Personal(Opt(inner), on_record) => Opt(Personal(inner, on_record))
-      other => Opt(other)
-    },
+    plan: t.plan.apart(),
     enc: v => {
       (t.enc)(
         match v {

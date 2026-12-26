@@ -274,6 +274,16 @@ let old_mate : @m.Who[Mate] = @m.acting(
 )
 
 ///|
+/// Below, only some.
+let vip_mate : @m.Who[Mate] = @m.acting(
+  "vip_mate",
+  of=mate,
+  through=mate.f.user,
+  as_=vips,
+  live=me => [(me[mate.f.life].among([On]), left_team)],
+)
+
+///|
 let vips : @m.Who[User] = one_user.only(
   "vips",
   me => me[user.f.vip],
@@ -365,6 +375,7 @@ fn columns() -> Map[String, @m.See[Ware]] {
     "mate_life": f.mate.maybe_then(mate.f.life).see(),
     "mate_team": f.mate.maybe_then(mate.f.team).maybe_then(team.f.life).see(),
     "mate_user": f.mate.maybe_then(mate.f.user).maybe_then(user.f.life).see(),
+    "mate_vip": f.mate.maybe_then(mate.f.user).maybe_then(user.f.vip).see(),
   }
 }
 
@@ -403,8 +414,8 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     @m.anyone,
     [
       "area", "bio4", "bio3", "bio1", "title", "flag", "place", "live1", "mate",
-      "mate_life", "mate_team", "mate_user", "host", "phone3", "fee", "agent", "last",
-      "call",
+      "mate_life", "mate_team", "mate_user", "mate_vip", "host", "phone3", "fee",
+      "agent", "last", "call",
     ],
     (r, _) => {
       r[f.place.then(site.f.open)] &
@@ -420,7 +431,7 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     [
       "bio4", "phone3", "bio3", "bio1", "memo", "note", "life", "code", "contact",
       "phone1", "phone2", "place", "live1", "mate", "mate_life", "mate_team", "mate_user",
-      "host", "fee", "tax", "agent",
+      "mate_vip", "host", "fee", "tax", "agent",
     ],
     (r, me) => r[f.host].equals(me.id()),
   )
@@ -429,7 +440,7 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     one_user,
     [
       "phone3", "bio3", "bio1", "memo", "payout", "code", "contact", "name1", "name2",
-      "live1", "mate", "mate_life", "mate_team", "mate_user", "tax",
+      "live1", "mate", "mate_life", "mate_team", "mate_user", "mate_vip", "tax",
     ],
     (r, me) => r[f.host2].equals(me.id()),
   )
@@ -438,8 +449,8 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     one_user,
     [
       "area", "bio4", "phone3", "bio3", "bio1", "memo", "payout", "contact", "code",
-      "title", "place", "live1", "mate", "mate_life", "mate_team", "mate_user", "host",
-      "fee", "tax", "last", "call",
+      "title", "place", "live1", "mate", "mate_life", "mate_team", "mate_user", "mate_vip",
+      "host", "fee", "tax", "last", "call",
     ],
     (r, me) => r[f.place.then(site.f.owner)].equals(me.id()),
   )
@@ -448,7 +459,8 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     vips,
     [
       "bio4", "phone3", "bio3", "bio1", "payout", "note", "place", "live1", "mate",
-      "mate_life", "mate_team", "mate_user", "host", "fee", "agent", "last", "call",
+      "mate_life", "mate_team", "mate_user", "mate_vip", "host", "fee", "agent",
+      "last", "call",
     ],
     (_, _) => @m.lit(true),
   )
@@ -479,7 +491,7 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     .only("leads", me => me[mate.f.lead], or_refuse=no("lead_only")),
     [
       "bio4", "memo", "note", "code", "life", "place", "live1", "mate", "mate_life",
-      "mate_team", "mate_user", "fee", "tax",
+      "mate_team", "mate_user", "mate_vip", "fee", "tax",
     ],
     (r, me) => {
       r[f.place.then(site.f.team)].known(
@@ -507,7 +519,10 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
   out.add(
     "unblocked",
     one_user,
-    ["flag", "live1", "mate", "mate_life", "mate_team", "mate_user", "host"],
+    [
+      "flag", "live1", "mate", "mate_life", "mate_team", "mate_user", "mate_vip",
+      "host",
+    ],
     (r, me) => {
       r
       .has(block, b => {
@@ -555,7 +570,7 @@ let grants : Array[(@m.Grant[Ware], Array[String])] = {
     @m.system,
     [
       "memo", "payout", "contact", "place", "live1", "mate", "mate_life", "mate_team",
-      "mate_user", "host", "fee", "tax",
+      "mate_user", "mate_vip", "host", "fee", "tax",
     ],
     (r, _) => r[f.at].at_most(r.now()),
   )
@@ -807,8 +822,13 @@ fn atom(z : Rnd, r : L, g : A, q : Made, may : May) -> B {
         }
       }
       56 | 57 =>
-        if ok("mate_life") && ok("mate_team") && ok("mate_user") && use_("mate") {
-          return r[f.mate].known(m => teammate.is_live(m), if_none=none)
+        if ok("mate_life") &&
+          ok("mate_team") &&
+          ok("mate_user") &&
+          ok("mate_vip") &&
+          use_("mate") {
+          let who = z.pick([teammate, old_mate, vip_mate])
+          return r[f.mate].known(m => who.is_live(m), if_none=none)
         }
       58 =>
         if ok("mate_life") && ok("mate_team") && ok("mate") && use_("mate_user") {

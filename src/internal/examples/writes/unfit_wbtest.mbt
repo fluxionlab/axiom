@@ -251,6 +251,29 @@ fn wired(held : Bool) -> Array[@m.Module] {
 }
 
 ///|
+/// A rule on every new chest asks whether the one whose it is counts.
+fn whether_he_counts(who : @m.Who[User]) -> Array[@m.Module] {
+  [
+    @m.module_("m", [user.part(), chest.part()], wires=w => {
+      w.on(chest.born(), [
+        @m.at(chest, _ => @m.own_row(), (h, _) => {
+          @m.when(who.is_live(h[chest.f.mine]), @m.skip(why="he counts")).otherwise(
+            @m.skip(why="he does not"),
+          )
+        }),
+      ])
+    }),
+  ]
+}
+
+///|
+fn by_his_credentials(who : String, claim : String) -> Array[String] {
+  [
+    "C40 \{who}: live= asks claim \{claim}, which cannot be asked for somebody else: is_live cannot be used",
+  ]
+}
+
+///|
 /// What is wrong, by what is told of it and the modules it is in.
 fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
   let one = (part : @m.Part) => {
@@ -387,6 +410,31 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
       "a claim only a query asks for",
       one(looking(_ => (), to=saying(line.ty)).part()),
       no_answer("claim line"),
+    ),
+    (
+      "a claim of whoever sees what came to nothing",
+      [
+        @m.module_("m", [
+          user.part(),
+          chest.part(),
+          crate.part(),
+          label.part(),
+          send(c => nothing(c.col("n", @m.int))),
+          @m.unfinished_goes_to(saying(line.ty)).part(),
+        ]),
+      ],
+      no_answer("claim line"),
+    ),
+    (
+      "a claim only a rule asks for",
+      whether_he_counts(saying(line.ty)),
+      [..no_answer("claim line"), ..by_his_credentials("sayer", "line")],
+    ),
+    // ---- whether somebody counts who goes by what his credentials say
+    (
+      "a rule asks whether he counts",
+      whether_he_counts(saying(@m.bool)),
+      by_his_credentials("sayer", "line"),
     ),
     // ---- the other mistakes of a payload, in the interaction and in a record
     (
