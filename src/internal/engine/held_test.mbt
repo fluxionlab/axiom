@@ -362,3 +362,25 @@ async test "whoever had to wait takes the time after he has waited" {
     assert_eq(other - one, 5000L)
   })
 }
+
+///|
+/// What keeps the plan right: a dispatch in a test ends where it goes by something that it does not hold,
+/// or holds so loosely that another could still change it.
+async test "what is held only so that it stays there is not held for what stands in it" {
+  let loose : @plan.Program = {
+    ..payments,
+    roots: payments.roots.map(root => {
+      ..root,
+      rows: root.rows.map(l => { ..l, strength: KeyShare, }),
+    }),
+  }
+  plainly(() => {
+    @trial.on_both("loosely", loose, payments_codes, async fn(bench) {
+      bench.seed(people)
+      assert_eq(
+        end_of(bench.engine, paying("ann", "o1", 60L, "k1")),
+        "broken: Order o1.paid_out is asked for and the row is not held",
+      )
+    })
+  })
+}
