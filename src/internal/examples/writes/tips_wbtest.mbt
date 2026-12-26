@@ -41,6 +41,7 @@ struct Tip {
   number : @m.Field[Tip, Int64, @m.Told]
   all : @m.Field[Tip, Array[@m.Args[Clue]], @m.Told]
   last : @m.Field[Tip, @m.Args[Clue]?, @m.Told]
+  loose : @m.Field[Tip, Array[@m.Personal[String?]], @m.Told]
   early : @m.Field[Tip, Bool, @m.Told]
 }
 
@@ -58,6 +59,7 @@ let tip : @m.Interaction[Tip, Unit, @m.System] = @m.interaction(
       number,
       all: i.held_by_one(i.arg("all", @m.list(clue.ty)), tipster, by~),
       last: i.held_by_one(i.arg("last", @m.opt(clue.ty)), tipster, by~),
+      loose: i.held_by_one(i.arg("loose", @m.list(words)), tipster, by~),
       early: i.arg("early", @m.bool),
     }
   },
@@ -146,6 +148,7 @@ async test "whoever is only reported of is erased as well, and what was in lists
             tip.f.number.to(1L),
             tip.f.all.to([said("SECRET one"), said("SECRET two")]),
             tip.f.last.to(Some(said("SECRET three"))),
+            tip.f.loose.to([his(Some("SECRET four")), his(None)]),
             tip.f.early.to(early),
           ]),
         )
