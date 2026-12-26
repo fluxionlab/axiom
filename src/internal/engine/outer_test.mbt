@@ -535,6 +535,51 @@ async test "a deadlock or a lost connection at any statement: done once all the 
 }
 
 ///|
+async test "what is received is done no earlier than it was received, though the clock here is behind" {
+  let start = 1_750_000_000_000L
+  let told : Array[Int64] = []
+  on_each(
+    "outer_behind",
+    payments,
+    payments_codes,
+    post_commit=[("tells", async fn(one) { told.push(one.at) })],
+    clock=() => start,
+    async fn(engine, _) {
+      told.clear()
+      let asked = @engine.dispatch(engine, paying("ann", "o1", 1L, "asked"))
+      guard asked.result is Some((host, _)) else { fail("nothing was asked") }
+      // Whoever took it has a clock that is a minute ahead.
+      @driver.with_transaction(engine.env.cap, engine.env.driver, async fn(tx) {
+        ignore(
+          @land.keep(tx, engine.tables, {
+            id: "r",
+            cause: Completed("SendPayout"),
+            host: Some(host),
+            their_key: None,
+            at: start + 60_000L,
+            by: [],
+            cells: Map([("reference", Text("one"))]),
+          }),
+        )
+      })
+      ignore(
+        @engine.dispatch(
+          engine,
+          Answered(
+            received=Some("r"),
+            process="SendPayout",
+            host~,
+            against=None,
+            Completed(Map([("reference", Text("one"))])),
+          ),
+        ),
+      )
+      assert_eq(told, [start, start + 60_000L])
+    },
+  )
+}
+
+///|
 async test "a deadlock at any statement of an answer that came too late: it is ended all the same, and what the database says is told" {
   on_each("outer_late", payments, payments_codes, async fn(engine, faulty) {
     let asked = @engine.dispatch(engine, paying("ann", "o1", 1L, "asked"))
