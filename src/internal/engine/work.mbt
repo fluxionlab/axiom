@@ -31,7 +31,7 @@ priv struct Work {
   queue : Array[Happened]
   entered : Array[Entered]
   /// The rows it has put there, and those that were there already where it would have.
-  made : Map[@plan.RowKey, Made]
+  made : Shared[@plan.RowKey, Made]
   come_upon : Array[@plan.RowKey]
   origins : Map[@plan.RowKey, @land.Origins]
   /// The sets gone through: the rule, and the row they belong to.
@@ -52,7 +52,10 @@ priv struct Work {
   /// Done in layers: what this one call has done, to be put together with what the others have.
   ops : Array[Op]?
   /// The states this dispatch has brought a row into.
-  reached : Map[(@plan.RowKey, String, String), Array[Array[@plan.EffectPlan]]]
+  reached : Shared[
+    (@plan.RowKey, String, String),
+    Array[Array[@plan.EffectPlan]],
+  ]
   /// It would bring the row where this dispatch has brought it already.
   mut met : Bool
   mut host : @plan.RowKey?

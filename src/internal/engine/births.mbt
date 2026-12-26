@@ -13,7 +13,7 @@ priv struct Numbers {
   /// The rows each was given to.
   given : Map[Int64, Array[@plan.RowKey]]
   /// So many from the start on have a row among these, which only become more.
-  mut gone : (Map[@plan.RowKey, Made], Int32)?
+  mut gone : (Shared[@plan.RowKey, Made], Int32)?
   /// The group belongs to a row this dispatch has made: nobody else counts in it, and no count is there yet.
   new : Bool
 }

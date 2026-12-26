@@ -48,7 +48,7 @@ fn Work::fork(self : Work, now : Touched) -> Work {
     store: { ..self.store, now, },
     queue: [],
     entered: [],
-    reached: self.reached.map((_, ways) => ways.copy()),
+    reached: self.reached.copy(),
     made: self.made.copy(),
     come_upon: [],
     origins: Map([]),
@@ -406,9 +406,9 @@ async fn Work::take_over(
   for entered in one.work.entered {
     self.entered.push(entered)
     if entered.arm is [_, ..] {
-      self.reached
-      .get_or_init((entered.row, entered.column, entered.state), () => [])
-      .push(entered.arm)
+      let at = (entered.row, entered.column, entered.state)
+      // Others may have the same array.
+      self.reached[at] = [..self.reached.get(at).unwrap_or([]), entered.arm]
     }
   }
   self.queue.append(one.work.queue)

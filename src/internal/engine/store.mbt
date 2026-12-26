@@ -41,6 +41,8 @@ priv struct Store {
   /// None where the row is not there.
   base : Map[@plan.RowKey, @plan.Stored?]
   sets : Map[Children, Array[String]]
+  /// The same, to ask whether one is among them.
+  members : Map[Children, (Array[String], Map[String, Unit])]
   keyed : Map[String, Array[String]]
   /// Those that stand first in the line a column is taken from, by the place of the column and the
   /// host: how many were asked for, and which there are.
@@ -70,6 +72,7 @@ fn Store::new(tables : @land.Tables, program : @plan.Program) -> Store {
     program,
     base: Map([]),
     sets: Map([]),
+    members: Map([]),
     keyed: Map([]),
     firsts: Map([]),
     asked_keys: Map([]),
@@ -91,6 +94,7 @@ fn Store::anew(self : Store) -> Store {
 fn Store::forget(self : Store) -> Unit {
   self.base.clear()
   self.sets.clear()
+  self.members.clear()
   self.keyed.clear()
   self.firsts.clear()
   self.asked_keys.clear()
@@ -178,15 +182,32 @@ fn Store::children(
       None => true
     }
   })
-  for key, row in self.now {
-    if key.entity == set.entity &&
-      row is Some(row) &&
-      points(row) &&
-      !ids.contains(key.id) {
+  for one in self.now.with_these(set.entity, [(set.column, Text(set.of))]) {
+    let (key, row) = one
+    if points(row) && !self.among(set, ids, key.id) {
       out.push(key.id)
     }
   }
   out
+}
+
+///|
+/// Whether it is one of those of the set that the database has.
+fn Store::among(
+  self : Store,
+  set : Children,
+  ids : Array[String],
+  id : String,
+) -> Bool {
+  if self.members.get(set) is Some((of, members)) && physical_equal(of, ids) {
+    return members.contains(id)
+  }
+  let members : Map[String, Unit] = Map([])
+  for one in ids {
+    members[one] = ()
+  }
+  self.members[set] = (ids, members)
+  members.contains(id)
 }
 
 ///|
@@ -271,12 +292,16 @@ fn Store::with_key(
       None => true
     }
   })
-  for one, row in self.now {
-    if one.entity == entity &&
-      row is Some(row) &&
-      has(row) &&
-      !ids.contains(one.id) {
-      out.push(one.id)
+  // The two of a pair may stand either way.
+  let by = if plan.pair {
+    []
+  } else {
+    plan.columns.map(c => (c, cells.get(c).unwrap_or(Null)))
+  }
+  for one in self.now.with_these(entity, by) {
+    let (key, row) = one
+    if has(row) && !ids.contains(key.id) {
+      out.push(key.id)
     }
   }
   out

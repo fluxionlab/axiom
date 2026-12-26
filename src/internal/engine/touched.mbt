@@ -3,10 +3,16 @@
 ///|
 /// Every row the dispatch has changed, put there or taken away, in the order it came to them.
 priv struct Touched {
-  rows : Map[@plan.RowKey, @plan.Stored?]
+  rows : Shared[@plan.RowKey, @plan.Stored?]
   /// Of each line, by the place of the column and the host, those of these rows that stand in it. None where
   /// that is not kept: then all of the line has to be looked at.
   mut lines : @hashmap.HashMap[(Int32, String), @sorted_set.SortedSet[Stood]]?
+  /// By the entity, a column that is a reference or stands in a key, and what is in it: the places of the rows
+  /// that have that now. Under nothing are those of which it cannot be said here. None where it is not kept.
+  mut having : @hashmap.HashMap[
+    (String, String, String?),
+    @sorted_set.SortedSet[Int32],
+  ]?
   /// Up to where all that the database has of a line is among these rows. It never becomes less.
   mut passed : @hashmap.HashMap[(Int32, String), (Array[String], Int32)]
 }
@@ -33,8 +39,9 @@ impl Compare for Stood with fn compare(self, other) {
 ///|
 fn Touched::new() -> Touched {
   {
-    rows: Map([]),
+    rows: Shared::new(),
     lines: Some(@hashmap.HashMap::empty()),
+    having: Some(@hashmap.HashMap::empty()),
     passed: @hashmap.HashMap::empty(),
   }
 }
@@ -42,7 +49,12 @@ fn Touched::new() -> Touched {
 ///|
 /// What is changed in the one does not change the other.
 fn Touched::copy(self : Touched) -> Touched {
-  { rows: self.rows.copy(), lines: self.lines, passed: self.passed, }
+  {
+    rows: self.rows.copy(),
+    lines: self.lines,
+    having: self.having,
+    passed: self.passed,
+  }
 }
 
 ///|
@@ -76,7 +88,7 @@ fn Touched::iter2(self : Touched) -> Iter2[@plan.RowKey, @plan.Stored?] {
 }
 
 ///|
-/// Where it stands is not said, so from here on no line is kept.
+/// What is in it is not looked at, so from here on it has to be found by going through all.
 fn Touched::puts(
   self : Touched,
   row : @plan.RowKey,
@@ -84,6 +96,53 @@ fn Touched::puts(
 ) -> Unit {
   self.rows[row] = is_now
   self.lines = None
+  self.having = None
+}
+
+///|
+/// The rows of the entity that may have all of this now, in the order in which they were changed first. There
+/// may be some among them that have not, so whoever asks looks at each.
+fn Touched::with_these(
+  self : Touched,
+  entity : String,
+  columns : Array[(String, @plan.Value)],
+) -> Array[(@plan.RowKey, @plan.Stored)] {
+  let all = (places : Iter[(@plan.RowKey, @plan.Stored?)]) => {
+    places
+    .filter_map(one => {
+      match one {
+        (key, Some(row)) if key.entity == entity => Some((key, row))
+        _ => None
+      }
+    })
+    .collect()
+  }
+  guard self.having is Some(having) else { return all(self.rows.iter()) }
+  // By the column that leaves the fewest.
+  let mut best : @sorted_set.SortedSet[Int32]? = None
+  for one in columns {
+    let (column, value) = one
+    let under = (word : String?) => {
+      having.get((entity, column, word)).unwrap_or(@sorted_set.empty())
+    }
+    let untold = under(None)
+    let found = match word_of(value) {
+      None => untold
+      word =>
+        if untold.is_empty() {
+          under(word)
+        } else {
+          under(word).union(untold)
+        }
+    }
+    if !(best is Some(best) && best.length() <= found.length()) {
+      best = Some(found)
+    }
+  }
+  match best {
+    Some(best) => all(best.iter().map(nth => self.rows.by_place(nth)))
+    None => all(self.rows.iter())
+  }
 }
 
 ///|
@@ -98,7 +157,30 @@ fn Work::puts(self : Work, key : @plan.RowKey, row : @plan.Stored?) -> Unit {
       _ => None
     }
   }
+  let was = now.get(key).unwrap_or(None)
   now.rows[key] = row
+  if now.having is Some(having) &&
+    self.run.engine.index.found_by.get(key.entity) is Some(columns) &&
+    now.rows.place(key) is Some(nth) {
+    let mut having = having
+    for column in columns {
+      let word = (row : @plan.Stored?) => {
+        row.map(row => (key.entity, column, row.cells.get(column).bind(word_of)))
+      }
+      let (before, after) = (word(was), word(row))
+      guard before != after else { continue }
+      if before is Some(at) && having.get(at) is Some(all) {
+        having = having.insert(at, all.remove(nth))
+      }
+      if after is Some(at) {
+        having = having.insert(
+          at,
+          having.get(at).unwrap_or(@sorted_set.empty()).insert(nth),
+        )
+      }
+    }
+    now.having = Some(having)
+  }
   if row is Some(row) {
     self.turning_as.has(self.program(), key, Some(row.cells))
   }

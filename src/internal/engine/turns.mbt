@@ -902,7 +902,7 @@ fn Turns::as_foreseen(
   self : Turns,
   one : Piece,
   may : May,
-  there : Map[@plan.RowKey, Made],
+  there : Shared[@plan.RowKey, Made],
 ) -> Unit raise @run.Stop {
   let was = self.was
   let name = one.call.step.name
@@ -920,7 +920,7 @@ fn Turns::as_foreseen(
     }
   }
   // Under which names it was foreseen: a row that is made in this layer has one of its own only now.
-  let names = (at : Place, made : Map[@plan.RowKey, Made]) => {
+  let names = (at : Place, made : Shared[@plan.RowKey, Made]) => {
     match at {
       There(row) =>
         match self.new_row(row, made) {
@@ -968,7 +968,7 @@ fn Turns::as_foreseen(
 fn Turns::names_of_new(
   self : Turns,
   row : @plan.RowKey,
-  made : Map[@plan.RowKey, Made],
+  made : Shared[@plan.RowKey, Made],
   may : May,
   into : Map[Place, Array[Place]],
 ) -> Unit {
@@ -1005,7 +1005,7 @@ fn Turns::names_of_new(
 fn Turns::new_row(
   self : Turns,
   row : @plan.RowKey,
-  made : Map[@plan.RowKey, Made],
+  made : Shared[@plan.RowKey, Made],
 ) -> Array[@plan.RowKey]? {
   guard made.get(row) is Some(one) && one.layer == self.was.layer else {
     return None
