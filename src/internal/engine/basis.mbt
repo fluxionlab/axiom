@@ -65,16 +65,38 @@ async fn Work::in_set(
   key : @plan.RowKey,
   cells : @plan.Cells,
 ) -> Bool {
-  guard cells.get(one.set.column) == Some(Text(one.set.of)) else {
+  self.ask(() => self.quietly(() => self.is_of_set(one, key, cells)))
+}
+
+///|
+fn Work::is_of_set(
+  self : Work,
+  one : BasisSet,
+  key : @plan.RowKey,
+  cells : @plan.Cells,
+) -> Bool raise @eval.Short {
+  guard key.entity == one.set.entity &&
+    cells.get(one.set.column) == Some(Text(one.set.of)) else {
     return false
   }
   let line = At::Kept(key, cells)
   let eyes = { ..self.eyes(host=line, event=self.start), line: Some(line), }
-  self.ask(() => {
-    self.quietly(() => {
-      !(one.except is Some((column, other)) &&
-      eyes.read(line, column) == Text(other)) &&
-      @eval.holds(one.where_, eyes)
+  !(one.except is Some((column, other)) &&
+  eyes.read(line, column) == Text(other)) &&
+  @eval.holds(one.where_, eyes)
+}
+
+///|
+/// Reads what it takes to say of all these rows whether they are of a set the decision went by, for all of them
+/// at once: another row may tell of each.
+async fn Work::sets_ahead(
+  self : Work,
+  rows : Array[(@plan.RowKey, @plan.Cells)],
+) -> Unit {
+  guard self.ledger.sets is [_, ..] else { return }
+  self.read_ahead(rows, row => {
+    each_as_far(self.ledger.sets, one => {
+      ignore(self.is_of_set(one, row.0, row.1))
     })
   })
 }

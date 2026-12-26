@@ -171,6 +171,7 @@ async fn Work::layer(
   let touched = touched.copy()
   // From here on it has what was computed there before anything of this layer.
   ledger.totals.clear()
+  self.sets_ahead(self.come_to(order))
   for one in order {
     self.take_over(one, touched)
     self.says_the_same(one, start)
@@ -356,6 +357,35 @@ fn Call::first(self : Call, other : Call) -> Int32? {
     return None
   }
   Some(a.compare(b))
+}
+
+///|
+/// The rows these have made or changed, each as one of them by itself leaves it.
+async fn Work::come_to(
+  self : Work,
+  order : Array[Ran],
+) -> Array[(@plan.RowKey, @plan.Cells)] {
+  let out = []
+  guard self.ledger.sets is [_, ..] else { return out }
+  for one in order {
+    for op in one.ops {
+      match op {
+        In(key, cells, _, _) => out.push((key, cells))
+        Up(key, changed, _, _) => {
+          guard self.ask(() => self.store.get(key)) is Some(row) else {
+            continue
+          }
+          let cells = row.cells.copy()
+          for column, value in changed {
+            cells[column] = value
+          }
+          out.push((key, cells))
+        }
+        Out(_, _) => ()
+      }
+    }
+  }
+  out
 }
 
 ///|

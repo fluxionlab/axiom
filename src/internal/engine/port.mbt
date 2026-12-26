@@ -273,23 +273,23 @@ impl @code.Port for Asking with fn all(self, number, anchor, except~) {
       let at = At::Row({ entity, id, })
       { ..work.eyes(host=at, event=work.start), line: Some(at), }
     }
-    let ids = work.ask(() => {
+    let is_in = (id : String) => {
+      if except is Some((column, other)) &&
+        row(id).read(Row({ entity, id, }), column) == Text(other) {
+        return false
+      }
+      match where_ {
+        Some(where_) => @eval.holds(where_, row(id))
+        None => true
+      }
+    }
+    let all = work.ask(() => {
       work.quietly(() => {
-        work.store
-        .children({ entity, column: within, of: anchor, })
-        .filter(id => {
-          let mut in_it = true
-          if except is Some((column, other)) &&
-            row(id).read(Row({ entity, id, }), column) == Text(other) {
-            in_it = false
-          }
-          if in_it && where_ is Some(where_) {
-            in_it = @eval.holds(where_, row(id))
-          }
-          in_it
-        })
+        work.store.children({ entity, column: within, of: anchor, })
       })
     })
+    work.read_ahead(all, id => ignore(is_in(id)))
+    let ids = work.ask(() => work.quietly(() => all.filter(is_in)))
     for id in ids {
       self.note(number, false, id)
     }
@@ -548,6 +548,7 @@ async fn Work::decide(
     ahead.push((one.1, self.told(self.entity(one.1), one.3)))
   }
   self.births_ahead(ahead)
+  self.sets_ahead(ahead.map(one => ({ entity: one.0, id: "", }, one.1)))
   self.lines_ahead(self.lines_with(ahead))
   let from = self.queue.length()
   // What each has caused, in the order they were handed over.
