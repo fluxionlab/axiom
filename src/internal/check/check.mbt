@@ -25,8 +25,6 @@ pub struct World {
   /// Every condition there is. Whatever is told of conditions goes through this, so that a new place to
   /// write one in is looked at by all of it.
   priv places : Array[Place]
-  /// The entities the record of every dispatch goes into.
-  priv audits : Array[String]
   /// The same all in one, as whoever runs it would have it, only that nothing of it is made sure of yet.
   priv program : @plan.Program
   priv caused : Array[Caused]
@@ -104,7 +102,6 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
     kinds,
     items,
     places,
-    audits: modules.map(m => m.audits).flatten(),
     program,
     caused: caused(program),
   }
@@ -128,7 +125,9 @@ pub struct Rule {
 
 ///|
 /// The checks of what is said of entities, of callers and of what an interaction takes.
-pub let said_rules : Array[Rule] = [..declared, ..calling, ..named, two_records]
+pub let said_rules : Array[Rule] = [
+  ..declared, ..apart_rules, ..calling, ..named,
+]
 
 ///|
 /// The checks of what is done: by rules, processes and timers, and to whom.
@@ -137,26 +136,6 @@ pub let done_rules : Array[Rule] = [..silent, ..first_few]
 ///|
 /// Every check there is.
 pub let rules : Array[Rule] = [..said_rules, ..done_rules]
-
-///|
-/// Each would take the place of the other, and what one of them records would be lost.
-let two_records : Rule = {
-  id: "C29.two_records",
-  code: "C29",
-  run: w => {
-    let seen : Array[String] = []
-    let twice : Array[(String, String)] = []
-    for name in w.audits {
-      if seen.contains(name) {
-        twice.push(
-          (name, "two functions make the record of every dispatch in it"),
-        )
-      }
-      seen.push(name)
-    }
-    twice
-  },
-}
 
 ///|
 /// What is wrong, each thing once however many checks tell of it.

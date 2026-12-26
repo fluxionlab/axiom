@@ -123,7 +123,16 @@ fn limits(
   checks~ : Array[@plan.CheckPlan] = [],
   on_remove~ : Map[String, @plan.OnRemove] = Map([]),
 ) -> @plan.LimitsPlan {
-  { entity, keys, gates, checks, one_of: [], on_remove, sequences: [], }
+  {
+    entity,
+    keys,
+    gates,
+    checks,
+    aparts: [],
+    one_of: [],
+    on_remove,
+    sequences: [],
+  }
 }
 
 ///|
@@ -249,6 +258,7 @@ let pay_out : @plan.AskPlan = {
       missing: None,
       repeats: false,
       only_noted: false,
+      holder: None,
       owners: [],
     },
     item("amount", Int),
@@ -282,6 +292,7 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
     missing: None,
     repeats: false,
     only_noted: false,
+    holder: None,
     owners: [],
   }
 }
@@ -314,6 +325,7 @@ let send_payout : @plan.ProcessPlan = {
   unknown: "Unclear",
   look_up: Never("the example has nobody to ask"),
   receipt: [item("reference", words)],
+  checks: [],
   completed: [
     step("sent", "Payout", At(OwnRow), [
       Moves(

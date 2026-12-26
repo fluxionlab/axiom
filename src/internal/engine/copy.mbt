@@ -19,18 +19,6 @@ fn copied_cells(cells : @plan.Cells) -> @plan.Cells {
 }
 
 ///|
-fn copied_told(told : @code.Told) -> @code.Told {
-  {
-    ..told,
-    changes: told.changes.map(c => {
-      ..c,
-      before: copied_cells(c.before),
-      after: copied_cells(c.after),
-    }),
-  }
-}
-
-///|
 fn copied_given(given : @code.Given) -> @code.Given {
   match given {
     Append(entity~, id~, cells) => Append(entity~, id~, copied_cells(cells))

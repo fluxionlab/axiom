@@ -552,11 +552,13 @@ priv struct Gathered {
   /// The entities that are declared here, and whose pens wrote.
   owns : Array[(String, Mark)]
   signed : Array[(String, String, Mark)]
+  /// The entities of which no record is kept, and why.
+  unrecorded : Array[(String, String?)]
 }
 
 ///|
 fn Gathered::new() -> Gathered {
-  { codes: Map([]), used: [], unfit: [], owns: [], signed: [], }
+  { codes: Map([]), used: [], unfit: [], owns: [], signed: [], unrecorded: [], }
 }
 
 ///|

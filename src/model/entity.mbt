@@ -348,13 +348,14 @@ pub struct Entity[E] {
 
 ///|
 /// `keys`: what no two rows have the same. `gates`: what has to hold when a row comes into a state.
-/// `checks`: what holds among its columns at any time.
+/// `checks`: what holds among its columns at any time. `apart`: which rows never overlap in time.
 pub fn[E] entity(
   name : Name[E],
   columns : (Columns[E]) -> E,
   keys~ : (E) -> Array[Key[E]] = _ => [],
   gates~ : (E) -> Array[Gate[E]] = _ => [],
   checks~ : (E) -> Array[Check[E]] = _ => [],
+  apart~ : (E) -> Array[Apart[E]] = _ => [],
 ) -> Entity[E] {
   let c : Columns[E] = Columns::new(name.raw)
   let f = columns(c)
@@ -368,6 +369,7 @@ pub fn[E] entity(
       keys: keys(f).map(k => k.plan),
       gates: gates(f).map(g => g.plan),
       checks: [..c.checks, ..checks(f).map(c => c.plan)],
+      aparts: apart(f).map(a => a.plan),
       one_of: c.one_of.map(g => (g.0.copy(), g.1)),
       on_remove: c.on_remove.copy(),
       sequences: c.sequences.copy(),
@@ -420,7 +422,6 @@ pub fn module_(
     name,
     wires: [],
     derived: [],
-    audits: [],
     asked: [],
     gathered: Gathered::new(),
   }
@@ -464,7 +465,7 @@ pub fn module_(
       parts: parts.map(p => p.plan),
       wires: w.wires.copy(),
       derived: w.derived.copy(),
-      audits: w.audits.copy(),
+      unrecorded: all.map(g => g.unrecorded).flatten(),
       used: all.map(g => g.used).flatten(),
       unfit: all.map(g => g.unfit).flatten(),
     },

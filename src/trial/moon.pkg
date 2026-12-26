@@ -12,6 +12,7 @@ import {
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/model",
+  "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
 }
 

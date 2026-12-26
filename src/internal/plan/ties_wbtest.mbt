@@ -337,6 +337,7 @@ test "how strongly each row is held" {
       missing: None,
       seen: false,
       only_noted: false,
+      holder: None,
       owners: [],
     }
     let named : NamedPlan = {

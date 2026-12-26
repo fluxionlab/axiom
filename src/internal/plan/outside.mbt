@@ -5,8 +5,8 @@ pub(all) struct SentPlan {
   name : String
   ty : TypePlan
   value : Ast
-  /// Read again at every attempt instead of kept with the request, and why. Personal data and
-  /// secrets are always read again: a request has no place for them.
+  /// Read again at every attempt instead of kept with the request, and why. Personal data,
+  /// what was taken out of it, and secrets are always read again: a request has no place for them.
   anew : String?
 }
 
@@ -58,6 +58,8 @@ pub(all) struct ProcessPlan {
   unknown : String
   look_up : LookUpPlan
   receipt : Array[ItemPlan]
+  /// What holds among the items of an answer. They ask of nothing else.
+  checks : Array[CheckPlan]
   completed : Array[StepPlan]
   /// Of a failure `Event` has two columns: `code` and `message`.
   failed : Array[StepPlan]

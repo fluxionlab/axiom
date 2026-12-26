@@ -70,14 +70,24 @@ async fn Writer::without_the_erased(
       }
       out
     }
+    // What nobody else has written here goes because he was erased.
+    let told = (by : Origins) => {
+      let cells = by.cells.copy()
+      for c, _ in columns {
+        if !cells.contains(c) {
+          cells[c] = [by_erasing]
+        }
+      }
+      { ..by, cells, }
+    }
     match w {
-      Born(row, now~, by~) => Born(row, now=without(now), by~)
+      Born(row, now~, by~) => Born(row, now=without(now), by=told(by))
       Changed(row, was~, now~, adds~, by~) => {
         let adds = adds.copy()
         for c, _ in columns {
           adds.remove(c)
         }
-        Changed(row, was~, now=without(now), adds~, by~)
+        Changed(row, was~, now=without(now), adds~, by=told(by))
       }
       Removed(_) => w
     }

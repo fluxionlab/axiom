@@ -19,14 +19,62 @@ async fn Desk::row(
   tx : &@driver.TransactionConn,
   key : @plan.RowKey,
 ) -> @plan.Stored? {
-  let rows = tx.query(
-    "SELECT \{self.tables.columns(key.entity, "t")} FROM \{@names.table(key.entity)} t WHERE t.\"id\" = \{self.parameter(1, Text(0, 0))}",
-    [Text(key.id)],
-  )
-  match rows {
-    [row] => Some(self.tables.read(key.entity, row))
-    _ => None
+  self.rows(tx, key.entity, "id", key.id).get(0)
+}
+
+///|
+/// Those that have this id in that column.
+async fn Desk::rows(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  entity : String,
+  column : String,
+  id : String,
+) -> Array[@plan.Stored] {
+  let out = []
+  for
+    row in tx.query(
+      "SELECT \{self.tables.columns(entity, "t")} FROM \{@names.table(entity)} t WHERE t.\{@names.column(column)} = \{self.parameter(1, Text(0, 0))}",
+      [Text(id)],
+    ) {
+    out.push(self.tables.read(entity, row))
   }
+  out
+}
+
+///|
+/// The way to where the column at the end of a path is kept: a `Lookup` is in no row, neither at the end of
+/// it nor on the way.
+fn Desk::home(self : Desk, path : @plan.Path) -> @plan.Path {
+  let hops = []
+  let mut entity = path.from
+  let home = (column : String) => {
+    match self.derived(entity, column) {
+      Some({ formula: Lookup(above), .. }) => {
+        let above = self.home(above)
+        hops.append(above.hops)
+        above.column
+      }
+      _ => column
+    }
+  }
+  for hop in path.hops {
+    hops.push({ ..hop, via: home(hop.via), })
+    entity = hop.to
+  }
+  let column = home(path.column)
+  { ..path, hops, column, }
+}
+
+///|
+fn Desk::derived(
+  self : Desk,
+  entity : String,
+  column : String,
+) -> @plan.DerivedPlan? {
+  self.program.derived
+  .iter()
+  .find_first(d => d.entity == entity && d.column == column)
 }
 
 ///|
@@ -37,24 +85,48 @@ async fn Sight::fetch(
   value : @plan.Ast,
 ) -> Unit {
   for one in @eval.needed(value) {
-    let hops = one.1
-    guard hops is [.. before, last] else { continue }
-    let by = led_by(hops)
-    if self.there.contains(by) {
-      continue
-    }
-    let from = if before.length() == 0 {
-      Some(self.host)
-    } else {
-      self.there.get(led_by(before)).unwrap_or(None)
-    }
-    self.there[by] = if from is Some(row) &&
-      row.cells.get(last.via) is Some(Text(id)) {
-      self.desk.row(tx, { entity: last.to, id, })
-    } else {
-      None
-    }
+    ignore(self.go(tx, self.desk.home(self.leads(one.1))))
   }
+  for path in paths_of(value) {
+    ignore(self.go(tx, self.desk.home(path)))
+  }
+}
+
+///|
+fn Sight::leads(self : Sight, hops : Array[@plan.Hop]) -> @plan.Path {
+  { from: self.host.key.entity, hops, column: "id", ty: Int, }
+}
+
+///|
+/// Fetches every row on the way that is not here yet, and tells whether there was one.
+async fn Sight::go(
+  self : Sight,
+  tx : &@driver.TransactionConn,
+  way : @plan.Path,
+) -> Bool {
+  let mut from : @plan.Stored? = Some(self.host)
+  let mut any = false
+  for i, hop in way.hops {
+    let by = led_by(way.hops[:i + 1])
+    if !self.there.contains(by) {
+      any = true
+      self.there[by] = if from is Some(row) &&
+        row.cells.get(hop.via) is Some(Text(id)) {
+        self.desk.row(tx, { entity: hop.to, id, })
+      } else {
+        None
+      }
+    }
+    from = self.there[by]
+  }
+  any
+}
+
+///|
+fn paths_of(value : @plan.Ast) -> Array[@plan.Path] {
+  let out = []
+  value.walk(x => if x is Cell(_, path) { out.push(path) })
+  out
 }
 
 ///|
@@ -64,6 +136,7 @@ impl @eval.View for Sight with fn id(self, _) {
 
 ///|
 impl @eval.View for Sight with fn cell(self, _, path) {
+  let path = self.desk.home(path)
   let mut at = self.host
   for i, hop in path.hops {
     match at.cells.get(hop.via) {
@@ -151,6 +224,73 @@ impl @eval.View for Sight with fn how_many(_, _) {
 }
 
 ///|
+/// One of the rows it goes by was removed since: the way to it is there, and it is not.
+fn Sight::lost(self : Sight, value : @plan.Ast) -> Bool {
+  for path in paths_of(value) {
+    let way = self.desk.home(path)
+    let mut at = self.host
+    for i, hop in way.hops {
+      guard at.cells.get(hop.via) is Some(Text(_)) else { break }
+      guard self.there.get(led_by(way.hops[:i + 1])) is Some(Some(next)) else {
+        return true
+      }
+      at = next
+    }
+  }
+  false
+}
+
+///|
+/// Somebody whose data is taken out here was erased at this moment or later: what was sent then said
+/// something else. A computed column is gone through down to the rows it is computed from, and any of them
+/// counts, for which of them it was cannot be told any more. What a rule once wrote into a column is as it
+/// was.
+async fn Sight::erased_since(
+  self : Sight,
+  tx : &@driver.TransactionConn,
+  value : @plan.Ast,
+  since : Int64,
+) -> Bool {
+  let desk = self.desk
+  for path in paths_of(value) {
+    let path = desk.home(path)
+    let entity = path.ends_in()
+    guard desk.program.entity(entity) is Some(plan) &&
+      plan.column(path.column) is Some(column) else {
+      continue
+    }
+    // The end of a text is of whom the text is of.
+    let whose = if column.how is Tail(of, _) {
+      { ..path, column: of, }
+    } else {
+      path
+    }
+    for owner in desk.tables.owners_along(whose) {
+      ignore(self.go(tx, desk.home(owner.0)))
+      if @eval.View::cell(self, Host, owner.0) is Text(id) &&
+        @land.erased_since(tx, desk.tables, { kind: owner.1, id, }, since) {
+        return true
+      }
+    }
+    guard desk.derived(entity, path.column) is Some(derived) &&
+      derived.formula.takes() is Some(takes) else {
+      continue
+    }
+    ignore(self.go(tx, path))
+    guard @eval.View::cell(self, Host, { ..path, column: "id", }) is Text(id) else {
+      continue
+    }
+    for row in desk.rows(tx, derived.source, derived.by, id) {
+      let below : Sight = { ..self, host: row, there: Map([]), }
+      if below.erased_since(tx, takes, since) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
 /// What there is to send.
 priv enum Filled {
   All(Json)
@@ -169,13 +309,16 @@ const ContentOtherwise = "content_otherwise"
 const ContentMissing = "content_missing"
 
 ///|
-/// All that is sent. What may be absent is sent as null; nothing else ever is.
+/// All that is sent. What may be absent is sent as null; nothing else ever is. `asked`: when it was sent for
+/// the first time, where it was. Then nothing may take the place of what was erased since: under the same
+/// key the other side would be told something else.
 async fn Desk::filled(
   self : Desk,
   tx : &@driver.TransactionConn,
   process : @plan.ProcessPlan,
   host : @plan.Stored,
   kept : @plan.Cells,
+  asked : Int64?,
 ) -> Filled {
   let eyes : Sight = { desk: self, host, there: Map([]), now: (self.clock)(), }
   let out : Map[String, Json] = Map([])
@@ -184,13 +327,25 @@ async fn Desk::filled(
       Some(value) => value
       None => {
         eyes.fetch(tx, one.value)
-        @eval.value_for(one.value, one.ty, eyes) catch {
-          Wrong(why) =>
-            raise @run.Broken("\{process.name}, \{one.name}: \{why}")
-          NotRead(_, _) =>
-            raise @run.Broken(
-              "\{process.name}, \{one.name}: a row was not read",
-            )
+        // What is personal has no value then, and what was taken out of it has another.
+        if self.tables.takes_out(one.value) &&
+          (
+            eyes.lost(one.value) ||
+            (asked is Some(at) && eyes.erased_since(tx, one.value, at))
+          ) {
+          return Forgotten
+        }
+        for ;; {
+          break @eval.value_for(one.value, one.ty, eyes) catch {
+            Wrong(why) =>
+              raise @run.Broken("\{process.name}, \{one.name}: \{why}")
+            // Something is looked up within a condition that is asked of another row.
+            NotRead(_, hops) if eyes.go(tx, eyes.leads(hops)) => continue
+            NotRead(_, _) =>
+              raise @run.Broken(
+                "\{process.name}, \{one.name}: a row was not read",
+              )
+          }
         }
       }
     }

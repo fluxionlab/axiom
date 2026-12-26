@@ -115,14 +115,6 @@ pub fn Tree::of(program : @plan.Program, root : @plan.RootKey) -> Tree {
       }
     }
   }
-  // Where nothing is done nothing is recorded.
-  if !(root is (Nowhere(_) | Seed)) {
-    for entity in program.audits {
-      if program.recorded(entity) is Some(from) {
-        tree.birth(entity, from, None, -1)
-      }
-    }
-  }
   for more = true; more; {
     let mut grew = false
     for i = 0; i < tree.doings.length(); i = i + 1 {

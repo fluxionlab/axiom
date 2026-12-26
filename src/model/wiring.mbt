@@ -172,59 +172,75 @@ pub fn[V] Source::cause(self : Source[V]) -> Cause {
 }
 
 ///|
-/// What was done in one dispatch. A secret and personal data have the name of their column here and no
-/// value.
+/// One dispatch that has changed something and is over.
 pub struct Dispatched {
   /// The interaction, the process or the timer.
   what : String
   who : String
   at : Time
-  changes : Array[Change]
+  priv told : @code.Told
 }
 
 ///|
-/// One change of one row.
+/// What has become of one row in it.
 pub struct Change {
-  /// The rule that made it.
-  by : String
   entity : String
   row : String
   /// `born`, `changed` or `removed`.
   what : String
-  before : Map[String, Json]
-  after : Map[String, Json]
+  /// The rules that put it there or took it away; none where it was only changed.
+  by : Array[String]
+  /// The columns that have become something else. Of a new row only those that did after its birth: the
+  /// others stand in the row. Of one that was removed all of them, as they were last.
+  cells : Map[String, ChangedCell]
+}
+
+///|
+pub struct ChangedCell {
+  /// The rules that did it.
+  by : Array[String]
+  /// Of personal data, of what a rule or a formula takes out of it with `or_erased`, and of secrets it is
+  /// only on record that they have changed: both values are none.
+  hidden : Bool
+  before : Json
+  after : Json
 }
 
 ///|
 /// Made from what the engine tells. Only a package of the framework can.
 pub fn Dispatched::of(told : @code.Told, _cap : @kernel.Cap) -> Dispatched {
-  dispatched(told)
+  { what: told.what, who: told.who, at: at_ms(told.at), told, }
 }
 
 ///|
-fn dispatched(told : @code.Told) -> Dispatched {
-  let cells = (cells : @plan.Cells) => {
-    Map::from_iter(cells.iter().map(c => (c.0, as_json(c.1))))
-  }
-  {
-    what: told.what,
-    who: told.who,
-    at: at_ms(told.at),
-    changes: told.changes.map(c => {
-      by: c.by,
-      entity: c.row.entity,
-      row: c.row.id,
-      what: if c.before.is_empty() {
-        "born"
-      } else if c.after.is_empty() {
-        "removed"
-      } else {
-        "changed"
-      },
-      before: cells(c.before),
-      after: cells(c.after),
-    }),
-  }
+/// Reads from the database what it has done, by the record that is kept of it. Rows of an entity that
+/// says it keeps none (`Pen::unrecorded`) are not among them.
+pub async fn Dispatched::changes(self : Dispatched) -> Array[Change] {
+  (self.told.changes)().map(c => {
+    entity: c.row.entity,
+    row: c.row.id,
+    what: match c.what {
+      Born => "born"
+      Changed => "changed"
+      Removed => "removed"
+    },
+    by: c.by,
+    cells: Map::from_iter(
+      c.cells
+      .iter()
+      .map(cell => {
+        (
+          cell.column,
+          ChangedCell::{
+            by: cell.by,
+            hidden: cell.hidden,
+            before: as_json(cell.was),
+            after: as_json(cell.now),
+          },
+        )
+      }),
+    ),
+  })
 }
 
 ///|
@@ -249,7 +265,6 @@ pub struct Wiring {
   priv name : String
   priv wires : Array[@plan.WirePlan]
   priv derived : Array[@plan.DerivedPlan]
-  priv audits : Array[String]
   /// The rules of an interaction, by its name.
   priv asked : Array[(String, Array[@plan.StepPlan])]
   priv gathered : Gathered
@@ -322,25 +337,5 @@ pub fn[E, T, K] Wiring::compute(
     source: formula.source,
     by: formula.by,
     where_: formula.where_,
-  })
-}
-
-///|
-/// Adds rows at the end of every dispatch, from all that was changed in it. It can read nothing and
-/// change nothing, and the entity is for this alone.
-pub fn[E] Wiring::each_dispatch(
-  self : Wiring,
-  into : Entity[E],
-  make : (Dispatched) -> Array[Array[Cell[Plain, Plain, E]]],
-) -> Unit {
-  let name = into.plan.name
-  self.gathered.used.push(("each_dispatch", into.plan))
-  self.audits.push(name)
-  self.gathered.codes[Audit(name)] = Audit(told => {
-    let out = []
-    for cells in make(dispatched(told)) {
-      out.push(values_of(name, cells))
-    }
-    out
   })
 }

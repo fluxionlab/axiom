@@ -60,8 +60,9 @@ pub struct Sent[E] {
 
 ///|
 /// It is taken when the request is made and kept with it, so every attempt sends the same. Personal
-/// data and secrets are not kept, and are read each time. `read_anew`: why another value is to be read
-/// each time too, so that two attempts may differ.
+/// data, what was taken out of it with `or_erased`, and secrets are not kept, and are read each time. What
+/// stands in for somebody who was erased is sent only if nothing was sent before that. `read_anew`: why
+/// another value is to be read each time too, so that two attempts may differ.
 pub fn[E, T] Expr::sent(
   self : Expr[E, Plain, T],
   name : String,
@@ -150,6 +151,10 @@ pub struct Process[E, P] {
 /// done, it is not known, and the other side takes back what it said. `late` has to be said where
 /// another rule can take the row away while the request is out.
 ///
+/// What holds in a group or a record of `receipt` is asked of every answer, early, late or against another.
+/// One in which it does not hold writes nothing: it stands among what is unfinished with the code of the
+/// check, and the row stays where it was.
+///
 /// The key every attempt is sent with is the process and the row, so what was refused is not sent again
 /// for the same row: that takes a new one.
 pub fn[E, S : State, P] process(
@@ -172,6 +177,30 @@ pub fn[E, S : State, P] process(
   let into = Gathered::new()
   into.used.push((name, of.plan))
   into.unfit.append(c.gathered.unfit)
+  // An answer is looked at by itself: nothing else is held for it.
+  let checks = c.checks.copy()
+  for column in c.columns {
+    column.ty.walk(ty => {
+      if ty is Record(record) {
+        checks.append(record.checks)
+      }
+    })
+  }
+  for check in checks {
+    let mut elsewhere = false
+    check.cond.walk(x => {
+      if x is (Cell(_, { hops: [_, ..], .. }) | IsLive(_, _) | HowMany(_)) {
+        elsewhere = true
+      }
+    })
+    if elsewhere {
+      into.wrong(
+        AnswerCheckedElsewhere,
+        name,
+        "a check of a group or a record in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out",
+      )
+    }
+  }
   let plan : @plan.ProcessPlan = {
     name,
     entity: of.plan.name,
@@ -190,8 +219,10 @@ pub fn[E, S : State, P] process(
       missing: None,
       seen: false,
       only_noted: false,
+      holder: None,
       owners: c.owners,
     }),
+    checks: c.checks,
     completed: into.steps("\{name} completed", completed(f)),
     failed: into.steps("\{name} failed", failed),
     turned: (turned.make)(name, f, into),

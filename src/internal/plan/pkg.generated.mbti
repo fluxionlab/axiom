@@ -25,6 +25,15 @@ pub(all) enum AlsoPlan {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ApartPlan {
+  columns : Array[String]
+  from : String
+  until : String
+  while_ : (String, Array[String])?
+  or_refuse : RefusalPlan
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ArgPlan {
   name : String
   ty : TypePlan
@@ -130,7 +139,6 @@ pub(all) enum BranchPlan {
   Nobody
   Newborn
   Decided
-  Recorded
 }
 
 #derive(Eq, @debug.Debug)
@@ -160,7 +168,6 @@ pub(all) struct CheckPlan {
 pub(all) enum CodeKey {
   Decide(String)
   Judge(String, Int32)
-  Audit(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -251,6 +258,7 @@ pub(all) enum FormulaPlan {
   Earliest(value~ : Ast, by~ : Ast)
   Lookup(Path)
 }
+pub fn FormulaPlan::takes(Self) -> Ast?
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct FromPlan {
@@ -312,6 +320,21 @@ pub(all) struct HeldPlan {
   body : Ast
 }
 
+pub struct Hidden {
+  // private fields
+}
+pub fn Hidden::column(Self, String, ColumnPlan) -> Bool
+pub fn Hidden::read_anew(Self, SentPlan) -> Bool
+pub fn Hidden::sent(Self, SentPlan) -> Bool
+pub fn Hidden::takes_out(Self, Ast) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HolderPlan {
+  to : String
+  key : Int32
+  by : Array[(String, String)]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Hop {
   via : String
@@ -348,6 +371,7 @@ pub(all) struct ItemPlan {
   missing : RefusalPlan?
   seen : Bool
   only_noted : Bool
+  holder : HolderPlan?
   owners : Array[OwnerPlan]
 }
 
@@ -405,6 +429,7 @@ pub(all) struct LimitsPlan {
   keys : Array[KeyPlan]
   gates : Array[GatePlan]
   checks : Array[CheckPlan]
+  aparts : Array[ApartPlan]
   one_of : Array[(Array[String], Bool)]
   on_remove : Map[String, OnRemove]
   sequences : Array[(String, Array[String])]
@@ -466,6 +491,7 @@ pub(all) enum MistakeKind {
   GivenElsewhere
   FoundByNoKey
   ReadByNoKey
+  HeldByNoKey
   ValueNotOfItsType
   NothingPersonalInGroup
   NoAnswerWhereNone
@@ -474,6 +500,7 @@ pub(all) enum MistakeKind {
   OwnerInsideGroup
   ReferenceThatChanges
   RowNamedByGroup
+  AnswerCheckedElsewhere
 }
 pub fn MistakeKind::code(Self) -> String
 pub fn MistakeKind::id(Self) -> String
@@ -483,7 +510,7 @@ pub(all) struct ModulePlan {
   parts : Array[PartPlan]
   wires : Array[WirePlan]
   derived : Array[DerivedPlan]
-  audits : Array[String]
+  unrecorded : Array[(String, String?)]
   used : Array[(String, EntityPlan)]
   unfit : Array[Mistake]
 }
@@ -628,6 +655,7 @@ pub(all) struct Path {
   column : String
   ty : TypePlan
 }
+pub fn Path::ends_in(Self) -> String
 pub fn Path::text(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -677,6 +705,7 @@ pub(all) struct ProcessPlan {
   unknown : String
   look_up : LookUpPlan
   receipt : Array[ItemPlan]
+  checks : Array[CheckPlan]
   completed : Array[StepPlan]
   failed : Array[StepPlan]
   turned : TurnedPlan
@@ -701,7 +730,7 @@ pub(all) struct Program {
   digest_keys : Array[String]
   contacts : Array[ContactPlan]
   unfinished : UnfinishedPlan?
-  audits : Array[String]
+  unrecorded : Array[String]
   roots : Array[RootPlan]
   doors : Array[DoorPlan]
   fingerprint : String
@@ -712,13 +741,13 @@ pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
 pub fn Program::expressions(Self, (Ast) -> Unit) -> Unit
 pub fn Program::goes_along(Self, String) -> Array[String]
+pub fn Program::hidden(Self) -> Hidden
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]
 pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
-pub fn Program::recorded(Self, String) -> FromPlan?
 pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit
@@ -902,6 +931,7 @@ pub(all) enum Spot {
   Key(RootKey, Int32)
   Doors(String)
   NotForeseen
+  Apart(String, Int32)
 }
 
 #derive(Eq, @debug.Debug)

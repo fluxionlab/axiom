@@ -208,7 +208,7 @@ fn firm(
     for step in program.caused_by(root.root, node) {
       all.push((n, layer, step))
     }
-    if node.from is Some({ branch: Decided | Recorded, .. }) {
+    if node.from is Some({ branch: Decided, .. }) {
       born.push(node.entity)
     }
   }
@@ -272,7 +272,7 @@ fn @plan.RootPlan::layer_of(self : @plan.RootPlan, node : Int32) -> Int32 {
   for n = node, layer = 0 {
     match self.nodes[n].from {
       None => break layer
-      Some({ branch: Decided | Recorded, .. }) => break layer + 1
+      Some({ branch: Decided, .. }) => break layer + 1
       Some(from) => continue from.node, layer + 1
     }
   }
