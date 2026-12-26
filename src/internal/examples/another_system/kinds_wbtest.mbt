@@ -1126,11 +1126,9 @@ async test "whatever a rule is told by an answer, it is worked out in every plac
     // Done and then taken back, not done and then done after all, and two that come late.
     let one = sent_out(t, "one", who)
     t.answers(run, one, completed)
-    t.pass(@m.minutes(1))
     t.answers(run, one, failed)
     let two = sent_out(t, "two", who)
     t.answers(run, two, failed)
-    t.pass(@m.minutes(1))
     t.answers(run, two, completed)
     for late in [("three", completed), ("four", failed)] {
       let id = sent_out(t, late.0, who)
@@ -1514,4 +1512,43 @@ async test "whatever a timer asks and its rules are told, it is worked out" {
       came_to(t, Map::from_iter(means.iter().filter(m => !still.contains(m.0))))
     },
   )
+}
+
+///|
+/// Tells by the flag of the errand which way the answer went.
+fn flagged(flag : Bool) -> @m.Step[@m.Answer[Errand, Unit]] {
+  @m.at(errand, _ => @m.own_row(), (h, _) => {
+    @m.always(@m.apply(h.set(errand.f.flag, @m.some(@m.lit(flag)))))
+  })
+}
+
+///|
+async test "not done and then done after all is taken back every time, though the clock stands still" {
+  let run = @m.process(
+    "Run",
+    of=errand,
+    state=e => e.state,
+    starts=[Asked],
+    sends=_ => [],
+    retry=@m.retry(times=5, within=@m.minutes(10)),
+    receipt=_ => (),
+    completed=_ => [ends_in(Went)],
+    failed=[ends_in(Stayed)],
+    unknown=Unclear,
+    look_up=@m.never_look_up(why="nobody can be asked"),
+    turned=@m.turned_does(completed=_ => [flagged(true)], failed=[]),
+    late=@m.late_does(completed=_ => [flagged(false)], failed=[]),
+  )
+  on_both_set("taken_back", runs_errands([run.part()]), async fn(t) {
+    let who = who_goes(t)
+    for i in 0..<20 {
+      let id = sent_out(t, "no \{i}", who)
+      t.answers(run, id, Failed(code="no", message=""))
+      t.answers(run, id, Completed([]))
+    }
+    assert_eq(
+      t.rows(errand).map(r => r[errand.f.flag]),
+      Array::make(20, Some(true)),
+    )
+  })
 }

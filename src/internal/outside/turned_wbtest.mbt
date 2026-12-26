@@ -214,3 +214,65 @@ async test "it is done twice: another receipt is left to somebody, unless the ro
     assert_eq(bench.troubles(), ["turned"])
   })
 }
+
+///|
+/// The ids go down, so that whoever went by them would have the second for the first.
+fn Bench::downwards(self : Bench) -> Unit {
+  self.ids -= 10
+}
+
+///|
+async test "of two answers of one moment the one that came first is the first" {
+  on_both("one_moment", async fn(bench) {
+    let desk = bench.process()
+    bench.ids = 500
+    assert_eq(told(desk.receive(answered("b1", failed("no")))), "done")
+    bench.downwards()
+    assert_eq(told(desk.receive(answered("b1", Completed(receipt)))), "done")
+    bench.downwards()
+    assert_eq(told(desk.receive(answered("b2", Completed(receipt)))), "done")
+    bench.downwards()
+    assert_eq(told(desk.receive(answered("b2", failed("no")))), "done")
+    assert_eq(bench.did, [
+      "b1 failed no", "b1 turned completed", "b2 completed", "b2 turned failed no",
+    ])
+  })
+}
+
+///|
+async test "of two answers the one that came first is the first, though the clock of the one who took the second is behind" {
+  on_both("clock_behind", async fn(bench) {
+    let one = bench.process()
+    let two = bench.process(behind=60_000L)
+    assert_eq(told(one.receive(answered("b1", failed("no")))), "done")
+    assert_eq(told(two.receive(answered("b1", Completed(receipt)))), "done")
+    assert_eq(bench.did, ["b1 failed no", "b1 turned completed"])
+  })
+}
+
+///|
+async test "postgres: of two answers at once the one that is written down first is the first" {
+  for behind in [0L, 60_000L] {
+    on_postgres("first_written", async fn(bench) {
+      let hold = Hold::none()
+      let one = bench.process(hold~)
+      let two = bench.process(behind~)
+      bench.ids = 500
+      @async.with_task_group(async fn(group) {
+        hold.kept = Some(async fn() {
+          hold.kept = None
+          bench.downwards()
+          bench.downwards()
+          group.spawn_bg(async fn() {
+            ignore(two.receive(answered("b1", Completed(receipt))))
+          })
+          // It has looked at its clock, and waits for the first to be written down.
+          bench.waits(1L)
+        })
+        // Either of the two may do both.
+        ignore(one.receive(answered("b1", failed("no"))))
+      })
+      assert_eq(bench.did, ["b1 failed no", "b1 turned completed"])
+    })
+  }
+}
