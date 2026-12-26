@@ -431,3 +431,65 @@ async test "what is made along with a row is on record by all that would have ma
   go("in any case", Always, 2, [1, 2], [[1], [2]])
   go("in any case", Always, 3, [1, 2, 3], [[1], [2], [3]])
 }
+
+///|
+/// The one makes the desk and then the plate, or takes the desk and then makes the plate; the other does it the
+/// other way about. They are not written alike, so it has to be said who is first.
+async test "two that make the same along with a row, but not in one order, are not alike" {
+  let desk = desks_with(false)
+  let f = desk.f
+  let a_plate = @m.born(plate, _ => [plate.f.n.from(@m.lit(3L))])
+  let make = (desk_first : Bool) => {
+    let new_desk = @m.born(desk, _ => {
+      [f.k.from(@m.lit(7L)), f.n.from(@m.lit(1L)), f.st.born(P)]
+    })
+    @m.at(
+      desk,
+      _ => {
+        @m.by_key(
+          [f.k.matches(@m.lit(7L))],
+          missing=if desk_first {
+            @m.apply(new_desk, more=[a_plate])
+          } else {
+            @m.apply(a_plate, more=[new_desk])
+          },
+        )
+      },
+      (_, _) => @m.always(@m.skip(why="there is one")),
+    )
+  }
+  let take = (desk_first : Bool) => {
+    @m.at(
+      desk,
+      _ => @m.by_key([f.k.matches(@m.lit(1L))], missing=@m.skip(why="none")),
+      (x, _) => {
+        let moves = x.moves(f.st, from=[P], to=H, or_refuse=no)
+        @m.when(
+          x[f.st].among([P]),
+          if desk_first {
+            @m.apply(moves, more=[a_plate])
+          } else {
+            @m.apply(a_plate, more=[moves])
+          },
+        ).otherwise(@m.skip(why="it is taken"))
+      },
+    )
+  }
+  for one in [("both make the desk", make), ("both take the desk", take)] {
+    for desk_first in [true, false] {
+      let m = @m.module_("desks", [desk.part(), plate.part(), sit.part()], wires=w => {
+        w.when_asked(sit, (_, _) => [(one.1)(desk_first), (one.1)(!desk_first)])
+      })
+      came(one.0, "needs an order", m, [("Desk", "\"k\", \"n\"")], async fn(t) {
+        let id = t.seed(desk, [
+          @trial.holds(f.k, 1L),
+          @trial.holds(f.n, 5L),
+          @trial.holds(f.st, P),
+        ])
+        ignore(
+          t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
+        )
+      })
+    }
+  }
+}
