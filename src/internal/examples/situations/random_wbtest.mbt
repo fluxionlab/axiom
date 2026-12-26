@@ -583,6 +583,20 @@ fn left_by(
 }
 
 ///|
+/// Each after all those that are said to come before it.
+fn[A] as_said(all : Array[A], before : (A, A) -> Bool) -> Array[A] {
+  let left = all.copy()
+  let out = []
+  while left is [_, ..] {
+    let next = left
+      .search_by(x => !left.iter().any(y => before(y, x)))
+      .unwrap_or(0)
+    out.push(left.remove(next))
+  }
+  out
+}
+
+///|
 fn put_together_of(
   these : Array[Int32],
   before : (Int32, Int32) -> Bool,
@@ -640,6 +654,8 @@ fn put_together_of(
   }
   let mut out = [start.cells]
   for name, all in changes {
+    // They are listed as they are declared, and that need not be the order that is said.
+    let all = as_said(all, (a, b) => before(a.0, b.0))
     let last = all[all.length() - 1]
     let mut in_line = true
     for a in 0..<all.length() {
