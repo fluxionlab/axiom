@@ -27,6 +27,16 @@ enum Way {
   Drops
   /// The stacks of the item are taken away, and their leaves with them.
   Removes
+  /// The last two lines of the card are taken away, which shows the one before.
+  Unsays
+  /// A sheet is made and numbered, and a label for the number it was given, which nobody knows beforehand.
+  Labels
+  /// A docket is made, numbered and stamped with the time; then a stamp for its number, and then a proof for
+  /// that. Two more locks, each only known when it has been asked what time it is.
+  Stamps
+  /// A token is made, one after the other by the weight of the tag of the item. What it is asked by its state,
+  /// by its check and by the order goes by the tag, which nothing else has read.
+  Weighs
 }
 
 ///|
@@ -44,12 +54,30 @@ impl @m.Choice for Way with fn text(self) {
     Erases => "erases"
     Drops => "drops"
     Removes => "removes"
+    Unsays => "unsays"
+    Labels => "labels"
+    Stamps => "stamps"
+    Weighs => "weighs"
   }
 }
 
 ///|
 let ways : Array[Way] = [
-  Follows, Keys, Makes, Alike, Apart, Tells, Sits, Sends, Erases, Drops, Removes,
+  Follows,
+  Keys,
+  Makes,
+  Alike,
+  Apart,
+  Tells,
+  Sits,
+  Sends,
+  Erases,
+  Drops,
+  Removes,
+  Unsays,
+  Labels,
+  Stamps,
+  Weighs,
 ]
 
 ///|
@@ -102,13 +130,19 @@ struct Guest {
 }
 
 ///|
-let guest_pen : @m.Pen[Guest] = @m.pen(@m.name("Guest"), c => {
-  number: c.col("number", @m.int),
-  name: c.held_by_itself(c.col("name", @m.personal(@m.text(least=1, most=200)))),
-  state: c.erases(c.state("state", all=[Open, Done, Ended], born=[Open]), on=[
-    Done,
-  ]),
-}, keys=g => [@m.key([g.number.col()], or_refuse=over)])
+let guest_pen : @m.Pen[Guest] = @m.pen(
+  @m.name("Guest"),
+  c => {
+    number: c.col("number", @m.int),
+    name: c.held_by_itself(
+      c.col("name", @m.personal(@m.text(least=1, most=200))),
+    ),
+    state: c.erases(c.state("state", all=[Open, Done, Ended], born=[Open]), on=[
+      Done,
+    ]),
+  },
+  keys=g => [@m.key([g.number.col()], or_refuse=over)],
+)
 
 ///|
 let guest : @m.Entity[Guest] = guest_pen.entity()
@@ -173,7 +207,23 @@ let line_pen : @m.Pen[Line] = @m.pen(@m.name("Line"), c => {
 let line : @m.Entity[Line] = line_pen.entity()
 
 ///|
+struct Tag {
+  title : @m.Field[Tag, String, @m.Fixed]
+  weight : @m.Field[Tag, Int64, @m.Fixed]
+}
+
+///|
+let tag_pen : @m.Pen[Tag] = @m.pen(@m.name("Tag"), c => {
+  title: c.col("title", plain(1, 200)),
+  weight: c.col("weight", @m.int),
+})
+
+///|
+let tag : @m.Entity[Tag] = tag_pen.entity()
+
+///|
 struct Item {
+  tag : @m.Field[Item, @m.Id[Tag], @m.Link]
   room : @m.Field[Item, @m.Id[Room], @m.Link]
   card : @m.Field[Item, @m.Id[Card], @m.Link]
   guest : @m.Field[Item, @m.Id[Guest], @m.Link]
@@ -183,6 +233,7 @@ struct Item {
 
 ///|
 let item_pen : @m.Pen[Item] = @m.pen(@m.name("Item"), c => {
+  tag: c.refers("tag_id", tag.name),
   room: c.refers("room_id", room.name),
   card: c.refers("card_id", card.name),
   guest: c.refers("guest_id", guest.name),
@@ -260,6 +311,127 @@ let stub_pen : @m.Pen[Stub] = @m.pen(@m.name("Stub"), c => {
 
 ///|
 let stub : @m.Entity[Stub] = stub_pen.entity()
+
+///|
+struct Sheet {
+  room : @m.Field[Sheet, @m.Id[Room], @m.Link]
+  no : @m.Field[Sheet, Int64, @m.Stamped]
+}
+
+///|
+let sheet_pen : @m.Pen[Sheet] = @m.pen(
+  @m.name("Sheet"),
+  c => {
+    let room = c.refers("room_id", room.name)
+    { room, no: c.sequence("no", within=[room.col()]), }
+  },
+  keys=s => [@m.key([s.room.col(), s.no.col()], or_refuse=over)],
+)
+
+///|
+let sheet : @m.Entity[Sheet] = sheet_pen.entity()
+
+///|
+struct Label {
+  room : @m.Field[Label, @m.Id[Room], @m.Link]
+  no : @m.Field[Label, Int64, @m.Fixed]
+  sheets : @m.Field[Label, Int64, @m.Kept]
+}
+
+///|
+let label_pen : @m.Pen[Label] = @m.pen(
+  @m.name("Label"),
+  c => {
+    room: c.refers("room_id", room.name),
+    no: c.col("no", @m.int),
+    sheets: c.kept("sheets", @m.int, starts=0L),
+  },
+  keys=l => [@m.key([l.room.col(), l.no.col()], or_refuse=over)],
+)
+
+///|
+let label : @m.Entity[Label] = label_pen.entity()
+
+///|
+struct Docket {
+  room : @m.Field[Docket, @m.Id[Room], @m.Link]
+  no : @m.Field[Docket, Int64, @m.Stamped]
+  at : @m.Field[Docket, @m.Time, @m.Fixed]
+}
+
+///|
+let docket_pen : @m.Pen[Docket] = @m.pen(@m.name("Docket"), c => {
+  let room = c.refers("room_id", room.name)
+  { room, no: c.sequence("no", within=[room.col()]), at: c.col("at", @m.time), }
+})
+
+///|
+let docket : @m.Entity[Docket] = docket_pen.entity()
+
+///|
+struct Stamp {
+  room : @m.Field[Stamp, @m.Id[Room], @m.Link]
+  no : @m.Field[Stamp, Int64, @m.Fixed]
+}
+
+///|
+let stamp_pen : @m.Pen[Stamp] = @m.pen(
+  @m.name("Stamp"),
+  c => { room: c.refers("room_id", room.name), no: c.col("no", @m.int), },
+  keys=s => [@m.key([s.room.col(), s.no.col()], or_refuse=over)],
+)
+
+///|
+let stamp : @m.Entity[Stamp] = stamp_pen.entity()
+
+///|
+struct Proof {
+  room : @m.Field[Proof, @m.Id[Room], @m.Link]
+  no : @m.Field[Proof, Int64, @m.Fixed]
+}
+
+///|
+let proof_pen : @m.Pen[Proof] = @m.pen(
+  @m.name("Proof"),
+  c => { room: c.refers("room_id", room.name), no: c.col("no", @m.int), },
+  keys=s => [@m.key([s.room.col(), s.no.col()], or_refuse=over)],
+)
+
+///|
+let proof : @m.Entity[Proof] = proof_pen.entity()
+
+///|
+struct Token {
+  tag : @m.Field[Token, @m.Id[Tag], @m.Link]
+  title : @m.Field[Token, String, @m.Derived]
+  state : @m.Field[Token, Phase, @m.Staged]
+}
+
+///|
+let token_pen : @m.Pen[Token] = @m.pen(
+  @m.name("Token"),
+  c => {
+    tag: c.refers("tag_id", tag.name),
+    title: c.derived("title", plain(1, 200)),
+    state: c.state("state", all=[Open, Done, Ended], born=[Open]),
+  },
+  gates=t => {
+    [
+      @m.gate(
+        t.state,
+        Open,
+        h => h[t.tag.then(tag.f.weight)].at_least(@m.lit(1L)),
+        or_refuse=full,
+      ),
+    ]
+  },
+  checks=t => {
+    [@m.check(h => h[t.title].equals(@m.lit("a tag")), or_refuse=full)]
+  },
+)
+
+///|
+let token : @m.Entity[Token] = token_pen.entity()
 
 ///|
 struct Seat {
@@ -363,6 +535,17 @@ let stack_pen : @m.Pen[Stack] = @m.pen(@m.name("Stack"), c => {
 
 ///|
 let stack : @m.Entity[Stack] = stack_pen.entity()
+
+///|
+/// Nothing holds a stack together here: but whoever takes one away has to be sure of that.
+struct Clip {
+  stack : @m.Field[Clip, @m.Id[Stack], @m.Link]
+}
+
+///|
+let clip : @m.Entity[Clip] = @m.entity(@m.name("Clip"), c => {
+  stack: c.refers("stack_id", stack.name),
+})
 
 ///|
 struct Leaf {
@@ -475,6 +658,8 @@ struct Fill {
   lockers : @m.Appends[Fill, Locker]
   stacks : @m.Appends[Fill, Stack]
   leaves : @m.Appends[Fill, Leaf]
+  tags : @m.Appends[Fill, Tag]
+  lines : @m.Appends[Fill, Line]
 }
 
 ///|
@@ -495,6 +680,8 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
     lockers: i.appends(locker),
     stacks: i.appends(stack),
     leaves: i.appends(leaf),
+    tags: i.appends(tag),
+    lines: i.appends(line),
   },
   decide=(ctx, args, i) => {
     let at = room_pen.numbered(ctx, i.rooms, [room.f.way.born(Idle)])
@@ -502,9 +689,7 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
     for n in args[i.from]..<(args[i.from] + args[i.many]) {
       let c = card_pen.numbered(ctx, i.cards, [
         card.f.title.to("a card"),
-        card.f.picture.to(
-          args[i.pictures].get((n - args[i.from]).to_int()),
-        ),
+        card.f.picture.to(args[i.pictures].get((n - args[i.from]).to_int())),
         card.f.due.to(args[i.due]),
         card.f.state.born(Open),
       ])
@@ -514,7 +699,19 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
         guest.f.state.born(Open),
       ])
       let word = "word \{n}"
+      let t = tag_pen.numbered(ctx, i.tags, [
+        tag.f.title.to("a tag"),
+        tag.f.weight.to(n),
+      ])
+      let said = (body : String, at : Int64) => {
+        line_pen.row(i.lines, [
+          line.f.card.to(c.id()),
+          line.f.body.to(body),
+          line.f.at.to(@m.at_ms(at)),
+        ])
+      }
       let x = item_pen.numbered(ctx, i.items, [
+        item.f.tag.to(t.id()),
         item.f.room.to(at.id()),
         item.f.card.to(c.id()),
         item.f.guest.to(g.id()),
@@ -525,6 +722,10 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
       out.append([
         c.row(),
         g.row(),
+        t.row(),
+        said("first", 1L),
+        said("then", 2L),
+        said("then", 3L),
         x.row(),
         locker_pen.row(i.lockers, [
           locker.f.word.to(word),
@@ -576,6 +777,14 @@ let many_ways : @m.Module = @m.module_(
     runner.part(),
     stack.part(),
     leaf.part(),
+    clip.part(),
+    tag.part(),
+    sheet.part(),
+    label.part(),
+    docket.part(),
+    stamp.part(),
+    proof.part(),
+    token.part(),
     says.part(),
     turns_at_once.part(),
     turns_by_count.part(),
@@ -586,28 +795,25 @@ let many_ways : @m.Module = @m.module_(
     w.compute(room.f.marks, @m.count(mark, by=mark.f.room))
     w.compute(
       card.f.last,
-      @m.latest(
-        line,
-        by=line.f.card,
-        value=x => x[line.f.body],
-        order=x => x[line.f.at],
-      ),
+      @m.latest(line, by=line.f.card, value=x => x[line.f.body], order=x => {
+        x[line.f.at]
+      }),
     )
     w.compute(
       card.f.seats,
-      @m.count(seat, by=seat.f.card, where_=x => {
-        x[seat.f.state].among([Open])
-      }),
+      @m.count(seat, by=seat.f.card, where_=x => x[seat.f.state].among([Open])),
     )
     w.compute(seat.f.title, @m.lookup(seat.f.card.then(card.f.title)))
+    w.compute(token.f.title, @m.lookup(token.f.tag.then(tag.f.title)))
     w.when_asked(says, (i, _) => {
       [
         @m.at(
           guest,
           e => {
-            @m.by_key([guest.f.number.matches(e[i.number])], missing=@m.refuse(
-              not_found,
-            ))
+            @m.by_key(
+              [guest.f.number.matches(e[i.number])],
+              missing=@m.refuse(not_found),
+            )
           },
           (_, _) => @m.always(@m.skip(why="it is on record")),
         ),
@@ -667,21 +873,21 @@ let many_ways : @m.Module = @m.module_(
       @m.at(
         locker,
         e => {
-          @m.by_key([locker.f.word.matches(e[item.f.word])], missing=@m.refuse(
-            not_found,
-          ))
+          @m.by_key(
+            [locker.f.word.matches(e[item.f.word])],
+            missing=@m.refuse(not_found),
+          )
         },
         (l, _) => goes(locker_pen, l, locker.f.state, Ended),
       ),
     ])
     w.on(item.f.way.enters(Makes), [
-      @m.at(
-        tally,
-        e => tally_pen.or_born([tally.f.item.matches(e.id())], []),
-        (t, _) => {
-          @m.always(tally_pen.apply(t.set(tally.f.n, t[tally.f.n] + @m.lit(1L))))
-        },
-      ),
+      @m.at(tally, e => tally_pen.or_born([tally.f.item.matches(e.id())], []), (
+        t,
+        _,
+      ) => {
+        @m.always(tally_pen.apply(t.set(tally.f.n, t[tally.f.n] + @m.lit(1L))))
+      }),
     ])
     w.on(item.f.way.enters(Alike), [
       @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
@@ -744,6 +950,90 @@ let many_ways : @m.Module = @m.module_(
         (s, _) => @m.always(stack_pen.apply(s.remove())),
       ),
     ])
+    w.on(item.f.way.enters(Unsays), [
+      @m.each(
+        line,
+        within=line.f.card,
+        of=e => e[item.f.card],
+        where_=(l, _) => l[line.f.body].equals(@m.lit("then")),
+        door=@m.still_open(why="more may be said"),
+        (l, _) => @m.always(line_pen.apply(l.remove())),
+      ),
+    ])
+    w.on(item.f.way.enters(Labels), [
+      @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
+        @m.always(sheet_pen.births(_ => [sheet.f.room.from(h.id())]))
+      }),
+    ])
+    w.on(sheet.born(), [
+      @m.at(
+        label,
+        e => {
+          label_pen.or_born(
+            [
+              label.f.room.matches(e[sheet.f.room]),
+              label.f.no.matches(e[sheet.f.no]),
+            ],
+            [],
+          )
+        },
+        (l, _) => {
+          @m.always(
+            label_pen.apply(
+              l.set(label.f.sheets, l[label.f.sheets] + @m.lit(1L)),
+            ),
+          )
+        },
+      ),
+    ])
+    w.on(item.f.way.enters(Stamps), [
+      @m.at(room, e => @m.by_id(e[item.f.room]), (h, e) => {
+        @m.always(
+          docket_pen.births(_ => {
+            [docket.f.room.from(h.id()), docket.f.at.from(e.now())]
+          }),
+        )
+      }),
+    ])
+    w.on(docket.born(), [
+      @m.at(room, e => @m.by_id(e[docket.f.room]), (h, e) => {
+        @m.always(
+          stamp_pen.births(_ => {
+            [stamp.f.room.from(h.id()), stamp.f.no.from(e[docket.f.no])]
+          }),
+        )
+      }),
+    ])
+    w.on(stamp.born(), [
+      @m.at(room, e => @m.by_id(e[stamp.f.room]), (h, e) => {
+        @m.always(
+          proof_pen.births(_ => {
+            [proof.f.room.from(h.id()), proof.f.no.from(e[stamp.f.no])]
+          }),
+        )
+      }),
+    ])
+    w.on(item.f.way.enters(Weighs), [
+      @m.at(room, e => @m.by_id(e[item.f.room]), (_, e) => {
+        @m.always(
+          token_pen.births(_ => {
+            [token.f.tag.from(e[item.f.tag]), token.f.state.born(Open)]
+          }),
+        )
+      }).in_turn(place=0, by=(e : @m.Event[Item, Item]) => {
+        [e[item.f.tag.then(tag.f.weight)].first_least()]
+      }),
+    ])
+    w.on(card.f.state.enters(Ended), [
+      @m.each(
+        seat,
+        within=seat.f.card,
+        of=e => e.id(),
+        where_=(s, _) => s[seat.f.state].among([Open]),
+        door=@m.closed((e, _) => e[card.f.state].among([Ended]), or_refuse=over),
+        (s, _) => goes(seat_pen, s, seat.f.state, Ended),
+      ),
+    ])
   },
 )
 
@@ -774,20 +1064,57 @@ fn room_says(id : String) -> String {
       "items gone there",
       "\"Item\" i WHERE i.\"room_id\" = '\{id}' AND i.\"way\" = r.\"way\"",
     ),
-    n("cards ended", "\"Card\" WHERE \"id\" \{of("card_id")} AND \"state\" = 'ended'"),
-    n("cards told", "\"Card\" WHERE \"id\" \{of("card_id")} AND \"last\" = 'told'"),
-    n("lockers ended", "\"Locker\" WHERE \"word\" \{of("word")} AND \"state\" = 'ended'"),
+    n(
+      "cards ended",
+      "\"Card\" WHERE \"id\" \{of("card_id")} AND \"state\" = 'ended'",
+    ),
+    n(
+      "cards told",
+      "\"Card\" WHERE \"id\" \{of("card_id")} AND \"last\" = 'told'",
+    ),
+    n(
+      "lockers ended",
+      "\"Locker\" WHERE \"word\" \{of("word")} AND \"state\" = 'ended'",
+    ),
     n("tallies", "\"Tally\" WHERE \"item_id\" \{mine} AND \"n\" = 1"),
     n("slips", "\"Slip\" WHERE \"room_id\" = '\{id}'"),
-    n("the last slip", "(SELECT 1 FROM \"Slip\" WHERE \"room_id\" = '\{id}' AND \"no\" = (SELECT count(*) FROM \"Slip\" WHERE \"room_id\" = '\{id}')) y"),
+    n(
+      "the last slip",
+      "(SELECT 1 FROM \"Slip\" WHERE \"room_id\" = '\{id}' AND \"no\" = (SELECT count(*) FROM \"Slip\" WHERE \"room_id\" = '\{id}')) y",
+    ),
     n("stubs", "\"Stub\" WHERE \"card_id\" \{of("card_id")} AND \"no\" = 1"),
     n("seats", "\"Card\" WHERE \"id\" \{of("card_id")} AND \"seats\" = 1"),
-    n("errands", "\"Errand\" WHERE \"card_id\" \{of("card_id")} AND \"state\" = 'asked'"),
-    n("requests", "\"_Request_\" WHERE \"host_id\" IN (SELECT \"id\" FROM \"Errand\" WHERE \"card_id\" \{of("card_id")})"),
-    n("guests erased", "\"Guest\" WHERE \"id\" \{of("guest_id")} AND \"state\" = 'done' AND \"name\" IS NULL"),
-    n("pictures", "\"Card\" WHERE \"id\" \{of("card_id")} AND \"picture\" IS NOT NULL"),
+    n(
+      "errands",
+      "\"Errand\" WHERE \"card_id\" \{of("card_id")} AND \"state\" = 'asked'",
+    ),
+    n(
+      "requests",
+      "\"_Request_\" WHERE \"host_id\" IN (SELECT \"id\" FROM \"Errand\" WHERE \"card_id\" \{of("card_id")})",
+    ),
+    n(
+      "guests erased",
+      "\"Guest\" WHERE \"id\" \{of("guest_id")} AND \"state\" = 'done' AND \"name\" IS NULL",
+    ),
+    n(
+      "pictures",
+      "\"Card\" WHERE \"id\" \{of("card_id")} AND \"picture\" IS NOT NULL",
+    ),
     n("stacks", "\"Stack\" WHERE \"item_id\" \{mine}"),
-    n("leaves", "\"Leaf\" l JOIN \"Stack\" s ON s.\"id\" = l.\"stack_id\" WHERE s.\"item_id\" \{mine}"),
+    n(
+      "cards back to the first",
+      "\"Card\" WHERE \"id\" \{of("card_id")} AND \"last\" = 'first'",
+    ),
+    n("labels", "\"Label\" WHERE \"room_id\" = '\{id}' AND \"sheets\" = 1"),
+    n("proofs", "\"Proof\" WHERE \"room_id\" = '\{id}'"),
+    n(
+      "tokens",
+      "\"Token\" WHERE \"tag_id\" \{of("tag_id")} AND \"state\" = 'open'",
+    ),
+    n(
+      "leaves",
+      "\"Leaf\" l JOIN \"Stack\" s ON s.\"id\" = l.\"stack_id\" WHERE s.\"item_id\" \{mine}",
+    ),
   ].join(" || ") +
   " FROM \"Room\" r WHERE \"id\" = '\{id}'"
 }
@@ -801,8 +1128,8 @@ let far_off : Int64 = 3_000_000_000_000L
 async fn Yard::filled(
   self : Yard,
   many : Int32,
-  due? : Int64 = far_off,
-  pictures? : Array[@m.Blob] = [],
+  due~ : Int64 = far_off,
+  pictures~ : Array[@m.Blob] = [],
 ) -> (Array[@plan.RowKey], Int64) {
   self.keys += 1
   let from = self.keys.to_int64() * 1_000_000L
@@ -939,7 +1266,9 @@ async fn Yard::seated(
     .map(r => (@m.Id::parse(r.id) : @m.Id[Card]))
     .collect()
   let ask = () => {
-    ignore(self.does(seats, self.door.system("the yard"), [seats.f.cards.to(cards)]))
+    ignore(
+      self.does(seats, self.door.system("the yard"), [seats.f.cards.to(cards)]),
+    )
   }
   if again {
     ask()

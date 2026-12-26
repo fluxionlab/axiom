@@ -446,17 +446,38 @@ pub async fn is_erased(
 }
 
 ///|
-/// The next number of the group. Each group has a count of its own that only goes up, so a number
-/// is never given twice, not even that of a row that was removed. The parent is held with `Change`,
-/// so that nobody waits here for another out of turn; the row of the count itself is locked in any case.
-pub async fn next_number(
+/// A group of rows that are counted: the entity, the column with the number, and what the rows of the group
+/// have in common.
+pub(all) struct Count {
+  entity : String
+  column : String
+  within : @plan.Cells
+}
+
+///|
+/// Draws the next `many[i]` numbers of each group, and tells the first of them. No group is named twice. Each
+/// has a count of its own that only goes up, so a number is never given twice, not even that of a row that
+/// was removed. The parent is held with `Change`, so that nobody waits here for another out of turn; the rows
+/// of the counts themselves are locked in any case, always in the same order.
+pub async fn draw_numbers(
   held : @hold.Held,
   tables : Tables,
-  entity : String,
-  column : String,
-  within : @plan.Cells,
-) -> Int64 raise @run.Stop {
-  { tables, tx: held.tx(), }.next_number(entity, column, within)
+  of : Array[Count],
+  many : Array[Int32],
+) -> Array[Int64] raise @run.Stop {
+  { tables, tx: held.tx(), }.draw_numbers(of, many)
+}
+
+///|
+/// From now on the counts of these groups go on after `last[i]`: for a group nobody else can know of, or of
+/// which this transaction has drawn more than it has given.
+pub async fn count_from(
+  held : @hold.Held,
+  tables : Tables,
+  of : Array[Count],
+  last : Array[Int64],
+) -> Unit raise @run.Stop {
+  { tables, tx: held.tx(), }.count_from(of, last)
 }
 
 ///|
@@ -584,17 +605,6 @@ pub async fn standing(
   before~ : String,
 ) -> Standing? raise @run.Stop {
   { tables, tx, }.standing_answer(process, host, before)
-}
-
-///|
-/// The moment of the dispatch that put this row there; of an entity with a key that `replays` alone.
-/// None when there is no such row.
-pub async fn born_at(
-  tx : &@driver.TransactionConn,
-  tables : Tables,
-  row : @plan.RowKey,
-) -> Int64? raise @run.Stop {
-  { tables, tx, }.born_at(row)
 }
 
 ///|

@@ -72,7 +72,8 @@ async fn on_both(
 ) -> Unit {
   let on = async fn(name : String, under : &@driver.DatabaseDriver) {
     f(open(under)) catch {
-      @run.Stop::Broken(why) | @run.Stop::Again(why) => fail("on \{name}: \{why}")
+      @run.Stop::Broken(why) | @run.Stop::Again(why) =>
+        fail("on \{name}: \{why}")
       error => fail("on \{name}: \{error}")
     }
     under.close()
@@ -106,10 +107,7 @@ async fn takes_the_same(
 }
 
 ///|
-async fn act_takes_the_same(
-  act : Act,
-  each : (Int32) -> Array[String],
-) -> Unit {
+async fn act_takes_the_same(act : Act, each : (Int32) -> Array[String]) -> Unit {
   on_both(Yard::of_acts, async fn(yard) {
     takes_the_same(yard, many => yard.act(act, many), each)
   })
@@ -131,17 +129,17 @@ async test "a message comes to a thread, which shows the latest" {
 }
 
 ///|
-#skip("one statement for each number: it goes by the rows")
 async test "tickets are opened, and numbered in their desk" {
   act_takes_the_same(Numbers, n => ["\{n + 3} numbers from 1 to \{n + 3}"])
 }
 
 ///|
-#skip("a layer that cannot be foretold reads and locks for each cause: it goes by the rows")
 async test "a contest is over, and what hangs on it falls away level by level" {
   act_takes_the_same(Cascades, n => {
     [
-      "Entry: open 0, done 1, ended \{n}", "Task: open 0, done 1, ended \{n}", "Fee: open 0, done 1, ended \{n}",
+      "Entry: open 0, done 1, ended \{n}",
+      "Task: open 0, done 1, ended \{n}",
+      "Fee: open 0, done 1, ended \{n}",
     ]
   })
 }
@@ -154,7 +152,9 @@ async test "somebody leaves, his bookings end, and what is his is erased" {
 ///|
 async test "somebody is shut out, and what he has listed and the bids on it end" {
   act_takes_the_same(ShutsOut, n => {
-    ["Listing: open 0, done 0, ended \{n}; bids 0; Bid: open 0, done 0, ended \{n}"]
+    [
+      "Listing: open 0, done 0, ended \{n}; bids 0; Bid: open 0, done 0, ended \{n}",
+    ]
   })
 }
 
@@ -247,6 +247,10 @@ fn Way::comes_to(self : Way, n : Int32) -> Array[String] {
     Erases => [here, "guests erased \{n};"]
     Drops => [here, "pictures 0;"]
     Removes => [here, "stacks 0;", "leaves 0;"]
+    Unsays => [here, "cards back to the first \{n};"]
+    Labels => [here, "labels \{n};"]
+    Stamps => [here, "proofs \{n};"]
+    Weighs => [here, "tokens \{n};"]
   }
 }
 
@@ -268,79 +272,66 @@ async test "the row each points at, foretold" {
 }
 
 ///|
-#skip("it goes by the rows")
 async test "the row each points at, not foretold" {
   way_takes_the_same(Follows, turns_by_count)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "the row with the key each has, foretold" {
   way_takes_the_same(Keys, turns_at_once)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "the row with the key each has, not foretold" {
   way_takes_the_same(Keys, turns_by_count)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a row for each, made where there is none, foretold" {
   way_takes_the_same(Makes, turns_at_once)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a row for each, made where there is none, not foretold" {
   way_takes_the_same(Makes, turns_by_count)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a number for each, all in one group, foretold" {
   way_takes_the_same(Alike, turns_at_once)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a number for each, all in one group, not foretold" {
   way_takes_the_same(Alike, turns_by_count)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a number for each, every one in a group of its own, foretold" {
   way_takes_the_same(Apart, turns_at_once)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a number for each, every one in a group of its own, not foretold" {
   way_takes_the_same(Apart, turns_by_count)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "the latest of each, foretold" {
   way_takes_the_same(Tells, turns_at_once)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "the latest of each, not foretold" {
   way_takes_the_same(Tells, turns_by_count)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a place at each, which counts them and has a gate, foretold" {
   way_takes_the_same(Sits, turns_at_once)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a place at each, which counts them and has a gate, not foretold" {
   way_takes_the_same(Sits, turns_by_count)
 }
@@ -351,7 +342,6 @@ async test "a request for each, foretold" {
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a request for each, not foretold" {
   way_takes_the_same(Sends, turns_by_count)
 }
@@ -369,13 +359,11 @@ async test "a person for each, who is erased, not foretold" {
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a large object let go by each, foretold" {
   way_takes_the_same(Drops, turns_at_once)
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a large object let go by each, not foretold" {
   way_takes_the_same(Drops, turns_by_count)
 }
@@ -386,29 +374,86 @@ async test "the rows under each are removed, and those under them, foretold" {
 }
 
 ///|
-#skip("it goes by the rows")
 async test "the rows under each are removed, and those under them, not foretold" {
   way_takes_the_same(Removes, turns_by_count)
 }
 
 ///|
-#skip("it goes by the rows")
+async test "the last of what each has said is taken back, foretold" {
+  way_takes_the_same(Unsays, turns_at_once)
+}
+
+///|
+async test "the last of what each has said is taken back, not foretold" {
+  way_takes_the_same(Unsays, turns_by_count)
+}
+
+///|
+async test "a key that is made of the number each was given, foretold" {
+  way_takes_the_same(Labels, turns_at_once)
+}
+
+///|
+async test "a key that is made of the number each was given, not foretold" {
+  way_takes_the_same(Labels, turns_by_count)
+}
+
+///|
+async test "what only a gate, a check and the order go by, foretold" {
+  way_takes_the_same(Weighs, turns_at_once)
+}
+
+///|
+async test "what only a gate, a check and the order go by, not foretold" {
+  way_takes_the_same(Weighs, turns_by_count)
+}
+
+///|
+/// What is locked after somebody has asked what time it is has to be locked from the start. That is found out
+/// once for all layers, and not once for each.
+async test "it begins again once, however many are locked too late and in however many layers" {
+  on_both(Yard::of_ways, async fn(yard) {
+    let on_postgres = yard.watched.under.dialect() is Postgres
+    for by in [turns_at_once, turns_by_count] {
+      takes_the_same(
+        yard,
+        async fn(many) {
+          let (sent, says) = yard.goes_way(by, Stamps, many)
+          assert_eq(
+            sent.iter().filter(s => s.sql == "BEGIN").count(),
+            if on_postgres {
+              2
+            } else {
+              1
+            },
+          )
+          (sent, says)
+        },
+        n => Way::comes_to(Stamps, n),
+      )
+    }
+  })
+}
+
+///|
 async test "seats at so many places that are named" {
   on_both(Yard::of_ways, async fn(yard) {
-    takes_the_same(yard, many => yard.seated(many, again=false), n => ["seats \{n};"])
+    takes_the_same(yard, many => yard.seated(many, again=false), n => {
+      ["seats \{n};"]
+    })
   })
 }
 
 ///|
-#skip("it goes by the rows")
 async test "the same seats once more" {
   on_both(Yard::of_ways, async fn(yard) {
-    takes_the_same(yard, many => yard.seated(many, again=true), n => ["seats \{n};"])
+    takes_the_same(yard, many => yard.seated(many, again=true), n => {
+      ["seats \{n};"]
+    })
   })
 }
 
 ///|
-#skip("it goes by the rows")
 async test "a list of what is personal is told" {
   on_both(Yard::of_ways, async fn(yard) {
     takes_the_same(yard, many => yard.is_told(many), n => ["\{n} on record"])
@@ -416,10 +461,11 @@ async test "a list of what is personal is told" {
 }
 
 ///|
-#skip("it goes by the rows")
 async test "somebody leaves of whom much was told" {
   on_both(Yard::of_ways, async fn(yard) {
-    takes_the_same(yard, many => yard.quits_after(many), n => ["\{n} on record, 0 left"])
+    takes_the_same(yard, many => yard.quits_after(many), n => {
+      ["\{n} on record, 0 left"]
+    })
   })
 }
 
@@ -460,7 +506,9 @@ async test "beyond a thousand every further thousand takes the same few more" {
       assert_eq(all[2].length() - all[1].length(), more)
       assert_true(more <= 5 * one, msg="\{act.name()}: \{more} more")
       let most = (sent : Array[Sent]) => {
-        sent.iter().fold(init=0, (m, s) => if s.values > m { s.values } else { m })
+        sent
+        .iter()
+        .fold(init=0, (m, s) => if s.values > m { s.values } else { m })
       }
       assert_eq(most(all[2]), most(all[0]))
     }

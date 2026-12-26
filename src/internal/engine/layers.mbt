@@ -159,6 +159,24 @@ async fn Work::layer(
   let ledger = self.ledger
   self.layer += 1
   let was = self.fork(start)
+  // What the first one causes was foreseen from the start.
+  if self.layer > 1 {
+    was.hold_ahead(events)
+    self.same_moment(was)
+  }
+  let lined = []
+  for event in events {
+    for rule in self.rules_of(event) {
+      if rule.line is Some(line) {
+        let stand = event.stand(was)
+        let eyes = was.eyes(event=stand.event, was?=stand.was)
+        for by in line.by {
+          lined.push((by.0, eyes))
+        }
+      }
+    }
+  }
+  was.read_ahead(lined, one => ignore(@eval.value(one.0, one.1)))
   let calls : Array[Call] = []
   for event in events {
     calls.append(self.calls_of(event, was))
@@ -608,6 +626,11 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
     let (of, all) = self.line_up_set(step, each, none)
     self.swept.push((step.name, of))
     let in_it : Map[String, Array[Place]] = Map([])
+    self.read_ahead(all, id => {
+      for part in parts(each.where_) {
+        ignore(@eval.holds(part, row(id)))
+      }
+    })
     let ids = if one_by_one {
       all
     } else {

@@ -34,7 +34,9 @@ let all_kinds : Array[Kind] = [Frame, Draw, Lock, Read, Write, Record]
 ///|
 fn kind_of(sql : String) -> Kind {
   let sql = sql.trim().to_owned()
-  let starts = (words : Array[String]) => words.iter().any(w => sql.has_prefix(w))
+  let starts = (words : Array[String]) => {
+    words.iter().any(w => sql.has_prefix(w))
+  }
   if starts([
       "BEGIN", "COMMIT", "ROLLBACK", "SAVEPOINT", "RELEASE", "SET ", "SELECT set_config",
     ]) {
@@ -52,7 +54,9 @@ fn kind_of(sql : String) -> Kind {
     sql.contains(" UPDATE \"") ||
     sql.contains("DELETE FROM") {
     Write
-  } else if ["pg_advisory_xact_lock", "pg_try_advisory_xact_lock"].iter().any(w => sql.contains(w)) ||
+  } else if ["pg_advisory_xact_lock", "pg_try_advisory_xact_lock"]
+    .iter()
+    .any(w => sql.contains(w)) ||
     ["FOR UPDATE", "FOR NO KEY UPDATE", "FOR SHARE", "FOR KEY SHARE"]
     .iter()
     .any(w => sql.contains(w)) {
@@ -91,7 +95,7 @@ fn Watched::note(
   self : Watched,
   tx : Int32,
   sql : String,
-  values? : Int32 = 0,
+  values~ : Int32 = 0,
 ) -> Unit {
   if self.watching {
     self.sent.push({ tx, sql, values, })
@@ -100,10 +104,7 @@ fn Watched::note(
 
 ///|
 /// What is sent while this is done.
-async fn Watched::during(
-  self : Watched,
-  f : async () -> Unit,
-) -> Array[Sent] {
+async fn Watched::during(self : Watched, f : async () -> Unit) -> Array[Sent] {
   self.sent.clear()
   self.watching = true
   defer {

@@ -22,7 +22,7 @@ pub async fn step(
 /// One dispatch, begun again in the same transaction where that is allowed.
 async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
   let (ids, draws) = (run.ids, run.draws)
-  run.counted = run.numbers.length()
+  run.numbers.clear()
   run.births.clear()
   for ;; {
     let known = run.memory.known.weight()
@@ -147,6 +147,7 @@ fn Work::new(
     call: None,
     ledger: Ledger::new(),
     handed_over: None,
+    old_births: Map([]),
     asked: None,
     decided_from: (0, 0),
     tied: Map([]),
@@ -532,6 +533,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     ignore(run.engine.tables.wants_apart(writes, dry))
     return outcome
   }
+  self.numbers_settle()
   let fired = ending.fired.copy()
   fired.append(self.silenced(ending.fired))
   if writes is [] &&

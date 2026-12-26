@@ -127,9 +127,7 @@ let booking_pen : @m.Pen[Booking] = @m.pen(
         Open,
         h => {
           h[b.slot.then(slot.f.state)].among([Open]) &
-          h[b.slot.then(slot.f.taken)].at_most(
-            h[b.slot.then(slot.f.capacity)],
-          )
+          h[b.slot.then(slot.f.taken)].at_most(h[b.slot.then(slot.f.capacity)])
         },
         or_refuse=over,
       ),

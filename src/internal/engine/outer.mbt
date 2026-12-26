@@ -11,10 +11,8 @@ pub struct Run {
   priv mut ids : Int32
   /// The ids of the rows the dispatch under way makes, by which birth each is.
   priv births : Map[String, String]
-  /// The numbers of sequences this transaction was given, and how many of them the dispatches before the
-  /// one under way have used.
-  priv numbers : Array[Numbered]
-  priv mut counted : Int32
+  /// The numbers the dispatch under way has drawn, by their group.
+  priv numbers : Map[Place, Numbers]
   /// The transaction is there for one dispatch alone.
   priv alone : Bool
   priv after : Array[async () -> Unit]
@@ -312,8 +310,7 @@ async fn[T] attempt(
     draws: 0,
     ids: 0,
     births: Map([]),
-    numbers: [],
-    counted: 0,
+    numbers: Map([]),
     alone,
     after: [],
     changed: Map([]),

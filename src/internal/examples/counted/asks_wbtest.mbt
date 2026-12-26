@@ -225,7 +225,10 @@ priv enum Starts {
 }
 
 ///|
-fn starts(name : String, what : Starts) -> @m.Interaction[Start, Unit, @m.System] {
+fn starts(
+  name : String,
+  what : Starts,
+) -> @m.Interaction[Start, Unit, @m.System] {
   @m.interaction(
     name,
     who=@m.system,
@@ -295,7 +298,7 @@ fn starts(name : String, what : Starts) -> @m.Interaction[Start, Unit, @m.System
             contest.f.state.born(Open),
           ])
           out.push(one.row())
-          for _ in 0..=many {
+          for _ in 0..<=many {
             let x = entry_pen.numbered(ctx, i.entries, [
               entry.f.contest.to(one.id()),
               entry.f.state.born(Open),
@@ -425,12 +428,9 @@ let counted : @m.Module = @m.module_(
     )
     w.compute(
       thread.f.last,
-      @m.latest(
-        message,
-        by=message.f.thread,
-        value=x => x[message.f.body],
-        order=x => x[message.f.at],
-      ),
+      @m.latest(message, by=message.f.thread, value=x => x[message.f.body], order=x => {
+        x[message.f.at]
+      }),
     )
     w.compute(ticket.f.at_desk, @m.lookup(ticket.f.desk.then(desk.f.title)))
     w.compute(
@@ -441,9 +441,7 @@ let counted : @m.Module = @m.module_(
     )
     w.compute(
       listing.f.bids,
-      @m.count(bid, by=bid.f.listing, where_=b => {
-        b[bid.f.state].among([Open])
-      }),
+      @m.count(bid, by=bid.f.listing, where_=b => b[bid.f.state].among([Open])),
     )
     w.when_asked(book, (i, me) => {
       [
@@ -451,7 +449,7 @@ let counted : @m.Module = @m.module_(
           s,
           e,
         ) => {
-          let { taken, capacity, state } = slot.f
+          let { taken, capacity, state, } = slot.f
           @m.when(s[state].among([Ended]), @m.refuse(over))
           .when(s[taken].at_least(s[capacity]), @m.refuse(full))
           .otherwise(
@@ -481,37 +479,34 @@ let counted : @m.Module = @m.module_(
         within=booking.f.slot,
         of=e => e.id(),
         where_=(b, _) => b[booking.f.state].among([Open]),
-        door=@m.closed(
-          (s, _) => s[slot.f.state].among([Ended]),
-          or_refuse=over,
-        ),
+        door=@m.closed((s, _) => s[slot.f.state].among([Ended]), or_refuse=over),
         (b, _) => goes(booking_pen, b, booking.f.state, Ended),
       ),
     ])
     w.when_asked(post, (i, _) => {
       [
-        @m.at(thread, e => @m.by_id(e[i.thread], missing=@m.refuse(not_found)), (
-          t,
-          e,
-        ) => {
-          @m.always(
-            message_pen.births(_ => {
-              [
-                message.f.thread.from(t.id()),
-                message.f.body.from(e[i.body]),
-                message.f.at.from(e.now()),
-              ]
-            }),
-          )
-        }),
+        @m.at(
+          thread,
+          e => @m.by_id(e[i.thread], missing=@m.refuse(not_found)),
+          (t, e) => {
+            @m.always(
+              message_pen.births(_ => {
+                [
+                  message.f.thread.from(t.id()),
+                  message.f.body.from(e[i.body]),
+                  message.f.at.from(e.now()),
+                ]
+              }),
+            )
+          },
+        ),
       ]
     })
     w.when_asked(paid_in, (i, _) => {
       [
-        @m.at(fee, e => @m.by_id(e[i.fee], missing=@m.refuse(not_found)), (
-          f,
-          _,
-        ) => goes(fee_pen, f, fee.f.state, Done)),
+        @m.at(fee, e => @m.by_id(e[i.fee], missing=@m.refuse(not_found)), (f, _) => {
+          goes(fee_pen, f, fee.f.state, Done)
+        }),
       ]
     })
     w.on(fee.f.state.enters(Done), [
@@ -569,10 +564,9 @@ let counted : @m.Module = @m.module_(
     ])
     w.when_asked(leave, (_, me) => {
       [
-        @m.at(user, _ => @m.by_id(me.id(), missing=@m.refuse(not_found)), (
-          u,
-          _,
-        ) => goes(user_pen, u, user.f.state, Done)),
+        @m.at(user, _ => @m.by_id(me.id(), missing=@m.refuse(not_found)), (u, _) => {
+          goes(user_pen, u, user.f.state, Done)
+        }),
       ]
     })
     w.on(user.f.state.enters(Done), [

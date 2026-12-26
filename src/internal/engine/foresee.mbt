@@ -845,23 +845,26 @@ fn Work::pointing_at(
 }
 
 ///|
-/// The rows of every node, as far as they can be told from the start. What one is foretold to do may let
-/// another do more, so it is gone through until there is nothing more; where that takes too long, what is
+/// The rows of every node, as far as they can be told from these, each at its node: from the start, or from
+/// what has caused the layer that begins. What one is foretold to do may let another do more, so it is gone through until there is nothing more; where that takes too long, what is
 /// left is held when its turn comes.
-fn Work::foreseen(self : Work, start : Stand) -> Array[Array[Stand]] {
+fn Work::foreseen(
+  self : Work,
+  from : Array[(Int32, Stand)],
+) -> Array[Array[Stand]] {
   self.coming.clear()
   self.coming_as.clear()
   self.makers.clear()
   self.turning.clear()
   for _ in 0..<most_rounds {
     let told = self.told
-    let stands = self.foreseen_once(start)
+    let stands = self.foreseen_once(from)
     self.count_makers(stands)
     if self.told == told {
       return stands
     }
   }
-  self.foreseen_once(start)
+  self.foreseen_once(from)
 }
 
 ///|
@@ -902,11 +905,17 @@ fn makes_rows(step : @plan.StepPlan) -> Bool {
 }
 
 ///|
-fn Work::foreseen_once(self : Work, start : Stand) -> Array[Array[Stand]] {
+fn Work::foreseen_once(
+  self : Work,
+  from : Array[(Int32, Stand)],
+) -> Array[Array[Stand]] {
   let stands : Array[Array[Stand]] = self.root.nodes.map(_ => [])
-  guard stands is [first, ..] else { return stands }
-  first.push(start)
-  if self.root.root is Asked(name) &&
+  guard !stands.is_empty() else { return stands }
+  for one in from {
+    stands[one.0].push(one.1)
+  }
+  if from is [(0, start)] &&
+    self.root.root is Asked(name) &&
     self.program().ask(name) is Some(ask) &&
     self.run.memory.decided.get(name) is Some(rows) {
     for one in rows {

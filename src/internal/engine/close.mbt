@@ -6,12 +6,16 @@ async fn Work::gates_hold(self : Work, entered : Array[Entered]) -> Unit {
   guard entered is [_, ..] else { return }
   for limits in self.program().limits {
     for gate in limits.gates {
-      for one in entered {
-        if one.row.entity == limits.entity &&
-          one.column == gate.column &&
-          one.state == gate.state {
-          self.gate_holds(gate, one)
-        }
+      let mine = entered.filter(one => {
+        one.row.entity == limits.entity &&
+        one.column == gate.column &&
+        one.state == gate.state
+      })
+      self.read_ahead(mine, one => {
+        ignore(@eval.holds(gate.cond, self.eyes(host=Row(one.row))))
+      })
+      for one in mine {
+        self.gate_holds(gate, one)
       }
     }
   }
@@ -69,6 +73,7 @@ async fn Work::still_there(
   entered : Array[Entered],
 ) -> Array[Entered] {
   let out = []
+  self.read_ahead(entered, one => ignore(self.store.get(one.row)))
   for one in entered {
     if self.ask(() => self.store.get(one.row) is Some(_)) {
       out.push(one)
@@ -96,6 +101,11 @@ async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
       .map(key => (key, self.eyes(host=Row(key))))
     for check in limits.checks {
       let all = parts(check.cond)
+      self.read_ahead(mine, one => {
+        for part in all {
+          ignore(@eval.holds(part, one.1))
+        }
+      })
       for one in mine {
         let (key, eyes) = one
         for part in all {
@@ -113,6 +123,11 @@ async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
     }
     for group in limits.one_of {
       let (columns, needed) = group
+      self.read_ahead(mine, one => {
+        for column in columns {
+          ignore(one.1.read(Row(one.0), column))
+        }
+      })
       for one in mine {
         let (key, eyes) = one
         let mut n = 0
@@ -164,6 +179,9 @@ async fn Work::looked_up_anew(self : Work) -> Array[@plan.RowKey] {
             path.hops[i - j - 1].to
           }
           let next = []
+          self.read_ahead(ids, of => {
+            ignore(self.store.children({ entity, column: hop.via, of, }))
+          })
           for of in ids {
             next.append(
               self.ask(() => {

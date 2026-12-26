@@ -251,26 +251,28 @@ async fn Writer::put_personal(
   personal : Array[(String, @plan.Value)],
   owners : Map[String, Array[Owner]],
 ) -> Unit raise @run.Stop {
+  let rows = []
   for one in personal {
     let his = match owners.get(item_of(one.0)) {
       Some([_, ..] as all) => all.map(o => (o.kind, o.id))
       _ => [("", "")]
     }
     for owner in his {
-      let _ = self.add(
-        Personal,
-        [
-          ("of", Text("Received")),
-          ("of_id", Text(id)),
-          ("item", Text(one.0)),
-          ("value", text_of(kept(one.1))),
-          ("who", Text(owner.0)),
-          ("id", Text(owner.1)),
-        ],
-        or_else=" ON CONFLICT (\"of\", \"of_id\", \"item\", \"who\", \"id\") DO NOTHING",
-      )
+      rows.push([
+        ("of", @driver.SqlValue::Text("Received")),
+        ("of_id", Text(id)),
+        ("item", Text(one.0)),
+        ("value", text_of(kept(one.1))),
+        ("who", Text(owner.0)),
+        ("id", Text(owner.1)),
+      ])
     }
   }
+  let _ = self.add_all(
+    Personal,
+    rows,
+    or_else=" ON CONFLICT (\"of\", \"of_id\", \"item\", \"who\", \"id\") DO NOTHING",
+  )
 }
 
 ///|

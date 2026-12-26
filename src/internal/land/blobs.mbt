@@ -78,16 +78,14 @@ async fn Writer::blobs_told(
       raise not_found(at.0, at.1)
     }
   }
-  let gone = let_go.keys().collect()
-  gone.sort()
-  // One after the other: two dispatches then never wait for each other crosswise.
-  for key in gone {
-    let _ = self.execute(
-      "UPDATE \{blob} SET \"ask_at\" = \{self.whole(1)} WHERE \"key\" = \{self.word(2)}",
-      [Int(now), Text(key)],
-    )
-  }
-  !gone.is_empty()
+  self.change_kernel(
+    Blob,
+    "\"ask_at\" = \{self.whole(1)}",
+    [Int(now)],
+    "key",
+    let_go.keys().collect(),
+  )
+  !let_go.is_empty()
 }
 
 ///|

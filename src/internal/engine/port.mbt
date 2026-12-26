@@ -416,7 +416,7 @@ async fn Work::hold_for_decided(
       self.quiet -= 1
       self.ledger.mute -= 1
     }
-    self.guess({ event: self.start, was: Some(self.start), })
+    self.guess([(0, { event: self.start, was: Some(self.start), })])
   }
   self.hold(wanted)
 }
@@ -524,6 +524,12 @@ async fn Work::decide(
   }
   self.read_pointed_at(left)
   self.hold_for_decided(ask, left)
+  let ahead = []
+  for one in left {
+    ahead.push((one.1, self.told(self.entity(one.1), one.3)))
+  }
+  self.births_ahead(ahead)
+  self.lines_ahead(self.lines_with(ahead))
   let from = self.queue.length()
   let caused : Array[(Int32, Happened)] = []
   while left is [_, ..] {

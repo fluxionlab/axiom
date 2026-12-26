@@ -39,10 +39,11 @@ async fn Work::replayed(
       at="\{entity.name}.key(\{key.columns.join(", ")})",
       about=None,
     )
-    let (tx, tables) = (self.tx(), self.store.tables)
-    guard @land.born_at(tx, tables, old) is Some(born) else {
+    self.births_known(entity.name, [id])
+    guard self.old_births.get(old) is Some(birth) else {
       raise @run.Stop::Broken("\{entity.name} \{id}: when it was born is lost")
     }
+    let born = birth.at
     let codes : Array[String] = []
     let said = if doing.branch is Decided && self.asked is Some(asked) {
       guard self.decided_then(asked, born) is Some(then) else {
@@ -71,7 +72,7 @@ async fn Work::replayed(
       .keys()
       .filter(c => entity.column(c) is Some(column) && !(column.how is Fixed))
       .collect()
-    let was = @land.as_born(tx, tables, row, may_change)
+    let was = birth.cells(row, may_change)
     let new = was.copy()
     for column, value in compared {
       new[column] = value
@@ -81,7 +82,7 @@ async fn Work::replayed(
       .filter(c => c.1 is Text(text) && codes.contains(text))
       .map(c => c.0)
       .collect()
-    guard tables.told_again(
+    guard self.store.tables.told_again(
       {
         entity: entity.name,
         now: born,
@@ -98,6 +99,20 @@ async fn Work::replayed(
     return Some(old)
   }
   None
+}
+
+///|
+/// Reads how these rows were born, where it is not known yet.
+async fn Work::births_known(
+  self : Work,
+  entity : String,
+  ids : Array[String],
+) -> Unit {
+  let ids = ids.filter(id => !self.old_births.contains({ entity, id, }))
+  guard ids is [_, ..] else { return }
+  for id, birth in @land.births_of(self.tx(), self.store.tables, entity, ids) {
+    self.old_births[{ entity, id, }] = birth
+  }
 }
 
 ///|

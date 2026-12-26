@@ -942,22 +942,3 @@ async fn Writer::fired_at(
     _ => None
   }
 }
-
-///|
-/// `born_at`.
-async fn Writer::born_at(
-  self : Writer,
-  row : @plan.RowKey,
-) -> Int64? raise @run.Stop {
-  if !self.tables.table(row.entity).born {
-    raise Broken("it is not kept when a row of \{row.entity} was born")
-  }
-  let found = self.query(
-    "SELECT \{@names.own(Born)} FROM \{@names.table(row.entity)} WHERE \"id\" = \{self.word(1)}",
-    [Text(row.id)],
-  )
-  match found {
-    [one] if one.get_at(0) is Some(Int(at)) => Some(at)
-    _ => None
-  }
-}

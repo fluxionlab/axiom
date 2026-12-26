@@ -36,7 +36,7 @@ async fn Yard::open(
   under : &@driver.DatabaseDriver,
   module_ : @m.Module,
   handler : @m.Handler,
-  digest_keys? : Map[String, Bytes] = Map([]),
+  digest_keys~ : Map[String, Bytes] = Map([]),
 ) -> Yard {
   let cap = @kernel.Cap::mint()
   let watched = Watched::over(under)
@@ -64,15 +64,7 @@ async fn Yard::open(
   let worker = @outside.Worker::new(engine, name="the worker", [
     handler.code(cap),
   ])
-  {
-    engine,
-    watched,
-    cap,
-    door: @m.Door::new(cap),
-    worker,
-    ann: "",
-    keys: 0,
-  }
+  { engine, watched, cap, door: @m.Door::new(cap), worker, ann: "", keys: 0, }
 }
 
 ///|
@@ -145,11 +137,7 @@ async fn Yard::tickets(
 }
 
 ///|
-async fn Yard::says(
-  self : Yard,
-  act : Act,
-  id : String,
-) -> String {
+async fn Yard::says(self : Yard, act : Act, id : String) -> String {
   let personal = "(SELECT count(*) FROM (SELECT \"name\" AS p FROM \"User\" WHERE \"id\" = '\{id}' UNION ALL SELECT \"note\" FROM \"Booking\" WHERE \"guest_id\" = '\{id}') x WHERE p IS NOT NULL)"
   let rows = self.watched.under.query(came_to(act, id, personal), [])
   if rows is [row] && row.get_at(0) is Some(Text(says)) {
@@ -224,9 +212,9 @@ async fn Yard::act(
     }
     Cascades => {
       let rows = self.does(start_contest, self.door.system("the yard"), [
-        start_contest.f.many.to(many.to_int64()),
-        start_contest.f.whose.to(None),
-      ]).born
+          start_contest.f.many.to(many.to_int64()),
+          start_contest.f.whose.to(None),
+        ]).born
       about = rows[0].id
       let paid = rows.iter().find_first(r => r.entity == "Fee").unwrap().id
       self.watched.during(() => {

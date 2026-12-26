@@ -69,6 +69,7 @@ async fn Work::row_of(
   entity : @plan.EntityPlan,
   given : @plan.Cells,
   doing : Doing,
+  key : @plan.RowKey,
 ) -> @plan.Cells {
   let cells : @plan.Cells = Map([])
   let sequences = match self.program().limits_of(entity.name) {
@@ -137,7 +138,7 @@ async fn Work::row_of(
     for name in group {
       of[name] = cells.get(name).unwrap_or(Null)
     }
-    cells[column] = Int(self.number(entity.name, column, of))
+    cells[column] = Int(self.number(key, column, of))
   }
   tails(entity, cells)
   cells
@@ -158,52 +159,6 @@ fn tails(entity : @plan.EntityPlan, cells : @plan.Cells) -> Unit {
       }
     }
   }
-}
-
-///|
-/// The next number within this group.
-async fn Work::number(
-  self : Work,
-  entity : String,
-  column : String,
-  group : @plan.Cells,
-) -> Int64 {
-  if self.dry is Some(_) {
-    return 0L
-  }
-  let at = Place::Next(
-    entity,
-    column,
-    group_name(group.keys().collect(), group),
-  )
-  self.ledger.put(at, Worked(Null, true))
-  // Those that rows of this very dispatch have which are there at this point. A row that is made once
-  // more, as somebody else finds it, is given the one it had.
-  let taken : Map[Int64, Unit] = Map([])
-  for key, made in self.made {
-    if key.entity == entity &&
-      made.birth.get(column) is Some(Int(n)) &&
-      group.iter().all(g => made.birth.get(g.0).unwrap_or(Null) == g.1) {
-      taken[n] = ()
-    }
-  }
-  for one in self.run.numbers[self.run.counted:] {
-    if one.entity == entity &&
-      one.column == column &&
-      one.group == group &&
-      !taken.contains(one.number) {
-      return one.number
-    }
-  }
-  let number = @land.next_number(
-    self.run.held,
-    self.store.tables,
-    entity,
-    column,
-    group,
-  )
-  self.run.numbers.push({ entity, column, group, number, })
-  number
 }
 
 ///|
@@ -229,7 +184,7 @@ async fn Work::insert(
   let before = doing.origin()
   let cells = {
     self.hold_for(node, stand_of(key, self.told(entity, given)))
-    self.row_of(entity, given, doing)
+    self.row_of(entity, given, doing, key)
   }
   self.hold_for(node, stand_of(key, cells))
   if self.replayed(entity, given, cells, doing, by_kernel) is Some(old) {
@@ -605,8 +560,11 @@ async fn Work::nothing_points_at_removed(self : Work) -> Unit {
   for of in self.program().entities {
     for one in self.pointing_at(of.name) {
       let (entity, column, _) = one
+      let removed = removed.filter(key => key.entity == of.name)
+      self.read_ahead(removed, key => {
+        ignore(self.store.children({ entity, column, of: key.id, }))
+      })
       for key in removed {
-        guard key.entity == of.name else { continue }
         let ids = self.ask(() => {
           self.store.children({ entity, column, of: key.id, })
         })

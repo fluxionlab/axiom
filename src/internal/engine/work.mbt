@@ -58,6 +58,8 @@ priv struct Work {
   mut host : @plan.RowKey?
   /// So many of `entered` have been asked what their state asks for.
   mut gated : Int32
+  /// How rows were born that are there already where one would have been made.
+  old_births : Map[@plan.RowKey, @land.Birth]
   /// What `whose` told each named row to hang on, by the item that names it.
   tied : Map[String, Array[@plan.RowKey]]
   /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
@@ -171,6 +173,26 @@ async fn[T] Work::ask(self : Work, f : () -> T raise @eval.Short) -> T {
         "something could not be read, and nobody can say what",
       )
     }
+    self.store.fetch(self.tx())
+  }
+}
+
+///|
+/// Asks the same of all of these, only to have read what it takes: what is missing for any of them is read
+/// for all at once. Whoever asks then finds it, and what cannot be told is told in its turn.
+async fn[A] Work::read_ahead(
+  self : Work,
+  all : Array[A],
+  f : (A) -> Unit raise @eval.Short,
+) -> Unit {
+  guard all.length() > 1 else { return }
+  for ;; {
+    for one in all {
+      self.quietly(() => f(one)) catch {
+        _ => ()
+      }
+    }
+    guard !self.store.lacks.is_empty() else { return }
     self.store.fetch(self.tx())
   }
 }
@@ -339,8 +361,16 @@ async fn Work::take_now(self : Work) -> Unit {
     guard held != self.now_with && self.tx().dialect() is Postgres else {
       return
     }
+    // It goes on by the moment it has, to find whatever else is locked too late; but nothing of it counts.
+    // Then all of that is held from the start, and it begins again once and not once for each.
     if self.now_used {
-      raise Anew("something was locked after it had been asked what time it is")
+      self.now_with = held
+      if self.run.lacks is None {
+        self.run.lacks = Some(
+          "something was locked after it had been asked what time it is",
+        )
+      }
+      return
     }
   }
   let env = self.run.engine.env
@@ -375,16 +405,6 @@ fn Run::id_for(self : Run, birth : String) -> String {
   let id = self.new_id()
   self.births[birth] = id
   id
-}
-
-///|
-/// A number that was counted for a row. It is not counted twice where the dispatch begins again in
-/// the same transaction.
-priv struct Numbered {
-  entity : String
-  column : String
-  group : @plan.Cells
-  number : Int64
 }
 
 ///|

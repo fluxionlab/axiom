@@ -2289,17 +2289,16 @@ async fn a_birth_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
+  let births = within(driver, tx => {
+    births_of(tx, tables, "Seat", ["s1", "s2", "s3"])
+  })
   for id in ["s1", "s3"] {
     let now = stored_in(driver, tables, "Seat", id)
-    let then = within(driver, tx => as_born(tx, tables, now, ["room"]))
-    assert_eq(then, a_seat(id, {}))
-    assert_eq(within(driver, tx => as_born(tx, tables, now, [])), now.cells)
+    assert_eq(births[id].cells(now, ["room"]), a_seat(id, {}))
+    assert_eq(births[id].cells(now, []), now.cells)
   }
-  assert_eq(within(driver, tx => born_at(tx, tables, row)), Some(70L))
-  assert_eq(
-    within(driver, tx => born_at(tx, tables, { ..row, id: "s2", })),
-    None,
-  )
+  assert_eq(births.get(row.id).map(b => b.at), Some(70L))
+  assert_false(births.contains("s2"))
 }
 
 ///|
@@ -2795,4 +2794,16 @@ test "the same thing told again, with another code and another moment" {
   assert_false(
     alike(row("abc", 5100L, "[2]", 2L), ["code", "until", "rest"], ["code"], []),
   )
+}
+
+///|
+/// The next number of one group.
+async fn next_number(
+  held : @hold.Held,
+  tables : Tables,
+  entity : String,
+  column : String,
+  within : @plan.Cells,
+) -> Int64 raise @run.Stop {
+  draw_numbers(held, tables, [{ entity, column, within, }], [1])[0]
 }

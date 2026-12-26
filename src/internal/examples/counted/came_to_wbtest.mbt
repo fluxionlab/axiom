@@ -48,7 +48,16 @@ fn Act::name(self : Act) -> String {
 
 ///|
 let all_acts : Array[Act] = [
-  Books, Closes, Posts, Numbers, Cascades, Leaves, ShutsOut, Lists, AsksPrints, Prints,
+  Books,
+  Closes,
+  Posts,
+  Numbers,
+  Cascades,
+  Leaves,
+  ShutsOut,
+  Lists,
+  AsksPrints,
+  Prints,
   Repeats,
 ]
 
