@@ -82,7 +82,18 @@ let declared : Array[Rule] = [
         p.item.ty.targets().each(to => used(to, "\{act}.\{p.at}"))
       }
       for p in w.places {
-        p.cond.walk(x => if x is Beside(b) { used(b.entity, p.at) })
+        for row in [p.host, p.event, p.line] {
+          if row is Entity(name) {
+            used(name, p.at)
+          }
+        }
+        p.ast.walk(x => {
+          match x {
+            Beside({ entity, .. }) | HowMany({ entity, .. }) =>
+              used(entity, p.at)
+            _ => ()
+          }
+        })
       }
       for e in w.entities {
         for c in e.columns {

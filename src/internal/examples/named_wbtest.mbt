@@ -2500,7 +2500,7 @@ let named : Array[Example] = [
     about: "a condition that asks whether somebody counts",
     modules: [@m.module_("m", [n02_actdo.part()])],
     refused: [
-      "C2 condition counts: asks another table: a condition only goes by the row itself and the rows it refers to. Write it as a policy",
+      "C2 condition counts: asks another table: a condition only goes by the row itself and the rows it refers to. Ask that beside it, wherever the condition is used, or write it as a policy",
     ],
     listed: [],
   },

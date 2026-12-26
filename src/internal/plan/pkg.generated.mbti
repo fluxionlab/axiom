@@ -9,6 +9,8 @@ import {
 // Values
 pub const RECORD : String = "record"
 
+pub fn all_written(Array[ModulePlan]) -> AllWritten
+
 pub fn by_letters(String, String) -> Int32
 
 // Errors
@@ -18,6 +20,13 @@ pub(all) suberror Astray {
 }
 
 // Types and methods
+#derive(@debug.Debug)
+pub(all) struct AllWritten {
+  expressions : Array[WrittenPlan]
+  callers : Array[WhoPlan]
+  // private fields
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum AlsoPlan {
   Never(Ast)
@@ -759,6 +768,7 @@ pub(all) enum Reach {
 #derive(@debug.Debug)
 pub(all) struct ReadPlan {
   from : String
+  given : Bool
   before : Array[Hop]
   path : Path?
 }
@@ -834,6 +844,13 @@ pub(all) struct RowKey {
   id : String
 }
 pub fn RowKey::before(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RowOf {
+  Entity(String)
+  Given(String)
+  Nothing
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SeePlan {
@@ -1011,6 +1028,7 @@ pub(all) enum TypePlan {
   NotPersonal(TypePlan, String)
 }
 pub fn TypePlan::any_personal(Self) -> Bool
+pub fn TypePlan::apart(Self) -> Self
 pub fn TypePlan::bare(Self) -> Self
 pub fn TypePlan::hides(Self) -> Bool
 pub fn TypePlan::holds_personal(Self) -> Bool
@@ -1169,6 +1187,17 @@ pub(all) struct WirePlan {
   steps : Array[StepPlan]
   after : Array[SourcePlan]
 }
+
+#derive(@debug.Debug)
+pub(all) struct WrittenPlan {
+  at : String
+  ast : Ast
+  host : RowOf
+  event : RowOf
+  line : RowOf
+  me : WhoPlan?
+}
+pub fn WrittenPlan::look(Self, (Asking) -> Unit) -> Unit
 
 // Type aliases
 pub type Cells = Map[String, Value]

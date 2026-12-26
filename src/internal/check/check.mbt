@@ -16,30 +16,21 @@ pub struct World {
   priv interactions : Array[@plan.AskPlan]
   /// Every entity as somebody had it in hand, with what he used it for.
   priv in_hand : Array[(String, @plan.EntityPlan)]
-  /// Every use of a kind of caller, the layers below and those `is_live` asks about included.
+  /// Every use of a kind of caller, wherever it is written down, the layers below and those `is_live` asks
+  /// about included.
   priv used : Array[@plan.WhoPlan]
   /// The first use of each name.
   priv kinds : Array[@plan.WhoPlan]
   /// Every item of every payload, those in records included, with the interaction.
   priv items : Array[(String, @plan.PlacedPlan)]
-  /// Every condition there is. Whatever is told of conditions goes through this, so that a new place to
-  /// write one in is looked at by all of it.
-  priv places : Array[Place]
+  /// Every condition there is, and every value that is worked out. Whatever is told of conditions goes
+  /// through this; which places there are is told by `@plan.all_written`, and by nothing here.
+  priv places : Array[@plan.WrittenPlan]
   /// The entities the record of every dispatch goes into.
   priv audits : Array[String]
   /// The same all in one, as whoever runs it would have it, only that nothing of it is made sure of yet.
   priv program : @plan.Program
   priv caused : Array[Caused]
-}
-
-///|
-/// Where a condition stands: what it is told by, the entity of the row it is about, where there is
-/// one, and who `me` is.
-priv struct Place {
-  at : String
-  cond : @plan.Ast
-  line : String
-  me : @plan.WhoPlan
 }
 
 ///|
@@ -68,42 +59,24 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
       }
     }
   }
-  let used = interactions.map(i => i.needed()).flatten()
+  let { expressions, callers, } = @plan.all_written(modules)
   let kinds : Array[@plan.WhoPlan] = []
-  for w in used {
+  for w in callers {
     if !kinds.iter().any(k => k.name == w.name) {
       kinds.push(w)
     }
   }
   let items = interactions.map(i => i.placed().map(p => (i.name, p))).flatten()
-  let places : Array[Place] = []
-  for u in used {
-    u
-    .terms()
-    .each(t => places.push({ at: u.name, cond: t.cond, line: "", me: u, }))
-  }
-  for i in interactions {
-    for n in i.named() {
-      for way in n.whose.ways() {
-        places.push({
-          at: "\{i.name}.\{n.at}",
-          cond: way.1,
-          line: n.whose.to,
-          me: n.who,
-        })
-      }
-    }
-  }
   let program = declared_in(modules)
   {
     entities,
     by_name,
     interactions,
     in_hand: modules.map(m => m.used).flatten(),
-    used,
+    used: callers,
     kinds,
     items,
-    places,
+    places: expressions,
     audits: modules.map(m => m.audits).flatten(),
     program,
     caused: caused(program),
@@ -114,7 +87,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
 /// Every use of a condition with a name, those inside another one included.
 fn World::conditions(self : World, visit : (@plan.HeldPlan) -> Unit) -> Unit {
   for p in self.places {
-    p.cond.walk(x => if x is Held(h) { visit(h) })
+    p.ast.walk(x => if x is Held(h) { visit(h) })
   }
 }
 
@@ -222,22 +195,7 @@ fn World::mistakes(
   modules : Array[@plan.ModulePlan],
 ) -> Array[@plan.Mistake] {
   let out = modules.map(m => m.mistakes()).flatten()
-  let claims = self.claims()
-  let see = (x : @plan.Ast) => {
-    x.walk(part => {
-      if part is Claim(name, ty) && !claims.contains((name, ty)) {
-        claims.push((name, ty))
-      }
-    })
-  }
-  for policy in self.program.policies {
-    see(policy.where_)
-    for who in policy.who.needed() {
-      who.terms().each(t => see(t.cond))
-    }
-  }
-  self.program.expressions(see)
-  for c in claims {
+  for c in self.claims() {
     c.1.mistakes("claim \{c.0}", out)
   }
   out
