@@ -126,6 +126,120 @@ async test "a pen that is not the one of the entity writes nothing" {
 }
 
 ///|
+/// Fills up a jar that is there already.
+struct TopUp {
+  jar : @m.Field[TopUp, @m.Id[Jar], @m.Told]
+  label : @m.Field[TopUp, Int64, @m.Told]
+}
+
+///|
+/// A row made with the pen that is not the one of the entity, in each place from which it is handed on
+/// before it comes to a rule.
+fn[H, V] another() -> @m.Then[H, V] {
+  false_pen.births(_ => [jar.f.label.from(@m.lit(7L))])
+}
+
+///|
+fn top_up(
+  needs~ : (TopUp) -> Array[@m.Need[TopUp]] = _ => [],
+) -> @m.Interaction[TopUp, Unit, @m.System] {
+  @m.interaction(
+    "TopUp",
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      jar: i.arg_id("jar_id", jar.name, @m.anyones()),
+      label: i.arg("label", @m.int),
+    },
+    needs=(i, _) => needs(i),
+  )
+}
+
+///|
+test "wherever it is handed on from, a row made with a pen that is not its own is seen" {
+  let fill = (j : @m.Host[Jar, TopUp]) => j.set(jar.f.filled, @m.lit(1L))
+  let done_by = (
+    find : (@m.Event[Jar, TopUp], TopUp) -> @m.Target[Jar, TopUp],
+    cases : (@m.Host[Jar, TopUp]) -> @m.Cases[Jar, TopUp],
+  ) => {
+    let top_up = top_up()
+    let wires = (w : @m.Wiring) => {
+      w.when_asked(top_up, (i, _) => {
+        [@m.at(jar, e => find(e, i), (j, _) => cases(j))]
+      })
+    }
+    [@m.module_("jars", [jar.part(), top_up.part()], wires~)]
+  }
+  let by_id = (e : @m.Event[Jar, TopUp], i : TopUp) => {
+    @m.by_id(e[i.jar], missing=@m.skip(why="it is gone"))
+  }
+  let filled = (j : @m.Host[Jar, TopUp]) => @m.always(jar_pen.apply(fill(j)))
+  let found = (modules : Array[@m.Module]) => {
+    @app.check_all(modules).map(f => "\{f.check} \{f.at}")
+  }
+  assert_eq(found(done_by(by_id, filled)), [])
+  let places : Array[(String, String, Array[@m.Module])] = [
+    (
+      "what has to hold before",
+      "TopUp",
+      [
+        @m.module_("jars", [
+          jar.part(),
+          top_up(needs=i => {
+            [
+              @m.need(
+                jar,
+                e => @m.by_id(e[i.jar], missing=another()),
+                (j, _) => j[jar.f.filled].equals(@m.lit(0L)),
+                or_refuse=slot_closed,
+              ),
+            ]
+          }).part(),
+        ]),
+      ],
+    ),
+    (
+      "none by id",
+      "TopUp#1",
+      done_by((e, i) => @m.by_id(e[i.jar], missing=another()), filled),
+    ),
+    (
+      "none by key",
+      "TopUp#1",
+      done_by(
+        (e, i) => {
+          @m.by_key([jar.f.label.matches(e[i.label])], missing=another())
+        },
+        filled,
+      ),
+    ),
+    (
+      "a second change",
+      "TopUp#1",
+      done_by(by_id, j => {
+        @m.always(
+          jar_pen.apply(fill(j), more=[
+            false_pen.born(_ => [jar.f.label.from(@m.lit(7L))]),
+          ]),
+        )
+      }),
+    ),
+    (
+      "otherwise",
+      "TopUp#1",
+      done_by(by_id, j => {
+        @m.when(j[jar.f.filled].equals(@m.lit(0L)), jar_pen.apply(fill(j))).otherwise(
+          another(),
+        )
+      }),
+    ),
+  ]
+  // All at once, so that one run shows each place at which it is lost.
+  let told = places.map(one => "\{one.0}: \{found(one.2).join(", ")}")
+  assert_eq(told, places.map(one => "\{one.0}: C33.forged_pen \{one.1}"))
+}
+
+///|
 async test "nor does a decision with it, and the real one writes" {
   let on = async fn(store : @app.Store) {
     for numbered in [false, true] {
