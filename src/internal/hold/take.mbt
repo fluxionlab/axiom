@@ -284,8 +284,9 @@ async fn take_keys(
       several(
         held,
         "one of \{some.length()} keys",
-        waited_or_tried("", "k"),
-        "(VALUES \{marks}) v(k, waits)",
+        "k",
+        marks,
+        f => "\{f}(k)",
         values,
       )
       for one in some {
@@ -385,8 +386,9 @@ async fn take_doors(
       several(
         held,
         "one of \{some.length()} doors",
-        "CASE WHEN alone THEN \{waited_or_tried("", "a, b")} ELSE \{waited_or_tried("_shared", "a, b")} END",
-        "(VALUES \{marks}) v(a, b, alone, waits)",
+        "a, b, alone",
+        marks,
+        f => "CASE WHEN alone THEN \{f}(a, b) ELSE \{f}_shared(a, b) END",
         values,
       )
       for one in some {
@@ -419,23 +421,24 @@ async fn take_doors(
 }
 
 ///|
-/// Takes the lock of this number: waits for it where the line says so, and else tries it once. True where it is had.
-fn waited_or_tried(shared : String, number : String) -> String {
-  "CASE WHEN waits THEN pg_advisory_xact_lock\{shared}(\{number}) IS NOT NULL ELSE pg_try_advisory_xact_lock\{shared}(\{number}) END"
-}
-
-///|
-/// Many of them with one statement, in this order: those tried once, as they come before one that is held already,
-/// and those waited for. Where one that was tried is not had the others are waited for all the same, and in the
-/// one order, before it is told.
+/// Many of them with one statement: those that come before one that is held already are tried once, all others are
+/// waited for, in the order of the lines. Where one that was tried is not had none is waited for.
+///
+/// `lines` have `waits` as their last column. `lock` is what takes one of them, given how the functions begin.
 async fn several(
   held : Held,
   what : String,
-  lock : String,
-  among : String,
+  columns : String,
+  lines : String,
+  lock : (String) -> String,
   values : Array[@driver.SqlValue],
 ) -> Unit raise @run.Stop {
-  let got = ask(held, what, "SELECT \{lock} FROM \{among}", values)
+  let got = ask(
+    held,
+    what,
+    "WITH v(\{columns}, waits) AS (VALUES \{lines}), tried AS MATERIALIZED (SELECT coalesce(bool_and(\{lock("pg_try_advisory_xact_lock")}), true) AS had FROM v WHERE NOT waits) SELECT had FROM tried UNION ALL SELECT (\{lock("pg_advisory_xact_lock")}) IS NOT NULL FROM v CROSS JOIN tried WHERE waits AND had",
+    values,
+  )
   guard got.iter().all(row => row.get_at(0) is Some(Bool(true))) else {
     raise Again("\{what} is held by another")
   }
