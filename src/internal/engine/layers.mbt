@@ -516,6 +516,56 @@ fn both_make(a : Ran, b : Ran) -> Bool {
 }
 
 ///|
+fn comes_after_any(
+  calls : Array[Call],
+  group : Array[Int32],
+  i : Int32,
+) -> Bool {
+  group.iter().any(j => i != j && calls[j].first(calls[i]) is Some(c) && c < 0)
+}
+
+///|
+/// As they are listed, but none before one of which it is said that it comes first.
+fn said_first(calls : Array[Call], group : Array[Int32]) -> Array[Int32] {
+  let left = group.copy()
+  let out = []
+  while left is [_, ..] {
+    let mut at = 0
+    while at + 1 < left.length() && comes_after_any(calls, left, left[at]) {
+      at += 1
+    }
+    out.push(left.remove(at))
+  }
+  out
+}
+
+///|
+/// Of those that take one row by its key or make it, the one that has its turn first makes it, and the
+/// others find it. Where nothing says that it comes after another, each might have been that one: so it is
+/// told of it what it has done by itself, before there was such a row, and not what was left for it to do.
+/// Other rows that it has made are its own. `row`: the one they share.
+fn Ran::as_the_first(self : Ran, alone : Ran, row : @plan.RowKey) -> Ran {
+  guard alone.turn.born is Some(mine) else { return self }
+  let made = (one : Ran, key : @plan.RowKey) => {
+    one.ops.iter().any(op => op is In(other, _, _, _) && other == key)
+  }
+  let origins : Map[@plan.RowKey, @land.Origins] = Map([])
+  for key, by in alone.work.origins {
+    if key == mine {
+      origins[row] = by
+    } else if !made(alone, key) {
+      origins[key] = by
+    }
+  }
+  for key, by in self.work.origins {
+    if key != row && made(self, key) {
+      origins[key] = by
+    }
+  }
+  { ..self, work: { ..self.work, origins, }, }
+}
+
+///|
 /// Those that meet are done one after the other, in the order that was chosen; and where none was,
 /// it stops. Gives back all of them in the order in which they are put together.
 async fn Work::in_order(
@@ -620,7 +670,7 @@ async fn Work::in_order(
           (w.0 is Cell(row, _) && ran[i].turn.born == Some(row))
         })
       })
-    let line = group.copy()
+    let line = if making { said_first(calls, group) } else { group.copy() }
     if !alike && !making {
       guard group
         .iter()
@@ -653,6 +703,7 @@ async fn Work::in_order(
     }
     let over = self.fork(start.copy())
     let touched = []
+    let mut made = None
     for i in line {
       let one = {
         ..over.try_call(calls[i], over.store.now.copy()),
@@ -663,7 +714,16 @@ async fn Work::in_order(
       }
       self.same_moment(over)
       over.take_over(one, touched)
-      out.push(one)
+      if made is None {
+        made = one.turn.born
+      }
+      out.push(
+        match made {
+          Some(row) if making && !comes_after_any(calls, group, i) =>
+            one.as_the_first(ran[i], row)
+          _ => one
+        },
+      )
     }
     notes.push(
       "one after the other: \{calls[first].step.name} x\{group.length()}",
@@ -781,9 +841,9 @@ async fn Work::take_over(
   for at, changed in one.work.ledger.changed {
     ledger.changed[at] = (ledger.tick(), changed.1)
   }
-  guard !one.work.met else { return }
   // Several may have written the same, or taken the same row away. Then all of them did, whoever is put
-  // down here first: so each is asked what it has done by itself, and not what was still left to do.
+  // down here first: so each is asked what it has done by itself, and not what was still left to do. Whoever
+  // was left nothing at all may have been the first, too.
   for key, by in one.work.origins {
     if by.row is [_, ..] {
       self.say_who(key, None, [..by.row, ..one.also])
@@ -794,6 +854,7 @@ async fn Work::take_over(
       }
     }
   }
+  guard !one.work.met else { return }
   for key, by in one.work.ledger.entered_by {
     ledger.entered_by[key] = by
   }

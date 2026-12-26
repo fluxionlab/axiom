@@ -401,8 +401,8 @@ let talking : @plan.Program = {
 /// All rows there are, by entity and id.
 async fn all_rows(bench : @trial.Bench) -> Map[@plan.RowKey, @plan.Cells] {
   let out : Map[@plan.RowKey, @plan.Cells] = Map([])
-  for entity in ["User", "Crate", "Part"] {
-    for row in bench.table(entity) {
+  for entity in bench.engine.env.program.entities {
+    for row in bench.table(entity.name) {
       out[row.key] = row.cells
     }
   }
@@ -418,7 +418,8 @@ fn between(
 ) -> Map[String, String] {
   let out : Map[String, String] = Map([])
   let line = (row : @plan.RowKey, column : String, was, now) => {
-    let hidden = column is ("word" | "pin" | "name" | "says" | "said" | "echo")
+    let hidden = column is ("word" | "pin" | "name" | "says" | "said" | "echo") &&
+      row.entity != "Tag"
     out["\{row.entity} \{row.id} \{column}"] = if hidden {
       "hidden"
     } else {
@@ -469,6 +470,14 @@ fn in_the_beginning(entity : String, now : @plan.Cells) -> @plan.Cells {
       if cells.contains("said") {
         cells["said"] = Null
       }
+      if cells.contains("tags") {
+        cells["tags"] = Int(0L)
+        cells["tagged"] = Int(0L)
+      }
+    }
+    "Tag" => {
+      cells["n"] = Int(0L)
+      cells["flag"] = Bool(false)
     }
     _ => ()
   }
@@ -568,10 +577,25 @@ fn done_by(
     ("Leave", "User", "standing") => ["leaves"]
     // What was his went because he did.
     ("Leave", _, _) => return None
+    // Of those that say nothing of their order each might have made it; else the first alone, and the other
+    // has found it made.
+    ("Do", "Tag", "" | "flag") | ("Do", "Crate", "tags") => ["tags", "tags too"]
+    ("Then", "Tag", "" | "flag") | ("Then", "Crate", "tags") => ["comes first"]
+    ("Then", "Tag", "n") | ("Then", "Crate", "tagged") =>
+      ["comes first", "comes after"]
+    ("Do", "Tag", "n") if after[row]["name"] != Int(0L) => ["tags", "tags too"]
+    ("Do", "Tag", "n") if told("n") == 0L =>
+      ["tags", "tags too", "counts", "counts too"]
+    ("Do", "Crate", "tagged") => ["tags", "tags too", "counts", "counts too"]
+    // The one called nought.
+    (_, "Tag", _) | (_, "Crate", "tags" | "tagged") => ["counts", "counts too"]
+    ("Do", "Crate", "count") => ["packs"]
+    ("Do", "Part", "") => ["packs"]
     ("Found", "Crate", "") => ["founds"]
-    ("Found" | "Stir", "Part", "up") if after.contains(row) =>
+    ("Found" | "Stir" | "Do", "Part", "up") if after.contains(row) =>
       ["fills", "fills too"]
-    ("Found" | "Stir", "Part", "says") if after.contains(row) => ["erase"]
+    ("Found" | "Stir" | "Do", "Part", "says") if after.contains(row) =>
+      ["erase"]
     ("Found", _, _) => ["first"]
     // Both at once where nobody comes after them. One after the other, the second finds it done.
     (_, "Crate", "note") => {
@@ -678,6 +702,7 @@ async fn record_is_right(
   from : Int64,
   times : Int32,
   leaves : Int32,
+  tagging~ : Bool = false,
 ) -> Map[String, Int32] {
   bench.seed([in_the_attic[0], in_the_attic[1]])
   let mut seed = from
@@ -703,11 +728,24 @@ async fn record_is_right(
       let one = crates[any(crates.length())]
       let crate = one.key.id
       let shut = one.cells["state"] == Text("Shut")
+      let does = if tagging { any(3) } else { 2 }
       if crates.length() > 3 && any(6) == 0 {
         (
           "Clear",
           Map([]),
           asks_for("Clear", who="bob", [("crate", Text(crate))]),
+        )
+      } else if does < 2 {
+        let name = if does == 0 { "Do" } else { "Then" }
+        let n = any(5).to_int64()
+        (
+          name,
+          Map([("n", n)]),
+          asks_for(name, who="bob", [
+            ("crate", Text(crate)),
+            ("n", Int(n)),
+            ("at", Int(i.to_int64() * 1000L + 1000L)),
+          ]),
         )
       } else {
         let (told, cause) = stirring("bob", crate, shut, any, i.to_int64() + 1L)
@@ -745,6 +783,11 @@ async fn record_is_right(
       // That there was something to be told of every kind.
       let kind = "\{at.split(" ").map(p => p.to_owned()).to_array().get(2).unwrap_or("")} \{wanted.get(at).unwrap_or("").length() > 0} \{by.length()}"
       seen[kind] = seen.get(kind).unwrap_or(0) + 1
+      if tagging {
+        let parts = at.split(" ").map(p => p.to_owned()).to_array()
+        let what = "\{name} \{parts[0]} \{parts.get(2).unwrap_or(got[at])} \{by.length()}"
+        seen[what] = seen.get(what).unwrap_or(0) + 1
+      }
       if at.split(" ").count() == 2 {
         let what = got[at]
         seen[what] = seen.get(what).unwrap_or(0) + 1
