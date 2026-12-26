@@ -16,6 +16,8 @@ priv struct Losing {
   mut loss : Loss?
   /// How many commits and statements by themselves go well before that one.
   mut after : Int32
+  /// How many are lost right after it.
+  mut more : Int32
   /// Whether those count as well that only read, and the dispatches.
   mut reads : Bool
   /// What the driver says then.
@@ -27,10 +29,12 @@ fn Losing::loses(
   self : Losing,
   loss : Loss,
   after~ : Int32,
+  more~ : Int32 = 0,
   reads~ : Bool = false,
 ) -> Unit {
   self.loss = Some(loss)
   self.after = after
+  self.more = more
   self.reads = reads
 }
 
@@ -42,7 +46,11 @@ fn Losing::now(self : Losing) -> Loss? {
     return None
   }
   let loss = self.loss
-  self.loss = None
+  if self.more > 0 {
+    self.more -= 1
+  } else {
+    self.loss = None
+  }
   loss
 }
 
@@ -156,6 +164,7 @@ async fn both_ways(
       inner: driver,
       loss: None,
       after: 0,
+      more: 0,
       reads: false,
       says: ConnectionFailed("a test"),
     }
@@ -619,13 +628,13 @@ async fn Bench::nothing_goes(self : Bench, desk : Desk) -> Unit {
 }
 
 ///|
-/// Begins with nothing, sets it all up, and lets the loops do it, with one connection lost; or with none.
-/// Gives what has come of it, and whether it was lost at all.
+/// Begins with nothing, sets it all up, and lets the loops do it, with a connection lost, and so many more right
+/// after it; or with none. Gives what has come of it, and whether they were all lost.
 async fn Bench::through(
   self : Bench,
   desk : Desk,
   losing : Losing,
-  loss : (Loss, Int32)?,
+  loss : (Loss, Int32, Int32)?,
   set_up : async () -> Unit,
   replies~ : Array[@code.Reply],
   rounds~ : Int32,
@@ -644,8 +653,8 @@ async fn Bench::through(
   let one = Sender::new(desk, "one", [other.handler()], longest=10_000)
   let counts = Counts::new()
   set_up()
-  if loss is Some((loss, at)) {
-    losing.loses(loss, after=at, reads=true)
+  if loss is Some((loss, at, more)) {
+    losing.loses(loss, after=at, more~, reads=true)
   }
   let halt = @run.Halt::new()
   for _ in 0..<rounds {
@@ -682,7 +691,7 @@ async fn Bench::through(
 }
 
 ///|
-/// It comes to `right` wherever the one connection is lost.
+/// It comes to `right` wherever a connection is lost, and where the one after it is lost as well.
 async fn Bench::wherever(
   self : Bench,
   desk : Desk,
@@ -695,22 +704,24 @@ async fn Bench::wherever(
   more_than~ : Int32,
 ) -> Unit {
   let wrong = []
-  for at = 0; ; at = at + 1 {
-    let (found, lost) = self.through(
-      desk,
-      losing,
-      Some((loss, at)),
-      set_up,
-      replies=replies(),
-      rounds~,
-    )
-    if found != right {
-      wrong.push("lost at \{at}: \{Repr(found)}")
-    }
-    // There is nothing left in which it could be lost.
-    if !lost {
-      assert_true(at > more_than)
-      break
+  for more in 0..<2 {
+    for at = 0; ; at = at + 1 {
+      let (found, lost) = self.through(
+        desk,
+        losing,
+        Some((loss, at, more)),
+        set_up,
+        replies=replies(),
+        rounds~,
+      )
+      if found != right {
+        wrong.push("lost at \{at}, and \{more} more: \{Repr(found)}")
+      }
+      // There is nothing left in which it could be lost.
+      if !lost {
+        assert_true(at > more_than)
+        break
+      }
     }
   }
   if !wrong.is_empty() {
@@ -782,6 +793,46 @@ async test "wherever a connection is lost, somebody is told of what cannot be do
       rounds=14,
       right~,
       more_than=50,
+    )
+  })
+}
+
+///|
+async test "wherever a connection is lost, what waits for an answer that comes too late is let go" {
+  both_ways("too_late", async fn(bench, desk, losing, loss) {
+    let set_up = async fn() {
+      bench.ways["b1 failed no"] = Says("too_late")
+      assert_eq(bench.hears(desk, failed("no")), "too_late")
+      assert_eq(bench.hears(desk, Completed(receipt)), "kept_for_review")
+      bench.ways.clear()
+      // The row goes on by itself; then somebody wants the first of them done after all.
+      bench.run("UPDATE \"Bill\" SET \"state\" = 'Off' WHERE \"id\" = 'b1'")
+      bench.run(
+        "UPDATE \"_Received_\" SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"reason\" = 'too_late'",
+      )
+    }
+    let (right, _) = bench.through(
+      desk,
+      losing,
+      None,
+      set_up,
+      replies=[],
+      rounds=4,
+    )
+    @debug.assert_eq(right[:3].to_owned(), [
+      ["b1 turned completed"],
+      ["0 sent"],
+      ["Collect turned"],
+    ])
+    bench.wherever(
+      desk,
+      losing,
+      loss,
+      set_up,
+      replies=() => [],
+      rounds=4,
+      right~,
+      more_than=10,
     )
   })
 }
