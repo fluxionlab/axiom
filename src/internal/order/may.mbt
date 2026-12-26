@@ -983,6 +983,32 @@ fn Guess::sure(self : Guess, asts : Array[@plan.Ast], of : Spoken) -> Bool {
 }
 
 ///|
+/// Whether everybody this asks about is there as the layer has found him, and nobody before may take a row away.
+/// Of one who is gone it is told that he does not count, and so it is of one who is not there yet: other than
+/// where a column of his is read, that is an answer, and it may be another one when the turn comes.
+fn Guess::stays_as_told(self : Guess, ast : @plan.Ast, of : Spoken) -> Bool {
+  guard !self.goes else { return false }
+  let out = May::new()
+  self.reads(out, ast, of)
+  out.asks
+  .keys()
+  .all(at => {
+    match at {
+      There(row) =>
+        self.row(row) is Some(_) &&
+        !self.own
+        .done(self.ground, at)
+        .iter()
+        .any(d => {
+          self.turn is Some(turn) &&
+          (d.row != Some(turn) || turn.id.has_prefix(FOR_ALL))
+        })
+      _ => true
+    }
+  })
+}
+
+///|
 /// A total that goes by this column of the row. `from` and `to`: what is known of the row before and
 /// after.
 fn Guess::pushes(
@@ -1444,7 +1470,7 @@ fn Guess::given(
   cell : @plan.CellPlan,
   of : Spoken,
 ) -> Holding? raise @eval.Short {
-  let cell = { ..cell, value: cell.value.in_full(), }
+  let cell = { ..cell, value: cell.value.in_full().either_way(), }
   guard self.sure([cell.value], of) else { return None }
   let mut plain = true
   cell.value.walk(x => {
@@ -1452,10 +1478,12 @@ fn Guess::given(
       is (Newborn(_)
       | HowMany(_)
       | Beside(_)
-      | IsLive(_, _)
       | Cell(After, _)
       | IdOf(After)
       | Held(_)) {
+      plain = false
+    }
+    if x is IsLive(_, _) && !self.stays_as_told(x, of) {
       plain = false
     }
     // It may be one row or another.

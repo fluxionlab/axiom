@@ -121,6 +121,7 @@ pub(all) enum Ast {
 pub fn Ast::all_of(Self) -> Array[Self]
 pub fn Ast::asks_that_equals(Self, Row, Path) -> Bool
 pub fn Ast::asks_who_counts(Self) -> Bool
+pub fn Ast::either_way(Self) -> Self
 pub fn[T] Ast::forces(Self, Bool, (Self, Self) -> T?, (T, T) -> T?, beside? : (BesidePlan) -> T?) -> T?
 pub fn Ast::goes_by(Self, host? : Bool) -> Array[GoneBy]
 pub fn Ast::goes_by_own(Self, Row, String) -> Bool
