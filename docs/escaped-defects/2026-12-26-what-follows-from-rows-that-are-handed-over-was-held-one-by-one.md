@@ -21,7 +21,7 @@ fix-commit: 1c7b4c969699fbcde8d0d72a8a3f0ad8342f4902
 - 最近的现有测试：有决策交出行的例子牵出的都只有一两行，补锁的次数到不了上限。
 - 逃逸类别与子类：B2 缺实例。
 - 类别依据：例子的行数没有到会放弃的程度，补锁也不出声。
-- 类别普查：事先算不出要锁什么的起因只有决策交出的行；载荷、定时器、外部答复引起的行都从起因推得出来。逐条拿掉锁的检验（`src/internal/engine/service_test.mbt`）要求所有没锁住的一次找全，只再来一次。
+- 类别普查：载荷、定时器、外部答复引起的行都从起因推得出来，加锁以后才知道的起因只有决策交出的行。按键找到的若是同一次派发里刚换了键的行，也要轮到时才补锁，但那是逐条声明写出来的，条数不随数据增长。逐条拿掉锁的检验（`src/internal/engine/service_test.mbt`）要求所有没锁住的一次找全，只再来一次。
 - red-first 证明：修复与别的改动在同一个提交里，修复前的样子是在修复后的代码上只退回这一处得到的（交出行以后不再预估）→ `a great many rows below one that was decided are held at once`：`red [test-failure]`，派发中止；修复后 → `green`，SQLite 与 PostgreSQL 都做。
 - 最小 schema 复现：`src/internal/examples/writes/below_decided_wbtest.mbt`。
 - 依赖缺陷（仅 C2）：不适用。

@@ -373,14 +373,16 @@ pub struct Step[V] {
 }
 
 ///|
-/// Waits until those above it in the same list, and all they cause, are done. Without it they have no
-/// order, and two that touch the same thing end the dispatch.
+/// Says nothing: the rules of one layer read the rows as the layer has found them, wherever they stand in
+/// the list. Who is first of two that meet is said with `in_turn`, and what is to find all that another
+/// causes is wired to what that one brings about.
 pub fn[V] Step::after_above(self : Step[V]) -> Step[V] {
   { ..self, plan: { ..self.plan, after_above: true, }, }
 }
 
 ///|
-/// The totals it asks for are meant to count the other rows of this dispatch too, and why.
+/// Says nothing: every rule of a layer finds the totals as they were when the layer began, with all rows
+/// of the layers before it.
 pub fn[V] Step::counts_all(self : Step[V], why~ : String) -> Step[V] {
   { ..self, plan: { ..self.plan, counts_all: Some(why), }, }
 }
@@ -503,15 +505,17 @@ pub fn[H, A] still_open(why~ : String) -> Shut[H, A] {
 
 ///|
 /// About every row that points at one, the anchor, and for which `where_` holds. The anchor is locked,
-/// then each row goes through the arms by itself; what one causes is done before the next is asked
-/// whether it still fits.
+/// then each row goes through the arms by itself. With `order_by` they do so one after the other, and
+/// each is asked whether it fits when its turn comes; without it all read the same, and two of them that
+/// meet end the dispatch. What they cause is done when all are through, in the next layer.
 ///
 /// `missing`: as with `by_id`, about the anchor. `if_none`: refused where no row fits; else nothing is
 /// done.
 ///
-/// `order_by`, or `any_order` with the reason why it makes no difference: where one row has a bearing on
-/// the next; where both are said the order is kept. `take`: only the first so many. `rows`: whether those made in this dispatch count; where it
-/// is not said and there is one, the dispatch ends. `door`: whether others may come in later; where it is
+/// `order_by`, or `any_order` with the reason why it makes no difference which of them are taken; where both
+/// are said the order is kept. `any_order` does not say who is first of two rows that meet. `take`: only
+/// the first so many. `rows`: whether those made in this dispatch count; where it is not said they do.
+/// `door`: whether others may come in later; where it is
 /// not said they may, after all of this dispatch is done.
 pub fn[H, V, A, K : Groups] each(
   entity : Entity[H],

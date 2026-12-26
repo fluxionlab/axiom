@@ -58,7 +58,7 @@ pub(all) struct EachPlan {
   where_ : Ast
   order : OrderedPlan
   take : Int32?
-  /// Rows born in this dispatch count too; not said, and there is one: `Broken`.
+  /// Rows born in this dispatch count too; not said, they do.
   with_new : Bool?
   shut : ShutPlan
 }
@@ -124,12 +124,11 @@ pub(all) struct StepPlan {
   entity : String
   host : HostPlan
   arms : Array[ArmPlan]
-  /// Waits until those above it in the list, and all they cause, are done.
+  /// Says nothing: nobody goes by the place in the list.
   after_above : Bool
-  /// The totals it asks for are meant to include the other rows of this dispatch, and why.
+  /// Says nothing: every rule of a layer finds the totals as the layer has found them.
   counts_all : String?
-  /// Trial: which goes first where several meet in one row of the host within a layer. Said by whoever
-  /// owns the host. None where nothing was said.
+  /// Which goes first where several meet within a layer. None where nothing was said.
   line : LinePlan?
 }
 
