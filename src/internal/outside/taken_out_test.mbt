@@ -55,6 +55,33 @@ fn sends_of(name : String) -> @plan.SentPlan {
       { name, ty: Opt(words), value: host("said", Opt(words)), anew: None, }
     "looked" =>
       { name, ty: words, value: or_nobody(host("his", his_name)), anew: None, }
+    // The end of the name, as the row has it that keeps the name.
+    "tail" =>
+      {
+        name,
+        ty: words,
+        value: or_nobody(
+          cell(Host, "Payout", "ending", his_name, hops=[
+            { via: "owner", to: "User", maybe: false, now: false, },
+          ]),
+        ),
+        anew: None,
+      }
+    // By way of a reference that stands in no row: it is looked up.
+    "by_way" =>
+      {
+        name,
+        ty: words,
+        value: or_nobody(
+          cell(Host, "Payout", "name", his_name, hops=[
+            { via: "twin", to: "User", maybe: true, now: false, },
+          ]),
+        ),
+        anew: None,
+      }
+    // What several have said of it, the last of whom is Dan.
+    "nods" =>
+      { name, ty: Opt(words), value: host("nods", Opt(words)), anew: None, }
     // The same, where it is asked whether the payout still counts, which goes by the name.
     "counts" =>
       {
@@ -113,6 +140,8 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
               said_erases: true,
             }),
           ),
+          column("twin", Opt(Id("User")), Kept(Ok(Null))),
+          column("ending", his_name, Tail("name", 2)),
         ],
       },
       {
@@ -122,6 +151,8 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           column("memo", Opt(words), Kept(Ok(Null))),
           column("said", Opt(words), Derived),
           column("his", his_name, Derived, owners=whose("Payout", [])),
+          column("twin", Opt(Id("User")), Derived),
+          column("nods", Opt(words), Derived),
         ],
       },
       {
@@ -139,8 +170,17 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           ),
         ],
       },
+      {
+        name: "Nod",
+        columns: [
+          column("payout", Id("Payout"), Link),
+          column("owner", Id("User"), Link),
+          column("nth", Int, Mutable),
+          column("says", his_name, Mutable, owners=whose("Nod", [])),
+        ],
+      },
     ],
-    limits: ["User", "Payout", "Word"].map(entity => @plan.LimitsPlan::{
+    limits: ["User", "Payout", "Word", "Nod"].map(entity => @plan.LimitsPlan::{
       entity,
       aparts: [],
       keys: [],
@@ -172,6 +212,30 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           by=cell(Line, "Word", "nth", Int),
         ),
         source: "Word",
+        by: "payout",
+        where_: Lit(Bool(true)),
+      },
+      {
+        entity: "Payout",
+        column: "twin",
+        formula: Lookup({
+          from: "Payout",
+          hops: [{ via: "owner", to: "User", maybe: false, now: false, }],
+          column: "twin",
+          ty: Opt(Id("User")),
+        }),
+        source: "User",
+        by: "owner",
+        where_: Lit(Bool(true)),
+      },
+      {
+        entity: "Payout",
+        column: "nods",
+        formula: Latest(
+          value=or_nobody(cell(Line, "Nod", "says", his_name)),
+          by=cell(Line, "Nod", "nth", Int),
+        ),
+        source: "Nod",
         by: "payout",
         where_: Lit(Bool(true)),
       },
@@ -260,6 +324,10 @@ priv enum Then {
   Tries
   /// Ann goes, and what is hers.
   Leaves
+  /// The two at one moment.
+  TriesAndLeaves
+  /// She goes, and nothing tells any more when that was.
+  LeftSomeTime
   /// Cat does, whose payout it is not.
   CatLeaves
   /// She is called something else, and so is what was said last.
@@ -328,14 +396,31 @@ async fn told_of(
         },
       },
     ])
+    // Each is his own twin, which can only be said once he is there.
+    sql(bench, "UPDATE \"User\" SET \"twin\" = \"id\"")
     let row = pays_out(bench, 1250L)
-    bench.seed([
-      (
-        "Word",
-        "w",
-        { "payout": Text(row.id), "nth": Int(1L), "says": Text("Ann, soon") },
-      ),
-    ])
+    bench.seed(
+      [
+        (
+          "Word",
+          "w",
+          { "payout": Text(row.id), "nth": Int(1L), "says": Text("Ann, soon") },
+        ),
+        ..["dan", "ann", "dan"].mapi((i, who) => {
+          (
+            "Nod",
+            "n\{i}",
+            (
+              {
+                "payout": Text(row.id),
+                "owner": Text(who),
+                "nth": Int(i.to_int64()),
+                "says": Text("\{who} says yes"),
+              } : @plan.Cells),
+          )
+        }),
+      ],
+    )
     for then in between {
       bench.clock.pass(1L)
       match then {
@@ -344,10 +429,22 @@ async fn told_of(
           bench.clock.pass(30_000L)
         }
         Leaves => goes(bench, "ann")
+        TriesAndLeaves => {
+          ignore(one.deliver_round(@run.Halt::new()))
+          goes(bench, "ann")
+          bench.clock.pass(30_000L)
+        }
+        LeftSomeTime => {
+          goes(bench, "ann")
+          sql(
+            bench,
+            "UPDATE \{@names.kernel_table(Erasing)} SET \"event\" = 'gone'",
+          )
+        }
         CatLeaves => goes(bench, "cat")
         Renamed => {
           sql(
-            bench, "UPDATE \"User\" SET \"name\" = 'Anna' WHERE \"id\" = 'ann'",
+            bench, "UPDATE \"User\" SET \"name\" = 'Anna', \"ending\" = 'na' WHERE \"id\" = 'ann'",
           )
           sql(bench, "UPDATE \"Payout\" SET \"said\" = 'Anna, soon'")
         }
@@ -357,6 +454,7 @@ async fn told_of(
         }
         NoHost => {
           sql(bench, "DELETE FROM \"Word\"")
+          sql(bench, "DELETE FROM \"Nod\"")
           sql(bench, "DELETE FROM \"Payout\"")
         }
       }
@@ -413,6 +511,9 @@ let items : Array[(String, String)] = [
   ("looked", "Ann"),
   ("counts", "Ann"),
   ("personal", "Ann"),
+  ("tail", "nn"),
+  ("by_way", "Ann"),
+  ("nods", "dan says yes"),
 ]
 
 ///|
@@ -430,7 +531,7 @@ async test "it is sent, and the same again, and the request never has it" {
 
 ///|
 async test "whoever was erased before anything was sent is told of as the author has said, each time" {
-  for item in ["taken", "said", "looked", "counts"] {
+  for item in ["taken", "said", "looked", "counts", "tail", "by_way"] {
     all_are(told_of("before_\{item}", [item], [Leaves, Tries, Tries]), [
       attempt(1, item, "nobody"),
       attempt(2, item, "nobody"),
@@ -445,6 +546,7 @@ async test "whoever is erased after it was sent is not told of as somebody else 
   for one in items {
     let (item, says) = one
     let steps = [Then::Tries, Leaves, Tries]
+    // Of several any counts, for which of them it was cannot be told any more.
     // The same as of personal data: it is asked what became of it; or, where nobody can be asked, it is
     // left, and somebody is told.
     all_are(told_of("after_\{item}", [item], steps), [
@@ -458,6 +560,23 @@ async test "whoever is erased after it was sent is not told of as somebody else 
       "Asking",
       "left",
       "SendPayout content_erased",
+    ])
+  }
+}
+
+///|
+/// Then what was sent may have said something else, so it is taken as if it had.
+async test "whoever is erased at the moment it was sent, or nobody knows when, was erased after it" {
+  for
+    then in [
+      ("at_once", [Then::TriesAndLeaves, Tries]),
+      ("some_time", [Tries, LeftSomeTime, Tries]),
+    ] {
+    all_are(told_of("after_\{then.0}", ["taken"], then.1), [
+      attempt(1, "taken", "Ann"),
+      "asked what became of it",
+      "Asking",
+      "asked",
     ])
   }
 }
@@ -485,7 +604,12 @@ async test "that somebody else is erased changes nothing" {
 async test "two attempts differ where the rows have changed between them, as with personal data" {
   for one in items {
     let (item, says) = one
-    let then = if item == "said" { "Anna, soon" } else { "Anna" }
+    let then = match item {
+      "said" => "Anna, soon"
+      "tail" => "na"
+      "nods" => says
+      _ => "Anna"
+    }
     all_are(told_of("renamed_\{item}", [item], [Tries, Renamed, Tries]), [
       attempt(1, item, says),
       attempt(2, item, then),

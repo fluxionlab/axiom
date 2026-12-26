@@ -181,6 +181,48 @@ fn ways_to_write() -> Array[Way] {
         ]),
       ),
     ),
+    // First into his own row, and from there, when he calls, into another.
+    {
+      name: "his_own",
+      stamps: [
+        step(
+          "calls him",
+          "User",
+          At(ById(of_stamp("who", Id("User")), missing=Some(not_found))),
+          [Set(put("alias", a_name))],
+        ),
+        step("sets", "Card", the_card, [
+          Set(put("plain", of_stamp("plain", words))),
+        ]),
+      ],
+      copies: [
+        step(
+          "copies",
+          "Card",
+          At(
+            ById(
+              cell(Event, "Copy", "card", Id("Card")),
+              missing=Some(not_found),
+            ),
+          ),
+          [
+            Set(
+              put(
+                "copy",
+                Mine({
+                  from: "User",
+                  hops: [],
+                  column: "alias",
+                  ty: Opt(words),
+                }),
+              ),
+            ),
+          ],
+        ),
+      ],
+      derived: [],
+      hidden: ["Card copy", "User alias"],
+    },
     {
       name: "lookup",
       stamps: [
@@ -260,7 +302,13 @@ fn stamping(way : Way, replays : Bool) -> @plan.Program {
   whole({
     ..@plan.Program::empty(),
     entities: [
-      left_behind,
+      {
+        ..left_behind,
+        columns: [
+          ..left_behind.columns,
+          column("alias", Opt(words), Kept(Ok(Null))),
+        ],
+      },
       {
         name: "Card",
         columns: [
@@ -397,7 +445,7 @@ async fn stamps_and_wipes(
   let engine = bench.engine
   bench.seed([in_the_attic[0], in_the_attic[1]])
   let there = way.name
-    is ("set" | "given" | "latest" | "earliest" | "sum" | "lookup")
+    is ("set" | "given" | "latest" | "earliest" | "sum" | "his_own" | "lookup")
   if there {
     bench.seed([
       ("Card", "c", cells([("owner", Text("ann")), ("title", Text("t"))])),
@@ -451,7 +499,8 @@ async fn stamps_and_wipes(
   let taken = ["Barnaby", "Quixotic", "Vermilion", "-77123"]
   let cards = bench.table("Card")
   guard cards is [one] else { fail("there are \{stands} cards") }
-  hears(asks_for("Copy", [("card", Text(one.key.id))]))
+  let who = if way.name == "his_own" { "bob" } else { "ann" }
+  hears(asks_for("Copy", who~, [("card", Text(one.key.id))]))
   // It is there, or nothing is shown by this.
   for at in way.hidden {
     let parts = at.split(" ").map(p => p.to_owned()).to_array()
