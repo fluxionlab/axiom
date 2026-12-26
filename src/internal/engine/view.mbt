@@ -125,6 +125,10 @@ fn Eyes::read(
   at : At,
   column : String,
 ) -> @plan.Value raise @eval.Short {
+  // The row itself: whose it is where the row is he. It is no column of a table, and never changes.
+  if column == "id" {
+    return Text(at.id())
+  }
   let entity = match at {
     Row(key) | Caused(key, _) | Kept(key, _) => key.entity
     Given(entity, _, _) => entity
@@ -276,10 +280,21 @@ fn Eyes::walk(
 }
 
 ///|
+/// The row that is gone over, where it is this one and is looked at as it was at some other time: whoever
+/// asks whether it still counted asks it of that time.
+fn Eyes::as_it_was(self : Eyes, key : @plan.RowKey) -> At? {
+  match self.line {
+    Some(Kept(of, _) as at) if of == key => Some(at)
+    _ => None
+  }
+}
+
+///|
 /// The row this layer of the caller has, or of whoever is asked about.
 fn Eyes::mine_at(self : Eyes, entity : String) -> At raise @eval.Short {
   if self.me is Some((kind, id)) && kind == entity {
-    return Row({ entity, id, })
+    let key = @plan.RowKey::{ entity, id, }
+    return self.as_it_was(key).unwrap_or(Row(key))
   }
   guard self.work.by is Some(by) &&
     by.layers.iter().find_first(l => l.of == entity) is Some(layer) else {
@@ -345,7 +360,9 @@ impl @eval.View for Eyes with fn is_live(self, who, id) {
       raise Wrong("\{who.name} has no row to ask")
     }
     let key = @plan.RowKey::{ entity: entity.name, id, }
-    guard self.there(key) else { return false }
+    guard self.as_it_was(key) is Some(_) || self.there(key) else {
+      return false
+    }
     let eyes = { ..self, me: Some((entity.name, id)), }
     for term in terms {
       guard @eval.holds(term.cond, eyes) else { return false }

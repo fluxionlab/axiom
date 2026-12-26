@@ -102,48 +102,6 @@ let silent : Array[Rule] = [
     },
   },
   {
-    // A look up is made of the way it walks; any other is counted over rows, each as it stands itself.
-    id: "C8.not_of_the_row",
-    code: "C8",
-    run: w => {
-      let out = []
-      for d in w.program.derived {
-        let asked = [d.where_]
-        match d.formula {
-          Sum(value) => asked.push(value)
-          Latest(value~, by~) | Earliest(value~, by~) =>
-            asked.append([value, by])
-          Count | Lookup(_) => ()
-        }
-        let said = []
-        for x in asked {
-          for r in readings(x) {
-            let asks = match r.hops {
-              [first, ..] =>
-                "asks \{r.entity}.\{r.column} of the row \{d.source}.\{first.via} refers to"
-              [] =>
-                match w.column(r.entity, r.column) {
-                  Some({ how: Derived, .. }) =>
-                    "asks \{r.entity}.\{r.column}, which is computed itself"
-                  _ => continue
-                }
-            }
-            if !said.contains(asks) {
-              said.push(asks)
-              out.push(
-                (
-                  "\{d.entity}.\{d.column}",
-                  "\{asks}, and is not computed anew when that one changes: it can only go by columns \{d.source} is given itself",
-                ),
-              )
-            }
-          }
-        }
-      }
-      out
-    },
-  },
-  {
     id: "C62.own_row",
     code: "C62",
     run: each_rule((_, c) => {

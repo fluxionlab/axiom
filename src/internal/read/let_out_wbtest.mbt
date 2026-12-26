@@ -352,3 +352,99 @@ async test "sqlite: where nothing is shown the rows are only counted" {
 async test "postgres: where nothing is shown the rows are only counted" {
   only_counted(postgres=true)
 }
+
+///|
+#derive(Eq)
+pub(all) enum LampsBy {
+  ByN
+  ByM
+}
+
+///|
+pub impl @m.Choice for LampsBy with fn text(self) {
+  match self {
+    ByN => "n"
+    ByM => "m"
+  }
+}
+
+///|
+pub struct Sorted_ {
+  way : @m.Field[Sorted_, LampsBy, @m.Given]
+}
+
+///|
+/// He chooses the order himself, and one of the two goes by a column that not every policy shows: whoever does not
+/// see it everywhere is refused that order, and only that one.
+async fn chosen_by_hidden(postgres~ : Bool) -> Unit {
+  let lamp = lamp_with("yes")
+  let query : @m.Query[Sorted_] = @m.query(
+    "sorted",
+    of=lamp,
+    under=lamp_grants(lamp),
+    at_most=3,
+    q => {
+      ignore(q.id())
+      { way: q.arg("way", @m.one_of([ByN, ByM])), }
+    },
+    order=(c, q, f) => {
+      q.choose(f.way, all=[ByN, ByM], way => {
+        match way {
+          ByN => [c[lamp.f.n].asc()]
+          ByM => [c[lamp.f.m].asc()]
+        }
+      })
+    },
+  )
+  let plan = query.plan(cap)
+  let program = {
+    ..@plan.Program::empty(),
+    entities: [lamp_plan(lamp)],
+    queries: [plan],
+  }
+  let look = async fn(bench : @trial.Bench) {
+    lamps_put(bench, lamp, rows=lamps_of([1L, 5L]))
+    let { env, tables, .. } = bench.engine
+    let by = @m.not_signed_in.plan(cap)
+    let said = async fn(way : String) {
+      let args : @plan.Cells = { "way": Text(way) }
+      let rows = ask(env, tables, by, plan, args, after=None).rows
+        .map(r => r.id)
+        .join(" ") catch {
+          Refused(r, ..) => r.code
+          e => raise e
+        }
+      let n = count(env, tables, by, plan, args).to_string() catch {
+        Refused(r, ..) => r.code
+        e => raise e
+      }
+      (rows, n)
+    }
+    assert_eq(said("n"), ("a b c", "3"))
+    assert_eq(said("m"), ("filter_not_allowed", "filter_not_allowed"))
+  }
+  if postgres {
+    @trial.on_postgres("chosen_by_hidden", url => {
+      let bench = @trial.Bench::postgres(
+        url~,
+        schema="axiom_test_chosen_by_hidden",
+        program,
+        Map([]),
+      )
+      look(bench)
+      bench.close()
+    })
+  } else {
+    @trial.on_sqlite(program, Map([]), look)
+  }
+}
+
+///|
+async test "sqlite: an order he chooses by what he may not see is refused" {
+  chosen_by_hidden(postgres=false)
+}
+
+///|
+async test "postgres: an order he chooses by what he may not see is refused" {
+  chosen_by_hidden(postgres=true)
+}

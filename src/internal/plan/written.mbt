@@ -1,10 +1,11 @@
-// Every place in which an expression, a kind of caller or the code of an answer can be written down. Whatever is told of
-// conditions, of callers and of claims when an application is opened goes by this and looks for none by
+// Every place in which an expression, a kind of caller or the code of an answer can be written down. Whatever
+// is told of conditions, of callers, of answers and of claims when an application is opened goes by this and looks for none by
 // itself, so that nothing is passed over for standing in a rule, a timer or a policy.
 //
-// Everything a module can hold is taken apart by the names of its fields, and every kind of expression, of
-// type and of cause is said by its name. One that is added does not compile until it is said here whether an
-// expression, a caller or an answer can stand in it.
+// Every type there is in the plan of a module is taken apart here: a struct by the names of its fields, an
+// enum by its constructors and what they hold. A field, a constructor or an argument that is added to any of
+// them does not compile until it is said here whether an expression, a caller or an answer can stand in it.
+// Those in which none can stand today are taken apart as well, at the end, for one may be able to tomorrow.
 
 ///|
 /// What a row in an expression is, where the expression stands.
@@ -110,7 +111,8 @@ fn AllWritten::refused(
   at : Array[String],
   why : WhyRefused,
 ) -> Unit {
-  let one = { code: refusal.code, at, why, }
+  let { code, status: _, } = refusal
+  let one = { code, at, why, }
   if !self.refusals.contains(one) {
     self.refusals.push(one)
   }
@@ -205,26 +207,33 @@ fn AllWritten::inside(self : AllWritten, ast : Ast) -> Unit {
     // It is declared nowhere else.
     Claim(name, ty) => self.type_(ty, "claim \{name}")
     Beside(b) => {
-      let { asked: _, entity: _, used: _, number: _, under, at: _, where_: _, } = b
+      let { asked, entity: _, used: _, number: _, under, at, where_: _, } = b
+      asked.taken_apart()
+      at.iter().each(path => path.taken_apart())
       under.unwrap_or([]).each(p => self.policy(p))
     }
     // The types are those of the column, the argument, the setting or the answer that is declared.
-    Cell(_, _)
-    | IdOf(_)
-    | Mine(_)
-    | MineId
-    | Lit(_)
+    Cell(row, path) => {
+      row.taken_apart()
+      path.taken_apart()
+    }
+    Mine(path) => path.taken_apart()
+    IdOf(row) | Newborn(row) => row.taken_apart()
+    Lit(lit) => lit.taken_apart()
+    Apply(op, _) => op.taken_apart()
+    Held({ name: _, of: _, on, at, body: _, }) => {
+      on.taken_apart()
+      at.each(hop => hop.taken_apart())
+    }
+    HowMany({ entity: _, within: _, of: _, where_: _, }) => ()
+    MineId
     | Now
-    | Apply(_, _)
-    | Held(_)
     | Arg(_, _)
     | IfGiven(_, _)
     | EvenLate(_)
     | Received
     | Setting(_, _)
-    | Answer(_, _)
-    | Newborn(_)
-    | HowMany(_) => ()
+    | Answer(_, _) => ()
   }
   ast.parts().each(x => self.inside(x))
 }
@@ -232,7 +241,9 @@ fn AllWritten::inside(self : AllWritten, ast : Ast) -> Unit {
 ///|
 /// A use of a kind of caller. What is asked of him stands in a place of its own, and is told by his name.
 fn AllWritten::caller(self : AllWritten, who : WhoPlan) -> Unit {
-  let { kind: _, name, of: _, live, never_stops: _, layer, only, waiver: _, } = who
+  let { kind, name, of: _, live, never_stops: _, layer, only, waiver, } = who
+  kind.taken_apart()
+  waiver.iter().each(v => v.taken_apart())
   self.callers.push(who)
   let around = Around::new(name, me=who)
   let term = (t : TermPlan) => {
@@ -260,7 +271,8 @@ fn AllWritten::type_(
   names~ : Array[String] = [at],
 ) -> Unit {
   match ty {
-    Record({ who, items, checks, unfit: _, }) => {
+    Record({ who, items, checks, unfit, }) => {
+      unfit.each(m => m.taken_apart())
       self.caller(who)
       self.items(items, names, Some(who))
       self.checks(
@@ -309,17 +321,28 @@ fn AllWritten::items(
       missing,
       seen: _,
       only_noted: _,
-      holder: _,
-      owners: _,
+      holder,
+      owners,
     } = item
     let names = [..within, name]
     let at = names.join(".")
     if missing is Some(r) {
       self.refused(r, names, NotThere)
     }
+    holder.iter().each(h => h.taken_apart())
+    owners.each(o => o.taken_apart())
     if whose is Some(whose) {
+      let { to, by, also, on_its_own: _, } = whose
       // What each way and each addition asks is in `ways`.
-      let { to, by: _, also: _, on_its_own: _, } = whose
+      match by {
+        Code(path, _, _) => path.taken_apart()
+        Anyones | His(_) => ()
+      }
+      for a in also {
+        match a {
+          Never(_) | Fits(_, _) => ()
+        }
+      }
       let around = Around::new(at, line=Entity(to), me?)
       whose.ways().each(way => self.add(way.1, around))
     }
@@ -343,13 +366,17 @@ fn AllWritten::checks(
 
 ///|
 fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
-  let { name: _, parts, wires, derived, unrecorded: _, used: _, unfit: _, } = m
+  // What is `used` has to be the same as what is declared, which is told by itself.
+  let { name: _, parts, wires, derived, unrecorded: _, used: _, unfit, } = m
+  unfit.each(m => m.taken_apart())
   for part in parts {
     match part {
       Entity(e, limits) => {
         let { name, columns, } = e
         for c in columns {
-          let { name: column, ty, how: _, owners: _, group: _, } = c
+          let { name: column, ty, how, owners, group: _, } = c
+          how.taken_apart()
+          owners.each(o => o.taken_apart())
           self.type_(ty, "\{name}.\{column}")
         }
         self.limits(limits)
@@ -411,9 +438,10 @@ fn AllWritten::limits(self : AllWritten, limits : LimitsPlan) -> Unit {
     checks,
     aparts,
     one_of: _,
-    on_remove: _,
+    on_remove,
     sequences: _,
   } = limits
+  on_remove.each((_, what) => what.taken_apart())
   let around = Around::new(entity, host=Entity(entity))
   for g in gates {
     let { column, state, cond, or_refuse, } = g
@@ -468,16 +496,19 @@ fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
     items,
     checks,
     needs,
-    once: _,
-    outcome: _,
+    once,
+    outcome,
     appends: _,
     reads,
-    rewrites: _,
+    rewrites,
     refuses,
     digests: _,
     steps,
     decides: _,
   } = ask
+  once.iter().each(o => o.taken_apart())
+  outcome.taken_apart()
+  rewrites.each(w => w.taken_apart())
   self.caller(who)
   self.comes(who)
   refuses.each(r => self.refused(r, [name], Decided))
@@ -524,7 +555,7 @@ fn AllWritten::process(self : AllWritten, p : ProcessPlan) -> Unit {
     times: _,
     within: _,
     unknown: _,
-    look_up: _,
+    look_up,
     receipt,
     checks,
     completed,
@@ -532,6 +563,7 @@ fn AllWritten::process(self : AllWritten, p : ProcessPlan) -> Unit {
     turned,
     late,
   } = p
+  look_up.taken_apart()
   for s in sends {
     let { name: sent, ty, value, anew: _, } = s
     let at = "\{name}.\{sent}"
@@ -582,7 +614,7 @@ fn AllWritten::steps(
           missing,
           if_none,
           where_,
-          order: _,
+          order,
           take: _,
           with_new: _,
           shut,
@@ -593,6 +625,7 @@ fn AllWritten::steps(
         if if_none is Some(r) {
           self.refused(r, [name], NoneOf(entity))
         }
+        order.taken_apart()
         self.add(of, before)
         self.add(where_, { ..before, line: Entity(entity), })
         match shut {
@@ -612,7 +645,8 @@ fn AllWritten::steps(
       let { if_, then, } = arm
       match if_ {
         When(cond) => self.add(cond, about)
-        Judged(_, a, b, called=_) => {
+        Judged(key, a, b, called=_) => {
+          key.taken_apart()
           self.add(a, about)
           self.add(b, about)
         }
@@ -759,5 +793,205 @@ fn AllWritten::query(self : AllWritten, q : QueryPlan) -> Unit {
       self.add(by, around)
       self.add(to, around)
     }
+  }
+}
+
+// In what follows neither an expression nor a caller can stand.
+
+///|
+fn Mistake::taken_apart(self : Mistake) -> Unit {
+  let { kind, at: _, what: _, } = self
+  match kind {
+    GivenElsewhere
+    | FoundByNoKey
+    | ReadByNoKey
+    | HeldByNoKey
+    | ValueNotOfItsType
+    | NothingPersonalInGroup
+    | NoAnswerWhereNone
+    | AnswerNeverGiven
+    | NotForAGroup
+    | OwnerInsideGroup
+    | ReferenceThatChanges
+    | RowNamedByGroup
+    | AnswerCheckedElsewhere => ()
+  }
+}
+
+///|
+fn WhoKind::taken_apart(self : WhoKind) -> Unit {
+  match self {
+    Anyone | Account | System | Outside => ()
+  }
+}
+
+///|
+fn WaiverPlan::taken_apart(self : WaiverPlan) -> Unit {
+  let { codes: _, why: _, } = self
+}
+
+///|
+/// The type is that of the column it leads to.
+fn Path::taken_apart(self : Path) -> Unit {
+  let { from: _, hops, column: _, ty: _, } = self
+  hops.each(hop => hop.taken_apart())
+}
+
+///|
+fn Hop::taken_apart(self : Hop) -> Unit {
+  let { via: _, to: _, maybe: _, now: _, } = self
+}
+
+///|
+fn Row::taken_apart(self : Row) -> Unit {
+  match self {
+    Host | Event | Was | After | Line | Beside(_) => ()
+  }
+}
+
+///|
+/// The type is that of what it is given to or compared with.
+fn Lit::taken_apart(self : Lit) -> Unit {
+  match self {
+    Of(_, value) => value.taken_apart()
+    NoValue
+    | Text(_)
+    | Int(_)
+    | Bool(_)
+    | Span(_)
+    | Decimal(_, _)
+    | Choice(_)
+    | Empty
+    | Forever => ()
+  }
+}
+
+///|
+fn Value::taken_apart(self : Value) -> Unit {
+  match self {
+    // Each of them is one of these.
+    Many(_) | One(_) => ()
+    Null | Text(_) | Int(_) | Real(_) | Bool(_) | Floats(_) | Gone => ()
+  }
+}
+
+///|
+/// What it goes by are the parts of the expression.
+fn Op::taken_apart(self : Op) -> Unit {
+  match self {
+    Over(Down | Up | HalfEven) => ()
+    Add
+    | Sub
+    | Times
+    | Later
+    | Since
+    | Less
+    | AtMost
+    | Equal
+    | In
+    | Contains
+    | And
+    | Or
+    | Not
+    | IsNone
+    | Known(_)
+    | UnlessErased(_)
+    | There
+    | Opened
+    | Inside
+    | OrElse
+    | OrErased
+    | OrHidden
+    | OrKeep
+    | If
+    | Digest(_)
+    | DateOf
+    | WeekdayOf
+    | MinuteOfDay
+    | MomentOf
+    | DaysAfter => ()
+  }
+}
+
+///|
+fn Asked::taken_apart(self : Asked) -> Unit {
+  match self {
+    There | HowMany => ()
+  }
+}
+
+///|
+fn How::taken_apart(self : How) -> Unit {
+  match self {
+    State({ all: _, born: _, next: _, erases: _, said_erases: _, }) => ()
+    Kept(Ok(value)) => value.taken_apart()
+    Kept(Err(_))
+    | Fixed
+    | Link
+    | Mutable
+    | Caller(_)
+    | Sequence
+    | Derived
+    | Tail(_, _) => ()
+  }
+}
+
+///|
+fn OwnerPlan::taken_apart(self : OwnerPlan) -> Unit {
+  let { path, to: _, shared: _, once: _, } = self
+  path.taken_apart()
+}
+
+///|
+fn HolderPlan::taken_apart(self : HolderPlan) -> Unit {
+  let { to: _, key: _, by: _, } = self
+}
+
+///|
+fn OnRemove::taken_apart(self : OnRemove) -> Unit {
+  match self {
+    Refuse | RemoveToo => ()
+  }
+}
+
+///|
+fn OncePlan::taken_apart(self : OncePlan) -> Unit {
+  match self {
+    PerCaller(_) | Reported(_, sent_as=_) => ()
+  }
+}
+
+///|
+fn OutcomePlan::taken_apart(self : OutcomePlan) -> Unit {
+  match self {
+    StateOf(entity=_, column=_)
+    | StateOrNumber(entity=_, column=_)
+    | Done(ignoring=_) => ()
+  }
+}
+
+///|
+fn RewritePlan::taken_apart(self : RewritePlan) -> Unit {
+  let { entity: _, columns: _, blind: _, } = self
+}
+
+///|
+fn LookUpPlan::taken_apart(self : LookUpPlan) -> Unit {
+  match self {
+    Every(_) | Never(_) => ()
+  }
+}
+
+///|
+fn OrderedPlan::taken_apart(self : OrderedPlan) -> Unit {
+  match self {
+    By(_) | AnyOrder(_) | Unsaid => ()
+  }
+}
+
+///|
+fn CodeKey::taken_apart(self : CodeKey) -> Unit {
+  match self {
+    Decide(_) | Judge(_, _) => ()
   }
 }

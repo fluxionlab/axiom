@@ -33,6 +33,9 @@ fix-commit: caa030b15e0f8de5cdd459ff4f73f420d200b859
   | `set_if_given` | covered：C30 不许载荷带会变的引用，写不出来；检查里仍算作写 |
   | 对许多行做事 | added：`written_twice_each` |
   | 条件只在「或者」的一支里，或问的是反面 | added：`written_twice_or`、`written_twice_not` |
+  | 写在后一支，只有前一支问过 | covered：`written_twice_second_branch` |
+  | 问的是引用所指的另一行，直接问或写在有名字的条件里 | covered：`written_twice_above`、`written_twice_above_named` |
+  | 规则写在接线处、定时器、外部过程的各种结局里 | covered：`written_twice_wired`、`written_twice_when_due`、`written_twice_answered` |
   | 造行时填上（`born`、`or_born`、决策交出的行） | 放行：`written_at_birth` |
   | `moves`、`remove` | 不写引用 |
 

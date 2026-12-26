@@ -1,5 +1,11 @@
 ///|
 /// How a derived column of `E` is computed.
+///
+/// Except by `lookup` it is worked out when one of the rows it is computed from is written, and kept. So it goes
+/// by the columns those rows are given themselves and by values that are written there, and by nothing else that
+/// may be another without them: an application is not opened in which it goes by what time it is, a setting,
+/// another row, or whether somebody else still counts. Whether a row still counts that is somebody itself is
+/// its own, as long as that goes by its own columns.
 pub struct Formula[E, T, K] {
   priv formula : @plan.FormulaPlan
   priv source : String

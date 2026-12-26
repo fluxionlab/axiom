@@ -6,6 +6,10 @@ priv struct Letter {
   by : @m.Field[Letter, @m.Id[Shop], @m.Link]
   to : @m.Field[Letter, @m.Points[Shop]?, @m.Mutable]
   of : @m.Field[Letter, Int64, @m.Mutable]
+  /// The one it answers.
+  answers : @m.Field[Letter, @m.Id[Letter], @m.Link]
+  day : @m.Field[Letter, @m.Time, @m.Fixed]
+  glow : @m.Field[Letter, Glow, @m.Staged]
   text : @m.Field[Letter, @m.Personal[String], @m.Fixed]
 }
 
@@ -18,6 +22,9 @@ let letter : @m.Entity[Letter] = @m.entity(@m.name("Letter"), c => {
     by,
     to,
     of: c.mutable("of", @m.int),
+    answers: c.refers("answers_id", @m.name("Letter")),
+    day: c.col("day", @m.time),
+    glow: c.state("glow", all=[Off, On], born=[Off]),
     text: c.shared_with(text, to.written_once()),
   }
 })
@@ -103,6 +110,34 @@ fn passed_each(
 }
 
 ///|
+/// Written with nothing, and nothing asked.
+fn[V] emptied() -> @m.Step[V] {
+  @m.at(letter, _ => @m.own_row(), (l, _) => {
+    @m.always(@m.apply(l.set(letter.f.to, @m.none())))
+  })
+}
+
+///|
+fn posted() -> @m.Part {
+  let post : @m.Process[Letter, Reply] = @m.process(
+    "Post",
+    of=letter,
+    state=l => l.glow,
+    starts=[On],
+    sends=_ => [],
+    retry=@m.retry(times=2, within=@m.minutes(1)),
+    receipt=_ => { unit: (), },
+    completed=_ => [emptied()],
+    failed=[emptied()],
+    unknown=Off,
+    look_up=@m.never_look_up(why="a try"),
+    turned=@m.turned_does(completed=_ => [emptied()], failed=[emptied()]),
+    late=@m.late_does(completed=_ => [emptied()], failed=[emptied()]),
+  )
+  post.part()
+}
+
+///|
 let twice = "C18 Pass#1: writes Letter.to, which is said to be written once (written_once), and does not ask that it is still empty: whoever it named before has seen what is shared with him, and now another would. Put the change under when(..), and ask there that to is_none(), joined by & to whatever else is asked"
 
 ///|
@@ -163,6 +198,9 @@ let promised : Array[Example] = [
                   letter.f.by.from(s.id()),
                   letter.f.to.from(@m.some(e[i.by].pointer())),
                   letter.f.of.from(@m.lit(0L)),
+                  letter.f.answers.from(e[i.letter]),
+                  letter.f.day.from(e.now()),
+                  letter.f.glow.born(Off),
                   letter.f.text.from(@m.lit("a word").as_personal()),
                 ]
               }),
@@ -191,6 +229,55 @@ let promised : Array[Example] = [
     "written_once_each",
     "many rows, those only where it is still empty",
     passed_each(l => l.holds(open_yet)),
+  ),
+  no(
+    "written_twice_second_branch",
+    "the first branch asks that it is still empty, and the second one writes it",
+    passed((l, e, i) => {
+      let to = @m.apply(l.set(letter.f.to, @m.some(e[i.by].pointer())))
+      @m.when(l[letter.f.to].is_none(), to)
+      .when(l[letter.f.of].more(@m.lit(0)), to)
+      .otherwise(@m.skip(why="somebody has it"))
+    }),
+    [twice],
+  ),
+  no(
+    "written_twice_above",
+    "it is asked of the row a reference leads to",
+    passed_when(l => l[letter.f.answers.then(letter.f.to)].is_none()),
+    [twice],
+  ),
+  no(
+    "written_twice_above_named",
+    "the same by a condition with a name",
+    passed_when(l => l.holds_at(letter.f.answers, open_yet)),
+    [twice],
+  ),
+  no(
+    "written_twice_wired",
+    "a rule wired to what happens to the row",
+    bulbs([letter.part()], wires=w => w.on(letter.born(), [emptied()])),
+    [twice.replace(old="Pass#1", new="m: Letter born#1")],
+  ),
+  no(
+    "written_twice_when_due",
+    "a rule of a timer",
+    bulbs([
+      letter.part(),
+      @m.timer("Late", of=letter, at=l => l.day, while_=_ => @m.lit(true), does=[
+        emptied(),
+      ]).part(),
+    ]),
+    [twice.replace(old="Pass#1", new="Late due#1")],
+  ),
+  no(
+    "written_twice_answered",
+    "a rule for each way an answer can go, those for one that is taken back and one that comes late among them",
+    bulbs([letter.part(), posted()]),
+    [
+      "completed", "failed", "turned completed", "turned failed", "late completed",
+      "late failed",
+    ].map(ends => twice.replace(old="Pass#1", new="Post \{ends}#1")),
   ),
   yes(
     "written_beside",

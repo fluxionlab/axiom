@@ -162,6 +162,32 @@ let label : @m.Entity[Label] = @m.entity(@m.name("Label"), c => {
 })
 
 ///|
+struct Pattern {
+  n : @m.Field[Pattern, Int64, @m.Fixed]
+}
+
+///|
+/// Two groups may be declared with the same columns, and are two all the same.
+fn pattern(name : String) -> @m.Group[Pattern] {
+  @m.group(name, c => { n: c.col("n", @m.int), })
+}
+
+///|
+struct Tray {
+  first : @m.Placed[Tray, Pattern, @m.Fixed]
+  now : @m.Placed[Tray, Pattern, @m.Mutable]
+}
+
+///|
+let tray_pen : @m.Pen[Tray] = @m.pen(@m.name("Tray"), c => {
+  first: c.group("first", pattern("Shelf")),
+  now: c.mutable_group("now", pattern("Table")),
+})
+
+///|
+let tray : @m.Entity[Tray] = tray_pen.entity()
+
+///|
 /// Makes a row of a word its column does not take.
 fn[E, V] too_long(host : @m.Entity[E]) -> @m.Step[V] {
   @m.at(host, _ => @m.own_row(), (_, _) => {
@@ -620,6 +646,23 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
       too_long_words("Send completed#2"),
     ),
     (
+      "a whole group written over one that is there",
+      [
+        @m.module_("m", [tray.part()], wires=w => {
+          w.on(tray.born(), [
+            @m.at(tray, _ => @m.own_row(), (h, e) => {
+              @m.always(
+                tray_pen.apply(h.takes(tray.f.now, e.whole(tray.f.first))),
+              )
+            }),
+          ])
+        }),
+      ],
+      [
+        "C3 m: Tray born#1: Tray.now_n is given a value that is not of the group Table, but of Shelf",
+      ],
+    ),
+    (
       "a rule of a birth",
       wires(w => w.on(crate.born(), [too_long(crate)])),
       too_long_words("m: Crate born#1"),
@@ -676,4 +719,88 @@ async test "none of them is opened" {
   if opened is [_, ..] {
     fail(opened.join("\n"))
   }
+}
+
+///|
+struct Unlisted {
+  by : @m.Field[Unlisted, @m.Id[User], @m.Link]
+  on : @m.Field[Unlisted, Bool, @m.Mutable]
+  at : @m.Field[Unlisted, @m.Time, @m.Mutable]
+}
+
+///|
+/// It is in no module of what follows.
+let unlisted : @m.Entity[Unlisted] = @m.entity(@m.name("Unlisted"), c => {
+  by: c.refers("by_id", user.name),
+  on: c.mutable("on", @m.bool),
+  at: c.mutable("at", @m.time),
+})
+
+///|
+priv struct SeenUnlisted {
+  id : @m.Field[SeenUnlisted, @m.Id[Unlisted], @m.Shown]
+}
+
+///|
+struct Finds {
+  it : @m.Field[Finds, @m.Id[Unlisted], @m.Told]
+}
+
+///|
+/// By nothing else than this the entity is spoken of, so it is told of each or it is not told.
+test "an entity in no module is told of whatever speaks of its rows" {
+  let tell = (parts : Array[@m.Part], wires : (@m.Wiring) -> Unit) => {
+    let kept = @m.unfinished_only_kept(why="nobody looks").part()
+    let all = [user.part(), crate.part(), kept, ..parts]
+    @app.check_all([@m.module_("m", all, wires~)]).map(f => "\{f}").join(" / ")
+  }
+  let by = (who : String) => {
+    "C2 Unlisted: this entity is in no module, and is used by \{who}: list its part in one"
+  }
+  let f = unlisted.f
+  let sees = @m.grant(
+    "sees",
+    of=unlisted,
+    to=@m.anyone,
+    allows=(r, _) => r[f.on],
+    shows=u => [u.on.see()],
+  )
+  let all : @m.Query[SeenUnlisted] = @m.query(
+    "All",
+    of=unlisted,
+    under=[sees],
+    at_most=2,
+    q => { id: q.id(), },
+  )
+  assert_eq(tell([all.part()], _ => ()), by("sees, All"))
+  let late = @m.timer("Late", of=unlisted, at=l => l.at, while_=h => h[f.on], does=[])
+  assert_eq(tell([late.part()], _ => ()), by("Late"))
+  assert_eq(
+    tell([], w => {
+      w.on(unlisted.born(), [
+        @m.at(user, e => @m.by_id(e[f.by]), (_, _) => {
+          @m.always(@m.skip(why="so"))
+        }),
+      ])
+    }),
+    by("m: Unlisted born#1"),
+  )
+  let finds : @m.Interaction[Finds, Unit, @m.Anyone] = @m.interaction(
+    "Find",
+    who=@m.anyone,
+    outcome=@m.done(),
+    i => { it: i.arg_id("it", unlisted.name, @m.anyones()), },
+    needs=(i, _) => {
+      [
+        @m.need(
+          unlisted,
+          e => @m.by_id(e[i.it]),
+          (h, _) => h[f.on],
+          or_refuse=moved_on,
+        ),
+      ]
+    },
+    does=(_, _) => [],
+  )
+  assert_eq(tell([finds.part()], _ => ()), by("Find, Find.it"))
 }
