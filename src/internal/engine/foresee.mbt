@@ -420,7 +420,7 @@ fn Work::cell(
 /// it happens.
 fn Work::foretell(
   self : Work,
-  stands : Array[Array[Stand]],
+  stands : Gathered,
   node : Int32,
   step : @plan.StepPlan,
   place : Int32,
@@ -502,7 +502,7 @@ fn Work::child(
 /// `of`: the row of which it comes. None where there cannot be such a one.
 fn Work::foretell_birth(
   self : Work,
-  stands : Array[Array[Stand]],
+  stands : Gathered,
   from : @plan.FromPlan,
   entity : String,
   cells : @plan.Cells,
@@ -566,38 +566,66 @@ fn Work::foretell_birth(
   let born = one.at()
   let stand : Stand = { event: born, was: Some(born), }
   if self.child(from, entity, Born) is Some(n) {
-    stand.goes_to(stands[n])
+    stand.goes_to(stands, n)
   }
   for column, value in cells {
     if value is Text(state) &&
       self.child(from, entity, Enters(column~, state~)) is Some(n) {
-      stand.goes_to(stands[n])
+      stand.goes_to(stands, n)
     }
   }
   Some(born)
 }
 
 ///|
+/// The rows of every node, and where each of them is to be found: a row that is there already is not put
+/// there once more.
+priv struct Gathered {
+  stands : Array[Array[Stand]]
+  /// Of each node, by the entity and the id of what has caused it.
+  of_row : Array[Map[(String, String), Array[Int32]]]
+}
+
+///|
+fn Gathered::new(nodes : Int32) -> Gathered {
+  {
+    stands: Array::makei(nodes, _ => []),
+    of_row: Array::makei(nodes, _ => Map([])),
+  }
+}
+
+///|
+fn Gathered::put(self : Gathered, node : Int32, stand : Stand) -> Unit {
+  self.of_row[node]
+  .get_or_init((stand.event.entity(), stand.event.id()), () => [])
+  .push(self.stands[node].length())
+  self.stands[node].push(stand)
+}
+
+///|
 /// Adds it to those of a node, where it is not among them.
-fn Stand::goes_to(self : Stand, all : Array[Stand]) -> Unit {
+fn Stand::goes_to(self : Stand, all : Gathered, node : Int32) -> Unit {
   let same = (a : At, b : At) => a.same_row(b) && cells_of(a) == cells_of(b)
-  for one in all {
-    if same(one.event, self.event) &&
-      (match (one.was, self.was) {
-        (Some(a), Some(b)) => same(a, b)
-        (None, None) => true
-        _ => false
-      }) {
-      return
+  if all.of_row[node].get((self.event.entity(), self.event.id())) is Some(at) {
+    for i in at {
+      let one = all.stands[node][i]
+      if same(one.event, self.event) &&
+        (match (one.was, self.was) {
+          (Some(a), Some(b)) => same(a, b)
+          (None, None) => true
+          _ => false
+        }) {
+        return
+      }
     }
   }
-  all.push(self)
+  all.put(node, self)
 }
 
 ///|
 fn Work::foretell_effects(
   self : Work,
-  stands : Array[Array[Stand]],
+  stands : Gathered,
   from : @plan.FromPlan,
   entity : String,
   then : @plan.ThenPlan,
@@ -673,7 +701,7 @@ fn Work::foretell_effects(
     let stand : Stand = { event: now(cells), was: Some(was), }
     let effect = then.change().unwrap_or(0)
     if self.child({ ..from, effect, }, entity, Changed([])) is Some(n) {
-      stand.goes_to(stands[n])
+      stand.goes_to(stands, n)
     }
     for one in moved {
       if self.child(
@@ -684,7 +712,7 @@ fn Work::foretell_effects(
         is Some(n) {
         // For the rules it causes, what it was is what it was when it had come into the state.
         Stand::{ event: stand.event, was: Some(stand.event), }.goes_to(
-          stands[n],
+          stands, n,
         )
       }
     }
@@ -797,7 +825,7 @@ fn Work::foretell_writes(
 ///|
 fn Work::foretell_removal(
   self : Work,
-  stands : Array[Array[Stand]],
+  stands : Gathered,
   from : @plan.FromPlan,
   entity : String,
   at : At,
@@ -805,7 +833,7 @@ fn Work::foretell_removal(
 ) -> Unit raise @eval.Short {
   self.foretell_writes(at, by.0, by.1, by.2, Map([]), [GONE])
   if self.child(from, entity, Removed) is Some(n) {
-    Stand::{ event: at, was: Some(at), }.goes_to(stands[n])
+    Stand::{ event: at, was: Some(at), }.goes_to(stands, n)
   }
   let of = at.id()
   for one in self.removed_too(entity) {
@@ -919,10 +947,10 @@ fn Work::foreseen_once(
   self : Work,
   from : Array[(Int32, Stand)],
 ) -> Array[Array[Stand]] {
-  let stands : Array[Array[Stand]] = self.root.nodes.map(_ => [])
-  guard !stands.is_empty() else { return stands }
+  let stands = Gathered::new(self.root.nodes.length())
+  guard !stands.stands.is_empty() else { return stands.stands }
   for one in from {
-    stands[one.0].push(one.1)
+    stands.put(one.0, one.1)
   }
   if from is [(0, start)] &&
     self.root.root is Asked(name) &&
@@ -937,9 +965,9 @@ fn Work::foreseen_once(
   }
   for n, node in self.root.nodes {
     // The parent stands before the child, so that all rows of this one are known by now.
-    guard stands[n] is [_, ..] else { continue }
+    guard stands.stands[n] is [_, ..] else { continue }
     for i, step in self.program().caused_by(self.root.root, node) {
-      for stand in stands[n].copy() {
+      for stand in stands.stands[n].copy() {
         // What is missing is noted, and the whole is gone through again once it is there.
         self.foretell(stands, n, step, i, stand) catch {
           _ => ()
@@ -947,5 +975,5 @@ fn Work::foreseen_once(
       }
     }
   }
-  stands
+  stands.stands
 }

@@ -21,6 +21,14 @@ fn At::id(self : At) -> String {
 }
 
 ///|
+fn At::entity(self : At) -> String {
+  match self {
+    Row(key) | Caused(key, _) | Kept(key, _) => key.entity
+    Given(entity, _, _) => entity
+  }
+}
+
+///|
 /// Whether the two are one row.
 fn At::same_row(self : At, other : At) -> Bool {
   match (self, other) {
@@ -139,10 +147,7 @@ fn Eyes::read(
   if column == "id" {
     return Text(at.id())
   }
-  let entity = match at {
-    Row(key) | Caused(key, _) | Kept(key, _) => key.entity
-    Given(entity, _, _) => entity
-  }
+  let entity = at.entity()
   if self.work.run.engine.index.derived.get((entity, column))
     is Some({ formula: Lookup(path), .. }) {
     return self.walk(at, path.hops, path.column)
