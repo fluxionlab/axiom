@@ -331,6 +331,7 @@ pub fn Vector::new(at : Array[Double]) -> Vector {
 }
 
 ///|
+/// On PostgreSQL it takes the extension `vector`, which is made when the application is opened.
 pub fn vector(dimensions : Int32) -> Type[Vector] {
   // All zeros has no direction, so there is no angle to it.
   let fits = (at : Array[Double]) => {
