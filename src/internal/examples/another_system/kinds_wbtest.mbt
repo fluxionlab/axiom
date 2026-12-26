@@ -513,7 +513,10 @@ struct Ran {
 }
 
 ///|
-fn runs_errands(parts : Array[@m.Part]) -> Array[@m.Module] {
+fn runs_errands(
+  parts : Array[@m.Part],
+  wires~ : (@m.Wiring) -> Unit = _ => (),
+) -> Array[@m.Module] {
   [
     @m.module_(
       "errands",
@@ -534,6 +537,7 @@ fn runs_errands(parts : Array[@m.Part]) -> Array[@m.Module] {
           errand.f.runner_no,
           @m.lookup(errand.f.runner.then(runner.f.no)),
         )
+        wires(w)
       },
     ),
   ]
@@ -862,7 +866,9 @@ fn[P] tried_everywhere(
     )
   }
   targets.append(["\{slot}, yes", "\{slot}, no"])
-  // A row with a key, or a new one.
+  // A row with a key, or a new one. By a key that goes by whether somebody counts any row might be meant, as far
+  // as the declaration tells: such a one has its turn after all that make one, and each has its own.
+  let or_born : Array[@m.Step[@m.Answer[Errand, P]]] = []
   ignore(
     @m.at(
       slip,
@@ -874,7 +880,7 @@ fn[P] tried_everywhere(
     ),
   )
   for i in 0..<n {
-    out.push(
+    or_born.push(
       @m.at(
         slip,
         e => {
@@ -963,7 +969,9 @@ fn[P] tried_everywhere(
   for i in 0..<m {
     out.push(through("which", i, x => x))
   }
-  // Which of two goes first: the last to write is the one whose value stays.
+  // Which of two goes first: the last to write is the one whose value stays. An answer is one cause, and for one
+  // cause two rules go by their places, whatever else they are told to go by; that has to be worked out all the same.
+  let pairs : Array[@m.Step[@m.Answer[Errand, P]]] = []
   ignore(
     @m.at(
       errand,
@@ -989,20 +997,27 @@ fn[P] tried_everywhere(
         (h, _) => @m.always(@m.apply(h.set(f.flag, @m.some(@m.lit(flag))))),
       )
     }
-    out.push(
-      writes(false).in_turn(by=(e : @m.Event[Errand, _]) => {
-        let (_, ast, holds) = in_errand(e)[i]
-        means[name] = holds
+    pairs.push(
+      writes(false).in_turn(place=1, by=(e : @m.Event[Errand, _]) => {
+        let (_, ast, _) = in_errand(e)[i]
+        means[name] = true
         [@m.choose(ast, @m.lit(1L), @m.lit(3L)).first_least()]
       }),
     )
-    out.push(
-      writes(true).in_turn(by=(_ : @m.Event[Errand, _]) => {
+    pairs.push(
+      writes(true).in_turn(place=2, by=(_ : @m.Event[Errand, _]) => {
         [(@m.lit(2L) : @m.Expr[Errand, _, Int64]).first_least()]
       }),
     )
   }
-  out
+  let at_place = (place : Int32, rule : @m.Step[@m.Answer[Errand, P]]) => {
+    rule.in_turn(place~, by=(_ : @m.Event[Errand, _]) => [])
+  }
+  [
+    ..out.map(rule => at_place(0, rule)),
+    ..or_born.mapi((i, rule) => at_place(1 + i, rule)),
+    ..pairs,
+  ]
 }
 
 ///|
@@ -1512,6 +1527,117 @@ async test "whatever a timer asks and its rules are told, it is worked out" {
       came_to(t, Map::from_iter(means.iter().filter(m => !still.contains(m.0))))
     },
   )
+}
+
+///|
+struct Both {}
+
+///|
+/// Two errands are done at once.
+let both_go : @m.Interaction[Both, Unit, @m.System] = @m.interaction(
+  "BothGo",
+  who=@m.system,
+  outcome=@m.done(),
+  _ => Both::{ },
+  does=(_, _) => {
+    ["first", "second"].map(label => {
+      @m.at(
+        errand,
+        _ => {
+          @m.by_key(
+            [errand.f.label.matches(@m.lit(label))],
+            missing=@m.refuse(not_there),
+          )
+        },
+        (h, _) => {
+          @m.always(
+            @m.apply(
+              h.moves(errand.f.state, from=[Idle], to=Went, or_refuse=moved_on),
+            ),
+          )
+        },
+      )
+    })
+  },
+)
+
+///|
+/// Those that speak of an errand that has caused a rule.
+fn of_a_going(e : @m.Event[Errand, Errand]) -> Kinds[Errand, Errand] {
+  let f = errand.f
+  [
+    ("a column", e[f.n].equals(@m.lit(3L)), true),
+    ("the id", e.id().equals(e.id()), true),
+    ("still counts", runners.is_live(e[f.runner]), true),
+    ("counts no longer", runners.is_live(e[f.gone]), false),
+    ("counts through another", mates.is_live(e[f.mate]), true),
+    ("no longer through another", mates.is_live(e[f.gone_mate]), false),
+    ("when it was received", e.received().at_least(e[f.made]), true),
+    ..of_nothing(e.now()),
+  ]
+}
+
+///|
+/// One rule and two causes: where the expression holds the second goes last, and else the first. The last to
+/// write is the one whose value stays.
+async test "whatever the turns of two causes go by, it is worked out" {
+  let means : Means = Map([])
+  let targets = ["first", "second"]
+  let modules = runs_errands([both_go.part()], wires=w => {
+    let mut n = 1
+    for i = 0; i < n; i = i + 1 {
+      let label = "turn \{i}"
+      targets.push(label)
+      w.on(errand.f.state.enters(Went), [
+        @m.at(
+          errand,
+          _ => {
+            @m.by_key(
+              [errand.f.label.matches(@m.lit(label))],
+              missing=@m.refuse(not_there),
+            )
+          },
+          (h, e) => {
+            @m.always(
+              @m.apply(
+                h.set(
+                  errand.f.flag,
+                  @m.some(e[errand.f.label].equals(@m.lit("second"))),
+                ),
+              ),
+            )
+          },
+        ).in_turn(by=(e : @m.Event[Errand, Errand]) => {
+          let kinds = of_a_going(e)
+          n = kinds.length()
+          let (_, ast, holds) = kinds[i]
+          means[label] = holds
+          let first = e[errand.f.label].equals(@m.lit("first"))
+          let (one, three) = (@m.lit(1L), @m.lit(3L))
+          [
+            @m.choose(
+              ast,
+              @m.choose(first, one, three),
+              @m.choose(first, three, one),
+            ).first_least(),
+          ]
+        }),
+      ])
+    }
+  })
+  on_both_set("turn_kinds", modules, async fn(t) {
+    seeded(t, targets, who_goes(t))
+    ignore(t.app().dispatch(both_go, by=t.door().system("the desk"), []))
+    let flags = Map(
+      t.rows(errand).map(r => (r[errand.f.label], r[errand.f.flag])),
+    )
+    let wrong = means
+      .iter()
+      .filter(m => flags.get(m.0) != Some(Some(m.1)))
+      .collect()
+    @debug.assert_eq(wrong, [])
+    assert_true(means.length() > 18)
+  })
 }
 
 ///|
