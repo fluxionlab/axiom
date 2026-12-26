@@ -57,7 +57,9 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
       }
     }
   }
-  let { expressions, callers, policies: _, } = @plan.all_written(modules)
+  let { expressions, callers, policies: _, refusals: _, } = @plan.all_written(
+    modules,
+  )
   let kinds : Array[@plan.WhoPlan] = []
   for w in callers {
     if !kinds.iter().any(k => k.name == w.name) {

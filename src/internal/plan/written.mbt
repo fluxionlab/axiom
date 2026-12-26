@@ -1,10 +1,10 @@
-// Every place in which an expression or a kind of caller can be written down. Whatever is told of
+// Every place in which an expression, a kind of caller or the code of an answer can be written down. Whatever is told of
 // conditions, of callers and of claims when an application is opened goes by this and looks for none by
 // itself, so that nothing is passed over for standing in a rule, a timer or a policy.
 //
 // Everything a module can hold is taken apart by the names of its fields, and every kind of expression, of
 // type and of cause is said by its name. One that is added does not compile until it is said here whether an
-// expression or a caller can stand in it.
+// expression, a caller or an answer can stand in it.
 
 ///|
 /// What a row in an expression is, where the expression stands.
@@ -44,11 +44,103 @@ pub(all) struct AllWritten {
   callers : Array[WhoPlan]
   /// Those the queries go by, and those that anything asked goes by in turn, each once.
   policies : Array[PolicyPlan]
+  /// Every code the application gives as an answer, each time it is written down.
+  refusals : Array[RefusedPlan]
+}
+
+///|
+/// A code, where it is the answer, and to what.
+#derive(Eq, Debug)
+pub(all) struct RefusedPlan {
+  code : String
+  /// The name it is known by; of what is given, that of whatever it is given to and of each item on the way.
+  at : Array[String]
+  why : WhyRefused
+}
+
+///|
+/// What an answer is given to. The rows are told by their entity.
+#derive(Eq, Debug, @quickcheck.Arbitrary)
+pub(all) enum WhyRefused {
+  /// He comes himself, and does not count here.
+  NotCounted
+  /// The same, where only a row of his that is gone, or leads to somebody else, is answered with it.
+  NoRowOfHis
+  /// He is not of this group.
+  NotOf(String)
+  /// The row that is named is not there.
+  NotThere
+  /// Something that is given does not hold.
+  GivenUnfit
+  /// What is needed of a row of this entity does not hold.
+  Needed(String)
+  /// The decision says so.
+  Decided
+  /// Another row has these columns the same, while it is in one of the states.
+  Taken(Array[String], (String, Array[String])?)
+  /// A row that is to be a pair of two has the same twice.
+  PairOfOne(Array[String])
+  /// What has to hold where a row comes into this state does not.
+  Gate(String, String)
+  /// What has to hold of every row does not.
+  RowUnfit
+  /// It overlaps with another.
+  Overlaps(Array[String])
+  /// A rule says so, in one of its branches.
+  RuleSays
+  /// Rows that belong to one are gone through, and that one is not there.
+  NoAnchor(String)
+  /// There is none to go through.
+  NoneOf(String)
+  /// The row is in none of the states it is moved from.
+  NotIn(String, Array[String])
+  /// A row comes in where that is shut.
+  Shut(String)
+}
+
+///|
+fn AllWritten::empty() -> AllWritten {
+  { expressions: [], callers: [], policies: [], refusals: [], }
+}
+
+///|
+fn AllWritten::refused(
+  self : AllWritten,
+  refusal : RefusalPlan,
+  at : Array[String],
+  why : WhyRefused,
+) -> Unit {
+  let one = { code: refusal.code, at, why, }
+  if !self.refusals.contains(one) {
+    self.refusals.push(one)
+  }
+}
+
+///|
+/// Somebody comes himself, and is told why he may not. Where another asks about him, he is told nothing.
+fn AllWritten::comes(self : AllWritten, who : WhoPlan) -> Unit {
+  for layer in who.layers() {
+    let asked = layer.asked()
+    for t in layer.live {
+      if asked.contains(t) {
+        self.refused(t.or_refuse, [layer.name], NotCounted)
+      }
+    }
+    // Whose row is gone is told by the first, also where that code is let through here.
+    if layer.of is Some(_) &&
+      layer.live is [first, ..] &&
+      !asked.contains(first) {
+      self.refused(first.or_refuse, [layer.name], NoRowOfHis)
+    }
+    for o in layer.only {
+      self.refused(o.term.or_refuse, [layer.name], NotOf(o.name))
+    }
+  }
 }
 
 ///|
 pub fn all_written(modules : Array[ModulePlan]) -> AllWritten {
-  let all : AllWritten = { expressions: [], callers: [], policies: [], }
+  let all : AllWritten = AllWritten::empty()
   modules.each(m => all.module_(m))
   all
 }
@@ -56,7 +148,7 @@ pub fn all_written(modules : Array[ModulePlan]) -> AllWritten {
 ///|
 /// All that is written down in one interaction, its rules included.
 pub fn AskPlan::written(self : AskPlan) -> AllWritten {
-  let all : AllWritten = { expressions: [], callers: [], policies: [], }
+  let all : AllWritten = AllWritten::empty()
   all.ask(self)
   all
 }
@@ -144,6 +236,7 @@ fn AllWritten::caller(self : AllWritten, who : WhoPlan) -> Unit {
   self.callers.push(who)
   let around = Around::new(name, me=who)
   let term = (t : TermPlan) => {
+    // The answer is told by `comes`: here he may only be asked about.
     let { cond, or_refuse: _, } = t
     self.add(cond, around)
   }
@@ -160,19 +253,28 @@ fn AllWritten::caller(self : AllWritten, who : WhoPlan) -> Unit {
 
 ///|
 /// The records in a type, which is told by where it stands.
-fn AllWritten::type_(self : AllWritten, ty : TypePlan, at : String) -> Unit {
+fn AllWritten::type_(
+  self : AllWritten,
+  ty : TypePlan,
+  at : String,
+  names~ : Array[String] = [at],
+) -> Unit {
   match ty {
     Record({ who, items, checks, unfit: _, }) => {
       self.caller(who)
-      self.items(items, at, Some(who))
-      self.checks(checks, Around::new(at, host=Given(RECORD), me=who))
+      self.items(items, names, Some(who))
+      self.checks(
+        checks,
+        Around::new(at, host=Given(RECORD), me=who),
+        GivenUnfit,
+      )
     }
     List(t)
     | Opt(t)
     | Edit(t)
     | Secret(t)
     | Personal(t, _)
-    | NotPersonal(t, _) => self.type_(t, at)
+    | NotPersonal(t, _) => self.type_(t, at, names~)
     Text(_, _)
     | Int
     | Bool
@@ -195,7 +297,7 @@ fn AllWritten::type_(self : AllWritten, ty : TypePlan, at : String) -> Unit {
 fn AllWritten::items(
   self : AllWritten,
   items : Array[ItemPlan],
-  within : String,
+  within : Array[String],
   me : WhoPlan?,
 ) -> Unit {
   for item in items {
@@ -204,20 +306,24 @@ fn AllWritten::items(
       ty,
       whose,
       repeats: _,
-      missing: _,
+      missing,
       seen: _,
       only_noted: _,
       holder: _,
       owners: _,
     } = item
-    let at = "\{within}.\{name}"
+    let names = [..within, name]
+    let at = names.join(".")
+    if missing is Some(r) {
+      self.refused(r, names, NotThere)
+    }
     if whose is Some(whose) {
       // What each way and each addition asks is in `ways`.
       let { to, by: _, also: _, on_its_own: _, } = whose
       let around = Around::new(at, line=Entity(to), me?)
       whose.ways().each(way => self.add(way.1, around))
     }
-    self.type_(ty, at)
+    self.type_(ty, at, names~)
   }
 }
 
@@ -226,9 +332,11 @@ fn AllWritten::checks(
   self : AllWritten,
   checks : Array[CheckPlan],
   around : Around,
+  why : WhyRefused,
 ) -> Unit {
   for c in checks {
-    let { cond, or_refuse: _, } = c
+    let { cond, or_refuse, } = c
+    self.refused(or_refuse, [around.at], why)
     self.add(cond, around)
   }
 }
@@ -261,6 +369,7 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
         let { who, why: _, tries: _, apart: _, } = u
         if who is Some(who) {
           self.caller(who)
+          self.comes(who)
         }
       }
       Query(q) => self.query(q)
@@ -297,20 +406,40 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
 fn AllWritten::limits(self : AllWritten, limits : LimitsPlan) -> Unit {
   let {
     entity,
-    keys: _,
+    keys,
     gates,
     checks,
-    aparts: _,
+    aparts,
     one_of: _,
     on_remove: _,
     sequences: _,
   } = limits
   let around = Around::new(entity, host=Entity(entity))
   for g in gates {
-    let { column: _, state: _, cond, or_refuse: _, } = g
+    let { column, state, cond, or_refuse, } = g
+    self.refused(or_refuse, [entity], Gate(column, state))
     self.add(cond, around)
   }
-  self.checks(checks, around)
+  self.checks(checks, around, RowUnfit)
+  for k in keys {
+    let {
+      columns,
+      while_,
+      or_refuse,
+      replays: _,
+      gives_back: _,
+      pair: _,
+      itself,
+    } = k
+    self.refused(or_refuse, [entity], Taken(columns, while_))
+    if itself is Some(r) {
+      self.refused(r, [entity], PairOfOne(columns))
+    }
+  }
+  for a in aparts {
+    let { columns, from: _, until: _, while_: _, or_refuse, } = a
+    self.refused(or_refuse, [entity], Overlaps(columns))
+  }
 }
 
 ///|
@@ -344,16 +473,19 @@ fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
     appends: _,
     reads,
     rewrites: _,
-    refuses: _,
+    refuses,
     digests: _,
     steps,
     decides: _,
   } = ask
   self.caller(who)
-  self.items(items, name, Some(who))
-  self.checks(checks, Around::new(name, host=Given(name), me=who))
+  self.comes(who)
+  refuses.each(r => self.refused(r, [name], Decided))
+  self.items(items, [name], Some(who))
+  self.checks(checks, Around::new(name, host=Given(name), me=who), GivenUnfit)
   for n in needs {
-    let { entity, find, cond, or_refuse: _, as_read: _, } = n
+    let { entity, find, cond, or_refuse, as_read: _, } = n
+    self.refused(or_refuse, [name], Needed(entity))
     let around = Around::new(name, event=Given(name), me=who)
     self.find(find, around)
     self.add(cond, { ..around, host: Entity(entity), })
@@ -406,8 +538,8 @@ fn AllWritten::process(self : AllWritten, p : ProcessPlan) -> Unit {
     self.add(value, Around::new(at, host=Entity(entity)))
     self.type_(ty, at)
   }
-  self.items(receipt, name, None)
-  self.checks(checks, Around::new(name, host=Given(name)))
+  self.items(receipt, [name], None)
+  self.checks(checks, Around::new(name, host=Given(name)), GivenUnfit)
   let steps = (all : Array[StepPlan]) => self.steps(all, Entity(entity), None)
   steps(completed)
   steps(failed)
@@ -447,23 +579,31 @@ fn AllWritten::steps(
           within: _,
           anchor,
           of,
-          missing: _,
-          if_none: _,
+          missing,
+          if_none,
           where_,
           order: _,
           take: _,
           with_new: _,
           shut,
         } = each
+        if missing is Some(r) {
+          self.refused(r, [name], NoAnchor(anchor))
+        }
+        if if_none is Some(r) {
+          self.refused(r, [name], NoneOf(entity))
+        }
         self.add(of, before)
         self.add(where_, { ..before, line: Entity(entity), })
         match shut {
           // Asked of a row that would come in, whatever brings it: what causes the rule is not there.
-          Closed(cond, _) =>
+          Closed(cond, r) => {
+            self.refused(r, [name], Shut(entity))
             self.add(
               cond,
               Around::new(name, host=Entity(entity), event=Entity(anchor)),
             )
+          }
           StillOpen(_) | Unsaid => ()
         }
       }
@@ -542,10 +682,15 @@ fn AllWritten::then(
         match e {
           Set(cell) | SetIfGiven(cell) => self.cells([cell], around)
           Born(entity=_, cells) => self.cells(cells, around)
-          Moves(column=_, from=_, to=_, or_refuse=_) | Remove | Rewrite(_) => ()
+          Moves(column~, from~, to=_, or_refuse~) =>
+            if or_refuse is Some(r) {
+              self.refused(r, [around.at], NotIn(column, from))
+            }
+          Remove | Rewrite(_) => ()
         }
       }
-    Refuse(_) | Skip(_) => ()
+    Refuse(r) => self.refused(r, [around.at], RuleSays)
+    Skip(_) => ()
   }
 }
 

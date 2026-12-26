@@ -863,7 +863,7 @@ let own_named : Array[Example] = [
     listed: [
       "badged of Badge live: me.claim(shown_badge) (if none: no) else no_badge   [whether he counts never asks his own row]",
       "deputy of Deputy, badge_id is badged   [ALSO ONE WHO NO LONGER COUNTS: no_badge, because \"a deputy has none\"]   [whether he counts never asks his own row]",
-      "Badge.of_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "shown_badge bool", "Badge.of_id id -> User   [points at User and is not stamped: see who fills it in]",
       "Deputy.user_id id -> User   [points at User and is not stamped: see who fills it in]",
       "Do <- person", "  deputy: Deputy, his own, else not_found", "    by mine:",
       "      - user_id = me.id", "      - deputy.is_live(id)", "    locks: Badge share; Deputy share",

@@ -72,12 +72,16 @@ let how_to_read : Array[(@words.Topic, String)] = [
     "personal data that is reported: it is put down as soon as it comes, and stays while it is not done or was refused. What is of somebody is cleared when he is erased, then too; where he is not found when it comes it is nobody's, and is told of among what is unfinished. Once it is done, what is nobody's is not kept.",
   ),
   (
+    Reported,
+    "reported: what is received first is done first, as far as the clocks tell. Two that are received in the same moment, or by two machines whose clocks differ, may be done the other way round; where it matters which happened first, they have to say when, and the rules have to ask that.",
+  ),
+  (
     ErasedOn,
     "erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.",
   ),
   (
     Refusals,
-    "The refusal codes are all in the last section, refusals: when each of them is the answer.",
+    "The codes the application refuses with are all in the last section, refusals: when each of them is the answer. The framework has some of its own, as for what is given in a wrong form, for a version that is no longer the newest, or for nobody signed in; of those only not_found is told.",
   ),
   (
     Remark,
@@ -141,6 +145,70 @@ fn read_anew(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
 }
 
 ///|
+/// Of each row that is named with the version somebody has looked at, the columns that change without making
+/// it another version: he is not told that they have.
+fn no_new_version(
+  interactions : Array[@plan.AskPlan],
+  entities : Array[@plan.EntityPlan],
+) -> Array[Array[String]] {
+  let out = []
+  for i in interactions {
+    for n in i.named() {
+      guard n.item.seen &&
+        entities.iter().find_first(e => e.name == n.whose.to) is Some(e) else {
+        continue
+      }
+      let computed = e.columns
+        .filter(c => c.how is Derived)
+        .map(c => @words.told(c.name))
+      if computed is [_, ..] {
+        out.push([
+          "\{place([i.name, ..n.names])}: he is not told where only \{sorted(computed).join(", ")} of the \{e.name} changed since he looked at it, for the framework computes that",
+        ])
+      }
+    }
+  }
+  out
+}
+
+///|
+/// What nothing is done about when it comes later: rows that would have belonged to those a rule has gone
+/// through, and answers that find their row gone on.
+fn comes_later(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
+  let program = @check.declared_in(modules)
+  let out = []
+  let because = (why : String?) => {
+    match why {
+      Some(why) => ", because \{@text.quoted(why)}"
+      None => ""
+    }
+  }
+  let add = (line : String) => if !out.contains([line]) { out.push([line]) }
+  for c in program.caused() {
+    guard c.step.host is Each(each) else { continue }
+    let why = match each.shut {
+      Closed(_, _) => continue
+      StillOpen(why) => Some(why)
+      Unsaid => None
+    }
+    add(
+      "\{place([c.step.name])}: a \{c.step.entity} may come in once all is done, and nothing is done to it\{because(why)}",
+    )
+  }
+  for p in program.processes {
+    let why = match p.late {
+      Rules(..) => continue
+      OnlyRecorded(why) => Some(why)
+      Unsaid => None
+    }
+    add(
+      "\{@words.told(p.name)}: an answer that comes when another rule has taken the \{p.entity} on is only kept, for somebody to look at\{because(why)}",
+    )
+  }
+  out
+}
+
+///|
 /// The whole listing. Its order goes by name, not by the order of the declarations or by how they
 /// are divided into modules.
 pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
@@ -167,15 +235,18 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     }
   }
   let teller = @words.Teller::new()
+  let written = @plan.all_written(modules)
   let callers = interactions.map(i => i.who.layers()).flatten()
-  let needed = interactions.map(i => i.needed()).flatten()
-  let codes = refusals(callers, interactions)
+  let codes = refusals(written.refusals, interactions)
   if codes is [_, ..] {
     teller.note(Refusals)
   }
+  if interactions.iter().any(i => i.once is Some(Reported(_, ..))) {
+    teller.note(Reported)
+  }
   let body = [
-    ..section("callers", kinds(needed, entities, teller)),
-    ..section("claims", claims(callers, interactions, teller)),
+    ..section("callers", kinds(written.callers, entities, teller)),
+    ..section("claims", claims(written.expressions, teller)),
     ..section("columns", columns(entities, callers, teller)),
     ..section("rows that never overlap", never_overlap(limits, teller)),
     ..section(
@@ -191,6 +262,8 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     ..section("refusals", codes),
     ..section("rows of which no record is kept", unrecorded(modules)),
     ..section("read when it is sent", read_anew(modules)),
+    ..section("what is no new version", no_new_version(interactions, entities)),
+    ..section("what may still come later", comes_later(modules)),
     ..section(
       "declared, and NOT TOLD HERE YET",
       unbuilt(modules).map(line => [line]),
@@ -279,26 +352,19 @@ fn kinds(
 
 ///|
 fn claims(
-  used : Array[@plan.WhoPlan],
-  interactions : Array[@plan.AskPlan],
+  written : Array[@plan.WrittenPlan],
   teller : @words.Teller,
 ) -> Array[Array[String]] {
   let out : Array[String] = []
-  let look = (x : @plan.Ast) => {
-    if x is Claim(name, ty) {
-      let line = "\{@words.told(name)} \{teller.typed(ty)}"
-      if !out.contains(line) {
-        out.push(line)
+  for one in written {
+    one.ast.walk(x => {
+      if x is Claim(name, ty) {
+        let line = "\{@words.told(name)} \{teller.typed(ty)}"
+        if !out.contains(line) {
+          out.push(line)
+        }
       }
-    }
-  }
-  for w in used {
-    w.terms().each(t => t.cond.walk(look))
-  }
-  for i in interactions {
-    for n in i.named() {
-      n.whose.ways().each(way => way.1.walk(look))
-    }
+    })
   }
   out.map(line => [line])
 }
@@ -343,9 +409,66 @@ fn interaction(
 }
 
 ///|
-/// Every code an application answers with, and when.
+/// Where something is written down. A rule goes by the name of what it belongs to and its number there.
+fn place(names : Array[String]) -> String {
+  match names {
+    [] => ""
+    [name] =>
+      match name.split("#").collect() {
+        [of, number] if number.iter().all(c => c is ('0'..<='9')) =>
+          "\{@words.told(of.to_owned())}#\{number}"
+        _ => @words.told(name)
+      }
+    [name, .. items] => "\{@words.told(name)}.\{@words.item(items.to_owned())}"
+  }
+}
+
+///|
+/// Which of the states, told as in the columns.
+fn while_in(states : (String, Array[String])?) -> String {
+  match states {
+    Some((column, states)) =>
+      ", while \{column} = \{states.map(@words.told).join(" or ")}"
+    None => ""
+  }
+}
+
+///|
+/// When a code is the answer. A new reason does not compile until it is told here.
+fn when_refused(r : @plan.RefusedPlan) -> String {
+  let at = place(r.at)
+  match r.why {
+    NotCounted => "\{at} no longer counts"
+    NoRowOfHis =>
+      "\{at} has no row any more, or it leads to somebody else; also where the code is let through"
+    NotOf(group) => "is \{at}, and not \{@words.told(group)}"
+    NotThere => "\{at}: there is no such row"
+    GivenUnfit => "\{at}: what is given does not hold together"
+    Needed(entity) => "\{at}: what is needed of a \{entity} does not hold"
+    Decided => "\{at}: its decision says so"
+    Taken(columns, states) =>
+      "another \{at} has the same \{columns.join(", ")}\{while_in(states)}"
+    PairOfOne(columns) =>
+      "a \{at} has the same twice in \{columns.join(" and ")}"
+    Gate(column, state) =>
+      "a \{at} comes into \{column} = \{@words.told(state)} without what that takes"
+    RowUnfit => "a \{at} would be as none may be"
+    Overlaps(columns) =>
+      "a \{at} overlaps with another of the same \{columns.join(", ")}"
+    RuleSays => "\{at}: the rule says so"
+    NoAnchor(entity) => "\{at}: the \{entity} whose rows are meant is not there"
+    NoneOf(entity) => "\{at}: there is no \{entity} to do it to"
+    NotIn(column, from) =>
+      "\{at}: \{column} is not \{from.map(@words.told).join(" or ")}"
+    Shut(entity) => "\{at}: a \{entity} comes in where none may any more"
+  }
+}
+
+///|
+/// Every code of the application, and when it is the answer; and of those of the kernel the one that tells
+/// of a row that somebody names.
 fn refusals(
-  used : Array[@plan.WhoPlan],
+  written : Array[@plan.RefusedPlan],
   interactions : Array[@plan.AskPlan],
 ) -> Array[Array[String]] {
   let when : Map[String, Array[String]] = Map([])
@@ -356,34 +479,20 @@ fn refusals(
     }
     when[code] = all
   }
-  for w in used {
-    for t in w.live {
-      add(t.or_refuse.code, "\{@words.told(w.name)} no longer counts")
-    }
-    for o in w.only {
-      add(
-        o.term.or_refuse.code,
-        "is \{@words.told(w.name)}, and not \{@words.told(o.name)}",
-      )
-    }
-  }
+  written.each(r => add(r.code, when_refused(r)))
   for i in interactions {
     for n in i.named() {
+      guard n.whose.looks() else { continue }
       let at = "\{@words.told(i.name)}.\{@words.item(n.names)}"
-      if n.whose.looks() {
-        let not_so = match n.whose.by {
-          Anyones => "it does not meet what is asked of a named row"
-          His(_) => "it is not his own"
-          Code(_, _, _) => "the code is wrong"
-        }
-        add(
-          "not_found",
-          "\{at}: there is no such row, or \{not_so}; the answer is the same for both",
-        )
+      let not_so = match n.whose.by {
+        Anyones => "it does not meet what is asked of a named row"
+        His(_) => "it is not his own"
+        Code(_, _, _) => "the code is wrong"
       }
-      if n.item.missing is Some(r) {
-        add(r.code, "\{at}: there is no such row")
-      }
+      add(
+        "not_found",
+        "\{at}: there is no such row, or \{not_so}; the answer is the same for both",
+      )
     }
   }
   when
