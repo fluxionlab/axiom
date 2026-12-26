@@ -138,6 +138,22 @@ fn Store::get(
 }
 
 ///|
+/// What is known of the cells of a row: as it is at this point, and as the database has it, for some look at
+/// it so. One that is none stands for a row that was not read.
+fn Store::known(self : Store, row : @plan.RowKey) -> Array[@plan.Cells?] {
+  match (self.now.get(row), self.base.get(row)) {
+    (None, None) => [None]
+    (now, base) =>
+      [now, base].filter_map(found => {
+        match found {
+          Some(Some(row)) => Some(Some(row.cells))
+          _ => None
+        }
+      })
+  }
+}
+
+///|
 /// The ids of those that point at it at this point: those the database has by their ids, then those
 /// the dispatch has put there, in that order.
 fn Store::children(

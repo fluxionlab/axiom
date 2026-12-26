@@ -224,7 +224,7 @@ async fn Work::insert(
     at: ledger.tick(),
     birth: cells,
   }
-  self.store.now[key] = Some({ key, cells, version: 1, event: self.event, })
+  self.puts(key, Some({ key, cells, version: 1, event: self.event, }))
   self.say_who(key, None, before)
   self.keys_written(entity, key, None, Some(cells))
   if self.ops is Some(ops) {
@@ -487,6 +487,15 @@ async fn Work::update(
 }
 
 ///|
+/// From here on the row is this, or is gone. Every change of a row goes by here.
+fn Work::puts(self : Work, key : @plan.RowKey, row : @plan.Stored?) -> Unit {
+  self.store.now[key] = row
+  if row is Some(row) {
+    self.turning_as.has(self.program(), key, Some(row.cells))
+  }
+}
+
+///|
 /// The row becomes this, and so do the columns that are computed from it.
 async fn Work::write(
   self : Work,
@@ -495,7 +504,7 @@ async fn Work::write(
   cells : @plan.Cells,
   by : Array[@land.Origin],
 ) -> Unit {
-  self.store.now[key] = Some({ ..row, cells, })
+  self.puts(key, Some({ ..row, cells, }))
   for column, value in cells {
     if row.cells.get(column) != Some(value) {
       self.say_who(key, Some(column), by)
@@ -558,7 +567,7 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   if self.ops is Some(ops) {
     ops.push(Out(key, doing))
   }
-  self.store.now[key] = None
+  self.puts(key, None)
   ledger.put(There(key), Gone)
   let entity = self.entity(key.entity)
   for column in entity.columns {

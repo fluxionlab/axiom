@@ -67,10 +67,12 @@ priv struct Work {
   coming : Array[Foretold]
   /// Which of them has this name, and which is born with this: the entity and the cells, spelled out.
   coming_as : Map[String, Int32]
+  coming_with : ByValue
   /// How many rules can make rows in each layer, one for each of its causes.
   makers : Map[Int32, Int32]
   /// What is foretold to be written into the rows that are there.
   turning : Map[@plan.RowKey, Turning]
+  turning_as : ByValue
   /// How much has been foretold.
   mut told : Int32
 }

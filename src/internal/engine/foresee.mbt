@@ -241,7 +241,8 @@ fn Work::others_with_key(
   let entity = step.entity
   let plan = self.store.key_plan(entity, key)
   let out = []
-  for row, _ in self.turning {
+  for nth in self.turning_as.who_may(entity, plan.columns, of) {
+    let row = self.turning_as.rows[nth]
     guard row.entity == entity else { continue }
     let turning = self.turning_of(node, step, stand, Row(row))
     let turned = (column : String) => turning.contains(column)
@@ -256,7 +257,8 @@ fn Work::others_with_key(
       out.push({ row: At::Row(row), newborn: false, })
     }
   }
-  for one in self.coming {
+  for nth in self.coming_with.who_may(entity, plan.columns, of) {
+    let one = self.coming[nth]
     guard one.entity == entity && self.finds(node, step, stand, one) else {
       continue
     }
@@ -549,6 +551,7 @@ fn Work::foretell_birth(
       self.coming_as[name] = self.coming.length()
       self.coming_as[spelled(entity, cells)] = self.coming.length()
       self.coming.push(one)
+      self.coming_with.add(self.program(), { entity, id: name, }, [Some(cells)])
       self.told += 1
       one
     }
@@ -742,12 +745,16 @@ fn Work::foretell_writes(
   lost : Array[String],
 ) -> Unit {
   guard !patch.is_empty() || lost is [_, ..] else { return }
-  let turning = match row {
-    Row(key) | Kept(key, _) | Caused(key, _) =>
-      self.turning.get_or_init(key, () => Map([]))
+  let (key, turning, by_value) = match row {
+    Row(key) | Kept(key, _) | Caused(key, _) => {
+      if !self.turning.contains(key) {
+        self.turning_as.add(self.program(), key, self.store.known(key))
+      }
+      (key, self.turning.get_or_init(key, () => Map([])), self.turning_as)
+    }
     Given(entity, id, _) =>
       match self.foretold({ entity, id, }) {
-        Some(one) => one.turning
+        Some(one) => ({ entity, id, }, one.turning, self.coming_with)
         None => return
       }
   }
@@ -767,6 +774,7 @@ fn Work::foretell_writes(
         }
       None => {
         all.push({ value, step, layer, cause, })
+        by_value.comes_to(self.program(), key, column, value)
         self.told += 1
       }
     }
@@ -854,8 +862,10 @@ fn Work::foreseen(
 ) -> Array[Array[Stand]] {
   self.coming.clear()
   self.coming_as.clear()
+  self.coming_with.clear()
   self.makers.clear()
   self.turning.clear()
+  self.turning_as.clear()
   for _ in 0..<most_rounds {
     let told = self.told
     let stands = self.foreseen_once(from)

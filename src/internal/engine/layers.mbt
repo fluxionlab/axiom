@@ -376,18 +376,16 @@ async fn Work::take_over(
           )
         }
         self.made[key] = { ..made, at: ledger.tick(), }
-        self.store.now[key] = Some({
+        self.puts(
           key,
-          cells: cells.copy(),
-          version: 1,
-          event: self.event,
-        })
+          Some({ key, cells: cells.copy(), version: 1, event: self.event, }),
+        )
         self.spread(key, None, Some(cells), [])
         touched.push(key)
       }
       Out(key, _) => {
         guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
-        self.store.now[key] = None
+        self.puts(key, None)
         self.spread(key, Some(row.cells), None, [])
       }
     }
