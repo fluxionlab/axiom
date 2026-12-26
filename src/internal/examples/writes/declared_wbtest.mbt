@@ -715,10 +715,13 @@ async test "a wait that could never be waited refuses the application" {
     ("of one row, not listed", asking(store, listed=_ => [])),
     ("of two rows, not listed", asking(store, at_most=2, listed=_ => [])),
   ]
-  inspect(told.map(t => "\{t.0}: \{t.1}").join("\n"), content=(
-    #|of one row, listed: opened
-    #|of two rows: open come: come: only a query of one row can be waited for
-    #|of one row, not listed: open come: it waits on the query my_slots, which is in no module: list its part in one
-    #|of two rows, not listed: open come: it waits on the query my_slots, which is in no module: list its part in one
-  ))
+  inspect(
+    told.map(t => "\{t.0}: \{t.1}").join("\n"),
+    content=(
+      #|of one row, listed: opened
+      #|of two rows: open come: come: only a query of one row can be waited for
+      #|of one row, not listed: open come: it waits on the query my_slots, which is in no module: list its part in one
+      #|of two rows, not listed: open come: it waits on the query my_slots, which is in no module: list its part in one
+    ),
+  )
 }
