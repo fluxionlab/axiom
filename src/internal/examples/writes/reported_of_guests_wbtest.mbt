@@ -115,7 +115,7 @@ async fn sees(
 }
 
 ///|
-async fn goes(t : @trial.Trial, guest : @m.Id[Guest]) -> Unit {
+async fn leaves_us(t : @trial.Trial, guest : @m.Id[Guest]) -> Unit {
   ignore(
     t
     .app()
@@ -141,7 +141,7 @@ async fn erased_and_done(t : @trial.Trial) -> Unit {
   // Refused, then erased, then tried once more.
   let (ann, first) = a_visit(t)
   assert_eq(sees(t, 1L, first, true), "too_early")
-  goes(t, ann)
+  leaves_us(t, ann)
   guard t.app().unfinished(by=t.door().system("the desk")) is [left] else {
     fail("one is left over")
   }
@@ -201,7 +201,7 @@ async test "postgres: whoever is erased while a report of him is done has nothin
         }
         group.spawn_bg(async fn() {
           @async.sleep((round * 11L % 50L).to_int())
-          goes(t, guest)
+          leaves_us(t, guest)
         })
       })
       for k in 0L..<3L {

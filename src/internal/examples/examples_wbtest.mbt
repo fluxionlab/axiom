@@ -68,6 +68,19 @@ test "each example is opened, or refused with exactly these words" {
 }
 
 ///|
+/// Every kind of mistake there is, told by the type itself, so that one that is added is among them. Each
+/// comes up as often as the others, and of a few dozen none stays out of a thousand.
+fn mistake_kinds() -> Array[@plan.MistakeKind] {
+  let out : Array[@plan.MistakeKind] = []
+  for kind in (@quickcheck.samples(1000) : Array[@plan.MistakeKind]) {
+    if !out.contains(kind) {
+      out.push(kind)
+    }
+  }
+  out
+}
+
+///|
 test "without any one of the checks some example is not refused as it should be" {
   let cap = @kernel.Cap::mint()
   let needed = placed()
@@ -75,9 +88,10 @@ test "without any one of the checks some example is not refused as it should be"
       @check.only_told_by_one([..x.1, ..x.0.modules].map(m => m.plan(cap)))
     })
     .flatten()
-  let not_needed = @check.said_rules
-    .map(rule => rule.id)
-    .filter(id => !needed.contains(id))
+  let not_needed = [
+    ..@check.said_rules.map(rule => rule.id),
+    ..mistake_kinds().map(kind => kind.id()),
+  ].filter(id => !needed.contains(id))
   assert_eq(not_needed, [])
 }
 

@@ -36,14 +36,14 @@ let stop_ : @m.Record[Stop] = @m.record(
 )
 
 ///|
-struct Crate {
-  state : @m.Field[Crate, RefundState, @m.Staged]
-  grams : @m.Field[Crate, Int64, @m.Mutable]
-  mark : @m.Field[Crate, String, @m.Mutable]
+struct Barrel {
+  state : @m.Field[Barrel, RefundState, @m.Staged]
+  grams : @m.Field[Barrel, Int64, @m.Mutable]
+  mark : @m.Field[Barrel, String, @m.Mutable]
 }
 
 ///|
-let crate : @m.Entity[Crate] = @m.entity(@m.name("Crate"), c => {
+let barrel : @m.Entity[Barrel] = @m.entity(@m.name("Barrel"), c => {
   state: c.state("state", all=[Asking, Unclear, Sent, Refused], born=[Asking]),
   grams: c.mutable("grams", @m.int),
   mark: c.mutable("mark", @m.text(least=0, most=200)),
@@ -51,7 +51,7 @@ let crate : @m.Entity[Crate] = @m.entity(@m.name("Crate"), c => {
 
 ///|
 struct Post {
-  crates : @m.Appends[Post, Crate]
+  barrels : @m.Appends[Post, Barrel]
 }
 
 ///|
@@ -59,13 +59,13 @@ let post : @m.Interaction[Post, Unit, @m.System] = @m.interaction(
   "Post",
   who=@m.system,
   outcome=@m.done(),
-  i => { crates: i.appends(crate), },
+  i => { barrels: i.appends(barrel), },
   decide=(_, _, i) => {
     [
-      i.crates.row([
-        crate.f.state.born(Asking),
-        crate.f.grams.to(0L),
-        crate.f.mark.to(""),
+      i.barrels.row([
+        barrel.f.state.born(Asking),
+        barrel.f.grams.to(0L),
+        barrel.f.mark.to(""),
       ]),
     ]
   },
@@ -74,7 +74,7 @@ let post : @m.Interaction[Post, Unit, @m.System] = @m.interaction(
 
 ///|
 struct CallBack {
-  crate : @m.Field[CallBack, @m.Id[Crate], @m.Told]
+  barrel : @m.Field[CallBack, @m.Id[Barrel], @m.Told]
 }
 
 ///|
@@ -82,17 +82,17 @@ let call_back : @m.Interaction[CallBack, Unit, @m.System] = @m.interaction(
   "CallBack",
   who=@m.system,
   outcome=@m.done(),
-  i => { crate: i.arg_id("crate_id", crate.name, @m.anyones()), },
+  i => { barrel: i.arg_id("barrel_id", barrel.name, @m.anyones()), },
   does=(i, _) => {
     [
-      @m.at(crate, e => @m.by_id(e[i.crate], missing=@m.refuse(moved_on)), (
+      @m.at(barrel, e => @m.by_id(e[i.barrel], missing=@m.refuse(moved_on)), (
         p,
         _,
       ) => {
         @m.always(
           @m.apply(
             p.moves(
-              crate.f.state,
+              barrel.f.state,
               from=[Asking, Unclear],
               to=Refused,
               or_refuse=moved_on,
@@ -113,12 +113,12 @@ struct Carried {
 
 ///|
 /// What is written of an answer that comes when the row has gone on, or against one that was done.
-fn weighs(p : Carried) -> Array[@m.Step[@m.Answer[Crate, Carried]]] {
+fn weighs(p : Carried) -> Array[@m.Step[@m.Answer[Barrel, Carried]]] {
   [
-    @m.at(crate, _ => @m.own_row(), (r, e) => {
+    @m.at(barrel, _ => @m.own_row(), (r, e) => {
       @m.always(
-        @m.apply(r.set(crate.f.grams, e.answer(p.load.col(weighed.f.grams))), more=[
-          r.set(crate.f.mark, e.answer(p.mark)),
+        @m.apply(r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))), more=[
+          r.set(barrel.f.mark, e.answer(p.mark)),
         ]),
       )
     }),
@@ -126,9 +126,9 @@ fn weighs(p : Carried) -> Array[@m.Step[@m.Answer[Crate, Carried]]] {
 }
 
 ///|
-let carry : @m.Process[Crate, Carried] = @m.process(
+let carry : @m.Process[Barrel, Carried] = @m.process(
   "Carry",
-  of=crate,
+  of=barrel,
   state=p => p.state,
   starts=[Asking],
   sends=_ => [],
@@ -140,18 +140,18 @@ let carry : @m.Process[Crate, Carried] = @m.process(
   },
   completed=p => {
     [
-      @m.at(crate, _ => @m.own_row(), (r, e) => {
+      @m.at(barrel, _ => @m.own_row(), (r, e) => {
         @m.always(
           @m.apply(
             r.moves(
-              crate.f.state,
+              barrel.f.state,
               from=[Asking, Unclear],
               to=Sent,
               or_refuse=moved_on,
             ),
             more=[
-              r.set(crate.f.grams, e.answer(p.load.col(weighed.f.grams))),
-              r.set(crate.f.mark, e.answer(p.mark)),
+              r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
+              r.set(barrel.f.mark, e.answer(p.mark)),
             ],
           ),
         )
@@ -159,11 +159,11 @@ let carry : @m.Process[Crate, Carried] = @m.process(
     ]
   },
   failed=[
-    @m.at(crate, _ => @m.own_row(), (r, _) => {
+    @m.at(barrel, _ => @m.own_row(), (r, _) => {
       @m.always(
         @m.apply(
           r.moves(
-            crate.f.state,
+            barrel.f.state,
             from=[Asking, Unclear],
             to=Refused,
             or_refuse=moved_on,
@@ -181,7 +181,7 @@ let carry : @m.Process[Crate, Carried] = @m.process(
 ///|
 let carriers : Array[@m.Module] = [
   @m.module_("carriers", [
-    crate.part(),
+    barrel.part(),
     post.part(),
     call_back.part(),
     carry.part(),
@@ -209,15 +209,22 @@ let wrong_answers : Array[(@m.Reply[Carried], String)] = [
 ]
 
 ///|
-async fn posted(t : @trial.Trial) -> @m.Id[Crate] {
-  t.app().dispatch(post, by=t.door().system("the shop"), []).born(crate)[0]
+async fn posted(t : @trial.Trial) -> @m.Id[Barrel] {
+  t.app().dispatch(post, by=t.door().system("the shop"), []).born(barrel)[0]
 }
 
 ///|
 /// The state, the weight and the mark of it.
-async fn stands(t : @trial.Trial, id : @m.Id[Crate]) -> (String, Int64, String) {
-  let row = t.row(crate, id).unwrap()
-  (@m.Choice::text(row[crate.f.state]), row[crate.f.grams], row[crate.f.mark])
+async fn stands(
+  t : @trial.Trial,
+  id : @m.Id[Barrel],
+) -> (String, Int64, String) {
+  let row = t.row(barrel, id).unwrap()
+  (
+    @m.Choice::text(row[barrel.f.state]),
+    row[barrel.f.grams],
+    row[barrel.f.mark],
+  )
 }
 
 ///|
@@ -267,7 +274,7 @@ async test "an answer that comes late, or against another, is held to the same" 
       let (answer, why) = one
       let late = posted(t)
       ignore(
-        t.app().dispatch(call_back, by=system, [call_back.f.crate.to(late)]),
+        t.app().dispatch(call_back, by=system, [call_back.f.barrel.to(late)]),
       )
       assert_eq(said_by(() => t.answers(carry, late, answer)), why)
       assert_eq(stands(t, late), ("refused", 0L, ""))
@@ -278,7 +285,9 @@ async test "an answer that comes late, or against another, is held to the same" 
     }
     assert_eq(left_over(t).length(), 2 * wrong_answers.length())
     let late = posted(t)
-    ignore(t.app().dispatch(call_back, by=system, [call_back.f.crate.to(late)]))
+    ignore(
+      t.app().dispatch(call_back, by=system, [call_back.f.barrel.to(late)]),
+    )
     t.answers(carry, late, carried())
     assert_eq(stands(t, late), ("refused", 5L, "ok"))
   })
@@ -327,7 +336,7 @@ async fn handled(store : @app.Store) -> Unit {
       assert_eq(
         driver
         .query(
-          "SELECT 1 FROM \{@names.table("Crate")} WHERE \{@names.column("grams")} <> 0 OR \{@names.column("state")} = 'sent'",
+          "SELECT 1 FROM \{@names.table("Barrel")} WHERE \{@names.column("grams")} <> 0 OR \{@names.column("state")} = 'sent'",
           [],
         )
         .length(),

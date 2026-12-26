@@ -105,6 +105,53 @@ fn[V] closed() -> @m.Step[V] {
 }
 
 ///|
+/// One that names a row, and nothing in it is personal.
+struct Spot {
+  slot : @m.Field[Spot, @m.Id[Slot], @m.Link]
+}
+
+///|
+let spot : @m.Group[Spot] = @m.group("Spot", c => {
+  slot: c.refers("slot_id", slot.name),
+})
+
+///|
+/// An entity that has one group and nothing else.
+fn[P, K] with_group(
+  place : (@m.Columns[Unit]) -> @m.Placed[Unit, P, K],
+) -> Array[@m.Module] {
+  let holder : @m.Entity[Unit] = @m.entity(@m.name("Holder"), c => {
+    ignore(place(c))
+  })
+  [@m.module_("m", [holder.part()])]
+}
+
+///|
+fn asking(items : (@m.Asks[Unit, @m.Anyone]) -> Unit) -> @m.Part {
+  let act : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
+    "Act",
+    who=@m.anyone,
+    items,
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
+  act.part()
+}
+
+///|
+/// Rules for an interaction that no module holds.
+fn given_elsewhere() -> Array[@m.Module] {
+  let act : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
+    "Act",
+    who=@m.anyone,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
+  [@m.module_("m", [], wires=w => w.when_asked(act, (_, _) => []))]
+}
+
+///|
 let unfit : Array[Example] = [
   refused(
     "answer_checked_elsewhere",
@@ -112,6 +159,87 @@ let unfit : Array[Example] = [
     seated((s, h) => h[s.paid].at_least(h[s.slot.then(slot.f.price)])),
     [
       "C60 Seating: a check of a group in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out of the group",
+    ],
+  ),
+  refused(
+    "given_elsewhere",
+    "rules for an interaction the module does not hold",
+    given_elsewhere(),
+    [
+      "C1 Act: module m gives it rules, and it is no part of that module: they would never be done. Give them with when_asked in the module that holds it",
+    ],
+  ),
+  refused(
+    "read_by_no_key",
+    "a decision reads a row by columns that are not a key",
+    [
+      @m.module_("m", [
+        mark.part(),
+        asking(i => {
+          ignore(i.protects(mark, m => [m.label.col()], by=m => [m.slot.col()]))
+        }),
+      ]),
+    ],
+    ["C2 Act: it reads a Mark by (slot_id), which is not one of its keys"],
+  ),
+  refused(
+    "nothing_personal_in_group",
+    "a group is somebody's, and nothing in it is personal",
+    with_group(c => c.group("at", spot).held_by_itself()),
+    ["C18 Holder.at: is said to be somebody's, and nothing in Spot is personal"],
+  ),
+  refused(
+    "reference_that_changes",
+    "a group that changes has a reference in it",
+    with_group(c => c.mutable_group("at", spot)),
+    [
+      "C60 Holder.at: Spot.slot_id is a reference, and a reference never changes: place the group with group(..), or take the reference out of it",
+    ],
+  ),
+  refused(
+    "row_named_by_group",
+    "a payload takes a group that names a row",
+    [
+      @m.module_("m", [
+        asking(i => {
+          let at : @m.Placed[Unit, Spot, @m.Told] = i.group("at", spot)
+          ignore(at)
+        }),
+      ]),
+    ],
+    [
+      "C60 Act.at: Spot.slot_id names a row, and a payload says whose that row has to be: take it out of the group and ask for it with arg_id(..) or arg_row(..)",
+    ],
+  ),
+  refused(
+    "not_for_a_group",
+    "a group with a column that belongs to one entity",
+    with_group(c => {
+      c.group("at", @m.group("Tag", c => ignore(c.mutable("n", @m.int))))
+    }),
+    [
+      "C60 Tag.n: a group holds plain columns and references, col(..) and refers(..): states, stamps, counted and computed columns belong to one entity, and whether a column may change is said where the group is placed, group(..) or mutable_group(..)",
+    ],
+  ),
+  refused(
+    "owner_inside_group",
+    "a group that says itself whose it is",
+    with_group(c => {
+      c
+      .group(
+        "at",
+        @m.group("Tag", c => {
+          ignore(
+            c.held_by_itself(
+              c.col("text", @m.personal(@m.text(least=0, most=9))),
+            ),
+          )
+        }),
+      )
+      .held_by_itself()
+    }),
+    [
+      "C60 Tag.text: whose it is is said where the group is placed, group(..).held_by(..), and not in the group",
     ],
   ),
   refused(
