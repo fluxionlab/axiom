@@ -17,7 +17,7 @@ fix-commit: 3bcd25bb43f49992d155b4dcfa84cbd39392a56d
 - 影响：凡是 `checks`（交互的，或载荷里记录的）读到行的声明。
 - 层：engine（`src/internal/engine/step.mbt` 的 `asked`，`payload.mbt`）与锁计划（`src/internal/locks/lines.mbt`）。
 - 根因：有两处，只改一处不够。一、`checks` 只在拿锁之前问一次，拿到锁之后没有再问。二、锁计划以为 `checks` 里说到的载荷叫 `Event`，其实叫 `Host`，所以它读的行没有算进去；记录里的 `checks` 完全没有算。
-- 修复：不只看载荷的 `checks` 改为只在锁内问，在发起者资格、已办过、归属之后；只看载荷的仍在锁前问。它们读的行都算进锁计划，按共享锁持有。
+- 修复：全部 `checks` 都在锁内问，在发起者资格、已办过、归属之后，只有这一遍作数。锁前只问那些只看载荷的，为的是早点拒绝。它们读的行都算进锁计划，按共享锁持有。
 - 最近的现有测试：`src/internal/engine/properties_rows_test.mbt` 的 `whichever lock the plan forgets, the dispatch says so and does nothing`。
 - 逃逸证明：`bash scripts/escape-proof.sh src/internal/engine 8458df52 'whichever lock the plan forgets*'` → `green`。
 - 逃逸类别与子类：B2 缺实例。
