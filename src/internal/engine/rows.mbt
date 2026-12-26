@@ -475,7 +475,7 @@ async fn Work::update(
     // It was written, and is what it was: who is first makes no difference to whoever asks.
     if ledger.turn is Some(turn) {
       if same {
-        turn.still[at] = ()
+        turn.still[at] = doing.origin()
       } else {
         turn.still.remove(at)
       }

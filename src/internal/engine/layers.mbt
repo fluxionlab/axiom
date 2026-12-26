@@ -155,6 +155,7 @@ async fn Work::layer(
   ledger.totals.clear()
   for one in order {
     self.take_over(one, touched)
+    self.says_the_same(one, start)
   }
   self.together(order, start)
   self.settle_entered(entered, start)
@@ -412,6 +413,25 @@ async fn Work::take_over(
     }
   }
   self.queue.append(one.work.queue)
+}
+
+///|
+/// Of two that write one constant the later finds it written where it has to wait for the other, and changes
+/// nothing. Where it has not, each changes it. Both are on record, either way.
+async fn Work::says_the_same(
+  self : Work,
+  one : Ran,
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Unit {
+  for at, by in one.turn.still {
+    guard at is Cell(key, column) &&
+      one.turn.wrote.get(at) is Some(Always(value) | Moved(value)) &&
+      self.at_start(key, start) is Some(was) &&
+      was.cells.get(column) != Some(value) else {
+      continue
+    }
+    self.say_who(key, Some(column), by)
+  }
 }
 
 ///|

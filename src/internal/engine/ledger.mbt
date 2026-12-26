@@ -10,8 +10,8 @@ priv struct Turn {
   /// Asked only for whether the row may be moved on from there.
   from_only : Map[Place, Unit]
   wrote : Map[Place, Wrote]
-  /// Written, and still what it was.
-  still : Map[Place, Unit]
+  /// Written, and still what it was: who is on record for it where another has made it so in this layer.
+  still : Map[Place, Array[@land.Origin]]
 }
 
 ///|

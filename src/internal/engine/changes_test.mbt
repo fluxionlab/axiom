@@ -621,14 +621,13 @@ fn done_by(
     ("Found" | "Stir" | "Do", "Part", "says") if after.contains(row) =>
       ["erase"]
     ("Found", _, _) => ["first"]
-    // One comes after the other, and finds it done.
+    // They write the same: the one that comes after the other finds it done, and would have done it.
     (_, "Crate", "note") => {
       let first = if before[row]["note"] == Int(9L) {
         []
       } else {
         ["one", "two"].filter(rule => told(rule) == 1L)
       }
-      let first = first.iter().take(1).collect()
       if told("later") == 1L {
         [..first, "later"]
       } else {
