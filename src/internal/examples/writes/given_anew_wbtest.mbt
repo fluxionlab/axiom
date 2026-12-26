@@ -1,16 +1,46 @@
 // A decision goes by what is left of something, and what follows from it changes that. Where the rule
 // takes away from what is there the decision has gone by a number that counts no more: the dispatch stops,
-// unless it is asked again or said why it is right. Where the rule says outright what it is from now on,
-// whatever it was, it is done.
+// unless it is asked again or said why it is right.
+//
+// Where a rule says outright what it is from now on, whatever it was, it is done. "Whatever it was" is
+// meant of a value that owes nothing to what stood there: one that is written in the rule, one that was
+// given, one of another column, or one the decision itself has worked out and nothing else changes. That
+// it was added to before in the same dispatch makes no difference to them.
+
+///|
+enum PurseState {
+  InUse
+  PutAway
+}
+
+///|
+impl @m.Choice for PurseState with fn text(self) {
+  match self {
+    InUse => "in_use"
+    PutAway => "put_away"
+  }
+}
+
+///|
+impl @m.State for PurseState with fn next(self) {
+  match self {
+    InUse => [PutAway]
+    PutAway => []
+  }
+}
 
 ///|
 struct Purse {
   left : @m.Field[Purse, Int64, @m.Mutable]
+  usual : @m.Field[Purse, Int64, @m.Fixed]
+  state : @m.Field[Purse, PurseState, @m.Staged]
 }
 
 ///|
 let purse : @m.Entity[Purse] = @m.entity(@m.name("Purse"), c => {
   left: c.mutable("left", @m.int),
+  usual: c.col("usual", @m.int),
+  state: c.state("state", all=[InUse, PutAway], born=[InUse]),
 })
 
 ///|
@@ -85,8 +115,43 @@ fn to_purse(
 
 ///|
 fn purses(wires : (@m.Wiring) -> Unit) -> Array[@m.Module] {
-  [@m.module_("purses", [purse.part(), spent.part(), spend.part()], wires~)]
+  [
+    @m.module_(
+      "purses",
+      [purse.part(), spent.part(), spend.part(), put_away.part()],
+      wires~,
+    ),
+  ]
 }
+
+///|
+struct Away {
+  purse : @m.Field[Away, @m.Id[Purse], @m.Told]
+  amount : @m.Field[Away, Int64, @m.Told]
+}
+
+///|
+/// One last time something is taken away, and then the purse is put away.
+let put_away : @m.Interaction[Away, Unit, @m.System] = @m.interaction(
+  "PutAwayPurse",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    purse: i.arg_id("purse_id", purse.name, @m.anyones()),
+    amount: i.arg("amount", @m.int),
+  },
+  does=(i, _) => {
+    [
+      @m.at(purse, e => @m.by_id(e[i.purse], missing=@m.refuse(empty_)), (p, e) => {
+        @m.always(
+          @m.apply(p.set(purse.f.left, p[purse.f.left] - e[i.amount]), more=[
+            p.moves(purse.f.state, from=[InUse], to=PutAway, or_refuse=empty_),
+          ]),
+        )
+      }),
+    ]
+  },
+)
 
 ///|
 /// It is taken away.
@@ -97,12 +162,37 @@ let taken_away : Array[@m.Module] = purses(w => {
 })
 
 ///|
-/// The decision has said what is left.
-let said_outright : Array[@m.Module] = purses(w => {
-  w.on(spent.born(), [
-    to_purse((p, e) => p.set(purse.f.left, e[spent.f.leaves])),
+/// It is said outright, whatever it was: by a value that owes nothing to what stood there.
+fn said_outright(
+  value : (@m.Host[Purse, Spent], @m.Event[Purse, Spent]) -> @m.Expr[
+    Purse,
+    Spent,
+    Int64,
+  ],
+) -> Array[@m.Module] {
+  purses(w => {
+    w.on(spent.born(), [to_purse((p, e) => p.set(purse.f.left, value(p, e)))])
+    w.on(purse.f.state.enters(PutAway), [
+      @m.at(purse, _ => @m.own_row(), (p, _) => {
+        @m.always(@m.apply(p.set(purse.f.left, @m.lit(0L))))
+      }),
+    ])
+  })
+}
+
+///|
+/// The decision has worked it out from what it has read and holds, and nothing else changes it.
+let as_decided : Array[@m.Module] = said_outright((_, e) => e[spent.f.leaves])
+
+///|
+/// With 10 left in it, where 20 is usual.
+async fn a_purse(t : @trial.Trial) -> @m.Id[Purse] {
+  t.seed(purse, [
+    @trial.holds(purse.f.left, 10L),
+    @trial.holds(purse.f.usual, 20L),
+    @trial.holds(purse.f.state, InUse),
   ])
-})
+}
 
 ///|
 async fn spends(
@@ -128,44 +218,74 @@ async fn left_in(t : @trial.Trial, one : @m.Id[Purse]) -> Int64 {
 }
 
 ///|
-async test "a decision that has gone by a number is told where a rule takes away from it, and not where one says what it is" {
+async fn on_purses(
+  name : String,
+  modules : Array[@m.Module],
+  run : async (@trial.Trial) -> Unit,
+) -> Unit {
   let on = async fn(store : @app.Store) {
-    let t = @trial.Trial::open(taken_away, store~, starts_at=start)
-    let one = t.seed(purse, [@trial.holds(purse.f.left, 10L)])
-    let said = spends(t, one, [3L])
-    assert_true(said.contains("it went by Purse"), msg=said)
-    assert_eq(left_in(t, one), 10L)
-    t.close()
-  }
-  let on_outright = async fn(store : @app.Store) {
-    let t = @trial.Trial::open(said_outright, store~, starts_at=start)
-    let one = t.seed(purse, [@trial.holds(purse.f.left, 10L)])
-    assert_eq(spends(t, one, [3L]), "done")
-    assert_eq(left_in(t, one), 7L)
-    // Two that say what it is, and nothing says which of them is the last.
-    let said = spends(t, one, [3L, 1L])
-    assert_true(said.contains("NEEDS-ORDER"), msg=said)
-    assert_eq(left_in(t, one), 7L)
+    let t = @trial.Trial::open(modules, store~, starts_at=start)
+    run(t)
     t.close()
   }
   on(@app.sqlite(":memory:"))
-  on_outright(@app.sqlite(":memory:"))
-  @bench.on_postgres("anew_taken", async fn(url) { on(@app.postgres(url)) })
-  @bench.on_postgres("anew_said", async fn(url) {
-    on_outright(@app.postgres(url))
+  @bench.on_postgres(name, async fn(url) { on(@app.postgres(url)) })
+}
+
+///|
+async test "a decision has gone by a number, and what follows takes away from it: it is told" {
+  on_purses("anew_taken", taken_away, async fn(t) {
+    let one = a_purse(t)
+    let said = spends(t, one, [3L])
+    assert_true(said.contains("it went by Purse"), msg=said)
+    assert_eq(left_in(t, one), 10L)
   })
 }
 
 ///|
-async test "postgres: of many that say what is left none is lost, and none goes by an old number" {
+async test "a decision has gone by a number, and a rule says what it is from now on, whatever it was" {
+  let cases : Array[(String, Array[@m.Module], Int64)] = [
+    ("written in the rule", said_outright((_, _) => @m.lit(1L)), 1L),
+    ("given", said_outright((_, e) => e[spent.f.amount]), 3L),
+    ("of another column", said_outright((p, _) => p[purse.f.usual]), 20L),
+    ("worked out by the decision", as_decided, 7L),
+  ]
+  for i, one in cases {
+    let (what, modules, left) = one
+    on_purses("anew_said_\{i}", modules, async fn(t) {
+      let one = a_purse(t)
+      assert_eq((what, spends(t, one, [3L])), (what, "done"))
+      assert_eq((what, left_in(t, one)), (what, left))
+    })
+  }
+}
+
+///|
+async test "it is taken away from, and then set to nothing in the same dispatch" {
+  on_purses("anew_nothing", as_decided, async fn(t) {
+    let one = a_purse(t)
+    ignore(
+      t
+      .app()
+      .dispatch(put_away, by=t.door().system("the till"), [
+        put_away.f.purse.to(one),
+        put_away.f.amount.to(3L),
+      ]),
+    )
+    assert_eq(left_in(t, one), 0L)
+  })
+}
+
+///|
+async test "postgres: of many whose decision says what is left none is lost, and none goes by an old number" {
   @bench.on_postgres("anew_at_once", async fn(url) {
     let t = @trial.Trial::open(
-      said_outright,
+      as_decided,
       store=@app.postgres(url),
       starts_at=start,
     )
     for _ in 0..<10 {
-      let one = t.seed(purse, [@trial.holds(purse.f.left, 10L)])
+      let one = a_purse(t)
       let said = []
       @async.with_task_group(fn(group) {
         for _ in 0..<12 {
