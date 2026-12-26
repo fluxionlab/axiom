@@ -518,7 +518,8 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   }
   let requests = self.requests()
   let writes = self.writes()
-  if self.dry is Some(_) {
+  if self.dry is Some(dry) {
+    ignore(run.engine.tables.wants_apart(writes, dry))
     return outcome
   }
   let fired = ending.fired.copy()
