@@ -468,7 +468,7 @@ fn looked_up(
   guard query.under is [first, .. rest] else { return [] }
   first.only_by.filter(path => {
     goes_on_record(program, path) &&
-    rest.iter().all(p => p.only_by.iter().any(q => same_column(q, path)))
+    rest.iter().all(p => p.only_by.iter().any(q => q.same_column(path)))
   })
 }
 

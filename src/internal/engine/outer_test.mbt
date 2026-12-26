@@ -369,7 +369,12 @@ let all_payouts : @plan.QueryPlan = {
       entity: "Payout",
       who: anybody,
       where_: Lit(Bool(true)),
-      shows: [],
+      shows: [
+        {
+          path: { from: "Payout", hops: [], column: "amount", ty: Int, },
+          even_if_hidden: None,
+        },
+      ],
       only_by: [],
       only_to_exclude: false,
     },
@@ -804,7 +809,11 @@ async test "after the commit: each once, one that raises stops nobody, and nothi
       fail("no trouble is noted")
     }
     assert_eq(engine.unheard(), 0)
-    assert_eq(@engine.dispatch(engine, ask), { ..done, versions: Map([]), replayed: true, })
+    assert_eq(@engine.dispatch(engine, ask), {
+      ..done,
+      versions: Map([]),
+      replayed: true,
+    })
     assert_eq(heard.length(), 2)
     // Not even that can be written down: it can be counted, and the dispatch is done all the same.
     faulty.at = async fn(moment) {

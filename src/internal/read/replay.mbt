@@ -117,7 +117,7 @@ pub fn may_replay(
   columns.filter(column => {
     !under
     .iter()
-    .any(p => gives(p, { from: entity, hops: [], column, ty: Int, }))
+    .any(p => p.gives({ from: entity, hops: [], column, ty: Int, }))
   })
 }
 

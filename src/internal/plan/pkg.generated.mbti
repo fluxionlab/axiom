@@ -99,7 +99,10 @@ pub(all) enum Ast {
   Newborn(Row)
   HowMany(SetPlan)
 }
+pub fn Ast::asks_that_equals(Self, Row, Path) -> Bool
+pub fn Ast::asks_who_counts(Self) -> Bool
 pub fn[T] Ast::forces(Self, Bool, (Self, Self) -> T?, (T, T) -> T?, beside? : (BesidePlan) -> T?) -> T?
+pub fn Ast::goes_by(Self) -> Array[GoneBy]
 pub fn Ast::highest(Self) -> Int32
 pub fn Ast::look(Self, line~ : String, me~ : String, (Asking) -> Unit) -> Unit
 pub fn Ast::mentions(Self, Row) -> Bool
@@ -271,6 +274,13 @@ pub(all) struct GatePlan {
   state : String
   cond : Ast
   or_refuse : RefusalPlan
+}
+
+#derive(@debug.Debug)
+pub(all) struct GoneBy {
+  beside : BesidePlan?
+  path : Path
+  if_given : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -632,6 +642,7 @@ pub(all) struct Path {
   column : String
   ty : TypePlan
 }
+pub fn Path::same_column(Self, Self) -> Bool
 pub fn Path::text(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -668,6 +679,7 @@ pub(all) struct PolicyPlan {
   only_by : Array[Path]
   only_to_exclude : Bool
 }
+pub fn PolicyPlan::gives(Self, Path) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ProcessPlan {

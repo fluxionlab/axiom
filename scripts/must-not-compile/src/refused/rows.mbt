@@ -207,3 +207,15 @@ fn looked(
     line.f.slip.looked_at(slips), //! 4014
   ]
 }
+
+///|
+/// Whether there is such a row at all, seen or not, is for a policy to ask, and not for a query.
+fn there_is(
+  his : @m.Line[Slip, @m.Reader],
+  asked : @m.Line[Slip, Lines],
+  under : Array[@m.Grant[Shop]],
+) -> Unit {
+  ignore(his.has(shop, x => x.id().equals(his[slip.f.shop])))
+  ignore(asked.has_visible(under, _ => @m.lit(true)))
+  ignore(asked.has(shop, _ => @m.lit(true))) //! 4014
+}

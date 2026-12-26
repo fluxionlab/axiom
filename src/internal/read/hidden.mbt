@@ -32,26 +32,8 @@ fn Print::seen(
   s : Scope,
   path : @plan.Path,
 ) -> String raise @run.Stop {
-  let under = self.under.filter(p => gives(p, path))
+  let under = self.under.filter(p => p.gives(path))
   self.any_lets_through(s.joins, under, s.line, loose=s.loose)
-}
-
-///|
-/// Whether a policy shows this column. One that shows none only counts rows: not even the id is told.
-fn gives(policy : @plan.PolicyPlan, path : @plan.Path) -> Bool {
-  if path.hops.is_empty() && path.column == "id" {
-    !policy.shows.is_empty()
-  } else {
-    policy.shows.iter().any(c => same_column(c.path, path))
-  }
-}
-
-///|
-/// The same column at the end of the same way.
-fn same_column(a : @plan.Path, b : @plan.Path) -> Bool {
-  a.column == b.column &&
-  a.hops.length() == b.hops.length() &&
-  a.hops.zip(b.hops).iter().all(h => h.0.via == h.1.via)
 }
 
 ///|

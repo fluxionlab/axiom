@@ -131,8 +131,8 @@ pub struct Rule {
 pub let said_rules : Array[Rule] = [..declared, ..calling, ..named, two_records]
 
 ///|
-/// The checks of what is done: by rules, processes and timers, and to whom.
-pub let done_rules : Array[Rule] = [..silent]
+/// The checks of what is done: by rules, processes and timers, and to whom; and of what queries let out.
+pub let done_rules : Array[Rule] = [..silent, ..shown]
 
 ///|
 /// Every check there is.

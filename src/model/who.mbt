@@ -116,7 +116,7 @@ pub fn[U] Who::even_if_not_live(
 
 ///|
 /// Whether the one this id points at still counts: the same as is asked of him when he calls, `only`
-/// included.
+/// included. In a query it tells something of him, so every column that goes by has to be shown.
 pub fn[H, V, U] Who::is_live(
   self : Who[U],
   id : Expr[H, V, Id[U]],

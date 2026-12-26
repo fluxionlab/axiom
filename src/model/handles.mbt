@@ -194,12 +194,13 @@ pub fn[E, V] Line::now(_self : Line[E, V]) -> Expr[E, V, Time] {
 
 ///|
 /// There is such a row in another table: `row.has(block, b => ..)`. Whether it is about this row is
-/// for the condition to say. `where_` may be called more than once.
-pub fn[E, V, R] Line::has(
-  _self : Line[E, V],
+/// for the condition to say. `where_` may be called more than once. Every row there counts, also one the
+/// caller may not see, so only a policy can say it: a query says `has_visible`.
+pub fn[E, R] Line::has(
+  _self : Line[E, Reader],
   of : Entity[R],
-  where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
-) -> Expr[E, V, Bool] {
+  where_ : (Other[E, Reader, R]) -> Expr[E, Reader, Bool],
+) -> Expr[E, Reader, Bool] {
   { ast: beside(of.name.raw, Some(of.plan), row => where_({ row, }).ast), }
 }
 

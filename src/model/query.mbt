@@ -291,6 +291,14 @@ pub struct Query[Q] {
 ///|
 /// `under`: the policies it goes by. What the caller might see by others does not count here.
 /// `at_most`: how many rows it hands over at a time.
+///
+/// What the rows are chosen and ordered by, a constant condition too, can be told from what comes back.
+/// So every policy has to show those columns as well, or the application is not opened. Where only some
+/// rows are for him, as those that are not deleted, `allows` of the policy says so; `visible_or` says what
+/// counts where he may not see the column. What hangs on an argument that may be left out, or on the order
+/// he chooses, is asked once he gives it: `filter_not_allowed` where he does not see the column.
+///
+/// Under a policy that shows nothing it hands over no rows: it has no shows and is only counted.
 pub fn[Q, E] query(
   name : String,
   of~ : Entity[E],

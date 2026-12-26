@@ -734,7 +734,7 @@ pub struct Line[E, V] {
 #alias("_[_]")
 pub fn[E, V, T, K : Readable] Line::at(Self[E, V], Field[E, T, K]) -> Expr[E, V, T]
 pub fn[E, V, R] Line::count_visible(Self[E, V], Array[Grant[R]], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Int64]
-pub fn[E, V, R] Line::has(Self[E, V], Entity[R], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Bool]
+pub fn[E, R] Line::has(Self[E, Reader], Entity[R], (Other[E, Reader, R]) -> Expr[E, Reader, Bool]) -> Expr[E, Reader, Bool]
 pub fn[E, V, R] Line::has_visible(Self[E, V], Array[Grant[R]], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Bool]
 pub fn[E, V] Line::holds(Self[E, V], Condition[E]) -> Expr[E, V, Bool]
 pub fn[E, V, R, K : Anchor] Line::holds_at(Self[E, V], Field[E, Id[R], K], Condition[R]) -> Expr[E, V, Bool]
