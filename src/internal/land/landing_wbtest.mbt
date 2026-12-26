@@ -1653,6 +1653,32 @@ async fn the_same_answer_in_other_words(
     Some("numbers"),
   )
   assert_eq(yes("null", "{\"a\":[2,1.0],\"b\":{\"c\":0}}"), Some("list"))
+  // What is personal in it is kept apart, and is compared as well.
+  let program = club()
+  let echo : @plan.ProcessPlan = {
+    ..program.processes[0],
+    name: "Echo",
+    receipt: [item("notes", List(record([("said", Personal(Json, false))])))],
+  }
+  let tables = Tables::new(
+    { ..program, processes: [..program.processes, echo], },
+    driver.dialect(),
+  )
+  let echoed = async fn(id : String, said : String) {
+    at += 1L
+    let r : Received = {
+      ..report(id),
+      cause: Completed("Echo"),
+      their_key: Some("E"),
+      at,
+      cells: { "notes": Many([One({ "said": Text(said) })]) },
+    }
+    within(driver, tx => keep(tx, tables, r))
+  }
+  assert_eq(echoed("e1", "{\"a\":1.0,\"b\":null}"), New)
+  assert_eq(echoed("e2", "{\"b\":null,\"a\":1.0}"), Same("e1", None))
+  assert_eq(echoed("e3", "{\"a\":1,\"b\":null}"), Same("e1", None))
+  assert_eq(echoed("e4", "{\"a\":2,\"b\":null}"), Other("e1"))
 }
 
 ///|

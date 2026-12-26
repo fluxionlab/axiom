@@ -52,6 +52,25 @@ fn without_personal(
 }
 
 ///|
+/// The type of what stands at a place as `without_personal` tells it.
+fn type_at(
+  items : Map[String, @plan.TypePlan],
+  place : String,
+) -> @plan.TypePlan? {
+  let steps = place.split(".").map(s => s.to_owned()).collect()
+  let mut at = items.get(steps[0])
+  for step in steps[1:] {
+    at = match at.map(ty => ty.bare()) {
+      Some(List(ty)) => Some(ty)
+      Some(Record(record)) =>
+        record.items.iter().find_first(i => i.name == step).map(i => i.ty)
+      _ => None
+    }
+  }
+  at
+}
+
+///|
 /// The value itself, and not merely something in it.
 fn is_secret(ty : @plan.TypePlan) -> Bool {
   match ty {
@@ -504,8 +523,12 @@ async fn Writer::same_content(
     if value is Gone {
       continue
     }
-    if !own.iter().any(n => item == n || item.has_prefix("\{n}.")) &&
-      mine.map(p => p.1) != Some(value) {
+    let alike = mine is Some((_, now)) &&
+      (match type_at(items, item) {
+        Some(ty) => same(ty, value, now)
+        None => value == now
+      })
+    if !own.iter().any(n => item == n || item.has_prefix("\{n}.")) && !alike {
       return false
     }
   }
