@@ -1,5 +1,6 @@
 // The values a declaration takes, read from the JSON of somebody outside. Pure, and without FFI.
 import {
+  "fluxionlab/axiom/internal/calendar",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",
   "moonbitlang/core/string",

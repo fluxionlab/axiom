@@ -47,7 +47,7 @@ pub async fn[Q, U] App::count(Self, @model.Query[Q], by~ : @model.By[U], Array[@
 pub async fn[I, S, U] App::dispatch(Self, @model.Interaction[I, S, U], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, I]], seen? : Map[String, Int32]) -> Done[S]
 pub fn App::engine(Self, @kernel.Cap) -> @engine.Engine
 pub async fn App::open(Array[@model.Module], store~ : Store, settings? : Array[@model.SetTo], post_commit? : Array[PostCommit], blobs? : &@run.BlobStore, digest_keys? : Array[(@model.DigestKey, Bytes)], clock? : () -> @model.Time, take_back? : Bool) -> (Self, @model.Door) raise Rejected
-pub async fn App::open_as(Array[@model.Module], @kernel.Cap, store~ : Store, settings~ : Array[@model.SetTo], post_commit~ : Array[PostCommit], blobs~ : (Bool) -> &@run.BlobStore?, digest_keys~ : (Array[String]) -> Map[String, Bytes], clock~ : () -> Int64, take_back~ : Bool, in_test~ : Bool) -> (Self, @model.Door) raise Rejected
+pub async fn App::open_as(Array[@model.Module], @kernel.Cap, store~ : Store, settings~ : Array[@model.SetTo], post_commit~ : Array[PostCommit], blobs~ : (Bool) -> &@run.BlobStore?, digest_keys~ : (Array[String]) -> Map[String, Bytes], clock~ : () -> Int64, take_back~ : Bool, in_test~ : Bool, new_id? : () -> String) -> (Self, @model.Door) raise Rejected
 pub async fn[U] App::put(Self, by~ : @model.By[U], Bytes, media_type~ : String) -> @model.Blob
 pub async fn App::run_loops(Self, name~ : String, handlers? : Array[@model.Handler], halt~ : Halt) -> Unit raise Rejected
 pub async fn[U, T] App::transaction(Self, by~ : @model.By[U], within~ : @model.Span, async (Tx[U]) -> T) -> T
@@ -100,6 +100,7 @@ pub struct Leftover {
   row : (String, String)?
   since : @model.Time
   why : String
+  personal : Array[String]
 }
 
 pub struct Page[Q] {

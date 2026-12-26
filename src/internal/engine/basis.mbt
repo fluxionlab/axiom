@@ -87,6 +87,9 @@ async fn Work::still_true(self : Work) -> Unit {
     )
   }
   for one in ledger.sets {
+    if one.why is Some(_) {
+      continue
+    }
     let set = one.set
     let counted = self.counted(set, None)
     let ids = self.ask(() => self.store.children(set))
@@ -109,7 +112,7 @@ async fn Work::still_true(self : Work) -> Unit {
       })
       guard fits else { continue }
       raise @run.Stop::Broken(
-        "it went by all \{set.entity} of \{set.of}, and then \{ledger.turns[n].label()} has added \{id}; nothing counts them again after that: let a check that refuses ask for a count of them",
+        "it went by all \{set.entity} of \{set.of}, and then \{ledger.turns[n].label()} has added \{id}; nothing counts them again after that: either let a check that refuses ask for a count of them, or, if that row is what the decision has just found room for, say so with may_grow and why",
       )
     }
   }
@@ -126,7 +129,9 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
   guard self.dry is None else { return }
   let ledger = self.ledger
   let any_way = ledger.any_way.keys().collect()
-  guard any_way is [_, ..] || ledger.brothers else { return }
+  let layered = run.engine.layered
+  guard !layered || run.engine.twice else { return }
+  guard layered || any_way is [_, ..] || ledger.brothers else { return }
   // What it has come to is asked before the checks, so a refusal is told as what it is.
   let after = (run.ids, run.draws, run.numbers.map(n => n.used))
   let once_more = async fn(other : Ledger) -> (Work, String?) {
@@ -153,11 +158,18 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
       swept: [],
       versions: [],
       deep: 0,
+      ops: None,
+      reached: Map([]),
+      met: false,
+      gated: 0,
       ledger: other,
     }
     let stops = try {
       go(two)
-      two.close()
+      // In layers it is enough that the rows are the same: the checks ask nothing else.
+      if !layered {
+        two.close()
+      }
       None
     } catch {
       @run.Stop::Refused(plan, ..) => Some("it is refused with \{plan.code}")
@@ -165,6 +177,19 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
       error => raise error
     }
     (two, stops)
+  }
+  if layered {
+    let (two, stops) = once_more(Ledger::new(other_way=true))
+    let how = match stops {
+      Some(_) => stops
+      None => two.differs(self, ids=false)
+    }
+    if how is Some(how) {
+      raise @run.Stop::Broken(
+        "ORDER-SHOWS: the other way round it ends differently (\{how})",
+      )
+    }
+    return
   }
   if any_way is [_, ..] {
     let (two, stops) = once_more(Ledger::new(other_way=true))

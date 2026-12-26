@@ -4,11 +4,13 @@
 priv struct Bag {
   used : Array[@plan.EntityPlan]
   unfit : Array[(String, String)]
+  /// Whose pen wrote here.
+  signed : Array[(String, Mark)]
 }
 
 ///|
 fn Bag::empty() -> Bag {
-  { used: [], unfit: [], }
+  { used: [], unfit: [], signed: [], }
 }
 
 ///|
@@ -16,6 +18,7 @@ fn Bag::all(bags : Array[Bag]) -> Bag {
   {
     used: bags.map(b => b.used).flatten(),
     unfit: bags.map(b => b.unfit).flatten(),
+    signed: bags.map(b => b.signed).flatten(),
   }
 }
 
@@ -151,7 +154,7 @@ fn[H, V, E] plans_of(
   (
     cells.map(c => c.plan),
     {
-      used: [],
+      ..Bag::empty(),
       unfit: cells.filter_map(c => {
         if c.value is Some(Err(wanted)) {
           Some(

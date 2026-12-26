@@ -707,9 +707,7 @@ async fn Work::line(
   host : String,
 ) -> Array[(@plan.Value, @plan.RowKey, @plan.Value)] {
   let out = []
-  let ids = self.ask(() => {
-    self.store.children({ entity: d.source, column: d.by, of: host, })
-  })
+  let ids = self.ask(() => self.store.in_line(d, host))
   for id in ids {
     let row : @plan.RowKey = { entity: d.source, id, }
     if self.place_in_line(d, Row(row)) is Some((by, value)) {

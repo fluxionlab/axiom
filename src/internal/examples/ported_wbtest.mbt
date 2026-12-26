@@ -553,10 +553,10 @@ let ported : Array[Example] = [
     id: "q04",
     about: "five columns of free text that say nothing",
     modules: [q04_m_],
-    refused: [
-      "C41 T4.a, T4.b, T4.d, T4.e, T4.g: free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
+    refused: [],
+    listed: [
+      "== nobody has said whether it is personal", "T4.a, T4.b, T4.d, T4.e, T4.g: free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
     ],
-    listed: [],
   },
   {
     id: "q08",

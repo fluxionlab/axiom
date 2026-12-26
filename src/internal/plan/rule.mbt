@@ -128,6 +128,18 @@ pub(all) struct StepPlan {
   after_above : Bool
   /// The totals it asks for are meant to include the other rows of this dispatch, and why.
   counts_all : String?
+  /// Trial: which goes first where several meet in one row of the host within a layer. Said by whoever
+  /// owns the host. None where nothing was said.
+  line : LinePlan?
+}
+
+///|
+/// Its place among the rules that meet: the number first, then these columns of what has caused it,
+/// each from the least to the greatest or the other way.
+#derive(Eq, Debug)
+pub(all) struct LinePlan {
+  place : Int32
+  by : Array[(Ast, Bool)]
 }
 
 ///|

@@ -28,19 +28,38 @@ fn plans(modules : Array[@model.Module]) -> Array[@plan.ModulePlan] {
 ///|
 /// What is wrong with the declarations. It opens nothing and needs no database.
 pub fn check_all(modules : Array[@model.Module]) -> Array[Finding] {
-  found_in(plans(modules))
+  found_in(modules, plans(modules))
 }
 
 ///|
-fn found_in(plans : Array[@plan.ModulePlan]) -> Array[Finding] {
-  @check.findings(plans).map(f => { check: f.check, at: f.at, what: f.what, })
+fn found_in(
+  modules : Array[@model.Module],
+  plans : Array[@plan.ModulePlan],
+) -> Array[Finding] {
+  let found : Array[Finding] = @check.findings(plans).map(f => {
+    check: f.check,
+    at: f.at,
+    what: f.what,
+  })
+  // Whose pen it was is not in the plans: two declarations may say the same to the letter.
+  for one in @model.forged(modules, @kernel.Cap::mint()) {
+    found.push({ check: "C33.forged_pen", at: one.0, what: one.1, })
+  }
+  found
 }
 
 ///|
 /// What the application does, in words, for whoever reviews it. It is told of declarations that
 /// have mistakes too.
 pub fn listing(modules : Array[@model.Module]) -> String {
-  @listing.listing(plans(modules))
+  let plans = plans(modules)
+  let remarks = @check.remarks(plans).map(f => "\{f.at}: \{f.what}\n")
+  let told = @listing.listing(plans)
+  if remarks is [] {
+    told
+  } else {
+    "\{told}== nobody has said whether it is personal\n\{remarks.join("")}"
+  }
 }
 
 ///|
@@ -115,9 +134,10 @@ pub async fn App::open_as(
   clock~ : () -> Int64,
   take_back~ : Bool,
   in_test~ : Bool,
+  new_id? : () -> String,
 ) -> (App, @model.Door) raise Rejected {
   let plans = modules.map(m => m.plan(cap))
-  let found = found_in(plans)
+  let found = found_in(modules, plans)
   if found is [_, ..] {
     raise Rejected(found)
   }
@@ -174,6 +194,10 @@ pub async fn App::open_as(
       digest_keys=digest_keys(program.digest_keys),
       in_test~,
     )
+    let env = match new_id {
+      Some(new_id) => env.numbered(new_id)
+      None => env
+    }
     @engine.Engine::open(
       env,
       codes,

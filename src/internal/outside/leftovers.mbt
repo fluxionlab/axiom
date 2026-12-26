@@ -28,6 +28,7 @@ async fn Desk::leftovers(
       "SELECT \"id\", \"name\", \"host_entity\", \"host_id\", \"at\", \"conclusion\", \"reason\" FROM \{@names.kernel_table(Received)} WHERE \"conclusion\" IN ('refused', 'gave_up', 'differs') OR (\"conclusion\" IS NULL AND \"at\" <= \{self.parameter(1, Int)}) ORDER BY \"at\", \"id\"",
       [Int((self.clock)() - TooLong)],
     )
+    let of_nobody = @land.of_nobody_yet(tx, self.tables)
     let out = []
     for row in rows {
       guard row.get_at(0) is Some(Text(id)) &&
@@ -49,7 +50,14 @@ async fn Desk::leftovers(
         (Some(Text(word)), _) => word
         _ => "still_tried"
       }
-      out.push(Leftover::{ id, at, row: host, since, why, })
+      out.push(Leftover::{
+        id,
+        at,
+        row: host,
+        since,
+        why,
+        of_nobody: of_nobody.get(id).unwrap_or([]),
+      })
     }
     // One that says the opposite and could not be done is among those above already.
     for one in self.troubles(tx) {
@@ -66,6 +74,7 @@ async fn Desk::leftovers(
           } else {
             "\{trouble.kind}: \{items.join(", ")}"
           },
+          of_nobody: [],
         })
       }
     }
@@ -79,6 +88,7 @@ async fn Desk::leftovers(
         row: Some(due.host),
         since: due.at,
         why: NotFired,
+        of_nobody: [],
       })
     }
     out.sort_by((a, b) => (a.since, a.id).compare((b.since, b.id)))
@@ -164,6 +174,7 @@ async fn Desk::unsent(
       row: Some(host),
       since,
       why: "not_sent",
+      of_nobody: [],
     })
   }
   out

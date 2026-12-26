@@ -130,7 +130,7 @@ let pair : @m.Interaction[Pair, @m.OrNumber[SlotState], User] = @m.interaction(
     hints: i.digests(hint_key),
     too_late: i.refuses(too_late),
   },
-  needs=i => {
+  needs=(i, _) => {
     [
       @m.need(
         slot,

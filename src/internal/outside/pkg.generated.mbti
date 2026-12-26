@@ -37,6 +37,7 @@ pub(all) struct Leftover {
   row : @plan.RowKey?
   since : Int64
   why : String
+  of_nobody : Array[String]
 }
 
 pub(all) enum Told {

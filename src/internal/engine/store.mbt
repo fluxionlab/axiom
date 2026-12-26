@@ -38,6 +38,9 @@ priv struct Store {
   base : Map[@plan.RowKey, @plan.Stored?]
   sets : Map[Children, Array[String]]
   keyed : Map[String, Array[String]]
+  /// Those that stand first in the line a column is taken from, by the place of the column and the
+  /// host: how many were asked for, and which there are.
+  firsts : Map[(Int32, String), (Int32, Array[String])]
   /// What was asked to get those.
   asked_keys : Map[String, (String, Int32, @plan.Cells)]
   /// Every row the dispatch has changed, put there or taken away.
@@ -51,6 +54,7 @@ priv struct Lacks {
   rows : Map[@plan.RowKey, Unit]
   sets : Map[Children, Unit]
   keys : Map[String, (String, Int32, @plan.Cells)]
+  firsts : Map[(Int32, String), Int32]
 }
 
 ///|
@@ -61,9 +65,10 @@ fn Store::new(tables : @land.Tables, program : @plan.Program) -> Store {
     base: Map([]),
     sets: Map([]),
     keyed: Map([]),
+    firsts: Map([]),
     asked_keys: Map([]),
     now: Map([]),
-    lacks: { rows: Map([]), sets: Map([]), keys: Map([]), },
+    lacks: { rows: Map([]), sets: Map([]), keys: Map([]), firsts: Map([]), },
   }
 }
 
@@ -80,6 +85,7 @@ fn Store::forget(self : Store) -> Unit {
   self.base.clear()
   self.sets.clear()
   self.keyed.clear()
+  self.firsts.clear()
   self.asked_keys.clear()
   self.lacks.none()
 }
@@ -89,11 +95,15 @@ fn Lacks::none(self : Lacks) -> Unit {
   self.rows.clear()
   self.sets.clear()
   self.keys.clear()
+  self.firsts.clear()
 }
 
 ///|
 fn Lacks::is_empty(self : Lacks) -> Bool {
-  self.rows.is_empty() && self.sets.is_empty() && self.keys.is_empty()
+  self.rows.is_empty() &&
+  self.sets.is_empty() &&
+  self.keys.is_empty() &&
+  self.firsts.is_empty()
 }
 
 ///|
@@ -149,6 +159,53 @@ fn Store::children(
       row is Some(row) &&
       points(row) &&
       !ids.contains(key.id) {
+      out.push(key.id)
+    }
+  }
+  out
+}
+
+///|
+/// Of those a column is taken from, enough to tell which it is: all that the dispatch has touched, and
+/// of the others the one that stands first. Where the order cannot be told to the database, all.
+fn Store::in_line(
+  self : Store,
+  d : @plan.DerivedPlan,
+  host : String,
+) -> Array[String] raise @eval.Short {
+  let set : Children = { entity: d.source, column: d.by, of: host, }
+  if self.sets.contains(set) || @land.line_in_sql(d) is None {
+    return self.children(set)
+  }
+  let place = self.program.derived
+    .search_by(x => x.entity == d.entity && x.column == d.column)
+    .unwrap_or(-1)
+  let mut touched = 0
+  for key, _ in self.now {
+    if key.entity == d.source && !(self.base.get(key) is Some(None)) {
+      touched += 1
+    }
+  }
+  guard self.firsts.get((place, host)) is Some((many, ids)) else {
+    self.lacks.firsts[(place, host)] = touched + 1
+    raise NotRead(Host, [])
+  }
+  let out = []
+  for id in ids {
+    if !self.now.contains({ entity: d.source, id, }) {
+      out.push(id)
+      break
+    }
+  }
+  // All that came were touched since, and there may be more.
+  if out.is_empty() && ids.length() == many {
+    self.lacks.firsts[(place, host)] = many + touched + 1
+    raise NotRead(Host, [])
+  }
+  for key, row in self.now {
+    if key.entity == d.source &&
+      row is Some(row) &&
+      row.cells.get(d.by) == Some(Text(host)) {
       out.push(key.id)
     }
   }
@@ -246,14 +303,45 @@ async fn Store::fetch(
       }
     }
   }
+  let by_column : Map[(String, String), Array[String]] = Map([])
   for set, _ in self.lacks.sets {
-    let found = self.select(
-      tx,
-      set.entity,
-      "t.\{@names.column(set.column)} = \{dialect.placeholder(1)}",
-      [Text(set.of)],
-    )
-    self.sets[set] = self.brought(found)
+    by_column.get_or_init((set.entity, set.column), () => []).push(set.of)
+  }
+  for at, all in by_column {
+    let (entity, column) = at
+    for some in all.chunks(500) {
+      let places = some.mapi((i, _) => dialect.placeholder(i + 1)).join(", ")
+      let found = self.select(
+        tx,
+        entity,
+        if some.length() == 1 {
+          "t.\{@names.column(column)} = \{places}"
+        } else {
+          "t.\{@names.column(column)} IN (\{places})"
+        },
+        some.map(id => @driver.SqlValue::Text(id)),
+      )
+      let each : Map[String, Array[@plan.Stored]] = Map([])
+      for of in some {
+        each[of] = []
+      }
+      for row in found {
+        if row.cells.get(column) is Some(Text(of)) && each.get(of) is Some(rows) {
+          rows.push(row)
+        }
+      }
+      for of, rows in each {
+        self.sets[{ entity, column, of, }] = self.brought(rows)
+      }
+    }
+  }
+  for at, many in self.lacks.firsts {
+    let (place, host) = at
+    let d = self.program.derived[place]
+    let found = self.tables.first_in_line(tx, d, host, many)
+    let ids = found.map(row => row.key.id)
+    ignore(self.brought(found))
+    self.firsts[at] = (many, ids)
   }
   for name, one in self.lacks.keys {
     let (entity, key, cells) = one

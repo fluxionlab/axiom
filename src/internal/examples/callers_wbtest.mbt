@@ -2275,10 +2275,12 @@ let callers : Array[Example] = [
     id: "q59",
     about: "a claim of free text",
     modules: [@m.module_("m", [q59_actdo.part()])],
-    refused: [
-      "C41 claim mail: free text, and nobody says whether it is personal: if it is, write personal(..), the owner is whoever is signed in; if not, write not_personal(.., why=..)",
+    refused: [],
+    listed: [
+      "  has_mail: me.claim(mail) is some else nope", "mail text(0..200)", "Do <- person, only has_mail",
+      "nope: is person, and not has_mail", "== nobody has said whether it is personal",
+      "claim mail: free text, and nobody says whether it is personal: if it is, write personal(..), the owner is whoever is signed in; if not, write not_personal(.., why=..)",
     ],
-    listed: [],
   },
   {
     id: "q59x",

@@ -82,12 +82,7 @@ async fn Work::spread(
           let value = self.ask(() => {
             self.quietly(() => {
               let rows : Array[(String, &@eval.View)] = []
-              for
-                source in self.store.children({
-                  entity: derived.source,
-                  column: derived.by,
-                  of: id,
-                }) {
+              for source in self.store.in_line(derived, id) {
                 let line = At::Row({ entity: derived.source, id: source, })
                 rows.push((source, { ..self.eyes(line~), whole: true, }))
               }
@@ -141,7 +136,9 @@ async fn Work::account(self : Work) -> Unit {
   let lines = ledger.lines.to_array()
   ledger.totals.clear()
   ledger.lines.clear()
-  guard ledger.turn is Some(turn) && !self.once_more() else { return }
+  guard ledger.turn is Some(turn) && (self.ops is Some(_) || !self.once_more()) else {
+    return
+  }
   for one in totals {
     guard one.0 is Cell(row, column) &&
       self.ask(() => self.store.get(row)) is Some(now) &&
@@ -149,7 +146,9 @@ async fn Work::account(self : Work) -> Unit {
       value != one.1 else {
       continue
     }
-    self.crosses(turn, row, column, true)
+    if self.ops is None {
+      self.crosses(turn, row, column, true)
+    }
     ledger.put(
       one.0,
       if self.derived_at(one.0) is Some({ formula: Count | Sum(_), .. }) {
@@ -172,7 +171,9 @@ async fn Work::account(self : Work) -> Unit {
     guard now != before else { continue }
     if !turn.wrote.contains(at) {
       turn.wrote[at] = Adds
-      self.crosses(turn, row, column, true)
+      if self.ops is None {
+        self.crosses(turn, row, column, true)
+      }
     }
     turn.still.remove(at)
   }

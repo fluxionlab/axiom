@@ -248,3 +248,14 @@ pub fn TypePlan::walk(self : TypePlan, visit : (TypePlan) -> Unit) -> Unit {
     _ => ()
   }
 }
+
+///|
+/// Whether there is anything personal or secret in a value of this type, however deep.
+pub fn TypePlan::hides(self : TypePlan) -> Bool {
+  match self {
+    Secret(_) | Personal(_, _) => true
+    NotPersonal(t, _) | Opt(t) | Edit(t) | List(t) => t.hides()
+    Record(r) => r.items.iter().any(i => i.ty.hides())
+    _ => false
+  }
+}

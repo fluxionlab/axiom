@@ -5,10 +5,14 @@ pub struct Asks[I, U] {
   priv of : String
   priv takes : Array[@plan.ItemPlan]
   priv appends : Array[String]
+  /// Those of them it makes one row of at most.
+  priv ones : Array[String]
   priv reads : Array[@plan.GuardedPlan]
   priv rewrites : Array[@plan.RewritePlan]
   priv refuses : Array[@plan.RefusalPlan]
   priv digests : Array[String]
+  /// Those that came with groups of columns.
+  priv checks : Array[@plan.CheckPlan]
   priv gathered : Gathered
 }
 
@@ -18,10 +22,12 @@ fn[I, U] Asks::new(of : String) -> Asks[I, U] {
     of,
     takes: [],
     appends: [],
+    ones: [],
     reads: [],
     rewrites: [],
     refuses: [],
     digests: [],
+    checks: [],
     gathered: Gathered::new(),
   }
 }
@@ -161,9 +167,21 @@ pub fn[I, U, R] Asks::arg_row(
 }
 
 ///|
+/// The decision makes one row of this entity at most, and that is held to: rules that begin with it are
+/// done once, so none of them can meet itself.
+pub fn[I, U, E] Asks::appends_one(
+  self : Asks[I, U],
+  entity : Entity[E],
+) -> Appends[I, E] {
+  self.ones.push(entity.plan.name)
+  self.appends(entity)
+}
+
+///|
 /// The decision may make rows of this entity.
 pub struct Appends[I, E] {
   priv entity : String
+  priv mark : Mark
 }
 
 ///|
@@ -173,7 +191,7 @@ pub fn[I, U, E] Asks::appends(
 ) -> Appends[I, E] {
   self.appends.push(entity.plan.name)
   self.gathered.used.push((self.of, entity.plan))
-  { entity: entity.plan.name, }
+  { entity: entity.plan.name, mark: entity.mark, }
 }
 
 ///|
@@ -251,7 +269,8 @@ pub struct ProtectsSet[I, E, A] {
 ///|
 /// `where_`: only the rows for which this holds are locked and handed over; the others still cannot come
 /// to be such. `may_leave_out`: the columns `except` can leave a row out by. `order_by`: the order they
-/// come in, the id last.
+/// come in, the id last. `may_grow`: what follows from the decision may add one more of them, and why that
+/// is right, as where the decision has found room for just that row.
 pub fn[I, U, E, A, K : Groups] Asks::protects_set(
   self : Asks[I, U],
   entity : Entity[E],
@@ -259,6 +278,7 @@ pub fn[I, U, E, A, K : Groups] Asks::protects_set(
   where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool],
   may_leave_out~ : (E) -> Array[Col[E]] = _ => [],
   order_by~ : (E) -> Array[RowOrder[E]] = _ => [],
+  may_grow? : String,
   columns : (E) -> Array[Col[E]],
 ) -> ProtectsSet[I, E, A] {
   let columns = columns(entity.f)
@@ -272,6 +292,7 @@ pub fn[I, U, E, A, K : Groups] Asks::protects_set(
       order=order_by(entity.f).map(o => (o.column, o.up)),
       columns=columns.map(c => c.name),
       as_read=as_read_of(columns),
+      may_grow~,
     ),
   )
   self.gathered.used.push((self.of, entity.plan))
@@ -286,6 +307,7 @@ pub struct Rewrites[I, E] {
   priv place : Int32
   priv entity : String
   priv columns : Array[String]
+  priv mark : Mark
 }
 
 ///|
@@ -301,7 +323,7 @@ pub fn[I, U, E] Asks::rewrites(
   let place = self.rewrites.length()
   self.rewrites.push({ entity: entity.plan.name, columns, blind, })
   self.gathered.used.push((self.of, entity.plan))
-  { place, entity: entity.plan.name, columns, }
+  { place, entity: entity.plan.name, columns, mark: entity.mark, }
 }
 
 ///|
@@ -361,7 +383,8 @@ pub fn[L, U] record(
       plan: Record({
         who: who.plan,
         items: a.takes.copy(),
-        checks: checks(f).map(c => c.plan),
+        checks: [..a.checks, ..checks(f).map(c => c.plan)],
+        unfit: a.gathered.unfit.copy(),
       }),
       enc: args => {
         if args.wrong is Some(wanted) {
@@ -531,22 +554,39 @@ pub fn[I, S, U] interaction(
   asks : (Asks[I, U]) -> I,
   once? : OnceFor[I],
   checks~ : (I) -> Array[Check[I]] = _ => [],
-  needs~ : (I) -> Array[Need[I]] = _ => [],
+  needs~ : (I, Me[I, U]) -> Array[Need[I]] = (_, _) => [],
   decide? : async (Ctx[I, U], Args[I], I) -> Array[NewRow[I]],
-  does~ : (I, Me[I, U]) -> Array[Step[I]],
+  does~ : (I, Me[I, U]) -> Array[Step[I]] = (_, _) => [],
 ) -> Interaction[I, S, U] {
   let a : Asks[I, U] = Asks::new(name)
   let i = asks(a)
   let into = a.gathered
   into.used.append(outcome.used.map(e => (name, e)))
-  let needs = needs(i)
+  let needs = needs(i, { unit: (), })
   needs.each(n => into.add(name, n.bag))
   if decide is Some(decide) {
     let me = who.plan.of.map(e => e.name)
+    let ones = a.ones.copy()
     into.codes[Decide(name)] = Decide(async fn(port, values) {
-      decide({ port, me, }, { values, port: Some(port), wrong: None, }, i).map(r => {
-        r.given
-      })
+      let given = decide(
+        { port, me, },
+        { values, port: Some(port), wrong: None, },
+        i,
+      ).map(r => r.given)
+      for one in ones {
+        let mut n = 0
+        for g in given {
+          if g is Append(_, entity~, ..) && entity == one {
+            n += 1
+          }
+        }
+        if n > 1 {
+          raise @code.Misused(
+            "it says it makes one \{one} at most, and hands over \{n}",
+          )
+        }
+      }
+      given
     })
   }
   let plan : @plan.AskPlan = {
@@ -554,7 +594,7 @@ pub fn[I, S, U] interaction(
     who: who.plan,
     // Copies: whoever kept the `Asks` cannot change what was declared.
     items: a.takes.copy(),
-    checks: checks(i).map(c => c.plan),
+    checks: [..a.checks, ..checks(i).map(c => c.plan)],
     needs: needs.map(n => n.plan),
     once: once.map(o => (o.make)(i)),
     outcome: outcome.plan,

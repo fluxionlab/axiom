@@ -122,7 +122,7 @@ fn sort_of(x : @plan.Ast) -> Sort {
 ///|
 fn sort_of_type(ty : @plan.TypePlan) -> Sort {
   match ty.bare() {
-    Text(_, _) | OneOf(_) | Id(_) | Points(_, _) => Words
+    Text(_, _) | OneOf(_) | Id(_) | Points(_, _) | Zone => Words
     Bool => Truth
     _ => Number
   }

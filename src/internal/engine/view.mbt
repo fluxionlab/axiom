@@ -241,12 +241,7 @@ fn Eyes::so_far(
         return value
       }
       let rows : Array[(String, &@eval.View)] = []
-      for
-        id in self.work.store.children({
-          entity: d.source,
-          column: d.by,
-          of: key.id,
-        }) {
+      for id in self.work.store.in_line(d, key.id) {
         let row : @plan.RowKey = { entity: d.source, id, }
         if !ledger.not_yet.contains(row) {
           rows.push((id, { ..bare, line: Some(At::Row(row)), }))

@@ -759,6 +759,7 @@ fn Lines::reads(
       may_leave_out=_,
       order=_,
       as_read=_,
+      may_grow=_,
     ) => {
       if self.hop(entity, within) is Some(hop) {
         ignore(

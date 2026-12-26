@@ -1017,6 +1017,7 @@ async test "a decision goes by a set, and one more comes into it" {
       order=[],
       columns=["n"],
       as_read=[],
+      may_grow=None,
     ),
   ]
   let codes : @code.Codes = Map::from_array([

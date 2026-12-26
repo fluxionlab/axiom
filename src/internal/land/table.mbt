@@ -16,8 +16,12 @@ priv struct Table {
   columns : Array[Column]
   keys : Array[@plan.KeyPlan]
   timers : Array[Timer]
+  /// What always holds of a row, as the database can say it, and which of the checks it is.
+  checks : Array[(Int32, @plan.Ast)]
   /// Whether it is kept when a row was born.
   born : Bool
+  /// The lines columns of other rows are taken from: the name of the index, the reference, the order.
+  lines : Array[(String, String, String)]
 }
 
 ///|
@@ -111,7 +115,18 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       Some(l) => l.keys
       None => []
     },
+    checks: match program.limits_of(e.name) {
+      Some(l) => l.checks.mapi((i, c) => (i, c.cond))
+      None => []
+    },
     born: keys_plan_of(program, e.name).iter().any(k => k.replays),
+    lines: program.derived.filter_map(d => {
+      if d.source == e.name && line_in_sql(d) is Some((by, _)) {
+        Some((@names.line_index(d.entity, d.column), d.by, by))
+      } else {
+        None
+      }
+    }),
     timers: {
       let states = e.columns.filter(c => c.how is State(_)).map(c => c.name)
       program.timers
@@ -187,8 +202,8 @@ fn Table::column(self : Table, name : String) -> Column? {
 /// `jsonb` writes numbers anew; so are lists and records, which no statement looks into.
 fn sql_type(ty : @plan.TypePlan, dialect : @driver.Dialect) -> String {
   match (ty.bare(), dialect) {
-    (Int | Time | Span | Decimal(_, _), Postgres) => "bigint"
-    (Int | Time | Span | Decimal(_, _), Sqlite) => "INTEGER"
+    (Int | Time | Span | Date | Decimal(_, _), Postgres) => "bigint"
+    (Int | Time | Span | Date | Decimal(_, _), Sqlite) => "INTEGER"
     (Bool, Postgres) => "boolean"
     (Bool, Sqlite) => "INTEGER"
     (Vector(n), Postgres) => "vector(\{n})"
@@ -200,7 +215,7 @@ fn sql_type(ty : @plan.TypePlan, dialect : @driver.Dialect) -> String {
 /// The type a parameter is told to be of on PostgreSQL.
 fn cast_type(ty : @plan.TypePlan) -> String {
   match ty.bare() {
-    Int | Time | Span | Decimal(_, _) => "bigint"
+    Int | Time | Span | Date | Decimal(_, _) => "bigint"
     Bool => "boolean"
     Vector(n) => "vector(\{n})"
     _ => "text"
@@ -282,12 +297,25 @@ fn statements(
         })
       }
     }
+    for one in t.checks {
+      if t.said(one.1, dialect) is Some(said) {
+        limits.push(
+          "CONSTRAINT \{@names.row_check(t.name, one.0)} CHECK ((\{said}) IS TRUE)",
+        )
+      }
+    }
     out.push({
       table: t.called(),
       sql: made(@names.table(t.name), [..lines, ..limits], dialect, temporary),
     })
     for i, key in t.keys {
       after.push({ table: t.called(), sql: key_index(t, i, key, dialect), })
+    }
+    for line in t.lines {
+      after.push({
+        table: t.called(),
+        sql: "CREATE INDEX \{line.0} ON \{@names.table(t.name)} (\{@names.column(line.1)}, \{@names.column(line.2)}, \{@names.column("id")})",
+      })
     }
     for timer in t.timers {
       after.push({

@@ -264,9 +264,12 @@ async fn Tables::take_over(
 async fn Tables::current_in(
   self : Tables,
   tx : &@driver.TransactionConn,
+  locked~ : Bool = false,
 ) -> Unit raise @run.Stop {
   let current = try {
-    Turn::Fingerprint.take(tx, shared=true)
+    if !locked {
+      Turn::Fingerprint.take(tx, shared=true)
+    }
     // A statement of its own, so that it sees what was written before the lock was given.
     tx.query(
       "SELECT \"fingerprint\" FROM \{@names.kernel_table(Engine)} WHERE \"current\" = 1",

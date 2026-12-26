@@ -71,6 +71,7 @@ fn record(items : Array[(String, @plan.TypePlan)]) -> @plan.TypePlan {
     },
     items: items.map(i => item(i.0, i.1)),
     checks: [],
+    unfit: [],
   })
 }
 
@@ -1556,6 +1557,23 @@ async fn timers_go_off(driver : &@driver.DatabaseDriver) -> Unit {
     "done",
   )
   assert_eq((waiting(), fired()), ([], Some(200L)))
+  // Put off, and called back to the very moment it has gone off for.
+  for n, moved in [(200L, 300L), (300L, 200L)] {
+    assert_eq(
+      outcome(
+        landed(driver, tables, event("m\{n}"), [
+          changed(
+            "Seat",
+            "s1",
+            with_cells(glad, { "at": Int(moved.0), "one": Text("x") }),
+            { "at": Int(moved.1) },
+          ),
+        ]),
+      ),
+      "done",
+    )
+    assert_eq((waiting(), fired()), ([Some(Text("s1"))], None))
+  }
   assert_eq(
     outcome(
       landed(

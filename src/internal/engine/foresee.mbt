@@ -334,6 +334,15 @@ fn Work::foreseen(self : Work, start : Stand) -> Array[Array[Stand]] {
   let stands : Array[Array[Stand]] = self.root.nodes.map(_ => [])
   guard stands is [first, ..] else { return stands }
   first.push(start)
+  if self.root.root is Asked(name) &&
+    self.program().ask(name) is Some(ask) &&
+    self.run.memory.decided.get(name) is Some(rows) {
+    for one in rows {
+      if ask.decided(one.0) is Some(from) {
+        self.foretell_birth(stands, from, one.0, one.1)
+      }
+    }
+  }
   for n, node in self.root.nodes {
     // The parent stands before the child, so that all rows of this one are known by now.
     guard stands[n] is [_, ..] else { continue }

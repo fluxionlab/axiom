@@ -5,6 +5,10 @@ pub struct Columns[E] {
   priv columns : Array[@plan.ColumnPlan]
   priv sequences : Array[(String, Array[String])]
   priv on_remove : Map[String, @plan.OnRemove]
+  priv one_of : Array[(Array[String], Bool)]
+  /// Those that came with groups of columns.
+  priv checks : Array[@plan.CheckPlan]
+  priv gathered : Gathered
 }
 
 ///|
@@ -29,7 +33,15 @@ fn[E] Columns::gone(
 
 ///|
 fn[E] Columns::new(of : String) -> Columns[E] {
-  { of, columns: [], sequences: [], on_remove: Map([]), }
+  {
+    of,
+    columns: [],
+    sequences: [],
+    on_remove: Map([]),
+    one_of: [],
+    checks: [],
+    gathered: Gathered::new(),
+  }
 }
 
 ///|
@@ -248,12 +260,17 @@ pub fn[E, T : OfSomebody, K : Own] Columns::held_by_itself(
   self : Columns[E],
   what : Field[E, T, K],
 ) -> Field[E, T, K] {
-  self.owned(what, {
-    path: { from: self.of, hops: [], column: "id", ty: Id(self.of), },
-    to: self.of,
+  self.owned(what, itself(self.of))
+}
+
+///|
+fn itself(of : String) -> @plan.OwnerPlan {
+  {
+    path: { from: of, hops: [], column: "id", ty: Id(of), },
+    to: of,
     shared: false,
     once: false,
-  })
+  }
 }
 
 ///|
@@ -325,6 +342,8 @@ pub struct Entity[E] {
   f : E
   priv plan : @plan.EntityPlan
   priv limits : @plan.LimitsPlan
+  priv gathered : Gathered
+  priv mark : Mark
 }
 
 ///|
@@ -348,11 +367,13 @@ pub fn[E] entity(
       entity: name.raw,
       keys: keys(f).map(k => k.plan),
       gates: gates(f).map(g => g.plan),
-      checks: checks(f).map(c => c.plan),
-      one_of: [],
+      checks: [..c.checks, ..checks(f).map(c => c.plan)],
+      one_of: c.one_of.map(g => (g.0.copy(), g.1)),
       on_remove: c.on_remove.copy(),
       sequences: c.sequences.copy(),
     },
+    gathered: c.gathered,
+    mark: Mark::new(),
   }
 }
 
@@ -370,7 +391,10 @@ fn Part::of(plan : @plan.PartPlan, gathered : Gathered) -> Part {
 
 ///|
 pub fn[E] Entity::part(self : Entity[E]) -> Part {
-  Part::of(Entity(self.plan, self.limits), Gathered::new())
+  Part::of(Entity(self.plan, self.limits), {
+    ..self.gathered,
+    owns: [(self.plan.name, self.mark)],
+  })
 }
 
 ///|
@@ -378,6 +402,8 @@ pub fn[E] Entity::part(self : Entity[E]) -> Part {
 pub struct Module {
   priv plan : @plan.ModulePlan
   priv codes : @code.Codes
+  priv owns : Array[(String, Mark)]
+  priv signed : Array[(String, String, Mark)]
 }
 
 ///|
@@ -393,9 +419,31 @@ pub fn module_(
     wires: [],
     derived: [],
     audits: [],
+    asked: [],
     gathered: Gathered::new(),
   }
   wires(w)
+  for one in w.asked {
+    if !parts.iter().any(p => p.plan is Interaction(i) && i.name == one.0) {
+      w.gathered.unfit.push(
+        (
+          "C1",
+          one.0,
+          "rules are given to it here, and it is no part of this module",
+        ),
+      )
+    }
+  }
+  let parts = parts.map(p => {
+    guard p.plan is Interaction(i) else { return p }
+    let steps = i.steps.copy()
+    for one in w.asked {
+      if one.0 == i.name {
+        steps.append(one.1)
+      }
+    }
+    Part::of(Interaction({ ..i, steps, }), p.gathered)
+  })
   let all = [..parts.map(p => p.gathered), w.gathered]
   let codes : @code.Codes = Map([])
   for one in all {
@@ -414,6 +462,8 @@ pub fn module_(
       unfit: all.map(g => g.unfit).flatten(),
     },
     codes,
+    owns: all.map(g => g.owns).flatten(),
+    signed: all.map(g => g.signed).flatten(),
   }
 }
 

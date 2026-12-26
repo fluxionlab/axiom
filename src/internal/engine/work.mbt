@@ -11,6 +11,8 @@ priv struct Work {
   answer : @plan.Cells
   received : Int64
   store : Store
+  /// The rows that came with their lock: they stay as they are.
+  locked : Map[@plan.RowKey, @plan.Stored]
   /// The rows a decision has asked for, by the number of the read; and the anchors of its sets.
   read : Map[(Int32, Bool), Map[String, Unit]]
   settings : @plan.Cells
@@ -45,6 +47,15 @@ priv struct Work {
   /// What it decides by, and how many random codes and ids there were before it did.
   mut asked : Asked?
   mut decided_from : (Int32, Int32)
+  /// Done in layers: what this one call has done, to be put together with what the others have.
+  ops : Array[Op]?
+  /// The states this dispatch has brought a row into.
+  reached : Map[(@plan.RowKey, String, String), Unit]
+  /// It would bring the row where this dispatch has brought it already.
+  mut met : Bool
+  mut host : @plan.RowKey?
+  /// So many of `entered` have been asked what their state asks for.
+  mut gated : Int32
   /// What `whose` told each named row to hang on, by the item that names it.
   tied : Map[String, Array[@plan.RowKey]]
 }

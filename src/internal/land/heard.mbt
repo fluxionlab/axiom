@@ -2,18 +2,22 @@
 // from the rest, and put back into its place.
 
 ///|
-/// The value without its personal data, each of which goes into `out` with the place it stood in.
+/// The value without its personal data, each of which goes into `out` with the place it stood in, and
+/// without its secrets, which go into `secrets` where something is to be done with them yet.
 fn without_personal(
   ty : @plan.TypePlan,
   value : @plan.Value,
   at : String,
   out : Array[(String, @plan.Value)],
+  secrets? : Array[(String, @plan.Value)],
 ) -> @plan.Value raise @run.Stop {
   if value is (Null | Gone) {
     return value
   }
   if is_secret(ty) {
-    raise Broken("a secret is not kept")
+    guard secrets is Some(secrets) else { raise Broken("a secret is not kept") }
+    secrets.push((at, value))
+    return Gone
   }
   if ty.personal() {
     out.push((at, value))
@@ -23,7 +27,7 @@ fn without_personal(
     (List(t), Many(all)) => {
       let kept = []
       for i, v in all {
-        kept.push(without_personal(t, v, "\{at}.\{i}", out))
+        kept.push(without_personal(t, v, "\{at}.\{i}", out, secrets?))
       }
       Many(kept)
     }
@@ -33,7 +37,13 @@ fn without_personal(
         guard record.items.iter().find_first(i => i.name == name) is Some(item) else {
           raise Broken("something is given at \{at} that was not declared")
         }
-        kept[name] = without_personal(item.ty, v, "\{at}.\{name}", out)
+        kept[name] = without_personal(
+          item.ty,
+          v,
+          "\{at}.\{name}",
+          out,
+          secrets?,
+        )
       }
       One(kept)
     }
@@ -120,18 +130,29 @@ fn Tables::items(
 async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   let items = self.tables.items(r.cause)
   let personal = []
+  let secrets = []
   let cells : @plan.Cells = Map([])
   for name, v in r.cells {
     guard items.get(name) is Some(ty) else {
       raise Broken("something is received that was not declared")
     }
-    cells[name] = without_personal(ty, v, name, personal)
+    cells[name] = without_personal(ty, v, name, personal, secrets~)
   }
-  let owners = if personal.is_empty() { Map([]) } else { self.whose(r) }
+  let owners = if personal.is_empty() && secrets.is_empty() {
+    Map([])
+  } else {
+    self.whose(r)
+  }
   let personal = self.but_of_the_erased(owners, personal)
+  let secrets = self.but_of_the_erased(owners, secrets)
+  // Whosever they are, they are put down as nobody's: they go as soon as it is done.
+  let apart = async fn(id : String) raise @run.Stop {
+    self.put_personal(id, personal, owners)
+    self.put_personal(id, secrets, Map([]))
+  }
   guard r.their_key is Some(their_key) else {
     self.put_received(r, cells, shape_of(items), None)
-    self.put_personal(r.id, personal, owners)
+    apart(r.id)
     return New
   }
   let (cause, name) = cause_words(r.cause)
@@ -153,7 +174,7 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
           !was_given_up(one.shape, n)
         }),
         cells,
-        personal,
+        [..personal, ..secrets],
         own,
         items,
       ) {
@@ -163,7 +184,7 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
           "UPDATE \{@names.kernel_table(Received)} SET \"cells\" = \{self.word(1)}, \"shape\" = \{self.word(2)} WHERE \"id\" = \{self.word(3)}",
           [text_of(kept_cells(cells)), text_of(shape_of(items)), Text(one.id)],
         )
-        self.put_personal(one.id, personal, owners)
+        apart(one.id)
       }
       return Same(one.id, one.conclusion)
     }
@@ -177,13 +198,13 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
     // It says something else of the same outcome: one of them is wrong, and nobody can tell which.
     Some(last) if last.cause == cause => {
       self.put_received(r, cells, shape_of(items), Some(Differs))
-      self.put_personal(r.id, personal, owners)
+      apart(r.id)
       Other(last.id)
     }
     // There is none, or it takes back what was said last.
     _ => {
       self.put_received(r, cells, shape_of(items), None)
-      self.put_personal(r.id, personal, owners)
+      apart(r.id)
       New
     }
   }
@@ -585,13 +606,15 @@ async fn Writer::received(
 }
 
 ///|
-async fn Writer::event_by_once(
+/// The one event of which this column says that.
+async fn Writer::past_event(
   self : Writer,
-  once_key : String,
+  column : String,
+  says : String,
 ) -> PastEvent? raise @run.Stop {
   let rows = self.query(
-    "SELECT \"id\", \"cause\", \"name\", \"layers\", \"from\", \"received_at\", \"done_at\", \"payload\", \"received\", \"result_entity\", \"result_id\", \"result_state\", \"settings\", \"payload_digest\", \"born\" FROM \{@names.kernel_table(Event)} WHERE \"once_key\" = \{self.word(1)}",
-    [Text(once_key)],
+    "SELECT \"id\", \"cause\", \"name\", \"layers\", \"from\", \"received_at\", \"done_at\", \"payload\", \"received\", \"result_entity\", \"result_id\", \"result_state\", \"settings\", \"payload_digest\", \"born\", \"once_key\" FROM \{@names.kernel_table(Event)} WHERE \"\{column}\" = \{self.word(1)}",
+    [Text(says)],
   )
   guard rows is [row] else { return None }
   let id = text_in(row.get_at(0))
@@ -620,7 +643,7 @@ async fn Writer::event_by_once(
         None => None
       },
       settings: unkept_cells(json_in(row.get_at(12))),
-      once_key: Some(once_key),
+      once_key: maybe_in(row.get_at(15)),
       payload_digest: maybe_in(row.get_at(13)),
     },
     born,

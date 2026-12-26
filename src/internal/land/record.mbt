@@ -115,8 +115,8 @@ async fn Writer::record(
     ("payload_digest", maybe(event.payload_digest)),
   ])
   self.personal(landing)
-  for request in landing.requests {
-    self.request(request, event)
+  for some in landing.requests.chunks(200) {
+    self.request(some.to_owned(), event)
   }
   if landing.concludes is Some((id, conclusion)) {
     self.concluded(id, conclusion, event.done_at)
@@ -303,17 +303,20 @@ async fn Writer::personal(
 }
 
 ///|
-/// The row comes into the state anew, so what was sent for an earlier time is past.
+/// Each row comes into the state anew, so what was sent for an earlier time is past.
 async fn Writer::request(
   self : Writer,
-  request : Request,
+  requests : Array[Request],
   event : EventRow,
 ) -> Unit raise @run.Stop {
   // Nobody would find it here when he is erased. Whoever sends reads it from the row.
-  if self.tables.program.processes
-    .iter()
-    .find_first(p => p.name == request.process)
-    is Some(process) {
+  for request in requests {
+    guard self.tables.program.processes
+      .iter()
+      .find_first(p => p.name == request.process)
+      is Some(process) else {
+      continue
+    }
     for sent in process.sends {
       if request.content.contains(sent.name) &&
         (
@@ -328,21 +331,23 @@ async fn Writer::request(
       }
     }
   }
-  let _ = self.add(
+  let _ = self.add_all(
     Request,
-    [
-      ("process", Text(request.process)),
-      ("host_entity", Text(request.host.entity)),
-      ("host_id", Text(request.host.id)),
-      ("entry", Int(request.entry.to_int64())),
-      ("event", Text(event.id)),
-      ("content", text_of(kept_cells(request.content))),
-      ("shape", text_of(shape_of(self.tables.sent_items(request.process)))),
-      ("step", Text("to_send")),
-      ("tries", Int(0L)),
-      ("next_at", Int(event.done_at)),
-      ("fence", Int(0L)),
-    ],
+    requests.map(request => {
+      [
+        ("process", Text(request.process)),
+        ("host_entity", Text(request.host.entity)),
+        ("host_id", Text(request.host.id)),
+        ("entry", Int(request.entry.to_int64())),
+        ("event", Text(event.id)),
+        ("content", text_of(kept_cells(request.content))),
+        ("shape", text_of(shape_of(self.tables.sent_items(request.process)))),
+        ("step", Text("to_send")),
+        ("tries", Int(0L)),
+        ("next_at", Int(event.done_at)),
+        ("fence", Int(0L)),
+      ]
+    }),
     or_else=" ON CONFLICT (\"process\", \"host_entity\", \"host_id\") DO UPDATE SET \"entry\" = excluded.\"entry\", \"event\" = excluded.\"event\", \"content\" = excluded.\"content\", \"shape\" = excluded.\"shape\", \"step\" = excluded.\"step\", \"tries\" = 0, \"first_at\" = NULL, \"next_at\" = excluded.\"next_at\", \"holder\" = NULL, \"until\" = NULL, \"fence\" = \{@names.kernel_table(Request)}.\"fence\" + 1, \"fault\" = NULL",
   )
 }
@@ -743,9 +748,21 @@ fn @plan.Program::has_people(self : @plan.Program, entity : String) -> Bool {
 
 ///|
 /// `of_nobody_yet`.
-async fn Writer::of_nobody_yet(self : Writer) -> Array[String] raise @run.Stop {
-  self.ids(
-    "SELECT DISTINCT \"of_id\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"who\" = '' ORDER BY \"of_id\"",
+async fn Writer::of_nobody_yet(
+  self : Writer,
+) -> Map[String, Array[String]] raise @run.Stop {
+  let out : Map[String, Array[String]] = Map([])
+  let rows = self.query(
+    "SELECT DISTINCT \"of_id\", \"item\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"who\" = '' ORDER BY \"of_id\", \"item\"",
     [],
   )
+  for row in rows {
+    let id = text_in(row.get_at(0))
+    let item = text_in(row.get_at(1))
+    match out.get(id) {
+      Some(all) => all.push(item)
+      None => out[id] = [item]
+    }
+  }
+  out
 }

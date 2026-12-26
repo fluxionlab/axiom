@@ -25,6 +25,8 @@ pub(all) struct RecordPlan {
   items : Array[ItemPlan]
   /// What has to hold among them.
   checks : Array[CheckPlan]
+  /// As `ModulePlan::unfit`: a record is had by its type alone, and no module holds it.
+  unfit : Array[(String, String, String)]
 }
 
 ///|

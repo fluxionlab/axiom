@@ -115,8 +115,9 @@ async test "two at once pay out of one order, and it is not paid out twice" {
       // The order is asked for the request that is sent as well.
       without=[..payments.rows_for(Total), ..payments.rows_for(SentUp)],
     )
-    assert_eq((a, b), ("done", "done"))
-    assert_eq(paid(bench), (Some(Int(120L)), 2))
+    // Both go by what there was, and the database refuses the one that comes too late.
+    assert_eq((a, b), ("more_than_there_is", "done"))
+    assert_eq(paid(bench), (Some(Int(60L)), 1))
   })
 }
 

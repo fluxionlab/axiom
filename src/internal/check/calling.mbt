@@ -329,19 +329,6 @@ let calling : Array[Rule] = [
       }
     }),
   },
-  {
-    id: "C41.claim_unsaid",
-    code: "C41",
-    run: claims(ty => {
-      if ty.unsaid() {
-        Some(
-          "free text, and nobody says whether it is personal: if it is, write personal(..), the owner is whoever is signed in; if not, write not_personal(.., why=..)",
-        )
-      } else {
-        None
-      }
-    }),
-  },
   // ---- reasons
   {
     id: "C37.empty_reason.never_stops",

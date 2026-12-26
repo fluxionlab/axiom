@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub async fn take(@run.Env, Held, Wanted) -> Unit raise @run.Stop
+pub async fn take(@run.Env, Held, Wanted, columns? : (String) -> String, got? : (String, @driver.SqlRow) -> Unit raise @run.Stop) -> Unit raise @run.Stop
 
 // Errors
 

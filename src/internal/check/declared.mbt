@@ -503,31 +503,6 @@ let declared : Array[Rule] = [
       }
     }),
   },
-  {
-    // All of them in one sentence: who adds the marks later wants the whole list.
-    id: "C41.columns_unsaid",
-    code: "C41",
-    run: w => {
-      let unsaid = []
-      for e in w.entities {
-        for c in e.columns {
-          if c.ty.unsaid() && !(c.how is Derived) {
-            unsaid.push("\{e.name}.\{c.name}")
-          }
-        }
-      }
-      if unsaid is [] {
-        []
-      } else {
-        [
-          (
-            unsaid.join(", "),
-            "free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
-          ),
-        ]
-      }
-    },
-  },
   // ---- reasons
   {
     id: "C37.empty_reason.points_to_column",

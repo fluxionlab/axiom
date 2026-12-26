@@ -56,6 +56,7 @@ fn Work::line_up(self : Work, given : Array[Happened]) -> Array[Happened] {
 ///|
 /// Everything caused since `from`: each one with all that it causes in turn, then the next.
 async fn Work::follow(self : Work, from : Int32) -> Unit {
+  guard self.ops is None else { return }
   let ledger = self.ledger
   ledger.turn = None
   let given = self.queue[from:].to_owned()
@@ -501,6 +502,9 @@ async fn Work::choose(
   eyes : Eyes,
   doing : Doing,
 ) -> Unit {
+  if eyes.host is Some(Row(key)) {
+    self.host = Some(key)
+  }
   let ledger = self.ledger
   let all = ledger.sees_all
   defer {
@@ -669,6 +673,13 @@ async fn Work::act(
         })
         ledger.looked(places, true, "\{doing.rule}, before it moves it on")
         guard yes else {
+          if self.ops is Some(_) &&
+            self.reached.contains((key, column, to)) &&
+            self.ask(() => self.store.get(key)) is Some(row) &&
+            row.cells.get(column) == Some(Text(to)) {
+            self.met = true
+            return
+          }
           guard or_refuse is Some(or_refuse) else {
             raise @run.Stop::Broken(
               "\{doing.rule}: \{column} is in none of the states it is moved from, and what is done then is not said",

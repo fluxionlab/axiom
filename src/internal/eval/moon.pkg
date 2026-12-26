@@ -1,6 +1,7 @@
 // What an expression comes to, for rows that have been read already. It reads nothing itself.
 // Free of FFI: native, js and wasm-gc.
 import {
+  "fluxionlab/axiom/internal/calendar",
   "fluxionlab/axiom/internal/plan",
 }
 

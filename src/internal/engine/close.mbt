@@ -18,7 +18,8 @@ async fn Work::gates_hold(self : Work, one : Entered) -> Unit {
       "what \{one.row.entity}.\{one.column} asks of \{one.state}",
     )
     guard yes else {
-      if self.own_doing(
+      if !self.run.engine.layered &&
+        self.own_doing(
           places.filter(at => !(at is Cell(row, _) && row == one.row)),
         )
         is Some((at, by)) {
@@ -56,7 +57,7 @@ fn Work::own_doing(self : Work, places : Array[Place]) -> (Place, String)? {
 ///|
 /// All that has to hold when a dispatch is over, before anything of it is written.
 async fn Work::close(self : Work) -> Unit {
-  for one in self.entered.copy() {
+  for one in self.entered[self.gated:].to_owned() {
     // Of a row that has gone it was asked before it went.
     if self.ask(() => self.store.get(one.row) is Some(_)) {
       self.gates_hold(one)

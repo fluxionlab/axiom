@@ -127,6 +127,9 @@ pub(all) struct Leftover {
   row : @plan.RowKey?
   since : Int64
   why : String
+  /// The items of it that are personal data of whom nobody can tell: it was not done, so no row has
+  /// them. Whoever is erased, they stay here until it is done or closed.
+  of_nobody : Array[String]
 }
 
 ///|

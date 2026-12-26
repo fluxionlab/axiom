@@ -428,6 +428,9 @@ async fn run_pg_raw_native(
   sql : String,
   params : Array[SqlValue],
 ) -> PgResHandle raise DriverError {
+  if get_env("AXIOM_SQL_LOG") is Some(_) {
+    println("SQL \{sql.replace_all(old="\n", new=" ")}")
+  }
   if slot.broken || c_pg_is_ok(slot.handle) == 0 {
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")

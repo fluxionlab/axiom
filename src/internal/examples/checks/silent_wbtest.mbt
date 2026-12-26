@@ -196,7 +196,44 @@ fn[V] put_out(b : @m.Host[Bulb, V]) -> @m.Cases[Bulb, V] {
 }
 
 ///|
+priv struct Told {
+  digests : @m.Digests[Told]?
+  phone : @m.Field[Told, @m.Personal[String], @m.Told]
+}
+
+///|
+/// Known again by a telephone number, and whether there is a key to make a digest of it with.
+fn told_of(key : Bool) -> @m.Interaction[Told, Unit, @m.System] {
+  @m.interaction(
+    "Told",
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      digests: if key {
+        Some(i.digests(@m.digest_key("k")))
+      } else {
+        None
+      },
+      phone: i.arg("phone", @m.personal(@m.text(least=1, most=20))),
+    },
+    once=@m.reported(i => [i.phone.col()]),
+    does=(_, _) => [],
+  )
+}
+
+///|
 let silent : Array[Example] = [
+  no(
+    "known_without_a_key",
+    "a report that is known by a telephone number, and no key to make the digest with",
+    [@m.module_("m", [told_of(false).part()])],
+    [
+      "C41 Told: is known again by what is in it, and phone is personal or secret: that takes a key of the application, and none is declared. Declare one with digests(..), here or in another interaction",
+    ],
+  ),
+  yes("known_by_a_key", "the same with a key", [
+    @m.module_("m", [told_of(true).part()]),
+  ]),
   no(
     "appends_undecided",
     "rows of a decision that is not there",

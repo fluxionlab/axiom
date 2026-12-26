@@ -868,7 +868,9 @@ async fn names_of_nobody(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
-  let left = async fn() { within(driver, tx => of_nobody_yet(tx, tables)) }
+  let left = async fn() {
+    within(driver, tx => of_nobody_yet(tx, tables)).keys().collect()
+  }
   assert_eq(left(), ["r1", "r2", "r4"])
   assert_true(all_text(driver, tables).contains("Annabel"))
   for one in ends {

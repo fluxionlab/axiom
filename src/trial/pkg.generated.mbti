@@ -3,7 +3,9 @@ package "fluxionlab/axiom/trial"
 
 import {
   "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/model",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -22,6 +24,13 @@ pub struct LooseEnds {
 }
 pub fn LooseEnds::none(Self) -> Bool
 
+pub struct Sent {
+  process : String
+  row : String
+  key : String
+  content : @json.Json
+}
+
 pub struct Trial {
   // private fields
 }
@@ -30,10 +39,16 @@ pub fn Trial::app(Self) -> @app.App
 pub async fn Trial::close(Self) -> Unit
 pub fn Trial::door(Self) -> @model.Door
 pub async fn[E, P] Trial::goes_silent(Self, @model.Process[E, P], @model.Id[E]) -> Unit
+pub fn Trial::layer_notes(Self) -> Array[String]
 pub async fn Trial::loose_ends(Self) -> LooseEnds
-pub async fn Trial::open(Array[@model.Module], store~ : @app.Store, starts_at~ : @model.Time, settings? : Array[@model.SetTo]) -> Self raise @app.Rejected
+pub async fn Trial::open(Array[@model.Module], store~ : @app.Store, starts_at~ : @model.Time, settings? : Array[@model.SetTo], numbered? : Bool) -> Self raise @app.Rejected
 pub async fn Trial::pass(Self, @model.Span) -> Unit
+pub async fn[E] Trial::row(Self, @model.Entity[E], @model.Id[E]) -> @model.Row[E]?
+pub async fn[E] Trial::rows(Self, @model.Entity[E]) -> Array[@model.Row[E]]
+pub async fn Trial::said(Self, String) -> String
 pub async fn[E] Trial::seed(Self, @model.Entity[E], Array[Holds[E]]) -> @model.Id[E]
+pub async fn Trial::sent(Self) -> Array[Sent]
+pub fn Trial::under(Self) -> @engine.Engine
 
 // Type aliases
 

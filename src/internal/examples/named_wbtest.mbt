@@ -2272,10 +2272,12 @@ let named : Array[Example] = [
     id: "h12",
     about: "a record with a secret as a column",
     modules: [@m.module_("m", [h12_b9.part()])],
-    refused: [
-      "C41 B9.a: free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
+    refused: [],
+    listed: [
+      "B9.a secret record(tel secret text(0..200))   [has no owner: nobody can see it]",
+      "B9.who id -> User   [points at User and is not stamped: see who fills it in]",
+      "== nobody has said whether it is personal", "B9.a: free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
     ],
-    listed: [],
   },
   {
     id: "h14",

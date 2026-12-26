@@ -85,7 +85,10 @@ let kernel_plans : Array[KernelPlan] = [
       may("payload_digest", Words),
     ],
     primary: ["id"],
-    indexes: [("once_key", true, ["once_key"], "\"once_key\" IS NOT NULL")],
+    indexes: [
+      ("once_key", true, ["once_key"], "\"once_key\" IS NOT NULL"),
+      ("received", false, ["received"], "\"received\" IS NOT NULL"),
+    ],
   },
   {
     // What is to be sent, one row at most for a process and a row. `land` adds it; the rest is

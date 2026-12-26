@@ -250,7 +250,32 @@ pub struct Wiring {
   priv wires : Array[@plan.WirePlan]
   priv derived : Array[@plan.DerivedPlan]
   priv audits : Array[String]
+  /// The rules of an interaction, by its name.
+  priv asked : Array[(String, Array[@plan.StepPlan])]
   priv gathered : Gathered
+}
+
+///|
+/// These rules are done whenever somebody asks for this and it goes through. The interaction says who may
+/// and what he gives; what comes of it is told by the entities.
+pub fn[I, S, U] Wiring::when_asked(
+  self : Wiring,
+  interaction : Interaction[I, S, U],
+  rules : (I, Me[I, U]) -> Array[Step[I]],
+) -> Unit {
+  let name = interaction.name
+  let mut before = interaction.plan.steps.length()
+  for one in self.asked {
+    if one.0 == name {
+      before += one.1.length()
+    }
+  }
+  self.asked.push(
+    (
+      name,
+      self.gathered.steps(name, rules(interaction.f, { unit: (), }), before~),
+    ),
+  )
 }
 
 ///|
@@ -287,8 +312,8 @@ pub fn[E, T, K] Wiring::compute(
   formula : Formula[E, T, K],
 ) -> Unit {
   self.gathered.add("\{column.of}.\{column.name}", {
+    ..Bag::empty(),
     used: formula.used,
-    unfit: [],
   })
   self.derived.push({
     entity: column.of,

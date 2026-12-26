@@ -1338,7 +1338,8 @@ fn grid_said_by_both(op : @plan.Op) -> Bool {
     | DateOf
     | WeekdayOf
     | MinuteOfDay
-    | MomentOf => false
+    | MomentOf
+    | DaysAfter => false
     Add
     | Sub
     | Times

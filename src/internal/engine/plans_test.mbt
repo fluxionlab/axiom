@@ -69,6 +69,7 @@ fn step(
     arms: [{ if_: Always, then: Apply(effects), }],
     after_above: false,
     counts_all: None,
+    line: None,
   }
 }
 

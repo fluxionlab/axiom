@@ -49,6 +49,29 @@ let silent : Array[Rule] = [
     },
   },
   {
+    // It would be taken in, kept, and never be done.
+    id: "C41.known_without_a_key",
+    code: "C41",
+    run: w => {
+      if digest_keys(w.program) is [_, ..] {
+        return []
+      }
+      let out = []
+      for i in w.interactions {
+        if i.once is Some(_) &&
+          i.items.iter().find_first(x => x.ty.hides()) is Some(item) {
+          out.push(
+            (
+              i.name,
+              "is known again by what is in it, and \{item.name} is personal or secret: that takes a key of the application, and none is declared. Declare one with digests(..), here or in another interaction",
+            ),
+          )
+        }
+      }
+      out
+    },
+  },
+  {
     id: "C8.computed_twice",
     code: "C8",
     run: w => {

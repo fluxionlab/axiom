@@ -326,7 +326,7 @@ async fn received_and_never_done(driver : &@driver.DatabaseDriver) -> Unit {
     cells: { "code": Text("no"), "message": Text("Ann is not known") },
   }
   assert_eq(keeps(failure), New)
-  assert_eq(within(driver, tx => of_nobody_yet(tx, tables)), [])
+  assert_eq(within(driver, tx => of_nobody_yet(tx, tables)), Map([]))
   assert_eq(
     outcome(
       landed(driver, tables, event("e2"), [], erased=[

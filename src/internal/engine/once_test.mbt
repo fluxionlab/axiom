@@ -36,6 +36,7 @@ fn memos(once : Array[String]) -> @plan.Program {
               item("n", Opt(Int)),
             ],
             checks: [],
+            unfit: [],
           }),
         ),
       ),
@@ -239,6 +240,11 @@ async test "the same key with something else is refused, wherever the difference
     assert_eq(comes_as(engine, writing("e", "b")), "new")
     assert_eq(
       comes_as(engine, writing("e", "b", more=[("becomes", Null)])),
+      "again",
+    )
+    // This is how the declaration tells that it stays as it is.
+    assert_eq(
+      comes_as(engine, writing("e", "b", more=[("becomes", One(cells([])))])),
       "again",
     )
     assert_eq(

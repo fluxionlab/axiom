@@ -32,6 +32,7 @@ let minded : @plan.Program = {
       order=[("at", false)],
       columns=["n"],
       as_read=[],
+      may_grow=None,
     ),
     One(entity="Tag", key=Some(0), columns=["n"], as_read=[]),
     Peek(entity="Box", columns~, why="the test"),
@@ -259,18 +260,20 @@ async test "a statement that fails under a decision counts, whatever the decisio
             defer {
               inside = false
             }
-            let row = port.one(0, "b2") catch {
+            // A row that is held is in hand from when it was locked: only a set still has to be asked
+            // for while the decision runs.
+            let found = port.all(1, "b2", except=None) catch {
               e =>
                 match handle {
                   "let through" => raise e
                   "its own" => fail("of the application")
                   "declined" =>
                     raise @code.Declined::Declined(refusal("declined"))
-                  _ => None
+                  _ => []
                 }
             }
-            match row {
-              Some(row) if row.cells["note"] is Int(n) => a_thing(n)
+            match found {
+              [row] if row.cells["n"] is Int(n) => a_thing(n)
               _ => a_thing(-1L)
             }
           }

@@ -7,6 +7,7 @@ fn star_step(host : HostPlan, arms : Array[ArmPlan]) -> StepPlan {
     arms,
     after_above: false,
     counts_all: None,
+    line: None,
   }
 }
 

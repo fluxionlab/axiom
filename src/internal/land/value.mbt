@@ -78,9 +78,9 @@ fn to_sql(
       let _ = @text.parse_json(s) catch { _ => raise Unfit }
       Text(whole_text(s))
     }
-    (Text(_, _) | OneOf(_) | Id(_) | Points(_, _), Text(s)) =>
+    (Text(_, _) | OneOf(_) | Id(_) | Points(_, _) | Zone, Text(s)) =>
       Text(whole_text(s))
-    (Int | Time | Span | Decimal(_, _), Int(n)) => Int(n)
+    (Int | Time | Span | Date | Decimal(_, _), Int(n)) => Int(n)
     (Bool, Bool(b)) => Bool(b)
     (Vector(_) | List(_) | Record(_) | Blob, _) =>
       Text(@text.json_text(to_json(ty, value)))
@@ -104,8 +104,9 @@ fn from_sql(
   value : @driver.SqlValue,
 ) -> @plan.Value raise Unfit {
   match (ty.bare(), value) {
-    (Text(_, _) | Json | OneOf(_) | Id(_) | Points(_, _), Text(s)) => Text(s)
-    (Int | Time | Span | Decimal(_, _), Int(n)) => Int(n)
+    (Text(_, _) | Json | OneOf(_) | Id(_) | Points(_, _) | Zone, Text(s)) =>
+      Text(s)
+    (Int | Time | Span | Date | Decimal(_, _), Int(n)) => Int(n)
     (Bool, v) if v.as_bool() is Some(b) => Bool(b)
     (Vector(_) | List(_) | Record(_) | Blob, Text(s)) =>
       from_json(ty, @text.parse_json(s) catch { _ => raise Unfit })
@@ -122,9 +123,9 @@ fn to_json(ty : @plan.TypePlan, value : @plan.Value) -> Json raise Unfit {
       let _ = @text.parse_json(s) catch { _ => raise Unfit }
       Json::string(whole_text(s))
     }
-    (Text(_, _) | OneOf(_) | Id(_) | Points(_, _), Text(s)) =>
+    (Text(_, _) | OneOf(_) | Id(_) | Points(_, _) | Zone, Text(s)) =>
       Json::string(whole_text(s))
-    (Int | Time | Span | Decimal(_, _), Int(n)) => @text.json_of_int(n)
+    (Int | Time | Span | Date | Decimal(_, _), Int(n)) => @text.json_of_int(n)
     (Bool, Bool(b)) => Json::boolean(b)
     (Vector(n), Floats(all)) =>
       if all.length() == n && all.iter().all(x => !x.is_nan() && !x.is_inf()) {
@@ -162,8 +163,10 @@ fn to_json(ty : @plan.TypePlan, value : @plan.Value) -> Json raise Unfit {
 fn from_json(ty : @plan.TypePlan, json : Json) -> @plan.Value raise Unfit {
   match (ty.bare(), json) {
     (_, Null) => if ty.nullable() { Null } else { raise Unfit }
-    (Text(_, _) | Json | OneOf(_) | Id(_) | Points(_, _), String(s)) => Text(s)
-    (Int | Time | Span | Decimal(_, _), Number(n, repr~)) => Int(whole(n, repr))
+    (Text(_, _) | Json | OneOf(_) | Id(_) | Points(_, _) | Zone, String(s)) =>
+      Text(s)
+    (Int | Time | Span | Date | Decimal(_, _), Number(n, repr~)) =>
+      Int(whole(n, repr))
     (Bool, True) => Bool(true)
     (Bool, False) => Bool(false)
     (Vector(size), Array(all)) if all.length() == size => {

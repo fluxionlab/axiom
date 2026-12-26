@@ -230,10 +230,14 @@ async fn Work::insert(
   self.store.now[key] = Some({ key, cells, version: 1, event: self.event, })
   self.origins.get_or_init(key, () => []).push(before)
   self.keys_written(entity, key, None, Some(cells))
-  if ledger.turn is Some(turn) {
-    self.in_the_line(turn, key, None, true)
+  if self.ops is Some(ops) {
+    ops.push(In(key, cells.copy(), self.made[key], doing))
+  } else {
+    if ledger.turn is Some(turn) {
+      self.in_the_line(turn, key, None, true)
+    }
+    self.come_in(key, None, doing)
   }
-  self.come_in(key, None, doing)
   self.spread(key, None, Some(cells), before)
   let cells = self.cells_now(key)
   self.queue.push({ node, kind: Birth, row: Some(key), cells, causes, path, })
@@ -409,7 +413,7 @@ async fn Work::update(
   for column, how in hows {
     let at = Place::Cell(key, column)
     let same = row.cells.get(column) == patch.get(column)
-    if ledger.turn is Some(turn) {
+    if ledger.turn is Some(turn) && self.ops is None {
       self.crosses(turn, key, column, !same)
     }
     ledger.put(at, how, grows=!same && how is (Adds | Worked(_, true)))
@@ -463,8 +467,21 @@ async fn Work::update(
     )
   }
   self.keys_written(entity, key, Some(row.cells), Some(cells))
+  if self.ops is Some(ops) {
+    let adds : Map[String, Int64] = Map([])
+    for column, how in hows {
+      if how is Adds &&
+        cells.get(column) is Some(Int(n)) &&
+        row.cells.get(column) is Some(Int(m)) {
+        adds[column] = n - m
+      }
+    }
+    ops.push(Up(key, changed.copy(), adds, doing))
+  }
   self.write(key, row, cells, by)
-  self.come_in(key, Some(row.cells), doing)
+  if self.ops is None {
+    self.come_in(key, Some(row.cells), doing)
+  }
 }
 
 ///|
@@ -543,7 +560,9 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   }
   // Those that went may have changed what is computed from them.
   let last = self.ask(() => self.store.get(key)).unwrap_or(row)
-  if ledger.turn is Some(turn) {
+  if self.ops is Some(ops) {
+    ops.push(Out(key, doing))
+  } else if ledger.turn is Some(turn) {
     self.in_the_line(turn, key, None, true)
   }
   self.store.now[key] = None

@@ -226,9 +226,9 @@ fn is_of(ty : @plan.TypePlan, value : @plan.Value) -> Bool {
     (Opt(_), Null) => true
     (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), v) =>
       is_of(ty, v)
-    (Int | Time | Span | Decimal(_, _), Int(_)) | (Bool, Bool(_)) => true
+    (Int | Time | Span | Date | Decimal(_, _), Int(_)) | (Bool, Bool(_)) => true
     (OneOf(all), Text(s)) => all.contains(s)
-    (Text(_, _) | Blob | Id(_) | Points(_, _), Text(s)) =>
+    (Text(_, _) | Blob | Id(_) | Points(_, _) | Zone, Text(s)) =>
       !(@text.has_half_pair(s) || s.contains("\u{0}"))
     // One that is nested too deep to be read again counts as none.
     (Json, Text(s)) =>
@@ -524,7 +524,7 @@ fn Desk::report_key(
     all.push(spelled(cells.get(column).unwrap_or(Null)))
   }
   let text = all.join("")
-  if items.iter().any(i => columns.contains(i.name) && hides(i.ty)) {
+  if items.iter().any(i => columns.contains(i.name) && i.ty.hides()) {
     guard self.program.digest_keys is [name, ..] else {
       raise Broken(
         "\{interaction} is known by something personal, and there is no digest key",
@@ -533,17 +533,6 @@ fn Desk::report_key(
     (self.digest)(name, text)
   } else {
     @digest.sha256_hex(text)
-  }
-}
-
-///|
-/// Whether there is anything personal or secret in a value of this type, however deep.
-fn hides(ty : @plan.TypePlan) -> Bool {
-  match ty {
-    Secret(_) | Personal(_, _) => true
-    NotPersonal(ty, _) | Opt(ty) | Edit(ty) | List(ty) => hides(ty)
-    Record(record) => record.items.iter().any(i => hides(i.ty))
-    _ => false
   }
 }
 

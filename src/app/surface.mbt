@@ -173,6 +173,10 @@ pub struct Leftover {
   row : (String, String)?
   since : @model.Time
   why : String
+  /// The items of it that are personal data of whom nobody can tell. Nothing was done with it, so no row
+  /// says whose they are, and erasing somebody does not reach them: look whether it is about him.
+  /// `close_leftover` takes them away.
+  personal : Array[String]
 }
 
 ///|

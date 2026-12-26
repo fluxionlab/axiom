@@ -253,7 +253,16 @@ impl @code.Port for Asking with fn one_by(self, number, cells) {
 impl @code.Port for Asking with fn all(self, number, anchor, except~) {
   self.reads(() => {
     guard self.read(number)
-      is All(entity~, within~, where_~, order~, columns~, as_read~, ..) else {
+      is All(
+        entity~,
+        within~,
+        where_~,
+        order~,
+        columns~,
+        as_read~,
+        may_grow~,
+        ..
+      ) else {
       raise @run.Stop::Broken(
         "\{self.ask.name}: read \{number} is not of a set",
       )
@@ -292,6 +301,7 @@ impl @code.Port for Asking with fn all(self, number, anchor, except~) {
       except,
       where_: where_.unwrap_or(Lit(Bool(true))),
       ids: ids.copy(),
+      why: may_grow,
     })
     let out = []
     for id in ids {
@@ -394,6 +404,53 @@ impl @code.Port for Asking with fn random_code(self, length~, among~) {
 }
 
 ///|
+/// Holds what these rows will bring about, all of it at once: row by row it would take a statement for
+/// each, and begin again for each where the decision has asked what time it is.
+async fn Work::hold_for_decided(
+  self : Work,
+  ask : @plan.AskPlan,
+  rows : Array[(Int32, String, String?, @plan.Cells)],
+) -> Unit {
+  guard rows is [_, ..] && !self.once_more() else { return }
+  self.run.memory.decided[ask.name] = rows.map(x => (x.1, x.3))
+  let wanted = {
+    self.quiet += 1
+    self.ledger.mute += 1
+    defer {
+      self.quiet -= 1
+      self.ledger.mute -= 1
+    }
+    self.guess({ event: self.start, was: Some(self.start), })
+  }
+  self.hold(wanted)
+}
+
+///|
+/// Reads the rows these point at all together, however many there are. What is locked later on is
+/// looked at once more then, as all that was read before.
+async fn Work::read_pointed_at(
+  self : Work,
+  rows : Array[(Int32, String, String?, @plan.Cells)],
+) -> Unit {
+  for one in rows {
+    for column in self.entity(one.1).columns {
+      guard column.ty.points_to() is Some(to) &&
+        one.3.get(column.name) is Some(Text(id)) &&
+        // One of these themselves is not there yet.
+        !rows.iter().any(x => x.2 == Some(id)) &&
+        !self.store.now.contains({ entity: to, id, }) &&
+        !self.store.base.contains({ entity: to, id, }) else {
+        continue
+      }
+      self.store.lacks.rows[{ entity: to, id, }] = ()
+    }
+  }
+  if !self.store.lacks.is_empty() {
+    self.store.fetch(self.tx())
+  }
+}
+
+///|
 /// Runs the decision under the locks and puts there what it hands over, those that are pointed at
 /// first. The rules begin when all of it is there, in the order it was handed over.
 async fn Work::decide(
@@ -471,6 +528,8 @@ async fn Work::decide(
       )
     }
   }
+  self.read_pointed_at(left)
+  self.hold_for_decided(ask, left)
   let from = self.queue.length()
   let caused : Array[(Int32, Happened)] = []
   while left is [_, ..] {
@@ -559,6 +618,9 @@ async fn Work::decision(
             raise @run.Stop::Refused(plan, at=ask.name, about=None)
           }
           Anew(_) => raise error
+          // What the framework says of how it is used never repeats a value.
+          @code.Misused(why) =>
+            raise @run.Stop::Broken("the decision of \{ask.name}: \{why}")
           error =>
             raise @run.Stop::from(error, at="the decision of \{ask.name}")
         }

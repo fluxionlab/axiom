@@ -21,6 +21,8 @@ pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
       Wait(w) => out.push((w.name, "a wait"))
       Unfinished(_) =>
         out.push((name, "where goes what could not be done (unfinished_..)"))
+      Contact(c) =>
+        out.push((c.entity, "somebody without an account (contact)"))
     }
   }
   if wires is [_, ..] {
@@ -175,6 +177,8 @@ fn Ast::unbuilt(self : Ast, at : String, out : Array[(String, String)]) -> Unit 
       Newborn(_) => "whether a row was made in this dispatch (newborn)"
       Answer(_, _) => "a column of an answer (answer)"
       HowMany(_) => "how many rows there are"
+      Apply(DateOf | WeekdayOf | MinuteOfDay | MomentOf | DaysAfter, _) =>
+        "the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days)"
       Cell(_, _)
       | IdOf(_)
       | Mine(_)

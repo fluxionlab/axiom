@@ -102,10 +102,10 @@ fn fault(ty : @plan.TypePlan, value : @plan.Value) -> Fault {
     (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), _) =>
       fault(ty, value)
     // Nothing is said, or what it is to become.
-    (Edit(_), Null) => Fits
     (Edit(ty), One(cells)) =>
       match cells.get("to") {
         Some(value) if cells.length() == 1 => fault(ty, value)
+        None if cells.is_empty() => Fits
         _ => Other
       }
     (Text(least, most), Text(text)) => {
@@ -118,10 +118,10 @@ fn fault(ty : @plan.TypePlan, value : @plan.Value) -> Fault {
         Fits
       }
     }
-    (Int | Time | Span, Int(_))
+    (Int | Time | Span | Date, Int(_))
     | (Bool, Bool(_))
     | (Json, _)
-    | (Id(_) | Points(_, _), Text(_)) => Fits
+    | (Id(_) | Points(_, _) | Zone, Text(_)) => Fits
     // What it is kept under, how long it is and what it is.
     (Blob, Many([Text(_), Int(_), Text(_)])) => Fits
     (Decimal(digits, _), Int(n)) => {
@@ -230,7 +230,7 @@ fn same_of(
     let text = @names.spelled(Many([Text(ask.name), ..values]))
     let hidden = ask.items
       .iter()
-      .any(i => names.contains(i.name) && hides(i.ty))
+      .any(i => names.contains(i.name) && i.ty.hides())
     if hidden {
       guard env.program.digest_keys is [name, ..] else {
         raise @run.Stop::Broken(
@@ -246,17 +246,6 @@ fn same_of(
     key: digest(key, names),
     digest: digest([One(told)], told.keys().collect()),
   })
-}
-
-///|
-/// Whether there is anything personal or secret in a value of this type, however deep.
-fn hides(ty : @plan.TypePlan) -> Bool {
-  match ty {
-    Secret(_) | Personal(_, _) => true
-    NotPersonal(ty, _) | Opt(ty) | Edit(ty) | List(ty) => hides(ty)
-    Record(record) => record.items.iter().any(i => hides(i.ty))
-    _ => false
-  }
 }
 
 ///|
@@ -318,24 +307,27 @@ async fn Work::blobs_hold(
 
 ///|
 /// An item that need not be given and is not is the same as one that is given as nothing, wherever
-/// it stands. Of one that says what a column is to become, not to speak of it is a thing of its own.
+/// it stands. Of one that says what a column is to become, not to speak of it is a thing of its own,
+/// and it is told in one way only: with nothing it is to become. Two ways would be two requests.
 fn filled(items : Array[@plan.ItemPlan], cells : @plan.Cells) -> @plan.Cells {
   let out = cells.copy()
   for item in items {
     match out.get(item.name) {
       Some(value) => out[item.name] = filled_value(item.ty, value)
-      None => if may_miss(item.ty) { out[item.name] = Null }
+      None => if not_said(item.ty) is Some(value) { out[item.name] = value }
     }
   }
   out
 }
 
 ///|
-fn may_miss(ty : @plan.TypePlan) -> Bool {
+/// What stands for an item that is not given; `None` if it has to be.
+fn not_said(ty : @plan.TypePlan) -> @plan.Value? {
   match ty {
-    Opt(_) | Edit(_) => true
-    Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) => may_miss(ty)
-    _ => false
+    Opt(_) => Some(Null)
+    Edit(_) => Some(One(Map([])))
+    Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) => not_said(ty)
+    _ => None
   }
 }
 
@@ -344,6 +336,7 @@ fn filled_value(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
     (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
       filled_value(ty, value)
+    (Edit(_), Null) => One(Map([]))
     (Edit(ty), One({ "to": to, .. } as cells)) if cells.length() == 1 =>
       One({ "to": filled_value(ty, to) })
     (List(ty), Many(values)) => Many(values.map(v => filled_value(ty, v)))

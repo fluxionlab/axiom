@@ -28,7 +28,7 @@ fn whose_of(
 
 ///|
 fn record(who : @plan.WhoPlan, items : Array[@plan.ItemPlan]) -> @plan.TypePlan {
-  Record({ who, items, checks: [], })
+  Record({ who, items, checks: [], unfit: [], })
 }
 
 ///|

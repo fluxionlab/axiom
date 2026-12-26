@@ -67,7 +67,8 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
         | Setting(_)
         | Unfinished(_)
         | Query(_)
-        | Wait(_) => ()
+        | Wait(_)
+        | Contact(_) => ()
       }
     }
   }

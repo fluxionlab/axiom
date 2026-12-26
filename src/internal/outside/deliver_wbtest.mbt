@@ -767,6 +767,7 @@ test "what is sent keeps every digit" {
           who: who(Anyone, "anyone"),
           items: [item("price", Decimal(9, 1)), item("note", Opt(Text(0, 9)))],
           checks: [],
+          unfit: [],
         }),
       ),
       Many([One({ "price": Int(15L) })]),

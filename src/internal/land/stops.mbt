@@ -6,7 +6,13 @@ fn stop_for(tables : Tables, error : @driver.DriverError) -> @run.Stop {
       tables.key_that_broke(constraint.unwrap_or(message))
     ForeignKeyViolation(message~) => tables.reference_that_broke(message)
     CheckViolation(constraint~, ..) =>
-      Broken("the database refused a row by \{tables.known_name(constraint)}")
+      match tables.check_that_broke(constraint) {
+        Some((entity, check)) => Refused(check.or_refuse, at=entity, about=None)
+        None =>
+          Broken(
+            "the database refused a row by \{tables.known_name(constraint)}",
+          )
+      }
     NotNullViolation(column~, ..) =>
       Broken(
         "the database has no value for a column that must have one: \{tables.known_name(column)}",

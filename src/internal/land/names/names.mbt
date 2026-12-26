@@ -116,9 +116,21 @@ pub fn due_index(entity : String, timer : String) -> String {
 }
 
 ///|
+/// The index of the line this column is taken from.
+pub fn line_index(entity : String, column : String) -> String {
+  quoted("\{entity}.\{column}.line")
+}
+
+///|
 /// The constraint that nothing stands beside the mark of an erased value.
 pub fn erased_check(entity : String, column : String) -> String {
   quoted("\{entity}.\{column}.erased")
+}
+
+///|
+/// What always holds of a row of this entity.
+pub fn row_check(entity : String, check : Int32) -> String {
+  quoted("\{entity}.check.\{check}")
 }
 
 ///|

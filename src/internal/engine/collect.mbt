@@ -322,10 +322,28 @@ async fn Work::settle(self : Work, start : Stand) -> Unit {
       self.settled = true
       return
     }
-    @hold.take(env, self.run.held, wanted)
+    self.take(wanted)
     self.store.forget()
+    for row, stored in self.locked {
+      self.store.base[row] = Some(stored)
+    }
   }
   raise @run.Stop::Again("there was always more to hold")
+}
+
+///|
+async fn Work::take(self : Work, wanted : @hold.Wanted) -> Unit {
+  let tables = self.store.tables
+  @hold.take(
+    self.run.engine.env,
+    self.run.held,
+    wanted,
+    columns=entity => tables.columns(entity, "t"),
+    got=(entity, row) => {
+      let stored = tables.read(entity, row)
+      self.locked[stored.key] = stored
+    },
+  )
 }
 
 ///|
@@ -363,7 +381,7 @@ async fn Work::hold(self : Work, wanted : @hold.Wanted) -> Unit {
     return
   }
   let before = self.run.held.taken().length()
-  @hold.take(self.run.engine.env, self.run.held, wanted)
+  self.take(wanted)
   guard self.tx().dialect() is Postgres else { return }
   self.make_sure(self.run.held.taken()[before:].to_owned())
   self.take_now()
@@ -377,11 +395,19 @@ async fn Work::make_sure(self : Work, taken : Array[@hold.Taken]) -> Unit {
     match one {
       Row(row, _, _) => {
         if self.store.base.contains(row) {
-          fresh.lacks.rows[row] = ()
+          match self.locked.get(row) {
+            Some(stored) => fresh.base[row] = Some(stored)
+            None => fresh.lacks.rows[row] = ()
+          }
         }
         for set, _ in self.store.sets {
           if set.of == row.id {
             fresh.lacks.sets[set] = ()
+          }
+        }
+        for at, first in self.store.firsts {
+          if at.1 == row.id {
+            fresh.lacks.firsts[at] = first.0
           }
         }
       }
@@ -391,8 +417,9 @@ async fn Work::make_sure(self : Work, taken : Array[@hold.Taken]) -> Unit {
         }
     }
   }
-  guard !fresh.lacks.is_empty() else { return }
-  fresh.fetch(self.tx())
+  if !fresh.lacks.is_empty() {
+    fresh.fetch(self.tx())
+  }
   let mut same = true
   for row, now in fresh.base {
     if self.store.base.get(row) is Some(then) && then != now {
@@ -401,6 +428,9 @@ async fn Work::make_sure(self : Work, taken : Array[@hold.Taken]) -> Unit {
   }
   for set, ids in fresh.sets {
     same = same && self.store.sets.get(set) == Some(ids)
+  }
+  for at, first in fresh.firsts {
+    same = same && self.store.firsts.get(at) == Some(first)
   }
   for name, ids in fresh.keyed {
     same = same && self.store.keyed.get(name) == Some(ids)

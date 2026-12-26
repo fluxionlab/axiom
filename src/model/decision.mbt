@@ -70,13 +70,18 @@ pub struct Row[E] {
 ///|
 #alias("_[_]")
 pub fn[E, T, K : Own] Row::at(self : Row[E], f : Field[E, T, K]) -> T raise {
-  guard self.columns.contains(f.name) &&
-    self.stored.cells.get(f.name) is Some(v) else {
+  (f.ty.dec)(self.stored_in(f.name))
+}
+
+///|
+fn[E] Row::stored_in(self : Row[E], column : String) -> @plan.Value raise {
+  guard self.columns.contains(column) &&
+    self.stored.cells.get(column) is Some(v) else {
     raise @code.Misused(
-      "\{self.entity}.\{f.name} is not among the columns that were declared to be read",
+      "\{self.entity}.\{column} is not among the columns that were declared to be read",
     )
   }
-  (f.ty.dec)(v)
+  v
 }
 
 ///|
@@ -145,6 +150,17 @@ pub async fn[I, U, E] Ctx::many(
   self.port
   .many(what.place, ids.map(id => id.raw))
   .map(found => found.map(stored => what.row(stored)))
+}
+
+///|
+/// Only a package of the framework can ask: a whole row as it is stored, for a test to look at.
+pub fn[E] Entity::row(
+  self : Entity[E],
+  stored : @plan.Stored,
+  _cap : @kernel.Cap,
+) -> Row[E] {
+  let plan = self.plan
+  { entity: plan.name, stored, columns: stored.cells.keys().collect(), }
 }
 
 ///|

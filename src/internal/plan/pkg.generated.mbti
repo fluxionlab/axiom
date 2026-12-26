@@ -277,7 +277,7 @@ pub(all) enum GuardPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum GuardedPlan {
   One(entity~ : String, key~ : Int32?, columns~ : Array[String], as_read~ : Array[(String, String)])
-  All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)])
+  All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)], may_grow~ : String?)
   Peek(entity~ : String, columns~ : Array[String], why~ : String)
 }
 
@@ -405,6 +405,12 @@ pub(all) struct LimitsPlan {
   one_of : Array[(Array[String], Bool)]
   on_remove : Map[String, OnRemove]
   sequences : Array[(String, Array[String])]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinePlan {
+  place : Int32
+  by : Array[(Ast, Bool)]
 }
 
 #derive(@debug.Debug)
@@ -543,6 +549,7 @@ pub(all) enum Op {
   WeekdayOf
   MinuteOfDay
   MomentOf
+  DaysAfter
 }
 
 #derive(Eq, @debug.Debug)
@@ -584,6 +591,7 @@ pub(all) enum PartPlan {
   Unfinished(UnfinishedPlan)
   Query(QueryPlan)
   Wait(WaitPlan)
+  Contact(ContactPlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -735,6 +743,7 @@ pub(all) struct RecordPlan {
   who : WhoPlan
   items : Array[ItemPlan]
   checks : Array[CheckPlan]
+  unfit : Array[(String, String, String)]
 }
 
 #derive(Eq, @debug.Debug)
@@ -895,6 +904,7 @@ pub(all) struct StepPlan {
   arms : Array[ArmPlan]
   after_above : Bool
   counts_all : String?
+  line : LinePlan?
 }
 pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
 pub fn StepPlan::expressions(Self, (Ast) -> Unit) -> Unit
@@ -974,6 +984,7 @@ pub(all) enum TypePlan {
 }
 pub fn TypePlan::any_personal(Self) -> Bool
 pub fn TypePlan::bare(Self) -> Self
+pub fn TypePlan::hides(Self) -> Bool
 pub fn TypePlan::holds_personal(Self) -> Bool
 pub fn TypePlan::innermost(Self) -> Self
 pub fn TypePlan::nullable(Self) -> Bool

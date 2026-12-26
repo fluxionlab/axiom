@@ -23,11 +23,15 @@ pub fn key_index(String, Int32) -> String
 
 pub fn key_lock(String, Int32, @plan.KeyPlan, Map[String, @plan.Value]) -> String?
 
+pub fn line_index(String, String) -> String
+
 pub fn own(Own) -> String
 
 pub fn primary_key(String) -> String
 
 pub fn reference(String, String) -> String
+
+pub fn row_check(String, Int32) -> String
 
 pub fn spelled(@plan.Value) -> String
 

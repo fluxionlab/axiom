@@ -14,6 +14,17 @@ pub struct Engine {
   /// How often something went wrong after a commit and could not even be put among the troubles.
   priv unheard : Ref[Int32]
   priv tally : Tally
+  /// Trial: what a thing has caused is done as one layer.
+  priv layered : Bool
+  /// Trial: each dispatch is done once more with every layer the other way round.
+  priv twice : Bool
+  priv notes : Ref[Array[String]]
+}
+
+///|
+/// Trial: what the layers have met with.
+pub fn Engine::layer_notes(self : Engine) -> Array[String] {
+  self.notes.val
 }
 
 ///|
@@ -48,6 +59,9 @@ pub async fn Engine::open(
     connection_within,
     unheard: Ref(0),
     tally: Tally::new(),
+    layered: @driver.get_env("AXIOM_LAYERS") is Some(_),
+    twice: env.in_test && !(@driver.get_env("AXIOM_LAYERS") is Some("once")),
+    notes: Ref([]),
   }
 }
 

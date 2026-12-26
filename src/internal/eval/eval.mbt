@@ -180,6 +180,14 @@ fn numbers(
 }
 
 ///|
+/// What the calendar has no answer to ends the dispatch, as a number that is too large does.
+fn[T] day(answer : () -> T raise @calendar.NoAnswer) -> T raise Short {
+  answer() catch {
+    NoAnswer(why) => raise Wrong(why)
+  }
+}
+
+///|
 fn apply(
   op : @plan.Op,
   parts : Array[@plan.Ast],
@@ -322,9 +330,32 @@ fn apply(
         v => Text(view.digest(key, text(v)))
       }
     (OrHidden, _) => raise Wrong(of_a_query)
-    // An application that asks it cannot be opened: see `Program::undone`.
-    (DateOf | WeekdayOf | MinuteOfDay | MomentOf, _) =>
-      raise Wrong("the days of a time zone are not worked out yet")
+    // What is absent has no day, and what is erased none either.
+    (DateOf | WeekdayOf | MinuteOfDay | MomentOf | DaysAfter, [a, ..]) if value(
+        a, view,
+      )
+      is (Null | Gone as none) => none
+    (DateOf, [a, zone]) => {
+      let (at, zone) = (number(value(a, view)), text(value(zone, view)))
+      Int(day(() => @calendar.date(at, zone)))
+    }
+    (WeekdayOf, [a, zone]) => {
+      let (at, zone) = (number(value(a, view)), text(value(zone, view)))
+      Text(@calendar.weekdays[day(() => @calendar.weekday_at(at, zone))])
+    }
+    (MinuteOfDay, [a, zone]) => {
+      let (at, zone) = (number(value(a, view)), text(value(zone, view)))
+      Int(day(() => @calendar.minute_of_day(at, zone)))
+    }
+    (MomentOf, [a, minute, zone]) => {
+      let (of, minute) = (number(value(a, view)), number(value(minute, view)))
+      let zone = text(value(zone, view))
+      Int(day(() => @calendar.moment(of, minute, zone)))
+    }
+    (DaysAfter, [a, n]) => {
+      let (of, n) = (number(value(a, view)), number(value(n, view)))
+      Int(day(() => @calendar.plus_days(of, n)))
+    }
     (
       Not
       | Equal
@@ -348,7 +379,12 @@ fn apply(
       | OrKeep
       | Inside
       | If
-      | Digest(_),
+      | Digest(_)
+      | DateOf
+      | WeekdayOf
+      | MinuteOfDay
+      | MomentOf
+      | DaysAfter,
       _,
     ) => raise Wrong("an operation with the wrong number of parts")
   }

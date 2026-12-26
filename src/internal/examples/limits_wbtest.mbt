@@ -475,7 +475,7 @@ let limits : Array[Example] = [
       "C41 X.p: is said to be personal and also not personal: keep one of personal and not_personal",
     ],
   ),
-  refused(
+  opened(
     "unsaid",
     "everything that may hold free text, in one sentence",
     with_(c => {
@@ -487,7 +487,8 @@ let limits : Array[Example] = [
       ignore(c.col("blob", @m.blob))
     }),
     [
-      "C41 X.text, X.maybe, X.secret, X.list, X.json, X.blob: free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
+      "X.secret secret text(0..9)   [has no owner: nobody can see it]", "== nobody has said whether it is personal",
+      "X.text, X.maybe, X.secret, X.list, X.json, X.blob: free text, and nobody says whether it is personal: if it is, write personal(..) and held_by; if not, write not_personal(.., why=..)",
     ],
   ),
   opened(

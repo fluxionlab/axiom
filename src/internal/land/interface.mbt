@@ -46,10 +46,16 @@ pub async fn Tables::still_current(
   self : Tables,
   env : @run.Env,
   tx : &@driver.TransactionConn,
+  locked~ : Bool = false,
 ) -> Unit raise @run.Stop {
   ignore(env)
-  self.current_in(tx)
+  self.current_in(tx, locked~)
 }
+
+///|
+/// The lock that `still_current` takes on PostgreSQL, for whoever takes it in a statement that he needs
+/// anyway, before the one that asks: he says `locked=true`.
+pub let current_lock : String = "pg_advisory_xact_lock_shared(1635279214, (SELECT oid FROM pg_namespace WHERE nspname = current_schema())::int)"
 
 ///|
 /// What stands between `SELECT` and `FROM` for a whole row, each column with `alias.` before it.
@@ -363,10 +369,15 @@ pub(all) struct Landed {
 /// dispatch that is to have it is refused by that key. From the commit on it is free.
 ///
 /// Each row it has put there it tells to `Held::born`.
+///
+/// `standing`: the version and the last event of rows that were read under their lock; of the others it
+/// asks. `last`: the transaction commits next, and the commit looks at the references.
 pub async fn land(
   env : @run.Env,
   tables : Tables,
   landing : Landing,
+  standing~ : Map[@plan.RowKey, (Int64, String)] = Map([]),
+  last~ : Bool = false,
 ) -> Landed raise @run.Stop {
   let held = landing.held
   let done = tables.land_in(
@@ -374,6 +385,9 @@ pub async fn land(
     landing,
     { row: k => held.row(k), key: name => held.key(name), },
     env.probe is Some(probe) && probe.unchecked,
+    known=standing,
+    last~,
+    there=k => held.row(k) is Some(_),
   )
   for w in landing.writes {
     if w is Born(row, ..) {
@@ -385,12 +399,12 @@ pub async fn land(
 
 ///|
 /// What was received, has personal data in it, and nobody has found out whose: it was refused, does
-/// not agree with another, or is not done yet. Whoever says that somebody is erased says
-/// these, too, for one of them may be about him. It is empty once each is done or closed.
+/// not agree with another, or is not done yet. By its id the items. Whoever says that somebody is erased
+/// says these, too, for one of them may be about him. It is empty once each is done or closed.
 pub async fn of_nobody_yet(
   tx : &@driver.TransactionConn,
   tables : Tables,
-) -> Array[String] raise @run.Stop {
+) -> Map[String, Array[String]] raise @run.Stop {
   { tables, tx, }.of_nobody_yet()
 }
 
@@ -444,7 +458,18 @@ pub async fn event_by_once(
   tables : Tables,
   once_key : String,
 ) -> PastEvent? raise @run.Stop {
-  { tables, tx, }.event_by_once(once_key)
+  { tables, tx, }.past_event("once_key", once_key)
+}
+
+///|
+/// The event by which something received was done. By then nothing personal in it may be left that
+/// would tell it by its content.
+pub async fn event_of_received(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  id : String,
+) -> PastEvent? raise @run.Stop {
+  { tables, tx, }.past_event("received", id)
 }
 
 ///|

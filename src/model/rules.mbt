@@ -1,7 +1,8 @@
 ///|
 /// Something an arm of a rule does. `H` is the row the rule is about and `V` the one that caused it.
 pub struct Effect[H, V] {
-  priv plan : @plan.EffectPlan
+  /// Several where a whole group is written.
+  priv plans : Array[@plan.EffectPlan]
   priv bag : Bag
 }
 
@@ -13,7 +14,7 @@ pub fn[H, V, T, K : Settable] Host::set(
   to : Expr[H, V, T],
 ) -> Effect[H, V] {
   {
-    plan: Set({ column: f.name, value: to.ast, even_if: [], }),
+    plans: [Set({ column: f.name, value: to.ast, even_if: [], })],
     bag: Bag::empty(),
   }
 }
@@ -26,7 +27,7 @@ pub fn[H, V, T, K : Settable] Host::set_if_given(
   to : Expr[H, V, Edit[T]],
 ) -> Effect[H, V] {
   {
-    plan: SetIfGiven({ column: f.name, value: to.ast, even_if: [], }),
+    plans: [SetIfGiven({ column: f.name, value: to.ast, even_if: [], })],
     bag: Bag::empty(),
   }
 }
@@ -42,12 +43,14 @@ pub fn[H, V, S : State] Host::moves(
   or_refuse? : Refusal,
 ) -> Effect[H, V] {
   {
-    plan: Moves(
-      column=f.name,
-      from=from.map(s => Choice::text(s)),
-      to=Choice::text(to),
-      or_refuse=or_refuse.map(r => r.plan),
-    ),
+    plans: [
+      Moves(
+        column=f.name,
+        from=from.map(s => Choice::text(s)),
+        to=Choice::text(to),
+        or_refuse=or_refuse.map(r => r.plan),
+      ),
+    ],
     bag: Bag::empty(),
   }
 }
@@ -55,7 +58,7 @@ pub fn[H, V, S : State] Host::moves(
 ///|
 /// Removes it. Where a row still refers to it, the answer is `still_referenced`.
 pub fn[H, V] Host::remove(_self : Host[H, V]) -> Effect[H, V] {
-  { plan: Remove, bag: Bag::empty(), }
+  { plans: [Remove], bag: Bag::empty(), }
 }
 
 ///|
@@ -64,7 +67,7 @@ pub fn[H, V] Host::rewrite(
   _self : Host[H, V],
   version : Rewrites[V, H],
 ) -> Effect[H, V] {
-  { plan: Rewrite(version.columns), bag: Bag::empty(), }
+  { plans: [Rewrite(version.columns)], bag: Bag::empty(), }
 }
 
 ///|
@@ -75,7 +78,7 @@ pub fn[H, V, E] born(
 ) -> Effect[H, V] {
   let (plans, bag) = plans_of(entity.plan.name, cells({ unit: (), }))
   {
-    plan: Born(entity=entity.plan.name, plans),
+    plans: [Born(entity=entity.plan.name, plans)],
     bag: { ..bag, used: [entity.plan], },
   }
 }
@@ -93,7 +96,10 @@ pub fn[H, V] apply(
   more~ : Array[Effect[H, V]] = [],
 ) -> Then[H, V] {
   let all = [first, ..more]
-  { plan: Apply(all.map(e => e.plan)), bag: Bag::all(all.map(e => e.bag)), }
+  {
+    plan: Apply(all.map(e => e.plans).flatten()),
+    bag: Bag::all(all.map(e => e.bag)),
+  }
 }
 
 ///|
@@ -318,7 +324,7 @@ fn[H, V, E] @plan.LimitsPlan::found(
       ),
     )
   }
-  (place, { used: [], unfit, })
+  (place, { ..Bag::empty(), unfit, })
 }
 
 ///|
@@ -375,6 +381,37 @@ pub fn[V] Step::counts_all(self : Step[V], why~ : String) -> Step[V] {
 }
 
 ///|
+/// One thing by which it is told which goes first.
+pub struct InTurn[V] {
+  priv ast : @plan.Ast
+  priv up : Bool
+}
+
+///|
+pub fn[H, V, T : Ordered] Expr::first_least(self : Expr[H, V, T]) -> InTurn[V] {
+  { ast: self.ast, up: true, }
+}
+
+///|
+pub fn[H, V, T : Ordered] Expr::first_greatest(
+  self : Expr[H, V, T],
+) -> InTurn[V] {
+  { ast: self.ast, up: false, }
+}
+
+///|
+/// Which goes first where several meet in one row in the same layer: by `place`, and among those of
+/// the same place by what has caused each.
+pub fn[H, V] Step::in_turn(
+  self : Step[V],
+  place~ : Int32 = 0,
+  by~ : (Event[H, V]) -> Array[InTurn[V]] = _ => [],
+) -> Step[V] {
+  let by = by({ unit: (), }).map(t => (t.ast, t.up))
+  { ..self, plan: { ..self.plan, line: Some({ place, by, }), }, }
+}
+
+///|
 /// About one row: it is found and locked, and the first arm that holds is done.
 pub fn[H, V] at(
   entity : Entity[H],
@@ -401,9 +438,10 @@ fn[H, V] step(
       arms: cases.arms,
       after_above: false,
       counts_all: None,
+      line: None,
     },
     judges: cases.judges,
-    bag: Bag::all([{ used: [entity.plan], unfit: [], }, bag, cases.bag]),
+    bag: Bag::all([{ ..Bag::empty(), used: [entity.plan], }, bag, cases.bag]),
   }
 }
 
@@ -510,17 +548,21 @@ priv struct Gathered {
   codes : @code.Codes
   used : Array[(String, @plan.EntityPlan)]
   unfit : Array[(String, String, String)]
+  /// The entities that are declared here, and whose pens wrote.
+  owns : Array[(String, Mark)]
+  signed : Array[(String, String, Mark)]
 }
 
 ///|
 fn Gathered::new() -> Gathered {
-  { codes: Map([]), used: [], unfit: [], }
+  { codes: Map([]), used: [], unfit: [], owns: [], signed: [], }
 }
 
 ///|
 fn Gathered::add(self : Gathered, at : String, bag : Bag) -> Unit {
   self.used.append(bag.used.map(e => (at, e)))
   self.unfit.append(bag.unfit.map(u => (u.0, at, u.1)))
+  self.signed.append(bag.signed.map(x => (at, x.0, x.1)))
 }
 
 ///|

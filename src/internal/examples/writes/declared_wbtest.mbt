@@ -440,6 +440,7 @@ async test "what a condition asks and nothing answers yet is refused too" {
   let few = @m.callers("few", of=user, live=_ => {
     [(@m.lit(1L).less(most_games.now()), too_late)]
   })
+  let second = @m.day_number(1L)
   let old : (@m.Host[Slot, @m.Named]) -> @m.Expr[Slot, @m.Named, Bool] = s => {
     s[slot.f.capacity].less(@m.lit(5))
   }
@@ -448,6 +449,9 @@ async test "what a condition asks and nothing answers yet is refused too" {
     ..asks(me, s => s.received().less(s.now(even_late="so be it"))),
     ..asks(me, s => s[slot.f.capacity].less(most_games.now())),
     ..asks(few, old),
+    ..asks(me, s => {
+      s.now().date(@m.lit(@m.zone("Asia/Tokyo"))).less(@m.lit(second))
+    }),
   ]
   inspect(
     said.join("\n"),
@@ -457,6 +461,7 @@ async test "what a condition asks and nothing answers yet is refused too" {
       #|open Look.slot_id: this version of the framework cannot do this yet: the moment it is done, however late (even_late=)
       #|open Look.slot_id: this version of the framework cannot do this yet: a setting
       #|open few: this version of the framework cannot do this yet: a setting
+      #|open Look.slot_id: this version of the framework cannot do this yet: the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days)
     ),
   )
   // Nothing new in it: only the last word is left, that nothing can be dispatched yet.

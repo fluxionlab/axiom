@@ -132,6 +132,8 @@ priv struct BasisSet {
   except : (String, String)?
   where_ : @plan.Ast
   ids : Array[String]
+  /// Why one more of them later on is right.
+  why : String?
 }
 
 ///|
@@ -174,6 +176,8 @@ priv struct Ledger {
   any_way : Map[String, Unit]
   /// It is all done once more, and these sets from the other end.
   other_way : Bool
+  /// It is that of one call in a layer.
+  layered : Bool
 }
 
 ///|
@@ -209,6 +213,7 @@ fn Ledger::new(
     missed: Map([]),
     any_way: Map([]),
     other_way,
+    layered: false,
   }
 }
 
@@ -266,7 +271,12 @@ fn Ledger::saw(self : Ledger, at : Place, value? : @plan.Value) -> Unit {
     return
   }
   // What it has written itself is its own, whoever else there is.
-  if self.turn is Some(turn) && !turn.wrote.contains(at) {
+  // In a layer that it has added to it itself does not keep others from adding too.
+  if self.turn is Some(turn) &&
+    (
+      !turn.wrote.contains(at) ||
+      (self.layered && turn.wrote.get(at) is Some(Adds))
+    ) {
     turn.seen[at] = ()
   }
 }

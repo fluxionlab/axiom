@@ -116,7 +116,8 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
         | Setting(_)
         | Unfinished(_)
         | Query(_)
-        | Wait(_) => ()
+        | Wait(_)
+        | Contact(_) => ()
       }
     }
   }

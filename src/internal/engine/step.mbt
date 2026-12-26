@@ -50,7 +50,30 @@ async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
 }
 
 ///|
+/// The version and the last event of the rows that are written, as they were read under their locks.
+fn Work::standing(
+  self : Work,
+  writes : Array[@land.Write],
+) -> Map[@plan.RowKey, (Int64, String)] {
+  let out : Map[@plan.RowKey, (Int64, String)] = Map([])
+  for write in writes {
+    if write is (Changed(key, ..) | Removed(key, ..)) &&
+      self.store.base.get(key) is Some(Some(row)) {
+      out[key] = (row.version.to_int64(), row.event)
+    }
+  }
+  out
+}
+
+///|
 async fn go(run : Run, cause : @run.Cause) -> @run.Outcome {
+  // Whoever has a row is asked for at once with it.
+  if run.alone &&
+    !(cause is (Asked(by~, ..) | Reported(by~, ..)) && by.layers is [_, ..]) {
+    let engine = run.engine
+    let tx = run.held.tx()
+    engine.tables.still_current(engine.env, tx, locked=tx.dialect() is Postgres)
+  }
   match cause {
     Asked(interaction~, by~, cells~, seen~) =>
       asked(run, interaction, by, cells, seen, None, None)
@@ -88,6 +111,7 @@ fn Work::new(
     answer,
     received,
     store: Store::new(run.engine.tables, run.engine.env.program),
+    locked: Map([]),
     read: Map([]),
     settings: Map([]),
     now: None,
@@ -110,6 +134,11 @@ fn Work::new(
     asked: None,
     decided_from: (0, 0),
     tied: Map([]),
+    ops: None,
+    reached: Map([]),
+    met: false,
+    host: None,
+    gated: 0,
   }
 }
 
@@ -186,6 +215,30 @@ async fn asked(
     }
     error => raise error
   }
+  let told_again = (past : @land.PastEvent) => @run.Outcome::{
+    event: Some(past.row.id),
+    result: past.row.result,
+    given: Map([]),
+    born: past.born,
+    replayed: true,
+    nowhere: false,
+  }
+  // Told once more after it has been done, it is known by what it was received as. What is personal in
+  // it need not be there any more, neither to be looked at nor to be known by.
+  if received is Some(id) && has_ended(run, id) {
+    return match @land.event_of_received(tx, tables, id) {
+      Some(past) => told_again(past)
+      None =>
+        {
+          event: None,
+          result: None,
+          given: Map([]),
+          born: [],
+          replayed: true,
+          nowhere: false,
+        }
+    }
+  }
   work.payload_holds(interaction, ask.items, ask.checks, cells)
   if same is Some(same) {
     if dry is None {
@@ -208,16 +261,10 @@ async fn asked(
         Refused(_, ..) => raise already_done(interaction)
         error => raise error
       }
-      return {
-        event: Some(past.row.id),
-        result: past.row.result,
-        given: Map([]),
-        born: past.born,
-        replayed: true,
-        nowhere: false,
-      }
+      return told_again(past)
     }
   }
+  // Somebody else may have ended it while this one waited for the key.
   if received is Some(id) && dry is None && has_ended(run, id) {
     return {
       event: None,
@@ -341,9 +388,13 @@ async fn Work::rules_from_start(
   self.decided_rows_count()
   self.ledger.totals.clear()
   self.ledger.lines.clear()
-  self.follow(0)
-  if self.dry is None && !self.once_more() {
-    self.order_matters()
+  if self.run.engine.layered {
+    self.layers()
+  } else {
+    self.follow(0)
+    if self.dry is None && !self.once_more() {
+      self.order_matters()
+    }
   }
   for one in self.versions {
     guard one.written else {
@@ -478,34 +529,41 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let now = self.now.unwrap_or(self.received)
   tell(env, BeforeLanding)
   ignore(
-    @land.land(env, run.engine.tables, {
-      held: run.held,
-      event: {
-        id: self.event,
-        cause: self.root.root,
-        layers: match self.by {
-          Some(by) => by.layers.map(l => @land.Owner::{ kind: l.of, id: l.id, })
-          None => []
+    @land.land(
+      env,
+      run.engine.tables,
+      {
+        held: run.held,
+        event: {
+          id: self.event,
+          cause: self.root.root,
+          layers: match self.by {
+            Some(by) =>
+              by.layers.map(l => @land.Owner::{ kind: l.of, id: l.id, })
+            None => []
+          },
+          from: None,
+          received_at: self.received,
+          done_at: now,
+          payload: ending.payload,
+          received: ending.received,
+          result,
+          settings: self.settings,
+          once_key: ending.same.map(s => s.key),
+          payload_digest: ending.same.map(s => s.digest),
         },
-        from: None,
-        received_at: self.received,
-        done_at: now,
-        payload: ending.payload,
-        received: ending.received,
-        result,
-        settings: self.settings,
-        once_key: ending.same.map(s => s.key),
-        payload_digest: ending.same.map(s => s.digest),
+        writes,
+        births: self.births(),
+        personal: ending.personal,
+        requests,
+        concludes: ending.received.map(id => (id, @land.Conclusion::Done)),
+        erased,
+        troubles: ending.troubles,
+        fired,
       },
-      writes,
-      births: self.births(),
-      personal: ending.personal,
-      requests,
-      concludes: ending.received.map(id => (id, @land.Conclusion::Done)),
-      erased,
-      troubles: ending.troubles,
-      fired,
-    }),
+      standing=self.standing(writes),
+      last=run.alone,
+    ),
   )
   tell(env, AfterLanding)
   for write in writes {

@@ -156,6 +156,7 @@ test "it says where, and never what was given" {
     },
     items: [item("count", Int), item("note", Opt(Secret(Text(0, 3))))],
     checks: [],
+    unfit: [],
   })
   let items = [item("lines", List(line))]
   assert_eq(
@@ -202,4 +203,22 @@ test "half a pair of surrogates is not taken" {
     }
     assert_eq(rule, "characters")
   }
+}
+
+///|
+test "a day and a time zone are taken as they are written" {
+  assert_eq(of(Date, "\"1970-01-02\""), Ok(Int(1L)))
+  assert_eq(of(Date, "\"2028-02-29\""), Ok(Int(21243L)))
+  for
+    text in [
+      "\"2026-02-29\"", "\"2026-3-8\"", "\"2026/03/08\"", "\"2026-03-08T00:00\"",
+      "\"+026-03-08\"", "\"\"", "20520", "true",
+    ] {
+    assert_eq(of(Date, text), Err(("date", None)))
+  }
+  assert_eq(of(Zone, "\"Asia/Tokyo\""), Ok(Text("Asia/Tokyo")))
+  for text in ["\"asia/tokyo\"", "\"Nowhere/At_All\"", "\"\"", "9"] {
+    assert_eq(of(Zone, text), Err(("zone", None)))
+  }
+  assert_eq(of(Opt(Zone), "null"), Ok(Null))
 }

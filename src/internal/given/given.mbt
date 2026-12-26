@@ -200,10 +200,28 @@ fn one(
         None => unfit(at, "blob")
       }
     (Blob, _) => unfit(at, "blob")
-    // Nobody can declare one yet, so nobody has said how it is written.
+    (Date, String(s)) if day(s) is Some(day) => Int(day)
     (Date, _) => unfit(at, "date")
+    (Zone, String(s)) if @calendar.is_zone(s) => Text(s)
     (Zone, _) => unfit(at, "zone")
   }
+}
+
+///|
+/// The day a text as 2026-03-08 is; None where it is written otherwise, or there is no such day.
+fn day(s : String) -> Int64? {
+  guard s.length() == 10 && s[4] == '-' && s[7] == '-' else { return None }
+  let numbers = [0, 0, 0]
+  let mut n = 0
+  for i in 0..<10 {
+    if i == 4 || i == 7 {
+      n += 1
+      continue
+    }
+    guard s[i] is ('0'..<='9') else { return None }
+    numbers[n] = numbers[n] * 10 + (s[i].to_int() - '0')
+  }
+  @calendar.day_of_civil(numbers[0], numbers[1], numbers[2])
 }
 
 ///|

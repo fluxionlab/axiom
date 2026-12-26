@@ -439,6 +439,7 @@ pub async fn[U] App::unfinished(
       row: one.row.map(r => (r.entity, r.id)),
       since: @model.at_ms(one.since),
       why: one.why,
+      personal: one.of_nobody,
     })
   })
 }

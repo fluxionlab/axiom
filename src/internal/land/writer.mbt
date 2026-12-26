@@ -72,17 +72,34 @@ async fn Writer::add(
   cells : Array[(String, @driver.SqlValue)],
   or_else~ : String = "",
 ) -> Int64 raise @run.Stop {
-  let names = cells.map(c => "\"\{c.0}\"").join(", ")
-  let listed = cells.mapi((i, c) => {
-    match (c.1, self.tables.dialect) {
-      (Int(_), _) => self.whole(i + 1)
-      (Bytes(_), Postgres) => "$\{i + 1}::bytea"
-      _ => self.word(i + 1)
-    }
+  self.add_all(table, [cells], or_else~)
+}
+
+///|
+/// Several rows with the same columns, or none; no two of them have the same key.
+async fn Writer::add_all(
+  self : Writer,
+  table : @names.KernelTable,
+  rows : Array[Array[(String, @driver.SqlValue)]],
+  or_else~ : String = "",
+) -> Int64 raise @run.Stop {
+  guard rows is [first, ..] else { return 0 }
+  let names = first.map(c => "\"\{c.0}\"").join(", ")
+  let sent = []
+  let lines = rows.map(cells => {
+    let marks = cells.map(c => {
+      sent.push(c.1)
+      match (c.1, self.tables.dialect) {
+        (Int(_), _) => self.whole(sent.length())
+        (Bytes(_), Postgres) => "$\{sent.length()}::bytea"
+        _ => self.word(sent.length())
+      }
+    })
+    "(\{marks.join(", ")})"
   })
   self.execute(
-    "INSERT INTO \{@names.kernel_table(table)} (\{names}) VALUES (\{listed.join(", ")})\{or_else}",
-    cells.map(c => c.1),
+    "INSERT INTO \{@names.kernel_table(table)} (\{names}) VALUES \{lines.join(", ")}\{or_else}",
+    sent,
   )
 }
 

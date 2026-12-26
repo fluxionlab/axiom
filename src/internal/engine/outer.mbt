@@ -101,6 +101,9 @@ priv struct Memory {
   codes : Array[(Int32, String, String)]
   /// The ids of new rows, likewise: a key can have one in it, and would have another name each time.
   ids : Array[String]
+  /// The rows the decision of an interaction has handed over, by its name: what they will bring about is
+  /// foreseen from the start then.
+  decided : Map[String, Array[(String, @plan.Cells)]]
   /// It begins again only because more was found to be needed than was known.
   mut more : Bool
   /// What queries have shown the application in attempts that came to nothing: it has seen it all the
@@ -194,6 +197,7 @@ async fn[T] attempts(
     known: @hold.Wanted::new(),
     codes: [],
     ids: [],
+    decided: Map([]),
     more: false,
     looks: [],
     since: (engine.env.clock)(),
@@ -306,14 +310,21 @@ async fn[T] attempt(
   let done = try {
     if tx.dialect() is Postgres {
       let found = tx.query(
-        "SELECT set_config('jit', 'off', true), set_config('lock_timeout', $1, true), current_schema()",
+        "SELECT set_config('jit', 'off', true), set_config('lock_timeout', $1, true), current_schema(), \{@land.current_lock}",
         [Text("\{lock_timeout}ms")],
       )
       if found is [row] && row.get_at(2) is Some(Text(schema)) {
         run = { ..run, held: @hold.Held::none(tx, schema~), }
       }
     }
-    engine.tables.still_current(engine.env, tx)
+    // A dispatch by somebody with a row asks it together with whether he may: see `asked`.
+    if !alone {
+      engine.tables.still_current(
+        engine.env,
+        tx,
+        locked=tx.dialect() is Postgres,
+      )
+    }
     let done = f(run)
     if run.failed is Some(_) {
       raise @run.Stop::Broken(

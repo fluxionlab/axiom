@@ -22,9 +22,13 @@ pub async fn born_at(&@driver.TransactionConn, Tables, @plan.RowKey) -> Int64? r
 
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
 
+pub let current_lock : String
+
 pub async fn earliest_open(&@driver.TransactionConn, Tables, until~ : Int64, but~ : Array[String]) -> Received? raise @run.Stop
 
 pub async fn event_by_once(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
+
+pub async fn event_of_received(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
 
 pub async fn fired_at(&@driver.TransactionConn, Tables, timer~ : String, row~ : @plan.RowKey) -> Int64? raise @run.Stop
 
@@ -32,13 +36,15 @@ pub async fn is_erased(&@driver.TransactionConn, Tables, Owner) -> Bool raise @r
 
 pub async fn keep(&@driver.TransactionConn, Tables, Received) -> Kept raise @run.Stop
 
-pub async fn land(@run.Env, Tables, Landing) -> Landed raise @run.Stop
+pub async fn land(@run.Env, Tables, Landing, standing? : Map[@plan.RowKey, (Int64, String)], last? : Bool) -> Landed raise @run.Stop
+
+pub fn line_in_sql(@plan.DerivedPlan) -> (String, Array[(String, Array[@plan.Ast])])?
 
 pub async fn next_number(@hold.Held, Tables, String, String, Map[String, @plan.Value]) -> Int64 raise @run.Stop
 
 pub async fn note(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
 
-pub async fn of_nobody_yet(&@driver.TransactionConn, Tables) -> Array[String] raise @run.Stop
+pub async fn of_nobody_yet(&@driver.TransactionConn, Tables) -> Map[String, Array[String]] raise @run.Stop
 
 pub async fn put_blob(@run.Env, Tables, by~ : Owner?, media~ : String, Bytes) -> @plan.Value raise @run.Stop
 
@@ -178,6 +184,7 @@ pub struct Tables {
 }
 pub fn Tables::bind(Self, @plan.TypePlan, @plan.Value) -> @driver.SqlValue raise @run.Stop
 pub fn Tables::columns(Self, String, String) -> String
+pub async fn Tables::first_in_line(Self, &@driver.TransactionConn, @plan.DerivedPlan, String, Int32) -> Array[@plan.Stored] raise @run.Stop
 pub fn Tables::has_mark(Self, String, String) -> Bool
 pub fn Tables::key_holds(Self, String, Int32, String) -> String raise @run.Stop
 pub fn Tables::new(@plan.Program, @driver.Dialect) -> Self
@@ -186,7 +193,7 @@ pub fn Tables::parameter(Self, @plan.TypePlan, Int32) -> String
 pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Stop
 pub fn Tables::request_content(Self, String) -> Map[String, @plan.Value] raise @run.Stop
 pub fn Tables::request_otherwise(Self, String, String) -> Array[String] raise @run.Stop
-pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn) -> Unit raise @run.Stop
+pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn, locked? : Bool) -> Unit raise @run.Stop
 pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
 pub fn Tables::told_again(Self, Retold, old~ : Map[String, @plan.Value], born~ : Int64, new~ : Map[String, @plan.Value]) -> Bool raise @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
