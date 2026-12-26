@@ -40,8 +40,19 @@ async fn Work::foresee(
   // What those about the same row may write, for each. It is kept once it has been told: whether they
   // are about the same row may hang on that itself, and what is not known does not come to be known.
   let kept : Array[Map[(String, String), Unit]] = Array::makei(n, _ => Map([]))
+  // These too only become more, and where one of them is not told apart any more it stays so.
+  let mut crowds : Array[Crowds] = Array::makei(n, _ => Map([]))
+  let ways : Map[@plan.RowKey, Array[Array[Int32]]] = Map([])
   for pass = 0; pass < most_passes; {
     let mut unread = false
+    // What is only not read yet does not count as not known for good.
+    let crowded = crowds.map(all => {
+      let out : Crowds = Map([])
+      for by, common in all {
+        out[by] = common.copy()
+      }
+      out
+    })
     // Who may write which column. A row that is removed is gone or has still what never changes, and gone it
     // moves nothing; that two are about one row is told by the row itself.
     let writers : Map[(String, String), Array[Int32]] = Map([])
@@ -209,6 +220,8 @@ async fn Work::foresee(
         goes: may_go,
         keyed,
         coming,
+        crowds: crowded[i],
+        ways,
         later: (one, column) => {
           let out = []
           for x in given_to(one, column) {
@@ -220,18 +233,33 @@ async fn Work::foresee(
         },
         lacks,
       }
-      was.quietly(() => {
-        next[i] = guess.look() catch {
-          NotRead(_, _) => {
-            lacks.val = true
-            May::new()
+      for again = true; again; {
+        was.quietly(() => {
+          next[i] = guess.look() catch {
+            NotRead(_, _) => {
+              lacks.val = true
+              May::new()
+            }
+            // What cannot be worked out here stops the rule itself, and that is told in its turn.
+            Wrong(_) => { ..May::new(), lost: true, }
           }
-          // What cannot be worked out here stops the rule itself, and that is told in its turn.
-          Wrong(_) => { ..May::new(), lost: true, }
-        }
-      })
+        })
+        // Now that they are too many, they are worked out once more as one.
+        continue next[i].crowded(crowded[i], 4 * (if n < 8 { 8 } else { n }))
+      }
       if lacks.val {
         unread = true
+      }
+      if !unread {
+        for one in next[i].came {
+          let all = ways.get_or_init(one.row, () => [])
+          // Where it comes about through fewer of them, it does so for all the others too.
+          if !all
+            .iter()
+            .any(way => way.iter().all(j => one.through.contains(j))) {
+            all.push(one.through)
+          }
+        }
       }
       if tell(written, next[i]) {
         goes = true
@@ -248,7 +276,8 @@ async fn Work::foresee(
       continue pass
     }
     mays = next
-    let now = measure(mays)
+    crowds = crowded
+    let now = measure(mays, crowds)
     guard now.came < most_births else {
       raise @run.Stop::Broken("one rule causes another without end")
     }
@@ -264,7 +293,9 @@ async fn Work::foresee(
 }
 
 ///|
-/// Far more than there can be: each time through some column is one more of those that may change.
+/// Each time through there is more that may change, or less that is known, and there is an end to both: see
+/// `Coming::through` and `May::crowded`. A few times are enough where the rules are few. This many only keep a
+/// mistake in here from holding its locks for ever.
 let most_passes : Int32 = 1000
 
 ///|
@@ -273,7 +304,7 @@ let most_births : Int32 = 100_000
 ///|
 /// How much they may do. Each time it is gone through it can only become more, or be less certain which
 /// row it is about and what is written; so where this is the same everything is.
-fn measure(mays : Array[May]) -> Much {
+fn measure(mays : Array[May], crowds : Array[Crowds]) -> Much {
   let writes : Map[(Int32, String, String), Unit] = Map([])
   let much : Much = {
     writes: 0,
@@ -283,6 +314,8 @@ fn measure(mays : Array[May]) -> Much {
     any: 0,
     told: 0,
     untold: 0,
+    crowds: 0,
+    common: 0,
   }
   for i, may in mays {
     for at, all in may.does {
@@ -304,6 +337,12 @@ fn measure(mays : Array[May]) -> Much {
       }
     }
   }
+  for all in crowds {
+    much.crowds += all.length()
+    for _, common in all {
+      much.common += common.length()
+    }
+  }
   much.writes = writes.length()
   much
 }
@@ -320,6 +359,9 @@ priv struct Much {
   /// What is written into cells of new rows, and the cells of which it cannot be told.
   mut told : Int32
   mut untold : Int32
+  /// The births that are not told apart any more, and what is still known of them.
+  mut crowds : Int32
+  mut common : Int32
 }
 
 ///|
