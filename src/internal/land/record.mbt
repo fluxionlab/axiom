@@ -257,6 +257,7 @@ async fn Writer::personal(
   landing : Landing,
   holds : Holds,
 ) -> Unit raise @run.Stop {
+  let personal = [..landing.personal, ..self.found_by_key(landing.event)]
   let (of, of_id) = match landing.event.received {
     Some(id) => {
       let _ = self.execute(
@@ -269,7 +270,7 @@ async fn Writer::personal(
   }
   let gone : Map[Owner, Bool] = Map([])
   let nobody : Map[Owner, Unit] = Map([])
-  for p in landing.personal {
+  for p in personal {
     if !gone.contains(p.owner) {
       if !self.is_there(p.owner, holds) {
         nobody[p.owner] = ()
@@ -278,7 +279,7 @@ async fn Writer::personal(
     }
   }
   let dropped : Map[String, Unit] = Map([])
-  for p in landing.personal {
+  for p in personal {
     if gone[p.owner] {
       dropped[p.item] = ()
     }
@@ -293,7 +294,7 @@ async fn Writer::personal(
     )
   }
   let kept_once : Map[(String, Owner), Unit] = Map([])
-  for p in landing.personal {
+  for p in personal {
     if dropped.contains(p.item) ||
       nobody.contains(p.owner) ||
       kept_once.contains((p.item, p.owner)) {
@@ -309,6 +310,36 @@ async fn Writer::personal(
       ("id", Text(p.owner.id)),
     ])
   }
+}
+
+///|
+/// What a report has brought with it of somebody who is found by a key, now that all is written: he may
+/// have come with it.
+async fn Writer::found_by_key(
+  self : Writer,
+  event : EventRow,
+) -> Array[PersonalItem] raise @run.Stop {
+  guard event is { cause: Asked(name), received: Some(id), .. } &&
+    self.tables.program.ask(name) is Some(ask) &&
+    ask.holders() is ([_, ..] as holders) &&
+    self.received(id) is Some(told) else {
+    return []
+  }
+  let out = []
+  for one in holders {
+    let (name, holder) = one
+    guard ask.items.iter().find_first(i => i.name == name) is Some(item) &&
+      told.cells.get(name) is Some(value) &&
+      self.with_his_key(holder, told.cells) is Some(owner) else {
+      continue
+    }
+    let parts = []
+    ignore(without_personal(item.ty, value, name, parts, secrets=[]))
+    for part in parts {
+      out.push(PersonalItem::{ item: part.0, value: part.1, owner, })
+    }
+  }
+  out
 }
 
 ///|
@@ -782,7 +813,13 @@ fn @plan.Program::has_people(self : @plan.Program, entity : String) -> Bool {
       )
     })
   }) ||
-  self.asks.iter().any(a => a.items.iter().any(i => his(i.owners))) ||
+  self.asks
+  .iter()
+  .any(a => {
+    a.items
+    .iter()
+    .any(i => his(i.owners) || (i.holder is Some(h) && h.to == entity))
+  }) ||
   self.processes.iter().any(p => p.receipt.iter().any(i => his(i.owners)))
 }
 
