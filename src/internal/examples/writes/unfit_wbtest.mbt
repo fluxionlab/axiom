@@ -1,0 +1,631 @@
+// What is found wrong while something is declared, in every place it can be written down in on its way to
+// whoever opens the application. Each of these opened once, or would have.
+
+///|
+/// What is declared here for its mistakes alone has nothing to hand on.
+struct Any_ {
+  unit : Unit
+}
+
+///|
+fn[I] nothing(_ : I) -> Any_ {
+  { unit: (), }
+}
+
+///|
+struct Chest {
+  mine : @m.Field[Chest, @m.Id[User], @m.Stamped]
+  n : @m.Field[Chest, Int64, @m.Mutable]
+  day : @m.Field[Chest, @m.Time?, @m.Mutable]
+}
+
+///|
+let chest : @m.Entity[Chest] = @m.entity(@m.name("Chest"), c => {
+  mine: c.caller("mine", user.name),
+  n: c.mutable("n", @m.int),
+  day: c.mutable("day", @m.opt(@m.time)),
+})
+
+///|
+let no_chest : @m.Refusal = @m.refusal("no_chest", status=404)
+
+///|
+struct Where {
+  chest : @m.Field[Where, @m.Id[Chest], @m.Link]
+  note : @m.Field[Where, Int64, @m.Fixed]
+}
+
+///|
+/// Names a row, and nothing in it is personal.
+let where_ : @m.Group[Where] = @m.group("Where", c => {
+  chest: c.refers("chest_id", chest.name),
+  note: c.col("note", @m.int),
+})
+
+///|
+/// A column that belongs to one entity.
+let counted : @m.Group[Any_] = @m.group("Counted", c => {
+  nothing(c.mutable("n", @m.int))
+})
+
+///|
+/// Says itself whose it is.
+let owned : @m.Group[Any_] = @m.group("Owned", c => {
+  let by = c.refers("by_id", user.name)
+  let text = c.col("text", @m.personal(@m.text(least=0, most=9)))
+  nothing(c.held_by(text, by))
+})
+
+///|
+/// A group within a group, and that one is wrong.
+let around : @m.Group[Any_] = @m.group("Around", c => {
+  let at : @m.Placed[Any_, Any_, @m.Fixed] = c.group("at", owned)
+  nothing(at)
+})
+
+///|
+fn asked(
+  items : (@m.Asks[Any_, User]) -> Any_,
+  does~ : (Any_, @m.Me[Any_, User]) -> Array[@m.Step[Any_]] = (_, _) => [],
+) -> @m.Part {
+  let take : @m.Interaction[Any_, Unit, User] = @m.interaction(
+    "Take",
+    who=me,
+    outcome=@m.done(),
+    items,
+    does~,
+  )
+  take.part()
+}
+
+///|
+fn holding(columns : (@m.Columns[Any_]) -> Any_) -> @m.Part {
+  @m.entity(@m.name("Holder"), columns).part()
+}
+
+///|
+/// Read through, and nobody says what to answer where it is not there.
+fn[U] read_through(i : @m.Asks[Any_, U]) -> Any_ {
+  nothing(i.arg_row("chest", chest.name))
+}
+
+///|
+fn[U] in_a_group(i : @m.Asks[Any_, U]) -> Any_ {
+  let at : @m.Placed[Any_, Where, @m.Told] = i.group("at", where_)
+  nothing(at)
+}
+
+///|
+fn[U] nobodys(i : @m.Asks[Any_, U]) -> Any_ {
+  let at : @m.Placed[Any_, Any_, @m.Told] = i.group("n", plain)
+  nothing(at.held_by_itself())
+}
+
+///|
+fn by_no_key(i : @m.Asks[Any_, User]) -> Any_ {
+  nothing(i.protects(chest, c => [c.n.col()], by=c => [c.n.col()]))
+}
+
+///|
+let plain : @m.Group[Any_] = @m.group("Plain", c => nothing(c.col("n", @m.int)))
+
+///|
+let line : @m.Record[Any_] = @m.record(@m.anyone, read_through)
+
+///|
+enum Going {
+  Asked
+  Unclear_
+  Went
+  Stayed
+}
+
+///|
+impl @m.Choice for Going with fn text(self) {
+  match self {
+    Asked => "asked"
+    Unclear_ => "unclear"
+    Went => "went"
+    Stayed => "stayed"
+  }
+}
+
+///|
+impl @m.State for Going with fn next(self) {
+  match self {
+    Asked => [Unclear_, Went, Stayed]
+    Unclear_ => [Went, Stayed]
+    Went | Stayed => []
+  }
+}
+
+///|
+struct Crate {
+  going : @m.Field[Crate, Going, @m.Staged]
+}
+
+///|
+let crate : @m.Entity[Crate] = @m.entity(@m.name("Crate"), c => {
+  going: c.state("going", all=[Going::Asked, Unclear_, Went, Stayed], born=[
+    Asked,
+  ]),
+})
+
+///|
+struct Label {
+  word : @m.Field[Label, String, @m.Fixed]
+}
+
+///|
+let label : @m.Entity[Label] = @m.entity(@m.name("Label"), c => {
+  word: c.col("word", public_(@m.text(least=0, most=3))),
+})
+
+///|
+/// Makes a row of a word its column does not take.
+fn[E, V] too_long(host : @m.Entity[E]) -> @m.Step[V] {
+  @m.at(host, _ => @m.own_row(), (_, _) => {
+    @m.always(@m.apply(@m.born(label, _ => [label.f.word.to("far too long")])))
+  })
+}
+
+///|
+fn[V] goes(to : Going) -> @m.Step[V] {
+  @m.at(crate, _ => @m.own_row(), (p, _) => {
+    @m.always(
+      @m.apply(
+        p.moves(crate.f.going, from=[Asked, Unclear_], to~, or_refuse=moved_on),
+      ),
+    )
+  })
+}
+
+///|
+fn send(
+  receipt : (@m.Columns[Any_]) -> Any_,
+  more~ : Array[@m.Step[@m.Answer[Crate, Any_]]] = [],
+) -> @m.Part {
+  @m.process(
+    "Send",
+    of=crate,
+    state=p => p.going,
+    starts=[Asked],
+    sends=_ => [],
+    retry=@m.retry(times=5, within=@m.minutes(10)),
+    receipt~,
+    completed=_ => [goes(Went), ..more],
+    failed=[goes(Stayed)],
+    unknown=Unclear_,
+    look_up=@m.look_up_every(@m.minutes(5)),
+    turned=@m.turned_only_recorded(why="nobody takes it back"),
+  ).part()
+}
+
+///|
+/// Whoever may ask once his credentials say what `ty` is.
+fn[T] saying(ty : @m.Type[T]) -> @m.Who[User] {
+  let claimed = @m.claim("line", ty)
+  @m.callers("sayer", of=user, live=me => {
+    [(me.claim(claimed).known(_ => @m.lit(true), if_none=false), moved_on)]
+  })
+}
+
+///|
+struct Looks {
+  id : @m.Field[Looks, @m.Id[Chest], @m.Shown]
+}
+
+///|
+/// The chests of whoever asks, or of `to`.
+fn looking(
+  more : (@m.Wants[Looks, Chest]) -> Unit,
+  to~ : @m.Who[User] = me,
+) -> @m.Query[Looks] {
+  let own = @m.grant(
+    "own",
+    of=chest,
+    to~,
+    allows=(c, me) => c[chest.f.mine].equals(me.id()),
+    shows=c => [c.n.see()],
+  )
+  @m.query("Look", of=chest, under=[own], at_most=1, q => {
+    more(q)
+    { id: q.id(), }
+  })
+}
+
+///|
+/// A payload the clock can give, and rules for it that stand elsewhere.
+fn wired(held : Bool) -> Array[@m.Module] {
+  let opened = ringing("times", i => [rings(i)])
+  [
+    @m.module_("wiring", [bell.part()], wires=w => {
+      w.when_asked(opened, (i, _) => [notes(i)])
+    }),
+    ..if held {
+      [@m.module_("holding", [opened.part()])]
+    } else {
+      []
+    },
+  ]
+}
+
+///|
+/// What is wrong, by what is told of it and the modules it is in.
+fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
+  let one = (part : @m.Part) => {
+    [@m.module_("m", [user.part(), chest.part(), part])]
+  }
+  // Where there is something outside, that nobody looks at what came to nothing is said too.
+  let going = (part : @m.Part) => {
+    [
+      @m.module_("m", [
+        user.part(),
+        chest.part(),
+        crate.part(),
+        label.part(),
+        part,
+        @m.unfinished_only_kept(why="nobody looks").part(),
+      ]),
+    ]
+  }
+  let wires = (wires : (@m.Wiring) -> Unit) => {
+    [@m.module_("m", [user.part(), crate.part(), label.part()], wires~)]
+  }
+  let no_answer = (at : String) => {
+    [
+      "C30 \{at}.chest: is read through, and nobody says what to answer when that Chest is not there: missing=..",
+    ]
+  }
+  let names_a_row = (at : String) => {
+    [
+      "C60 \{at}.at: Where.chest_id names a row, and a payload says whose that row has to be: take it out of the group and ask for it with arg_id(..) or arg_row(..)",
+    ]
+  }
+  let for_one_entity = (at : String) => {
+    "C60 \{at}: a group holds plain columns and references, col(..) and refers(..): states, stamps, counted and computed columns belong to one entity, and whether a column may change is said where the group is placed, group(..) or mutable_group(..)"
+  }
+  let not_for_a_group = [for_one_entity("Counted.n")]
+  let says_whose = "C60 Owned.text: whose it is is said where the group is placed, group(..).held_by(..), and not in the group"
+  let nobodys_words = (at : String) => {
+    ["C18 \{at}.n: is said to be somebody's, and nothing in Plain is personal"]
+  }
+  let too_long_words = (at : String) => {
+    [
+      "C3 \{at}: Label.word is given a value that is not text of at most 3 characters",
+    ]
+  }
+  let of_no_key = (at : String) => {
+    ["C2 \{at}: it reads a Chest by (n), which is not one of its keys"]
+  }
+  let elsewhere = [
+    "C1 Ring: module wiring gives it rules, and it is no part of that module: they would never be done. Give them with when_asked in the module that holds it",
+  ]
+  [
+    // ---- a module
+    ("rules for an interaction of another module", wired(true), elsewhere),
+    ("rules for an interaction of no module", wired(false), elsewhere),
+    // ---- a payload, and records wherever a type can stand
+    ("a payload", one(asked(read_through)), no_answer("Take")),
+    (
+      "a record in a payload",
+      one(asked(i => nothing(i.arg("line", line.ty)))),
+      no_answer("Take.line"),
+    ),
+    (
+      "a list of records",
+      one(asked(i => nothing(i.arg("lines", @m.list(line.ty))))),
+      no_answer("Take.lines"),
+    ),
+    (
+      "a record that may be left out",
+      one(asked(i => nothing(i.arg("line", @m.opt(line.ty))))),
+      no_answer("Take.line"),
+    ),
+    (
+      "a record in a record",
+      one(
+        asked(i => {
+          let outer : @m.Record[Any_] = @m.record(@m.anyone, i => {
+            nothing(i.arg("inner", @m.list(line.ty)))
+          })
+          nothing(i.arg("line", outer.ty))
+        }),
+      ),
+      no_answer("Take.line.inner"),
+    ),
+    (
+      "a column of a record",
+      one(holding(c => nothing(c.col("line", line.ty)))),
+      no_answer("Holder.line"),
+    ),
+    (
+      "a record in a group",
+      one(
+        holding(c => {
+          let kept : @m.Group[Any_] = @m.group("Lined", c => {
+            nothing(c.col("line", line.ty))
+          })
+          let at : @m.Placed[Any_, Any_, @m.Fixed] = c.group("at", kept)
+          nothing(at)
+        }),
+      ),
+      no_answer("Holder.at_line"),
+    ),
+    (
+      "a record in an answer",
+      going(send(c => nothing(c.col("line", line.ty)))),
+      no_answer("Send.line"),
+    ),
+    (
+      "a setting that is a record",
+      one(@m.setting("lines", line.ty).part()),
+      no_answer("lines"),
+    ),
+    (
+      "a record a query is given",
+      one(looking(q => ignore(q.arg("line", line.ty))).part()),
+      no_answer("Look.line"),
+    ),
+    (
+      "a claim that is a record",
+      one(
+        {
+          let act : @m.Interaction[Any_, Unit, User] = @m.interaction(
+            "Say",
+            who=saying(line.ty),
+            outcome=@m.done(),
+            nothing,
+            does=(_, _) => [],
+          )
+          act.part()
+        },
+      ),
+      no_answer("claim line"),
+    ),
+    (
+      "a claim only a query asks for",
+      one(looking(_ => (), to=saying(line.ty)).part()),
+      no_answer("claim line"),
+    ),
+    // ---- the other mistakes of a payload, in the interaction and in a record
+    (
+      "an answer that is never given",
+      one(
+        asked(i => {
+          nothing(
+            i.arg_row(
+              "chest",
+              chest.name,
+              whose=@m.mine((c, me) => c[chest.f.mine].equals(me.id())),
+              missing=no_chest,
+            ),
+          )
+        }),
+      ),
+      [
+        "C30 Take.chest: missing=no_chest is never the answer: whether the Chest is there is asked together with whose it is, and both are answered not_found. Leave missing= out; it is for anyones()",
+      ],
+    ),
+    ("a row looked for by no key", one(asked(by_no_key)), of_no_key("Take")),
+    ("a row that a group names", one(asked(in_a_group)), names_a_row("Take")),
+    (
+      "a row that a group names in a record",
+      one(
+        asked(i => {
+          let r : @m.Record[Any_] = @m.record(@m.anyone, in_a_group)
+          nothing(i.arg("line", r.ty))
+        }),
+      ),
+      names_a_row("Take.line"),
+    ),
+    (
+      "nothing personal in a payload",
+      one(asked(nobodys)),
+      nobodys_words("Take"),
+    ),
+    (
+      "nothing personal in a record",
+      one(
+        asked(i => {
+          let r : @m.Record[Any_] = @m.record(@m.anyone, nobodys)
+          nothing(i.arg("line", r.ty))
+        }),
+      ),
+      nobodys_words("Take.line"),
+    ),
+    // ---- groups, wherever one can be placed
+    (
+      "a reference that would change",
+      one(
+        holding(c => {
+          let at : @m.Placed[Any_, Where, @m.Mutable] = c.mutable_group(
+            "at", where_,
+          )
+          nothing(at)
+        }),
+      ),
+      [
+        "C60 Holder.at: Where.chest_id is a reference, and a reference never changes: place the group with group(..), or take the reference out of it",
+      ],
+    ),
+    (
+      "nothing personal in an entity",
+      one(
+        holding(c => {
+          let at : @m.Placed[Any_, Any_, @m.Fixed] = c.group("n", plain)
+          nothing(at.held_by_itself())
+        }),
+      ),
+      nobodys_words("Holder"),
+    ),
+    (
+      "a column that belongs to one entity, in an entity",
+      one(
+        holding(c => {
+          let at : @m.Placed[Any_, Any_, @m.Fixed] = c.group("at", counted)
+          nothing(at)
+        }),
+      ),
+      not_for_a_group,
+    ),
+    (
+      "the same in a payload",
+      one(
+        asked(i => {
+          let at : @m.Placed[Any_, Any_, @m.Told] = i.group("at", counted)
+          nothing(at)
+        }),
+      ),
+      not_for_a_group,
+    ),
+    (
+      "the same in a record",
+      one(
+        asked(i => {
+          let r : @m.Record[Any_] = @m.record(@m.anyone, i => {
+            let at : @m.Placed[Any_, Any_, @m.Told] = i.group("at", counted)
+            nothing(at)
+          })
+          nothing(i.arg("line", r.ty))
+        }),
+      ),
+      not_for_a_group,
+    ),
+    (
+      "the same in an answer",
+      going(
+        send(c => {
+          let at : @m.Placed[Any_, Any_, @m.Fixed] = c.group("at", counted)
+          nothing(at)
+        }),
+      ),
+      not_for_a_group,
+    ),
+    (
+      "a group that says whose it is",
+      one(
+        holding(c => {
+          let at : @m.Placed[Any_, Any_, @m.Fixed] = c.group("at", owned)
+          nothing(at.held_by_itself())
+        }),
+      ),
+      [says_whose],
+    ),
+    (
+      "a group in a group",
+      one(
+        holding(c => {
+          let at : @m.Placed[Any_, Any_, @m.Fixed] = c.group("at", around)
+          nothing(at.held_by_itself())
+        }),
+      ),
+      [
+        says_whose,
+        for_one_entity("Around.at_by_id"),
+        for_one_entity("Around.at_text"),
+      ],
+    ),
+    // ---- rules, wherever some can stand
+    (
+      "a rule of an interaction",
+      [
+        @m.module_("m", [
+          user.part(),
+          chest.part(),
+          label.part(),
+          asked(nothing, does=(_, me) => {
+            [
+              @m.at(user, _ => @m.by_id(me.id(), missing=@m.refuse(no_chest)), (
+                _,
+                _,
+              ) => {
+                @m.always(
+                  @m.apply(
+                    @m.born(label, _ => [label.f.word.to("far too long")]),
+                  ),
+                )
+              }),
+            ]
+          }),
+        ]),
+      ],
+      too_long_words("Take#1"),
+    ),
+    (
+      "a rule of a timer",
+      [
+        @m.module_("m", [
+          user.part(),
+          chest.part(),
+          label.part(),
+          @m.timer("Lapse", of=chest, at=c => c.day, while_=_ => @m.lit(true), does=[
+            too_long(chest),
+          ]).part(),
+        ]),
+      ],
+      too_long_words("Lapse due#1"),
+    ),
+    (
+      "a rule of an answer",
+      going(send(c => nothing(c.col("n", @m.int)), more=[too_long(crate)])),
+      too_long_words("Send completed#2"),
+    ),
+    (
+      "a rule of a birth",
+      wires(w => w.on(crate.born(), [too_long(crate)])),
+      too_long_words("m: Crate born#1"),
+    ),
+  ]
+}
+
+///|
+/// All of them are tried, so that one run shows each that is not told.
+test "whatever is wrong where it is declared is told, wherever it was written down" {
+  let wrong = []
+  for one in unfit() {
+    let (about, modules, words) = one
+    let said = @app.check_all(modules).map(f => "\{f}")
+    for word in words {
+      if !said.contains(word) {
+        wrong.push("\{about}: not told\n  \{word}\nbut\n  \{said.join("\n  ")}")
+      }
+    }
+    for word in said {
+      if !words.contains(word) {
+        wrong.push("\{about}: told besides\n  \{word}")
+      }
+    }
+  }
+  if wrong is [_, ..] {
+    fail(wrong.join("\n"))
+  }
+}
+
+///|
+async test "none of them is opened" {
+  let opened = []
+  let on = async fn(
+    store : @app.Store,
+    at : String,
+    one : (String, Array[@m.Module], Array[String]),
+  ) {
+    let (about, modules, words) = one
+    let said = code(async fn() {
+      @trial.Trial::open(modules, store~, starts_at=start).close()
+    })
+    if words.iter().any(word => !said.contains(word)) {
+      opened.push("\{at}, \{about}: \{said}")
+    }
+  }
+  // Each has a database of its own, so that one that is opened is not held up by what another left there.
+  for n, one in unfit() {
+    on(@app.sqlite(":memory:"), "SQLite", one)
+    @bench.on_postgres("unfit_\{n}", async fn(url) {
+      on(@app.postgres(url), "PostgreSQL", one)
+    })
+  }
+  if opened is [_, ..] {
+    fail(opened.join("\n"))
+  }
+}

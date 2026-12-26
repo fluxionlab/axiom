@@ -3,9 +3,12 @@ package "fluxionlab/axiom/internal/plan"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/quickcheck",
 }
 
 // Values
+pub const RECORD : String = "record"
+
 pub fn by_letters(String, String) -> Int32
 
 // Errors
@@ -451,7 +454,30 @@ pub(all) enum LookUpPlan {
   Never(String)
 }
 
-#derive(@debug.Debug)
+#derive(Eq)
+pub(all) struct Mistake {
+  kind : MistakeKind
+  at : String
+  what : String
+}
+
+#derive(Eq, Hash, @quickcheck.Arbitrary)
+pub(all) enum MistakeKind {
+  GivenElsewhere
+  FoundByNoKey
+  ReadByNoKey
+  ValueNotOfItsType
+  NothingPersonalInGroup
+  NoAnswerWhereNone
+  AnswerNeverGiven
+  NotForAGroup
+  OwnerInsideGroup
+  ReferenceThatChanges
+  RowNamedByGroup
+}
+pub fn MistakeKind::code(Self) -> String
+pub fn MistakeKind::id(Self) -> String
+
 pub(all) struct ModulePlan {
   name : String
   parts : Array[PartPlan]
@@ -459,8 +485,9 @@ pub(all) struct ModulePlan {
   derived : Array[DerivedPlan]
   audits : Array[String]
   used : Array[(String, EntityPlan)]
-  unfit : Array[(String, String, String)]
+  unfit : Array[Mistake]
 }
+pub fn ModulePlan::mistakes(Self) -> Array[Mistake]
 pub fn ModulePlan::unbuilt(Self) -> Array[(String, String)]
 
 #derive(Eq, @debug.Debug)
@@ -738,13 +765,14 @@ pub(all) struct ReadPlan {
 pub fn ReadPlan::hops(Self) -> Array[Hop]
 pub fn ReadPlan::of(Self) -> String
 
-#derive(Eq, @debug.Debug)
+#derive(Eq)
 pub(all) struct RecordPlan {
   who : WhoPlan
   items : Array[ItemPlan]
   checks : Array[CheckPlan]
-  unfit : Array[(String, String, String)]
+  unfit : Array[Mistake]
 }
+pub impl @debug.Debug for RecordPlan
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RefusalPlan {
@@ -987,6 +1015,7 @@ pub fn TypePlan::bare(Self) -> Self
 pub fn TypePlan::hides(Self) -> Bool
 pub fn TypePlan::holds_personal(Self) -> Bool
 pub fn TypePlan::innermost(Self) -> Self
+pub fn TypePlan::mistakes(Self, String, Array[Mistake]) -> Unit
 pub fn TypePlan::nullable(Self) -> Bool
 pub fn TypePlan::on_record(Self) -> Bool
 pub fn TypePlan::optional_twice(Self) -> Bool

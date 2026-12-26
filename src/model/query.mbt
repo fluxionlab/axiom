@@ -2,12 +2,14 @@
 
 ///|
 /// An argument of a query.
+#warnings("-unused_field")
 pub struct Given {
   priv unit : Unit
 }
 
 ///|
 /// Something a query hands over.
+#warnings("-unused_field")
 pub struct Shown {
   priv unit : Unit
 }
@@ -155,6 +157,7 @@ fn[T] visible(t : Type[T]) -> Type[Visible[T]] {
 
 ///|
 /// The arguments, in the condition and the order of a query.
+#warnings("-unused_field")
 pub struct QueryArgs[E, Q] {
   priv unit : Unit
 }

@@ -19,14 +19,14 @@ pub(all) struct ItemPlan {
 
 ///|
 /// Several items told as one, and who may give them: `mine` inside speaks of a caller of this kind.
-#derive(Eq, Debug)
+#derive(Eq)
 pub(all) struct RecordPlan {
   who : WhoPlan
   items : Array[ItemPlan]
   /// What has to hold among them.
   checks : Array[CheckPlan]
   /// As `ModulePlan::unfit`: a record is had by its type alone, and no module holds it.
-  unfit : Array[(String, String, String)]
+  unfit : Array[Mistake]
 }
 
 ///|

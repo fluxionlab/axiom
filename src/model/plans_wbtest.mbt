@@ -412,6 +412,7 @@ test "a claim, and whether somebody else still counts" {
 }
 
 ///|
+#warnings("-unused_field")
 priv struct Pick {
   one : Field[Pick, Id[Kiosk], Told]
   other : Field[Pick, Id[Kiosk], Told]

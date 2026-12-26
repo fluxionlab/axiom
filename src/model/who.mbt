@@ -17,18 +17,21 @@ pub struct Who[U] {
 
 ///|
 /// Whoever it is, signed in or not.
+#warnings("-unused_field")
 pub struct Anyone {
   priv unit : Unit
 }
 
 ///|
 /// The application itself.
+#warnings("-unused_field")
 pub struct System {
   priv unit : Unit
 }
 
 ///|
 /// Another system: a bank, a device. It reports what has happened there.
+#warnings("-unused_field")
 pub struct Outside {
   priv unit : Unit
 }
