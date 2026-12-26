@@ -92,11 +92,14 @@ async test "whatever becomes of the one before, those who wait for their turn ar
           async fn() {
             match ends {
               TooLate => {
-                ignore(
-                  @async.with_timeout_opt(2_000, () => {
-                    desk.receive(paid("a", 1L))
-                  }),
-                )
+                // His time may be over before he is at it. Then he tells it once more.
+                while !at_it.val {
+                  ignore(
+                    @async.with_timeout_opt(2_000, () => {
+                      desk.receive(paid("a", 1L))
+                    }),
+                  )
+                }
                 given_up.val = true
               }
               _ => ignore(desk.receive(paid("a", 1L)))
