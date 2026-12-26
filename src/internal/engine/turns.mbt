@@ -944,21 +944,29 @@ async fn Work::in_order(
   }
   let ran : Array[Piece?] = Array::make(n, None)
   // Where several refuse of which nothing says who is first, all are asked, and not only whichever is done
-  // first here. What finds the work of one that refuses is not done.
+  // first here. What is said to come after one that refuses is not done. One that only happens to be done after it
+  // might have been the first: it is asked as if the other were not there, and nothing of it is kept.
   let halted = Array::make(n, false)
   let mut no : No? = None
   for i in line {
-    if turns.need(i).iter().any(j => halted[j]) {
+    let left = turns.need(i).filter(j => !halted[j])
+    let alone = left.length() < turns.need(i).length()
+    if alone {
       halted[i] = true
-      continue
+      if before[i].iter().any(j => halted[j]) {
+        continue
+      }
     }
-    ran[i] = Some(turns.piece(i, None)) catch {
+    let one = Some(turns.piece(i, if alone { Some(left) } else { None })) catch {
       @run.Stop::Refused(plan, at~, about~) => {
         halted[i] = true
         no = Some(No::first(no, self.no(calls[i].step, plan, at, about)))
         None
       }
       error => raise error
+    }
+    if !alone {
+      ran[i] = one
     }
   }
   if no is Some(no) {
