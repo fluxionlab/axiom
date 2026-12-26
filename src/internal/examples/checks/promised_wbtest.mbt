@@ -323,7 +323,7 @@ let promised : Array[Example] = [
   no(
     "json_of_no_number",
     "JSON in the code with a number in it that is none",
-    drawn({ "width": Json::number(@double.not_a_number) }),
+    drawn({ "width": Json::number(0.0 / 0.0) }),
     [
       "C3 m: Plan born#1: {\"width\":\"NaN\"} is written there and cannot be kept: what is wanted is JSON without NaN and infinity",
     ],
