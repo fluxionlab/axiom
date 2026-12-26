@@ -15,6 +15,25 @@ pub fn EachPlan::of_the_row(self : EachPlan) -> Array[Ast] {
 }
 
 ///|
+/// What chooses the rows and says anything of each of them. For a door that is shut it has to be the same as
+/// `of_the_row`: what says something of the row and of the cause at once cannot be asked again.
+pub fn EachPlan::of_each_row(self : EachPlan) -> Array[Ast] {
+  self.where_
+  .all_of()
+  .filter(part => part.speaks_of_line() || !part.speaks_of_more())
+}
+
+///|
+fn Ast::speaks_of_line(self : Ast) -> Bool {
+  match self {
+    Cell(Line, _) | IdOf(Line) | Newborn(Line) | Held({ on: Line, .. }) => true
+    // The line of what is counted is another.
+    HowMany({ of, .. }) => of.speaks_of_line()
+    _ => self.parts().iter().any(x => x.speaks_of_line())
+  }
+}
+
+///|
 /// Whether it hangs on anything but the row itself.
 fn Ast::speaks_of_more(self : Ast) -> Bool {
   let mut out = false

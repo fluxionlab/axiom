@@ -17,6 +17,8 @@ priv enum SeenAs {
   Itself
   /// The one these references lead to.
   Above(Array[@plan.Hop])
+  /// What has caused the rule.
+  Cause
   Another
 }
 
@@ -29,6 +31,8 @@ priv enum Outside {
   Asks(String, String)
   /// The same of a column of a row above: which column.
   AsksAbove(String, String)
+  /// What the cause says: which column or item of it.
+  AsksCause(String)
 }
 
 ///|
@@ -46,6 +50,7 @@ fn SeenAs::along(self : SeenAs, hops : Array[@plan.Hop]) -> SeenAs {
   match self {
     Itself => if hops is [] { Itself } else { Above(hops) }
     Above(all) => Above([..all, ..hops])
+    Cause => Cause
     Another => Another
   }
 }
@@ -100,6 +105,7 @@ fn Own::column(self : Own, row : SeenAs, column : String) -> Unit {
         )
       }
     }
+    Cause => self.found.push(AsksCause(column))
     Above([]) | Another =>
       self.asks("\{column} of a row that is not its own", that)
   }
@@ -111,6 +117,7 @@ fn Own::id(self : Own, row : SeenAs) -> Unit {
   match row {
     Itself | Above([_]) => ()
     Above([.. before, last]) => self.column(Above(before.to_owned()), last.via)
+    Cause => self.column(Cause, "the id")
     Above([]) | Another => self.column(Another, "the id")
   }
 }
@@ -129,7 +136,8 @@ fn Own::go(
       // Nothing changes the row while it is asked, so after it is as now.
       Host | After => host
       Line => line
-      Event | Was | Beside(_) => Another
+      Event | Was => Cause
+      Beside(_) => Another
     }
   }
   let into = (x : @plan.Ast) => self.go(x, host~, line~, me~)
@@ -296,7 +304,7 @@ fn World::kept_by_others(
   }
   self.program.steps(step => {
     if step.host is Each({ shut: Closed(_, _), .. } as each) {
-      add(step.name, Door, step.entity, each.of_the_row())
+      add(step.name, Door, step.entity, each.of_each_row())
     }
   })
   out
@@ -357,11 +365,26 @@ let own_row : Rule = {
     for one in w.kept_by_others() {
       let (at, kept, of, found) = one
       let said = []
+      // The type of a total and of a check leaves no cause to speak of.
+      let causes = []
+      for x in found {
+        if x is AsksCause(name) && !causes.contains(name) {
+          causes.push(name)
+        }
+      }
+      if causes is [_, ..] {
+        out.push(
+          (
+            at,
+            "chooses the \{of} it goes through by a condition that asks one thing of the \{of} and of what causes the rule at once (\{listed(causes)}), and shuts the door behind them. Whether one more comes in is asked when that \{of} is written, and what the rule was caused by is not known then: keep what it is compared with in a column of the \{of} itself, or say with door=still_open(..) that others may come in",
+          ),
+        )
+      }
       for x in found {
         let (asks, changes, above) = match x {
           Asks(asks, changes) => (asks, changes, None)
           AsksAbove(asks, of) => (asks, "when that one changes", Some(of))
-          Opened(_) => continue
+          Opened(_) | AsksCause(_) => continue
         }
         if said.contains(asks) {
           continue

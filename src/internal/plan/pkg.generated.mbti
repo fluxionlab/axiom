@@ -249,6 +249,7 @@ pub(all) struct EachPlan {
   with_new : Bool?
   shut : ShutPlan
 }
+pub fn EachPlan::of_each_row(Self) -> Array[Ast]
 pub fn EachPlan::of_the_row(Self) -> Array[Ast]
 
 #derive(Eq, @debug.Debug)

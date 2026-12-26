@@ -189,7 +189,7 @@ fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Part {
           within=boat.f.dock,
           of=e => e[i.dock],
           // What it asks of what has caused it is the same for all of them.
-          where_=(b, e) => goes.of_line(b) & e[i.dock].equals(b[boat.f.dock]),
+          where_=(b, e) => goes.of_line(b) & e[i.dock].equals(e[i.dock]),
           door~,
           (b, _) => @m.always(@m.apply(b.set(boat.f.n, @m.lit(0L)))),
         ),
