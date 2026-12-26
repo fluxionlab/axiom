@@ -771,9 +771,15 @@ fn Turns::is_chain(self : Turns, i : Int32) -> Bool {
 /// Whether the rows it writes are there, but for those it makes itself.
 async fn Work::has_rows_of(self : Work, one : Ran) -> Bool {
   for op in one.ops {
-    if op is Up(key, _, _, _) &&
-      self.ask(() => self.store.get(key)) is None &&
-      !one.ops.iter().any(o => o is In(k, _, _, _) && k == key) {
+    guard op is Up(key, _, _, _) else { continue }
+    let there = match self.store.now.get(key) {
+      Some(found) => found is Some(_)
+      // One that was made here is not in the database: nobody looks for it there.
+      None =>
+        !one.work.made.contains(key) &&
+        self.ask(() => self.store.get(key)) is Some(_)
+    }
+    guard there || one.ops.iter().any(o => o is In(k, _, _, _) && k == key) else {
       return false
     }
   }

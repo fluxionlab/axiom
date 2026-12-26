@@ -11,6 +11,8 @@ enum Way {
   Keys
   /// The tally of the item is made, or added to.
   Makes
+  /// The same, by two rules: whichever comes first makes it.
+  Shares
   /// A slip is made, numbered within the room: all in one group.
   Alike
   /// A stub is made, numbered within the card: each in a group of its own.
@@ -46,6 +48,7 @@ impl @m.Choice for Way with fn text(self) {
     Follows => "follows"
     Keys => "keys"
     Makes => "makes"
+    Shares => "shares"
     Alike => "alike"
     Apart => "apart"
     Tells => "tells"
@@ -66,6 +69,7 @@ let ways : Array[Way] = [
   Follows,
   Keys,
   Makes,
+  Shares,
   Alike,
   Apart,
   Tells,
@@ -698,6 +702,7 @@ let wishes : @m.Interaction[Wishes, Unit, @m.System] = @m.interaction(
 struct Turns {
   room : @m.Field[Turns, @m.Id[Room], @m.Told]
   way : @m.Field[Turns, Way, @m.Told]
+  marks : @m.ProtectsSet[Turns, Mark, Room]?
 }
 
 ///|
@@ -705,7 +710,35 @@ fn turns(name : String) -> @m.Interaction[Turns, Unit, @m.System] {
   @m.interaction(name, who=@m.system, outcome=@m.done(), i => {
     room: i.arg_id("room_id", room.name, @m.anyones()),
     way: i.arg("way", @m.one_of(every_way)),
+    marks: None,
   })
+}
+
+///|
+/// The same, but there is a decision, which has looked at the room. So all is tried once before it is done, also
+/// what the rules do, and that takes statements of its own.
+fn turns_tried(name : String) -> @m.Interaction[Turns, Unit, @m.System] {
+  @m.interaction(
+    name,
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      room: i.arg_id("room_id", room.name, @m.anyones()),
+      way: i.arg("way", @m.one_of(every_way)),
+      marks: Some(
+        i.protects_set(
+          mark,
+          within=m => m.room,
+          may_grow="a room may be marked at any time",
+          m => [m.way.col()],
+        ),
+      ),
+    },
+    decide=(ctx, args, i) => {
+      ignore(ctx.all(i.marks.unwrap(), args[i.room]))
+      []
+    },
+  )
 }
 
 ///|
@@ -718,6 +751,16 @@ let turns_at_once : @m.Interaction[Turns, Unit, @m.System] = turns(
 /// The room is marked, and goes there because of how often it is: only the counting tells.
 let turns_by_count : @m.Interaction[Turns, Unit, @m.System] = turns(
   "TurnsByCount",
+)
+
+///|
+let tried_at_once : @m.Interaction[Turns, Unit, @m.System] = turns_tried(
+  "TriedAtOnce",
+)
+
+///|
+let tried_by_count : @m.Interaction[Turns, Unit, @m.System] = turns_tried(
+  "TriedByCount",
 )
 
 ///|
@@ -875,6 +918,8 @@ fn ways_with(more : Array[@m.Timer]) -> @m.Module {
       says.part(),
       turns_at_once.part(),
       turns_by_count.part(),
+      tried_at_once.part(),
+      tried_by_count.part(),
       fill.part(),
       @m.unfinished_goes_to(@m.system).part(),
     ],
@@ -906,28 +951,34 @@ fn ways_with(more : Array[@m.Timer]) -> @m.Module {
           ),
         ]
       })
-      w.when_asked(turns_at_once, (i, _) => {
-        [
-          @m.at(room, e => @m.by_id(e[i.room], missing=@m.refuse(not_found)), (
-            h,
-            e,
-          ) => room_goes(h, e[i.way], @m.lit(true))),
-        ]
-      })
-      w.when_asked(turns_by_count, (i, _) => {
-        [
-          @m.at(room, e => @m.by_id(e[i.room], missing=@m.refuse(not_found)), (
-            h,
-            e,
-          ) => {
-            @m.always(
-              mark_pen.births(_ => {
-                [mark.f.room.from(h.id()), mark.f.way.from(e[i.way])]
-              }),
-            )
-          }),
-        ]
-      })
+      for by in [turns_at_once, tried_at_once] {
+        w.when_asked(by, (i, _) => {
+          [
+            @m.at(
+              room,
+              e => @m.by_id(e[i.room], missing=@m.refuse(not_found)),
+              (h, e) => room_goes(h, e[i.way], @m.lit(true)),
+            ),
+          ]
+        })
+      }
+      for by in [turns_by_count, tried_by_count] {
+        w.when_asked(by, (i, _) => {
+          [
+            @m.at(
+              room,
+              e => @m.by_id(e[i.room], missing=@m.refuse(not_found)),
+              (h, e) => {
+                @m.always(
+                  mark_pen.births(_ => {
+                    [mark.f.room.from(h.id()), mark.f.way.from(e[i.way])]
+                  }),
+                )
+              },
+            ),
+          ]
+        })
+      }
       w.on(mark.born(), [
         @m.at(room, e => @m.by_id(e[mark.f.room]), (h, e) => {
           room_goes(h, e[mark.f.way], h[room.f.marks].at_least(@m.lit(1L)))
@@ -968,17 +1019,17 @@ fn ways_with(more : Array[@m.Timer]) -> @m.Module {
           (l, _) => goes(locker_pen, l, locker.f.state, Ended),
         ),
       ])
-      w.on(item.f.way.enters(Makes), [
-        @m.at(
-          tally,
-          e => tally_pen.or_born([tally.f.item.matches(e.id())], []),
-          (t, _) => {
-            @m.always(
-              tally_pen.apply(t.set(tally.f.n, t[tally.f.n] + @m.lit(1L))),
-            )
-          },
-        ),
-      ])
+      let tallied : @m.Step[Item] = @m.at(
+        tally,
+        e => tally_pen.or_born([tally.f.item.matches(e.id())], []),
+        (t, _) => {
+          @m.always(
+            tally_pen.apply(t.set(tally.f.n, t[tally.f.n] + @m.lit(1L))),
+          )
+        },
+      )
+      w.on(item.f.way.enters(Makes), [tallied])
+      w.on(item.f.way.enters(Shares), [tallied, tallied])
       w.on(item.f.way.enters(Alike), [
         @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
           @m.always(slip_pen.births(_ => [slip.f.room.from(h.id())]))
@@ -1188,6 +1239,7 @@ fn room_says(id : String) -> String {
       "\"Locker\" WHERE \"word\" \{of("word")} AND \"state\" = 'ended'",
     ),
     n("tallies", "\"Tally\" WHERE \"item_id\" \{mine} AND \"n\" = 1"),
+    n("tallies of two", "\"Tally\" WHERE \"item_id\" \{mine} AND \"n\" = 2"),
     n("slips", "\"Slip\" WHERE \"room_id\" = '\{id}'"),
     n(
       "the last slip",

@@ -104,7 +104,6 @@ async fn Work::births_ahead(
   rows : Array[(String, @plan.Cells)],
   coming~ : Map[@plan.RowKey, Unit] = Map([]),
 ) -> Unit {
-  guard self.dry is None else { return }
   self.read_ahead(rows, one => {
     guard self.program().entity(one.0) is Some(plan) else { return }
     for column in plan.columns {
@@ -115,6 +114,8 @@ async fn Work::births_ahead(
       }
     }
   })
+  // Where it is only tried, no number is drawn, and what was born before is looked for in its turn.
+  guard self.dry is None else { return }
   let wanted : Map[Place, (Numbers, Int32)] = Map([])
   // The rows with a number of their own, in order, and of which numbers.
   let numbered : Array[(String, @plan.Cells, Array[(String, Numbers)])] = []

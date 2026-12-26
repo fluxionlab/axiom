@@ -278,7 +278,10 @@ let house_is_left : @m.Timer = @m.timer(
 let streets : @m.Module = streets_with([])
 
 ///|
-fn streets_with(more : Array[@m.Part]) -> @m.Module {
+fn streets_with(
+  more : Array[@m.Part],
+  wires~ : (@m.Wiring) -> Unit = _ => (),
+) -> @m.Module {
   @m.module_(
     "streets",
     [
@@ -297,6 +300,7 @@ fn streets_with(more : Array[@m.Part]) -> @m.Module {
       @m.unfinished_goes_to(@m.system).part(),
     ],
     wires=w => {
+      wires(w)
       w.compute(
         house.f.last,
         @m.latest(chamber, by=chamber.f.house, value=x => x[chamber.f.nr], order=x => {

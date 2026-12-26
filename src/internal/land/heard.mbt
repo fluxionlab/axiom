@@ -808,21 +808,28 @@ async fn Writer::standing_answer(
     "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND (r.\"at\" < b.\"at\" OR (r.\"at\" = b.\"at\" AND r.\"id\" < b.\"id\")) ORDER BY r.\"at\" DESC, r.\"id\" DESC",
     [Text(before), Text(process), Text(host.entity), Text(host.id)],
   )
-  for row in rows {
-    let conclusion = conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4))
-    if conclusion is Some(Closed(_) | Differs) {
-      continue
-    }
-    let id = text_in(row.get_at(0))
-    let completed = is_completed(text_in(row.get_at(1)))
-    if completed == mine &&
-      self.received(id) is Some(other) &&
-      told_again(name => items.get(name), other.cells, this.cells) {
-      continue
-    }
-    return Some({ received: id, completed, conclusion, })
-  }
-  None
+  let last = rows
+    .map(row => Standing::{
+      received: text_in(row.get_at(0)),
+      completed: is_completed(text_in(row.get_at(1))),
+      conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
+    })
+    .filter(one => !(one.conclusion is Some(Closed(_) | Differs)))
+  // Those that may be this one told again: the last ones, up to the first of the opposite.
+  let others = self.received_all(
+    last
+    .iter()
+    .take_while(one => one.completed == mine)
+    .map(one => one.received)
+    .collect(),
+  )
+  last
+  .iter()
+  .find_first(one => {
+    !(one.completed == mine &&
+    others.get(one.received) is Some(other) &&
+    told_again(name => items.get(name), other.cells, this.cells))
+  })
 }
 
 ///|

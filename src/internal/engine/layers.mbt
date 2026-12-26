@@ -360,29 +360,43 @@ fn Call::first(self : Call, other : Call) -> Int32? {
 }
 
 ///|
-/// The rows these have made or changed, each as one of them by itself leaves it.
+/// The rows these have made or changed, as each change leaves them, one after the other.
 async fn Work::come_to(
   self : Work,
   order : Array[Ran],
 ) -> Array[(@plan.RowKey, @plan.Cells)] {
+  guard self.ledger.sets is [_, ..] else { return [] }
+  let ops = order.iter().flat_map(one => one.ops.iter()).collect()
+  // One that they have made is not in the database: nobody looks for it there.
+  let now : Map[@plan.RowKey, @plan.Cells] = Map([])
+  let there = []
+  for op in ops {
+    match op {
+      In(key, cells, _, _) => now[key] = cells
+      Up(key, _, _, _) => if !now.contains(key) { there.push(key) }
+      Out(_, _) => ()
+    }
+  }
+  self.read_ahead(there, key => ignore(self.store.get(key)))
+  for key in there {
+    if self.ask(() => self.store.get(key)) is Some(row) {
+      now[key] = row.cells
+    }
+  }
   let out = []
-  guard self.ledger.sets is [_, ..] else { return out }
-  for one in order {
-    for op in one.ops {
-      match op {
-        In(key, cells, _, _) => out.push((key, cells))
-        Up(key, changed, _, _) => {
-          guard self.ask(() => self.store.get(key)) is Some(row) else {
-            continue
-          }
-          let cells = row.cells.copy()
-          for column, value in changed {
-            cells[column] = value
-          }
-          out.push((key, cells))
+  for op in ops {
+    match op {
+      In(key, cells, _, _) => out.push((key, cells))
+      Up(key, changed, _, _) => {
+        guard now.get(key) is Some(cells) else { continue }
+        let cells = cells.copy()
+        for column, value in changed {
+          cells[column] = value
         }
-        Out(_, _) => ()
+        now[key] = cells
+        out.push((key, cells))
       }
+      Out(_, _) => ()
     }
   }
   out
