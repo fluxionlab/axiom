@@ -77,11 +77,21 @@ fn[V] counted_on() -> @m.Step[V] {
 }
 
 ///|
+/// These beside the bulbs and the shops; `counted=false` where it is said there how the bulbs of a shop are
+/// counted.
 fn bulbs(
   more : Array[@m.Part],
   wires~ : (@m.Wiring) -> Unit = _ => (),
+  counted~ : Bool = true,
 ) -> Array[@m.Module] {
-  [@m.module_("m", [bulb.part(), shop.part(), ..more], wires~)]
+  [
+    @m.module_("m", [bulb.part(), shop.part(), ..more], wires=w => {
+      if counted {
+        w.compute(shop.f.used, @m.count(bulb, by=bulb.f.shop))
+      }
+      wires(w)
+    }),
+  ]
 }
 
 ///|
@@ -98,7 +108,7 @@ let new_one : @m.Condition[Bulb] = @m.condition("new", of=bulb, b => {
 ///|
 /// One sum of the shop, over the bulbs for which this holds.
 fn summed(where_ : @m.Condition[Bulb]) -> Array[@m.Module] {
-  bulbs([], wires=w => {
+  bulbs([], counted=false, wires=w => {
     w.compute(
       shop.f.used,
       @m.count(bulb, by=bulb.f.shop, where_=b => b.holds(where_)),
@@ -276,7 +286,7 @@ let silent : Array[Example] = [
   no(
     "computed_twice",
     "two sums for one column",
-    bulbs([], wires=w => {
+    bulbs([], counted=false, wires=w => {
       w.compute(shop.f.used, @m.count(bulb, by=bulb.f.shop))
       w.compute(shop.f.used, @m.sum(bulb, by=bulb.f.shop, value=bulb.f.times))
     }),

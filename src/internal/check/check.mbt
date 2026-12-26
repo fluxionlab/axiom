@@ -131,7 +131,7 @@ pub let said_rules : Array[Rule] = [
 
 ///|
 /// The checks of what is done: by rules, processes and timers, and to whom; and of what queries let out.
-pub let done_rules : Array[Rule] = [..silent, ..shown]
+pub let done_rules : Array[Rule] = [..silent, ..shown, ..promised]
 
 ///|
 /// Every check there is.

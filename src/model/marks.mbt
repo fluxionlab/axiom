@@ -74,7 +74,7 @@ pub struct Present[K] {
 }
 
 ///|
-/// A reference written once: absent at birth, never changed after it is filled in. Only
+/// A reference written once: empty until it is filled in, and never changed after that. Only
 /// `shared_with` takes it.
 #warnings("-unused_field")
 pub struct Once {

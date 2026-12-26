@@ -5,7 +5,6 @@ priv struct Desk {
   score : @m.Field[Desk, @m.Decimal, @m.Mutable]
   until : @m.Field[Desk, @m.Time, @m.Mutable]
   open : @m.Field[Desk, Bool, @m.Mutable]
-  worked_out : @m.Field[Desk, Int64, @m.Derived]
 }
 
 ///|
@@ -20,7 +19,6 @@ let desk_row : @m.Entity[Desk] = desk_of(c => {
   score: c.mutable("score", @m.decimal(6, 2)),
   until: c.mutable("until", @m.time),
   open: c.mutable("open", @m.bool),
-  worked_out: c.derived("worked_out", @m.int),
 })
 
 ///|
@@ -187,6 +185,7 @@ priv struct Tally[K] {
 fn[K] has_to_say(
   id : String,
   columns : (@m.Columns[Tally[K]]) -> Tally[K],
+  more~ : Array[String] = [],
 ) -> Example {
   let row : @m.Entity[Tally[K]] = @m.entity(@m.name("Tally"), columns)
   {
@@ -195,6 +194,7 @@ fn[K] has_to_say(
     modules: used_by(@m.callers("counted", of=row), [row.part()]),
     refused: [
       "C35 counted: when does a Tally no longer count? His own row changes (n): write live=.., or, if never, never_stops=why",
+      ..more,
     ],
     listed: [],
   }
@@ -414,7 +414,9 @@ let own_callers : Array[Example] = [
   // ---- when he no longer counts
   has_to_say("mutable_may_change", c => { n: c.mutable("n", @m.int), }),
   has_to_say("kept_may_change", c => { n: c.kept("n", @m.int, starts=0L), }),
-  has_to_say("derived_may_change", c => { n: c.derived("n", @m.int), }),
+  has_to_say("derived_may_change", c => { n: c.derived("n", @m.int), }, more=[
+    "C8 Tally.n: is derived, and nothing computes it: say how in the wires of a module, with compute(..), or leave it out",
+  ]),
   {
     id: "never_and_always",
     about: "said never to stop, with a condition that always holds",
@@ -590,7 +592,7 @@ let own_callers : Array[Example] = [
     refused: [],
     listed: [
       "sitting of Desk live: me.until + 1d12h <= now else nope; now - me.until < 30d else nope; me.level + 2 < me.level - (1 - me.most (if none: -5)) else nope; 12.50 <= (me.score times me.level) over 3 (half even, if zero: -0.05) else nope; me.until < forever else nope; not ((me.most < me.level and 0 < me.most) (if none: no)) else nope; not (me.most < me.level (if none: yes)) else nope; (me.most is none or me.most < me.level (if none: no)) else nope; (if me.open then me.level else 0) = 7 else nope; (me.most < me.level (if none: no) and me.open and me.until + -1h30m < now) else nope",
-      "Desk.worked_out int", "Sit <- sitting", "nope: sitting no longer counts",
+      "Sit <- sitting", "nope: sitting no longer counts",
     ],
   },
 ]

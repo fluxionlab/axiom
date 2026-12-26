@@ -275,7 +275,6 @@ pub struct Offer {
   about : @m.Field[Offer, String, @m.Mutable]
   topic : @m.Field[Offer, @m.Vector, @m.Mutable]
   price : @m.Field[Offer, Int64, @m.Mutable]
-  done : @m.Field[Offer, Int64, @m.Derived]
   finished : @m.Field[Offer, Int64, @m.Kept]
   photo : @m.Field[Offer, @m.Blob, @m.Mutable]
   extra : @m.Field[Offer, Json, @m.Mutable]
@@ -306,7 +305,6 @@ pub let offer : @m.Entity[Offer] = @m.entity(offer_name, c => {
   ),
   topic: c.mutable("topic", @m.vector(3)),
   price: c.mutable("price", @m.int),
-  done: c.derived("done", @m.int),
   finished: c.kept("finished", @m.int, starts=0L),
   photo: c.mutable(
     "photo",

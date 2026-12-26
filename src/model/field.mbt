@@ -146,9 +146,10 @@ pub impl[R] Refers for Points[R]
 pub impl[T : Refers] Refers for T?
 
 ///|
-/// A changeable reference that is written once: absent at birth, and every rule that writes it asks
-/// that it is still absent. When the application is opened this is checked. Only the last step is
-/// written once: those before it are fixed at birth.
+/// A changeable reference that is written once: optional, and written when the row is made or later, but
+/// not twice. Every rule that writes it asks under `when(..)`, or in the `where_` of `each`, that it is
+/// still empty, and an application in which one does not is not opened. Only the last step is written
+/// once: those before it are fixed at birth.
 pub fn[E, T : Refers, K : InRule] Field::written_once(
   self : Field[E, T, K],
 ) -> Field[E, Id[Unit], Once] {
