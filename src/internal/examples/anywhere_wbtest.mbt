@@ -235,8 +235,6 @@ fn slots_of_a_step() -> Array[
     entity: "Table",
     host,
     arms,
-    after_above: false,
-    counts_all: None,
     line: None,
   }
   let found : @plan.HostPlan = At(ById(Lit(NoValue), missing=None))

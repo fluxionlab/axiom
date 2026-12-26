@@ -1,14 +1,6 @@
 ///|
 fn star_step(host : HostPlan, arms : Array[ArmPlan]) -> StepPlan {
-  {
-    name: "shine",
-    entity: "Star",
-    host,
-    arms,
-    after_above: false,
-    counts_all: None,
-    line: None,
-  }
+  { name: "shine", entity: "Star", host, arms, line: None, }
 }
 
 ///|

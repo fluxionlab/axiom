@@ -373,21 +373,6 @@ pub struct Step[V] {
 }
 
 ///|
-/// Says nothing: the rules of one layer read the rows as the layer has found them, wherever they stand in
-/// the list. Who is first of two that meet is said with `in_turn`, and what is to find all that another
-/// causes is wired to what that one brings about.
-pub fn[V] Step::after_above(self : Step[V]) -> Step[V] {
-  { ..self, plan: { ..self.plan, after_above: true, }, }
-}
-
-///|
-/// Says nothing: every rule of a layer finds the totals as they were when the layer began, with all rows
-/// of the layers before it.
-pub fn[V] Step::counts_all(self : Step[V], why~ : String) -> Step[V] {
-  { ..self, plan: { ..self.plan, counts_all: Some(why), }, }
-}
-
-///|
 /// One thing by which it is told which goes first.
 pub struct InTurn[V] {
   priv ast : @plan.Ast
@@ -443,8 +428,6 @@ fn[H, V] step(
       entity: entity.plan.name,
       host,
       arms: cases.arms,
-      after_above: false,
-      counts_all: None,
       line: None,
     },
     judges: cases.judges,

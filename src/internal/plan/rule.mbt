@@ -124,10 +124,6 @@ pub(all) struct StepPlan {
   entity : String
   host : HostPlan
   arms : Array[ArmPlan]
-  /// Says nothing: nobody goes by the place in the list.
-  after_above : Bool
-  /// Says nothing: every rule of a layer finds the totals as the layer has found them.
-  counts_all : String?
   /// Which goes first where several meet within a layer. None where nothing was said.
   line : LinePlan?
 }

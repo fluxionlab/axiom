@@ -600,7 +600,7 @@ fn AllWritten::steps(
   me : WhoPlan?,
 ) -> Unit {
   for s in steps {
-    let { name, entity, host, arms, after_above: _, counts_all: _, line, } = s
+    let { name, entity, host, arms, line, } = s
     // Before the row is found nothing can be asked of it.
     let before = Around::new(name, event~, me?)
     let about = { ..before, host: RowOf::Entity(entity), }

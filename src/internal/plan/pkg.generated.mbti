@@ -1019,8 +1019,6 @@ pub(all) struct StepPlan {
   entity : String
   host : HostPlan
   arms : Array[ArmPlan]
-  after_above : Bool
-  counts_all : String?
   line : LinePlan?
 }
 pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
