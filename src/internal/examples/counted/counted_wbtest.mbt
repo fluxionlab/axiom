@@ -1,9 +1,9 @@
 // How many statements a dispatch sends does not go by how many rows it is about: it goes by the layers and
-// the rules. What is compared is the same thing done for one row, for ten and for a hundred, kind by
+// the rules. What is compared is the same thing done for one row, for twenty and for a hundred and fifty, kind by
 // kind; how many there are is not said here, so that it may become less without a test being changed.
 
 ///|
-let amounts : Array[Int32] = [1, 10, 100]
+let amounts : Array[Int32] = [1, 20, 150]
 
 ///|
 test "nothing is wrong with what is declared" {
@@ -133,7 +133,7 @@ async test "a statement that no index helps is told" {
 }
 
 ///|
-/// Done for one, for ten and for a hundred, it comes to what it should and takes the same statements.
+/// Done for one, for twenty and for a hundred and fifty, it comes to what it should and takes the same statements.
 /// `each`: what one of them came to, by the amount, stands in what is said of it.
 async fn takes_the_same(
   yard : Yard,
@@ -229,7 +229,7 @@ async test "somebody is shut out, and what he has listed and the bids on it end"
 
 ///|
 async test "a page of a list" {
-  act_takes_the_same(Lists, n => ["; \{n} rows, from 120 ", "more true"])
+  act_takes_the_same(Lists, n => ["; \{n} rows, from 180 ", "more true"])
 }
 
 ///|

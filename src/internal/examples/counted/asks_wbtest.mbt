@@ -178,7 +178,7 @@ let tickets_of : @m.Query[TicketsOf] = @m.query(
       shows=t => [t.no.see(), t.about.see(), t.at_desk.see(), t.desk.see()],
     ),
   ],
-  at_most=100,
+  at_most=200,
   q => {
     desk: q.arg_id("desk", desk.name),
     id: q.id(),

@@ -23,11 +23,13 @@ let cellar : @m.Entity[Cellar] = cellar_pen.entity()
 /// What a crate hangs on.
 struct Hook {
   told : @m.Field[Hook, Int64, @m.Mutable]
+  weight : @m.Field[Hook, Int64, @m.Fixed]
 }
 
 ///|
 let hook_pen : @m.Pen[Hook] = @m.pen(@m.name("Hook"), c => {
   told: c.mutable("told", @m.int),
+  weight: c.col("weight", @m.int),
 })
 
 ///|
@@ -120,7 +122,10 @@ let stock : @m.Interaction[Stock, Unit, @m.System] = @m.interaction(
     for n in 0L..<args[i.many] {
       let mut first : @m.Id[Crate]? = None
       for sort in 0L..<3L {
-        let h = hook_pen.numbered(ctx, i.hooks, [hook.f.told.to(0L)])
+        let h = hook_pen.numbered(ctx, i.hooks, [
+          hook.f.told.to(0L),
+          hook.f.weight.to(sort),
+        ])
         let along = if sort == 1L && args[i.nested] { first } else { None }
         let x = crate_pen.numbered(ctx, i.crates, [
           f.cellar.to(at.id()),
@@ -170,6 +175,45 @@ let clears_first : @m.Interaction[Clears, Unit, @m.System] = clears(
 let ends_all : @m.Interaction[Clears, Unit, @m.System] = clears("EndsAll")
 
 ///|
+/// Of every crate but the first of each three it goes by the hook what is done: which way it goes, and
+/// what is written.
+let weighs_each : @m.Interaction[Clears, Unit, @m.System] = clears("WeighsEach")
+
+///|
+/// The same one after the other, and for one of the two a numbered chit is made.
+let weighs_in_turn : @m.Interaction[Clears, Unit, @m.System] = clears(
+  "WeighsInTurn",
+)
+
+///|
+fn each_by_its_hook(i : Clears, in_turn : Bool) -> @m.Step[Clears] {
+  let f = crate.f
+  let weight = f.hook.then(hook.f.weight)
+  @m.each(
+    crate,
+    within=f.cellar,
+    of=e => e[i.cellar],
+    where_=(x, _) => x[f.sort].at_least(@m.lit(1L)),
+    order_by=if in_turn { [f.nr.rising()] } else { [] },
+    door=@m.still_open(why="a cellar is filled once"),
+    (x, e) => {
+      @m.when(
+        x[weight].at_least(@m.lit(2L)),
+        crate_pen.apply(x.set(f.n, x[weight] + @m.lit(5L))),
+      ).otherwise(
+        if in_turn {
+          chit_pen.births(_ => {
+            [chit.f.cellar.from(e[i.cellar]), chit.f.nr.from(x[weight])]
+          })
+        } else {
+          crate_pen.apply(x.set(f.n, x[weight]))
+        },
+      )
+    },
+  )
+}
+
+///|
 /// Goes through the crates of the cellar in the order of their numbers.
 fn each_crate(
   i : Clears,
@@ -201,6 +245,8 @@ let nested : @m.Module = @m.module_(
     clears_all.part(),
     clears_first.part(),
     ends_all.part(),
+    weighs_each.part(),
+    weighs_in_turn.part(),
     @m.unfinished_goes_to(@m.system).part(),
   ],
   wires=w => {
@@ -224,6 +270,8 @@ let nested : @m.Module = @m.module_(
         }),
       ]
     })
+    w.when_asked(weighs_each, (i, _) => [each_by_its_hook(i, false)])
+    w.when_asked(weighs_in_turn, (i, _) => [each_by_its_hook(i, true)])
     w.when_asked(ends_all, (i, _) => {
       [
         @m.at(
@@ -301,14 +349,14 @@ async fn Yard::cellar(self : Yard, id : String) -> String {
 }
 
 ///|
-/// How many times three crates there are: what is written of them is to be in one statement, for a hundred too.
+/// How many times three crates there are: what is written of them is to be in one statement, for a hundred and fifty too.
 fn threes(many : Int32) -> Int32 {
-  (many + 1) / 2
+  (many + 2) / 3
 }
 
 ///|
-/// The same where the second of each three goes along with the first and where it does not: for one, for ten and
-/// for a hundred it takes the same statements, and each time it comes to what it should. `gone` and `there`: what
+/// The same where the second of each three goes along with the first and where it does not: for one, for twenty and
+/// for a hundred and fifty it takes the same statements, and each time it comes to what it should. `gone` and `there`: what
 /// it comes to, by how many.
 async fn takes_the_same_gone(
   what : String,
@@ -381,5 +429,25 @@ async test "rules whose cause has gone along with another" {
     n => {
       "crates \{2 * n}; sum \{3 * n}; last \{3 * n - 1}; chits \{n} up to \{n};"
     },
+  )
+}
+
+///|
+/// One rule goes through a set, and what it does with each goes by the row that one points at.
+async test "each of a set goes by what it points at" {
+  let comes_to = (n : Int32, chits : Int32) => {
+    "crates \{3 * n}; sum \{8 * n}; last \{3 * n - 1}; chits \{chits} up to \{chits};"
+  }
+  takes_the_same_gone(
+    "each by what it points at",
+    weighs_each,
+    n => comes_to(n, 0),
+    n => comes_to(n, 0),
+  )
+  takes_the_same_gone(
+    "each by what it points at, in turn",
+    weighs_in_turn,
+    n => comes_to(n, n),
+    n => comes_to(n, n),
   )
 }

@@ -263,7 +263,7 @@ async fn Yard::act(
     }
     Lists => {
       about = self.starts(start_desk, 1)[0]
-      ignore(self.tickets(open_tickets, about, 120, "all"))
+      ignore(self.tickets(open_tickets, about, 180, "all"))
       self.watched.during(() => {
         let page = @read.ask(
           self.engine.env,
