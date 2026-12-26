@@ -122,34 +122,6 @@ fn not_there(rule : String, entity : String) -> @run.Stop {
 }
 
 ///|
-fn asks_new(step : @plan.StepPlan) -> Bool {
-  let mut out = false
-  let look = (ast : @plan.Ast) => {
-    ast.walk(x => if x is Newborn(_) { out = true })
-  }
-  for arm in step.arms {
-    match arm.if_ {
-      When(cond) => look(cond)
-      Judged(_, a, b, called=_) => {
-        look(a)
-        look(b)
-      }
-      Always | Otherwise => ()
-    }
-    if arm.then is Apply(effects) {
-      for effect in effects {
-        match effect {
-          Set(cell) | SetIfGiven(cell) => look(cell.value)
-          Born(entity=_, cells) => cells.each(c => look(c.value))
-          Moves(..) | Remove | Rewrite(_) => ()
-        }
-      }
-    }
-  }
-  out
-}
-
-///|
 fn Work::key_place(
   self : Work,
   entity : String,
@@ -331,7 +303,8 @@ fn Work::always(self : Work, value : @plan.Ast, event : Kind) -> Bool {
 }
 
 ///|
-/// Whether what caused the rule has a say in it. Whether a row is new may be asked of the cause as well.
+/// Whether what caused the rule has a say in it. Whether the row it is about is new has none: that is so
+/// for all that see a row which this dispatch has made.
 fn by_event(value : @plan.Ast) -> Bool {
   let mut out = false
   value.walk(x => {
@@ -339,7 +312,7 @@ fn by_event(value : @plan.Ast) -> Bool {
       is (Cell(Event | Was, _)
       | IdOf(Event | Was)
       | Held({ on: Event | Was, .. })
-      | Newborn(_)
+      | Newborn(Event | Was)
       | Answer(_, _)) {
       out = true
     }

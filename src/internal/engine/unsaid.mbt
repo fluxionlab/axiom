@@ -107,8 +107,9 @@ fn found_by_event(step : @plan.StepPlan) -> Bool {
 ///|
 /// **The fourth case.** Both take the row with one key, or make it where there is none, and would give it
 /// the same values, in which the cause has no say. Whoever is first makes the row, or finds it; the second
-/// finds that row, which is what it would have made itself. What both then do to the row is looked at like
-/// everything else.
+/// finds that row, which is what it would have made itself. Asked whether the row is new, it is so to both,
+/// for that is whether this dispatch has made it, and not whether this rule has. What both then do to the
+/// row is looked at like everything else.
 fn make_alike(a : Call, b : Call, x : May, y : May) -> Bool {
   guard a.step.host is At(OrBorn(key=_, _, rest~)) &&
     b.step.host is At(OrBorn(key=_, _, rest=other)) else {
@@ -118,9 +119,7 @@ fn make_alike(a : Call, b : Call, x : May, y : May) -> Bool {
   x.about == y.about &&
   a.step.entity == b.step.entity &&
   rest == other &&
-  !rest.iter().any(c => by_event(c.value)) &&
-  !asks_new(a.step) &&
-  !asks_new(b.step)
+  !rest.iter().any(c => by_event(c.value))
 }
 
 ///|
@@ -137,8 +136,8 @@ fn make_alike(a : Call, b : Call, x : May, y : May) -> Bool {
 ///    tell whether an arm is done to r, if that arm, and whichever is done instead, is this one or none
 ///    (`arms_only`). To find a row by it, to choose among others, to order them, to work out a value or to
 ///    decide on another arm is to read it otherwise.
-/// 4. The rule is not kept to the first few of a set, does not ask for one at least, and refuses nothing
-///    where a row is not found (`finds_quietly`).
+/// 4. The rule is not kept to the first few of a set and does not ask for one at least; and where r is
+///    removed, it says that nothing is done if there is none (`finds_quietly`).
 ///
 /// Then the first of the two leaves r as the arm leaves it. By 3 the second does the arm to r or nothing:
 /// it finds that r has been brought there already, and nothing more is done to it, and nothing goes along
@@ -195,15 +194,17 @@ fn Work::same_for_both(
 }
 
 ///|
-/// Whether it says nothing where the row it is about is gone, or where rows of its set are out. That is
-/// asked of what is done to a row that is made where there is none only as long as it is not removed.
+/// Whether it is nothing to the rule that the other one has done this to the row before. Of a set the row
+/// is out then. A row by itself is still found, but where it is removed: then it is said that nothing is
+/// done where it is not there. One that is said always to be there is not, and one that would be made anew
+/// is made and removed.
 fn finds_quietly(step : @plan.StepPlan, arm : Array[@plan.EffectPlan]) -> Bool {
+  let stays = !arm.iter().any(e => e is Remove)
   match step.host {
     At(ById(_, missing~)) | At(ByMaybe(_, none=_, missing~)) =>
-      missing is (None | Some(Skip(_)))
-    At(ByKey(key=_, _, missing~)) => missing is Skip(_)
-    At(OwnRow) => true
-    At(OrBorn(key=_, _, rest=_)) => !arm.iter().any(e => e is Remove)
+      stays || missing is Some(Skip(_))
+    At(ByKey(key=_, _, missing~)) => stays || missing is Skip(_)
+    At(OwnRow | OrBorn(key=_, _, rest=_)) => stays
     Each(each) => each.take is None && each.if_none is None
   }
 }

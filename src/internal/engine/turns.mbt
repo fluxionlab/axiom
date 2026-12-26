@@ -350,17 +350,7 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
   self.over = if all_in { Some((over, found)) } else { None }
   let on = over.fork(over.store.now.copy())
   let call = self.calls[i]
-  // Taken away by one that wanted the same: that is what was asked for.
-  let gone = self.beside[i] is [_, ..] &&
-    call.step.host
-    is At(OwnRow | ById(_, missing=None) | ByMaybe(_, none=_, missing=None)) &&
-    self.mays[i].host is Some(row) &&
-    on.ask(() => on.store.get(row)) is None
-  let one = if gone {
-    Piece::{ call, parts: [], aside: Map([]), err: None, }
-  } else {
-    on.go_through(call, need is [_, ..])
-  }
+  let one = on.go_through(call, need is [_, ..])
   over.same_moment(on)
   was.same_moment(on)
   was.swept.append(on.swept)
