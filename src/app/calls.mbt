@@ -50,32 +50,22 @@ fn[U] App::caller(self : App, by : @model.By[U]) -> @plan.ByPlan raise {
 }
 
 ///|
-/// Whether this declaration is the one the application was opened with. `known` has the rules a module has
-/// given to the interaction where it is put together (`Wiring::when_asked`), behind those it was declared
-/// with; the declaration knows nothing of them.
-fn says_the_same(known : @plan.AskPlan, declared : @plan.AskPlan) -> Bool {
-  let own = declared.steps.length()
-  physical_equal(known, declared) ||
-  (
-    known.steps.length() >= own &&
-    { ..known, steps: known.steps[:own].to_owned(), } == declared
-  )
-}
-
-///|
 /// Nothing is done that was not checked when the application was opened, be it that a module was not
-/// given to `App::open`.
+/// given to `App::open`. All that the interaction says itself has to be what the application was opened
+/// with. The rules given to it by `Wiring::when_asked` it does not know of: they are in what is handed
+/// back, and no part of what is compared.
 fn[I, S, U] App::known(
   self : App,
   interaction : @model.Interaction[I, S, U],
 ) -> @plan.AskPlan raise {
   let plan = interaction.plan(self.cap)
-  guard self.asks.get(plan.name) is Some(known) && says_the_same(known, plan) else {
+  guard self.asks.get(plan.name) is Some((declared, done)) &&
+    (physical_equal(declared, plan) || declared == plan) else {
     raise Broken::Broken(
       "\{plan.name} is not among the interactions the application was opened with",
     )
   }
-  known
+  done
 }
 
 ///|

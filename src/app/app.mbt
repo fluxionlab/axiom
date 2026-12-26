@@ -68,8 +68,10 @@ pub struct App {
   priv cap : @kernel.Cap
   priv engine : @engine.Engine
   priv door : @model.Door
-  /// By their names, so that whatever is handed in can be told to be what was opened.
-  priv asks : Map[String, @plan.AskPlan]
+  /// By their names, so that whatever is handed in can be told to be what was opened. An interaction is
+  /// here as it was declared, which is what one handed in has to be, and as it is done: with the rules
+  /// that were given to it where its module was put together.
+  priv asks : Map[String, (@plan.AskPlan, @plan.AskPlan)]
   priv processes : Map[String, @plan.ProcessPlan]
 }
 
@@ -215,11 +217,19 @@ pub async fn App::open_as(
     }
   }
   let door = @model.Door::new(cap)
+  let asks : Map[String, (@plan.AskPlan, @plan.AskPlan)] = Map([])
+  for m in modules {
+    for declared in m.declared(cap) {
+      if program.ask(declared.name) is Some(done) {
+        asks[declared.name] = (declared, done)
+      }
+    }
+  }
   let app = {
     cap,
     engine,
     door,
-    asks: Map::from_iter(program.asks.iter().map(a => (a.name, a))),
+    asks,
     processes: Map::from_iter(program.processes.iter().map(p => (p.name, p))),
   }
   (app, door)

@@ -777,6 +777,7 @@ pub struct Module {
   // private fields
 }
 pub fn Module::codes(Self, @kernel.Cap) -> Map[@plan.CodeKey, @code.Code]
+pub fn Module::declared(Self, @kernel.Cap) -> Array[@plan.AskPlan]
 pub fn Module::plan(Self, @kernel.Cap) -> @plan.ModulePlan
 
 pub struct Mutable {

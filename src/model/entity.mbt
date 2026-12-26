@@ -401,6 +401,8 @@ pub fn[E] Entity::part(self : Entity[E]) -> Part {
 /// A part of an application. Everything it uses has to be in one of its modules.
 pub struct Module {
   priv plan : @plan.ModulePlan
+  /// Its interactions as they were declared. In `plan` they have the rules `wires` gives them as well.
+  priv declared : Array[@plan.AskPlan]
   priv codes : @code.Codes
   priv owns : Array[(String, Mark)]
   priv signed : Array[(String, String, Mark)]
@@ -434,6 +436,13 @@ pub fn module_(
       )
     }
   }
+  let declared = parts.filter_map(p => {
+    if p.plan is Interaction(i) {
+      Some(i)
+    } else {
+      None
+    }
+  })
   let parts = parts.map(p => {
     guard p.plan is Interaction(i) else { return p }
     let steps = i.steps.copy()
@@ -461,6 +470,7 @@ pub fn module_(
       used: all.map(g => g.used).flatten(),
       unfit: all.map(g => g.unfit).flatten(),
     },
+    declared,
     codes,
     owns: all.map(g => g.owns).flatten(),
     signed: all.map(g => g.signed).flatten(),
@@ -471,6 +481,16 @@ pub fn module_(
 /// What the module says, with the types taken off. Only a package of the framework can ask.
 pub fn Module::plan(self : Module, _cap : @kernel.Cap) -> @plan.ModulePlan {
   self.plan
+}
+
+///|
+/// Its interactions as they were declared, without the rules `Wiring::when_asked` gives them: whoever is
+/// handed an interaction sees by it whether it is one of these. Only a package of the framework can ask.
+pub fn Module::declared(
+  self : Module,
+  _cap : @kernel.Cap,
+) -> Array[@plan.AskPlan] {
+  self.declared
 }
 
 ///|
