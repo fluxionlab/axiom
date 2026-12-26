@@ -307,6 +307,13 @@ async test "one more: a new version that the decision gives is its own as well" 
     })
   }
   it_ends(program([writes([Rewrite(["m"])])]), codes, "done")
+  // What the same rule makes beside it is not.
+  let one = new_thing(cell(Host, "Thing", "box", Id("Box")), number(7L), m=9L)
+  it_ends(
+    program([writes([Rewrite(["m"]), one])]),
+    codes,
+    "and then a has added",
+  )
 }
 
 ///|
@@ -336,4 +343,104 @@ async test "one of them is another: what is asked for has to count that one" {
   ends(same(m, number(6L)), at_most("ready", 9L), "done")
   // It is the number of the other one.
   ends(yes, at_most("best", 99L), "a has changed that")
+}
+
+///|
+/// Makes the thing with this number another one, when it is its turn.
+fn makes(name : String, n : Int64, m : Int64) -> @plan.StepPlan {
+  step(
+    name,
+    "Thing",
+    things(same(of_thing("n"), number(n)), of=IdOf(Event), with_new=true),
+    [Set(put("m", number(m)))],
+  )
+}
+
+///|
+async test "one more: it was counted once, but not when it was asked for" {
+  let (reads, codes) = by_things(None)
+  let nine = step("a", "Box", named, [new_thing(the_box, told("x"), m=9L)])
+  let shuts = step("shuts", "Box", At(OwnRow), [
+    Moves(column="state", from=["Full"], to="Shut", or_refuse=None),
+  ])
+  let program = (first : Array[@plan.StepPlan]) => {
+    ready_counts(
+      boxes(
+        [nine],
+        reads~,
+        gates=[{ ..when_full(at_most("ready", 9L)), state: "Shut", }],
+        wires=[
+          on_new([fills]),
+          on_full([..first, stands(shuts, 9)]),
+          {
+            on: Enters(entity="Box", column="state", state="Shut"),
+            steps: [makes("z", 2L, 9L)],
+            after: [],
+          },
+        ],
+      ),
+      same(of_line("m"), number(9L)),
+    )
+  }
+  // It has nine, then it has not, and is asked for; then it has nine again.
+  it_ends(program([stands(makes("y", 2L, 0L), 1)]), codes, "a has added")
+  it_ends(program([]), codes, "done")
+}
+
+///|
+async test "one more: whether it fits hangs on another row" {
+  let note = cell(Line, "Thing", "note", Int, hops=[
+    { via: "box", to: "Box", maybe: false, now: false, },
+  ])
+  let (reads, codes) = by_things(Some(same(of_line("m"), note)))
+  let notes = step("a", "Box", named, [Set(put("note", number(5L)))])
+  let all = at_most("things", 9L)
+  it_ends(boxes([notes], reads~), codes, "and then what followed has added t0")
+  it_ends(boxes([], reads~), codes, "done")
+  // Asked for after that, it is counted.
+  it_ends(boxes([notes], reads~, checks=[all]), codes, "done")
+  // It fits, then it does not, and is asked for; then the box is another, and it fits once more.
+  let moves = (from : String, to : String) => {
+    @plan.EffectPlan::Moves(column="state", from=[from], to~, or_refuse=None)
+  }
+  let none = step("a", "Thing", things(same(of_thing("n"), number(5L))), [
+    Set(put("m", number(0L))),
+  ])
+  let program = boxes(
+    [none, step("b", "Box", named, [moves("Open", "Full")])],
+    reads~,
+    gates=[{ ..when_full(all), state: "Shut", }],
+    wires=[
+      on_full([
+        stands(makes("y", 5L, 9L), 1),
+        stands(step("shuts", "Box", At(OwnRow), [moves("Full", "Shut")]), 9),
+      ]),
+      {
+        on: Enters(entity="Box", column="state", state="Shut"),
+        steps: [step("z", "Box", At(OwnRow), [Set(put("note", number(9L)))])],
+        after: [],
+      },
+    ],
+  )
+  it_ends(program, codes, "and then what followed has added t0")
+}
+
+///|
+async test "one more: one that the decision leaves out is none of them" {
+  let (reads, _) = by_things(None)
+  let but = (state : String) => {
+    let codes : @code.Codes = Map::from_array([
+      (
+        Decide("Go"),
+        @code.Code::Decide(async fn(port, told) {
+          guard told["box"] is Text(id) else { fail("there is no box") }
+          ignore(port.all(0, id, except=Some(("state", state))))
+          []
+        }),
+      ),
+    ])
+    codes
+  }
+  it_ends(boxes([adds], reads~), but("Done"), "and then a has added")
+  it_ends(boxes([adds], reads~), but("New"), "done")
 }
