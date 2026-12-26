@@ -198,27 +198,43 @@ async test "whatever the application makes of an error, nothing of that transact
     // It gives up waiting for a dispatch, and goes on as if nothing were.
     let slow = async fn(run : @engine.Run) {
       first(run)
-      faulty.at = async fn(_) { @async.sleep(60_000) }
+      let mut stands = false
+      faulty.at = async fn(_) {
+        stands = true
+        @async.sleep(60_000)
+      }
       defer {
         faulty.at = _ => ()
       }
-      let done = @async.with_timeout_opt(50, async fn() {
-        ignore(@engine.step(run, paying("ann", "o1", 1L, "slow")))
+      @async.with_task_group(async fn(group) {
+        let step = group.spawn(allow_failure=true, async fn() {
+          ignore(@engine.step(run, paying("ann", "o1", 1L, "slow")))
+        })
+        while !stands {
+          @async.pause()
+        }
+        step.cancel()
       })
-      assert_eq(done, None)
     }
     assert_eq(says(slow), "broken: a dispatch in this transaction was cut off")
-    // It takes longer than it said.
-    let how = ends(() => {
-      @engine.together(engine, within=50L, async fn(run) {
-        first(run)
-        @async.sleep(60_000)
+    // It takes longer than it said: between two dispatches, or in the middle of one. How far it has
+    // come by then makes no difference to what is said.
+    for stands_still in [false, true] {
+      let how = ends(() => {
+        @engine.together(engine, within=50L, async fn(run) {
+          if stands_still {
+            faulty.at = async fn(_) { @async.sleep(60_000) }
+          }
+          first(run)
+          @async.sleep(60_000)
+        })
       })
-    })
-    assert_eq(
-      how, "broken: a transaction of the application took longer than it said it would",
-    )
-    assert_eq(count(engine, "Payout"), 0)
+      faulty.at = _ => ()
+      assert_eq(
+        how, "broken: a transaction of the application took longer than it said it would",
+      )
+      assert_eq(count(engine, "Payout"), 0)
+    }
     // And after all that it goes through.
     @engine.together(engine, within=60_000L, first)
     assert_eq(count(engine, "Payout"), 1)
