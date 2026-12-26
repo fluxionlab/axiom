@@ -1495,3 +1495,77 @@ async test "a new row points at another that is made just before it" {
     }
   }
 }
+
+///|
+/// A lamp is made in a flat, and that causes one more to each lamp of the flat with a lower number. Which number
+/// the new one will be given is not told before it is made, so all lamps of the flat are held from the start.
+async test "which of a set are meant hangs on a number that a new row has yet to be given" {
+  let (d, s) = (flat.f, lamp.f)
+  let m = levels_module(w => {
+    w.when_asked(ask_all, (i, _) => {
+      [
+        @m.at(flat, e => @m.by_id(e[i.a]), (x, _) => {
+          @m.always(
+            @m.apply(
+              @m.born(lamp, _ => {
+                [
+                  s.flat.from(x.id()),
+                  s.k.from(@m.lit(10L)),
+                  s.n.from(@m.lit(0L)),
+                  s.st.born(P),
+                ]
+              }),
+            ),
+          )
+        }),
+      ]
+    })
+    w.on(lamp.born(), [
+      @m.each(
+        lamp,
+        within=s.flat,
+        of=e => e[s.flat],
+        where_=(x, e) => x[s.no].less(e[s.no]),
+        (x, _) => @m.always(@m.apply(x.set(s.n, x[s.n] + @m.lit(1L)))),
+      ),
+    ])
+  })
+  came(
+    "a third lamp is made",
+    "0 6 1, 1 6 2, 10 0 3",
+    m,
+    [("Lamp", "\"k\", \"n\", \"no\"")],
+    async fn(t) {
+      let house = t.seed(house, [@trial.holds(house.f.max, 0L)])
+      let one = t.seed(flat, [
+        @trial.holds(d.house, house),
+        @trial.holds(d.nr, 0L),
+        @trial.holds(d.lim, 0L),
+      ])
+      let lamps = []
+      for k in 0L..<2L {
+        lamps.push(
+          t.seed(lamp, [
+            @trial.holds(s.flat, one),
+            @trial.holds(s.k, k),
+            @trial.holds(s.n, 5L),
+            @trial.holds(s.st, P),
+          ]),
+        )
+      }
+      let f = ask_all.f
+      ignore(
+        t
+        .app()
+        .dispatch(ask_all, by=t.door().system("c"), [
+          f.house.to(house),
+          f.a.to(one),
+          f.b.to(one),
+          f.s.to(lamps[0]),
+          f.t.to(lamps[1]),
+          f.u.to(lamps[1]),
+        ]),
+      )
+    },
+  )
+}

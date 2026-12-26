@@ -42,3 +42,56 @@ async test "a new row that comes into the set of another only by what is done to
   }
   assert_eq(wrong, [])
 }
+
+///|
+/// The same where it is not the rule that makes the book that sets it to nought, but one that is said to come
+/// after that one. If the two are first, the new book is one of those that are gone through.
+async test "a new row that comes into the set of another only by what a third does to it" {
+  let changes = (finds : Finds, asks : Asks_, n : Int64, place : Int32?) => OnShelf::{
+    finds,
+    asks,
+    deed: { n: Some(Is_(n)), m: None, edit: false, move_: 0, },
+    new_: None,
+    place,
+  }
+  let through = changes(
+    All_(Of(Two), ByNumber(false), None, false, false),
+    NIs(1L),
+    7L,
+    None,
+  )
+  let makes = changes(Sure(Of(Two), Nr(1L), Is_(1L)), Any_, 2L, Some(0))
+  let after_it = (n : Int64) => {
+    changes(With(Of(Two), Nr(1L), true), Any_, n, Some(1))
+  }
+  let wrong = []
+  for
+    c in [
+      (0L, "needs an order"),
+      // It never comes to be among them.
+      (3L, "1 1 1 1 h, 2 1 3 0 p, 2 2 2 2 p | 4, 1000004"),
+    ] {
+    let (n, expect) = c
+    for ones in [[through, makes, after_it(n)], [after_it(n), makes, through]] {
+      let case : Case = {
+        ones,
+        after: None,
+        turn: Unsaid,
+        books: [(1, 1L, 1L, 1L, "h", None), (2, 2L, 2L, 2L, "p", None)],
+        most: [4L, 4L],
+        by: 2L,
+        edit: None,
+        few: true,
+      }
+      for set in [false, true] {
+        let got = case.by_engine(@app.sqlite(":memory:"), set).0
+        if got != expect {
+          wrong.push(
+            "set to \{n}, asked by the \{if set { "set" } else { "arm" }}: it comes to \{got}; the orders come to \{@debug.to_string(case.by_hand(set))}",
+          )
+        }
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}

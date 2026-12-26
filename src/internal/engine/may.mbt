@@ -37,6 +37,27 @@ priv struct Does {
 }
 
 ///|
+/// Who has a key once somebody has changed who has it.
+priv enum Taker {
+  Nobody
+  This(@plan.RowKey)
+}
+
+///|
+/// Which row has the key after this. The row it is done of is not always the one whose key it is: where a row
+/// is removed, those that go along leave theirs too. But whoever goes leaves it, and does not take it.
+fn Does::takes_it(self : Does) -> Taker {
+  if self.arm.iter().any(e => e is Remove) {
+    Nobody
+  } else {
+    match self.row {
+      Some(row) => This(row)
+      None => This({ entity: "", id: ANY, })
+    }
+  }
+}
+
+///|
 /// What a cell holds when the turn of the one that looks has come, as far as that is told before anything is
 /// done. It is good for two things, and not every value is good for both:
 ///
@@ -348,7 +369,7 @@ priv struct Guess {
   /// One of those before it may take a row away.
   goes : Bool
   /// The keys that those before it may give to a row or take from it, and which row that is.
-  keyed : Array[(Place, @plan.RowKey?)]
+  keyed : Array[(Place, Taker)]
   /// What the others may make, those that come after it left out.
   coming : Array[Coming]
   /// What this column of a row that another makes may be after its birth: what whoever makes it writes into it,
@@ -1666,8 +1687,11 @@ fn Guess::look(self : Guess) -> May raise @eval.Short {
     for one in self.keyed {
       if one.0.like(at) {
         free = true
+        if one.1 is Nobody {
+          continue
+        }
         let host = match one.1 {
-          Some(row) if !is_any(row.id) =>
+          This(row) if !is_any(row.id) =>
             match self.row(row) {
               Some(found) => self.known(row, found.cells)
               // One of the new ones, which was born with another key.

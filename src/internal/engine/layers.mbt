@@ -565,6 +565,7 @@ async fn Work::line_up_set(
           step.name,
           each.anchor,
           self.ask(() => @eval.value(each.of, none)),
+          cause?=none.event,
         )
     }
   }
@@ -600,7 +601,7 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
     if after {
       self.hold_for(call.event.node, stand, rule=step.name)
     }
-    let none = self.eyes(event=stand.event, was?=stand.was)
+    let none = self.eyes(event=stand.event, was?=stand.was, rule=step.name)
     let row = (id : String) => {
       on(none, { row: Row({ entity, id, }), newborn: false, })
     }
@@ -650,6 +651,10 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
     for n, id in ids {
       if each.take is Some(most) && taken >= most {
         break
+      }
+      // One before it may have taken it along. Then it is in no set any more, and has no turn.
+      if one_by_one && self.store.now.get({ entity, id, }) is Some(None) {
+        continue
       }
       let places = if one_by_one {
         let (yes, places) = self.fits(each.where_, row(id))
@@ -765,7 +770,10 @@ async fn Work::perform(self : Work, call : Call) -> Unit {
   let row = At::Row({ entity: step.entity, id, })
   self.choose(
     step,
-    on(self.eyes(event=stand.event, was?=stand.was), { row, newborn: false, }),
+    on(self.eyes(event=stand.event, was?=stand.was, rule=step.name), {
+      row,
+      newborn: false,
+    }),
     Doing::of(
       step.from(node=event.node, step=call.place, branch=Arm(0), effect=0),
     ),

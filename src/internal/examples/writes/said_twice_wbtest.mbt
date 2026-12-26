@@ -83,7 +83,7 @@ let headcount : @m.Pen[Headcount] = @m.pen(@m.name("Headcount"), c => {
 })
 
 ///|
-let too_many : @m.Refusal = @m.refusal("too_many", status=409)
+let over_full : @m.Refusal = @m.refusal("too_many", status=409)
 
 ///|
 let is_over : @m.Refusal = @m.refusal("is_over", status=409)
@@ -124,7 +124,7 @@ fn gang_of(stands : Stands, bounded~ : Bool = false) -> @m.Entity[Gang] {
       },
       checks=g => {
         if bounded && total && !(other is None) {
-          [@m.check(x => x[g.total].at_most(@m.lit(100)), or_refuse=too_many)]
+          [@m.check(x => x[g.total].at_most(@m.lit(100)), or_refuse=over_full)]
         } else {
           []
         }
@@ -241,7 +241,7 @@ fn Case::of(
             }
           }
         },
-        or_refuse=too_many,
+        or_refuse=over_full,
       ),
     ]
   })

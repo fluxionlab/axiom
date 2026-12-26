@@ -47,6 +47,8 @@ priv struct Eyes {
   me : (String, String)?
   /// Only to guess what will be needed: nothing hangs on it, and nobody makes sure of it.
   hint : Bool
+  /// The rule that looks, where it is one. It is named where it cannot go on.
+  rule : String?
 }
 
 ///|
@@ -57,6 +59,7 @@ fn Work::eyes(
   was? : At,
   line? : At,
   hint~ : Bool = false,
+  rule? : String,
 ) -> Eyes {
   {
     work: self,
@@ -68,6 +71,7 @@ fn Work::eyes(
     frame: None,
     me: None,
     hint,
+    rule,
   }
 }
 
@@ -167,7 +171,12 @@ fn Eyes::read(
         None => {
           guard self.work.program().entity(entity) is Some(plan) &&
             plan.column(column) is Some({ how: Fixed | Link | Caller(_), .. }) else {
-            raise Wrong("\{key.entity} \{key.id} is not there any more")
+            let who = self.rule
+              .map(rule => "\{rule}: it")
+              .unwrap_or("something")
+            raise Wrong(
+              "\{who} reads \{column} of what has caused it, and \{key.entity} \{key.id} is not there any more; what stood there then is read with `was`",
+            )
           }
           from(cells)
         }
