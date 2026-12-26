@@ -198,6 +198,7 @@ pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
 pub fn Tables::told_again(Self, Retold, old~ : Map[String, @plan.Value], born~ : Int64, new~ : Map[String, @plan.Value]) -> Bool raise @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
 pub fn Tables::waits(Self, String, String) -> String raise @run.Stop
+pub fn Tables::wants_apart(Self, Array[Write], @hold.Wanted) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Trouble {

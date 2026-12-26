@@ -298,6 +298,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
       keys: [],
       gates: [],
       checks: [],
+      aparts: [],
       one_of: [],
       on_remove: Map([]),
       sequences: [],

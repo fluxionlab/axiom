@@ -128,7 +128,9 @@ pub struct Rule {
 
 ///|
 /// The checks of what is said of entities, of callers and of what an interaction takes.
-pub let said_rules : Array[Rule] = [..declared, ..calling, ..named, two_records]
+pub let said_rules : Array[Rule] = [
+  ..declared, ..apart_rules, ..calling, ..named, two_records,
+]
 
 ///|
 /// The checks of what is done: by rules, processes and timers, and to whom.

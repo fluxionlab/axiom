@@ -371,7 +371,8 @@ pub(all) struct Landed {
 /// Each row it has put there it tells to `Held::born`.
 ///
 /// `standing`: the version and the last event of rows that were read under their lock; of the others it
-/// asks. `last`: the transaction commits next, and the commit looks at the references.
+/// asks. Where rows may not overlap, those with the same values are done one after the other; that is held
+/// here if it is not yet. `last`: the transaction commits next, and the commit looks at the references.
 pub async fn land(
   env : @run.Env,
   tables : Tables,
@@ -380,6 +381,10 @@ pub async fn land(
   last~ : Bool = false,
 ) -> Landed raise @run.Stop {
   let held = landing.held
+  let wanted = @hold.Wanted::new()
+  if tables.wants_apart(landing.writes, wanted) {
+    @hold.take(env, held, wanted)
+  }
   let done = tables.land_in(
     held.tx(),
     landing,

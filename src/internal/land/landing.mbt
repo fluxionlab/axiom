@@ -796,10 +796,13 @@ async fn Tables::land_in(
     writer.count_on(rows)
   }
   writer.record(landing, rows, standing, holds)
-  if self.dialect is Postgres && !last {
+  let apart = writer.stay_apart(rows)
+  if self.dialect is Postgres && (!last || apart) {
     let _ = writer.execute("SET CONSTRAINTS ALL IMMEDIATE", [])
     // Another dispatch may follow in the same transaction.
-    let _ = writer.execute("SET CONSTRAINTS ALL DEFERRED", [])
+    if !last {
+      let _ = writer.execute("SET CONSTRAINTS ALL DEFERRED", [])
+    }
   }
   { wrote, blobs, }
 }

@@ -64,6 +64,10 @@ let how_to_read : Array[(@words.Topic, String)] = [
     "not personal: the author says that it is not personal data, with the reason in brackets.",
   ),
   (
+    Overlap,
+    "rows that never overlap: each lasts from the one up to the other, which is no part of it; without the first it began before everything, without the second it never ends. One without a value in what is to be the same is in nobody's way. One that ends before it begins is refused with the same code. Whoever writes such rows with the same values does it one after the other.",
+  ),
+  (
     ErasedOn,
     "erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.",
   ),
@@ -132,6 +136,7 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     ..section("callers", kinds(needed, entities, teller)),
     ..section("claims", claims(callers, interactions, teller)),
     ..section("columns", columns(entities, callers, teller)),
+    ..section("rows that never overlap", never_overlap(limits, teller)),
     ..section("erased on", erased_on(entities, teller)),
     ..section("anyone's rows, by who may name them", anyones(interactions)),
     ..section(
@@ -447,4 +452,27 @@ fn erased_on(
       ["\{name}: \{on.join(", ")}"]
     }
   })
+}
+
+///|
+/// Which rows never overlap, each with what whoever would make them is answered.
+fn never_overlap(
+  limits : Array[@plan.LimitsPlan],
+  teller : @words.Teller,
+) -> Array[Array[String]] {
+  let out = []
+  for l in limits {
+    for a in l.aparts {
+      teller.note(Overlap)
+      let counts = match a.while_ {
+        Some((column, states)) =>
+          ", while \{column} = \{states.map(@words.told).join(" or ")}"
+        None => ""
+      }
+      out.push([
+        "\{l.entity}: from \{a.from} to \{a.until}, no two with the same \{a.columns.join(", ")}\{counts}, else \{@words.told(a.or_refuse.code)}",
+      ])
+    }
+  }
+  out
 }

@@ -84,7 +84,7 @@ pub fn[T] edit(Type[T]) -> Type[Edit[T]]
 
 pub fn[H, V, T] empty() -> Expr[H, V, Array[T]]
 
-pub fn[E] entity(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]]) -> Entity[E]
+pub fn[E] entity(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]], apart? : (E) -> Array[Apart[E]]) -> Entity[E]
 
 pub let failure : Failure
 
@@ -146,6 +146,8 @@ pub fn[H, I] need(Entity[H], (Event[H, I]) -> Target[H, I], (Host[H, I], Event[H
 
 pub fn never_look_up(why~ : String) -> LookUp
 
+pub fn[E, A : Bound, B : Bound, K : Stored, L : Stored] no_overlap(Array[Col[E]], from~ : Field[E, A, K], until~ : Field[E, B, L], while_? : InStates[E], or_refuse~ : Refusal) -> Apart[E]
+
 pub fn[H, V, T] none() -> Expr[H, V, T?]
 
 pub fn[T] not_personal(Type[T], why~ : String) -> Type[T]
@@ -168,7 +170,7 @@ pub fn[H, V] own_row() -> Target[H, V]
 
 pub fn[E, X, K1 : Groups, K2 : Groups] pair_key(Field[E, Id[X], K1], Field[E, Id[X], K2], itself~ : Itself, while_? : InStates[E], replays? : Bool, gives_back? : Array[Col[E]], or_refuse~ : Refusal) -> Key[E]
 
-pub fn[E] pen(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]]) -> Pen[E]
+pub fn[E] pen(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]], apart? : (E) -> Array[Apart[E]]) -> Pen[E]
 
 pub fn[T] personal(Type[T]) -> Type[Personal[T]]
 
@@ -261,6 +263,10 @@ pub struct Answer[E, P] {
 }
 
 pub struct Anyone {
+  // private fields
+}
+
+pub struct Apart[E] {
   // private fields
 }
 
@@ -417,6 +423,7 @@ pub fn Date::of(Int32, Int32, Int32) -> Self?
 pub fn Date::parts(Self) -> (Int32, Int32, Int32) raise
 pub fn Date::plus_days(Self, Int64) -> Self raise
 pub fn Date::weekday(Self) -> Weekday raise
+pub impl Bound for Date
 pub impl Literal for Date
 pub impl Ordered for Date
 pub impl Same for Date
@@ -1162,6 +1169,7 @@ pub fn Time::ms(Self) -> Int64
 pub fn Time::plus(Self, Span) -> Self raise
 pub fn Time::since(Self, Self) -> Span raise
 pub fn Time::weekday(Self, Zone) -> Weekday raise
+pub impl Bound for Time
 pub impl Moment for Time
 pub impl Ordered for Time
 pub impl Same for Time
@@ -1320,6 +1328,11 @@ pub trait AtBirth {
 
 pub trait Behind {
 }
+
+pub trait Bound {
+}
+pub impl Bound for Int64
+pub impl[T : Bound] Bound for T?
 
 pub(open) trait Choice {
   fn text(Self) -> String

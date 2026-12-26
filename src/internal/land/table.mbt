@@ -18,6 +18,7 @@ priv struct Table {
   timers : Array[Timer]
   /// What always holds of a row, as the database can say it, and which of the checks it is.
   checks : Array[(Int32, @plan.Ast)]
+  aparts : Array[@plan.ApartPlan]
   /// Whether it is kept when a row was born.
   born : Bool
   /// The lines columns of other rows are taken from: the name of the index, the reference, the order.
@@ -117,6 +118,10 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
     },
     checks: match program.limits_of(e.name) {
       Some(l) => l.checks.mapi((i, c) => (i, c.cond))
+      None => []
+    },
+    aparts: match program.limits_of(e.name) {
+      Some(l) => l.aparts
       None => []
     },
     born: keys_plan_of(program, e.name).iter().any(k => k.replays),
@@ -302,6 +307,14 @@ fn statements(
         limits.push(
           "CONSTRAINT \{@names.row_check(t.name, one.0)} CHECK ((\{said}) IS TRUE)",
         )
+      }
+    }
+    for i, apart in t.aparts {
+      limits.push(apart_order(t, i, apart))
+      match dialect {
+        Postgres => limits.push(apart_constraint(t, i, apart))
+        Sqlite =>
+          after.push({ table: t.called(), sql: apart_index(t, i, apart), })
       }
     }
     out.push({

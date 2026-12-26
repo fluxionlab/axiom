@@ -25,6 +25,15 @@ pub(all) enum AlsoPlan {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ApartPlan {
+  columns : Array[String]
+  from : String
+  until : String
+  while_ : (String, Array[String])?
+  or_refuse : RefusalPlan
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ArgPlan {
   name : String
   ty : TypePlan
@@ -405,6 +414,7 @@ pub(all) struct LimitsPlan {
   keys : Array[KeyPlan]
   gates : Array[GatePlan]
   checks : Array[CheckPlan]
+  aparts : Array[ApartPlan]
   one_of : Array[(Array[String], Bool)]
   on_remove : Map[String, OnRemove]
   sequences : Array[(String, Array[String])]
@@ -901,6 +911,7 @@ pub(all) enum Spot {
   Row(RootKey, Int32)
   Key(RootKey, Int32)
   Doors(String)
+  Apart(String, Int32)
 }
 
 #derive(Eq, @debug.Debug)

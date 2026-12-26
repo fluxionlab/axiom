@@ -123,7 +123,16 @@ fn limits(
   checks~ : Array[@plan.CheckPlan] = [],
   on_remove~ : Map[String, @plan.OnRemove] = Map([]),
 ) -> @plan.LimitsPlan {
-  { entity, keys, gates, checks, one_of: [], on_remove, sequences: [], }
+  {
+    entity,
+    keys,
+    gates,
+    checks,
+    aparts: [],
+    one_of: [],
+    on_remove,
+    sequences: [],
+  }
 }
 
 ///|

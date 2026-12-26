@@ -34,8 +34,9 @@ pub fn[E] pen(
   keys~ : (E) -> Array[Key[E]] = _ => [],
   gates~ : (E) -> Array[Gate[E]] = _ => [],
   checks~ : (E) -> Array[Check[E]] = _ => [],
+  apart~ : (E) -> Array[Apart[E]] = _ => [],
 ) -> Pen[E] {
-  { entity: entity(name, columns, keys~, gates~, checks~), }
+  { entity: entity(name, columns, keys~, gates~, checks~, apart~), }
 }
 
 ///|

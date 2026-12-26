@@ -10,6 +10,8 @@ pub(all) enum Topic {
   Shared
   NotPersonal
   ErasedOn
+  /// Rows of which no two overlap in time.
+  Overlap
   /// A condition that asks the caller.
   Condition
   /// In which states somebody no longer counts.

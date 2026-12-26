@@ -71,7 +71,17 @@ fn LimitsPlan::unbuilt(
   out : Array[(String, String)],
 ) -> Unit {
   // The numbers are told of at their columns.
-  let { entity, keys, gates, checks, one_of, on_remove, sequences: _, } = self
+  // The listing tells the rows that do not overlap.
+  let {
+    entity,
+    keys,
+    gates,
+    checks,
+    aparts: _,
+    one_of,
+    on_remove,
+    sequences: _,
+  } = self
   let say = (yes : Bool, what : String) => if yes { out.push((entity, what)) }
   for k in keys {
     let {

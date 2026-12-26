@@ -134,6 +134,19 @@ pub fn row_check(entity : String, check : Int32) -> String {
 }
 
 ///|
+/// What keeps the rows of this entity from overlapping: on PostgreSQL the constraint, and on SQLite the
+/// index by which the others with the same values are found.
+pub fn apart(entity : String, place : Int32) -> String {
+  quoted("\{entity}.apart.\{place}")
+}
+
+///|
+/// The constraint that none of them ends before it begins.
+pub fn apart_order(entity : String, place : Int32) -> String {
+  quoted("\{entity}.apart.\{place}.order")
+}
+
+///|
 pub fn primary_key(entity : String) -> String {
   quoted("\{entity}.id")
 }
@@ -165,6 +178,29 @@ pub fn key_lock(
     values[1] = a
   }
   Some("\{entity}.key.\{key} \{@digest.sha256_hex(values.join(""))}")
+}
+
+///|
+/// What is locked for a row with these values, for as long as it is asked whether it overlaps with
+/// another that has the same: the values stand in it as in `key_lock`. None where the row does not count.
+pub fn apart_lock(
+  entity : String,
+  place : Int32,
+  plan : @plan.ApartPlan,
+  cells : @plan.Cells,
+) -> String? {
+  if plan.while_ is Some((column, states)) &&
+    !(cells.get(column) is Some(Text(s)) && states.contains(s)) {
+    return None
+  }
+  let values = []
+  for c in plan.columns {
+    match cells.get(c) {
+      None | Some(Null | Gone) => return None
+      Some(v) => values.push(spelled(v))
+    }
+  }
+  Some("\{entity}.apart.\{place} \{@digest.sha256_hex(values.join(""))}")
 }
 
 ///|

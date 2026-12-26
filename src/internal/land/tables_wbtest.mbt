@@ -212,6 +212,7 @@ async fn a_record_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
     keys: [],
     timers: [],
     checks: [],
+    aparts: [],
     born: false,
     lines: [],
   }
