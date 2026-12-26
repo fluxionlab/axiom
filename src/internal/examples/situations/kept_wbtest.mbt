@@ -1036,7 +1036,7 @@ let kept : Array[(String, Array[Kept])] = [
     ],
   ),
   (
-    "whatever can be told is held before anything is done",
+    held_first,
     [
       {
         case: {
@@ -1193,7 +1193,7 @@ let kept : Array[(String, Array[Kept])] = [
     ],
   ),
   (
-    "one is made out of another, and that out of a third",
+    told_to_an_end,
     [
       {
         case: {
@@ -1408,10 +1408,12 @@ fn heads_of(what : String) -> String {
 }
 
 ///|
-async test "what has once been found wrong is right" {
+/// Runs those that were found by one of these, and tells which of them are wrong.
+async fn run_kept(which : (String) -> Bool) -> Unit {
   let tries = Tries::new("kept")
   for one in kept {
     let (name, all) = one
+    guard which(name) else { continue }
     for i, one in all {
       let { case, books, most, } = one
       let places = case.ones.filter_map(one => one.place)
@@ -1426,6 +1428,27 @@ async test "what has once been found wrong is right" {
       "\{tries.wrong.length()} are wrong\n\{tries.wrong.map(x => heads_of(x)).join("\n")}\n\{tries.wrong[0]}",
     )
   }
+}
+
+///|
+let held_first = "whatever can be told is held before anything is done"
+
+///|
+let told_to_an_end = "one is made out of another, and that out of a third"
+
+///|
+async test "what has once been found wrong is right" {
+  run_kept(name => name != held_first && name != told_to_an_end)
+}
+
+///|
+async test "rows of which it can be told are held first, whatever cannot be told beside them" {
+  run_kept(name => name == held_first)
+}
+
+///|
+async test "to foretell what is made out of new rows comes to an end" {
+  run_kept(name => name == told_to_an_end)
 }
 
 ///|
