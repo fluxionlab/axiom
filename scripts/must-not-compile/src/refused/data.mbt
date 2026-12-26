@@ -106,3 +106,16 @@ fn letters(
   ignore(i.held_by_one(l.words, pupil, by=p => [p.name.told_by(l.number)])) //! 4014
   ignore(i.held_by_one(l.words, pupil, by=p => [p.notes.told_by(l.number)])) //! 4018
 }
+
+///|
+/// What somebody outside answers with is no row of ours.
+pub fn receipts(r : @m.Receipt[Card], user : @m.Name[User]) -> Unit {
+  ignore(r.col("n", @m.int))
+  ignore(r.derived("n", @m.int)) //! 4015
+  ignore(r.kept("n", @m.int, starts=0)) //! 4015
+  ignore(r.mutable("n", @m.int)) //! 4015
+  ignore(r.sequence("n", within=[])) //! 4015
+  ignore(r.caller("n", user)) //! 4015
+  ignore(r.refers("n", user)) //! 4015
+  ignore(r.state("n", all=[], born=[])) //! 4015
+}

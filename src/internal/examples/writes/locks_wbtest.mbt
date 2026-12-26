@@ -297,10 +297,10 @@ test "what is held by the applications the write side was settled with" {
       #|  [1] Refund Change AnsweredLate, Cause, round 0, SendRefund
       #|Due("OrderLapses")
       #|  0 Order Due
-      #|  1 Order Changed(["state"]) <- 0 OrderLapses due#1 Arm(0) 0
-      #|  2 Order Enters(column="state", state="lapsed") <- 0 OrderLapses due#1 Arm(0) 0
+      #|  1 Order Changed(["state"]) <- 0 orders: OrderLapses due#1 Arm(0) 0
+      #|  2 Order Enters(column="state", state="lapsed") <- 0 orders: OrderLapses due#1 Arm(0) 0
       #|  [0] Order Change Due, Cause, round 0, OrderLapses
-      #|  [1] Order Change Host, 0: hosts of OrderLapses due#1, round 0, OrderLapses due#1
+      #|  [1] Order Change Host, 0: hosts of orders: OrderLapses due#1, round 0, orders: OrderLapses due#1
       #|door Booking key
       #|door Offer share
       #|door Order share
@@ -403,13 +403,13 @@ test "what is held where somebody acts for another, is erased, or gives up a key
       #|  [3] Library Share NeedsUp, [2].library_id, round 2, Bring
       #|Due("Overdue")
       #|  0 Loan Due
-      #|  1 Loan Changed(["days"]) <- 0 Overdue due#1 Arm(0) 0
+      #|  1 Loan Changed(["days"]) <- 0 libraries: Overdue due#1 Arm(0) 0
       #|  [0] Loan Change Due, Cause, round 0, Overdue
       #|  [1] Library Share DueUp, [0].library_id, round 1, Overdue
-      #|  [2] Loan Change Host, 0: hosts of Overdue due#1, round 0, Overdue due#1
-      #|  [3] Library Share Up, [2].library_id, round 1, Overdue due#1
-      #|  [4] Library Share SweepEnter, 1: Event.library_id, node 1, Overdue due#1
-      #|  [5] Library Share LimitUp, 1: Event.library_id, node 1, Overdue due#1
+      #|  [2] Loan Change Host, 0: hosts of libraries: Overdue due#1, round 0, libraries: Overdue due#1
+      #|  [3] Library Share Up, [2].library_id, round 1, libraries: Overdue due#1
+      #|  [4] Library Share SweepEnter, 1: Event.library_id, node 1, libraries: Overdue due#1
+      #|  [5] Library Share LimitUp, 1: Event.library_id, node 1, libraries: Overdue due#1
       #|door Library key share
       #|door Loan key share
       #|door Reader key share

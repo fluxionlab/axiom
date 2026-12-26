@@ -4,7 +4,7 @@ let all : Array[@m.Module] = [bookings, check_ins, orders, pairings]
 ///|
 fn plans(modules : Array[@m.Module]) -> Array[@plan.ModulePlan] {
   let cap = @kernel.Cap::mint()
-  modules.map(m => m.plan(cap))
+  @m.plans_of_modules(modules, cap)
 }
 
 ///|
@@ -133,9 +133,9 @@ test "every rule has a name of its own, and every function is found by it" {
       #|CloseSlot#2
       #|EditOffer#1
       #|PlaceOrder#1
-      #|OrderLapses due#1
       #|SendRefund failed#1
       #|SendRefund completed#1
+      #|orders: OrderLapses due#1
       #|orders: Receipt.state enters late#1
     ),
   )

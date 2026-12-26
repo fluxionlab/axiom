@@ -131,7 +131,7 @@ struct Loan {
 }
 
 ///|
-let loan : @m.Entity[Loan] = @m.entity(
+let loan_pen : @m.Pen[Loan] = @m.pen(
   @m.name("Loan"),
   c => {
     let to = c.refers("reader_id", reader.name)
@@ -152,6 +152,9 @@ let loan : @m.Entity[Loan] = @m.entity(
   keys=l => [@m.key([l.library.col(), l.shelf.col()], or_refuse=not_now)],
   checks=l => [@m.check(x => x[l.days].at_most(x[l.most]), or_refuse=not_now)],
 )
+
+///|
+let loan : @m.Entity[Loan] = loan_pen.entity()
 
 ///|
 struct Strike {
@@ -321,7 +324,7 @@ let tidy : @m.Interaction[Tidy, Unit, Keeper] = @m.interaction(
         within=loan.f.library,
         of=e => e[i.library],
         where_=(l, _) => l[loan.f.days].more(@m.lit(3)),
-        order_by=[loan.f.days.rising()],
+        through=loan_pen.rows_in_turn(loan.f.days.rising()),
         door=@m.still_open(why="the next tidying takes it"),
         (l, e) => @m.always(@m.apply(l.set(loan.f.shelf, e[i.shelf]))),
       ),
@@ -361,19 +364,9 @@ let close : @m.Interaction[Close, Unit, Keeper] = @m.interaction(
 
 ///|
 /// A library that lends nothing any more asks for nothing back.
-let overdue : @m.Timer = @m.timer(
-  "Overdue",
-  of=loan,
-  at=l => l.due,
-  while_=l => l[loan.f.library.then(library.f.most)].more(@m.lit(0)),
-  does=[
-    @m.at(loan, _ => @m.own_row(), (l, _) => {
-      @m.always(
-        @m.apply(l.set(loan.f.days, l[loan.f.library.then(library.f.most)])),
-      )
-    }),
-  ],
-)
+let overdue : @m.Timer[Loan] = @m.timer("Overdue", of=loan, at=l => l.due, while_=l => {
+  l[loan.f.library.then(library.f.most)].more(@m.lit(0))
+})
 
 ///|
 struct Browse {
@@ -494,6 +487,13 @@ let libraries : @m.Module = @m.module_(
     overdue.part(),
   ],
   wires=w => {
+    w.on(overdue.due(), [
+      @m.at(loan, _ => @m.own_row(), (l, _) => {
+        @m.always(
+          @m.apply(l.set(loan.f.days, l[loan.f.library.then(library.f.most)])),
+        )
+      }),
+    ])
     w.compute(reader.f.strikes, @m.count(strike, by=strike.f.reader))
     w.compute(library.f.loans, @m.count(loan, by=loan.f.library))
     w.compute(town.f.libraries, @m.count(library, by=library.f.town))

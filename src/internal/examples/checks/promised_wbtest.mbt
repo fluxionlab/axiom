@@ -89,7 +89,7 @@ fn passed_each(
         within=letter.f.by,
         of=e => e[i.by],
         where_=(l, _) => where_(l),
-        any_order="each by itself",
+        through=@m.any_order(why="each by itself"),
         (l, e) => {
           @m.always(@m.apply(l.set(letter.f.to, @m.some(e[i.by].pointer()))))
         },
@@ -103,6 +103,25 @@ let twice = "C18 Pass#1: writes Letter.to, which is said to be written once (wri
 
 ///|
 let promised : Array[Example] = [
+  no(
+    "nothing_when_due",
+    "a timer, and nobody says what is done then",
+    bulbs([due("Late").part()]),
+    [
+      "C1 Late: no module says what is done when it is due: say it in the wires of one, with on(timer.due(), ..), or leave the timer out",
+    ],
+  ),
+  yes(
+    "due_told_elsewhere",
+    "another module says it, and a third says more",
+    {
+      let late = due("Late")
+      let more = (name : String) => {
+        @m.module_(name, [], wires=w => w.on(late.due(), [counted_on()]))
+      }
+      [..bulbs([late.part()]), more("one"), more("two")]
+    },
+  ),
   no(
     "written_twice",
     "what is written once, written whatever it holds",

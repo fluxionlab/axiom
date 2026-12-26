@@ -468,7 +468,7 @@ fn made(names : Names) -> Made {
               what = "set: \{all[here].0}"
               all[here].1
             },
-            any_order="each is written down by itself",
+            through=@m.any_order(why="each is written down by itself"),
             (_, _) => it_held(@m.lit(true), hit, what),
           ),
         )
@@ -477,19 +477,15 @@ fn made(names : Names) -> Made {
       steps
     },
   )
-  let (due, when_due) = rules(item, hit, "due", _ => @m.own_row(), (o, _) => {
+  let (is_due, when_due) = rules(item, hit, "due", _ => @m.own_row(), (o, _) => {
     [
       ..of_itself(host_itself(i, o)),
       ..of_what_is_above(host_above(i, b, shelf.f, o)),
     ]
   })
-  let due = @m.timer(
-    "Due",
-    of=item,
-    at=i => i.due,
-    while_=o => o[i.stage].among([Open]) & o[i.up.then(b.n)].equals(@m.lit(2)),
-    does=due,
-  )
+  let due = @m.timer("Due", of=item, at=i => i.due, while_=o => {
+    o[i.stage].among([Open]) & o[i.up.then(b.n)].equals(@m.lit(2))
+  })
   let (born, when_born) = rules(item, hit, "born", _ => @m.own_row(), (o, _) => {
     [
       ..of_itself(host_itself(i, o)),
@@ -524,6 +520,7 @@ fn made(names : Names) -> Made {
     ],
     wires=w => {
       w.on(item.born(), [..born, ..told, touches])
+      w.on(due.due(), is_due)
       w.compute(
         b.paid,
         @m.count(item, by=i.up, where_=r => r[i.kind].equals(@m.lit("paid"))),

@@ -85,7 +85,7 @@ test "without any one of the checks some example is not refused as it should be"
   let cap = @kernel.Cap::mint()
   let needed = placed()
     .map(x => {
-      @check.only_told_by_one([..x.1, ..x.0.modules].map(m => m.plan(cap)))
+      @check.only_told_by_one(@m.plans_of_modules([..x.1, ..x.0.modules], cap))
     })
     .flatten()
   let not_needed = [

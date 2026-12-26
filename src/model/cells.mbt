@@ -6,11 +6,15 @@ priv struct Bag {
   unfit : Array[(@plan.MistakeKind, String)]
   /// Whose pen wrote here.
   signed : Array[(String, Mark)]
+  /// The turns pens have given.
+  turns : Array[@plan.TurnPlan]
+  /// The columns of which it is said that they are written over whatever they have become.
+  overs : Array[@plan.OverPlan]
 }
 
 ///|
 fn Bag::empty() -> Bag {
-  { used: [], unfit: [], signed: [], }
+  { used: [], unfit: [], signed: [], turns: [], overs: [], }
 }
 
 ///|
@@ -19,6 +23,8 @@ fn Bag::all(bags : Array[Bag]) -> Bag {
     used: bags.map(b => b.used).flatten(),
     unfit: bags.map(b => b.unfit).flatten(),
     signed: bags.map(b => b.signed).flatten(),
+    turns: bags.map(b => b.turns).flatten(),
+    overs: bags.map(b => b.overs).flatten(),
   }
 }
 

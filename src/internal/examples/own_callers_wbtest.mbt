@@ -84,17 +84,7 @@ fn[U] chits(
     decide=(_, _, _) => [],
     does=(_, _) => [],
   )
-  let again = @m.timer(
-    "Again",
-    of=chit,
-    at=c => c.due,
-    while_=_ => @m.lit(true),
-    does=[
-      @m.at(chit, _ => @m.own_row(), (_, _) => {
-        @m.always(@m.apply(@m.born(chit, _ => [chit.f.due.to(None)])))
-      }),
-    ],
-  )
+  let again = @m.timer("Again", of=chit, at=c => c.due, while_=_ => @m.lit(true))
   [
     @m.module_(
       "own",
@@ -102,6 +92,11 @@ fn[U] chits(
       wires=w => {
         w.on(count_row.born(), [
           @m.at(count_row, _ => @m.own_row(), (_, _) => {
+            @m.always(@m.apply(@m.born(chit, _ => [chit.f.due.to(None)])))
+          }),
+        ])
+        w.on(again.due(), [
+          @m.at(chit, _ => @m.own_row(), (_, _) => {
             @m.always(@m.apply(@m.born(chit, _ => [chit.f.due.to(None)])))
           }),
         ])
@@ -117,7 +112,7 @@ test "a row that a rule makes is stamped only where one of that kind calls" {
     .filter(f => f.check == "C15")
     .map(f => f.what)
   }
-  let nobody = "stamps the caller as User, and Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls"
+  let nobody = "stamps the caller as User, and own: Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls"
   let always = (c : @m.Columns[Chit]) => ignore(c.caller("by_id", user.name))
   // By a person, and by somebody who acts for one.
   @debug.assert_eq(of(chits(person, always)), [nobody])
@@ -717,7 +712,7 @@ let own_callers : Array[Example] = [
     modules: chits(@m.anyone, c => ignore(c.caller("by_id", user.name))),
     refused: [
       "C15 Chit.by_id: stamps the caller as User, and own: Count born#1 makes such a row: Call, which leads to it, is not only for User. Use may_caller, or make it only where a User calls",
-      "C15 Chit.by_id: stamps the caller as User, and Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls",
+      "C15 Chit.by_id: stamps the caller as User, and own: Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls",
     ],
     listed: [],
   },
@@ -887,12 +882,10 @@ test "what is declared cannot be added to afterwards" {
   })
   let modules = [@m.module_("own", [row.part(), act.part()])]
   let plans = () => {
-    modules.map(m => {
-      let { name, parts, wires, derived, unrecorded, used, unfit, } = m.plan(
-        cap,
-      )
+    @m.plans_of_modules(modules, cap).map(m => {
+      let { name, parts, wires, derived, said, unrecorded, used, unfit, } = m
       assert_eq(unfit.length(), 0)
-      @debug.to_string((name, parts, wires, derived, unrecorded, used))
+      @debug.to_string((name, parts, wires, derived, said, unrecorded, used))
     })
   }
   let before = plans()

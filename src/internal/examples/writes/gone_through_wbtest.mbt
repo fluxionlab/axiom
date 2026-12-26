@@ -103,7 +103,7 @@ fn[V] go_through(
     within=cart.f.yard,
     of~,
     where_=(c, _) => c.holds(which.condition()),
-    any_order="each by itself",
+    through=@m.any_order(why="each by itself"),
     (c, _) => @m.always(@m.apply(c.set(cart.f.swept, @m.lit(1)))),
   )
 }

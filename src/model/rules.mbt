@@ -7,15 +7,34 @@ pub struct Effect[H, V] {
 }
 
 ///|
+/// That what has become of a column since its new value was read is to be lost.
+pub struct Over {
+  priv why : String?
+}
+
+///|
+/// Said where a column is set to a value that was read from it earlier in the same dispatch and carried
+/// here by another row: whatever others have made of it in between is written over, and is meant to be.
+/// To say why is better.
+pub fn over_what_came_between(why? : String) -> Over {
+  { why, }
+}
+
+///|
 /// Changes a column. Everything on the right is computed before anything is changed.
 pub fn[H, V, T, K : Settable] Host::set(
   _self : Host[H, V],
   f : Field[H, T, K],
   to : Expr[H, V, T],
+  over? : Over,
 ) -> Effect[H, V] {
+  let overs = match over {
+    Some({ why, }) => [@plan.OverPlan::{ column: f.name, why, }]
+    None => []
+  }
   {
     plans: [Set({ column: f.name, value: to.ast, even_if: [], })],
-    bag: Bag::empty(),
+    bag: { ..Bag::empty(), overs, },
   }
 }
 
@@ -387,20 +406,23 @@ pub fn[V] Step::counts_all(self : Step[V], why~ : String) -> Step[V] {
 
 ///|
 /// One thing by which it is told which goes first.
-pub struct InTurn[V] {
+#warnings("-unused_field")
+pub struct InTurn[H, V] {
   priv ast : @plan.Ast
   priv up : Bool
 }
 
 ///|
-pub fn[H, V, T : Ordered] Expr::first_least(self : Expr[H, V, T]) -> InTurn[V] {
+pub fn[H, V, T : Ordered] Expr::first_least(
+  self : Expr[H, V, T],
+) -> InTurn[H, V] {
   { ast: self.ast, up: true, }
 }
 
 ///|
 pub fn[H, V, T : Ordered] Expr::first_greatest(
   self : Expr[H, V, T],
-) -> InTurn[V] {
+) -> InTurn[H, V] {
   { ast: self.ast, up: false, }
 }
 
@@ -410,7 +432,7 @@ pub fn[H, V, T : Ordered] Expr::first_greatest(
 pub fn[H, V] Step::in_turn(
   self : Step[V],
   place~ : Int32 = 0,
-  by~ : (Event[H, V]) -> Array[InTurn[V]] = _ => [],
+  by~ : (Event[H, V]) -> Array[InTurn[H, V]] = _ => [],
 ) -> Step[V] {
   let by = by({ unit: (), }).map(t => (t.ast, t.up))
   { ..self, plan: { ..self.plan, line: Some({ place, by, }), }, }
@@ -435,6 +457,7 @@ fn[H, V] step(
   cases : Cases[H, V],
   bag : Bag,
 ) -> Step[V] {
+  let bag = Bag::all([{ ..Bag::empty(), used: [entity.plan], }, bag, cases.bag])
   {
     plan: {
       name: "",
@@ -443,10 +466,15 @@ fn[H, V] step(
       arms: cases.arms,
       after_above: false,
       counts_all: None,
-      line: None,
+      // Of several pens none can be told as the one: the plan has all of them beside the rule.
+      line: if bag.turns is [one] {
+        Some(one.line)
+      } else {
+        None
+      },
     },
     judges: cases.judges,
-    bag: Bag::all([{ ..Bag::empty(), used: [entity.plan], }, bag, cases.bag]),
+    bag,
   }
 }
 
@@ -469,6 +497,45 @@ pub fn[E, T : Ordered, K : Stored] Field::falling(
   self : Field[E, T, K],
 ) -> RowOrder[E] {
   { column: self.name, up: false, }
+}
+
+///|
+/// In which order `each` goes through its rows, or that it makes no difference, and whether it goes
+/// through all of them.
+pub struct Through[H] {
+  priv order : @plan.OrderedPlan
+  priv take : Int32?
+  priv bag : Bag
+}
+
+///|
+fn[H] ordered(
+  first : RowOrder[H],
+  more : Array[RowOrder[H]],
+) -> @plan.OrderedPlan {
+  By([first, ..more].map(o => (o.column, o.up)))
+}
+
+///|
+/// It comes to the same whichever is first, and why.
+pub fn[H] any_order(why~ : String) -> Through[H] {
+  { order: AnyOrder(why), take: None, bag: Bag::empty(), }
+}
+
+///|
+/// Only so many of them: those that come first by these columns, and each in its turn by them.
+pub fn[H] only_first(
+  count : Int32,
+  by~ : RowOrder[H],
+  more~ : Array[RowOrder[H]] = [],
+) -> Through[H] {
+  { order: ordered(by, more), take: Some(count), bag: Bag::empty(), }
+}
+
+///|
+/// Only so many of them, whichever they are, and why that will do.
+pub fn[H] any_few(count : Int32, why~ : String) -> Through[H] {
+  { order: AnyOrder(why), take: Some(count), bag: Bag::empty(), }
 }
 
 ///|
@@ -509,10 +576,11 @@ pub fn[H, A] still_open(why~ : String) -> Shut[H, A] {
 /// `missing`: as with `by_id`, about the anchor. `if_none`: refused where no row fits; else nothing is
 /// done.
 ///
-/// `order_by`, or `any_order` with the reason why it makes no difference: where one row has a bearing on
-/// the next; where both are said the order is kept. `take`: only the first so many. `rows`: whether those made in this dispatch count; where it
-/// is not said and there is one, the dispatch ends. `door`: whether others may come in later; where it is
-/// not said they may, after all of this dispatch is done.
+/// `through`: which goes first, where one row has a bearing on the next. The pen of what they meet in says
+/// it with `rows_in_turn`; `any_order` says why it makes no difference, and `only_first` and `any_few`
+/// that not all of them are gone through. `rows`: whether those made in this dispatch count; where it is
+/// not said and there is one, the dispatch ends. `door`: whether others may come in later; where it is not
+/// said they may, after all of this dispatch is done.
 pub fn[H, V, A, K : Groups] each(
   entity : Entity[H],
   within~ : Field[H, Id[A], K],
@@ -520,19 +588,12 @@ pub fn[H, V, A, K : Groups] each(
   missing? : Refusal,
   if_none~ : Refusal? = None,
   where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool],
-  order_by~ : Array[RowOrder[H]] = [],
-  any_order? : String,
-  take? : Int32,
+  through? : Through[H],
   rows? : Rows,
   door? : Shut[H, A],
   cases : (Host[H, V], Event[H, V]) -> Cases[H, V],
 ) -> Step[V] {
   let e : Event[H, V] = { unit: (), }
-  let order : @plan.OrderedPlan = match (order_by, any_order) {
-    ([], None) => Unsaid
-    ([], Some(why)) => AnyOrder(why)
-    (by, _) => By(by.map(o => (o.column, o.up)))
-  }
   let plan : @plan.EachPlan = {
     within: within.name,
     anchor: within.ty.plan.points_to().unwrap_or(""),
@@ -540,12 +601,17 @@ pub fn[H, V, A, K : Groups] each(
     missing: missing.map(r => r.plan),
     if_none: if_none.map(r => r.plan),
     where_: where_({ row: Line, }, e).ast,
-    order,
-    take,
+    order: through.map_or(Unsaid, t => t.order),
+    take: through.bind(t => t.take),
     with_new: rows.map(r => r is WithNew),
     shut: door.map_or(Unsaid, d => d.plan),
   }
-  step(entity, Each(plan), cases({ unit: (), }, e), Bag::empty())
+  step(
+    entity,
+    Each(plan),
+    cases({ unit: (), }, e),
+    through.map_or(Bag::empty(), t => t.bag),
+  )
 }
 
 ///|
@@ -557,13 +623,22 @@ priv struct Gathered {
   /// The entities that are declared here, and whose pens wrote.
   owns : Array[(String, Mark)]
   signed : Array[(String, String, Mark)]
+  said : Array[@plan.SaidPlan]
   /// The entities of which no record is kept, and why.
   unrecorded : Array[(String, String?)]
 }
 
 ///|
 fn Gathered::new() -> Gathered {
-  { codes: Map([]), used: [], unfit: [], owns: [], signed: [], unrecorded: [], }
+  {
+    codes: Map([]),
+    used: [],
+    unfit: [],
+    owns: [],
+    signed: [],
+    said: [],
+    unrecorded: [],
+  }
 }
 
 ///|
@@ -596,6 +671,9 @@ fn[V] Gathered::steps(
   steps.mapi((i, s) => {
     let name = "\{cause}#\{before + i + 1}"
     self.add(name, s.bag)
+    if s.bag.turns is [_, ..] || s.bag.overs is [_, ..] {
+      self.said.push({ rule: name, turns: s.bag.turns, overs: s.bag.overs, })
+    }
     for place, judge in s.judges {
       self.codes[Judge(name, place)] = judge
     }

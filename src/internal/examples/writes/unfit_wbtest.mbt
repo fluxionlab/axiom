@@ -145,11 +145,14 @@ struct Crate {
 }
 
 ///|
-let crate : @m.Entity[Crate] = @m.entity(@m.name("Crate"), c => {
+let crate_pen : @m.Pen[Crate] = @m.pen(@m.name("Crate"), c => {
   going: c.state("going", all=[Going::Asked, Unclear_, Went, Stayed], born=[
     Asked,
   ]),
 })
+
+///|
+let crate : @m.Entity[Crate] = crate_pen.entity()
 
 ///|
 struct Label {
@@ -189,42 +192,49 @@ let tray : @m.Entity[Tray] = tray_pen.entity()
 
 ///|
 /// Makes a row of a word its column does not take.
-fn[E, V] too_long(host : @m.Entity[E]) -> @m.Step[V] {
-  @m.at(host, _ => @m.own_row(), (_, _) => {
-    @m.always(@m.apply(@m.born(label, _ => [label.f.word.to("far too long")])))
-  })
+fn[H, V] long_word() -> @m.Effect[H, V] {
+  @m.born(label, _ => [label.f.word.to("far too long")])
 }
 
 ///|
-fn[V] goes(to : Going) -> @m.Step[V] {
-  @m.at(crate, _ => @m.own_row(), (p, _) => {
-    @m.always(
-      @m.apply(
-        p.moves(crate.f.going, from=[Asked, Unclear_], to~, or_refuse=moved_on),
-      ),
-    )
-  })
+fn[E, V] too_long(host : @m.Entity[E]) -> @m.Step[V] {
+  @m.at(host, _ => @m.own_row(), (_, _) => @m.always(@m.apply(long_word())))
+}
+
+///|
+fn[V] goes(
+  p : @m.Host[Crate, V],
+  to : Going,
+  more~ : Array[@m.Effect[Crate, V]] = [],
+) -> @m.Cases[Crate, V] {
+  @m.always(
+    crate_pen.apply(
+      p.moves(crate.f.going, from=[Asked, Unclear_], to~, or_refuse=moved_on),
+      more~,
+    ),
+  )
 }
 
 ///|
 fn send(
-  receipt : (@m.Columns[Any_]) -> Any_,
-  more~ : Array[@m.Step[@m.Answer[Crate, Any_]]] = [],
+  receipt : (@m.Receipt[Any_]) -> Any_,
+  more~ : Array[@m.Effect[Crate, @m.Answer[Crate, Any_]]] = [],
 ) -> @m.Part {
-  @m.process(
+  crate_pen
+  .process(
     "Send",
-    of=crate,
     state=p => p.going,
     starts=[Asked],
     sends=_ => [],
     retry=@m.retry(times=5, within=@m.minutes(10)),
     receipt~,
-    completed=_ => [goes(Went), ..more],
-    failed=[goes(Stayed)],
+    completed=(_, p, _) => goes(p, Went, more~),
+    failed=(p, _) => goes(p, Stayed),
     unknown=Unclear_,
     look_up=@m.look_up_every(@m.minutes(5)),
     turned=@m.turned_only_recorded(why="nobody takes it back"),
-  ).part()
+  )
+  .part()
 }
 
 ///|
@@ -273,6 +283,22 @@ fn wired(held : Bool) -> Array[@m.Module] {
     } else {
       []
     },
+  ]
+}
+
+///|
+/// This is done when a chest is due, and `held` says which parts there are of the timer.
+fn lapsing(
+  held : (@m.Timer[Chest]) -> Array[@m.Part],
+  does : @m.Step[@m.Answer[Chest, @m.Due]],
+) -> Array[@m.Module] {
+  let lapse = @m.timer("Lapse", of=chest, at=c => c.day, while_=_ => {
+    @m.lit(true)
+  })
+  [
+    @m.module_("m", [user.part(), chest.part(), label.part(), ..held(lapse)], wires=w => {
+      w.on(lapse.due(), [does])
+    }),
   ]
 }
 
@@ -628,22 +654,13 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
     ),
     (
       "a rule of a timer",
-      [
-        @m.module_("m", [
-          user.part(),
-          chest.part(),
-          label.part(),
-          @m.timer("Lapse", of=chest, at=c => c.day, while_=_ => @m.lit(true), does=[
-            too_long(chest),
-          ]).part(),
-        ]),
-      ],
-      too_long_words("Lapse due#1"),
+      lapsing(lapse => [lapse.part()], too_long(chest)),
+      too_long_words("m: Lapse due#1"),
     ),
     (
       "a rule of an answer",
-      going(send(c => nothing(c.col("n", @m.int)), more=[too_long(crate)])),
-      too_long_words("Send completed#2"),
+      going(send(c => nothing(c.col("n", @m.int)), more=[long_word()])),
+      too_long_words("Send completed#1"),
     ),
     (
       "a whole group written over one that is there",

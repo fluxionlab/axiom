@@ -29,12 +29,15 @@ priv struct Bulb {
 }
 
 ///|
-let bulb : @m.Entity[Bulb] = @m.entity(@m.name("Bulb"), c => {
+let bulb_pen : @m.Pen[Bulb] = @m.pen(@m.name("Bulb"), c => {
   shop: c.refers("shop_id", shop.name),
   times: c.mutable("times", @m.int),
   glow: c.state("glow", all=[Off, On], born=[Off]),
   lit_at: c.mutable("lit_at", @m.time),
 })
+
+///|
+let bulb : @m.Entity[Bulb] = bulb_pen.entity()
 
 ///|
 priv struct Shop {
@@ -82,10 +85,13 @@ fn[V] counted_on() -> @m.Step[V] {
 fn bulbs(
   more : Array[@m.Part],
   wires~ : (@m.Wiring) -> Unit = _ => (),
+  due~ : Array[@m.Timer[Bulb]] = [],
   counted~ : Bool = true,
 ) -> Array[@m.Module] {
+  let parts = [bulb.part(), shop.part(), ..more, ..due.map(t => t.part())]
   [
-    @m.module_("m", [bulb.part(), shop.part(), ..more], wires=w => {
+    @m.module_("m", parts, wires=w => {
+      due.each(t => w.on(t.due(), [counted_on()]))
       if counted {
         w.compute(shop.f.used, @m.count(bulb, by=bulb.f.shop))
       }
@@ -117,15 +123,9 @@ fn summed(where_ : @m.Condition[Bulb]) -> Array[@m.Module] {
 }
 
 ///|
-fn due(name : String) -> @m.Part {
-  let timer = @m.timer(
-    name,
-    of=bulb,
-    at=b => b.lit_at,
-    while_=_ => @m.lit(true),
-    does=[counted_on()],
-  )
-  timer.part()
+/// Once it is due it is counted.
+fn due(name : String) -> @m.Timer[Bulb] {
+  @m.timer(name, of=bulb, at=b => b.lit_at, while_=_ => @m.lit(true))
 }
 
 ///|
@@ -175,16 +175,15 @@ priv struct Reply {
 
 ///|
 fn sends(name : String) -> @m.Part {
-  let p : @m.Process[Bulb, Reply] = @m.process(
+  let p : @m.Process[Bulb, Reply] = bulb_pen.process(
     name,
-    of=bulb,
     state=b => b.glow,
     starts=[On],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=_ => { unit: (), },
-    completed=_ => [@m.at(bulb, _ => @m.own_row(), (b, _) => put_out(b))],
-    failed=[@m.at(bulb, _ => @m.own_row(), (b, _) => put_out(b))],
+    completed=(_, b, _) => put_out(b),
+    failed=(b, _) => put_out(b),
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
     turned=@m.turned_only_recorded(why="a try"),
@@ -329,9 +328,8 @@ let silent : Array[Example] = [
   no(
     "named_as_a_timer",
     "an interaction with the name a timer gives its rules",
-    bulbs([
-      due("Late"),
-      turned(name="Late due", i => {
+    bulbs(due=[due("Late")], [
+      turned(name="m: Late due", i => {
         [
           @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
             @m.always(@m.apply(b.set(bulb.f.times, @m.lit(2))))
@@ -340,12 +338,15 @@ let silent : Array[Example] = [
       }),
     ]),
     [
-      "C2 Late due#1: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
+      "C2 m: Late due#1: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
     ],
   ),
-  no("two_timers", "two of one name", bulbs([due("Late"), due("late")]), [
-    "C2 late: two timers have this name",
-  ]),
+  no(
+    "two_timers",
+    "two of one name",
+    bulbs([], due=[due("Late"), due("late")]),
+    ["C2 late: two timers have this name"],
+  ),
   no(
     "two_processes",
     "two of one name",
