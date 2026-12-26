@@ -574,3 +574,135 @@ async test "whose numbers need no order, and whose do" {
     first=i => [slip_in(e => e[i.other], _ => @m.lit(9L))],
   )
 }
+
+///|
+/// A ticket is numbered among those of its box that are alike in one more thing: the day, a column it
+/// is born with whoever makes it, or who has made it.
+struct Ticket {
+  box : @m.Field[Ticket, @m.Id[Box], @m.Link]
+  day : @m.Field[Ticket, @m.Time, @m.Fixed]
+  says : @m.Field[Ticket, Int64, @m.Fixed]
+  no : @m.Field[Ticket, Int64, @m.Stamped]
+}
+
+///|
+async test "two are numbered together only where they are alike in all that is said" {
+  let clerk = @m.callers("clerk", of=box, never_stops="for this example")
+  let draw : @m.Interaction[Tell_, Unit, Box] = @m.interaction(
+    "Draw",
+    who=clerk,
+    outcome=@m.done(),
+    i => {
+      box: i.arg_id("box_id", box.name, @m.anyones()),
+      other: i.arg_id("other_id", box.name, @m.anyones()),
+      by: i.arg("by", @m.list(@m.int)),
+      slips: i.arg("slips", @m.list(@m.int)),
+      rows: i.appends(told_),
+      handed: i.appends(slip),
+    },
+  )
+  for alike in ["day", "kind", "by"] {
+    let ticket : @m.Entity[Ticket] = @m.entity(@m.name("Ticket"), c => {
+      let box_ = c.refers("box_id", box.name)
+      let day = c.col("day", @m.time)
+      let kind = c.kept("kind", @m.int, starts=3L)
+      let by = c.caller("by", box.name)
+      let more = match alike {
+        "day" => day.col()
+        "kind" => kind.col()
+        _ => by.col()
+      }
+      {
+        box: box_,
+        day,
+        says: c.col("says", @m.int),
+        no: c.sequence("no", within=[box_.col(), more]),
+      }
+    })
+    let one = async fn(
+      name : String,
+      expect : String,
+      other_box : Bool,
+      other_day : Bool,
+      said : Bool,
+    ) {
+      let drawn = (i : Tell_, second : Bool) => {
+        let step = @m.at(
+          box,
+          e => @m.by_id(if second && other_box { e[i.other] } else { e[i.box] }),
+          (x, _) => {
+            @m.always(
+              @m.apply(
+                @m.born(ticket, _ => {
+                  [
+                    ticket.f.box.from(x.id()),
+                    ticket.f.day.from(
+                      if second && other_day {
+                        x.received().plus(@m.lit(@m.days(1)))
+                      } else {
+                        x.received()
+                      },
+                    ),
+                    ticket.f.says.from(@m.lit(if second { 2L } else { 1L })),
+                  ]
+                }),
+              ),
+            )
+          },
+        )
+        at_place(
+          step,
+          if said {
+            Some(if second { 0 } else { 1 })
+          } else {
+            None
+          },
+          box,
+        )
+      }
+      let m = @m.module_(
+        "tickets",
+        [box.part(), slip.part(), told_.part(), draw.part(), ticket.part()],
+        wires=w => {
+          slips_told(w)
+          w.when_asked(draw, (i, _) => [drawn(i, false), drawn(i, true)])
+        },
+      )
+      came(
+        "by \{alike}: \{name}",
+        expect,
+        m,
+        [("Ticket", "\"says\", \"no\"")],
+        async fn(t) {
+          let id = t.seed(box, [@trial.holds(box.f.most, 1L)])
+          let other = t.seed(box, [@trial.holds(box.f.most, 2L)])
+          let by = t.door().signed_in(clerk, id, until=start.plus(@m.days(1)))
+          ignore(
+            t
+            .app()
+            .dispatch(draw, by~, [
+              draw.f.box.to(id),
+              draw.f.other.to(other),
+              draw.f.by.to([]),
+              draw.f.slips.to([]),
+            ]),
+          )
+        },
+      )
+    }
+    one("two boxes", "1 1, 2 1", true, false, false)
+    one("one box, and all is alike", "needs an order", false, false, false)
+    one("one box, and it is said who is first", "1 2, 2 1", false, false, true)
+    one(
+      "one box and two days",
+      if alike == "day" {
+        "1 1, 2 1"
+      } else {
+        "needs an order"
+      },
+      false,
+      true,
+      false,
+    )
+  }
+}

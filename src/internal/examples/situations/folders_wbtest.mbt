@@ -1,0 +1,417 @@
+// Drawers with folders, folders with sheets. What a rule may come to is told by what is declared:
+// through references, past rows that nobody has read yet, and with all that goes along when a row goes.
+
+///|
+struct Drawer {
+  most : @m.Field[Drawer, Int64, @m.Mutable]
+}
+
+///|
+let drawer : @m.Entity[Drawer] = @m.entity(@m.name("Drawer"), c => {
+  most: c.mutable("most", @m.int),
+})
+
+///|
+struct Folder {
+  drawer : @m.Field[Folder, @m.Id[Drawer], @m.Link]
+  n : @m.Field[Folder, Int64, @m.Mutable]
+  sum : @m.Field[Folder, Int64, @m.Derived]
+}
+
+///|
+let folder : @m.Entity[Folder] = @m.entity(@m.name("Folder"), c => {
+  drawer: c.refers("drawer_id", drawer.name),
+  n: c.mutable("n", @m.int),
+  sum: c.derived("sum", @m.int),
+})
+
+///|
+/// It goes with its folder, and with the sheet it is pinned to.
+struct Sheet {
+  folder : @m.Field[Sheet, @m.Id[Folder], @m.Link]
+  pinned : @m.Field[Sheet, @m.Id[Sheet]?, @m.Link]
+  k : @m.Field[Sheet, Int64, @m.Mutable]
+  n : @m.Field[Sheet, Int64, @m.Mutable]
+}
+
+///|
+let sheet_name : @m.Name[Sheet] = @m.name("Sheet")
+
+///|
+let sheet : @m.Entity[Sheet] = @m.entity(
+  sheet_name,
+  c => {
+    folder: c.refers("folder_id", folder.name, on_remove=@m.RemoveToo),
+    pinned: c.refers_opt("pinned_id", sheet_name, on_remove=@m.RemoveToo),
+    k: c.mutable("k", @m.int),
+    n: c.mutable("n", @m.int),
+  },
+  keys=c => [@m.key([c.k.col()], or_refuse=no)],
+)
+
+///|
+/// Somebody tidies two folders and a sheet, and may put new sheets into the first.
+struct File_ {
+  one : @m.Field[File_, @m.Id[Folder], @m.Found]
+  two : @m.Field[File_, @m.Id[Folder], @m.Found]
+  sheet : @m.Field[File_, @m.Id[Sheet], @m.Found]
+  put : @m.Field[File_, Array[Int64], @m.Told]
+  rows : @m.Appends[File_, Sheet]
+}
+
+///|
+let file_ : @m.Interaction[File_, Unit, @m.System] = @m.interaction(
+  "File",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    let why = "for this example"
+    {
+      one: i.arg_row("one", folder.name, missing=no, on_its_own=why),
+      two: i.arg_row("two", folder.name, missing=no, on_its_own=why),
+      sheet: i.arg_row("sheet", sheet.name, missing=no, on_its_own=why),
+      put: i.arg("put", @m.list(@m.int)),
+      rows: i.appends(sheet),
+    }
+  },
+  decide=(_, args, i) => {
+    args[i.put].map(k => {
+      i.rows.row([
+        sheet.f.folder.to(args[i.one]),
+        sheet.f.pinned.to(None),
+        sheet.f.k.to(k),
+        sheet.f.n.to(1L),
+      ])
+    })
+  },
+)
+
+///|
+/// `sheets`: in which folder, 0 or 1, the number, n, and the place of the one it is pinned to. The
+/// first is the one that is named. `apart`: the folders are in two drawers. What is there afterwards:
+/// number and n of each sheet, n and total of each folder, and the number of each drawer.
+async fn files(
+  name : String,
+  expect : String,
+  sheets : Array[(Int32, Int64, Int64, Int32?)],
+  rules : (File_) -> Array[@m.Step[File_]],
+  put~ : Array[Int64] = [],
+  apart~ : Bool = false,
+  more~ : Array[@m.Part] = [],
+  tables~ : Array[(String, String)] = [
+    ("Sheet", "\"k\", \"n\""),
+    ("Folder", "\"n\", \"sum\""),
+    ("Drawer", "\"most\", 0"),
+  ],
+  wires~ : (@m.Wiring) -> Unit = _ => (),
+) -> Unit {
+  let m = @m.module_(
+    "files",
+    [drawer.part(), folder.part(), sheet.part(), file_.part(), ..more],
+    wires=w => {
+      w.compute(folder.f.sum, @m.sum(sheet, by=sheet.f.folder, value=sheet.f.n))
+      w.when_asked(file_, (i, _) => rules(i))
+      wires(w)
+    },
+  )
+  came(name, expect, m, tables, async fn(t) {
+    let first = t.seed(drawer, [@trial.holds(drawer.f.most, 0L)])
+    let second = if apart {
+      t.seed(drawer, [@trial.holds(drawer.f.most, 0L)])
+    } else {
+      first
+    }
+    let folders = []
+    for one in [(first, 1L), (second, 2L)] {
+      folders.push(
+        t.seed(folder, [
+          @trial.holds(folder.f.drawer, one.0),
+          @trial.holds(folder.f.n, one.1),
+        ]),
+      )
+    }
+    let ids : Array[@m.Id[Sheet]] = []
+    for s in sheets {
+      ids.push(
+        t.seed(sheet, [
+          @trial.holds(sheet.f.folder, folders[s.0]),
+          @trial.holds(sheet.f.pinned, s.3.map(at => ids[at])),
+          @trial.holds(sheet.f.k, s.1),
+          @trial.holds(sheet.f.n, s.2),
+        ]),
+      )
+    }
+    ignore(
+      t
+      .app()
+      .dispatch(file_, by=t.door().system("c"), [
+        file_.f.one.to(folders[0]),
+        file_.f.two.to(folders[1]),
+        file_.f.sheet.to(ids[0]),
+        file_.f.put.to(put),
+      ]),
+    )
+  })
+}
+
+///|
+/// The folder goes, and with it all that is in it.
+fn folder_goes(
+  of : @m.Field[File_, @m.Id[Folder], @m.Found],
+  place : Int32?,
+) -> @m.Step[File_] {
+  at_place(
+    @m.at(folder, e => @m.by_id(e[of]), (x, _) => {
+      @m.always(@m.apply(x.remove()))
+    }),
+    place,
+    folder,
+  )
+}
+
+///|
+/// The sheet with this number is given five, where there is one.
+fn gives_five(k : Int64, place : Int32?) -> @m.Step[File_] {
+  at_place(
+    @m.at(
+      sheet,
+      _ => {
+        @m.by_key(
+          [sheet.f.k.matches(@m.lit(k))],
+          missing=@m.skip(why="there is none"),
+        )
+      },
+      (x, _) => @m.always(@m.apply(x.set(sheet.f.n, @m.lit(5L)))),
+    ),
+    place,
+    sheet,
+  )
+}
+
+///|
+async test "what goes along with a row is told as well as the row itself" {
+  files(
+    "two folders go, each with its own sheets",
+    " |  | 0 0",
+    [(0, 1L, 1L, None), (0, 2L, 1L, None), (1, 3L, 1L, None)],
+    i => [folder_goes(i.one, None), folder_goes(i.two, None)],
+  )
+  // The third is in the one folder and pinned to a sheet of the other. Both take it along, but not
+  // the same with it, so that it has to be said who is first; it is gone either way.
+  let either : Array[(Int32, Int64, Int64, Int32?)] = [
+    (1, 1L, 1L, None),
+    (0, 2L, 1L, None),
+    (0, 3L, 1L, Some(0)),
+  ]
+  files("a sheet that would go with either", "needs an order", either, i => {
+    [folder_goes(i.one, None), folder_goes(i.two, None)]
+  })
+  for one in [(0, 1), (1, 0)] {
+    files(
+      "a sheet that would go with either, the folders one after the other",
+      " |  | 0 0",
+      either,
+      i => [folder_goes(i.one, Some(one.0)), folder_goes(i.two, Some(one.1))],
+    )
+  }
+  files(
+    "a folder goes, and a sheet of the other is written to",
+    "2 5 | 2 5 | 0 0",
+    [(0, 1L, 1L, None), (1, 2L, 1L, None)],
+    i => [folder_goes(i.one, None), gives_five(2L, None)],
+  )
+  // Eight in a line, each pinned to the one before it; only the first is in the folder that goes.
+  let line : Array[(Int32, Int64, Int64, Int32?)] = Array::makei(8, i => {
+    if i == 0 {
+      (0, 1L, 1L, None)
+    } else {
+      (1, i.to_int64() + 1L, 1L, Some(i - 1))
+    }
+  })
+  line.push((1, 9L, 1L, None))
+  files("the last of eight in a line is written to", "needs an order", line, i => {
+    [folder_goes(i.one, None), gives_five(8L, None)]
+  })
+  files("one beside the line is written to", "9 5 | 2 5 | 0 0", line, i => {
+    [folder_goes(i.one, None), gives_five(9L, None)]
+  })
+  files("it is written to first, and then it goes", "9 1 | 2 1 | 0 0", line, i => {
+    [folder_goes(i.one, Some(1)), gives_five(8L, Some(0))]
+  })
+  files("it has gone when it would be written to", "9 1 | 2 1 | 0 0", line, i => {
+    [folder_goes(i.one, Some(0)), gives_five(8L, Some(1))]
+  })
+}
+
+///|
+async test "how far a rule reaches does not hang on what has been read already" {
+  let f = drawer.f
+  let marks = (
+    of : (@m.Event[Drawer, File_]) -> @m.Expr[Drawer, File_, @m.Id[Drawer]],
+    n : Int64,
+  ) => {
+    @m.at(drawer, e => @m.by_id(of(e)), (x, _) => {
+      @m.always(@m.apply(x.set(f.most, @m.lit(n))))
+    })
+  }
+  // The folder of the sheet is read by nobody else.
+  let both = (i : File_) => {
+    [
+      marks(e => e[i.one.then(folder.f.drawer)], 3L),
+      marks(e => e[i.sheet.then(sheet.f.folder).then(folder.f.drawer)], 4L),
+    ]
+  }
+  files(
+    "the drawer of the folder the sheet is in is another one",
+    "1 1 | 1 0, 2 1 | 3 0, 4 0",
+    [(1, 1L, 1L, None)],
+    both,
+    apart=true,
+  )
+  files("it is the same", "needs an order", [(1, 1L, 1L, None)], both)
+}
+
+///|
+async test "a row found by its key is read through, though it has been made or given the key just now" {
+  let f = sheet.f
+  let told = (k : Int64, place : Int32?) => {
+    at_place(
+      @m.at(
+        sheet,
+        _ => {
+          @m.by_key(
+            [f.k.matches(@m.lit(k))],
+            missing=@m.skip(why="there is none"),
+          )
+        },
+        (x, _) => {
+          @m.always(
+            @m.apply(
+              x.set(f.n, x[f.folder.then(folder.f.n)].times(@m.lit(10L))),
+            ),
+          )
+        },
+      ),
+      place,
+      sheet,
+    )
+  }
+  let one : Array[(Int32, Int64, Int64, Int32?)] = [(0, 1L, 1L, None)]
+  files(
+    "it is made in the second folder, and is told what that one has",
+    "1 1, 9 20 | 1 1, 2 20 | 0 0",
+    one,
+    i => {
+      [
+        at_place(
+          @m.at(folder, e => @m.by_id(e[i.two]), (x, _) => {
+            @m.always(
+              @m.apply(
+                @m.born(sheet, _ => {
+                  [
+                    f.folder.from(x.id()),
+                    f.pinned.from(@m.none()),
+                    f.k.from(@m.lit(9L)),
+                    f.n.from(@m.lit(0L)),
+                  ]
+                }),
+              ),
+            )
+          }),
+          Some(0),
+          folder,
+        ),
+        told(9L, Some(1)),
+      ]
+    },
+  )
+  files(
+    "it is given the number, and is told what its folder has",
+    "2 1, 9 20 | 1 1, 2 20 | 0 0",
+    [(1, 1L, 1L, None), (0, 2L, 1L, None)],
+    i => {
+      [
+        at_place(
+          @m.at(sheet, e => @m.by_id(e[i.sheet]), (x, _) => {
+            @m.always(@m.apply(x.set(f.k, @m.lit(9L))))
+          }),
+          Some(0),
+          sheet,
+        ),
+        told(9L, Some(1)),
+      ]
+    },
+  )
+}
+
+///|
+/// What is noted of a folder: which one of its folder, and what it says.
+struct Label {
+  folder : @m.Field[Label, @m.Id[Folder], @m.Link]
+  says : @m.Field[Label, Int64, @m.Fixed]
+  no : @m.Field[Label, Int64, @m.Stamped]
+}
+
+///|
+let label : @m.Entity[Label] = @m.entity(@m.name("Label"), c => {
+  let folder = c.refers("folder_id", folder.name)
+  {
+    folder,
+    says: c.col("says", @m.int),
+    no: c.sequence("no", within=[folder.col()]),
+  }
+})
+
+///|
+async test "what is made where there is no row to be about goes by what has caused it" {
+  // Of each sheet that is put in a label is made, because it is pinned to nothing, or because there is
+  // no sheet with the number a hundred higher.
+  let noted = (e : @m.Event[Sheet, Sheet]) => {
+    @m.apply(
+      @m.born(label, _ => {
+        [
+          label.f.folder.from(e[sheet.f.folder]),
+          label.f.says.from(e[sheet.f.k]),
+        ]
+      }),
+    )
+  }
+  let nobody = @m.at(
+    sheet,
+    e => @m.by_maybe(e[sheet.f.pinned], none=noted(e)),
+    (_, _) => @m.always(@m.skip(why="it is pinned")),
+  )
+  let missing = @m.at(
+    sheet,
+    e => {
+      @m.by_key(
+        [sheet.f.k.matches(e[sheet.f.k] + @m.lit(100L))],
+        missing=noted(e),
+      )
+    },
+    (_, _) => @m.always(@m.skip(why="there is one")),
+  )
+  for one in [("nobody", nobody), ("missing", missing)] {
+    let (what, step) = one
+    let run = async fn(name : String, expect : String, step : @m.Step[Sheet]) {
+      files(
+        "\{what}: \{name}",
+        expect,
+        [(0, 1L, 1L, None)],
+        _ => [],
+        put=[8L, 7L],
+        more=[label.part()],
+        tables=[("Label", "\"no\", \"says\"")],
+        wires=w => w.on(sheet.born(), [step]),
+      )
+    }
+    run("two causes, two numbers in one folder", "needs an order", step)
+    run(
+      "the one with the lesser number is first",
+      "1 7, 2 8",
+      step.in_turn(place=0, by=(e : @m.Event[Sheet, Sheet]) => {
+        [e[sheet.f.k].first_least()]
+      }),
+    )
+  }
+}

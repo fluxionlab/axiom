@@ -34,8 +34,9 @@ async fn hands(
   name : String,
   expect : String,
   rules : (Hand) -> Array[@m.Step[Hand]],
+  counted~ : Array[St] = [P, H],
 ) -> Unit {
-  let m = stools_module([], more=[hand.part()], wires=w => {
+  let m = stools_module([], counted~, more=[hand.part()], wires=w => {
     w.when_asked(hand, (i, _) => rules(i))
   })
   came(
@@ -118,6 +119,31 @@ async test "a row handed over by a decision, and the first rules" {
         @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
           @m.always(@m.apply(x.set(hall.f.most, x[hall.f.sum])))
         }),
+      ]
+    },
+  )
+  // No rule of this layer can come to the new one, so that it is free whatever becomes of the others.
+  hands(
+    "the old one is taken and given the total, in which only those that are taken are",
+    "1 0 0, 7 1 0 | 0 0",
+    counted=[H],
+    i => {
+      [
+        @m.each(
+          stool,
+          of=e => e[i.hall],
+          within=f.hall,
+          where_=(_, _) => @m.lit(true),
+          rows=@m.OnlyOld,
+          order_by=[f.k.rising()],
+          (x, _) => {
+            @m.always(
+              @m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no), more=[
+                x.set(f.n, x[f.hall.then(hall.f.sum)]),
+              ]),
+            )
+          },
+        ),
       ]
     },
   )

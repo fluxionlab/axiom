@@ -108,6 +108,24 @@ pub fn rules(
 }
 
 ///|
+/// A reference stays what it was at birth. One that may be put elsewhere says nothing of which row a
+/// rule is about, and a set is never gone through by it.
+pub fn references(
+  t : Till,
+  user : @m.Entity[User],
+  boss : @m.Field[Till, @m.Points[User], @m.Mutable],
+  clerk : @m.Field[Till, @m.Id[User], @m.Link],
+  h : @m.Host[Till, Till],
+  e : @m.Event[User, Till],
+  other : @m.Expr[Till, Till, @m.Id[Shop]],
+  cases : (@m.Host[User, Till], @m.Event[User, Till]) -> @m.Cases[User, Till],
+) -> Unit {
+  ignore(h.set(t.shop, other)) //! 4018
+  ignore(@m.at(user, _ => @m.by_id(e[clerk]), cases))
+  ignore(@m.at(user, _ => @m.by_id(e[boss]), cases)) //! 4014 4018
+}
+
+///|
 pub fn answers(t : Till, e : @m.Event[Till, @m.Answer[Till, Till]]) -> Unit {
   ignore(e.answer(t.no))
   ignore(e.answer(t.sum)) //! 4018
