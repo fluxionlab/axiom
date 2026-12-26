@@ -253,7 +253,11 @@ fn Dice::other_numbers(self : Dice, case : Case) -> Case {
 }
 
 ///|
-fn Case::laid(self : Case, would~ : Bool = false) -> Shelves {
+fn Case::laid(
+  self : Case,
+  would~ : Bool = false,
+  apart~ : Bool = false,
+) -> Shelves {
   {
     after: self.after,
     turn: self.turn,
@@ -275,6 +279,7 @@ fn Case::laid(self : Case, would~ : Bool = false) -> Shelves {
     few: self.few,
     met: [],
     would,
+    apart,
   }
 }
 
@@ -403,7 +408,10 @@ fn OnShelf::kind(self : OnShelf, i : Int32, w : Shelves) -> Kind_ {
       // One that is removed is not written.
       if self.deed.move_ != 3 {
         value(self.deed.n)
-        value(self.deed.m)
+        // Where the payload says what is written, nothing is worked out.
+        if !self.deed.edit {
+          value(self.deed.m)
+        }
       }
       match self.asks {
         SumIs(_) | Judged_(true) => reads.push("sum \{nr}")
@@ -527,7 +535,7 @@ fn Case::together(self : Case, set : Bool, later : Bool) -> Array[String] {
         self.ones[a].place is Some(p) && self.ones[b].place is Some(q) && p < q
       },
       line => {
-        let w = self.laid()
+        let w = self.laid(apart=true)
         try {
           for i in line {
             w.does(self.ones[i], i, set, turned)

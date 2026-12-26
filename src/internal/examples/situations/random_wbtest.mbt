@@ -291,6 +291,7 @@ priv struct Rows_ {
 /// have the same. `alike`: what has caused it has no say in what it does. `set`: the set it goes through,
 /// where new rows are in it as well. `takes`: it takes the row with this key, or makes it where there is none;
 /// and whether its arms are gone through for the one it has made as well. `reads`: the totals it reads.
+#derive(Eq)
 priv struct Kind_ {
   rule : Int32
   alike : Bool
@@ -316,6 +317,32 @@ fn in_one_line(
     }
   }
   Some(line)
+}
+
+///|
+/// Whether as much is done from `x` to `y` as from `u` to `v`: the same cells have come to the same, or have got
+/// as much more.
+fn same_change(x : Rows_, y : Rows_, u : Rows_, v : Rows_) -> Bool {
+  let names : Map[String, Unit] = Map([])
+  for one in [x, y, u, v] {
+    for name, _ in one.cells {
+      names[name] = ()
+    }
+  }
+  names
+  .keys()
+  .all(name => {
+    let (a, b) = (x.cells.get(name), y.cells.get(name))
+    let (c, d) = (u.cells.get(name), v.cells.get(name))
+    if a == b || c == d {
+      return a == b && c == d
+    }
+    b == d ||
+    (
+      (a, b, c, d) is (Some(N(a)), Some(N(b)), Some(N(c)), Some(N(d))) &&
+      b - a == d - c
+    )
+  })
 }
 
 ///|
@@ -367,6 +394,25 @@ fn has_to_ask(
       }
       guard done([]) is Some(start) else { continue }
       let (kind_a, kind_b) = (kind(a, line), kind(b, line))
+      // One of the two finds nothing of those that are only before the other. Where it would do something else
+      // for them, it cannot be told in this way.
+      let as_if_alone = (i : Int32, kind_i : Kind_) => {
+        guard in_one_line(many, before, j => j != i && before(j, i))
+          is Some(own) else {
+          return false
+        }
+        if own.length() == line.length() {
+          return true
+        }
+        guard kind(i, own) == kind_i &&
+          after(own) is Some(saw) &&
+          after([..own, i]) is Some(left) &&
+          done([i]) is Some(there) else {
+          return false
+        }
+        same_change(saw, left, start, there)
+      }
+      guard as_if_alone(a, kind_a) && as_if_alone(b, kind_b) else { continue }
       let same_rule = kind_a.rule == kind_b.rule
       // What one says must differ from the other only if it is asked of both orders.
       let (ab, ba) = (done([a, b]), done([b, a]))

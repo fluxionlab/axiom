@@ -101,7 +101,6 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
     }
     OrBorn(key~, cells, rest~) => {
       let of = self.ask(() => self.cells(entity, cells, none))
-      let rest = self.ask(() => self.cells(entity, rest, none))
       match self.with_key(entity, key, of, step.name) {
         Some(id) =>
           self.choose(
@@ -110,7 +109,8 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
             doing,
           )
         None => {
-          for column, value in rest {
+          // Where the row is there nobody asks what a new one would get, as with `by_key`.
+          for column, value in self.ask(() => self.cells(entity, rest, none)) {
             of[column] = value
           }
           let row = self.insert(
