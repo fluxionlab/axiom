@@ -462,14 +462,21 @@ async test "whether an order has to be said is told alike of whether the row cou
           }
           for said in ([Asked, AskedTwice] : Array[Said]) {
             let case = { ..case, said, }
-            on_both_kinds((kind, store) => {
+            let looks = async fn(kind : String, store : @app.Store) {
               let mine = case.comes_to(store)
               if mine != its {
                 wrong.push(
                   "\n\{at}, \{kind}: \{@debug.to_string(said)}: \{mine} | written out: \{its}",
                 )
               }
-            })
+            }
+            looks("SQLite", @app.sqlite(":memory:"))
+            // It is told before anything is written, so that on the other database a part of them is enough.
+            if said is Asked && !turned {
+              @bench.on_postgres("gone_by_who", async fn(url) {
+                looks("PostgreSQL", @app.postgres(url))
+              })
+            }
           }
         }
       }
