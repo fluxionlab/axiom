@@ -40,7 +40,8 @@ async fn Desk::keep(
   by : @plan.ByPlan,
   cells : @plan.Cells,
 ) -> (String, @land.Kept, @land.Received?) raise @run.Stop {
-  self.of_any_version(async fn(tx) {
+  // Told a second time it is found by their key.
+  self.of_any_version(unsure=Anew, async fn(tx) {
     let owners = match (cause, host) {
       (Completed(process), Some(host)) => self.owners(tx, process, host, cells)
       _ => []
@@ -188,13 +189,16 @@ async fn Desk::begin(
     return if count > tries.to_int64() { TooOften } else { Go }
   }
   let rows = tx.query(
-    "SELECT \"conclusion\" FROM \{received} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
+    "SELECT \"conclusion\", \"tries\" FROM \{received} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
     [Text(id)],
   )
-  if rows is [row] && row.get_at(0) is Some(Null) {
-    Go
+  guard rows is [row] && row.get_at(0) is Some(Null) else { return Ended }
+  // Whoever has counted beyond that gives it up, and tries it no more: he may not have heard that he
+  // has counted, or has ended before he could write down that it is given up.
+  if row.get_at(1) is Some(Int(count)) && count > tries.to_int64() {
+    TooOften
   } else {
-    Ended
+    Go
   }
 }
 
@@ -244,7 +248,7 @@ async fn Desk::conclude(
   it : @land.Received,
   conclusion : @land.Conclusion,
 ) -> Bool raise @run.Stop {
-  self.within(async fn(tx) {
+  self.within(unsure=Anew, async fn(tx) {
     guard self.ending(tx, it.id) is Some(None) else { return false }
     let at = (self.clock)()
     @land.conclude(tx, self.tables, it.id, conclusion, at~)
@@ -395,7 +399,8 @@ async fn Desk::let_go(
 }
 
 ///|
-/// Whether something waits for `let_go`. Mostly nothing does, and then nothing is written.
+/// Whether something waits for `let_go`. Mostly nothing does, and then nothing is written. Where the
+/// connection is lost it may be so: nobody asks again.
 async fn Desk::kept_back(
   self : Desk,
   it : @land.Received,
@@ -404,7 +409,11 @@ async fn Desk::kept_back(
     "SELECT 1 FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"conclusion\" = 'refused' LIMIT 1",
     [Text(it.id), Text(it.id), Text(it.id)],
   ) catch {
-    err => raise self.stop(err)
+    err =>
+      match self.stop(err) {
+        Again(_) => return true
+        stop => raise stop
+      }
   }).is_empty()
 }
 

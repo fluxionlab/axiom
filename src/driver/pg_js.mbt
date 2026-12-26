@@ -606,7 +606,7 @@ async fn run_pg_raw_js(
   let res = js_pg_client_query(slot.client, sql, encode_pg_params_js(params)).wait() catch {
     err => {
       slot.broken = true
-      raise DriverError::QueryFailed(sqlstate=None, message=err.to_string())
+      raise DriverError::ConnectionFailed(err.to_string())
     }
   }
   if js_pg_res_ok(res) {
@@ -627,12 +627,13 @@ async fn run_pg_raw_js(
     None
   }
   let column_opt = if column_str.length() > 0 { Some(column_str) } else { None }
-  if js_pg_res_broken(res) || is_connection_fatal_sqlstate(sqlstate_opt) {
-    slot.broken = true
-  }
-  let err = classify_postgres_error(
+  let mut err = classify_postgres_error(
     sqlstate_opt, constraint_opt, column_opt, msg,
   )
+  if js_pg_res_broken(res) || is_connection_fatal_sqlstate(sqlstate_opt) {
+    slot.broken = true
+    err = lost_with_connection(err)
+  }
   if slot.failure is None {
     slot.failure = Some(err)
   }

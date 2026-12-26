@@ -31,14 +31,10 @@ pub fn stop_of(error : @driver.DriverError) -> Stop {
     RetryableConflict(sqlstate~, ..) =>
       Again("the database: \{sqlstate.unwrap_or("conflict")}")
     ConnectionFailed(_) | ConnectionBusy(_) => Again("the connection was lost")
+    error if error.lost_connection() => Again("the connection was lost")
     // What the database says may quote a value, so only its code is told.
     QueryFailed(sqlstate~, ..) =>
-      if sqlstate is Some(code) &&
-        (code.has_prefix("08") || code is ("57P01" | "57P02" | "57P03")) {
-        Again("the connection was lost")
-      } else {
-        Broken("the database: \{sqlstate.unwrap_or("a statement failed")}")
-      }
+      Broken("the database: \{sqlstate.unwrap_or("a statement failed")}")
     UniqueViolation(constraint~, ..) =>
       Broken("the database: unique \{constraint.unwrap_or("")}")
     CheckViolation(constraint~, ..) =>
@@ -51,6 +47,26 @@ pub fn stop_of(error : @driver.DriverError) -> Stop {
     Closed => Broken("the driver is closed")
   }
 }
+
+///|
+/// Whether an error that comes when a transaction is to commit leaves it open whether it has. What the
+/// database says of a row or of another transaction it says instead of committing. After anything else
+/// the transaction is never to be done again as if it had not been.
+pub fn may_have_committed(error : @driver.DriverError) -> Bool {
+  match error {
+    RetryableConflict(..)
+    | UniqueViolation(..)
+    | ForeignKeyViolation(..)
+    | CheckViolation(..)
+    | NotNullViolation(..)
+    | TransactionCapability(_) => false
+    _ => true
+  }
+}
+
+///|
+/// What is told then.
+pub let not_known_whether_committed = "the connection was lost while the transaction was to commit, and whether it did is not known"
 
 ///|
 /// What an error means that came out of a function which may raise anything. One that is no `Stop`

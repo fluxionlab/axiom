@@ -410,7 +410,8 @@ async fn Desk::front(
   mine : @land.Received?,
   only_before~ : Bool,
 ) -> First raise @run.Stop {
-  self.of_any_version(async fn(tx) {
+  // Done again it counts nothing twice: what was counted just now is not counted once more.
+  self.of_any_version(unsure=Anew, async fn(tx) {
     if tx.dialect() is Postgres {
       let _ = tx.query(
         "SELECT \{@land.current_lock}, \{inbox_words(alone=true)}",
@@ -589,7 +590,15 @@ async fn Desk::begin_due(
   let given = self.given()
   let sql = "INSERT INTO \{trouble} (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\", \"since\", \"closed_at\", \"why\") VALUES ('\{Trying}', \{given.word(due.timer)}, \{given.word(due.host.entity)}, \{given.word(due.host.id)}, \{given.word(due.at.to_string())}, \{given.whole(now)}, \{given.whole(now)}, '1') ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\") DO UPDATE SET \"since\" = excluded.\"since\", \"closed_at\" = excluded.\"closed_at\", \"why\" = CAST(CAST(\{trouble}.\"why\" AS BIGINT) + 1 AS TEXT) WHERE \{trouble}.\"since\" <= \{given.whole(now - apart)} RETURNING \"why\""
   let counted = tx.query(sql, given.values)
-  guard counted is [row] else { return true }
+  let rows = if counted.is_empty() {
+    // It was counted just now. Beyond that number whoever has counted gives it up.
+    let given = self.given()
+    let sql = "SELECT \"why\" FROM \{trouble} WHERE \"kind\" = '\{Trying}' AND \"at\" = \{given.word(due.timer)} AND \"row_entity\" = \{given.word(due.host.entity)} AND \"row_id\" = \{given.word(due.host.id)} AND \"due\" = \{given.word(due.at.to_string())}"
+    tx.query(sql, given.values)
+  } else {
+    counted
+  }
+  guard rows is [row] else { return true }
   guard row.get_at(0) is Some(Text(count)) else {
     raise @run.Broken("a count that is none")
   }
@@ -805,7 +814,7 @@ async fn Desk::fire_again(
     return Refused(already_done)
   }
   let due : Due = { timer, host, at, }
-  let gone = self.within(tx => {
+  let gone = self.within(unsure=LookFirst, tx => {
     tx.execute(
       "DELETE FROM \{@names.kernel_table(Trouble)} WHERE \"at\" = \{self.parameter(1, Text(0, 0))} AND \"row_entity\" = \{self.parameter(2, Text(0, 0))} AND \"row_id\" = \{self.parameter(3, Text(0, 0))} AND \"due\" = \{self.parameter(4, Text(0, 0))} AND \"closed_at\" IS NULL",
       [Text(timer), Text(host.entity), Text(host.id), Text(at.to_string())],

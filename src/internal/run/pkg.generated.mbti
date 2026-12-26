@@ -9,6 +9,10 @@ import {
 }
 
 // Values
+pub fn may_have_committed(@driver.DriverError) -> Bool
+
+pub let not_known_whether_committed : String
+
 pub fn stop_of(@driver.DriverError) -> Stop
 
 // Errors

@@ -21,6 +21,7 @@ fn stop_for(tables : Tables, error : @driver.DriverError) -> @run.Stop {
     RetryableConflict(..) => Again("another transaction stood in the way")
     ConnectionBusy(_) => Again("the connection was busy for too long")
     ConnectionFailed(_) | Closed => Again("the connection was lost")
+    error if error.lost_connection() => Again("the connection was lost")
     // Two that may not overlap do. The driver tells the constraint only within the text.
     QueryFailed(sqlstate=Some("23P01"), message~) if tables.apart_that_broke(
         message,

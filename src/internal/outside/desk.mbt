@@ -79,14 +79,30 @@ async fn[T] Desk::one_at_a_time(
 const Attempts : Int32 = 15
 
 ///|
+/// What to do when the connection is lost while a transaction is to commit: nobody knows then whether
+/// what it wrote is there.
+priv enum Unsure {
+  /// It ends here. The next round reads anew what there is, and goes by that. `Again` is raised, which
+  /// is no trouble and which nobody in this package begins anew for.
+  NextRound
+  /// It is done anew, as if it had not committed. Only where doing it twice writes the same and
+  /// answers the same, or where it finds what it has written and goes by that; and where something
+  /// would be lost if it ended here.
+  Anew
+  /// Somebody has asked for it and waits for the answer: he is told to look before he asks again.
+  LookFirst
+}
+
+///|
 /// A transaction of this package's own, never one in which something is dispatched. A process whose
 /// version has been replaced writes nothing any more, so that it neither counts nor concludes what
 /// the new one is to do.
 async fn[T] Desk::within(
   self : Desk,
+  unsure~ : Unsure = NextRound,
   f : async (&@driver.TransactionConn) -> T,
 ) -> T raise @run.Stop {
-  self.of_any_version(async fn(tx) {
+  self.of_any_version(unsure~, async fn(tx) {
     (self.current)(tx)
     f(tx)
   })
@@ -96,16 +112,36 @@ async fn[T] Desk::within(
 /// The same for what is only written down: that is right whoever does it.
 async fn[T] Desk::of_any_version(
   self : Desk,
+  unsure~ : Unsure = NextRound,
   f : async (&@driver.TransactionConn) -> T,
 ) -> T raise @run.Stop {
   for left = Attempts - 1; ; left = left - 1 {
-    return @driver.with_transaction(self.cap, self.driver, f) catch {
-      err =>
-        match self.stop(err) {
-          Again(_) if left > 0 && !@async.is_being_cancelled() => continue
-          Again(why) => raise Again(why)
-          stop => raise stop
+    let to_commit = Ref(false)
+    return @driver.with_transaction(self.cap, self.driver, async fn(tx) {
+      let done = f(tx)
+      to_commit.val = true
+      done
+    }) catch {
+      err => {
+        let stop = self.stop(err)
+        guard stop is Again(_) else { raise stop }
+        if to_commit.val &&
+          driver_error(err) is Some(error) &&
+          @run.may_have_committed(error) {
+          match unsure {
+            NextRound => raise Again(@run.not_known_whether_committed)
+            LookFirst =>
+              raise Broken(
+                "the connection was lost while this was to commit, and it may have been done: look at what is left over before you ask for it again",
+              )
+            Anew => ()
+          }
         }
+        if left == 0 || @async.is_being_cancelled() {
+          raise stop
+        }
+        continue
+      }
     }
   }
 }
@@ -141,19 +177,38 @@ async fn Desk::glance(
 /// this one sees what he has written.
 ///
 /// `sql` is given the condition under which it may write.
+///
+/// Where the connection is lost once it was sent, nobody knows whether it has written, and it is sent once
+/// more. So it has to be one that says the same when it is done twice; or `written` tells what it returned if
+/// it has written, and that is asked first.
 async fn Desk::alone(
   self : Desk,
   given : Given,
   sql : (String) -> String,
+  written? : async () -> Array[@driver.SqlRow] raise @run.Stop,
 ) -> Array[@driver.SqlRow] raise @run.Stop {
   let sql = "\{self.while_ours(given)} \{sql("EXISTS (SELECT 1 FROM ours)")}"
+  let mut unknown = false
   for left = Attempts - 1; ; left = left - 1 {
+    if unknown && written is Some(written) {
+      let had = written() catch {
+        Again(_) if left > 0 && !@async.is_being_cancelled() => continue
+        stop => raise stop
+      }
+      if !had.is_empty() {
+        return had
+      }
+    }
     let rows = self.driver.query(sql, given.values) catch {
-      err =>
+      err => {
+        if driver_error(err) is Some(error) && @run.may_have_committed(error) {
+          unknown = true
+        }
         match self.stop(err) {
           Again(_) if left > 0 && !@async.is_being_cancelled() => continue
           stop => raise stop
         }
+      }
     }
     if rows.is_empty() {
       self.still_ours()

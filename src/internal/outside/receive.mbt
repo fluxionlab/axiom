@@ -219,7 +219,7 @@ async fn Desk::is_a_receipt(
     }
   }
   if wrong is Some(name) {
-    self.within(tx => {
+    self.within(unsure=Anew, tx => {
       @land.note(
         tx,
         self.tables,
@@ -429,7 +429,8 @@ async fn Desk::attempt(
       counts.over(it.id)
     }
     if against is Some(_) || (answers(it) is Some(_) && self.kept_back(it)) {
-      self.within(tx => self.let_go(tx, it))
+      // Nobody else does it once this one has ended.
+      self.within(unsure=Anew, tx => self.let_go(tx, it))
     }
     return Done(outcome)
   }

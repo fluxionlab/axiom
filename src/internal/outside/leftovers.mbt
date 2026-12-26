@@ -131,7 +131,7 @@ async fn Desk::send_again(
     } else {
     return Refused(already_done)
   }
-  self.within(async fn(tx) {
+  self.within(unsure=LookFirst, async fn(tx) {
     let at = (self.clock)()
     let again = tx.execute(
       "UPDATE \{@names.kernel_table(Request)} SET \"step\" = CASE WHEN \"tries\" = 0 THEN 'to_send' ELSE 'asked' END, \"next_at\" = \{self.parameter(1, Int)} WHERE \{self.request_of(2)} AND \"step\" = 'left'",
@@ -243,7 +243,7 @@ async fn Desk::try_again(
   id : String,
 ) -> Heard raise @run.Stop {
   self.minds(by)
-  let what = self.within(async fn(tx) {
+  let what = self.within(unsure=Anew, async fn(tx) {
     match self.choose(tx, id) {
       Some({ code: "not_found", .. }) => self.other(tx, id)
       Some(why) => No(why)
@@ -308,7 +308,7 @@ async fn Desk::close(
     raise Broken("closing what is left over takes a reason")
   }
   let reason = "\{by.name} \{by.id}: \{why}"
-  let answer = self.within(async fn(tx) {
+  let answer = self.within(unsure=LookFirst, async fn(tx) {
     let at = (self.clock)()
     match self.ending(tx, id) {
       None => {
