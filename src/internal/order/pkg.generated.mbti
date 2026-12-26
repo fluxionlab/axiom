@@ -28,6 +28,8 @@ pub fn handed(&Ground, @plan.StepPlan, Array[(@plan.RowKey, Map[String, @plan.Va
 
 pub fn is_any(String) -> Bool
 
+pub fn loosened(Map[(String, String), Array[String]?], Map[(String, String), Array[String]?]) -> Unit
+
 pub fn may_be_one(&Ground, Place, Place) -> Bool
 
 pub fn meets_handed(&Ground, May, May) -> Array[Place]
@@ -99,7 +101,7 @@ pub(all) struct Guess {
   piece : Int32
   rule : Rule
   stand : Stand
-  loose : Map[(String, String), Unit]
+  loose : Map[(String, String), Array[String]?]
   turn : @plan.RowKey?
   own : May
   shifting : Map[(String, String), Unit]
@@ -134,6 +136,7 @@ pub(all) struct May {
   any_does : Array[Place]
   each : Array[May]
   came : Array[Coming]
+  nth : Map[@plan.RowKey, Array[Int32]]
   gives : Map[Place, Array[Holding?]]
   lost : Bool
   mut about : Place?
@@ -145,6 +148,7 @@ pub fn May::asked(Self, &Ground, Place) -> Bool
 pub fn May::crowded(Self, Map[String, Map[String, Holding]], Int32) -> Bool
 pub fn May::done(Self, &Ground, Place) -> Array[Does]
 pub fn May::given(Self, &Ground, Place) -> Array[Holding?]
+pub fn May::loosens(Self, Map[(String, String), Array[String]?]) -> Bool
 pub fn May::makes_sure(Self) -> Bool
 pub fn May::new() -> Self
 
@@ -203,6 +207,8 @@ pub(all) struct Use {
 
 // Type aliases
 pub type Crowds = Map[String, Map[String, Holding]]
+
+pub type Loose = Map[(String, String), Array[String]?]
 
 // Traits
 pub(open) trait Ground {

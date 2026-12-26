@@ -40,7 +40,7 @@ async fn Work::foresee(
   let mut last : Much? = None
   // What those about the same row may write, for each. It is kept once it has been told: whether they
   // are about the same row may hang on that itself, and what is not known does not come to be known.
-  let kept : Array[Map[(String, String), Unit]] = Array::makei(n, _ => Map([]))
+  let kept : Array[@order.Loose] = Array::makei(n, _ => Map([]))
   // These too only become more, and where one of them is not told apart any more it stays so.
   let mut crowds : Array[Crowds] = Array::makei(n, _ => Map([]))
   let ways : Map[@plan.RowKey, Array[Array[Int32]]] = Map([])
@@ -114,22 +114,8 @@ async fn Work::foresee(
         out
       })
     }
-    let written : Map[(String, String), Unit] = Map([])
+    let written : @order.Loose = Map([])
     let mut goes = false
-    let tell = (into : Map[(String, String), Unit], may : May) => {
-      let mut takes = false
-      for at, all in may.does {
-        match at {
-          Cell(row, column) =>
-            if all.iter().any(d => !(d.act is Makes(_))) {
-              into[(row.entity, column)] = ()
-            }
-          There(_) => if all.iter().any(d => d.act is Goes) { takes = true }
-          Key(_, _, _) | Next(_, _, _) => ()
-        }
-      }
-      takes
-    }
     for at, i in line {
       let keyed : Array[(Place, @order.Taker)] = []
       let keys_of = (may : May) => {
@@ -153,10 +139,10 @@ async fn Work::foresee(
       let (loose, may_go) = if before[i].length() == at {
         (written.copy(), goes)
       } else {
-        let loose = Map([])
+        let loose : @order.Loose = Map([])
         let mut may_go = false
         for j in before[i] {
-          if tell(loose, next[j]) {
+          if next[j].loosens(loose) {
             may_go = true
           }
         }
@@ -164,12 +150,10 @@ async fn Work::foresee(
       }
       if twin.get(i) is Some(all) {
         for j in all {
-          ignore(tell(kept[i], mays[j]))
+          ignore(mays[j].loosens(kept[i]))
         }
       }
-      for at, _ in kept[i] {
-        loose[at] = ()
-      }
+      @order.loosened(loose, kept[i])
       let shifting = Map([])
       if after[i] + 1 < n {
         for at, who in writers {
@@ -260,7 +244,7 @@ async fn Work::foresee(
           }
         }
       }
-      if tell(written, next[i]) {
+      if next[i].loosens(written) {
         goes = true
       }
     }
@@ -304,9 +288,10 @@ let most_births : Int32 = 100_000
 /// How much they may do. Each time it is gone through it can only become more, or be less certain which
 /// row it is about and what is written; so where this is the same everything is.
 fn measure(mays : Array[May], crowds : Array[Crowds]) -> Much {
-  let writes : Map[(Int32, String, String), Unit] = Map([])
   let much : Much = {
     writes: 0,
+    states: 0,
+    anything: 0,
     came: 0,
     cells: 0,
     places: 0,
@@ -316,10 +301,14 @@ fn measure(mays : Array[May], crowds : Array[Crowds]) -> Much {
     crowds: 0,
     common: 0,
   }
-  for i, may in mays {
-    for at, all in may.does {
-      if at is Cell(row, column) && all.iter().any(d => !(d.act is Makes(_))) {
-        writes[(i, row.entity, column)] = ()
+  for may in mays {
+    let loose : @order.Loose = Map([])
+    ignore(may.loosens(loose))
+    much.writes += loose.length()
+    for _, states in loose {
+      match states {
+        Some(states) => much.states += states.length()
+        None => much.anything += 1
       }
     }
     much.came += may.came.length()
@@ -342,14 +331,17 @@ fn measure(mays : Array[May], crowds : Array[Crowds]) -> Much {
       much.common += common.length()
     }
   }
-  much.writes = writes.length()
   much
 }
 
 ///|
 #derive(Eq)
 priv struct Much {
+  /// The columns that may be written, the states that a row may be brought into, and the columns in which it may be
+  /// anything.
   mut writes : Int32
+  mut states : Int32
+  mut anything : Int32
   /// The rows that may be made, and what is known of them.
   mut came : Int32
   mut cells : Int32
