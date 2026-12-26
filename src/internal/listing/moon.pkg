@@ -1,6 +1,7 @@
 // What an application does, in words, for whoever reviews it.
 // Free of FFI: native, js and wasm-gc.
 import {
+  "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/internal/words",

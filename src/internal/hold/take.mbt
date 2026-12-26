@@ -93,8 +93,12 @@ pub async fn take(
 }
 
 ///|
-/// The same with one statement for all that stand one after the other, are of one kind, and are wanted
-/// as strongly. They are locked in the order they are given back in, which is that of the rows.
+/// The same with one statement for all of one entity, however strongly each of them is wanted. It goes
+/// from one to the next in the order of `rows`, and locks each before it comes to the one after it.
+///
+/// A thousand go together, and what is left in the next statement: a statement is given 65535 values at
+/// most on PostgreSQL. So it is one more for every further thousand rows of an entity; one more for
+/// every further thousand doors, of which a row has two at most; and one for every further thousand keys.
 async fn take_rows(
   held : Held,
   rows : Array[(@plan.RowKey, @plan.Strength, Array[@plan.Spot])],
@@ -104,50 +108,47 @@ async fn take_rows(
 ) -> Unit raise @run.Stop {
   let mut from = 0
   while from < rows.length() {
-    let (first, strength, _) = rows[from]
-    let waits = held.may_wait(Row(first))
+    let entity = rows[from].0.entity
     let mut to = from + 1
-    while to < rows.length() &&
-          to - from < 1000 &&
-          rows[to].0.entity == first.entity &&
-          rows[to].1 == strength &&
-          held.may_wait(Row(rows[to].0)) == waits {
+    while to < rows.length() && to - from < 1000 && rows[to].0.entity == entity {
       to += 1
     }
     let some = rows[from:to].to_owned()
     from = to
-    let marks = some
-      .mapi((i, _) => held.tx.dialect().placeholder(i + 1))
-      .join(", ")
-    let id = "t.\{@names.column("id")}"
-    // Under the weakest lock another may change all but the key.
-    let what = if postgres &&
-      !(strength is KeyShare) &&
-      columns is Some(columns) {
-      columns(first.entity)
-    } else {
-      id
-    }
-    let lock = if postgres {
-      " ORDER BY \{id} COLLATE \"C\"" +
-      lock_of(strength) +
-      (if waits { "" } else { " NOWAIT" })
-    } else {
-      ""
-    }
-    let found = ask(
-      held,
-      "one of \{some.length()} rows of \{first.entity}",
-      "SELECT \{what} FROM \{@names.table(first.entity)} t WHERE \{id} IN (\{marks})\{lock}",
-      some.map(x => @driver.SqlValue::Text(x.0.id)),
-    )
     let there : Map[String, Unit] = Map([])
-    for row in found {
-      if row.get_at(0) is Some(Text(id)) {
-        there[id] = ()
+    let what = "one of \{some.length()} rows of \{entity}"
+    if postgres {
+      // Under the weakest lock another may change all but the key, and what is read with it may be old.
+      let read : Map[String, Unit] = Map([])
+      let mut wanted = "t.\{@names.column("id")}"
+      if columns is Some(columns) {
+        for one in some {
+          if !(one.1 is KeyShare) {
+            read[one.0.id] = ()
+          }
+        }
+        if !read.is_empty() {
+          wanted = columns(entity)
+        }
       }
-      if what != id && got is Some(got) {
-        got(first.entity, row)
+      let (sql, values) = locking(held, entity, some, wanted)
+      for row in ask(held, what, sql, values) {
+        guard row.get_at(0) is Some(Text(id)) else { continue }
+        there[id] = ()
+        if read.contains(id) && got is Some(got) {
+          got(entity, row)
+        }
+      }
+    } else {
+      let id = @names.column("id")
+      let marks = some
+        .mapi((i, _) => held.tx.dialect().placeholder(i + 1))
+        .join(", ")
+      let sql = "SELECT \{id} FROM \{@names.table(entity)} WHERE \{id} IN (\{marks})"
+      for row in ask(held, what, sql, some.map(x => Text(x.0.id))) {
+        if row.get_at(0) is Some(Text(id)) {
+          there[id] = ()
+        }
       }
     }
     for one in some {
@@ -161,6 +162,61 @@ async fn take_rows(
       held.reach(Row(row))
       held.taken.push(Row(row, strength, places))
     }
+  }
+}
+
+///|
+/// The statement that locks these rows of one entity, and what it is given. A statement has one lock for
+/// all it finds, so there is a query for each kind that occurs, and each row goes through its own. What a
+/// `LATERAL` is asked for is done row by row in the order of the values: it cannot be joined another way.
+fn locking(
+  held : Held,
+  entity : String,
+  rows : Array[(@plan.RowKey, @plan.Strength, Array[@plan.Spot])],
+  what : String,
+) -> (String, Array[@driver.SqlValue]) {
+  let kinds : Map[Int32, String] = Map([])
+  let values : Array[@driver.SqlValue] = []
+  let numbers = rows.map(one => {
+    let (row, strength, _) = one
+    let waits = held.may_wait(Row(row))
+    let number = strength_number(strength) * 2 + (if waits { 0 } else { 1 })
+    kinds[number] = lock_of(strength) + (if waits { "" } else { " NOWAIT" })
+    number
+  })
+  let one_kind = kinds.length() == 1
+  let lines = rows.mapi((i, one) => {
+    values.push(Text(one.0.id))
+    let id = "$\{values.length()}::text"
+    if one_kind {
+      "(\{id})"
+    } else {
+      values.push(Int(numbers[i].to_int64()))
+      "(\{id}, $\{values.length()}::int)"
+    }
+  })
+  // The same text whatever row comes first.
+  let numbered = kinds.to_array()
+  numbered.sort_by((a, b) => a.0.compare(b.0))
+  let queries = numbered.map(kind => {
+    let (number, lock) = kind
+    let of_kind = if one_kind { "" } else { " AND w.how = \{number}" }
+    "SELECT * FROM (SELECT \{what} FROM \{@names.table(entity)} t WHERE t.\{@names.column("id")} = w.id\{of_kind}\{lock}) l\{number}"
+  })
+  let names = if one_kind { "id" } else { "id, how" }
+  (
+    "SELECT x.* FROM (VALUES \{lines.join(", ")}) w(\{names}) CROSS JOIN LATERAL (\{queries.join(" UNION ALL ")}) x",
+    values,
+  )
+}
+
+///|
+fn strength_number(strength : @plan.Strength) -> Int32 {
+  match strength {
+    KeyShare => 0
+    Share => 1
+    Change => 2
+    Strong => 3
   }
 }
 
@@ -218,8 +274,11 @@ async fn take_keys(
           held,
           "one of \{some.length()} keys",
           only_tried,
-          "",
-          "k",
+          if only_tried {
+            "pg_try_advisory_xact_lock(k)"
+          } else {
+            "pg_advisory_xact_lock(k)"
+          },
           "(VALUES \{some.mapi((i, _) => "($\{i + 1}::bigint)").join(", ")}) v(k)",
           some.map(w => @driver.SqlValue::Int(w.0)),
         )
@@ -297,44 +356,35 @@ async fn take_doors(
     })
   doors.sort_by((a, b) => a.0.compare(b.0))
   if env.probe is None {
-    let mut from = 0
-    while from < doors.length() {
-      let alone = doors[from].1.0
-      let waits = (i : Int32) => held.may_wait(Door(doors[i].0.0, doors[i].0.1))
-      let only_tried = !waits(from)
-      let mut to = from + 1
-      while to < doors.length() &&
-            doors[to].1.0 == alone &&
-            waits(to) != only_tried &&
-            to - from < 1000 {
-        to += 1
-      }
-      let some = doors[from:to].to_owned()
-      from = to
-      let values : Array[@driver.SqlValue] = []
-      let marks = some
-        .map(d => {
-          values.push(Int(d.0.0.to_int64()))
-          values.push(Int(d.0.1.to_int64()))
-          "($\{values.length() - 1}::int, $\{values.length()}::int)"
-        })
-        .join(", ")
-      several(
-        held,
-        "one of \{some.length()} doors",
-        only_tried,
-        if alone {
-          ""
-        } else {
-          "_shared"
-        },
-        "a, b",
-        "(VALUES \{marks}) v(a, b)",
-        values,
-      )
-      for d in some {
-        held.doors[d.0] = alone
-        held.reach(Door(d.0.0, d.0.1))
+    // Those that are tried come first: what is held already is after them.
+    for only_tried in [true, false] {
+      let these = doors.filter(d => {
+        held.may_wait(Door(d.0.0, d.0.1)) != only_tried
+      })
+      for some in these.chunks(1000) {
+        let values : Array[@driver.SqlValue] = []
+        let marks = some
+          .map(d => {
+            values.push(Int(d.0.0.to_int64()))
+            values.push(Int(d.0.1.to_int64()))
+            values.push(Bool(d.1.0))
+            let n = values.length()
+            "($\{n - 2}::int, $\{n - 1}::int, $\{n}::bool)"
+          })
+          .join(", ")
+        let how = if only_tried { "pg_try_advisory" } else { "pg_advisory" }
+        several(
+          held,
+          "one of \{some.length()} doors",
+          only_tried,
+          "CASE WHEN alone THEN \{how}_xact_lock(a, b) ELSE \{how}_xact_lock_shared(a, b) END",
+          "(VALUES \{marks}) v(a, b, alone)",
+          values,
+        )
+        for d in some {
+          held.doors[d.0] = d.1.0
+          held.reach(Door(d.0.0, d.0.1))
+        }
       }
     }
     return
@@ -367,18 +417,11 @@ async fn several(
   held : Held,
   what : String,
   only_tried : Bool,
-  shared : String,
-  number : String,
+  lock : String,
   among : String,
   values : Array[@driver.SqlValue],
 ) -> Unit raise @run.Stop {
-  let how = if only_tried { "pg_try_advisory" } else { "pg_advisory" }
-  let got = ask(
-    held,
-    what,
-    "SELECT \{how}_xact_lock\{shared}(\{number}) FROM \{among}",
-    values,
-  )
+  let got = ask(held, what, "SELECT \{lock} FROM \{among}", values)
   guard !only_tried || got.iter().all(row => row.get_at(0) is Some(Bool(true))) else {
     raise Again("\{what} is held by another")
   }

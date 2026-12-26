@@ -6,12 +6,13 @@ let free : @run.Probe = {
 }
 
 ///|
-/// `A` stands behind both doors, `B` behind none.
+/// `A` stands behind both doors, `B` behind none. With somebody beside it, everything is taken one by
+/// one; without, as it is done outside of tests, many at once.
 fn env_of(
   driver : &@driver.DatabaseDriver,
-  probe~ : @run.Probe = free,
+  probe? : @run.Probe,
 ) -> @run.Env raise {
-  @run.Env::new(
+  let env = @run.Env::new(
     @kernel.Cap::mint(),
     driver,
     {
@@ -23,7 +24,12 @@ fn env_of(
     settings=Map([]),
     digest_keys=Map([]),
     in_test=true,
-  ).probed(probe)
+  )
+  if probe is Some(probe) {
+    env.probed(probe)
+  } else {
+    env
+  }
 }
 
 ///|
@@ -78,9 +84,20 @@ async fn got(
 }
 
 ///|
-/// Transactions beside each other, each rolled back in the end. A statement waits 300 ms at most.
+/// Transactions beside each other, each rolled back in the end. A statement waits 300 ms at most. All of
+/// it once one by one, and once many at a time.
 async fn beside(
   name : String,
+  f : async (@run.Env, async () -> Held) -> Unit,
+) -> Unit {
+  beside_with(name + "_one", driver => env_of(driver, probe=free), f)
+  beside_with(name + "_many", driver => env_of(driver), f)
+}
+
+///|
+async fn beside_with(
+  name : String,
+  env : (&@driver.DatabaseDriver) -> @run.Env raise,
   f : async (@run.Env, async () -> Held) -> Unit,
 ) -> Unit {
   @driver.with_isolated_pg_db("hold_" + name, async fn(pg) {
@@ -93,7 +110,7 @@ async fn beside(
       ignore(tx.execute("SET LOCAL lock_timeout = '300ms'", []))
       Held::none(tx)
     }
-    let ended : Result[Unit, Error] = Ok(f(env_of(driver), begin)) catch {
+    let ended : Result[Unit, Error] = Ok(f(env(driver), begin)) catch {
       e => Err(e)
     }
     for tx in open {
@@ -296,11 +313,12 @@ async fn overtaken(
   entity : String,
   weak : @plan.Strength,
   strong : @plan.Strength,
+  probe? : @run.Probe,
 ) -> Bool {
   @driver.with_isolated_pg_db("hold_door_" + name, async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     filled(driver)
-    let env = env_of(driver)
+    let env = env_of(driver, probe?)
     let one = driver.begin_transaction(ReadCommitted)
     let two = driver.begin_transaction(ReadCommitted)
     let three = driver.begin_transaction(ReadCommitted)
@@ -341,11 +359,14 @@ async fn waiting(driver : &@driver.DatabaseDriver, count : Int64) -> Unit {
 
 ///|
 async test "postgres: whoever wants a row for himself is not overtaken at a door" {
-  assert_false(overtaken("share", "A", Share, Change))
-  assert_false(overtaken("key", "A", KeyShare, Strong))
-  // Without a door he is: this is what the doors are for.
-  assert_true(overtaken("none_share", "B", Share, Change))
-  assert_true(overtaken("none_key", "B", KeyShare, Strong))
+  let ways : Array[@run.Probe?] = [Some(free), None]
+  for probe in ways {
+    assert_false(overtaken("share", "A", Share, Change, probe?))
+    assert_false(overtaken("key", "A", KeyShare, Strong, probe?))
+    // Without a door he is: this is what the doors are for.
+    assert_true(overtaken("none_share", "B", Share, Change, probe?))
+    assert_true(overtaken("none_key", "B", KeyShare, Strong, probe?))
+  }
 }
 
 ///|
@@ -355,6 +376,31 @@ async test "postgres: who does not stand in the way passes both doors" {
     let two = begin()
     take(env, one, wants([(row("A", "1"), KeyShare)]))
     take(env, two, wants([(row("A", "1"), Change)]))
+  })
+}
+
+///|
+async test "postgres: those who want the same weakly pass a door together" {
+  for how in [@plan.Strength::KeyShare, Share] {
+    beside("together", async fn(env, begin) {
+      let one = begin()
+      let two = begin()
+      take(env, one, wants([(row("A", "1"), how), (row("A", "2"), how)]))
+      take(env, two, wants([(row("A", "1"), how), (row("A", "2"), how)]))
+    })
+  }
+}
+
+///|
+async test "postgres: a door is tried once by whoever holds what comes after it" {
+  beside("door_late", async fn(env, begin) {
+    let one = begin()
+    let two = begin()
+    take(env, one, wants([(row("A", "1"), Change)]))
+    take(env, two, wants([(row("B", "1"), Change)]))
+    let started = @driver.current_time_ms()
+    assert_true(got(env, two, wants([(row("A", "1"), Share)])) is Err(_))
+    assert_true(@driver.current_time_ms() - started < 250L)
   })
 }
 

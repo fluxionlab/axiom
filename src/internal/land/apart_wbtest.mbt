@@ -243,15 +243,17 @@ priv enum Slip {
   EveryStateCounts
   BackwardsIsTaken
   OtherBedOverlaps
+  TheLastIsToldFirst
+  BackwardsIsToldLast
 }
 
 ///|
-/// Whether these rows may stand together, gone through two by two.
-fn may_stand(rows : Array[@plan.Cells], slip : Slip) -> Bool {
-  let counts = rows.filter(r => {
-    (slip is NoBedIsABed || !(r["bed"] is Null)) &&
-    (slip is EveryStateCounts || r["mood"] == Text("glad"))
-  })
+/// What is told of these rows, gone through two by two: "done" where they may stand together.
+fn told_of_all(
+  aparts : Array[@plan.ApartPlan],
+  rows : Array[@plan.Cells],
+  slip : Slip,
+) -> String {
   // The moments of these tests are small, so that these two are before and after all of them.
   let from = (r : @plan.Cells) => {
     match r["from"] {
@@ -265,38 +267,77 @@ fn may_stand(rows : Array[@plan.Cells], slip : Slip) -> Bool {
       _ => if slip is NoEndIsOver { -1000L } else { 1000L }
     }
   }
-  let backwards = counts
+  let counted = (apart : @plan.ApartPlan) => {
+    rows.filter(r => {
+      (slip is NoBedIsABed || apart.columns.iter().all(c => !(r[c] is Null))) &&
+      (
+        slip is EveryStateCounts ||
+        apart.while_.map_or(true, w => {
+          w.1.iter().any(state => r[w.0] == Text(state))
+        })
+      )
+    })
+  }
+  let goes_backwards = (apart : @plan.ApartPlan) => {
+    counted(apart)
     .iter()
     .any(r => r["from"] is Int(a) && r["until"] is Int(b) && a > b)
-  if backwards && !(slip is BackwardsIsTaken) {
-    return false
   }
-  for i, a in counts {
-    for b in counts[i + 1:] {
-      let empty = (r : @plan.Cells) => from(r) >= until(r)
-      let (x, y, z, w) = (from(a), until(a), from(b), until(b))
-      let overlap = if slip is TouchingOverlaps {
-        !(empty(a) || empty(b)) && x <= w && z <= y
-      } else if slip is NothingOverlaps {
-        x < w && z < y
-      } else {
-        !(empty(a) || empty(b)) && x < w && z < y
+  let two_overlap = (apart : @plan.ApartPlan) => {
+    let empty = (r : @plan.Cells) => from(r) >= until(r)
+    let counts = counted(apart)
+    for i, a in counts {
+      for b in counts[i + 1:] {
+        let (x, y, z, w) = (from(a), until(a), from(b), until(b))
+        let overlap = if slip is TouchingOverlaps {
+          !(empty(a) || empty(b)) && x <= w && z <= y
+        } else if slip is NothingOverlaps {
+          x < w && z < y
+        } else {
+          !(empty(a) || empty(b)) && x < w && z < y
+        }
+        if overlap &&
+          apart.columns
+          .iter()
+          .all(c => (slip is OtherBedOverlaps && c == "bed") || a[c] == b[c]) {
+          return true
+        }
       }
-      if overlap &&
-        a["room"] == b["room"] &&
-        (slip is OtherBedOverlaps || a["bed"] == b["bed"]) {
-        return false
+    }
+    false
+  }
+  let looks = match slip {
+    BackwardsIsTaken => [two_overlap]
+    BackwardsIsToldLast => [two_overlap, goes_backwards]
+    _ => [goes_backwards, two_overlap]
+  }
+  for look in looks {
+    for i in 0..<aparts.length() {
+      let apart = if slip is TheLastIsToldFirst {
+        aparts[aparts.length() - 1 - i]
+      } else {
+        aparts[i]
+      }
+      if look(apart) {
+        return "\{apart.or_refuse.code} at Stay.apart(\{apart.columns.join(", ")})"
       }
     }
   }
-  true
+  "done"
 }
 
 ///|
-/// Dispatches of a few writes each, drawn at random. What the database says of each is what going
-/// through all rows two by two says; and a calculation that is wrong at one edge is found out.
+/// Dispatches of a few writes each, drawn at random, of rows that several constraints are about. What
+/// the database says of each, and by which of them, is what going through all rows two by two says; and
+/// a calculation that is wrong at one edge is found out.
 async fn as_two_by_two(driver : &@driver.DatabaseDriver) -> Unit {
-  let tables = opened(driver, stays())
+  // Two that are glad in one bed break the first and the last.
+  let aparts = [
+    apart_of(["room", "bed"], "bed_taken", while_=("mood", ["glad"])),
+    apart_of(["room"], "sad_already", while_=("mood", ["sad"])),
+    apart_of(["bed", "mood"], "mood_taken"),
+  ]
+  let tables = opened(driver, stays(aparts~))
   let mut x = 20261226U
   let below = (n : Int32) => {
     x = x * 1664525U + 1013904223U
@@ -324,7 +365,7 @@ async fn as_two_by_two(driver : &@driver.DatabaseDriver) -> Unit {
     cells
   }
   let mut there : Map[String, @plan.Cells] = Map([])
-  let said : Array[(Array[@plan.Cells], Bool)] = []
+  let said : Array[(Array[@plan.Cells], String)] = []
   for n in 0..<600 {
     let then = there.copy()
     let writes = []
@@ -358,15 +399,19 @@ async fn as_two_by_two(driver : &@driver.DatabaseDriver) -> Unit {
     }
     let told = outcome(landed(driver, tables, event("n\{n}"), writes))
     let rows = then.values().collect()
-    said.push((rows, told == "done"))
-    assert_true(told is ("done" | TAKEN), msg=told)
-    assert_eq((n, told == "done"), (n, may_stand(rows, Nowhere)))
+    said.push((rows, told))
+    assert_eq((n, told), (n, told_of_all(aparts, rows, Nowhere)))
     if told == "done" {
       there = then
     }
   }
-  let yes = said.filter(s => s.1).length()
+  let yes = said.filter(s => s.1 == "done").length()
   assert_true(yes > 150 && yes < 450, msg="\{yes} of 600 were let in")
+  for apart in aparts {
+    let code = apart.or_refuse.code
+    let n = said.filter(s => s.1.has_prefix(code)).length()
+    assert_true(n > 20, msg="\{code} is told \{n} times")
+  }
   for
     slip in [
       TouchingOverlaps,
@@ -377,9 +422,11 @@ async fn as_two_by_two(driver : &@driver.DatabaseDriver) -> Unit {
       EveryStateCounts,
       BackwardsIsTaken,
       OtherBedOverlaps,
+      TheLastIsToldFirst,
+      BackwardsIsToldLast,
     ] {
     assert_true(
-      said.iter().any(s => may_stand(s.0, slip) != s.1),
+      said.iter().any(s => told_of_all(aparts, s.0, slip) != s.1),
       msg="\{Repr(slip)} is not found out",
     )
   }
@@ -739,11 +786,17 @@ impl @driver.TransactionConn for Watched with fn rollback_to_savepoint(
 }
 
 ///|
-/// On SQLite one statement looks, whether one row is written or five hundred, and none where nothing is
-/// written that has to do with it. PostgreSQL is told to look by
-/// `land_in`.
+/// One statement looks for each constraint that may be broken, whether one row is written or five hundred,
+/// and none where nothing is written that has to do with it.
 async fn asked_once(driver : &@driver.DatabaseDriver) -> Unit {
-  let tables = opened(driver, stays())
+  let tables = opened(
+    driver,
+    stays(aparts=[
+      apart_of(["room", "bed"], "bed_taken", while_=("mood", ["glad"])),
+      apart_of(["room"], "sad_already", while_=("mood", ["sad"])),
+      apart_of(["bed", "mood"], "mood_taken"),
+    ]),
+  )
   let writer = async fn(rows : Array[(@plan.Cells?, @plan.Cells)]) {
     let asked = []
     within(driver, async fn(tx) {
@@ -767,24 +820,24 @@ async fn asked_once(driver : &@driver.DatabaseDriver) -> Unit {
     })
     asked.length()
   }
-  let one = driver.dialect() is Sqlite
   for n in [1, 10, 500] {
     let rows = Array::makei(n, i => {
       (None, a_stay(Some(i.to_int64()), Some(i.to_int64() + 1L)))
     })
-    assert_eq((n, writer(rows)), (n, if one { 1 } else { 0 }))
+    // Nobody is sad.
+    assert_eq((n, writer(rows)), (n, 2))
   }
   let row = a_stay(Some(1L), Some(2L))
   assert_eq(writer([(Some(row), row)]), 0)
 }
 
 ///|
-async test "sqlite: one statement looks, however many rows are written" {
+async test "sqlite: one statement looks for each that may be broken, however many rows are written" {
   on_sqlite(asked_once)
 }
 
 ///|
-async test "postgres: nothing is asked beside what has the constraint looked at" {
+async test "postgres: one statement looks for each that may be broken, however many rows are written" {
   on_postgres(asked_once)
 }
 

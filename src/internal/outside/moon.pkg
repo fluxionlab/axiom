@@ -24,6 +24,7 @@ import {
 } for "wbtest"
 
 import {
+  "fluxionlab/axiom/internal/locks",
   "fluxionlab/axiom/internal/trial",
   "moonbitlang/core/debug",
 } for "test"
