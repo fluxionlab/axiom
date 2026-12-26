@@ -205,8 +205,6 @@ priv struct Guess {
   goes : Bool
   /// The keys that those before it may give to a row or take from it, and which row that is.
   keyed : Array[(Place, @plan.RowKey?)]
-  /// The rows of which those before it may change this reference: they may come to point elsewhere.
-  led : Array[(@plan.RowKey, String)]
   /// What the others may make, those that come after it left out.
   coming : Array[Coming]
   /// Something that has to be read first was not there.
@@ -866,19 +864,16 @@ fn same_id(value : @plan.Value, id : String) -> Bool {
 }
 
 ///|
-/// The rows that may point at this one by the time its turn comes, those included that somebody makes
-/// or turns this way.
+/// The rows that may point at this one by the time its turn comes, those included that somebody makes.
+/// A row never comes to point elsewhere.
 fn Guess::pointing(
   self : Guess,
   entity : String,
   column : String,
   id : String,
 ) -> Array[Known] {
-  let any : Known = { row: { entity, id: ANY, }, cells: Map([]), }
-  guard !is_any(id) &&
-    !self.loose.contains((entity, column)) &&
-    !self.shifting.contains((entity, column)) else {
-    return [any]
+  guard !is_any(id) else {
+    return [{ row: { entity, id: ANY, }, cells: Map([]), }]
   }
   let out = []
   let there = self.work.store.children({ entity, column, of: id, }) catch {
@@ -1288,8 +1283,6 @@ fn Guess::look_through(
       self.arms(may, host)
     }
   }
-  // Whether somebody before it may point a row that is there another way.
-  let mut turned = false
   if self.sure([each.of], nobody) {
     guard @eval.value(each.of, none) is Text(of) else { return }
     out.ask(There({ entity: each.anchor, id: of, }))
@@ -1306,21 +1299,9 @@ fn Guess::look_through(
         one(self.known(key, found.cells))
       }
     }
-    for led in self.led {
-      let (row, column) = led
-      guard row.entity == entity && column == each.within else { continue }
-      if is_any(row.id) {
-        turned = true
-      } else if !rows.contains(row) && self.row(row) is Some(found) {
-        one(self.known(row, found.cells))
-      }
-    }
     self.look_at_new(each, of, look_at)
   } else {
-    turned = true
     self.look_at_new(each, ANY, look_at)
-  }
-  if turned {
     for id in any_two {
       one({ row: { entity, id, }, cells: Map([]), })
     }
@@ -1345,9 +1326,7 @@ fn Guess::look_at_new(
   for new in self.coming {
     guard new.row.entity == entity else { continue }
     match new.cells.get(each.within) {
-      Some(Text(id)) if !is_any(of) &&
-        id != of &&
-        !self.loose.contains((entity, each.within)) => continue
+      Some(Text(id)) if !is_any(of) && id != of => continue
       _ => ()
     }
     let host = self.known_new(new)
@@ -1708,7 +1687,6 @@ fn Work::handed(
     shifting,
     goes: false,
     keyed: [],
-    led: [],
     coming: [],
     lacks: Ref(false),
   }

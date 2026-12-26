@@ -36,7 +36,7 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
   let ledger = self.ledger
   let stand = event.stand(self)
   // Which rows it is about may be told by what has been done since the locks were taken.
-  self.hold_for(event.node, stand)
+  self.hold_for(event.node, stand, rule=step.name)
   let none = self.eyes(event=stand.event, was?=stand.was)
   let doing = Doing::of(
     step.from(node=event.node, step=place, branch=Arm(0), effect=0),

@@ -1,0 +1,17 @@
+// What a layer comes to: situations worked out by hand, each on both databases, and rules made up at
+// random and compared with every order that is not said against.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/trial",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"

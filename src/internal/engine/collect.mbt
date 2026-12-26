@@ -49,14 +49,6 @@ fn Work::reach(
       })
     Along(line~, hop) => {
       let entity = self.root.rows[line].entity
-      // What others are foretold to have it point at by then.
-      let turned = (turning : Turning) => {
-        for one in turning.get(hop.via).unwrap_or([]) {
-          if one.value is Some(id) {
-            ids_in(id, [], out)
-          }
-        }
-      }
       if self.root.rows[line].reach is Hosts(node~, rule~) &&
         self.run.engine.index.steps.get(rule) is Some(step) {
         each((stand, _) => {
@@ -64,7 +56,6 @@ fn Work::reach(
             if host.row is Given(_, _, cells) && cells.get(hop.via) is Some(id) {
               ids_in(id, [], out)
             }
-            turned(self.turning_of(node, step, host.row))
           }
         })
       }
@@ -253,12 +244,27 @@ fn Work::left_out(self : Work, spot : @plan.Spot) -> Bool {
 }
 
 ///|
+/// The rule whose hosts a line starts from, where it starts from any.
+fn Work::rule_of(self : Work, line : Int32) -> String? {
+  for at = line {
+    match self.root.rows[at].reach {
+      Hosts(rule~, ..) => break Some(rule)
+      Along(line~, _) | Within(line~, _) => continue line
+      _ => break None
+    }
+  }
+}
+
+///|
 /// Everything the lines say of these rows that is not held yet. `stands` has the rows of each node.
+/// `rule`: it is the turn of this one, and which rows another is about is not to be told from what this
+/// one finds.
 fn Work::collect(
   self : Work,
   stands : (Int32) -> Array[Stand],
   hint~ : Bool,
   only? : Int32,
+  rule? : String,
 ) -> @hold.Wanted raise @eval.Short {
   let wanted = @hold.Wanted::new()
   let mut bad : @eval.Short? = None
@@ -272,6 +278,9 @@ fn Work::collect(
   for i, lock in self.root.rows {
     let node = self.root.node_of(i)
     guard here(node) else { continue }
+    if rule is Some(rule) && self.rule_of(i) is Some(other) && other != rule {
+      continue
+    }
     let rows = match node {
       Some(node) => stands(node)
       None => []
@@ -380,16 +389,31 @@ async fn Work::guess(self : Work, start : Stand) -> @hold.Wanted {
 
 ///|
 /// Holds what the lines say of a row that has just come about, or of one a rule is now to be done
-/// for. It was foreseen as a rule, and is held; what was not is taken now.
-async fn Work::hold_for(self : Work, node : Int32, stand : Stand) -> Unit {
+/// for, `rule`. It was foreseen as a rule, and is held; what was not is taken now.
+async fn Work::hold_for(
+  self : Work,
+  node : Int32,
+  stand : Stand,
+  rule? : String,
+) -> Unit {
   if self.root.root is Seed {
     return self.hold_keys(stand)
   }
   if self.once_more() {
     return
   }
-  let wanted = self.ask(() => self.collect(_ => [stand], hint=false, only=node))
+  let wanted = self.ask(() => {
+    self.collect(_ => [stand], hint=false, only=node, rule?)
+  })
+  let before = self.run.held.taken().length()
   self.hold(wanted)
+  for one in self.run.held.taken()[before:] {
+    let what = match one {
+      Row(row, _, _) => "\{row.entity} \{row.id}"
+      Key(name, _) => name
+    }
+    self.run.engine.note("held late: \{what}")
+  }
 }
 
 ///|

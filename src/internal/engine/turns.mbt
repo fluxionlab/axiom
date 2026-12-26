@@ -90,26 +90,13 @@ async fn Work::foresee(
     }
     for at, i in line {
       let keyed = []
-      let led = []
-      let within = match calls[i].step.host {
-        Each(each) => Some((calls[i].step.entity, each.within))
-        At(_) => None
-      }
       let keys_of = (may : May) => {
         for at, all in may.does {
-          match at {
-            Key(_, _, _) =>
-              for d in all {
-                if d.act is Rekeys {
-                  keyed.push((at, d.row))
-                }
-              }
-            Cell(row, column) =>
-              if within == Some((row.entity, column)) &&
-                all.iter().any(d => !(d.act is (Makes(_) | Goes))) {
-                led.push((row, column))
-              }
-            _ => ()
+          guard at is Key(_, _, _) else { continue }
+          for d in all {
+            if d.act is Rekeys {
+              keyed.push((at, d.row))
+            }
           }
         }
       }
@@ -184,7 +171,6 @@ async fn Work::foresee(
         shifting,
         goes: may_go,
         keyed,
-        led,
         coming,
         lacks,
       }

@@ -87,15 +87,6 @@ fn Work::hosts(
           out.push(host)
         }
       }
-      for key, _ in self.turning {
-        guard key.entity == entity && !ids.contains(key.id) else { continue }
-        let host = row(key.id)
-        if self.turning_of(node, step, host.row).get(each.within) is Some(all) &&
-          all.iter().any(t => t.value is None || t.value == Some(Text(of))) &&
-          fits(host) {
-          out.push(host)
-        }
-      }
       if each.with_new != Some(false) {
         for one in self.coming {
           guard one.entity == entity && one.layer <= self.layer_of(node) else {
@@ -105,13 +96,12 @@ fn Work::hosts(
             row: Given(entity, "", one.cells),
             newborn: false,
           }
-          if may_be(
-              one.cells,
-              self.turning_of(node, step, host.row),
-              each.within,
-              Text(of),
-            ) &&
-            fits(host) {
+          let of_it = match one.cells.get(each.within) {
+            Some(to) => to == Text(of)
+            // It cannot be told yet where it points.
+            None => true
+          }
+          if of_it && fits(host) {
             out.push(host)
           }
         }
@@ -244,19 +234,16 @@ fn Work::layer_of(self : Work, node : Int32) -> Int32 {
 }
 
 ///|
-/// Whether it asks for one of these columns of the row it is about, or goes on from there.
+/// Whether it asks for one of these columns of the row it is about.
 fn asks_turned(ast : @plan.Ast, entity : String, turning : Turning) -> Bool {
   guard !turning.is_empty() else { return false }
   let mut out = false
   ast.look(line=entity, me="", x => {
-    if x is Column(Some(Host | Line), read) {
-      let first = match read.hops() {
-        [hop, ..] => Some(hop.via)
-        [] => read.path.map(p => p.column)
-      }
-      if first is Some(column) && turning.contains(column) {
-        out = true
-      }
+    if x is Column(Some(Host | Line), read) &&
+      read.hops() is [] &&
+      read.path is Some(path) &&
+      turning.contains(path.column) {
+      out = true
     }
   })
   out

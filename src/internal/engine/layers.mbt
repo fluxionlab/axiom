@@ -448,9 +448,9 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
   let entity = step.entity
   try {
     let stand = call.event.stand(self)
-    // Those before it may have brought others in, or have made the rows of the set point elsewhere.
+    // Those before it may have brought others in.
     if after {
-      self.hold_for(call.event.node, stand)
+      self.hold_for(call.event.node, stand, rule=step.name)
     }
     let none = self.eyes(event=stand.event, was?=stand.was)
     let row = (id : String) => {
