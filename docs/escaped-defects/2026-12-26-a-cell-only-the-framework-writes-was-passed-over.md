@@ -31,7 +31,7 @@ fix-commit: cb179fe0ab49472eeab8deb29d3cc40a0e23fd34
   | 种子行 | 单号，比末号大、比末号小各一次，之前数过与没数过 | covered |
   | 种子行 | 派生列 | 仍不出声地丢掉：测试门面的说明写着要留空。只影响测试，不影响应用数据 |
 
-- red-first 证明（`AXIOM_LAYERS=1`；红在先跑到的那种数据库上就停；修复后两种都绿）：
+- red-first 证明（`AXIOM_LAYERS=1`；前一条两种数据库都红，后一条红在先跑到的那种数据库上就停；修复后两种都绿）：
   - `bash scripts/escape-proof.sh src/internal/engine 8458df52 'a state nothing is born in*'` → `red [test-failure]`，`properties_test.mbt` 里列出三种列都是 `done`；
   - 同上，`'after a number a test has given*'` → `red [test-failure]`，库里没有 5 号；
   - 修复后两条都是 `green`。
