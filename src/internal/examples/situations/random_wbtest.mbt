@@ -86,6 +86,16 @@ async fn Tries::on(
 }
 
 ///|
+/// Opens what a seed has made up. Where the application is refused, the check says for what: all that the rules
+/// are made up of can be declared, and a seed that is not opened has compared nothing.
+async fn opened(modules : Array[@m.Module], store : @app.Store) -> @trial.Trial {
+  @trial.Trial::open(modules, store~, starts_at=start) catch {
+    @app.Rejected(found) =>
+      fail("not opened: \{found.map(f => "\{f}").join("; ")}")
+  }
+}
+
+///|
 /// It stopped, for this reason or for that, and nothing of it was written.
 fn nothing_done(end : String) -> Bool {
   end is ("refused" | "made and removed" | "read of a row that is gone")

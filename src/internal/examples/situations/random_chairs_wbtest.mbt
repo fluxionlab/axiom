@@ -607,7 +607,7 @@ async fn done_by(
       w.on(nudge.born(), ones.map(one => one.step(on_set)))
     },
   )
-  let trial = @trial.Trial::open([m], store~, starts_at=start)
+  let trial = opened([m], store)
   let id = trial.seed(room, [@trial.holds(room.f.most, limit)])
   for one in chairs {
     ignore(

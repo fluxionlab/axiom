@@ -253,7 +253,7 @@ fn Dice::other_numbers(self : Dice, case : Case) -> Case {
 }
 
 ///|
-fn Case::laid(self : Case) -> Shelves {
+fn Case::laid(self : Case, would~ : Bool = false) -> Shelves {
   {
     after: self.after,
     turn: self.turn,
@@ -274,15 +274,17 @@ fn Case::laid(self : Case) -> Shelves {
     edit: self.edit,
     few: self.few,
     met: [],
+    would,
   }
 }
 
 ///|
-/// What each rule comes upon and finds out about it, if it were the only one.
+/// What each rule comes upon and finds out about it, if it were the only one, and what it would do to those
+/// for which its condition does not hold.
 fn Case::each_alone(self : Case, set : Bool) -> String {
   self.ones
   .mapi((i, one) => {
-    let w = self.laid()
+    let w = self.laid(would=true)
     let end = try w.does(one, i, set, false) catch {
       Stops(why) => why
     } noraise {
@@ -562,10 +564,9 @@ async fn Case::by_engine(
   later? : Ref[Bool],
 ) -> (String, Bool) {
   let f = book.f
-  let trial = @trial.Trial::open(
+  let trial = opened(
     [shelves_module(self.ones, self.after, turn=self.turn, set~, few=self.few)],
-    store~,
-    starts_at=start,
+    store,
   )
   let shelves = []
   for i, most in self.most {

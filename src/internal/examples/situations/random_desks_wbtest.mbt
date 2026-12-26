@@ -440,7 +440,7 @@ async fn desks_by_engine(
   let m = @m.module_("rekeyed", [d.part(), office.part(), request.part()], wires=w => {
     w.when_asked(request, (i, _) => rules.map(r => r.step(d, i, held)))
   })
-  let trial = @trial.Trial::open([m], store~, starts_at=start)
+  let trial = opened([m], store)
   let office_id = trial.seed(office, [@trial.holds(office.f.x, 0L)])
   let other = trial.seed(office, [@trial.holds(office.f.x, 1L)])
   let ids = []

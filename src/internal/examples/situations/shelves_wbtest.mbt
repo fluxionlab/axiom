@@ -310,7 +310,7 @@ fn librarian(held : Int64) -> @m.Who[Shelf] {
   @m.callers("librarian", of=shelf, live=me => {
     [(me[shelf.f.most].at_least(@m.lit(1L)), shelf_shut)]
   }).only(
-    "with_few",
+    "with_fewer_than_\{held}",
     me => me[shelf.f.held].less(@m.lit(held)),
     or_refuse=shelf_shut,
   )
@@ -949,6 +949,8 @@ priv struct Shelves {
   few : Bool
   /// Which rows are come upon, and what is found out about them.
   met : Array[String]
+  /// Whether it is told as well what a rule would do to a row for which its condition does not hold.
+  would : Bool
 }
 
 ///|
@@ -1132,6 +1134,17 @@ fn Shelves::deed(
     self.removes(b)
     return
   }
+  // The state is written before all else, so whether it can be left is asked before anything is worked out.
+  let to = if move_ == 1 { "h" } else { "d" }
+  if move_ != 0 {
+    // Reached already only where the same transition has brought it there.
+    if b.st == to && b.here == one.way() {
+      return
+    }
+    guard b.st == "p" || (b.st == "h" && to == "d") else {
+      raise Stops("refused")
+    }
+  }
   let n = if n is Some(v) { self.val(v, b, true) } else { b.n }
   let m = if edit {
     self.edit.unwrap_or(b.m)
@@ -1150,14 +1163,6 @@ fn Shelves::deed(
     (new.on.map(on => self.at(on)), new.n.map(v => self.val(v, b, true)), leads)
   })
   if move_ != 0 {
-    let to = if move_ == 1 { "h" } else { "d" }
-    // Reached already only where the same transition has brought it there.
-    if b.st == to && b.here == one.way() {
-      return
-    }
-    guard b.st == "p" || (b.st == "h" && to == "d") else {
-      raise Stops("refused")
-    }
     b.st = to
     b.here = one.way()
   }
@@ -1174,6 +1179,35 @@ fn Shelves::deed(
       raise Stops("refused")
     }
     self.make(nr, k, n.unwrap_or(b.n), next)
+  }
+}
+
+///|
+/// Tells what the rule would come upon in doing this, each part for itself, and changes nothing. A condition
+/// that does not hold may do so when the turn of the rule comes, so what it would do then has a say in whether
+/// two may meet.
+fn Shelves::would_do(self : Shelves, one : OnShelf, b : Row_book) -> Unit {
+  let part = (name : String, of : () -> Int64 raise Stops) => {
+    let end = try of() catch {
+      Stops(why) => why
+    } noraise {
+      n => "\{n}"
+    }
+    self.met.push("would \{name} \{end}")
+  }
+  if one.deed.n is Some(v) {
+    part("n", () => self.val(v, b, true))
+  }
+  if one.deed.m is Some(v) {
+    part("m", () => self.val(v, b, false))
+  }
+  if one.new_ is Some(new) {
+    if new.on is Some(on) {
+      part("on", () => self.at(on).to_int64())
+    }
+    if new.n is Some(v) {
+      part("its n", () => self.val(v, b, true))
+    }
   }
 }
 
@@ -1238,6 +1272,8 @@ fn Shelves::does(
   let body = (b : Row_book) => {
     if self.is_(one.asks, b) {
       self.deed(one, b, nth)
+    } else if self.would {
+      self.would_do(one, b)
     }
   }
   let with_ = (nr : Int32, k : Int64) => {

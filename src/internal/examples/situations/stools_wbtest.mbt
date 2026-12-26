@@ -261,7 +261,7 @@ fn keeper(held : Int64) -> @m.Who[Hall] {
   @m.callers("keeper", of=hall, live=me => {
     [(me[hall.f.most].at_least(@m.lit(1L)), nobody_in)]
   }).only(
-    "few_held",
+    "fewer_than_\{held}_held",
     me => me[hall.f.held].less(@m.lit(held)),
     or_refuse=nobody_in,
   )
@@ -934,7 +934,7 @@ async fn engine_does(
       w.on(stool.f.st.enters(H), [counted(10000L)])
     },
   )
-  let trial = @trial.Trial::open([m], store~, starts_at=start)
+  let trial = opened([m], store)
   let id = trial.seed(hall, [@trial.holds(hall.f.most, most)])
   for s in stools {
     ignore(

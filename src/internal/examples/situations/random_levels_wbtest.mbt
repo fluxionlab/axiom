@@ -709,7 +709,7 @@ async fn house_by_engine(
       w.when_asked(ask_all, (i, _) => rules.map(r => r.1.step(i, r.0)))
     },
   )
-  let trial = @trial.Trial::open([m], store~, starts_at=start)
+  let trial = opened([m], store)
   let house = trial.seed(house, [@trial.holds(h.max, lims.0)])
   let flats = [
     trial.seed(flat, [

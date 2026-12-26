@@ -533,7 +533,7 @@ async fn boats_by_engine(
     [bay.part(), pass.part(), d.part(), moor.part()],
     wires=w => w.when_asked(moor, (i, _) => rules.map(r => r.step(d, i, held))),
   )
-  let trial = @trial.Trial::open([m], store~, starts_at=start)
+  let trial = opened([m], store)
   let bays = []
   for _ in 0..<3 {
     bays.push(trial.seed(bay, [@trial.holds(bay.f.x, 0L)]))
