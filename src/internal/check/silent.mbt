@@ -102,6 +102,61 @@ let silent : Array[Rule] = [
     },
   },
   {
+    // Whatever goes by the column follows the way it is looked up, and would never come to an end.
+    id: "C8.looks_itself_up",
+    code: "C8",
+    run: w => {
+      // What is read to look this one up: the reference at each step, and the column at the end.
+      let read_for = (at : (String, String)) => {
+        let out = []
+        for d in w.program.derived {
+          guard d.entity == at.0 &&
+            d.column == at.1 &&
+            d.formula is Lookup(path) else {
+            continue
+          }
+          let mut on = d.entity
+          for hop in path.hops {
+            out.push((on, hop.via))
+            on = hop.to
+          }
+          out.push((on, path.column))
+        }
+        out
+      }
+      let out = []
+      for d in w.program.derived {
+        guard d.formula is Lookup(_) else { continue }
+        let from = (d.entity, d.column)
+        // By which other each has been come to.
+        let by : Map[(String, String), (String, String)] = Map([])
+        let left = [from]
+        while left.pop() is Some(at) && !by.contains(from) {
+          for it in read_for(at) {
+            if !by.contains(it) {
+              by[it] = at
+              left.push(it)
+            }
+          }
+        }
+        guard by.get(from) is Some(last) else { continue }
+        let way = [from]
+        for at = last; at != from; {
+          way.push(at)
+          continue by[at]
+        }
+        way.push(from)
+        out.push(
+          (
+            "\{d.entity}.\{d.column}",
+            "is looked up by way of itself: \{way.rev().map(x => "\{x.0}.\{x.1}").join(" by ")}. No row holds it; look up a column that a row is given, or one that is counted",
+          ),
+        )
+      }
+      out
+    },
+  },
+  {
     id: "C62.own_row",
     code: "C62",
     run: each_rule((_, c) => {
