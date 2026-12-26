@@ -165,6 +165,119 @@ async test "the turns go by what was when the layer began, and it is told" {
 }
 
 ///|
+/// Sets the number of the bus to that of whoever has boarded, and so much more. `only`: for the one with this
+/// number, and for nobody else.
+fn numbers_the_bus(more : Int64, only? : Int64) -> @m.Step[Boarding] {
+  let f = boarding.f
+  @m.at(bus, e => @m.by_id(e[f.bus]), (b, e) => {
+    let sets = @m.apply(b.set(bus.f.last, e[f.k] + @m.lit(more)))
+    match only {
+      None => @m.always(sets)
+      Some(k) =>
+        @m.when(e[f.k].equals(@m.lit(k)), sets).otherwise(
+          @m.skip(why="another"),
+        )
+    }
+  })
+}
+
+///|
+/// Both riders have one rank. Whoever has boarded last is then the one whose boarding has the greater id: that
+/// they have the same rank is no reason to ask for an order that is said already.
+async test "where the turns are the same, the ids of the rows that have caused them tell who is first" {
+  let f = boarding.f
+  let by_rank = (step : @m.Step[Boarding], place : Int32) => {
+    step.in_turn(place~, by=(e : @m.Event[Boarding, Boarding]) => {
+      [e[f.rider.then(rider.f.rank)].first_least()]
+    })
+  }
+  let go = async fn(
+    name : String,
+    expect : String,
+    steps : Array[@m.Step[Boarding]],
+    ranks : (Int64, Int64),
+  ) {
+    let m = @m.module_(
+      "buses",
+      [rider.part(), bus.part(), boarding.part(), board.part()],
+      wires=w => w.on(boarding.born(), steps),
+    )
+    on_both(name, expect, async fn(store) {
+      let t = @trial.Trial::open([m], store~, starts_at=start)
+      let mut out = ""
+      // Each time the ids are others.
+      for _ in 0..<6 {
+        let (go, _) = boarded(t, ranks)
+        let got = go()
+        out = if got.contains("needs an order") || got.contains("BROKEN") {
+          got
+        } else {
+          let last = found(
+            t,
+            "SELECT \"last\" % 10 FROM \{@names.table("Bus")} ORDER BY \"id\"",
+          )
+          let greatest = found(
+            t,
+            "SELECT \"k\" FROM \{@names.table("Boarding")} AS \"b\" WHERE NOT EXISTS (SELECT 1 FROM \{@names.table("Boarding")} AS \"o\" WHERE \"o\".\"bus_id\" = \"b\".\"bus_id\" AND \"o\".\"id\" > \"b\".\"id\") ORDER BY \"bus_id\"",
+          )
+          if last == greatest {
+            "the greater id is last"
+          } else {
+            "the last are \{last}, and the greater ids have \{greatest}"
+          }
+        }
+        guard out == "the greater id is last" else { break }
+      }
+      t.close()
+      out
+    })
+  }
+  let by_id = "the greater id is last"
+  go("one rule, two causes", by_id, [by_rank(numbers_the_bus(0L), 0)], (1L, 1L))
+  // The second rule writes for the causes for which the first does as well: with one cause nothing tells them
+  // apart, whatever the ranks are.
+  for ranks in [(1L, 1L), (1L, 2L)] {
+    go(
+      "two rules with one place, and one cause",
+      "needs an order",
+      [by_rank(numbers_the_bus(0L), 0), by_rank(numbers_the_bus(10L), 0)],
+      ranks,
+    )
+  }
+  go(
+    "two rules, one place after the other",
+    by_id,
+    [by_rank(numbers_the_bus(0L), 0), by_rank(numbers_the_bus(10L), 1)],
+    (1L, 1L),
+  )
+  // Each of the two does something for one cause only, and never for the same: so the ids do tell.
+  let first = numbers_the_bus(0L, only=1L)
+  let second = numbers_the_bus(10L, only=2L)
+  for
+    steps in [
+      [by_rank(first, 0), by_rank(second, 0)],
+      [by_rank(second, 0), by_rank(first, 0)],
+    ] {
+    go("two rules with one place, and two causes", by_id, steps, (1L, 1L))
+  }
+  // What the one says has no meaning for the other, whichever of them says more and whichever is listed first.
+  let says_more = (step : @m.Step[Boarding]) => {
+    step.in_turn(place=0, by=(e : @m.Event[Boarding, Boarding]) => {
+      [e[f.rider.then(rider.f.rank)].first_least(), e[f.k].first_least()]
+    })
+  }
+  for
+    steps in [
+      [by_rank(first, 0), says_more(second)],
+      [says_more(second), by_rank(first, 0)],
+      [says_more(first), by_rank(second, 0)],
+      [by_rank(second, 0), says_more(first)],
+    ] {
+    go("one goes by more than the other", "needs an order", steps, (1L, 1L))
+  }
+}
+
+///|
 /// Somebody is changing the rank, over a connection of his own, and has not committed yet: whoever goes
 /// by it waits for him, and goes by the new one.
 async test "postgres: what the turns go by is held" {

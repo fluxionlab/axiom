@@ -267,7 +267,9 @@ fn Call::same(self : Call, other : Call) -> Bool {
 }
 
 ///|
-/// Less than nought where the first goes first; None where nothing says so.
+/// Less than nought where the first goes first; None where nothing says so. Where a turn is given to both and it
+/// is the same, the rows that have caused them tell it by their ids: whether two causes happen to have the same
+/// number has no say in whether an order is asked for. Two rules with one place and one cause have none.
 fn Call::first(self : Call, other : Call) -> Int32? {
   let by_rank = self.same(other) &&
     self.rank is Some(_) &&
@@ -280,6 +282,18 @@ fn Call::first(self : Call, other : Call) -> Int32? {
         // Within one place all go by the same.
         return if x.1 != y.1 { None } else if x.1 { Some(c) } else { Some(-c) }
       }
+    }
+    // Then they do not go by the same, whichever of the two is asked.
+    guard a.length() == b.length() else { return None }
+    if (self.event.row, other.event.row) is (Some(x), Some(y)) && x != y {
+      let c = if x.entity == y.entity {
+        @eval.compare(Text(x.id), Text(y.id)) catch {
+          _ => return None
+        }
+      } else {
+        x.entity.compare(y.entity)
+      }
+      return Some(c)
     }
   } else if !by_rank {
     return None

@@ -80,7 +80,11 @@ async fn outcome(
     rows()
   } catch {
     @app.Broken(why) =>
-      if why.contains("NEEDS-ORDER") {
+      // What came of it the other way round is told in this one, and may be any of those below: that the two
+      // ways differ is an error of the engine, whatever the other way has come to.
+      if why.contains("ORDER-SHOWS") {
+        "BROKEN \{why}"
+      } else if why.contains("NEEDS-ORDER") {
         "needs an order"
       } else if why.contains("made by this very dispatch and is removed") {
         "made and removed"
