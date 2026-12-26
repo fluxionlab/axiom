@@ -270,9 +270,6 @@ let kegs : @m.Module = @m.module_(
         filled_up(k, e[gift.f.n])
       }),
     ])
-    w.on(call.born(), [
-      @m.at(keg, e => @m.by_id(e[call.f.keg]), (k, e) => serves(k, e[call.f.n])),
-    ])
     w.on(thirsty.born(), [
       @m.at(thirsty, _ => @m.own_row(), ticket_as_they_stood),
     ])
@@ -329,12 +326,22 @@ let kegs : @m.Module = @m.module_(
 )
 
 ///|
+/// Another module, which has nothing of its own and binds what is done for a call. Where a gift and a call
+/// come at once, neither module says which of the two is first, or has to know that the other is there: the
+/// places are the keg's, and are in what it lets others do.
+let counter : @m.Module = @m.module_("counter", [], wires=w => {
+  w.on(call.born(), [
+    @m.at(keg, e => @m.by_id(e[call.f.keg]), (k, e) => serves(k, e[call.f.n])),
+  ])
+})
+
+///|
 async fn on_kegs(
   name : String,
   f : async (@trial.Trial, @m.Id[Keg], @m.By[@m.System]) -> Unit,
 ) -> Unit {
   let on = async fn(store : @app.Store) {
-    let t = @trial.Trial::open([kegs], store~, starts_at=start)
+    let t = @trial.Trial::open([kegs, counter], store~, starts_at=start)
     let one = t.seed(keg, [
       @trial.holds(keg.f.left, 3L),
       @trial.holds(keg.f.most, 5L),
@@ -357,7 +364,7 @@ async fn left_in_keg(t : @trial.Trial, one : @m.Id[Keg]) -> Int64 {
 }
 
 ///|
-async test "two rules of one owner go by the places he gives them, and those of one place by what was given" {
+async test "two causes that come at once go by the places of whom they meet at, and those of one place by what was given" {
   on_kegs("kegs_places", async fn(t, one, by) {
     // To 5 first, then 4 are served, nobody gets 2, and the last one is served.
     ignore(

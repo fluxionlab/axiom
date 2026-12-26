@@ -114,8 +114,9 @@ pub fn[E, V] Pen::or_born(
 /// Which goes first where several rules, or one rule for several causes, meet in the same row in the same
 /// layer. The owner of that row says it, and it goes wherever these cases go: by `place`, and among those
 /// of the same place by `by`, what each was given or what the row that caused it says. Where that is the
-/// same too, the ids of what caused them tell. It is compared with what this pen says of others, and
-/// never with what another pen says: a rule about two owners' rows has a turn from each.
+/// same too, the ids of what caused them tell. So two rules that one and the same row sets off are to be
+/// given different places: they have nothing else to be told apart by. It is compared with what this pen
+/// says of others, and never with what another pen says: a rule about two owners' rows has a turn from each.
 ///
 /// `cases` may be about a row of somebody else, where what is made there moves a total of this one.
 pub fn[E, H, V] Pen::in_turn(
