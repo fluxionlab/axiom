@@ -113,13 +113,14 @@ fn Changes::on_the_way(
 ///|
 /// Whether it may come to something else by these changes. `line`: the entity of the row it is about,
 /// and `me` that of whoever is asked about. `own`: with `false` it does not matter what stands in that
-/// row itself.
+/// row itself, and neither, with `event` being `false`, what stands in the one that causes it.
 fn Changes::turn(
   self : Changes,
   ast : @plan.Ast,
   line : String,
   me~ : String = "",
   own~ : Bool = true,
+  event~ : Bool = true,
 ) -> Bool {
   let mut out = false
   ast.look(line~, me~, x => {
@@ -135,11 +136,12 @@ fn Changes::turn(
           way.push((path.column, ""))
         }
         // Whoever writes the row holds it.
-        let in_it = !own &&
-          row is Some(Host | Line) &&
-          from == line &&
-          way is [(column, _)] &&
-          !self.computed.contains((line, column))
+        let in_it = way is [(column, _)] &&
+          !self.computed.contains((from, column)) &&
+          (
+            (!own && row is Some(Host | Line) && from == line) ||
+            (!event && row is Some(Event | Was | After))
+          )
         !in_it && self.on_the_way(from, way)
       }
       Live(who, _) =>
@@ -183,6 +185,8 @@ priv struct Firm {
   where_ : Array[@plan.Ast]
   /// Of each arm, whether what it asks is.
   arms : Array[Bool]
+  /// What those may change that have their turn before it.
+  changes : Changes
 }
 
 ///|
@@ -246,6 +250,17 @@ fn firm(
           Always | Otherwise | Judged(_, _, _, ..) => true
         }
       }),
+      changes,
+    }
+  }
+  // Before any rule of a node, and for the last of them, are all of the layers up to its own.
+  for n, _ in root.nodes {
+    let layer = root.layer_of(n)
+    let before = all.filter(one => one.1 <= layer).map(one => one.2)
+    out[(n, "")] = {
+      where_: [],
+      arms: [],
+      changes: Changes::by(program, before, born),
     }
   }
   out
@@ -266,8 +281,25 @@ fn @plan.RootPlan::layer_of(self : @plan.RootPlan, node : Int32) -> Int32 {
 ///|
 /// What is firm for this rule when the node causes it.
 fn Work::firm_for(self : Work, node : Int32, step : @plan.StepPlan) -> Firm {
-  self.run.engine.index.firm
-  .get_or_init(self.root.root, () => firm(self.program(), self.root))
+  self
+  .firms()
   .get((node, step.name))
-  .unwrap_or({ where_: [], arms: step.arms.map(_ => false), })
+  .unwrap_or_else(() => {
+    where_: [],
+    arms: step.arms.map(_ => false),
+    changes: self.firm_at(node).changes,
+  })
+}
+
+///|
+/// What may change before any of the rules has its turn that the node causes.
+fn Work::firm_at(self : Work, node : Int32) -> Firm {
+  self.firms().get((node, "")).unwrap()
+}
+
+///|
+fn Work::firms(self : Work) -> Map[(Int32, String), Firm] {
+  self.run.engine.index.firm.get_or_init(self.root.root, () => {
+    firm(self.program(), self.root)
+  })
 }

@@ -14,59 +14,82 @@ priv struct Hosted {
 
 ///|
 /// Which rows the rule is about when this causes it, and what is done where there is none. `node`: that
-/// of what causes it. Those are among them that it is only about once others have done what is foretold.
+/// of what causes it. Those are among them that it is only about once others have done what is foretold,
+/// and where it is one or the other, both.
 fn Work::hosts(
   self : Work,
   node : Int32,
   step : @plan.StepPlan,
   stand : Stand,
-) -> (Array[Hosted], (@plan.BranchPlan, @plan.ThenPlan)?) raise @eval.Short {
+) -> (Array[Hosted], Array[(@plan.BranchPlan, @plan.ThenPlan)]) raise @eval.Short {
   let eyes = self.eyes(event=stand.event, was?=stand.was, hint=true)
+  let unsure = self.unsure_for(node, step, stand)
   let entity = step.entity
   let row = (id : String) => Hosted::{
     row: Row({ entity, id, }),
     newborn: false,
   }
+  let found = []
+  let none = []
   let by_id = (id : @plan.Value, missing : @plan.ThenPlan?) => {
     if id is Text(id) && eyes.there({ entity, id, }) {
-      ([row(id)], None)
-    } else {
+      found.push(row(id))
+    } else if missing is Some(then) {
       // Where nothing is said of it the row is there for certain, and `apply` makes sure of that.
-      ([], missing.map(then => (@plan.Missing, then)))
+      none.push((@plan.BranchPlan::Missing, then))
     }
   }
-  match step.host {
-    At(ById(ast, missing~)) => by_id(@eval.value(ast, eyes), missing)
-    At(ByMaybe(ast, none~, missing~)) =>
-      match @eval.value(ast, eyes) {
-        Null => ([], Some((Nobody, none)))
-        id => by_id(id, missing)
-      }
-    At(OwnRow) => ([row(stand.event.id())], None)
-    At(ByKey(key~, cells, missing~)) => {
-      let of = self.cells(entity, cells, eyes)
-      let others = self.others_with_key(node, step, entity, key, of)
-      match self.store.with_key(entity, key, of) {
-        [id, ..] => ([row(id), ..others], None)
-        [] => (others, Some((Missing, missing)))
-      }
+  // Whether there is one that has this key now.
+  let by_key = (key : Int32, of : @plan.Cells) => {
+    let others = self.others_with_key(node, step, entity, key, of)
+    let now = self.store.with_key(entity, key, of)
+    if now is [id, ..] {
+      found.push(row(id))
     }
+    found.append(others)
+    now is [_, ..]
+  }
+  match step.host {
+    At(ById(ast, missing~)) =>
+      for id in unsure.tell(ast, eyes, x => @eval.value(x, eyes)).values {
+        by_id(id, missing)
+      }
+    At(ByMaybe(ast, none=nobody, missing~)) =>
+      for id in unsure.tell(ast, eyes, x => @eval.value(x, eyes)).values {
+        if id is Null {
+          none.push((Nobody, nobody))
+        } else {
+          by_id(id, missing)
+        }
+      }
+    At(OwnRow) => found.push(row(stand.event.id()))
+    At(ByKey(key~, cells, missing~)) =>
+      for of in self.cells_told(entity, cells, eyes, unsure, guess=true) {
+        if !by_key(key, of) {
+          none.push((Missing, missing))
+        }
+      }
     At(OrBorn(key~, cells, rest~)) => {
-      let of = self.cells(entity, cells, eyes)
-      let others = self.others_with_key(node, step, entity, key, of)
-      match self.store.with_key(entity, key, of) {
-        [id, ..] => ([row(id), ..others], None)
-        [] => {
-          for column, value in self.foretold_cells(entity, rest, eyes) {
-            of[column] = value
-          }
-          ([{ row: Given(entity, "", of), newborn: true, }, ..others], None)
+      let mut makes = false
+      for of in self.cells_told(entity, cells, eyes, unsure, guess=true) {
+        if !by_key(key, of) {
+          makes = true
+        }
+      }
+      if makes {
+        for
+          of in self.cells_told(
+            entity,
+            [..cells, ..rest],
+            eyes,
+            unsure,
+            guess=false,
+          ) {
+          found.push({ row: Given(entity, "", of), newborn: true, })
         }
       }
     }
     Each(each) => {
-      guard @eval.value(each.of, eyes) is Text(of) else { return ([], None) }
-      let out = []
       let firm = self.firm_for(node, step).where_
       let fits = (host : Hosted) => {
         let turning = self.turning_of(node, step, host.row)
@@ -80,11 +103,14 @@ fn Work::hosts(
           })
         })
       }
-      let ids = self.store.children({ entity, column: each.within, of, })
-      for id in ids {
-        let host = row(id)
-        if fits(host) {
-          out.push(host)
+      let anchors = unsure.tell(each.of, eyes, x => @eval.value(x, eyes)).values
+      for of in anchors {
+        guard of is Text(of) else { continue }
+        for id in self.store.children({ entity, column: each.within, of, }) {
+          let host = row(id)
+          if fits(host) {
+            found.push(host)
+          }
         }
       }
       if each.with_new != Some(false) {
@@ -97,18 +123,18 @@ fn Work::hosts(
             newborn: false,
           }
           let of_it = match one.cells.get(each.within) {
-            Some(to) => to == Text(of)
+            Some(to) => anchors.contains(to)
             // It cannot be told yet where it points.
             None => true
           }
           if of_it && fits(host) {
-            out.push(host)
+            found.push(host)
           }
         }
       }
-      (out, None)
     }
   }
+  (found, none)
 }
 
 ///|
@@ -199,6 +225,15 @@ fn Work::turning_of(
   step : @plan.StepPlan,
   row : At,
 ) -> Turning {
+  self.turning_by(row, t => {
+    !(t.step.name == step.name && t.layer == self.root.layer_of(node)) &&
+    self.found_by((t.step, t.layer), node, step)
+  })
+}
+
+///|
+/// What is foretold to be written into this row by those.
+fn Work::turning_by(self : Work, row : At, by : (Turned) -> Bool) -> Turning {
   let all = match row {
     Row(key) | Kept(key, _) | Caused(key, _) => self.turning.get(key)
     Given(entity, _, cells) =>
@@ -209,25 +244,28 @@ fn Work::turning_of(
   }
   let out : Turning = Map([])
   guard all is Some(all) else { return out }
-  for column, by in all {
-    let by = by.filter(t => {
-      !(t.step.name == step.name && t.layer == self.root.layer_of(node)) &&
-      self.found_by((t.step, t.layer), node, step)
-    })
-    if by is [_, ..] {
-      out[column] = by
+  for column, writes in all {
+    let writes = writes.filter(by)
+    if writes is [_, ..] {
+      out[column] = writes
     }
   }
   out
 }
 
 ///|
-/// Whether it asks for one of these columns of the row it is about.
-fn asks_turned(ast : @plan.Ast, entity : String, turning : Turning) -> Bool {
+/// Whether it asks for one of these columns of the row it is about, or of that which causes it.
+fn asks_turned(
+  ast : @plan.Ast,
+  entity : String,
+  turning : Turning,
+  of_event~ : Bool = false,
+) -> Bool {
   guard !turning.is_empty() else { return false }
   let mut out = false
   ast.look(line=entity, me="", x => {
-    if x is Column(Some(Host | Line), read) &&
+    if x is Column(Some(row), read) &&
+      (if of_event { row is (Event | Was) } else { row is (Host | Line) }) &&
       read.hops() is [] &&
       read.path is Some(path) &&
       turning.contains(path.column) {
@@ -273,24 +311,6 @@ fn Work::cell(
 }
 
 ///|
-/// The same as far as it can be told yet: what is still missing in the store is noted, and what
-/// cannot be told is left out.
-fn Work::foretold_cells(
-  self : Work,
-  entity : String,
-  cells : Array[@plan.CellPlan],
-  eyes : Eyes,
-) -> @plan.Cells {
-  let out : @plan.Cells = Map([])
-  for cell in cells {
-    if (Some(self.cell(entity, cell, eyes)) catch { _ => None }) is Some(value) {
-      out[cell.column] = value
-    }
-  }
-  out
-}
-
-///|
 /// What would become of it if the rule were done now: the rows of each node below this one. Only a
 /// guess, so that what it takes can be held from the start; what is guessed wrong is found out when
 /// it happens.
@@ -306,12 +326,22 @@ fn Work::foretell(
   let (hosts, missing) = self.hosts(node, step, stand)
   let eyes = self.eyes(event=stand.event, was?=stand.was, hint=true)
   let firm = self.firm_for(node, step)
-  if missing is Some((branch, then)) {
-    self.foretell_effects(stands, { ..from, branch, }, step.entity, then, eyes)
+  let unsure = self.unsure_for(node, step, stand)
+  for one in missing {
+    let (branch, then) = one
+    self.foretell_effects(
+      stands,
+      { ..from, branch, },
+      step.entity,
+      then,
+      eyes,
+      unsure,
+    )
   }
   for host in hosts {
     let eyes = on(eyes, host)
-    let turning = self.turning_of(node, step, host.row)
+    let unsure = self.unsure_for(node, step, stand, host=host.row)
+    let turning = unsure.host
     if host.newborn && host.row is Given(entity, _, cells) {
       self.foretell_birth(stands, { ..from, branch: Newborn, }, entity, cells)
     }
@@ -334,6 +364,7 @@ fn Work::foretell(
           step.entity,
           arm.then,
           eyes,
+          unsure,
         )
       }
       if holds is Some(true) {
@@ -401,6 +432,7 @@ fn Work::foretell_effects(
   entity : String,
   then : @plan.ThenPlan,
   eyes : Eyes,
+  unsure : Unsure,
 ) -> Unit raise @eval.Short {
   guard then is Apply(effects) else { return }
   let patch : @plan.Cells = Map([])
@@ -411,31 +443,37 @@ fn Work::foretell_effects(
   for i, effect in effects {
     match effect {
       Set(cell) =>
-        match self.foretold_cells(entity, [cell], eyes).get(cell.column) {
-          Some(value) => patch[cell.column] = value
-          None => lost.push(cell.column)
+        match self.cells_told(entity, [cell], eyes, unsure, guess=false) {
+          [one] if one.get(cell.column) is Some(value) =>
+            patch[cell.column] = value
+          _ => lost.push(cell.column)
         }
       SetIfGiven(cell) =>
-        match (Some(@eval.value(cell.value, eyes)) catch { _ => None }) {
-          Some(One(m)) if m.get("to") is Some(value) =>
-            patch[cell.column] = value
-          Some(_) => ()
-          None => lost.push(cell.column)
+        match
+          (Some(unsure.tell(cell.value, eyes, x => @eval.value(x, eyes))) catch {
+            _ => None
+          }) {
+          Some({ values: [One(m)], sure: true, }) =>
+            if m.get("to") is Some(value) {
+              patch[cell.column] = value
+            }
+          Some({ values: [_], sure: true, }) => ()
+          _ => lost.push(cell.column)
         }
       Moves(column~, from=_, to~, or_refuse=_) => {
         patch[column] = Text(to)
         moved.push((column, to, i))
       }
-      Born(entity~, cells) =>
-        self.foretell_birth(
-          stands,
-          { ..from, effect: i, },
-          entity,
-          // The row after the change is not known here: whatever goes by it is left out.
-          self.foretold_cells(entity, cells, eyes),
-        )
+      Born(entity=_, _) => ()
       Remove => removes = Some(i)
       Rewrite(columns) => lost.append(columns)
+    }
+  }
+  let eyes = { ..eyes, after: self.after(eyes, patch, lost, unsure), }
+  for i, effect in effects {
+    guard effect is Born(entity~, cells) else { continue }
+    for one in self.cells_told(entity, cells, eyes, unsure, guess=false) {
+      self.foretell_birth(stands, { ..from, effect: i, }, entity, one)
     }
   }
   if eyes.host is Some(host) && self.step_of(from) is Some(step) {
@@ -445,7 +483,7 @@ fn Work::foretell_effects(
     return
   }
   let was = At::Kept(key, row.cells)
-  if !patch.is_empty() {
+  if !patch.is_empty() || lost is [_, ..] {
     let cells = row.cells.copy()
     for column, value in patch {
       cells[column] = value
@@ -469,6 +507,38 @@ fn Work::foretell_effects(
   }
   if removes is Some(effect) {
     self.foretell_removal(stands, { ..from, effect, }, key, row)
+  }
+}
+
+///|
+/// The row a rule is about once it has done this to it. What cannot be told of it is left out.
+fn Work::after(
+  self : Work,
+  eyes : Eyes,
+  patch : @plan.Cells,
+  lost : Array[String],
+  unsure : Unsure,
+) -> At? {
+  let changed = (cells : @plan.Cells) => {
+    let out : @plan.Cells = Map([])
+    for column, value in cells {
+      if !lost.contains(column) && !unsure.host.contains(column) {
+        out[column] = value
+      }
+    }
+    for column, value in patch {
+      out[column] = value
+    }
+    out
+  }
+  match eyes.host {
+    Some(Given(entity, id, cells)) => Some(Given(entity, id, changed(cells)))
+    Some(Row(key)) =>
+      match (self.store.get(key) catch { _ => None }) {
+        Some(row) => Some(Kept(key, changed(row.cells)))
+        None => None
+      }
+    _ => None
   }
 }
 

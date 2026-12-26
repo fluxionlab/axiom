@@ -139,7 +139,10 @@ async fn came(
   go : async (@trial.Trial) -> Unit,
 ) -> Unit {
   on_both(name, expect, async fn(store) {
-    let trial = @trial.Trial::open([m], store~, starts_at=start)
+    let trial = @trial.Trial::open([m], store~, starts_at=start) catch {
+      @app.Rejected(found) =>
+        return "not opened: \{found.map(f => "\{f}").join("; ")}"
+    }
     let got = outcome(() => go(trial), async fn() {
       let out = []
       for one in tables {

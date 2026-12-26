@@ -394,12 +394,24 @@ fn Lines::ask(self : Lines, ast : @plan.Ast, sight : Sight) -> Unit {
         }
       }
       Live(who, id) =>
-        if self.row_of(id, sight, up, changes=true) is Some(line) {
-          self.counts(who, line, up, at)
+        // Where it is one or the other, both are held: which it is may only be told later.
+        for one in either(id) {
+          if self.row_of(one, sight, up, changes=true) is Some(line) {
+            self.counts(who, line, up, at)
+          }
         }
       Set(_) => ()
     }
   })
+}
+
+///|
+/// What it may be: more than one where a condition chooses.
+fn either(id : @plan.Ast) -> Array[@plan.Ast] {
+  match id {
+    Apply(If, [_, yes, no]) => [..either(yes), ..either(no)]
+    _ => [id]
+  }
 }
 
 ///|

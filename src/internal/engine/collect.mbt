@@ -9,6 +9,10 @@ fn Work::reach(
 ) -> Array[String] raise @eval.Short {
   let lock = self.root.rows[line]
   let out : Array[String] = []
+  let cells_of = (node : Int32, stand : Stand, cells, eyes) => {
+    let unsure = self.unsure_at(node, stand)
+    self.cells_told(lock.entity, cells, eyes, unsure, guess=true)
+  }
   // One that fails does not keep the others from being found, and from being read.
   let each = (f : (Stand, Eyes) -> Unit raise @eval.Short) => {
     let mut bad : @eval.Short? = None
@@ -35,17 +39,18 @@ fn Work::reach(
         )
       }
     Cause => out.push(self.start.id())
-    Told(node=_, ast) =>
-      each((_, eyes) => ids_in(@eval.value(ast, eyes), [], out))
-    Keyed(node=_, key~, cells) =>
-      each((_, eyes) => {
-        out.append(
-          self.store.with_key(
-            lock.entity,
-            key,
-            self.cells(lock.entity, cells, eyes),
-          ),
-        )
+    Told(node~, ast) =>
+      each((stand, eyes) => {
+        let unsure = self.unsure_at(node, stand)
+        for id in unsure.tell(ast, eyes, x => @eval.value(x, eyes)).values {
+          ids_in(id, [], out)
+        }
+      })
+    Keyed(node~, key~, cells) =>
+      each((stand, eyes) => {
+        for of in cells_of(node, stand, cells, eyes) {
+          out.append(self.store.with_key(lock.entity, key, of))
+        }
       })
     Along(line~, hop) => {
       let entity = self.root.rows[line].entity
@@ -176,9 +181,11 @@ fn Work::keys_at(
         @names.key_lock(entity, key, plan, was) {
         continue
       }
-      if @names.key_lock(entity, key, plan, self.cells(entity, cells, eyes))
-        is Some(name) {
-        out.push(name)
+      let unsure = self.unsure_at(line.node, stand)
+      for of in self.cells_told(entity, cells, eyes, unsure, guess=true) {
+        if @names.key_lock(entity, key, plan, of) is Some(name) {
+          out.push(name)
+        }
       }
     } catch {
       error => if !(error is Wrong(_)) || !hint { bad = Some(error) }

@@ -176,3 +176,103 @@ async test "a third of which nothing is said" {
     few=true,
   )
 }
+
+///|
+/// What becomes of a stool: its two numbers, and where it goes.
+fn act(n : V?, m : V?, move_ : Int32) -> Act {
+  { n, m, move_, }
+}
+
+///|
+/// What two rules do alike moves a total, or takes along another row, and one of them asks for that:
+/// so it does tell which of them is first. The checks at random have found these four.
+async test "doing the same is no reason to say nothing where one asks what the other moves" {
+  let rule = (how : How, cond : C, yes : Act, place : Int32?) => {
+    ({ how, cond, yes, other: None, place, } : R)
+  }
+  let each = Each(None, false, false, false)
+  said(
+    "two are dropped, and one more where none is held",
+    [
+      rule(
+        Each(Some(2), false, false, false),
+        MLess(1L),
+        act(None, None, 2),
+        Some(1),
+      ),
+      rule(ByK(3L, false), Held(1L), act(None, None, 2), None),
+      rule(ByK(6L, false), All, act(Some(Lit(1L)), Some(K), 1), None),
+    ],
+    [(1L, 1L, 0L, "h"), (3L, 1L, 1L, "p")],
+    "needs an order",
+    by=[4L],
+  )
+  said(
+    "each is dropped while little is held, and the first of those with a small number",
+    [
+      rule(Most_(Plus(1L)), All, act(None, None, 0), None),
+      rule(each, Sum(2L), act(None, None, 2), Some(0)),
+      rule(
+        Each(Some(1), false, false, false),
+        MLess(2L),
+        act(None, None, 2),
+        Some(0),
+      ),
+    ],
+    [(1L, 3L, 0L, "h"), (3L, 2L, 2L, "p"), (5L, 3L, 1L, "p")],
+    "needs an order",
+    by=[4L],
+    few=true,
+  )
+  said(
+    "each is taken while few are held, and each that is free",
+    [
+      rule(Each(None, false, true, false), Held(2L), act(None, None, 1), None),
+      rule(Each(None, false, false, true), IsP, act(None, None, 1), None),
+    ],
+    [(1L, 1L, 2L, "h"), (3L, 0L, 2L, "p")],
+    "needs an order",
+    by=[2L],
+  )
+  said(
+    "each is told the total and dropped, by two rules",
+    [
+      rule(each, Sum(3L), act(None, Some(TheSum), 2), None),
+      rule(each, NLess(1L), act(None, Some(TheSum), 2), None),
+    ],
+    [(1L, 1L, 1L, "h"), (3L, 0L, 1L, "p")],
+    "needs an order",
+    by=[4L],
+    few=true,
+  )
+}
+
+///|
+/// One rule does the same to one stool for each of two causes: the second finds what the first has
+/// done, whichever that is, and it comes to the same.
+async test "one rule twice for one row needs no order, though it goes by a total it moves itself" {
+  said(
+    "given the total it is counted in itself, twice",
+    [r(ByK(1L, true), All, Some(TheSum), 0, None)],
+    [(1L, 1L, 0L, "p"), (3L, 2L, 0L, "p")],
+    "1 5 0 p, 3 2 0 p | 0",
+    by=[1L, 1L],
+  )
+  said(
+    "one more while the total is below four, twice",
+    [r(ByK(1L, true), Sum(4L), Some(Plus(2L)), 0, None)],
+    [(1L, 0L, 0L, "p"), (3L, 1L, 0L, "p")],
+    "1 4 0 p, 3 1 0 p | 0",
+    by=[1L, 1L],
+  )
+  // Two rules that do this are two, and each goes by what the other has moved.
+  said(
+    "two rules give two stools the total",
+    [
+      r(ByK(1L, true), All, Some(TheSum), 0, None),
+      r(ByK(3L, true), All, Some(TheSum), 0, None),
+    ],
+    [(1L, 1L, 0L, "p"), (3L, 2L, 0L, "p")],
+    "needs an order",
+  )
+}
