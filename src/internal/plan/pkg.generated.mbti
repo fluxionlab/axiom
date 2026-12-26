@@ -282,6 +282,7 @@ pub(all) enum FormulaPlan {
   Earliest(value~ : Ast, by~ : Ast)
   Lookup(Path)
 }
+pub fn FormulaPlan::takes(Self) -> Ast?
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct FromPlan {
@@ -349,6 +350,14 @@ pub(all) struct HeldPlan {
   at : Array[Hop]
   body : Ast
 }
+
+pub struct Hidden {
+  // private fields
+}
+pub fn Hidden::column(Self, String, ColumnPlan) -> Bool
+pub fn Hidden::read_anew(Self, SentPlan) -> Bool
+pub fn Hidden::sent(Self, SentPlan) -> Bool
+pub fn Hidden::takes_out(Self, Ast) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct HolderPlan {
@@ -688,6 +697,7 @@ pub(all) struct Path {
   column : String
   ty : TypePlan
 }
+pub fn Path::ends_in(Self) -> String
 pub fn Path::same_column(Self, Self) -> Bool
 pub fn Path::text(Self) -> String
 
@@ -776,6 +786,7 @@ pub fn Program::caused_by(Self, RootKey, NodePlan) -> Array[StepPlan]
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
 pub fn Program::goes_along(Self, String) -> Array[String]
+pub fn Program::hidden(Self) -> Hidden
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]

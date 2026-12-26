@@ -409,7 +409,7 @@ async fn Writer::with_his_key(
       Some(value) => cells[column] = value
     }
   }
-  match self.with_keys([{ table, plan, cells, lock: "", }]) {
+  match self.with_keys([{ table, place: 0, plan, cells, lock: "", }]) {
     [id] => Some({ kind: holder.to, id, })
     _ => None
   }
@@ -417,7 +417,7 @@ async fn Writer::with_his_key(
 
 ///|
 /// Whose the column at the end of this path is: the way to each from where the path begins.
-fn Tables::owners_along(
+pub fn Tables::owners_along(
   self : Tables,
   path : @plan.Path,
 ) -> Array[(@plan.Path, String)] {

@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn declared_in(Array[@plan.ModulePlan]) -> @plan.Program
+
 pub let done_rules : Array[Rule]
 
 pub fn findings(Array[@plan.ModulePlan]) -> Array[Finding]

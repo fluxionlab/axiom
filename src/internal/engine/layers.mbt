@@ -42,6 +42,40 @@ priv struct Ran {
 }
 
 ///|
+/// What has gone wrong in a layer. All that is wrong is gathered before anything is told, as one thing may
+/// happen to many rows, and they stand in the order of their ids or in none: told is what is declared
+/// first, by what has caused the rule, the rule, and the arm of it.
+priv struct Wrong {
+  mut first : ((Int32, Int32, Int32, String), @run.Stop)?
+}
+
+///|
+fn Wrong::add(
+  self : Wrong,
+  event : Happened,
+  place : Int32,
+  arm : Int32,
+  error : @run.Stop,
+) -> Unit {
+  let code = match error {
+    Refused(plan, ..) => plan.code
+    // Nobody is to be told that he is refused where the application is at fault.
+    _ => ""
+  }
+  let at = (event.node, place, arm, code)
+  if !(self.first is Some((before, _)) && before <= at) {
+    self.first = Some((at, error))
+  }
+}
+
+///|
+fn Wrong::tell(self : Wrong) -> Unit raise @run.Stop {
+  if self.first is Some((_, error)) {
+    raise error
+  }
+}
+
+///|
 /// The same dispatch over other rows, with a ledger of its own.
 fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
   {
@@ -118,9 +152,11 @@ async fn Work::layer(
   let ledger = self.ledger
   let was = self.fork(start)
   let calls : Array[Call] = []
+  let wrong : Wrong = { first: None, }
   for event in events {
-    calls.append(self.calls_of(event, was))
+    calls.append(self.calls_of(event, was, wrong))
   }
+  wrong.tell()
   self.same_moment(was)
   for one in was.swept {
     self.swept.push(one)
@@ -150,9 +186,12 @@ async fn Work::layer(
     }
   }
   let touched = touched.copy()
+  // From here on it has what was computed there before anything of this layer.
+  ledger.totals.clear()
   for one in order {
     self.take_over(one, touched)
   }
+  self.together(order, start)
   for i, h in self.queue {
     if h.row is Some(row) && self.store.now.get(row) is Some(Some(_)) {
       self.queue[i] = { ..h, cells: self.cells_now(row), }
@@ -161,17 +200,15 @@ async fn Work::layer(
   ledger.turn = None
   ledger.totals.clear()
   ledger.lines.clear()
-  for one in self.entered[entered:].to_owned() {
-    if self.ask(() => self.store.get(one.row) is Some(_)) {
-      self.gates_hold(one)
-    }
-  }
+  self.gates_hold(self.still_there(self.entered[entered:].to_owned()))
   self.gated = self.entered.length()
   let seen : Map[@plan.RowKey, Unit] = Map([])
   for row in touched {
-    if !seen.contains(row) {
-      seen[row] = ()
-      self.came_in(row, start)
+    seen[row] = ()
+  }
+  for door in self.run.engine.index.shut {
+    for row, _ in seen {
+      self.came_in(door, row, start)
     }
   }
 }
@@ -182,6 +219,7 @@ async fn Work::calls_of(
   self : Work,
   event : Happened,
   was : Work,
+  wrong : Wrong,
 ) -> Array[Call] {
   let rules = self.rules_of(event)
   guard rules is [_, ..] else { return [] }
@@ -206,7 +244,14 @@ async fn Work::calls_of(
     }
     let none = was.eyes(event=stand.event, was?=stand.was)
     let ordered = each.order is By(_)
-    for n, id in was.set_of(step, each, none) {
+    let ids = was.set_of(step, each, none) catch {
+      @run.Stop::Refused(plan, at~, about~) => {
+        wrong.add(event, i, -1, Refused(plan, at~, about~))
+        return out
+      }
+      error => raise error
+    }
+    for n, id in ids {
       out.push({
         ..call,
         row: Some(id),
@@ -518,6 +563,56 @@ fn both_make(a : Ran, b : Ran) -> Bool {
 }
 
 ///|
+fn comes_after_any(
+  calls : Array[Call],
+  group : Array[Int32],
+  i : Int32,
+) -> Bool {
+  group.iter().any(j => i != j && calls[j].first(calls[i]) is Some(c) && c < 0)
+}
+
+///|
+/// As they are listed, but none before one of which it is said that it comes first.
+fn said_first(calls : Array[Call], group : Array[Int32]) -> Array[Int32] {
+  let left = group.copy()
+  let out = []
+  while left is [_, ..] {
+    let mut at = 0
+    while at + 1 < left.length() && comes_after_any(calls, left, left[at]) {
+      at += 1
+    }
+    out.push(left.remove(at))
+  }
+  out
+}
+
+///|
+/// Of those that take one row by its key or make it, the one that has its turn first makes it, and the
+/// others find it. Where nothing says that it comes after another, each might have been that one: so it is
+/// told of it what it has done by itself, before there was such a row, and not what was left for it to do.
+/// Other rows that it has made are its own. `row`: the one they share.
+fn Ran::as_the_first(self : Ran, alone : Ran, row : @plan.RowKey) -> Ran {
+  guard alone.turn.born is Some(mine) else { return self }
+  let made = (one : Ran, key : @plan.RowKey) => {
+    one.ops.iter().any(op => op is In(other, _, _, _) && other == key)
+  }
+  let origins : Map[@plan.RowKey, @land.Origins] = Map([])
+  for key, by in alone.work.origins {
+    if key == mine {
+      origins[row] = by
+    } else if !made(alone, key) {
+      origins[key] = by
+    }
+  }
+  for key, by in self.work.origins {
+    if key != row && made(self, key) {
+      origins[key] = by
+    }
+  }
+  { ..self, work: { ..self.work, origins, }, }
+}
+
+///|
 /// Those that meet are done one after the other, in the order that was chosen; and where none was,
 /// it stops. Gives back all of them in the order in which they are put together.
 async fn Work::in_order(
@@ -595,10 +690,15 @@ async fn Work::in_order(
     }
   }
   let out = []
+  let wrong : Wrong = { first: None, }
+  let goes_wrong = (i : Int32, one : Ran, error : @run.Stop) => {
+    wrong.add(calls[i].event, calls[i].place, one.turn.arm, error)
+  }
   for _, group in groups {
     if group is [i] {
       if ran[i].err is Some(error) {
-        raise error
+        goes_wrong(i, ran[i], error)
+        continue
       }
       if ran[i].work.met {
         notes.push("reached already: \{calls[i].step.name}")
@@ -622,17 +722,22 @@ async fn Work::in_order(
           (w.0 is Cell(row, _) && ran[i].turn.born == Some(row))
         })
       })
-    let line = group.copy()
+    let line = if making { said_first(calls, group) } else { group.copy() }
     if !alike && !making {
       guard group
         .iter()
         .all(i => {
           group.iter().all(j => i == j || calls[i].first(calls[j]) is Some(_))
         }) else {
+        let mut any = false
         for i in group {
           if ran[i].err is Some(error) {
-            raise error
+            goes_wrong(i, ran[i], error)
+            any = true
           }
+        }
+        if any {
+          continue
         }
         raise @run.Stop::Broken(
           "NEEDS-ORDER \{group.map(i => calls[i].step.name).join(" ; ")} meet in \{hits.get(first).unwrap_or([]).map(p => p.text()).join(", ")}, and nothing says which of them is first",
@@ -655,22 +760,34 @@ async fn Work::in_order(
     }
     let over = self.fork(start.copy())
     let touched = []
+    let mut made = None
     for i in line {
       let one = {
         ..over.try_call(calls[i], over.store.now.copy()),
         also: ran[i].also,
       }
       if one.err is Some(error) {
-        raise error
+        goes_wrong(i, one, error)
+        break
       }
       self.same_moment(over)
       over.take_over(one, touched)
-      out.push(one)
+      if made is None {
+        made = one.turn.born
+      }
+      out.push(
+        match made {
+          Some(row) if making && !comes_after_any(calls, group, i) =>
+            one.as_the_first(ran[i], row)
+          _ => one
+        },
+      )
     }
     notes.push(
       "one after the other: \{calls[first].step.name} x\{group.length()}",
     )
   }
+  wrong.tell()
   out
 }
 
@@ -734,7 +851,6 @@ async fn Work::take_over(
       self.come_upon.push(old)
     }
   }
-  let origin = (doing : Doing) => [..doing.origin(), ..one.also]
   for op in one.ops {
     match op {
       Up(key, cells, adds, doing) => {
@@ -760,11 +876,7 @@ async fn Work::take_over(
           now[column] = value
         }
         tails(self.entity(key.entity), now)
-        self.write(key, row, now, origin(doing))
-        // Another may have written the same: then both did, whoever is put down here first.
-        for column, _ in cells {
-          self.say_who(key, Some(column), origin(doing))
-        }
+        self.write(key, row, now, [])
         touched.push(key)
       }
       In(key, cells, made, doing) => {
@@ -775,20 +887,31 @@ async fn Work::take_over(
           version: 1,
           event: self.event,
         })
-        self.say_who(key, None, origin(doing))
-        self.spread(key, None, Some(cells), origin(doing))
+        self.spread(key, None, Some(cells), [])
         touched.push(key)
       }
-      Out(key, doing) => {
+      Out(key, _) => {
         guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
         self.store.now[key] = None
-        self.say_who(key, None, origin(doing))
-        self.spread(key, Some(row.cells), None, origin(doing))
+        self.spread(key, Some(row.cells), None, [])
       }
     }
   }
   for at, changed in one.work.ledger.changed {
     ledger.changed[at] = (ledger.tick(), changed.1)
+  }
+  // Several may have written the same, or taken the same row away. Then all of them did, whoever is put
+  // down here first: so each is asked what it has done by itself, and not what was still left to do. Whoever
+  // was left nothing at all may have been the first, too.
+  for key, by in one.work.origins {
+    if by.row is [_, ..] {
+      self.say_who(key, None, [..by.row, ..one.also])
+    }
+    for column, all in by.cells {
+      if all is [_, ..] {
+        self.say_who(key, Some(column), [..all, ..one.also])
+      }
+    }
   }
   guard !one.work.met else { return }
   for key, by in one.work.ledger.entered_by {
@@ -827,52 +950,147 @@ async fn Work::take_over(
 }
 
 ///|
+/// What none of them would have changed alone, and all together have: the last of several rows, say, where
+/// each of the last two was taken away by another rule. It is by all who have changed a row it is computed
+/// from.
+async fn Work::together(
+  self : Work,
+  order : Array[Ran],
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Unit {
+  for at, before in self.ledger.totals {
+    guard at is Cell(row, column) &&
+      !named(order, row, column) &&
+      self.ask(() => self.store.get(row)) is Some(now) &&
+      now.cells.get(column) != Some(before) else {
+      continue
+    }
+    self.say_who(row, Some(column), self.fed_by(at, order, start))
+  }
+}
+
+///|
+fn named(order : Array[Ran], row : @plan.RowKey, column : String) -> Bool {
+  order
+  .iter()
+  .any(one => {
+    one.work.origins.get(row) is Some(by) &&
+    by.cells.get(column) is Some([_, ..])
+  })
+}
+
+///|
+async fn Work::fed_by(
+  self : Work,
+  at : Place,
+  order : Array[Ran],
+  start : Map[@plan.RowKey, @plan.Stored?],
+) -> Array[@land.Origin] {
+  let out : Array[@land.Origin] = []
+  guard at is Cell(host, _) && self.derived_at(at) is Some(derived) else {
+    return out
+  }
+  let asked = [derived.by]
+  let look = (x : @plan.Ast) => {
+    x.walk(x => if x is Cell(_, { hops: [], column, .. }) { asked.push(column) })
+  }
+  look(derived.where_)
+  match derived.formula {
+    Count | Lookup(_) => ()
+    Sum(x) => look(x)
+    Latest(value~, by~) | Earliest(value~, by~) => {
+      look(value)
+      look(by)
+    }
+  }
+  let below = async fn(key : @plan.RowKey) {
+    guard key.entity == derived.source else { return false }
+    let was = match start.get(key) {
+      Some(found) => found
+      None if self.made.contains(key) => None
+      None => self.ask(() => self.store.before(key))
+    }
+    [was, self.ask(() => self.store.get(key))]
+    .iter()
+    .any(r => r is Some(r) && r.cells.get(derived.by) == Some(Text(host.id)))
+  }
+  let add = (all : Array[@land.Origin]) => {
+    for one in all {
+      if !out.contains(one) {
+        out.push(one)
+      }
+    }
+  }
+  for one in order {
+    for key, by in one.work.origins {
+      guard below(key) else { continue }
+      let mine = by.row.copy()
+      for column in asked {
+        mine.append(by.cells.get(column).unwrap_or([]))
+      }
+      if mine is [_, ..] {
+        add([..mine, ..one.also])
+      }
+    }
+  }
+  // It may be computed from what is so itself.
+  for from, _ in self.ledger.totals {
+    if from is Cell(key, column) &&
+      asked.contains(column) &&
+      !named(order, key, column) &&
+      below(key) {
+      add(self.fed_by(from, order, start))
+    }
+  }
+  out
+}
+
+///|
 /// The row may have come in among those of a set behind which the door is shut. The door is as the
 /// layer found it: where it is only shut in this layer, the set is gone through in the next, and the
 /// row with it.
 async fn Work::came_in(
   self : Work,
+  door : Shut,
   key : @plan.RowKey,
   start : Map[@plan.RowKey, @plan.Stored?],
 ) -> Unit {
-  for door in self.run.engine.index.shut {
-    guard door.entity == key.entity &&
-      self.ask(() => self.store.get(key)) is Some(row) &&
-      row.cells.get(door.each.within) is Some(Text(of)) else {
-      continue
-    }
-    let before = match start.get(key) {
-      Some(found) => found
-      None if self.made.contains(key) => None
-      None => self.ask(() => self.store.before(key))
-    }
-    let inside = async fn(at : At) {
-      let eyes = { ..self.eyes(host=at), line: Some(at), }
-      self.ask(() => {
-        self.quietly(() => {
-          for part in door.inside {
-            guard @eval.holds(part, eyes) else { return false }
-          }
-          true
-        })
+  guard door.entity == key.entity &&
+    self.ask(() => self.store.get(key)) is Some(row) &&
+    row.cells.get(door.each.within) is Some(Text(of)) else {
+    return
+  }
+  let before = match start.get(key) {
+    Some(found) => found
+    None if self.made.contains(key) => None
+    None => self.ask(() => self.store.before(key))
+  }
+  let inside = async fn(at : At) {
+    let eyes = { ..self.eyes(host=at), line: Some(at), }
+    self.ask(() => {
+      self.quietly(() => {
+        for part in door.inside {
+          guard @eval.holds(part, eyes) else { return false }
+        }
+        true
       })
-    }
-    guard inside(Row(key)) else { continue }
-    if before is Some(before) &&
-      before.cells.get(door.each.within) == Some(Text(of)) &&
-      inside(Kept(key, before.cells)) {
-      continue
-    }
-    let mixed = start.copy()
-    mixed[key] = Some(row)
-    let then = self.fork(mixed)
-    let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
-    guard then.ask(() => then.store.get(anchor)) is Some(_) else { continue }
-    let closed = then.ask(() => {
-      @eval.holds(door.closed, then.eyes(host=Row(key), event=Row(anchor)))
     })
-    if closed {
-      raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
-    }
+  }
+  guard inside(Row(key)) else { return }
+  if before is Some(before) &&
+    before.cells.get(door.each.within) == Some(Text(of)) &&
+    inside(Kept(key, before.cells)) {
+    return
+  }
+  let mixed = start.copy()
+  mixed[key] = Some(row)
+  let then = self.fork(mixed)
+  let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
+  guard then.ask(() => then.store.get(anchor)) is Some(_) else { return }
+  let closed = then.ask(() => {
+    @eval.holds(door.closed, then.eyes(host=Row(key), event=Row(anchor)))
+  })
+  if closed {
+    raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
   }
 }

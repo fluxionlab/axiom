@@ -89,6 +89,40 @@ fn seated(
 }
 
 ///|
+priv struct Taken {
+  by : @m.Field[Taken, @m.Id[User], @m.Link]
+}
+
+///|
+priv struct TakenBy {
+  taken : @m.Placed[TakenBy, Taken, @m.Fixed]
+}
+
+///|
+/// It answers who has taken it, and he is to be one who counts.
+fn taken_by_one_who_counts() -> Array[@m.Module] {
+  let taken : @m.Group[Taken] = @m.group(
+    "Taken",
+    c => { by: c.refers("by_id", user.name), },
+    checks=t => [@m.check(h => person.is_live(h[t.by]), or_refuse=short)],
+  )
+  let p : @m.Process[Slot, TakenBy] = slot_pen.process(
+    "Taking",
+    state=s => s.state,
+    starts=[Open],
+    sends=_ => [],
+    retry=@m.retry(times=2, within=@m.minutes(1)),
+    receipt=c => { taken: c.group("taken", taken), },
+    completed=(_, s, _) => closed(s),
+    failed=(s, _) => closed(s),
+    unknown=Closed,
+    look_up=@m.never_look_up(why="nobody can be asked"),
+    turned=@m.turned_only_recorded(why="it is settled by hand"),
+  )
+  [@m.module_("t", [p.part()])]
+}
+
+///|
 priv struct Row_ {
   slot : @m.Field[Row_, @m.Id[Slot], @m.Found]
   paid : @m.Field[Row_, Int64, @m.Told]
@@ -284,6 +318,14 @@ let unfit : Array[Example] = [
     ],
   ),
   refused(
+    "answer_checked_for_who_counts",
+    "a check of an answer that asks whether somebody counts",
+    taken_by_one_who_counts(),
+    [
+      "C60 Taking: a check of a group or a record in its receipt goes through a reference to another row, and what is asked of an answer is asked of the answer alone: ask it in a rule, or take the check out",
+    ],
+  ),
+  refused(
     "given_elsewhere",
     "rules for an interaction the module does not hold",
     given_elsewhere(),
@@ -400,4 +442,20 @@ test "the same where nothing is wrong with it" {
   for modules in [key, labelled("fits"), answer, turn, leased(true)] {
     @debug.assert_eq(@app.check_all([bookings, ..modules]), [])
   }
+}
+
+///|
+test "an answer is held to nothing but itself" {
+  let mut n = 0
+  for x in unfit {
+    if x.id.has_prefix("answer_checked") {
+      n += 1
+      assert_eq(
+        @app.check_all([bookings, ..x.modules]).map(f => "\{f}"),
+        x.refused,
+        msg=x.id,
+      )
+    }
+  }
+  assert_eq(n, 3)
 }

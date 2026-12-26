@@ -54,6 +54,8 @@ priv struct Turn {
   by_host : Map[Place, Unit]
   /// The row did not fit, and nothing was done with it.
   mut passed_over : @plan.RowKey?
+  /// Which arm it has come to. Before that, -1.
+  mut arm : Int32
 }
 
 ///|
@@ -378,6 +380,7 @@ fn Ledger::begin(
     aside: [],
     by_host: Map([]),
     passed_over: None,
+    arm: -1,
   }
   self.turns.push(turn)
   self.turn = Some(turn)

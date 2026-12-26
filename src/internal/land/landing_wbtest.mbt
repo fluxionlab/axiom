@@ -536,6 +536,31 @@ async fn nothing_wrong_is_landed(driver : &@driver.DatabaseDriver) -> Unit {
     try_it([born("Post", "p2", a_post("b9", "u1", "x"))]),
     "not_found at Post.board",
   )
+  // Several at once: the column that is declared first, whichever row stands first.
+  for ids in [("p2", "p3"), ("p3", "p2")] {
+    assert_eq(
+      try_it([
+        born("Post", ids.0, a_post("b9", "u1", "x")),
+        born("Post", ids.1, a_post("b1", "u9", "x")),
+      ]),
+      "not_found at Post.by",
+    )
+    assert_eq(
+      try_it([
+        removed("Board", "b1", sea),
+        born("Post", ids.0, a_post("b1", "u1", "x")),
+        born("Post", ids.1, a_post("b9", "u1", "x")),
+      ]),
+      "still_referenced at Post.board",
+    )
+    assert_eq(
+      try_it([
+        removed("Board", "b1", sea),
+        born("Post", ids.0, a_post("b1", "u9", "x")),
+      ]),
+      "not_found at Post.by",
+    )
+  }
   // Both together go.
   assert_eq(
     outcome(

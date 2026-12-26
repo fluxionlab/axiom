@@ -750,6 +750,35 @@ async test "postgres: two that take at once do not get the same" {
 }
 
 ///|
+async test "what is answered after it was taken and before it is sent is not sent, whoever hears of it" {
+  on_both("in_hand", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let one = bench.sender(other)
+    bench.bill("n1")
+    bench.bill("n2")
+    let taken = one.take()
+    assert_eq(taken.length(), 2)
+    // Another process finds nothing left to be taken, and hears an answer.
+    let two = bench.sender(other, name="two")
+    assert_eq(two.once(), 0)
+    assert_eq(
+      told(two.desk.receive(answered("n1", Completed(receipt)))),
+      "done",
+    )
+    for lease in taken {
+      one.deliver(lease)
+    }
+    assert_eq(other.keys, [
+      request_key("Collect", { entity: "Bill", id: "n2", }),
+    ])
+    assert_eq(other.sent.length(), 1)
+    assert_eq(bench.stands("n1"), "Held, answered")
+    assert_eq(bench.stands("n2"), "Held, answered")
+    assert_eq(bench.lines(), 2L)
+  })
+}
+
+///|
 test "what is sent keeps every digit" {
   let sent = (ty : @plan.TypePlan, value : @plan.Value) => {
     @text.json_text(outgoing(ty, value))

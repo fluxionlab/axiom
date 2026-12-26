@@ -1,41 +1,58 @@
 ///|
-/// Whether the row was let into this state rightly: what the state asks of whoever comes into it has
-/// to hold when all is done, or when the row goes.
+/// Whether these rows were let into their states rightly: what a state asks of whoever comes into it has
+/// to hold when all is done, or when the row goes. Where several do not hold, the first that is declared is
+/// told, whichever row it is about: the order of the rows goes by their ids.
 ///
 /// What another row is, and this very dispatch has just made it so, is no answer for the caller:
 /// one of the two rules has not looked at what the other does.
-async fn Work::gates_hold(self : Work, one : Entered) -> Unit {
-  guard self.program().limits_of(one.row.entity) is Some(limits) else { return }
-  for gate in limits.gates {
-    guard gate.column == one.column && gate.state == one.state else { continue }
-    let eyes = self.eyes(host=Row(one.row))
-    let (yes, places) = self.weigh(() => {
-      self.ask(() => @eval.holds(gate.cond, eyes))
-    })
-    self.ledger.looked(
-      places,
-      true,
-      "what \{one.row.entity}.\{one.column} asks of \{one.state}",
-    )
-    guard yes else {
-      if !self.run.engine.layered &&
-        self.own_doing(
-          places.filter(at => !(at is Cell(row, _) && row == one.row)),
-        )
-        is Some((at, by)) {
-        let who = self.ledger.entered_by
-          .get((one.row, one.column, one.state))
-          .unwrap_or(one.rule)
-        raise @run.Stop::Broken(
-          "\{who} brings \{one.row.entity} \{one.row.id} into \{one.state}, and \{by} has just changed \{at.text()}, which that state asks for, in this very dispatch: one of the two must look at what the other does",
-        )
+async fn Work::gates_hold(self : Work, entered : Array[Entered]) -> Unit {
+  guard entered is [_, ..] else { return }
+  for limits in self.program().limits {
+    for gate in limits.gates {
+      for one in entered {
+        if one.row.entity == limits.entity &&
+          one.column == gate.column &&
+          one.state == gate.state {
+          self.gate_holds(gate, one)
+        }
       }
-      raise @run.Stop::Refused(
-        gate.or_refuse,
-        at="\{one.row.entity}.\{one.state}",
-        about=None,
+    }
+  }
+}
+
+///|
+async fn Work::gate_holds(
+  self : Work,
+  gate : @plan.GatePlan,
+  one : Entered,
+) -> Unit {
+  let eyes = self.eyes(host=Row(one.row))
+  let (yes, places) = self.weigh(() => {
+    self.ask(() => @eval.holds(gate.cond, eyes))
+  })
+  self.ledger.looked(
+    places,
+    true,
+    "what \{one.row.entity}.\{one.column} asks of \{one.state}",
+  )
+  guard yes else {
+    if !self.run.engine.layered &&
+      self.own_doing(
+        places.filter(at => !(at is Cell(row, _) && row == one.row)),
+      )
+      is Some((at, by)) {
+      let who = self.ledger.entered_by
+        .get((one.row, one.column, one.state))
+        .unwrap_or(one.rule)
+      raise @run.Stop::Broken(
+        "\{who} brings \{one.row.entity} \{one.row.id} into \{one.state}, and \{by} has just changed \{at.text()}, which that state asks for, in this very dispatch: one of the two must look at what the other does",
       )
     }
+    raise @run.Stop::Refused(
+      gate.or_refuse,
+      at="\{one.row.entity}.\{one.state}",
+      about=None,
+    )
   }
 }
 
@@ -57,30 +74,37 @@ fn Work::own_doing(self : Work, places : Array[Place]) -> (Place, String)? {
 ///|
 /// All that has to hold when a dispatch is over, before anything of it is written.
 async fn Work::close(self : Work) -> Unit {
-  for one in self.entered[self.gated:].to_owned() {
-    // Of a row that has gone it was asked before it went.
-    if self.ask(() => self.store.get(one.row) is Some(_)) {
-      self.gates_hold(one)
-    }
-  }
-  let done : Map[@plan.RowKey, Unit] = Map([])
+  self.gates_hold(self.still_there(self.entered[self.gated:].to_owned()))
+  let new : Map[@plan.RowKey, Unit] = Map([])
   for key, row in self.store.now.copy() {
     if row is Some(row) && self.is_new(key, row) {
-      done[key] = ()
-      self.limits_hold(key)
+      new[key] = ()
     }
   }
   // A column that is read from a row above has changed without the row itself being touched.
   for key in self.looked_up_anew() {
-    if !done.contains(key) {
-      done[key] = ()
-      self.limits_hold(key)
-    }
+    new[key] = ()
   }
+  self.limits_hold(new.keys().collect())
   if !self.once_more() {
     self.still_true()
   }
   self.doors_are_shut()
+}
+
+///|
+/// Of a row that has gone it was asked before it went.
+async fn Work::still_there(
+  self : Work,
+  entered : Array[Entered],
+) -> Array[Entered] {
+  let out = []
+  for one in entered {
+    if self.ask(() => self.store.get(one.row) is Some(_)) {
+      out.push(one)
+    }
+  }
+  out
 }
 
 ///|
@@ -93,34 +117,46 @@ fn Work::is_new(self : Work, key : @plan.RowKey, row : @plan.Stored) -> Bool {
 }
 
 ///|
-async fn Work::limits_hold(self : Work, key : @plan.RowKey) -> Unit {
-  guard self.program().limits_of(key.entity) is Some(limits) else { return }
-  let eyes = self.eyes(host=Row(key))
-  for check in limits.checks {
-    for part in parts(check.cond) {
-      let (yes, places) = self.weigh(() => {
-        self.ask(() => @eval.holds(part, eyes))
-      })
-      if self.bounds(key.entity, part) {
-        self.ledger.looked(places, true, "a check of \{key.entity}")
-      }
-      guard yes else {
-        raise @run.Stop::Refused(check.or_refuse, at=key.entity, about=None)
+/// What each of these rows has to hold by itself. Where several do not hold, the first that is declared
+/// is told, whichever row it is about.
+async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
+  for limits in self.program().limits {
+    let mine = keys
+      .filter(key => key.entity == limits.entity)
+      .map(key => (key, self.eyes(host=Row(key))))
+    for check in limits.checks {
+      let all = parts(check.cond)
+      for one in mine {
+        let (key, eyes) = one
+        for part in all {
+          let (yes, places) = self.weigh(() => {
+            self.ask(() => @eval.holds(part, eyes))
+          })
+          if self.bounds(key.entity, part) {
+            self.ledger.looked(places, true, "a check of \{key.entity}")
+          }
+          guard yes else {
+            raise @run.Stop::Refused(check.or_refuse, at=key.entity, about=None)
+          }
+        }
       }
     }
-  }
-  for group in limits.one_of {
-    let (columns, needed) = group
-    let mut n = 0
-    for column in columns {
-      if !(self.ask(() => eyes.read(Row(key), column)) is Null) {
-        n += 1
+    for group in limits.one_of {
+      let (columns, needed) = group
+      for one in mine {
+        let (key, eyes) = one
+        let mut n = 0
+        for column in columns {
+          if !(self.ask(() => eyes.read(Row(key), column)) is Null) {
+            n += 1
+          }
+        }
+        if n > 1 || (needed && n == 0) {
+          raise @run.Stop::Broken(
+            "\{key.entity}: of \{columns.join(", ")} \{if needed { "one" } else { "at most one" }} has to be there, and there are \{n}",
+          )
+        }
       }
-    }
-    if n > 1 || (needed && n == 0) {
-      raise @run.Stop::Broken(
-        "\{key.entity}: of \{columns.join(", ")} \{if needed { "one" } else { "at most one" }} has to be there, and there are \{n}",
-      )
     }
   }
 }

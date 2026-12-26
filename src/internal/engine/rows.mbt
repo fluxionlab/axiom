@@ -521,13 +521,15 @@ async fn Work::write(
 }
 
 ///|
-/// Who has made this column something else; or, without one, put the row there or taken it away.
+/// Who has made this column something else; or, without one, put the row there or taken it away. Nobody is
+/// told where the rules of a layer are put together: there it is known what each has done by itself.
 fn Work::say_who(
   self : Work,
   key : @plan.RowKey,
   column : String?,
   by : Array[@land.Origin],
 ) -> Unit {
+  guard by is [_, ..] else { return }
   let all = self.origins.get_or_init(key, () => { row: [], cells: Map([]), })
   let origins = match column {
     Some(column) => all.cells.get_or_init(column, () => [])
@@ -556,11 +558,7 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   let node = self.node(doing, key.entity, Removed)
   self.hold_for(node, stand_of(key, row.cells))
   // What it takes to come into a state is asked while the row and those of it are still there.
-  for one in self.entered.copy() {
-    if one.row == key {
-      self.gates_hold(one)
-    }
-  }
+  self.gates_hold(self.entered.filter(one => one.row == key))
   let ledger = self.ledger
   for one in self.pointing_at(key.entity) {
     let (entity, column, too) = one
