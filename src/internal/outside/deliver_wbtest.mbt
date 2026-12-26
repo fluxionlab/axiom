@@ -528,6 +528,32 @@ async test "what was taken and not sent is given back" {
 }
 
 ///|
+async test "of several that were taken those are given back that are still in the same hand" {
+  on_both("give_back_several", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    let two = bench.sender(other, name="two")
+    for id in ["n1", "n2", "n3"] {
+      bench.bill(id)
+    }
+    for lease in one.take() {
+      one.idle[lease.key()] = lease
+    }
+    // His time is over for the second, and another has it now.
+    bench.run("UPDATE \"_Request_\" SET \"until\" = 0 WHERE \"host_id\" = 'n2'")
+    assert_eq(two.take().map(lease => lease.host.id), ["n2"])
+    assert_eq(one.give_back(), 2)
+    let held = bench.driver.query(
+      "SELECT \"host_id\", \"holder\" FROM \"_Request_\" WHERE \"holder\" IS NOT NULL",
+      [],
+    )
+    assert_eq(held.map(row => (row.get_at(0), row.get_at(1))), [
+      (Some(Text("n2")), Some(Text("two"))),
+    ])
+  })
+}
+
+///|
 async test "an answer that comes by itself ends the sending" {
   on_both("by_itself", async fn(bench) {
     let other = Other::new()

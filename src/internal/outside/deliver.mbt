@@ -615,15 +615,13 @@ async fn Sender::give_back(self : Sender) -> Int32 raise @run.Stop {
   if idle.is_empty() {
     return 0
   }
-  desk.within(async fn(tx) {
-    let mut given = 0L
-    for lease in idle {
-      let done = tx.execute(
-        "UPDATE \{@names.kernel_table(Request)} SET \"holder\" = NULL, \"until\" = NULL WHERE \{desk.this_one(1)}",
-        lease.told(),
-      )
-      given += done.rows_affected
-    }
-    given.to_int()
+  // At most as many as are taken at once.
+  let given = desk.given()
+  let these = idle.map(lease => "(\{desk.lease_in(given, lease)})").join(" OR ")
+  desk.within(tx => {
+    tx.execute(
+      "UPDATE \{@names.kernel_table(Request)} SET \"holder\" = NULL, \"until\" = NULL WHERE \{these}",
+      given.values,
+    ).rows_affected.to_int()
   })
 }
