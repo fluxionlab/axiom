@@ -316,3 +316,118 @@ async test "what two that make sure of one row do to it is on record by both" {
     },
   )
 }
+
+///|
+priv struct Plate {
+  n : @m.Field[Plate, Int64, @m.Fixed]
+}
+
+///|
+let plate : @m.Entity[Plate] = @m.entity(@m.name("Plate"), c => {
+  n: c.col("n", @m.int),
+})
+
+///|
+/// When a rule about desk number 7 writes a plate as well.
+priv enum Plates {
+  /// Where it makes the desk.
+  WhenMade
+  /// Where it finds one.
+  WhenFound
+  /// Whichever of the two it does.
+  Always
+  /// Where it brings a desk that is there into another state.
+  WhenTaken
+}
+
+///|
+fn Plates::step(self : Plates, d : @m.Entity[Desk]) -> @m.Step[Sit] {
+  let f = d.f
+  let new_desk = @m.born(d, _ => {
+    [f.k.from(@m.lit(7L)), f.n.from(@m.lit(1L)), f.st.born(P)]
+  })
+  let a_plate = @m.born(plate, _ => [plate.f.n.from(@m.lit(3L))])
+  @m.at(
+    d,
+    _ => {
+      match self {
+        Always =>
+          @m.or_born([f.k.matches(@m.lit(7L))], [
+            f.n.from(@m.lit(1L)),
+            f.st.born(P),
+          ])
+        _ =>
+          @m.by_key(
+            [f.k.matches(@m.lit(7L))],
+            missing=if self is WhenMade {
+              @m.apply(new_desk, more=[a_plate])
+            } else {
+              @m.apply(new_desk)
+            },
+          )
+      }
+    },
+    (x, _) => {
+      match self {
+        WhenMade => @m.always(@m.skip(why="there is one"))
+        WhenFound | Always =>
+          @m.always(@m.apply(x.set(f.k, @m.lit(7L)), more=[a_plate]))
+        WhenTaken =>
+          @m.when(
+            x[f.st].among([P]),
+            @m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no), more=[a_plate]),
+          ).otherwise(@m.skip(why="it is taken"))
+      }
+    },
+  )
+}
+
+///|
+/// Which of several rules writes a plate may hang on which of them comes first, and that nobody has said. Then
+/// each that may have written it is on record for it. What a rule does whether it is the first or not is by it
+/// alone.
+async test "what is made along with a row is on record by all that would have made it" {
+  let desk = desks_with(false)
+  let by = (all : Array[Int32]) => {
+    "[\{all.map(n => "[\"Sit#\{n}\",0]").join(",")}]"
+  }
+  let go = async fn(
+    name : String,
+    plates : Plates,
+    many : Int32,
+    desk_by : Array[Int32],
+    plates_by : Array[Array[Int32]],
+  ) {
+    let there = plates is WhenTaken
+    let m = @m.module_("desks", [desk.part(), plate.part(), sit.part()], wires=w => {
+      w.when_asked(sit, (_, _) => Array::makei(many, _ => plates.step(desk)))
+    })
+    came(
+      "\{name}, \{many} rules",
+      [
+        "Desk \{by(desk_by)}, Desk [[\"seed\",0]]",
+        ..plates_by.map(all => "Plate \{by(all)}"),
+      ].join(", "),
+      m,
+      [("_Change_", "\"entity\", \"by\"")],
+      async fn(t) {
+        let id = t.seed(desk, [
+          @trial.holds(desk.f.k, if there { 7L } else { 1L }),
+          @trial.holds(desk.f.n, 5L),
+          @trial.holds(desk.f.st, P),
+        ])
+        ignore(
+          t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
+        )
+      },
+    )
+  }
+  go("with the new desk", WhenMade, 2, [1, 2], [[1, 2]])
+  go("with the new desk", WhenMade, 3, [1, 2, 3], [[1, 2, 3]])
+  go("where there is a desk", WhenFound, 2, [1, 2], [[1, 2]])
+  go("where there is a desk", WhenFound, 3, [1, 2, 3], [[1, 2, 3], [1, 2, 3]])
+  go("where a desk is taken", WhenTaken, 2, [1, 2], [[1, 2]])
+  go("where a desk is taken", WhenTaken, 3, [1, 2, 3], [[1, 2, 3]])
+  go("in any case", Always, 2, [1, 2], [[1], [2]])
+  go("in any case", Always, 3, [1, 2, 3], [[1], [2], [3]])
+}

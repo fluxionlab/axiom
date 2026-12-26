@@ -396,8 +396,14 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
 
 ///|
 /// Of those of which nothing says who is first, each might have been that one: so it is told of it what it
-/// does by itself, and not what the others have left for it to do.
-async fn Turns::by_itself(self : Turns, i : Int32, one : Piece) -> Piece {
+/// does by itself, and not what the others have left for it to do. `born`: all rows that are made in this
+/// layer. And what it does by itself is handed over as well.
+async fn Turns::by_itself(
+  self : Turns,
+  i : Int32,
+  one : Piece,
+  born : Map[@plan.RowKey, Unit],
+) -> (Piece, Piece) {
   let before = self.before[i]
   guard self.need(i).iter().any(j => !before.contains(j)) &&
     (
@@ -410,17 +416,17 @@ async fn Turns::by_itself(self : Turns, i : Int32, one : Piece) -> Piece {
         (part.host is Some(row) && self.was.is_of_layer(row, part))
       })
     ) else {
-    return one
+    return (one, one)
   }
   self.stopped = false
   let alone = Some(self.piece(i, Some([]))) catch {
     // Then it could not have been the first.
     error => if self.stopped { None } else { raise error }
   }
-  guard alone is Some(alone) else { return one }
+  guard alone is Some(alone) else { return (one, one) }
   let parts = one.parts.map(part => {
     match alone.parts.iter().find_first(a => a.call.row == part.call.row) {
-      Some(first) => part.as_the_first(first)
+      Some(first) => part.as_the_first(first, born)
       None => part
     }
   })
@@ -430,7 +436,7 @@ async fn Turns::by_itself(self : Turns, i : Int32, one : Piece) -> Piece {
       parts.push({ ..first, ops: [], work: { ..first.work, met: true, }, })
     }
   }
-  { ..one, parts, }
+  ({ ..one, parts, }, alone)
 }
 
 ///|
@@ -442,27 +448,37 @@ fn Work::is_of_layer(self : Work, row : @plan.RowKey, by : Ran) -> Bool {
 }
 
 ///|
-/// What it is on record for is what it does as the first, and what it has done where it was not the first.
-/// The row it makes then, or takes by its key, is the one it has found; other rows it has made are its own.
-fn Ran::as_the_first(self : Ran, first : Ran) -> Ran {
-  let made = (one : Ran, key : @plan.RowKey) => {
-    one.ops.iter().any(op => op is In(other, _, _, _) && other == key)
+/// The rows it makes.
+fn Ran::births(self : Ran) -> Array[@plan.RowKey] {
+  let out = []
+  for op in self.ops {
+    if op is In(key, _, _, _) {
+      out.push(key)
+    }
   }
+  out
+}
+
+///|
+/// What it is on record for is what it does as the first, and what it has done where it was not the first.
+/// A row that is made for a key or along with a state has the same id whoever makes it, so whoever would have
+/// made it is on record for it; any other it would have made is not there.
+fn Ran::as_the_first(
+  self : Ran,
+  first : Ran,
+  born : Map[@plan.RowKey, Unit],
+) -> Ran {
+  let made = first.births()
   let origins : Map[@plan.RowKey, @land.Origins] = Map([])
   for key, by in first.origins {
-    // A row that is made for a key or along with a state has the same id whoever makes it.
-    if !made(first, key) || self.host == Some(key) {
+    if !made.contains(key) || born.contains(key) {
       origins[key] = by
     }
   }
   for key, by in self.origins {
-    if made(self, key) && self.host != Some(key) {
-      origins[key] = by
-    } else {
-      origins[key] = match origins.get(key) {
-        Some(first) => by_both(first, by)
-        None => by
-      }
+    origins[key] = match origins.get(key) {
+      Some(first) => by_both(first, by)
+      None => by
     }
   }
   { ..self, origins, }
@@ -482,68 +498,103 @@ fn by_both(one : @land.Origins, other : @land.Origins) -> @land.Origins {
 }
 
 ///|
-/// The first of several that would all make one row has made it, and another of them has found it and gone on
-/// from there. In the place of that other this one would have done so: that is on record too.
+/// Of several that would all make one row, the first has made it, and the others have found it and gone on from
+/// there. In the place of one of those this one would have done so, too: that is on record as well. What it does
+/// whether it is the first or not is its own. `firsts`: what each does as the first.
 async fn Turns::as_the_second(
   self : Turns,
   i : Int32,
   one : Piece,
   ran : Array[Piece?],
+  firsts : Array[Piece?],
 ) -> Piece {
-  let made : Map[@plan.RowKey, Unit] = Map([])
-  for part in one.parts {
-    for op in part.ops {
-      if op is In(key, _, _, _) {
-        made[key] = ()
-      }
-    }
-  }
-  let goes_on = (j : Int32) => {
+  // Those that have found a row that was made in this layer, and gone on from there.
+  let went_on = self.beside[i].filter(j => {
     ran[j] is Some(other) &&
     other.parts
     .iter()
     .any(part => {
-      part.ops.iter().any(op => op is Up(key, _, _, _) && made.contains(key))
+      !part.ops.is_empty() &&
+      part.host is Some(row) &&
+      self.was.is_of_layer(row, part)
     })
-  }
-  guard !made.is_empty() &&
-    self.beside[i].iter().find_first(goes_on) is Some(other) else {
-    return one
-  }
-  let over = self.was.fork(self.start.copy())
-  let there = self.before[i].copy()
-  for j in self.before[other] {
-    if !there.contains(j) && j != i {
-      there.push(j)
+  })
+  guard went_on is [other, ..] && firsts[i] is Some(first) else { return one }
+  let before = self.before[i]
+  let second = if self.need(i).iter().any(j => !before.contains(j)) {
+    one
+  } else {
+    let over = self.was.fork(self.start.copy())
+    let there = before.copy()
+    for j in self.before[other] {
+      if !there.contains(j) && j != i {
+        there.push(j)
+      }
     }
-  }
-  there.sort_by((a, b) => self.place[a].compare(self.place[b]))
-  self.stopped = false
-  for j in [..there, other] {
-    let found = Some(self.piece(j, Some([]))) catch {
-      error => if self.stopped { None } else { raise error }
+    there.sort_by((a, b) => self.place[a].compare(self.place[b]))
+    self.stopped = false
+    for j in [..there, other] {
+      let found = Some(self.piece(j, Some([]))) catch {
+        error => if self.stopped { None } else { raise error }
+      }
+      guard found is Some(found) else { return one }
+      for part in found.parts {
+        over.take_over(part, [])
+      }
     }
-    guard found is Some(found) else { return one }
-    for part in found.parts {
-      over.take_over(part, [])
-    }
+    let second = over
+      .fork(over.store.now.copy())
+      .go_through(self.calls[i], true)
+    guard second.err is None else { return one }
+    second
   }
-  let second = over.fork(over.store.now.copy()).go_through(self.calls[i], true)
-  guard second.err is None else { return one }
   let parts = one.parts.map(part => {
     guard second.parts.iter().find_first(s => s.call.row == part.call.row)
-      is Some(second) else {
+      is Some(then) else {
       return part
     }
     let origins = part.origins.copy()
-    for key, by in second.origins {
-      if origins.get(key) is Some(first) && made.contains(key) {
-        origins[key] = by_both(first, by)
+    let say = (key : @plan.RowKey, by : @land.Origins) => {
+      origins[key] = match origins.get(key) {
+        Some(mine) => by_both(mine, by)
+        None => by
+      }
+    }
+    let made = part.births()
+    for key, by in then.origins {
+      if made.contains(key) {
+        say(key, by)
+      }
+    }
+    let mine = only_as_the_second(then, first)
+    for j in went_on {
+      guard ran[j] is Some(other) && firsts[j] is Some(its_first) else {
+        continue
+      }
+      for its in other.parts {
+        guard its.host == then.host else { continue }
+        // The first Slip of the one stands for the first Slip of the other.
+        let left = only_as_the_second(its, its_first)
+        for key in mine {
+          guard left.search_by(k => k.entity == key.entity) is Some(at) &&
+            then.origins.get(key) is Some(by) else {
+            continue
+          }
+          say(left.remove(at), by)
+        }
       }
     }
     { ..part, origins, }
   })
   { ..one, parts, }
+}
+
+///|
+/// The rows it makes only where it is not the first.
+fn only_as_the_second(then : Ran, first : Piece) -> Array[@plan.RowKey] {
+  then
+  .births()
+  .filter(key => !first.parts.iter().any(part => part.births().contains(key)))
 }
 
 ///|
@@ -780,9 +831,26 @@ async fn Work::in_order(
   if no is Some(no) {
     raise no.stop()
   }
+  let born : Map[@plan.RowKey, Unit] = Map([])
+  for one in ran {
+    guard one is Some(one) else { continue }
+    for part in one.parts {
+      for key in part.births() {
+        born[key] = ()
+      }
+    }
+  }
+  let firsts : Array[Piece?] = Array::make(n, None)
   for i in line {
     if ran[i] is Some(one) {
-      ran[i] = Some(turns.as_the_second(i, turns.by_itself(i, one), ran))
+      let (told, first) = turns.by_itself(i, one, born)
+      ran[i] = Some(told)
+      firsts[i] = Some(first)
+    }
+  }
+  for i in line {
+    if ran[i] is Some(one) {
+      ran[i] = Some(turns.as_the_second(i, one, ran, firsts))
     }
   }
   let out = []
