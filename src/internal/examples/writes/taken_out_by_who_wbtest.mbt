@@ -403,7 +403,9 @@ async fn done_with_ann(by_who : Bool, store : @app.Store) -> Array[String] {
   })
   put("she goes", () => leave(ann))
   let sent = async fn() {
-    out.push("sent: \{t.sent().map(one => one.content.stringify()).join(" ")}")
+    out.push(
+      "sent: \{t.sent().map(one => @text.json_text(one.content)).join(" ")}",
+    )
   }
   sent()
   put("days go by", () => t.pass(@m.days(4)))
