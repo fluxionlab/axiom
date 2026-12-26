@@ -104,6 +104,7 @@ async fn files(
     ("Drawer", "\"most\", 0"),
   ],
   wires~ : (@m.Wiring) -> Unit = _ => (),
+  noted~ : (Array[String]) -> Unit raise = _ => (),
 ) -> Unit {
   let m = @m.module_(
     "files",
@@ -151,6 +152,7 @@ async fn files(
         file_.f.put.to(put),
       ]),
     )
+    noted(t.layer_notes())
   })
 }
 
@@ -288,6 +290,33 @@ async test "a sheet found by its number goes, and one pinned to it" {
       [goes, looks(i, one.0)]
     })
   }
+}
+
+///|
+/// The folder goes and the sheet in it goes along, so that the number of the sheet is free. It is nobody's
+/// then: the folder, by whose going it came free, does not get it, and what is done to the sheet with this
+/// number is not done to the folder, which has a column `n` as well.
+async test "a row by whose going a number comes free is not the one that has it then" {
+  files(
+    "the drawer is told what the folder had",
+    " | 2 0 | 1 0",
+    [(0, 8L, 1L, None)],
+    i => {
+      [
+        folder_goes(i.one, Some(0)),
+        gives_five(8L, Some(1)),
+        @m.at(drawer, e => @m.by_id(e[i.two.then(folder.f.drawer)]), (x, e) => {
+          @m.always(@m.apply(x.set(drawer.f.most, e[i.one.then(folder.f.n)])))
+        }),
+      ]
+    },
+    noted=notes => {
+      let of = notes.filter(n => n.contains("Folder.n"))
+      guard of is [_, ..] && of.iter().all(n => n.contains("which File#1")) else {
+        fail("only the first changes what the folder says: \{notes.join("; ")}")
+      }
+    },
+  )
 }
 
 ///|
