@@ -49,6 +49,7 @@ pub async fn Trial::said(Self, String) -> String
 pub async fn[E] Trial::seed(Self, @model.Entity[E], Array[Holds[E]]) -> @model.Id[E]
 pub async fn Trial::sent(Self) -> Array[Sent]
 pub fn Trial::under(Self) -> @engine.Engine
+pub fn[E] Trial::version(Self, @model.Id[E], Int32) -> @model.Version[E]
 
 // Type aliases
 
