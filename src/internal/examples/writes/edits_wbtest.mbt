@@ -83,7 +83,9 @@ async test "a change that is not given leaves the column as it is" {
           size.to(size_),
           price.to(price_),
         ]),
-      )
+      ) catch {
+        error => fail(told_of(error))
+      }
       let engine = trial.under()
       engine.env.driver
       .query("SELECT \"size\", \"price\" FROM \{@names.table("Page")}", [])

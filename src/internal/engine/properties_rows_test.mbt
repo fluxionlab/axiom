@@ -537,6 +537,8 @@ fn ask_of(cause : @run.Cause) -> @plan.RootKey {
 ///|
 /// The locks that can be left out of a plan of these rows without the dispatch saying so. All
 /// lines of one entity are left out together but the one on whoever asks, so that nothing holds them.
+/// Whoever asks may be held by another line all the same, where what he asks for changes his own row:
+/// then nothing is missing, and the interaction is passed over.
 async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
   let asked = [
     asks_for("Put", who="bob", [
@@ -564,15 +566,26 @@ async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
           without.push(@plan.Spot::Row(root.root, i))
         }
       }
-      @trial.on_sqlite(attic, attic_codes(), async fn(bench) {
+      @trial.on_both("forgets", attic, attic_codes(), async fn(bench) {
         plainly(async fn() {
           bench.seed(in_the_attic)
           let had = everything(bench.engine)
           let stops = @trial.Stops::new(_ => false)
           let how = end_of(bench.engine.probed(stops.probe(without~)), ask)
+          if one.why is Caller &&
+            ask is Asked(by~, ..) &&
+            stops
+            .seen()
+            .iter()
+            .any(p => {
+              p is AfterRow({ entity: "User", id, }, _, _) && id == by.id
+            }) {
+            assert_eq((how, root.root), ("done", Asked("Leave")))
+            return
+          }
           if !how.has_prefix("broken: ") || everything(bench.engine) != had {
             went.push(
-              "\{@debug.to_string(root.root)} \{one.entity} \{line} \{@debug.to_string((one.why, one.reach, one.strength))}: \{how}",
+              "\{@debug.to_string(bench.dialect)} \{@debug.to_string(root.root)} \{one.entity} \{line} \{@debug.to_string((one.why, one.reach, one.strength))}: \{how}",
             )
           }
         })
@@ -585,6 +598,39 @@ async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
 ///|
 async test "whichever lock the plan forgets, the dispatch says so and does nothing" {
   assert_eq(passed_over(l => !(l.why is (Caller | Owner))), [])
+}
+
+///|
+/// Without it he can be stopped between the look whether he may and the commit.
+async test "the lock on whoever asks is missed when the plan forgets it" {
+  assert_eq(passed_over(l => l.why is Caller), [])
+}
+
+///|
+/// Without it he can be erased between the look whether he is and the commit of what is his.
+async test "the lock on whom something is about is missed when the plan forgets it" {
+  assert_eq(passed_over(l => l.why is Owner && l.entity == "User"), [])
+}
+
+///|
+async test "what comes of somebody after he was erased is not kept" {
+  on_attic("late", async fn(bench) {
+    let engine = bench.engine
+    assert_eq(end_of(engine, asks_for("Leave", [])), "done")
+    // Somebody else puts it into the box that was his.
+    ignore(
+      end_of(
+        engine,
+        asks_for("Put", who="bob", [
+          ("box", Text("b1")),
+          ("n", Int(4L)),
+          ("said", Text("Marigold")),
+          ("pin", Text("1")),
+        ]),
+      ),
+    )
+    assert_true(!everything(engine).contains("Marigold"))
+  })
 }
 
 ///|

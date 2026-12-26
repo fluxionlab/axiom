@@ -29,10 +29,23 @@ struct Stop {
 let backwards : @m.Refusal = @m.refusal("backwards", status=422)
 
 ///|
+let too_far : @m.Refusal = @m.refusal("too_far", status=422)
+
+///|
+/// The second goes by the time as well, though that never lets anything through: of an answer it is asked
+/// all the same.
 let stop_ : @m.Record[Stop] = @m.record(
   @m.anyone,
   i => { from: i.arg("from", @m.int), to: i.arg("to", @m.int), },
-  checks=s => [@m.check(x => x[s.from].less(x[s.to]), or_refuse=backwards)],
+  checks=s => {
+    [
+      @m.check(x => x[s.from].less(x[s.to]), or_refuse=backwards),
+      @m.check(
+        x => x[s.to].at_most(@m.lit(100)) | x.now().less(x.now()),
+        or_refuse=too_far,
+      ),
+    ]
+  },
 )
 
 ///|
@@ -206,6 +219,7 @@ fn carried(grams~ : Int64 = 5L, to~ : Int64 = 2L) -> @m.Reply[Carried] {
 let wrong_answers : Array[(@m.Reply[Carried], String)] = [
   (carried(grams=-5L), "no_weight"),
   (carried(to=0L), "backwards"),
+  (carried(to=101L), "too_far"),
 ]
 
 ///|

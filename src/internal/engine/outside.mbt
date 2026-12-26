@@ -91,6 +91,7 @@ async fn answered(
   work.take_now()
   if answer is Completed(_) {
     work.payload_holds(process, plan.receipt, plan.checks, cells, kept=true)
+    work.checks_hold(process, plan.receipt, plan.checks, cells)
   }
   let work = { ..work, start: Caused(host, row.cells), }
   work.through(work => {
@@ -127,7 +128,9 @@ async fn Work::came_too_late(
   let open = tx.query(
     "SELECT \"id\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{tables.parameter(Text(0, 0), 1)} AND \"conclusion\" IS NULL",
     [Text(received)],
-  )
+  ) catch {
+    error => raise @run.stop_of(error)
+  }
   guard open is [_, ..] else { return }
   self.take_now()
   let at = self.now.unwrap_or(self.received)
@@ -151,7 +154,9 @@ async fn has_ended(run : Run, received : String) -> Bool {
     .query(
       "SELECT \"id\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{run.engine.tables.parameter(Text(0, 0), 1)} AND \"conclusion\" IN ('done', 'closed')",
       [Text(received)],
-    )
+    ) catch {
+      error => raise @run.stop_of(error)
+    }
   !found.is_empty()
 }
 

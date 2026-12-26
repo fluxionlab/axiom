@@ -1672,6 +1672,90 @@ async test "postgres: a timer goes off once for a moment" {
 }
 
 ///|
+/// An answer that says the same is the same answer, whichever way the JSON in it is written.
+async fn the_same_answer_in_other_words(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let tables = opened(driver, club())
+  let host = key("Post", "p1")
+  let mut at = 0L
+  let told = async fn(id : String, cause : @plan.RootKey, cells : @plan.Cells) {
+    at += 1L
+    let r : Received = { ..report(id), cause, their_key: None, at, cells, }
+    assert_eq(within(driver, tx => keep(tx, tables, r)), New)
+    within(driver, tx => standing(tx, tables, process="Print", host~, before=id)).map(s => {
+        s.received
+      },
+    )
+  }
+  let yes = async fn(id : String, raw : String) {
+    told(
+      id,
+      Completed("Print"),
+      with_cells(report(id).cells, { "raw": Text(raw) }),
+    )
+  }
+  assert_eq(
+    told("no", Failed("Print"), { "code": Text("no"), "message": Text("") }),
+    None,
+  )
+  assert_eq(
+    yes("first", "{\"a\":[1.0,2],\"b\":{\"c\":0,\"d\":null}}"),
+    Some("no"),
+  )
+  assert_eq(
+    yes("names", "{\"b\":{\"d\":null,\"c\":0},\"a\":[1.0,2]}"),
+    Some("no"),
+  )
+  assert_eq(
+    yes("numbers", "{\"a\":[1,2.0e0],\"b\":{\"c\":-0,\"d\":null}}"),
+    Some("no"),
+  )
+  // Another order in a list, or nothing in the place of null, is something else.
+  assert_eq(
+    yes("list", "{\"a\":[2,1.0],\"b\":{\"c\":0,\"d\":null}}"),
+    Some("numbers"),
+  )
+  assert_eq(yes("null", "{\"a\":[2,1.0],\"b\":{\"c\":0}}"), Some("list"))
+  // What is personal in it is kept apart, and is compared as well.
+  let program = club()
+  let echo : @plan.ProcessPlan = {
+    ..program.processes[0],
+    name: "Echo",
+    receipt: [item("notes", List(record([("said", Personal(Json, false))])))],
+  }
+  let tables = Tables::new(
+    { ..program, processes: [..program.processes, echo], },
+    driver.dialect(),
+  )
+  let echoed = async fn(id : String, said : String) {
+    at += 1L
+    let r : Received = {
+      ..report(id),
+      cause: Completed("Echo"),
+      their_key: Some("E"),
+      at,
+      cells: { "notes": Many([One({ "said": Text(said) })]) },
+    }
+    within(driver, tx => keep(tx, tables, r))
+  }
+  assert_eq(echoed("e1", "{\"a\":1.0,\"b\":null}"), New)
+  assert_eq(echoed("e2", "{\"b\":null,\"a\":1.0}"), Same("e1", None))
+  assert_eq(echoed("e3", "{\"a\":1,\"b\":null}"), Same("e1", None))
+  assert_eq(echoed("e4", "{\"a\":2,\"b\":null}"), Other("e1"))
+}
+
+///|
+async test "sqlite: the same answer written in another way is the same answer" {
+  on_sqlite(the_same_answer_in_other_words)
+}
+
+///|
+async test "postgres: the same answer written in another way is the same answer" {
+  on_postgres(the_same_answer_in_other_words)
+}
+
+///|
 async fn one_answer_and_the_next(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = opened(driver, club())
   let host = key("Post", "p1")

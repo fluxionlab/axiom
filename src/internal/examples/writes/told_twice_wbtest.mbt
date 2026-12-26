@@ -148,7 +148,9 @@ async test "told once more after it was done, it is known again, whoever was era
         named_.f.guest_id.to(one),
         named_.f.name.to(@m.Personal::of(Some("BEA"))),
         named_.f.early.to(false),
-      ]).replayed
+      ]).replayed catch {
+        error => fail(told_of(error))
+      }
     }
     assert_false(tell())
     assert_true(tell())
