@@ -436,8 +436,7 @@ let kept_of_ann : Array[String] = [
   "days go by: done; Portrait.mark Portrait.due", "she is hung once more: Portrait.mark Portrait.due",
   "another is hung: done; Portrait.name Wall.last Portrait.mark Portrait.due", "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
   "the other goes: done; Portrait.mark Portrait.due", "an hour goes by: done; Portrait.mark Portrait.due",
-  // It is not sent again: under the same key it would be told otherwise.
-   "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
+  "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
   "0 unclear 0", "4242424242 unclear 1",
 ]
 
@@ -448,15 +447,13 @@ async test "what is taken out of a name by whether the row counts is kept where 
     db : String,
     on : async (async (@app.Store) -> Unit) -> Unit,
   ) {
-    let of = async fn(by_who : Bool) {
+    for by_who in [true, false] {
       let out = []
       on(async fn(store) { out.append(done_with_ann(by_who, store)) })
-      out
-    }
-    let (its, mine) = (of(false), of(true))
-    for one in [("asked", mine), ("written out", its)] {
-      if one.1 != kept_of_ann {
-        wrong.push("\n\{db}, \{one.0}:\n\{one.1.join("\n")}")
+      if out != kept_of_ann {
+        wrong.push(
+          "\n\{db}, \{if by_who { "asked" } else { "written out" }}:\n\{out.join("\n")}",
+        )
       }
     }
   }
@@ -570,5 +567,140 @@ async test "of one who is erased already a total keeps nothing, whichever way it
       tells_of_ann(t)
     }),
     "",
+  )
+}
+
+///|
+struct Porch {
+  colour : @m.Field[Porch, String, @m.Fixed]
+}
+
+///|
+let porch : @m.Entity[Porch] = @m.entity(@m.name("Porch"), c => {
+  colour: c.col("colour", @m.text(least=0, most=20)),
+})
+
+///|
+/// Which porch it is on tells his name, and so does the colour that is read off that porch.
+struct Boarder {
+  on : @m.Field[Boarder, @m.Id[Porch], @m.Link]
+  other : @m.Field[Boarder, @m.Id[Porch], @m.Link]
+  colour : @m.Field[Boarder, String, @m.Mutable]
+  of_other : @m.Field[Boarder, String, @m.Mutable]
+  counts : @m.Field[Boarder, String, @m.Mutable]
+}
+
+///|
+let boarder : @m.Entity[Boarder] = @m.entity(@m.name("Boarder"), c => {
+  on: c.refers("on_id", porch.name),
+  other: c.refers("other_id", porch.name),
+  colour: c.mutable("colour", @m.text(least=0, most=20)),
+  of_other: c.mutable("of_other", @m.text(least=0, most=20)),
+  counts: c.mutable("counts", @m.text(least=0, most=20)),
+})
+
+///|
+/// He comes by way of the porch he is on, and counts as long as that does.
+let boarding : @m.Who[Boarder] = @m.acting(
+  "boarding",
+  of=boarder,
+  through=boarder.f.on,
+  as_=@m.callers("porch", of=porch, live=me => {
+    [(me[porch.f.colour].equals(@m.lit("grey")).negate(), shut_)]
+  }),
+  live=me => [(me[boarder.f.of_other].equals(@m.lit("grey")).negate(), shut_)],
+)
+
+///|
+struct Boards {
+  name : @m.Field[Boards, @m.Personal[String], @m.Told]
+  a : @m.Field[Boards, @m.Id[Porch], @m.Told]
+  b : @m.Field[Boards, @m.Id[Porch], @m.Told]
+}
+
+///|
+struct Paints {
+  of : @m.Field[Paints, @m.Id[Boarder], @m.Told]
+}
+
+///|
+test "what is read off a row that personal data has chosen tells of it as well" {
+  let porches = @m.anyones().on_its_own(why="any two will do")
+  let boards : @m.Interaction[Boards, Unit, @m.System] = @m.interaction(
+    "Boards",
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      name: i.arg("name", @m.personal(@m.text(least=1, most=20))),
+      a: i.arg_id("a_id", porch.name, porches),
+      b: i.arg_id("b_id", porch.name, porches),
+    },
+    does=(i, _) => {
+      [
+        @m.at(porch, e => @m.by_id(e[i.a]), (_, e) => {
+          let ann = e[i.name].or_erased(@m.lit("-")).equals(@m.lit("Ann"))
+          @m.always(
+            @m.apply(
+              @m.born(boarder, _ => {
+                [
+                  boarder.f.on.from(@m.choose(ann, e[i.a], e[i.b])),
+                  boarder.f.other.from(e[i.b]),
+                  boarder.f.colour.from(@m.lit("none")),
+                  boarder.f.of_other.from(@m.lit("none")),
+                  boarder.f.counts.from(@m.lit("none")),
+                ]
+              }),
+            ),
+          )
+        }),
+      ]
+    },
+  )
+  let paints : @m.Interaction[Paints, Unit, @m.System] = @m.interaction(
+    "Paints",
+    who=@m.system,
+    outcome=@m.done(),
+    i => { of: i.arg_id("boarder_id", boarder.name, @m.anyones()), },
+    does=(i, _) => {
+      [
+        @m.at(boarder, e => @m.by_id(e[i.of]), (p, _) => {
+          @m.always(
+            @m.apply(
+              p.set(boarder.f.colour, p[boarder.f.on.then(porch.f.colour)]),
+              more=[
+                p.set(
+                  boarder.f.counts,
+                  @m.choose(
+                    boarding.is_live(p.id()),
+                    @m.lit("yes"),
+                    @m.lit("no"),
+                  ),
+                ),
+                p.set(
+                  boarder.f.of_other,
+                  p[boarder.f.other.then(porch.f.colour)],
+                ),
+              ],
+            ),
+          )
+        }),
+      ]
+    },
+  )
+  let program = @check.program(
+    plans([
+      @m.module_("boarders", [
+        porch.part(),
+        boarder.part(),
+        boards.part(),
+        paints.part(),
+      ]),
+    ]),
+  )
+  guard program.entity("Boarder") is Some(plan) else { fail("no boarder") }
+  let hidden = program.hidden()
+  assert_eq(
+    plan.columns.filter(c => hidden.column("Boarder", c)).map(c => c.name),
+    ["on_id", "colour", "counts"],
   )
 }

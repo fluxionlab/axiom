@@ -825,7 +825,11 @@ async fn[A, B] Tried::asks(
 
 ///|
 async fn Case::tried(self : Case, store : @app.Store) -> Tried {
-  let t = @trial.Trial::open(self.modules(), store~, starts_at=start)
+  self.tried_in(@trial.Trial::open(self.modules(), store~, starts_at=start))
+}
+
+///|
+async fn Case::tried_in(self : Case, t : @trial.Trial) -> Tried {
   let gang = t.seed(self.gang, [
     @trial.holds(self.gang.f.most, 5L),
     @trial.holds(self.gang.f.over, false),
@@ -920,6 +924,18 @@ async fn Case::comes_to(self : Case, store : @app.Store) -> Array[String] {
   let (a, b) = (tried.digger(10L, 0L, 0), tried.digger(20L, 0L, 1))
   let c = tried.digger(30L, 9L, 1) catch { _ => a }
   tried.all_ways(a, b)
+  // Two alike: neither of them alone makes the first or the last another, and both together do. What the last of
+  // two alike is worth hangs on their ids, and those are others each time.
+  if self.stands != Valued {
+    let alike = if self.stands is First { 1L } else { 40L }
+    let (d, e) = (tried.digger(alike, 0L, 0), tried.digger(alike, 0L, 0))
+    tried.do_("both of two alike slip", () => {
+      tried.asks(self.both_slip(), d, e, 9L)
+    })
+    tried.do_("both of two alike are back", () => {
+      tried.asks(self.both_slip(), d, e, 0L)
+    })
+  }
   if self.stands is Closing {
     let pays = self.pays()
     tried.over = true
@@ -935,9 +951,9 @@ async fn Case::comes_to(self : Case, store : @app.Store) -> Array[String] {
 ///|
 /// What each dispatch that writes the rows holds, told by the ways the rows are found. That a row it writes is
 /// there to be read as well says nothing: it is held already.
-fn Case::locks(self : Case) -> Array[String] {
+fn locks_of(modules : Array[@m.Module]) -> Array[String] {
   let out = []
-  for root in @check.program(plans(self.modules())).roots {
+  for root in @check.program(plans(modules)).roots {
     guard root.root is Asked(name) &&
       !["Pays", "LooksOver", "IsAlone"].contains(name) else {
       continue
@@ -1007,7 +1023,7 @@ async fn compared(
     }
   }
   compare(mine, its)
-  compare(asked.locks(), written.locks())
+  compare(locks_of(asked.modules()), locks_of(written.modules()))
   wrong
 }
 
@@ -1264,10 +1280,14 @@ fn Case::reckons(
         })
       }
       if adds {
-        let more = (p : @m.Host[Digger, Reckons]) => {
-          p[f.slips] + @m.choose(self.fits_host(p), @m.lit(1L), @m.lit(4L))
+        let more = (counts : Int64, not : Int64) => {
+          rule(p => {
+            p[f.slips] +
+            @m.choose(self.fits_host(p), @m.lit(counts), @m.lit(not))
+          })
         }
-        [rule(more), rule(more)]
+        // Who is first makes a difference where he counts no more after the first of them.
+        [more(3L, 1L), more(4L, 9L)]
       } else {
         [rule(p => @m.choose(self.fits_host(p), @m.lit(8L), @m.lit(2L)))]
       }
@@ -1380,7 +1400,7 @@ async test "what a rule makes of a column by whether the row counts is told like
           } else if read && by_slips {
             "broken: it went by Digger (id).slips, and then Reckons#1 has changed that; nothing that refuses asks for it"
           } else if adds {
-            "done; he has 2"
+            "done; he has 7"
           } else {
             "done; he has 8"
           }
@@ -1419,7 +1439,8 @@ struct Batches {
 }
 
 ///|
-/// What follows from the decision: he has one slip more, or 9 of them, or there is one more of them.
+/// What follows from the decision: he has one slip more, or 9 of them, or there is one more of them, be it born or
+/// one who did not count before, or he has five more, and so counts no more.
 fn[V] Case::follows(
   self : Case,
   how : Int32,
@@ -1449,6 +1470,10 @@ fn[V] Case::follows(
       @m.apply(
         if how == 0 {
           p.set(f.slips, p[f.slips] + @m.lit(1L))
+        } else if how == 3 {
+          p.set(f.slips, @m.lit(1L))
+        } else if how == 4 {
+          p.set(f.slips, p[f.slips] + @m.lit(5L))
         } else {
           p.set(f.slips, @m.lit(9L))
         },
@@ -1562,7 +1587,7 @@ async test "what a decision went by is watched alike, be it a total of those who
       round: 0L,
       read: Map([]),
     }
-    let id = tried.digger(5L, 0L, 0)
+    let id = tried.digger(5L, if how == 3 { 9L } else { 0L }, 0)
     let by = t.door().system("the clerk")
     let said = code(() => {
       if total {
@@ -1589,8 +1614,8 @@ async test "what a decision went by is watched alike, be it a total of those who
     t.close()
     "\{no_ids(said)}; \{@debug.to_string(rows)}"
   }
-  // Whether it goes through, of a slip more, of nine of them, and of one more who counts; first where nothing asks
-  // again, and then where there may be at most 100 of them, so that their total is asked for when all is done.
+  // Whether it goes through, first where nothing asks again, and then where there may be at most 100 of them, so
+  // that their total is asked for when it has become another.
   let goes_through = (total : Bool, how : Int32, after : Bool) => {
     match (total, how) {
       // They are as many as they were.
@@ -1598,15 +1623,15 @@ async test "what a decision went by is watched alike, be it a total of those who
       (true, _) => after
       // It was read of the row, and nobody asks for that again.
       (false, 0) => false
-      // What does not go by what it was may be written over it.
-      (false, 1) => true
+      // What does not go by what it was may be written over it, and one who was there before may come in.
+      (false, 1 | 3) => true
       (false, _) => after
     }
   }
   let wrong = []
   for goes in ([Stored, Smaller, Nested] : Array[Goes]) {
     for total in [true, false] {
-      for how in 0..<3 {
+      for how in 0..<5 {
         for after in [false, true] {
           let its = comes(goes, false, total, how, after) catch {
             error => told_of(error)
@@ -1625,4 +1650,178 @@ async test "what a decision went by is watched alike, be it a total of those who
     }
   }
   assert_eq(wrong.join(""), "")
+}
+
+///|
+struct Two {
+  of : @m.Field[Two, @m.Id[Digger], @m.Told]
+  also : @m.Field[Two, @m.Id[Digger], @m.Told]
+  gang : @m.Field[Two, @m.Id[Gang], @m.Told]
+}
+
+///|
+/// Two rules in no order, of which one or both may change what the total goes by, or ask for the total.
+fn Case::two_of(
+  self : Case,
+  first : Int32,
+  second : Int32,
+) -> @m.Interaction[Two, Unit, @m.System] {
+  let (gang, f) = (self.gang, self.digger.f)
+  let on_its_own = @m.anyones().on_its_own(why="they need not belong together")
+  @m.interaction(
+    "Two",
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      of: i.arg_id("of_id", self.digger.name, on_its_own),
+      also: i.arg_id("also_id", self.digger.name, on_its_own),
+      gang: i.arg_id("gang_id", gang.name, @m.anyones()),
+    },
+    does=(i, _) => {
+      let slips = (of : @m.Field[Two, @m.Id[Digger], @m.Told], n : Int64) => {
+        @m.at(self.digger, e => @m.by_id(e[of]), (p, _) => {
+          @m.always(@m.apply(p.set(f.slips, @m.lit(n))))
+        })
+      }
+      [first, second].map(which => {
+        match which {
+          0 => slips(i.of, 9L)
+          1 => slips(i.also, 9L)
+          2 => slips(i.of, 1L)
+          3 => slips(i.also, 1L)
+          4 =>
+            @m.at(self.digger, e => @m.by_id(e[i.also]), (p, _) => {
+              @m.always(@m.apply(p.remove()))
+            })
+          _ =>
+            @m.at(gang, e => @m.by_id(e[i.gang]), (g, _) => {
+              @m.always(
+                @m.apply(
+                  g.set(
+                    gang.f.over,
+                    if self.stands is (Counted | Summed) {
+                      g[gang.f.total].less(@m.lit(2L))
+                    } else {
+                      g[gang.f.at_end].is_none()
+                    },
+                  ),
+                ),
+              )
+            })
+        }
+      })
+    },
+  )
+}
+
+///|
+async test "of two rules in no order it is told that they meet in a total, whichever way it asks what one of them writes" {
+  let wrong = []
+  let mut met = 0
+  let comes = async fn(
+    case : Case,
+    first : Int32,
+    second : Int32,
+    slips : Int64,
+  ) {
+    let two = case.two_of(first, second)
+    let modules = [..case.modules(), @m.module_("two", [two.part()])]
+    let found = @app.check_all(modules)
+    guard found is [] else { return found.map(f => "\{f}").join("; ") }
+    let t = @trial.Trial::open(
+      modules,
+      store=@app.sqlite(":memory:"),
+      starts_at=start,
+    )
+    let tried = { ..case.tried_in(t), over: false, }
+    let (a, b) = (tried.digger(10L, slips, 0), tried.digger(20L, slips, 1))
+    let said = code(() => {
+      ignore(
+        t
+        .app()
+        .dispatch(two, by=t.door().system("the clerk"), [
+          two.f.of.to(a),
+          two.f.also.to(b),
+          two.f.gang.to(tried.gang),
+        ]),
+      )
+    })
+    let looks = "\{no_ids(said)}; \{tried.looks()} \{t.row(case.gang, tried.gang).unwrap()[case.gang.f.over]}\{tried.on_record()}"
+    t.close()
+    looks
+  }
+  for stands in ([Counted, Summed, Last, First, Valued, Ranked] : Array[Stands]) {
+    for first in 0..<6 {
+      for second in 0..<6 {
+        for slips in [0L, 9L] {
+          let its = comes(Case::of(stands, Stored, false), first, second, slips)
+          if !its.has_prefix("done") {
+            met += 1
+          }
+          for goes in ([Stored, Nested] : Array[Goes]) {
+            let mine = comes(Case::of(stands, goes, true), first, second, slips)
+            if mine != its {
+              wrong.push(
+                "\n\{@debug.to_string(stands)} by \{@debug.to_string(goes)}, \{first} and \{second} at \{slips}: asked: \{mine} | written out: \{its}",
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+  assert_eq(wrong.join(""), "")
+  // Of some it is told, and others go through.
+  assert_true(met > 0 && met < 432, msg="\{met}")
+}
+
+///|
+/// Whoever calls holds his row so that he goes on counting; who writes what that goes by has to wait for him.
+struct Digs {
+  gang : @m.Field[Digs, @m.Id[Gang], @m.Told]
+}
+
+///|
+test "whoever writes what a caller counts by waits for him, be it asked by way of whether he counts as another" {
+  let locks = (nested : Bool) => {
+    let case = Case::of(Counted, Stored, false)
+    let f = case.digger.f
+    let all = @m.callers("digger", of=case.digger, live=me => {
+      [(me[f.worth].less(@m.lit(1000)), shut_)]
+    })
+    let careful = all.only(
+      "careful",
+      me => me[f.slips].less(@m.lit(3)),
+      or_refuse=shut_,
+    )
+    let who = if nested {
+      all.only("vouched", me => careful.is_live(me.id()), or_refuse=shut_)
+    } else {
+      careful
+    }
+    let digs : @m.Interaction[Digs, Unit, Digger] = @m.interaction(
+      "Digs",
+      who~,
+      outcome=@m.done(),
+      i => { gang: i.arg_id("gang_id", case.gang.name, @m.anyones()), },
+      does=(_, _) => [],
+    )
+    let modules = [
+      @m.module_("gangs", [
+        chief.part(),
+        gang_of(Checked).part(),
+        case.digger.part(),
+        case.slips().part(),
+        case.leaves().part(),
+        digs.part(),
+      ]),
+    ]
+    assert_eq(@app.check_all(modules).map(f => "\{f}"), [])
+    locks_of(modules).filter(l => l.has_prefix("Slips: "))
+  }
+  // Strong enough to wait for whoever only holds him so that he goes on counting.
+  assert_eq(locks(false), [
+    "Slips: Digger Strong Host, Hosts(node=0, rule=\"Slips#1\"), Round(0)",
+  ])
+  assert_eq(locks(true), locks(false))
 }

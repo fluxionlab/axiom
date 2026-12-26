@@ -15,6 +15,32 @@ let of_owner : @plan.Ast = cell(Host, "Payout", "name", his_name, hops=[
 ])
 
 ///|
+/// Payouts of whoever has this name.
+fn if_named(name : String) -> @plan.WhoPlan {
+  {
+    ..anybody,
+    name: "payout",
+    of: Some(payout),
+    live: [
+      {
+        cond: Apply(Equal, [
+          or_nobody(
+            Mine({
+              from: "Payout",
+              hops: [{ via: "owner", to: "User", maybe: false, now: false, }],
+              column: "name",
+              ty: his_name,
+            }),
+          ),
+          Lit(Of(words, Text(name))),
+        ]),
+        or_refuse: refusal("not_counted", status=403),
+      },
+    ],
+  }
+}
+
+///|
 /// All that can be sent of it: the name itself, as the row has it that refers to him; what a rule wrote
 /// into a column with it; what is computed from what was said of the payout; and the name as what it is.
 fn sends_of(name : String) -> @plan.SentPlan {
@@ -29,6 +55,22 @@ fn sends_of(name : String) -> @plan.SentPlan {
       { name, ty: Opt(words), value: host("said", Opt(words)), anew: None, }
     "looked" =>
       { name, ty: words, value: or_nobody(host("his", his_name)), anew: None, }
+    // The same, where it is asked whether the payout still counts, which goes by the name.
+    "counts" =>
+      {
+        name,
+        ty: words,
+        value: Apply(If, [
+          IsLive(if_named("Ann"), IdOf(Host)),
+          Lit(Of(words, Text("Ann"))),
+          Apply(If, [
+            IsLive(if_named("Anna"), IdOf(Host)),
+            Lit(Of(words, Text("Anna"))),
+            Lit(Of(words, Text("nobody"))),
+          ]),
+        ]),
+        anew: None,
+      }
     "personal" => { name, ty: his_name, value: of_owner, anew: None, }
     _ =>
       {
@@ -369,6 +411,7 @@ let items : Array[(String, String)] = [
   ("taken", "Ann"),
   ("said", "Ann, soon"),
   ("looked", "Ann"),
+  ("counts", "Ann"),
   ("personal", "Ann"),
 ]
 
@@ -387,7 +430,7 @@ async test "it is sent, and the same again, and the request never has it" {
 
 ///|
 async test "whoever was erased before anything was sent is told of as the author has said, each time" {
-  for item in ["taken", "said", "looked"] {
+  for item in ["taken", "said", "looked", "counts"] {
     all_are(told_of("before_\{item}", [item], [Leaves, Tries, Tries]), [
       attempt(1, item, "nobody"),
       attempt(2, item, "nobody"),
@@ -454,7 +497,7 @@ async test "two attempts differ where the rows have changed between them, as wit
 
 ///|
 async test "where the row is gone it is as with personal data, and nothing stands in for it" {
-  for item in ["taken", "looked", "personal"] {
+  for item in ["taken", "looked", "counts", "personal"] {
     // Nothing was sent, so it has failed.
     all_are(told_of("no_row_\{item}", [item], [NoRow, Tries]), [
       "Refused", "answered",

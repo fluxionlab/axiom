@@ -85,26 +85,31 @@ pub fn Hidden::takes_out(self : Hidden, value : Ast) -> Bool {
   value.walk(part => {
     match part {
       Apply(OrErased, _) => out = true
-      Cell(_, path) | Mine(path) => {
-        let mut entity = path.from
-        for hop in path.hops {
-          if self.columns.contains((entity, hop.via)) {
+      Cell(_, path) | Mine(path) => if self.goes_along(path) { out = true }
+      IsLive(who, _) =>
+        for layer in who.counted_by_layer() {
+          if layer.1.iter().any(t => self.takes_out(t.cond)) ||
+            (layer.0.layer is Some(l) && self.goes_along(l.through)) {
             out = true
           }
-          entity = hop.to
-        }
-        if self.columns.contains((entity, path.column)) {
-          out = true
-        }
-      }
-      IsLive(who, _) =>
-        if who.counted_by().iter().any(t => self.takes_out(t.cond)) {
-          out = true
         }
       _ => ()
     }
   })
   out
+}
+
+///|
+/// The column at the end of it is such a one, or a reference on the way: which row it leads to tells as much.
+fn Hidden::goes_along(self : Hidden, path : Path) -> Bool {
+  let mut entity = path.from
+  for hop in path.hops {
+    if self.columns.contains((entity, hop.via)) {
+      return true
+    }
+    entity = hop.to
+  }
+  self.columns.contains((entity, path.column))
 }
 
 ///|
