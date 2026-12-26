@@ -50,8 +50,14 @@ pub impl Literal for Decimal with fn literal(self) {
 ///|
 /// What cannot be written as JSON is told when the application is opened.
 pub impl Literal for Json with fn literal(self) {
-  let value = (json.enc)(self) catch { BadValue(_) => Null }
-  Of(Json, value)
+  match json.told(self) {
+    Ok(value) => Of(Json, value)
+    Err(wanted) =>
+      @plan.Lit::no_json(
+        wanted~,
+        looks=@text.json_text(@text.json_to_tell(self)),
+      )
+  }
 }
 
 ///|

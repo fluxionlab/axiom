@@ -5,6 +5,7 @@ import {
   "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/double",
 } for "wbtest"
 
 warnings = "-unused_field-unused_value-unused_constructor"

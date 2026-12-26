@@ -475,7 +475,9 @@ pub(all) enum Lit {
   Forever
   Of(TypePlan, Value)
 }
+pub fn Lit::no_json(wanted~ : String, looks~ : String) -> Self
 pub fn Lit::type_of(Self) -> TypePlan?
+pub fn Lit::why_no_json(Self) -> (String, String)?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LockPlan {

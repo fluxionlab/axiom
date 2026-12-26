@@ -2,4 +2,6 @@
 // here: each in a file of its own.
 
 ///|
-let promised : Array[Rule] = [written_once, by_setting, not_computed]
+let promised : Array[Rule] = [
+  written_once, by_setting, not_computed, zone_named, json_written,
+]

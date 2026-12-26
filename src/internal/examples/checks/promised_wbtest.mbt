@@ -251,6 +251,100 @@ let promised : Array[Example] = [
       }),
     ]),
   ),
+  // ---- values that are none
+  no(
+    "zone_in_a_rule",
+    "a rule asks what the clocks show in a place that has none",
+    bulbs([turned(i => [lit_after_noon(i, nowhere)])]),
+    ["C3 Turn#1: \{no_zone}"],
+  ),
+  no(
+    "zone_in_a_check",
+    "a check of the rows does, through a condition with a name",
+    {
+      let box : @m.Entity[Bulb] = @m.entity(
+        @m.name("Box"),
+        c => {
+          shop: c.refers("shop_id", shop.name),
+          times: c.mutable("times", @m.int),
+          glow: c.state("glow", all=[Off, On], born=[Off]),
+          lit_at: c.mutable("lit_at", @m.time),
+        },
+        checks=b => {
+          [
+            @m.check(
+              x => x[b.lit_at].minute_of_day(@m.lit(nowhere)).less(@m.lit(720)),
+              or_refuse=@m.refusal("too_late", status=409),
+            ),
+          ]
+        },
+      )
+      bulbs([box.part()])
+    },
+    ["C3 Box: \{no_zone}"],
+  ),
+  no(
+    "zone_in_a_count",
+    "a count of those that were lit in the morning there",
+    counted_by(b => b.holds(lit_early)),
+    ["C3 Shop.used: \{no_zone}"],
+  ),
+  no(
+    "zone_in_a_query",
+    "a query chooses its rows by it",
+    looks(
+      look([bulb_grant("sees_lit_at", b => [b.lit_at.see()])], where_=(b, _, _) => {
+        b.holds(lit_early)
+      }),
+    ),
+    ["C3 look: \{no_zone}"],
+  ),
+  no(
+    "zone_in_a_policy",
+    "a policy does",
+    looks(
+      look([
+        @m.grant(
+          "early_only",
+          of=bulb,
+          to=@m.anyone,
+          allows=(b, _) => b.holds(lit_early),
+          shows=b => [b.times.see()],
+        ),
+      ]),
+    ),
+    ["C3 early_only: \{no_zone}"],
+  ),
+  yes(
+    "zone_that_is_there",
+    "the same rule, of a place that has clocks",
+    bulbs([turned(i => [lit_after_noon(i, @m.zone("Asia/Tokyo"))])]),
+  ),
+  no(
+    "json_of_no_number",
+    "JSON in the code with a number in it that is none",
+    drawn({ "width": Json::number(@double.not_a_number) }),
+    [
+      "C3 m: Plan born#1: {\"width\":\"NaN\"} is written there and cannot be kept: what is wanted is JSON without NaN and infinity",
+    ],
+  ),
+  no(
+    "json_of_half_a_letter",
+    "with half of a letter in it",
+    drawn({ "name": Json::string(half_a_letter) }),
+    [
+      "C3 m: Plan born#1: {\"name\":\"\u{FFFD}\"} is written there and cannot be kept: what is wanted is JSON without half of a surrogate pair",
+    ],
+  ),
+  no(
+    "json_too_deep",
+    "deeper than it can be read again",
+    drawn(deep_json(2000)),
+    [
+      "C3 m: Plan born#1: \{"[".repeat(60)}.. is written there and cannot be kept: what is wanted is JSON of at most 256 levels",
+    ],
+  ),
+  yes("json_null", "JSON that says there is nothing", drawn(Json::null())),
   // ---- what nothing computes
   no(
     "not_computed",
@@ -384,3 +478,56 @@ fn versioned(
   )
   bulbs([letter.part(), redo.part()])
 }
+
+///|
+let nowhere : @m.Zone = @m.zone("Nowhere/At_All")
+
+///|
+let no_zone = "there is no time zone \"Nowhere/At_All\": write its IANA name, as Asia/Tokyo, with capitals where it has them"
+
+///|
+let lit_early : @m.Condition[Bulb] = @m.condition("lit_early", of=bulb, b => {
+  b[bulb.f.lit_at].minute_of_day(@m.lit(nowhere)).less(@m.lit(720))
+})
+
+///|
+fn lit_after_noon(i : Turned, zone : @m.Zone) -> @m.Step[Turned] {
+  @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
+    @m.when(
+      b[bulb.f.lit_at].minute_of_day(@m.lit(zone)).more(@m.lit(720)),
+      @m.apply(b.set(bulb.f.times, @m.lit(1))),
+    ).otherwise(@m.skip(why="it was lit in the morning"))
+  })
+}
+
+///|
+priv struct Plan {
+  shape : @m.Field[Plan, Json, @m.Mutable]
+}
+
+///|
+/// A rule that writes this into a column.
+fn drawn(shape : Json) -> Array[@m.Module] {
+  let sheet : @m.Entity[Plan] = @m.entity(@m.name("Plan"), c => {
+    shape: c.mutable("shape", @m.not_personal(@m.json, why="a drawing")),
+  })
+  bulbs([sheet.part()], wires=w => {
+    w.on(sheet.born(), [
+      @m.at(sheet, _ => @m.own_row(), (p, _) => {
+        @m.always(@m.apply(p.set(sheet.f.shape, @m.lit(shape))))
+      }),
+    ])
+  })
+}
+
+///|
+fn deep_json(levels : Int32) -> Json {
+  let mut out = Json::null()
+  for _ in 0..<levels {
+    out = [out]
+  }
+  out
+}
+
+///|
+let half_a_letter : String = String::make(1, (0xD83D).unsafe_to_char())
