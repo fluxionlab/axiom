@@ -40,7 +40,9 @@ priv struct Work {
   versions : Array[Version]
   /// The rules of what it starts from.
   mut first_steps : Array[@plan.StepPlan]
-  mut deep : Int32
+  /// The layer that is being done, and within it the one that this is the work of.
+  mut layer : Int32
+  call : Call?
   ledger : Ledger
   /// What the decision has handed over. When all is done once more it is not run again.
   mut handed_over : (Array[@code.Given], Array[(String, String)])?
@@ -72,9 +74,6 @@ priv struct Happened {
   row : @plan.RowKey?
   /// The row as it was right then.
   cells : @plan.Cells
-  /// The turns without which it would not have happened, and the way to it.
-  causes : Array[Int32]
-  path : Array[Mark]
 }
 
 ///|
@@ -85,12 +84,11 @@ priv enum Kind {
 }
 
 ///|
-/// A row has come into a state. The conditions of the state are asked when all is done.
+/// A row has come into a state. What the state asks for is asked when the layer is done.
 priv struct Entered {
   row : @plan.RowKey
   column : String
   state : String
-  rule : String
   /// The transition that has brought it there; empty where it was born so.
   arm : Array[@plan.EffectPlan]
 }
@@ -170,7 +168,7 @@ fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
 ///|
 /// It has all been done, under its locks, and is done once more to see whether it comes to the same.
 fn Work::once_more(self : Work) -> Bool {
-  self.ledger.second_look || self.ledger.other_way
+  self.ledger.other_way
 }
 
 ///|

@@ -1475,17 +1475,8 @@ fn Work::handed(self : Work, step : @plan.StepPlan) -> May {
     piece: -1,
     call: {
       step,
-      event: {
-        node: 0,
-        kind: Start,
-        row: None,
-        cells: Map([]),
-        causes: [],
-        path: [],
-      },
+      event: { node: 0, kind: Start, row: None, cells: Map([]), },
       place: 0,
-      list: 0,
-      nth: 0,
       row: None,
       rank: None,
       line: None,

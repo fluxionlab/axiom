@@ -8,130 +8,32 @@ fn Happened::stand(self : Happened, work : Work) -> Stand {
 }
 
 ///|
-fn Happened::cause(self : Happened) -> Cause {
-  match (self.kind, self.row) {
-    (Birth, Some(row)) => Birth(row.entity)
-    (Enters(column, state), Some(row)) => Enters(row.entity, column, state)
-    _ => Start
+/// The rules this causes. Their order is that of `Program::caused_by`, by which the plan counts them.
+fn Work::rules_of(self : Work, event : Happened) -> Array[@plan.StepPlan] {
+  let out = []
+  for wire in self.program().wires {
+    let causes = match (event.kind, event.row, wire.on) {
+      (Birth, Some(row), Born(entity)) => row.entity == entity
+      (Enters(c, s), Some(row), Enters(entity~, column~, state~)) =>
+        row.entity == entity && c == column && s == state
+      _ => false
+    }
+    if causes {
+      out.append(wire.steps)
+    }
   }
-}
-
-///|
-/// The rules this causes, each with the list it stands in and its place there. Their order is that
-/// of `Program::caused_by`, by which the plan counts them.
-fn Work::rules_of(
-  self : Work,
-  event : Happened,
-) -> Array[(Int32, Int32, @plan.StepPlan)] {
   if event.kind is Start {
-    return self.first_steps.mapi((i, step) => (-1, i, step))
+    self.first_steps
+  } else {
+    out
   }
-  let cause = event.cause()
-  let out = []
-  for n, wire in self.program().wires {
-    if cause.is_(wire.on) {
-      for i, step in wire.steps {
-        out.push((n, i, step))
-      }
-    }
-  }
-  out
 }
 
 ///|
-/// What one thing has caused, in the order it was caused; where one is said to come after another,
-/// it waits for it.
-fn Work::line_up(self : Work, given : Array[Happened]) -> Array[Happened] {
-  let left = given.copy()
-  let out = []
-  while left is [_, ..] {
-    let i = left
-      .search_by(h => !left.iter().any(o => self.after(h.cause(), o.cause())))
-      .unwrap_or(0)
-    out.push(left.remove(i))
-  }
-  out
-}
-
-///|
-/// Everything caused since `from`: each one with all that it causes in turn, then the next.
-async fn Work::follow(self : Work, from : Int32) -> Unit {
-  guard self.ops is None else { return }
+/// Does a rule that is about one row.
+async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
+  let { step, event, place, .. } = call
   let ledger = self.ledger
-  ledger.turn = None
-  let given = self.queue[from:].to_owned()
-  let next = self.line_up(given)
-  self.queue.truncate(from)
-  guard next is [_, ..] else { return }
-  self.deep += 1
-  guard self.deep < 100 else {
-    raise @run.Stop::Broken("one rule causes another without end")
-  }
-  let (was, all) = (ledger.not_yet, ledger.sees_all)
-  ledger.sees_all = false
-  for event in next {
-    let rules = self.rules_of(event)
-    guard rules is [_, ..] else { continue }
-    let later = self.later_ones(given, event)
-    if later is [_, ..] {
-      ledger.brothers = true
-      if ledger.second_look {
-        ledger.not_yet = [..was, ..later]
-      }
-    }
-    for i, rule in rules {
-      let (list, nth, step) = rule
-      self.step(step, i, list, nth, event)
-    }
-    ledger.not_yet = was
-  }
-  ledger.sees_all = all
-  self.deep -= 1
-}
-
-///|
-/// The rows of the same kind that came with this one and whose turn comes after it.
-fn Work::later_ones(
-  self : Work,
-  given : Array[Happened],
-  event : Happened,
-) -> Array[@plan.RowKey] {
-  let out = []
-  guard event.row is Some(row) else { return out }
-  let mut met = false
-  let before = []
-  for one in given {
-    guard one.row is Some(other) else { continue }
-    if other == row {
-      met = true
-    } else if !met {
-      before.push(other)
-    } else if other.entity == row.entity &&
-      self.made.contains(other) &&
-      !out.contains(other) &&
-      !before.contains(other) {
-      out.push(other)
-    }
-  }
-  out
-}
-
-///|
-async fn Work::step(
-  self : Work,
-  step : @plan.StepPlan,
-  place : Int32,
-  list : Int32,
-  nth : Int32,
-  event : Happened,
-) -> Unit {
-  let ledger = self.ledger
-  let from = self.queue.length()
-  let path = [..event.path, Mark::Nth(list, nth, step.after_above)]
-  let turn = ledger.begin(step, list, nth, event, path, event.causes)
-  // Whoever takes the new rows of a set along means all of them.
-  ledger.sees_all = step.counts_all is Some(_) ||
-    step.host is Each({ with_new: Some(true), .. })
   let stand = event.stand(self)
   // Which rows it is about may be told by what has been done since the locks were taken.
   self.hold_for(event.node, stand)
@@ -152,15 +54,15 @@ async fn Work::step(
       self.act(missing, none, { ..doing, branch: Missing, }, entity)
     }
   }
-  match step.host {
-    At(ById(ast, missing~)) =>
+  match find {
+    ById(ast, missing~) =>
       by_id(self.ask(() => @eval.value(ast, none)), missing)
-    At(ByMaybe(ast, none=nobody, missing~)) =>
+    ByMaybe(ast, none=nobody, missing~) =>
       match self.ask(() => @eval.value(ast, none)) {
         Null => self.act(nobody, none, { ..doing, branch: Nobody, }, entity)
         id => by_id(id, missing)
       }
-    At(OwnRow) => {
+    OwnRow => {
       let id = stand.event.id()
       guard self.ask(() => none.there({ entity, id, })) else {
         raise @run.Stop::Broken(
@@ -173,7 +75,7 @@ async fn Work::step(
         doing,
       )
     }
-    At(ByKey(key~, cells, missing~)) => {
+    ByKey(key~, cells, missing~) => {
       let of = self.ask(() => self.cells(entity, cells, none))
       if self.key_place(entity, key, of) is Some(at) {
         ledger.saw(at)
@@ -188,13 +90,9 @@ async fn Work::step(
         None => self.act(missing, none, { ..doing, branch: Missing, }, entity)
       }
     }
-    At(OrBorn(key~, cells, rest~)) => {
+    OrBorn(key~, cells, rest~) => {
       let of = self.ask(() => self.cells(entity, cells, none))
       let rest = self.ask(() => self.cells(entity, rest, none))
-      if self.key_place(entity, key, of) is Some(at) {
-        turn.born_by = Some((at, rest))
-      }
-      turn.asks_new = asks_new(step)
       match self.with_key(entity, key, of, step.name) {
         Some(id) =>
           self.choose(
@@ -207,16 +105,12 @@ async fn Work::step(
             of[column] = value
           }
           let row = self.insert(entity, of, { ..doing, branch: Newborn, })
-          turn.first = ledger.nth
-          turn.born = Some(row)
           self.account()
           self.choose(step, on(none, { row: Row(row), newborn: true, }), doing)
         }
       }
     }
-    Each(each) => self.sweep(step, each, turn, none, doing, from)
   }
-  self.follow(from)
 }
 
 ///|
@@ -300,166 +194,6 @@ async fn Work::with_key(
 }
 
 ///|
-async fn Work::sweep(
-  self : Work,
-  step : @plan.StepPlan,
-  each : @plan.EachPlan,
-  whole : Turn,
-  none : Eyes,
-  doing : Doing,
-  from : Int32,
-) -> Unit {
-  let ledger = self.ledger
-  let entity = step.entity
-  let refuse = (plan : @plan.RefusalPlan) => {
-    @run.Stop::Refused(plan, at=step.name, about=None)
-  }
-  guard self.ask(() => {
-      @eval.value(each.of, none) is Text(id) &&
-      none.there({ entity: each.anchor, id, })
-    }) &&
-    self.ask(() => @eval.value(each.of, none)) is Text(of) else {
-    raise match each.missing {
-      Some(missing) => refuse(missing)
-      None => not_there(step.name, each.anchor)
-    }
-  }
-  let row = (id : String) => {
-    on(none, { row: Row({ entity, id, }), newborn: false, })
-  }
-  let ids = []
-  let had = []
-  for
-    id in self.ask(() => {
-      self.store.children({ entity, column: each.within, of, })
-    }) {
-    let key : @plan.RowKey = { entity, id, }
-    if self.made.contains(key) {
-      if each.with_new == Some(false) {
-        continue
-      }
-      let (yes, seen, out) = self.fits(each.where_, row(id))
-      if yes {
-        ledger.looked(seen, false, "")
-        guard each.with_new == Some(true) else {
-          raise @run.Stop::Broken(
-            "\{step.name}: it meets a \{entity} that this very dispatch has made, and does not say whether that one is meant too",
-          )
-        }
-        had.push(key)
-      } else {
-        whole.aside.push({ row: key, seen, out, })
-      }
-    }
-    ids.push(id)
-  }
-  // Those that fit now are put in line by what they have now, and that was asked of each of them,
-  // whether it still fits when its turn comes or not.
-  let by = match each.order {
-    By(by) => by
-    _ => []
-  }
-  let in_line : Array[String] = []
-  let asked_by = async fn(id : String) {
-    self.unwatched(() => {
-      self.ask(() => {
-        for o in by {
-          ignore(row(id).read(Row({ entity, id, }), o.0))
-        }
-      })
-    })
-  }
-  if by is [_, ..] {
-    self.unnoted(() => {
-      self.unwatched(() => self.sort(entity, by, ids, row))
-      for id in ids {
-        if self.fits(each.where_, row(id)).0 {
-          in_line.push(id)
-        }
-      }
-    })
-    self.no_equals(entity, by, in_line, step.name)
-    for id in in_line {
-      asked_by(id)
-    }
-  }
-  if each.order is AnyOrder(_) && ledger.other_way {
-    ids.rev_in_place()
-  }
-  ledger.sweeps.push({
-    turn: whole,
-    entity,
-    within: each.within,
-    anchor: of,
-    where_: each.where_,
-    with_new: each.with_new,
-    at: ledger.tick(),
-    had,
-  })
-  let picked = match each.take {
-    None => ids
-    Some(n) => {
-      let out = []
-      for id in ids {
-        let (yes, seen, why) = self.fits(each.where_, row(id))
-        if !yes {
-          whole.aside.push({ row: { entity, id, }, seen, out: why, })
-          continue
-        }
-        ledger.looked(seen, false, "")
-        if out.length() < n {
-          out.push(id)
-        }
-      }
-      out
-    }
-  }
-  self.swept.push((step.name, of))
-  let mut done = 0
-  for i, id in picked {
-    let key : @plan.RowKey = { entity, id, }
-    let turn = ledger.begin(
-      step,
-      whole.list,
-      whole.nth,
-      whole.event,
-      [..whole.path, Pass(i, !(each.order is Unsaid))],
-      [..whole.causes, whole.n],
-    )
-    ledger.saw(There(key))
-    // What the row before has caused is all done by now; whether this one still fits is asked anew.
-    let (yes, seen, out) = if self.ask(() => self.store.get(key)) is Some(_) {
-      self.fits(each.where_, row(id))
-    } else {
-      (false, [], [])
-    }
-    ledger.looked(seen, false, "")
-    turn.out.append(out)
-    if yes {
-      done += 1
-      if done == 2 && each.order is AnyOrder(_) {
-        ledger.any_way[step.name] = ()
-      }
-      if by is [_, ..] && !in_line.contains(id) {
-        asked_by(id)
-        self.no_equals(entity, by, [..in_line, id], step.name)
-      }
-      self.choose(step, row(id), doing)
-      self.follow(from)
-    } else if each.take is Some(_) {
-      raise @run.Stop::Broken(
-        "\{step.name}: it picked a \{entity} among the first, and one before it has changed it so that it no longer fits",
-      )
-    } else {
-      turn.passed_over = Some(key)
-    }
-  }
-  if done == 0 && each.if_none is Some(plan) {
-    raise refuse(plan)
-  }
-}
-
-///|
 /// By these columns; one that has no value comes last, whichever way it goes; the id decides at the
 /// end.
 async fn Work::sort(
@@ -517,16 +251,10 @@ async fn Work::choose(
     self.host = Some(key)
   }
   let ledger = self.ledger
-  let all = ledger.sees_all
-  defer {
-    ledger.sees_all = all
-  }
   for i, arm in step.arms {
     let rest = step.arms[i + 1:]
     let rest_refuse = rest is [_, ..] &&
       rest.iter().all(a => a.then is Refuse(_))
-    // Where nothing but a refusal hangs on it, it is asked of all there is in the end.
-    ledger.sees_all = all || arm.then is Refuse(_) || rest_refuse
     let (yes, places) = match arm.if_ {
       Always | Otherwise => (true, [])
       When(cond) => self.weigh(() => self.ask(() => @eval.holds(cond, eyes)))
@@ -545,7 +273,6 @@ async fn Work::choose(
     }
     let refuses = if yes { rest_refuse } else { arm.then is Refuse(_) }
     ledger.looked(places, refuses, "arm \{i + 1} of \{step.name}")
-    ledger.sees_all = all
     if yes {
       self.act(arm.then, eyes, { ..doing, branch: Arm(i), }, step.entity)
       return
@@ -645,7 +372,7 @@ async fn Work::act(
   for n, effect in effects {
     match effect {
       Set(cell) => {
-        let key = own()
+        ignore(own())
         if adds_to(cell.column, cell.value) is Some(x) {
           // Whoever adds to a number has not asked what it is.
           ignore(self.ask(() => @eval.value(x, eyes)))
@@ -656,14 +383,11 @@ async fn Work::act(
         } else {
           let value = self.ask(() => self.cell(entity, cell, eyes))
           patch[cell.column] = value
-          hows[cell.column] = if ledger.turn is Some(turn) &&
-            self.always(cell.value, turn.event.kind) {
+          hows[cell.column] = if self.call is Some(call) &&
+            self.always(cell.value, call.event.kind) {
             Always(value)
           } else {
             Worked(value, goes_by(cell.value, cell.column))
-          }
-          if ledger.turn is Some(turn) && !by_event(cell.value) {
-            turn.by_host[Cell(key, cell.column)] = ()
           }
         }
       }
@@ -689,8 +413,7 @@ async fn Work::act(
           turn.from_only[mine] = ()
         }
         guard yes else {
-          if self.ops is Some(_) &&
-            self.reached.get((key, column, to)) is Some(ways) &&
+          if self.reached.get((key, column, to)) is Some(ways) &&
             ways.iter().any(w => same_way(w, effects)) &&
             self.ask(() => self.store.get(key)) is Some(row) &&
             row.cells.get(column) == Some(Text(to)) {
@@ -743,7 +466,6 @@ async fn Work::act(
     let effect = then.change().unwrap_or(0)
     self.update(key, patch, hows, { ..doing, effect, })
     for one in moved {
-      ledger.nth += 1
       let cells = self.cells_now(key)
       self.enters(
         key,

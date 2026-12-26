@@ -128,7 +128,8 @@ fn Work::new(
     swept: [],
     versions: [],
     first_steps: [],
-    deep: 0,
+    layer: 0,
+    call: None,
     ledger: Ledger::new(),
     handed_over: None,
     asked: None,
@@ -376,7 +377,7 @@ async fn Work::whose(
 ///|
 /// What it all starts from is the first to cause rules.
 fn Work::starts(self : Work, row : @plan.RowKey?, cells : @plan.Cells) -> Unit {
-  self.queue.push({ node: 0, kind: Start, row, cells, causes: [], path: [], })
+  self.queue.push({ node: 0, kind: Start, row, cells, })
 }
 
 ///|
@@ -389,14 +390,7 @@ async fn Work::rules_from_start(
   self.decided_rows_count()
   self.ledger.totals.clear()
   self.ledger.lines.clear()
-  if self.run.engine.layered {
-    self.layers()
-  } else {
-    self.follow(0)
-    if self.dry is None && !self.once_more() {
-      self.order_matters()
-    }
-  }
+  self.layers()
   for one in self.versions {
     guard one.written else {
       raise @run.Stop::Broken(

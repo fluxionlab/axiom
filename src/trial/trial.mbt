@@ -25,7 +25,7 @@ pub struct Sent {
 }
 
 ///|
-/// Trial: what lies under it.
+/// What lies under it, for a test that has to look at the engine itself.
 pub fn Trial::under(self : Trial) -> @engine.Engine {
   self.engine
 }
@@ -64,13 +64,16 @@ impl @app.BlobStore for Shelf with fn delete(self, key) {
 ///|
 /// Opens it on an empty database and stamps that as one for tests: `App::open` refuses it from then
 /// on, and this refuses any that is not empty. `numbered`: ids are given in the order the rows are made
-/// in, so that the same test makes the same rows twice.
+/// in, so that the same test makes the same rows twice. `both_ways`: whatever nothing says the order of
+/// is done the other way round as well, within the same dispatch, and has to come to the same; a test
+/// that is only about time or about many at once can do without.
 pub async fn Trial::open(
   modules : Array[@model.Module],
   store~ : @app.Store,
   starts_at~ : @model.Time,
   settings~ : Array[@model.SetTo] = [],
   numbered~ : Bool = false,
+  both_ways~ : Bool = true,
 ) -> Trial raise @app.Rejected {
   let cap = @kernel.Cap::mint()
   let now = Ref(starts_at.ms())
@@ -102,6 +105,7 @@ pub async fn Trial::open(
     clock=() => now.val,
     take_back=false,
     in_test=true,
+    both_ways~,
     new_id?=if numbered { Some(new_id) } else { None },
   )
   let engine = app.engine(cap)

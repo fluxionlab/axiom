@@ -31,7 +31,7 @@ pub struct Engine {
 }
 pub fn Engine::layer_notes(Self) -> Array[String]
 pub fn Engine::loose_ends(Self) -> (Array[String], Array[String])
-pub async fn Engine::open(@run.Env, Map[@plan.CodeKey, @code.Code], post_commit~ : Array[(String, async (@code.Told) -> Unit)], take_back~ : Bool, connection_within? : Int32) -> Self raise @run.Stop
+pub async fn Engine::open(@run.Env, Map[@plan.CodeKey, @code.Code], post_commit~ : Array[(String, async (@code.Told) -> Unit)], take_back~ : Bool, connection_within? : Int32, both_ways? : Bool) -> Self raise @run.Stop
 pub fn Engine::probed(Self, @run.Probe, new_id? : () -> String) -> Self raise @run.Stop
 pub fn Engine::unheard(Self) -> Int32
 

@@ -124,7 +124,8 @@ pub async fn App::open(
 
 ///|
 /// The same for whoever makes up what the declarations ask for. Only a package of the framework can ask.
-/// `blobs` is told whether there are large objects, and `digest_keys` the names of the keys.
+/// `blobs` is told whether there are large objects, and `digest_keys` the names of the keys. `both_ways`:
+/// see `Engine::open`.
 pub async fn App::open_as(
   modules : Array[@model.Module],
   cap : @kernel.Cap,
@@ -136,6 +137,7 @@ pub async fn App::open_as(
   clock~ : () -> Int64,
   take_back~ : Bool,
   in_test~ : Bool,
+  both_ways~ : Bool = true,
   new_id? : () -> String,
 ) -> (App, @model.Door) raise Rejected {
   let plans = modules.map(m => m.plan(cap))
@@ -207,6 +209,7 @@ pub async fn App::open_as(
         (p.name, async fn(told) { (p.run)(@model.Dispatched::of(told, cap)) })
       }),
       take_back~,
+      both_ways~,
     )
   } catch {
     stop => {

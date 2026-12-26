@@ -309,9 +309,7 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
     )
   }
   if need is [_, ..] {
-    was.run.engine.notes.val.push(
-      "after \{need.length()} others: \{call.step.name}",
-    )
+    was.run.engine.note("after \{need.length()} others: \{call.step.name}")
   }
   was.as_foreseen(one, self.mays[i])
   if whole {
@@ -381,7 +379,6 @@ async fn Work::in_order(
   first : Bool,
 ) -> Array[Ran] {
   let n = calls.length()
-  let notes = self.run.engine.notes.val
   let before : Array[Array[Int32]] = Array::makei(n, _ => [])
   let unsaid = []
   for i in 0..<n {
@@ -470,7 +467,7 @@ async fn Work::in_order(
     guard ran[i] is Some(one) else { continue }
     for part in one.parts {
       if part.work.met {
-        notes.push("reached already: \{part.call.step.name}")
+        self.run.engine.note("reached already: \{part.call.step.name}")
       }
       out.push(part)
     }
@@ -534,7 +531,7 @@ fn Work::note_old(self : Work, a : Call, x : May, b : Call, y : May) -> Unit {
         There(row) => row.entity
         Key(entity, _, _) => "a key of \{entity}"
       }
-      self.run.engine.notes.val.push(
+      self.run.engine.note(
         "goes by what was: \{reader.step.name} reads \{what}, which \{writer.step.name} changes",
       )
     }

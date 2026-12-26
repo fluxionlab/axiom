@@ -223,24 +223,24 @@ async fn Work::insert(
   }
   self.points_somewhere(entity, cells, doing)
   let ledger = self.ledger
-  let causes = ledger.causes()
-  ledger.nth += 1
-  let path = ledger.next(Birth(name))
-  self.made[key] = { causes, path, at: ledger.tick(), birth: cells, }
+  self.made[key] = {
+    layer: self.layer,
+    call: self.call,
+    turn: ledger.turn.map(t => t.n),
+    at: ledger.tick(),
+    birth: cells,
+  }
   self.store.now[key] = Some({ key, cells, version: 1, event: self.event, })
   self.origins.get_or_init(key, () => []).push(before)
   self.keys_written(entity, key, None, Some(cells))
   if self.ops is Some(ops) {
     ops.push(In(key, cells.copy(), self.made[key], doing))
   } else {
-    if ledger.turn is Some(turn) {
-      self.in_the_line(turn, key, None, true)
-    }
-    self.come_in(key, None, doing)
+    self.come_in(key, None, () => self)
   }
   self.spread(key, None, Some(cells), before)
   let cells = self.cells_now(key)
-  self.queue.push({ node, kind: Birth, row: Some(key), cells, causes, path, })
+  self.queue.push({ node, kind: Birth, row: Some(key), cells, })
   for column in entity.columns {
     if column.how is State(_) && cells.get(column.name) is Some(Text(state)) {
       self.enters(key, column.name, state, cells, doing, [])
@@ -336,17 +336,9 @@ async fn Work::enters(
   arm : Array[@plan.EffectPlan],
 ) -> Unit {
   let node = self.node(doing, key.entity, Enters(column~, state~))
-  self.entered.push({ row: key, column, state, rule: doing.rule, arm, })
-  self.ledger.entered_by[(key, column, state)] = doing.rule
+  self.entered.push({ row: key, column, state, arm, })
   self.hold_for(node, stand_of(key, cells))
-  self.queue.push({
-    node,
-    kind: Enters(column, state),
-    row: Some(key),
-    cells,
-    causes: self.ledger.causes(),
-    path: self.ledger.next(Enters(key.entity, column, state)),
-  })
+  self.queue.push({ node, kind: Enters(column, state), row: Some(key), cells, })
 }
 
 ///|
@@ -414,9 +406,6 @@ async fn Work::update(
   for column, how in hows {
     let at = Place::Cell(key, column)
     let same = row.cells.get(column) == patch.get(column)
-    if ledger.turn is Some(turn) && self.ops is None {
-      self.crosses(turn, key, column, !same)
-    }
     ledger.put(at, how, grows=!same && how is (Adds | Worked(_, true)))
     // It was written, and is what it was: who is first makes no difference to whoever asks.
     if ledger.turn is Some(turn) {
@@ -459,14 +448,6 @@ async fn Work::update(
     doing,
   )
   let by = doing.origin()
-  for column, value in changed {
-    ledger.becomes(
-      Cell(key, column),
-      row.cells.get(column).unwrap_or(Null),
-      value,
-      doing.rule,
-    )
-  }
   self.keys_written(entity, key, Some(row.cells), Some(cells))
   if self.ops is Some(ops) {
     let adds : Map[String, Int64] = Map([])
@@ -481,7 +462,7 @@ async fn Work::update(
   }
   self.write(key, row, cells, by)
   if self.ops is None {
-    self.come_in(key, Some(row.cells), doing)
+    self.come_in(key, Some(row.cells), () => self)
   }
 }
 
@@ -522,31 +503,9 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   }
   let node = self.node(doing, key.entity, Removed)
   self.hold_for(node, stand_of(key, row.cells))
-  // What it takes to come into a state is asked while the row and those of it are still there.
-  // In a layer nothing has come of what is gone when it ends.
-  if self.ops is None {
-    for one in self.entered.copy() {
-      if one.row == key {
-        self.gates_hold(one)
-      }
-    }
-  }
   let ledger = self.ledger
   for one in self.pointing_at(key.entity) {
     let (entity, column, too) = one
-    // All of them are gone through, also when there are none.
-    if too && ledger.turn is Some(turn) {
-      ledger.sweeps.push({
-        turn,
-        entity,
-        within: column,
-        anchor: key.id,
-        where_: Lit(Bool(true)),
-        with_new: Some(true),
-        at: ledger.tick(),
-        had: [],
-      })
-    }
     let ids = self.ask(() => {
       self.store.children({ entity, column, of: key.id, })
     })
@@ -566,18 +525,8 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   let last = self.ask(() => self.store.get(key)).unwrap_or(row)
   if self.ops is Some(ops) {
     ops.push(Out(key, doing))
-  } else if ledger.turn is Some(turn) {
-    self.in_the_line(turn, key, None, true)
   }
   self.store.now[key] = None
-  ledger.taken.push({
-    row: last,
-    turn: match ledger.turn {
-      Some(turn) => turn.n
-      None => -1
-    },
-    at: ledger.tick(),
-  })
   ledger.put(There(key), Gone)
   let entity = self.entity(key.entity)
   for column in entity.columns {

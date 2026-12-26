@@ -14,10 +14,7 @@ async fn Work::spread(
   let view = (cells : @plan.Cells?) => {
     match cells {
       Some(cells) => {
-        let eyes : &@eval.View = {
-          ..self.eyes(line=Kept(key, cells)),
-          whole: true,
-        }
+        let eyes : &@eval.View = self.eyes(line=Kept(key, cells))
         Some(eyes)
       }
       None => None
@@ -84,7 +81,7 @@ async fn Work::spread(
               let rows : Array[(String, &@eval.View)] = []
               for source in self.store.in_line(derived, id) {
                 let line = At::Row({ entity: derived.source, id: source, })
-                rows.push((source, { ..self.eyes(line~), whole: true, }))
+                rows.push((source, self.eyes(line~)))
               }
               match @derive.pick(derived, ty~, rows) {
                 Some((value, _)) => value
@@ -136,18 +133,13 @@ async fn Work::account(self : Work) -> Unit {
   let lines = ledger.lines.to_array()
   ledger.totals.clear()
   ledger.lines.clear()
-  guard ledger.turn is Some(turn) && (self.ops is Some(_) || !self.once_more()) else {
-    return
-  }
+  guard ledger.turn is Some(turn) else { return }
   for one in totals {
     guard one.0 is Cell(row, column) &&
       self.ask(() => self.store.get(row)) is Some(now) &&
       now.cells.get(column) is Some(value) &&
       value != one.1 else {
       continue
-    }
-    if self.ops is None {
-      self.crosses(turn, row, column, true)
     }
     ledger.put(
       one.0,
@@ -161,9 +153,7 @@ async fn Work::account(self : Work) -> Unit {
   }
   for one in lines {
     let ((at, source), before) = one
-    guard self.derived_at(at) is Some(derived) && at is Cell(row, column) else {
-      continue
-    }
+    guard self.derived_at(at) is Some(derived) else { continue }
     let now = match self.ask(() => self.store.get(source)) {
       Some(_) => self.unnoted(() => self.place_in_line(derived, Row(source)))
       None => None
@@ -171,9 +161,6 @@ async fn Work::account(self : Work) -> Unit {
     guard now != before else { continue }
     if !turn.wrote.contains(at) {
       turn.wrote[at] = Adds
-      if self.ops is None {
-        self.crosses(turn, row, column, true)
-      }
     }
     turn.still.remove(at)
   }

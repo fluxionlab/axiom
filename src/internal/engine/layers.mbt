@@ -15,9 +15,8 @@ priv enum Op {
 /// One rule to be done for one thing that has happened; of a set, for one row of it.
 priv struct Call {
   step : @plan.StepPlan
+  /// Which of the rules it causes this is: by that the plan knows it.
   place : Int32
-  list : Int32
-  nth : Int32
   event : Happened
   row : String?
   /// Its place among the rows of the set, where an order was chosen.
@@ -60,7 +59,6 @@ fn Work::fork(self : Work, now : Map[@plan.RowKey, @plan.Stored?]) -> Work {
       turns: self.ledger.turns,
       clock: self.ledger.clock,
       other_way: self.ledger.other_way,
-      layered: true,
     },
   }
 }
@@ -89,20 +87,18 @@ async fn Work::layers(self : Work) -> Unit {
   self.queue.append(rest)
   // What the decision has handed over is of this layer too: the rules read what it has read.
   self.layer(first, Map([]), 0, self.store.now.keys().collect())
-  let mut deep = 1
   while self.queue is [_, ..] {
-    guard deep < 100 else {
+    guard self.layer < 100 else {
       raise @run.Stop::Broken("one rule causes another without end")
     }
     let events = self.queue.copy()
     self.queue.clear()
     self.layer(events, self.store.now.copy(), self.entered.length(), [])
-    deep += 1
   }
   if self.dry is None && !self.once_more() {
     self.no_ties()
   }
-  self.run.engine.notes.val.push("layers \{deep}")
+  self.run.engine.note("layers \{self.layer}")
 }
 
 ///|
@@ -116,6 +112,7 @@ async fn Work::layer(
   touched : Array[@plan.RowKey],
 ) -> Unit {
   let ledger = self.ledger
+  self.layer += 1
   let was = self.fork(start)
   let calls : Array[Call] = []
   for event in events {
@@ -251,10 +248,21 @@ async fn Work::line_of(
 }
 
 ///|
+/// One rule and one cause; of a set, whichever row.
+fn Call::same(self : Call, other : Call) -> Bool {
+  physical_equal(self.step, other.step) &&
+  physical_equal(self.event, other.event)
+}
+
+///|
+fn Call::is_(self : Call, other : Call) -> Bool {
+  self.same(other) && self.row == other.row
+}
+
+///|
 /// Less than nought where the first goes first; None where nothing says so.
 fn Call::first(self : Call, other : Call) -> Int32? {
-  let by_rank = physical_equal(self.step, other.step) &&
-    physical_equal(self.event, other.event) &&
+  let by_rank = self.same(other) &&
     self.rank is Some(_) &&
     other.rank is Some(_)
   if self.line is Some(a) && other.line is Some(b) {
@@ -303,14 +311,6 @@ async fn Work::take_over(
             (Some(n), Some(Int(m))) => @plan.Value::Int(m + n)
             _ => value
           }
-          if row.cells.get(column) != Some(value) {
-            ledger.becomes(
-              Cell(key, column),
-              row.cells.get(column).unwrap_or(Null),
-              value,
-              doing.rule,
-            )
-          }
           now[column] = value
         }
         tails(self.entity(key.entity), now)
@@ -341,9 +341,6 @@ async fn Work::take_over(
     ledger.changed[at] = (ledger.tick(), changed.1)
   }
   guard !one.work.met else { return }
-  for key, by in one.work.ledger.entered_by {
-    ledger.entered_by[key] = by
-  }
   for entered in one.work.entered {
     self.entered.push(entered)
     if entered.arm is [_, ..] {
@@ -364,42 +361,12 @@ async fn Work::came_in(
   key : @plan.RowKey,
   start : Map[@plan.RowKey, @plan.Stored?],
 ) -> Unit {
-  for door in self.run.engine.index.shut {
-    guard door.entity == key.entity &&
-      self.ask(() => self.store.get(key)) is Some(row) &&
-      row.cells.get(door.each.within) is Some(Text(of)) else {
-      continue
-    }
-    let before = self.at_start(key, start)
-    let inside = async fn(at : At) {
-      let eyes = { ..self.eyes(host=at), line: Some(at), }
-      self.ask(() => {
-        self.quietly(() => {
-          for part in door.inside {
-            guard @eval.holds(part, eyes) else { return false }
-          }
-          true
-        })
-      })
-    }
-    guard inside(Row(key)) else { continue }
-    if before is Some(before) &&
-      before.cells.get(door.each.within) == Some(Text(of)) &&
-      inside(Kept(key, before.cells)) {
-      continue
-    }
-    let mixed = start.copy()
-    mixed[key] = Some(row)
-    let then = self.fork(mixed)
-    let anchor : @plan.RowKey = { entity: door.each.anchor, id: of, }
-    guard then.ask(() => then.store.get(anchor)) is Some(_) else { continue }
-    let closed = then.ask(() => {
-      @eval.holds(door.closed, then.eyes(host=Row(key), event=Row(anchor)))
-    })
-    if closed {
-      raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
-    }
-  }
+  let was = self.at_start(key, start).map(row => row.cells)
+  self.come_in(key, was, () => {
+    let then = start.copy()
+    then[key] = self.ask(() => self.store.get(key))
+    self.fork(then)
+  })
 }
 
 ///|
@@ -426,16 +393,13 @@ async fn Work::calls_of(
   was.hold_for(event.node, stand)
   let out = []
   for i, rule in rules {
-    let (list, nth, step) = rule
     out.push(Call::{
-      step,
+      step: rule,
       place: i,
-      list,
-      nth,
       event,
       row: None,
       rank: None,
-      line: was.line_of(step, stand),
+      line: was.line_of(rule, stand),
     })
   }
   out
@@ -497,7 +461,7 @@ async fn Work::go_through(self : Work, call : Call) -> Piece {
     } else {
       let ids = []
       for id in all {
-        let (yes, places, _) = self.fits(each.where_, row(id))
+        let (yes, places) = self.fits(each.where_, row(id))
         if yes {
           ids.push(id)
           in_it[id] = places
@@ -521,7 +485,7 @@ async fn Work::go_through(self : Work, call : Call) -> Piece {
         break
       }
       let places = if one_by_one {
-        let (yes, places, _) = self.fits(each.where_, row(id))
+        let (yes, places) = self.fits(each.where_, row(id))
         if !yes {
           for at in places {
             out.aside[at] = ()
@@ -585,7 +549,7 @@ async fn Work::try_call(
   call : Call,
   now : Map[@plan.RowKey, @plan.Stored?],
 ) -> Ran {
-  let work = self.fork(now)
+  let work = { ..self.fork(now), call: Some(call), }
   let used = self.run.numbers.map(n => n.used)
   let err = try {
     work.perform(call)
@@ -623,19 +587,14 @@ async fn Work::try_call(
 
 ///|
 async fn Work::perform(self : Work, call : Call) -> Unit {
-  guard call.row is Some(id) else {
-    self.step(call.step, call.place, call.list, call.nth, call.event)
-    return
-  }
   let { step, event, .. } = call
-  let path = [
-    ..event.path,
-    Mark::Nth(call.list, call.nth, false),
-    Pass(call.rank.unwrap_or(0), call.rank is Some(_)),
-  ]
-  ignore(
-    self.ledger.begin(step, call.list, call.nth, event, path, event.causes),
-  )
+  ignore(self.ledger.begin(step))
+  let id = match (step.host, call.row) {
+    (At(find), _) => return self.step(find, call)
+    (Each(_), Some(id)) => id
+    (Each(_), None) =>
+      raise @run.Stop::Broken("\{step.name}: it is not said of which row")
+  }
   let stand = event.stand(self)
   let row = At::Row({ entity: step.entity, id, })
   self.choose(

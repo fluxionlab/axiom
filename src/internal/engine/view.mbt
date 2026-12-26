@@ -33,8 +33,6 @@ priv struct Eyes {
   frame : Map[@plan.RowKey, @plan.Stored?]?
   /// Whom `Mine` speaks of, where it is not who calls: the entity and the id.
   me : (String, String)?
-  /// Every row is counted, also those whose turn has not come.
-  whole : Bool
   /// Only to guess what will be needed: nothing hangs on it, and nobody makes sure of it.
   hint : Bool
 }
@@ -59,7 +57,6 @@ fn Work::eyes(
     newborn,
     frame: None,
     me: None,
-    whole: false,
     hint,
   }
 }
@@ -172,88 +169,10 @@ fn Eyes::asks(
   if self.hint {
     return value
   }
-  let value = self.so_far(key, column, value)
   let at = Place::Cell(key, column)
   self.work.look(at)
   self.work.ledger.saw(at, value~)
   value
-}
-
-///|
-/// A total without the rows of this dispatch whose turn has not come: what it would be if they came
-/// one after the other.
-fn Eyes::so_far(
-  self : Eyes,
-  key : @plan.RowKey,
-  column : String,
-  value : @plan.Value,
-) -> @plan.Value raise @eval.Short {
-  let ledger = self.work.ledger
-  guard ledger.not_yet is [_, ..] && !self.whole && !ledger.sees_all else {
-    return value
-  }
-  guard self.work.run.engine.index.derived.get((key.entity, column)) is Some(d) &&
-    !(d.formula is Lookup(_)) else {
-    return value
-  }
-  ledger.mute += 1
-  self.work.quiet += 1
-  defer {
-    ledger.mute -= 1
-    self.work.quiet -= 1
-  }
-  let bare = self.work.eyes()
-  let worth = (row : @plan.RowKey, whole : Bool) => {
-    let eyes = { ..bare, line: Some(Row(row)), whole, }
-    if !@eval.holds(d.where_, eyes) {
-      return 0L
-    }
-    match d.formula {
-      Sum(ast) => if @eval.value(ast, eyes) is Int(n) { n } else { 0L }
-      _ => 1L
-    }
-  }
-  let mut missed = false
-  let mut less = 0L
-  for row, now in self.work.store.now {
-    guard row.entity == d.source &&
-      now is Some(now) &&
-      now.cells.get(d.by) == Some(Text(key.id)) else {
-      continue
-    }
-    let full = worth(row, true)
-    if ledger.not_yet.contains(row) {
-      missed = missed ||
-        @eval.holds(d.where_, { ..bare, line: Some(Row(row)), })
-      less += full
-    } else {
-      less += full - worth(row, false)
-    }
-  }
-  if missed && ledger.turn is Some(turn) {
-    ledger.missed["\{turn.label()} asks \{d.entity}.\{d.column}, which already counts every \{d.source} made in the same dispatch"] = ()
-  }
-  match (d.formula, value) {
-    (Count | Sum(_), Int(n)) => Int(n - less)
-    (Latest(..) | Earliest(..), _) if missed => {
-      guard self.work.program().entity(d.entity) is Some(entity) &&
-        entity.column(column) is Some({ ty, .. }) else {
-        return value
-      }
-      let rows : Array[(String, &@eval.View)] = []
-      for id in self.work.store.in_line(d, key.id) {
-        let row : @plan.RowKey = { entity: d.source, id, }
-        if !ledger.not_yet.contains(row) {
-          rows.push((id, { ..bare, line: Some(At::Row(row)), }))
-        }
-      }
-      match @derive.pick(d, ty~, rows) {
-        Some((value, _)) => value
-        None => Null
-      }
-    }
-    _ => value
-  }
 }
 
 ///|
@@ -415,7 +334,6 @@ impl @eval.View for Eyes with fn newborn(self, _) {
 impl @eval.View for Eyes with fn how_many(self, set) {
   guard @eval.value(set.of, self) is Text(of) else { return 0L }
   let mut n = 0L
-  let had = []
   // Whoever would make one of them count holds the row they point at, and that is held.
   self.work.quiet += 1
   defer {
@@ -430,21 +348,7 @@ impl @eval.View for Eyes with fn how_many(self, set) {
     let line = At::Row({ entity: set.entity, id, })
     if @eval.holds(set.where_, { ..self, line: Some(line), }) {
       n += 1L
-      had.push(@plan.RowKey::{ entity: set.entity, id, })
     }
-  }
-  let ledger = self.work.ledger
-  if !self.hint && ledger.mute == 0 && ledger.turn is Some(turn) {
-    ledger.sweeps.push({
-      turn,
-      entity: set.entity,
-      within: set.within,
-      anchor: of,
-      where_: set.where_,
-      with_new: Some(true),
-      at: ledger.tick(),
-      had: had.filter(row => self.work.made.contains(row)),
-    })
   }
   n
 }
