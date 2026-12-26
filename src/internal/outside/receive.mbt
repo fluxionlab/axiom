@@ -273,7 +273,8 @@ async fn Desk::in_turn(
   it : @land.Received?,
 ) -> Heard raise @run.Stop {
   let line = self.line
-  if line is Some(line) {
+  // The same may be told twice at once.
+  if line is Some(line) && !line.waiting.contains(id) {
     line.waiting[id] = None
   }
   defer (if line is Some(line) { line.waiting.remove(id) })

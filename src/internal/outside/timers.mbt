@@ -525,7 +525,10 @@ async fn Desk::do_next(
     Fact(it, begun) => {
       pass.last = it.id
       let heard = self.attempt(it, pass.counts, begun)
-      if self.line is Some(line) && line.waiting.contains(it.id) {
+      // Where it has not ended, whoever waits tries it himself.
+      if self.line is Some(line) &&
+        !(heard is Waiting) &&
+        line.waiting.contains(it.id) {
         line.waiting[it.id] = Some(heard)
       }
       heard

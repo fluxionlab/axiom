@@ -7,7 +7,10 @@ fn Bench::loops(
     { did: 0, more: false, next_at: None, }
   },
 ) -> Loops raise {
-  let sender = self.sender(other, name~)
+  let sender = {
+    ..self.sender(other, name~),
+    desk: self.process(line=Line::new()),
+  }
   { desk: sender.desk, sender, counts: Counts::new(), blobs, idle: 20, }
 }
 
