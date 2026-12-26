@@ -267,7 +267,17 @@ async fn Work::come_in_ahead(
   self : Work,
   rows : Array[(@plan.RowKey, @plan.Cells)],
 ) -> Unit {
-  let doors = self.run.engine.index.shut
+  let doors = self.run.engine.index.shut.filter(door => {
+    rows.iter().any(row => row.0.entity == door.entity)
+  })
+  guard doors is [_, ..] && rows.length() > 1 else { return }
+  // One that is told once more is there, and does not come in again.
+  self.read_ahead(rows, row => ignore(self.is_told_again(row.0.entity, row.1)))
+  let rows = self.ask(() => {
+    self.quietly(() => {
+      rows.filter(row => !self.is_told_again(row.0.entity, row.1))
+    })
+  })
   let mine = []
   for door in doors {
     for row in rows {

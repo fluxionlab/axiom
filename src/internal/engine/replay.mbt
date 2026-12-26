@@ -105,6 +105,24 @@ async fn Work::replayed(
 }
 
 ///|
+/// Whether there is a row already that this one is held against, for it has the same key and that one replays.
+fn Work::is_told_again(
+  self : Work,
+  entity : String,
+  cells : @plan.Cells,
+) -> Bool raise @eval.Short {
+  guard self.program().limits_of(entity) is Some(limits) else { return false }
+  for i, key in limits.keys {
+    if key.replays &&
+      key.holds_in(cells) &&
+      self.store.with_key(entity, i, cells) is [_, ..] {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Reads how these rows were born, where it is not known yet.
 async fn Work::births_known(
   self : Work,

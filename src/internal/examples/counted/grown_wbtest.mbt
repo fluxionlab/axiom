@@ -78,19 +78,19 @@ async test "more come among those a decision went by, which another row tells of
 
 ///|
 /// Where a house is to be built, and for whom.
-struct Plot {
-  street : @m.Field[Plot, @m.Id[Street], @m.Link]
-  keeper : @m.Field[Plot, @m.Id[Keeper], @m.Link]
+struct Lot {
+  street : @m.Field[Lot, @m.Id[Street], @m.Link]
+  keeper : @m.Field[Lot, @m.Id[Keeper], @m.Link]
 }
 
 ///|
-let plot_pen : @m.Pen[Plot] = @m.pen(@m.name("Plot"), c => {
+let lot_pen : @m.Pen[Lot] = @m.pen(@m.name("Lot"), c => {
   street: c.refers("street_id", street.name),
   keeper: c.refers("keeper_id", keeper.name),
 })
 
 ///|
-let plot : @m.Entity[Plot] = plot_pen.entity()
+let lot : @m.Entity[Lot] = lot_pen.entity()
 
 ///|
 struct Grows {
@@ -99,12 +99,12 @@ struct Grows {
   like : @m.Field[Grows, @m.Id[Street], @m.Told]
   keepers : @m.Field[Grows, Array[@m.Id[Keeper]], @m.Told]
   set : @m.ProtectsSet[Grows, House, Street]
-  plots : @m.Appends[Grows, Plot]
+  lots : @m.Appends[Grows, Lot]
 }
 
 ///|
 /// It goes by the houses of the street that are in this state, and puts none there. For each keeper it is told of
-/// there is a plot.
+/// there is a lot.
 fn grows(
   name : String,
   state : Phase,
@@ -128,14 +128,14 @@ fn grows(
         may_grow="a street has room for all",
         h => [h.keeper.col()],
       ),
-      plots: i.appends(plot),
+      lots: i.appends(lot),
     },
     decide=(ctx, args, i) => {
       ignore(ctx.all(i.set, args[i.street]))
       args[i.keepers].map(k => {
-        plot_pen.row(i.plots, [
-          plot.f.street.to(args[i.street]),
-          plot.f.keeper.to(k),
+        lot_pen.row(i.lots, [
+          lot.f.street.to(args[i.street]),
+          lot.f.keeper.to(k),
         ])
       })
     },
@@ -143,8 +143,8 @@ fn grows(
 }
 
 ///|
-let grows_by_plots : @m.Interaction[Grows, Unit, @m.System] = grows(
-  "GrowsByPlots",
+let grows_by_lots : @m.Interaction[Grows, Unit, @m.System] = grows(
+  "GrowsByLots",
   Open,
 )
 
@@ -182,20 +182,15 @@ fn like_these(
 
 ///|
 let growing : @m.Module = streets_with(
-  [
-    plot.part(),
-    grows_by_plots.part(),
-    grows_alike.part(),
-    grows_by_change.part(),
-  ],
+  [lot.part(), grows_by_lots.part(), grows_alike.part(), grows_by_change.part()],
   wires=w => {
-    w.on(plot.born(), [
-      @m.at(street, e => @m.by_id(e[plot.f.street]), (s, e) => {
+    w.on(lot.born(), [
+      @m.at(street, e => @m.by_id(e[lot.f.street]), (s, e) => {
         @m.always(
           house_pen.births(_ => {
             [
               house.f.street.from(s.id()),
-              house.f.keeper.from(e[plot.f.keeper]),
+              house.f.keeper.from(e[lot.f.keeper]),
               house.f.since.from(e.now()),
               house.f.state.born(Open),
             ]
@@ -256,7 +251,7 @@ async test "each of many causes puts one more among those a decision went by" {
     takes_the_same(
       yard,
       "so many causes, and a rule puts one more there for each",
-      many => yard.grows(grows_by_plots, many, told=true, same=false),
+      many => yard.grows(grows_by_lots, many, told=true, same=false),
       n => ["\{2 * n} houses"],
     )
   })
