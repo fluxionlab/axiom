@@ -18,7 +18,7 @@ async fn said(
   few~ : Bool = false,
   most~ : Int64 = 0L,
 ) -> Unit {
-  let hand = all_orders(ones, by, stools, most, few)
+  let hand = all_orders(ones, by, stools, most, few).0
   if expect == "needs an order" {
     guard hand.length() > 1 else {
       fail("\{name}: by hand it comes to \{@debug.to_string(hand)}")

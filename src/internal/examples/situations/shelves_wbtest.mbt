@@ -258,6 +258,8 @@ type BH = @m.Host[Book, Tidy]
 priv enum Finds_then {
   /// The one with the next number, on the same shelf.
   NextNumber
+  /// The one with the number that it has got, which others change.
+  ItsNumber
   /// The one it leads to.
   Led
   /// Those of the shelf with less than it has.
@@ -745,6 +747,17 @@ fn then_step(finds : Finds_then, does : Does_then) -> @m.Step[Book] {
         },
         cases,
       )
+    ItsNumber =>
+      @m.at(
+        book,
+        e => {
+          @m.by_key(
+            [f.shelf.matches(e[f.shelf]), f.k.matches(e[f.n])],
+            missing=@m.skip(why="nobody has it"),
+          )
+        },
+        cases,
+      )
     Led =>
       @m.at(
         book,
@@ -897,6 +910,8 @@ priv struct Row_book {
   k : Int64
   next : Int32?
   mut n : Int64
+  /// What it was laid down or born with.
+  first_n : Int64
   mut m : Int64
   mut st : String
   /// At the beginning of the layer; empty where it is made in it.
@@ -1185,6 +1200,7 @@ fn Shelves::make(
     k,
     next,
     n,
+    first_n: n,
     m: 0L,
     st: "p",
     was: "",
@@ -1325,6 +1341,7 @@ fn Shelves::then_does(
           k,
           next: Some(it),
           n: cause.n,
+          first_n: cause.n,
           m: 0L,
           st: "p",
           was: "",
@@ -1335,14 +1352,13 @@ fn Shelves::then_does(
     }
   }
   match finds {
-    NextNumber =>
-      if self
-        .there()
-        .iter()
-        .find_first(b => b.nr == cause.nr && b.k == cause.k + 1L)
+    NextNumber | ItsNumber => {
+      let k = if finds is NextNumber { cause.k + 1L } else { cause.n }
+      if self.there().iter().find_first(b => b.nr == cause.nr && b.k == k)
         is Some(b) {
         body(b)
       }
+    }
     Led => if cause.next is Some(at) { body(self.books[at]) }
     Itself => body(cause)
     Lesser(order) => {

@@ -294,26 +294,39 @@ fn OnBoats::step(
 }
 
 ///|
+/// `of`: which of the first two; from 100 on, one that was looked for by this number less a hundred and is
+/// made; from 200 on, one that this rule less two hundred has made for itself.
 priv struct BoatNow {
   of : Int32
   mut k : Int64
   mut n : Int64
   mut st : String
+  /// With what it was born, and whether a pass was made along with it.
+  born : (Int64, Int64, String)
+  pass : Bool
 }
 
 ///|
-/// By hand: the rules one after the other. `None`: refused, or nothing may come of it for another reason.
-fn boats_by_hand(
+fn BoatNow::new(
+  of : Int32,
+  k : Int64,
+  n : Int64,
+  st : String,
+  pass~ : Bool = false,
+) -> BoatNow {
+  { of, k, n, st, born: (k, n, st), pass, }
+}
+
+///|
+/// By hand: the rules one after the other, and how many passes there are. `None`: refused, or nothing may
+/// come of it for another reason. `names`: which rule each of them is, where they are some of more.
+fn boats_after(
   rules : Array[OnBoats],
   boats : Array[(Int64, Int64, String)],
   held : Bool,
-) -> String? {
-  let mut rows = boats.mapi((i, s) => BoatNow::{
-    of: i,
-    k: s.0,
-    n: s.1,
-    st: s.2,
-  })
+  names~ : Array[Int32] = [],
+) -> (Array[BoatNow], Int32)? {
+  let mut rows = boats.mapi((i, s) => BoatNow::new(i, s.0, s.1, s.2))
   let mut passes = 0
   let mut wrong = false
   let has = (r : BoatNow) => !held || r.st != "d"
@@ -336,7 +349,7 @@ fn boats_by_hand(
       Comes(k) => r.k = k
     }
   }
-  for one in rules {
+  for nth, one in rules {
     let taken = (k : Int64) => rows.filter(r => r.k == k && has(r))
     match one.berth {
       To(i, with_) =>
@@ -348,7 +361,7 @@ fn boats_by_hand(
       Sure(k, with_, n) =>
         match taken(k) {
           [] => {
-            let r : BoatNow = { of: 9, k, n, st: "p", }
+            let r = BoatNow::new(100 + k.to_int(), k, n, "p")
             rows.push(r)
             does(r, with_)
           }
@@ -358,16 +371,10 @@ fn boats_by_hand(
       Looks(k, with_, new) =>
         match taken(k) {
           [] => {
-            rows.push({
-              of: 9,
-              k: new.k,
-              n: new.n,
-              st: if new.done {
-                "d"
-              } else {
-                "p"
-              },
-            })
+            let st = if new.done { "d" } else { "p" }
+            rows.push(
+              BoatNow::new(100 + k.to_int(), new.k, new.n, st, pass=new.pass),
+            )
             if new.pass {
               passes += 1
             }
@@ -375,21 +382,124 @@ fn boats_by_hand(
           [r] => does(r, with_)
           _ => return None
         }
-      New(k) => rows.push({ of: 9, k, n: 9L, st: "p", })
+      New(k) => {
+        let of = 200 + names.get(nth).unwrap_or(nth)
+        rows.push(BoatNow::new(of, k, 9L, "p"))
+      }
     }
     if wrong {
       return None
     }
   }
-  let keys = rows.filter(has).map(r => r.k)
+  Some((rows, passes))
+}
+
+///|
+/// What is left behind when all is done, or that a number is another's.
+fn boats_text(rows : Array[BoatNow], passes : Int32, held : Bool) -> String {
+  let keys = rows.filter(r => !held || r.st != "d").map(r => r.k)
   for i, k in keys {
     if keys[i + 1:].contains(k) {
-      return None
+      return "refused"
     }
   }
   let out = rows.map(r => "\{r.k} \{r.n} \{r.st}")
   out.sort()
-  Some("\{out.join(", ")} | \{passes}")
+  "\{out.join(", ")} | \{passes}"
+}
+
+///|
+fn boat_cells(rows : Array[BoatNow], held : Bool) -> Rows_ {
+  let cells : Map[String, Cell_] = Map([])
+  let born : Map[String, Cell_] = Map([])
+  let keys : Map[String, String] = Map([])
+  for r in rows {
+    // One may be made for a number that one made before has given away again.
+    let mut name = "\{r.of}"
+    while cells.contains("\{name} st") {
+      name += "'"
+    }
+    cells["\{name} k"] = N(r.k)
+    cells["\{name} n"] = N(r.n)
+    cells["\{name} st"] = T(r.st)
+    cells["\{name} pass"] = T(if r.pass { "with a pass" } else { "" })
+    if r.of >= 100 {
+      born["\{name} k"] = N(r.born.0)
+      born["\{name} n"] = N(r.born.1)
+      born["\{name} st"] = T(r.born.2)
+      born["\{name} pass"] = cells["\{name} pass"]
+    }
+    if !held || r.st != "d" {
+      keys["\{r.k}"] = name
+    }
+  }
+  { cells, born, keys, totals: Map([]), }
+}
+
+///|
+/// What comes of it where nobody sees what the others do of whom nothing is said, empty where that is not
+/// told; and why an order has to be asked for.
+fn boats_together(
+  rules : Array[OnBoats],
+  boats : Array[(Int64, Int64, String)],
+  held : Bool,
+) -> (Array[String], Array[String]) {
+  let before = (a, b) => {
+    rules[a].place is Some(p) && rules[b].place is Some(q) && p < q
+  }
+  let after = (line : Array[Int32]) => {
+    boats_after(line.map(i => rules[i]), boats, held, names=line).map(x => {
+      boat_cells(x.0, held)
+    })
+  }
+  let takes = (i : Int32) => {
+    match rules[i].berth {
+      Sure(k, _, _) => Some(("\{k}", true))
+      // The row that is made has the number that was looked for, and has it as a key.
+      Looks(k, _, new) if new.k == k && !(held && new.done) =>
+        Some(("\{k}", false))
+      _ => None
+    }
+  }
+  let asks = has_to_ask(
+    rules.length(),
+    before,
+    (i, _) => { rule: i, alike: false, set: None, takes: takes(i), reads: [], },
+    after,
+  )
+  // Who comes second to a row that both make goes on with it as with one it has found, if it is a row that
+  // is made where none is found. That is no longer what each does by itself.
+  let found : Map[Int64, Bool] = Map([])
+  for one in rules {
+    let (k, goes_on) = match one.berth {
+      Sure(k, _, _) => (k, true)
+      Looks(k, _, _) => (k, false)
+      _ => continue
+    }
+    let goes_on = goes_on && found.get(k).unwrap_or(true)
+    guard goes_on || !found.contains(k) else { return ([], asks) }
+    found[k] = goes_on
+  }
+  guard put_together(rules.length(), before, after) is Some(all) else {
+    return (["refused"], asks)
+  }
+  let all = all.map(cells => {
+    let rows = []
+    let mut passes = 0
+    for name, cell in cells {
+      if name.strip_suffix(" k") is Some(row) &&
+        cell is N(k) &&
+        cells.get("\{row} n") is Some(N(n)) &&
+        cells.get("\{row} st") is Some(T(st)) {
+        rows.push(BoatNow::new(0, k, n, st))
+      }
+      if name.has_suffix(" pass") && cell is T("with a pass") {
+        passes += 1
+      }
+    }
+    boats_text(rows, passes, held)
+  })
+  (all, asks)
 }
 
 ///|
@@ -402,7 +512,10 @@ fn boats_every_way(
     rules.length(),
     (a, b) => rules[a].place is Some(p) && rules[b].place is Some(q) && p < q,
     line => {
-      boats_by_hand(line.map(i => rules[i]), boats, held).unwrap_or("refused")
+      match boats_after(line.map(i => rules[i]), boats, held) {
+        Some((rows, passes)) => boats_text(rows, passes, held)
+        None => "refused"
+      }
     },
   )
 }
@@ -555,11 +668,14 @@ async test "rules that take a row by its key or make it, at random" {
       (2L, dice.roll(3).to_int64(), st()),
     ]
     let got = tries.on(store => boats_by_engine(store, rules, boats, held))
+    let (together, asks) = boats_together(rules, boats, held)
     ignore(
       tries.compare(
         got,
         boats_every_way(rules, boats, held),
         said=said == 0,
+        together~,
+        asks~,
         "\{seed} [\{rules.map(r => r.t()).join("; ")}] boats \{@debug.to_string(boats)} \{if held { "while held" } else { "always" }}",
       ),
     )

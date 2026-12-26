@@ -1,4 +1,6 @@
-// Random rules about numbers that desks come to have and give up: a key that changes hands.
+// Random rules about numbers that desks come to have and give up: a key that changes hands. A desk gives up
+// its number by getting another, by being done with where only those in use have one, by being removed, and
+// by going along with the office it stands in.
 
 ///|
 #derive(Eq)
@@ -13,8 +15,12 @@ priv enum Deals {
   Renumber(Int32, Int64, Int64) // which desk, its new number, and only while n is less
   Done(Int32)
   Gone(Int32)
+  /// The other office is closed, and all that stands in it goes along.
+  Closes
   Find(Int64, Deed)
   OneWith(Int64, Deed)
+  /// Something is done to the one that is found; where there is none, one is made with this n.
+  FindOrNew(Int64, Deed, Int64)
   New(Int64)
 }
 
@@ -37,7 +43,9 @@ fn OnDesks::t(self : OnDesks) -> String {
     Renumber(i, k, x) => "desk \{i}: k:=\{k} while n<\{x}"
     Done(i) => "desk \{i}: done"
     Gone(i) => "desk \{i}: gone"
+    Closes => "the other office is closed"
     Find(k, d) => "at k=\{k}: \{what(d)}"
+    FindOrNew(k, d, n) => "at k=\{k}: \{what(d)}, or new with n=\{n}"
     OneWith(k, d) => "make k=\{k}: \{what(d)}"
     New(k) => "new k=\{k}"
   }) +
@@ -55,10 +63,42 @@ let office : @m.Entity[Office] = @m.entity(@m.name("Office"), c => {
 })
 
 ///|
+struct Placed {
+  office : @m.Field[Placed, @m.Id[Office]?, @m.Link]
+  k : @m.Field[Placed, Int64, @m.Mutable]
+  n : @m.Field[Placed, Int64, @m.Mutable]
+  st : @m.Field[Placed, St, @m.Staged]
+}
+
+///|
+/// A desk, in an office or in none. `held`: no other has its number while it is free or held; otherwise, none ever.
+fn placed_with(held : Bool) -> @m.Entity[Placed] {
+  @m.entity(
+    @m.name("Desk"),
+    c => {
+      office: c.refers_opt("office_id", office.name, on_remove=@m.RemoveToo),
+      k: c.mutable("k", @m.int),
+      n: c.mutable("n", @m.int),
+      st: c.state("st", all=all_st, born=[P]),
+    },
+    keys=c => {
+      [
+        if held {
+          @m.key([c.k.col()], while_=c.st.in_([P, H]), or_refuse=no)
+        } else {
+          @m.key([c.k.col()], or_refuse=no)
+        },
+      ]
+    },
+  )
+}
+
+///|
 struct Request {
   office : @m.Field[Request, @m.Id[Office], @m.Told]
-  a : @m.Field[Request, @m.Id[Desk], @m.Told]
-  b : @m.Field[Request, @m.Id[Desk], @m.Told]
+  other : @m.Field[Request, @m.Id[Office], @m.Told]
+  a : @m.Field[Request, @m.Id[Placed], @m.Found]
+  b : @m.Field[Request, @m.Id[Placed], @m.Found]
 }
 
 ///|
@@ -67,16 +107,20 @@ let request : @m.Interaction[Request, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => {
-    office: i.arg_id("office_id", office.name, @m.anyones()),
-    a: i.arg_id("a_id", @m.name("Desk"), @m.anyones()),
-    b: i.arg_id("b_id", @m.name("Desk"), @m.anyones()),
+    let why = "for this example"
+    {
+      office: i.arg_id("office_id", office.name, @m.anyones()),
+      other: i.arg_id("other_id", office.name, @m.anyones()),
+      a: i.arg_row("a_id", @m.name("Desk"), missing=no, on_its_own=why),
+      b: i.arg_row("b_id", @m.name("Desk"), missing=no, on_its_own=why),
+    }
   },
 )
 
 ///|
 fn OnDesks::step(
   self : OnDesks,
-  d : @m.Entity[Desk],
+  d : @m.Entity[Placed],
   i : Request,
   held : Bool,
 ) -> @m.Step[Request] {
@@ -84,13 +128,13 @@ fn OnDesks::step(
   let of = (n : Int32) => if n == 0 { i.a } else { i.b }
   let by_id = (
     n : Int32,
-    go : (@m.Host[Desk, Request]) -> @m.Cases[Desk, Request],
+    go : (@m.Host[Placed, Request]) -> @m.Cases[Placed, Request],
   ) => {
     @m.at(d, e => @m.by_id(e[of(n)], missing=@m.skip(why="gone")), (x, _) => {
       go(x)
     })
   }
-  let does = (x : @m.Host[Desk, Request], what : Deed) => {
+  let does = (x : @m.Host[Placed, Request], what : Deed) => {
     match what {
       OneMore => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
       Becomes(v) => @m.always(@m.apply(x.set(f.n, @m.lit(v))))
@@ -116,18 +160,38 @@ fn OnDesks::step(
         ).otherwise(@m.skip(why="done"))
       })
     Gone(n) => by_id(n, h => @m.always(@m.apply(h.remove())))
-    Find(k, what) =>
+    Closes =>
+      @m.at(
+        office,
+        e => @m.by_id(e[i.other], missing=@m.skip(why="it is closed")),
+        (x, _) => @m.always(@m.apply(x.remove())),
+      )
+    Find(k, what) | FindOrNew(k, what, _) =>
       @m.at(
         d,
-        _ => {
+        e => {
+          let missing = if self.deals is FindOrNew(_, _, n) {
+            @m.apply(
+              @m.born(d, _ => {
+                [
+                  f.office.from(@m.none()),
+                  f.k.from(@m.lit(k)),
+                  f.n.from(@m.lit(n)),
+                  f.st.born(P),
+                ]
+              }),
+            )
+          } else {
+            @m.skip(why="none")
+          }
           if held {
             @m.by_key_while(
               [f.k.matches(@m.lit(k))],
               f.st.in_([P, H]),
-              missing=@m.skip(why="none"),
+              missing~,
             )
           } else {
-            @m.by_key([f.k.matches(@m.lit(k))], missing=@m.skip(why="none"))
+            @m.by_key([f.k.matches(@m.lit(k))], missing~)
           }
         },
         (x, _) => does(x, what),
@@ -135,8 +199,9 @@ fn OnDesks::step(
     OneWith(k, what) =>
       @m.at(
         d,
-        _ => {
+        e => {
           @m.or_born([f.k.matches(@m.lit(k))], [
+            f.office.from(@m.none()),
             f.n.from(@m.lit(0L)),
             f.st.born(P),
           ])
@@ -144,11 +209,16 @@ fn OnDesks::step(
         (x, _) => does(x, what),
       )
     New(k) =>
-      @m.at(office, e => @m.by_id(e[i.office]), (_, _) => {
+      @m.at(office, e => @m.by_id(e[i.office]), (x, _) => {
         @m.always(
           @m.apply(
             @m.born(d, _ => {
-              [f.k.from(@m.lit(k)), f.n.from(@m.lit(9L)), f.st.born(P)]
+              [
+                f.office.from(@m.some(x.id())),
+                f.k.from(@m.lit(k)),
+                f.n.from(@m.lit(9L)),
+                f.st.born(P),
+              ]
             }),
           ),
         )
@@ -160,22 +230,27 @@ fn OnDesks::step(
 ///|
 priv struct DeskNow {
   of : Int32
+  /// It stands in the other office.
+  there : Bool
   mut k : Int64
   mut n : Int64
+  born : Int64
   mut st : String
 }
 
 ///|
 /// By hand: the rules one after the other. `None`: refused.
-fn desks_by_hand(
+fn desks_after(
   rules : Array[OnDesks],
-  desks : Array[(Int64, Int64, String)],
+  desks : Array[(Int64, Int64, String, Bool)],
   held : Bool,
-) -> String? {
+) -> Array[DeskNow]? {
   let mut rows = desks.mapi((i, s) => DeskNow::{
     of: i,
+    there: s.3,
     k: s.0,
     n: s.1,
+    born: s.1,
     st: s.2,
   })
   let has = (r : DeskNow) => !held || r.st != "d"
@@ -186,7 +261,7 @@ fn desks_by_hand(
       Hold => if r.st == "p" { r.st = "h" }
     }
   }
-  for one in rules {
+  for nth, one in rules {
     match one.deals {
       Renumber(i, k, x) =>
         for r in rows {
@@ -201,43 +276,155 @@ fn desks_by_hand(
           }
         }
       Gone(i) => rows = rows.filter(r => r.of != i)
-      Find(k, what) | OneWith(k, what) => {
+      Closes => rows = rows.filter(r => !r.there)
+      Find(k, what) | OneWith(k, what) | FindOrNew(k, what, _) => {
         let all = rows.filter(r => r.k == k && has(r))
         // Two that have the number at that moment: the key speaks.
         guard all.length() < 2 else { return None }
         if all is [r] {
           does(r, what)
         } else if one.deals is OneWith(_, _) {
-          let r : DeskNow = { of: 9, k, n: 0L, st: "p", }
+          let r : DeskNow = {
+            of: 100 + k.to_int(),
+            there: false,
+            k,
+            n: 0L,
+            born: 0L,
+            st: "p",
+          }
           rows.push(r)
           does(r, what)
+        } else if one.deals is FindOrNew(_, _, n) {
+          rows.push({
+            of: 100 + k.to_int(),
+            there: false,
+            k,
+            n,
+            born: n,
+            st: "p",
+          })
         }
       }
-      New(k) => rows.push({ of: 9, k, n: 9L, st: "p", })
+      New(k) =>
+        rows.push({ of: nth + 2, there: false, k, n: 9L, born: 9L, st: "p", })
     }
   }
-  let keys = rows.filter(has).map(r => r.k)
+  Some(rows)
+}
+
+///|
+/// What is left behind when all is done, or that a number is another's.
+fn desks_text(rows : Array[DeskNow], held : Bool) -> String {
+  let keys = rows.filter(r => !held || r.st != "d").map(r => r.k)
   for i, k in keys {
     if keys[i + 1:].contains(k) {
-      return None
+      return "refused"
     }
   }
   let out = rows.map(r => "\{r.k} \{r.n} \{r.st}")
   out.sort()
-  Some(out.join(", "))
+  out.join(", ")
+}
+
+///|
+/// The rows as cells. One that a rule makes for itself is called by that rule, and one that others would
+/// make as well by its number.
+fn desk_cells(rows : Array[DeskNow], line : Array[Int32], held : Bool) -> Rows_ {
+  let cells : Map[String, Cell_] = Map([])
+  let born : Map[String, Cell_] = Map([])
+  let keys : Map[String, String] = Map([])
+  for r in rows {
+    let name = if r.of < 2 {
+      "\{r.of}"
+    } else if r.of >= 100 {
+      "with \{r.of}"
+    } else {
+      "new by \{line[r.of - 2]}"
+    }
+    cells["\{name} k"] = N(r.k)
+    cells["\{name} n"] = N(r.n)
+    cells["\{name} st"] = T(r.st)
+    if r.of >= 2 {
+      born["\{name} n"] = N(r.born)
+    }
+    if !held || r.st != "d" {
+      keys["\{r.k}"] = name
+    }
+  }
+  { cells, born, keys, totals: Map([]), }
+}
+
+///|
+/// What comes of it where nobody sees what the others do of whom nothing is said, empty where that is not
+/// told; and why an order has to be asked for.
+fn desks_together(
+  rules : Array[OnDesks],
+  desks : Array[(Int64, Int64, String, Bool)],
+  held : Bool,
+) -> (Array[String], Array[String]) {
+  let before = (a, b) => {
+    rules[a].place is Some(p) && rules[b].place is Some(q) && p < q
+  }
+  let after = (line : Array[Int32]) => {
+    desks_after(line.map(i => rules[i]), desks, held).map(rows => {
+      desk_cells(rows, line, held)
+    })
+  }
+  let takes = (i : Int32) => {
+    match rules[i].deals {
+      OneWith(k, _) => Some(("\{k}", true))
+      FindOrNew(k, _, _) => Some(("\{k}", false))
+      _ => None
+    }
+  }
+  let asks = has_to_ask(
+    rules.length(),
+    before,
+    (i, _) => { rule: i, alike: false, set: None, takes: takes(i), reads: [], },
+    after,
+  )
+  // Who comes second to the row that both make goes on with it as with one it has found, if it is a row
+  // that is made where none is found. That is no longer what each does by itself.
+  let found : Map[String, Bool] = Map([])
+  for i in 0..<rules.length() {
+    if takes(i) is Some((k, goes_on)) {
+      let goes_on = goes_on && found.get(k).unwrap_or(true)
+      guard goes_on || !found.contains(k) else { return ([], asks) }
+      found[k] = goes_on
+    }
+  }
+  guard put_together(rules.length(), before, after) is Some(all) else {
+    return (["refused"], asks)
+  }
+  let all = all.map(cells => {
+    let rows = []
+    for name, cell in cells {
+      if name.strip_suffix(" k") is Some(row) &&
+        cell is N(k) &&
+        cells.get("\{row} n") is Some(N(n)) &&
+        cells.get("\{row} st") is Some(T(st)) {
+        rows.push(DeskNow::{ of: 0, there: false, k, n, born: n, st, })
+      }
+    }
+    desks_text(rows, held)
+  })
+  (all, asks)
 }
 
 ///|
 fn desks_every_way(
   rules : Array[OnDesks],
-  desks : Array[(Int64, Int64, String)],
+  desks : Array[(Int64, Int64, String, Bool)],
   held : Bool,
 ) -> Array[String] {
   every_order(
     rules.length(),
     (a, b) => rules[a].place is Some(p) && rules[b].place is Some(q) && p < q,
     line => {
-      desks_by_hand(line.map(i => rules[i]), desks, held).unwrap_or("refused")
+      match desks_after(line.map(i => rules[i]), desks, held) {
+        Some(rows) => desks_text(rows, held)
+        None => "refused"
+      }
     },
   )
 }
@@ -246,19 +433,21 @@ fn desks_every_way(
 async fn desks_by_engine(
   store : @app.Store,
   rules : Array[OnDesks],
-  desks : Array[(Int64, Int64, String)],
+  desks : Array[(Int64, Int64, String, Bool)],
   held : Bool,
 ) -> (String, Bool) {
-  let d = desks_with(held)
+  let d = placed_with(held)
   let m = @m.module_("rekeyed", [d.part(), office.part(), request.part()], wires=w => {
     w.when_asked(request, (i, _) => rules.map(r => r.step(d, i, held)))
   })
   let trial = @trial.Trial::open([m], store~, starts_at=start)
   let office_id = trial.seed(office, [@trial.holds(office.f.x, 0L)])
+  let other = trial.seed(office, [@trial.holds(office.f.x, 1L)])
   let ids = []
   for s in desks {
     ids.push(
       trial.seed(d, [
+        @trial.holds(d.f.office, Some(if s.3 { other } else { office_id })),
         @trial.holds(d.f.k, s.0),
         @trial.holds(d.f.n, s.1),
         @trial.holds(d.f.st, St::of(s.2)),
@@ -272,6 +461,7 @@ async fn desks_by_engine(
         .app()
         .dispatch(request, by=trial.door().system("c"), [
           request.f.office.to(office_id),
+          request.f.other.to(other),
           request.f.a.to(ids[0]),
           request.f.b.to(ids[1]),
         ]),
@@ -311,7 +501,7 @@ async test "rules about keys that change hands, at random" {
       }
     }
     let rules : Array[OnDesks] = Array::makei(2 + dice.roll(2), i => {
-      let rule = match dice.roll(8) {
+      let rule = match dice.roll(11) {
         0 | 1 =>
           Renumber(
             dice.roll(2),
@@ -326,6 +516,8 @@ async test "rules about keys that change hands, at random" {
         3 => Gone(dice.roll(2))
         4 => New(k())
         5 => if held { Find(k(), what()) } else { OneWith(k(), what()) }
+        6 => Closes
+        7 | 8 => FindOrNew(k(), what(), 5L + dice.roll(2).to_int64())
         _ => Find(k(), what())
       }
       {
@@ -344,22 +536,18 @@ async test "rules about keys that change hands, at random" {
     }
     let st = () => ["p", "p", "h"][dice.roll(3)]
     let desks = [
-      (1L, dice.roll(3).to_int64(), st()),
-      (2L, dice.roll(3).to_int64(), st()),
+      (1L, dice.roll(3).to_int64(), st(), dice.roll(2) == 0),
+      (2L, dice.roll(3).to_int64(), st(), dice.roll(2) == 0),
     ]
     let got = tries.on(store => desks_by_engine(store, rules, desks, held))
-    ignore(
-      tries.compare(
-        got,
-        desks_every_way(rules, desks, held),
-        said=said == 0,
-        "\{seed} [\{rules.map(r => r.t()).join("; ")}] desks \{@debug.to_string(desks)} \{if held { "while held" } else { "always" }}",
-      ),
-    )
+    let show = "\{seed} [\{rules.map(r => r.t()).join("; ")}] desks \{@debug.to_string(desks)} \{if held { "while held" } else { "always" }}"
+    let hand = desks_every_way(rules, desks, held)
+    let (together, asks) = desks_together(rules, desks, held)
+    ignore(tries.compare(got, hand, said=said == 0, together~, asks~, show))
   }
   tries.ends([
     "all said: done", "all said: refused", "free: done", "free: refused", "free: needs an order",
-    "old read: done",
+    "old read: done", "old read, and compared", "has to ask: one takes or makes the row whose key another gives or takes away",
   ])
 }
 
@@ -377,7 +565,7 @@ async test "one that comes after another is found with what that other has done"
     if turned {
       rules.rev_in_place()
     }
-    let desks = [(1L, 0L, "p"), (2L, 0L, "p")]
+    let desks = [(1L, 0L, "p", false), (2L, 0L, "p", false)]
     on_both(
       "made sure of twice, once after a third\{if turned { ", listed the other way" } else { "" }}",
       "1 0 d, 2 0 p, 3 2 p",
