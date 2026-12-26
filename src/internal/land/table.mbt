@@ -103,10 +103,7 @@ fn Column::has_mark(self : Column) -> Bool {
 ///|
 /// The tables of the entities, in the order they are declared.
 fn tables_of(program : @plan.Program) -> Array[Table] {
-  let taken_out = taken_out(program)
-  let hidden = (entity : String, c : @plan.ColumnPlan) => {
-    is_hidden(c.ty) || taken_out.contains((entity, c.name))
-  }
+  let hidden = program.hidden()
   program.entities.map(e => {
     name: e.name,
     columns: e.columns
@@ -121,7 +118,7 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
         c.ty.points_to()
       },
       computed: c.how is Derived,
-      hidden: hidden(e.name, c),
+      hidden: hidden.column(e.name, c),
     }),
     keys: match program.limits_of(e.name) {
       Some(l) => l.keys
@@ -134,7 +131,9 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
     born: keys_plan_of(program, e.name).iter().any(k => k.replays),
     born_as: if keys_plan_of(program, e.name).iter().any(k => k.replays) {
       e.columns
-      .filter(c => c.how is (Mutable | Kept(_) | State(_)) && !hidden(e.name, c))
+      .filter(c => {
+        c.how is (Mutable | Kept(_) | State(_)) && !hidden.column(e.name, c)
+      })
       .map(c => c.name)
     } else {
       []

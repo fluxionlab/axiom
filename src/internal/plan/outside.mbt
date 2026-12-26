@@ -5,8 +5,8 @@ pub(all) struct SentPlan {
   name : String
   ty : TypePlan
   value : Ast
-  /// Read again at every attempt instead of kept with the request, and why. Personal data and
-  /// secrets are always read again: a request has no place for them.
+  /// Read again at every attempt instead of kept with the request, and why. Personal data,
+  /// what was taken out of it, and secrets are always read again: a request has no place for them.
   anew : String?
 }
 

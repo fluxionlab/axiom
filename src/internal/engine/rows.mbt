@@ -503,13 +503,15 @@ async fn Work::write(
 }
 
 ///|
-/// Who has made this column something else; or, without one, put the row there or taken it away.
+/// Who has made this column something else; or, without one, put the row there or taken it away. Nobody is
+/// told where the rules of a layer are put together: there it is known what each has done by itself.
 fn Work::say_who(
   self : Work,
   key : @plan.RowKey,
   column : String?,
   by : Array[@land.Origin],
 ) -> Unit {
+  guard by is [_, ..] else { return }
   let all = self.origins.get_or_init(key, () => { row: [], cells: Map([]), })
   let origins = match column {
     Some(column) => all.cells.get_or_init(column, () => [])

@@ -16,8 +16,9 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
 }
 
 ///|
-/// All that is declared, as it stands: the checks go by it too, so nothing is taken for granted here.
-fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
+/// All that is declared, as it stands: the checks and the listing go by it too, so nothing is taken for
+/// granted here.
+pub fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let entities = []
   let limits = []
   let asks = []

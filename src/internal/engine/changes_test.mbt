@@ -38,6 +38,8 @@ let crates : @plan.Program = {
     ..step,
     line: Some({ place, by: [], }),
   }
+  // Two that turn it the same way, of which only one is done, and another that goes by what they have done:
+  // the one that is done has its turn among those in line.
   let turns = (name : String) => {
     let to = (n : Int64, from : String, to : String) => @plan.ArmPlan::{
       if_: when("turn", n),
@@ -50,14 +52,14 @@ let crates : @plan.Program = {
         ),
       ]),
     }
-    {
+    in_line(4, {
       ..step(name, "Crate", its("Stir"), []),
       arms: [
         to(1L, "Open", "Shut"),
         to(2L, "Shut", "Open"),
         { if_: Otherwise, then: Skip(Some("not told to")), },
       ],
-    }
+    })
   }
   let parts = (where_ : @plan.Ast) => {
     @plan.HostPlan::Each({
@@ -129,6 +131,7 @@ let crates : @plan.Program = {
             owners=of_the_owner("Crate", []),
           ),
           column("pin", Opt(hidden_pin), Kept(Ok(Null))),
+          column("was_shut", Bool, Kept(Ok(Bool(false)))),
           column("count", Int, Derived),
           column("sum", Int, Derived),
           column("last", Opt(Int), Derived),
@@ -234,6 +237,21 @@ let crates : @plan.Program = {
           ),
           turns("turns"),
           turns("turns too"),
+          in_line(5, {
+            ..step("sees", "Crate", its("Stir"), []),
+            arms: [
+              {
+                if_: When(
+                  same(
+                    cell(Host, "Crate", "state", OneOf(["Open", "Shut"])),
+                    Lit(Choice("Shut")),
+                  ),
+                ),
+                then: Apply([Set(put("was_shut", yes))]),
+              },
+              { if_: Otherwise, then: Skip(Some("it is open")), },
+            ],
+          }),
           does("cells", "Crate", its("Stir"), when("cells", 1L), [
             Set(put("label", said("label", Opt(words)))),
             Set(put("flag", said("flag", Bool))),
@@ -255,6 +273,14 @@ let crates : @plan.Program = {
             when("all", 2L),
             [Remove],
           ),
+          // Some it takes away with the other, and some alone.
+          does(
+            "culls",
+            "Part",
+            parts(Apply(Less, [number(1L), of_line])),
+            when("all", 2L),
+            [Remove],
+          ),
           in_line(
             3,
             does("later", "Crate", its("Stir"), when("later", 1L), [
@@ -265,6 +291,7 @@ let crates : @plan.Program = {
       ),
       ask("Clear", [item("crate", Id("Crate"))], [
         step("clears", "Crate", its("Clear"), [Remove]),
+        step("clears too", "Crate", its("Clear"), [Remove]),
       ]),
       ask("Leave", [], [
         step(
@@ -522,11 +549,22 @@ fn done_by(
   let entity = parts[0]
   let column = parts.get(2).unwrap_or("")
   let row : @plan.RowKey = { entity, id: parts[1], }
+  let removed_by = (n : @plan.Value) => {
+    let n = if n is Int(n) { n } else { 0L }
+    let out = []
+    if n < told("n") {
+      out.push("sheds")
+    }
+    if n > 1L {
+      out.push("culls")
+    }
+    out
+  }
   let out = match (name, entity, column) {
     // Two do the very same, and only one of them is done.
     ("Stir", "User", "shut") | ("Stir", "Crate", "state") =>
       ["turns", "turns too"]
-    ("Clear", _, _) => ["clears"]
+    ("Clear", _, _) => ["clears", "clears too"]
     ("Leave", "User", "standing") => ["leaves"]
     // What was his went because he did.
     ("Leave", _, _) => return None
@@ -569,7 +607,7 @@ fn done_by(
           cells["crate"] == Text(row.id) &&
           !after.contains(key) &&
           counts(cells["n"]) {
-          out.push("sheds")
+          out.append(removed_by(cells["n"]))
         }
       }
       out
@@ -577,10 +615,11 @@ fn done_by(
     // Whichever of them put the last one there or took it away.
     (_, "Crate", "last" | "said") => return None
     (_, "Crate", "echo") => ["echoes"]
+    (_, "Crate", "was_shut") => ["sees"]
     (_, "Crate", _) => ["cells"]
-    (_, _, "") => if before.contains(row) { ["sheds"] } else { ["puts"] }
+    (_, _, "") if !before.contains(row) => ["puts"]
     (_, _, "n") if after.contains(row) => ["grows"]
-    _ => ["sheds"]
+    _ => removed_by(before[row]["n"])
   }
   let once : Array[String] = []
   for rule in out {
@@ -729,7 +768,7 @@ async test "after any dispatch, what is on record is what lies between the rows 
           "born", "removed", "note true 1", "note true 2", "up true 2", "sum true 2",
           "last true 1", "word true 1", "pin true 1", "data true 1", "price true 1",
           "flag true 1", "label true 1", "name true 1", "standing true 1", "state true 2",
-          "shut true 1", "shut true 2",
+          " true 1", " true 2", "was_shut true 1", "shut true 2",
         ] {
         assert_true(
           seen.contains(what),
@@ -983,6 +1022,186 @@ async test "told again, it is held against what it was born with, record or none
         [],
       )
       assert_eq(on_record.is_empty(), quiet)
+    })
+  }
+}
+
+///|
+/// The same rules, listed the other way round.
+fn turned_round(program : @plan.Program) -> @plan.Program {
+  let round = (steps : Array[@plan.StepPlan]) => {
+    let out = steps.copy()
+    out.rev_in_place()
+    out
+  }
+  whole({
+    ..program,
+    asks: program.asks.map(a => { ..a, steps: round(a.steps), }),
+    wires: program.wires.map(w => { ..w, steps: round(w.steps), }),
+  })
+}
+
+///|
+/// What is on record of a dispatch, a line for each thing. The id of a row that was there before is told.
+async fn lines_of(
+  bench : @trial.Bench,
+  cause : @run.Cause,
+  there : Array[String],
+) -> Array[String] {
+  let (what, rules) = on_record(
+    record_of(bench.engine, @engine.dispatch(bench.engine, cause)),
+  )
+  let out = []
+  for at, what in what {
+    let parts = at.split(" ").map(p => p.to_owned()).to_array()
+    if !there.contains(parts[1]) {
+      parts[1] = "new"
+    }
+    out.push("\{parts.join(" ")}: \{what} by \{rules[at].join(", ")}")
+  }
+  out.sort()
+  out
+}
+
+///|
+async test "whichever of the rules is listed first, the record says the same" {
+  let said : Array[Array[String]] = []
+  for program in [crates, turned_round(crates)] {
+    @trial.on_both("record_order", program, Map([]), async fn(bench) {
+      plainly(async fn() {
+        bench.seed([in_the_attic[0], in_the_attic[1]])
+        let out = []
+        let mut seed = 11L
+        let any = (n : Int32) => {
+          seed = (seed * 1103515245L + 12345L) & 0x7fffffffL
+          ((seed >> 8) % n.to_int64()).to_int()
+        }
+        for i in 0..<40 {
+          let crate = "c\{i}"
+          let shut = any(2) == 0
+          bench.seed([
+            (
+              "Crate",
+              crate,
+              Map([
+                ("owner", Text("bob")),
+                ("note", Int(0L)),
+                ("state", Text(if shut { "Shut" } else { "Open" })),
+              ]),
+            ),
+          ])
+          let there = [crate, "ann", "bob"]
+          for j in 0..<any(6) {
+            there.push("p\{i}-\{j}")
+            bench.seed([
+              (
+                "Part",
+                "p\{i}-\{j}",
+                Map([
+                  ("crate", Text(crate)),
+                  ("n", Int(any(4).to_int64())),
+                  ("at", Int(j.to_int64())),
+                  ("says", Text("Quixotic")),
+                ]),
+              ),
+            ])
+          }
+          let (_, stir) = stirring("bob", crate, shut, any, 9L)
+          out.append(lines_of(bench, stir, there))
+          out.append(
+            lines_of(
+              bench,
+              asks_for("Clear", who="bob", [("crate", Text(crate))]),
+              there,
+            ),
+          )
+        }
+        said.push(out)
+      })
+    })
+  }
+  for i in 2..<said.length() {
+    assert_eq(said[i], said[i - 2])
+  }
+  assert_true(said[0].iter().any(l => l.has_suffix("by culls, sheds")))
+}
+
+///|
+async test "what no rule has changed alone is by all that have changed it together" {
+  // Each takes one of the last two away, and both say 7: with either alone the last still says so.
+  let takes = (name : String, at : Int64) => {
+    step(
+      name,
+      "Part",
+      Each({
+        within: "crate",
+        anchor: "Crate",
+        of: cell(Event, "Clear", "crate", Id("Crate")),
+        missing: Some(refusal("not_found", status=404)),
+        if_none: None,
+        where_: same(cell(Line, "Part", "at", Int), number(at)),
+        order: Unsaid,
+        take: None,
+        with_new: None,
+        shut: Unsaid,
+      }),
+      [Remove],
+    )
+  }
+  let program = {
+    ..crates,
+    asks: crates.asks.map(a => {
+      if a.name == "Clear" {
+        { ..a, steps: [takes("third", 3L), takes("second", 2L)], }
+      } else {
+        a
+      }
+    }),
+    fingerprint: "takes two",
+  }
+  for program in [whole(program), turned_round(program)] {
+    @trial.on_both("record_together", program, Map([]), async fn(bench) {
+      plainly(async fn() {
+        bench.seed([
+          in_the_attic[1],
+          (
+            "Crate",
+            "c",
+            Map([
+              ("owner", Text("bob")),
+              ("note", Int(0L)),
+              ("state", Text("Open")),
+            ]),
+          ),
+        ])
+        for one in [(1L, 5L), (2L, 7L), (3L, 7L)] {
+          bench.seed([
+            (
+              "Part",
+              "p\{one.0}",
+              Map([
+                ("crate", Text("c")),
+                ("n", Int(one.1)),
+                ("at", Int(one.0)),
+                ("says", Text("Quixotic")),
+              ]),
+            ),
+          ])
+        }
+        let lines = lines_of(
+          bench,
+          asks_for("Clear", who="bob", [("crate", Text("c"))]),
+          ["c", "p1", "p2", "p3"],
+        )
+        assert_eq(
+          lines.filter(l => l.has_prefix("Crate c ") || l.contains(" n:")),
+          [
+            "Part p3 n: Int(7) -> Null by third", "Part p2 n: Int(7) -> Null by second",
+            "Crate c last: Int(7) -> Int(5) by third, second", "Crate c sum: Int(19) -> Int(5) by third, second",
+            "Crate c count: Int(3) -> Int(1) by third, second",
+          ],
+        )
+      })
     })
   }
 }

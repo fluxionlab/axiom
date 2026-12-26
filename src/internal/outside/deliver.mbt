@@ -206,7 +206,16 @@ async fn Desk::next(
     let filled = if otherwise {
       Unsaid(ContentOtherwise)
     } else {
-      self.filled(tx, process, host, self.tables.request_content(content))
+      self.filled(
+        tx,
+        process,
+        host,
+        self.tables.request_content(content),
+        match row.get_at(2) {
+          Some(Int(first)) => Some(first)
+          _ => None
+        },
+      )
     }
     let content = match filled {
       All(content) => content
