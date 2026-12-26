@@ -56,7 +56,7 @@ let who_has_it : @plan.PolicyPlan = {
 ///|
 /// `Keep` puts a safe there with all kinds of secrets in what it is given, `Take` makes a copy that
 /// is sent away and falls due, `Try` asks whether a secret is the one of the safe, `Hush` empties what
-/// was said of it. A record is kept of every dispatch, with all it was told.
+/// was said of it.
 let safes : @plan.Program = {
   let safe : @plan.EntityPlan = {
     name: "Safe",
@@ -91,10 +91,6 @@ let safes : @plan.Program = {
       ]),
     ],
   }
-  let log : @plan.EntityPlan = {
-    name: "Log",
-    columns: [column("text", words, Fixed)],
-  }
   let ask = (name, items, steps) => @plan.AskPlan::{
     ..pay_out,
     name,
@@ -115,7 +111,7 @@ let safes : @plan.Program = {
   }
   whole({
     ..@plan.Program::empty(),
-    entities: [left_behind, safe, copy, log],
+    entities: [left_behind, safe, copy],
     limits: [
       limits("User"),
       limits("Safe", keys=[
@@ -130,7 +126,6 @@ let safes : @plan.Program = {
         },
       ]),
       limits("Copy"),
-      limits("Log"),
     ],
     asks: [
       {
@@ -217,6 +212,9 @@ let safes : @plan.Program = {
         step("hushes", "Safe", its_safe("Hush"), [
           Set(put("said", Lit(NoValue))),
         ]),
+      ]),
+      ask("Clear", [a_safe], [
+        step("clears", "Safe", its_safe("Clear"), [Remove]),
       ]),
     ],
     wires: [
@@ -306,7 +304,6 @@ let safes : @plan.Program = {
     ],
     policies: [who_has_it],
     digest_keys: ["mine"],
-    audits: ["Log"],
     fingerprint: "safes",
   })
 }
@@ -315,8 +312,8 @@ let safes : @plan.Program = {
 /// What the application was handed on every way.
 priv struct Heard {
   decided : Array[@plan.Cells]
-  recorded : Array[@code.Told]
-  after : Array[@code.Told]
+  /// After the commit: by what, by whom, and what the record has of it.
+  after : Array[(String, String, Array[@code.ToldChange])]
 }
 
 ///|
@@ -341,13 +338,6 @@ fn safes_codes(heard : Heard) -> @code.Codes {
             ]),
           ),
         ]
-      }),
-    ),
-    (
-      Audit("Log"),
-      Audit(told => {
-        heard.recorded.push(told)
-        [Map([("text", Text(@debug.to_string(told)))])]
       }),
     ),
   ])
@@ -385,17 +375,21 @@ async fn on_safes(
   name : String,
   f : async (@trial.Bench, @engine.Engine, Heard) -> Unit,
 ) -> Unit {
-  let heard = { decided: [], recorded: [], after: [], }
+  let heard = { decided: [], after: [], }
   let codes = safes_codes(heard)
   let bare = { ..safes, digest_keys: [], }
   @trial.on_both("told_\{name}", bare, codes, async fn(bench) {
     plainly(async fn() {
       bench.seed([in_the_attic[0], in_the_attic[1]])
       let engine = opened_anew(bench, safes, codes, post_commit=[
-        ("hears", async fn(told) { heard.after.push(told) }),
+        (
+          "hears",
+          async fn(told) {
+            heard.after.push((told.what, told.who, (told.changes)()))
+          },
+        ),
       ])
       heard.decided.clear()
-      heard.recorded.clear()
       heard.after.clear()
       f(bench, engine, heard)
     })
@@ -505,20 +499,34 @@ async test "a secret is in its column and nowhere else, however deep in the payl
     }
     let kept = within(engine, "Safe")
     assert_true(kept.contains("kiwi-9") && kept.contains("mango-7"))
-    assert_eq((heard.recorded.length(), heard.after.length()), (1, 1))
+    assert_eq(heard.after.length(), 1)
     says_none(besides(engine, ["Safe"]), all_secrets)
-    says_none(
-      @debug.to_string((heard.recorded, heard.after, done)),
-      all_secrets,
-    )
+    says_none(@debug.to_string((heard.after, done)), all_secrets)
     // What stood beside them is kept.
     let event = payload_of(engine, "Keep")
     for word in ["beside-0", "beside-1", "beside-2", "beside-3", "beside-4"] {
       assert_true(event.contains(word))
     }
-    // The columns of a group are told as what they are.
-    let told = heard.after[0].changes[0].after
-    assert_eq((told.get("pin"), told.get("lock_pin")), (Some(Gone), Some(Gone)))
+    // When the row goes they are told to have gone, and nothing else.
+    let told = record_of(
+      engine,
+      @engine.dispatch(
+        engine,
+        asks_for("Clear", [("safe", Text(the_safe(engine)))]),
+      ),
+    )
+    guard told is [{ what: Removed, cells, .. }] else { fail("one row goes") }
+    for name in ["pin", "lock_pin", "said"] {
+      guard cells.iter().find_first(c => c.column == name)
+        is Some({ hidden: true, was: Null, now: Null, .. }) else {
+        fail(name)
+      }
+    }
+    guard cells.iter().find_first(c => c.column == "word")
+      is Some({ hidden: false, was: Text("beside-0"), now: Null, .. }) else {
+      fail("the word")
+    }
+    says_none(everything(engine), all_secrets)
     ignore(bench)
   })
 }
@@ -553,14 +561,17 @@ async test "a secret that reads like what stands beside it takes nothing of that
       Some(Text("2026")),
       Some(Text(data)),
     ])
-    for told in [heard.recorded[0], heard.after[0]] {
-      let after = told.changes[0].after
-      assert_eq(["word", "pin", "data"].map(c => after.get(c)), [
-        Some(Text("2026")),
-        Some(Gone),
-        Some(Text(data)),
-      ])
-    }
+    let done = @engine.dispatch(
+      engine,
+      asks_for("Clear", [("safe", Text(the_safe(engine)))]),
+    )
+    let gone = record_of(engine, done)[0].cells
+    assert_eq(
+      ["word", "pin", "data"].map(c => {
+        gone.iter().find_first(g => g.column == c).map(g => g.was)
+      }),
+      [Some(Text("2026")), Some(Null), Some(Text(data))],
+    )
     // Once as the word, twice in the data, and not as the secret.
     let payload = payload_of(engine, "Keep")
     assert_eq(payload.split("2026").count(), 4)
@@ -713,8 +724,8 @@ async test "nor is it told by what an answer or a date that has come brings abou
     assert_eq(pin_of(fallen), (Some(Text("Unclear")), Some(Text("kiwi-9"))))
     let none = [..all_secrets, "damson-8", "medlar-2"]
     says_none(besides(engine, ["Safe", "Copy"]), none)
-    assert_eq((heard.recorded.length(), heard.after.length()), (5, 5))
-    says_none(@debug.to_string((heard.recorded, heard.after, sent, due)), none)
+    assert_eq(heard.after.length(), 5)
+    says_none(@debug.to_string((heard.after, sent, due)), none)
     let payload = payload_of(engine, "Send")
     assert_true(payload.contains("beside-5") && payload.contains("beside-6"))
   })
@@ -735,7 +746,7 @@ async test "a secret the key hands back is told to him who may see it, and is wr
     says_none(@debug.to_string(other), all_secrets)
     assert_eq(rows(engine, "Safe").length(), 1)
     says_none(besides(engine, ["Safe"]), all_secrets)
-    says_none(@debug.to_string((heard.recorded, heard.after)), all_secrets)
+    says_none(@debug.to_string(heard.after), all_secrets)
     // With another secret it is not the same, and not told that either.
     let wrong = answer_to(engine, keeping("plum-1", who="bob"))
     assert_true(wrong.contains("taken"))
@@ -764,7 +775,7 @@ async test "a secret is asked for by its digest, and of none there is none" {
     assert_eq(end_of(engine, prints(Text("kiwi-9"))), "done")
     assert_eq(print(), Some(digest))
     says_none(besides(engine, ["Safe"]), ["damson-8", ..all_secrets])
-    says_none(@debug.to_string((heard.recorded, heard.after)), all_secrets)
+    says_none(@debug.to_string(heard.after), all_secrets)
   })
 }
 
@@ -791,11 +802,12 @@ async test "what a rule has emptied of somebody's is not told by the record of i
     assert_eq(end_of(engine, asks_for("Hush", [("safe", Text("s1"))])), "done")
     assert_eq(rows(engine, "Safe")[0].cells.get("said"), Some(Null))
     says_none(everything(engine), ["Vermilion"])
-    guard heard.after is [{ changes: [change], .. }] else { fail("one change") }
+    guard heard.after is [(_, _, [{ cells: [cell], what: Changed, .. }])] else {
+      fail("one cell")
+    }
     assert_eq(
-      (change.before, change.after),
-      (Map([("said", @plan.Value::Gone)]), Map([("said", @plan.Value::Null)])),
+      (cell.column, cell.hidden, cell.was, cell.now),
+      ("said", true, Null, Null),
     )
-    says_none(@debug.to_string(heard.recorded), ["Vermilion"])
   })
 }

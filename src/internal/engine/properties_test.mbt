@@ -310,16 +310,19 @@ async test "a row is the same whoever makes it, and what looks at it sees what t
     assert_eq(one.cells.get("five"), Some(Int(5L)))
     assert_eq(one.cells.get("data"), Some(Null))
     assert_eq(bench.table("Box")[0].cells.get("sum"), Some(Int(10L)))
-    // They are written down with the event, too.
+    // On record is that they were born, and of what they were born with nothing: it stands there.
     guard bench.engine.env.driver.query(
-        "SELECT \"changes\" FROM \{@names.kernel_table(Event)} WHERE \"name\" = 'Go'",
+        "SELECT \"id\" FROM \{@names.kernel_table(Event)} WHERE \"name\" = 'Go'",
         [],
       )
       is [row] &&
-      row.get_at(0) is Some(Text(changes)) else {
+      row.get_at(0) is Some(Text(event)) else {
       fail("there is one event")
     }
-    assert_true(changes.contains("\"five\"") && changes.contains("\"by\""))
+    let all = @land.changes_of(bench.engine.env, bench.engine.tables, event)
+    let born = all.filter(c => c.what is Born)
+    assert_eq(born.map(c => c.row.entity), ["Thing", "Thing"])
+    assert_eq(born.map(c => c.cells.map(c => c.column)), [[], []])
   })
 }
 

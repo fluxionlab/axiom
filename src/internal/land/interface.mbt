@@ -213,11 +213,20 @@ pub(all) struct Origin {
 }
 
 ///|
+/// Who did what to one row: which rules put it there or took it away, and which rules each of its
+/// columns has become something else by, in the order in which they did. Of a new row the columns count
+/// from its birth on.
+pub(all) struct Origins {
+  row : Array[Origin]
+  cells : Map[String, Array[Origin]]
+}
+
+///|
 /// What becomes of one row, everything put together: its own columns, the derived ones, those that
 /// are erased. `was` and `now` are whole rows. A column that is the same in both is not written.
 /// Neither the version nor the event is told: `land` writes both.
 pub(all) enum Write {
-  Born(@plan.RowKey, now~ : @plan.Cells, by~ : Array[Origin])
+  Born(@plan.RowKey, now~ : @plan.Cells, by~ : Origins)
   /// `adds`: of the columns that are counts and sums, by how much; written as `c = c + ?`. `now` has
   /// what they come to.
   Changed(
@@ -225,9 +234,9 @@ pub(all) enum Write {
     was~ : @plan.Cells,
     now~ : @plan.Cells,
     adds~ : @plan.Cells,
-    by~ : Array[Origin],
+    by~ : Origins,
   )
-  Removed(@plan.RowKey, was~ : @plan.Cells, by~ : Array[Origin])
+  Removed(@plan.RowKey, was~ : @plan.Cells, by~ : Origins)
 }
 
 ///|
@@ -325,8 +334,8 @@ pub(all) struct Landing {
   held : @hold.Held
   event : EventRow
   writes : Array[Write]
-  /// What the rows that are born had in the first moment. A rule may have changed them since, and the
-  /// record tells both.
+  /// What the rows that are born had in the first moment. A rule may have changed them since: the
+  /// record tells both, and the same thing told again is held against the first.
   births : Map[@plan.RowKey, @plan.Cells]
   /// Of what was received only the owner is still to be filled in, and what is not here is dropped.
   personal : Array[PersonalItem]
@@ -371,7 +380,8 @@ pub(all) struct Landed {
 /// Each row it has put there it tells to `Held::born`.
 ///
 /// `standing`: the version and the last event of rows that were read under their lock; of the others it
-/// asks. `last`: the transaction commits next, and the commit looks at the references.
+/// asks. Where rows may not overlap, those with the same values are done one after the other; that is held
+/// here if it is not yet. `last`: the transaction commits next, and the commit looks at the references.
 pub async fn land(
   env : @run.Env,
   tables : Tables,
@@ -380,6 +390,10 @@ pub async fn land(
   last~ : Bool = false,
 ) -> Landed raise @run.Stop {
   let held = landing.held
+  let wanted = @hold.Wanted::new()
+  if tables.wants_apart(landing.writes, wanted) {
+    @hold.take(env, held, wanted)
+  }
   let done = tables.land_in(
     held.tx(),
     landing,
@@ -580,6 +594,17 @@ pub async fn born_at(
   row : @plan.RowKey,
 ) -> Int64? raise @run.Stop {
   { tables, tx, }.born_at(row)
+}
+
+///|
+/// What a dispatch has done, read from the record of it: the rows by their entity and id, the cells by
+/// their name. A row of an entity of which no record is kept is not among them.
+pub async fn changes_of(
+  env : @run.Env,
+  tables : Tables,
+  event : String,
+) -> Array[@code.ToldChange] raise @run.Stop {
+  tables.changes_of(env.driver, event)
 }
 
 ///|

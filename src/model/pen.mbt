@@ -34,8 +34,9 @@ pub fn[E] pen(
   keys~ : (E) -> Array[Key[E]] = _ => [],
   gates~ : (E) -> Array[Gate[E]] = _ => [],
   checks~ : (E) -> Array[Check[E]] = _ => [],
+  apart~ : (E) -> Array[Apart[E]] = _ => [],
 ) -> Pen[E] {
-  { entity: entity(name, columns, keys~, gates~, checks~), }
+  { entity: entity(name, columns, keys~, gates~, checks~, apart~), }
 }
 
 ///|
@@ -181,16 +182,14 @@ pub fn[E, S : State, P] Pen::process(
 }
 
 ///|
-/// Rows at the end of every dispatch, see `Wiring::each_dispatch`.
-pub fn[E] Pen::each_dispatch(
-  self : Pen[E],
-  wiring : Wiring,
-  make : (Dispatched) -> Array[Array[Cell[Plain, Plain, E]]],
-) -> Unit {
-  wiring.each_dispatch(self.entity, make)
-  wiring.gathered.signed.push(
-    ("each_dispatch", self.entity.plan.name, self.entity.mark),
-  )
+/// The same entity, of which it is not put on record what becomes of its rows. Without this it is: which
+/// dispatch, which row, which column, what stood there and what does now, and by which rules; of personal
+/// data and of secrets only that they have changed. For rows that change so often that nobody would ever
+/// look, or that tell all of it themselves. The listing names it, and `why`.
+pub fn[E] Pen::unrecorded(self : Pen[E], why? : String) -> Pen[E] {
+  let gathered = self.entity.gathered
+  let unrecorded = [(self.entity.plan.name, why)]
+  { entity: { ..self.entity, gathered: { ..gathered, unrecorded, }, }, }
 }
 
 ///|

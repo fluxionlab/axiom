@@ -75,7 +75,6 @@ test "what is declared and the listing does not tell yet is named there, each by
       #|Slot.taken: how a derived column is computed (compute)
       #|most_games: a setting
       #|orders: rules wired to what happens to a row (on)
-      #|orders: the record of every dispatch (each_dispatch)
       #|orders: where goes what could not be done (unfinished_..)
     ),
   )
@@ -151,9 +150,7 @@ test "every rule has a name of its own, and every function is found by it" {
   for m in all {
     for key, code in m.codes(cap) {
       let fits = match (key, code) {
-        (Decide(_), Decide(_))
-        | (Judge(_, _), Judge(_))
-        | (Audit(_), Audit(_)) => true
+        (Decide(_), Decide(_)) | (Judge(_, _), Judge(_)) => true
         _ => false
       }
       assert_true(fits)
@@ -164,7 +161,6 @@ test "every rule has a name of its own, and every function is found by it" {
   inspect(
     codes.join("\n"),
     content=(
-      #|Audit("Audit")
       #|Decide("Hire")
       #|Decide("Join")
       #|Decide("Pair")

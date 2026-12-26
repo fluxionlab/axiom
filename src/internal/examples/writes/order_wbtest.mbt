@@ -455,36 +455,6 @@ let hire : @m.Interaction[Hire, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-struct Audit {
-  who : @m.Field[Audit, String, @m.Fixed]
-  what : @m.Field[Audit, String, @m.Fixed]
-  before : @m.Field[Audit, String, @m.Fixed]
-  after : @m.Field[Audit, String, @m.Fixed]
-}
-
-///|
-let audit : @m.Entity[Audit] = @m.entity(@m.name("Audit"), c => {
-  who: c.col("who", public_(@m.text(least=1, most=200))),
-  what: c.col("what", public_(@m.text(least=1, most=200))),
-  before: c.col("before", public_(@m.text(least=0, most=20000))),
-  after: c.col("after", public_(@m.text(least=0, most=20000))),
-})
-
-///|
-fn told(
-  changes : Array[@m.Change],
-  side : (@m.Change) -> Map[String, Json],
-) -> String {
-  let out : Array[String] = []
-  for c in changes {
-    for col, v in side(c) {
-      out.push("\{c.entity} \{c.row} \{col}=\{@text.json_text(v)}")
-    }
-  }
-  out.join("\n")
-}
-
-///|
 let orders : @m.Module = @m.module_(
   "orders",
   [
@@ -492,7 +462,6 @@ let orders : @m.Module = @m.module_(
     order.part(),
     receipt.part(),
     refund.part(),
-    audit.part(),
     make_offer.part(),
     edit_offer.part(),
     place_order.part(),
@@ -524,15 +493,5 @@ let orders : @m.Module = @m.module_(
       }),
     )
     w.on(receipt.f.state.enters(Late), [refund_it])
-    w.each_dispatch(audit, d => {
-      [
-        [
-          audit.f.who.to(d.who),
-          audit.f.what.to(d.what),
-          audit.f.before.to(told(d.changes, c => c.before)),
-          audit.f.after.to(told(d.changes, c => c.after)),
-        ],
-      ]
-    })
   },
 )

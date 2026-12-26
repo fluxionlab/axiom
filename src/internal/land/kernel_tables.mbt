@@ -80,7 +80,6 @@ let kernel_plans : Array[KernelPlan] = [
       must("settings", Words),
       must("fingerprint", Words),
       must("born", Words),
-      must("changes", Words),
       may("once_key", Words),
       may("payload_digest", Words),
     ],
@@ -89,6 +88,30 @@ let kernel_plans : Array[KernelPlan] = [
       ("once_key", true, ["once_key"], "\"once_key\" IS NOT NULL"),
       ("received", false, ["received"], "\"received\" IS NOT NULL"),
     ],
+  },
+  {
+    // A line for each row a dispatch has put there, changed or taken away, and for each cell of it that
+    // has become something else. Written by the statement that writes the rows. Only added to.
+    table: Change,
+    columns: [
+      must("event", Words),
+      must("entity", Words),
+      must("id", Words),
+      // Empty in the line about the row itself: that it was born, or that it was removed.
+      must("column", Words),
+      // `born`, `changed` or `removed`. Of a new row there is no line for a cell that is as it was
+      // born; of one that was removed there is one for each.
+      must("what", Words),
+      // As the column has it, written as text: a number with digits after the point without the point.
+      may("was", Words),
+      may("now", Words),
+      // 1 where neither is told, as it is personal data or a secret.
+      must("hidden", Number),
+      // The rules that did it, each with its arm: `[["Book#1",0]]`.
+      must("by", Words),
+    ],
+    primary: ["event", "entity", "id", "column"],
+    indexes: [],
   },
   {
     // What is to be sent, one row at most for a process and a row. `land` adds it; the rest is

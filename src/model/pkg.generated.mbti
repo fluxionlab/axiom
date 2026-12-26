@@ -84,7 +84,7 @@ pub fn[T] edit(Type[T]) -> Type[Edit[T]]
 
 pub fn[H, V, T] empty() -> Expr[H, V, Array[T]]
 
-pub fn[E] entity(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]]) -> Entity[E]
+pub fn[E] entity(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]], apart? : (E) -> Array[Apart[E]]) -> Entity[E]
 
 pub let failure : Failure
 
@@ -146,6 +146,8 @@ pub fn[H, I] need(Entity[H], (Event[H, I]) -> Target[H, I], (Host[H, I], Event[H
 
 pub fn never_look_up(why~ : String) -> LookUp
 
+pub fn[E, A : Bound, B : Bound, K : Stored, L : Stored] no_overlap(Array[Col[E]], from~ : Field[E, A, K], until~ : Field[E, B, L], while_? : InStates[E], or_refuse~ : Refusal) -> Apart[E]
+
 pub fn[H, V, T] none() -> Expr[H, V, T?]
 
 pub fn[T] not_personal(Type[T], why~ : String) -> Type[T]
@@ -168,7 +170,7 @@ pub fn[H, V] own_row() -> Target[H, V]
 
 pub fn[E, X, K1 : Groups, K2 : Groups] pair_key(Field[E, Id[X], K1], Field[E, Id[X], K2], itself~ : Itself, while_? : InStates[E], replays? : Bool, gives_back? : Array[Col[E]], or_refuse~ : Refusal) -> Key[E]
 
-pub fn[E] pen(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]]) -> Pen[E]
+pub fn[E] pen(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]], apart? : (E) -> Array[Apart[E]]) -> Pen[E]
 
 pub fn[T] personal(Type[T]) -> Type[Personal[T]]
 
@@ -264,6 +266,10 @@ pub struct Anyone {
   // private fields
 }
 
+pub struct Apart[E] {
+  // private fields
+}
+
 pub struct Appends[I, E] {
   // private fields
 }
@@ -289,6 +295,8 @@ pub fn[I, U, R, K] Asks::arg_ids(Self[I, U], String, Name[R], Whose[I, R, U, K],
 pub fn[I, U, R] Asks::arg_row(Self[I, U], String, Name[R], whose? : Whose[I, R, U, Told], missing? : Refusal, on_its_own? : String, seen? : Bool) -> Field[I, Id[R], Found]
 pub fn[I, U] Asks::digests(Self[I, U], DigestKey) -> Digests[I]
 pub fn[I, U, P] Asks::group(Self[I, U], String, Group[P]) -> Placed[I, P, Told]
+pub fn[I, U, T, P, K : NamesHim] Asks::held_by(Self[I, U], Field[I, T, Told], Field[I, Id[P], K]) -> Field[I, T, Told]
+pub fn[I, U, T, P] Asks::held_by_one(Self[I, U], Field[I, T, Told], Entity[P], by~ : (P) -> Array[ToldBy[P, I]], while_? : (P) -> InStates[P]) -> Field[I, T, Told]
 pub fn[I, U, E] Asks::protects(Self[I, U], Entity[E], (E) -> Array[Col[E]], by? : (E) -> Array[Col[E]], while_? : (E) -> InStates[E]) -> Protects[I, E]
 pub fn[I, U, E, A, K : Groups] Asks::protects_set(Self[I, U], Entity[E], within~ : (E) -> Field[E, Id[A], K], where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool], may_leave_out? : (E) -> Array[Col[E]], order_by? : (E) -> Array[RowOrder[E]], may_grow? : String, (E) -> Array[Col[E]]) -> ProtectsSet[I, E, A]
 pub fn[I, U] Asks::refuses(Self[I, U], Refusal) -> Refuses[I]
@@ -331,12 +339,18 @@ pub struct Cell[H, V, E] {
 }
 
 pub struct Change {
-  by : String
   entity : String
   row : String
   what : String
-  before : Map[String, @json.Json]
-  after : Map[String, @json.Json]
+  by : Array[String]
+  cells : Map[String, ChangedCell]
+}
+
+pub struct ChangedCell {
+  by : Array[String]
+  hidden : Bool
+  before : @json.Json
+  after : @json.Json
 }
 
 pub struct Check[E] {
@@ -417,6 +431,7 @@ pub fn Date::of(Int32, Int32, Int32) -> Self?
 pub fn Date::parts(Self) -> (Int32, Int32, Int32) raise
 pub fn Date::plus_days(Self, Int64) -> Self raise
 pub fn Date::weekday(Self) -> Weekday raise
+pub impl Bound for Date
 pub impl Literal for Date
 pub impl Ordered for Date
 pub impl Same for Date
@@ -459,8 +474,9 @@ pub struct Dispatched {
   what : String
   who : String
   at : Time
-  changes : Array[Change]
+  // private fields
 }
+pub async fn Dispatched::changes(Self) -> Array[Change]
 pub fn Dispatched::of(@code.Told, @kernel.Cap) -> Self
 
 pub struct Door {
@@ -593,6 +609,7 @@ pub fn[Q, T] Field::shown(Self[Q, T, Shown], @kernel.Cap) -> String
 pub fn[E, T, K] Field::taken(Self[E, T, K], @plan.Value, @kernel.Cap) -> T raise BadValue
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
 pub fn[H, V, E, T, K : AtBirth] Field::to(Self[E, T, K], T) -> Cell[H, V, E]
+pub fn[E, I, T, K : Stored] Field::told_by(Self[E, T, K], Self[I, T, Told]) -> ToldBy[E, I]
 pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
 
 pub struct Fixed {
@@ -617,6 +634,7 @@ pub impl AtBirth for Found
 pub impl InEvent for Found
 pub impl InPayload for Found
 pub impl InRule for Found
+pub impl NamesHim for Found
 pub impl Own for Found
 pub impl Readable for Found
 
@@ -885,12 +903,12 @@ pub struct Pen[E] {
 pub fn[E, V] Pen::apply(Self[E], Effect[E, V], more? : Array[Effect[E, V]]) -> Then[E, V]
 pub fn[E, H, V] Pen::births(Self[E], (After[H, V]) -> Array[Cell[H, V, E]]) -> Then[H, V]
 pub fn[E, H, V] Pen::born(Self[E], (After[H, V]) -> Array[Cell[H, V, E]]) -> Effect[H, V]
-pub fn[E] Pen::each_dispatch(Self[E], Wiring, (Dispatched) -> Array[Array[Cell[Plain, Plain, E]]]) -> Unit
 pub fn[E] Pen::entity(Self[E]) -> Entity[E]
 pub fn[E, I, U] Pen::numbered(Self[E], Ctx[I, U], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> Numbered[I, E] raise
 pub fn[E, V] Pen::or_born(Self[E], Array[Match[E, V, E]], Array[Cell[E, V, E]]) -> Target[E, V]
 pub fn[E, S : State, P] Pen::process(Self[E], String, state~ : (E) -> Field[E, S, Staged], starts~ : Array[S], sends~ : (Host[E, Plain]) -> Array[Sent[E]], retry~ : Retry, receipt~ : (Columns[P]) -> P, completed~ : (P) -> Array[Step[Answer[E, P]]], failed~ : Array[Step[Answer[E, Failure]]], unknown~ : S, look_up~ : LookUp, turned~ : Turned[E, P], late? : Late[E, P]) -> Process[E, P]
 pub fn[E, I] Pen::row(Self[E], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> NewRow[I] raise
+pub fn[E] Pen::unrecorded(Self[E], why? : String) -> Self[E]
 pub fn[E, I] Pen::version(Self[E], Rewrites[I, E], Row[E], Array[Rewritten[E]]) -> NewRow[I] raise
 
 #derive(Eq)
@@ -1168,6 +1186,7 @@ pub fn Time::ms(Self) -> Int64
 pub fn Time::plus(Self, Span) -> Self raise
 pub fn Time::since(Self, Self) -> Span raise
 pub fn Time::weekday(Self, Zone) -> Weekday raise
+pub impl Bound for Time
 pub impl Moment for Time
 pub impl Ordered for Time
 pub impl Same for Time
@@ -1184,8 +1203,13 @@ pub impl AtBirth for Told
 pub impl InEvent for Told
 pub impl InPayload for Told
 pub impl InRule for Told
+pub impl NamesHim for Told
 pub impl Own for Told
 pub impl Readable for Told
+
+pub struct ToldBy[E, I] {
+  // private fields
+}
 
 pub struct Turned[E, P] {
   // private fields
@@ -1241,6 +1265,7 @@ pub struct Walked[L] {
 pub impl[L : Anchor] Anchor for Walked[L]
 pub impl[L : Stored] InEvent for Walked[L]
 pub impl[L : InRule] InRule for Walked[L]
+pub impl[L : Anchor] NamesHim for Walked[L]
 pub impl[L : InRule] Readable for Walked[L]
 pub impl[L : Anchor] Shares for Walked[L]
 pub impl[L : Anchor] Ties for Walked[L]
@@ -1308,7 +1333,6 @@ pub struct Wiring {
   // private fields
 }
 pub fn[E, T, K] Wiring::compute(Self, Field[E, T, K], Formula[E, T, K]) -> Unit
-pub fn[E] Wiring::each_dispatch(Self, Entity[E], (Dispatched) -> Array[Array[Cell[Plain, Plain, E]]]) -> Unit
 pub fn[V] Wiring::on(Self, Source[V], Array[Step[V]], after? : Array[Cause]) -> Unit
 pub fn[I, S, U] Wiring::when_asked(Self, Interaction[I, S, U], (I, Me[I, U]) -> Array[Step[I]]) -> Unit
 
@@ -1337,6 +1361,11 @@ pub trait AtBirth {
 
 pub trait Behind {
 }
+
+pub trait Bound {
+}
+pub impl Bound for Int64
+pub impl[T : Bound] Bound for T?
 
 pub(open) trait Choice {
   fn text(Self) -> String
@@ -1378,6 +1407,9 @@ pub impl Literal for @json.Json
 pub trait Moment {
 }
 pub impl[T : Moment] Moment for T?
+
+pub trait NamesHim {
+}
 
 pub trait OfSomebody {
 }

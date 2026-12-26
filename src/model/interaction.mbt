@@ -52,6 +52,7 @@ fn[I, U, T, K] Asks::add(
     missing,
     seen,
     only_noted,
+    holder: None,
     owners: [],
   })
   { of: self.of, hops: [], name, ty, kept, once: false, }
@@ -67,6 +68,77 @@ pub fn[I, U, T] Asks::arg(
   only_noted~ : Bool = false,
 ) -> Field[I, T, Told] {
   self.add(name, ty, only_noted~)
+}
+
+///|
+fn[I, U] Asks::change(
+  self : Asks[I, U],
+  name : String,
+  how : (@plan.ItemPlan) -> @plan.ItemPlan,
+) -> Unit {
+  for i, item in self.takes {
+    if item.name == name {
+      self.takes[i] = how(item)
+    }
+  }
+}
+
+///|
+/// Whose the personal data in this item are, those of a record or a list in it included: `who` is another item, or what it leads to. Of what was
+/// `reported` it is put down together with it, so that erasing him clears it, though it was refused or
+/// is not done yet. Where there is no such row it is of nobody known, and is told of among what is
+/// unfinished.
+pub fn[I, U, T, P, K : NamesHim] Asks::held_by(
+  self : Asks[I, U],
+  what : Field[I, T, Told],
+  who : Field[I, Id[P], K],
+) -> Field[I, T, Told] {
+  let owner = who.owner(shared=false, once=false)
+  self.change(what.name, i => { ..i, owners: [..i.owners, owner], })
+  what
+}
+
+///|
+/// The same for something `reported` that does not say who he is: he is the one with this key, as
+/// `by=c => [c.phone.told_by(phone)]`. `while_` where the key holds in some states only. Who that is is
+/// told when the report comes, and once more when it is done.
+pub fn[I, U, T, P] Asks::held_by_one(
+  self : Asks[I, U],
+  what : Field[I, T, Told],
+  entity : Entity[P],
+  by~ : (P) -> Array[ToldBy[P, I]],
+  while_? : (P) -> InStates[P],
+) -> Field[I, T, Told] {
+  let by = by(entity.f).map(b => (b.column, b.item))
+  let columns = by.map(b => b.0)
+  let key = entity.limits.key_of(columns, while_.map(w => w(entity.f).plan()))
+  if key < 0 {
+    self.gathered.wrong(
+      HeldByNoKey,
+      "\{self.of}.\{what.name}",
+      "is held by the \{entity.plan.name} with (\{columns.join(", ")}), which is not one of its keys: more than one could have the same",
+    )
+  }
+  self.gathered.used.push((self.of, entity.plan))
+  let holder : @plan.HolderPlan = { to: entity.plan.name, key, by, }
+  self.change(what.name, i => { ..i, holder: Some(holder), })
+  what
+}
+
+///|
+/// A column of a key and the item of a payload it has to be the same as.
+pub struct ToldBy[E, I] {
+  priv column : String
+  priv item : String
+}
+
+///|
+/// For `held_by_one`: the row in which this column is what was given in that item.
+pub fn[E, I, T, K : Stored] Field::told_by(
+  self : Field[E, T, K],
+  item : Field[I, T, Told],
+) -> ToldBy[E, I] {
+  { column: self.name, item: item.name, }
 }
 
 ///|

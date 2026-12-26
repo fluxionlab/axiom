@@ -70,10 +70,6 @@ let attic : @plan.Program = {
       column("spoken", Int, Derived),
     ],
   }
-  let logs = (name : String) => @plan.EntityPlan::{
-    name,
-    columns: [column("text", words, Fixed), column("n", Int, Fixed)],
-  }
   let ask = (name, items, steps, appends) => @plan.AskPlan::{
     ..pay_out,
     name,
@@ -90,14 +86,12 @@ let attic : @plan.Program = {
   let gone = refusal("not_found", status=404)
   whole({
     ..@plan.Program::empty(),
-    entities: [left_behind, boxes, things, notes, logs("LogA"), logs("LogB")],
+    entities: [left_behind, boxes, things, notes],
     limits: [
       limits("User"),
       limits("Box"),
       limits("Thing", on_remove=Map([("box", RemoveToo)])),
       limits("Note", on_remove=Map([("thing", RemoveToo)])),
-      limits("LogA"),
-      limits("LogB"),
     ],
     derived: [
       {
@@ -187,14 +181,12 @@ let attic : @plan.Program = {
         [],
       ),
     ],
-    audits: ["LogA", "LogB"],
     fingerprint: "attic",
   })
 }
 
 ///|
-/// The first record spoils all it was handed; the second says what it was handed.
-fn attic_codes(told_to : Array[@code.Told]) -> @code.Codes {
+fn attic_codes() -> @code.Codes {
   Map::from_array([
     (
       Decide("Put"),
@@ -209,30 +201,6 @@ fn attic_codes(told_to : Array[@code.Told]) -> @code.Codes {
               ("said", told["said"]),
             ]),
           ),
-        ]
-      }),
-    ),
-    (
-      Audit("LogA"),
-      Audit(told => {
-        let n = told.changes.length()
-        for change in told.changes {
-          change.after.clear()
-          change.before.clear()
-        }
-        told.changes.clear()
-        [Map([("text", Text(told.what)), ("n", Int(n.to_int64()))])]
-      }),
-    ),
-    (
-      Audit("LogB"),
-      Audit(told => {
-        told_to.push(told)
-        [
-          Map([
-            ("text", Text(told.what)),
-            ("n", Int(told.changes.length().to_int64())),
-          ]),
         ]
       }),
     ),
@@ -284,16 +252,11 @@ fn asks_for(
 }
 
 ///|
-async fn on_attic(
-  name : String,
-  f : async (@trial.Bench, Array[@code.Told]) -> Unit,
-) -> Unit {
-  let told_to = []
-  @trial.on_both("attic_\{name}", attic, attic_codes(told_to), async fn(bench) {
+async fn on_attic(name : String, f : async (@trial.Bench) -> Unit) -> Unit {
+  @trial.on_both("attic_\{name}", attic, attic_codes(), async fn(bench) {
     plainly(async fn() {
-      told_to.clear()
       bench.seed(in_the_attic)
-      f(bench, told_to)
+      f(bench)
     })
   })
 }
@@ -307,7 +270,7 @@ fn ids(rows : Array[@plan.Stored]) -> Array[String] {
 
 ///|
 async test "a row goes with all that hangs on it, however far down, and nothing of another goes" {
-  on_attic("drops", async fn(bench, _) {
+  on_attic("drops", async fn(bench) {
     assert_eq(
       end_of(bench.engine, asks_for("Drop", [("box", Text("b1"))])),
       "done",
@@ -321,7 +284,7 @@ async test "a row goes with all that hangs on it, however far down, and nothing 
 
 ///|
 async test "of somebody who is erased nothing is left anywhere, and what was counted of it counts no more" {
-  on_attic("leaves", async fn(bench, _) {
+  on_attic("leaves", async fn(bench) {
     let engine = bench.engine
     let put = (who, box, said : String) => {
       asks_for("Put", who~, [
@@ -360,34 +323,48 @@ async test "of somebody who is erased nothing is left anywhere, and what was cou
 }
 
 ///|
-async test "each record is made from what was done, whatever the one before has made of it; and no secret is in it" {
-  on_attic("records", async fn(bench, told_to) {
-    assert_eq(
-      end_of(
-        bench.engine,
-        asks_for("Put", [
-          ("box", Text("b1")),
-          ("n", Int(4L)),
-          ("said", Text("Vermilion")),
-          ("pin", Text("kiwi-9")),
-        ]),
-      ),
-      "done",
+/// What the record has of this dispatch.
+async fn record_of(
+  engine : @engine.Engine,
+  done : @run.Outcome,
+) -> Array[@code.ToldChange] {
+  guard done.event is Some(event) else { return [] }
+  @land.changes_of(engine.env, engine.tables, event)
+}
+
+///|
+async test "the record of a dispatch has each row it touched and each cell that is another, by whom, and nobody's own data" {
+  on_attic("records", async fn(bench) {
+    let done = @engine.dispatch(
+      bench.engine,
+      asks_for("Put", [
+        ("box", Text("b1")),
+        ("n", Int(4L)),
+        ("said", Text("Vermilion")),
+        ("pin", Text("kiwi-9")),
+      ]),
     )
-    // One for each thing done here, and what had been done is still in it.
-    let n = async fn(log) -> Array[String] {
-      let out = bench.table(log).map(r => @debug.to_string(r.cells["n"]))
-      out.sort()
-      out
+    guard record_of(bench.engine, done) is [box, thing] else {
+      fail("there are two rows")
     }
-    let counted = n("LogB")
-    assert_eq(counted.length(), in_the_attic.length() + 1)
-    assert_true(!counted.contains("Int(0)"))
-    assert_eq(n("LogA"), counted)
-    assert_true(told_to.iter().all(t => !t.changes[0].after.is_empty()))
-    let said = @debug.to_string(told_to)
-    for word in ["Zebedee", "Vermilion", "kiwi-9"] {
-      assert_true(!said.contains(word))
+    assert_eq((box.row.id, box.what, box.by), ("b1", Changed, []))
+    assert_eq(box.cells.map(c => (c.column, c.was, c.now)), [
+      ("spoken", Int(2L), Int(3L)),
+      ("things", Int(2L), Int(3L)),
+    ])
+    assert_eq((thing.row.entity, thing.what, thing.cells), ("Thing", Born, []))
+    assert_eq(thing.by.length(), 1)
+    assert_true(box.cells.iter().all(c => c.by == thing.by))
+    // He goes, and what he has said with him: that it went is told, and not what it was.
+    let left = @engine.dispatch(bench.engine, asks_for("Leave", []))
+    let all = record_of(bench.engine, left)
+    let said = all.map(c => c.cells.filter(c => c.column == "said")).flatten()
+    assert_eq(said.length(), 2)
+    assert_true(
+      said.iter().all(c => c.hidden && c.was is Null && c.now is Null),
+    )
+    for word in ["Zebedee", "Quixotic", "Vermilion", "kiwi-9"] {
+      assert_true(!@debug.to_string(all).contains(word))
     }
   })
 }
@@ -589,7 +566,7 @@ async fn passed_over(which : (@plan.LockPlan) -> Bool) -> Array[String] {
           without.push(@plan.Spot::Row(root.root, i))
         }
       }
-      @trial.on_both("forgets", attic, attic_codes([]), async fn(bench) {
+      @trial.on_both("forgets", attic, attic_codes(), async fn(bench) {
         plainly(async fn() {
           bench.seed(in_the_attic)
           let had = everything(bench.engine)
@@ -637,7 +614,7 @@ async test "the lock on whom something is about is missed when the plan forgets 
 
 ///|
 async test "what comes of somebody after he was erased is not kept" {
-  on_attic("late", async fn(bench, _) {
+  on_attic("late", async fn(bench) {
     let engine = bench.engine
     assert_eq(end_of(engine, asks_for("Leave", [])), "done")
     // Somebody else puts it into the box that was his.
