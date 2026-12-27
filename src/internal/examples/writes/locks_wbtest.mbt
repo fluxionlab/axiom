@@ -345,7 +345,8 @@ test "what is held where somebody acts for another, is erased, or gives up a key
       #|  [2] Reader Strong Erased, 2: the row, node 2, Leave#1
       #|  [3] Loan Change ErasedOf, all with reader_id = [2], node 2, Leave#1
       #|  [4] Library Share LimitUp, [3].library_id, node 2, Leave#1
-      #|  [5] Strike Change ErasedOf, all with reader_id = [2], node 2, Leave#1
+      #|  [5] Library Share DueUp, [3].library_id, node 2, Leave#1
+      #|  [6] Strike Change ErasedOf, all with reader_id = [2], node 2, Leave#1
       #|Asked("GiveStrike")
       #|  0 GiveStrike Asked
       #|  1 Strike Born <- 0 GiveStrike#1 Arm(0) 0
@@ -375,12 +376,14 @@ test "what is held where somebody acts for another, is erased, or gives up a key
       #|  [5] Library Change Sweep, 0: Event.library_id, round 0, Tidy#1
       #|  [6] Library Change Host, 0: hosts of Tidy#2, round 0, Tidy#2
       #|  [7] Library Share LimitUp, 1: Event.library_id, node 1, Tidy#1
-      #|  [8] Library Share LimitUp, 2: the row, node 2, Tidy#2
-      #|  [9] Loan Share LimitUp, all with library_id = [8], node 2, Tidy#2
-      #|  [10] Library Share DueUp, 2: the row, node 2, Tidy#2
-      #|  [11] Loan Change Waits, all with library_id = [10], node 2, Tidy#2
-      #|  [12] Reader KeyShare GivesUpKey, 1: Event.reader_id, node 1, Tidy#1
-      #|  [13] Library KeyShare GivesUpKey, 1: Event.library_id, node 1, Tidy#1
+      #|  [8] Library Share DueUp, 1: Event.library_id, node 1, Tidy#1
+      #|  [9] Library Share LimitUp, 2: the row, node 2, Tidy#2
+      #|  [10] Loan Share LimitUp, all with library_id = [9], node 2, Tidy#2
+      #|  [11] Library Share DueUp, 2: the row, node 2, Tidy#2
+      #|  [12] Loan Change Waits, all with library_id = [11], node 2, Tidy#2
+      #|  [13] Library Share DueUp, [12].library_id, node 2, Tidy#2
+      #|  [14] Reader KeyShare GivesUpKey, 1: Event.reader_id, node 1, Tidy#1
+      #|  [15] Library KeyShare GivesUpKey, 1: Event.library_id, node 1, Tidy#1
       #|  key Loan 0 (Was.library_id, Was.shelf) GivenUp, node 1, node 1, Loan (library_id, shelf)
       #|  key Loan 0 (Event.library_id, Event.shelf) Gained, node 1, node 1, Loan (library_id, shelf)
       #|Asked("Close")
@@ -418,9 +421,11 @@ test "what is held where somebody acts for another, is erased, or gives up a key
       #|  [3] Library Share Up, [2].library_id, round 1, libraries: Overdue due#1
       #|  [4] Library Share SweepEnter, 1: Event.library_id, node 1, libraries: Overdue due#1
       #|  [5] Library Share LimitUp, 1: Event.library_id, node 1, libraries: Overdue due#1
+      #|  [6] Library Share DueUp, 1: Event.library_id, node 1, libraries: Overdue due#1
       #|door Library key share
       #|door Loan key share
       #|door Reader key share
+
     ),
   )
 }
@@ -473,6 +478,8 @@ test "what is held where a row of his own is read through" {
       #|  [5] Loan Share LimitUp, all with library_id = [4], node 1, Extend#1
       #|  [6] Library Share DueUp, 1: the row, node 1, Extend#1
       #|  [7] Loan Change Waits, all with library_id = [6], node 1, Extend#1
+      #|  [8] Library Share DueUp, [7].library_id, node 1, Extend#1
+
     ),
   )
 }

@@ -26,18 +26,46 @@ let tolls : @m.Timer[Buoy] = @m.timer("Tolls", of=buoy, at=b => b.at, while_=b =
 })
 
 ///|
-struct SetsOut {
-  lamps : @m.Appends[SetsOut, Lamp]
-  buoys : @m.Appends[SetsOut, Buoy]
+/// It stays by its lamp.
+struct Gong {
+  lamp : @m.Field[Gong, @m.Id[Lamp], @m.Link]
+  at : @m.Field[Gong, @m.Time, @m.Mutable]
+  heard : @m.Field[Gong, Int64, @m.Mutable]
 }
 
 ///|
-/// Two lamps that are on, and a buoy at the first.
+let gong_pen : @m.Pen[Gong] = @m.pen(@m.name("Gong"), c => {
+  lamp: c.refers("lamp_id", lamp.name),
+  at: c.mutable("at", @m.time),
+  heard: c.mutable("heard", @m.int),
+})
+
+///|
+let gong : @m.Entity[Gong] = gong_pen.entity()
+
+///|
+let strikes : @m.Timer[Gong] = @m.timer("Strikes", of=gong, at=g => g.at, while_=g => {
+  g[gong.f.lamp.then(lamp.f.on)]
+})
+
+///|
+struct SetsOut {
+  lamps : @m.Appends[SetsOut, Lamp]
+  buoys : @m.Appends[SetsOut, Buoy]
+  gongs : @m.Appends[SetsOut, Gong]
+}
+
+///|
+/// Two lamps that are on, and a buoy and a gong at the first.
 let sets_out : @m.Interaction[SetsOut, Unit, @m.System] = @m.interaction(
   "SetsOut",
   who=@m.system,
   outcome=@m.done(),
-  i => { lamps: i.appends(lamp), buoys: i.appends(buoy), },
+  i => {
+    lamps: i.appends(lamp),
+    buoys: i.appends(buoy),
+    gongs: i.appends(gong),
+  },
   decide=(ctx, _, i) => {
     let one = lamp_pen.numbered(ctx, i.lamps, [lamp.f.on.to(true)])
     let two = lamp_pen.numbered(ctx, i.lamps, [lamp.f.on.to(true)])
@@ -48,6 +76,11 @@ let sets_out : @m.Interaction[SetsOut, Unit, @m.System] = @m.interaction(
         buoy.f.lamp.to(one.id().pointer()),
         buoy.f.at.to(@m.at_ms(its_moment)),
         buoy.f.rung.to(0L),
+      ]),
+      gong_pen.row(i.gongs, [
+        gong.f.lamp.to(one.id()),
+        gong.f.at.to(@m.at_ms(its_moment)),
+        gong.f.heard.to(0L),
       ]),
     ]
   },
@@ -84,12 +117,33 @@ let goes_out : @m.Interaction[GoesOut, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+struct IsHeard {
+  gong : @m.Field[IsHeard, @m.Id[Gong], @m.Told]
+}
+
+///|
+let is_heard : @m.Interaction[IsHeard, Unit, @m.System] = @m.interaction(
+  "IsHeard",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { gong: i.arg_id("gong_id", gong.name, @m.anyones()), },
+)
+
+///|
+fn[V] heard_once_more(x : @m.Host[Gong, V]) -> @m.Then[Gong, V] {
+  gong_pen.apply(x.set(gong.f.heard, x[gong.f.heard] + @m.lit(1L)))
+}
+
+///|
 let buoys : @m.Module = @m.module_(
   "buoys",
   [
     lamp.part(),
     buoy.part(),
     tolls.part(),
+    gong.part(),
+    strikes.part(),
+    is_heard.part(),
     sets_out.part(),
     tows.part(),
     goes_out.part(),
@@ -104,6 +158,17 @@ let buoys : @m.Module = @m.module_(
         )
       }),
     ])
+    w.on(strikes.due(), [
+      @m.at(gong, _ => @m.own_row(), (x, _) => @m.always(heard_once_more(x))),
+    ])
+    w.when_asked(is_heard, (i, _) => {
+      [
+        @m.at(gong, e => @m.by_id(e[i.gong], missing=@m.refuse(not_found)), (
+          x,
+          _,
+        ) => @m.always(heard_once_more(x))),
+      ]
+    })
     w.when_asked(tows, (i, _) => {
       [
         @m.at(buoy, e => @m.by_id(e[i.buoy], missing=@m.refuse(not_found)), (
@@ -161,6 +226,39 @@ let moved_to_the_dark : Scene = {
 }
 
 ///|
+/// The lamp goes out, so that the gong has nothing to wait for any more, while it is changed itself. Whoever changes
+/// it goes by the lamp, and whoever puts out the lamp writes the gong: neither may wait for the other.
+let changed_in_the_dark : Scene = {
+  name: "ChangedInTheDark",
+  lays: async fn(yard) {
+    let ids = yard.does(sets_out, []) |> ids_of
+    ignore(
+      @engine.dispatch(
+        yard.engine,
+        Due(
+          timer="Strikes",
+          host={ entity: "Gong", id: ids["Gong"][0], },
+          at=its_moment,
+        ),
+      ),
+    )
+    ids
+  },
+  looks: (yard, ids) => {
+    ignore(yard.does(goes_out, [goes_out.f.lamp.to(id(ids, "Lamp"))]))
+  },
+  first: (yard, ids) => {
+    ignore(yard.does(is_heard, [is_heard.f.gong.to(id(ids, "Gong"))]))
+  },
+  second: (yard, ids) => {
+    ignore(yard.does(is_heard, [is_heard.f.gong.to(id(ids, "Gong"))]))
+  },
+  sees: ids => {
+    "SELECT 'heard ' || \"heard\" || CASE WHEN \{@names.fired("Strikes")} IS NULL THEN ', it may go off again' ELSE ', IT NEVER GOES OFF AGAIN' END FROM \"Gong\" WHERE \"id\" = '\{ids["Gong"][0]}'"
+  },
+}
+
+///|
 async test "a timer goes by the row it points at in the end, whoever else is about to turn that one" {
-  go_through("what is moved", buoys, [moved_to_the_dark])
+  go_through("what is moved", buoys, [moved_to_the_dark, changed_in_the_dark])
 }

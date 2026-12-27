@@ -77,8 +77,12 @@ async test "of two who say at once that a bell may not ring, in its own row and 
       store=@app.postgres(url),
       starts_at=start,
     )
-    let spots = t.under().env.program.rows_for(Waits)
-    assert_true(spots is [_, ..])
+    // Either lock is enough here: the one on the bell by whoever shuts the tower, and the one on the tower by whoever
+    // shuts the bell.
+    let program = t.under().env.program
+    let (waits, above) = (program.rows_for(Waits), program.rows_for(DueUp))
+    assert_true(waits is [_, ..] && above is [_, ..])
+    let spots = [..waits, ..above]
     let by = t.door().system("the clerk")
     // How often it has rung by the end, and whether the second has waited.
     let rings = async fn(tower_first : Bool, without : Array[@plan.Spot]) {
@@ -101,20 +105,10 @@ async test "of two who say at once that a bell may not ring, in its own row and 
       ])
       t.pass(@m.minutes(1))
       let tower_shuts = async fn(engine : @engine.Engine) {
-        ignore(
-          @engine.dispatch(
-            engine,
-            shuts("TowerOpens", w.text()),
-          ),
-        )
+        ignore(@engine.dispatch(engine, shuts("TowerOpens", w.text())))
       }
       let bell_shuts = async fn(engine : @engine.Engine) {
-        ignore(
-          @engine.dispatch(
-            engine,
-            shuts("BellOpens", b.text()),
-          ),
-        )
+        ignore(@engine.dispatch(engine, shuts("BellOpens", b.text())))
       }
       let waited = if tower_first {
         at_once(t, tower_shuts, bell_shuts, without~)
