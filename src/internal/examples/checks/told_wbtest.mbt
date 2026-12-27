@@ -432,3 +432,93 @@ test "in which order things are done that are reported is told where any are" {
   assert_true(told([@m.module_("words", [word.part()])]))
   assert_false(told(told_app()))
 }
+
+///|
+struct Rung_ {
+  tag : @m.Field[Rung_, Int64, @m.Fixed]
+  next : @m.Field[Rung_, Int64, @m.Mutable]
+}
+
+///|
+let rung_ : @m.Entity[Rung_] = @m.entity(
+  @m.name("Rung"),
+  c => { tag: c.col("tag", @m.int), next: c.mutable("next", @m.int), },
+  keys=c => [@m.key([c.tag.col()], or_refuse=because("rung_there"))],
+)
+
+///|
+struct Tread_ {
+  rung : @m.Field[Tread_, @m.Id[Rung_], @m.Link]
+}
+
+///|
+let tread_ : @m.Entity[Tread_] = @m.entity(@m.name("Tread"), c => {
+  rung: c.refers("rung_id", rung_.name, on_remove=@m.RemoveToo),
+})
+
+///|
+struct Stepped_ {
+  rung : @m.Field[Stepped_, @m.Id[Rung_], @m.Link]
+}
+
+///|
+let stepped_ : @m.Entity[Stepped_] = @m.entity(@m.name("Stepped"), c => {
+  rung: c.refers("rung_id", rung_.name, on_remove=@m.RemoveToo),
+})
+
+///|
+/// Whoever treads on a rung comes to the one whose tag is its `next`, and puts up the `next` of that one. `apart`: which
+/// one it is is written down first, and it is changed for that, by its id.
+fn treads(apart : Bool) -> @m.Module {
+  let f = rung_.f
+  let puts_up = (x : @m.Host[Rung_, Tread_]) => {
+    @m.always(@m.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
+  }
+  let writes_down = (x : @m.Host[Rung_, Tread_]) => {
+    @m.always(@m.apply(@m.born(stepped_, _ => [stepped_.f.rung.from(x.id())])))
+  }
+  @m.module_("treads", [rung_.part(), tread_.part(), stepped_.part()], wires=w => {
+    w.on(tread_.born(), [
+      @m.at(
+        rung_,
+        e => {
+          @m.by_key(
+            [f.tag.matches(e[tread_.f.rung.then(f.next)])],
+            missing=@m.skip(why="none"),
+          )
+        },
+        (x, _) => if apart { writes_down(x) } else { puts_up(x) },
+      ).in_turn(place=0, by=(e : @m.Event[Rung_, Tread_]) => {
+        [e[tread_.f.rung.then(f.tag)].first_least()]
+      }),
+    ])
+    if apart {
+      w.on(stepped_.born(), [
+        @m.at(rung_, e => @m.by_id(e[stepped_.f.rung]), (x, _) => {
+          @m.always(@m.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
+        }),
+      ])
+    }
+  })
+}
+
+///|
+test "a rule that finds its row by what it changes is told, and how to write it otherwise" {
+  let title = "rules that have their turns one by one"
+  debug_inspect(
+    told_under(title, [treads(false)]),
+    content=(
+      #|[
+      #|  "\"treads: Tread born\"#1: it finds its Rung by Rung.next and changes that as well, so that of many turns in one dispatch each has to look for its row by itself, and takes statements of its own",
+      #|  "  to have all of them done at once, let it only find the Rung and make a row that names it, and let that row's birth cause the change, found by its id; each then finds its row by what stood in Rung.next before any of them",
+      #|]
+    ),
+  )
+  // Written as it is told there.
+  debug_inspect(
+    told_under(title, [treads(true)]),
+    content=(
+      #|[]
+    ),
+  )
+}
