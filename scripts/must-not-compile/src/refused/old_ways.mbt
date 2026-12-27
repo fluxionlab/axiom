@@ -6,6 +6,8 @@ pub fn[V] old_ways(
   till_pen : @m.Pen[Till],
   h : @m.Host[Till, V],
   step : @m.Step[V],
+  wires : @m.Wiring,
+  source : @m.Source[V],
   effect : @m.Effect[Till, V],
   makes : @m.Appends[Till, Till],
   asks : @m.Asks[Till, @m.System],
@@ -25,6 +27,9 @@ pub fn[V] old_ways(
   ignore(@m.late_rules) //! 4021
   // Which rule is first is said by a pen, around its cases, and so is which row.
   ignore(step.in_turn(place=1)) //! 4015
+  ignore(step.after_above()) //! 4015
+  ignore(step.counts_all()) //! 4015
+  wires.on(source, [step], after=[source]) //! 4085
   ignore(@m.each(till, within=t.shop, of=of_, missing=nope, if_none=None, where_=all, order_by=[t.no.rising()], cases)) //! 4085
   ignore(@m.each(till, within=t.shop, of=of_, missing=nope, if_none=None, where_=all, any_order="any", cases)) //! 4085
   ignore(@m.each(till, within=t.shop, of=of_, missing=nope, if_none=None, where_=all, take=2, cases)) //! 4085
