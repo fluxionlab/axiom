@@ -10,6 +10,8 @@ import {
 // Values
 pub const ANY : String = "*"
 
+pub const ANY_THERE : String = "*there"
+
 pub const WHAT_IS_HANDED_OVER : String = "what the decision hands over"
 
 pub fn about_one(&Ground, May, May) -> Bool
@@ -41,6 +43,8 @@ pub fn group_of(&Ground, Array[String], Map[String, @plan.Value]) -> String
 pub fn handed(&Ground, @plan.StepPlan, Array[(@plan.RowKey, Map[String, @plan.Value])]) -> May
 
 pub fn is_any(String) -> Bool
+
+pub fn is_beside_all(String, String, (String) -> Bool) -> Bool
 
 pub fn is_crowd(String) -> Bool
 

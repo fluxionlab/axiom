@@ -212,6 +212,19 @@ pub(all) struct Stand {
 pub const ANY : String = "*"
 
 ///|
+/// Neither can it be told of this one, but that it is a row the layer has found or that somebody has made whom the rule
+/// comes after. It is none that is only made beside the rule.
+pub const ANY_THERE : String = "*there"
+
+///|
+/// Whether one of the two is any row there is, and the other one that is only made beside the rule. `is_new`: whether a
+/// name is given to such a one.
+pub fn is_beside_all(a : String, b : String, is_new : (String) -> Bool) -> Bool {
+  let is_new = (id : String) => is_new(id) || is_crowd(id)
+  (a == ANY_THERE && is_new(b)) || (b == ANY_THERE && is_new(a))
+}
+
+///|
 /// Two rows of one set of which nothing can be told but that they are two.
 pub let any_two : Array[String] = ["*1", "*2"]
 

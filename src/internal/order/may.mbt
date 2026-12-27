@@ -1729,7 +1729,7 @@ fn Guess::gone(
       // are told apart then.
       let row = if !self.ground.every_row() &&
         been.keys().filter(k => k.entity == entity).count() > 1 {
-        Known::bare({ entity, id: ANY, })
+        self.any_there(entity)
       } else {
         row
       }
@@ -1754,6 +1754,18 @@ fn Guess::may_lead_to(self : Guess, told : Holding?, id : String) -> Bool {
 }
 
 ///|
+/// Any row that goes along with one that is removed. What others make beside the rule is looked at for each by what it
+/// points at (`Guess::gone`), and so it is not among these.
+fn Guess::any_there(self : Guess, entity : String) -> Known {
+  let id = if self.coming.iter().any(c => c.said && c.row.entity == entity) {
+    ANY
+  } else {
+    ANY_THERE
+  }
+  Known::bare({ entity, id, })
+}
+
+///|
 /// The rows that go along with one that is removed, those included that somebody makes.
 fn Guess::pointing(
   self : Guess,
@@ -1761,7 +1773,7 @@ fn Guess::pointing(
   column : String,
   id : String,
 ) -> Array[Known] {
-  guard !is_any(id) else { return [Known::bare({ entity, id: ANY, })] }
+  guard !is_any(id) else { return [self.any_there(entity)] }
   let out = []
   let there = self.ground.children(entity, column, id) catch {
     _ => {

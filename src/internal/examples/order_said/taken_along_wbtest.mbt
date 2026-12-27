@@ -384,3 +384,43 @@ test "one that is made fast to three different crates goes along with each of th
     )
   }
 }
+
+///|
+test "a new one goes along only with the one that it is put into" {
+  // One is removed, and whatever is in it goes along, however deep. `into`: what the new one is put into.
+  let beside = (
+    into : (Haul, @m.Event[Yard, Haul]) -> @m.Expr[Yard, Haul, @m.Id[Crate]?],
+  ) => {
+    hauled((crate, i) => {
+      let f = crate.f
+      [
+        @m.at(crate, e => @m.by_id(e[i.a]), (x, _) => {
+          @m.always(@m.apply(x.remove()))
+        }),
+        @m.at(yard, e => @m.by_id(e[i.yard]), (_, e) => {
+          @m.always(
+            @m.apply(
+              @m.born(crate, _ => {
+                [
+                  f.yard.from(e[i.yard]),
+                  f.inside.from(into(i, e)),
+                  f.k.from(@m.lit(9L)),
+                  f.n.from(@m.lit(0L)),
+                ]
+              }),
+            ),
+          )
+        }),
+      ]
+    })
+  }
+  inspect(
+    beside((_, _) => @m.none()),
+    content="nothing to say; or else nothing to say",
+  )
+  // Into one that may be in the one that goes.
+  inspect(
+    beside((i, e) => @m.some(e[i.b])),
+    content="say which is first; or else nothing to say",
+  )
+}

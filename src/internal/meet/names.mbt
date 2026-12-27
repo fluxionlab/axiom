@@ -17,7 +17,11 @@ priv struct Names {
 ///|
 impl @order.Ground for Names with fn same(self, a, b) {
   if is_any(a) || is_any(b) {
-    None
+    if @order.is_beside_all(a, b, is_made_now) {
+      Some(false)
+    } else {
+      None
+    }
   } else if self.world.names.contains(a) || self.world.names.contains(b) {
     self.world.same_name(a, b)
   } else {

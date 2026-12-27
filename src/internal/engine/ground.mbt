@@ -20,7 +20,11 @@ using @order {
 /// Only of one that has not been told it cannot be said.
 impl @order.Ground for Work with fn same(_, a, b) {
   if @order.is_any(a) || @order.is_any(b) {
-    None
+    if @order.is_beside_all(a, b, is_new_name) {
+      Some(false)
+    } else {
+      None
+    }
   } else {
     Some(a == b)
   }
@@ -60,6 +64,12 @@ impl @order.Ground for Work with fn there(self, key) {
 ///|
 impl @order.Ground for Work with fn is_none(_, value) {
   Some(value is Null)
+}
+
+///|
+/// Whether it is what a row is called that is still to be made.
+fn is_new_name(id : String) -> Bool {
+  id.has_prefix("born ") || id.has_prefix("key ")
 }
 
 ///|
@@ -108,7 +118,7 @@ impl @order.Ground for Work with fn newborn(self, row) {
     Some(true)
   } else if self.store.get(row) is Some(_) {
     Some(false)
-  } else if row.id.has_prefix("born ") || row.id.has_prefix("key ") {
+  } else if is_new_name(row.id) {
     Some(true)
   } else {
     None
