@@ -360,7 +360,6 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
       #|a row that comes into a set, by the lamp: refused: when Go is asked, both have to do with which Pint there are, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Pint on both; one that is to go by what was before comes first
       #|whether somebody counts, by nobody: refused: when Go is asked, both have to do with Guest.stay, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Guest on both; one that is to go by what was before comes first
       #|whether somebody counts, by the lamp: refused: when Go is asked, both have to do with Guest.stay, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Guest on both; one that is to go by what was before comes first
-
     ),
   )
 }
@@ -418,7 +417,6 @@ async test "two pens that both have a say and say the opposite are not let throu
     content=(
       #|C73.who_is_first Go#1 ; Go#2: when Go is asked, both have to do with Bar.drunk, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both; one that is to go by what was before comes first
       #|Where what is unsaid is let through: opened
-
     ),
   )
   inspect(

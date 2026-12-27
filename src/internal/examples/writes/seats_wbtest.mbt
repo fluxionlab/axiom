@@ -243,19 +243,22 @@ let seats : @m.Module = @m.module_(
     w.on(wish.f.state.enters(Got), [
       @m.at(show, e => @m.by_id(e[wish.f.show], missing=@m.refuse(no_slot)), (
         s,
-        _,
+        e,
       ) => {
-        @m.when(
-          s[show.f.taken].at_least(s[show.f.capacity]),
-          show_pen.apply(
-            s.moves(
-              show.f.state,
-              from=[OnSale],
-              to=SoldOut,
-              or_refuse=slot_closed,
+        show_pen.in_turn(
+          by=[e[wish.f.nth].first_least()],
+          @m.when(
+            s[show.f.taken].at_least(s[show.f.capacity]),
+            show_pen.apply(
+              s.moves(
+                show.f.state,
+                from=[OnSale],
+                to=SoldOut,
+                or_refuse=slot_closed,
+              ),
             ),
-          ),
-        ).otherwise(@m.skip(why="there are some left"))
+          ).otherwise(@m.skip(why="there are some left")),
+        )
       }),
     ])
     w.on(show.f.state.enters(Off), [
