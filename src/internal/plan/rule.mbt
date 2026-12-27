@@ -66,8 +66,8 @@ pub(all) struct EachPlan {
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
-  /// The entity whose pen gave this order. None where it was not given by one.
-  order_from : String?
+  /// The entities whose pens gave this order. None where it was not given by any.
+  order_from : Array[String]?
   take : Int32?
   /// Rows born in this dispatch count too; not said, they do.
   with_new : Bool?
@@ -135,10 +135,8 @@ pub(all) struct StepPlan {
   entity : String
   host : HostPlan
   arms : Array[ArmPlan]
-  /// Which goes first where several meet within a layer. None where nothing was said. Where exactly one pen
-  /// has given a turn this is that one, until all that asks it goes by `turns`.
-  line : LinePlan?
-  /// The same, by the pen that has given it: one for each, the innermost first.
+  /// Which goes first where several meet within a layer, by the pen that has said so: one for each, the innermost
+  /// first. Empty where nothing was said.
   turns : Array[TurnPlan]
 }
 
@@ -158,6 +156,21 @@ pub(all) struct LinePlan {
 pub(all) struct TurnPlan {
   pen : String
   line : LinePlan
+}
+
+///|
+/// The pen of nobody in particular, for as long as a rule itself can say when it comes: it has a say in everything.
+pub const ANYBODY : String = ""
+
+///|
+/// The turn this pen has given it.
+pub fn StepPlan::turn_of(self : StepPlan, pen : String) -> LinePlan? {
+  for turn in self.turns {
+    if turn.pen == pen {
+      return Some(turn.line)
+    }
+  }
+  None
 }
 
 ///|

@@ -236,7 +236,6 @@ fn slots_of_a_step() -> Array[
     entity: "Table",
     host,
     arms,
-    line: None,
     turns: [],
   }
   let found : @plan.HostPlan = At(ById(Lit(NoValue), missing=None))
@@ -373,12 +372,6 @@ fn slots_of_a_step() -> Array[
     ),
     (
       "which goes first",
-      [],
-      true,
-      x => { ..step(found, []), line: Some({ place: 0, by: [(x, true)], }), },
-    ),
-    (
-      "which goes first, from a pen",
       [],
       true,
       x => {
@@ -666,10 +659,7 @@ fn places_for() -> Array[PlaceFor] {
   // ---- the row a decision asks for is found as a rule finds its own
   for slot in slots_of_a_step() {
     let (about, rows, _, make) = slot
-    if rows is [] &&
-      make(t).host is At(_) &&
-      make(t).line is None &&
-      make(t).turns is [] {
+    if rows is [] && make(t).host is At(_) && make(t).turns is [] {
       out.push(
         place_for(
           "before the decision, \{about}",

@@ -67,7 +67,6 @@ fn step(
     entity,
     host,
     arms: [{ if_: Always, then: Apply(effects), }],
-    line: None,
     turns: [],
   }
 }
@@ -504,4 +503,17 @@ async fn plainly(f : async () -> Unit) -> Unit {
     @trial.On::On(on, error) => fail("on \{@debug.to_string(on)}: \{error}")
     error => raise error
   }
+}
+
+///|
+/// The owners of all that is here say the same of when it comes.
+fn turns_at(
+  place : Int32,
+  by~ : Array[(@plan.Ast, Bool)] = [],
+) -> Array[@plan.TurnPlan] {
+  [
+    "Thing", "Box", "Payout", "Crate", "Slip", "Safe", "User", "Tag", "Part", "Note",
+    "Copy", "Order", "Card", "Tree", "Shelf", "Pass", "Memo", "Leaf", "Entry", "Branch",
+    "Book",
+  ].map(pen => { pen, line: { place, by, }, })
 }

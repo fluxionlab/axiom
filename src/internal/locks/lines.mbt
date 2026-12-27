@@ -1011,8 +1011,8 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
     at,
   }
   // Which of several has its turn first is told by what is read here, when the layer begins.
-  if step.line is Some(line) {
-    line.by.each(by => self.ask(by.0, sight))
+  for turn in step.turns {
+    turn.line.by.each(by => self.ask(by.0, sight))
   }
   let look_for = (key : Int32, cells : Array[@plan.CellPlan]) => {
     self.keys.push({

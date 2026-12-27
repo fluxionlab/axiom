@@ -132,12 +132,13 @@ async fn Work::layer(
     self.same_moment(was)
   }
   let lined = []
+  let seats = self.seats()
   for event in events {
     for rule in self.rules_of(event) {
-      if rule.line is Some(line) {
+      if seats.get(rule.name) is Some({ by: [_, ..] as all, .. }) {
         let stand = event.stand(was)
         let eyes = was.eyes(event=stand.event, was?=stand.was)
-        for by in line.by {
+        for by in all {
           lined.push((by.0, eyes))
         }
       }
@@ -290,25 +291,33 @@ async fn Work::settle_entered(
 }
 
 ///|
-/// When its turn comes, where that is said.
+/// Who is said to come first in the layer that is being done.
+fn Work::seats(self : Work) -> @order.Seats {
+  self.run.engine.table.seats(self.root.root, self.layer - 1)
+}
+
+///|
+/// When its turn comes, where that is said by those that have a say.
 async fn Work::said_of(
   self : Work,
   step : @plan.StepPlan,
   stand : Stand,
   event : Happened,
 ) -> @order.Said? {
-  guard step.line is Some(line) else { return None }
+  guard step.turns is [_, ..] else { return None }
+  // Two rules with one name are refused at the start. Whoever has not asked there is told here.
+  guard !self.run.engine.index.shared.contains(step.name) else {
+    raise @run.Stop::Broken(
+      "\{step.name}: no other rule may have this name, and one has it",
+    )
+  }
+  guard self.seats().get(step.name) is Some(seat) else { return None }
   let eyes = self.eyes(event=stand.event, was?=stand.was)
   let by = []
-  for one in line.by {
+  for one in seat.by {
     by.push((self.ask(() => @eval.value(one.0, eyes)), one.1))
   }
-  Some({
-    place: line.place,
-    strand: self.run.engine.index.strands[step.name],
-    by,
-    cause: event.row,
-  })
+  Some({ place: seat.place, strand: seat.strand, by, cause: event.row, })
 }
 
 ///|

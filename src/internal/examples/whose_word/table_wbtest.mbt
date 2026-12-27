@@ -1,0 +1,345 @@
+// Two rules are caused by one thing, and meet in one. Whoever has a say there can put them in an order, either way round,
+// and nobody else can; and what has caused them does not tell them apart.
+
+///|
+let meetings : Array[Meeting] = [
+  {
+    name: "a cell",
+    say: [OfBar],
+    // Both write it.
+    rules: (i, first, second) => {
+      let writes = (turns : Turns, n : Int64) => {
+        at_bar(i, turns, (b, _) => {
+          @m.always(bar_pen.apply(b.set(bar.f.n, @m.lit(n))))
+        })
+      }
+      [writes(first, 1L), writes(second, 2L)]
+    },
+    tells: async fn(t, id) {
+      guard t.row(bar, id) is Some(b) else { fail("no bar") }
+      "it says \{b[bar.f.n]}"
+    },
+  },
+  {
+    name: "a key",
+    say: [OfStool],
+    // Both want the stool at this place, and whoever makes it says what stands in it.
+    rules: (i, first, second) => {
+      let wants = (turns : Turns, n : Int64) => {
+        @m.at(
+          stool,
+          e => {
+            stool_pen.or_born(
+              [stool.f.bar.matches(e[i.bar]), stool.f.place.matches(@m.lit(1L))],
+              [stool.f.n.from(@m.lit(n))],
+            )
+          },
+          (_, _) => in_turn(@m.always(@m.skip(why="it is there")), turns),
+        )
+      }
+      [wants(first, 1L), wants(second, 2L)]
+    },
+    tells: async fn(t, id) {
+      let all = t.rows(stool).filter(s => s[stool.f.bar] == id)
+      "made by \{all.map(s => s[stool.f.n].to_string()).join(", ")}"
+    },
+  },
+  {
+    name: "a number",
+    say: [OfRound],
+    rules: (i, first, second) => {
+      let numbered = (turns : Turns, n : Int64) => {
+        at_bar(i, turns, (b, _) => {
+          @m.always(
+            round_pen.births(_ => {
+              [round.f.bar.from(b.id()), round.f.n.from(@m.lit(n))]
+            }),
+          )
+        })
+      }
+      [numbered(first, 1L), numbered(second, 2L)]
+    },
+    tells: async fn(t, id) {
+      let all = t.rows(round).filter(r => r[round.f.bar] == id)
+      let by_number = all.map(r => (r[round.f.no], r[round.f.n]))
+      by_number.sort()
+      "numbered \{by_number.map(r => r.1.to_string()).join(", ")}"
+    },
+  },
+  {
+    name: "a total",
+    say: [OfBar, OfPint],
+    // Both move it, and the second goes by it.
+    rules: (i, first, second) => {
+      [
+        at_bar(i, first, (b, e) => @m.always(a_pint(b.id(), e[i.guest], 3L))),
+        at_bar(i, second, (b, e) => {
+          @m.when(
+            b[bar.f.drunk].less(@m.lit(1L)),
+            a_pint(b.id(), e[i.guest], 4L),
+          ).otherwise(@m.skip(why="somebody has drunk already"))
+        }),
+      ]
+    },
+    tells: async fn(t, id) {
+      guard t.row(bar, id) is Some(b) else { fail("no bar") }
+      "\{b[bar.f.drunk]} are drunk"
+    },
+  },
+  {
+    name: "a total by who counts",
+    say: [OfBar, OfPint, OfGuest],
+    // The first moves it by what becomes of the guest, and the second goes by it and moves it as well.
+    rules: (i, first, second) => {
+      [
+        at_guest(i, first, (g, _) => {
+          @m.always(
+            guest_pen.apply(
+              g.moves(
+                guest.f.stay,
+                from=[Here, Regular],
+                to=Left,
+                or_refuse=taken,
+              ),
+            ),
+          )
+        }),
+        at_bar(i, second, (b, e) => {
+          @m.when(
+            b[bar.f.counted].at_least(@m.lit(1L)),
+            a_pint(b.id(), e[i.guest], 4L),
+          ).otherwise(@m.skip(why="nobody is there"))
+        }),
+      ]
+    },
+    tells: async fn(t, id) {
+      let all = t.rows(pint).filter(p => p[pint.f.bar] == id)
+      "\{all.length()} pints"
+    },
+  },
+  {
+    name: "a row that comes into a set",
+    say: [OfPint],
+    rules: (i, first, second) => {
+      [
+        at_bar(i, first, (b, e) => @m.always(a_pint(b.id(), e[i.guest], 3L))),
+        @m.each(
+          pint,
+          within=pint.f.bar,
+          of=e => e[i.bar],
+          missing=gone,
+          where_=(_, _) => @m.lit(true),
+          through=@m.any_order(why="each by itself"),
+          (p, _) => {
+            in_turn(
+              @m.always(pint_pen.apply(p.set(pint.f.seen, @m.lit(1L)))),
+              second,
+            )
+          },
+        ),
+      ]
+    },
+    tells: async fn(t, id) {
+      let all = t.rows(pint).filter(p => p[pint.f.bar] == id)
+      let seen = all.filter(p => p[pint.f.seen] == 1L)
+      "\{seen.length()} of \{all.length()} are seen"
+    },
+  },
+  {
+    name: "whether somebody counts",
+    say: [OfGuest],
+    rules: (i, first, second) => {
+      [
+        at_guest(i, first, (g, _) => {
+          @m.always(
+            guest_pen.apply(
+              g.moves(
+                guest.f.stay,
+                from=[Here, Regular],
+                to=Left,
+                or_refuse=taken,
+              ),
+            ),
+          )
+        }),
+        at_guest(i, second, (g, e) => {
+          @m.when(
+            guests.is_live(g.id()),
+            guest_pen.apply(
+              g.moves(guest.f.stay, from=[Here], to=Regular, or_refuse=taken),
+              more=[
+                round_pen.born(_ => {
+                  [round.f.bar.from(e[i.bar]), round.f.n.from(@m.lit(1L))]
+                }),
+              ],
+            ),
+          ).otherwise(@m.skip(why="the guest counts no longer"))
+        }),
+      ]
+    },
+    tells: async fn(t, id) {
+      let all = t.rows(round).filter(r => r[round.f.bar] == id)
+      if all is [] {
+        "found gone"
+      } else {
+        "found there"
+      }
+    },
+  },
+]
+
+///|
+fn Meeting::modules(
+  self : Meeting,
+  first : Turns,
+  second : Turns,
+) -> Array[@m.Module] {
+  [
+    @m.module_(
+      "bars",
+      [
+        bar.part(),
+        guest.part(),
+        pint.part(),
+        round.part(),
+        stool.part(),
+        lamp.part(),
+        go.part(),
+      ],
+      wires=w => {
+        w.compute(bar.f.drunk, @m.sum(pint, by=pint.f.bar, value=pint.f.n))
+        w.compute(
+          bar.f.counted,
+          @m.count(pint, by=pint.f.bar, where_=p => {
+            guests.is_live(p[pint.f.guest])
+          }),
+        )
+        w.when_asked(go, (i, _) => (self.rules)(i, first, second))
+      },
+    ),
+  ]
+}
+
+///|
+/// What comes of it, or that it is not opened, and why.
+async fn Meeting::done(
+  self : Meeting,
+  store : @app.Store,
+  first : Turns,
+  second : Turns,
+) -> String {
+  let t = @trial.Trial::open(
+    self.modules(first, second),
+    store~,
+    starts_at=@m.at_ms(1_700_000_000_000L),
+  ) catch {
+    @app.Rejected([found]) if found.check == "C73.who_is_first" =>
+      return "refused: \{found.what}"
+    @app.Rejected(found) =>
+      return "NOT EXPECTED \{found.map(f => "\{f.check} \{f.what}").join("; ")}"
+  }
+  let id = t.seed(bar, [@trial.holds(bar.f.n, 0L)])
+  let one = t.seed(guest, [@trial.holds(guest.f.stay, Stay::Here)])
+  // Of the last total there has to be something to go by.
+  if self.name == "a total by who counts" {
+    ignore(
+      t.seed(pint, [
+        @trial.holds(pint.f.bar, id),
+        @trial.holds(pint.f.guest, one),
+        @trial.holds(pint.f.n, 1L),
+        @trial.holds(pint.f.seen, 0L),
+      ]),
+    )
+  }
+  ignore(
+    t
+    .app()
+    .dispatch(go, by=t.door().system("the door"), [
+      go.f.bar.to(id),
+      go.f.guest.to(one),
+    ]),
+  )
+  let told = (self.tells)(t, id)
+  t.close()
+  told
+}
+
+///|
+/// The same in a word, where it is not opened.
+fn in_short(told : String) -> String {
+  guard told.has_prefix("refused: ") else { return told }
+  if told.contains("no say there") {
+    "has no say"
+  } else if told.contains("one row has caused both") {
+    "refused, for one thing has caused both"
+  } else if told.contains("nothing says which is first") {
+    "asked for"
+  } else {
+    told
+  }
+}
+
+///|
+async test "whoever has a say in what two rules meet in puts them in order, and nobody else does" {
+  let out = []
+  let told_by : Map[String, String] = Map([])
+  for one in meetings {
+    let done = (first : Turns, second : Turns) => {
+      one.done(@app.sqlite(":memory:"), first, second)
+    }
+    let nobody = done([], [])
+    out.push("\{one.name}, said by nobody: \{in_short(nobody)}")
+    told_by["\{one.name}, by nobody"] = nobody
+    let none = []
+    for owner in owners {
+      let told = done([(owner, 1)], [(owner, 2)])
+      if in_short(told) == "has no say" {
+        none.push(owner)
+        if owner is OfLamp {
+          told_by["\{one.name}, by the lamp"] = told
+        }
+        continue
+      }
+      let turned = done([(owner, 2)], [(owner, 1)])
+      let level = done([(owner, 1)], [(owner, 1)])
+      out.push(
+        "  \{owner.name()}: \{in_short(told)}; the other way round \{in_short(turned)}; at one place \{in_short(level)}",
+      )
+      // One that has no say may say what it likes besides.
+      assert_eq(
+        done([(owner, 1), (OfLamp, 2)], [(owner, 2), (OfLamp, 1)]),
+        told,
+      )
+    }
+    assert_eq(
+      owners.filter(o => !none.contains(o)),
+      owners.filter(o => one.say.contains(o)),
+    )
+    out.push("  no say: \{none.map(o => o.name()).join(", ")}")
+  }
+  inspect(out.join("\n"), content="")
+  inspect(
+    told_by.iter().map(two => "\{two.0}: \{two.1}").collect().join("\n"),
+    content="",
+  )
+}
+
+///|
+async test "on both databases the second finds what the first has done, whoever of those that have a say has said it" {
+  @bench.on_postgres("whose_word", async fn(url) {
+    for one in meetings {
+      for owner in one.say {
+        for turns in [(1, 2), (2, 1)] {
+          let (first, second) = ([(owner, turns.0)], [(owner, turns.1)])
+          let of_sqlite = one.done(@app.sqlite(":memory:"), first, second)
+          assert_false(of_sqlite.has_prefix("refused"), msg=of_sqlite)
+          assert_eq(
+            one.done(@app.postgres(url), first, second),
+            of_sqlite,
+            msg="\{one.name}, \{owner.name()} \{turns.0} \{turns.1}",
+          )
+        }
+      }
+    }
+  })
+}

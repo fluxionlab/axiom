@@ -85,24 +85,10 @@ priv struct Work {
   /// How many rules can make rows in each layer, one for each of its causes.
   makers : Map[Int32, Int32]
   /// What is foretold to be written into the rows that are there.
-  turning : Map[@plan.RowKey, Turning]
+  turning : Map[@plan.RowKey, Turnings]
   turning_as : ByValue
   /// How much has been foretold.
   mut told : Int32
-}
-
-///|
-/// The columns of a row that are foretold to be written, and by whom.
-type Turning = Map[String, Array[Turned]]
-
-///|
-priv struct Turned {
-  /// None where it cannot be told yet.
-  value : @plan.Value?
-  step : @plan.StepPlan
-  layer : Int32
-  /// The row that caused it. None where several have.
-  mut cause : At?
 }
 
 ///|
@@ -116,11 +102,13 @@ priv struct Foretold {
   mut layer : Int32
   /// Who makes it in that layer.
   makers : Array[Maker]
+  /// Which of them there is already: by the rule, and by the entity and the id of what has caused it.
+  made_by : Map[(String, String, String), Array[Int32]]
   /// So many rows had to be made in that layer, one after the other, for this one to be made.
   mut nth : Int32
   /// The rules by which it comes to be made in that layer, the first one first.
   mut by : String
-  turning : Turning
+  turning : Turnings
 }
 
 ///|

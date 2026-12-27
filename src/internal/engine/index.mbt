@@ -4,9 +4,8 @@ priv struct Index {
   steps : Map[String, @plan.StepPlan]
   /// Which of them it is, in the order in which they are written down.
   nth : Map[String, Int32]
-  /// Of those that are said to stand somewhere: the first that it can be compared with where both stand in one place.
-  /// That is seen from how they are written, and nothing tells of others who is first, whatever the rows have.
-  strands : Map[String, Int32]
+  /// The names that more than one of them has.
+  shared : Map[String, Unit]
   facts : @order.Facts
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
@@ -25,22 +24,13 @@ priv struct Index {
 fn Index::new(program : @plan.Program) -> Index {
   let steps = Map([])
   let nth = Map([])
+  let shared = Map([])
   for i, step in steps_of(program) {
+    if steps.contains(step.name) {
+      shared[step.name] = ()
+    }
     steps[step.name] = step
     nth[step.name] = i
-  }
-  let strands : Map[String, Int32] = Map([])
-  let placed : Array[(@plan.LinePlan, Int32)] = []
-  for name, step in steps {
-    guard step.line is Some(line) else { continue }
-    strands[name] = match
-      placed.iter().find_first(one => @order.level(one.0, line) is None) {
-      Some(one) => one.1
-      None => {
-        placed.push((line, nth[name]))
-        nth[name]
-      }
-    }
   }
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   for place, d in program.derived {
@@ -89,7 +79,7 @@ fn Index::new(program : @plan.Program) -> Index {
   {
     steps,
     nth,
-    strands,
+    shared,
     facts: @order.Facts::new(program),
     lines,
     found_by,

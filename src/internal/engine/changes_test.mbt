@@ -44,7 +44,7 @@ let crates : @plan.Program = {
   }
   let in_line = (place : Int32, step : @plan.StepPlan) => {
     ..step,
-    line: Some({ place, by: [], }),
+    turns: turns_at(place),
   }
   // Two that turn it the same way, of which only one is done, and others that go by what they have done:
   // the one that is done has its turn among those in line.

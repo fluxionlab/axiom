@@ -7,11 +7,15 @@ import {
 }
 
 // Values
+pub const ANYBODY : String = ""
+
 pub const RECORD : String = "record"
 
 pub fn all_written(Array[ModulePlan]) -> AllWritten
 
 pub fn by_letters(String, String) -> Int32
+
+pub fn[T] mark_of(Map[String, T], (T) -> Value) -> Int32
 
 pub fn version_of(String) -> (String, Int32)?
 
@@ -191,6 +195,14 @@ pub(all) struct CellPlan {
   over : OverPlan?
 }
 
+pub struct Changes {
+  // private fields
+}
+pub fn Changes::by(Program, Array[StepPlan], Array[String]) -> Self
+pub fn Changes::columns(Self) -> Array[(String, String)]
+pub fn Changes::only(Self, (String, String)) -> Self
+pub fn Changes::turn(Self, Ast, String, me? : String, own? : Bool, event? : Bool) -> Bool
+
 #derive(Eq, @debug.Debug)
 pub(all) struct CheckPlan {
   cond : Ast
@@ -251,7 +263,7 @@ pub(all) struct EachPlan {
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
-  order_from : String?
+  order_from : Array[String]?
   take : Int32?
   with_new : Bool?
   shut : ShutPlan
@@ -797,6 +809,7 @@ pub fn Program::caused(Self) -> Array[CausedPlan]
 pub fn Program::caused_by(Self, RootKey, NodePlan) -> Array[StepPlan]
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
+pub fn Program::finds_by_what_it_changes(Self, StepPlan) -> Array[(String, String)]
 pub fn Program::goes_along(Self, String) -> Array[String]
 pub fn Program::hidden(Self) -> Hidden
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
@@ -1034,11 +1047,11 @@ pub(all) struct StepPlan {
   entity : String
   host : HostPlan
   arms : Array[ArmPlan]
-  line : LinePlan?
   turns : Array[TurnPlan]
 }
 pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
 pub fn StepPlan::from(Self, node~ : Int32, step~ : Int32, branch~ : BranchPlan, effect~ : Int32) -> FromPlan
+pub fn StepPlan::turn_of(Self, String) -> LinePlan?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Stored {
@@ -1161,6 +1174,7 @@ pub(all) enum Value {
   Gone
 }
 pub fn Value::copy(Self) -> Self
+pub fn Value::mark(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WaitPlan {

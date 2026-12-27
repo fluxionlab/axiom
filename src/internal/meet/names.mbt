@@ -248,7 +248,7 @@ impl @order.Others for Others with fn as_left(self) {
 /// The rules of a layer by their numbers. Each may have several turns, and there are several ways in which two may come
 /// of one dispatch: it is so if it is so in one of these.
 impl @order.Standing for Judge with fn finds(self, i, k) {
-  may_be_before(self.line(k), self.line(i)) &&
+  self.may_be_before(k, i) &&
   self.near(i, k).iter().any(way => self.may_come_before(k, i, way))
 }
 
