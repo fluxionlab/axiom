@@ -44,6 +44,11 @@ async fn Yard::open(
 ) -> Yard {
   let cap = @kernel.Cap::mint()
   let watched = Watched::over(under)
+  // Nothing is counted of an application that nobody could open.
+  @debug.assert_eq(
+    @app.check_all([module_]).map(f => "\{f.check} \{f.at}: \{f.what}"),
+    [],
+  )
   let program = @check.program([module_.plan(cap)])
   let env = @run.Env::new(
     cap,
@@ -65,7 +70,7 @@ async fn Yard::open(
     take_back=false,
     // Only the statements are looked at. A machine with much to do may take long to give a connection.
     connection_within=120_000,
-    table=@meet.judged(env.program).table,
+    table=@meet.judged(program).table,
   )
   let worker = @outside.Worker::new(
     engine,

@@ -3,9 +3,23 @@
 // anew of each panel is read for all of them at once.
 
 ///|
+/// Whoever looks after a panel, and how high up they are. That never changes.
+struct Porter {
+  level : @m.Field[Porter, Int64, @m.Fixed]
+}
+
+///|
+let porter_pen : @m.Pen[Porter] = @m.pen(@m.name("Porter"), c => {
+  level: c.col("level", @m.int),
+})
+
+///|
+let porter : @m.Entity[Porter] = porter_pen.entity()
+
+///|
 struct Panel {
   hall : @m.Field[Panel, @m.Id[Hall], @m.Link]
-  reeve : @m.Field[Panel, @m.Id[Reeve], @m.Link]
+  porter : @m.Field[Panel, @m.Id[Porter], @m.Link]
   /// How high it hangs. Nothing goes by that.
   height : @m.Field[Panel, Int64, @m.Mutable]
   many : @m.Field[Panel, Int64, @m.Derived]
@@ -15,7 +29,7 @@ struct Panel {
 ///|
 let panel_pen : @m.Pen[Panel] = @m.pen(@m.name("Panel"), c => {
   hall: c.refers("hall_id", hall.name),
-  reeve: c.refers("reeve_id", reeve.name),
+  porter: c.refers("porter_id", porter.name),
   height: c.mutable("height", @m.int),
   many: c.derived("many", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
@@ -29,7 +43,7 @@ let panel : @m.Entity[Panel] = panel_pen.entity()
 let looked_after : @m.Condition[Panel] = @m.condition(
   "looked_after",
   of=panel,
-  x => x[panel.f.reeve.then(reeve.f.level)].at_least(@m.lit(1L)),
+  x => x[panel.f.porter.then(porter.f.level)].at_least(@m.lit(1L)),
 )
 
 ///|
@@ -154,7 +168,7 @@ struct Pins {
   /// All panels in one hall, or each in its own.
   one : @m.Field[Pins, Bool, @m.Told]
   halls : @m.Appends[Pins, Hall]
-  reeves : @m.Appends[Pins, Reeve]
+  porters : @m.Appends[Pins, Porter]
   bowls : @m.Appends[Pins, Bowl]
   patrons : @m.Appends[Pins, Patron]
   panels : @m.Appends[Pins, Panel]
@@ -172,7 +186,7 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
     many: i.arg("many", @m.int),
     one: i.arg("one", @m.bool),
     halls: i.appends(hall),
-    reeves: i.appends(reeve),
+    porters: i.appends(porter),
     bowls: i.appends(bowl),
     patrons: i.appends(patron),
     panels: i.appends(panel),
@@ -195,10 +209,10 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
         its = hall_pen.numbered(ctx, i.halls, [hall.f.state.born(Open)])
         out.push(its.row())
       }
-      let who = reeve_pen.numbered(ctx, i.reeves, [reeve.f.level.to(1L)])
+      let who = porter_pen.numbered(ctx, i.porters, [porter.f.level.to(1L)])
       let on = panel_pen.numbered(ctx, i.panels, [
         panel.f.hall.to(its.id()),
-        panel.f.reeve.to(who.id()),
+        panel.f.porter.to(who.id()),
         panel.f.height.to(0L),
       ])
       if first is None {
@@ -280,8 +294,7 @@ let told_anew : @m.Module = @m.module_(
   "told_anew",
   [
     hall.part(),
-    reeve.part(),
-    plot.part(),
+    porter.part(),
     patron.part(),
     bowl.part(),
     panel.part(),
@@ -384,14 +397,20 @@ let told_anew : @m.Module = @m.module_(
           by=[e[f.nr].first_least()],
           shred_pen.in_turn(
             by=[e[f.nr].first_least()],
-            @m.always(
-              poster_pen.apply(
-                shred_pen.born(_ => [shred.f.panel.from(panel_of(x))]),
-                more=[
-                  trace_pen.born(_ => {
-                    [trace.f.panel.from(panel_of(x)), trace.f.nr.from(x[f.nr])]
-                  }),
-                ],
+            trace_pen.in_turn(
+              by=[e[f.nr].first_least()],
+              @m.always(
+                poster_pen.apply(
+                  shred_pen.born(_ => [shred.f.panel.from(panel_of(x))]),
+                  more=[
+                    trace_pen.born(_ => {
+                      [
+                        trace.f.panel.from(panel_of(x)),
+                        trace.f.nr.from(x[f.nr]),
+                      ]
+                    }),
+                  ],
+                ),
               ),
             ),
           ),
@@ -558,7 +577,7 @@ async test "nothing a total goes by is another, and what it goes by is not read"
     assert_eq(
       sent
       .iter()
-      .filter(s => s.sql.contains("\"Reeve\""))
+      .filter(s => s.sql.contains("\"Porter\""))
       .map(s => s.sql)
       .collect(),
       [],
