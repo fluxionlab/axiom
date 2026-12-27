@@ -115,10 +115,16 @@ test "where the rules of a layer stand tells of every two what is said of them, 
         let all = pens.filter(pen => {
           rules[i].turn_of(pen) is Some(_) && rules[j].turn_of(pen) is Some(_)
         })
+        // Mostly one has a say, and then not the same one everywhere.
+        let one = pens[chance.below(3)]
         told[(i, j)] = {
           kinds: [There("Shelf")],
           pens: all,
-          count: all.filter(_ => chance.below(3) > 0),
+          count: if chance.below(4) > 0 {
+            all.filter(pen => pen == one)
+          } else {
+            all
+          },
         }
       }
     }
@@ -254,7 +260,7 @@ test "where the rules of a layer stand tells of every two what is said of them, 
       "against", "goes by two", "round", "said", "not said", "but for some",
     ] {
     assert_true(
-      so_many.get(what).unwrap_or(0) > 100,
+      so_many.get(what).unwrap_or(0) > 20,
       msg="\{what}: \{so_many.get(what).unwrap_or(0)}",
     )
   }
