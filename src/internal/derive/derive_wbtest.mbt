@@ -632,11 +632,12 @@ test "a row of which it cannot be told what is taken from it may be another for 
       by=cell("at"),
     ),
   )
-  let told = (was : @plan.Cells, now : @plan.Cells) => {
+  let told_by = (plan, was : @plan.Cells, now : @plan.Cells) => {
     lines_moved(plan, ty=Int, was=seen(Some(was)), now=seen(Some(now)), named=_ => {
       ""
     })
   }
+  let told = (was, now) => told_by(plan, was, now)
   let fits = a_row(Text("b1"), Int(0), Int(1))
   let large = a_row(Text("b1"), Int(1), Int(1))
   let aside = a_row(Text("b2"), Int(1), Int(1), shown=false)
@@ -645,4 +646,14 @@ test "a row of which it cannot be told what is taken from it may be another for 
   // Of one that does not count nothing is worked out.
   assert_eq(told(aside, aside), [])
   assert_eq(told(large, aside), ["b1"])
+  // Nor can it be told whether it counts.
+  let plan = {
+    ..plan,
+    where_: Apply(Less, [
+      Lit(Int(0L)),
+      Apply(Add, [cell("amount"), Lit(Int(9_223_372_036_854_775_807L))]),
+    ]),
+  }
+  assert_eq(told_by(plan, fits, large), ["b1"])
+  assert_eq(told_by(plan, large, aside), ["b1", "b2"])
 }
