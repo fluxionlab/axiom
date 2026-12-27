@@ -1210,7 +1210,7 @@ fn Lines::happens(self : Lines, n : Int32) -> Unit {
         }
       }
       self.limits_ask(now, entity, at)
-      self.copies(now, entity, columns, at)
+      self.below(now, entity, columns, at)
       self.puts(n, entity, columns.filter_map(c => self.column(entity, c)), at)
     }
     Removed => {
@@ -1419,7 +1419,7 @@ fn Lines::follow(
   self.enters(from, entity, Some(columns), [], at)
   self.totals(from, entity, Some(columns), TotalUp, at)
   self.limits_ask(from, entity, at)
-  self.copies(from, entity, columns, at)
+  self.below(from, entity, columns, at)
 }
 
 ///|
@@ -1446,45 +1446,71 @@ fn Lines::limits_ask(
 }
 
 ///|
-/// The rows further down that copy one of these columns, where a limit of theirs asks it: that has to
-/// hold of what it is now.
-fn Lines::copies(
+/// The rows further down of which something goes by one of these columns: a limit has to hold of what it is now, and a
+/// timer may have nothing left to wait for.
+fn Lines::below(
   self : Lines,
   from : Start,
   entity : String,
   columns : Array[String],
   at : String,
 ) -> Unit {
-  for d in self.program.derived {
-    guard d.formula is Lookup(_) &&
-      self.program.limits_of(d.entity) is Some(limits) &&
-      limits.checks.iter().any(c => c.cond.own_columns(Host).contains(d.column)) else {
+  for limits in self.program.limits {
+    for c in limits.checks {
+      self.go_by(
+        limits.entity,
+        c.cond,
+        LimitUp,
+        LimitUp,
+        from,
+        entity,
+        columns,
+        at,
+      )
+    }
+  }
+  for t in self.program.timers {
+    self.go_by(t.entity, t.while_, DueUp, Waits, from, entity, columns, at)
+  }
+}
+
+///|
+/// Holds the rows of `of` that `cond` is about where it goes by one of these columns of the rows of `from`: for
+/// `why`, and those on the way to them for `up`.
+fn Lines::go_by(
+  self : Lines,
+  of : String,
+  cond : @plan.Ast,
+  up : @plan.Why,
+  why : @plan.Why,
+  from : Start,
+  entity : String,
+  columns : Array[String],
+  at : String,
+) -> Unit {
+  for above in above(self.program, of, cond) {
+    guard above.entity() == entity && columns.contains(above.column) else {
       continue
     }
-    let (hops, last) = stored(self.program, d.entity, [], Some(d.column))
-    let entities = [d.entity, ..hops.map(h => h.to)]
-    for k in 1..<=hops.length() {
-      let read = if k < hops.length() { Some(hops[k].via) } else { last }
-      guard entities[k] == entity &&
-        read is Some(read) &&
-        columns.contains(read) else {
-        continue
+    let mut line = match from {
+      Held(line) => line
+      Of(node, _, _) =>
+        self.hold(entity, Row(node~), up, when=when_of(node), at~)
+      Listed(_) => continue
+    }
+    for j = above.hops.length() - 1; j >= 0; j = j - 1 {
+      let (entity, why) = if j == 0 {
+        (of, why)
+      } else {
+        (above.hops[j - 1].to, up)
       }
-      let mut line = match from {
-        Held(line) => line
-        Of(node, _, _) =>
-          self.hold(entity, Row(node~), LimitUp, when=when_of(node), at~)
-        Listed(_) => continue
-      }
-      for j = k - 1; j >= 0; j = j - 1 {
-        line = self.hold(
-          entities[j],
-          Within(line~, hops[j].via),
-          LimitUp,
-          when=self.after(line),
-          at~,
-        )
-      }
+      line = self.hold(
+        entity,
+        Within(line~, above.hops[j].via),
+        why,
+        when=self.after(line),
+        at~,
+      )
     }
   }
 }

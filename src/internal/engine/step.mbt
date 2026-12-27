@@ -576,7 +576,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     ending.troubles is [] {
     return self.gives_back(ending, outcome)
   }
-  self.holds_what_it_writes(writes)
+  self.holds_what_it_writes(writes, fired)
   let now = self.now.unwrap_or(self.received)
   tell(env, BeforeLanding)
   let landed = @land.land(

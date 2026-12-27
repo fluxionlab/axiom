@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn above(@plan.Program, String, @plan.Ast) -> Array[Above]
+
 pub fn conjuncts(@plan.Ast) -> Array[@plan.Ast]
 
 pub fn doors(Array[@plan.RootPlan]) -> Array[@plan.DoorPlan]
@@ -27,6 +29,12 @@ pub fn trees(@plan.Program) -> Array[Tree]
 // Errors
 
 // Types and methods
+pub struct Above {
+  hops : Array[@plan.Hop]
+  column : String
+}
+pub fn Above::entity(Self) -> String
+
 pub struct Batch {
   entity : String
   within : String

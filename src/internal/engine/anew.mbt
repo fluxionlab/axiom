@@ -366,7 +366,9 @@ async fn Work::is_so_in_the_database(self : Work) -> Unit {
     let written : Written = { after, touched: self.store.now.keys().collect(), }
     let done = try {
       written.totals(self)
-      written.limits()
+      let rows = written.and_below()
+      written.limits(rows)
+      written.timers(rows)
       true
     } catch {
       @run.Stop::Broken(why) if again > 0 && why.has_prefix("ANEW-SHOWS") =>
@@ -463,7 +465,7 @@ fn Work::from_nothing(
 
 ///|
 /// The rows it has touched, and those that lead up to one of these by whichever references, as far down as there is
-/// something that has checks.
+/// something that has checks or timers.
 async fn Written::and_below(self : Written) -> Array[@plan.RowKey] {
   let after = self.after
   let worth = after.run.engine.index.checked_below
@@ -509,9 +511,8 @@ async fn Written::and_below(self : Written) -> Array[@plan.RowKey] {
 ///|
 /// Each check of each of these rows holds, and no other has a key of theirs. That what they point at is there the
 /// database sees to by itself, of all of them.
-async fn Written::limits(self : Written) -> Unit {
+async fn Written::limits(self : Written, rows : Array[@plan.RowKey]) -> Unit {
   let after = self.after
-  let rows = self.and_below()
   for limits in after.program().limits {
     let mine = rows.filter(key => key.entity == limits.entity)
     for check in limits.checks {
@@ -562,6 +563,36 @@ async fn Written::limits(self : Written) -> Unit {
             "\{all.join(" and ")} are \{key.entity} with one key, \{plan.columns.join(", ")}",
           )
         }
+      }
+    }
+  }
+}
+
+///|
+/// No timer has gone off for one of these that has nothing to wait for. Where it goes by the clock that may be so
+/// without anybody having written anything.
+async fn Written::timers(self : Written, rows : Array[@plan.RowKey]) -> Unit {
+  let after = self.after
+  for timer in after.program().timers {
+    let mut by_the_clock = false
+    timer.while_.walk(x => {
+      if x is (Now | EvenLate(_) | Received) {
+        by_the_clock = true
+      }
+    })
+    guard !by_the_clock else { continue }
+    let rows = rows.filter(key => key.entity == timer.entity)
+    let waits = (key : @plan.RowKey) => {
+      @eval.holds(timer.while_, after.eyes(host=Row(key), event=Row(key)))
+    }
+    after.read_ahead(rows, key => ignore(waits(key)))
+    for row in rows {
+      if !after.ask(() => waits(row)) &&
+        @land.fired_at(after.tx(), after.store.tables, timer=timer.name, row~)
+        is Some(_) {
+        anew_shows(
+          "\{timer.name} has gone off for \{row.id}, which has nothing to wait for, and will not again",
+        )
       }
     }
   }

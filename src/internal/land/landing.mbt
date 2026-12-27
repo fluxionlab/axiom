@@ -832,8 +832,18 @@ async fn Tables::land_in(
     landing.event.done_at,
     landing.fired,
   )
+  let silent : Map[(String, Array[String]), Array[String]] = Map([])
   for row, fired in alone {
-    wrote.push(writer.fire(row, fired))
+    if fired.iter().all(f => f.at is None) {
+      silent
+      .get_or_init((row.entity, fired.map(f => f.timer)), () => [])
+      .push(row.id)
+    } else {
+      wrote.push(writer.fire(row, fired))
+    }
+  }
+  for at, ids in silent {
+    writer.silence(at.0, at.1, ids, wrote)
   }
   if landing.event.cause is Seed {
     writer.count_on(rows)
@@ -925,6 +935,40 @@ async fn Writer::fire(
     )
   }
   { row, statements: 1, aside: false, version: version.to_int(), }
+}
+
+///|
+/// These rows of the entity have nothing left that these timers wait for: however many they are, it is said once.
+async fn Writer::silence(
+  self : Writer,
+  entity : String,
+  timers : Array[String],
+  ids : Array[String],
+  wrote : Array[Wrote],
+) -> Unit raise @run.Stop {
+  let sets = timers.map(t => "\{@names.fired(t)} = NULL").join(", ")
+  for part in self.parts(ids, 1) {
+    let found = self.query(
+      "UPDATE \{@names.table(entity)} SET \{sets} WHERE \"id\" IN (\{part.0}) RETURNING \"id\", \{@names.own(Version)}",
+      part.1,
+    )
+    guard found.length() == part.1.length() else {
+      raise Broken(
+        "not every row of \{entity} with a timer that waits no more is there",
+      )
+    }
+    for one in found {
+      guard (one.get_at(0), one.get_at(1)) is (Some(Text(id)), Some(Int(n))) else {
+        raise Broken("a row of \{entity} without its id or its version")
+      }
+      wrote.push({
+        row: { entity, id, },
+        statements: 1,
+        aside: false,
+        version: n.to_int(),
+      })
+    }
+  }
 }
 
 ///|

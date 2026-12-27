@@ -454,7 +454,8 @@ pub struct Timer[E] {
 }
 
 ///|
-/// It comes when the time in `at` is there and `while_` holds. Both are asked again under the lock. What is
+/// It comes when the time in `at` is there and `while_` holds. Both are asked again under the lock. It comes once for a
+/// time; and once more where `while_` has not held for a while and holds again, whichever row that hangs on. What is
 /// done then is said in the wires of a module, with `on(timer.due(), ..)`; an application in which nobody
 /// says it is not opened.
 pub fn[E, T : Moment, K : Stored] timer(

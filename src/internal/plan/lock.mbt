@@ -102,6 +102,9 @@ pub(all) enum Why {
   AnsweredLate
   Due
   DueUp
+  /// It has a timer that goes by a row above, and that one is written: once it has nothing to wait for it forgets
+  /// that the timer has gone off.
+  Waits
   /// Walked to by what is sent to the other side.
   SentUp
   /// What was received and is being done.
