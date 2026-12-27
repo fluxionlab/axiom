@@ -198,8 +198,9 @@ struct Loads {
   spot : @m.Field[Loads, Int64, @m.Told]
   /// How many bins there are to be made.
   more : @m.Field[Loads, Int64, @m.Told]
-  loads : @m.Appends[Loads, Load]
-  made : @m.Appends[Loads, Bin]
+  /// Only where it hands any over: no rule is before or after what a decision hands over.
+  loads : @m.Appends[Loads, Load]?
+  made : @m.Appends[Loads, Bin]?
 }
 
 ///|
@@ -253,7 +254,7 @@ fn Telling::module_(self : Telling) -> Hearth_ {
       out
     },
   )
-  let loads_of = (name : String, hands : Bool) => {
+  let loads_of = (name : String, hands : Bool, makes : Bool) => {
     @m.interaction(
       name,
       who=@m.system,
@@ -272,25 +273,33 @@ fn Telling::module_(self : Telling) -> Hearth_ {
           k: i.arg("k", @m.int),
           spot: i.arg("spot", @m.int),
           more: i.arg("more", @m.int),
-          loads: i.appends(load),
-          made: i.appends(bin),
+          loads: if hands {
+            Some(i.appends(load))
+          } else {
+            None
+          },
+          made: if makes {
+            Some(i.appends(bin))
+          } else {
+            None
+          },
         }
       },
       decide=(_, args, i) => {
         let made = []
         for nr in 0L..<args[i.more] {
           made.push(
-            bin_pen.row(i.made, [
+            bin_pen.row(i.made.unwrap(), [
               b.yard.to(args[i.yard]),
               b.spot.to(args[i.spot] + nr * 2L),
               b.high.to(1L),
             ]),
           )
         }
-        guard hands else { return made }
+        guard i.loads is Some(loads) else { return made }
         args[i.writers].mapi((nr, writer) => {
           let at = args[i.bins][nr % args[i.bins].length()]
-          load_pen.row(i.loads, [
+          load_pen.row(loads, [
             l.yard.to(args[i.yard]),
             l.bin.to(at),
             l.next.to(args[i.nexts][nr % args[i.nexts].length()]),
@@ -309,10 +318,13 @@ fn Telling::module_(self : Telling) -> Hearth_ {
       },
     )
   }
-  let comes : @m.Interaction[Loads, Unit, @m.System] = loads_of("Comes", true)
+  let comes : @m.Interaction[Loads, Unit, @m.System] = loads_of(
+    "Comes", true, false,
+  )
   let runs : @m.Interaction[Loads, Unit, @m.System] = loads_of(
     "Runs",
     self.becomes is Come,
+    self.becomes is Found,
   )
   let through = (
     w : @m.Wiring,
@@ -343,7 +355,6 @@ fn Telling::module_(self : Telling) -> Hearth_ {
       hall.part(),
       reeve.part(),
       patron.part(),
-      plot.part(),
       bin.part(),
       load.part(),
       yards.part(),
