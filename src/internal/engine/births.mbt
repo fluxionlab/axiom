@@ -374,6 +374,7 @@ fn Work::lines_of(
 
 ///|
 /// None too where it is not known yet: then it is not read ahead, but when it is asked for.
+/// Whatever is missing is forgotten with it, so it is not to be asked while others find out what they lack.
 fn Work::known_group(
   self : Work,
   f : () -> String? raise @eval.Short,
@@ -398,12 +399,18 @@ fn Work::is_for_one_there(
 }
 
 ///|
-/// Whether this column of a row that a group makes is told from all of the group when that row comes. Where all are
-/// counted, there are none as long as it is not there.
+/// Whether this column of a row that a group makes is told from what was there before when that row comes.
 fn Work::begins_with_all(self : Work, d : @plan.DerivedPlan) -> Bool {
   self.run.engine.index.facts.projects.get(d.entity) is Some(one) &&
   one.column != d.column &&
-  !(one.where_ is Lit(Bool(true)))
+  !has_none_before(one, d)
+}
+
+///|
+/// Whether there are none this column is computed from as long as there is no row `one` counts for: `one` counts all of
+/// the same group. What is computed from others, or by what other columns have, may well be there before.
+fn has_none_before(one : @plan.DerivedPlan, d : @plan.DerivedPlan) -> Bool {
+  one.where_ is Lit(Bool(true)) && d.source == one.source && d.by == one.by
 }
 
 ///|
@@ -420,23 +427,49 @@ fn Work::lines_behind(
       if d.entity == one.0 &&
         d.by is Alike(pairs) &&
         (!projects.contains(d.entity) || self.begins_with_all(d)) &&
-        self.known_group(() => {
-          let key : @plan.Cells = Map([])
-          for pair in pairs {
-            match one.1.get(pair.1) {
-              None | Some(Null | Gone) => return None
-              Some(Text(id)) if is_foretold(id) => return None
-              Some(value) => key[pair.1] = value
-            }
-          }
-          Some(self.store.group_with(d, key))
-        })
-        is Some(of) {
+        self.group_by_key(d, pairs, one.1) is Some(of) {
         out[(place, of)] = 0
       }
     }
   }
   out
+}
+
+///|
+/// The group that counts for a row that has these cells, where they tell it. Nothing is read for that, nor is it
+/// forgotten what others have found missing: see `known_group`.
+fn Work::group_by_key(
+  self : Work,
+  d : @plan.DerivedPlan,
+  pairs : Array[(String, String)],
+  cells : @plan.Cells,
+) -> String? {
+  let key : @plan.Cells = Map([])
+  for pair in pairs {
+    match cells.get(pair.1) {
+      None | Some(Null | Gone) => return None
+      Some(Text(id)) if is_foretold(id) => return None
+      Some(value) => key[pair.1] = value
+    }
+  }
+  Some(self.store.group_with(d, key)) catch {
+    _ => None
+  }
+}
+
+///|
+/// The lines that are asked for when the row comes that stands for the group of a row with these cells: that is when the
+/// first one comes of which there are any by `d`.
+fn Work::lines_begun(
+  self : Work,
+  d : @plan.DerivedPlan,
+  cells : @plan.Cells,
+) -> Map[(Int32, String), Int32] {
+  if self.projects(d) && d.by.key(cells) is Some(key) {
+    self.lines_behind([(d.entity, key)])
+  } else {
+    Map([])
+  }
 }
 
 ///|
@@ -449,13 +482,14 @@ fn Work::lines_with(
   for one in rows {
     for place, d in self.program().derived {
       if d.source == one.0 &&
-        self.known_group(() => self.store.group_in(d, one.1)) is Some(of) &&
-        (if self.is_for_one_there(d, of) {
-          d.formula is (Latest(..) | Earliest(..))
-        } else {
-          self.begins_with_all(d)
-        }) {
-        out[(place, of)] = 0
+        self.known_group(() => self.store.group_in(d, one.1)) is Some(of) {
+        if !self.is_for_one_there(d, of) {
+          for at, _ in self.lines_begun(d, one.1) {
+            out[at] = 0
+          }
+        } else if d.formula is (Latest(..) | Earliest(..)) {
+          out[(place, of)] = 0
+        }
       }
     }
   }

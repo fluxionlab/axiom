@@ -164,9 +164,8 @@ async fn Work::comes_or_goes(
         Some(Some(was)) => { ..was, cells, }
         _ => {
           store.base[key] = None
-          // All of the group are counted, so the database has none of them.
-          if d.where_ is Lit(Bool(true)) {
-            for one in self.run.engine.index.gathers.get(d.entity).unwrap_or([]) {
+          for one in self.run.engine.index.gathers.get(d.entity).unwrap_or([]) {
+            if has_none_before(d, one.1) {
               let set = line_of(
                 one.1,
                 self.ask(() => store.group_with(one.1, cells)),

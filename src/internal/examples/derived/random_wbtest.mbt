@@ -241,14 +241,18 @@ async fn not_the_same(t : @trial.Trial) -> Array[String] {
   for b in bays {
     let (site, tag) = (b[bay.f.site], b[bay.f.tag])
     let before = []
+    let mut turned = 0
     for one in bays {
       if one[bay.f.site] == site && one[bay.f.next] == tag {
         before.push(one[bay.f.tag])
       }
+      if one[bay.f.site] == tag && one[bay.f.tag] == site {
+        turned += 1
+      }
     }
     before.sort()
-    let is_ = "\{b[bay.f.before]} \{@debug.to_string(b[bay.f.last_before])}"
-    let has_to = "\{before.length()} \{@debug.to_string(before.last())}"
+    let is_ = "\{b[bay.f.before]} \{@debug.to_string(b[bay.f.last_before])} \{b[bay.f.alike_]} \{b[bay.f.turned]}"
+    let has_to = "\{before.length()} \{@debug.to_string(before.last())} 1 \{turned}"
     if is_ != has_to {
       wrong.push("bay \{site} \{tag}, before it: is \{is_}, comes to \{has_to}")
     }
@@ -286,20 +290,21 @@ async fn not_the_same(t : @trial.Trial) -> Array[String] {
     })
   not_as(wrong, "spots", is_, has_to)
   let y = yard.f
+  let bays = t.rows(bay).map(b => b[bay.f.site])
   not_as(
     wrong,
     "yards",
     t
     .rows(yard)
     .map(r => {
-      "\{r[y.site]}: every=\{r[y.there]} many=\{r[y.many]} last=\{@debug.to_string(r[y.last])} spots=\{r[y.spots]}"
+      "\{r[y.site]}: every=\{r[y.there]} many=\{r[y.many]} last=\{@debug.to_string(r[y.last])} spots=\{r[y.spots]} bays=\{r[y.bays]}"
     }),
     yards
     .to_array()
     .map(one => {
       let it = worked_out(one.1)
       let spots = of_spots(spots, k => k.1 == one.0)
-      "\{one.0}: \{it[0]} \{it[1]} \{it[3]} spots=\{spots.0}"
+      "\{one.0}: \{it[0]} \{it[1]} \{it[3]} spots=\{spots.0} bays=\{bays.filter(site => site == one.0).length()}"
     }),
   )
   not_as(

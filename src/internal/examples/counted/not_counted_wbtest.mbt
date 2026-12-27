@@ -48,6 +48,28 @@ let ledge : @m.Entity[Ledge] = @m.projection(
 )
 
 ///|
+/// All jugs with one number, full or empty, and what somebody has put up for that number, be it before.
+struct Nook {
+  yard : @m.Field[Nook, @m.Id[Hall], @m.Link]
+  no : @m.Field[Nook, Int64, @m.Fixed]
+  many : @m.Field[Nook, Int64, @m.Derived]
+  placards : @m.Field[Nook, Int64, @m.Derived]
+}
+
+///|
+let nook : @m.Entity[Nook] = @m.projection(
+  @m.name("Nook"),
+  of=jug,
+  many="many",
+  (g, many) => {
+    yard: g.by_ref("yard_id", jug.f.yard),
+    no: g.maybe_by("no", jug.f.ledge),
+    many,
+    placards: g.derived("placards", @m.int),
+  },
+)
+
+///|
 struct Placard {
   yard : @m.Field[Placard, @m.Id[Hall], @m.Link]
   no : @m.Field[Placard, Int64, @m.Fixed]
@@ -78,6 +100,8 @@ struct Stacks {
   full : @m.Field[Stacks, Int64, @m.Told]
   /// On each ledge there is a full one besides, to which nothing is done.
   beside : @m.Field[Stacks, Bool, @m.Told]
+  /// And where they are put to there is an empty one.
+  beyond : @m.Field[Stacks, Bool, @m.Told]
   yards : @m.Appends[Stacks, Hall]
   placards : @m.Appends[Stacks, Placard]
   jugs : @m.Appends[Stacks, Jug]
@@ -93,6 +117,7 @@ let stacks : @m.Interaction[Stacks, Unit, @m.System] = @m.interaction(
     one: i.arg("one", @m.bool),
     full: i.arg("full", @m.int),
     beside: i.arg("beside", @m.bool),
+    beyond: i.arg("beyond", @m.bool),
     yards: i.appends(hall),
     placards: i.appends(placard),
     jugs: i.appends(jug),
@@ -122,8 +147,9 @@ let stacks : @m.Interaction[Stacks, Unit, @m.System] = @m.interaction(
             ]),
           )
         }
-        // Where they are put to there is an empty one.
-        puts(no + 1000L, 6000L + nr, 0L)
+        if args[i.beyond] {
+          puts(no + 1000L, 6000L + nr, 0L)
+        }
         if args[i.beside] {
           puts(no, 5000L + nr, 1L)
         }
@@ -174,6 +200,7 @@ fn handled(what : Handled) -> @m.Module {
       plot.part(),
       jug.part(),
       ledge.part(),
+      nook.part(),
       placard.part(),
       stacks.part(),
       handles.part(),
@@ -189,6 +216,15 @@ fn handled(what : Handled) -> @m.Module {
       w.compute(
         ledge.f.last,
         @m.latest(jug, by=on_ledge, value~, order=value, where_=is_full),
+      )
+      w.compute(
+        nook.f.placards,
+        @m.count(
+          placard,
+          by=@m.alike(placard.f.yard.is_in(nook.f.yard), more=[
+            placard.f.no.is_in(nook.f.no),
+          ]),
+        ),
       )
       w.compute(hall.f.total, @m.count(jug, by=j.yard))
       let by_placard = @m.alike(j.yard.is_in(placard.f.yard), more=[
@@ -265,15 +301,26 @@ let told_and_by_hand : String =
   #|    OR r."last" IS NOT (SELECT max(j."nr") FROM "Jug" j WHERE j."ledge" = r."no" AND j."full" > 0))
 
 ///|
+/// The same of the nooks.
+let nooks_by_hand : String =
+  #|SELECT
+  #|  (SELECT count(*) FROM "Nook"),
+  #|  (SELECT count(DISTINCT j."ledge") FROM "Jug" j),
+  #|  (SELECT count(*) FROM "Nook" n WHERE
+  #|    n."many" <> (SELECT count(*) FROM "Jug" j WHERE j."ledge" = n."no")
+  #|    OR n."placards" <> (SELECT count(*) FROM "Placard" p WHERE p."no" = n."no"))
+
+///|
 async test "whether what comes, goes or is put elsewhere counts or not, it takes no more where there are more" {
   let wrong = []
   let mut tried = 0
   for what in [Another(0L), Another(1L), Beyond, Goes_, PutTo, PutAway, Turned] {
     for full in [0L, 1L] {
       for one in [true, false] {
-        for beside in [true, false] {
+        for beside in [(true, true), (false, true), (false, false)] {
+          let (beside, beyond) = beside
           let all = []
-          let name = "\{@debug.to_string(what)}, full \{full}, on one ledge \{one}, another beside it \{beside}"
+          let name = "\{@debug.to_string(what)}, full \{full}, on one ledge \{one}, another beside it \{beside}, one beyond \{beyond}"
           for many in [1, 4, 12] {
             let under : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
             let yard = Yard::open(under, handled(what), [])
@@ -283,6 +330,7 @@ async test "whether what comes, goes or is put elsewhere counts or not, it takes
                 stacks.f.one.to(one),
                 stacks.f.full.to(full),
                 stacks.f.beside.to(beside),
+                stacks.f.beyond.to(beyond),
               ]).born
               .iter()
               .find_first(r => r.entity == "Hall")
@@ -302,6 +350,12 @@ async test "whether what comes, goes or is put elsewhere counts or not, it takes
               row.get_at(3) != Some(Int(0L)) {
               wrong.push("\{name}, \{many}: \{@debug.to_string(row.values)}")
             }
+            let row = yard.watched.under.query(nooks_by_hand, [])[0]
+            if row.get_at(0) != row.get_at(1) || row.get_at(2) != Some(Int(0L)) {
+              wrong.push(
+                "\{name}, \{many}, nooks: \{@debug.to_string(row.values)}",
+              )
+            }
             under.close()
           }
           if told_apart(all) is Some(why) {
@@ -312,6 +366,6 @@ async test "whether what comes, goes or is put elsewhere counts or not, it takes
       }
     }
   }
-  assert_eq(tried, 56)
+  assert_eq(tried, 84)
   assert_eq(wrong.join("\n"), "")
 }

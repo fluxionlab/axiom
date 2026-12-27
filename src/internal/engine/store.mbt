@@ -1,6 +1,7 @@
 ///|
 /// The rows of an entity that point at one with this column; or that have the same as the others of a group in some
-/// columns, all of which are named here, and then `of` is the name of the group: see `Store::group_in`.
+/// columns, and then `of` is the name of the group (see `Store::group_in`), and all of them are named here, each with
+/// the one it has to be the same as: by the same two columns the other way round it is another group.
 #derive(Eq, Hash)
 priv struct Children {
   entity : String
@@ -270,7 +271,11 @@ fn Store::hosts_in(
 ///|
 /// The rows of this group.
 fn line_of(d : @plan.DerivedPlan, of : String) -> Children {
-  { entity: d.source, column: d.by.columns().join(","), of, }
+  let column = match d.by {
+    Refers(column) => column
+    Alike(pairs) => pairs.map(p => "\{p.0} is \{p.1}").join(", ")
+  }
+  { entity: d.source, column, of, }
 }
 
 ///|

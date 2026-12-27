@@ -1001,11 +1001,11 @@ fn Work::comes_into(
       .hosts_in(d, of)
       .iter()
       .any(id => self.store.get({ entity: d.entity, id, }) is Some(_))
-    if (if there {
-        d.formula is (Latest(..) | Earliest(..))
-      } else {
-        self.begins_with_all(d)
-      }) {
+    if !there {
+      for at, _ in self.lines_begun(d, now) {
+        into[at] = ()
+      }
+    } else if d.formula is (Latest(..) | Earliest(..)) {
       into[(place, of)] = ()
     }
   }

@@ -145,6 +145,9 @@ struct Bay {
   /// How many come before it, and the tag of the last of them.
   before : @m.Field[Bay, Int64, @m.Derived]
   last_before : @m.Field[Bay, Int64?, @m.Derived]
+  /// How many have the same two numbers, and how many have them the other way round.
+  alike_ : @m.Field[Bay, Int64, @m.Derived]
+  turned : @m.Field[Bay, Int64, @m.Derived]
 }
 
 ///|
@@ -157,6 +160,8 @@ let bay_pen : @m.Pen[Bay] = @m.pen(
     next: c.col("next", @m.int),
     before: c.derived("before", @m.int),
     last_before: c.derived("last_before", @m.opt(@m.int)),
+    alike_: c.derived("alike", @m.int),
+    turned: c.derived("turned", @m.int),
   },
   // The one whose rows it is told by has them the other way round.
   keys=f => [@m.key([f.tag.col(), f.site.col()], or_refuse=taken)],
@@ -266,6 +271,8 @@ struct Yard {
   last : @m.Field[Yard, Int64?, @m.Derived]
   /// How many spots there are at this site.
   spots : @m.Field[Yard, Int64, @m.Derived]
+  /// How many bays: they are put up whether there is any parcel or not.
+  bays : @m.Field[Yard, Int64, @m.Derived]
 }
 
 ///|
@@ -279,6 +286,7 @@ let yard : @m.Entity[Yard] = @m.projection(
     many: g.derived("many", @m.int),
     last: g.derived("last", @m.opt(@m.int)),
     spots: g.derived("spots", @m.int),
+    bays: g.derived("bays", @m.int),
   },
 )
 
@@ -643,6 +651,14 @@ fn of_depots(w : @m.Wiring) -> Unit {
   let by = @m.alike(b.site.is_in(b.site), more=[b.next.is_in(b.tag)])
   w.compute(b.before, @m.count(bay, by~))
   w.compute(
+    b.alike_,
+    @m.count(bay, by=@m.alike(b.site.is_in(b.site), more=[b.tag.is_in(b.tag)])),
+  )
+  w.compute(
+    b.turned,
+    @m.count(bay, by=@m.alike(b.site.is_in(b.tag), more=[b.tag.is_in(b.site)])),
+  )
+  w.compute(
     b.last_before,
     @m.latest(bay, by~, value=x => x[b.tag], order=x => x[b.tag]),
   )
@@ -692,6 +708,7 @@ fn of_depots(w : @m.Wiring) -> Unit {
     ),
   )
   w.compute(y.spots, @m.count(spot, by=@m.alike(s.site.is_in(y.site))))
+  w.compute(y.bays, @m.count(bay, by=@m.alike(bay.f.site.is_in(y.site))))
   w.compute(depot.f.spots, @m.count(spot, by=s.depot))
   w.compute(depot.f.tags, @m.sum(spot, by=s.depot, value=x => x[s.tag]))
 }

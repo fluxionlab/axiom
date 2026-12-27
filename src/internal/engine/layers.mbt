@@ -468,11 +468,11 @@ priv struct Doers {
   start : Touched
   /// The columns of rows of which some rule is on record that it has changed them.
   named : Map[(@plan.RowKey, String), Unit]
-  /// By the source of a derived column and the column it goes by, and then by the host: the rows that were or
-  /// are below it, each with who has changed it, in the order of the rules.
-  rows : Map[(String, String), Map[String, Array[@land.Origins]]]
+  /// By the entity of a derived column, its source and the columns it goes by, and then by the group: the rows that
+  /// were or are of it, each with who has changed it, in the order of the rules.
+  rows : Map[(String, String, String), Map[String, Array[@land.Origins]]]
   /// The same of the derived columns that have changed.
-  totals : Map[(String, String), Map[String, Array[Place]]]
+  totals : Map[(String, String, String), Map[String, Array[Place]]]
 }
 
 ///|
@@ -561,7 +561,7 @@ async fn Work::fed_by(
       }
     }
   }
-  let line = (derived.source, derived.by.columns().join(","))
+  let line = (derived.entity, derived.source, line_of(derived, "").column)
   let group = match self.ledger.stands_for.get(host) {
     Some((group, _)) => Some(group)
     None => self.ask(() => self.store.group_of(derived, host.id))

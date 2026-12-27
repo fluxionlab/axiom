@@ -36,6 +36,10 @@ struct Day {
   day : @m.Field[Day, Int64, @m.Fixed]
   shifts : @m.Field[Day, Int64, @m.Derived]
   hours : @m.Field[Day, Int64, @m.Derived]
+  /// How often it was seen, be it before there was such a day; and how many shifts of the crew have as many hours as
+  /// the number of the day, on whichever day they are.
+  seen : @m.Field[Day, Int64, @m.Derived]
+  as_long : @m.Field[Day, Int64, @m.Derived]
 }
 
 ///|
@@ -48,6 +52,8 @@ let day : @m.Entity[Day] = @m.projection(
     day: g.maybe_by("day", shift.f.day),
     shifts,
     hours: g.derived("hours", @m.int),
+    seen: g.derived("seen", @m.int),
+    as_long: g.derived("as_long", @m.int),
   },
 )
 
@@ -319,6 +325,24 @@ let crews : @m.Module = @m.module_(
         value=x => x[shift.f.hours],
       ),
     )
+    w.compute(
+      day.f.seen,
+      @m.count(
+        seen_,
+        by=@m.alike(seen_.f.crew.is_in(day.f.crew), more=[
+          seen_.f.day.is_in(day.f.day),
+        ]),
+      ),
+    )
+    w.compute(
+      day.f.as_long,
+      @m.count(
+        shift,
+        by=@m.alike(shift.f.crew.is_in(day.f.crew), more=[
+          shift.f.hours.is_in(day.f.day),
+        ]),
+      ),
+    )
     w.compute(crew.f.days, @m.count(day, by=day.f.crew))
     w.compute(crew.f.sum, @m.sum(day, by=day.f.crew, value=x => x[day.f.day]))
   },
@@ -407,6 +431,22 @@ async fn Rota::does(self : Rota, what : String, day : Int64, n : Int64) -> Unit 
 ///|
 /// The days there are, with how many shifts and hours; what the crew has of them; and what was seen.
 async fn Rota::rows(self : Rota) -> String {
+  // What others tell of a day is as it comes of counting them.
+  for d in self.t.rows(day) {
+    let (its, no) = (d[day.f.crew], d[day.f.day])
+    let seen = self.t
+      .rows(seen_)
+      .filter(s => s[seen_.f.crew] == its && s[seen_.f.day] == no)
+      .length()
+    let as_long = self.t
+      .rows(shift)
+      .filter(s => s[shift.f.crew] == its && s[shift.f.hours] == no)
+      .length()
+    assert_eq(
+      "\{no}: \{d[day.f.seen]} \{d[day.f.as_long]}",
+      "\{no}: \{seen} \{as_long}",
+    )
+  }
   let days = self.t
     .rows(day)
     .filter(d => d[day.f.crew] == self.crew)
