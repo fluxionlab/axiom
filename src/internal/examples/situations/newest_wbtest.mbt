@@ -178,7 +178,7 @@ let chalking : @m.Interaction[Chalking, Unit, @m.System] = @m.interaction(
 /// does it all once more the other way round, the other rule makes them, and they have the same ids again, so
 /// that this is no sign of an order that nobody has said.
 async test "of those that are alike the last is told by the ids, and that shows no order" {
-  let writes = (i : Chalking) => {
+  let writes = (i : Chalking, place : Int32?) => {
     @m.each(
       tick,
       within=tick.f.hall,
@@ -186,65 +186,88 @@ async test "of those that are alike the last is told by the ids, and that shows 
       where_=(_, _) => @m.lit(true),
       through=@m.any_order(why="each makes its own"),
       (x, e) => {
-        @m.always(
-          tick_pen.apply(x.moves(tick.f.st, from=[P], to=H, or_refuse=no), more=[
-            chalk_pen.born(_ => {
-              [
-                chalk.f.wall.from(e[i.wall]),
-                chalk.f.tick.from(x.id()),
-                chalk.f.day.from(@m.lit(1L)),
-                chalk.f.n.from(x[tick.f.k]),
-              ]
-            }),
+        in_its_turn(
+          tick_pen,
+          place,
+          @m.always(
+            tick_pen.apply(x.moves(tick.f.st, from=[P], to=H, or_refuse=no), more=[
+              chalk_pen.born(_ => {
+                [
+                  chalk.f.wall.from(e[i.wall]),
+                  chalk.f.tick.from(x.id()),
+                  chalk.f.day.from(@m.lit(1L)),
+                  chalk.f.n.from(x[tick.f.k]),
+                ]
+              }),
+            ]),
+          ),
+        )
+      },
+    )
+  }
+  let module_ = (places : (Int32?, Int32?)) => {
+    stools_module(
+      [],
+      more=[tick.part(), wall.part(), chalk.part(), chalking.part()],
+      wires=w => {
+        w.compute(
+          wall.f.last,
+          @m.latest(
+            chalk,
+            by=chalk.f.wall,
+            value=x => x[chalk.f.n],
+            order=x => x[chalk.f.day],
+            where_=_ => @m.lit(true),
+          ),
+        )
+        w.when_asked(chalking, (i, _) => {
+          [writes(i, places.0), writes(i, places.1)]
+        })
+      },
+    )
+  }
+  let five = "1 1, 1 2, 1 3, 1 4, 1 5"
+  for
+    one in [
+      (
+        "two rules, five marks, nothing said",
+        "needs an order",
+        None,
+        None,
+        "WriteChalks#1 ; WriteChalks#2: Tick.st",
+      ),
+      ("two rules, five marks", five, Some(0), Some(1), ""),
+      ("two rules, five marks, turned", five, Some(1), Some(0), ""),
+    ] {
+    came(
+      one.0,
+      one.1,
+      module_((one.2, one.3)),
+      [("Chalk", "\"day\", \"n\"")],
+      asks=one.4,
+      async fn(t) {
+        let on = t.seed(wall, [@trial.holds(wall.f.x, 0L)])
+        let id = t.seed(hall, [@trial.holds(hall.f.most, 0L)])
+        for k in 1L..<6L {
+          ignore(
+            t.seed(tick, [
+              @trial.holds(tick.f.hall, id),
+              @trial.holds(tick.f.k, k),
+              @trial.holds(tick.f.st, P),
+            ]),
+          )
+        }
+        ignore(
+          t
+          .app()
+          .dispatch(chalking, by=t.door().system("c"), [
+            chalking.f.wall.to(on),
+            chalking.f.hall.to(id),
           ]),
         )
       },
     )
   }
-  let m = stools_module(
-    [],
-    more=[tick.part(), wall.part(), chalk.part(), chalking.part()],
-    wires=w => {
-      w.compute(
-        wall.f.last,
-        @m.latest(
-          chalk,
-          by=chalk.f.wall,
-          value=x => x[chalk.f.n],
-          order=x => x[chalk.f.day],
-          where_=_ => @m.lit(true),
-        ),
-      )
-      w.when_asked(chalking, (i, _) => [writes(i), writes(i)])
-    },
-  )
-  came(
-    "two rules, five marks",
-    "1 1, 1 2, 1 3, 1 4, 1 5",
-    m,
-    [("Chalk", "\"day\", \"n\"")],
-    async fn(t) {
-      let on = t.seed(wall, [@trial.holds(wall.f.x, 0L)])
-      let id = t.seed(hall, [@trial.holds(hall.f.most, 0L)])
-      for k in 1L..<6L {
-        ignore(
-          t.seed(tick, [
-            @trial.holds(tick.f.hall, id),
-            @trial.holds(tick.f.k, k),
-            @trial.holds(tick.f.st, P),
-          ]),
-        )
-      }
-      ignore(
-        t
-        .app()
-        .dispatch(chalking, by=t.door().system("c"), [
-          chalking.f.wall.to(on),
-          chalking.f.hall.to(id),
-        ]),
-      )
-    },
-  )
 }
 
 ///|
@@ -269,7 +292,7 @@ let marking : @m.Interaction[Marking, Unit, @m.System] = @m.interaction(
 /// is a mark of the same day already, so that the ids tell which of the two is the last.
 async test "a row that two rules make sure of has the same id whichever makes it" {
   let f = chalk.f
-  let sure = (i : Marking) => {
+  let sure = (i : Marking, place : Int32?) => {
     @m.at(
       chalk,
       e => {
@@ -278,11 +301,13 @@ async test "a row that two rules make sure of has the same id whichever makes it
           [f.day.from(@m.lit(1L)), f.n.from(@m.lit(2L))],
         )
       },
-      (_, _) => @m.always(@m.skip(why="it is there")),
+      (_, _) => {
+        in_its_turn(chalk_pen, place, @m.always(@m.skip(why="it is there")))
+      },
     )
   }
   // `along`: another wall is made along with it.
-  let looks = (i : Marking, along : Bool) => {
+  let looks = (i : Marking, place : Int32?, along : Bool) => {
     @m.at(
       chalk,
       e => {
@@ -304,12 +329,15 @@ async test "a row that two rules make sure of has the same id whichever makes it
           missing=chalk_pen.apply(one, more~),
         )
       },
-      (_, _) => @m.always(@m.skip(why="it is there")),
+      (_, _) => {
+        in_its_turn(chalk_pen, place, @m.always(@m.skip(why="it is there")))
+      },
     )
   }
   let case = async fn(
     name : String,
     expect : String,
+    asks : String,
     steps : (Marking) -> Array[@m.Step[Marking]],
   ) {
     let m = stools_module(
@@ -332,6 +360,7 @@ async test "a row that two rules make sure of has the same id whichever makes it
         expect,
         m,
         [("Chalk", "\"day\", \"n\""), ("Wall", "\"x\", 0")],
+        asks~,
         async fn(t) {
           let on = t.seed(wall, [@trial.holds(wall.f.x, 0L)])
           let id = t.seed(hall, [@trial.holds(hall.f.most, 0L)])
@@ -366,11 +395,25 @@ async test "a row that two rules make sure of has the same id whichever makes it
       )
     }
   }
-  case("both by or_born", "1 1, 1 2 | 0 0", i => [sure(i), sure(i)])
-  case("both by the key", "1 1, 1 2 | 0 0, 7 0", i => {
-    [looks(i, true), looks(i, true)]
-  })
-  case("one by or_born, the other by the key", "1 1, 1 2 | 0 0", i => {
-    [sure(i), looks(i, false)]
+  let meet = "MarkOne#1 ; MarkOne#2: which Chalk there are"
+  let both = async fn(
+    name : String,
+    expect : String,
+    a : (Marking, Int32?) -> @m.Step[Marking],
+    b : (Marking, Int32?) -> @m.Step[Marking],
+  ) {
+    case("\{name}, nothing said", "needs an order", meet, i => {
+      [a(i, None), b(i, None)]
+    })
+    case(name, expect, "", i => [a(i, Some(0)), b(i, Some(1))])
+    case("\{name}, turned", expect, "", i => [a(i, Some(1)), b(i, Some(0))])
+  }
+  both("both by or_born", "1 1, 1 2 | 0 0", sure, sure)
+  both("both by the key", "1 1, 1 2 | 0 0, 7 0", (i, p) => looks(i, p, true), (
+    i,
+    p,
+  ) => looks(i, p, true))
+  both("one by or_born, the other by the key", "1 1, 1 2 | 0 0", sure, (i, p) => {
+    looks(i, p, false)
   })
 }

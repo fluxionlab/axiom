@@ -115,7 +115,11 @@ fn redeemed(
         of=e => e[i.booklet],
         within=f.booklet,
         where_=(x, e) => x[f.code].equals(e[i.code]),
-        through=@m.any_order(why="there is one"),
+        through=if place is Some(_) {
+          coupon_pen.rows_in_turn(by=[f.next.rising()])
+        } else {
+          @m.any_order(why="there is one")
+        },
         (x, _) => in_its_turn(coupon_pen, place, then(x)),
       )
   }

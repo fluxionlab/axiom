@@ -48,12 +48,13 @@ async fn asked(
   most~ : Int64 = 0L,
   counted~ : Array[St] = [P, H],
   wires~ : (@m.Wiring) -> Unit = _ => (),
+  asks~ : String = "",
 ) -> Unit {
   let m = stools_module([], counted~, more=[asks_of.part()], wires=w => {
     w.when_asked(asks_of, (i, _) => rules(i))
     wires(w)
   })
-  came(name, expect, m, stool_tables, async fn(t) {
+  came(name, expect, m, stool_tables, asks~, async fn(t) {
     let (id, all) = seated(t, most, stools)
     ignore(
       t
@@ -118,22 +119,16 @@ fn[E] takes_where(
     Bool,
   ],
   place : Int32?,
+  through~ : @m.Through[Stool] = @m.any_order(why="each on its own"),
 ) -> @m.Step[Ask_] {
   let f = stool.f
-  @m.each(
-    stool,
-    within=f.hall,
-    of=e => e[i.hall],
-    where_~,
-    through=@m.any_order(why="each on its own"),
-    (x, _) => {
-      in_its_turn(
-        pen,
-        place,
-        @m.always(stool_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no))),
-      )
-    },
-  )
+  @m.each(stool, within=f.hall, of=e => e[i.hall], where_~, through~, (x, _) => {
+    in_its_turn(
+      pen,
+      place,
+      @m.always(stool_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no))),
+    )
+  })
 }
 
 ///|
@@ -162,12 +157,19 @@ async test "which of a set are picked is told by what one before has changed els
     i => [most_is(i, 3L, Some(0)), below_most(i, Some(1))],
     most=9L,
   )
-  // Nothing is said, so it goes by the limit as it was.
   asked(
     "the limit is raised, and nothing is said",
-    "1 0 0 p, 5 0 0 p, 8 0 0 p | 6 0",
+    "needs an order",
     three,
     i => [most_is(i, 6L, None), below_most(i, None)],
+    asks="Ask#1 ; Ask#2: Hall.most",
+  )
+  // Then it goes by the limit as it was.
+  asked(
+    "all below the limit are taken, then it is raised",
+    "1 0 0 p, 5 0 0 p, 8 0 0 p | 6 0",
+    three,
+    i => [most_is(i, 6L, Some(1)), below_most(i, Some(0))],
   )
   let number = (i : Ask_, k : Int64, n : Int64, place : Int32?) => {
     @m.at(
@@ -224,28 +226,41 @@ async test "which of a set are picked is told by what one before has changed els
           stool_pen,
           (_, e) => with_a_sum.is_live(e[i.hall]),
           Some(1),
+          through=stool_pen.rows_in_turn(by=[f.k.rising()]),
         ),
       ]
     },
     most=1L,
   )
-  asked(
-    "he comes to be one of those, and nothing is said: he was none of them",
-    "1 0 0 p, 5 0 0 p, 8 6 0 p | 1 0",
-    three,
-    i => {
-      [
-        number(i, 8L, 6L, None),
-        @m.at(hall, e => @m.by_id(e[i.hall]), (x, e) => {
-          @m.when(
-            with_a_sum.is_live(e[i.hall]),
-            hall_pen.apply(x.set(hall.f.most, @m.lit(77L))),
-          ).otherwise(@m.skip(why="he is none of them"))
-        }),
-      ]
-    },
-    most=1L,
-  )
+  for
+    one in [
+      (None, None, "needs an order"),
+      (Some(0), Some(1), "1 0 0 p, 5 0 0 p, 8 6 0 p | 77 0"),
+      // He is none of them yet.
+      (Some(1), Some(0), "1 0 0 p, 5 0 0 p, 8 6 0 p | 1 0"),
+    ] {
+    asked(
+      "he comes to be one of those, and the hall is told: \{@debug.to_string(one.0)}",
+      one.2,
+      three,
+      i => {
+        [
+          number(i, 8L, 6L, one.0),
+          @m.at(hall, e => @m.by_id(e[i.hall]), (x, e) => {
+            in_its_turn(
+              stool_pen,
+              one.1,
+              @m.when(
+                with_a_sum.is_live(e[i.hall]),
+                hall_pen.apply(x.set(hall.f.most, @m.lit(77L))),
+              ).otherwise(@m.skip(why="he is none of them")),
+            )
+          }),
+        ]
+      },
+      most=1L,
+    )
+  }
 }
 
 ///|
@@ -498,10 +513,13 @@ async test "a rule goes by the caller's own row" {
     "1 1 9 p, 2 2 0 p | 9 0",
     (i, me) => [most_is(i, 9L, Some(0)), given(i, me, hall.f.most, Some(1))],
   )
+  one("a stool is given his, and nothing is said", "needs an order", (i, me) => {
+    [most_is(i, 9L, None), given(i, me, hall.f.most, None)]
+  })
   one(
-    "nothing is said, so it is given the one he had",
+    "a stool is given the one he had, then he is told another",
     "1 1 3 p, 2 2 0 p | 9 0",
-    (i, me) => [most_is(i, 9L, None), given(i, me, hall.f.most, None)],
+    (i, me) => [most_is(i, 9L, Some(1)), given(i, me, hall.f.most, Some(0))],
   )
   // Each stool is given his total, and moves it.
   let total = (
@@ -561,8 +579,11 @@ async test "which row it is hangs on what one before changes" {
   asked("it is the first by then", "1 7 0 p, 2 0 0 p | 5 0", two, i => {
     [most_is(i, 5L, Some(0)), either(i, Some(1))]
   })
-  asked("nothing is said, so it is the second", "1 0 0 p, 2 7 0 p | 5 0", two, i => {
+  asked("nothing is said of the two", "needs an order", two, i => {
     [most_is(i, 5L, None), either(i, None)]
+  })
+  asked("it is still the second", "1 0 0 p, 2 7 0 p | 5 0", two, i => {
+    [most_is(i, 5L, Some(1)), either(i, Some(0))]
   })
   // The first may be the one as well, so the two may write one cell.
   asked(
@@ -690,7 +711,7 @@ fn next_of(i : Ask_, k : Int64, place : Int32?) -> @m.Step[Ask_] {
     within=f.hall,
     of=e => e[i.hall],
     where_=(x, _) => x[f.k].equals(@m.lit(k)),
-    through=@m.any_order(why="there is one"),
+    through=stool_pen.rows_in_turn(by=[f.k.rising()]),
     (x, _) => {
       in_its_turn(
         stool_pen,
@@ -866,11 +887,11 @@ let beside_ : @m.Interaction[Beside_, Unit, @m.System] = @m.interaction(
 
 ///|
 /// In which hall the new stool stands is not told before the first hall has its number. But whichever it is, a rule about
-/// the stools of the one hall has nothing to do with it unless it stands there: so that rule does not move the total of
-/// the other hall, and one that moves that and goes by it does not meet it.
+/// the stools of the one hall has nothing to do with it unless it stands there. That is told by the rows and not by the
+/// columns, so it is said of the two rules who is first, though neither finds what the other changes.
 async test "a new row that is one of a set stands where the set is" {
   let f = stool.f
-  let rules = (i : Beside_) => {
+  let rules = (i : Beside_, places : (Int32, Int32)) => {
     [
       @m.at(hall, e => @m.by_id(e[i.here]), (x, _) => {
         in_its_turn(
@@ -914,7 +935,7 @@ async test "a new row that is one of a set stands where the set is" {
         (x, _) => {
           in_its_turn(
             stool_pen,
-            Some(2),
+            Some(places.0),
             @m.always(stool_pen.apply(x.set(f.n, @m.lit(7L)))),
           )
         },
@@ -929,30 +950,31 @@ async test "a new row that is one of a set stands where the set is" {
         (x, _) => {
           in_its_turn(
             stool_pen,
-            Some(2),
+            Some(places.1),
             @m.always(stool_pen.apply(x.set(f.n, x[f.hall.then(hall.f.sum)]))),
           )
         },
       ),
     ]
   }
-  let m = stools_module([], more=[beside_.part()], wires=w => {
-    w.when_asked(beside_, (i, _) => rules(i))
-  })
-  came("beside", "1 7 0 p, 3 4 0 p, 9 7 0 p | 0 0, 5 0", m, stool_tables, async fn(
-    t,
-  ) {
-    let (one, _) = seated(t, 0L, [(1L, 1L, 0L, P)])
-    let (other, _) = seated(t, 0L, [(3L, 4L, 0L, P)])
-    ignore(
-      t
-      .app()
-      .dispatch(beside_, by=t.door().system("c"), [
-        beside_.f.here.to(one),
-        beside_.f.there.to(other),
-      ]),
-    )
-  })
+  let ends = "1 7 0 p, 3 4 0 p, 9 7 0 p | 0 0, 5 0"
+  for one in [((2, 2), "needs an order"), ((2, 3), ends), ((3, 2), ends)] {
+    let m = stools_module([], more=[beside_.part()], wires=w => {
+      w.when_asked(beside_, (i, _) => rules(i, one.0))
+    })
+    came("beside", one.1, m, stool_tables, async fn(t) {
+      let (one, _) = seated(t, 0L, [(1L, 1L, 0L, P)])
+      let (other, _) = seated(t, 0L, [(3L, 4L, 0L, P)])
+      ignore(
+        t
+        .app()
+        .dispatch(beside_, by=t.door().system("c"), [
+          beside_.f.here.to(one),
+          beside_.f.there.to(other),
+        ]),
+      )
+    })
+  }
 }
 
 ///|
@@ -1052,43 +1074,53 @@ async test "of whom it is asked whether he counts hangs on what one before chang
   asked_of_two("the first counts by then", "1 1 0 p, 3 4 0 h | 0 0, 5 0", i => {
     [most_is(i, 5L, Some(0)), taken(i, Some(1))]
   })
+  asked_of_two("nothing is said of the two", "needs an order", i => {
+    [most_is(i, 5L, None), taken(i, None)]
+  })
   asked_of_two(
-    "nothing is said, so it is the second, that does not",
+    "it is still the second, that does not",
     "1 1 0 p, 3 4 0 p | 0 0, 5 0",
-    i => [most_is(i, 5L, None), taken(i, None)],
+    i => [most_is(i, 5L, Some(1)), taken(i, Some(0))],
   )
 }
 
 ///|
-async test "the rows of a set of which nothing says who is first go by what was" {
+async test "one row of a set moves the total that the others ask for" {
   let f = stool.f
-  // The first is in the total and moves it; the second only asks for it. Each goes by the total from
-  // before, whichever is done first.
-  asked(
-    "each is given its place and is told the total",
-    at_the_start("1 1 3 h, 2 2 3 p | 0 0"),
-    [(1L, 3L, 0L, H), (2L, 1L, 1L, P)],
-    i => {
-      [
-        @m.each(
-          stool,
-          within=f.hall,
-          of=e => e[i.hall],
-          where_=(_, _) => @m.lit(true),
-          through=@m.any_order(why="each goes by what was there"),
-          (x, _) => {
-            @m.always(
-              stool_pen.apply(x.set(f.n, x[f.k]), more=[
-                x.set(f.m, x[f.hall.then(hall.f.sum)]),
-              ]),
-            )
-          },
-        ),
-      ]
-    },
-    counted=[H],
-  )
-  // Both are in the total: then it has to be said.
+  // The first is in the total and moves it; the second only asks for it. The first finds 3 in any case, and the
+  // second finds 3 or 1.
+  for
+    one in [
+      (@m.any_order(why="for this example"), "needs an order"),
+      (stool_pen.rows_in_turn(by=[f.k.rising()]), "1 1 3 h, 2 2 1 p | 0 0"),
+      (stool_pen.rows_in_turn(by=[f.k.falling()]), "1 1 3 h, 2 2 3 p | 0 0"),
+    ] {
+    asked(
+      "each is given its place and is told the total",
+      one.1,
+      [(1L, 3L, 0L, H), (2L, 1L, 1L, P)],
+      i => {
+        [
+          @m.each(
+            stool,
+            within=f.hall,
+            of=e => e[i.hall],
+            where_=(_, _) => @m.lit(true),
+            through=one.0,
+            (x, _) => {
+              @m.always(
+                stool_pen.apply(x.set(f.n, x[f.k]), more=[
+                  x.set(f.m, x[f.hall.then(hall.f.sum)]),
+                ]),
+              )
+            },
+          ),
+        ]
+      },
+      counted=[H],
+    )
+  }
+  // Both are in the total.
   asked(
     "both move the total and ask for it",
     "needs an order",
@@ -1118,55 +1150,53 @@ async test "the rows of a set ask of one of two halls, and one of them moves wha
   let few_in = @m.callers("few_in", of=hall, live=me => {
     [(me[hall.f.sum].less(@m.lit(3L)), nobody_in)]
   })
-  let m = stools_module([], counted=[H], more=[asks_of.part()], wires=w => {
-    w.when_asked(asks_of, (i, _) => {
-      [
-        @m.each(
-          stool,
-          within=f.hall,
-          of=e => e[i.hall],
-          where_=(_, _) => @m.lit(true),
-          through=@m.any_order(why="each goes by what was there"),
-          (x, e) => {
-            @m.when(
-              few_in.is_live(
-                @m.choose(
-                  e[i.one.then(f.n)].at_least(@m.lit(9L)),
-                  e[i.one.then(f.hall)],
-                  e[i.two.then(f.hall)],
+  for
+    one in [
+      (@m.any_order(why="for this example"), "needs an order"),
+      // Each finds two in the total. The first is passed by where it is after the second.
+      (stool_pen.rows_in_turn(by=[f.k.rising()]), "refused"),
+      (stool_pen.rows_in_turn(by=[f.k.falling()]), "1 2 0 h, 2 1 0 h | 0 0"),
+    ] {
+    let m = stools_module([], counted=[H], more=[asks_of.part()], wires=w => {
+      w.when_asked(asks_of, (i, _) => {
+        [
+          @m.each(
+            stool,
+            within=f.hall,
+            of=e => e[i.hall],
+            where_=(_, _) => @m.lit(true),
+            through=one.0,
+            (x, e) => {
+              @m.when(
+                few_in.is_live(
+                  @m.choose(
+                    e[i.one.then(f.n)].at_least(@m.lit(9L)),
+                    e[i.one.then(f.hall)],
+                    e[i.two.then(f.hall)],
+                  ),
                 ),
-              ),
-              stool_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
-            ).otherwise(@m.skip(why="there are enough"))
-          },
-        ),
-      ]
+                stool_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
+              ).otherwise(@m.skip(why="there are enough"))
+            },
+          ),
+        ]
+      })
     })
-  })
-  // Each finds two in the total. Were the second done first, the first would be passed by.
-  let expect = "\{at_the_start("refused")}, by what was"
-  on_both("each goes by the two there were", expect, store => {
-    let t = opened_unsaid([m], store)
-    let (id, all) = seated(t, 0L, [(1L, 2L, 0L, H), (2L, 1L, 0L, P)])
-    let got = outcome(
+    came("each asks whether there are few", one.1, m, stool_tables, async fn(
       t,
-      () => {
-        ignore(
-          t
-          .app()
-          .dispatch(asks_of, by=t.door().system("c"), [
-            asks_of.f.hall.to(id),
-            asks_of.f.one.to(all[0]),
-            asks_of.f.two.to(all[1]),
-          ]),
-        )
-      },
-      () => "done",
-    )
-    let old = t.layer_notes().any(n => n.contains("goes by what was"))
-    t.close()
-    "\{got}\{if old { ", by what was" } else { "" }}"
-  })
+    ) {
+      let (id, all) = seated(t, 0L, [(1L, 2L, 0L, H), (2L, 1L, 0L, P)])
+      ignore(
+        t
+        .app()
+        .dispatch(asks_of, by=t.door().system("c"), [
+          asks_of.f.hall.to(id),
+          asks_of.f.one.to(all[0]),
+          asks_of.f.two.to(all[1]),
+        ]),
+      )
+    })
+  }
 }
 
 ///|
@@ -1323,6 +1353,7 @@ async test "a row is new to all that see it, and to nobody who does not" {
 /// Every stool of the hall gets another mark, whether this dispatch has made it or not.
 fn[V] marks_all(
   of_ : (@m.Event[Stool, V]) -> @m.Expr[Stool, V, @m.Id[Hall]],
+  place? : Int32,
 ) -> @m.Step[V] {
   let f = stool.f
   @m.each(
@@ -1331,19 +1362,38 @@ fn[V] marks_all(
     of=of_,
     where_=(_, _) => @m.lit(true),
     rows=@m.WithNew,
-    (x, _) => @m.always(stool_pen.apply(x.set(f.m, @m.lit(5L)))),
+    (x, _) => {
+      in_its_turn(
+        stool_pen,
+        place,
+        @m.always(stool_pen.apply(x.set(f.m, @m.lit(5L)))),
+      )
+    },
   )
 }
 
 ///|
 /// Nothing makes a row new that was there before, and one that this dispatch has made is new to all. So what is
-/// done to new rows alone is not done to the others, whatever the other rule does to those.
+/// done to new rows alone is not done to the others, whatever the other rule does to those. An order is asked for all the
+/// same, for both write one column; and whichever it is, the old rows come to the same.
 async test "what is done to new rows alone meets nobody at a row that was there before" {
   let f = stool.f
   let two = [(1L, 1L, 0L, P), (2L, 5L, 0L, P)]
-  asked("nobody makes any", "1 1 5 p, 2 5 5 p | 0 0", two, i => {
-    [marks_new(e => e[i.hall], WithNew), marks_all(e => e[i.hall])]
-  })
+  asked(
+    "nobody makes any, and nothing is said",
+    "needs an order",
+    two,
+    i => [marks_new(e => e[i.hall], WithNew), marks_all(e => e[i.hall])],
+    asks="Ask#1 ; Ask#2: Stool.m",
+  )
+  for places in [(0, 1), (1, 0)] {
+    asked("nobody makes any", "1 1 5 p, 2 5 5 p | 0 0", two, i => {
+      [
+        marks_new(e => e[i.hall], WithNew, place=places.0),
+        marks_all(e => e[i.hall], place=places.1),
+      ]
+    })
+  }
   let made = (i : Ask_) => {
     @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
       @m.always(
@@ -1366,10 +1416,24 @@ async test "what is done to new rows alone meets nobody at a row that was there 
       marks_all(e => e[f.hall]),
     ])
   })
-  let to_new = (new : Bool) => {
+  for one in [((0, 1), 5), ((1, 0), 7)] {
+    asked(
+      "one is made first, and it is said who is first of the two",
+      "1 1 5 p, 2 5 5 p, 9 4 \{one.1} p | 0 0",
+      two,
+      i => [made(i)],
+      wires=w => {
+        w.on(stool.born(), [
+          marks_new(e => e[f.hall], WithNew, place=one.0.0),
+          marks_all(e => e[f.hall], place=one.0.1),
+        ])
+      },
+    )
+  }
+  let to_new = (new : Bool, place : Int32?) => {
     @m.at(stool, _ => @m.own_row(), (x, _) => {
       let is_new = x.newborn()
-      @m.when(
+      let cases = @m.when(
         if new {
           is_new
         } else {
@@ -1377,15 +1441,24 @@ async test "what is done to new rows alone meets nobody at a row that was there 
         },
         stool_pen.apply(x.set(f.m, @m.lit(if new { 7L } else { 5L }))),
       ).otherwise(@m.skip(why="it is for the other rule"))
+      in_its_turn(stool_pen, place, cases)
     })
   }
-  asked(
-    "one is for the new and the other for the old",
-    "1 1 0 p, 2 5 0 p, 9 4 7 p | 0 0",
-    two,
-    i => [made(i)],
-    wires=w => w.on(stool.born(), [to_new(true), to_new(false)]),
-  )
+  let marked = "1 1 0 p, 2 5 0 p, 9 4 7 p | 0 0"
+  for
+    one in [
+      (None, None, "needs an order"),
+      (Some(0), Some(1), marked),
+      (Some(1), Some(0), marked),
+    ] {
+    asked(
+      "one is for the new and the other for the old",
+      one.2,
+      two,
+      i => [made(i)],
+      wires=w => w.on(stool.born(), [to_new(true, one.0), to_new(false, one.1)]),
+    )
+  }
 }
 
 ///|
@@ -1588,16 +1661,14 @@ async test "one goes by the number that one before it writes" {
     one in [
       ("the number is written first", Some(0), Some(1), "5678"),
       ("the number is written afterwards", Some(1), Some(0), "1234"),
-      // It goes by what was, and that is what a layer means.
-      ("nothing is said", None, None, "1234"),
+      ("nothing is said", None, None, ""),
     ] {
     let (name, writes, reads, known) = one
     let m = stools_module([], more=[guest.part(), calls_from.part()], wires=w => {
       w.when_asked(calls_from, (_, _) => [takes_other(writes), is_known(reads)])
     })
-    came(name, "5678 \{known}", m, [("Guest", "\"tel\", \"known\"")], async fn(
-      t,
-    ) {
+    let expect = if known == "" { "needs an order" } else { "5678 \{known}" }
+    came(name, expect, m, [("Guest", "\"tel\", \"known\"")], async fn(t) {
       let id = t.seed(guest, [
         @trial.holds(f.tel, @m.Personal::of("1234")),
         @trial.holds(f.other, @m.Personal::of("5678")),
@@ -1703,10 +1774,14 @@ async test "a new row points at another that is made just before it" {
           in_its_turn(
             cushion_pen,
             place,
-            @m.always(
-              cushion_pen.births(_ => {
-                [cushion.f.stool.from(x.id()), cushion.f.n.from(@m.lit(n))]
-              }),
+            in_its_turn(
+              stool_pen,
+              place,
+              @m.always(
+                cushion_pen.births(_ => {
+                  [cushion.f.stool.from(x.id()), cushion.f.n.from(@m.lit(n))]
+                }),
+              ),
             ),
           )
         },

@@ -98,6 +98,7 @@ async test "a rule that goes by what stands in the cause now stops where that is
       within=f.hall,
       of=e => e[f.hall],
       where_=(x, e) => x[f.n].less(e[f.n]),
+      through=stool_pen.rows_in_turn(by=[f.k.rising()]),
       (x, _) => {
         stool_pen.in_turn(
           place=1,

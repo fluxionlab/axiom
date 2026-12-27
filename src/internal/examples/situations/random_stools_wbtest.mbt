@@ -228,20 +228,30 @@ async test "every order not said against comes to what the engine does" {
     })
     let most = small(7)
     let few = dice.roll(2) == 0
-    let run = (set : Bool) => {
+    let run = async fn(ones : Array[R], set : Bool) {
       tries.on(store => {
         engine_does(store, ones, set, by, stools, most, few, tries~)
       })
     }
-    let (arm, got) = (run(false), run(true))
-    let (hand, together, asks) = all_orders(ones, by, stools, most, few)
+    let (arm, got) = (run(ones, false), run(ones, true))
+    let hand = all_orders(ones, by, stools, most, few)
     let show = "\{seed} [\{ones.map(o => o.t()).join("; ")}] by \{@debug.to_string(by)} stools \{@debug.to_string(stools)} most \{most}\{if few { " sum of the held" } else { "" }}"
-    if arm.0 != got.0 {
+    if arm != got {
       tries.differs(
-        "\{show}\n  asked by the arm \{arm.0}\n  by the set       \{got.0}",
+        "\{show}\n  asked by the arm \{arm}\n  by the set       \{got}",
       )
     }
-    let end = tries.compare(got, hand, said=said == 0, together~, asks~, show)
+    let end = tries.compare(
+      got,
+      hand,
+      said=said == 0,
+      show,
+      listed_turned=async fn() { run(ones.rev(), true) },
+      with_all_said=async fn() {
+        let ones = ones.mapi((i, one) => { ..one, place: Some(i), })
+        (run(ones, true), all_orders(ones, by, stools, most, few))
+      },
+    )
     if ones.any(r => r.cond is Counts(_)) {
       tries.note("whether somebody counts, \{end}")
     }
@@ -251,7 +261,7 @@ async test "every order not said against comes to what the engine does" {
   }
   tries.ends([
     "all said: done", "all said: refused", "free: done", "free: needs an order",
-    "twins that go by a total, free: done", "whether somebody counts, all said: done",
+    "said after all: done", "twins that go by a total, free: needs an order", "whether somebody counts, all said: done",
     "whether somebody counts, free: needs an order",
   ])
 }

@@ -1,8 +1,7 @@
 // Which row a rule asks for goes by whether somebody still counts: the key of the one it takes, or makes where there is
-// none, is worked out from that. Where nobody before it may change whether he does, that key is known before anything
-// is done, as one is that is worked out from any other column: another rule that makes one with another key need not say
-// who is first. Where a rule before it may, by his state or by taking him away, it is not known, and an order has to
-// be said.
+// none, is worked out from that. Another rule asks for a row of the same kind, and has to say who is first, whichever keys
+// the two come to. And a rule that changes whether he counts, by his state or by taking him away, is before both or after
+// both.
 
 ///|
 struct Usher {
@@ -55,15 +54,22 @@ priv enum Before_it {
 
 ///|
 /// One asks for the pew 1 if he counts and for 2 if he does not, and writes 5 there. The other asks for the pew
-/// `other`, and writes 7.
+/// `other`, and writes 7. `first`: whether the one that goes by him is the first of these two, if that is said.
 fn ushered(
   before : Before_it,
   other : Int64,
+  first : Bool?,
 ) -> (@m.Module, @m.Interaction[Ushered, Unit, @m.System]) {
   let f = pew.f
+  let (one, two) = match first {
+    Some(true) => (Some(0), Some(1))
+    Some(false) => (Some(1), Some(0))
+    None => (None, None)
+  }
   let to_pew = (
     k : (@m.Event[Pew, Ushered]) -> @m.Expr[Pew, Ushered, Int64],
     n : Int64,
+    after_him : Int32?,
     place : Int32?,
   ) => {
     @m.at(
@@ -72,8 +78,12 @@ fn ushered(
       (x, _) => {
         in_its_turn(
           usher_pen,
-          place,
-          @m.always(pew_pen.apply(x.set(f.n, @m.lit(n)))),
+          after_him,
+          in_its_turn(
+            pew_pen,
+            place,
+            @m.always(pew_pen.apply(x.set(f.n, @m.lit(n)))),
+          ),
         )
       },
     )
@@ -84,11 +94,12 @@ fn ushered(
   (
     @m.module_("ushered", [usher.part(), pew.part(), asks.part()], wires=w => {
       w.when_asked(asks, (i, _) => {
-        let by_him = (place : Int32?) => {
+        let by_him = (after_him : Int32?) => {
           to_pew(
             e => @m.choose(ushers.is_live(e[i.usher]), @m.lit(1L), @m.lit(2L)),
             5L,
-            place,
+            after_him,
+            one,
           )
         }
         let to_him = (
@@ -98,7 +109,7 @@ fn ushered(
             usher_pen.in_turn(place=0, @m.always(does(x)))
           })
         }
-        let others = to_pew(_ => @m.lit(other), 7L, None)
+        let others = to_pew(_ => @m.lit(other), 7L, None, two)
         match before {
           Let_be => [by_him(None), others]
           Stops_counting =>
@@ -121,42 +132,67 @@ fn ushered(
 }
 
 ///|
-async test "a key that is worked out from whether somebody counts is known where nobody before it can change that" {
-  let of_order = "needs an order"
-  let cases : Array[(Before_it, St, Int64, String)] = [
-    (Let_be, P, 2L, at_the_start("1 5, 2 7")),
-    (Let_be, H, 1L, at_the_start("1 7, 2 5")),
-    (Let_be, P, 1L, of_order),
-    (Let_be, H, 2L, of_order),
+async test "a key that is worked out from whether somebody counts, and another that is written out" {
+  // The pew that the other asks for, and what there is afterwards if the one that goes by him is first, and if it is last.
+  let cases : Array[(Before_it, St, Int64, String, String)] = [
+    (Let_be, P, 2L, "1 5, 2 7", "1 5, 2 7"),
+    (Let_be, H, 1L, "1 7, 2 5", "1 7, 2 5"),
+    (Let_be, P, 1L, "1 7", "1 5"),
+    (Let_be, H, 2L, "2 7", "2 5"),
     // It is the other pew by then.
-    (Stops_counting, P, 2L, of_order),
-    (Taken_away, P, 2L, of_order),
+    (Stops_counting, P, 2L, "2 7", "2 5"),
+    (Taken_away, P, 2L, "2 7", "2 5"),
   ]
   for one in cases {
-    let (before, st, other, expect) = one
-    let (m, asks) = ushered(before, other)
-    on_both(
-      "\{@debug.to_string(before)}, \{@m.Choice::text(st)}, and the pew \{other}",
-      expect,
-      async fn(store) {
-        let t = opened_unsaid([m], store)
-        let id = t.seed(usher, [@trial.holds(usher.f.st, st)])
-        outcome(
-          t,
-          () => {
-            ignore(
-              t
-              .app()
-              .dispatch(asks, by=t.door().system("c"), [asks.f.usher.to(id)]),
-            )
-          },
-          async fn() {
-            let pews = t.rows(pew).map(x => (x[pew.f.k], x[pew.f.n]))
-            pews.sort()
-            pews.map(x => "\{x.0} \{x.1}").join(", ")
-          },
-        )
-      },
-    )
+    let (before, st, other, if_first, if_last) = one
+    for
+      case in [
+        (None, "needs an order"),
+        (Some(true), if_first),
+        (Some(false), if_last),
+      ] {
+      let (first, expect) = case
+      let (m, asks) = ushered(before, other, first)
+      let who = if before is Let_be {
+        "Ushered#1 ; Ushered#2"
+      } else {
+        "Ushered#2 ; Ushered#3"
+      }
+      let how = match first {
+        Some(true) => ", and he is asked about first"
+        Some(false) => ", and he is asked about last"
+        None => ""
+      }
+      on_both(
+        "\{@debug.to_string(before)}, \{@m.Choice::text(st)}, and the pew \{other}\{how}",
+        expect,
+        async fn(store) {
+          let t = opened_unsaid([m], store)
+          let id = t.seed(usher, [@trial.holds(usher.f.st, st)])
+          let got = outcome(
+            t,
+            asks=if first is None {
+              "\{who}: which Pew there are, Pew.n"
+            } else {
+              ""
+            },
+            () => {
+              ignore(
+                t
+                .app()
+                .dispatch(asks, by=t.door().system("c"), [asks.f.usher.to(id)]),
+              )
+            },
+            async fn() {
+              let pews = t.rows(pew).map(x => (x[pew.f.k], x[pew.f.n]))
+              pews.sort()
+              pews.map(x => "\{x.0} \{x.1}").join(", ")
+            },
+          )
+          t.close()
+          got
+        },
+      )
+    }
   }
 }

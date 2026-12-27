@@ -139,17 +139,16 @@ async test "the turns go by a column of the row a reference leads to" {
       let t = @trial.Trial::open([boards([])], store~, starts_at=start)
       let (go, _) = boarded(t, one.0)
       let got = go()
-      let notes = t.layer_notes().filter(n => n.contains("in turn"))
       t.close()
-      "\{got}\{notes.join(", ")}"
+      got
     })
   }
 }
 
 ///|
 /// The turns are told before anybody has done anything. So they go by the ranks there were, also where
-/// one that comes before changes them, and that is noted.
-async test "the turns go by what was when the layer began, and it is told" {
+/// one that comes before changes them.
+async test "the turns go by what was when the layer began" {
   let f = boarding.f
   let turn_about = (place : Int32?) => {
     @m.at(rider, e => @m.by_id(e[f.rider]), (r, _) => {
@@ -162,20 +161,13 @@ async test "the turns go by what was when the layer began, and it is told" {
       )
     })
   }
-  for more in [turn_about(None), turn_about(Some(0))] {
-    on_both("one rule changes the ranks", "2, in turn by what was", async fn(
-      store,
-    ) {
+  for more in [turn_about(Some(0)), turn_about(Some(1))] {
+    on_both("one rule changes the ranks", "2", async fn(store) {
       let t = @trial.Trial::open([boards([more])], store~, starts_at=start)
       let (go, _) = boarded(t, (1L, 2L))
       let got = go()
-      let old = t.layer_notes().any(n => n.contains("in turn by what was"))
       t.close()
-      if old {
-        "\{got}, in turn by what was"
-      } else {
-        got
-      }
+      got
     })
   }
 }
@@ -286,7 +278,8 @@ async test "where the turns are the same, the ids of the rows that have caused t
     [numbers_the_bus(0L, by_rank), numbers_the_bus(10L, by_rank, place=1)],
     (1L, 1L),
   )
-  // Each of the two does something for one cause only, and never for the same: so the ids do tell.
+  // Each of the two does something for one cause only, and never for the same. But that is told by what the causes hold,
+  // and not by what is declared: so they need places of their own as well.
   let first = (by : TurnsBy) => numbers_the_bus(0L, by, only=1L)
   let second = (by : TurnsBy) => numbers_the_bus(10L, by, only=2L)
   for
@@ -294,7 +287,12 @@ async test "where the turns are the same, the ids of the rows that have caused t
       [first(by_rank), second(by_rank)],
       [second(by_rank), first(by_rank)],
     ] {
-    go("two rules with one place, and two causes", by_id, steps, (1L, 1L))
+    go(
+      "two rules with one place, and two causes",
+      "needs an order",
+      steps,
+      (1L, 1L),
+    )
   }
   // What the one says has no meaning for the other: that is so with whatever ranks there are, whichever of them
   // says more and whichever is listed first.

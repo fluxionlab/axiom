@@ -48,13 +48,14 @@ async fn desks(
   expect : String,
   held : Bool,
   rules : (@m.Pen[Desk], Sit) -> Array[@m.Step[Sit]],
+  asks~ : String = "",
 ) -> Unit {
   let desk_pen = desks_with(held)
   let desk = desk_pen.entity()
   let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
     w.when_asked(sit, (i, _) => rules(desk_pen, i))
   })
-  came(name, expect, m, [("Desk", "\"k\", \"n\", \"st\"")], async fn(t) {
+  came(name, expect, m, [("Desk", "\"k\", \"n\", \"st\"")], asks~, async fn(t) {
     let id = t.seed(desk, [
       @trial.holds(desk.f.k, 1L),
       @trial.holds(desk.f.n, 5L),
@@ -198,10 +199,19 @@ async test "a key that changes hands" {
     false,
     (d, i) => [renumber(d, i, Some(0)), find(d, 1L, Some(1))],
   )
-  desks("nothing is said: the one that has it now is found", "2 6 p", false, (
-    d,
-    i,
-  ) => [renumber(d, i, None), find(d, 1L, None)])
+  desks(
+    "the one that has a number is looked for, then it is given another",
+    "2 6 p",
+    false,
+    (d, i) => [renumber(d, i, Some(1)), find(d, 1L, Some(0))],
+  )
+  desks(
+    "the same, nothing is said",
+    "needs an order",
+    false,
+    (d, i) => [renumber(d, i, None), find(d, 1L, None)],
+    asks="Sit#1 ; Sit#2: Desk.k",
+  )
   desks(
     "another number, and it is held: the one that has it is looked for",
     "2 6 p",
@@ -215,10 +225,17 @@ async test "a key that changes hands" {
     (d, i) => [done(d, i, Some(0)), find_held(d, 1L, Some(1))],
   )
   desks(
-    "the same, nothing is said: the one that has it now is found",
+    "the one that has the number is looked for, then it gives it up",
     "1 6 d",
     true,
+    (d, i) => [done(d, i, Some(1)), find_held(d, 1L, Some(0))],
+  )
+  desks(
+    "the same, nothing is said",
+    "needs an order",
+    true,
     (d, i) => [done(d, i, None), find_held(d, 1L, None)],
+    asks="Sit#1 ; Sit#2: Desk.st",
   )
   desks(
     "the number is given up and a new one is made with it",
