@@ -271,9 +271,11 @@ pub(all) enum EffectPlan {
 pub(all) struct EntityPlan {
   name : String
   columns : Array[ColumnPlan]
+  projects : DerivedPlan?
 }
 pub fn EntityPlan::changing(Self) -> Array[ColumnPlan]
 pub fn EntityPlan::column(Self, String) -> ColumnPlan?
+pub fn EntityPlan::made_of(Self) -> String?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FindPlan {
@@ -804,6 +806,7 @@ pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]
 pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
+pub fn Program::projects(Self, DerivedPlan) -> Bool
 pub fn Program::query(Self, String) -> QueryPlan?
 pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]

@@ -180,6 +180,8 @@ pub fn[R] points_to(Name[R], why~ : String) -> Type[Points[R]]
 
 pub fn[E, S : State, P] process(String, of~ : Entity[E], state~ : (E) -> Field[E, S, Staged], starts~ : Array[S], sends~ : (Host[E, Plain]) -> Array[Sent[E]], retry~ : Retry, receipt~ : (Columns[P]) -> P, completed~ : (P) -> Array[Step[Answer[E, P]]], failed~ : Array[Step[Answer[E, Failure]]], unknown~ : S, look_up~ : LookUp, turned~ : Turned[E, P], late? : Late[E, P]) -> Process[E, P]
 
+pub fn[E, R] projection(Name[E], of~ : Entity[R], many~ : String, (InCommon[E, R], Field[E, Int64, Derived]) -> E, where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Entity[E]
+
 pub fn[Q, E] query(String, of~ : Entity[E], under~ : Array[Grant[E]], at_most~ : Int32, (Wants[Q, E]) -> Q, where_? : (Line[E, Q], QueryArgs[E, Q], Q) -> Expr[E, Q, Bool], order? : (Line[E, Q], QueryArgs[E, Q], Q) -> Order[E, Q]) -> Query[Q]
 
 pub fn[L, U] record(Who[U], (Asks[L, U]) -> L, checks? : (L) -> Array[Check[L]]) -> Record[L]
@@ -717,6 +719,16 @@ pub impl[E] Eq for Id[E]
 pub struct Ignored {
   // private fields
 }
+
+pub struct InCommon[E, R] {
+  // private fields
+}
+pub fn[E, R, T, K : Stored] InCommon::by(Self[E, R], String, Field[R, T, K]) -> Field[E, T, Fixed]
+pub fn[E, R, X, K : Stored] InCommon::by_ref(Self[E, R], String, Field[R, Id[X], K]) -> Field[E, Id[X], Link]
+pub fn[E, R, T] InCommon::derived(Self[E, R], String, Type[T]) -> Field[E, T, Derived]
+pub fn[E, R, T : OfSomebody, U, K : Ties] InCommon::held_by(Self[E, R], Field[E, T, Derived], Field[E, Id[U], K]) -> Field[E, T, Derived]
+pub fn[E, R, T, K : Stored] InCommon::maybe_by(Self[E, R], String, Field[R, T?, K]) -> Field[E, T, Fixed]
+pub fn[E, R, X, K : Stored] InCommon::maybe_by_ref(Self[E, R], String, Field[R, Id[X]?, K]) -> Field[E, Id[X], Link]
 
 pub struct InStates[E] {
   // private fields

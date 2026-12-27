@@ -334,10 +334,12 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
       column("lapses", Opt(Time), Mutable),
       column("reminds", Opt(Time), Mutable),
     ],
+    projects: None,
   }
   let firm : @plan.EntityPlan = {
     name: "Firm",
     columns: [column("title", text, Mutable)],
+    projects: None,
   }
   let of_bill = (
     name : String,

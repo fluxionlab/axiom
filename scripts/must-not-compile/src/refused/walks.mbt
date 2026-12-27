@@ -174,3 +174,36 @@ pub fn alike(
   let cases = (_ : @m.Host[Page, Order], _ : @m.Event[Page, Order]) => @m.always(then)
   ignore(@m.each(page, within=by, of=_ => within, where_=all, cases)) //! 4018
 }
+
+///|
+/// Of all pages with one number.
+pub struct Pile {
+  no : @m.Field[Pile, Int64, @m.Fixed]
+  many : @m.Field[Pile, Int64, @m.Derived]
+}
+
+///|
+/// A row that is there because others are is of those, and nobody changes it.
+pub fn stands(
+  g : @m.InCommon[Pile, Page],
+  page : @m.Entity[Page],
+  pile : @m.Entity[Pile],
+  shop : @m.Entity[Shop],
+  h : @m.Host[Pile, Order],
+) -> Unit {
+  let p = page.f
+  ignore(g.by("no", p.no))
+  ignore(g.maybe_by("no", p.maybe))
+  // As long as that may be empty it has to say so.
+  ignore(g.maybe_by("no", p.no)) //! 4014 4018
+  // By a column of another entity.
+  ignore(g.by("open", shop.f.open)) //! 4014 4018
+  // By what is computed itself.
+  ignore(g.by("no", p.marks)) //! 4018
+  // By a reference that is none.
+  ignore(g.by_ref("no", p.no)) //! 4014 4018
+  // It is asked for how many there are, and that is not told by a rule.
+  ignore(h[pile.f.many])
+  ignore(h.set(pile.f.many, h[pile.f.many])) //! 4018
+  ignore(h.set(pile.f.no, h[pile.f.no])) //! 4018
+}

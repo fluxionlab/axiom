@@ -324,6 +324,7 @@ fn stamping(way : Way, replays : Bool) -> @plan.Program {
             column("sum", Int, Kept(Ok(Int(0L))))
           },
         ],
+        projects: None,
       },
       {
         name: "Note",
@@ -353,6 +354,7 @@ fn stamping(way : Way, replays : Bool) -> @plan.Program {
           ),
           column("echo", Opt(words), Kept(Ok(Null))),
         ],
+        projects: None,
       },
     ],
     limits: [

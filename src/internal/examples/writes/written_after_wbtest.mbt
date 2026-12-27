@@ -146,6 +146,31 @@ fn called(this : String) -> @m.Who[Scrawl] {
 }
 
 ///|
+/// All of one hut with so many steps, as long as there are any.
+struct Pace {
+  hut : @m.Field[Pace, @m.Id[Hut], @m.Link]
+  steps : @m.Field[Pace, Int64, @m.Fixed]
+  many : @m.Field[Pace, Int64, @m.Derived]
+  anns : @m.Field[Pace, Int64, @m.Derived]
+  /// Ann's, if there is one of hers.
+  name : @m.Field[Pace, String?, @m.Derived]
+}
+
+///|
+let pace : @m.Entity[Pace] = @m.projection(
+  @m.name("Pace"),
+  of=scrawl,
+  many="many",
+  (g, many) => {
+    hut: g.by_ref("hut_id", scrawl.f.hut),
+    steps: g.by("steps", scrawl.f.steps),
+    many,
+    anns: g.derived("anns", @m.int),
+    name: g.derived("name", @m.opt(public_(@m.text(least=1, most=50)))),
+  },
+)
+
+///|
 struct Signs {
   hut : @m.Field[Signs, @m.Id[Hut], @m.Told]
   by : @m.Field[Signs, @m.Id[Hiker], @m.Told]
@@ -394,6 +419,7 @@ fn trails(
         hiker.part(),
         hut.part(),
         scrawl_of(if by_who { Some(called) } else { None }).part(),
+        pace.part(),
         signs.part(),
         rewrites.part(),
         hands_in.part(),
@@ -453,6 +479,19 @@ fn trails(
         w.compute(
           hut.f.blank,
           @m.count(scrawl, by~, where_=s => says(s[scrawl.f.name], "")),
+        )
+        let same = @m.alike(scrawl.f.hut.is_in(pace.f.hut), more=[
+          scrawl.f.steps.is_in(pace.f.steps),
+        ])
+        w.compute(pace.f.anns, @m.count(scrawl, by=same, where_=is_ann))
+        w.compute(
+          pace.f.name,
+          @m.earliest(
+            scrawl,
+            by=same,
+            value=s => s[scrawl.f.name].or_erased(@m.lit("gone")),
+            order=s => @m.choose(is_ann(s), @m.lit(1L), @m.lit(2L)),
+          ),
         )
         w.compute(
           hut.f.last_is,
@@ -663,6 +702,24 @@ async fn Outing::agrees(self : Outing) -> Unit {
   )
   @debug.assert_eq(h[hut.f.last_name], kept.last().map(one => one.1))
   @debug.assert_eq(h[hut.f.first_name], kept.get(0).map(one => one.1))
+  let paces : Map[Int64, Array[String]] = Map([])
+  for one in kept {
+    paces.get_or_init(one.0, () => []).push(one.1)
+  }
+  let found = self.t.rows(pace)
+  assert_eq(found.length(), paces.length())
+  for p in found {
+    let names = paces.get(p[pace.f.steps]).unwrap_or([])
+    let anns = names.filter(n => n == "ANN")
+    assert_eq(
+      (p[pace.f.many], p[pace.f.anns]),
+      (names.length().to_int64(), anns.length().to_int64()),
+    )
+    guard p[pace.f.name] is Some(name) &&
+      (if anns is [] { names } else { anns }).contains(name) else {
+      fail("\{p[pace.f.steps]}: \{@debug.to_string(p[pace.f.name])}")
+    }
+  }
 }
 
 ///|

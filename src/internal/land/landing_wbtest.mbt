@@ -1890,6 +1890,7 @@ fn all_personal() -> @plan.Program {
             group: None,
           },
         ],
+        projects: None,
       },
       {
         name: "Note",
@@ -1902,6 +1903,7 @@ fn all_personal() -> @plan.Program {
             group: None,
           },
         ],
+        projects: None,
       },
       {
         name: "Line",
@@ -1928,6 +1930,7 @@ fn all_personal() -> @plan.Program {
             group: None,
           },
         ],
+        projects: None,
       },
     ],
   }
@@ -2847,6 +2850,7 @@ test "the same thing told again, with another code and another moment" {
             column("uses", Int, Derived),
             column("by", Id("Person"), Caller("Person")),
           ],
+          projects: None,
         },
       ],
       limits: [{ ..limits("Pass", []), sequences: [("nr", [])], }],

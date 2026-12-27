@@ -133,11 +133,9 @@ async fn Work::row_of(
         Text(layer.id)
       }
       Derived =>
-        match self.run.engine.index.derived.get((entity.name, column.name)) {
-          Some({ formula: Count | Sum(_), .. }) => Int(0L)
-          Some({ formula: Latest(..) | Earliest(..), .. }) => Null
-          // It is not kept: whoever asks reads the row above.
-          _ => continue
+        match self.of_none(entity.name, column.name) {
+          Some(value) => value
+          None => continue
         }
       // After all others.
       Tail(_, _) => continue
@@ -160,6 +158,16 @@ async fn Work::row_of(
   }
   tails(entity, cells)
   cells
+}
+
+///|
+/// What is computed there from no rows at all. None where it is not kept: whoever asks reads the row above.
+fn Work::of_none(self : Work, entity : String, column : String) -> @plan.Value? {
+  match self.run.engine.index.derived.get((entity, column)) {
+    Some({ formula: Count | Sum(_), .. }) => Some(Int(0L))
+    Some({ formula: Latest(..) | Earliest(..), .. }) => Some(Null)
+    _ => None
+  }
 }
 
 ///|

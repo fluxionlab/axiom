@@ -39,6 +39,7 @@ fn plain_entity(
       owners: [],
       group: None,
     }),
+    projects: None,
   }
 }
 

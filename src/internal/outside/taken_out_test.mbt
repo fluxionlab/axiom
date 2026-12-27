@@ -169,6 +169,7 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
             ]),
           ),
         ],
+        projects: None,
       },
       {
         name: "Nod",
@@ -178,6 +179,7 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           column("nth", Int, Mutable),
           column("says", his_name, Mutable, owners=whose("Nod", [])),
         ],
+        projects: None,
       },
     ],
     limits: ["User", "Payout", "Word", "Nod"].map(entity => @plan.LimitsPlan::{

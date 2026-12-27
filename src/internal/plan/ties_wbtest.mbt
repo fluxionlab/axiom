@@ -161,7 +161,7 @@ test "whether a row has to be tied to who is calling" {
 let person_plan : WhoPlan = {
   kind: Account,
   name: "person",
-  of: Some({ name: "User", columns: [], }),
+  of: Some({ name: "User", columns: [], projects: None, }),
   live: [],
   never_stops: None,
   layer: None,
@@ -315,12 +315,17 @@ test "how strongly each row is held" {
     group: None,
   }
   let entities = [
-    EntityPlan::{ name: "Slot", columns: [column("owner", Link)], },
+    EntityPlan::{
+      name: "Slot",
+      columns: [column("owner", Link)],
+      projects: None,
+    },
     {
       name: "Seat",
       columns: [column("of", Link), column("on", Link), column("n", Mutable)],
+      projects: None,
     },
-    { name: "User", columns: [column("boss", Mutable)], },
+    { name: "User", columns: [column("boss", Mutable)], projects: None, },
   ]
   let locks = (way : Ast) => {
     let whose : WhosePlan = {
@@ -413,7 +418,7 @@ test "how strongly each row is held" {
   let through = {
     ..person_plan,
     name: "aide",
-    of: Some({ name: "Aide", columns: [], }),
+    of: Some({ name: "Aide", columns: [], projects: None, }),
     layer: Some({
       through: {
         from: "Aide",
@@ -429,7 +434,7 @@ test "how strongly each row is held" {
               {
                 ..person_plan,
                 name: "firm",
-                of: Some({ name: "Firm", columns: [], }),
+                of: Some({ name: "Firm", columns: [], projects: None, }),
               },
               Mine(slot),
             ),

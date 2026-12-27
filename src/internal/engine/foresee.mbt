@@ -999,17 +999,7 @@ fn Work::pointing_at(
   self : Work,
   entity : String,
 ) -> Array[(String, String, Bool)] {
-  let out = []
-  for e in self.program().entities {
-    for c in e.columns {
-      if c.ty.points_to() == Some(entity) {
-        let too = self.program().limits_of(e.name) is Some(limits) &&
-          limits.on_remove.get(c.name) is Some(RemoveToo)
-        out.push((e.name, c.name, too))
-      }
-    }
-  }
-  out
+  self.program().pointing_at(entity).map(p => (p.entity, p.column, p.too))
 }
 
 ///|

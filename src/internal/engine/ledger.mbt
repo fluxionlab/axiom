@@ -91,6 +91,8 @@ priv struct Ledger {
   /// Since the last turn was over: what each total was, and how each row stood in a line.
   totals : Map[Place, @plan.Value]
   lines : Map[(Place, @plan.RowKey), (@plan.Value, @plan.Value)?]
+  /// Of each row that was made or has gone because others did, the group it stands for, and its key.
+  stands_for : Map[@plan.RowKey, (String, @plan.Cells)]
   /// It is all done once more, whatever is in no order the other way round.
   other_way : Bool
 }
@@ -115,6 +117,7 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     basing: None,
     totals: Map([]),
     lines: Map([]),
+    stands_for: Map([]),
     other_way,
   }
 }

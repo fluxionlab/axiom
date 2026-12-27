@@ -405,8 +405,9 @@ test "names that SQLite takes for one are refused on both databases" {
       {
         name: "Order",
         columns: [column("total"), column("Total"), column("ID")],
+        projects: None,
       },
-      { name: "order", columns: [column("a"), column("b")], },
+      { name: "order", columns: [column("a"), column("b")], projects: None, },
     ],
   }
   let words = "differ only in small and capital letters, and SQLite takes them for one"
@@ -486,6 +487,7 @@ async fn a_reference_turned_elsewhere(driver : &@driver.DatabaseDriver) -> Unit 
     let entity = (name : String, columns : Array[@plan.ColumnPlan]) => @plan.EntityPlan::{
       name,
       columns,
+      projects: None,
     }
     Tables::new(
       {
@@ -569,7 +571,11 @@ async test "postgres: a pair of one with itself is refused" {
 ///|
 async test "sqlite: an application with two names SQLite takes for one is not opened" {
   on_sqlite(async fn(driver) {
-    let entity = (name : String) => @plan.EntityPlan::{ name, columns: [], }
+    let entity = (name : String) => @plan.EntityPlan::{
+      name,
+      columns: [],
+      projects: None,
+    }
     let tables = Tables::new(
       {
         ..@plan.Program::empty(),

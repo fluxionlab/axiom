@@ -363,7 +363,7 @@ pub fn[E] entity(
   {
     name,
     f,
-    plan: { name: name.raw, columns: c.columns.copy(), },
+    plan: { name: name.raw, columns: c.columns.copy(), projects: None, },
     limits: {
       entity: name.raw,
       keys: keys(f).map(k => k.plan),

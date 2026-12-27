@@ -1425,7 +1425,13 @@ fn Lines::total(
   why : @plan.Why,
   at : String,
 ) -> Unit {
-  let strong = self.is_counted(d.entity, d.column)
+  let projects = self.program.projects(d)
+  // With the last of them the row goes that stands for them. One that is only made takes none away.
+  let strong = self.is_counted(d.entity, d.column) ||
+    (
+      projects &&
+      !(from is Of(node, Event, _) && self.tree.nodes[node].plan.happens is Born)
+    )
   let line = match d.by {
     Refers(column) => {
       guard self.hop(d.source, column) is Some(hop) else { return }
@@ -1484,7 +1490,55 @@ fn Lines::total(
       self.hold(d.entity, reach, why, strong~, when~, at~)
     }
   }
+  if projects {
+    self.stands_for(from, line, d, at)
+  }
   self.follow(line, d.entity, d.column, at)
+}
+
+///|
+/// The row that stands for these is made or goes: what is computed from it changes too, and it comes into sets
+/// somebody goes by. It may not be there yet, so what it hangs on is told by the row it is made of.
+fn Lines::stands_for(
+  self : Lines,
+  from : Start,
+  line : Int32,
+  d : @plan.DerivedPlan,
+  at : String,
+) -> Unit {
+  guard d.by is Alike(pairs) else { return }
+  let there = (column : String) => {
+    pairs.iter().find_first(p => p.1 == column).map_or(column, p => p.0)
+  }
+  for b in self.sets {
+    guard b.entity == d.entity &&
+      self.hop(d.source, there(b.within)) is Some(hop) else {
+      continue
+    }
+    let anchor = self.step(from, hop, b.enters, at~)
+    if b.shut is Some(shut) {
+      self.ask(shut, {
+        rows: Map([(Host, [Held(line)]), (Event, [Held(anchor)])]),
+        me: None,
+        own: Some(b.enters),
+        his: None,
+        up: Up,
+        other: Up,
+        item: None,
+        at,
+      })
+    }
+  }
+  for above in self.program.derived {
+    guard above.source == d.entity && !(above.formula is Lookup(_)) else {
+      continue
+    }
+    let by : @plan.GroupPlan = match above.by {
+      Refers(column) => Refers(there(column))
+      Alike(pairs) => Alike(pairs.map(p => (there(p.0), p.1)))
+    }
+    self.total(from, { ..above, source: d.source, by, }, TotalUp, at)
+  }
 }
 
 ///|

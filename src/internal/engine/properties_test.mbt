@@ -15,6 +15,7 @@ let stamped : @plan.EntityPlan = {
     column("data", Opt(List(List(Int))), Kept(Ok(Null))),
     state("state", ["New", "Done"], ["New"], [("New", ["Done"])]),
   ],
+  projects: None,
 }
 
 ///|

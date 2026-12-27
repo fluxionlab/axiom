@@ -66,6 +66,7 @@ let trees : @plan.Program = {
           column("newest", Opt(Int), Derived),
           column("oldest", Opt(Int), Derived),
         ],
+        projects: None,
       },
       {
         name: "Branch",
@@ -79,6 +80,7 @@ let trees : @plan.Program = {
           column("first", Opt(Int), Derived),
           column("named", Int, Derived),
         ],
+        projects: None,
       },
       {
         name: "Leaf",
@@ -92,6 +94,7 @@ let trees : @plan.Program = {
             ("Out", ["In"]),
           ]),
         ],
+        projects: None,
       },
     ],
     limits: [

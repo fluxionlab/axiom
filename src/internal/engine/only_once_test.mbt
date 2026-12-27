@@ -18,6 +18,7 @@ fn does_to_a_crate(
       column("flag", Bool, Kept(Ok(Bool(false)))),
       state("state", ["Open", "Shut"], ["Open"], [("Open", ["Shut"])]),
     ],
+    projects: None,
   }
   let key = (while_ : (String, Array[String])?) => @plan.KeyPlan::{
     columns: ["crate", "name"],

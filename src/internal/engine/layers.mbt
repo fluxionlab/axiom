@@ -193,6 +193,11 @@ async fn Work::layer(
   for row in touched {
     seen[row] = ()
   }
+  for row, _ in self.ledger.stands_for {
+    if self.store.now.get(row) is Some(Some(_)) {
+      seen[row] = ()
+    }
+  }
   let doors = self.run.engine.index.shut
   let come = seen.keys().collect()
   let kept = AsKept::new(self, start)
@@ -538,6 +543,17 @@ async fn Work::together(
   guard !self.ledger.totals.is_empty() else { return }
   let doers = Doers::new(order, start)
   for at, before in self.ledger.totals {
+    if self.derived_at(at) is Some(d) &&
+      self.projects(d) &&
+      at is Cell(row, _) &&
+      (before is Int(n) && n > 0L) !=
+      (self.ask(() => self.store.get(row)) is Some(_)) {
+      // It was made, or has gone, because of all of them.
+      let by = self.fed_by(at, doers)
+      self.say_who(row, None, by)
+      self.say_who(row, Some(d.column), by)
+      continue
+    }
     guard at is Cell(row, column) &&
       !doers.named.contains((row, column)) &&
       self.ask(() => self.store.get(row)) is Some(now) &&
@@ -587,9 +603,11 @@ async fn Work::fed_by(
     }
   }
   let line = (derived.source, derived.by.columns().join(","))
-  guard self.ask(() => self.store.group_of(derived, host.id)) is Some(group) else {
-    return out
+  let group = match self.ledger.stands_for.get(host) {
+    Some((group, _)) => Some(group)
+    None => self.ask(() => self.store.group_of(derived, host.id))
   }
+  guard group is Some(group) else { return out }
   if !doers.rows.contains(line) {
     let rows : Map[String, Array[@land.Origins]] = Map([])
     for one in doers.order {

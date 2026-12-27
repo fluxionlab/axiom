@@ -1222,18 +1222,36 @@ fn Turns::as_foreseen(
       }
     }
   }
+  for part in one.parts {
+    for row, it in part.work.ledger.stands_for {
+      self.names_of_stand(row, it.1, part.work.made, others)
+    }
+  }
   // Under which names it was foreseen: a row that is made in this layer has one of its own only now.
   let names = (at : Place, made : Shared[@plan.RowKey, Made]) => {
     match at {
       There(row) =>
         match self.new_row(row, made) {
           Some(rows) => rows.map(r => Place::There(r))
-          None => [at]
+          None => [at, ..others.get(at).unwrap_or([])]
         }
       Cell(row, column) =>
         match self.new_row(row, made) {
           Some(rows) => rows.map(r => Place::Cell(r, column))
-          None => [at]
+          None =>
+            [
+              at,
+              ..others
+              .get(There(row))
+              .unwrap_or([])
+              .filter_map(x => {
+                if x is There(r) {
+                  Some(Place::Cell(r, column))
+                } else {
+                  None
+                }
+              }),
+            ]
         }
       Key(_, _, _) | Next(_, _, _) => [at, ..others.get(at).unwrap_or([])]
     }
@@ -1263,6 +1281,59 @@ fn Turns::as_foreseen(
     if !was.steady(at) && !names(at, there).iter().any(x => may.asked(x)) {
       raise not_foreseen("asks for", at)
     }
+  }
+}
+
+///|
+/// Under which names a row that stands for others was foreseen, and its key, where that points at rows which are
+/// made in this layer.
+fn Turns::names_of_stand(
+  self : Turns,
+  row : @plan.RowKey,
+  key : @plan.Cells,
+  made : Shared[@plan.RowKey, Made],
+  into : Map[Place, Array[Place]],
+) -> Unit {
+  let program = self.was.program()
+  guard program.entity(row.entity) is Some(entity) &&
+    entity.projects is Some(d) &&
+    program.key_of_group(d) is Some(nth) &&
+    program.limits_of(row.entity) is Some(limits) else {
+    return
+  }
+  let mut all : Array[@plan.Cells] = [key]
+  for column, value in key {
+    guard value is Text(id) &&
+      entity.column(column) is Some(plan) &&
+      plan.ty.points_to() is Some(to) &&
+      self.new_row({ entity: to, id, }, made) is Some(names) else {
+      continue
+    }
+    all = all
+      .map(cells => {
+        names.map(one => {
+          let cells = cells.copy()
+          cells[column] = Text(one.id)
+          cells
+        })
+      })
+      .flatten()
+  }
+  guard @names.key_lock(row.entity, nth, limits.keys[nth], key) is Some(now) else {
+    return
+  }
+  for cells in all {
+    guard @names.key_lock(row.entity, nth, limits.keys[nth], cells)
+      is Some(name) &&
+      name != now else {
+      continue
+    }
+    into
+    .get_or_init(There(row), () => [])
+    .push(There({ entity: row.entity, id: id_of_group(name), }))
+    into
+    .get_or_init(Key(row.entity, nth, now), () => [])
+    .push(Key(row.entity, nth, name))
   }
 }
 

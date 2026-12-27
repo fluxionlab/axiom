@@ -14,7 +14,9 @@ priv struct Index {
   /// Of each entity the columns by which rows are looked for: the references, those that stand in a key, and those
   /// by which others count them.
   found_by : Map[String, Array[String]]
-  /// The entities of which a rule can remove a row.
+  /// The entities whose rows are there as long as others are, by how many there are of these.
+  projects : Map[String, @plan.DerivedPlan]
+  /// The entities of which a rule can remove a row, or a row can go by itself.
   can_go : Map[String, Unit]
   shut : Array[Shut]
   /// The references that are written once, and never again: of which entity, and which column.
@@ -88,10 +90,18 @@ fn Index::new(program : @plan.Program) -> Index {
       }
     }
   }
+  let projects = Map([])
+  for entity in program.entities {
+    if entity.projects is Some(d) {
+      projects[entity.name] = d
+      can_go[entity.name] = ()
+    }
+  }
   {
     steps,
     nth,
     derived,
+    projects,
     sources,
     gathers,
     lines,

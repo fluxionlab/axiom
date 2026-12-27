@@ -114,8 +114,9 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
     .map(c => {
       name: c.name,
       ty: c.ty,
-      // What is computed has the id from a row that is held to it already.
-      refers: if c.how is (Derived | Tail(_, _)) {
+      // What is computed has the id from a row that is held to it already. So has a row nobody writes: it goes with
+      // those it is made of, and were it held as well, whoever puts it there would have to hold that row too.
+      refers: if c.how is (Derived | Tail(_, _)) || e.projects is Some(_) {
         None
       } else {
         c.ty.points_to()
@@ -146,7 +147,17 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       []
     },
     recorded: !program.unrecorded.contains(e.name),
-    lines: lines_of_group(program, e.name),
+    lines: [
+      ..lines_of_group(program, e.name),
+      // By a reference they are looked for all the same.
+      ..if e.projects is Some(_) {
+        e.columns
+        .filter(c => c.how is Link)
+        .map(c => (@names.reference(e.name, c.name), [c.name]))
+      } else {
+        []
+      },
+    ],
     timers: {
       let states = e.columns.filter(c => c.how is State(_)).map(c => c.name)
       program.timers

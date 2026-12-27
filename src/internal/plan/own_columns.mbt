@@ -90,6 +90,13 @@ pub fn Program::key_of_group(self : Program, d : DerivedPlan) -> Int32? {
 }
 
 ///|
+/// Whether it counts the rows of which the row with this column is made: there is one as long as there are any.
+pub fn Program::projects(self : Program, d : DerivedPlan) -> Bool {
+  self.entity(d.entity) is Some({ projects: Some(one), .. }) &&
+  one.column == d.column
+}
+
+///|
 /// `row`: none for the row of him who is asked about, or who calls. Every kind of expression is written here,
 /// so that a new one cannot be passed over.
 fn Ast::each_own(self : Ast, row : Row?, visit : (String) -> Unit) -> Unit {

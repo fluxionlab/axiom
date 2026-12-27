@@ -74,6 +74,9 @@ struct Depot {
   own : Counted[Depot]
   /// Of those that are here now, wherever they belong.
   at_now : Counted[Depot]
+  /// How many spots there are of it, and what their tags come to together.
+  spots : @m.Field[Depot, Int64, @m.Derived]
+  tags : @m.Field[Depot, Int64, @m.Derived]
 }
 
 ///|
@@ -118,6 +121,8 @@ let depot_pen : @m.Pen[Depot] = @m.pen(@m.name("Depot"), c => {
   level: c.mutable("level", @m.int),
   own: counted(c, "own"),
   at_now: counted(c, "now"),
+  spots: c.derived("spots", @m.int),
+  tags: c.derived("tags", @m.int),
 })
 
 ///|
@@ -207,6 +212,63 @@ let parcel_pen : @m.Pen[Parcel] = @m.pen(
 
 ///|
 let parcel : @m.Entity[Parcel] = parcel_pen.entity()
+
+///|
+/// The parcels of one depot with one label, as long as any of them is in. Nobody puts it up.
+struct Spot {
+  depot : @m.Field[Spot, @m.Id[Depot], @m.Link]
+  site : @m.Field[Spot, Int64, @m.Fixed]
+  tag : @m.Field[Spot, Int64, @m.Fixed]
+  there : @m.Field[Spot, Int64, @m.Derived]
+  /// Of all with this label, those included that are not in.
+  every : @m.Field[Spot, Int64, @m.Derived]
+  worth : @m.Field[Spot, Int64, @m.Derived]
+  last : @m.Field[Spot, Int64?, @m.Derived]
+  first_note : @m.Field[Spot, String?, @m.Derived]
+}
+
+///|
+let spot : @m.Entity[Spot] = @m.projection(
+  @m.name("Spot"),
+  of=parcel,
+  many="there",
+  (g, there) => {
+    depot: g.by_ref("depot_id", parcel.f.depot),
+    site: g.by("site", parcel.f.site),
+    tag: g.maybe_by("tag", parcel.f.tag),
+    there,
+    every: g.derived("every", @m.int),
+    worth: g.derived("worth", @m.int),
+    last: g.derived("last", @m.opt(@m.int)),
+    first_note: g.derived("first_note", @m.opt(plain())),
+  },
+  where_=x => x[parcel.f.phase].among([In]),
+)
+
+///|
+/// All parcels of one site, whatever they are.
+struct Yard {
+  site : @m.Field[Yard, Int64, @m.Fixed]
+  there : @m.Field[Yard, Int64, @m.Derived]
+  many : @m.Field[Yard, Int64, @m.Derived]
+  last : @m.Field[Yard, Int64?, @m.Derived]
+  /// How many spots there are at this site.
+  spots : @m.Field[Yard, Int64, @m.Derived]
+}
+
+///|
+let yard : @m.Entity[Yard] = @m.projection(
+  @m.name("Yard"),
+  of=parcel,
+  many="there",
+  (g, there) => {
+    site: g.by("site", parcel.f.site),
+    there,
+    many: g.derived("many", @m.int),
+    last: g.derived("last", @m.opt(@m.int)),
+    spots: g.derived("spots", @m.int),
+  },
+)
 
 ///|
 /// What an act does.
@@ -567,6 +629,53 @@ fn of_depots(w : @m.Wiring) -> Unit {
     @m.latest(bay, by~, value=x => x[b.tag], order=x => x[b.tag]),
   )
   w.compute(f.level, @m.lookup(f.now.maybe_now_then(depot.f.level)))
+  let s = spot.f
+  let in_ = (x : @m.Raw[Parcel, @m.Plain]) => x[f.phase].among([In])
+  let by = @m.alike(f.depot.is_in(s.depot), more=[
+    f.site.is_in(s.site),
+    f.tag.maybe_is_in(s.tag),
+  ])
+  w.compute(s.every, @m.count(parcel, by~))
+  w.compute(
+    s.worth,
+    @m.sum(parcel, by~, value=x => x[f.price].times(x[f.qty]), where_=in_),
+  )
+  w.compute(
+    s.last,
+    @m.latest(
+      parcel,
+      by~,
+      value=x => x[f.price],
+      order=x => x[f.rank],
+      where_=in_,
+    ),
+  )
+  w.compute(
+    s.first_note,
+    @m.earliest(
+      parcel,
+      by~,
+      value=x => x[f.note].or_erased(@m.lit("")),
+      order=x => x[f.rank],
+      where_=in_,
+    ),
+  )
+  let y = yard.f
+  let by = @m.alike(f.site.is_in(y.site))
+  w.compute(y.many, @m.count(parcel, by~, where_=in_))
+  w.compute(
+    y.last,
+    @m.latest(
+      parcel,
+      by~,
+      value=x => x[f.price],
+      order=x => x[f.rank],
+      where_=in_,
+    ),
+  )
+  w.compute(y.spots, @m.count(spot, by=@m.alike(s.site.is_in(y.site))))
+  w.compute(depot.f.spots, @m.count(spot, by=s.depot))
+  w.compute(depot.f.tags, @m.sum(spot, by=s.depot, value=x => x[s.tag]))
 }
 
 ///|
@@ -597,6 +706,8 @@ let parts : Array[@m.Part] = [
   depot.part(),
   bay.part(),
   parcel.part(),
+  spot.part(),
+  yard.part(),
   act.part(),
   doing.part(),
   levels.part(),

@@ -146,6 +146,7 @@ let crates : @plan.Program = {
             ("Shut", ["Open"]),
           ]),
         ],
+        projects: None,
       },
       {
         name: "Part",
@@ -161,6 +162,7 @@ let crates : @plan.Program = {
             owners=of_the_owner("Part", [hop("crate", "Crate")]),
           ),
         ],
+        projects: None,
       },
     ],
     limits: [

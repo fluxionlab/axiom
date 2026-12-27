@@ -988,13 +988,28 @@ fn Guess::push(
       let known = all.length() == d.by.columns().length() &&
         all.iter().all(one => one.1 != Text(ANY))
       if !known {
-        self.push_to(out, d, ANY, by)
+        if self.work.projects(d) {
+          self.stands(out, d, cells, ANY, by)
+        } else {
+          self.push_to(out, d, ANY, by)
+        }
         return
       }
       let store = self.work.store
       try {
         guard store.group_in(d, all) is Some(of) &&
           self.work.program().key_of_group(d) is Some(nth) else {
+          return
+        }
+        if self.work.projects(d) {
+          self.stands(
+            out,
+            d,
+            cells,
+            of,
+            by,
+            there=store.hosts_in(d, of) is [_, ..],
+          )
           return
         }
         for id in store.hosts_in(d, of) {
@@ -1012,6 +1027,55 @@ fn Guess::push(
         _ => self.lacks.val = true
       }
     }
+  }
+}
+
+///|
+/// The row that stands for this group may come or go, and all that is computed from it with it. Whoever brings that
+/// about, it comes to the same. `cells`: what is known of one of the group.
+fn Guess::stands(
+  self : Guess,
+  out : May,
+  d : @plan.DerivedPlan,
+  cells : Map[String, Holding],
+  of : String,
+  by : Does,
+  there~ : Bool = false,
+) -> Unit {
+  guard d.by is Alike(pairs) && self.work.program().key_of_group(d) is Some(nth) else {
+    return
+  }
+  let id = if is_any(of) { ANY } else { id_of_group(of) }
+  let row : @plan.RowKey = { entity: d.entity, id, }
+  let known : Map[String, Holding] = Map([])
+  for pair in pairs {
+    if cells.get(pair.0) is Some(told) {
+      known[pair.1] = told
+    }
+  }
+  let one : Does = { ..by, act: Adds, }
+  let key = Place::Key(d.entity, nth, of)
+  let told = out.does
+    .get(There(row))
+    .unwrap_or([])
+    .iter()
+    .any(x => x.act is Adds && x.row == by.row && physical_equal(x.arm, by.arm))
+  if !told {
+    out.does_(There(row), one)
+    out.does_(key, one)
+  }
+  self.push_to(out, d, id, by)
+  if !there && !out.came.iter().any(x => x.row == row && x.cells == known) {
+    out.came.push({
+      piece: self.piece,
+      said: false,
+      row,
+      cells: known,
+      keys: [key],
+    })
+  }
+  for above in self.work.run.engine.index.sources.get(d.entity).unwrap_or([]) {
+    self.push(out, above, known, by)
   }
 }
 

@@ -14,6 +14,7 @@ let slip : @plan.EntityPlan = {
     column("extra", Opt(Int), Kept(Ok(Null))),
     state("state", ["New", "Done"], ["New"], [("New", ["Done"])]),
   ],
+  projects: None,
 }
 
 ///|

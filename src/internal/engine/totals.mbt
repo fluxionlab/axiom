@@ -24,6 +24,8 @@ async fn Work::spread(
       None => None
     }
   }
+  // One that is there from now on because of this row has it among its own already.
+  let new = []
   for derived in all {
     let ty = self.ty_of(derived)
     match derived.formula {
@@ -43,7 +45,16 @@ async fn Work::spread(
         })
         for touch in touches {
           guard touch.becomes is Add(Int(by_how_much)) else { continue }
-          for id in self.ask(() => self.store.hosts_in(derived, touch.host.id)) {
+          let hosts = self
+            .ask(() => self.store.hosts_in(derived, touch.host.id))
+            .filter(id => !new.contains(id))
+          if self.projects(derived) &&
+            self.comes_or_goes(derived, touch.host.id, hosts, by_how_much, by)
+            is Some(id) {
+            new.push(id)
+            continue
+          }
+          for id in hosts {
             guard self.ask(() => self.store.get({ ..touch.host, id, }))
               is Some(host) else {
               continue
@@ -81,7 +92,9 @@ async fn Work::spread(
           }
         }
         for of in groups {
-          let hosts = self.ask(() => self.store.hosts_in(derived, of))
+          let hosts = self
+            .ask(() => self.store.hosts_in(derived, of))
+            .filter(id => !new.contains(id))
           guard hosts is [_, ..] else { continue }
           for id in hosts {
             let at = Place::Cell(
@@ -113,6 +126,144 @@ async fn Work::spread(
 }
 
 ///|
+/// Whether the row with this column is there as long as this counts any.
+fn Work::projects(self : Work, d : @plan.DerivedPlan) -> Bool {
+  self.run.engine.index.projects.get(d.entity) is Some(one) &&
+  one.column == d.column
+}
+
+///|
+/// The first of a group has come, or the last has gone: with it comes or goes the row that stands for them. Gives
+/// back its id where it has done either. That causes no rule, so nothing is put into the queue. It has the same id
+/// each time, for its key tells it: where it goes and comes again in one dispatch, it has only changed.
+async fn Work::comes_or_goes(
+  self : Work,
+  d : @plan.DerivedPlan,
+  of : String,
+  hosts : Array[String],
+  by_how_much : Int64,
+  by : Array[@land.Origin],
+) -> String? {
+  let store = self.store
+  let key : @plan.RowKey = { entity: d.entity, id: id_of_group(of), }
+  self.ledger.stands_for[key] = (of, self.key_of_stand(d, of))
+  match hosts {
+    [] => {
+      guard by_how_much > 0L else {
+        raise @run.Stop::Broken(
+          "there is no \{d.entity} for a \{d.source} that goes",
+        )
+      }
+      if self.root.root is Seed {
+        let wanted = @hold.Wanted::new()
+        self.want_key(wanted, of, Key(Seed, 0))
+        self.hold(wanted)
+      }
+      let cells = self.cells_of_group(d, of, by_how_much)
+      let row = match store.base.get(key) {
+        Some(Some(was)) => { ..was, cells, }
+        _ => {
+          store.base[key] = None
+          // All of the group are counted, so the database has none of them.
+          if d.where_ is Lit(Bool(true)) {
+            for one in self.run.engine.index.gathers.get(d.entity).unwrap_or([]) {
+              let set = line_of(
+                one.1,
+                self.ask(() => store.group_with(one.1, cells)),
+              )
+              if !store.sets.contains(set) {
+                store.sets[set] = []
+              }
+            }
+          }
+          @plan.Stored::{ key, cells, version: 1, event: self.event, }
+        }
+      }
+      let at = Place::Cell(key, d.column)
+      if !self.ledger.totals.contains(at) {
+        self.ledger.totals[at] = Int(0L)
+      }
+      self.puts(key, Some(row))
+      self.say_who(key, None, by)
+      self.say_who(key, Some(d.column), by)
+      self.spread(key, None, Some(cells), by)
+      Some(key.id)
+    }
+    [id] => {
+      guard self.ask(() => store.get(key)) is Some(row) && id == key.id else {
+        raise @run.Stop::Broken(
+          "two \{d.entity} stand for the same \{d.source}",
+        )
+      }
+      guard row.cells.get(d.column) == Some(Int(-by_how_much)) else {
+        return None
+      }
+      self.puts(key, None)
+      self.say_who(key, None, by)
+      // Should it come again, whatever is computed there begins anew.
+      for column, value in row.cells {
+        let at = Place::Cell(key, column)
+        guard self.derived_at(at) is Some(_) else { continue }
+        if !self.ledger.totals.contains(at) {
+          self.ledger.totals[at] = value
+        }
+        self.say_who(key, Some(column), by)
+      }
+      self.spread(key, Some(row.cells), None, by)
+      Some(id)
+    }
+    _ =>
+      raise @run.Stop::Broken("two \{d.entity} stand for the same \{d.source}")
+  }
+}
+
+///|
+/// What the row that stands for a group begins with.
+async fn Work::cells_of_group(
+  self : Work,
+  d : @plan.DerivedPlan,
+  of : String,
+  many : Int64,
+) -> @plan.Cells {
+  let key = self.key_of_stand(d, of)
+  let cells : @plan.Cells = Map([])
+  for column in self.entity(d.entity).columns {
+    if column.name == d.column {
+      cells[column.name] = Int(many)
+    } else if key.get(column.name) is Some(value) {
+      cells[column.name] = value
+    } else if self.of_none(d.entity, column.name) is Some(value) {
+      cells[column.name] = value
+    }
+  }
+  cells
+}
+
+///|
+/// The key of the row that stands for a group: what all of these have in common.
+fn Work::key_of_stand(
+  self : Work,
+  d : @plan.DerivedPlan,
+  of : String,
+) -> @plan.Cells raise @run.Stop {
+  guard d.by is Alike(pairs) &&
+    self.store.alike.get(line_of(d, of)) is Some(have) else {
+    raise Broken("\{d.entity}.\{d.column} has no such group")
+  }
+  let out : @plan.Cells = Map([])
+  for pair in pairs {
+    out[pair.1] = have.get(pair.0).unwrap_or(Null)
+  }
+  out
+}
+
+///|
+/// The id of the row that stands for a group. It is told by the key alone, so whoever makes it makes the same one.
+fn id_of_group(of : String) -> String {
+  @digest.sha256_hex("row of \{of}")[:32].to_owned()
+}
+
+///|
 /// A row has come. What counts for it by its key may have been there before.
 async fn Work::gathers(
   self : Work,
@@ -124,6 +275,8 @@ async fn Work::gathers(
   }
   for one in all {
     let (_, derived) = one
+    // How many there are it was made with.
+    guard !self.projects(derived) else { continue }
     guard self.ask(() => self.store.group_of(derived, key.id)) is Some(of) else {
       continue
     }
@@ -260,8 +413,23 @@ async fn Work::account(self : Work) -> Unit {
   ledger.lines.clear()
   guard ledger.turn is Some(turn) else { return }
   for one in totals {
-    guard one.0 is Cell(row, column) &&
-      self.ask(() => self.store.get(row)) is Some(now) &&
+    guard one.0 is Cell(row, column) else { continue }
+    let now = self.ask(() => self.store.get(row))
+    if self.derived_at(one.0) is Some(d) && self.projects(d) {
+      let before = one.1 is Int(n) && n > 0L
+      let there = now is Some(_)
+      // Several may bring it about, or keep it there: whoever is first, it comes to the same.
+      if before != there {
+        ledger.put(There(row), Adds)
+        if self.program().key_of_group(d) is Some(nth) &&
+          ledger.stands_for.get(row) is Some((name, _)) {
+          ledger.put(Key(row.entity, nth, name), Adds)
+        }
+        ledger.put(one.0, Adds, grows=true)
+        continue
+      }
+    }
+    guard now is Some(now) &&
       now.cells.get(column) is Some(value) &&
       value != one.1 else {
       continue

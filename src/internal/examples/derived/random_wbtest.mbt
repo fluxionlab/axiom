@@ -147,6 +147,40 @@ fn[E] same(
 }
 
 ///|
+/// How many of these groups have one that is in, and what their tags come to together.
+fn of_spots(
+  spots : Map[(String, Int64, Int64), Array[Seen]],
+  which : ((String, Int64, Int64)) -> Bool,
+) -> (Int32, Int64) {
+  let mut many = 0
+  let mut tags = 0L
+  for key, mine in spots {
+    if which(key) && mine.iter().any(p => p.in_) {
+      many += 1
+      tags += key.2
+    }
+  }
+  (many, tags)
+}
+
+///|
+/// Told where these are not the same, in whatever order.
+fn not_as(
+  wrong : Array[String],
+  what : String,
+  is_ : Array[String],
+  has_to : Array[String],
+) -> Unit {
+  is_.sort()
+  has_to.sort()
+  if is_ != has_to {
+    wrong.push(
+      "\{what}: is\n    \{is_.join("\n    ")}\n  comes to\n    \{has_to.join("\n    ")}",
+    )
+  }
+}
+
+///|
 /// What is not what comes of working it out again.
 async fn not_the_same(t : @trial.Trial) -> Array[String] {
   let all = all_seen(t)
@@ -194,6 +228,62 @@ async fn not_the_same(t : @trial.Trial) -> Array[String] {
       all.filter(p => p.site == site && p.tag == Some(tag)),
     )
   }
+  // One for each group there is, and none beside.
+  let spots : Map[(String, Int64, Int64), Array[Seen]] = Map([])
+  let yards : Map[Int64, Array[Seen]] = Map([])
+  for p in all {
+    yards.get_or_init(p.site, () => []).push(p)
+    if p.tag is Some(tag) {
+      spots.get_or_init((p.depot, p.site, tag), () => []).push(p)
+    }
+  }
+  let has_to = []
+  for key, mine in spots {
+    if mine.iter().any(p => p.in_) {
+      let it = worked_out(mine)
+      has_to.push(
+        "\{key.0} \{key.1} \{key.2}: \{it[1]} \{it[0]} \{it[2]} \{it[3]} \{it[6]}",
+      )
+    }
+  }
+  let s = spot.f
+  let is_ = t
+    .rows(spot)
+    .map(r => {
+      "\{r[s.depot].text(cap)} \{r[s.site]} \{r[s.tag]}: many=\{r[s.there]} every=\{r[s.every]} worth=\{r[s.worth]} last=\{@debug.to_string(r[s.last])} first_note=\{@debug.to_string(r[s.first_note])}"
+    })
+  not_as(wrong, "spots", is_, has_to)
+  let y = yard.f
+  not_as(
+    wrong,
+    "yards",
+    t
+    .rows(yard)
+    .map(r => {
+      "\{r[y.site]}: every=\{r[y.there]} many=\{r[y.many]} last=\{@debug.to_string(r[y.last])} spots=\{r[y.spots]}"
+    }),
+    yards
+    .to_array()
+    .map(one => {
+      let it = worked_out(one.1)
+      let spots = of_spots(spots, k => k.1 == one.0)
+      "\{one.0}: \{it[0]} \{it[1]} \{it[3]} spots=\{spots.0}"
+    }),
+  )
+  not_as(
+    wrong,
+    "spots of depots",
+    t
+    .rows(depot)
+    .map(d => "\{d.id().text(cap)}: \{d[depot.f.spots]} \{d[depot.f.tags]}"),
+    t
+    .rows(depot)
+    .map(d => {
+      let id = d.id().text(cap)
+      let (many, tags) = of_spots(spots, k => k.0 == id)
+      "\{id}: \{many} \{tags}"
+    }),
+  )
   let page = t
     .app()
     .ask(levels, by=t.door().visitor(until=start.plus(@m.days(1)), claims=[]), [])
