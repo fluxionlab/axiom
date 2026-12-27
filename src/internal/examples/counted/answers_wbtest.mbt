@@ -34,7 +34,7 @@ async fn Yard::answered_after(
     }
     ignore(
       run(
-        "INSERT INTO \"_Received_\" (\"id\", \"cause\", \"name\", \"host_entity\", \"host_id\", \"their_key\", \"at\", \"by\", \"cells\", \"shape\", \"tries\", \"conclusion\", \"concluded_at\") SELECT \"id\" || '-\{i}', \"cause\", \"name\", \"host_entity\", \"host_id\", \"their_key\", \"at\" + \{i}, \"by\", \"cells\", \"shape\", 0, \{ended} FROM \"_Received_\" WHERE \"host_id\" = '\{last}' ORDER BY \"at\" LIMIT 1",
+        "INSERT INTO \"_Received_\" (\"id\", \"cause\", \"name\", \"host_entity\", \"host_id\", \"their_key\", \"nr\", \"at\", \"by\", \"cells\", \"shape\", \"tries\", \"conclusion\", \"concluded_at\") SELECT \"id\" || '-\{i}', \"cause\", \"name\", \"host_entity\", \"host_id\", \"their_key\", \"nr\" + \{i}, \"at\" + \{i}, \"by\", \"cells\", \"shape\", 0, \{ended} FROM \"_Received_\" WHERE \"host_id\" = '\{last}' ORDER BY \"at\" LIMIT 1",
       ),
     )
   }
