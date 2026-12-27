@@ -11,10 +11,10 @@ struct Address {
 }
 
 ///|
-let bad_address : @m.Refusal = @m.refusal("bad_address", status=422)
+let bad_address : @m.Refusal = @m.refusal("bad_address")
 
 ///|
-let parcel_gone : @m.Refusal = @m.refusal("parcel_gone", status=404)
+let parcel_gone : @m.Refusal = @m.refusal("parcel_gone")
 
 ///|
 let address : @m.Group[Address] = @m.group(
@@ -38,10 +38,13 @@ struct Parcel {
 }
 
 ///|
-let parcel : @m.Entity[Parcel] = @m.entity(@m.name("Parcel"), c => {
+let parcel_pen : @m.Pen[Parcel] = @m.pen(@m.name("Parcel"), c => {
   let buyer = c.caller("buyer", user.name)
   { buyer, to: c.mutable_group("to", address).held_by(buyer), }
 })
+
+///|
+let parcel : @m.Entity[Parcel] = parcel_pen.entity()
 
 ///|
 struct Redirect {
@@ -52,7 +55,7 @@ struct Redirect {
 }
 
 ///|
-let redirect : @m.Entity[Redirect] = @m.entity(@m.name("Redirect"), c => {
+let redirect_pen : @m.Pen[Redirect] = @m.pen(@m.name("Redirect"), c => {
   let by = c.caller("by", user.name)
   {
     parcel: c.refers("parcel_id", parcel.name),
@@ -61,6 +64,9 @@ let redirect : @m.Entity[Redirect] = @m.entity(@m.name("Redirect"), c => {
     to: c.group("to", address).held_by(by),
   }
 })
+
+///|
+let redirect : @m.Entity[Redirect] = redirect_pen.entity()
 
 ///|
 struct SendParcel {
@@ -74,8 +80,9 @@ let send_parcel : @m.Interaction[SendParcel, Unit, User] = @m.interaction(
   who=me,
   outcome=@m.done(),
   i => { to: i.group("to", address), parcels: i.appends(parcel), },
-  decide=(_, a, i) => [i.parcels.row(parcel.f.to.from(a.whole(i.to)))],
-  does=(_, _) => [],
+  decide=(_, a, i) => {
+    [parcel_pen.row(i.parcels, parcel.f.to.from(a.whole(i.to)))]
+  },
 )
 
 ///|
@@ -97,33 +104,37 @@ let send_elsewhere : @m.Interaction[SendElsewhere, Unit, User] = @m.interaction(
     ),
     to: i.group("to", address),
   },
-  does=(i, _) => {
-    [
-      @m.at(
-        parcel,
-        e => @m.by_id(e[i.parcel], missing=@m.refuse(parcel_gone)),
-        (p, e) => {
-          @m.always(
-            @m.apply(
-              p.takes(parcel.f.to, e.whole(i.to), except=[
-                @m.left_out(address.f.code, why="the old one still opens it"),
-              ]),
-              more=[
-                @m.born(redirect, after => {
-                  [
-                    redirect.f.parcel.from(p.id()),
-                    ..redirect.f.before.from(p.whole(parcel.f.to)),
-                    ..redirect.f.to.from(after.whole(parcel.f.to)),
-                  ]
-                }),
-              ],
-            ),
-          )
-        },
-      ),
-    ]
-  },
 )
+
+///|
+fn send_elsewhere_rules(
+  i : SendElsewhere,
+  _ : @m.Me[SendElsewhere, User],
+) -> Array[@m.Step[SendElsewhere]] {
+  [
+    @m.at(parcel, e => @m.by_id(e[i.parcel], missing=@m.refuse(parcel_gone)), (
+      p,
+      e,
+    ) => {
+      @m.always(
+        parcel_pen.apply(
+          p.takes(parcel.f.to, e.whole(i.to), except=[
+            @m.left_out(address.f.code, why="the old one still opens it"),
+          ]),
+          more=[
+            redirect_pen.born(after => {
+              [
+                redirect.f.parcel.from(p.id()),
+                ..redirect.f.before.from(p.whole(parcel.f.to)),
+                ..redirect.f.to.from(after.whole(parcel.f.to)),
+              ]
+            }),
+          ],
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Visitor {
@@ -131,11 +142,14 @@ struct Visitor {
 }
 
 ///|
-let visitor : @m.Entity[Visitor] = @m.entity(@m.name("Visitor"), c => {
+let visitor_pen : @m.Pen[Visitor] = @m.pen(@m.name("Visitor"), c => {
   phone: c.held_by_itself(
     c.col("phone", @m.personal(@m.text(least=1, most=200))),
   ),
 })
+
+///|
+let visitor : @m.Entity[Visitor] = visitor_pen.entity()
 
 ///|
 enum Claimed {
@@ -167,7 +181,7 @@ struct WasMe {
 }
 
 ///|
-let was_me : @m.Entity[WasMe] = @m.entity(
+let was_me_pen : @m.Pen[WasMe] = @m.pen(
   @m.name("WasMe"),
   c => {
     left: c.refers("visitor_id", visitor.name),
@@ -186,7 +200,10 @@ let was_me : @m.Entity[WasMe] = @m.entity(
 )
 
 ///|
-let already_known : @m.Refusal = @m.refusal("already_known", status=409)
+let was_me : @m.Entity[WasMe] = was_me_pen.entity()
+
+///|
+let already_known : @m.Refusal = @m.refusal("already_known")
 
 ///|
 let by_phone : @m.Contact[Visitor] = @m.contact(
@@ -207,10 +224,10 @@ struct Note {
 }
 
 ///|
-let noted_already : @m.Refusal = @m.refusal("noted_already", status=409)
+let noted_already : @m.Refusal = @m.refusal("noted_already")
 
 ///|
-let note : @m.Entity[Note] = @m.entity(
+let note_pen : @m.Pen[Note] = @m.pen(
   @m.name("Note"),
   c => {
     let about = c.points_to_one()
@@ -223,6 +240,9 @@ let note : @m.Entity[Note] = @m.entity(
   },
   keys=n => n.about.keys(per=[n.by.col()], or_refuse=noted_already),
 )
+
+///|
+let note : @m.Entity[Note] = note_pen.entity()
 
 ///|
 struct Ask {
@@ -243,38 +263,42 @@ let ask : @m.Interaction[Ask, Unit, User] = @m.interaction(
     notes: i.appends(note),
   },
   decide=(_, a, i) => {
-    [i.notes.row(note.f.about.to(note.f.visitor, a[i.visitor]))]
-  },
-  does=(i, _) => {
-    [
-      @m.at(
-        parcel,
-        e => @m.by_id(e[i.parcel], missing=@m.refuse(parcel_gone)),
-        (p, _) => {
-          @m.always(
-            @m.apply(
-              @m.born(note, _ => note.f.about.from(note.f.parcel, p.id())),
-            ),
-          )
-        },
-      ),
-    ]
+    [note_pen.row(i.notes, note.f.about.to(note.f.visitor, a[i.visitor]))]
   },
 )
 
 ///|
-let parcels : @m.Module = @m.module_("parcels", [
-  user.part(),
-  parcel.part(),
-  redirect.part(),
-  visitor.part(),
-  was_me.part(),
-  by_phone.part(),
-  note.part(),
-  send_parcel.part(),
-  send_elsewhere.part(),
-  ask.part(),
-])
+fn ask_rules(i : Ask, _ : @m.Me[Ask, User]) -> Array[@m.Step[Ask]] {
+  [
+    @m.at(parcel, e => @m.by_id(e[i.parcel], missing=@m.refuse(parcel_gone)), (
+      p,
+      _,
+    ) => {
+      @m.always(note_pen.births(_ => note.f.about.from(note.f.parcel, p.id())))
+    }),
+  ]
+}
+
+///|
+let parcels : @m.Module = @m.module_(
+  "parcels",
+  [
+    user.part(),
+    parcel.part(),
+    redirect.part(),
+    visitor.part(),
+    was_me.part(),
+    by_phone.part(),
+    note.part(),
+    send_parcel.part(),
+    send_elsewhere.part(),
+    ask.part(),
+  ],
+  wires=w => {
+    w.when_asked(ask, ask_rules)
+    w.when_asked(send_elsewhere, send_elsewhere_rules)
+  },
+)
 
 ///|
 test "nothing is wrong with what is declared together" {
@@ -308,8 +332,8 @@ test "a group is so many columns, each with its marks" {
       #|  Text(1, 80),
       #|  "the form says to write nothing about people",
       #|), Mutable, held by [], Some(("to", "Address"))
-      #|to_line: Personal(Text(1, 200), false), Mutable, held by [buyer of Parcel], Some(("to", "Address"))
-      #|to_bell: Personal(Opt(Text(1, 20)), false), Mutable, held by [buyer of Parcel], Some(("to", "Address"))
+      #|to_line: Personal(Text(1, 200), on_record=false), Mutable, held by [buyer of Parcel], Some(("to", "Address"))
+      #|to_bell: Personal(Opt(Text(1, 20)), on_record=false), Mutable, held by [buyer of Parcel], Some(("to", "Address"))
       #|to_code: NotPersonal(
       #|  Opt(Secret(Text(1, 20))),
       #|  "the form says to write nothing about people",
@@ -326,8 +350,8 @@ test "a group is so many columns, each with its marks" {
       #|  Text(1, 80),
       #|  "the form says to write nothing about people",
       #|), Fixed, held by [], Some(("before", "Address"))
-      #|before_line: Personal(Text(1, 200), false), Fixed, held by [by of Redirect], Some(("before", "Address"))
-      #|before_bell: Personal(Opt(Text(1, 20)), false), Fixed, held by [by of Redirect], Some(("before", "Address"))
+      #|before_line: Personal(Text(1, 200), on_record=false), Fixed, held by [by of Redirect], Some(("before", "Address"))
+      #|before_bell: Personal(Opt(Text(1, 20)), on_record=false), Fixed, held by [by of Redirect], Some(("before", "Address"))
       #|before_code: NotPersonal(
       #|  Opt(Secret(Text(1, 20))),
       #|  "the form says to write nothing about people",
@@ -337,8 +361,8 @@ test "a group is so many columns, each with its marks" {
       #|  Text(1, 80),
       #|  "the form says to write nothing about people",
       #|), Fixed, held by [], Some(("to", "Address"))
-      #|to_line: Personal(Text(1, 200), false), Fixed, held by [by of Redirect], Some(("to", "Address"))
-      #|to_bell: Personal(Opt(Text(1, 20)), false), Fixed, held by [by of Redirect], Some(("to", "Address"))
+      #|to_line: Personal(Text(1, 200), on_record=false), Fixed, held by [by of Redirect], Some(("to", "Address"))
+      #|to_bell: Personal(Opt(Text(1, 20)), on_record=false), Fixed, held by [by of Redirect], Some(("to", "Address"))
       #|to_code: NotPersonal(
       #|  Opt(Secret(Text(1, 20))),
       #|  "the form says to write nothing about people",
@@ -439,7 +463,7 @@ test "one of several references, and somebody without an account" {
     (l.one_of, l.keys.map(k => k.columns), l.on_remove),
     content=(
       #|(
-      #|  [(["parcel_id", "visitor_id"], false)],
+      #|  [{ columns: ["parcel_id", "visitor_id"], may_be_none: false }],
       #|  [["by", "parcel_id"], ["by", "visitor_id"]],
       #|  { "visitor_id": RemoveToo },
       #|)

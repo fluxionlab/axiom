@@ -202,7 +202,12 @@ async test "what is gone by and was not foreseen to be held is held in service, 
 /// However many are not held, it is done anew once: all of them are found out before that. And nobody is
 /// told what came of it before, be it that it is done or that it is refused.
 async test "all that is not held is found out at once, and no refusal is told before" {
-  let few = step("a", "Thing", things(yes, order=By([("at", true)])), [])
+  let few = step(
+    "a",
+    "Thing",
+    things(yes, order=By([{ of: "at", rising: true, }])),
+    [],
+  )
   let sum = cell(Host, "Thing", "sum", Int, hops=[
     { via: "box", to: "Box", maybe: false, now: false, },
   ])

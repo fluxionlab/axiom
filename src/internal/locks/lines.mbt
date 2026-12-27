@@ -876,7 +876,8 @@ fn Lines::reads(
             plan.columns.map(column => {
               column,
               value: Lit(NoValue),
-              even_if: [],
+              left_out: [],
+              over: None,
             }),
           ),
           why: LookedFor,
@@ -918,7 +919,6 @@ fn Lines::reads(
         })
       }
     }
-    Peek(entity=_, columns=_, why=_) => ()
   }
 }
 
@@ -955,7 +955,6 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
     for e in effects {
       let (more, columns) : (@plan.Why, Array[String]) = match e {
         Set(c) | SetIfGiven(c) => (Host, [c.column])
-        Rewrite(all) => (Rewrite, all)
         Moves(column~, to~, ..) =>
           (
             if self.erases(step.entity, column, to) {
@@ -971,7 +970,6 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
       let rank = (w : @plan.Why) => {
         match w {
           HostAsked => 0
-          Rewrite => 1
           Host => 2
           Erased => 3
           _ => 4
@@ -1010,8 +1008,8 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
     at,
   }
   // Which of several has its turn first is told by what is read here, when the layer begins.
-  if step.line is Some(line) {
-    line.by.each(by => self.ask(by.0, sight))
+  for turn in step.turns {
+    turn.line.by.each(by => self.ask(by.of, sight))
   }
   let look_for = (key : Int32, cells : Array[@plan.CellPlan]) => {
     self.keys.push({
@@ -1180,7 +1178,6 @@ fn Lines::happens(self : Lines, n : Int32) -> Unit {
       }
     }
     Changed(columns) => {
-      let columns = self.along_with(entity, columns)
       if limits is Some(limits) {
         for i, key in limits.keys {
           let own = key.columns.iter().any(c => columns.contains(c))
@@ -1268,7 +1265,7 @@ fn Lines::cells_of(
   key.columns.map(column => {
     let ty = self.column(entity, column).map_or(@plan.TypePlan::Json, c => c.ty)
     let path : @plan.Path = { from: entity, hops: [], column, ty, }
-    { column, value: Cell(row, path), even_if: [], }
+    { column, value: Cell(row, path), left_out: [], over: None, }
   })
 }
 
@@ -1328,24 +1325,6 @@ fn Lines::replays_by_what_changes(
     k.replays &&
     k.columns.iter().any(c => self.column(entity, c) is Some(c) && c.varies())
   })
-}
-
-///|
-/// The columns that change when these do: the last characters of one change with it.
-fn Lines::along_with(
-  self : Lines,
-  entity : String,
-  columns : Array[String],
-) -> Array[String] {
-  let out = columns.copy()
-  if self.program.entity(entity) is Some(e) {
-    for c in e.columns {
-      if c.how is Tail(of, _) && columns.contains(of) && !out.contains(c.name) {
-        out.push(c.name)
-      }
-    }
-  }
-  out
 }
 
 ///|
@@ -1448,7 +1427,8 @@ fn Lines::total(
             Some(@plan.CellPlan::{
               column: p.1,
               value: Cell(row, path),
-              even_if: [],
+              left_out: [],
+              over: None,
             })
           })
           (
@@ -1545,7 +1525,7 @@ fn Lines::follow(
     return
   }
   self.followed.push((line, column))
-  let columns = self.along_with(entity, [column])
+  let columns = [column]
   let from = Start::Held(line)
   self.enters(from, entity, Some(columns), [], at)
   self.totals(from, entity, Some(columns), TotalUp, at)
@@ -1637,7 +1617,7 @@ fn Lines::puts(
       ignore(self.step(from, hop, PointedAt, at~))
     }
     if c.ty.personal() {
-      for o in self.owners(entity, c) {
+      for o in owners(c) {
         guard self.hop_of_owner(entity, o) is Some((hops, hop)) else {
           continue
         }
@@ -1650,17 +1630,8 @@ fn Lines::puts(
 
 ///|
 /// Whose the column is, not who may see it besides.
-fn Lines::owners(
-  self : Lines,
-  entity : String,
-  c : @plan.ColumnPlan,
-) -> Array[@plan.OwnerPlan] {
-  let all = if c.how is Tail(of, _) && self.column(entity, of) is Some(source) {
-    [..source.owners, ..c.owners]
-  } else {
-    c.owners
-  }
-  all.filter(o => !o.shared)
+fn owners(c : @plan.ColumnPlan) -> Array[@plan.OwnerPlan] {
+  c.owners.filter(o => !o.shared)
 }
 
 ///|
@@ -1696,7 +1667,7 @@ fn Lines::erased(
   for e in self.program.entities {
     for c in e.columns {
       guard c.ty.personal() else { continue }
-      for o in self.owners(e.name, c) {
+      for o in owners(c) {
         guard o.to == entity else { continue }
         let strong = self.is_counted(e.name, c.name)
         match self.hop_of_owner(e.name, o) {
@@ -1751,7 +1722,6 @@ fn Lines::gives_up(self : Lines, strong : Array[String]) -> Unit {
           node.plan.happens is Changed(columns) else {
           continue
         }
-        let columns = self.along_with(entity, columns)
         let own = key.columns.iter().any(c => columns.contains(c))
         let mut gains = own
         let mut gone = own

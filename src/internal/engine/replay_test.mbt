@@ -70,7 +70,7 @@ let slips : @plan.Program = {
         At(
           ById(
             cell(Event, "Mark", "slip", Id("Slip")),
-            missing=Some(Refuse(refusal("not_found", status=404))),
+            missing=Some(Refuse(refusal("not_found"))),
           ),
         ),
         [Set(put("note", cell(Event, "Mark", "n", Int)))],
@@ -138,7 +138,6 @@ let slips : @plan.Program = {
             ],
           ),
         ],
-        after: [],
       },
     ],
     fingerprint: "slips",
@@ -158,11 +157,8 @@ let slips_codes : @code.Codes = Map::from_array([
     Decide("PutDown"),
     @code.Code::Decide(async fn(port, told) {
       guard told["at"] is Int(at) else { fail("no moment") }
-      let code = if told["x"] == Int(5L) {
-        "no. \{port.random_code(length=8, among="abcdefgh")}"
-      } else {
-        port.random_code(length=8, among="abcdefgh")
-      }
+      guard told["name"] is Text(name) else { fail("no name") }
+      let code = "no. \{name}"
       let due = match told["x"] {
         // From now, as far ahead as is said.
         Int(1L) => port.now() + a_day
@@ -257,7 +253,9 @@ async test "the same thing told again gives back the row there is" {
       assert_eq(again.result, Some((row, Some("Done"))))
       assert_eq(
         again.given,
-        cells([("due", was.cells["due"]), ("code", was.cells["code"])]),
+        Some(
+          (row, cells([("due", was.cells["due"]), ("code", was.cells["code"])])),
+        ),
       )
       assert_eq((again.event, again.born), (None, []))
       // Changed since, and changed back, and changed again: what it was born with counts.
@@ -271,7 +269,7 @@ async test "the same thing told again gives back the row there is" {
       // He may not see it any more.
       ignore(@engine.dispatch(engine, marking(row, 100L)))
       let hidden = @engine.dispatch(engine, ask)
-      assert_eq((hidden.result, hidden.given), (Some((row, None)), Map([])))
+      assert_eq((hidden.result, hidden.given), (Some((row, None)), None))
       assert_eq(events(engine), many)
       now += an_hour / 4L
     }
@@ -310,8 +308,6 @@ async test "the same name with something else is refused" {
     differs("s1", 1L, at, Some(4L))
     // Something that was, and is not now.
     differs("s7", 1L, at, None)
-    // A code within other words cannot be told from another word.
-    differs("s5", 5L, at, None)
     // All the same, but at the moment that one was born it would not have been let in.
     differs("s0", 6L, at, None)
     assert_eq(

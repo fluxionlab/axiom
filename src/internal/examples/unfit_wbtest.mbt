@@ -1,7 +1,7 @@
 // What is seen while something is declared, and no plan can hold.
 
 ///|
-let no_mark : @m.Refusal = @m.refusal("no_mark", status=404)
+let no_mark : @m.Refusal = @m.refusal("no_mark")
 
 ///|
 priv struct Mark {
@@ -10,7 +10,7 @@ priv struct Mark {
 }
 
 ///|
-let mark : @m.Entity[Mark] = @m.entity(
+let mark_pen : @m.Pen[Mark] = @m.pen(
   @m.name("Mark"),
   c => {
     slot: c.refers("slot_id", slot.name),
@@ -21,6 +21,9 @@ let mark : @m.Entity[Mark] = @m.entity(
   },
   keys=m => [@m.key([m.slot.col(), m.label.col()], or_refuse=no_mark)],
 )
+
+///|
+let mark : @m.Entity[Mark] = mark_pen.entity()
 
 ///|
 /// A rule on every new slot, about the mark `find` leads to.
@@ -39,7 +42,7 @@ fn marking(
 ///|
 fn labelled(label : String) -> Array[@m.Module] {
   marking(e => {
-    @m.or_born(
+    mark_pen.or_born(
       [mark.f.slot.matches(e.id()), mark.f.label.matches(@m.lit("new"))],
       [mark.f.label.to(label)],
     )
@@ -55,7 +58,7 @@ priv struct Seat {
 }
 
 ///|
-let short : @m.Refusal = @m.refusal("short", status=422)
+let short : @m.Refusal = @m.refusal("short")
 
 ///|
 priv struct Seated {
@@ -72,16 +75,15 @@ fn seated(
     c => { slot: c.refers("slot_id", slot.name), paid: c.col("paid", @m.int), },
     checks=s => [@m.check(h => holds(s, h), or_refuse=short)],
   )
-  let p : @m.Process[Slot, Seated] = @m.process(
+  let p : @m.Process[Slot, Seated] = slot_pen.process(
     "Seating",
-    of=slot,
     state=s => s.state,
     starts=[Open],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=c => { seat: c.group("seat", seat), },
-    completed=_ => [closed()],
-    failed=[closed()],
+    completed=(_, s, _) => closed(s),
+    failed=(s, _) => closed(s),
     unknown=Closed,
     look_up=@m.never_look_up(why="nobody can be asked"),
     turned=@m.turned_only_recorded(why="it is settled by hand"),
@@ -107,16 +109,15 @@ fn taken_by_one_who_counts() -> Array[@m.Module] {
     c => { by: c.refers("by_id", user.name), },
     checks=t => [@m.check(h => person.is_live(h[t.by]), or_refuse=short)],
   )
-  let p : @m.Process[Slot, TakenBy] = @m.process(
+  let p : @m.Process[Slot, TakenBy] = slot_pen.process(
     "Taking",
-    of=slot,
     state=s => s.state,
     starts=[Open],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=c => { taken: c.group("taken", taken), },
-    completed=_ => [closed()],
-    failed=[closed()],
+    completed=(_, s, _) => closed(s),
+    failed=(s, _) => closed(s),
     unknown=Closed,
     look_up=@m.never_look_up(why="nobody can be asked"),
     turned=@m.turned_only_recorded(why="it is settled by hand"),
@@ -153,16 +154,15 @@ fn listed_answer() -> Array[@m.Module] {
       ]
     },
   )
-  let p : @m.Process[Slot, Listed] = @m.process(
+  let p : @m.Process[Slot, Listed] = slot_pen.process(
     "Listing",
-    of=slot,
     state=s => s.state,
     starts=[Open],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=c => { rows: c.col("rows", @m.list(row.ty)), },
-    completed=_ => [closed()],
-    failed=[closed()],
+    completed=(_, s, _) => closed(s),
+    failed=(s, _) => closed(s),
     unknown=Closed,
     look_up=@m.never_look_up(why="nobody can be asked"),
     turned=@m.turned_only_recorded(why="it is settled by hand"),
@@ -171,12 +171,12 @@ fn listed_answer() -> Array[@m.Module] {
 }
 
 ///|
-fn[V] closed() -> @m.Step[V] {
-  @m.at(slot, _ => @m.own_row(), (s, _) => {
-    @m.always(
-      @m.apply(s.moves(slot.f.state, from=[Open], to=Closed, or_refuse=short)),
-    )
-  })
+fn[V] closed(s : @m.Host[Slot, V]) -> @m.Cases[Slot, V] {
+  @m.always(
+    slot_pen.apply(
+      s.moves(slot.f.state, from=[Open], to=Closed, or_refuse=short),
+    ),
+  )
 }
 
 ///|
@@ -195,9 +195,10 @@ let spot : @m.Group[Spot] = @m.group("Spot", c => {
 fn[P, K] with_group(
   place : (@m.Columns[Unit]) -> @m.Placed[Unit, P, K],
 ) -> Array[@m.Module] {
-  let holder : @m.Entity[Unit] = @m.entity(@m.name("Holder"), c => {
+  let holder_pen : @m.Pen[Unit] = @m.pen(@m.name("Holder"), c => {
     ignore(place(c))
   })
+  let holder : @m.Entity[Unit] = holder_pen.entity()
   [@m.module_("m", [holder.part()])]
 }
 
@@ -208,7 +209,6 @@ fn asking(items : (@m.Asks[Unit, @m.Anyone]) -> Unit) -> @m.Part {
     who=@m.anyone,
     items,
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   act.part()
 }
@@ -221,13 +221,88 @@ fn given_elsewhere() -> Array[@m.Module] {
     who=@m.anyone,
     _ => (),
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   [@m.module_("m", [], wires=w => w.when_asked(act, (_, _) => []))]
 }
 
 ///|
+priv struct Lease {
+  until : @m.Field[Lease, @m.Time, @m.Mutable]
+}
+
+///|
+/// It says what is done once a lease has run out, and has the timer or has not.
+fn leased(held : Bool) -> Array[@m.Module] {
+  let lease : @m.Pen[Lease] = @m.pen(@m.name("Lease"), c => {
+    until: c.mutable("until", @m.time),
+  })
+  let leases = lease.entity()
+  let lapse = @m.timer("Lapse", of=leases, at=l => l.until, while_=_ => {
+    @m.lit(true)
+  })
+  [
+    @m.module_("m", [leases.part(), ..if held { [lapse.part()] } else { [] }], wires=w => {
+      w.on(lapse.due(), [
+        @m.at(leases, _ => @m.own_row(), (l, _) => {
+          @m.always(lease.apply(l.remove()))
+        }),
+      ])
+    }),
+  ]
+}
+
+///|
+/// A slot that is new gets its title, in the turn `turn` gives.
+fn titled(
+  turn : (@m.Cases[Slot, Slot], @m.Host[Slot, Slot], @m.Event[Slot, Slot]) -> @m.Cases[
+    Slot,
+    Slot,
+  ],
+) -> Array[@m.Module] {
+  [
+    @m.module_("m", [], wires=w => {
+      w.on(slot.born(), [
+        @m.at(slot, _ => @m.own_row(), (s, e) => {
+          let cases = @m.always(
+            slot_pen.apply(s.set(slot.f.title, @m.lit("new"))),
+          )
+          turn(cases, s, e)
+        }),
+      ])
+    }),
+  ]
+}
+
+///|
 let unfit : Array[Example] = [
+  refused(
+    "turn_given_twice",
+    "one pen gives a rule two turns",
+    titled((cases, _, _) => {
+      slot_pen.in_turn(place=2, slot_pen.in_turn(place=1, cases))
+    }),
+    [
+      "C64 m: Slot born#1: the pen of Slot gives it a turn twice: only one can be meant",
+    ],
+  ),
+  refused(
+    "turn_by_its_row",
+    "a turn that goes by the row the rule is about",
+    titled((cases, s, _) => {
+      slot_pen.in_turn(by=[s[slot.f.price].first_least()], cases)
+    }),
+    [
+      "C2 m: Slot born#1: Slot.price is used where there is no row to read it of",
+    ],
+  ),
+  refused(
+    "due_nowhere",
+    "rules for a timer that no module holds",
+    leased(false),
+    [
+      "C1 Lapse: module m says what is done when it is due, and no module holds this timer: it would never be done. Put the timer among the parts of a module",
+    ],
+  ),
   refused(
     "answer_checked_elsewhere_in_record",
     "a check of a record in an answer that asks another row",
@@ -363,7 +438,10 @@ test "the same where nothing is wrong with it" {
     )
   })
   let answer = seated((s, h) => h[s.paid].at_least(@m.lit(1)))
-  for modules in [key, labelled("fits"), answer] {
+  let turn = titled((cases, _, e) => {
+    slot_pen.in_turn(place=1, by=[e[slot.f.price].first_greatest()], cases)
+  })
+  for modules in [key, labelled("fits"), answer, turn, leased(true)] {
     @debug.assert_eq(@app.check_all([bookings, ..modules]), [])
   }
 }

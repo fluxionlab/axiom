@@ -1,10 +1,9 @@
-// At the start, before anything is opened: of which two rules it has to be said which is first. What a rule
-// may do and where two meet is told by `order`; here are the rows it is asked of, which are only names.
+// At the start, before anything is opened: of which two rules it has to be said which is first. It is told by what is
+// declared and by nothing else, whatever the rows may be: two rules of one layer that have to do with one column, one of
+// them changing it, are put in order, or the application is not opened. What a rule goes by and what it changes is told
+// by `Program::touches`.
 // Free of FFI: native, js and wasm-gc.
 import {
-  "moonbitlang/core/debug",
-  "moonbitlang/core/list",
-  "fluxionlab/axiom/internal/eval",
   "fluxionlab/axiom/internal/locks",
   "fluxionlab/axiom/internal/order",
   "fluxionlab/axiom/internal/plan",

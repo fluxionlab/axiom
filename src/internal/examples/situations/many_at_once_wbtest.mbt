@@ -8,9 +8,12 @@ struct Arcade {
 }
 
 ///|
-let arcade : @m.Entity[Arcade] = @m.entity(@m.name("Arcade"), c => {
+let arcade_pen : @m.Pen[Arcade] = @m.pen(@m.name("Arcade"), c => {
   nr: c.col("nr", @m.int),
 })
+
+///|
+let arcade : @m.Entity[Arcade] = arcade_pen.entity()
 
 ///|
 struct Kiosk {
@@ -21,7 +24,7 @@ struct Kiosk {
 }
 
 ///|
-let kiosk : @m.Entity[Kiosk] = @m.entity(
+let kiosk_pen : @m.Pen[Kiosk] = @m.pen(
   @m.name("Kiosk"),
   c => {
     arcade: c.refers("arcade_id", arcade.name, on_remove=@m.RemoveToo),
@@ -33,6 +36,9 @@ let kiosk : @m.Entity[Kiosk] = @m.entity(
 )
 
 ///|
+let kiosk : @m.Entity[Kiosk] = kiosk_pen.entity()
+
+///|
 struct Patron {
   arcade : @m.Field[Patron, @m.Id[Arcade], @m.Link]
   nr : @m.Field[Patron, Int64, @m.Fixed]
@@ -41,12 +47,15 @@ struct Patron {
 }
 
 ///|
-let patron : @m.Entity[Patron] = @m.entity(@m.name("Patron"), c => {
+let patron_pen : @m.Pen[Patron] = @m.pen(@m.name("Patron"), c => {
   arcade: c.refers("arcade_id", arcade.name, on_remove=@m.RemoveToo),
   nr: c.col("nr", @m.int),
   kind: c.col("kind", @m.int),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let patron : @m.Entity[Patron] = patron_pen.entity()
 
 ///|
 struct Opens {
@@ -89,10 +98,10 @@ fn With_it::t(self : With_it) -> String {
 fn with_it(does : With_it) -> @m.Step[Patron] {
   let k = kiosk.f
   let p = patron.f
-  let step = @m.at(
+  @m.at(
     kiosk,
     e => {
-      @m.or_born([k.code.matches(@m.lit(1L))], [
+      kiosk_pen.or_born([k.code.matches(@m.lit(1L))], [
         k.arcade.from(e[p.arcade]),
         k.kind.from(e[p.kind]),
         k.n.from(@m.lit(0L)),
@@ -100,7 +109,7 @@ fn with_it(does : With_it) -> @m.Step[Patron] {
     },
     (x, e) => {
       let one_more = (code : @m.Expr[Kiosk, Patron, Int64]) => {
-        @m.born(kiosk, _ => {
+        kiosk_pen.born(_ => {
           [
             k.arcade.from(e[p.arcade]),
             k.code.from(code),
@@ -111,30 +120,30 @@ fn with_it(does : With_it) -> @m.Step[Patron] {
       }
       let gets = (code : @m.Expr[Kiosk, Patron, Int64]) => x.set(k.code, code)
       let counts = x.set(k.n, x[k.n] + @m.lit(1L))
-      match does {
-        Counts_ => @m.always(@m.apply(counts))
+      let cases = match does {
+        Counts_ => @m.always(kiosk_pen.apply(counts))
         Takes_the_key_away =>
-          @m.always(@m.apply(gets(e[p.nr] + @m.lit(1000L)), more=[counts]))
+          @m.always(
+            kiosk_pen.apply(gets(e[p.nr] + @m.lit(1000L)), more=[counts]),
+          )
         By_its_kind =>
           @m.when(
             x[k.kind].equals(@m.lit(1L)),
-            @m.apply(gets(e[p.nr] + @m.lit(1000L)), more=[counts]),
+            kiosk_pen.apply(gets(e[p.nr] + @m.lit(1000L)), more=[counts]),
           ).otherwise(
-            @m.apply(counts, more=[one_more(e[p.nr] + @m.lit(5000L))]),
+            kiosk_pen.apply(counts, more=[one_more(e[p.nr] + @m.lit(5000L))]),
           )
         Hands_it_on =>
           @m.always(
-            @m.apply(gets(e[p.nr] + @m.lit(1000L)), more=[
+            kiosk_pen.apply(gets(e[p.nr] + @m.lit(1000L)), more=[
               counts,
               one_more(@m.lit(1L)),
             ]),
           )
       }
+      kiosk_pen.in_turn(place=0, by=[e[p.nr].first_least()], cases)
     },
   )
-  step.in_turn(place=0, by=(e : @m.Event[Patron, Patron]) => {
-    [e[p.nr].first_least()]
-  })
 }
 
 ///|
@@ -150,11 +159,12 @@ fn many_module(does : With_it) -> @m.Module {
             of=e => e[i.arcade],
             within=patron.f.arcade,
             where_=(_, _) => @m.lit(true),
-            order_by=[],
-            any_order="alike",
+            through=@m.any_order(why="alike"),
             (x, _) => {
               @m.always(
-                @m.apply(x.moves(patron.f.st, from=[P], to=H, or_refuse=no)),
+                patron_pen.apply(
+                  x.moves(patron.f.st, from=[P], to=H, or_refuse=no),
+                ),
               )
             },
           ),

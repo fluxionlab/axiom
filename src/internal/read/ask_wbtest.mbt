@@ -66,30 +66,27 @@ async fn who_sees_what(h : Halls) -> Unit {
 async fn who_is_refused(h : Halls) -> Unit {
   inspect(
     answer(() => h.one(@m.not_signed_in, "b1")),
-    content="sign_in_required 401",
+    content="sign_in_required",
   )
   inspect(
     answer(() => h.one(door.system("sweep"), "b1")),
-    content="not_allowed 403",
+    content="not_allowed",
   )
-  inspect(
-    answer(() => h.one(signed_in("nobody"), "b1")),
-    content="suspended 403",
-  )
+  inspect(answer(() => h.one(signed_in("nobody"), "b1")), content="suspended")
   inspect(
     answer(() => h.one(signed_in("ann", until=1_750_000_000_000L), "b1")),
-    content="sign_in_expired 401",
+    content="sign_in_expired",
   )
   // The row he says he acts through is somebody else's, and not even what he sees as himself is
   // handed over.
   inspect(
     answer(() => h.one(member_as("ann", "m1"), "b1")),
-    content="not_a_member 403",
+    content="not_a_member",
   )
   // One who no longer counts himself does not count as a member either.
   let ben = member_as("ben", "m1")
   h.set("Person", "ben", "standing", Text("suspended"))
-  inspect(answer(() => h.one(ben, "b1")), content="suspended 403")
+  inspect(answer(() => h.one(ben, "b1")), content="suspended")
   h.set("Person", "ben", "standing", Text("active"))
   inspect(answer(() => h.one(ben, "b1")), content="not refused")
 }
@@ -256,7 +253,7 @@ async fn how_else_it_ends(h : Halls) -> Unit {
   let until = (h.env.clock)() + 250L
   inspect(
     answer(() => h.waits(signed_in("ann", until~), "b1", 5_000L)),
-    content="sign_in_expired 401",
+    content="sign_in_expired",
   )
   // He is suspended while he waits.
   h.pause.on_sleep = n => {
@@ -265,7 +262,7 @@ async fn how_else_it_ends(h : Halls) -> Unit {
     }
   }
   h.pause.slept.clear()
-  inspect(answer(() => h.waits(ann, "b1", 60_000L)), content="suspended 403")
+  inspect(answer(() => h.waits(ann, "b1", 60_000L)), content="suspended")
   assert_eq(h.pause.slept.length(), 5)
   assert_true(h.bells.hung.is_empty())
 }

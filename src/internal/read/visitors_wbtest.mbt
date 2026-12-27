@@ -64,24 +64,33 @@ let visitor_name : @m.Name[Visitor] = @m.name("Visitor")
 let passer_name : @m.Name[Passer] = @m.name("Passer")
 
 ///|
-let visitor : @m.Entity[Visitor] = @m.entity(visitor_name, c => {
+let visitor_pen : @m.Pen[Visitor] = @m.pen(visitor_name, c => {
   hall: c.refers("hall", hall_name),
 })
 
 ///|
-let passer : @m.Entity[Passer] = @m.entity(passer_name, c => {
+let visitor : @m.Entity[Visitor] = visitor_pen.entity()
+
+///|
+let passer_pen : @m.Pen[Passer] = @m.pen(passer_name, c => {
   hall: c.refers("hall", hall_name),
 })
 
 ///|
-let that_was_me : @m.Entity[ThatWasMe] = @m.entity(@m.name("ThatWasMe"), c => {
+let passer : @m.Entity[Passer] = passer_pen.entity()
+
+///|
+let that_was_me_pen : @m.Pen[ThatWasMe] = @m.pen(@m.name("ThatWasMe"), c => {
   visitor: c.refers("visitor", visitor_name),
   person: c.refers("person", person_name),
   state: c.state("state", all=[Said::Open, Sure, Untrue], born=[Open]),
 })
 
 ///|
-let visit : @m.Entity[Visit] = @m.entity(@m.name("Visit"), c => {
+let that_was_me : @m.Entity[ThatWasMe] = that_was_me_pen.entity()
+
+///|
+let visit_pen : @m.Pen[Visit] = @m.pen(@m.name("Visit"), c => {
   let visitor = c.refers("visitor", visitor_name)
   let passer = c.refers("passer", passer_name)
   {
@@ -96,6 +105,9 @@ let visit : @m.Entity[Visit] = @m.entity(@m.name("Visit"), c => {
     ),
   }
 })
+
+///|
+let visit : @m.Entity[Visit] = visit_pen.entity()
 
 ///|
 /// Everybody who counts sees the row, so that what stays hidden is hidden because of whose it is.

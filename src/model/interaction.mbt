@@ -8,7 +8,6 @@ pub struct Asks[I, U] {
   /// Those of them it makes one row of at most.
   priv ones : Array[String]
   priv reads : Array[@plan.GuardedPlan]
-  priv rewrites : Array[@plan.RewritePlan]
   priv refuses : Array[@plan.RefusalPlan]
   priv digests : Array[String]
   /// Those that came with groups of columns.
@@ -24,7 +23,6 @@ fn[I, U] Asks::new(of : String) -> Asks[I, U] {
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     checks: [],
@@ -267,7 +265,7 @@ pub fn[I, U, E] Asks::appends(
 /// this very dispatch goes on to change it, and why.
 pub fn[E, T, K : Own] Field::as_read(
   self : Field[E, T, K],
-  why~ : String,
+  why~ : String = "",
 ) -> Col[E] {
   { name: self.name, as_read: Some(why), }
 }
@@ -367,7 +365,7 @@ pub fn[I, U, E, A, K : Groups] Asks::protects_set(
       within=within(entity.f).name,
       where_=where_.map(w => w({ row: Line, }, { unit: (), }).ast),
       may_leave_out=may_leave_out(entity.f).map(c => c.name),
-      order=order_by(entity.f).map(o => (o.column, o.up)),
+      order=order_by(entity.f).map(o => { of: o.column, rising: o.up, }),
       columns=columns.map(c => c.name),
       as_read=as_read_of(columns),
       may_grow~,
@@ -375,33 +373,6 @@ pub fn[I, U, E, A, K : Groups] Asks::protects_set(
   )
   self.gathered.used.push((self.of, entity.plan))
   { place, entity: entity.plan.name, columns: columns.map(c => c.name), }
-}
-
-///|
-/// The decision reads the old version of a row and hands over a new one, which a rule writes with
-/// `rewrite`.
-pub struct Rewrites[I, E] {
-  /// The place in `AskPlan::rewrites`.
-  priv place : Int32
-  priv entity : String
-  priv columns : Array[String]
-  priv mark : Mark
-}
-
-///|
-/// These columns make the version: all of them are handed over. `blind`: why the caller cannot tell
-/// which version he has looked at.
-pub fn[I, U, E] Asks::rewrites(
-  self : Asks[I, U],
-  entity : Entity[E],
-  columns : (E) -> Array[Col[E]],
-  blind? : String,
-) -> Rewrites[I, E] {
-  let columns = columns(entity.f).map(c => c.name)
-  let place = self.rewrites.length()
-  self.rewrites.push({ entity: entity.plan.name, columns, blind, })
-  self.gathered.used.push((self.of, entity.plan))
-  { place, entity: entity.plan.name, columns, mark: entity.mark, }
 }
 
 ///|
@@ -628,7 +599,7 @@ pub struct Interaction[I, S, U] {
 ///|
 /// `checks` hold among what is given. `needs` hold of rows before anything is done. `decide` hands over
 /// new rows, from what it has declared to read; it may be run several times, so it does nothing to the
-/// world outside. `does`: the rules, which have what was given as `Event` and who calls as the second.
+/// world outside. Its rules are said in the wires of a module, with `when_asked`.
 pub fn[I, S, U] interaction(
   name : String,
   who~ : Who[U],
@@ -638,7 +609,6 @@ pub fn[I, S, U] interaction(
   checks~ : (I) -> Array[Check[I]] = _ => [],
   needs~ : (I, Me[I, U]) -> Array[Need[I]] = (_, _) => [],
   decide? : async (Ctx[I, U], Args[I], I) -> Array[NewRow[I]],
-  does~ : (I, Me[I, U]) -> Array[Step[I]] = (_, _) => [],
 ) -> Interaction[I, S, U] {
   let a : Asks[I, U] = Asks::new(name)
   let i = asks(a)
@@ -683,10 +653,9 @@ pub fn[I, S, U] interaction(
     appends: a.appends.copy(),
     ones: a.ones.copy(),
     reads: a.reads.copy(),
-    rewrites: a.rewrites.copy(),
     refuses: a.refuses.copy(),
     digests: a.digests.copy(),
-    steps: into.steps(name, does(i, { unit: (), })),
+    steps: [],
     decides: decide is Some(_),
   }
   { name, f: i, plan, gathered: into, dec: outcome.dec, }

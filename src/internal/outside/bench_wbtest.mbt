@@ -287,7 +287,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     items: [
       item("number", text),
       item("amount", Int),
-      item("payer", Personal(text, false)),
+      item("payer", Personal(text, on_record=false)),
       item("letter", text),
       item("bill", Opt(Id("Bill"))),
     ],
@@ -298,7 +298,6 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     steps: [],
@@ -330,7 +329,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
         }),
       ),
       column("amount", Int, Mutable),
-      column("payer", Personal(text, false), Fixed),
+      column("payer", Personal(text, on_record=false), Fixed),
       column("firm", Id("Firm"), Link),
       column("lapses", Opt(Time), Mutable),
       column("reminds", Opt(Time), Mutable),
@@ -360,7 +359,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     starts: ["Asking"],
     sends: [
       of_bill("amount", Int, [], None),
-      of_bill("payer", Personal(text, false), [], None),
+      of_bill("payer", Personal(text, on_record=false), [], None),
       of_bill(
         "title",
         text,
@@ -375,7 +374,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     receipt: [
       item("receipt", text),
       {
-        ..item("by", Opt(Personal(text, false))),
+        ..item("by", Opt(Personal(text, on_record=false))),
         owners: [
           {
             path: { from: "Bill", hops: [], column: "firm", ty: Id("Firm"), },
@@ -534,11 +533,7 @@ fn Bench::process(
     dispatch: cause => self.dispatch(hold, cause),
     admit: (who, by) => {
       if who.name != by.name {
-        raise @run.Refused(
-          { code: "not_allowed", status: 403, },
-          at="a test",
-          about=None,
-        )
+        raise @run.Refused({ code: "not_allowed", }, at="a test", about=None)
       }
     },
     line,
@@ -575,7 +570,7 @@ async fn Bench::dispatch(
   let answer = (replayed : Bool, nowhere : Bool) => @run.Outcome::{
     event: Some("of \{id}"),
     result: None,
-    given: Map([]),
+    given: None,
     versions: Map([]),
     born: [],
     replayed,
@@ -643,8 +638,7 @@ async fn Bench::dispatch(
       }
     }
     match self.ways.get(what) {
-      Some(Says(code)) =>
-        raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+      Some(Says(code)) => raise @run.Refused({ code, }, at="a rule", about=None)
       Some(Breaks) => raise @run.Broken("a fault")
       Some(NoTime) => raise @run.Stop::Again("a lock")
       Some(Older) => raise @run.Outdated
@@ -732,8 +726,7 @@ async fn Bench::goes_off(
       return false
     }
     match self.ways.get(what) {
-      Some(Says(code)) =>
-        raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+      Some(Says(code)) => raise @run.Refused({ code, }, at="a rule", about=None)
       Some(Breaks) => raise @run.Broken("a fault")
       Some(NoTime) => raise @run.Stop::Again("a lock")
       Some(Older) => raise @run.Outdated
@@ -767,8 +760,7 @@ async fn Bench::goes_off(
 /// All attempts are used up.
 async fn Bench::unclear(self : Bench, id : String) -> @run.Outcome {
   match self.ways.get("\{id} unknown") {
-    Some(Says(code)) =>
-      raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+    Some(Says(code)) => raise @run.Refused({ code, }, at="a rule", about=None)
     Some(_) => raise @run.Broken("a fault")
     None => ()
   }

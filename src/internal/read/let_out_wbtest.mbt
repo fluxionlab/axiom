@@ -275,13 +275,13 @@ async fn the_same_for_any_row(postgres~ : Bool) -> Unit {
         ).rows
         .map(r => r.id)
         .join(" ") catch {
-          Refused(r, ..) => "\{r.code} \{r.status}"
+          Refused(r, ..) => r.code
           e => raise e
         }
       }
       // `b` he sees, `a` he does not, and `x` is none.
       assert_eq([answer("b", Null), answer("a", Null), answer("x", Null)], [
-        "b", "not_found 404", "not_found 404",
+        "b", "not_found", "not_found",
       ])
       for most in [0L, 3L] {
         assert_eq(
@@ -290,9 +290,7 @@ async fn the_same_for_any_row(postgres~ : Bool) -> Unit {
             answer("a", Int(most)),
             answer("x", Int(most)),
           ],
-          [
-            "filter_not_allowed 403", "filter_not_allowed 403", "filter_not_allowed 403",
-          ],
+          ["filter_not_allowed", "filter_not_allowed", "filter_not_allowed"],
         )
       }
     },

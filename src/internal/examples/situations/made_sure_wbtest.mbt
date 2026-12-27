@@ -21,39 +21,38 @@ priv struct OfSeven {
 ///|
 fn OfSeven::step(
   self : OfSeven,
-  d : @m.Entity[Desk],
+  d_pen : @m.Pen[Desk],
   place : Int32?,
 ) -> @m.Step[Sit] {
+  let d = d_pen.entity()
   let f = d.f
   let key = [f.k.matches(@m.lit(7L))]
-  at_place(
-    @m.at(
-      d,
-      _ => {
-        match self.way {
-          OrBorn => @m.or_born(key, [f.n.from(@m.lit(self.n)), f.st.born(P)])
-          ByKey =>
-            @m.by_key(
-              key,
-              missing=@m.apply(
-                @m.born(d, _ => {
-                  [f.st.born(P), f.k.from(@m.lit(7L)), f.n.from(@m.lit(self.n))]
-                }),
-              ),
-            )
-        }
-      },
-      (x, _) => {
+  @m.at(
+    d,
+    _ => {
+      match self.way {
+        OrBorn => d_pen.or_born(key, [f.n.from(@m.lit(self.n)), f.st.born(P)])
+        ByKey =>
+          @m.by_key(
+            key,
+            missing=d_pen.births(_ => {
+              [f.st.born(P), f.k.from(@m.lit(7L)), f.n.from(@m.lit(self.n))]
+            }),
+          )
+      }
+    },
+    (x, _) => {
+      in_its_turn(
+        d_pen,
+        place,
         @m.always(
           match self.more {
             None => @m.skip(why="there is one")
-            Some(more) => @m.apply(x.set(f.n, x[f.n] + @m.lit(more)))
+            Some(more) => d_pen.apply(x.set(f.n, x[f.n] + @m.lit(more)))
           },
-        )
-      },
-    ),
-    place,
-    d,
+        ),
+      )
+    },
   )
 }
 
@@ -69,12 +68,13 @@ async fn of_seven(
 ) -> Unit {
   for there in [false, true] {
     for round in [false, true] {
-      let desk = desks_with(false)
+      let desk_pen = desks_with(false)
+      let desk = desk_pen.entity()
       let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
         w.when_asked(sit, (_, _) => {
           let rules = [
-            a.step(desk, place.map(p => p.0)),
-            b.step(desk, place.map(p => p.1)),
+            a.step(desk_pen, place.map(p => p.0)),
+            b.step(desk_pen, place.map(p => p.1)),
           ]
           if round {
             rules.rev_in_place()
@@ -204,17 +204,16 @@ async test "two that make sure of one row, each in its own way" {
 
 ///|
 async test "the one that is made need not have the key that was looked for" {
-  let makes = (d : @m.Entity[Desk], k : Int64) => {
+  let makes = (d_pen : @m.Pen[Desk], k : Int64) => {
+    let d = d_pen.entity()
     @m.at(
       d,
       _ => {
         @m.by_key(
           [d.f.k.matches(@m.lit(7L))],
-          missing=@m.apply(
-            @m.born(d, _ => {
-              [d.f.k.from(@m.lit(k)), d.f.n.from(@m.lit(k)), d.f.st.born(P)]
-            }),
-          ),
+          missing=d_pen.births(_ => {
+            [d.f.k.from(@m.lit(k)), d.f.n.from(@m.lit(k)), d.f.st.born(P)]
+          }),
         )
       },
       (_, _ : @m.Event[Desk, Sit]) => @m.always(@m.skip(why="there is one")),
@@ -244,20 +243,18 @@ async test "one rule that makes sure of a row, for two causes" {
       e => {
         @m.by_key(
           [f.hall.matches(e[push_.f.hall]), f.k.matches(@m.lit(6L))],
-          missing=@m.apply(
-            @m.born(stool, _ => {
-              [
-                f.hall.from(e[push_.f.hall]),
-                f.k.from(@m.lit(6L)),
-                f.n.from(n(e)),
-                f.m.from(@m.lit(0L)),
-                f.st.born(P),
-              ]
-            }),
-          ),
+          missing=stool_pen.births(_ => {
+            [
+              f.hall.from(e[push_.f.hall]),
+              f.k.from(@m.lit(6L)),
+              f.n.from(n(e)),
+              f.m.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
         )
       },
-      (x, _) => @m.always(@m.apply(x.set(f.m, x[f.m] + @m.lit(1L)))),
+      (x, _) => @m.always(stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L)))),
     )
   }
   let go = async fn(
@@ -295,16 +292,22 @@ async test "several rules that make sure of a row, for several causes" {
   let key = (e : @m.Event[Stool, Push]) => {
     [f.hall.matches(e[push_.f.hall]), f.k.matches(@m.lit(6L))]
   }
-  let adds = (x : @m.Host[Stool, Push], _ : @m.Event[Stool, Push]) => {
-    @m.always(@m.apply(x.set(f.m, x[f.m] + @m.lit(1L))))
+  let adds = (place : Int32?) => {
+    (x : @m.Host[Stool, Push], _ : @m.Event[Stool, Push]) => {
+      in_its_turn(
+        stool_pen,
+        place,
+        @m.always(stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L)))),
+      )
+    }
   }
-  let by_key = @m.at(
-    stool,
-    e => {
-      @m.by_key(
-        key(e),
-        missing=@m.apply(
-          @m.born(stool, _ => {
+  let by_key = (place : Int32?) => {
+    @m.at(
+      stool,
+      e => {
+        @m.by_key(
+          key(e),
+          missing=stool_pen.births(_ => {
             [
               f.hall.from(e[push_.f.hall]),
               f.k.from(@m.lit(6L)),
@@ -313,22 +316,24 @@ async test "several rules that make sure of a row, for several causes" {
               f.st.born(P),
             ]
           }),
-        ),
-      )
-    },
-    adds,
-  )
-  let or_born = @m.at(
-    stool,
-    e => {
-      @m.or_born(key(e), [
-        f.n.from(@m.lit(4L)),
-        f.m.from(@m.lit(0L)),
-        f.st.born(P),
-      ])
-    },
-    adds,
-  )
+        )
+      },
+      adds(place),
+    )
+  }
+  let or_born = (place : Int32?) => {
+    @m.at(
+      stool,
+      e => {
+        stool_pen.or_born(key(e), [
+          f.n.from(@m.lit(4L)),
+          f.m.from(@m.lit(0L)),
+          f.st.born(P),
+        ])
+      },
+      adds(place),
+    )
+  }
   // With `or_born` the new one goes through the arms as well.
   for one in [("by its key", by_key, 1L), ("or born", or_born, 0L)] {
     for place in [None, Some(0)] {
@@ -338,9 +343,7 @@ async test "several rules that make sure of a row, for several causes" {
           came(
             "\{one.0}, \{many} rules, \{causes} causes\{said}",
             "6 4 \{(many * causes).to_int64() - one.2}",
-            stools_module(
-              Array::makei(many, _ => at_place(one.1, place, stool)),
-            ),
+            stools_module(Array::makei(many, _ => (one.1)(place))),
             [("Stool", "\"k\", \"n\", \"m\"")],
             async fn(t) {
               let id = t.seed(hall, [@trial.holds(hall.f.most, 0L)])
@@ -357,10 +360,13 @@ async test "several rules that make sure of a row, for several causes" {
 /// Whoever is second finds the desk that the first has made, and changes it. Nothing says which of the two that
 /// is, so each is on record for both: for the new row, and for what has then been done to it.
 async test "what two that make sure of one row do to it is on record by both" {
-  let desk = desks_with(false)
+  let desk_pen = desks_with(false)
+  let desk = desk_pen.entity()
   let sure = { way: ByKey, n: 1L, more: Some(1L), }
   let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
-    w.when_asked(sit, (_, _) => [sure.step(desk, None), sure.step(desk, None)])
+    w.when_asked(sit, (_, _) => {
+      [sure.step(desk_pen, None), sure.step(desk_pen, None)]
+    })
   })
   came(
     "both make it with 1, and add 1 where they find it",
@@ -389,9 +395,12 @@ priv struct Plate {
 }
 
 ///|
-let plate : @m.Entity[Plate] = @m.entity(@m.name("Plate"), c => {
+let plate_pen : @m.Pen[Plate] = @m.pen(@m.name("Plate"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let plate : @m.Entity[Plate] = plate_pen.entity()
 
 ///|
 /// When a rule about desk number 7 writes a plate as well.
@@ -407,18 +416,19 @@ priv enum Plates {
 }
 
 ///|
-fn Plates::step(self : Plates, d : @m.Entity[Desk]) -> @m.Step[Sit] {
+fn Plates::step(self : Plates, d_pen : @m.Pen[Desk]) -> @m.Step[Sit] {
+  let d = d_pen.entity()
   let f = d.f
-  let new_desk = @m.born(d, _ => {
+  let new_desk = d_pen.born(_ => {
     [f.k.from(@m.lit(7L)), f.n.from(@m.lit(1L)), f.st.born(P)]
   })
-  let a_plate = @m.born(plate, _ => [plate.f.n.from(@m.lit(3L))])
+  let a_plate = plate_pen.born(_ => [plate.f.n.from(@m.lit(3L))])
   @m.at(
     d,
     _ => {
       match self {
         Always =>
-          @m.or_born([f.k.matches(@m.lit(7L))], [
+          d_pen.or_born([f.k.matches(@m.lit(7L))], [
             f.n.from(@m.lit(1L)),
             f.st.born(P),
           ])
@@ -426,9 +436,9 @@ fn Plates::step(self : Plates, d : @m.Entity[Desk]) -> @m.Step[Sit] {
           @m.by_key(
             [f.k.matches(@m.lit(7L))],
             missing=if self is WhenMade {
-              @m.apply(new_desk, more=[a_plate])
+              d_pen.apply(new_desk, more=[a_plate])
             } else {
-              @m.apply(new_desk)
+              d_pen.apply(new_desk)
             },
           )
       }
@@ -437,11 +447,13 @@ fn Plates::step(self : Plates, d : @m.Entity[Desk]) -> @m.Step[Sit] {
       match self {
         WhenMade => @m.always(@m.skip(why="there is one"))
         WhenFound | Always =>
-          @m.always(@m.apply(x.set(f.k, @m.lit(7L)), more=[a_plate]))
+          @m.always(d_pen.apply(x.set(f.k, @m.lit(7L)), more=[a_plate]))
         WhenTaken =>
           @m.when(
             x[f.st].among([P]),
-            @m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no), more=[a_plate]),
+            d_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no), more=[
+              a_plate,
+            ]),
           ).otherwise(@m.skip(why="it is taken"))
       }
     },
@@ -453,7 +465,8 @@ fn Plates::step(self : Plates, d : @m.Entity[Desk]) -> @m.Step[Sit] {
 /// each that may have written it is on record for it. What a rule does whether it is the first or not is by it
 /// alone.
 async test "what is made along with a row is on record by all that would have made it" {
-  let desk = desks_with(false)
+  let desk_pen = desks_with(false)
+  let desk = desk_pen.entity()
   let by = (all : Array[Int32]) => {
     "[\{all.map(n => "[\"Sit#\{n}\",0]").join(",")}]"
   }
@@ -466,7 +479,7 @@ async test "what is made along with a row is on record by all that would have ma
   ) {
     let there = plates is WhenTaken
     let m = @m.module_("desks", [desk.part(), plate.part(), sit.part()], wires=w => {
-      w.when_asked(sit, (_, _) => Array::makei(many, _ => plates.step(desk)))
+      w.when_asked(sit, (_, _) => Array::makei(many, _ => plates.step(desk_pen)))
     })
     came(
       "\{name}, \{many} rules",
@@ -502,11 +515,12 @@ async test "what is made along with a row is on record by all that would have ma
 /// The one makes the desk and then the plate, or takes the desk and then makes the plate; the other does it the
 /// other way about. They are not written alike, so it has to be said who is first.
 async test "two that make the same along with a row, but not in one order, are not alike" {
-  let desk = desks_with(false)
+  let desk_pen = desks_with(false)
+  let desk = desk_pen.entity()
   let f = desk.f
-  let a_plate = @m.born(plate, _ => [plate.f.n.from(@m.lit(3L))])
+  let a_plate = plate_pen.born(_ => [plate.f.n.from(@m.lit(3L))])
   let make = (desk_first : Bool) => {
-    let new_desk = @m.born(desk, _ => {
+    let new_desk = desk_pen.born(_ => {
       [f.k.from(@m.lit(7L)), f.n.from(@m.lit(1L)), f.st.born(P)]
     })
     @m.at(
@@ -515,9 +529,9 @@ async test "two that make the same along with a row, but not in one order, are n
         @m.by_key(
           [f.k.matches(@m.lit(7L))],
           missing=if desk_first {
-            @m.apply(new_desk, more=[a_plate])
+            desk_pen.apply(new_desk, more=[a_plate])
           } else {
-            @m.apply(a_plate, more=[new_desk])
+            desk_pen.apply(a_plate, more=[new_desk])
           },
         )
       },
@@ -533,9 +547,9 @@ async test "two that make the same along with a row, but not in one order, are n
         @m.when(
           x[f.st].among([P]),
           if desk_first {
-            @m.apply(moves, more=[a_plate])
+            desk_pen.apply(moves, more=[a_plate])
           } else {
-            @m.apply(a_plate, more=[moves])
+            desk_pen.apply(a_plate, more=[moves])
           },
         ).otherwise(@m.skip(why="it is taken"))
       },

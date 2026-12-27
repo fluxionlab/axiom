@@ -13,20 +13,17 @@ async fn once_it_went(
 ) -> Unit {
   let st = stool.f.st
   let removes : @m.Step[Stool] = @m.at(stool, e => @m.by_id(e.id()), (x, _) => {
-    @m.always(@m.apply(x.remove()))
+    stool_pen.in_turn(place=0, @m.always(stool_pen.apply(x.remove())))
   })
   let m = stools_module([], more=[asks_of.part()], wires=w => {
     w.when_asked(asks_of, (i, _) => {
       [
         @m.at(stool, e => @m.by_id(e[i.one]), (x, _) => {
-          @m.always(@m.apply(x.moves(st, from=[P], to=D, or_refuse=no)))
+          @m.always(stool_pen.apply(x.moves(st, from=[P], to=D, or_refuse=no)))
         }),
       ]
     })
-    w.on(st.enters(D), [
-      at_place(removes, Some(0), stool),
-      at_place(second, Some(1), stool),
-    ])
+    w.on(st.enters(D), [removes, second])
   })
   on_both(name, expect, async fn(store) {
     let t = @trial.Trial::open([m], store~, starts_at=start, numbered=true)
@@ -61,7 +58,10 @@ fn hall_is(
   value : (@m.Event[Hall, Stool]) -> @m.Expr[Hall, Stool, Int64],
 ) -> @m.Step[Stool] {
   @m.at(hall, e => @m.by_id(e[stool.f.hall]), (x, e) => {
-    @m.always(@m.apply(x.set(hall.f.most, value(e))))
+    stool_pen.in_turn(
+      place=1,
+      @m.always(hall_pen.apply(x.set(hall.f.most, value(e)))),
+    )
   })
 }
 
@@ -81,10 +81,13 @@ async test "a rule that goes by what stands in the cause now stops where that is
     "in the condition of an arm",
     says,
     @m.at(hall, e => @m.by_id(e[f.hall]), (x, e) => {
-      @m.when(
-        e[f.n].at_least(@m.lit(5L)),
-        @m.apply(x.set(hall.f.most, @m.lit(5L))),
-      ).otherwise(@m.skip(why="it has few"))
+      stool_pen.in_turn(
+        place=1,
+        @m.when(
+          e[f.n].at_least(@m.lit(5L)),
+          hall_pen.apply(x.set(hall.f.most, @m.lit(5L))),
+        ).otherwise(@m.skip(why="it has few")),
+      )
     }),
   )
   once_it_went(
@@ -95,7 +98,12 @@ async test "a rule that goes by what stands in the cause now stops where that is
       within=f.hall,
       of=e => e[f.hall],
       where_=(x, e) => x[f.n].less(e[f.n]),
-      (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(9L)))),
+      (x, _) => {
+        stool_pen.in_turn(
+          place=1,
+          @m.always(stool_pen.apply(x.set(f.n, @m.lit(9L)))),
+        )
+      },
     ),
   )
 }
@@ -108,14 +116,20 @@ async test "a rule about the cause itself stops where that is gone" {
     "it is about its own row",
     says,
     @m.at(stool, _ => @m.own_row(), (x, _) => {
-      @m.always(@m.apply(x.set(f.n, @m.lit(9L))))
+      stool_pen.in_turn(
+        place=1,
+        @m.always(stool_pen.apply(x.set(f.n, @m.lit(9L)))),
+      )
     }),
   )
   once_it_went(
     "it finds the row by its id",
     "\{says}, and what is done then is not said",
     @m.at(stool, e => @m.by_id(e.id()), (x, _) => {
-      @m.always(@m.apply(x.set(f.n, @m.lit(9L))))
+      stool_pen.in_turn(
+        place=1,
+        @m.always(stool_pen.apply(x.set(f.n, @m.lit(9L)))),
+      )
     }),
   )
   once_it_went(
@@ -124,7 +138,12 @@ async test "a rule about the cause itself stops where that is gone" {
     @m.at(stool, e => @m.by_id(e.id(), missing=@m.skip(why="it is gone")), (
       x,
       _,
-    ) => @m.always(@m.apply(x.set(f.n, @m.lit(9L))))),
+    ) => {
+      stool_pen.in_turn(
+        place=1,
+        @m.always(stool_pen.apply(x.set(f.n, @m.lit(9L)))),
+      )
+    }),
   )
 }
 
@@ -135,20 +154,16 @@ async test "a row the caller has named is not found once a rule has removed it" 
   let f = stool.f
   let rules = (i : Ask_, missing : @m.Then[Stool, Ask_]?) => {
     [
-      at_place(
-        @m.at(stool, e => @m.by_id(e[i.two]), (x, _) => {
-          @m.always(@m.apply(x.remove()))
-        }),
-        Some(0),
-        stool,
-      ),
-      at_place(
-        @m.at(stool, e => @m.by_id(e[i.two], missing?), (x, _) => {
-          @m.always(@m.apply(x.set(f.n, @m.lit(9L))))
-        }),
-        Some(1),
-        stool,
-      ),
+      @m.at(stool, e => @m.by_id(e[i.two]), (x, _) => {
+        in_its_turn(stool_pen, Some(0), @m.always(stool_pen.apply(x.remove())))
+      }),
+      @m.at(stool, e => @m.by_id(e[i.two], missing?), (x, _) => {
+        in_its_turn(
+          stool_pen,
+          Some(1),
+          @m.always(stool_pen.apply(x.set(f.n, @m.lit(9L)))),
+        )
+      }),
     ]
   }
   asked("it is not said", "refused", two_free, i => rules(i, None))

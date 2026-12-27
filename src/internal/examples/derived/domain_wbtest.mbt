@@ -46,7 +46,7 @@ impl @m.State for Presence with fn next(self) {
 }
 
 ///|
-let taken : @m.Refusal = @m.refusal("taken", status=409)
+let taken : @m.Refusal = @m.refusal("taken")
 
 ///|
 struct Person {
@@ -379,7 +379,7 @@ struct Act {
 }
 
 ///|
-let act : @m.Entity[Act] = @m.entity(@m.name("Act"), c => {
+let act_pen : @m.Pen[Act] = @m.pen(@m.name("Act"), c => {
   nth: c.col("nth", @m.int),
   what: c.col("what", @m.one_of(whats)),
   parcel: c.col("parcel", @m.int),
@@ -390,6 +390,9 @@ let act : @m.Entity[Act] = @m.entity(@m.name("Act"), c => {
   site: c.col("site", @m.int),
   tag: c.col("tag", @m.opt(@m.int)),
 })
+
+///|
+let act : @m.Entity[Act] = act_pen.entity()
 
 ///|
 struct Doing {
@@ -416,7 +419,7 @@ let doing : @m.Interaction[Doing, Unit, @m.System] = @m.interaction(
     let depots = args[i.depots]
     let who = args[i.who]
     args[i.acts].mapi((nth, one) => {
-      i.rows.row([
+      act_pen.row(i.rows, [
         act.f.nth.to(nth.to_int64()),
         act.f.what.to(whats[one[0].to_int()]),
         act.f.parcel.to(one[1]),
@@ -429,50 +432,65 @@ let doing : @m.Interaction[Doing, Unit, @m.System] = @m.interaction(
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
-fn[H, V] does_(effect : @m.Effect[H, V]) -> @m.Then[H, V] {
-  @m.apply(effect)
+/// What can be asked for, and the rules that do it.
+priv struct Ruled[I] {
+  asked : @m.Interaction[I, Unit, @m.System]
+  does : (I) -> Array[@m.Step[I]]
 }
 
 ///|
-fn[H, V] does_and(
-  effect : @m.Effect[H, V],
-  another : @m.Effect[H, V],
-) -> @m.Then[H, V] {
-  @m.apply(effect, more=[another])
+fn[I] Ruled::wired(self : Ruled[I], w : @m.Wiring) -> Unit {
+  w.when_asked(self.asked, (i, _) => (self.does)(i))
 }
 
 ///|
-/// One after the other, as the acts say.
+/// At this place among those that this pen puts in order, if it does.
+fn[E, H, V] at_place(
+  pen : @m.Pen[E],
+  place : Int32?,
+  cases : @m.Cases[H, V],
+) -> @m.Cases[H, V] {
+  match place {
+    Some(place) => pen.in_turn(place~, cases)
+    None => cases
+  }
+}
+
+///|
+/// One after the other, as the acts say: so say all whose rows any of them changes.
 fn[H] by_turn(
-  step : @m.Step[Act],
   place : Int32,
-  _ : @m.Name[H],
-) -> @m.Step[Act] {
-  step.in_turn(place~, by=(e : @m.Event[H, Act]) => [e[act.f.nth].first_least()])
+  e : @m.Event[H, Act],
+  cases : @m.Cases[H, Act],
+) -> @m.Cases[H, Act] {
+  let by = [e[act.f.nth].first_least()]
+  let cases = parcel_pen.in_turn(place~, by~, cases)
+  let cases = bay_pen.in_turn(place~, by~, cases)
+  let cases = depot_pen.in_turn(place~, by~, cases)
+  person_pen.in_turn(place~, by~, cases)
 }
 
 ///|
 fn of_acts(w : @m.Wiring) -> Unit {
   w.on(act.born(), [
-    by_turn(
-      @m.at(
-        parcel,
-        e => {
-          @m.by_key([parcel.f.no.matches(e[act.f.parcel])], missing=@m.skip())
-        },
-        (x, e) => {
-          let is_ = (what : What) => e[act.f.what].among([what])
-          let f = parcel.f
-          @m.when(is_(Counts), does_(x.set(f.qty, e[act.f.n])))
-          .when(is_(Costs), does_(x.set(f.price, e[act.f.n])))
-          .when(is_(Ranks), does_(x.set(f.rank, e[act.f.n])))
+    @m.at(
+      parcel,
+      e => @m.by_key([parcel.f.no.matches(e[act.f.parcel])], missing=@m.skip()),
+      (x, e) => {
+        let is_ = (what : What) => e[act.f.what].among([what])
+        let f = parcel.f
+        by_turn(
+          0,
+          e,
+          @m.when(is_(Counts), parcel_pen.apply(x.set(f.qty, e[act.f.n])))
+          .when(is_(Costs), parcel_pen.apply(x.set(f.price, e[act.f.n])))
+          .when(is_(Ranks), parcel_pen.apply(x.set(f.rank, e[act.f.n])))
           .when(
             is_(Notes),
-            does_(
+            parcel_pen.apply(
               x.set(
                 f.note,
                 @m.choose(
@@ -485,24 +503,29 @@ fn of_acts(w : @m.Wiring) -> Unit {
           )
           .when(
             is_(Turns) & x[f.phase].among([In]),
-            does_(x.moves(f.phase, from=[In], to=Out)),
+            parcel_pen.apply(x.moves(f.phase, from=[In], to=Out)),
           )
-          .when(is_(Turns), does_(x.moves(f.phase, from=[Out], to=In)))
+          .when(
+            is_(Turns),
+            parcel_pen.apply(x.moves(f.phase, from=[Out], to=In)),
+          )
           .when(
             is_(Moves),
-            does_(x.set(f.now, @m.some(e[act.f.depot].pointer()))),
+            parcel_pen.apply(x.set(f.now, @m.some(e[act.f.depot].pointer()))),
           )
-          .when(is_(Away), does_(x.set(f.now, @m.none())))
+          .when(is_(Away), parcel_pen.apply(x.set(f.now, @m.none())))
           .when(
             is_(Labels),
-            does_and(x.set(f.site, e[act.f.site]), x.set(f.tag, e[act.f.tag])),
+            parcel_pen.apply(x.set(f.site, e[act.f.site]), more=[
+              x.set(f.tag, e[act.f.tag]),
+            ]),
           )
-          .when(is_(Looks), does_(x.set(f.seen, x[f.level])))
-          .when(is_(Goes), does_(x.remove()))
+          .when(is_(Looks), parcel_pen.apply(x.set(f.seen, x[f.level])))
+          .when(is_(Goes), parcel_pen.apply(x.remove()))
           .when(
             is_(Doubles),
-            does_(
-              @m.born(parcel, a => {
+            parcel_pen.apply(
+              parcel_pen.born(a => {
                 [
                   f.depot.from(a[f.depot]),
                   f.owner.from(a[f.owner]),
@@ -518,40 +541,40 @@ fn of_acts(w : @m.Wiring) -> Unit {
               }),
             ),
           )
-          .otherwise(@m.skip())
-        },
-      ),
-      0,
-      parcel.name,
+          .otherwise(@m.skip()),
+        )
+      },
     ),
-    by_turn(
-      @m.at(
-        bay,
-        e => {
-          @m.by_key(
-            [
-              bay.f.tag.matches(e[act.f.tag].or(@m.lit(0L))),
-              bay.f.site.matches(e[act.f.site]),
-            ],
-            missing=@m.skip(),
-          )
-        },
-        (x, e) => {
-          @m.when(e[act.f.what].among([Shuts]), does_(x.remove())).otherwise(
+    @m.at(
+      bay,
+      e => {
+        @m.by_key(
+          [
+            bay.f.tag.matches(e[act.f.tag].or(@m.lit(0L))),
+            bay.f.site.matches(e[act.f.site]),
+          ],
+          missing=@m.skip(),
+        )
+      },
+      (x, e) => {
+        by_turn(
+          1,
+          e,
+          @m.when(e[act.f.what].among([Shuts]), bay_pen.apply(x.remove())).otherwise(
             @m.skip(),
-          )
-        },
-      ),
-      1,
-      bay.name,
+          ),
+        )
+      },
     ),
-    by_turn(
-      @m.at(depot, e => @m.by_id(e[act.f.depot]), (x, e) => {
-        let f = parcel.f
+    @m.at(depot, e => @m.by_id(e[act.f.depot]), (x, e) => {
+      let f = parcel.f
+      by_turn(
+        2,
+        e,
         @m.when(
           e[act.f.what].among([Comes]),
-          does_(
-            @m.born(parcel, _ => {
+          depot_pen.apply(
+            parcel_pen.born(_ => {
               [
                 f.depot.from(x.id()),
                 f.owner.from(e[act.f.who]),
@@ -569,12 +592,12 @@ fn of_acts(w : @m.Wiring) -> Unit {
         )
         .when(
           e[act.f.what].among([Lifts]),
-          does_(x.set(depot.f.level, e[act.f.n])),
+          depot_pen.apply(x.set(depot.f.level, e[act.f.n])),
         )
         .when(
           e[act.f.what].among([Opens]),
-          does_(
-            @m.born(bay, _ => {
+          depot_pen.apply(
+            bay_pen.born(_ => {
               [
                 bay.f.site.from(e[act.f.site]),
                 bay.f.tag.from(e[act.f.tag].or(@m.lit(0L))),
@@ -583,26 +606,26 @@ fn of_acts(w : @m.Wiring) -> Unit {
             }),
           ),
         )
-        .otherwise(@m.skip())
-      }),
-      2,
-      depot.name,
-    ),
-    by_turn(
-      @m.at(person, e => @m.by_id(e[act.f.who]), (x, e) => {
+        .otherwise(@m.skip()),
+      )
+    }),
+    @m.at(person, e => @m.by_id(e[act.f.who]), (x, e) => {
+      by_turn(
+        3,
+        e,
         @m.when(
           e[act.f.what].among([Leaves]) & x[person.f.presence].among([Here]),
-          does_(x.moves(person.f.presence, from=[Here], to=Left)),
-        ).otherwise(@m.skip())
-      }),
-      3,
-      person.name,
-    ),
+          person_pen.apply(x.moves(person.f.presence, from=[Here], to=Left)),
+        ).otherwise(@m.skip()),
+      )
+    }),
   ])
   // What has gone out is changed once more, in the layer after.
   w.on(parcel.f.phase.enters(Out), [
     @m.at(parcel, _ => @m.own_row(), (x, _) => {
-      @m.always(does_(x.set(parcel.f.qty, x[parcel.f.qty] + @m.lit(1L))))
+      @m.always(
+        parcel_pen.apply(x.set(parcel.f.qty, x[parcel.f.qty] + @m.lit(1L))),
+      )
     }),
   ])
 }

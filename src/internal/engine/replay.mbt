@@ -7,9 +7,9 @@ priv struct Asked {
   ask : @plan.AskPlan
   cells : @plan.Cells
   decide : async (&@code.Port, @plan.Cells) -> Array[@code.Given]
-  /// What it says at another moment, and the random codes it was given; `None` where it declines. Rows that were
-  /// born at one moment are held against one answer.
-  then : Map[Int64, (Array[@code.Given], Array[String])?]
+  /// What it says at another moment; `None` where it declines. Rows that were born at one moment are held
+  /// against one answer.
+  then : Map[Int64, Array[@code.Given]?]
 }
 
 ///|
@@ -29,6 +29,7 @@ async fn Work::replayed(
   }
   for i, key in limits.keys {
     guard key.replays && key.holds_in(cells) else { continue }
+    self.seeks_key(entity.name, i)
     guard self.ask(() => self.store.with_key(entity.name, i, cells)) is [id, ..] else {
       continue
     }
@@ -47,13 +48,11 @@ async fn Work::replayed(
       raise @run.Stop::Broken("\{entity.name} \{id}: when it was born is lost")
     }
     let born = birth.at
-    let codes : Array[String] = []
     let said = if doing.branch is Decided && self.asked is Some(asked) {
       guard self.decided_then(asked, born) is Some(then) else {
         raise different
       }
-      codes.append(then.1)
-      then.0
+      then
     } else {
       given
     }
@@ -64,7 +63,7 @@ async fn Work::replayed(
         continue
       }
       match (column.how, said.get(column.name)) {
-        (Caller(_) | Derived | Tail(_, _), _) => ()
+        (Caller(_) | Derived, _) => ()
         (_, Some(value)) => compared[column.name] = value
         (Kept(Ok(value)), None) => compared[column.name] = value
         (Kept(Err(_)), None) => compared[column.name] = Null
@@ -80,23 +79,7 @@ async fn Work::replayed(
     for column, value in compared {
       new[column] = value
     }
-    let whole = compared
-      .iter()
-      .filter(c => c.1 is Text(text) && codes.contains(text))
-      .map(c => c.0)
-      .collect()
-    guard self.store.tables.told_again(
-      {
-        entity: entity.name,
-        now: born,
-        decided: whole,
-        codes: whole,
-        times: [],
-      },
-      old=was,
-      born~,
-      new~,
-    ) else {
+    guard self.store.tables.same_row(entity.name, old=was, new~) else {
       raise different
     }
     return Some(old)
@@ -139,13 +122,13 @@ async fn Work::births_known(
 ///|
 /// What the decision says of this row when it is asked once more, as at the moment the old one was
 /// born: a moment it has worked out from its own is then the same, and one it has worked out from
-/// the payload is another as soon as the payload is. With it the random codes it was given. None
+/// the payload is another as soon as the payload is. None
 /// where it declines now, or hands over something else. Nothing is held for it and nothing is kept.
 async fn Work::decided_then(
   self : Work,
   asked : Asked,
   born : Int64,
-) -> (@plan.Cells, Array[String])? {
+) -> @plan.Cells? {
   let then = match asked.then.get(born) {
     Some(then) => then
     None => {
@@ -154,11 +137,10 @@ async fn Work::decided_then(
       then
     }
   }
-  guard then is Some((given, codes)) else { return None }
+  guard then is Some(given) else { return None }
   let kind = (one : @code.Given) => {
     match one {
-      Append(entity~, _, ..) => (entity, -1)
-      Version(rewrite~, id~, _, ..) => (id, rewrite)
+      Append(entity~, _, ..) => entity
     }
   }
   guard self.handed_over is Some((now, _)) &&
@@ -166,7 +148,7 @@ async fn Work::decided_then(
     given.get(self.ledger.nth) is Some(Append(cells, ..)) else {
     return None
   }
-  Some((cells, codes))
+  Some(cells)
 }
 
 ///|
@@ -175,15 +157,13 @@ async fn Work::decides_at(
   self : Work,
   asked : Asked,
   born : Int64,
-) -> (Array[@code.Given], Array[String])? {
+) -> Array[@code.Given]? {
   let run = self.run
-  let (draws, ids) = (run.draws, run.ids)
+  let ids = run.ids
   defer {
-    run.draws = draws
     run.ids = ids
   }
-  run.draws = self.decided_from.0
-  run.ids = self.decided_from.1
+  run.ids = self.decided_from
   let then = {
     ..self,
     store: self.store.anew(),
@@ -201,11 +181,7 @@ async fn Work::decides_at(
     @run.Stop::Refused(_, ..) => return None
     error => raise error
   }
-  let codes = run.memory.codes[self.decided_from.0:run.draws]
-    .iter()
-    .map(c => c.2)
-    .collect()
-  Some((given, codes))
+  Some(given)
 }
 
 ///|
@@ -261,5 +237,5 @@ async fn Work::gives_back(
   } else {
     outcome.result
   }
-  { ..outcome, given, result, }
+  { ..outcome, given: Some((old, given)), result, }
 }

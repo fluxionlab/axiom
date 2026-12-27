@@ -15,7 +15,6 @@ pub fn owners(
   c : @m.Columns[Card],
   f : Card,
   computed : @m.Field[Card, @m.Id[User], @m.Derived],
-  maybe_text : @m.Field[User, @m.Personal[String?], @m.Fixed],
 ) -> Unit {
   let words = @m.text(least=0, most=9)
   // Whose it is goes along what never changes.
@@ -28,23 +27,17 @@ pub fn owners(
   ignore(c.held_by(f.text, f.helper.written_once())) //! 4018
   // What is not marked as personal is nobody's.
   ignore(c.held_by(f.code, f.by)) //! 4018
-  // The whole text of a column of numbers has no last characters.
-  let n = c.held_by(c.col("n", @m.personal(@m.int)), f.by)
-  ignore(c.tail("t", of=n, keep=4)) //! 4018
   // Whose a column of another row is, is said there.
   let phone = f.by.then(user.f.phone)
   ignore(c.held_by(phone, f.by)) //! 4018
   ignore(c.held_by_itself(phone)) //! 4018
   ignore(c.shared_with(phone, f.by)) //! 4018
-  ignore(c.tail("t", of=phone, keep=4)) //! 4018
-  // The same of what may be absent.
-  let maybe_n = c.held_by(c.col("n", @m.personal(@m.opt(@m.int))), f.by)
-  ignore(c.tail_opt("t", of=maybe_n, keep=4)) //! 4018
-  ignore(c.tail_opt("t", of=f.by.then(maybe_text), keep=4)) //! 4018
   // Only a state erases.
   ignore(c.erases(f.text, on=[])) //! 4014 4018
   // A mark is part of the type.
   let _ : @m.Field[Card, String, @m.Fixed] = c.col("p", @m.personal(words)) //! 4014
+  // And is not taken off by saying that it is not personal.
+  let _ : @m.Field[Card, String, @m.Fixed] = c.col("q", @m.not_personal(@m.personal(words))) //! 4014
 }
 
 ///|
@@ -105,4 +98,18 @@ fn letters(
   ignore(i.held_by_one(l.words, pupil, by=p => [p.number.told_by(l.number)]))
   ignore(i.held_by_one(l.words, pupil, by=p => [p.name.told_by(l.number)])) //! 4014
   ignore(i.held_by_one(l.words, pupil, by=p => [p.notes.told_by(l.number)])) //! 4018
+}
+
+///|
+/// What somebody outside answers with is no row of ours.
+pub fn receipts(r : @m.Receipt[Card], user : @m.Name[User]) -> Unit {
+  ignore(r.col("n", @m.int))
+  ignore(r.derived("n", @m.int)) //! 4015
+  ignore(r.kept("n", @m.int, starts=0)) //! 4015
+  ignore(r.mutable("n", @m.int)) //! 4015
+  ignore(r.sequence("n", within=[])) //! 4015
+  ignore(r.caller("n", user)) //! 4015
+  ignore(r.refers("n", user))
+  ignore(r.refers("n", user, on_remove=@m.RemoveToo)) //! 4085
+  ignore(r.state("n", all=[], born=[])) //! 4015
 }

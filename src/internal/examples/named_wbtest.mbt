@@ -23,7 +23,6 @@ let u18_act : @m.Interaction[U18A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -47,7 +46,6 @@ let u19_act : @m.Interaction[U19A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -71,7 +69,6 @@ let u20_act : @m.Interaction[U20A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -95,7 +92,6 @@ let u21_act : @m.Interaction[U21A, Unit, @m.Anyone] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -119,7 +115,6 @@ let u22_act : @m.Interaction[U22A, Unit, @m.System] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -148,7 +143,6 @@ let u23_act : @m.Interaction[U23A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -175,7 +169,6 @@ let u23x_act : @m.Interaction[U23xA, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -199,7 +192,6 @@ let u24_act : @m.Interaction[U24A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -254,7 +246,6 @@ let u25_act : @m.Interaction[U25A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -302,7 +293,6 @@ let u26_act : @m.Interaction[U26A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -350,7 +340,6 @@ let u27x_act : @m.Interaction[U27xA, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -364,7 +353,6 @@ let u29_act : @m.Interaction[U29A, Unit, User] = @m.interaction(
   who=person,
   c => { s: c.arg_id("s", slot.name, @m.anyones()), },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -387,7 +375,6 @@ let u58_act : @m.Interaction[U58A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -407,7 +394,6 @@ let u58x_act : @m.Interaction[U58xA, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -431,7 +417,6 @@ let u59_act : @m.Interaction[U59A, Unit, @m.System] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -456,7 +441,6 @@ let u60_act : @m.Interaction[U60A, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -481,7 +465,6 @@ let u60x_act : @m.Interaction[U60xA, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -495,7 +478,6 @@ let u63_act : @m.Interaction[U63A, Unit, User] = @m.interaction(
   who=person,
   c => { s: c.arg_ids("s", slot.name, @m.anyones()), },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -522,7 +504,6 @@ let u67_act : @m.Interaction[U67A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -552,7 +533,6 @@ let u68_act : @m.Interaction[U68A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -582,7 +562,6 @@ let u69_act : @m.Interaction[U69A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -602,10 +581,13 @@ let h10_addr : @m.Record[H10Addr] = @m.record(@m.anyone, c => {
 })
 
 ///|
-let h10_b9 : @m.Entity[H10B9] = @m.entity(@m.name("B9"), c => {
+let h10_b9_pen : @m.Pen[H10B9] = @m.pen(@m.name("B9"), c => {
   who: c.refers("who", user.name),
   a: c.col("a", h10_addr.ty),
 })
+
+///|
+let h10_b9 : @m.Entity[H10B9] = h10_b9_pen.entity()
 
 ///|
 struct H11Addr {
@@ -624,10 +606,13 @@ let h11_addr : @m.Record[H11Addr] = @m.record(@m.anyone, c => {
 })
 
 ///|
-let h11_b9 : @m.Entity[H11B9] = @m.entity(@m.name("B9"), c => {
+let h11_b9_pen : @m.Pen[H11B9] = @m.pen(@m.name("B9"), c => {
   who: c.refers("who", user.name),
   a: c.col("a", h11_addr.ty),
 })
+
+///|
+let h11_b9 : @m.Entity[H11B9] = h11_b9_pen.entity()
 
 ///|
 struct H12Addr {
@@ -646,10 +631,13 @@ let h12_addr : @m.Record[H12Addr] = @m.record(@m.anyone, c => {
 })
 
 ///|
-let h12_b9 : @m.Entity[H12B9] = @m.entity(@m.name("B9"), c => {
+let h12_b9_pen : @m.Pen[H12B9] = @m.pen(@m.name("B9"), c => {
   who: c.refers("who", user.name),
   a: c.col("a", h12_addr.ty),
 })
+
+///|
+let h12_b9 : @m.Entity[H12B9] = h12_b9_pen.entity()
 
 ///|
 struct H14Addr {
@@ -668,10 +656,13 @@ let h14_addr : @m.Record[H14Addr] = @m.record(@m.anyone, c => {
 })
 
 ///|
-let h14_b9 : @m.Entity[H14B9] = @m.entity(@m.name("B9"), c => {
+let h14_b9_pen : @m.Pen[H14B9] = @m.pen(@m.name("B9"), c => {
   who: c.refers("who", user.name),
   a: c.col("a", @m.list(h14_addr.ty)),
 })
+
+///|
+let h14_b9 : @m.Entity[H14B9] = h14_b9_pen.entity()
 
 ///|
 struct H15Addr {
@@ -690,10 +681,13 @@ let h15_addr : @m.Record[H15Addr] = @m.record(@m.anyone, c => {
 })
 
 ///|
-let h15_b9 : @m.Entity[H15B9] = @m.entity(@m.name("B9"), c => {
+let h15_b9_pen : @m.Pen[H15B9] = @m.pen(@m.name("B9"), c => {
   let who = c.refers("who", user.name)
   { who, a: c.held_by(c.col("a", @m.personal(h15_addr.ty)), who), }
 })
+
+///|
+let h15_b9 : @m.Entity[H15B9] = h15_b9_pen.entity()
 
 ///|
 struct Q72bPr {
@@ -711,9 +705,12 @@ struct Q72bMemo {
 }
 
 ///|
-let q72b_memo : @m.Entity[Q72bMemo] = @m.entity(@m.name("Memo"), c => {
+let q72b_memo_pen : @m.Pen[Q72bMemo] = @m.pen(@m.name("Memo"), c => {
   line: c.col("line", q72b_pr.ty),
 })
+
+///|
+let q72b_memo : @m.Entity[Q72bMemo] = q72b_memo_pen.entity()
 
 ///|
 struct Q73cNt {
@@ -731,9 +728,12 @@ struct Q73cMemo {
 }
 
 ///|
-let q73c_memo : @m.Entity[Q73cMemo] = @m.entity(@m.name("Memo"), c => {
+let q73c_memo_pen : @m.Pen[Q73cMemo] = @m.pen(@m.name("Memo"), c => {
   line: c.col("line", q73c_nt.ty),
 })
+
+///|
+let q73c_memo : @m.Entity[Q73cMemo] = q73c_memo_pen.entity()
 
 ///|
 struct Q69dDo1 {
@@ -746,7 +746,6 @@ let q69d_do1 : @m.Interaction[Q69dDo1, Unit, User] = @m.interaction(
   who=person,
   c => { t: c.arg("t", @m.points_to(user.name, why="whoever it goes to")), },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -760,7 +759,6 @@ let q69x_do1 : @m.Interaction[Q69xDo1, Unit, User] = @m.interaction(
   who=person,
   c => { t: c.arg_ids("t", user.name, @m.anyones()), },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -783,7 +781,6 @@ let nl1_do1 : @m.Interaction[Nl1Do1, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -806,7 +803,6 @@ let nl2_do1 : @m.Interaction[Nl2Do1, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -828,7 +824,6 @@ let nl3_do1 : @m.Interaction[Nl3Do1, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -838,10 +833,13 @@ struct Nl4Visit9 {
 }
 
 ///|
-let nl4_visit9 : @m.Entity[Nl4Visit9] = @m.entity(@m.name("Visit9"), c => {
+let nl4_visit9_pen : @m.Pen[Nl4Visit9] = @m.pen(@m.name("Visit9"), c => {
   m: c.refers("m_id", membership.name),
   g: c.refers("g_id", user.name),
 })
+
+///|
+let nl4_visit9 : @m.Entity[Nl4Visit9] = nl4_visit9_pen.entity()
 
 ///|
 struct Nl4Do1 {
@@ -862,7 +860,6 @@ let nl4_do1 : @m.Interaction[Nl4Do1, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -872,7 +869,7 @@ struct Nl5Card {
 }
 
 ///|
-let nl5_card : @m.Entity[Nl5Card] = @m.entity(@m.name("Card"), c => {
+let nl5_card_pen : @m.Pen[Nl5Card] = @m.pen(@m.name("Card"), c => {
   let u = c.refers("u_id", user.name)
   {
     u,
@@ -882,6 +879,9 @@ let nl5_card : @m.Entity[Nl5Card] = @m.entity(@m.name("Card"), c => {
     ),
   }
 })
+
+///|
+let nl5_card : @m.Entity[Nl5Card] = nl5_card_pen.entity()
 
 ///|
 struct Nl5Do1 {
@@ -911,7 +911,6 @@ let nl5_do1 : @m.Interaction[Nl5Do1, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -921,13 +920,16 @@ struct Nl6Card {
 }
 
 ///|
-let nl6_card : @m.Entity[Nl6Card] = @m.entity(@m.name("Card"), c => {
+let nl6_card_pen : @m.Pen[Nl6Card] = @m.pen(@m.name("Card"), c => {
   let u = c.refers("u_id", user.name)
   {
     u,
     tel: c.held_by(c.col("tel", @m.personal(@m.text(least=0, most=200))), u),
   }
 })
+
+///|
+let nl6_card : @m.Entity[Nl6Card] = nl6_card_pen.entity()
 
 ///|
 struct Nl6Do1 {
@@ -962,7 +964,6 @@ let nl6_do1 : @m.Interaction[Nl6Do1, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -994,7 +995,6 @@ let nl7_do1 : @m.Interaction[Nl7Do1, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1004,13 +1004,16 @@ struct Nc13xMemo {
 }
 
 ///|
-let nc13x_memo : @m.Entity[Nc13xMemo] = @m.entity(@m.name("Memo"), c => {
+let nc13x_memo_pen : @m.Pen[Nc13xMemo] = @m.pen(@m.name("Memo"), c => {
   let to = c.refers("to_id", user.name)
   {
     to,
     line: c.held_by(c.col("line", @m.on_record(@m.text(least=0, most=200))), to),
   }
 })
+
+///|
+let nc13x_memo : @m.Entity[Nc13xMemo] = nc13x_memo_pen.entity()
 
 ///|
 struct Nc13xMx {
@@ -1042,7 +1045,6 @@ let nc13x_do2 : @m.Interaction[Nc13xDo2, Unit, User] = @m.interaction(
   i => { t: i.arg("t", nc13x_mx.ty), out: i.appends(nc13x_memo), },
   outcome=@m.done(),
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -1052,13 +1054,16 @@ struct Nc14xMemo {
 }
 
 ///|
-let nc14x_memo : @m.Entity[Nc14xMemo] = @m.entity(@m.name("Memo"), c => {
+let nc14x_memo_pen : @m.Pen[Nc14xMemo] = @m.pen(@m.name("Memo"), c => {
   let to = c.refers("to_id", user.name)
   {
     to,
     line: c.held_by(c.col("line", @m.personal(@m.text(least=0, most=200))), to),
   }
 })
+
+///|
+let nc14x_memo : @m.Entity[Nc14xMemo] = nc14x_memo_pen.entity()
 
 ///|
 struct Nc14xMx {
@@ -1090,7 +1095,6 @@ let nc14x_do2 : @m.Interaction[Nc14xDo2, Unit, User] = @m.interaction(
   i => { t: i.arg("t", nc14x_mx.ty), out: i.appends(nc14x_memo), },
   outcome=@m.done(),
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -1100,13 +1104,16 @@ struct Nc15Memo {
 }
 
 ///|
-let nc15_memo : @m.Entity[Nc15Memo] = @m.entity(@m.name("Memo"), c => {
+let nc15_memo_pen : @m.Pen[Nc15Memo] = @m.pen(@m.name("Memo"), c => {
   let to = c.refers("to_id", user.name)
   {
     to,
     line: c.held_by(c.col("line", @m.personal(@m.text(least=0, most=200))), to),
   }
 })
+
+///|
+let nc15_memo : @m.Entity[Nc15Memo] = nc15_memo_pen.entity()
 
 ///|
 struct Nc15Mx {
@@ -1138,7 +1145,6 @@ let nc15_do2 : @m.Interaction[Nc15Do2, Unit, User] = @m.interaction(
   i => { t: i.arg("t", nc15_mx.ty), out: i.appends(nc15_memo), },
   outcome=@m.done(),
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -1149,11 +1155,14 @@ struct E03Pass {
 }
 
 ///|
-let e03_pass : @m.Entity[E03Pass] = @m.entity(@m.name("Pass"), c => {
+let e03_pass_pen : @m.Pen[E03Pass] = @m.pen(@m.name("Pass"), c => {
   on: c.refers("on", booking.name),
   to: c.refers("to", user.name),
   until: c.col("until", @m.time),
 })
+
+///|
+let e03_pass : @m.Entity[E03Pass] = e03_pass_pen.entity()
 
 ///|
 struct E03A {
@@ -1178,7 +1187,6 @@ let e03_actdo : @m.Interaction[E03A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1187,9 +1195,12 @@ struct E04Doc {
 }
 
 ///|
-let e04_doc : @m.Entity[E04Doc] = @m.entity(@m.name("Doc"), c => {
+let e04_doc_pen : @m.Pen[E04Doc] = @m.pen(@m.name("Doc"), c => {
   step: c.mutable("step", @m.int),
 })
+
+///|
+let e04_doc : @m.Entity[E04Doc] = e04_doc_pen.entity()
 
 ///|
 struct E04Turn {
@@ -1199,11 +1210,14 @@ struct E04Turn {
 }
 
 ///|
-let e04_turn : @m.Entity[E04Turn] = @m.entity(@m.name("Turn"), c => {
+let e04_turn_pen : @m.Pen[E04Turn] = @m.pen(@m.name("Turn"), c => {
   of: c.refers("doc", e04_doc.name),
   who: c.refers("who", user.name),
   at: c.col("at", @m.int),
 })
+
+///|
+let e04_turn : @m.Entity[E04Turn] = e04_turn_pen.entity()
 
 ///|
 struct E04A {
@@ -1228,7 +1242,6 @@ let e04_actdo : @m.Interaction[E04A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1260,7 +1273,6 @@ let u54_actdo : @m.Interaction[U54A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1289,7 +1301,6 @@ let n01_actdo : @m.Interaction[N01A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1314,7 +1325,6 @@ let n02_actdo : @m.Interaction[N02A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1335,7 +1345,6 @@ let n03_actdo : @m.Interaction[N03A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1349,7 +1358,6 @@ let n04_actdo : @m.Interaction[N04A, Unit, User] = @m.interaction(
   who=person,
   c => { s: c.arg("s", @m.not_personal(@m.text(least=0, most=200), why=" ")), },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1363,7 +1371,6 @@ let n05_actdo : @m.Interaction[N05A, Unit, User] = @m.interaction(
   who=person,
   c => { s: c.arg("s", @m.points_to(user.name, why="")), },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1374,7 +1381,7 @@ struct N06Ticket {
 }
 
 ///|
-let n06_ticket : @m.Entity[N06Ticket] = @m.entity(@m.name("Ticket"), c => {
+let n06_ticket_pen : @m.Pen[N06Ticket] = @m.pen(@m.name("Ticket"), c => {
   on: c.refers("on_id", slot.name),
   code: c.col(
     "code",
@@ -1387,6 +1394,9 @@ let n06_ticket : @m.Entity[N06Ticket] = @m.entity(@m.name("Ticket"), c => {
     ),
   ),
 })
+
+///|
+let n06_ticket : @m.Entity[N06Ticket] = n06_ticket_pen.entity()
 
 ///|
 struct N06A {
@@ -1406,7 +1416,6 @@ let n06_actdo : @m.Interaction[N06A, Unit, @m.Anyone] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1417,7 +1426,7 @@ struct N07Ticket {
 }
 
 ///|
-let n07_ticket : @m.Entity[N07Ticket] = @m.entity(@m.name("Ticket"), c => {
+let n07_ticket_pen : @m.Pen[N07Ticket] = @m.pen(@m.name("Ticket"), c => {
   on: c.refers("on_id", slot.name),
   code: c.col(
     "code",
@@ -1430,6 +1439,9 @@ let n07_ticket : @m.Entity[N07Ticket] = @m.entity(@m.name("Ticket"), c => {
     ),
   ),
 })
+
+///|
+let n07_ticket : @m.Entity[N07Ticket] = n07_ticket_pen.entity()
 
 ///|
 struct N07A {
@@ -1452,7 +1464,6 @@ let n07_actdo : @m.Interaction[N07A, Unit, @m.Anyone] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1463,7 +1474,7 @@ struct N08Ticket {
 }
 
 ///|
-let n08_ticket : @m.Entity[N08Ticket] = @m.entity(@m.name("Ticket"), c => {
+let n08_ticket_pen : @m.Pen[N08Ticket] = @m.pen(@m.name("Ticket"), c => {
   on: c.refers("on_id", slot.name),
   code: c.col(
     "code",
@@ -1476,6 +1487,9 @@ let n08_ticket : @m.Entity[N08Ticket] = @m.entity(@m.name("Ticket"), c => {
     ),
   ),
 })
+
+///|
+let n08_ticket : @m.Entity[N08Ticket] = n08_ticket_pen.entity()
 
 ///|
 struct N08A {
@@ -1501,7 +1515,6 @@ let n08_actdo : @m.Interaction[N08A, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1511,10 +1524,13 @@ struct N09Doc {
 }
 
 ///|
-let n09_doc : @m.Entity[N09Doc] = @m.entity(@m.name("Doc"), c => {
+let n09_doc_pen : @m.Pen[N09Doc] = @m.pen(@m.name("Doc"), c => {
   by: c.refers_opt("by_id", user.name),
   n: c.mutable("n", @m.opt(@m.int)),
 })
+
+///|
+let n09_doc : @m.Entity[N09Doc] = n09_doc_pen.entity()
 
 ///|
 struct N09A {
@@ -1535,7 +1551,6 @@ let n09_actdo : @m.Interaction[N09A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1545,10 +1560,13 @@ struct N10Doc {
 }
 
 ///|
-let n10_doc : @m.Entity[N10Doc] = @m.entity(@m.name("Doc"), c => {
+let n10_doc_pen : @m.Pen[N10Doc] = @m.pen(@m.name("Doc"), c => {
   by: c.refers_opt("by_id", user.name),
   n: c.mutable("n", @m.opt(@m.int)),
 })
+
+///|
+let n10_doc : @m.Entity[N10Doc] = n10_doc_pen.entity()
 
 ///|
 struct N10A {
@@ -1569,7 +1587,6 @@ let n10_actdo : @m.Interaction[N10A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1579,10 +1596,13 @@ struct N11Doc {
 }
 
 ///|
-let n11_doc : @m.Entity[N11Doc] = @m.entity(@m.name("Doc"), c => {
+let n11_doc_pen : @m.Pen[N11Doc] = @m.pen(@m.name("Doc"), c => {
   by: c.refers_opt("by_id", user.name),
   n: c.mutable("n", @m.opt(@m.int)),
 })
+
+///|
+let n11_doc : @m.Entity[N11Doc] = n11_doc_pen.entity()
 
 ///|
 struct N11A {
@@ -1605,7 +1625,6 @@ let n11_actdo : @m.Interaction[N11A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1615,10 +1634,13 @@ struct N12Doc {
 }
 
 ///|
-let n12_doc : @m.Entity[N12Doc] = @m.entity(@m.name("Doc"), c => {
+let n12_doc_pen : @m.Pen[N12Doc] = @m.pen(@m.name("Doc"), c => {
   by: c.refers_opt("by_id", user.name),
   n: c.mutable("n", @m.opt(@m.int)),
 })
+
+///|
+let n12_doc : @m.Entity[N12Doc] = n12_doc_pen.entity()
 
 ///|
 struct N12A {
@@ -1639,7 +1661,6 @@ let n12_actdo : @m.Interaction[N12A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1662,7 +1683,6 @@ let n13_actdo : @m.Interaction[N13A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1673,7 +1693,7 @@ struct N14Seat {
 }
 
 ///|
-let n14_seat : @m.Entity[N14Seat] = @m.entity(
+let n14_seat_pen : @m.Pen[N14Seat] = @m.pen(
   @m.name("Seat"),
   c => {
     on: c.refers("on_id", slot.name),
@@ -1682,6 +1702,9 @@ let n14_seat : @m.Entity[N14Seat] = @m.entity(
   },
   keys=c => [@m.key([c.on.col(), c.row.col()], or_refuse=nope)],
 )
+
+///|
+let n14_seat : @m.Entity[N14Seat] = n14_seat_pen.entity()
 
 ///|
 struct N14A {
@@ -1706,7 +1729,6 @@ let n14_actdo : @m.Interaction[N14A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1717,7 +1739,7 @@ struct N15Seat {
 }
 
 ///|
-let n15_seat : @m.Entity[N15Seat] = @m.entity(
+let n15_seat_pen : @m.Pen[N15Seat] = @m.pen(
   @m.name("Seat"),
   c => {
     on: c.refers("on_id", slot.name),
@@ -1726,6 +1748,9 @@ let n15_seat : @m.Entity[N15Seat] = @m.entity(
   },
   keys=c => [@m.key([c.on.col(), c.who.col()], or_refuse=nope)],
 )
+
+///|
+let n15_seat : @m.Entity[N15Seat] = n15_seat_pen.entity()
 
 ///|
 struct N15A {
@@ -1748,7 +1773,6 @@ let n15_actdo : @m.Interaction[N15A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1759,7 +1783,7 @@ struct N16Seat {
 }
 
 ///|
-let n16_seat : @m.Entity[N16Seat] = @m.entity(
+let n16_seat_pen : @m.Pen[N16Seat] = @m.pen(
   @m.name("Seat"),
   c => {
     on: c.refers("on_id", slot.name),
@@ -1768,6 +1792,9 @@ let n16_seat : @m.Entity[N16Seat] = @m.entity(
   },
   keys=c => [@m.key([c.on.col(), c.row.col()], or_refuse=nope)],
 )
+
+///|
+let n16_seat : @m.Entity[N16Seat] = n16_seat_pen.entity()
 
 ///|
 struct N16A {
@@ -1790,7 +1817,6 @@ let n16_actdo : @m.Interaction[N16A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1814,7 +1840,6 @@ let n17_actdo : @m.Interaction[N17A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1842,7 +1867,6 @@ let n18_actdo : @m.Interaction[N18A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1868,7 +1892,6 @@ let n19_actdo : @m.Interaction[N19A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1878,10 +1901,13 @@ struct N20Bar {
 }
 
 ///|
-let n20_bar : @m.Entity[N20Bar] = @m.entity(@m.name("Bar"), c => {
+let n20_bar_pen : @m.Pen[N20Bar] = @m.pen(@m.name("Bar"), c => {
   by: c.refers("by_id", user.name),
   n: c.derived("n", @m.int),
 })
+
+///|
+let n20_bar : @m.Entity[N20Bar] = n20_bar_pen.entity()
 
 ///|
 struct N20Dot {
@@ -1889,9 +1915,12 @@ struct N20Dot {
 }
 
 ///|
-let n20_dot : @m.Entity[N20Dot] = @m.entity(@m.name("Dot"), c => {
+let n20_dot_pen : @m.Pen[N20Dot] = @m.pen(@m.name("Dot"), c => {
   on: c.refers("on_id", @m.name("Bar")),
 })
+
+///|
+let n20_dot : @m.Entity[N20Dot] = n20_dot_pen.entity()
 
 ///|
 struct N20A {
@@ -1917,7 +1946,6 @@ let n20_actdo : @m.Interaction[N20A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1940,7 +1968,6 @@ let n21_actdo : @m.Interaction[N21A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1966,7 +1993,6 @@ let n22_actdo : @m.Interaction[N22A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1990,7 +2016,6 @@ let n23_actdo : @m.Interaction[N23A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -2019,7 +2044,6 @@ let n24_actdo : @m.Interaction[N24A, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -2047,7 +2071,6 @@ let n25_actdo : @m.Interaction[N25A, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -2301,15 +2324,21 @@ let named : Array[Example] = [
     id: "q72b",
     about: "a changing reference in a record, with an empty reason",
     modules: [@m.module_("m", [q72b_memo.part()])],
-    refused: ["C37 Memo.line: points_to gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Memo.line record(to points -> User), and NO REASON is given", "== let through, and why",
+      "Memo.line.to: it points at a User by a reference that can change, and no row tells that it has, and NO REASON is given",
+    ],
   },
   {
     id: "q73c",
     about: "not personal in a record, with an empty reason",
     modules: [@m.module_("m", [q73c_memo.part()])],
-    refused: ["C37 Memo.line: not_personal gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Memo.line record(a text(0..200) not personal (NO REASON is given)) not personal (NO REASON is given)",
+      "== let through, and why", "Memo.line.a: it is said not to be personal, and NO REASON is given",
+    ],
   },
   {
     id: "q69d",
@@ -2424,7 +2453,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal, on_record of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
+      "Do2 <- person", "  appends: Memo", "== let through, and why", "Do2.t.code: it is said not to be personal, because \"a code\"",
+      "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2434,7 +2464,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
+      "Do2 <- person", "  appends: Memo", "== let through, and why", "Do2.t.code: it is said not to be personal, because \"a code\"",
+      "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2444,7 +2475,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
+      "Do2 <- person", "  appends: Memo", "== let through, and why", "Do2.t.code: it is said not to be personal, because \"a code\"",
+      "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2514,17 +2546,17 @@ let named : Array[Example] = [
     id: "n04",
     about: "takes what is not personal, for an empty reason",
     modules: [@m.module_("m", [n04_actdo.part()])],
-    refused: [
-      "C37 Do, parameter s: not_personal gives an empty reason: say why",
+    refused: [],
+    listed: [
+      "Do <- person", "== let through, and why", "Do.s: it is said not to be personal, and NO REASON is given",
     ],
-    listed: [],
   },
   {
     id: "n05",
     about: "takes a changing reference, for an empty reason",
     modules: [@m.module_("m", [n05_actdo.part()])],
     refused: [
-      "C37 Do, parameter s: points_to gives an empty reason: say why", "C30 Do.s: names a row and does not say whose it may be, and person asks: use arg_id. A payload does not take a mutable reference: take the id of the row",
+      "C30 Do.s: names a row and does not say whose it may be, and person asks: use arg_id. A payload does not take a mutable reference: take the id of the row",
     ],
     listed: [],
   },

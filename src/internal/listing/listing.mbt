@@ -114,11 +114,9 @@ fn unrecorded(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
   .map(m => m.unrecorded)
   .flatten()
   .map(one => {
-    let why = match one.1 {
-      Some(why) => "because \{@text.quoted(why)}"
-      None => "and NO REASON is given"
-    }
-    ["\{@words.told(one.0)}: who has changed what is not kept, \{why}"]
+    [
+      "\{@words.told(one.0)}: who has changed what is not kept, \{@words.because(one.1.unwrap_or(""))}",
+    ]
   })
 }
 
@@ -133,7 +131,8 @@ fn read_anew(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
     for one in p.sends {
       guard hidden.read_anew(one) else { continue }
       let why = match one.anew {
-        Some(why) => ", because \{@text.quoted(why)}"
+        Some(why) => ", \{@words.because(why)}"
+        // It is personal or secret, and always read then.
         None => ""
       }
       out.push([
@@ -148,6 +147,24 @@ fn read_anew(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
 /// Two of one place, which may be alike in all that the order goes by.
 fn told_by_ids(one : @meet.Meeting) -> Array[String] {
   ["\{one.who()}: \{one.text()}"]
+}
+
+///|
+/// What a pen has said of who is first, and nothing goes by it.
+fn decides_nothing(one : @meet.Idle) -> Array[String] {
+  let what = if one.rows {
+    "the order of its rows that is given by the pen of \{one.pen}"
+  } else {
+    "its turn from the pen of \{one.pen}"
+  }
+  let why = if one.no_say {
+    "that pen has no say in what it meets others in"
+  } else if one.rows {
+    "what is done for one of them has no bearing on another"
+  } else {
+    "it meets nothing that has one from that pen"
+  }
+  ["\{place([one.rule])}: \{what} decides nothing, for \{why}"]
 }
 
 ///|
@@ -193,7 +210,8 @@ fn comes_later(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
   let out = []
   let because = (why : String?) => {
     match why {
-      Some(why) => ", because \{@text.quoted(why)}"
+      Some(why) => ", \{@words.because(why)}"
+      // Nothing was said of it at all.
       None => ""
     }
   }
@@ -230,7 +248,7 @@ fn one_by_one(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
   let out = []
   for c in program.caused() {
     // What somebody asks for has one turn. Where no order is said, nobody finds what another has changed.
-    guard c.step.line is Some(_) && !(c.ask is Some(_) && c.step.host is At(_)) else {
+    guard !(c.step.turns is []) && !(c.ask is Some(_) && c.step.host is At(_)) else {
       continue
     }
     let by = program
@@ -318,6 +336,11 @@ pub fn listing(
       "rules of which the ids may tell which is first",
       judged.map_or([], j => j.ties.map(told_by_ids)),
     ),
+    ..section(
+      "said of who is first, and decides nothing",
+      judged.map_or([], j => j.idle.map(decides_nothing)),
+    ),
+    ..section("let through, and why", let_through(written.let_through)),
     ..section(
       "rules that come back to themselves",
       judged.map_or([], j => j.round.map(comes_back)),
@@ -576,17 +599,17 @@ fn columns(
   let people = callers.filter_map(w => w.of.map(e => e.name))
   for e in entities {
     for c in e.columns {
-      let owners = @words.owners_of(c, e)
+      let owners = c.owners
       let points_at = match c.ty.points_to() {
-        Some(to) if people.contains(to) &&
-          !(c.how is (Caller(_) | Derived | Tail(_, _))) => Some(to)
+        Some(to) if people.contains(to) && !(c.how is (Caller(_) | Derived)) =>
+          Some(to)
         _ => None
       }
       if c.ty.secret() ||
         c.ty.personal() ||
         !c.ty.reasons().is_empty() ||
         c.ty.bare() is OneOf(_) ||
-        c.how is (State(_) | Caller(_) | Derived | Tail(_, _)) ||
+        c.how is (State(_) | Caller(_) | Derived) ||
         points_at is Some(_) {
         let note = if points_at is Some(to) {
           teller.remark(
@@ -601,7 +624,7 @@ fn columns(
         } else {
           ""
         }
-        out.push(["\{e.name}.\{teller.column(c, e)}\{note}"])
+        out.push(["\{e.name}.\{teller.column(c)}\{note}"])
       }
     }
   }

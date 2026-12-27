@@ -259,7 +259,7 @@ let shuts : @m.Interaction[Shuts, Unit, @m.System] = @m.interaction(
 
 ///|
 /// Its moment is there from the beginning, and it waits for a keeper who has no key: there is none.
-let house_is_left : @m.Timer = @m.timer(
+let house_is_left : @m.Timer[House] = @m.timer(
   "HouseIsLeft",
   of=house,
   at=h => h.since,
@@ -267,12 +267,15 @@ let house_is_left : @m.Timer = @m.timer(
     h[house.f.keeper.then(keeper.f.keys)].at_most(@m.lit(0L)) &
     h[house.f.state].among([Open])
   },
-  does=[
-    @m.at(house, _ => @m.own_row(), (h, _) => {
-      goes(house_pen, h, house.f.state, Ended)
-    }),
-  ],
 )
+
+///|
+fn[V] on_house_is_left(
+  h : @m.Host[House, V],
+  _ : @m.Event[House, V],
+) -> @m.Cases[House, V] {
+  goes(house_pen, h, house.f.state, Ended)
+}
 
 ///|
 let streets : @m.Module = streets_with([])
@@ -528,7 +531,14 @@ async test "a decision asks for one row after the other" {
 /// The moment of so many has come, and their condition says no: that is seen for all of them at once.
 async test "timers whose moment has come and that wait" {
   on_both(
-    under => Yard::open(under, streets_with([house_is_left.part()]), []),
+    under => {
+      let wires = (w : @m.Wiring) => {
+        w.on(house_is_left.due(), [
+          @m.at(house, _ => @m.own_row(), on_house_is_left),
+        ])
+      }
+      Yard::open(under, streets_with([house_is_left.part()], wires~), [])
+    },
     async fn(yard) {
       takes_the_same(
         yard,

@@ -8,7 +8,6 @@ import {
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/land/names",
   "fluxionlab/axiom/internal/meet",
-  "fluxionlab/axiom/internal/order",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
   "moonbitlang/core/async",

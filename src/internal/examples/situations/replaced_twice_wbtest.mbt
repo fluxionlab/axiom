@@ -11,7 +11,7 @@ struct Rate {
 }
 
 ///|
-let rate : @m.Entity[Rate] = @m.entity(
+let rate_pen : @m.Pen[Rate] = @m.pen(
   @m.name("Rate"),
   c => {
     thing: c.col("thing", @m.int),
@@ -23,16 +23,22 @@ let rate : @m.Entity[Rate] = @m.entity(
 )
 
 ///|
+let rate : @m.Entity[Rate] = rate_pen.entity()
+
+///|
 struct Notice {
   thing : @m.Field[Notice, Int64, @m.Fixed]
   nr : @m.Field[Notice, Int64, @m.Fixed]
 }
 
 ///|
-let notice : @m.Entity[Notice] = @m.entity(@m.name("Notice"), c => {
+let notice_pen : @m.Pen[Notice] = @m.pen(@m.name("Notice"), c => {
   thing: c.col("thing", @m.int),
   nr: c.col("nr", @m.int),
 })
+
+///|
+let notice : @m.Entity[Notice] = notice_pen.entity()
 
 ///|
 struct GiveNotice {
@@ -48,7 +54,10 @@ let give_notice : @m.Interaction[GiveNotice, Unit, @m.System] = @m.interaction(
   i => { things: i.arg("things", @m.list(@m.int)), rows: i.appends(notice), },
   decide=(_, args, i) => {
     args[i.things].mapi((nr, thing) => {
-      i.rows.row([notice.f.thing.to(thing), notice.f.nr.to(nr.to_int64() + 1L)])
+      notice_pen.row(i.rows, [
+        notice.f.thing.to(thing),
+        notice.f.nr.to(nr.to_int64() + 1L),
+      ])
     })
   },
 )
@@ -77,9 +86,9 @@ fn replaced(from : TakenFrom, said : Bool) -> @m.Module {
       )
     },
     (x, e) => {
-      @m.always(
-        @m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no), more=[
-          @m.born(rate, after => {
+      let cases = @m.always(
+        rate_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no), more=[
+          rate_pen.born(after => {
             [
               f.thing.from(
                 match from {
@@ -95,18 +104,15 @@ fn replaced(from : TakenFrom, said : Bool) -> @m.Module {
           }),
         ]),
       )
+      if said {
+        rate_pen.in_turn(place=0, by=[e[notice.f.nr].first_least()], cases)
+      } else {
+        cases
+      }
     },
   )
   @m.module_("rates", [rate.part(), notice.part(), give_notice.part()], wires=w => {
-    w.on(notice.born(), [
-      if said {
-        step.in_turn(place=0, by=(e : @m.Event[Rate, Notice]) => {
-          [e[notice.f.nr].first_least()]
-        })
-      } else {
-        step
-      },
-    ])
+    w.on(notice.born(), [step])
   })
 }
 

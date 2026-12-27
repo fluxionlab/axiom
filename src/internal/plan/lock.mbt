@@ -73,7 +73,6 @@ pub(all) enum Why {
   ReadOf
   ReadAnchor
   ReadEnter
-  Rewrite
   /// The row a total is kept in, and those above whose totals hang on that one.
   Total
   TotalUp

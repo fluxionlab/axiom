@@ -50,24 +50,12 @@ pub(all) enum GuardedPlan {
     /// handed over.
     where_~ : Ast?,
     may_leave_out~ : Array[String],
-    order~ : Array[(String, Bool)],
+    order~ : Array[InOrder[String]],
     columns~ : Array[String],
     as_read~ : Array[(String, String)],
     /// Why it is right that what follows from the decision adds a row it would have gone by.
     may_grow~ : String?,
   )
-  /// Read and not held: it may be out of date when the dispatch commits, and why that is no harm.
-  Peek(entity~ : String, columns~ : Array[String], why~ : String)
-}
-
-///|
-/// A row the decision writes as a whole, from the version it has read.
-#derive(Eq, Debug)
-pub(all) struct RewritePlan {
-  entity : String
-  columns : Array[String]
-  /// Written without having looked at the old one, and why.
-  blind : String?
 }
 
 ///|
@@ -85,7 +73,6 @@ pub(all) struct AskPlan {
   /// Of these at most one row.
   ones : Array[String]
   reads : Array[GuardedPlan]
-  rewrites : Array[RewritePlan]
   /// The codes its decision refuses with.
   refuses : Array[RefusalPlan]
   digests : Array[String]

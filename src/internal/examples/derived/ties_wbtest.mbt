@@ -12,12 +12,15 @@ struct Queue {
 }
 
 ///|
-let queue : @m.Entity[Queue] = @m.entity(@m.name("Queue"), c => {
+let queue_pen : @m.Pen[Queue] = @m.pen(@m.name("Queue"), c => {
   last: c.derived("last", @m.opt(@m.int)),
   first: c.derived("first", @m.opt(@m.int)),
   last_nr: c.derived("last_nr", @m.opt(@m.int)),
   first_nr: c.derived("first_nr", @m.opt(@m.int)),
 })
+
+///|
+let queue : @m.Entity[Queue] = queue_pen.entity()
 
 ///|
 struct Waiter {
@@ -29,8 +32,8 @@ struct Waiter {
 
 ///|
 /// `counted`: each is given a number. Where one dispatch makes several, that takes an order.
-fn waiter_of(counted : Bool) -> @m.Entity[Waiter] {
-  @m.entity(@m.name("Waiter"), c => {
+fn waiter_of(counted : Bool) -> @m.Pen[Waiter] {
+  @m.pen(@m.name("Waiter"), c => {
     let queue = c.refers("queue_id", queue.name)
     {
       queue,
@@ -53,15 +56,23 @@ struct Joins {
 
 ///|
 /// Two rules, each of which makes one, both at the same place. `said`: which of them comes first.
-fn joins_of(
-  waiter : @m.Entity[Waiter],
-  said : Bool,
-) -> @m.Interaction[Joins, Unit, @m.System] {
+fn joins_of(waiter_pen : @m.Pen[Waiter], said : Bool) -> Ruled[Joins] {
+  let waiter = waiter_pen.entity()
   let one = (i : Joins, body : Int64) => {
-    let step : @m.Step[Joins] = @m.at(queue, e => @m.by_id(e[i.queue]), (q, e) => {
-      @m.always(
-        does_(
-          @m.born(waiter, _ => {
+    @m.at(queue, e => @m.by_id(e[i.queue]), (q, e) => {
+      // The second one is written first.
+      let place = if !said {
+        None
+      } else if body == 1L {
+        Some(0)
+      } else {
+        Some(1)
+      }
+      at_place(
+        waiter_pen,
+        place,
+        @m.always(
+          waiter_pen.births(_ => {
             [
               waiter.f.queue.from(q.id()),
               waiter.f.at.from(e[i.at]),
@@ -71,16 +82,8 @@ fn joins_of(
         ),
       )
     })
-    if said {
-      // The second one is written first.
-      step.in_turn(place=if body == 1L { 0 } else { 1 }, by=(
-        _ : @m.Event[Queue, Joins],
-      ) => [])
-    } else {
-      step
-    }
   }
-  @m.interaction(
+  let asked : @m.Interaction[Joins, Unit, @m.System] = @m.interaction(
     "Joins",
     who=@m.system,
     outcome=@m.done(),
@@ -88,8 +91,8 @@ fn joins_of(
       queue: i.arg_id("queue_id", queue.name, @m.anyones()),
       at: i.arg("at", @m.int),
     },
-    does=(i, _) => [one(i, 2L), one(i, 1L)],
   )
+  { asked, does: i => [one(i, 2L), one(i, 1L)], }
 }
 
 ///|
@@ -102,8 +105,9 @@ struct JoinsBoth {
 ///|
 /// One decision that makes both.
 fn both_of(
-  waiter : @m.Entity[Waiter],
+  waiter_pen : @m.Pen[Waiter],
 ) -> @m.Interaction[JoinsBoth, Unit, @m.System] {
+  let waiter = waiter_pen.entity()
   @m.interaction(
     "JoinsBoth",
     who=@m.system,
@@ -115,27 +119,27 @@ fn both_of(
     },
     decide=(_, args, i) => {
       [1L, 2L].map(body => {
-        i.waiters.row([
+        waiter_pen.row(i.waiters, [
           waiter.f.queue.to(args[i.queue]),
           waiter.f.at.to(args[i.at]),
           waiter.f.body.to(body),
         ])
       })
     },
-    does=(_, _) => [],
   )
 }
 
 ///|
 fn queues(
   waiter : @m.Entity[Waiter],
-  joins : @m.Interaction[Joins, Unit, @m.System],
+  joins : Ruled[Joins],
   joins_both : @m.Interaction[JoinsBoth, Unit, @m.System],
 ) -> @m.Module {
   @m.module_(
     "queues",
-    [queue.part(), waiter.part(), joins.part(), joins_both.part()],
+    [queue.part(), waiter.part(), joins.asked.part(), joins_both.part()],
     wires=w => {
+      joins.wired(w)
       let f = waiter.f
       let by = f.queue
       let value = (x : @m.Raw[Waiter, @m.Plain]) => x[f.body]
@@ -157,9 +161,10 @@ fn queues(
 ///|
 async test "two that come to one place in one dispatch are told apart by their ids, whichever was made first" {
   for said in [false, true] {
-    let waiter = waiter_of(said)
-    let joins = joins_of(waiter, said)
-    let joins_both = both_of(waiter)
+    let waiter_pen = waiter_of(said)
+    let waiter = waiter_pen.entity()
+    let joins = joins_of(waiter_pen, said)
+    let joins_both = both_of(waiter_pen)
     on_each("derived_ties", [queues(waiter, joins, joins_both)], async fn(t) {
       let system = t.door().system("the door")
       // How often the greater id was that of the one made last.
@@ -183,9 +188,9 @@ async test "two that come to one place in one dispatch are told apart by their i
               ignore(
                 t
                 .app()
-                .dispatch(joins, by=system, [
-                  joins.f.queue.to(one),
-                  joins.f.at.to(at),
+                .dispatch(joins.asked, by=system, [
+                  joins.asked.f.queue.to(one),
+                  joins.asked.f.at.to(at),
                 ]),
               )
             }
@@ -230,9 +235,9 @@ async test "two that come to one place in one dispatch are told apart by their i
 
 ///|
 test "it is listed where two may stand at one place, and not where they are counted" {
-  let waiter = waiter_of(true)
+  let pen = waiter_of(true)
   let told = @app.listing([
-    queues(waiter, joins_of(waiter, true), both_of(waiter)),
+    queues(pen.entity(), joins_of(pen, true), both_of(pen)),
   ])
   let line = (column : String) => {
     "Queue.\{column}: nothing says that no two Waiter of one Queue stand at the same place; of two that do, the one with the greater id is the later, which says nothing of which was there first: if that matters, order them by a sequence within queue_id"

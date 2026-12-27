@@ -141,7 +141,7 @@ pub fn[E, R] projection(
           columns: pairs.map(p => p.1),
           while_: None,
           // Nobody is ever refused by it.
-          or_refuse: { code: "", status: 0, },
+          or_refuse: { code: "", },
           replays: false,
           gives_back: [],
           pair: false,

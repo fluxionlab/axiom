@@ -53,7 +53,6 @@ fn World::written_once(self : World, entity : String) -> Array[String] {
 fn @plan.EffectPlan::writes(self : @plan.EffectPlan, column : String) -> Bool {
   match self {
     Set(c) | SetIfGiven(c) => c.column == column
-    Rewrite(columns) => columns.contains(column)
     Moves(column=moved, ..) => moved == column
     Remove | Born(entity=_, _) => false
   }

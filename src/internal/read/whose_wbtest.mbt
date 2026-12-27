@@ -45,7 +45,6 @@ fn asking(who : @plan.WhoPlan, items : Array[@plan.ItemPlan]) -> @plan.AskPlan {
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     steps: [],
@@ -179,13 +178,13 @@ async fn which_way_it_is_his(h : Halls) -> Unit {
 async fn whose_it_is_not(h : Halls) -> Unit {
   let ask = (who, id) => answer(() => h.named(signed_in(who), cancel, one(id)))
   // Somebody else's, and none at all: he cannot tell them apart.
-  inspect(ask("cat", "b1"), content="not_found 404")
-  inspect(ask("cat", "b9"), content="not_found 404")
-  inspect(ask("ann", "b2"), content="not_found 404")
+  inspect(ask("cat", "b1"), content="not_found")
+  inspect(ask("cat", "b9"), content="not_found")
+  inspect(ask("ann", "b2"), content="not_found")
   // Of another hall; and of this one, when he has left it.
-  inspect(ask("dan", "b1"), content="not_found 404")
+  inspect(ask("dan", "b1"), content="not_found")
   h.set("Member", "m1", "here", Bool(false))
-  inspect(ask("ben", "b1"), content="not_found 404")
+  inspect(ask("ben", "b1"), content="not_found")
   h.set("Member", "m1", "here", Bool(true))
   inspect(ask("ben", "b1"), content="not refused")
 }
@@ -219,12 +218,12 @@ async fn as_one_who_acts(h : Halls) -> Unit {
   ])
   inspect(
     answer(() => h.named(member_as("dan", "m2"), turn_away, one("b1"))),
-    content="not_found 404",
+    content="not_found",
   )
   // Not acting for anybody, he has no hall the row could be of.
   inspect(
     answer(() => h.named(signed_in("ben"), turn_away, one("b1"))),
-    content="not_allowed 403",
+    content="not_allowed",
   )
 }
 
@@ -258,10 +257,7 @@ async fn whether_somebody_counts(h : Halls) -> Unit {
     key("Person", "ann"),
   ])
   h.set("Person", "ann", "standing", Text("suspended"))
-  inspect(
-    answer(() => h.named(cat, remind, one("b1"))),
-    content="not_found 404",
-  )
+  inspect(answer(() => h.named(cat, remind, one("b1"))), content="not_found")
 }
 
 ///|
@@ -308,15 +304,15 @@ async fn wherever_it_stands(h : Halls) -> Unit {
   // One of them is not his, wherever it is: nothing is done.
   inspect(
     answer(() => h.named(ann, many, cells(ids, "b2"))),
-    content="not_found 404",
+    content="not_found",
   )
   inspect(
     answer(() => h.named(ann, many, cells([Text("b1"), Text("b2")], "b1"))),
-    content="not_found 404",
+    content="not_found",
   )
   inspect(
     answer(() => h.named(ann, many, cells([Text("b1"), Text("b1")], "b1"))),
-    content="bad_value 400",
+    content="bad_value",
   )
 }
 
@@ -333,10 +329,10 @@ async fn not_his_own(h : Halls) -> Unit {
   ])
   let told = (who, id) => answer(() => h.named(signed_in(who), judge, one(id)))
   // A guest of it, and one of the hall.
-  inspect(told("ann", "b1"), content="not_found 404")
-  inspect(told("ben", "b1"), content="not_found 404")
+  inspect(told("ann", "b1"), content="not_found")
+  inspect(told("ben", "b1"), content="not_found")
   inspect(told("cat", "b1"), content="not refused")
-  inspect(told("cat", "b9"), content="not_found 404")
+  inspect(told("cat", "b9"), content="not_found")
   // The slot tells which hall it would be of, so it hangs on that.
   @debug.assert_eq(h.named(signed_in("cat"), judge, one("b1")), [
     {
@@ -368,9 +364,9 @@ async fn who_knows_the_code(h : Halls) -> Unit {
     })
   }
   inspect(shown("p1", Text("one")), content="not refused")
-  inspect(shown("p1", Text("two")), content="not_found 404")
-  inspect(shown("p1", Null), content="not_found 404")
-  inspect(shown("p9", Text("one")), content="not_found 404")
+  inspect(shown("p1", Text("two")), content="not_found")
+  inspect(shown("p1", Null), content="not_found")
+  inspect(shown("p9", Text("one")), content="not_found")
   // In a list of records each goes with the code beside it.
   let all = asking(plan_of(@m.anyone), [
     item("all", List(record(plan_of(@m.anyone), line)), None),
@@ -388,11 +384,11 @@ async fn who_knows_the_code(h : Halls) -> Unit {
     })
   }
   inspect(many([("p1", "one"), ("p2", "two")]), content="not refused")
-  inspect(many([("p1", "two"), ("p2", "one")]), content="not_found 404")
-  inspect(many([("p1", "one"), ("p2", "one")]), content="not_found 404")
+  inspect(many([("p1", "two"), ("p2", "one")]), content="not_found")
+  inspect(many([("p1", "one"), ("p2", "one")]), content="not_found")
   // The same pass twice, once with the right code and once not.
-  inspect(many([("p1", "one"), ("p1", "two")]), content="not_found 404")
-  inspect(many([("p1", "two"), ("p1", "one")]), content="not_found 404")
+  inspect(many([("p1", "one"), ("p1", "two")]), content="not_found")
+  inspect(many([("p1", "two"), ("p1", "one")]), content="not_found")
 }
 
 ///|
@@ -442,12 +438,12 @@ async fn what_goes_together(h : Halls) -> Unit {
       [key("Hall", "h2"), key("Slot", "s2")],
     ],
   )
-  inspect(answer(() => told([("b1", Text("h2"))])), content="not_found 404")
+  inspect(answer(() => told([("b1", Text("h2"))])), content="not_found")
   inspect(
     answer(() => told([("b1", Text("h1")), ("b2", Text("h1"))])),
-    content="not_found 404",
+    content="not_found",
   )
-  inspect(answer(() => told([("b1", Null)])), content="not_found 404")
+  inspect(answer(() => told([("b1", Null)])), content="not_found")
 }
 
 ///|

@@ -9,9 +9,12 @@ struct User {
 }
 
 ///|
-let user : @m.Entity[User] = @m.entity(@m.name("User"), c => {
+let user_pen : @m.Pen[User] = @m.pen(@m.name("User"), c => {
   name: c.held_by_itself(c.col("name", @m.personal(@m.text(least=1, most=200)))),
 })
+
+///|
+let user : @m.Entity[User] = user_pen.entity()
 
 ///|
 let me : @m.Who[User] = @m.callers(
@@ -77,7 +80,7 @@ struct Slot {
 }
 
 ///|
-let slot : @m.Entity[Slot] = @m.entity(@m.name("Slot"), c => {
+let slot_pen : @m.Pen[Slot] = @m.pen(@m.name("Slot"), c => {
   owner: c.caller("owner", user.name),
   title: c.mutable("title", public_(@m.text(least=1, most=200))),
   note: c.mutable("note", public_(@m.opt(@m.text(least=1, most=200)))),
@@ -87,6 +90,9 @@ let slot : @m.Entity[Slot] = @m.entity(@m.name("Slot"), c => {
 })
 
 ///|
+let slot : @m.Entity[Slot] = slot_pen.entity()
+
+///|
 struct Booking {
   slot : @m.Field[Booking, @m.Id[Slot], @m.Link]
   guest : @m.Field[Booking, @m.Id[User], @m.Stamped]
@@ -94,7 +100,7 @@ struct Booking {
 }
 
 ///|
-let booking : @m.Entity[Booking] = @m.entity(
+let booking_pen : @m.Pen[Booking] = @m.pen(
   @m.name("Booking"),
   c => {
     slot: c.refers("slot_id", slot.name),
@@ -130,16 +136,19 @@ let booking : @m.Entity[Booking] = @m.entity(
 )
 
 ///|
-let no_slot : @m.Refusal = @m.refusal("slot_not_found", status=404)
+let booking : @m.Entity[Booking] = booking_pen.entity()
 
 ///|
-let slot_closed : @m.Refusal = @m.refusal("slot_closed", status=409)
+let no_slot : @m.Refusal = @m.refusal("slot_not_found")
 
 ///|
-let bad_capacity : @m.Refusal = @m.refusal("bad_capacity", status=422)
+let slot_closed : @m.Refusal = @m.refusal("slot_closed")
 
 ///|
-let already_booked : @m.Refusal = @m.refusal("already_booked", status=409)
+let bad_capacity : @m.Refusal = @m.refusal("bad_capacity")
+
+///|
+let already_booked : @m.Refusal = @m.refusal("already_booked")
 
 ///|
 struct Join {
@@ -156,8 +165,7 @@ let join : @m.Interaction[Join, Unit, @m.Anyone] = @m.interaction(
     name: i.arg("name", @m.personal(@m.text(least=1, most=200))),
     users: i.appends(user),
   },
-  decide=(_, args, i) => [i.users.row([user.f.name.to(args[i.name])])],
-  does=(_, _) => [],
+  decide=(_, args, i) => [user_pen.row(i.users, [user.f.name.to(args[i.name])])],
 )
 
 ///|
@@ -186,7 +194,7 @@ let add_slots : @m.Interaction[AddSlots, Unit, User] = @m.interaction(
     let { title, note, capacity, state, .. } = slot.f
     let room = args[i.capacity]
     args[i.titles].map(t => {
-      i.slots.row([
+      slot_pen.row(i.slots, [
         title.to(t.trim().to_owned()),
         note.to(None),
         capacity.to(room),
@@ -194,7 +202,6 @@ let add_slots : @m.Interaction[AddSlots, Unit, User] = @m.interaction(
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -222,18 +229,23 @@ let edit_slot : @m.Interaction[EditSlot, Unit, User] = @m.interaction(
     title: i.arg("title", @m.edit(@m.text(least=1, most=200))),
     note: i.arg("note", @m.edit(@m.opt(@m.text(least=1, most=200)))),
   },
-  does=(i, _) => {
-    [
-      @m.at(slot, e => @m.by_id(e[i.slot], missing=@m.refuse(no_slot)), (s, e) => {
-        @m.always(
-          @m.apply(s.set_if_given(slot.f.title, e[i.title]), more=[
-            s.set_if_given(slot.f.note, e[i.note]),
-          ]),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn edit_slot_rules(
+  i : EditSlot,
+  _ : @m.Me[EditSlot, User],
+) -> Array[@m.Step[EditSlot]] {
+  [
+    @m.at(slot, e => @m.by_id(e[i.slot], missing=@m.refuse(no_slot)), (s, e) => {
+      @m.always(
+        slot_pen.apply(s.set_if_given(slot.f.title, e[i.title]), more=[
+          s.set_if_given(slot.f.note, e[i.note]),
+        ]),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Book {
@@ -246,22 +258,24 @@ let book : @m.Interaction[Book, BookingState, User] = @m.interaction(
   who=me,
   outcome=booking.outcome(b => b.state),
   i => { slot: i.arg_id("slot_id", slot.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(slot, e => @m.by_id(e[i.slot], missing=@m.refuse(no_slot)), (s, _) => {
-        let { taken, capacity, state, .. } = slot.f
-        let booked = (as_ : BookingState) => {
-          @m.born(booking, _ => {
-            [booking.f.slot.from(s.id()), booking.f.state.born(as_)]
-          })
-        }
-        @m.when(s[state].among([Closed]), @m.refuse(slot_closed))
-        .when(s[taken].at_least(s[capacity]), @m.apply(booked(Declined)))
-        .otherwise(@m.apply(booked(Held)))
-      }),
-    ]
-  },
 )
+
+///|
+fn book_rules(i : Book, _ : @m.Me[Book, User]) -> Array[@m.Step[Book]] {
+  [
+    @m.at(slot, e => @m.by_id(e[i.slot], missing=@m.refuse(no_slot)), (s, _) => {
+      let { taken, capacity, state, .. } = slot.f
+      let booked = (as_ : BookingState) => {
+        booking_pen.born(_ => {
+          [booking.f.slot.from(s.id()), booking.f.state.born(as_)]
+        })
+      }
+      @m.when(s[state].among([Closed]), @m.refuse(slot_closed))
+      .when(s[taken].at_least(s[capacity]), slot_pen.apply(booked(Declined)))
+      .otherwise(slot_pen.apply(booked(Held)))
+    }),
+  ]
+}
 
 ///|
 struct CloseSlot {
@@ -274,40 +288,45 @@ let close_slot : @m.Interaction[CloseSlot, Unit, User] = @m.interaction(
   who=me,
   outcome=@m.done(),
   i => { slot: i.arg_id("slot_id", slot.name, @m.mine(is_owner)), },
-  does=(i, _) => {
-    [
-      @m.at(slot, e => @m.by_id(e[i.slot], missing=@m.refuse(no_slot)), (s, _) => {
+)
+
+///|
+fn close_slot_rules(
+  i : CloseSlot,
+  _ : @m.Me[CloseSlot, User],
+) -> Array[@m.Step[CloseSlot]] {
+  [
+    @m.at(slot, e => @m.by_id(e[i.slot], missing=@m.refuse(no_slot)), (s, _) => {
+      @m.always(
+        slot_pen.apply(
+          s.moves(slot.f.state, from=[Open], to=Closed, or_refuse=slot_closed),
+        ),
+      )
+    }),
+    @m.each(
+      booking,
+      within=booking.f.slot,
+      of=e => e[i.slot],
+      where_=(b, _) => b[booking.f.state].among([Held]),
+      door=@m.closed(
+        (s, _) => s[slot.f.state].among([Closed]),
+        or_refuse=slot_closed,
+      ),
+      (b, _) => {
         @m.always(
-          @m.apply(
-            s.moves(slot.f.state, from=[Open], to=Closed, or_refuse=slot_closed),
+          booking_pen.apply(
+            b.moves(
+              booking.f.state,
+              from=[Held],
+              to=Cancelled,
+              or_refuse=slot_closed,
+            ),
           ),
         )
-      }),
-      @m.each(
-        booking,
-        within=booking.f.slot,
-        of=e => e[i.slot],
-        where_=(b, _) => b[booking.f.state].among([Held]),
-        door=@m.closed(
-          (s, _) => s[slot.f.state].among([Closed]),
-          or_refuse=slot_closed,
-        ),
-        (b, _) => {
-          @m.always(
-            @m.apply(
-              b.moves(
-                booking.f.state,
-                from=[Held],
-                to=Cancelled,
-                or_refuse=slot_closed,
-              ),
-            ),
-          )
-        },
-      ),
-    ]
-  },
-)
+      },
+    ),
+  ]
+}
 
 ///|
 fn counts_taken(w : @m.Wiring) -> Unit {
@@ -332,5 +351,10 @@ let bookings : @m.Module = @m.module_(
     book.part(),
     close_slot.part(),
   ],
-  wires=counts_taken,
+  wires=w => {
+    w.when_asked(close_slot, close_slot_rules)
+    w.when_asked(book, book_rules)
+    w.when_asked(edit_slot, edit_slot_rules)
+    counts_taken(w)
+  },
 )

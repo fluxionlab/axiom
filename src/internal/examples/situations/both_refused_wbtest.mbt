@@ -9,11 +9,14 @@ struct Coffer {
 }
 
 ///|
-let coffer : @m.Entity[Coffer] = @m.entity(
+let coffer_pen : @m.Pen[Coffer] = @m.pen(
   @m.name("Coffer"),
   c => { k: c.col("k", @m.int), st: c.state("st", all=all_st, born=[P, H]), },
   keys=c => [@m.key([c.k.col()], or_refuse=no)],
 )
+
+///|
+let coffer : @m.Entity[Coffer] = coffer_pen.entity()
 
 ///|
 struct Closes {
@@ -42,7 +45,7 @@ fn Same_deed::step(
     @m.at(
       coffer,
       (_ : @m.Event[Coffer, Closes]) => {
-        @m.or_born([f.k.matches(@m.lit(9L))], [f.st.born(H)])
+        coffer_pen.or_born([f.k.matches(@m.lit(9L))], [f.st.born(H)])
       },
       (x, _) => then(x),
     )
@@ -50,31 +53,29 @@ fn Same_deed::step(
   match self {
     Moved_on =>
       @m.at(coffer, e => @m.by_id(e[i.coffer]), (x, _) => {
-        @m.always(@m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
+        @m.always(coffer_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
       })
     Made_by_key => made(_ => @m.always(@m.refuse(no)))
     Made_and_moved =>
-      made(x => @m.always(@m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no))))
+      made(x => {
+        @m.always(coffer_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
+      })
   }
 }
 
 ///|
 async test "of several that would do the same and are all refused, the one listed first answers" {
-  let codes = ["one", "two", "three"].map(code => @m.refusal(code, status=409))
+  let codes = ["one", "two", "three"].map(code => @m.refusal(code))
   for deed in ([Moved_on, Made_by_key, Made_and_moved] : Array[Same_deed]) {
     for order in [[0, 1], [1, 0], [2, 0, 1]] {
-      let closes = @m.interaction(
-        "Closes",
-        who=@m.system,
-        outcome=@m.done(),
-        i => {
-          (
-            { coffer: i.arg_id("coffer_id", coffer.name, @m.anyones()), } :
-            Closes)
-        },
-        does=(i, _) => order.map(nth => deed.step(codes[nth], i)),
-      )
-      let m = @m.module_("coffers", [coffer.part(), closes.part()])
+      let closes = @m.interaction("Closes", who=@m.system, outcome=@m.done(), i => {
+        ({ coffer: i.arg_id("coffer_id", coffer.name, @m.anyones()), } : Closes)
+      })
+      let m = @m.module_("coffers", [coffer.part(), closes.part()], wires=w => {
+        w.when_asked(closes, (i, _) => {
+          order.map(nth => deed.step(codes[nth], i))
+        })
+      })
       for both_ways in [true, false] {
         on_both(
           "\{order.map(nth => "\{nth}").join(" ")}, both ways \{both_ways}",

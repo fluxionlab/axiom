@@ -10,7 +10,7 @@ struct Hall {
 }
 
 ///|
-let hall : @m.Entity[Hall] = @m.entity(
+let hall_pen : @m.Pen[Hall] = @m.pen(
   @m.name("Hall"),
   c => {
     no: c.col("no", @m.int),
@@ -20,6 +20,9 @@ let hall : @m.Entity[Hall] = @m.entity(
 )
 
 ///|
+let hall : @m.Entity[Hall] = hall_pen.entity()
+
+///|
 struct Song {
   hall : @m.Field[Song, @m.Id[Hall], @m.Link]
   night : @m.Field[Song, Int64, @m.Mutable]
@@ -27,11 +30,14 @@ struct Song {
 }
 
 ///|
-let song : @m.Entity[Song] = @m.entity(@m.name("Song"), c => {
+let song_pen : @m.Pen[Song] = @m.pen(@m.name("Song"), c => {
   hall: c.refers("hall_id", hall.name, on_remove=RemoveToo),
   night: c.mutable("night", @m.int),
   length: c.col("length", @m.int),
 })
+
+///|
+let song : @m.Entity[Song] = song_pen.entity()
 
 ///|
 struct Night {
@@ -61,13 +67,16 @@ struct Notice {
 }
 
 ///|
-let notice : @m.Entity[Notice] = @m.entity(@m.name("Notice"), c => {
+let notice_pen : @m.Pen[Notice] = @m.pen(@m.name("Notice"), c => {
   hall: c.refers("hall_id", hall.name, on_remove=RemoveToo),
   night: c.col("night", @m.int),
 })
 
 ///|
-let over : @m.Refusal = @m.refusal("over", status=409)
+let notice : @m.Entity[Notice] = notice_pen.entity()
+
+///|
+let over : @m.Refusal = @m.refusal("over")
 
 ///|
 struct Stages {
@@ -82,34 +91,27 @@ fn[V] song_of(
   night : @m.Expr[Hall, V, Int64],
   length : Int64,
 ) -> @m.Then[Hall, V] {
-  does_(
-    @m.born(song, _ => {
-      [
-        song.f.hall.from(x),
-        song.f.night.from(night),
-        song.f.length.from(@m.lit(length)),
-      ]
-    }),
-  )
+  song_pen.births(_ => {
+    [
+      song.f.hall.from(x),
+      song.f.night.from(night),
+      song.f.length.from(@m.lit(length)),
+    ]
+  })
 }
 
 ///|
 /// That a night has been seen.
 fn[V] noticed(x : @m.Host[Night, V]) -> @m.Then[Night, V] {
-  does_(
-    @m.born(notice, _ => {
-      [
-        notice.f.hall.from(x[night.f.hall]),
-        notice.f.night.from(x[night.f.night]),
-      ]
-    }),
-  )
+  notice_pen.births(_ => {
+    [notice.f.hall.from(x[night.f.hall]), notice.f.night.from(x[night.f.night])]
+  })
 }
 
 ///|
-let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
+let staged : Array[Ruled[Stages]] = {
   let one = (name, does : (Stages) -> Array[@m.Step[Stages]]) => {
-    @m.interaction(
+    let asked : @m.Interaction[Stages, Unit, @m.System] = @m.interaction(
       name,
       who=@m.system,
       outcome=@m.done(),
@@ -118,12 +120,12 @@ let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
         no: i.arg("no", @m.int),
         night: i.arg("night", @m.int),
       },
-      does=(i, _) => does(i),
     )
+    Ruled::{ asked, does, }
   }
-  let plays = (i : Stages, length) => {
+  let plays = (i : Stages, length, place : Int32?) => {
     @m.at(hall, e => @m.by_id(e[i.hall]), (x, e) => {
-      @m.always(song_of(x.id(), e[i.night], length))
+      at_place(song_pen, place, @m.always(song_of(x.id(), e[i.night], length)))
     })
   }
   let sees = (i : Stages) => {
@@ -137,7 +139,7 @@ let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
     )
   }
   // All of the night are taken away, or are of another one from then on.
-  let clears = (i : Stages, away : Bool) => {
+  let clears = (i : Stages, away : Bool, place : Int32?) => {
     @m.each(
       song,
       within=song.f.hall,
@@ -145,48 +147,58 @@ let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
       missing=taken,
       where_=(a, e) => a[song.f.night].equals(e[i.night]),
       (x, e) => {
-        @m.always(
-          does_(
-            if away {
-              x.remove()
-            } else {
-              x.set(song.f.night, e[i.night] + @m.lit(10L))
-            },
+        at_place(
+          song_pen,
+          place,
+          @m.always(
+            song_pen.apply(
+              if away {
+                x.remove()
+              } else {
+                x.set(song.f.night, e[i.night] + @m.lit(10L))
+              },
+            ),
           ),
         )
       },
     )
   }
   // The hall of this number, or a new one, and a song in it.
-  let finds = (i : Stages, length) => {
+  let finds = (i : Stages, length, place : Int32?) => {
     @m.at(
       hall,
-      e => @m.or_born([hall.f.no.matches(e[i.no])], [hall.f.phase.born(In)]),
-      (x, e) => @m.always(song_of(x.id(), e[i.night], length)),
+      e => {
+        hall_pen.or_born([hall.f.no.matches(e[i.no])], [hall.f.phase.born(In)])
+      },
+      (x, e) => {
+        at_place(
+          hall_pen,
+          place,
+          @m.always(song_of(x.id(), e[i.night], length)),
+        )
+      },
     )
   }
   // A song, only where the night has none.
-  let fills = (i : Stages) => {
+  let fills = (i : Stages, place : Int32?) => {
     @m.at(
       night,
       e => {
         @m.by_key(
           [night.f.hall.matches(e[i.hall]), night.f.night.matches(e[i.night])],
-          missing=does_(
-            @m.born(song, _ => {
-              [
-                song.f.hall.from(e[i.hall]),
-                song.f.night.from(e[i.night]),
-                song.f.length.from(@m.lit(4L)),
-              ]
-            }),
-          ),
+          missing=song_pen.births(_ => {
+            [
+              song.f.hall.from(e[i.hall]),
+              song.f.night.from(e[i.night]),
+              song.f.length.from(@m.lit(4L)),
+            ]
+          }),
         )
       },
-      (_, _) => @m.always(@m.skip()),
+      (_, _) => at_place(song_pen, place, @m.always(@m.skip())),
     )
   }
-  let that_night = (i : Stages) => {
+  let that_night = (i : Stages, place : Int32?) => {
     @m.at(
       night,
       e => {
@@ -195,39 +207,33 @@ let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
           missing=@m.skip(),
         )
       },
-      (x, _) => @m.always(noticed(x)),
+      (x, _) => at_place(song_pen, place, @m.always(noticed(x))),
     )
   }
   [
-    one("Plays", i => [plays(i, 3L)]),
+    one("Plays", i => [plays(i, 3L, None)]),
     one("SeesAll", i => [sees(i)]),
-    one("Clears", i => [clears(i, true)]),
+    one("Clears", i => [clears(i, true, None)]),
     // First all of the night are taken away, and then one is put there.
-    one("Replaces", i => {
-      [
-        clears(i, true).in_turn(place=0, by=(_ : @m.Event[Song, Stages]) => []),
-        plays(i, 7L).in_turn(place=1, by=(_ : @m.Event[Hall, Stages]) => []),
-      ]
+    one("Replaces", i => [clears(i, true, Some(0)), plays(i, 7L, Some(1))]),
+    // The first one makes the hall, and the second finds it there.
+    one("BothFind", i => [finds(i, 1L, Some(0)), finds(i, 2L, Some(1))]),
+    // Whoever looks before the other plays finds nothing of it, and after it does.
+    ..[("SeesAndPlays", 0), ("PlaysAndSees", 2)].map(w => {
+      one(w.0, i => [plays(i, 3L, Some(1)), that_night(i, Some(w.1))])
     }),
-    // Neither says which of them makes the hall.
-    one("BothFind", i => [finds(i, 1L), finds(i, 2L)]),
-    // Both begin with what is there: one that only looks finds nothing of the other.
-    one("PlaysAndSees", i => [plays(i, 3L), that_night(i)]),
+    // Nobody says which of them is first, and none asks for what the other does.
+    one("BothPlay", i => [plays(i, 3L, None), plays(i, 4L, None)]),
     // Both make sure of the night by the same song: whoever is second finds it there.
-    one("BothFill", i => [fills(i), fills(i)]),
+    one("BothFill", i => [fills(i, Some(0)), fills(i, Some(1))]),
     // By the turn of the second there is no such night any more.
     ..[("Refills", true), ("PutsOff", false)].map(w => {
-      one(w.0, i => {
-        [
-          clears(i, w.1).in_turn(place=0, by=(_ : @m.Event[Song, Stages]) => []),
-          fills(i).in_turn(place=1, by=(_ : @m.Event[Night, Stages]) => []),
-        ]
-      })
+      one(w.0, i => [clears(i, w.1, Some(0)), fills(i, Some(1))])
     }),
     one("Shuts", i => {
       [
         @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
-          @m.always(does_(x.moves(hall.f.phase, from=[In], to=Out)))
+          @m.always(hall_pen.apply(x.moves(hall.f.phase, from=[In], to=Out)))
         }),
       ]
     }),
@@ -254,7 +260,7 @@ let hands : @m.Interaction[Hands, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.songs.row([
+      song_pen.row(i.songs, [
         song.f.hall.to(args[i.hall]),
         song.f.night.to(args[i.night]),
         song.f.length.to(6L),
@@ -266,6 +272,9 @@ let hands : @m.Interaction[Hands, Unit, @m.System] = @m.interaction(
 ///|
 /// `late`: once it is shut there is one more song. `only`: of what is staged there is nothing else.
 fn halls(late : Bool, only? : Array[String]) -> @m.Module {
+  let staged = staged.filter(i => {
+    only is None || only.unwrap().contains(i.asked.name)
+  })
   @m.module_(
     "halls",
     [
@@ -274,11 +283,10 @@ fn halls(late : Bool, only? : Array[String]) -> @m.Module {
       night.part(),
       notice.part(),
       hands.part(),
-      ..staged
-      .filter(i => only is None || only.unwrap().contains(i.name))
-      .map(i => i.part()),
+      ..staged.map(i => i.asked.part()),
     ],
     wires=w => {
+      staged.each(i => i.wired(w))
       w.compute(
         night.f.length,
         @m.sum(
@@ -398,7 +406,7 @@ async fn on_record(t : @trial.Trial) -> Map[String, Array[String]] {
   let out : Map[String, Array[String]] = Map([])
   for
     row in t.under().env.driver.query(
-      "SELECT \"event\", \"column\", \"what\", \"by\" FROM \"_Change_\" WHERE \"entity\" = 'Night' ORDER BY 1, 2, 3",
+      "SELECT \"event\", \"column\", \"what\", \"by\" FROM \"_Change_\" WHERE \"entity\" = 'Night' ORDER BY 1, 2, 3, 4",
       [],
     ) {
     guard row.get_at(0) is Some(Text(event)) &&
@@ -455,16 +463,20 @@ async test "whoever has a hand in it is on record, and whoever comes too late is
     comes("BothFind", [1L], 2L, "done", "1: 1 5, 2: 2 3 | ", [
       "born [[\"BothFind#1\",0],[\"BothFind#2\",0]]",
     ])
-    comes("PlaysAndSees", [2L], 1L, "done", "1: 1 3, 2: 1 5 | ", [
-      "born [[\"PlaysAndSees#1\",0]]",
+    comes("BothPlay", [1L], 2L, "done", "1: 1 5, 2: 2 7 | ", [
+      "born [[\"BothPlay#1\",0],[\"BothPlay#2\",0]]",
+    ])
+    comes("SeesAndPlays", [2L], 1L, "done", "1: 1 3, 2: 1 5 | ", [
+      "born [[\"SeesAndPlays#1\",0]]",
+    ])
+    comes("PlaysAndSees", [2L], 1L, "done", "1: 1 3, 2: 1 5, 101: 1 1 | 1", [
+      "born [[\"PlaysAndSees#1\",0]]", "born [[\"halls: Notice born#1\",0]]",
     ])
     comes("Refills", [1L, 2L], 1L, "done", "1: 1 4, 2: 1 5 | ", [
       "length changed [[\"Refills#1\",0],[\"Refills#2\",0]]",
     ])
     comes("BothFill", [1L], 1L, "done", "1: 1 5 | ", [])
-    comes("BothFill", [], 1L, "done", "1: 1 4 | ", [
-      "born [[\"BothFill#1\",0],[\"BothFill#2\",0]]",
-    ])
+    comes("BothFill", [], 1L, "done", "1: 1 4 | ", ["born [[\"BothFill#1\",0]]"])
     comes("PutsOff", [1L], 1L, "done", "1: 1 4, 11: 1 5 | ", [
       "born [[\"PutsOff#1\",0]]", "length changed [[\"PutsOff#1\",0],[\"PutsOff#2\",0]]",
     ])

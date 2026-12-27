@@ -20,7 +20,7 @@ let left_out : Rule = {
           let is_said_by_him = match column.how {
             Fixed | Link | Mutable | State(_) => !numbered.contains(column.name)
             // The framework writes these, or it is said with the column what it begins with.
-            Kept(_) | Caller(_) | Derived | Sequence | Tail(_, _) => false
+            Kept(_) | Caller(_) | Derived | Sequence => false
           }
           if is_said_by_him && !cells.iter().any(x => x.column == column.name) {
             let empty = if column.ty.nullable() {

@@ -15,11 +15,9 @@ struct Lane {
 }
 
 ///|
-fn lane(name : String) -> @m.Entity[Lane] {
-  let taken = (what : String) => {
-    @m.refusal("\{name.to_lower()}_\{what}_taken", status=409)
-  }
-  @m.entity(
+fn lane(name : String) -> @m.Pen[Lane] {
+  let taken = (what : String) => @m.refusal("\{name.to_lower()}_\{what}_taken")
+  @m.pen(
     @m.name(name),
     c => {
       a: c.col("a", @m.opt(@m.int)),
@@ -40,11 +38,11 @@ fn lane(name : String) -> @m.Entity[Lane] {
       [
         @m.check(
           x => x[l.size].less(@m.lit(100L)),
-          or_refuse=@m.refusal("\{name.to_lower()}_too_wide", status=422),
+          or_refuse=@m.refusal("\{name.to_lower()}_too_wide"),
         ),
         @m.check(
           x => x[l.size].at_least(@m.lit(1L)),
-          or_refuse=@m.refusal("\{name.to_lower()}_too_narrow", status=422),
+          or_refuse=@m.refusal("\{name.to_lower()}_too_narrow"),
         ),
       ]
     },
@@ -64,10 +62,16 @@ fn lane(name : String) -> @m.Entity[Lane] {
 
 ///|
 /// The one that is declared first has the later name.
-let upper : @m.Entity[Lane] = lane("Upper")
+let upper_pen : @m.Pen[Lane] = lane("Upper")
 
 ///|
-let lower : @m.Entity[Lane] = lane("Lower")
+let upper : @m.Entity[Lane] = upper_pen.entity()
+
+///|
+let lower_pen : @m.Pen[Lane] = lane("Lower")
+
+///|
+let lower : @m.Entity[Lane] = lower_pen.entity()
 
 ///|
 struct Stretch {
@@ -110,12 +114,12 @@ let take_lanes : @m.Interaction[TakeLanes, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     args[i.all].map(s => {
-      let (rows, f) = if s[stretch.f.upper] {
-        (i.upper, upper.f)
+      let (pen, rows, f) = if s[stretch.f.upper] {
+        (upper_pen, i.upper, upper.f)
       } else {
-        (i.lower, lower.f)
+        (lower_pen, i.lower, lower.f)
       }
-      rows.row([
+      pen.row(rows, [
         f.a.to(s[stretch.f.a]),
         f.b.to(s[stretch.f.b]),
         f.tag.to(s[stretch.f.tag]),
@@ -126,7 +130,6 @@ let take_lanes : @m.Interaction[TakeLanes, Unit, @m.System] = @m.interaction(
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|

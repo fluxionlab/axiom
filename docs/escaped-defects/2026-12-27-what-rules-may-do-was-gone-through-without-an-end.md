@@ -7,7 +7,7 @@ mechanism: plan-inference
 module: engine
 lanes: wbtest, pg
 status: closed
-fix-commit: e2a6b23b26be512cdd70802b5fca602513232ba9
+fix-commit: 50470c3fe29a971e007d690be6527db77de8be64
 ```
 
 - 现象：两条没写先后的规则，都按同一个键取一行、没有就生一行，取到以后把它的键改掉，再生一行，新行的键取自会改的列。派发停在动手之前：一圈一圈地推算，每一圈里新生的行翻一倍，占着锁不放，要到推算出十万行或推算满一千圈才中止。本来应当立刻答「要写明次序」。写明了次序的也会翻倍：二十条依次这样做，一圈就要推算 2 的 20 次方行。

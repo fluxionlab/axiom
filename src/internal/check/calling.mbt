@@ -403,43 +403,6 @@ let calling : Array[Rule] = [
       }
     }),
   },
-  // ---- reasons
-  {
-    id: "C37.empty_reason.never_stops",
-    code: "C37",
-    run: accounts((k, _) => {
-      if k.never_stops is Some(why) && @text.is_blank(why) {
-        ["never_stops gives an empty reason: say why"]
-      } else {
-        []
-      }
-    }),
-  },
-  {
-    id: "C37.empty_reason.even_if_not_live",
-    code: "C37",
-    run: waivers((_, v) => {
-      if @text.is_blank(v.why) {
-        ["even_if_not_live gives an empty reason: say why"]
-      } else {
-        []
-      }
-    }),
-  },
-  {
-    id: "C37.empty_reason.not_personal_claim",
-    code: "C37",
-    run: claims(ty => {
-      if ty
-        .reasons()
-        .iter()
-        .any(r => r.0 == "not_personal" && @text.is_blank(r.1)) {
-        Some("not_personal gives an empty reason: say why")
-      } else {
-        None
-      }
-    }),
-  },
 ]
 
 ///|

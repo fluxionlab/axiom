@@ -12,47 +12,44 @@ pub fn judged(@plan.Program) -> Judged
 // Errors
 
 // Types and methods
+pub struct Idle {
+  rule : String
+  pen : String
+  rows : Bool
+  no_say : Bool
+}
+
 pub struct Judged {
   asked : Array[Meeting]
   ties : Array[Meeting]
   round : Array[(String, Array[String])]
   too_many : Array[String]
+  idle : Array[Idle]
   table : @order.Table
 }
 
 pub(all) struct Meeting {
-  mut roots : Array[String]
+  roots : Array[String]
   a : String
   b : String
-  at : Array[String]
-  when_ : Array[String]
+  at : Array[@plan.Kind]
+  whose : Array[Array[String]]
+  idle : Array[String]
   why : Why
 }
+pub fn Meeting::is_against(Self) -> Bool
 pub fn Meeting::is_only_listed(Self) -> Bool
 pub fn Meeting::text(Self) -> String
 pub fn Meeting::two(Self) -> (String, String)
 pub fn Meeting::who(Self) -> String
 
-pub struct Rules {
-  // private fields
-}
-pub fn Rules::alone(Self, Int32, all? : Bool) -> Array[Meeting]
-pub fn Rules::layers(Self) -> Array[Array[Int32]]
-pub fn Rules::looked(Self) -> Int64
-pub fn Rules::name(Self, Int32) -> String
-pub fn Rules::of(@plan.Program, most? : Int32) -> Array[Self]
-pub fn Rules::pair(Self, Int32, Int32, all? : Bool) -> Meeting?
-pub fn Rules::root(Self) -> String
-
 pub(all) enum Why {
   Meet
   Handed
   Rows
-  Birth(String)
   Tie
   Level(@order.Level)
-  TooMany
-  Strange(String)
+  Against(@order.Against)
 }
 
 // Type aliases

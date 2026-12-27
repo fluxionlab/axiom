@@ -41,7 +41,7 @@ pub struct Slip {
 let slip_name : @m.Name[Slip] = @m.name("Slip")
 
 ///|
-let slip : @m.Entity[Slip] = @m.entity(slip_name, c => {
+let slip_pen : @m.Pen[Slip] = @m.pen(slip_name, c => {
   let of = c.refers("of", user.name)
   {
     a: c.mutable("a", @m.int),
@@ -61,6 +61,9 @@ let slip : @m.Entity[Slip] = @m.entity(slip_name, c => {
     up: c.refers_opt("up", slip_name),
   }
 })
+
+///|
+let slip : @m.Entity[Slip] = slip_pen.entity()
 
 ///|
 /// What an expression of each type may be made of, besides what every one may.

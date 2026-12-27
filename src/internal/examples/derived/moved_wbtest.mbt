@@ -15,7 +15,7 @@ struct Dock {
 let dock_name : @m.Name[Dock] = @m.name("Dock")
 
 ///|
-let dock : @m.Entity[Dock] = @m.entity(dock_name, c => {
+let dock_pen : @m.Pen[Dock] = @m.pen(dock_name, c => {
   let keeper = c.refers("keeper_id", person.name)
   {
     level: c.mutable("level", @m.int),
@@ -28,6 +28,9 @@ let dock : @m.Entity[Dock] = @m.entity(dock_name, c => {
     depth: c.derived("depth", @m.int),
   }
 })
+
+///|
+let dock : @m.Entity[Dock] = dock_pen.entity()
 
 ///|
 struct Boat {
@@ -44,12 +47,12 @@ struct Boat {
 }
 
 ///|
-let too_deep : @m.Refusal = @m.refusal("too_deep", status=409)
+let too_deep : @m.Refusal = @m.refusal("too_deep")
 
 ///|
 /// `bound`: it never goes deeper than the water is where it lies.
-fn boat_of(bound : Bool) -> @m.Entity[Boat] {
-  @m.entity(
+fn boat_of(bound : Bool) -> @m.Pen[Boat] {
+  @m.pen(
     @m.name("Boat"),
     c => {
       now: c.mutable("now_id", @m.points_to(dock.name, why="it sails")),
@@ -88,7 +91,7 @@ struct Moors {
 /// goes by the dock.
 priv struct Harbour {
   boat : @m.Entity[Boat]
-  all : Array[@m.Interaction[Moors, Unit, @m.System]]
+  all : Array[Ruled[Moors]]
   levels : @m.Query[Depths]
   module_ : @m.Module
 }
@@ -102,10 +105,11 @@ struct Depths {
 
 ///|
 fn Harbour::new(bound : Bool) -> Harbour {
-  let boat = boat_of(bound)
+  let boat_pen = boat_of(bound)
+  let boat = boat_pen.entity()
   let f = boat.f
   let on_a_boat = (name : String, does : (Moors) -> Array[@m.Step[Moors]]) => {
-    @m.interaction(
+    let asked : @m.Interaction[Moors, Unit, @m.System] = @m.interaction(
       name,
       who=@m.system,
       outcome=@m.done(),
@@ -118,38 +122,46 @@ fn Harbour::new(bound : Bool) -> Harbour {
         ),
         n: i.arg("n", @m.int),
       },
-      does=(i, _) => does(i),
     )
+    Ruled::{ asked, does, }
   }
   let the_boat = (
     i : Moors,
+    place : Int32?,
     does : (@m.Host[Boat, Moors], @m.Event[Boat, Moors]) -> Array[
       @m.Effect[Boat, Moors],
     ],
   ) => {
     @m.at(boat, e => @m.by_id(e[i.boat]), (x, e) => {
       let all = does(x, e)
-      @m.always(@m.apply(all[0], more=all[1:].to_owned()))
+      at_place(
+        boat_pen,
+        place,
+        @m.always(boat_pen.apply(all[0], more=all[1:].to_owned())),
+      )
     })
   }
   let the_dock = (
     i : Moors,
+    place : Int32?,
     does : (@m.Host[Dock, Moors], @m.Event[Dock, Moors]) -> @m.Effect[
       Dock,
       Moors,
     ],
   ) => {
-    @m.at(dock, e => @m.by_id(e[i.dock]), (x, e) => @m.always(does_(does(x, e))))
+    @m.at(dock, e => @m.by_id(e[i.dock]), (x, e) => {
+      at_place(boat_pen, place, @m.always(dock_pen.apply(does(x, e))))
+    })
   }
   let there = (i : Moors, x : @m.Host[Boat, Moors], e : @m.Event[Boat, Moors]) => {
     x.set(f.now, e[i.dock].pointer())
   }
   let all = [
-    on_a_boat("Sails", i => [the_boat(i, (x, e) => [there(i, x, e)])]),
+    on_a_boat("Sails", i => [the_boat(i, None, (x, e) => [there(i, x, e)])]),
     // It keeps in mind where it was.
     on_a_boat("SailsOn", i => {
       [
-        the_boat(i, (x, e) => {
+        the_boat(i, None, (x, e) => {
           [there(i, x, e), x.set(f.before, @m.some(x[f.now]))]
         }),
       ]
@@ -157,35 +169,39 @@ fn Harbour::new(bound : Bool) -> Harbour {
     // In the layer after it sees how deep it is there.
     on_a_boat("SailsAndLooks", i => {
       [
-        the_boat(i, (x, e) => {
+        the_boat(i, None, (x, e) => {
           [there(i, x, e), x.moves(f.phase, from=[In], to=Out, or_refuse=taken)]
         }),
       ]
     }),
-    on_a_boat("Looks", i => [the_boat(i, (x, _) => [x.set(f.seen, x[f.level])])]),
-    // The one moves it and the other looks, and nothing says which of them is first.
-    on_a_boat("SailsWhileItLooks", i => {
-      [
-        the_boat(i, (x, e) => [there(i, x, e)]),
-        the_boat(i, (x, _) => [x.set(f.seen, x[f.level])]),
-      ]
+    on_a_boat("Looks", i => {
+      [the_boat(i, None, (x, _) => [x.set(f.seen, x[f.level])])]
     }),
-    on_a_boat("LooksWhileItSails", i => {
-      [
-        the_boat(i, (x, _) => [x.set(f.seen, x[f.level])]),
-        the_boat(i, (x, e) => [there(i, x, e)]),
-      ]
+    // The one moves it and the other looks: whichever is said to be first is, wherever it is written.
+    ..[("LooksOnceItHasSailed", 0, 1), ("LooksBeforeItSails", 1, 0)].map(w => {
+      on_a_boat(w.0, i => {
+        [
+          the_boat(i, Some(w.1), (x, e) => [there(i, x, e)]),
+          the_boat(i, Some(w.2), (x, _) => [x.set(f.seen, x[f.level])]),
+        ]
+      })
     }),
     // So with what it is about where it lies.
-    on_a_boat("LooksWhileItFalls", i => {
-      [
-        the_boat(i, (x, _) => [x.set(f.seen, x[f.level])]),
-        the_dock(i, (x, e) => x.set(dock.f.level, e[i.n])),
-      ]
+    ..[("LooksOnceItHasFallen", 1), ("LooksBeforeItFalls", -1)].map(w => {
+      on_a_boat(w.0, i => {
+        [
+          the_boat(i, Some(w.1), (x, _) => [x.set(f.seen, x[f.level])]),
+          the_dock(i, Some(0), (x, e) => x.set(dock.f.level, e[i.n])),
+        ]
+      })
     }),
-    on_a_boat("Loads", i => [the_boat(i, (x, e) => [x.set(f.depth, e[i.n])])]),
-    on_a_boat("Falls", i => [the_dock(i, (x, e) => x.set(dock.f.level, e[i.n]))]),
-    on_a_boat("IsTakenDown", i => [the_dock(i, (x, _) => x.remove())]),
+    on_a_boat("Loads", i => {
+      [the_boat(i, None, (x, e) => [x.set(f.depth, e[i.n])])]
+    }),
+    on_a_boat("Falls", i => {
+      [the_dock(i, None, (x, e) => x.set(dock.f.level, e[i.n]))]
+    }),
+    on_a_boat("IsTakenDown", i => [the_dock(i, None, (x, _) => x.remove())]),
   ]
   let levels : @m.Query[Depths] = @m.query(
     "Levels",
@@ -210,12 +226,14 @@ fn Harbour::new(bound : Bool) -> Harbour {
       boat.part(),
       goes_home.part(),
       levels.part(),
-      ..all.map(i => i.part()),
+      ..all.map(i => i.asked.part()),
     ],
     wires=w => {
+      w.when_asked(goes_home, goes_home_rules)
+      all.each(i => i.wired(w))
       w.on(f.phase.enters(Out), [
         @m.at(boat, _ => @m.own_row(), (x, _) => {
-          @m.always(does_(x.set(f.seen, x[f.level])))
+          @m.always(boat_pen.apply(x.set(f.seen, x[f.level])))
         }),
       ])
       let by = if bound { f.now.pointed() } else { f.before.maybe_pointed() }
@@ -243,18 +261,23 @@ let goes_home : @m.Interaction[GoesHome, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { person: i.arg_id("person_id", person.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(person, e => @m.by_id(e[i.person]), (x, _) => {
-        @m.always(
-          does_(
-            x.moves(person.f.presence, from=[Here], to=Left, or_refuse=taken),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn goes_home_rules(
+  i : GoesHome,
+  _ : @m.Me[GoesHome, @m.System],
+) -> Array[@m.Step[GoesHome]] {
+  [
+    @m.at(person, e => @m.by_id(e[i.person]), (x, _) => {
+      @m.always(
+        person_pen.apply(
+          x.moves(person.f.presence, from=[Here], to=Left, or_refuse=taken),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 /// Two docks and a boat that lies at the first one.
@@ -299,7 +322,7 @@ async fn Shore::does(
   dock : @m.Id[Dock],
   n : Int64,
 ) -> String {
-  let what = self.its.all.iter().find_first(i => i.name == name).unwrap()
+  let what = self.its.all.iter().find_first(i => i.asked.name == name).unwrap().asked
   end_of(() => {
     ignore(
       self.t
@@ -419,17 +442,19 @@ async test "a row that is pointed at is not removed, and of whoever is erased no
 }
 
 ///|
-async test "whoever looks while it is moved sees what there was before, whichever stands first" {
+async test "whoever looks before it is moved sees what there was, and whoever looks after it what there is" {
   let its = Harbour::new(true)
   on_each("derived_harbour_order", [its.module_], async fn(t) {
-    for name in ["SailsWhileItLooks", "LooksWhileItSails"] {
+    for one in [("LooksBeforeItSails", 5), ("LooksOnceItHasSailed", 9)] {
       let s = its.shore(t)
-      assert_eq(s.does(name, s.other, 0L), "done")
-      assert_eq(s.rows(), "5 deep 0/0, 9 deep 1/3, at the other, seen 5")
+      assert_eq(s.does(one.0, s.other, 0L), "done")
+      assert_eq(s.rows(), "5 deep 0/0, 9 deep 1/3, at the other, seen \{one.1}")
     }
-    let s = its.shore(t)
-    assert_eq(s.does("LooksWhileItFalls", s.one, 4L), "done")
-    assert_eq(s.rows(), "4 deep 1/3, 9 deep 0/0, at the one, seen 5")
+    for one in [("LooksBeforeItFalls", 5), ("LooksOnceItHasFallen", 4)] {
+      let s = its.shore(t)
+      assert_eq(s.does(one.0, s.one, 4L), "done")
+      assert_eq(s.rows(), "4 deep 1/3, 9 deep 0/0, at the one, seen \{one.1}")
+    }
   })
 }
 

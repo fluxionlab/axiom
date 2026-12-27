@@ -49,7 +49,7 @@ fn St::of(text : String) -> St {
 }
 
 ///|
-let no : @m.Refusal = @m.refusal("NOT_FROM_THERE", status=409)
+let no : @m.Refusal = @m.refusal("NOT_FROM_THERE")
 
 ///|
 /// `run` on a new database of each kind, and what has to come of it.
@@ -460,15 +460,15 @@ async fn came(
 }
 
 ///|
-/// Where it stands among the others that the same cause sets off, or nothing about it.
-fn[H, V] at_place(
-  step : @m.Step[V],
+/// Where it stands among the others that meet in a row of this pen, whichever row it is about, or nothing about it.
+fn[E, H, V] in_its_turn(
+  pen : @m.Pen[E],
   place : Int32?,
-  _ : @m.Entity[H],
-) -> @m.Step[V] {
+  cases : @m.Cases[H, V],
+) -> @m.Cases[H, V] {
   match place {
-    Some(place) => step.in_turn(place~, by=(_ : @m.Event[H, V]) => [])
-    None => step
+    Some(place) => pen.in_turn(place~, cases)
+    None => cases
   }
 }
 

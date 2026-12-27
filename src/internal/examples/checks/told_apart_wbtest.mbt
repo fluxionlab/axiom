@@ -28,7 +28,7 @@ fn sheets(
   },
   code~ : String = "there_already",
 ) -> Array[@m.Module] {
-  let sheet : @m.Entity[Sheet] = @m.entity(
+  let sheet_pen : @m.Pen[Sheet] = @m.pen(
     @m.name("Sheet"),
     c => {
       let a = c.col("a", @m.int)
@@ -40,15 +40,16 @@ fn sheets(
         no: c.sequence("no", within=within(a.col(), b.col())),
       }
     },
-    keys=s => [@m.key(key_of(s), or_refuse=@m.refusal(code, status=409))],
+    keys=s => [@m.key(key_of(s), or_refuse=@m.refusal(code))],
   )
+  let sheet : @m.Entity[Sheet] = sheet_pen.entity()
   [@m.module_("sheets", [sheet.part()])]
 }
 
 ///|
 fn print_of(modules : Array[@m.Module]) -> String {
   let cap = @kernel.Cap::mint()
-  @check.program(modules.map(m => m.plan(cap))).fingerprint
+  @check.program(@m.plans_of_modules(modules, cap)).fingerprint
 }
 
 ///|
@@ -68,18 +69,19 @@ fn has_been(
 ///|
 /// A rule that sets this number, for the bulbs that have that one.
 fn sets_to(n : Int64, has~ : Int64 = 0, deep~ : Int32 = 0) -> Array[@m.Module] {
-  bulbs([
+  [
+    ..bulbs([]),
     turned(i => {
       [
         @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
           @m.when(
             has_been(b, has, deep),
-            @m.apply(b.set(bulb.f.times, @m.lit(n))),
+            bulb_pen.apply(b.set(bulb.f.times, @m.lit(n))),
           ).otherwise(@m.skip(why="it has another"))
         }),
       ]
     }),
-  ])
+  ]
 }
 
 ///|

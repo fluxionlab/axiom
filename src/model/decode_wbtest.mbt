@@ -29,15 +29,14 @@ let move_ : Interaction[Move, Unit, Anyone] = interaction(
     name: i.arg("name", edit(opt(text(least=1, most=9)))),
     lines: i.arg("lines", list(move_line.ty)),
   },
-  does=(_, _) => [],
 )
 
 ///|
 fn decoded(text : String) -> Result[@plan.Cells, BadInput?] raise {
   let json = @text.parse_json(text)
   let cells = move_.decode(json) catch {
-    Refused::Refused(code~, status~, about~) => {
-      assert_eq((code, status), ("bad_value", 422))
+    Refused::Refused(code~, about~) => {
+      assert_eq(code, "bad_value")
       return Err(about)
     }
   }

@@ -97,7 +97,7 @@ async fn Work::row_of(
     // Whoever gives one would take it for written.
     if !seeded &&
       (
-        column.how is (Caller(_) | Derived | Sequence | Tail(_, _)) ||
+        column.how is (Caller(_) | Derived | Sequence) ||
         sequences.iter().any(s => s.0 == name)
       ) {
       raise @run.Stop::Broken(
@@ -114,7 +114,7 @@ async fn Work::row_of(
       continue
     }
     if seeded &&
-      !(column.how is (Derived | Tail(_, _))) &&
+      !(column.how is Derived) &&
       given.get(column.name) is Some(value) {
       cells[column.name] = value
       continue
@@ -145,8 +145,6 @@ async fn Work::row_of(
           Some(value) => value
           None => continue
         }
-      // After all others.
-      Tail(_, _) => continue
     }
     if value is Null && !column.ty.nullable() {
       raise @run.Stop::Broken("\{at(column)} is empty")
@@ -164,7 +162,6 @@ async fn Work::row_of(
     }
     cells[column] = Int(self.number(key, column, of))
   }
-  tails(entity, cells)
   cells
 }
 
@@ -175,23 +172,6 @@ fn Work::of_none(self : Work, entity : String, column : String) -> @plan.Value? 
     Some({ formula: Count | Sum(_), .. }) => Some(Int(0L))
     Some({ formula: Latest(..) | Earliest(..), .. }) => Some(Null)
     _ => None
-  }
-}
-
-///|
-/// The columns that are the end of another one.
-fn tails(entity : @plan.EntityPlan, cells : @plan.Cells) -> Unit {
-  for column in entity.columns {
-    if column.how is Tail(of, n) && cells.get(of) is Some(value) {
-      cells[column.name] = match value {
-        Text(text) => {
-          let chars = text.iter().to_array()
-          let from = if chars.length() > n { chars.length() - n } else { 0 }
-          Text(String::from_array(chars[from:]))
-        }
-        other => other
-      }
-    }
   }
 }
 
@@ -239,6 +219,9 @@ async fn Work::insert(
     turn: ledger.turn.map(t => t.n),
     at: ledger.tick(),
     birth: cells,
+  }
+  if ledger.turn is Some(turn) {
+    turn.bore[key] = ()
   }
   self.puts(key, Some({ key, cells, version: 1, event: self.event, }))
   self.say_who(key, None, before)
@@ -394,11 +377,7 @@ async fn Work::points_somewhere(
     guard there else {
       let at = "\{entity.name}.\{column.name}"
       if self.named(id) {
-        raise @run.Stop::Refused(
-          { code: "not_found", status: 404, },
-          at~,
-          about=None,
-        )
+        raise @run.Stop::Refused({ code: "not_found", }, at~, about=None)
       }
       raise @run.Stop::Broken("\{doing.rule}: \{at} points at no \{to}")
     }
@@ -480,7 +459,6 @@ async fn Work::update(
     changed[column] = value
   }
   guard !changed.is_empty() else { return }
-  tails(entity, cells)
   let node = self.node(doing, key.entity, Changed([]))
   self.hold_for(node, {
     event: Kept(key, cells),
@@ -631,7 +609,7 @@ async fn Work::nothing_points_at_removed(self : Work) -> Unit {
         })
         if ids is [_, ..] {
           raise @run.Stop::Refused(
-            { code: "still_referenced", status: 409, },
+            { code: "still_referenced", },
             at="\{entity}.\{column}",
             about=None,
           )

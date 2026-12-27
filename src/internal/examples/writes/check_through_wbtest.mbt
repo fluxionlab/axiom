@@ -7,16 +7,19 @@ struct Token {
 }
 
 ///|
-let token : @m.Entity[Token] = @m.entity(@m.name("Token"), c => {
+let token_pen : @m.Pen[Token] = @m.pen(@m.name("Token"), c => {
   owner: c.refers("owner_id", user.name),
   used: c.mutable("used", @m.bool),
 })
 
 ///|
-let no_token : @m.Refusal = @m.refusal("no_token", status=404)
+let token : @m.Entity[Token] = token_pen.entity()
 
 ///|
-let used_up : @m.Refusal = @m.refusal("used_up", status=409)
+let no_token : @m.Refusal = @m.refusal("no_token")
+
+///|
+let used_up : @m.Refusal = @m.refusal("used_up")
 
 ///|
 struct UseToken {
@@ -42,13 +45,20 @@ let use_token : @m.Interaction[UseToken, Unit, User] = @m.interaction(
     [@m.check(x => x[i.token.then(token.f.used)].negate(), or_refuse=used_up)]
   },
   once=@m.once_per(i => [i.key.col()]),
-  does=(i, _) => [uses(e => @m.by_id(e[i.token]))],
 )
+
+///|
+fn use_token_rules(
+  i : UseToken,
+  _ : @m.Me[UseToken, User],
+) -> Array[@m.Step[UseToken]] {
+  [uses(e => @m.by_id(e[i.token]))]
+}
 
 ///|
 fn[V] uses(which : (@m.Event[Token, V]) -> @m.Target[Token, V]) -> @m.Step[V] {
   @m.at(token, which, (p, _) => {
-    @m.always(@m.apply(p.set(token.f.used, @m.lit(true))))
+    @m.always(token_pen.apply(p.set(token.f.used, @m.lit(true))))
   })
 }
 
@@ -90,8 +100,15 @@ let use_listed : @m.Interaction[UseListed, Unit, @m.System] = @m.interaction(
     lines: i.arg("lines", @m.list(listed.ty)),
     first: i.arg_id("first_id", token.name, @m.anyones()),
   },
-  does=(i, _) => [uses(e => @m.by_id(e[i.first], missing=@m.refuse(no_token)))],
 )
+
+///|
+fn use_listed_rules(
+  i : UseListed,
+  _ : @m.Me[UseListed, @m.System],
+) -> Array[@m.Step[UseListed]] {
+  [uses(e => @m.by_id(e[i.first], missing=@m.refuse(no_token)))]
+}
 
 ///|
 struct UseOne {
@@ -122,8 +139,15 @@ let use_one : @m.Interaction[UseOne, Unit, @m.System] = @m.interaction(
       @m.check(x => x[i.other.then(token.f.used)].negate(), or_refuse=used_up),
     ]
   },
-  does=(i, _) => [uses(e => @m.by_id(e[i.one]))],
 )
+
+///|
+fn use_one_rules(
+  i : UseOne,
+  _ : @m.Me[UseOne, @m.System],
+) -> Array[@m.Step[UseOne]] {
+  [uses(e => @m.by_id(e[i.one]))]
+}
 
 ///|
 struct OneToken {
@@ -137,8 +161,15 @@ let use_seen : @m.Interaction[OneToken, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { token: i.arg_id("token_id", token.name, @m.anyones(), seen=true), },
-  does=(i, _) => [uses(e => @m.by_id(e[i.token], missing=@m.refuse(no_token)))],
 )
+
+///|
+fn use_seen_rules(
+  i : OneToken,
+  _ : @m.Me[OneToken, @m.System],
+) -> Array[@m.Step[OneToken]] {
+  [uses(e => @m.by_id(e[i.token], missing=@m.refuse(no_token)))]
+}
 
 ///|
 /// The same as a check, asked as what is needed.
@@ -157,8 +188,15 @@ let use_needed : @m.Interaction[OneToken, Unit, @m.System] = @m.interaction(
       ),
     ]
   },
-  does=(i, _) => [uses(e => @m.by_id(e[i.token]))],
 )
+
+///|
+fn use_needed_rules(
+  i : OneToken,
+  _ : @m.Me[OneToken, @m.System],
+) -> Array[@m.Step[OneToken]] {
+  [uses(e => @m.by_id(e[i.token]))]
+}
 
 ///|
 struct Versions {
@@ -193,16 +231,26 @@ async fn version_now(
 }
 
 ///|
-let tokens : @m.Module = @m.module_("tokens", [
-  user.part(),
-  token.part(),
-  use_token.part(),
-  use_listed.part(),
-  use_one.part(),
-  use_seen.part(),
-  use_needed.part(),
-  versions.part(),
-])
+let tokens : @m.Module = @m.module_(
+  "tokens",
+  [
+    user.part(),
+    token.part(),
+    use_token.part(),
+    use_listed.part(),
+    use_one.part(),
+    use_seen.part(),
+    use_needed.part(),
+    versions.part(),
+  ],
+  wires=w => {
+    w.when_asked(use_needed, use_needed_rules)
+    w.when_asked(use_seen, use_seen_rules)
+    w.when_asked(use_one, use_one_rules)
+    w.when_asked(use_listed, use_listed_rules)
+    w.when_asked(use_token, use_token_rules)
+  },
+)
 
 ///|
 async fn with_tokens(name : String, f : async (@trial.Trial) -> Unit) -> Unit {
@@ -406,7 +454,7 @@ async test "postgres: what a check has found before it could hold the row does n
 /// What the caller is told, and of which item.
 async fn told_where(f : async () -> Unit) -> String {
   try f() catch {
-    @m.Refused(code~, about=Some(b), ..) => "\{code}: \{b.field} \{b.rule}"
+    @m.Refused(code~, about=Some(b)) => "\{code}: \{b.field} \{b.rule}"
     @m.Refused(code~, ..) => code
     @app.Broken(what) => "broken: \{what}"
     error => "\{error}"
@@ -531,7 +579,7 @@ struct UseInTime {
 }
 
 ///|
-let past_it : @m.Refusal = @m.refusal("past_it", status=409)
+let past_it : @m.Refusal = @m.refusal("past_it")
 
 ///|
 let use_in_time : @m.Interaction[UseInTime, Unit, User] = @m.interaction(
@@ -549,14 +597,25 @@ let use_in_time : @m.Interaction[UseInTime, Unit, User] = @m.interaction(
   },
   checks=i => [@m.check(x => x.now().less(x[i.until]), or_refuse=past_it)],
   once=@m.once_per(i => [i.key.col()]),
-  does=(i, _) => [uses(e => @m.by_id(e[i.token]))],
 )
+
+///|
+fn use_in_time_rules(
+  i : UseInTime,
+  _ : @m.Me[UseInTime, User],
+) -> Array[@m.Step[UseInTime]] {
+  [uses(e => @m.by_id(e[i.token]))]
+}
 
 ///|
 async test "a check that goes by the time comes after whose it is and after what was done already" {
   let on = async fn(store : @app.Store) {
     let t = @trial.Trial::open(
-      [@m.module_("in_time", [user.part(), token.part(), use_in_time.part()])],
+      [
+        @m.module_("in_time", [user.part(), token.part(), use_in_time.part()], wires=w => {
+          w.when_asked(use_in_time, use_in_time_rules)
+        }),
+      ],
       store~,
       starts_at=start,
     )
@@ -620,14 +679,25 @@ let use_bundles : @m.Interaction[UseBundles, Unit, @m.System] = @m.interaction(
     bundles: i.arg("bundles", @m.list(bundle.ty)),
     first: i.arg_id("first_id", token.name, @m.anyones()),
   },
-  does=(i, _) => [uses(e => @m.by_id(e[i.first], missing=@m.refuse(no_token)))],
 )
+
+///|
+fn use_bundles_rules(
+  i : UseBundles,
+  _ : @m.Me[UseBundles, @m.System],
+) -> Array[@m.Step[UseBundles]] {
+  [uses(e => @m.by_id(e[i.first], missing=@m.refuse(no_token)))]
+}
 
 ///|
 async test "so it is with a check in a record that lies in another record" {
   let on = async fn(store : @app.Store) {
     let t = @trial.Trial::open(
-      [@m.module_("bundles", [user.part(), token.part(), use_bundles.part()])],
+      [
+        @m.module_("bundles", [user.part(), token.part(), use_bundles.part()], wires=w => {
+          w.when_asked(use_bundles, use_bundles_rules)
+        }),
+      ],
       store~,
       starts_at=start,
     )

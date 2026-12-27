@@ -14,13 +14,16 @@ struct Knock {
 }
 
 ///|
-let knock : @m.Entity[Knock] = @m.entity(@m.name("Knock"), c => {
+let knock_pen : @m.Pen[Knock] = @m.pen(@m.name("Knock"), c => {
   hall: c.refers("hall_id", hall.name),
   at: c.refers("at_id", stool.name),
   near: c.refers("near_id", stool.name),
   nth: c.col("nth", @m.int),
   by: c.col("by", @m.int),
 })
+
+///|
+let knock : @m.Entity[Knock] = knock_pen.entity()
 
 ///|
 struct KnockAll {
@@ -58,7 +61,7 @@ let knock_all : @m.Interaction[KnockAll, Unit, @m.System] = @m.interaction(
   decide=(_, args, i) => {
     let all = args[i.by]
     Array::makei(all.length(), n => {
-      i.rows.row([
+      knock_pen.row(i.rows, [
         knock.f.hall.to(args[i.hall]),
         knock.f.at.to(if n == 0 { args[i.one] } else { args[i.other] }),
         knock.f.near.to(
@@ -73,12 +76,15 @@ let knock_all : @m.Interaction[KnockAll, Unit, @m.System] = @m.interaction(
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
-/// A rule about a stool.
-type OnStool = @m.Step[Knock]
+/// When a rule about a stool has its turn among the others, for what has caused it.
+type InLine[V] = (@m.Event[Stool, V], @m.Cases[Stool, V]) -> @m.Cases[Stool, V]
+
+///|
+/// A rule about a stool, of which it is still to be said when it has its turn.
+type OnStool = (InLine[Knock]) -> @m.Step[Knock]
 
 ///|
 type KX = @m.Host[Stool, Knock]
@@ -96,14 +102,14 @@ type KThen = @m.Then[Stool, Knock]
 async fn knocked(
   name : String,
   expect : String,
-  rules : Array[OnStool],
+  rules : Array[@m.Step[Knock]],
   by : Array[Int64],
   stools : Array[(Int64, Int64, Int64, St)],
 ) -> Unit {
   let f = stool.f
   let counted = (n : Int64) => {
     @m.at(hall, e => @m.by_id(e[f.hall]), (x, _) => {
-      @m.always(@m.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))))
+      @m.always(hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))))
     })
   }
   let m = stools_module([], more=[knock.part(), knock_all.part()], wires=w => {
@@ -151,7 +157,11 @@ fn numbered(
   arms : (KX, KE) -> @m.Cases[Stool, Knock],
   missing~ : KThen = @m.skip(why="there is none"),
 ) -> OnStool {
-  @m.at(stool, e => @m.by_key(key_of(e, @m.lit(k)), missing~), arms)
+  turn => {
+    @m.at(stool, e => @m.by_key(key_of(e, @m.lit(k)), missing~), (x, e) => {
+      turn(e, arms(x, e))
+    })
+  }
 }
 
 ///|
@@ -170,17 +180,19 @@ fn made_sure(
   arms : (KX, KE) -> @m.Cases[Stool, Knock],
 ) -> OnStool {
   let f = stool.f
-  @m.at(
-    stool,
-    e => {
-      @m.or_born(key_of(e, @m.lit(k)), [
-        f.n.from(n(e)),
-        f.m.from(@m.lit(0L)),
-        f.st.born(P),
-      ])
-    },
-    arms,
-  )
+  turn => {
+    @m.at(
+      stool,
+      e => {
+        stool_pen.or_born(key_of(e, @m.lit(k)), [
+          f.n.from(n(e)),
+          f.m.from(@m.lit(0L)),
+          f.st.born(P),
+        ])
+      },
+      (x, e) => turn(e, arms(x, e)),
+    )
+  }
 }
 
 ///|
@@ -191,17 +203,21 @@ fn free_ones(
   if_none? : @m.Refusal,
 ) -> OnStool {
   let f = stool.f
-  @m.each(
-    stool,
-    within=f.hall,
-    of=e => e[knock.f.hall],
-    where_=(x, _) => x[f.st].among([P]),
-    order_by=[f.k.rising()],
-    rows=@m.OnlyOld,
-    if_none~,
-    take?,
-    arms,
-  )
+  turn => {
+    @m.each(
+      stool,
+      within=f.hall,
+      of=e => e[knock.f.hall],
+      where_=(x, _) => x[f.st].among([P]),
+      through=match take {
+        Some(n) => @m.only_first(n, by=f.k.rising())
+        None => stool_pen.rows_in_turn(f.k.rising())
+      },
+      rows=@m.OnlyOld,
+      if_none~,
+      (x, e) => turn(e, arms(x, e)),
+    )
+  }
 }
 
 ///|
@@ -212,21 +228,29 @@ fn all_of_them(
   rows~ : @m.Rows = @m.OnlyOld,
 ) -> OnStool {
   let f = stool.f
-  @m.each(
-    stool,
-    within=f.hall,
-    of=e => e[knock.f.hall],
-    where_=(_, _) => @m.lit(true),
-    order_by=[if falling { f.k.falling() } else { f.k.rising() }],
-    rows~,
-    arms,
-  )
+  turn => {
+    @m.each(
+      stool,
+      within=f.hall,
+      of=e => e[knock.f.hall],
+      where_=(_, _) => @m.lit(true),
+      through=stool_pen.rows_in_turn(
+        if falling {
+          f.k.falling()
+        } else {
+          f.k.rising()
+        },
+      ),
+      rows~,
+      (x, e) => turn(e, arms(x, e)),
+    )
+  }
 }
 
 ///|
 fn new_one(x : KX, k : Int64, n : Int64) -> @m.Effect[Stool, Knock] {
   let f = stool.f
-  @m.born(stool, _ => {
+  stool_pen.born(_ => {
     [
       f.hall.from(x[f.hall]),
       f.k.from(@m.lit(k)),
@@ -262,16 +286,18 @@ let nothing : KThen = @m.skip(why="nothing is to be done")
 /// not told by the declaration. It does not matter which of them is listed first.
 async fn[V] either(
   name : String,
-  one : @m.Step[V],
-  other : @m.Step[V],
+  one : (InLine[V]) -> @m.Step[V],
+  other : (InLine[V]) -> @m.Step[V],
   one_first : String,
   other_first : String,
   asked_for : Bool,
   run : async (String, String, Array[@m.Step[V]]) -> Unit,
 ) -> Unit {
-  let at = (rule : @m.Step[V], place : Int32) => {
-    at_place(rule, Some(place), stool)
+  let at = (rule : (InLine[V]) -> @m.Step[V], place : Int32) => {
+    rule((_, cases) => stool_pen.in_turn(place~, cases))
   }
+  let one_unsaid = one((_, cases) => cases)
+  let other_unsaid = other((_, cases) => cases)
   run("\{name}: the one is first", one_first, [at(one, 0), at(other, 1)])
   run("\{name}: the other is first", other_first, [at(one, 1), at(other, 0)])
   let unsaid = if one_first == other_first && !asked_for {
@@ -279,8 +305,10 @@ async fn[V] either(
   } else {
     "needs an order"
   }
-  run("\{name}: nothing is said", unsaid, [one, other])
-  run("\{name}: nothing is said, listed the other way", unsaid, [other, one])
+  run("\{name}: nothing is said", unsaid, [one_unsaid, other_unsaid])
+  run("\{name}: nothing is said, listed the other way", unsaid, [
+    other_unsaid, one_unsaid,
+  ])
 }
 
 ///|
@@ -310,19 +338,15 @@ async fn twice(
   one_first : String,
   other_first : String,
 ) -> Unit {
-  let is_ = async fn(what : String, expect : String, rule : OnStool) {
-    knocked("\{name}: \{what}", expect, [rule], by, stools)
+  let is_ = async fn(what : String, expect : String, turn : InLine[Knock]) {
+    knocked("\{name}: \{what}", expect, [rule(turn)], by, stools)
   }
-  is_(
-    "the one is first",
-    one_first,
-    rule.in_turn(by=(e : KE) => [e[knock.f.nth].first_least()]),
-  )
-  is_(
-    "the other is first",
-    other_first,
-    rule.in_turn(by=(e : KE) => [e[knock.f.nth].first_greatest()]),
-  )
+  is_("the one is first", one_first, (e, cases) => {
+    stool_pen.in_turn(by=[e[knock.f.nth].first_least()], cases)
+  })
+  is_("the other is first", other_first, (e, cases) => {
+    stool_pen.in_turn(by=[e[knock.f.nth].first_greatest()], cases)
+  })
   is_(
     "nothing is said",
     if one_first == other_first {
@@ -330,7 +354,7 @@ async fn twice(
     } else {
       "needs an order"
     },
-    rule,
+    (_, cases) => cases,
   )
 }
 
@@ -344,9 +368,11 @@ let two_free : Array[(Int64, Int64, Int64, St)] = [
 /// The first case: both write one value, or both add.
 async test "two that write the same, or that add" {
   let n = stool.f.n
-  let five = numbered(1L, (x, _) => @m.always(@m.apply(n_is(x, 5L))))
+  let five = numbered(1L, (x, _) => @m.always(stool_pen.apply(n_is(x, 5L))))
   let adds = (by : Int64) => {
-    numbered(1L, (x, _) => @m.always(@m.apply(x.set(n, x[n] + @m.lit(by)))))
+    numbered(1L, (x, _) => {
+      @m.always(stool_pen.apply(x.set(n, x[n] + @m.lit(by))))
+    })
   }
   two(
     "both write five", five, five, two_free, "1 5 0 p, 2 2 0 p | 0 7", "1 5 0 p, 2 2 0 p | 0 7",
@@ -363,9 +389,10 @@ async test "two that write the same, or that add" {
     "both write five, and one tells by it what else to write",
     five,
     numbered(1L, (x, _) => {
-      @m.when(x[n].less(@m.lit(3L)), @m.apply(n_is(x, 5L), more=[m_is(x, 1L)])).otherwise(
-        nothing,
-      )
+      @m.when(
+        x[n].less(@m.lit(3L)),
+        stool_pen.apply(n_is(x, 5L), more=[m_is(x, 1L)]),
+      ).otherwise(nothing)
     }),
     two_free,
     "1 5 0 p, 2 2 0 p | 0 7",
@@ -377,7 +404,7 @@ async test "two that write the same, or that add" {
     numbered(1L, (x, _) => {
       @m.when(
         x[n].less(@m.lit(3L)),
-        @m.apply(x.set(n, x[n] + @m.lit(4L)), more=[m_is(x, 1L)]),
+        stool_pen.apply(x.set(n, x[n] + @m.lit(4L)), more=[m_is(x, 1L)]),
       ).otherwise(nothing)
     }),
     two_free,
@@ -387,14 +414,14 @@ async test "two that write the same, or that add" {
   two(
     "they write two values",
     five,
-    numbered(1L, (x, _) => @m.always(@m.apply(n_is(x, 6L)))),
+    numbered(1L, (x, _) => @m.always(stool_pen.apply(n_is(x, 6L)))),
     two_free,
     "1 6 0 p, 2 2 0 p | 0 8",
     "1 5 0 p, 2 2 0 p | 0 7",
   )
   // What the row itself has and never changes is the same for both, wherever either has found the row.
   let its_number = (x : KX, _ : KE) => {
-    @m.always(@m.apply(x.set(n, x[stool.f.k])))
+    @m.always(stool_pen.apply(x.set(n, x[stool.f.k])))
   }
   two(
     "both write the number of the row itself",
@@ -406,7 +433,7 @@ async test "two that write the same, or that add" {
   )
   // A column that changes is not the same in the words of the declaration, though nobody changes it here.
   let what_m_is = numbered(1L, (x, _) => {
-    @m.always(@m.apply(x.set(n, x[stool.f.m])))
+    @m.always(stool_pen.apply(x.set(n, x[stool.f.m])))
   })
   two(
     "both write what another column of the row is",
@@ -426,7 +453,7 @@ async test "one rule that is caused twice" {
   let total = (x : KX) => x.set(n, x[at_hall.then(hall.f.sum)])
   twice(
     "it is told the total, which it moves by that",
-    numbered(1L, (x, _) => @m.always(@m.apply(total(x)))),
+    numbered(1L, (x, _) => @m.always(stool_pen.apply(total(x)))),
     [1L, 2L],
     two_free,
     "1 5 0 p, 2 2 0 p | 0 7",
@@ -434,16 +461,18 @@ async test "one rule that is caused twice" {
   )
   twice(
     "the same, and the cause tells which stool",
-    @m.at(
-      stool,
-      e => {
-        @m.by_key(
-          key_of(e, e[knock.f.by]),
-          missing=@m.skip(why="there is none"),
-        )
-      },
-      (x, _) => @m.always(@m.apply(total(x))),
-    ),
+    turn => {
+      @m.at(
+        stool,
+        e => {
+          @m.by_key(
+            key_of(e, e[knock.f.by]),
+            missing=@m.skip(why="there is none"),
+          )
+        },
+        (x, e) => turn(e, @m.always(stool_pen.apply(total(x)))),
+      )
+    },
     [1L, 2L],
     two_free,
     "1 3 0 p, 2 5 0 p | 0 8",
@@ -451,7 +480,7 @@ async test "one rule that is caused twice" {
   )
   twice(
     "it is told what the cause says",
-    numbered(1L, (x, e) => @m.always(@m.apply(x.set(n, e[knock.f.by])))),
+    numbered(1L, (x, e) => @m.always(stool_pen.apply(x.set(n, e[knock.f.by])))),
     [4L, 5L],
     two_free,
     "1 5 0 p, 2 2 0 p | 0 7",
@@ -461,19 +490,23 @@ async test "one rule that is caused twice" {
   // the first for both. Whoever comes to it then makes it have too much as well.
   twice(
     "it writes that by which it is found",
-    @m.at(
-      stool,
-      e => {
-        @m.by_id(
-          @m.choose(
-            e[knock.f.at.then(n)].less(@m.lit(3L)),
-            e[knock.f.at],
-            e[knock.f.near],
-          ),
-        )
-      },
-      (x, _) => @m.always(@m.apply(x.set(n, x[n] + @m.lit(5L)))),
-    ),
+    turn => {
+      @m.at(
+        stool,
+        e => {
+          @m.by_id(
+            @m.choose(
+              e[knock.f.at.then(n)].less(@m.lit(3L)),
+              e[knock.f.at],
+              e[knock.f.near],
+            ),
+          )
+        },
+        (x, e) => {
+          turn(e, @m.always(stool_pen.apply(x.set(n, x[n] + @m.lit(5L)))))
+        },
+      )
+    },
     [1L, 2L],
     [(1L, 1L, 0L, P), (2L, 5L, 0L, P)],
     "1 11 0 p, 2 5 0 p | 0 16",
@@ -485,7 +518,7 @@ async test "one rule that is caused twice" {
 /// The third case: both bring a stool to one state, or remove it.
 async test "two that bring a row to the same" {
   let { n, m, hall: at_hall, st, .. } = stool.f
-  let drop = numbered(1L, (x, _) => @m.always(@m.apply(dropped(x))))
+  let drop = numbered(1L, (x, _) => @m.always(stool_pen.apply(dropped(x))))
   let is_one = (x : KX) => x[stool.f.k].less(@m.lit(2L))
   two(
     "both drop it", drop, drop, two_free, "1 1 0 d, 2 2 0 p | 100 2", "1 1 0 d, 2 2 0 p | 100 2",
@@ -493,17 +526,19 @@ async test "two that bring a row to the same" {
   two(
     "one drops all that are free",
     drop,
-    free_ones((x, _) => @m.always(@m.apply(dropped(x)))),
+    free_ones((x, _) => @m.always(stool_pen.apply(dropped(x)))),
     two_free,
     "1 1 0 d, 2 2 0 d | 200 0",
     "1 1 0 d, 2 2 0 d | 200 0",
   )
   // Which of them does it this time is nothing to that: the same two rules, and other stools.
   let small = numbered(1L, (x, _) => {
-    @m.when(x[m].less(@m.lit(1L)), @m.apply(dropped(x))).otherwise(nothing)
+    @m.when(x[m].less(@m.lit(1L)), stool_pen.apply(dropped(x))).otherwise(
+      nothing,
+    )
   })
   let free = numbered(1L, (x, _) => {
-    @m.when(x[st].among([P]), @m.apply(dropped(x))).otherwise(nothing)
+    @m.when(x[st].among([P]), stool_pen.apply(dropped(x))).otherwise(nothing)
   })
   for
     data in [
@@ -524,9 +559,9 @@ async test "two that bring a row to the same" {
   // The number of the stool never changes, and its id does not either: whoever does it writes the same.
   let numbered_as_it_is = numbered(1L, (x, _) => {
     @m.always(
-      @m.apply(dropped(x), more=[
+      stool_pen.apply(dropped(x), more=[
         x.set(n, x[stool.f.k]),
-        @m.born(stool, _ => {
+        stool_pen.born(_ => {
           [
             at_hall.from(x[at_hall]),
             stool.f.k.from(x[stool.f.k] + @m.lit(6L)),
@@ -549,10 +584,10 @@ async test "two that bring a row to the same" {
   two(
     "both write along with it what may change of it",
     numbered(1L, (x, _) => {
-      @m.always(@m.apply(dropped(x), more=[x.set(m, x[n])]))
+      @m.always(stool_pen.apply(dropped(x), more=[x.set(m, x[n])]))
     }),
     numbered(1L, (x, _) => {
-      @m.always(@m.apply(dropped(x), more=[x.set(m, x[n])]))
+      @m.always(stool_pen.apply(dropped(x), more=[x.set(m, x[n])]))
     }),
     two_free,
     "1 1 1 d, 2 2 0 p | 100 2",
@@ -562,7 +597,9 @@ async test "two that bring a row to the same" {
   two(
     "one writes something else along with it",
     drop,
-    numbered(1L, (x, _) => @m.always(@m.apply(dropped(x), more=[n_is(x, 5L)]))),
+    numbered(1L, (x, _) => {
+      @m.always(stool_pen.apply(dropped(x), more=[n_is(x, 5L)]))
+    }),
     two_free,
     "refused",
     "refused",
@@ -572,8 +609,8 @@ async test "two that bring a row to the same" {
     "one may take it instead",
     drop,
     numbered(1L, (x, _) => {
-      @m.when(x[m].less(@m.lit(1L)), @m.apply(dropped(x))).otherwise(
-        @m.apply(x.moves(st, from=[P], to=H, or_refuse=no)),
+      @m.when(x[m].less(@m.lit(1L)), stool_pen.apply(dropped(x))).otherwise(
+        stool_pen.apply(x.moves(st, from=[P], to=H, or_refuse=no)),
       )
     }),
     [(1L, 1L, 1L, P), (2L, 2L, 0L, P)],
@@ -583,7 +620,7 @@ async test "two that bring a row to the same" {
   twice(
     "what is written along with it is told by the cause",
     numbered(1L, (x, e) => {
-      @m.always(@m.apply(dropped(x), more=[x.set(n, e[knock.f.by])]))
+      @m.always(stool_pen.apply(dropped(x), more=[x.set(n, e[knock.f.by])]))
     }),
     [4L, 5L],
     two_free,
@@ -594,8 +631,8 @@ async test "two that bring a row to the same" {
     "one tells another stool the total that is moved by it",
     drop,
     all_of_them(falling=true, (x, _) => {
-      @m.when(is_one(x), @m.apply(dropped(x))).otherwise(
-        @m.apply(x.set(m, x[at_hall.then(hall.f.sum)])),
+      @m.when(is_one(x), stool_pen.apply(dropped(x))).otherwise(
+        stool_pen.apply(x.set(m, x[at_hall.then(hall.f.sum)])),
       )
     }),
     two_free,
@@ -603,14 +640,14 @@ async test "two that bring a row to the same" {
     "1 1 0 d, 2 2 3 p | 100 2",
   )
   let drop_and_make = (x : KX) => {
-    @m.apply(dropped(x), more=[new_one(x, 9L, 0L)])
+    stool_pen.apply(dropped(x), more=[new_one(x, 9L, 0L)])
   }
   two(
     "one adds to all others, and one is made along with it",
     numbered(1L, (x, _) => @m.always(drop_and_make(x))),
     all_of_them(rows=@m.WithNew, falling=true, (x, _) => {
       @m.when(is_one(x), drop_and_make(x)).otherwise(
-        @m.apply(x.set(m, x[m] + @m.lit(1L))),
+        stool_pen.apply(x.set(m, x[m] + @m.lit(1L))),
       )
     }),
     two_free,
@@ -620,11 +657,13 @@ async test "two that bring a row to the same" {
   two(
     "one may write instead what the other goes by",
     numbered(1L, (x, _) => {
-      @m.when(x[n].less(@m.lit(3L)), @m.apply(dropped(x))).otherwise(nothing)
+      @m.when(x[n].less(@m.lit(3L)), stool_pen.apply(dropped(x))).otherwise(
+        nothing,
+      )
     }),
     numbered(1L, (x, _) => {
-      @m.when(x[m].less(@m.lit(1L)), @m.apply(dropped(x))).otherwise(
-        @m.apply(n_is(x, 5L)),
+      @m.when(x[m].less(@m.lit(1L)), stool_pen.apply(dropped(x))).otherwise(
+        stool_pen.apply(n_is(x, 5L)),
       )
     }),
     [(1L, 1L, 1L, P), (2L, 2L, 0L, P)],
@@ -635,8 +674,8 @@ async test "two that bring a row to the same" {
     "one tells by it what it writes otherwise",
     drop,
     numbered(1L, (x, _) => {
-      @m.when(x[st].among([P]), @m.apply(dropped(x))).otherwise(
-        @m.apply(m_is(x, 1L)),
+      @m.when(x[st].among([P]), stool_pen.apply(dropped(x))).otherwise(
+        stool_pen.apply(m_is(x, 1L)),
       )
     }),
     two_free,
@@ -646,7 +685,7 @@ async test "two that bring a row to the same" {
   two(
     "one drops the first that is free",
     drop,
-    free_ones(take=1, (x, _) => @m.always(@m.apply(dropped(x)))),
+    free_ones(take=1, (x, _) => @m.always(stool_pen.apply(dropped(x)))),
     two_free,
     "1 1 0 d, 2 2 0 d | 200 0",
     "1 1 0 d, 2 2 0 p | 100 2",
@@ -654,7 +693,7 @@ async test "two that bring a row to the same" {
   two(
     "one refuses where none is free",
     drop,
-    free_ones(if_none=no, (x, _) => @m.always(@m.apply(dropped(x)))),
+    free_ones(if_none=no, (x, _) => @m.always(stool_pen.apply(dropped(x)))),
     [(1L, 1L, 0L, P)],
     "refused",
     "1 1 0 d | 100 0",
@@ -673,17 +712,23 @@ async fn named(
 ) -> Unit {
   let f = stool.f
   let arms = (x : @m.Host[Stool, Ask_], _ : @m.Event[Stool, Ask_]) => {
-    @m.always(@m.apply(does(x)))
+    @m.always(stool_pen.apply(does(x)))
   }
-  let looks = @m.each(
-    stool,
-    within=f.hall,
-    of=e => e[asks_of.f.hall],
-    where_=(x, _) => x[f.k].less(@m.lit(2L)),
-    rows=@m.OnlyOld,
-    arms,
-  )
-  let has = @m.at(stool, e => @m.by_id(e[asks_of.f.one], missing?), arms)
+  let looks = (turn : InLine[Ask_]) => {
+    @m.each(
+      stool,
+      within=f.hall,
+      of=e => e[asks_of.f.hall],
+      where_=(x, _) => x[f.k].less(@m.lit(2L)),
+      rows=@m.OnlyOld,
+      (x, e) => turn(e, arms(x, e)),
+    )
+  }
+  let has = (turn : InLine[Ask_]) => {
+    @m.at(stool, e => @m.by_id(e[asks_of.f.one], missing?), (x, e) => {
+      turn(e, arms(x, e))
+    })
+  }
   either(name, looks, has, one_first, other_first, false, (name, expect, rules) => {
     asked(name, expect, two_free, _ => rules)
   })
@@ -691,7 +736,7 @@ async fn named(
 
 ///|
 async test "two that remove one row" {
-  let removes = (x : KX, _ : KE) => @m.always(@m.apply(x.remove()))
+  let removes = (x : KX, _ : KE) => @m.always(stool_pen.apply(x.remove()))
   let remove = numbered(2L, removes)
   let stools = [(1L, 1L, 0L, P), (2L, 2L, 0L, P)]
   named(
@@ -751,29 +796,39 @@ async test "two that remove one row" {
     "1 1 0 p | 0 1",
   )
   // Whoever makes it anew asks whether it is new, and leaves it then.
-  let anew = @m.at(
-    stool,
-    e => {
-      @m.or_born(
-        [stool.f.hall.matches(e[asks_of.f.hall]), stool.f.k.matches(@m.lit(1L))],
-        [
-          stool.f.n.from(@m.lit(5L)),
-          stool.f.m.from(@m.lit(0L)),
-          stool.f.st.born(P),
-        ],
-      )
-    },
-    (x, _) => {
-      @m.when(x.newborn(), @m.skip(why="it is new")).otherwise(
-        @m.apply(x.remove()),
-      )
-    },
-  )
-  let by_id = @m.at(
-    stool,
-    e => @m.by_id(e[asks_of.f.one], missing=@m.skip(why="it is gone")),
-    (x, _) => @m.always(@m.apply(x.remove())),
-  )
+  let anew = (turn : InLine[Ask_]) => {
+    @m.at(
+      stool,
+      e => {
+        stool_pen.or_born(
+          [
+            stool.f.hall.matches(e[asks_of.f.hall]),
+            stool.f.k.matches(@m.lit(1L)),
+          ],
+          [
+            stool.f.n.from(@m.lit(5L)),
+            stool.f.m.from(@m.lit(0L)),
+            stool.f.st.born(P),
+          ],
+        )
+      },
+      (x, e) => {
+        turn(
+          e,
+          @m.when(x.newborn(), @m.skip(why="it is new")).otherwise(
+            stool_pen.apply(x.remove()),
+          ),
+        )
+      },
+    )
+  }
+  let by_id = (turn : InLine[Ask_]) => {
+    @m.at(
+      stool,
+      e => @m.by_id(e[asks_of.f.one], missing=@m.skip(why="it is gone")),
+      (x, e) => turn(e, @m.always(stool_pen.apply(x.remove()))),
+    )
+  }
   either(
     "one makes it where it is not there, and leaves it if it is new",
     by_id,
@@ -789,14 +844,17 @@ async test "two that remove one row" {
 /// The stool that has come into a state is there for the rule that is about it.
 async test "one removes a row, and the other is about the row that has caused it" {
   let { st, .. } = stool.f
-  let own : @m.Step[Stool] = @m.at(stool, _ => @m.own_row(), (x, _) => {
-    @m.always(@m.apply(x.remove()))
-  })
-  let by_id : @m.Step[Stool] = @m.at(
-    stool,
-    e => @m.by_id(e.id(), missing=@m.skip(why="it is gone")),
-    (x, _) => @m.always(@m.apply(x.remove())),
-  )
+  let own = (turn : InLine[Stool]) => {
+    @m.at(stool, _ => @m.own_row(), (x, e) => {
+      turn(e, @m.always(stool_pen.apply(x.remove())))
+    })
+  }
+  let by_id = (turn : InLine[Stool]) => {
+    @m.at(stool, e => @m.by_id(e.id(), missing=@m.skip(why="it is gone")), (
+      x,
+      e,
+    ) => turn(e, @m.always(stool_pen.apply(x.remove()))))
+  }
   either(
     "both remove it",
     by_id,
@@ -812,7 +870,9 @@ async test "one removes a row, and the other is about the row that has caused it
         i => {
           [
             @m.at(stool, e => @m.by_id(e[i.one]), (x, _) => {
-              @m.always(@m.apply(x.moves(st, from=[P], to=D, or_refuse=no)))
+              @m.always(
+                stool_pen.apply(x.moves(st, from=[P], to=D, or_refuse=no)),
+              )
             }),
           ]
         },
@@ -825,11 +885,11 @@ async test "one removes a row, and the other is about the row that has caused it
 ///|
 /// Both put a cushion on the first stool, each its own, and the cushions of a stool are numbered.
 async test "two that make sure of two rows with numbers of one group" {
-  let puts = (n : Int64) => {
+  let puts = (n : Int64, place : Int32?) => {
     @m.at(
       cushion,
       e => {
-        @m.or_born(
+        cushion_pen.or_born(
           [
             cushion.f.stool.matches(e[asks_of.f.one]),
             cushion.f.n.matches(@m.lit(n)),
@@ -837,7 +897,9 @@ async test "two that make sure of two rows with numbers of one group" {
           [],
         )
       },
-      (_, _) => @m.always(@m.skip(why="it is there")),
+      (_, _) => {
+        in_its_turn(cushion_pen, place, @m.always(@m.skip(why="it is there")))
+      },
     )
   }
   let run = async fn(
@@ -861,12 +923,9 @@ async test "two that make sure of two rows with numbers of one group" {
       )
     })
   }
-  let at = (rule : @m.Step[Ask_], place : Int32) => {
-    at_place(rule, Some(place), cushion)
-  }
-  run("the third is first", "3 1, 4 2", [at(puts(3L), 0), at(puts(4L), 1)])
-  run("the fourth is first", "3 2, 4 1", [at(puts(3L), 1), at(puts(4L), 0)])
-  run("nothing is said", "needs an order", [puts(3L), puts(4L)])
+  run("the third is first", "3 1, 4 2", [puts(3L, Some(0)), puts(4L, Some(1))])
+  run("the fourth is first", "3 2, 4 1", [puts(3L, Some(1)), puts(4L, Some(0))])
+  run("nothing is said", "needs an order", [puts(3L, None), puts(4L, None)])
 }
 
 ///|
@@ -875,13 +934,13 @@ async test "two that make sure of a row, or make one" {
   let m = stool.f.m
   let leave = (_ : KX, _ : KE) => @m.always(nothing)
   let mark_new = (x : KX, _ : KE) => {
-    @m.when(x.newborn(), @m.apply(x.set(m, x[m] + @m.lit(1L)))).otherwise(
+    @m.when(x.newborn(), stool_pen.apply(x.set(m, x[m] + @m.lit(1L)))).otherwise(
       nothing,
     )
   }
   let sure = (k : Int64, n : Int64) => made_sure(k, _ => @m.lit(n), leave)
   let makes = (k : Int64, n : Int64) => {
-    numbered(1L, (x, _) => @m.always(@m.apply(new_one(x, k, n))))
+    numbered(1L, (x, _) => @m.always(stool_pen.apply(new_one(x, k, n))))
   }
   let marked = made_sure(7L, _ => @m.lit(1L), mark_new)
   let both = "1 1 0 p, 2 2 0 p, 7 1 0 p | 1000000 4"
@@ -926,7 +985,7 @@ async test "two that make sure of a row, or make one" {
     "one makes sure of another, and makes this one anew",
     sure(7L, 1L),
     made_sure(8L, _ => @m.lit(1L), (x, _) => {
-      @m.always(@m.apply(new_one(x, 7L, 3L)))
+      @m.always(stool_pen.apply(new_one(x, 7L, 3L)))
     }),
     two_free,
     "refused",
@@ -943,7 +1002,7 @@ async test "two that make sure of a row, or make one" {
   // It looks for it among all, and not by its key, which two have by then.
   let gives_way = all_of_them((x, _) => {
     @m.when(x[stool.f.k].less(@m.lit(2L)), nothing).otherwise(
-      @m.apply(x.remove()),
+      stool_pen.apply(x.remove()),
     )
   })
   let made = "1 1 0 p, 2 5 0 p | 1000000 6"

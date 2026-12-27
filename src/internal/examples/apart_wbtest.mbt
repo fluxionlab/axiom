@@ -13,11 +13,11 @@ priv struct Berth {
 }
 
 ///|
-let berth_taken : @m.Refusal = @m.refusal("berth_taken", status=409)
+let berth_taken : @m.Refusal = @m.refusal("berth_taken")
 
 ///|
 fn berths(apart : (Berth) -> Array[@m.Apart[Berth]]) -> Array[@m.Module] {
-  let berth = @m.entity(
+  let berth = @m.pen(
     @m.name("Berth"),
     c => {
       let berth : Berth = {
@@ -33,7 +33,7 @@ fn berths(apart : (Berth) -> Array[@m.Apart[Berth]]) -> Array[@m.Module] {
       berth
     },
     apart~,
-  )
+  ).entity()
   [
     @m.module_("m", [berth.part()], wires=w => {
       w.compute(berth.f.above, @m.lookup(berth.f.slot.then(slot.f.price)))

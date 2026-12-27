@@ -1,5 +1,5 @@
 ///|
-let bad_value : @plan.RefusalPlan = { code: "bad_value", status: 422, }
+let bad_value : @plan.RefusalPlan = { code: "bad_value", }
 
 ///|
 /// What is wrong with the payload by itself: an item outside the bounds of its type is the caller's
@@ -38,7 +38,7 @@ async fn Work::payload_holds(
       for id in ids {
         if seen.contains(id) {
           raise @run.Stop::Refused(
-            { code: "named_twice", status: 409, },
+            { code: "named_twice", },
             at="\{name}.\{item.name}",
             about=None,
           )
@@ -132,6 +132,53 @@ async fn Work::rows_are_there(
       guard there else {
         raise @run.Stop::Refused(missing, at="\{ask.name}.\{p.at}", about=None)
       }
+    }
+  }
+}
+
+///|
+/// What the other side tells of our own rows it has from us, or from nowhere: each id in its answer has to be that of a
+/// row that is there. One that never was, that has been taken away since, or that is the id of a row of another entity,
+/// is told alike, whatever the rules would do with it.
+async fn Work::rows_told_of_are_there(
+  self : Work,
+  name : String,
+  items : Array[@plan.ItemPlan],
+  cells : @plan.Cells,
+) -> Unit {
+  let told : Array[(String, @plan.RowKey)] = []
+  fn look_into(
+    at : String,
+    items : Array[@plan.ItemPlan],
+    cells : @plan.Cells,
+  ) {
+    for item in items {
+      let (at, value) = (
+        "\{at}.\{item.name}",
+        cells.get(item.name).unwrap_or(Null),
+      )
+      match item.ty.innermost() {
+        Record(record) =>
+          for one in records_in(value) {
+            look_into(at, record.items, one)
+          }
+        ty =>
+          if ty.points_to() is Some(entity) {
+            let ids = []
+            ids_in(value, [], ids)
+            for id in ids {
+              told.push((at, { entity, id, }))
+            }
+          }
+      }
+    }
+  }
+
+  look_into(name, items, cells)
+  self.read_ahead(told, one => ignore(self.store.get(one.1)))
+  for one in told {
+    guard self.ask(() => self.store.get(one.1)) is Some(_) else {
+      raise @run.Stop::Refused({ code: "not_found", }, at=one.0, about=None)
     }
   }
 }
@@ -241,9 +288,9 @@ priv enum Fault {
 ///|
 fn fault(ty : @plan.TypePlan, value : @plan.Value, kept : Bool) -> Fault {
   match (ty, value) {
-    (Personal(_, _), Gone) if kept => Fits
+    (Personal(_, ..), Gone) if kept => Fits
     (Opt(_), Null) => Fits
-    (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), _) =>
+    (Opt(ty) | Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _), _) =>
       fault(ty, value, kept)
     // Nothing is said, or what it is to become.
     (Edit(ty), One(cells)) =>
@@ -314,7 +361,7 @@ fn fault(ty : @plan.TypePlan, value : @plan.Value, kept : Bool) -> Fault {
 fn masked(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
     (_, Null) => Null
-    (Secret(_) | Personal(_, _), _) => Gone
+    (Secret(_) | Personal(_, ..), _) => Gone
     (NotPersonal(ty, _) | Opt(ty), _) => masked(ty, value)
     (Edit(ty), One(cells)) => {
       let out = cells.copy()
@@ -404,7 +451,7 @@ fn same_of(
 /// order, and one text for one number. What is no JSON stays as it is; it is refused elsewhere.
 fn written_one_way(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
-    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+    (Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) | Opt(ty), _) =>
       written_one_way(ty, value)
     (Json, Text(text)) => {
       let json = @text.parse_json(text) catch { _ => return value }
@@ -434,7 +481,7 @@ fn blobs_in(
 ) -> Unit {
   match (ty, value) {
     (Blob, Many([Text(key), ..])) => out.push(key)
-    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+    (Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) | Opt(ty), _) =>
       blobs_in(ty, value, out)
     (Edit(ty), One(cells)) =>
       if cells.get("to") is Some(value) {
@@ -503,7 +550,7 @@ fn not_said(ty : @plan.TypePlan) -> @plan.Value? {
   match ty {
     Opt(_) => Some(Null)
     Edit(_) => Some(One(Map([])))
-    Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) => not_said(ty)
+    Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) => not_said(ty)
     _ => None
   }
 }
@@ -511,7 +558,7 @@ fn not_said(ty : @plan.TypePlan) -> @plan.Value? {
 ///|
 fn filled_value(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
-    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+    (Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) | Opt(ty), _) =>
       filled_value(ty, value)
     (Edit(_), Null) => One(Map([]))
     (Edit(ty), One({ "to": to, .. } as cells)) if cells.length() == 1 =>

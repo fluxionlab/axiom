@@ -25,8 +25,8 @@ fn at_most(
 }
 
 ///|
-fn dock_(asks : Array[OfDock]) -> @m.Entity[Dock] {
-  @m.entity(
+fn dock_(asks : Array[OfDock]) -> @m.Pen[Dock] {
+  @m.pen(
     @m.name("Dock"),
     c => {
       n: c.mutable("n", @m.int),
@@ -39,7 +39,10 @@ fn dock_(asks : Array[OfDock]) -> @m.Entity[Dock] {
 }
 
 ///|
-let dock : @m.Entity[Dock] = dock_([])
+let dock_pen : @m.Pen[Dock] = dock_([])
+
+///|
+let dock : @m.Entity[Dock] = dock_pen.entity()
 
 ///|
 struct Crate {
@@ -55,7 +58,7 @@ let crate_name : @m.Name[Crate] = @m.name("Crate")
 
 ///|
 /// One that stands on another goes along with it.
-let crate_ : @m.Entity[Crate] = @m.entity(
+let crate__pen : @m.Pen[Crate] = @m.pen(
   crate_name,
   c => {
     dock: c.refers("dock_id", dock.name),
@@ -66,6 +69,9 @@ let crate_ : @m.Entity[Crate] = @m.entity(
   },
   keys=c => [@m.key([c.dock.col(), c.k.col()], or_refuse=no)],
 )
+
+///|
+let crate_ : @m.Entity[Crate] = crate__pen.entity()
 
 ///|
 struct Inspect {
@@ -94,7 +100,6 @@ let inspect : @m.Interaction[Inspect, Unit, @m.System] = @m.interaction(
     ignore(ctx.all(i.done, args[i.dock]))
     []
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -111,30 +116,28 @@ async fn inspected(
   wires : (@m.Wiring) -> Unit,
 ) -> Unit {
   let f = crate_.f
-  let mod = @m.module_(
-    "docks",
-    [dock_(asks).part(), crate_.part(), inspect.part()],
-    wires=w => {
-      let d = dock.f
-      w.compute(
-        d.done,
-        @m.count(crate_, by=f.dock, where_=x => x[f.st].among([D])),
-      )
-      w.compute(
-        d.weight,
-        @m.sum(crate_, by=f.dock, value=x => x[f.n], where_=x => {
-          x[f.st].among([D])
-        }),
-      )
-      w.compute(
-        d.heavy,
-        @m.count(crate_, by=f.dock, where_=x => {
-          x[f.st].among([D]) & x[f.n].at_least(@m.lit(5L))
-        }),
-      )
-      wires(w)
-    },
-  )
+  // What a rule writes into a dock it writes with the pen of the one that is declared here.
+  let its = if asks is [] { dock } else { dock_(asks).entity() }
+  let mod = @m.module_("docks", [its.part(), crate_.part(), inspect.part()], wires=w => {
+    let d = dock.f
+    w.compute(
+      d.done,
+      @m.count(crate_, by=f.dock, where_=x => x[f.st].among([D])),
+    )
+    w.compute(
+      d.weight,
+      @m.sum(crate_, by=f.dock, value=x => x[f.n], where_=x => {
+        x[f.st].among([D])
+      }),
+    )
+    w.compute(
+      d.heavy,
+      @m.count(crate_, by=f.dock, where_=x => {
+        x[f.st].among([D]) & x[f.n].at_least(@m.lit(5L))
+      }),
+    )
+    wires(w)
+  })
   on_both(name, expect, async fn(store) {
     let t = @trial.Trial::open([mod], store~, starts_at=start, numbered=true)
     let here = t.seed(dock, [@trial.holds(dock.f.n, 0L)])
@@ -204,23 +207,19 @@ type OfCrate = (@m.Host[Crate, Inspect], @m.Event[Crate, Inspect]) -> @m.Cases[
 /// Goes through all crates of the dock, by their numbers.
 fn each_crate(i : Inspect, cases : OfCrate, place? : Int32) -> @m.Step[Inspect] {
   let f = crate_.f
-  at_place(
-    @m.each(
-      crate_,
-      within=f.dock,
-      of=e => e[i.dock],
-      where_=(_, _) => @m.lit(true),
-      order_by=[f.k.rising()],
-      cases,
-    ),
-    place,
+  @m.each(
     crate_,
+    within=f.dock,
+    of=e => e[i.dock],
+    where_=(_, _) => @m.lit(true),
+    through=crate__pen.rows_in_turn(f.k.rising()),
+    (x, e) => in_its_turn(crate__pen, place, cases(x, e)),
   )
 }
 
 ///|
 fn[V] finishes(x : @m.Host[Crate, V]) -> @m.Then[Crate, V] {
-  @m.apply(x.moves(crate_.f.st, from=[P], to=D, or_refuse=no))
+  crate__pen.apply(x.moves(crate_.f.st, from=[P], to=D, or_refuse=no))
 }
 
 ///|
@@ -238,7 +237,7 @@ async test "one more: a crate that is gone when its turn has come does not come 
       w.when_asked(inspect, (i, _) => {
         [
           each_crate(i, (x, _) => {
-            @m.when(x[f.k].less(@m.lit(2L)), @m.apply(x.remove()))
+            @m.when(x[f.k].less(@m.lit(2L)), crate__pen.apply(x.remove()))
             .when(
               x[f.k].less(@m.lit(3L)),
               if second {
@@ -287,17 +286,17 @@ async test "one more: the crate that has come in is gone when the rule it has ca
       let steps : Array[@m.Step[Crate]] = []
       if removed {
         steps.push(
-          at_place(
-            @m.at(crate_, _ => @m.own_row(), (x, _) => {
-              @m.always(@m.apply(x.remove()))
-            }),
-            Some(0),
-            crate_,
-          ),
+          @m.at(crate_, _ => @m.own_row(), (x, _) => {
+            in_its_turn(
+              crate__pen,
+              Some(0),
+              @m.always(crate__pen.apply(x.remove())),
+            )
+          }),
         )
       }
       if second is Some(second) {
-        steps.push(at_place(second, Some(1), crate_))
+        steps.push(second)
       }
       if !(steps is []) {
         w.on(f.st.enters(D), steps)
@@ -305,10 +304,21 @@ async test "one more: the crate that has come in is gone when the rule it has ca
     })
   }
   let of_dock = @m.at(dock, e => @m.by_id(e[f.dock]), (x, e) => {
-    @m.always(@m.apply(x.set(dock.f.n, e.was(f.n) + @m.lit(7L))))
+    // It meets the first in the crate, and itself in the dock where another crate has caused it.
+    crate__pen.in_turn(
+      place=1,
+      dock_pen.in_turn(
+        place=1,
+        @m.always(dock_pen.apply(x.set(dock.f.n, e.was(f.n) + @m.lit(7L)))),
+      ),
+    )
   })
   let of_itself = @m.at(crate_, _ => @m.own_row(), (x, _) => {
-    @m.always(@m.apply(x.set(f.n, @m.lit(9L))))
+    in_its_turn(
+      crate__pen,
+      Some(1),
+      @m.always(crate__pen.apply(x.set(f.n, @m.lit(9L)))),
+    )
   })
   goes("it stays", "stops: crate 1", false, None)
   // Then there is none more among those the decision has gone by.
@@ -337,17 +347,15 @@ async test "one more: a new crate comes in by the rule it has caused itself" {
         [
           @m.at(dock, e => @m.by_id(e[i.dock]), (_, e) => {
             @m.always(
-              @m.apply(
-                @m.born(crate_, _ => {
-                  [
-                    f.dock.from(e[i.dock]),
-                    f.on.from(@m.none()),
-                    f.k.from(@m.lit(5L)),
-                    f.n.from(@m.lit(0L)),
-                    f.st.born(P),
-                  ]
-                }),
-              ),
+              crate__pen.births(_ => {
+                [
+                  f.dock.from(e[i.dock]),
+                  f.on.from(@m.none()),
+                  f.k.from(@m.lit(5L)),
+                  f.n.from(@m.lit(0L)),
+                  f.st.born(P),
+                ]
+              }),
             )
           }),
         ]
@@ -379,31 +387,33 @@ async test "one more: another crate has the number of one that was there" {
     inspected(name, expect, [first], asks~, w => {
       w.when_asked(inspect, (i, _) => {
         let makes = (place : Int32) => {
-          at_place(
-            @m.at(
-              crate_,
-              e => {
-                @m.or_born(
-                  [f.dock.matches(e[i.dock]), f.k.matches(@m.lit(1L))],
-                  [f.on.from(@m.none()), f.n.from(@m.lit(0L)), f.st.born(D)],
-                )
-              },
-              (x, _) => {
-                @m.always(@m.apply(x.set(f.n, @m.lit(place.to_int64()))))
-              },
-            ),
-            Some(place),
+          @m.at(
             crate_,
+            e => {
+              crate__pen.or_born(
+                [f.dock.matches(e[i.dock]), f.k.matches(@m.lit(1L))],
+                [f.on.from(@m.none()), f.n.from(@m.lit(0L)), f.st.born(D)],
+              )
+            },
+            (x, _) => {
+              in_its_turn(
+                crate__pen,
+                Some(place),
+                @m.always(
+                  crate__pen.apply(x.set(f.n, @m.lit(place.to_int64()))),
+                ),
+              )
+            },
           )
         }
         [
-          at_place(
-            @m.at(crate_, e => @m.by_id(e[i.one]), (x, _) => {
-              @m.always(@m.apply(x.remove()))
-            }),
-            Some(0),
-            crate_,
-          ),
+          @m.at(crate_, e => @m.by_id(e[i.one]), (x, _) => {
+            in_its_turn(
+              crate__pen,
+              Some(0),
+              @m.always(crate__pen.apply(x.remove())),
+            )
+          }),
           ..Array::makei(makers, n => makes(n + 1)),
         ]
       })
@@ -433,26 +443,24 @@ async fn swapped(
   inspected(name, expect, [D], asks~, weigh=[weighs], w => {
     w.when_asked(inspect, (i, _) => {
       [
-        at_place(
-          @m.at(crate_, e => @m.by_id(e[i.one]), (x, _) => {
-            @m.always(@m.apply(x.remove()))
-          }),
-          Some(0),
-          crate_,
-        ),
+        @m.at(crate_, e => @m.by_id(e[i.one]), (x, _) => {
+          in_its_turn(
+            crate__pen,
+            Some(0),
+            @m.always(crate__pen.apply(x.remove())),
+          )
+        }),
         @m.at(dock, e => @m.by_id(e[i.dock]), (_, e) => {
           @m.always(
-            @m.apply(
-              @m.born(crate_, _ => {
-                [
-                  f.dock.from(e[i.dock]),
-                  f.on.from(@m.none()),
-                  f.k.from(@m.lit(9L)),
-                  f.n.from(@m.lit(comes)),
-                  f.st.born(D),
-                ]
-              }),
-            ),
+            crate__pen.births(_ => {
+              [
+                f.dock.from(e[i.dock]),
+                f.on.from(@m.none()),
+                f.k.from(@m.lit(9L)),
+                f.n.from(@m.lit(comes)),
+                f.st.born(D),
+              ]
+            }),
           )
         }),
       ]
@@ -501,7 +509,7 @@ async test "one less: a rule removes what the decision has gone by" {
         [
           each_crate(i, (x, _) => {
             let last = if all { 3L } else { 2L }
-            @m.when(x[f.k].less(@m.lit(last)), @m.apply(x.remove())).otherwise(
+            @m.when(x[f.k].less(@m.lit(last)), crate__pen.apply(x.remove())).otherwise(
               @m.skip(why="it stays"),
             )
           }),

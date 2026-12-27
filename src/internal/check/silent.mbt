@@ -3,34 +3,6 @@
 ///|
 let silent : Array[Rule] = [
   {
-    id: "C20.not_rewritten",
-    code: "C20",
-    run: w => {
-      let out = []
-      for i in w.interactions {
-        for r in i.rewrites {
-          for name in r.columns {
-            guard w.column(r.entity, name) is Some(c) else { continue }
-            let why = match c.how {
-              Mutable | Kept(_) => continue
-              State(_) =>
-                "a state only goes from one to the next, by moves(..): take it out of rewrites"
-              Derived | Tail(_, _) =>
-                "it is computed: take it out of rewrites, and it follows by itself"
-              Caller(_) => "it is stamped with whoever made the row"
-              Sequence => "it is counted by the kernel"
-              Fixed | Link => "it is not mutable"
-            }
-            out.push(
-              (i.name, "\{r.entity}.\{name} cannot be rewritten: \{why}"),
-            )
-          }
-        }
-      }
-      out
-    },
-  },
-  {
     id: "C13.appends_undecided",
     code: "C13",
     run: w => {

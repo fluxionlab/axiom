@@ -1,54 +1,4 @@
 ///|
-/// A row with a column of every kind a decision could want to write anew.
-priv struct Slip {
-  lamp : @m.Field[Slip, @m.Id[Bulb], @m.Link]
-  other : @m.Field[Slip, @m.Id[Bulb]?, @m.Link]
-  fixed : @m.Field[Slip, Int64, @m.Fixed]
-  open : @m.Field[Slip, Int64, @m.Mutable]
-  kept : @m.Field[Slip, Int64, @m.Kept]
-  glow : @m.Field[Slip, Glow, @m.Staged]
-  worked : @m.Field[Slip, Int64, @m.Derived]
-  by : @m.Field[Slip, @m.Id[Shop]?, @m.Stamped]
-  no : @m.Field[Slip, Int64, @m.Stamped]
-}
-
-///|
-let slip : @m.Entity[Slip] = @m.entity(@m.name("Slip"), c => {
-  let lamp = c.refers("lamp_id", bulb.name)
-  {
-    lamp,
-    other: c.refers_opt("other_id", bulb.name),
-    fixed: c.col("fixed", @m.int),
-    open: c.mutable("open", @m.int),
-    kept: c.kept("kept", @m.int, starts=0),
-    glow: c.state("glow", all=[Off, On], born=[Off]),
-    worked: c.derived("worked", @m.int),
-    by: c.may_caller("by", shop.name),
-    no: c.sequence("no", within=[lamp.col()]),
-  }
-})
-
-///|
-priv struct Anew {
-  to : @m.Rewrites[Anew, Slip]
-}
-
-///|
-fn anew(columns : (Slip) -> Array[@m.Col[Slip]]) -> Array[@m.Module] {
-  let redo : @m.Interaction[Anew, Unit, @m.System] = @m.interaction(
-    "Anew",
-    who=@m.system,
-    outcome=@m.done(),
-    i => { to: i.rewrites(slip, columns, blind="a try"), },
-    decide=(_, _, _) => [],
-    does=(_, _) => [],
-  )
-  bulbs([redo.part(), slip.part()], wires=w => {
-    w.compute(slip.f.worked, @m.lookup(slip.f.lamp.then(bulb.f.times)))
-  })
-}
-
-///|
 /// One value of the shop, over its bulbs.
 fn kept_of_bulbs(
   formula : @m.Formula[Shop, Int64, @m.Derived],
@@ -65,11 +15,14 @@ priv struct Pane {
 }
 
 ///|
-let pane : @m.Entity[Pane] = @m.entity(@m.name("Pane"), c => {
+let pane_pen : @m.Pen[Pane] = @m.pen(@m.name("Pane"), c => {
   shop: c.refers("shop_id", shop.name),
   times: c.mutable("times", @m.int),
   worked: c.derived("worked", @m.int),
 })
+
+///|
+let pane : @m.Entity[Pane] = pane_pen.entity()
 
 ///|
 priv struct Hall {
@@ -86,18 +39,24 @@ priv struct Stand {
 }
 
 ///|
-let hall : @m.Entity[Hall] = @m.entity(@m.name("Hall"), c => {
+let hall_pen : @m.Pen[Hall] = @m.pen(@m.name("Hall"), c => {
   last: c.derived("last", @m.opt(@m.int)),
   first: c.derived("first", @m.opt(@m.int)),
 })
 
 ///|
-let stand : @m.Entity[Stand] = @m.entity(@m.name("Stand"), c => {
+let hall : @m.Entity[Hall] = hall_pen.entity()
+
+///|
+let stand_pen : @m.Pen[Stand] = @m.pen(@m.name("Stand"), c => {
   hall: c.refers("hall_id", hall.name),
   pane: c.refers("pane_id", pane.name),
   times: c.mutable("times", @m.int),
   worked: c.derived("worked", @m.int),
 })
+
+///|
+let stand : @m.Entity[Stand] = stand_pen.entity()
 
 ///|
 let stand_worked : @m.Condition[Stand] = @m.condition("worked", of=stand, s => {
@@ -164,12 +123,13 @@ let few_words : @m.Type[String] = @m.text(least=0, most=9)
 
 ///|
 fn desks(held : Bool) -> Array[@m.Module] {
-  let desk : @m.Entity[Desk] = @m.entity(@m.name("Desk"), c => {
+  let desk_pen : @m.Pen[Desk] = @m.pen(@m.name("Desk"), c => {
     let whose = c.refers("whose", shop.name)
     let told = c.derived("told", @m.opt(@m.personal(few_words)))
     { whose, told: if held { c.held_by(told, whose) } else { told }, }
   })
-  let word : @m.Entity[Word] = @m.entity(@m.name("Word"), c => {
+  let desk : @m.Entity[Desk] = desk_pen.entity()
+  let word_pen : @m.Pen[Word] = @m.pen(@m.name("Word"), c => {
     let whose = c.refers("whose", shop.name)
     {
       desk: c.refers("desk_id", desk.name),
@@ -178,6 +138,7 @@ fn desks(held : Bool) -> Array[@m.Module] {
       at: c.col("at", @m.int),
     }
   })
+  let word : @m.Entity[Word] = word_pen.entity()
   bulbs([desk.part(), word.part()], wires=w => {
     w.compute(
       desk.f.told,
@@ -190,19 +151,14 @@ fn desks(held : Bool) -> Array[@m.Module] {
 
 ///|
 /// An interaction of this name whose rule is one a process or a timer could have as well.
-fn turned_by_name(name : String) -> @m.Part {
+fn turned_by_name(name : String) -> @m.Module {
   turned(name~, i => {
     [
       @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
-        @m.always(@m.apply(b.set(bulb.f.times, @m.lit(2))))
+        @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(2))))
       }),
     ]
   })
-}
-
-///|
-fn rewritten(column : String, why : String) -> Array[String] {
-  ["C20 Anew: Slip.\{column} cannot be rewritten: \{why}"]
 }
 
 ///|
@@ -220,59 +176,6 @@ fn not_of_the_row(asks : String) -> Array[String] {
 
 ///|
 let each_way : Array[Example] = [
-  // Each kind of column that only the kernel writes, or nobody after the row is born.
-  no(
-    "rewrites_computed",
-    "what is computed",
-    anew(s => [s.worked.col()]),
-    rewritten(
-      "worked", "it is computed: take it out of rewrites, and it follows by itself",
-    ),
-  ),
-  no(
-    "rewrites_stamped",
-    "whoever made the row",
-    anew(s => [s.by.col()]),
-    rewritten("by", "it is stamped with whoever made the row"),
-  ),
-  no(
-    "rewrites_counted",
-    "the number the kernel gives",
-    anew(s => [s.no.col()]),
-    rewritten("no", "it is counted by the kernel"),
-  ),
-  no(
-    "rewrites_fixed",
-    "what stays as it was born",
-    anew(s => [s.fixed.col()]),
-    rewritten("fixed", "it is not mutable"),
-  ),
-  no(
-    "rewrites_reference",
-    "where the row hangs",
-    anew(s => [s.lamp.col()]),
-    rewritten("lamp_id", "it is not mutable"),
-  ),
-  no(
-    "rewrites_loose_reference",
-    "a reference that may be of nothing",
-    anew(s => [s.other.col()]),
-    rewritten("other_id", "it is not mutable"),
-  ),
-  no(
-    "rewrites_two",
-    "one that may be and two that may not: each of the two is told",
-    anew(s => [s.fixed.col(), s.open.col(), s.no.col()]),
-    [
-      ..rewritten("fixed", "it is not mutable"),
-      ..rewritten("no", "it is counted by the kernel"),
-    ],
-  ),
-  yes(
-    "rewrites_kept",
-    "what has a value to start with, and what is mutable",
-    anew(s => [s.kept.col(), s.open.col()]),
-  ),
   // What a computed column goes by.
   no(
     "last_by_computed",
@@ -296,37 +199,37 @@ let each_way : Array[Example] = [
   no(
     "named_as_completed",
     "an interaction with the name a process gives what it does when it is completed",
-    bulbs([sends("Send"), turned_by_name("Send completed")]),
+    [..bulbs([sends("Send")]), turned_by_name("Send completed")],
     two_rules("Send completed#1"),
   ),
   no(
     "named_as_failed",
     "the same, when it has failed",
-    bulbs([sends("Send"), turned_by_name("Send failed")]),
+    [..bulbs([sends("Send")]), turned_by_name("Send failed")],
     two_rules("Send failed#1"),
   ),
   yes(
     "named_much_alike",
     "names that only begin alike",
-    bulbs([
-      sends("Send"),
-      due("Late"),
+    [
+      ..bulbs(due=[due("Late")], [sends("Send")]),
       turned_by_name("Sends completed"),
       turned_by_name("Late dues"),
-    ]),
+    ],
   ),
   yes(
     "one_name_for_each_kind",
     "a process, a timer, a setting and an interaction of one name",
-    bulbs([
-      sends("Send"),
-      due("Send"),
-      @m.setting("Send", @m.int).part(),
+    [
+      ..bulbs(due=[due("Send")], [
+        sends("Send"),
+        @m.setting("Send", @m.int).part(),
+      ]),
       turned_by_name("Send"),
-    ]),
+    ],
   ),
   // The row that causes a rule.
-  yes("own_row_of_a_timer", "the row that is due", bulbs([due("Late")])),
+  yes("own_row_of_a_timer", "the row that is due", bulbs([], due=[due("Late")])),
   yes(
     "own_row_of_an_answer",
     "the row that is answered",

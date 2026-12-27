@@ -166,7 +166,7 @@ fn only_state(counts : Counts_, another~ : Bool = false) -> @m.Module {
               let more = [x.set(sack.f.weight, x[sack.f.weight] + @m.lit(1L))]
               if another {
                 more.push(
-                  @m.born(sack, _ => {
+                  sack_pen.born(_ => {
                     [
                       sack.f.yard.from(x[sack.f.yard]),
                       sack.f.barn.from(x[sack.f.barn]),

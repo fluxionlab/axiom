@@ -116,7 +116,7 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       ty: c.ty,
       // What is computed has the id from a row that is held to it already. So has a row nobody writes: it goes with
       // those it is made of, and were it held as well, whoever puts it there would have to hold that row too.
-      refers: if c.how is (Derived | Tail(_, _)) || e.projects is Some(_) {
+      refers: if c.how is Derived || e.projects is Some(_) {
         None
       } else {
         c.ty.points_to()

@@ -310,7 +310,7 @@ async fn Desk::open_again(
   ended : String,
 ) -> Unit raise @driver.DriverError {
   let _ = tx.execute(
-    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IN (\{ended})",
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IN (\{ended})",
     [Text(id)],
   )
 }
@@ -366,7 +366,7 @@ async fn Desk::choose(
     return Some(kept_waiting)
   }
   let _ = tx.execute(
-    "UPDATE \{received} SET \"conclusion\" = 'differs', \"reason\" = NULL, \"status\" = NULL WHERE \{self.same_key()} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"cause\" = \{self.parameter(4, Text(0, 0))} AND \"conclusion\" IN ('refused', 'gave_up')",
+    "UPDATE \{received} SET \"conclusion\" = 'differs', \"reason\" = NULL WHERE \{self.same_key()} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"cause\" = \{self.parameter(4, Text(0, 0))} AND \"conclusion\" IN ('refused', 'gave_up')",
     [Text(id), Text(id), Text(id), mine.get_at(1).unwrap_or(Null)],
   )
   self.open_again(tx, id, "'refused', 'gave_up', 'differs'")
@@ -395,7 +395,7 @@ async fn Desk::let_go(
     at=(self.clock)(),
   )
   let _ = tx.execute(
-    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \{self.same_key()} AND \"conclusion\" = 'refused' AND \"reason\" = '\{earlier_not_done.code}'",
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \{self.same_key()} AND \"conclusion\" = 'refused' AND \"reason\" = '\{earlier_not_done.code}'",
     [Text(it.id), Text(it.id)],
   ) catch {
     err => raise self.stop(err)

@@ -331,10 +331,13 @@ struct Picture {
 }
 
 ///|
-let picture : @m.Entity[Picture] = @m.entity(@m.name("Picture"), c => {
+let picture_pen : @m.Pen[Picture] = @m.pen(@m.name("Picture"), c => {
   whose: c.caller("whose", user.name),
   file: c.col("file", public_(@m.blob)),
 })
+
+///|
+let picture : @m.Entity[Picture] = picture_pen.entity()
 
 ///|
 struct Hang {
@@ -348,8 +351,9 @@ let hang : @m.Interaction[Hang, Unit, User] = @m.interaction(
   who=me,
   outcome=@m.done(),
   i => { file: i.arg("file", @m.blob), pictures: i.appends(picture), },
-  decide=(_, args, i) => [i.pictures.row([picture.f.file.to(args[i.file])])],
-  does=(_, _) => [],
+  decide=(_, args, i) => {
+    [picture_pen.row(i.pictures, [picture.f.file.to(args[i.file])])]
+  },
 )
 
 ///|

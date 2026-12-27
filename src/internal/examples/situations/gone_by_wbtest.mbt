@@ -12,11 +12,14 @@ struct Cellar {
 }
 
 ///|
-let cellar : @m.Entity[Cellar] = @m.entity(@m.name("Cellar"), c => {
+let cellar_pen : @m.Pen[Cellar] = @m.pen(@m.name("Cellar"), c => {
   number: c.mutable("number", @m.int),
   firm: c.col("firm", @m.int),
   holds: c.derived("holds", @m.int),
 })
+
+///|
+let cellar : @m.Entity[Cellar] = cellar_pen.entity()
 
 ///|
 struct Tin {
@@ -29,7 +32,7 @@ struct Tin {
 }
 
 ///|
-let tin : @m.Entity[Tin] = @m.entity(
+let tin_pen : @m.Pen[Tin] = @m.pen(
   @m.name("Tin"),
   c => {
     cellar: c.refers("cellar_id", cellar.name),
@@ -44,6 +47,9 @@ let tin : @m.Entity[Tin] = @m.entity(
   },
   keys=c => [@m.key([c.cellar.col(), c.k.col()], or_refuse=no)],
 )
+
+///|
+let tin : @m.Entity[Tin] = tin_pen.entity()
 
 ///|
 struct Store_tin {
@@ -109,7 +115,9 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
         told: i.arg("told", @m.int),
       }
     },
-    does=(i, _) => {
+  )
+  @m.module_("tins", [cellar.part(), tin.part(), store.part()], wires=w => {
+    w.when_asked(store, (i, _) => {
       let skip = @m.skip(why="it is another")
       let make = (k : Int64, e : @m.Event[Tin, Store_tin], by : GivenBy) => {
         let n = match by {
@@ -118,21 +126,24 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
           WhatMayChange => e[i.cellar.then(cellar.f.number)]
           ThePayload => e[i.told]
         }
-        @m.or_born([f.cellar.matches(e[i.cellar]), f.k.matches(@m.lit(k))], [
-          f.n.from(n),
-          f.m.from(@m.lit(0L)),
-          f.near.from(@m.none()),
-          f.st.born(P),
-        ])
+        tin_pen.or_born(
+          [f.cellar.matches(e[i.cellar]), f.k.matches(@m.lit(k))],
+          [
+            f.n.from(n),
+            f.m.from(@m.lit(0L)),
+            f.near.from(@m.none()),
+            f.st.born(P),
+          ],
+        )
       }
       let makes_only = (k : Int64) => {
         @m.at(tin, e => make(k, e, WrittenOut), (x, _) => {
-          @m.always(@m.apply(x.set(f.near, @m.none())))
+          @m.always(tin_pen.apply(x.set(f.near, @m.none())))
         })
       }
       let writes = (m : Int64) => {
         @m.at(tin, e => @m.by_id(e[i.tin]), (x, _) => {
-          @m.always(@m.apply(x.set(f.m, @m.lit(m))))
+          @m.always(tin_pen.apply(x.set(f.m, @m.lit(m))))
         })
       }
       let few = @m.lit(1L)
@@ -142,7 +153,7 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
             @m.at(tin, e => make(5L, e, by), (x, _) => {
               @m.when(
                 x[f.n].less(few),
-                @m.apply(x.set(f.m, x[f.cellar.then(cellar.f.holds)])),
+                tin_pen.apply(x.set(f.m, x[f.cellar.then(cellar.f.holds)])),
               ).otherwise(skip)
             }),
             makes_only(7L),
@@ -150,16 +161,16 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
         NewInTheSet(by) =>
           [
             @m.at(tin, e => make(5L, e, by), (x, _) => {
-              @m.always(@m.apply(x.set(f.near, @m.none())))
+              @m.always(tin_pen.apply(x.set(f.near, @m.none())))
             }),
             @m.each(
               tin,
               within=f.cellar,
               of=e => e[i.cellar],
               where_=(x, _) => x[f.n].less(few),
-              order_by=[f.k.rising()],
+              through=tin_pen.rows_in_turn(f.k.rising()),
               rows=@m.WithNew,
-              (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(1L)))),
+              (x, _) => @m.always(tin_pen.apply(x.set(f.m, @m.lit(1L)))),
             ),
           ]
         _ =>
@@ -172,14 +183,14 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
                 NearOne => x[f.near].is_none().negate()
                 _ => x[f.n].less(few)
               }
-              @m.when(cond, @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(skip)
+              @m.when(cond, tin_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+                skip,
+              )
             }),
             writes(2L),
           ]
       }
-    },
-  )
-  @m.module_("tins", [cellar.part(), tin.part(), store.part()], wires=w => {
+    })
     w.compute(cellar.f.holds, @m.count(tin, by=f.cellar))
   })
 }

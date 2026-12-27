@@ -5,7 +5,7 @@ pub struct Columns[E] {
   priv columns : Array[@plan.ColumnPlan]
   priv sequences : Array[(String, Array[String])]
   priv on_remove : Map[String, @plan.OnRemove]
-  priv one_of : Array[(Array[String], Bool)]
+  priv one_of : Array[@plan.OneOfPlan]
   /// Those that came with groups of columns.
   priv checks : Array[@plan.CheckPlan]
   priv gathered : Gathered
@@ -312,30 +312,6 @@ pub impl[T : Textual] TextualOpt for T? with fn letters_opt(self) {
 }
 
 ///|
-/// The last `keep` characters of a column, such as those of a telephone number. The kernel writes
-/// them with the column. They are not secret and no look at them is put on record, but they are his
-/// and are erased with him.
-pub fn[E, T : Textual, K : Own] Columns::tail(
-  self : Columns[E],
-  name : String,
-  of~ : Field[E, Personal[T], K],
-  keep~ : Int32,
-) -> Field[E, Personal[String], Derived] {
-  self.add(name, personal(text(least=0, most=keep)), Tail(of.name, keep))
-}
-
-///|
-/// The same of a column that may be empty. Where it is, so is this one.
-pub fn[E, T : Textual, K : Own] Columns::tail_opt(
-  self : Columns[E],
-  name : String,
-  of~ : Field[E, Personal[T?], K],
-  keep~ : Int32,
-) -> Field[E, Personal[String?], Derived] {
-  self.add(name, personal(opt(text(least=0, most=keep))), Tail(of.name, keep))
-}
-
-///|
 /// A kind of row. `f` holds its columns.
 pub struct Entity[E] {
   name : Name[E]
@@ -349,7 +325,7 @@ pub struct Entity[E] {
 ///|
 /// `keys`: what no two rows have the same. `gates`: what has to hold when a row comes into a state.
 /// `checks`: what holds among its columns at any time. `apart`: which rows never overlap in time.
-pub fn[E] entity(
+fn[E] entity(
   name : Name[E],
   columns : (Columns[E]) -> E,
   keys~ : (E) -> Array[Key[E]] = _ => [],
@@ -370,7 +346,7 @@ pub fn[E] entity(
       gates: gates(f).map(g => g.plan),
       checks: [..c.checks, ..checks(f).map(c => c.plan)],
       aparts: apart(f).map(a => a.plan),
-      one_of: c.one_of.map(g => (g.0.copy(), g.1)),
+      one_of: c.one_of.map(g => { ..g, columns: g.columns.copy(), }),
       on_remove: c.on_remove.copy(),
       sequences: c.sequences.copy(),
     },
@@ -408,6 +384,8 @@ pub struct Module {
   priv codes : @code.Codes
   priv owns : Array[(String, Mark)]
   priv signed : Array[(String, String, Mark)]
+  /// What it does when a moment comes, be the timer its own or of another module.
+  priv due : Array[(@plan.TimerPlan, Array[@plan.StepPlan])]
 }
 
 ///|
@@ -423,6 +401,7 @@ pub fn module_(
     wires: [],
     derived: [],
     asked: [],
+    due: [],
     gathered: Gathered::new(),
   }
   wires(w)
@@ -465,6 +444,7 @@ pub fn module_(
       parts: parts.map(p => p.plan),
       wires: w.wires.copy(),
       derived: w.derived.copy(),
+      said: all.map(g => g.said).flatten(),
       unrecorded: all.map(g => g.unrecorded).flatten(),
       used: all.map(g => g.used).flatten(),
       unfit: all.map(g => g.unfit).flatten(),
@@ -473,13 +453,54 @@ pub fn module_(
     codes,
     owns: all.map(g => g.owns).flatten(),
     signed: all.map(g => g.signed).flatten(),
+    due: w.due.copy(),
   }
 }
 
 ///|
-/// What the module says, with the types taken off. Only a package of the framework can ask.
-pub fn Module::plan(self : Module, _cap : @kernel.Cap) -> @plan.ModulePlan {
-  self.plan
+/// What the modules of an application say, with the types taken off. They are asked together, for what is
+/// done when a moment comes may be said in another module than the one that has the timer. Only a package
+/// of the framework can ask.
+pub fn plans_of_modules(
+  modules : Array[Module],
+  _cap : @kernel.Cap,
+) -> Array[@plan.ModulePlan] {
+  let held = modules
+    .map(m => m.plan.parts)
+    .flatten()
+    .filter_map(p => if p is Timer(t) { Some(t) } else { None })
+  modules.map(m => {
+    let unfit = m.plan.unfit.copy()
+    for one in m.due {
+      if !held.contains(one.0) {
+        unfit.push({
+          kind: DueNowhere,
+          at: one.0.name,
+          what: "module \{m.plan.name} says what is done when it is due, and no module holds this timer: it would never be done. Put the timer among the parts of a module",
+        })
+      }
+    }
+    let parts = m.plan.parts.map(p => {
+      guard p is Timer(t) else { return p }
+      // What it is given itself comes first, as long as that can be written.
+      let steps = t.steps.copy()
+      for m in modules {
+        for one in m.due {
+          if one.0 == t {
+            steps.append(one.1)
+          }
+        }
+      }
+      Timer({ ..t, steps, })
+    })
+    { ..m.plan, parts, unfit, }
+  })
+}
+
+///|
+/// The same of one module that stands alone.
+pub fn Module::plan(self : Module, cap : @kernel.Cap) -> @plan.ModulePlan {
+  plans_of_modules([self], cap)[0]
 }
 
 ///|

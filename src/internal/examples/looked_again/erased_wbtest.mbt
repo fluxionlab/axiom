@@ -31,8 +31,8 @@ struct Choir {
 
 ///|
 /// `checks`: how many may be in it at the most is asked when all is done.
-fn choir_with(checks : Bool) -> @m.Entity[Choir] {
-  @m.entity(
+fn choir_with(checks : Bool) -> @m.Pen[Choir] {
+  @m.pen(
     @m.name("Choir"),
     c => {
       named: c.derived("named", @m.int),
@@ -49,10 +49,10 @@ fn choir_with(checks : Bool) -> @m.Entity[Choir] {
 }
 
 ///|
-let choir : @m.Entity[Choir] = choir_with(false)
+let choir : @m.Entity[Choir] = choir_with(false).entity()
 
 ///|
-let choir_asked : @m.Entity[Choir] = choir_with(true)
+let choir_asked : @m.Entity[Choir] = choir_with(true).entity()
 
 ///|
 struct Singer {
@@ -62,13 +62,16 @@ struct Singer {
 }
 
 ///|
-let singer : @m.Entity[Singer] = @m.entity(@m.name("Singer"), c => {
+let singer_pen : @m.Pen[Singer] = @m.pen(@m.name("Singer"), c => {
   choir: c.refers("choir_id", choir.name),
   name: c.held_by_itself(c.col("name", @m.personal(@m.text(least=1, most=20)))),
   standing: c.erases(c.state("standing", all=[Welcome, Left], born=[Welcome]), on=[
     Left,
   ]),
 })
+
+///|
+let singer : @m.Entity[Singer] = singer_pen.entity()
 
 ///|
 struct Farewell {
@@ -78,11 +81,14 @@ struct Farewell {
 }
 
 ///|
-let farewell : @m.Entity[Farewell] = @m.entity(@m.name("Farewell"), c => {
+let farewell_pen : @m.Pen[Farewell] = @m.pen(@m.name("Farewell"), c => {
   choir: c.refers("choir_id", choir.name),
   singer: c.refers("singer_id", singer.name),
   were: c.col("were", @m.int),
 })
+
+///|
+let farewell : @m.Entity[Farewell] = farewell_pen.entity()
 
 ///|
 struct Parts {
@@ -127,7 +133,7 @@ fn parts_by(
         raise ctx.refuse(i.no)
       }
       [
-        i.rows.row([
+        farewell_pen.row(i.rows, [
           farewell.f.choir.to(args[i.choir]),
           farewell.f.singer.to(args[i.singer]),
           farewell.f.were.to(row[of]),
@@ -167,7 +173,7 @@ fn choirs(
         w.on(farewell.born(), [
           @m.at(singer, e => @m.by_id(e[farewell.f.singer]), (s, _) => {
             @m.always(
-              @m.apply(
+              singer_pen.apply(
                 s.moves(
                   singer.f.standing,
                   from=[Welcome],

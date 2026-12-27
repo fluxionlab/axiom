@@ -13,7 +13,7 @@ priv struct Barge {
 }
 
 ///|
-let barge : @m.Entity[Barge] = @m.entity(
+let barge_pen : @m.Pen[Barge] = @m.pen(
   @m.name("Barge"),
   c => {
     k: c.col("k", @m.int),
@@ -25,14 +25,20 @@ let barge : @m.Entity[Barge] = @m.entity(
 )
 
 ///|
+let barge : @m.Entity[Barge] = barge_pen.entity()
+
+///|
 priv struct Tow {
   barge : @m.Field[Tow, @m.Id[Barge], @m.Link]
 }
 
 ///|
-let tow : @m.Entity[Tow] = @m.entity(@m.name("Tow"), c => {
+let tow_pen : @m.Pen[Tow] = @m.pen(@m.name("Tow"), c => {
   barge: c.refers("barge_id", barge.name, on_remove=RemoveToo),
 })
+
+///|
+let tow : @m.Entity[Tow] = tow_pen.entity()
 
 ///|
 priv struct Towing {
@@ -58,11 +64,10 @@ let towing : @m.Interaction[Towing, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.tows.row([tow.f.barge.to(args[i.one])]),
-      i.tows.row([tow.f.barge.to(args[i.other])]),
+      tow_pen.row(i.tows, [tow.f.barge.to(args[i.one])]),
+      tow_pen.row(i.tows, [tow.f.barge.to(args[i.other])]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -144,7 +149,7 @@ fn barge_seven(cases : (@m.Host[Barge, Tow]) -> OnTow) -> @m.Step[Tow] {
   @m.at(
     barge,
     _ => {
-      @m.or_born([barge.f.k.matches(@m.lit(7L))], [
+      barge_pen.or_born([barge.f.k.matches(@m.lit(7L))], [
         barge.f.kind.from(@m.lit(1L)),
         barge.f.n.from(@m.lit(5L)),
         barge.f.st.born(P),
@@ -156,12 +161,12 @@ fn barge_seven(cases : (@m.Host[Barge, Tow]) -> OnTow) -> @m.Step[Tow] {
 
 ///|
 fn lets_go(x : @m.Host[Barge, Tow]) -> @m.Then[Barge, Tow] {
-  @m.apply(x.moves(barge.f.st, from=[P], to=D, or_refuse=no))
+  barge_pen.apply(x.moves(barge.f.st, from=[P], to=D, or_refuse=no))
 }
 
 ///|
 fn doubles(x : @m.Host[Barge, Tow]) -> @m.Then[Barge, Tow] {
-  @m.apply(x.set(barge.f.n, x[barge.f.n] + x[barge.f.n]))
+  barge_pen.apply(x.set(barge.f.n, x[barge.f.n] + x[barge.f.n]))
 }
 
 ///|
@@ -177,7 +182,7 @@ async test "one kind each: the same rule twice, two that make sure of one row, a
   towed("about two barges", "1 10 p, 2 10 p; ", [doubled], 1, 2)
   let adds = (n : Int64) => {
     barge_seven(x => {
-      @m.always(@m.apply(x.set(barge.f.n, x[barge.f.n] + @m.lit(n))))
+      @m.always(barge_pen.apply(x.set(barge.f.n, x[barge.f.n] + @m.lit(n))))
     })
   }
   towed(
@@ -229,7 +234,7 @@ async test "a rule whose arms are of two kinds belongs together with another by 
     x[barge.f.kind].equals(@m.lit(kind))
   }
   let holds = (x : @m.Host[Barge, Tow]) => {
-    @m.apply(x.moves(barge.f.st, from=[P], to=H, or_refuse=no))
+    barge_pen.apply(x.moves(barge.f.st, from=[P], to=H, or_refuse=no))
   }
   let not_it = @m.skip(why="of another kind")
   let first = towed_one(x => {

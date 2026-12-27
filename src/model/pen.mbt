@@ -111,6 +111,70 @@ pub fn[E, V] Pen::or_born(
 }
 
 ///|
+/// Which goes first where several rules, or one rule for several causes, meet in the same row in the same
+/// layer. The owner of that row says it, and it goes wherever these cases go: by `place`, and among those
+/// of the same place by `by`, what each was given or what the row that caused it says. Where that is the
+/// same too, the ids of what caused them tell. So two rules that one and the same row sets off are to be
+/// given different places: they have nothing else to be told apart by. It is compared with what this pen
+/// says of others, and never with what another pen says: a rule about two owners' rows has a turn from each.
+///
+/// `cases` may be about a row of somebody else, where what is made there moves a total of this one.
+pub fn[E, H, V] Pen::in_turn(
+  self : Pen[E],
+  cases : Cases[H, V],
+  place~ : Int32 = 0,
+  by~ : Array[InTurn[H, V]] = [],
+) -> Cases[H, V] {
+  let name = self.entity.plan.name
+  let unfit = []
+  if cases.bag.turns.iter().any(t => t.pen == name) {
+    unfit.push(
+      (
+        @plan.MistakeKind::TurnGivenTwice,
+        "the pen of \{name} gives it a turn twice: only one can be meant",
+      ),
+    )
+  }
+  let turn : @plan.TurnPlan = {
+    pen: name,
+    line: { place, by: by.map(t => { of: t.ast, rising: t.up, }), },
+  }
+  let bag = self.signs({
+    ..cases.bag,
+    turns: [..cases.bag.turns, turn],
+    unfit: [..cases.bag.unfit, ..unfit],
+  })
+  { ..cases, bag, }
+}
+
+///|
+/// In which order `each` goes through its rows, where what is done for one has a bearing on the next: by
+/// columns of theirs, the id last. The owner of what they meet in says it, be the rows its own or not.
+pub fn[E, H] Pen::rows_in_turn(
+  self : Pen[E],
+  first : RowOrder[H],
+  more~ : Array[RowOrder[H]] = [],
+) -> Through[H] {
+  {
+    order: ordered(first, more),
+    from: Some([self.entity.plan.name]),
+    take: None,
+    bag: self.signs(Bag::empty()),
+  }
+}
+
+///|
+/// This pen says the same of the order of these rows. What is done for one of them may have a bearing on the next in
+/// rows of several owners, and then each of these has to say it.
+pub fn[E, H] Pen::also_in_turn(
+  self : Pen[E],
+  through : Through[H],
+) -> Through[H] {
+  let from = [..through.from.unwrap_or([]), self.entity.plan.name]
+  { ..through, from: Some(from), bag: self.signs(through.bag), }
+}
+
+///|
 /// A row a decision hands over.
 pub fn[E, I] Pen::row(
   self : Pen[E],
@@ -118,7 +182,7 @@ pub fn[E, I] Pen::row(
   cells : Array[Cell[Plain, Plain, E]],
 ) -> NewRow[I] raise {
   self.writes_in(into.mark)
-  into.row(cells)
+  { given: Append(entity=into.entity, id=None, values_of(into.entity, cells)), }
 }
 
 ///|
@@ -130,55 +194,9 @@ pub fn[E, I, U] Pen::numbered(
   cells : Array[Cell[Plain, Plain, E]],
 ) -> Numbered[I, E] raise {
   self.writes_in(into.mark)
-  ctx.numbered(into, cells)
-}
-
-///|
-/// A new version of a row that a decision hands over.
-pub fn[E, I] Pen::version(
-  self : Pen[E],
-  into : Rewrites[I, E],
-  old : Row[E],
-  cells : Array[Rewritten[E]],
-) -> NewRow[I] raise {
-  self.writes_in(into.mark)
-  into.version(old, cells)
-}
-
-///|
-/// What is done outside for a row, see `process`: it moves the state of that row.
-pub fn[E, S : State, P] Pen::process(
-  self : Pen[E],
-  name : String,
-  state~ : (E) -> Field[E, S, Staged],
-  starts~ : Array[S],
-  sends~ : (Host[E, Plain]) -> Array[Sent[E]],
-  retry~ : Retry,
-  receipt~ : (Columns[P]) -> P,
-  completed~ : (P) -> Array[Step[Answer[E, P]]],
-  failed~ : Array[Step[Answer[E, Failure]]],
-  unknown~ : S,
-  look_up~ : LookUp,
-  turned~ : Turned[E, P],
-  late? : Late[E, P],
-) -> Process[E, P] {
-  let made = process(
-    name,
-    of=self.entity,
-    state~,
-    starts~,
-    sends~,
-    retry~,
-    receipt~,
-    completed~,
-    failed~,
-    unknown~,
-    look_up~,
-    turned~,
-    late?,
-  )
-  made.gathered.signed.push((name, self.entity.plan.name, self.entity.mark))
-  made
+  let values = values_of(into.entity, cells)
+  let id = ctx.port.number(into.entity)
+  { id, given: Append(entity=into.entity, id=Some(id), values), }
 }
 
 ///|

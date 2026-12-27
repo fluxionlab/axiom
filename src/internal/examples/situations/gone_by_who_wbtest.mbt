@@ -12,12 +12,15 @@ struct Vat {
 }
 
 ///|
-let vat : @m.Entity[Vat] = @m.entity(@m.name("Vat"), c => {
+let vat_pen : @m.Pen[Vat] = @m.pen(@m.name("Vat"), c => {
   number: c.mutable("number", @m.int),
   read: c.mutable("read", @m.int),
   holds: c.derived("holds", @m.int),
   fit: c.derived("fit", @m.int),
 })
+
+///|
+let vat : @m.Entity[Vat] = vat_pen.entity()
 
 ///|
 struct Keg {
@@ -30,7 +33,7 @@ struct Keg {
 }
 
 ///|
-let keg : @m.Entity[Keg] = @m.entity(
+let keg_pen : @m.Pen[Keg] = @m.pen(
   @m.name("Keg"),
   c => {
     vat: c.refers("vat_id", vat.name),
@@ -42,6 +45,9 @@ let keg : @m.Entity[Keg] = @m.entity(
   },
   keys=c => [@m.key([c.vat.col(), c.k.col()], or_refuse=no)],
 )
+
+///|
+let keg : @m.Entity[Keg] = keg_pen.entity()
 
 ///|
 /// One part of what is asked. Only the first may be changed; it is written by nobody here.
@@ -192,137 +198,137 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
         keg: i.arg_row("keg", keg.name, missing=no, on_its_own=why),
       }
     },
-    does=(i, _) => {
-      let skip = @m.skip(why="it is another")
-      let make = (k : Int64, e : @m.Event[Keg, Tap_vat]) => {
-        @m.or_born([f.vat.matches(e[i.vat]), f.k.matches(@m.lit(k))], [
-          f.n.from(e[i.vat.then(vat.f.number)]),
-          f.m.from(@m.lit(0L)),
-          f.ok.from(@m.lit(false)),
-          f.st.born(self.st()),
-        ])
-      }
-      let holds = (x : @m.Host[Keg, Tap_vat]) => {
-        asked_of(
-          self.said,
-          self.parts,
-          part => {
-            match part {
-              Number => x[f.n].less(@m.lit(1L))
-              Key => x[f.k].less(@m.lit(1L))
-              State => x[f.st].among([P])
-              OneOfTwo => x[f.st].among([P, H])
-              Above => x[f.vat.then(vat.f.number)].less(@m.lit(1L))
-            }
-          },
-          x.id(),
-        )
-      }
-      let through = (
-        where_ : (@m.Raw[Keg, Tap_vat]) -> @m.Expr[Keg, Tap_vat, Bool],
-      ) => {
-        @m.each(
-          keg,
-          within=f.vat,
-          of=e => e[i.vat],
-          where_=(x, _) => where_(x),
-          order_by=[f.k.rising()],
-          rows=@m.WithNew,
-          (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(1L)))),
-        )
-      }
-      let rules = match self.place {
-        Branch =>
-          [
-            @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
-              @m.when(holds(x), @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(
-                skip,
-              )
-            }),
-            @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
-              @m.always(@m.apply(x.set(f.m, @m.lit(2L))))
-            }),
-          ]
-        NewBranch =>
-          [
-            @m.at(keg, e => make(self.k(), e), (x, _) => {
-              @m.when(
-                holds(x),
-                @m.apply(x.set(f.m, x[f.vat.then(vat.f.holds)])),
-              ).otherwise(skip)
-            }),
-            @m.at(keg, e => make(7L, e), (x, _) => {
-              @m.always(@m.apply(x.set(f.ok, @m.lit(false))))
-            }),
-          ]
-        Chosen =>
-          [
-            @m.at(keg, e => make(self.k(), e), (x, _) => {
-              @m.always(@m.apply(x.set(f.ok, @m.lit(false))))
-            }),
-            through(x => {
-              asked_of(
-                self.said,
-                self.parts,
-                part => {
-                  match part {
-                    Number => x[f.n].less(@m.lit(1L))
-                    Key => x[f.k].less(@m.lit(1L))
-                    State => x[f.st].among([P])
-                    OneOfTwo => x[f.st].among([P, H])
-                    // The types do not let another row in here.
-                    Above => @m.lit(false)
-                  }
-                },
-                x.id(),
-              )
-            }),
-          ]
-        Value =>
-          [
-            @m.at(keg, e => make(self.k(), e), (x, _) => {
-              @m.always(@m.apply(x.set(f.ok, holds(x))))
-            }),
-            through(x => x[f.ok]),
-          ]
-        OtherVat =>
-          [
-            @m.at(keg, e => make(self.k(), e), (x, _) => {
-              @m.when(holds(x), @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(
-                skip,
-              )
-            }),
-            @m.at(vat, e => @m.by_id(e[i.other]), (x, _) => {
-              @m.always(@m.apply(x.set(vat.f.number, @m.lit(8L))))
-            }),
-          ]
-        Total | TotalMoved =>
-          [
-            @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
-              @m.always(
-                @m.apply(
-                  if self.place is Total {
-                    x.set(f.n, @m.lit(2L))
-                  } else {
-                    x.moves(f.st, from=[P], to=H, or_refuse=no)
-                  },
-                ),
-              )
-            }),
-            @m.at(vat, e => @m.by_id(e[i.vat]), (x, _) => {
-              @m.always(@m.apply(x.set(vat.f.read, x[vat.f.fit])))
-            }),
-          ]
-      }
-      if self.turned {
-        [rules[1], rules[0]]
-      } else {
-        rules
-      }
-    },
   )
   [
     @m.module_("kegs", [vat.part(), keg.part(), tap.part()], wires=w => {
+      w.when_asked(tap, (i, _) => {
+        let skip = @m.skip(why="it is another")
+        let make = (k : Int64, e : @m.Event[Keg, Tap_vat]) => {
+          keg_pen.or_born([f.vat.matches(e[i.vat]), f.k.matches(@m.lit(k))], [
+            f.n.from(e[i.vat.then(vat.f.number)]),
+            f.m.from(@m.lit(0L)),
+            f.ok.from(@m.lit(false)),
+            f.st.born(self.st()),
+          ])
+        }
+        let holds = (x : @m.Host[Keg, Tap_vat]) => {
+          asked_of(
+            self.said,
+            self.parts,
+            part => {
+              match part {
+                Number => x[f.n].less(@m.lit(1L))
+                Key => x[f.k].less(@m.lit(1L))
+                State => x[f.st].among([P])
+                OneOfTwo => x[f.st].among([P, H])
+                Above => x[f.vat.then(vat.f.number)].less(@m.lit(1L))
+              }
+            },
+            x.id(),
+          )
+        }
+        let through = (
+          where_ : (@m.Raw[Keg, Tap_vat]) -> @m.Expr[Keg, Tap_vat, Bool],
+        ) => {
+          @m.each(
+            keg,
+            within=f.vat,
+            of=e => e[i.vat],
+            where_=(x, _) => where_(x),
+            through=keg_pen.rows_in_turn(f.k.rising()),
+            rows=@m.WithNew,
+            (x, _) => @m.always(keg_pen.apply(x.set(f.m, @m.lit(1L)))),
+          )
+        }
+        let rules = match self.place {
+          Branch =>
+            [
+              @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
+                @m.when(holds(x), keg_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+                  skip,
+                )
+              }),
+              @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
+                @m.always(keg_pen.apply(x.set(f.m, @m.lit(2L))))
+              }),
+            ]
+          NewBranch =>
+            [
+              @m.at(keg, e => make(self.k(), e), (x, _) => {
+                @m.when(
+                  holds(x),
+                  keg_pen.apply(x.set(f.m, x[f.vat.then(vat.f.holds)])),
+                ).otherwise(skip)
+              }),
+              @m.at(keg, e => make(7L, e), (x, _) => {
+                @m.always(keg_pen.apply(x.set(f.ok, @m.lit(false))))
+              }),
+            ]
+          Chosen =>
+            [
+              @m.at(keg, e => make(self.k(), e), (x, _) => {
+                @m.always(keg_pen.apply(x.set(f.ok, @m.lit(false))))
+              }),
+              through(x => {
+                asked_of(
+                  self.said,
+                  self.parts,
+                  part => {
+                    match part {
+                      Number => x[f.n].less(@m.lit(1L))
+                      Key => x[f.k].less(@m.lit(1L))
+                      State => x[f.st].among([P])
+                      OneOfTwo => x[f.st].among([P, H])
+                      // The types do not let another row in here.
+                      Above => @m.lit(false)
+                    }
+                  },
+                  x.id(),
+                )
+              }),
+            ]
+          Value =>
+            [
+              @m.at(keg, e => make(self.k(), e), (x, _) => {
+                @m.always(keg_pen.apply(x.set(f.ok, holds(x))))
+              }),
+              through(x => x[f.ok]),
+            ]
+          OtherVat =>
+            [
+              @m.at(keg, e => make(self.k(), e), (x, _) => {
+                @m.when(holds(x), keg_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+                  skip,
+                )
+              }),
+              @m.at(vat, e => @m.by_id(e[i.other]), (x, _) => {
+                @m.always(vat_pen.apply(x.set(vat.f.number, @m.lit(8L))))
+              }),
+            ]
+          Total | TotalMoved =>
+            [
+              @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
+                @m.always(
+                  keg_pen.apply(
+                    if self.place is Total {
+                      x.set(f.n, @m.lit(2L))
+                    } else {
+                      x.moves(f.st, from=[P], to=H, or_refuse=no)
+                    },
+                  ),
+                )
+              }),
+              @m.at(vat, e => @m.by_id(e[i.vat]), (x, _) => {
+                @m.always(vat_pen.apply(x.set(vat.f.read, x[vat.f.fit])))
+              }),
+            ]
+        }
+        if self.turned {
+          [rules[1], rules[0]]
+        } else {
+          rules
+        }
+      })
       w.compute(vat.f.holds, @m.count(keg, by=f.vat))
       w.compute(
         vat.f.fit,

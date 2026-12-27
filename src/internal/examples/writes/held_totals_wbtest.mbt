@@ -7,10 +7,10 @@
 // total before it is written, where the database cannot judge it once more.
 
 ///|
-let box_full : @m.Refusal = @m.refusal("box_full", status=409)
+let box_full : @m.Refusal = @m.refusal("box_full")
 
 ///|
-let too_many : @m.Refusal = @m.refusal("too_many", status=409)
+let too_many : @m.Refusal = @m.refusal("too_many")
 
 ///|
 /// `each`: how many coins there may be in each box that stands in it.
@@ -19,9 +19,12 @@ struct Rack {
 }
 
 ///|
-let rack : @m.Entity[Rack] = @m.entity(@m.name("Rack"), c => {
+let rack_pen : @m.Pen[Rack] = @m.pen(@m.name("Rack"), c => {
   each: c.col("each", @m.int),
 })
+
+///|
+let rack : @m.Entity[Rack] = rack_pen.entity()
 
 ///|
 /// `n`: how many coins are in it. `last`: the number on the one with the greatest `at`. `most`: what the
@@ -35,7 +38,7 @@ struct Box {
 }
 
 ///|
-let box_ : @m.Entity[Box] = @m.entity(
+let box__pen : @m.Pen[Box] = @m.pen(
   @m.name("Box"),
   c => {
     rack: c.refers("rack_id", rack.name),
@@ -55,6 +58,9 @@ let box_ : @m.Entity[Box] = @m.entity(
 )
 
 ///|
+let box_ : @m.Entity[Box] = box__pen.entity()
+
+///|
 struct Coin {
   box_ : @m.Field[Coin, @m.Id[Box], @m.Link]
   at : @m.Field[Coin, Int64, @m.Fixed]
@@ -62,11 +68,14 @@ struct Coin {
 }
 
 ///|
-let coin : @m.Entity[Coin] = @m.entity(@m.name("Coin"), c => {
+let coin_pen : @m.Pen[Coin] = @m.pen(@m.name("Coin"), c => {
   box_: c.refers("box_id", box_.name),
   at: c.col("at", @m.int),
   no: c.col("no", @m.int),
 })
+
+///|
+let coin : @m.Entity[Coin] = coin_pen.entity()
 
 ///|
 /// Somebody who puts a coin in looks how many there are then. `saw` is that.
@@ -77,11 +86,14 @@ struct Glance {
 }
 
 ///|
-let glance : @m.Entity[Glance] = @m.entity(@m.name("Glance"), c => {
+let glance_pen : @m.Pen[Glance] = @m.pen(@m.name("Glance"), c => {
   box_: c.refers("box_id", box_.name),
   no: c.col("no", @m.int),
   saw: c.mutable("saw", @m.int),
 })
+
+///|
+let glance : @m.Entity[Glance] = glance_pen.entity()
 
 ///|
 struct PutIn {
@@ -104,14 +116,13 @@ let adds : @m.Interaction[PutIn, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.coins.row([
+      coin_pen.row(i.coins, [
         coin.f.box_.to(args[i.box_]),
         coin.f.at.to(args[i.at]),
         coin.f.no.to(args[i.no]),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -137,19 +148,18 @@ let adds_and_reads : @m.Interaction[PutInAndLook, Unit, @m.System] = @m.interact
   },
   decide=(_, args, i) => {
     [
-      i.coins.row([
+      coin_pen.row(i.coins, [
         coin.f.box_.to(args[i.box_]),
         coin.f.at.to(args[i.at]),
         coin.f.no.to(args[i.no]),
       ]),
-      i.glances.row([
+      glance_pen.row(i.glances, [
         glance.f.box_.to(args[i.box_]),
         glance.f.no.to(args[i.no]),
         glance.f.saw.to(0L),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -172,7 +182,7 @@ let boxes_ : @m.Module = @m.module_(
     )
     w.on(glance.born(), [
       @m.at(glance, _ => @m.own_row(), (x, _) => {
-        @m.always(@m.apply(x.set(g.saw, x[g.box_.then(b.n)])))
+        @m.always(glance_pen.apply(x.set(g.saw, x[g.box_.then(b.n)])))
       }),
     ])
   },

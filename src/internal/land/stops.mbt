@@ -78,20 +78,12 @@ fn refused_by_key(entity : String, key : @plan.KeyPlan) -> @run.Stop {
 
 ///|
 fn still_referenced(entity : String, column : String) -> @run.Stop {
-  Refused(
-    { code: "still_referenced", status: 409, },
-    at="\{entity}.\{column}",
-    about=None,
-  )
+  Refused({ code: "still_referenced", }, at="\{entity}.\{column}", about=None)
 }
 
 ///|
 fn not_found(entity : String, column : String) -> @run.Stop {
-  Refused(
-    { code: "not_found", status: 404, },
-    at="\{entity}.\{column}",
-    about=None,
-  )
+  Refused({ code: "not_found", }, at="\{entity}.\{column}", about=None)
 }
 
 ///|

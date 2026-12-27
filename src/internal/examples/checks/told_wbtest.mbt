@@ -3,7 +3,7 @@
 
 ///|
 fn because(code : String) -> @m.Refusal {
-  @m.refusal(code, status=409)
+  @m.refusal(code)
 }
 
 ///|
@@ -13,10 +13,13 @@ priv struct Clerk {
 }
 
 ///|
-let clerk_row : @m.Entity[Clerk] = @m.entity(@m.name("Clerk"), c => {
+let clerk_row_pen : @m.Pen[Clerk] = @m.pen(@m.name("Clerk"), c => {
   active: c.mutable("active", @m.bool),
   senior: c.mutable("senior", @m.bool),
 })
+
+///|
+let clerk_row : @m.Entity[Clerk] = clerk_row_pen.entity()
 
 ///|
 let clerks : @m.Who[Clerk] = @m.callers("clerk", of=clerk_row, live=me => {
@@ -38,9 +41,12 @@ priv struct Watcher {
 }
 
 ///|
-let watcher_row : @m.Entity[Watcher] = @m.entity(@m.name("Watcher"), c => {
+let watcher_row_pen : @m.Pen[Watcher] = @m.pen(@m.name("Watcher"), c => {
   active: c.mutable("active", @m.bool),
 })
+
+///|
+let watcher_row : @m.Entity[Watcher] = watcher_row_pen.entity()
 
 ///|
 priv struct Desk_ {
@@ -54,7 +60,7 @@ priv struct Desk_ {
 }
 
 ///|
-let desk_ : @m.Entity[Desk_] = @m.entity(
+let desk__pen : @m.Pen[Desk_] = @m.pen(
   @m.name("Desk"),
   c => {
     a: c.refers("a_id", clerk_row.name),
@@ -106,16 +112,22 @@ let desk_ : @m.Entity[Desk_] = @m.entity(
 )
 
 ///|
+let desk_ : @m.Entity[Desk_] = desk__pen.entity()
+
+///|
 priv struct Paper {
   desk : @m.Field[Paper, @m.Id[Desk_], @m.Link]
   n : @m.Field[Paper, Int64, @m.Mutable]
 }
 
 ///|
-let paper : @m.Entity[Paper] = @m.entity(@m.name("Paper"), c => {
+let paper_pen : @m.Pen[Paper] = @m.pen(@m.name("Paper"), c => {
   desk: c.refers("desk_id", desk_.name),
   n: c.mutable("n", @m.int),
 })
+
+///|
+let paper : @m.Entity[Paper] = paper_pen.entity()
 
 ///|
 priv struct Part_ {
@@ -169,59 +181,61 @@ let files : @m.Interaction[Files, Unit, Clerk] = @m.interaction(
       ),
     ]
   },
-  does=(i, _) => {
-    [
-      @m.at(
-        desk_,
-        e => @m.by_id(e[i.desk], missing=@m.refuse(because("desk_gone"))),
-        (d, _) => {
-          @m.when(
-            d[desk_.f.n].more(@m.lit(3)),
-            @m.apply(
-              d.moves(
-                desk_.f.glow,
-                from=[Off],
-                to=On,
-                or_refuse=because("desk_not_off"),
-              ),
-            ),
-          ).otherwise(@m.refuse(because("desk_too_little")))
-        },
-      ),
-      @m.each(
-        paper,
-        within=paper.f.desk,
-        of=e => e[i.desk],
-        missing=because("no_desk_of_papers"),
-        if_none=Some(because("no_paper")),
-        where_=(_, _) => @m.lit(true),
-        any_order="each by itself",
-        door=@m.closed(
-          (_, x) => x[paper.f.n].more(@m.lit(3)),
-          or_refuse=because("paper_too_late"),
-        ),
-        (p, _) => @m.always(@m.apply(p.set(paper.f.n, @m.lit(1)))),
-      ),
-      @m.each(
-        paper,
-        within=paper.f.desk,
-        of=e => e[i.desk],
-        where_=(_, _) => @m.lit(true),
-        any_order="each by itself",
-        (p, _) => @m.always(@m.apply(p.set(paper.f.n, @m.lit(2)))),
-      ),
-      @m.each(
-        paper,
-        within=paper.f.desk,
-        of=e => e[i.desk],
-        where_=(_, _) => @m.lit(true),
-        any_order="each by itself",
-        door=@m.still_open(why="they are read later"),
-        (p, _) => @m.always(@m.apply(p.set(paper.f.n, @m.lit(3)))),
-      ),
-    ]
-  },
 )
+
+///|
+fn files_rules(i : Files, _ : @m.Me[Files, Clerk]) -> Array[@m.Step[Files]] {
+  [
+    @m.at(
+      desk_,
+      e => @m.by_id(e[i.desk], missing=@m.refuse(because("desk_gone"))),
+      (d, _) => {
+        @m.when(
+          d[desk_.f.n].more(@m.lit(3)),
+          desk__pen.apply(
+            d.moves(
+              desk_.f.glow,
+              from=[Off],
+              to=On,
+              or_refuse=because("desk_not_off"),
+            ),
+          ),
+        ).otherwise(@m.refuse(because("desk_too_little")))
+      },
+    ),
+    @m.each(
+      paper,
+      within=paper.f.desk,
+      of=e => e[i.desk],
+      missing=because("no_desk_of_papers"),
+      if_none=Some(because("no_paper")),
+      where_=(_, _) => @m.lit(true),
+      through=@m.any_order(why="each by itself"),
+      door=@m.closed(
+        (_, x) => x[paper.f.n].more(@m.lit(3)),
+        or_refuse=because("paper_too_late"),
+      ),
+      (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(1)))),
+    ),
+    @m.each(
+      paper,
+      within=paper.f.desk,
+      of=e => e[i.desk],
+      where_=(_, _) => @m.lit(true),
+      through=@m.any_order(why="each by itself"),
+      (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(2)))),
+    ),
+    @m.each(
+      paper,
+      within=paper.f.desk,
+      of=e => e[i.desk],
+      where_=(_, _) => @m.lit(true),
+      through=@m.any_order(why="each by itself"),
+      door=@m.still_open(why="they are read later"),
+      (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(3)))),
+    ),
+  ]
+}
 
 ///|
 priv struct Stamp {
@@ -245,16 +259,15 @@ priv struct Stamped_ {
 ///|
 /// What an answer has to be like, and one that comes late.
 fn stamps_papers() -> @m.Part {
-  let p : @m.Process[Desk_, Stamped_] = @m.process(
+  let p : @m.Process[Desk_, Stamped_] = desk__pen.process(
     "Stamp",
-    of=desk_,
     state=d => d.glow,
     starts=[On],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=c => { stamp: c.group("stamp", stamp), },
-    completed=_ => [],
-    failed=[],
+    completed=(_, _, _) => @m.always(@m.skip(why="a try")),
+    failed=(_, _) => @m.always(@m.skip(why="a try")),
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
     turned=@m.turned_only_recorded(why="a try"),
@@ -276,7 +289,10 @@ fn told_app() -> Array[@m.Module] {
         stamps_papers(),
         @m.unfinished_goes_to(watchers).part(),
       ],
-      wires=w => w.compute(desk_.f.papers, @m.count(paper, by=paper.f.desk)),
+      wires=w => {
+        w.when_asked(files, files_rules)
+        w.compute(desk_.f.papers, @m.count(paper, by=paper.f.desk))
+      },
     ),
   ]
 }
@@ -359,7 +375,7 @@ fn where_told(why : @plan.WhyRefused) -> String {
 test "no code that is declared is left out, however the walk goes" {
   let cap = @kernel.Cap::mint()
   let plans = told_app().map(m => m.plan(cap))
-  // What the plans say themselves, taken as text: a refusal is a code with a status, wherever it stands.
+  // What the plans say themselves, taken as text: a refusal is a code and nothing else, wherever it stands.
   let declared = []
   let parts = @debug.to_string(plans.map(m => (m.parts, m.wires, m.derived)))
     .split("code: \"")
@@ -367,7 +383,7 @@ test "no code that is declared is left out, however the walk goes" {
     .collect()
   for part in parts[1:] {
     guard part.split("\"").collect() is [code, after, ..] &&
-      after.trim(chars=", \n").has_prefix("status:") else {
+      after.trim(chars=", \n").has_prefix("}") else {
       continue
     }
     if !declared.contains(code.to_owned()) {
@@ -424,7 +440,6 @@ test "in which order things are done that are reported is told where any are" {
     outcome=@m.done(),
     i => { no: i.arg("no", @m.text(least=1, most=9)), },
     once=@m.reported(i => [i.no.col()]),
-    does=(_, _) => [],
   )
   let told = (modules : Array[@m.Module]) => {
     @app.listing(modules).contains("\nreported: what is received first")
@@ -440,11 +455,14 @@ struct Rung_ {
 }
 
 ///|
-let rung_ : @m.Entity[Rung_] = @m.entity(
+let rung__pen : @m.Pen[Rung_] = @m.pen(
   @m.name("Rung"),
   c => { tag: c.col("tag", @m.int), next: c.mutable("next", @m.int), },
   keys=c => [@m.key([c.tag.col()], or_refuse=because("rung_there"))],
 )
+
+///|
+let rung_ : @m.Entity[Rung_] = rung__pen.entity()
 
 ///|
 struct Tread_ {
@@ -452,9 +470,12 @@ struct Tread_ {
 }
 
 ///|
-let tread_ : @m.Entity[Tread_] = @m.entity(@m.name("Tread"), c => {
+let tread__pen : @m.Pen[Tread_] = @m.pen(@m.name("Tread"), c => {
   rung: c.refers("rung_id", rung_.name, on_remove=@m.RemoveToo),
 })
+
+///|
+let tread_ : @m.Entity[Tread_] = tread__pen.entity()
 
 ///|
 struct Stepped_ {
@@ -462,9 +483,12 @@ struct Stepped_ {
 }
 
 ///|
-let stepped_ : @m.Entity[Stepped_] = @m.entity(@m.name("Stepped"), c => {
+let stepped__pen : @m.Pen[Stepped_] = @m.pen(@m.name("Stepped"), c => {
   rung: c.refers("rung_id", rung_.name, on_remove=@m.RemoveToo),
 })
+
+///|
+let stepped_ : @m.Entity[Stepped_] = stepped__pen.entity()
 
 ///|
 /// Whoever treads on a rung comes to the one whose tag is its `next`, and puts up the `next` of that one. `apart`: which
@@ -472,10 +496,10 @@ let stepped_ : @m.Entity[Stepped_] = @m.entity(@m.name("Stepped"), c => {
 fn treads(apart : Bool) -> @m.Module {
   let f = rung_.f
   let puts_up = (x : @m.Host[Rung_, Tread_]) => {
-    @m.always(@m.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
+    @m.always(rung__pen.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
   }
   let writes_down = (x : @m.Host[Rung_, Tread_]) => {
-    @m.always(@m.apply(@m.born(stepped_, _ => [stepped_.f.rung.from(x.id())])))
+    @m.always(stepped__pen.births(_ => [stepped_.f.rung.from(x.id())]))
   }
   @m.module_("treads", [rung_.part(), tread_.part(), stepped_.part()], wires=w => {
     w.on(tread_.born(), [
@@ -487,15 +511,22 @@ fn treads(apart : Bool) -> @m.Module {
             missing=@m.skip(why="none"),
           )
         },
-        (x, _) => if apart { writes_down(x) } else { puts_up(x) },
-      ).in_turn(place=0, by=(e : @m.Event[Rung_, Tread_]) => {
-        [e[tread_.f.rung.then(f.tag)].first_least()]
-      }),
+        (x, e) => {
+          rung__pen.in_turn(
+            by=[e[tread_.f.rung.then(f.tag)].first_least()],
+            if apart {
+              writes_down(x)
+            } else {
+              puts_up(x)
+            },
+          )
+        },
+      ),
     ])
     if apart {
       w.on(stepped_.born(), [
         @m.at(rung_, e => @m.by_id(e[stepped_.f.rung]), (x, _) => {
-          @m.always(@m.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
+          @m.always(rung__pen.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
         }),
       ])
     }

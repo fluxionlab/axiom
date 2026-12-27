@@ -21,8 +21,7 @@ pub suberror Rejected {
 
 ///|
 fn plans(modules : Array[@model.Module]) -> Array[@plan.ModulePlan] {
-  let cap = @kernel.Cap::mint()
-  modules.map(m => m.plan(cap))
+  @model.plans_of_modules(modules, @kernel.Cap::mint())
 }
 
 ///|
@@ -171,7 +170,7 @@ pub async fn App::open_as(
   both_ways~ : Bool = true,
   new_id? : () -> String,
 ) -> (App, @model.Door) raise Rejected {
-  let plans = modules.map(m => m.plan(cap))
+  let plans = @model.plans_of_modules(modules, cap)
   let found = found_in(modules, plans)
   if found is [_, ..] {
     raise Rejected(found)
@@ -180,7 +179,10 @@ pub async fn App::open_as(
   let judged = @meet.judged(program)
   let wrong = unsaid(judged)
   if wrong is [_, ..] &&
-    !(in_test && cap.opens_what_is_unsaid() && judged.too_many is []) {
+    !(in_test &&
+    cap.opens_what_is_unsaid() &&
+    judged.too_many is [] &&
+    !judged.asked.iter().any(one => one.is_against())) {
     raise Rejected(wrong)
   }
   let unwritten : Array[Finding] = @read.unwritten(program, store.dialect()).map(one => {

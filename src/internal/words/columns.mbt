@@ -1,25 +1,6 @@
 ///|
-/// Whose the column is and who else may see it. The last characters of a column are his whose the
-/// column is, and whoever may see the column may see them.
-pub fn owners_of(
-  c : @plan.ColumnPlan,
-  e : @plan.EntityPlan,
-) -> Array[@plan.OwnerPlan] {
-  if c.how is Tail(of, _) && e.column(of) is Some(source) {
-    [..source.owners, ..c.owners]
-  } else {
-    c.owners
-  }
-}
-
-///|
 /// A column with its type, its marks and whose it is.
-pub fn Teller::column(
-  self : Teller,
-  c : @plan.ColumnPlan,
-  of : @plan.EntityPlan,
-) -> String {
-  let owners = owners_of(c, of)
+pub fn Teller::column(self : Teller, c : @plan.ColumnPlan) -> String {
   let out = StringBuilder()
   out.write_string(c.name)
   out.write_string(" ")
@@ -35,22 +16,23 @@ pub fn Teller::column(
   out.write_string(arrow(c.ty))
   let whys = []
   for reason in c.ty.reasons() {
-    if reason.0 == "points_to" && !whys.contains(@text.quoted(reason.1)) {
-      whys.push(@text.quoted(reason.1))
+    guard reason.0 == "points_to" else { continue }
+    let why = because(reason.1)
+    if !whys.contains(why) {
+      whys.push(why)
     }
   }
   if whys is [_, ..] {
     let changes = c.how is (Mutable | Kept(_) | Derived)
-    out.write_string(if changes { ", MUTABLE because " } else { ", because " })
+    out.write_string(if changes { ", MUTABLE " } else { ", " })
     out.write_string(whys.join(" and "))
   }
   match c.how {
     Caller(_) => out.write_string(", stamped: who is calling")
-    Tail(of, keep) => out.write_string(" = last \{keep} of \{of}")
     _ => ()
   }
   for shared in [false, true] {
-    let them = owners
+    let them = c.owners
       .filter(o => o.shared == shared)
       .map(o => "\{o.to}(\{o.path.text()})")
     if them is [_, ..] {
@@ -70,7 +52,7 @@ pub fn Teller::column(
 ///|
 /// An entity with all its columns.
 pub fn Teller::entity(self : Teller, e : @plan.EntityPlan) -> String {
-  "\{e.name}(\{e.columns.map(c => self.column(c, e)).join("; ")})"
+  "\{e.name}(\{e.columns.map(c => self.column(c)).join("; ")})"
 }
 
 ///|
@@ -125,7 +107,7 @@ fn Teller::bare(self : Teller, ty : @plan.TypePlan) -> String {
       })
       "record(\{cells.join(", ")})"
     }
-    Opt(_) | Edit(_) | Secret(_) | Personal(_, _) | NotPersonal(_, _) =>
+    Opt(_) | Edit(_) | Secret(_) | Personal(_, ..) | NotPersonal(_, _) =>
       abort("a type without the words around it")
   }
 }
@@ -144,7 +126,7 @@ fn Teller::marks(self : Teller, ty : @plan.TypePlan) -> String {
     let why = ty
       .reasons()
       .filter(r => r.0 == "not_personal")
-      .map(r => @text.quoted(r.1))
+      .map(r => @plan.reason(r.1).map_or(no_reason, why => @text.quoted(why)))
     if why is [] {
       ""
     } else {

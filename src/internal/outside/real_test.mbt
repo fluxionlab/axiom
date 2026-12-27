@@ -2,8 +2,8 @@
 // what is sent, received and falls due, to the rows it leaves.
 
 ///|
-fn refusal(code : String, status~ : Int32 = 409) -> @plan.RefusalPlan {
-  { code, status, }
+fn refusal(code : String) -> @plan.RefusalPlan {
+  { code, }
 }
 
 ///|
@@ -45,7 +45,7 @@ fn cell(
 
 ///|
 fn put(column : String, value : @plan.Ast) -> @plan.CellPlan {
-  { column, value, even_if: [], }
+  { column, value, left_out: [], over: None, }
 }
 
 ///|
@@ -75,7 +75,7 @@ fn step(
     entity,
     host,
     arms: [{ if_: Always, then: Apply(effects), }],
-    line: None,
+    turns: [],
   }
 }
 
@@ -88,7 +88,7 @@ fn moves(from : Array[String], to : String) -> @plan.EffectPlan {
 let user : @plan.EntityPlan = {
   name: "User",
   columns: [
-    column("name", Personal(Text(1, 100), false), Mutable, owners=[
+    column("name", Personal(Text(1, 100), on_record=false), Mutable, owners=[
       {
         path: { from: "User", hops: [], column: "id", ty: Id("User"), },
         to: "User",
@@ -157,7 +157,7 @@ let anybody : @plan.WhoPlan = {
         }),
         Lit(Choice("Active")),
       ]),
-      or_refuse: refusal("stopped", status=403),
+      or_refuse: refusal("stopped"),
     },
   ],
   never_stops: None,
@@ -192,7 +192,7 @@ fn by_user(id : String) -> @plan.ByPlan {
         of: "User",
         id,
         through: None,
-        gone: refusal("not_allowed", status=403),
+        gone: refusal("not_allowed"),
       },
     ],
     until: None,
@@ -226,7 +226,6 @@ fn ask(
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     steps: [],
@@ -254,7 +253,7 @@ let deposited : @plan.AskPlan = {
       At(
         ById(
           cell(Event, "Deposited", "place", Id("Place")),
-          missing=Some(Refuse(refusal("not_found", status=404))),
+          missing=Some(Refuse(refusal("not_found"))),
         ),
       ),
       [moves(["Open"], "Taken")],
@@ -290,10 +289,14 @@ let send_payout : @plan.ProcessPlan = {
     },
     {
       name: "to",
-      ty: Personal(Text(1, 100), false),
-      value: cell(Host, "Payout", "name", Personal(Text(1, 100), false), hops=[
-        { via: "owner", to: "User", maybe: false, now: false, },
-      ]),
+      ty: Personal(Text(1, 100), on_record=false),
+      value: cell(
+        Host,
+        "Payout",
+        "name",
+        Personal(Text(1, 100), on_record=false),
+        hops=[{ via: "owner", to: "User", maybe: false, now: false, }],
+      ),
       anew: Some("his name as it is then"),
     },
     {
@@ -851,7 +854,7 @@ async test "real: timers go off once for each moment, after what came before" {
         "place": Text("b"),
       }),
     )
-    assert_true(late is Refused({ code: "gone_on", .. }))
+    assert_true(late is Refused({ code: "gone_on", }))
     assert_eq(left(bench), ["Deposited gone_on"])
   })
 }

@@ -16,23 +16,21 @@ let home : @m.Group[Home] = @m.group("Home", c => {
 ///|
 struct Lodger {
   name : @m.Field[Lodger, @m.Personal[String?], @m.Mutable]
-  ends : @m.Field[Lodger, @m.Personal[String?], @m.Derived]
   home : @m.Placed[Lodger, Home, @m.Mutable]
   presence : @m.Field[Lodger, Presence, @m.Staged]
 }
 
 ///|
-let lodger : @m.Entity[Lodger] = @m.entity(@m.name("Lodger"), c => {
-  let name = c.held_by_itself(c.mutable("name", words))
-  {
-    name,
-    ends: c.tail_opt("ends", of=name, keep=2),
-    home: c.mutable_group("home", home).held_by_itself(),
-    presence: c.erases(c.state("presence", all=[Here, Left], born=[Here]), on=[
-      Left,
-    ]),
-  }
+let lodger_pen : @m.Pen[Lodger] = @m.pen(@m.name("Lodger"), c => {
+  name: c.held_by_itself(c.mutable("name", words)),
+  home: c.mutable_group("home", home).held_by_itself(),
+  presence: c.erases(c.state("presence", all=[Here, Left], born=[Here]), on=[
+    Left,
+  ]),
 })
+
+///|
+let lodger : @m.Entity[Lodger] = lodger_pen.entity()
 
 ///|
 /// Another kind of person, who is told by the row itself as well.
@@ -42,12 +40,15 @@ struct Cook {
 }
 
 ///|
-let cook : @m.Entity[Cook] = @m.entity(@m.name("Cook"), c => {
+let cook_pen : @m.Pen[Cook] = @m.pen(@m.name("Cook"), c => {
   name: c.held_by_itself(c.mutable("name", words)),
   presence: c.erases(c.state("presence", all=[Here, Left], born=[Here]), on=[
     Left,
   ]),
 })
+
+///|
+let cook : @m.Entity[Cook] = cook_pen.entity()
 
 ///|
 /// What is of a lodger and stands in another row.
@@ -57,10 +58,13 @@ struct Errand {
 }
 
 ///|
-let errand : @m.Entity[Errand] = @m.entity(@m.name("Errand"), c => {
+let errand_pen : @m.Pen[Errand] = @m.pen(@m.name("Errand"), c => {
   let of = c.refers("of_id", lodger.name)
   { of, text: c.held_by(c.mutable("text", words), of), }
 })
+
+///|
+let errand : @m.Entity[Errand] = errand_pen.entity()
 
 ///|
 struct BothLeave {
@@ -77,19 +81,24 @@ let both_leave : @m.Interaction[BothLeave, Unit, @m.System] = @m.interaction(
     one: i.arg_id("one", lodger.name, @m.anyones()),
     other: i.arg_id("other", lodger.name, @m.anyones()),
   },
-  does=(i, _) => {
-    let leaves = who => {
-      @m.at(lodger, e => @m.by_id(e[who], missing=@m.refuse(has_left)), (g, _) => {
-        @m.always(
-          @m.apply(
-            g.moves(lodger.f.presence, from=[Here], to=Left, or_refuse=has_left),
-          ),
-        )
-      })
-    }
-    [leaves(i.one), leaves(i.other)]
-  },
 )
+
+///|
+fn both_leave_rules(
+  i : BothLeave,
+  _ : @m.Me[BothLeave, @m.System],
+) -> Array[@m.Step[BothLeave]] {
+  let leaves = who => {
+    @m.at(lodger, e => @m.by_id(e[who], missing=@m.refuse(has_left)), (g, _) => {
+      @m.always(
+        lodger_pen.apply(
+          g.moves(lodger.f.presence, from=[Here], to=Left, or_refuse=has_left),
+        ),
+      )
+    })
+  }
+  [leaves(i.one), leaves(i.other)]
+}
 
 ///|
 /// A lodger and a cook leave, and another lodger has another name from now on. Both lodgers have asked for
@@ -117,54 +126,63 @@ let moves_out : @m.Interaction[MovesOut, Unit, @m.System] = @m.interaction(
       fresh: i.arg("fresh", words),
     }
   },
-  does=(i, _) => {
-    [
-      @m.at(lodger, e => @m.by_id(e[i.one], missing=@m.refuse(has_left)), (g, _) => {
-        @m.always(
-          @m.apply(
-            g.moves(lodger.f.presence, from=[Here], to=Left, or_refuse=has_left),
-            more=[
-              @m.born(errand, _ => {
-                [errand.f.of.from(g.id()), errand.f.text.from(g[lodger.f.name])]
-              }),
-            ],
-          ),
-        )
-      }),
-      @m.at(cook, e => @m.by_id(e[i.cook], missing=@m.refuse(has_left)), (g, _) => {
-        @m.always(
-          @m.apply(
-            g.moves(cook.f.presence, from=[Here], to=Left, or_refuse=has_left),
-          ),
-        )
-      }),
-      @m.at(lodger, e => @m.by_id(e[i.other], missing=@m.refuse(has_left)), (
-        g,
-        e,
-      ) => {
-        @m.always(
-          @m.apply(g.set(lodger.f.name, e[i.name]), more=[
-            @m.born(errand, _ => {
-              [errand.f.of.from(g.id()), errand.f.text.from(e[i.name])]
-            }),
-            @m.born(cook, _ => {
-              [cook.f.name.from(e[i.fresh]), cook.f.presence.born(Here)]
-            }),
-          ]),
-        )
-      }),
-    ]
-  },
 )
 
 ///|
-let boarding_house : @m.Module = @m.module_("boarding_house", [
-  lodger.part(),
-  cook.part(),
-  errand.part(),
-  both_leave.part(),
-  moves_out.part(),
-])
+fn moves_out_rules(
+  i : MovesOut,
+  _ : @m.Me[MovesOut, @m.System],
+) -> Array[@m.Step[MovesOut]] {
+  [
+    @m.at(lodger, e => @m.by_id(e[i.one], missing=@m.refuse(has_left)), (g, _) => {
+      @m.always(
+        lodger_pen.apply(
+          g.moves(lodger.f.presence, from=[Here], to=Left, or_refuse=has_left),
+          more=[
+            errand_pen.born(_ => {
+              [errand.f.of.from(g.id()), errand.f.text.from(g[lodger.f.name])]
+            }),
+          ],
+        ),
+      )
+    }),
+    @m.at(cook, e => @m.by_id(e[i.cook], missing=@m.refuse(has_left)), (g, _) => {
+      @m.always(
+        cook_pen.apply(
+          g.moves(cook.f.presence, from=[Here], to=Left, or_refuse=has_left),
+        ),
+      )
+    }),
+    @m.at(lodger, e => @m.by_id(e[i.other], missing=@m.refuse(has_left)), (g, e) => {
+      @m.always(
+        lodger_pen.apply(g.set(lodger.f.name, e[i.name]), more=[
+          errand_pen.born(_ => {
+            [errand.f.of.from(g.id()), errand.f.text.from(e[i.name])]
+          }),
+          cook_pen.born(_ => {
+            [cook.f.name.from(e[i.fresh]), cook.f.presence.born(Here)]
+          }),
+        ]),
+      )
+    }),
+  ]
+}
+
+///|
+let boarding_house : @m.Module = @m.module_(
+  "boarding_house",
+  [
+    lodger.part(),
+    cook.part(),
+    errand.part(),
+    both_leave.part(),
+    moves_out.part(),
+  ],
+  wires=w => {
+    w.when_asked(moves_out, moves_out_rules)
+    w.when_asked(both_leave, both_leave_rules)
+  },
+)
 
 ///|
 async fn moved_in(t : @trial.Trial, name : String) -> @m.Id[Lodger] {
@@ -186,7 +204,6 @@ async fn found(t : @trial.Trial, text : String) -> Array[String] {
   for
     one in [
       (@names.table("Lodger"), "name"),
-      (@names.table("Lodger"), "ends"),
       (@names.table("Lodger"), "home_street"),
       (@names.table("Cook"), "name"),
       (@names.table("Errand"), "text"),

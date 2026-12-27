@@ -38,7 +38,7 @@ fn hop(via : String, to : String) -> @plan.Hop {
 }
 
 ///|
-let private_words : @plan.TypePlan = Personal(Text(1, 100), false)
+let private_words : @plan.TypePlan = Personal(Text(1, 100), on_record=false)
 
 ///|
 /// Somebody has a box, in it are things, and of each thing there are notes. `Put` puts a thing in,
@@ -86,7 +86,7 @@ let attic : @plan.Program = {
   }
   let a_box = item("box", Id("Box"))
   let to_thing = hop("thing", "Thing")
-  let gone = refusal("not_found", status=404)
+  let gone = refusal("not_found")
   whole({
     ..@plan.Program::empty(),
     entities: [left_behind, boxes, things, notes],
@@ -389,7 +389,6 @@ async test "a row that has only now been born is not removed again" {
   let again : @plan.WirePlan = {
     on: Born("Thing"),
     steps: [step("again", "Thing", At(OwnRow), [Remove])],
-    after: [],
   }
   let (how, box) = goes(
     boxes([step("a", "Box", named, [new_thing(the_box, number(1L))])], wires=[
@@ -489,7 +488,7 @@ async test "whatever a decision does to what it was handed, however deep, nothin
       items=[item("x", Int), item("data", List(List(Int)))],
       decides=true,
       reads~,
-      wires=[{ on: Born("Thing"), steps: new, after: [], }],
+      wires=[{ on: Born("Thing"), steps: new, }],
     )
     {
       ..program,

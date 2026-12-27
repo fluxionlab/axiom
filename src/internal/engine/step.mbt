@@ -22,7 +22,7 @@ pub async fn step(
 ///|
 /// One dispatch, begun again in the same transaction where that is allowed.
 async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
-  let (ids, draws) = (run.ids, run.draws)
+  let ids = run.ids
   run.numbers.clear()
   run.births.clear()
   for ;; {
@@ -43,7 +43,6 @@ async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
         }
         tell(run.engine.env, Again(why))
         run.ids = ids
-        run.draws = draws
         run.births.clear()
         continue
       }
@@ -143,7 +142,6 @@ fn Work::new(
     come_upon: [],
     origins: Map([]),
     swept: [],
-    versions: [],
     first_steps: [],
     layer: 0,
     call: None,
@@ -151,7 +149,7 @@ fn Work::new(
     handed_over: None,
     old_births: Map([]),
     asked: None,
-    decided_from: (0, 0),
+    decided_from: 0,
     tied: Map([]),
     coming: [],
     coming_as: Map([]),
@@ -221,11 +219,7 @@ async fn asked(
   // The same key, and something else said with it.
   let no_other = (past : @land.PastAnswer, at : String) => {
     guard past.payload_digest == same.map(s => s.digest) else {
-      raise @run.Stop::Refused(
-        { code: "replay_mismatch", status: 409, },
-        at~,
-        about=None,
-      )
+      raise @run.Stop::Refused({ code: "replay_mismatch", }, at~, about=None)
     }
   }
   let past = async fn() -> @land.PastAnswer? {
@@ -258,7 +252,7 @@ async fn asked(
   let told_again = (past : @land.PastAnswer) => @run.Outcome::{
     event: Some(past.event),
     result: past.result,
-    given: Map([]),
+    given: None,
     versions: Map([]),
     born: past.born,
     replayed: true,
@@ -273,7 +267,7 @@ async fn asked(
         {
           event: None,
           result: None,
-          given: Map([]),
+          given: None,
           versions: Map([]),
           born: [],
           replayed: true,
@@ -324,7 +318,7 @@ async fn asked(
     return {
       event: None,
       result: None,
-      given: Map([]),
+      given: None,
       versions: Map([]),
       born: [],
       replayed: true,
@@ -348,7 +342,7 @@ async fn asked(
         .iter()
         .find_first(i => i.seen && cells.get(i.name) == Some(Text(key.id)))
       raise @run.Stop::Refused(
-        { code: "stale_version", status: 409, },
+        { code: "stale_version", },
         at="\{interaction}.\{item.map_or("", i => i.name)}",
         about=None,
       )
@@ -442,17 +436,9 @@ async fn Work::rules_from_start(
 ) -> Unit {
   self.first_steps = steps
   self.decided_rows_count()
-  self.versions_fit()
   self.ledger.totals.clear()
   self.ledger.lines.clear()
   self.layers()
-  for one in self.versions {
-    guard one.written else {
-      raise @run.Stop::Broken(
-        "a version of a \{one.row.entity} was decided, and no rule writes it",
-      )
-    }
-  }
 }
 
 ///|
@@ -558,7 +544,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let outcome : @run.Outcome = {
     event: None,
     result,
-    given: Map([]),
+    given: None,
     versions: ending.looked_at,
     born: self.made.keys().collect(),
     replayed: false,
@@ -698,5 +684,5 @@ async fn Work::result_of(
 
 ///|
 fn already_done(at : String) -> @run.Stop {
-  Refused({ code: "already_done", status: 409, }, at~, about=None)
+  Refused({ code: "already_done", }, at~, about=None)
 }

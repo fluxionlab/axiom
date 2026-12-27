@@ -14,6 +14,13 @@ pub(all) enum NamedLock {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) struct LooksAt {
+  column : String
+  derived : Bool
+}
+
+///|
 /// A set in which there has to be none that fits. The anchor row stands for all of them: whoever
 /// asks holds it shared, so whoever brings a row into the set has to take it more strongly.
 #derive(Eq, Debug)
@@ -23,8 +30,8 @@ pub(all) struct GuardedSet {
   /// The column that groups them, and the entity of the row it points at.
   within : String
   anchor : String
-  /// The columns that decide whether one fits, and whether each is derived.
-  looks_at : Array[(String, Bool)]
+  /// The columns that decide whether one fits.
+  looks_at : Array[LooksAt]
 }
 
 ///|
@@ -82,21 +89,19 @@ pub fn NamedPlan::locks(
           if side < 0 {
             guard h.batch() is Some((within, anchor)) else { return }
             hold(anchor, true)
-            let looks_at : Array[(String, Bool)] = []
+            let looks_at : Array[LooksAt] = []
             h.where_.look(line="", me="", y => {
               if y is Column(Some(Beside(n)), { path: Some(p), .. }) &&
                 n == h.number &&
-                !looks_at.iter().any(c => c.0 == p.column) {
-                looks_at.push(
-                  (
-                    p.column,
-                    entity(h.entity).bind(e => e.column(p.column))
-                    is Some({ how: Derived | Tail(_, _), .. }),
-                  ),
-                )
+                !looks_at.iter().any(c => c.column == p.column) {
+                looks_at.push({
+                  column: p.column,
+                  derived: entity(h.entity).bind(e => e.column(p.column))
+                  is Some({ how: Derived, .. }),
+                })
               }
             })
-            looks_at.sort_by((a, b) => by_letters(a.0, b.0))
+            looks_at.sort_by((a, b) => by_letters(a.column, b.column))
             add(NoneOf({ of: h.entity, within, anchor, looks_at, }))
           } else {
             let by = h.same_columns()

@@ -13,7 +13,7 @@ fn[A] each_there_is(first : A, after : (A) -> A?) -> Array[A] {
 }
 
 ///|
-let nobodys : @plan.RefusalPlan = { code: "", status: 409, }
+let nobodys : @plan.RefusalPlan = { code: "", }
 
 ///|
 /// How far what an expression goes by is from the row it is asked of.
@@ -135,13 +135,17 @@ fn effect_text(effect : @plan.EffectPlan) -> String {
     Moves(..) => "it moves to a state"
     Remove => "it is removed"
     Born(entity=_, _) => "one is made"
-    Rewrite(_) => "it is written anew by the decision"
   }
 }
 
 ///|
 let effects_there_are : Array[String] = {
-  let cell : @plan.CellPlan = { column: "", value: MineId, even_if: [], }
+  let cell : @plan.CellPlan = {
+    column: "",
+    value: MineId,
+    left_out: [],
+    over: None,
+  }
   each_there_is(@plan.EffectPlan::Set(cell), x => {
     match x {
       Set(_) => Some(SetIfGiven(cell))
@@ -149,8 +153,7 @@ let effects_there_are : Array[String] = {
         Some(Moves(column="", from=[], to="", or_refuse=Some(nobodys)))
       Moves(..) => Some(Remove)
       Remove => Some(Born(entity="", []))
-      Born(entity=_, _) => Some(Rewrite([]))
-      Rewrite(_) => None
+      Born(entity=_, _) => None
     }
   }).map(effect_text)
 }
@@ -186,7 +189,6 @@ fn read_text(read : @plan.GuardedPlan) -> String {
     One(key=None, ..) => "one by its id"
     One(key=Some(_), ..) => "one by a key"
     All(..) => "all that point at one"
-    Peek(..) => "without holding"
   }
 }
 
@@ -210,8 +212,7 @@ let reads_there_are : Array[String] = each_there_is(
             may_grow=None,
           ),
         )
-      All(..) => Some(Peek(entity="", columns=[], why=""))
-      Peek(..) => None
+      All(..) => None
     }
   },
 ).map(read_text)
@@ -228,6 +229,7 @@ fn set_parts(each : @plan.EachPlan) -> Array[String] {
     if_none,
     where_,
     order,
+    order_from: _,
     take,
     with_new,
     shut,
@@ -356,9 +358,6 @@ fn parts_of(program : @plan.Program) -> Array[String] {
         out.push("decision, all that point at one: \{how_far(cond)}")
       }
     }
-    if !ask.rewrites.is_empty() {
-      out.push("decision: writes rows there are")
-    }
     if !ask.appends.is_empty() {
       out.push("decision: makes rows")
     }
@@ -414,7 +413,6 @@ let parts_there_are : Array[String] = [
   "what points at one removed: it goes too",
   ..formulas_there_are.map(x => "total: \{x}"),
   ..reads_there_are.map(x => "decision: reads \{x}"),
-  "decision: writes rows there are",
   "decision: makes rows",
   "request: needs something to hold",
   "something is asked for outside",

@@ -1,7 +1,7 @@
 ///|
 /// What the frozen read side has no example of: records, rows named by nobody in particular, and
 /// the places in a payload that every check has to reach.
-let slot_gone : @m.Refusal = @m.refusal("slot_gone", status=404)
+let slot_gone : @m.Refusal = @m.refusal("slot_gone")
 
 ///|
 priv struct Item {
@@ -24,7 +24,6 @@ fn[U, K] doing(
       { unit: (), }
     },
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   [@m.module_("m", [..beside, act.part()], wires~)]
 }
@@ -116,7 +115,6 @@ fn[U] two(
       { slot: s, booking: i.arg_id("booking", booking.name, whose(s)), }
     },
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   [@m.module_("m", [act.part()])]
 }
@@ -140,7 +138,6 @@ fn elsewhere() -> @m.Field[Two, @m.Id[Slot], @m.Told] {
       booking: i.arg_id("booking", booking.name, @m.anyones()),
     },
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   other.f.slot
 }
@@ -151,7 +148,7 @@ priv struct Ticket {
 }
 
 ///|
-let ticket : @m.Entity[Ticket] = @m.entity(@m.name("Ticket"), c => {
+let ticket_pen : @m.Pen[Ticket] = @m.pen(@m.name("Ticket"), c => {
   pin: c.col(
     "pin",
     @m.secret(@m.not_personal(@m.text(least=8, most=8), why="made at random")),
@@ -159,13 +156,19 @@ let ticket : @m.Entity[Ticket] = @m.entity(@m.name("Ticket"), c => {
 })
 
 ///|
+let ticket : @m.Entity[Ticket] = ticket_pen.entity()
+
+///|
 /// Another entity with the same columns.
-let twin : @m.Entity[Ticket] = @m.entity(@m.name("Twin"), c => {
+let twin_pen : @m.Pen[Ticket] = @m.pen(@m.name("Twin"), c => {
   pin: c.col(
     "pin",
     @m.secret(@m.not_personal(@m.text(least=8, most=8), why="made at random")),
   ),
 })
+
+///|
+let twin : @m.Entity[Ticket] = twin_pen.entity()
 
 ///|
 let known_pin : @m.Condition[Ticket] = @m.condition("known_pin", of=twin, t => {
@@ -204,7 +207,6 @@ fn show(
       }
     },
     outcome=@m.done(),
-    does=(_, _) => [],
   )
 }
 
@@ -215,14 +217,20 @@ priv struct Proxy {
 }
 
 ///|
-let proxy_row : @m.Entity[Proxy] = @m.entity(@m.name("Proxy"), c => {
+let proxy_row_pen : @m.Pen[Proxy] = @m.pen(@m.name("Proxy"), c => {
   of: c.refers("of_id", user.name),
 })
 
 ///|
-let agent_row : @m.Entity[Proxy] = @m.entity(@m.name("Agent"), c => {
+let proxy_row : @m.Entity[Proxy] = proxy_row_pen.entity()
+
+///|
+let agent_row_pen : @m.Pen[Proxy] = @m.pen(@m.name("Agent"), c => {
   of: c.refers("of_id", user.name),
 })
+
+///|
+let agent_row : @m.Entity[Proxy] = agent_row_pen.entity()
 
 ///|
 let is_ann : @m.Condition[Proxy] = @m.condition("is_ann", of=agent_row, x => {
@@ -234,7 +242,7 @@ let is_ann : @m.Condition[Proxy] = @m.condition("is_ann", of=agent_row, x => {
 let shown : @m.Claim[Bool] = @m.claim("shown_badge", @m.bool)
 
 ///|
-let badge : @m.Refusal = @m.refusal("no_badge", status=403)
+let badge : @m.Refusal = @m.refusal("no_badge")
 
 ///|
 priv struct Badge {
@@ -242,9 +250,12 @@ priv struct Badge {
 }
 
 ///|
-let badge_row : @m.Entity[Badge] = @m.entity(@m.name("Badge"), c => {
+let badge_row_pen : @m.Pen[Badge] = @m.pen(@m.name("Badge"), c => {
   of: c.refers("of_id", user.name),
 })
+
+///|
+let badge_row : @m.Entity[Badge] = badge_row_pen.entity()
 
 ///|
 let badged : @m.Who[Badge] = @m.callers("badged", of=badge_row, live=me => {
@@ -258,10 +269,13 @@ priv struct Deputy {
 }
 
 ///|
-let deputy_row : @m.Entity[Deputy] = @m.entity(@m.name("Deputy"), c => {
+let deputy_row_pen : @m.Pen[Deputy] = @m.pen(@m.name("Deputy"), c => {
   badge: c.refers("badge_id", badge_row.name),
   user: c.refers("user_id", user.name),
 })
+
+///|
+let deputy_row : @m.Entity[Deputy] = deputy_row_pen.entity()
 
 ///|
 /// Whether a deputy counts is asked where a person names his row; `as_` is who the deputy acts as.
@@ -296,10 +310,13 @@ priv struct Block2 {
 }
 
 ///|
-let block2 : @m.Entity[Block2] = @m.entity(@m.name("Block"), c => {
+let block2_pen : @m.Pen[Block2] = @m.pen(@m.name("Block"), c => {
   by: c.refers("by", user.name),
   of: c.refers("of", user.name),
 })
+
+///|
+let block2 : @m.Entity[Block2] = block2_pen.entity()
 
 ///|
 let refused_not_his = "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both"
@@ -311,9 +328,12 @@ priv struct Last {
 }
 
 ///|
-let last : @m.Entity[Last] = @m.entity(@m.name("Last"), c => {
+let last_pen : @m.Pen[Last] = @m.pen(@m.name("Last"), c => {
   of: c.derived("last_id", @m.opt(@m.points_to(user.name, why="who came last"))),
 })
+
+///|
+let last : @m.Entity[Last] = last_pen.entity()
 
 ///|
 priv struct Came {
@@ -323,11 +343,14 @@ priv struct Came {
 }
 
 ///|
-let came : @m.Entity[Came] = @m.entity(@m.name("Came"), c => {
+let came_pen : @m.Pen[Came] = @m.pen(@m.name("Came"), c => {
   to: c.refers("to_id", last.name),
   who: c.col("who", @m.points_to(user.name, why="who came")),
   at: c.col("at", @m.int),
 })
+
+///|
+let came : @m.Entity[Came] = came_pen.entity()
 
 ///|
 /// All who came at one moment.
@@ -556,8 +579,10 @@ let own_named : Array[Example] = [
     id: "two_apart_unsaid",
     about: "the same, and does not say why",
     modules: two(@m.system, _ => @m.anyones().on_its_own(why=" ")),
-    refused: ["C37 Do.booking: on_its_own gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Do <- system", "  slot: Slot, anyone's", "  booking: Booking, anyone's, on its own and NO REASON is given",
+    ],
   },
   {
     id: "apart_and_his",
@@ -742,7 +767,6 @@ let own_named : Array[Example] = [
           }
         },
         outcome=@m.done(),
-        does=(_, _) => [],
       )
       [@m.module_("m", [act.part()])]
     },
@@ -1105,7 +1129,6 @@ test "what a payload takes is settled once it is declared" {
       { unit: (), }
     },
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   let mut inner : @m.Asks[Item, User]? = None
   let line : @m.Record[Item] = @m.record(person, i => {
@@ -1121,7 +1144,6 @@ test "what a payload takes is settled once it is declared" {
       { unit: (), }
     },
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   let listing = () => @app.listing([@m.module_("m", [act.part(), all.part()])])
   let before = listing()
@@ -1210,7 +1232,7 @@ impl @m.Choice for Forged with fn text(_) {
 ///|
 test "what an author writes about a named row cannot pass for words of the listing" {
   let bad = "x\n    locks: nothing"
-  let gone = @m.refusal("gone: x\ny", status=404)
+  let gone = @m.refusal("gone: x\ny")
   for
     c in [
       (

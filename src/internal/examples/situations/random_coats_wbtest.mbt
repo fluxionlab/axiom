@@ -10,10 +10,13 @@ struct Chest {
 }
 
 ///|
-let chest : @m.Entity[Chest] = @m.entity(@m.name("Chest"), c => {
+let chest_pen : @m.Pen[Chest] = @m.pen(@m.name("Chest"), c => {
   one: c.derived("one", @m.opt(@m.int)),
   other: c.derived("other", @m.opt(@m.int)),
 })
+
+///|
+let chest : @m.Entity[Chest] = chest_pen.entity()
 
 ///|
 struct Coat {
@@ -26,7 +29,7 @@ struct Coat {
 }
 
 ///|
-let coat : @m.Entity[Coat] = @m.entity(@m.name("Coat"), c => {
+let coat_pen : @m.Pen[Coat] = @m.pen(@m.name("Coat"), c => {
   chest: c.refers("chest_id", chest.name),
   k: c.col("k", @m.int),
   a: c.mutable("a", @m.int),
@@ -34,6 +37,9 @@ let coat : @m.Entity[Coat] = @m.entity(@m.name("Coat"), c => {
   c: c.mutable("c", @m.int),
   st: c.state("st", all=all_st, born=[P, H]),
 })
+
+///|
+let coat : @m.Entity[Coat] = coat_pen.entity()
 
 ///|
 struct Airs {
@@ -131,7 +137,7 @@ fn Tells_::formula(self : Tells_) -> @m.Formula[Chest, Int64?, @m.Derived] {
 ///|
 fn Aired_::step(self : Aired_, place : Int32) -> @m.Step[Airs] {
   let f = coat.f
-  let step = @m.each(
+  @m.each(
     coat,
     within=f.chest,
     of=e => e[airs.f.chest],
@@ -142,32 +148,32 @@ fn Aired_::step(self : Aired_, place : Int32) -> @m.Step[Airs] {
       }
       one & self.among.of(x)
     },
-    any_order="each does the same to itself",
+    through=@m.any_order(why="each does the same to itself"),
     (x, _) => {
-      match self.does {
+      let cases = match self.does {
         Is_held =>
           @m.when(
             x[f.st].among([P]),
-            @m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
+            coat_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
           ).otherwise(@m.skip(why="it is past that"))
         Is_done =>
           @m.when(
             x[f.st].among([P, H]),
-            @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+            coat_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
           ).otherwise(@m.skip(why="it is past that"))
-        Goes_away => @m.always(@m.apply(x.remove()))
+        Goes_away => @m.always(coat_pen.apply(x.remove()))
         Sets_them(all) => {
           let effects = all.map(one => {
             let (at, n, more) = one
             let at = at.field()
             x.set(at, if more { x[at] + @m.lit(n) } else { @m.lit(n) })
           })
-          @m.always(@m.apply(effects[0], more=effects[1:].to_owned()))
+          @m.always(coat_pen.apply(effects[0], more=effects[1:].to_owned()))
         }
       }
+      coat_pen.in_turn(place~, cases)
     },
   )
-  at_place(step, Some(place), coat)
 }
 
 ///|

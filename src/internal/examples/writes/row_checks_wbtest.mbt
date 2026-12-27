@@ -18,11 +18,11 @@ struct Sheet {
 
 ///|
 fn nth(n : Int32) -> @m.Refusal {
-  @m.refusal("CHECK_\{n}", status=409)
+  @m.refusal("CHECK_\{n}")
 }
 
 ///|
-let sheet : @m.Entity[Sheet] = @m.entity(
+let sheet_pen : @m.Pen[Sheet] = @m.pen(
   @m.name("Sheet"),
   c => {
     a: c.mutable("a", @m.int),
@@ -77,6 +77,9 @@ let sheet : @m.Entity[Sheet] = @m.entity(
 )
 
 ///|
+let sheet : @m.Entity[Sheet] = sheet_pen.entity()
+
+///|
 struct Fill {
   a : @m.Field[Fill, Int64, @m.Told]
   b : @m.Field[Fill, Int64, @m.Told]
@@ -114,7 +117,7 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
   decide=(_, x, i) => {
     let f = sheet.f
     [
-      i.sheets.row([
+      sheet_pen.row(i.sheets, [
         f.a.to(x[i.a]),
         f.b.to(x[i.b]),
         f.c.to(x[i.c]),
@@ -129,7 +132,6 @@ let fill : @m.Interaction[Fill, Unit, @m.System] = @m.interaction(
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|

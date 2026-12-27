@@ -84,7 +84,7 @@ fn when_full(check : @plan.CheckPlan) -> @plan.GatePlan {
 
 ///|
 fn on_full(steps : Array[@plan.StepPlan]) -> @plan.WirePlan {
-  { on: Enters(entity="Box", column="state", state="Full"), steps, after: [], }
+  { on: Enters(entity="Box", column="state", state="Full"), steps, }
 }
 
 ///|
@@ -265,58 +265,6 @@ async test "one more: what the decision hands over is its own, and what comes of
 }
 
 ///|
-async test "one more: a new version that the decision gives is its own as well" {
-  let (reads, _) = by_things(Some(same(of_line("m"), number(9L))))
-  let reads = [
-    ..reads,
-    One(entity="Thing", key=None, columns=["n"], as_read=[]),
-  ]
-  let codes : @code.Codes = Map::from_array([
-    (
-      Decide("Go"),
-      @code.Code::Decide(async fn(port, told) {
-        guard told["box"] is Text(id) else { fail("there is no box") }
-        guard port.all(0, id, except=None) is [] else {
-          fail("one has nines already")
-        }
-        guard port.one(1, "t0") is Some(old) else { fail("there is no t0") }
-        [
-          Version(
-            rewrite=0,
-            id="t0",
-            version=old.version,
-            Map([("m", Int(9L))]),
-          ),
-        ]
-      }),
-    ),
-  ])
-  let writes = (effects : Array[@plan.EffectPlan]) => {
-    step("a", "Thing", things(same(of_thing("n"), number(5L))), effects)
-  }
-  let program = (steps : Array[@plan.StepPlan]) => {
-    let program = boxes(steps, reads~)
-    whole({
-      ..program,
-      asks: [
-        {
-          ..program.asks[0],
-          rewrites: [{ entity: "Thing", columns: ["m"], blind: None, }],
-        },
-      ],
-    })
-  }
-  it_ends(program([writes([Rewrite(["m"])])]), codes, "done")
-  // What the same rule makes beside it is not.
-  let one = new_thing(cell(Host, "Thing", "box", Id("Box")), number(7L), m=9L)
-  it_ends(
-    program([writes([Rewrite(["m"]), one])]),
-    codes,
-    "and then a has added",
-  )
-}
-
-///|
 async test "one of them is another: what is asked for has to count that one" {
   let (reads, codes) = by_things(None)
   let grows = step("a", "Thing", things(same(of_thing("n"), number(5L))), [
@@ -375,7 +323,6 @@ async test "one more: it was counted once, but not when it was asked for" {
           {
             on: Enters(entity="Box", column="state", state="Shut"),
             steps: [makes("z", 2L, 9L)],
-            after: [],
           },
         ],
       ),
@@ -418,7 +365,6 @@ async test "one more: whether it fits hangs on another row" {
       {
         on: Enters(entity="Box", column="state", state="Shut"),
         steps: [step("z", "Box", At(OwnRow), [Set(put("note", number(9L)))])],
-        after: [],
       },
     ],
   )

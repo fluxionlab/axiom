@@ -57,7 +57,7 @@ fn shop_grant(shows : (Shop) -> Array[@m.See[Shop]]) -> @m.Grant[Shop] {
 ///|
 /// A shop comes by itself, as long as it is in use.
 let keeper : @m.Who[Shop] = @m.callers("keeper", of=shop, live=me => {
-  [(me[shop.f.used].more(@m.lit(0)), @m.refusal("shut", status=403))]
+  [(me[shop.f.used].more(@m.lit(0)), @m.refusal("shut"))]
 })
 
 ///|
@@ -499,10 +499,11 @@ priv struct Near {
 
 ///|
 fn nearest(shown~ : Bool) -> Array[@m.Module] {
-  let spot : @m.Entity[Spot] = @m.entity(@m.name("Spot"), c => {
+  let spot_pen : @m.Pen[Spot] = @m.pen(@m.name("Spot"), c => {
     at: c.col("at", @m.vector(2)),
     n: c.mutable("n", @m.int),
   })
+  let spot : @m.Entity[Spot] = spot_pen.entity()
   let sees_spot : @m.Grant[Spot] = @m.grant(
     "sees_spot",
     of=spot,
@@ -528,9 +529,12 @@ priv struct Stall {
 }
 
 ///|
-let stall : @m.Entity[Stall] = @m.entity(@m.name("Stall"), c => {
+let stall_pen : @m.Pen[Stall] = @m.pen(@m.name("Stall"), c => {
   whose: c.refers("whose_id", shop.name),
 })
+
+///|
+let stall : @m.Entity[Stall] = stall_pen.entity()
 
 ///|
 /// The stalls at which somebody still acts for a shop that is in use.

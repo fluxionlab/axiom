@@ -7,13 +7,16 @@ pub struct User {
 }
 
 ///|
-pub let user : @m.Entity[User] = @m.entity(@m.name("User"), c => {
+pub let user_pen : @m.Pen[User] = @m.pen(@m.name("User"), c => {
   name: c.col("name", @m.not_personal(@m.text(least=1, most=80), why="a name to show")),
   active: c.mutable("active", @m.bool),
   phone: c.held_by_itself(
     c.mutable("phone", @m.personal(@m.text(least=0, most=20))),
   ),
 })
+
+///|
+pub let user : @m.Entity[User] = user_pen.entity()
 
 ///|
 pub struct Shop {
@@ -27,7 +30,7 @@ pub struct Shop {
 pub let shop_name : @m.Name[Shop] = @m.name("Shop")
 
 ///|
-pub let shop : @m.Entity[Shop] = @m.entity(shop_name, c => {
+pub let shop_pen : @m.Pen[Shop] = @m.pen(shop_name, c => {
   owner: c.refers("owner_id", user.name),
   helper: c.mutable(
     "helper_id",
@@ -38,14 +41,20 @@ pub let shop : @m.Entity[Shop] = @m.entity(shop_name, c => {
 })
 
 ///|
+pub let shop : @m.Entity[Shop] = shop_pen.entity()
+
+///|
 pub struct Order {
   shop : @m.Field[Order, @m.Id[Shop], @m.Link]
 }
 
 ///|
-pub let order : @m.Entity[Order] = @m.entity(@m.name("Order"), c => {
+pub let order_pen : @m.Pen[Order] = @m.pen(@m.name("Order"), c => {
   shop: c.refers("shop_id", shop.name),
 })
+
+///|
+pub let order : @m.Entity[Order] = order_pen.entity()
 
 ///|
 /// The same function says whose a row is for a policy and for a row named by a payload.

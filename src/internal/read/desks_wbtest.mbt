@@ -17,7 +17,7 @@ pub struct Desk {
 }
 
 ///|
-let desk : @m.Entity[Desk] = @m.entity(@m.name("Desk"), c => {
+let desk_pen : @m.Pen[Desk] = @m.pen(@m.name("Desk"), c => {
   guest: c.refers("guest", person_name),
   hall: c.refers("hall", hall_name),
   card: c.refers_opt("card", card.name),
@@ -26,6 +26,9 @@ let desk : @m.Entity[Desk] = @m.entity(@m.name("Desk"), c => {
   name: c.derived("name", @m.opt(@m.personal(word()))),
   phone: c.derived("phone", @m.opt(@m.personal(word()))),
 })
+
+///|
+let desk : @m.Entity[Desk] = desk_pen.entity()
 
 ///|
 /// The column is personal data of whom this reference of the row points at. What is computed cannot

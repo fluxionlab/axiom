@@ -50,12 +50,15 @@ struct Pass {
 }
 
 ///|
-let pass : @m.Entity[Pass] = @m.entity(@m.name("Pass"), c => {
+let pass_pen : @m.Pen[Pass] = @m.pen(@m.name("Pass"), c => {
   booking: c.refers("booking_id", booking.name),
   code_hash: c.col("code_hash", @m.secret(public_(@m.text(least=1, most=200)))),
   wrong: c.kept("wrong", @m.int, starts=0),
   state: c.state("state", all=[Unused, Used, Locked], born=[Unused]),
 })
+
+///|
+let pass : @m.Entity[Pass] = pass_pen.entity()
 
 ///|
 struct CheckIn {
@@ -64,7 +67,7 @@ struct CheckIn {
 }
 
 ///|
-let check_in : @m.Entity[CheckIn] = @m.entity(@m.name("CheckIn"), c => {
+let check_in_pen : @m.Pen[CheckIn] = @m.pen(@m.name("CheckIn"), c => {
   pass: c.refers("pass_id", pass.name),
   verdict: c.state("verdict", all=[Accepted, WrongCode], born=[
     Accepted,
@@ -73,13 +76,16 @@ let check_in : @m.Entity[CheckIn] = @m.entity(@m.name("CheckIn"), c => {
 })
 
 ///|
-let no_pass : @m.Refusal = @m.refusal("pass_not_found", status=404)
+let check_in : @m.Entity[CheckIn] = check_in_pen.entity()
 
 ///|
-let pass_spent : @m.Refusal = @m.refusal("pass_spent", status=409)
+let no_pass : @m.Refusal = @m.refusal("pass_not_found")
 
 ///|
-let no_booking : @m.Refusal = @m.refusal("booking_not_found", status=404)
+let pass_spent : @m.Refusal = @m.refusal("pass_spent")
+
+///|
+let no_booking : @m.Refusal = @m.refusal("booking_not_found")
 
 ///|
 fn digest(code : @m.Secret[String]) -> @m.Secret[String] {
@@ -105,14 +111,13 @@ let issue_pass : @m.Interaction[IssuePass, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.passes.row([
+      pass_pen.row(i.passes, [
         pass.f.booking.to(args[i.booking]),
         pass.f.code_hash.to(digest(args[i.code])),
         pass.f.state.born(Unused),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -130,46 +135,50 @@ let show_pass : @m.Interaction[ShowPass, Verdict, @m.Anyone] = @m.interaction(
     pass: i.arg_id("pass_id", pass.name, @m.anyones()),
     code: i.arg("code", @m.secret(@m.text(least=1, most=200))),
   },
-  does=(i, _) => {
-    [
-      @m.at(pass, e => @m.by_id(e[i.pass], missing=@m.refuse(no_pass)), (p, _) => {
-        let { code_hash, wrong, state, .. } = pass.f
-        let one_more = p[wrong] + @m.lit(1)
-        let tried = (v : Verdict) => {
-          @m.born(check_in, _ => {
-            [check_in.f.pass.from(p.id()), check_in.f.verdict.born(v)]
-          })
-        }
-        let spend = (to : PassState) => {
-          p.moves(state, from=[Unused], to~, or_refuse=pass_spent)
-        }
-        @m.when(p[state].among([Unused]).negate(), @m.refuse(pass_spent))
-        .when_judged(
-          "digest_matches",
-          code_hash,
-          i.code,
-          (hash, code) => digest(code).expose() == hash.expose(),
-          @m.apply(tried(Accepted), more=[spend(Used)]),
-        )
-        .when(
-          one_more.less(@m.lit(5)),
-          @m.apply(tried(WrongCode), more=[p.set(wrong, one_more)]),
-        )
-        .otherwise(
-          @m.apply(tried(WrongCode), more=[
-            spend(Locked),
-            p.set(wrong, one_more),
-          ]),
-        )
-      }),
-    ]
-  },
 )
 
 ///|
-let check_ins : @m.Module = @m.module_("check_ins", [
-  pass.part(),
-  check_in.part(),
-  issue_pass.part(),
-  show_pass.part(),
-])
+fn show_pass_rules(
+  i : ShowPass,
+  _ : @m.Me[ShowPass, @m.Anyone],
+) -> Array[@m.Step[ShowPass]] {
+  [
+    @m.at(pass, e => @m.by_id(e[i.pass], missing=@m.refuse(no_pass)), (p, _) => {
+      let { code_hash, wrong, state, .. } = pass.f
+      let one_more = p[wrong] + @m.lit(1)
+      let tried = (v : Verdict) => {
+        check_in_pen.born(_ => {
+          [check_in.f.pass.from(p.id()), check_in.f.verdict.born(v)]
+        })
+      }
+      let spend = (to : PassState) => {
+        p.moves(state, from=[Unused], to~, or_refuse=pass_spent)
+      }
+      @m.when(p[state].among([Unused]).negate(), @m.refuse(pass_spent))
+      .when_judged(
+        "digest_matches",
+        code_hash,
+        i.code,
+        (hash, code) => digest(code).expose() == hash.expose(),
+        pass_pen.apply(tried(Accepted), more=[spend(Used)]),
+      )
+      .when(
+        one_more.less(@m.lit(5)),
+        pass_pen.apply(tried(WrongCode), more=[p.set(wrong, one_more)]),
+      )
+      .otherwise(
+        pass_pen.apply(tried(WrongCode), more=[
+          spend(Locked),
+          p.set(wrong, one_more),
+        ]),
+      )
+    }),
+  ]
+}
+
+///|
+let check_ins : @m.Module = @m.module_(
+  "check_ins",
+  [pass.part(), check_in.part(), issue_pass.part(), show_pass.part()],
+  wires=w => w.when_asked(show_pass, show_pass_rules),
+)

@@ -2,7 +2,7 @@
 // data is, and what stands in for somebody who was erased never takes the place of what was sent before.
 
 ///|
-let his_name : @plan.TypePlan = Personal(Text(1, 100), false)
+let his_name : @plan.TypePlan = Personal(Text(1, 100), on_record=false)
 
 ///|
 fn or_nobody(value : @plan.Ast) -> @plan.Ast {
@@ -34,7 +34,7 @@ fn if_named(name : String) -> @plan.WhoPlan {
           ),
           Lit(Of(words, Text(name))),
         ]),
-        or_refuse: refusal("not_counted", status=403),
+        or_refuse: refusal("not_counted"),
       },
     ],
   }
@@ -55,18 +55,6 @@ fn sends_of(name : String) -> @plan.SentPlan {
       { name, ty: Opt(words), value: host("said", Opt(words)), anew: None, }
     "looked" =>
       { name, ty: words, value: or_nobody(host("his", his_name)), anew: None, }
-    // The end of the name, as the row has it that keeps the name.
-    "tail" =>
-      {
-        name,
-        ty: words,
-        value: or_nobody(
-          cell(Host, "Payout", "ending", his_name, hops=[
-            { via: "owner", to: "User", maybe: false, now: false, },
-          ]),
-        ),
-        anew: None,
-      }
     // By way of a reference that stands in no row: it is looked up.
     "by_way" =>
       {
@@ -141,7 +129,6 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
             }),
           ),
           column("twin", Opt(Id("User")), Kept(Ok(Null))),
-          column("ending", his_name, Tail("name", 2)),
         ],
       },
       {
@@ -250,12 +237,7 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           step(
             "leaves",
             "User",
-            At(
-              ById(
-                MineId,
-                missing=Some(Refuse(refusal("not_found", status=404))),
-              ),
-            ),
+            At(ById(MineId, missing=Some(Refuse(refusal("not_found"))))),
             [moves(["Active"], "Left")],
           ),
         ],
@@ -269,7 +251,6 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
             Set(put("memo", or_nobody(of_owner))),
           ]),
         ],
-        after: [],
       },
     ],
     processes: [
@@ -446,7 +427,7 @@ async fn told_of(
         CatLeaves => goes(bench, "cat")
         Renamed => {
           sql(
-            bench, "UPDATE \"User\" SET \"name\" = 'Anna', \"ending\" = 'na' WHERE \"id\" = 'ann'",
+            bench, "UPDATE \"User\" SET \"name\" = 'Anna' WHERE \"id\" = 'ann'",
           )
           sql(bench, "UPDATE \"Payout\" SET \"said\" = 'Anna, soon'")
         }
@@ -513,7 +494,6 @@ let items : Array[(String, String)] = [
   ("looked", "Ann"),
   ("counts", "Ann"),
   ("personal", "Ann"),
-  ("tail", "nn"),
   ("by_way", "Ann"),
   ("nods", "dan says yes"),
 ]
@@ -533,7 +513,7 @@ async test "it is sent, and the same again, and the request never has it" {
 
 ///|
 async test "whoever was erased before anything was sent is told of as the author has said, each time" {
-  for item in ["taken", "said", "looked", "counts", "tail", "by_way"] {
+  for item in ["taken", "said", "looked", "counts", "by_way"] {
     all_are(told_of("before_\{item}", [item], [Leaves, Tries, Tries]), [
       attempt(1, item, "nobody"),
       attempt(2, item, "nobody"),
@@ -608,7 +588,6 @@ async test "two attempts differ where the rows have changed between them, as wit
     let (item, says) = one
     let then = match item {
       "said" => "Anna, soon"
-      "tail" => "na"
       "nods" => says
       _ => "Anna"
     }

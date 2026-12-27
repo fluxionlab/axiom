@@ -235,7 +235,7 @@ async test "an answer under a key nobody has sent is not kept" {
 }
 
 ///|
-async test "what is left is for those who were named, and closing it takes a reason" {
+async test "what is left is for those who were named, and closed it tells by whom and why, or that nobody says why" {
   on_both("clerks", async fn(bench) {
     let desk = bench.process()
     bench.ways["a 5"] = Says("moved_on")
@@ -244,29 +244,31 @@ async test "what is left is for those who were named, and closing it takes a rea
     let guest = by(Account, "guest")
     let mut refused = 0
     let _ = desk.leftovers(guest) catch {
-      @run.Stop::Refused({ code: "not_allowed", .. }, ..) => {
+      @run.Stop::Refused({ code: "not_allowed", }, ..) => {
         refused += 1
         []
       }
       err => raise err
     }
     let _ = desk.try_again(guest, id) catch {
-      @run.Stop::Refused({ code: "not_allowed", .. }, ..) => {
+      @run.Stop::Refused({ code: "not_allowed", }, ..) => {
         refused += 1
         Waiting
       }
       err => raise err
     }
     desk.close(guest, id, "why") catch {
-      @run.Stop::Refused({ code: "not_allowed", .. }, ..) => refused += 1
+      @run.Stop::Refused({ code: "not_allowed", }, ..) => refused += 1
       err => raise err
     }
-    desk.close(clerk, id, " ") catch {
-      @run.Stop::Broken(_) => refused += 1
-      err => raise err
-    }
-    assert_eq(refused, 4)
+    assert_eq(refused, 3)
     assert_eq(left(desk), [("Paid", "moved_on")])
+    let why = async fn() {
+      bench.one_word("SELECT \"reason\" FROM \"_Received_\"")
+    }
+    desk.close(clerk, id, " ")
+    assert_eq(left(desk), [])
+    assert_eq(why(), "clerk clerk: NO REASON is given")
   })
 }
 
@@ -627,11 +629,7 @@ async fn ends_while_refused(
           while !ending.val {
             @async.sleep(5)
           }
-          raise @run.Refused(
-            { code: "moved_on", status: 409, },
-            at="a rule",
-            about=None,
-          )
+          raise @run.Refused({ code: "moved_on", }, at="a rule", about=None)
         },
       }
       assert_eq(told(two.receive(paid("a", 5L))), then)
@@ -781,7 +779,7 @@ async test "nobody can try out who was behind a report" {
       ..ask,
       items: ask.items.map(i => {
         if i.name == "number" {
-          { ..i, ty: Personal(i.ty, false), }
+          { ..i, ty: Personal(i.ty, on_record=false), }
         } else {
           i
         }

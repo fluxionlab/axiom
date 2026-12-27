@@ -51,8 +51,8 @@ let grid_plan : @plan.EntityPlan = {
     grid_col("x", grid_words),
     grid_col("y", Opt(grid_words)),
     grid_col("k", OneOf(["7", "7.0", "it's"])),
-    grid_col("name", Personal(Text(0, 200), false)),
-    grid_col("memo", Personal(Opt(Text(0, 200)), false)),
+    grid_col("name", Personal(Text(0, 200), on_record=false)),
+    grid_col("memo", Personal(Opt(Text(0, 200)), on_record=false)),
   ],
   projects: None,
 }
@@ -1108,10 +1108,10 @@ fn grid_who() -> @plan.WhoPlan {
     name: "somebody",
     of: Some(grid_plan),
     live: [
-      { cond: mine("b"), or_refuse: { code: "gone", status: 403, }, },
+      { cond: mine("b"), or_refuse: { code: "gone", }, },
       {
         cond: grid_do(Less, [grid_int(0L), mine("m")]),
-        or_refuse: { code: "low", status: 403, },
+        or_refuse: { code: "low", },
       },
     ],
     never_stops: None,

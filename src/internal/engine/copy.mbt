@@ -22,8 +22,6 @@ fn copied_cells(cells : @plan.Cells) -> @plan.Cells {
 fn copied_given(given : @code.Given) -> @code.Given {
   match given {
     Append(entity~, id~, cells) => Append(entity~, id~, copied_cells(cells))
-    Version(rewrite~, id~, version~, cells) =>
-      Version(rewrite~, id~, version~, copied_cells(cells))
   }
 }
 

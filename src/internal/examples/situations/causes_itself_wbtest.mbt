@@ -9,11 +9,14 @@ struct Tread {
 }
 
 ///|
-let tread : @m.Entity[Tread] = @m.entity(
+let tread_pen : @m.Pen[Tread] = @m.pen(
   @m.name("Tread"),
   c => { nr: c.col("nr", @m.int), most: c.col("most", @m.int), },
   keys=c => [@m.key([c.most.col(), c.nr.col()], or_refuse=no)],
 )
+
+///|
+let tread : @m.Entity[Tread] = tread_pen.entity()
 
 ///|
 struct GoUp {
@@ -26,35 +29,36 @@ let go_up : @m.Interaction[GoUp, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { most: i.arg("most", @m.int), },
-  does=(i, _) => {
-    [
-      @m.at(
-        tread,
-        (e : @m.Event[Tread, GoUp]) => {
-          @m.or_born(
-            [tread.f.most.matches(e[i.most]), tread.f.nr.matches(@m.lit(1L))],
-            [],
-          )
-        },
-        (_, _) => @m.always(@m.skip(why="there is one")),
-      ),
-    ]
-  },
 )
+
+///|
+fn go_up_rules(i : GoUp, _ : @m.Me[GoUp, @m.System]) -> Array[@m.Step[GoUp]] {
+  [
+    @m.at(
+      tread,
+      (e : @m.Event[Tread, GoUp]) => {
+        tread_pen.or_born(
+          [tread.f.most.matches(e[i.most]), tread.f.nr.matches(@m.lit(1L))],
+          [],
+        )
+      },
+      (_, _) => @m.always(@m.skip(why="there is one")),
+    ),
+  ]
+}
 
 ///|
 async test "a rule that makes the next one of its own kind stops where it comes back once more" {
   let f = tread.f
   let m = @m.module_("treads", [tread.part(), go_up.part()], wires=w => {
+    w.when_asked(go_up, go_up_rules)
     w.on(tread.born(), [
       @m.at(tread, e => @m.by_id(e.id()), (x, _) => {
         @m.when(
           x[f.nr].less(x[f.most]),
-          @m.apply(
-            @m.born(tread, _ => {
-              [f.nr.from(x[f.nr] + @m.lit(1L)), f.most.from(x[f.most])]
-            }),
-          ),
+          tread_pen.births(_ => {
+            [f.nr.from(x[f.nr] + @m.lit(1L)), f.most.from(x[f.most])]
+          }),
         ).otherwise(@m.skip(why="it is the last"))
       }),
     ])

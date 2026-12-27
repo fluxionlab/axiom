@@ -337,9 +337,9 @@ fn Work::found_by(
   by.1 < layer ||
   (
     by.1 == layer &&
-    by.0.line is Some(a) &&
-    step.line is Some(b) &&
-    a.place <= b.place
+    self.run.engine.table
+    .seats(self.root.root, layer)
+    .may_find(step.name, by.0.name)
   )
 }
 
@@ -791,7 +791,6 @@ fn Work::foretell_effects(
       }
       Born(entity=_, _) => ()
       Remove => removes = Some(i)
-      Rewrite(columns) => lost.append(columns)
     }
   }
   let eyes = { ..eyes, after: self.after(eyes, patch, lost, unsure), }
@@ -932,13 +931,6 @@ fn Work::foretell_writes(
   }
   for column in lost {
     write(column, None)
-  }
-  if self.program().entity(step.entity) is Some(entity) {
-    for c in entity.columns {
-      if c.how is Tail(of, _) && (patch.contains(of) || lost.contains(of)) {
-        write(c.name, None)
-      }
-    }
   }
 }
 

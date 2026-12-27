@@ -7,9 +7,12 @@ struct Bay {
 }
 
 ///|
-let bay : @m.Entity[Bay] = @m.entity(@m.name("Bay"), c => {
+let bay_pen : @m.Pen[Bay] = @m.pen(@m.name("Bay"), c => {
   x: c.col("x", @m.int),
 })
+
+///|
+let bay : @m.Entity[Bay] = bay_pen.entity()
 
 ///|
 struct Boat {
@@ -21,8 +24,8 @@ struct Boat {
 
 ///|
 /// `held`: no other boat has its number while it is free or held; otherwise, none ever.
-fn boats_with(held : Bool) -> @m.Entity[Boat] {
-  @m.entity(
+fn boats_with(held : Bool) -> @m.Pen[Boat] {
+  @m.pen(
     @m.name("Boat"),
     c => {
       bay: c.refers_opt("bay_id", bay.name, on_remove=@m.RemoveToo),
@@ -49,9 +52,12 @@ struct Pass {
 }
 
 ///|
-let pass : @m.Entity[Pass] = @m.entity(@m.name("Pass"), c => {
+let pass_pen : @m.Pen[Pass] = @m.pen(@m.name("Pass"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let pass : @m.Entity[Pass] = pass_pen.entity()
 
 ///|
 struct Moor {
@@ -181,33 +187,34 @@ fn Berth::makes_another(self : Berth, held : Bool) -> Bool {
 ///|
 fn OnBoats::step(
   self : OnBoats,
-  d : @m.Entity[Boat],
+  d_pen : @m.Pen[Boat],
   i : Moor,
   held : Bool,
 ) -> @m.Step[Moor] {
+  let d = d_pen.entity()
   let f = d.f
   let does = (x : @m.Host[Boat, Moor], e : @m.Event[Boat, Moor], with_ : With) => {
     match with_ {
       Nothing => @m.always(@m.skip(why="nothing"))
-      Adds(v) => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(v))))
-      AddsTold => @m.always(@m.apply(x.set(f.n, x[f.n] + e[i.one])))
-      Twice => @m.always(@m.apply(x.set(f.n, x[f.n] + x[f.n])))
-      PutTo(v) => @m.always(@m.apply(x.set(f.n, @m.lit(v))))
+      Adds(v) => @m.always(d_pen.apply(x.set(f.n, x[f.n] + @m.lit(v))))
+      AddsTold => @m.always(d_pen.apply(x.set(f.n, x[f.n] + e[i.one])))
+      Twice => @m.always(d_pen.apply(x.set(f.n, x[f.n] + x[f.n])))
+      PutTo(v) => @m.always(d_pen.apply(x.set(f.n, @m.lit(v))))
       Holds =>
         @m.when(
           x[f.st].among([P]),
-          @m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
+          d_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
         ).otherwise(@m.skip(why="not free"))
       Ends =>
         @m.when(
           x[f.st].among([P, H]),
-          @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+          d_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
         ).otherwise(@m.skip(why="done"))
-      CastOff => @m.always(@m.apply(x.remove()))
-      Comes(k) => @m.always(@m.apply(x.set(f.k, @m.lit(k))))
+      CastOff => @m.always(d_pen.apply(x.remove()))
+      Comes(k) => @m.always(d_pen.apply(x.set(f.k, @m.lit(k))))
     }
   }
-  let step = match self.berth {
+  match self.berth {
     To(n, with_) =>
       @m.at(
         d,
@@ -217,7 +224,7 @@ fn OnBoats::step(
             missing=@m.skip(why="gone"),
           )
         },
-        (x, e) => does(x, e, with_),
+        (x, e) => in_its_turn(d_pen, self.place, does(x, e, with_)),
       )
     Fills(n) =>
       @m.at(
@@ -228,25 +235,27 @@ fn OnBoats::step(
             missing=@m.skip(why="gone"),
           )
         },
-        (x, _) => @m.always(@m.apply(x.remove())),
+        (x, _) => {
+          in_its_turn(d_pen, self.place, @m.always(bay_pen.apply(x.remove())))
+        },
       )
     Sure(k, with_, n) =>
       @m.at(
         d,
         _ => {
-          @m.or_born([f.k.matches(@m.lit(k))], [
+          d_pen.or_born([f.k.matches(@m.lit(k))], [
             f.n.from(@m.lit(n)),
             f.st.born(P),
             f.bay.from(@m.none()),
           ])
         },
-        (x, e) => does(x, e, with_),
+        (x, e) => in_its_turn(d_pen, self.place, does(x, e, with_)),
       )
     Looks(k, with_, new) =>
       @m.at(
         d,
         e => {
-          let made = @m.born(d, _ => {
+          let made = d_pen.born(_ => {
             [
               if new.told {
                 f.k.from(e[i.one] + @m.lit(new.k - 1L))
@@ -259,11 +268,11 @@ fn OnBoats::step(
             ]
           })
           let missing = if new.pass {
-            @m.apply(made, more=[
-              @m.born(pass, _ => [pass.f.n.from(@m.lit(new.n))]),
+            d_pen.apply(made, more=[
+              pass_pen.born(_ => [pass.f.n.from(@m.lit(new.n))]),
             ])
           } else {
-            @m.apply(made)
+            d_pen.apply(made)
           }
           let key = [f.k.matches(@m.lit(k))]
           if held {
@@ -272,13 +281,15 @@ fn OnBoats::step(
             @m.by_key(key, missing~)
           }
         },
-        (x, e) => does(x, e, with_),
+        (x, e) => in_its_turn(d_pen, self.place, does(x, e, with_)),
       )
     New(k) =>
       @m.at(bay, e => @m.by_id(e[i.quay]), (_, _) => {
-        @m.always(
-          @m.apply(
-            @m.born(d, _ => {
+        in_its_turn(
+          d_pen,
+          self.place,
+          @m.always(
+            d_pen.births(_ => {
               [
                 f.k.from(@m.lit(k)),
                 f.n.from(@m.lit(9L)),
@@ -290,7 +301,6 @@ fn OnBoats::step(
         )
       })
   }
-  at_place(step, self.place, d)
 }
 
 ///|
@@ -528,11 +538,14 @@ async fn boats_by_engine(
   held : Bool,
   tries? : Tries,
 ) -> (String, Bool) {
-  let d = boats_with(held)
+  let d_pen = boats_with(held)
+  let d = d_pen.entity()
   let m = @m.module_(
     "harbour",
     [bay.part(), pass.part(), d.part(), moor.part()],
-    wires=w => w.when_asked(moor, (i, _) => rules.map(r => r.step(d, i, held))),
+    wires=w => {
+      w.when_asked(moor, (i, _) => rules.map(r => r.step(d_pen, i, held)))
+    },
   )
   let trial = opened([m], store)
   let bays = []

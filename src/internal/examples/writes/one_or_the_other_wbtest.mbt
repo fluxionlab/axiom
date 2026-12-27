@@ -7,9 +7,12 @@ struct Porter {
 }
 
 ///|
-let porter_row : @m.Entity[Porter] = @m.entity(@m.name("Porter"), c => {
+let porter_row_pen : @m.Pen[Porter] = @m.pen(@m.name("Porter"), c => {
   open: c.mutable("open", @m.bool),
 })
+
+///|
+let porter_row : @m.Entity[Porter] = porter_row_pen.entity()
 
 ///|
 let porter : @m.Who[Porter] = @m.callers("porter", of=porter_row, live=me => {
@@ -42,9 +45,12 @@ struct Helper {
 }
 
 ///|
-let helper_row : @m.Entity[Helper] = @m.entity(@m.name("Helper"), c => {
+let helper_row_pen : @m.Pen[Helper] = @m.pen(@m.name("Helper"), c => {
   to: pointing(c),
 })
+
+///|
+let helper_row : @m.Entity[Helper] = helper_row_pen.entity()
 
 ///|
 /// The same, who acts for one of them.
@@ -54,10 +60,13 @@ struct Stand {
 }
 
 ///|
-let stand_row : @m.Entity[Stand] = @m.entity(@m.name("Stand"), c => {
+let stand_row_pen : @m.Pen[Stand] = @m.pen(@m.name("Stand"), c => {
   by: c.refers("by_id", porter_row.name),
   to: pointing(c),
 })
+
+///|
+let stand_row : @m.Entity[Stand] = stand_row_pen.entity()
 
 ///|
 enum Fetching {
@@ -93,7 +102,7 @@ struct Trunk {
 }
 
 ///|
-let trunk_row : @m.Entity[Trunk] = @m.entity(@m.name("Trunk"), c => {
+let trunk_row_pen : @m.Pen[Trunk] = @m.pen(@m.name("Trunk"), c => {
   to: pointing(c),
   day: c.col("day", @m.time),
   said: c.mutable("said", public_(@m.text(least=0, most=20))),
@@ -101,7 +110,10 @@ let trunk_row : @m.Entity[Trunk] = @m.entity(@m.name("Trunk"), c => {
 })
 
 ///|
-let not_so : @m.Refusal = @m.refusal("not_so", status=409)
+let trunk_row : @m.Entity[Trunk] = trunk_row_pen.entity()
+
+///|
+let not_so : @m.Refusal = @m.refusal("not_so")
 
 ///|
 /// Everything that tells which of them it is.
@@ -173,12 +185,13 @@ async fn Hands::trunk(self : Hands, t : @trial.Trial) -> @m.Id[Trunk] {
 }
 
 ///|
-/// A place that can ask it: what has to be declared for it, and how it is asked there. It says whether it
+/// A place that can ask it: what has to be declared for it, and wired, and how it is asked there. It says whether it
 /// held. Where there is a decision, it looks around in it: all is held by then.
 struct Placed_ {
   at : String
   asking : (Told_, async () -> Unit) -> (
     Array[@m.Part],
+    (@m.Wiring) -> Unit,
     async (@trial.Trial, Hands) -> Bool,
   )
 }
@@ -227,7 +240,7 @@ let fetch_it : @m.Interaction[Send, Unit, @m.Anyone] = @m.interaction(
   decide=(_, args, i) => {
     let to = trunk_row.f.to
     [
-      i.rows.row([
+      trunk_row_pen.row(i.rows, [
         to.first.to(args[i.first]),
         to.a.to(args[i.a]),
         to.b.to(args[i.b]),
@@ -238,13 +251,12 @@ let fetch_it : @m.Interaction[Send, Unit, @m.Anyone] = @m.interaction(
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
 struct Found_ {
-  who : @m.Field[Found_, @m.Id[Porter], @m.Link]
-  other : @m.Field[Found_, @m.Id[Porter]?, @m.Link]
+  who : @m.Field[Found_, @m.Id[Porter], @m.Fixed]
+  other : @m.Field[Found_, @m.Id[Porter]?, @m.Fixed]
 }
 
 ///|
@@ -253,21 +265,20 @@ let every_place : Array[Placed_] = [
     at: "while a timer waits",
     asking: (told, _) => {
       let to = trunk_row.f.to
-      let timer = @m.timer(
-        "Stays",
-        of=trunk_row,
-        at=t => t.day,
-        while_=t => {
-          told.asks({ first: t[to.first], a: t[to.a], b: t[to.b], c: t[to.c], })
-        },
-        does=[
-          @m.at(trunk_row, _ => @m.own_row(), (t, _) => {
-            @m.always(@m.apply(t.set(trunk_row.f.said, @m.lit("gone off"))))
-          }),
-        ],
-      )
+      let timer = @m.timer("Stays", of=trunk_row, at=t => t.day, while_=t => {
+        told.asks({ first: t[to.first], a: t[to.a], b: t[to.b], c: t[to.c], })
+      })
       (
         [timer.part()],
+        w => {
+          w.on(timer.due(), [
+            @m.at(trunk_row, _ => @m.own_row(), (t, _) => {
+              @m.always(
+                trunk_row_pen.apply(t.set(trunk_row.f.said, @m.lit("gone off"))),
+              )
+            }),
+          ])
+        },
         async fn(t, hands) {
           ignore(hands.trunk(t))
           t.pass(@m.minutes(2))
@@ -306,10 +317,10 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [lift.part()],
+        _ => (),
         async fn(t, hands) {
           let trunk = hands.trunk(t)
           lets_through(
@@ -358,10 +369,10 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [pick.part()],
+        _ => (),
         async fn(t, hands) {
           lets_through(
             () => {
@@ -408,10 +419,10 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [come.part()],
+        _ => (),
         async fn(t, hands) {
           let id = t.seed(helper_row, hands.holds(to))
           let by = t.door().signed_in(helper, id, until=start.plus(@m.days(1)))
@@ -452,10 +463,10 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [come.part()],
+        _ => (),
         async fn(t, hands) {
           let id = t.seed(
             stand_row,
@@ -497,10 +508,10 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [lift.part()],
+        _ => (),
         async fn(t, hands) {
           let trunk = hands.trunk(t)
           let by = t
@@ -518,28 +529,8 @@ let every_place : Array[Placed_] = [
     at: "what the other side answers",
     asking: (told, _) => {
       let to = trunk_row.f.to
-      let ends = (
-        says : (
-          @m.Host[Trunk, @m.Answer[Trunk, Found_]],
-          @m.Event[Trunk, @m.Answer[Trunk, Found_]],
-        ) -> @m.Expr[Trunk, @m.Answer[Trunk, Found_], Bool],
-      ) => {
-        @m.at(trunk_row, _ => @m.own_row(), (t, e) => {
-          let back = t.moves(
-            trunk_row.f.fetching,
-            from=[Out, Lost_],
-            to=Back,
-            or_refuse=not_so,
-          )
-          @m.when(
-            says(t, e),
-            @m.apply(back, more=[t.set(trunk_row.f.said, @m.lit("counts"))]),
-          ).otherwise(@m.apply(back))
-        })
-      }
-      let fetch : @m.Process[Trunk, Found_] = @m.process(
+      let fetch : @m.Process[Trunk, Found_] = trunk_row_pen.process(
         "Fetch",
-        of=trunk_row,
         state=t => t.fetching,
         starts=[Out],
         sends=_ => [],
@@ -548,38 +539,45 @@ let every_place : Array[Placed_] = [
           who: c.refers("who_id", porter_row.name),
           other: c.refers_opt("other_id", porter_row.name),
         },
-        completed=p => {
-          [
-            ends((t, e) => {
-              told.asks({
-                first: t[to.first],
-                a: e.answer(p.who),
-                b: t[to.b],
-                c: e.answer(p.other),
-              })
-            }),
-          ]
+        completed=(p, t, e) => {
+          let back = t.moves(
+            trunk_row.f.fetching,
+            from=[Out, Lost_],
+            to=Back,
+            or_refuse=not_so,
+          )
+          let says = told.asks({
+            first: t[to.first],
+            a: e.answer(p.who),
+            b: t[to.b],
+            c: e.answer(p.other),
+          })
+          @m.when(
+            says,
+            trunk_row_pen.apply(back, more=[
+              t.set(trunk_row.f.said, @m.lit("counts")),
+            ]),
+          ).otherwise(trunk_row_pen.apply(back))
         },
-        failed=[
-          @m.at(trunk_row, _ => @m.own_row(), (t, _) => {
-            @m.always(
-              @m.apply(
-                t.moves(
-                  trunk_row.f.fetching,
-                  from=[Out, Lost_],
-                  to=Back,
-                  or_refuse=not_so,
-                ),
+        failed=(t, _) => {
+          @m.always(
+            trunk_row_pen.apply(
+              t.moves(
+                trunk_row.f.fetching,
+                from=[Out, Lost_],
+                to=Back,
+                or_refuse=not_so,
               ),
-            )
-          }),
-        ],
+            ),
+          )
+        },
         unknown=Lost_,
         look_up=@m.never_look_up(why="nobody can be asked"),
         turned=@m.turned_only_recorded(why="nobody goes by it"),
       )
       (
         [fetch.part(), fetch_it.part()],
+        _ => (),
         async fn(t, hands) {
           let trunk = t
             .app()
@@ -626,7 +624,7 @@ async test "whoever it may come to is held, wherever it is asked whether he coun
         .map(row => if row.get_at(0) is Some(Text(id)) { id } else { "" }),
       )
     }
-    let (parts, asked) = (place.asking)(told, looks)
+    let (parts, wires, asked) = (place.asking)(told, looks)
     let modules = [
       @m.module_(
         "m",
@@ -637,6 +635,7 @@ async test "whoever it may come to is held, wherever it is asked whether he coun
           trunk_row.part(),
           ..parts,
         ],
+        wires~,
       ),
     ]
     let t = @trial.Trial::open(modules, store~, starts_at=start)
@@ -703,14 +702,19 @@ let goes_away : @m.Interaction[Leaving, Unit, @m.System] = @m.interaction(
       @m.anyones().on_its_own(why="he goes himself"),
     ),
   },
-  does=(i, _) => {
-    [
-      @m.at(porter_row, e => @m.by_id(e[i.porter]), (p, _) => {
-        @m.always(@m.apply(p.set(porter_row.f.open, @m.lit(false))))
-      }),
-    ]
-  },
 )
+
+///|
+fn goes_away_rules(
+  i : Leaving,
+  _ : @m.Me[Leaving, @m.System],
+) -> Array[@m.Step[Leaving]] {
+  [
+    @m.at(porter_row, e => @m.by_id(e[i.porter]), (p, _) => {
+      @m.always(porter_row_pen.apply(p.set(porter_row.f.open, @m.lit(false))))
+    }),
+  ]
+}
 
 ///|
 /// He is asked about and counts; then another connection makes him count no longer; then what he was asked
@@ -721,7 +725,7 @@ async test "whoever counts when he is asked about still does when it is done, th
   let wrong = []
   let tried = async fn(store : @app.Store, place : Placed_, told : Told_) {
     let going : Ref[async () -> Unit] = Ref(() => ())
-    let (parts, asked) = (place.asking)(told, () => (going.val)())
+    let (parts, wires, asked) = (place.asking)(told, () => (going.val)())
     let t = @trial.Trial::open(
       [
         @m.module_(
@@ -734,6 +738,10 @@ async test "whoever counts when he is asked about still does when it is done, th
             goes_away.part(),
             ..parts,
           ],
+          wires=w => {
+            w.when_asked(goes_away, goes_away_rules)
+            wires(w)
+          },
         ),
       ],
       store~,

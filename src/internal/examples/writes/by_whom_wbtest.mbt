@@ -8,10 +8,13 @@ struct Sign {
 }
 
 ///|
-let sign : @m.Entity[Sign] = @m.entity(@m.name("Sign"), c => {
+let sign_pen : @m.Pen[Sign] = @m.pen(@m.name("Sign"), c => {
   says: c.mutable("says", @m.int),
   read: c.mutable("read", @m.int),
 })
+
+///|
+let sign : @m.Entity[Sign] = sign_pen.entity()
 
 ///|
 struct PaintsNine {
@@ -19,42 +22,52 @@ struct PaintsNine {
 }
 
 ///|
+let paints_nine : @m.Interaction[PaintsNine, Unit, @m.System] = @m.interaction(
+  "PaintsNine",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { sign: i.arg_id("sign_id", sign.name, @m.anyones()), },
+)
+
+///|
 /// `third`: another reads what the two have written. `turned`: they are listed the other way round.
-fn paints_nine(
+fn paints_nine_rules(
+  i : PaintsNine,
   third~ : Bool,
   turned~ : Bool,
-) -> @m.Interaction[PaintsNine, Unit, @m.System] {
-  @m.interaction(
-    "PaintsNine",
-    who=@m.system,
-    outcome=@m.done(),
-    i => { sign: i.arg_id("sign_id", sign.name, @m.anyones()), },
-    does=(i, _) => {
-      let nine = (place : Int32) => {
-        @m.at(sign, e => @m.by_id(e[i.sign]), (s, _) => {
-          @m.always(@m.apply(s.set(sign.f.says, @m.lit(9L))))
-        }).in_turn(place~, by=(_ : @m.Event[Unit, PaintsNine]) => [])
-      }
-      let reads = @m.at(sign, e => @m.by_id(e[i.sign]), (s, _) => {
-        @m.always(@m.apply(s.set(sign.f.read, s[sign.f.says])))
-      }).in_turn(place=3, by=(_ : @m.Event[Unit, PaintsNine]) => [])
-      let two = if turned { [nine(2), nine(1)] } else { [nine(1), nine(2)] }
-      if third {
-        [..two, reads]
-      } else {
-        two
-      }
-    },
-  )
+) -> Array[@m.Step[PaintsNine]] {
+  let nine = (place : Int32) => {
+    @m.at(sign, e => @m.by_id(e[i.sign]), (s, _) => {
+      sign_pen.in_turn(
+        place~,
+        @m.always(sign_pen.apply(s.set(sign.f.says, @m.lit(9L)))),
+      )
+    })
+  }
+  let reads = @m.at(sign, e => @m.by_id(e[i.sign]), (s, _) => {
+    sign_pen.in_turn(
+      place=3,
+      @m.always(sign_pen.apply(s.set(sign.f.read, s[sign.f.says]))),
+    )
+  })
+  let two = if turned { [nine(2), nine(1)] } else { [nine(1), nine(2)] }
+  if third {
+    [..two, reads]
+  } else {
+    two
+  }
 }
 
 ///|
 async test "of two that write the same in turn both are on record, whether or not a third waits for them" {
   for third in [false, true] {
     for turned in [false, true] {
-      let paints_nine = paints_nine(third~, turned~)
       let modules = [
-        @m.module_("signs", [sign.part(), paints_nine.part()], wires=_ => ()),
+        @m.module_("signs", [sign.part(), paints_nine.part()], wires=w => {
+          w.when_asked(paints_nine, (i, _) => {
+            paints_nine_rules(i, third~, turned~)
+          })
+        }),
       ]
       on_new("by_whom_\{third}_\{turned}", modules, async fn(t) {
         // One that says so already nobody has changed.

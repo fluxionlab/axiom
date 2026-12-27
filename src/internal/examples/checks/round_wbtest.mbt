@@ -14,7 +14,7 @@ priv struct Rung {
 let rung_name : @m.Name[Rung] = @m.name("Rung")
 
 ///|
-let rung : @m.Entity[Rung] = @m.entity(rung_name, c => {
+let rung_pen : @m.Pen[Rung] = @m.pen(rung_name, c => {
   up: c.refers_opt("up_id", rung_name),
   rail: c.refers("rail_id", rail_name),
   n: c.mutable("n", @m.int),
@@ -22,6 +22,9 @@ let rung : @m.Entity[Rung] = @m.entity(rung_name, c => {
   one: c.derived("one", @m.opt(@m.int)),
   two: c.derived("two", @m.opt(@m.int)),
 })
+
+///|
+let rung : @m.Entity[Rung] = rung_pen.entity()
 
 ///|
 /// A rail leads to a rung as well, and shows a number of its rungs.
@@ -35,11 +38,14 @@ priv struct Rail {
 let rail_name : @m.Name[Rail] = @m.name("Rail")
 
 ///|
-let rail : @m.Entity[Rail] = @m.entity(rail_name, c => {
+let rail_pen : @m.Pen[Rail] = @m.pen(rail_name, c => {
   lowest: c.refers_opt("lowest_id", rung_name),
   sum: c.derived("sum", @m.int),
   shows: c.derived("shows", @m.opt(@m.int)),
 })
+
+///|
+let rail : @m.Entity[Rail] = rail_pen.entity()
 
 ///|
 fn ladder(

@@ -271,31 +271,6 @@ let declared : Array[Rule] = [
     }),
   },
   {
-    id: "C2.tail_length",
-    code: "C2",
-    run: columns((_, _, c) => {
-      if c.how is Tail(_, keep) && (keep < 1 || keep > 4) {
-        ["a tail column keeps 1 to 4 characters"]
-      } else {
-        []
-      }
-    }),
-  },
-  {
-    id: "C2.tail_of_tail",
-    code: "C2",
-    run: columns((_, e, c) => {
-      if c.how is Tail(of, _) &&
-        e.column(of) is Some({ how: Tail(from, _), .. }) {
-        [
-          "is the last characters of \{of}, which is only the last characters of \{from}: write of= the column \{from} itself",
-        ]
-      } else {
-        []
-      }
-    }),
-  },
-  {
     id: "C2.not_a_reference",
     code: "C2",
     run: owners((w, e, _, o) => {
@@ -361,8 +336,7 @@ let declared : Array[Rule] = [
     id: "C18.held_by_twice",
     code: "C18",
     run: columns((_, _, c) => {
-      if !(c.how is Tail(_, _)) &&
-        c.owners.iter().filter(o => !o.shared).count() > 1 {
+      if c.owners.iter().filter(o => !o.shared).count() > 1 {
         [
           "held_by is written twice. It is of one person, and is erased with that person; for others who may see it write shared_with",
         ]
@@ -412,17 +386,6 @@ let declared : Array[Rule] = [
     }),
   },
   {
-    id: "C18.tail_held",
-    code: "C18",
-    run: columns((_, _, c) => {
-      if c.how is Tail(of, _) && c.owners.iter().any(o => !o.shared) {
-        ["is his whose \{of} is, and is erased with it: take held_by away here"]
-      } else {
-        []
-      }
-    }),
-  },
-  {
     id: "C18.shared_with_derived",
     code: "C18",
     run: owners((w, e, _, o) => {
@@ -431,7 +394,7 @@ let declared : Array[Rule] = [
       }
       w
       .steps(e, o)
-      .filter(s => s.last && s.found is Some({ how: Derived | Tail(_, _), .. }))
+      .filter(s => s.last && s.found is Some({ how: Derived, .. }))
       .map(s => {
         "shared_with goes by \{s.of}.\{s.name}, which is derived and changes along with other rows: several people in turn would see it, and none on record. Only one fixed at birth will do, or one written once (written_once)"
       })
@@ -555,16 +518,6 @@ let declared : Array[Rule] = [
     }),
   },
   // ---- reasons
-  {
-    id: "C37.empty_reason.points_to_column",
-    code: "C37",
-    run: blank("points_to"),
-  },
-  {
-    id: "C37.empty_reason.not_personal_column",
-    code: "C37",
-    run: blank("not_personal"),
-  },
 ]
 
 ///|
@@ -605,17 +558,6 @@ fn owners(
   ],
 ) -> (World) -> Array[(String, String)] {
   columns((w, e, c) => c.owners.map(o => told(w, e, c, o)).flatten())
-}
-
-///|
-fn blank(word : String) -> (World) -> Array[(String, String)] {
-  columns((_, _, c) => {
-    if c.ty.reasons().iter().any(r => r.0 == word && @text.is_blank(r.1)) {
-      ["\{word} gives an empty reason: say why"]
-    } else {
-      []
-    }
-  })
 }
 
 ///|
@@ -666,8 +608,8 @@ fn inside(
     }
     for e in w.entities {
       for c in e.columns {
-        // The states are told by C1, and the type of a tail is not the author's.
-        if !(c.how is (State(_) | Tail(_, _))) {
+        // The states are told by C1.
+        if !(c.how is State(_)) {
           look("\{e.name}.\{c.name}", c.ty)
         }
       }
@@ -810,8 +752,7 @@ fn World::unheld(
   c : @plan.ColumnPlan,
 ) -> Bool {
   // A computed one is somebody's as well, be it that there may be no row to compute it from.
-  (c.ty is Personal(_, _) || (c.how is Derived && c.ty.personal())) &&
-  !(c.how is Tail(_, _)) &&
+  (c.ty is Personal(_, ..) || (c.how is Derived && c.ty.personal())) &&
   c.owners.iter().all(o => o.shared) &&
   !(@locks.formula(self.program, e.name, c.name) is Some(Lookup(_)))
 }

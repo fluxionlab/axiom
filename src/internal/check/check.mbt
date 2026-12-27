@@ -57,7 +57,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
       }
     }
   }
-  let { expressions, callers, policies: _, refusals: _, } = @plan.all_written(
+  let { expressions, callers, policies: _, refusals: _, let_through: _, } = @plan.all_written(
     modules,
   )
   let kinds : Array[@plan.WhoPlan] = []
@@ -106,7 +106,7 @@ pub let said_rules : Array[Rule] = [
 
 ///|
 /// The checks of what is done: by rules, processes and timers, and to whom; and of what queries let out.
-pub let done_rules : Array[Rule] = [..silent, ..shown, ..promised, ..first_few]
+pub let done_rules : Array[Rule] = [..silent, ..shown, ..promised]
 
 ///|
 /// Every check there is.

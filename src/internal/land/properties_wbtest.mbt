@@ -530,7 +530,7 @@ async fn marked_another_way(driver : &@driver.DatabaseDriver) -> Unit {
     })
   }
   let size : @plan.FormulaPlan = Sum(of_heart("size", "one"))
-  let his : @plan.TypePlan = Personal(words, false)
+  let his : @plan.TypePlan = Personal(words, on_record=false)
   assert_eq(opening(driver, with_("v1", his, "by", size, "moves")), "open")
   let tables = Tables::new(
     with_("v1", his, "by", size, "moves"),
@@ -577,7 +577,7 @@ async fn marked_another_way(driver : &@driver.DatabaseDriver) -> Unit {
       driver,
       with_(
         "v3",
-        Personal(Text(1, 99), true),
+        Personal(Text(1, 99), on_record=true),
         "by",
         Sum(of_heart("size", "two")),
         "goes",
@@ -850,7 +850,7 @@ async fn names_of_nobody(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = opened(driver, club())
   let ends : Array[(String, Conclusion?)] = [
     ("r1", None),
-    ("r2", Some(Refused({ code: "no", status: 409, }))),
+    ("r2", Some(Refused({ code: "no", }))),
     ("r3", Some(GaveUp)),
     ("r4", Some(Differs)),
   ]
@@ -985,7 +985,7 @@ async test "postgres: nothing of anybody else goes with him" {
 
 ///|
 async fn objects_of_two(driver : &@driver.DatabaseDriver) -> Unit {
-  let blob : @plan.TypePlan = Opt(Personal(Blob, false))
+  let blob : @plan.TypePlan = Opt(Personal(Blob, on_record=false))
   let tables = opened(driver, {
     ..plain_program("two", [
       ("Human", []),
@@ -1297,7 +1297,7 @@ async test "sqlite: a request does not keep what is somebody's" {
           ..program.processes[0],
           sends: [
             sent("nr", Int),
-            sent("to", Opt(Personal(Text(0, 9), false))),
+            sent("to", Opt(Personal(Text(0, 9), on_record=false))),
             sent("code", Secret(Text(0, 9))),
           ],
         },
@@ -1488,7 +1488,7 @@ async test "postgres: two conditions that differ in one digit are two" {
 async fn a_group_in_two_tables(driver : &@driver.DatabaseDriver) -> Unit {
   let address = (entity : String) => {
     ["address_street", "address_town"].map(name => @plan.ColumnPlan::{
-      ..col(name, Personal(Text(0, 9), false), owners=[
+      ..col(name, Personal(Text(0, 9), on_record=false), owners=[
         owned_by(entity, "by", "Human"),
       ]),
       group: Some(("address", "Address")),
@@ -1720,7 +1720,10 @@ async fn read_by_another_version(driver : &@driver.DatabaseDriver) -> Unit {
     // Wider, longer, or one more that may be missing, is read as before.
     ([("sum", Decimal(18, 2)), ("note", Text(0, 99)), ("more", Opt(Int))], []),
     ([("sum", Decimal(12, 0)), ("note", Text(0, 9))], ["sum"]),
-    ([("sum", Int), ("note", Personal(Text(0, 9), false))], ["sum", "note"]),
+    (
+      [("sum", Int), ("note", Personal(Text(0, 9), on_record=false))],
+      ["sum", "note"],
+    ),
     ([("sum", Decimal(12, 2))], ["note"]),
     ([("sum", Decimal(12, 2)), ("words", Text(0, 9))], ["note", "words"]),
   ]

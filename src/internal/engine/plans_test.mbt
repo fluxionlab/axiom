@@ -2,8 +2,8 @@
 // The plan of the locks is written by hand here, so that the engine is proved against it alone.
 
 ///|
-fn refusal(code : String, status~ : Int32 = 409) -> @plan.RefusalPlan {
-  { code, status, }
+fn refusal(code : String) -> @plan.RefusalPlan {
+  { code, }
 }
 
 ///|
@@ -47,7 +47,7 @@ fn cell(
 
 ///|
 fn put(column : String, value : @plan.Ast) -> @plan.CellPlan {
-  { column, value, even_if: [], }
+  { column, value, left_out: [], over: None, }
 }
 
 ///|
@@ -67,7 +67,7 @@ fn step(
     entity,
     host,
     arms: [{ if_: Always, then: Apply(effects), }],
-    line: None,
+    turns: [],
   }
 }
 
@@ -137,7 +137,7 @@ fn limits(
 let user : @plan.EntityPlan = {
   name: "User",
   columns: [
-    column("name", Personal(Text(1, 100), false), Mutable, owners=[
+    column("name", Personal(Text(1, 100), on_record=false), Mutable, owners=[
       {
         path: { from: "User", hops: [], column: "id", ty: Id("User"), },
         to: "User",
@@ -207,7 +207,7 @@ let anybody : @plan.WhoPlan = {
         }),
         Lit(Choice("Active")),
       ]),
-      or_refuse: refusal("stopped", status=403),
+      or_refuse: refusal("stopped"),
     },
   ],
   never_stops: None,
@@ -230,7 +230,7 @@ fn by_user(id : String) -> @plan.ByPlan {
         of: "User",
         id,
         through: None,
-        gone: refusal("not_allowed", status=403),
+        gone: refusal("not_allowed"),
       },
     ],
     until: None,
@@ -278,7 +278,6 @@ let pay_out : @plan.AskPlan = {
   appends: ["Payout"],
   ones: [],
   reads: [],
-  rewrites: [],
   refuses: [],
   digests: [],
   steps: [],
@@ -315,11 +314,17 @@ let send_payout : @plan.ProcessPlan = {
     },
     {
       name: "to",
-      ty: Personal(Text(1, 100), false),
-      value: cell(Host, "Payout", "name", Personal(Text(1, 100), false), hops=[
-        { via: "order", to: "Order", maybe: false, now: false, },
-        { via: "owner", to: "User", maybe: false, now: false, },
-      ]),
+      ty: Personal(Text(1, 100), on_record=false),
+      value: cell(
+        Host,
+        "Payout",
+        "name",
+        Personal(Text(1, 100), on_record=false),
+        hops=[
+          { via: "order", to: "Order", maybe: false, now: false, },
+          { via: "owner", to: "User", maybe: false, now: false, },
+        ],
+      ),
       anew: Some("his name as it is then"),
     },
   ],
@@ -363,7 +368,7 @@ let note_sent : @plan.StepPlan = step(
   At(
     ById(
       cell(Event, "Payout", "order", Id("Order")),
-      missing=Some(Refuse(refusal("not_found", status=404))),
+      missing=Some(Refuse(refusal("not_found"))),
     ),
   ),
   [
@@ -469,7 +474,6 @@ let payments : @plan.Program = whole({
     {
       on: Enters(entity="Payout", column="state", state="Sent"),
       steps: [note_sent],
-      after: [],
     },
   ],
   processes: [send_payout],
@@ -507,4 +511,17 @@ async fn plainly(f : async () -> Unit) -> Unit {
     @trial.On::On(on, error) => fail("on \{@debug.to_string(on)}: \{error}")
     error => raise error
   }
+}
+
+///|
+/// The owners of all that is here say the same of when it comes.
+fn turns_at(
+  place : Int32,
+  by~ : Array[@plan.InOrder[@plan.Ast]] = [],
+) -> Array[@plan.TurnPlan] {
+  [
+    "Thing", "Box", "Payout", "Crate", "Slip", "Safe", "User", "Tag", "Part", "Note",
+    "Copy", "Order", "Card", "Tree", "Shelf", "Pass", "Memo", "Leaf", "Entry", "Branch",
+    "Book",
+  ].map(pen => { pen, line: { place, by, }, })
 }

@@ -59,8 +59,8 @@ fn[E] makes_another(
   what : @m.Effect[Stool, E],
 ) -> @m.Then[Stool, E] {
   let f = stool.f
-  @m.apply(what, more=[
-    @m.born(stool, after => {
+  stool_pen.apply(what, more=[
+    stool_pen.born(after => {
       [
         f.hall.from(after[f.hall]),
         f.k.from(x[f.k] + @m.lit(10L)),
@@ -79,7 +79,7 @@ fn[E] one_more(
   on : @m.Expr[Stool, E, @m.Id[Hall]],
 ) -> @m.Effect[Stool, E] {
   let f = stool.f
-  @m.born(stool, _ => {
+  stool_pen.born(_ => {
     [
       f.hall.from(on),
       f.k.from(x[f.k] + @m.lit(20L)),
@@ -128,7 +128,7 @@ async test "a total of a hall in which neither of the two changes anything" {
   }
   let sum = f.hall.then(hall.f.sum)
   let adds = (k : Int64, on : @m.Field[Halls, @m.Id[Hall], @m.Told]) => {
-    the(k, on, x => @m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+    the(k, on, x => stool_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
   }
   let tells = the(3L, h.other, x => makes_another(x, x.set(f.m, x[sum])))
   let two = (a : @m.Step[Halls], b : @m.Step[Halls]) => {
@@ -177,7 +177,7 @@ async test "a total of a hall in which no two rows of a set change anything" {
                 x[f.k].equals(@m.lit(3L)),
                 makes_another(x, x.set(f.m, @m.lit(1L))),
               ).otherwise(
-                @m.apply(x.set(f.m, x[sum]), more=[one_more(x, on(x, e))]),
+                stool_pen.apply(x.set(f.m, x[sum]), more=[one_more(x, on(x, e))]),
               )
             },
           ),

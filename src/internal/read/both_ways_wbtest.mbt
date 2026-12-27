@@ -210,7 +210,7 @@ async fn Trying::looks(self : Trying) -> Array[String] {
 /// What it comes to, as text.
 async fn[T] outcome(f : async () -> T, tell : (T) -> String) -> String {
   tell(f()) catch {
-    @run.Refused(plan, ..) => "\{plan.code} \{plan.status}"
+    @run.Refused(plan, ..) => plan.code
     @run.Broken(why) => "broken: \{why}"
     e => "\{e}"
   }
@@ -552,9 +552,9 @@ async fn both_ways(bench : @trial.Bench) -> Unit {
   // Nobody takes nothing for something: every kind of answer has come, and not only once.
   for
     what in [
-      "pages", "one page", "none", "on record", "not_found 404", "filter_not_allowed 403",
-      "off 403", "left_team 403", "no_seat 403", "second_factor 403", "wait: ready",
-      "wait: not yet", "wait: not there", "replay: given", "replay: only the id",
+      "pages", "one page", "none", "on record", "not_found", "filter_not_allowed",
+      "off", "left_team", "no_seat", "second_factor", "wait: ready", "wait: not yet",
+      "wait: not there", "replay: given", "replay: only the id",
     ] {
     if it.came.get(what).unwrap_or(0) < 10 {
       fail("\{what} came \{it.came.get(what).unwrap_or(0)} times")

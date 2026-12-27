@@ -10,12 +10,15 @@ struct Offer {
 let money : @m.Type[@m.Decimal] = @m.decimal(18, 2)
 
 ///|
-let offer : @m.Entity[Offer] = @m.entity(@m.name("Offer"), c => {
+let offer_pen : @m.Pen[Offer] = @m.pen(@m.name("Offer"), c => {
   seller: c.caller("seller", user.name),
   title: c.mutable("title", public_(@m.text(least=1, most=200))),
   price: c.mutable("price", money),
   hold: c.mutable("hold", @m.span),
 })
+
+///|
+let offer : @m.Entity[Offer] = offer_pen.entity()
 
 ///|
 enum OrderState {
@@ -52,7 +55,7 @@ struct Order {
 }
 
 ///|
-let order : @m.Entity[Order] = @m.entity(@m.name("Order"), c => {
+let order_pen : @m.Pen[Order] = @m.pen(@m.name("Order"), c => {
   offer: c.refers("offer_id", offer.name),
   buyer: c.caller("buyer", user.name),
   amount: c.col("amount", money),
@@ -60,6 +63,9 @@ let order : @m.Entity[Order] = @m.entity(@m.name("Order"), c => {
   received: c.derived("received", money),
   state: c.state("state", all=[Unpaid, Paid, Lapsed], born=[Unpaid]),
 })
+
+///|
+let order : @m.Entity[Order] = order_pen.entity()
 
 ///|
 enum ReceiptState {
@@ -88,11 +94,14 @@ struct Receipt {
 }
 
 ///|
-let receipt : @m.Entity[Receipt] = @m.entity(@m.name("Receipt"), c => {
+let receipt_pen : @m.Pen[Receipt] = @m.pen(@m.name("Receipt"), c => {
   order: c.refers("order_id", order.name),
   amount: c.col("amount", money),
   state: c.state("state", all=[Counted, Late], born=[Counted, Late]),
 })
+
+///|
+let receipt : @m.Entity[Receipt] = receipt_pen.entity()
 
 ///|
 enum RefundState {
@@ -130,7 +139,7 @@ struct Refund {
 }
 
 ///|
-let refund : @m.Entity[Refund] = @m.entity(@m.name("Refund"), c => {
+let refund_pen : @m.Pen[Refund] = @m.pen(@m.name("Refund"), c => {
   receipt: c.refers("receipt_id", receipt.name),
   amount: c.col("amount", money),
   reference: c.kept(
@@ -142,19 +151,22 @@ let refund : @m.Entity[Refund] = @m.entity(@m.name("Refund"), c => {
 })
 
 ///|
-let no_offer : @m.Refusal = @m.refusal("offer_not_found", status=404)
+let refund : @m.Entity[Refund] = refund_pen.entity()
 
 ///|
-let bad_amount : @m.Refusal = @m.refusal("bad_amount", status=422)
+let no_offer : @m.Refusal = @m.refusal("offer_not_found")
 
 ///|
-let no_order : @m.Refusal = @m.refusal("order_not_found", status=404)
+let bad_amount : @m.Refusal = @m.refusal("bad_amount")
 
 ///|
-let bad_offer : @m.Refusal = @m.refusal("bad_offer", status=422)
+let no_order : @m.Refusal = @m.refusal("order_not_found")
 
 ///|
-let moved_on : @m.Refusal = @m.refusal("moved_on", status=409)
+let bad_offer : @m.Refusal = @m.refusal("bad_offer")
+
+///|
+let moved_on : @m.Refusal = @m.refusal("moved_on")
 
 ///|
 struct MakeOffer {
@@ -175,22 +187,57 @@ let make_offer : @m.Interaction[MakeOffer, Unit, User] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.offers.row([
+      offer_pen.row(i.offers, [
         offer.f.title.to(args[i.title]),
         offer.f.price.to(args[i.price]),
         offer.f.hold.to(@m.hours(24)),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
+
+///|
+/// What an edit has come to. The offer changes itself by it.
+struct Edited {
+  offer : @m.Field[Edited, @m.Id[Offer], @m.Link]
+  title : @m.Field[Edited, String, @m.Fixed]
+  price : @m.Field[Edited, @m.Decimal, @m.Fixed]
+}
+
+///|
+let edited_pen : @m.Pen[Edited] = @m.pen(@m.name("Edited"), c => {
+  offer: c.refers("offer_id", offer.name),
+  title: c.col("title", public_(@m.text(least=1, most=200))),
+  price: c.col("price", money),
+})
+
+///|
+let edited : @m.Entity[Edited] = edited_pen.entity()
+
+///|
+fn[V] becomes(
+  o : @m.Host[Offer, V],
+  title : @m.Expr[Offer, V, String],
+  price : @m.Expr[Offer, V, @m.Decimal],
+) -> @m.Cases[Offer, V] {
+  let over = @m.over_what_came_between(why="whoever edits has seen the version")
+  offer_pen.in_turn(
+    place=0,
+    @m.always(
+      offer_pen.apply(o.set(offer.f.title, title, over~), more=[
+        o.set(offer.f.price, price, over~),
+      ]),
+    ),
+  )
+}
 
 ///|
 struct EditOffer {
   offer : @m.Field[EditOffer, @m.Id[Offer], @m.Told]
   title : @m.Field[EditOffer, @m.Edit[String], @m.Told]
   price : @m.Field[EditOffer, @m.Edit[@m.Decimal], @m.Told]
-  terms : @m.Rewrites[EditOffer, Offer]
+  old : @m.Protects[EditOffer, Offer]
+  edits : @m.Appends[EditOffer, Edited]
   bad_offer : @m.Refuses[EditOffer]
   no_offer : @m.Refuses[EditOffer]
 }
@@ -217,12 +264,13 @@ let edit_offer : @m.Interaction[EditOffer, Unit, User] = @m.interaction(
     ),
     title: i.arg("title", @m.edit(@m.text(least=1, most=200))),
     price: i.arg("price", @m.edit(money)),
-    terms: i.rewrites(offer, o => [o.title.col(), o.price.col()]),
+    old: i.protects(offer, o => [o.title.col(), o.price.col()]),
+    edits: i.appends(edited),
     bad_offer: i.refuses(bad_offer),
     no_offer: i.refuses(no_offer),
   },
   decide=(ctx, args, i) => {
-    guard ctx.old(i.terms, args[i.offer]) is Some(old) else {
+    guard ctx.one(i.old, args[i.offer]) is Some(old) else {
       raise ctx.refuse(i.no_offer)
     }
     let title = merged(args[i.title], old[offer.f.title])
@@ -230,18 +278,11 @@ let edit_offer : @m.Interaction[EditOffer, Unit, User] = @m.interaction(
       raise ctx.refuse(i.bad_offer)
     }
     [
-      i.terms.version(old, [
-        offer.f.title.becomes(title),
-        offer.f.price.becomes(merged(args[i.price], old[offer.f.price])),
+      edited_pen.row(i.edits, [
+        edited.f.offer.to(args[i.offer]),
+        edited.f.title.to(title),
+        edited.f.price.to(merged(args[i.price], old[offer.f.price])),
       ]),
-    ]
-  },
-  does=(i, _) => {
-    [
-      @m.at(offer, e => @m.by_id(e[i.offer], missing=@m.refuse(no_offer)), (
-        o,
-        _,
-      ) => @m.always(@m.apply(o.rewrite(i.terms)))),
     ]
   },
 )
@@ -264,28 +305,28 @@ let place_order : @m.Interaction[PlaceOrder, OrderState, User] = @m.interaction(
     no: i.arg("no", @m.text(least=1, most=200)),
     count: i.arg("count", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(offer, e => @m.by_id(e[i.offer], missing=@m.refuse(no_offer)), (
-        o,
-        e,
-      ) => {
-        @m.when(e[i.count].less(@m.lit(1)), @m.refuse(bad_offer)).otherwise(
-          @m.apply(
-            @m.born(order, _ => {
-              [
-                order.f.offer.from(o.id()),
-                order.f.amount.from(o[offer.f.price].times(e[i.count])),
-                order.f.pay_by.from(e.now().plus(o[offer.f.hold])),
-                order.f.state.born(Unpaid),
-              ]
-            }),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn place_order_rules(
+  i : PlaceOrder,
+  _ : @m.Me[PlaceOrder, User],
+) -> Array[@m.Step[PlaceOrder]] {
+  [
+    @m.at(offer, e => @m.by_id(e[i.offer], missing=@m.refuse(no_offer)), (o, e) => {
+      @m.when(e[i.count].less(@m.lit(1)), @m.refuse(bad_offer)).otherwise(
+        order_pen.births(_ => {
+          [
+            order.f.offer.from(o.id()),
+            order.f.amount.from(o[offer.f.price].times(e[i.count])),
+            order.f.pay_by.from(e.now().plus(o[offer.f.hold])),
+            order.f.state.born(Unpaid),
+          ]
+        }),
+      )
+    }),
+  ]
+}
 
 ///|
 struct MoneyIn {
@@ -313,35 +354,40 @@ let money_in : @m.Interaction[MoneyIn, ReceiptState, @m.System] = @m.interaction
       ),
     ]
   },
-  does=(i, _) => {
-    [
-      @m.at(order, e => @m.by_id(e[i.order], missing=@m.refuse(no_order)), (
-        o,
-        e,
-      ) => {
-        let got = (as_ : ReceiptState) => {
-          @m.born(receipt, _ => {
-            [
-              receipt.f.order.from(o.id()),
-              receipt.f.amount.from(e[i.amount]),
-              receipt.f.state.born(as_),
-            ]
-          })
-        }
-        @m.when(o[order.f.state].among([Unpaid]).negate(), @m.apply(got(Late)))
-        .when(
-          (o[order.f.received] + e[i.amount]).less(o[order.f.amount]),
-          @m.apply(got(Counted)),
-        )
-        .otherwise(
-          @m.apply(got(Counted), more=[
-            o.moves(order.f.state, from=[Unpaid], to=Paid, or_refuse=moved_on),
-          ]),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn money_in_rules(
+  i : MoneyIn,
+  _ : @m.Me[MoneyIn, @m.System],
+) -> Array[@m.Step[MoneyIn]] {
+  [
+    @m.at(order, e => @m.by_id(e[i.order], missing=@m.refuse(no_order)), (o, e) => {
+      let got = (as_ : ReceiptState) => {
+        receipt_pen.born(_ => {
+          [
+            receipt.f.order.from(o.id()),
+            receipt.f.amount.from(e[i.amount]),
+            receipt.f.state.born(as_),
+          ]
+        })
+      }
+      @m.when(
+        o[order.f.state].among([Unpaid]).negate(),
+        order_pen.apply(got(Late)),
+      )
+      .when(
+        (o[order.f.received] + e[i.amount]).less(o[order.f.amount]),
+        order_pen.apply(got(Counted)),
+      )
+      .otherwise(
+        order_pen.apply(got(Counted), more=[
+          o.moves(order.f.state, from=[Unpaid], to=Paid, or_refuse=moved_on),
+        ]),
+      )
+    }),
+  ]
+}
 
 ///|
 struct RefundReceipt {
@@ -349,9 +395,8 @@ struct RefundReceipt {
 }
 
 ///|
-let send_refund : @m.Process[Refund, RefundReceipt] = @m.process(
+let send_refund : @m.Process[Refund, RefundReceipt] = refund_pen.process(
   "SendRefund",
-  of=refund,
   state=r => r.state,
   starts=[Asking],
   sends=r => {
@@ -365,58 +410,52 @@ let send_refund : @m.Process[Refund, RefundReceipt] = @m.process(
   },
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { reference: c.col("reference", @m.text(least=1, most=200)), },
-  completed=p => {
-    [
-      @m.at(refund, _ => @m.own_row(), (r, e) => {
-        @m.always(
-          @m.apply(
-            r.moves(
-              refund.f.state,
-              from=[Asking, Unclear],
-              to=Sent,
-              or_refuse=moved_on,
-            ),
-            more=[r.set(refund.f.reference, @m.some(e.answer(p.reference)))],
-          ),
-        )
-      }),
-    ]
-  },
-  failed=[
-    @m.at(refund, _ => @m.own_row(), (r, _) => {
-      @m.always(
-        @m.apply(
-          r.moves(
-            refund.f.state,
-            from=[Asking, Unclear],
-            to=Refused,
-            or_refuse=moved_on,
-          ),
+  completed=(p, r, e) => {
+    @m.always(
+      refund_pen.apply(
+        r.moves(
+          refund.f.state,
+          from=[Asking, Unclear],
+          to=Sent,
+          or_refuse=moved_on,
         ),
-      )
-    }),
-  ],
+        more=[r.set(refund.f.reference, @m.some(e.answer(p.reference)))],
+      ),
+    )
+  },
+  failed=(r, _) => {
+    @m.always(
+      refund_pen.apply(
+        r.moves(
+          refund.f.state,
+          from=[Asking, Unclear],
+          to=Refused,
+          or_refuse=moved_on,
+        ),
+      ),
+    )
+  },
   unknown=Unclear,
   look_up=@m.look_up_every(@m.minutes(5)),
   turned=@m.turned_only_recorded(why="the clerks settle it with the bank"),
 )
 
 ///|
-let order_lapses : @m.Timer = @m.timer(
+let order_lapses : @m.Timer[Order] = @m.timer(
   "OrderLapses",
   of=order,
   at=o => o.pay_by,
   while_=o => o[order.f.state].among([Unpaid]),
-  does=[
-    @m.at(order, _ => @m.own_row(), (o, _) => {
-      @m.always(
-        @m.apply(
-          o.moves(order.f.state, from=[Unpaid], to=Lapsed, or_refuse=moved_on),
-        ),
-      )
-    }),
-  ],
 )
+
+///|
+fn[V] lapse(o : @m.Host[Order, V]) -> @m.Cases[Order, V] {
+  @m.always(
+    order_pen.apply(
+      o.moves(order.f.state, from=[Unpaid], to=Lapsed, or_refuse=moved_on),
+    ),
+  )
+}
 
 ///|
 struct Clerk {
@@ -424,9 +463,12 @@ struct Clerk {
 }
 
 ///|
-let clerk : @m.Entity[Clerk] = @m.entity(@m.name("Clerk"), c => {
+let clerk_pen : @m.Pen[Clerk] = @m.pen(@m.name("Clerk"), c => {
   name: c.held_by_itself(c.col("name", @m.personal(@m.text(least=1, most=200)))),
 })
+
+///|
+let clerk : @m.Entity[Clerk] = clerk_pen.entity()
 
 ///|
 let staff : @m.Who[Clerk] = @m.callers(
@@ -450,8 +492,9 @@ let hire : @m.Interaction[Hire, Unit, @m.System] = @m.interaction(
     name: i.arg("name", @m.personal(@m.text(least=1, most=200))),
     clerks: i.appends(clerk),
   },
-  decide=(_, args, i) => [i.clerks.row([clerk.f.name.to(args[i.name])])],
-  does=(_, _) => [],
+  decide=(_, args, i) => {
+    [clerk_pen.row(i.clerks, [clerk.f.name.to(args[i.name])])]
+  },
 )
 
 ///|
@@ -459,6 +502,7 @@ let orders : @m.Module = @m.module_(
   "orders",
   [
     offer.part(),
+    edited.part(),
     order.part(),
     receipt.part(),
     refund.part(),
@@ -473,17 +517,17 @@ let orders : @m.Module = @m.module_(
     @m.unfinished_goes_to(staff).part(),
   ],
   wires=w => {
+    w.when_asked(money_in, money_in_rules)
+    w.when_asked(place_order, place_order_rules)
     let refund_it : @m.Step[Receipt] = @m.at(receipt, _ => @m.own_row(), (r, _) => {
       @m.always(
-        @m.apply(
-          @m.born(refund, _ => {
-            [
-              refund.f.receipt.from(r.id()),
-              refund.f.amount.from(r[receipt.f.amount]),
-              refund.f.state.born(Asking),
-            ]
-          }),
-        ),
+        refund_pen.births(_ => {
+          [
+            refund.f.receipt.from(r.id()),
+            refund.f.amount.from(r[receipt.f.amount]),
+            refund.f.state.born(Asking),
+          ]
+        }),
       )
     })
     w.compute(
@@ -492,6 +536,14 @@ let orders : @m.Module = @m.module_(
         r[receipt.f.state].among([Counted])
       }),
     )
+    w.on(edited.born(), [
+      @m.at(offer, e => @m.by_id(e[edited.f.offer]), (o, e) => {
+        becomes(o, e[edited.f.title], e[edited.f.price])
+      }),
+    ])
     w.on(receipt.f.state.enters(Late), [refund_it])
+    w.on(order_lapses.due(), [
+      @m.at(order, _ => @m.own_row(), (o, _) => lapse(o)),
+    ])
   },
 )

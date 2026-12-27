@@ -1,0 +1,22 @@
+// Every kind of thing a declaration can hang on rows, crossed with every way rows have been known to go wrong.
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/meet",
+  "fluxionlab/axiom/internal/outside",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/read",
+  "fluxionlab/axiom/internal/run",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor@missing_pattern_field@partial_match"
+
+supported_targets = "native+js"

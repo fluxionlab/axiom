@@ -164,7 +164,7 @@ fn standing(
     through: who.layer.map(l => (l.through.column, l.as_.name)),
     gone: match who.live {
       [first, ..] => first.or_refuse
-      [] => { code: "sign_in_required", status: 401, }
+      [] => { code: "sign_in_required", }
     },
   }
 }

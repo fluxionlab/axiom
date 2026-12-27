@@ -93,7 +93,7 @@ pub fn[I, R, U, K, S, L : InPayload] Whose::fits(
 /// his own asks, two rows that could belong together have to say either this or how they `fits`.
 pub fn[I, R, U, K] Whose::on_its_own(
   self : Whose[I, R, U, K],
-  why~ : String,
+  why~ : String = "",
 ) -> Whose[I, R, U, K] {
   { ..self, on_its_own: Some(why), }
 }

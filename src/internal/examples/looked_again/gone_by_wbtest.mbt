@@ -32,10 +32,13 @@ struct Yard {
 }
 
 ///|
-let yard : @m.Entity[Yard] = @m.entity(@m.name("Yard"), c => {
+let yard_pen : @m.Pen[Yard] = @m.pen(@m.name("Yard"), c => {
   left: c.derived("left", @m.int),
   with_some: c.derived("with_some", @m.int),
 })
+
+///|
+let yard : @m.Entity[Yard] = yard_pen.entity()
 
 ///|
 struct Tank {
@@ -47,8 +50,8 @@ struct Tank {
 
 ///|
 /// `most`: what a tank may have in it at the most is asked when all is done.
-fn tank_with(checks : Bool) -> @m.Entity[Tank] {
-  @m.entity(
+fn tank_with(checks : Bool) -> @m.Pen[Tank] {
+  @m.pen(
     @m.name("Tank"),
     c => {
       yard: c.refers("yard_id", yard.name),
@@ -67,10 +70,13 @@ fn tank_with(checks : Bool) -> @m.Entity[Tank] {
 }
 
 ///|
-let tank : @m.Entity[Tank] = tank_with(false)
+let tank_pen : @m.Pen[Tank] = tank_with(false)
 
 ///|
-let tank_asked : @m.Entity[Tank] = tank_with(true)
+let tank : @m.Entity[Tank] = tank_pen.entity()
+
+///|
+let tank_asked : @m.Entity[Tank] = tank_with(true).entity()
 
 ///|
 /// What is drawn from a tank.
@@ -82,11 +88,14 @@ struct Draught {
 }
 
 ///|
-let draught : @m.Entity[Draught] = @m.entity(@m.name("Draught"), c => {
+let draught_pen : @m.Pen[Draught] = @m.pen(@m.name("Draught"), c => {
   tank: c.refers("tank_id", tank.name),
   other: c.refers("other_id", tank.name),
   amount: c.col("amount", @m.int),
 })
+
+///|
+let draught : @m.Entity[Draught] = draught_pen.entity()
 
 ///|
 struct Draw {
@@ -126,7 +135,7 @@ let draw : @m.Interaction[Draw, Unit, @m.System] = @m.interaction(
       raise ctx.refuse(i.no)
     }
     [
-      i.rows.row([
+      draught_pen.row(i.rows, [
         draught.f.tank.to(args[i.tank]),
         draught.f.other.to(args[i.other]),
         draught.f.amount.to(args[i.amount]),
@@ -170,7 +179,7 @@ fn then_left(
   tanks(of~, w => {
     w.on(draught.born(), [
       @m.at(tank, e => @m.by_id(e[draught.f.tank]), (p, e) => {
-        @m.always(@m.apply(p.set(tank.f.left, value(p, e))))
+        @m.always(tank_pen.apply(p.set(tank.f.left, value(p, e))))
       }),
     ])
   })
@@ -188,12 +197,12 @@ fn once_shut(
   tanks(w => {
     w.on(draught.born(), [
       @m.at(tank, e => @m.by_id(e[draught.f.tank]), (p, _) => {
-        @m.always(@m.apply(p.moves(tank.f.lid, from=[Open], to=Shut)))
+        @m.always(tank_pen.apply(p.moves(tank.f.lid, from=[Open], to=Shut)))
       }),
     ])
     w.on(tank.f.lid.enters(Shut), [
       @m.at(tank, _ => @m.own_row(), (p, e) => {
-        @m.always(@m.apply(p.set(tank.f.left, value(p, e))))
+        @m.always(tank_pen.apply(p.set(tank.f.left, value(p, e))))
       }),
     ])
   })
@@ -207,7 +216,7 @@ fn as_given(asks : Bool) -> Array[@m.Module] {
       [
         @m.at(tank, e => @m.by_id(e[i.tank]), (p, e) => {
           @m.always(
-            @m.apply(
+            tank_pen.apply(
               p.set_if_given(
                 tank.f.left,
                 if asks {

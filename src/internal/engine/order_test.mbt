@@ -131,13 +131,13 @@ fn new_thing(
 ///|
 /// The box that was named.
 let named : @plan.HostPlan = At(
-  ById(the_box, missing=Some(Refuse(refusal("not_found", status=404)))),
+  ById(the_box, missing=Some(Refuse(refusal("not_found")))),
 )
 
 ///|
 /// The box of the thing that has caused it.
 let around : @plan.HostPlan = At(
-  ById(its_box, missing=Some(Refuse(refusal("not_found", status=404)))),
+  ById(its_box, missing=Some(Refuse(refusal("not_found")))),
 )
 
 ///|
@@ -152,10 +152,11 @@ fn things(
     within: "box",
     anchor: "Box",
     of,
-    missing: Some(refusal("not_found", status=404)),
+    missing: Some(refusal("not_found")),
     if_none: None,
     where_,
     order,
+    order_from: None,
     take,
     with_new,
     shut: Unsaid,
@@ -168,9 +169,9 @@ fn things(
 fn stands(
   step : @plan.StepPlan,
   place : Int32,
-  by~ : Array[(@plan.Ast, Bool)] = [],
+  by~ : Array[@plan.InOrder[@plan.Ast]] = [],
 ) -> @plan.StepPlan {
-  { ..step, line: Some({ place, by, }), }
+  { ..step, turns: turns_at(place, by~), }
 }
 
 ///|
@@ -493,16 +494,12 @@ async fn unsaid(
 
 ///|
 fn on_new(steps : Array[@plan.StepPlan]) -> @plan.WirePlan {
-  { on: Born("Thing"), steps, after: [], }
+  { on: Born("Thing"), steps, }
 }
 
 ///|
 fn on_done(steps : Array[@plan.StepPlan]) -> @plan.WirePlan {
-  {
-    on: Enters(entity="Thing", column="state", state="Done"),
-    steps,
-    after: [],
-  }
+  { on: Enters(entity="Thing", column="state", state="Done"), steps, }
 }
 
 ///|
@@ -682,7 +679,7 @@ async test "one goes through a set the other adds to" {
 /// before. What is said of their places tells this, and not which of them is listed first.
 async test "whether a new row is in the set is told by the places of the two" {
   let at_place = (step : @plan.StepPlan, place : Int32) => {
-    ({ ..step, line: Some({ place, by: [], }), } : @plan.StepPlan)
+    ({ ..step, turns: turns_at(place), } : @plan.StepPlan)
   }
   let all = step("a", "Thing", things(yes, with_new=true), [
     Set(put("m", plus(of_thing("m"), number(1L)))),
@@ -734,7 +731,11 @@ async test "one goes through a set the other brings a row into" {
   let first = step(
     "a",
     "Thing",
-    things(same(of_thing("m"), number(6L)), order=By([("n", true)]), take=1),
+    things(
+      same(of_thing("m"), number(6L)),
+      order=By([{ of: "n", rising: true, }]),
+      take=1,
+    ),
     [done_with],
   )
   let same_as = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
@@ -761,9 +762,12 @@ async test "one goes through a set the other takes a row from" {
   assert_eq(in_both_orders(all, takes, "things"), (1L, 1L))
   assert_eq(in_both_orders(all, takes, "sum", wires=[adds_done]), (6L, 6L))
   // Only the first of them is meant: it is another one when the first is gone.
-  let first = step("a", "Thing", things(yes, order=By([("n", true)]), take=1), [
-    done_with,
-  ])
+  let first = step(
+    "a",
+    "Thing",
+    things(yes, order=By([{ of: "n", rising: true, }]), take=1),
+    [done_with],
+  )
   need_order(takes, first, "Thing t0.state")
   assert_eq(in_both_orders(takes, first, "sum", wires=[adds_done]), (6L, 0L))
   // The one that is taken is of a kind it does not go through.
@@ -798,7 +802,7 @@ async test "two would make one row" {
   let its_box : @plan.HostPlan = At(
     ById(
       cell(Event, "Tag", "box", Id("Box")),
-      missing=Some(Refuse(refusal("not_found", status=404))),
+      missing=Some(Refuse(refusal("not_found"))),
     ),
   )
   let counts = step("w", "Box", its_box, [
@@ -807,7 +811,6 @@ async test "two would make one row" {
   let of_it = (steps : Array[@plan.StepPlan]) => @plan.WirePlan::{
     on: Born("Tag"),
     steps,
-    after: [],
   }
   let asks = sets("c", "note", of_box("sum"))
   for
@@ -861,7 +864,12 @@ async test "two put a row first in one line" {
       step(
         "c",
         "Thing",
-        things(yes, order=By([(by, true)]), with_new=true, take=1),
+        things(
+          yes,
+          order=By([{ of: by, rising: true, }]),
+          with_new=true,
+          take=1,
+        ),
         [done_with],
       ),
       2,
@@ -911,7 +919,9 @@ async test "one rule for each of several that came at once" {
     boxes([two], wires=[on_new([writes])]),
     "NEEDS-ORDER w ; itself meet in Box b1.note",
   )
-  let in_line = (up : Bool) => stands(writes, 0, by=[(of_new("n"), up)])
+  let in_line = (up : Bool) => {
+    stands(writes, 0, by=[{ of: of_new("n"), rising: up, }])
+  }
   assert_eq(ends(in_line(true)).get("note"), Some(Int(2L)))
   assert_eq(ends(in_line(false)).get("note"), Some(Int(1L)))
   // Each of them finds both.
@@ -951,8 +961,8 @@ async test "said to go in any order" {
   let orders : Array[@plan.OrderedPlan] = [
     AnyOrder("it is all one"),
     Unsaid,
-    By([("n", true)]),
-    By([("n", false)]),
+    By([{ of: "n", rising: true, }]),
+    By([{ of: "n", rising: false, }]),
   ]
   for order in orders {
     stops_at(
@@ -962,7 +972,7 @@ async test "said to go in any order" {
     // The rule that follows says it itself.
     for one in [(true, 16L), (false, 17L)] {
       let (up, note) = one
-      let in_line = stands(grows, 0, by=[(of_new("n"), up)])
+      let in_line = stands(grows, 0, by=[{ of: of_new("n"), rising: up, }])
       assert_eq(
         goes_through(boxes([each(order)], wires=[on_done([in_line])])).get(
           "note",
@@ -1228,7 +1238,7 @@ async test "where no two may have one place in the line, a key says so and refus
 async test "what is needed before, and is another afterwards" {
   let need = (as_read : String?) => @plan.NeedPlan::{
     entity: "Box",
-    find: ById(the_box, missing=Some(Refuse(refusal("not_found", status=404)))),
+    find: ById(the_box, missing=Some(Refuse(refusal("not_found")))),
     cond: Apply(AtMost, [told("x"), plus(number(2L), of_box("sum"))]),
     or_refuse: refusal("too_little"),
     as_read,

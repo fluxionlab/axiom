@@ -36,25 +36,25 @@ async fn who_may(h : Halls) -> Unit {
   let bank = @m.outside("bank")
   inspect(h.admits(door.outside(bank), bank), content="not refused")
   // Another kind of caller is not this one, and who is not signed in is asked to do so.
-  inspect(h.admits(@m.not_signed_in, someone), content="sign_in_required 401")
-  inspect(h.admits(door.system("sweep"), someone), content="not_allowed 403")
-  inspect(h.admits(ann, @m.system), content="not_allowed 403")
+  inspect(h.admits(@m.not_signed_in, someone), content="sign_in_required")
+  inspect(h.admits(door.system("sweep"), someone), content="not_allowed")
+  inspect(h.admits(ann, @m.system), content="not_allowed")
   inspect(
     h.admits(door.outside(@m.outside("post")), bank),
-    content="not_allowed 403",
+    content="not_allowed",
   )
   // Signed in, and there is no such row.
-  inspect(h.admits(signed_in("nobody"), someone), content="suspended 403")
+  inspect(h.admits(signed_in("nobody"), someone), content="suspended")
   inspect(
     h.admits(signed_in("ann", until=1_750_000_000_000L), someone),
-    content="sign_in_expired 401",
+    content="sign_in_expired",
   )
   h.set("Person", "ann", "standing", Text("suspended"))
-  inspect(h.admits(ann, someone), content="suspended 403")
+  inspect(h.admits(ann, someone), content="suspended")
   // Where anybody may come he may still.
   inspect(h.admits(ann, @m.anyone), content="not refused")
   // Nobody comes as somebody who is not there, not even where anybody may.
-  inspect(h.admits(signed_in("nobody"), @m.anyone), content="suspended 403")
+  inspect(h.admits(signed_in("nobody"), @m.anyone), content="suspended")
 }
 
 ///|
@@ -64,44 +64,41 @@ async fn who_acts_for_whom(h : Halls) -> Unit {
   // He is also himself.
   inspect(h.admits(ben, someone), content="not refused")
   // As himself he acts for nobody.
-  inspect(h.admits(signed_in("ben"), host), content="not_allowed 403")
+  inspect(h.admits(signed_in("ben"), host), content="not_allowed")
   // Nobody signs in as one who acts for somebody.
   let alone = door.signed_in(
     host,
     @m.Id::parse("m1"),
     until=@m.at_ms(2_000_000_000_000L),
   )
-  inspect(h.admits(alone, host), content="not_allowed 403")
-  inspect(h.admits(alone, @m.anyone), content="not_allowed 403")
+  inspect(h.admits(alone, host), content="not_allowed")
+  inspect(h.admits(alone, @m.anyone), content="not_allowed")
   // A row that is somebody else's, or nobody's.
-  inspect(h.admits(member_as("ann", "m1"), host), content="not_a_member 403")
-  inspect(h.admits(member_as("ben", "m9"), host), content="not_a_member 403")
+  inspect(h.admits(member_as("ann", "m1"), host), content="not_a_member")
+  inspect(h.admits(member_as("ben", "m9"), host), content="not_a_member")
   // It is asked of him even where it is not needed.
-  inspect(h.admits(member_as("ann", "m1"), someone), content="not_a_member 403")
-  inspect(
-    h.admits(member_as("ann", "m1"), @m.anyone),
-    content="not_a_member 403",
-  )
+  inspect(h.admits(member_as("ann", "m1"), someone), content="not_a_member")
+  inspect(h.admits(member_as("ann", "m1"), @m.anyone), content="not_a_member")
   // Each layer has to count, the one below first.
   h.set("Member", "m1", "here", Bool(false))
-  inspect(h.admits(ben, host), content="not_a_member 403")
+  inspect(h.admits(ben, host), content="not_a_member")
   inspect(h.admits(ben, someone), content="not refused")
   h.set("Person", "ben", "standing", Text("suspended"))
-  inspect(h.admits(ben, host), content="suspended 403")
+  inspect(h.admits(ben, host), content="suspended")
   h.set("Member", "m1", "here", Bool(true))
-  inspect(h.admits(ben, host), content="suspended 403")
+  inspect(h.admits(ben, host), content="suspended")
 }
 
 ///|
 let of_old : @m.Who[Member] = host.only(
   "of_old",
   me => me[of_hall.f.hall.then(hall.f.name)].equals(@m.lit("the old hall")),
-  or_refuse=@m.refusal("not_of_the_old_hall", status=403),
+  or_refuse=@m.refusal("not_of_the_old_hall"),
 )
 
 ///|
 let even_suspended : @m.Who[Person] = someone.even_if_not_live(
-  [@m.refusal("suspended", status=403)],
+  [@m.refusal("suspended")],
   why="he appeals",
 )
 
@@ -110,18 +107,15 @@ async fn who_may_here(h : Halls) -> Unit {
   let ben = member_as("ben", "m1")
   let dan = member_as("dan", "m2")
   inspect(h.admits(ben, of_old), content="not refused")
-  inspect(h.admits(dan, of_old), content="not_of_the_old_hall 403")
+  inspect(h.admits(dan, of_old), content="not_of_the_old_hall")
   inspect(h.admits(dan, host), content="not refused")
   // That he counts at all comes before what is asked here.
   h.set("Member", "m2", "here", Bool(false))
-  inspect(h.admits(dan, of_old), content="not_a_member 403")
+  inspect(h.admits(dan, of_old), content="not_a_member")
   h.set("Person", "ann", "standing", Text("suspended"))
   inspect(h.admits(signed_in("ann"), even_suspended), content="not refused")
-  inspect(h.admits(signed_in("ann"), someone), content="suspended 403")
-  inspect(
-    h.admits(signed_in("nobody"), even_suspended),
-    content="suspended 403",
-  )
+  inspect(h.admits(signed_in("ann"), someone), content="suspended")
+  inspect(h.admits(signed_in("nobody"), even_suspended), content="suspended")
 }
 
 ///|

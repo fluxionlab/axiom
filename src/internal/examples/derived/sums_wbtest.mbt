@@ -16,7 +16,7 @@ struct Paper {
 }
 
 ///|
-let paper : @m.Entity[Paper] = @m.entity(@m.name("Paper"), c => {
+let paper_pen : @m.Pen[Paper] = @m.pen(@m.name("Paper"), c => {
   marks: c.derived("marks", @m.int),
   passed: c.derived("passed", @m.int),
   points: c.derived("points", @m.int),
@@ -29,6 +29,9 @@ let paper : @m.Entity[Paper] = @m.entity(@m.name("Paper"), c => {
 })
 
 ///|
+let paper : @m.Entity[Paper] = paper_pen.entity()
+
+///|
 struct Mark {
   paper : @m.Field[Mark, @m.Id[Paper], @m.Link]
   points : @m.Field[Mark, Int64, @m.Fixed]
@@ -36,11 +39,14 @@ struct Mark {
 }
 
 ///|
-let mark : @m.Entity[Mark] = @m.entity(@m.name("Mark"), c => {
+let mark_pen : @m.Pen[Mark] = @m.pen(@m.name("Mark"), c => {
   paper: c.refers("paper_id", paper.name),
   points: c.col("points", @m.int),
   weight: c.col("weight", @m.int),
 })
+
+///|
+let mark : @m.Entity[Mark] = mark_pen.entity()
 
 ///|
 struct Gives {
@@ -71,7 +77,7 @@ fn gives_of(bounded : Bool) -> @m.Interaction[Gives, Unit, @m.System] {
     },
     decide=(_, args, i) => {
       args[i.points].mapi((nr, points) => {
-        i.marks.row([
+        mark_pen.row(i.marks, [
           mark.f.paper.to(args[i.paper]),
           mark.f.points.to(points),
           mark.f.weight.to(if nr == 0 { args[i.weight] } else { 1L }),
@@ -83,14 +89,13 @@ fn gives_of(bounded : Bool) -> @m.Interaction[Gives, Unit, @m.System] {
         [
           @m.check(
             x => x[i.weight].at_most(@m.lit(1_000_000L)),
-            or_refuse=@m.refusal("too_much", status=422),
+            or_refuse=@m.refusal("too_much"),
           ),
         ]
       } else {
         []
       }
     },
-    does=(_, _) => [],
   )
 }
 
@@ -100,27 +105,32 @@ let judges : @m.Interaction[Judges, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { paper: i.arg_id("paper_id", paper.name, @m.anyones()), },
-  does=(i, _) => {
-    let f = paper.f
-    [
-      @m.at(paper, e => @m.by_id(e[i.paper]), (x, _) => {
-        @m.always(
-          @m.apply(x.set(f.any_passed, x[f.passed].more(@m.lit(0L))), more=[
-            x.set(f.every_passed, x[f.passed].equals(x[f.marks])),
-            x.set(
-              f.average,
-              x[f.points].over(x[f.marks], round=HalfEven, if_zero=@m.lit(0L)),
-            ),
-            x.set(
-              f.by_weight,
-              x[f.weighed].over(x[f.weight], round=HalfEven, if_zero=@m.lit(0L)),
-            ),
-          ]),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn judges_rules(
+  i : Judges,
+  _ : @m.Me[Judges, @m.System],
+) -> Array[@m.Step[Judges]] {
+  let f = paper.f
+  [
+    @m.at(paper, e => @m.by_id(e[i.paper]), (x, _) => {
+      @m.always(
+        paper_pen.apply(x.set(f.any_passed, x[f.passed].more(@m.lit(0L))), more=[
+          x.set(f.every_passed, x[f.passed].equals(x[f.marks])),
+          x.set(
+            f.average,
+            x[f.points].over(x[f.marks], round=HalfEven, if_zero=@m.lit(0L)),
+          ),
+          x.set(
+            f.by_weight,
+            x[f.weighed].over(x[f.weight], round=HalfEven, if_zero=@m.lit(0L)),
+          ),
+        ]),
+      )
+    }),
+  ]
+}
 
 ///|
 fn papers(gives : @m.Interaction[Gives, Unit, @m.System]) -> @m.Module {
@@ -128,6 +138,7 @@ fn papers(gives : @m.Interaction[Gives, Unit, @m.System]) -> @m.Module {
     "papers",
     [paper.part(), mark.part(), gives.part(), judges.part()],
     wires=w => {
+      w.when_asked(judges, judges_rules)
       let by = mark.f.paper
       let f = paper.f
       w.compute(f.marks, @m.count(mark, by~))

@@ -62,7 +62,7 @@ pub struct User {
 let user_name : @m.Name[User] = @m.name("User")
 
 ///|
-let user : @m.Entity[User] = @m.entity(user_name, c => {
+let user_pen : @m.Pen[User] = @m.pen(user_name, c => {
   name: c.mutable("name", said()),
   life: c.state("life", all=[Life::On, Off], born=[On]),
   vip: c.mutable("vip", @m.bool),
@@ -71,16 +71,22 @@ let user : @m.Entity[User] = @m.entity(user_name, c => {
 })
 
 ///|
+let user : @m.Entity[User] = user_pen.entity()
+
+///|
 pub struct Team {
   life : @m.Field[Team, Life, @m.Staged]
   rank : @m.Field[Team, Int64, @m.Mutable]
 }
 
 ///|
-let team : @m.Entity[Team] = @m.entity(@m.name("Team"), c => {
+let team_pen : @m.Pen[Team] = @m.pen(@m.name("Team"), c => {
   life: c.state("life", all=[Life::On, Off], born=[On]),
   rank: c.mutable("rank", @m.int),
 })
+
+///|
+let team : @m.Entity[Team] = team_pen.entity()
 
 ///|
 pub struct Mate {
@@ -91,12 +97,15 @@ pub struct Mate {
 }
 
 ///|
-let mate : @m.Entity[Mate] = @m.entity(@m.name("Mate"), c => {
+let mate_pen : @m.Pen[Mate] = @m.pen(@m.name("Mate"), c => {
   team: c.refers("team", team.name),
   user: c.refers("user", user.name),
   lead: c.mutable("lead", @m.bool),
   life: c.state("life", all=[Life::On, Off], born=[On]),
 })
+
+///|
+let mate : @m.Entity[Mate] = mate_pen.entity()
 
 ///|
 pub struct Seat {
@@ -105,10 +114,13 @@ pub struct Seat {
 }
 
 ///|
-let seat : @m.Entity[Seat] = @m.entity(@m.name("Seat"), c => {
+let seat_pen : @m.Pen[Seat] = @m.pen(@m.name("Seat"), c => {
   mate: c.refers("mate", mate.name),
   on: c.mutable("on", @m.bool),
 })
+
+///|
+let seat : @m.Entity[Seat] = seat_pen.entity()
 
 ///|
 pub struct Site {
@@ -124,7 +136,7 @@ pub struct Site {
 }
 
 ///|
-let site : @m.Entity[Site] = @m.entity(@m.name("Site"), c => {
+let site_pen : @m.Pen[Site] = @m.pen(@m.name("Site"), c => {
   owner: c.refers("owner", user.name),
   team: c.refers_opt("team", team.name),
   agent: c.refers_opt("agent", user.name),
@@ -133,6 +145,9 @@ let site : @m.Entity[Site] = @m.entity(@m.name("Site"), c => {
   last: c.derived("last", @m.opt(@m.on_record(word()))),
   call: c.derived("call", @m.personal(word())),
 })
+
+///|
+let site : @m.Entity[Site] = site_pen.entity()
 
 ///|
 /// `host` and `host_id` differ only in what comes after. `area` is a column of the place, and `agent`
@@ -159,7 +174,7 @@ pub struct Ware {
 }
 
 ///|
-let ware : @m.Entity[Ware] = @m.entity(@m.name("Ware"), c => {
+let ware_pen : @m.Pen[Ware] = @m.pen(@m.name("Ware"), c => {
   let host = c.refers("host", user.name)
   let host2 = c.refers("host_id", user.name)
   {
@@ -191,6 +206,9 @@ let ware : @m.Entity[Ware] = @m.entity(@m.name("Ware"), c => {
 })
 
 ///|
+let ware : @m.Entity[Ware] = ware_pen.entity()
+
+///|
 pub struct Tag {
   item : @m.Field[Tag, @m.Id[Ware], @m.Link]
   label : @m.Field[Tag, String, @m.Mutable]
@@ -199,12 +217,15 @@ pub struct Tag {
 }
 
 ///|
-let tag : @m.Entity[Tag] = @m.entity(@m.name("Tag"), c => {
+let tag_pen : @m.Pen[Tag] = @m.pen(@m.name("Tag"), c => {
   item: c.refers("item", ware.name),
   label: c.mutable("label", said()),
   weight: c.mutable("weight", @m.int),
   inner: c.mutable("inner", @m.bool),
 })
+
+///|
+let tag : @m.Entity[Tag] = tag_pen.entity()
 
 ///|
 pub struct Block {
@@ -213,14 +234,17 @@ pub struct Block {
 }
 
 ///|
-let block : @m.Entity[Block] = @m.entity(@m.name("Block"), c => {
+let block_pen : @m.Pen[Block] = @m.pen(@m.name("Block"), c => {
   by: c.refers("by", user.name),
   of: c.refers("of", user.name),
 })
 
 ///|
+let block : @m.Entity[Block] = block_pen.entity()
+
+///|
 fn no(code : String) -> @m.Refusal {
-  @m.refusal(code, status=403)
+  @m.refusal(code)
 }
 
 ///|

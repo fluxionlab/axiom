@@ -1,7 +1,7 @@
 // What the frozen read side tells about the rows a payload names, with nothing to do yet.
 
 ///|
-pub let already_crew : @m.Refusal = @m.refusal("already_crew", status=409)
+pub let already_crew : @m.Refusal = @m.refusal("already_crew")
 
 ///|
 pub struct Venue {
@@ -10,13 +10,16 @@ pub struct Venue {
 }
 
 ///|
-pub let venue : @m.Entity[Venue] = @m.entity(@m.name("Venue"), c => {
+let venue_pen : @m.Pen[Venue] = @m.pen(@m.name("Venue"), c => {
   keeper: c.mutable(
     "keeper_id",
     @m.points_to(user.name, why="a transfer leaves no trace"),
   ),
   life: c.state("life", all=[Life::On, Off], born=[On]),
 })
+
+///|
+pub let venue : @m.Entity[Venue] = venue_pen.entity()
 
 ///|
 pub struct Crew {
@@ -26,7 +29,7 @@ pub struct Crew {
 }
 
 ///|
-pub let crew : @m.Entity[Crew] = @m.entity(
+let crew_pen : @m.Pen[Crew] = @m.pen(
   @m.name("Crew"),
   c => {
     venue: c.refers("venue_id", venue.name),
@@ -35,6 +38,9 @@ pub let crew : @m.Entity[Crew] = @m.entity(
   },
   keys=c => [@m.key([c.venue.col(), c.user.col()], or_refuse=already_crew)],
 )
+
+///|
+pub let crew : @m.Entity[Crew] = crew_pen.entity()
 
 ///|
 pub(all) enum VisitState {
@@ -73,7 +79,7 @@ pub struct Visit {
 }
 
 ///|
-pub let visit : @m.Entity[Visit] = @m.entity(@m.name("Visit"), c => {
+let visit_pen : @m.Pen[Visit] = @m.pen(@m.name("Visit"), c => {
   venue: c.refers("venue_id", venue.name),
   guest: c.caller("guest", user.name),
   starts: c.col("starts", @m.int),
@@ -83,6 +89,9 @@ pub let visit : @m.Entity[Visit] = @m.entity(@m.name("Visit"), c => {
     born=[Asked],
   ),
 })
+
+///|
+pub let visit : @m.Entity[Visit] = visit_pen.entity()
 
 ///|
 pub fn runs_it(
@@ -103,9 +112,12 @@ pub struct Agreement {
 }
 
 ///|
-pub let agreement : @m.Entity[Agreement] = @m.entity(@m.name("Agreement"), c => {
+let agreement_pen : @m.Pen[Agreement] = @m.pen(@m.name("Agreement"), c => {
   visit: c.refers("visit_id", visit.name),
 })
+
+///|
+pub let agreement : @m.Entity[Agreement] = agreement_pen.entity()
 
 ///|
 pub struct Agree {
@@ -127,7 +139,6 @@ pub fn agree_with(
     },
     outcome=@m.done(),
     decide=(_, _, _) => [],
-    does=(_, _) => [],
   )
 }
 
@@ -194,7 +205,6 @@ pub let drop_ : @m.Interaction[Drop, Unit, User] = @m.interaction(
   who=person,
   i => { visit: i.arg_id("visit_id", visit.name, sides()), },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -204,10 +214,13 @@ pub struct VisitNote {
 }
 
 ///|
-pub let visit_note : @m.Entity[VisitNote] = @m.entity(@m.name("Note"), c => {
+let visit_note_pen : @m.Pen[VisitNote] = @m.pen(@m.name("Note"), c => {
   visit: c.refers("visit_id", visit.name),
   by_guest: c.col("by_guest", @m.bool),
 })
+
+///|
+pub let visit_note : @m.Entity[VisitNote] = visit_note_pen.entity()
 
 ///|
 pub struct NoteAll {
@@ -225,7 +238,6 @@ pub let note_all : @m.Interaction[NoteAll, Unit, User] = @m.interaction(
   },
   outcome=@m.done(),
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -235,10 +247,13 @@ pub struct Slip {
 }
 
 ///|
-pub let slip : @m.Entity[Slip] = @m.entity(@m.name("Slip"), c => {
+let slip_pen : @m.Pen[Slip] = @m.pen(@m.name("Slip"), c => {
   venue: c.refers("venue_id", venue.name),
   holder: c.refers("holder_id", user.name),
 })
+
+///|
+pub let slip : @m.Entity[Slip] = slip_pen.entity()
 
 ///|
 pub struct Invite {
@@ -247,7 +262,7 @@ pub struct Invite {
 }
 
 ///|
-pub let invite : @m.Entity[Invite] = @m.entity(@m.name("Invite"), c => {
+let invite_pen : @m.Pen[Invite] = @m.pen(@m.name("Invite"), c => {
   venue: c.refers("venue_id", venue.name),
   code: c.col(
     "code",
@@ -257,6 +272,9 @@ pub let invite : @m.Entity[Invite] = @m.entity(@m.name("Invite"), c => {
     ),
   ),
 })
+
+///|
+pub let invite : @m.Entity[Invite] = invite_pen.entity()
 
 ///|
 pub struct Confirm {
@@ -275,7 +293,6 @@ pub let confirm : @m.Interaction[Confirm, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -306,7 +323,6 @@ pub let use_slip : @m.Interaction[UseSlip, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -331,7 +347,6 @@ pub let accept : @m.Interaction[Accept, Unit, @m.Anyone] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -345,7 +360,6 @@ pub let sweep : @m.Interaction[Sweep, Unit, @m.System] = @m.interaction(
   who=@m.system,
   i => { visit: i.arg_id("visit_id", visit.name, @m.anyones()), },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -375,7 +389,6 @@ pub let several : @m.Interaction[Several, Unit, User] = @m.interaction(
     }
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -386,11 +399,14 @@ pub struct Barred {
 }
 
 ///|
-pub let barred : @m.Entity[Barred] = @m.entity(@m.name("Barred"), c => {
+let barred_pen : @m.Pen[Barred] = @m.pen(@m.name("Barred"), c => {
   venue: c.refers("venue_id", venue.name),
   user: c.refers("user_id", user.name),
   life: c.state("life", all=[Life::On, Off], born=[On]),
 })
+
+///|
+pub let barred : @m.Entity[Barred] = barred_pen.entity()
 
 ///|
 pub struct Again {
@@ -418,7 +434,6 @@ pub let again : @m.Interaction[Again, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -428,7 +443,7 @@ pub struct Pass {
 }
 
 ///|
-pub let pass : @m.Entity[Pass] = @m.entity(@m.name("Pass"), c => {
+let pass_pen : @m.Pen[Pass] = @m.pen(@m.name("Pass"), c => {
   let holder = c.refers("holder_id", user.name)
   {
     holder,
@@ -438,6 +453,9 @@ pub let pass : @m.Entity[Pass] = @m.entity(@m.name("Pass"), c => {
     ),
   }
 })
+
+///|
+pub let pass : @m.Entity[Pass] = pass_pen.entity()
 
 ///|
 pub struct Enter {
@@ -462,7 +480,6 @@ pub let enter_ : @m.Interaction[Enter, Unit, User] = @m.interaction(
     ),
   },
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|

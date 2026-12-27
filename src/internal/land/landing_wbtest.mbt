@@ -19,13 +19,16 @@ pub struct Post {
 let board_name : @m.Name[Board] = @m.name("Board")
 
 ///|
-let board : @m.Entity[Board] = @m.entity(board_name, c => {
+let board_pen : @m.Pen[Board] = @m.pen(board_name, c => {
   title: c.mutable("title", plain),
   posts: c.derived("posts", @m.int),
 })
 
 ///|
-let post : @m.Entity[Post] = @m.entity(@m.name("Post"), c => {
+let board : @m.Entity[Board] = board_pen.entity()
+
+///|
+let post_pen : @m.Pen[Post] = @m.pen(@m.name("Post"), c => {
   let by = c.refers("by", person_name)
   {
     board: c.refers("board", board_name),
@@ -41,6 +44,9 @@ let post : @m.Entity[Post] = @m.entity(@m.name("Post"), c => {
     nr: c.mutable("nr", @m.int),
   }
 })
+
+///|
+let post : @m.Entity[Post] = post_pen.entity()
 
 ///|
 fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
@@ -99,7 +105,6 @@ fn asked(name : String, once : @plan.OncePlan) -> @plan.AskPlan {
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     steps: [],
@@ -112,7 +117,7 @@ fn club() -> @plan.Program {
   let program = program_of([
     @m.module_("club", [person.part(), pet.part(), board.part(), post.part()]),
   ])
-  let name : @plan.TypePlan = Personal(Text(0, 200), false)
+  let name : @plan.TypePlan = Personal(Text(0, 200), on_record=false)
   {
     ..program,
     limits: [
@@ -162,7 +167,7 @@ fn key(entity : String, id : String) -> @plan.RowKey {
 
 ///|
 fn a_person(name : String) -> @plan.Cells {
-  { "name": Text(name), "nick": Null, "best": Null, "tail": Null }
+  { "name": Text(name), "nick": Null, "best": Null, "motto": Null }
 }
 
 ///|
@@ -1007,14 +1012,14 @@ async fn a_report_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
   // Refused, somebody may still have it done; closed, nobody.
   assert_eq(within(driver, tx => keep(tx, tables, report("r3"))), New)
   within(driver, tx => {
-    conclude(tx, tables, "r3", Refused({ code: "no", status: 409, }), at=9L)
+    conclude(tx, tables, "r3", Refused({ code: "no", }), at=9L)
   })
   assert_eq(back("r3").cells, report("r3").cells)
   assert_eq(
     within(driver, tx => {
       keep(tx, tables, { ..report("r9"), their_key: Some("their r3"), })
     }),
-    Same("r3", Some(Refused({ code: "no", status: 409, }))),
+    Same("r3", Some(Refused({ code: "no", }))),
   )
   within(driver, tx => {
     conclude(tx, tables, "r3", Closed("told by phone"), at=10L)
@@ -1750,7 +1755,9 @@ async fn the_same_answer_in_other_words(
   let echo : @plan.ProcessPlan = {
     ..program.processes[0],
     name: "Echo",
-    receipt: [item("notes", List(record([("said", Personal(Json, false))])))],
+    receipt: [
+      item("notes", List(record([("said", Personal(Json, on_record=false))]))),
+    ],
   }
   let tables = Tables::new(
     { ..program, processes: [..program.processes, echo], },
@@ -1896,7 +1903,7 @@ fn all_personal() -> @plan.Program {
         columns: [
           ..types.map(t => @plan.ColumnPlan::{
             name: t.0,
-            ty: Personal(t.1, false),
+            ty: Personal(t.1, on_record=false),
             how: Mutable,
             owners: [whose],
             group: None,
@@ -1904,7 +1911,7 @@ fn all_personal() -> @plan.Program {
           // Seen by him, and not his.
           {
             name: "shared",
-            ty: Personal(Text(0, 9), false),
+            ty: Personal(Text(0, 9), on_record=false),
             how: Mutable,
             owners: [{ ..whose, shared: true, }],
             group: None,
@@ -1932,7 +1939,7 @@ fn all_personal() -> @plan.Program {
           {
             // His by way of the note.
             name: "words",
-            ty: Personal(Text(0, 99), false),
+            ty: Personal(Text(0, 99), on_record=false),
             how: Mutable,
             owners: [
               {
@@ -2734,7 +2741,7 @@ async fn answers_that_turn(driver : &@driver.DatabaseDriver) -> Unit {
     name: "Echo",
     receipt: [
       item("code", Text(0, 9)),
-      item("message", Personal(Text(0, 9), false)),
+      item("message", Personal(Text(0, 9), on_record=false)),
     ],
   }
   let tables = Tables::new(
@@ -2889,36 +2896,17 @@ test "the same thing told again, with another code and another moment" {
     out
   }
   let old = row("abc", 1100L, "[1]", 1L)
-  let alike = (
-    new : @plan.Cells,
-    decided : Array[String],
-    codes : Array[String],
-    times : Array[Int64],
-  ) => {
-    tables.told_again(
-      { entity: "Pass", now: 5000L, decided, codes, times, },
-      old~,
-      born=1000L,
-      new~,
-    )
-  }
-  // Born at 1000 and good for 100; now it is 5000.
-  let again = row("xyz", 5100L, "[1.0]", 2L)
-  assert_true(alike(again, ["code", "until"], ["code"], []))
-  // A code that was asked for, and one a rule has made.
-  assert_false(alike(again, ["code", "until"], [], []))
-  assert_false(alike(again, ["until"], ["code"], []))
-  // A moment that a rule has worked out, or that was in the payload, is compared as it is.
-  assert_false(alike(again, ["code"], ["code"], []))
-  assert_false(alike(again, ["code", "until"], ["code"], [5100L]))
-  assert_true(alike(row("abc", 1100L, "[1]", 2L), ["until"], [], [1100L]))
-  // Another span, and another content.
-  assert_false(
-    alike(row("abc", 5101L, "[1]", 2L), ["code", "until"], ["code"], []),
-  )
-  assert_false(
-    alike(row("abc", 5100L, "[2]", 2L), ["code", "until", "rest"], ["code"], []),
-  )
+  let alike = (new : @plan.Cells) => tables.same_row("Pass", old~, new~)
+  // As it was, however its JSON is written, and whatever the kernel gives by itself.
+  assert_true(alike(row("abc", 1100L, "[1]", 1L)))
+  assert_true(alike(row("abc", 1100L, "[1.0]", 2L)))
+  // Another word, another moment, another content: each alone, and all of them.
+  assert_false(alike(row("xyz", 1100L, "[1]", 2L)))
+  assert_false(alike(row("abc", 1101L, "[1]", 2L)))
+  assert_false(alike(row("abc", 5100L, "[1.0]", 2L)))
+  assert_false(alike(row("abc", 1100L, "[2]", 2L)))
+  assert_false(alike(row("abc", 1100L, "[1, 1]", 1L)))
+  assert_false(alike(row("xyz", 5100L, "[2]", 1L)))
 }
 
 ///|

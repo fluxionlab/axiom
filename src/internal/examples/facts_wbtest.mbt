@@ -33,7 +33,7 @@ pub struct User {
 pub let user_name : @m.Name[User] = @m.name("User")
 
 ///|
-pub let user : @m.Entity[User] = @m.entity(user_name, c => {
+let user_pen : @m.Pen[User] = @m.pen(user_name, c => {
   name: c.mutable(
     "name",
     @m.not_personal(
@@ -48,13 +48,16 @@ pub let user : @m.Entity[User] = @m.entity(user_name, c => {
 })
 
 ///|
+pub let user : @m.Entity[User] = user_pen.entity()
+
+///|
 pub struct Staff {
   name : @m.Field[Staff, String, @m.Fixed]
   on_duty : @m.Field[Staff, Bool, @m.Mutable]
 }
 
 ///|
-let staff_row : @m.Entity[Staff] = @m.entity(@m.name("Staff"), c => {
+let staff_row_pen : @m.Pen[Staff] = @m.pen(@m.name("Staff"), c => {
   name: c.col(
     "name",
     @m.not_personal(
@@ -64,6 +67,9 @@ let staff_row : @m.Entity[Staff] = @m.entity(@m.name("Staff"), c => {
   ),
   on_duty: c.mutable("on_duty", @m.bool),
 })
+
+///|
+let staff_row : @m.Entity[Staff] = staff_row_pen.entity()
 
 ///|
 pub(all) enum SlotState {
@@ -101,7 +107,7 @@ pub struct Slot {
 }
 
 ///|
-pub let slot : @m.Entity[Slot] = @m.entity(@m.name("Slot"), c => {
+let slot_pen : @m.Pen[Slot] = @m.pen(@m.name("Slot"), c => {
   owner: c.caller("owner", user_name),
   title: c.mutable(
     "title",
@@ -115,6 +121,9 @@ pub let slot : @m.Entity[Slot] = @m.entity(@m.name("Slot"), c => {
   starts: c.col("starts", @m.int),
   state: c.state("state", all=[SlotState::Draft, Open, Closed], born=[Draft]),
 })
+
+///|
+pub let slot : @m.Entity[Slot] = slot_pen.entity()
 
 ///|
 pub(all) enum BookingState {
@@ -155,7 +164,7 @@ pub struct Booking {
 }
 
 ///|
-pub let booking : @m.Entity[Booking] = @m.entity(@m.name("Booking"), c => {
+let booking_pen : @m.Pen[Booking] = @m.pen(@m.name("Booking"), c => {
   let guest = c.caller("guest", user_name)
   {
     slot: c.refers("slot_id", slot.name),
@@ -194,6 +203,9 @@ pub let booking : @m.Entity[Booking] = @m.entity(@m.name("Booking"), c => {
 })
 
 ///|
+pub let booking : @m.Entity[Booking] = booking_pen.entity()
+
+///|
 pub(all) enum Life {
   On
   Off
@@ -222,7 +234,7 @@ pub struct Team {
 }
 
 ///|
-pub let team : @m.Entity[Team] = @m.entity(@m.name("Team"), c => {
+let team_pen : @m.Pen[Team] = @m.pen(@m.name("Team"), c => {
   name: c.col(
     "name",
     @m.not_personal(
@@ -234,6 +246,9 @@ pub let team : @m.Entity[Team] = @m.entity(@m.name("Team"), c => {
 })
 
 ///|
+pub let team : @m.Entity[Team] = team_pen.entity()
+
+///|
 pub struct Membership {
   team : @m.Field[Membership, @m.Id[Team], @m.Link]
   user : @m.Field[Membership, @m.Id[User], @m.Link]
@@ -242,12 +257,15 @@ pub struct Membership {
 }
 
 ///|
-pub let membership : @m.Entity[Membership] = @m.entity(@m.name("Membership"), c => {
+let membership_pen : @m.Pen[Membership] = @m.pen(@m.name("Membership"), c => {
   team: c.refers("team_id", team.name),
   user: c.refers("user_id", user.name),
   lead: c.mutable("lead", @m.bool),
   life: c.state("life", all=[Life::On, Off], born=[On]),
 })
+
+///|
+pub let membership : @m.Entity[Membership] = membership_pen.entity()
 
 ///|
 pub struct Tag {
@@ -256,7 +274,7 @@ pub struct Tag {
 }
 
 ///|
-pub let tag : @m.Entity[Tag] = @m.entity(@m.name("Tag"), c => {
+let tag_pen : @m.Pen[Tag] = @m.pen(@m.name("Tag"), c => {
   label: c.col(
     "label",
     @m.not_personal(
@@ -266,6 +284,9 @@ pub let tag : @m.Entity[Tag] = @m.entity(@m.name("Tag"), c => {
   ),
   internal_: c.col("internal", @m.bool),
 })
+
+///|
+pub let tag : @m.Entity[Tag] = tag_pen.entity()
 
 ///|
 pub struct Offer {
@@ -286,7 +307,7 @@ pub struct Offer {
 let offer_name : @m.Name[Offer] = @m.name("Offer")
 
 ///|
-pub let offer : @m.Entity[Offer] = @m.entity(offer_name, c => {
+let offer_pen : @m.Pen[Offer] = @m.pen(offer_name, c => {
   team: c.refers_opt("team_id", team.name),
   author: c.caller("author", user.name),
   title: c.mutable(
@@ -319,16 +340,22 @@ pub let offer : @m.Entity[Offer] = @m.entity(offer_name, c => {
 })
 
 ///|
+pub let offer : @m.Entity[Offer] = offer_pen.entity()
+
+///|
 pub struct OfferTag {
   offer : @m.Field[OfferTag, @m.Id[Offer], @m.Link]
   tag : @m.Field[OfferTag, @m.Id[Tag], @m.Link]
 }
 
 ///|
-pub let offer_tag : @m.Entity[OfferTag] = @m.entity(@m.name("OfferTag"), c => {
+let offer_tag_pen : @m.Pen[OfferTag] = @m.pen(@m.name("OfferTag"), c => {
   offer: c.refers("offer_id", offer_name),
   tag: c.refers("tag_id", tag.name),
 })
+
+///|
+pub let offer_tag : @m.Entity[OfferTag] = offer_tag_pen.entity()
 
 ///|
 pub struct Deal {
@@ -340,7 +367,7 @@ pub struct Deal {
 }
 
 ///|
-pub let deal : @m.Entity[Deal] = @m.entity(@m.name("Deal"), c => {
+let deal_pen : @m.Pen[Deal] = @m.pen(@m.name("Deal"), c => {
   offer: c.refers("offer_id", offer_name),
   buyer: c.caller("buyer", user.name),
   amount: c.col("amount", @m.int),
@@ -349,16 +376,22 @@ pub let deal : @m.Entity[Deal] = @m.entity(@m.name("Deal"), c => {
 })
 
 ///|
+pub let deal : @m.Entity[Deal] = deal_pen.entity()
+
+///|
 pub struct Finish {
   deal : @m.Field[Finish, @m.Id[Deal], @m.Link]
   by : @m.Field[Finish, @m.Id[User]?, @m.Stamped]
 }
 
 ///|
-pub let finish : @m.Entity[Finish] = @m.entity(@m.name("Finish"), c => {
+let finish_pen : @m.Pen[Finish] = @m.pen(@m.name("Finish"), c => {
   deal: c.refers("deal_id", deal.name),
   by: c.may_caller("by", user.name),
 })
+
+///|
+pub let finish : @m.Entity[Finish] = finish_pen.entity()
 
 ///|
 pub struct Block {
@@ -367,10 +400,13 @@ pub struct Block {
 }
 
 ///|
-pub let block : @m.Entity[Block] = @m.entity(@m.name("Block"), c => {
+let block_pen : @m.Pen[Block] = @m.pen(@m.name("Block"), c => {
   by: c.caller("by", user.name),
   of: c.refers("of_id", user.name),
 })
+
+///|
+pub let block : @m.Entity[Block] = block_pen.entity()
 
 ///|
 pub struct Message {
@@ -382,7 +418,7 @@ pub struct Message {
 }
 
 ///|
-pub let message : @m.Entity[Message] = @m.entity(@m.name("Message"), c => {
+let message_pen : @m.Pen[Message] = @m.pen(@m.name("Message"), c => {
   deal: c.refers("deal_id", deal.name),
   from: c.caller("from", user.name),
   text: c.col(
@@ -397,13 +433,16 @@ pub let message : @m.Entity[Message] = @m.entity(@m.name("Message"), c => {
 })
 
 ///|
+pub let message : @m.Entity[Message] = message_pen.entity()
+
+///|
 pub struct Appeal {
   by : @m.Field[Appeal, @m.Id[User], @m.Stamped]
   text : @m.Field[Appeal, String, @m.Fixed]
 }
 
 ///|
-pub let appeal : @m.Entity[Appeal] = @m.entity(@m.name("Appeal"), c => {
+let appeal_pen : @m.Pen[Appeal] = @m.pen(@m.name("Appeal"), c => {
   by: c.caller("by", user_name),
   text: c.col(
     "text",
@@ -413,6 +452,9 @@ pub let appeal : @m.Entity[Appeal] = @m.entity(@m.name("Appeal"), c => {
     ),
   ),
 })
+
+///|
+pub let appeal : @m.Entity[Appeal] = appeal_pen.entity()
 
 ///|
 /// What the examples are declared next to.

@@ -2,20 +2,14 @@
 
 ///|
 /// He gives an argument that is for those only who see the column it asks for.
-let filter_not_allowed : @plan.RefusalPlan = {
-  code: "filter_not_allowed",
-  status: 403,
-}
+let filter_not_allowed : @plan.RefusalPlan = { code: "filter_not_allowed", }
 
 ///|
-let cursor_expired : @plan.RefusalPlan = {
-  code: "cursor_expired",
-  status: 409,
-}
+let cursor_expired : @plan.RefusalPlan = { code: "cursor_expired", }
 
 ///|
 fn stale(query : @plan.QueryPlan) -> @run.Stop {
-  Refused({ code: "stale_cursor", status: 409, }, at=query.name, about=None)
+  Refused({ code: "stale_cursor", }, at=query.name, about=None)
 }
 
 ///|

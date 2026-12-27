@@ -45,19 +45,23 @@ fn pouring(pen : @m.Pen[Cup]) -> (Array[@m.Module], Pouring, @m.Entity[Cup]) {
       cup: i.arg_id("cup_id", cup.name, @m.anyones()),
       code: i.arg("code", @m.secret(@m.text(least=1, most=20))),
     },
-    does=(i, _) => {
-      [
-        @m.at(cup, e => @m.by_id(e[i.cup], missing=@m.refuse(no_bell)), (c, e) => {
-          @m.always(
-            pen.apply(c.set(cup.f.fills, c[cup.f.fills] + @m.lit(1L)), more=[
-              c.set(cup.f.code, e[i.code]),
-            ]),
-          )
-        }),
-      ]
-    },
   )
-  ([@m.module_("cups", [cup.part(), pour.part()])], pour, cup)
+  let modules = [
+    @m.module_("cups", [cup.part(), pour.part()], wires=w => {
+      w.when_asked(pour, (i, _) => {
+        [
+          @m.at(cup, e => @m.by_id(e[i.cup], missing=@m.refuse(no_bell)), (c, e) => {
+            @m.always(
+              pen.apply(c.set(cup.f.fills, c[cup.f.fills] + @m.lit(1L)), more=[
+                c.set(cup.f.code, e[i.code]),
+              ]),
+            )
+          }),
+        ]
+      })
+    }),
+  ]
+  (modules, pour, cup)
 }
 
 ///|

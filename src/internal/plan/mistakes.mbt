@@ -31,6 +31,8 @@ pub(all) enum MistakeKind {
   ReferenceThatChanges
   RowNamedByGroup
   AnswerCheckedElsewhere
+  TurnGivenTwice
+  DueNowhere
 }
 
 ///|
@@ -50,6 +52,8 @@ pub fn MistakeKind::id(self : MistakeKind) -> String {
     ReferenceThatChanges => "C60.reference_that_changes"
     RowNamedByGroup => "C60.row_named_by_group"
     AnswerCheckedElsewhere => "C60.answer_checked_elsewhere"
+    TurnGivenTwice => "C64.turn_given_twice"
+    DueNowhere => "C1.due_nowhere"
   }
 }
 
@@ -65,7 +69,16 @@ pub fn MistakeKind::code(self : MistakeKind) -> String {
 /// whether there is a type in it.
 pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
   // Their types are those of columns, payloads and answers.
-  let { name: _, parts, wires: _, derived: _, unrecorded: _, used: _, unfit, } = self
+  let {
+    name: _,
+    parts,
+    wires: _,
+    derived: _,
+    said: _,
+    unrecorded: _,
+    used: _,
+    unfit,
+  } = self
   let out = unfit.copy()
   for part in parts {
     match part {
@@ -88,7 +101,6 @@ pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
           appends: _,
           ones: _,
           reads: _,
-          rewrites: _,
           refuses: _,
           digests: _,
           steps: _,
@@ -206,7 +218,7 @@ pub fn TypePlan::mistakes(
     | Opt(t)
     | Edit(t)
     | Secret(t)
-    | Personal(t, _)
+    | Personal(t, ..)
     | NotPersonal(t, _) => t.mistakes(at, out)
     Text(_, _)
     | Int

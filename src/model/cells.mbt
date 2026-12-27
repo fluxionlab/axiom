@@ -6,11 +6,15 @@ priv struct Bag {
   unfit : Array[(@plan.MistakeKind, String)]
   /// Whose pen wrote here.
   signed : Array[(String, Mark)]
+  /// The turns pens have given.
+  turns : Array[@plan.TurnPlan]
+  /// What a rule goes by of which it is said that the value from before counts.
+  as_read : Array[@plan.AsReadPlan]
 }
 
 ///|
 fn Bag::empty() -> Bag {
-  { used: [], unfit: [], signed: [], }
+  { used: [], unfit: [], signed: [], turns: [], as_read: [], }
 }
 
 ///|
@@ -19,6 +23,8 @@ fn Bag::all(bags : Array[Bag]) -> Bag {
     used: bags.map(b => b.used).flatten(),
     unfit: bags.map(b => b.unfit).flatten(),
     signed: bags.map(b => b.signed).flatten(),
+    turns: bags.map(b => b.turns).flatten(),
+    as_read: bags.map(b => b.as_read).flatten(),
   }
 }
 
@@ -42,28 +48,9 @@ pub fn[H, V, E, T, K : AtBirth] Field::to(
     Ok(v) => Lit(written(self.ty.plan, v))
     Err(_) => Lit(NoValue)
   }
-  { plan: { column: self.name, value: ast, even_if: [], }, value: Some(value), }
-}
-
-///|
-/// What one column of a new version of a row becomes. It is not a `Cell`, so that a row to be made cannot
-/// be given a column its birth fills in.
-pub struct Rewritten[E] {
-  priv cell : Cell[Plain, Plain, E]
-}
-
-///|
-/// In a new version: this value.
-pub fn[E, T, K : Settable] Field::becomes(
-  self : Field[E, T, K],
-  value : T,
-) -> Rewritten[E] {
-  let value = self.ty.told(value)
   {
-    cell: {
-      plan: { column: self.name, value: Lit(NoValue), even_if: [], },
-      value: Some(value),
-    },
+    plan: { column: self.name, value: ast, left_out: [], over: None, },
+    value: Some(value),
   }
 }
 
@@ -74,7 +61,10 @@ pub fn[H, V, E, T, K : AtBirth] Field::from(
   self : Field[E, T, K],
   value : Expr[H, V, T],
 ) -> Cell[H, V, E] {
-  { plan: { column: self.name, value: value.ast, even_if: [], }, value: None, }
+  {
+    plan: { column: self.name, value: value.ast, left_out: [], over: None, },
+    value: None,
+  }
 }
 
 ///|
@@ -85,7 +75,12 @@ pub fn[H, V, E, S : State] Field::born(
 ) -> Cell[H, V, E] {
   let text = Choice::text(state)
   {
-    plan: { column: self.name, value: Lit(Choice(text)), even_if: [], },
+    plan: {
+      column: self.name,
+      value: Lit(Choice(text)),
+      left_out: [],
+      over: None,
+    },
     value: Some(Ok(Text(text))),
   }
 }
@@ -103,7 +98,10 @@ pub fn[H, V, E, T, K : Stored] Field::matches(
   self : Field[E, T, K],
   value : Expr[H, V, T],
 ) -> Match[H, V, E] {
-  { plan: { column: self.name, value: value.ast, even_if: [], }, value: None, }
+  {
+    plan: { column: self.name, value: value.ast, left_out: [], over: None, },
+    value: None,
+  }
 }
 
 ///|
@@ -117,7 +115,10 @@ pub fn[E, T, K : Stored] Field::equal_to(
     Ok(v) => Lit(written(self.ty.plan, v))
     Err(_) => Lit(NoValue)
   }
-  { plan: { column: self.name, value: ast, even_if: [], }, value: Some(value), }
+  {
+    plan: { column: self.name, value: ast, left_out: [], over: None, },
+    value: Some(value),
+  }
 }
 
 ///|
@@ -133,7 +134,7 @@ fn[T] Type::told(self : Type[T], value : T) -> Result[@plan.Value, String] {
 /// tell that it must not repeat it.
 fn written(ty : @plan.TypePlan, v : @plan.Value) -> @plan.Lit {
   match (ty, v) {
-    (Secret(_) | Personal(_, _), _) => Of(ty, v)
+    (Secret(_) | Personal(_, ..), _) => Of(ty, v)
     (_, Null) => NoValue
     (Opt(t) | NotPersonal(t, _), v) => written(t, v)
     (Text(_, _), Text(s)) => Text(s)

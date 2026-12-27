@@ -6,10 +6,9 @@ priv struct Index {
   nth : Map[String, Int32]
   /// The columns of an entity that are computed from rows that may have been there before: they are found by a key.
   gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]]
-  /// Of those that are said to stand somewhere: the first that it can be compared with where both stand in one place.
-  /// That is seen from how they are written, and nothing tells of others who is first, whatever the rows have.
-  strands : Map[String, Int32]
-  facts : @order.Facts
+  /// The names that more than one of them has.
+  shared : Map[String, Unit]
+  facts : Facts
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Of each entity the columns by which rows are looked for: the references, those that stand in a key, and those
@@ -28,22 +27,13 @@ priv struct Index {
 fn Index::new(program : @plan.Program) -> Index {
   let steps = Map([])
   let nth = Map([])
+  let shared = Map([])
   for i, step in steps_of(program) {
+    if steps.contains(step.name) {
+      shared[step.name] = ()
+    }
     steps[step.name] = step
     nth[step.name] = i
-  }
-  let strands : Map[String, Int32] = Map([])
-  let placed : Array[(@plan.LinePlan, Int32)] = []
-  for name, step in steps {
-    guard step.line is Some(line) else { continue }
-    strands[name] = match
-      placed.iter().find_first(one => @order.level(one.0, line) is None) {
-      Some(one) => one.1
-      None => {
-        placed.push((line, nth[name]))
-        nth[name]
-      }
-    }
   }
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   let gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
@@ -55,7 +45,7 @@ fn Index::new(program : @plan.Program) -> Index {
       gathers.get_or_init(d.entity, () => []).push((place, d))
     }
   }
-  let facts = @order.Facts::new(program)
+  let facts = Facts::new(program)
   let found_by : Map[String, Array[String]] = Map([])
   for entity in program.entities {
     let keyed = match program.limits_of(entity.name) {
@@ -104,7 +94,7 @@ fn Index::new(program : @plan.Program) -> Index {
     steps,
     nth,
     gathers,
-    strands,
+    shared,
     facts,
     lines,
     found_by,

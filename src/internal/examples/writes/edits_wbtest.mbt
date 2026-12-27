@@ -7,10 +7,13 @@ struct Page {
 }
 
 ///|
-let page : @m.Entity[Page] = @m.entity(@m.name("Page"), c => {
+let page_pen : @m.Pen[Page] = @m.pen(@m.name("Page"), c => {
   size: c.kept("size", @m.int, starts=1L),
   price: c.kept("price", @m.opt(@m.int), starts=Some(1L)),
 })
+
+///|
+let page : @m.Entity[Page] = page_pen.entity()
 
 ///|
 struct NewPage {
@@ -23,8 +26,7 @@ let new_page : @m.Interaction[NewPage, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { pages: i.appends(page), },
-  decide=(ctx, _, i) => [ctx.numbered(i.pages, []).row()],
-  does=(_, _) => [],
+  decide=(ctx, _, i) => [page_pen.numbered(ctx, i.pages, []).row()],
 )
 
 ///|
@@ -44,28 +46,33 @@ let edit_page : @m.Interaction[EditPage, Unit, @m.System] = @m.interaction(
     size: i.arg("size", @m.edit(@m.int)),
     price: i.arg("price", @m.edit(@m.opt(@m.int))),
   },
-  does=(i, _) => {
-    [
-      @m.at(page, e => @m.by_id(e[i.page], missing=@m.refuse(no_page)), (p, e) => {
-        @m.always(
-          @m.apply(p.set_if_given(page.f.size, e[i.size]), more=[
-            p.set_if_given(page.f.price, e[i.price]),
-          ]),
-        )
-      }),
-    ]
-  },
 )
 
 ///|
-let no_page : @m.Refusal = @m.refusal("no_page", status=404)
+fn edit_page_rules(
+  i : EditPage,
+  _ : @m.Me[EditPage, @m.System],
+) -> Array[@m.Step[EditPage]] {
+  [
+    @m.at(page, e => @m.by_id(e[i.page], missing=@m.refuse(no_page)), (p, e) => {
+      @m.always(
+        page_pen.apply(p.set_if_given(page.f.size, e[i.size]), more=[
+          p.set_if_given(page.f.price, e[i.price]),
+        ]),
+      )
+    }),
+  ]
+}
 
 ///|
-let pages : @m.Module = @m.module_("pages", [
-  page.part(),
-  new_page.part(),
-  edit_page.part(),
-])
+let no_page : @m.Refusal = @m.refusal("no_page")
+
+///|
+let pages : @m.Module = @m.module_(
+  "pages",
+  [page.part(), new_page.part(), edit_page.part()],
+  wires=w => w.when_asked(edit_page, edit_page_rules),
+)
 
 ///|
 async test "a change that is not given leaves the column as it is" {

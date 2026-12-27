@@ -20,14 +20,17 @@ struct Chest {
 }
 
 ///|
-let chest : @m.Entity[Chest] = @m.entity(@m.name("Chest"), c => {
+let chest_pen : @m.Pen[Chest] = @m.pen(@m.name("Chest"), c => {
   mine: c.caller("mine", user.name),
   n: c.mutable("n", @m.int),
   day: c.mutable("day", @m.opt(@m.time)),
 })
 
 ///|
-let no_chest : @m.Refusal = @m.refusal("no_chest", status=404)
+let chest : @m.Entity[Chest] = chest_pen.entity()
+
+///|
+let no_chest : @m.Refusal = @m.refusal("no_chest")
 
 ///|
 struct Where {
@@ -64,23 +67,20 @@ let around : @m.Group[Any_] = @m.group("Around", c => {
 })
 
 ///|
-fn asked(
+fn asked(items : (@m.Asks[Any_, User]) -> Any_) -> @m.Part {
+  taking(items).part()
+}
+
+///|
+fn taking(
   items : (@m.Asks[Any_, User]) -> Any_,
-  does~ : (Any_, @m.Me[Any_, User]) -> Array[@m.Step[Any_]] = (_, _) => [],
-) -> @m.Part {
-  let take : @m.Interaction[Any_, Unit, User] = @m.interaction(
-    "Take",
-    who=me,
-    outcome=@m.done(),
-    items,
-    does~,
-  )
-  take.part()
+) -> @m.Interaction[Any_, Unit, User] {
+  @m.interaction("Take", who=me, outcome=@m.done(), items)
 }
 
 ///|
 fn holding(columns : (@m.Columns[Any_]) -> Any_) -> @m.Part {
-  @m.entity(@m.name("Holder"), columns).part()
+  @m.pen(@m.name("Holder"), columns).entity().part()
 }
 
 ///|
@@ -145,11 +145,14 @@ struct Crate {
 }
 
 ///|
-let crate : @m.Entity[Crate] = @m.entity(@m.name("Crate"), c => {
+let crate_pen : @m.Pen[Crate] = @m.pen(@m.name("Crate"), c => {
   going: c.state("going", all=[Going::Asked, Unclear_, Went, Stayed], born=[
     Asked,
   ]),
 })
+
+///|
+let crate : @m.Entity[Crate] = crate_pen.entity()
 
 ///|
 struct Label {
@@ -157,9 +160,12 @@ struct Label {
 }
 
 ///|
-let label : @m.Entity[Label] = @m.entity(@m.name("Label"), c => {
+let label_pen : @m.Pen[Label] = @m.pen(@m.name("Label"), c => {
   word: c.col("word", public_(@m.text(least=0, most=3))),
 })
+
+///|
+let label : @m.Entity[Label] = label_pen.entity()
 
 ///|
 struct Pattern {
@@ -189,42 +195,51 @@ let tray : @m.Entity[Tray] = tray_pen.entity()
 
 ///|
 /// Makes a row of a word its column does not take.
+fn[H, V] long_word() -> @m.Effect[H, V] {
+  label_pen.born(_ => [label.f.word.to("far too long")])
+}
+
+///|
 fn[E, V] too_long(host : @m.Entity[E]) -> @m.Step[V] {
   @m.at(host, _ => @m.own_row(), (_, _) => {
-    @m.always(@m.apply(@m.born(label, _ => [label.f.word.to("far too long")])))
+    @m.always(label_pen.births(_ => [label.f.word.to("far too long")]))
   })
 }
 
 ///|
-fn[V] goes(to : Going) -> @m.Step[V] {
-  @m.at(crate, _ => @m.own_row(), (p, _) => {
-    @m.always(
-      @m.apply(
-        p.moves(crate.f.going, from=[Asked, Unclear_], to~, or_refuse=moved_on),
-      ),
-    )
-  })
+fn[V] goes(
+  p : @m.Host[Crate, V],
+  to : Going,
+  more~ : Array[@m.Effect[Crate, V]] = [],
+) -> @m.Cases[Crate, V] {
+  @m.always(
+    crate_pen.apply(
+      p.moves(crate.f.going, from=[Asked, Unclear_], to~, or_refuse=moved_on),
+      more~,
+    ),
+  )
 }
 
 ///|
 fn send(
-  receipt : (@m.Columns[Any_]) -> Any_,
-  more~ : Array[@m.Step[@m.Answer[Crate, Any_]]] = [],
+  receipt : (@m.Receipt[Any_]) -> Any_,
+  more~ : Array[@m.Effect[Crate, @m.Answer[Crate, Any_]]] = [],
 ) -> @m.Part {
-  @m.process(
+  crate_pen
+  .process(
     "Send",
-    of=crate,
     state=p => p.going,
     starts=[Asked],
     sends=_ => [],
     retry=@m.retry(times=5, within=@m.minutes(10)),
     receipt~,
-    completed=_ => [goes(Went), ..more],
-    failed=[goes(Stayed)],
+    completed=(_, p, _) => goes(p, Went, more~),
+    failed=(p, _) => goes(p, Stayed),
     unknown=Unclear_,
     look_up=@m.look_up_every(@m.minutes(5)),
     turned=@m.turned_only_recorded(why="nobody takes it back"),
-  ).part()
+  )
+  .part()
 }
 
 ///|
@@ -263,7 +278,7 @@ fn looking(
 ///|
 /// A payload the clock can give, and rules for it that stand elsewhere.
 fn wired(held : Bool) -> Array[@m.Module] {
-  let opened = ringing("times", i => [rings(i)])
+  let opened = ringing("times", _ => [])
   [
     @m.module_("wiring", [bell.part()], wires=w => {
       w.when_asked(opened, (i, _) => [notes(i)])
@@ -273,6 +288,22 @@ fn wired(held : Bool) -> Array[@m.Module] {
     } else {
       []
     },
+  ]
+}
+
+///|
+/// This is done when a chest is due, and `held` says which parts there are of the timer.
+fn lapsing(
+  held : (@m.Timer[Chest]) -> Array[@m.Part],
+  does : @m.Step[@m.Answer[Chest, @m.Due]],
+) -> Array[@m.Module] {
+  let lapse = @m.timer("Lapse", of=chest, at=c => c.day, while_=_ => {
+    @m.lit(true)
+  })
+  [
+    @m.module_("m", [user.part(), chest.part(), label.part(), ..held(lapse)], wires=w => {
+      w.on(lapse.due(), [does])
+    }),
   ]
 }
 
@@ -425,7 +456,6 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
             who=saying(line.ty),
             outcome=@m.done(),
             nothing,
-            does=(_, _) => [],
           )
           act.part()
         },
@@ -603,47 +633,41 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
     // ---- rules, wherever some can stand
     (
       "a rule of an interaction",
-      [
-        @m.module_("m", [
-          user.part(),
-          chest.part(),
-          label.part(),
-          asked(nothing, does=(_, me) => {
-            [
-              @m.at(user, _ => @m.by_id(me.id(), missing=@m.refuse(no_chest)), (
-                _,
-                _,
-              ) => {
-                @m.always(
-                  @m.apply(
-                    @m.born(label, _ => [label.f.word.to("far too long")]),
+      {
+        let take = taking(nothing)
+        [
+          @m.module_(
+            "m",
+            [user.part(), chest.part(), label.part(), take.part()],
+            wires=w => {
+              w.when_asked(take, (_, me) => {
+                [
+                  @m.at(
+                    user,
+                    _ => @m.by_id(me.id(), missing=@m.refuse(no_chest)),
+                    (_, _) => {
+                      @m.always(
+                        label_pen.births(_ => [label.f.word.to("far too long")]),
+                      )
+                    },
                   ),
-                )
-              }),
-            ]
-          }),
-        ]),
-      ],
+                ]
+              })
+            },
+          ),
+        ]
+      },
       too_long_words("Take#1"),
     ),
     (
       "a rule of a timer",
-      [
-        @m.module_("m", [
-          user.part(),
-          chest.part(),
-          label.part(),
-          @m.timer("Lapse", of=chest, at=c => c.day, while_=_ => @m.lit(true), does=[
-            too_long(chest),
-          ]).part(),
-        ]),
-      ],
-      too_long_words("Lapse due#1"),
+      lapsing(lapse => [lapse.part()], too_long(chest)),
+      too_long_words("m: Lapse due#1"),
     ),
     (
       "a rule of an answer",
-      going(send(c => nothing(c.col("n", @m.int)), more=[too_long(crate)])),
-      too_long_words("Send completed#2"),
+      going(send(c => nothing(c.col("n", @m.int)), more=[long_word()])),
+      too_long_words("Send completed#1"),
     ),
     (
       "a whole group written over one that is there",
@@ -730,11 +754,14 @@ struct Unlisted {
 
 ///|
 /// It is in no module of what follows.
-let unlisted : @m.Entity[Unlisted] = @m.entity(@m.name("Unlisted"), c => {
+let unlisted_pen : @m.Pen[Unlisted] = @m.pen(@m.name("Unlisted"), c => {
   by: c.refers("by_id", user.name),
   on: c.mutable("on", @m.bool),
   at: c.mutable("at", @m.time),
 })
+
+///|
+let unlisted : @m.Entity[Unlisted] = unlisted_pen.entity()
 
 ///|
 priv struct SeenUnlisted {
@@ -773,8 +800,17 @@ test "an entity in no module is told of whatever speaks of its rows" {
     q => { id: q.id(), },
   )
   assert_eq(tell([all.part()], _ => ()), by("sees, All"))
-  let late = @m.timer("Late", of=unlisted, at=l => l.at, while_=h => h[f.on], does=[])
-  assert_eq(tell([late.part()], _ => ()), by("Late"))
+  let late = @m.timer("Late", of=unlisted, at=l => l.at, while_=h => h[f.on])
+  assert_eq(
+    tell([late.part()], w => {
+      w.on(late.due(), [
+        @m.at(unlisted, _ => @m.own_row(), (_, _) => {
+          @m.always(@m.skip(why="so"))
+        }),
+      ])
+    }),
+    by("Late, m: Late due#1"),
+  )
   assert_eq(
     tell([], w => {
       w.on(unlisted.born(), [
@@ -800,7 +836,6 @@ test "an entity in no module is told of whatever speaks of its rows" {
         ),
       ]
     },
-    does=(_, _) => [],
   )
   assert_eq(tell([finds.part()], _ => ()), by("Find, Find.it"))
 }

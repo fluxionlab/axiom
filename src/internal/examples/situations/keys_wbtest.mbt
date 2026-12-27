@@ -9,8 +9,8 @@ struct Desk {
 
 ///|
 /// `held`: no other desk has its number while it is free or held; otherwise, none ever.
-fn desks_with(held : Bool) -> @m.Entity[Desk] {
-  @m.entity(
+fn desks_with(held : Bool) -> @m.Pen[Desk] {
+  @m.pen(
     @m.name("Desk"),
     c => {
       k: c.mutable("k", @m.int),
@@ -47,11 +47,12 @@ async fn desks(
   name : String,
   expect : String,
   held : Bool,
-  rules : (@m.Entity[Desk], Sit) -> Array[@m.Step[Sit]],
+  rules : (@m.Pen[Desk], Sit) -> Array[@m.Step[Sit]],
 ) -> Unit {
-  let desk = desks_with(held)
+  let desk_pen = desks_with(held)
+  let desk = desk_pen.entity()
   let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
-    w.when_asked(sit, (i, _) => rules(desk, i))
+    w.when_asked(sit, (i, _) => rules(desk_pen, i))
   })
   came(name, expect, m, [("Desk", "\"k\", \"n\", \"st\"")], async fn(t) {
     let id = t.seed(desk, [
@@ -66,68 +67,73 @@ async fn desks(
 ///|
 async test "a key that changes hands" {
   // The desk is done with, and its number is free again.
-  let done = (d : @m.Entity[Desk], i : Sit, place : Int32?) => {
-    at_place(
-      @m.at(d, e => @m.by_id(e[i.desk]), (x, _) => {
-        @m.always(@m.apply(x.moves(d.f.st, from=[P], to=D, or_refuse=no)))
-      }),
-      place,
+  let done = (d_pen : @m.Pen[Desk], i : Sit, place : Int32?) => {
+    let d = d_pen.entity()
+    @m.at(d, e => @m.by_id(e[i.desk]), (x, _) => {
+      in_its_turn(
+        d_pen,
+        place,
+        @m.always(d_pen.apply(x.moves(d.f.st, from=[P], to=D, or_refuse=no))),
+      )
+    })
+  }
+  let gone = (d_pen : @m.Pen[Desk], i : Sit, place : Int32?) => {
+    let d = d_pen.entity()
+    @m.at(d, e => @m.by_id(e[i.desk]), (x, _) => {
+      in_its_turn(d_pen, place, @m.always(d_pen.apply(x.remove())))
+    })
+  }
+  let renumber = (d_pen : @m.Pen[Desk], i : Sit, place : Int32?) => {
+    let d = d_pen.entity()
+    @m.at(d, e => @m.by_id(e[i.desk]), (x, _) => {
+      in_its_turn(
+        d_pen,
+        place,
+        @m.always(d_pen.apply(x.set(d.f.k, @m.lit(2L)))),
+      )
+    })
+  }
+  let one_with = (d_pen : @m.Pen[Desk], k : Int64, place : Int32?) => {
+    let d = d_pen.entity()
+    @m.at(
       d,
+      _ => {
+        d_pen.or_born([d.f.k.matches(@m.lit(k))], [
+          d.f.n.from(@m.lit(0L)),
+          d.f.st.born(P),
+        ])
+      },
+      (x, _) => {
+        in_its_turn(
+          d_pen,
+          place,
+          @m.always(d_pen.apply(x.set(d.f.n, x[d.f.n] + @m.lit(1L)))),
+        )
+      },
     )
   }
-  let gone = (d : @m.Entity[Desk], i : Sit, place : Int32?) => {
-    at_place(
-      @m.at(d, e => @m.by_id(e[i.desk]), (x, _) => {
-        @m.always(@m.apply(x.remove()))
-      }),
-      place,
-      d,
-    )
+  let more = (d_pen : @m.Pen[Desk], find : @m.Target[Desk, Sit], place : Int32?) => {
+    let d = d_pen.entity()
+    @m.at(d, _ => find, (x, _) => {
+      in_its_turn(
+        d_pen,
+        place,
+        @m.always(d_pen.apply(x.set(d.f.n, x[d.f.n] + @m.lit(1L)))),
+      )
+    })
   }
-  let renumber = (d : @m.Entity[Desk], i : Sit, place : Int32?) => {
-    at_place(
-      @m.at(d, e => @m.by_id(e[i.desk]), (x, _) => {
-        @m.always(@m.apply(x.set(d.f.k, @m.lit(2L))))
-      }),
-      place,
-      d,
-    )
-  }
-  let one_with = (d : @m.Entity[Desk], k : Int64, place : Int32?) => {
-    at_place(
-      @m.at(
-        d,
-        _ => {
-          @m.or_born([d.f.k.matches(@m.lit(k))], [
-            d.f.n.from(@m.lit(0L)),
-            d.f.st.born(P),
-          ])
-        },
-        (x, _) => @m.always(@m.apply(x.set(d.f.n, x[d.f.n] + @m.lit(1L)))),
-      ),
-      place,
-      d,
-    )
-  }
-  let more = (d : @m.Entity[Desk], find : @m.Target[Desk, Sit], place : Int32?) => {
-    at_place(
-      @m.at(d, _ => find, (x, _) => {
-        @m.always(@m.apply(x.set(d.f.n, x[d.f.n] + @m.lit(1L))))
-      }),
-      place,
-      d,
-    )
-  }
-  let find = (d : @m.Entity[Desk], k : Int64, place : Int32?) => {
+  let find = (d_pen : @m.Pen[Desk], k : Int64, place : Int32?) => {
+    let d = d_pen.entity()
     more(
-      d,
+      d_pen,
       @m.by_key([d.f.k.matches(@m.lit(k))], missing=@m.skip(why="none")),
       place,
     )
   }
-  let find_held = (d : @m.Entity[Desk], k : Int64, place : Int32?) => {
+  let find_held = (d_pen : @m.Pen[Desk], k : Int64, place : Int32?) => {
+    let d = d_pen.entity()
     more(
-      d,
+      d_pen,
       @m.by_key_while(
         [d.f.k.matches(@m.lit(k))],
         d.f.st.in_([P, H]),
@@ -136,20 +142,19 @@ async test "a key that changes hands" {
       place,
     )
   }
-  let new_one = (d : @m.Entity[Desk], i : Sit, k : Int64, place : Int32?) => {
-    at_place(
-      @m.at(d, e => @m.by_id(e[i.desk]), (_, _) => {
+  let new_one = (d_pen : @m.Pen[Desk], i : Sit, k : Int64, place : Int32?) => {
+    let d = d_pen.entity()
+    @m.at(d, e => @m.by_id(e[i.desk]), (_, _) => {
+      in_its_turn(
+        d_pen,
+        place,
         @m.always(
-          @m.apply(
-            @m.born(d, _ => {
-              [d.f.k.from(@m.lit(k)), d.f.n.from(@m.lit(9L)), d.f.st.born(P)]
-            }),
-          ),
-        )
-      }),
-      place,
-      d,
-    )
+          d_pen.births(_ => {
+            [d.f.k.from(@m.lit(k)), d.f.n.from(@m.lit(9L)), d.f.st.born(P)]
+          }),
+        ),
+      )
+    })
   }
   desks(
     "the desk goes, then the one with its number is asked for or made",

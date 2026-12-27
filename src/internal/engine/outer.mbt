@@ -6,8 +6,7 @@ pub struct Run {
   priv engine : Engine
   priv held : @hold.Held
   priv memory : Memory
-  /// How many random codes this attempt has asked for, and how many ids.
-  priv mut draws : Int32
+  /// How many ids this attempt has asked for.
   priv mut ids : Int32
   /// The ids of the rows the dispatch under way makes, by which birth each is.
   priv births : Map[String, String]
@@ -98,9 +97,8 @@ fn Run::was(self : Run) -> @run.Stop? {
 priv struct Memory {
   /// What the attempts so far have found is needed. The next one takes all of it at the start.
   known : @hold.Wanted
-  /// The random codes drawn, with what was asked for: the next attempt is given the same.
-  codes : Array[(Int32, String, String)]
-  /// The ids of new rows, likewise: a key can have one in it, and would have another name each time.
+  /// The ids of new rows: the next attempt is given the same, for a key can have one in it, and would have
+  /// another name each time.
   ids : Array[String]
   /// The rows the decision of an interaction has handed over, by its name: what they will bring about is
   /// foreseen from the start then.
@@ -206,7 +204,6 @@ async fn[T] attempts(
 ) -> T {
   let memory : Memory = {
     known: @hold.Wanted::new(),
-    codes: [],
     ids: [],
     decided: Map([]),
     more: false,
@@ -312,7 +309,6 @@ async fn[T] attempt(
     engine,
     held: @hold.Held::none(tx),
     memory,
-    draws: 0,
     ids: 0,
     births: Map([]),
     numbers: Map([]),
@@ -475,30 +471,4 @@ async fn tell(env : @run.Env, point : @run.Point) -> Unit raise @run.Stop {
   (probe.at)(point) catch {
     error => raise @run.Stop::from(error, at="the test beside the dispatch")
   }
-}
-
-///|
-/// A code nobody can foretell. An attempt after another is given the codes that one was given, in
-/// the order they were asked for, as long as the same is asked for.
-fn Run::random_code(
-  self : Run,
-  length : Int32,
-  among : String,
-) -> String raise @run.Stop {
-  let codes = self.memory.codes
-  let at = self.draws
-  self.draws += 1
-  if codes.get(at) is Some((l, a, code)) {
-    if l == length && a == among {
-      return code
-    }
-    codes.truncate(at)
-  }
-  guard @random.code(length, among) is Some(code) else {
-    raise Broken(
-      "a random code needs a length and at least two different characters",
-    )
-  }
-  codes.push((length, among, code))
-  code
 }

@@ -41,7 +41,7 @@ let taken_ : @m.Pen[Taken] = @m.pen(@m.name("Taken"), c => {
 })
 
 ///|
-let no_room : @m.Refusal = @m.refusal("no_room", status=409)
+let no_room : @m.Refusal = @m.refusal("no_room")
 
 ///|
 struct Arrange {
@@ -92,7 +92,6 @@ fn arrange(may_grow? : String) -> @m.Interaction[Arrange, Unit, @m.System] {
         ]),
       ]
     },
-    does=(_, _) => [],
   )
 }
 

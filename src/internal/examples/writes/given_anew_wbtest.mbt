@@ -37,11 +37,14 @@ struct Purse {
 }
 
 ///|
-let purse : @m.Entity[Purse] = @m.entity(@m.name("Purse"), c => {
+let purse_pen : @m.Pen[Purse] = @m.pen(@m.name("Purse"), c => {
   left: c.mutable("left", @m.int),
   usual: c.col("usual", @m.int),
   state: c.state("state", all=[InUse, PutAway], born=[InUse]),
 })
+
+///|
+let purse : @m.Entity[Purse] = purse_pen.entity()
 
 ///|
 struct Spent {
@@ -51,14 +54,17 @@ struct Spent {
 }
 
 ///|
-let spent : @m.Entity[Spent] = @m.entity(@m.name("Spent"), c => {
+let spent_pen : @m.Pen[Spent] = @m.pen(@m.name("Spent"), c => {
   purse: c.refers("purse_id", purse.name),
   amount: c.col("amount", @m.int),
   leaves: c.col("leaves", @m.int),
 })
 
 ///|
-let empty_ : @m.Refusal = @m.refusal("empty", status=409)
+let spent : @m.Entity[Spent] = spent_pen.entity()
+
+///|
+let empty_ : @m.Refusal = @m.refusal("empty")
 
 ///|
 struct Spend {
@@ -88,14 +94,13 @@ let spend : @m.Interaction[Spend, Unit, @m.System] = @m.interaction(
       raise ctx.refuse(i.empty)
     }
     [
-      i.rows.row([
+      spent_pen.row(i.rows, [
         spent.f.purse.to(args[i.purse]),
         spent.f.amount.to(args[i.amount]),
         spent.f.leaves.to(row[purse.f.left] - args[i.amount]),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -107,7 +112,7 @@ fn to_purse(
   ],
 ) -> @m.Step[Spent] {
   @m.at(purse, e => @m.by_id(e[spent.f.purse]), (p, e) => {
-    @m.always(@m.apply(does(p, e)))
+    @m.always(purse_pen.apply(does(p, e)))
   })
 }
 
@@ -117,7 +122,10 @@ fn purses(wires : (@m.Wiring) -> Unit) -> Array[@m.Module] {
     @m.module_(
       "purses",
       [purse.part(), spent.part(), spend.part(), put_away.part()],
-      wires~,
+      wires=w => {
+        w.when_asked(put_away, put_away_rules)
+        wires(w)
+      },
     ),
   ]
 }
@@ -138,18 +146,20 @@ let put_away : @m.Interaction[Away, Unit, @m.System] = @m.interaction(
     purse: i.arg_id("purse_id", purse.name, @m.anyones()),
     amount: i.arg("amount", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(purse, e => @m.by_id(e[i.purse], missing=@m.refuse(empty_)), (p, e) => {
-        @m.always(
-          @m.apply(p.set(purse.f.left, p[purse.f.left] - e[i.amount]), more=[
-            p.moves(purse.f.state, from=[InUse], to=PutAway, or_refuse=empty_),
-          ]),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn put_away_rules(i : Away, _ : @m.Me[Away, @m.System]) -> Array[@m.Step[Away]] {
+  [
+    @m.at(purse, e => @m.by_id(e[i.purse], missing=@m.refuse(empty_)), (p, e) => {
+      @m.always(
+        purse_pen.apply(p.set(purse.f.left, p[purse.f.left] - e[i.amount]), more=[
+          p.moves(purse.f.state, from=[InUse], to=PutAway, or_refuse=empty_),
+        ]),
+      )
+    }),
+  ]
+}
 
 ///|
 /// It is taken away.
@@ -178,7 +188,7 @@ fn said_outright(
 let left_empty : Array[@m.Module] = purses(w => {
   w.on(purse.f.state.enters(PutAway), [
     @m.at(purse, _ => @m.own_row(), (p, _) => {
-      @m.always(@m.apply(p.set(purse.f.left, @m.lit(0L))))
+      @m.always(purse_pen.apply(p.set(purse.f.left, @m.lit(0L))))
     }),
   ])
 })

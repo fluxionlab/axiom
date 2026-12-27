@@ -75,17 +75,21 @@ priv struct Go {
 ///|
 priv struct All {
   jar : @m.Entity[Jar]
+  jar_pen : @m.Pen[Jar]
   pea : @m.Entity[Pea]
+  pea_pen : @m.Pen[Pea]
   hit : @m.Entity[Hit]
   band : @m.Entity[Band]
+  band_pen : @m.Pen[Band]
   cork : @m.Entity[Cork]
+  cork_pen : @m.Pen[Cork]
 }
 
 ///|
-let gone : @m.Refusal = @m.refusal("gone", status=404)
+let gone : @m.Refusal = @m.refusal("gone")
 
 ///|
-let bad : @m.Refusal = @m.refusal("bad", status=409)
+let bad : @m.Refusal = @m.refusal("bad")
 
 ///|
 /// Some jars are hit at once, or one with `one`, and each hit causes these rules. `apart`: a band goes round two jars.
@@ -95,7 +99,7 @@ fn build(
   one~ : Bool = false,
 ) -> @m.Module {
   let int = @m.int
-  let jar : @m.Entity[Jar] = @m.entity(@m.name("Jar"), c => {
+  let jar_pen : @m.Pen[Jar] = @m.pen(@m.name("Jar"), c => {
     sum: c.derived("sum", int),
     held: c.derived("held", int),
     n: c.mutable("n", int),
@@ -103,17 +107,20 @@ fn build(
     why: c.mutable("why", int),
     state: c.state("state", all=[Open, Shut], born=[Open]),
   })
-  let pea : @m.Entity[Pea] = @m.entity(@m.name("Pea"), c => {
+  let jar : @m.Entity[Jar] = jar_pen.entity()
+  let pea_pen : @m.Pen[Pea] = @m.pen(@m.name("Pea"), c => {
     jar: c.refers("jar_id", jar.name),
     by: c.col("by", int),
     after: c.col("after", int),
     state: c.state("state", all=[Held, Loose], born=[Held, Loose]),
   })
-  let hit : @m.Entity[Hit] = @m.entity(@m.name("Hit"), c => {
+  let pea : @m.Entity[Pea] = pea_pen.entity()
+  let hit_pen : @m.Pen[Hit] = @m.pen(@m.name("Hit"), c => {
     jar: c.refers("jar_id", jar.name),
     amount: c.col("amount", int),
   })
-  let band : @m.Entity[Band] = @m.entity(
+  let hit : @m.Entity[Hit] = hit_pen.entity()
+  let band_pen : @m.Pen[Band] = @m.pen(
     @m.name("Band"),
     c => {
       left: c.refers("left_id", jar.name),
@@ -130,7 +137,8 @@ fn build(
       }
     },
   )
-  let cork : @m.Entity[Cork] = @m.entity(
+  let band : @m.Entity[Band] = band_pen.entity()
+  let cork_pen : @m.Pen[Cork] = @m.pen(
     @m.name("Cork"),
     c => {
       jar: c.refers("jar_id", jar.name),
@@ -139,6 +147,7 @@ fn build(
     },
     keys=c => [@m.key([c.jar.col()], while_=c.state.in_([Held]), or_refuse=bad)],
   )
+  let cork : @m.Entity[Cork] = cork_pen.entity()
   let go : @m.Interaction[Go, Unit, @m.System] = @m.interaction(
     "Go",
     who=@m.system,
@@ -152,9 +161,18 @@ fn build(
       },
     },
     decide=(_, _, _) => [],
-    does=(_, _) => [],
   )
-  let all : All = { jar, pea, hit, band, cork, }
+  let all : All = {
+    jar,
+    jar_pen,
+    pea,
+    pea_pen,
+    hit,
+    band,
+    band_pen,
+    cork,
+    cork_pen,
+  }
   @m.module_(
     "jars",
     [jar.part(), pea.part(), hit.part(), band.part(), cork.part(), go.part()],
@@ -191,7 +209,7 @@ fn put(
   state : St,
 ) -> @m.Effect[Jar, Hit] {
   ignore(x)
-  @m.born(a.pea, _ => {
+  a.pea_pen.born(_ => {
     [
       a.pea.f.jar.from(x.id()),
       a.pea.f.by.from(delta),
@@ -220,14 +238,21 @@ fn met(
   }
   found.asked
   .map(one => {
-    let at = one.at.map(p => p.split(" of ").collect()[0].to_owned())
+    let at = one.at.map(kind => kind.text())
     "\{nth(one.a)} \{nth(one.b)}: \{at.join(", ")}"
   })
   .join(" | ")
 }
 
 ///|
-/// The place alone tells the order.
-fn[V] nothing_more() -> (@m.Event[Jar, V]) -> Array[@m.InTurn[V]] {
-  _ => []
+/// Where a place is given, that is its turn among those that meet in a row of this pen, whichever row it is about.
+fn[E, H, V] in_its_turn(
+  pen : @m.Pen[E],
+  place : Int32?,
+  cases : @m.Cases[H, V],
+) -> @m.Cases[H, V] {
+  match place {
+    Some(place) => pen.in_turn(place~, cases)
+    None => cases
+  }
 }

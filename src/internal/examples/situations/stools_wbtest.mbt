@@ -9,11 +9,14 @@ struct Hall {
 }
 
 ///|
-let hall : @m.Entity[Hall] = @m.entity(@m.name("Hall"), c => {
+let hall_pen : @m.Pen[Hall] = @m.pen(@m.name("Hall"), c => {
   most: c.mutable("most", @m.int),
   sum: c.derived("sum", @m.int),
   held: c.derived("held", @m.int),
 })
+
+///|
+let hall : @m.Entity[Hall] = hall_pen.entity()
 
 ///|
 struct Stool {
@@ -25,7 +28,7 @@ struct Stool {
 }
 
 ///|
-let stool : @m.Entity[Stool] = @m.entity(
+let stool_pen : @m.Pen[Stool] = @m.pen(
   @m.name("Stool"),
   c => {
     hall: c.refers("hall_id", hall.name),
@@ -38,6 +41,9 @@ let stool : @m.Entity[Stool] = @m.entity(
 )
 
 ///|
+let stool : @m.Entity[Stool] = stool_pen.entity()
+
+///|
 struct Push {
   hall : @m.Field[Push, @m.Id[Hall], @m.Link]
   nth : @m.Field[Push, Int64, @m.Fixed]
@@ -45,11 +51,14 @@ struct Push {
 }
 
 ///|
-let push_ : @m.Entity[Push] = @m.entity(@m.name("Push"), c => {
+let push__pen : @m.Pen[Push] = @m.pen(@m.name("Push"), c => {
   hall: c.refers("hall_id", hall.name),
   nth: c.col("nth", @m.int),
   by: c.col("by", @m.int),
 })
+
+///|
+let push_ : @m.Entity[Push] = push__pen.entity()
 
 ///|
 struct PushAll {
@@ -71,14 +80,13 @@ let push_all : @m.Interaction[PushAll, Unit, @m.System] = @m.interaction(
   decide=(_, args, i) => {
     let all = args[i.by]
     Array::makei(all.length(), n => {
-      i.rows.row([
+      push__pen.row(i.rows, [
         push_.f.hall.to(args[i.hall]),
         push_.f.nth.to(n.to_int64()),
         push_.f.by.to(all[n]),
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -249,11 +257,11 @@ fn Act::ex(self : Act, x : SH, e : SE) -> @m.Then[Stool, Push] {
       all.push(x.set(f.m, v.ex(x, e, f.m, f.n)))
     }
   }
-  @m.apply(all[0], more=all[1:].to_owned())
+  stool_pen.apply(all[0], more=all[1:].to_owned())
 }
 
 ///|
-let nobody_in : @m.Refusal = @m.refusal("nobody_in", status=403)
+let nobody_in : @m.Refusal = @m.refusal("nobody_in")
 
 ///|
 /// A hall counts as long as it has room for one, and here only with fewer than so many held.
@@ -317,10 +325,44 @@ fn R::on_set(self : R, set : Bool) -> Bool {
 }
 
 ///|
-fn R::step(self : R, set : Bool) -> @m.Step[Push] {
+/// It goes by how many stools the hall is to have at most, or tells it.
+fn R::by_most(self : R) -> Bool {
+  self.how is Most_(_) ||
+  self.cond is (KMost | Counts(_)) ||
+  [Some(self.yes), self.other].any(act => {
+    act is Some({ n: Some(Most), .. } | { m: Some(Most), .. })
+  })
+}
+
+///|
+/// Where it stands among these. What they meet in is the stools, and what is counted of them; and for those that tell or
+/// read how many there may be the hall as well, if one of these tells it.
+fn[H] R::in_line(
+  self : R,
+  among : Array[R],
+  e : @m.Event[H, Push],
+  cases : @m.Cases[H, Push],
+) -> @m.Cases[H, Push] {
+  guard self.place is Some(place) else { cases }
+  let by = [e[push_.f.nth].first_least()]
+  let cases = if self.how is Most_(v) && !(v is TheSum) {
+    cases
+  } else {
+    stool_pen.in_turn(place~, by~, cases)
+  }
+  if self.by_most() && among.any(one => one.how is Most_(_)) {
+    hall_pen.in_turn(place~, by~, cases)
+  } else {
+    cases
+  }
+}
+
+///|
+/// `among`: all the rules, if there are others than this one.
+fn R::step(self : R, set : Bool, among~ : Array[R] = [self]) -> @m.Step[Push] {
   let f = stool.f
   let cases = (x : SH, e : SE) => {
-    match self.other {
+    let cases = match self.other {
       Some(o) =>
         @m.when(self.cond.ex(x, e), self.yes.ex(x, e)).otherwise(o.ex(x, e))
       None =>
@@ -332,6 +374,7 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
           )
         }
     }
+    self.in_line(among, e, cases)
   }
   let key = (k : Int64, e : SE) => {
     [f.hall.matches(e[push_.f.hall]), f.k.matches(@m.lit(k))]
@@ -339,12 +382,14 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
   let on_hall = (
     go : (@m.Host[Hall, Push], @m.Event[Hall, Push]) -> @m.Then[Hall, Push],
   ) => {
-    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, e) => @m.always(go(x, e)))
+    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, e) => {
+      self.in_line(among, e, @m.always(go(x, e)))
+    })
   }
-  let step = match self.how {
+  match self.how {
     Each(take, must, old, falling) => {
       let on_set = self.on_set(set)
-      let order_by = if falling { [f.k.falling()] } else { [f.k.rising()] }
+      let by = if falling { f.k.falling() } else { f.k.rising() }
       let rows = if old { @m.OnlyOld } else { @m.WithNew }
       @m.each(
         stool,
@@ -352,9 +397,11 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
         of=e => e[push_.f.hall],
         if_none=if must { Some(no) } else { None },
         where_=(d, e) => if on_set { self.cond.raw(d, e) } else { @m.lit(true) },
-        order_by~,
+        through=match take {
+          Some(n) => @m.only_first(n, by~)
+          None => stool_pen.rows_in_turn(by)
+        },
         rows~,
-        take?,
         cases,
       )
     }
@@ -373,7 +420,7 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
       @m.at(
         stool,
         e => {
-          @m.or_born(key(k, e), [
+          stool_pen.or_born(key(k, e), [
             f.n.from(@m.lit(0L)),
             f.m.from(@m.lit(0L)),
             f.st.born(P),
@@ -383,7 +430,7 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
       )
     Most_(v) =>
       on_hall((x, e) => {
-        @m.apply(
+        hall_pen.apply(
           x.set(
             hall.f.most,
             match v {
@@ -397,25 +444,16 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
       })
     New_(i) =>
       on_hall((x, e) => {
-        @m.apply(
-          @m.born(stool, _ => {
-            [
-              f.hall.from(x.id()),
-              f.k.from(e[push_.f.nth] + @m.lit(6L + i * 10L)),
-              f.n.from(@m.lit(0L)),
-              f.m.from(@m.lit(0L)),
-              f.st.born(P),
-            ]
-          }),
-        )
+        stool_pen.births(_ => {
+          [
+            f.hall.from(x.id()),
+            f.k.from(e[push_.f.nth] + @m.lit(6L + i * 10L)),
+            f.n.from(@m.lit(0L)),
+            f.m.from(@m.lit(0L)),
+            f.st.born(P),
+          ]
+        })
       })
-  }
-  match self.place {
-    Some(place) =>
-      step.in_turn(place~, by=(e : @m.Event[Stool, Push]) => {
-        [e[push_.f.nth].first_least()]
-      })
-    None => step
   }
 }
 
@@ -1001,13 +1039,15 @@ async fn engine_does(
   tries? : Tries,
 ) -> (String, Bool) {
   let m = stools_module(
-    ones.map(one => one.step(set)),
+    ones.map(one => one.step(set, among=ones)),
     counted=if few { [H] } else { [P, H] },
     wires=w => {
       // What comes of a row having come into a state: told by the numbers added to the hall.
       let counted = (n : Int64) => {
         @m.at(hall, e => @m.by_id(e[stool.f.hall]), (x, _) => {
-          @m.always(@m.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))))
+          @m.always(
+            hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))),
+          )
         })
       }
       w.on(stool.f.st.enters(D), [counted(100L)])

@@ -9,7 +9,7 @@ pub fn Teller::named(
   let each = if n.many { "each " } else { "" }
   let head = "  \{item(n.names)}: \{each}\{n.whose.to}"
   let alone = n.whose.on_its_own.map_or("", why => {
-    ", on its own because \{@text.quoted(why)}"
+    ", on its own \{because(why)}"
   })
   if !n.whose.looks() {
     self.note(Anyones)
@@ -75,11 +75,11 @@ fn Teller::locks(
         sets.push("\{of} one matching row, lowest id, still that one")
       NoneOf(set) => {
         let looks_at = set.looks_at.map(c => {
-          if c.1 {
+          if c.derived {
             self.note(Remark)
-            "\{c.0} [derived: whoever keeps it up to date locks the anchor row first too]"
+            "\{c.column} [derived: whoever keeps it up to date locks the anchor row first too]"
           } else {
-            c.0
+            c.column
           }
         })
         sets.push(

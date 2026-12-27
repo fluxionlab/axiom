@@ -216,7 +216,12 @@ test "decimals of different scales are the same number written differently" {
     Int(125000L),
   )
   @debug.assert_eq(
-    ask(Apply(OrErased, [host("gone", Personal(Decimal(12, 4), false)), two])),
+    ask(
+      Apply(OrErased, [
+        host("gone", Personal(Decimal(12, 4), on_record=false)),
+        two,
+      ]),
+    ),
     Int(125000L),
   )
   @debug.assert_eq(
@@ -333,7 +338,7 @@ test "text that is contained, and what has no value" {
   @debug.assert_eq(has("ä"), Bool(false))
   @debug.assert_eq(has("bd"), Bool(false))
   let none = host("none", Opt(Int))
-  let gone = host("gone", Personal(Int, false))
+  let gone = host("gone", Personal(Int, on_record=false))
   for op in [@plan.Op::Equal, Less, AtMost] {
     assert_true(wrong(Apply(op, [none, int(1L)])))
     assert_true(wrong(Apply(op, [int(1L), gone])))
@@ -358,7 +363,7 @@ fn counted(layer? : @plan.LayerPlan) -> @plan.WhoPlan {
     live: [
       {
         cond: Mine(path("open", Bool, hops=[hop("team", "Team")])),
-        or_refuse: { code: "closed", status: 403, },
+        or_refuse: { code: "closed", },
       },
     ],
     never_stops: None,

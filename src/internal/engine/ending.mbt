@@ -28,7 +28,7 @@ fn personal_in(
 ) -> Unit {
   match (ty, value) {
     (_, Null | Gone) => ()
-    (Personal(_, _), _) => out.push((at, value))
+    (Personal(_, ..), _) => out.push((at, value))
     (Secret(_), _) => ()
     (Opt(ty) | NotPersonal(ty, _), _) => personal_in(ty, value, at, out)
     (Edit(ty), One(cells)) =>
@@ -165,7 +165,6 @@ async fn Work::make_gone(
       }
     }
     guard cells != row.cells else { return None }
-    tails(self.entity(one.0.entity), cells)
     Some((one.0, row, cells))
   }
   let ahead = []

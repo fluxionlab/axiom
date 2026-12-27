@@ -13,7 +13,7 @@ pub(all) suberror Misused {
 
 ///|
 /// What a decision may ask while it runs. The number is the place in `AskPlan::reads`. When it is run
-/// for good every row it can get is held already, but for `peek`; asked after the decision is over, each raises.
+/// for good every row it can get is held already; asked after the decision is over, each raises.
 pub(open) trait Port {
   async fn one(Self, Int32, String) -> @plan.Stored?
   async fn one_by(Self, Int32, @plan.Cells) -> @plan.Stored?
@@ -22,9 +22,6 @@ pub(open) trait Port {
   async fn all(Self, Int32, String, except~ : (String, String)?) -> Array[
     @plan.Stored,
   ]
-  async fn peek(Self, Int32, String) -> @plan.Stored?
-  /// The row a rewrite is about. The number is the place in `AskPlan::rewrites`.
-  async fn old(Self, Int32, String) -> @plan.Stored?
   /// The layer of the caller that is of this entity.
   fn caller(Self, String) -> String raise
   /// It has looked at this item of the payload, for the loose ends. Counts only under the locks.
@@ -37,7 +34,6 @@ pub(open) trait Port {
   fn setting(Self, String) -> @plan.Value raise
   /// The id a row that is still to be handed over will have.
   fn number(Self, String) -> String raise
-  fn random_code(Self, length~ : Int32, among~ : String) -> String raise
 }
 
 ///|
@@ -47,8 +43,6 @@ pub(all) enum Given {
   /// The entity, the id `number` gave if it was asked, and the cells. A column that is not given
   /// is an error, not `Null`.
   Append(entity~ : String, id~ : String?, @plan.Cells)
-  /// The place in `AskPlan::rewrites`, the row, the version that was read, and the cells.
-  Version(rewrite~ : Int32, id~ : String, version~ : Int32, @plan.Cells)
 }
 
 ///|

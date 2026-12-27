@@ -17,7 +17,7 @@ let crates : @plan.Program = {
     @plan.HostPlan::At(
       ById(
         cell(Event, ask, "crate", Id("Crate")),
-        missing=Some(Refuse(refusal("not_found", status=404))),
+        missing=Some(Refuse(refusal("not_found"))),
       ),
     )
   }
@@ -44,7 +44,7 @@ let crates : @plan.Program = {
   }
   let in_line = (place : Int32, step : @plan.StepPlan) => {
     ..step,
-    line: Some({ place, by: [], }),
+    turns: turns_at(place),
   }
   // Two that turn it the same way, of which only one is done, and others that go by what they have done:
   // the one that is done has its turn among those in line.
@@ -72,10 +72,11 @@ let crates : @plan.Program = {
       within: "crate",
       anchor: "Crate",
       of: the_crate,
-      missing: Some(refusal("not_found", status=404)),
+      missing: Some(refusal("not_found")),
       if_none: None,
       where_,
       order: Unsaid,
+      order_from: None,
       take: None,
       with_new: None,
       shut: Unsaid,
@@ -194,7 +195,7 @@ let crates : @plan.Program = {
           At(
             ById(
               cell(Event, "Found", "whom", Id("User")),
-              missing=Some(Refuse(refusal("not_found", status=404))),
+              missing=Some(Refuse(refusal("not_found"))),
             ),
           ),
           [
@@ -319,9 +320,7 @@ let crates : @plan.Program = {
         step(
           "leaves",
           "User",
-          At(
-            ById(MineId, missing=Some(Refuse(refusal("not_found", status=404)))),
-          ),
+          At(ById(MineId, missing=Some(Refuse(refusal("not_found"))))),
           [
             Moves(
               column="standing",
@@ -346,7 +345,6 @@ let crates : @plan.Program = {
             ),
           ]),
         ],
-        after: [],
       },
       {
         on: Born("Part"),
@@ -354,7 +352,6 @@ let crates : @plan.Program = {
           step("fills", "Part", At(OwnRow), [Set(put("up", number(1L)))]),
           step("fills too", "Part", At(OwnRow), [Set(put("up", number(1L)))]),
         ],
-        after: [],
       },
     ],
     fingerprint: "crates",
@@ -1213,10 +1210,11 @@ async test "what no rule has changed alone is by all that have changed it togeth
         within: "crate",
         anchor: "Crate",
         of: cell(Event, "Clear", "crate", Id("Crate")),
-        missing: Some(refusal("not_found", status=404)),
+        missing: Some(refusal("not_found")),
         if_none: None,
         where_: same(cell(Line, "Part", "at", Int), number(at)),
         order: Unsaid,
+        order_from: None,
         take: None,
         with_new: None,
         shut: Unsaid,

@@ -33,9 +33,12 @@ struct Room {
 }
 
 ///|
-let room : @m.Entity[Room] = @m.entity(@m.name("Room"), c => {
+let room_pen : @m.Pen[Room] = @m.pen(@m.name("Room"), c => {
   name: c.col("name", short),
 })
+
+///|
+let room : @m.Entity[Room] = room_pen.entity()
 
 ///|
 struct Stay {
@@ -47,13 +50,13 @@ struct Stay {
 }
 
 ///|
-let room_taken : @m.Refusal = @m.refusal("room_taken", status=409)
+let room_taken : @m.Refusal = @m.refusal("room_taken")
 
 ///|
-let one_twice : @m.Refusal = @m.refusal("one_twice", status=409)
+let one_twice : @m.Refusal = @m.refusal("one_twice")
 
 ///|
-let stay : @m.Entity[Stay] = @m.entity(
+let stay_pen : @m.Pen[Stay] = @m.pen(
   @m.name("Stay"),
   c => {
     room: c.refers("room_id", room.name),
@@ -73,6 +76,9 @@ let stay : @m.Entity[Stay] = @m.entity(
     ]
   },
 )
+
+///|
+let stay : @m.Entity[Stay] = stay_pen.entity()
 
 ///|
 struct TakeRoom {
@@ -95,7 +101,7 @@ let take_room : @m.Interaction[TakeRoom, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.stays.row([
+      stay_pen.row(i.stays, [
         stay.f.room.to(args[i.room]),
         stay.f.from.to(args[i.from]),
         stay.f.until.to(args[i.until]),
@@ -103,7 +109,6 @@ let take_room : @m.Interaction[TakeRoom, Unit, @m.System] = @m.interaction(
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -122,7 +127,9 @@ fn[I] put_to(
 ) -> @m.Step[I] {
   @m.at(stay, e => @m.by_id(e[which], missing=@m.refuse(not_now)), (s, e) => {
     @m.always(
-      @m.apply(s.set(stay.f.from, e[from]), more=[s.set(stay.f.until, e[until])]),
+      stay_pen.apply(s.set(stay.f.from, e[from]), more=[
+        s.set(stay.f.until, e[until]),
+      ]),
     )
   })
 }
@@ -137,8 +144,15 @@ let move_stay : @m.Interaction[MoveStay, Unit, @m.System] = @m.interaction(
     from: i.arg("from", @m.time),
     until: i.arg("until", @m.opt(@m.time)),
   },
-  does=(i, _) => [put_to(i.stay, i.from, i.until)],
 )
+
+///|
+fn move_stay_rules(
+  i : MoveStay,
+  _ : @m.Me[MoveStay, @m.System],
+) -> Array[@m.Step[MoveStay]] {
+  [put_to(i.stay, i.from, i.until)]
+}
 
 ///|
 /// Two change places: each is told where it goes. They are two, and that is said: of one that was named twice nothing
@@ -177,13 +191,18 @@ let move_two : @m.Interaction[MoveTwo, Unit, @m.System] = @m.interaction(
       ),
     ]
   },
-  does=(i, _) => {
-    [
-      put_to(i.one, i.one_from, i.one_until),
-      put_to(i.other, i.other_from, i.other_until),
-    ]
-  },
 )
+
+///|
+fn move_two_rules(
+  i : MoveTwo,
+  _ : @m.Me[MoveTwo, @m.System],
+) -> Array[@m.Step[MoveTwo]] {
+  [
+    put_to(i.one, i.one_from, i.one_until),
+    put_to(i.other, i.other_from, i.other_until),
+  ]
+}
 
 ///|
 struct TurnStay {
@@ -192,52 +211,56 @@ struct TurnStay {
 
 ///|
 /// Gives up a stay, or comes back to one that was given up.
-fn turn_stay(
-  name : String,
-  from : StayState,
-  to : StayState,
-) -> @m.Interaction[TurnStay, Unit, @m.System] {
-  @m.interaction(
-    name,
-    who=@m.system,
-    outcome=@m.done(),
-    i => { stay: i.arg_id("stay_id", stay.name, @m.anyones()), },
-    does=(i, _) => {
-      [
-        @m.at(stay, e => @m.by_id(e[i.stay], missing=@m.refuse(not_now)), (s, _) => {
-          @m.always(
-            @m.apply(s.moves(stay.f.state, from=[from], to~, or_refuse=not_now)),
-          )
-        }),
-      ]
-    },
-  )
+fn turn_stay(name : String) -> @m.Interaction[TurnStay, Unit, @m.System] {
+  @m.interaction(name, who=@m.system, outcome=@m.done(), i => {
+    stay: i.arg_id("stay_id", stay.name, @m.anyones()),
+  })
 }
 
 ///|
-let give_up : @m.Interaction[TurnStay, Unit, @m.System] = turn_stay(
-  "GiveUp",
-  Kept,
-  GivenUp,
-)
+fn turn_stay_rules(
+  i : TurnStay,
+  from : StayState,
+  to : StayState,
+) -> Array[@m.Step[TurnStay]] {
+  [
+    @m.at(stay, e => @m.by_id(e[i.stay], missing=@m.refuse(not_now)), (s, _) => {
+      @m.always(
+        stay_pen.apply(
+          s.moves(stay.f.state, from=[from], to~, or_refuse=not_now),
+        ),
+      )
+    }),
+  ]
+}
+
+///|
+let give_up : @m.Interaction[TurnStay, Unit, @m.System] = turn_stay("GiveUp")
 
 ///|
 let come_back : @m.Interaction[TurnStay, Unit, @m.System] = turn_stay(
   "ComeBack",
-  GivenUp,
-  Kept,
 )
 
 ///|
-let house : @m.Module = @m.module_("house", [
-  room.part(),
-  stay.part(),
-  take_room.part(),
-  move_stay.part(),
-  move_two.part(),
-  give_up.part(),
-  come_back.part(),
-])
+let house : @m.Module = @m.module_(
+  "house",
+  [
+    room.part(),
+    stay.part(),
+    take_room.part(),
+    move_stay.part(),
+    move_two.part(),
+    give_up.part(),
+    come_back.part(),
+  ],
+  wires=w => {
+    w.when_asked(give_up, (i, _) => turn_stay_rules(i, Kept, GivenUp))
+    w.when_asked(come_back, (i, _) => turn_stay_rules(i, GivenUp, Kept))
+    w.when_asked(move_two, move_two_rules)
+    w.when_asked(move_stay, move_stay_rules)
+  },
+)
 
 ///|
 /// The moment `n` hours after the tests begin.

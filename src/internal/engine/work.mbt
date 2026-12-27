@@ -38,8 +38,6 @@ priv struct Work {
   origins : Map[@plan.RowKey, @land.Origins]
   /// The sets gone through: the rule, and the row they belong to.
   swept : Array[(String, String)]
-  /// The versions of whole rows the decision has handed over, each to be written by one rule.
-  versions : Array[Version]
   /// The rules of what it starts from.
   mut first_steps : Array[@plan.StepPlan]
   /// The layer that is being done, and within it the one that this is the work of.
@@ -48,9 +46,9 @@ priv struct Work {
   ledger : Ledger
   /// What the decision has handed over. When all is done once more it is not run again.
   mut handed_over : (Array[@code.Given], Array[(String, String)])?
-  /// What it decides by, and how many random codes and ids there were before it did.
+  /// What it decides by, and how many ids there were before it did.
   mut asked : Asked?
-  mut decided_from : (Int32, Int32)
+  mut decided_from : Int32
   /// Done in layers: what this one call has done, to be put together with what the others have.
   ops : Array[Op]?
   /// The states this dispatch has brought a row into.
@@ -344,7 +342,7 @@ fn Run::nothing_lacks(self : Run) -> Unit raise Anew {
 ///|
 /// It has all been done, under its locks, and is done once more to see whether it comes to the same.
 fn Work::once_more(self : Work) -> Bool {
-  self.ledger.other_way
+  !(self.ledger.round is First)
 }
 
 ///|
@@ -356,7 +354,7 @@ fn Work::varies(self : Work, entity : String, column : String) -> Bool {
   }
   match c.how {
     Fixed | Link | Caller(_) | Sequence => c.ty.any_personal()
-    Kept(_) | Mutable | State(_) | Tail(_, _) | Derived => true
+    Kept(_) | Mutable | State(_) | Derived => true
   }
 }
 
@@ -429,49 +427,6 @@ fn Work::id_for(self : Work, entity : String, birth : String) -> String {
       break id
     }
   }
-}
-
-///|
-/// The new version of a row, from the one that was read.
-priv struct Version {
-  row : @plan.RowKey
-  version : Int32
-  cells : @plan.Cells
-  mut written : Bool
-}
-
-///|
-/// The version the decision has given of this row, to be written over the old one.
-async fn Work::version_of(
-  self : Work,
-  key : @plan.RowKey,
-  columns : Array[String],
-  doing : Doing,
-) -> @plan.Cells {
-  guard self.versions.filter(v => v.row == key) is [one] else {
-    raise @run.Stop::Broken(
-      "\{doing.rule}: the decision has not given exactly one version of the \{key.entity}",
-    )
-  }
-  // What other rules have done to it in this dispatch does not count: it is about who else has.
-  guard self.ask(() => self.store.before(key)) is Some(row) &&
-    row.version == one.version else {
-    raise @run.Stop::Again("the \{key.entity} has moved on since it was read")
-  }
-  one.written = true
-  let out : @plan.Cells = Map([])
-  for column in columns {
-    guard one.cells.get(column) is Some(value) else {
-      raise @run.Stop::Broken(
-        "\{doing.rule}: the version of the \{key.entity} says nothing of \{column}",
-      )
-    }
-    out[column] = value
-  }
-  if self.ledger.turn is Some(turn) {
-    turn.gave[key] = out.copy()
-  }
-  out
 }
 
 ///|

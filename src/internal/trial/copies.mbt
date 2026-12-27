@@ -116,7 +116,6 @@ fn Said::then(self : Said, then : @plan.ThenPlan) -> @plan.ThenPlan raise Alone 
         SetIfGiven(cell) => SetIfGiven(self.cells([cell])[0])
         Born(entity~, cells) => Born(entity~, self.cells(cells))
         Moves(..) | Remove => e
-        Rewrite(_) => raise Alone("a row is written as a whole")
       }
     }),
   )
@@ -167,11 +166,13 @@ fn Said::step(self : Said, step : @plan.StepPlan) -> @plan.StepPlan raise Alone 
       }
       { if_, then: self.then(arm.then), }
     }),
-    line: match step.line {
-      Some(line) =>
-        Some({ ..line, by: line.by.map(by => (self.ast(by.0), by.1)), })
-      None => None
-    },
+    turns: step.turns.map(turn => {
+      ..turn,
+      line: {
+        ..turn.line,
+        by: turn.line.by.map(by => { ..by, of: self.ast(by.of), }),
+      },
+    }),
   }
 }
 
@@ -180,8 +181,6 @@ fn Said::step(self : Said, step : @plan.StepPlan) -> @plan.StepPlan raise Alone 
 priv struct Asked {
   /// It does it for every row that is put there.
   program : @plan.Program
-  /// What was judged of its rules at the start.
-  table : @order.Table?
   codes : @code.Codes
   said : Said
   /// What the row of the first copy has in it.
@@ -273,7 +272,6 @@ async fn asked_of(
     None => raise Alone("there is no \{interaction}")
   }
   guard ask.once is None else { raise Alone("it is done once") }
-  guard ask.rewrites is [] else { raise Alone("a row is written as a whole") }
   let rows = []
   let ids : Map[String, Array[String]] = Map([])
   let there : Map[String, Unit] = Map([])
@@ -294,7 +292,6 @@ async fn asked_of(
   }
   let bare : Asked = {
     program: env.program,
-    table: None,
     codes,
     said: { ask, kept: Map([]), },
     cells: Map([]),
@@ -381,15 +378,15 @@ async fn asked_of(
     wires: if steps is [] {
       []
     } else {
-      [{ on: Born(EACH), steps, after: [], }]
+      [{ on: Born(EACH), steps, }]
     },
+    said: [],
     derived: [],
     unrecorded: [],
     used: [],
     unfit: [],
   }
-  let program = @check.program([..plans, module_])
-  { ..bare, program, table: Some(@meet.judged(program).table), said, cells, }
+  { ..bare, program: @check.program([..plans, module_]), said, cells, }
 }
 
 ///|
@@ -631,10 +628,10 @@ async fn Asked::of_many(self : Asked, many : Int32) -> Came {
   let engine = @engine.Engine::open(
     env,
     codes,
-    table=self.table.unwrap(),
     post_commit=[],
     take_back=false,
     both_ways=false,
+    table=@meet.judged(self.program).table,
   )
   @driver.with_transaction(env.cap, driver, async fn(tx) {
     for of in self.rows {

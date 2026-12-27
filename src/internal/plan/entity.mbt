@@ -14,8 +14,6 @@ pub(all) enum How {
   Sequence
   /// Computed; how is said apart from the entity.
   Derived
-  /// The last characters of another column of the row.
-  Tail(String, Int32)
 }
 
 ///|
@@ -130,6 +128,8 @@ pub(all) struct ModulePlan {
   parts : Array[PartPlan]
   wires : Array[WirePlan]
   derived : Array[DerivedPlan]
+  /// Of the rules of its parts and of its wires, those of which something is said besides.
+  said : Array[SaidPlan]
   /// The entities of which it is not put on record what becomes of their rows, and why, where that is
   /// said.
   unrecorded : Array[(String, String?)]

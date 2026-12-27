@@ -1,4 +1,4 @@
-// What the turns of a layer read, read for all of them at once. What a turn may do is told before (`Guess` in `order`), and
+// What the turns of a layer read, read for all of them at once. What a turn may do is foretold (`foresee.mbt`), and
 // what is known of that is read; but which row is read may hang on something that one before it may change, or on a
 // condition of which that is so. Then nothing is told, and each would read its own when its turn comes. Yet most of
 // them have nothing to do with one another: what each would read, were it the first, it does read then too.
@@ -43,38 +43,75 @@ async fn Work::as_if_first(
 }
 
 ///|
-/// All rows that may come, those of each in its turn: what is known beforehand of each, and in the place of that
-/// what it would be given if its rule were the first, where nothing speaks against its being the same one.
+/// All rows that may come, those of each in its turn: what it would be given if its rule were the first, along with
+/// what is foretold of it where nothing speaks against its being the same one; and behind them whatever else is
+/// foretold. Both are told in one order, so the same one is not far off. Where it is not found both count, and what is
+/// made ready for one too many is given back.
 fn all_to_come(
-  known : Array[Array[(String, @plan.Cells)]],
+  calls : Array[Call],
   as_first : Array[Array[(String, @plan.Cells)]],
-  line : Array[Int32],
+  foretold : Array[(Maker, String, @plan.Cells)],
 ) -> Array[(String, @plan.Cells)] {
+  // By the rule, the entity, and the entity and the id of what has caused it.
+  let name = (rule : String, entity : String, cause : At) => {
+    let (of, id) = match cause {
+      Row(key) | Caused(key, _) | Kept(key, _) => (key.entity, key.id)
+      Given(entity, id, _) => (entity, id)
+    }
+    (rule, entity, of, id)
+  }
+  let left : Map[(String, String, String, String), Array[@plan.Cells?]] = Map([])
+  let from : Map[(String, String, String, String), Int32] = Map([])
+  for one in foretold {
+    left
+    .get_or_init(name(one.0.rule, one.1, one.0.cause), () => [])
+    .push(Some(one.2))
+  }
   let out = []
-  for i in line {
-    let left = as_first[i].copy()
-    for one in known[i] {
-      match
-        left.search_by(other => {
-          other.0 == one.0 &&
-          one.1
-          .iter()
-          .all(c => other.1.get(c.0) is None || other.1.get(c.0) == Some(c.1))
-        }) {
-        Some(at) => {
-          let fuller = left.remove(at).1
-          for column, value in one.1 {
-            fuller[column] = value
-          }
-          out.push((one.0, fuller))
+  for i, call in calls {
+    let cause : At = match call.event.row {
+      Some(key) => Row(key)
+      None => Given("", "", Map([]))
+    }
+    for one in as_first[i] {
+      let (entity, cells) = one
+      let cells = cells.copy()
+      let at = name(call.step.name, entity, cause)
+      if left.get(at) is Some(all) {
+        let mut first = from.get(at).unwrap_or(0)
+        while all.get(first) is Some(None) {
+          first += 1
         }
-        None => out.push(one)
+        from[at] = first
+        for k in first..<(first + NEAR).min(all.length()) {
+          if all[k] is Some(known) &&
+            known
+            .iter()
+            .all(c => cells.get(c.0) is None || cells.get(c.0) == Some(c.1)) {
+            for column, value in known {
+              cells[column] = value
+            }
+            all[k] = None
+            break
+          }
+        }
+      }
+      out.push((entity, cells))
+    }
+  }
+  for at, all in left {
+    for one in all {
+      if one is Some(cells) {
+        out.push((at.1, cells))
       }
     }
-    out.append(left)
   }
   out
 }
+
+///|
+/// So many are looked at for the same one.
+const NEAR : Int32 = 8
 
 ///|
 /// The rows the rule is about as things are, each with what is seen from it; the one it would make is among them.
@@ -179,7 +216,7 @@ fn Work::changes_as_first(
           now[cell.column] = value
         }
       Moves(column~, to~, ..) => now[column] = Text(to)
-      Born(entity=_, _) | Remove | Rewrite(_) => ()
+      Born(entity=_, _) | Remove => ()
     }
   })
   let after = match host {

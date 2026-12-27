@@ -3,16 +3,6 @@
 let named : Array[Rule] = [
   // ---- the items
   {
-    id: "C37.empty_reason.points_to_parameter",
-    code: "C37",
-    run: taken(blank_in("points_to")),
-  },
-  {
-    id: "C37.empty_reason.not_personal_parameter",
-    code: "C37",
-    run: taken(blank_in("not_personal")),
-  },
-  {
     id: "C41.parameter_personal_and_not",
     code: "C41",
     run: taken(ty => {
@@ -291,17 +281,6 @@ let named : Array[Rule] = [
       out
     },
   },
-  {
-    id: "C37.empty_reason.on_its_own",
-    code: "C37",
-    run: rows((_, n) => {
-      if n.whose.on_its_own is Some(why) && @text.is_blank(why) {
-        [("", "on_its_own gives an empty reason: say why")]
-      } else {
-        []
-      }
-    }),
-  },
   // ---- conditions with a name
   {
     id: "C2.condition_name_twice",
@@ -365,17 +344,6 @@ fn taken(
       }
     }
     out
-  }
-}
-
-///|
-fn blank_in(word : String) -> (@plan.TypePlan) -> String? {
-  ty => {
-    if ty.reasons().iter().any(r => r.0 == word && @text.is_blank(r.1)) {
-      Some("\{word} gives an empty reason: say why")
-    } else {
-      None
-    }
   }
 }
 
@@ -485,7 +453,7 @@ fn World::refers_to(self : World, name : String) -> Array[String] {
   while i < out.length() {
     if self.by_name.get(out[i]) is Some(e) {
       for c in e.columns {
-        if !(c.how is (Derived | Tail(_, _))) &&
+        if !(c.how is Derived) &&
           c.ty.points_to() is Some(to) &&
           !out.contains(to) {
           out.push(to)

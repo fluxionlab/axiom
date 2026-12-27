@@ -8,7 +8,7 @@ struct Tipster {
 }
 
 ///|
-let tipster : @m.Entity[Tipster] = @m.entity(
+let tipster_pen : @m.Pen[Tipster] = @m.pen(
   @m.name("Tipster"),
   c => {
     number: c.col("number", @m.int),
@@ -17,10 +17,11 @@ let tipster : @m.Entity[Tipster] = @m.entity(
       on=[Presence::Left],
     ),
   },
-  keys=t => {
-    [@m.key([t.number.col()], or_refuse=@m.refusal("number_taken", status=409))]
-  },
+  keys=t => [@m.key([t.number.col()], or_refuse=@m.refusal("number_taken"))],
 )
+
+///|
+let tipster : @m.Entity[Tipster] = tipster_pen.entity()
 
 ///|
 struct Clue {
@@ -64,25 +65,27 @@ let tip : @m.Interaction[Tip, Unit, @m.System] = @m.interaction(
     }
   },
   once=@m.reported(i => [i.nr.col()]),
-  does=(i, _) => {
-    [
-      @m.at(
-        tipster,
-        e => {
-          @m.by_key(
-            [tipster.f.number.matches(e[i.number])],
-            missing=@m.refuse(nobody_there),
-          )
-        },
-        (_, e) => {
-          @m.when(e[i.early], @m.refuse(too_early)).otherwise(
-            @m.skip(why="it is on record"),
-          )
-        },
-      ),
-    ]
-  },
 )
+
+///|
+fn tip_rules(i : Tip, _ : @m.Me[Tip, @m.System]) -> Array[@m.Step[Tip]] {
+  [
+    @m.at(
+      tipster,
+      e => {
+        @m.by_key(
+          [tipster.f.number.matches(e[i.number])],
+          missing=@m.refuse(nobody_there),
+        )
+      },
+      (_, e) => {
+        @m.when(e[i.early], @m.refuse(too_early)).otherwise(
+          @m.skip(why="it is on record"),
+        )
+      },
+    ),
+  ]
+}
 
 ///|
 struct Quits {
@@ -95,35 +98,44 @@ let quits : @m.Interaction[Quits, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { tipster: i.arg_id("tipster_id", tipster.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(
-        tipster,
-        e => @m.by_id(e[i.tipster], missing=@m.refuse(nobody_there)),
-        (t, _) => {
-          @m.always(
-            @m.apply(
-              t.moves(
-                tipster.f.presence,
-                from=[Presence::Here],
-                to=Presence::Left,
-                or_refuse=has_left,
-              ),
-            ),
-          )
-        },
-      ),
-    ]
-  },
 )
 
 ///|
-let tips : @m.Module = @m.module_("tips", [
-  tipster.part(),
-  tip.part(),
-  quits.part(),
-  @m.unfinished_goes_to(@m.system).part(),
-])
+fn quits_rules(i : Quits, _ : @m.Me[Quits, @m.System]) -> Array[@m.Step[Quits]] {
+  [
+    @m.at(
+      tipster,
+      e => @m.by_id(e[i.tipster], missing=@m.refuse(nobody_there)),
+      (t, _) => {
+        @m.always(
+          tipster_pen.apply(
+            t.moves(
+              tipster.f.presence,
+              from=[Presence::Here],
+              to=Presence::Left,
+              or_refuse=has_left,
+            ),
+          ),
+        )
+      },
+    ),
+  ]
+}
+
+///|
+let tips : @m.Module = @m.module_(
+  "tips",
+  [
+    tipster.part(),
+    tip.part(),
+    quits.part(),
+    @m.unfinished_goes_to(@m.system).part(),
+  ],
+  wires=w => {
+    w.when_asked(quits, quits_rules)
+    w.when_asked(tip, tip_rules)
+  },
+)
 
 ///|
 async test "whoever is only reported of is erased as well, and what was in lists and records goes with him" {

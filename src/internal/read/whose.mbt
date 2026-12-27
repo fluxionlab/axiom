@@ -1,5 +1,5 @@
 ///|
-let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
+let not_found : @plan.RefusalPlan = { code: "not_found", }
 
 ///|
 /// A row a payload names, and by which way it is his.
@@ -99,7 +99,7 @@ fn named_in(
       for id in ids {
         if !item.repeats && once.contains(id.id) {
           raise Refused(
-            { code: "bad_value", status: 400, },
+            { code: "bad_value", },
             at~,
             about=Some({ field: place, rule: "no id twice", limit: None, }),
           )

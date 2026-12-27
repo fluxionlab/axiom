@@ -1,12 +1,12 @@
 ///|
-/// An answer that nothing was done, with its code and the status of the reply.
+/// An answer that nothing was done, by its code. What another protocol makes of the code is up to the application.
 pub struct Refusal {
   priv plan : @plan.RefusalPlan
 }
 
 ///|
-pub fn refusal(code : String, status~ : Int32) -> Refusal {
-  { plan: { code, status, }, }
+pub fn refusal(code : String) -> Refusal {
+  { plan: { code, }, }
 }
 
 ///|
@@ -108,7 +108,7 @@ pub fn[U] Who::only(
 pub fn[U] Who::even_if_not_live(
   self : Who[U],
   codes : Array[Refusal],
-  why~ : String,
+  why~ : String = "",
 ) -> Who[U] {
   let codes = codes.map(c => c.plan.code)
   { plan: { ..self.plan, waiver: Some({ codes, why, }), }, }

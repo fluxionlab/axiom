@@ -340,50 +340,6 @@ async fn Work::lines_ahead(
 }
 
 ///|
-/// The lines these rules may bring something into or take something out of. `into`: some that are known to be.
-fn Work::lines_of(
-  self : Work,
-  mays : Array[May],
-  coming : Map[@plan.RowKey, Unit],
-  into : Map[(Int32, String), Unit],
-) -> Map[(Int32, String), Int32] {
-  let out : Map[(Int32, String), Int32] = Map([])
-  for at, _ in into {
-    out[at] = 0
-  }
-  let touched : Map[@plan.RowKey, Unit] = Map([])
-  for may in mays {
-    for at, _ in may.does {
-      guard at is (Cell(row, _) | There(row)) && !is_any(row.id) else {
-        continue
-      }
-      touched[row] = ()
-      if at is Cell(_, column) && !coming.contains(row) {
-        for place, d in self.program().derived {
-          if d.entity == row.entity &&
-            d.column == column &&
-            d.formula is (Latest(..) | Earliest(..)) &&
-            self.known_group(() => self.store.group_of(d, row.id)) is Some(of) {
-            out[(place, of)] = 0
-          }
-        }
-      }
-    }
-  }
-  for row, _ in touched {
-    guard self.store.base.get(row) is Some(Some(was)) else { continue }
-    for place, d in self.program().derived {
-      if d.source == row.entity &&
-        self.known_group(() => self.store.group_in(d, was.cells)) is Some(host) &&
-        out.get((place, host)) is Some(many) {
-        out[(place, host)] = many + 1
-      }
-    }
-  }
-  out
-}
-
-///|
 /// None too where it is not known yet: then it is not read ahead, but when it is asked for.
 /// Whatever is missing is forgotten with it, so it is not to be asked while others find out what they lack.
 fn Work::known_group(
@@ -481,31 +437,6 @@ fn Work::lines_begun(
   } else {
     Map([])
   }
-}
-
-///|
-/// The lines that are asked for when a row comes again that stands for others: it is there, and these may take it away,
-/// so that whoever puts one there after that is the first again.
-fn Work::lines_begun_anew(
-  self : Work,
-  mays : Array[May],
-) -> Map[(Int32, String), Int32] {
-  let rows : Map[@plan.RowKey, Unit] = Map([])
-  for may in mays {
-    for at, _ in may.does {
-      if at is There(row) &&
-        self.run.engine.index.facts.projects.contains(row.entity) {
-        rows[row] = ()
-      }
-    }
-  }
-  let again = []
-  for row, _ in rows {
-    if self.store.base.get(row) is Some(Some(was)) {
-      again.push((row.entity, was.cells))
-    }
-  }
-  self.lines_behind(again)
 }
 
 ///|

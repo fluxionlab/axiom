@@ -213,7 +213,7 @@ test "personal data is changed where it is" {
 ///|
 test "no value, a value and an erased one are three things in a computed column" {
   let ty = apart(on_record(opt(int)))
-  @debug.assert_eq(ty.plan, Opt(Personal(Int, true)))
+  @debug.assert_eq(ty.plan, Opt(Personal(Int, on_record=true)))
   for
     given in [
       ((None : Personal[Int64]?), @plan.Value::Null),

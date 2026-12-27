@@ -11,7 +11,7 @@ struct Sheet {
 }
 
 ///|
-let sheet : @m.Entity[Sheet] = @m.entity(
+let sheet_pen : @m.Pen[Sheet] = @m.pen(
   @m.name("Sheet"),
   c => {
     who: c.col("who", @m.int),
@@ -24,6 +24,9 @@ let sheet : @m.Entity[Sheet] = @m.entity(
 )
 
 ///|
+let sheet : @m.Entity[Sheet] = sheet_pen.entity()
+
+///|
 struct Entry {
   person : @m.Field[Entry, @m.Id[Person], @m.Link]
   who : @m.Field[Entry, Int64, @m.Mutable]
@@ -34,7 +37,7 @@ struct Entry {
 }
 
 ///|
-let entry : @m.Entity[Entry] = @m.entity(@m.name("Entry"), c => {
+let entry_pen : @m.Pen[Entry] = @m.pen(@m.name("Entry"), c => {
   let person = c.refers("person_id", person.name)
   {
     person,
@@ -46,15 +49,21 @@ let entry : @m.Entity[Entry] = @m.entity(@m.name("Entry"), c => {
 })
 
 ///|
+let entry : @m.Entity[Entry] = entry_pen.entity()
+
+///|
 /// Where it is done. Nobody waits for another only because both are here.
 struct Room {
   no : @m.Field[Room, Int64, @m.Fixed]
 }
 
 ///|
-let room : @m.Entity[Room] = @m.entity(@m.name("Room"), c => {
+let room_pen : @m.Pen[Room] = @m.pen(@m.name("Room"), c => {
   no: c.col("no", @m.int),
 })
+
+///|
+let room : @m.Entity[Room] = room_pen.entity()
 
 ///|
 struct Files {
@@ -71,8 +80,8 @@ struct Files {
 fn files(
   name : String,
   does : (Files) -> Array[@m.Step[Files]],
-) -> @m.Interaction[Files, Unit, @m.System] {
-  @m.interaction(
+) -> Ruled[Files] {
+  let asked : @m.Interaction[Files, Unit, @m.System] = @m.interaction(
     name,
     who=@m.system,
     outcome=@m.done(),
@@ -92,13 +101,13 @@ fn files(
         hours: i.held_by(i.arg("hours", @m.personal(@m.int)), of),
       }
     },
-    does=(i, _) => does(i),
   )
+  { asked, does, }
 }
 
 ///|
 fn of_new(e : @m.Event[Room, Files], i : Files) -> @m.Effect[Room, Files] {
-  @m.born(entry, _ => {
+  entry_pen.born(_ => {
     [
       entry.f.person.from(e[i.person]),
       entry.f.who.from(e[i.who]),
@@ -111,20 +120,25 @@ fn of_new(e : @m.Event[Room, Files], i : Files) -> @m.Effect[Room, Files] {
 
 ///|
 fn new_sheet(e : @m.Event[Room, Files], i : Files) -> @m.Effect[Room, Files] {
-  @m.born(sheet, _ => {
+  sheet_pen.born(_ => {
     [sheet.f.who.from(e[i.who]), sheet.f.week.from(e[i.week].or(@m.lit(0L)))]
   })
 }
 
 ///|
-let filed : Array[@m.Interaction[Files, Unit, @m.System]] = {
+let filed : Array[Ruled[Files]] = {
   let here = (
     i : Files,
+    place : Int32?,
     does : (@m.Event[Room, Files]) -> Array[@m.Effect[Room, Files]],
   ) => {
     @m.at(room, e => @m.by_id(e[i.room]), (_, e) => {
       let all = does(e)
-      @m.always(@m.apply(all[0], more=all[1:].to_owned()))
+      at_place(
+        sheet_pen,
+        place,
+        @m.always(room_pen.apply(all[0], more=all[1:].to_owned())),
+      )
     })
   }
   let that_sheet = (i : Files, e : @m.Event[Sheet, Files]) => {
@@ -137,11 +151,11 @@ let filed : Array[@m.Interaction[Files, Unit, @m.System]] = {
     )
   }
   [
-    files("Enters", i => [here(i, e => [of_new(e, i)])]),
+    files("Enters", i => [here(i, None, e => [of_new(e, i)])]),
     // Each of two rules enters one, in this week and in the next.
     files("EntersTwice", i => {
       let in_next = (e : @m.Event[Room, Files]) => {
-        @m.born(entry, _ => {
+        entry_pen.born(_ => {
           [
             entry.f.person.from(e[i.person]),
             entry.f.who.from(e[i.who]),
@@ -151,32 +165,38 @@ let filed : Array[@m.Interaction[Files, Unit, @m.System]] = {
           ]
         })
       }
-      [here(i, e => [of_new(e, i)]), here(i, e => [in_next(e)])]
+      [here(i, None, e => [of_new(e, i)]), here(i, None, e => [in_next(e)])]
     }),
-    files("EntersAndOpens", i => [here(i, e => [of_new(e, i), new_sheet(e, i)])]),
-    files("OpensAndEnters", i => [here(i, e => [new_sheet(e, i), of_new(e, i)])]),
+    files("EntersAndOpens", i => {
+      [here(i, None, e => [of_new(e, i), new_sheet(e, i)])]
+    }),
+    files("OpensAndEnters", i => {
+      [here(i, None, e => [new_sheet(e, i), of_new(e, i)])]
+    }),
     // By two rules, of which one is said to be the first.
     files("OpensAndThenEnters", i => {
       [
-        here(i, e => [new_sheet(e, i)]).in_turn(place=0, by=(
-          _ : @m.Event[Room, Files],
-        ) => []),
-        here(i, e => [of_new(e, i)]).in_turn(place=1, by=(
-          _ : @m.Event[Room, Files],
-        ) => []),
+        here(i, Some(0), e => [new_sheet(e, i)]),
+        here(i, Some(1), e => [of_new(e, i)]),
       ]
     }),
     // By two rules, of which nothing says which is the first.
     files("OpensWhileItEnters", i => {
-      [here(i, e => [new_sheet(e, i)]), here(i, e => [of_new(e, i)])]
+      [
+        here(i, None, e => [new_sheet(e, i)]),
+        here(i, None, e => [of_new(e, i)]),
+      ]
     }),
     files("EntersWhileItOpens", i => {
-      [here(i, e => [of_new(e, i)]), here(i, e => [new_sheet(e, i)])]
+      [
+        here(i, None, e => [of_new(e, i)]),
+        here(i, None, e => [new_sheet(e, i)]),
+      ]
     }),
     files("Shuts", i => {
       [
         @m.at(sheet, e => that_sheet(i, e), (x, _) => {
-          @m.always(does_(x.remove()))
+          @m.always(sheet_pen.apply(x.remove()))
         }),
       ]
     }),
@@ -184,10 +204,9 @@ let filed : Array[@m.Interaction[Files, Unit, @m.System]] = {
       [
         @m.at(entry, e => @m.by_id(e[i.entry]), (x, e) => {
           @m.always(
-            does_and(
-              x.set(entry.f.who, e[i.who]),
+            entry_pen.apply(x.set(entry.f.who, e[i.who]), more=[
               x.set(entry.f.week, e[i.week]),
-            ),
+            ]),
           )
         }),
       ]
@@ -195,14 +214,14 @@ let filed : Array[@m.Interaction[Files, Unit, @m.System]] = {
     files("Corrects", i => {
       [
         @m.at(entry, e => @m.by_id(e[i.entry]), (x, e) => {
-          @m.always(does_(x.set(entry.f.hours, e[i.hours])))
+          @m.always(entry_pen.apply(x.set(entry.f.hours, e[i.hours])))
         }),
       ]
     }),
     files("TearsUp", i => {
       [
         @m.at(entry, e => @m.by_id(e[i.entry]), (x, _) => {
-          @m.always(does_(x.remove()))
+          @m.always(entry_pen.apply(x.remove()))
         }),
       ]
     }),
@@ -210,7 +229,7 @@ let filed : Array[@m.Interaction[Files, Unit, @m.System]] = {
       [
         @m.at(person, e => @m.by_id(e[i.person]), (x, _) => {
           @m.always(
-            does_(
+            person_pen.apply(
               x.moves(person.f.presence, from=[Here], to=Left, or_refuse=taken),
             ),
           )
@@ -238,20 +257,22 @@ let opens : @m.Interaction[Opens, Unit, @m.System] = @m.interaction(
     who: i.arg("who", @m.int),
     week: i.arg("week", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(room, e => @m.by_id(e[i.room]), (_, e) => {
-        @m.always(
-          does_(
-            @m.born(sheet, _ => {
-              [sheet.f.who.from(e[i.who]), sheet.f.week.from(e[i.week])]
-            }),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn opens_rules(i : Opens, _ : @m.Me[Opens, @m.System]) -> Array[@m.Step[Opens]] {
+  [
+    @m.at(room, e => @m.by_id(e[i.room]), (_, e) => {
+      @m.always(
+        room_pen.apply(
+          sheet_pen.born(_ => {
+            [sheet.f.who.from(e[i.who]), sheet.f.week.from(e[i.week])]
+          }),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 let office : @m.Module = @m.module_(
@@ -262,9 +283,11 @@ let office : @m.Module = @m.module_(
     sheet.part(),
     entry.part(),
     opens.part(),
-    ..filed.map(i => i.part()),
+    ..filed.map(i => i.asked.part()),
   ],
   wires=w => {
+    w.when_asked(opens, opens_rules)
+    filed.each(i => i.wired(w))
     let f = entry.f
     let by = @m.alike(f.who.is_in(sheet.f.who), more=[
       f.week.maybe_is_in(sheet.f.week),

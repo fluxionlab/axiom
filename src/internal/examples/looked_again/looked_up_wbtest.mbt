@@ -8,9 +8,12 @@ struct Coast {
 }
 
 ///|
-let coast : @m.Entity[Coast] = @m.entity(@m.name("Coast"), c => {
+let coast_pen : @m.Pen[Coast] = @m.pen(@m.name("Coast"), c => {
   most: c.mutable("most", @m.int),
 })
+
+///|
+let coast : @m.Entity[Coast] = coast_pen.entity()
 
 ///|
 struct Harbour {
@@ -19,10 +22,13 @@ struct Harbour {
 }
 
 ///|
-let harbour : @m.Entity[Harbour] = @m.entity(@m.name("Harbour"), c => {
+let harbour_pen : @m.Pen[Harbour] = @m.pen(@m.name("Harbour"), c => {
   coast: c.refers("coast_id", coast.name),
   most: c.derived("most", @m.int),
 })
+
+///|
+let harbour : @m.Entity[Harbour] = harbour_pen.entity()
 
 ///|
 struct Quay {
@@ -31,10 +37,13 @@ struct Quay {
 }
 
 ///|
-let quay : @m.Entity[Quay] = @m.entity(@m.name("Quay"), c => {
+let quay_pen : @m.Pen[Quay] = @m.pen(@m.name("Quay"), c => {
   harbour: c.refers("harbour_id", harbour.name),
   most: c.derived("most", @m.int),
 })
+
+///|
+let quay : @m.Entity[Quay] = quay_pen.entity()
 
 ///|
 struct Berth {
@@ -44,7 +53,7 @@ struct Berth {
 }
 
 ///|
-let berth : @m.Entity[Berth] = @m.entity(
+let berth_pen : @m.Pen[Berth] = @m.pen(
   @m.name("Berth"),
   c => {
     quay: c.refers("quay_id", quay.name),
@@ -53,6 +62,9 @@ let berth : @m.Entity[Berth] = @m.entity(
   },
   checks=b => [@m.check(x => x[b.length].at_most(x[b.most]), or_refuse=no)],
 )
+
+///|
+let berth : @m.Entity[Berth] = berth_pen.entity()
 
 ///|
 struct Allow {
@@ -69,13 +81,6 @@ let allow : @m.Interaction[Allow, Unit, @m.System] = @m.interaction(
     coast: i.arg_id("coast_id", coast.name, @m.anyones()),
     most: i.arg("most", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(coast, e => @m.by_id(e[i.coast]), (c, e) => {
-        @m.always(@m.apply(c.set(coast.f.most, e[i.most])))
-      }),
-    ]
-  },
 )
 
 ///|
@@ -89,6 +94,13 @@ fn coasts(
       "coasts",
       [coast.part(), harbour.part(), quay.part(), berth.part(), allow.part()],
       wires=w => {
+        w.when_asked(allow, (i, _) => {
+          [
+            @m.at(coast, e => @m.by_id(e[i.coast]), (c, e) => {
+              @m.always(coast_pen.apply(c.set(coast.f.most, e[i.most])))
+            }),
+          ]
+        })
         w.compute(harbour.f.most, @m.lookup(harbour.f.coast.then(coast.f.most)))
         w.compute(quay.f.most, quay_by)
         w.compute(berth.f.most, berth_by)

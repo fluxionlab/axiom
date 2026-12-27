@@ -39,16 +39,22 @@ priv struct Deal {
 }
 
 ///|
-let shelf : @m.Entity[Shelf] = @m.entity(@m.name("Shelf"), c => {
+let shelf_pen : @m.Pen[Shelf] = @m.pen(@m.name("Shelf"), c => {
   n: c.mutable("n", @m.int),
 })
 
 ///|
-let card : @m.Entity[Card] = @m.entity(@m.name("Card"), c => {
+let shelf : @m.Entity[Shelf] = shelf_pen.entity()
+
+///|
+let card_pen : @m.Pen[Card] = @m.pen(@m.name("Card"), c => {
   shelf: c.refers("shelf_id", shelf.name),
   no: c.mutable("no", @m.int),
   back: c.col("back", @m.int),
 })
+
+///|
+let card : @m.Entity[Card] = card_pen.entity()
 
 ///|
 let pile : @m.Entity[Pile] = @m.projection(
@@ -63,17 +69,23 @@ let pile : @m.Entity[Pile] = @m.projection(
 )
 
 ///|
-let label : @m.Entity[Label] = @m.entity(
+let label_pen : @m.Pen[Label] = @m.pen(
   @m.name("Label"),
   c => { no: c.col("no", @m.int), cards: c.derived("cards", @m.int), },
   keys=l => [@m.key([l.no.col()], or_refuse=bad)],
 )
 
 ///|
-let tally : @m.Entity[Tally] = @m.entity(@m.name("Tally"), c => {
+let label : @m.Entity[Label] = label_pen.entity()
+
+///|
+let tally_pen : @m.Pen[Tally] = @m.pen(@m.name("Tally"), c => {
   shelf: c.refers("shelf_id", shelf.name),
   no: c.col("no", @m.int),
 })
+
+///|
+let tally : @m.Entity[Tally] = tally_pen.entity()
 
 ///|
 /// Which of these rules, all of one interaction, have to say their order.
@@ -86,7 +98,6 @@ fn dealt(does : (Deal) -> Array[@m.Step[Deal]]) -> String raise {
       shelf: i.arg_id("shelf_id", shelf.name, @m.anyones()),
       no: i.arg("no", @m.int),
     },
-    does=(i, _) => does(i),
   )
   let m = @m.module_(
     "cards",
@@ -99,6 +110,7 @@ fn dealt(does : (Deal) -> Array[@m.Step[Deal]]) -> String raise {
       deal.part(),
     ],
     wires=w => {
+      w.when_asked(deal, (i, _) => does(i))
       w.compute(
         label.f.cards,
         @m.count(card, by=@m.alike(card.f.no.is_in(label.f.no))),
@@ -115,7 +127,7 @@ fn dealt(does : (Deal) -> Array[@m.Step[Deal]]) -> String raise {
     let nth = (name : String) => {
       name.strip_prefix("Deal#").map_or(name, n => n.to_owned())
     }
-    let at = one.at.map(p => p.split(" of ").collect()[0].to_owned())
+    let at = one.at.map(p => p.text())
     "\{nth(one.a)} \{nth(one.b)}: \{at.join(", ")}"
   })
   .join(" | ")
@@ -123,11 +135,12 @@ fn dealt(does : (Deal) -> Array[@m.Step[Deal]]) -> String raise {
 
 ///|
 /// One more card of this number.
-fn puts(i : Deal, no? : Int64) -> @m.Step[Deal] {
+fn puts(i : Deal, no? : Int64, place? : Int32) -> @m.Step[Deal] {
   @m.at(shelf, e => @m.by_id(e[i.shelf], missing=@m.refuse(gone)), (x, e) => {
-    @m.always(
-      @m.apply(
-        @m.born(card, _ => {
+    at_place(
+      place,
+      @m.always(
+        card_pen.births(_ => {
           [
             card.f.shelf.from(x.id()),
             card.f.no.from(if no is Some(n) { @m.lit(n) } else { e[i.no] }),
@@ -140,13 +153,8 @@ fn puts(i : Deal, no? : Int64) -> @m.Step[Deal] {
 }
 
 ///|
-/// One card, only where there is no pile. `next`: it is put to the pile after that.
-fn fills(
-  i : Deal,
-  no? : Int64,
-  back~ : Int64 = 0L,
-  next~ : Bool = false,
-) -> @m.Step[Deal] {
+/// One card, only where there is no pile.
+fn fills(i : Deal, no? : Int64, place? : Int32) -> @m.Step[Deal] {
   let no_ = (e : @m.Event[Pile, Deal]) => {
     if no is Some(n) {
       @m.lit(n)
@@ -159,18 +167,16 @@ fn fills(
     e => {
       @m.by_key(
         [pile.f.shelf.matches(e[i.shelf]), pile.f.no.matches(no_(e))],
-        missing=@m.apply(
-          @m.born(card, _ => {
-            [
-              card.f.shelf.from(e[i.shelf]),
-              card.f.no.from(if next { no_(e) + @m.lit(1L) } else { no_(e) }),
-              card.f.back.from(@m.lit(back)),
-            ]
-          }),
-        ),
+        missing=card_pen.births(_ => {
+          [
+            card.f.shelf.from(e[i.shelf]),
+            card.f.no.from(no_(e)),
+            card.f.back.from(@m.lit(0L)),
+          ]
+        }),
       )
     },
-    (_, _) => @m.always(@m.skip()),
+    (_, _) => at_place(place, @m.always(@m.skip())),
   )
 }
 
@@ -184,7 +190,7 @@ fn takes(i : Deal, moved~ : Bool) -> @m.Step[Deal] {
     where_=(a, e) => a[card.f.no].equals(e[i.no]),
     (x, _) => {
       @m.always(
-        @m.apply(
+        card_pen.apply(
           if moved {
             x.set(card.f.no, @m.lit(100L))
           } else {
@@ -198,16 +204,17 @@ fn takes(i : Deal, moved~ : Bool) -> @m.Step[Deal] {
 
 ///|
 /// A tally for each pile there is.
-fn tallies(i : Deal) -> @m.Step[Deal] {
+fn tallies(i : Deal, place? : Int32) -> @m.Step[Deal] {
   @m.each(
     pile,
     within=pile.f.shelf,
     of=e => e[i.shelf],
     where_=(_, _) => @m.lit(true),
     (x, _) => {
-      @m.always(
-        @m.apply(
-          @m.born(tally, _ => {
+      at_place(
+        place,
+        @m.always(
+          tally_pen.births(_ => {
             [tally.f.shelf.from(x[pile.f.shelf]), tally.f.no.from(x[pile.f.no])]
           }),
         ),
@@ -219,65 +226,48 @@ fn tallies(i : Deal) -> @m.Step[Deal] {
 ///|
 /// The label of this number, or a new one.
 fn labels(i : Deal) -> @m.Step[Deal] {
-  @m.at(label, e => @m.or_born([label.f.no.matches(e[i.no])], []), (_, _) => {
+  @m.at(label, e => label_pen.or_born([label.f.no.matches(e[i.no])], []), (_, _) => {
     @m.always(@m.skip())
   })
 }
 
 ///|
-fn[R] at_place(
-  step : @m.Step[Deal],
-  n : Int32,
-  of~ : @m.Entity[R],
-) -> @m.Step[Deal] {
-  ignore(of)
-  step.in_turn(place=n, by=(_ : @m.Event[R, Deal]) => [])
+fn[H] at_place(place : Int32?, cases : @m.Cases[H, Deal]) -> @m.Cases[H, Deal] {
+  match place {
+    Some(place) => card_pen.in_turn(place~, cases)
+    None => cases
+  }
 }
 
 ///|
-test "whoever puts a card there or takes one away may bring the pile, or be the end of it" {
-  // By hand. More cards on one pile come to the same, whoever is first.
+test "whoever looks for a pile and whoever puts a card there or takes one away have to say who is first" {
+  // By hand. More cards on one pile come to the same, whoever is first: nobody looks at the pile.
   assert_eq(dealt(i => [puts(i), puts(i)]), "nothing to say")
-  // Whoever is second finds the pile there, and there is one card, the same whoever has put it: so it is with any row
-  // that two make sure of.
-  assert_eq(dealt(i => [fills(i), fills(i)]), "nothing to say")
-  assert_eq(dealt(i => [labels(i), labels(i)]), "nothing to say")
-  // It is another card.
+  assert_eq(dealt(i => [puts(i, no=1L), puts(i, no=2L)]), "nothing to say")
+  // Each looks for a pile, and brings one where there is none.
+  assert_eq(dealt(i => [fills(i), fills(i)]), "1 2: which Pile there are")
+  assert_eq(dealt(i => [puts(i), fills(i)]), "1 2: which Pile there are")
+  // The same where they are two piles: it is asked by the columns, and not by what stands in them.
   assert_eq(
-    dealt(i => [fills(i), fills(i, back=1L)]),
-    "1 2: whether the Pile by the key ($shelf_id, $no) is there, the key",
+    dealt(i => [puts(i, no=1L), fills(i, no=2L)]),
+    "1 2: which Pile there are",
   )
-  // Neither makes sure of the pile it looks for. Whether the next one is there is nothing to them.
-  assert_eq(
-    dealt(i => [fills(i, next=true), fills(i, next=true)]),
-    "nothing to say",
-  )
-  assert_eq(dealt(i => [puts(i), fills(i)]), "1 2: the key")
-  // These are two piles.
-  assert_eq(dealt(i => [puts(i, no=1L), fills(i, no=2L)]), "nothing to say")
-  assert_eq(dealt(i => [puts(i, no=1L), fills(i, no=1L)]), "1 2: the key")
-  // The last one may go, or be of another pile from then on.
+  // The last one may go, or be of another pile from then on. And whoever takes all of a number goes through the cards.
   for moved in [false, true] {
-    assert_eq(dealt(i => [takes(i, moved~), fills(i)]), "1 2: the key")
+    assert_eq(
+      dealt(i => [takes(i, moved~), fills(i)]),
+      "1 2: which Pile there are, which Card there are",
+    )
   }
   // One more pile for whoever goes through them.
-  assert_eq(
-    dealt(i => [puts(i), tallies(i)]),
-    "1 2: whether the Pile made there is there",
-  )
+  assert_eq(dealt(i => [puts(i), tallies(i)]), "1 2: which Pile there are")
 }
 
 ///|
 test "where it is said who is first, nothing more has to be" {
-  for one in [(i : Deal) => puts(i), (i : Deal) => fills(i)] {
+  for one in [(i : Deal) => puts(i, place=0), (i : Deal) => fills(i, place=0)] {
     assert_eq(
-      dealt(i => {
-        [
-          at_place(one(i), 0, of=shelf),
-          at_place(fills(i), 1, of=pile),
-          at_place(tallies(i), 2, of=pile),
-        ]
-      }),
+      dealt(i => [one(i), fills(i, place=1), tallies(i, place=2)]),
       "nothing to say",
     )
   }
@@ -287,5 +277,9 @@ test "where it is said who is first, nothing more has to be" {
 test "a label and the cards that are counted for it do not wait for each other" {
   // It counts those that are there, whenever it is made.
   assert_eq(dealt(i => [puts(i), labels(i)]), "nothing to say")
-  assert_eq(dealt(i => [labels(i), labels(i), puts(i)]), "nothing to say")
+  // Of two that look for the label and bring it where there is none, one is first.
+  assert_eq(
+    dealt(i => [labels(i), labels(i), puts(i)]),
+    "1 2: which Label there are",
+  )
 }

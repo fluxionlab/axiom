@@ -2,7 +2,7 @@
 let start : @m.Time = @m.at_ms(1_750_000_000_000L)
 
 ///|
-let no : @m.Refusal = @m.refusal("no", status=409)
+let no : @m.Refusal = @m.refusal("no")
 
 ///|
 fn told_of(error : Error) -> String {

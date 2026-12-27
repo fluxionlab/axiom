@@ -151,12 +151,6 @@ pub fn Date::number(self : Date) -> Int64 {
 }
 
 ///|
-/// The day so many days after the first of 1970.
-pub fn day_number(n : Int64) -> Date raise {
-  or_misused(() => { days: @calendar.plus_days(0L, n), })
-}
-
-///|
 /// The day it is there at this moment.
 pub fn Time::date(self : Time, zone : Zone) -> Date raise {
   or_misused(() => { days: @calendar.date(self.ms, zone.name), })

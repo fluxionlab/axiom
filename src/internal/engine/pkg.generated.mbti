@@ -41,6 +41,14 @@ pub fn Engine::probed(Self, @run.Probe, new_id? : () -> String) -> Self raise @r
 pub fn Engine::sent(Self) -> Array[Sent]
 pub fn Engine::unheard(Self) -> Int32
 
+#derive(Eq, Hash)
+pub(all) enum Place {
+  There(@plan.RowKey)
+  Cell(@plan.RowKey, String)
+  Key(String, Int32, String)
+  Next(String, String, String)
+}
+
 pub struct Run {
   // private fields
 }

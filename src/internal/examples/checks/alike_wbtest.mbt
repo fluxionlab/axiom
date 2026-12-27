@@ -30,7 +30,7 @@ fn[T] trays(
   of_tray~ : Whose[Tray[T], T] = (_, a, _) => a,
   of_seed~ : Whose[Seed[T], T] = (_, a, _) => a,
 ) -> Array[@m.Module] {
-  let tray : @m.Entity[Tray[T]] = @m.entity(
+  let tray_pen : @m.Pen[Tray[T]] = @m.pen(
     @m.name("Tray"),
     c => {
       a: of_tray(c, c.col("a", ty), c.refers("warden_id", warden.name)),
@@ -40,10 +40,12 @@ fn[T] trays(
     },
     keys~,
   )
-  let seed : @m.Entity[Seed[T]] = @m.entity(@m.name("Seed"), c => {
+  let tray : @m.Entity[Tray[T]] = tray_pen.entity()
+  let seed_pen : @m.Pen[Seed[T]] = @m.pen(@m.name("Seed"), c => {
     a: of_seed(c, c.col("a", ty), c.refers("warden_id", warden.name)),
     b: c.col("b", @m.int),
   })
+  let seed : @m.Entity[Seed[T]] = seed_pen.entity()
   [
     @m.module_("trays", [tray.part(), seed.part(), warden.part()], wires=w => {
       w.compute(
@@ -61,7 +63,7 @@ fn[T] trays(
 }
 
 ///|
-let there_already : @m.Refusal = @m.refusal("there_already", status=409)
+let there_already : @m.Refusal = @m.refusal("there_already")
 
 ///|
 /// Refused in full for a tray that is told by these.

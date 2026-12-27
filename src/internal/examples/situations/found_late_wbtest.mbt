@@ -33,9 +33,12 @@ struct Counter {
 }
 
 ///|
-let counter : @m.Entity[Counter] = @m.entity(@m.name("Counter"), c => {
+let counter_pen : @m.Pen[Counter] = @m.pen(@m.name("Counter"), c => {
   heard: c.mutable("heard", @m.int),
 })
+
+///|
+let counter : @m.Entity[Counter] = counter_pen.entity()
 
 ///|
 /// `n`: the number of the one that is told when this one is called.
@@ -48,10 +51,10 @@ struct Pager {
 }
 
 ///|
-let pager_taken : @m.Refusal = @m.refusal("pager_taken", status=409)
+let pager_taken : @m.Refusal = @m.refusal("pager_taken")
 
 ///|
-let pager : @m.Entity[Pager] = @m.entity(
+let pager_pen : @m.Pen[Pager] = @m.pen(
   @m.name("Pager"),
   s => {
     k: s.mutable("k", @m.int),
@@ -64,18 +67,29 @@ let pager : @m.Entity[Pager] = @m.entity(
 )
 
 ///|
+let pager : @m.Entity[Pager] = pager_pen.entity()
+
+///|
 struct OnPagers {
   one : @m.Field[OnPagers, @m.Id[Pager], @m.Told]
   other : @m.Field[OnPagers, @m.Id[Pager], @m.Told]
 }
 
 ///|
+fn on_pagers(name : String) -> @m.Interaction[OnPagers, Unit, @m.System] {
+  @m.interaction(name, who=@m.system, outcome=@m.done(), i => {
+    one: i.arg_id("one_id", pager.name, @m.anyones()),
+    other: i.arg_id(
+      "other_id",
+      pager.name,
+      @m.anyones().on_its_own(why="any two may be called"),
+    ),
+  })
+}
+
+///|
 /// The one leaves. `tells`: another rule gives it number 3. `named`: a third gives the other ten.
-fn leaves(
-  name : String,
-  tells : Bool,
-  named : Bool,
-) -> @m.Interaction[OnPagers, Unit, @m.System] {
+fn leaves(i : OnPagers, tells : Bool, named : Bool) -> Array[@m.Step[OnPagers]] {
   let to_named = (
     which : @m.Field[OnPagers, @m.Id[Pager], @m.Told],
     does : (@m.Host[Pager, OnPagers]) -> @m.Effect[Pager, OnPagers],
@@ -83,54 +97,37 @@ fn leaves(
     @m.at(pager, e => @m.by_id(e[which], missing=@m.skip(why="it is gone")), (
       x,
       _,
-    ) => @m.always(@m.apply(does(x))))
+    ) => @m.always(pager_pen.apply(does(x))))
   }
-  @m.interaction(
-    name,
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      one: i.arg_id("one_id", pager.name, @m.anyones()),
-      other: i.arg_id(
-        "other_id",
-        pager.name,
-        @m.anyones().on_its_own(why="any two may be called"),
-      ),
-    },
-    does=(i, _) => {
-      let out = [
-        to_named(i.one, x => {
-          x.moves(pager.f.st, from=[Quiet], to=Rings, or_refuse=pager_taken)
-        }),
-      ]
-      if tells {
-        out.push(to_named(i.one, x => x.set(pager.f.n, @m.lit(3L))))
-      }
-      if named {
-        out.push(
-          to_named(i.other, x => {
-            x.set(pager.f.got, x[pager.f.got] + @m.lit(10L))
-          }),
-        )
-      }
-      out
-    },
-  )
+  let out = [
+    to_named(i.one, x => {
+      x.moves(pager.f.st, from=[Quiet], to=Rings, or_refuse=pager_taken)
+    }),
+  ]
+  if tells {
+    out.push(to_named(i.one, x => x.set(pager.f.n, @m.lit(3L))))
+  }
+  if named {
+    out.push(
+      to_named(i.other, x => x.set(pager.f.got, x[pager.f.got] + @m.lit(10L))),
+    )
+  }
+  out
 }
 
 ///|
-let only_leaves : @m.Interaction[OnPagers, Unit, @m.System] = leaves(
-  "OnlyLeaves", false, false,
+let only_leaves : @m.Interaction[OnPagers, Unit, @m.System] = on_pagers(
+  "OnlyLeaves",
 )
 
 ///|
-let told_and_leaves : @m.Interaction[OnPagers, Unit, @m.System] = leaves(
-  "ToldAndLeaves", true, false,
+let told_and_leaves : @m.Interaction[OnPagers, Unit, @m.System] = on_pagers(
+  "ToldAndLeaves",
 )
 
 ///|
-let both_by_name : @m.Interaction[OnPagers, Unit, @m.System] = leaves(
-  "BothByName", true, true,
+let both_by_name : @m.Interaction[OnPagers, Unit, @m.System] = on_pagers(
+  "BothByName",
 )
 
 ///|
@@ -140,68 +137,74 @@ struct OnOnePager {
 }
 
 ///|
-/// The one leaves, and the rule that says so gives it a number as well: 3, or as many as were heard. `counts`:
-/// one more is heard before that.
-fn numbered_and_leaves(
-  name : String,
-  by_heard : Bool,
-  counts : Bool,
-) -> @m.Interaction[OnOnePager, Unit, @m.System] {
-  @m.interaction(
-    name,
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      one: i.arg_row(
-        "one_id",
-        pager.name,
-        missing=pager_taken,
-        on_its_own="any one may be called",
-      ),
-    },
-    does=(i, _) => {
-      let out = []
-      if counts {
-        out.push(
-          @m.at(counter, e => @m.by_id(e[i.one.then(pager.f.counter)]), (c, _) => {
-            @m.always(
-              @m.apply(c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L))),
-            )
-          }).in_turn(place=0, by=(_ : @m.Event[Counter, OnOnePager]) => []),
-        )
-      }
-      out.push(
-        @m.at(pager, e => @m.by_id(e[i.one]), (x, _) => {
-          let number = if by_heard {
-            x[pager.f.counter.then(counter.f.heard)]
-          } else {
-            @m.lit(3L)
-          }
-          @m.always(
-            @m.apply(x.set(pager.f.n, number), more=[
-              x.moves(pager.f.st, from=[Quiet], to=Rings, or_refuse=pager_taken),
-            ]),
-          )
-        }).in_turn(place=1, by=(_ : @m.Event[Pager, OnOnePager]) => []),
-      )
-      out
-    },
-  )
+fn on_one_pager(name : String) -> @m.Interaction[OnOnePager, Unit, @m.System] {
+  @m.interaction(name, who=@m.system, outcome=@m.done(), i => {
+    one: i.arg_row(
+      "one_id",
+      pager.name,
+      missing=pager_taken,
+      on_its_own="any one may be called",
+    ),
+  })
 }
 
 ///|
-let given_three : @m.Interaction[OnOnePager, Unit, @m.System] = numbered_and_leaves(
-  "GivenThree", false, false,
+/// The one leaves, and the rule that says so gives it a number as well: 3, or as many as were heard. `counts`:
+/// one more is heard before that.
+fn numbered_and_leaves(
+  i : OnOnePager,
+  by_heard : Bool,
+  counts : Bool,
+) -> Array[@m.Step[OnOnePager]] {
+  let out = []
+  if counts {
+    out.push(
+      @m.at(counter, e => @m.by_id(e[i.one.then(pager.f.counter)]), (c, _) => {
+        counter_pen.in_turn(
+          place=0,
+          @m.always(
+            counter_pen.apply(
+              c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L)),
+            ),
+          ),
+        )
+      }),
+    )
+  }
+  out.push(
+    @m.at(pager, e => @m.by_id(e[i.one]), (x, _) => {
+      let number = if by_heard {
+        x[pager.f.counter.then(counter.f.heard)]
+      } else {
+        @m.lit(3L)
+      }
+
+      counter_pen.in_turn(
+        place=1,
+        @m.always(
+          pager_pen.apply(x.set(pager.f.n, number), more=[
+            x.moves(pager.f.st, from=[Quiet], to=Rings, or_refuse=pager_taken),
+          ]),
+        ),
+      )
+    }),
+  )
+  out
+}
+
+///|
+let given_three : @m.Interaction[OnOnePager, Unit, @m.System] = on_one_pager(
+  "GivenThree",
 )
 
 ///|
-let given_as_heard : @m.Interaction[OnOnePager, Unit, @m.System] = numbered_and_leaves(
-  "GivenAsHeard", true, false,
+let given_as_heard : @m.Interaction[OnOnePager, Unit, @m.System] = on_one_pager(
+  "GivenAsHeard",
 )
 
 ///|
-let given_as_counted : @m.Interaction[OnOnePager, Unit, @m.System] = numbered_and_leaves(
-  "GivenAsCounted", true, true,
+let given_as_counted : @m.Interaction[OnOnePager, Unit, @m.System] = on_one_pager(
+  "GivenAsCounted",
 )
 
 ///|
@@ -218,6 +221,12 @@ let pagers_ : @m.Module = @m.module_(
     given_as_counted.part(),
   ],
   wires=w => {
+    w.when_asked(only_leaves, (i, _) => leaves(i, false, false))
+    w.when_asked(told_and_leaves, (i, _) => leaves(i, true, false))
+    w.when_asked(both_by_name, (i, _) => leaves(i, true, true))
+    w.when_asked(given_three, (i, _) => numbered_and_leaves(i, false, false))
+    w.when_asked(given_as_heard, (i, _) => numbered_and_leaves(i, true, false))
+    w.when_asked(given_as_counted, (i, _) => numbered_and_leaves(i, true, true))
     w.on(pager.f.st.enters(Rings), [
       @m.at(
         pager,
@@ -229,7 +238,7 @@ let pagers_ : @m.Module = @m.module_(
         },
         (x, _) => {
           @m.always(
-            @m.apply(x.set(pager.f.got, x[pager.f.got] + @m.lit(100L)), more=[
+            pager_pen.apply(x.set(pager.f.got, x[pager.f.got] + @m.lit(100L)), more=[
               x.moves(pager.f.st, from=[Quiet], to=Heard, or_refuse=pager_taken),
             ]),
           )
@@ -239,7 +248,9 @@ let pagers_ : @m.Module = @m.module_(
     w.on(pager.f.st.enters(Heard), [
       @m.at(counter, e => @m.by_id(e[pager.f.counter]), (c, _) => {
         @m.always(
-          @m.apply(c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L))),
+          counter_pen.apply(
+            c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L)),
+          ),
         )
       }),
     ])

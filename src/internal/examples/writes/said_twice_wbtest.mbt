@@ -78,20 +78,23 @@ struct Headcount {
 
 ///|
 let headcount : @m.Pen[Headcount] = @m.pen(@m.name("Headcount"), c => {
-  gang: c.refers("gang_id", gang_of(Checked).name),
+  gang: c.refers("gang_id", gang_of(Checked).entity().name),
   n: c.col("n", @m.int),
 })
 
 ///|
-let over_full : @m.Refusal = @m.refusal("too_many", status=409)
+let over_full : @m.Refusal = @m.refusal("too_many")
 
 ///|
-let is_over : @m.Refusal = @m.refusal("is_over", status=409)
+let is_over : @m.Refusal = @m.refusal("is_over")
 
 ///|
-let chief : @m.Entity[Chief] = @m.entity(@m.name("Chief"), c => {
+let chief_pen : @m.Pen[Chief] = @m.pen(@m.name("Chief"), c => {
   slips: c.mutable("slips", @m.int),
 })
+
+///|
+let chief : @m.Entity[Chief] = chief_pen.entity()
 
 ///|
 /// All the declarations of one case. A column that nothing in it needs is not declared.
@@ -102,13 +105,16 @@ priv struct Case {
   gang : @m.Entity[Gang]
   digger : @m.Entity[Digger]
   scar : @m.Entity[Scar]
+  gangs : @m.Pen[Gang]
+  diggers : @m.Pen[Digger]
+  scars : @m.Pen[Scar]
 }
 
 ///|
 /// `bounded`: there are at most 100 of those who count.
-fn gang_of(stands : Stands, bounded~ : Bool = false) -> @m.Entity[Gang] {
+fn gang_of(stands : Stands, bounded~ : Bool = false) -> @m.Pen[Gang] {
   let build = (total : Bool, at_end : Bool, other : Gang?) => {
-    @m.entity(
+    @m.pen(
       @m.name("Gang"),
       c => {
         most: c.mutable("most", @m.int),
@@ -134,7 +140,7 @@ fn gang_of(stands : Stands, bounded~ : Bool = false) -> @m.Entity[Gang] {
   build(
     stands is (Counted | Summed),
     stands is (Last | First | Valued | Ranked),
-    Some(build(true, true, None).f),
+    Some(build(true, true, None).entity().f),
   )
 }
 
@@ -143,13 +149,13 @@ fn digger_of(
   gang : @m.Entity[Gang],
   goes : Goes,
   checks : (Digger) -> Array[@m.Check[Digger]],
-) -> @m.Entity[Digger] {
+) -> @m.Pen[Digger] {
   let build = (
     all : Bool,
     other : Digger?,
     checks : (Digger) -> Array[@m.Check[Digger]],
   ) => {
-    @m.entity(
+    @m.pen(
       @m.name("Digger"),
       c => {
         gang: c.refers("gang_id", gang.name),
@@ -169,7 +175,7 @@ fn digger_of(
       checks~,
     )
   }
-  build(false, Some(build(true, None, _ => []).f), checks)
+  build(false, Some(build(true, None, _ => []).entity().f), checks)
 }
 
 ///|
@@ -222,9 +228,10 @@ fn Case::of(
   through : Bool,
   bounded~ : Bool = false,
 ) -> Case {
-  let gang = gang_of(stands, bounded~)
-  let bare = digger_of(gang, goes, _ => [])
-  let digger = digger_of(gang, goes, p => {
+  let gangs = gang_of(stands, bounded~)
+  let gang = gangs.entity()
+  let bare = digger_of(gang, goes, _ => []).entity()
+  let diggers = digger_of(gang, goes, p => {
     if stands != Checked {
       return []
     }
@@ -245,15 +252,20 @@ fn Case::of(
       ),
     ]
   })
+  let digger = diggers.entity()
+  let scars : @m.Pen[Scar] = @m.pen(@m.name("Scar"), c => {
+    of: c.refers("digger_id", digger.name, on_remove=RemoveToo),
+  })
   {
     stands,
     goes,
     through,
     gang,
     digger,
-    scar: @m.entity(@m.name("Scar"), c => {
-      of: c.refers("digger_id", digger.name, on_remove=RemoveToo),
-    }),
+    scar: scars.entity(),
+    gangs,
+    diggers,
+    scars,
   }
 }
 
@@ -284,181 +296,238 @@ fn[A, B] does(
   name : String,
   a : @m.Entity[A],
   b : @m.Entity[B],
-  steps : (Does[A, B]) -> Array[@m.Step[Does[A, B]]],
 ) -> @m.Interaction[Does[A, B], Unit, @m.System] {
-  @m.interaction(
-    name,
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      of: i.arg_id("of_id", a.name, @m.anyones()),
-      also: i.arg_id(
-        "also_id",
-        b.name,
-        @m.anyones().on_its_own(why="they need not belong together"),
-      ),
-      n: i.arg("n", @m.int),
-    },
-    does=(i, _) => steps(i),
-  )
+  @m.interaction(name, who=@m.system, outcome=@m.done(), i => {
+    of: i.arg_id("of_id", a.name, @m.anyones()),
+    also: i.arg_id(
+      "also_id",
+      b.name,
+      @m.anyones().on_its_own(why="they need not belong together"),
+    ),
+    n: i.arg("n", @m.int),
+  })
 }
 
 ///|
-/// His slips are so many from now on.
 fn Case::slips(
   self : Case,
 ) -> @m.Interaction[Does[Digger, Digger], Unit, @m.System] {
-  let f = self.digger.f
-  does("Slips", self.digger, self.digger, i => {
-    [
-      @m.at(self.digger, e => @m.by_id(e[i.of]), (p, e) => {
-        @m.always(@m.apply(p.set(f.slips, e[i.n])))
-      }),
-    ]
-  })
+  does("Slips", self.digger, self.digger)
 }
 
 ///|
-/// Two rules, each about a row of its own.
+
+///|
+/// His slips are so many from now on.
+fn Case::slips_rules(
+  self : Case,
+  i : Does[Digger, Digger],
+) -> Array[@m.Step[Does[Digger, Digger]]] {
+  let f = self.digger.f
+  [
+    @m.at(self.digger, e => @m.by_id(e[i.of]), (p, e) => {
+      @m.always(self.diggers.apply(p.set(f.slips, e[i.n])))
+    }),
+  ]
+}
+
+///|
 fn Case::both_slip(
   self : Case,
 ) -> @m.Interaction[Does[Digger, Digger], Unit, @m.System] {
+  does("BothSlip", self.digger, self.digger)
+}
+
+///|
+
+///|
+/// Two rules, each about a row of its own.
+fn Case::both_slip_rules(
+  self : Case,
+  i : Does[Digger, Digger],
+) -> Array[@m.Step[Does[Digger, Digger]]] {
   let f = self.digger.f
-  does("BothSlip", self.digger, self.digger, i => {
-    [
-      @m.at(self.digger, e => @m.by_id(e[i.of]), (p, e) => {
-        @m.always(@m.apply(p.set(f.slips, e[i.n])))
-      }),
-      @m.at(self.digger, e => @m.by_id(e[i.also]), (p, e) => {
-        @m.always(@m.apply(p.set(f.slips, e[i.n])))
-      }),
-    ]
-  })
+  [
+    @m.at(self.digger, e => @m.by_id(e[i.of]), (p, e) => {
+      @m.always(self.diggers.apply(p.set(f.slips, e[i.n])))
+    }),
+    @m.at(self.digger, e => @m.by_id(e[i.also]), (p, e) => {
+      @m.always(self.diggers.apply(p.set(f.slips, e[i.n])))
+    }),
+  ]
 }
 
 ///|
 fn Case::raises(
   self : Case,
 ) -> @m.Interaction[Does[Gang, Gang], Unit, @m.System] {
-  does("Raises", self.gang, self.gang, i => {
-    [
-      @m.at(self.gang, e => @m.by_id(e[i.of]), (p, e) => {
-        @m.always(@m.apply(p.set(self.gang.f.most, e[i.n])))
-      }),
-    ]
-  })
+  does("Raises", self.gang, self.gang)
+}
+
+///|
+
+///|
+fn Case::raises_rules(
+  self : Case,
+  i : Does[Gang, Gang],
+) -> Array[@m.Step[Does[Gang, Gang]]] {
+  [
+    @m.at(self.gang, e => @m.by_id(e[i.of]), (p, e) => {
+      @m.always(self.gangs.apply(p.set(self.gang.f.most, e[i.n])))
+    }),
+  ]
 }
 
 ///|
 fn Case::is_scarred(
   self : Case,
 ) -> @m.Interaction[Does[Digger, Digger], Unit, @m.System] {
-  does("IsScarred", self.digger, self.digger, i => {
-    [
-      @m.at(self.digger, e => @m.by_id(e[i.of]), (_, e) => {
-        @m.always(
-          @m.apply(@m.born(self.scar, _ => [self.scar.f.of.from(e[i.of])])),
-        )
-      }),
-    ]
-  })
+  does("IsScarred", self.digger, self.digger)
+}
+
+///|
+
+///|
+fn Case::is_scarred_rules(
+  self : Case,
+  i : Does[Digger, Digger],
+) -> Array[@m.Step[Does[Digger, Digger]]] {
+  [
+    @m.at(self.digger, e => @m.by_id(e[i.of]), (_, e) => {
+      @m.always(self.scars.births(_ => [self.scar.f.of.from(e[i.of])]))
+    }),
+  ]
 }
 
 ///|
 fn Case::heals(
   self : Case,
 ) -> @m.Interaction[Does[Scar, Scar], Unit, @m.System] {
-  does("Heals", self.scar, self.scar, i => {
-    [
-      @m.at(self.scar, e => @m.by_id(e[i.of]), (p, _) => {
-        @m.always(@m.apply(p.remove()))
-      }),
-    ]
-  })
+  does("Heals", self.scar, self.scar)
+}
+
+///|
+
+///|
+fn Case::heals_rules(
+  self : Case,
+  i : Does[Scar, Scar],
+) -> Array[@m.Step[Does[Scar, Scar]]] {
+  [
+    @m.at(self.scar, e => @m.by_id(e[i.of]), (p, _) => {
+      @m.always(self.scars.apply(p.remove()))
+    }),
+  ]
 }
 
 ///|
 let chief_slips : @m.Interaction[Does[Chief, Chief], Unit, @m.System] = does(
-  "ChiefSlips",
-  chief,
-  chief,
-  i => {
-    [
-      @m.at(chief, e => @m.by_id(e[i.of]), (p, e) => {
-        @m.always(@m.apply(p.set(chief.f.slips, e[i.n])))
-      }),
-    ]
-  },
+  "ChiefSlips", chief, chief,
 )
+
+///|
+fn chief_slips_rules(
+  i : Does[Chief, Chief],
+  _ : @m.Me[Does[Chief, Chief], @m.System],
+) -> Array[@m.Step[Does[Chief, Chief]]] {
+  [
+    @m.at(chief, e => @m.by_id(e[i.of]), (p, e) => {
+      @m.always(chief_pen.apply(p.set(chief.f.slips, e[i.n])))
+    }),
+  ]
+}
 
 ///|
 fn Case::joins(
   self : Case,
 ) -> @m.Interaction[Does[Gang, Chief], Unit, @m.System] {
+  does("Joins", self.gang, chief)
+}
+
+///|
+
+///|
+fn Case::joins_rules(
+  self : Case,
+  i : Does[Gang, Chief],
+) -> Array[@m.Step[Does[Gang, Chief]]] {
   let f = self.digger.f
-  does("Joins", self.gang, chief, i => {
-    [
-      @m.at(self.gang, e => @m.by_id(e[i.of]), (_, e) => {
-        @m.always(
-          @m.apply(
-            @m.born(self.digger, _ => {
-              [
-                f.gang.from(e[i.of]),
-                f.chief.from(e[i.also]),
-                f.slips.from(e[i.n]),
-                f.worth.from(e[i.n]),
-                f.paid.from(@m.lit(0L)),
-              ]
-            }),
-          ),
-        )
-      }),
-    ]
-  })
+  [
+    @m.at(self.gang, e => @m.by_id(e[i.of]), (_, e) => {
+      @m.always(
+        self.diggers.births(_ => {
+          [
+            f.gang.from(e[i.of]),
+            f.chief.from(e[i.also]),
+            f.slips.from(e[i.n]),
+            f.worth.from(e[i.n]),
+            f.paid.from(@m.lit(0L)),
+          ]
+        }),
+      )
+    }),
+  ]
 }
 
 ///|
 fn Case::leaves(
   self : Case,
 ) -> @m.Interaction[Does[Digger, Digger], Unit, @m.System] {
-  does("Leaves", self.digger, self.digger, i => {
-    [
-      @m.at(self.digger, e => @m.by_id(e[i.of]), (p, _) => {
-        @m.always(@m.apply(p.remove()))
-      }),
-    ]
-  })
+  does("Leaves", self.digger, self.digger)
 }
 
 ///|
-/// Everybody who counts is paid. Where the door is shut behind them, the gang is over with it.
+
+///|
+fn Case::leaves_rules(
+  self : Case,
+  i : Does[Digger, Digger],
+) -> Array[@m.Step[Does[Digger, Digger]]] {
+  [
+    @m.at(self.digger, e => @m.by_id(e[i.of]), (p, _) => {
+      @m.always(self.diggers.apply(p.remove()))
+    }),
+  ]
+}
+
+///|
 fn Case::pays(self : Case) -> @m.Interaction[Does[Gang, Gang], Unit, @m.System] {
+  let gang = self.gang
+  does("Pays", gang, gang)
+}
+
+///|
+
+///|
+/// Everybody who counts is paid. Where the door is shut behind them, the gang is over with it.
+fn Case::pays_rules(
+  self : Case,
+  i : Does[Gang, Gang],
+) -> Array[@m.Step[Does[Gang, Gang]]] {
   let (gang, f) = (self.gang, self.digger.f)
-  does("Pays", gang, gang, i => {
-    let pay = @m.each(
-      self.digger,
-      within=f.gang,
-      of=e => e[i.of],
-      where_=(p, _) => self.fits(p),
-      any_order="each by itself",
-      door=if self.stands is Closing {
-        @m.closed((g, _) => g[gang.f.over], or_refuse=is_over)
-      } else {
-        @m.still_open(why="they are paid again another day")
-      },
-      (p, e) => @m.always(@m.apply(p.set(f.paid, e[i.n]))),
-    )
-    if self.stands is Closing {
-      [
-        @m.at(gang, e => @m.by_id(e[i.of]), (g, _) => {
-          @m.always(@m.apply(g.set(gang.f.over, @m.lit(true))))
-        }),
-        pay,
-      ]
+  let pay = @m.each(
+    self.digger,
+    within=f.gang,
+    of=e => e[i.of],
+    where_=(p, _) => self.fits(p),
+    through=@m.any_order(why="each by itself"),
+    door=if self.stands is Closing {
+      @m.closed((g, _) => g[gang.f.over], or_refuse=is_over)
     } else {
-      [pay]
-    }
-  })
+      @m.still_open(why="they are paid again another day")
+    },
+    (p, e) => @m.always(self.diggers.apply(p.set(f.paid, e[i.n]))),
+  )
+  if self.stands is Closing {
+    [
+      @m.at(gang, e => @m.by_id(e[i.of]), (g, _) => {
+        @m.always(self.gangs.apply(g.set(gang.f.over, @m.lit(true))))
+      }),
+      pay,
+    ]
+  } else {
+    [pay]
+  }
 }
 
 ///|
@@ -494,7 +563,6 @@ fn Case::looks(self : Case) -> @m.Interaction[LooksOver, Unit, @m.System] {
         ]),
       ]
     },
-    does=(_, _) => [],
   )
 }
 
@@ -514,33 +582,27 @@ let chiefs : @m.Who[Chief] = @m.callers(
 ///|
 fn Case::is_alone(self : Case) -> @m.Interaction[Alone, Unit, Chief] {
   let f = self.digger.f
-  @m.interaction(
-    "IsAlone",
-    who=chiefs,
-    outcome=@m.done(),
-    i => {
-      gang: i.arg_id(
-        "gang_id",
-        self.gang.name,
-        @m.mine((g, me) => {
-          g.has(self.digger, p => {
-            p[f.gang].equals(g.id()) & p[f.chief].equals(me.id())
-          }) &
-          g
-          .has(self.digger, p => {
-            p[f.gang].equals(g.id()) &
-            (if self.through {
-              self.goes.counts(self.digger, p.id(), () => p[f.chief])
-            } else {
-              p[f.slips].less(@m.lit(3))
-            })
+  @m.interaction("IsAlone", who=chiefs, outcome=@m.done(), i => {
+    gang: i.arg_id(
+      "gang_id",
+      self.gang.name,
+      @m.mine((g, me) => {
+        g.has(self.digger, p => {
+          p[f.gang].equals(g.id()) & p[f.chief].equals(me.id())
+        }) &
+        g
+        .has(self.digger, p => {
+          p[f.gang].equals(g.id()) &
+          (if self.through {
+            self.goes.counts(self.digger, p.id(), () => p[f.chief])
+          } else {
+            p[f.slips].less(@m.lit(3))
           })
-          .negate()
-        }),
-      ),
-    },
-    does=(_, _) => [],
-  )
+        })
+        .negate()
+      }),
+    ),
+  })
 }
 
 ///|
@@ -575,6 +637,22 @@ fn Case::modules(self : Case) -> Array[@m.Module] {
   }
   [
     @m.module_("gangs", parts, wires=w => {
+      w.when_asked(self.slips(), (i, _) => self.slips_rules(i))
+      w.when_asked(self.both_slip(), (i, _) => self.both_slip_rules(i))
+      w.when_asked(self.joins(), (i, _) => self.joins_rules(i))
+      w.when_asked(self.leaves(), (i, _) => self.leaves_rules(i))
+      if self.stands is (Closing | Sweeping) {
+        w.when_asked(self.pays(), (i, _) => self.pays_rules(i))
+      }
+      match self.goes {
+        LookedUp => w.when_asked(self.raises(), (i, _) => self.raises_rules(i))
+        OwnTotal => {
+          w.when_asked(self.is_scarred(), (i, _) => self.is_scarred_rules(i))
+          w.when_asked(self.heals(), (i, _) => self.heals_rules(i))
+        }
+        AnothersRow => w.when_asked(chief_slips, chief_slips_rules)
+        Stored | Smaller | Nested => ()
+      }
       let where_ = (p : @m.Raw[Digger, @m.Plain]) => self.fits(p)
       let worth = (p : @m.Raw[Digger, @m.Plain]) => p[f.worth]
       match self.stands {
@@ -1254,7 +1332,6 @@ fn[V] Case::fits_host(
 fn Case::reckons(
   self : Case,
   read : Bool,
-  adds : Bool,
 ) -> @m.Interaction[Reckons, Unit, @m.System] {
   let f = self.digger.f
   @m.interaction(
@@ -1271,28 +1348,35 @@ fn Case::reckons(
       ignore(ctx.one(i.one, args[i.digger]))
       []
     },
-    does=(i, _) => {
-      let rule = (
-        value : (@m.Host[Digger, Reckons]) -> @m.Expr[Digger, Reckons, Int64],
-      ) => {
-        @m.at(self.digger, e => @m.by_id(e[i.digger]), (p, _) => {
-          @m.always(@m.apply(p.set(f.slips, value(p))))
-        })
-      }
-      if adds {
-        let more = (counts : Int64, not : Int64) => {
-          rule(p => {
-            p[f.slips] +
-            @m.choose(self.fits_host(p), @m.lit(counts), @m.lit(not))
-          })
-        }
-        // Who is first makes a difference where he counts no more after the first of them.
-        [more(3L, 1L), more(4L, 9L)]
-      } else {
-        [rule(p => @m.choose(self.fits_host(p), @m.lit(8L), @m.lit(2L)))]
-      }
-    },
   )
+}
+
+///|
+fn Case::reckons_rules(
+  self : Case,
+  i : Reckons,
+  adds : Bool,
+) -> Array[@m.Step[Reckons]] {
+  let f = self.digger.f
+
+  let rule = (
+    value : (@m.Host[Digger, Reckons]) -> @m.Expr[Digger, Reckons, Int64],
+  ) => {
+    @m.at(self.digger, e => @m.by_id(e[i.digger]), (p, _) => {
+      @m.always(self.diggers.apply(p.set(f.slips, value(p))))
+    })
+  }
+  if adds {
+    let more = (counts : Int64, not : Int64) => {
+      rule(p => {
+        p[f.slips] + @m.choose(self.fits_host(p), @m.lit(counts), @m.lit(not))
+      })
+    }
+    // Who is first makes a difference where he counts no more after the first of them.
+    [more(3L, 1L), more(4L, 9L)]
+  } else {
+    [rule(p => @m.choose(self.fits_host(p), @m.lit(8L), @m.lit(2L)))]
+  }
 }
 
 ///|
@@ -1303,7 +1387,7 @@ async fn Case::reckoned(
   adds : Bool,
   store : @app.Store,
 ) -> String {
-  let ask = self.reckons(read, adds)
+  let ask = self.reckons(read)
   let f = self.digger.f
   let modules = [
     @m.module_(
@@ -1316,6 +1400,7 @@ async fn Case::reckoned(
         ask.part(),
       ],
       wires=w => {
+        w.when_asked(ask, (i, _) => self.reckons_rules(i, adds))
         match self.goes {
           LookedUp =>
             w.compute(f.most, @m.lookup(f.gang.then(self.gang.f.most)))
@@ -1426,7 +1511,7 @@ async test "what a rule makes of a column by whether the row counts is told like
           let wants = if adds && by_slips {
             // Each of the two goes by what the other makes. That is told at the start already, and an application like
             // this is not opened.
-            "C73.who_is_first Reckons#1 ; Reckons#2: when Reckons is asked, they meet in Digger.slips of $digger_id, and nothing says which is first. Say it with in_turn(place=..) on both; broken: NEEDS-ORDER "
+            "C73.who_is_first Reckons#1 ; Reckons#2: when Reckons is asked, they meet in Digger.slips of $digger_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Digger on both; broken: NEEDS-ORDER "
           } else if read && adds {
             // The second is told of: it has written last.
             "broken: it went by Digger (id).slips, and then Reckons#2 has changed that; nothing that refuses asks for it"
@@ -1484,23 +1569,21 @@ fn[V] Case::follows(
   if how == 2 {
     return @m.at(self.digger, e => @m.by_id(e[digger]), (p, e) => {
       @m.always(
-        @m.apply(
-          @m.born(self.digger, _ => {
-            [
-              f.gang.from(e[gang]),
-              f.chief.from(p[f.chief]),
-              f.slips.from(@m.lit(0L)),
-              f.worth.from(@m.lit(1L)),
-              f.paid.from(@m.lit(0L)),
-            ]
-          }),
-        ),
+        self.diggers.births(_ => {
+          [
+            f.gang.from(e[gang]),
+            f.chief.from(p[f.chief]),
+            f.slips.from(@m.lit(0L)),
+            f.worth.from(@m.lit(1L)),
+            f.paid.from(@m.lit(0L)),
+          ]
+        }),
       )
     })
   }
   @m.at(self.digger, e => @m.by_id(e[digger]), (p, _) => {
     @m.always(
-      @m.apply(
+      self.diggers.apply(
         if how == 0 {
           p.set(f.slips, p[f.slips] + @m.lit(1L))
         } else if how == 3 {
@@ -1551,7 +1634,6 @@ async test "what a decision went by is watched alike, be it a total of those who
         ignore(ctx.one(i.one, args[i.gang]).map(g => g[case.gang.f.total]))
         []
       },
-      does=(i, _) => [case.follows(how, i.gang, i.digger)],
     )
     let by_batch : @m.Interaction[Batches, Unit, @m.System] = @m.interaction(
       "ByBatch",
@@ -1575,7 +1657,6 @@ async test "what a decision went by is watched alike, be it a total of those who
         ignore(ctx.all(i.all, args[i.gang]).map(p => p[case.digger.f.slips]))
         []
       },
-      does=(i, _) => [case.follows(how, i.gang, i.digger)],
     )
     let modules = [
       @m.module_(
@@ -1591,6 +1672,15 @@ async test "what a decision went by is watched alike, be it a total of those who
           },
         ],
         wires=w => {
+          if total {
+            w.when_asked(by_total, (i, _) => {
+              [case.follows(how, i.gang, i.digger)]
+            })
+          } else {
+            w.when_asked(by_batch, (i, _) => {
+              [case.follows(how, i.gang, i.digger)]
+            })
+          }
           if case.stands is Counted {
             w.compute(
               case.gang.f.total,
@@ -1696,57 +1786,56 @@ struct Two {
 ///|
 /// Two rules in no order, of which one or both may change what the total goes by, or ask for the total. Of those that meet
 /// it is not said which is first, and that is on purpose: it is what is asked here.
-fn Case::two_of(
+fn Case::two_of(self : Case) -> @m.Interaction[Two, Unit, @m.System] {
+  let on_its_own = @m.anyones().on_its_own(why="they need not belong together")
+  @m.interaction("Two", who=@m.system, outcome=@m.done(), i => {
+    of: i.arg_id("of_id", self.digger.name, on_its_own),
+    also: i.arg_id("also_id", self.digger.name, on_its_own),
+    gang: i.arg_id("gang_id", self.gang.name, @m.anyones()),
+  })
+}
+
+///|
+fn Case::two_of_rules(
   self : Case,
+  i : Two,
   first : Int32,
   second : Int32,
-) -> @m.Interaction[Two, Unit, @m.System] {
+) -> Array[@m.Step[Two]] {
   let (gang, f) = (self.gang, self.digger.f)
-  let on_its_own = @m.anyones().on_its_own(why="they need not belong together")
-  @m.interaction(
-    "Two",
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      of: i.arg_id("of_id", self.digger.name, on_its_own),
-      also: i.arg_id("also_id", self.digger.name, on_its_own),
-      gang: i.arg_id("gang_id", gang.name, @m.anyones()),
-    },
-    does=(i, _) => {
-      let slips = (of : @m.Field[Two, @m.Id[Digger], @m.Told], n : Int64) => {
-        @m.at(self.digger, e => @m.by_id(e[of]), (p, _) => {
-          @m.always(@m.apply(p.set(f.slips, @m.lit(n))))
+
+  let slips = (of : @m.Field[Two, @m.Id[Digger], @m.Told], n : Int64) => {
+    @m.at(self.digger, e => @m.by_id(e[of]), (p, _) => {
+      @m.always(self.diggers.apply(p.set(f.slips, @m.lit(n))))
+    })
+  }
+  [first, second].map(which => {
+    match which {
+      0 => slips(i.of, 9L)
+      1 => slips(i.also, 9L)
+      2 => slips(i.of, 1L)
+      3 => slips(i.also, 1L)
+      4 =>
+        @m.at(self.digger, e => @m.by_id(e[i.also]), (p, _) => {
+          @m.always(self.diggers.apply(p.remove()))
         })
-      }
-      [first, second].map(which => {
-        match which {
-          0 => slips(i.of, 9L)
-          1 => slips(i.also, 9L)
-          2 => slips(i.of, 1L)
-          3 => slips(i.also, 1L)
-          4 =>
-            @m.at(self.digger, e => @m.by_id(e[i.also]), (p, _) => {
-              @m.always(@m.apply(p.remove()))
-            })
-          _ =>
-            @m.at(gang, e => @m.by_id(e[i.gang]), (g, _) => {
-              @m.always(
-                @m.apply(
-                  g.set(
-                    gang.f.over,
-                    if self.stands is (Counted | Summed) {
-                      g[gang.f.total].less(@m.lit(2L))
-                    } else {
-                      g[gang.f.at_end].is_none()
-                    },
-                  ),
-                ),
-              )
-            })
-        }
-      })
-    },
-  )
+      _ =>
+        @m.at(gang, e => @m.by_id(e[i.gang]), (g, _) => {
+          @m.always(
+            self.gangs.apply(
+              g.set(
+                gang.f.over,
+                if self.stands is (Counted | Summed) {
+                  g[gang.f.total].less(@m.lit(2L))
+                } else {
+                  g[gang.f.at_end].is_none()
+                },
+              ),
+            ),
+          )
+        })
+    }
+  })
 }
 
 ///|
@@ -1759,8 +1848,13 @@ async test "of two rules in no order it is told that they meet in a total, which
     second : Int32,
     slips : Int64,
   ) {
-    let two = case.two_of(first, second)
-    let modules = [..case.modules(), @m.module_("two", [two.part()])]
+    let two = case.two_of()
+    let modules = [
+      ..case.modules(),
+      @m.module_("two", [two.part()], wires=w => {
+        w.when_asked(two, (i, _) => case.two_of_rules(i, first, second))
+      }),
+    ]
     let unsaid = unsaid_of(modules)
     let t = opened_unsaid(modules, @app.sqlite(":memory:"))
     let tried = { ..case.tried_in(t), over: false, }
@@ -1839,17 +1933,23 @@ test "whoever writes what a caller counts by waits for him, be it asked by way o
       who~,
       outcome=@m.done(),
       i => { gang: i.arg_id("gang_id", case.gang.name, @m.anyones()), },
-      does=(_, _) => [],
     )
     let modules = [
-      @m.module_("gangs", [
-        chief.part(),
-        gang_of(Checked).part(),
-        case.digger.part(),
-        case.slips().part(),
-        case.leaves().part(),
-        digs.part(),
-      ]),
+      @m.module_(
+        "gangs",
+        [
+          chief.part(),
+          gang_of(Checked).entity().part(),
+          case.digger.part(),
+          case.slips().part(),
+          case.leaves().part(),
+          digs.part(),
+        ],
+        wires=w => {
+          w.when_asked(case.slips(), (i, _) => case.slips_rules(i))
+          w.when_asked(case.leaves(), (i, _) => case.leaves_rules(i))
+        },
+      ),
     ]
     assert_eq(@app.check_all(modules).map(f => "\{f}"), [])
     locks_of(modules).filter(l => l.has_prefix("Slips: "))

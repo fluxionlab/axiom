@@ -9,11 +9,14 @@ struct Tick {
 }
 
 ///|
-let tick : @m.Entity[Tick] = @m.entity(@m.name("Tick"), c => {
+let tick_pen : @m.Pen[Tick] = @m.pen(@m.name("Tick"), c => {
   hall: c.refers("hall_id", hall.name),
   k: c.col("k", @m.int),
   st: c.state("st", all=all_st, born=[P, H]),
 })
+
+///|
+let tick : @m.Entity[Tick] = tick_pen.entity()
 
 ///|
 async fn ticks(
@@ -42,37 +45,37 @@ async fn ticks(
 async test "the newest one, if it is still open" {
   let f = tick.f
   let makes = (p : Int32?) => {
-    let s = @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, _) => {
-      @m.always(
-        @m.apply(
-          @m.born(tick, _ => {
+    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, _) => {
+      in_its_turn(
+        tick_pen,
+        p,
+        @m.always(
+          tick_pen.births(_ => {
             [f.hall.from(x.id()), f.k.from(@m.lit(9L)), f.st.born(H)]
           }),
         ),
       )
     })
-    at_place(s, p, hall)
   }
   let newest = (p : Int32?, must : Bool) => {
-    at_place(
-      @m.each(
-        tick,
-        within=f.hall,
-        of=e => e[push_.f.hall],
-        if_none=if must { Some(no) } else { None },
-        where_=(_, _) => @m.lit(true),
-        order_by=[f.k.falling()],
-        take=1,
-        rows=@m.WithNew,
-        (x, _) => {
+    @m.each(
+      tick,
+      within=f.hall,
+      of=e => e[push_.f.hall],
+      if_none=if must { Some(no) } else { None },
+      where_=(_, _) => @m.lit(true),
+      through=@m.only_first(1, by=f.k.falling()),
+      rows=@m.WithNew,
+      (x, _) => {
+        in_its_turn(
+          tick_pen,
+          p,
           @m.when(
             x[f.st].among([P]),
-            @m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)),
-          ).otherwise(@m.skip(why="not open"))
-        },
-      ),
-      p,
-      tick,
+            tick_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)),
+          ).otherwise(@m.skip(why="not open")),
+        )
+      },
     )
   }
   ticks(
@@ -120,10 +123,13 @@ struct Wall {
 }
 
 ///|
-let wall : @m.Entity[Wall] = @m.entity(@m.name("Wall"), c => {
+let wall_pen : @m.Pen[Wall] = @m.pen(@m.name("Wall"), c => {
   x: c.mutable("x", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
 })
+
+///|
+let wall : @m.Entity[Wall] = wall_pen.entity()
 
 ///|
 /// A mark for each tick there is, all of the same day.
@@ -135,7 +141,7 @@ struct Chalk {
 }
 
 ///|
-let chalk : @m.Entity[Chalk] = @m.entity(
+let chalk_pen : @m.Pen[Chalk] = @m.pen(
   @m.name("Chalk"),
   c => {
     wall: c.refers("wall_id", wall.name),
@@ -145,6 +151,9 @@ let chalk : @m.Entity[Chalk] = @m.entity(
   },
   keys=c => [@m.key([c.wall.col(), c.tick.col()], or_refuse=no)],
 )
+
+///|
+let chalk : @m.Entity[Chalk] = chalk_pen.entity()
 
 ///|
 struct Chalking {
@@ -175,12 +184,11 @@ async test "of those that are alike the last is told by the ids, and that shows 
       within=tick.f.hall,
       of=e => e[i.hall],
       where_=(_, _) => @m.lit(true),
-      order_by=[],
-      any_order="each makes its own",
+      through=@m.any_order(why="each makes its own"),
       (x, e) => {
         @m.always(
-          @m.apply(x.moves(tick.f.st, from=[P], to=H, or_refuse=no), more=[
-            @m.born(chalk, _ => {
+          tick_pen.apply(x.moves(tick.f.st, from=[P], to=H, or_refuse=no), more=[
+            chalk_pen.born(_ => {
               [
                 chalk.f.wall.from(e[i.wall]),
                 chalk.f.tick.from(x.id()),
@@ -265,10 +273,10 @@ async test "a row that two rules make sure of has the same id whichever makes it
     @m.at(
       chalk,
       e => {
-        @m.or_born([f.wall.matches(e[i.wall]), f.tick.matches(e[i.tick])], [
-          f.day.from(@m.lit(1L)),
-          f.n.from(@m.lit(2L)),
-        ])
+        chalk_pen.or_born(
+          [f.wall.matches(e[i.wall]), f.tick.matches(e[i.tick])],
+          [f.day.from(@m.lit(1L)), f.n.from(@m.lit(2L))],
+        )
       },
       (_, _) => @m.always(@m.skip(why="it is there")),
     )
@@ -278,7 +286,7 @@ async test "a row that two rules make sure of has the same id whichever makes it
     @m.at(
       chalk,
       e => {
-        let one = @m.born(chalk, _ => {
+        let one = chalk_pen.born(_ => {
           [
             f.wall.from(e[i.wall]),
             f.tick.from(e[i.tick]),
@@ -287,13 +295,13 @@ async test "a row that two rules make sure of has the same id whichever makes it
           ]
         })
         let more = if along {
-          [@m.born(wall, _ => [wall.f.x.from(@m.lit(7L))])]
+          [wall_pen.born(_ => [wall.f.x.from(@m.lit(7L))])]
         } else {
           []
         }
         @m.by_key(
           [f.wall.matches(e[i.wall]), f.tick.matches(e[i.tick])],
-          missing=@m.apply(one, more~),
+          missing=chalk_pen.apply(one, more~),
         )
       },
       (_, _) => @m.always(@m.skip(why="it is there")),

@@ -47,7 +47,7 @@ let projected : Array[Rule] = [
                   if step.entity == e.name {
                     wrong(step.name, "removes")
                   }
-                Set(_) | SetIfGiven(_) | Moves(..) | Rewrite(_) =>
+                Set(_) | SetIfGiven(_) | Moves(..) =>
                   if step.entity == e.name {
                     wrong(step.name, "changes")
                   }
@@ -58,9 +58,6 @@ let projected : Array[Rule] = [
         for a in w.program.asks {
           if a.appends.contains(e.name) {
             wrong(a.name, "makes")
-          }
-          if a.rewrites.iter().any(r => r.entity == e.name) {
-            wrong(a.name, "changes")
           }
         }
         out

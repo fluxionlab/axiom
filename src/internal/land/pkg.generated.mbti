@@ -208,15 +208,6 @@ pub(all) struct Request {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct Retold {
-  entity : String
-  now : Int64
-  decided : Array[String]
-  codes : Array[String]
-  times : Array[Int64]
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) struct Standing {
   received : String
   completed : Bool
@@ -241,10 +232,10 @@ pub fn Tables::read_anew(Self, @plan.SentPlan) -> Bool
 pub fn Tables::received_otherwise(Self, String, String, String) -> Array[String] raise @run.Stop
 pub fn Tables::request_content(Self, String) -> Map[String, @plan.Value] raise @run.Stop
 pub fn Tables::request_otherwise(Self, String, String) -> Array[String] raise @run.Stop
+pub fn Tables::same_row(Self, String, old~ : Map[String, @plan.Value], new~ : Map[String, @plan.Value]) -> Bool raise @run.Stop
 pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn, locked? : Bool) -> Unit raise @run.Stop
 pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
 pub fn Tables::takes_out(Self, @plan.Ast) -> Bool
-pub fn Tables::told_again(Self, Retold, old~ : Map[String, @plan.Value], born~ : Int64, new~ : Map[String, @plan.Value]) -> Bool raise @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
 pub fn Tables::waits(Self, String, String) -> String raise @run.Stop
 pub fn Tables::wants_apart(Self, Array[Write], @hold.Wanted) -> Bool

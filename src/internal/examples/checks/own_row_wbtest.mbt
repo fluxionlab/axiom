@@ -11,7 +11,7 @@ priv struct Dock {
 }
 
 ///|
-let dock : @m.Entity[Dock] = @m.entity(@m.name("Dock"), c => {
+let dock_pen : @m.Pen[Dock] = @m.pen(@m.name("Dock"), c => {
   n: c.derived("n", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
   length: c.col("length", @m.int),
@@ -20,14 +20,20 @@ let dock : @m.Entity[Dock] = @m.entity(@m.name("Dock"), c => {
 })
 
 ///|
+let dock : @m.Entity[Dock] = dock_pen.entity()
+
+///|
 priv struct Pilot {
   n : @m.Field[Pilot, Int64, @m.Mutable]
 }
 
 ///|
-let pilot_row : @m.Entity[Pilot] = @m.entity(@m.name("Pilot"), c => {
+let pilot_row_pen : @m.Pen[Pilot] = @m.pen(@m.name("Pilot"), c => {
   n: c.mutable("n", @m.int),
 })
+
+///|
+let pilot_row : @m.Entity[Pilot] = pilot_row_pen.entity()
 
 ///|
 /// A boat has an account of its own.
@@ -42,8 +48,8 @@ priv struct Boat {
 ///|
 fn boat_checked(
   check : (@m.Host[Boat, @m.Plain], Boat) -> @m.Expr[Boat, @m.Plain, Bool],
-) -> @m.Entity[Boat] {
-  @m.entity(
+) -> @m.Pen[Boat] {
+  @m.pen(
     @m.name("Boat"),
     c => {
       dock: c.refers("dock_id", dock.name),
@@ -52,17 +58,18 @@ fn boat_checked(
       since: c.mutable("since", @m.time),
       mark: c.col("mark", @m.personal(@m.text(least=0, most=20))),
     },
-    checks=b => {
-      [@m.check(x => check(x, b), or_refuse=@m.refusal("not_so", status=409))]
-    },
+    checks=b => [@m.check(x => check(x, b), or_refuse=@m.refusal("not_so"))],
   )
 }
 
 ///|
-let boat : @m.Entity[Boat] = boat_checked((_, _) => @m.lit(true))
+let boat_pen : @m.Pen[Boat] = boat_checked((_, _) => @m.lit(true))
 
 ///|
-let gone_off : @m.Refusal = @m.refusal("gone_off", status=403)
+let boat : @m.Entity[Boat] = boat_pen.entity()
+
+///|
+let gone_off : @m.Refusal = @m.refusal("gone_off")
 
 ///|
 fn pilots(
@@ -176,13 +183,15 @@ priv struct Sails {
 }
 
 ///|
-fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Part {
+fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Module {
   let ask : @m.Interaction[Sails, Unit, @m.System] = @m.interaction(
     "Sails",
     who=@m.system,
     outcome=@m.done(),
     i => { dock: i.arg_id("dock_id", dock.name, @m.anyones()), },
-    does=(i, _) => {
+  )
+  @m.module_("sailing", [ask.part()], wires=w => {
+    w.when_asked(ask, (i, _) => {
       [
         @m.each(
           boat,
@@ -191,12 +200,11 @@ fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Part {
           // What it asks of what has caused it is the same for all of them.
           where_=(b, e) => goes.of_line(b) & e[i.dock].equals(e[i.dock]),
           door~,
-          (b, _) => @m.always(@m.apply(b.set(boat.f.n, @m.lit(0L)))),
+          (b, _) => @m.always(boat_pen.apply(b.set(boat.f.n, @m.lit(0L)))),
         ),
       ]
-    },
-  )
-  ask.part()
+    })
+  })
 }
 
 ///|
@@ -204,15 +212,18 @@ fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Part {
 fn kept_by_others(
   boat : @m.Entity[Boat],
   wires : (@m.Wiring) -> Unit,
-  more~ : Array[@m.Part] = [],
+  more~ : Array[@m.Module] = [],
 ) -> Array[String] {
-  @app.check_all([
-    @m.module_(
-      "docks",
-      [dock.part(), pilot_row.part(), boat.part(), most.part(), ..more],
-      wires~,
-    ),
-  ])
+  @app.check_all(
+    [
+      @m.module_(
+        "docks",
+        [dock.part(), pilot_row.part(), boat.part(), most.part()],
+        wires~,
+      ),
+      ..more,
+    ],
+  )
   .map(f => "\{f}")
   .filter(f => {
     (f.has_prefix("C8 ") || f.has_prefix("C72 ")) &&
@@ -425,7 +436,9 @@ test "what is kept goes by the row alone, and whatever else it asks is told, whe
     )
     see(
       "\{about}, a check of the row",
-      kept_by_others(boat_checked((x, b) => goes.of_host(x, b)), _ => ()),
+      kept_by_others(boat_checked((x, b) => goes.of_host(x, b)).entity(), _ => {
+        ()
+      }),
       of_check.map(what => {
         match what.split(" | ").collect() {
           [asks, changes] =>

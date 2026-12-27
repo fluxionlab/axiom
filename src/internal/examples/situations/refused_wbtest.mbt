@@ -8,9 +8,12 @@ struct Porch {
 }
 
 ///|
-let porch : @m.Entity[Porch] = @m.entity(@m.name("Porch"), c => {
+let porch_pen : @m.Pen[Porch] = @m.pen(@m.name("Porch"), c => {
   x: c.mutable("x", @m.int),
 })
+
+///|
+let porch : @m.Entity[Porch] = porch_pen.entity()
 
 ///|
 struct Swing {
@@ -20,11 +23,14 @@ struct Swing {
 }
 
 ///|
-let swing : @m.Entity[Swing] = @m.entity(@m.name("Swing"), c => {
+let swing_pen : @m.Pen[Swing] = @m.pen(@m.name("Swing"), c => {
   porch: c.refers("porch_id", porch.name),
   n: c.mutable("n", @m.int),
   st: c.state("st", all=all_st, born=[P, H]),
 })
+
+///|
+let swing : @m.Entity[Swing] = swing_pen.entity()
 
 ///|
 struct Repaint {
@@ -40,10 +46,10 @@ let repaint : @m.Interaction[Repaint, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-let zulu : @m.Refusal = @m.refusal("zulu", status=409)
+let zulu : @m.Refusal = @m.refusal("zulu")
 
 ///|
-let alpha : @m.Refusal = @m.refusal("alpha", status=409)
+let alpha : @m.Refusal = @m.refusal("alpha")
 
 ///|
 /// For the swings of the porch that are in this state it refuses with this code.
@@ -53,17 +59,15 @@ fn says_no(
   code : @m.Refusal,
   place? : Int32,
 ) -> @m.Step[Repaint] {
-  let step = @m.each(
+  @m.each(
     swing,
     within=swing.f.porch,
     of=e => e[i.porch],
     where_=(x, _) => x[swing.f.st].among([st]),
-    order_by=[],
-    any_order="each refuses",
+    through=@m.any_order(why="each refuses"),
     rows=@m.OnlyOld,
-    (_, _) => @m.always(@m.refuse(code)),
+    (_, _) => in_its_turn(swing_pen, place, @m.always(@m.refuse(code))),
   )
-  at_place(step, place, swing)
 }
 
 ///|
@@ -138,8 +142,7 @@ async test "one rule refuses for two rows in no order: the arm that is written f
       within=swing.f.porch,
       of=e => e[i.porch],
       where_=(_, _) => @m.lit(true),
-      order_by=[],
-      any_order="each refuses",
+      through=@m.any_order(why="each refuses"),
       rows=@m.OnlyOld,
       (x, _) => {
         if turned {
@@ -166,18 +169,18 @@ fn wants_one(
   code : @m.Refusal,
   place? : Int32,
 ) -> @m.Step[Repaint] {
-  let step = @m.each(
+  @m.each(
     swing,
     within=swing.f.porch,
     of=e => e[i.porch],
     where_=(x, _) => x[swing.f.st].among([st]),
-    order_by=[],
-    any_order="nothing is done to them",
+    through=@m.any_order(why="nothing is done to them"),
     rows=@m.OnlyOld,
     if_none=Some(code),
-    (_, _) => @m.always(@m.skip(why="there is one")),
+    (_, _) => {
+      in_its_turn(swing_pen, place, @m.always(@m.skip(why="there is one")))
+    },
   )
-  at_place(step, place, swing)
 }
 
 ///|

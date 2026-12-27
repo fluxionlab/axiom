@@ -4,7 +4,7 @@ let all : Array[@m.Module] = [bookings, check_ins, orders, pairings]
 ///|
 fn plans(modules : Array[@m.Module]) -> Array[@plan.ModulePlan] {
   let cap = @kernel.Cap::mint()
-  modules.map(m => m.plan(cap))
+  @m.plans_of_modules(modules, cap)
 }
 
 ///|
@@ -34,22 +34,21 @@ test "what is declared and the listing does not tell yet is named there, each by
       #|Board: a key of two columns in any order (pair_key)
       #|Board: columns that are handed back (gives_back=)
       #|Board: rows removed with the one they refer to (on_remove=)
-      #|Book: rules (does=)
+      #|Book: rules
       #|Book: what the caller is told (outcome=)
       #|Booking: a key that holds in some states only (while_=)
       #|Booking: what has to hold when a row comes into a state (gates=)
-      #|CloseSlot: rules (does=)
+      #|CloseSlot: rules
       #|EditOffer.offer_id: the version the caller has looked at (seen=)
       #|EditOffer: a decision (decide=)
-      #|EditOffer: a row written as a whole (rewrites)
-      #|EditOffer: rules (does=)
+      #|EditOffer: rows its decision reads (protects)
       #|EditOffer: what its decision refuses with (refuses)
-      #|EditSlot: rules (does=)
+      #|EditSlot: rules
       #|Hire: a decision (decide=)
       #|IssuePass: a decision (decide=)
       #|Join: a decision (decide=)
       #|MakeOffer: a decision (decide=)
-      #|MoneyIn: rules (does=)
+      #|MoneyIn: rules
       #|MoneyIn: that the same thing is done once (once=)
       #|MoneyIn: what holds among what is given (checks=)
       #|MoneyIn: what the caller is told (outcome=)
@@ -61,7 +60,7 @@ test "what is declared and the listing does not tell yet is named there, each by
       #|Pair: a decision (decide=)
       #|Pair: digests its decision makes (digests)
       #|Pair: rows its decision reads (protects)
-      #|Pair: rules (does=)
+      #|Pair: rules
       #|Pair: what has to hold before anything is done (needs=)
       #|Pair: what its decision refuses with (refuses)
       #|Pair: what the caller is told (outcome=)
@@ -71,11 +70,11 @@ test "what is declared and the listing does not tell yet is named there, each by
       #|Pairing: columns that are handed back (gives_back=)
       #|Pairing: rows removed with the one they refer to (on_remove=)
       #|Pairing: what holds among its columns (checks=)
-      #|PlaceOrder: rules (does=)
+      #|PlaceOrder: rules
       #|PlaceOrder: that the same thing is done once (once=)
       #|PlaceOrder: what the caller is told (outcome=)
       #|SendRefund: a process
-      #|ShowPass: rules (does=)
+      #|ShowPass: rules
       #|ShowPass: what the caller is told (outcome=)
       #|Slot.taken: how a derived column is computed (compute)
       #|most_games: a setting
@@ -136,11 +135,11 @@ test "every rule has a name of its own, and every function is found by it" {
       #|ShowPass#1
       #|CloseSlot#1
       #|CloseSlot#2
-      #|EditOffer#1
       #|PlaceOrder#1
-      #|OrderLapses due#1
       #|SendRefund failed#1
+      #|orders: Edited born#1
       #|SendRefund completed#1
+      #|orders: OrderLapses due#1
       #|orders: Receipt.state enters late#1
     ),
   )
@@ -190,13 +189,14 @@ priv struct Big {
 
 ///|
 fn big(starts : Int64, over~ : Int64 = 0) -> Array[@m.Module] {
-  let big : @m.Entity[Big] = @m.entity(
+  let big_pen : @m.Pen[Big] = @m.pen(
     @m.name("Big"),
     c => { n: c.kept("n", @m.int, starts~), },
     checks=b => {
       [@m.check(x => x[b.n].at_least(@m.lit(over)), or_refuse=too_late)]
     },
   )
+  let big : @m.Entity[Big] = big_pen.entity()
   [@m.module_("big", [big.part()])]
 }
 
@@ -255,16 +255,6 @@ impl @code.Port for Rows with fn all(self, place, anchor, except~) {
 }
 
 ///|
-impl @code.Port for Rows with fn peek(_, _, _) {
-  None
-}
-
-///|
-impl @code.Port for Rows with fn old(_, _, _) {
-  None
-}
-
-///|
 impl @code.Port for Rows with fn caller(_, entity) {
   "the \{entity}"
 }
@@ -297,12 +287,6 @@ impl @code.Port for Rows with fn setting(_, _) {
 ///|
 impl @code.Port for Rows with fn number(_, entity) {
   "new \{entity}"
-}
-
-///|
-impl @code.Port for Rows with fn random_code(_, length~, among~) {
-  ignore(among)
-  "7".repeat(length)
 }
 
 ///|
@@ -471,7 +455,6 @@ async fn asking(
         @m.mine((s, me) => is_owner(s, me) & mine(s)),
       ),
     },
-    does=(_, _) => [],
   )
   let his_own = @m.grant(
     "his_own",
@@ -540,9 +523,10 @@ priv struct Near {
 ///|
 /// The same of the one order that takes a column of its own kind.
 async fn asking_the_nearest(store : @app.Store) -> String {
-  let spot : @m.Entity[Spot] = @m.entity(@m.name("Spot"), c => {
+  let spot_pen : @m.Pen[Spot] = @m.pen(@m.name("Spot"), c => {
     at: c.col("at", @m.vector(2)),
   })
+  let spot : @m.Entity[Spot] = spot_pen.entity()
   let seen = @m.grant("seen", of=spot, to=me, allows=(_, _) => @m.lit(true), shows=_ => {
     [spot.f.at.see()]
   })

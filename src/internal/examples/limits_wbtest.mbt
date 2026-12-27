@@ -7,10 +7,12 @@ priv struct Plainly {
 
 ///|
 fn entity_of(name : String, columns : (@m.Columns[Plainly]) -> Unit) -> @m.Part {
-  @m.entity(@m.name(name), c => {
+  @m.pen(@m.name(name), c => {
     columns(c)
     { unit: (), }
-  }).part()
+  })
+  .entity()
+  .part()
 }
 
 ///|
@@ -30,11 +32,12 @@ priv struct Worked[T] {
 /// An entity `X` with one column, computed from what is stored in the row above.
 fn[T] computed(as_ : @m.Type[T], stored : @m.Type[T]) -> Array[@m.Module] {
   let name : @m.Name[Worked[T]] = @m.name("X")
-  let row : @m.Entity[Worked[T]] = @m.entity(name, c => {
+  let row_pen : @m.Pen[Worked[T]] = @m.pen(name, c => {
     up: c.refers("up_id", name),
     from: c.col("from", stored),
     a: c.derived("a", as_),
   })
+  let row : @m.Entity[Worked[T]] = row_pen.entity()
   [
     @m.module_("m", [row.part()], wires=w => {
       w.compute(row.f.a, @m.lookup(row.f.up.then(row.f.from)))
@@ -83,12 +86,14 @@ fn stored_as(told : String) -> String {
 /// and whoever wrote the column has it in hand as one that never changes.
 fn by_way_of(there : (@m.Columns[Plainly]) -> Unit) -> Array[@m.Module] {
   let last : @m.Name[LastStep] = @m.name("Last")
-  let end : @m.Entity[LastStep] = @m.entity(last, c => {
+  let end_pen : @m.Pen[LastStep] = @m.pen(last, c => {
     boss: c.mutable("boss", @m.opt(@m.points_to(user_name, why="for now"))),
   })
-  let middle : @m.Entity[MiddleStep] = @m.entity(@m.name("Middle"), c => {
+  let end : @m.Entity[LastStep] = end_pen.entity()
+  let middle_pen : @m.Pen[MiddleStep] = @m.pen(@m.name("Middle"), c => {
     to: c.refers("to", last),
   })
+  let middle : @m.Entity[MiddleStep] = middle_pen.entity()
   let first = entity_of("First", c => {
     let start = c.refers("start", middle.name)
     ignore(
@@ -305,58 +310,6 @@ let limits : Array[Example] = [
       "X: a = off, b = off",
     ],
   ),
-  // ---- the last characters
-  refused(
-    "tail_0",
-    "none of the characters",
-    with_(c => ignore(c.tail("t", of=personal_column(c), keep=0))),
-    ["C2 X.t: a tail column keeps 1 to 4 characters"],
-  ),
-  refused(
-    "tail_5",
-    "five of them",
-    with_(c => ignore(c.tail("t", of=personal_column(c), keep=5))),
-    ["C2 X.t: a tail column keeps 1 to 4 characters"],
-  ),
-  refused(
-    "tail_of_tail",
-    "the last characters of the last characters",
-    with_(c => {
-      let first = c.tail("t", of=personal_column(c), keep=4)
-      ignore(c.tail("u", of=first, keep=2))
-    }),
-    [
-      "C2 X.u: is the last characters of t, which is only the last characters of p: write of= the column p itself",
-    ],
-  ),
-  refused(
-    "tail_held_twice",
-    "whose the last characters are, said twice again",
-    with_(c => {
-      let tail = c.tail("t", of=personal_column(c), keep=4)
-      ignore(c.held_by_itself(c.held_by_itself(tail)))
-    }),
-    [
-      "C18 X.t: is his whose p is, and is erased with it: take held_by away here",
-    ],
-  ),
-  opened(
-    "tails",
-    "one and four characters, of a secret, and of a text that may be absent",
-    with_(c => {
-      let user = c.caller("by", user_name)
-      let to = c.refers("to", user_name)
-      let code = c.col("code", @m.personal(@m.secret(words)))
-      ignore(c.tail("one", of=c.shared_with(c.held_by(code, user), to), keep=1))
-      let maybe = c.held_by(c.col("maybe", @m.personal(@m.opt(words))), user)
-      ignore(c.tail_opt("four", of=maybe, keep=4))
-    }),
-    [
-      "X.by id -> User, stamped: who is calling", "X.code secret text(0..9) personal of User(by) shared with User(to)",
-      "X.four text(0..4)? personal = last 4 of maybe of User(by)", "X.maybe text(0..9)? personal of User(by)",
-      "X.one text(0..1) personal = last 1 of code of User(by) shared with User(to)",
-    ],
-  ),
   // ---- whose the data are
   refused(
     "shared_only",
@@ -525,7 +478,7 @@ let limits : Array[Example] = [
     ],
   ),
   // ---- reasons
-  refused(
+  opened(
     "unseen_reasons",
     "reasons nothing of which is seen",
     with_(c => {
@@ -534,8 +487,10 @@ let limits : Array[Example] = [
       ignore(c.col("c", @m.list(@m.points_to(user_name, why="\u{0}"))))
     }),
     [
-      "C37 X.b: points_to gives an empty reason: say why", "C37 X.c: points_to gives an empty reason: say why",
-      "C37 X.a: not_personal gives an empty reason: say why",
+      "X.a text(0..9) not personal (NO REASON is given)", "X.b points -> User, MUTABLE and NO REASON is given",
+      "X.c list of points -> User, and NO REASON is given", "== let through, and why",
+      "X.a: it is said not to be personal, and NO REASON is given", "X.b: it points at a User by a reference that can change, and no row tells that it has, and NO REASON is given",
+      "X.c: it points at a User by a reference that can change, and no row tells that it has, and NO REASON is given",
     ],
   ),
   opened(

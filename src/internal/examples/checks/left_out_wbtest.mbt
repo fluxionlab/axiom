@@ -15,7 +15,7 @@ priv struct Card {
 }
 
 ///|
-let card : @m.Entity[Card] = @m.entity(
+let card_pen : @m.Pen[Card] = @m.pen(
   @m.name("Card"),
   c => {
     let shop_ = c.refers("shop_id", shop.name)
@@ -31,8 +31,11 @@ let card : @m.Entity[Card] = @m.entity(
       worked: c.derived("worked", @m.int),
     }
   },
-  keys=c => [@m.key([c.n.col()], or_refuse=@m.refusal("taken", status=409))],
+  keys=c => [@m.key([c.n.col()], or_refuse=@m.refusal("taken"))],
 )
+
+///|
+let card : @m.Entity[Card] = card_pen.entity()
 
 ///|
 /// All that has to be said of one, but for these.
@@ -65,9 +68,8 @@ fn dealt(does : (Dealt) -> Array[@m.Step[Dealt]]) -> Array[@m.Module] {
       shop: i.arg_id("shop_id", shop.name, @m.anyones()),
       maybe: i.arg_id_opt("maybe_id", shop.name, @m.anyones()),
     },
-    does=(i, _) => does(i),
   )
-  cards([deal.part()])
+  cards([deal.part()], wires=w => w.when_asked(deal, (i, _) => does(i)))
 }
 
 ///|
@@ -87,7 +89,7 @@ fn dealt_without(left : Array[String]) -> Array[@m.Module] {
   dealt(i => {
     [
       @m.at(shop, e => @m.by_id(e[i.shop]), (s, _) => {
-        @m.always(@m.apply(makes(s.id(), left)))
+        @m.always(shop_pen.apply(makes(s.id(), left)))
       }),
     ]
   })
@@ -98,15 +100,18 @@ fn[H, V] makes(
   of : @m.Expr[H, V, @m.Id[Shop]],
   left : Array[String],
 ) -> @m.Effect[H, V] {
-  @m.born(card, _ => [card.f.shop.from(of), ..card_without(left)])
+  card_pen.born(_ => [card.f.shop.from(of), ..card_without(left)])
 }
 
 ///|
 /// About a bulb, a rule that makes one and leaves its `may` out.
 fn[V] deals_of_a_bulb() -> @m.Step[V] {
-  @m.at(bulb, _ => @m.own_row(), (b, _) => {
-    @m.always(@m.apply(makes(b[bulb.f.shop], ["may"])))
-  })
+  @m.at(bulb, _ => @m.own_row(), (b, _) => deals(b))
+}
+
+///|
+fn[V] deals(b : @m.Host[Bulb, V]) -> @m.Cases[Bulb, V] {
+  @m.always(bulb_pen.apply(makes(b[bulb.f.shop], ["may"])))
 }
 
 ///|
@@ -149,7 +154,7 @@ let left_out : Array[Example] = [
         @m.at(
           card,
           e => {
-            @m.or_born(
+            card_pen.or_born(
               [card.f.n.matches(@m.lit(1))],
               [card.f.shop.from(e[i.shop]), ..card_without(["n", "may"])],
             )
@@ -166,9 +171,10 @@ let left_out : Array[Example] = [
     dealt(i => {
       [
         @m.at(shop, e => @m.by_id(e[i.shop]), (s, _) => {
-          @m.when(s[shop.f.tax].more(@m.lit(3)), @m.apply(makes(s.id(), []))).otherwise(
-            @m.apply(makes(s.id(), ["open"])),
-          )
+          @m.when(
+            s[shop.f.tax].more(@m.lit(3)),
+            shop_pen.apply(makes(s.id(), [])),
+          ).otherwise(shop_pen.apply(makes(s.id(), ["open"])))
         }),
       ]
     }),
@@ -184,8 +190,8 @@ let left_out : Array[Example] = [
           e => {
             @m.by_maybe(
               e[i.maybe],
-              none=@m.apply(makes(e[i.shop], ["may"])),
-              missing=@m.apply(makes(e[i.shop], ["open"])),
+              none=shop_pen.apply(makes(e[i.shop], ["may"])),
+              missing=shop_pen.apply(makes(e[i.shop], ["open"])),
             )
           },
           (_, _) => @m.always(@m.skip(why="it is there")),
@@ -204,7 +210,7 @@ let left_out : Array[Example] = [
           e => {
             @m.by_key(
               [card.f.n.matches(@m.lit(1))],
-              missing=@m.apply(makes(e[i.shop], ["may"])),
+              missing=card_pen.apply(makes(e[i.shop], ["may"])),
             )
           },
           (_, _) => @m.always(@m.skip(why="it is there")),
@@ -223,8 +229,8 @@ let left_out : Array[Example] = [
           within=bulb.f.shop,
           of=e => e[i.shop],
           where_=(_, _) => @m.lit(true),
-          any_order="each by itself",
-          (b, _) => @m.always(@m.apply(makes(b[bulb.f.shop], ["may"]))),
+          through=@m.any_order(why="each by itself"),
+          (b, _) => @m.always(bulb_pen.apply(makes(b[bulb.f.shop], ["may"]))),
         ),
       ]
     }),
@@ -245,12 +251,11 @@ let left_out : Array[Example] = [
   no(
     "leaves_out_when_due",
     "by a timer",
-    cards([
-      @m.timer("Late", of=bulb, at=b => b.lit_at, while_=_ => @m.lit(true), does=[
-        deals_of_a_bulb(),
-      ]).part(),
-    ]),
-    [not_said("Late due#1", "may")],
+    {
+      let late = due("Late")
+      cards([late.part()], wires=w => w.on(late.due(), [deals_of_a_bulb()]))
+    },
+    [not_said("m: Late due#1", "may")],
   ),
   no(
     "leaves_out_answered",
@@ -265,24 +270,21 @@ let left_out : Array[Example] = [
 
 ///|
 fn deals_when_answered() -> @m.Part {
-  let p : @m.Process[Bulb, Reply] = @m.process(
+  let p : @m.Process[Bulb, Reply] = bulb_pen.process(
     "Ask",
-    of=bulb,
     state=b => b.glow,
     starts=[On],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=_ => { unit: (), },
-    completed=_ => [deals_of_a_bulb()],
-    failed=[deals_of_a_bulb()],
+    completed=(_, b, _) => deals(b),
+    failed=(b, _) => deals(b),
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
-    turned=@m.turned_does(completed=_ => [deals_of_a_bulb()], failed=[
-      deals_of_a_bulb(),
-    ]),
-    late=@m.late_does(completed=_ => [deals_of_a_bulb()], failed=[
-      deals_of_a_bulb(),
-    ]),
+    turned=@m.turned_does(completed=(_, b, _) => deals(b), failed=(b, _) => {
+      deals(b)
+    }),
+    late=@m.late_does(completed=(_, b, _) => deals(b), failed=(b, _) => deals(b)),
   )
   p.part()
 }

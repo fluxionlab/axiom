@@ -91,7 +91,7 @@ pub fn StepPlan::branches(self : StepPlan) -> Array[(BranchPlan, ThenPlan)] {
 /// writes a column of it. None where there is no such effect.
 pub fn ThenPlan::change(self : ThenPlan) -> Int32? {
   guard self is Apply(effects) else { return None }
-  effects.search_by(e => e is (Set(_) | SetIfGiven(_) | Moves(..) | Rewrite(_)))
+  effects.search_by(e => e is (Set(_) | SetIfGiven(_) | Moves(..)))
 }
 
 ///|
@@ -191,12 +191,12 @@ pub fn ProcessPlan::lost(self : ProcessPlan) -> StepPlan {
             column=self.column,
             from=self.starts,
             to=self.unknown,
-            or_refuse=Some({ code: "not_waiting", status: 409, }),
+            or_refuse=Some({ code: "not_waiting", }),
           ),
         ]),
       },
     ],
-    line: None,
+    turns: [],
   }
 }
 

@@ -24,9 +24,9 @@ fn rung_of(
   most~ : Int32 = 9,
   checks~ : (Rung) -> Array[@m.Check[Rung]] = _ => [],
   gates~ : (Rung) -> Array[@m.Gate[Rung]] = _ => [],
-) -> @m.Entity[Rung] {
+) -> @m.Pen[Rung] {
   let short = public_(@m.text(least=0, most=9))
-  @m.entity(
+  @m.pen(
     @m.name("Rung"),
     c => {
       let who = c.refers("who_id", user.name)
@@ -56,7 +56,10 @@ fn rung_of(
 }
 
 ///|
-let rung : @m.Entity[Rung] = rung_of()
+let rung_pen : @m.Pen[Rung] = rung_of()
+
+///|
+let rung : @m.Entity[Rung] = rung_pen.entity()
 
 ///|
 struct Far[T] {
@@ -292,26 +295,34 @@ async fn told_by_rules(store : @app.Store) -> String {
     who=@m.anyone,
     outcome=@m.done(),
     i => { rung: i.arg_id("rung_id", rung.name, @m.anyones()), },
-    does=(i, _) => {
-      [
-        @m.at(rung, e => @m.by_id(e[i.rung]), (h, _) => {
-          @m.when(
-            h[far_two].known(
-              x => x.known(y => y.equals(@m.lit("c")), if_none=false),
-              if_none=false,
-            ),
-            @m.apply(h.set(f.found, @m.lit("it is c"))),
-          )
-          .when(h[far_two].is_none(), @m.apply(h.set(f.found, @m.lit("none"))))
-          .otherwise(
-            @m.apply(h.set(f.found, h[far_two].or(@m.none()).or(@m.lit("?")))),
-          )
-        }),
-      ]
-    },
   )
   let t = @trial.Trial::open(
-    [@m.module_("m", [user.part(), rung.part(), look.part()])],
+    [
+      @m.module_("m", [user.part(), rung.part(), look.part()], wires=w => {
+        w.when_asked(look, (i, _) => {
+          [
+            @m.at(rung, e => @m.by_id(e[i.rung]), (h, _) => {
+              @m.when(
+                h[far_two].known(
+                  x => x.known(y => y.equals(@m.lit("c")), if_none=false),
+                  if_none=false,
+                ),
+                rung_pen.apply(h.set(f.found, @m.lit("it is c"))),
+              )
+              .when(
+                h[far_two].is_none(),
+                rung_pen.apply(h.set(f.found, @m.lit("none"))),
+              )
+              .otherwise(
+                rung_pen.apply(
+                  h.set(f.found, h[far_two].or(@m.none()).or(@m.lit("?"))),
+                ),
+              )
+            }),
+          ]
+        })
+      }),
+    ],
     store~,
     starts_at=start,
   )
@@ -350,7 +361,7 @@ async test "a column along references any of which may be absent is read as it i
 
 ///|
 /// The rung as another module has it in hand by mistake: its titles may be longer.
-let other_rung : @m.Entity[Rung] = rung_of(most=20)
+let other_rung : @m.Entity[Rung] = rung_of(most=20).entity()
 
 ///|
 struct Hook {
@@ -425,7 +436,6 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
         ),
       ]
     },
-    does=(_, _) => [],
   )
   let who = @m.callers("rung", of=rung, never_stops="it stays").only(
     "far",
@@ -437,22 +447,24 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
     who~,
     outcome=@m.done(),
     nothing,
-    does=(_, _) => [],
   )
-  let hook : @m.Entity[Hook] = @m.entity(@m.name("Hook"), c => {
+  let hook_pen : @m.Pen[Hook] = @m.pen(@m.name("Hook"), c => {
     up: c.refers_opt("up_id", rung.name),
     far: c.derived("far", @m.opt(public_(@m.text(least=0, most=9)))),
   })
-  let sent = @m.process(
+  let hook : @m.Entity[Hook] = hook_pen.entity()
+  let late = @m.timer("Late", of=rung, at=r => r.at, while_=h => {
+    h[two].is_none()
+  })
+  let sent = rung_pen.process(
     "Send",
-    of=rung,
     state=r => r.going,
     starts=[Asked],
     sends=h => [h[two].sent("two")],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=c => nothing(c.col("n", @m.int)),
-    completed=_ => [],
-    failed=[],
+    completed=(_, _, _) => @m.always(@m.skip(why="it is only sent")),
+    failed=(_, _) => @m.always(@m.skip(why="it is only sent")),
     unknown=Unclear_,
     look_up=@m.look_up_every(@m.minutes(5)),
     turned=@m.turned_only_recorded(why="it is enough"),
@@ -464,7 +476,9 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
         [
           rung_of(checks=_ => {
             [@m.check(h => h[two].is_none(), or_refuse=moved_on)]
-          }).part(),
+          })
+          .entity()
+          .part(),
         ],
         _ => (),
       ),
@@ -475,7 +489,9 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
         [
           rung_of(gates=l => {
             [@m.gate(l.going, Went, h => h[two].is_none(), or_refuse=moved_on)]
-          }).part(),
+          })
+          .entity()
+          .part(),
         ],
         _ => (),
       ),
@@ -484,9 +500,10 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
       "when",
       born(
         @m.at(rung, _ => @m.own_row(), (h, _) => {
-          @m.when(h[two].is_none(), @m.apply(h.set(own.found, @m.lit("none")))).otherwise(
-            @m.skip(why="there is"),
-          )
+          @m.when(
+            h[two].is_none(),
+            rung_pen.apply(h.set(own.found, @m.lit("none"))),
+          ).otherwise(@m.skip(why="there is"))
         }),
       ),
     ),
@@ -494,15 +511,19 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
       "a column that is set",
       born(
         @m.at(rung, _ => @m.own_row(), (h, _) => {
-          @m.always(@m.apply(h.set(own.note, h[two].or(@m.none()))))
+          @m.always(rung_pen.apply(h.set(own.note, h[two].or(@m.none()))))
         }),
       ),
     ),
     (
       "while a timer runs",
-      with_([
-        @m.timer("Late", of=rung, at=r => r.at, while_=h => h[two].is_none(), does=[]).part(),
-      ]),
+      holding([rung.part(), late.part()], w => {
+        w.on(late.due(), [
+          @m.at(rung, _ => @m.own_row(), (_, _) => {
+            @m.always(@m.skip(why="it is only told"))
+          }),
+        ])
+      }),
     ),
     ("what is needed", with_([need.part()])),
     ("who asks", with_([comes.part()])),

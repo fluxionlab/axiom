@@ -11,11 +11,14 @@ struct Pack {
 }
 
 ///|
-let pack : @m.Entity[Pack] = @m.entity(@m.name("Pack"), c => {
+let pack_pen : @m.Pen[Pack] = @m.pen(@m.name("Pack"), c => {
   fit: c.derived("fit", @m.int),
   fit_too: c.derived("fit_too", @m.int),
   worst: c.derived("worst", @m.opt(@m.int)),
 })
+
+///|
+let pack : @m.Entity[Pack] = pack_pen.entity()
 
 ///|
 struct Wolf {
@@ -25,11 +28,14 @@ struct Wolf {
 }
 
 ///|
-let wolf : @m.Entity[Wolf] = @m.entity(@m.name("Wolf"), c => {
+let wolf_pen : @m.Pen[Wolf] = @m.pen(@m.name("Wolf"), c => {
   pack: c.refers("pack_id", pack.name),
   hurts: c.mutable("hurts", @m.int),
   standing: c.state("standing", all=[Welcome, Left], born=[Welcome]),
 })
+
+///|
+let wolf : @m.Entity[Wolf] = wolf_pen.entity()
 
 ///|
 let wolves : @m.Who[Wolf] = @m.callers("wolf", of=wolf, live=me => {
@@ -44,10 +50,13 @@ struct Omen {
 
 ///|
 /// What is still to come to a wolf in the same dispatch.
-let omen : @m.Entity[Omen] = @m.entity(@m.name("Omen"), c => {
+let omen_pen : @m.Pen[Omen] = @m.pen(@m.name("Omen"), c => {
   of: c.refers("wolf_id", wolf.name, on_remove=RemoveToo),
   then: c.col("then", @m.int),
 })
+
+///|
+let omen : @m.Entity[Omen] = omen_pen.entity()
 
 ///|
 struct HurtTwice {
@@ -69,26 +78,31 @@ let hurt_twice : @m.Interaction[HurtTwice, Unit, @m.System] = @m.interaction(
     then: i.arg("then", @m.int),
     goes: i.arg("goes", @m.bool),
   },
-  does=(i, _) => {
-    [
-      @m.at(wolf, e => @m.by_id(e[i.wolf]), (p, e) => {
-        let hurt = p.set(wolf.f.hurts, e[i.first])
-        @m.when(
-          e[i.goes],
-          @m.apply(hurt, more=[
-            p.moves(wolf.f.standing, from=[Welcome], to=Left, or_refuse=not_now),
-          ]),
-        ).otherwise(
-          @m.apply(hurt, more=[
-            @m.born(omen, _ => {
-              [omen.f.of.from(e[i.wolf]), omen.f.then.from(e[i.then])]
-            }),
-          ]),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn hurt_twice_rules(
+  i : HurtTwice,
+  _ : @m.Me[HurtTwice, @m.System],
+) -> Array[@m.Step[HurtTwice]] {
+  [
+    @m.at(wolf, e => @m.by_id(e[i.wolf]), (p, e) => {
+      let hurt = p.set(wolf.f.hurts, e[i.first])
+      @m.when(
+        e[i.goes],
+        wolf_pen.apply(hurt, more=[
+          p.moves(wolf.f.standing, from=[Welcome], to=Left, or_refuse=not_now),
+        ]),
+      ).otherwise(
+        wolf_pen.apply(hurt, more=[
+          omen_pen.born(_ => {
+            [omen.f.of.from(e[i.wolf]), omen.f.then.from(e[i.then])]
+          }),
+        ]),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Whelps {
@@ -106,24 +120,27 @@ let whelps : @m.Interaction[Whelps, Unit, @m.System] = @m.interaction(
     pack: i.arg_id("pack_id", pack.name, @m.anyones()),
     hurts: i.arg("hurts", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(pack, e => @m.by_id(e[i.pack]), (_, e) => {
-        @m.always(
-          @m.apply(
-            @m.born(wolf, _ => {
-              [
-                wolf.f.pack.from(e[i.pack]),
-                wolf.f.hurts.from(e[i.hurts]),
-                wolf.f.standing.born(Welcome),
-              ]
-            }),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn whelps_rules(
+  i : Whelps,
+  _ : @m.Me[Whelps, @m.System],
+) -> Array[@m.Step[Whelps]] {
+  [
+    @m.at(pack, e => @m.by_id(e[i.pack]), (_, e) => {
+      @m.always(
+        wolf_pen.births(_ => {
+          [
+            wolf.f.pack.from(e[i.pack]),
+            wolf.f.hurts.from(e[i.hurts]),
+            wolf.f.standing.born(Welcome),
+          ]
+        }),
+      )
+    }),
+  ]
+}
 
 ///|
 async test "a total stays right where a row is written twice in one dispatch, or made or taken out in it" {
@@ -132,6 +149,8 @@ async test "a total stays right where a row is written twice in one dispatch, or
       "packs",
       [pack.part(), wolf.part(), omen.part(), hurt_twice.part(), whelps.part()],
       wires=w => {
+        w.when_asked(whelps, whelps_rules)
+        w.when_asked(hurt_twice, hurt_twice_rules)
         let by = wolf.f.pack
         w.compute(
           pack.f.fit,
@@ -153,12 +172,12 @@ async test "a total stays right where a row is written twice in one dispatch, or
         )
         w.on(omen.born(), [
           @m.at(wolf, e => @m.by_id(e[omen.f.of]), (p, e) => {
-            @m.always(@m.apply(p.set(wolf.f.hurts, e[omen.f.then])))
+            @m.always(wolf_pen.apply(p.set(wolf.f.hurts, e[omen.f.then])))
           }),
         ])
         w.on(wolf.f.standing.enters(Left), [
           @m.at(wolf, _ => @m.own_row(), (p, _) => {
-            @m.always(@m.apply(p.remove()))
+            @m.always(wolf_pen.apply(p.remove()))
           }),
         ])
         // One born with 6 hurts has 1 before it is done, and one born with 2 has 5.
@@ -166,11 +185,11 @@ async test "a total stays right where a row is written twice in one dispatch, or
           @m.at(wolf, _ => @m.own_row(), (p, _) => {
             @m.when(
               p[wolf.f.hurts].equals(@m.lit(6)),
-              @m.apply(p.set(wolf.f.hurts, @m.lit(1))),
+              wolf_pen.apply(p.set(wolf.f.hurts, @m.lit(1))),
             )
             .when(
               p[wolf.f.hurts].equals(@m.lit(2)),
-              @m.apply(p.set(wolf.f.hurts, @m.lit(5))),
+              wolf_pen.apply(p.set(wolf.f.hurts, @m.lit(5))),
             )
             .otherwise(@m.skip(why="it is as it is"))
           }),

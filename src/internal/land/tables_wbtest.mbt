@@ -277,17 +277,23 @@ pub struct Thing {
 }
 
 ///|
-let thing : @m.Entity[Thing] = @m.entity(@m.name("Thing"), c => {
+let thing_pen : @m.Pen[Thing] = @m.pen(@m.name("Thing"), c => {
   a: c.col("a", @m.opt(plain)),
   b: c.col("b", @m.int),
 })
 
 ///|
+let thing : @m.Entity[Thing] = thing_pen.entity()
+
+///|
 /// The same, its columns the other way round.
-let thing_turned : @m.Entity[Thing] = @m.entity(@m.name("Thing"), c => {
+let thing_turned_pen : @m.Pen[Thing] = @m.pen(@m.name("Thing"), c => {
   let b = c.col("b", @m.int)
   { a: c.col("a", @m.opt(plain)), b, }
 })
+
+///|
+let thing_turned : @m.Entity[Thing] = thing_turned_pen.entity()
 
 ///|
 pub struct Other {
@@ -297,10 +303,13 @@ pub struct Other {
 
 ///|
 /// The same name, and other columns.
-let thing_later : @m.Entity[Other] = @m.entity(@m.name("Thing"), c => {
+let thing_later_pen : @m.Pen[Other] = @m.pen(@m.name("Thing"), c => {
   a: c.col("a", plain),
   c: c.refers("c", @m.name("Thing")),
 })
+
+///|
+let thing_later : @m.Entity[Other] = thing_later_pen.entity()
 
 ///|
 /// What is said, without how each database writes a type.
@@ -435,9 +444,12 @@ pub struct Near {
 }
 
 ///|
-let near_by : @m.Entity[Near] = @m.entity(@m.name("Near"), c => {
+let near_by_pen : @m.Pen[Near] = @m.pen(@m.name("Near"), c => {
   at: c.col("at", @m.vector(2)),
 })
+
+///|
+let near_by : @m.Entity[Near] = near_by_pen.entity()
 
 ///|
 /// Nobody has prepared the database for it.
@@ -620,12 +632,12 @@ test "what makes the tables on SQLite" {
       #|"nick.erased" INTEGER NOT NULL DEFAULT 0,
       #|"name" TEXT,
       #|"best" TEXT,
-      #|"tail" TEXT,
-      #|"tail.erased" INTEGER NOT NULL DEFAULT 0,
+      #|"motto" TEXT,
+      #|"motto.erased" INTEGER NOT NULL DEFAULT 0,
       #|CONSTRAINT "Person.id" PRIMARY KEY ("id"),
       #|CONSTRAINT "Person.nick.erased" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
       #|CONSTRAINT "Person.best" FOREIGN KEY ("best") REFERENCES "Pet" ("id") DEFERRABLE INITIALLY DEFERRED,
-      #|CONSTRAINT "Person.tail.erased" CHECK (NOT ("tail.erased" AND "tail" IS NOT NULL))
+      #|CONSTRAINT "Person.motto.erased" CHECK (NOT ("motto.erased" AND "motto" IS NOT NULL))
       #|) STRICT;
       #|CREATE TABLE "Pet" (
       #|"id" TEXT NOT NULL,
@@ -699,11 +711,11 @@ test "what makes the tables on PostgreSQL" {
       #|"nick.erased" boolean NOT NULL DEFAULT false,
       #|"name" TEXT COLLATE "C",
       #|"best" TEXT COLLATE "C",
-      #|"tail" TEXT COLLATE "C",
-      #|"tail.erased" boolean NOT NULL DEFAULT false,
+      #|"motto" TEXT COLLATE "C",
+      #|"motto.erased" boolean NOT NULL DEFAULT false,
       #|CONSTRAINT "Person.id" PRIMARY KEY ("id"),
       #|CONSTRAINT "Person.nick.erased" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
-      #|CONSTRAINT "Person.tail.erased" CHECK (NOT ("tail.erased" AND "tail" IS NOT NULL))
+      #|CONSTRAINT "Person.motto.erased" CHECK (NOT ("motto.erased" AND "motto" IS NOT NULL))
       #|);
       #|CREATE TABLE "Pet" (
       #|"id" TEXT COLLATE "C" NOT NULL,

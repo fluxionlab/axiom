@@ -11,12 +11,15 @@ struct Jug {
 }
 
 ///|
-let jug : @m.Entity[Jug] = @m.entity(@m.name("Jug"), c => {
+let jug_pen : @m.Pen[Jug] = @m.pen(@m.name("Jug"), c => {
   yard: c.refers("yard_id", hall.name),
   ledge: c.mutable("ledge", @m.opt(@m.int)),
   nr: c.col("nr", @m.int),
   full: c.mutable("full", @m.int),
 })
+
+///|
+let jug : @m.Entity[Jug] = jug_pen.entity()
 
 ///|
 fn is_full(x : @m.Raw[Jug, @m.Plain]) -> @m.Expr[Jug, @m.Plain, Bool] {
@@ -127,7 +130,7 @@ let stacks : @m.Interaction[Stacks, Unit, @m.System] = @m.interaction(
     let out = [at.row()]
     let puts = (no : Int64, nr : Int64, full : Int64) => {
       out.push(
-        i.jugs.row([
+        jug_pen.row(i.jugs, [
           jug.f.yard.to(at.id()),
           jug.f.ledge.to(Some(no)),
           jug.f.nr.to(nr),
@@ -245,10 +248,10 @@ fn handled(what : Handled) -> @m.Module {
             where_=(x, _) => x[j.nr].less(@m.lit(5000L)),
             (x, _) => {
               @m.always(
-                @m.apply(
+                jug_pen.apply(
                   match what {
                     Another(full) =>
-                      @m.born(jug, _ => {
+                      jug_pen.born(_ => {
                         [
                           j.yard.from(x[j.yard]),
                           j.ledge.from(x[j.ledge]),
@@ -257,7 +260,7 @@ fn handled(what : Handled) -> @m.Module {
                         ]
                       })
                     Beyond =>
-                      @m.born(jug, _ => {
+                      jug_pen.born(_ => {
                         [
                           j.yard.from(x[j.yard]),
                           j.ledge.from(

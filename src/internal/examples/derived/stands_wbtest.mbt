@@ -9,11 +9,14 @@ struct Crew {
 }
 
 ///|
-let crew : @m.Entity[Crew] = @m.entity(@m.name("Crew"), c => {
+let crew_pen : @m.Pen[Crew] = @m.pen(@m.name("Crew"), c => {
   no: c.col("no", @m.int),
   days: c.derived("days", @m.int),
   sum: c.derived("sum", @m.int),
 })
+
+///|
+let crew : @m.Entity[Crew] = crew_pen.entity()
 
 ///|
 struct Shift {
@@ -24,11 +27,14 @@ struct Shift {
 }
 
 ///|
-let shift : @m.Entity[Shift] = @m.entity(@m.name("Shift"), c => {
+let shift_pen : @m.Pen[Shift] = @m.pen(@m.name("Shift"), c => {
   crew: c.refers("crew_id", crew.name, on_remove=RemoveToo),
   day: c.mutable("day", @m.opt(@m.int)),
   hours: c.mutable("hours", @m.int),
 })
+
+///|
+let shift : @m.Entity[Shift] = shift_pen.entity()
 
 ///|
 struct Day {
@@ -66,11 +72,14 @@ struct Seen_ {
 }
 
 ///|
-let seen_ : @m.Entity[Seen_] = @m.entity(@m.name("Seen"), c => {
+let seen__pen : @m.Pen[Seen_] = @m.pen(@m.name("Seen"), c => {
   crew: c.refers("crew_id", crew.name, on_remove=RemoveToo),
   day: c.col("day", @m.int),
   hours: c.col("hours", @m.int),
 })
+
+///|
+let seen_ : @m.Entity[Seen_] = seen__pen.entity()
 
 ///|
 /// Of a crew. Each says no more than it needs, for whoever is told of a row waits where that is changed.
@@ -94,21 +103,19 @@ fn[V] shift_of(
   day : @m.Expr[Crew, V, Int64],
   hours : @m.Expr[Crew, V, Int64],
 ) -> @m.Then[Crew, V] {
-  does_(
-    @m.born(shift, _ => {
-      [
-        shift.f.crew.from(x),
-        shift.f.day.from(@m.some(day)),
-        shift.f.hours.from(hours),
-      ]
-    }),
-  )
+  shift_pen.births(_ => {
+    [
+      shift.f.crew.from(x),
+      shift.f.day.from(@m.some(day)),
+      shift.f.hours.from(hours),
+    ]
+  })
 }
 
 ///|
-let altered : Array[@m.Interaction[Alters, Unit, @m.System]] = {
+let altered : Array[Ruled[Alters]] = {
   let one = (name, does : (Alters) -> Array[@m.Step[Alters]]) => {
-    @m.interaction(
+    let asked : @m.Interaction[Alters, Unit, @m.System] = @m.interaction(
       name,
       who=@m.system,
       outcome=@m.done(),
@@ -117,55 +124,69 @@ let altered : Array[@m.Interaction[Alters, Unit, @m.System]] = {
         day: i.arg("day", @m.int),
         hours: i.arg("hours", @m.int),
       },
-      does=(i, _) => does(i),
     )
+    Ruled::{ asked, does, }
   }
   let it = (
     i : Alters,
+    place : Int32?,
     does : (@m.Host[Shift, Alters], @m.Event[Shift, Alters]) -> @m.Effect[
       Shift,
       Alters,
     ],
   ) => {
     @m.at(shift, e => @m.by_id(e[i.shift]), (x, e) => {
-      @m.always(does_(does(x, e)))
+      at_place(shift_pen, place, @m.always(shift_pen.apply(does(x, e))))
     })
   }
   [
-    one("Drops", i => [it(i, (x, _) => x.remove())]),
+    one("Drops", i => [it(i, None, (x, _) => x.remove())]),
     // The last of a day goes while another comes.
     one("Swaps", i => {
       [
         @m.at(crew, e => @m.by_id(e[i.shift.then(shift.f.crew)]), (x, e) => {
-          @m.always(shift_of(x.id(), e[i.day], e[i.hours]))
+          shift_pen.in_turn(
+            place=0,
+            @m.always(shift_of(x.id(), e[i.day], e[i.hours])),
+          )
         }),
-        it(i, (x, _) => x.remove()),
+        it(i, Some(1), (x, _) => x.remove()),
       ]
     }),
     // By the turn of the second there is one day more, and by that it goes.
     one("AddsAndDropsWhereTwo", i => {
       [
         @m.at(crew, e => @m.by_id(e[i.shift.then(shift.f.crew)]), (x, e) => {
-          @m.always(shift_of(x.id(), e[i.day], e[i.hours]))
-        }).in_turn(place=0, by=(_ : @m.Event[Crew, Alters]) => []),
+          shift_pen.in_turn(
+            place=0,
+            @m.always(shift_of(x.id(), e[i.day], e[i.hours])),
+          )
+        }),
         @m.at(shift, e => @m.by_id(e[i.shift]), (x, _) => {
-          @m.when(
-            x[shift.f.crew.then(crew.f.days)].more(@m.lit(1L)),
-            does_(x.remove()),
-          ).otherwise(@m.skip())
-        }).in_turn(place=1, by=(_ : @m.Event[Shift, Alters]) => []),
+          shift_pen.in_turn(
+            place=1,
+            @m.when(
+              x[shift.f.crew.then(crew.f.days)].more(@m.lit(1L)),
+              shift_pen.apply(x.remove()),
+            ).otherwise(@m.skip()),
+          )
+        }),
       ]
     }),
-    one("Puts", i => [it(i, (x, e) => x.set(shift.f.day, @m.some(e[i.day])))]),
-    one("PutsOff", i => [it(i, (x, _) => x.set(shift.f.day, @m.none()))]),
-    one("Corrects", i => [it(i, (x, e) => x.set(shift.f.hours, e[i.hours]))]),
+    one("Puts", i => {
+      [it(i, None, (x, e) => x.set(shift.f.day, @m.some(e[i.day])))]
+    }),
+    one("PutsOff", i => [it(i, None, (x, _) => x.set(shift.f.day, @m.none()))]),
+    one("Corrects", i => {
+      [it(i, None, (x, e) => x.set(shift.f.hours, e[i.hours]))]
+    }),
   ]
 }
 
 ///|
-let planned : Array[@m.Interaction[Plans, Unit, @m.System]] = {
+let planned : Array[Ruled[Plans]] = {
   let one = (name, does : (Plans) -> Array[@m.Step[Plans]]) => {
-    @m.interaction(
+    let asked : @m.Interaction[Plans, Unit, @m.System] = @m.interaction(
       name,
       who=@m.system,
       outcome=@m.done(),
@@ -174,23 +195,25 @@ let planned : Array[@m.Interaction[Plans, Unit, @m.System]] = {
         day: i.arg("day", @m.int),
         hours: i.arg("hours", @m.int),
       },
-      does=(i, _) => does(i),
     )
+    Ruled::{ asked, does, }
   }
   let sees = (x : @m.Host[Day, Plans]) => {
-    does_(
-      @m.born(seen_, _ => {
-        [
-          seen_.f.crew.from(x[day.f.crew]),
-          seen_.f.day.from(x[day.f.day]),
-          seen_.f.hours.from(x[day.f.hours]),
-        ]
-      }),
-    )
+    seen__pen.births(_ => {
+      [
+        seen_.f.crew.from(x[day.f.crew]),
+        seen_.f.day.from(x[day.f.day]),
+        seen_.f.hours.from(x[day.f.hours]),
+      ]
+    })
   }
-  let adds = (i : Plans) => {
+  let adds = (i : Plans, place : Int32?) => {
     @m.at(crew, e => @m.by_id(e[i.crew]), (x, e) => {
-      @m.always(shift_of(x.id(), e[i.day], e[i.hours]))
+      at_place(
+        shift_pen,
+        place,
+        @m.always(shift_of(x.id(), e[i.day], e[i.hours])),
+      )
     })
   }
   let that_day = (i : Plans, e : @m.Event[Day, Plans]) => {
@@ -200,15 +223,15 @@ let planned : Array[@m.Interaction[Plans, Unit, @m.System]] = {
     )
   }
   [
-    one("Adds", i => [adds(i)]),
+    one("Adds", i => [adds(i, None)]),
     // That somebody has looked is written down whether there is one or not.
     one("Looks", i => {
       [
         @m.at(day, e => that_day(i, e), (x, _) => @m.always(sees(x))),
         @m.at(crew, e => @m.by_id(e[i.crew]), (x, e) => {
           @m.always(
-            does_(
-              @m.born(seen_, _ => {
+            crew_pen.apply(
+              seen__pen.born(_ => {
                 [
                   seen_.f.crew.from(x.id()),
                   seen_.f.day.from(e[i.day]),
@@ -223,11 +246,10 @@ let planned : Array[@m.Interaction[Plans, Unit, @m.System]] = {
     // Both begin with what is there, and which of them does its work first is said.
     one("AddsAndLooks", i => {
       [
-        adds(i).in_turn(place=0, by=(_ : @m.Event[Crew, Plans]) => []),
-        @m.at(day, e => that_day(i, e), (x, _) => @m.always(sees(x))).in_turn(
-          place=1,
-          by=(_ : @m.Event[Day, Plans]) => [],
-        ),
+        adds(i, Some(0)),
+        @m.at(day, e => that_day(i, e), (x, _) => {
+          shift_pen.in_turn(place=1, @m.always(sees(x)))
+        }),
       ]
     }),
     one("LooksThrough", i => {
@@ -246,8 +268,8 @@ let planned : Array[@m.Interaction[Plans, Unit, @m.System]] = {
       [
         @m.at(crew, e => @m.by_id(e[i.crew]), (x, _) => {
           @m.always(
-            does_(
-              @m.born(seen_, _ => {
+            crew_pen.apply(
+              seen__pen.born(_ => {
                 [
                   seen_.f.crew.from(x.id()),
                   seen_.f.day.from(x[crew.f.days]),
@@ -262,7 +284,7 @@ let planned : Array[@m.Interaction[Plans, Unit, @m.System]] = {
     one("Disbands", i => {
       [
         @m.at(crew, e => @m.by_id(e[i.crew]), (x, _) => {
-          @m.always(does_(x.remove()))
+          @m.always(crew_pen.apply(x.remove()))
         }),
       ]
     }),
@@ -290,11 +312,11 @@ let founds : @m.Interaction[Founds, Unit, @m.System] = @m.interaction(
     shifts: i.appends(shift),
   },
   decide=(ctx, args, i) => {
-    let mine = ctx.numbered(i.crew, [crew.f.no.to(args[i.no])])
+    let mine = crew_pen.numbered(ctx, i.crew, [crew.f.no.to(args[i.no])])
     let out = [mine.row()]
     for n in 0L..<args[i.many] {
       out.push(
-        i.shifts.row([
+        shift_pen.row(i.shifts, [
           shift.f.crew.to(mine.id()),
           shift.f.day.to(Some(n / 2L)),
           shift.f.hours.to(1L),
@@ -303,7 +325,6 @@ let founds : @m.Interaction[Founds, Unit, @m.System] = @m.interaction(
     }
     out
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -316,10 +337,12 @@ let crews : @m.Module = @m.module_(
     seen_.part(),
     founds.part(),
     days.part(),
-    ..planned.map(i => i.part()),
-    ..altered.map(i => i.part()),
+    ..planned.map(i => i.asked.part()),
+    ..altered.map(i => i.asked.part()),
   ],
   wires=w => {
+    planned.each(i => i.wired(w))
+    altered.each(i => i.wired(w))
     // Whoever is made with a number beyond a hundred is there for one shift more.
     w.on(crew.born(), [
       @m.at(crew, _ => @m.own_row(), (x, _) => {
@@ -412,7 +435,7 @@ async fn Rota::by(
 ) -> String {
   let cap = self.t.under().env.cap
   let cells : @plan.Cells = { "day": Int(what.1), "hours": Int(what.2) }
-  if altered.iter().any(i => i.name == what.0) {
+  if altered.iter().any(i => i.asked.name == what.0) {
     cells["shift_id"] = Text(self.shift.text(cap))
   } else {
     cells["crew_id"] = Text(self.crew.text(cap))

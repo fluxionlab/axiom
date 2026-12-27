@@ -6,6 +6,8 @@
 struct Panel {
   hall : @m.Field[Panel, @m.Id[Hall], @m.Link]
   reeve : @m.Field[Panel, @m.Id[Reeve], @m.Link]
+  /// How high it hangs. Nothing goes by that.
+  height : @m.Field[Panel, Int64, @m.Mutable]
   many : @m.Field[Panel, Int64, @m.Derived]
   last : @m.Field[Panel, Int64?, @m.Derived]
 }
@@ -14,6 +16,7 @@ struct Panel {
 let panel_pen : @m.Pen[Panel] = @m.pen(@m.name("Panel"), c => {
   hall: c.refers("hall_id", hall.name),
   reeve: c.refers("reeve_id", reeve.name),
+  height: c.mutable("height", @m.int),
   many: c.derived("many", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
 })
@@ -148,6 +151,8 @@ let trace : @m.Entity[Trace] = trace_pen.entity()
 ///|
 struct Pins {
   many : @m.Field[Pins, Int64, @m.Told]
+  /// All panels in one hall, or each in its own.
+  one : @m.Field[Pins, Bool, @m.Told]
   halls : @m.Appends[Pins, Hall]
   reeves : @m.Appends[Pins, Reeve]
   bowls : @m.Appends[Pins, Bowl]
@@ -165,6 +170,7 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
   outcome=@m.done(),
   i => {
     many: i.arg("many", @m.int),
+    one: i.arg("one", @m.bool),
     halls: i.appends(hall),
     reeves: i.appends(reeve),
     bowls: i.appends(bowl),
@@ -182,12 +188,18 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
     ])
     let out = [at.row(), by.row()]
     let mut first = None
+    let mut its = hall_pen.numbered(ctx, i.halls, [hall.f.state.born(Open)])
+    out.push(its.row())
     for nr in 0L..<args[i.many] {
-      let its = hall_pen.numbered(ctx, i.halls, [hall.f.state.born(Open)])
+      if nr > 0L && !args[i.one] {
+        its = hall_pen.numbered(ctx, i.halls, [hall.f.state.born(Open)])
+        out.push(its.row())
+      }
       let who = reeve_pen.numbered(ctx, i.reeves, [reeve.f.level.to(1L)])
       let on = panel_pen.numbered(ctx, i.panels, [
         panel.f.hall.to(its.id()),
         panel.f.reeve.to(who.id()),
+        panel.f.height.to(0L),
       ])
       if first is None {
         first = Some(on.id())
@@ -203,7 +215,6 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
         poster.f.state.born(Open),
       ])
       out.append([
-        its.row(),
         who.row(),
         on.row(),
         one.row(),
@@ -252,6 +263,19 @@ let goes_away : @m.Interaction[Of_patron, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+struct Of_hall {
+  hall : @m.Field[Of_hall, @m.Id[Hall], @m.Told]
+}
+
+///|
+let hangs_higher : @m.Interaction[Of_hall, Unit, @m.System] = @m.interaction(
+  "HangsHigher",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { hall: i.arg_id("hall_id", hall.name, @m.anyones()), },
+)
+
+///|
 let told_anew : @m.Module = @m.module_(
   "told_anew",
   [
@@ -270,6 +294,7 @@ let told_anew : @m.Module = @m.module_(
     makes_room.part(),
     takes_down.part(),
     goes_away.part(),
+    hangs_higher.part(),
     @m.unfinished_goes_to(@m.system).part(),
   ],
   wires=w => {
@@ -302,6 +327,24 @@ let told_anew : @m.Module = @m.module_(
         ),
       ]
     })
+    w.when_asked(hangs_higher, (i, _) => {
+      [
+        @m.each(
+          panel,
+          within=panel.f.hall,
+          of=e => e[i.hall],
+          missing=not_found,
+          where_=(_, _) => @m.lit(true),
+          (x, _) => {
+            @m.always(
+              panel_pen.apply(
+                x.set(panel.f.height, x[panel.f.height] + @m.lit(1L)),
+              ),
+            )
+          },
+        ),
+      ]
+    })
     w.when_asked(throws_away, (i, _) => {
       [
         @m.at(bowl, e => @m.by_id(e[i.bowl], missing=@m.refuse(not_found)), (
@@ -327,20 +370,30 @@ let told_anew : @m.Module = @m.module_(
     let panel_of = (x : @m.Host[Poster, Poster]) => {
       @m.choose(x[f.marks].at_least(@m.lit(9L)), x[f.spare], x[f.panel])
     }
-    let by_nr = (e : @m.Event[Poster, Poster]) => [e[f.nr].first_least()]
     w.on(f.state.enters(Ended), [
-      @m.at(poster, _ => @m.own_row(), (x, _) => {
-        @m.always(poster_pen.apply(x.set(f.marks, x[f.marks] + @m.lit(1L))))
-      }).in_turn(place=0, by=by_nr),
-      @m.at(poster, _ => @m.own_row(), (x, _) => {
-        @m.always(
-          @m.apply(@m.born(shred, _ => [shred.f.panel.from(panel_of(x))]), more=[
-            @m.born(trace, _ => {
-              [trace.f.panel.from(panel_of(x)), trace.f.nr.from(x[f.nr])]
-            }),
-          ]),
+      @m.at(poster, _ => @m.own_row(), (x, e) => {
+        poster_pen.in_turn(
+          place=0,
+          by=[e[f.nr].first_least()],
+          @m.always(poster_pen.apply(x.set(f.marks, x[f.marks] + @m.lit(1L)))),
         )
-      }).in_turn(place=1, by=by_nr),
+      }),
+      @m.at(poster, _ => @m.own_row(), (x, e) => {
+        poster_pen.in_turn(
+          place=1,
+          by=[e[f.nr].first_least()],
+          @m.always(
+            poster_pen.apply(
+              shred_pen.born(_ => [shred.f.panel.from(panel_of(x))]),
+              more=[
+                trace_pen.born(_ => {
+                  [trace.f.panel.from(panel_of(x)), trace.f.nr.from(x[f.nr])]
+                }),
+              ],
+            ),
+          ),
+        )
+      }),
     ])
     w.when_asked(makes_room, (i, _) => {
       [
@@ -355,7 +408,7 @@ let told_anew : @m.Module = @m.module_(
               poster_pen.apply(
                 x.moves(f.state, from=[Open], to=Done, or_refuse=over),
                 more=[
-                  @m.born(poster, _ => {
+                  poster_pen.born(_ => {
                     [
                       f.bowl.from(x[f.bowl]),
                       f.panel.from(x[f.panel]),
@@ -389,6 +442,7 @@ async fn told_anew_of(
     let yard = Yard::open(under, told_anew, [])
     let born = yard.does(pins, yard.door.system("the yard"), [
         pins.f.many.to(many.to_int64()),
+        pins.f.one.to(false),
       ]).born
     let id = (entity : String) => {
       born.iter().find_first(r => r.entity == entity).unwrap().id
@@ -472,5 +526,43 @@ async test "many causes in one layer each bear a row that is numbered on its own
   )
   if wrong is Some(why) {
     fail(why)
+  }
+}
+
+///|
+/// The total of the hall goes by who looks after each panel, and that is as it was.
+async test "nothing a total goes by is another, and what it goes by is not read" {
+  for many in [1, 4, 60] {
+    let yard = Yard::open(@driver.SqliteDriver::open_memory(), told_anew, [])
+    let system = yard.door.system("the yard")
+    let at = yard.does(pins, system, [
+        pins.f.many.to(many.to_int64()),
+        pins.f.one.to(true),
+      ]).born
+      .iter()
+      .find_first(r => r.entity == "Hall")
+      .unwrap().id
+    let sent = yard.watched.during(() => {
+      ignore(
+        yard.does(hangs_higher, system, [
+          hangs_higher.f.hall.to(@m.Id::parse(at)),
+        ]),
+      )
+    })
+    assert_eq(
+      sent
+      .iter()
+      .filter(s => s.sql.contains("\"Reeve\""))
+      .map(s => s.sql)
+      .collect(),
+      [],
+    )
+    let rows = yard.watched.under.query(
+      "SELECT (SELECT count(*) FROM \"Panel\" WHERE \"height\" = 1), (SELECT \"total\" FROM \"Hall\")",
+      [],
+    )
+    assert_eq(rows[0].get_at(0), Some(Int(many.to_int64())))
+    assert_eq(rows[0].get_at(1), Some(Int(many.to_int64())))
+    yard.watched.under.close()
   }
 }

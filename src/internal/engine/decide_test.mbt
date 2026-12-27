@@ -18,8 +18,8 @@ fn Mind::codes(self : Mind) -> @code.Codes {
 }
 
 ///|
-/// A decision that reads boxes it alone can name, the things in them, and tags by their key; and
-/// writes the note of a box anew. All of that is held by what it asks for.
+/// A decision that reads boxes it alone can name, the things in them, and tags by their key. All of that is
+/// held by what it asks for.
 let minded : @plan.Program = {
   let columns = ["note", "sum"]
   let program = boxes([], reads=[
@@ -29,30 +29,25 @@ let minded : @plan.Program = {
       within="box",
       where_=None,
       may_leave_out=[],
-      order=[("at", false)],
+      order=[{ of: "at", rising: false, }],
       columns=["n"],
       as_read=[],
       may_grow=None,
     ),
     One(entity="Tag", key=Some(0), columns=["n"], as_read=[]),
-    Peek(entity="Box", columns~, why="the test"),
   ])
   let go = {
     ..program.asks[0],
-    // The box that is named is held from the start, so that its version can be made.
+    // The box that is named is held from the start.
     needs: [
       {
         entity: "Box",
-        find: ById(
-          the_box,
-          missing=Some(Refuse(refusal("not_found", status=404))),
-        ),
+        find: ById(the_box, missing=Some(Refuse(refusal("not_found")))),
         cond: Lit(Bool(true)),
         or_refuse: refusal("never"),
         as_read: None,
       },
     ],
-    rewrites: [{ entity: "Box", columns: ["note"], blind: None, }],
     refuses: [refusal("declined")],
     digests: ["mine"],
   }
@@ -395,17 +390,11 @@ async test "a decision that is over is told nothing any more" {
           },
         ),
         ("all", async fn() { ignore(port.all(1, "b2", except=None)) }),
-        ("peek", async fn() { ignore(port.peek(3, "b2")) }),
-        ("old", async fn() { ignore(port.old(0, "b2")) }),
         ("caller", async fn() { ignore(port.caller("User")) }),
         ("now", async fn() { ignore(port.now()) }),
         ("received", async fn() { ignore(port.received()) }),
         ("digest", async fn() { ignore(port.digest("mine", "x")) }),
         ("number", async fn() { ignore(port.number("Thing")) }),
-        (
-          "random_code",
-          async fn() { ignore(port.random_code(length=4, among="ab")) },
-        ),
       ]
       for way in ways {
         let how = ends(way.1)
@@ -432,23 +421,19 @@ async test "what a decision is given is its own" {
   with_mind("mind_own", async fn(engine, _, mind) {
     mind.says = async fn(port, told) {
       guard port.one(0, "b2") is Some(first) &&
-        port.old(0, "b1") is Some(old) &&
         port.all(1, "b2", except=None) is [thing] else {
         fail("they are there")
       }
       first.cells["note"] = Int(100L)
-      old.cells["note"] = Int(100L)
       thing.cells["n"] = Int(100L)
       told["x"] = Int(100L)
       guard port.one(0, "b2") is Some(again) &&
-        port.old(0, "b1") is Some(old) &&
         port.all(1, "b2", except=None) is [thing] &&
         again.cells["note"] is Int(a) &&
-        old.cells["note"] is Int(b) &&
         thing.cells["n"] is Int(c) else {
         fail("they are still there")
       }
-      a_thing(a + b + c)
+      a_thing(a + c)
     }
     ignore(@engine.dispatch(engine, going))
     assert_eq(sizes(engine), [16L])
@@ -544,21 +529,6 @@ async test "a decision has only what it has said it asks for, and hands over onl
       "a refusal it has not said",
       _ => raise @code.Declined::Declined(refusal("else")),
       "has not said that it refuses with else",
-    )
-    refuses(
-      "a rewrite nobody writes",
-      async fn(port) {
-        guard port.old(0, "b1") is Some(old) else { fail("it is there") }
-        [
-          Version(
-            rewrite=0,
-            id="b1",
-            version=old.version,
-            cells([("note", Int(1L))]),
-          ),
-        ]
-      },
-      "",
     )
     mind.says = (_, _) => raise @code.Declined::Declined(refusal("declined"))
     assert_eq(ends(() => ignore(@engine.dispatch(engine, going))), "declined")

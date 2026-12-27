@@ -199,14 +199,23 @@ pub fn[E, T, L : FurtherUp] lookup(
 
 ///|
 /// What causes rules. `V` is the row that does.
+#warnings("-unused_field")
 pub struct Source[V] {
-  priv plan : @plan.SourcePlan
+  priv what : What
+}
+
+///|
+priv enum What {
+  /// Something happens to a row in a dispatch.
+  Row(@plan.SourcePlan)
+  /// A moment comes, and begins one.
+  Due(@plan.TimerPlan)
 }
 
 ///|
 /// A row is made.
 pub fn[E] Entity::born(self : Entity[E]) -> Source[E] {
-  { plan: Born(self.plan.name), }
+  { what: Row(Born(self.plan.name)), }
 }
 
 ///|
@@ -215,18 +224,11 @@ pub fn[E, S : State] Field::enters(
   self : Field[E, S, Staged],
   state : S,
 ) -> Source[E] {
-  { plan: Enters(entity=self.of, column=self.name, state=Choice::text(state)), }
-}
-
-///|
-/// The same with the type of the row taken off, for `after`.
-pub struct Cause {
-  priv plan : @plan.SourcePlan
-}
-
-///|
-pub fn[V] Source::cause(self : Source[V]) -> Cause {
-  { plan: self.plan, }
+  {
+    what: Row(
+      Enters(entity=self.of, column=self.name, state=Choice::text(state)),
+    ),
+  }
 }
 
 ///|
@@ -325,6 +327,8 @@ pub struct Wiring {
   priv derived : Array[@plan.DerivedPlan]
   /// The rules of an interaction, by its name.
   priv asked : Array[(String, Array[@plan.StepPlan])]
+  /// The rules of a moment, with the timer it is of as it was in hand.
+  priv due : Array[(@plan.TimerPlan, Array[@plan.StepPlan])]
   priv gathered : Gathered
 }
 
@@ -337,7 +341,7 @@ pub fn[I, S, U] Wiring::when_asked(
   rules : (I, Me[I, U]) -> Array[Step[I]],
 ) -> Unit {
   let name = interaction.name
-  let mut before = interaction.plan.steps.length()
+  let mut before = 0
   for one in self.asked {
     if one.0 == name {
       before += one.1.length()
@@ -352,29 +356,41 @@ pub fn[I, S, U] Wiring::when_asked(
 }
 
 ///|
-/// These rules are done whenever `source` happens. `after`: where these happen in the same place, what
-/// they cause is done first.
+/// These rules are done whenever `source` happens. Any module may say it of any source, so what happens
+/// need not know what comes of it.
 pub fn[V] Wiring::on(
   self : Wiring,
   source : Source[V],
   steps : Array[Step[V]],
-  after~ : Array[Cause] = [],
 ) -> Unit {
   let mut before = 0
-  for w in self.wires {
-    if w.on == source.plan {
-      before += w.steps.length()
+  match source.what {
+    Row(plan) => {
+      for w in self.wires {
+        if w.on == plan {
+          before += w.steps.length()
+        }
+      }
+      let cause = match plan {
+        Born(entity) => "\{entity} born"
+        Enters(entity~, column~, state~) =>
+          "\{entity}.\{column} enters \{state}"
+      }
+      self.wires.push({
+        on: plan,
+        steps: self.gathered.steps("\{self.name}: \{cause}", steps, before~),
+      })
+    }
+    Due(timer) => {
+      for one in self.due {
+        if one.0.name == timer.name {
+          before += one.1.length()
+        }
+      }
+      let cause = "\{self.name}: \{timer.name} due"
+      self.due.push((timer, self.gathered.steps(cause, steps, before~)))
     }
   }
-  let cause = match source.plan {
-    Born(entity) => "\{entity} born"
-    Enters(entity~, column~, state~) => "\{entity}.\{column} enters \{state}"
-  }
-  self.wires.push({
-    on: source.plan,
-    steps: self.gathered.steps("\{self.name}: \{cause}", steps, before~),
-    after: after.map(c => c.plan),
-  })
 }
 
 ///|

@@ -1,10 +1,10 @@
 ///|
 fn star_step(host : HostPlan, arms : Array[ArmPlan]) -> StepPlan {
-  { name: "shine", entity: "Star", host, arms, line: None, }
+  { name: "shine", entity: "Star", host, arms, turns: [], }
 }
 
 ///|
-let refusal : RefusalPlan = { code: "no", status: 409, }
+let refusal : RefusalPlan = { code: "no", }
 
 ///|
 let to_lit : EffectPlan = Moves(
@@ -16,14 +16,15 @@ let to_lit : EffectPlan = Moves(
 
 ///|
 let new_star : EffectPlan = Born(entity="Star", [
-  { column: "state", value: Lit(Text("Lit")), even_if: [], },
+  { column: "state", value: Lit(Text("Lit")), left_out: [], over: None, },
 ])
 
 ///|
 let set_size : EffectPlan = Set({
   column: "size",
   value: Lit(Int(1L)),
-  even_if: [],
+  left_out: [],
+  over: None,
 })
 
 ///|
@@ -187,9 +188,9 @@ test "the rules of a cause are counted over all that hear it" {
   let program = {
     ..Program::empty(),
     wires: [
-      { on, steps: [{ ..step, name: "a", }], after: [], },
-      { on: Born("Star"), steps: [{ ..step, name: "b", }], after: [], },
-      { on, steps: [{ ..step, name: "c", }], after: [], },
+      { on, steps: [{ ..step, name: "a", }], },
+      { on: Born("Star"), steps: [{ ..step, name: "b", }], },
+      { on, steps: [{ ..step, name: "c", }], },
     ],
   }
   let lit : NodePlan = {

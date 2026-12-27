@@ -27,7 +27,7 @@ fn astray(program : @plan.Program) -> (Array[String], Array[String]) {
                 for gone in [step.entity, ..program.goes_along(step.entity)] {
                   asked.push((from(i), gone, Removed))
                 }
-              Set(_) | SetIfGiven(_) | Rewrite(_) => ()
+              Set(_) | SetIfGiven(_) => ()
             }
           }
           let missing = asked.filter_map(x => {
@@ -201,11 +201,13 @@ test "what is held by the applications the write side was settled with" {
       #|  [0] User KeyShare Caller, Layer(0), round 0, MakeOffer
       #|Asked("EditOffer")
       #|  0 EditOffer Asked
-      #|  1 Offer Changed(["title", "price"]) <- 0 EditOffer#1 Arm(0) 0
+      #|  1 Edited Born <- 0 EditOffer Decided 0
+      #|  2 Offer Changed(["title", "price"]) <- 1 orders: Edited born#1 Arm(0) 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, EditOffer
       #|  [1] Offer Share Seen, Item("offer_id"), round 0, EditOffer.offer_id
       #|  [2] Offer KeyShare Mine, Item("offer_id"), round 0, EditOffer.offer_id
-      #|  [3] Offer Change Rewrite, 0: hosts of EditOffer#1, round 0, EditOffer#1
+      #|  [3] Offer Change Read, Read(0), rehearsed, EditOffer
+      #|  [4] Offer Change Host, 1: hosts of orders: Edited born#1, node 1, orders: Edited born#1
       #|Asked("PlaceOrder")
       #|  0 PlaceOrder Asked
       #|  1 Order Born <- 0 PlaceOrder#1 Arm(1) 0
@@ -300,10 +302,10 @@ test "what is held by the applications the write side was settled with" {
       #|  [1] Refund Change AnsweredLate, Cause, round 0, SendRefund
       #|Due("OrderLapses")
       #|  0 Order Due
-      #|  1 Order Changed(["state"]) <- 0 OrderLapses due#1 Arm(0) 0
-      #|  2 Order Enters(column="state", state="lapsed") <- 0 OrderLapses due#1 Arm(0) 0
+      #|  1 Order Changed(["state"]) <- 0 orders: OrderLapses due#1 Arm(0) 0
+      #|  2 Order Enters(column="state", state="lapsed") <- 0 orders: OrderLapses due#1 Arm(0) 0
       #|  [0] Order Change Due, Cause, round 0, OrderLapses
-      #|  [1] Order Change Host, 0: hosts of OrderLapses due#1, round 0, OrderLapses due#1
+      #|  [1] Order Change Host, 0: hosts of orders: OrderLapses due#1, round 0, orders: OrderLapses due#1
       #|door Board share
       #|door Booking key
       #|door Offer share
@@ -406,13 +408,13 @@ test "what is held where somebody acts for another, is erased, or gives up a key
       #|  [3] Library Share NeedsUp, [2].library_id, round 2, Bring
       #|Due("Overdue")
       #|  0 Loan Due
-      #|  1 Loan Changed(["days"]) <- 0 Overdue due#1 Arm(0) 0
+      #|  1 Loan Changed(["days"]) <- 0 libraries: Overdue due#1 Arm(0) 0
       #|  [0] Loan Change Due, Cause, round 0, Overdue
       #|  [1] Library Share DueUp, [0].library_id, round 1, Overdue
-      #|  [2] Loan Change Host, 0: hosts of Overdue due#1, round 0, Overdue due#1
-      #|  [3] Library Share Up, [2].library_id, round 1, Overdue due#1
-      #|  [4] Library Share SweepEnter, 1: Event.library_id, node 1, Overdue due#1
-      #|  [5] Library Share LimitUp, 1: Event.library_id, node 1, Overdue due#1
+      #|  [2] Loan Change Host, 0: hosts of libraries: Overdue due#1, round 0, libraries: Overdue due#1
+      #|  [3] Library Share Up, [2].library_id, round 1, libraries: Overdue due#1
+      #|  [4] Library Share SweepEnter, 1: Event.library_id, node 1, libraries: Overdue due#1
+      #|  [5] Library Share LimitUp, 1: Event.library_id, node 1, libraries: Overdue due#1
       #|door Library key share
       #|door Loan key share
       #|door Reader key share
@@ -439,15 +441,19 @@ test "what is held where a row of his own is read through" {
         whose=@m.mine((l, me) => l[loan.f.reader].equals(me.id())),
       ),
     },
-    does=(i, _) => {
-      [
-        @m.at(library, e => @m.by_id(e[i.loan.then(loan.f.library)]), (l, _) => {
-          @m.always(@m.apply(l.set(library.f.most, @m.lit(1))))
-        }),
-      ]
-    },
   )
-  let modules = [libraries, @m.module_("more", [longer.part()])]
+  let modules = [
+    libraries,
+    @m.module_("more", [longer.part()], wires=w => {
+      w.when_asked(longer, (i, _) => {
+        [
+          @m.at(library, e => @m.by_id(e[i.loan.then(loan.f.library)]), (l, _) => {
+            @m.always(library_pen.apply(l.set(library.f.most, @m.lit(1))))
+          }),
+        ]
+      })
+    }),
+  ]
   assert_eq(@app.check_all(modules).map(f => "\{f}"), [])
   let roots = @check.program(plans(modules)).roots
   inspect(
@@ -498,7 +504,6 @@ test "each reason a row is held for has a case above" {
     ReadOf,
     ReadAnchor,
     ReadEnter,
-    Rewrite,
     Total,
     TotalUp,
     GateBirth,

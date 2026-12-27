@@ -70,7 +70,7 @@ let flood_ : @m.Pen[Flood] = @m.pen(@m.name("Flood"), c => {
 })
 
 ///|
-let not_standing : @m.Refusal = @m.refusal("not_standing", status=409)
+let not_standing : @m.Refusal = @m.refusal("not_standing")
 
 ///|
 struct Floods {

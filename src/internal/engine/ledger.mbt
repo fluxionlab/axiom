@@ -6,14 +6,18 @@
 priv struct Turn {
   n : Int32
   step : @plan.StepPlan
+  /// The row it is about, or that it looked for by its id and did not find any more.
+  mut about : @plan.RowKey?
   seen : Map[Place, Unit]
+  /// Which rows there are, wherever it has gone by that: of this entity, with something in these columns.
+  sought : Map[(String, Array[String]), Unit]
+  /// The rows it has made.
+  bore : Map[@plan.RowKey, Unit]
   /// Asked only for whether the row may be moved on from there.
   from_only : Map[Place, Unit]
   wrote : Map[Place, Wrote]
   /// Written, and still what it was: who is on record for it where another has made it so in this layer.
   still : Map[Place, Array[@land.Origin]]
-  /// What it has written of a version the decision has given, by the row.
-  gave : Map[@plan.RowKey, @plan.Cells]
 }
 
 ///|
@@ -83,9 +87,6 @@ priv struct Ledger {
   sets : Array[BasisSet]
   /// The decision hands over its rows. What is written without a rule at any other time is not its own.
   mut handing : Bool
-  /// The rows that are in a set of `sets`, by its number, once the versions the decision has given are written and
-  /// before any rule has done anything.
-  given : Map[(Int32, @plan.RowKey), Unit]
   /// The rows that have come into a set of `sets`, by its number: since when, and by whom. None where the
   /// decision has put it there itself.
   joined : Map[(Int32, @plan.RowKey), (Int32, String?)]
@@ -102,12 +103,22 @@ priv struct Ledger {
   lines : Map[(Place, @plan.RowKey), (@plan.Value, @plan.Value)?]
   /// Of each row that was made or has gone because others did, the group it stands for, and its key.
   stands_for : Map[@plan.RowKey, (String, @plan.Cells)]
-  /// It is all done once more, whatever is in no order the other way round.
-  other_way : Bool
+  round : Round
 }
 
 ///|
-fn Ledger::new(other_way~ : Bool = false) -> Ledger {
+/// In a test it is all done twice more, one turn after the other, each finding all that is done by then: once with
+/// whatever is in no order the one way round, and once the other way. If two have to do with each other of which nobody
+/// was asked which is first, one of these comes to something else than the first time.
+#derive(Eq)
+priv enum Round {
+  First
+  Forth
+  Back
+}
+
+///|
+fn Ledger::new(round~ : Round = First) -> Ledger {
   {
     turns: [],
     turn: None,
@@ -121,7 +132,6 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     bases: [],
     sets: [],
     handing: false,
-    given: Map([]),
     joined: Map([]),
     counts: Map([]),
     wrote_at: None,
@@ -130,7 +140,7 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     totals: Map([]),
     lines: Map([]),
     stands_for: Map([]),
-    other_way,
+    round,
   }
 }
 
@@ -190,6 +200,18 @@ fn Ledger::saw(self : Ledger, at : Place, value? : @plan.Value) -> Unit {
 }
 
 ///|
+/// Somebody goes by which rows there are with something in these columns.
+fn Ledger::seeks(
+  self : Ledger,
+  entity : String,
+  columns : Array[String],
+) -> Unit {
+  if self.mute == 0 && self.turn is Some(turn) {
+    turn.sought[(entity, columns)] = ()
+  }
+}
+
+///|
 /// What these were asked for is known now: `refuses` where nothing hangs on it but whether the
 /// dispatch goes on.
 fn Ledger::looked(
@@ -241,11 +263,13 @@ fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn {
   let turn : Turn = {
     n: self.turns.length(),
     step,
+    about: None,
     seen: Map([]),
+    sought: Map([]),
+    bore: Map([]),
     from_only: Map([]),
     wrote: Map([]),
     still: Map([]),
-    gave: Map([]),
   }
   self.turns.push(turn)
   self.turn = Some(turn)

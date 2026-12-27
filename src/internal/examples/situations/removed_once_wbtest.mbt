@@ -9,10 +9,13 @@ struct Barn {
 }
 
 ///|
-let barn : @m.Entity[Barn] = @m.entity(@m.name("Barn"), c => {
+let barn_pen : @m.Pen[Barn] = @m.pen(@m.name("Barn"), c => {
   sum: c.derived("sum", @m.int),
   many: c.derived("many", @m.int),
 })
+
+///|
+let barn : @m.Entity[Barn] = barn_pen.entity()
 
 ///|
 /// It goes with the one it lies on and with the one it is tied to, and stands in the way of the removal of the
@@ -30,7 +33,7 @@ struct Bale {
 let bale_name : @m.Name[Bale] = @m.name("Bale")
 
 ///|
-let bale : @m.Entity[Bale] = @m.entity(bale_name, c => {
+let bale_pen : @m.Pen[Bale] = @m.pen(bale_name, c => {
   barn: c.refers("barn_id", barn.name),
   on: c.refers_opt("on_id", bale_name, on_remove=@m.RemoveToo),
   tied: c.refers_opt("tied_id", bale_name, on_remove=@m.RemoveToo),
@@ -38,6 +41,9 @@ let bale : @m.Entity[Bale] = @m.entity(bale_name, c => {
   k: c.col("k", @m.int),
   n: c.mutable("n", @m.int),
 })
+
+///|
+let bale : @m.Entity[Bale] = bale_pen.entity()
 
 ///|
 struct Fetch {
@@ -85,7 +91,7 @@ async fn fetched(
     w.when_asked(fetch, (i, _) => {
       [
         @m.at(bale, e => @m.by_id(e[i.bale]), (x, _) => {
-          @m.always(@m.apply(x.remove()))
+          @m.always(bale_pen.apply(x.remove()))
         }),
       ]
     })

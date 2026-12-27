@@ -47,7 +47,7 @@ pub fn look_up_every(every : Span) -> LookUp {
 
 ///|
 /// The other side cannot be asked: it tells, or somebody settles it.
-pub fn never_look_up(why~ : String) -> LookUp {
+pub fn never_look_up(why~ : String = "") -> LookUp {
   { plan: Never(why), }
 }
 
@@ -82,58 +82,98 @@ pub fn[E, T] Expr::sent(
 ///|
 /// What is done where the answer comes and the row has gone on meanwhile.
 pub struct Late[E, P] {
-  priv make : (String, P, Gathered) -> @plan.LatePlan
+  priv make : (String, Entity[E], P, Gathered) -> @plan.LatePlan
 }
 
 ///|
-/// One of the two may be empty: that one is only recorded.
+/// The rules of one way an answer can come: none, or the one that says what becomes of the row it is about.
+fn[E, P] Gathered::answered(
+  self : Gathered,
+  of : Entity[E],
+  cause : String,
+  cases : ((Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[
+    E,
+    Answer[E, P],
+  ])?,
+) -> Array[@plan.StepPlan] {
+  self.steps(
+    cause,
+    match cases {
+      Some(cases) => [at(of, _ => own_row(), cases)]
+      None => []
+    },
+  )
+}
+
+///|
+/// One of the two may be left out: that one is only recorded.
 pub fn[E, P] late_does(
-  completed~ : (P) -> Array[Step[Answer[E, P]]],
-  failed~ : Array[Step[Answer[E, Failure]]],
+  completed? : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[
+    E,
+    Answer[E, P],
+  ],
+  failed? : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[
+    E,
+    Answer[E, Failure],
+  ],
 ) -> Late[E, P] {
   {
-    make: (name, p, into) => {
+    make: (name, of, p, into) => {
       Rules(
-        completed=into.steps("\{name} late completed", completed(p)),
-        failed=into.steps("\{name} late failed", failed),
+        completed=into.answered(
+          of,
+          "\{name} late completed",
+          completed.map(does => (h, e) => does(p, h, e)),
+        ),
+        failed=into.answered(of, "\{name} late failed", failed),
       )
     },
   }
 }
 
 ///|
-pub fn[E, P] late_only_recorded(why~ : String) -> Late[E, P] {
-  { make: (_, _, _) => OnlyRecorded(why), }
+pub fn[E, P] late_only_recorded(why~ : String = "") -> Late[E, P] {
+  { make: (_, _, _, _) => OnlyRecorded(why), }
 }
 
 ///|
 /// What is done where the other side says the opposite of what it said before.
 pub struct Turned[E, P] {
-  priv make : (String, P, Gathered) -> @plan.TurnedPlan
+  priv make : (String, Entity[E], P, Gathered) -> @plan.TurnedPlan
 }
 
 ///|
 /// `completed`: it had said that it was not done, and now says that it is; `failed` the other way
-/// round. One of them may be empty: that way it is only recorded. The rules are about the row that sent
-/// the request, in whatever state it is by now, and none may refuse, for it has happened. Somebody is to
-/// look at it all the same.
+/// round. One of them may be left out: that way it is only recorded. They are about the row that sent
+/// the request, in whatever state it is by now, and neither may refuse, for it has happened. Somebody is
+/// to look at it all the same.
 pub fn[E, P] turned_does(
-  completed~ : (P) -> Array[Step[Answer[E, P]]],
-  failed~ : Array[Step[Answer[E, Failure]]],
+  completed? : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[
+    E,
+    Answer[E, P],
+  ],
+  failed? : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[
+    E,
+    Answer[E, Failure],
+  ],
 ) -> Turned[E, P] {
   {
-    make: (name, p, into) => {
+    make: (name, of, p, into) => {
       Rules(
-        completed=into.steps("\{name} turned completed", completed(p)),
-        failed=into.steps("\{name} turned failed", failed),
+        completed=into.answered(
+          of,
+          "\{name} turned completed",
+          completed.map(does => (h, e) => does(p, h, e)),
+        ),
+        failed=into.answered(of, "\{name} turned failed", failed),
       )
     },
   }
 }
 
 ///|
-pub fn[E, P] turned_only_recorded(why~ : String) -> Turned[E, P] {
-  { make: (_, _, _) => OnlyRecorded(why), }
+pub fn[E, P] turned_only_recorded(why~ : String = "") -> Turned[E, P] {
+  { make: (_, _, _, _) => OnlyRecorded(why), }
 }
 
 ///|
@@ -147,6 +187,57 @@ pub struct Process[E, P] {
 }
 
 ///|
+/// Says what another system answers with, a name and a type for each: a plain value, a group of them, or the
+/// id of a row of ours.
+/// Whatever only a row of ours can have, a state, a stamp, a number in turn, what is counted, is not to
+/// be had here.
+pub struct Receipt[P] {
+  priv columns : Columns[P]
+}
+
+///|
+pub fn[P, T] Receipt::col(
+  self : Receipt[P],
+  name : String,
+  ty : Type[T],
+) -> Field[P, T, Fixed] {
+  self.columns.col(name, ty)
+}
+
+///|
+/// Its columns are named as those of a group in an entity are: `to_city`, after the name it has here.
+pub fn[P, G] Receipt::group(
+  self : Receipt[P],
+  name : String,
+  of : Group[G],
+) -> Placed[P, G, Fixed] {
+  self.columns.group(name, of)
+}
+
+///|
+/// The id of a row of ours, which it was sent and tells again. An answer with one that leads nowhere, for there never was
+/// such a row, it has been taken away, or it is one of another entity, writes nothing: it stands among what is unfinished
+/// with `not_found`.
+pub fn[P, R] Receipt::refers(
+  self : Receipt[P],
+  name : String,
+  to : Name[R],
+) -> Field[P, Id[R], Fixed] {
+  self.columns.col(name, id_type(to.raw))
+}
+
+///|
+/// The same where it may leave it out.
+pub fn[P, R] Receipt::refers_opt(
+  self : Receipt[P],
+  name : String,
+  to : Name[R],
+) -> Field[P, Id[R]?, Fixed] {
+  self.columns.col(name, opt(id_type(to.raw)))
+}
+
+///|
+/// Something another system does for a row, and it moves the state of that row, so only the pen can say it.
 /// Each way it can come back has its place, and none can be left out: it was done, it was plainly not
 /// done, it is not known, and the other side takes back what it said. `late`: what becomes of an answer
 /// that comes when another rule has taken the row away while the request was out. Where it is not said the
@@ -156,27 +247,74 @@ pub struct Process[E, P] {
 /// One in which it does not hold writes nothing: it stands among what is unfinished with the code of the
 /// check, and the row stays where it was.
 ///
+/// Every one of them says what becomes of the row that sent the request, and of no other: what is to be
+/// done to another is caused by the state this one comes into, `on(f.state.enters(..), ..)`.
+///
 /// The key every attempt is sent with is the process and the row, so what was refused is not sent again
 /// for the same row: that takes a new one.
-pub fn[E, S : State, P] process(
+pub fn[E, S : State, P] Pen::process(
+  self : Pen[E],
   name : String,
-  of~ : Entity[E],
   state~ : (E) -> Field[E, S, Staged],
   starts~ : Array[S],
   sends~ : (Host[E, Plain]) -> Array[Sent[E]],
   retry~ : Retry,
-  receipt~ : (Columns[P]) -> P,
-  completed~ : (P) -> Array[Step[Answer[E, P]]],
-  failed~ : Array[Step[Answer[E, Failure]]],
+  receipt~ : (Receipt[P]) -> P,
+  completed~ : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[
+    E,
+    Answer[E, P],
+  ],
+  failed~ : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[
+    E,
+    Answer[E, Failure],
+  ],
   unknown~ : S,
   look_up~ : LookUp,
   turned~ : Turned[E, P],
   late? : Late[E, P],
 ) -> Process[E, P] {
+  let of = self.entity
+  asked_outside(
+    name,
+    of,
+    self.signs(Bag::empty()),
+    state(of.f).name,
+    starts.map(s => Choice::text(s)),
+    sends({ unit: (), }),
+    retry,
+    c => receipt({ columns: c, }),
+    completed=(f, into) => {
+      into.answered(of, "\{name} completed", Some((h, e) => completed(f, h, e)))
+    },
+    failed=into => into.answered(of, "\{name} failed", Some(failed)),
+    unknown=Choice::text(unknown),
+    look_up,
+    turned,
+    late,
+  )
+}
+
+///|
+fn[E, P] asked_outside(
+  name : String,
+  of : Entity[E],
+  bag : Bag,
+  column : String,
+  starts : Array[String],
+  sends : Array[Sent[E]],
+  retry : Retry,
+  receipt : (Columns[P]) -> P,
+  completed~ : (P, Gathered) -> Array[@plan.StepPlan],
+  failed~ : (Gathered) -> Array[@plan.StepPlan],
+  unknown~ : String,
+  look_up : LookUp,
+  turned : Turned[E, P],
+  late : Late[E, P]?,
+) -> Process[E, P] {
   let c : Columns[P] = Columns::new(name)
   let f = receipt(c)
   let into = Gathered::new()
-  into.used.push((name, of.plan))
+  into.add(name, bag)
   into.unfit.append(c.gathered.unfit)
   // An answer is looked at by itself: nothing else is held for it.
   let checks = c.checks.copy()
@@ -205,12 +343,12 @@ pub fn[E, S : State, P] process(
   let plan : @plan.ProcessPlan = {
     name,
     entity: of.plan.name,
-    column: state(of.f).name,
-    starts: starts.map(s => Choice::text(s)),
-    sends: sends({ unit: (), }).map(s => (s.plan)(of.plan.name)),
+    column,
+    starts,
+    sends: sends.map(s => (s.plan)(of.plan.name)),
     times: retry.times,
     within: retry.within.ms,
-    unknown: Choice::text(unknown),
+    unknown,
     look_up: look_up.plan,
     receipt: c.columns.map(c => {
       name: c.name,
@@ -224,11 +362,11 @@ pub fn[E, S : State, P] process(
       owners: c.owners,
     }),
     checks: c.checks,
-    completed: into.steps("\{name} completed", completed(f)),
-    failed: into.steps("\{name} failed", failed),
-    turned: (turned.make)(name, f, into),
+    completed: completed(f, into),
+    failed: failed(into),
+    turned: (turned.make)(name, of, f, into),
     late: match late {
-      Some(late) => (late.make)(name, f, into)
+      Some(late) => (late.make)(name, of, f, into)
       None => Unsaid
     },
   }
@@ -251,21 +389,22 @@ pub impl Moment for Time
 pub impl[T : Moment] Moment for T?
 
 ///|
-/// Rules that are done when a moment has come.
-pub struct Timer {
+/// A moment that comes for a row of `E`.
+pub struct Timer[E] {
   priv plan : @plan.TimerPlan
   priv gathered : Gathered
 }
 
 ///|
-/// When the moment in `at` has come and `while_` holds. Both are asked again under the lock.
+/// It comes when the time in `at` is there and `while_` holds. Both are asked again under the lock. What is
+/// done then is said in the wires of a module, with `on(timer.due(), ..)`; an application in which nobody
+/// says it is not opened.
 pub fn[E, T : Moment, K : Stored] timer(
   name : String,
   of~ : Entity[E],
   at~ : (E) -> Field[E, T, K],
   while_~ : (Host[E, Plain]) -> Expr[E, Plain, Bool],
-  does~ : Array[Step[Answer[E, Due]]],
-) -> Timer {
+) -> Timer[E] {
   let into = Gathered::new()
   into.used.push((name, of.plan))
   {
@@ -274,15 +413,21 @@ pub fn[E, T : Moment, K : Stored] timer(
       entity: of.plan.name,
       at: at(of.f).name,
       while_: while_({ unit: (), }).ast,
-      steps: into.steps("\{name} due", does),
+      steps: [],
     },
     gathered: into,
   }
 }
 
 ///|
-pub fn Timer::part(self : Timer) -> Part {
+pub fn[E] Timer::part(self : Timer[E]) -> Part {
   Part::of(Timer(self.plan), self.gathered)
+}
+
+///|
+/// The moment has come: `own_row()` is the row it has come for.
+pub fn[E] Timer::due(self : Timer[E]) -> Source[Answer[E, Due]] {
+  { what: Due(self.plan), }
 }
 
 ///|
@@ -304,7 +449,7 @@ pub fn[U] unfinished_goes_to(
 ///|
 /// Nobody does. It is kept, and why that is enough.
 pub fn unfinished_only_kept(
-  why~ : String,
+  why~ : String = "",
   tries~ : Int32 = 3,
   apart~ : Span = minutes(1L),
 ) -> Unfinished {

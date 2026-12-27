@@ -29,7 +29,7 @@ fn walked(
 ///|
 /// Rooms somebody has, with notes of whoever writes them there.
 fn house() -> @plan.Program {
-  let words : @plan.TypePlan = Personal(Text(0, 99), false)
+  let words : @plan.TypePlan = Personal(Text(0, 99), on_record=false)
   plain_program("house", [
     ("Human", []),
     ("Room", [col("whose", Id("Human"), how=Link)]),
@@ -163,7 +163,7 @@ async test "postgres: nothing of somebody who was erased is written again" {
 /// A report that says of whom it is, and a failure of something that was sent for a post.
 fn told_of() -> @plan.Program {
   let program = club()
-  let words : @plan.TypePlan = Personal(Text(0, 99), false)
+  let words : @plan.TypePlan = Personal(Text(0, 99), on_record=false)
   {
     ..program,
     asks: [
@@ -253,7 +253,7 @@ async fn received_and_never_done(driver : &@driver.DatabaseDriver) -> Unit {
   for one in [("r1", "u1"), ("r2", "u1"), ("r3", "u2")] {
     assert_eq(keeps(a_telling(one.0, one.1, "name of \{one.0}")), New)
   }
-  ends("r2", Refused({ code: "no", status: 409, }))
+  ends("r2", Refused({ code: "no", }))
   // The other side says why it has failed, and may well name whom it was sent about.
   let failure : Received = {
     id: "r4",
@@ -363,7 +363,7 @@ async test "postgres: what was given up and is told again is whole again" {
 ///|
 /// A copy that is not there and one that was erased are two, and another comes after either.
 async fn none_and_erased(driver : &@driver.DatabaseDriver) -> Unit {
-  let copied : @plan.TypePlan = Opt(Personal(Text(0, 99), false))
+  let copied : @plan.TypePlan = Opt(Personal(Text(0, 99), on_record=false))
   let tables = opened(
     driver,
     plain_program("copies", [("House", [col("last", copied, how=Derived)])]),
@@ -487,7 +487,7 @@ async fn cleared_at_once(driver : &@driver.DatabaseDriver) -> Unit {
         let cells = r.cells.copy()
         cells["nr"] = Int(i.to_int64())
         ignore(keep(tx, tables, { ..r, cells, }))
-        conclude(tx, tables, r.id, Refused({ code: "no", status: 409, }), at=4L)
+        conclude(tx, tables, r.id, Refused({ code: "no", }), at=4L)
       }
     })
     let asked = []

@@ -198,21 +198,24 @@ let card_pen : @m.Pen[Card] = @m.pen(@m.name("Card"), c => {
 let card : @m.Entity[Card] = card_pen.entity()
 
 ///|
-let card_lapses : @m.Timer = @m.timer(
+let card_lapses : @m.Timer[Card] = @m.timer(
   "CardLapses",
   of=card,
   at=x => x.due,
   while_=x => x[card.f.state].among([Open]),
-  does=[
-    @m.at(card, _ => @m.own_row(), (x, _) => {
-      goes(card_pen, x, card.f.state, Done)
-    }),
-  ],
 )
 
 ///|
+fn[V] on_card_lapses(
+  x : @m.Host[Card, V],
+  _ : @m.Event[Card, V],
+) -> @m.Cases[Card, V] {
+  goes(card_pen, x, card.f.state, Done)
+}
+
+///|
 /// It waits as long as the tag of the card says so: whoever changes a card has to look there.
-let card_waits : @m.Timer = @m.timer(
+let card_waits : @m.Timer[Card] = @m.timer(
   "CardWaits",
   of=card,
   at=x => x.due,
@@ -220,12 +223,15 @@ let card_waits : @m.Timer = @m.timer(
     x[card.f.tag.then(tag.f.weight)].at_most(@m.lit(-1L)) &
     x[card.f.state].among([Open])
   },
-  does=[
-    @m.at(card, _ => @m.own_row(), (x, _) => {
-      goes(card_pen, x, card.f.state, Done)
-    }),
-  ],
 )
+
+///|
+fn[V] on_card_waits(
+  x : @m.Host[Card, V],
+  _ : @m.Event[Card, V],
+) -> @m.Cases[Card, V] {
+  goes(card_pen, x, card.f.state, Done)
+}
 
 ///|
 struct Line {
@@ -506,14 +512,15 @@ let errand_pen : @m.Pen[Errand] = @m.pen(@m.name("Errand"), c => {
 let errand : @m.Entity[Errand] = errand_pen.entity()
 
 ///|
-fn errand_ends(to : PrintState) -> @m.Step[@m.Answer[Errand, @m.Failure]] {
-  @m.at(errand, _ => @m.own_row(), (x, _) => {
-    @m.always(
-      errand_pen.apply(
-        x.moves(errand.f.state, from=[Asked, Unclear], to~, or_refuse=over),
-      ),
-    )
-  })
+fn[V] errand_ends(
+  x : @m.Host[Errand, V],
+  to : PrintState,
+) -> @m.Cases[Errand, V] {
+  @m.always(
+    errand_pen.apply(
+      x.moves(errand.f.state, from=[Asked, Unclear], to~, or_refuse=over),
+    ),
+  )
 }
 
 ///|
@@ -529,23 +536,8 @@ let runner : @m.Process[Errand, Receipt] = errand_pen.process(
   },
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { link: c.col("link", @m.text(least=1, most=200)), },
-  completed=_ => {
-    [
-      @m.at(errand, _ => @m.own_row(), (x, _) => {
-        @m.always(
-          errand_pen.apply(
-            x.moves(
-              errand.f.state,
-              from=[Asked, Unclear],
-              to=Printed,
-              or_refuse=over,
-            ),
-          ),
-        )
-      }),
-    ]
-  },
-  failed=[errand_ends(Failed)],
+  completed=(_, x, _) => errand_ends(x, Printed),
+  failed=(x, _) => errand_ends(x, Failed),
   unknown=Unclear,
   look_up=@m.look_up_every(@m.minutes(5)),
   turned=@m.turned_only_recorded(why="somebody looks after the runner"),
@@ -571,9 +563,12 @@ struct Clip {
 }
 
 ///|
-let clip : @m.Entity[Clip] = @m.entity(@m.name("Clip"), c => {
+let clip_pen : @m.Pen[Clip] = @m.pen(@m.name("Clip"), c => {
   stack: c.refers("stack_id", stack.name),
 })
+
+///|
+let clip : @m.Entity[Clip] = clip_pen.entity()
 
 ///|
 struct Leaf {
@@ -883,7 +878,7 @@ let many_ways : @m.Module = ways_with([])
 
 ///|
 /// `more`: timers there are beside the one.
-fn ways_with(more : Array[@m.Timer]) -> @m.Module {
+fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
   @m.module_(
     "many_ways",
     [
@@ -924,6 +919,11 @@ fn ways_with(more : Array[@m.Timer]) -> @m.Module {
       @m.unfinished_goes_to(@m.system).part(),
     ],
     wires=w => {
+      w.on(card_lapses.due(), [@m.at(card, _ => @m.own_row(), on_card_lapses)])
+      w.on(card_waits.due(), [@m.at(card, _ => @m.own_row(), on_card_waits)])
+      for one in more {
+        w.on(one.due(), [@m.at(card, _ => @m.own_row(), on_card_lapses)])
+      }
       w.compute(room.f.marks, @m.count(mark, by=mark.f.room))
       w.compute(
         card.f.last,
@@ -1156,13 +1156,14 @@ fn ways_with(more : Array[@m.Timer]) -> @m.Module {
       ])
       w.on(item.f.way.enters(Weighs), [
         @m.at(room, e => @m.by_id(e[item.f.room]), (_, e) => {
-          @m.always(
-            token_pen.births(_ => {
-              [token.f.tag.from(e[item.f.tag]), token.f.state.born(Open)]
-            }),
+          token_pen.in_turn(
+            by=[e[item.f.tag.then(tag.f.weight)].first_least()],
+            @m.always(
+              token_pen.births(_ => {
+                [token.f.tag.from(e[item.f.tag]), token.f.state.born(Open)]
+              }),
+            ),
           )
-        }).in_turn(place=0, by=(e : @m.Event[Item, Item]) => {
-          [e[item.f.tag.then(tag.f.weight)].first_least()]
         }),
       ])
       // Whether a stub may still come to a card hangs on the tag of the card, which nobody else asks.
@@ -1580,17 +1581,9 @@ async fn Yard::with_timers(
   timers : Int32,
 ) -> Yard {
   let more = Array::makei(timers - 1, i => {
-    @m.timer(
-      "CardIsLate\{i}",
-      of=card,
-      at=x => x.due,
-      while_=x => x[card.f.state].among([Ended]),
-      does=[
-        @m.at(card, _ => @m.own_row(), (x, _) => {
-          goes(card_pen, x, card.f.state, Done)
-        }),
-      ],
-    )
+    @m.timer("CardIsLate\{i}", of=card, at=x => x.due, while_=x => {
+      x[card.f.state].among([Ended])
+    })
   })
   Yard::open(under, ways_with(more), [at_once(runner)], digest_keys={
     "told": b"0123456789abcdef0123456789abcdef",

@@ -341,6 +341,22 @@ let sets_up : @m.Interaction[Sets_up, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+/// What an urn is to become: the decision has seen it, and hands over what it makes of it.
+struct Redone {
+  urn : @m.Field[Redone, @m.Id[Urn], @m.Link]
+  n : @m.Field[Redone, Int64, @m.Fixed]
+}
+
+///|
+let redone_pen : @m.Pen[Redone] = @m.pen(@m.name("Redone"), c => {
+  urn: c.refers("urn_id", @m.name("Urn")),
+  n: c.col("n", @m.int),
+})
+
+///|
+let redone : @m.Entity[Redone] = redone_pen.entity()
+
+///|
 struct Stirs {
   rack : @m.Field[Stirs, @m.Id[Rack], @m.Told]
   wardens : @m.Field[Stirs, Array[@m.Id[Warden]], @m.Told]
@@ -351,7 +367,7 @@ struct Stirs {
   set : @m.ProtectsSet[Stirs, Urn, Rack]?
   rows : @m.Appends[Stirs, Urn]
   plaques : @m.Appends[Stirs, Plaque]
-  anew : @m.Rewrites[Stirs, Urn]?
+  redone : @m.Appends[Stirs, Redone]
 }
 
 ///|
@@ -395,27 +411,37 @@ fn Odd::stirs(
             x => [x.k.col()],
           ),
         )
+      } else if self is Anew && !makes {
+        Some(
+          i.protects_set(
+            urn,
+            within=x => x.rack,
+            where_=(_, _) => @m.lit(true),
+            x => [x.n.col()],
+          ),
+        )
       } else {
         None
       },
       rows: i.appends(urn),
       plaques: i.appends(plaque_pen.entity()),
-      anew: if self is Anew && !makes {
-        Some(i.rewrites(urn, x => [x.n.col()]))
-      } else {
-        None
-      },
+      redone: i.appends(redone),
     },
     decide=(ctx, args, i) => {
-      if i.set is Some(set) {
-        ignore(ctx.all(set, args[i.rack]))
-      }
       let f = urn.f
       let out = []
-      if i.anew is Some(anew) {
-        for id in args[i.urns] {
-          guard ctx.old(anew, id) is Some(old) else { continue }
-          out.push(pen.version(anew, old, [f.n.becomes(old[f.n] + 1L)]))
+      if i.set is Some(set) {
+        let there = ctx.all(set, args[i.rack])
+        if self is Anew {
+          for old in there {
+            guard args[i.urns].contains(old.id()) else { continue }
+            out.push(
+              redone_pen.row(i.redone, [
+                redone.f.urn.to(old.id()),
+                redone.f.n.to(old[f.n] + 1L),
+              ]),
+            )
+          }
         }
       }
       if self is OneOf && !makes {
@@ -450,19 +476,6 @@ fn Odd::stirs(
       }
       out
     },
-    does=(i, _) => {
-      guard i.anew is Some(anew) else { return [] }
-      [
-        @m.each(
-          urn,
-          within=urn.f.rack,
-          of=e => e[i.rack],
-          missing=not_found,
-          where_=(_, _) => @m.lit(true),
-          (x, _) => @m.always(pen.apply(x.rewrite(anew))),
-        ),
-      ]
-    },
   )
 }
 
@@ -483,9 +496,9 @@ fn Odd::module_(
   let pen = self.urns()
   let urn = pen.entity()
   let f = urn.f
-  let lid = @m.entity(@m.name("Lid"), c => {
+  let lid = @m.pen(@m.name("Lid"), c => {
     urn: c.refers("urn_id", urn.name, on_remove=@m.Refuse),
-  })
+  }).entity()
   let fills = self.stirs("Fills", pen, makes=true)
   let stirs = self.stirs("Stirs", pen, makes=self.makes())
   let more = (x : @m.Host[Urn, Stirs]) => x.set(f.n, x[f.n] + @m.lit(1L))
@@ -521,7 +534,7 @@ fn Odd::module_(
           of~,
           missing=not_found,
           where_=all,
-          any_order="each does the same",
+          through=@m.any_order(why="each does the same"),
           plain,
         )
       AtLeastOne =>
@@ -541,8 +554,7 @@ fn Odd::module_(
           of~,
           missing=not_found,
           where_=all,
-          order_by=[f.n.falling(), f.k.rising()],
-          take=100,
+          through=@m.only_first(100, by=f.n.falling(), more=[f.k.rising()]),
           plain,
         )
       WithNew =>
@@ -590,6 +602,7 @@ fn Odd::module_(
       urn.part(),
       lid.part(),
       plaque_pen.entity().part(),
+      redone.part(),
       sets_up.part(),
       fills.part(),
       stirs.part(),
@@ -607,7 +620,15 @@ fn Odd::module_(
         }),
       )
       match self {
-        DecidesByLive | Anew | OneOf => ()
+        DecidesByLive | OneOf => ()
+        Anew => {
+          let over = @m.over_what_came_between(why="the decision has seen it")
+          w.on(redone.born(), [
+            @m.at(urn, e => @m.by_id(e[redone.f.urn]), (x, e) => {
+              @m.always(pen.apply(x.set(f.n, e[redone.f.n], over~)))
+            }),
+          ])
+        }
         MaybeOne =>
           w.when_asked(stirs, (i, _) => {
             [

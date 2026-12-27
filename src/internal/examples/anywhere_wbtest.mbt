@@ -8,8 +8,8 @@ let tables : @plan.EntityPlan = plain_entity("Table", [
   ("up_id", Opt(Id("Table"))),
   ("now_id", Opt(Points("Table", "it is moved"))),
   ("opt", Opt(Int)),
-  ("his", Personal(Int, false)),
-  ("his_opt", Personal(Opt(Int), true)),
+  ("his", Personal(Int, on_record=false)),
+  ("his_opt", Personal(Opt(Int), on_record=true)),
 ])
 
 ///|
@@ -44,7 +44,7 @@ fn plain_entity(
 }
 
 ///|
-let refused_so : @plan.RefusalPlan = { code: "no", status: 409, }
+let refused_so : @plan.RefusalPlan = { code: "no", }
 
 ///|
 let holds_always : @plan.Ast = Lit(Bool(true))
@@ -101,7 +101,6 @@ fn bare_ask(who : @plan.WhoPlan) -> @plan.AskPlan {
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     steps: [],
@@ -200,6 +199,7 @@ fn holding_all(
       ],
       wires,
       derived,
+      said: [],
       unrecorded: [],
       used: [],
       unfit: [],
@@ -237,7 +237,7 @@ fn slots_of_a_step() -> Array[
     entity: "Table",
     host,
     arms,
-    line: None,
+    turns: [],
   }
   let found : @plan.HostPlan = At(ById(Lit(NoValue), missing=None))
   let then = (does : @plan.ThenPlan) => @plan.ArmPlan::{
@@ -247,7 +247,8 @@ fn slots_of_a_step() -> Array[
   let cell = (x : @plan.Ast) => @plan.CellPlan::{
     column: "n",
     value: x,
-    even_if: [],
+    left_out: [],
+    over: None,
   }
   let sets = (x : @plan.Ast) => @plan.ThenPlan::Apply([Set(cell(x))])
   let all = (of : @plan.Ast, where_ : @plan.Ast, shut : @plan.ShutPlan) => {
@@ -259,6 +260,7 @@ fn slots_of_a_step() -> Array[
       if_none: None,
       where_,
       order: Unsaid,
+      order_from: None,
       take: None,
       with_new: None,
       shut,
@@ -373,7 +375,12 @@ fn slots_of_a_step() -> Array[
       "which goes first",
       [],
       true,
-      x => { ..step(found, []), line: Some({ place: 0, by: [(x, true)], }), },
+      x => {
+        ..step(found, []),
+        turns: [
+          { pen: "Dish", line: { place: 0, by: [{ of: x, rising: true, }], }, },
+        ],
+      },
     ),
   ]
 }
@@ -396,7 +403,7 @@ fn causes() -> Array[
       "a birth",
       "Dish",
       None,
-      s => holding_all([], wires=[{ on: Born("Dish"), steps: [s], after: [], }]),
+      s => holding_all([], wires=[{ on: Born("Dish"), steps: [s], }]),
     ),
     (
       "a state",
@@ -408,7 +415,7 @@ fn causes() -> Array[
           column="n",
           state="on",
         )
-        holding_all([], wires=[{ on, steps: [s], after: [], }])
+        holding_all([], wires=[{ on, steps: [s], }])
       },
     ),
     (
@@ -517,7 +524,7 @@ fn typed_places() -> Array[
       "what is personal",
       ty => {
         holding_all([
-          Interaction({ ..ask, items: [item(Personal(ty, false))], }),
+          Interaction({ ..ask, items: [item(Personal(ty, on_record=false))], }),
         ])
       },
     ),
@@ -655,7 +662,7 @@ fn places_for() -> Array[PlaceFor] {
   // ---- the row a decision asks for is found as a rule finds its own
   for slot in slots_of_a_step() {
     let (about, rows, _, make) = slot
-    if rows is [] && make(t).host is At(_) && make(t).line is None {
+    if rows is [] && make(t).host is At(_) && make(t).turns is [] {
       out.push(
         place_for(
           "before the decision, \{about}",
@@ -1051,6 +1058,7 @@ test "what is wrong with an expression is told wherever it is written down" {
             parts: bad.beside,
             wires: [],
             derived: [],
+            said: [],
             unrecorded: [],
             used: [],
             unfit: [],
@@ -1244,8 +1252,8 @@ fn Step_::makes(self : Step_, ty : @plan.TypePlan) -> @plan.TypePlan? {
     (Then, _) => Some(ty)
     (MaybeThen | NowThen, _) => Some(Opt(ty))
     (MaybeThenOpt, Opt(_)) => Some(ty)
-    (MaybeThenPersonalOpt, Personal(Opt(t), on_record)) =>
-      Some(Opt(Personal(t, on_record)))
+    (MaybeThenPersonalOpt, Personal(Opt(t), on_record~)) =>
+      Some(Opt(Personal(t, on_record~)))
     _ => None
   }
 }
@@ -1380,15 +1388,15 @@ test "what is wrong with a kind of caller is told wherever he is named" {
   let wrong = []
   let heard : Array[String] = []
   for placed in placed() {
-    let plans = [..placed.1, ..placed.0.modules].map(m => m.plan(cap))
+    let plans = @m.plans_of_modules([..placed.1, ..placed.0.modules], cap)
     let rest = plans.map(m => {
       ..m,
       parts: m.parts.filter(p => !(p is Interaction(_))),
     })
     let who_ask = (modules : Array[@m.Module]) => {
       let whos : Array[@plan.WhoPlan] = []
-      for m in modules {
-        for part in m.plan(cap).parts {
+      for m in @m.plans_of_modules(modules, cap) {
+        for part in m.parts {
           if part is Interaction(ask) && !whos.contains(ask.who) {
             whos.push(ask.who)
           }
@@ -1448,7 +1456,6 @@ test "what is wrong with a kind of caller is told wherever he is named" {
     "C2.caller_name_twice", "C2.entity_two_shapes", "C35.never_yet_erased", "C35.live_always_holds",
     "C35.waives_for_another", "C35.erased_still_counts", "C41.claim_personal_inside",
     "C38.two_kinds_on_one_table", "C41.claim_personal_and_not", "C35.waives_nothing_no_codes",
-    "C35.waives_unknown_no_codes", "C37.empty_reason.never_stops", "C37.empty_reason.even_if_not_live",
-    "C37.empty_reason.not_personal_claim",
+    "C35.waives_unknown_no_codes",
   ])
 }

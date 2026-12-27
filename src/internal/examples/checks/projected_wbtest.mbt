@@ -9,12 +9,15 @@ priv struct Crate {
 }
 
 ///|
-let crate : @m.Entity[Crate] = @m.entity(@m.name("Crate"), c => {
+let crate_pen : @m.Pen[Crate] = @m.pen(@m.name("Crate"), c => {
   shop: c.refers("shop_id", shop.name),
   kind: c.mutable("kind", @m.opt(@m.int)),
   weight: c.mutable("weight", @m.int),
   due: c.col("due", @m.time),
 })
+
+///|
+let crate : @m.Entity[Crate] = crate_pen.entity()
 
 ///|
 /// All of one kind in one shop.
@@ -74,9 +77,12 @@ priv struct Stick {
 }
 
 ///|
-let stick : @m.Entity[Stick] = @m.entity(@m.name("Stick"), c => {
+let stick_pen : @m.Pen[Stick] = @m.pen(@m.name("Stick"), c => {
   pile: c.refers("pile_id", pile.name),
 })
+
+///|
+let stick : @m.Entity[Stick] = stick_pen.entity()
 
 ///|
 priv struct Heap {
@@ -133,8 +139,22 @@ fn[V] nothing(of : @m.Entity[V]) -> @m.Step[V] {
 }
 
 ///|
+let overdue : @m.Timer[Batch] = @m.timer("Overdue", of=batch, at=f => f.due, while_=_ => {
+  @m.lit(true)
+})
+
+///|
+/// Nobody has it: it is made here once more.
+let pile_pen : @m.Pen[Pile] = @m.pen(@m.name("Pile"), c => {
+  crates: c.derived("crates", @m.int),
+  shop: c.refers("shop_id", shop.name),
+  kind: c.col("kind", @m.int),
+  weight: c.derived("weight", @m.int),
+})
+
+///|
 /// The rules of whoever asks for it.
-fn piling(does : (Piled) -> Array[@m.Step[Piled]]) -> @m.Part {
+fn piling(does : (Piled) -> Array[@m.Step[Piled]]) -> Array[@m.Module] {
   let turn : @m.Interaction[Piled, Unit, @m.System] = @m.interaction(
     "Piles",
     who=@m.system,
@@ -143,9 +163,8 @@ fn piling(does : (Piled) -> Array[@m.Step[Piled]]) -> @m.Part {
       shop: i.arg_id("shop_id", shop.name, @m.anyones()),
       kind: i.arg("kind", @m.int),
     },
-    does=(i, _) => does(i),
   )
-  turn.part()
+  piles([turn.part()], more=w => w.when_asked(turn, (i, _) => does(i)))
 }
 
 ///|
@@ -158,17 +177,15 @@ let projected : Array[Example] = [
   yes(
     "projection_asked",
     "a rule goes by how many there are",
-    piles([
-      piling(i => {
-        [
-          @m.at(pile, the_pile(i), (x, _) => {
-            @m.when(x[pile.f.crates].more(@m.lit(9L)), @m.refuse(full)).otherwise(
-              @m.skip(),
-            )
-          }),
-        ]
-      }),
-    ]),
+    piling(i => {
+      [
+        @m.at(pile, the_pile(i), (x, _) => {
+          @m.when(x[pile.f.crates].more(@m.lit(9L)), @m.refuse(full)).otherwise(
+            @m.skip(),
+          )
+        }),
+      ]
+    }),
   ),
   no(
     "projection_of_nothing",
@@ -187,25 +204,24 @@ let projected : Array[Example] = [
   no(
     "projection_written",
     "made and removed by rules",
-    piles([
-      piling(i => {
-        [
-          @m.at(pile, the_pile(i), (x, _) => @m.always(@m.apply(x.remove()))),
-          @m.at(pile, the_pile(i), (_, _) => {
-            @m.always(
-              @m.apply(
-                @m.born(pile, a => {
-                  [pile.f.shop.from(a[pile.f.shop]), pile.f.kind.to(1)]
-                }),
-              ),
-            )
-          }),
-        ]
-      }),
-    ]),
+    piling(i => {
+      [
+        @m.at(pile, the_pile(i), (x, _) => @m.always(pile_pen.apply(x.remove()))),
+        @m.at(pile, the_pile(i), (_, _) => {
+          @m.always(
+            pile_pen.births(a => {
+              [pile.f.shop.from(a[pile.f.shop]), pile.f.kind.to(1)]
+            }),
+          )
+        }),
+      ]
+    }),
     [
+      "C33.forged_pen Piles#1: it writes a Pile with a pen that is not its own: only what declares it can",
+      "C33.forged_pen Piles#2: it writes a Pile with a pen that is not its own: only what declares it can",
       "C8 Piles#2: makes a Pile, which nobody does: it is there as long as there is a Crate of the kind. Write the Crate",
       "C8 Piles#1: removes a Pile, which nobody does: it is there as long as there is a Crate of the kind. Write the Crate",
+      "C2 Pile: this entity is declared in two shapes: the one in a module is Pile(crates int; shop_id id -> Shop; kind int; weight int), the one used is Pile(crates int; shop_id id -> Shop; kind int; weight int)",
     ],
   ),
   no(
@@ -219,12 +235,11 @@ let projected : Array[Example] = [
   no(
     "projection_timer",
     "something is done when all of a kind fall due",
-    piles([
-      batch.part(),
-      @m.timer("Overdue", of=batch, at=f => f.due, while_=_ => @m.lit(true), does=[
+    piles([batch.part(), overdue.part()], more=w => {
+      w.on(overdue.due(), [
         @m.at(batch, _ => @m.own_row(), (_, _) => @m.always(@m.skip())),
-      ]).part(),
-    ]),
+      ])
+    }),
     [
       "C8 Overdue: falls due for a Batch, on which nobody can put down that it did: let it fall due for the Crate",
     ],
@@ -239,13 +254,6 @@ let projected : Array[Example] = [
           who=@m.system,
           outcome=@m.done(),
           i => { pile: i.arg_id("pile_id", pile.name, @m.anyones()), },
-          does=(i, _) => {
-            [
-              @m.at(pile, e => @m.by_id(e[i.pile], missing=@m.skip()), (_, _) => {
-                @m.always(@m.skip())
-              }),
-            ]
-          },
         )
         looks.part()
       },
@@ -265,4 +273,4 @@ let projected : Array[Example] = [
 ]
 
 ///|
-let full : @m.Refusal = @m.refusal("full", status=409)
+let full : @m.Refusal = @m.refusal("full")

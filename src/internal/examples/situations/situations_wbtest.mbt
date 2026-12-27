@@ -11,12 +11,15 @@ struct Acc {
 }
 
 ///|
-let acc : @m.Entity[Acc] = @m.entity(@m.name("Acc"), c => {
+let acc_pen : @m.Pen[Acc] = @m.pen(@m.name("Acc"), c => {
   cap: c.col("cap", @m.int),
   held: c.derived("held", @m.int),
   bal: c.derived("bal", @m.int),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let acc : @m.Entity[Acc] = acc_pen.entity()
 
 ///|
 struct Ent {
@@ -27,12 +30,15 @@ struct Ent {
 }
 
 ///|
-let ent : @m.Entity[Ent] = @m.entity(@m.name("Ent"), c => {
+let ent_pen : @m.Pen[Ent] = @m.pen(@m.name("Ent"), c => {
   acc: c.refers("acc_id", acc.name),
   amount: c.col("amount", @m.int),
   after: c.col("after", @m.int),
   st: c.state("st", all=all_st, born=[P, H, D]),
 })
+
+///|
+let ent : @m.Entity[Ent] = ent_pen.entity()
 
 ///|
 struct Ask {
@@ -42,11 +48,14 @@ struct Ask {
 }
 
 ///|
-let ask : @m.Entity[Ask] = @m.entity(@m.name("Ask"), c => {
+let ask_pen : @m.Pen[Ask] = @m.pen(@m.name("Ask"), c => {
   acc: c.refers("acc_id", acc.name),
   nth: c.col("nth", @m.int),
   by: c.col("by", @m.int),
 })
+
+///|
+let ask : @m.Entity[Ask] = ask_pen.entity()
 
 ///|
 struct Asking {
@@ -68,14 +77,13 @@ let asking : @m.Interaction[Asking, Unit, @m.System] = @m.interaction(
   decide=(_, args, i) => {
     let all = args[i.by]
     Array::makei(all.length(), n => {
-      i.asks.row([
+      ask_pen.row(i.asks, [
         ask.f.acc.to(args[i.acc]),
         ask.f.nth.to(n.to_int64()),
         ask.f.by.to(all[n]),
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -84,9 +92,12 @@ struct Pick {
 }
 
 ///|
-let pick : @m.Entity[Pick] = @m.entity(@m.name("Pick"), c => {
+let pick_pen : @m.Pen[Pick] = @m.pen(@m.name("Pick"), c => {
   ent: c.refers("ent_id", ent.name),
 })
+
+///|
+let pick : @m.Entity[Pick] = pick_pen.entity()
 
 ///|
 struct Picking {
@@ -111,11 +122,10 @@ let picking : @m.Interaction[Picking, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.picks.row([pick.f.ent.to(args[i.a])]),
-      i.picks.row([pick.f.ent.to(args[i.b])]),
+      pick_pen.row(i.picks, [pick.f.ent.to(args[i.a])]),
+      pick_pen.row(i.picks, [pick.f.ent.to(args[i.b])]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -130,17 +140,28 @@ fn on_acc(
 
 ///|
 /// `ordered`: one after the other, as they stand in the list that was asked for.
-fn by_nth(step : OnAsk, ordered : Bool) -> OnAsk {
-  if ordered {
-    step.in_turn(by=(e : @m.Event[Acc, Ask]) => [e[ask.f.nth].first_least()])
-  } else {
-    step
-  }
+fn by_nth(
+  cases : (@m.Host[Acc, Ask], @m.Event[Acc, Ask]) -> @m.Cases[Acc, Ask],
+  ordered : Bool,
+) -> OnAsk {
+  on_acc((x, e) => {
+    if ordered {
+      acc_pen.in_turn(by=[e[ask.f.nth].first_least()], cases(x, e))
+    } else {
+      cases(x, e)
+    }
+  })
 }
 
 ///|
-fn placed(step : OnAsk, place : Int32, ordered : Bool) -> OnAsk {
-  at_place(step, if ordered { Some(place) } else { None }, acc)
+fn placed(
+  cases : (@m.Host[Acc, Ask], @m.Event[Acc, Ask]) -> @m.Cases[Acc, Ask],
+  place : Int32,
+  ordered : Bool,
+) -> OnAsk {
+  on_acc((x, e) => {
+    in_its_turn(acc_pen, if ordered { Some(place) } else { None }, cases(x, e))
+  })
 }
 
 ///|
@@ -151,16 +172,14 @@ fn entry(
   after : @m.Expr[Acc, Ask, Int64],
   st : St,
 ) -> @m.Then[Acc, Ask] {
-  @m.apply(
-    @m.born(ent, _ => {
-      [
-        ent.f.acc.from(x.id()),
-        ent.f.amount.from(amount),
-        ent.f.after.from(after),
-        ent.f.st.born(st),
-      ]
-    }),
-  )
+  ent_pen.births(_ => {
+    [
+      ent.f.acc.from(x.id()),
+      ent.f.amount.from(amount),
+      ent.f.after.from(after),
+      ent.f.st.born(st),
+    ]
+  })
 }
 
 ///|
@@ -234,12 +253,12 @@ async test "one account" {
   let zero : @m.Expr[Acc, Ask, Int64] = @m.lit(0L)
   let seat = o => {
     by_nth(
-      on_acc((x, e) => {
+      (x, e) => {
         @m.when(
           x[acc.f.held].less(x[acc.f.cap]),
           entry(x, e[ask.f.nth], @m.lit(0L), H),
         ).otherwise(entry(x, e[ask.f.nth], @m.lit(0L), D))
-      }),
+      },
       o,
     )
   }
@@ -259,7 +278,7 @@ async test "one account" {
   )
   let share = o => {
     by_nth(
-      on_acc((x, e) => {
+      (x, e) => {
         let left = x[acc.f.cap] - x[acc.f.bal]
         @m.when(
           left.more(@m.lit(0L)),
@@ -270,7 +289,7 @@ async test "one account" {
             P,
           ),
         ).otherwise(@m.skip(why="nothing left"))
-      }),
+      },
       o,
     )
   }
@@ -291,7 +310,7 @@ async test "one account" {
   )
   let into = (o, after) => {
     by_nth(
-      on_acc((x, e) => {
+      (x, e) => {
         @m.always(
           entry(
             x,
@@ -304,7 +323,7 @@ async test "one account" {
             P,
           ),
         )
-      }),
+      },
       o,
     )
   }
@@ -340,24 +359,24 @@ async test "one account" {
   )
   let put = o => {
     placed(
-      on_acc((x, e) => {
+      (x, e) => {
         @m.when(
           e[ask.f.by].more(@m.lit(0L)),
           entry(x, e[ask.f.by], @m.lit(0L), P),
         ).otherwise(@m.skip(why="not in"))
-      }),
+      },
       0,
       o,
     )
   }
   let take = o => {
     placed(
-      on_acc((x, e) => {
+      (x, e) => {
         @m.when(
           e[ask.f.by].less(@m.lit(0L)) & x[acc.f.bal].at_least(@m.lit(120L)),
           entry(x, e[ask.f.by], @m.lit(0L), P),
         ).otherwise(@m.skip(why="not enough"))
-      }),
+      },
       1,
       o,
     )
@@ -379,14 +398,16 @@ async test "one account" {
   let full = acc_module([], more=w => {
     w.on(pick.born(), [
       @m.at(ent, e => @m.by_id(e[pick.f.ent]), (x, _) => {
-        @m.always(@m.apply(x.moves(ent.f.st, from=[P], to=H, or_refuse=no)))
+        @m.always(
+          ent_pen.apply(x.moves(ent.f.st, from=[P], to=H, or_refuse=no)),
+        )
       }),
     ])
     w.on(ent.f.st.enters(H), [
       @m.at(acc, e => @m.by_id(e[ent.f.acc]), (a, _) => {
         @m.when(
           a[acc.f.held].at_least(@m.lit(2L)),
-          @m.apply(a.moves(acc.f.st, from=[P], to=H, or_refuse=no)),
+          acc_pen.apply(a.moves(acc.f.st, from=[P], to=H, or_refuse=no)),
         ).otherwise(@m.skip(why="some left"))
       }),
     ])
@@ -396,10 +417,12 @@ async test "one account" {
         within=ent.f.acc,
         of=e => e.id(),
         where_=(x, _) => x[ent.f.st].among([P]),
-        any_order="each on its own",
+        through=@m.any_order(why="each on its own"),
         door=@m.still_open(why="for this example"),
         (x, _) => {
-          @m.always(@m.apply(x.moves(ent.f.st, from=[P], to=D, or_refuse=no)))
+          @m.always(
+            ent_pen.apply(x.moves(ent.f.st, from=[P], to=D, or_refuse=no)),
+          )
         },
       ),
     ])
@@ -444,10 +467,13 @@ struct Trip {
 }
 
 ///|
-let trip : @m.Entity[Trip] = @m.entity(@m.name("Trip"), c => {
+let trip_pen : @m.Pen[Trip] = @m.pen(@m.name("Trip"), c => {
   st: c.state("st", all=all_st, born=[P, D]),
   why: c.mutable("why", @m.int),
 })
+
+///|
+let trip : @m.Entity[Trip] = trip_pen.entity()
 
 ///|
 struct Right {
@@ -456,10 +482,13 @@ struct Right {
 }
 
 ///|
-let right_ : @m.Entity[Right] = @m.entity(@m.name("Right"), c => {
+let right__pen : @m.Pen[Right] = @m.pen(@m.name("Right"), c => {
   trip: c.refers("trip_id", trip.name),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let right_ : @m.Entity[Right] = right__pen.entity()
 
 ///|
 struct Left {
@@ -469,11 +498,14 @@ struct Left {
 }
 
 ///|
-let left_ : @m.Entity[Left] = @m.entity(@m.name("Left"), c => {
+let left__pen : @m.Pen[Left] = @m.pen(@m.name("Left"), c => {
   trip: c.refers("trip_id", trip.name),
   other: c.refers("other_id", right_.name),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let left_ : @m.Entity[Left] = left__pen.entity()
 
 ///|
 struct Ban {
@@ -510,17 +542,20 @@ fn[V] call_off(
   place : Int32?,
   strict~ : Bool,
 ) -> @m.Step[V] {
-  let step = @m.at(trip, e => @m.by_id(the_trip(e)), (x, _) => {
-    let go = @m.apply(x.moves(trip.f.st, from=[P], to=D, or_refuse=no), more=[
+  @m.at(trip, e => @m.by_id(the_trip(e)), (x, _) => {
+    let go = trip_pen.apply(x.moves(trip.f.st, from=[P], to=D, or_refuse=no), more=[
       x.set(trip.f.why, @m.lit(why)),
     ])
-    if strict {
-      @m.always(go)
-    } else {
-      @m.when(x[trip.f.st].among([P]), go).otherwise(@m.skip(why="over"))
-    }
+    in_its_turn(
+      trip_pen,
+      place,
+      if strict {
+        @m.always(go)
+      } else {
+        @m.when(x[trip.f.st].among([P]), go).otherwise(@m.skip(why="over"))
+      },
+    )
   })
-  at_place(step, place, trip)
 }
 
 ///|
@@ -565,12 +600,16 @@ async fn banned(
 async test "one trip called off from several sides" {
   let l_off : (Ban) -> @m.Step[Ban] = i => {
     @m.at(left_, e => @m.by_id(e[i.l]), (x, _) => {
-      @m.always(@m.apply(x.moves(left_.f.st, from=[P], to=H, or_refuse=no)))
+      @m.always(
+        left__pen.apply(x.moves(left_.f.st, from=[P], to=H, or_refuse=no)),
+      )
     })
   }
   let r_off : (Ban) -> @m.Step[Ban] = i => {
     @m.at(right_, e => @m.by_id(e[i.r]), (x, _) => {
-      @m.always(@m.apply(x.moves(right_.f.st, from=[P], to=H, or_refuse=no)))
+      @m.always(
+        right__pen.apply(x.moves(right_.f.st, from=[P], to=H, or_refuse=no)),
+      )
     })
   }
   let even = o => {
@@ -630,13 +669,17 @@ async test "one trip called off from several sides" {
     })
     w.on(trip.f.st.enters(D), [
       @m.at(trip, _ => @m.own_row(), (x, _) => {
-        @m.always(@m.apply(x.moves(trip.f.st, from=[D], to=Z, or_refuse=no)))
+        @m.always(
+          trip_pen.apply(x.moves(trip.f.st, from=[D], to=Z, or_refuse=no)),
+        )
       }),
     ])
     // The other side is only off a layer later.
     w.on(left_.f.st.enters(H), [
       @m.at(right_, e => @m.by_id(e[left_.f.other]), (x, _) => {
-        @m.always(@m.apply(x.moves(right_.f.st, from=[P], to=H, or_refuse=no)))
+        @m.always(
+          right__pen.apply(x.moves(right_.f.st, from=[P], to=H, or_refuse=no)),
+        )
       }),
     ])
     w.on(right_.f.st.enters(H), [
@@ -651,9 +694,12 @@ struct Person {
 }
 
 ///|
-let person : @m.Entity[Person] = @m.entity(@m.name("Person"), c => {
+let person_pen : @m.Pen[Person] = @m.pen(@m.name("Person"), c => {
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let person : @m.Entity[Person] = person_pen.entity()
 
 ///|
 struct Pair {
@@ -665,13 +711,16 @@ struct Pair {
 }
 
 ///|
-let pair : @m.Entity[Pair] = @m.entity(@m.name("Pair"), c => {
+let pair_pen : @m.Pen[Pair] = @m.pen(@m.name("Pair"), c => {
   first: c.refers("first_id", person.name),
   second: c.refers("second_id", person.name),
   nth: c.col("nth", @m.int),
   st: c.state("st", all=all_st, born=[P]),
   why: c.mutable("why", @m.int),
 })
+
+///|
+let pair : @m.Entity[Pair] = pair_pen.entity()
 
 ///|
 struct Leave {
@@ -694,23 +743,30 @@ async test "somebody leaves who is the first of some pairs and the second of oth
     place,
     ordered,
   ) => {
-    let step = @m.each(
+    @m.each(
       pair,
       within=which,
       of=e => e.id(),
       where_=(x, _) => x[pair.f.st].among([P]),
-      any_order="each on its own",
+      through=@m.any_order(why="each on its own"),
       door=@m.still_open(why="for this example"),
       (x, _) => {
-        @m.when(
-          x[pair.f.st].among([P]),
-          @m.apply(x.moves(pair.f.st, from=[P], to=D, or_refuse=no), more=[
-            x.set(pair.f.why, @m.lit(why)),
-          ]),
-        ).otherwise(@m.skip(why="over"))
+        in_its_turn(
+          pair_pen,
+          if ordered {
+            Some(place)
+          } else {
+            None
+          },
+          @m.when(
+            x[pair.f.st].among([P]),
+            pair_pen.apply(x.moves(pair.f.st, from=[P], to=D, or_refuse=no), more=[
+              x.set(pair.f.why, @m.lit(why)),
+            ]),
+          ).otherwise(@m.skip(why="over")),
+        )
       },
     )
-    at_place(step, if ordered { Some(place) } else { None }, pair)
   }
   let left = async fn(
     name : String,
@@ -723,7 +779,9 @@ async test "somebody leaves who is the first of some pairs and the second of oth
         [
           @m.at(person, e => @m.by_id(e[i.u]), (x, _) => {
             @m.always(
-              @m.apply(x.moves(person.f.st, from=[P], to=H, or_refuse=no)),
+              person_pen.apply(
+                x.moves(person.f.st, from=[P], to=H, or_refuse=no),
+              ),
             )
           }),
         ]
@@ -782,10 +840,13 @@ struct Note {
 }
 
 ///|
-let note : @m.Entity[Note] = @m.entity(@m.name("Note"), c => {
+let note_pen : @m.Pen[Note] = @m.pen(@m.name("Note"), c => {
   hand: c.mutable("hand", @m.bool),
   was: c.mutable("was", @m.one_of(all_st)),
 })
+
+///|
+let note : @m.Entity[Note] = note_pen.entity()
 
 ///|
 struct Paper {
@@ -793,9 +854,12 @@ struct Paper {
 }
 
 ///|
-let paper : @m.Entity[Paper] = @m.entity(@m.name("Paper"), c => {
+let paper_pen : @m.Pen[Paper] = @m.pen(@m.name("Paper"), c => {
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let paper : @m.Entity[Paper] = paper_pen.entity()
 
 ///|
 struct Again {
@@ -804,10 +868,13 @@ struct Again {
 }
 
 ///|
-let again : @m.Entity[Again] = @m.entity(@m.name("Again"), c => {
+let again_pen : @m.Pen[Again] = @m.pen(@m.name("Again"), c => {
   note: c.refers("note_id", note.name),
   paper: c.refers("paper_id", paper.name),
 })
+
+///|
+let again : @m.Entity[Again] = again_pen.entity()
 
 ///|
 struct TryAgain {
@@ -828,13 +895,12 @@ let try_again : @m.Interaction[TryAgain, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.agains.row([
+      again_pen.row(i.agains, [
         again.f.note.to(args[i.note]),
         again.f.paper.to(args[i.paper]),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -847,12 +913,12 @@ async test "each reads what the other writes" {
         @m.at(paper, e => @m.by_id(e[again.f.paper]), (x, e) => {
           @m.when(
             e[again.f.note.then(note.f.hand)],
-            @m.apply(x.moves(paper.f.st, from=[P], to=H, or_refuse=no)),
+            paper_pen.apply(x.moves(paper.f.st, from=[P], to=H, or_refuse=no)),
           ).otherwise(@m.skip(why="by itself"))
         }),
         @m.at(note, e => @m.by_id(e[again.f.note]), (x, e) => {
           @m.always(
-            @m.apply(x.set(note.f.hand, @m.lit(false)), more=[
+            note_pen.apply(x.set(note.f.hand, @m.lit(false)), more=[
               x.set(note.f.was, e[again.f.paper.then(paper.f.st)]),
             ]),
           )
@@ -891,10 +957,13 @@ struct Trunk {
 }
 
 ///|
-let trunk : @m.Entity[Trunk] = @m.entity(@m.name("Trunk"), c => {
+let trunk_pen : @m.Pen[Trunk] = @m.pen(@m.name("Trunk"), c => {
   taken: c.derived("taken", @m.int),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let trunk : @m.Entity[Trunk] = trunk_pen.entity()
 
 ///|
 struct Branch {
@@ -904,11 +973,14 @@ struct Branch {
 }
 
 ///|
-let branch : @m.Entity[Branch] = @m.entity(@m.name("Branch"), c => {
+let branch_pen : @m.Pen[Branch] = @m.pen(@m.name("Branch"), c => {
   trunk: c.refers("trunk_id", trunk.name),
   nth: c.col("nth", @m.int),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let branch : @m.Entity[Branch] = branch_pen.entity()
 
 ///|
 struct Twig {
@@ -918,11 +990,14 @@ struct Twig {
 }
 
 ///|
-let twig : @m.Entity[Twig] = @m.entity(@m.name("Twig"), c => {
+let twig_pen : @m.Pen[Twig] = @m.pen(@m.name("Twig"), c => {
   branch: c.refers("branch_id", branch.name),
   nth: c.col("nth", @m.int),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let twig : @m.Entity[Twig] = twig_pen.entity()
 
 ///|
 struct Leaf {
@@ -932,11 +1007,14 @@ struct Leaf {
 }
 
 ///|
-let leaf : @m.Entity[Leaf] = @m.entity(@m.name("Leaf"), c => {
+let leaf_pen : @m.Pen[Leaf] = @m.pen(@m.name("Leaf"), c => {
   twig: c.refers("twig_id", twig.name),
   nth: c.col("nth", @m.int),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let leaf : @m.Entity[Leaf] = leaf_pen.entity()
 
 ///|
 struct Pluck {
@@ -967,20 +1045,22 @@ async test "what one leaf sets off ends seven layers later" {
         [
           @m.at(leaf, e => @m.by_id(e[i.p]), (x, _) => {
             @m.always(
-              @m.apply(x.moves(leaf.f.st, from=[P], to=H, or_refuse=no)),
+              leaf_pen.apply(x.moves(leaf.f.st, from=[P], to=H, or_refuse=no)),
             )
           }),
         ]
       })
       w.on(leaf.f.st.enters(H), [
         @m.at(twig, e => @m.by_id(e[leaf.f.twig]), (x, _) => {
-          @m.always(@m.apply(x.moves(twig.f.st, from=[P], to=H, or_refuse=no)))
+          @m.always(
+            twig_pen.apply(x.moves(twig.f.st, from=[P], to=H, or_refuse=no)),
+          )
         }),
       ])
       w.on(twig.f.st.enters(H), [
         @m.at(branch, e => @m.by_id(e[twig.f.branch]), (x, _) => {
           @m.always(
-            @m.apply(x.moves(branch.f.st, from=[P], to=H, or_refuse=no)),
+            branch_pen.apply(x.moves(branch.f.st, from=[P], to=H, or_refuse=no)),
           )
         }),
       ])
@@ -988,7 +1068,7 @@ async test "what one leaf sets off ends seven layers later" {
         @m.at(trunk, e => @m.by_id(e[branch.f.trunk]), (x, _) => {
           @m.when(
             x[trunk.f.taken].at_least(@m.lit(1L)),
-            @m.apply(x.moves(trunk.f.st, from=[P], to=H, or_refuse=no)),
+            trunk_pen.apply(x.moves(trunk.f.st, from=[P], to=H, or_refuse=no)),
           ).otherwise(@m.skip(why="not full"))
         }),
       ])
@@ -998,11 +1078,13 @@ async test "what one leaf sets off ends seven layers later" {
           within=branch.f.trunk,
           of=e => e.id(),
           where_=(x, _) => x[branch.f.st].among([P]),
-          any_order="each on its own",
+          through=@m.any_order(why="each on its own"),
           door=@m.still_open(why="for this example"),
           (x, _) => {
             @m.always(
-              @m.apply(x.moves(branch.f.st, from=[P], to=D, or_refuse=no)),
+              branch_pen.apply(
+                x.moves(branch.f.st, from=[P], to=D, or_refuse=no),
+              ),
             )
           },
         ),
@@ -1013,11 +1095,11 @@ async test "what one leaf sets off ends seven layers later" {
           within=twig.f.branch,
           of=e => e.id(),
           where_=(x, _) => x[twig.f.st].among([P]),
-          any_order="each on its own",
+          through=@m.any_order(why="each on its own"),
           door=@m.still_open(why="for this example"),
           (x, _) => {
             @m.always(
-              @m.apply(x.moves(twig.f.st, from=[P], to=D, or_refuse=no)),
+              twig_pen.apply(x.moves(twig.f.st, from=[P], to=D, or_refuse=no)),
             )
           },
         ),
@@ -1028,11 +1110,11 @@ async test "what one leaf sets off ends seven layers later" {
           within=leaf.f.twig,
           of=e => e.id(),
           where_=(x, _) => x[leaf.f.st].among([P]),
-          any_order="each on its own",
+          through=@m.any_order(why="each on its own"),
           door=@m.still_open(why="for this example"),
           (x, _) => {
             @m.always(
-              @m.apply(x.moves(leaf.f.st, from=[P], to=D, or_refuse=no)),
+              leaf_pen.apply(x.moves(leaf.f.st, from=[P], to=D, or_refuse=no)),
             )
           },
         ),

@@ -17,7 +17,7 @@ struct Tray {
 ///|
 /// `holds`: the tray says itself how much it holds, three cards that come to twenty.
 fn trays(holds : Bool) -> @m.Entity[Tray] {
-  @m.entity(
+  @m.pen(
     @m.name("Tray"),
     c => {
       count: c.derived("count", @m.int),
@@ -35,7 +35,7 @@ fn trays(holds : Bool) -> @m.Entity[Tray] {
         []
       }
     },
-  )
+  ).entity()
 }
 
 ///|
@@ -45,10 +45,13 @@ struct Card {
 }
 
 ///|
-let card : @m.Entity[Card] = @m.entity(@m.name("Card"), c => {
+let card_pen : @m.Pen[Card] = @m.pen(@m.name("Card"), c => {
   tray: c.refers("tray_id", @m.name("Tray")),
   n: c.col("n", @m.int),
 })
+
+///|
+let card : @m.Entity[Card] = card_pen.entity()
 
 ///|
 /// What the decision has read.
@@ -124,25 +127,14 @@ fn lay_by(
       if !by_rule {
         for _ in 0L..<args[i.many] {
           out.push(
-            i.rows.row([card.f.tray.to(args[i.tray]), card.f.n.to(args[i.n])]),
+            card_pen.row(i.rows, [
+              card.f.tray.to(args[i.tray]),
+              card.f.n.to(args[i.n]),
+            ]),
           )
         }
       }
       out
-    },
-    does=(i, _) => {
-      guard by_rule else { return [] }
-      [
-        @m.at(tray, e => @m.by_id(e[i.tray]), (t, e) => {
-          @m.always(
-            @m.apply(
-              @m.born(card, _ => {
-                [card.f.tray.from(t.id()), card.f.n.from(e[i.n])]
-              }),
-            ),
-          )
-        }),
-      ]
     },
   )
 }
@@ -160,6 +152,19 @@ async fn laid(
   let lay = lay_by(tray, read, by_rule)
   let by = card.f.tray
   let module_ = @m.module_("trays", [tray.part(), card.part(), lay.part()], wires=w => {
+    if by_rule {
+      w.when_asked(lay, (i, _) => {
+        [
+          @m.at(tray, e => @m.by_id(e[i.tray]), (t, e) => {
+            @m.always(
+              card_pen.births(_ => {
+                [card.f.tray.from(t.id()), card.f.n.from(e[i.n])]
+              }),
+            )
+          }),
+        ]
+      })
+    }
     w.compute(tray.f.count, @m.count(card, by~))
     w.compute(tray.f.sum, @m.sum(card, by~, value=x => x[card.f.n]))
     w.compute(

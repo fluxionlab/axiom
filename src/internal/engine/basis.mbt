@@ -106,52 +106,6 @@ async fn Work::sets_ahead(
 }
 
 ///|
-/// Which of the versions the decision has given are of a set it went by, by nothing but what it has given: over
-/// the rows as it has found them, with those it hands over and all its versions. A total is as it was before them.
-async fn Work::versions_fit(self : Work) -> Unit {
-  let ledger = self.ledger
-  guard ledger.sets is [_, ..] && self.versions is [_, ..] else { return }
-  self.read_ahead(self.versions, v => ignore(self.store.before(v.row)))
-  let then = self.store.now.copy()
-  let rows = []
-  for v in self.versions {
-    guard self.ask(() => self.store.before(v.row)) is Some(row) else {
-      continue
-    }
-    let cells = given_over(row.cells, v.cells, self.entity(v.row.entity))
-    then.puts(v.row, Some({ ..row, cells, }))
-    rows.push((v.row, cells))
-  }
-  let after = self.fork(then)
-  let of_set = (row : (@plan.RowKey, @plan.Cells)) => {
-    each_as_far(ledger.sets.mapi((i, one) => (i, one)), one => {
-      if after.is_of_set(one.1, row.0, row.1) {
-        ledger.given[(one.0, row.0)] = ()
-      }
-    })
-  }
-  after.read_ahead(rows, of_set)
-  for row in rows {
-    after.ask(() => after.quietly(() => of_set(row)))
-  }
-}
-
-///|
-/// The row with these cells written over it.
-fn given_over(
-  cells : @plan.Cells,
-  given : @plan.Cells,
-  entity : @plan.EntityPlan,
-) -> @plan.Cells {
-  let out = cells.copy()
-  for column, value in given {
-    out[column] = value
-  }
-  tails(entity, out)
-  out
-}
-
-///|
 /// Writes down since when a row is one of a set the decision went by, and since when each total of that set
 /// counts it: a total that was asked for before that says nothing of it.
 async fn Work::comes_among(
@@ -163,15 +117,7 @@ async fn Work::comes_among(
   let ledger = self.ledger
   guard ledger.sets is [_, ..] else { return }
   let by = ledger.by_whom()
-  let gave = ledger.turn.bind(turn => turn.gave.get(key))
-  let only_given = by is None ||
-    (
-      gave is Some(gave) &&
-      was is Some(was) &&
-      now is Some(now) &&
-      given_over(was, gave, self.entity(key.entity)) == now
-    )
-  if !only_given {
+  if by is Some(_) {
     ledger.wrote_at = Some(ledger.tick())
   }
   let set_of = Map([])
@@ -309,8 +255,6 @@ async fn Work::still_true(self : Work) -> Unit {
     for id in ids {
       let row : @plan.RowKey = { entity: set.entity, id, }
       guard !one.ids.contains(id) &&
-        // By what the decision has given of it, it is one of them already.
-        !ledger.given.contains((i, row)) &&
         self.ask(() => self.store.get(row)) is Some(now) &&
         self.in_set(one, row, now.cells) else {
         continue
@@ -343,9 +287,8 @@ async fn Work::still_true(self : Work) -> Unit {
 }
 
 ///|
-/// Does it all, and in a test, unless it was opened otherwise, once more with whatever is in no order
-/// the other way round: whether it comes to the same, or is refused with the same. Nothing is held for it
-/// that is not held already, and nothing of it is kept.
+/// Does it all, and in a test, unless it was opened otherwise, twice more: see `Round`. Each time it has to come to the
+/// same, or to be refused with the same. Nothing is held for it that is not held already, and nothing of it is kept.
 async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
   guard self.dry is None && self.run.engine.both_ways else { return go(self) }
   let refused : @run.Stop? = try go(self) catch {
@@ -355,47 +298,53 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
   } noraise {
     _ => None
   }
-  // What it has come to is asked before the checks, so a refusal is told as what it is.
-  let two = {
-    ..self,
-    store: self.store.anew(),
-    queue: [],
-    entered: [],
-    made: Shared::new(),
-    come_upon: [],
-    origins: Map([]),
-    swept: [],
-    versions: [],
-    layer: 0,
-    ops: None,
-    reached: Shared::new(),
-    met: false,
-    gated: 0,
-    passed: [],
-    ledger: Ledger::new(other_way=true),
-  }
-  // That the rows are the same is enough: the checks ask nothing else.
-  let how = try {
-    go(two)
-    if refused is Some(_) {
-      Some("it is not refused")
-    } else {
-      two.differs(self)
+  for round in ([Forth, Back] : Array[Round]) {
+    // What it has come to is asked before the checks, so a refusal is told as what it is.
+    let two = {
+      ..self,
+      store: self.store.anew(),
+      queue: [],
+      entered: [],
+      made: Shared::new(),
+      come_upon: [],
+      origins: Map([]),
+      swept: [],
+      layer: 0,
+      ops: None,
+      reached: Shared::new(),
+      met: false,
+      gated: 0,
+      passed: [],
+      ledger: Ledger::new(round~),
     }
-  } catch {
-    @run.Stop::Refused(plan, ..) =>
-      if refused is Some(Refused(first, ..)) && first.code == plan.code {
-        None
+    // That the rows are the same is enough: the checks ask nothing else.
+    let how = try {
+      go(two)
+      if refused is Some(_) {
+        Some("it is not refused")
       } else {
-        Some("it is refused with \{plan.code}")
+        two.differs(self)
       }
-    @run.Stop::Broken(why) => Some("it stops: \{why}")
-    error => raise error
-  }
-  if how is Some(how) {
-    raise @run.Stop::Broken(
-      "ORDER-SHOWS: the other way round it ends differently (\{how})",
-    )
+    } catch {
+      @run.Stop::Refused(plan, ..) =>
+        if refused is Some(Refused(first, ..)) && first.code == plan.code {
+          None
+        } else {
+          Some("it is refused with \{plan.code}")
+        }
+      @run.Stop::Broken(why) => Some("it stops: \{why}")
+      error => raise error
+    }
+    if how is Some(how) {
+      let way = if round is Forth {
+        "one after the other"
+      } else {
+        "the other way round"
+      }
+      raise @run.Stop::Broken(
+        "ORDER-SHOWS: \{way} it ends differently (\{how})",
+      )
+    }
   }
   if refused is Some(refused) {
     raise refused

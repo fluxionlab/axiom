@@ -30,9 +30,7 @@ pub fn Program::hidden(self : Program) -> Hidden {
                 }
               // The state is said in so many words; what the application's own code hands over has only
               // its type to tell what it is.
-              Moves(column=_, from=_, to=_, or_refuse=_)
-              | Remove
-              | Rewrite(_) => ()
+              Moves(column=_, from=_, to=_, or_refuse=_) | Remove => ()
             }
           }
       }

@@ -15,14 +15,14 @@ pub struct Lamp {
 /// `called`: the name its second column has.
 fn lamp_with(called : String) -> @m.Entity[Lamp] {
   let name : @m.Name[Lamp] = @m.name("Lamp")
-  @m.entity(name, c => {
+  @m.pen(name, c => {
     open: c.mutable("open", @m.bool),
     yes: c.mutable(called, @m.bool),
     n: c.mutable("n", @m.int),
     m: c.mutable("m", @m.int),
     note: c.mutable("note", @m.opt(said())),
     near: c.refers_opt("near", name),
-  })
+  }).entity()
 }
 
 ///|

@@ -5,7 +5,16 @@
 /// Every field is taken apart by its name, so that one that is added later does not compile until it is
 /// said here how it stands.
 pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
-  let { name, parts, wires, derived, unrecorded: _, used: _, unfit: _, } = self
+  let {
+    name,
+    parts,
+    wires,
+    derived,
+    said: _,
+    unrecorded: _,
+    used: _,
+    unfit: _,
+  } = self
   let out : Array[(String, String)] = []
   for part in parts {
     match part {
@@ -50,14 +59,7 @@ fn EntityPlan::unbuilt(
             "a number counted within a group (sequence)",
           ),
         )
-      Fixed
-      | Link
-      | Mutable
-      | Kept(_)
-      | State(_)
-      | Caller(_)
-      | Derived
-      | Tail(_, _) => ()
+      Fixed | Link | Mutable | Kept(_) | State(_) | Caller(_) | Derived => ()
     }
   }
 }
@@ -120,7 +122,6 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
     appends: _,
     ones: _,
     reads,
-    rewrites,
     refuses,
     digests,
     steps,
@@ -171,11 +172,10 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
   say(once is Some(_), "that the same thing is done once (once=)")
   say(!(outcome is Done(ignoring=[])), "what the caller is told (outcome=)")
   say(reads is [_, ..], "rows its decision reads (protects)")
-  say(rewrites is [_, ..], "a row written as a whole (rewrites)")
   say(refuses is [_, ..], "what its decision refuses with (refuses)")
   say(digests is [_, ..], "digests its decision makes (digests)")
   say(decides, "a decision (decide=)")
-  say(steps is [_, ..], "rules (does=)")
+  say(steps is [_, ..], "rules")
 }
 
 ///|

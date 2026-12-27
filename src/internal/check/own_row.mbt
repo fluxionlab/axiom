@@ -71,7 +71,6 @@ fn World::stays(self : World, entity : String, column : String) -> Bool {
   !ty.any_personal() &&
   (match how {
     Fixed | Link | Caller(_) | Sequence => true
-    Tail(of, _) => self.stays(entity, of)
     Mutable | Kept(_) | State(_) | Derived => false
   })
 }

@@ -29,12 +29,15 @@ priv struct Bulb {
 }
 
 ///|
-let bulb : @m.Entity[Bulb] = @m.entity(@m.name("Bulb"), c => {
+let bulb_pen : @m.Pen[Bulb] = @m.pen(@m.name("Bulb"), c => {
   shop: c.refers("shop_id", shop.name),
   times: c.mutable("times", @m.int),
   glow: c.state("glow", all=[Off, On], born=[Off]),
   lit_at: c.mutable("lit_at", @m.time),
 })
+
+///|
+let bulb : @m.Entity[Bulb] = bulb_pen.entity()
 
 ///|
 priv struct Shop {
@@ -43,10 +46,13 @@ priv struct Shop {
 }
 
 ///|
-let shop : @m.Entity[Shop] = @m.entity(@m.name("Shop"), c => {
+let shop_pen : @m.Pen[Shop] = @m.pen(@m.name("Shop"), c => {
   tax: c.mutable("tax", @m.int),
   used: c.derived("used", @m.int),
 })
+
+///|
+let shop : @m.Entity[Shop] = shop_pen.entity()
 
 ///|
 priv struct Turned {
@@ -58,21 +64,22 @@ priv struct Turned {
 fn turned(
   does : (Turned) -> Array[@m.Step[Turned]],
   name~ : String = "Turn",
-) -> @m.Part {
+) -> @m.Module {
   let turn : @m.Interaction[Turned, Unit, @m.System] = @m.interaction(
     name,
     who=@m.system,
     outcome=@m.done(),
     i => { bulb: i.arg_id("bulb_id", bulb.name, @m.anyones()), },
-    does=(i, _) => does(i),
   )
-  turn.part()
+  @m.module_("turns \{name}", [turn.part()], wires=w => {
+    w.when_asked(turn, (i, _) => does(i))
+  })
 }
 
 ///|
 fn[V] counted_on() -> @m.Step[V] {
   @m.at(bulb, _ => @m.own_row(), (b, _) => {
-    @m.always(@m.apply(b.set(bulb.f.times, @m.lit(1))))
+    @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(1))))
   })
 }
 
@@ -82,10 +89,13 @@ fn[V] counted_on() -> @m.Step[V] {
 fn bulbs(
   more : Array[@m.Part],
   wires~ : (@m.Wiring) -> Unit = _ => (),
+  due~ : Array[@m.Timer[Bulb]] = [],
   counted~ : Bool = true,
 ) -> Array[@m.Module] {
+  let parts = [bulb.part(), shop.part(), ..more, ..due.map(t => t.part())]
   [
-    @m.module_("m", [bulb.part(), shop.part(), ..more], wires=w => {
+    @m.module_("m", parts, wires=w => {
+      due.each(t => w.on(t.due(), [counted_on()]))
       if counted {
         w.compute(shop.f.used, @m.count(bulb, by=bulb.f.shop))
       }
@@ -117,34 +127,9 @@ fn summed(where_ : @m.Condition[Bulb]) -> Array[@m.Module] {
 }
 
 ///|
-fn due(name : String) -> @m.Part {
-  let timer = @m.timer(
-    name,
-    of=bulb,
-    at=b => b.lit_at,
-    while_=_ => @m.lit(true),
-    does=[counted_on()],
-  )
-  timer.part()
-}
-
-///|
-priv struct Redo {
-  to : @m.Rewrites[Redo, Bulb]
-}
-
-///|
-/// A decision may write these columns of a bulb anew.
-fn redone(columns : (Bulb) -> Array[@m.Col[Bulb]]) -> Array[@m.Module] {
-  let redo : @m.Interaction[Redo, Unit, @m.System] = @m.interaction(
-    "Redo",
-    who=@m.system,
-    outcome=@m.done(),
-    i => { to: i.rewrites(bulb, columns, blind="a try"), },
-    decide=(_, _, _) => [],
-    does=(_, _) => [],
-  )
-  bulbs([redo.part()])
+/// Once it is due it is counted.
+fn due(name : String) -> @m.Timer[Bulb] {
+  @m.timer(name, of=bulb, at=b => b.lit_at, while_=_ => @m.lit(true))
 }
 
 ///|
@@ -163,7 +148,6 @@ fn made(decides : Bool) -> @m.Part {
     outcome=@m.done(),
     i => { rows: i.appends(bulb), },
     decide?,
-    does=(_, _) => [],
   )
   make.part()
 }
@@ -175,16 +159,15 @@ priv struct Reply {
 
 ///|
 fn sends(name : String) -> @m.Part {
-  let p : @m.Process[Bulb, Reply] = @m.process(
+  let p : @m.Process[Bulb, Reply] = bulb_pen.process(
     name,
-    of=bulb,
     state=b => b.glow,
     starts=[On],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=_ => { unit: (), },
-    completed=_ => [@m.at(bulb, _ => @m.own_row(), (b, _) => put_out(b))],
-    failed=[@m.at(bulb, _ => @m.own_row(), (b, _) => put_out(b))],
+    completed=(_, b, _) => put_out(b),
+    failed=(b, _) => put_out(b),
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
     turned=@m.turned_only_recorded(why="a try"),
@@ -194,7 +177,9 @@ fn sends(name : String) -> @m.Part {
 
 ///|
 fn[V] put_out(b : @m.Host[Bulb, V]) -> @m.Cases[Bulb, V] {
-  @m.always(@m.apply(b.moves(bulb.f.glow, from=[On], to=Off, or_refuse=late)))
+  @m.always(
+    bulb_pen.apply(b.moves(bulb.f.glow, from=[On], to=Off, or_refuse=late)),
+  )
 }
 
 ///|
@@ -219,28 +204,28 @@ fn told_of(key : Bool) -> @m.Interaction[Told, Unit, @m.System] {
       phone: i.arg("phone", @m.personal(@m.text(least=1, most=20))),
     },
     once=@m.reported(i => [i.phone.col()]),
-    does=(_, _) => [],
   )
 }
 
 ///|
 /// Another system reports of a bulb, and `seen` whether it has to say which version of it.
-fn reported_of(seen : Bool) -> @m.Part {
+fn reported_of(seen : Bool) -> @m.Module {
   let burnt : @m.Interaction[Turned, Unit, @m.System] = @m.interaction(
     "Burnt",
     who=@m.system,
     outcome=@m.done(),
     i => { bulb: i.arg_id("bulb_id", bulb.name, @m.anyones(), seen~), },
     once=@m.reported(i => [i.bulb.col()]),
-    does=(i, _) => {
+  )
+  @m.module_("reports", [burnt.part()], wires=w => {
+    w.when_asked(burnt, (i, _) => {
       [
         @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
-          @m.always(@m.apply(b.set(bulb.f.times, @m.lit(1))))
+          @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(1))))
         }),
       ]
-    },
-  )
-  burnt.part()
+    })
+  })
 }
 
 ///|
@@ -248,12 +233,12 @@ let silent : Array[Example] = [
   no(
     "report_of_a_version",
     "a report that would have to say which version was looked at",
-    bulbs([reported_of(true)]),
+    [..bulbs([]), reported_of(true)],
     [
       "C30 Burnt: is reported by another system, which has looked at no version of ours, and bulb_id asks for one: leave seen= out",
     ],
   ),
-  yes("report", "the same without", bulbs([reported_of(false)])),
+  yes("report", "the same without", [..bulbs([]), reported_of(false)]),
   no(
     "known_without_a_key",
     "a report that is known by a telephone number, and no key to make the digest with",
@@ -274,15 +259,6 @@ let silent : Array[Example] = [
     ],
   ),
   yes("appends", "rows of a decision", bulbs([made(true)])),
-  no(
-    "rewrites_state",
-    "a decision that would write the state itself",
-    redone(b => [b.times.col(), b.glow.col()]),
-    [
-      "C20 Redo: Bulb.glow cannot be rewritten: a state only goes from one to the next, by moves(..): take it out of rewrites",
-    ],
-  ),
-  yes("rewrites", "what it may", redone(b => [b.times.col()])),
   no(
     "computed_twice",
     "two sums for one column",
@@ -311,7 +287,7 @@ let silent : Array[Example] = [
   no(
     "own_row_asked",
     "the row that caused it, where an interaction did",
-    bulbs([turned(_ => [counted_on()])]),
+    [..bulbs([]), turned(_ => [counted_on()])],
     [
       "C62 Turn#1: takes own_row(), and what causes it is the interaction Turn, which is no row: name the Bulb it is about, by_id(e[..])",
     ],
@@ -332,23 +308,26 @@ let silent : Array[Example] = [
   no(
     "named_as_a_timer",
     "an interaction with the name a timer gives its rules",
-    bulbs([
-      due("Late"),
-      turned(name="Late due", i => {
+    [
+      ..bulbs(due=[due("Late")], []),
+      turned(name="m: Late due", i => {
         [
           @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
-            @m.always(@m.apply(b.set(bulb.f.times, @m.lit(2))))
+            @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(2))))
           }),
         ]
       }),
-    ]),
+    ],
     [
-      "C2 Late due#1: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
+      "C2 m: Late due#1: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
     ],
   ),
-  no("two_timers", "two of one name", bulbs([due("Late"), due("late")]), [
-    "C2 late: two timers have this name",
-  ]),
+  no(
+    "two_timers",
+    "two of one name",
+    bulbs([], due=[due("Late"), due("late")]),
+    ["C2 late: two timers have this name"],
+  ),
   no(
     "two_processes",
     "two of one name",
@@ -368,4 +347,4 @@ let silent : Array[Example] = [
 ]
 
 ///|
-let late : @m.Refusal = @m.refusal("late", status=409)
+let late : @m.Refusal = @m.refusal("late")

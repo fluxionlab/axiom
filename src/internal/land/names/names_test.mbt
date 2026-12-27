@@ -3,7 +3,7 @@ fn key(columns : Array[String], pair~ : Bool = false) -> @plan.KeyPlan {
   {
     columns,
     while_: None,
-    or_refuse: { code: "taken", status: 409, },
+    or_refuse: { code: "taken", },
     replays: false,
     gives_back: [],
     pair,

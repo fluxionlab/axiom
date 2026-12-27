@@ -12,10 +12,13 @@ struct Salver {
 }
 
 ///|
-let salver : @m.Entity[Salver] = @m.entity(@m.name("Salver"), c => {
+let salver_pen : @m.Pen[Salver] = @m.pen(@m.name("Salver"), c => {
   held: c.derived("held", @m.int),
   here: c.derived("here", @m.int),
 })
+
+///|
+let salver : @m.Entity[Salver] = salver_pen.entity()
 
 ///|
 /// `on`: the bun it stands on, and goes along with.
@@ -30,12 +33,15 @@ struct Bun {
 let bun_name : @m.Name[Bun] = @m.name("Bun")
 
 ///|
-let bun : @m.Entity[Bun] = @m.entity(bun_name, c => {
+let bun_pen : @m.Pen[Bun] = @m.pen(bun_name, c => {
   nr: c.col("nr", @m.int),
   salver: c.refers("salver_id", salver.name),
   on: c.refers_opt("on_id", bun_name, on_remove=RemoveToo),
   st: c.state("st", all=all_st, born=[P, H, D]),
 })
+
+///|
+let bun : @m.Entity[Bun] = bun_pen.entity()
 
 ///|
 struct Serves {
@@ -58,10 +64,15 @@ priv enum With_buns {
 }
 
 ///|
-fn With_buns::step(self : With_buns, i : Serves) -> @m.Step[Serves] {
+/// `place`: when it has its turn, if that is said.
+fn With_buns::step(
+  self : With_buns,
+  i : Serves,
+  place : Int32?,
+) -> @m.Step[Serves] {
   let f = bun.f
   let each = (
-    order : Array[@m.RowOrder[Bun]],
+    through : @m.Through[Bun]?,
     does : (@m.Host[Bun, Serves]) -> @m.Cases[Bun, Serves],
   ) => {
     @m.each(
@@ -69,30 +80,31 @@ fn With_buns::step(self : With_buns, i : Serves) -> @m.Step[Serves] {
       within=f.salver,
       of=e => e[i.salver],
       where_=(_, _) => @m.lit(1L).less(@m.lit(2L)),
-      order_by=order,
-      (x, _) => does(x),
+      through?,
+      (x, _) => in_its_turn(bun_pen, place, does(x)),
     )
   }
   let done_with = (x : @m.Host[Bun, Serves]) => {
     @m.when(
       x[f.salver.then(salver.f.held)].less(@m.lit(1L)),
-      @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+      bun_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
     ).otherwise(@m.skip(why="one is held"))
   }
   match self {
-    Done_with => each([], done_with)
-    Done_with_in_line => each([f.nr.rising()], done_with)
+    Done_with => each(None, done_with)
+    Done_with_in_line =>
+      each(Some(bun_pen.rows_in_turn(f.nr.rising())), done_with)
     Eaten =>
-      each([], x => {
-        @m.when(x[f.st].among([P]), @m.apply(x.remove())).otherwise(
+      each(None, x => {
+        @m.when(x[f.st].among([P]), bun_pen.apply(x.remove())).otherwise(
           @m.skip(why="it is not there to be eaten"),
         )
       })
     Held_too =>
-      each([], x => {
+      each(None, x => {
         @m.when(
           x[f.st].among([P]) & x[f.salver.then(salver.f.here)].less(@m.lit(9L)),
-          @m.apply(x.moves(f.st, from=[P, D], to=H, or_refuse=no)),
+          bun_pen.apply(x.moves(f.st, from=[P, D], to=H, or_refuse=no)),
         ).otherwise(@m.skip(why="there is no need"))
       })
   }
@@ -138,27 +150,16 @@ async test "to say who is first asks for no order among the rows that was not as
     comes_to: "1 h, 2 h",
   })
   for one in cases {
-    let serves = @m.interaction(
-      "Serves",
-      who=@m.system,
-      outcome=@m.done(),
-      i => {
-        ({ salver: i.arg_id("salver_id", salver.name, @m.anyones()), } : Serves)
-      },
-      does=(i, _) => {
-        let steps = [one.does.0.step(i), one.does.1.step(i)]
-        match one.first {
-          None => steps
-          Some(first) =>
-            steps.mapi((nth, step) => {
-              step.in_turn(place=if nth == first { 0 } else { 1 }, by=(
-                _ : @m.Event[Bun, Serves],
-              ) => [])
-            })
-        }
-      },
-    )
+    let serves = @m.interaction("Serves", who=@m.system, outcome=@m.done(), i => {
+      ({ salver: i.arg_id("salver_id", salver.name, @m.anyones()), } : Serves)
+    })
     let m = @m.module_("salvers", [salver.part(), bun.part(), serves.part()], wires=w => {
+      w.when_asked(serves, (i, _) => {
+        let place = (nth : Int32) => {
+          one.first.map(first => if nth == first { 0 } else { 1 })
+        }
+        [one.does.0.step(i, place(0)), one.does.1.step(i, place(1))]
+      })
       let f = bun.f
       w.compute(
         salver.f.held,

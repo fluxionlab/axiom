@@ -1,7 +1,7 @@
 // The kinds of caller the examples of the frozen read side are told with, each used by one interaction.
 
 ///|
-pub let suspended : @m.Refusal = @m.refusal("suspended", status=403)
+pub let suspended : @m.Refusal = @m.refusal("suspended")
 
 ///|
 pub let person : @m.Who[User] = @m.callers("person", of=user, live=me => {
@@ -17,13 +17,13 @@ pub let staff : @m.Who[Staff] = @m.callers("staff", of=staff_row, live=me => {
     (
       me[staff_row.f.on_duty].equals(@m.lit(true)) &
       me.claim(second_factor).known(x => x, if_none=false),
-      @m.refusal("not_on_duty", status=403),
+      @m.refusal("not_on_duty"),
     ),
   ]
 })
 
 ///|
-pub let not_in_team : @m.Refusal = @m.refusal("not_in_team", status=403)
+pub let not_in_team : @m.Refusal = @m.refusal("not_in_team")
 
 ///|
 pub let teammate : @m.Who[Membership] = @m.acting(
@@ -50,7 +50,6 @@ pub let as_person : @m.Interaction[Unit, Unit, User] = @m.interaction(
   who=person,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -59,7 +58,6 @@ pub let as_staff : @m.Interaction[Unit, Unit, Staff] = @m.interaction(
   who=staff,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -68,7 +66,6 @@ pub let as_teammate : @m.Interaction[Unit, Unit, Membership] = @m.interaction(
   who=teammate,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -77,7 +74,6 @@ pub let as_anyone : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   who=@m.anyone,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -86,7 +82,6 @@ pub let as_system : @m.Interaction[Unit, Unit, @m.System] = @m.interaction(
   who=@m.system,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -95,7 +90,6 @@ pub let as_bank : @m.Interaction[Unit, Unit, @m.Outside] = @m.interaction(
   who=@m.outside("bank"),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|

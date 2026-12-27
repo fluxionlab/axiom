@@ -8,7 +8,7 @@ struct Weighed {
 }
 
 ///|
-let no_weight : @m.Refusal = @m.refusal("no_weight", status=422)
+let no_weight : @m.Refusal = @m.refusal("no_weight")
 
 ///|
 let weighed : @m.Group[Weighed] = @m.group(
@@ -26,10 +26,10 @@ struct Stop {
 }
 
 ///|
-let backwards : @m.Refusal = @m.refusal("backwards", status=422)
+let backwards : @m.Refusal = @m.refusal("backwards")
 
 ///|
-let too_far : @m.Refusal = @m.refusal("too_far", status=422)
+let too_far : @m.Refusal = @m.refusal("too_far")
 
 ///|
 /// The second goes by the time as well, though that never lets anything through: of an answer it is asked
@@ -56,11 +56,14 @@ struct Barrel {
 }
 
 ///|
-let barrel : @m.Entity[Barrel] = @m.entity(@m.name("Barrel"), c => {
+let barrel_pen : @m.Pen[Barrel] = @m.pen(@m.name("Barrel"), c => {
   state: c.state("state", all=[Asking, Unclear, Sent, Refused], born=[Asking]),
   grams: c.mutable("grams", @m.int),
   mark: c.mutable("mark", @m.text(least=0, most=200)),
 })
+
+///|
+let barrel : @m.Entity[Barrel] = barrel_pen.entity()
 
 ///|
 struct Post {
@@ -75,14 +78,13 @@ let post : @m.Interaction[Post, Unit, @m.System] = @m.interaction(
   i => { barrels: i.appends(barrel), },
   decide=(_, _, i) => {
     [
-      i.barrels.row([
+      barrel_pen.row(i.barrels, [
         barrel.f.state.born(Asking),
         barrel.f.grams.to(0L),
         barrel.f.mark.to(""),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -96,26 +98,31 @@ let call_back : @m.Interaction[CallBack, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { barrel: i.arg_id("barrel_id", barrel.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(barrel, e => @m.by_id(e[i.barrel], missing=@m.refuse(moved_on)), (
-        p,
-        _,
-      ) => {
-        @m.always(
-          @m.apply(
-            p.moves(
-              barrel.f.state,
-              from=[Asking, Unclear],
-              to=Refused,
-              or_refuse=moved_on,
-            ),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn call_back_rules(
+  i : CallBack,
+  _ : @m.Me[CallBack, @m.System],
+) -> Array[@m.Step[CallBack]] {
+  [
+    @m.at(barrel, e => @m.by_id(e[i.barrel], missing=@m.refuse(moved_on)), (
+      p,
+      _,
+    ) => {
+      @m.always(
+        barrel_pen.apply(
+          p.moves(
+            barrel.f.state,
+            from=[Asking, Unclear],
+            to=Refused,
+            or_refuse=moved_on,
+          ),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Carried {
@@ -126,24 +133,24 @@ struct Carried {
 
 ///|
 /// What is written of an answer that comes when the row has gone on, or against one that was done.
-fn weighs(p : Carried) -> Array[@m.Step[@m.Answer[Barrel, Carried]]] {
-  [
-    @m.at(barrel, _ => @m.own_row(), (r, e) => {
-      @m.always(
-        @m.apply(r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))), more=[
-          r.set(barrel.f.mark, e.answer(p.mark)),
-        ]),
-      )
-    }),
-  ]
+fn weighs(
+  p : Carried,
+  r : @m.Host[Barrel, @m.Answer[Barrel, Carried]],
+  e : @m.Event[Barrel, @m.Answer[Barrel, Carried]],
+) -> @m.Cases[Barrel, @m.Answer[Barrel, Carried]] {
+  @m.always(
+    barrel_pen.apply(
+      r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
+      more=[r.set(barrel.f.mark, e.answer(p.mark))],
+    ),
+  )
 }
 
 ///|
 /// `late` may be left out: nobody has said then what becomes of an answer that comes when the row has gone on.
 fn carries(late? : @m.Late[Barrel, Carried]) -> @m.Process[Barrel, Carried] {
-  @m.process(
+  barrel_pen.process(
     "Carry",
-    of=barrel,
     state=p => p.state,
     starts=[Asking],
     sends=_ => [],
@@ -153,50 +160,44 @@ fn carries(late? : @m.Late[Barrel, Carried]) -> @m.Process[Barrel, Carried] {
       stops: c.col("stops", @m.list(stop_.ty)),
       mark: c.col("mark", @m.text(least=1, most=5)),
     },
-    completed=p => {
-      [
-        @m.at(barrel, _ => @m.own_row(), (r, e) => {
-          @m.always(
-            @m.apply(
-              r.moves(
-                barrel.f.state,
-                from=[Asking, Unclear],
-                to=Sent,
-                or_refuse=moved_on,
-              ),
-              more=[
-                r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
-                r.set(barrel.f.mark, e.answer(p.mark)),
-              ],
-            ),
-          )
-        }),
-      ]
-    },
-    failed=[
-      @m.at(barrel, _ => @m.own_row(), (r, _) => {
-        @m.always(
-          @m.apply(
-            r.moves(
-              barrel.f.state,
-              from=[Asking, Unclear],
-              to=Refused,
-              or_refuse=moved_on,
-            ),
+    completed=(p, r, e) => {
+      @m.always(
+        barrel_pen.apply(
+          r.moves(
+            barrel.f.state,
+            from=[Asking, Unclear],
+            to=Sent,
+            or_refuse=moved_on,
           ),
-        )
-      }),
-    ],
+          more=[
+            r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
+            r.set(barrel.f.mark, e.answer(p.mark)),
+          ],
+        ),
+      )
+    },
+    failed=(r, _) => {
+      @m.always(
+        barrel_pen.apply(
+          r.moves(
+            barrel.f.state,
+            from=[Asking, Unclear],
+            to=Refused,
+            or_refuse=moved_on,
+          ),
+        ),
+      )
+    },
     unknown=Unclear,
     look_up=@m.look_up_every(@m.minutes(5)),
-    turned=@m.turned_does(completed=weighs, failed=[]),
+    turned=@m.turned_does(completed=weighs),
     late?,
   )
 }
 
 ///|
 let carry : @m.Process[Barrel, Carried] = carries(
-  late=@m.late_does(completed=weighs, failed=[]),
+  late=@m.late_does(completed=weighs),
 )
 
 ///|
@@ -205,13 +206,17 @@ let carry_unsaid : @m.Process[Barrel, Carried] = carries()
 ///|
 fn carriers(by : @m.Process[Barrel, Carried]) -> Array[@m.Module] {
   [
-    @m.module_("carriers", [
-      barrel.part(),
-      post.part(),
-      call_back.part(),
-      by.part(),
-      @m.unfinished_goes_to(@m.system).part(),
-    ]),
+    @m.module_(
+      "carriers",
+      [
+        barrel.part(),
+        post.part(),
+        call_back.part(),
+        by.part(),
+        @m.unfinished_goes_to(@m.system).part(),
+      ],
+      wires=w => w.when_asked(call_back, call_back_rules),
+    ),
   ]
 }
 

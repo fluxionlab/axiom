@@ -94,7 +94,7 @@ fn does_to_a_crate(
 let done_to : @plan.HostPlan = At(
   ById(
     cell(Event, "Do", "crate", Id("Crate")),
-    missing=Some(Refuse(refusal("not_found", status=404))),
+    missing=Some(Refuse(refusal("not_found"))),
   ),
 )
 
@@ -127,7 +127,7 @@ fn tags(
       ),
       effects,
     ),
-    line: line.map(place => { place, by: [], }),
+    turns: line.map_or([], place => turns_at(place)),
   }
 }
 
@@ -247,7 +247,7 @@ let packs : @plan.StepPlan = {
 ///|
 /// And what follows from each of the two.
 fn two_parts(steps : Array[@plan.StepPlan]) -> @plan.Program {
-  does_to_a_crate([packs], wires=[{ on: Born("Part"), steps, after: [], }])
+  does_to_a_crate([packs], wires=[{ on: Born("Part"), steps, }])
 }
 
 ///|
@@ -438,7 +438,7 @@ async test "of a key that one gives up and another takes each has done its own" 
           put("crate", cell(Event, "Do", "crate", Id("Crate"))),
           put("name", number(1L)),
         ],
-        missing=Refuse(refusal("not_found", status=404)),
+        missing=Refuse(refusal("not_found")),
       ),
     ),
     [shuts],
@@ -487,11 +487,7 @@ let tagging : @plan.Program = {
       of("Then", "comes first", Some(1)),
     ],
     wires=[
-      {
-        on: Born("Part"),
-        steps: [of_part("counts"), of_part("counts too")],
-        after: [],
-      },
+      { on: Born("Part"), steps: [of_part("counts"), of_part("counts too")], },
     ],
   )
 }
@@ -530,10 +526,11 @@ async test "what is computed from what only all together have changed is by all 
         within: "crate",
         anchor: "Crate",
         of: cell(Event, "Do", "crate", Id("Crate")),
-        missing: Some(refusal("not_found", status=404)),
+        missing: Some(refusal("not_found")),
         if_none: None,
         where_: same(cell(Line, "Part", "at", Int), number(at)),
         order: Unsaid,
+        order_from: None,
         take: None,
         with_new: None,
         shut: Unsaid,

@@ -1,10 +1,10 @@
 // What comes from outside as JSON, and records made in the code of the application.
 
 ///|
-/// The application says no, or what was given will not do. `code` and `status` are for the caller.
+/// The application says no, or what was given will not do. `code` is for the caller.
 #derive(Debug)
 pub(all) suberror Refused {
-  Refused(code~ : String, status~ : Int32, about~ : BadInput?)
+  Refused(code~ : String, about~ : BadInput?)
 }
 
 ///|
@@ -30,11 +30,7 @@ pub fn[I, S, U] Interaction::decode(
 ) -> Array[Cell[Plain, Plain, I]] raise Refused {
   let values = @given.read(self.plan.items, told) catch {
     Unfit(field~, rule~, limit~) =>
-      raise Refused(
-        code="bad_value",
-        status=422,
-        about=Some({ field, rule, limit, }),
-      )
+      raise Refused(code="bad_value", about=Some({ field, rule, limit, }))
   }
   self.plan.items.map(item => {
     let value = values.get(item.name).unwrap_or(Null)
@@ -42,7 +38,8 @@ pub fn[I, S, U] Interaction::decode(
       plan: {
         column: item.name,
         value: Lit(written(item.ty, value)),
-        even_if: [],
+        left_out: [],
+        over: None,
       },
       value: Some(Ok(value)),
     }

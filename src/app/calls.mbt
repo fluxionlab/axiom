@@ -8,7 +8,6 @@ fn meant(error : Error) -> Error {
     @run.Stop::Refused(why, at=_, about~) =>
       @model.Refused::Refused(
         code=why.code,
-        status=why.status,
         about=about.map(a => { field: a.field, rule: a.rule, limit: a.limit, }),
       )
     @run.Stop::Again(why) => Broken::Broken(broken_by(Again(why)))
@@ -100,7 +99,6 @@ fn[I, S, U] App::done(
     cap: self.cap,
     born: outcome.born,
     given: outcome.given,
-    of: outcome.result.map(r => r.0.entity),
     versions: outcome.versions,
   }
 }
@@ -157,8 +155,7 @@ fn concluded(
   match heard {
     Done(outcome) => outcome
     Refused(why) => raise Refused(why, at~, about=None)
-    Waiting =>
-      raise Refused({ code: "kept_waiting", status: 202, }, at~, about=None)
+    Waiting => raise Refused({ code: "kept_waiting", }, at~, about=None)
   }
 }
 
@@ -470,12 +467,12 @@ pub async fn[U] App::try_again(
 }
 
 ///|
-/// Nothing more is done about it, and why.
+/// Nothing more is done about it, and why. What is kept of it says so where no reason is given.
 pub async fn[U] App::close_leftover(
   self : App,
   by~ : @model.By[U],
   leftover : Leftover,
-  why~ : String,
+  why~ : String = "",
 ) -> Unit {
   told(() => @outside.close(self.engine, by=self.caller(by), leftover.id, why~))
 }

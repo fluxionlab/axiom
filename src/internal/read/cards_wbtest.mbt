@@ -24,7 +24,7 @@ fn word() -> @m.Type[String] {
 }
 
 ///|
-let card : @m.Entity[Card] = @m.entity(@m.name("Card"), c => {
+let card_pen : @m.Pen[Card] = @m.pen(@m.name("Card"), c => {
   let person = c.refers("person", person_name)
   let sponsor = c.refers("sponsor", person_name)
   {
@@ -48,6 +48,9 @@ let card : @m.Entity[Card] = @m.entity(@m.name("Card"), c => {
     most: c.mutable("most", @m.decimal(10, 4)),
   }
 })
+
+///|
+let card : @m.Entity[Card] = card_pen.entity()
 
 ///|
 let card_own : @m.Grant[Card] = @m.grant(
@@ -259,12 +262,7 @@ let old_host : @m.Who[Member] = @m.acting(
   through=of_hall.f.person,
   as_=someone.even_if_not_live([suspended], why="he may hand it over"),
   live=me => {
-    [
-      (
-        me[of_hall.f.here].equals(@m.lit(true)),
-        @m.refusal("not_a_member", status=403),
-      ),
-    ]
+    [(me[of_hall.f.here].equals(@m.lit(true)), @m.refusal("not_a_member"))]
   },
 )
 
@@ -751,17 +749,17 @@ async fn a_cursor_that_is_of_no_use(h : Halls) -> Unit {
   // Not the name of the last one, nor what was asked for.
   assert_false(by_name.contains("\"b\""), msg=by_name)
   inspect(ask(cards_args("name"), by_name), content="not refused")
-  inspect(ask(cards_args("points"), by_name), content="stale_cursor 409")
-  inspect(ask(cards_args("name"), "nonsense"), content="stale_cursor 409")
+  inspect(ask(cards_args("points"), by_name), content="stale_cursor")
+  inspect(ask(cards_args("name"), "nonsense"), content="stale_cursor")
   inspect(
     ask(cards_args("name"), by_name.replace(old="cards", new="steady")),
-    content="stale_cursor 409",
+    content="stale_cursor",
   )
   inspect(
     answer(() => {
       h.page(signed_in("dan"), open, { "cards": Many([]) }, after=by_name)
     }),
-    content="stale_cursor 409",
+    content="stale_cursor",
   )
   // Whoever has got hold of it goes on with what he sees himself.
   assert_eq(
@@ -778,10 +776,10 @@ async fn a_cursor_that_is_of_no_use(h : Halls) -> Unit {
     ["c2", "c3"],
   )
   h.set("Card", "d1", "sponsor", Text("ben"))
-  inspect(ask(cards_args("name"), by_name), content="cursor_expired 409")
+  inspect(ask(cards_args("name"), by_name), content="cursor_expired")
   h.set("Card", "d1", "sponsor", Text("dan"))
   h.erase("Card", "d1", "name")
-  inspect(ask(cards_args("name"), by_name), content="cursor_expired 409")
+  inspect(ask(cards_args("name"), by_name), content="cursor_expired")
   // What was gone by then already is no reason to begin anew.
   let gone = h.page(
     dan,
@@ -791,7 +789,7 @@ async fn a_cursor_that_is_of_no_use(h : Halls) -> Unit {
   )
   assert_eq(gone.rows.map(r => r.id), ["c3"])
   h.remove("Card", "d1")
-  inspect(ask(cards_args("name"), by_name), content="cursor_expired 409")
+  inspect(ask(cards_args("name"), by_name), content="cursor_expired")
 }
 
 ///|
@@ -809,13 +807,13 @@ async fn a_cursor_somebody_has_altered(h : Halls) -> Unit {
     let try_it = (text : String) => {
       let said = ask(by, text)
       assert_true(
-        said is ("not refused" | "stale_cursor 409" | "cursor_expired 409"),
+        said is ("not refused" | "stale_cursor" | "cursor_expired"),
         msg="\{said}: \{text}",
       )
     }
     for i in 0..<good.length() {
       let (before, after) = (good[:i].to_owned(), good[i + 1:].to_owned())
-      assert_eq(ask(by, before), "stale_cursor 409")
+      assert_eq(ask(by, before), "stale_cursor")
       for other in ["", "\"", "0", "[", "\\", "\u{0}"] {
         try_it(before + other + after)
       }
@@ -843,7 +841,7 @@ async fn a_cursor_somebody_has_altered(h : Halls) -> Unit {
     ] {
     assert_eq(
       ask("points", points.replace(old=keys, new=other)),
-      "stale_cursor 409",
+      "stale_cursor",
       msg=other[:@cmp.minimum(other.length(), 80)].to_owned(),
     )
   }
@@ -863,11 +861,11 @@ async fn a_cursor_somebody_has_altered(h : Halls) -> Unit {
     ] {
     assert_eq(
       ask("name", name.replace(old=row, new=other)),
-      "stale_cursor 409",
+      "stale_cursor",
       msg=other[:@cmp.minimum(other.length(), 80)].to_owned(),
     )
   }
-  assert_eq(ask("name", deep), "stale_cursor 409")
+  assert_eq(ask("name", deep), "stale_cursor")
 }
 
 ///|
@@ -956,7 +954,7 @@ async fn an_argument_for_some(h : Halls) -> Unit {
   }
   // As a sponsor she is not shown the rate. Left out, nothing is asked of it.
   inspect(ask(signed_in("cat"), None), content="not refused")
-  inspect(ask(signed_in("cat"), Some(100L)), content="filter_not_allowed 403")
+  inspect(ask(signed_in("cat"), Some(100L)), content="filter_not_allowed")
 }
 
 ///|
@@ -966,15 +964,15 @@ async fn rows_an_argument_names(h : Halls) -> Unit {
     answer(() => h.page(signed_in("ann"), one_card, { "card": Text(id) }))
   }
   inspect(ask("c1"), content="not refused")
-  inspect(ask("c3"), content="not_found 404")
-  inspect(ask("c9"), content="not_found 404")
+  inspect(ask("c3"), content="not_found")
+  inspect(ask("c9"), content="not_found")
   let some = (ids : Array[@plan.Value]) => {
     answer(() => h.page(@m.not_signed_in, open, { "cards": Many(ids) }))
   }
   inspect(some([]), content="not refused")
   inspect(some([Text("c1"), Text("c3"), Text("c1")]), content="not refused")
   // One of them she does not see.
-  inspect(some([Text("c1"), Text("c2")]), content="not_found 404")
+  inspect(some([Text("c1"), Text("c2")]), content="not_found")
 }
 
 ///|
@@ -991,11 +989,11 @@ async fn how_many(h : Halls) -> Unit {
   // Whoever may not ask is not told that there are none.
   inspect(
     answer(() => n(@m.not_signed_in.plan(cap))),
-    content="sign_in_required 401",
+    content="sign_in_required",
   )
   inspect(
     answer(() => n(door.system("sweep").plan(cap))),
-    content="not_allowed 403",
+    content="not_allowed",
   )
 }
 
@@ -1093,7 +1091,7 @@ async fn a_replay(h : Halls) -> Unit {
   // He says he acts through what is somebody else's.
   inspect(
     answer(() => gives(member_as("ann", "m1").plan(cap), "c1", ["name"])),
-    content="not_a_member 403",
+    content="not_a_member",
   )
   assert_eq(h.looks(), [])
   h.is_erasing("ann")
@@ -1134,7 +1132,7 @@ async fn a_picture(h : Halls) -> Unit {
   assert_true(get(member_as("ben", "m1").plan(cap), "c1") is Hidden)
   inspect(
     answer(() => get(signed_in("cat").plan(cap), "c1")),
-    content="not_found 404",
+    content="not_found",
   )
   let broken = "broken: one_card: the store has not given what was put there for picture"
   // As long and not the same, and then shorter.

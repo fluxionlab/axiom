@@ -8,7 +8,7 @@ fn key_of(
   {
     columns,
     while_,
-    or_refuse: { code, status: 409, },
+    or_refuse: { code, },
     replays: false,
     gives_back: [],
     pair,
@@ -42,7 +42,7 @@ pub struct Seat {
 }
 
 ///|
-let seat : @m.Entity[Seat] = @m.entity(@m.name("Seat"), c => {
+let seat_pen : @m.Pen[Seat] = @m.pen(@m.name("Seat"), c => {
   room: c.mutable("room", plain),
   place: c.mutable("place", @m.opt(@m.int)),
   phone: c.held_by_itself(
@@ -53,6 +53,9 @@ let seat : @m.Entity[Seat] = @m.entity(@m.name("Seat"), c => {
   other: c.mutable("other", @m.opt(plain)),
   at: c.mutable("at", @m.opt(@m.time)),
 })
+
+///|
+let seat : @m.Entity[Seat] = seat_pen.entity()
 
 ///|
 /// Seats, with a key of each kind, and a timer.
@@ -534,7 +537,7 @@ async fn a_pair_with_itself(driver : &@driver.DatabaseDriver) -> Unit {
       limits("Seat", [
         {
           ..key_of(["one", "other"], "pair_taken", pair=true),
-          itself: Some({ code: "same_twice", status: 422, }),
+          itself: Some({ code: "same_twice", }),
         },
       ]),
     ],

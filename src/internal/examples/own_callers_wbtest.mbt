@@ -9,7 +9,7 @@ priv struct Desk {
 
 ///|
 fn desk_of(columns : (@m.Columns[Desk]) -> Desk) -> @m.Entity[Desk] {
-  @m.entity(@m.name("Desk"), columns)
+  @m.pen(@m.name("Desk"), columns).entity()
 }
 
 ///|
@@ -34,7 +34,6 @@ fn sitting(
     who~,
     _ => (),
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   [@m.module_("own", [desk_row.part(), sit.part()])]
 }
@@ -72,29 +71,19 @@ fn[U] chits(
   who : @m.Who[U],
   stamp : (@m.Columns[Chit]) -> Unit,
 ) -> Array[@m.Module] {
-  let chit : @m.Entity[Chit] = @m.entity(@m.name("Chit"), c => {
+  let chit_pen : @m.Pen[Chit] = @m.pen(@m.name("Chit"), c => {
     stamp(c)
     { due: c.mutable("due", @m.opt(@m.time)), }
   })
+  let chit : @m.Entity[Chit] = chit_pen.entity()
   let call : @m.Interaction[Makes, Unit, U] = @m.interaction(
     "Call",
     who~,
     asks => { rows: asks.appends(count_row), },
     outcome=@m.done(),
     decide=(_, _, _) => [],
-    does=(_, _) => [],
   )
-  let again = @m.timer(
-    "Again",
-    of=chit,
-    at=c => c.due,
-    while_=_ => @m.lit(true),
-    does=[
-      @m.at(chit, _ => @m.own_row(), (_, _) => {
-        @m.always(@m.apply(@m.born(chit, _ => [chit.f.due.to(None)])))
-      }),
-    ],
-  )
+  let again = @m.timer("Again", of=chit, at=c => c.due, while_=_ => @m.lit(true))
   [
     @m.module_(
       "own",
@@ -102,7 +91,12 @@ fn[U] chits(
       wires=w => {
         w.on(count_row.born(), [
           @m.at(count_row, _ => @m.own_row(), (_, _) => {
-            @m.always(@m.apply(@m.born(chit, _ => [chit.f.due.to(None)])))
+            @m.always(chit_pen.births(_ => [chit.f.due.to(None)]))
+          }),
+        ])
+        w.on(again.due(), [
+          @m.at(chit, _ => @m.own_row(), (_, _) => {
+            @m.always(chit_pen.births(_ => [chit.f.due.to(None)]))
           }),
         ])
       },
@@ -117,7 +111,7 @@ test "a row that a rule makes is stamped only where one of that kind calls" {
     .filter(f => f.check == "C15")
     .map(f => f.what)
   }
-  let nobody = "stamps the caller as User, and Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls"
+  let nobody = "stamps the caller as User, and own: Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls"
   let always = (c : @m.Columns[Chit]) => ignore(c.caller("by_id", user.name))
   // By a person, and by somebody who acts for one.
   @debug.assert_eq(of(chits(person, always)), [nobody])
@@ -146,7 +140,6 @@ fn[T] claiming(ty : @m.Type[T]) -> Array[@m.Module] {
     who~,
     _ => (),
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   [@m.module_("own", [show.part()])]
 }
@@ -176,7 +169,6 @@ fn[U] used_by(who : @m.Who[U], parts : Array[@m.Part]) -> Array[@m.Module] {
     who~,
     _ => (),
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   [@m.module_("own", [..parts, act.part()])]
 }
@@ -189,11 +181,14 @@ priv struct Place {
 }
 
 ///|
-let place : @m.Entity[Place] = @m.entity(@m.name("Place"), c => {
+let place_pen : @m.Pen[Place] = @m.pen(@m.name("Place"), c => {
   n: c.col("n", @m.int),
   first: c.refers("first_id", user.name),
   second: c.refers("second_id", user.name),
 })
+
+///|
+let place : @m.Entity[Place] = place_pen.entity()
 
 ///|
 priv struct Firm {
@@ -201,9 +196,12 @@ priv struct Firm {
 }
 
 ///|
-let firm : @m.Entity[Firm] = @m.entity(@m.name("Firm"), c => {
+let firm_pen : @m.Pen[Firm] = @m.pen(@m.name("Firm"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let firm : @m.Entity[Firm] = firm_pen.entity()
 
 ///|
 priv struct Guest {
@@ -212,12 +210,15 @@ priv struct Guest {
 }
 
 ///|
-let guest_row : @m.Entity[Guest] = @m.entity(@m.name("Guest"), c => {
+let guest_row_pen : @m.Pen[Guest] = @m.pen(@m.name("Guest"), c => {
   phone: c.held_by_itself(
     c.col("phone", @m.personal(@m.text(least=0, most=20))),
   ),
   life: c.erases(c.state("life", all=[On, Off], born=[On]), on=[Off]),
 })
+
+///|
+let guest_row : @m.Entity[Guest] = guest_row_pen.entity()
 
 ///|
 fn counter() -> @m.Who[Place] {
@@ -248,14 +249,12 @@ fn[A, B] under_one_name(
     who=a,
     _ => (),
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   let two : @m.Interaction[Unit, Unit, B] = @m.interaction(
     "Two",
     who=b,
     _ => (),
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   {
     id: "same_name_\{differ}",
@@ -280,7 +279,8 @@ fn[K] has_to_say(
   columns : (@m.Columns[Tally[K]]) -> Tally[K],
   more~ : Array[String] = [],
 ) -> Example {
-  let row : @m.Entity[Tally[K]] = @m.entity(@m.name("Tally"), columns)
+  let row_pen : @m.Pen[Tally[K]] = @m.pen(@m.name("Tally"), columns)
+  let row : @m.Entity[Tally[K]] = row_pen.entity()
   {
     id,
     about: "his own row changes, and it is not said when he no longer counts",
@@ -301,9 +301,10 @@ priv struct Helped {
 ///|
 /// Somebody who counts as long as the one who helps him does, who is a caller nowhere else.
 fn asks_of_clerk(aide : @m.Who[Place]) -> Array[@m.Module] {
-  let row : @m.Entity[Helped] = @m.entity(@m.name("Helped"), c => {
+  let row_pen : @m.Pen[Helped] = @m.pen(@m.name("Helped"), c => {
     by: c.refers("by_id", place.name),
   })
+  let row : @m.Entity[Helped] = row_pen.entity()
   used_by(
     @m.callers("helped", of=row, live=me => [(aide.is_live(me[row.f.by]), nope)]),
     [row.part(), place.part()],
@@ -317,9 +318,12 @@ priv struct Clerk {
 }
 
 ///|
-let clerk_row : @m.Entity[Clerk] = @m.entity(@m.name("Clerk"), c => {
+let clerk_row_pen : @m.Pen[Clerk] = @m.pen(@m.name("Clerk"), c => {
   team: c.refers_opt("team_id", team.name),
 })
+
+///|
+let clerk_row : @m.Entity[Clerk] = clerk_row_pen.entity()
 
 ///|
 priv struct Helper {
@@ -327,9 +331,12 @@ priv struct Helper {
 }
 
 ///|
-let helper_row : @m.Entity[Helper] = @m.entity(@m.name("Helper"), c => {
+let helper_row_pen : @m.Pen[Helper] = @m.pen(@m.name("Helper"), c => {
   of: c.refers("of_id", clerk_row.name),
 })
+
+///|
+let helper_row : @m.Entity[Helper] = helper_row_pen.entity()
 
 ///|
 /// The same clerk by name, with another type for a column of his team.
@@ -338,9 +345,12 @@ priv struct OddTeam {
 }
 
 ///|
-let odd_team : @m.Entity[OddTeam] = @m.entity(@m.name("Team"), c => {
+let odd_team_pen : @m.Pen[OddTeam] = @m.pen(@m.name("Team"), c => {
   life: c.col("life", @m.int),
 })
+
+///|
+let odd_team : @m.Entity[OddTeam] = odd_team_pen.entity()
 
 ///|
 priv struct OddClerk {
@@ -348,9 +358,12 @@ priv struct OddClerk {
 }
 
 ///|
-let odd_clerk : @m.Entity[OddClerk] = @m.entity(@m.name("Clerk"), c => {
+let odd_clerk_pen : @m.Pen[OddClerk] = @m.pen(@m.name("Clerk"), c => {
   team: c.refers_opt("team_id", odd_team.name),
 })
+
+///|
+let odd_clerk : @m.Entity[OddClerk] = odd_clerk_pen.entity()
 
 ///|
 fn[U] calls(who : @m.Who[U]) -> Array[@m.Module] {
@@ -359,7 +372,6 @@ fn[U] calls(who : @m.Who[U]) -> Array[@m.Module] {
     who~,
     _ => (),
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   [@m.module_("m", [clerk_row.part(), helper_row.part(), act.part()])]
 }
@@ -447,7 +459,7 @@ let own_callers : Array[Example] = [
       .only(
         "second",
         me => me[user.f.name].equals(@m.lit("a")),
-        or_refuse=@m.refusal("not_a", status=403),
+        or_refuse=@m.refusal("not_a"),
       ),
     ),
     refused: [],
@@ -578,18 +590,24 @@ let own_callers : Array[Example] = [
     id: "only_asked_about",
     about: "a kind of caller that is only asked about is checked too",
     modules: asks_of_clerk(@m.callers("aide", of=place, never_stops=" ")),
-    refused: ["C37 aide: never_stops gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "aide of Place", "  always counts, and NO REASON is given", "helped of Helped live: aide.is_live(me.by_id) else nope",
+      "Place.first_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Place.second_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Act <- helped", "nope: helped no longer counts",
+    ],
   },
   {
     id: "points_elsewhere",
     about: "a column on the way points at another entity in the module",
     modules: {
-      let other : @m.Entity[Place] = @m.entity(place.name, c => {
+      let other_pen : @m.Pen[Place] = @m.pen(place.name, c => {
         n: c.col("n", @m.int),
         first: c.refers("first_id", @m.name("Slot")),
         second: c.refers("second_id", user.name),
       })
+      let other : @m.Entity[Place] = other_pen.entity()
       used_by(
         @m.callers("counter", of=place, live=me => {
           [(me[place.f.first.then(user.f.standing)].among([Active]), nope)]
@@ -625,8 +643,12 @@ let own_callers : Array[Example] = [
     id: "claim_unseen_reason",
     about: "a claim whose reason is not seen",
     modules: claiming(@m.not_personal(words, why="\u{3000}")),
-    refused: ["C37 claim shown: not_personal gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "  showing: me.claim(shown) is some else nope", "shown text(0..9) not personal (NO REASON is given)",
+      "Show <- person, only showing", "nope: is person, and not showing", "== let through, and why",
+      "claim.shown: it is said not to be personal, and NO REASON is given",
+    ],
   },
   {
     id: "never_stops_unseen",
@@ -634,15 +656,23 @@ let own_callers : Array[Example] = [
     modules: used_by(@m.callers("aide", of=place, never_stops="\u{200B}"), [
       place.part(),
     ]),
-    refused: ["C37 aide: never_stops gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "aide of Place", "  always counts, and NO REASON is given", "Place.first_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Place.second_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Act <- aide",
+    ],
   },
   {
     id: "waiver_unseen",
     about: "a reason to let through that is not seen",
     modules: used_by(person.even_if_not_live([suspended], why="\u{A0}"), []),
-    refused: ["C37 person: even_if_not_live gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Act <- person   [ALSO ONE WHO NO LONGER COUNTS: suspended, and NO REASON is given]",
+      "suspended:", "  person has no row any more, or it leads to somebody else; also where the code is let through",
+      "  person no longer counts", "== let through, and why", "Act: one who no longer counts is let through, for suspended, and NO REASON is given",
+    ],
   },
   {
     id: "waived_in_a_rule",
@@ -704,7 +734,6 @@ let own_callers : Array[Example] = [
           ),
         },
         outcome=@m.done(),
-        does=(_, _) => [],
       )
       [@m.module_("own", [leave.part()])]
     },
@@ -717,7 +746,7 @@ let own_callers : Array[Example] = [
     modules: chits(@m.anyone, c => ignore(c.caller("by_id", user.name))),
     refused: [
       "C15 Chit.by_id: stamps the caller as User, and own: Count born#1 makes such a row: Call, which leads to it, is not only for User. Use may_caller, or make it only where a User calls",
-      "C15 Chit.by_id: stamps the caller as User, and Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls",
+      "C15 Chit.by_id: stamps the caller as User, and own: Again due#1 makes such a row: it is done too where nobody calls. Use may_caller, or make it only where a User calls",
     ],
     listed: [],
   },
@@ -773,9 +802,12 @@ priv struct Count {
 }
 
 ///|
-let count_row : @m.Entity[Count] = @m.entity(@m.name("Count"), c => {
+let count_row_pen : @m.Pen[Count] = @m.pen(@m.name("Count"), c => {
   n: c.kept("n", @m.int, starts=0L),
 })
+
+///|
+let count_row : @m.Entity[Count] = count_row_pen.entity()
 
 ///|
 priv struct Makes {
@@ -790,7 +822,6 @@ fn row_made(row : @m.Entity[Count]) -> @m.Module {
     asks => { rows: asks.appends(row), },
     outcome=@m.done(),
     decide=(_, _, _) => [],
-    does=(_, _) => [],
   )
   @m.module_("own", [act.part()])
 }
@@ -861,9 +892,10 @@ test "who comes through the door" {
 ///|
 /// `listing` can be asked for what is refused too, and says nothing there that is not so.
 test "a kind that has not said when it stops is not said to count always" {
-  let row : @m.Entity[Tally[@m.Mutable]] = @m.entity(@m.name("Tally"), c => {
+  let row_pen : @m.Pen[Tally[@m.Mutable]] = @m.pen(@m.name("Tally"), c => {
     n: c.mutable("n", @m.int),
   })
+  let row : @m.Entity[Tally[@m.Mutable]] = row_pen.entity()
   let modules = used_by(@m.callers("counted", of=row), [row.part()])
   assert_eq(@app.listing(modules).contains("always counts"), false)
 }
@@ -878,21 +910,19 @@ test "what is declared cannot be added to afterwards" {
     a => asks = Some(a),
     outcome=@m.done(),
     decide=(_, _, _) => [],
-    does=(_, _) => [],
   )
   let mut columns : @m.Columns[Firm]? = None
-  let row : @m.Entity[Firm] = @m.entity(@m.name("Firm"), c => {
+  let row_pen : @m.Pen[Firm] = @m.pen(@m.name("Firm"), c => {
     columns = Some(c)
     { n: c.col("n", @m.int), }
   })
+  let row : @m.Entity[Firm] = row_pen.entity()
   let modules = [@m.module_("own", [row.part(), act.part()])]
   let plans = () => {
-    modules.map(m => {
-      let { name, parts, wires, derived, unrecorded, used, unfit, } = m.plan(
-        cap,
-      )
+    @m.plans_of_modules(modules, cap).map(m => {
+      let { name, parts, wires, derived, said, unrecorded, used, unfit, } = m
       assert_eq(unfit.length(), 0)
-      @debug.to_string((name, parts, wires, derived, unrecorded, used))
+      @debug.to_string((name, parts, wires, derived, said, unrecorded, used))
     })
   }
   let before = plans()
@@ -914,7 +944,7 @@ priv struct Letter {
 ///|
 test "each thing a reader may not know is explained where it stands, and only there" {
   let columns = (shared : Bool) => {
-    @m.entity(@m.name("Letter"), (c : @m.Columns[Letter]) => {
+    @m.pen(@m.name("Letter"), (c : @m.Columns[Letter]) => {
       let who = c.refers("who_id", user.name)
       let text = c.held_by(
         c.col("text", @m.personal(@m.text(least=0, most=20))),
@@ -930,7 +960,7 @@ test "each thing a reader may not know is explained where it stands, and only th
           text
         },
       }
-    })
+    }).entity()
   }
   let letter = columns(false)
   let asked = (
@@ -989,7 +1019,7 @@ test "each thing a reader may not know is explained where it stands, and only th
 
 ///|
 test "a name an author gives cannot pass for words of the listing" {
-  let quiet = @m.refusal("quiet: x", status=409)
+  let quiet = @m.refusal("quiet: x")
   let who = @m.callers("aide live: all", of=place, live=me => {
     [
       (me[place.f.n].less(@m.lit(1L)), quiet),
@@ -1020,9 +1050,10 @@ fn dialled(states : Int32, asked~ : Bool = true) -> Array[@m.Module] {
   for i in 0..<states {
     all.push({ text: "s\{i}", next: [], })
   }
-  let row : @m.Entity[Dials] = @m.entity(@m.name("Dials"), c => {
+  let row_pen : @m.Pen[Dials] = @m.pen(@m.name("Dials"), c => {
     dials: ["a", "b", "c"].map(name => c.state(name, all~, born=all)),
   })
+  let row : @m.Entity[Dials] = row_pen.entity()
   let who = @m.callers("dialled", of=row, live=me => {
     if asked {
       row.f.dials.map(dial => (me[dial].among(all), nope))

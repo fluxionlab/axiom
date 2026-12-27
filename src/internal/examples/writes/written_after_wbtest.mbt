@@ -12,11 +12,14 @@ struct Hiker {
 }
 
 ///|
-let hiker : @m.Entity[Hiker] = @m.entity(@m.name("Hiker"), c => {
+let hiker_pen : @m.Pen[Hiker] = @m.pen(@m.name("Hiker"), c => {
   presence: c.erases(c.state("presence", all=[Here, Left], born=[Here]), on=[
     Left,
   ]),
 })
+
+///|
+let hiker : @m.Entity[Hiker] = hiker_pen.entity()
 
 ///|
 /// A hut with a book in it, in which whoever comes by writes.
@@ -33,7 +36,7 @@ struct Hut {
 }
 
 ///|
-let hut : @m.Entity[Hut] = @m.entity(@m.name("Hut"), c => {
+let hut_pen : @m.Pen[Hut] = @m.pen(@m.name("Hut"), c => {
   shut: c.mutable("shut", @m.bool),
   anns: c.derived("anns", @m.int),
   steps: c.derived("steps", @m.int),
@@ -48,10 +51,13 @@ let hut : @m.Entity[Hut] = @m.entity(@m.name("Hut"), c => {
 })
 
 ///|
-let thirteen : @m.Refusal = @m.refusal("thirteen", status=409)
+let hut : @m.Entity[Hut] = hut_pen.entity()
 
 ///|
-let book_is_shut : @m.Refusal = @m.refusal("book_is_shut", status=409)
+let thirteen : @m.Refusal = @m.refusal("thirteen")
+
+///|
+let book_is_shut : @m.Refusal = @m.refusal("book_is_shut")
 
 ///|
 struct Scrawl {
@@ -61,7 +67,6 @@ struct Scrawl {
   beside : @m.Field[Scrawl, @m.Id[Hiker], @m.Link]
   name : @m.Field[Scrawl, @m.Personal[String], @m.Mutable]
   other : @m.Field[Scrawl, @m.Personal[String], @m.Mutable]
-  ends : @m.Field[Scrawl, @m.Personal[String], @m.Derived]
   steps : @m.Field[Scrawl, Int64, @m.Mutable]
   /// Loaded: only what is signed, and not after ninety-nine steps. Shipped: the same is written once more beside
   /// it, and where it has fifty the book is shut.
@@ -69,21 +74,21 @@ struct Scrawl {
 }
 
 ///|
-let not_signed : @m.Refusal = @m.refusal("not_signed", status=409)
+let not_signed : @m.Refusal = @m.refusal("not_signed")
 
 ///|
-let scrawl : @m.Entity[Scrawl] = scrawl_of(None)
+let scrawl : @m.Entity[Scrawl] = scrawl_of(None).entity()
 
 ///|
 /// `who`: what is asked of a row is asked by who counts, of this kind for each name.
-fn scrawl_of(who : ((String) -> @m.Who[Scrawl])?) -> @m.Entity[Scrawl] {
+fn scrawl_of(who : ((String) -> @m.Who[Scrawl])?) -> @m.Pen[Scrawl] {
   let says = (x : @m.Host[Scrawl, @m.Plain], f : Scrawl, this : String) => {
     match who {
       Some(who) => who(this).is_live(x.id())
       None => says(x[f.name], this)
     }
   }
-  @m.entity(
+  @m.pen(
     @m.name("Scrawl"),
     c => {
       let by = c.refers("by_id", hiker.name)
@@ -95,7 +100,6 @@ fn scrawl_of(who : ((String) -> @m.Who[Scrawl])?) -> @m.Entity[Scrawl] {
         beside,
         name,
         other: c.held_by(c.mutable("other", a_name), beside),
-        ends: c.tail("ends", of=name, keep=2),
         steps: c.mutable("steps", @m.int),
         page: c.state("page", all=[Waiting, Loaded, Shipped], born=[
           Waiting,
@@ -206,37 +210,37 @@ let signs : @m.Interaction[Signs, Unit, @m.System] = @m.interaction(
       leaves: i.arg("leaves", @m.bool),
     }
   },
-  does=(i, _) => {
-    [
-      @m.at(hut, e => @m.by_id(e[i.hut]), (_, e) => {
-        let signs = page => {
-          @m.apply(
-            @m.born(scrawl, _ => {
-              [
-                scrawl.f.hut.from(e[i.hut]),
-                scrawl.f.by.from(e[i.by]),
-                scrawl.f.beside.from(e[i.beside]),
-                scrawl.f.name.from(e[i.name]),
-                scrawl.f.other.from(e[i.other]),
-                scrawl.f.steps.from(e[i.steps]),
-                scrawl.f.page.born(page),
-              ]
-            }),
-          )
-        }
-        @m.when(e[i.loaded], signs(Loaded)).otherwise(signs(Waiting))
-      }),
-      @m.at(hiker, e => @m.by_id(e[i.beside]), (h, e) => {
-        @m.when(
-          e[i.leaves],
-          @m.apply(
-            h.moves(hiker.f.presence, from=[Here], to=Left, or_refuse=has_left),
-          ),
-        ).otherwise(@m.skip(why="he stays"))
-      }),
-    ]
-  },
 )
+
+///|
+fn signs_rules(i : Signs, pen : @m.Pen[Scrawl]) -> Array[@m.Step[Signs]] {
+  [
+    @m.at(hut, e => @m.by_id(e[i.hut]), (_, e) => {
+      let signs = page => {
+        pen.births(_ => {
+          [
+            scrawl.f.hut.from(e[i.hut]),
+            scrawl.f.by.from(e[i.by]),
+            scrawl.f.beside.from(e[i.beside]),
+            scrawl.f.name.from(e[i.name]),
+            scrawl.f.other.from(e[i.other]),
+            scrawl.f.steps.from(e[i.steps]),
+            scrawl.f.page.born(page),
+          ]
+        })
+      }
+      @m.when(e[i.loaded], signs(Loaded)).otherwise(signs(Waiting))
+    }),
+    @m.at(hiker, e => @m.by_id(e[i.beside]), (h, e) => {
+      @m.when(
+        e[i.leaves],
+        hiker_pen.apply(
+          h.moves(hiker.f.presence, from=[Here], to=Left, or_refuse=has_left),
+        ),
+      ).otherwise(@m.skip(why="he stays"))
+    }),
+  ]
+}
 
 ///|
 struct HandsIn {
@@ -248,30 +252,32 @@ struct HandsIn {
 
 ///|
 /// The same written by a decision, one after another.
-let hands_in : @m.Interaction[HandsIn, Unit, @m.System] = @m.interaction(
-  "HandsIn",
-  who=@m.system,
-  outcome=@m.done(),
-  i => {
-    hut: i.arg_id("hut_id", hut.name, @m.anyones()),
-    by: i.arg_id("by_id", hiker.name, @m.anyones()),
-    name: i.arg("name", a_name),
-    rows: i.appends(scrawl),
-  },
-  decide=(_, args, i) => {
-    [21L, 22L].map(steps => {
-      i.rows.row([
-        scrawl.f.hut.to(args[i.hut]),
-        scrawl.f.by.to(args[i.by]),
-        scrawl.f.beside.to(args[i.by]),
-        scrawl.f.name.to(args[i.name]),
-        scrawl.f.other.to(args[i.name]),
-        scrawl.f.steps.to(steps),
-        scrawl.f.page.born(Waiting),
-      ])
-    })
-  },
-)
+fn hands_in(pen : @m.Pen[Scrawl]) -> @m.Interaction[HandsIn, Unit, @m.System] {
+  @m.interaction(
+    "HandsIn",
+    who=@m.system,
+    outcome=@m.done(),
+    i => {
+      hut: i.arg_id("hut_id", hut.name, @m.anyones()),
+      by: i.arg_id("by_id", hiker.name, @m.anyones()),
+      name: i.arg("name", a_name),
+      rows: i.appends(pen.entity()),
+    },
+    decide=(_, args, i) => {
+      [21L, 22L].map(steps => {
+        pen.row(i.rows, [
+          scrawl.f.hut.to(args[i.hut]),
+          scrawl.f.by.to(args[i.by]),
+          scrawl.f.beside.to(args[i.by]),
+          scrawl.f.name.to(args[i.name]),
+          scrawl.f.other.to(args[i.name]),
+          scrawl.f.steps.to(steps),
+          scrawl.f.page.born(Waiting),
+        ])
+      })
+    },
+  )
+}
 
 ///|
 struct Rewrites {
@@ -292,26 +298,31 @@ let rewrites : @m.Interaction[Rewrites, Unit, @m.System] = @m.interaction(
     steps: i.arg("steps", @m.int),
     page: i.arg("page", @m.one_of([Waiting, Loaded, Shipped])),
   },
-  does=(i, _) => {
-    [
-      @m.at(scrawl, e => @m.by_id(e[i.scrawl]), (s, e) => {
-        let set = [
-          s.set(scrawl.f.name, e[i.name]),
-          s.set(scrawl.f.steps, e[i.steps]),
-        ]
-        let turns = to => {
-          @m.apply(
-            s.moves(scrawl.f.page, from=[Waiting], to~, or_refuse=not_now),
-            more=set,
-          )
-        }
-        @m.when(e[i.page].among([Loaded]), turns(Loaded))
-        .when(e[i.page].among([Shipped]), turns(Shipped))
-        .otherwise(@m.apply(set[0], more=[set[1]]))
-      }),
-    ]
-  },
 )
+
+///|
+fn rewrites_rules(
+  i : Rewrites,
+  pen : @m.Pen[Scrawl],
+) -> Array[@m.Step[Rewrites]] {
+  [
+    @m.at(scrawl, e => @m.by_id(e[i.scrawl]), (s, e) => {
+      let set = [
+        s.set(scrawl.f.name, e[i.name]),
+        s.set(scrawl.f.steps, e[i.steps]),
+      ]
+      let turns = to => {
+        pen.apply(
+          s.moves(scrawl.f.page, from=[Waiting], to~, or_refuse=not_now),
+          more=set,
+        )
+      }
+      @m.when(e[i.page].among([Loaded]), turns(Loaded))
+      .when(e[i.page].among([Shipped]), turns(Shipped))
+      .otherwise(pen.apply(set[0], more=[set[1]]))
+    }),
+  ]
+}
 
 ///|
 struct TearsOut {
@@ -324,14 +335,19 @@ let tears_out : @m.Interaction[TearsOut, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { scrawl: i.arg_id("scrawl_id", scrawl.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(scrawl, e => @m.by_id(e[i.scrawl]), (s, _) => {
-        @m.always(@m.apply(s.remove()))
-      }),
-    ]
-  },
 )
+
+///|
+fn tears_out_rules(
+  i : TearsOut,
+  pen : @m.Pen[Scrawl],
+) -> Array[@m.Step[TearsOut]] {
+  [
+    @m.at(scrawl, e => @m.by_id(e[i.scrawl]), (s, _) => {
+      @m.always(pen.apply(s.remove()))
+    }),
+  ]
+}
 
 ///|
 struct GoesHome {
@@ -344,18 +360,23 @@ let goes_home : @m.Interaction[GoesHome, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { who: i.arg_id("who_id", hiker.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(hiker, e => @m.by_id(e[i.who]), (h, _) => {
-        @m.always(
-          @m.apply(
-            h.moves(hiker.f.presence, from=[Here], to=Left, or_refuse=has_left),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn goes_home_rules(
+  i : GoesHome,
+  _ : @m.Me[GoesHome, @m.System],
+) -> Array[@m.Step[GoesHome]] {
+  [
+    @m.at(hiker, e => @m.by_id(e[i.who]), (h, _) => {
+      @m.always(
+        hiker_pen.apply(
+          h.moves(hiker.f.presence, from=[Here], to=Left, or_refuse=has_left),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 struct ShutsBook {
@@ -363,48 +384,53 @@ struct ShutsBook {
 }
 
 ///|
+let shuts_book : @m.Interaction[ShutsBook, Unit, @m.System] = @m.interaction(
+  "ShutsBook",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { hut: i.arg_id("hut_id", hut.name, @m.anyones()), },
+)
+
+///|
 /// Nothing is written in the book any more by this name; whatever is by it now has no steps from then on.
-fn shuts_book(
+fn shuts_book_rules(
+  i : ShutsBook,
+  pen : @m.Pen[Scrawl],
   by_who~ : Bool,
   name : String,
-) -> @m.Interaction[ShutsBook, Unit, @m.System] {
-  @m.interaction(
-    "ShutsBook",
-    who=@m.system,
-    outcome=@m.done(),
-    i => { hut: i.arg_id("hut_id", hut.name, @m.anyones()), },
-    does=(i, _) => {
-      [
-        @m.at(hut, e => @m.by_id(e[i.hut]), (h, _) => {
-          @m.always(@m.apply(h.set(hut.f.shut, @m.lit(true))))
-        }),
-        @m.each(
-          scrawl,
-          within=scrawl.f.hut,
-          of=e => e[i.hut],
-          where_=(s, _) => {
-            if by_who {
-              called(name).is_live(s.id())
-            } else {
-              says(s[scrawl.f.name], name)
-            }
-          },
-          door=@m.closed((h, _) => h[hut.f.shut], or_refuse=book_is_shut),
-          (s, _) => @m.always(@m.apply(s.set(scrawl.f.steps, @m.lit(0L)))),
-        ),
-      ]
-    },
-  )
+) -> Array[@m.Step[ShutsBook]] {
+  [
+    @m.at(hut, e => @m.by_id(e[i.hut]), (h, _) => {
+      @m.always(hut_pen.apply(h.set(hut.f.shut, @m.lit(true))))
+    }),
+    @m.each(
+      scrawl,
+      within=scrawl.f.hut,
+      of=e => e[i.hut],
+      where_=(s, _) => {
+        if by_who {
+          called(name).is_live(s.id())
+        } else {
+          says(s[scrawl.f.name], name)
+        }
+      },
+      door=@m.closed((h, _) => h[hut.f.shut], or_refuse=book_is_shut),
+      (s, _) => @m.always(pen.apply(s.set(scrawl.f.steps, @m.lit(0L)))),
+    ),
+  ]
 }
 
 ///|
 /// Whether it is Ann's is asked of the name itself, or by who counts. `told_apart`: of the first and the last it
-/// is kept whether they are hers, and not how many steps they have.
+/// is kept whether they are hers, and not how many steps they have. `shuts`: by which name nothing is written any
+/// more once the book is shut.
 fn trails(
   by_who~ : Bool,
   told_apart~ : Bool,
-  shuts~ : @m.Interaction[ShutsBook, Unit, @m.System],
-) -> Array[@m.Module] {
+  shuts~ : String,
+) -> (Array[@m.Module], @m.Interaction[HandsIn, Unit, @m.System]) {
+  let pen = scrawl_of(if by_who { Some(called) } else { None })
+  let hands_in = hands_in(pen)
   let is_ann = (s : @m.Raw[Scrawl, @m.Plain]) => {
     if by_who {
       called("ANN").is_live(s.id())
@@ -412,22 +438,29 @@ fn trails(
       says(s[scrawl.f.name], "ANN")
     }
   }
-  [
+  let modules = [
     @m.module_(
       "trails",
       [
         hiker.part(),
         hut.part(),
-        scrawl_of(if by_who { Some(called) } else { None }).part(),
+        pen.entity().part(),
         pace.part(),
         signs.part(),
         rewrites.part(),
         hands_in.part(),
         tears_out.part(),
         goes_home.part(),
-        shuts.part(),
+        shuts_book.part(),
       ],
       wires=w => {
+        w.when_asked(goes_home, goes_home_rules)
+        w.when_asked(tears_out, (i, _) => tears_out_rules(i, pen))
+        w.when_asked(rewrites, (i, _) => rewrites_rules(i, pen))
+        w.when_asked(signs, (i, _) => signs_rules(i, pen))
+        w.when_asked(shuts_book, (i, _) => {
+          shuts_book_rules(i, pen, by_who~, shuts)
+        })
         let by = scrawl.f.hut
         let steps = (s : @m.Raw[Scrawl, @m.Plain]) => s[scrawl.f.steps]
         let which = (s : @m.Raw[Scrawl, @m.Plain]) => {
@@ -440,25 +473,23 @@ fn trails(
         w.on(scrawl.f.page.enters(Shipped), [
           @m.at(hut, e => @m.by_id(e[scrawl.f.hut]), (_, e) => {
             @m.always(
-              @m.apply(
-                @m.born(scrawl, _ => {
-                  [
-                    scrawl.f.hut.from(e[scrawl.f.hut]),
-                    scrawl.f.by.from(e[scrawl.f.by]),
-                    scrawl.f.beside.from(e[scrawl.f.beside]),
-                    scrawl.f.name.from(e[scrawl.f.name]),
-                    scrawl.f.other.from(e[scrawl.f.other]),
-                    scrawl.f.steps.from(e[scrawl.f.steps] + @m.lit(1L)),
-                    scrawl.f.page.born(Waiting),
-                  ]
-                }),
-              ),
+              pen.births(_ => {
+                [
+                  scrawl.f.hut.from(e[scrawl.f.hut]),
+                  scrawl.f.by.from(e[scrawl.f.by]),
+                  scrawl.f.beside.from(e[scrawl.f.beside]),
+                  scrawl.f.name.from(e[scrawl.f.name]),
+                  scrawl.f.other.from(e[scrawl.f.other]),
+                  scrawl.f.steps.from(e[scrawl.f.steps] + @m.lit(1L)),
+                  scrawl.f.page.born(Waiting),
+                ]
+              }),
             )
           }),
           @m.at(hut, e => @m.by_id(e[scrawl.f.hut]), (h, e) => {
             @m.when(
               e[scrawl.f.steps].equals(@m.lit(50L)),
-              @m.apply(h.set(hut.f.shut, @m.lit(true))),
+              hut_pen.apply(h.set(hut.f.shut, @m.lit(true))),
             ).otherwise(@m.skip())
           }),
         ])
@@ -467,7 +498,7 @@ fn trails(
           @m.at(scrawl, _ => @m.own_row(), (s, _) => {
             @m.when(
               s[scrawl.f.steps].equals(@m.lit(98L)),
-              @m.apply(s.set(scrawl.f.steps, @m.lit(99L))),
+              pen.apply(s.set(scrawl.f.steps, @m.lit(99L))),
             ).otherwise(@m.skip())
           }),
         ])
@@ -522,12 +553,13 @@ fn trails(
       },
     ),
   ]
+  (modules, hands_in)
 }
 
 ///|
 priv struct Outing {
   t : @trial.Trial
-  shuts : @m.Interaction[ShutsBook, Unit, @m.System]
+  hands_in : @m.Interaction[HandsIn, Unit, @m.System]
   told_apart : Bool
   hut : @m.Id[Hut]
 }
@@ -536,10 +568,10 @@ priv struct Outing {
 async fn Outing::on(
   t : @trial.Trial,
   told_apart~ : Bool,
-  shuts~ : @m.Interaction[ShutsBook, Unit, @m.System],
+  hands_in~ : @m.Interaction[HandsIn, Unit, @m.System],
 ) -> Outing {
   let hut = t.seed(hut, [@trial.holds(hut.f.shut, false)])
-  { t, shuts, told_apart, hut, }
+  { t, hands_in, told_apart, hut, }
 }
 
 ///|
@@ -610,7 +642,7 @@ async fn Outing::goes(self : Outing, who : @m.Id[Hiker]) -> String {
 }
 
 ///|
-async fn Outing::rewrites(
+async fn Outing::makes_it(
   self : Outing,
   one : @m.Id[Scrawl],
   name : String,
@@ -637,12 +669,12 @@ async fn Outing::hands_in(
   by : @m.Id[Hiker],
   name : String,
 ) -> String {
-  let i = hands_in.f
+  let i = self.hands_in.f
   self.does(() => {
     ignore(
       self.t
       .app()
-      .dispatch(hands_in, by=self.desk(), [
+      .dispatch(self.hands_in, by=self.desk(), [
         i.hut.to(self.hut),
         i.by.to(by),
         i.name.to(@m.Personal::of(name)),
@@ -731,10 +763,9 @@ async fn on_outing(
 ) -> Unit {
   for told_apart in [false, true] {
     for by_who in [false, true] {
-      let shuts = shuts_book(by_who~, shuts)
-      let modules = trails(by_who~, told_apart~, shuts~)
+      let (modules, hands_in) = trails(by_who~, told_apart~, shuts~)
       on_new("\{name}_\{by_who}_\{told_apart}", modules, async fn(t) {
-        f(Outing::on(t, told_apart~, shuts~))
+        f(Outing::on(t, told_apart~, hands_in~))
       })
     }
   }
@@ -768,9 +799,9 @@ async test "a row that was written of somebody after he was erased is changed an
     assert_eq(o.goes(ann), "done")
     assert_eq(o.writes(ann, "ANN", 9L), "done")
     let one = o.t.rows(scrawl)[0].id()
-    assert_eq(o.rewrites(one, "ANN", 7L), "done")
+    assert_eq(o.makes_it(one, "ANN", 7L), "done")
     @debug.assert_eq(o.kept(), [(7L, "gone")])
-    assert_eq(o.rewrites(one, "BEA", 8L), "done")
+    assert_eq(o.makes_it(one, "BEA", 8L), "done")
     @debug.assert_eq(o.kept(), [(8L, "gone")])
     let torn = o.does(() => {
       ignore(
@@ -812,7 +843,7 @@ async test "what a check of a row asks of a name is asked of the row as it is ke
     let ann = o.comes()
     assert_eq(o.writes(ann, "ANN", 13L), "done")
     let one = o.t.rows(scrawl)[0].id()
-    assert_eq(o.rewrites(one, "ANN", 5L), "done")
+    assert_eq(o.makes_it(one, "ANN", 5L), "done")
     assert_eq(o.goes(ann), "done")
     assert_eq(o.writes(ann, "ANN", 13L), "thirteen")
     assert_eq(o.writes(ann, "ANN", 14L), "done")
@@ -822,10 +853,11 @@ async test "what a check of a row asks of a name is asked of the row as it is ke
 
 ///|
 async fn Outing::shuts(self : Outing) -> String {
-  let shuts = self.shuts
   self.does(() => {
     ignore(
-      self.t.app().dispatch(shuts, by=self.desk(), [shuts.f.hut.to(self.hut)]),
+      self.t
+      .app()
+      .dispatch(shuts_book, by=self.desk(), [shuts_book.f.hut.to(self.hut)]),
     )
   })
 }
@@ -844,11 +876,11 @@ async test "a set that nobody comes into any more is asked of the row as it is k
     assert_eq(o.writes(bob, "BOB", 6L), "done")
     // One that has been in it since before may be written again.
     let one = o.one_with(0L)
-    assert_eq(o.rewrites(one, "ANN", 7L), "done")
+    assert_eq(o.makes_it(one, "ANN", 7L), "done")
     @debug.assert_eq(o.kept(), [(6L, "BOB"), (7L, "gone")])
     assert_eq(o.hands_in(ann, "ANN"), "book_is_shut")
     // And of what it leads to in the next layer none comes in.
-    assert_eq(o.rewrites(one, "ANN", 8L, page=Shipped), "book_is_shut")
+    assert_eq(o.makes_it(one, "ANN", 8L, page=Shipped), "book_is_shut")
     @debug.assert_eq(o.kept(), [(6L, "BOB"), (7L, "gone")])
   })
   // Into the set of those with her name it does not come.
@@ -859,7 +891,7 @@ async test "a set that nobody comes into any more is asked of the row as it is k
     assert_eq(o.writes(bob, "ANN", 3L), "book_is_shut")
     assert_eq(o.hands_in(bob, "ANN"), "book_is_shut")
     assert_eq(o.writes(ann, "ANN", 4L), "done")
-    assert_eq(o.rewrites(o.one_with(4L), "ANN", 5L, page=Shipped), "done")
+    assert_eq(o.makes_it(o.one_with(4L), "ANN", 5L, page=Shipped), "done")
     assert_eq(o.hands_in(ann, "ANN"), "done")
     @debug.assert_eq(o.kept(), [
       (5L, "gone"),
@@ -874,7 +906,7 @@ async test "a set that nobody comes into any more is asked of the row as it is k
     assert_eq(o.goes(ann), "done")
     assert_eq(o.writes(bob, "BOB", 1L, beside=ann, other="ANN"), "done")
     assert_eq(o.writes(ann, "ANN", 3L), "done")
-    assert_eq(o.rewrites(o.one_with(3L), "ANN", 50L, page=Shipped), "done")
+    assert_eq(o.makes_it(o.one_with(3L), "ANN", 50L, page=Shipped), "done")
     @debug.assert_eq(o.kept(), [(1L, "BOB"), (50L, "gone"), (51L, "gone")])
     assert_eq(o.writes(ann, "ANN", 4L), "book_is_shut")
   })
@@ -888,7 +920,7 @@ async test "what is asked of whoever comes into a state is asked of the row as i
     assert_eq(o.goes(ann), "done")
     assert_eq(o.writes(ann, "ANN", 2L, loaded=true), "not_signed")
     assert_eq(o.writes(ann, "ANN", 3L), "done")
-    assert_eq(o.rewrites(o.one_with(3L), "ANN", 4L, page=Loaded), "not_signed")
+    assert_eq(o.makes_it(o.one_with(3L), "ANN", 4L, page=Loaded), "not_signed")
     assert_eq(o.writes(bob, "BOB", 5L, loaded=true), "done")
     @debug.assert_eq(o.kept(), [(1L, "gone"), (3L, "gone"), (5L, "BOB")])
     // What a later layer makes of the row has no say in it, though something in the row is gone.
@@ -912,11 +944,11 @@ async test "what is written in a layer below is as if he had never been named, t
     let ann = o.comes()
     assert_eq(o.goes(ann), "done")
     assert_eq(o.writes(ann, "ANN", 3L), "done")
-    assert_eq(o.rewrites(o.one_with(3L), "ANN", 5L, page=Shipped), "done")
+    assert_eq(o.makes_it(o.one_with(3L), "ANN", 5L, page=Shipped), "done")
     @debug.assert_eq(o.kept(), [(5L, "gone"), (6L, "gone")])
     // A check asks the one in the layer below.
     assert_eq(o.writes(ann, "ANN", 1L), "done")
-    assert_eq(o.rewrites(o.one_with(1L), "ANN", 12L, page=Shipped), "thirteen")
+    assert_eq(o.makes_it(o.one_with(1L), "ANN", 12L, page=Shipped), "thirteen")
     assert_eq(found_of(o.t, "ANN"), [])
   })
 }
@@ -966,7 +998,6 @@ async fn found_of(t : @trial.Trial, text : String) -> Array[String] {
     one in [
       (@names.table("Scrawl"), "name"),
       (@names.table("Scrawl"), "other"),
-      (@names.table("Scrawl"), "ends"),
       (@names.kernel_table(Personal), "value"),
       (@names.kernel_table(Event), "payload"),
       (@names.kernel_table(Change), "was"),
@@ -992,7 +1023,7 @@ struct NameTag {
 
 ///|
 /// No two have the same name on them.
-let name_tag : @m.Entity[NameTag] = @m.entity(
+let name_tag_pen : @m.Pen[NameTag] = @m.pen(
   @m.name("NameTag"),
   c => {
     let by = c.refers("by_id", hiker.name)
@@ -1000,6 +1031,9 @@ let name_tag : @m.Entity[NameTag] = @m.entity(
   },
   keys=b => [@m.key([b.name.col()], or_refuse=not_signed)],
 )
+
+///|
+let name_tag : @m.Entity[NameTag] = name_tag_pen.entity()
 
 ///|
 struct TiesTag {
@@ -1016,20 +1050,23 @@ let ties_tag : @m.Interaction[TiesTag, Unit, @m.System] = @m.interaction(
     by: i.arg_id("by_id", hiker.name, @m.anyones()),
     name: i.arg("name", a_name),
   },
-  does=(i, _) => {
-    [
-      @m.at(hiker, e => @m.by_id(e[i.by]), (_, e) => {
-        @m.always(
-          @m.apply(
-            @m.born(name_tag, _ => {
-              [name_tag.f.by.from(e[i.by]), name_tag.f.name.from(e[i.name])]
-            }),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn ties_tag_rules(
+  i : TiesTag,
+  _ : @m.Me[TiesTag, @m.System],
+) -> Array[@m.Step[TiesTag]] {
+  [
+    @m.at(hiker, e => @m.by_id(e[i.by]), (_, e) => {
+      @m.always(
+        name_tag_pen.births(_ => {
+          [name_tag.f.by.from(e[i.by]), name_tag.f.name.from(e[i.name])]
+        }),
+      )
+    }),
+  ]
+}
 
 ///|
 async test "a name that is not kept is in nobody's way, though it is the only one of its kind" {
@@ -1037,7 +1074,10 @@ async test "a name that is not kept is in nobody's way, though it is the only on
     @m.module_(
       "tags",
       [hiker.part(), name_tag.part(), ties_tag.part(), goes_home.part()],
-      wires=_ => (),
+      wires=w => {
+        w.when_asked(ties_tag, ties_tag_rules)
+        w.when_asked(goes_home, goes_home_rules)
+      },
     ),
   ]
   on_new("tags_after", modules, async fn(t) {

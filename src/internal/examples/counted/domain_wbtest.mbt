@@ -35,16 +35,16 @@ impl @m.State for Phase with fn next(self) {
 }
 
 ///|
-let not_found : @m.Refusal = @m.refusal("not_found", status=404)
+let not_found : @m.Refusal = @m.refusal("not_found")
 
 ///|
-let over : @m.Refusal = @m.refusal("over", status=409)
+let over : @m.Refusal = @m.refusal("over")
 
 ///|
-let full : @m.Refusal = @m.refusal("full", status=409)
+let full : @m.Refusal = @m.refusal("full")
 
 ///|
-let shut_out : @m.Refusal = @m.refusal("shut_out", status=403)
+let shut_out : @m.Refusal = @m.refusal("shut_out")
 
 ///|
 /// Its row goes from open to this.
@@ -405,37 +405,26 @@ let printer : @m.Process[Print, Receipt] = print_pen.process(
   sends=p => [p[print.f.title].sent("title")],
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { link: c.col("link", @m.text(least=1, most=200)), },
-  completed=r => {
-    [
-      @m.at(print, _ => @m.own_row(), (p, e) => {
-        @m.always(
-          print_pen.apply(
-            p.moves(
-              print.f.state,
-              from=[Asked, Unclear],
-              to=Printed,
-              or_refuse=over,
-            ),
-            more=[p.set(print.f.link, @m.some(e.answer(r.link)))],
-          ),
-        )
-      }),
-    ]
-  },
-  failed=[
-    @m.at(print, _ => @m.own_row(), (p, _) => {
-      @m.always(
-        print_pen.apply(
-          p.moves(
-            print.f.state,
-            from=[Asked, Unclear],
-            to=Failed,
-            or_refuse=over,
-          ),
+  completed=(r, p, e) => {
+    @m.always(
+      print_pen.apply(
+        p.moves(
+          print.f.state,
+          from=[Asked, Unclear],
+          to=Printed,
+          or_refuse=over,
         ),
-      )
-    }),
-  ],
+        more=[p.set(print.f.link, @m.some(e.answer(r.link)))],
+      ),
+    )
+  },
+  failed=(p, _) => {
+    @m.always(
+      print_pen.apply(
+        p.moves(print.f.state, from=[Asked, Unclear], to=Failed, or_refuse=over),
+      ),
+    )
+  },
   unknown=Unclear,
   look_up=@m.look_up_every(@m.minutes(5)),
   turned=@m.turned_only_recorded(why="somebody looks after the printer"),

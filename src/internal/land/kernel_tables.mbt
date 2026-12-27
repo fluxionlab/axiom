@@ -162,7 +162,6 @@ let kernel_plans : Array[KernelPlan] = [
       may("counted_at", Number),
       may("conclusion", Words),
       may("reason", Words),
-      may("status", Number),
       may("concluded_at", Number),
     ],
     primary: ["id"],

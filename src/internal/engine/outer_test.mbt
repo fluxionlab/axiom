@@ -727,12 +727,12 @@ async test "given up at any statement: all of it or nothing, and the next goes t
 }
 
 ///|
-async test "it begins again fifteen times and no more, with the same ids and codes" {
-  let drawn : Array[(String, String)] = []
+async test "it begins again fifteen times and no more, with the same ids" {
+  let drawn : Array[String] = []
   let codes = payments_codes.copy()
   codes[Decide("PayOut")] = @code.Code::Decide(async fn(port, told) {
     let id = port.number("Payout")
-    drawn.push((id, port.random_code(length=12, among="abcdefgh")))
+    drawn.push(id)
     [
       Append(
         entity="Payout",
