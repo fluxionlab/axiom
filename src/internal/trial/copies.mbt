@@ -168,7 +168,10 @@ fn Said::step(self : Said, step : @plan.StepPlan) -> @plan.StepPlan raise Alone 
     }),
     turns: step.turns.map(turn => {
       ..turn,
-      line: { ..turn.line, by: turn.line.by.map(by => (self.ast(by.0), by.1)), },
+      line: {
+        ..turn.line,
+        by: turn.line.by.map(by => { ..by, of: self.ast(by.of), }),
+      },
     }),
   }
 }
