@@ -240,22 +240,28 @@ async test "two pokes, or two rules of one poke, on one cup" {
     "needs an order",
   )
   let put = (place : Int32?) => {
-    let s = on_cup((x, e) => {
-      @m.when(
-        e[poke.f.by].more(@m.lit(0L)),
-        cup_pen.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
-      ).otherwise(@m.skip(why="not in"))
+    on_cup((x, e) => {
+      in_its_turn(
+        cup_pen,
+        place,
+        @m.when(
+          e[poke.f.by].more(@m.lit(0L)),
+          cup_pen.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
+        ).otherwise(@m.skip(why="not in")),
+      )
     })
-    at_place(s, place, cup)
   }
   let take = (place : Int32?) => {
-    let s = on_cup((x, e) => {
-      @m.when(
-        e[poke.f.by].less(@m.lit(0L)) & x[f.n].at_least(@m.lit(120L)),
-        cup_pen.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
-      ).otherwise(@m.skip(why="not enough"))
+    on_cup((x, e) => {
+      in_its_turn(
+        cup_pen,
+        place,
+        @m.when(
+          e[poke.f.by].less(@m.lit(0L)) & x[f.n].at_least(@m.lit(120L)),
+          cup_pen.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
+        ).otherwise(@m.skip(why="not enough")),
+      )
     })
-    at_place(s, place, cup)
   }
   cup_case(
     "put, then take what is there: no order",
@@ -302,19 +308,25 @@ async test "a set whose limit is changed by one before it" {
       wires=w => {
         w.on(poke.born(), [
           on_cup((x, e) => {
-            @m.always(cup_pen.apply(x.set(cup.f.n, e[poke.f.by])))
-          }).in_turn(place=0, by=(_ : @m.Event[Cup, Poke]) => []),
+            cup_pen.in_turn(
+              place=0,
+              @m.always(cup_pen.apply(x.set(cup.f.n, e[poke.f.by]))),
+            )
+          }),
           @m.each(
             drop_,
             within=drop_.f.cup,
             of=e => e[poke.f.cup],
             if_none=None,
             where_=(d, e) => d[drop_.f.k].less(e[poke.f.cup.then(cup.f.n)]),
-            any_order="each on its own",
+            through=@m.any_order(why="each on its own"),
             (d, _) => {
-              @m.always(drop__pen.apply(d.set(drop_.f.hit, @m.lit(true))))
+              cup_pen.in_turn(
+                place=1,
+                @m.always(drop__pen.apply(d.set(drop_.f.hit, @m.lit(true)))),
+              )
             },
-          ).in_turn(place=1, by=(_ : @m.Event[Drop, Poke]) => []),
+          ),
         ])
       },
     )

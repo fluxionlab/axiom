@@ -58,14 +58,10 @@ let tangled : @m.Refusal = @m.refusal("TANGLED", status=409)
 ///|
 /// The first reel is there, and it is refused.
 fn refuses(place? : Int32) -> @m.Step[Wind] {
-  at_place(
-    @m.at(
-      reel,
-      _ => @m.by_key([reel.f.k.matches(@m.lit(1L))], missing=@m.refuse(no)),
-      (_, _) => @m.always(@m.refuse(tangled)),
-    ),
-    place,
+  @m.at(
     reel,
+    _ => @m.by_key([reel.f.k.matches(@m.lit(1L))], missing=@m.refuse(no)),
+    (_, _) => in_its_turn(reel_pen, place, @m.always(@m.refuse(tangled))),
   )
 }
 
@@ -73,19 +69,17 @@ fn refuses(place? : Int32) -> @m.Step[Wind] {
 /// A reel that is not there is made, and is removed as if it had been found.
 fn cannot_be_done(i : Wind, place? : Int32) -> @m.Step[Wind] {
   let f = reel.f
-  at_place(
-    @m.at(
-      reel,
-      e => {
-        reel_pen.or_born([f.k.matches(@m.lit(9L))], [
-          f.rack.from(e[i.rack]),
-          f.st.born(P),
-        ])
-      },
-      (x, _) => @m.always(reel_pen.apply(x.remove())),
-    ),
-    place,
+  @m.at(
     reel,
+    e => {
+      reel_pen.or_born([f.k.matches(@m.lit(9L))], [
+        f.rack.from(e[i.rack]),
+        f.st.born(P),
+      ])
+    },
+    (x, _) => {
+      in_its_turn(reel_pen, place, @m.always(reel_pen.apply(x.remove())))
+    },
   )
 }
 
@@ -237,10 +231,14 @@ async test "what is said to come after one that is refused is not done, and stop
 /// has just been made is removed.
 async test "one set has a row that is refused and one that cannot be done: it stops, unless the refused one is said to be first" {
   let f = reel.f
-  let orders : Array[(String, Array[@m.RowOrder[Reel]], String)] = [
-    ("in no order", [], "made and removed"),
-    ("the refused one first", [f.k.rising()], "TANGLED"),
-    ("the refused one last", [f.k.falling()], "made and removed"),
+  let orders : Array[(String, @m.Through[Reel], String)] = [
+    ("in no order", @m.any_order(why="each by itself"), "made and removed"),
+    ("the refused one first", reel_pen.rows_in_turn(f.k.rising()), "TANGLED"),
+    (
+      "the refused one last",
+      reel_pen.rows_in_turn(f.k.falling()),
+      "made and removed",
+    ),
   ]
   for order in orders {
     for listed in [false, true] {
@@ -269,8 +267,7 @@ async test "one set has a row that is refused and one that cannot be done: it st
               within=f.rack,
               of=e => e[f.rack],
               where_=(_, _) => @m.lit(true),
-              order_by=order.1,
-              any_order="each by itself",
+              through=order.1,
               (x, _) => {
                 if listed {
                   @m.when(x[f.k].equals(@m.lit(1L)), @m.refuse(tangled)).otherwise(

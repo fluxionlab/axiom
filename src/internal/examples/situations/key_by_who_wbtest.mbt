@@ -64,50 +64,60 @@ fn ushered(
   let to_pew = (
     k : (@m.Event[Pew, Ushered]) -> @m.Expr[Pew, Ushered, Int64],
     n : Int64,
+    place : Int32?,
   ) => {
     @m.at(
       pew,
       e => pew_pen.or_born([f.k.matches(k(e))], [f.n.from(@m.lit(0L))]),
-      (x, _) => @m.always(pew_pen.apply(x.set(f.n, @m.lit(n)))),
+      (x, _) => {
+        in_its_turn(
+          usher_pen,
+          place,
+          @m.always(pew_pen.apply(x.set(f.n, @m.lit(n)))),
+        )
+      },
     )
   }
-  let asks = @m.interaction(
-    "Ushered",
-    who=@m.system,
-    outcome=@m.done(),
-    i => ({ usher: i.arg_id("usher_id", usher.name, @m.anyones()), } : Ushered),
-    does=(i, _) => {
-      let by_him = to_pew(
-        e => @m.choose(ushers.is_live(e[i.usher]), @m.lit(1L), @m.lit(2L)),
-        5L,
-      )
-      let to_him = (does : (@m.Host[Usher, Ushered]) -> @m.Then[Usher, Ushered]) => {
-        @m.at(usher, e => @m.by_id(e[i.usher]), (x, _) => @m.always(does(x))).in_turn(
-          place=0,
-          by=(_ : @m.Event[Usher, Ushered]) => [],
-        )
-      }
-      let others = to_pew(_ => @m.lit(other), 7L)
-      match before {
-        Let_be => [by_him, others]
-        Stops_counting =>
-          [
-            to_him(x => {
-              usher_pen.apply(x.moves(usher.f.st, from=[P], to=H, or_refuse=no))
-            }),
-            by_him.in_turn(place=1, by=(_ : @m.Event[Pew, Ushered]) => []),
-            others,
-          ]
-        Taken_away =>
-          [
-            to_him(x => usher_pen.apply(x.remove())),
-            by_him.in_turn(place=1, by=(_ : @m.Event[Pew, Ushered]) => []),
-            others,
-          ]
-      }
-    },
+  let asks = @m.interaction("Ushered", who=@m.system, outcome=@m.done(), i => {
+    ({ usher: i.arg_id("usher_id", usher.name, @m.anyones()), } : Ushered)
+  })
+  (
+    @m.module_("ushered", [usher.part(), pew.part(), asks.part()], wires=w => {
+      w.when_asked(asks, (i, _) => {
+        let by_him = (place : Int32?) => {
+          to_pew(
+            e => @m.choose(ushers.is_live(e[i.usher]), @m.lit(1L), @m.lit(2L)),
+            5L,
+            place,
+          )
+        }
+        let to_him = (
+          does : (@m.Host[Usher, Ushered]) -> @m.Then[Usher, Ushered],
+        ) => {
+          @m.at(usher, e => @m.by_id(e[i.usher]), (x, _) => {
+            usher_pen.in_turn(place=0, @m.always(does(x)))
+          })
+        }
+        let others = to_pew(_ => @m.lit(other), 7L, None)
+        match before {
+          Let_be => [by_him(None), others]
+          Stops_counting =>
+            [
+              to_him(x => {
+                usher_pen.apply(
+                  x.moves(usher.f.st, from=[P], to=H, or_refuse=no),
+                )
+              }),
+              by_him(Some(1)),
+              others,
+            ]
+          Taken_away =>
+            [to_him(x => usher_pen.apply(x.remove())), by_him(Some(1)), others]
+        }
+      })
+    }),
+    asks,
   )
-  (@m.module_("ushered", [usher.part(), pew.part(), asks.part()]), asks)
 }
 
 ///|

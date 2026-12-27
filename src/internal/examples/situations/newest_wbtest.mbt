@@ -45,35 +45,37 @@ async fn ticks(
 async test "the newest one, if it is still open" {
   let f = tick.f
   let makes = (p : Int32?) => {
-    let s = @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, _) => {
-      @m.always(
-        tick_pen.births(_ => {
-          [f.hall.from(x.id()), f.k.from(@m.lit(9L)), f.st.born(H)]
-        }),
+    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, _) => {
+      in_its_turn(
+        tick_pen,
+        p,
+        @m.always(
+          tick_pen.births(_ => {
+            [f.hall.from(x.id()), f.k.from(@m.lit(9L)), f.st.born(H)]
+          }),
+        ),
       )
     })
-    at_place(s, p, hall)
   }
   let newest = (p : Int32?, must : Bool) => {
-    at_place(
-      @m.each(
-        tick,
-        within=f.hall,
-        of=e => e[push_.f.hall],
-        if_none=if must { Some(no) } else { None },
-        where_=(_, _) => @m.lit(true),
-        order_by=[f.k.falling()],
-        take=1,
-        rows=@m.WithNew,
-        (x, _) => {
+    @m.each(
+      tick,
+      within=f.hall,
+      of=e => e[push_.f.hall],
+      if_none=if must { Some(no) } else { None },
+      where_=(_, _) => @m.lit(true),
+      through=@m.only_first(1, by=f.k.falling()),
+      rows=@m.WithNew,
+      (x, _) => {
+        in_its_turn(
+          tick_pen,
+          p,
           @m.when(
             x[f.st].among([P]),
             tick_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)),
-          ).otherwise(@m.skip(why="not open"))
-        },
-      ),
-      p,
-      tick,
+          ).otherwise(@m.skip(why="not open")),
+        )
+      },
     )
   }
   ticks(
@@ -182,8 +184,7 @@ async test "of those that are alike the last is told by the ids, and that shows 
       within=tick.f.hall,
       of=e => e[i.hall],
       where_=(_, _) => @m.lit(true),
-      order_by=[],
-      any_order="each makes its own",
+      through=@m.any_order(why="each makes its own"),
       (x, e) => {
         @m.always(
           tick_pen.apply(x.moves(tick.f.st, from=[P], to=H, or_refuse=no), more=[

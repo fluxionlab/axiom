@@ -255,7 +255,7 @@ fn OnBaskets::step(
   }
   let by_set = self.by_set(set)
   let cases = (x, e) => {
-    match self.other {
+    let cases = match self.other {
       Some(other) =>
         match self.second {
           Some((asks, second)) =>
@@ -276,8 +276,9 @@ fn OnBaskets::step(
           )
         }
     }
+    in_its_turn(basket_pen, self.place, cases)
   }
-  let step = match self.about {
+  match self.about {
     InTurn(falling, take, must) =>
       @m.each(
         basket,
@@ -294,8 +295,13 @@ fn OnBaskets::step(
             SumLess(_) | ManyLess(_) => @m.lit(true)
           }
         },
-        order_by=[if falling { f.k.falling() } else { f.k.rising() }],
-        take?,
+        through={
+          let by = if falling { f.k.falling() } else { f.k.rising() }
+          match take {
+            Some(n) => @m.only_first(n, by~)
+            None => basket_pen.rows_in_turn(by)
+          }
+        },
         cases,
       )
     Named(n) =>
@@ -305,7 +311,6 @@ fn OnBaskets::step(
         cases,
       )
   }
-  at_place(step, self.place, basket)
 }
 
 ///|

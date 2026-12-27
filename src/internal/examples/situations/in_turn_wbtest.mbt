@@ -88,9 +88,11 @@ fn boards(more : Array[@m.Step[Boarding]]) -> @m.Module {
         boarding.born(),
         [
           @m.at(bus, e => @m.by_id(e[f.bus]), (b, e) => {
-            @m.always(bus_pen.apply(b.set(bus.f.last, e[f.k])))
-          }).in_turn(place=1, by=(e : @m.Event[Boarding, Boarding]) => {
-            [e[f.rider.then(rider.f.rank)].first_least()]
+            bus_pen.in_turn(
+              place=1,
+              by=[e[f.rider.then(rider.f.rank)].first_least()],
+              @m.always(bus_pen.apply(b.set(bus.f.last, e[f.k]))),
+            )
           }),
           ..more,
         ],
@@ -149,16 +151,18 @@ async test "the turns go by a column of the row a reference leads to" {
 /// one that comes before changes them, and that is noted.
 async test "the turns go by what was when the layer began, and it is told" {
   let f = boarding.f
-  let turn_about = @m.at(rider, e => @m.by_id(e[f.rider]), (r, _) => {
-    @m.always(
-      rider_pen.apply(r.set(rider.f.rank, @m.lit(5L) - r[rider.f.rank])),
-    )
-  })
-  for
-    more in [
-      turn_about,
-      turn_about.in_turn(place=0, by=(_ : @m.Event[Unit, Boarding]) => []),
-    ] {
+  let turn_about = (place : Int32?) => {
+    @m.at(rider, e => @m.by_id(e[f.rider]), (r, _) => {
+      in_its_turn(
+        rider_pen,
+        place,
+        @m.always(
+          rider_pen.apply(r.set(rider.f.rank, @m.lit(5L) - r[rider.f.rank])),
+        ),
+      )
+    })
+  }
+  for more in [turn_about(None), turn_about(Some(0))] {
     on_both("one rule changes the ranks", "2, in turn by what was", async fn(
       store,
     ) {
@@ -177,19 +181,29 @@ async test "the turns go by what was when the layer began, and it is told" {
 }
 
 ///|
+/// What the turns go by at a bus.
+type TurnsBy = (@m.Event[Bus, Boarding]) -> Array[@m.InTurn[Bus, Boarding]]
+
+///|
 /// Sets the number of the bus to that of whoever has boarded, and so much more. `only`: for the one with this
 /// number, and for nobody else.
-fn numbers_the_bus(more : Int64, only? : Int64) -> @m.Step[Boarding] {
+fn numbers_the_bus(
+  more : Int64,
+  by : TurnsBy,
+  place~ : Int32 = 0,
+  only? : Int64,
+) -> @m.Step[Boarding] {
   let f = boarding.f
   @m.at(bus, e => @m.by_id(e[f.bus]), (b, e) => {
     let sets = bus_pen.apply(b.set(bus.f.last, e[f.k] + @m.lit(more)))
-    match only {
+    let cases = match only {
       None => @m.always(sets)
       Some(k) =>
         @m.when(e[f.k].equals(@m.lit(k)), sets).otherwise(
           @m.skip(why="another"),
         )
     }
+    bus_pen.in_turn(place~, by=by(e), cases)
   })
 }
 
@@ -198,11 +212,7 @@ fn numbers_the_bus(more : Int64, only? : Int64) -> @m.Step[Boarding] {
 /// they have the same rank is no reason to ask for an order that is said already.
 async test "where the turns are the same, the ids of the rows that have caused them tell who is first" {
   let f = boarding.f
-  let by_rank = (step : @m.Step[Boarding], place : Int32) => {
-    step.in_turn(place~, by=(e : @m.Event[Boarding, Boarding]) => {
-      [e[f.rider.then(rider.f.rank)].first_least()]
-    })
-  }
+  let by_rank : TurnsBy = e => [e[f.rider.then(rider.f.rank)].first_least()]
   let go = async fn(
     name : String,
     expect : String,
@@ -245,26 +255,24 @@ async test "where the turns are the same, the ids of the rows that have caused t
     })
   }
   let by_id = "the greater id is last"
-  go("one rule, two causes", by_id, [by_rank(numbers_the_bus(0L), 0)], (1L, 1L))
+  go("one rule, two causes", by_id, [numbers_the_bus(0L, by_rank)], (1L, 1L))
   // The second rule writes for the causes for which the first does as well: with one cause nothing tells them
   // apart, whatever the ranks are.
   for ranks in [(1L, 1L), (1L, 2L)] {
     go(
       "two rules with one place, and one cause",
       "needs an order",
-      [by_rank(numbers_the_bus(0L), 0), by_rank(numbers_the_bus(10L), 0)],
+      [numbers_the_bus(0L, by_rank), numbers_the_bus(10L, by_rank)],
       ranks,
     )
   }
   // Nor where each goes by another column, which has the same number in some rows and not in others.
-  let by_number = numbers_the_bus(10L).in_turn(place=0, by=(
-    e : @m.Event[Boarding, Boarding],
-  ) => [e[f.k].first_least()])
+  let by_number = numbers_the_bus(10L, e => [e[f.k].first_least()])
   for ranks in [(1L, 2L), (2L, 1L), (5L, 6L)] {
     for
       steps in [
-        [by_rank(numbers_the_bus(0L), 0), by_number],
-        [by_number, by_rank(numbers_the_bus(0L), 0)],
+        [numbers_the_bus(0L, by_rank), by_number],
+        [by_number, numbers_the_bus(0L, by_rank)],
       ] {
       go(
         "two rules with one place and one cause, by two columns", "needs an order",
@@ -275,31 +283,27 @@ async test "where the turns are the same, the ids of the rows that have caused t
   go(
     "two rules, one place after the other",
     by_id,
-    [by_rank(numbers_the_bus(0L), 0), by_rank(numbers_the_bus(10L), 1)],
+    [numbers_the_bus(0L, by_rank), numbers_the_bus(10L, by_rank, place=1)],
     (1L, 1L),
   )
   // Each of the two does something for one cause only, and never for the same: so the ids do tell.
-  let first = numbers_the_bus(0L, only=1L)
-  let second = numbers_the_bus(10L, only=2L)
+  let first = (by : TurnsBy) => numbers_the_bus(0L, by, only=1L)
+  let second = (by : TurnsBy) => numbers_the_bus(10L, by, only=2L)
   for
     steps in [
-      [by_rank(first, 0), by_rank(second, 0)],
-      [by_rank(second, 0), by_rank(first, 0)],
+      [first(by_rank), second(by_rank)],
+      [second(by_rank), first(by_rank)],
     ] {
     go("two rules with one place, and two causes", by_id, steps, (1L, 1L))
   }
   // What the one says has no meaning for the other: that is so with whatever ranks there are, whichever of them
   // says more and whichever is listed first.
-  let turned = (
-    step : @m.Step[Boarding],
-    by : (@m.Event[Boarding, Boarding]) -> Array[@m.InTurn[Boarding, Boarding]],
-  ) => step.in_turn(place=0, by~)
-  let rank = (e : @m.Event[Boarding, Boarding]) => e[f.rider.then(rider.f.rank)]
+  let rank = (e : @m.Event[Bus, Boarding]) => e[f.rider.then(rider.f.rank)]
   for
     one in [
       (
         "one goes by more than the other",
-        (e : @m.Event[Boarding, Boarding]) => {
+        (e : @m.Event[Bus, Boarding]) => {
           [rank(e).first_least(), e[f.k].first_least()]
         },
       ),
@@ -309,10 +313,10 @@ async test "where the turns are the same, the ids of the rows that have caused t
     for ranks in [(1L, 1L), (1L, 2L), (2L, 1L)] {
       for
         steps in [
-          [by_rank(first, 0), turned(second, one.1)],
-          [turned(second, one.1), by_rank(first, 0)],
-          [turned(first, one.1), by_rank(second, 0)],
-          [by_rank(second, 0), turned(first, one.1)],
+          [first(by_rank), second(one.1)],
+          [second(one.1), first(by_rank)],
+          [first(one.1), second(by_rank)],
+          [second(by_rank), first(one.1)],
         ] {
         go(one.0, "needs an order", steps, ranks)
       }

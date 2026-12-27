@@ -225,9 +225,30 @@ fn on_room(
 }
 
 ///|
-fn One::step(self : One, on_set : Bool) -> @m.Step[Nudge] {
+/// Where it stands among these. What they meet in is the chairs, and for those that write or read the limit of the room
+/// the room as well, if one of these writes it.
+fn[H] One::in_line(
+  self : One,
+  among : Array[One],
+  e : @m.Event[H, Nudge],
+  cases : @m.Cases[H, Nudge],
+) -> @m.Cases[H, Nudge] {
+  guard self.place is Some(place) else { cases }
+  let by = [e[nudge.f.nth].first_least()]
+  match self.rule {
+    Limit(_) | LimitBy => room_pen.in_turn(place~, by~, cases)
+    Through(BelowLimit, _, _) if among.any(one => {
+        one.rule is (Limit(_) | LimitBy)
+      }) => room_pen.in_turn(place~, by~, chair_pen.in_turn(place~, by~, cases))
+    _ => chair_pen.in_turn(place~, by~, cases)
+  }
+}
+
+///|
+/// `among`: all the rules, this one too.
+fn One::step(self : One, on_set : Bool, among : Array[One]) -> @m.Step[Nudge] {
   let f = chair.f
-  let step = match self.rule {
+  match self.rule {
     Through(if_, do_, which) => {
       let holds_raw = (d : @m.Raw[Chair, Nudge], e : @m.Event[Chair, Nudge]) => {
         match if_ {
@@ -253,11 +274,7 @@ fn One::step(self : One, on_set : Bool) -> @m.Step[Nudge] {
       } else {
         on_set || which.take is Some(_) || which.must
       }
-      let order_by = if which.falling {
-        [f.k.falling()]
-      } else {
-        [f.k.rising()]
-      }
+      let by = if which.falling { f.k.falling() } else { f.k.rising() }
       let rows = if which.old { @m.OnlyOld } else { @m.WithNew }
       @m.each(
         chair,
@@ -265,24 +282,42 @@ fn One::step(self : One, on_set : Bool) -> @m.Step[Nudge] {
         of=e => e[nudge.f.room],
         if_none=if which.must { Some(no) } else { None },
         where_=(d, e) => if on_set { holds_raw(d, e) } else { @m.lit(true) },
-        order_by~,
+        through=match which.take {
+          Some(n) => @m.only_first(n, by~)
+          None => chair_pen.rows_in_turn(by)
+        },
         rows~,
-        take?=which.take,
         (x, e) => {
           let then = chair_pen.apply(do_.effect(x, e))
-          if on_set {
-            @m.always(then)
-          } else {
-            @m.when(holds(x, e), then).otherwise(@m.skip(why="not one of them"))
-          }
+          self.in_line(
+            among,
+            e,
+            if on_set {
+              @m.always(then)
+            } else {
+              @m.when(holds(x, e), then).otherwise(
+                @m.skip(why="not one of them"),
+              )
+            },
+          )
         },
       )
     }
     Limit(n) =>
-      on_room((x, _) => @m.always(room_pen.apply(x.set(room.f.most, @m.lit(n)))))
+      on_room((x, e) => {
+        self.in_line(
+          among,
+          e,
+          @m.always(room_pen.apply(x.set(room.f.most, @m.lit(n)))),
+        )
+      })
     LimitBy =>
       on_room((x, e) => {
-        @m.always(room_pen.apply(x.set(room.f.most, e[nudge.f.by])))
+        self.in_line(
+          among,
+          e,
+          @m.always(room_pen.apply(x.set(room.f.most, e[nudge.f.by]))),
+        )
       })
     AtKey(k, do_, must) =>
       @m.at(
@@ -297,7 +332,9 @@ fn One::step(self : One, on_set : Bool) -> @m.Step[Nudge] {
             },
           )
         },
-        (x, e) => @m.always(chair_pen.apply(do_.effect(x, e))),
+        (x, e) => {
+          self.in_line(among, e, @m.always(chair_pen.apply(do_.effect(x, e))))
+        },
       )
     Make(k, do_) =>
       @m.at(
@@ -308,28 +345,27 @@ fn One::step(self : One, on_set : Bool) -> @m.Step[Nudge] {
             [f.n.from(@m.lit(0L)), f.st.born(P)],
           )
         },
-        (x, e) => @m.always(chair_pen.apply(do_.effect(x, e))),
+        (x, e) => {
+          self.in_line(among, e, @m.always(chair_pen.apply(do_.effect(x, e))))
+        },
       )
     NewChair(i) =>
       on_room((x, e) => {
-        @m.always(
-          chair_pen.births(_ => {
-            [
-              f.room.from(x.id()),
-              f.k.from(e[nudge.f.nth] + @m.lit(6L + i * 10L)),
-              f.n.from(@m.lit(0L)),
-              f.st.born(P),
-            ]
-          }),
+        self.in_line(
+          among,
+          e,
+          @m.always(
+            chair_pen.births(_ => {
+              [
+                f.room.from(x.id()),
+                f.k.from(e[nudge.f.nth] + @m.lit(6L + i * 10L)),
+                f.n.from(@m.lit(0L)),
+                f.st.born(P),
+              ]
+            }),
+          ),
         )
       })
-  }
-  match self.place {
-    Some(place) =>
-      step.in_turn(place~, by=(e : @m.Event[Chair, Nudge]) => {
-        [e[nudge.f.nth].first_least()]
-      })
-    None => step
   }
 }
 
@@ -613,7 +649,7 @@ async fn done_by(
         room.f.sum,
         @m.sum(chair, by=chair.f.room, value=chair.f.n, where_=_ => @m.lit(true)),
       )
-      w.on(nudge.born(), ones.map(one => one.step(on_set)))
+      w.on(nudge.born(), ones.map(one => one.step(on_set, ones)))
     },
   )
   let trial = opened([m], store)

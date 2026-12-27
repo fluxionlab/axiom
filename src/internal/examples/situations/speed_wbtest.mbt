@@ -47,8 +47,21 @@ fn shapes() -> Array[Shape] {
       ).otherwise(@m.skip(why="nothing to do"))
     })
   }
-  let by_number = (_ : Bool) => {
-    (e : @m.Event[Hall, Push]) => [e[push_.f.nth].first_least()]
+  // The same, one push after the other by their numbers.
+  let of_hall_in_turn = (
+    busy : Bool,
+    does : (@m.Host[Hall, Push], @m.Event[Hall, Push]) -> @m.Then[Hall, Push],
+  ) => {
+    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, e) => {
+      hall_pen.in_turn(
+        place=0,
+        by=[e[push_.f.nth].first_least()],
+        @m.when(
+          e[push_.f.nth].at_least(@m.lit(if busy { 0L } else { 1_000_000L })),
+          does(x, e),
+        ).otherwise(@m.skip(why="nothing to do")),
+      )
+    })
   }
   let new_stool = (e : @m.Event[Hall, Push]) => {
     stool_pen.births(_ => {
@@ -105,7 +118,7 @@ fn shapes() -> Array[Shape] {
       name: "one after the other they write the hall",
       steps: busy => {
         [
-          of_hall(busy, (x, e) => {
+          of_hall_in_turn(busy, (x, e) => {
             hall_pen.apply(
               x.set(
                 h.most,
@@ -116,7 +129,7 @@ fn shapes() -> Array[Shape] {
                 ),
               ),
             )
-          }).in_turn(place=0, by=by_number(busy)),
+          }),
         ]
       },
       one_push: false,
@@ -144,16 +157,18 @@ fn shapes() -> Array[Shape] {
               )
             },
             (x, e) => {
-              @m.when(
-                e[push_.f.nth].at_least(
-                  @m.lit(if busy { 0L } else { 1_000_000L }),
-                ),
-                stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L))),
-              ).otherwise(@m.skip(why="nothing to do"))
+              stool_pen.in_turn(
+                place=0,
+                by=[e[push_.f.nth].first_least()],
+                @m.when(
+                  e[push_.f.nth].at_least(
+                    @m.lit(if busy { 0L } else { 1_000_000L }),
+                  ),
+                  stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L))),
+                ).otherwise(@m.skip(why="nothing to do")),
+              )
             },
-          ).in_turn(place=0, by=(e : @m.Event[Stool, Push]) => {
-            [e[push_.f.nth].first_least()]
-          }),
+          ),
         ]
       },
       one_push: false,
@@ -193,7 +208,7 @@ fn shapes() -> Array[Shape] {
       steps: busy => {
         [
           of_hall(busy, (_, e) => new_stool(e)),
-          of_hall(busy, (x, e) => {
+          of_hall_in_turn(busy, (x, e) => {
             hall_pen.apply(
               x.set(
                 h.most,
@@ -204,7 +219,7 @@ fn shapes() -> Array[Shape] {
                 ),
               ),
             )
-          }).in_turn(place=0, by=by_number(busy)),
+          }),
           its_own(busy, (x, _) => stool_pen.apply(x.set(f.m, @m.lit(5L)))),
         ]
       },

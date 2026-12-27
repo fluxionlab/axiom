@@ -103,19 +103,22 @@ fn each_casket(
   place? : Int32,
 ) -> @m.Step[ClearShed] {
   let f = casket.f
-  at_place(
-    @m.each(
-      casket,
-      within=f.shed,
-      of=e => e[i.shed],
-      where_=(_, _) => @m.lit(true),
-      order_by=if ordered { [f.k.rising()] } else { [] },
-      if_none~,
-      take?,
-      cases,
-    ),
-    place,
+  @m.each(
     casket,
+    within=f.shed,
+    of=e => e[i.shed],
+    where_=(_, _) => @m.lit(true),
+    through?=match take {
+      Some(n) => Some(@m.only_first(n, by=f.k.rising()))
+      None =>
+        if ordered {
+          Some(casket_pen.rows_in_turn(f.k.rising()))
+        } else {
+          None
+        }
+    },
+    if_none~,
+    (x, e) => in_its_turn(casket_pen, place, cases(x, e)),
   )
 }
 
@@ -236,33 +239,24 @@ async test "a later rule finds no casket that has gone along with another" {
   cleared("by its id", "2 0 | 5 0", i => {
     [
       first(i),
-      at_place(
-        @m.at(
-          casket,
-          e => @m.by_id(e[i.last], missing=receipt_of(i, e, 5L)),
-          set_nine,
-        ),
-        Some(1),
-        casket,
-      ),
+      @m.at(casket, e => @m.by_id(e[i.last], missing=receipt_of(i, e, 5L)), (
+        x,
+        e,
+      ) => casket_pen.in_turn(place=1, set_nine(x, e))),
     ]
   })
   cleared("by its key", "2 0 | 5 0", i => {
     [
       first(i),
-      at_place(
-        @m.at(
-          casket,
-          e => {
-            @m.by_key(
-              [f.shed.matches(e[i.shed]), f.k.matches(@m.lit(3L))],
-              missing=receipt_of(i, e, 5L),
-            )
-          },
-          set_nine,
-        ),
-        Some(1),
+      @m.at(
         casket,
+        e => {
+          @m.by_key(
+            [f.shed.matches(e[i.shed]), f.k.matches(@m.lit(3L))],
+            missing=receipt_of(i, e, 5L),
+          )
+        },
+        (x, e) => casket_pen.in_turn(place=1, set_nine(x, e)),
       ),
     ]
   })

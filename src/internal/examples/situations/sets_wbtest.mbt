@@ -61,6 +61,10 @@ fn through(
   where_ : (@m.Raw[Seat, Poke]) -> @m.Expr[Seat, Poke, Bool],
   cases : (@m.Host[Seat, Poke], @m.Event[Seat, Poke]) -> @m.Cases[Seat, Poke],
   take? : Int32,
+  turn~ : (@m.Event[Seat, Poke], @m.Cases[Seat, Poke]) -> @m.Cases[Seat, Poke] = (
+    _,
+    cases,
+  ) => cases,
 ) -> On {
   @m.each(
     seat_,
@@ -68,46 +72,55 @@ fn through(
     of=e => e[poke.f.cup],
     if_none=None,
     where_=(d, _) => where_(d),
-    order_by=[seat_.f.k.rising()],
-    any_order="each on its own",
-    take?,
+    through=match take {
+      Some(n) => @m.only_first(n, by=seat_.f.k.rising())
+      None => seat__pen.rows_in_turn(seat_.f.k.rising())
+    },
     rows=@m.WithNew,
-    cases,
+    (x, e) => turn(e, cases(x, e)),
   )
 }
 
 ///|
 async test "sets whose rows change in the same layer" {
   let f = seat_.f
-  let first = (s : On) => at_place(s, Some(0), seat_)
-  let second = (s : On) => at_place(s, Some(1), seat_)
-  let makes = on_cup((x, _) => {
-    @m.always(
-      seat__pen.births(_ => {
-        [
-          f.cup.from(x.id()),
-          f.k.from(@m.lit(9L)),
-          f.n.from(@m.lit(0L)),
-          f.st.born(P),
-        ]
-      }),
-    )
-  })
-  let all = through(_ => @m.lit(true), (x, _) => {
-    @m.always(seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
-  })
+  let makes = (place : Int32) => {
+    on_cup((x, _) => {
+      seat__pen.in_turn(
+        place~,
+        @m.always(
+          seat__pen.births(_ => {
+            [
+              f.cup.from(x.id()),
+              f.k.from(@m.lit(9L)),
+              f.n.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
+        ),
+      )
+    })
+  }
+  let all = (place : Int32) => {
+    through(_ => @m.lit(true), (x, _) => {
+      seat__pen.in_turn(
+        place~,
+        @m.always(seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
+      )
+    })
+  }
   // A rule before it makes a row that belongs to the set: whether it is in the set goes by the order.
   seats_case(
     "one is made, then all are gone through",
     "1 1 p, 9 1 p",
-    [first(makes), second(all)],
+    [makes(0), all(1)],
     [1L],
     [(1L, 0L)],
   )
   seats_case(
     "all are gone through, then one is made",
     "1 1 p, 9 0 p",
-    [first(all), second(makes)],
+    [all(0), makes(1)],
     [1L],
     [(1L, 0L)],
   )
@@ -168,7 +181,10 @@ async test "sets whose rows change in the same layer" {
           )
         },
         take=1,
-      ).in_turn(by=(e : @m.Event[Seat, Poke]) => [e[poke.f.nth].first_least()]),
+        turn=(e, cases) => {
+          seat__pen.in_turn(by=[e[poke.f.nth].first_least()], cases)
+        },
+      ),
     ],
     [1L, 1L],
     [(1L, 0L), (2L, 0L)],
@@ -213,25 +229,20 @@ async test "called off for one reason from two sides" {
 /// Two at the same place that meet only once a third, before both, has done its part.
 async test "they meet only when it is their turn" {
   let f = cup.f
-  let z = at_place(
-    on_cup((x, _) => @m.always(cup_pen.apply(x.set(f.n, @m.lit(5L))))),
-    Some(0),
-    cup,
-  )
-  let x_ = at_place(
-    on_cup((x, _) => {
+  let z = on_cup((x, _) => {
+    cup_pen.in_turn(place=0, @m.always(cup_pen.apply(x.set(f.n, @m.lit(5L)))))
+  })
+  let x_ = on_cup((x, _) => {
+    cup_pen.in_turn(
+      place=1,
       @m.when(x[f.n].more(@m.lit(3L)), cup_pen.apply(x.set(f.a, @m.lit(1L)))).otherwise(
         @m.skip(why="not yet"),
-      )
-    }),
-    Some(1),
-    cup,
-  )
-  let y_ = at_place(
-    on_cup((x, _) => @m.always(cup_pen.apply(x.set(f.a, x[f.n])))),
-    Some(1),
-    cup,
-  )
+      ),
+    )
+  })
+  let y_ = on_cup((x, _) => {
+    cup_pen.in_turn(place=1, @m.always(cup_pen.apply(x.set(f.a, x[f.n]))))
+  })
   cup_case(
     "they meet only after the one before them, one listed first",
     [z, x_, y_],

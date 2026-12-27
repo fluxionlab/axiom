@@ -86,7 +86,7 @@ fn redeemed(
       ]),
     )
   }
-  let step = match finds {
+  match finds {
     BornIfNot =>
       @m.at(
         coupon,
@@ -96,7 +96,7 @@ fn redeemed(
             f.next.from(@m.lit(1L)),
           ])
         },
-        (x, _) => then(x),
+        (x, _) => in_its_turn(coupon_pen, place, then(x)),
       )
     IfThere =>
       @m.at(
@@ -107,7 +107,7 @@ fn redeemed(
             missing=@m.skip(why="there is none"),
           )
         },
-        (x, _) => then(x),
+        (x, _) => in_its_turn(coupon_pen, place, then(x)),
       )
     AllOfThem =>
       @m.each(
@@ -115,11 +115,10 @@ fn redeemed(
         of=e => e[i.booklet],
         within=f.booklet,
         where_=(x, e) => x[f.code].equals(e[i.code]),
-        any_order="there is one",
-        (x, _) => then(x),
+        through=@m.any_order(why="there is one"),
+        (x, _) => in_its_turn(coupon_pen, place, then(x)),
       )
   }
-  at_place(step, place, coupon)
 }
 
 ///|

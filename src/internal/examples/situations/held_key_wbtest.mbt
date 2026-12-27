@@ -13,39 +13,38 @@ priv enum WhenFound {
 ///|
 /// The desk number 1, or a new one with it, which has `n` and is `born` in a state.
 fn number_one(
-  d : @m.Entity[Desk],
+  d_pen : @m.Pen[Desk],
   found : WhenFound,
   place : Int32?,
   born~ : St = P,
   n~ : Int64 = 0L,
 ) -> @m.Step[Sit] {
+  let d = d_pen.entity()
   let f = d.f
-  at_place(
-    @m.at(
-      d,
-      _ => {
-        @m.by_key_while(
-          [f.k.matches(@m.lit(1L))],
-          f.st.in_([P, H]),
-          missing=@m.apply(
-            @m.born(d, _ => {
-              [f.k.from(@m.lit(1L)), f.n.from(@m.lit(n)), f.st.born(born)]
-            }),
-          ),
-        )
-      },
-      (x, _) => {
+  @m.at(
+    d,
+    _ => {
+      @m.by_key_while(
+        [f.k.matches(@m.lit(1L))],
+        f.st.in_([P, H]),
+        missing=d_pen.births(_ => {
+          [f.k.from(@m.lit(1L)), f.n.from(@m.lit(n)), f.st.born(born)]
+        }),
+      )
+    },
+    (x, _) => {
+      in_its_turn(
+        d_pen,
+        place,
         @m.always(
           match found {
             Nothing => @m.skip(why="there is one")
-            Adds(more) => @m.apply(x.set(f.n, x[f.n] + @m.lit(more)))
-            Ends => @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no))
+            Adds(more) => d_pen.apply(x.set(f.n, x[f.n] + @m.lit(more)))
+            Ends => d_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no))
           },
-        )
-      },
-    ),
-    place,
-    d,
+        ),
+      )
+    },
   )
 }
 
@@ -55,13 +54,14 @@ async fn looks_or_makes(
   name : String,
   expect : String,
   there : (Int64, St)?,
-  rules : (@m.Entity[Desk], Sit) -> Array[@m.Step[Sit]],
+  rules : (@m.Pen[Desk], Sit) -> Array[@m.Step[Sit]],
 ) -> Unit {
   for round in [false, true] {
-    let desk = desks_with(true)
+    let desk_pen = desks_with(true)
+    let desk = desk_pen.entity()
     let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
       w.when_asked(sit, (i, _) => {
-        let rules = rules(desk, i)
+        let rules = rules(desk_pen, i)
         if round {
           rules.rev_in_place()
         }
@@ -96,7 +96,7 @@ async fn looks_or_makes(
 fn both_look(
   a : (WhenFound, Int32?),
   b : (WhenFound, Int32?),
-) -> (@m.Entity[Desk], Sit) -> Array[@m.Step[Sit]] {
+) -> (@m.Pen[Desk], Sit) -> Array[@m.Step[Sit]] {
   (d, _) => [number_one(d, a.0, a.1), number_one(d, b.0, b.1)]
 }
 
@@ -172,7 +172,7 @@ async test "it is said who is first" {
 /// The one that is born done with has the number and not the key: it is not the desk that was looked for. So
 /// each makes one of its own, and neither finds the other's, whichever way they are listed.
 async test "one makes a desk that has not the key it has looked for" {
-  let each_its_own = (d : @m.Entity[Desk], _ : Sit) => {
+  let each_its_own = (d : @m.Pen[Desk], _ : Sit) => {
     [number_one(d, Adds(2L), None, born=D, n=3L), number_one(d, Adds(2L), None)]
   }
   looks_or_makes("none there", "1 0 p, 1 3 d, 9 9 p", None, each_its_own)

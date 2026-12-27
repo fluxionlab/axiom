@@ -75,7 +75,7 @@ struct Placed {
 
 ///|
 /// A desk, in an office or in none. `held`: no other has its number while it is free or held; otherwise, none ever.
-fn placed_with(held : Bool) -> @m.Entity[Placed] {
+fn placed_with(held : Bool) -> @m.Pen[Placed] {
   @m.pen(
     @m.name("Desk"),
     c => {
@@ -93,7 +93,7 @@ fn placed_with(held : Bool) -> @m.Entity[Placed] {
         },
       ]
     },
-  ).entity()
+  )
 }
 
 ///|
@@ -123,10 +123,11 @@ let request : @m.Interaction[Request, Unit, @m.System] = @m.interaction(
 ///|
 fn OnDesks::step(
   self : OnDesks,
-  d : @m.Entity[Placed],
+  d_pen : @m.Pen[Placed],
   i : Request,
   held : Bool,
 ) -> @m.Step[Request] {
+  let d = d_pen.entity()
   let f = d.f
   let of = (n : Int32) => if n == 0 { i.a } else { i.b }
   let by_id = (
@@ -134,24 +135,24 @@ fn OnDesks::step(
     go : (@m.Host[Placed, Request]) -> @m.Cases[Placed, Request],
   ) => {
     @m.at(d, e => @m.by_id(e[of(n)], missing=@m.skip(why="gone")), (x, _) => {
-      go(x)
+      in_its_turn(d_pen, self.place, go(x))
     })
   }
   let does = (x : @m.Host[Placed, Request], what : Deed) => {
     match what {
-      OneMore => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
-      Becomes(v) => @m.always(@m.apply(x.set(f.n, @m.lit(v))))
+      OneMore => @m.always(d_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+      Becomes(v) => @m.always(d_pen.apply(x.set(f.n, @m.lit(v))))
       Hold =>
         @m.when(
           x[f.st].among([P]),
-          @m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
+          d_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
         ).otherwise(@m.skip(why="not free"))
     }
   }
-  let step = match self.deals {
+  match self.deals {
     Renumber(n, k, x) =>
       by_id(n, h => {
-        @m.when(h[f.n].less(@m.lit(x)), @m.apply(h.set(f.k, @m.lit(k)))).otherwise(
+        @m.when(h[f.n].less(@m.lit(x)), d_pen.apply(h.set(f.k, @m.lit(k)))).otherwise(
           @m.skip(why="no"),
         )
       })
@@ -159,31 +160,35 @@ fn OnDesks::step(
       by_id(n, h => {
         @m.when(
           h[f.st].among([P, H]),
-          @m.apply(h.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+          d_pen.apply(h.moves(f.st, from=[P, H], to=D, or_refuse=no)),
         ).otherwise(@m.skip(why="done"))
       })
-    Gone(n) => by_id(n, h => @m.always(@m.apply(h.remove())))
+    Gone(n) => by_id(n, h => @m.always(d_pen.apply(h.remove())))
     Closes =>
       @m.at(
         office,
         e => @m.by_id(e[i.other], missing=@m.skip(why="it is closed")),
-        (x, _) => @m.always(office_pen.apply(x.remove())),
+        (x, _) => {
+          in_its_turn(
+            d_pen,
+            self.place,
+            @m.always(office_pen.apply(x.remove())),
+          )
+        },
       )
     Find(k, what) | FindOrNew(k, what, _) =>
       @m.at(
         d,
         e => {
           let missing = if self.deals is FindOrNew(_, _, n) {
-            @m.apply(
-              @m.born(d, _ => {
-                [
-                  f.office.from(@m.none()),
-                  f.k.from(@m.lit(k)),
-                  f.n.from(@m.lit(n)),
-                  f.st.born(P),
-                ]
-              }),
-            )
+            d_pen.births(_ => {
+              [
+                f.office.from(@m.none()),
+                f.k.from(@m.lit(k)),
+                f.n.from(@m.lit(n)),
+                f.st.born(P),
+              ]
+            })
           } else {
             @m.skip(why="none")
           }
@@ -197,25 +202,27 @@ fn OnDesks::step(
             @m.by_key([f.k.matches(@m.lit(k))], missing~)
           }
         },
-        (x, _) => does(x, what),
+        (x, _) => in_its_turn(d_pen, self.place, does(x, what)),
       )
     OneWith(k, what) =>
       @m.at(
         d,
         e => {
-          @m.or_born([f.k.matches(@m.lit(k))], [
+          d_pen.or_born([f.k.matches(@m.lit(k))], [
             f.office.from(@m.none()),
             f.n.from(@m.lit(0L)),
             f.st.born(P),
           ])
         },
-        (x, _) => does(x, what),
+        (x, _) => in_its_turn(d_pen, self.place, does(x, what)),
       )
     New(k) =>
       @m.at(office, e => @m.by_id(e[i.office]), (x, _) => {
-        @m.always(
-          office_pen.apply(
-            @m.born(d, _ => {
+        in_its_turn(
+          d_pen,
+          self.place,
+          @m.always(
+            d_pen.births(_ => {
               [
                 f.office.from(@m.some(x.id())),
                 f.k.from(@m.lit(k)),
@@ -227,7 +234,6 @@ fn OnDesks::step(
         )
       })
   }
-  at_place(step, self.place, d)
 }
 
 ///|
@@ -440,9 +446,10 @@ async fn desks_by_engine(
   held : Bool,
   tries? : Tries,
 ) -> (String, Bool) {
-  let d = placed_with(held)
+  let d_pen = placed_with(held)
+  let d = d_pen.entity()
   let m = @m.module_("rekeyed", [d.part(), office.part(), request.part()], wires=w => {
-    w.when_asked(request, (i, _) => rules.map(r => r.step(d, i, held)))
+    w.when_asked(request, (i, _) => rules.map(r => r.step(d_pen, i, held)))
   })
   let trial = opened([m], store)
   let office_id = trial.seed(office, [@trial.holds(office.f.x, 0L)])

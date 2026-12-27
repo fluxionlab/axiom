@@ -86,12 +86,12 @@ async fn chits_come_to(
         told: i.arg("told", @m.int),
       }
     },
-    does=(i, _) => rules(i),
   )
   let m = @m.module_(
     "chits",
     [carton.part(), chit.part(), stub.part(), sort.part()],
     wires=w => {
+      w.when_asked(sort, (i, _) => rules(i))
       w.compute(carton.f.sum, @m.sum(chit, by=chit.f.carton, value=chit.f.n))
     },
   )

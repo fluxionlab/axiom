@@ -178,7 +178,67 @@ fn OnLevel::t(self : OnLevel) -> String {
 }
 
 ///|
-fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
+/// Of which level the rows are that it writes: a new lamp is one of the lamps.
+fn OnLevel::writes(self : OnLevel) -> Int32 {
+  match self.where_ {
+    House_ => 0
+    Flat_(_) => 1
+    _ => 2
+  }
+}
+
+///|
+/// By the rows of which levels it goes. A total goes by the rows it is of, and what is looked up by those it is looked up
+/// from.
+fn OnLevel::goes_by(self : OnLevel) -> Array[Int32] {
+  let of = [[0, 1], [1, 2, 2, 2, 0, 1], [2, 1, 2, 1, 2, 0, 1]][self.where_.level()]
+  let out = []
+  if self.asks is Some((n, _)) {
+    out.push(of[n])
+  }
+  if self.what is ReadOf(n) && self.move_ == 0 {
+    out.push(of[n])
+  }
+  out
+}
+
+///|
+/// Where it stands among these, in the rows of each level where it meets another: one of the two writes them.
+fn[H] OnLevel::in_line(
+  self : OnLevel,
+  nth : Int32,
+  among : Array[(Int32, OnLevel)],
+  cases : @m.Cases[H, Call],
+) -> @m.Cases[H, Call] {
+  guard self.place is Some(place) else { cases }
+  let own = self.writes()
+  let others = among.filter(one => one.0 != nth).map(one => one.1)
+  let met = [0, 1, 2].filter(l => {
+    if l == own {
+      others.any(one => one.writes() == l || one.goes_by().contains(l))
+    } else {
+      self.goes_by().contains(l) && others.any(one => one.writes() == l)
+    }
+  })
+  let mut cases = cases
+  for l in (if met is [] { [own] } else { met }) {
+    cases = match l {
+      0 => house_pen.in_turn(place~, cases)
+      1 => flat_pen.in_turn(place~, cases)
+      _ => lamp_pen.in_turn(place~, cases)
+    }
+  }
+  cases
+}
+
+///|
+/// `among`: all the rules, this one too.
+fn OnLevel::step(
+  self : OnLevel,
+  i : Call,
+  nth : Int32,
+  among : Array[(Int32, OnLevel)],
+) -> @m.Step[Call] {
   let (h, d, s) = (house.f, flat.f, lamp.f)
   let of_house = (x : @m.Host[House, Call], n : Int32) => {
     match n {
@@ -214,7 +274,7 @@ fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
       Some((n, c)) => of_lamp(x, n).less(int_(c))
       None => always()
     }
-    match self.move_ {
+    let cases = match self.move_ {
       1 =>
         @m.when(
           ok & x[s.st].among([P]),
@@ -245,68 +305,81 @@ fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
           ),
         ).otherwise(@m.skip(why="no"))
     }
+    self.in_line(nth, among, cases)
   }
-  let step = match self.where_ {
+  match self.where_ {
     House_ =>
       @m.at(house, e => @m.by_id(e[i.house]), (x, _) => {
-        @m.when(
-          match self.asks {
-            Some((n, c)) => of_house(x, n).less(int_(c))
-            None => always()
-          },
-          house_pen.apply(
-            x.set(
-              h.max,
-              match self.what {
-                Is(c) => int_(c)
-                OneUp => x[h.max] + int_(1L)
-                ReadOf(n) => of_house(x, n)
-              },
+        self.in_line(
+          nth,
+          among,
+          @m.when(
+            match self.asks {
+              Some((n, c)) => of_house(x, n).less(int_(c))
+              None => always()
+            },
+            house_pen.apply(
+              x.set(
+                h.max,
+                match self.what {
+                  Is(c) => int_(c)
+                  OneUp => x[h.max] + int_(1L)
+                  ReadOf(n) => of_house(x, n)
+                },
+              ),
             ),
-          ),
-        ).otherwise(@m.skip(why="no"))
+          ).otherwise(@m.skip(why="no")),
+        )
       })
     Flat_(k) =>
       @m.at(flat, e => @m.by_id(e[flat_of(k)]), (x, _) => {
-        @m.when(
-          match self.asks {
-            Some((n, c)) => of_flat(x, n).less(int_(c))
-            None => always()
-          },
-          flat_pen.apply(
-            x.set(
-              d.lim,
-              match self.what {
-                Is(c) => int_(c)
-                OneUp => x[d.lim] + int_(1L)
-                ReadOf(n) => of_flat(x, n)
-              },
-            ),
-          ),
-        ).otherwise(@m.skip(why="no"))
-      })
-    NewAt(k) =>
-      @m.at(flat, e => @m.by_id(e[flat_of(k)]), (x, _) => {
-        @m.when(
-          match self.asks {
-            Some((n, c)) => of_flat(x, n).less(int_(c))
-            None => always()
-          },
-          lamp_pen.births(_ => {
-            [
-              s.flat.from(x.id()),
-              s.k.from(int_(10L + nth.to_int64())),
-              s.n.from(
+        self.in_line(
+          nth,
+          among,
+          @m.when(
+            match self.asks {
+              Some((n, c)) => of_flat(x, n).less(int_(c))
+              None => always()
+            },
+            flat_pen.apply(
+              x.set(
+                d.lim,
                 match self.what {
                   Is(c) => int_(c)
-                  OneUp => int_(1L)
+                  OneUp => x[d.lim] + int_(1L)
                   ReadOf(n) => of_flat(x, n)
                 },
               ),
-              s.st.born(P),
-            ]
-          }),
-        ).otherwise(@m.skip(why="no"))
+            ),
+          ).otherwise(@m.skip(why="no")),
+        )
+      })
+    NewAt(k) =>
+      @m.at(flat, e => @m.by_id(e[flat_of(k)]), (x, _) => {
+        self.in_line(
+          nth,
+          among,
+          @m.when(
+            match self.asks {
+              Some((n, c)) => of_flat(x, n).less(int_(c))
+              None => always()
+            },
+            lamp_pen.births(_ => {
+              [
+                s.flat.from(x.id()),
+                s.k.from(int_(10L + nth.to_int64())),
+                s.n.from(
+                  match self.what {
+                    Is(c) => int_(c)
+                    OneUp => int_(1L)
+                    ReadOf(n) => of_flat(x, n)
+                  },
+                ),
+                s.st.born(P),
+              ]
+            }),
+          ).otherwise(@m.skip(why="no")),
+        )
       })
     Lamp_(k) =>
       @m.at(lamp, e => @m.by_id(e[lamp_of(k)], missing=@m.skip(why="gone")), (
@@ -325,7 +398,7 @@ fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
         within=s.flat,
         of=e => e[flat_of(k)],
         if_none=None,
-        order_by=[s.k.rising()],
+        through=lamp_pen.rows_in_turn(s.k.rising()),
         where_=(_, _) => always(),
         (x, _) => lit(x),
       )
@@ -338,10 +411,6 @@ fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
         where_=(_, _) => always(),
         (x, _) => lit(x),
       )
-  }
-  match self.place {
-    Some(place) => step.in_turn(place~, by=(_ : @m.Event[Lamp, Call]) => [])
-    None => step
   }
 }
 
@@ -724,7 +793,7 @@ async fn house_by_engine(
 ) -> (String, Bool) {
   let (h, d, s) = (house.f, flat.f, lamp.f)
   let m = levels_module(w => {
-    w.when_asked(ask_all, (i, _) => rules.map(r => r.1.step(i, r.0)))
+    w.when_asked(ask_all, (i, _) => rules.map(r => r.1.step(i, r.0, rules)))
   })
   let trial = opened([m], store)
   let house = trial.seed(house, [@trial.holds(h.max, lims.0)])

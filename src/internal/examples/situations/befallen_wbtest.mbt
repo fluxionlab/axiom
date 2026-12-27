@@ -235,7 +235,7 @@ let befalls : Array[Befalls] = [
 priv struct Ways_to[V] {
   raft : (By_) -> (@m.Event[Raft, V]) -> @m.Target[Raft, V]
   or_made : (By_) -> (@m.Event[Raft, V]) -> @m.Target[Raft, V]
-  born : () -> @m.Step[V]
+  born : ((@m.Cases[Quay, V]) -> @m.Cases[Quay, V]) -> @m.Step[V]
   quay : (@m.Event[Quay, V]) -> @m.Target[Quay, V]
 }
 
@@ -276,22 +276,24 @@ fn[V, A : @m.InEvent, B : @m.InEvent, C : @m.InEvent, D : @m.InEvent] ways_to(
         ])
       }
     },
-    born: () => {
+    born: turn => {
       @m.at(
         quay,
         e => @m.by_id(e[told_quay], missing=@m.skip(why="it is gone")),
         (x, e) => {
-          @m.always(
-            raft_pen.births(_ => {
-              [
-                f.quay.from(x.id()),
-                f.k.from(e[told_k]),
-                f.m.from(e[told_k]),
-                f.to.from(@m.none()),
-                f.st.born(In),
-                f.n.from(@m.lit(0L)),
-              ]
-            }),
+          turn(
+            @m.always(
+              raft_pen.births(_ => {
+                [
+                  f.quay.from(x.id()),
+                  f.k.from(e[told_k]),
+                  f.m.from(e[told_k]),
+                  f.to.from(@m.none()),
+                  f.st.born(In),
+                  f.n.from(@m.lit(0L)),
+                ]
+              }),
+            ),
           )
         },
       )
@@ -301,7 +303,13 @@ fn[V, A : @m.InEvent, B : @m.InEvent, C : @m.InEvent, D : @m.InEvent] ways_to(
 }
 
 ///|
-fn[V] Befalls::step(self : Befalls, ways_to : Ways_to[V]) -> @m.Step[V] {
+/// `pen` and `place`: whose turn it is among those that meet in a row of this pen, where it is said.
+fn[E, V] Befalls::step(
+  self : Befalls,
+  ways_to : Ways_to[V],
+  pen : @m.Pen[E],
+  place : Int32?,
+) -> @m.Step[V] {
   let f = raft.f
   let to = (
     by : By_,
@@ -309,8 +317,12 @@ fn[V] Befalls::step(self : Befalls, ways_to : Ways_to[V]) -> @m.Step[V] {
     then : (@m.Host[Raft, V]) -> @m.Effect[Raft, V],
   ) => {
     @m.at(raft, (ways_to.raft)(by), (x, _) => {
-      @m.when(x[f.st].among(from), raft_pen.apply(then(x))).otherwise(
-        @m.skip(why="it is in another state"),
+      in_its_turn(
+        pen,
+        place,
+        @m.when(x[f.st].among(from), raft_pen.apply(then(x))).otherwise(
+          @m.skip(why="it is in another state"),
+        ),
       )
     })
   }
@@ -337,11 +349,13 @@ fn[V] Befalls::step(self : Befalls, ways_to : Ways_to[V]) -> @m.Step[V] {
       })
     Is_made(by) =>
       @m.at(raft, (ways_to.or_made)(by), (_, _) => {
-        @m.always(@m.skip(why="there is one"))
+        in_its_turn(pen, place, @m.always(@m.skip(why="there is one")))
       })
-    Is_born => (ways_to.born)()
+    Is_born => (ways_to.born)(cases => in_its_turn(pen, place, cases))
     Quay_taken =>
-      @m.at(quay, ways_to.quay, (x, _) => @m.always(quay_pen.apply(x.remove())))
+      @m.at(quay, ways_to.quay, (x, _) => {
+        in_its_turn(pen, place, @m.always(quay_pen.apply(x.remove())))
+      })
   }
 }
 
@@ -797,11 +811,6 @@ fn Befallen::ways(
 }
 
 ///|
-fn nth(place : Int32, step : @m.Step[Haul_in]) -> @m.Step[Haul_in] {
-  step.in_turn(place~, by=(_ : @m.Event[Unit, Haul_in]) => [])
-}
-
-///|
 fn Befallen::open(
   self : Befallen,
 ) -> (@m.Module, @m.Interaction[Haul_in, Unit, @m.System]) {
@@ -825,21 +834,38 @@ fn Befallen::open(
       ),
       k: i.arg("k", @m.int),
     },
-    does=(i, _) => {
-      let asked = ways_to(
-        Some(e => @m.by_id(e[i.one], missing=@m.skip(why="it is gone"))),
-        i.one.then(f.quay),
-        i.one.then(f.k),
-        i.quay,
-        i.k,
-      )
-      match self.time {
-        0 => self.first.mapi((at, b) => nth(at, b.step(asked)))
-        1 => self.first.map(b => b.step(asked))
-        _ =>
-          [
-            nth(
-              0,
+  )
+  let m = @m.module_(
+    "quays",
+    [
+      quay.part(),
+      raft.part(),
+      spar.part(),
+      signal.part(),
+      swell_.part(),
+      haul_in.part(),
+    ],
+    wires=w => {
+      w.when_asked(haul_in, (i, _) => {
+        let asked = ways_to(
+          Some(e => @m.by_id(e[i.one], missing=@m.skip(why="it is gone"))),
+          i.one.then(f.quay),
+          i.one.then(f.k),
+          i.quay,
+          i.k,
+        )
+        match self.time {
+          0 =>
+            // Two that are laid on one raft have one number there. All others meet in the raft.
+            if self.first.iter().all(b => b is Is_laden(_)) {
+              self.first.mapi((at, b) => b.step(asked, spar_pen, Some(at)))
+            } else {
+              self.first.mapi((at, b) => b.step(asked, raft_pen, Some(at)))
+            }
+          1 => self.first.map(b => b.step(asked, raft_pen, None))
+          _ =>
+            [
+              // It goes along with whatever is taken away then.
               @m.at(
                 signal,
                 (e : @m.Event[Signal, Haul_in]) => {
@@ -868,25 +894,18 @@ fn Befallen::open(
                     ],
                   )
                 },
-                (_, _) => @m.always(@m.skip(why="there is one")),
+                (_, _) => {
+                  in_its_turn(
+                    signal_pen,
+                    Some(0),
+                    @m.always(@m.skip(why="there is one")),
+                  )
+                },
               ),
-            ),
-            nth(1, self.first[0].step(asked)),
-          ]
-      }
-    },
-  )
-  let m = @m.module_(
-    "quays",
-    [
-      quay.part(),
-      raft.part(),
-      spar.part(),
-      signal.part(),
-      swell_.part(),
-      haul_in.part(),
-    ],
-    wires=w => {
+              self.first[0].step(asked, signal_pen, Some(1)),
+            ]
+        }
+      })
       let s = signal.f
       if self.time == 2 {
         w.on(signal.born(), [
@@ -904,6 +923,8 @@ fn Befallen::open(
               s.at,
               s.t,
             ),
+            raft_pen,
+            None,
           ),
         ])
       }
@@ -923,6 +944,8 @@ fn Befallen::open(
         w.on(swell_.born(), [
           self.first[1].step(
             ways_to(None, swell_.f.quay, swell_.f.k, swell_.f.at, swell_.f.t),
+            raft_pen,
+            None,
           ),
         ])
       }

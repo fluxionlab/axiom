@@ -98,7 +98,7 @@ fn With_it::t(self : With_it) -> String {
 fn with_it(does : With_it) -> @m.Step[Patron] {
   let k = kiosk.f
   let p = patron.f
-  let step = @m.at(
+  @m.at(
     kiosk,
     e => {
       kiosk_pen.or_born([k.code.matches(@m.lit(1L))], [
@@ -120,7 +120,7 @@ fn with_it(does : With_it) -> @m.Step[Patron] {
       }
       let gets = (code : @m.Expr[Kiosk, Patron, Int64]) => x.set(k.code, code)
       let counts = x.set(k.n, x[k.n] + @m.lit(1L))
-      match does {
+      let cases = match does {
         Counts_ => @m.always(kiosk_pen.apply(counts))
         Takes_the_key_away =>
           @m.always(
@@ -141,11 +141,9 @@ fn with_it(does : With_it) -> @m.Step[Patron] {
             ]),
           )
       }
+      kiosk_pen.in_turn(place=0, by=[e[p.nr].first_least()], cases)
     },
   )
-  step.in_turn(place=0, by=(e : @m.Event[Patron, Patron]) => {
-    [e[p.nr].first_least()]
-  })
 }
 
 ///|
@@ -161,8 +159,7 @@ fn many_module(does : With_it) -> @m.Module {
             of=e => e[i.arcade],
             within=patron.f.arcade,
             where_=(_, _) => @m.lit(true),
-            order_by=[],
-            any_order="alike",
+            through=@m.any_order(why="alike"),
             (x, _) => {
               @m.always(
                 patron_pen.apply(

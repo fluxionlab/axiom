@@ -325,10 +325,44 @@ fn R::on_set(self : R, set : Bool) -> Bool {
 }
 
 ///|
-fn R::step(self : R, set : Bool) -> @m.Step[Push] {
+/// It goes by how many stools the hall is to have at most, or tells it.
+fn R::by_most(self : R) -> Bool {
+  self.how is Most_(_) ||
+  self.cond is (KMost | Counts(_)) ||
+  [Some(self.yes), self.other].any(act => {
+    act is Some({ n: Some(Most), .. } | { m: Some(Most), .. })
+  })
+}
+
+///|
+/// Where it stands among these. What they meet in is the stools, and what is counted of them; and for those that tell or
+/// read how many there may be the hall as well, if one of these tells it.
+fn[H] R::in_line(
+  self : R,
+  among : Array[R],
+  e : @m.Event[H, Push],
+  cases : @m.Cases[H, Push],
+) -> @m.Cases[H, Push] {
+  guard self.place is Some(place) else { cases }
+  let by = [e[push_.f.nth].first_least()]
+  let cases = if self.how is Most_(v) && !(v is TheSum) {
+    cases
+  } else {
+    stool_pen.in_turn(place~, by~, cases)
+  }
+  if self.by_most() && among.any(one => one.how is Most_(_)) {
+    hall_pen.in_turn(place~, by~, cases)
+  } else {
+    cases
+  }
+}
+
+///|
+/// `among`: all the rules, if there are others than this one.
+fn R::step(self : R, set : Bool, among~ : Array[R] = [self]) -> @m.Step[Push] {
   let f = stool.f
   let cases = (x : SH, e : SE) => {
-    match self.other {
+    let cases = match self.other {
       Some(o) =>
         @m.when(self.cond.ex(x, e), self.yes.ex(x, e)).otherwise(o.ex(x, e))
       None =>
@@ -340,6 +374,7 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
           )
         }
     }
+    self.in_line(among, e, cases)
   }
   let key = (k : Int64, e : SE) => {
     [f.hall.matches(e[push_.f.hall]), f.k.matches(@m.lit(k))]
@@ -347,12 +382,14 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
   let on_hall = (
     go : (@m.Host[Hall, Push], @m.Event[Hall, Push]) -> @m.Then[Hall, Push],
   ) => {
-    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, e) => @m.always(go(x, e)))
+    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, e) => {
+      self.in_line(among, e, @m.always(go(x, e)))
+    })
   }
-  let step = match self.how {
+  match self.how {
     Each(take, must, old, falling) => {
       let on_set = self.on_set(set)
-      let order_by = if falling { [f.k.falling()] } else { [f.k.rising()] }
+      let by = if falling { f.k.falling() } else { f.k.rising() }
       let rows = if old { @m.OnlyOld } else { @m.WithNew }
       @m.each(
         stool,
@@ -360,9 +397,11 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
         of=e => e[push_.f.hall],
         if_none=if must { Some(no) } else { None },
         where_=(d, e) => if on_set { self.cond.raw(d, e) } else { @m.lit(true) },
-        order_by~,
+        through=match take {
+          Some(n) => @m.only_first(n, by~)
+          None => stool_pen.rows_in_turn(by)
+        },
         rows~,
-        take?,
         cases,
       )
     }
@@ -415,13 +454,6 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
           ]
         })
       })
-  }
-  match self.place {
-    Some(place) =>
-      step.in_turn(place~, by=(e : @m.Event[Stool, Push]) => {
-        [e[push_.f.nth].first_least()]
-      })
-    None => step
   }
 }
 
@@ -1007,7 +1039,7 @@ async fn engine_does(
   tries? : Tries,
 ) -> (String, Bool) {
   let m = stools_module(
-    ones.map(one => one.step(set)),
+    ones.map(one => one.step(set, among=ones)),
     counted=if few { [H] } else { [P, H] },
     wires=w => {
       // What comes of a row having come into a state: told by the numbers added to the hall.

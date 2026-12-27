@@ -17,26 +17,22 @@ async test "a row goes while another is made that refers to it" {
     })
     let tag : @m.Entity[Tag] = tag_pen.entity()
     let gone = (i : Go, place : Int32?) => {
-      at_place(
-        @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
-          @m.always(way_pen.apply(x.remove()))
-        }),
-        place,
-        way,
-      )
+      @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
+        in_its_turn(way_pen, place, @m.always(way_pen.apply(x.remove())))
+      })
     }
     let tagged = (i : Go, place : Int32?) => {
-      at_place(
-        @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
+      @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
+        in_its_turn(
+          way_pen,
+          place,
           @m.always(
             tag_pen.births(_ => {
               [tag.f.way.from(x.id()), tag.f.k.from(@m.lit(1L))]
             }),
-          )
-        }),
-        place,
-        way,
-      )
+          ),
+        )
+      })
     }
     let one = async fn(
       name : String,
@@ -103,23 +99,22 @@ async test "a row goes while another is made that refers to it" {
 /// A row that is named may have been removed by an earlier dispatch, and whoever names it cannot know.
 /// What was said to be done then is done.
 async test "a row that is named has been removed long before" {
-  let desk = desks_with(true)
+  let desk_pen = desks_with(true)
+  let desk = desk_pen.entity()
   let f = desk.f
   let take = (i : Sit) => {
     @m.at(desk, e => @m.by_id(e[i.desk], missing=@m.skip(why="gone")), (x, _) => {
-      @m.always(@m.apply(x.remove()))
+      @m.always(desk_pen.apply(x.remove()))
     })
   }
   let count = (i : Sit, missing : @m.Then[Desk, Sit]) => {
     @m.at(desk, e => @m.by_id(e[i.desk], missing~), (x, _) => {
-      @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+      @m.always(desk_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
     })
   }
-  let another : @m.Then[Desk, Sit] = @m.apply(
-    @m.born(desk, _ => {
-      [f.k.from(@m.lit(7L)), f.n.from(@m.lit(0L)), f.st.born(P)]
-    }),
-  )
+  let another : @m.Then[Desk, Sit] = desk_pen.births(_ => {
+    [f.k.from(@m.lit(7L)), f.n.from(@m.lit(0L)), f.st.born(P)]
+  })
   let removal = @m.interaction("Take", who=@m.system, outcome=@m.done(), i => {
     ({ desk: i.arg_id("desk_id", desk.name, @m.anyones()), } : Sit)
   })
@@ -163,31 +158,31 @@ async test "a row that is named has been removed long before" {
 /// One before removes the row, or takes the number away by which it is found, and so another is made. Its
 /// number is held from the start, as is all that is foretold.
 async test "one before takes a row away, and another is made where there is none" {
-  let another = (d : @m.Entity[Desk]) => {
+  let another = (d_pen : @m.Pen[Desk]) => {
+    let d = d_pen.entity()
     (
-      @m.apply(
-        @m.born(d, _ => {
-          [d.f.k.from(@m.lit(7L)), d.f.n.from(@m.lit(0L)), d.f.st.born(P)]
-        }),
-      ) : @m.Then[Desk, Sit])
+      d_pen.births(_ => {
+        [d.f.k.from(@m.lit(7L)), d.f.n.from(@m.lit(0L)), d.f.st.born(P)]
+      }) : @m.Then[Desk, Sit])
   }
   let at = (
-    d : @m.Entity[Desk],
+    d_pen : @m.Pen[Desk],
     find : (@m.Event[Desk, Sit]) -> @m.Target[Desk, Sit],
     place : Int32,
     does : (@m.Host[Desk, Sit]) -> @m.Effect[Desk, Sit],
   ) => {
-    at_place(
-      @m.at(d, find, (x, _) => @m.always(@m.apply(does(x)))),
-      Some(place),
-      d,
-    )
+    let d = d_pen.entity()
+    @m.at(d, find, (x, _) => {
+      in_its_turn(d_pen, Some(place), @m.always(d_pen.apply(does(x))))
+    })
   }
-  let count = (d : @m.Entity[Desk], x : @m.Host[Desk, Sit]) => {
+  let count = (d_pen : @m.Pen[Desk], x : @m.Host[Desk, Sit]) => {
+    let d = d_pen.entity()
     x.set(d.f.n, x[d.f.n] + @m.lit(1L))
   }
-  let by_number = (d : @m.Entity[Desk]) => {
-    @m.by_key([d.f.k.matches(@m.lit(1L))], missing=another(d))
+  let by_number = (d_pen : @m.Pen[Desk]) => {
+    let d = d_pen.entity()
+    @m.by_key([d.f.k.matches(@m.lit(1L))], missing=another(d_pen))
   }
   desks("it is removed, and is looked for by its id", "7 0 p", false, (d, i) => {
     [
@@ -203,7 +198,7 @@ async test "one before takes a row away, and another is made where there is none
   })
   desks("it has another number by then", "2 5 p, 7 0 p", false, (d, i) => {
     [
-      at(d, e => @m.by_id(e[i.desk]), 0, x => x.set(d.f.k, @m.lit(2L))),
+      at(d, e => @m.by_id(e[i.desk]), 0, x => x.set(d.entity().f.k, @m.lit(2L))),
       at(d, _ => by_number(d), 1, x => count(d, x)),
     ]
   })
@@ -221,37 +216,38 @@ async test "one before takes a row away, and another is made where there is none
 async test "what is caused by a row made where one before has taken the row away is told as well" {
   for by_id in [true, false] {
     let name = "looked for by its \{if by_id { "id" } else { "number" }}"
-    let desk = desks_with(false)
+    let desk_pen = desks_with(false)
+    let desk = desk_pen.entity()
     let f = desk.f
     let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
       w.when_asked(sit, (i, _) => {
-        let missing : @m.Then[Desk, Sit] = @m.apply(
-          @m.born(desk, _ => {
-            [f.k.from(@m.lit(7L)), f.n.from(@m.lit(0L)), f.st.born(P)]
-          }),
-        )
+        let missing : @m.Then[Desk, Sit] = desk_pen.births(_ => {
+          [f.k.from(@m.lit(7L)), f.n.from(@m.lit(0L)), f.st.born(P)]
+        })
         [
-          at_place(
-            @m.at(desk, e => @m.by_id(e[i.desk]), (x, _) => {
-              @m.always(@m.apply(x.remove()))
-            }),
-            Some(0),
+          @m.at(desk, e => @m.by_id(e[i.desk]), (x, _) => {
+            in_its_turn(
+              desk_pen,
+              Some(0),
+              @m.always(desk_pen.apply(x.remove())),
+            )
+          }),
+          @m.at(
             desk,
-          ),
-          at_place(
-            @m.at(
-              desk,
-              e => {
-                if by_id {
-                  @m.by_id(e[i.desk], missing~)
-                } else {
-                  @m.by_key([f.k.matches(@m.lit(1L))], missing~)
-                }
-              },
-              (_, _) => @m.always(@m.skip(why="it is still there")),
-            ),
-            Some(1),
-            desk,
+            e => {
+              if by_id {
+                @m.by_id(e[i.desk], missing~)
+              } else {
+                @m.by_key([f.k.matches(@m.lit(1L))], missing~)
+              }
+            },
+            (_, _) => {
+              in_its_turn(
+                desk_pen,
+                Some(1),
+                @m.always(@m.skip(why="it is still there")),
+              )
+            },
           ),
         ]
       })
@@ -264,7 +260,7 @@ async test "what is caused by a row made where one before has taken the row away
               missing=@m.skip(why="there is no third"),
             )
           },
-          (x, _) => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
+          (x, _) => @m.always(desk_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
         ),
       ])
     })
@@ -298,13 +294,9 @@ async test "two remove one row with all that goes along" {
   let tag : @m.Entity[Tag] = tag_pen.entity()
   for places in [(None, None), (Some(0), Some(1)), (Some(1), Some(0))] {
     let gone = (i : Go, place : Int32?) => {
-      at_place(
-        @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
-          @m.always(way_pen.apply(x.remove()))
-        }),
-        place,
-        way,
-      )
+      @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
+        in_its_turn(way_pen, place, @m.always(way_pen.apply(x.remove())))
+      })
     }
     let m = @m.module_("refs", [way.part(), go.part(), tag.part()], wires=w => {
       w.when_asked(go, (i, _) => [gone(i, places.0), gone(i, places.1)])
