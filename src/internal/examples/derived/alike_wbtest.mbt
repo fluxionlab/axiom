@@ -429,6 +429,11 @@ async test "one that is made in the same dispatch counts, whether it is made bef
       let d = desk(t, i.to_int64(), sheet_too=false)
       assert_eq(d.does(name, Some(1L), 3L), "done")
       assert_eq((name, d.sheets()), (name, "1: 2 8 3"))
+      // Where there is none but that one, whichever rule makes the sheet has by itself found nothing for it.
+      let d = desk(t, 10L + i.to_int64(), sheet_too=false)
+      assert_eq(d.does("TearsUp", None, 0L), "done")
+      assert_eq((name, d.does(name, Some(1L), 3L)), (name, "done"))
+      assert_eq((name, d.sheets()), (name, "1: 1 3 3"))
     }
   })
 }

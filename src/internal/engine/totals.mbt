@@ -314,7 +314,13 @@ async fn Work::gathers(
     }
     // It is born with that: nobody has written it since.
     if self.ask(() => self.store.get(key)) is Some(host) &&
-      host.cells.get(derived.column) != Some(value) {
+      host.cells.get(derived.column) is Some(before) &&
+      before != value {
+      // Where the rules of a layer are put together none may have found any of these: they were made beside it.
+      let at = Place::Cell(key, derived.column)
+      if by is [] && !self.ledger.totals.contains(at) {
+        self.ledger.totals[at] = before
+      }
       let cells = host.cells.copy()
       cells[derived.column] = value
       self.write(key, host, cells, by)
