@@ -349,10 +349,16 @@ fn Case::both_slip_rules(
   let f = self.digger.f
   [
     @m.at(self.digger, e => @m.by_id(e[i.of]), (p, e) => {
-      @m.always(self.diggers.apply(p.set(f.slips, e[i.n])))
+      self.diggers.in_turn(
+        place=0,
+        @m.always(self.diggers.apply(p.set(f.slips, e[i.n]))),
+      )
     }),
     @m.at(self.digger, e => @m.by_id(e[i.also]), (p, e) => {
-      @m.always(self.diggers.apply(p.set(f.slips, e[i.n])))
+      self.diggers.in_turn(
+        place=1,
+        @m.always(self.diggers.apply(p.set(f.slips, e[i.n]))),
+      )
     }),
   ]
 }
@@ -1309,6 +1315,12 @@ struct Reckons {
 }
 
 ///|
+/// Whether he counts by his slips, so that what they are made says whether he does.
+fn Goes::by_slips(self : Goes) -> Bool {
+  self is (Stored | Smaller | Nested | LookedUp)
+}
+
+///|
 /// The condition, of the row a rule is about.
 fn[V] Case::fits_host(
   self : Case,
@@ -1328,7 +1340,8 @@ fn[V] Case::fits_host(
 
 ///|
 /// The decision has read his slips, and then rules make them others by whether he counts: one that says what they
-/// are, or two that each add to them.
+/// are, or two that each add to them. Which of the two is first is said only where it makes no difference to whether he
+/// counts.
 fn Case::reckons(
   self : Case,
   read : Bool,
@@ -1362,20 +1375,28 @@ fn Case::reckons_rules(
   let rule = (
     value : (@m.Host[Digger, Reckons]) -> @m.Expr[Digger, Reckons, Int64],
   ) => {
-    @m.at(self.digger, e => @m.by_id(e[i.digger]), (p, _) => {
+    (p : @m.Host[Digger, Reckons]) => {
       @m.always(self.diggers.apply(p.set(f.slips, value(p))))
-    })
+    }
+  }
+  let his = (cases : (@m.Host[Digger, Reckons]) -> @m.Cases[Digger, Reckons]) => {
+    @m.at(self.digger, e => @m.by_id(e[i.digger]), (p, _) => cases(p))
   }
   if adds {
-    let more = (counts : Int64, not : Int64) => {
-      rule(p => {
+    let more = (counts : Int64, not : Int64, place : Int32) => {
+      let adds = rule(p => {
         p[f.slips] + @m.choose(self.fits_host(p), @m.lit(counts), @m.lit(not))
       })
+      // Who is first makes a difference where he counts no more after the first of them.
+      if self.goes.by_slips() {
+        his(adds)
+      } else {
+        his(p => self.diggers.in_turn(place~, adds(p)))
+      }
     }
-    // Who is first makes a difference where he counts no more after the first of them.
-    [more(3L, 1L), more(4L, 9L)]
+    [more(3L, 1L, 0), more(4L, 9L, 1)]
   } else {
-    [rule(p => @m.choose(self.fits_host(p), @m.lit(8L), @m.lit(2L)))]
+    [his(rule(p => @m.choose(self.fits_host(p), @m.lit(8L), @m.lit(2L))))]
   }
 }
 
@@ -1442,22 +1463,14 @@ async fn Case::reckoned(
 }
 
 ///|
-/// Of whom the check at the start asks which is first, or nothing. It gives an example of where they meet, and that is left
-/// out here: it tells what else holds of the row, which is more where it is asked whether that counts.
+/// Of whom the check at the start asks which is first, or nothing.
 fn unsaid_of(modules : Array[@m.Module]) -> String raise {
   @app.check_all(modules)
   .map(found => {
     guard found.check == "C73.who_is_first" else {
       fail("not opened: \{found}")
     }
-    let said = "\{found}"
-    let from = said.find(", for example where ").unwrap_or(0)
-    let to = said.find(", and nothing says which is first").unwrap_or(from)
-    if from == 0 {
-      "\{said}; "
-    } else {
-      "\{said[:from]}\{said[to:]}; "
-    }
+    "\{found}; "
   })
   .join("")
 }
@@ -1506,12 +1519,11 @@ async test "what a rule makes of a column by whether the row counts is told like
             out
           }
           let (mine, its) = (of(true), of(false))
-          // Whether he counts goes by his slips here, and so what they are made does.
-          let by_slips = goes is (Stored | Smaller | Nested | LookedUp)
+          let by_slips = goes.by_slips()
           let wants = if adds && by_slips {
             // Each of the two goes by what the other makes. That is told at the start already, and an application like
             // this is not opened.
-            "C73.who_is_first Reckons#1 ; Reckons#2: when Reckons is asked, they meet in Digger.slips of $digger_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Digger on both; broken: NEEDS-ORDER "
+            "C73.who_is_first Reckons#1 ; Reckons#2: when Reckons is asked, both have to do with Digger.slips, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Digger on both; one that is to go by what was before comes first; broken: NEEDS-ORDER "
           } else if read && adds {
             // The second is told of: it has written last.
             "broken: it went by Digger (id).slips, and then Reckons#2 has changed that; nothing that refuses asks for it"
@@ -1784,8 +1796,7 @@ struct Two {
 }
 
 ///|
-/// Two rules in no order, of which one or both may change what the total goes by, or ask for the total. Of those that meet
-/// it is not said which is first, and that is on purpose: it is what is asked here.
+/// Two rules, of which one or both may change what the total goes by, or ask for the total.
 fn Case::two_of(self : Case) -> @m.Interaction[Two, Unit, @m.System] {
   let on_its_own = @m.anyones().on_its_own(why="they need not belong together")
   @m.interaction("Two", who=@m.system, outcome=@m.done(), i => {
@@ -1796,32 +1807,42 @@ fn Case::two_of(self : Case) -> @m.Interaction[Two, Unit, @m.System] {
 }
 
 ///|
+/// `in_turn`: it is said that the first of them comes first. Else it is not, and that is on purpose.
 fn Case::two_of_rules(
   self : Case,
   i : Two,
   first : Int32,
   second : Int32,
+  in_turn~ : Bool,
 ) -> Array[@m.Step[Two]] {
   let (gang, f) = (self.gang, self.digger.f)
 
-  let slips = (of : @m.Field[Two, @m.Id[Digger], @m.Told], n : Int64) => {
-    @m.at(self.digger, e => @m.by_id(e[of]), (p, _) => {
-      @m.always(self.diggers.apply(p.set(f.slips, @m.lit(n))))
-    })
-  }
-  [first, second].map(which => {
+  [first, second].mapi((place, which) => {
+    let of_digger = (
+      of : @m.Field[Two, @m.Id[Digger], @m.Told],
+      then : (@m.Host[Digger, Two]) -> @m.Then[Digger, Two],
+    ) => {
+      @m.at(self.digger, e => @m.by_id(e[of]), (p, _) => {
+        let cases = @m.always(then(p))
+        if in_turn {
+          self.diggers.in_turn(place~, cases)
+        } else {
+          cases
+        }
+      })
+    }
+    let slips = (of : @m.Field[Two, @m.Id[Digger], @m.Told], n : Int64) => {
+      of_digger(of, p => self.diggers.apply(p.set(f.slips, @m.lit(n))))
+    }
     match which {
       0 => slips(i.of, 9L)
       1 => slips(i.also, 9L)
       2 => slips(i.of, 1L)
       3 => slips(i.also, 1L)
-      4 =>
-        @m.at(self.digger, e => @m.by_id(e[i.also]), (p, _) => {
-          @m.always(self.diggers.apply(p.remove()))
-        })
+      4 => of_digger(i.also, p => self.diggers.apply(p.remove()))
       _ =>
         @m.at(gang, e => @m.by_id(e[i.gang]), (g, _) => {
-          @m.always(
+          let cases = @m.always(
             self.gangs.apply(
               g.set(
                 gang.f.over,
@@ -1833,26 +1854,35 @@ fn Case::two_of_rules(
               ),
             ),
           )
+          // A digger says it to those that move his total, and the gang to those that write into it.
+          if in_turn {
+            self.diggers.in_turn(place~, self.gangs.in_turn(place~, cases))
+          } else {
+            cases
+          }
         })
     }
   })
 }
 
 ///|
-async test "of two rules in no order it is told that they meet in a total, whichever way it asks what one of them writes" {
+async test "of two rules that meet in a total it is told that they do, and what comes of them, whichever way it asks what one of them writes" {
   let wrong = []
-  let mut met = 0
+  let ends : Map[String, Int32] = Map([])
   let comes = async fn(
     case : Case,
     first : Int32,
     second : Int32,
     slips : Int64,
+    in_turn : Bool,
   ) {
     let two = case.two_of()
     let modules = [
       ..case.modules(),
       @m.module_("two", [two.part()], wires=w => {
-        w.when_asked(two, (i, _) => case.two_of_rules(i, first, second))
+        w.when_asked(two, (i, _) => {
+          case.two_of_rules(i, first, second, in_turn~)
+        })
       }),
     ]
     let unsaid = unsaid_of(modules)
@@ -1871,8 +1901,8 @@ async test "of two rules in no order it is told that they meet in a total, which
       )
     })
     // What a dispatch asks for the start has asked for: else it stops with other words.
-    if said.contains("NOT-ASKED-AT-THE-START") ||
-      (said.contains("NEEDS-ORDER") && unsaid == "") {
+    if said.contains("NOT-FORESEEN") ||
+      said.contains("NEEDS-ORDER") != (unsaid != "") {
       fail("\{first} and \{second} at \{slips}: \{said}")
     }
     let looks = "\{unsaid}\{no_ids(said)}; \{tried.looks()} \{t.row(case.gang, tried.gang).unwrap()[case.gang.f.over]}\{tried.on_record()}"
@@ -1882,16 +1912,32 @@ async test "of two rules in no order it is told that they meet in a total, which
   for stands in ([Counted, Summed, Last, First, Valued, Ranked] : Array[Stands]) {
     for first in 0..<6 {
       for second in 0..<6 {
-        for slips in [0L, 9L] {
-          let its = comes(Case::of(stands, Stored, false), first, second, slips)
-          if !its.has_prefix("done") {
-            met += 1
+        for how in [(0L, false), (0L, true), (9L, true)] {
+          let (slips, in_turn) = how
+          let its = comes(
+            Case::of(stands, Stored, false),
+            first,
+            second,
+            slips,
+            in_turn,
+          )
+          let end = if its.has_prefix("C73.who_is_first") {
+            "not said"
+          } else {
+            its.split(";").next().map_or("", s => s.to_owned())
           }
+          ends[end] = ends.get(end).unwrap_or(0) + 1
           for goes in ([Stored, Nested] : Array[Goes]) {
-            let mine = comes(Case::of(stands, goes, true), first, second, slips)
+            let mine = comes(
+              Case::of(stands, goes, true),
+              first,
+              second,
+              slips,
+              in_turn,
+            )
             if mine != its {
               wrong.push(
-                "\n\{@debug.to_string(stands)} by \{@debug.to_string(goes)}, \{first} and \{second} at \{slips}: asked: \{mine} | written out: \{its}",
+                "\n\{@debug.to_string(stands)} by \{@debug.to_string(goes)}, \{first} and \{second} at \{slips}, in turn \{in_turn}: asked: \{mine} | written out: \{its}",
               )
             }
           }
@@ -1900,8 +1946,12 @@ async test "of two rules in no order it is told that they meet in a total, which
     }
   }
   assert_eq(wrong.join(""), "")
-  // Of some it is told, and others go through.
-  assert_true(met > 0 && met < 432, msg="\{met}")
+  inspect(
+    @debug.to_string(ends),
+    content=(
+      #|{ "not said": 228, "done": 396, "not_found": 24 }
+    ),
+  )
 }
 
 ///|

@@ -331,9 +331,11 @@ async test "of two that meet in nothing, one order of whoever owns a thing that 
     "not_so_much",
   )
   assert_eq(only_read(at_place(slate_pen, 2), at_place(slate_pen, 1)), "done")
-  assert_eq(only_read(cases => cases, cases => cases), "done")
-  // Whoever owns nothing of what is read has said nothing.
-  assert_eq(only_read(at_place(ticket_pen, 1), at_place(ticket_pen, 2)), "done")
+  // Somebody has to say it, and whoever owns nothing of what is read has said nothing.
+  let how = only_read(cases => cases, cases => cases)
+  assert_true(unordered(how), msg=how)
+  let how = only_read(at_place(ticket_pen, 1), at_place(ticket_pen, 2))
+  assert_true(unordered(how), msg=how)
 }
 
 ///|
