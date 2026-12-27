@@ -198,7 +198,7 @@ pub fn Rules::alone(
       })
     })
     if found is Some(found) {
-      let pens = each.order_from.map_or([], pen => [pen])
+      let pens = each.order_from.unwrap_or([])
       out.push(self.told(i, step.name, Rows, found, pens~))
     }
   }
@@ -206,8 +206,8 @@ pub fn Rules::alone(
 }
 
 ///|
-/// In what the rows of a set may meet so that nothing says which is first; None where there is no such thing. The pen that
-/// has given them an order may have no say there. Where it has none in anything that they have to do with each other, one
+/// In what the rows of a set may meet so that nothing says which is first; None where there is no such thing. The pens that
+/// have given them an order may have no say there. Where they have none in anything that they have to do with each other, one
 /// must not find what another has written either: `true`. An order by which the first few are told is the rule's own.
 fn Rules::rows_left(
   self : Rules,
@@ -215,11 +215,13 @@ fn Rules::rows_left(
   each : @plan.EachPlan,
 ) -> (Array[@order.Kind]?, Bool)? {
   guard each.order is By(_) else { return Some((None, false)) }
-  guard each.order_from is Some(pen) else { return None }
+  guard each.order_from is Some(pens) else { return None }
   let touches = @order.Touches::none()
   touches.add(self.judge.alone[i])
   let kinds = touches.shared(touches)
-  let left = kinds.filter(kind => !self.judge.program.plain.has_a_say(pen, kind))
+  let left = kinds.filter(kind => {
+    !pens.iter().any(pen => self.judge.program.plain.has_a_say(pen, kind))
+  })
   if left is [] {
     None
   } else {

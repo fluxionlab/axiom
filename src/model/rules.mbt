@@ -488,8 +488,8 @@ pub fn[E, T : Ordered, K : Stored] Field::falling(
 /// through all of them.
 pub struct Through[H] {
   priv order : @plan.OrderedPlan
-  /// Whose pen says so.
-  priv from : String?
+  /// Whose pens say so.
+  priv from : Array[String]?
   priv take : Int32?
   priv bag : Bag
 }

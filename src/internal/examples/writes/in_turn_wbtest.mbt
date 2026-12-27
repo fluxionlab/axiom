@@ -480,9 +480,13 @@ test "whose pen gave the order of the rows of a set is told, and that nobody's d
     match
       @m.plans_of_modules([one], @kernel.Cap::mint())[0].wires[0].steps[0].host {
       Each(each) => each.order_from
-      At(_) => Some("no set")
+      At(_) => Some(["no set"])
     }
   }
-  assert_eq(from(most_thirsty_first), Some("Keg"))
+  assert_eq(from(most_thirsty_first), Some(["Keg"]))
+  assert_eq(
+    from(call_pen.also_in_turn(most_thirsty_first)),
+    Some(["Keg", "Call"]),
+  )
   assert_eq(from(@m.any_order(why="each by itself")), None)
 }

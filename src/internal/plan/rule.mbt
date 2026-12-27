@@ -66,8 +66,8 @@ pub(all) struct EachPlan {
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
-  /// The entity whose pen gave this order. None where it was not given by one.
-  order_from : String?
+  /// The entities whose pens gave this order. None where it was not given by any.
+  order_from : Array[String]?
   take : Int32?
   /// Rows born in this dispatch count too; not said, they do.
   with_new : Bool?

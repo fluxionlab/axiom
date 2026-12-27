@@ -263,7 +263,7 @@ pub(all) struct EachPlan {
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
-  order_from : String?
+  order_from : Array[String]?
   take : Int32?
   with_new : Bool?
   shut : ShutPlan

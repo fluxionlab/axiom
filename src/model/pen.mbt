@@ -157,10 +157,21 @@ pub fn[E, H] Pen::rows_in_turn(
 ) -> Through[H] {
   {
     order: ordered(first, more),
-    from: Some(self.entity.plan.name),
+    from: Some([self.entity.plan.name]),
     take: None,
     bag: self.signs(Bag::empty()),
   }
+}
+
+///|
+/// This pen says the same of the order of these rows. What is done for one of them may have a bearing on the next in
+/// rows of several owners, and then each of these has to say it.
+pub fn[E, H] Pen::also_in_turn(
+  self : Pen[E],
+  through : Through[H],
+) -> Through[H] {
+  let from = [..through.from.unwrap_or([]), self.entity.plan.name]
+  { ..through, from: Some(from), bag: self.signs(through.bag), }
 }
 
 ///|
