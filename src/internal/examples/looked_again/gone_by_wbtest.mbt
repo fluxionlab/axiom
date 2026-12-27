@@ -76,7 +76,7 @@ let tank_pen : @m.Pen[Tank] = tank_with(false)
 let tank : @m.Entity[Tank] = tank_pen.entity()
 
 ///|
-let tank_asked : @m.Entity[Tank] = tank_with(true).entity()
+let tank_asked_pen : @m.Pen[Tank] = tank_with(true)
 
 ///|
 /// What is drawn from a tank.
@@ -171,12 +171,12 @@ fn then_left(
     Draught,
     Int64,
   ],
-  of~ : @m.Entity[Tank] = tank,
+  pen~ : @m.Pen[Tank] = tank_pen,
 ) -> Array[@m.Module] {
-  tanks(of~, w => {
+  tanks(of=pen.entity(), w => {
     w.on(draught.born(), [
       @m.at(tank, e => @m.by_id(e[draught.f.tank]), (p, e) => {
-        @m.always(tank_pen.apply(p.set(tank.f.left, value(p, e))))
+        @m.always(pen.apply(p.set(tank.f.left, value(p, e))))
       }),
     ])
   })
@@ -285,7 +285,7 @@ async test "whether a number is worked out from the one the decision went by doe
     // Something that refuses asks for it when all is done.
     (
       "asked_again",
-      then_left(of=tank_asked, (_, e) => e[d.tank.then(left)] - e[d.amount]),
+      then_left(pen=tank_asked_pen, (_, e) => e[d.tank.then(left)] - e[d.amount]),
       Done,
     ),
   ]

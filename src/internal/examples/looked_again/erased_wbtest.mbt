@@ -125,7 +125,7 @@ fn parts_by(
           },
         ]
       }),
-      rows: i.appends(farewell),
+      rows: i.appends_one(farewell),
       no: i.refuses(no),
     },
     decide=(ctx, args, i) => {
