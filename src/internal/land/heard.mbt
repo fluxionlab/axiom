@@ -342,18 +342,31 @@ async fn Writer::whose(
   let out : Map[String, Array[Owner]] = Map([])
   let paths : Array[(String, @plan.RowKey, @plan.Path, String)] = []
   let holders : Array[(String, @plan.HolderPlan)] = []
-  let there : Map[@plan.RowKey, @plan.Cells?] = Map([])
+  let named : Array[(String, Owner)] = []
   match (r.cause, r.host) {
     (Asked(name), _) => {
       guard self.tables.program.ask(name) is Some(ask) else { return out }
       holders.append(ask.holders())
-      // Told from as if it were a row.
-      let itself : @plan.RowKey = { entity: name, id: "", }
-      there[itself] = Some(r.cells)
       for item in ask.items {
         for o in item.owners {
-          if !o.shared && o.path.from == name {
-            paths.push((item.name, itself, o.path, o.to))
+          guard !o.shared && o.path.from == name else { continue }
+          // What was told is no row: its items go by their names, `id` as well.
+          match o.path.hops {
+            [] =>
+              if r.cells.get(o.path.column) is Some(Text(id)) {
+                named.push((item.name, { kind: o.to, id, }))
+              }
+            [first, .. rest] =>
+              if r.cells.get(first.via) is Some(Text(id)) {
+                paths.push(
+                  (
+                    item.name,
+                    { entity: first.to, id, },
+                    { ..o.path, from: first.to, hops: rest.to_owned(), },
+                    o.to,
+                  ),
+                )
+              }
           }
         }
       }
@@ -374,7 +387,7 @@ async fn Writer::whose(
     }
     _ => ()
   }
-  if paths.is_empty() && holders.is_empty() {
+  if named.is_empty() && paths.is_empty() && holders.is_empty() {
     return out
   }
   self.tables.current_in(self.tx) catch {
@@ -387,10 +400,13 @@ async fn Writer::whose(
       None => out[item] = [owner]
     }
   }
+  for one in named {
+    of(one.0, one.1)
+  }
   let known : Map[(@plan.RowKey, String), @plan.Value] = Map([])
   for one in paths {
     let (item, from, path, kind) = one
-    if self.walk(from, path, there, known) is Some(id) {
+    if self.walk(from, path, Map([]), known) is Some(id) {
       of(item, { kind, id, })
     }
   }
