@@ -48,7 +48,7 @@ fn sheets(
 ///|
 fn print_of(modules : Array[@m.Module]) -> String {
   let cap = @kernel.Cap::mint()
-  @check.program(modules.map(m => m.plan(cap))).fingerprint
+  @check.program(@m.plans_of_modules(modules, cap)).fingerprint
 }
 
 ///|

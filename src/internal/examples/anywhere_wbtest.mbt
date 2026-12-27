@@ -199,6 +199,7 @@ fn holding_all(
       ],
       wires,
       derived,
+      said: [],
       unrecorded: [],
       used: [],
       unfit: [],
@@ -1050,6 +1051,7 @@ test "what is wrong with an expression is told wherever it is written down" {
             parts: bad.beside,
             wires: [],
             derived: [],
+            said: [],
             unrecorded: [],
             used: [],
             unfit: [],
@@ -1379,15 +1381,15 @@ test "what is wrong with a kind of caller is told wherever he is named" {
   let wrong = []
   let heard : Array[String] = []
   for placed in placed() {
-    let plans = [..placed.1, ..placed.0.modules].map(m => m.plan(cap))
+    let plans = @m.plans_of_modules([..placed.1, ..placed.0.modules], cap)
     let rest = plans.map(m => {
       ..m,
       parts: m.parts.filter(p => !(p is Interaction(_))),
     })
     let who_ask = (modules : Array[@m.Module]) => {
       let whos : Array[@plan.WhoPlan] = []
-      for m in modules {
-        for part in m.plan(cap).parts {
+      for m in @m.plans_of_modules(modules, cap) {
+        for part in m.parts {
           if part is Interaction(ask) && !whos.contains(ask.who) {
             whos.push(ask.who)
           }

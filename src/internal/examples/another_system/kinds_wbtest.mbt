@@ -1112,11 +1112,11 @@ fn answered_every_kind() -> (@m.Process[Errand, Ran], Means, Array[String]) {
     failed=[ends_in(Stayed), ..not_done("failed")],
     unknown=Unclear,
     look_up=@m.never_look_up(why="nobody can be asked"),
-    turned=@m.turned_does(
+    turned=@m.turned_rules(
       completed=p => done("turned completed", p),
       failed=not_done("turned failed"),
     ),
-    late=@m.late_does(
+    late=@m.late_rules(
       completed=p => done("late completed", p),
       failed=not_done("late failed"),
     ),
@@ -1662,8 +1662,8 @@ async test "not done and then done after all is taken back every time, though th
     failed=[ends_in(Stayed)],
     unknown=Unclear,
     look_up=@m.never_look_up(why="nobody can be asked"),
-    turned=@m.turned_does(completed=_ => [flagged(true)], failed=[]),
-    late=@m.late_does(completed=_ => [flagged(false)], failed=[]),
+    turned=@m.turned_rules(completed=_ => [flagged(true)], failed=[]),
+    late=@m.late_rules(completed=_ => [flagged(false)], failed=[]),
   )
   on_both_set("taken_back", runs_errands([run.part()]), async fn(t) {
     let who = who_goes(t)

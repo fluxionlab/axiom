@@ -277,10 +277,10 @@ fn deals_when_answered() -> @m.Part {
     failed=[deals_of_a_bulb()],
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
-    turned=@m.turned_does(completed=_ => [deals_of_a_bulb()], failed=[
+    turned=@m.turned_rules(completed=_ => [deals_of_a_bulb()], failed=[
       deals_of_a_bulb(),
     ]),
-    late=@m.late_does(completed=_ => [deals_of_a_bulb()], failed=[
+    late=@m.late_rules(completed=_ => [deals_of_a_bulb()], failed=[
       deals_of_a_bulb(),
     ]),
   )

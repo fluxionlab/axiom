@@ -54,7 +54,7 @@ test "each is opened, or refused with exactly these words" {
 test "without any one of the checks some example is not refused as it should be" {
   let cap = @kernel.Cap::mint()
   let needed = examples()
-    .map(x => @check.only_told_by_one(x.modules.map(m => m.plan(cap))))
+    .map(x => @check.only_told_by_one(@m.plans_of_modules(x.modules, cap)))
     .flatten()
   let not_needed = @check.done_rules
     .map(rule => rule.id)

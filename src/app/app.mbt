@@ -21,8 +21,7 @@ pub suberror Rejected {
 
 ///|
 fn plans(modules : Array[@model.Module]) -> Array[@plan.ModulePlan] {
-  let cap = @kernel.Cap::mint()
-  modules.map(m => m.plan(cap))
+  @model.plans_of_modules(modules, @kernel.Cap::mint())
 }
 
 ///|
@@ -169,7 +168,7 @@ pub async fn App::open_as(
   both_ways~ : Bool = true,
   new_id? : () -> String,
 ) -> (App, @model.Door) raise Rejected {
-  let plans = modules.map(m => m.plan(cap))
+  let plans = @model.plans_of_modules(modules, cap)
   let found = found_in(modules, plans)
   if found is [_, ..] {
     raise Rejected(found)

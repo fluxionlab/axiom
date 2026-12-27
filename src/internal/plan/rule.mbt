@@ -138,6 +138,35 @@ pub(all) struct LinePlan {
 }
 
 ///|
+/// A turn, and the entity whose pen gave it. Two are compared only where the same pen gave both: what one
+/// owner calls the second says nothing beside what another calls the first.
+#derive(Eq, Debug)
+pub(all) struct TurnPlan {
+  pen : String
+  line : LinePlan
+}
+
+///|
+/// A column that is given a value although it may have become something else since that value was read:
+/// what came between is lost, and it is meant to be. `why` may be left out.
+#derive(Eq, Debug)
+pub(all) struct OverPlan {
+  column : String
+  why : String?
+}
+
+///|
+/// What is said of a rule besides what it does.
+#derive(Eq, Debug)
+pub(all) struct SaidPlan {
+  /// The name of the rule.
+  rule : String
+  /// One for each pen that gave one. Where there is exactly one, the rule has it as its `line` too.
+  turns : Array[TurnPlan]
+  overs : Array[OverPlan]
+}
+
+///|
 /// What causes rules, inside a dispatch.
 #derive(Eq, Debug)
 pub(all) enum SourcePlan {

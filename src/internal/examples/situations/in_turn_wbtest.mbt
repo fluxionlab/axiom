@@ -281,7 +281,7 @@ async test "where the turns are the same, the ids of the rows that have caused t
   // says more and whichever is listed first.
   let turned = (
     step : @m.Step[Boarding],
-    by : (@m.Event[Boarding, Boarding]) -> Array[@m.InTurn[Boarding]],
+    by : (@m.Event[Boarding, Boarding]) -> Array[@m.InTurn[Boarding, Boarding]],
   ) => step.in_turn(place=0, by~)
   let rank = (e : @m.Event[Boarding, Boarding]) => e[f.rider.then(rider.f.rank)]
   for

@@ -546,6 +546,8 @@ pub(all) enum MistakeKind {
   ReferenceThatChanges
   RowNamedByGroup
   AnswerCheckedElsewhere
+  TurnGivenTwice
+  DueNowhere
 }
 pub fn MistakeKind::code(Self) -> String
 pub fn MistakeKind::id(Self) -> String
@@ -555,6 +557,7 @@ pub(all) struct ModulePlan {
   parts : Array[PartPlan]
   wires : Array[WirePlan]
   derived : Array[DerivedPlan]
+  said : Array[SaidPlan]
   unrecorded : Array[(String, String?)]
   used : Array[(String, EntityPlan)]
   unfit : Array[Mistake]
@@ -673,6 +676,12 @@ pub(all) enum OutcomePlan {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct OverPlan {
+  column : String
+  why : String?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct OwnerPlan {
   path : Path
   to : String
@@ -769,6 +778,7 @@ pub(all) struct Program {
   derived : Array[DerivedPlan]
   asks : Array[AskPlan]
   wires : Array[WirePlan]
+  said : Array[SaidPlan]
   processes : Array[ProcessPlan]
   timers : Array[TimerPlan]
   policies : Array[PolicyPlan]
@@ -928,6 +938,13 @@ pub(all) enum RowOf {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SaidPlan {
+  rule : String
+  turns : Array[TurnPlan]
+  overs : Array[OverPlan]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SeePlan {
   path : Path
   even_if_hidden : String?
@@ -1070,6 +1087,12 @@ pub(all) struct TimerPlan {
   at : String
   while_ : Ast
   steps : Array[StepPlan]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TurnPlan {
+  pen : String
+  line : LinePlan
 }
 
 #derive(Eq, @debug.Debug)

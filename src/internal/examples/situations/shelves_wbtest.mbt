@@ -868,7 +868,7 @@ fn shelves_module(
             x.first_greatest()
           }
         }
-        let by = (it : (@m.Event[Book, Book]) -> @m.InTurn[Book]) => {
+        let by = (it : (@m.Event[Book, Book]) -> @m.InTurn[Book, Book]) => {
           step.in_turn(place=2, by=(e : @m.Event[Book, Book]) => {
             [
               it(e),

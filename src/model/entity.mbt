@@ -408,6 +408,8 @@ pub struct Module {
   priv codes : @code.Codes
   priv owns : Array[(String, Mark)]
   priv signed : Array[(String, String, Mark)]
+  /// What it does when a moment comes, be the timer its own or of another module.
+  priv due : Array[(@plan.TimerPlan, Array[@plan.StepPlan])]
 }
 
 ///|
@@ -423,6 +425,7 @@ pub fn module_(
     wires: [],
     derived: [],
     asked: [],
+    due: [],
     gathered: Gathered::new(),
   }
   wires(w)
@@ -465,6 +468,7 @@ pub fn module_(
       parts: parts.map(p => p.plan),
       wires: w.wires.copy(),
       derived: w.derived.copy(),
+      said: all.map(g => g.said).flatten(),
       unrecorded: all.map(g => g.unrecorded).flatten(),
       used: all.map(g => g.used).flatten(),
       unfit: all.map(g => g.unfit).flatten(),
@@ -473,13 +477,53 @@ pub fn module_(
     codes,
     owns: all.map(g => g.owns).flatten(),
     signed: all.map(g => g.signed).flatten(),
+    due: w.due.copy(),
   }
 }
 
 ///|
-/// What the module says, with the types taken off. Only a package of the framework can ask.
-pub fn Module::plan(self : Module, _cap : @kernel.Cap) -> @plan.ModulePlan {
-  self.plan
+/// What the modules of an application say, with the types taken off. They are asked together, for what is
+/// done when a moment comes may be said in another module than the one that has the timer. Only a package
+/// of the framework can ask.
+pub fn plans_of_modules(
+  modules : Array[Module],
+  _cap : @kernel.Cap,
+) -> Array[@plan.ModulePlan] {
+  let held = modules
+    .map(m => m.plan.parts)
+    .flatten()
+    .filter_map(p => if p is Timer(t) { Some(t) } else { None })
+  modules.map(m => {
+    let unfit = m.plan.unfit.copy()
+    for one in m.due {
+      if !held.contains(one.0) {
+        unfit.push({
+          kind: DueNowhere,
+          at: one.0.name,
+          what: "module \{m.plan.name} says what is done when it is due, and no module holds this timer: it would never be done. Put the timer among the parts of a module",
+        })
+      }
+    }
+    let parts = m.plan.parts.map(p => {
+      guard p is Timer(t) else { return p }
+      let steps = []
+      for m in modules {
+        for one in m.due {
+          if one.0 == t {
+            steps.append(one.1)
+          }
+        }
+      }
+      Timer({ ..t, steps, })
+    })
+    { ..m.plan, parts, unfit, }
+  })
+}
+
+///|
+/// The same of one module that stands alone.
+pub fn Module::plan(self : Module, cap : @kernel.Cap) -> @plan.ModulePlan {
+  plans_of_modules([self], cap)[0]
 }
 
 ///|

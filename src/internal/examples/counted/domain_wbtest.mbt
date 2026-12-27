@@ -405,37 +405,26 @@ let printer : @m.Process[Print, Receipt] = print_pen.process(
   sends=p => [p[print.f.title].sent("title")],
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { link: c.col("link", @m.text(least=1, most=200)), },
-  completed=r => {
-    [
-      @m.at(print, _ => @m.own_row(), (p, e) => {
-        @m.always(
-          print_pen.apply(
-            p.moves(
-              print.f.state,
-              from=[Asked, Unclear],
-              to=Printed,
-              or_refuse=over,
-            ),
-            more=[p.set(print.f.link, @m.some(e.answer(r.link)))],
-          ),
-        )
-      }),
-    ]
-  },
-  failed=[
-    @m.at(print, _ => @m.own_row(), (p, _) => {
-      @m.always(
-        print_pen.apply(
-          p.moves(
-            print.f.state,
-            from=[Asked, Unclear],
-            to=Failed,
-            or_refuse=over,
-          ),
+  completed=(r, p, e) => {
+    @m.always(
+      print_pen.apply(
+        p.moves(
+          print.f.state,
+          from=[Asked, Unclear],
+          to=Printed,
+          or_refuse=over,
         ),
-      )
-    }),
-  ],
+        more=[p.set(print.f.link, @m.some(e.answer(r.link)))],
+      ),
+    )
+  },
+  failed=(p, _) => {
+    @m.always(
+      print_pen.apply(
+        p.moves(print.f.state, from=[Asked, Unclear], to=Failed, or_refuse=over),
+      ),
+    )
+  },
   unknown=Unclear,
   look_up=@m.look_up_every(@m.minutes(5)),
   turned=@m.turned_only_recorded(why="somebody looks after the printer"),

@@ -103,9 +103,9 @@ pub fn lodgings(l : Lodging) -> Unit {
 ///|
 pub fn timers(till : @m.Entity[Till]) -> Unit {
   let on = (t : @m.Host[Till, @m.Plain]) => t[till.f.open]
-  ignore(@m.timer("T", of=till, at=t => t.at, while_=on, does=[]))
-  ignore(@m.timer("T", of=till, at=t => t.no, while_=on, does=[])) //! 4018
-  ignore(@m.timer("T", of=till, at=t => t.last, while_=on, does=[])) //! 4018
+  ignore(@m.timer("T", of=till, at=t => t.at, while_=on))
+  ignore(@m.timer("T", of=till, at=t => t.no, while_=on)) //! 4018
+  ignore(@m.timer("T", of=till, at=t => t.last, while_=on)) //! 4018
 }
 
 ///|
@@ -164,6 +164,30 @@ pub fn orders(t : Till) -> Unit {
 }
 
 ///|
+/// Who writes a row says which of two rows, and of two rules, is first; and what an outcome of something
+/// outside does, it does to the row it is about.
+pub fn who_is_first(
+  till_pen : @m.Pen[Till],
+  order_pen : @m.Pen[Order],
+  till_cases : @m.Cases[Till, Order],
+  given : @m.InTurn[Till, Order],
+  of_another : @m.InTurn[Order, Order],
+) -> Unit {
+  let t = till_pen.entity().f
+  ignore(order_pen.in_turn(till_cases, place=1, by=[given]))
+  ignore(order_pen.in_turn(till_cases, place=1, by=[of_another])) //! 4014
+  let by_no : @m.Through[Till] = order_pen.rows_in_turn(t.no.rising())
+  let of_orders : @m.Through[Order] = by_no //! 4014
+  let by_sum : @m.Through[Till] = order_pen.rows_in_turn(t.sum.rising()) //! 4018
+  ignore(@m.only_first(3, by=t.no.rising()))
+  ignore(@m.only_first(3)) //! 4086
+  ignore(by_no)
+  ignore(of_orders)
+  ignore(by_sum)
+  ignore(@m.turned_does(completed=(_, _, _) => till_cases)) //! 4014
+}
+
+///|
 pub fn sweeps(
   till : @m.Entity[Till],
   of_ : (@m.Event[Till, Order]) -> @m.Expr[Till, Order, @m.Id[Shop]],
@@ -177,6 +201,10 @@ pub fn sweeps(
   let loose = till.f.loose
   ignore(@m.each(till, within=link, of=of_, missing=nope, if_none=None, where_=all, cases))
   ignore(@m.each(till, within=loose, of=of_, missing=nope, if_none=None, where_=all, cases)) //! 4018
+  let some = @m.any_few(3, why="any will do")
+  let all_ = @m.any_order(why="each is apart")
+  ignore(@m.each(till, within=link, of=of_, missing=nope, if_none=None, where_=all, through=some, cases))
+  ignore(@m.each(till, within=link, of=of_, missing=nope, if_none=None, where_=all, through=some, through=all_, cases)) //! 4084
 }
 
 ///|

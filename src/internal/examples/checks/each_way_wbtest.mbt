@@ -308,9 +308,8 @@ let each_way : Array[Example] = [
   yes(
     "named_much_alike",
     "names that only begin alike",
-    bulbs([
+    bulbs(due=[due("Late")], [
       sends("Send"),
-      due("Late"),
       turned_by_name("Sends completed"),
       turned_by_name("Late dues"),
     ]),
@@ -318,15 +317,14 @@ let each_way : Array[Example] = [
   yes(
     "one_name_for_each_kind",
     "a process, a timer, a setting and an interaction of one name",
-    bulbs([
+    bulbs(due=[due("Send")], [
       sends("Send"),
-      due("Send"),
       @m.setting("Send", @m.int).part(),
       turned_by_name("Send"),
     ]),
   ),
   // The row that causes a rule.
-  yes("own_row_of_a_timer", "the row that is due", bulbs([due("Late")])),
+  yes("own_row_of_a_timer", "the row that is due", bulbs([], due=[due("Late")])),
   yes(
     "own_row_of_an_answer",
     "the row that is answered",

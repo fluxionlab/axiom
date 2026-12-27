@@ -36,7 +36,7 @@ struct Portrait {
 }
 
 ///|
-let portrait : @m.Entity[Portrait] = @m.entity(@m.name("Portrait"), c => {
+let portrait_pen : @m.Pen[Portrait] = @m.pen(@m.name("Portrait"), c => {
   let of = c.refers("sitter_id", sitter.name)
   {
     wall: c.refers("wall_id", wall.name),
@@ -50,6 +50,9 @@ let portrait : @m.Entity[Portrait] = @m.entity(@m.name("Portrait"), c => {
     ]),
   }
 })
+
+///|
+let portrait : @m.Entity[Portrait] = portrait_pen.entity()
 
 ///|
 /// It is found in nothing else that is stored. The other is what stands there of anybody else.
@@ -211,24 +214,26 @@ fn marks_it(by_who : Bool) -> @m.Interaction[Marks, Unit, @m.System] {
 }
 
 ///|
-let rings_once : @m.Timer = @m.timer(
+let rings_once : @m.Timer[Portrait] = @m.timer(
   "Rings",
   of=portrait,
   at=p => p.due,
   while_=p => p[portrait.f.rung].equals(@m.lit(0L)),
-  does=[
-    @m.at(portrait, _ => @m.own_row(), (p, _) => {
-      @m.always(@m.apply(p.set(portrait.f.rung, @m.lit(1L))))
-    }),
-  ],
 )
+
+///|
+fn[V] on_rings_once(
+  p : @m.Host[Portrait, V],
+  _ : @m.Event[Portrait, V],
+) -> @m.Cases[Portrait, V] {
+  @m.always(@m.apply(p.set(portrait.f.rung, @m.lit(1L))))
+}
 
 ///|
 /// It is sent as a plain value.
 fn tells(by_who : Bool) -> @m.Process[Portrait, Stamp] {
-  @m.process(
+  portrait_pen.process(
     "Tells",
-    of=portrait,
     state=p => p.going,
     starts=[Asked],
     sends=p => {
@@ -239,36 +244,30 @@ fn tells(by_who : Bool) -> @m.Process[Portrait, Stamp] {
     },
     retry=@m.retry(times=5, within=@m.minutes(10)),
     receipt=c => ({ no: c.col("no", @m.int), } : Stamp),
-    completed=_ => {
-      [
-        @m.at(portrait, _ => @m.own_row(), (p, _) => {
-          @m.always(
-            @m.apply(
-              p.moves(
-                portrait.f.going,
-                from=[Asked, Unclear_],
-                to=Went,
-                or_refuse=moved_on,
-              ),
-            ),
-          )
-        }),
-      ]
-    },
-    failed=[
-      @m.at(portrait, _ => @m.own_row(), (p, _) => {
-        @m.always(
-          @m.apply(
-            p.moves(
-              portrait.f.going,
-              from=[Asked, Unclear_],
-              to=Stayed,
-              or_refuse=moved_on,
-            ),
+    completed=(_, p, _) => {
+      @m.always(
+        @m.apply(
+          p.moves(
+            portrait.f.going,
+            from=[Asked, Unclear_],
+            to=Went,
+            or_refuse=moved_on,
           ),
-        )
-      }),
-    ],
+        ),
+      )
+    },
+    failed=(p, _) => {
+      @m.always(
+        @m.apply(
+          p.moves(
+            portrait.f.going,
+            from=[Asked, Unclear_],
+            to=Stayed,
+            or_refuse=moved_on,
+          ),
+        ),
+      )
+    },
     unknown=Unclear_,
     look_up=@m.look_up_every(@m.minutes(5)),
     turned=@m.turned_only_recorded(why="nobody takes it back"),
@@ -292,6 +291,9 @@ fn portraits(by_who : Bool, total~ : Bool = by_who) -> Array[@m.Module] {
         tells(by_who).part(),
       ],
       wires=w => {
+        w.on(rings_once.due(), [
+          @m.at(portrait, _ => @m.own_row(), on_rings_once),
+        ])
         w.compute(
           wall.f.last,
           @m.latest(

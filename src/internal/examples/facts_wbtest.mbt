@@ -101,7 +101,7 @@ pub struct Slot {
 }
 
 ///|
-pub let slot : @m.Entity[Slot] = @m.entity(@m.name("Slot"), c => {
+let slot_pen : @m.Pen[Slot] = @m.pen(@m.name("Slot"), c => {
   owner: c.caller("owner", user_name),
   title: c.mutable(
     "title",
@@ -115,6 +115,9 @@ pub let slot : @m.Entity[Slot] = @m.entity(@m.name("Slot"), c => {
   starts: c.col("starts", @m.int),
   state: c.state("state", all=[SlotState::Draft, Open, Closed], born=[Draft]),
 })
+
+///|
+pub let slot : @m.Entity[Slot] = slot_pen.entity()
 
 ///|
 pub(all) enum BookingState {

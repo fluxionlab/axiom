@@ -93,12 +93,15 @@ struct Trunk {
 }
 
 ///|
-let trunk_row : @m.Entity[Trunk] = @m.entity(@m.name("Trunk"), c => {
+let trunk_row_pen : @m.Pen[Trunk] = @m.pen(@m.name("Trunk"), c => {
   to: pointing(c),
   day: c.col("day", @m.time),
   said: c.mutable("said", public_(@m.text(least=0, most=20))),
   fetching: c.state("fetching", all=[Out, Lost_, Back], born=[Out]),
 })
+
+///|
+let trunk_row : @m.Entity[Trunk] = trunk_row_pen.entity()
 
 ///|
 let not_so : @m.Refusal = @m.refusal("not_so", status=409)
@@ -243,8 +246,8 @@ let fetch_it : @m.Interaction[Send, Unit, @m.Anyone] = @m.interaction(
 
 ///|
 struct Found_ {
-  who : @m.Field[Found_, @m.Id[Porter], @m.Link]
-  other : @m.Field[Found_, @m.Id[Porter]?, @m.Link]
+  who : @m.Field[Found_, @m.Id[Porter], @m.Fixed]
+  other : @m.Field[Found_, @m.Id[Porter]?, @m.Fixed]
 }
 
 ///|
@@ -518,28 +521,8 @@ let every_place : Array[Placed_] = [
     at: "what the other side answers",
     asking: (told, _) => {
       let to = trunk_row.f.to
-      let ends = (
-        says : (
-          @m.Host[Trunk, @m.Answer[Trunk, Found_]],
-          @m.Event[Trunk, @m.Answer[Trunk, Found_]],
-        ) -> @m.Expr[Trunk, @m.Answer[Trunk, Found_], Bool],
-      ) => {
-        @m.at(trunk_row, _ => @m.own_row(), (t, e) => {
-          let back = t.moves(
-            trunk_row.f.fetching,
-            from=[Out, Lost_],
-            to=Back,
-            or_refuse=not_so,
-          )
-          @m.when(
-            says(t, e),
-            @m.apply(back, more=[t.set(trunk_row.f.said, @m.lit("counts"))]),
-          ).otherwise(@m.apply(back))
-        })
-      }
-      let fetch : @m.Process[Trunk, Found_] = @m.process(
+      let fetch : @m.Process[Trunk, Found_] = trunk_row_pen.process(
         "Fetch",
-        of=trunk_row,
         state=t => t.fetching,
         starts=[Out],
         sends=_ => [],
@@ -548,32 +531,36 @@ let every_place : Array[Placed_] = [
           who: c.refers("who_id", porter_row.name),
           other: c.refers_opt("other_id", porter_row.name),
         },
-        completed=p => {
-          [
-            ends((t, e) => {
-              told.asks({
-                first: t[to.first],
-                a: e.answer(p.who),
-                b: t[to.b],
-                c: e.answer(p.other),
-              })
-            }),
-          ]
+        completed=(p, t, e) => {
+          let back = t.moves(
+            trunk_row.f.fetching,
+            from=[Out, Lost_],
+            to=Back,
+            or_refuse=not_so,
+          )
+          let says = told.asks({
+            first: t[to.first],
+            a: e.answer(p.who),
+            b: t[to.b],
+            c: e.answer(p.other),
+          })
+          @m.when(
+            says,
+            @m.apply(back, more=[t.set(trunk_row.f.said, @m.lit("counts"))]),
+          ).otherwise(@m.apply(back))
         },
-        failed=[
-          @m.at(trunk_row, _ => @m.own_row(), (t, _) => {
-            @m.always(
-              @m.apply(
-                t.moves(
-                  trunk_row.f.fetching,
-                  from=[Out, Lost_],
-                  to=Back,
-                  or_refuse=not_so,
-                ),
+        failed=(t, _) => {
+          @m.always(
+            @m.apply(
+              t.moves(
+                trunk_row.f.fetching,
+                from=[Out, Lost_],
+                to=Back,
+                or_refuse=not_so,
               ),
-            )
-          }),
-        ],
+            ),
+          )
+        },
         unknown=Lost_,
         look_up=@m.never_look_up(why="nobody can be asked"),
         turned=@m.turned_only_recorded(why="nobody goes by it"),

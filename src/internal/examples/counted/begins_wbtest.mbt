@@ -200,14 +200,12 @@ let call_pen : @m.Pen[Call] = @m.pen(@m.name("Call"), c => {
 let call : @m.Entity[Call] = call_pen.entity()
 
 ///|
-fn[P] call_ends(to : PrintState) -> @m.Step[@m.Answer[Call, P]] {
-  @m.at(call, _ => @m.own_row(), (x, _) => {
-    @m.always(
-      call_pen.apply(
-        x.moves(call.f.state, from=[Asked, Unclear], to~, or_refuse=over),
-      ),
-    )
-  })
+fn[V] call_ends(x : @m.Host[Call, V], to : PrintState) -> @m.Cases[Call, V] {
+  @m.always(
+    call_pen.apply(
+      x.moves(call.f.state, from=[Asked, Unclear], to~, or_refuse=over),
+    ),
+  )
 }
 
 ///|
@@ -218,8 +216,8 @@ let crier : @m.Process[Call, Receipt] = call_pen.process(
   sends=x => [x[call.f.rope.then(rope.f.level)].sent("level")],
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { link: c.col("link", @m.text(least=1, most=200)), },
-  completed=_ => [call_ends(Printed)],
-  failed=[call_ends(Failed)],
+  completed=(_, x, _) => call_ends(x, Printed),
+  failed=(x, _) => call_ends(x, Failed),
   unknown=Unclear,
   look_up=@m.look_up_every(@m.minutes(5)),
   turned=@m.turned_only_recorded(why="somebody looks after the crier"),
@@ -463,8 +461,9 @@ fn[P] bell_goes(to : PrintState) -> @m.Step[@m.Answer[Bell, P]] {
 ///|
 /// Another system does what a bell asks for.
 fn Peal::ringer(self : Peal, pen : @m.Pen[Knell]) -> @m.Process[Bell, Receipt] {
-  bell_pen.process(
+  @m.process(
     "Ringer",
+    of=bell,
     state=b => b.state,
     starts=[Asked],
     sends=b => [b[bell.f.total].sent("total")],
@@ -485,7 +484,7 @@ fn Peal::ringer(self : Peal, pen : @m.Pen[Knell]) -> @m.Process[Bell, Receipt] {
     unknown=Unclear,
     look_up=@m.look_up_every(@m.minutes(5)),
     turned=if self.by is TakenBack {
-      @m.turned_does(
+      @m.turned_rules(
         completed=_ => [self.rings(pen, e => e.row(), e => e.row())],
         failed=[],
       )

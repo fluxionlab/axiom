@@ -130,7 +130,7 @@ struct Refund {
 }
 
 ///|
-let refund : @m.Entity[Refund] = @m.entity(@m.name("Refund"), c => {
+let refund_pen : @m.Pen[Refund] = @m.pen(@m.name("Refund"), c => {
   receipt: c.refers("receipt_id", receipt.name),
   amount: c.col("amount", money),
   reference: c.kept(
@@ -140,6 +140,9 @@ let refund : @m.Entity[Refund] = @m.entity(@m.name("Refund"), c => {
   ),
   state: c.state("state", all=[Asking, Unclear, Sent, Refused], born=[Asking]),
 })
+
+///|
+let refund : @m.Entity[Refund] = refund_pen.entity()
 
 ///|
 let no_offer : @m.Refusal = @m.refusal("offer_not_found", status=404)
@@ -349,9 +352,8 @@ struct RefundReceipt {
 }
 
 ///|
-let send_refund : @m.Process[Refund, RefundReceipt] = @m.process(
+let send_refund : @m.Process[Refund, RefundReceipt] = refund_pen.process(
   "SendRefund",
-  of=refund,
   state=r => r.state,
   starts=[Asking],
   sends=r => {
@@ -365,58 +367,52 @@ let send_refund : @m.Process[Refund, RefundReceipt] = @m.process(
   },
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { reference: c.col("reference", @m.text(least=1, most=200)), },
-  completed=p => {
-    [
-      @m.at(refund, _ => @m.own_row(), (r, e) => {
-        @m.always(
-          @m.apply(
-            r.moves(
-              refund.f.state,
-              from=[Asking, Unclear],
-              to=Sent,
-              or_refuse=moved_on,
-            ),
-            more=[r.set(refund.f.reference, @m.some(e.answer(p.reference)))],
-          ),
-        )
-      }),
-    ]
-  },
-  failed=[
-    @m.at(refund, _ => @m.own_row(), (r, _) => {
-      @m.always(
-        @m.apply(
-          r.moves(
-            refund.f.state,
-            from=[Asking, Unclear],
-            to=Refused,
-            or_refuse=moved_on,
-          ),
+  completed=(p, r, e) => {
+    @m.always(
+      refund_pen.apply(
+        r.moves(
+          refund.f.state,
+          from=[Asking, Unclear],
+          to=Sent,
+          or_refuse=moved_on,
         ),
-      )
-    }),
-  ],
+        more=[r.set(refund.f.reference, @m.some(e.answer(p.reference)))],
+      ),
+    )
+  },
+  failed=(r, _) => {
+    @m.always(
+      refund_pen.apply(
+        r.moves(
+          refund.f.state,
+          from=[Asking, Unclear],
+          to=Refused,
+          or_refuse=moved_on,
+        ),
+      ),
+    )
+  },
   unknown=Unclear,
   look_up=@m.look_up_every(@m.minutes(5)),
   turned=@m.turned_only_recorded(why="the clerks settle it with the bank"),
 )
 
 ///|
-let order_lapses : @m.Timer = @m.timer(
+let order_lapses : @m.Timer[Order] = @m.timer(
   "OrderLapses",
   of=order,
   at=o => o.pay_by,
   while_=o => o[order.f.state].among([Unpaid]),
-  does=[
-    @m.at(order, _ => @m.own_row(), (o, _) => {
-      @m.always(
-        @m.apply(
-          o.moves(order.f.state, from=[Unpaid], to=Lapsed, or_refuse=moved_on),
-        ),
-      )
-    }),
-  ],
 )
+
+///|
+fn[V] lapse(o : @m.Host[Order, V]) -> @m.Cases[Order, V] {
+  @m.always(
+    @m.apply(
+      o.moves(order.f.state, from=[Unpaid], to=Lapsed, or_refuse=moved_on),
+    ),
+  )
+}
 
 ///|
 struct Clerk {
@@ -493,5 +489,8 @@ let orders : @m.Module = @m.module_(
       }),
     )
     w.on(receipt.f.state.enters(Late), [refund_it])
+    w.on(order_lapses.due(), [
+      @m.at(order, _ => @m.own_row(), (o, _) => lapse(o)),
+    ])
   },
 )

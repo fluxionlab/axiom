@@ -102,35 +102,23 @@ let courier : @m.Process[Folder, Receipt] = folder_pen.process(
   sends=x => [x[folder.f.said].sent("said")],
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { link: c.col("link", @m.text(least=1, most=200)), },
-  completed=_ => [folder_goes(Printed)],
-  failed=[
-    @m.at(folder, _ => @m.own_row(), (x, _) => {
-      @m.always(
-        folder_pen.apply(
-          x.moves(
-            folder.f.state,
-            from=[Asked, Unclear],
-            to=Failed,
-            or_refuse=over,
-          ),
-        ),
-      )
-    }),
-  ],
+  completed=(_, x, _) => folder_goes(x, Printed),
+  failed=(x, _) => folder_goes(x, Failed),
   unknown=Unclear,
   look_up=@m.never_look_up(why="the courier keeps no books"),
   turned=@m.turned_only_recorded(why="somebody looks after the courier"),
 )
 
 ///|
-fn folder_goes(to : PrintState) -> @m.Step[@m.Answer[Folder, Receipt]] {
-  @m.at(folder, _ => @m.own_row(), (x, _) => {
-    @m.always(
-      folder_pen.apply(
-        x.moves(folder.f.state, from=[Asked, Unclear], to~, or_refuse=over),
-      ),
-    )
-  })
+fn[V] folder_goes(
+  x : @m.Host[Folder, V],
+  to : PrintState,
+) -> @m.Cases[Folder, V] {
+  @m.always(
+    folder_pen.apply(
+      x.moves(folder.f.state, from=[Asked, Unclear], to~, or_refuse=over),
+    ),
+  )
 }
 
 ///|

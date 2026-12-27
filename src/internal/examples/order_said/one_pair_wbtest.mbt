@@ -133,11 +133,11 @@ test "rules of one place" {
   let by = (
     a : All,
     n : Int64,
-    by : (@m.Event[Jar, Hit]) -> Array[@m.InTurn[Hit]],
+    by : (@m.Event[Jar, Hit]) -> Array[@m.InTurn[Jar, Hit]],
   ) => becomes(a, n, None).in_turn(place=0, by~)
   let two = (
-    x : (@m.Event[Jar, Hit], Hit) -> Array[@m.InTurn[Hit]],
-    y : (@m.Event[Jar, Hit], Hit) -> Array[@m.InTurn[Hit]],
+    x : (@m.Event[Jar, Hit], Hit) -> Array[@m.InTurn[Jar, Hit]],
+    y : (@m.Event[Jar, Hit], Hit) -> Array[@m.InTurn[Jar, Hit]],
     n : Int64,
   ) => {
     let rules = laid_out(a => {

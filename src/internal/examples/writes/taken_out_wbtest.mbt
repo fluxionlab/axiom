@@ -240,15 +240,15 @@ struct Stamp {
 
 ///|
 async test "a name that is sent as a plain value goes out, and the request does not have it" {
-  let letter : @m.Entity[Letter] = @m.entity(@m.name("Letter"), c => {
+  let letter_pen : @m.Pen[Letter] = @m.pen(@m.name("Letter"), c => {
     whose: c.refers("whose", user.name),
     going: c.state("going", all=[Going::Asked, Unclear_, Went, Stayed], born=[
       Asked,
     ]),
   })
-  let post = @m.process(
+  let letter : @m.Entity[Letter] = letter_pen.entity()
+  let post = letter_pen.process(
     "Post",
-    of=letter,
     state=p => p.going,
     starts=[Asked],
     sends=h => {
@@ -259,36 +259,30 @@ async test "a name that is sent as a plain value goes out, and the request does 
     },
     retry=@m.retry(times=5, within=@m.minutes(10)),
     receipt=c => ({ no: c.col("no", @m.int), } : Stamp),
-    completed=_ => {
-      [
-        @m.at(letter, _ => @m.own_row(), (p, _) => {
-          @m.always(
-            @m.apply(
-              p.moves(
-                letter.f.going,
-                from=[Asked, Unclear_],
-                to=Went,
-                or_refuse=moved_on,
-              ),
-            ),
-          )
-        }),
-      ]
-    },
-    failed=[
-      @m.at(letter, _ => @m.own_row(), (p, _) => {
-        @m.always(
-          @m.apply(
-            p.moves(
-              letter.f.going,
-              from=[Asked, Unclear_],
-              to=Stayed,
-              or_refuse=moved_on,
-            ),
+    completed=(_, p, _) => {
+      @m.always(
+        letter_pen.apply(
+          p.moves(
+            letter.f.going,
+            from=[Asked, Unclear_],
+            to=Went,
+            or_refuse=moved_on,
           ),
-        )
-      }),
-    ],
+        ),
+      )
+    },
+    failed=(p, _) => {
+      @m.always(
+        letter_pen.apply(
+          p.moves(
+            letter.f.going,
+            from=[Asked, Unclear_],
+            to=Stayed,
+            or_refuse=moved_on,
+          ),
+        ),
+      )
+    },
     unknown=Unclear_,
     look_up=@m.look_up_every(@m.minutes(5)),
     turned=@m.turned_only_recorded(why="nobody takes a letter back"),

@@ -56,11 +56,14 @@ struct Barrel {
 }
 
 ///|
-let barrel : @m.Entity[Barrel] = @m.entity(@m.name("Barrel"), c => {
+let barrel_pen : @m.Pen[Barrel] = @m.pen(@m.name("Barrel"), c => {
   state: c.state("state", all=[Asking, Unclear, Sent, Refused], born=[Asking]),
   grams: c.mutable("grams", @m.int),
   mark: c.mutable("mark", @m.text(least=0, most=200)),
 })
+
+///|
+let barrel : @m.Entity[Barrel] = barrel_pen.entity()
 
 ///|
 struct Post {
@@ -126,24 +129,24 @@ struct Carried {
 
 ///|
 /// What is written of an answer that comes when the row has gone on, or against one that was done.
-fn weighs(p : Carried) -> Array[@m.Step[@m.Answer[Barrel, Carried]]] {
-  [
-    @m.at(barrel, _ => @m.own_row(), (r, e) => {
-      @m.always(
-        @m.apply(r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))), more=[
-          r.set(barrel.f.mark, e.answer(p.mark)),
-        ]),
-      )
-    }),
-  ]
+fn weighs(
+  p : Carried,
+  r : @m.Host[Barrel, @m.Answer[Barrel, Carried]],
+  e : @m.Event[Barrel, @m.Answer[Barrel, Carried]],
+) -> @m.Cases[Barrel, @m.Answer[Barrel, Carried]] {
+  @m.always(
+    barrel_pen.apply(
+      r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
+      more=[r.set(barrel.f.mark, e.answer(p.mark))],
+    ),
+  )
 }
 
 ///|
 /// `late` may be left out: nobody has said then what becomes of an answer that comes when the row has gone on.
 fn carries(late? : @m.Late[Barrel, Carried]) -> @m.Process[Barrel, Carried] {
-  @m.process(
+  barrel_pen.process(
     "Carry",
-    of=barrel,
     state=p => p.state,
     starts=[Asking],
     sends=_ => [],
@@ -153,50 +156,44 @@ fn carries(late? : @m.Late[Barrel, Carried]) -> @m.Process[Barrel, Carried] {
       stops: c.col("stops", @m.list(stop_.ty)),
       mark: c.col("mark", @m.text(least=1, most=5)),
     },
-    completed=p => {
-      [
-        @m.at(barrel, _ => @m.own_row(), (r, e) => {
-          @m.always(
-            @m.apply(
-              r.moves(
-                barrel.f.state,
-                from=[Asking, Unclear],
-                to=Sent,
-                or_refuse=moved_on,
-              ),
-              more=[
-                r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
-                r.set(barrel.f.mark, e.answer(p.mark)),
-              ],
-            ),
-          )
-        }),
-      ]
-    },
-    failed=[
-      @m.at(barrel, _ => @m.own_row(), (r, _) => {
-        @m.always(
-          @m.apply(
-            r.moves(
-              barrel.f.state,
-              from=[Asking, Unclear],
-              to=Refused,
-              or_refuse=moved_on,
-            ),
+    completed=(p, r, e) => {
+      @m.always(
+        barrel_pen.apply(
+          r.moves(
+            barrel.f.state,
+            from=[Asking, Unclear],
+            to=Sent,
+            or_refuse=moved_on,
           ),
-        )
-      }),
-    ],
+          more=[
+            r.set(barrel.f.grams, e.answer(p.load.col(weighed.f.grams))),
+            r.set(barrel.f.mark, e.answer(p.mark)),
+          ],
+        ),
+      )
+    },
+    failed=(r, _) => {
+      @m.always(
+        barrel_pen.apply(
+          r.moves(
+            barrel.f.state,
+            from=[Asking, Unclear],
+            to=Refused,
+            or_refuse=moved_on,
+          ),
+        ),
+      )
+    },
     unknown=Unclear,
     look_up=@m.look_up_every(@m.minutes(5)),
-    turned=@m.turned_does(completed=weighs, failed=[]),
+    turned=@m.turned_does(completed=weighs),
     late?,
   )
 }
 
 ///|
 let carry : @m.Process[Barrel, Carried] = carries(
-  late=@m.late_does(completed=weighs, failed=[]),
+  late=@m.late_does(completed=weighs),
 )
 
 ///|
