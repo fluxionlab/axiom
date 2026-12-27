@@ -55,7 +55,7 @@ async fn answered(
   let nowhere : @run.Outcome = {
     event: None,
     result: None,
-    given: Map([]),
+    given: None,
     versions: Map([]),
     born: [],
     replayed: false,
@@ -275,7 +275,7 @@ async fn due(
     return {
       event: None,
       result: None,
-      given: Map([]),
+      given: None,
       versions: Map([]),
       born: [],
       replayed: false,

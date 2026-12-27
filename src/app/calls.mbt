@@ -99,7 +99,6 @@ fn[I, S, U] App::done(
     cap: self.cap,
     born: outcome.born,
     given: outcome.given,
-    of: outcome.result.map(r => r.0.entity),
     versions: outcome.versions,
   }
 }

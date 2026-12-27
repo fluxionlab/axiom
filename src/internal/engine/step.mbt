@@ -252,7 +252,7 @@ async fn asked(
   let told_again = (past : @land.PastAnswer) => @run.Outcome::{
     event: Some(past.event),
     result: past.result,
-    given: Map([]),
+    given: None,
     versions: Map([]),
     born: past.born,
     replayed: true,
@@ -267,7 +267,7 @@ async fn asked(
         {
           event: None,
           result: None,
-          given: Map([]),
+          given: None,
           versions: Map([]),
           born: [],
           replayed: true,
@@ -318,7 +318,7 @@ async fn asked(
     return {
       event: None,
       result: None,
-      given: Map([]),
+      given: None,
       versions: Map([]),
       born: [],
       replayed: true,
@@ -542,7 +542,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let outcome : @run.Outcome = {
     event: None,
     result,
-    given: Map([]),
+    given: None,
     versions: ending.looked_at,
     born: self.made.keys().collect(),
     replayed: false,

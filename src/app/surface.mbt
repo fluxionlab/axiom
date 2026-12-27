@@ -108,8 +108,7 @@ pub struct Done[S] {
   changed : Bool
   priv cap : @kernel.Cap
   priv born : Array[@plan.RowKey]
-  priv given : Map[String, @plan.Value]
-  priv of : String?
+  priv given : (@plan.RowKey, @plan.Cells)?
   priv versions : Map[@plan.RowKey, Int32]
 }
 
@@ -149,7 +148,9 @@ pub fn[S, E, T, K] Done::given(
   column : @model.Field[E, T, K],
 ) -> T? raise @model.BadValue {
   let (entity, name) = column.place(self.cap)
-  guard self.of == Some(entity) && self.given.get(name) is Some(value) else {
+  guard self.given is Some((row, cells)) &&
+    row.entity == entity &&
+    cells.get(name) is Some(value) else {
     return None
   }
   Some(column.taken(value, self.cap))

@@ -568,7 +568,7 @@ async fn Bench::dispatch(
   let answer = (replayed : Bool, nowhere : Bool) => @run.Outcome::{
     event: Some("of \{id}"),
     result: None,
-    given: Map([]),
+    given: None,
     versions: Map([]),
     born: [],
     replayed,

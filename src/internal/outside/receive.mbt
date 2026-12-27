@@ -21,7 +21,7 @@ let earlier_not_done : @plan.RefusalPlan = { code: "earlier_not_done", }
 let nothing_done : @run.Outcome = {
   event: None,
   result: None,
-  given: Map([]),
+  given: None,
   versions: Map([]),
   born: [],
   replayed: false,
