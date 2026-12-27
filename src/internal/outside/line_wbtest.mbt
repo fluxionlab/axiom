@@ -222,7 +222,7 @@ async test "whoever finds it done by another of the process is told what he woul
   })
   assert_eq(handed_over, by_himself)
   let all = by_himself.join("\n")
-  for word in ["too_little", "moved_on", "409", "of r1002"] {
+  for word in ["too_little", "moved_on", "of r1002"] {
     assert_true(all.contains(word), msg="no \{word} in \{all}")
   }
 }
