@@ -22,6 +22,9 @@ async fn Work::spread(
     }
   }
   for derived in all {
+    if stays(derived, was, now) {
+      continue
+    }
     guard self.program().entities
       .iter()
       .find_first(e => e.name == derived.entity)
@@ -58,20 +61,12 @@ async fn Work::spread(
         }
       }
       Latest(..) | Earliest(..) => {
-        // Where nothing of the row has changed that it goes by, it is what it was.
-        if was is Some(was) &&
-          now is Some(now) &&
-          derived.own_columns().iter().all(c => was.get(c) == now.get(c)) {
-          continue
-        }
-        let hosts = []
-        for cells in [was, now] {
-          if cells is Some(cells) &&
-            cells.get(derived.by) is Some(Text(host)) &&
-            !hosts.contains(host) {
-            hosts.push(host)
-          }
-        }
+        // It is not looked for where the row is in no line, or stands in it as before.
+        let hosts = self.ask(() => {
+          self.quietly(() => {
+            @derive.lines_moved(derived, ty~, was=view(was), now=view(now))
+          })
+        })
         for id in hosts {
           let at = Place::Cell({ entity: derived.entity, id, }, derived.column)
           if !self.ledger.lines.contains((at, key)) {
@@ -84,17 +79,7 @@ async fn Work::spread(
           // All rows it could be taken from are read: which one is the last now cannot be told
           // from the change alone. They are held by the lock of the host.
           let value = self.ask(() => {
-            self.quietly(() => {
-              let rows : Array[(String, &@eval.View)] = []
-              for source in self.first_in_line(derived, id) {
-                let line = At::Row({ entity: derived.source, id: source, })
-                rows.push((source, self.eyes(line~)))
-              }
-              match @derive.pick(derived, ty~, rows) {
-                Some((value, _)) => value
-                None => Null
-              }
-            })
+            self.quietly(() => self.taken_from_line(derived, ty~, id))
           })
           if self.ask(() => self.store.get({ entity: derived.entity, id, }))
             is Some(host) {
@@ -105,6 +90,116 @@ async fn Work::spread(
       Lookup(_) => ()
     }
   }
+}
+
+///|
+/// What the column of this host is, as its line stands now.
+fn Work::taken_from_line(
+  self : Work,
+  derived : @plan.DerivedPlan,
+  ty~ : @plan.TypePlan,
+  host : String,
+) -> @plan.Value raise @eval.Short {
+  let rows : Array[(String, &@eval.View)] = []
+  for source in self.first_in_line(derived, host) {
+    let line = At::Row({ entity: derived.source, id: source, })
+    rows.push((source, self.eyes(line~)))
+  }
+  match @derive.pick(derived, ty~, rows) {
+    Some((value, _)) => value
+    None => Null
+  }
+}
+
+///|
+/// All of these rows are about to be written, and it is no rule whose turn it is that writes them: so nobody has
+/// foreseen it. What is told anew from them is read for all of them at once. It is told on a side where they are all
+/// written already, and nothing of it counts: each is told in its turn when it is written.
+async fn Work::spread_ahead(
+  self : Work,
+  all : Array[(@plan.RowKey, @plan.Stored, @plan.Cells)],
+) -> Unit {
+  guard all.length() > 1 else { return }
+  let then = self.fork(self.store.now.copy())
+  for one in all {
+    let (key, row, cells) = one
+    then.puts(key, Some({ ..row, cells, }))
+  }
+  then.read_ahead(all, one => {
+    then.goes_up(one.0, Some(one.1.cells), Some(one.2))
+  })
+}
+
+///|
+/// Goes over whatever is told anew where this row was that and is this. What another may still change is left
+/// alone: a total and what stands in a line are read once their host is held.
+fn Work::goes_up(
+  self : Work,
+  key : @plan.RowKey,
+  was : @plan.Cells?,
+  now : @plan.Cells?,
+) -> Unit raise @eval.Short {
+  guard self.run.engine.index.sources.get(key.entity) is Some(all) else {
+    return
+  }
+  let view = (cells : @plan.Cells?) => {
+    match cells {
+      Some(cells) => {
+        let eyes : &@eval.View = self.eyes(line=Kept(key, cells))
+        Some(eyes)
+      }
+      None => None
+    }
+  }
+  let is_held = (host : @plan.RowKey) => {
+    self.dry is Some(_) ||
+    (self.run.held.row(host) is Some(has) && has.at_least(Change))
+  }
+  each_as_far(all, derived => {
+    guard !stays(derived, was, now) &&
+      self.program().entity(derived.entity) is Some(plan) &&
+      plan.column(derived.column) is Some({ ty, .. }) else {
+      return
+    }
+    match derived.formula {
+      Count | Sum(_) =>
+        each_as_far(
+          @derive.touched(derived, ty~, key, was=view(was), now=view(now), _ => {
+            None
+          }),
+          touch => if is_held(touch.host) { ignore(self.store.get(touch.host)) },
+        )
+      Latest(..) | Earliest(..) =>
+        each_as_far(
+          @derive.lines_moved(derived, ty~, was=view(was), now=view(now)),
+          id => {
+            let host = @plan.RowKey::{ entity: derived.entity, id, }
+            if is_held(host) {
+              each_as_far([true, false], line => {
+                if line {
+                  ignore(self.taken_from_line(derived, ty~, id))
+                } else {
+                  ignore(self.store.get(host))
+                }
+              })
+            }
+          },
+        )
+      Lookup(_) => ()
+    }
+  })
+}
+
+///|
+/// Nothing of the row has changed that the column goes by, so it is what it was.
+fn stays(
+  derived : @plan.DerivedPlan,
+  was : @plan.Cells?,
+  now : @plan.Cells?,
+) -> Bool {
+  was is Some(was) &&
+  now is Some(now) &&
+  derived.own_columns().iter().all(c => was.get(c) == now.get(c))
 }
 
 ///|

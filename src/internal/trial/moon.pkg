@@ -2,6 +2,7 @@
 // put there without a dispatch, and somebody standing beside a dispatch.
 import {
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/kernel",
@@ -10,6 +11,9 @@ import {
   "fluxionlab/axiom/internal/run",
   "moonbitlang/core/async",
   "moonbitlang/core/async/cond_var",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
 }
 
 supported_targets = "native+js"

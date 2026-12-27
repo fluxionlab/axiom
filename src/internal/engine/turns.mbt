@@ -40,8 +40,19 @@ async fn Work::foresee(
   // What those about the same row may write, for each. It is kept once it has been told: whether they
   // are about the same row may hang on that itself, and what is not known does not come to be known.
   let kept : Array[Map[(String, String), Unit]] = Array::makei(n, _ => Map([]))
+  // These too only become more, and where one of them is not told apart any more it stays so.
+  let mut crowds : Array[Crowds] = Array::makei(n, _ => Map([]))
+  let ways : Map[@plan.RowKey, Array[Array[Int32]]] = Map([])
   for pass = 0; pass < most_passes; {
     let mut unread = false
+    // What is only not read yet does not count as not known for good.
+    let crowded = crowds.map(all => {
+      let out : Crowds = Map([])
+      for by, common in all {
+        out[by] = common.copy()
+      }
+      out
+    })
     // Who may write which column. A row that is removed is gone or has still what never changes, and gone it
     // moves nothing; that two are about one row is told by the row itself.
     let writers : Map[(String, String), Array[Int32]] = Map([])
@@ -204,6 +215,8 @@ async fn Work::foresee(
         goes: may_go,
         keyed,
         coming,
+        crowds: crowded[i],
+        ways,
         later: (one, column) => {
           let out = []
           for x in given_to(one, column) {
@@ -215,18 +228,33 @@ async fn Work::foresee(
         },
         lacks,
       }
-      was.quietly(() => {
-        next[i] = guess.look() catch {
-          NotRead(_, _) => {
-            lacks.val = true
-            May::new()
+      for again = true; again; {
+        was.quietly(() => {
+          next[i] = guess.look() catch {
+            NotRead(_, _) => {
+              lacks.val = true
+              May::new()
+            }
+            // What cannot be worked out here stops the rule itself, and that is told in its turn.
+            Wrong(_) => { ..May::new(), lost: true, }
           }
-          // What cannot be worked out here stops the rule itself, and that is told in its turn.
-          Wrong(_) => { ..May::new(), lost: true, }
-        }
-      })
+        })
+        // Now that they are too many, they are worked out once more as one.
+        continue next[i].crowded(crowded[i], 4 * (if n < 8 { 8 } else { n }))
+      }
       if lacks.val {
         unread = true
+      }
+      if !unread {
+        for one in next[i].came {
+          let all = ways.get_or_init(one.row, () => [])
+          // Where it comes about through fewer of them, it does so for all the others too.
+          if !all
+            .iter()
+            .any(way => way.iter().all(j => one.through.contains(j))) {
+            all.push(one.through)
+          }
+        }
       }
       if tell(written, next[i]) {
         goes = true
@@ -243,7 +271,8 @@ async fn Work::foresee(
       continue pass
     }
     mays = next
-    let now = measure(mays)
+    crowds = crowded
+    let now = measure(mays, crowds)
     if last == Some(now) {
       return mays
     }
@@ -256,13 +285,15 @@ async fn Work::foresee(
 }
 
 ///|
-/// Far more than there can be: each time through some column is one more of those that may change.
+/// Each time through there is more that may change, or less that is known, and there is an end to both: see
+/// `Coming::through` and `May::crowded`. A few times are enough where the rules are few. This many only keep a
+/// mistake in here from holding its locks for ever.
 let most_passes : Int32 = 1000
 
 ///|
 /// How much they may do. Each time it is gone through it can only become more, or be less certain which
 /// row it is about and what is written; so where this is the same everything is.
-fn measure(mays : Array[May]) -> Much {
+fn measure(mays : Array[May], crowds : Array[Crowds]) -> Much {
   let writes : Map[(Int32, String, String), Unit] = Map([])
   let much : Much = {
     writes: 0,
@@ -272,6 +303,8 @@ fn measure(mays : Array[May]) -> Much {
     any: 0,
     told: 0,
     untold: 0,
+    crowds: 0,
+    common: 0,
   }
   for i, may in mays {
     for at, all in may.does {
@@ -293,6 +326,12 @@ fn measure(mays : Array[May]) -> Much {
       }
     }
   }
+  for all in crowds {
+    much.crowds += all.length()
+    for _, common in all {
+      much.common += common.length()
+    }
+  }
   much.writes = writes.length()
   much
 }
@@ -309,6 +348,9 @@ priv struct Much {
   /// What is written into cells of new rows, and the cells of which it cannot be told.
   mut told : Int32
   mut untold : Int32
+  /// The births that are not told apart any more, and what is still known of them.
+  mut crowds : Int32
+  mut common : Int32
 }
 
 ///|
@@ -584,17 +626,19 @@ async fn Work::turns_ahead(self : Work, calls : Array[Call]) -> Unit {
     line,
     May::new(),
   )
-  self.mays_ahead(calls, mays, line)
+  self.mays_ahead(calls, mays, line, calls.map(_ => []))
 }
 
 ///|
 /// Reads and draws what it takes to do what they may do: for the new rows, for what others are made to point at,
-/// and for what is taken from the rows below. `line`: the order in which they are done.
+/// and for what is taken from the rows below. `line`: the order in which they are done. `as_first`: the rows each
+/// would make if it were the first.
 async fn Work::mays_ahead(
   self : Work,
   calls : Array[Call],
   mays : Array[May],
   line : Array[Int32],
+  as_first : Array[Array[(String, @plan.Cells)]],
 ) -> Unit {
   let coming : Map[@plan.RowKey, Unit] = Map([])
   for may in mays {
@@ -602,13 +646,10 @@ async fn Work::mays_ahead(
       coming[one.row] = ()
     }
   }
-  let ahead = []
-  for i in line {
-    for one in mays[i].came {
-      ahead.push((one.row.entity, names_of(one.cells)))
-    }
-  }
-  self.births_ahead(ahead, coming~)
+  let known = mays.map(may => {
+    may.came.map(one => (one.row.entity, names_of(one.cells)))
+  })
+  self.births_ahead(all_to_come(known, as_first, line), coming~)
   self.pointed_at_ahead(calls, mays)
   self.lines_ahead(self.lines_of(mays, coming))
 }
@@ -1117,7 +1158,7 @@ async fn Work::in_order(
       self.note_old(calls[i], mays[i], calls[j], mays[j])
     }
   }
-  self.mays_ahead(calls, mays, line)
+  self.mays_ahead(calls, mays, line, was.as_if_first(calls))
   let place = Array::make(n, 0)
   for at, i in line {
     place[i] = at

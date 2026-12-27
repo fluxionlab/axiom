@@ -31,6 +31,8 @@ pub struct Run {
   priv mut begun : Int32
   /// The transaction is over, one way or the other.
   priv mut over : Bool
+  /// Who sends the next statement of it.
+  priv whose : Whose_turn
 }
 
 ///|
@@ -296,7 +298,8 @@ async fn[T] attempt(
 ) -> (Run, T) {
   let driver = engine.env.driver
   let begun = begin(engine)
-  let line = Line::over(begun)
+  let whose = engine.whose_turn()
+  let line = Line::over(begun, whose)
   let tx : &@driver.TransactionConn = line
   // However it ends, be it that somebody has given up waiting: nothing stays open.
   errdefer @async.protect_from_cancel(async fn() {
@@ -322,6 +325,7 @@ async fn[T] attempt(
     turn: @async.Mutex(),
     begun: 0,
     over: false,
+    whose,
   }
   defer {
     run.over = true
