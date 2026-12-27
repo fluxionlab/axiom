@@ -1,5 +1,5 @@
-// Columns that are declared together and copied together, a reference to one of several kinds of row,
-// and somebody who has left how to reach him without an account.
+// Columns that are declared together and copied together, and a reference to one of several kinds
+// of row.
 
 ///|
 struct Address {
@@ -152,69 +152,6 @@ let visitor_pen : @m.Pen[Visitor] = @m.pen(@m.name("Visitor"), c => {
 let visitor : @m.Entity[Visitor] = visitor_pen.entity()
 
 ///|
-enum Claimed {
-  Mine
-  TakenBack
-}
-
-///|
-impl @m.Choice for Claimed with fn text(self) {
-  match self {
-    Mine => "mine"
-    TakenBack => "taken_back"
-  }
-}
-
-///|
-impl @m.State for Claimed with fn next(self) {
-  match self {
-    Mine => [TakenBack]
-    TakenBack => []
-  }
-}
-
-///|
-struct WasMe {
-  left : @m.Field[WasMe, @m.Id[Visitor], @m.Link]
-  user : @m.Field[WasMe, @m.Id[User], @m.Stamped]
-  state : @m.Field[WasMe, Claimed, @m.Staged]
-}
-
-///|
-let was_me_pen : @m.Pen[WasMe] = @m.pen(
-  @m.name("WasMe"),
-  c => {
-    left: c.refers("visitor_id", visitor.name),
-    user: c.caller("user_id", user.name),
-    state: c.state("state", all=[Mine, TakenBack], born=[Mine]),
-  },
-  keys=w => {
-    [
-      @m.key(
-        [w.left.col()],
-        while_=w.state.in_([Mine]),
-        or_refuse=already_known,
-      ),
-    ]
-  },
-)
-
-///|
-let was_me : @m.Entity[WasMe] = was_me_pen.entity()
-
-///|
-let already_known : @m.Refusal = @m.refusal("already_known")
-
-///|
-let by_phone : @m.Contact[Visitor] = @m.contact(
-  visitor,
-  same_as=was_me,
-  left=w => w.left,
-  account=w => w.user,
-  while_=w => w.state.in_([Mine]),
-)
-
-///|
 /// About a parcel, or about somebody who has asked after one.
 struct Note {
   by : @m.Field[Note, @m.Id[User], @m.Stamped]
@@ -287,8 +224,6 @@ let parcels : @m.Module = @m.module_(
     parcel.part(),
     redirect.part(),
     visitor.part(),
-    was_me.part(),
-    by_phone.part(),
     note.part(),
     send_parcel.part(),
     send_elsewhere.part(),
@@ -454,7 +389,7 @@ test "a whole group is written column by column" {
 }
 
 ///|
-test "one of several references, and somebody without an account" {
+test "one of several references" {
   let program = @check.program(plans([parcels]))
   guard program.limits.iter().find_first(l => l.entity == "Note") is Some(l) else {
     fail("no such entity")
@@ -467,22 +402,6 @@ test "one of several references, and somebody without an account" {
       #|  [["by", "parcel_id"], ["by", "visitor_id"]],
       #|  { "visitor_id": RemoveToo },
       #|)
-    ),
-  )
-  @debug.debug_inspect(
-    program.contacts,
-    content=(
-      #|[
-      #|  {
-      #|    entity: "Visitor",
-      #|    same_as: "WasMe",
-      #|    contact: "visitor_id",
-      #|    account: "user_id",
-      #|    while_: Some(("state", ["mine"])),
-      #|    on_behalf: None,
-      #|    never: None,
-      #|  },
-      #|]
     ),
   )
 }

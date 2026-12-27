@@ -25,7 +25,6 @@ pub(all) struct Program {
   settings : Array[SettingPlan]
   /// The names of the keys digests are made with.
   digest_keys : Array[String]
-  contacts : Array[ContactPlan]
   unfinished : UnfinishedPlan?
   /// The entities of which it is not put on record what becomes of their rows.
   unrecorded : Array[String]
@@ -53,7 +52,6 @@ pub fn Program::empty() -> Program {
     waits: [],
     settings: [],
     digest_keys: [],
-    contacts: [],
     unfinished: None,
     unrecorded: [],
     roots: [],

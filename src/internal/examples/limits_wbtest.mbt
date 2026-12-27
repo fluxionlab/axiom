@@ -294,7 +294,9 @@ let limits : Array[Example] = [
         }),
       ]),
     ],
-    ["C18 X.a: erases a X, and nothing personal is held by one"],
+    [
+      "C18 X.a: erases a X, and nothing personal is held by one: say of what is his that he holds it (held_by). Something he has left as somebody else, before he had an account, goes with him when a rule brings that row into a state that erases it",
+    ],
   ),
   opened(
     "erases_by_two",

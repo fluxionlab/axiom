@@ -622,7 +622,9 @@ let ported : Array[Example] = [
     id: "q08",
     about: "erases on an entity nothing is held by",
     modules: [q08_m_],
-    refused: ["C18 Box.life: erases a Box, and nothing personal is held by one"],
+    refused: [
+      "C18 Box.life: erases a Box, and nothing personal is held by one: say of what is his that he holds it (held_by). Something he has left as somebody else, before he had an account, goes with him when a rule brings that row into a state that erases it",
+    ],
     listed: [],
   },
   {

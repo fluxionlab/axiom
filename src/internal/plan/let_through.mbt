@@ -59,10 +59,6 @@ pub(all) enum Let {
   OnlyKeptWhereTurned
   /// What could not be done is only kept, and nobody has to look at it (`unfinished_only_kept`).
   NobodyLooks
-  /// Whoever this is never turns out to have an account (`contact_without_accounts`).
-  NeverSignsUp
-  /// Which account he is, another says, and not he himself (`on_behalf`).
-  SaidByAnother
   /// The policy shows this although the row it is a column of may be hidden (`even_if_hidden`).
   ShownThoughHidden(String)
   /// It goes by the moment it is done, however late that is (`even_late`).
