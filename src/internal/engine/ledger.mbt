@@ -73,12 +73,14 @@ priv struct Ledger {
   mut glance : Array[Place]?
   /// The last time something that refuses has asked it, and what that was.
   asked : Map[Place, (Int32, String)]
-  /// The same for each row of a set in turn, and by which reference.
-  asked_all : Map[Place, (Int32, String)]
+  /// The same by a rule that goes through the rows of a set.
+  asked_each : Map[Place, Int32]
   /// The last time it became another value because of the old one, and by whom.
   changed : Map[Place, (Int32, String)]
   bases : Array[Basis]
   sets : Array[BasisSet]
+  /// The decision hands over its rows. What is written without a rule at any other time is not its own.
+  mut handing : Bool
   /// The rows that have come into a set of `sets`, by its number: since when, and by whom. None where the
   /// decision has put it there itself.
   joined : Map[(Int32, @plan.RowKey), (Int32, String?)]
@@ -105,10 +107,11 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     mute: 0,
     glance: None,
     asked: Map([]),
-    asked_all: Map([]),
+    asked_each: Map([]),
     changed: Map([]),
     bases: [],
     sets: [],
+    handing: false,
     joined: Map([]),
     counts: Map([]),
     wrote_at: None,
@@ -180,8 +183,8 @@ fn Ledger::looked(
     }
     if refuses {
       self.asked[at] = (self.tick(), what)
-      if self.turn is Some({ step: { host: Each(each), .. }, .. }) {
-        self.asked_all[at] = (self.tick(), each.within)
+      if self.turn is Some({ step: { host: Each(_), .. }, .. }) {
+        self.asked_each[at] = self.tick()
       }
     }
   }

@@ -554,6 +554,7 @@ async fn Work::decide(
   // What each has caused, in the order they were handed over.
   let caused : Array[Array[Happened]] = Array::makei(given.length(), _ => [])
   let turns = InTurn::new(left)
+  self.ledger.handing = true
   for _ in 0..<left.length() {
     guard turns.next() is Some(at) else {
       raise @run.Stop::Broken(
@@ -576,6 +577,7 @@ async fn Work::decide(
     caused[i].append(self.queue[from:].to_owned())
     self.queue.truncate(from)
   }
+  self.ledger.handing = false
   self.told_of_new = None
   // Those of one row stay in the order they came in.
   for all in caused {
