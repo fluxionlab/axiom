@@ -55,7 +55,7 @@ test "without an end there is none by the calendar either" {
   assert_eq(day.plus_days(-1L), day)
   assert_eq("\{day}", "forever")
   assert_true(on(9999, 12, 31) < day)
-  assert_eq(day_number(day.number()), day)
+  assert_eq(on(1970, 1, 1).plus_days(day.number()), day)
   assert_eq(
     misused(() => ignore(day.weekday())),
     "forever has no day of the week",
@@ -85,7 +85,7 @@ test "what has no answer in a decision ends it, and the zone is not repeated" {
   let far = "the day is beyond the first or the last there is"
   let most = 9_223_372_036_854_775_807L
   assert_eq(misused(() => ignore(on(2026, 1, 1).plus_days(most))), far)
-  assert_eq(misused(() => ignore(day_number(most))), far)
+  assert_eq(misused(() => ignore(on(1970, 1, 1).plus_days(most))), far)
 }
 
 ///|
@@ -94,7 +94,7 @@ test "a day and its parts" {
   assert_eq(d.parts(), (2026, 12, 25))
   assert_eq(d.weekday(), Friday)
   assert_eq(d.number(), 20_812L)
-  assert_eq(day_number(20_812L), d)
+  assert_eq(on(1970, 1, 1).plus_days(20_812L), d)
   assert_eq("\{d}", "2026-12-25")
   assert_eq(Date::of(2026, 2, 30), None)
 }

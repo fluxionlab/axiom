@@ -1,0 +1,12 @@
+// What the other examples have no use for, each of it done once.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/trial",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"

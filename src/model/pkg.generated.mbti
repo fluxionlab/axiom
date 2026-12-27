@@ -62,8 +62,6 @@ pub fn[E, R, K : Groups] count(Entity[R], by~ : Field[R, Id[E], K], where_? : (R
 
 pub let date : Type[Date]
 
-pub fn day_number(Int64) -> Date raise
-
 pub fn days(Int64) -> Span
 
 pub fn decimal(Int32, Int32) -> Type[Decimal]
@@ -279,7 +277,6 @@ pub struct Args[L] {
 }
 #alias("_[_]")
 pub fn[I, T, K : InPayload] Args::at(Self[I], Field[I, T, K]) -> T raise
-pub fn[I, T, K : InPayload] Args::given(Self[I], Field[I, Personal[T], K]) -> T raise
 pub fn[I, P] Args::whole(Self[I], Placed[I, P, Told]) -> Whole[Plain, Plain, P] raise
 
 pub struct Asks[I, U] {
