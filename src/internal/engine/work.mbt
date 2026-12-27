@@ -80,6 +80,8 @@ priv struct Work {
   coming_by : Map[String, Int32]
   /// There was more to foretell than is foretold. So of any rule something may be left to hold when its turn comes.
   mut cut_short : Bool
+  /// Where it is asked in the turn of a rule what will be: its layer and its name. What comes before it is done.
+  since : (Int32, String)?
   /// How many rules can make rows in each layer, one for each of its causes.
   makers : Map[Int32, Int32]
   /// What is foretold to be written into the rows that are there.

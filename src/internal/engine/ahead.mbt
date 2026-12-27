@@ -18,6 +18,7 @@ async fn Work::turns_ahead(self : Work, calls : Array[Call]) -> Unit {
     makers: Map([]),
     turning: Map([]),
     turning_as: ByValue::new(),
+    since: Some((self.root.layer_of(calls[0].event.node), rule)),
   }
   let starts : Map[Int32, Unit] = Map([])
   for one in from {

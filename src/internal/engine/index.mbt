@@ -21,6 +21,8 @@ priv struct Index {
   once : Map[(String, String), Unit]
   /// What stays as it is until the turn of a rule comes, once it has been asked of this root.
   firm : Map[@plan.RootKey, Map[(Int32, String), Firm]]
+  /// The same once all is done that comes before a rule, by its layer and its name.
+  firm_since : Map[(@plan.RootKey, Int32, String), Map[(Int32, String), Firm]]
 }
 
 ///|
@@ -102,6 +104,7 @@ fn Index::new(program : @plan.Program) -> Index {
     shut: shut_doors(steps),
     once: written_once(program),
     firm: Map([]),
+    firm_since: Map([]),
   }
 }
 

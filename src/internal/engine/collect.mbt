@@ -300,6 +300,12 @@ fn Work::want(
   spot : @plan.Spot,
 ) -> Unit {
   guard !self.made.contains(row) && !self.left_out(spot) else { return }
+  // It was made here because the first of its group has come, and that one's key is held: nobody else makes it.
+  if self.run.engine.index.facts.projects.contains(row.entity) &&
+    self.store.base.get(row) is Some(None) &&
+    self.store.now.get(row) is Some(Some(_)) {
+    return
+  }
   if self.dry is None {
     let held = self.run.held
     if self.run.engine.env.in_test {
