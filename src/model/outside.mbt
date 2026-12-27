@@ -188,16 +188,18 @@ pub struct Process[E, P] {
 
 ///|
 /// Says what another system answers with, a name and a type for each: a plain value, a group of them, or the
-/// id of a row of ours.
+/// id of a row of ours. `E` is the row the request is sent for.
 /// Whatever only a row of ours can have, a state, a stamp, a number in turn, what is counted, is not to
 /// be had here.
-pub struct Receipt[P] {
+pub struct Receipt[E, P] {
+  /// The row that is sent for.
+  priv host : Entity[E]
   priv columns : Columns[P]
 }
 
 ///|
-pub fn[P, T] Receipt::col(
-  self : Receipt[P],
+pub fn[E, P, T] Receipt::col(
+  self : Receipt[E, P],
   name : String,
   ty : Type[T],
 ) -> Field[P, T, Fixed] {
@@ -206,34 +208,80 @@ pub fn[P, T] Receipt::col(
 
 ///|
 /// Its columns are named as those of a group in an entity are: `to_city`, after the name it has here.
-pub fn[P, G] Receipt::group(
-  self : Receipt[P],
+pub fn[E, P, G] Receipt::group(
+  self : Receipt[E, P],
   name : String,
   of : Group[G],
 ) -> Placed[P, G, Fixed] {
-  self.columns.group(name, of)
+  let placed = self.columns.group(name, of)
+  // Said to be held by itself, it is of the row that is sent for: an answer is nobody.
+  let answer = itself(placed.of)
+  {
+    ..placed,
+    own: (column, owner) => {
+      (placed.own)(
+        column,
+        if owner == answer {
+          itself(self.host.plan.name)
+        } else {
+          owner
+        },
+      )
+    },
+  }
+}
+
+///|
+/// Whose the personal data in this item are, by what the answer says itself: another item, which refers to him, or
+/// what that one leads to. An item that has such data has to be somebody's: an answer is kept until its rules are
+/// done, longer where they cannot be done, and erasing him clears it there too.
+pub fn[E, P, T : OfSomebody, U, K : Ties] Receipt::held_by(
+  self : Receipt[E, P],
+  what : Field[P, T, Fixed],
+  who : Field[P, Id[U], K],
+) -> Field[P, T, Fixed] {
+  self.columns.held_by(what, who)
+}
+
+///|
+/// The same where the answer does not say who that is: it is told by the row the request was sent for.
+pub fn[E, P, T : OfSomebody, U, K : Ties] Receipt::held_by_host(
+  self : Receipt[E, P],
+  what : Field[P, T, Fixed],
+  who : Field[E, Id[U], K],
+) -> Field[P, T, Fixed] {
+  self.columns.owned(what, who.owner(shared=false, once=false))
+}
+
+///|
+/// The row the request was sent for is that person.
+pub fn[E, P, T : OfSomebody] Receipt::held_by_itself(
+  self : Receipt[E, P],
+  what : Field[P, T, Fixed],
+) -> Field[P, T, Fixed] {
+  self.columns.owned(what, itself(self.host.plan.name))
 }
 
 ///|
 /// The id of a row of ours, which it was sent and tells again. An answer with one that leads nowhere, for there never was
 /// such a row, it has been taken away, or it is one of another entity, writes nothing: it stands among what is unfinished
 /// with `not_found`.
-pub fn[P, R] Receipt::refers(
-  self : Receipt[P],
+pub fn[E, P, R] Receipt::refers(
+  self : Receipt[E, P],
   name : String,
   to : Name[R],
-) -> Field[P, Id[R], Fixed] {
-  self.columns.col(name, id_type(to.raw))
+) -> Field[P, Id[R], Link] {
+  self.columns.add(name, id_type(to.raw), Link)
 }
 
 ///|
 /// The same where it may leave it out.
-pub fn[P, R] Receipt::refers_opt(
-  self : Receipt[P],
+pub fn[E, P, R] Receipt::refers_opt(
+  self : Receipt[E, P],
   name : String,
   to : Name[R],
-) -> Field[P, Id[R]?, Fixed] {
-  self.columns.col(name, opt(id_type(to.raw)))
+) -> Field[P, Id[R]?, Link] {
+  self.columns.add(name, opt(id_type(to.raw)), Link)
 }
 
 ///|
@@ -259,7 +307,7 @@ pub fn[E, S : State, P] Pen::process(
   starts~ : Array[S],
   sends~ : (Host[E, Plain]) -> Array[Sent[E]],
   retry~ : Retry,
-  receipt~ : (Receipt[P]) -> P,
+  receipt~ : (Receipt[E, P]) -> P,
   completed~ : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[
     E,
     Answer[E, P],
@@ -282,7 +330,7 @@ pub fn[E, S : State, P] Pen::process(
     starts.map(s => Choice::text(s)),
     sends({ unit: (), }),
     retry,
-    c => receipt({ columns: c, }),
+    c => receipt({ host: of, columns: c, }),
     completed=(f, into) => {
       into.answered(of, "\{name} completed", Some((h, e) => completed(f, h, e)))
     },

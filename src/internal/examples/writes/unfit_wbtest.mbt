@@ -222,7 +222,7 @@ fn[V] goes(
 
 ///|
 fn send(
-  receipt : (@m.Receipt[Any_]) -> Any_,
+  receipt : (@m.Receipt[Crate, Any_]) -> Any_,
   more~ : Array[@m.Effect[Crate, @m.Answer[Crate, Any_]]] = [],
 ) -> @m.Part {
   crate_pen
