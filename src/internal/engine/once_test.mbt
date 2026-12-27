@@ -44,7 +44,7 @@ fn memos(once : Array[String]) -> @plan.Program {
     ],
     checks: [],
     once: Some(PerCaller(once)),
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: ["Memo"],
   }
   let leave : @plan.AskPlan = {

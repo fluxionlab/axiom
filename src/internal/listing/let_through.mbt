@@ -37,8 +37,6 @@ fn let_through(all : Array[@plan.LetThrough]) -> Array[Array[String]] {
       OnlyKeptWhereTurned =>
         "an answer that says the opposite of the one before it is only kept"
       NobodyLooks => "what could not be done is only kept, and nobody is told"
-      ShownThoughHidden(column) =>
-        "\{column} is shown although the row it is of may be hidden from him"
       HoweverLate => "it goes by the moment it is done, however late that is"
       Skipped => "in one case it does nothing"
     }

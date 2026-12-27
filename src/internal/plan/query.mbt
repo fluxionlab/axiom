@@ -21,8 +21,6 @@ pub(all) struct PolicyPlan {
 #derive(Eq, Debug)
 pub(all) struct SeePlan {
   path : Path
-  /// Why it is shown although the policies of the entity it is a column of may hide that row.
-  even_if_hidden : String?
 }
 
 ///|

@@ -129,7 +129,7 @@ priv struct Puts_up {
 let puts_up : @m.Interaction[Puts_up, Unit, @m.System] = @m.interaction(
   "PutsUp",
   who=@m.system,
-  outcome=@m.done(ignoring=[gauge.f.knot.ignored()]),
+  outcome=@m.done(),
   i => {
     level: i.arg("level", @m.int),
     due: i.arg("due", @m.time),

@@ -53,3 +53,18 @@ pub fn[V] old_ways(
 pub fn versions_of_a_decision(new : @m.Rewrites[Till, Till]) -> Unit { //! 4032
   ignore(new)
 }
+
+///|
+/// The text of an id is there for whoever has the id, and asks for nothing. What a policy shows of another row is shown,
+/// whatever the policies over there say: there is nothing to be written for it.
+pub fn asked_for_no_more(id : @m.Id[Till], t : Till) -> Unit {
+  ignore(id.text(())) //! 4080
+  ignore(t.no.see().even_if_hidden(why="it is on the door")) //! 4015
+}
+
+///|
+/// That it is done tells of no state, and which were left out was asked for by nobody.
+pub fn left_out_of_account(t : Till) -> Unit {
+  ignore(@m.done(ignoring=[])) //! 4085
+  ignore(t.no.ignored()) //! 4015
+}

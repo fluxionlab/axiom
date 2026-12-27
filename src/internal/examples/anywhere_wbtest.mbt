@@ -97,7 +97,7 @@ fn bare_ask(who : @plan.WhoPlan) -> @plan.AskPlan {
     checks: [],
     needs: [],
     once: None,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: [],
     ones: [],
     reads: [],
@@ -1120,7 +1120,7 @@ fn columns_alone() -> Array[
       "a column a policy shows",
       "Table",
       path => {
-        let shown : @plan.SeePlan = { path, even_if_hidden: None, }
+        let shown : @plan.SeePlan = { path, }
         holding_all([Query({ ..q, under: [{ ..p, shows: [shown], }], })])
       },
     ),

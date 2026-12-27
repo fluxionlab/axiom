@@ -291,7 +291,10 @@ fn Way::nth(self : Way) -> Int32 {
     WhenAnswered => 21
     EachCauses => 22
     EachMakes => 23
-    TakesAll => 24
+    EachAsks => 24
+    EachTwice => 25
+    EachAnew => 26
+    TakesAll => 27
   }
 }
 

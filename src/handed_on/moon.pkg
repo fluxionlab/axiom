@@ -1,0 +1,11 @@
+// What a query hands over goes on to a page or to another program, and comes back from there in the payload of the
+// next dispatch. Only what any application can call is used here, and nothing of a package under `internal/`.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+} for "test"
+
+supported_targets = "native+js"

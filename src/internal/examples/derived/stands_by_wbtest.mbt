@@ -353,7 +353,7 @@ async fn Place_::by(
   n : Int64,
 ) -> String {
   let cells : @plan.Cells = {
-    "hall_id": Text(self.id.text(self.t.under().env.cap)),
+    "hall_id": Text(self.id.text()),
     "no": Int(no),
     "night": Int(n),
   }

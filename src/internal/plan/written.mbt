@@ -807,10 +807,7 @@ fn AllWritten::policy(self : AllWritten, p : PolicyPlan) -> Unit {
   let around = Around::new(name, line=Entity(entity), me=who)
   self.add(where_, around)
   for s in shows {
-    let { path, even_if_hidden, } = s
-    even_if_hidden
-    .iter()
-    .each(why => self.lets([name], ShownThoughHidden(path.text()), why))
+    let { path, } = s
     self.add(Cell(Line, path), around)
   }
   only_by.each(path => self.add(Cell(Line, path), around))
@@ -1037,9 +1034,7 @@ fn OncePlan::taken_apart(self : OncePlan) -> Unit {
 ///|
 fn OutcomePlan::taken_apart(self : OutcomePlan) -> Unit {
   match self {
-    StateOf(entity=_, column=_)
-    | StateOrNumber(entity=_, column=_)
-    | Done(ignoring=_) => ()
+    StateOf(entity=_, column=_) | StateOrNumber(entity=_, column=_) | Done => ()
   }
 }
 
