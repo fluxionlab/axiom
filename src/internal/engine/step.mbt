@@ -534,9 +534,11 @@ priv struct Ending {
 /// land it.
 async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let run = self.run
+  run.whose.layer = -1
   let env = run.engine.env
   let erased = self.erase()
   let whose = self.forget(erased)
+  self.account()
   self.close()
   let result = self.result_of(ending)
   let outcome : @run.Outcome = {

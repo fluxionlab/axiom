@@ -20,6 +20,8 @@ pub struct Engine {
   priv notes : Array[String]
   /// In a test: the dispatches that ended with an error, in words.
   priv broke : Array[String]
+  /// In a test: the statements of every dispatch.
+  priv sent : Array[Sent]
   /// Test support: what this rule may do is not foreseen.
   priv overlooks : String?
   /// What the check at the start has told of the rules.
@@ -93,6 +95,7 @@ pub async fn Engine::open(
     both_ways: env.in_test && both_ways,
     notes: [],
     broke: [],
+    sent: [],
     overlooks: None,
     table,
   }

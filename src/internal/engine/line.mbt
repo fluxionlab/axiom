@@ -5,12 +5,13 @@
 priv struct Line {
   tx : &@driver.TransactionConn
   turn : @async.Mutex
+  whose : Whose_turn
   mut over : Bool
 }
 
 ///|
-fn Line::over(tx : &@driver.TransactionConn) -> Line {
-  { tx, turn: @async.Mutex(), over: false, }
+fn Line::over(tx : &@driver.TransactionConn, whose : Whose_turn) -> Line {
+  { tx, turn: @async.Mutex(), whose, over: false, }
 }
 
 ///|
@@ -53,11 +54,13 @@ impl @driver.TransactionConn for Line with fn dialect(self) {
 
 ///|
 impl @driver.TransactionConn for Line with fn query(self, sql, values) {
+  self.whose.sends(sql, values.length())
   self.asks(() => self.tx.query(sql, values))
 }
 
 ///|
 impl @driver.TransactionConn for Line with fn execute(self, sql, values) {
+  self.whose.sends(sql, values.length())
   self.asks(() => self.tx.execute(sql, values))
 }
 

@@ -380,14 +380,16 @@ async fn handled(store : @app.Store) -> Unit {
           app.run_loops(name="carrier", handlers=[handler], halt~)
         })
         defer halt.ask()
-        @async.with_timeout(20_000, async fn() {
-          while app.unfinished(by=system) is [] {
-            if sent.val {
-              now.val = now.val.plus(@m.minutes(1))
-            }
-            @async.sleep(50)
+        // It takes some forty turns. How long a turn takes is up to what else this process has to do.
+        let mut turns = 0
+        while app.unfinished(by=system) is [] {
+          turns += 1
+          assert_true(turns <= 400, msg="\{why}: it is not left to anybody")
+          if sent.val {
+            now.val = now.val.plus(@m.minutes(1))
           }
-        })
+          @async.sleep(50)
+        }
       })
       guard app.unfinished(by=system) is [left] else { fail("told twice") }
       assert_eq(left.why, why)

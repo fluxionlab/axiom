@@ -88,12 +88,61 @@ fn stopped_by(why : String) -> String {
 }
 
 ///|
+/// Asks for it, and does the same for many at once as well (`@bench.for_many`): that takes no more statements the
+/// more there are, and to each comes what comes to one alone. `modules`: what the trial was opened with.
+async fn[I, S, U] dispatch(
+  trial : @trial.Trial,
+  modules : Array[@m.Module],
+  what : @m.Interaction[I, S, U],
+  by~ : @m.By[U],
+  cells : Array[@m.Cell[@m.Plain, @m.Plain, I]],
+  tries? : Tries,
+) -> Unit {
+  let engine = trial.under()
+  let cap = engine.env.cap
+  let codes : @code.Codes = Map([])
+  for m in modules {
+    for key, code in m.codes(cap) {
+      codes[key] = code
+    }
+  }
+  let wrong = []
+  let done : Result[Unit, Error] = Ok(
+    @bench.for_many(
+      modules.map(m => m.plan(cap)),
+      codes,
+      engine,
+      what.name,
+      by.plan(cap),
+      what.payload(cells, cap),
+      () => ignore(trial.app().dispatch(what, by~, cells)),
+      tells=why => wrong.push(why),
+      alone=why => {
+        if tries is Some(tries) {
+          tries.note("not done for many at once: \{why}")
+        }
+      },
+    ),
+  ) catch {
+    error => Err(error)
+  }
+  if wrong is [_, ..] {
+    fail("for many at once: \{wrong.join("\n  ")}")
+  }
+  match done {
+    Ok(_) => ()
+    Err(error) => raise error
+  }
+}
+
+///|
 /// Opens it, though it may not be said of all rules which is first. That is how it is seen that a dispatch asks for
 /// no order that the check at the start has not asked for: it stops with other words then (`stopped_by`).
 async fn opened_unsaid(
   modules : Array[@m.Module],
   store : @app.Store,
   both_ways~ : Bool = true,
+  numbered~ : Bool = false,
 ) -> @trial.Trial raise @app.Rejected {
   @trial.Trial::open_as(
     modules,
@@ -101,6 +150,7 @@ async fn opened_unsaid(
     store~,
     starts_at=start,
     both_ways~,
+    numbered~,
   )
 }
 

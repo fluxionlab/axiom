@@ -488,3 +488,100 @@ test "a sum of sums, by either of two references, while the state of the row let
   assert_true(moved > 1000)
   assert_true(gone > 10)
 }
+
+///|
+/// Which host it can be taken for, where it stands there and what is taken from it, written down once more.
+fn stands(cells : @plan.Cells?) -> (String, @plan.Value, @plan.Value)? {
+  guard cells is Some(cells) &&
+    cells["shown"] == Bool(true) &&
+    cells["board"] is Text(host) &&
+    cells["at"] is Int(_) else {
+    return None
+  }
+  Some((host, cells["at"], cells["amount"]))
+}
+
+///|
+test "the last of a host is another only where a row that counts for it comes, goes, or is another in it" {
+  let rows : Array[@plan.Cells?] = [None]
+  for board in [@plan.Value::Text("b1"), Text("b2"), Null] {
+    for amount in [@plan.Value::Int(1), Int(2)] {
+      for at in [@plan.Value::Int(1), Int(2), Null] {
+        for shown in [true, false] {
+          rows.push(Some(a_row(board, amount, at, shown~)))
+        }
+      }
+    }
+  }
+  let mut none = 0
+  for
+    formula in [
+      @plan.FormulaPlan::Latest(value=cell("amount"), by=cell("at")),
+      Earliest(value=cell("amount"), by=cell("at")),
+    ] {
+    let plan = derived(formula)
+    for was in rows {
+      for now in rows {
+        let told = lines_moved(plan, ty=Int, was=seen(was), now=seen(now))
+        let (before, after) = (stands(was), stands(now))
+        let by_hand = []
+        if before != after {
+          for one in [before, after] {
+            if one is Some((host, _, _)) && !by_hand.contains(host) {
+              by_hand.push(host)
+            }
+          }
+        }
+        assert_eq(told, by_hand)
+        if told is [] {
+          none += 1
+        }
+      }
+    }
+  }
+  // Eight that count, each with itself; and all that count nowhere, with each other.
+  assert_eq(none, 2 * (8 + 29 * 29))
+}
+
+///|
+test "whose last is another is not told where something of the row is not read" {
+  let far : @plan.Ast = Cell(Line, {
+    from: "Post",
+    hops: [{ via: "board", to: "Board", maybe: false, now: false, }],
+    column: "open",
+    ty: Bool,
+  })
+  let plan = {
+    ..derived(Latest(value=cell("amount"), by=cell("at"))),
+    where_: far,
+  }
+  let row = seen(Some(a_row(Text("b1"), Int(1), Int(1))))
+  let said = try lines_moved(plan, ty=Int, was=row, now=row) catch {
+    NotRead(_, [hop, ..]) => "not read: \{hop.via}"
+    _ => "something else"
+  } noraise {
+    told => told.join(" ")
+  }
+  assert_eq(said, "not read: board")
+}
+
+///|
+test "a row of which it cannot be told what is taken from it may be another for all it points at" {
+  let plan = derived(
+    Latest(
+      value=Apply(Add, [cell("amount"), Lit(Int(9_223_372_036_854_775_807L))]),
+      by=cell("at"),
+    ),
+  )
+  let told = (was : @plan.Cells, now : @plan.Cells) => {
+    lines_moved(plan, ty=Int, was=seen(Some(was)), now=seen(Some(now)))
+  }
+  let fits = a_row(Text("b1"), Int(0), Int(1))
+  let large = a_row(Text("b1"), Int(1), Int(1))
+  let aside = a_row(Text("b2"), Int(1), Int(1), shown=false)
+  assert_eq(told(fits, fits), [])
+  assert_eq(told(large, large), ["b1"])
+  // Of one that does not count nothing is worked out.
+  assert_eq(told(aside, aside), [])
+  assert_eq(told(large, aside), ["b1"])
+}

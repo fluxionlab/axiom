@@ -54,20 +54,22 @@ async fn Work::turns_ahead(self : Work, calls : Array[Call]) -> Unit {
 
 ///|
 /// Reads and draws what it takes to do what these may do in their layer: for the new rows, for what others are made to
-/// point at, and for what is taken from the rows below. It has been foretold for them already.
+/// point at, and for what is taken from the rows below. It has been foretold for them already, and what cannot be told
+/// beforehand is read as if each were the first. `calls`: in the order in which they have their turns.
 async fn Work::layer_ahead(self : Work, calls : Array[Call]) -> Unit {
   guard !(self.root.root is Seed) && !self.once_more() else { return }
   let layer = self.root.layer_of(calls[0].event.node)
   let coming : Map[@plan.RowKey, Unit] = Map([])
-  let ahead = []
+  let foretold = []
   for one in self.coming {
     coming[{ entity: one.entity, id: one.name, }] = ()
     if one.layer == layer {
-      for _ in one.makers {
-        ahead.push((one.entity, one.cells))
+      for maker in one.makers {
+        foretold.push((maker, one.entity, one.cells))
       }
     }
   }
+  let ahead = all_to_come(calls, self.as_if_first(calls), foretold)
   self.births_ahead(ahead, coming~)
   self.pointed_at_ahead(calls)
   self.lines_ahead(self.lines_of(layer))

@@ -1,5 +1,6 @@
 ///|
-/// Where one row stands, and what would be taken from it. None where it is not in the line.
+/// Where one row stands, and what would be taken from it. None where it is not in the line. A number that is too large
+/// to be told is told as nothing: only where it is taken, that is an error.
 async fn Work::place_in_line(
   self : Work,
   d : @plan.DerivedPlan,
@@ -15,7 +16,16 @@ async fn Work::place_in_line(
       guard @eval.holds(d.where_, eyes) else { return None }
       match @eval.value(by, eyes) {
         Null | Gone => None
-        at => Some((at, @eval.value(value, eyes)))
+        at =>
+          Some(
+            (
+              at,
+              @eval.value(value, eyes) catch {
+                Wrong(_) => Null
+                error => raise error
+              },
+            ),
+          )
       }
     })
   })

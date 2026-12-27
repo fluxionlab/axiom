@@ -1,8 +1,9 @@
 // The same with programs that are made up: up to three layers of rules that add things, make them another or
 // let them grow, something that refuses after each layer or not, and the decision going by any of the sets.
 // Things go too, others are made with the number of one that is gone, two rules find or make the same one, and a
-// new one is made another by a rule it causes itself. Whether it has to stop is worked out from all the states the
-// things have gone through, by itself.
+// new one is made another by a rule it causes itself. A rule goes through all of them or one, and would refuse; and
+// whoever asks leaves, which erases what is his of the things when all is done. Whether it has to stop is worked out
+// from all the states the things have gone through, by itself.
 
 ///|
 /// What one of the rules does. The thing is told by its `n`.
@@ -14,6 +15,10 @@ priv enum Does {
   Removes(Int64)
   /// The one with this number is found, or made; and then it has this `m`.
   Finds(Int64, m~ : Int64, kind~ : Int64)
+  /// All there are, or this one, are gone through, and one with too great an `m` would be refused.
+  Looks(Int64?)
+  /// Whoever asks leaves. When all is done, what is said of his things is erased.
+  Leaves
 }
 
 ///|
@@ -22,6 +27,8 @@ priv enum Which {
   All
   WithM(Int64)
   OfKind(Int64)
+  /// Those of which what was said is erased.
+  Erased
 }
 
 ///|
@@ -29,6 +36,9 @@ priv struct Seen {
   n : Int64
   m : Int64
   kind : Int64
+  /// Whether it is of whoever asks, and something is said of it that is his.
+  his : Bool
+  erased : Bool
 }
 
 ///|
@@ -40,6 +50,8 @@ fn Seen::row(self : Seen) -> (String, String, @plan.Cells) {
   cells["m"] = Int(self.m)
   cells["at"] = Int(0L)
   cells["state"] = Text("New")
+  cells["owner"] = Text(if self.his { "ann" } else { "bob" })
+  cells["said"] = Text("a word")
   ("Thing", "t\{self.n}", cells)
 }
 
@@ -50,6 +62,7 @@ fn Which::has(self : Which, one : Seen?) -> Bool {
     All => true
     WithM(m) => one.m == m
     OfKind(kind) => one.kind == kind
+    Erased => one.erased
   }
 }
 
@@ -59,6 +72,11 @@ fn Which::plan(self : Which) -> @plan.Ast {
     All => yes
     WithM(m) => same(of_line("m"), number(m))
     OfKind(kind) => same(of_line("kind"), number(kind))
+    Erased =>
+      Apply(UnlessErased(true), [
+        cell(Line, "Thing", "said", Opt(private_words)),
+        Lit(Bool(false)),
+      ])
   }
 }
 
@@ -86,7 +104,7 @@ priv struct MadeUp {
 /// What makes this thing one of those; None where they all are.
 fn toward(which : Which, n : Int64) -> Does? {
   match which {
-    All => None
+    All | Erased => None
     WithM(m) => Some(Makes(n, m~))
     OfKind(kind) => Some(Sorts(n, kind~))
   }
@@ -102,7 +120,18 @@ fn made_up(random : (Int32) -> Int32) -> MadeUp {
       _ => WithM(small())
     }
   }
-  let (read, ready) = (which(), which())
+  let leaves = random(4) == 0
+  let looks = random(3) == 0
+  // Those that are there are of a kind that no new one is born with.
+  let apart = looks && random(3) > 0
+  let ready = if leaves && random(2) == 0 { Erased } else { which() }
+  let read = if leaves && random(3) > 0 {
+    Erased
+  } else if apart {
+    OfKind(2L)
+  } else {
+    which()
+  }
   // Often one that makes it fit what the decision has read, or what `ready` counts.
   let aimed = () => {
     match (random(3), read, ready) {
@@ -113,7 +142,13 @@ fn made_up(random : (Int32) -> Int32) -> MadeUp {
   let there = Array::makei(2, i => Seen::{
     n: (i + 1).to_int64(),
     m: small(),
-    kind: random(2).to_int64(),
+    kind: if apart {
+      2L
+    } else {
+      random(2).to_int64()
+    },
+    his: random(2) == 0,
+    erased: false,
   })
   let layers = Array::makei(3, layer => {
     Array::makei(1 + random(2), i => {
@@ -196,6 +231,27 @@ fn made_up(random : (Int32) -> Int32) -> MadeUp {
     let n = 1L + random(2).to_int64()
     layers[layer].append([Makes(n, m~), Makes(n, m=m + 1L), Makes(n, m~)])
   }
+  if looks {
+    // One of those that are there grows, and that one is gone through once more, or all, or the other.
+    let n = 1L + random(2).to_int64()
+    let from = random(3)
+    layers[from].push(Grows(n))
+    for _ in 0..<(1 + random(2)) {
+      layers[from + random(3 - from)].push(
+        Looks(
+          match random(6) {
+            0 | 1 => None
+            2 | 3 | 4 => Some(n)
+            _ => Some(3L - n)
+          },
+        ),
+      )
+    }
+  }
+  if leaves {
+    let layer = random(3)
+    layers[layer].insert(random(layers[layer].length() + 1), Leaves)
+  }
   let own = match random(8) {
     0 => Some(Gets(aimed()))
     1 => Some(Becomes(random(2).to_int64()))
@@ -231,6 +287,8 @@ fn MadeUp::program(
   let steps = self.layers.mapi((layer, all) => {
     let of : @plan.Ast = if layer == 0 { the_box } else { IdOf(Event) }
     let host : @plan.HostPlan = if layer == 0 { named } else { At(OwnRow) }
+    let whose = put("owner", MineId)
+    let said = put("said", Lit(Text("a word")))
     let out = all.mapi((i, does) => {
       let the = (n : Int64, column : String, value : @plan.Ast) => {
         step(
@@ -241,10 +299,49 @@ fn MadeUp::program(
         )
       }
       let one = match does {
-        Adds(n, m~, kind~) =>
+        Adds(n, m~, kind~) => {
+          guard new_thing(of, number(n), kind~, m~) is Born(entity~, cells) else {
+            abort("it is no birth")
+          }
           step("r\{layer}\{i}", "Box", host, [
-            new_thing(of, number(n), kind~, m~),
+            Born(entity~, [..cells, whose, said]),
           ])
+        }
+        Looks(n) => {
+          let which : @plan.Ast = match n {
+            Some(n) => same(of_thing("n"), number(n))
+            None => yes
+          }
+          {
+            ..step(
+              "r\{layer}\{i}",
+              "Thing",
+              things(which, of~, with_new=true),
+              [],
+            ),
+            arms: [
+              {
+                if_: When(Apply(AtMost, [number(999L), of_thing("m")])),
+                then: Refuse(refusal("too_much")),
+              },
+              { if_: Otherwise, then: Skip(Some("it is fine")), },
+            ],
+          }
+        }
+        Leaves =>
+          step(
+            "r\{layer}\{i}",
+            "User",
+            At(ById(MineId, missing=Some(Refuse(refusal("nobody"))))),
+            [
+              Moves(
+                column="standing",
+                from=["Active"],
+                to="Left",
+                or_refuse=Some(refusal("gone")),
+              ),
+            ],
+          )
         Makes(n, m~) => the(n, "m", number(m))
         Sorts(n, kind~) => the(n, "kind", number(kind))
         Grows(n) => the(n, "m", plus(of_thing("m"), number(1L)))
@@ -265,6 +362,8 @@ fn MadeUp::program(
                 put("m", number(m)),
                 put("at", number(0L)),
                 put("state", Lit(Choice("New"))),
+                whose,
+                said,
               ]),
             ),
             [Set(put("m", number(m)))],
@@ -353,16 +452,28 @@ fn MadeUp::program(
       }
     }),
     entities: program.entities.map(entity => {
+      if entity.name == "User" {
+        return left_behind
+      }
       guard entity.name == "Thing" else { entity }
       {
         ..entity,
-        columns: entity.columns.map(c => {
-          if c.name == "kind" {
-            { ..c, how: Mutable, }
-          } else {
-            c
-          }
-        }),
+        columns: [
+          ..entity.columns.map(c => {
+            if c.name == "kind" {
+              { ..c, how: Mutable, }
+            } else {
+              c
+            }
+          }),
+          column("owner", Id("User"), Link),
+          column(
+            "said",
+            Opt(private_words),
+            Mutable,
+            owners=of_the_owner("Thing", []),
+          ),
+        ],
       }
     }),
   })
@@ -380,6 +491,11 @@ priv struct States {
   shared : Array[Int32]
   /// The states that a thing has come to by what it has caused itself.
   by_itself : Array[(Int32, Int32)]
+  /// Which things are gone through: where the layer begins that does it, and where it is done. What another rule
+  /// of that layer has done before it counts as done after it: it stops where it need not, and never the other way.
+  looks : Array[(Int32, Int32, Array[Int32])]
+  /// The one that the erasing leads to.
+  mut erased : Int32?
   /// Where each layer begins.
   begins : Array[Int32]
 }
@@ -396,9 +512,19 @@ fn MadeUp::states(self : MadeUp) -> States {
     grew: Map([]),
     shared: [],
     by_itself: [],
+    looks: [],
+    erased: None,
     begins: [],
   }
   let mut next = 100
+  let mut left = false
+  let new_one = (n : Int64, m : Int64, kind : Int64) => Seen::{
+    n,
+    m,
+    kind,
+    his: true,
+    erased: false,
+  }
   let with_ = (n : Int64) => {
     now.to_array().search_by(x => x.1.n == n).map(i => now.to_array()[i].0)
   }
@@ -421,8 +547,18 @@ fn MadeUp::states(self : MadeUp) -> States {
     out.begins.push(out.all.length())
     for does in layer {
       match does {
+        Leaves => left = true
+        Looks(n) => {
+          let ids = []
+          for id, one in now {
+            if n is None || n == Some(one.n) {
+              ids.push(id)
+            }
+          }
+          out.looks.push((out.begins[i], out.all.length(), ids))
+        }
         Adds(n, m~, kind~) => {
-          now[next] = { n, m, kind, }
+          now[next] = new_one(n, m, kind)
           made[i].push(next)
           next += 1
         }
@@ -435,7 +571,7 @@ fn MadeUp::states(self : MadeUp) -> States {
               }
             }
             None => {
-              now[next] = { n, m, kind, }
+              now[next] = new_one(n, m, kind)
               made[i].push(next)
               next += 1
             }
@@ -461,6 +597,15 @@ fn MadeUp::states(self : MadeUp) -> States {
   }
   out.begins.push(out.all.length())
   own(3)
+  if left {
+    for id, one in now.copy() {
+      if one.his {
+        now[id] = { ..one, erased: true, }
+      }
+    }
+    out.erased = Some(out.all.length())
+    out.all.push(now.copy())
+  }
   if self.asks[2] is Some(column) {
     out.asked.push((out.all.length() - 1, column))
   }
@@ -513,8 +658,40 @@ fn MadeUp::has_to_stop(self : MadeUp, met : Map[String, Int32]) -> Bool {
           (!which.has(Some(one)) && which.has(Some(first)))
         )
       })
+      // All that the decision went by and that are there, each as it is now.
+      let mut missed = false
+      let mut some = false
+      let mut at_once = false
+      for id, was in states[0] {
+        guard self.read.has(Some(was)) && states[end].contains(id) else {
+          continue
+        }
+        let last = gone_through.grew.get(id).unwrap_or(-1)
+        if gone_through.looks.any(l => l.0 > last && l.2.contains(id)) {
+          some = some || id == n
+        } else {
+          missed = true
+          at_once = at_once ||
+            (
+              id == n &&
+              gone_through.looks.any(l => l.1 > last && l.2.contains(id))
+            )
+        }
+      }
       if looks {
         meets("one of them has grown, and is counted after that")
+      } else if !missed {
+        meets("one of them has grown, and all are gone through after that")
+      } else if some {
+        stops = true
+        meets(
+          "one of them has grown, and is gone through after that, but not all: stops",
+        )
+      } else if at_once {
+        stops = true
+        meets(
+          "one of them has grown, and is gone through in the same layer: stops",
+        )
       } else {
         stops = true
         meets(
@@ -573,6 +750,9 @@ fn MadeUp::has_to_stop(self : MadeUp, met : Map[String, Int32]) -> Bool {
     if gone_through.by_itself.contains((n, since)) {
       meets("one more has come in by what it has caused itself: \{and_}")
     }
+    if gone_through.erased == Some(since) {
+      meets("one more has come in by the erasing: \{and_}")
+    }
     // It has been in before, and out again.
     let before = Array::makei(since, i => i).filter(i => {
       self.read.has(states[i].get(n))
@@ -614,7 +794,9 @@ fn MadeUp::has_to_stop(self : MadeUp, met : Map[String, Int32]) -> Bool {
 fn have_to_come_up() -> Array[String] {
   let out = [
     "one of them has grown, and is counted after that", "one of them has grown, and nothing is asked for: stops",
-    "one of them has grown, and what is asked for says nothing of it: stops",
+    "one of them has grown, and what is asked for says nothing of it: stops", "one of them has grown, and all are gone through after that",
+    "one of them has grown, and is gone through after that, but not all: stops",
+    "one of them has grown, and is gone through in the same layer: stops",
   ]
   for
     who in [
@@ -635,7 +817,8 @@ fn have_to_come_up() -> Array[String] {
   for
     what in [
       "has the number of one that is gone", "that one rule has made and another found",
-      "has come in by what it has caused itself", "was in once before", "was out and in again in one layer",
+      "has come in by what it has caused itself", "has come in by the erasing",
+      "was in once before", "was out and in again in one layer",
     ] {
     out.push("one more \{what}: counted")
     out.push("one more \{what}: not")
@@ -685,6 +868,7 @@ async test "made up: it stops where one more or another one has not been counted
         bench.seed(
           [
             people[0],
+            people[1],
             (
               "Box",
               "b1",

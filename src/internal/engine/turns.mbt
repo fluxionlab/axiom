@@ -11,6 +11,8 @@ priv struct Turns {
   start : Touched
   calls : Array[Call]
   places : @order.Places
+  /// One after the other as they have their turns.
+  line : Array[Int32]
   /// Those of each place, and those of each strand, as they are lined up.
   of_place : Array[Array[Int32]]
   of_strand : Array[Array[Int32]]
@@ -67,6 +69,7 @@ fn Turns::new(
     start,
     calls,
     places,
+    line,
     of_place,
     of_strand,
     before,
@@ -165,7 +168,9 @@ async fn Turns::ahead(self : Turns, i : Int32, over : Work) -> Unit {
   let name = self.calls[i].step.name
   guard !self.ready.contains(name) else { return }
   self.ready[name] = ()
-  over.turns_ahead(self.calls.filter(call => call.step.name == name))
+  over.turns_ahead(
+    self.line.map(i => self.calls[i]).filter(call => call.step.name == name),
+  )
 }
 
 ///|
@@ -180,7 +185,7 @@ async fn Work::in_order(
   self.all_is_said(calls)
   let places = @order.Places::of(calls.map(call => call.said))
   let line = places.line(back=self.ledger.round is Back)
-  was.layer_ahead(calls)
+  was.layer_ahead(line.map(i => calls[i]))
   let turns = Turns::new(self, start, calls, places, line)
   // Where several refuse of which nothing says who is first, all are asked, and not only whichever is done
   // first here. What is said to come after one that refuses, or waits for one, is not done.

@@ -110,19 +110,7 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
   }
   let rows = @land.rows_of(self.tx(), self.store.tables, erased)
   self.read_ahead(rows, one => ignore(self.store.get(one.0)))
-  for one in rows {
-    let (key, columns) = one
-    guard self.ask(() => self.store.get(key)) is Some(row) else { continue }
-    let cells = row.cells.copy()
-    for column in columns {
-      if !(cells.get(column) is (None | Some(Null))) {
-        cells[column] = Gone
-      }
-    }
-    if cells != row.cells {
-      self.write(key, row, cells, by)
-    }
-  }
+  self.make_gone(rows, by)
   // What this dispatch itself has only now written of theirs.
   let theirs : Map[(String, String), Unit] = Map([])
   for owner in erased {
@@ -148,17 +136,49 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
     })
   }
   self.read_ahead(written, one => ignore(whose(one)))
-  let gone : Map[@plan.RowKey, @plan.Cells] = Map([])
+  let gone : Map[@plan.RowKey, Array[String]] = Map([])
   for one in written {
     if self.ask(() => whose(one)) is Text(id) && theirs.contains((one.3.to, id)) {
-      gone.get_or_init(one.0, () => one.1.cells.copy())[one.2] = Gone
+      gone.get_or_init(one.0, () => []).push(one.2)
     }
   }
-  for key, cells in gone {
-    guard self.store.now.get(key) is Some(Some(row)) else { continue }
-    self.write(key, row, cells, by)
-  }
+  self.make_gone(gone.to_array(), by)
   erased
+}
+
+///|
+/// These columns of these rows become `Gone`, but for what is empty.
+async fn Work::make_gone(
+  self : Work,
+  all : Array[(@plan.RowKey, Array[String])],
+  by : Array[@land.Origin],
+) -> Unit {
+  // As it is by now: what is told from one of them may stand in another.
+  let becomes = async fn(one : (@plan.RowKey, Array[String])) {
+    guard self.ask(() => self.store.get(one.0)) is Some(row) else {
+      return None
+    }
+    let cells = row.cells.copy()
+    for column in one.1 {
+      if !(cells.get(column) is (None | Some(Null))) {
+        cells[column] = Gone
+      }
+    }
+    guard cells != row.cells else { return None }
+    Some((one.0, row, cells))
+  }
+  let ahead = []
+  for one in all {
+    if becomes(one) is Some(change) {
+      ahead.push(change)
+    }
+  }
+  self.spread_ahead(ahead)
+  for one in all {
+    if becomes(one) is Some((key, row, cells)) {
+      self.write(key, row, cells, by)
+    }
+  }
 }
 
 ///|
@@ -281,14 +301,7 @@ async fn Work::made_gone(
     erased,
     told?,
   )
-  for key, columns in gone {
-    guard self.store.now.get(key) is Some(Some(row)) else { continue }
-    let cells = row.cells.copy()
-    for column in columns {
-      cells[column] = Gone
-    }
-    self.write(key, row, cells, [@land.by_erasing])
-  }
+  self.make_gone(gone.to_array(), [@land.by_erasing])
   (whose, gone.keys().collect())
 }
 
