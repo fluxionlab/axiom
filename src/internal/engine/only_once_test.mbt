@@ -216,7 +216,7 @@ async fn needs_order(
         says ==
         "broken: NEEDS-ORDER \{two}: nothing says which of them is first"
       }) else {
-      fail("it says \{one}")
+      fail("it says \{@debug.to_string(one)}")
     }
   }
 }
