@@ -21,6 +21,12 @@ pub fn zone(name : String) -> Zone {
 }
 
 ///|
+/// Its name, which `zone` and the JSON of a payload take back.
+pub fn Zone::text(self : Zone) -> String {
+  self.name
+}
+
+///|
 /// A column with the name of a time zone, as each shop has its own.
 pub let time_zone : Type[Zone] = {
   plan: Zone,

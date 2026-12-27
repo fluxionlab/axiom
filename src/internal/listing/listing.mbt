@@ -359,6 +359,10 @@ pub fn listing(
         })
       }),
     ),
+    ..section(
+      "shown of another row, whatever the policies over there say",
+      shown_there(written.policies),
+    ),
     ..section("let through, and why", let_through(written.let_through)),
     ..section(
       "rules that come back to themselves",

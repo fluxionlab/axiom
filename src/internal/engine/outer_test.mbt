@@ -370,10 +370,7 @@ let all_payouts : @plan.QueryPlan = {
       who: anybody,
       where_: Lit(Bool(true)),
       shows: [
-        {
-          path: { from: "Payout", hops: [], column: "amount", ty: Int, },
-          even_if_hidden: None,
-        },
+        { path: { from: "Payout", hops: [], column: "amount", ty: Int, }, },
       ],
       only_by: [],
       only_to_exclude: false,

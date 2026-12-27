@@ -18,6 +18,12 @@ pub fn[E] Id::parse(raw : String) -> Id[E] {
 }
 
 ///|
+/// To be sent along with a page or a message, and taken back by `parse`, or where it stands in the JSON of a payload.
+pub fn[E] Id::text(self : Id[E]) -> String {
+  self.raw
+}
+
+///|
 /// Which version of which row of `E` somebody has looked at. A query hands it over (`version`), and a
 /// dispatch is given it back (`looked_at`). It is another one as soon as somebody has written the row; what
 /// the framework computes in it is not counted, so a total may have changed and the version be the same.
@@ -55,6 +61,12 @@ pub struct Points[R] {
 ///|
 pub impl[E] Eq for Points[E] with fn equal(a, b) {
   a.raw == b.raw
+}
+
+///|
+/// To be sent along with a page. In the JSON of a payload it is taken back.
+pub fn[E] Points::text(self : Points[E]) -> String {
+  self.raw
 }
 
 ///|
@@ -306,6 +318,17 @@ pub struct Blob {
 }
 
 ///|
+/// As the JSON of a payload takes it back: `key`, `size` and `media`. Whoever has it has not what is in it, and only he
+/// who has handed the object in can name it in a dispatch.
+pub fn Blob::to_json(self : Blob) -> Json {
+  {
+    "key": Json::string(self.key),
+    "size": @text.json_of_int(self.size),
+    "media": Json::string(self.media),
+  }
+}
+
+///|
 pub let blob : Type[Blob] = {
   plan: Blob,
   enc: b => Many([Text(b.key), Int(b.size), Text(b.media)]),
@@ -328,6 +351,12 @@ pub struct Vector {
 ///|
 pub fn Vector::new(at : Array[Double]) -> Vector {
   { at: at.copy(), }
+}
+
+///|
+/// Its numbers, as the JSON of a payload takes them back.
+pub fn Vector::to_json(self : Vector) -> Json {
+  Json::array(self.at.map(x => Json::number(x)))
 }
 
 ///|

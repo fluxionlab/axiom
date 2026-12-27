@@ -699,7 +699,7 @@ async test "the content of a large object is handed over, or it is said why ther
     // How long a name is was taken from inside of it, and is personal like the name.
     let row = app.ask(faces, by=clerk, [faces.f.of_.to(ann)]).rows[0]
     guard row[faces.f.letters] is Visible(n) else { fail("not visible") }
-    ignore(n.inside(n => assert_eq(n, 3L)))
+    assert_true(n is Known(3L))
     ignore(app.dispatch(leaves, by=clerk, [leaves.f.who.to(ann)]))
     assert_true(face(clerk.widen(), ann) is Erased)
     assert_true(face(clerk.widen(), @m.Id::parse("nobody")) is NoRow)
@@ -846,7 +846,7 @@ async test "what comes as JSON is what was declared, or is refused by the name o
           .born(guest)[0]
         let row = o.app.ask(faces, by=o.clerk(), [faces.f.of_.to(id)]).rows[0]
         guard row[faces.f.letters] is Visible(n) else { fail("not visible") }
-        ignore(n.inside(n => assert_eq(n, 5L)))
+        assert_true(n is Known(5L))
       })
     }
     assert_eq(join({ "name": "Bruno", "pin": "12", "code": "c" }), "done")
@@ -1013,20 +1013,27 @@ async test "several things are done by the time that was given for them, or none
   stores("let_in_within", async fn(store) {
     let o = office_at(store)
     let clerk = o.clerk()
+    let ann = o.joined("Ann")
+    let gone = [leaves.f.who.to(ann)]
     let puts_two = async fn(within, pause : Int32) {
       came_to(() => {
         o.app.transaction(by=clerk, within~, async fn(tx) {
           let box = tx.dispatch(puts, []).born(box)[0]
           ignore(tx.dispatch(opens, [opens.f.box.to(box)]))
           @async.sleep(pause)
-          assert_eq(tx.ask(letters, []).rows.length(), 0)
+          // It is asked as of now, with what this one has done.
+          ignore(tx.dispatch(leaves, gone))
+          let she = tx.ask(faces, [faces.f.of_.to(ann)]).rows[0]
+          assert_true(she[faces.f.here] is Gone)
           box
         })
       })
     }
-    assert_eq(puts_two(@m.minutes(1), 0), "done")
     let late = puts_two(@m.seconds(1L), 3000)
     assert_true(late != "done", msg=late)
+    let she = o.app.ask(faces, by=clerk, [faces.f.of_.to(ann)]).rows[0]
+    assert_true(she[faces.f.here] is Here)
+    assert_eq(puts_two(@m.minutes(1), 0), "done")
     // What another system reports has no place in one.
     let brings_in = came_to(() => {
       o.app.transaction(by=o.door.outside(the_press), within=@m.minutes(1), async fn(

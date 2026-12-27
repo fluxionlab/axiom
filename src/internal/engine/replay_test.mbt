@@ -31,7 +31,6 @@ let small : @plan.PolicyPlan = {
   where_: Apply(Less, [Cell(Line, of_slip("note", Int)), number(100L)]),
   shows: ["due", "code", "state", "name"].map(c => {
     path: of_slip(c, slip.column(c).unwrap().ty),
-    even_if_hidden: None,
   }),
   only_by: [],
   only_to_exclude: false,

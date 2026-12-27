@@ -82,13 +82,13 @@ let cap : @kernel.Cap = @kernel.Cap::mint()
 ///|
 async fn all_seen(t : @trial.Trial) -> Array[Seen] {
   let f = parcel.f
-  let depots = t.rows(depot).map(d => (d.id().pointer(), d.id().text(cap)))
+  let depots = t.rows(depot).map(d => (d.id().pointer(), d.id().text()))
   t
   .rows(parcel)
   .map(r => {
-    id: r.id().text(cap),
-    depot: r[f.depot].text(cap),
-    owner: r[f.owner].text(cap),
+    id: r.id().text(),
+    depot: r[f.depot].text(),
+    owner: r[f.owner].text(),
     now: r[f.now],
     now_at: r[f.now].bind(at => {
       depots.iter().find_first(d => d.0 == at).map(d => d.1)
@@ -219,7 +219,7 @@ async fn not_the_same(t : @trial.Trial) -> Array[String] {
   let wrong = []
   let depots : Array[(@m.Points[Depot], Int64)] = []
   for d in t.rows(depot) {
-    let id = d.id().text(cap)
+    let id = d.id().text()
     let at = d.id().pointer()
     depots.push((at, d[depot.f.level]))
     same(
@@ -286,7 +286,7 @@ async fn not_the_same(t : @trial.Trial) -> Array[String] {
   let is_ = t
     .rows(spot)
     .map(r => {
-      "\{r[s.depot].text(cap)} \{r[s.site]} \{r[s.tag]}: many=\{r[s.there]} every=\{r[s.every]} worth=\{r[s.worth]} last=\{@debug.to_string(r[s.last])} first_note=\{@debug.to_string(r[s.first_note])}"
+      "\{r[s.depot].text()} \{r[s.site]} \{r[s.tag]}: many=\{r[s.there]} every=\{r[s.every]} worth=\{r[s.worth]} last=\{@debug.to_string(r[s.last])} first_note=\{@debug.to_string(r[s.first_note])}"
     })
   not_as(wrong, "spots", is_, has_to)
   let y = yard.f
@@ -312,11 +312,11 @@ async fn not_the_same(t : @trial.Trial) -> Array[String] {
     "spots of depots",
     t
     .rows(depot)
-    .map(d => "\{d.id().text(cap)}: \{d[depot.f.spots]} \{d[depot.f.tags]}"),
+    .map(d => "\{d.id().text()}: \{d[depot.f.spots]} \{d[depot.f.tags]}"),
     t
     .rows(depot)
     .map(d => {
-      let id = d.id().text(cap)
+      let id = d.id().text()
       let (many, tags) = of_spots(spots, k => k.0 == id)
       "\{id}: \{many} \{tags}"
     }),
@@ -369,7 +369,7 @@ async fn snap(t : @trial.Trial) -> Snap {
   let left = Map([])
   for p in t.rows(person) {
     if p[person.f.presence] is Left {
-      left[p.id().text(cap)] = ()
+      left[p.id().text()] = ()
     }
   }
   let bays = Map([])

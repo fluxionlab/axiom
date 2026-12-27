@@ -271,11 +271,7 @@ async fn AtOneBox::puts_in(
           layers: [],
           until: None,
         },
-        cells={
-          "box_id": Text(into.text(t.under().env.cap)),
-          "at": Int(at),
-          "no": Int(no),
-        },
+        cells={ "box_id": Text(into.text()), "at": Int(at), "no": Int(no) },
         seen={},
       ),
     ),

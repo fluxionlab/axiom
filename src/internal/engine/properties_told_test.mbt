@@ -47,7 +47,6 @@ let who_has_it : @plan.PolicyPlan = {
   where_: same(cell(Line, "Safe", "owner", Id("User")), MineId),
   shows: ["word", "pin", "state"].map(c => {
     path: { from: "Safe", hops: [], column: c, ty: words, },
-    even_if_hidden: None,
   }),
   only_by: [],
   only_to_exclude: false,

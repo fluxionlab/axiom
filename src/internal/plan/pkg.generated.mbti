@@ -537,7 +537,6 @@ pub(all) enum Let {
   NeverAsked
   OnlyKeptWhereTurned
   NobodyLooks
-  ShownThoughHidden(String)
   HoweverLate
   Skipped
 }
@@ -1041,7 +1040,6 @@ pub(all) struct SaidPlan {
 #derive(Eq, @debug.Debug)
 pub(all) struct SeePlan {
   path : Path
-  even_if_hidden : String?
 }
 
 #derive(Eq, @debug.Debug)

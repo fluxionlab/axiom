@@ -357,12 +357,9 @@ async fn[I] pagers_come_to(
               until: None,
             },
             cells=if alone {
-              { "one_id": Text(one.text(cap)) }
+              { "one_id": Text(one.text()) }
             } else {
-              {
-                "one_id": Text(one.text(cap)),
-                "other_id": Text(other.text(cap)),
-              }
+              { "one_id": Text(one.text()), "other_id": Text(other.text()) }
             },
             seen={},
           ),

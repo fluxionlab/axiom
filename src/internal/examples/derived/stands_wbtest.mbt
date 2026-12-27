@@ -436,9 +436,9 @@ async fn Rota::by(
   let cap = self.t.under().env.cap
   let cells : @plan.Cells = { "day": Int(what.1), "hours": Int(what.2) }
   if altered.iter().any(i => i.asked.name == what.0) {
-    cells["shift_id"] = Text(self.shift.text(cap))
+    cells["shift_id"] = Text(self.shift.text())
   } else {
-    cells["crew_id"] = Text(self.crew.text(cap))
+    cells["crew_id"] = Text(self.crew.text())
   }
   let cause : @run.Cause = Asked(
     interaction=what.0,
@@ -506,7 +506,7 @@ async fn Rota::rows(self : Rota) -> String {
 async fn Rota::only_day(self : Rota) -> String {
   let all = self.t.rows(day).filter(d => d[day.f.crew] == self.crew)
   guard all is [one] else { fail("\{all.length()} days") }
-  one.id().text(self.t.under().env.cap)
+  one.id().text()
 }
 
 ///|

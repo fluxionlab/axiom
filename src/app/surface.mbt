@@ -134,7 +134,7 @@ pub fn[S, E] Done::version(
   entity : @model.Entity[E],
   id : @model.Id[E],
 ) -> @model.Version[E]? {
-  let id = id.text(self.cap)
+  let id = id.text()
   self.versions
   .get({ entity: entity.plan(self.cap).name, id, })
   .map(version => @model.Version::parse(@plan.version_text(id, version)))

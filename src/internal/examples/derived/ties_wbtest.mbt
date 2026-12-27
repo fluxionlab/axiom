@@ -200,7 +200,7 @@ async test "two that come to one place in one dispatch are told apart by their i
               for r in mine {
                 let c = place(r).compare(place(best))
                 let c = if c == 0 {
-                  r.id().text(cap).compare(best.id().text(cap))
+                  r.id().text().compare(best.id().text())
                 } else {
                   c
                 }
