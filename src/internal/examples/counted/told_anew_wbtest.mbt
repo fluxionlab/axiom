@@ -406,7 +406,7 @@ let told_anew : @m.Module = @m.module_(
           of=e => e[i.bowl],
           missing=not_found,
           where_=(x, _) => x[f.state].among([Open]),
-          through=poster_pen.rows_in_turn(f.nr.rising()),
+          through=poster_pen.rows_in_turn(by=[f.nr.rising()]),
           (x, _) => {
             @m.always(
               poster_pen.apply(

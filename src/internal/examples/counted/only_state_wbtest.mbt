@@ -164,7 +164,7 @@ fn only_state(counts : Counts_, another~ : Bool = false) -> @m.Module {
             where_=(_, _) => @m.lit(true),
             // The new ones are of the yard as well.
             through?=if another {
-              Some(load_pen.rows_in_turn(load.f.nr.rising()))
+              Some(load_pen.rows_in_turn(by=[load.f.nr.rising()]))
             } else {
               None
             },
