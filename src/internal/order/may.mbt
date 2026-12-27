@@ -2726,6 +2726,29 @@ pub fn rows_clash(ground : &Ground, may : May) -> Array[Place] {
 }
 
 ///|
+/// Where one of the rows of a set may go by what another of them writes.
+pub fn rows_find(ground : &Ground, may : May) -> Array[Place] {
+  let hits = []
+  for i, one in may.each {
+    for at, all in one.does {
+      guard all.iter().any(d => d.act.changes()) else { continue }
+      for j, other in may.each {
+        guard i != j else { continue }
+        for x, _ in other.asks {
+          if at.is_like(x) &&
+            !(at_row(at, one.host) && at_row(x, other.host)) &&
+            may_be_one(ground, at, x) &&
+            !hits.contains(x) {
+            hits.push(x)
+          }
+        }
+      }
+    }
+  }
+  hits
+}
+
+///|
 /// What it may write into this column of a row that is only made in the layer. None: something of which it cannot be
 /// told what it is.
 pub fn May::given_to(

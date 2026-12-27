@@ -141,14 +141,15 @@ pub struct Facts {
   // private fields
 }
 pub fn Facts::always(Self, @plan.Ast, payload~ : Bool, of? : String) -> Bool
-pub fn Facts::between(Self, @plan.StepPlan, @plan.StepPlan, May, May) -> Between
 pub fn Facts::column(Self, String, String) -> @plan.ColumnPlan?
 pub fn Facts::entity(Self, String) -> @plan.EntityPlan?
+pub fn Facts::has_a_say(Self, String, Kind) -> Bool
 pub fn Facts::limits_of(Self, String) -> @plan.LimitsPlan?
 pub fn Facts::may_rule_out(Self, String, String) -> Bool
 pub fn Facts::new(@plan.Program) -> Self
 pub fn Facts::pointing_at(Self, String) -> Array[(String, String, Bool)]
 pub fn Facts::removed_too(Self, String) -> Array[(String, String)]
+pub fn Facts::says_of(Self, @plan.StepPlan, @plan.StepPlan, Array[Kind]) -> Between
 pub fn Facts::steady(Self, String, String) -> Bool
 pub fn Facts::sure_of(Self, @plan.StepPlan) -> Sure?
 pub fn Facts::whose(Self, Kind) -> Array[String]
@@ -362,6 +363,13 @@ pub(all) enum Told {
   PassedBy
   AsBorn(String)
 }
+
+pub struct Touches {
+  // private fields
+}
+pub fn Touches::add(Self, May) -> Unit
+pub fn Touches::none() -> Self
+pub fn Touches::shared(Self, Self) -> Array[Kind]
 
 pub(all) struct Use {
   finds : Bool

@@ -77,7 +77,72 @@ pub fn Facts::whose(self : Facts, kind : Kind) -> Array[String] {
 }
 
 ///|
-/// What two rules of one layer have to do with each other.
+/// Of which kinds one may write and go by something, whichever rows these are.
+pub struct Touches {
+  /// How it writes them: see `way_of`.
+  priv writes : Map[Kind, Array[Int32]]
+  priv asks : Map[Kind, Unit]
+}
+
+///|
+pub fn Touches::none() -> Touches {
+  { writes: Map([]), asks: Map([]), }
+}
+
+///|
+/// What this one may do counts as well.
+pub fn Touches::add(self : Touches, may : May) -> Unit {
+  for at, all in may.does {
+    let ways = self.writes.get_or_init(at.kind(), () => [])
+    for one in all {
+      let way = way_of(one.act)
+      if !ways.contains(way) {
+        ways.push(way)
+      }
+    }
+  }
+  for at, _ in may.asks {
+    self.asks[at.kind()] = ()
+  }
+}
+
+///|
+/// Two that do something in the same one of the first three ways go well together, whoever is first and whatever they go
+/// by (`either_way`). Of the others that cannot be told by this.
+fn way_of(act : Act) -> Int32 {
+  match act {
+    Counts => 0
+    Makes(false) | Rekeys => 1
+    Takes => 2
+    _ => 3
+  }
+}
+
+///|
+/// What both have to do with: what one of them writes and the other goes by, or both write.
+pub fn Touches::shared(self : Touches, other : Touches) -> Array[Kind] {
+  let out = []
+  let look = (one : Touches, other : Touches) => {
+    for kind, ways in one.writes {
+      guard !out.contains(kind) else { continue }
+      let read = other.asks.contains(kind) &&
+        ways.iter().any(way => way is (1 | 3))
+      if read ||
+        (
+          other.writes.get(kind) is Some(others) &&
+          ways.iter().any(p => others.iter().any(q => p != q || p == 3))
+        ) {
+        out.push(kind)
+      }
+    }
+  }
+  look(self, other)
+  look(other, self)
+  out
+}
+
+///|
+/// What two rules of one layer have to do with each other, and who has a say in which of them is first.
 pub(all) struct Between {
   /// All of which one may write what the other writes or goes by. Empty where they are nothing to each other.
   kinds : Array[Kind]
@@ -85,6 +150,25 @@ pub(all) struct Between {
   pens : Array[String]
   /// Those of them that have a say in any of these.
   count : Array[String]
+}
+
+///|
+/// `kinds`: what they have to do with each other.
+pub fn Facts::says_of(
+  self : Facts,
+  a : @plan.StepPlan,
+  b : @plan.StepPlan,
+  kinds : Array[Kind],
+) -> Between {
+  let pens = a.turns.map(t => t.pen).filter(pen => b.turn_of(pen) is Some(_))
+  let count = pens.filter(pen => kinds.iter().any(k => self.has_a_say(pen, k)))
+  { kinds, pens, count, }
+}
+
+///|
+/// Whether it is for this pen to say who is first there.
+pub fn Facts::has_a_say(self : Facts, pen : String, kind : Kind) -> Bool {
+  pen == @plan.ANYBODY || self.whose(kind).contains(pen)
 }
 
 ///|
@@ -106,54 +190,8 @@ pub fn Between::turns(
 /// Which of these none of those that count has a say in: there it is not said who is first, whatever they have given.
 pub fn Between::left_out(self : Between, facts : Facts) -> Array[Kind] {
   self.kinds.filter(kind => {
-    let whose = facts.whose(kind)
-    !self.count.iter().any(pen => has_a_say(whose, pen))
+    !self.count.iter().any(pen => facts.has_a_say(pen, kind))
   })
-}
-
-///|
-fn has_a_say(whose : Array[String], pen : String) -> Bool {
-  whose.contains(pen) || pen == @plan.ANYBODY
-}
-
-///|
-/// `x`, `y`: what each may do.
-pub fn Facts::between(
-  self : Facts,
-  a : @plan.StepPlan,
-  b : @plan.StepPlan,
-  x : May,
-  y : May,
-) -> Between {
-  let kinds : Array[Kind] = []
-  let writes = (d : Does) => d.act.changes()
-  let look = (x : May, y : May) => {
-    for at, mine in x.does {
-      let kind = at.kind()
-      guard !kinds.contains(kind) else { continue }
-      if (
-          mine.iter().any(writes) &&
-          y.asks.iter().any(other => other.0.kind() == kind)
-        ) ||
-        y.does
-        .iter()
-        .any(other => {
-          other.0.kind() == kind &&
-          mine
-          .iter()
-          .any(p => other.1.iter().any(q => !either_way(p.act, q.act, true)))
-        }) {
-        kinds.push(kind)
-      }
-    }
-  }
-  look(x, y)
-  look(y, x)
-  let pens = a.turns.map(t => t.pen).filter(pen => b.turn_of(pen) is Some(_))
-  let count = pens.filter(pen => {
-    kinds.iter().any(kind => has_a_say(self.whose(kind), pen))
-  })
-  { kinds, pens, count, }
 }
 
 ///|

@@ -49,7 +49,8 @@ pub fn judged(program : @plan.Program) -> Judged {
     for way in tree.endless {
       round.push((rules.root(), way))
     }
-    for layer in rules.layers() {
+    for l, layer in rules.layers() {
+      rules.against(l).each(tell)
       for x, i in layer {
         rules.alone(i).each(tell)
         for j in layer[x:] {

@@ -38,6 +38,7 @@ pub fn Rules::of(
         []
       },
       layers,
+      said: Array::make(layers.length(), None),
       layer_of,
       around: tree.doings.mapi((d, doing) => {
         layer_of[doing.path.length()].around(d)
@@ -119,8 +120,22 @@ fn Rules::told(
   b : String,
   why : Why,
   found : Found,
+  pens~ : Array[String] = [],
 ) -> Meeting {
+  let facts = self.judge.program.plain
+  let kinds = found.at.map(at => at.kind())
+  let whose = []
+  for kind in kinds {
+    let all = facts.whose(kind)
+    if !whose.contains(all) {
+      whose.push(all)
+    }
+  }
   {
+    whose,
+    idle: pens.filter(pen => {
+      !kinds.iter().any(kind => facts.has_a_say(pen, kind))
+    }),
     roots: [self.root()],
     a: self.name(a),
     b,
@@ -166,22 +181,76 @@ pub fn Rules::alone(
       out.push(self.told(i, self.name(i), Handed, found))
     }
   }
-  if step.host is Each(each) && !(each.order is By(_)) {
+  if step.host is Each(each) && self.rows_left(i, each) is Some((left, no_say)) {
     let found = judge.settle_far([i], all, far => {
       judge.solve(judge.begun(side), w => {
         let sides = []
         judge.led_by(side, "c", sides, far)
-        sides.sort_by((x, y) => place_of(x.line).compare(place_of(y.line)))
+        sides.sort_by((x, y) => judge.place_of(x.d).compare(judge.place_of(y.d)))
         let handed = if first_layer { judge.handed(w, side).came } else { [] }
         let mays = judge.look_in_turn(w, [..sides, side], handed, 2, pair=false)
-        @order.rows_clash(judge.names(w), mays[mays.length() - 1])
+        let may = mays[mays.length() - 1]
+        let hits = @order.rows_clash(judge.names(w), may)
+        if no_say {
+          hits.append(@order.rows_find(judge.names(w), may))
+        }
+        hits.filter(at => left is None || left.unwrap().contains(at.kind()))
       })
     })
     if found is Some(found) {
-      out.push(self.told(i, step.name, Rows, found))
+      let pens = each.order_from.map_or([], pen => [pen])
+      out.push(self.told(i, step.name, Rows, found, pens~))
     }
   }
   out
+}
+
+///|
+/// In what the rows of a set may meet so that nothing says which is first; None where there is no such thing. The pen that
+/// has given them an order may have no say there. Where it has none in anything that they have to do with each other, one
+/// must not find what another has written either: `true`. An order by which the first few are told is the rule's own.
+fn Rules::rows_left(
+  self : Rules,
+  i : Int32,
+  each : @plan.EachPlan,
+) -> (Array[@order.Kind]?, Bool)? {
+  guard each.order is By(_) else { return Some((None, false)) }
+  guard each.order_from is Some(pen) else { return None }
+  let touches = @order.Touches::none()
+  touches.add(self.judge.alone[i])
+  let kinds = touches.shared(touches)
+  let left = kinds.filter(kind => {
+    !self.judge.program.plain.has_a_say(pen, kind)
+  })
+  if left is [] {
+    None
+  } else {
+    Some((Some(left), left.length() == kinds.length()))
+  }
+}
+
+///|
+/// Why what is said in this layer is no order at all.
+pub fn Rules::against(self : Rules, layer : Int32) -> Array[Meeting] {
+  guard self.judge.said[layer] is Some(said) else { return [] }
+  said.wrong.map(one => {
+    let (a, b) = match one {
+      Pens(a, b, _, _) => (a, b)
+      By(a, _, _) => (a, a)
+      Round([a, b, ..]) => (a, b)
+      Round(all) => (all.join(", "), all.join(", "))
+    }
+    {
+      roots: [self.root()],
+      a,
+      b,
+      at: [],
+      when_: [],
+      whose: [],
+      idle: [],
+      why: Against(one),
+    }
+  })
 }
 
 ///|
@@ -211,10 +280,15 @@ pub fn Rules::pair(
 
 ///|
 fn Rules::pair_(self : Rules, i : Int32, j : Int32, all : Bool) -> Meeting? {
+  let pens = self.judge.between(i, j).map_or([], between => between.pens)
   for one in self.beside(i, j) {
-    let (a, b, world, why) = one
+    let (a, b, world, why, left) = one
     let meet = (w : World, items : Int32, far : Far) => {
-      self.judge.pair(w, a, b, items, far)
+      let hits = self.judge.pair(w, a, b, items, far)
+      match left {
+        Some(left) => hits.filter(at => left.contains(at.kind()))
+        None => hits
+      }
     }
     let found = self.judge.settle_far([i, j], all, far => {
       match self.judge.solve(world, w => meet(w, 1, far)) {
@@ -225,7 +299,7 @@ fn Rules::pair_(self : Rules, i : Int32, j : Int32, all : Bool) -> Meeting? {
       }
     })
     if found is Some(found) {
-      return Some(self.told(i, self.name(j), why, found))
+      return Some(self.told(i, self.name(j), why, found, pens~))
     }
   }
   None
@@ -233,27 +307,35 @@ fn Rules::pair_(self : Rules, i : Int32, j : Int32, all : Bool) -> Meeting? {
 
 ///|
 /// In which ways the two come to stand beside each other, those left out in which it is said which of
-/// them is first.
+/// them is first. Where it is said by those that have a say in something they have to do with, and not in all of it, the rest is
+/// told with it: of that it is not said.
 fn Rules::beside(
   self : Rules,
   i : Int32,
   j : Int32,
-) -> Array[(Side, Side, World, Why)] {
+) -> Array[(Side, Side, World, Why, Array[@order.Kind]?)] {
   let judge = self.judge
   let out = []
   // What is only listed comes last, so that it does not hide what is asked for.
   let ties = []
+  let left = match judge.between(i, j) {
+    Some(between) => between.left_out(judge.program.plain)
+    None => []
+  }
   for way in judge.ways(i, j) {
     let a = judge.side(i, way, false)
     let b = judge.side(j, way, true)
     guard judge.both(a, b, way) is Some(world) else { continue }
-    guard a.line is Some(p) && b.line is Some(q) else {
-      out.push((a, b, world, Why::Meet))
+    guard judge.turns(i, j) is Some((p, q)) else {
+      out.push((a, b, world, Why::Meet, None))
       continue
+    }
+    if left is [_, ..] {
+      out.push((a, b, world, Meet, Some(left)))
     }
     guard p.place == q.place else { continue }
     if @order.level(p, q) is Some(level) {
-      out.push((a, b, world, Level(level)))
+      out.push((a, b, world, Level(level), None))
       continue
     }
     let u = judge.stand(world, a.d, a.tags)
@@ -262,7 +344,7 @@ fn Rules::beside(
     let one = world.copy()
     one.merge(u.event.id(), v.event.id())
     if one.settle() {
-      out.push((a, b, one, Level(OneCause)))
+      out.push((a, b, one, Level(OneCause), None))
     }
     // Two rows have, and they are alike in all that is gone by: the ids tell it.
     let two = world.copy()
@@ -274,7 +356,7 @@ fn Rules::beside(
       )
     }
     if two.settle() {
-      ties.push((a, b, two, Why::Tie))
+      ties.push((a, b, two, Why::Tie, None))
     }
   }
   [..out, ..ties]
