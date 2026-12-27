@@ -8,18 +8,7 @@ async fn Work::turns_ahead(self : Work, calls : Array[Call]) -> Unit {
   guard !(self.root.root is Seed) && !self.once_more() else { return }
   let from = calls.map(call => (call.event.node, call.event.stand(self)))
   let rule = calls[0].step.name
-  // What is foretold of these alone is not to be taken for all that comes in this layer.
-  let apart = {
-    ..self,
-    coming: [],
-    coming_as: Map([]),
-    coming_with: ByValue::new(),
-    coming_by: Map([]),
-    makers: Map([]),
-    turning: Map([]),
-    turning_as: ByValue::new(),
-    since: Some((self.root.layer_of(calls[0].event.node), rule)),
-  }
+  let apart = self.since_then(calls[0].event.node, rule)
   let starts : Map[Int32, Unit] = Map([])
   for one in from {
     starts[one.0] = ()
@@ -59,6 +48,24 @@ async fn Work::turns_ahead(self : Work, calls : Array[Call]) -> Unit {
     guard self.dry is None else { break }
   }
   apart.layer_ahead(calls)
+}
+
+///|
+/// The same dispatch with nothing foretold in it yet, for what one rule does that the node causes: all that comes before
+/// the rule is done by now, so nothing foretold of that is to be waited for any more. And what is foretold of this rule
+/// alone is not to be taken for all that comes in the layer.
+fn Work::since_then(self : Work, node : Int32, rule : String) -> Work {
+  {
+    ..self,
+    coming: [],
+    coming_as: Map([]),
+    coming_with: ByValue::new(),
+    coming_by: Map([]),
+    makers: Map([]),
+    turning: Map([]),
+    turning_as: ByValue::new(),
+    since: Some((self.root.layer_of(node), rule)),
+  }
 }
 
 ///|
