@@ -152,7 +152,7 @@ test "a number that is only added to, whoever asks for it" {
         }),
       ]
     }),
-    content="nothing to say",
+    content="1 1: Jar.n",
   )
   // Written and not added.
   inspect(
@@ -179,7 +179,7 @@ test "one rule for two hits, where nothing of the hit is in what it does" {
       ).otherwise(a.jar_pen.apply(put(a, x, by(e), n(0), Loose)))
     })
   }
-  inspect(met(a => [room(a, _ => n(0))]), content="nothing to say")
+  inspect(met(a => [room(a, _ => n(0))]), content="1 1: Jar.held")
   // Now it can be seen which of them has got it.
   inspect(met(a => [room(a, e => e[a.hit.f.amount])]), content="1 1: Jar.held")
   // One more, up to three.
@@ -194,7 +194,7 @@ test "one rule for two hits, where nothing of the hit is in what it does" {
         }),
       ]
     }),
-    content="nothing to say",
+    content="1 1: Jar.n",
   )
   // Two columns change places.
   inspect(
@@ -209,7 +209,7 @@ test "one rule for two hits, where nothing of the hit is in what it does" {
         }),
       ]
     }),
-    content="nothing to say",
+    content="1 1: Jar.n, Jar.m",
   )
 }
 
@@ -227,7 +227,7 @@ test "two rules that each write what the other goes by" {
         }),
       ]
     }),
-    content="nothing to say",
+    content="1 1: Jar.n | 1 2: Jar.n, Jar.m | 2 2: Jar.m",
   )
 }
 
@@ -236,24 +236,24 @@ test "two rules that bring a row into one state" {
   let skips = (_ : @m.Host[Jar, Hit]) => @m.skip(why="shut already")
   inspect(
     met(a => [goes_shut(a, why(a, 1)), goes_shut(a, why(a, 2))]),
-    content="1 2: Jar.state, Jar.why",
+    content="1 1: Jar.state, Jar.why | 1 2: Jar.state, Jar.why | 2 2: Jar.state, Jar.why",
   )
   inspect(
     met(a => [goes_shut(a, why(a, 1)), goes_shut(a, why(a, 1))]),
-    content="nothing to say",
+    content="1 1: Jar.state, Jar.why | 1 2: Jar.state, Jar.why | 2 2: Jar.state, Jar.why",
   )
   // Whether it is open is asked beforehand by both, or by one.
   inspect(
     met(a => [shuts_if_open(a, 1, skips), shuts_if_open(a, 1, skips)]),
-    content="nothing to say",
+    content="1 1: Jar.state, Jar.why | 1 2: Jar.state, Jar.why | 2 2: Jar.state, Jar.why",
   )
   inspect(
     met(a => [shuts_if_open(a, 1, skips), goes_shut(a, why(a, 1))]),
-    content="nothing to say",
+    content="1 1: Jar.state, Jar.why | 1 2: Jar.state, Jar.why | 2 2: Jar.state, Jar.why",
   )
   inspect(
     met(a => [shuts_if_open(a, 1, skips), shuts_if_open(a, 2, skips)]),
-    content="1 2: Jar.state, Jar.why",
+    content="1 1: Jar.state, Jar.why | 1 2: Jar.state, Jar.why | 2 2: Jar.state, Jar.why",
   )
   // Whoever is second does something else.
   inspect(
@@ -263,14 +263,14 @@ test "two rules that bring a row into one state" {
         goes_shut(a, why(a, 1)),
       ]
     }),
-    content="1 2: Jar.state",
+    content="1 1: Jar.state, Jar.why, Jar.n | 1 2: Jar.state, Jar.why | 2 2: Jar.state, Jar.why",
   )
   // What each writes with it is another column.
   inspect(
     met(a => {
       [shuts_if_open(a, 1, skips), goes_shut(a, [x => x.set(a.jar.f.n, n(1))])]
     }),
-    content="1 2: Jar.state",
+    content="1 1: Jar.state, Jar.why | 1 2: Jar.state | 2 2: Jar.state, Jar.n",
   )
   // Each makes a row with it, of the same number or another.
   let and_one = (a : All, by : Int64) => {
@@ -282,7 +282,7 @@ test "two rules that bring a row into one state" {
   )
   inspect(
     met(one=true, a => [and_one(a, 1), and_one(a, 1)]),
-    content="nothing to say",
+    content="1 2: Jar.state",
   )
 }
 
@@ -297,10 +297,10 @@ test "a switch" {
     })
   }
   let turns = (a : All) => on(a, x => a.jar_pen.apply(x.set(a.jar.f.n, n(0))))
-  inspect(met(a => [turns(a)]), content="nothing to say")
+  inspect(met(a => [turns(a)]), content="1 1: Jar.n")
   inspect(
     met(a => [on(a, _ => @m.skip(why="it is on")), turns(a)]),
-    content="1 2: Jar.n",
+    content="1 1: Jar.n | 1 2: Jar.n | 2 2: Jar.n",
   )
 }
 
@@ -322,7 +322,7 @@ test "two rules for two states" {
   }
   inspect(
     met(one=true, a => [writes(a, Shut, 2, None), writes(a, Open, 1, None)]),
-    content="nothing to say",
+    content="1 2: Jar.m",
   )
   inspect(
     met(one=true, a => {
@@ -332,7 +332,7 @@ test "two rules for two states" {
         writes(a, Open, 1, None),
       ]
     }),
-    content="2 3: Jar.m",
+    content="1 3: Jar.state | 2 3: Jar.m",
   )
 }
 
@@ -359,10 +359,13 @@ test "two rules that come to one row from two sides" {
   }
   let both = (a : All) => [from(a, true, 1), from(a, false, 2)]
   // Two jars are hit, one at each end.
-  inspect(met(apart=true, both), content="1 2: Band.state, Band.why")
+  inspect(
+    met(apart=true, both),
+    content="1 1: Band.state, Band.why | 1 2: Band.state, Band.why | 2 2: Band.state, Band.why",
+  )
   // One is, and a band may have both its ends there, or may not.
   inspect(met(one=true, both), content="1 2: Band.state, Band.why")
-  inspect(met(apart=true, one=true, both), content="nothing to say")
+  inspect(met(apart=true, one=true, both), content="1 2: Band.state, Band.why")
 }
 
 ///|
@@ -388,8 +391,8 @@ test "one rule for two hits, about all rows of a set" {
     )
   }
   // One more, up to three, asked in the arm or where the rows are chosen.
-  inspect(met(a => [up(a, true, _ => @m.lit(1L))]), content="nothing to say")
-  inspect(met(a => [up(a, false, _ => @m.lit(1L))]), content="nothing to say")
+  inspect(met(a => [up(a, true, _ => @m.lit(1L))]), content="1 1: Band.why")
+  inspect(met(a => [up(a, false, _ => @m.lit(1L))]), content="1 1: Band.why")
   // As many more as the hit says.
   inspect(
     met(a => [up(a, true, e => e[a.hit.f.amount])]),
@@ -425,7 +428,7 @@ test "a new row, and a rule about all rows of the set it is of" {
   }
   inspect(
     met(one=true, a => [born(a), all(a, WithNew, Open)]),
-    content="1 2: whether the Band made there is there",
+    content="1 2: which Band there are",
   )
   inspect(
     met(one=true, a => [born(a), all(a, OnlyOld, Open)]),
@@ -434,7 +437,7 @@ test "a new row, and a rule about all rows of the set it is of" {
   // It is not born in that state.
   inspect(
     met(one=true, a => [born(a), all(a, WithNew, Shut)]),
-    content="nothing to say",
+    content="1 2: which Band there are",
   )
   // The same, asked in the arm.
   let arm = (a : All, state : St) => {
@@ -446,9 +449,12 @@ test "a new row, and a rule about all rows of the set it is of" {
   }
   inspect(
     met(one=true, a => [born(a), arm(a, Open)]),
-    content="1 2: whether the Band made there is there",
+    content="1 2: which Band there are",
   )
-  inspect(met(one=true, a => [born(a), arm(a, Shut)]), content="nothing to say")
+  inspect(
+    met(one=true, a => [born(a), arm(a, Shut)]),
+    content="1 2: which Band there are",
+  )
   // Only the first of all is looked at, and the new one may be that.
   inspect(
     met(one=true, a => {
@@ -472,7 +478,7 @@ test "a new row, and a rule about all rows of the set it is of" {
         ),
       ]
     }),
-    content="1 2: whether the Band made there is there",
+    content="1 2: which Band there are",
   )
 }
 
@@ -508,14 +514,14 @@ test "two rules that go through one set" {
   }
   inspect(
     met(one=true, a => [all(a, false), all(a, false)]),
-    content="nothing to say",
+    content="1 2: Band.state",
   )
   // The first of those that are open is another one afterwards.
   inspect(
     met(one=true, a => [all(a, false), first(a)]),
     content="1 2: Band.state",
   )
-  inspect(met(a => [first(a)]), content="nothing to say")
+  inspect(met(a => [first(a)]), content="1 1: Band.state")
   // Whoever is second finds none, and refuses.
   inspect(
     met(one=true, a => [all(a, false), all(a, true)]),
@@ -528,11 +534,11 @@ test "two rules that go through one set" {
   }
   inspect(
     met(one=true, a => [removes(a, false), removes(a, false)]),
-    content="nothing to say",
+    content="1 2: which Band there are",
   )
   inspect(
     met(one=true, a => [removes(a, false), removes(a, true)]),
-    content="1 2: whether a Band",
+    content="1 2: which Band there are",
   )
   // The other makes sure that there is one, and does nothing more.
   let sure = (a : All) => {
@@ -552,6 +558,6 @@ test "two rules that go through one set" {
   }
   inspect(
     met(one=true, a => [removes(a, false), sure(a)]),
-    content="1 2: the key",
+    content="1 2: which Band there are",
   )
 }

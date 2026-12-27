@@ -495,123 +495,6 @@ fn baskets_text(
 }
 
 ///|
-fn basket_cells(rows : Array[BasketNow], memos : Array[MemoNow]) -> Rows_ {
-  let cells : Map[String, Cell_] = Map([])
-  let born : Map[String, Cell_] = Map([])
-  for r in rows {
-    let name = "\{r.k}"
-    cells["\{name} st"] = T(r.points())
-    cells["\{name} n"] = N(r.n)
-    if r.new {
-      born["\{name} n"] = N(2L)
-    }
-  }
-  for d in memos {
-    cells["memo \{d.of} says"] = N(d.says)
-  }
-  let totals = Map([
-    ("sum", rows.fold(init=0L, (s, r) => s + r.n)),
-    ("many", rows.length().to_int64()),
-  ])
-  { cells, born, keys: Map([]), totals, }
-}
-
-///|
-/// What comes of it where nobody sees what the others do of whom nothing is said, empty where that is not
-/// told; and why an order has to be asked for.
-fn baskets_together(
-  rules : Array[OnBaskets],
-  baskets : Array[(Int64, Int64?, Int64?)],
-) -> (Array[String], Array[String]) {
-  let before = (a, b) => {
-    rules[a].place is Some(p) && rules[b].place is Some(q) && p < q
-  }
-  let after = (line : Array[Int32]) => {
-    match baskets_after(line.map(i => rules[i]), baskets, names=line) {
-      Ok((rows, memos)) => Some(basket_cells(rows, memos))
-      Err(_) => None
-    }
-  }
-  // What is asked and what may be done for the baskets there are when these have been done. The number of a basket
-  // never changes, so an arm that this alone rules out for each of them is never done.
-  let reads = (r : OnBaskets, line : Array[Int32]) => {
-    let asks = []
-    let does = []
-    let sure = (a : Asks, k : Int64) => {
-      match a {
-        Any => Some(true)
-        KLess(v) => Some(k < v)
-        FewIn(_) | NamedHolds(_, _) | SumLess(_) | ManyLess(_) => None
-      }
-    }
-    let rows = match baskets_after(line.map(i => rules[i]), baskets) {
-      Ok((rows, _)) => rows
-      Err(_) => []
-    }
-    for x in rows {
-      if r.about is Named(n) && x.k != n.to_int64() + 1L {
-        continue
-      }
-      let mut open = true
-      for arm in [Some((r.asks, r.yes)), r.second] {
-        guard open && arm is Some((a, d)) else { continue }
-        asks.push(a)
-        if sure(a, x.k) != Some(false) {
-          does.push(d)
-        }
-        open = sure(a, x.k) != Some(true)
-      }
-      if open && r.other is Some(d) {
-        does.push(d)
-      }
-    }
-    let out = []
-    if asks.any(a => a is SumLess(_)) || does.any(d => d.holds is GetsSum) {
-      out.push("sum")
-    }
-    if asks.any(a => a is ManyLess(_)) {
-      out.push("many")
-    }
-    out
-  }
-  let asks = has_to_ask(
-    rules.length(),
-    before,
-    (i, line) => {
-      rule: i,
-      alike: false,
-      set: if rules[i].about is InTurn(_, _, _) {
-        Some("cabin")
-      } else {
-        None
-      },
-      takes: None,
-      reads: reads(rules[i], line),
-    },
-    after,
-  )
-  guard put_together(rules.length(), before, after) is Some(all) else {
-    return (["refused"], asks)
-  }
-  let all = all.map(cells => {
-    let rows = []
-    let memos = []
-    for name, cell in cells {
-      if name.strip_suffix(" st") is Some(row) &&
-        cell is T(points) &&
-        cells.get("\{row} n") is Some(N(n)) {
-        rows.push((@string.parse_int64(row) catch { _ => 0L }, n, points))
-      }
-      if name.has_suffix(" says") && cell is N(d) {
-        memos.push(d)
-      }
-    }
-    baskets_text(rows, memos)
-  })
-  (all, asks)
-}
-
-///|
 fn baskets_every_way(
   rules : Array[OnBaskets],
   baskets : Array[(Int64, Int64?, Int64?)],
@@ -639,7 +522,8 @@ async fn baskets_by_engine(
   baskets : Array[(Int64, Int64?, Int64?)],
   set : Bool,
   tries? : Tries,
-) -> (String, Bool) {
+  turned~ : Bool = false,
+) -> String {
   let f = basket.f
   let m = @m.module_(
     "cabins",
@@ -647,7 +531,13 @@ async fn baskets_by_engine(
     wires=w => {
       w.compute(cabin.f.sum, @m.sum(basket, by=f.cabin, value=x => x[f.n]))
       w.compute(cabin.f.many, @m.count(basket, by=f.cabin))
-      w.when_asked(stow, (i, _) => rules.mapi((nth, r) => r.step(i, nth, set)))
+      w.when_asked(stow, (i, _) => {
+        let steps = rules.mapi((nth, r) => r.step(i, nth, set))
+        if turned {
+          steps.rev_in_place()
+        }
+        steps
+      })
     },
   )
   let trial = opened([m], store)
@@ -694,10 +584,9 @@ async fn baskets_by_engine(
       "\{rows} | \{totals} | \{memos}"
     },
   )
-  let old = trial.layer_notes().any(n => n.contains("goes by what was"))
   let late = held_late(trial, tries?)
   trial.close()
-  ("\{got}\{late}", old)
+  "\{got}\{late}"
 }
 
 ///|
@@ -814,22 +703,35 @@ async test "rules by which a basket goes with the one it is in, at random" {
         },
       )
     })
-    let run = (set : Bool) => {
+    let run = async fn(ones : Array[OnBaskets], set : Bool) {
       tries.on(store => baskets_by_engine(store, ones, baskets, set, tries~))
     }
     let show = "\{seed} [\{ones.map(r => r.t()).join("; ")}] baskets \{@debug.to_string(baskets)}"
-    let got = run(true)
+    let got = run(ones, true)
     if ones.any(r => r.by_set(true) && !r.by_set(false) && !(r.asks is Any)) {
-      let arm = run(false)
-      if arm.0 != got.0 {
+      let arm = run(ones, false)
+      if arm != got {
         tries.differs(
-          "\{show}\n  asked by the arm \{arm.0}\n  by the set       \{got.0}",
+          "\{show}\n  asked by the arm \{arm}\n  by the set       \{got}",
         )
       }
     }
     let hand = baskets_every_way(ones, baskets)
-    let (together, asks) = baskets_together(ones, baskets)
-    let end = tries.compare(got, hand, said=said == 0, together~, asks~, show)
+    let end = tries.compare(
+      got,
+      hand,
+      said=said == 0,
+      show,
+      listed_turned=async fn() {
+        tries.on(store => {
+          baskets_by_engine(store, ones, baskets, true, tries~, turned=true)
+        })
+      },
+      with_all_said=async fn() {
+        let ones = ones.mapi((i, one) => { ..one, place: Some(i), })
+        (run(ones, true), baskets_every_way(ones, baskets))
+      },
+    )
     // One goes at its turn, and another whose turn would have come later goes with it.
     if ones.any(r => {
         r.about is InTurn(falling, _, _) &&
@@ -846,6 +748,6 @@ async test "rules by which a basket goes with the one it is in, at random" {
   }
   tries.ends([
     "all said: done", "all said: made and removed", "free: done", "free: needs an order",
-    "one may take a later one along, all said: done",
+    "said after all: done", "one may take a later one along, all said: done",
   ])
 }

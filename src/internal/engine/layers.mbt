@@ -638,8 +638,11 @@ priv struct Piece {
   parts : Array[Ran]
   /// What was asked of the rows that are not in the set: each with the one it was asked for.
   aside : Map[(Place, @plan.RowKey), Unit]
-  /// Of which entity a set was gone through, and by which reference.
-  sets : Array[(String, String)]
+  /// What was asked before any row was found: whose set it is.
+  before : Array[Place]
+  /// Of which entity a set was gone through, and by which reference; whether new rows may be of it; and where they stand
+  /// in line, by which columns.
+  sets : Array[(String, String, Bool, Array[String])]
   mut err : @run.Stop?
 }
 
@@ -716,7 +719,14 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
   let apart = self.run.engine.table.as_it_was(call.step.name) is Some(others) &&
     others.contains(call.step.name)
   let one_by_one = ordered || (self.once_more() && !apart)
-  let out : Piece = { call, parts: [], aside: Map([]), sets: [], err: None, }
+  let out : Piece = {
+    call,
+    parts: [],
+    aside: Map([]),
+    before: [],
+    sets: [],
+    err: None,
+  }
   guard call.step.host is Each(each) else {
     let one = self.try_call(call, self.store.now.copy())
     out.err = one.err
@@ -735,12 +745,23 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
     let row = (id : String) => {
       on(none, { row: Row({ entity, id, }), newborn: false, })
     }
-    let (of, all) = self.line_up_set(step, each, none)
+    let (of, all) = self.noting(out.before, () => {
+      self.line_up_set(step, each, none)
+    })
     self.swept.push((step.name, of))
     // To those that were there before the dispatch no other is ever added.
-    if each.with_new != Some(false) {
-      out.sets.push((entity, each.within))
-    }
+    out.sets.push(
+      (
+        entity,
+        each.within,
+        each.with_new != Some(false),
+        if each.order is By(by) {
+          by.map(one => one.of)
+        } else {
+          []
+        },
+      ),
+    )
     let in_it : Map[String, Array[Place]] = Map([])
     self.read_ahead(all, id => {
       for part in parts(each.where_) {
@@ -812,7 +833,6 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
       )
       for at in places {
         one.turn.seen[at] = ()
-        one.turn.from_only.remove(at)
       }
       out.parts.push(one)
       taken += 1

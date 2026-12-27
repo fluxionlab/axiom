@@ -26,6 +26,7 @@ pub struct Judged {
   too_many : Array[String]
   idle : Array[Idle]
   as_read_idle : Array[(String, @plan.Kind)]
+  put_back : Array[PutBack]
   table : @order.Table
 }
 
@@ -44,6 +45,17 @@ pub fn Meeting::is_only_listed(Self) -> Bool
 pub fn Meeting::text(Self) -> String
 pub fn Meeting::two(Self) -> (String, String)
 pub fn Meeting::who(Self) -> String
+
+pub(all) struct PutBack {
+  roots : Array[String]
+  rule : String
+  column : (String, String)
+  read_as : (String, String)
+  along : Array[(String, (String, String))]
+  others : Array[String]
+}
+pub fn PutBack::text(Self) -> String
+pub fn PutBack::who(Self) -> String
 
 pub(all) enum Why {
   Meet

@@ -89,7 +89,8 @@ fn stopped_by(why : String) -> String {
 
 ///|
 /// Asks for it, and does the same for many at once as well (`@bench.for_many`): that takes no more statements the
-/// more there are, and to each comes what comes to one alone. `modules`: what the trial was opened with.
+/// more there are, and to each comes what comes to one alone. `modules`: what the trial was opened with. An application
+/// that is not opened, for not all is said in it, is asked once.
 async fn[I, S, U] dispatch(
   trial : @trial.Trial,
   modules : Array[@m.Module],
@@ -98,6 +99,10 @@ async fn[I, S, U] dispatch(
   cells : Array[@m.Cell[@m.Plain, @m.Plain, I]],
   tries? : Tries,
 ) -> Unit {
+  if asked_at_the_start(trial) {
+    ignore(trial.app().dispatch(what, by~, cells))
+    return
+  }
   let engine = trial.under()
   let cap = engine.env.cap
   let codes : @code.Codes = Map([])
@@ -155,6 +160,17 @@ async fn opened_unsaid(
 }
 
 ///|
+/// Which rules the check at the start asks the order of, and in what they meet.
+fn what_is_asked(trial : @trial.Trial) -> String {
+  @meet.judged(trial.under().env.program).asked
+  .map(one => {
+    let at = one.at.map(kind => kind.text())
+    "\{one.who()}: \{at.join(", ")}"
+  })
+  .join(" | ")
+}
+
+///|
 /// Whether an application like this is not opened, for it is not said of all its rules which is first.
 fn asked_at_the_start(trial : @trial.Trial) -> Bool {
   trial.under().table.asks()
@@ -183,8 +199,15 @@ async fn outcome(
   trial : @trial.Trial,
   dispatch : async () -> Unit,
   rows : async () -> String,
+  asks~ : String = "",
 ) -> String {
   let got = came_to(dispatch, rows)
+  if asks != "" {
+    let asked = what_is_asked(trial)
+    if asked != asks {
+      return "BROKEN \{got}; the start asks for: \{asked}"
+    }
+  }
   if got != "needs an order" &&
     !got.has_prefix("BROKEN") &&
     asked_at_the_start(trial) {
@@ -428,20 +451,22 @@ fn told_by_the_row_of(
 }
 
 ///|
-/// One dispatch on a new database. `tables`: which columns of which tables count, in this order.
+/// One dispatch on a new database. `tables`: which columns of which tables count, in this order. `asks`: for which
+/// orders the start has to ask, where that is told.
 async fn came(
   name : String,
   expect : String,
   m : @m.Module,
   tables : Array[(String, String)],
   go : async (@trial.Trial) -> Unit,
+  asks~ : String = "",
 ) -> Unit {
   on_both(name, expect, async fn(store) {
     let trial = opened_unsaid([m], store) catch {
       @app.Rejected(found) =>
         return "not opened: \{found.map(f => "\{f}").join("; ")}"
     }
-    let got = outcome(trial, () => go(trial), async fn() {
+    let got = outcome(trial, asks~, () => go(trial), async fn() {
       let out = []
       for one in tables {
         out.push(

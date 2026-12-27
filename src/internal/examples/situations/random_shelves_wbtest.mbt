@@ -433,338 +433,24 @@ fn Case::by_hand(self : Case, set : Bool) -> Array[String] {
 }
 
 ///|
-/// The rows as cells. A book is known by its shelf and its number, which never change.
-fn Shelves::rows(self : Shelves) -> Rows_ {
-  let name = (at : Int32) => "\{self.books[at].nr}.\{self.books[at].k}"
-  let cells : Map[String, Cell_] = Map([])
-  let born : Map[String, Cell_] = Map([])
-  for at, b in self.books {
-    guard !b.gone else { continue }
-    let its = name(at)
-    cells["\{its} n"] = N(b.n)
-    cells["\{its} m"] = N(b.m)
-    cells["\{its} st"] = T(b.st)
-    cells["\{its} next"] = T(
-      match b.next {
-        Some(at) => name(at)
-        None => ""
-      },
-    )
-    if b.was == "" {
-      born["\{its} n"] = N(b.first_n)
-      born["\{its} m"] = N(0L)
-      born["\{its} st"] = T("p")
-    }
-  }
-  for i, n in self.most {
-    cells["most \{i}"] = N(n)
-  }
-  let keys : Map[String, String] = Map([])
-  for b in self.there() {
-    keys["\{b.nr}.\{b.k}"] = "\{b.nr}.\{b.k}"
-  }
-  let totals : Map[String, Int64] = Map([])
-  for nr in 1..<=2 {
-    totals["sum \{nr}"] = self.sum(nr)
-    totals["held \{nr}"] = self.held(nr)
-    totals["last \{nr}"] = self.last(nr)
-    totals["first \{nr}"] = self.first(nr)
-  }
-  { cells, born, keys, totals, }
-}
-
-///|
-/// Whether it makes the book itself, and then does nothing to it: by what is written out as given to the new one,
-/// whatever the rows and the payload say, the condition does not hold. Who makes sure of a book asks that of a new
-/// one as well.
-fn OnShelf::leaves_its_own_alone(
-  self : OnShelf,
-  w : Shelves,
-) -> Bool raise Stops {
-  guard self.finds is Sure(on, num, Is_(n)) else { return false }
-  let (nr, k) = (w.at(on), w.num(num))
-  guard !w.there().any(b => b.nr == nr && b.k == k) else { return false }
-  match self.asks {
-    NIs(most) => n >= most
-    Small => n >= 2L
-    MIs(most) => 0L >= most
-    _ => false
-  }
-}
-
-///|
-/// What such a rule is where the rows are these.
-fn OnShelf::kind(self : OnShelf, i : Int32, w : Shelves) -> Kind_ {
-  let reads = []
-  // The shelf of what it is about.
-  let nr = Some(
-    match self.finds {
-      The(which, _) => w.book(w.which(which)).nr
-      Next(which, _) =>
-        match w.book(w.which(which)).next {
-          Some(at) => w.book(at).nr
-          None => 0
-        }
-      With(on, _, _) | Sure(on, _, _) | All_(on, _, _, _, _) | Shelf_(on, _) =>
-        w.at(on)
-    },
-  ) catch {
-    Stops(_) => None
-  }
-  let alone = self.leaves_its_own_alone(w) catch { Stops(_) => false }
-  if nr is Some(nr) && !alone {
-    let value = (v : Val?) => {
-      match v {
-        Some(SumOf) => reads.push("sum \{nr}")
-        Some(LastOf) => reads.push("last \{nr}")
-        Some(FirstOf) => reads.push("first \{nr}")
-        _ => ()
-      }
-    }
-    if self.finds is Shelf_(_, v) {
-      value(Some(v))
-    } else {
-      // One that is removed is not written.
-      if self.deed.move_ != 3 {
-        value(self.deed.n)
-        // Where the payload says what is written, nothing is worked out.
-        if !self.deed.edit {
-          value(self.deed.m)
-        }
-      }
-      match self.asks {
-        SumIs(_) | Judged_(true) => reads.push("sum \{nr}")
-        HeldIs(_) => reads.push("held \{nr}")
-        LastIs(_) => reads.push("last \{nr}")
-        Open_(on, _) => {
-          let nr = w.at(on) catch { Stops(_) => 0 }
-          reads.push("held \{nr}")
-        }
-        _ => ()
-      }
-    }
-    // Neither does it make another then.
-    if self.new_ is Some(new) &&
-      (self.finds is Shelf_(_, _) || self.deed.move_ != 3) {
-      value(new.n)
-    }
-  }
-  {
-    rule: i,
-    alike: false,
-    set: if self.finds is All_(_, _, _, false, _) {
-      nr.map(nr => "\{nr}")
-    } else {
-      None
-    },
-    takes: match self.finds {
-      Sure(on, num, _) =>
-        Some(("\{w.at(on)}.\{w.num(num)}", true)) catch {
-          Stops(_) => None
-        }
-      _ => None
-    },
-    reads,
-  }
-}
-
-///|
-/// Why an order has to be asked for.
-fn Case::asks(self : Case, set : Bool) -> Array[String] {
-  let after = (line : Array[Int32]) => {
-    let w = self.laid()
-    try {
-      for i in line {
-        w.does(self.ones[i], i, set, false)
-      }
-      if w.twice() {
-        None
-      } else {
-        Some(w)
-      }
-    } catch {
-      Stops(_) => None
-    }
-  }
-  has_to_ask(
-    self.ones.length(),
-    (a, b) => {
-      self.ones[a].place is Some(p) && self.ones[b].place is Some(q) && p < q
-    },
-    (i, line) => self.ones[i].kind(i, after(line).unwrap_or(self.laid())),
-    line => after(line).map(w => w.rows()),
-  )
-}
-
-///|
-/// The same back again: what the first layer has come to, and nothing of the next is done yet.
-fn Case::shelves_of(self : Case, cells : Map[String, Cell_]) -> Shelves {
-  self.laid().with_cells(cells)
-}
-
-///|
-/// These shelves with this in the cells: which state each book was in when the layer began is still known.
-fn Shelves::with_cells(self : Shelves, cells : Map[String, Cell_]) -> Shelves {
-  let w = self.copy()
-  let at : Map[String, Int32] = Map([])
-  for i, b in w.books {
-    at["\{b.nr}.\{b.k}"] = i
-  }
-  for name, _ in cells {
-    if name.strip_suffix(" st") is Some(row) && !at.contains(row.to_owned()) {
-      let parts = row.split(".").map(x => x.to_owned()).to_array()
-      at[row.to_owned()] = w.books.length()
-      w.books.push({
-        nr: @string.parse_int(parts[0]) catch {
-          _ => abort("no shelf")
-        },
-        k: @string.parse_int64(parts[1]) catch {
-          _ => abort("no number")
-        },
-        next: None,
-        n: 0L,
-        first_n: 0L,
-        m: 0L,
-        st: "p",
-        was: "",
-        here: "",
-        gone: false,
-      })
-    }
-  }
-  for row, i in at {
-    let b = w.books[i]
-    guard cells.get("\{row} st") is Some(T(st)) &&
-      cells.get("\{row} n") is Some(N(n)) &&
-      cells.get("\{row} m") is Some(N(m)) &&
-      cells.get("\{row} next") is Some(T(next)) else {
-      b.gone = true
-      continue
-    }
-    w.books[i] = { ..b, st, n, m, next: at.get(next), }
-  }
-  for i in 0..<w.most.length() {
-    if cells.get("most \{i}") is Some(N(n)) {
-      w.most[i] = n
-    }
-  }
-  w
-}
-
-///|
-/// The layers that follow, where in these as well nobody sees what the others do of whom nothing is said. False
-/// where that is not told.
-fn Shelves::ends_at_once(
-  self : Shelves,
-  out : Map[String, Unit],
-  left : Ref[Int32],
-) -> Bool {
-  guard self.follows() is Some((first, last)) else {
-    self.ends(out, left)
-    return true
-  }
-  let steps = [..first, ..last]
-  let said = !(self.turn is Unsaid)
-  let all = put_together(
-    steps.length(),
-    (a, b) => a < b && (said || b < first.length()),
-    line => {
-      let w = self.copy()
-      try {
-        for i in line {
-          steps[i](w)
-        }
-        if w.twice() {
-          None
-        } else {
-          Some(w.rows())
-        }
-      } catch {
-        Stops(_) => None
-      }
-    },
-  )
-  match all {
-    None => {
-      out["refused"] = ()
-      true
-    }
-    Some([]) => false
-    Some(all) =>
-      all.iter().all(cells => self.with_cells(cells).ends_at_once(out, left))
-  }
-}
-
-///|
-/// What comes of it where nobody sees what the others do of whom nothing is said. Empty: that is not told.
-/// `later`: one of the rules about what the first of them have done has gone by what was as well.
-fn Case::together(self : Case, set : Bool, later : Bool) -> Array[String] {
-  let out : Map[String, Unit] = Map([])
-  let left = Ref(3000)
-  for turned in [false, true] {
-    let mut twice = false
-    let all = put_together(
-      self.ones.length(),
-      (a, b) => {
-        self.ones[a].place is Some(p) && self.ones[b].place is Some(q) && p < q
-      },
-      line => {
-        let w = self.laid(apart=true)
-        try {
-          for i in line {
-            w.does(self.ones[i], i, set, turned)
-          }
-          if w.twice() {
-            twice = true
-            None
-          } else {
-            Some(w.rows())
-          }
-        } catch {
-          Stops(_) => None
-        }
-      },
-    )
-    match all {
-      None => {
-        // Of two with one number it is not told here whether another stops before that is refused.
-        guard !twice || self.by_hand(set) == ["refused"] else { return [] }
-        out["refused"] = ()
-      }
-      Some(all) => {
-        guard all is [_, ..] else { return [] }
-        for cells in all {
-          let w = self.shelves_of(cells)
-          if later {
-            guard w.ends_at_once(out, left) else { return [] }
-          } else {
-            w.ends(out, left)
-          }
-        }
-      }
-    }
-  }
-  if out.contains(TOO_MANY) {
-    []
-  } else {
-    out.keys().collect()
-  }
-}
-
-///|
-/// `later`: is set where one of the rules about what the first of them have done has gone by what was. `many`: it is
-/// done for many copies at once as well.
 async fn Case::by_engine(
   self : Case,
   store : @app.Store,
   set : Bool,
-  later? : Ref[Bool],
   tries? : Tries,
+  turned~ : Bool = false,
   many~ : Bool = true,
-) -> (String, Bool) {
+) -> String {
   let f = book.f
   let modules = [
-    shelves_module(self.ones, self.after, turn=self.turn, set~, few=self.few),
+    shelves_module(
+      self.ones,
+      self.after,
+      turn=self.turn,
+      set~,
+      few=self.few,
+      turned~,
+    ),
   ]
   let trial = opened(modules, store)
   let shelves = []
@@ -821,14 +507,9 @@ async fn Case::by_engine(
       "\{books} | \{found(trial, "SELECT \"most\" FROM \{@names.table("Shelf")} ORDER BY \"nr\"")}"
     },
   )
-  let notes = trial.layer_notes().filter(n => n.contains("goes by what was"))
-  let old = notes is [_, ..]
-  if later is Some(later) {
-    later.val = notes.any(n => !n.contains("goes by what was: \{tidy.name}#"))
-  }
   let late = held_late(trial, tries?)
   trial.close()
-  ("\{got}\{late}", old)
+  "\{got}\{late}"
 }
 
 ///|
@@ -844,16 +525,19 @@ fn OnShelf::chooses(self : OnShelf) -> (Bool, Bool, Bool) {
 }
 
 ///|
-/// The same, but that whoever makes sure of a book does nothing to it.
-fn Case::born_and_left(self : Case) -> Case {
-  let ones = self.ones.map(one => {
-    if one.finds is Sure(_, _, _) {
-      { ..one, deed: { n: None, m: None, edit: false, move_: 0, }, }
-    } else {
-      one
+/// The same, where it is said of every rule, of every row of a set and of all that is taken who is first. `turned`: the
+/// last of the rules is.
+fn Case::all_said(self : Case, turned~ : Bool = false) -> Case {
+  let ones = self.ones.mapi((i, one) => {
+    let finds = match one.finds {
+      All_(on, AnyOrder, take, old, must) =>
+        All_(on, ByNumber(true), take, old, must)
+      other => other
     }
+    { ..one, finds, place: Some(if turned { 9 - i } else { i }), }
   })
-  { ..self, ones, }
+  let turn = if self.turn is Unsaid { ByShelf } else { self.turn }
+  { ..self, ones, turn, }
 }
 
 ///|
@@ -867,34 +551,36 @@ async fn Case::goes_through(
   with_others : (Bool) -> Case?,
   many~ : Bool = true,
 ) -> Unit {
-  let any = case.ones.any(one => one.finds is All_(_, AnyOrder, _, _, _))
+  let all_said = (case : Case, set : Bool) => {
+    async fn() {
+      let case = case.all_said()
+      (
+        tries.on(store => case.by_engine(store, set, tries~, many~)),
+        case.by_hand(set),
+      )
+    }
+  }
+  let listed_turned = (case : Case, set : Bool) => {
+    async fn() {
+      tries.on(store => case.by_engine(store, set, tries~, many~, turned=true))
+    }
+  }
   for set in [false, true] {
-    let later = Ref(false)
-    let got = tries.on(store => {
-      case.by_engine(store, set, later~, tries~, many~)
-    })
+    let got = tries.on(store => case.by_engine(store, set, tries~, many~))
     let show = "\{name} \{if set { "by the set" } else { "by the arm" }} \{@debug.to_string(case)}"
     let hand = case.by_hand(set)
     if hand.contains(TOO_MANY) {
       tries.note("not compared, for there are too many orders")
       continue
     }
-    let asks = case.asks(set)
-    let falls = "one makes a row that falls into the set of another"
-    if asks.contains(falls) &&
-      case.ones.any(one => one.finds is Sure(_, _, _)) &&
-      !case.born_and_left().asks(set).contains(falls) {
-      tries.note(
-        "one makes a row that falls into the set of another only by what is done to it at once",
-      )
-    }
     let end = tries.compare(
       got,
       hand,
-      said=said == 0 && !(case.turn is Unsaid),
-      may_ask=any,
-      together=case.together(set, later.val),
-      asks~,
+      said=said == 0 &&
+        !(case.turn is Unsaid) &&
+        !case.ones.any(one => one.finds is All_(_, AnyOrder, _, _, _)),
+      with_all_said=all_said(case, set),
+      listed_turned=listed_turned(case, set),
       show,
     )
     // Whether two have to say who is first is told by what they may do, and not by the numbers there
@@ -911,24 +597,20 @@ async fn Case::goes_through(
         )
         continue
       }
-      let later = Ref(false)
-      let its = tries.on(store => {
-        other.by_engine(store, set, later~, tries~, many~)
-      })
+      let its = tries.on(store => other.by_engine(store, set, tries~, many~))
       let show = "\{name} with other numbers \{@debug.to_string(other)}"
       ignore(
         tries.compare(
           its,
           hand,
           said=false,
-          may_ask=any,
-          together=other.together(set, later.val),
-          asks=other.asks(set),
+          with_all_said=all_said(other, set),
+          listed_turned=listed_turned(other, set),
           show,
         ),
       )
-      let asks = got.0 == "needs an order"
-      let alike = asks == (its.0 == "needs an order")
+      let asks = got == "needs an order"
+      let alike = asks == (its == "needs an order")
       if case.speaks_of(set) != other.speaks_of(set) {
         tries.note(
           "with other numbers they speak of others\{if alike { "" } else { ", and the answer is another" }}",
@@ -941,7 +623,7 @@ async fn Case::goes_through(
       } else {
         if !alike {
           tries.differs(
-            "\{show}\n  with the numbers of the seed \{@debug.to_string((case.books, case.most))}\n  it comes to \{got.0}, and with these to \{its.0}, though they speak of the same rows",
+            "\{show}\n  with the numbers of the seed \{@debug.to_string((case.books, case.most))}\n  it comes to \{got}, and with these to \{its}, though they speak of the same rows",
           )
         }
         tries.note(
@@ -1008,7 +690,7 @@ async test "whichever way a row, a set or a value is found, it is by what those 
   }
   tries.ends([
     "all said: done", "all said: refused", "free: done", "free: needs an order",
-    "one row or the other, all said: done", "one set or the other, all said: done",
+    "said after all: done", "one row or the other, all said: done", "one set or the other, all said: done",
     "made in one or the other, all said: done", "one that is taken does more, all said: done",
     "with other numbers they speak of the same, needs an order", "with other numbers they speak of the same, needs none",
     "one that is taken does more, whenever it likes, free: done", "one that is taken does more, by what changes, all said: done",

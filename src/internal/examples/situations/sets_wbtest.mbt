@@ -27,6 +27,7 @@ async fn seats_case(
   steps : Array[On],
   by : Array[Int64],
   seats : Array[(Int64, Int64)],
+  asks~ : String = "",
 ) -> Unit {
   let m = @m.module_(
     "seats",
@@ -34,7 +35,7 @@ async fn seats_case(
     wires=w => w.on(poke.born(), steps),
   )
   let cols = "\"k\", \"n\", \"st\""
-  came(name, expect, m, [("Seat", cols)], async fn(t) {
+  came(name, expect, m, [("Seat", cols)], asks~, async fn(t) {
     let id = t.seed(cup, [
       @trial.holds(cup.f.n, 0L),
       @trial.holds(cup.f.a, 0L),
@@ -124,38 +125,68 @@ async test "sets whose rows change in the same layer" {
     [1L],
     [(1L, 0L)],
   )
-  // The same business, with the condition on the arm and on the set. Two causes, one rule.
-  seats_case(
+  // The same business, with the condition on the arm and on the set. Two causes, one rule: whoever was first is first.
+  let as_told = (e : @m.Event[Seat, Poke], cases : @m.Cases[Seat, Poke]) => {
+    seat__pen.in_turn(by=[e[poke.f.nth].first_least()], cases)
+  }
+  let unsaid = (_ : @m.Event[Seat, Poke], cases : @m.Cases[Seat, Poke]) => cases
+  let twice = async fn(
+    name : String,
+    at : String,
+    expect : String,
+    seats : Array[(Int64, Int64)],
+    rule : (
+      (@m.Event[Seat, Poke], @m.Cases[Seat, Poke]) -> @m.Cases[Seat, Poke],
+    ) -> On,
+  ) {
+    seats_case(name, expect, [rule(as_told)], [1L, 1L], seats)
+    seats_case(
+      "\{name}, nothing said",
+      "needs an order",
+      [rule(unsaid)],
+      [1L, 1L],
+      seats,
+      asks="seats: Poke born#1 ; itself, for two causes: \{at}",
+    )
+  }
+  twice(
     "plus one up to three, twice, asked on the arm",
+    "Seat.n",
     "1 3 p",
-    [
-      through(_ => @m.lit(true), (x, _) => {
-        @m.when(
-          x[f.n].less(@m.lit(3L)),
-          seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))),
-        ).otherwise(@m.skip(why="full"))
-      }),
-    ],
-    [1L, 1L],
     [(1L, 2L)],
+    turn => {
+      through(
+        _ => @m.lit(true),
+        (x, _) => {
+          @m.when(
+            x[f.n].less(@m.lit(3L)),
+            seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))),
+          ).otherwise(@m.skip(why="full"))
+        },
+        turn~,
+      )
+    },
   )
-  seats_case(
+  twice(
     "plus one up to three, twice, asked on the set",
+    "Seat.n",
     "1 3 p",
-    [
-      through(x => x[f.n].less(@m.lit(3L)), (x, _) => {
-        @m.always(seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
-      }),
-    ],
-    [1L, 1L],
     [(1L, 2L)],
+    turn => {
+      through(
+        x => x[f.n].less(@m.lit(3L)),
+        (x, _) => @m.always(seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
+        turn~,
+      )
+    },
   )
-  // Each takes the first that is free. Two causes, one rule that goes by nothing of the cause: the
-  // second sees what the first has done.
-  seats_case(
-    "each of two takes the first free seat, no order",
+  // Each takes the first that is free: the second sees what the first has done.
+  twice(
+    "each of two takes the first free seat",
+    "Seat.st",
     "1 0 h, 2 0 h",
-    [
+    [(1L, 0L), (2L, 0L)],
+    turn => {
       through(
         x => x[f.st].among([P]),
         (x, _) => {
@@ -164,38 +195,17 @@ async test "sets whose rows change in the same layer" {
           )
         },
         take=1,
-      ),
-    ],
-    [1L, 1L],
-    [(1L, 0L), (2L, 0L)],
-  )
-  seats_case(
-    "each of two takes the first free seat, as in the payload",
-    "1 0 h, 2 0 h",
-    [
-      through(
-        x => x[f.st].among([P]),
-        (x, _) => {
-          @m.always(
-            seat__pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
-          )
-        },
-        take=1,
-        turn=(e, cases) => {
-          seat__pen.in_turn(by=[e[poke.f.nth].first_least()], cases)
-        },
-      ),
-    ],
-    [1L, 1L],
-    [(1L, 0L), (2L, 0L)],
+        turn~,
+      )
+    },
   )
 }
 
 ///|
 /// Two rules, each from its own side, that call off the same trip for the same reason: whichever is
-/// first, it comes to the same. Asked on the arm, and left to the move itself.
+/// first, it comes to the same. It is said all the same. Asked on the arm, and left to the move itself.
 async test "called off for one reason from two sides" {
-  let off = (strict : Bool) => {
+  let off = (strict : Bool, places : (Int32?, Int32?)) => {
     (w : @m.Wiring) => {
       w.when_asked(ban, (i, _) => {
         [
@@ -214,15 +224,31 @@ async test "called off for one reason from two sides" {
         ]
       })
       w.on(left_.f.st.enters(H), [
-        call_off(e => e[left_.f.trip], 1L, None, strict~),
+        call_off(e => e[left_.f.trip], 1L, places.0, strict~),
       ])
       w.on(right_.f.st.enters(H), [
-        call_off(e => e[right_.f.trip], 1L, None, strict~),
+        call_off(e => e[right_.f.trip], 1L, places.1, strict~),
       ])
     }
   }
-  banned("one reason from two sides, left to the move", "d 1", P, off(true))
-  banned("one reason from two sides, asked on the arm", "d 1", P, off(false))
+  for strict in [true, false] {
+    let how = if strict { "left to the move" } else { "asked on the arm" }
+    for places in [(0, 1), (1, 0)] {
+      banned(
+        "one reason from two sides, \{how}",
+        "d 1",
+        P,
+        off(strict, (Some(places.0), Some(places.1))),
+      )
+    }
+    banned(
+      "one reason from two sides, \{how}, nothing said",
+      "needs an order",
+      P,
+      off(strict, (None, None)),
+      asks="ban: Left.st enters h#1 ; ban: Right.st enters h#1: Trip.st, Trip.why",
+    )
+  }
 }
 
 ///|

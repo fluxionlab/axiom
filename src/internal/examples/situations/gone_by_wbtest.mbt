@@ -1,8 +1,7 @@
-// Two rules of which nothing says who is first need no order where it can be told that a condition does not hold.
-// What may tell it is what is so whatever numbers there are: what never changes, what is written out, and a state.
-// What stands in any other column may not, though nobody changes it in this dispatch: with other numbers the very
-// same rules would need an order. Here a rule about one tin does something only on a condition, and by that alone
-// it meets the other rule.
+// A rule about one tin does something only on a condition, and by that alone it has to do with the other rule. Whether the
+// condition goes by what never changes, by what is written out, by a state or by any other column: it has to be said which
+// is first, for only what is declared is looked at, and not what can be told of it. Where it is said it comes to the same
+// either way if the condition does not hold, and else to what the order says.
 
 ///|
 struct Cellar {
@@ -89,18 +88,40 @@ priv enum GoesBy {
 }
 
 ///|
-/// Whether it may be gone by.
-fn GoesBy::is_firm(self : GoesBy) -> Bool {
+/// Number, n and m of each tin afterwards, by hand. `first`: the rule with the condition is first.
+fn GoesBy::by_hand(self : GoesBy, yes : Bool, first : Bool) -> String {
   match self {
-    NewNumber(by) | NewInTheSet(by) => by is (WrittenOut | WhatStays)
-    ItsKey | ItsState => true
-    ItsNumber | NearNone | NearOne => false
+    NewNumber(_) if yes => "0 3 0, 5 0 \{if first { 2 } else { 3 }}, 7 0 0"
+    NewNumber(_) => "3 3 0, 5 3 0, 7 3 0"
+    // Here it is the new row that comes to be one of the others, or does not.
+    NewInTheSet(_) if yes => "0 3 0, 5 0 \{if first { 1 } else { 0 }}"
+    NewInTheSet(_) => "3 3 0, 5 3 0"
+    _ if yes => {
+      let n = if self is ItsNumber { 0 } else { 3 }
+      "0 \{n} \{if first { 2 } else { 1 }}"
+    }
+    _ => "3 3 2"
   }
 }
 
 ///|
-/// `yes`: whether the condition holds with the numbers there are.
-fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
+/// In what the two rules meet.
+fn GoesBy::at(self : GoesBy) -> String {
+  match self {
+    NewNumber(_) => "which Tin there are, Cellar.holds"
+    NewInTheSet(_) => "which Tin there are"
+    _ => "Tin.m"
+  }
+}
+
+///|
+/// `yes`: whether the condition holds with the numbers there are. `first`: whether the rule with the condition is first, if
+/// that is said.
+fn tins(goes_by : GoesBy, yes : Bool, first : Bool?) -> @m.Module {
+  let (one, other) = match first {
+    Some(first) => if first { (Some(0), Some(1)) } else { (Some(1), Some(0)) }
+    None => (None, None)
+  }
   let f = tin.f
   let n = if yes { 0L } else { 3L }
   let store : @m.Interaction[Store_tin, Unit, @m.System] = @m.interaction(
@@ -138,12 +159,20 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
       }
       let makes_only = (k : Int64) => {
         @m.at(tin, e => make(k, e, WrittenOut), (x, _) => {
-          @m.always(tin_pen.apply(x.set(f.near, @m.none())))
+          in_its_turn(
+            tin_pen,
+            other,
+            @m.always(tin_pen.apply(x.set(f.near, @m.none()))),
+          )
         })
       }
       let writes = (m : Int64) => {
         @m.at(tin, e => @m.by_id(e[i.tin]), (x, _) => {
-          @m.always(tin_pen.apply(x.set(f.m, @m.lit(m))))
+          in_its_turn(
+            tin_pen,
+            other,
+            @m.always(tin_pen.apply(x.set(f.m, @m.lit(m)))),
+          )
         })
       }
       let few = @m.lit(1L)
@@ -151,17 +180,25 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
         NewNumber(by) =>
           [
             @m.at(tin, e => make(5L, e, by), (x, _) => {
-              @m.when(
-                x[f.n].less(few),
-                tin_pen.apply(x.set(f.m, x[f.cellar.then(cellar.f.holds)])),
-              ).otherwise(skip)
+              in_its_turn(
+                tin_pen,
+                one,
+                @m.when(
+                  x[f.n].less(few),
+                  tin_pen.apply(x.set(f.m, x[f.cellar.then(cellar.f.holds)])),
+                ).otherwise(skip),
+              )
             }),
             makes_only(7L),
           ]
         NewInTheSet(by) =>
           [
             @m.at(tin, e => make(5L, e, by), (x, _) => {
-              @m.always(tin_pen.apply(x.set(f.near, @m.none())))
+              in_its_turn(
+                tin_pen,
+                one,
+                @m.always(tin_pen.apply(x.set(f.near, @m.none()))),
+              )
             }),
             @m.each(
               tin,
@@ -170,7 +207,13 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
               where_=(x, _) => x[f.n].less(few),
               through=tin_pen.rows_in_turn(by=[f.k.rising()]),
               rows=@m.WithNew,
-              (x, _) => @m.always(tin_pen.apply(x.set(f.m, @m.lit(1L)))),
+              (x, _) => {
+                in_its_turn(
+                  tin_pen,
+                  other,
+                  @m.always(tin_pen.apply(x.set(f.m, @m.lit(1L)))),
+                )
+              },
             ),
           ]
         _ =>
@@ -183,8 +226,12 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
                 NearOne => x[f.near].is_none().negate()
                 _ => x[f.n].less(few)
               }
-              @m.when(cond, tin_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
-                skip,
+              in_its_turn(
+                tin_pen,
+                one,
+                @m.when(cond, tin_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+                  skip,
+                ),
               )
             }),
             writes(2L),
@@ -200,8 +247,9 @@ async fn tins_come_to(
   store : @app.Store,
   goes_by : GoesBy,
   yes : Bool,
+  first : Bool?,
 ) -> String {
-  let trial = opened([tins(goes_by, yes)], store)
+  let trial = opened([tins(goes_by, yes, first)], store)
   let n = if yes { 0L } else { 3L }
   let at = trial.seed(cellar, [
     @trial.holds(cellar.f.number, n),
@@ -225,6 +273,11 @@ async fn tins_come_to(
   let cap = trial.under().env.cap
   let got = outcome(
     trial,
+    asks=if first is None {
+      "StoreTin#1 ; StoreTin#2: \{goes_by.at()}"
+    } else {
+      ""
+    },
     () => {
       ignore(
         @engine.dispatch(
@@ -262,7 +315,7 @@ async fn tins_come_to(
 }
 
 ///|
-async test "whether an order has to be said does not hang on what stands in a column that may be changed" {
+async test "an order has to be said whatever the condition goes by, and it is as said" {
   let all = [GoesBy::ItsNumber, ItsKey, ItsState, NearNone, NearOne]
   for by in [GivenBy::WrittenOut, WhatStays, WhatMayChange, ThePayload] {
     all.push(NewNumber(by))
@@ -270,23 +323,17 @@ async test "whether an order has to be said does not hang on what stands in a co
   }
   for goes_by in all {
     for yes in [true, false] {
-      let expect = if yes || !goes_by.is_firm() {
-        "needs an order"
-      } else {
-        match goes_by {
-          NewNumber(WrittenOut) => "3 3 0, 5 3 0, 7 3 0"
-          NewInTheSet(WrittenOut) => "3 3 0, 5 3 0"
-          // What is written out is known at the start, and what stands in a column is not.
-          NewNumber(_) => at_the_start("3 3 0, 5 3 0, 7 3 0")
-          NewInTheSet(_) => at_the_start("3 3 0, 5 3 0")
-          _ => at_the_start("3 3 2")
-        }
+      let name = "\{@debug.to_string(goes_by)}, and it \{if yes { "holds" } else { "does not hold" }}"
+      on_both(name, "needs an order", store => {
+        tins_come_to(store, goes_by, yes, None)
+      })
+      for first in [true, false] {
+        on_both(
+          "\{name}, \{if first { "first" } else { "last" }}",
+          goes_by.by_hand(yes, first),
+          store => tins_come_to(store, goes_by, yes, Some(first)),
+        )
       }
-      on_both(
-        "\{@debug.to_string(goes_by)}, and it \{if yes { "holds" } else { "does not hold" }}",
-        expect,
-        store => tins_come_to(store, goes_by, yes),
-      )
     }
   }
 }

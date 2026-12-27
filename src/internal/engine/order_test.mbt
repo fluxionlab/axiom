@@ -458,7 +458,7 @@ async fn need_order(
   for two in [[a, b], [b, a]] {
     stops_at(
       boxes(two, wires~),
-      "NEEDS-ORDER \{two[0].name} ; \{two[1].name}: nothing says which of them is first",
+      "NEEDS-ORDER \{two[0].name} ; \{two[1].name}: nothing says which of them is first, or they are put in one place where nothing tells them apart",
     )
   }
 }

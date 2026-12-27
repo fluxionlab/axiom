@@ -41,6 +41,7 @@ async test "a row goes while another is made that refers to it" {
       name : String,
       expect : String,
       seeded : Bool,
+      asks : String,
       rules : (Go) -> Array[@m.Step[Go]],
     ) {
       let m = @m.module_("refs", [way.part(), go.part(), tag.part()], wires=w => {
@@ -51,6 +52,7 @@ async test "a row goes while another is made that refers to it" {
         expect,
         m,
         [("Way", "\"st\", \"n\""), ("Tag", "\"k\", \"k\"")],
+        asks~,
         async fn(t) {
           let id = t.seed(way, [
             @trial.holds(f.n, 0L),
@@ -71,7 +73,7 @@ async test "a row goes while another is made that refers to it" {
         },
       )
     }
-    one("it goes, then it would be tagged", " | ", false, i => {
+    one("it goes, then it would be tagged", " | ", false, "", i => {
       [gone(i, Some(0)), tagged(i, Some(1))]
     })
     one(
@@ -82,17 +84,18 @@ async test "a row goes while another is made that refers to it" {
         "made and removed"
       },
       false,
+      "",
       i => [gone(i, Some(1)), tagged(i, Some(0))],
     )
-    // As with a key: each is right by itself, and what they come to together is refused by the reference.
     one(
       "nothing is said",
-      if on_remove is @m.Refuse {
-        "refused"
-      } else {
-        "needs an order"
-      },
+      "needs an order",
       false,
+      if on_remove is @m.Refuse {
+        "Go#1 ; Go#2: which Way there are"
+      } else {
+        "Go#1 ; Go#2: which Way there are, which Tag there are"
+      },
       i => [gone(i, None), tagged(i, None)],
     )
   }
@@ -298,17 +301,35 @@ async test "two remove one row with all that goes along" {
   for places in [(None, None), (Some(0), Some(1)), (Some(1), Some(0))] {
     let gone = (i : Go, place : Int32?) => {
       @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
-        in_its_turn(way_pen, place, @m.always(way_pen.apply(x.remove())))
+        in_its_turn(
+          tag_pen,
+          place,
+          in_its_turn(way_pen, place, @m.always(way_pen.apply(x.remove()))),
+        )
       })
     }
     let m = @m.module_("refs", [way.part(), go.part(), tag.part()], wires=w => {
       w.when_asked(go, (i, _) => [gone(i, places.0), gone(i, places.1)])
     })
+    let said = places.0 is Some(_)
     came(
-      "both remove it",
-      " | ",
+      if said {
+        "both remove it"
+      } else {
+        "both remove it, nothing said"
+      },
+      if said {
+        " | "
+      } else {
+        "needs an order"
+      },
       m,
       [("Way", "\"st\", \"n\""), ("Tag", "\"k\", \"k\"")],
+      asks=if said {
+        ""
+      } else {
+        "Go#1 ; Go#2: which Way there are, which Tag there are"
+      },
       async fn(t) {
         let id = t.seed(way, [
           @trial.holds(f.n, 0L),
@@ -335,7 +356,7 @@ struct Clear {
 ///|
 /// Two rules each take the stools of a hall away as long as few of them are held, and how many are held goes
 /// by the stools. In two halls neither has anything to do with the other: a stool that is removed is of
-/// the hall it has always been of.
+/// the hall it has always been of. That there are two is not told by the columns.
 async test "two remove the rows of two hosts, going by a total of the host" {
   let clear = @m.interaction("Clear", who=@m.system, outcome=@m.done(), i => {
     (
@@ -344,30 +365,51 @@ async test "two remove the rows of two hosts, going by a total of the host" {
         two: i.arg_id("two_id", hall.name, @m.anyones()),
       } : Clear)
   })
-  let of = (which : @m.Field[Clear, @m.Id[Hall], @m.Told]) => {
+  let of = (which : @m.Field[Clear, @m.Id[Hall], @m.Told], place : Int32?) => {
     @m.each(
       stool,
       within=stool.f.hall,
       of=e => e[which],
       where_=(_, _) => @m.lit(true),
       rows=@m.OnlyOld,
+      through=stool_pen.rows_in_turn(by=[stool.f.k.rising()]),
       (x, _) => {
-        @m.when(
-          x[stool.f.hall.then(hall.f.held)].less(@m.lit(2L)),
-          stool_pen.apply(x.remove()),
-        ).otherwise(@m.skip(why="many are held"))
+        in_its_turn(
+          stool_pen,
+          place,
+          @m.when(
+            x[stool.f.hall.then(hall.f.held)].less(@m.lit(2L)),
+            stool_pen.apply(x.remove()),
+          ).otherwise(@m.skip(why="many are held")),
+        )
       },
     )
   }
-  let m = stools_module([], more=[clear.part()], wires=w => {
-    w.when_asked(clear, (i, _) => [of(i.one), of(i.two)])
-  })
+  let unsaid = "needs an order"
   for
     one in [
-      ("of two halls", true, at_the_start("3 7 p")),
-      ("of one hall", false, "needs an order"),
+      ("of two halls", true, true, "3 7 p"),
+      ("of one hall", false, true, "2 7 h, 3 7 p"),
+      ("of two halls, nothing said", true, false, unsaid),
+      ("of one hall, nothing said", false, false, unsaid),
     ] {
-    came(one.0, one.2, m, [("Stool", "\"k\", \"n\", \"st\"")], async fn(t) {
+    let m = stools_module([], more=[clear.part()], wires=w => {
+      w.when_asked(clear, (i, _) => {
+        if one.2 {
+          [of(i.one, Some(0)), of(i.two, Some(1))]
+        } else {
+          [of(i.one, None), of(i.two, None)]
+        }
+      })
+    })
+    let asks = if one.2 {
+      ""
+    } else {
+      "Clear#1 ; Clear#2: which Stool there are, Hall.held"
+    }
+    came(one.0, one.3, m, [("Stool", "\"k\", \"n\", \"st\"")], asks~, async fn(
+      t,
+    ) {
       let halls = []
       for _ in 0..<3 {
         halls.push(t.seed(hall, [@trial.holds(hall.f.most, 0L)]))
@@ -399,18 +441,26 @@ async test "two remove the rows of two hosts, going by a total of the host" {
 /// Two causes, and for each the stool with one number is made and removed. What one of them does to the new
 /// stool is told of this stool, and not of any there may be: another one is made beside it.
 async test "a stool is made and removed twice, and another is made" {
-  let make = (k : Int64, move_ : Int32) => {
+  let make = (k : Int64, move_ : Int32, place : Int32?) => {
     how: OrMake(k),
     cond: All,
     yes: { n: Some(Lit(1L)), m: None, move_, },
     other: None,
-    place: None,
+    place,
   }
-  for rules in [[make(7L, 0), make(6L, 3)], [make(6L, 3), make(7L, 0)]] {
+  for places in [(None, None), (Some(0), Some(1)), (Some(1), Some(0))] {
+    let (a, b) = places
     // Whoever removes what this dispatch has made is refused.
-    on_both("made, and removed", "refused", store => {
-      engine_does(store, rules, false, [4L, 2L], [], 3L, false).0
-    })
+    let expect = if a is None { "needs an order" } else { "refused" }
+    for
+      rules in [
+        [make(7L, 0, a), make(6L, 3, b)],
+        [make(6L, 3, b), make(7L, 0, a)],
+      ] {
+      on_both("made, and removed", expect, store => {
+        engine_does(store, rules, false, [4L, 2L], [], 3L, false)
+      })
+    }
   }
 }
 

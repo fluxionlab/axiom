@@ -51,6 +51,9 @@ pub(all) struct Asks {
   /// Not of one row that is known by its id: which there are has been asked, by a key, a set or a number of rows. So a new
   /// one matters.
   mut which : Bool
+  /// Where there is none with that key, the rule makes it. So it cannot leave out what the others have made: there would be
+  /// two then.
+  mut makes_sure : Bool
   /// The rule itself says it; else it is only asked by computed columns, by these.
   mut said : Bool
   through : Array[Kind]
@@ -81,6 +84,8 @@ pub(all) struct Touches {
   asks : Map[Kind, Asks]
   /// Of a column: it is written into the row that the rule is about. No rule writes into another.
   does : Map[Kind, Does]
+  /// What it goes by as that was when it caused this. Nobody can change it any more, and so it meets nobody.
+  kept : Array[(String, String)]
   /// Of a set only so many rows have their turns.
   mut takes : Bool
   /// Of these it is said that the rule goes by what was there before, whoever changes it: see `Touches::minds`.
@@ -89,7 +94,7 @@ pub(all) struct Touches {
 
 ///|
 fn Touches::none() -> Touches {
-  { asks: Map([]), does: Map([]), takes: false, as_read: [], }
+  { asks: Map([]), does: Map([]), kept: [], takes: false, as_read: [], }
 }
 
 ///|
@@ -247,6 +252,7 @@ fn Looking::asks(self : Looking, kind : Kind) -> Asks {
     cause: false,
     other: false,
     which: false,
+    makes_sure: false,
     said: false,
     through: [],
   })
@@ -308,6 +314,8 @@ fn Looking::cell(
       Other => asks.other = true
       Kept => ()
     }
+  } else if !self.out.kept.contains((entity, column)) {
+    self.out.kept.push((entity, column))
   }
   guard derived is Some(derived) else { return }
   let as_ = match whose {
@@ -553,6 +561,7 @@ fn Looking::find(
     OrBorn(key~, cells, rest~) => {
       self.values(cells, nobody)
       self.keyed(entity, key)
+      self.asks(There(entity)).makes_sure = true
       self.values(rest, nobody)
       self.comes(entity)
     }
@@ -716,9 +725,10 @@ fn Touches::goes_by_what(
 
 ///|
 /// Whether it matters to it who is first there. Not where it is said that it goes by what was there before. But a row that it
-/// writes into, or takes away, has to be there still.
+/// writes into, or takes away, has to be there still, and whoever makes sure of a row has to find the one that is there.
 fn Touches::minds(self : Touches, at : Kind, does : Does) -> Bool {
   !self.as_read.contains(at) ||
+  (does.comes && self.asks.get(at) is Some({ makes_sure: true, .. })) ||
   (
     at is There(entity) &&
     (does.goes || does.along || does.stands) &&

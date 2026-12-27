@@ -1,0 +1,14 @@
+// What a dispatch does where the check at the start has been told less of a rule than there is.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/order",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/trial",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+supported_targets = "native+js"

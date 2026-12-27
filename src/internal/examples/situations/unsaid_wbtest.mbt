@@ -1,7 +1,6 @@
-// When it need not be said which of two rules is first: five cases, each with what has to hold
-// (`src/internal/order/unsaid.mbt`). Here is one example for each of these conditions in which this one
-// does not hold and the others do. It is shown each time that the order does tell: with one said, and
-// with the other, it comes to something else; so with none said the dispatch is refused.
+// Two rules that come to the same whoever of them is first, and beside each an example that differs from it in one thing
+// and comes to something else. Neither is told by the columns: where both have to do with one, and one of them writes it,
+// an order is asked for. So nothing is opened here before it is said who is first, and then it comes to what is said.
 
 ///|
 /// Somebody knocks at a hall, and with it one of its stools; `nth` counts the knocks of one dispatch.
@@ -107,15 +106,21 @@ async fn knocked(
   stools : Array[(Int64, Int64, Int64, St)],
 ) -> Unit {
   let f = stool.f
-  let counted = (n : Int64) => {
-    @m.at(hall, e => @m.by_id(e[f.hall]), (x, _) => {
-      @m.always(hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))))
+  let counted = (n : Int64, place : Int32) => {
+    @m.at(hall, e => @m.by_id(e[f.hall]), (x, e) => {
+      hall_pen.in_turn(
+        place~,
+        by=[e[f.k].first_least()],
+        @m.always(
+          hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))),
+        ),
+      )
     })
   }
   let m = stools_module([], more=[knock.part(), knock_all.part()], wires=w => {
     w.on(knock.born(), rules)
-    w.on(stool.born(), [counted(1_000_000L)])
-    w.on(f.st.enters(D), [counted(100L)])
+    w.on(stool.born(), [counted(1_000_000L, 0)])
+    w.on(f.st.enters(D), [counted(100L, 1)])
   })
   came(
     name,
@@ -281,16 +286,13 @@ let nothing : KThen = @m.skip(why="nothing is to be done")
 
 ///|
 /// Two rules, the one and the other: `one_first` and `other_first` are what it comes to where the one is
-/// said to be first, and where the other is. If that is the same, nothing need be said, and it comes to no
-/// other then; else the dispatch is refused. `asked_for`: it is refused though it is the same, for that is
-/// not told by the declaration. It does not matter which of them is listed first.
+/// said to be first, and where the other is. Where nothing is said it is not opened, whichever is listed first.
 async fn[V] either(
   name : String,
   one : (InLine[V]) -> @m.Step[V],
   other : (InLine[V]) -> @m.Step[V],
   one_first : String,
   other_first : String,
-  asked_for : Bool,
   run : async (String, String, Array[@m.Step[V]]) -> Unit,
 ) -> Unit {
   let at = (rule : (InLine[V]) -> @m.Step[V], place : Int32) => {
@@ -300,11 +302,7 @@ async fn[V] either(
   let other_unsaid = other((_, cases) => cases)
   run("\{name}: the one is first", one_first, [at(one, 0), at(other, 1)])
   run("\{name}: the other is first", other_first, [at(one, 1), at(other, 0)])
-  let unsaid = if one_first == other_first && !asked_for {
-    one_first
-  } else {
-    "needs an order"
-  }
+  let unsaid = "needs an order"
   run("\{name}: nothing is said", unsaid, [one_unsaid, other_unsaid])
   run("\{name}: nothing is said, listed the other way", unsaid, [
     other_unsaid, one_unsaid,
@@ -319,13 +317,10 @@ async fn two(
   stools : Array[(Int64, Int64, Int64, St)],
   one_first : String,
   other_first : String,
-  asked_for~ : Bool = false,
 ) -> Unit {
-  either(name, one, other, one_first, other_first, asked_for, (
-    name,
-    expect,
-    rules,
-  ) => knocked(name, expect, rules, [1L], stools))
+  either(name, one, other, one_first, other_first, (name, expect, rules) => {
+    knocked(name, expect, rules, [1L], stools)
+  })
 }
 
 ///|
@@ -347,15 +342,7 @@ async fn twice(
   is_("the other is first", other_first, (e, cases) => {
     stool_pen.in_turn(by=[e[knock.f.nth].first_greatest()], cases)
   })
-  is_(
-    "nothing is said",
-    if one_first == other_first {
-      one_first
-    } else {
-      "needs an order"
-    },
-    (_, cases) => cases,
-  )
+  is_("nothing is said", "needs an order", (_, cases) => cases)
 }
 
 ///|
@@ -365,7 +352,7 @@ let two_free : Array[(Int64, Int64, Int64, St)] = [
 ]
 
 ///|
-/// The first case: both write one value, or both add.
+/// Both write one value, or both add.
 async test "two that write the same, or that add" {
   let n = stool.f.n
   let five = numbered(1L, (x, _) => @m.always(stool_pen.apply(n_is(x, 5L))))
@@ -431,23 +418,18 @@ async test "two that write the same, or that add" {
     "1 1 0 p, 2 2 0 p | 0 3",
     "1 1 0 p, 2 2 0 p | 0 3",
   )
-  // A column that changes is not the same in the words of the declaration, though nobody changes it here.
+  // Nobody changes the other column here.
   let what_m_is = numbered(1L, (x, _) => {
     @m.always(stool_pen.apply(x.set(n, x[stool.f.m])))
   })
   two(
-    "both write what another column of the row is",
-    what_m_is,
-    what_m_is,
-    two_free,
-    "1 0 0 p, 2 2 0 p | 0 2",
-    "1 0 0 p, 2 2 0 p | 0 2",
-    asked_for=true,
+    "both write what another column of the row is", what_m_is, what_m_is, two_free,
+    "1 0 0 p, 2 2 0 p | 0 2", "1 0 0 p, 2 2 0 p | 0 2",
   )
 }
 
 ///|
-/// The second case: one rule, about one row, in which the cause has no say.
+/// One rule, about one row, in which the cause has no say.
 async test "one rule that is caused twice" {
   let { n, k: _, hall: at_hall, .. } = stool.f
   let total = (x : KX) => x.set(n, x[at_hall.then(hall.f.sum)])
@@ -515,7 +497,7 @@ async test "one rule that is caused twice" {
 }
 
 ///|
-/// The third case: both bring a stool to one state, or remove it.
+/// Both bring a stool to one state, or remove it.
 async test "two that bring a row to the same" {
   let { n, m, hall: at_hall, st, .. } = stool.f
   let drop = numbered(1L, (x, _) => @m.always(stool_pen.apply(dropped(x))))
@@ -592,7 +574,6 @@ async test "two that bring a row to the same" {
     two_free,
     "1 1 1 d, 2 2 0 p | 100 2",
     "1 1 1 d, 2 2 0 p | 100 2",
-    asked_for=true,
   )
   two(
     "one writes something else along with it",
@@ -603,7 +584,6 @@ async test "two that bring a row to the same" {
     two_free,
     "refused",
     "refused",
-    asked_for=true,
   )
   two(
     "one may take it instead",
@@ -729,7 +709,7 @@ async fn named(
       turn(e, arms(x, e))
     })
   }
-  either(name, looks, has, one_first, other_first, false, (name, expect, rules) => {
+  either(name, looks, has, one_first, other_first, (name, expect, rules) => {
     asked(name, expect, two_free, _ => rules)
   })
 }
@@ -777,7 +757,6 @@ async test "two that remove one row" {
     stools,
     "1 1 0 p | 0 1",
     "1 1 0 p | 0 1",
-    asked_for=true,
   )
   two(
     "one has it by its key, and refuses where it is not there",
@@ -835,7 +814,6 @@ async test "two that remove one row" {
     anew,
     "1 5 0 p, 2 2 0 p | 0 0",
     "2 2 0 p | 0 0",
-    false,
     (name, expect, rules) => asked(name, expect, two_free, _ => rules),
   )
 }
@@ -861,7 +839,6 @@ async test "one removes a row, and the other is about the row that has caused it
     own,
     "BROKEN stools: Stool.st enters d#2: the Stool that caused it is gone by the time the rule comes to it (a rule about another row reads what stood in it then with `was`)",
     "2 2 0 p | 0 0",
-    false,
     (name, expect, rules) => {
       asked(
         name,
@@ -929,7 +906,7 @@ async test "two that make sure of two rows with numbers of one group" {
 }
 
 ///|
-/// The fourth case and the fifth: a key, and who comes to have it.
+/// A key, and who comes to have it.
 async test "two that make sure of a row, or make one" {
   let m = stool.f.m
   let leave = (_ : KX, _ : KE) => @m.always(nothing)
