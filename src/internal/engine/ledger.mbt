@@ -6,6 +6,8 @@
 priv struct Turn {
   n : Int32
   step : @plan.StepPlan
+  /// The row it is about, or that it looked for by its id and did not find any more.
+  mut about : @plan.RowKey?
   seen : Map[Place, Unit]
   /// Which rows there are, wherever it has gone by that: of this entity, with something in these columns.
   sought : Map[(String, Array[String]), Unit]
@@ -247,6 +249,7 @@ fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn {
   let turn : Turn = {
     n: self.turns.length(),
     step,
+    about: None,
     seen: Map([]),
     sought: Map([]),
     bore: Map([]),

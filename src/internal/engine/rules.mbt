@@ -43,6 +43,9 @@ async fn Work::step(self : Work, find : @plan.FindPlan, call : Call) -> Unit {
   )
   let entity = step.entity
   let by_id = async fn(id : @plan.Value, missing : @plan.ThenPlan?) {
+    if id is Text(id) && ledger.turn is Some(turn) {
+      turn.about = Some({ entity, id, })
+    }
     if id is Text(id) && self.ask(() => none.there({ entity, id, })) {
       self.choose(
         step,
@@ -311,10 +314,13 @@ async fn Work::choose(
   eyes : Eyes,
   doing : Doing,
 ) -> Unit {
+  let ledger = self.ledger
   if eyes.host is Some(Row(key)) {
     self.host = Some(key)
+    if ledger.turn is Some(turn) {
+      turn.about = Some(key)
+    }
   }
-  let ledger = self.ledger
   for i, arm in step.arms {
     let rest = step.arms[i + 1:]
     let rest_refuse = rest is [_, ..] &&

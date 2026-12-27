@@ -336,7 +336,7 @@ fn Work::as_told(self : Work, one : Piece) -> Unit raise @run.Stop {
     asked(one.0, Some(one.1))
   }
   for part in one.parts {
-    let host = part.host
+    let host = part.turn.about
     if told.own_row && host is Some(row) {
       look(Some(row) == cause, () => "is about \{There(row).text()}")
     }
