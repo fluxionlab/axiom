@@ -86,7 +86,7 @@ fn shut_module(taken : Bool, does : Array[@m.Step[Parcel]]) -> @m.Module {
         x.moves(f.state, from=[Open], to=Shut)
       }
       if taken {
-        [one(shuts, at_place(0)), one(x => x.remove(), at_place(1))]
+        [one(shuts, in_parcel_turn(0)), one(x => x.remove(), in_parcel_turn(1))]
       } else {
         [one(shuts, cases => cases)]
       }

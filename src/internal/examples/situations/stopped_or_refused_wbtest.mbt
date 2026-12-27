@@ -102,7 +102,17 @@ async fn told_on_a_rack(
         both_ways~,
       ) catch {
         @app.Rejected(found) =>
-          return "not opened: \{found.map(f => "\{f}").join("; ")}"
+          // It says of which two, and that neither is said to be first.
+          return if found
+            .iter()
+            .all(f => {
+              "\{f}".contains("which Reel there are") &&
+              "\{f}".contains("Nothing says which is first")
+            }) {
+            "needs an order"
+          } else {
+            "not opened: \{found.map(f => "\{f}").join("; ")}"
+          }
       }
       let id = t.seed(rack, [@trial.holds(rack.f.nr, 1L)])
       for k in reels {
@@ -137,7 +147,7 @@ async fn told_on_a_rack(
 /// Which of the two is told hangs on who is first, so that has to be said.
 async test "of two rules one is refused and the other cannot be done: it is not opened, whichever is listed first" {
   for listed in [false, true] {
-    told_on_a_rack("refused first \{listed}", "not opened: ?", [1L], w => {
+    told_on_a_rack("refused first \{listed}", "needs an order", [1L], w => {
       w.when_asked(wind, (i, _) => {
         if listed {
           [refuses(), cannot_be_done(i)]
@@ -158,7 +168,7 @@ async test "one rule is refused for one cause and cannot be done for the other: 
     turn in [
       (Some(true), "TANGLED"),
       (Some(false), "made and removed"),
-      (None, "not opened: ?"),
+      (None, "needs an order"),
     ] {
     for reels in [[1L, 2L], [2L, 1L]] {
       for listed in [false, true] {
@@ -254,7 +264,7 @@ async test "what is said to come after one that is refused is not done, and stop
 async test "one set has a row that is refused and one that cannot be done: it stops, unless the refused one is said to be first" {
   let f = reel.f
   let orders : Array[(String, @m.Through[Reel], String)] = [
-    ("in no order", @m.any_order(why="each by itself"), "not opened: ?"),
+    ("in no order", @m.any_order(why="each by itself"), "needs an order"),
     (
       "the refused one first",
       reel_pen.rows_in_turn(by=[f.k.rising()]),

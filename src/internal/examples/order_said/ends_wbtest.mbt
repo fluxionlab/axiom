@@ -42,7 +42,14 @@ async fn ends(
       out.join(" | ")
     } catch {
       @m.Refused(..) => "refused"
-      @app.Broken(why) | @run.Broken(why) => "stops: \{why}"
+      @app.Broken(why) | @run.Broken(why) => {
+        // Which row it is, is told by its id, and that is another every time.
+        let words = why
+          .split(" ")
+          .map(word => if word.length() == 32 { "ID" } else { word.to_owned() })
+          .collect()
+        "stops: \{words.join(" ")}"
+      }
       error => "stops: \{error}"
     }
     t.close()

@@ -599,7 +599,7 @@ async test "one lets its number go, and nobody has it then" {
 
 ///|
 /// Whoever comes after that goes by what stood in the one that is gone.
-const WHO_IS_GONE : String = "stops: kiosks: Kiosk.st enters out#2: it reads m of what has caused it, and Kiosk 49b884ad66dc1eeb0e6d30871fc220e3 is not there any more; what stood there then is read with `was`"
+const WHO_IS_GONE : String = "stops: kiosks: Kiosk.st enters out#2: it reads m of what has caused it, and Kiosk ID is not there any more; what stood there then is read with `was`"
 
 ///|
 /// The first lets its 5 go, and one is born. One removes the one that has the number for good which the first has, and the

@@ -28,7 +28,9 @@ fn born_module(
 
 ///|
 /// Whose turn it is among those that meet in a parcel.
-fn[V] at_place(place : Int32) -> (@m.Cases[Parcel, V]) -> @m.Cases[Parcel, V] {
+fn[V] in_parcel_turn(
+  place : Int32,
+) -> (@m.Cases[Parcel, V]) -> @m.Cases[Parcel, V] {
   cases => parcel_pen.in_turn(place~, cases)
 }
 
@@ -86,8 +88,8 @@ async test "what a row is born with is not what it says when the next layer begi
       "another does, who finds it",
       i => {
         [
-          finds_or_makes(i, nothing, turn=at_place(0)),
-          then_finds(i, five, turn=at_place(1)),
+          finds_or_makes(i, nothing, turn=in_parcel_turn(0)),
+          then_finds(i, five, turn=in_parcel_turn(1)),
         ]
       },
     ),
@@ -139,11 +141,15 @@ async test "one that is born and shut in one layer is one to those that go by th
     @m.module_("depots", [depot.part(), parcel.part(), shuts.part()], wires=w => {
       w.when_asked(shuts, (i, _) => {
         [
-          finds_or_makes(i, _ => @m.skip(why="it is there"), turn=at_place(0)),
+          finds_or_makes(
+            i,
+            _ => @m.skip(why="it is there"),
+            turn=in_parcel_turn(0),
+          ),
           then_finds(
             i,
             x => parcel_pen.apply(x.moves(f.state, from=[Open], to=Shut)),
-            turn=at_place(1),
+            turn=in_parcel_turn(1),
           ),
         ]
       })

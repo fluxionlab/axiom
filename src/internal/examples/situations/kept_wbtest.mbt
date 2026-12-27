@@ -1900,7 +1900,11 @@ test "what is worked out by hand still tells where the engine is wrong" {
     "what several add to a new one is put together in the order that is said, and not as they are listed",
     0,
   )
-  let one = case.by_hand(false)[0]
+  let ones = case.ones.copy()
+  ones[2] = { ..ones[2], place: Some(2), }
+  let case : Case = { ..case, ones, }
+  let one = "1 1 4 0 p, 1 7 5 0 p, 2 2 0 0 p | 1000003, 3"
+  assert_eq(case.by_hand(false), [one])
   assert_false(told(case, one))
   assert_true(told(case, "1 1 4 0 p, 1 7 6 0 p, 2 2 0 0 p | 1000003, 3"))
   assert_true(told(case, "1 1 4 0 p, 1 7 3 0 p, 2 2 0 0 p | 1000003, 3"))

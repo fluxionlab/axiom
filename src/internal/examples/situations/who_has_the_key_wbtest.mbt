@@ -1,15 +1,17 @@
 // Every way to give up a number or to come to have one, against every way to take the row with it. An order is asked for in
-// all of them, for that is told by the columns and not by the numbers; what it comes to is told by who is first, and here
+// all of them but one, for that is told by the columns and not by the numbers; what it comes to is told by who is first, and here
 // it is shown where that differs. The rules are those of the random check beside this.
 
 ///|
 /// Said of nobody they are not opened, whichever is listed first. Then either of the two is said to be first, and it comes
 /// to what is worked out by hand; `said`: with the one first, and with the other first. On both databases, and there are
-/// two boats: 1 5 p and 2 0 p.
+/// two boats: 1 5 p and 2 0 p. `free`: the two have no column between them, so nothing is asked and it comes to that as well
+/// where nothing is said.
 async fn boats_meet(
   held : Bool,
   pair : Array[Berth],
   said? : (String, String),
+  free~ : Bool = false,
 ) -> Unit {
   let boats = [(1L, 5L, "p"), (2L, 0L, "p")]
   let run = async fn(expect : String, rules : Array[OnBoats], note : String) {
@@ -21,7 +23,11 @@ async fn boats_meet(
     if turned {
       unsaid.rev_in_place()
     }
-    run("needs an order", unsaid, "")
+    let end = match said {
+      Some((end, _)) if free => end
+      _ => "needs an order"
+    }
+    run(end, unsaid, "")
     let rules : Array[OnBoats] = pair.mapi((i, berth) => {
       berth,
       place: Some(if turned { 1 - i } else { i }),
@@ -48,8 +54,13 @@ async fn boats_meet(
 
 ///|
 /// The same, where it comes to one end whoever is first.
-async fn boats_agree(expect : String, held : Bool, pair : Array[Berth]) -> Unit {
-  boats_meet(held, pair, said=(expect, expect))
+async fn boats_agree(
+  expect : String,
+  held : Bool,
+  pair : Array[Berth],
+  free~ : Bool = false,
+) -> Unit {
+  boats_meet(held, pair, said=(expect, expect), free~)
 }
 
 ///|
@@ -111,10 +122,12 @@ async test "whoever makes a row with another number goes by who had it" {
     said=("1 0 d, 1 5 d, 2 0 p | 0", "1 5 d, 2 0 p | 0"),
   )
   // Whatever becomes of its state, a key without a condition stays.
-  boats_agree("1 6 d, 2 0 p | 0", false, [
-    To(0, Ends),
-    Looks(1L, Adds(1L), as_new(0L)),
-  ])
+  boats_agree(
+    "1 6 d, 2 0 p | 0",
+    false,
+    [To(0, Ends), Looks(1L, Adds(1L), as_new(0L))],
+    free=true,
+  )
 }
 
 ///|
@@ -438,13 +451,15 @@ async test "a key of two columns, which are written together or each by another"
   // It is never there, for both are written at once.
   pegs("not half of the way", "2 1 0, 2 3 5", "2 1 0, 2 3 5", 2L, 1L, both, 1)
   pegs("nor the other half", "1 3 0, 2 3 5", "1 3 0, 2 3 5", 1L, 3L, both, 1)
-  // Neither of the two knows where it comes to: where one half is written already, the other is refused.
+  // Neither of the two knows where it comes to. It is refused by where it is when all of them are done, and not by what
+  // it was on the way there.
   let each = (x : @m.Host[Peg, Shift], e : @m.Event[Peg, Shift]) => {
     [[x.set(f.a, e[shift.f.a])], [x.set(f.b, @m.lit(3L))]]
   }
   pegs("by two of them", "2 3 6", "refused", 2L, 3L, each, 2)
   pegs(
-    "half of the way by one of two", "2 1 0, 2 3 5", "refused", 2L, 1L, each, 2,
+    "half of the way by one of two", "2 1 0, 2 3 5", "2 1 0, 2 3 5", 2L, 1L, each,
+    2,
   )
   // What is added to may be more by then.
   let more = (x : @m.Host[Peg, Shift], _ : @m.Event[Peg, Shift]) => {
