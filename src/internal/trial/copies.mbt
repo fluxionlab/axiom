@@ -337,7 +337,7 @@ async fn asked_of(
     cells[ME] = Text(by.id)
   }
   let said = { ask, kept, }
-  let each : @plan.EntityPlan = { name: EACH, columns, }
+  let each : @plan.EntityPlan = { name: EACH, columns, projects: None, }
   let many : @plan.AskPlan = {
     ..ask,
     name: MANY,
@@ -386,7 +386,18 @@ async fn asked_of(
     used: [],
     unfit: [],
   }
-  { ..bare, program: @check.program([..plans, module_]), said, cells, }
+  // The rules have their names once: nobody asks for it by itself here.
+  let others = plans.map(m => {
+    let parts = m.parts.map(part => {
+      match part {
+        Interaction(one) if one.name == ask.name =>
+          @plan.PartPlan::Interaction({ ..one, steps: [], })
+        _ => part
+      }
+    })
+    { ..m, parts, }
+  })
+  { ..bare, program: @check.program([..others, module_]), said, cells, }
 }
 
 ///|

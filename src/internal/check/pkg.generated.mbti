@@ -17,7 +17,7 @@ pub fn only_told_by_one(Array[@plan.ModulePlan]) -> Array[String]
 
 pub fn program(Array[@plan.ModulePlan]) -> @plan.Program
 
-pub fn remarks(Array[@plan.ModulePlan]) -> Array[Finding]
+pub fn remarks(Array[@plan.ModulePlan]) -> Array[(String, Array[Finding])]
 
 pub let rules : Array[Rule]
 

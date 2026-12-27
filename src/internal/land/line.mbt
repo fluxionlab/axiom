@@ -38,12 +38,13 @@ pub fn line_in_sql(
 let at_once : Int32 = 200
 
 ///|
-/// The first so many of the line of each of these hosts, the ids last of all, as `@derive.pick` goes.
+/// The first so many of the line of each of these hosts, the ids last of all, as `@derive.pick` goes. A host is told
+/// by what those that belong to it have in the columns that say so.
 pub async fn Tables::first_in_lines(
   self : Tables,
   tx : &@driver.TransactionConn,
   d : @plan.DerivedPlan,
-  hosts : Array[String],
+  hosts : Array[@plan.Cells],
   many : Int32,
 ) -> Array[Array[@plan.Stored]] raise @run.Stop {
   guard line_in_sql(d) is Some((by, conds)) else {
@@ -61,15 +62,13 @@ pub async fn Tables::first_in_lines(
     "\{alias_}.\{@names.column(by)} \{way}, \{alias_}.\{@names.column("id")}\{of_id} \{way}"
   }
   let writer : Writer = { tables: self, tx, }
+  let columns = d.by.columns()
   let out : Array[Array[@plan.Stored]] = hosts.map(_ => [])
   for at, some in hosts.chunks(at_once) {
     let first = at * at_once
     let sent : Array[@driver.SqlValue] = []
-    let asked = some.mapi((n, host) => {
-      sent.push(Text(host))
-      "(\{n}, \{writer.word(sent.length())})"
-    })
-    let mut where_ = "s.\{@names.column(d.by)} = k.\"host\" AND s.\{@names.column(by)} IS NOT NULL"
+    let asked = self.asked_for(d.source, columns, some, sent)
+    let mut where_ = "\{alike(columns, "s")} AND s.\{@names.column(by)} IS NOT NULL"
     for one in conds {
       let these = []
       for x in one.1 {
@@ -88,11 +87,71 @@ pub async fn Tables::first_in_lines(
       Sqlite => "JOIN \{from} t ON t.\"id\" IN (\{line("s.\"id\"")})"
     }
     let rows = writer.query(
-      "WITH k(\"_nth\", \"host\") AS (VALUES \{asked.join(", ")}) SELECT k.\"_nth\", \{self.columns(d.source, "t")} FROM k \{lines} ORDER BY k.\"_nth\", \{order("t")}",
+      "WITH \{asked} SELECT k.\"_nth\", \{self.columns(d.source, "t")} FROM k \{lines} ORDER BY k.\"_nth\", \{order("t")}",
       sent,
     )
     for row in rows {
       out[first + nth(row)].push(self.read(d.source, row))
+    }
+  }
+  out
+}
+
+///|
+/// What is asked for, as a table `k`: which it is, `_nth`, and what each has in these columns, `c0`, `c1`, ..
+fn Tables::asked_for(
+  self : Tables,
+  entity : String,
+  columns : Array[String],
+  all : ArrayView[@plan.Cells],
+  sent : Array[@driver.SqlValue],
+) -> String raise @run.Stop {
+  let table = self.table(entity)
+  let asked = []
+  for n, cells in all {
+    let one = ["\{n}"]
+    for column in columns {
+      guard table.column(column) is Some(c) else {
+        raise Broken("\{entity} has no column \{column}")
+      }
+      sent.push(self.bind(c.ty, cells.get(column).unwrap_or(Null)))
+      one.push(self.parameter(c.ty, sent.length()))
+    }
+    asked.push("(\{one.join(", ")})")
+  }
+  let names = columns.mapi((i, _) => "\"c\{i}\"").join(", ")
+  "k(\"_nth\", \{names}) AS (VALUES \{asked.join(", ")})"
+}
+
+///|
+/// The row has what is asked for in all of these columns.
+fn alike(columns : Array[String], row : String) -> String {
+  columns
+  .mapi((i, column) => "\{row}.\{@names.column(column)} = k.\"c\{i}\"")
+  .join(" AND ")
+}
+
+///|
+/// All rows that have the same in these columns, for each of those that are asked for.
+pub async fn Tables::alike(
+  self : Tables,
+  tx : &@driver.TransactionConn,
+  entity : String,
+  columns : Array[String],
+  all : Array[@plan.Cells],
+) -> Array[Array[@plan.Stored]] raise @run.Stop {
+  let writer : Writer = { tables: self, tx, }
+  let out : Array[Array[@plan.Stored]] = all.map(_ => [])
+  for at, some in all.chunks(at_once) {
+    let first = at * at_once
+    let sent : Array[@driver.SqlValue] = []
+    let asked = self.asked_for(entity, columns, some, sent)
+    let rows = writer.query(
+      "WITH \{asked} SELECT k.\"_nth\", \{self.columns(entity, "t")} FROM k JOIN \{@names.table(entity)} t ON \{alike(columns, "t")}",
+      sent,
+    )
+    for row in rows {
+      out[first + nth(row)].push(self.read(entity, row))
     }
   }
   out
@@ -111,38 +170,19 @@ pub async fn Tables::with_keys(
     limits.keys.get(key) is Some(plan) else {
     raise Broken("\{entity} has no key \{key}")
   }
-  let table = self.table(entity)
-  let these = (names : Array[Int32]) => {
-    plan.columns
-    .mapi((i, column) => "t.\{@names.column(column)} = k.\"c\{names[i]}\"")
-    .join(" AND ")
-  }
-  let one_way = Array::makei(plan.columns.length(), i => i)
   let match_ = if plan.pair {
-    "(\{these(one_way)} OR \{these(one_way.rev())})"
+    "(\{alike(plan.columns, "t")} OR \{alike(plan.columns.rev(), "t")})"
   } else {
-    these(one_way)
+    alike(plan.columns, "t")
   }
-  let names = one_way.map(i => "\"c\{i}\"").join(", ")
   let writer : Writer = { tables: self, tx, }
   let out : Array[Array[@plan.Stored]] = all.map(_ => [])
   for at, some in all.chunks(at_once) {
     let first = at * at_once
     let sent : Array[@driver.SqlValue] = []
-    let asked = []
-    for n, cells in some {
-      let one = ["\{n}"]
-      for column in plan.columns {
-        guard table.column(column) is Some(c) else {
-          raise Broken("\{entity} has no column \{column}")
-        }
-        sent.push(self.bind(c.ty, cells.get(column).unwrap_or(Null)))
-        one.push(self.parameter(c.ty, sent.length()))
-      }
-      asked.push("(\{one.join(", ")})")
-    }
+    let asked = self.asked_for(entity, plan.columns, some, sent)
     let rows = writer.query(
-      "WITH k(\"_nth\", \{names}) AS (VALUES \{asked.join(", ")}) SELECT k.\"_nth\", \{self.columns(entity, "t")} FROM k JOIN \{@names.table(entity)} t ON \{match_} AND \{self.key_holds(entity, key, "t")}",
+      "WITH \{asked} SELECT k.\"_nth\", \{self.columns(entity, "t")} FROM k JOIN \{@names.table(entity)} t ON \{match_} AND \{self.key_holds(entity, key, "t")}",
       sent,
     )
     for row in rows {

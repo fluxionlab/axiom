@@ -520,12 +520,14 @@ async fn Work::act(
   }
   for birth in births {
     let (effect, born, cells, values) = birth
+    let eyes = if values is None {
+      { ..eyes, after: eyes.host, frame: before, }
+    } else {
+      eyes
+    }
     let values = match values {
       Some(values) => values
-      None => {
-        let eyes = { ..eyes, after: eyes.host, frame: before, }
-        self.ask(() => self.cells(born, cells, eyes))
-      }
+      None => self.ask(() => self.cells(born, cells, eyes))
     }
     ignore(
       self.insert(
@@ -533,13 +535,7 @@ async fn Work::act(
         values,
         { ..doing, effect, },
         by?,
-        by_kernel=another_each_time(
-          cells,
-          match eyes.event {
-            Some(Row(key)) => self.made.contains(key)
-            _ => true
-          },
-        ),
+        made_by=(cells, eyes),
       ),
     )
   }
@@ -557,26 +553,5 @@ fn says_after(value : @plan.Ast) -> Bool {
       out = true
     }
   })
-  out
-}
-
-///|
-/// The columns that go by what is another each time, and says nothing of whether it is the same thing.
-fn another_each_time(
-  cells : Array[@plan.CellPlan],
-  new_event : Bool,
-) -> Array[String] {
-  let out = []
-  for cell in cells {
-    let mut yes = false
-    cell.value.walk(a => {
-      if a is (Now | EvenLate(_) | Received) || (new_event && a is IdOf(Event)) {
-        yes = true
-      }
-    })
-    if yes {
-      out.push(cell.column)
-    }
-  }
   out
 }

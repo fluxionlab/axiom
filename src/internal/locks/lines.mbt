@@ -1205,7 +1205,7 @@ fn Lines::happens(self : Lines, n : Int32) -> Unit {
       for d in self.program.derived {
         if d.source == entity &&
           !(d.formula is Lookup(_)) &&
-          columns.contains(d.by) {
+          d.by.columns().iter().any(c => columns.contains(c)) {
           self.total(was, d, Total, at)
         }
       }
@@ -1395,10 +1395,121 @@ fn Lines::total(
   why : @plan.Why,
   at : String,
 ) -> Unit {
-  guard self.hop(d.source, d.by) is Some(hop) else { return }
-  let strong = self.is_counted(d.entity, d.column)
-  let line = self.step(from, hop, why, strong~, at~)
+  let projects = self.program.projects(d)
+  // With the last of them the row goes that stands for them. One that is only made takes none away.
+  let strong = self.is_counted(d.entity, d.column) ||
+    (
+      projects &&
+      !(from is Of(node, Event, _) && self.tree.nodes[node].plan.happens is Born)
+    )
+  let line = match d.by {
+    Refers(column) => {
+      guard self.hop(d.source, column) is Some(hop) else { return }
+      self.step(from, hop, why, strong~, at~)
+    }
+    Alike(pairs) => {
+      guard self.program.key_of_group(d) is Some(key) else { return }
+      let (reach, of, node, when) : (
+        @plan.Reach,
+        @plan.KeyedPlan,
+        Int32,
+        @plan.When,
+      ) = match from {
+        Of(node, row, _) => {
+          let cells = pairs.filter_map(p => {
+            guard self.column(d.source, p.0) is Some(c) else { return None }
+            let path : @plan.Path = {
+              from: d.source,
+              hops: [],
+              column: p.0,
+              ty: c.ty,
+            }
+            Some(@plan.CellPlan::{
+              column: p.1,
+              value: Cell(row, path),
+              left_out: [],
+              over: None,
+            })
+          })
+          (
+            Keyed(node~, key~, cells),
+            Of(entity=d.entity, key~, cells),
+            node,
+            when_of(node),
+          )
+        }
+        Held(line) =>
+          (
+            KeyedAs(line~, key~, pairs),
+            As(entity=d.entity, key~, line~, pairs),
+            @plan.node_of(self.rows, line).unwrap_or(0),
+            self.after(line),
+          )
+        Listed(_) => return
+      }
+      if !self.keys
+        .iter()
+        .any(k => k.key == of && k.node == node && k.why is Counted) {
+        self.keys.push({
+          key: of,
+          why: Counted,
+          node,
+          when,
+          at: "\{d.entity}.\{d.column}",
+        })
+      }
+      self.hold(d.entity, reach, why, strong~, when~, at~)
+    }
+  }
+  if projects {
+    self.stands_for(from, line, d, at)
+  }
   self.follow(line, d.entity, d.column, at)
+}
+
+///|
+/// The row that stands for these is made or goes: what is computed from it changes too, and it comes into sets
+/// somebody goes by. It may not be there yet, so what it hangs on is told by the row it is made of.
+fn Lines::stands_for(
+  self : Lines,
+  from : Start,
+  line : Int32,
+  d : @plan.DerivedPlan,
+  at : String,
+) -> Unit {
+  guard d.by is Alike(pairs) else { return }
+  let there = (column : String) => {
+    pairs.iter().find_first(p => p.1 == column).map_or(column, p => p.0)
+  }
+  for b in self.sets {
+    guard b.entity == d.entity &&
+      self.hop(d.source, there(b.within)) is Some(hop) else {
+      continue
+    }
+    let anchor = self.step(from, hop, b.enters, at~)
+    if b.shut is Some(shut) {
+      self.ask(shut, {
+        rows: Map([(Host, [Held(line)]), (Event, [Held(anchor)])]),
+        me: None,
+        own: Some(b.enters),
+        his: None,
+        up: Up,
+        other: Up,
+        item: None,
+        at,
+      })
+    }
+  }
+  for above in self.program.derived {
+    guard above.source == d.entity && !(above.formula is Lookup(_)) else {
+      continue
+    }
+    let by : @plan.GroupPlan = match above.by {
+      Refers(column) => Refers(there(column))
+      Alike(pairs) => Alike(pairs.map(p => (there(p.0), p.1)))
+    }
+    self.total(from, { ..above, source: d.source, by, }, TotalUp, at)
+  }
 }
 
 ///|
@@ -1708,6 +1819,7 @@ fn Lines::guesses(self : Lines) -> Unit {
       | Item(_)
       | Cause
       | Keyed(_)
+      | KeyedAs(_)
       | Within(_)
       | Received
       | Read(_)
@@ -1736,7 +1848,8 @@ fn Lines::may_be_many(self : Lines, line : @plan.LockPlan) -> Bool {
       self.tree.root is Asked(ask) &&
       self.program.ask(ask) is Some(ask) &&
       ask.placed().iter().any(p => p.at == name && p.many)
-    Along(line~, _) => self.may_be_many(self.rows[line])
+    Along(line~, _) | KeyedAs(line~, key=_, _) =>
+      self.may_be_many(self.rows[line])
     Within(line=_, _) | Tied(_) | Read(_) | Hosts(node=_, rule=_) => true
     Layer(_)
     | Cause

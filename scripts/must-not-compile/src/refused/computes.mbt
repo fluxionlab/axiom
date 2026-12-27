@@ -15,9 +15,9 @@ pub fn computes(
   w.compute(m.staged, @m.lookup(from)) //! 4014
   w.compute(m.stamped, @m.lookup(from)) //! 4014
   // A sum is of a column that is stored in the row that is counted.
-  ignore(@m.sum(marked, by~, value=m.mutable))
-  ignore(@m.sum(marked, by~, value=m.past_mutable)) //! 4018
-  ignore(@m.sum(marked, by~, value=m.now)) //! 4018
+  ignore(@m.sum(marked, by~, value=x => x[m.mutable]))
+  ignore(@m.sum(marked, by~, value=x => x[m.past_mutable])) //! 4018
+  ignore(@m.sum(marked, by~, value=x => x[m.now])) //! 4018
   // What a column starts with is of its type.
   ignore(c.kept("n", @m.int, starts=0))
   ignore(c.kept("n", @m.int, starts="0")) //! 4014

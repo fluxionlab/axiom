@@ -116,16 +116,27 @@ pub(all) enum FormulaPlan {
 }
 
 ///|
+/// Which rows a column is computed from.
+#derive(Eq, Debug)
+pub(all) enum GroupPlan {
+  /// Those that point with this column at the row that has it.
+  Refers(String)
+  /// Those that have in each of these columns what that one has in the column named beside it, which together are a
+  /// key of it. One without a value in one of them is of none.
+  Alike(Array[(String, String)])
+}
+
+///|
 /// A column computed from other rows.
 #derive(Eq, Debug)
 pub(all) struct DerivedPlan {
   entity : String
   column : String
   formula : FormulaPlan
-  /// The rows it is computed from: the entity, and its reference to the row with the column. Each is
+  /// The rows it is computed from: the entity, and what tells to which row with the column each belongs. Each is
   /// `Line` in the formula and in `where_`. Of a `Lookup`, the row the value stands in, and the first
   /// reference on the way there.
   source : String
-  by : String
+  by : GroupPlan
   where_ : Ast
 }

@@ -14,6 +14,7 @@ let slip : @plan.EntityPlan = {
     column("extra", Opt(Int), Kept(Ok(Null))),
     state("state", ["New", "Done"], ["New"], [("New", ["Done"])]),
   ],
+  projects: None,
 }
 
 ///|
@@ -316,4 +317,202 @@ async test "the same name with something else is refused" {
     ignore(@engine.dispatch(engine, putting("s1", 1L, at~)))
     assert_eq(count(engine, "Slip"), 7)
   })
+}
+
+///|
+/// A lot is let for so long from when that was received, and nobody can let two of one name.
+let lot : @plan.EntityPlan = {
+  projects: None,
+  name: "Lot",
+  columns: [column("name", words, Fixed), column("until", Time, Fixed)],
+}
+
+///|
+/// `Rules` has a rule make it, and `Decides` hands it over.
+let lots : @plan.Program = {
+  let ask : @plan.AskPlan = {
+    ..pay_out,
+    items: [item("name", words), item("span", Span)],
+    checks: [],
+    once: None,
+    outcome: Done(ignoring=[]),
+  }
+  let by_rule = {
+    ..ask,
+    name: "Rules",
+    appends: [],
+    decides: false,
+    steps: [
+      step(
+        "lets",
+        "User",
+        At(ById(MineId, missing=Some(Refuse(refusal("nobody"))))),
+        [
+          Born(entity="Lot", [
+            put("name", cell(Event, "Rules", "name", words)),
+            put(
+              "until",
+              Apply(Later, [Received, cell(Event, "Rules", "span", Span)]),
+            ),
+          ]),
+        ],
+      ),
+    ],
+  }
+  let by_decision = {
+    ..ask,
+    name: "Decides",
+    appends: ["Lot"],
+    decides: true,
+    steps: [],
+  }
+  whole({
+    ..@plan.Program::empty(),
+    entities: [user, lot],
+    limits: [
+      limits("User"),
+      limits("Lot", keys=[
+        {
+          columns: ["name"],
+          while_: None,
+          or_refuse: refusal("another_one"),
+          replays: true,
+          gives_back: [],
+          pair: false,
+          itself: None,
+        },
+      ]),
+    ],
+    asks: [by_rule, by_decision],
+    fingerprint: "lots",
+  })
+}
+
+///|
+let lots_codes : @code.Codes = Map::from_array([
+  (
+    Decide("Decides"),
+    @code.Code::Decide(async fn(port, told) {
+      guard told["span"] is Int(span) else { fail("no span") }
+      [
+        Append(
+          entity="Lot",
+          id=None,
+          Map::from_array([
+            ("name", told["name"]),
+            ("until", Int(port.received() + span)),
+          ]),
+        ),
+      ]
+    }),
+  ),
+])
+
+///|
+fn letting(way : String, name : String, span : Int64) -> @run.Cause {
+  Asked(
+    interaction=way,
+    by=by_user("ann"),
+    cells=cells([("name", Text(name)), ("span", Int(span))]),
+    seen=Map([]),
+  )
+}
+
+///|
+/// Each is received at one moment and done at another. The one that is there is held against what the same comes to by
+/// when it was received itself, and not by when it was done.
+async test "when it was received is another moment each time, and does not make it something else" {
+  // The clock tells the first of these once, and then the second.
+  let mut received : Int64? = None
+  let mut done = 1_750_000_000_000L
+  let clock = () => {
+    if received is Some(at) {
+      received = None
+      at
+    } else {
+      done
+    }
+  }
+  for way in ["Rules", "Decides"] {
+    on_each("replay_received_\{way}", lots, lots_codes, clock~, async fn(
+      engine,
+      _,
+    ) {
+      let sql = async fn(text : String) {
+        ignore(engine.env.driver.query(text, []))
+      }
+      let lets = async fn(name : String, span : Int64, waited : Int64) {
+        received = Some(done - waited)
+        ends(() => ignore(@engine.dispatch(engine, letting(way, name, span))))
+      }
+      let first = done
+      // Two that are done at one moment, and were received at two.
+      assert_eq(lets("a", an_hour, 5L), "done")
+      assert_eq(lets("b", an_hour, 70L), "done")
+      let until = rows(engine, "Lot").map(r => r.cells["until"])
+      assert_true(until.contains(Int(first - 5L + an_hour)))
+      assert_true(until.contains(Int(first - 70L + an_hour)))
+      done += an_hour / 2L
+      for name in ["a", "b"] {
+        for waited in [0L, 5L, 9L] {
+          assert_eq(lets(name, an_hour, waited), "done")
+        }
+        assert_eq(lets(name, an_hour + 1L, 5L), "another_one")
+        // It would come to the same moment as the one that is there, but it is not the same that is said.
+        assert_eq(lets(name, an_hour / 2L, 5L), "another_one")
+      }
+      assert_eq(count(engine, "Lot"), 2)
+      // One that somebody has written there by himself: no event is known of it at all.
+      sql(
+        "INSERT INTO \"Lot\" (\"id\", \"_version\", \"_event\", \"_born\", \"name\", \"until\") VALUES ('own', 1, 'none', \{first + 1L}, 'c', \{first + 1L + an_hour})",
+      )
+      assert_eq(lets("c", an_hour, 5L), "done")
+      assert_eq(lets("c", an_hour * 2L, 5L), "another_one")
+      // Something has changed it since, and that is no event that has put it there either.
+      sql(
+        "UPDATE \"Lot\" SET \"_version\" = 2, \"_event\" = (SELECT max(\"id\") FROM \{@names.kernel_table(Event)}) WHERE \"id\" = 'own'",
+      )
+      assert_eq(lets("c", an_hour, 5L), "done")
+      assert_eq(lets("c", an_hour * 2L, 5L), "another_one")
+      assert_eq(count(engine, "Lot"), 3)
+      // There is an event, and it does not say so: that is wrong, and is told.
+      sql("UPDATE \{@names.kernel_table(Event)} SET \"born\" = '[]'")
+      let how = lets("a", an_hour, 5L)
+      assert_true(
+        how.contains("no event says that it has put it there"),
+        msg=how,
+      )
+    })
+    done += a_day
+  }
+}
+
+///|
+/// Events are looked for by when they were done only where a rule needs it, and so only there is there an index. What
+/// a decision goes by is code, and nobody can tell beforehand.
+async test "there is an index by when it was done where a rule goes by when it was received, and nowhere else" {
+  for
+    one in [
+      ("rule", lots, lots_codes, 1),
+      (
+        "decision",
+        { ..lots, asks: lots.asks.filter(a => a.decides), },
+        lots_codes,
+        0,
+      ),
+      ("slips", slips, slips_codes, 0),
+    ] {
+    on_each("replay_index_\{one.0}", one.1, one.2, async fn(engine, _) {
+      let found = engine.env.driver.query(
+        match engine.env.driver.dialect() {
+          Sqlite =>
+            "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = '_Event_.done_at'"
+          Postgres =>
+            "SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = '_Event_.done_at'"
+        },
+        [],
+      )
+      assert_eq((one.0, found.length()), (one.0, one.3))
+    })
+  }
 }

@@ -28,8 +28,10 @@ priv struct Table {
   born_as : Array[String]
   /// Whether it is put on record what becomes of its rows.
   recorded : Bool
-  /// The lines columns of other rows are taken from: the name of the index, the reference, the order.
-  lines : Array[(String, String, String)]
+  /// By what the rows of a group are found that columns of other rows are computed from: the name of the index, and
+  /// the columns. Those that point at one row are found as they are for every reference; so it is where they are the
+  /// same in some columns, and where they stand in a line, of which the order is the last.
+  lines : Array[(String, Array[String])]
 }
 
 ///|
@@ -112,8 +114,9 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
     .map(c => {
       name: c.name,
       ty: c.ty,
-      // What is computed has the id from a row that is held to it already.
-      refers: if c.how is Derived {
+      // What is computed has the id from a row that is held to it already. So has a row nobody writes: it goes with
+      // those it is made of, and were it held as well, whoever puts it there would have to hold that row too.
+      refers: if c.how is Derived || e.projects is Some(_) {
         None
       } else {
         c.ty.points_to()
@@ -144,13 +147,17 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       []
     },
     recorded: !program.unrecorded.contains(e.name),
-    lines: program.derived.filter_map(d => {
-      if d.source == e.name && line_in_sql(d) is Some((by, _)) {
-        Some((@names.line_index(d.entity, d.column), d.by, by))
+    lines: [
+      ..lines_of_group(program, e.name),
+      // By a reference they are looked for all the same.
+      ..if e.projects is Some(_) {
+        e.columns
+        .filter(c => c.how is Link)
+        .map(c => (@names.reference(e.name, c.name), [c.name]))
       } else {
-        None
-      }
-    }),
+        []
+      },
+    ],
     timers: {
       let states = e.columns.filter(c => c.how is State(_)).map(c => c.name)
       program.timers
@@ -162,6 +169,38 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       })
     },
   })
+}
+
+///|
+/// Every line has one of its own. Rows that are the same in some columns and stand in no line have one for all that
+/// is computed from them, unless a line begins with these columns.
+fn lines_of_group(
+  program : @plan.Program,
+  entity : String,
+) -> Array[(String, Array[String])] {
+  let lines = []
+  let groups = []
+  for d in program.derived {
+    guard d.source == entity && !(d.formula is Lookup(_)) else { continue }
+    let name = @names.line_index(d.entity, d.column)
+    let columns = d.by.columns()
+    if line_in_sql(d) is Some((by, _)) {
+      lines.push((name, [..columns, by]))
+    } else if d.by is Alike(_) {
+      groups.push((name, columns))
+    }
+  }
+  for group in groups {
+    if !lines
+      .iter()
+      .any(line => {
+        line.1.length() >= group.1.length() &&
+        line.1[:group.1.length()] == group.1[:]
+      }) {
+      lines.push(group)
+    }
+  }
+  lines
 }
 
 ///|
@@ -349,7 +388,7 @@ fn statements(
     for line in t.lines {
       after.push({
         table: t.called(),
-        sql: "CREATE INDEX \{line.0} ON \{@names.table(t.name)} (\{@names.column(line.1)}, \{@names.column(line.2)}, \{@names.column("id")})",
+        sql: "CREATE INDEX \{line.0} ON \{@names.table(t.name)} (\{[..line.1, "id"].map(@names.column).join(", ")})",
       })
     }
     for timer in t.timers {
@@ -369,7 +408,11 @@ fn Tables::statements(
   temporary~ : Bool = false,
 ) -> Array[Statement] {
   [
-    ..kernel_statements(self.dialect, temporary~),
+    ..kernel_statements(
+      self.dialect,
+      temporary~,
+      by_done=!self.program.replays_by_received().is_empty(),
+    ),
     ..statements(self.tables, self.dialect, temporary~),
   ]
 }

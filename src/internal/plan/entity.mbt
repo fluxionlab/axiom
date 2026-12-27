@@ -91,6 +91,15 @@ pub(all) struct ColumnPlan {
 pub(all) struct EntityPlan {
   name : String
   columns : Array[ColumnPlan]
+  /// Nobody makes a row of it or takes one away. This counts the rows of another entity that have the same in some
+  /// columns: there is one as long as there are any of them, and what they have is its key.
+  projects : DerivedPlan?
+}
+
+///|
+/// The entity of whose rows this one is made, where nobody writes it.
+pub fn EntityPlan::made_of(self : EntityPlan) -> String? {
+  self.projects.map(d => d.source)
 }
 
 ///|

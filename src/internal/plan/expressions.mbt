@@ -62,6 +62,35 @@ pub fn Program::steps(self : Program, visit : (StepPlan) -> Unit) -> Unit {
 }
 
 ///|
+/// The entities with a key that `replays` of which a rule makes rows that go by when that was received which has
+/// caused them. What a decision goes by is not told here: it is code.
+pub fn Program::replays_by_received(self : Program) -> Array[String] {
+  let out = []
+  self.steps(step => {
+    for one in step.branches() {
+      guard one.1 is Apply(effects) else { continue }
+      for effect in effects {
+        if effect is Born(entity~, cells) &&
+          !out.contains(entity) &&
+          self.limits_of(entity) is Some(limits) &&
+          limits.keys.iter().any(k => k.replays) &&
+          cells.iter().any(c => c.value.goes_by_received()) {
+          out.push(entity)
+        }
+      }
+    }
+  })
+  out
+}
+
+///|
+pub fn Ast::goes_by_received(self : Ast) -> Bool {
+  let mut out = false
+  self.walk(a => if a is Received { out = true })
+  out
+}
+
+///|
 /// All its rules, whichever answer they are for.
 pub fn ProcessPlan::steps(self : ProcessPlan) -> Array[StepPlan] {
   let {

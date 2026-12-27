@@ -144,12 +144,9 @@ async fn Work::row_of(
           )
         }
       Derived =>
-        match
-          self.run.engine.index.facts.derived.get((entity.name, column.name)) {
-          Some({ formula: Count | Sum(_), .. }) => Int(0L)
-          Some({ formula: Latest(..) | Earliest(..), .. }) => Null
-          // It is not kept: whoever asks reads the row above.
-          _ => continue
+        match self.of_none(entity.name, column.name) {
+          Some(value) => value
+          None => continue
         }
     }
     if value is Null && !column.ty.nullable() {
@@ -172,6 +169,16 @@ async fn Work::row_of(
 }
 
 ///|
+/// What is computed there from no rows at all. None where it is not kept: whoever asks reads the row above.
+fn Work::of_none(self : Work, entity : String, column : String) -> @plan.Value? {
+  match self.run.engine.index.facts.derived.get((entity, column)) {
+    Some({ formula: Count | Sum(_), .. }) => Some(Int(0L))
+    Some({ formula: Latest(..) | Earliest(..), .. }) => Some(Null)
+    _ => None
+  }
+}
+
+///|
 /// Puts a row there, unless one is there already that is the same thing told again. Gives back which.
 async fn Work::insert(
   self : Work,
@@ -180,7 +187,7 @@ async fn Work::insert(
   doing : Doing,
   id? : String,
   by? : String,
-  by_kernel~ : Array[String] = [],
+  made_by? : (Array[@plan.CellPlan], Eyes),
 ) -> @plan.RowKey {
   let entity = self.entity(name)
   let node = self.node(doing, name, Born)
@@ -198,7 +205,7 @@ async fn Work::insert(
     self.row_of(entity, given, doing, key)
   }
   self.hold_for(node, stand_of(key, cells), born=key)
-  if self.replayed(entity, given, cells, doing, by_kernel) is Some(old) {
+  if self.replayed(entity, given, cells, doing, made_by) is Some(old) {
     // One that this dispatch has made itself is new to whoever is told of it.
     if !self.made.contains(old) {
       self.come_upon.push(old)

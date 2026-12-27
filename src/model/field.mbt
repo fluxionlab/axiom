@@ -95,8 +95,18 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_personal_opt(
 }
 
 ///|
-/// The column of the row a changeable reference points at now. Empty when it points at none.
+/// The column of the row a changeable reference points at now.
 pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(
+  self : Field[E, Points[R], K],
+  next : Field[R, T, L],
+) -> Field[E, T, WalkedNow] {
+  let (hops, ty) = self.walk(next, next.ty, maybe=false, now=true)
+  { of: self.of, hops, name: next.name, ty, kept: None, once: false, }
+}
+
+///|
+/// The same along one that may point at none. Where it does, there is no value.
+pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then(
   self : Field[E, Points[R]?, K],
   next : Field[R, T, L],
 ) -> Field[E, T?, WalkedNow] {
@@ -105,10 +115,45 @@ pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(
 }
 
 ///|
-/// A reference that may be absent, taken where it is there.
-pub fn[E, R, K : Anchor] Field::present(
-  self : Field[E, Id[R]?, K],
-) -> Field[E, Id[R], Present[K]] {
+/// The same where the column there may be empty too. No row and no value count as one.
+pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then_opt(
+  self : Field[E, Points[R]?, K],
+  next : Field[R, T?, L],
+) -> Field[E, T?, WalkedNow] {
+  let (hops, ty) = self.walk(next, next.ty, maybe=true, now=true)
+  { of: self.of, hops, name: next.name, ty, kept: None, once: false, }
+}
+
+///|
+/// The same where the column there is personal data that may be empty. No row and no value count as one;
+/// `Some(Erased)` is a value that was there and is erased.
+pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then_personal_opt(
+  self : Field[E, Points[R]?, K],
+  next : Field[R, Personal[T?], L],
+) -> Field[E, Personal[T]?, WalkedNow] {
+  let (hops, ty) = self.walk(next, apart(next.ty), maybe=true, now=true)
+  { of: self.of, hops, name: next.name, ty, kept: None, once: false, }
+}
+
+///|
+/// The row a changeable reference points at, as the one its own row is counted to: when it is moved, it is taken
+/// from the one and added to the other.
+pub fn[E, R, K : Settable] Field::pointed(
+  self : Field[E, Points[R], K],
+) -> Field[E, Id[R], Pointed] {
+  self.to_row()
+}
+
+///|
+/// The same of one that may point at none. Then it is counted to none.
+pub fn[E, R, K : Settable] Field::maybe_pointed(
+  self : Field[E, Points[R]?, K],
+) -> Field[E, Id[R], Pointed] {
+  self.to_row()
+}
+
+///|
+fn[E, R, T, K, L] Field::to_row(self : Field[E, T, K]) -> Field[E, Id[R], L] {
   {
     of: self.of,
     hops: self.hops,
@@ -117,6 +162,14 @@ pub fn[E, R, K : Anchor] Field::present(
     kept: None,
     once: false,
   }
+}
+
+///|
+/// A reference that may be absent, taken where it is there.
+pub fn[E, R, K : Anchor] Field::present(
+  self : Field[E, Id[R]?, K],
+) -> Field[E, Id[R], Present[K]] {
+  self.to_row()
 }
 
 ///|

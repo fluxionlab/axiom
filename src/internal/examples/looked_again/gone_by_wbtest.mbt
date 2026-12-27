@@ -151,7 +151,10 @@ fn tanks(
 ) -> Array[@m.Module] {
   [
     @m.module_("tanks", [yard.part(), of.part(), draught.part(), draw.part()], wires=w => {
-      w.compute(yard.f.left, @m.sum(tank, by=tank.f.yard, value=tank.f.left))
+      w.compute(
+        yard.f.left,
+        @m.sum(tank, by=tank.f.yard, value=x => x[tank.f.left]),
+      )
       w.compute(
         yard.f.with_some,
         @m.count(tank, by=tank.f.yard, where_=t => {

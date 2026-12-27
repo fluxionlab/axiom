@@ -158,6 +158,27 @@ let silent : Array[Rule] = [
       })
     },
   },
+  {
+    // A way that begins with this name begins in what was told, and not in a row.
+    id: "C2.name_of_an_entity",
+    code: "C2",
+    run: w => {
+      let of = (what : String, names : Array[String]) => {
+        names
+        .filter(name => w.by_name.contains(name))
+        .map(name => {
+          (
+            name,
+            "\{what} and an entity have this name, and whose personal data is told goes by it: rename one",
+          )
+        })
+      }
+      [
+        ..of("an interaction", w.interactions.map(i => i.name)),
+        ..of("a process", w.program.processes.map(p => p.name)),
+      ]
+    },
+  },
   same_name("processes", w => w.program.processes.map(p => p.name)),
   // It is in the name of a column as well.
   same_name("timers", w => w.program.timers.map(t => t.name), column=true),

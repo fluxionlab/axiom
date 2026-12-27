@@ -52,7 +52,10 @@ pub fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     ..@plan.Program::empty(),
     entities,
     limits,
-    derived: modules.map(m => m.derived).flatten(),
+    derived: [
+      ..entities.filter_map(e => e.projects),
+      ..modules.map(m => m.derived).flatten(),
+    ],
     asks,
     wires: modules.map(m => m.wires).flatten(),
     said: modules.map(m => m.said).flatten(),

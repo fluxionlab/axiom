@@ -13,9 +13,10 @@ priv struct Example {
 /// Each example with what it stands next to: those about callers and named rows have `desk` as well.
 fn placed() -> Array[(Example, Array[@m.Module])] {
   [
-    ..[..ported, ..own, ..limits, ..apart, ..reported, ..unfit].map(x => {
-      (x, [bookings])
-    }),
+    ..[..ported, ..own, ..limits, ..apart, ..reported, ..answered, ..unfit].map(x => {
+        (x, [bookings])
+      },
+    ),
     ..[..callers, ..own_callers, ..named, ..own_named].map(x => {
       (x, [bookings, desk])
     }),

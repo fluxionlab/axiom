@@ -764,7 +764,9 @@ fn levels_module(rules : (@m.Wiring) -> Unit) -> @m.Module {
       )
       w.compute(
         d.sum,
-        @m.sum(lamp, by=s.flat, value=s.n, where_=x => x[s.st].among([P, H])),
+        @m.sum(lamp, by=s.flat, value=x => x[s.n], where_=x => {
+          x[s.st].among([P, H])
+        }),
       )
       w.compute(
         d.top,

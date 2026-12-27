@@ -78,6 +78,7 @@ let safes : @plan.Program = {
       column("print", Opt(words), Kept(Ok(Null))),
       state("state", ["Shut", "Open"], ["Shut"], [("Shut", ["Open"])]),
     ],
+    projects: None,
   }
   let copy : @plan.EntityPlan = {
     name: "Copy",
@@ -90,6 +91,7 @@ let safes : @plan.Program = {
         ("Unclear", ["Sent", "Refused"]),
       ]),
     ],
+    projects: None,
   }
   let ask = (name, items, steps) => @plan.AskPlan::{
     ..pay_out,

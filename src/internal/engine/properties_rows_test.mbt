@@ -57,10 +57,12 @@ let attic : @plan.Program = {
         owners=of_the_owner("Thing", [hop("box", "Box")]),
       ),
     ],
+    projects: None,
   }
   let notes : @plan.EntityPlan = {
     name: "Note",
     columns: [column("thing", Id("Thing"), Link), column("n", Int, Mutable)],
+    projects: None,
   }
   let boxes : @plan.EntityPlan = {
     name: "Box",
@@ -69,6 +71,7 @@ let attic : @plan.Program = {
       column("things", Int, Derived),
       column("spoken", Int, Derived),
     ],
+    projects: None,
   }
   let ask = (name, items, steps, appends) => @plan.AskPlan::{
     ..pay_out,
@@ -99,7 +102,7 @@ let attic : @plan.Program = {
         column: "things",
         formula: Count,
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: yes,
       },
       {
@@ -107,7 +110,7 @@ let attic : @plan.Program = {
         column: "spoken",
         formula: Count,
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: Apply(UnlessErased(false), [
           cell(Line, "Thing", "said", Opt(private_words)),
           yes,

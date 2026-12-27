@@ -80,7 +80,7 @@ fn derived(formula : @plan.FormulaPlan) -> @plan.DerivedPlan {
     column: "c",
     formula,
     source: "Post",
-    by: "board",
+    by: Refers("board"),
     where_: cell("shown"),
   }
 }
@@ -100,7 +100,13 @@ fn a_row(
   at : @plan.Value,
   shown~ : Bool = true,
 ) -> @plan.Cells {
-  { "board": board, "amount": amount, "at": at, "shown": Bool(shown) }
+  {
+    "board": board,
+    "room": Int(1L),
+    "amount": amount,
+    "at": at,
+    "shown": Bool(shown),
+  }
 }
 
 ///|
@@ -111,9 +117,22 @@ priv struct Kept {
 }
 
 ///|
-/// Whether a row counts for the host, written down once more and in another way.
-fn counts(cells : @plan.Cells, host : String) -> Bool {
-  cells["board"] == Text(host) && cells["shown"] == Bool(true)
+/// Whether a row counts for the host, written down once more and in another way. `alike`: the hosts are those of the
+/// first room, and others may have the same name.
+fn counts(cells : @plan.Cells, host : String, alike : Bool) -> Bool {
+  cells["board"] == Text(host) &&
+  cells["shown"] == Bool(true) &&
+  (!alike || cells["room"] == Int(1L))
+}
+
+///|
+/// The boards of the first room go by their name alone.
+fn by_name(key : @plan.Cells) -> String {
+  match (key["name"], key["in"]) {
+    (Text(name), Int(1L)) => name
+    (Text(name), Int(n)) => "\{name} in \{n}"
+    _ => abort("nothing is called so")
+  }
 }
 
 ///|
@@ -133,8 +152,13 @@ test "after every change the column is what it comes to from all the rows" {
     Earliest(value=cell("amount"), by=cell("at")),
   ]
   let seen_moves : Map[String, Int32] = Map([])
-  for formula in formulas {
-    let plan = derived(formula)
+  for one in formulas.map(f => [(f, false), (f, true)]).flatten() {
+    let (formula, alike) = one
+    let plan = if alike {
+      { ..derived(formula), by: Alike([("board", "name"), ("room", "in")]), }
+    } else {
+      derived(formula)
+    }
     let rows : Map[String, @plan.Cells] = Map([])
     let columns : Map[String, Kept] = Map([])
     for h in hosts {
@@ -153,18 +177,24 @@ test "after every change the column is what it comes to from all the rows" {
             _ => v
           }
         }
-        Some(
-          a_row(
-            match random(5) {
-              0 => Null
-              1 | 2 => Text("b1")
-              _ => Text("b2")
-            },
-            some(Int(random(9).to_int64() - 4L)),
-            some(Int(random(4).to_int64())),
-            shown=random(4) != 0,
-          ),
+        let cells = a_row(
+          match random(5) {
+            0 => if alike && random(2) == 0 { Text("b3") } else { Null }
+            1 | 2 => Text("b1")
+            _ => Text("b2")
+          },
+          some(Int(random(9).to_int64() - 4L)),
+          some(Int(random(4).to_int64())),
+          shown=random(4) != 0,
         )
+        if alike {
+          cells["room"] = match random(6) {
+            0 => Null
+            1 => Int(2L)
+            _ => Int(1L)
+          }
+        }
+        Some(cells)
       }
       match now {
         Some(cells) => rows[id] = cells
@@ -176,12 +206,17 @@ test "after every change the column is what it comes to from all the rows" {
         { entity: "Post", id, },
         was=seen(was),
         now=seen(now),
-        host => columns[host].picked.map(p => (p.1, p.2)),
+        named=key => by_name(key),
+        host => columns.get(host).bind(c => c.picked).map(p => (p.1, p.2)),
       )
       assert_true(moves.length() <= 2)
       for t in moves {
         assert_eq((t.host.entity, t.column), ("Board", "c"))
-        let column = columns[t.host.id]
+        // Nobody has that key.
+        guard columns.get(t.host.id) is Some(column) else {
+          assert_true(alike)
+          continue
+        }
         let word = match t.becomes {
           Add(Int(n)) => {
             assert_true(n != 0L)
@@ -197,7 +232,10 @@ test "after every change the column is what it comes to from all the rows" {
           Again => {
             let all = rows
               .to_array()
-              .filter(r => r.1["board"] == Text(t.host.id))
+              .filter(r => {
+                r.1["board"] == Text(t.host.id) &&
+                (!alike || r.1["room"] == Int(1L))
+              })
               .map(r => (r.0, Row(r.1) as &@eval.View))
             column.picked = match pick(plan, ty=Int, all) {
               Some((value, id)) => Some((value, rows[id]["at"], id))
@@ -210,7 +248,7 @@ test "after every change the column is what it comes to from all the rows" {
         seen_moves[word] = seen_moves.get_or_default(word, 0) + 1
       }
       for h in hosts {
-        let mine = rows.to_array().filter(r => counts(r.1, h))
+        let mine = rows.to_array().filter(r => counts(r.1, h, alike))
         let mut sum = 0L
         for r in mine {
           sum += match (formula, r.1["amount"]) {
@@ -253,6 +291,7 @@ test "a sum is exact, and what is too large is told" {
       { entity: "Post", id: "p", },
       was=seen(Some(a_row(Text("b1"), Int(was), Null))),
       now=seen(Some(a_row(Text("b1"), Int(now), Null))),
+      named=key => by_name(key),
       _ => None,
     ).map(t => t.becomes)
   }
@@ -286,6 +325,7 @@ test "what is added up is told in the parts of the column" {
       { entity: "Post", id: "p", },
       was=None,
       now=row(n),
+      named=key => by_name(key),
       _ => None,
     ).map(t => t.becomes) catch {
       Wrong(_) => []
@@ -330,7 +370,7 @@ test "a sum of sums, by either of two references, while the state of the row let
     column: "weight",
     formula: Sum(Cell(Line, { from: "Part", hops: [], column: "n", ty: Int, })),
     source: "Part",
-    by: "post",
+    by: Refers("post"),
     where_: Lit(Bool(true)),
   }
   let counts_now : @plan.Ast = Apply(And, [
@@ -346,7 +386,7 @@ test "a sum of sums, by either of two references, while the state of the row let
       column,
       formula: Sum(of_post("weight", Int)),
       source: "Post",
-      by,
+      by: Refers(by),
       where_: counts_now,
     }
     plan
@@ -372,6 +412,7 @@ test "a sum of sums, by either of two references, while the state of the row let
           { entity: "Post", id, },
           was=seen(was),
           now=seen(now),
+          named=key => by_name(key),
           _ => None,
         ) {
         guard t.becomes is Add(Int(n)) else { fail("not a number") }
@@ -451,6 +492,7 @@ test "a sum of sums, by either of two references, while the state of the row let
           { entity: "Part", id, },
           was=seen(was),
           now=seen(now),
+          named=key => by_name(key),
           _ => None,
         ) {
         guard t.becomes is Add(Int(n)) &&
@@ -513,34 +555,49 @@ test "the last of a host is another only where a row that counts for it comes, g
       }
     }
   }
+  let named : (@plan.Cells) -> String raise @eval.Short = key => {
+    match key.get("name") {
+      Some(Text(board)) => board
+      _ => abort("a key without a value")
+    }
+  }
   let mut none = 0
   for
     formula in [
       @plan.FormulaPlan::Latest(value=cell("amount"), by=cell("at")),
       Earliest(value=cell("amount"), by=cell("at")),
     ] {
-    let plan = derived(formula)
-    for was in rows {
-      for now in rows {
-        let told = lines_moved(plan, ty=Int, was=seen(was), now=seen(now))
-        let (before, after) = (stands(was), stands(now))
-        let by_hand = []
-        if before != after {
-          for one in [before, after] {
-            if one is Some((host, _, _)) && !by_hand.contains(host) {
-              by_hand.push(host)
+    // Told by a reference, or by what the two have in common.
+    for by in [@plan.GroupPlan::Refers("board"), Alike([("board", "name")])] {
+      let plan = { ..derived(formula), by, }
+      for was in rows {
+        for now in rows {
+          let told = lines_moved(
+            plan,
+            ty=Int,
+            was=seen(was),
+            now=seen(now),
+            named~,
+          )
+          let (before, after) = (stands(was), stands(now))
+          let by_hand = []
+          if before != after {
+            for one in [before, after] {
+              if one is Some((host, _, _)) && !by_hand.contains(host) {
+                by_hand.push(host)
+              }
             }
           }
-        }
-        assert_eq(told, by_hand)
-        if told is [] {
-          none += 1
+          assert_eq(told, by_hand)
+          if told is [] {
+            none += 1
+          }
         }
       }
     }
   }
   // Eight that count, each with itself; and all that count nowhere, with each other.
-  assert_eq(none, 2 * (8 + 29 * 29))
+  assert_eq(none, 4 * (8 + 29 * 29))
 }
 
 ///|
@@ -556,11 +613,13 @@ test "whose last is another is not told where something of the row is not read" 
     where_: far,
   }
   let row = seen(Some(a_row(Text("b1"), Int(1), Int(1))))
-  let said = try lines_moved(plan, ty=Int, was=row, now=row) catch {
+  let said = try
+    lines_moved(plan, ty=Int, was=row, now=row, named=_ => "")
+  catch {
     NotRead(_, [hop, ..]) => "not read: \{hop.via}"
     _ => "something else"
   } noraise {
-    told => told.join(" ")
+    told => told.join(", ")
   }
   assert_eq(said, "not read: board")
 }
@@ -573,9 +632,12 @@ test "a row of which it cannot be told what is taken from it may be another for 
       by=cell("at"),
     ),
   )
-  let told = (was : @plan.Cells, now : @plan.Cells) => {
-    lines_moved(plan, ty=Int, was=seen(Some(was)), now=seen(Some(now)))
+  let told_by = (plan, was : @plan.Cells, now : @plan.Cells) => {
+    lines_moved(plan, ty=Int, was=seen(Some(was)), now=seen(Some(now)), named=_ => {
+      ""
+    })
   }
+  let told = (was, now) => told_by(plan, was, now)
   let fits = a_row(Text("b1"), Int(0), Int(1))
   let large = a_row(Text("b1"), Int(1), Int(1))
   let aside = a_row(Text("b2"), Int(1), Int(1), shown=false)
@@ -584,4 +646,14 @@ test "a row of which it cannot be told what is taken from it may be another for 
   // Of one that does not count nothing is worked out.
   assert_eq(told(aside, aside), [])
   assert_eq(told(large, aside), ["b1"])
+  // Nor can it be told whether it counts.
+  let plan = {
+    ..plan,
+    where_: Apply(Less, [
+      Lit(Int(0L)),
+      Apply(Add, [cell("amount"), Lit(Int(9_223_372_036_854_775_807L))]),
+    ]),
+  }
+  assert_eq(told_by(plan, fits, large), ["b1"])
+  assert_eq(told_by(plan, large, aside), ["b1", "b2"])
 }
