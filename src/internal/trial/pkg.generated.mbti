@@ -11,6 +11,8 @@ import {
 }
 
 // Values
+pub async fn[T] for_many(Array[@plan.ModulePlan], Map[@plan.CodeKey, @code.Code], @engine.Engine, String, @plan.ByPlan, Map[String, @plan.Value], async () -> T, tells~ : (String) -> Unit, alone~ : (String) -> Unit) -> T
+
 pub async fn on_both(String, @plan.Program, Map[@plan.CodeKey, @code.Code], async (Bench) -> Unit) -> Unit
 
 pub async fn on_postgres(String, async (String) -> Unit) -> Unit

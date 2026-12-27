@@ -25,7 +25,8 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
     NoConnection(why) => raise @run.Stop::Again(why)
     _ => return
   }
-  let line = Line::over(begun)
+  let whose = engine.whose_turn()
+  let line = Line::over(begun, whose)
   let tx : &@driver.TransactionConn = line
   let dry = @hold.Wanted::new()
   let run : Run = {
@@ -45,6 +46,7 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
     turn: @async.Mutex(),
     begun: 0,
     over: false,
+    whose,
   }
   // However it ends, be it that somebody has given up waiting, which no `catch` sees.
   errdefer @async.protect_from_cancel(async fn() {

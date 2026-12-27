@@ -761,10 +761,10 @@ async fn Case::by_engine(
   tries? : Tries,
 ) -> (String, Bool) {
   let f = book.f
-  let trial = opened(
-    [shelves_module(self.ones, self.after, turn=self.turn, set~, few=self.few)],
-    store,
-  )
+  let modules = [
+    shelves_module(self.ones, self.after, turn=self.turn, set~, few=self.few),
+  ]
+  let trial = opened(modules, store)
   let shelves = []
   for i, most in self.most {
     shelves.push(
@@ -792,22 +792,18 @@ async fn Case::by_engine(
   let by = trial.door().signed_in(who_tidies, who, until=start.plus(@m.days(1)))
   let got = outcome(
     () => {
-      ignore(
-        trial
-        .app()
-        .dispatch(tidy, by~, [
-          tidy.f.here.to(shelves[0]),
-          tidy.f.one.to(ids[0]),
-          tidy.f.two.to(ids[1]),
-          tidy.f.by.to(self.by),
-          tidy.f.edit.to(
-            match self.edit {
-              Some(n) => To(n)
-              None => Keep
-            },
-          ),
-        ]),
-      )
+      dispatch(trial, modules, tidy, by~, tries?, [
+        tidy.f.here.to(shelves[0]),
+        tidy.f.one.to(ids[0]),
+        tidy.f.two.to(ids[1]),
+        tidy.f.by.to(self.by),
+        tidy.f.edit.to(
+          match self.edit {
+            Some(n) => To(n)
+            None => Keep
+          },
+        ),
+      ])
     },
     async fn() {
       let books = found(
