@@ -360,14 +360,13 @@ async fn Work::silenced(
         mine.push(key)
       }
     }
+    // What it goes by has to be held: a timer that forgets its moment goes off for it once more.
     let waits = (key : @plan.RowKey) => {
-      self.quietly(() => {
-        @eval.holds(timer.while_, self.eyes(host=Row(key), event=Row(key)))
-      })
+      @eval.holds(timer.while_, self.eyes(host=Row(key), event=Row(key)))
     }
     self.read_ahead(mine, key => ignore(waits(key)))
     for key in mine {
-      let holds = self.ask(() => waits(key))
+      let holds = self.unnoted(() => self.ask(() => waits(key)))
       if !holds && !but.iter().any(f => f.row == key && f.timer == timer.name) {
         out.push({ row: key, timer: timer.name, at: None, })
       }

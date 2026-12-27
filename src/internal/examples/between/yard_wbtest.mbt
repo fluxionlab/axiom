@@ -233,6 +233,7 @@ async fn Scene::holds(self : Scene, yard : Yard, other : Yard) -> Array[String] 
   let wrong = []
   let come : Map[String, Int32] = Map([])
   let mut most = 0
+  let mut gave_way = 0
   let tries = async fn(first : Int32, second : Int32) {
     let one = self.in_between(yard, other, first, second)
     come[one] = come.get(one).unwrap_or(0) + 1
@@ -243,6 +244,8 @@ async fn Scene::holds(self : Scene, yard : Yard, other : Yard) -> Array[String] 
         )
       }
       yard.told.gave_up.clear()
+      gave_way += yard.told.gave_way
+      yard.told.gave_way = 0
     }
     if !right.contains(one) {
       wrong.push("\{self.name}, before \{first} and \{second}: \{one}")
@@ -262,7 +265,7 @@ async fn Scene::holds(self : Scene, yard : Yard, other : Yard) -> Array[String] 
   if @env.get_env_var("AXIOM_BETWEEN") is Some(_) {
     let tried = come.values().fold(init=0, (n, one) => n + one)
     println(
-      "between: \{self.name}: \{alone} statements alone, up to \{most}; \{tried} places, \{wrong.length()} wrong; in turn: \{right.join(" | ")}; come: \{come.to_array().map(one => "\{one.1} x \{one.0}").join(" | ")}",
+      "between: \{self.name}: \{alone} statements alone, up to \{most}; \{tried} places, \{wrong.length()} wrong, \{gave_way} times begun again; in turn: \{right.join(" | ")}; come: \{come.to_array().map(one => "\{one.1} x \{one.0}").join(" | ")}",
     )
   }
   // Where whoever looks is refused in every order, nothing he goes by has been looked at.

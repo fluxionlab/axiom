@@ -7,7 +7,7 @@ fn found_in(module_ : @m.Module) -> Array[String] {
 
 ///|
 test "everything that is gone through here can be opened" {
-  for one in [halls, ways, gates, others] {
+  for one in [halls, ways, gates, others, courts, buoys] {
     @debug.assert_eq(found_in(one), [])
   }
 }

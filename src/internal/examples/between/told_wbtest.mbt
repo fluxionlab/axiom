@@ -8,13 +8,16 @@ priv struct Told {
   mut before : (async (Int32, String) -> Unit)?
   /// Each time the database gave up a wait, or found that two wait for each other.
   gave_up : Array[String]
+  /// How often a row that is not in its order was held by another. That is asked without waiting, and the dispatch
+  /// begins again.
+  mut gave_way : Int32
   /// The transactions that are open, by their number.
   open : Map[Int64, &@driver.TransactionConn]
 }
 
 ///|
 fn Told::over(under : &@driver.DatabaseDriver) -> Told {
-  { under, sent: [], before: None, gave_up: [], open: Map([]), }
+  { under, sent: [], before: None, gave_up: [], gave_way: 0, open: Map([]), }
 }
 
 ///|
@@ -33,9 +36,18 @@ async fn Told::comes_to(self : Told, sql : String) -> Unit noraise {
 fn[T] Told::went_wrong(
   self : Told,
   error : @driver.DriverError,
+  sql : String,
+  since : Int64,
 ) -> T raise @driver.DriverError {
   if error is RetryableConflict(sqlstate~, ..) {
-    self.gave_up.push(sqlstate.unwrap_or("no code"))
+    // A wait is given up after five seconds: what is said long before has not waited.
+    if sqlstate is Some("55P03") &&
+      sql.contains(" NOWAIT") &&
+      @async.now() - since < 4000L {
+      self.gave_way += 1
+    } else {
+      self.gave_up.push(sqlstate.unwrap_or("no code"))
+    }
   }
   raise error
 }
@@ -114,16 +126,18 @@ impl @driver.TransactionConn for ToldTx with fn dialect(self) {
 ///|
 impl @driver.TransactionConn for ToldTx with fn query(self, sql, values) {
   self.driver.comes_to(sql)
+  let since = @async.now()
   self.under.query(sql, values) catch {
-    error => self.driver.went_wrong(error)
+    error => self.driver.went_wrong(error, sql, since)
   }
 }
 
 ///|
 impl @driver.TransactionConn for ToldTx with fn execute(self, sql, values) {
   self.driver.comes_to(sql)
+  let since = @async.now()
   self.under.execute(sql, values) catch {
-    error => self.driver.went_wrong(error)
+    error => self.driver.went_wrong(error, sql, since)
   }
 }
 

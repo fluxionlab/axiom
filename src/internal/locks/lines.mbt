@@ -1230,6 +1230,7 @@ fn Lines::happens(self : Lines, n : Int32) -> Unit {
         }
       }
       self.limits_ask(now, entity, at)
+      self.timers_ask(now, entity, at)
       self.copies(now, entity, columns, at)
       self.puts(n, entity, columns.filter_map(c => self.column(entity, c)), at)
     }
@@ -1551,6 +1552,7 @@ fn Lines::follow(
   self.enters(from, entity, Some(columns), [], at)
   self.totals(from, entity, Some(columns), TotalUp, at)
   self.limits_ask(from, entity, at)
+  self.timers_ask(from, entity, at)
   self.copies(from, entity, columns, at)
 }
 
@@ -1571,6 +1573,30 @@ fn Lines::limits_ask(
       his: None,
       up: LimitUp,
       other: LimitUp,
+      item: None,
+      at,
+    })
+  }
+}
+
+///|
+/// Of a row that is changed it is asked whether its timers still have something to wait for: where they have not, they
+/// forget for which moment they went off.
+fn Lines::timers_ask(
+  self : Lines,
+  from : Start,
+  entity : String,
+  at : String,
+) -> Unit {
+  for t in self.program.timers {
+    guard t.entity == entity else { continue }
+    self.ask(t.while_, {
+      rows: Map([(Host, [from])]),
+      me: None,
+      own: None,
+      his: None,
+      up: DueUp,
+      other: DueUp,
       item: None,
       at,
     })
