@@ -893,7 +893,16 @@ fn each_wrong(program : @plan.Program, told : @order.Told) -> Array[Wrong] {
       mends: () => asks[kind] = one,
     })
     // What else is in it tells of whom an order is asked, and no dispatch goes by it.
-    let { own, cause, other, which, makes_sure: _, said: _, through: _, } = one
+    let {
+      own,
+      cause,
+      other,
+      which,
+      makes_sure: _,
+      points: _,
+      said: _,
+      through: _,
+    } = one
     // Where it may be of any other row, nothing hangs on whether it may be of these.
     without(own && !other, what, "\{name}: of its own row", yes => one.own = yes)
     without(cause && !other, what, "\{name}: of the one that has caused it", yes => {
@@ -1032,7 +1041,7 @@ async test "whatever is left out of what is told of a rule, a dispatch that come
   inspect(
     seen,
     content=(
-      #|577 of 611 seen
+      #|583 of 620 seen
     ),
   )
   debug_inspect(
@@ -1052,6 +1061,8 @@ async test "whatever is left out of what is told of a rule, a dispatch that come
       #|  "by a key that nobody has; moves Barn.load",
       #|  "by a key that nobody has; moves Barn.newest",
       #|  "by a key that nobody has; moves Barn.oldest",
+      #|  "makes sure of a row that is there; goes by which Barn there are",
+      #|  "makes sure of a row that is there; goes by which Barn there are: of another",
       #|  "makes sure of a row that is there; changes which Bale there are",
       #|  "makes sure of a row that is there; changes which Bale there are: one comes",
       #|  "makes sure of a row that is there; changes the next number of Bale.nr",
@@ -1060,6 +1071,7 @@ async test "whatever is left out of what is told of a rule, a dispatch that come
       #|  "makes sure of a row that is not; goes by Bale.w: of its own row",
       #|  "makes sure of a row that is not; changes Bale.w",
       #|  "makes sure of a row that is not; moves Size.bales",
+      #|  "a set of rows that stand for others; goes by which Bale there are: of those that are not known",
       #|  "what stands in the row above; moves Size.bales",
       #|  "a new row with a number; moves Size.bales",
       #|  "a new row that is told again; changes which Label there are",
@@ -1084,7 +1096,7 @@ async test "whoever has looked for what is not there has gone by that as well" {
   inspect(
     seen,
     content=(
-      #|475 of 594 seen
+      #|481 of 603 seen
     ),
   )
 }

@@ -51,9 +51,11 @@ pub(all) struct Asks {
   /// Not of one row that is known by its id: which there are has been asked, by a key, a set or a number of rows. So a new
   /// one matters.
   mut which : Bool
-  /// Where there is none with that key, the rule makes it. So it cannot leave out what the others have made: there would be
+  /// It cannot leave out what the others have made: it makes the one with that key where there is none, and there would be
   /// two then.
   mut makes_sure : Bool
+  /// It lets another row point at it, so that it has to be there still.
+  mut points : Bool
   /// The rule itself says it; else it is only asked by computed columns, by these.
   mut said : Bool
   through : Array[Kind]
@@ -253,6 +255,7 @@ fn Looking::asks(self : Looking, kind : Kind) -> Asks {
     other: false,
     which: false,
     makes_sure: false,
+    points: false,
     said: false,
     through: [],
   })
@@ -530,6 +533,61 @@ fn Looking::values(
 }
 
 ///|
+/// Those that these references lead to: they have to be there when it is written.
+fn Looking::points(
+  self : Looking,
+  entity : String,
+  cells : Array[CellPlan],
+  of : Spoken,
+) -> Unit {
+  guard self.program.entity(entity) is Some(plan) else { return }
+  for cell in cells {
+    guard plan.column(cell.column) is Some(column) &&
+      column.ty.points_to() is Some(to) else {
+      continue
+    }
+    let whose = match cell.value {
+      // It leads nowhere.
+      Lit(NoValue) => continue
+      IdOf(Event | Was) => Whose::Cause
+      IdOf(row) => of.row(row).1
+      _ => Other
+    }
+    self.pointed_at(to, whose)
+  }
+}
+
+///|
+fn Looking::pointed_at(self : Looking, to : String, whose : Whose) -> Unit {
+  self.there(to, whose)
+  self.asks(There(to)).points = true
+}
+
+///|
+/// A new row leads as well to where the kernel lets it: to whoever has called, or to what it says where nothing is given.
+fn Looking::points_from_birth(
+  self : Looking,
+  entity : String,
+  cells : Array[CellPlan],
+  of : Spoken,
+) -> Unit {
+  self.points(entity, cells, of)
+  guard self.program.entity(entity) is Some(plan) else { return }
+  for column in plan.columns {
+    guard column.ty.points_to() is Some(to) &&
+      !cells.iter().any(cell => cell.column == column.name) else {
+      continue
+    }
+    match column.how {
+      Caller(_) => self.pointed_at(to, Other)
+      Kept(Ok(value)) => if !(value is Null) { self.pointed_at(to, Other) }
+      Kept(Err(_)) | Fixed | Link | Mutable | State(_) | Sequence | Derived =>
+        ()
+    }
+  }
+}
+
+///|
 fn Looking::find(
   self : Looking,
   find : FindPlan,
@@ -563,6 +621,7 @@ fn Looking::find(
       self.keyed(entity, key)
       self.asks(There(entity)).makes_sure = true
       self.values(rest, nobody)
+      self.points_from_birth(entity, [..cells, ..rest], nobody)
       self.comes(entity)
     }
   }
@@ -623,6 +682,7 @@ fn Looking::then(
         match effect {
           Set(cell) | SetIfGiven(cell) => {
             self.values([cell], of)
+            self.points(entity, [cell], of)
             self.writes(entity, cell.column)
           }
           // Whether it may be moved on from where it is, is asked as well.
@@ -632,6 +692,7 @@ fn Looking::then(
           }
           Born(entity~, cells) => {
             self.values(cells, of)
+            self.points_from_birth(entity, cells, of)
             self.comes(entity)
           }
           Remove => self.goes(entity)
@@ -725,10 +786,12 @@ fn Touches::goes_by_what(
 
 ///|
 /// Whether it matters to it who is first there. Not where it is said that it goes by what was there before. But a row that it
-/// writes into, or takes away, has to be there still, and whoever makes sure of a row has to find the one that is there.
+/// writes into, takes away or points at has to be there still, and whoever makes sure of a row has to find the one that is
+/// there.
 fn Touches::minds(self : Touches, at : Kind, does : Does) -> Bool {
   !self.as_read.contains(at) ||
   (does.comes && self.asks.get(at) is Some({ makes_sure: true, .. })) ||
+  ((does.goes || does.along) && self.asks.get(at) is Some({ points: true, .. })) ||
   (
     at is There(entity) &&
     (does.goes || does.along || does.stands) &&

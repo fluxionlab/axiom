@@ -117,6 +117,7 @@ pub(all) struct Asks {
   mut other : Bool
   mut which : Bool
   mut makes_sure : Bool
+  mut points : Bool
   mut said : Bool
   through : Array[Kind]
 }

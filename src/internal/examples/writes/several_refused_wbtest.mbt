@@ -167,33 +167,54 @@ fn clear_rules(i : Clear, _ : @m.Me[Clear, @m.System]) -> Array[@m.Step[Clear]] 
       bale_,
       within=bale_.f.quay,
       of=e => e[i.quay],
-      where_=(c, _) => c[bale_.f.state].among([Waiting]),
-      // What one of them puts beside the others is none of theirs.
+      where_=(c, _) => {
+        c[bale_.f.state].among([Waiting]) &
+        c[bale_.f.kind].equals(@m.lit(PointsNowhere)).negate()
+      },
+      // What is put beside them is none of theirs.
       rows=OnlyOld,
       door=@m.closed(
         (q, _) => q[quay.f.shut],
         or_refuse=bale_no("no_more_bales"),
       ),
-      (c, e) => {
-        @m.when(of_kind(c, Smells), @m.refuse(bale_no("smells")))
-        .when(of_kind(c, Leaks), @m.refuse(bale_no("leaks")))
-        .when(
-          of_kind(c, PointsNowhere),
-          bale__pen.births(_ => {
-            [
-              bale_.f.quay.from(e[i.quay]),
-              bale_.f.kind.from(@m.lit(Plain)),
-              bale_.f.beside.from(@m.some(e[i.nowhere])),
-              bale_.f.state.born(Waiting),
-            ]
-          }),
+      (c, _) => {
+        bale__pen.in_turn(
+          @m.when(of_kind(c, Smells), @m.refuse(bale_no("smells")))
+          .when(of_kind(c, Leaks), @m.refuse(bale_no("leaks")))
+          .when(of_kind(c, Goes), bale__pen.apply(c.remove()))
+          .when(
+            of_kind(c, NotToShip) | of_kind(c, TurnsBackShipped),
+            to(c, Shipped),
+          )
+          .otherwise(to(c, Loaded)),
+          place=0,
         )
-        .when(of_kind(c, Goes), bale__pen.apply(c.remove()))
-        .when(
-          of_kind(c, NotToShip) | of_kind(c, TurnsBackShipped),
-          to(c, Shipped),
+      },
+    ),
+    // What is put beside one that goes finds that it is gone.
+    @m.each(
+      bale_,
+      within=bale_.f.quay,
+      of=e => e[i.quay],
+      where_=(c, _) => {
+        c[bale_.f.state].among([Waiting]) &
+        c[bale_.f.kind].equals(@m.lit(PointsNowhere))
+      },
+      rows=OnlyOld,
+      (_, e) => {
+        bale__pen.in_turn(
+          @m.always(
+            bale__pen.births(_ => {
+              [
+                bale_.f.quay.from(e[i.quay]),
+                bale_.f.kind.from(@m.lit(Plain)),
+                bale_.f.beside.from(@m.some(e[i.nowhere])),
+                bale_.f.state.born(Waiting),
+              ]
+            }),
+          ),
+          place=1,
         )
-        .otherwise(to(c, Loaded))
       },
     ),
     @m.each(
