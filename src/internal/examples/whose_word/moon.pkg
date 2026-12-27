@@ -1,6 +1,7 @@
 // Who may say which of two rules is first: whoever gives the order, against whatever the two meet in.
 import {
   "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/trial" @bench,
   "fluxionlab/axiom/model" @m,
   "fluxionlab/axiom/trial",

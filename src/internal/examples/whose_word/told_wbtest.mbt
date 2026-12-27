@@ -90,7 +90,6 @@ test "a turn that decides something is not named, and one that decides nothing i
     content=(
       #|== said of who is first, and decides nothing
       #|Go#1: its turn from the pen of Bar decides nothing, for it meets nothing that has one from that pen
-
     ),
   )
 }
@@ -108,7 +107,6 @@ test "an order of rows that decides nothing is named" {
     content=(
       #|== said of who is first, and decides nothing
       #|Go#1: the order of its rows that is given by the pen of Pint decides nothing, for what is done for one of them has no bearing on another
-
     ),
   )
 }

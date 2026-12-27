@@ -261,6 +261,7 @@ let kegs : @m.Module = @m.module_(
     batch.part(),
     give_and_call.part(),
     serve_all.part(),
+    tickets_anew.part(),
   ],
   wires=w => {
     w.compute(keg.f.given, @m.sum(gift, by=gift.f.keg, value=gift.f.n))
@@ -299,6 +300,7 @@ let kegs : @m.Module = @m.module_(
         }),
       ]
     })
+    w.when_asked(tickets_anew, tickets_anew_rules(last_in_list_first))
     w.when_asked(serve_all, (i, _) => {
       let in_keg = thirsty.f.keg
       [
@@ -323,6 +325,45 @@ let kegs : @m.Module = @m.module_(
       ]
     })
   },
+)
+
+///|
+struct TicketsAnew {
+  keg : @m.Field[TicketsAnew, @m.Id[Keg], @m.Told]
+}
+
+///|
+/// One more ticket for everybody who waits for this keg.
+let tickets_anew : @m.Interaction[TicketsAnew, Unit, @m.System] = @m.interaction(
+  "TicketsAnew",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { keg: i.arg_id("keg_id", keg.name, @m.anyones()), },
+)
+
+///|
+fn tickets_anew_rules(
+  through : @m.Through[Thirsty],
+) -> (TicketsAnew, @m.Me[TicketsAnew, @m.System]) -> Array[@m.Step[TicketsAnew]] {
+  (i, _) => {
+    [
+      @m.each(
+        thirsty,
+        within=thirsty.f.keg,
+        of=e => e[i.keg],
+        missing=no_keg,
+        where_=(_, _) => @m.lit(true),
+        through~,
+        (t, _) => @m.always(ticket_for(t)),
+      ),
+    ]
+  }
+}
+
+///|
+/// Those that stand last in the list have theirs first.
+let last_in_list_first : @m.Through[Thirsty] = ticket_pen.rows_in_turn(
+  thirsty.f.nth.falling(),
 )
 
 ///|
@@ -379,6 +420,93 @@ async test "two causes that come at once go by the places of whom they meet at, 
     )
     assert_eq(left_in_keg(t, one), 0L)
   })
+}
+
+///|
+/// How thirsty those were who have a ticket of this keg, by the numbers of the tickets.
+async fn tickets_of(t : @trial.Trial) -> Array[Int64] {
+  let all = t.rows(ticket).map(one => (one[ticket.f.no], one[ticket.f.thirst]))
+  all.sort()
+  assert_eq(
+    all.map(one => one.0),
+    Array::makei(all.length(), n => n.to_int64() + 1),
+  )
+  all.map(one => one.1)
+}
+
+///|
+async test "numbers of one group go by what is written in what caused them, or in the rows that are gone through" {
+  on_kegs("kegs_numbers", async fn(t, one, by) {
+    ignore(
+      t
+      .app()
+      .dispatch(batch, by~, [
+        batch.f.keg.to(one),
+        batch.f.gifts.to([]),
+        batch.f.calls.to([]),
+        batch.f.come.to([20L, 30L, 10L]),
+      ]),
+    )
+    assert_eq(tickets_of(t), [20L, 30L, 10L])
+    ignore(t.app().dispatch(tickets_anew, by~, [tickets_anew.f.keg.to(one)]))
+    assert_eq(tickets_of(t), [20L, 30L, 10L, 10L, 30L, 20L])
+  })
+}
+
+///|
+async test "where nothing says in which order numbers of one group are given, it is not opened" {
+  let opened = async fn(
+    ticketed : (@m.Host[Thirsty, Thirsty], @m.Event[Thirsty, Thirsty]) -> @m.Cases[
+      Thirsty,
+      Thirsty,
+    ],
+    through : @m.Through[Thirsty],
+  ) {
+    let modules = [
+      @m.module_(
+        "tickets",
+        [
+          keg.part(),
+          gift.part(),
+          call.part(),
+          thirsty.part(),
+          ticket.part(),
+          batch.part(),
+          tickets_anew.part(),
+        ],
+        wires=w => {
+          w.compute(keg.f.given, @m.sum(gift, by=gift.f.keg, value=gift.f.n))
+          w.compute(keg.f.called, @m.sum(call, by=call.f.keg, value=call.f.n))
+          w.on(thirsty.born(), [@m.at(thirsty, _ => @m.own_row(), ticketed)])
+          w.when_asked(tickets_anew, tickets_anew_rules(through))
+        },
+      ),
+    ]
+    let t = @trial.Trial::open(
+      modules,
+      store=@app.sqlite(":memory:"),
+      starts_at=start,
+    ) catch {
+      @app.Rejected(found) =>
+        return found.map(f => "\{f.check} \{f.at}").join("; ")
+    }
+    t.close()
+    "opened"
+  }
+  let by_chance = @m.any_order(why="whoever comes first")
+  inspect(opened(ticket_as_they_stood, last_in_list_first), content="opened")
+  inspect(
+    opened((t, _) => @m.always(ticket_for(t)), last_in_list_first),
+    content=(
+      #|C73.who_is_first tickets: Thirsty born#1 ; itself, for two causes
+    ),
+  )
+  inspect(
+    opened(ticket_as_they_stood, by_chance),
+    content=(
+      #|C73.who_is_first TicketsAnew#1 ; itself, for two rows of its set
+    ),
+  )
 }
 
 ///|

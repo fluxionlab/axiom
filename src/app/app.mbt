@@ -177,7 +177,10 @@ pub async fn App::open_as(
   let judged = @meet.judged(program)
   let wrong = unsaid(judged)
   if wrong is [_, ..] &&
-    !(in_test && cap.opens_what_is_unsaid() && judged.too_many is []) {
+    !(in_test &&
+    cap.opens_what_is_unsaid() &&
+    judged.too_many is [] &&
+    !judged.asked.iter().any(one => one.is_against())) {
     raise Rejected(wrong)
   }
   let unwritten : Array[Finding] = @read.unwritten(program, store.dialect()).map(one => {

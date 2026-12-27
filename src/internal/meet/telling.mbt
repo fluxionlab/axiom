@@ -69,6 +69,12 @@ pub fn Meeting::is_only_listed(self : Meeting) -> Bool {
 }
 
 ///|
+/// Whether what is said of it is no order at all, so that there is nothing a dispatch could go by.
+pub fn Meeting::is_against(self : Meeting) -> Bool {
+  self.why is Against(_)
+}
+
+///|
 /// The names of the two, as a dispatch that is stopped for them has them.
 pub fn Meeting::two(self : Meeting) -> (String, String) {
   match self.why {

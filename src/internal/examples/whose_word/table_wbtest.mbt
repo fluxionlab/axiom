@@ -315,31 +315,34 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
     )
     out.push("  no say: \{none.map(o => o.name()).join(", ")}")
   }
-  inspect(out.join("\n"), content=(
-    #|a cell, said by nobody: asked for
-    #|  Bar: it says 2; the other way round it says 1; at one place refused, for one thing has caused both
-    #|  no say: Guest, Pint, Round, Stool, Lamp
-    #|a key, said by nobody: asked for
-    #|  Stool: made by 1; the other way round made by 2; at one place refused, for one thing has caused both
-    #|  no say: Bar, Guest, Pint, Round, Lamp
-    #|a number, said by nobody: asked for
-    #|  Round: numbered 1, 2; the other way round numbered 2, 1; at one place refused, for one thing has caused both
-    #|  no say: Bar, Guest, Pint, Stool, Lamp
-    #|a total, said by nobody: asked for
-    #|  Bar: 3 are drunk; the other way round 7 are drunk; at one place refused, for one thing has caused both
-    #|  Pint: 3 are drunk; the other way round 7 are drunk; at one place refused, for one thing has caused both
-    #|  no say: Guest, Round, Stool, Lamp
-    #|a total by who counts, said by nobody: asked for
-    #|  Bar: nobody comes; the other way round another one comes; at one place refused, for one thing has caused both
-    #|  Guest: nobody comes; the other way round another one comes; at one place refused, for one thing has caused both
-    #|  no say: Pint, Round, Stool, Lamp
-    #|a row that comes into a set, said by nobody: asked for
-    #|  Pint: 1 of 1 are seen; the other way round 0 of 1 are seen; at one place refused, for one thing has caused both
-    #|  no say: Bar, Guest, Round, Stool, Lamp
-    #|whether somebody counts, said by nobody: asked for
-    #|  Guest: found gone; the other way round found there; at one place refused, for one thing has caused both
-    #|  no say: Bar, Pint, Round, Stool, Lamp
-  ))
+  inspect(
+    out.join("\n"),
+    content=(
+      #|a cell, said by nobody: asked for
+      #|  Bar: it says 2; the other way round it says 1; at one place refused, for one thing has caused both
+      #|  no say: Guest, Pint, Round, Stool, Lamp
+      #|a key, said by nobody: asked for
+      #|  Stool: made by 1; the other way round made by 2; at one place refused, for one thing has caused both
+      #|  no say: Bar, Guest, Pint, Round, Lamp
+      #|a number, said by nobody: asked for
+      #|  Round: numbered 1, 2; the other way round numbered 2, 1; at one place refused, for one thing has caused both
+      #|  no say: Bar, Guest, Pint, Stool, Lamp
+      #|a total, said by nobody: asked for
+      #|  Bar: 3 are drunk; the other way round 7 are drunk; at one place refused, for one thing has caused both
+      #|  Pint: 3 are drunk; the other way round 7 are drunk; at one place refused, for one thing has caused both
+      #|  no say: Guest, Round, Stool, Lamp
+      #|a total by who counts, said by nobody: asked for
+      #|  Bar: nobody comes; the other way round another one comes; at one place refused, for one thing has caused both
+      #|  Guest: nobody comes; the other way round another one comes; at one place refused, for one thing has caused both
+      #|  no say: Pint, Round, Stool, Lamp
+      #|a row that comes into a set, said by nobody: asked for
+      #|  Pint: 1 of 1 are seen; the other way round 0 of 1 are seen; at one place refused, for one thing has caused both
+      #|  no say: Bar, Guest, Round, Stool, Lamp
+      #|whether somebody counts, said by nobody: asked for
+      #|  Guest: found gone; the other way round found there; at one place refused, for one thing has caused both
+      #|  no say: Bar, Pint, Round, Stool, Lamp
+    ),
+  )
   inspect(
     told_by.iter().map(two => "\{two.0}: \{two.1}").collect().join("\n"),
     content=(
@@ -379,4 +382,52 @@ async test "on both databases the second finds what the first has done, whoever 
       }
     }
   })
+}
+
+///|
+/// What is wrong with it, for an application and for a test that opens what is left unsaid too.
+async fn Meeting::wrong(
+  self : Meeting,
+  first : Turns,
+  second : Turns,
+) -> String {
+  let told = async fn(cap : @kernel.Cap) {
+    let t = @trial.Trial::open_as(
+      self.modules(first, second),
+      cap,
+      store=@app.sqlite(":memory:"),
+      starts_at=@m.at_ms(1_700_000_000_000L),
+    ) catch {
+      @app.Rejected(found) =>
+        return found.map(f => "\{f.check} \{f.at}: \{f.what}").join("; ")
+    }
+    t.close()
+    "opened"
+  }
+  "\{told(@kernel.Cap::mint())}\nWhere what is unsaid is let through: \{told(@kernel.Cap::for_what_is_unsaid())}"
+}
+
+///|
+async test "two pens that both have a say and say the opposite are not let through, whatever a test asks for" {
+  guard meetings.iter().find_first(one => one.name == "a total") is Some(total) else {
+    fail("no total")
+  }
+  inspect(total.wrong([], []), content=(
+    #|C73.who_is_first Go#1 ; Go#2: when Go is asked, they meet in Bar.drunk of $bar_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both
+    #|Where what is unsaid is let through: opened
+  ))
+  inspect(
+    total.wrong([(OfBar, 1), (OfPint, 2)], [(OfBar, 2), (OfPint, 1)]),
+    content=(
+      #|C73.who_is_first Go#1 ; Go#2: when Go is asked, the pen of Bar says one thing of which is first, and that of Pint another, and both have a say. Let in_turn say the same of both
+      #|Where what is unsaid is let through: C73.who_is_first Go#1 ; Go#2: when Go is asked, the pen of Bar says one thing of which is first, and that of Pint another, and both have a say. Let in_turn say the same of both
+    ),
+  )
+  inspect(
+    total.wrong([(OfBar, 1), (OfPint, 7)], [(OfBar, 2), (OfPint, 8)]),
+    content=(
+      #|opened
+      #|Where what is unsaid is let through: opened
+    ),
+  )
 }

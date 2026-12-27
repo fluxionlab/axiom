@@ -38,6 +38,7 @@ pub(all) struct Meeting {
   idle : Array[String]
   why : Why
 }
+pub fn Meeting::is_against(Self) -> Bool
 pub fn Meeting::is_only_listed(Self) -> Bool
 pub fn Meeting::text(Self) -> String
 pub fn Meeting::two(Self) -> (String, String)
