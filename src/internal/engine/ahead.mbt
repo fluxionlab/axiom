@@ -72,6 +72,7 @@ async fn Work::layer_ahead(self : Work, calls : Array[Call]) -> Unit {
   let ahead = all_to_come(calls, self.as_if_first(calls), foretold)
   self.births_ahead(ahead, coming~)
   self.pointed_at_ahead(calls)
+  self.totals_ahead(layer)
   self.lines_ahead(self.lines_of(layer))
 }
 
@@ -97,20 +98,16 @@ async fn Work::pointed_at_ahead(self : Work, calls : Array[Call]) -> Unit {
       })
     })
   })
-  let all : Array[(@plan.StepPlan, @plan.RowKey?, Eyes)] = []
-  self.read_ahead(calls, call => {
+  let all : Array[(@plan.StepPlan, Eyes)] = self.told_ahead(calls, call => {
     let step = call.step
     let stand = call.event.stand(self)
     let none = self.eyes(event=stand.event, was?=stand.was, rule=step.name)
-    for host in self.hosts(call.event.node, step, stand).0 {
-      match host.row {
-        Row(key) => all.push((step, Some(key), on(none, host)))
-        _ => all.push((step, None, none))
-      }
-    }
+    self.hosts(call.event.node, step, stand).0.map(host => {
+      (step, if host.row is Row(_) { on(none, host) } else { none })
+    })
   })
   self.read_ahead(all, one => {
-    let (step, host, eyes) = one
+    let (step, eyes) = one
     let look = (column : String, value : @plan.Value) => {
       if self.leads_to(step.entity, column) is Some(entity) &&
         value is Text(id) &&
@@ -158,20 +155,49 @@ fn Work::leads_to(self : Work, entity : String, column : String) -> String? {
 }
 
 ///|
+/// Reads the rows that have a total to which the rules of this layer may add something, or from which they may take it:
+/// for all of them at once, as far as it is foretold.
+async fn Work::totals_ahead(self : Work, layer : Int32) -> Unit {
+  let hosts : Map[@plan.RowKey, Unit] = Map([])
+  self.taken_from(self.run.engine.index.taken, layer, (_, d, id, _) => {
+    hosts[{ entity: d.entity, id, }] = ()
+  })
+  self.read_ahead(hosts.keys().collect(), host => ignore(self.store.get(host)))
+}
+
+///|
 /// The lines the rules of this layer may bring something into or take something out of, as far as that is foretold: by
 /// the place of the column and the host, how many of its rows may be touched.
 fn Work::lines_of(self : Work, layer : Int32) -> Map[(Int32, String), Int32] {
   let out : Map[(Int32, String), Int32] = Map([])
-  let lines = self.run.engine.index.lines
-  guard !lines.is_empty() else { return out }
+  self.taken_from(self.run.engine.index.lines, layer, (place, _, host, there) => {
+    // One that is there may be among the first of them, and then the next after it is wanted.
+    let more = if there { 1 } else { 0 }
+    out[(place, host)] = out.get((place, host)).unwrap_or(0) + more
+  })
+  out
+}
+
+///|
+/// Tells of all that is computed whether the rules of this layer may touch a row it is taken from, as far as that is
+/// foretold: which one it is, its place, the id of the row it stands in, and whether the one touched is there already.
+/// Where it can be told that what is computed stays as it is, nothing is.
+fn Work::taken_from(
+  self : Work,
+  computed : Map[String, Array[(Int32, @plan.DerivedPlan)]],
+  layer : Int32,
+  tell : (Int32, @plan.DerivedPlan, String, Bool) -> Unit,
+) -> Unit {
+  guard !computed.is_empty() else { return }
   let touch = (
-    entity : String,
+    key : @plan.RowKey,
     was : @plan.Cells?,
     writes : Turnings,
     born : @plan.Cells?,
   ) => {
-    guard lines.get(entity) is Some(all) else { return }
-    let writes = writes.of
+    guard computed.get(key.entity) is Some(all) else { return }
+    let every = writes.of
+    let writes = every
       .iter()
       .filter(one => one.1.iter().any(w => w.layer == layer))
       .to_array()
@@ -180,6 +206,13 @@ fn Work::lines_of(self : Work, layer : Int32) -> Map[(Int32, String), Int32] {
       let own = d.own_columns()
       guard born is Some(_) ||
         writes.iter().any(w => w.0 == GONE || own.contains(w.0)) else {
+        continue
+      }
+      if was is Some(was) &&
+        every.iter().filter(w => w.0 == GONE || own.contains(w.0)).to_array()
+        is [(column, [{ all: [{ value: Some(value), .. }], untold: None, .. }])] &&
+        column != GONE &&
+        self.comes_to_the_same(key, d, was, column, value) {
         continue
       }
       let hosts = []
@@ -202,21 +235,59 @@ fn Work::lines_of(self : Work, layer : Int32) -> Map[(Int32, String), Int32] {
         }
       }
       for host in hosts {
-        // One that is there may be among the first of them, and then the next after it is wanted.
-        let more = if was is Some(_) { 1 } else { 0 }
-        out[(place, host)] = out.get((place, host)).unwrap_or(0) + more
+        tell(place, d, host, was is Some(_))
       }
     }
   }
   for key, writes in self.turning {
     if self.store.base.get(key) is Some(Some(row)) {
-      touch(key.entity, Some(row.cells), writes, None)
+      touch(key, Some(row.cells), writes, None)
     }
   }
   for one in self.coming {
     if one.layer == layer {
-      touch(one.entity, None, one.turning, Some(one.cells))
+      touch(
+        { entity: one.entity, id: one.name, },
+        None,
+        one.turning,
+        Some(one.cells),
+      )
     }
   }
-  out
+}
+
+///|
+/// Whether what is computed is what it was once this one column of the row has this value. Where that cannot be told, it
+/// is not.
+fn Work::comes_to_the_same(
+  self : Work,
+  key : @plan.RowKey,
+  d : @plan.DerivedPlan,
+  was : @plan.Cells,
+  column : String,
+  value : @plan.Value,
+) -> Bool {
+  guard self.program().entity(d.entity) is Some(plan) &&
+    plan.column(d.column) is Some({ ty, .. }) else {
+    return false
+  }
+  let now = was.copy()
+  now[column] = value
+  let view = (cells : @plan.Cells) => {
+    let eyes : &@eval.View = self.eyes(line=Kept(key, cells))
+    Some(eyes)
+  }
+  (stays(d, Some(was), Some(now)) ||
+  self.quietly(() => {
+    match d.formula {
+      Count | Sum(_) =>
+        @derive.touched(d, ty~, key, was=view(was), now=view(now), _ => None)
+        is []
+      Latest(..) | Earliest(..) =>
+        @derive.lines_moved(d, ty~, was=view(was), now=view(now)) is []
+      Lookup(_) => true
+    }
+  })) catch {
+    _ => false
+  }
 }

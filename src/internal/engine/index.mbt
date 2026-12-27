@@ -7,6 +7,8 @@ priv struct Index {
   /// The names that more than one of them has.
   shared : Map[String, Unit]
   facts : Facts
+  /// What is computed from the rows of each entity, and its place.
+  taken : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Of each entity the columns by which rows are looked for: the references, and those that stand in a key.
@@ -32,8 +34,10 @@ fn Index::new(program : @plan.Program) -> Index {
     steps[step.name] = step
     nth[step.name] = i
   }
+  let taken : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   for place, d in program.derived {
+    taken.get_or_init(d.source, () => []).push((place, d))
     if @land.line_in_sql(d) is Some(_) {
       lines.get_or_init(d.source, () => []).push((place, d))
     }
@@ -81,6 +85,7 @@ fn Index::new(program : @plan.Program) -> Index {
     nth,
     shared,
     facts: Facts::new(program),
+    taken,
     lines,
     found_by,
     can_go,

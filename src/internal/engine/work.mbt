@@ -204,6 +204,26 @@ async fn[A] Work::read_ahead(
 }
 
 ///|
+/// What `f` tells of each, once all that it asks is read: for all of them at once. Of those it cannot tell anything of
+/// there is nothing.
+async fn[A, B] Work::told_ahead(
+  self : Work,
+  all : Array[A],
+  f : (A) -> Array[B] raise @eval.Short,
+) -> Array[B] {
+  for ;; {
+    let out = []
+    for one in all {
+      out.append(self.quietly(() => f(one))) catch {
+        _ => ()
+      }
+    }
+    guard !self.store.lacks.is_empty() else { return out }
+    self.store.fetch(self.tx())
+  }
+}
+
+///|
 /// Without it counting as asked.
 fn[T] Work::quietly(
   self : Work,

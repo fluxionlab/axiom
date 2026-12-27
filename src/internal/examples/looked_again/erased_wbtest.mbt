@@ -171,14 +171,17 @@ fn choirs(
           }),
         )
         w.on(farewell.born(), [
-          @m.at(singer, e => @m.by_id(e[farewell.f.singer]), (s, _) => {
-            @m.always(
-              singer_pen.apply(
-                s.moves(
-                  singer.f.standing,
-                  from=[Welcome],
-                  to=Left,
-                  or_refuse=no,
+          @m.at(singer, e => @m.by_id(e[farewell.f.singer]), (s, e) => {
+            singer_pen.in_turn(
+              by=[e[farewell.f.were].first_least()],
+              @m.always(
+                singer_pen.apply(
+                  s.moves(
+                    singer.f.standing,
+                    from=[Welcome],
+                    to=Left,
+                    or_refuse=no,
+                  ),
                 ),
               ),
             )
