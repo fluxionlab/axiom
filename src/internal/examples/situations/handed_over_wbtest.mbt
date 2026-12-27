@@ -150,7 +150,7 @@ async test "a row handed over by a decision, and the first rules" {
           within=f.hall,
           where_=(_, _) => @m.lit(true),
           rows=@m.OnlyOld,
-          order_by=[f.k.rising()],
+          through=stool_pen.rows_in_turn(f.k.rising()),
           (x, _) => {
             @m.always(
               stool_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no), more=[

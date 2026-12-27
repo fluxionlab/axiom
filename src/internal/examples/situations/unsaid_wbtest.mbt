@@ -79,8 +79,12 @@ let knock_all : @m.Interaction[KnockAll, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-/// A rule about a stool.
-type OnStool = @m.Step[Knock]
+/// When a rule about a stool has its turn among the others, for what has caused it.
+type InLine[V] = (@m.Event[Stool, V], @m.Cases[Stool, V]) -> @m.Cases[Stool, V]
+
+///|
+/// A rule about a stool, of which it is still to be said when it has its turn.
+type OnStool = (InLine[Knock]) -> @m.Step[Knock]
 
 ///|
 type KX = @m.Host[Stool, Knock]
@@ -98,7 +102,7 @@ type KThen = @m.Then[Stool, Knock]
 async fn knocked(
   name : String,
   expect : String,
-  rules : Array[OnStool],
+  rules : Array[@m.Step[Knock]],
   by : Array[Int64],
   stools : Array[(Int64, Int64, Int64, St)],
 ) -> Unit {
@@ -153,7 +157,11 @@ fn numbered(
   arms : (KX, KE) -> @m.Cases[Stool, Knock],
   missing~ : KThen = @m.skip(why="there is none"),
 ) -> OnStool {
-  @m.at(stool, e => @m.by_key(key_of(e, @m.lit(k)), missing~), arms)
+  turn => {
+    @m.at(stool, e => @m.by_key(key_of(e, @m.lit(k)), missing~), (x, e) => {
+      turn(e, arms(x, e))
+    })
+  }
 }
 
 ///|
@@ -172,17 +180,19 @@ fn made_sure(
   arms : (KX, KE) -> @m.Cases[Stool, Knock],
 ) -> OnStool {
   let f = stool.f
-  @m.at(
-    stool,
-    e => {
-      stool_pen.or_born(key_of(e, @m.lit(k)), [
-        f.n.from(n(e)),
-        f.m.from(@m.lit(0L)),
-        f.st.born(P),
-      ])
-    },
-    arms,
-  )
+  turn => {
+    @m.at(
+      stool,
+      e => {
+        stool_pen.or_born(key_of(e, @m.lit(k)), [
+          f.n.from(n(e)),
+          f.m.from(@m.lit(0L)),
+          f.st.born(P),
+        ])
+      },
+      (x, e) => turn(e, arms(x, e)),
+    )
+  }
 }
 
 ///|
@@ -193,17 +203,21 @@ fn free_ones(
   if_none? : @m.Refusal,
 ) -> OnStool {
   let f = stool.f
-  @m.each(
-    stool,
-    within=f.hall,
-    of=e => e[knock.f.hall],
-    where_=(x, _) => x[f.st].among([P]),
-    order_by=[f.k.rising()],
-    rows=@m.OnlyOld,
-    if_none~,
-    take?,
-    arms,
-  )
+  turn => {
+    @m.each(
+      stool,
+      within=f.hall,
+      of=e => e[knock.f.hall],
+      where_=(x, _) => x[f.st].among([P]),
+      through=match take {
+        Some(n) => @m.only_first(n, by=f.k.rising())
+        None => stool_pen.rows_in_turn(f.k.rising())
+      },
+      rows=@m.OnlyOld,
+      if_none~,
+      (x, e) => turn(e, arms(x, e)),
+    )
+  }
 }
 
 ///|
@@ -214,15 +228,23 @@ fn all_of_them(
   rows~ : @m.Rows = @m.OnlyOld,
 ) -> OnStool {
   let f = stool.f
-  @m.each(
-    stool,
-    within=f.hall,
-    of=e => e[knock.f.hall],
-    where_=(_, _) => @m.lit(true),
-    order_by=[if falling { f.k.falling() } else { f.k.rising() }],
-    rows~,
-    arms,
-  )
+  turn => {
+    @m.each(
+      stool,
+      within=f.hall,
+      of=e => e[knock.f.hall],
+      where_=(_, _) => @m.lit(true),
+      through=stool_pen.rows_in_turn(
+        if falling {
+          f.k.falling()
+        } else {
+          f.k.rising()
+        },
+      ),
+      rows~,
+      (x, e) => turn(e, arms(x, e)),
+    )
+  }
 }
 
 ///|
@@ -264,16 +286,18 @@ let nothing : KThen = @m.skip(why="nothing is to be done")
 /// not told by the declaration. It does not matter which of them is listed first.
 async fn[V] either(
   name : String,
-  one : @m.Step[V],
-  other : @m.Step[V],
+  one : (InLine[V]) -> @m.Step[V],
+  other : (InLine[V]) -> @m.Step[V],
   one_first : String,
   other_first : String,
   asked_for : Bool,
   run : async (String, String, Array[@m.Step[V]]) -> Unit,
 ) -> Unit {
-  let at = (rule : @m.Step[V], place : Int32) => {
-    at_place(rule, Some(place), stool)
+  let at = (rule : (InLine[V]) -> @m.Step[V], place : Int32) => {
+    rule((_, cases) => stool_pen.in_turn(place~, cases))
   }
+  let one_unsaid = one((_, cases) => cases)
+  let other_unsaid = other((_, cases) => cases)
   run("\{name}: the one is first", one_first, [at(one, 0), at(other, 1)])
   run("\{name}: the other is first", other_first, [at(one, 1), at(other, 0)])
   let unsaid = if one_first == other_first && !asked_for {
@@ -281,8 +305,10 @@ async fn[V] either(
   } else {
     "needs an order"
   }
-  run("\{name}: nothing is said", unsaid, [one, other])
-  run("\{name}: nothing is said, listed the other way", unsaid, [other, one])
+  run("\{name}: nothing is said", unsaid, [one_unsaid, other_unsaid])
+  run("\{name}: nothing is said, listed the other way", unsaid, [
+    other_unsaid, one_unsaid,
+  ])
 }
 
 ///|
@@ -312,19 +338,15 @@ async fn twice(
   one_first : String,
   other_first : String,
 ) -> Unit {
-  let is_ = async fn(what : String, expect : String, rule : OnStool) {
-    knocked("\{name}: \{what}", expect, [rule], by, stools)
+  let is_ = async fn(what : String, expect : String, turn : InLine[Knock]) {
+    knocked("\{name}: \{what}", expect, [rule(turn)], by, stools)
   }
-  is_(
-    "the one is first",
-    one_first,
-    rule.in_turn(by=(e : KE) => [e[knock.f.nth].first_least()]),
-  )
-  is_(
-    "the other is first",
-    other_first,
-    rule.in_turn(by=(e : KE) => [e[knock.f.nth].first_greatest()]),
-  )
+  is_("the one is first", one_first, (e, cases) => {
+    stool_pen.in_turn(by=[e[knock.f.nth].first_least()], cases)
+  })
+  is_("the other is first", other_first, (e, cases) => {
+    stool_pen.in_turn(by=[e[knock.f.nth].first_greatest()], cases)
+  })
   is_(
     "nothing is said",
     if one_first == other_first {
@@ -332,7 +354,7 @@ async fn twice(
     } else {
       "needs an order"
     },
-    rule,
+    (_, cases) => cases,
   )
 }
 
@@ -439,16 +461,18 @@ async test "one rule that is caused twice" {
   )
   twice(
     "the same, and the cause tells which stool",
-    @m.at(
-      stool,
-      e => {
-        @m.by_key(
-          key_of(e, e[knock.f.by]),
-          missing=@m.skip(why="there is none"),
-        )
-      },
-      (x, _) => @m.always(stool_pen.apply(total(x))),
-    ),
+    turn => {
+      @m.at(
+        stool,
+        e => {
+          @m.by_key(
+            key_of(e, e[knock.f.by]),
+            missing=@m.skip(why="there is none"),
+          )
+        },
+        (x, e) => turn(e, @m.always(stool_pen.apply(total(x)))),
+      )
+    },
     [1L, 2L],
     two_free,
     "1 3 0 p, 2 5 0 p | 0 8",
@@ -466,19 +490,23 @@ async test "one rule that is caused twice" {
   // the first for both. Whoever comes to it then makes it have too much as well.
   twice(
     "it writes that by which it is found",
-    @m.at(
-      stool,
-      e => {
-        @m.by_id(
-          @m.choose(
-            e[knock.f.at.then(n)].less(@m.lit(3L)),
-            e[knock.f.at],
-            e[knock.f.near],
-          ),
-        )
-      },
-      (x, _) => @m.always(stool_pen.apply(x.set(n, x[n] + @m.lit(5L)))),
-    ),
+    turn => {
+      @m.at(
+        stool,
+        e => {
+          @m.by_id(
+            @m.choose(
+              e[knock.f.at.then(n)].less(@m.lit(3L)),
+              e[knock.f.at],
+              e[knock.f.near],
+            ),
+          )
+        },
+        (x, e) => {
+          turn(e, @m.always(stool_pen.apply(x.set(n, x[n] + @m.lit(5L)))))
+        },
+      )
+    },
     [1L, 2L],
     [(1L, 1L, 0L, P), (2L, 5L, 0L, P)],
     "1 11 0 p, 2 5 0 p | 0 16",
@@ -612,7 +640,7 @@ async test "two that bring a row to the same" {
     "1 1 0 d, 2 2 3 p | 100 2",
   )
   let drop_and_make = (x : KX) => {
-    @m.apply(dropped(x), more=[new_one(x, 9L, 0L)])
+    stool_pen.apply(dropped(x), more=[new_one(x, 9L, 0L)])
   }
   two(
     "one adds to all others, and one is made along with it",
@@ -686,15 +714,21 @@ async fn named(
   let arms = (x : @m.Host[Stool, Ask_], _ : @m.Event[Stool, Ask_]) => {
     @m.always(stool_pen.apply(does(x)))
   }
-  let looks = @m.each(
-    stool,
-    within=f.hall,
-    of=e => e[asks_of.f.hall],
-    where_=(x, _) => x[f.k].less(@m.lit(2L)),
-    rows=@m.OnlyOld,
-    arms,
-  )
-  let has = @m.at(stool, e => @m.by_id(e[asks_of.f.one], missing?), arms)
+  let looks = (turn : InLine[Ask_]) => {
+    @m.each(
+      stool,
+      within=f.hall,
+      of=e => e[asks_of.f.hall],
+      where_=(x, _) => x[f.k].less(@m.lit(2L)),
+      rows=@m.OnlyOld,
+      (x, e) => turn(e, arms(x, e)),
+    )
+  }
+  let has = (turn : InLine[Ask_]) => {
+    @m.at(stool, e => @m.by_id(e[asks_of.f.one], missing?), (x, e) => {
+      turn(e, arms(x, e))
+    })
+  }
   either(name, looks, has, one_first, other_first, false, (name, expect, rules) => {
     asked(name, expect, two_free, _ => rules)
   })
@@ -762,29 +796,39 @@ async test "two that remove one row" {
     "1 1 0 p | 0 1",
   )
   // Whoever makes it anew asks whether it is new, and leaves it then.
-  let anew = @m.at(
-    stool,
-    e => {
-      stool_pen.or_born(
-        [stool.f.hall.matches(e[asks_of.f.hall]), stool.f.k.matches(@m.lit(1L))],
-        [
-          stool.f.n.from(@m.lit(5L)),
-          stool.f.m.from(@m.lit(0L)),
-          stool.f.st.born(P),
-        ],
-      )
-    },
-    (x, _) => {
-      @m.when(x.newborn(), @m.skip(why="it is new")).otherwise(
-        stool_pen.apply(x.remove()),
-      )
-    },
-  )
-  let by_id = @m.at(
-    stool,
-    e => @m.by_id(e[asks_of.f.one], missing=@m.skip(why="it is gone")),
-    (x, _) => @m.always(stool_pen.apply(x.remove())),
-  )
+  let anew = (turn : InLine[Ask_]) => {
+    @m.at(
+      stool,
+      e => {
+        stool_pen.or_born(
+          [
+            stool.f.hall.matches(e[asks_of.f.hall]),
+            stool.f.k.matches(@m.lit(1L)),
+          ],
+          [
+            stool.f.n.from(@m.lit(5L)),
+            stool.f.m.from(@m.lit(0L)),
+            stool.f.st.born(P),
+          ],
+        )
+      },
+      (x, e) => {
+        turn(
+          e,
+          @m.when(x.newborn(), @m.skip(why="it is new")).otherwise(
+            stool_pen.apply(x.remove()),
+          ),
+        )
+      },
+    )
+  }
+  let by_id = (turn : InLine[Ask_]) => {
+    @m.at(
+      stool,
+      e => @m.by_id(e[asks_of.f.one], missing=@m.skip(why="it is gone")),
+      (x, e) => turn(e, @m.always(stool_pen.apply(x.remove()))),
+    )
+  }
   either(
     "one makes it where it is not there, and leaves it if it is new",
     by_id,
@@ -800,14 +844,17 @@ async test "two that remove one row" {
 /// The stool that has come into a state is there for the rule that is about it.
 async test "one removes a row, and the other is about the row that has caused it" {
   let { st, .. } = stool.f
-  let own : @m.Step[Stool] = @m.at(stool, _ => @m.own_row(), (x, _) => {
-    @m.always(stool_pen.apply(x.remove()))
-  })
-  let by_id : @m.Step[Stool] = @m.at(
-    stool,
-    e => @m.by_id(e.id(), missing=@m.skip(why="it is gone")),
-    (x, _) => @m.always(stool_pen.apply(x.remove())),
-  )
+  let own = (turn : InLine[Stool]) => {
+    @m.at(stool, _ => @m.own_row(), (x, e) => {
+      turn(e, @m.always(stool_pen.apply(x.remove())))
+    })
+  }
+  let by_id = (turn : InLine[Stool]) => {
+    @m.at(stool, e => @m.by_id(e.id(), missing=@m.skip(why="it is gone")), (
+      x,
+      e,
+    ) => turn(e, @m.always(stool_pen.apply(x.remove()))))
+  }
   either(
     "both remove it",
     by_id,
@@ -838,7 +885,7 @@ async test "one removes a row, and the other is about the row that has caused it
 ///|
 /// Both put a cushion on the first stool, each its own, and the cushions of a stool are numbered.
 async test "two that make sure of two rows with numbers of one group" {
-  let puts = (n : Int64) => {
+  let puts = (n : Int64, place : Int32?) => {
     @m.at(
       cushion,
       e => {
@@ -850,7 +897,9 @@ async test "two that make sure of two rows with numbers of one group" {
           [],
         )
       },
-      (_, _) => @m.always(@m.skip(why="it is there")),
+      (_, _) => {
+        in_its_turn(cushion_pen, place, @m.always(@m.skip(why="it is there")))
+      },
     )
   }
   let run = async fn(
@@ -874,12 +923,9 @@ async test "two that make sure of two rows with numbers of one group" {
       )
     })
   }
-  let at = (rule : @m.Step[Ask_], place : Int32) => {
-    at_place(rule, Some(place), cushion)
-  }
-  run("the third is first", "3 1, 4 2", [at(puts(3L), 0), at(puts(4L), 1)])
-  run("the fourth is first", "3 2, 4 1", [at(puts(3L), 1), at(puts(4L), 0)])
-  run("nothing is said", "needs an order", [puts(3L), puts(4L)])
+  run("the third is first", "3 1, 4 2", [puts(3L, Some(0)), puts(4L, Some(1))])
+  run("the fourth is first", "3 2, 4 1", [puts(3L, Some(1)), puts(4L, Some(0))])
+  run("nothing is said", "needs an order", [puts(3L, None), puts(4L, None)])
 }
 
 ///|

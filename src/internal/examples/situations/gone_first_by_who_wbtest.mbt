@@ -222,8 +222,11 @@ async test "a row that has gone along with one before it is not asked, however t
             within=f.loft,
             of=e => e[i.loft],
             where_=(x, _) => how.of(() => x[f.n], x.id()),
-            order_by=[f.k.rising()],
-            take?=if what == 2 { Some(2) } else { None },
+            through=if what == 2 {
+              @m.only_first(2, by=f.k.rising())
+            } else {
+              hamper_pen.rows_in_turn(f.k.rising())
+            },
             (x, e) => {
               let first = x[f.k].less(@m.lit(2L))
               match what {
@@ -322,7 +325,7 @@ async test "what goes along is taken out of a total once, however that is said" 
             within=f.loft,
             of=e => e[i.loft],
             where_=(x, _) => hampers(true).is_live(x.id()),
-            order_by=[f.k.rising()],
+            through=hamper_pen.rows_in_turn(f.k.rising()),
             (x, _) => @m.always(hamper_pen.apply(x.remove())),
           ),
         ]
@@ -431,22 +434,25 @@ async fn of_a_cause_that_is_gone(
       })
       w.on(f.st.enters(D), [
         @m.at(hamper, _ => @m.own_row(), (x, _ : @m.Event[Hamper, Hamper]) => {
-          @m.always(hamper_pen.apply(x.remove()))
-        }).in_turn(place=0, by=(_ : @m.Event[Hamper, Hamper]) => []),
+          hamper_pen.in_turn(place=0, @m.always(hamper_pen.apply(x.remove())))
+        }),
       ])
       for n, how in hows {
         w.on(f.st.enters(D), [
           @m.at(loft, e => @m.by_id(e[f.loft]), (x, e : @m.Event[Loft, Hamper]) => {
-            @m.when(
-              how.of(() => e[f.n], e.id()),
-              docket_pen.births(_ => {
-                [
-                  docket.f.loft.from(x.id()),
-                  docket.f.says.from(@m.lit(n.to_int64())),
-                ]
-              }),
-            ).otherwise(@m.skip(why="it does not hold"))
-          }).in_turn(place=n + 1, by=(_ : @m.Event[Loft, Hamper]) => []),
+            hamper_pen.in_turn(
+              place=n + 1,
+              @m.when(
+                how.of(() => e[f.n], e.id()),
+                docket_pen.births(_ => {
+                  [
+                    docket.f.loft.from(x.id()),
+                    docket.f.says.from(@m.lit(n.to_int64())),
+                  ]
+                }),
+              ).otherwise(@m.skip(why="it does not hold")),
+            )
+          }),
         ])
       }
     },

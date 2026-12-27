@@ -62,15 +62,18 @@ async test "a state reached by the same transition, by another one, and once mor
     place : Int32?,
     with_ : (@m.Host[Way, Go]) -> Array[@m.Effect[Way, Go]],
   ) => {
-    let s = @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
-      @m.always(
-        way_pen.apply(
-          x.moves(f.st, from=[P], to=D, or_refuse=no),
-          more=with_(x),
+    @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
+      in_its_turn(
+        way_pen,
+        place,
+        @m.always(
+          way_pen.apply(
+            x.moves(f.st, from=[P], to=D, or_refuse=no),
+            more=with_(x),
+          ),
         ),
       )
     })
-    at_place(s, place, way)
   }
   goes(
     "the same transition twice, told another value: the first stays",
@@ -254,28 +257,28 @@ async fn passes(
   let mark : @m.Entity[Mark] = mark_pen.entity()
   let m = @m.module_("way", [way.part(), mark.part(), go.part()], wires=w => {
     let first = (i : Go) => {
-      at_place(
-        @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
+      @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
+        in_its_turn(
+          way_pen,
+          Some(0),
           @m.always(
             way_pen.apply(x.moves(way.f.st, from=[P], to=H, or_refuse=no)),
-          )
-        }),
-        Some(0),
-        way,
-      )
+          ),
+        )
+      })
     }
     let then = (i : Go) => {
-      at_place(
-        @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
+      @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
+        in_its_turn(
+          way_pen,
+          Some(1),
           @m.always(
             way_pen.apply(x.moves(way.f.st, from=[H], to=D, or_refuse=no), more=[
               x.set(way.f.n, @m.lit(9L)),
             ]),
-          )
-        }),
-        Some(1),
-        way,
-      )
+          ),
+        )
+      })
     }
     if one_layer {
       w.when_asked(go, (i, _) => [first(i), then(i)])

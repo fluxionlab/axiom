@@ -166,36 +166,34 @@ async fn files(
 }
 
 ///|
-/// The folder goes, and with it all that is in it.
+/// The folder goes, and with it all that is in it: it is there that it meets others.
 fn folder_goes(
   of : @m.Field[File_, @m.Id[Folder], @m.Found],
   place : Int32?,
 ) -> @m.Step[File_] {
-  at_place(
-    @m.at(folder, e => @m.by_id(e[of]), (x, _) => {
-      @m.always(folder_pen.apply(x.remove()))
-    }),
-    place,
-    folder,
-  )
+  @m.at(folder, e => @m.by_id(e[of]), (x, _) => {
+    in_its_turn(sheet_pen, place, @m.always(folder_pen.apply(x.remove())))
+  })
 }
 
 ///|
 /// The sheet with this number is given five, where there is one.
 fn gives_five(k : Int64, place : Int32?) -> @m.Step[File_] {
-  at_place(
-    @m.at(
-      sheet,
-      _ => {
-        @m.by_key(
-          [sheet.f.k.matches(@m.lit(k))],
-          missing=@m.skip(why="there is none"),
-        )
-      },
-      (x, _) => @m.always(sheet_pen.apply(x.set(sheet.f.n, @m.lit(5L)))),
-    ),
-    place,
+  @m.at(
     sheet,
+    _ => {
+      @m.by_key(
+        [sheet.f.k.matches(@m.lit(k))],
+        missing=@m.skip(why="there is none"),
+      )
+    },
+    (x, _) => {
+      in_its_turn(
+        sheet_pen,
+        place,
+        @m.always(sheet_pen.apply(x.set(sheet.f.n, @m.lit(5L)))),
+      )
+    },
   )
 }
 
@@ -370,25 +368,25 @@ async test "how far a rule reaches does not hang on what has been read already" 
 async test "a row found by its key is read through, though it has been made or given the key just now" {
   let f = sheet.f
   let told = (k : Int64, place : Int32?) => {
-    at_place(
-      @m.at(
-        sheet,
-        _ => {
-          @m.by_key(
-            [f.k.matches(@m.lit(k))],
-            missing=@m.skip(why="there is none"),
-          )
-        },
-        (x, _) => {
+    @m.at(
+      sheet,
+      _ => {
+        @m.by_key(
+          [f.k.matches(@m.lit(k))],
+          missing=@m.skip(why="there is none"),
+        )
+      },
+      (x, _) => {
+        in_its_turn(
+          sheet_pen,
+          place,
           @m.always(
             sheet_pen.apply(
               x.set(f.n, x[f.folder.then(folder.f.n)].times(@m.lit(10L))),
             ),
-          )
-        },
-      ),
-      place,
-      sheet,
+          ),
+        )
+      },
     )
   }
   let one : Array[(Int32, Int64, Int64, Int32?)] = [(0, 1L, 1L, None)]
@@ -398,8 +396,10 @@ async test "a row found by its key is read through, though it has been made or g
     one,
     i => {
       [
-        at_place(
-          @m.at(folder, e => @m.by_id(e[i.two]), (x, _) => {
+        @m.at(folder, e => @m.by_id(e[i.two]), (x, _) => {
+          in_its_turn(
+            sheet_pen,
+            Some(0),
             @m.always(
               sheet_pen.births(_ => {
                 [
@@ -409,11 +409,9 @@ async test "a row found by its key is read through, though it has been made or g
                   f.n.from(@m.lit(0L)),
                 ]
               }),
-            )
-          }),
-          Some(0),
-          folder,
-        ),
+            ),
+          )
+        }),
         told(9L, Some(1)),
       ]
     },
@@ -424,13 +422,13 @@ async test "a row found by its key is read through, though it has been made or g
     [(1, 1L, 1L, None), (0, 2L, 1L, None)],
     i => {
       [
-        at_place(
-          @m.at(sheet, e => @m.by_id(e[i.sheet]), (x, _) => {
-            @m.always(sheet_pen.apply(x.set(f.k, @m.lit(9L))))
-          }),
-          Some(0),
-          sheet,
-        ),
+        @m.at(sheet, e => @m.by_id(e[i.sheet]), (x, _) => {
+          in_its_turn(
+            sheet_pen,
+            Some(0),
+            @m.always(sheet_pen.apply(x.set(f.k, @m.lit(9L)))),
+          )
+        }),
         told(9L, Some(1)),
       ]
     },
@@ -459,6 +457,13 @@ let label_pen : @m.Pen[Label] = @m.pen(@m.name("Label"), c => {
 let label : @m.Entity[Label] = label_pen.entity()
 
 ///|
+/// When a rule about a sheet that another sheet has caused has its turn.
+type InTurn_ = (@m.Event[Sheet, Sheet], @m.Cases[Sheet, Sheet]) -> @m.Cases[
+  Sheet,
+  Sheet,
+]
+
+///|
 async test "what is made where there is no row to be about goes by what has caused it" {
   // Of each sheet that is put in a label is made, because it is pinned to nothing, or because there is
   // no sheet with the number a hundred higher.
@@ -467,24 +472,26 @@ async test "what is made where there is no row to be about goes by what has caus
       [label.f.folder.from(e[sheet.f.folder]), label.f.says.from(e[sheet.f.k])]
     })
   }
-  let nobody = @m.at(
-    sheet,
-    e => @m.by_maybe(e[sheet.f.pinned], none=noted(e)),
-    (_, _) => @m.always(@m.skip(why="it is pinned")),
-  )
-  let missing = @m.at(
-    sheet,
-    e => {
-      @m.by_key(
-        [sheet.f.k.matches(e[sheet.f.k] + @m.lit(100L))],
-        missing=noted(e),
-      )
-    },
-    (_, _) => @m.always(@m.skip(why="there is one")),
-  )
+  let nobody = (turn : InTurn_) => {
+    @m.at(sheet, e => @m.by_maybe(e[sheet.f.pinned], none=noted(e)), (_, e) => {
+      turn(e, @m.always(@m.skip(why="it is pinned")))
+    })
+  }
+  let missing = (turn : InTurn_) => {
+    @m.at(
+      sheet,
+      e => {
+        @m.by_key(
+          [sheet.f.k.matches(e[sheet.f.k] + @m.lit(100L))],
+          missing=noted(e),
+        )
+      },
+      (_, e) => turn(e, @m.always(@m.skip(why="there is one"))),
+    )
+  }
   for one in [("nobody", nobody), ("missing", missing)] {
     let (what, step) = one
-    let run = async fn(name : String, expect : String, step : @m.Step[Sheet]) {
+    let run = async fn(name : String, expect : String, turn : InTurn_) {
       files(
         "\{what}: \{name}",
         expect,
@@ -493,16 +500,13 @@ async test "what is made where there is no row to be about goes by what has caus
         put=[8L, 7L],
         more=[label.part()],
         tables=[("Label", "\"no\", \"says\"")],
-        wires=w => w.on(sheet.born(), [step]),
+        wires=w => w.on(sheet.born(), [step(turn)]),
       )
     }
-    run("two causes, two numbers in one folder", "needs an order", step)
-    run(
-      "the one with the lesser number is first",
-      "1 7, 2 8",
-      step.in_turn(place=0, by=(e : @m.Event[Sheet, Sheet]) => {
-        [e[sheet.f.k].first_least()]
-      }),
-    )
+    run("two causes, two numbers in one folder", "needs an order", (_, cases) =>
+      cases)
+    run("the one with the lesser number is first", "1 7, 2 8", (e, cases) => {
+      label_pen.in_turn(place=0, by=[e[sheet.f.k].first_least()], cases)
+    })
   }
 }

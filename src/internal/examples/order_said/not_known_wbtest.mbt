@@ -47,9 +47,13 @@ struct Wash {
 }
 
 ///|
+/// What puts a rule at its place among those that meet in a cup, or leaves it without one.
+type Turn = (@m.Cases[Cup, Wash]) -> @m.Cases[Cup, Wash]
+
+///|
 /// Two rules that one payload causes, each at its place.
 fn told_of_two(
-  steps : (Wash) -> (@m.Step[Wash], @m.Step[Wash]),
+  steps : (Wash, Turn, Turn) -> (@m.Step[Wash], @m.Step[Wash]),
   places : (Int32, Int32)?,
   both~ : Bool = true,
 ) -> String raise {
@@ -62,19 +66,20 @@ fn told_of_two(
       here: i.arg_row("here", rack.name, missing=bad),
       there: i.arg_row("there", rack.name, missing=bad),
     },
-    does=(i, _) => {
-      let (a, b) = steps(i)
-      match places {
-        Some((p, q)) =>
-          [
-            a.in_turn(place=p, by=(_ : @m.Event[Cup, Wash]) => []),
-            b.in_turn(place=q, by=(_ : @m.Event[Cup, Wash]) => []),
-          ]
-        None => [a, b]
-      }
-    },
   )
-  let m = @m.module_("cups", [rack.part(), cup.part(), wash.part()])
+  let turn = (place : Int32?) => {
+    (cases : @m.Cases[Cup, Wash]) => in_its_turn(cup_pen, place, cases)
+  }
+  let m = @m.module_("cups", [rack.part(), cup.part(), wash.part()], wires=w => {
+    w.when_asked(wash, (i, _) => {
+      let (a, b) = steps(
+        i,
+        turn(places.map(p => p.0)),
+        turn(places.map(p => p.1)),
+      )
+      [a, b]
+    })
+  })
   let program = @check.program([m.plan(@kernel.Cap::mint())])
   guard @meet.Rules::of(program)
     .iter()
@@ -96,22 +101,28 @@ fn told_of_two(
 ///|
 /// The first gives a cup another number and makes one; the second looks for the cup that has the number for
 /// its key.
-fn by_the_number(i : Wash) -> (@m.Step[Wash], @m.Step[Wash]) {
+fn by_the_number(
+  i : Wash,
+  first : Turn,
+  second : Turn,
+) -> (@m.Step[Wash], @m.Step[Wash]) {
   let f = cup.f
   (
     @m.at(cup, e => @m.by_id(e[i.one]), (x, _) => {
-      @m.always(
-        cup_pen.apply(x.set(f.n, @m.lit(5L)), more=[
-          cup_pen.born(_ => {
-            [
-              f.rack.from(x[f.rack]),
-              f.k.from(@m.lit(9L)),
-              f.k2.from(@m.lit(0L)),
-              f.n.from(@m.lit(0L)),
-              f.m.from(@m.lit(0L)),
-            ]
-          }),
-        ]),
+      first(
+        @m.always(
+          cup_pen.apply(x.set(f.n, @m.lit(5L)), more=[
+            cup_pen.born(_ => {
+              [
+                f.rack.from(x[f.rack]),
+                f.k.from(@m.lit(9L)),
+                f.k2.from(@m.lit(0L)),
+                f.n.from(@m.lit(0L)),
+                f.m.from(@m.lit(0L)),
+              ]
+            }),
+          ]),
+        ),
       )
     }),
     @m.at(
@@ -122,7 +133,7 @@ fn by_the_number(i : Wash) -> (@m.Step[Wash], @m.Step[Wash]) {
           missing=@m.skip(why="there is none"),
         )
       },
-      (x, _) => @m.always(cup_pen.apply(x.set(f.m, x[f.n]))),
+      (x, _) => second(@m.always(cup_pen.apply(x.set(f.m, x[f.n])))),
     ),
   )
 }
@@ -138,22 +149,28 @@ test "what is looked for is not known only if somebody before it may have change
 ///|
 /// The first makes a cup and gives another a number; the second goes through one rack or the other, by what that
 /// number is, and does something to each cup.
-fn by_the_rack(i : Wash) -> (@m.Step[Wash], @m.Step[Wash]) {
+fn by_the_rack(
+  i : Wash,
+  first : Turn,
+  second : Turn,
+) -> (@m.Step[Wash], @m.Step[Wash]) {
   let f = cup.f
   (
     @m.at(cup, e => @m.by_id(e[i.one]), (x, e) => {
-      @m.always(
-        cup_pen.apply(x.set(f.n, @m.lit(5L)), more=[
-          cup_pen.born(_ => {
-            [
-              f.rack.from(e[i.there]),
-              f.k.from(@m.lit(9L)),
-              f.k2.from(@m.lit(0L)),
-              f.n.from(@m.lit(0L)),
-              f.m.from(@m.lit(0L)),
-            ]
-          }),
-        ]),
+      first(
+        @m.always(
+          cup_pen.apply(x.set(f.n, @m.lit(5L)), more=[
+            cup_pen.born(_ => {
+              [
+                f.rack.from(e[i.there]),
+                f.k.from(@m.lit(9L)),
+                f.k2.from(@m.lit(0L)),
+                f.n.from(@m.lit(0L)),
+                f.m.from(@m.lit(0L)),
+              ]
+            }),
+          ]),
+        ),
       )
     }),
     @m.each(
@@ -163,8 +180,8 @@ fn by_the_rack(i : Wash) -> (@m.Step[Wash], @m.Step[Wash]) {
         @m.choose(e[i.one.then(f.n)].less(@m.lit(3L)), e[i.here], e[i.there])
       },
       where_=(_, _) => @m.lit(true),
-      any_order="each on its own",
-      (x, _) => @m.always(cup_pen.apply(x.set(f.m, x[f.n]))),
+      through=@m.any_order(why="each on its own"),
+      (x, _) => second(@m.always(cup_pen.apply(x.set(f.m, x[f.n])))),
     ),
   )
 }
@@ -192,7 +209,7 @@ fn both_give(
       @m.always(cup_pen.apply(x.set(f.n, what(x))))
     })
   }
-  told_of_two(i => (gives(i, one), gives(i, other)), None)
+  told_of_two((i, _, _) => (gives(i, one), gives(i, other)), None)
 }
 
 ///|

@@ -21,7 +21,7 @@ fn on_conditions(
   let f = cup.f
   let skip = @m.skip(why="it is another")
   told_of_two(
-    i => {
+    (i, _, _) => {
       (
         @m.at(cup, e => @m.by_id(e[i.one]), (x, e) => {
           @m.when(one(i, x, e), cup_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
@@ -131,16 +131,17 @@ fn both_are_given(apart~ : Bool) -> String raise {
         []
       }
     },
-    does=(i, _) => {
+  )
+  let m = @m.module_("cups", [rack.part(), cup.part(), swap.part()], wires=w => {
+    w.when_asked(swap, (i, _) => {
       let gives = (which : @m.Field[Swap, @m.Id[Cup], @m.Told], n : Int64) => {
         @m.at(cup, e => @m.by_id(e[which], missing=@m.refuse(bad)), (x, _) => {
           @m.always(cup_pen.apply(x.set(f.n, @m.lit(n))))
         })
       }
       [gives(i.one, 1L), gives(i.other, 2L)]
-    },
-  )
-  let m = @m.module_("cups", [rack.part(), cup.part(), swap.part()])
+    })
+  })
   let program = @check.program([m.plan(@kernel.Cap::mint())])
   guard @meet.Rules::of(program)
     .iter()

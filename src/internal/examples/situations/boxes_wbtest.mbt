@@ -152,8 +152,10 @@ fn makes_slip(
   place : Int32?,
 ) -> @m.Step[Sort_] {
   let f = slip.f
-  at_place(
-    @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
+  @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
+    in_its_turn(
+      slip_pen,
+      place,
       @m.always(
         slip_pen.births(_ => {
           [
@@ -164,23 +166,21 @@ fn makes_slip(
             f.st.born(P),
           ]
         }),
-      )
-    }),
-    place,
-    box,
-  )
+      ),
+    )
+  })
 }
 
 ///|
-/// The box is told which one is the last.
+/// The box is told which one is the last. That is a total of its slips, and they meet in it with whoever makes one.
 fn takes_last(i : Sort_, place : Int32?) -> @m.Step[Sort_] {
-  at_place(
-    @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
-      @m.always(box_pen.apply(x.set(box.f.most, x[box.f.last].or(@m.lit(0L)))))
-    }),
-    place,
-    box,
-  )
+  @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
+    in_its_turn(
+      slip_pen,
+      place,
+      @m.always(box_pen.apply(x.set(box.f.most, x[box.f.last].or(@m.lit(0L))))),
+    )
+  })
 }
 
 ///|
@@ -191,17 +191,19 @@ fn ranks(
   rank : Int64,
   place : Int32?,
 ) -> @m.Step[Sort_] {
-  at_place(
-    @m.each(
-      slip,
-      of=e => e[i.box],
-      within=slip.f.box,
-      where_=(x, _) => x[slip.f.what].equals(@m.lit(what)),
-      any_order="there is one",
-      (x, _) => @m.always(slip_pen.apply(x.set(slip.f.rank, @m.lit(rank)))),
-    ),
-    place,
+  @m.each(
     slip,
+    of=e => e[i.box],
+    within=slip.f.box,
+    where_=(x, _) => x[slip.f.what].equals(@m.lit(what)),
+    through=@m.any_order(why="there is one"),
+    (x, _) => {
+      in_its_turn(
+        slip_pen,
+        place,
+        @m.always(slip_pen.apply(x.set(slip.f.rank, @m.lit(rank)))),
+      )
+    },
   )
 }
 
@@ -262,40 +264,40 @@ async test "the latest where two are of the same rank is the one with the greate
 async test "the second goes by a total out of which the first takes rows" {
   let f = slip.f
   let empty_go = (i : Sort_, place : Int32?) => {
-    at_place(
-      @m.each(
-        slip,
-        of=e => e[i.box],
-        within=f.box,
-        where_=(x, _) => x[f.n].less(@m.lit(1L)),
-        any_order="each on its own",
-        (x, _) => {
+    @m.each(
+      slip,
+      of=e => e[i.box],
+      within=f.box,
+      where_=(x, _) => x[f.n].less(@m.lit(1L)),
+      through=@m.any_order(why="each on its own"),
+      (x, _) => {
+        in_its_turn(
+          slip_pen,
+          place,
           @m.always(
             slip_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
-          )
-        },
-      ),
-      place,
-      slip,
+          ),
+        )
+      },
     )
   }
   let second_goes = (i : Sort_, place : Int32?) => {
-    at_place(
-      @m.each(
-        slip,
-        of=e => e[i.box],
-        within=f.box,
-        where_=(x, _) => x[f.what].equals(@m.lit(2L)),
-        any_order="there is one",
-        (x, _) => {
+    @m.each(
+      slip,
+      of=e => e[i.box],
+      within=f.box,
+      where_=(x, _) => x[f.what].equals(@m.lit(2L)),
+      through=@m.any_order(why="there is one"),
+      (x, _) => {
+        in_its_turn(
+          slip_pen,
+          place,
           @m.when(
             x[f.box.then(box.f.held)].less(@m.lit(1L)),
             slip_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
-          ).otherwise(@m.skip(why="one is held"))
-        },
-      ),
-      place,
-      slip,
+          ).otherwise(@m.skip(why="one is held")),
+        )
+      },
     )
   }
   let two = [(1L, 1L, 0L, H), (2L, 2L, 1L, P)]
@@ -329,7 +331,7 @@ async test "what the row that caused it holds is changed in the same layer" {
         of=e => e[i.box],
         within=f.box,
         where_=(x, _) => x[f.st].among([P]),
-        any_order="each on its own",
+        through=@m.any_order(why="each on its own"),
         (x, _) => {
           @m.always(slip_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
         },
@@ -337,22 +339,22 @@ async test "what the row that caused it holds is changed in the same layer" {
     ]
   }
   let own = (place : Int32?) => {
-    at_place(
-      @m.at(slip, e => @m.by_id(e.id()), (x, _) => {
-        @m.always(slip_pen.apply(x.set(f.n, @m.lit(5L))))
-      }),
-      place,
-      slip,
-    )
+    @m.at(slip, e => @m.by_id(e.id()), (x, _) => {
+      in_its_turn(
+        slip_pen,
+        place,
+        @m.always(slip_pen.apply(x.set(f.n, @m.lit(5L)))),
+      )
+    })
   }
   let up = (place : Int32?) => {
-    at_place(
-      @m.at(box, e => @m.by_id(e[f.box]), (x, e) => {
-        @m.always(box_pen.apply(x.set(box.f.most, e[f.n])))
-      }),
-      place,
-      box,
-    )
+    @m.at(box, e => @m.by_id(e[f.box]), (x, e) => {
+      in_its_turn(
+        slip_pen,
+        place,
+        @m.always(box_pen.apply(x.set(box.f.most, e[f.n]))),
+      )
+    })
   }
   let one = [(1L, 1L, 0L, P)]
   sorts("it is changed, then gone by", "1 1 1 5 h | 5 1 1", one, hold, then=[
@@ -392,8 +394,11 @@ async test "each gets the next number, and it has to be said who comes first" {
         of=e => e[i.box],
         within=f.box,
         rows=@m.OnlyOld,
-        order_by=if in_order { [f.what.falling()] } else { [] },
-        any_order?=if in_order { None } else { Some("as they come") },
+        through=if in_order {
+          slip_pen.rows_in_turn(f.what.falling())
+        } else {
+          @m.any_order(why="as they come")
+        },
         where_=(_, _) => @m.lit(true),
         (x, _) => {
           @m.always(
@@ -636,35 +641,34 @@ async test "two are numbered together only where they are alike in all that is s
       said : Bool,
     ) {
       let drawn = (i : Tell_, second : Bool) => {
-        let step = @m.at(
+        @m.at(
           box,
           e => @m.by_id(if second && other_box { e[i.other] } else { e[i.box] }),
           (x, _) => {
-            @m.always(
-              ticket_pen.births(_ => {
-                [
-                  ticket.f.box.from(x.id()),
-                  ticket.f.day.from(
-                    if second && other_day {
-                      x.received().plus(@m.lit(@m.days(1)))
-                    } else {
-                      x.received()
-                    },
-                  ),
-                  ticket.f.says.from(@m.lit(if second { 2L } else { 1L })),
-                ]
-              }),
+            in_its_turn(
+              ticket_pen,
+              if said {
+                Some(if second { 0 } else { 1 })
+              } else {
+                None
+              },
+              @m.always(
+                ticket_pen.births(_ => {
+                  [
+                    ticket.f.box.from(x.id()),
+                    ticket.f.day.from(
+                      if second && other_day {
+                        x.received().plus(@m.lit(@m.days(1)))
+                      } else {
+                        x.received()
+                      },
+                    ),
+                    ticket.f.says.from(@m.lit(if second { 2L } else { 1L })),
+                  ]
+                }),
+              ),
             )
           },
-        )
-        at_place(
-          step,
-          if said {
-            Some(if second { 0 } else { 1 })
-          } else {
-            None
-          },
-          box,
         )
       }
       let m = @m.module_(

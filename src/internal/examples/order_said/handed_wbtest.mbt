@@ -24,7 +24,7 @@ priv struct Game {
 let words : @m.Type[String] = @m.text(least=0, most=20)
 
 ///|
-fn games(name : String) -> @m.Entity[Game] {
+fn games(name : String) -> @m.Pen[Game] {
   @m.pen(
     @m.name(name),
     c => {
@@ -33,7 +33,7 @@ fn games(name : String) -> @m.Entity[Game] {
       at: c.mutable("at", @m.int),
     },
     keys=g => [@m.key([g.slot.col(), g.hint.col()], or_refuse=bad_game)],
-  ).entity()
+  )
 }
 
 ///|
@@ -41,10 +41,16 @@ let bad_game : @m.Refusal = @m.refusal("bad_game", status=409)
 
 ///|
 /// The one the decision hands over, and another kind of the same make.
-let game : @m.Entity[Game] = games("Game")
+let game_pen : @m.Pen[Game] = games("Game")
 
 ///|
-let board : @m.Entity[Game] = games("Board")
+let game : @m.Entity[Game] = game_pen.entity()
+
+///|
+let board_pen : @m.Pen[Game] = games("Board")
+
+///|
+let board : @m.Entity[Game] = board_pen.entity()
 
 ///|
 priv struct Play {
@@ -66,7 +72,7 @@ let play : @m.Interaction[Play, Unit, @m.System] = @m.interaction(
   // Nobody can tell from what is declared that the hint is never the screen.
   decide=(_, args, i) => {
     [
-      i.games.row([
+      game_pen.row(i.games, [
         game.f.slot.to(args[i.slot]),
         game.f.hint.to("made up"),
         game.f.at.to(0L),
@@ -78,20 +84,21 @@ let play : @m.Interaction[Play, Unit, @m.System] = @m.interaction(
 ///|
 /// The row of this slot and this screen, or a new one; one that was there is told the number 1.
 fn[V] on_screen(
-  of : @m.Entity[Game],
+  pen : @m.Pen[Game],
   slot : (@m.Event[Game, V]) -> @m.Expr[Game, V, @m.Id[Slot]],
   screen : (@m.Event[Game, V]) -> @m.Expr[Game, V, String],
 ) -> @m.Step[V] {
+  let of = pen.entity()
   @m.at(
     of,
     e => {
-      @m.or_born([of.f.slot.matches(slot(e)), of.f.hint.matches(screen(e))], [
+      pen.or_born([of.f.slot.matches(slot(e)), of.f.hint.matches(screen(e))], [
         of.f.at.from(@m.lit(0L)),
       ])
     },
     (x, _) => {
       @m.when(x.newborn(), @m.skip(why="it is new")).otherwise(
-        @m.apply(x.set(of.f.at, @m.lit(1L))),
+        pen.apply(x.set(of.f.at, @m.lit(1L))),
       )
     },
   )
@@ -123,7 +130,7 @@ fn alone(wires : (@m.Wiring) -> Unit) -> Array[String] {
 test "a rule that makes sure of a row of the kind the decision hands over is refused, with the ways out" {
   let found = alone(w => {
     w.when_asked(play, (i, _) => {
-      [on_screen(game, e => e[i.slot], e => e[i.screen])]
+      [on_screen(game_pen, e => e[i.slot], e => e[i.screen])]
     })
   })
   assert_eq(found.length(), 1)
@@ -142,13 +149,13 @@ test "a rule that makes sure of a row of the kind the decision hands over is ref
 test "it may be of another kind, be caused by the birth, or take only the rows that were there" {
   let of_another_kind = alone(w => {
     w.when_asked(play, (i, _) => {
-      [on_screen(board, e => e[i.slot], e => e[i.screen])]
+      [on_screen(board_pen, e => e[i.slot], e => e[i.screen])]
     })
   })
   assert_eq(of_another_kind, [])
   let by_the_birth = alone(w => {
     w.on(game.born(), [
-      on_screen(board, e => e[game.f.slot], e => e[game.f.hint]),
+      on_screen(board_pen, e => e[game.f.slot], e => e[game.f.hint]),
     ])
   })
   assert_eq(by_the_birth, [])
@@ -162,7 +169,7 @@ test "it may be of another kind, be caused by the birth, or take only the rows t
             of=e => e[i.slot],
             where_=(_, _) => @m.lit(true),
             rows~,
-            (x, _) => @m.always(@m.apply(x.set(game.f.at, @m.lit(1L)))),
+            (x, _) => @m.always(game_pen.apply(x.set(game.f.at, @m.lit(1L)))),
           ),
         ]
       })

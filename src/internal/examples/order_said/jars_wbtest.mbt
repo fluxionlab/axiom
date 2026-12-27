@@ -77,6 +77,7 @@ priv struct All {
   jar : @m.Entity[Jar]
   jar_pen : @m.Pen[Jar]
   pea : @m.Entity[Pea]
+  pea_pen : @m.Pen[Pea]
   hit : @m.Entity[Hit]
   band : @m.Entity[Band]
   band_pen : @m.Pen[Band]
@@ -161,7 +162,17 @@ fn build(
     },
     decide=(_, _, _) => [],
   )
-  let all : All = { jar, jar_pen, pea, hit, band, band_pen, cork, cork_pen, }
+  let all : All = {
+    jar,
+    jar_pen,
+    pea,
+    pea_pen,
+    hit,
+    band,
+    band_pen,
+    cork,
+    cork_pen,
+  }
   @m.module_(
     "jars",
     [jar.part(), pea.part(), hit.part(), band.part(), cork.part(), go.part()],
@@ -196,7 +207,7 @@ fn put(
   state : St,
 ) -> @m.Effect[Jar, Hit] {
   ignore(x)
-  @m.born(a.pea, _ => {
+  a.pea_pen.born(_ => {
     [
       a.pea.f.jar.from(x.id()),
       a.pea.f.by.from(delta),
@@ -232,7 +243,14 @@ fn met(
 }
 
 ///|
-/// The place alone tells the order.
-fn[V] nothing_more() -> (@m.Event[Unit, V]) -> Array[@m.InTurn[Unit, V]] {
-  _ => []
+/// Where a place is given, that is its turn among those that meet in a row of this pen, whichever row it is about.
+fn[E, H, V] in_its_turn(
+  pen : @m.Pen[E],
+  place : Int32?,
+  cases : @m.Cases[H, V],
+) -> @m.Cases[H, V] {
+  match place {
+    Some(place) => pen.in_turn(place~, cases)
+    None => cases
+  }
 }

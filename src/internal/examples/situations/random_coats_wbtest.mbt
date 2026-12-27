@@ -137,7 +137,7 @@ fn Tells_::formula(self : Tells_) -> @m.Formula[Chest, Int64?, @m.Derived] {
 ///|
 fn Aired_::step(self : Aired_, place : Int32) -> @m.Step[Airs] {
   let f = coat.f
-  let step = @m.each(
+  @m.each(
     coat,
     within=f.chest,
     of=e => e[airs.f.chest],
@@ -148,9 +148,9 @@ fn Aired_::step(self : Aired_, place : Int32) -> @m.Step[Airs] {
       }
       one & self.among.of(x)
     },
-    any_order="each does the same to itself",
+    through=@m.any_order(why="each does the same to itself"),
     (x, _) => {
-      match self.does {
+      let cases = match self.does {
         Is_held =>
           @m.when(
             x[f.st].among([P]),
@@ -171,9 +171,9 @@ fn Aired_::step(self : Aired_, place : Int32) -> @m.Step[Airs] {
           @m.always(coat_pen.apply(effects[0], more=effects[1:].to_owned()))
         }
       }
+      coat_pen.in_turn(place~, cases)
     },
   )
-  at_place(step, Some(place), coat)
 }
 
 ///|

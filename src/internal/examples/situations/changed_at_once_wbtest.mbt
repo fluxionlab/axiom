@@ -146,13 +146,6 @@ fn lockers(
     Some((i, j)) => (Some(i), Some(j))
     None => (None, None)
   }
-  let in_turn = (step : @m.Step[HandOut], place : Int32?) => {
-    match place {
-      Some(place) =>
-        step.in_turn(place~, by=(_ : @m.Event[Locker, HandOut]) => [])
-      None => step
-    }
-  }
   let make = (k : Int64, e : @m.Event[Locker, HandOut], i : HandOut) => {
     locker_pen.or_born([f.room.matches(e[i.room]), f.k.matches(@m.lit(k))], [
       f.n.from(@m.lit(0L)),
@@ -176,18 +169,24 @@ fn lockers(
         one: i.arg_row("one", locker.name, missing=locker_no, on_its_own=why),
       }
     },
-    does=(i, _) => {
+  )
+  @m.module_("lockers", [locker_room.part(), locker.part(), hand.part()], wires=w => {
+    w.when_asked(hand, (i, _) => {
       let skip = @m.skip(why="it is another")
       let makes = @m.at(locker, e => make(5L, e, i), (x, _) => {
-        @m.always(
-          locker_pen.apply(
-            match at_once {
-              TheSame => x.set(f.n, @m.lit(0L))
-              GetsNumber7 => x.set(f.k, @m.lit(7L))
-              GetsOne => x.set(f.n, @m.lit(1L))
-              IsTaken =>
-                x.moves(f.st, from=[Free], to=Taken, or_refuse=locker_no)
-            },
+        in_its_turn(
+          locker_pen,
+          makes_at,
+          @m.always(
+            locker_pen.apply(
+              match at_once {
+                TheSame => x.set(f.n, @m.lit(0L))
+                GetsNumber7 => x.set(f.k, @m.lit(7L))
+                GetsOne => x.set(f.n, @m.lit(1L))
+                IsTaken =>
+                  x.moves(f.st, from=[Free], to=Taken, or_refuse=locker_no)
+              },
+            ),
           ),
         )
       })
@@ -211,43 +210,53 @@ fn lockers(
           within=f.room,
           of=e => e[i.room],
           where_=(x, _) => if by_set { holds(x) } else { @m.lit(true) },
-          order_by=[f.k.rising()],
+          through=locker_pen.rows_in_turn(f.k.rising()),
           rows=@m.WithNew,
           (x, _) => {
             let then = locker_pen.apply(x.set(f.m, @m.lit(1L)))
-            if by_set {
-              @m.always(then)
-            } else {
-              @m.when(holds_for(x), then).otherwise(skip)
-            }
+            in_its_turn(
+              locker_pen,
+              looks_at,
+              if by_set {
+                @m.always(then)
+              } else {
+                @m.when(holds_for(x), then).otherwise(skip)
+              },
+            )
           },
         )
       }
       let other = match looks {
         ForNumber7 =>
           @m.at(locker, e => make(7L, e, i), (x, _) => {
-            @m.always(locker_pen.apply(x.set(f.m, @m.lit(1L))))
+            in_its_turn(
+              locker_pen,
+              looks_at,
+              @m.always(locker_pen.apply(x.set(f.m, @m.lit(1L)))),
+            )
           })
         WithOne(by_set) | ThatAreTaken(by_set) => goes_through(by_set)
         ForTheTotal =>
           @m.at(locker, e => @m.by_id(e[i.one]), (x, _) => {
-            @m.always(
-              locker_pen.apply(
-                x.moves(f.st, from=[Free], to=Taken, or_refuse=locker_no),
-                more=[x.set(f.m, x[f.room.then(locker_room.f.taken)])],
+            in_its_turn(
+              locker_pen,
+              looks_at,
+              @m.always(
+                locker_pen.apply(
+                  x.moves(f.st, from=[Free], to=Taken, or_refuse=locker_no),
+                  more=[x.set(f.m, x[f.room.then(locker_room.f.taken)])],
+                ),
               ),
             )
           })
       }
-      let both = [in_turn(makes, makes_at), in_turn(other, looks_at)]
+      let both = [makes, other]
       if other_first {
         both.rev()
       } else {
         both
       }
-    },
-  )
-  @m.module_("lockers", [locker_room.part(), locker.part(), hand.part()], wires=w => {
+    })
     w.compute(
       locker_room.f.taken,
       @m.count(locker, by=f.room, where_=x => x[f.st].among([Taken])),

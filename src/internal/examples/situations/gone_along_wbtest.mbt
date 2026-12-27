@@ -93,7 +93,8 @@ type InShed = (@m.Host[Casket, ClearShed], @m.Event[Casket, ClearShed]) -> @m.Ca
 ]
 
 ///|
-/// Goes through all caskets of the shed, in the order of their numbers unless `ordered` is false.
+/// Goes through all caskets of the shed, in the order of their numbers unless `ordered` is false or `any_order` says why it is
+/// all one.
 fn each_casket(
   i : ClearShed,
   cases : InShed,
@@ -104,20 +105,24 @@ fn each_casket(
   place? : Int32,
 ) -> @m.Step[ClearShed] {
   let f = casket.f
-  at_place(
-    @m.each(
-      casket,
-      within=f.shed,
-      of=e => e[i.shed],
-      where_=(_, _) => @m.lit(true),
-      order_by=if ordered { [f.k.rising()] } else { [] },
-      any_order?,
-      if_none~,
-      take?,
-      cases,
-    ),
-    place,
+  @m.each(
     casket,
+    within=f.shed,
+    of=e => e[i.shed],
+    where_=(_, _) => @m.lit(true),
+    through?=match (take, any_order) {
+      (Some(n), Some(why)) => Some(@m.any_few(n, why~))
+      (Some(n), None) => Some(@m.only_first(n, by=f.k.rising()))
+      (None, Some(why)) => Some(@m.any_order(why~))
+      (None, None) =>
+        if ordered {
+          Some(casket_pen.rows_in_turn(f.k.rising()))
+        } else {
+          None
+        }
+    },
+    if_none~,
+    (x, e) => in_its_turn(casket_pen, place, cases(x, e)),
   )
 }
 
@@ -200,15 +205,7 @@ async test "all caskets of a shed are removed, and one was in another" {
 /// it is hangs on their ids.
 async test "whichever casket is taken, no order has to be said where it is the only one" {
   cleared("one of the three", "1 0", shows=[("Shed", "\"n\", 0")], i => {
-    [
-      each_casket(
-        i,
-        is_removed,
-        ordered=false,
-        any_order="they are alike",
-        take=1,
-      ),
-    ]
+    [each_casket(i, is_removed, any_order="they are alike", take=1)]
   })
 }
 
@@ -254,33 +251,24 @@ async test "a later rule finds no casket that has gone along with another" {
   cleared("by its id", "2 0 | 5 0", i => {
     [
       first(i),
-      at_place(
-        @m.at(
-          casket,
-          e => @m.by_id(e[i.last], missing=receipt_of(i, e, 5L)),
-          set_nine,
-        ),
-        Some(1),
-        casket,
-      ),
+      @m.at(casket, e => @m.by_id(e[i.last], missing=receipt_of(i, e, 5L)), (
+        x,
+        e,
+      ) => casket_pen.in_turn(place=1, set_nine(x, e))),
     ]
   })
   cleared("by its key", "2 0 | 5 0", i => {
     [
       first(i),
-      at_place(
-        @m.at(
-          casket,
-          e => {
-            @m.by_key(
-              [f.shed.matches(e[i.shed]), f.k.matches(@m.lit(3L))],
-              missing=receipt_of(i, e, 5L),
-            )
-          },
-          set_nine,
-        ),
-        Some(1),
+      @m.at(
         casket,
+        e => {
+          @m.by_key(
+            [f.shed.matches(e[i.shed]), f.k.matches(@m.lit(3L))],
+            missing=receipt_of(i, e, 5L),
+          )
+        },
+        (x, e) => casket_pen.in_turn(place=1, set_nine(x, e)),
       ),
     ]
   })

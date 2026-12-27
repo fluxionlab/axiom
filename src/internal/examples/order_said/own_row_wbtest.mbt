@@ -66,12 +66,12 @@ fn told_of_marks(aloud~ : Bool) -> String raise {
       one: i.arg_id("one_id", dancer_row.name, @m.anyones()),
       other: i.arg_id("other_id", dancer_row.name, @m.anyones()),
     },
-    does=(i, _) => [gets_nine(i.one), gets_nine(i.other)],
   )
   let m = @m.module_(
     "troupes",
     [troupe.part(), dancer_row.part(), mark.part()],
     wires=w => {
+      w.when_asked(mark, (i, _) => [gets_nine(i.one), gets_nine(i.other)])
       w.compute(
         troupe.f.fit,
         @m.count(dancer_row, by=dancer_row.f.troupe, where_=p => {
@@ -110,8 +110,8 @@ test "a set that holds two columns of one row against each other" {
         of=(e : @m.Event[Pea, Hit]) => e[a.hit.f.jar],
         within=a.pea.f.jar,
         where_=(r, _) => where_(r),
-        any_order="each by itself",
-        (x, _) => @m.always(@m.apply(x.remove())),
+        through=@m.any_order(why="each by itself"),
+        (x, _) => @m.always(a.pea_pen.apply(x.remove())),
       )
     }
     let turns = (
@@ -123,10 +123,10 @@ test "a set that holds two columns of one row against each other" {
         of=(e : @m.Event[Pea, Hit]) => e[a.hit.f.jar],
         within=a.pea.f.jar,
         where_=(r, _) => where_(r),
-        any_order="each by itself",
+        through=@m.any_order(why="each by itself"),
         (x, _) => {
           @m.always(
-            @m.apply(
+            a.pea_pen.apply(
               x.moves(a.pea.f.state, from=[Held], to=Loose, or_refuse=bad),
             ),
           )

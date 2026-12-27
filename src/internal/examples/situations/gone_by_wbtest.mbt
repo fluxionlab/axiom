@@ -115,7 +115,9 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
         told: i.arg("told", @m.int),
       }
     },
-    does=(i, _) => {
+  )
+  @m.module_("tins", [cellar.part(), tin.part(), store.part()], wires=w => {
+    w.when_asked(store, (i, _) => {
       let skip = @m.skip(why="it is another")
       let make = (k : Int64, e : @m.Event[Tin, Store_tin], by : GivenBy) => {
         let n = match by {
@@ -166,7 +168,7 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
               within=f.cellar,
               of=e => e[i.cellar],
               where_=(x, _) => x[f.n].less(few),
-              order_by=[f.k.rising()],
+              through=tin_pen.rows_in_turn(f.k.rising()),
               rows=@m.WithNew,
               (x, _) => @m.always(tin_pen.apply(x.set(f.m, @m.lit(1L)))),
             ),
@@ -188,9 +190,7 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
             writes(2L),
           ]
       }
-    },
-  )
-  @m.module_("tins", [cellar.part(), tin.part(), store.part()], wires=w => {
+    })
     w.compute(cellar.f.holds, @m.count(tin, by=f.cellar))
   })
 }

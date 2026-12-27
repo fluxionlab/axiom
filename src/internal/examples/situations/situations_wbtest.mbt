@@ -140,17 +140,28 @@ fn on_acc(
 
 ///|
 /// `ordered`: one after the other, as they stand in the list that was asked for.
-fn by_nth(step : OnAsk, ordered : Bool) -> OnAsk {
-  if ordered {
-    step.in_turn(by=(e : @m.Event[Acc, Ask]) => [e[ask.f.nth].first_least()])
-  } else {
-    step
-  }
+fn by_nth(
+  cases : (@m.Host[Acc, Ask], @m.Event[Acc, Ask]) -> @m.Cases[Acc, Ask],
+  ordered : Bool,
+) -> OnAsk {
+  on_acc((x, e) => {
+    if ordered {
+      acc_pen.in_turn(by=[e[ask.f.nth].first_least()], cases(x, e))
+    } else {
+      cases(x, e)
+    }
+  })
 }
 
 ///|
-fn placed(step : OnAsk, place : Int32, ordered : Bool) -> OnAsk {
-  at_place(step, if ordered { Some(place) } else { None }, acc)
+fn placed(
+  cases : (@m.Host[Acc, Ask], @m.Event[Acc, Ask]) -> @m.Cases[Acc, Ask],
+  place : Int32,
+  ordered : Bool,
+) -> OnAsk {
+  on_acc((x, e) => {
+    in_its_turn(acc_pen, if ordered { Some(place) } else { None }, cases(x, e))
+  })
 }
 
 ///|
@@ -239,12 +250,12 @@ async test "one account" {
   let zero : @m.Expr[Acc, Ask, Int64] = @m.lit(0L)
   let seat = o => {
     by_nth(
-      on_acc((x, e) => {
+      (x, e) => {
         @m.when(
           x[acc.f.held].less(x[acc.f.cap]),
           entry(x, e[ask.f.nth], @m.lit(0L), H),
         ).otherwise(entry(x, e[ask.f.nth], @m.lit(0L), D))
-      }),
+      },
       o,
     )
   }
@@ -264,7 +275,7 @@ async test "one account" {
   )
   let share = o => {
     by_nth(
-      on_acc((x, e) => {
+      (x, e) => {
         let left = x[acc.f.cap] - x[acc.f.bal]
         @m.when(
           left.more(@m.lit(0L)),
@@ -275,7 +286,7 @@ async test "one account" {
             P,
           ),
         ).otherwise(@m.skip(why="nothing left"))
-      }),
+      },
       o,
     )
   }
@@ -296,7 +307,7 @@ async test "one account" {
   )
   let into = (o, after) => {
     by_nth(
-      on_acc((x, e) => {
+      (x, e) => {
         @m.always(
           entry(
             x,
@@ -309,7 +320,7 @@ async test "one account" {
             P,
           ),
         )
-      }),
+      },
       o,
     )
   }
@@ -345,24 +356,24 @@ async test "one account" {
   )
   let put = o => {
     placed(
-      on_acc((x, e) => {
+      (x, e) => {
         @m.when(
           e[ask.f.by].more(@m.lit(0L)),
           entry(x, e[ask.f.by], @m.lit(0L), P),
         ).otherwise(@m.skip(why="not in"))
-      }),
+      },
       0,
       o,
     )
   }
   let take = o => {
     placed(
-      on_acc((x, e) => {
+      (x, e) => {
         @m.when(
           e[ask.f.by].less(@m.lit(0L)) & x[acc.f.bal].at_least(@m.lit(120L)),
           entry(x, e[ask.f.by], @m.lit(0L), P),
         ).otherwise(@m.skip(why="not enough"))
-      }),
+      },
       1,
       o,
     )
@@ -403,7 +414,7 @@ async test "one account" {
         within=ent.f.acc,
         of=e => e.id(),
         where_=(x, _) => x[ent.f.st].among([P]),
-        any_order="each on its own",
+        through=@m.any_order(why="each on its own"),
         door=@m.still_open(why="for this example"),
         (x, _) => {
           @m.always(
@@ -528,17 +539,20 @@ fn[V] call_off(
   place : Int32?,
   strict~ : Bool,
 ) -> @m.Step[V] {
-  let step = @m.at(trip, e => @m.by_id(the_trip(e)), (x, _) => {
+  @m.at(trip, e => @m.by_id(the_trip(e)), (x, _) => {
     let go = trip_pen.apply(x.moves(trip.f.st, from=[P], to=D, or_refuse=no), more=[
       x.set(trip.f.why, @m.lit(why)),
     ])
-    if strict {
-      @m.always(go)
-    } else {
-      @m.when(x[trip.f.st].among([P]), go).otherwise(@m.skip(why="over"))
-    }
+    in_its_turn(
+      trip_pen,
+      place,
+      if strict {
+        @m.always(go)
+      } else {
+        @m.when(x[trip.f.st].among([P]), go).otherwise(@m.skip(why="over"))
+      },
+    )
   })
-  at_place(step, place, trip)
 }
 
 ///|
@@ -726,23 +740,30 @@ async test "somebody leaves who is the first of some pairs and the second of oth
     place,
     ordered,
   ) => {
-    let step = @m.each(
+    @m.each(
       pair,
       within=which,
       of=e => e.id(),
       where_=(x, _) => x[pair.f.st].among([P]),
-      any_order="each on its own",
+      through=@m.any_order(why="each on its own"),
       door=@m.still_open(why="for this example"),
       (x, _) => {
-        @m.when(
-          x[pair.f.st].among([P]),
-          pair_pen.apply(x.moves(pair.f.st, from=[P], to=D, or_refuse=no), more=[
-            x.set(pair.f.why, @m.lit(why)),
-          ]),
-        ).otherwise(@m.skip(why="over"))
+        in_its_turn(
+          pair_pen,
+          if ordered {
+            Some(place)
+          } else {
+            None
+          },
+          @m.when(
+            x[pair.f.st].among([P]),
+            pair_pen.apply(x.moves(pair.f.st, from=[P], to=D, or_refuse=no), more=[
+              x.set(pair.f.why, @m.lit(why)),
+            ]),
+          ).otherwise(@m.skip(why="over")),
+        )
       },
     )
-    at_place(step, if ordered { Some(place) } else { None }, pair)
   }
   let left = async fn(
     name : String,
@@ -1054,7 +1075,7 @@ async test "what one leaf sets off ends seven layers later" {
           within=branch.f.trunk,
           of=e => e.id(),
           where_=(x, _) => x[branch.f.st].among([P]),
-          any_order="each on its own",
+          through=@m.any_order(why="each on its own"),
           door=@m.still_open(why="for this example"),
           (x, _) => {
             @m.always(
@@ -1071,7 +1092,7 @@ async test "what one leaf sets off ends seven layers later" {
           within=twig.f.branch,
           of=e => e.id(),
           where_=(x, _) => x[twig.f.st].among([P]),
-          any_order="each on its own",
+          through=@m.any_order(why="each on its own"),
           door=@m.still_open(why="for this example"),
           (x, _) => {
             @m.always(
@@ -1086,7 +1107,7 @@ async test "what one leaf sets off ends seven layers later" {
           within=leaf.f.twig,
           of=e => e.id(),
           where_=(x, _) => x[leaf.f.st].among([P]),
-          any_order="each on its own",
+          through=@m.any_order(why="each on its own"),
           door=@m.still_open(why="for this example"),
           (x, _) => {
             @m.always(

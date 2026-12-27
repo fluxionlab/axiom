@@ -68,18 +68,14 @@ async test "of several that would do the same and are all refused, the one liste
   let codes = ["one", "two", "three"].map(code => @m.refusal(code, status=409))
   for deed in ([Moved_on, Made_by_key, Made_and_moved] : Array[Same_deed]) {
     for order in [[0, 1], [1, 0], [2, 0, 1]] {
-      let closes = @m.interaction(
-        "Closes",
-        who=@m.system,
-        outcome=@m.done(),
-        i => {
-          (
-            { coffer: i.arg_id("coffer_id", coffer.name, @m.anyones()), } :
-            Closes)
-        },
-        does=(i, _) => order.map(nth => deed.step(codes[nth], i)),
-      )
-      let m = @m.module_("coffers", [coffer.part(), closes.part()])
+      let closes = @m.interaction("Closes", who=@m.system, outcome=@m.done(), i => {
+        ({ coffer: i.arg_id("coffer_id", coffer.name, @m.anyones()), } : Closes)
+      })
+      let m = @m.module_("coffers", [coffer.part(), closes.part()], wires=w => {
+        w.when_asked(closes, (i, _) => {
+          order.map(nth => deed.step(codes[nth], i))
+        })
+      })
       for both_ways in [true, false] {
         on_both(
           "\{order.map(nth => "\{nth}").join(" ")}, both ways \{both_ways}",

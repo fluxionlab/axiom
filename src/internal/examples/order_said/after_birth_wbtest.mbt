@@ -28,10 +28,17 @@ fn when_born(
 }
 
 ///|
+/// Whose turn it is among those that meet in a parcel.
+fn[V] at_place(place : Int32) -> (@m.Cases[Parcel, V]) -> @m.Cases[Parcel, V] {
+  cases => parcel_pen.in_turn(place~, cases)
+}
+
+///|
 /// Takes the parcel with the number 7, or makes one that says 0; then `does`.
 fn finds_or_makes(
   i : Shuts,
   does : (@m.Host[Parcel, Shuts]) -> @m.Then[Parcel, Shuts],
+  turn~ : (@m.Cases[Parcel, Shuts]) -> @m.Cases[Parcel, Shuts] = cases => cases,
 ) -> @m.Step[Shuts] {
   let f = parcel.f
   @m.at(
@@ -42,7 +49,7 @@ fn finds_or_makes(
         [f.n.from(@m.lit(0L))],
       )
     },
-    (x, _) => @m.always(does(x)),
+    (x, _) => turn(@m.always(does(x))),
   )
 }
 
@@ -51,6 +58,7 @@ fn finds_or_makes(
 fn then_finds(
   i : Shuts,
   does : (@m.Host[Parcel, Shuts]) -> @m.Then[Parcel, Shuts],
+  turn~ : (@m.Cases[Parcel, Shuts]) -> @m.Cases[Parcel, Shuts] = cases => cases,
 ) -> @m.Step[Shuts] {
   let f = parcel.f
   @m.at(
@@ -61,7 +69,7 @@ fn then_finds(
         missing=@m.skip(why="there is none"),
       )
     },
-    (x, _) => @m.always(does(x)),
+    (x, _) => turn(@m.always(does(x))),
   )
 }
 
@@ -83,8 +91,8 @@ test "what a row is born with is not what it says when the next layer begins, wh
     when_born(
       i => {
         [
-          finds_or_makes(i, nothing).in_turn(place=0, by=nothing_more()),
-          then_finds(i, five).in_turn(place=1, by=nothing_more()),
+          finds_or_makes(i, nothing, turn=at_place(0)),
+          then_finds(i, five, turn=at_place(1)),
         ]
       },
       says_five,
@@ -104,13 +112,12 @@ test "one that is born and shut in one layer is one to those that go by the one 
   let m = @m.module_("depots", [depot.part(), parcel.part(), shuts.part()], wires=w => {
     w.when_asked(shuts, (i, _) => {
       [
-        finds_or_makes(i, _ => @m.skip(why="it is there")).in_turn(
-          place=0,
-          by=nothing_more(),
+        finds_or_makes(i, _ => @m.skip(why="it is there"), turn=at_place(0)),
+        then_finds(
+          i,
+          x => parcel_pen.apply(x.moves(f.state, from=[Open], to=Shut)),
+          turn=at_place(1),
         ),
-        then_finds(i, x => {
-          parcel_pen.apply(x.moves(f.state, from=[Open], to=Shut))
-        }).in_turn(place=1, by=nothing_more()),
       ]
     })
     w.on(parcel.born(), [own(1L)])

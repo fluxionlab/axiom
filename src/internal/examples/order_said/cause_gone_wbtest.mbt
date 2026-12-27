@@ -67,19 +67,21 @@ fn when_shut(taken : Bool, does : Array[@m.Step[Parcel]]) -> String raise {
   let f = parcel.f
   let m = @m.module_("depots", [depot.part(), parcel.part(), shuts.part()], wires=w => {
     w.when_asked(shuts, (i, _) => {
-      let one = (then : (@m.Host[Parcel, Shuts]) -> @m.Effect[Parcel, Shuts]) => {
+      let one = (
+        then : (@m.Host[Parcel, Shuts]) -> @m.Effect[Parcel, Shuts],
+        turn : (@m.Cases[Parcel, Shuts]) -> @m.Cases[Parcel, Shuts],
+      ) => {
         @m.at(parcel, e => @m.by_id(e[i.one]), (x, _) => {
-          @m.always(parcel_pen.apply(then(x)))
+          turn(@m.always(parcel_pen.apply(then(x))))
         })
       }
-      let first = one(x => x.moves(f.state, from=[Open], to=Shut))
+      let shuts = (x : @m.Host[Parcel, Shuts]) => {
+        x.moves(f.state, from=[Open], to=Shut)
+      }
       if taken {
-        [
-          first.in_turn(place=0, by=nothing_more()),
-          one(x => x.remove()).in_turn(place=1, by=nothing_more()),
-        ]
+        [one(shuts, at_place(0)), one(x => x.remove(), at_place(1))]
       } else {
-        [first]
+        [one(shuts, cases => cases)]
       }
     })
     w.on(f.state.enters(Shut), does)
@@ -146,8 +148,8 @@ fn when_another_has_the_key(
       let depot_of = i.one.then(f.depot)
       [
         @m.at(parcel, e => @m.by_id(e[i.one]), (x, _) => {
-          @m.always(parcel_pen.apply(x.remove()))
-        }).in_turn(place=0, by=nothing_more()),
+          parcel_pen.in_turn(place=0, @m.always(parcel_pen.apply(x.remove())))
+        }),
         @m.at(
           parcel,
           e => {
@@ -156,8 +158,10 @@ fn when_another_has_the_key(
               [f.n.from(@m.lit(0L))],
             )
           },
-          (_, _) => @m.always(@m.skip(why="there is one")),
-        ).in_turn(place=1, by=nothing_more()),
+          (_, _) => {
+            parcel_pen.in_turn(place=1, @m.always(@m.skip(why="there is one")))
+          },
+        ),
         @m.at(
           parcel,
           e => {
@@ -167,9 +171,14 @@ fn when_another_has_the_key(
             )
           },
           (x, _) => {
-            @m.always(parcel_pen.apply(x.moves(f.state, from=[Open], to=Shut)))
+            parcel_pen.in_turn(
+              place=2,
+              @m.always(
+                parcel_pen.apply(x.moves(f.state, from=[Open], to=Shut)),
+              ),
+            )
           },
-        ).in_turn(place=2, by=nothing_more()),
+        ),
       ]
     })
     w.on(parcel.born(), [born])

@@ -589,18 +589,120 @@ fn OnShelf::then(
 }
 
 ///|
-/// `set`: what a set can ask itself it does, and it is not left to the arm.
+/// Whether it writes or reads what a shelf has, and whether it writes or reads anything of a book, or what is counted of
+/// the books.
+fn OnShelf::is_about(self : OnShelf) -> (Bool, Bool) {
+  let vals = []
+  let asked = []
+  let from = []
+  let mut by_most = false
+  match self.finds {
+    The(which, _) | Next(which, _) => from.push(AtShelf::Of(which))
+    With(on, num, _) => {
+      from.push(on)
+      by_most = num is AsMost
+    }
+    Sure(on, num, n) => {
+      from.push(on)
+      vals.push(n)
+      by_most = num is AsMost
+    }
+    All_(on, _, _, _, _) => from.push(on)
+    Shelf_(on, v) => {
+      from.push(on)
+      vals.push(v)
+    }
+  }
+  if self.new_ is Some(new) {
+    if new.on is Some(on) {
+      from.push(on)
+    }
+    if new.n is Some(v) {
+      vals.push(v)
+    }
+  }
+  for v in [self.deed.n, self.deed.m] {
+    if v is Some(v) {
+      vals.push(v)
+    }
+  }
+  match self.asks {
+    Told(q) => asked.push(q)
+    Open_(on, _) => from.push(on)
+    _ => ()
+  }
+  for v in vals {
+    if v is If_(q) {
+      asked.push(q)
+    }
+  }
+  for on in from {
+    if on is Of(Either(q)) {
+      asked.push(q)
+    }
+  }
+  let of_shelf = self.finds is Shelf_(_, _)
+  (
+    of_shelf ||
+    by_most ||
+    self.asks is (KUnder | KUnderLim | Open_(_, _) | Roomy) ||
+    vals.any(v => v is (MostOf | LimOf | MostOfHere)) ||
+    asked.any(q => q is (MostIs(_) | MineIs(_))),
+    !of_shelf ||
+    self.new_ is Some(_) ||
+    vals.any(v => v is (SumOf | LastOf | FirstOf | NOfOne)) ||
+    asked.any(q => q is OneHas(_)) ||
+    from.any(on => on is Of(_)),
+  )
+}
+
+///|
+/// Where it stands among these: in what a shelf has if it meets another there, which is so only where one of the two
+/// writes that, and in the books if it meets another in those.
+fn[H] OnShelf::in_line(
+  self : OnShelf,
+  nth : Int32,
+  among : Array[OnShelf],
+  cases : @m.Cases[H, Tidy],
+) -> @m.Cases[H, Tidy] {
+  guard self.place is Some(place) else { cases }
+  let of_shelf = self.finds is Shelf_(_, _)
+  let (by_most, by_books) = self.is_about()
+  let mut in_most = false
+  let mut in_books = false
+  for at, one in among {
+    guard at != nth else { continue }
+    let about = one.is_about()
+    in_most = in_most ||
+      (by_most && about.0 && (of_shelf || one.finds is Shelf_(_, _)))
+    in_books = in_books || (by_books && about.1)
+  }
+  let cases = if in_books || (!in_most && !of_shelf) {
+    book_pen.in_turn(place~, cases)
+  } else {
+    cases
+  }
+  if in_most || (!in_books && of_shelf) {
+    shelf_pen.in_turn(place~, cases)
+  } else {
+    cases
+  }
+}
+
+///|
+/// `set`: what a set can ask itself it does, and it is not left to the arm. `among`: all the rules, this one too.
 fn OnShelf::step(
   self : OnShelf,
   i : Asked_,
   nth : Int32,
   set : Bool,
+  among : Array[OnShelf],
 ) -> @m.Step[Tidy] {
   let f = book.f
   let set = self.finds is All_(_, _, _, _, _) && set && self.asks.by_set()
   let cases = (x : BH, e : @m.Event[Book, Tidy]) => {
     let skip = @m.skip(why="it does not hold")
-    if set || self.asks is Any_ {
+    let cases = if set || self.asks is Any_ {
       @m.always(self.then(i, x, e, nth))
     } else if self.asks is Judged_(total) {
       let less = (a : Int64, b : Int64) => a < b
@@ -614,6 +716,7 @@ fn OnShelf::step(
     } else {
       @m.when(self.asks.ex(i, x, e), self.then(i, x, e, nth)).otherwise(skip)
     }
+    self.in_line(nth, among, cases)
   }
   let key = (on : AtShelf, num : Num, e : @m.Event[Book, Tidy]) => {
     [f.shelf.matches(on.ex(i, e)), f.k.matches(num.ex(i, e))]
@@ -625,7 +728,7 @@ fn OnShelf::step(
       @m.skip(why="there is none")
     }
   }
-  let step = match self.finds {
+  match self.finds {
     The(which, must) =>
       @m.at(book, e => @m.by_id(which.ex(i, e), missing=none(must)), cases)
     Next(which, must) =>
@@ -666,20 +769,34 @@ fn OnShelf::step(
         within=f.shelf,
         of=e => on.ex(i, e),
         where_=(x, e) => if set { self.asks.raw(i, x, e) } else { @m.lit(true) },
-        order_by=match order {
-          ByNumber(up) => [if up { f.k.rising() } else { f.k.falling() }]
+        through=match order {
+          ByNumber(up) =>
+            in_turn_or_first(
+              take,
+              if up {
+                f.k.rising()
+              } else {
+                f.k.falling()
+              },
+            )
           ByN(up) =>
-            [if up { f.n.rising() } else { f.n.falling() }, f.k.rising()]
-          AnyOrder => []
-        },
-        any_order?=if order is AnyOrder {
-          Some("each on its own")
-        } else {
-          None
+            in_turn_or_first(
+              take,
+              if up {
+                f.n.rising()
+              } else {
+                f.n.falling()
+              },
+              more=[f.k.rising()],
+            )
+          AnyOrder =>
+            match take {
+              Some(n) => @m.any_few(n, why="each on its own")
+              None => @m.any_order(why="each on its own")
+            }
         },
         rows=if old { @m.OnlyOld } else { @m.WithNew },
         if_none=if must { Some(no) } else { None },
-        take?,
         cases,
       )
     Shelf_(on, v) =>
@@ -715,22 +832,40 @@ fn OnShelf::step(
             }),
           )
         }
-        @m.always(
-          shelf_pen.apply(x.set(shelf.f.most, v.of_shelf(i, x, e)), more~),
+        self.in_line(
+          nth,
+          among,
+          @m.always(
+            shelf_pen.apply(x.set(shelf.f.most, v.of_shelf(i, x, e)), more~),
+          ),
         )
       })
-  }
-  match self.place {
-    Some(place) => step.in_turn(place~, by=(_ : @m.Event[Book, Tidy]) => [])
-    None => step
   }
 }
 
 ///|
-fn then_step(finds : Finds_then, does : Does_then) -> @m.Step[Book] {
+/// Through the books in this order, or only so many of the first of them.
+fn in_turn_or_first(
+  take : Int32?,
+  by : @m.RowOrder[Book],
+  more~ : Array[@m.RowOrder[Book]] = [],
+) -> @m.Through[Book] {
+  match take {
+    Some(n) => @m.only_first(n, by~, more~)
+    None => book_pen.rows_in_turn(by, more~)
+  }
+}
+
+///|
+/// `turn`: where it stands among the others.
+fn then_step(
+  finds : Finds_then,
+  does : Does_then,
+  turn : (@m.Event[Book, Book], @m.Cases[Book, Book]) -> @m.Cases[Book, Book],
+) -> @m.Step[Book] {
   let f = book.f
   let cases = (x : @m.Host[Book, Book], e : @m.Event[Book, Book]) => {
-    match does {
+    let cases = match does {
       Drop =>
         @m.when(
           x[f.st].among([P, H]),
@@ -754,6 +889,7 @@ fn then_step(finds : Finds_then, does : Does_then) -> @m.Step[Book] {
           }),
         )
     }
+    turn(e, cases)
   }
   match finds {
     NextNumber =>
@@ -790,16 +926,30 @@ fn then_step(finds : Finds_then, does : Does_then) -> @m.Step[Book] {
         within=f.shelf,
         of=e => e[f.shelf],
         where_=(x, e) => x[f.n].less(e[f.n]),
-        order_by=match order {
+        through=match order {
           ByN(up) =>
-            [if up { f.n.rising() } else { f.n.falling() }, f.k.rising()]
-          ByNumber(false) => [f.k.falling()]
-          _ => [f.k.rising()]
+            book_pen.rows_in_turn(
+              if up {
+                f.n.rising()
+              } else {
+                f.n.falling()
+              },
+              more=[f.k.rising()],
+            )
+          ByNumber(false) => book_pen.rows_in_turn(f.k.falling())
+          _ => book_pen.rows_in_turn(f.k.rising())
         },
         cases,
       )
     Itself => @m.at(book, _ => @m.own_row(), cases)
   }
+}
+
+///|
+/// In the order in which the books stand that have caused it: by their shelves, and then by their numbers.
+fn[H] as_they_stand(e : @m.Event[H, Book]) -> Array[@m.InTurn[H, Book]] {
+  let f = book.f
+  [e[f.shelf.then(shelf.f.nr)].first_least(), e[f.k].first_least()]
 }
 
 ///|
@@ -851,28 +1001,30 @@ fn shelves_module(
       )
       w.compute(f.lim, @m.lookup(f.shelf.then(shelf.f.most)))
       let count = (n : Int64) => {
-        @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, _) => {
-          @m.always(
-            shelf_pen.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))),
+        @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, e) => {
+          shelf_pen.in_turn(
+            place=0,
+            by=as_they_stand(e),
+            @m.always(
+              shelf_pen.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))),
+            ),
           )
         })
       }
       let more = (at : @m.Field[Book, Int64, @m.Mutable], n : Int64) => {
-        (x : @m.Host[Book, Book], _ : @m.Event[Book, Book]) => {
-          @m.always(book_pen.apply(x.set(at, x[at] + @m.lit(n))))
+        (x : @m.Host[Book, Book], e : @m.Event[Book, Book]) => {
+          book_pen.in_turn(
+            place=1,
+            by=as_they_stand(e),
+            @m.always(book_pen.apply(x.set(at, x[at] + @m.lit(n)))),
+          )
         }
       }
-      let in_turn = (step : @m.Step[Book], place : Int32) => {
-        step.in_turn(place~, by=(e : @m.Event[Book, Book]) => {
-          [e[f.shelf.then(shelf.f.nr)].first_least(), e[f.k].first_least()]
-        })
-      }
       let taken = [
-        in_turn(count(10_000L), 0),
-        in_turn(@m.at(book, _ => @m.own_row(), more(f.m, 10L)), 1),
+        count(10_000L),
+        @m.at(book, _ => @m.own_row(), more(f.m, 10L)),
       ]
       if after is Some((finds, does)) {
-        let step = then_step(finds, does)
         let first = (up : Bool, x : @m.Expr[Book, Book, Int64]) => {
           if up {
             x.first_least()
@@ -880,47 +1032,39 @@ fn shelves_module(
             x.first_greatest()
           }
         }
-        let by = (it : (@m.Event[Book, Book]) -> @m.InTurn[Book, Book]) => {
-          step.in_turn(place=2, by=(e : @m.Event[Book, Book]) => {
-            [
-              it(e),
-              e[f.shelf.then(shelf.f.nr)].first_least(),
-              e[f.k].first_least(),
-            ]
-          })
-        }
         taken.push(
-          match turn {
-            ByShelf => in_turn(step, 2)
-            ByWhatItHas(up) => by(e => first(up, e[f.shelf.then(shelf.f.most)]))
-            ByItsNumber(up) => by(e => first(up, e[f.n]))
-            Unsaid => step
-          },
+          then_step(finds, does, (e, cases) => {
+            let by = match turn {
+              ByShelf => as_they_stand(e)
+              ByWhatItHas(up) =>
+                [first(up, e[f.shelf.then(shelf.f.most)]), ..as_they_stand(e)]
+              ByItsNumber(up) => [first(up, e[f.n]), ..as_they_stand(e)]
+              Unsaid => return cases
+            }
+            book_pen.in_turn(place=2, by~, cases)
+          }),
         )
       }
-      w.on(book.born(), [in_turn(count(1_000_000L), 0)])
+      w.on(book.born(), [count(1_000_000L)])
       w.on(f.st.enters(H), taken)
       w.on(f.st.enters(D), [
-        in_turn(count(100L), 0),
-        in_turn(
-          @m.at(
-            book,
-            e => {
-              @m.by_maybe(
-                e[f.next],
-                none=@m.skip(why="it leads nowhere"),
-                missing=@m.skip(why="it is gone"),
-              )
-            },
-            more(f.n, 100L),
-          ),
-          1,
+        count(100L),
+        @m.at(
+          book,
+          e => {
+            @m.by_maybe(
+              e[f.next],
+              none=@m.skip(why="it leads nowhere"),
+              missing=@m.skip(why="it is gone"),
+            )
+          },
+          more(f.n, 100L),
         ),
       ])
       w.when_asked(tidy, (i, me) => {
         let { here, one, two, by, edit, } = i
         let i = Asked_::{ here, one, two, by, edit, me, }
-        ones.mapi((nth, one) => one.step(i, nth, set))
+        ones.mapi((nth, one) => one.step(i, nth, set, ones))
       })
     },
   )

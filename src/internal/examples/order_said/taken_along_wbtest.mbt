@@ -30,7 +30,7 @@ let crate_name : @m.Name[Crate] = @m.name("Crate")
 let no_crate : @m.Refusal = @m.refusal("no_crate", status=404)
 
 ///|
-fn crates(go_along : Bool) -> @m.Entity[Crate] {
+fn crates(go_along : Bool) -> @m.Pen[Crate] {
   @m.pen(
     crate_name,
     c => {
@@ -49,7 +49,7 @@ fn crates(go_along : Bool) -> @m.Entity[Crate] {
         @m.key([c.inside.col(), c.k.col()], or_refuse=no_crate),
       ]
     },
-  ).entity()
+  )
 }
 
 ///|
@@ -65,7 +65,7 @@ struct Rope {
 let rope_name : @m.Name[Rope] = @m.name("Rope")
 
 ///|
-fn ropes(go_along : Bool) -> @m.Entity[Rope] {
+fn ropes(go_along : Bool) -> @m.Pen[Rope] {
   let on_remove = if go_along { @m.RemoveToo } else { @m.Refuse }
   @m.pen(
     rope_name,
@@ -76,7 +76,7 @@ fn ropes(go_along : Bool) -> @m.Entity[Rope] {
       n: c.mutable("n", @m.int),
     },
     keys=c => [@m.key([c.a.col(), c.b.col(), c.c.col()], or_refuse=no_crate)],
-  ).entity()
+  )
 }
 
 ///|
@@ -93,11 +93,13 @@ struct Haul {
 ///|
 /// What is told of the first two of these, or of the rows of the only one, with crates that go along and with others.
 fn hauled(
-  does : (@m.Entity[Crate], Haul) -> Array[@m.Step[Haul]],
-  rope~ : @m.Entity[Rope] = ropes(false),
+  does : (@m.Pen[Crate], Haul) -> Array[@m.Step[Haul]],
+  rope_pen~ : @m.Pen[Rope] = ropes(false),
 ) -> String raise {
   let of = (go_along : Bool) => {
-    let crate = crates(go_along)
+    let crate_pen = crates(go_along)
+    let crate = crate_pen.entity()
+    let rope = rope_pen.entity()
     let haul : @m.Interaction[Haul, Unit, @m.System] = @m.interaction(
       "Haul",
       who=@m.system,
@@ -126,7 +128,7 @@ fn hauled(
     let m = @m.module_(
       "yards",
       [yard.part(), crate.part(), rope.part(), haul.part()],
-      wires=w => w.when_asked(haul, (i, _) => does(crate, i)),
+      wires=w => w.when_asked(haul, (i, _) => does(crate_pen, i)),
     )
     let all = @meet.Rules::of(@check.program([m.plan(@kernel.Cap::mint())]))
     guard all is [rules, ..] else { fail("no rules") }
@@ -141,12 +143,15 @@ fn hauled(
 }
 
 ///|
+/// `place`: whose turn it is among those that meet in a crate.
 fn numbered(
-  crate : @m.Entity[Crate],
+  crate_pen : @m.Pen[Crate],
   i : Haul,
   k : Int64,
   does : (@m.Host[Crate, Haul]) -> @m.Effect[Crate, Haul],
+  place? : Int32,
 ) -> @m.Step[Haul] {
+  let crate = crate_pen.entity()
   let f = crate.f
   @m.at(
     crate,
@@ -156,91 +161,92 @@ fn numbered(
         missing=@m.skip(why="there is none"),
       )
     },
-    (x, _) => @m.always(@m.apply(does(x))),
+    (x, _) => in_its_turn(crate_pen, place, @m.always(crate_pen.apply(does(x)))),
   )
 }
 
 ///|
 test "a set whose rows are removed says their order where one may be in another" {
-  let all_go = (order_by, any_order) => {
-    (crate : @m.Entity[Crate], i : Haul) => {
+  let all_go = (in_order : Bool) => {
+    (crate_pen : @m.Pen[Crate], i : Haul) => {
+      let crate = crate_pen.entity()
       [
         @m.each(
           crate,
           within=crate.f.yard,
           of=(e : @m.Event[Crate, Haul]) => e[i.yard],
           where_=(_, _) => @m.lit(true),
-          order_by=if order_by { [crate.f.k.rising()] } else { [] },
-          any_order?,
-          (x, _) => @m.always(@m.apply(x.remove())),
+          through=if in_order {
+            crate_pen.rows_in_turn(crate.f.k.rising())
+          } else {
+            @m.any_order(why="each on its own")
+          },
+          (x, _) => @m.always(crate_pen.apply(x.remove())),
         ),
       ]
     }
   }
   inspect(
-    hauled(all_go(false, Some("each on its own"))),
+    hauled(all_go(false)),
     content="say which is first; or else nothing to say",
   )
   inspect(
-    hauled(all_go(true, None)),
+    hauled(all_go(true)),
     content="nothing to say; or else nothing to say",
   )
 }
 
 ///|
 test "a rule that finds one by its key says its order to whoever removes the one it may be in" {
-  let removes = (crate, i) => numbered(crate, i, 1L, x => x.remove())
-  let writes = (crate : @m.Entity[Crate], i) => {
-    numbered(crate, i, 3L, x => x.set(crate.f.n, @m.lit(5L)))
+  let removes = (crate : @m.Pen[Crate], i, place) => {
+    numbered(crate, i, 1L, x => x.remove(), place?)
+  }
+  let writes = (crate : @m.Pen[Crate], i, place) => {
+    let n = crate.entity().f.n
+    numbered(crate, i, 3L, x => x.set(n, @m.lit(5L)), place?)
   }
   inspect(
-    hauled((crate, i) => [removes(crate, i), writes(crate, i)]),
+    hauled((crate, i) => [removes(crate, i, None), writes(crate, i, None)]),
     content="say which is first; or else nothing to say",
   )
   inspect(
-    hauled((crate, i) => {
-      [
-        removes(crate, i).in_turn(place=0, by=nothing_more()),
-        writes(crate, i).in_turn(place=1, by=nothing_more()),
-      ]
-    }),
+    hauled((crate, i) => [removes(crate, i, Some(0)), writes(crate, i, Some(1))]),
     content="nothing to say; or else nothing to say",
   )
   inspect(
-    hauled((crate, i) => {
-      [
-        removes(crate, i).in_turn(place=1, by=nothing_more()),
-        writes(crate, i).in_turn(place=0, by=nothing_more()),
-      ]
-    }),
+    hauled((crate, i) => [removes(crate, i, Some(1)), writes(crate, i, Some(0))]),
     content="nothing to say; or else nothing to say",
   )
   // It leaves its number as well, and somebody makes one with that.
-  let makes = (crate : @m.Entity[Crate], i : Haul) => {
+  let makes = (crate_pen : @m.Pen[Crate], i : Haul) => {
+    let crate = crate_pen.entity()
     let f = crate.f
     @m.at(
       crate,
       e => {
-        @m.or_born([f.yard.matches(e[i.yard]), f.k.matches(@m.lit(3L))], [
-          f.inside.from(@m.none()),
-          f.n.from(@m.lit(0L)),
-        ])
+        crate_pen.or_born(
+          [f.yard.matches(e[i.yard]), f.k.matches(@m.lit(3L))],
+          [f.inside.from(@m.none()), f.n.from(@m.lit(0L))],
+        )
       },
       (_, _) => @m.always(@m.skip(why="it is there")),
     )
   }
   inspect(
-    hauled((crate, i) => [removes(crate, i), makes(crate, i)]),
+    hauled((crate, i) => [removes(crate, i, None), makes(crate, i)]),
     content="say which is first; or else nothing to say",
   )
 }
 
 ///|
 test "a rule that comes to one by a reference says its order to whoever removes the one it is in" {
-  let at = (crate : @m.Entity[Crate], i : Haul, ups : Int32, does) => {
+  let at = (crate_pen : @m.Pen[Crate], i : Haul, ups : Int32, does) => {
+    let crate = crate_pen.entity()
     let up = crate.f.inside
     let none = @m.skip(why="it is in none")
-    let then = (x : @m.Host[Crate, Haul], _) => @m.always(@m.apply(does(x)))
+    let then = (x : @m.Host[Crate, Haul], _) => {
+      @m.always(crate_pen.apply(does(x)))
+    }
     match ups {
       0 => @m.at(crate, e => @m.by_id(e[i.one]), then)
       1 => @m.at(crate, e => @m.by_maybe(e[i.one.then(up)], none~), then)
@@ -253,8 +259,9 @@ test "a rule that comes to one by a reference says its order to whoever removes 
     }
   }
   let removes = (x : @m.Host[Crate, Haul]) => x.remove()
-  let writes = (crate : @m.Entity[Crate]) => {
-    (x : @m.Host[Crate, Haul]) => x.set(crate.f.n, @m.lit(5L))
+  let writes = (crate : @m.Pen[Crate]) => {
+    let n = crate.entity().f.n
+    (x : @m.Host[Crate, Haul]) => x.set(n, @m.lit(5L))
   }
   // The one it is in is removed, or the one that one is in.
   for ups in [1, 2] {
@@ -276,7 +283,8 @@ test "a rule that comes to one by a reference says its order to whoever removes 
     )
   }
   // Two that stand in one, told apart by their numbers.
-  let beside = (crate : @m.Entity[Crate], i : Haul, k : Int64, does) => {
+  let beside = (crate_pen : @m.Pen[Crate], i : Haul, k : Int64, does) => {
+    let crate = crate_pen.entity()
     let f = crate.f
     @m.at(
       crate,
@@ -286,7 +294,7 @@ test "a rule that comes to one by a reference says its order to whoever removes 
           missing=@m.skip(why="there is none"),
         )
       },
-      (x, _) => @m.always(@m.apply(does(x))),
+      (x, _) => @m.always(crate_pen.apply(does(x))),
     )
   }
   inspect(
@@ -299,20 +307,23 @@ test "a rule that comes to one by a reference says its order to whoever removes 
 
 ///|
 test "whatever goes along goes with each that it points at, near or far" {
-  let rope = ropes(true)
+  let rope_pen = ropes(true)
+  let rope = rope_pen.entity()
   let writes = (i : Haul) => {
     @m.at(rope, e => @m.by_id(e[i.rope]), (x, _) => {
-      @m.always(@m.apply(x.set(rope.f.n, @m.lit(5L))))
+      @m.always(rope_pen.apply(x.set(rope.f.n, @m.lit(5L))))
     })
   }
   for to in [rope.f.a, rope.f.b, rope.f.c] {
     // The crate itself is removed, or the one that one is in, or the one after that.
-    let near = (crate : @m.Entity[Crate], i : Haul) => {
+    let near = (crate_pen : @m.Pen[Crate], i : Haul) => {
+      let crate = crate_pen.entity()
       @m.at(crate, e => @m.by_id(e[i.rope.then(to)]), (x, _) => {
-        @m.always(@m.apply(x.remove()))
+        @m.always(crate_pen.apply(x.remove()))
       })
     }
-    let far = (crate : @m.Entity[Crate], i : Haul) => {
+    let far = (crate_pen : @m.Pen[Crate], i : Haul) => {
+      let crate = crate_pen.entity()
       @m.at(
         crate,
         e => {
@@ -321,15 +332,15 @@ test "whatever goes along goes with each that it points at, near or far" {
             none=@m.skip(why="it is in none"),
           )
         },
-        (x, _) => @m.always(@m.apply(x.remove())),
+        (x, _) => @m.always(crate_pen.apply(x.remove())),
       )
     }
     inspect(
-      hauled((crate, i) => [near(crate, i), writes(i)], rope~),
+      hauled((crate, i) => [near(crate, i), writes(i)], rope_pen~),
       content="say which is first; or else say which is first",
     )
     inspect(
-      hauled((crate, i) => [far(crate, i), writes(i)], rope~),
+      hauled((crate, i) => [far(crate, i), writes(i)], rope_pen~),
       content="say which is first; or else say which is first",
     )
   }
@@ -338,14 +349,15 @@ test "whatever goes along goes with each that it points at, near or far" {
 ///|
 test "a rule that goes through some says its order to whoever removes one they may be in" {
   let removes = (crate, i) => numbered(crate, i, 1L, x => x.remove())
-  let goes_through = (crate : @m.Entity[Crate], i : Haul) => {
+  let goes_through = (crate_pen : @m.Pen[Crate], i : Haul) => {
+    let crate = crate_pen.entity()
     @m.each(
       crate,
       within=crate.f.yard,
       of=(e : @m.Event[Crate, Haul]) => e[i.yard],
       where_=(x, _) => x[crate.f.k].at_least(@m.lit(2L)),
-      any_order="each on its own",
-      (x, _) => @m.always(@m.apply(x.set(crate.f.n, @m.lit(5L)))),
+      through=@m.any_order(why="each on its own"),
+      (x, _) => @m.always(crate_pen.apply(x.set(crate.f.n, @m.lit(5L)))),
     )
   }
   inspect(
@@ -356,14 +368,16 @@ test "a rule that goes through some says its order to whoever removes one they m
 
 ///|
 test "one that is made fast to three different crates goes along with each of them" {
-  let rope = ropes(true)
+  let rope_pen = ropes(true)
+  let rope = rope_pen.entity()
   for of in [(i : Haul) => i.a, i => i.b, i => i.c] {
     inspect(
       hauled(
-        (crate, i) => {
+        (crate_pen, i) => {
+          let crate = crate_pen.entity()
           [
             @m.at(crate, e => @m.by_id(e[of(i)]), (x, _) => {
-              @m.always(@m.apply(x.remove()))
+              @m.always(crate_pen.apply(x.remove()))
             }),
             @m.at(
               rope,
@@ -377,11 +391,11 @@ test "one that is made fast to three different crates goes along with each of th
                   missing=@m.skip(why="there is none"),
                 )
               },
-              (x, _) => @m.always(@m.apply(x.set(rope.f.n, @m.lit(5L)))),
+              (x, _) => @m.always(rope_pen.apply(x.set(rope.f.n, @m.lit(5L)))),
             ),
           ]
         },
-        rope~,
+        rope_pen~,
       ),
       content="say which is first; or else say which is first",
     )
@@ -394,24 +408,23 @@ test "a new one goes along only with the one that it is put into" {
   let beside = (
     into : (Haul, @m.Event[Yard, Haul]) -> @m.Expr[Yard, Haul, @m.Id[Crate]?],
   ) => {
-    hauled((crate, i) => {
+    hauled((crate_pen, i) => {
+      let crate = crate_pen.entity()
       let f = crate.f
       [
         @m.at(crate, e => @m.by_id(e[i.a]), (x, _) => {
-          @m.always(@m.apply(x.remove()))
+          @m.always(crate_pen.apply(x.remove()))
         }),
         @m.at(yard, e => @m.by_id(e[i.yard]), (_, e) => {
           @m.always(
-            yard_pen.apply(
-              @m.born(crate, _ => {
-                [
-                  f.yard.from(e[i.yard]),
-                  f.inside.from(into(i, e)),
-                  f.k.from(@m.lit(9L)),
-                  f.n.from(@m.lit(0L)),
-                ]
-              }),
-            ),
+            crate_pen.births(_ => {
+              [
+                f.yard.from(e[i.yard]),
+                f.inside.from(into(i, e)),
+                f.k.from(@m.lit(9L)),
+                f.n.from(@m.lit(0L)),
+              ]
+            }),
           )
         }),
       ]
