@@ -303,17 +303,18 @@ async fn Work::said_of(
   event : Happened,
 ) -> @order.Said? {
   guard step.line is Some(line) else { return None }
+  // Two rules with one name are refused at the start. Whoever has not asked there is told here.
+  guard self.run.engine.index.strands.get(step.name) is Some(strand) else {
+    raise @run.Stop::Broken(
+      "\{step.name}: no other rule may have this name, and one has it",
+    )
+  }
   let eyes = self.eyes(event=stand.event, was?=stand.was)
   let by = []
   for one in line.by {
     by.push((self.ask(() => @eval.value(one.0, eyes)), one.1))
   }
-  Some({
-    place: line.place,
-    strand: self.run.engine.index.strands[step.name],
-    by,
-    cause: event.row,
-  })
+  Some({ place: line.place, strand, by, cause: event.row, })
 }
 
 ///|

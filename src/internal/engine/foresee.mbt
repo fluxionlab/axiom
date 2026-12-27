@@ -322,10 +322,7 @@ fn may_be(
     Some(has) => has == value
     None => true
   }) ||
-  (
-    turning.get(column) is Some(all) &&
-    all.iter().any(t => t.value is None || t.value == Some(value))
-  )
+  turning.may_be(column, value)
 }
 
 ///|
@@ -356,32 +353,31 @@ fn Work::turning_of(
   stand : Stand,
   row : At,
 ) -> Turning {
-  self.turning_by(row, t => {
-    if t.step.name == step.name && t.layer == self.root.layer_of(node) {
-      !(t.cause is Some(cause) && cause.same_row(stand.event))
+  let layer = self.root.layer_of(node)
+  self.turning_by(row, (by, at) => {
+    if by.name == step.name && at == layer {
+      But(stand.event)
+    } else if self.found_by((by, at), node, step) {
+      Yes
     } else {
-      self.found_by((t.step, t.layer), node, step)
+      No
     }
   })
 }
 
 ///|
 /// What is foretold to be written into this row by those.
-fn Work::turning_by(self : Work, row : At, by : (Turned) -> Bool) -> Turning {
+fn Work::turning_by(
+  self : Work,
+  row : At,
+  before : (@plan.StepPlan, Int32) -> Before,
+) -> Turning {
   let all = match row {
     Row(key) | Kept(key, _) | Caused(key, _) => self.turning.get(key)
     Given(entity, id, _) =>
       self.foretold({ entity, id, }).map(one => one.turning)
   }
-  let out : Turning = Map([])
-  guard all is Some(all) else { return out }
-  for column, writes in all {
-    let writes = writes.filter(by)
-    if writes is [_, ..] {
-      out[column] = writes
-    }
-  }
-  out
+  { all, before, has: None, }
 }
 
 ///|
@@ -605,6 +601,7 @@ fn Work::foretell_birth(
         one.layer = layer
         self.comes_by(one, nth, by)
         one.makers.clear()
+        one.made_by.clear()
         self.told += 1
       } else if layer == one.layer && nth < one.nth {
         self.comes_by(one, nth, by)
@@ -622,13 +619,14 @@ fn Work::foretell_birth(
         return None
       }
       let name = "\{FORETOLD}\{self.coming.length()}"
-      let turning : Turning = Map([])
+      let turning = Turnings::new()
       let one = Foretold::{
         name,
         entity,
         cells,
         layer,
         makers: [],
+        made_by: Map([]),
         nth: 1,
         by: "",
         turning,
@@ -642,12 +640,16 @@ fn Work::foretell_birth(
       one
     }
   }
-  if layer == one.layer &&
-    !one.makers
-    .iter()
-    .any(m => m.rule == maker.rule && m.cause.same_row(maker.cause)) {
-    one.makers.push(maker)
-    self.told += 1
+  if layer == one.layer {
+    let there = one.made_by.get_or_init(
+      (maker.rule, maker.cause.entity(), maker.cause.id()),
+      () => [],
+    )
+    if !there.iter().any(i => one.makers[i].cause.same_row(maker.cause)) {
+      there.push(one.makers.length())
+      one.makers.push(maker)
+      self.told += 1
+    }
   }
   let born = one.at()
   let stand : Stand = { event: born, was: Some(born), }
@@ -668,8 +670,8 @@ fn Work::foretell_birth(
 /// there once more.
 priv struct Gathered {
   stands : Array[Array[Stand]]
-  /// Of each node, by the entity and the id of what has caused it.
-  of_row : Array[Map[(String, String), Array[Int32]]]
+  /// Of each node, by the entity and the id of what has caused it, and by what stands in it.
+  of_row : Array[Map[(String, String, Int32), Array[Int32]]]
 }
 
 ///|
@@ -683,9 +685,22 @@ fn Gathered::new(nodes : Int32) -> Gathered {
 ///|
 fn Gathered::put(self : Gathered, node : Int32, stand : Stand) -> Unit {
   self.of_row[node]
-  .get_or_init((stand.event.entity(), stand.event.id()), () => [])
+  .get_or_init(stand.name(), () => [])
   .push(self.stands[node].length())
   self.stands[node].push(stand)
+}
+
+///|
+/// Alike for any two that are alike.
+fn Stand::name(self : Stand) -> (String, String, Int32) {
+  let mark = (at : At) => {
+    cells_of(at).map_or(0, cells => @plan.mark_of(cells, x => x))
+  }
+  (
+    self.event.entity(),
+    self.event.id(),
+    mark(self.event) ^ (self.was.map_or(0, mark) + 1).hash(),
+  )
 }
 
 ///|
@@ -718,7 +733,7 @@ fn Work::comes_by(
 /// Adds it to those of a node, where it is not among them.
 fn Stand::goes_to(self : Stand, all : Gathered, node : Int32) -> Unit {
   let same = (a : At, b : At) => a.same_row(b) && cells_of(a) == cells_of(b)
-  if all.of_row[node].get((self.event.entity(), self.event.id())) is Some(at) {
+  if all.of_row[node].get(self.name()) is Some(at) {
     for i in at {
       let one = all.stands[node][i]
       if same(one.event, self.event) &&
@@ -890,7 +905,11 @@ fn Work::foretell_writes(
       if !self.turning.contains(key) {
         self.turning_as.add(self.program(), key, self.store.known(key))
       }
-      (key, self.turning.get_or_init(key, () => Map([])), self.turning_as)
+      (
+        key,
+        self.turning.get_or_init(key, () => Turnings::new()),
+        self.turning_as,
+      )
     }
     Given(entity, id, _) =>
       match self.foretold({ entity, id, }) {
@@ -899,24 +918,13 @@ fn Work::foretell_writes(
       }
   }
   let write = (column : String, value : @plan.Value?) => {
-    let all = turning.get_or_init(column, () => [])
-    match
-      all
-      .iter()
-      .find_first(t => {
-        t.value == value && t.layer == layer && t.step.name == step.name
-      }) {
-      Some(t) =>
-        if t.cause is Some(before) &&
-          !(cause is Some(cause) && cause.same_row(before)) {
-          t.cause = None
-          self.told += 1
-        }
-      None => {
-        all.push({ value, step, layer, cause, })
+    match turning.write(column, value, step, layer, cause) {
+      First => {
         by_value.comes_to(self.program(), key, column, value)
         self.told += 1
       }
+      More => self.told += 1
+      Known => ()
     }
   }
   for column, value in patch {
