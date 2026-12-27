@@ -263,7 +263,7 @@ let entries : @m.Query[Entries] = @m.query(
 )
 
 ///|
-async test "what no other example has a use for" {
+async fn a_log(store : @app.Store) -> Unit {
   let modules = [
     @m.module_(
       "log",
@@ -290,11 +290,7 @@ async test "what no other example has a use for" {
     ),
   ]
   @debug.assert_eq(@app.check_all(modules), [])
-  let t = @trial.Trial::open(
-    modules,
-    store=@app.sqlite(":memory:"),
-    starts_at=@m.at_ms(0L),
-  )
+  let t = @trial.Trial::open(modules, store~, starts_at=@m.at_ms(0L))
   let app = t.app()
   let ann = t.seed(sailor, [@trial.holds(sailor.f.nick, "ann")])
   let brig = t.seed(ship, [@trial.holds(ship.f.title, "brig")])
@@ -366,4 +362,14 @@ async test "what no other example has a use for" {
   }
   @debug.assert_eq(read, ["a", "b", "d"])
   t.close()
+}
+
+///|
+async test "what no other example has a use for" {
+  a_log(@app.sqlite(":memory:"))
+}
+
+///|
+async test "what no other example has a use for, on PostgreSQL" {
+  @bench.on_postgres("seldom", async fn(url) { a_log(@app.postgres(url)) })
 }
