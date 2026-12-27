@@ -85,6 +85,8 @@ priv struct Watched {
   mut last : Int32
   /// The transactions that are open: the number each has here, and what lies under it.
   open : Map[Int64, (Int32, &@driver.TransactionConn)]
+  /// How often the database gave up a wait for a lock. The engine tells of it as of a lock that is not to be had at once.
+  mut waited_too_long : Int32
 }
 
 ///|
@@ -96,6 +98,7 @@ fn Watched::over(under : &@driver.DatabaseDriver) -> Watched {
     watching: false,
     last: 0,
     open: Map([]),
+    waited_too_long: 0,
   }
 }
 
@@ -110,6 +113,17 @@ fn Watched::note(
   if self.watching {
     self.sent.push({ tx, sql, values, })
   }
+}
+
+///|
+fn[T] Watched::went_wrong(
+  self : Watched,
+  error : @driver.DriverError,
+) -> T raise @driver.DriverError {
+  if error is RetryableConflict(sqlstate=Some("55P03"), ..) {
+    self.waited_too_long += 1
+  }
+  raise error
 }
 
 ///|
@@ -205,13 +219,17 @@ impl @driver.TransactionConn for WatchedTx with fn dialect(self) {
 ///|
 impl @driver.TransactionConn for WatchedTx with fn query(self, sql, values) {
   self.driver.note(self.nr, sql, values=values.length())
-  self.under.query(sql, values)
+  self.under.query(sql, values) catch {
+    error => self.driver.went_wrong(error)
+  }
 }
 
 ///|
 impl @driver.TransactionConn for WatchedTx with fn execute(self, sql, values) {
   self.driver.note(self.nr, sql, values=values.length())
-  self.under.execute(sql, values)
+  self.under.execute(sql, values) catch {
+    error => self.driver.went_wrong(error)
+  }
 }
 
 ///|

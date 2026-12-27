@@ -260,6 +260,7 @@ async fn wait_for_turns(late : Ref[Int64]) -> Unit {
 fn got_through(
   at : String,
   points : Array[@run.Point],
+  given_up : Int32,
   late : Int64,
 ) -> Int32 raise {
   let why = []
@@ -268,10 +269,10 @@ fn got_through(
       why.push(reason)
     }
   }
-  let told = "\{at}: \{why.join("; ")}; \{late} ms late"
+  let told = "\{at}: \{why.join("; ")}; \{given_up} waits given up; \{late} ms late"
   assert_false(why.iter().any(w => w.contains("40P01")), msg=told)
   if late < BusyElsewhere {
-    assert_false(why.iter().any(w => w.contains("55P03")), msg=told)
+    assert_eq(given_up, 0, msg=told)
   }
   assert_true(why.length() <= MostAgain, msg=told)
   why.length()
@@ -323,6 +324,7 @@ async test "two who find their rows late do not wait for each other for ever" {
           ignore(shape.laid(yard, there))
         }
         let late_by = Ref(0L)
+        let given_up = yard.watched.waited_too_long
         let points = []
         let done = if round == 0 {
           [visit(yard.engine, some), visit(yard.engine, others)]
@@ -396,6 +398,7 @@ async test "two who find their rows late do not wait for each other for ever" {
         let began_again = got_through(
           "\{name}, round \{round}",
           points,
+          yard.watched.waited_too_long - given_up,
           late_by.val,
         )
         if round <= 20 {
