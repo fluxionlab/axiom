@@ -1523,7 +1523,7 @@ async test "what a rule makes of a column by whether the row counts is told like
           let wants = if adds && by_slips {
             // Each of the two goes by what the other makes. That is told at the start already, and an application like
             // this is not opened.
-            "C73.who_is_first Reckons#1 ; Reckons#2: when Reckons is asked, both have to do with Digger.slips, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Digger on both; one that is to go by what was before comes first; broken: NEEDS-ORDER "
+            "C73.who_is_first Reckons#1 ; Reckons#2: when Reckons is asked, both have to do with Digger.slips, and one of them changes it. Nothing says which is first. Put the cases of both in in_turn(..) of the pen of Digger, the first with place=0 and the other with place=1: the other finds what the first has done; broken: NEEDS-ORDER "
           } else if read && adds {
             // The second is told of: it has written last.
             "broken: it went by Digger (id).slips, and then Reckons#2 has changed that; nothing that refuses asks for it"
