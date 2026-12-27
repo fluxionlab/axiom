@@ -2360,7 +2360,7 @@ let callers : Array[Example] = [
     listed: [
       "peep of Cust live: me.life in ('on') else nope", "Cust.body text(0..200) not personal (\"what the shop says of itself\")",
       "Cust.life state on|off erases on off", "Cust.nick text(0..200) personal of Cust(id)",
-      "Cust.tel text(0..200) personal, on_record of Cust(id)", "Cust: life = off",
+      "Cust.tel text(0..200) personal, on_record of Cust(id)", "Cust: life = off   [no rule brings one there, so nothing does]",
       "Do <- anyone", "Do1 <- peep", "nope: peep no longer counts",
     ],
   },
@@ -2738,7 +2738,7 @@ let callers : Array[Example] = [
       "peep of Acct live: 3 < me.a (if none: no) else nope; 3 < me.a (if none: yes) else nope; me.a is none else nope; me.a is some else nope; (3 < me.a and me.a <= me.b) (if none: no) else nope; (3 < me.a and me.a <= me.b) (if none: yes) else nope; (3 < me.a or me.a <= me.b) (if none: no) else nope; (me.a is some and (3 < me.a or me.ok)) else nope; (3 < me.a and me.ok) (if none: no) else nope; (me.a is some and me.ok) else nope; (me.a is none or me.ok) else nope; ((me.ok or 3 <= me.b) and me.label contains 'x') else nope; (me.ok or (me.b < 3 and me.label != 'x')) else nope; not (me.ok and me.b < 3) else nope; me.st not in ('draft', 'open') else nope; me.ok else nope; not me.ok else nope; me.tel contains '+86' (if erased: no) else nope; me.tel contains '+86' (if erased: yes) else nope; 3 < me.org_id.n (if me.org_id, me.org_id.n none: no) else nope; me.a <= me.a (if none: no) else nope",
       "  by st: counts while closed; NO LONGER COUNTS while draft, open", "Acct.label text(0..200) not personal (\"the example holds nothing about people\")",
       "Acct.st state draft|open|closed", "Acct.tel text(0..200) personal of Acct(id)",
-      "Acct: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]",
+      "Acct: NEVER ERASED by a state   [no state of it erases him, so nothing does]",
       "Do <- peep", "nope: peep no longer counts",
     ],
   },
@@ -2876,7 +2876,7 @@ test "the listing of what the examples of callers stand next to" {
       #|User.phone text(0..200) personal, on_record of User(id)
       #|User.standing state active|suspended
       #|== erased on
-      #|User: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]
+      #|User: NEVER ERASED by a state   [no state of it erases him, so nothing does]
       #|== interactions
       #|AsAnyone <- anyone
       #|AsBank <- bank
@@ -2968,8 +2968,8 @@ test "the head of the listing explains what stands in it" {
       #|User.phone text(0..200) personal, on_record of User(id)
       #|User.standing state active|suspended
       #|== erased on
-      #|Bot: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]
-      #|User: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]
+      #|Bot: NEVER ERASED by a state   [no state of it erases him, so nothing does]
+      #|User: NEVER ERASED by a state   [no state of it erases him, so nothing does]
       #|== interactions
       #|AsAnyone <- anyone
       #|AsBank <- bank

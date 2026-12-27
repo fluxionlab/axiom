@@ -315,7 +315,10 @@ pub fn listing(
       "personal data that is reported, and whose it is",
       reported_data(interactions, teller),
     ),
-    ..section("erased on", erased_on(entities, interactions, teller)),
+    ..section(
+      "erased on",
+      erased_on(entities, interactions, teller, @check.declared_in(modules)),
+    ),
     ..section("anyone's rows, by who may name them", anyones(interactions)),
     ..section(
       "interactions",
@@ -673,11 +676,12 @@ fn reported_data(
 }
 
 ///|
-/// Everybody personal data is held by, with the states that erase them.
+/// Everybody personal data is held by, with the states that erase them, and whether any rule brings one there.
 fn erased_on(
   entities : Array[@plan.EntityPlan],
   interactions : Array[@plan.AskPlan],
   teller : @words.Teller,
+  program : @plan.Program,
 ) -> Array[Array[String]] {
   let people : Array[String] = []
   for i in interactions {
@@ -706,23 +710,43 @@ fn erased_on(
   if people is [_, ..] {
     teller.note(ErasedOn)
   }
+  let moved = []
+  program.steps(step => {
+    for one in step.branches() {
+      guard one.1 is Apply(effects) else { continue }
+      for effect in effects {
+        if effect is Moves(column~, to~, ..) {
+          moved.push((step.entity, column, to))
+        }
+      }
+    }
+  })
   people.map(name => {
     let on = []
+    let mut brought = false
     for e in entities {
       if e.name == name {
         for c in e.columns {
           if c.how is State(s) {
-            on.append(s.erases.map(x => "\{c.name} = \{@words.told(x)}"))
+            for x in s.erases {
+              on.push("\{c.name} = \{@words.told(x)}")
+              brought = brought || moved.contains((name, c.name, x))
+            }
           }
         }
       }
     }
     if on is [] {
       [
-        "\{name}: NEVER ERASED by a state\{teller.remark("no state of it erases him: that takes a call to erase")}",
+        "\{name}: NEVER ERASED by a state\{teller.remark("no state of it erases him, so nothing does")}",
       ]
     } else {
-      ["\{name}: \{on.join(", ")}"]
+      let note = if brought {
+        ""
+      } else {
+        teller.remark("no rule brings one there, so nothing does")
+      }
+      ["\{name}: \{on.join(", ")}\{note}"]
     }
   })
 }

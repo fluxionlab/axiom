@@ -721,7 +721,7 @@ test "the listing of what the examples stand next to" {
       #|User.phone text(0..200) personal, on_record of User(id)
       #|User.standing state active|suspended
       #|== erased on
-      #|User: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]
+      #|User: NEVER ERASED by a state   [no state of it erases him, so nothing does]
       #|
     ),
   )
