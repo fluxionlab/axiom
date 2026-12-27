@@ -425,7 +425,6 @@ test "what is held where somebody acts for another, is erased, or gives up a key
       #|door Library key share
       #|door Loan key share
       #|door Reader key share
-
     ),
   )
 }
@@ -479,7 +478,6 @@ test "what is held where a row of his own is read through" {
       #|  [6] Library Share DueUp, 1: the row, node 1, Extend#1
       #|  [7] Loan Change Waits, all with library_id = [6], node 1, Extend#1
       #|  [8] Library Share DueUp, [7].library_id, node 1, Extend#1
-
     ),
   )
 }
