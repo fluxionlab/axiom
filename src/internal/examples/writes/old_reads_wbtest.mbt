@@ -180,3 +180,58 @@ async test "whoever says that he goes by what was there before finds that" {
   on(@app.sqlite(":memory:"))
   @bench.on_postgres("old_reads", async fn(url) { on(@app.postgres(url)) })
 }
+
+///|
+/// One rule adds up what is put into a tin, and another tells whether there was anything before. `adds` and `tells`: the
+/// places that the pen of the tin gives them.
+fn adds_and_tells(adds : Int32, tells : Int32?) -> Array[@m.Module] {
+  let parts = [tin_.part(), button_.part(), put_button.part()]
+  let both = @m.module_("tins", parts, wires=w => {
+    w.compute(
+      tin_.f.buttons,
+      @m.count(button_, by=button_.f.tin, where_=_ => @m.lit(true)),
+    )
+    w.on(button_.born(), [
+      @m.at(tin_, of_its_tin, (p, e) => {
+        tin_pen.in_turn(
+          @m.always(
+            tin_pen.apply(
+              p.set(tin_.f.left, p[tin_.f.left] + e[button_.f.worth]),
+            ),
+          ),
+          place=adds,
+        )
+      }),
+      @m.at(tin_, of_its_tin, (p, _) => {
+        let cases = @m.always(
+          tin_pen.apply(
+            p.set(tin_.f.was_empty, p[tin_.f.left].equals(@m.lit(0L))),
+          ),
+        )
+        match tells {
+          None => cases
+          Some(place) => tin_pen.in_turn(cases, place~)
+        }
+      }).as_read(tin_.f.left),
+    ])
+  })
+  [both]
+}
+
+///|
+test "whoever goes by what was there before may be told to come before whoever changes it, and at no other time" {
+  let told = (adds, tells) => {
+    @app.check_all(adds_and_tells(adds, tells)).map(f => "\{f}").join("\n")
+  }
+  assert_eq(told(1, Some(0)), "")
+  // At one place some that tell would come after some that add up.
+  assert_eq(told(1, Some(1)), told(1, Some(2)))
+  inspect(
+    told(1, Some(2)),
+    content=(
+      #|C73.who_is_first tins: Button born#1 ; tins: Button born#2: when PutButton is asked, each of these is said to come before the next, and the last before the first: tins: Button born#1, tins: Button born#2. Let the places of in_turn go one way. One that is said to go by what was there before (as_read) comes before whoever changes that
+    ),
+  )
+  // Else it is only said who is first of those that add up.
+  assert_eq(told(1, None), "")
+}
