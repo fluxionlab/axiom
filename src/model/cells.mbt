@@ -8,11 +8,13 @@ priv struct Bag {
   signed : Array[(String, Mark)]
   /// The turns pens have given.
   turns : Array[@plan.TurnPlan]
+  /// What a rule goes by of which it is said that the value from before counts.
+  as_read : Array[@plan.AsReadPlan]
 }
 
 ///|
 fn Bag::empty() -> Bag {
-  { used: [], unfit: [], signed: [], turns: [], }
+  { used: [], unfit: [], signed: [], turns: [], as_read: [], }
 }
 
 ///|
@@ -22,6 +24,7 @@ fn Bag::all(bags : Array[Bag]) -> Bag {
     unfit: bags.map(b => b.unfit).flatten(),
     signed: bags.map(b => b.signed).flatten(),
     turns: bags.map(b => b.turns).flatten(),
+    as_read: bags.map(b => b.as_read).flatten(),
   }
 }
 

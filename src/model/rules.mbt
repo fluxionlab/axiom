@@ -595,13 +595,22 @@ priv struct Gathered {
   /// The entities that are declared here, and whose pens wrote.
   owns : Array[(String, Mark)]
   signed : Array[(String, String, Mark)]
+  said : Array[@plan.SaidPlan]
   /// The entities of which no record is kept, and why.
   unrecorded : Array[(String, String?)]
 }
 
 ///|
 fn Gathered::new() -> Gathered {
-  { codes: Map([]), used: [], unfit: [], owns: [], signed: [], unrecorded: [], }
+  {
+    codes: Map([]),
+    used: [],
+    unfit: [],
+    owns: [],
+    signed: [],
+    said: [],
+    unrecorded: [],
+  }
 }
 
 ///|
@@ -634,6 +643,9 @@ fn[V] Gathered::steps(
   steps.mapi((i, s) => {
     let name = "\{cause}#\{before + i + 1}"
     self.add(name, s.bag)
+    if s.bag.as_read is [_, ..] {
+      self.said.push({ rule: name, as_read: s.bag.as_read, })
+    }
     for place, judge in s.judges {
       self.codes[Judge(name, place)] = judge
     }

@@ -269,3 +269,17 @@ pub fn made_by_a_decision(
   ignore(tin_pen.row(makes, [t.count.to(1)])) //! 4018
   ignore(tin_pen.row(of_another, [])) //! 4014
 }
+
+///|
+/// Only of what can become something else has anybody to say which value a rule goes by.
+pub fn goes_by_old(
+  s : @m.Step[Tin],
+  tin : @m.Entity[Tin],
+  t : Tin,
+  told : @m.Field[Tin, Int64, @m.Told],
+) -> Unit {
+  ignore(s.as_read(t.count).as_read(t.plain, why="as it was").as_read(tin))
+  ignore(s.as_read(t.fixed)) //! 4018
+  ignore(s.as_read(told)) //! 4018
+  ignore(s.as_read("count")) //! 4018
+}

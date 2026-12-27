@@ -168,6 +168,26 @@ pub fn StepPlan::turn_of(self : StepPlan, pen : String) -> LinePlan? {
 }
 
 ///|
+/// What a rule goes by, of which it says that the value from before counts although another rule of the
+/// same dispatch may go on to change it. `column`: none where it is which rows of the entity there are.
+/// `why` may be left out.
+#derive(Eq, Debug)
+pub(all) struct AsReadPlan {
+  entity : String
+  column : String?
+  why : String?
+}
+
+///|
+/// What is said of a rule besides what it does.
+#derive(Eq, Debug)
+pub(all) struct SaidPlan {
+  /// The name of the rule.
+  rule : String
+  as_read : Array[AsReadPlan]
+}
+
+///|
 /// What causes rules, inside a dispatch.
 #derive(Eq, Debug)
 pub(all) enum SourcePlan {
