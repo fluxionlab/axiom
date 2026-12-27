@@ -119,7 +119,6 @@ pub(all) enum PartPlan {
   Unfinished(UnfinishedPlan)
   Query(QueryPlan)
   Wait(WaitPlan)
-  Contact(ContactPlan)
 }
 
 ///|

@@ -91,6 +91,9 @@ pub fn[I, R, U, K, S, L : InPayload] Whose::fits(
 ///|
 /// It has nothing to do with the other rows the payload names, and why. Where nobody with a row of
 /// his own asks, two rows that could belong together have to say either this or how they `fits`.
+///
+/// It is looked at when the application is opened, and told in the listing. What is asked of the rows when somebody
+/// calls is the same with it and without.
 pub fn[I, R, U, K] Whose::on_its_own(
   self : Whose[I, R, U, K],
   why~ : String = "",

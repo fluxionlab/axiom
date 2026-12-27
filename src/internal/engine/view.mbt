@@ -113,8 +113,10 @@ fn Eyes::read(
   at : At,
   column : String,
 ) -> @plan.Value raise @eval.Short {
-  // The row itself: whose it is where the row is he. It is no column of a table, and never changes.
-  if column == "id" {
+  // The row itself: whose it is where the row is he. No column may be called so, and it never changes. An
+  // item of what was told may be, and is asked for by its name like any other: what that caused has a number
+  // too, and nobody asks for it but by `IdOf`.
+  if column == "id" && !(at is Given(_, _, _)) {
     return Text(at.id())
   }
   let entity = at.entity()

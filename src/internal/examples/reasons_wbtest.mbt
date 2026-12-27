@@ -19,17 +19,6 @@ priv struct Spot_ {
 }
 
 ///|
-priv struct Passer {
-  phone : @m.Field[Passer, @m.Personal[String], @m.Fixed]
-}
-
-///|
-priv struct WasPasser {
-  passer : @m.Field[WasPasser, @m.Id[Passer], @m.Link]
-  user : @m.Field[WasPasser, @m.Id[User], @m.Link]
-}
-
-///|
 priv struct Send {
   slot : @m.Field[Send, @m.Id[Slot], @m.Told]
   errand : @m.Field[Send, @m.Id[Errand], @m.Told]
@@ -65,27 +54,6 @@ fn all_let_through(why : String) -> Array[@m.Module] {
   }).unrecorded(why~)
   let errand = errand_pen.entity()
   let f = errand.f
-  let passer_pen : @m.Pen[Passer] = @m.pen(@m.name("Passer"), c => {
-    phone: c.held_by_itself(
-      c.col("phone", @m.personal(@m.text(least=1, most=200))),
-    ),
-  })
-  let passer = passer_pen.entity()
-  let nobody_pen : @m.Pen[Passer] = @m.pen(@m.name("Nobody"), c => {
-    phone: c.held_by_itself(
-      c.col("phone", @m.personal(@m.text(least=1, most=200))),
-    ),
-  })
-  let nobody = nobody_pen.entity()
-  let was_pen : @m.Pen[WasPasser] = @m.pen(
-    @m.name("WasPasser"),
-    c => {
-      passer: c.refers("passer_id", passer.name),
-      user: c.refers("user_id", user.name),
-    },
-    keys=w => [@m.key([w.passer.col()], or_refuse=no)],
-  )
-  let was = was_pen.entity()
   let clerk = @m.callers("clerk", of=staff_row, never_stops=why)
   let mail : @m.Claim[String] = @m.claim(
     "mail",
@@ -171,22 +139,11 @@ fn all_let_through(why : String) -> Array[@m.Module] {
         slot.part(),
         staff_row.part(),
         errand.part(),
-        passer.part(),
-        nobody.part(),
-        was.part(),
         run.part(),
         send.part(),
         look.part(),
         one.part(),
         @m.unfinished_only_kept(why~).part(),
-        @m.contact_without_accounts(nobody, why~).part(),
-        @m.contact(
-          passer,
-          same_as=was,
-          left=w => w.passer,
-          account=w => w.user,
-          on_behalf=why,
-        ).part(),
       ],
       wires=w => {
         w.when_asked(send, (i, _) => {
@@ -272,8 +229,6 @@ test "whatever is let through is named in the listing, with its reason or that t
       #|Run, n: read when it is sent, at each attempt, so two attempts may differ, because "for this"
       #|Run: an answer that comes when another rule has taken the Errand on is only kept, for somebody to look at, because "for this"
       #|Send#1: a Errand may come in once all is done, and nothing is done to it, because "for this"
-      #|Nobody: whoever it is never turns out to have an account, because "for this"
-      #|Passer: which account he has, another says and not he himself, because "for this"
       #|Run: an answer that says the opposite of the one before it is only kept, because "for this"
       #|Run: the other side is never asked what became of a request, because "for this"
       #|Send#1: Errand.n is taken as it was before, though this may change it, because "for this"
@@ -311,8 +266,6 @@ test "whatever is let through is named in the listing, with its reason or that t
       #|Send#1: a Errand may come in once all is done, and nothing is done to it, and NO REASON is given
       #|Errand.runner: it points at a Staff by a reference that can change, and no row tells that it has, and NO REASON is given
       #|Errand.text: it is said not to be personal, and NO REASON is given
-      #|Nobody: whoever it is never turns out to have an account, and NO REASON is given
-      #|Passer: which account he has, another says and not he himself, and NO REASON is given
       #|Run: an answer that says the opposite of the one before it is only kept, and NO REASON is given
       #|Run: the other side is never asked what became of a request, and NO REASON is given
       #|Send#1: Errand.n is taken as it was before, though this may change it, and NO REASON is given

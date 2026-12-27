@@ -83,6 +83,8 @@ pub async fn troubles(&@driver.TransactionConn, Tables, String) -> Array[Trouble
 
 pub let under_way : String
 
+pub async fn whose_now(&@driver.TransactionConn, Tables, Received, Map[String, Array[Owner]]) -> Unit raise @run.Stop
+
 // Errors
 
 // Types and methods

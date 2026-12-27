@@ -246,17 +246,6 @@ pub(all) struct ColumnPlan {
 pub fn ColumnPlan::varies(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ContactPlan {
-  entity : String
-  same_as : String
-  contact : String
-  account : String
-  while_ : (String, Array[String])?
-  on_behalf : String?
-  never : String?
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) struct DerivedPlan {
   entity : String
   column : String
@@ -547,8 +536,6 @@ pub(all) enum Let {
   NeverAsked
   OnlyKeptWhereTurned
   NobodyLooks
-  NeverSignsUp
-  SaidByAnother
   ShownThoughHidden(String)
   HoweverLate
   Skipped
@@ -806,7 +793,6 @@ pub(all) enum PartPlan {
   Unfinished(UnfinishedPlan)
   Query(QueryPlan)
   Wait(WaitPlan)
-  Contact(ContactPlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -893,7 +879,6 @@ pub(all) struct Program {
   waits : Array[WaitPlan]
   settings : Array[SettingPlan]
   digest_keys : Array[String]
-  contacts : Array[ContactPlan]
   unfinished : UnfinishedPlan?
   unrecorded : Array[String]
   roots : Array[RootPlan]

@@ -53,8 +53,10 @@ struct Posted {
   writer : @m.Field[Posted, @m.Id[Writer], @m.Told]
   number : @m.Field[Posted, Int64, @m.Told]
   phone : @m.Field[Posted, @m.Personal[String?], @m.Told]
-  /// Of the one that is named, of the one with the number, of the one with the telephone, and of nobody
-  /// that is told.
+  /// Nobody has it.
+  other : @m.Field[Posted, Int64, @m.Told]
+  /// Of the one that is named, of the one with the number, of the one with the telephone, and of the one with
+  /// the other number.
   named : @m.Field[Posted, @m.Personal[String?], @m.Told]
   numbered : @m.Field[Posted, @m.Personal[String?], @m.Told]
   rung : @m.Field[Posted, @m.Personal[String?], @m.Told]
@@ -70,6 +72,7 @@ let letter : @m.Interaction[Posted, Unit, @m.System] = @m.interaction(
   i => {
     let who = i.arg_id("writer_id", writer.name, @m.anyones())
     let number = i.arg("number", @m.int)
+    let other = i.arg("other", @m.int)
     let phone = i.arg("phone", words)
     let by_phone = (item : @m.Field[Posted, @m.Personal[String?], @m.Told]) => {
       i.held_by_one(item, writer, by=m => [m.phone.told_by(phone)])
@@ -79,13 +82,16 @@ let letter : @m.Interaction[Posted, Unit, @m.System] = @m.interaction(
       letter: i.arg("letter", @m.int),
       writer: who,
       number,
+      other,
       phone: by_phone(phone),
       named: i.held_by(i.arg("named", words), who),
       numbered: i.held_by_one(i.arg("numbered", words), writer, by=m => {
         [m.number.told_by(number)]
       }),
       rung: by_phone(i.arg("rung", words)),
-      loose: i.arg("loose", words),
+      loose: i.held_by_one(i.arg("loose", words), writer, by=m => {
+        [m.number.told_by(other)]
+      }),
       early: i.arg("early", @m.bool),
     }
   },
@@ -217,6 +223,7 @@ async fn PostRoom::told(
         letter.f.letter.to(nr),
         letter.f.writer.to(who),
         letter.f.number.to(number),
+        letter.f.other.to(-1L),
         letter.f.phone.to(his(Some(phone))),
         letter.f.named.to(his(Some("named <\{nr}>"))),
         letter.f.numbered.to(his(Some("numbered <\{nr}>"))),
