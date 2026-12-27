@@ -247,8 +247,8 @@ fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
   if varies &&
     !self.made.contains(row) &&
     !(self.run.held.row(row) is Some(has) && has.at_least(need)) &&
-    // One that is not there stays away: nobody can put a row there under its id. Where it stands for others,
-    // whoever finds none refuses, or holds its key; and what is asked of it after all was made here.
+    // One that is not there stays away: nobody can put a row there under its id. Where it stands for others
+    // it is found by its key, which is held; and what is asked of it after all was made here.
     !(self.store.base.get(row) is Some(None)) {
     self.not_held(
       "a row of \{row.entity}",

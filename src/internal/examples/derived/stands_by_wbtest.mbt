@@ -244,8 +244,8 @@ let hands : @m.Interaction[Hands, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-/// `late`: once it is shut there is one more song.
-fn halls(late : Bool) -> @m.Module {
+/// `late`: once it is shut there is one more song. `only`: of what is staged there is nothing else.
+fn halls(late : Bool, only? : Array[String]) -> @m.Module {
   @m.module_(
     "halls",
     [
@@ -254,7 +254,9 @@ fn halls(late : Bool) -> @m.Module {
       night.part(),
       notice.part(),
       hands.part(),
-      ..staged.map(i => i.part()),
+      ..staged
+      .filter(i => only is None || only.unwrap().contains(i.name))
+      .map(i => i.part()),
     ],
     wires=w => {
       w.compute(
@@ -326,6 +328,9 @@ async fn Place_::by(
     "hall_id": Text(self.id.text(self.t.under().env.cap)),
     "no": Int(no),
     "night": Int(n),
+  }
+  if what == hands.name {
+    cells.remove("no")
   }
   let cause : @run.Cause = Asked(
     interaction=what,
@@ -487,16 +492,17 @@ async test "where the hall is shut one more of a night that is there is let be, 
 ///|
 async test "whoever goes through all of a set and whoever puts the first of a kind into it come one after the other" {
   @bench.on_postgres("derived_stands_by_at_once", async fn(url) {
+    // Nobody goes through the songs, and the hall itself is not asked for: it is for its nights that it is held.
     let t = @trial.Trial::open(
-      [halls(false)],
+      [halls(false, only=["SeesAll"])],
       store=@app.postgres(url),
       starts_at=start,
     )
     let mut no = 0L
     for
       one in [
-        ("SeesAll", "Plays", "1: 1 5, 2: 1 3 | 1"),
-        ("Plays", "SeesAll", "1: 1 5, 2: 1 3 | 1, 2"),
+        ("SeesAll", "Hands", "1: 1 5, 2: 1 6 | 1"),
+        ("Hands", "SeesAll", "1: 1 5, 2: 1 6 | 1, 2"),
       ] {
       no += 1L
       let p = place(t, no, [1L])

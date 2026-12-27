@@ -107,7 +107,24 @@ let batch : @m.Entity[Batch] = @m.projection(
 
 ///|
 priv struct Piled {
-  pile : @m.Field[Piled, @m.Id[Pile], @m.Told]
+  shop : @m.Field[Piled, @m.Id[Shop], @m.Told]
+  kind : @m.Field[Piled, Int64, @m.Told]
+}
+
+///|
+priv struct Names {
+  pile : @m.Field[Names, @m.Id[Pile], @m.Told]
+}
+
+///|
+/// The pile there is of this kind in this shop.
+fn the_pile(i : Piled) -> (@m.Event[Pile, Piled]) -> @m.Target[Pile, Piled] {
+  e => {
+    @m.by_key(
+      [pile.f.shop.matches(e[i.shop]), pile.f.kind.matches(e[i.kind])],
+      missing=@m.skip(),
+    )
+  }
 }
 
 ///|
@@ -122,7 +139,10 @@ fn piling(does : (Piled) -> Array[@m.Step[Piled]]) -> @m.Part {
     "Piles",
     who=@m.system,
     outcome=@m.done(),
-    i => { pile: i.arg_id("pile_id", pile.name, @m.anyones()), },
+    i => {
+      shop: i.arg_id("shop_id", shop.name, @m.anyones()),
+      kind: i.arg("kind", @m.int),
+    },
     does=(i, _) => does(i),
   )
   turn.part()
@@ -141,7 +161,7 @@ let projected : Array[Example] = [
     piles([
       piling(i => {
         [
-          @m.at(pile, e => @m.by_id(e[i.pile]), (x, _) => {
+          @m.at(pile, the_pile(i), (x, _) => {
             @m.when(x[pile.f.crates].more(@m.lit(9L)), @m.refuse(full)).otherwise(
               @m.skip(),
             )
@@ -170,10 +190,8 @@ let projected : Array[Example] = [
     piles([
       piling(i => {
         [
-          @m.at(pile, e => @m.by_id(e[i.pile]), (x, _) => {
-            @m.always(@m.apply(x.remove()))
-          }),
-          @m.at(pile, e => @m.by_id(e[i.pile]), (_, _) => {
+          @m.at(pile, the_pile(i), (x, _) => @m.always(@m.apply(x.remove()))),
+          @m.at(pile, the_pile(i), (_, _) => {
             @m.always(
               @m.apply(
                 @m.born(pile, a => {
@@ -209,6 +227,31 @@ let projected : Array[Example] = [
     ]),
     [
       "C8 Overdue: falls due for a Batch, on which nobody can put down that it did: let it fall due for the Crate",
+    ],
+  ),
+  no(
+    "projection_named",
+    "somebody says which one by its id",
+    piles([
+      {
+        let looks : @m.Interaction[Names, Unit, @m.System] = @m.interaction(
+          "Looks",
+          who=@m.system,
+          outcome=@m.done(),
+          i => { pile: i.arg_id("pile_id", pile.name, @m.anyones()), },
+          does=(i, _) => {
+            [
+              @m.at(pile, e => @m.by_id(e[i.pile], missing=@m.skip()), (_, _) => {
+                @m.always(@m.skip())
+              }),
+            ]
+          },
+        )
+        looks.part()
+      },
+    ]),
+    [
+      "C8 Looks.pile_id: is the id of a Pile, which may come by itself while somebody finds that there is none: take shop_id, kind instead, and find it by_key",
     ],
   ),
   no(

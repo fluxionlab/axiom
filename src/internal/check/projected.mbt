@@ -98,6 +98,33 @@ let projected : Array[Rule] = [
     },
   },
   {
+    // Under the id of any other row nobody can put one there, so who finds none holds nothing. This one comes by
+    // itself: only its key can be held while it is not there.
+    id: "C8.projection_named",
+    code: "C8",
+    run: w => {
+      made_of_others(w, (e, d) => {
+        guard d.by is Alike(pairs) else { return [] }
+        let named = [
+          ..w.items.map(x => ("\{x.0}.\{x.1.at}", x.1.item.ty)),
+          ..w.program.processes
+          .map(p => p.receipt.map(i => ("\{p.name}.\{i.name}", i.ty)))
+          .flatten(),
+          ..w.claims().map(c => ("claim \{c.0}", c.1)),
+          ..w.program.settings.map(s => ("setting \{s.name}", s.ty)),
+        ]
+        named
+        .filter(x => x.1.targets().contains(e.name))
+        .map(x => {
+          (
+            x.0,
+            "is the id of a \{e.name}, which may come by itself while somebody finds that there is none: take \{listed(pairs.map(p => p.1))} instead, and find it by_key",
+          )
+        })
+      })
+    },
+  },
+  {
     id: "C8.projection_pointed_at",
     code: "C8",
     run: w => {
@@ -105,7 +132,7 @@ let projected : Array[Rule] = [
         let out = []
         for other in w.program.entities {
           for c in other.columns {
-            if c.ty.points_to() == Some(e.name) {
+            if c.ty.targets().contains(e.name) {
               out.push(
                 (
                   "\{other.name}.\{c.name}",
