@@ -278,10 +278,11 @@ let kernel_plans : Array[KernelPlan] = [
 ]
 
 ///|
-/// What makes them, a line for each column and constraint.
+/// What makes them, a line for each column and constraint. `by_done`: events are looked for by when they were done.
 fn kernel_statements(
   dialect : @driver.Dialect,
   temporary~ : Bool,
+  by_done~ : Bool,
 ) -> Array[Statement] {
   let out = []
   let after = []
@@ -303,7 +304,12 @@ fn kernel_statements(
       "CONSTRAINT \"\{name}.primary\" PRIMARY KEY (\{listed(plan.primary)})",
     )
     out.push({ table: name, sql: made(quoted, lines, dialect, temporary), })
-    for index in plan.indexes {
+    let indexes = if by_done && plan.table is Event {
+      [..plan.indexes, ("done_at", false, ["done_at"], "")]
+    } else {
+      plan.indexes
+    }
+    for index in indexes {
       let (part, unique, columns, where_) = index
       after.push({
         table: name,

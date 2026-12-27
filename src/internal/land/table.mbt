@@ -369,7 +369,11 @@ fn Tables::statements(
   temporary~ : Bool = false,
 ) -> Array[Statement] {
   [
-    ..kernel_statements(self.dialect, temporary~),
+    ..kernel_statements(
+      self.dialect,
+      temporary~,
+      by_done=!self.program.replays_by_received().is_empty(),
+    ),
     ..statements(self.tables, self.dialect, temporary~),
   ]
 }

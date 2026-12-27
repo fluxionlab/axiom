@@ -181,7 +181,16 @@ async fn Work::births_ahead(
         raise @eval.Short::NotRead(Host, [])
       }
     })
-    self.births_known(entity, ids.keys().collect())
+    let ids = ids.keys().collect()
+    self.births_known(entity, ids)
+    if self.run.engine.index.by_received.contains(entity) ||
+      (
+        self.asked is Some(asked) &&
+        asked.by_received &&
+        asked.ask.appends.contains(entity)
+      ) {
+      self.received_known(entity, ids)
+    }
   }
   let short = []
   for one in wanted.values() {

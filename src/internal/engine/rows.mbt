@@ -177,7 +177,7 @@ async fn Work::insert(
   doing : Doing,
   id? : String,
   by? : String,
-  by_kernel~ : Array[String] = [],
+  made_by? : (Array[@plan.CellPlan], Eyes),
 ) -> @plan.RowKey {
   let entity = self.entity(name)
   let node = self.node(doing, name, Born)
@@ -195,7 +195,7 @@ async fn Work::insert(
     self.row_of(entity, given, doing, key)
   }
   self.hold_for(node, stand_of(key, cells), born=key)
-  if self.replayed(entity, given, cells, doing, by_kernel) is Some(old) {
+  if self.replayed(entity, given, cells, doing, made_by) is Some(old) {
     // One that this dispatch has made itself is new to whoever is told of it.
     if !self.made.contains(old) {
       self.come_upon.push(old)

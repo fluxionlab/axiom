@@ -68,6 +68,8 @@ priv struct Work {
   mut told_of_new : @land.Whose?
   /// How rows were born that are there already where one would have been made.
   old_births : Map[@plan.RowKey, @land.Birth]
+  /// When that was received which has put them there, of those where that matters.
+  old_received : Map[@plan.RowKey, Int64]
   /// What `whose` told each named row to hang on, by the item that names it.
   tied : Map[String, Array[@plan.RowKey]]
   /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
