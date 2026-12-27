@@ -193,6 +193,16 @@ fn of_the_dispatch(outcome : String) -> String {
 }
 
 ///|
+/// The same outcome for a check that works out by hand only that it stops: what was made here and is removed again is
+/// refused there. Whether the start asks for an order stays told.
+fn made_and_removed_is_refused(outcome : String) -> String {
+  match outcome.strip_prefix("made and removed") {
+    Some(rest) => "refused\{rest}"
+    None => outcome
+  }
+}
+
+///|
 /// What came of a dispatch: what `rows` reads afterwards, or in a few words why nothing has. And whether the
 /// application would not even have been opened, for an order that this dispatch does not ask for.
 async fn outcome(

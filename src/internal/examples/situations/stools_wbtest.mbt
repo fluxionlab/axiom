@@ -878,6 +878,6 @@ async fn engine_does(
   })
   let late = held_late(trial, tries?)
   trial.close()
-  let got = if got == "made and removed" { "refused" } else { got }
+  let got = made_and_removed_is_refused(got)
   "\{got}\{late}"
 }

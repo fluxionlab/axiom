@@ -203,6 +203,19 @@ fn OnLevel::goes_by(self : OnLevel) -> Array[Int32] {
 }
 
 ///|
+/// Whether the rows of its set meet each other, and it does not say which of them is first: it goes by a total of their
+/// flat that each of them changes. Where the rule stands among the others says nothing of that.
+fn OnLevel::rows_unsaid(self : OnLevel) -> Bool {
+  guard self.where_ is Lamps_(_, false) else { return false }
+  let goes_by = (n : Int32) => {
+    (self.asks is Some((of, _)) && of == n) ||
+    (self.what is ReadOf(of) && of == n && self.move_ == 0)
+  }
+  // All of them move the sum; how many are held only a state does.
+  goes_by(4) || (goes_by(2) && self.move_ != 0)
+}
+
+///|
 /// Where it stands among these, in the rows of each level where it meets another: one of the two writes them.
 fn[H] OnLevel::in_line(
   self : OnLevel,
@@ -739,7 +752,7 @@ async fn house_by_engine(
   )
   let late = held_late(trial, tries?)
   trial.close()
-  let got = if got == "made and removed" { "refused" } else { got }
+  let got = made_and_removed_is_refused(got)
   "\{got}\{late}"
 }
 
@@ -827,11 +840,16 @@ async test "rules over three levels, at random" {
       tries.note("two rows at one place of an order")
       continue
     }
+    if said == 0 && rules.any(r => r.1.rows_unsaid()) {
+      tries.note(
+        "each rule says where it stands, and one not which row is first",
+      )
+    }
     ignore(
       tries.compare(
         got,
         hand,
-        said=said == 0,
+        said=said == 0 && !rules.any(r => r.1.rows_unsaid()),
         show,
         listed_turned=async fn() {
           tries.on(store => {
