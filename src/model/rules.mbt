@@ -539,7 +539,8 @@ pub fn[H, A] still_open(why~ : String = "") -> Shut[H, A] {
 /// About every row that points at one, the anchor, and for which `where_` holds. The anchor is locked,
 /// then each row goes through the arms by itself. Where an order is given they do so one after the other, and
 /// each is asked whether it fits when its turn comes; without it all read the same, and two of them that
-/// meet end the dispatch. What they cause is done when all are through, in the next layer.
+/// meet end the dispatch. What they cause is done when all are through, in the next layer. Where `where_` goes
+/// by what stands in another row (`is_live`), that one is locked too, also for a row that is left out.
 ///
 /// `missing`: as with `by_id`, about the anchor. `if_none`: refused where no row fits; else nothing is
 /// done.

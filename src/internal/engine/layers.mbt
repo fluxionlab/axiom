@@ -773,7 +773,7 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
     } else {
       let ids = []
       for id in all {
-        let (yes, places) = self.fits(each.where_, row(id))
+        let (yes, places) = self.fits(each.where_, { entity, id, }, row(id))
         if yes {
           ids.push(id)
           in_it[id] = places
@@ -816,7 +816,7 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
         continue
       }
       let places = if one_by_one {
-        let (yes, places) = self.fits(each.where_, row(id))
+        let (yes, places) = self.fits(each.where_, { entity, id, }, row(id))
         if !yes {
           for at in places {
             out.aside[(at, { entity, id, })] = ()

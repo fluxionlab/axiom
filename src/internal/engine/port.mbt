@@ -289,9 +289,12 @@ impl @code.Port for Asking with fn all(self, number, anchor, except~) {
       let at = At::Row({ entity, id, })
       { ..work.eyes(host=at, event=work.start), line: Some(at), }
     }
+    let left_out = (id : String) => {
+      except is Some((column, other)) &&
+      row(id).read(Row({ entity, id, }), column) == Text(other)
+    }
     let is_in = (id : String) => {
-      if except is Some((column, other)) &&
-        row(id).read(Row({ entity, id, }), column) == Text(other) {
+      if left_out(id) {
         return false
       }
       match where_ {
@@ -309,7 +312,42 @@ impl @code.Port for Asking with fn all(self, number, anchor, except~) {
     for id in ids {
       self.note(number, false, id)
     }
+    // Whether one is in it may hang on other rows, be it left out or not: those are held too, but for one that is
+    // kept out by what stands in itself.
+    let chosen = if where_ is Some(where_) {
+      let parts = parts(where_)
+      let alone = parts.filter(part => !work.goes_by_another(entity, part))
+      if alone.length() == parts.length() {
+        []
+      } else {
+        work.ask(() => {
+          work.quietly(() => {
+            all.filter(id => {
+              !left_out(id) && alone.iter().all(p => @eval.holds(p, row(id)))
+            })
+          })
+        })
+      }
+    } else {
+      []
+    }
+    for id in chosen {
+      work.chosen.get_or_init(number, () => Map([]))[id] = ()
+    }
     self.need()
+    if where_ is Some(where_) {
+      work.unnoted(() => {
+        work.ask(() => {
+          defer {
+            work.choosing = None
+          }
+          for id in chosen {
+            work.choosing = Some({ entity, id, })
+            ignore(@eval.holds(where_, row(id)))
+          }
+        })
+      })
+    }
     work.unnoted(() => work.sort(entity, order, ids, row))
     let set : Children = { entity, column: within, of: anchor, }
     self.sets.push({
