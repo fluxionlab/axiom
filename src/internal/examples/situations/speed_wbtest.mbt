@@ -1,6 +1,6 @@
 // A layer that has as many turns as there are rows, in the ways in which that comes about. That it comes to the same in
 // service as in a test, where every two are looked at once more, is seen with thirty. How long it takes is told where it is
-// asked for: `AXIOM_ROWS=30,100,300`, and `AXIOM_SHAPES=its own,one after` for those of which the name has one of these in it.
+// asked for: `AXIOM_ROWS=30,100,300`, and `AXIOM_SHAPES="its own;one after"` for those of which the name has one of these in it.
 
 ///|
 /// One way in which a layer comes to have many turns.
@@ -302,7 +302,7 @@ async test "many turns in one layer" {
     Some(s) => s.split(",").to_array().map(x => @string.parse_int(x))
     None => [30]
   }
-  let names = @env.get_env_var("AXIOM_SHAPES").map(s => s.split(",").to_array())
+  let names = @env.get_env_var("AXIOM_SHAPES").map(s => s.split(";").to_array())
   for shape in shapes() {
     guard names is None ||
       (names is Some(names) && names.iter().any(n => shape.name.contains(n))) else {
@@ -322,6 +322,103 @@ async test "many turns in one layer" {
         println(
           "\{shape.name}, \{size}: \{served} ms in service, \{idle} ms where nothing is done, \{tested} (\{a})",
         )
+      }
+    }
+  }
+}
+
+///|
+/// So many rows at once that each find the row with one key or make it: see `many_module`. `kinds`: how many kinds there
+/// are of them, and so of the row that one of them makes.
+async fn one_kiosk(
+  does : With_it,
+  size : Int32,
+  kinds : Int32,
+  service~ : Bool,
+) -> (Int64, String) {
+  let cap = @kernel.Cap::for_what_is_unsaid()
+  let (app, door) = @app.App::open_as(
+    [many_module(does)],
+    cap,
+    store=@app.sqlite(":memory:"),
+    settings=[],
+    post_commit=[],
+    blobs=_ => None,
+    digest_keys=_ => Map([]),
+    clock=() => start.ms(),
+    take_back=false,
+    in_test=!service,
+  )
+  let engine = app.engine(cap)
+  @engine.seed(
+    engine,
+    { entity: "Arcade", id: "arcade", },
+    Map([("nr", Int(1L))]),
+  )
+  for i in 0..<size {
+    @engine.seed(
+      engine,
+      { entity: "Patron", id: "patron \{i}", },
+      Map([
+        ("arcade_id", Text("arcade")),
+        ("nr", Int(i.to_int64() + 1)),
+        ("kind", Int((i % kinds).to_int64() + 1)),
+        ("st", Text("p")),
+      ]),
+    )
+  }
+  let from = @env.now()
+  ignore(
+    app.dispatch(opens, by=door.system("c"), [
+      opens.f.arcade.to(@m.Id::parse("arcade")),
+    ]),
+  )
+  let took = (@env.now() - from).reinterpret_as_int64()
+  let told = engine.env.driver
+    .query(
+      "SELECT count(*), sum(\"n\"), sum(\"code\") FROM \{@names.table("Kiosk")}",
+      [],
+    )
+    .map(row => {
+      [0, 1, 2]
+      .map(i => {
+        match row.get_at(i) {
+          Some(Int(n)) => "\{n}"
+          Some(other) => @debug.to_string(other)
+          None => "?"
+        }
+      })
+      .join(" ")
+    })
+    .join("; ")
+  app.close()
+  (took, told)
+}
+
+///|
+async test "many that come to one row" {
+  let asked = @env.get_env_var("AXIOM_ROWS")
+  let sizes = match asked {
+    Some(s) => s.split(",").to_array().map(x => @string.parse_int(x))
+    None => [12]
+  }
+  let names = @env.get_env_var("AXIOM_SHAPES").map(s => s.split(";").to_array())
+  for does in [Counts_, Takes_the_key_away, By_its_kind, Hands_it_on] {
+    for size in sizes {
+      for kinds in [1, 2, size] {
+        let name = "each finds a kiosk or makes it, to \{does.t()}, \{size} of \{kinds} kinds"
+        guard names is None ||
+          (names is Some(names) && names.iter().any(n => name.contains(n))) else {
+          continue
+        }
+        let (served, a) = one_kiosk(does, size, kinds, service=true)
+        if size <= 100 {
+          let (_, b) = one_kiosk(does, size, kinds, service=false)
+          @debug.assert_eq(a, b)
+        }
+        if asked is Some(_) {
+          println("\{name}: \{served} ms in service (\{a})")
+        }
       }
     }
   }

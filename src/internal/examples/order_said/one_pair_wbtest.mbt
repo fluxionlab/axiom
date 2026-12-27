@@ -38,6 +38,7 @@ fn tells(found : @meet.Meeting?) -> String {
         OtherKinds => "other places: they go by things of other kinds"
         OneCause => "other places: one row has caused both"
       }
+    Some({ why: Against(_), .. }) => "no order at all"
     Some({ why: TooMany, .. }) => "not known"
     Some({ why: Strange(what), .. }) => "strange: \{what}"
   }

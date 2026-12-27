@@ -161,10 +161,10 @@ pub(all) struct May {
   each : Array[May]
   /// The rows it may make.
   came : Array[Coming]
-  /// Which of these are this row and may come about in this way.
-  nth : Map[(@plan.RowKey, Array[Int32]), Array[Int32]]
-  /// Which of these are this row, made by this effect: out of a row that is new itself, or not so.
-  made : Map[(@plan.RowKey, String, Bool), Array[Int32]]
+  /// Which of these are this row.
+  made : Map[@plan.RowKey, Array[Int32]]
+  /// The ways of these, where a row has been told more than once.
+  told : Map[Int32, Map[Array[Int32], Unit]]
   /// What it may write into a cell of a row that is not there yet; `None` where that cannot be told.
   gives : Map[Place, Array[Holding?]]
   /// It could not be looked through: it has to stop by itself when its turn comes.
@@ -187,8 +187,8 @@ pub fn May::new() -> May {
     any_does: [],
     each: [],
     came: [],
-    nth: Map([]),
     made: Map([]),
+    told: Map([]),
     gives: Map([]),
     lost: false,
     about: None,
@@ -272,36 +272,39 @@ fn May::with_(self : May, other : May) -> Unit {
 
 ///|
 fn May::comes(self : May, one : Coming) -> Unit {
+  let made = self.made.get_or_init(one.row, () => [])
+  let mut ways = one.ways.copy()
   // Several of a set, several that it may find, or one row in several states may have come to the same.
-  let new_ways = one.ways.filter(way => {
-    match self.nth.get((one.row, way)) {
-      Some(nth) => !nth.iter().any(i => self.came[i].cells == one.cells)
-      None => true
-    }
-  })
-  guard new_ways is [_, ..] else { return }
-  let made = self.made.get_or_init((one.row, one.by, one.is_made_of_new()), () => {
-    []
-  })
-  let at = match
+  for i in made {
+    let other = self.came[i]
+    guard other.cells == one.cells else { continue }
+    let told = self.told.get_or_init(i, () => {
+      Map::from_iter(other.ways.iter().map(way => (way, ())))
+    })
+    ways = ways.filter(way => !told.contains(way))
+  }
+  guard ways is [_, ..] else { return }
+  match
     made
     .iter()
     .find_first(i => {
       let other = self.came[i]
+      other.by == one.by &&
+      other.is_made_of_new() == one.is_made_of_new() &&
       other.cells == one.cells &&
       other.left == one.left &&
       other.keys == one.keys
     }) {
-    Some(i) => i
+    Some(i) => {
+      self.came[i].ways.append(ways)
+      if self.told.get(i) is Some(told) {
+        ways.each(way => told[way] = ())
+      }
+    }
     None => {
       made.push(self.came.length())
-      self.came.push({ ..one, ways: [], })
-      self.came.length() - 1
+      self.came.push({ ..one, ways, })
     }
-  }
-  for way in new_ways {
-    self.came[at].ways.push(way)
-    self.nth.get_or_init((one.row, way), () => []).push(at)
   }
 }
 
@@ -321,17 +324,22 @@ pub fn May::births(self : May) -> Int32 {
 /// not tell whether an order has to be said. There are at most as many ways as pieces where each finds what one
 /// other has made.
 pub fn May::crowded(self : May, crowds : Crowds, most : Int32) -> Bool {
-  let all : Map[String, Map[Array[Int32], Unit]] = Map([])
+  let all : Map[String, Int32] = Map([])
   for one in self.came {
     if one.is_made_of_new() && !crowds.contains(one.by) {
-      let ways = all.get_or_init(one.by, () => Map([]))
-      for way in one.ways {
-        ways[way] = ()
-      }
+      all[one.by] = all.get(one.by).unwrap_or(0) + one.ways.length()
     }
   }
   let mut any = false
-  for by, ways in all {
+  for by, so_many in all {
+    guard so_many > most else { continue }
+    // Two of its rows may come about in the same way, and it counts once.
+    let ways : Map[Array[Int32], Unit] = Map([])
+    for one in self.came {
+      if one.by == by && one.is_made_of_new() {
+        one.ways.each(way => ways[way] = ())
+      }
+    }
     guard ways.length() > most else { continue }
     let mut common : Map[String, Holding]? = None
     for one in self.came {
@@ -444,10 +452,8 @@ pub(all) struct Guess {
   turn : @plan.RowKey?
   /// What this piece may do, as far as that has been told.
   own : May
-  /// Keys that rows may have come to have or left by its turn, and which row it was done to.
-  keyed : Array[(Place, Taker)]
-  /// The rows that others may make.
-  coming : Array[Coming]
+  /// The rows that others may make, and the keys that rows may have come to have or left by its turn.
+  near : Near
   /// What its own births have in common, where there are too many ways for them to come about.
   crowds : Crowds
   /// The ways in which the rows of the layer may come to be, one after the other.
@@ -480,20 +486,36 @@ pub(all) struct Known {
   /// What these are wherever anything is done with the row: see `Guess::where_it_holds`.
   so : @plan.Cells
   /// Of a new one, whose turns it may have come about by, in each of the ways: see `Coming`. One that is there has
-  /// come about by nobody's.
-  ways : Array[Array[Int32]]
+  /// come about by nobody's, and there are none. They are told only when somebody asks: there may be as many as the
+  /// layer has turns.
+  ways : Array[() -> Array[Array[Int32]]]
 }
 
 ///|
 /// Whether it has come about in this layer.
 fn Known::is_new(self : Known) -> Bool {
-  !(self.ways is [[], ..])
+  self.ways is [_, ..]
 }
 
 ///|
 /// Which one it is is known at most, and nothing else.
-fn Known::bare(row : @plan.RowKey, ways~ : Array[Array[Int32]] = [[]]) -> Known {
-  { row, cells: Map([]), so: Map([]), ways, }
+fn Known::bare(row : @plan.RowKey) -> Known {
+  { row, cells: Map([]), so: Map([]), ways: [], }
+}
+
+///|
+/// All the ways in which it may have come about, each once.
+fn Known::all_ways(self : Known) -> Array[Array[Int32]] {
+  if self.ways is [one] {
+    return one()
+  }
+  let all : Map[Array[Int32], Unit] = Map([])
+  for some in self.ways {
+    for way in some() {
+      all[way] = ()
+    }
+  }
+  all.keys().collect()
 }
 
 ///|
@@ -614,8 +636,17 @@ fn Guess::found_as(
 
 ///|
 /// The same of a row that somebody makes who comes before.
-fn Guess::found_new(self : Guess, one : Coming) -> Array[Known] {
-  self.as_found(self.known_new(one), one.cells)
+fn Guess::found_new(
+  self : Guess,
+  one : Coming,
+  ways? : () -> Array[Array[Int32]],
+) -> Array[Known] {
+  let known = self.known_new(one)
+  let known = match ways {
+    Some(ways) if known.is_new() => { ..known, ways: [ways], }
+    _ => known
+  }
+  self.as_found(known, one.cells)
 }
 
 ///|
@@ -677,7 +708,17 @@ fn Guess::known_new(self : Guess, one : Coming) -> Known {
     }
   }
   // The cells of a row that is not there yet have no names of their own.
-  { row: one.row, cells: out, so: names_of(out), ways: one.ways, }
+  {
+    row: one.row,
+    cells: out,
+    so: names_of(out),
+    // What has been handed over was there before the first of them.
+    ways: if one.ways is [[], ..] {
+      []
+    } else {
+      [() => one.ways]
+    },
+  }
 }
 
 ///|
@@ -700,42 +741,26 @@ fn Guess::ways_of(self : Guess, row : @plan.RowKey) -> Array[Array[Int32]]? {
 }
 
 ///|
-/// Each piece has its turn once: so of these ways it finds only what has come about without it.
-fn Guess::without_it(
-  self : Guess,
-  ways : Array[Array[Int32]],
-) -> Array[Array[Int32]] {
-  if ways.iter().any(way => way.contains(self.piece)) {
-    ways.filter(way => !way.contains(self.piece))
-  } else {
-    ways
-  }
-}
-
-///|
 /// A new row that somebody has given the key that is looked for, and that was born with another, in every way it may
-/// have come about. `among`: all that others may make, or at least those of them that may be this row.
-fn Guess::known_as(
-  self : Guess,
-  row : @plan.RowKey,
-  among : Array[Coming],
-) -> Array[Known] {
+/// have come about. Each piece has its turn once: so it finds only what has come about without it.
+fn Guess::known_as(self : Guess, row : @plan.RowKey) -> Array[Known] {
   let out = []
-  for new in among {
-    guard new.said && one_row(self.ground, new.row, row) else { continue }
-    let ways = self.without_it(new.ways)
-    if ways is [_, ..] {
-      out.append(self.found_new({ ..new, ways, }))
-    }
+  for
+    one in self.near.found(
+      Of_row(row),
+      new => one_row(self.ground, new.row, row),
+      without=self.piece,
+    ) {
+    out.append(self.found_new(one.0, ways=one.1))
   }
   guard out is [] else { return out }
   // Which one it is is known, and nothing else.
   match self.ways_of(row) {
     None => out.push(Known::bare(row))
     Some(ways) => {
-      let ways = self.without_it(ways)
+      let ways = ways.filter(way => !way.contains(self.piece))
       if ways is [_, ..] {
-        out.push(Known::bare(row, ways~))
+        out.push({ ..Known::bare(row), ways: [() => ways], })
       }
     }
   }
@@ -1797,10 +1822,12 @@ fn Guess::gone(
       self.gone(out, row, by, been)
     }
     // Were it first, one that another makes would go along.
-    for one in self.coming {
-      if !one.said &&
+    for
+      one in self.near.made(Leading(entity, column, host.row.id), one => {
         one.row.entity == entity &&
-        self.may_lead_to(one.cells.get(column), host.row.id) {
+        self.may_lead_to(one.cells.get(column), host.row.id)
+      }) {
+      if !one.said {
         out.does_(There(one.row), { ..by, act: Counts, })
       }
     }
@@ -1818,11 +1845,7 @@ fn Guess::may_lead_to(self : Guess, told : Holding?, id : String) -> Bool {
 /// Any row that goes along with one that is removed. What others make beside the rule is looked at for each by what it
 /// points at (`Guess::gone`), and so it is not among these.
 fn Guess::any_there(self : Guess, entity : String) -> Known {
-  let id = if self.coming.iter().any(c => c.said && c.row.entity == entity) {
-    ANY
-  } else {
-    ANY_THERE
-  }
+  let id = if self.near.any(entity, said=true) { ANY } else { ANY_THERE }
   Known::bare({ entity, id, })
 }
 
@@ -1845,12 +1868,11 @@ fn Guess::pointing(
   for id in there {
     out.push(self.row_known(self.ground.key(entity, id)))
   }
-  for one in self.coming {
-    if one.said &&
-      one.row.entity == entity &&
-      self.may_lead_to(one.cells.get(column), id) {
-      out.push(self.known_new(one))
-    }
+  for
+    one in self.near.found(Leading(entity, column, id), one => {
+      one.row.entity == entity && self.may_lead_to(one.cells.get(column), id)
+    }) {
+    out.push(self.known_new(one.0))
   }
   out
 }
@@ -1949,15 +1971,17 @@ fn Guess::born(
   }
   // A row that it has made itself and goes on with is of the same turn.
   let ways = match of.host {
-    Some(host) =>
-      host.ways.map(way => {
+    Some(host) if host.is_new() =>
+      host
+      .all_ways()
+      .map(way => {
         if way is [.., last] && last == self.piece {
           way
         } else {
           [..way, self.piece]
         }
       })
-    None => [[self.piece]]
+    _ => [[self.piece]]
   }
   let crowd = if ways is [[_, _, ..], ..] { self.crowds.get(way) } else { None }
   if crowd is Some(common) {
@@ -2243,21 +2267,16 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
     out.key = Some(at)
     out.about = Some(at)
     let hosts : Array[Known] = []
-    // Where among these a row is, by its name; and what is known of it, by the way in which it has come about. There
-    // may be very many ways, and it is all the same what way it is: a row of which the same is known is one of them.
-    let at_ : Map[@plan.RowKey, Array[Int32]] = Map([])
-    let had : Map[(@plan.RowKey, Array[Int32]), Array[Int32]] = Map([])
+    // Where among these a row is, by its name and what is known of it. There may be very many ways for it to have come about, and it is all
+    // the same what way it is: a row of which the same is known is one of them.
+    let at_ : Map[(@plan.RowKey, Int32), Array[Int32]] = Map([])
     let find = (host : Known) => {
       out.ask_host(host.row)
-      let new_ways = host.ways.filter(way => {
-        match had.get((host.row, way)) {
-          Some(nth) => !nth.iter().any(i => hosts[i].cells == host.cells)
-          None => true
-        }
-      })
-      guard new_ways is [_, ..] else { return }
-      let nth = at_.get_or_init(host.row, () => [])
-      let i = match
+      let nth = at_.get_or_init(
+        (host.row, @plan.mark_of(host.cells, x => x.value)),
+        () => [],
+      )
+      match
         nth
         .iter()
         .find_first(i => {
@@ -2266,16 +2285,11 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
           h.so == host.so &&
           h.is_new() == host.is_new()
         }) {
-        Some(i) => i
+        Some(i) => hosts[i].ways.append(host.ways)
         None => {
           nth.push(hosts.length())
-          hosts.push({ ..host, ways: [], })
-          hosts.length() - 1
+          hosts.push({ ..host, ways: host.ways.copy(), })
         }
-      }
-      for way in new_ways {
-        hosts[i].ways.push(way)
-        had.get_or_init((host.row, way), () => []).push(i)
       }
     }
     let (ids, there) = self.ground.with_key(entity, key, plan, of)
@@ -2287,55 +2301,33 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
       }
     }
     let mut free = !there || self.others.goes()
-    // Where names tell rows apart, a row is looked for among those of its name.
-    let by_name : Map[@plan.RowKey, Array[Coming]] = Map([])
-    if self.ground.told_apart() && self.keyed is [_, ..] {
-      for one in self.coming {
-        by_name.get_or_init(one.row, () => []).push(one)
-      }
-    }
     // Many may have given the key to one row, or taken it: it is one row all the same.
     let taken : Map[@plan.RowKey, Unit] = Map([])
-    for one in self.keyed {
-      if may_be_one(self.ground, one.0, at) {
-        free = true
-        guard one.1 is This(row) && !taken.contains(row) else { continue }
-        taken[row] = ()
-        let found = if is_any(row.id) {
-          [any]
-        } else {
-          match self.row(row) {
-            Some(found) => self.found_as(row, found)
-            None =>
-              self.known_as(
-                row,
-                if self.ground.told_apart() {
-                  by_name.get(row).unwrap_or([])
-                } else {
-                  self.coming
-                },
-              )
-          }
+    for one in self.near.keyed(self.ground, at) {
+      free = true
+      guard one is This(row) && !taken.contains(row) else { continue }
+      taken[row] = ()
+      let found = if is_any(row.id) {
+        [any]
+      } else {
+        match self.row(row) {
+          Some(found) => self.found_as(row, found)
+          None => self.known_as(row)
         }
-        // What is known of one that is found already is known.
-        found
-        .map(host => {
-          let ways = host.ways.filter(way => !had.contains((host.row, way)))
-          { ..host, ways, }
-        })
-        .each(find)
       }
+      found.each(find)
     }
     // What one makes of which nothing says that it is first, is not there to be found.
-    for one in self.coming {
-      if one.said &&
-        one.row.entity == entity &&
-        one.keys.iter().any(k => may_be_one(self.ground, k, at)) {
-        let ways = self.without_it(one.ways)
-        if ways is [_, ..] {
-          self.found_new({ ..one, ways, }).each(find)
-        }
-      }
+    for
+      one in self.near.found(
+        With_key(at),
+        one => {
+          one.row.entity == entity &&
+          one.keys.iter().any(k => may_be_one(self.ground, k, at))
+        },
+        without=self.piece,
+      ) {
+      self.found_new(one.0, ways=one.1).each(find)
     }
     (hosts, free)
   }
@@ -2345,9 +2337,9 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
   let takes = (key : Int32) => {
     out.does_(key_of(key), { act: Takes, row: None, arm: [], })
   }
-  if step.line is Some(line) {
+  for turn in step.turns {
     let by = May::new()
-    for one in line.by {
+    for one in turn.line.by {
       self.reads(by, one.0, nobody)
     }
     for at, _ in by.asks {
@@ -2514,19 +2506,19 @@ fn Guess::look_at_new(
 ) -> Unit raise @eval.Short {
   let entity = self.rule.step.entity
   guard each.with_new != Some(false) else {
-    if self.coming.iter().any(c => !c.said && c.row.entity == entity) {
+    if self.near.any(entity, said=false) {
       self.ground.saw(OnlyOld, None, None)
     }
     return
   }
   let within = if is_any(of) { None } else { Some((each.within, of)) }
   let seen : Map[@plan.RowKey, Array[Map[String, Holding]]] = Map([])
-  for new in self.coming {
-    guard new.row.entity == entity else { continue }
-    match new.cells.get(each.within).map(t => t.names()) {
-      Some(Text(id)) if self.ground.same(id, of) == Some(false) => continue
-      _ => ()
-    }
+  let may_be_in = (new : Coming) => {
+    new.row.entity == entity &&
+    !(new.cells.get(each.within).map(t => t.names()) is Some(Text(id)) &&
+    self.ground.same(id, of) == Some(false))
+  }
+  for new in self.near.made(Leading(entity, each.within, of), may_be_in) {
     let guess = turn_of(new.row)
     // What is made out of a row of a set is told by one of the ways in which that row may come about.
     let new = { ..new, ways: new.ways[:1].to_owned(), }
@@ -2591,8 +2583,7 @@ fn Guess::of(ground : &Ground, step : @plan.StepPlan) -> Guess {
     only_about: false,
     turn: None,
     own: May::new(),
-    keyed: [],
-    coming: [],
+    near: Near::listed([], []),
     crowds: Map([]),
     ways: Map([]),
     lacks: Ref(false),
@@ -2726,6 +2717,29 @@ pub fn rows_clash(ground : &Ground, may : May) -> Array[Place] {
             // If they meet, it is there where the other is, which may be told.
             let asks = one.asked(ground, x) || other.asked(ground, x)
             clash(at, mine, x, its, asks)
+          }
+        }
+      }
+    }
+  }
+  hits
+}
+
+///|
+/// Where one of the rows of a set may go by what another of them writes.
+pub fn rows_find(ground : &Ground, may : May) -> Array[Place] {
+  let hits = []
+  for i, one in may.each {
+    for at, all in one.does {
+      guard all.iter().any(d => d.act.changes()) else { continue }
+      for j, other in may.each {
+        guard i != j else { continue }
+        for x, _ in other.asks {
+          if at.is_like(x) &&
+            !(at_row(at, one.host) && at_row(x, other.host)) &&
+            may_be_one(ground, at, x) &&
+            !hits.contains(x) {
+            hits.push(x)
           }
         }
       }

@@ -4,11 +4,6 @@
 // next is told by `@order.Layer`; here it is only said which rules have to be looked at once more.
 
 ///|
-fn Judge::line(self : Judge, d : Int32) -> @plan.LinePlan? {
-  self.tree.doings[d].step().line
-}
-
-///|
 /// In which ways both can come of one dispatch, those left out in which that cannot be.
 fn Judge::near(self : Judge, i : Int32, k : Int32) -> Array[Way] {
   self.ways_of.get_or_init((i, k), () => {
@@ -18,27 +13,6 @@ fn Judge::near(self : Judge, i : Int32, k : Int32) -> Array[Way] {
       self.both(self.side(i, w, false), self.side(k, w, true), w) is Some(_)
     })
   })
-}
-
-///|
-/// Whether it is said that the second is done after the first, whatever it does.
-fn Judge::is_after(self : Judge, i : Int32, k : Int32) -> Bool {
-  placed(self.line(i), self.line(k)) is Some(c) && c < 0
-}
-
-///|
-/// Whether the first may have its turn before the second, where both come of one dispatch in this way, and the
-/// second goes by that. In one place it hangs on what has caused them: if one row has caused both, or what they go
-/// by cannot be compared, neither is before the other, and so neither finds what the other has done.
-fn Judge::may_come_before(
-  self : Judge,
-  k : Int32,
-  i : Int32,
-  way : Way,
-) -> Bool {
-  guard self.line(k) is Some(p) && self.line(i) is Some(q) else { return false }
-  let c = p.place.compare(q.place)
-  c < 0 || (c == 0 && way.parts is Some(_) && @order.level(p, q) is None)
 }
 
 ///|
@@ -88,9 +62,39 @@ fn Judge::whatever(
 const NOBODYS : Int32 = -2
 
 ///|
-/// Looks at the rules of a layer roughly, each by itself, until nothing more is found: what one may do hangs on
-/// what the others may have written before it.
+/// Looks at the rules of a layer roughly, each by itself: what one may do hangs on what the others may have written before
+/// it, and whose word it is who comes before whom hangs on what each may do. So as long as that is not known, whoever is
+/// said by anybody to come before another may have, and nobody is said to come after one: then it is told of each rule
+/// that it may do as much as it can, and more is not found with less said.
 fn Judge::foresee(self : Judge, l : Int32) -> Unit {
+  let all = self.layers[l]
+  if all.iter().all(d => self.tree.doings[d].step().turns is []) {
+    self.said[l] = Some(Said::nothing())
+  } else {
+    self.look_roughly(l)
+    self.hear(l)
+    self.layer_of[l] = @order.Layer::new(self.program.plain)
+    for i in all {
+      self.around[i] = self.layer_of[l].around(i)
+    }
+  }
+  self.look_roughly(l)
+  for i in all {
+    for k in all {
+      guard self.may_be_before(k, i) else { continue }
+      let ways = self.near(i, k).filter(way => self.may_come_before(k, i, way))
+      if !(ways is []) && self.matters_to(k, i) {
+        for way in ways {
+          self.earlier[i].push((k, way))
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Until nothing more is found.
+fn Judge::look_roughly(self : Judge, l : Int32) -> Unit {
   let all = self.layers[l]
   let layer = self.layer_of[l]
   for todo = all; !(todo is []); {
@@ -109,17 +113,6 @@ fn Judge::foresee(self : Judge, l : Int32) -> Unit {
       layer.add(i, self.alone[i])
     }
     continue all.filter(i => self.around[i].told_otherwise(self))
-  }
-  for i in all {
-    for k in all {
-      guard may_be_before(self.line(k), self.line(i)) else { continue }
-      let ways = self.near(i, k).filter(way => self.may_come_before(k, i, way))
-      if !(ways is []) && self.matters_to(k, i) {
-        for way in ways {
-          self.earlier[i].push((k, way))
-        }
-      }
-    }
   }
 }
 

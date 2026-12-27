@@ -9,7 +9,8 @@
 /// What is said of when one turn comes.
 pub(all) struct Said {
   place : Int32
-  /// Those of one place that can be compared have the same number here: see `level`.
+  /// Those of one place that can be compared have the same number here: see `level`. Below nought where it cannot be
+  /// compared with any other.
   strand : Int32
   /// What it goes by, each from the least to the greatest or the other way.
   by : Array[(@plan.Value, Bool)]
@@ -28,6 +29,15 @@ pub struct Places {
   at : Array[Int32]
   /// By which row it has been caused.
   cause : Array[Int32]
+  /// Of which two it is not said, though the numbers tell it.
+  priv apart : Apart?
+}
+
+///|
+/// Which rule each turn is of, and of which two rules it is not said which is first (`Seats::apart`).
+priv struct Apart {
+  seats : Seats
+  rules : Array[String]
 }
 
 ///|
@@ -41,7 +51,46 @@ pub fn Places::finds(self : Places, i : Int32, k : Int32) -> Bool {
       self.at[k] < self.at[i] &&
       self.cause[k] != self.cause[i]
     )
-  )
+  ) &&
+  !(self.apart is Some(apart) &&
+  apart.seats.apart(apart.rules[i], apart.rules[k]))
+}
+
+///|
+/// Whether the numbers alone tell it of every two.
+pub fn Places::even(self : Places) -> Bool {
+  self.apart is None
+}
+
+///|
+/// The same, where of some of the rules that have their turns here it is not said which is first. `rules`: of each turn
+/// the name of its rule. This is rare, and then every two are asked for by themselves.
+pub fn Places::but_for(
+  self : Places,
+  seats : Seats,
+  rules : Array[String],
+) -> Places {
+  if seats.even() {
+    return self
+  }
+  let there : Map[String, Int32] = Map([])
+  for name in rules {
+    there[name] = there.get(name).unwrap_or(0) + 1
+  }
+  let any = seats.apart
+    .keys()
+    .any(two => {
+      if two.0 == two.1 {
+        there.get(two.0) is Some(n) && n > 1
+      } else {
+        there.contains(two.0) && there.contains(two.1)
+      }
+    })
+  if any {
+    { ..self, apart: Some({ seats, rules, }), }
+  } else {
+    self
+  }
 }
 
 ///|
@@ -54,6 +103,9 @@ pub fn Places::unsaid(self : Places, i : Int32, k : Int32) -> Bool {
 /// Those of them that have another among them of which nothing says whether it is first.
 pub fn Places::with_another(self : Places, all : Array[Int32]) -> Array[Int32] {
   guard all is [_, _, ..] else { return [] }
+  if !self.even() {
+    return all.filter(i => all.iter().any(k => self.unsaid(i, k)))
+  }
   let mut free = false
   let at_place : Map[Int32, Int32] = Map([])
   let in_strand : Map[Int32, Int32] = Map([])
@@ -88,13 +140,20 @@ pub fn Places::none(n : Int32) -> Places {
 pub fn Places::of(turns : Array[Said?]) -> Places {
   let n = turns.length()
   let none = () => Array::make(n, -1)
-  let places = { place: none(), strand: none(), at: none(), cause: none(), }
+  let places = {
+    place: none(),
+    strand: none(),
+    at: none(),
+    cause: none(),
+    apart: None,
+  }
   let causes : Map[@plan.RowKey, Int32] = Map([])
   let placed : Array[(Int32, Said)] = []
   let mut alone = 0
   for i, said in turns {
     guard said is Some(said) else { continue }
-    let told = said.cause is Some(_) &&
+    let told = said.strand >= 0 &&
+      said.cause is Some(_) &&
       said.by.iter().all(one => one.0 is (Null | Int(_) | Bool(_) | Text(_)))
     // One that cannot be compared with any other of its place is in a strand of its own.
     if told {

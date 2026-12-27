@@ -20,6 +20,8 @@ priv struct Judge {
   /// Of which entities a decision hands over one row at most.
   ones : Array[String]
   layers : Array[Array[Int32]]
+  /// By layer, who is said to come first by those that have a say. None as long as that is not known.
+  said : Array[Said?]
   /// What each may do, whatever those before it do, and what follows from it for the others.
   layer_of : Array[@order.Layer]
   /// By its number, the others of its layer as each rule finds them.

@@ -30,6 +30,8 @@ pub struct Table {
   /// Of which two rules the check at the start asks which is first. In service there are none, for no such application is
   /// opened. None: it has not been asked.
   priv asked : Array[(String, String)]?
+  /// Of whatever a dispatch begins with, layer by layer, who is said to come first.
+  priv seats : Map[@plan.RootKey, Array[Seats]]
 }
 
 ///|
@@ -41,10 +43,11 @@ priv struct Kinds {
 }
 
 ///|
-/// `asked`: see `Table`.
+/// `asked` and `seats`: see `Table`.
 pub fn Table::of(
   program : @plan.Program,
   asked? : Array[(String, String)],
+  seats~ : Map[@plan.RootKey, Array[Seats]] = Map([]),
 ) -> Table {
   let facts = Facts::new(program)
   let rules = rules_of(program)
@@ -68,7 +71,16 @@ pub fn Table::of(
       arms: of_arms,
     }
   }
-  { kinds, asked: asked.map(all => all.copy()), }
+  { kinds, asked: asked.map(all => all.copy()), seats, }
+}
+
+///|
+/// Who is said to come first in this layer, the first being 0.
+pub fn Table::seats(self : Table, root : @plan.RootKey, layer : Int32) -> Seats {
+  match self.seats.get(root) {
+    Some(all) if layer < all.length() => all[layer]
+    _ => Seats::none()
+  }
 }
 
 ///|

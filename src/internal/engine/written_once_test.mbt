@@ -5,10 +5,7 @@
 /// A crate whose word one more may see, once `to` names him; and what is done to it in turn.
 fn names_one(steps : Array[@plan.StepPlan]) -> @plan.Program {
   let program = does_to_a_crate(
-    steps.mapi((i, step) => {
-      ..step,
-      line: Some({ place: i.to_int() + 1, by: [], }),
-    }),
+    steps.mapi((i, step) => { ..step, turns: turns_at(i.to_int() + 1), }),
   )
   let seen_by : @plan.OwnerPlan = {
     path: {
@@ -69,5 +66,20 @@ async test "what is said to be written once is not written over, nor emptied, by
       #|another: broken: then: Crate.to is written once, and it has been written
       #|nobody: broken: then: Crate.to is written once, and it has been written
     ),
+  )
+}
+
+///|
+/// No application like this is opened. Here nobody has asked, and the dispatch ends with a word all the same, not the
+/// whole process: who is first is looked up by the name of the rule, and one of the two has no place.
+async test "where two rules have one name, the dispatch is broken off and says so" {
+  let bob : @plan.Lit = Of(Points("User", "told once"), Text("bob"))
+  // The program that these are put into has a rule of this name already, and nothing is said there of when it has its turn.
+  let program = names_one([
+    step("first", "Crate", done_to, [Set(put("to", Lit(bob)))]),
+  ])
+  inspect(
+    told_of(program, there=[in_the_attic[0]]).join("; "),
+    content="broken: first: no other rule may have this name, and one has it",
   )
 }

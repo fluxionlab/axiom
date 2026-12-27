@@ -6,7 +6,6 @@
 priv struct Side {
   d : Int32
   rule : @order.Rule
-  line : @plan.LinePlan?
   tags : Array[String]
   layer : Int32
   /// Those before it are not brought along: whatever they may make and do to keys, it may find.
@@ -28,7 +27,6 @@ fn Judge::side(self : Judge, d : Int32, way : Way, second : Bool) -> Side {
       payload: self.tree.root is Asked(_) &&
       self.tree.nodes[doing.node].plan.from is None,
     },
-    line: step.line,
   }
 }
 
@@ -73,8 +71,7 @@ fn Judge::look(
     only_about,
     turn: None,
     own: May::new(),
-    keyed,
-    coming,
+    near: @order.Near::listed(coming, keyed),
     crowds,
     ways: Map([]),
     lacks: Ref(false),
@@ -267,8 +264,7 @@ fn Judge::look_in_turn(
   // other, and so neither finds what the other has made. Which of them is first has to be said of these two.
   let neither = (x : Side, y : Side) => {
     x.d != y.d &&
-    x.line is Some(p) &&
-    y.line is Some(q) &&
+    self.turns(x.d, y.d) is Some((p, q)) &&
     p.place == q.place &&
     (
       @order.level(p, q) is Some(_) ||
@@ -279,7 +275,7 @@ fn Judge::look_in_turn(
   let before = (j : Int32, i : Int32) => {
     j < i &&
     !neither(sides[j], sides[i]) &&
-    may_be_before(sides[j].line, sides[i].line) &&
+    self.may_be_before(sides[j].d, sides[i].d) &&
     !(i > from && j >= from)
   }
   let many = (i : Int32) => if i >= from { items } else { 1 }
@@ -310,11 +306,12 @@ fn Judge::look_in_turn(
           None
         },
       }
-      let (coming, keyed) = making.found_by(standing, place, i, handed)
-      if side.cut {
-        let (c, k) = self.whatever(side.rule.step.entity)
-        coming.append(c)
-        keyed.append(k)
+      let (coming, keyed) = if side.cut {
+        // What those make who are here is among it. To list that as well would take the more the more there are.
+        let (coming, keyed) = self.whatever(side.rule.step.entity)
+        ([..handed, ..coming], keyed)
+      } else {
+        making.found_by(standing, place, i, handed)
       }
       // It is told the same as before, so that it does the same.
       if !(told.get(i) is Some((c, k)) && c == coming && k == keyed) {
@@ -512,7 +509,7 @@ fn Judge::pair(
   let sides : Array[Side] = []
   self.led_by(a, "c", sides, far)
   self.led_by(b, "d", sides, far)
-  sides.sort_by((x, y) => place_of(x.line).compare(place_of(y.line)))
+  sides.sort_by((x, y) => self.place_of(x.d).compare(self.place_of(y.d)))
   let handed = if a.layer == 0 { self.handed(world, a).came } else { [] }
   let mays = self.look_in_turn(world, [..sides, a, b], handed, items, pair=true)
   let x = mays[mays.length() - 2]

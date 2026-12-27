@@ -12,6 +12,10 @@ pub(all) struct Meeting {
   at : Array[String]
   /// A case in which they do.
   when_ : Array[String]
+  /// Of each of these the entities whose pens have a say in it.
+  whose : Array[Array[String]]
+  /// The pens that have given both a turn and have no say in any of these.
+  idle : Array[String]
   why : Why
 }
 
@@ -34,6 +38,8 @@ pub(all) enum Why {
   /// They stand in one place, and nothing tells them apart there, whatever the rows have: this is why. The way
   /// out is to give them different places.
   Level(@order.Level)
+  /// What is said is no order: this is why.
+  Against(@order.Against)
   /// There are more cases than are looked at. Whether they meet is not known, and so it is asked for.
   TooMany
   /// One of them goes by something of which it is not known what that is: this.
@@ -52,6 +58,7 @@ fn Why::kind(self : Why) -> Int32 {
     Level(_) => 5
     TooMany => 6
     Strange(_) => 7
+    Against(_) => 8
   }
 }
 
@@ -90,15 +97,22 @@ pub fn Meeting::who(self : Meeting) -> String {
 pub fn Meeting::text(self : Meeting) -> String {
   let roots = "when \{self.roots.join(", or when ")}"
   let in_ = "\{roots}, they meet in \{self.at.join(", ")}\{self.for_example()}"
-  let unsaid = "\{in_}, and nothing says which is first"
+  let whose = "of the pen of \{self.whose.map(all => all.join(" or ")).join(", and of that of ")}"
+  let unsaid = match self.idle {
+    [] => "\{in_}, and nothing says which is first"
+    [pen] =>
+      "\{in_}, and nothing says which is first: the pen of \{pen} has no say there"
+    pens =>
+      "\{in_}, and nothing says which is first: the pens of \{pens.join(" and of ")} have no say there"
+  }
   match self.why {
     Meet =>
       if self.a == self.b {
-        "\{unsaid}. Say it with in_turn(by=..), by a column of what causes them"
+        "\{unsaid}. Say it with in_turn(by=..) \{whose}, by a column of what causes them"
       } else {
-        "\{unsaid}. Say it with in_turn(place=..) on both"
+        "\{unsaid}. Say it with in_turn(place=..) \{whose} on both"
       }
-    Rows => "\{unsaid}. Say it with order_by=.."
+    Rows => "\{unsaid}. Say it with through=, by rows_in_turn(..) \{whose}"
     // It is there before any rule has its turn, and what it holds is told by a function, which nobody can look into.
     Handed =>
       "\{in_}. What a decision hands over is not seen before it is done, so it cannot be told that this is another row. Let the birth of that row cause the rule, or let the rule take only the rows that were there before (rows=OnlyOld), or look for its row by a key, or among rows of a kind, that the decision does not hand over"
@@ -108,6 +122,12 @@ pub fn Meeting::text(self : Meeting) -> String {
       "\{in_}, and may be alike in all that in_turn goes by. The ids of the rows that have caused them tell then which is first"
     Level(level) =>
       "\{in_}, and stand in one place, where nothing tells which is first: \{text_of(level)}. Give them different places with in_turn(place=..)"
+    Against(Pens(_, _, pen, other)) =>
+      "\{roots}, the pen of \{pen} says one thing of which is first, and that of \{other} another, and both have a say. Let in_turn say the same of both"
+    Against(By(_, pen, other)) =>
+      "\{roots}, it goes by one thing among some rules and by another among others: that is what the pens of \{pen} and of \{other} say of it, and so there may be some that each come before the next, and the last before the first. Let in_turn go by the same with both pens, or give the rules different places"
+    Against(Round(all)) =>
+      "\{roots}, each of these is said to come before the next, and the last before the first: \{all.join(", ")}. Let the places of in_turn go one way"
     TooMany =>
       "\{roots}, there are more cases of how the two come about than are looked at, so it is not known whether they meet. Say which is first with in_turn"
     Strange(what) =>

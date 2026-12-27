@@ -914,6 +914,7 @@ pub struct Part {
 pub struct Pen[E] {
   // private fields
 }
+pub fn[E, H] Pen::also_in_turn(Self[E], Through[H]) -> Through[H]
 pub fn[E, V] Pen::apply(Self[E], Effect[E, V], more? : Array[Effect[E, V]]) -> Then[E, V]
 pub fn[E, H, V] Pen::births(Self[E], (After[H, V]) -> Array[Cell[H, V, E]]) -> Then[H, V]
 pub fn[E, H, V] Pen::born(Self[E], (After[H, V]) -> Array[Cell[H, V, E]]) -> Effect[H, V]

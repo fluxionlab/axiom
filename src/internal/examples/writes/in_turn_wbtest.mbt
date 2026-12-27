@@ -447,19 +447,18 @@ test "a rule has a turn from each pen that gave it one, and what it writes over 
     guard step.arms[0].then is Apply([Set({ column, over: Some(over), .. })]) else {
       fail("it is said that something is written over")
     }
-    (step.name, turns, step.line.map(l => l.place), (column, over.why))
+    (step.name, turns, (column, over.why))
   }
   let overs = ("left", Some("it is weighed anew"))
   let rule = "m: Gift born#1"
-  @debug.assert_eq(said(cases => cases), (rule, [], None, overs))
+  @debug.assert_eq(said(cases => cases), (rule, [], overs))
   @debug.assert_eq(
     said(cases => keg_pen.in_turn(cases, place=4)),
-    (rule, ["Keg 4"], Some(4), overs),
+    (rule, ["Keg 4"], overs),
   )
-  // Which of two is meant where they meet cannot be told by one number.
   @debug.assert_eq(
     said(cases => ticket_pen.in_turn(place=1, keg_pen.in_turn(cases, place=4))),
-    (rule, ["Keg 4", "Ticket 1"], None, overs),
+    (rule, ["Keg 4", "Ticket 1"], overs),
   )
 }
 
@@ -481,9 +480,13 @@ test "whose pen gave the order of the rows of a set is told, and that nobody's d
     match
       @m.plans_of_modules([one], @kernel.Cap::mint())[0].wires[0].steps[0].host {
       Each(each) => each.order_from
-      At(_) => Some("no set")
+      At(_) => Some(["no set"])
     }
   }
-  assert_eq(from(most_thirsty_first), Some("Keg"))
+  assert_eq(from(most_thirsty_first), Some(["Keg"]))
+  assert_eq(
+    from(call_pen.also_in_turn(most_thirsty_first)),
+    Some(["Keg", "Call"]),
+  )
   assert_eq(from(@m.any_order(why="each by itself")), None)
 }
