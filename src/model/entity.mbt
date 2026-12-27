@@ -184,6 +184,10 @@ pub fn[E, S : State] Columns::state(
 ///|
 /// Entering one of these states erases the person the row stands for, in the same transaction:
 /// every column that is his is cleared. Without it no state erases him.
+///
+/// What somebody has left before he had an account is held by the row it is in (`held_by_itself`), and nobody finds out
+/// by himself whose that was. Let that row have a state of its own that erases it, and a rule that brings it there when
+/// the account goes; the listing names those that no rule brings there.
 pub fn[E, S : State] Columns::erases(
   self : Columns[E],
   state : Field[E, S, Staged],
@@ -339,7 +343,7 @@ fn[E] entity(
   {
     name,
     f,
-    plan: { name: name.raw, columns: c.columns.copy(), },
+    plan: { name: name.raw, columns: c.columns.copy(), projects: None, },
     limits: {
       entity: name.raw,
       keys: keys(f).map(k => k.plan),

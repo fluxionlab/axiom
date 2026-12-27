@@ -88,6 +88,8 @@ priv struct Work {
   coming_by : Map[String, Int32]
   /// There was more to foretell than is foretold. So of any rule something may be left to hold when its turn comes.
   mut cut_short : Bool
+  /// Where it is asked in the turn of a rule what will be: its layer and its name. What comes before it is done.
+  since : (Int32, String)?
   /// How many rules can make rows in each layer, one for each of its causes.
   makers : Map[Int32, Int32]
   /// What is foretold to be written into the rows that are there.
@@ -192,7 +194,7 @@ async fn[T] Work::ask(self : Work, f : () -> T raise @eval.Short) -> T {
 ///|
 /// Asks the same of all of these, only to have read what it takes: what is missing for any of them is read
 /// for all at once. Whoever asks then finds it, and what cannot be told is told in its turn. Of a single one it is
-/// read as it asks, unless `even_one`: that one may be about many rows.
+/// read as it asks, unless `even_one`: that one may be about many rows, or what is found out by it is needed.
 async fn[A] Work::read_ahead(
   self : Work,
   all : Array[A],
@@ -262,8 +264,9 @@ fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
   if varies &&
     !self.made.contains(row) &&
     !(self.run.held.row(row) is Some(has) && has.at_least(need)) &&
-    // One that is not there stays away: nobody can put a row there under its id.
-    !(place is There(_) && self.store.base.get(row) is Some(None)) {
+    // One that is not there stays away: nobody can put a row there under its id. Where it stands for others
+    // it is found by its key, which is held; and what is asked of it after all was made here.
+    !(self.store.base.get(row) is Some(None)) {
     self.not_held(
       "a row of \{row.entity}",
       "\{place.text()} is asked for and the row is not held",

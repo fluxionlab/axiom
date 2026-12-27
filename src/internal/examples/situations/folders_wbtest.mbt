@@ -119,7 +119,10 @@ async fn files(
     "files",
     [drawer.part(), folder.part(), sheet.part(), file_.part(), ..more],
     wires=w => {
-      w.compute(folder.f.sum, @m.sum(sheet, by=sheet.f.folder, value=sheet.f.n))
+      w.compute(
+        folder.f.sum,
+        @m.sum(sheet, by=sheet.f.folder, value=x => x[sheet.f.n]),
+      )
       w.when_asked(file_, (i, _) => rules(i))
       wires(w)
     },

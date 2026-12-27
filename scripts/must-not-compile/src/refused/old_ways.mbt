@@ -44,6 +44,9 @@ pub fn[V] old_ways(
   ignore(asks.rewrites(till, t => [t.no.col()])) //! 4015 4028
   ignore(t.no.becomes(1)) //! 4015
   ignore(h.rewrite(1)) //! 4015
+  // Whose a row turns out to be is told by a rule, which erases it with him: hiding it alone is no erasing.
+  ignore(@m.contact) //! 4021
+  ignore(@m.contact_without_accounts) //! 4021
 }
 
 ///|

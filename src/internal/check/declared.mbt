@@ -311,9 +311,35 @@ let declared : Array[Rule] = [
   {
     id: "C18.no_owner",
     code: "C18",
-    run: columns((_, _, c) => {
-      if unheld(c) {
+    run: columns((w, e, c) => {
+      if w.unheld(e, c) {
         ["is personal: say whose it is (held_by), or erasing will not find it"]
+      } else {
+        []
+      }
+    }),
+  },
+  {
+    id: "C18.answer_no_owner",
+    code: "C18",
+    run: answered_items((p, i) => {
+      if i.nobodys() {
+        [
+          "is personal, and an answer is kept until it is done, and longer where it cannot be done: say whose it is, or erasing will not find it there. Where the answer names him, receipt=c => .. c.held_by(c.col(..), who); where the \{p.entity} it was sent for does, c.held_by_host(c.col(..), its reference to him); where that \{p.entity} is he, c.held_by_itself(c.col(..))",
+        ]
+      } else {
+        []
+      }
+    }),
+  },
+  {
+    id: "C18.report_no_owner",
+    code: "C18",
+    run: told_items((ask, i) => {
+      if ask.once is Some(Reported(_, ..)) && i.nobodys() {
+        [
+          "is personal, and what is reported is kept until it is done, and longer where it cannot be done: say whose it is, or erasing will not find it there. Where an item names him, or a row he is told by, i.held_by(i.arg(..), who); where only a key of his is told, i.held_by_one(i.arg(..), who, by=x => [..])",
+        ]
       } else {
         []
       }
@@ -360,17 +386,48 @@ let declared : Array[Rule] = [
     }),
   },
   {
-    id: "C18.nothing_personal_in_item",
+    // Each event keeps the settings that were asked for.
+    id: "C18.setting",
     code: "C18",
-    run: told_items((_, i) => {
-      if (i.owners is [_, ..] || i.holder is Some(_)) && !i.ty.any_personal() {
+    run: w => {
+      w.program.settings
+      .filter(s => s.ty.any_personal())
+      .map(s => {
+        (
+          "the setting \{s.name}",
+          "is personal, and a setting is nobody's: every event that goes by it would keep it, and erasing would not find it there. Keep it in a column of whomever it is of, or write not_personal(.., why=..)",
+        )
+      })
+    },
+  },
+  {
+    id: "C18.answer_held_twice",
+    code: "C18",
+    run: answered_items((_, i) => {
+      if i.owners.iter().filter(o => !o.shared).count() > 1 {
         [
-          "is said to be somebody's, and nothing in it is personal: write personal(..), or take held_by away",
+          "is said to be of two people. It is of one, and is erased with that person: keep one of held_by, held_by_host and held_by_itself",
         ]
       } else {
         []
       }
     }),
+  },
+  {
+    id: "C18.nothing_personal_in_item",
+    code: "C18",
+    run: w => {
+      let say = (i : @plan.ItemPlan) => {
+        if (i.owners is [_, ..] || i.holder is Some(_)) && !i.ty.any_personal() {
+          [
+            "is said to be somebody's, and nothing in it is personal: write personal(..), or take held_by away",
+          ]
+        } else {
+          []
+        }
+      }
+      [..told_items((_, i) => say(i))(w), ..answered_items((_, i) => say(i))(w)]
+    },
   },
   {
     id: "C18.found_and_not_reported",
@@ -496,10 +553,12 @@ let declared : Array[Rule] = [
       // Data that nobody holds yet may be his; that is told by itself.
       if s.erases is [] ||
         w.holds_data(e.name) ||
-        w.entities.iter().any(e => e.columns.iter().any(unheld)) {
+        w.entities.iter().any(e => e.columns.iter().any(c => w.unheld(e, c))) {
         []
       } else {
-        ["erases a \{e.name}, and nothing personal is held by one"]
+        [
+          "erases a \{e.name}, and nothing personal is held by one: say of what is his that he holds it (held_by). Something he has left as somebody else, before he had an account, goes with him when a rule brings that row into a state that erases it",
+        ]
       }
     }),
   },
@@ -744,11 +803,41 @@ fn told_items(
 }
 
 ///|
-/// Personal data of which it is not said whose it is.
-fn unheld(c : @plan.ColumnPlan) -> Bool {
+/// The same of every item of an answer.
+fn answered_items(
+  say : (@plan.ProcessPlan, @plan.ItemPlan) -> Array[String],
+) -> (World) -> Array[(String, String)] {
+  w => {
+    w.program.processes
+    .map(p => {
+      p.receipt
+      .map(i => say(p, i).map(what => ("\{p.name}.\{i.name}", what)))
+      .flatten()
+    })
+    .flatten()
+  }
+}
+
+///|
+/// Something in it is personal, and nobody has said whose.
+fn @plan.ItemPlan::nobodys(self : @plan.ItemPlan) -> Bool {
+  self.ty.any_personal() &&
+  self.holder is None &&
+  self.owners.iter().all(o => o.shared)
+}
+
+///|
+/// Personal data of which it is not said whose it is. What is looked up is kept where it comes from, and is of
+/// whoever that says.
+fn World::unheld(
+  self : World,
+  e : @plan.EntityPlan,
+  c : @plan.ColumnPlan,
+) -> Bool {
   // A computed one is somebody's as well, be it that there may be no row to compute it from.
   (c.ty is Personal(_, ..) || (c.how is Derived && c.ty.personal())) &&
-  c.owners.iter().all(o => o.shared)
+  c.owners.iter().all(o => o.shared) &&
+  !(@locks.formula(self.program, e.name, c.name) is Some(Lookup(_)))
 }
 
 ///|

@@ -237,7 +237,6 @@ let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
   desk.part(),
   visitor.part(),
   passer.part(),
-  that_was_me.part(),
   visit.part(),
 ]).plan(cap).parts.filter_map(p => {
   if p is Entity(e, _) {
@@ -294,7 +293,6 @@ let program : @plan.Program = {
     ..slot_queries,
     visits.plan(cap),
   ],
-  contacts,
   waits: [payment_done.plan(cap), moved_late.plan(cap)],
 }
 

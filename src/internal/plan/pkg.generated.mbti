@@ -15,6 +15,8 @@ pub fn by_letters(String, String) -> Int32
 
 pub fn[T] mark_of(Map[String, T], (T) -> Value) -> Int32
 
+pub fn node_of(Array[LockPlan], Int32) -> Int32?
+
 pub fn reason(String) -> String?
 
 pub fn version_of(String) -> (String, Int32)?
@@ -244,23 +246,12 @@ pub(all) struct ColumnPlan {
 pub fn ColumnPlan::varies(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ContactPlan {
-  entity : String
-  same_as : String
-  contact : String
-  account : String
-  while_ : (String, Array[String])?
-  on_behalf : String?
-  never : String?
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) struct DerivedPlan {
   entity : String
   column : String
   formula : FormulaPlan
   source : String
-  by : String
+  by : GroupPlan
   where_ : Ast
 }
 pub fn DerivedPlan::own_columns(Self) -> Array[String]
@@ -269,6 +260,7 @@ pub(all) struct Does {
   mut comes : Bool
   mut goes : Bool
   mut along : Bool
+  mut stands : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -308,9 +300,11 @@ pub(all) enum EffectPlan {
 pub(all) struct EntityPlan {
   name : String
   columns : Array[ColumnPlan]
+  projects : DerivedPlan?
 }
 pub fn EntityPlan::changing(Self) -> Array[ColumnPlan]
 pub fn EntityPlan::column(Self, String) -> ColumnPlan?
+pub fn EntityPlan::made_of(Self) -> String?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FindPlan {
@@ -355,6 +349,14 @@ pub(all) struct GoneBy {
   path : Path
   if_given : Array[String]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GroupPlan {
+  Refers(String)
+  Alike(Array[(String, String)])
+}
+pub fn GroupPlan::columns(Self) -> Array[String]
+pub fn GroupPlan::key(Self, Map[String, Value]) -> Map[String, Value]?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GuardPlan {
@@ -484,6 +486,7 @@ pub(all) enum KeyWhy {
   Gained
   GivenUp
   LookedFor
+  Counted
   Once
   Reported
 }
@@ -491,6 +494,7 @@ pub(all) enum KeyWhy {
 #derive(Eq, @debug.Debug)
 pub(all) enum KeyedPlan {
   Of(entity~ : String, key~ : Int32, Array[CellPlan])
+  As(entity~ : String, key~ : Int32, line~ : Int32, Array[(String, String)])
   Once
 }
 
@@ -532,8 +536,6 @@ pub(all) enum Let {
   NeverAsked
   OnlyKeptWhereTurned
   NobodyLooks
-  NeverSignsUp
-  SaidByAnother
   ShownThoughHidden(String)
   HoweverLate
   Skipped
@@ -791,7 +793,6 @@ pub(all) enum PartPlan {
   Unfinished(UnfinishedPlan)
   Query(QueryPlan)
   Wait(WaitPlan)
-  Contact(ContactPlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -878,7 +879,6 @@ pub(all) struct Program {
   waits : Array[WaitPlan]
   settings : Array[SettingPlan]
   digest_keys : Array[String]
-  contacts : Array[ContactPlan]
   unfinished : UnfinishedPlan?
   unrecorded : Array[String]
   roots : Array[RootPlan]
@@ -895,12 +895,14 @@ pub fn Program::goes_along(Self, String) -> Array[String]
 pub fn Program::goes_by(Self, DerivedPlan) -> Touches
 pub fn Program::handed(Self, AskPlan) -> Touches
 pub fn Program::hidden(Self) -> Hidden
+pub fn Program::key_of_group(Self, DerivedPlan) -> Int32?
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]
 pub fn Program::moved_by(Self, Touches) -> Map[(String, String), Unit]
 pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
+pub fn Program::projects(Self, DerivedPlan) -> Bool
 pub fn Program::query(Self, String) -> QueryPlan?
 pub fn Program::replays_by_received(Self) -> Array[String]
 pub fn Program::root(Self, RootKey) -> RootPlan?
@@ -931,6 +933,7 @@ pub(all) enum Reach {
   Cause
   Told(node~ : Int32, Ast)
   Keyed(node~ : Int32, key~ : Int32, Array[CellPlan])
+  KeyedAs(line~ : Int32, key~ : Int32, Array[(String, String)])
   Along(line~ : Int32, Hop)
   Through(line~ : Int32, Hop)
   Within(line~ : Int32, String)

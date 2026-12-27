@@ -101,6 +101,8 @@ priv struct Ledger {
   /// Since the last turn was over: what each total was, and how each row stood in a line.
   totals : Map[Place, @plan.Value]
   lines : Map[(Place, @plan.RowKey), (@plan.Value, @plan.Value)?]
+  /// Of each row that was made or has gone because others did, the group it stands for, and its key.
+  stands_for : Map[@plan.RowKey, (String, @plan.Cells)]
   round : Round
 }
 
@@ -137,6 +139,7 @@ fn Ledger::new(round~ : Round = First) -> Ledger {
     reading: None,
     totals: Map([]),
     lines: Map([]),
+    stands_for: Map([]),
     round,
   }
 }
@@ -323,9 +326,12 @@ async fn Work::has_a_say(
       self.ask(() => self.store.get(row)) is Some(now) else {
       continue
     }
-    for d in self.run.engine.index.facts.sources.get(row.entity).unwrap_or([]) {
-      if d.own_columns().contains(column) &&
-        now.cells.get(d.by) is Some(Text(id)) {
+    for d in self.facts().sources.get(row.entity).unwrap_or([]) {
+      guard d.own_columns().contains(column) &&
+        self.ask(() => self.store.group_in(d, now.cells)) is Some(of) else {
+        continue
+      }
+      for id in self.ask(() => self.store.hosts_in(d, of)) {
         let total = Place::Cell({ entity: d.entity, id, }, d.column)
         if read.contains(total) {
           return true

@@ -6,7 +6,7 @@ test "whether a row at hand counts is written out as what that asks of its colum
     WhoPlan::{
       kind: Account,
       name: "a",
-      of: Some({ name: "A", columns: [], }),
+      of: Some({ name: "A", columns: [], projects: None, }),
       live: live.map(term),
       never_stops: None,
       layer,

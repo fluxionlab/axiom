@@ -122,12 +122,12 @@ async test "what holds is replaced by the next, twice for one thing, and nobody 
   for from in [FromNotice, FromFound, FromLeft] {
     for
       case in [
-        ("once", [1L], false, "1 1 1 d, 1 2 100 p, 2 1 1 p"),
+        ("once", [1L], false, at_the_start("1 1 1 d, 1 2 100 p, 2 1 1 p")),
         (
           "for two things",
           [1, 2],
           false,
-          "1 1 1 d, 1 2 100 p, 2 1 1 d, 2 2 200 p",
+          at_the_start("1 1 1 d, 1 2 100 p, 2 1 1 d, 2 2 200 p"),
         ),
         ("twice for one", [1, 1], false, "needs an order"),
         (
@@ -140,11 +140,12 @@ async test "what holds is replaced by the next, twice for one thing, and nobody 
       let (name, things, said, expect) = case
       let name = "\{name}, \{@debug.to_string(from)}"
       on_both(name, expect, async fn(store) {
-        let trial = @trial.Trial::open(
-          [replaced(from, said)],
-          store~,
-          starts_at=start,
-        )
+        let modules = [replaced(from, said)]
+        let trial = if said {
+          @trial.Trial::open(modules, store~, starts_at=start)
+        } else {
+          opened_unsaid(modules, store)
+        }
         for thing in [1L, 2L] {
           ignore(
             trial.seed(rate, [

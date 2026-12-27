@@ -166,7 +166,7 @@ async fn laid(
       })
     }
     w.compute(tray.f.count, @m.count(card, by~))
-    w.compute(tray.f.sum, @m.sum(card, by~, value=card.f.n))
+    w.compute(tray.f.sum, @m.sum(card, by~, value=x => x[card.f.n]))
     w.compute(
       tray.f.last,
       @m.latest(card, by~, value=c => c[card.f.n], order=c => c[card.f.n]),

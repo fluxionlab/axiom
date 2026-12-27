@@ -126,7 +126,7 @@ async test "what many read in their turns is read at once, though it cannot be t
     for set in [false, true] {
       let (got, _) = case.by_engine(@app.sqlite(":memory:"), set)
       let hand = case.by_hand(set)
-      if !hand.contains(got) {
+      if !hand.contains(of_the_dispatch(got)) {
         wrong.push(
           "\{name}, by the set \{set}: \{got}, and by hand \{hand.join(" or ")}",
         )

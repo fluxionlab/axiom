@@ -172,7 +172,7 @@ fn beside(s : @m.Line[Slip, @m.Reader], h : @m.Host[Slip, @m.Plain]) -> Unit {
   ignore(s.has(seat, x => x[slip.f.holder].equals(x.id()))) //! 4014 4018
   ignore(s.has(seat, x => x.id())) //! 4014
   ignore(s.has(seat, x => x[seat.f.who.then(user.f.active)]))
-  ignore(s.has(shop, x => x[shop.f.helper.now_then(user.f.name)].is_none()))
+  ignore(s.has(shop, x => x[shop.f.helper.maybe_now_then(user.f.name)].is_none()))
   ignore(s.has(seat, x => x.holds(active))) //! 4014
   ignore(s.has(seat, x => x.holds_at(seat.f.now, active))) //! 4014 4018
   // A row under a lock has nothing beside it: that is a policy, or whose a named row is.

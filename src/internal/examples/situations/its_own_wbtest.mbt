@@ -112,7 +112,7 @@ async fn amended(
         d.done,
         @m.count(crate_, by=f.dock, where_=x => x[f.st].among([D])),
       )
-      w.compute(d.weight, @m.sum(crate_, by=f.dock, value=f.n))
+      w.compute(d.weight, @m.sum(crate_, by=f.dock, value=x => x[f.n]))
       w.compute(
         d.heavy,
         @m.count(crate_, by=f.dock, where_=x => x[f.n].at_least(@m.lit(100L))),
@@ -141,7 +141,7 @@ async fn amended(
     },
   )
   on_both(name, expect, async fn(store) {
-    let t = @trial.Trial::open([mod], store~, starts_at=start, numbered=true)
+    let t = opened_unsaid([mod], store, numbered=true)
     let here = t.seed(dock, [@trial.holds(dock.f.n, 0L)])
     let ids : Array[@m.Id[Crate]] = []
     for k in 1L..<3L {
@@ -430,7 +430,7 @@ async test "one more: a row comes in because somebody is erased" {
       },
     )
     on_both(name, expect, async fn(store) {
-      let t = @trial.Trial::open([mod], store~, starts_at=start, numbered=true) catch {
+      let t = opened_unsaid([mod], store, numbered=true) catch {
         @app.Rejected(found) =>
           return "not opened: \{found.map(f => "\{f}").join("; ")}"
       }

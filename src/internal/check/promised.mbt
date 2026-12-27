@@ -3,6 +3,6 @@
 
 ///|
 let promised : Array[Rule] = [
-  written_once, by_setting, own_row, not_computed, nothing_when_due, zone_named,
-  json_written, newborn, left_out, of_another,
+  written_once, by_setting, own_row, not_computed, nothing_when_due, ..alike, ..projected,
+  zone_named, json_written, newborn, left_out, of_another,
 ]

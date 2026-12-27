@@ -571,7 +571,7 @@ test "what is looked up from the row above has no column" {
           ty: Id("Person"),
         }),
         source: "Pet",
-        by: "mother",
+        by: Refers("mother"),
         where_: Lit(Bool(true)),
       },
     ],

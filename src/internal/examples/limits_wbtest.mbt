@@ -120,7 +120,7 @@ priv struct MiddleStep {
 /// What `by_way_of` is listed with: the way is told whole.
 let by_way_listed : Array[String] = [
   "First.p text(0..9) personal of First(id) shared with User(start.to.boss)", "Last.boss points? -> User, MUTABLE because \"for now\"",
-  "First: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]",
+  "First: NEVER ERASED by a state   [no state of it erases him, so nothing does]",
 ]
 
 ///|
@@ -294,7 +294,9 @@ let limits : Array[Example] = [
         }),
       ]),
     ],
-    ["C18 X.a: erases a X, and nothing personal is held by one"],
+    [
+      "C18 X.a: erases a X, and nothing personal is held by one: say of what is his that he holds it (held_by). Something he has left as somebody else, before he had an account, goes with him when a rule brings that row into a state that erases it",
+    ],
   ),
   opened(
     "erases_by_two",
@@ -307,7 +309,7 @@ let limits : Array[Example] = [
     }),
     [
       "X.a state on|off erases on off", "X.b state on|off erases on off", "X.p text(0..9) personal of X(id)",
-      "X: a = off, b = off",
+      "X: a = off, b = off   [no rule brings one there, so nothing does]",
     ],
   ),
   // ---- whose the data are
@@ -421,7 +423,7 @@ let limits : Array[Example] = [
     }),
     [
       "X.p text(0..9) personal of X(id) shared with User(to)", "X.to points? -> User, MUTABLE because \"told once\"",
-      "X: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]",
+      "X: NEVER ERASED by a state   [no state of it erases him, so nothing does]",
     ],
   ),
   refused(
@@ -553,7 +555,7 @@ let limits : Array[Example] = [
     }),
     [
       "X.a secret list of text(0..9)? personal of X(id)", "X.b secret int   [has no owner: nobody can see it]",
-      "X: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]",
+      "X: NEVER ERASED by a state   [no state of it erases him, so nothing does]",
     ],
   ),
   opened(

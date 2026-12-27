@@ -108,6 +108,63 @@ let round_pen : @m.Pen[Round] = @m.pen(@m.name("Round"), c => {
 let round : @m.Entity[Round] = round_pen.entity()
 
 ///|
+/// Of each number of a bar, that there are any pints with it. Nobody writes it.
+struct Size {
+  bar : @m.Field[Size, @m.Id[Bar], @m.Link]
+  n : @m.Field[Size, Int64, @m.Fixed]
+  many : @m.Field[Size, Int64, @m.Derived]
+}
+
+///|
+let size : @m.Entity[Size] = @m.projection(
+  @m.name("Size"),
+  of=pint,
+  many="many",
+  (g, many) => {
+    bar: g.by_ref("bar_id", pint.f.bar),
+    n: g.by("n", pint.f.n),
+    many,
+  },
+)
+
+///|
+/// That there are any guests in a bar, and how much its pints come to.
+struct Crowd {
+  bar : @m.Field[Crowd, @m.Id[Bar], @m.Link]
+  many : @m.Field[Crowd, Int64, @m.Derived]
+  drunk : @m.Field[Crowd, Int64, @m.Derived]
+}
+
+///|
+let crowd : @m.Entity[Crowd] = @m.projection(
+  @m.name("Crowd"),
+  of=guest,
+  many="many",
+  (g, many) => {
+    bar: g.by_ref("bar_id", guest.f.bar),
+    many,
+    drunk: g.derived("drunk", @m.int),
+  },
+)
+
+///|
+/// That there are any who still count. Which rows count is told by those rows alone: what stands in another, or is
+/// computed, cannot be asked there. So nobody but whoever writes a guest has a say in whether there is such a row.
+struct Party {
+  bar : @m.Field[Party, @m.Id[Bar], @m.Link]
+  many : @m.Field[Party, Int64, @m.Derived]
+}
+
+///|
+let party : @m.Entity[Party] = @m.projection(
+  @m.name("Party"),
+  of=guest,
+  many="many",
+  (g, many) => { bar: g.by_ref("bar_id", guest.f.bar), many, },
+  where_=x => guests.is_live(x.id()),
+)
+
+///|
 struct Stool {
   bar : @m.Field[Stool, @m.Id[Bar], @m.Link]
   place : @m.Field[Stool, Int64, @m.Fixed]

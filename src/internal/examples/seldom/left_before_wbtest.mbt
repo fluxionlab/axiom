@@ -416,3 +416,30 @@ async test "it is said that it was he while he leaves, on PostgreSQL" {
     t.close()
   })
 }
+
+///|
+/// Nobody finds out by himself whose the number was: where no rule brings its row there, whoever reads the listing is told.
+test "a number that no rule takes away is told of in the listing" {
+  let erased_on = (modules : Array[@m.Module]) => {
+    @app.listing(modules)
+    .split("\n")
+    .map(line => line.to_owned())
+    .filter(line => line.has_prefix("CallerIn: ") || line.has_prefix("Mate: "))
+    .collect()
+  }
+  @debug.debug_inspect(
+    erased_on(deck(true)),
+    content=(
+      #|["CallerIn: kept = off", "Mate: aboard = off"]
+    ),
+  )
+  @debug.debug_inspect(
+    erased_on([@m.module_("contacts", [caller_in.part(), mate.part()])]),
+    content=(
+      #|[
+      #|  "CallerIn: kept = off   [no rule brings one there, so nothing does]",
+      #|  "Mate: aboard = off   [no rule brings one there, so nothing does]",
+      #|]
+    ),
+  )
+}

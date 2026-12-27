@@ -13,7 +13,8 @@ pub fn Program::goes_along(self : Program, entity : String) -> Array[String] {
 }
 
 ///|
-/// A column that points at rows of some entity.
+/// A column that points at rows of some entity. Those of an entity nobody writes are left out: what they point at is
+/// pointed at by the rows they are made of as well, and with these they go.
 #derive(Eq, Debug)
 pub(all) struct Pointing {
   entity : String
@@ -26,6 +27,7 @@ pub(all) struct Pointing {
 pub fn Program::pointing_at(self : Program, entity : String) -> Array[Pointing] {
   let out = []
   for e in self.entities {
+    guard e.projects is None else { continue }
     for c in e.columns {
       if c.ty.points_to() == Some(entity) {
         let too = self.limits_of(e.name) is Some(limits) &&

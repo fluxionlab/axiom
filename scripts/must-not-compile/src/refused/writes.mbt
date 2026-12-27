@@ -214,10 +214,10 @@ pub fn formulas(till : @m.Entity[Till]) -> Unit {
   let open = (r : @m.Raw[Till, @m.Plain]) => r[t.open]
   ignore(@m.count(till, by=t.shop))
   ignore(@m.count(till, by=t.loose)) //! 4018
-  ignore(@m.sum(till, by=t.shop, value=t.no))
-  ignore(@m.sum(till, by=t.shop, value=t.open)) //! 4018
-  ignore(@m.sum(till, by=t.loose, value=t.no)) //! 4018
-  ignore(@m.sum(till, by=t.shop, value=t.sum)) //! 4018
+  ignore(@m.sum(till, by=t.shop, value=x => x[t.no]))
+  ignore(@m.sum(till, by=t.shop, value=x => x[t.open])) //! 4018
+  ignore(@m.sum(till, by=t.loose, value=x => x[t.no])) //! 4018
+  ignore(@m.sum(till, by=t.shop, value=x => x[t.sum])) //! 4018
   ignore(@m.latest(till, by=t.shop, value=no, order=no))
   ignore(@m.latest(till, by=t.shop, value=no, order=open)) //! 4018
   ignore(@m.latest(till, by=t.loose, value=no, order=no)) //! 4018

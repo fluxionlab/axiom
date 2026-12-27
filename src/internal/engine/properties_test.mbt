@@ -15,6 +15,7 @@ let stamped : @plan.EntityPlan = {
     column("data", Opt(List(List(Int))), Kept(Ok(Null))),
     state("state", ["New", "Done"], ["New"], [("New", ["Done"])]),
   ],
+  projects: None,
 }
 
 ///|
@@ -63,7 +64,7 @@ fn shelf(
         column: "things",
         formula: Count,
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: yes,
       },
       {
@@ -71,7 +72,7 @@ fn shelf(
         column: "total",
         formula: Sum(cell(Line, "Thing", "n", Int)),
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: yes,
       },
       {
@@ -82,7 +83,7 @@ fn shelf(
           by=cell(Line, "Thing", "no", Int),
         ),
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: yes,
       },
       {
@@ -90,7 +91,7 @@ fn shelf(
         column: "ready",
         formula: Count,
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: same(
           cell(Line, "Thing", "state", OneOf(["New", "Done"])),
           Lit(Choice("Done")),
@@ -104,7 +105,7 @@ fn shelf(
           by=cell(Line, "Thing", "no", Int),
         ),
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: yes,
       },
       {
@@ -117,7 +118,7 @@ fn shelf(
           ty: Int,
         }),
         source: "Box",
-        by: "box",
+        by: Refers("box"),
         where_: yes,
       },
     ],

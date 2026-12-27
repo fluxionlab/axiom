@@ -666,8 +666,8 @@ pub async fn received_all(
 
 ///|
 /// Concludes it without a dispatch having done it: refused, given up, differing, closed. One that
-/// was done is concluded by `land`. When it is `Done`, the personal data of which nobody knows whose
-/// they are go; when it is given up or `Closed`, all of them. After the others they stay, as somebody
+/// was done is concluded by `land`. When it is `Done`, its secrets go, and the personal data of which nobody
+/// knows whose they are; when it is given up or `Closed`, all of them. After the others they stay, as somebody
 /// may still have it done. One that was given up and is told again has those of the new telling.
 pub async fn conclude(
   tx : &@driver.TransactionConn,
@@ -676,7 +676,25 @@ pub async fn conclude(
   conclusion : Conclusion,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  { tables, tx, }.concluded(id, conclusion, at)
+  let writer : Writer = { tables, tx, }
+  writer.concluded(id, conclusion, at)
+  // What is done in a dispatch has none left.
+  if conclusion is Done {
+    writer.without_secrets(id)
+  }
+}
+
+///|
+/// Whose the personal data are that were put down as nobody's: by a version that was replaced, which cannot tell, or
+/// before he was there. What is of somebody who has been erased since goes. `told`: whose the items of an answer are.
+/// Before it is concluded and stays.
+pub async fn whose_now(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  received : Received,
+  told : Map[String, Array[Owner]],
+) -> Unit raise @run.Stop {
+  { tables, tx, }.whose_now(received, told)
 }
 
 ///|

@@ -83,7 +83,7 @@ pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
   for part in parts {
     match part {
       Entity(e, _) => {
-        let { name, columns, } = e
+        let { name, columns, projects: _, } = e
         for c in columns {
           let { name: column, ty, how: _, owners: _, group: _, } = c
           ty.mistakes("\{name}.\{column}", out)
@@ -141,7 +141,7 @@ pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
         let { name: _, query, until: _, } = w
         query.mistakes(out)
       }
-      Timer(_) | Unfinished(_) | Contact(_) => ()
+      Timer(_) | Unfinished(_) => ()
     }
   }
   out

@@ -199,26 +199,15 @@ fn Work::changes_as_first(
   makes : Array[(String, @plan.Cells)],
 ) -> Unit raise @eval.Short {
   guard then is Apply(effects) && eyes.host is Some(host) else { return }
-  let now = match host {
+  let was = match host {
     Row(key) =>
       match self.store.get(key) {
-        Some(row) => row.cells.copy()
+        Some(row) => row.cells
         None => return
       }
-    Kept(_, cells) | Caused(_, cells) | Given(_, _, cells) => cells.copy()
+    Kept(_, cells) | Caused(_, cells) | Given(_, _, cells) => cells
   }
-  each_as_far(effects, effect => {
-    match effect {
-      Set(cell) => now[cell.column] = self.cell(entity, cell, eyes)
-      SetIfGiven(cell) =>
-        if @eval.value(cell.value, eyes) is One(given) &&
-          given.get("to") is Some(value) {
-          now[cell.column] = value
-        }
-      Moves(column~, to~, ..) => now[column] = Text(to)
-      Born(entity=_, _) | Remove => ()
-    }
-  })
+  let now = self.written_over(entity, effects, was, eyes)
   let after = match host {
     Row(key) | Kept(key, _) | Caused(key, _) => At::Kept(key, now)
     Given(entity, id, _) => Given(entity, id, now)
@@ -238,6 +227,31 @@ fn Work::changes_as_first(
     guard effect is Born(entity~, cells) else { return }
     self.comes_as_first(entity, self.cells(entity, cells, eyes), makes)
   })
+}
+
+///|
+/// These cells with what the rule writes into them.
+fn Work::written_over(
+  self : Work,
+  entity : String,
+  effects : Array[@plan.EffectPlan],
+  was : @plan.Cells,
+  eyes : Eyes,
+) -> @plan.Cells raise @eval.Short {
+  let now = was.copy()
+  each_as_far(effects, effect => {
+    match effect {
+      Set(cell) => now[cell.column] = self.cell(entity, cell, eyes)
+      SetIfGiven(cell) =>
+        if @eval.value(cell.value, eyes) is One(given) &&
+          given.get("to") is Some(value) {
+          now[cell.column] = value
+        }
+      Moves(column~, to~, ..) => now[column] = Text(to)
+      Born(entity=_, _) | Remove => ()
+    }
+  })
+  now
 }
 
 ///|
@@ -277,7 +291,7 @@ fn Work::goes_along(
   been[key] = ()
   each_as_far([true, false], below => {
     guard below else { return self.goes_up(key, Some(row.cells), None) }
-    each_as_far(self.facts().pointing.get(key.entity).unwrap_or([]), one => {
+    each_as_far(self.facts().pointing_at(key.entity), one => {
       let (entity, column, too) = one
       if too {
         each_as_far(self.store.children({ entity, column, of: key.id, }), id => {

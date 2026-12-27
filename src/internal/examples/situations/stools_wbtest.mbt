@@ -993,7 +993,7 @@ fn stools_module(
     wires=w => {
       w.compute(
         hall.f.sum,
-        @m.sum(stool, by=stool.f.hall, value=stool.f.n, where_=x => {
+        @m.sum(stool, by=stool.f.hall, value=x => x[stool.f.n], where_=x => {
           x[stool.f.st].among(counted)
         }),
       )

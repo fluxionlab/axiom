@@ -220,6 +220,36 @@ struct Label {
 }
 
 ///|
+/// There is one for all boxes of a shelf that count and have the same number, as long as there is one of them.
+struct Place {
+  shelf : @m.Field[Place, @m.Id[Shelf], @m.Link]
+  k : @m.Field[Place, Int64, @m.Fixed]
+  boxes : @m.Field[Place, Int64, @m.Derived]
+  /// What these come to together.
+  worth : @m.Field[Place, Int64, @m.Derived]
+  /// Of others, which may be there before it: marks with this number, and boxes that are worth as much as the number is.
+  marks : @m.Field[Place, Int64, @m.Derived]
+  as_much : @m.Field[Place, Int64, @m.Derived]
+}
+
+///|
+/// It goes by itself, whether there is such a place or not.
+struct Mark {
+  shelf : @m.Field[Mark, @m.Id[Shelf], @m.Link]
+  k : @m.Field[Mark, Int64, @m.Fixed]
+}
+
+///|
+/// Boxes with these two numbers, and those with the two the other way round.
+struct Pair {
+  shelf : @m.Field[Pair, @m.Id[Shelf], @m.Link]
+  a : @m.Field[Pair, Int64, @m.Fixed]
+  b : @m.Field[Pair, Int64, @m.Fixed]
+  alike_ : @m.Field[Pair, Int64, @m.Derived]
+  turned : @m.Field[Pair, Int64, @m.Derived]
+}
+
+///|
 /// What tells that a box counts.
 #derive(Eq, @debug.Debug)
 priv enum Tells {
@@ -292,6 +322,10 @@ priv enum Kind {
   Latest
   Earliest
   Lookup
+  /// Rows that are there as long as others are, and what is kept on them of others that may have come first.
+  Stands
+  /// Two counts by the same two columns, one of them the other way round.
+  Turned
   Key
   /// The last rule finds the row with a key, or makes one.
   Finds

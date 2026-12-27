@@ -1,5 +1,5 @@
-// Somebody who visits a hall without an account, and may later say with one that it was them. What is
-// kept of the visitor is personal data of the visitor's; once the account is known it is of that too.
+// Somebody who visits a hall without an account. What is kept of the visitor is personal data of the visitor's, and
+// nobody who can call is the one it is of.
 
 ///|
 /// They have no account.
@@ -11,40 +11,6 @@ pub struct Visitor {
 /// Another who has none, and never will.
 pub struct Passer {
   hall : @m.Field[Passer, @m.Id[Hall], @m.Link]
-}
-
-///|
-pub(all) enum Said {
-  /// It is said, and nobody has looked into it.
-  Open
-  Sure
-  Untrue
-}
-
-///|
-pub impl @m.Choice for Said with fn text(self) {
-  match self {
-    Open => "open"
-    Sure => "sure"
-    Untrue => "untrue"
-  }
-}
-
-///|
-pub impl @m.State for Said with fn next(self) {
-  match self {
-    Open => [Sure, Untrue]
-    Sure => [Untrue]
-    Untrue => []
-  }
-}
-
-///|
-/// Somebody with an account says that they were that visitor.
-pub struct ThatWasMe {
-  visitor : @m.Field[ThatWasMe, @m.Id[Visitor], @m.Link]
-  person : @m.Field[ThatWasMe, @m.Id[Person], @m.Link]
-  state : @m.Field[ThatWasMe, Said, @m.Staged]
 }
 
 ///|
@@ -78,16 +44,6 @@ let passer_pen : @m.Pen[Passer] = @m.pen(passer_name, c => {
 
 ///|
 let passer : @m.Entity[Passer] = passer_pen.entity()
-
-///|
-let that_was_me_pen : @m.Pen[ThatWasMe] = @m.pen(@m.name("ThatWasMe"), c => {
-  visitor: c.refers("visitor", visitor_name),
-  person: c.refers("person", person_name),
-  state: c.state("state", all=[Said::Open, Sure, Untrue], born=[Open]),
-})
-
-///|
-let that_was_me : @m.Entity[ThatWasMe] = that_was_me_pen.entity()
 
 ///|
 let visit_pen : @m.Pen[Visit] = @m.pen(@m.name("Visit"), c => {
@@ -146,28 +102,6 @@ let visits : @m.Query[Visits] = @m.query(
 )
 
 ///|
-let contacts : Array[@plan.ContactPlan] = [
-  {
-    entity: "Visitor",
-    same_as: "ThatWasMe",
-    contact: "visitor",
-    account: "person",
-    while_: Some(("state", ["sure"])),
-    on_behalf: None,
-    never: None,
-  },
-  {
-    entity: "Passer",
-    same_as: "",
-    contact: "",
-    account: "",
-    while_: None,
-    on_behalf: None,
-    never: Some("nobody who walks by has an account"),
-  },
-]
-
-///|
 async fn Halls::a_visit(self : Halls) -> Unit {
   self.put("Visitor", "v1", [("hall", Text("h1"))])
   self.put("Visitor", "v2", [("hall", Text("h1"))])
@@ -180,21 +114,6 @@ async fn Halls::a_visit(self : Halls) -> Unit {
     ("phone", Text("100")),
     ("pin", Text("pin of v1")),
     ("passer_pin", Text("pin of a passer")),
-  ])
-}
-
-///|
-async fn Halls::says_it_was_them(
-  self : Halls,
-  id : String,
-  visitor : String,
-  person : String,
-  state : String,
-) -> Unit {
-  self.put("ThatWasMe", id, [
-    ("visitor", Text(visitor)),
-    ("person", Text(person)),
-    ("state", Text(state)),
   ])
 }
 
@@ -222,44 +141,18 @@ async fn whose_a_visitor_is(h : Halls) -> Unit {
     "text: was here, phone: 100, pin: hidden, passer_pin: hidden",
     ["[\"Visitor\",\"v1\"]"],
   )
+  // What is of the passer is hidden from her too, whose number is hers.
   assert_eq(h.sees_the_visit("ann"), nobody_knows)
-  // Somebody was another visitor, and somebody says it and it is not sure.
-  h.says_it_was_them("t0", "v2", "ann", "sure")
-  h.says_it_was_them("t1", "v1", "ann", "open")
-  assert_eq(h.sees_the_visit("ann"), nobody_knows)
-  h.set("ThatWasMe", "t1", "state", Text("sure"))
-  // It is her own now: she sees what is secret, and that she looks is not written down. What is of the
-  // passer stays hidden, whose number is hers.
-  assert_eq(
-    h.sees_the_visit("ann"),
-    ("text: was here, phone: 100, pin: pin of v1, passer_pin: hidden", []),
-  )
-  // To the others it is as hidden as before, and it is her they have looked at.
-  assert_eq(
-    h.sees_the_visit("cat"),
-    (
-      "text: was here, phone: 100, pin: hidden, passer_pin: hidden",
-      ["[\"Person\",\"ann\"]"],
-    ),
-  )
-  h.set("ThatWasMe", "t1", "state", Text("untrue"))
-  assert_eq(h.sees_the_visit("ann"), nobody_knows)
+  assert_eq(h.sees_the_visit("cat"), nobody_knows)
 }
 
 ///|
 async fn a_visitor_is_erased(h : Halls) -> Unit {
   h.a_visit()
-  h.says_it_was_them("t1", "v1", "ann", "open")
   let gone = ("text: gone, phone: gone, pin: hidden, passer_pin: hidden", [])
   let there = "text: was here, phone: 100, pin: hidden, passer_pin: hidden"
   h.is_erasing("ann")
   assert_eq(h.sees_the_visit("cat").0, there)
-  // Whoever has the account is being erased, and with them what they left before they had it.
-  h.set("ThatWasMe", "t1", "state", Text("sure"))
-  assert_eq(h.sees_the_visit("cat"), gone)
-  h.set("ThatWasMe", "t1", "state", Text("untrue"))
-  assert_eq(h.sees_the_visit("cat").0, there)
-  // Or the visitor themselves.
   h.env.driver.execute(
     "INSERT INTO \{@names.kernel_table(Erasing)} (\"who\", \"id\", \"event\") VALUES ('Visitor', 'v1', 'e2')",
     [],
@@ -289,10 +182,6 @@ async fn a_replay_of_a_visit(h : Halls) -> Unit {
   let not_his = @debug.to_string(gives("cat"))
   assert_eq(@debug.to_string(gives("ann")), not_his)
   assert_false(not_his.contains("pin of v1"), msg=not_his)
-  h.says_it_was_them("t1", "v1", "ann", "sure")
-  let his = @debug.to_string(gives("ann"))
-  assert_true(his.contains("pin of v1"), msg=his)
-  assert_eq(@debug.to_string(gives("cat")), not_his)
 }
 
 ///|

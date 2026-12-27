@@ -479,7 +479,23 @@ async fn Desk::any_erased_since(
     }
     self.go_all(tx, sights, path)
     let hosts = ids_at({ ..path, column: "id", })
-    let below = self.rows(tx, derived.source, derived.by, hosts)
+    let below = match derived.by {
+      Refers(column) => self.rows(tx, derived.source, column, hosts)
+      Alike(pairs) => {
+        let keys = self
+          .rows(tx, derived.entity, "id", hosts)
+          .map(host => {
+            let key : @plan.Cells = Map([])
+            for pair in pairs {
+              key[pair.0] = host.cells.get(pair.1).unwrap_or(Null)
+            }
+            key
+          })
+        self.tables
+        .alike(tx, derived.source, derived.by.columns(), keys)
+        .flatten()
+      }
+    }
     let below = below.map(row => { ..first, host: row, there: Map([]), })
     if self.any_erased_since(tx, below, takes, since) {
       return true
@@ -632,12 +648,6 @@ async fn Desk::owners(
     err => raise err
   }
   guard self.row(tx, host) is Some(row) else { return [] }
-  let of_answer : @plan.Stored = {
-    key: { entity: process, id: "", },
-    cells,
-    version: 0,
-    event: "",
-  }
   let out = []
   for item in plan.receipt {
     let all : Array[@land.Owner] = []
@@ -645,15 +655,11 @@ async fn Desk::owners(
       if owner.shared {
         continue
       }
-      let eyes = self.sight(
-        if owner.path.from == process {
-          of_answer
-        } else {
-          row
-        },
-      )
-      eyes.fetch(tx, Cell(Host, owner.path))
-      let id = @eval.View::cell(eyes, Host, owner.path) catch { _ => Null }
+      let id = if owner.path.from == process {
+        self.told_by(tx, cells, owner.path)
+      } else {
+        self.found_from(tx, row, owner.path)
+      }
       guard id is Text(id) else { continue }
       let one : @land.Owner = { kind: owner.to, id, }
       if !all.contains(one) {
@@ -665,6 +671,46 @@ async fn Desk::owners(
     }
   }
   out
+}
+
+///|
+/// What stands at the end of a way that begins in the answer. That is no row: its items go by their names, one that
+/// is called `id` as well.
+async fn Desk::told_by(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  cells : @plan.Cells,
+  path : @plan.Path,
+) -> @plan.Value {
+  match path.hops {
+    [] => cells.get(path.column).unwrap_or(Null)
+    [first, .. rest] => {
+      guard cells.get(first.via) is Some(Text(id)) &&
+        self.row(tx, { entity: first.to, id, }) is Some(row) else {
+        return Null
+      }
+      self.found_from(tx, row, {
+        ..path,
+        from: first.to,
+        hops: rest.to_owned(),
+      })
+    }
+  }
+}
+
+///|
+/// The same from a row.
+async fn Desk::found_from(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  row : @plan.Stored,
+  path : @plan.Path,
+) -> @plan.Value {
+  let eyes = self.sight(row)
+  eyes.fetch(tx, Cell(Host, path))
+  @eval.View::cell(eyes, Host, path) catch {
+    _ => Null
+  }
 }
 
 ///|
