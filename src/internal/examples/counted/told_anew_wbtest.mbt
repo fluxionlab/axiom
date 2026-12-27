@@ -46,6 +46,9 @@ let bowl : @m.Entity[Bowl] = bowl_pen.entity()
 struct Poster {
   bowl : @m.Field[Poster, @m.Id[Bowl], @m.Link]
   panel : @m.Field[Poster, @m.Id[Panel], @m.Link]
+  /// Where it would go if it had been marked often.
+  spare : @m.Field[Poster, @m.Id[Panel], @m.Link]
+  marks : @m.Field[Poster, Int64, @m.Mutable]
   owner : @m.Field[Poster, @m.Id[Patron], @m.Link]
   nr : @m.Field[Poster, Int64, @m.Fixed]
   body : @m.Field[Poster, @m.Personal[String], @m.Fixed]
@@ -58,6 +61,8 @@ fn poster_columns(c : @m.Columns[Poster]) -> Poster {
   {
     bowl: c.refers("bowl_id", bowl.name, on_remove=RemoveToo),
     panel: c.refers("panel_id", panel.name),
+    spare: c.refers("spare_id", panel.name),
+    marks: c.mutable("marks", @m.int),
     owner,
     nr: c.col("nr", @m.int),
     body: c.held_by(
@@ -176,6 +181,7 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
       patron.f.state.born(Open),
     ])
     let out = [at.row(), by.row()]
+    let mut first = None
     for nr in 0L..<args[i.many] {
       let its = hall_pen.numbered(ctx, i.halls, [hall.f.state.born(Open)])
       let who = reeve_pen.numbered(ctx, i.reeves, [reeve.f.level.to(1L)])
@@ -183,9 +189,14 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
         panel.f.hall.to(its.id()),
         panel.f.reeve.to(who.id()),
       ])
+      if first is None {
+        first = Some(on.id())
+      }
       let one = poster_pen.numbered(ctx, i.posters, [
         poster.f.bowl.to(at.id()),
         poster.f.panel.to(on.id()),
+        poster.f.spare.to(first.unwrap()),
+        poster.f.marks.to(0L),
         poster.f.owner.to(by.id()),
         poster.f.nr.to(nr),
         poster.f.body.to(@m.Personal::of("yes")),
@@ -311,17 +322,25 @@ let told_anew : @m.Module = @m.module_(
         ),
       ]
     })
-    // Each comes down for itself, and causes this for itself.
+    // Each comes down for itself, and causes this for itself. It is marked first, and nobody can tell before that
+    // it is still on its own panel that it leaves something.
+    let panel_of = (x : @m.Host[Poster, Poster]) => {
+      @m.choose(x[f.marks].at_least(@m.lit(9L)), x[f.spare], x[f.panel])
+    }
+    let by_nr = (e : @m.Event[Poster, Poster]) => [e[f.nr].first_least()]
     w.on(f.state.enters(Ended), [
       @m.at(poster, _ => @m.own_row(), (x, _) => {
+        @m.always(poster_pen.apply(x.set(f.marks, x[f.marks] + @m.lit(1L))))
+      }).in_turn(place=0, by=by_nr),
+      @m.at(poster, _ => @m.own_row(), (x, _) => {
         @m.always(
-          @m.apply(@m.born(shred, _ => [shred.f.panel.from(x[f.panel])]), more=[
+          @m.apply(@m.born(shred, _ => [shred.f.panel.from(panel_of(x))]), more=[
             @m.born(trace, _ => {
-              [trace.f.panel.from(x[f.panel]), trace.f.nr.from(x[f.nr])]
+              [trace.f.panel.from(panel_of(x)), trace.f.nr.from(x[f.nr])]
             }),
           ]),
         )
-      }),
+      }).in_turn(place=1, by=by_nr),
     ])
     w.when_asked(makes_room, (i, _) => {
       [
@@ -340,6 +359,8 @@ let told_anew : @m.Module = @m.module_(
                     [
                       f.bowl.from(x[f.bowl]),
                       f.panel.from(x[f.panel]),
+                      f.spare.from(x[f.spare]),
+                      f.marks.from(x[f.marks]),
                       f.owner.from(x[f.owner]),
                       f.nr.from(x[f.nr] + @m.lit(1000L)),
                       f.body.from(x[f.body]),
