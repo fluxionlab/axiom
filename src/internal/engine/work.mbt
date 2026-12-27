@@ -392,8 +392,8 @@ async fn Work::take_now(self : Work) -> Unit {
     }
   }
   let env = self.run.engine.env
-  // It is done after it was received, whatever the clock says here: of two things received at once, or by
-  // clocks that differ, the later one is put down with a later moment than it was.
+  // It is done after it was received, whatever the clock says here: that of whoever took it may be ahead of
+  // this one.
   let clock = (env.clock)()
   let now = if clock < self.received { self.received } else { clock }
   self.now = Some(now)
