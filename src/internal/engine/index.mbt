@@ -11,6 +11,11 @@ priv struct Index {
   facts : Facts
   /// What is computed from the rows of each entity, and its place.
   taken : Map[String, Array[(Int32, @plan.DerivedPlan)]]
+  /// The entities that have checks or timers, and those above whose rows there are any of these.
+  checked_below : Map[String, Unit]
+  /// Of the rows above it, what the checks of a row of this entity go by, and the same of what a timer waits for.
+  checks_above : Map[String, Array[@locks.Above]]
+  waits_above : Map[String, Array[@locks.Above]]
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Of each entity the columns by which rows are looked for: the references, those that stand in a key, and those
@@ -70,6 +75,33 @@ fn Index::new(program : @plan.Program) -> Index {
       .map(c => c.name)
       .collect()
   }
+  let checked_below = Map([])
+  let above = program.limits
+    .filter(limits => limits.checks is [_, ..])
+    .map(limits => limits.entity)
+  above.append(program.timers.map(t => t.entity))
+  while above.pop() is Some(name) {
+    guard !checked_below.contains(name) && program.entity(name) is Some(entity) else {
+      continue
+    }
+    checked_below[name] = ()
+    for column in entity.columns {
+      if column.ty.points_to() is Some(to) {
+        above.push(to)
+      }
+    }
+  }
+  let checks_above : Map[String, Array[@locks.Above]] = Map([])
+  for limits in program.limits {
+    checks_above[limits.entity] = limits.checks
+      .iter()
+      .flat_map(c => @locks.above(program, limits.entity, c.cond).iter())
+      .collect()
+  }
+  let waits_above : Map[String, Array[@locks.Above]] = Map([])
+  for t in program.timers {
+    waits_above[t.name] = @locks.above(program, t.entity, t.while_)
+  }
   let can_go = Map([])
   let goes = (entity : String) => {
     let left = [entity]
@@ -105,6 +137,9 @@ fn Index::new(program : @plan.Program) -> Index {
     shared,
     facts,
     taken,
+    checked_below,
+    checks_above,
+    waits_above,
     lines,
     found_by,
     can_go,

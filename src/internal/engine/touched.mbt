@@ -148,6 +148,7 @@ fn Touched::with_these(
 ///|
 /// From here on the row is this, or is gone. Every change of a row goes by here.
 fn Work::puts(self : Work, key : @plan.RowKey, row : @plan.Stored?) -> Unit {
+  self.sees_it_move(key, row)
   let now = self.store.now
   if now.lines is Some(lines) &&
     self.run.engine.index.lines.get(key.entity) is Some(all) {

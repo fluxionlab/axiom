@@ -126,6 +126,7 @@ pub fn strength(
     | Answered
     | AnsweredLate
     | Due
+    | Waits
     | Received => Change
     Host | Total | TotalUp | RemovedParent | ErasedOf => written
     Erased | Removed | RemovedToo => Strong

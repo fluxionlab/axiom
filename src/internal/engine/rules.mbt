@@ -413,6 +413,7 @@ async fn Work::act(
           } else {
             Worked(value, self.has_a_say(Cell(own(), cell.column), read))
           }
+          self.is_worked_out_anew(own(), cell, eyes)
         }
       }
       SetIfGiven(cell) => {
@@ -426,6 +427,7 @@ async fn Work::act(
             value,
             self.has_a_say(Cell(key, cell.column), read),
           )
+          self.is_worked_out_anew(key, cell, eyes)
         }
       }
       Moves(column~, from~, to~, or_refuse~) => {
@@ -524,15 +526,17 @@ async fn Work::act(
       Some(values) => values
       None => self.ask(() => self.cells(born, cells, eyes))
     }
-    ignore(
-      self.insert(
-        born,
-        values,
-        { ..doing, effect, },
-        by?,
-        made_by=(cells, eyes),
-      ),
+    let met = self.come_upon.length()
+    let key = self.insert(
+      born,
+      values,
+      { ..doing, effect, },
+      by?,
+      made_by=(cells, eyes),
     )
+    if self.come_upon.length() > met {
+      self.is_told_the_same(key, cells, eyes)
+    }
   }
   if removes is Some(effect) {
     self.remove(own(), { ..doing, effect, })

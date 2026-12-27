@@ -1,6 +1,9 @@
 // What was gone by once is another by the end: whether that is seen does not hang on how it was written.
 import {
   "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/internal/trial" @bench,
   "fluxionlab/axiom/model" @m,
   "fluxionlab/axiom/trial",

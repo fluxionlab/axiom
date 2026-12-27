@@ -209,7 +209,18 @@ async fn closing(bench : Bench, f : async (Bench) -> Unit) -> Unit {
       _ => ()
     }
   })
-  f(bench)
+  // Whoever has caught it, or has let a worker do it, may not have seen this; and a test tells only of a failure what it says.
+  let shows = () => {
+    if bench.engine.broke().iter().find_first(w => w.has_prefix("ANEW-SHOWS: "))
+      is Some(why) {
+      fail(why)
+    }
+  }
+  {
+    errdefer shows()
+    f(bench)
+  }
+  shows()
   bench.close()
 }
 

@@ -33,18 +33,26 @@ fn Work::writes(self : Work) -> Array[@land.Write] {
 
 ///|
 /// Nothing is written where something was gone by that is not held, or where one of the rows that are
-/// written is not: see `Work::not_held`. In a test, and of the keys, whoever writes says so.
+/// written is not, be it only that a timer of it has gone off or may again: see `Work::not_held`. In a test, and of
+/// the keys, whoever writes says so.
 fn Work::holds_what_it_writes(
   self : Work,
   writes : Array[@land.Write],
+  fired : Array[@land.Fired],
 ) -> Unit raise Anew {
   guard !self.run.engine.env.in_test else { return }
+  let rows : Array[(@plan.RowKey, @plan.Strength)] = []
   for write in writes {
-    let (row, need) : (@plan.RowKey, @plan.Strength) = match write {
-      Born(_, ..) => continue
-      Changed(row, ..) => (row, Change)
-      Removed(row, ..) => (row, Strong)
+    match write {
+      Born(_, ..) => ()
+      Changed(row, ..) => rows.push((row, Change))
+      Removed(row, ..) => rows.push((row, Strong))
     }
+  }
+  // Of one it has made nothing has gone off yet, and what goes off is there.
+  rows.append(fired.map(f => (f.row, @plan.Strength::Change)))
+  for one in rows {
+    let (row, need) = one
     if !(self.run.held.row(row) is Some(has) && has.at_least(need)) {
       self.run.memory.known.row(row, need, NotForeseen)
       self.run.lacks = Some("\{row.entity} \{row.id} is written and not held")

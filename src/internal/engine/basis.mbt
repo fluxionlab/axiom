@@ -198,14 +198,41 @@ fn Work::gone_through(self : Work, one : BasisSet, column : String) -> Bool {
 }
 
 ///|
+/// Whether something that refuses has asked, after `tick`, for what the decision has gone by. `through`: which of its
+/// sets were gone through for which column, as far as that was looked at.
+async fn Work::asked_since(
+  self : Work,
+  b : Basis,
+  tick : Int32,
+  through : Map[(Int32, String), Bool],
+) -> Bool {
+  let ledger = self.ledger
+  guard b.at is Cell(row, column) else { return true }
+  // Where it was read as one of a set, a check of that one row does not ask for the set again.
+  match b.batch {
+    None => ledger.asked.get(b.at) is Some((t, _)) && t > tick
+    Some(set) =>
+      ledger.sets
+      .mapi((i, one) => (i, one))
+      .iter()
+      .any(x => {
+        x.1.set == set &&
+        x.1.ids.contains(row.id) &&
+        through.get_or_init((x.0, column), () => self.gone_through(x.1, column))
+      }) ||
+      (
+        row.entity == set.entity &&
+        self.counted_after(set, row, tick, column~, or_before=true)
+      )
+  }
+}
+
+///|
 /// The decision has gone by what it has read, and then the dispatch has changed it itself. That is
 /// right where something that refuses has asked for it once more after that, and `Broken` where
 /// nothing has.
 async fn Work::still_true(self : Work) -> Unit {
   let ledger = self.ledger
-  let again = (at : Place, tick : Int32) => {
-    ledger.asked.get(at) is Some((t, _)) && t > tick
-  }
   let through : Map[(Int32, String), Bool] = Map([])
   for b in ledger.bases {
     guard b.why is None &&
@@ -216,26 +243,7 @@ async fn Work::still_true(self : Work) -> Unit {
       value != b.value else {
       continue
     }
-    // Where it was read as one of a set, a check of that one row does not ask for the set again.
-    let asked = match b.batch {
-      None => again(b.at, tick)
-      Some(set) =>
-        ledger.sets
-        .mapi((i, one) => (i, one))
-        .iter()
-        .any(x => {
-          x.1.set == set &&
-          x.1.ids.contains(row.id) &&
-          through.get_or_init((x.0, column), () => {
-            self.gone_through(x.1, column)
-          })
-        }) ||
-        (
-          row.entity == set.entity &&
-          self.counted_after(set, row, tick, column~, or_before=true)
-        )
-    }
-    guard !asked else { continue }
+    guard !self.asked_since(b, tick, through) else { continue }
     let asks = match ledger.asked.get(b.at) {
       Some((t, what)) if t > tick && b.batch is Some(set) =>
         "; \{what} asks for that one row, and nothing for each of those it went by, which are all \{set.entity} of \{set.of}"
@@ -272,7 +280,7 @@ async fn Work::still_true(self : Work) -> Unit {
       }
       let others = self
         .totals_of(set, None)
-        .filter(total => again(total.0, tick))
+        .filter(total => ledger.asked.get(total.0) is Some((t, _)) && t > tick)
         .map(total => total.0.text())
       let others = if others is [] {
         ""
@@ -315,6 +323,9 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
       met: false,
       gated: 0,
       passed: [],
+      went_by: Map([]),
+      came_in: Map([]),
+      anyway: Map([]),
       ledger: Ledger::new(round~),
     }
     // That the rows are the same is enough: the checks ask nothing else.

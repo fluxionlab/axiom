@@ -66,7 +66,8 @@ pub fn Engine::unheard(self : Engine) -> Int32 {
 ///|
 /// Raises when the database is not that of this application, and when a piece of code is missing.
 /// `both_ways` counts in a test only: whatever nothing says the order of is done the other way round
-/// as well, and has to come to the same. `table`: what the check at the start has told of the rules.
+/// as well, and has to come to the same; and all that hangs on what a dispatch has done is asked once more,
+/// see `Work::asks_anew`. `table`: what the check at the start has told of the rules.
 pub async fn Engine::open(
   env : @run.Env,
   codes : @code.Codes,

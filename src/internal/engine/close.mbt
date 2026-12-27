@@ -69,9 +69,10 @@ async fn Work::close(self : Work) -> Unit {
       new[key] = ()
     }
   }
-  // A column that is read from a row above has changed without the row itself being touched.
-  for key in self.looked_up_anew() {
-    new[key] = ()
+  for entity, above in self.run.engine.index.checks_above {
+    for key in self.moved_from_above(entity, above) {
+      new[key] = ()
+    }
   }
   // One more and one less, and a total is what it was. Of a set the decision went by it is asked all the same, for
   // it counts others now.
@@ -170,59 +171,43 @@ async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
 }
 
 ///|
-/// The rows with a limit that asks for a column of a row above, where that one has changed: the one it is stored in,
-/// however often it is looked up on the way there.
-async fn Work::looked_up_anew(self : Work) -> Array[@plan.RowKey] {
-  let out = []
-  for derived in self.program().derived {
-    guard derived.formula is Lookup(path) &&
-      self.program().limits_of(derived.entity) is Some(limits) &&
-      limits.checks.iter().any(c => c.cond.goes_by_own(Host, derived.column)) else {
-      continue
-    }
-    guard @locks.stored(
-        self.program(),
-        derived.entity,
-        path.hops,
-        Some(path.column),
-      )
-      is (hops, Some(last)) else {
-      continue
-    }
-    for i, hop in hops {
-      // The rows along the way, and what is read of each: the next reference, or the column.
-      let column = if i + 1 < hops.length() { hops[i + 1].via } else { last }
-      for key, row in self.store.now.copy() {
-        guard key.entity == hop.to &&
-          row is Some(row) &&
-          self.store.base.get(key) is Some(Some(was)) &&
-          was.cells.get(column) != row.cells.get(column) else {
-          continue
-        }
-        let mut ids = [key.id]
-        for j in 0..<=i {
-          let hop = hops[i - j]
-          let entity = if j == i { derived.entity } else { hops[i - j - 1].to }
-          let next = []
-          self.read_ahead(ids, of => {
-            ignore(self.store.children({ entity, column: hop.via, of, }))
-          })
-          for of in ids {
-            next.append(
-              self.ask(() => {
-                self.store.children({ entity, column: hop.via, of, })
-              }),
-            )
-          }
-          ids = next
-        }
-        for id in ids {
-          out.push(@plan.RowKey::{ entity: derived.entity, id, })
-        }
+/// The rows of `entity` above which one of these columns is another than the database has it. The row itself need not
+/// have been touched.
+async fn Work::moved_from_above(
+  self : Work,
+  entity : String,
+  above : Array[@locks.Above],
+) -> Array[@plan.RowKey] {
+  let out : Map[@plan.RowKey, Unit] = Map([])
+  for above in above {
+    let mut ids = []
+    for key, row in self.store.now {
+      if key.entity == above.entity() &&
+        row is Some(row) &&
+        self.store.base.get(key) is Some(Some(was)) &&
+        was.cells.get(above.column) != row.cells.get(above.column) {
+        ids.push(key.id)
       }
     }
+    for i = above.hops.length() - 1; i >= 0 && ids is [_, ..]; i = i - 1 {
+      let column = above.hops[i].via
+      let entity = if i == 0 { entity } else { above.hops[i - 1].to }
+      self.read_ahead(ids, of => {
+        ignore(self.store.children({ entity, column, of, }))
+      })
+      let next = []
+      for of in ids {
+        next.append(
+          self.ask(() => self.store.children({ entity, column, of, })),
+        )
+      }
+      ids = next
+    }
+    for id in ids {
+      out[{ entity, id, }] = ()
+    }
   }
-  out
+  out.keys().collect()
 }
 
 ///|

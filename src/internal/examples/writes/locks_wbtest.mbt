@@ -377,8 +377,10 @@ test "what is held where somebody acts for another, is erased, or gives up a key
       #|  [7] Library Share LimitUp, 1: Event.library_id, node 1, Tidy#1
       #|  [8] Library Share LimitUp, 2: the row, node 2, Tidy#2
       #|  [9] Loan Share LimitUp, all with library_id = [8], node 2, Tidy#2
-      #|  [10] Reader KeyShare GivesUpKey, 1: Event.reader_id, node 1, Tidy#1
-      #|  [11] Library KeyShare GivesUpKey, 1: Event.library_id, node 1, Tidy#1
+      #|  [10] Library Share DueUp, 2: the row, node 2, Tidy#2
+      #|  [11] Loan Change Waits, all with library_id = [10], node 2, Tidy#2
+      #|  [12] Reader KeyShare GivesUpKey, 1: Event.reader_id, node 1, Tidy#1
+      #|  [13] Library KeyShare GivesUpKey, 1: Event.library_id, node 1, Tidy#1
       #|  key Loan 0 (Was.library_id, Was.shelf) GivenUp, node 1, node 1, Loan (library_id, shelf)
       #|  key Loan 0 (Event.library_id, Event.shelf) Gained, node 1, node 1, Loan (library_id, shelf)
       #|Asked("Close")
@@ -469,6 +471,8 @@ test "what is held where a row of his own is read through" {
       #|  [3] Loan Share Up, 0: Event.loan_id, round 0, Extend#1
       #|  [4] Library Share LimitUp, 1: the row, node 1, Extend#1
       #|  [5] Loan Share LimitUp, all with library_id = [4], node 1, Extend#1
+      #|  [6] Library Share DueUp, 1: the row, node 1, Extend#1
+      #|  [7] Loan Change Waits, all with library_id = [6], node 1, Extend#1
     ),
   )
 }
@@ -524,6 +528,7 @@ test "each reason a row is held for has a case above" {
     AnsweredLate,
     Due,
     DueUp,
+    Waits,
     SentUp,
     Received,
   ]

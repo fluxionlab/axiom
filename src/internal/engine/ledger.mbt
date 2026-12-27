@@ -81,6 +81,10 @@ priv struct Ledger {
   asked_each : Map[Place, Int32]
   /// The last time it became another value because of the old one, and by whom.
   changed : Map[Place, (Int32, String)]
+  /// Only in a test, see `asks_anew`: since when a cell the decision has gone by is another, but for what would be so
+  /// whatever it was; and those of which that was asked and is not so.
+  moved : Map[Place, Int32]
+  grown : Map[Place, Unit]
   bases : Array[Basis]
   sets : Array[BasisSet]
   /// The decision hands over its rows. What is written without a rule at any other time is not its own.
@@ -127,6 +131,8 @@ fn Ledger::new(round~ : Round = First) -> Ledger {
     asked: Map([]),
     asked_each: Map([]),
     changed: Map([]),
+    moved: Map([]),
+    grown: Map([]),
     bases: [],
     sets: [],
     handing: false,

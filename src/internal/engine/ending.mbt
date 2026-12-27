@@ -343,24 +343,30 @@ fn Work::told_of(self : Work, what : String) -> @code.Told {
 }
 
 ///|
-/// The timers of the rows it has changed that have nothing left to wait for: they forget for which
-/// moment they went off, so that the row may come to it anew.
+/// The timers that have nothing left to wait for, of the rows that are other than the database has them, or above which
+/// something is that the timer goes by: they forget for which moment they went off, so that the row may come to it
+/// anew.
 async fn Work::silenced(
   self : Work,
   but : Array[@land.Fired],
 ) -> Array[@land.Fired] {
   let out : Array[@land.Fired] = []
   for timer in self.program().timers {
-    let mine = []
+    let mine : Map[@plan.RowKey, Unit] = Map([])
     for key, row in self.store.now {
-      if key.entity == timer.entity &&
-        row is Some(row) &&
-        !self.made.contains(key) &&
-        self.is_new(key, row) {
-        mine.push(key)
+      if key.entity == timer.entity && row is Some(row) && self.is_new(key, row) {
+        mine[key] = ()
       }
     }
-    // What it goes by has to be held: a timer that forgets its moment goes off for it once more.
+    if self.run.engine.index.waits_above.get(timer.name) is Some(above) {
+      for key in self.moved_from_above(timer.entity, above) {
+        mine[key] = ()
+      }
+    }
+    // One that this dispatch has made has none that went off.
+    let mine = mine.keys().filter(key => !self.made.contains(key)).collect()
+    // What it goes by has to be held. Whoever changes a row above holds this one as well, but not where it is only
+    // just being made to point there.
     let waits = (key : @plan.RowKey) => {
       @eval.holds(timer.while_, self.eyes(host=Row(key), event=Row(key)))
     }

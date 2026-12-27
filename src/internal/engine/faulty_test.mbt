@@ -171,6 +171,7 @@ async fn over(
   codes : @code.Codes,
   post_commit~ : Array[(String, async (@code.Told) -> Unit)] = [],
   clock~ : () -> Int64 = () => 1_750_000_000_000L,
+  both_ways~ : Bool = true,
 ) -> @engine.Engine {
   let env = @run.Env::new(
     @kernel.Cap::mint(),
@@ -190,6 +191,7 @@ async fn over(
     post_commit~,
     take_back=false,
     connection_within=2_000,
+    both_ways~,
     table=@meet.judged(env.program).table,
   )
   for row in people {
