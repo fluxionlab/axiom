@@ -246,6 +246,14 @@ pub struct Sure {
   goes_on : Bool
 }
 
+pub struct Table {
+  // private fields
+}
+pub fn Table::asks(Self) -> Bool
+pub fn Table::asks_of(Self, String, String) -> Bool
+pub fn Table::lots(Self, &Ground, Array[String], Array[May]) -> Array[Array[Int32]]
+pub fn Table::of(@plan.Program, asked? : Array[(String, String)]) -> Self
+
 #derive(Eq)
 pub(all) enum Taker {
   Nobody

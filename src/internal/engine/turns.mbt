@@ -794,7 +794,6 @@ async fn Work::in_order(
     )
   }
   guard n > 0 else { return [] }
-  let rules = calls.map(c => self.held_against(c))
   let handed = if first { self.handed(calls[0].step) } else { May::new() }
   let mays = self.foresee(was, calls, before, line, handed)
   if self.run.engine.overlooks is Some(rule) {
@@ -804,52 +803,20 @@ async fn Work::in_order(
       }
     }
   }
-  if handed.does.length() > 0 {
-    for i, may in mays {
-      let hits = @order.meets_handed(self, handed, may)
-      if hits is [_, ..] {
-        raise self.needs_order(
-          calls[i].step.name,
-          @order.WHAT_IS_HANDED_OVER,
-          hits,
-        )
-      }
-    }
-  }
-  for i, may in mays {
-    if !(calls[i].step.host is Each({ order: By(_), .. })) {
-      if self.run.engine.env.in_test && !self.once_more() {
-        self.note_old_rows(calls[i], may)
-      }
-      let hits = @order.rows_clash(self, may)
-      if hits is [_, ..] {
-        raise self.needs_order(calls[i].step.name, calls[i].step.name, hits)
-      }
-    }
-  }
-  if self.run.engine.env.in_test && !self.once_more() {
-    self.note_turns(calls, mays)
-  }
   // Those that have to find what each other has done, though it does not matter who is first.
   let beside : Array[Array[Int32]] = Array::makei(n, _ => [])
-  for pair in unsaid {
-    let (i, j) = pair
-    let (hits, together) = @order.between(
-      self,
-      rules[i],
-      rules[j],
-      mays[i],
-      mays[j],
-    )
-    if hits is [_, ..] {
-      raise self.needs_order(calls[i].step.name, calls[j].step.name, hits)
+  for lot in self.run.engine.table.lots(self, calls.map(c => c.step.name), mays) {
+    for at, i in lot {
+      for j in lot[at + 1:] {
+        if calls[i].first(calls[j]) is None && !beside[i].contains(j) {
+          beside[i].push(j)
+          beside[j].push(i)
+        }
+      }
     }
-    if together {
-      beside[i].push(j)
-      beside[j].push(i)
-    } else if self.run.engine.env.in_test && !self.once_more() {
-      self.note_old(calls[i], mays[i], calls[j], mays[j])
-    }
+  }
+  if self.run.engine.env.in_test {
+    self.judge_once_more(calls, mays, handed, beside, unsaid)
   }
   let coming : Map[@plan.RowKey, Unit] = Map([])
   for may in mays {
@@ -951,6 +918,70 @@ async fn Work::in_order(
 }
 
 ///|
+/// In a test, and only there: every two are looked at once more, with the rows there are, by the same that the check at
+/// the start goes by (`@order.between`). Where they meet and nothing says which is first, it has to have asked for it; and
+/// those that have to find what each other has done have to be the very ones that the table tells. So whatever it leaves
+/// out comes to light in every test that does it, whether or not it makes a difference this time.
+fn Work::judge_once_more(
+  self : Work,
+  calls : Array[Call],
+  mays : Array[May],
+  handed : May,
+  beside : Array[Array[Int32]],
+  unsaid : Array[(Int32, Int32)],
+) -> Unit raise @run.Stop {
+  let notes = !self.once_more()
+  if handed.does.length() > 0 {
+    for i, may in mays {
+      let hits = @order.meets_handed(self, handed, may)
+      if hits is [_, ..] {
+        raise self.needs_order(
+          calls[i].step.name,
+          @order.WHAT_IS_HANDED_OVER,
+          hits,
+        )
+      }
+    }
+  }
+  for i, may in mays {
+    if !(calls[i].step.host is Each({ order: By(_), .. })) {
+      if notes {
+        self.note_old_rows(calls[i], may)
+      }
+      let hits = @order.rows_clash(self, may)
+      if hits is [_, ..] {
+        raise self.needs_order(calls[i].step.name, calls[i].step.name, hits)
+      }
+    }
+  }
+  if notes {
+    self.note_turns(calls, mays)
+  }
+  let rules = calls.map(c => self.held_against(c))
+  for pair in unsaid {
+    let (i, j) = pair
+    let (hits, together) = @order.between(
+      self,
+      rules[i],
+      rules[j],
+      mays[i],
+      mays[j],
+    )
+    if hits is [_, ..] {
+      raise self.needs_order(calls[i].step.name, calls[j].step.name, hits)
+    }
+    guard together == beside[i].contains(j) else {
+      raise @run.Stop::Broken(
+        "NOT-IN-THE-TABLE \{calls[i].step.name} ; \{calls[j].step.name}: the later one \{if together { "has" } else { "need not have" }} to find what the earlier one has done, and the table tells otherwise",
+      )
+    }
+    if !together && notes {
+      self.note_old(calls[i], mays[i], calls[j], mays[j])
+    }
+  }
+}
+
+///|
 /// These two meet, and nothing says which is first. The check at the start has told of them, or it is wrong.
 fn Work::needs_order(
   self : Work,
@@ -959,12 +990,10 @@ fn Work::needs_order(
   hits : Array[Place],
 ) -> @run.Stop {
   let text = "\{a} ; \{if a == b { "itself" } else { b }} meet in \{hits.map(p => p.text()).join(", ")}, and nothing says which of them is first"
-  if self.run.engine.asked is Some(asked) &&
-    !asked.contains((a, b)) &&
-    !asked.contains((b, a)) {
-    Broken("NOT-ASKED-AT-THE-START \{text}")
-  } else {
+  if self.run.engine.table.asks_of(a, b) {
     Broken("NEEDS-ORDER \{text}")
+  } else {
+    Broken("NOT-ASKED-AT-THE-START \{text}")
   }
 }
 

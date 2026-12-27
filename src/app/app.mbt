@@ -244,7 +244,7 @@ pub async fn App::open_as(
       }),
       take_back~,
       both_ways~,
-      asked=judged.asked.map(one => one.two()),
+      table=judged.table,
     )
   } catch {
     stop => {

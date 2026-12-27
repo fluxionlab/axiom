@@ -186,6 +186,7 @@ async fn over(
     post_commit~,
     take_back=false,
     connection_within=2_000,
+    table=@meet.judged(env.program).table,
   )
   for row in people {
     let (entity, id, cells) = row

@@ -1100,6 +1100,7 @@ async test "real: two processes on one PostgreSQL send everything once" {
         codes,
         post_commit=[],
         take_back=false,
+        table=@meet.judged(application).table,
       )
       first.seed([
         (

@@ -75,9 +75,13 @@ pub fn same_way(
 /// come to another one if either wrote what it goes by, and the second were told anew. But then it is not
 /// told what they are about, for what may be written before it is not known (`Around::loose`).
 fn same_twice(ground : &Ground, a : Rule, b : Rule, x : May, y : May) -> Bool {
-  physical_equal(a.step, b.step) &&
-  !goes_by_event(a.step) &&
-  about_one(ground, x, y)
+  same_rule_twice(a, b) && about_one(ground, x, y)
+}
+
+///|
+/// What of this is told by the rules alone.
+fn same_rule_twice(a : Rule, b : Rule) -> Bool {
+  physical_equal(a.step, b.step) && !goes_by_event(a.step)
 }
 
 ///|
@@ -261,20 +265,25 @@ fn both_sure(
   x : May,
   y : May,
 ) -> BothSure {
-  let facts = ground.facts()
-  guard facts.sure_of(a.step) is Some(p) && facts.sure_of(b.step) is Some(q) else {
+  guard x.makes_sure() && y.makes_sure() && about_one(ground, x, y) else {
     return No
   }
-  guard x.makes_sure() &&
-    y.makes_sure() &&
-    a.step.entity == b.step.entity &&
+  ground.facts().sure_alike(a, b)
+}
+
+///|
+/// What of this is told by the rules alone.
+fn Facts::sure_alike(self : Facts, a : Rule, b : Rule) -> BothSure {
+  guard self.sure_of(a.step) is Some(p) && self.sure_of(b.step) is Some(q) else {
+    return No
+  }
+  guard a.step.entity == b.step.entity &&
     p.key == q.key &&
     p.same_key &&
     q.same_key &&
     same_cells(p.rest, q.rest) &&
-    !facts.gives_up(a.step, p.key) &&
-    !facts.gives_up(b.step, q.key) &&
-    about_one(ground, x, y) else {
+    !self.gives_up(a.step, p.key) &&
+    !self.gives_up(b.step, q.key) else {
     return No
   }
   let bare = (one : Sure, step : @plan.StepPlan) => {
@@ -398,6 +407,21 @@ fn finds_quietly(step : @plan.StepPlan, arm : Array[@plan.EffectPlan]) -> Bool {
 }
 
 ///|
+/// Whether these arms of the two are the one thing both may do to a row, as far as that is told by the rules alone.
+fn Facts::arm_alike(
+  self : Facts,
+  a : Rule,
+  p : Array[@plan.EffectPlan],
+  b : Rule,
+  q : Array[@plan.EffectPlan],
+) -> Bool {
+  same_arm(p, q) &&
+  self.same_for_both(a, b, p) &&
+  finds_quietly(a.step, p) &&
+  finds_quietly(b.step, p)
+}
+
+///|
 /// Whether from this arm on there is only this one, and those that do nothing.
 fn arms_only(
   step : @plan.StepPlan,
@@ -482,10 +506,7 @@ pub fn between(
       .find_first(k => physical_equal(k.0, p) && physical_equal(k.1, q)) {
       Some((_, _, yes)) => yes
       None => {
-        let yes = same_arm(p, q) &&
-          ground.facts().same_for_both(a, b, p) &&
-          finds_quietly(a.step, p) &&
-          finds_quietly(b.step, p)
+        let yes = ground.facts().arm_alike(a, p, b, q)
         known.push((p, q, yes))
         yes
       }

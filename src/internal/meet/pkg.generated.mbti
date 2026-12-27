@@ -2,6 +2,7 @@
 package "fluxionlab/axiom/internal/meet"
 
 import {
+  "fluxionlab/axiom/internal/order",
   "fluxionlab/axiom/internal/plan",
 }
 
@@ -16,6 +17,7 @@ pub struct Judged {
   ties : Array[Meeting]
   round : Array[(String, Array[String])]
   too_many : Array[String]
+  table : @order.Table
 }
 
 pub(all) enum Level {

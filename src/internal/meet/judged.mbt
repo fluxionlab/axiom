@@ -11,6 +11,8 @@ pub struct Judged {
   round : Array[(String, Array[String])]
   /// Of these more comes than can be looked through, so that nothing is known of them.
   too_many : Array[String]
+  /// What a dispatch goes by.
+  table : @order.Table
 }
 
 ///|
@@ -58,7 +60,8 @@ pub fn judged(program : @plan.Program) -> Judged {
       }
     }
   }
-  { asked, ties, round, too_many, }
+  let table = @order.Table::of(program, asked=asked.map(one => one.two()))
+  { asked, ties, round, too_many, table, }
 }
 
 ///|

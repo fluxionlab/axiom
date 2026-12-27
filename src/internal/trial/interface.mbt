@@ -114,7 +114,7 @@ async fn opened(
       codes,
       post_commit=[],
       take_back=false,
-      asked=@meet.judged(program).asked.map(one => one.two()),
+      table=@meet.judged(program).table,
     ),
     clock,
     dialect: driver.dialect(),

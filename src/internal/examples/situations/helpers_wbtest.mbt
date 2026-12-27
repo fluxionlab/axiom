@@ -107,7 +107,7 @@ async fn opened_unsaid(
 ///|
 /// Whether an application like this is not opened, for it is not said of all its rules which is first.
 fn asked_at_the_start(trial : @trial.Trial) -> Bool {
-  trial.under().asked is Some([_, ..])
+  trial.under().table.asks()
 }
 
 ///|

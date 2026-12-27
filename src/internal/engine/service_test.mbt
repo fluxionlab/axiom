@@ -31,6 +31,7 @@ async fn in_service(
       Map([]),
       post_commit=[],
       take_back=false,
+      table=@meet.judged(env.program).table,
     )
     let seed = async fn(entity : String, id : String, cells : @plan.Cells) {
       @engine.seed(engine, { entity, id, }, cells)
@@ -114,17 +115,20 @@ fn without(
 
 ///|
 async test "a rule does what was not foreseen: in service too nothing of it is done" {
-  let program = boxes([
-    sets("a", "note", told("x")),
-    sets("b", "note", plus(told("y"), number(1L))),
-  ])
-  in_service(program, async fn(engine, _) {
+  let b = sets("b", "note", plus(told("y"), number(1L)))
+  // Of these two it is asked at the start which is first. A dispatch in service does not ask again, but it does make sure
+  // that a rule does nothing that is not known of it: what is told at the start says nothing of that.
+  @debug.assert_eq(
+    @meet.judged(boxes([sets("a", "note", told("x")), b])).asked.map(one => {
+      one.two()
+    }),
+    [("a", "b")],
+  )
+  in_service(boxes([b]), async fn(engine, _) {
     let note = () => {
       one_number(engine, "SELECT \"note\" FROM \{@names.table("Box")}")
     }
-    let how = go(engine)
-    guard how.contains("NEEDS-ORDER a ; b") else { fail(how) }
-    // Now it does not know what the second goes by and writes, and asks for no order.
+    // Now it does not know what the rule goes by and writes.
     let how = go(engine.overlooking("b"))
     guard how.contains("NOT-FORESEEN b ") else { fail(how) }
     assert_eq(note(), 0L)
@@ -135,6 +139,7 @@ async test "a rule does what was not foreseen: in service too nothing of it is d
       ),
       1L,
     )
+    assert_eq((go(engine), note()), ("done", 4L))
   })
 }
 
