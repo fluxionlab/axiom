@@ -266,9 +266,9 @@ fn in_short(told : String) -> String {
   guard told.has_prefix("refused: ") else { return told }
   if told.contains("no say there") {
     "has no say"
-  } else if told.contains("one row has caused both") {
+  } else if told.contains("one row may have caused both") {
     "refused, for one thing has caused both"
-  } else if told.contains("nothing says which is first") {
+  } else if told.contains("Nothing says which is first") {
     "asked for"
   } else {
     told
@@ -346,20 +346,21 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
   inspect(
     told_by.iter().map(two => "\{two.0}: \{two.1}").collect().join("\n"),
     content=(
-      #|a cell, by nobody: refused: when Go is asked, they meet in Bar.n of $bar_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar on both
-      #|a cell, by the lamp: refused: when Go is asked, they meet in Bar.n of $bar_id, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar on both
-      #|a key, by nobody: refused: when Go is asked, they meet in whether the Stool made there is there, the key of Stool (bar_id: $bar_id, place: 1), for example where the Stool by the key ($bar_id, 1) is not there, and nothing says which is first. Say it with in_turn(place=..) of the pen of Stool on both
-      #|a key, by the lamp: refused: when Go is asked, they meet in whether the Stool made there is there, the key of Stool (bar_id: $bar_id, place: 1), for example where the Stool by the key ($bar_id, 1) is not there, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Stool on both
-      #|a number, by nobody: refused: when Go is asked, they meet in the next number Round.no ($bar_id), and nothing says which is first. Say it with in_turn(place=..) of the pen of Round on both
-      #|a number, by the lamp: refused: when Go is asked, they meet in the next number Round.no ($bar_id), and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Round on both
-      #|a total, by nobody: refused: when Go is asked, they meet in Bar.drunk of $bar_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both
-      #|a total, by the lamp: refused: when Go is asked, they meet in Bar.drunk of $bar_id, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar or Pint on both
-      #|a total by who counts, by nobody: refused: when Go is asked, they meet in Bar.counted of $bar_id, for example where $bar_id is bar_id of $guest_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Guest on both
-      #|a total by who counts, by the lamp: refused: when Go is asked, they meet in Bar.counted of $bar_id, for example where $bar_id is bar_id of $guest_id, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar or Guest on both
-      #|a row that comes into a set, by nobody: refused: when Go is asked, they meet in whether the Pint made there is there, and nothing says which is first. Say it with in_turn(place=..) of the pen of Pint on both
-      #|a row that comes into a set, by the lamp: refused: when Go is asked, they meet in whether the Pint made there is there, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Pint on both
-      #|whether somebody counts, by nobody: refused: when Go is asked, they meet in Guest.stay of $guest_id, for example where stay of $guest_id is here, and nothing says which is first. Say it with in_turn(place=..) of the pen of Guest on both
-      #|whether somebody counts, by the lamp: refused: when Go is asked, they meet in Guest.stay of $guest_id, for example where stay of $guest_id is here, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Guest on both
+      #|a cell, by nobody: refused: when Go is asked, both have to do with Bar.n, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Bar on both; one that is to go by what was before comes first
+      #|a cell, by the lamp: refused: when Go is asked, both have to do with Bar.n, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar on both; one that is to go by what was before comes first
+      #|a key, by nobody: refused: when Go is asked, both have to do with which Stool there are, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Stool on both; one that is to go by what was before comes first
+      #|a key, by the lamp: refused: when Go is asked, both have to do with which Stool there are, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Stool on both; one that is to go by what was before comes first
+      #|a number, by nobody: refused: when Go is asked, both have to do with the next number of Round.no, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Round on both; one that is to go by what was before comes first
+      #|a number, by the lamp: refused: when Go is asked, both have to do with the next number of Round.no, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Round on both; one that is to go by what was before comes first
+      #|a total, by nobody: refused: when Go is asked, both have to do with Bar.drunk, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both; one that is to go by what was before comes first
+      #|a total, by the lamp: refused: when Go is asked, both have to do with Bar.drunk, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar or Pint on both; one that is to go by what was before comes first
+      #|a total by who counts, by nobody: refused: when Go is asked, both have to do with Bar.counted, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Guest on both; one that is to go by what was before comes first
+      #|a total by who counts, by the lamp: refused: when Go is asked, both have to do with Bar.counted, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar or Guest on both; one that is to go by what was before comes first
+      #|a row that comes into a set, by nobody: refused: when Go is asked, both have to do with which Pint there are, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Pint on both; one that is to go by what was before comes first
+      #|a row that comes into a set, by the lamp: refused: when Go is asked, both have to do with which Pint there are, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Pint on both; one that is to go by what was before comes first
+      #|whether somebody counts, by nobody: refused: when Go is asked, both have to do with Guest.stay, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Guest on both; one that is to go by what was before comes first
+      #|whether somebody counts, by the lamp: refused: when Go is asked, both have to do with Guest.stay, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Guest on both; one that is to go by what was before comes first
+
     ),
   )
 }
@@ -415,8 +416,9 @@ async test "two pens that both have a say and say the opposite are not let throu
   inspect(
     total.wrong([], []),
     content=(
-      #|C73.who_is_first Go#1 ; Go#2: when Go is asked, they meet in Bar.drunk of $bar_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both
+      #|C73.who_is_first Go#1 ; Go#2: when Go is asked, both have to do with Bar.drunk, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both; one that is to go by what was before comes first
       #|Where what is unsaid is let through: opened
+
     ),
   )
   inspect(
