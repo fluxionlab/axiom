@@ -145,12 +145,12 @@ fn Tables::items(
 }
 
 ///|
-/// `keep_at`. Everything told of one thing is under one key, whatever it says of it.
+/// `keep`. Everything told of one thing is under one key, whatever it says of it.
 async fn Writer::keep(
   self : Writer,
   r : Received,
   alone~ : Bool,
-) -> (Kept, Int64) raise @run.Stop {
+) -> Kept raise @run.Stop {
   let items = self.tables.items(r.cause)
   let personal = []
   let secrets = []
@@ -174,9 +174,9 @@ async fn Writer::keep(
     self.put_personal(id, secrets, Map([]))
   }
   guard r.their_key is Some(their_key) else {
-    self.put_received(r, cells, shape_of(items), None)
+    self.put_received(r, 1L, cells, shape_of(items), None)
     apart(r.id)
-    return (New, r.at)
+    return New
   }
   let (cause, name) = cause_words(r.cause)
   // One after the other: the next statement sees what whoever was here before has put down.
@@ -186,12 +186,11 @@ async fn Writer::keep(
   }
   let own = self.tables.own_items(r.cause)
   let told = self.with_their_key(name, their_key)
-  // Which came first is told by the moment, and among those of one moment by the id, which says nothing.
-  // Whoever took the one before may have seen the same millisecond, or have a clock that is ahead of this
-  // one: what is written down later is later all the same.
-  let r = match told.last() {
-    Some(last) if last.at >= r.at => { ..r, at: last.at + 1L, }
-    _ => r
+  // Whoever took the one before may have seen the same millisecond, or have a clock that is ahead of this one.
+  // So the moment does not tell which came first: it is numbered.
+  let nr = match told.last() {
+    Some(last) => last.nr + 1L
+    None => 1L
   }
   let alike = told.filter(one => {
     one.cause == cause &&
@@ -223,7 +222,7 @@ async fn Writer::keep(
         )
         apart(one.id)
       }
-      return (Same(one.id, one.conclusion), one.at)
+      return Same(one.id, one.conclusion)
     }
   }
   // What somebody has closed, or what was not done as it did not agree, is not what it is held
@@ -234,15 +233,15 @@ async fn Writer::keep(
   match last {
     // It says something else of the same outcome: one of them is wrong, and nobody can tell which.
     Some(last) if last.cause == cause => {
-      self.put_received(r, cells, shape_of(items), Some(Differs))
+      self.put_received(r, nr, cells, shape_of(items), Some(Differs))
       apart(r.id)
-      (Other(last.id), r.at)
+      Other(last.id)
     }
     // There is none, or it takes back what was said last.
     _ => {
-      self.put_received(r, cells, shape_of(items), None)
+      self.put_received(r, nr, cells, shape_of(items), None)
       apart(r.id)
-      (New, r.at)
+      New
     }
   }
 }
@@ -251,6 +250,7 @@ async fn Writer::keep(
 async fn Writer::put_received(
   self : Writer,
   r : Received,
+  nr : Int64,
   cells : @plan.Cells,
   shape : Json,
   conclusion : Conclusion?,
@@ -263,6 +263,7 @@ async fn Writer::put_received(
     ("host_entity", maybe(r.host.map(h => h.entity))),
     ("host_id", maybe(r.host.map(h => h.id))),
     ("their_key", maybe(r.their_key)),
+    ("nr", Int(nr)),
     ("at", Int(r.at)),
     ("by", text_of(layers_json(r.by))),
     ("cells", text_of(kept_cells(cells))),
@@ -510,7 +511,7 @@ async fn Writer::but_of_the_erased(
 /// One of those that were told of the same thing.
 priv struct Telling {
   id : String
-  at : Int64
+  nr : Int64
   cause : String
   conclusion : Conclusion?
   cells : Json
@@ -525,17 +526,14 @@ async fn Writer::with_their_key(
   their_key : String,
 ) -> Array[Telling] raise @run.Stop {
   let rows = self.query(
-    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\", \"at\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
+    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\", \"nr\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"nr\"",
     [Text(name), Text(their_key)],
   )
   let out = []
   for row in rows {
-    guard row.get_at(7) is Some(Int(at)) else {
-      raise Broken("something received without its moment")
-    }
     out.push(Telling::{
       id: text_in(row.get_at(0)),
-      at,
+      nr: number_in(row.get_at(7)),
       cause: text_in(row.get_at(1)),
       conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
       cells: json_in(row.get_at(5)),
@@ -805,7 +803,7 @@ async fn Writer::standing_answer(
   let mine = is_completed(cause_words(this.cause).0)
   let items = self.tables.items(this.cause)
   let rows = self.query(
-    "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND (r.\"at\" < b.\"at\" OR (r.\"at\" = b.\"at\" AND r.\"id\" < b.\"id\")) ORDER BY r.\"at\" DESC, r.\"id\" DESC",
+    "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND r.\"nr\" < b.\"nr\" ORDER BY r.\"nr\" DESC",
     [Text(before), Text(process), Text(host.entity), Text(host.id)],
   )
   let last = rows

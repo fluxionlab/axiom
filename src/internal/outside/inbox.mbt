@@ -4,6 +4,10 @@
 // where doing it fails. From then on it stands in the way of whatever was received after it, until
 // it has ended: a later fact of the same thing would otherwise be done as if the earlier had never
 // been.
+//
+// Which comes first goes by the moment at which each was received. But of what was told by one key that is no
+// guide, as two processes may have taken it whose clocks differ: that is done in the order in which it was put
+// down, all of it in the place of the one with the earliest moment.
 
 ///|
 /// Beside this number stands the schema. `land` has the two before it.
@@ -61,10 +65,10 @@ async fn Desk::keep(
       by: [{ kind: by.name, id: by.id, }],
       cells,
     }
-    let (kept, at) = @land.keep_at(tx, self.tables, it, alone=true)
+    let kept = @land.keep(tx, self.tables, it, alone=true)
     // What is somebody's may have been left out as it was put down.
     let it = if kept is New && !self.has_personal(cause) {
-      Some({ ..it, at, })
+      Some(it)
     } else {
       None
     }
@@ -323,7 +327,7 @@ async fn Desk::choose(
   let received = @names.kernel_table(Received)
   let hold = if tx.dialect() is Postgres { " FOR NO KEY UPDATE" } else { "" }
   let rows = tx.query(
-    "SELECT \"id\", \"cause\", \"conclusion\", \"at\" FROM \{received} WHERE \{self.same_key()} ORDER BY \"at\", \"id\"\{hold}",
+    "SELECT \"id\", \"cause\", \"conclusion\" FROM \{received} WHERE \{self.same_key()} ORDER BY \"nr\"\{hold}",
     [Text(id), Text(id)],
   )
   guard rows.iter().find_first(r => r.get_at(0) == Some(Text(id))) is Some(mine) else {
@@ -434,7 +438,7 @@ async fn Desk::turned_since(
 ) -> Bool raise @run.Stop {
   guard answers(it) is Some((_, _, completed)) else { return false }
   let rows = self.glance(
-    "SELECT \"cause\" FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"conclusion\" = 'done' ORDER BY \"at\" DESC, \"id\" DESC LIMIT 1",
+    "SELECT \"cause\" FROM \{@names.kernel_table(Received)} WHERE \{self.same_key()} AND \"conclusion\" = 'done' ORDER BY \"nr\" DESC LIMIT 1",
     [Text(it.id), Text(it.id)],
   )
   rows is [row] && (row.get_at(0) == Some(Text("Completed"))) != completed
