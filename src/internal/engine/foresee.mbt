@@ -595,10 +595,11 @@ fn Work::foretell_birth(
     Decided => 0
     _ => self.root.layer_of(from.node)
   }
-  let nth = match of {
+  let its = "\{from.node}.\{from.step}.\{@debug.to_string(from.branch)}.\{from.effect}"
+  let (nth, by) = match of {
     Some(Given(entity, id, _)) if self.foretold({ entity, id, }) is Some(of) &&
-      of.layer == layer => of.nth + 1
-    _ => 1
+      of.layer == layer => (of.nth + 1, "\{of.by} \{its}")
+    _ => (1, its)
   }
   // Each has its turn once, so what makes a row out of what another has made comes to an end. The
   // first of them may also have been handed over by the decision.
@@ -609,19 +610,22 @@ fn Work::foretell_birth(
     Some(one) => {
       if layer < one.layer {
         one.layer = layer
-        one.nth = nth
+        self.comes_by(one, nth, by)
         one.makers.clear()
         self.told += 1
       } else if layer == one.layer && nth < one.nth {
-        one.nth = nth
+        self.comes_by(one, nth, by)
         self.told += 1
       }
       one
     }
     None => {
-      // There may be as many ways to make one out of another as there are orders of those that do.
+      // There may be as many ways to make one out of another as there are orders of those that do. How many rows
+      // are made in each of them is another matter: that is told by how many there are to begin with.
       if nth > 1 &&
-        self.coming.iter().filter(one => one.nth > 1).count() >= most_out_of_new {
+        !self.coming_by.contains(by) &&
+        self.coming_by.length() >= most_ways_out_of_new {
+        self.cut_short = true
         return None
       }
       let name = "\{FORETOLD}\{self.coming.length()}"
@@ -632,9 +636,11 @@ fn Work::foretell_birth(
         cells,
         layer,
         makers: [],
-        nth,
+        nth: 1,
+        by: "",
         turning,
       }
+      self.comes_by(one, nth, by)
       self.coming_as[name] = self.coming.length()
       self.coming_as[spelled(entity, cells)] = self.coming.length()
       self.coming.push(one)
@@ -690,9 +696,30 @@ fn Gathered::put(self : Gathered, node : Int32, stand : Stand) -> Unit {
 }
 
 ///|
-/// So many rows are foretold that are made out of new ones of the same layer. What there is beyond that is held
-/// when its turn comes.
-let most_out_of_new : Int32 = 200
+/// In so many ways new rows are foretold that are made out of new ones of the same layer: by one rule after
+/// another. What is made in further ways is held when its turn comes.
+let most_ways_out_of_new : Int32 = 200
+
+///|
+/// The row is known to be made so soon, and by these rules.
+fn Work::comes_by(
+  self : Work,
+  one : Foretold,
+  nth : Int32,
+  by : String,
+) -> Unit {
+  if one.nth > 1 {
+    match self.coming_by.get(one.by) {
+      Some(many) if many > 1 => self.coming_by[one.by] = many - 1
+      _ => self.coming_by.remove(one.by)
+    }
+  }
+  if nth > 1 {
+    self.coming_by[by] = self.coming_by.get(by).unwrap_or(0) + 1
+  }
+  one.nth = nth
+  one.by = by
+}
 
 ///|
 /// Adds it to those of a node, where it is not among them.
@@ -987,27 +1014,31 @@ fn Work::pointing_at(
 
 ///|
 /// The rows of every node, as far as they can be told from these, each at its node: from the start, or from
-/// what has caused the layer that begins. What one is foretold to do may let another do more, so it is gone through until there is nothing more; where that takes too long, what is
-/// left is held when its turn comes.
+/// what has caused the layer that begins. What one is foretold to do may let another do more, so it is gone
+/// through until there is nothing more; where that takes too long, what is left is held when its turn comes.
+/// `rule`: of all these cause, only this one.
 fn Work::foreseen(
   self : Work,
   from : Array[(Int32, Stand)],
+  rule? : String,
 ) -> Array[Array[Stand]] {
   self.coming.clear()
   self.coming_as.clear()
   self.coming_with.clear()
+  self.coming_by.clear()
   self.makers.clear()
   self.turning.clear()
   self.turning_as.clear()
   for _ in 0..<most_rounds {
     let told = self.told
-    let stands = self.foreseen_once(from)
+    let stands = self.foreseen_once(from, rule?)
     self.count_makers(stands)
     if self.told == told {
       return stands
     }
   }
-  self.foreseen_once(from)
+  self.cut_short = true
+  self.foreseen_once(from, rule?)
 }
 
 ///|
@@ -1051,6 +1082,7 @@ fn makes_rows(step : @plan.StepPlan) -> Bool {
 fn Work::foreseen_once(
   self : Work,
   from : Array[(Int32, Stand)],
+  rule? : String,
 ) -> Array[Array[Stand]] {
   let stands = Gathered::new(self.root.nodes.length())
   guard !stands.stands.is_empty() else { return stands.stands }
@@ -1071,7 +1103,11 @@ fn Work::foreseen_once(
   for n, node in self.root.nodes {
     // The parent stands before the child, so that all rows of this one are known by now.
     guard stands.stands[n] is [_, ..] else { continue }
+    let starts = rule is Some(_) && from.iter().any(one => one.0 == n)
     for i, step in self.program().caused_by(self.root.root, node) {
+      if starts && rule is Some(rule) && step.name != rule {
+        continue
+      }
       for stand in stands.stands[n].copy() {
         // What is missing is noted, and the whole is gone through again once it is there.
         self.foretell(stands, n, step, i, stand) catch {
