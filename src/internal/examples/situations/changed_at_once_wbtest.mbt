@@ -210,7 +210,7 @@ fn lockers(
           within=f.room,
           of=e => e[i.room],
           where_=(x, _) => if by_set { holds(x) } else { @m.lit(true) },
-          through=locker_pen.rows_in_turn(f.k.rising()),
+          through=locker_pen.rows_in_turn(by=[f.k.rising()]),
           rows=@m.WithNew,
           (x, _) => {
             let then = locker_pen.apply(x.set(f.m, @m.lit(1L)))

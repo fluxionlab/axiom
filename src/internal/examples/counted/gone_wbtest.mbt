@@ -195,7 +195,7 @@ fn each_by_its_hook(i : Clears, in_turn : Bool) -> @m.Step[Clears] {
     of=e => e[i.cellar],
     where_=(x, _) => x[f.sort].at_least(@m.lit(1L)),
     through?=if in_turn {
-      Some(chit_pen.rows_in_turn(f.nr.rising()))
+      Some(chit_pen.rows_in_turn(by=[f.nr.rising()]))
     } else {
       None
     },
@@ -225,7 +225,7 @@ fn each_crate(
     Crate,
     Clears,
   ],
-  through~ : @m.Through[Crate] = crate_pen.rows_in_turn(crate.f.nr.rising()),
+  through~ : @m.Through[Crate] = crate_pen.rows_in_turn(by=[crate.f.nr.rising()]),
 ) -> @m.Step[Clears] {
   @m.each(
     crate,
@@ -269,7 +269,9 @@ let nested : @m.Module = @m.module_(
         // One that is removed takes others along, and each chit has the next number.
         each_crate(
           i,
-          through=chit_pen.also_in_turn(crate_pen.rows_in_turn(f.nr.rising())),
+          through=chit_pen.also_in_turn(
+            crate_pen.rows_in_turn(by=[f.nr.rising()]),
+          ),
           (x, e) => {
             @m.when(x[f.sort].equals(@m.lit(0L)), crate_pen.apply(x.remove())).otherwise(
               chit_pen.births(_ => {
@@ -297,7 +299,7 @@ let nested : @m.Module = @m.module_(
         within=f.cellar,
         of=e => e.id(),
         where_=(x, _) => x[f.state].among([Open]),
-        through=crate_pen.rows_in_turn(f.nr.rising()),
+        through=crate_pen.rows_in_turn(by=[f.nr.rising()]),
         door=@m.closed(
           (e, _) => e[cellar.f.state].among([Ended]),
           or_refuse=over,

@@ -469,11 +469,8 @@ pub struct Through[H] {
 }
 
 ///|
-fn[H] ordered(
-  first : RowOrder[H],
-  more : Array[RowOrder[H]],
-) -> @plan.OrderedPlan {
-  By([first, ..more].map(o => { of: o.column, rising: o.up, }))
+fn[H] ordered(by : Array[RowOrder[H]]) -> @plan.OrderedPlan {
+  By(by.map(o => { of: o.column, rising: o.up, }))
 }
 
 ///|
@@ -490,7 +487,7 @@ pub fn[H] only_first(
   more~ : Array[RowOrder[H]] = [],
 ) -> Through[H] {
   {
-    order: ordered(by, more),
+    order: ordered([by, ..more]),
     from: None,
     take: Some(count),
     bag: Bag::empty(),

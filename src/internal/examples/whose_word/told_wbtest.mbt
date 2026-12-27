@@ -101,7 +101,7 @@ test "an order of rows that decides nothing is named" {
     ),
   )
   inspect(
-    told_of(i => [sees(i, pint_pen.rows_in_turn(pint.f.n.rising()))]),
+    told_of(i => [sees(i, pint_pen.rows_in_turn(by=[pint.f.n.rising()]))]),
     content=(
       #|== said of who is first, and decides nothing
       #|Go#1: the order of its rows that is given by the pen of Pint decides nothing, for what is done for one of them has no bearing on another

@@ -74,7 +74,7 @@ fn through(
     where_=(d, _) => where_(d),
     through=match take {
       Some(n) => @m.only_first(n, by=seat_.f.k.rising())
-      None => seat__pen.rows_in_turn(seat_.f.k.rising())
+      None => seat__pen.rows_in_turn(by=[seat_.f.k.rising()])
     },
     rows=@m.WithNew,
     (x, e) => turn(e, cases(x, e)),

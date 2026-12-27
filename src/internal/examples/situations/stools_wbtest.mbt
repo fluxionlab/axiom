@@ -399,7 +399,7 @@ fn R::step(self : R, set : Bool, among~ : Array[R] = [self]) -> @m.Step[Push] {
         where_=(d, e) => if on_set { self.cond.raw(d, e) } else { @m.lit(true) },
         through=match take {
           Some(n) => @m.only_first(n, by~)
-          None => stool_pen.rows_in_turn(by)
+          None => stool_pen.rows_in_turn(by=[by])
         },
         rows~,
         cases,

@@ -852,7 +852,7 @@ fn in_turn_or_first(
 ) -> @m.Through[Book] {
   match take {
     Some(n) => @m.only_first(n, by~, more~)
-    None => book_pen.rows_in_turn(by, more~)
+    None => book_pen.rows_in_turn(by=[by, ..more])
   }
 }
 
@@ -928,16 +928,16 @@ fn then_step(
         where_=(x, e) => x[f.n].less(e[f.n]),
         through=match order {
           ByN(up) =>
-            book_pen.rows_in_turn(
+            book_pen.rows_in_turn(by=[
               if up {
                 f.n.rising()
               } else {
                 f.n.falling()
               },
-              more=[f.k.rising()],
-            )
-          ByNumber(false) => book_pen.rows_in_turn(f.k.falling())
-          _ => book_pen.rows_in_turn(f.k.rising())
+              f.k.rising(),
+            ])
+          ByNumber(false) => book_pen.rows_in_turn(by=[f.k.falling()])
+          _ => book_pen.rows_in_turn(by=[f.k.rising()])
         },
         cases,
       )

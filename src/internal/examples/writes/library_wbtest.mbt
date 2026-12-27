@@ -341,7 +341,7 @@ fn tidy_rules(i : Tidy, _ : @m.Me[Tidy, Keeper]) -> Array[@m.Step[Tidy]] {
       within=loan.f.library,
       of=e => e[i.library],
       where_=(l, _) => l[loan.f.days].more(@m.lit(3)),
-      through=loan_pen.rows_in_turn(loan.f.days.rising()),
+      through=loan_pen.rows_in_turn(by=[loan.f.days.rising()]),
       door=@m.still_open(why="the next tidying takes it"),
       (l, e) => @m.always(loan_pen.apply(l.set(loan.f.shelf, e[i.shelf]))),
     ),

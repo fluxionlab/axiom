@@ -650,7 +650,7 @@ fn[V] Cell::births(
     where_=(_, _) => @m.lit(true),
     // Only numbers go by which of them is the first.
     through?=if self.kind is Sequence {
-      Some(pen.rows_in_turn(shelf.f.nr.rising()))
+      Some(pen.rows_in_turn(by=[shelf.f.nr.rising()]))
     } else {
       None
     },
@@ -727,7 +727,7 @@ fn Cell::goes_by(
   pen : @m.Pen[Box],
   first : @m.RowOrder[Box],
 ) -> @m.Through[Box] {
-  let by_box = pen.rows_in_turn(first)
+  let by_box = pen.rows_in_turn(by=[first])
   if self.kind is OnRemove {
     labels().also_in_turn(by_box)
   } else {

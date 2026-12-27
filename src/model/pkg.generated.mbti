@@ -903,7 +903,7 @@ pub fn[E, I, U] Pen::numbered(Self[E], Ctx[I, U], Appends[I, E], Array[Cell[Plai
 pub fn[E, V] Pen::or_born(Self[E], Array[Match[E, V, E]], Array[Cell[E, V, E]]) -> Target[E, V]
 pub fn[E, S : State, P] Pen::process(Self[E], String, state~ : (E) -> Field[E, S, Staged], starts~ : Array[S], sends~ : (Host[E, Plain]) -> Array[Sent[E]], retry~ : Retry, receipt~ : (Receipt[P]) -> P, completed~ : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[E, Answer[E, P]], failed~ : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[E, Answer[E, Failure]], unknown~ : S, look_up~ : LookUp, turned~ : Turned[E, P], late? : Late[E, P]) -> Process[E, P]
 pub fn[E, I] Pen::row(Self[E], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> NewRow[I] raise
-pub fn[E, H] Pen::rows_in_turn(Self[E], RowOrder[H], more? : Array[RowOrder[H]]) -> Through[H]
+pub fn[E, H] Pen::rows_in_turn(Self[E], by? : Array[RowOrder[H]]) -> Through[H]
 pub fn[E] Pen::unrecorded(Self[E], why? : String) -> Self[E]
 
 #derive(Eq)

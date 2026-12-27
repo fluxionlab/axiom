@@ -225,7 +225,7 @@ async test "a row that has gone along with one before it is not asked, however t
             through=if what == 2 {
               @m.only_first(2, by=f.k.rising())
             } else {
-              hamper_pen.rows_in_turn(f.k.rising())
+              hamper_pen.rows_in_turn(by=[f.k.rising()])
             },
             (x, e) => {
               let first = x[f.k].less(@m.lit(2L))
@@ -325,7 +325,7 @@ async test "what goes along is taken out of a total once, however that is said" 
             within=f.loft,
             of=e => e[i.loft],
             where_=(x, _) => hampers(true).is_live(x.id()),
-            through=hamper_pen.rows_in_turn(f.k.rising()),
+            through=hamper_pen.rows_in_turn(by=[f.k.rising()]),
             (x, _) => @m.always(hamper_pen.apply(x.remove())),
           ),
         ]

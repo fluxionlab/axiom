@@ -210,7 +210,7 @@ fn each_crate(i : Inspect, cases : OfCrate, place? : Int32) -> @m.Step[Inspect] 
     within=f.dock,
     of=e => e[i.dock],
     where_=(_, _) => @m.lit(true),
-    through=crate__pen.rows_in_turn(f.k.rising()),
+    through=crate__pen.rows_in_turn(by=[f.k.rising()]),
     (x, e) => in_its_turn(crate__pen, place, cases(x, e)),
   )
 }

@@ -211,7 +211,7 @@ fn free_ones(
       where_=(x, _) => x[f.st].among([P]),
       through=match take {
         Some(n) => @m.only_first(n, by=f.k.rising())
-        None => stool_pen.rows_in_turn(f.k.rising())
+        None => stool_pen.rows_in_turn(by=[f.k.rising()])
       },
       rows=@m.OnlyOld,
       if_none~,
@@ -234,13 +234,13 @@ fn all_of_them(
       within=f.hall,
       of=e => e[knock.f.hall],
       where_=(_, _) => @m.lit(true),
-      through=stool_pen.rows_in_turn(
+      through=stool_pen.rows_in_turn(by=[
         if falling {
           f.k.falling()
         } else {
           f.k.rising()
         },
-      ),
+      ]),
       rows~,
       (x, e) => turn(e, arms(x, e)),
     )

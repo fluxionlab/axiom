@@ -116,7 +116,7 @@ fn each_casket(
       (None, Some(why)) => Some(@m.any_order(why~))
       (None, None) =>
         if ordered {
-          Some(casket_pen.rows_in_turn(f.k.rising()))
+          Some(casket_pen.rows_in_turn(by=[f.k.rising()]))
         } else {
           None
         }

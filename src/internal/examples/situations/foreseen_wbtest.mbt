@@ -590,7 +590,7 @@ async test "of which hall the stools are hangs on what one before changes" {
       },
       where_=(_, _) => @m.lit(true),
       through=if in_order {
-        stool_pen.rows_in_turn(f.k.rising())
+        stool_pen.rows_in_turn(by=[f.k.rising()])
       } else {
         @m.any_order(why="for this example")
       },
@@ -924,7 +924,7 @@ async test "a new row that is one of a set stands where the set is" {
         within=f.hall,
         of=e => e[i.there],
         where_=(_, _) => @m.lit(true),
-        through=stool_pen.rows_in_turn(f.k.rising()),
+        through=stool_pen.rows_in_turn(by=[f.k.rising()]),
         rows=@m.OnlyOld,
         (x, _) => {
           in_its_turn(
@@ -1262,7 +1262,7 @@ fn[V] marks_new(
     within=f.hall,
     of=of_,
     where_=(_, _) => @m.lit(true),
-    through=stool_pen.rows_in_turn(f.k.rising()),
+    through=stool_pen.rows_in_turn(by=[f.k.rising()]),
     rows~,
     (x, _) => {
       in_its_turn(
@@ -1401,7 +1401,7 @@ async test "each of a set makes a row with what those before it have left" {
           within=f.hall,
           of=e => e[i.hall],
           where_=(_, _) => @m.lit(true),
-          through=stool_pen.rows_in_turn(f.k.rising()),
+          through=stool_pen.rows_in_turn(by=[f.k.rising()]),
           rows=@m.OnlyOld,
           (x, _) => {
             // The hall holds so many altogether, those that are asked for included.

@@ -93,7 +93,7 @@ fn With_buns::step(
   match self {
     Done_with => each(None, done_with)
     Done_with_in_line =>
-      each(Some(bun_pen.rows_in_turn(f.nr.rising())), done_with)
+      each(Some(bun_pen.rows_in_turn(by=[f.nr.rising()])), done_with)
     Eaten =>
       each(None, x => {
         @m.when(x[f.st].among([P]), bun_pen.apply(x.remove())).otherwise(
