@@ -1,10 +1,7 @@
-// What a rule may do, told from its declaration, and which two rules of one layer meet, so that somebody has to say
-// which of them is first. A dispatch asks this of the rows it has before it, and the check before anything is opened of
-// rows it only has names for: both go by this one definition.
+// Who comes first among the turns of one layer, by what is said of it; and what a dispatch is told of the rules beforehand,
+// so that what they really do can be held against it.
 // Free of FFI: native, js and wasm-gc.
 import {
   "fluxionlab/axiom/internal/eval",
   "fluxionlab/axiom/internal/plan",
-  "moonbitlang/core/debug",
-  "moonbitlang/core/priority_queue",
 }

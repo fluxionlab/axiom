@@ -26,8 +26,6 @@ pub struct Places {
   strand : Array[Int32]
   /// Where it stands in its strand. Only two that one row has caused can stand at one.
   at : Array[Int32]
-  /// By which row it has been caused.
-  cause : Array[Int32]
 }
 
 ///|
@@ -36,60 +34,15 @@ pub fn Places::finds(self : Places, i : Int32, k : Int32) -> Bool {
   self.place[k] >= 0 &&
   (
     self.place[k] < self.place[i] ||
-    (
-      self.strand[k] == self.strand[i] &&
-      self.at[k] < self.at[i] &&
-      self.cause[k] != self.cause[i]
-    )
+    (self.strand[k] == self.strand[i] && self.at[k] < self.at[i])
   )
-}
-
-///|
-/// Whether nothing is said of the two, which are not one.
-pub fn Places::unsaid(self : Places, i : Int32, k : Int32) -> Bool {
-  i != k && !self.finds(i, k) && !self.finds(k, i)
-}
-
-///|
-/// Those of them that have another among them of which nothing says whether it is first.
-pub fn Places::with_another(self : Places, all : Array[Int32]) -> Array[Int32] {
-  guard all is [_, _, ..] else { return [] }
-  let mut free = false
-  let at_place : Map[Int32, Int32] = Map([])
-  let in_strand : Map[Int32, Int32] = Map([])
-  let of_cause : Map[(Int32, Int32), Int32] = Map([])
-  let more = (so_many : Map[Int32, Int32], by : Int32) => {
-    so_many[by] = so_many.get(by).unwrap_or(0) + 1
-  }
-  for i in all {
-    if self.place[i] < 0 {
-      free = true
-    } else {
-      more(at_place, self.place[i])
-      more(in_strand, self.strand[i])
-      let by = (self.strand[i], self.cause[i])
-      of_cause[by] = of_cause.get(by).unwrap_or(0) + 1
-    }
-  }
-  all.filter(i => {
-    free ||
-    at_place[self.place[i]] > in_strand[self.strand[i]] ||
-    of_cause[(self.strand[i], self.cause[i])] > 1
-  })
-}
-
-///|
-/// Where nothing is said of any of so many.
-pub fn Places::none(n : Int32) -> Places {
-  Places::of(Array::make(n, None))
 }
 
 ///|
 pub fn Places::of(turns : Array[Said?]) -> Places {
   let n = turns.length()
   let none = () => Array::make(n, -1)
-  let places = { place: none(), strand: none(), at: none(), cause: none(), }
-  let causes : Map[@plan.RowKey, Int32] = Map([])
+  let places = { place: none(), strand: none(), at: none(), }
   let placed : Array[(Int32, Said)] = []
   let mut alone = 0
   for i, said in turns {
@@ -102,10 +55,6 @@ pub fn Places::of(turns : Array[Said?]) -> Places {
     } else {
       alone -= 1
       placed.push((i, { ..said, strand: alone, }))
-    }
-    places.cause[i] = match said.cause {
-      Some(row) => causes.get_or_init(row, () => causes.length())
-      None => -2 - i
     }
   }
   placed.sort_by((x, y) => {
@@ -141,8 +90,37 @@ pub fn Places::of(turns : Array[Said?]) -> Places {
 }
 
 ///|
-/// Those of one strand by when their turns come. Nought where nothing tells them apart, but for the ones that have one
-/// cause: of these it is never said, even where they go by two columns that differ in that row.
+/// All of them in a line in which each comes after those that are said to be before it. `back`: of every two of which
+/// nothing is said the one is first here that is second otherwise.
+pub fn Places::line(self : Places, back~ : Bool = false) -> Array[Int32] {
+  let turn = (c : Int32) => if back { -c } else { c }
+  let line = Array::makei(self.place.length(), i => i)
+  line.sort_by((i, k) => {
+    // Those of which nothing is said come before all others, and back again behind them.
+    guard self.place[i] >= 0 && self.place[k] >= 0 else {
+      return if self.place[i] < 0 && self.place[k] < 0 {
+        turn(i.compare(k))
+      } else {
+        turn(if self.place[i] < 0 { -1 } else { 1 })
+      }
+    }
+    for
+      c in [
+        self.place[i].compare(self.place[k]),
+        turn(self.strand[i].compare(self.strand[k])),
+        self.at[i].compare(self.at[k]),
+      ] {
+      if c != 0 {
+        return c
+      }
+    }
+    turn(i.compare(k))
+  })
+  line
+}
+
+///|
+/// Those of one strand by when their turns come. Nought where nothing tells them apart.
 fn Said::compare(self : Said, other : Said) -> Int32 {
   for
     one in [self.place.compare(other.place), self.strand.compare(other.strand)] {
@@ -168,97 +146,6 @@ fn Said::compare(self : Said, other : Said) -> Int32 {
   } else {
     x.entity.compare(y.entity)
   }
-}
-
-///|
-/// Those of one strand, as they get their turns.
-priv struct Strand {
-  /// Those that stand at one, by where that is.
-  all : Array[Array[Int32]]
-  /// How many of these have not had their turn, the first of which that is so, and up to where they may have it.
-  left : Array[Int32]
-  mut first : Int32
-  mut open : Int32
-}
-
-///|
-/// Who may have his turn now and could not before. That is whoever stands first; and behind him those that the same row
-/// has caused, for of these it is not said that they wait for him.
-fn Strand::next(self : Strand, places : Places) -> Array[Int32] {
-  let out = []
-  while self.first < self.all.length() && self.left[self.first] == 0 {
-    self.first += 1
-  }
-  while self.open < self.all.length() &&
-        places.cause[self.all[self.open][0]] ==
-        places.cause[self.all[self.first][0]] {
-    out.append(self.all[self.open])
-    self.open += 1
-  }
-  out
-}
-
-///|
-/// A line in which each comes after those that are said to be before it, and else as they are numbered: always the first
-/// of all that may have their turn now.
-pub fn Places::line(self : Places) -> Array[Int32] {
-  let strands : Array[Strand] = []
-  // Of each place its strands, and how many have not had their turn.
-  let of_place : Array[Array[Strand]] = []
-  let left : Array[Int32] = []
-  // The greatest is given back first.
-  let ready : @priority_queue.PriorityQueue[Int32] = @priority_queue.PriorityQueue([],
-  )
-  for i, place in self.place {
-    if place < 0 {
-      ready.push(-i)
-      continue
-    }
-    while left.length() <= place {
-      left.push(0)
-      of_place.push([])
-    }
-    left[place] += 1
-    while strands.length() <= self.strand[i] {
-      strands.push({ all: [], left: [], first: 0, open: 0, })
-    }
-    let strand = strands[self.strand[i]]
-    if strand.all is [] {
-      of_place[place].push(strand)
-    }
-    while strand.all.length() <= self.at[i] {
-      strand.all.push([])
-      strand.left.push(0)
-    }
-    strand.all[self.at[i]].push(i)
-    strand.left[self.at[i]] += 1
-  }
-  let open = (all : Array[Strand]) => {
-    for strand in all {
-      for i in strand.next(self) {
-        ready.push(-i)
-      }
-    }
-  }
-  if of_place is [all, ..] {
-    open(all)
-  }
-  let line = []
-  while ready.pop() is Some(next) {
-    let i = -next
-    line.push(i)
-    let place = self.place[i]
-    guard place >= 0 else { continue }
-    let strand = strands[self.strand[i]]
-    strand.left[self.at[i]] -= 1
-    left[place] -= 1
-    if left[place] > 0 {
-      open([strand])
-    } else if place + 1 < of_place.length() {
-      open(of_place[place + 1])
-    }
-  }
-  line
 }
 
 ///|

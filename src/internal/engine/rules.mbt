@@ -174,6 +174,20 @@ fn Work::key_place(
 }
 
 ///|
+/// Somebody goes by which row has this key.
+fn Work::seeks_key(self : Work, entity : String, key : Int32) -> Unit {
+  guard self.program().limits_of(entity) is Some(limits) &&
+    limits.keys.get(key) is Some(plan) else {
+    return
+  }
+  let columns = plan.columns.copy()
+  if plan.while_ is Some((state, _)) {
+    columns.push(state)
+  }
+  self.ledger.seeks(entity, columns)
+}
+
+///|
 /// What a row is born of that is made for a key: whoever comes first makes it, and the others find it.
 fn Work::of_key(
   self : Work,
@@ -210,6 +224,7 @@ async fn Work::with_key(
   rule : String,
 ) -> String? {
   let place = self.key_place(entity, key, cells)
+  self.seeks_key(entity, key)
   let found = self.ask(() => {
     if place is Some(at) {
       self.look_for_key(at, cells)
@@ -383,7 +398,7 @@ async fn Work::act(
             .facts()
             .always(
               cell.value,
-              payload=self.by_payload(call.event.kind),
+              payload=by_payload(self, call.event.kind),
               of=entity,
             ) {
             Always(value)

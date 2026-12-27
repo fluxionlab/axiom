@@ -233,6 +233,9 @@ async fn Work::insert(
     at: ledger.tick(),
     birth: cells,
   }
+  if ledger.turn is Some(turn) {
+    turn.bore[key] = ()
+  }
   self.puts(key, Some({ key, cells, version: 1, event: self.event, }))
   self.say_who(key, None, before)
   self.keys_written(entity, key, None, Some(cells))

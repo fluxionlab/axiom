@@ -329,45 +329,6 @@ async fn Work::lines_ahead(
 }
 
 ///|
-/// The lines these rules may bring something into or take something out of.
-fn Work::lines_of(
-  self : Work,
-  mays : Array[May],
-  coming : Map[@plan.RowKey, Unit],
-) -> Map[(Int32, String), Int32] {
-  let out : Map[(Int32, String), Int32] = Map([])
-  let touched : Map[@plan.RowKey, Unit] = Map([])
-  for may in mays {
-    for at, _ in may.does {
-      guard at is (Cell(row, _) | There(row)) && !is_any(row.id) else {
-        continue
-      }
-      touched[row] = ()
-      if at is Cell(_, column) && !coming.contains(row) {
-        for place, d in self.program().derived {
-          if d.entity == row.entity &&
-            d.column == column &&
-            d.formula is (Latest(..) | Earliest(..)) {
-            out[(place, row.id)] = 0
-          }
-        }
-      }
-    }
-  }
-  for row, _ in touched {
-    guard self.store.base.get(row) is Some(Some(was)) else { continue }
-    for place, d in self.program().derived {
-      if d.source == row.entity &&
-        was.cells.get(d.by) is Some(Text(host)) &&
-        out.get((place, host)) is Some(many) {
-        out[(place, host)] = many + 1
-      }
-    }
-  }
-  out
-}
-
-///|
 /// The lines these new rows stand in.
 fn Work::lines_with(
   self : Work,
