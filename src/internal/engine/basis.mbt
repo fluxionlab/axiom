@@ -102,6 +102,52 @@ async fn Work::sets_ahead(
 }
 
 ///|
+/// Which of the versions the decision has given are of a set it went by, by nothing but what it has given: over
+/// the rows as it has found them, with those it hands over and all its versions. A total is as it was before them.
+async fn Work::versions_fit(self : Work) -> Unit {
+  let ledger = self.ledger
+  guard ledger.sets is [_, ..] && self.versions is [_, ..] else { return }
+  self.read_ahead(self.versions, v => ignore(self.store.before(v.row)))
+  let then = self.store.now.copy()
+  let rows = []
+  for v in self.versions {
+    guard self.ask(() => self.store.before(v.row)) is Some(row) else {
+      continue
+    }
+    let cells = given_over(row.cells, v.cells, self.entity(v.row.entity))
+    then.puts(v.row, Some({ ..row, cells, }))
+    rows.push((v.row, cells))
+  }
+  let after = self.fork(then)
+  let of_set = (row : (@plan.RowKey, @plan.Cells)) => {
+    each_as_far(ledger.sets.mapi((i, one) => (i, one)), one => {
+      if after.is_of_set(one.1, row.0, row.1) {
+        ledger.given[(one.0, row.0)] = ()
+      }
+    })
+  }
+  after.read_ahead(rows, of_set)
+  for row in rows {
+    after.ask(() => after.quietly(() => of_set(row)))
+  }
+}
+
+///|
+/// The row with these cells written over it.
+fn given_over(
+  cells : @plan.Cells,
+  given : @plan.Cells,
+  entity : @plan.EntityPlan,
+) -> @plan.Cells {
+  let out = cells.copy()
+  for column, value in given {
+    out[column] = value
+  }
+  tails(entity, out)
+  out
+}
+
+///|
 /// Writes down since when a row is one of a set the decision went by, and since when each total of that set
 /// counts it: a total that was asked for before that says nothing of it.
 async fn Work::comes_among(
@@ -113,17 +159,20 @@ async fn Work::comes_among(
   let ledger = self.ledger
   guard ledger.sets is [_, ..] else { return }
   let by = match ledger.turn {
-    // It only writes down what the decision has given.
-    Some(turn) if self.versions.iter().any(v => v.row == key) &&
-      turn.step
-      .branches()
-      .iter()
-      .any(one => {
-        one.1 is Apply(effects) && effects.iter().any(e => e is Rewrite(_))
-      }) => None
-    turn => turn.map(turn => turn.step.name)
+    Some(turn) => Some(turn.step.name)
+    None if ledger.handing => None
+    // No rule is left, and somebody is erased or was before.
+    None => Some("the erasing")
   }
-  if by is Some(_) {
+  let gave = ledger.turn.bind(turn => turn.gave.get(key))
+  let only_given = by is None ||
+    (
+      gave is Some(gave) &&
+      was is Some(was) &&
+      now is Some(now) &&
+      given_over(was, gave, self.entity(key.entity)) == now
+    )
+  if !only_given {
     ledger.wrote_at = Some(ledger.tick())
   }
   let set_of = Map([])
@@ -186,6 +235,24 @@ async fn Work::counted_after(
 }
 
 ///|
+/// Whether rules that refuse have gone through all rows of the set the decision went by, but for those that are
+/// gone, and asked each for this column as it is now.
+fn Work::gone_through(self : Work, one : BasisSet, column : String) -> Bool {
+  let ledger = self.ledger
+  one.ids
+  .iter()
+  .all(id => {
+    let row : @plan.RowKey = { entity: one.set.entity, id, }
+    let at = Place::Cell(row, column)
+    self.store.now.get(row) is Some(None) ||
+    (
+      ledger.asked_each.get(at) is Some(asked) &&
+      !(ledger.changed.get(at) is Some((changed, _)) && changed > asked)
+    )
+  })
+}
+
+///|
 /// The decision has gone by what it has read, and then the dispatch has changed it itself. That is
 /// right where something that refuses has asked for it once more after that, and `Broken` where
 /// nothing has.
@@ -194,6 +261,7 @@ async fn Work::still_true(self : Work) -> Unit {
   let again = (at : Place, tick : Int32) => {
     ledger.asked.get(at) is Some((t, _)) && t > tick
   }
+  let through : Map[(Int32, String), Bool] = Map([])
   for b in ledger.bases {
     guard b.why is None &&
       b.at is Cell(row, column) &&
@@ -207,11 +275,16 @@ async fn Work::still_true(self : Work) -> Unit {
     let asked = match b.batch {
       None => again(b.at, tick)
       Some(set) =>
-        (
-          ledger.asked_all.get(b.at) is Some((t, within)) &&
-          t > tick &&
-          within == set.column
-        ) ||
+        ledger.sets
+        .mapi((i, one) => (i, one))
+        .iter()
+        .any(x => {
+          x.1.set == set &&
+          x.1.ids.contains(row.id) &&
+          through.get_or_init((x.0, column), () => {
+            self.gone_through(x.1, column)
+          })
+        }) ||
         (
           row.entity == set.entity &&
           self.counted_after(set, row, tick, column~, or_before=true)
@@ -220,7 +293,7 @@ async fn Work::still_true(self : Work) -> Unit {
     guard !asked else { continue }
     let asks = match ledger.asked.get(b.at) {
       Some((t, what)) if t > tick && b.batch is Some(set) =>
-        "; \{what} asks for that one row only, and it went by all \{set.entity} of \{set.of}"
+        "; \{what} asks for that one row, and nothing for each of those it went by, which are all \{set.entity} of \{set.of}"
       Some((_, what)) => "; it was last asked for by \{what}, before that"
       None => "; nothing that refuses asks for it"
     }
@@ -237,6 +310,8 @@ async fn Work::still_true(self : Work) -> Unit {
     for id in ids {
       let row : @plan.RowKey = { entity: set.entity, id, }
       guard !one.ids.contains(id) &&
+        // By what the decision has given of it, it is one of them already.
+        !ledger.given.contains((i, row)) &&
         self.ask(() => self.store.get(row)) is Some(now) &&
         self.in_set(one, row, now.cells) else {
         continue
