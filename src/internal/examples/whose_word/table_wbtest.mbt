@@ -237,7 +237,6 @@ async fn Meeting::done(
       return "refused: \{found.what}"
     @app.Rejected(found) =>
       return "NOT EXPECTED \{found.map(f => "\{f.check} \{f.what}").join("; ")}"
-    error => raise error
   }
   let id = t.seed(bar, [@trial.holds(bar.f.n, 0L)])
   let one = t.seed(guest, [@trial.holds(guest.f.stay, Stay::Here)])
@@ -323,4 +322,24 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
     told_by.iter().map(two => "\{two.0}: \{two.1}").collect().join("\n"),
     content="",
   )
+}
+
+///|
+async test "on both databases the second finds what the first has done, whoever of those that have a say has said it" {
+  @bench.on_postgres("whose_word", async fn(url) {
+    for one in meetings {
+      for owner in one.say {
+        for turns in [(1, 2), (2, 1)] {
+          let (first, second) = ([(owner, turns.0)], [(owner, turns.1)])
+          let of_sqlite = one.done(@app.sqlite(":memory:"), first, second)
+          assert_false(of_sqlite.has_prefix("refused"), msg=of_sqlite)
+          assert_eq(
+            one.done(@app.postgres(url), first, second),
+            of_sqlite,
+            msg="\{one.name}, \{owner.name()} \{turns.0} \{turns.1}",
+          )
+        }
+      }
+    }
+  })
 }

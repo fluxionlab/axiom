@@ -304,6 +304,13 @@ async fn Work::said_of(
   stand : Stand,
   event : Happened,
 ) -> @order.Said? {
+  guard step.turns is [_, ..] else { return None }
+  // Two rules with one name are refused at the start. Whoever has not asked there is told here.
+  guard !self.run.engine.index.shared.contains(step.name) else {
+    raise @run.Stop::Broken(
+      "\{step.name}: no other rule may have this name, and one has it",
+    )
+  }
   guard self.seats().get(step.name) is Some(seat) else { return None }
   let eyes = self.eyes(event=stand.event, was?=stand.was)
   let by = []

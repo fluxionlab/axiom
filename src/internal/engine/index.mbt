@@ -4,6 +4,8 @@ priv struct Index {
   steps : Map[String, @plan.StepPlan]
   /// Which of them it is, in the order in which they are written down.
   nth : Map[String, Int32]
+  /// The names that more than one of them has.
+  shared : Map[String, Unit]
   facts : @order.Facts
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
@@ -22,7 +24,11 @@ priv struct Index {
 fn Index::new(program : @plan.Program) -> Index {
   let steps = Map([])
   let nth = Map([])
+  let shared = Map([])
   for i, step in steps_of(program) {
+    if steps.contains(step.name) {
+      shared[step.name] = ()
+    }
     steps[step.name] = step
     nth[step.name] = i
   }
@@ -73,6 +79,7 @@ fn Index::new(program : @plan.Program) -> Index {
   {
     steps,
     nth,
+    shared,
     facts: @order.Facts::new(program),
     lines,
     found_by,

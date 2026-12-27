@@ -900,7 +900,7 @@ async test "one rule for each of several that came at once" {
   let writes = step("w", "Box", around, [Set(put("note", of_new("n")))])
   stops_at(
     boxes([two], wires=[on_new([writes])]),
-    "NEEDS-ORDER w ; w meet in Box b1.note",
+    "NEEDS-ORDER w ; itself meet in Box b1.note",
   )
   let in_line = (up : Bool) => stands(writes, 0, by=[(of_new("n"), up)])
   assert_eq(ends(in_line(true)).get("note"), Some(Int(2L)))
@@ -948,7 +948,7 @@ async test "said to go in any order" {
   for order in orders {
     stops_at(
       boxes([each(order)], wires=[on_done([grows])]),
-      "NEEDS-ORDER w ; w meet in Box b1.note",
+      "NEEDS-ORDER w ; itself meet in Box b1.note",
     )
     // The rule that follows says it itself.
     for one in [(true, 16L), (false, 17L)] {
