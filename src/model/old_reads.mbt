@@ -38,7 +38,7 @@ pub impl[E] Read for Entity[E] with fn read_plan(self) {
 ///|
 /// The value from before is the one that counts for this rule, though another of the same dispatch may go on to
 /// change it: `settles(..).as_read(account.f.balance, why="..")`. Given an entity, it is which of its rows
-/// there are: `fills_a_seat(..).as_read(seat)`. To say why is better. Nothing asks for it yet.
+/// there are: `fills_a_seat(..).as_read(seat)`. To say why is better.
 pub fn[V, R : Read] Step::as_read(
   self : Step[V],
   what : R,
