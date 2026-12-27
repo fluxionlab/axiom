@@ -84,6 +84,25 @@ async test "what takes an answer back when a timer is due and has not gone off c
 }
 
 ///|
+/// However often it is said, no moment is made up that lies after now.
+async test "what is said three times within a moment is done in the order in which it was said, and no timer of the next moment goes off" {
+  on_both("three_times", async fn(bench) {
+    let one = bench.runs()
+    let other : @code.Reply = Completed(receipt_with("receipt", Text("y")))
+    bench.sets("b2", "reminds", bench.now + 1L)
+    for reply in [@code.Reply::Completed(receipt), failed("no"), other] {
+      assert_eq(told(one.desk.receive(answered("b1", reply))), "done")
+    }
+    assert_eq(one.due(), 0)
+    let said = ["b1 completed", "b1 turned failed no", "b1 turned completed"]
+    assert_eq(bench.did, said)
+    bench.now += 1L
+    assert_eq(one.due(), 1)
+    assert_eq(bench.did, [..said, "b2 Remind"])
+  })
+}
+
+///|
 async test "no timer goes off early because the clock of whoever took the answer before is ahead" {
   on_both("clock_ahead", async fn(bench) {
     let ahead = bench.process(behind=-Hour)
