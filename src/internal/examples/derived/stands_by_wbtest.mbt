@@ -213,6 +213,8 @@ let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
     one("BothFind", i => [finds(i, 1L), finds(i, 2L)]),
     // Both begin with what is there: one that only looks finds nothing of the other.
     one("PlaysAndSees", i => [plays(i, 3L), that_night(i)]),
+    // Both make sure of the night by the same song: whoever is second finds it there.
+    one("BothFill", i => [fills(i), fills(i)]),
     // By the turn of the second there is no such night any more.
     ..[("Refills", true), ("PutsOff", false)].map(w => {
       one(w.0, i => {
@@ -458,6 +460,10 @@ async test "whoever has a hand in it is on record, and whoever comes too late is
     ])
     comes("Refills", [1L, 2L], 1L, "done", "1: 1 4, 2: 1 5 | ", [
       "length changed [[\"Refills#1\",0],[\"Refills#2\",0]]",
+    ])
+    comes("BothFill", [1L], 1L, "done", "1: 1 5 | ", [])
+    comes("BothFill", [], 1L, "done", "1: 1 4 | ", [
+      "born [[\"BothFill#1\",0],[\"BothFill#2\",0]]",
     ])
     comes("PutsOff", [1L], 1L, "done", "1: 1 4, 11: 1 5 | ", [
       "born [[\"PutsOff#1\",0]]", "length changed [[\"PutsOff#1\",0],[\"PutsOff#2\",0]]",

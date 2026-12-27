@@ -10,6 +10,7 @@ priv struct Shelf {
 priv struct Card {
   shelf : @m.Field[Card, @m.Id[Shelf], @m.Link]
   no : @m.Field[Card, Int64, @m.Mutable]
+  back : @m.Field[Card, Int64, @m.Fixed]
 }
 
 ///|
@@ -46,6 +47,7 @@ let shelf : @m.Entity[Shelf] = @m.entity(@m.name("Shelf"), c => {
 let card : @m.Entity[Card] = @m.entity(@m.name("Card"), c => {
   shelf: c.refers("shelf_id", shelf.name),
   no: c.mutable("no", @m.int),
+  back: c.col("back", @m.int),
 })
 
 ///|
@@ -129,6 +131,7 @@ fn puts(i : Deal, no? : Int64) -> @m.Step[Deal] {
           [
             card.f.shelf.from(x.id()),
             card.f.no.from(if no is Some(n) { @m.lit(n) } else { e[i.no] }),
+            card.f.back.from(@m.lit(0L)),
           ]
         }),
       ),
@@ -137,8 +140,13 @@ fn puts(i : Deal, no? : Int64) -> @m.Step[Deal] {
 }
 
 ///|
-/// One card, only where there is no pile.
-fn fills(i : Deal, no? : Int64) -> @m.Step[Deal] {
+/// One card, only where there is no pile. `next`: it is put to the pile after that.
+fn fills(
+  i : Deal,
+  no? : Int64,
+  back~ : Int64 = 0L,
+  next~ : Bool = false,
+) -> @m.Step[Deal] {
   let no_ = (e : @m.Event[Pile, Deal]) => {
     if no is Some(n) {
       @m.lit(n)
@@ -153,7 +161,11 @@ fn fills(i : Deal, no? : Int64) -> @m.Step[Deal] {
         [pile.f.shelf.matches(e[i.shelf]), pile.f.no.matches(no_(e))],
         missing=@m.apply(
           @m.born(card, _ => {
-            [card.f.shelf.from(e[i.shelf]), card.f.no.from(no_(e))]
+            [
+              card.f.shelf.from(e[i.shelf]),
+              card.f.no.from(if next { no_(e) + @m.lit(1L) } else { no_(e) }),
+              card.f.back.from(@m.lit(back)),
+            ]
           }),
         ),
       )
@@ -226,18 +238,27 @@ fn[R] at_place(
 test "whoever puts a card there or takes one away may bring the pile, or be the end of it" {
   // By hand. More cards on one pile come to the same, whoever is first.
   assert_eq(dealt(i => [puts(i), puts(i)]), "nothing to say")
-  // Whoever is second finds the pile there.
-  assert_eq(dealt(i => [fills(i), fills(i)]), "1 2: the key")
+  // Whoever is second finds the pile there, and there is one card, the same whoever has put it: so it is with any row
+  // that two make sure of.
+  assert_eq(dealt(i => [fills(i), fills(i)]), "nothing to say")
+  assert_eq(dealt(i => [labels(i), labels(i)]), "nothing to say")
+  // It is another card.
+  assert_eq(
+    dealt(i => [fills(i), fills(i, back=1L)]),
+    "1 2: whether the Pile by the key ($shelf_id, $no) is there, the key",
+  )
+  // Neither makes sure of the pile it looks for. Whether the next one is there is nothing to them.
+  assert_eq(
+    dealt(i => [fills(i, next=true), fills(i, next=true)]),
+    "nothing to say",
+  )
   assert_eq(dealt(i => [puts(i), fills(i)]), "1 2: the key")
   // These are two piles.
   assert_eq(dealt(i => [puts(i, no=1L), fills(i, no=2L)]), "nothing to say")
   assert_eq(dealt(i => [puts(i, no=1L), fills(i, no=1L)]), "1 2: the key")
-  // The last one may go, or be of another pile from then on; and the one that is put there would go with them.
+  // The last one may go, or be of another pile from then on.
   for moved in [false, true] {
-    assert_eq(
-      dealt(i => [takes(i, moved~), fills(i)]),
-      "1 2: the key, whether the Card made there is there",
-    )
+    assert_eq(dealt(i => [takes(i, moved~), fills(i)]), "1 2: the key")
   }
   // One more pile for whoever goes through them.
   assert_eq(

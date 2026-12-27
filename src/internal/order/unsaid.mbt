@@ -119,6 +119,9 @@ pub struct Sure {
 /// Whether the rule is one that makes sure of a row, in whichever way it is written. A birth of which it is
 /// not said that it is given the key is one of these as well (`same_key`). What it is this time, when the
 /// values are known, `Guess::born` tells.
+///
+/// A row that stands for others is made sure of by one of these: what is born has to have in its columns what was
+/// looked for.
 pub fn Facts::sure_of(self : Facts, step : @plan.StepPlan) -> Sure? {
   match step.host {
     At(OrBorn(key~, _, rest~)) =>
@@ -128,25 +131,28 @@ pub fn Facts::sure_of(self : Facts, step : @plan.StepPlan) -> Sure? {
         limits.keys.get(key) is Some(plan) else {
         return None
       }
+      // By which column of what is born each column of the key is told.
+      let (of, by) = match self.projects.get(step.entity) {
+        Some({ source, by: Alike(pairs), .. }) => (source, pairs)
+        _ => (step.entity, plan.columns.map(c => (c, c)))
+      }
       let mut out : Sure? = None
       for at, effect in effects {
-        guard effect is Born(entity~, given) && entity == step.entity else {
-          continue
-        }
-        let same_key = plan.columns
+        guard effect is Born(entity~, given) && entity == of else { continue }
+        let same_key = by
           .iter()
-          .all(c => {
+          .all(pair => {
             cells
             .iter()
             .any(x => {
-              x.column == c &&
-              given.iter().any(y => y.column == c && y.value == x.value)
+              x.column == pair.1 &&
+              given.iter().any(y => y.column == pair.0 && y.value == x.value)
             })
           })
         if out is None || same_key {
           out = Some({
             key,
-            rest: given.filter(c => !plan.columns.contains(c.column)),
+            rest: given.filter(c => !by.iter().any(pair => pair.0 == c.column)),
             same_key,
             along: [..effects[:at], ..effects[at + 1:]],
             at,
@@ -166,9 +172,18 @@ pub fn Facts::sure_of(self : Facts, step : @plan.StepPlan) -> Sure? {
 ///|
 /// Whether this time it makes sure of the row it looks for: the one it makes, or would make if there were
 /// none, has the key that was looked for, or it cannot be told that it has not. Where it is known that it has
-/// another one, or none, it only goes by there being no row with the key.
+/// another one, or none, it only goes by there being no row with the key. A row that stands for others is brought about
+/// by adding to it.
 pub fn May::makes_sure(self : May) -> Bool {
-  self.does.iter().any(x => x.1.iter().any(d => d.act is (Makes(true) | Takes)))
+  self.does
+  .iter()
+  .any(x => {
+    x.1
+    .iter()
+    .any(d => {
+      d.act is (Makes(true) | Takes) || (d.act is Adds && self.key == Some(x.0))
+    })
+  })
 }
 
 ///|

@@ -42,7 +42,10 @@ fn Dice::roll(self : Dice, n : Int32) -> Int32 {
 priv struct Seen {
   id : String
   depot : String
+  owner : String
   now : @m.Points[Depot]?
+  /// Of which depot that is.
+  now_at : String?
   seen : Int64?
   no : Int64
   qty : Int64
@@ -55,17 +58,41 @@ priv struct Seen {
 }
 
 ///|
+fn Seen::is_cheap(self : Seen) -> Bool {
+  self.in_ && self.price < 5L
+}
+
+///|
+/// Whether nothing of it is another.
+fn Seen::is_as(self : Seen, other : Seen) -> Bool {
+  self.depot == other.depot &&
+  self.now_at == other.now_at &&
+  self.seen == other.seen &&
+  self.qty == other.qty &&
+  self.price == other.price &&
+  self.rank == other.rank &&
+  self.in_ == other.in_ &&
+  self.site == other.site &&
+  self.tag == other.tag
+}
+
+///|
 let cap : @kernel.Cap = @kernel.Cap::mint()
 
 ///|
 async fn all_seen(t : @trial.Trial) -> Array[Seen] {
   let f = parcel.f
+  let depots = t.rows(depot).map(d => (d.id().pointer(), d.id().text(cap)))
   t
   .rows(parcel)
   .map(r => {
     id: r.id().text(cap),
     depot: r[f.depot].text(cap),
+    owner: r[f.owner].text(cap),
     now: r[f.now],
+    now_at: r[f.now].bind(at => {
+      depots.iter().find_first(d => d.0 == at).map(d => d.1)
+    }),
     seen: r[f.seen],
     no: r[f.no],
     qty: r[f.qty],
@@ -111,6 +138,7 @@ fn worked_out(all : Array[Seen]) -> Array[String] {
   let there = all.filter(p => p.in_)
   let last = first_of(there, true)
   let first = first_of(there, false)
+  let cheap = all.filter(p => p.is_cheap())
   [
     "every=\{all.length()}",
     "many=\{there.length()}",
@@ -119,6 +147,8 @@ fn worked_out(all : Array[Seen]) -> Array[String] {
     "first=\{@debug.to_string(first.map(p => p.price))}",
     "last_note=\{@debug.to_string(last.map(p => p.note))}",
     "first_note=\{@debug.to_string(first.map(p => p.note))}",
+    "cheap=\{cheap.fold(init=0L, (sum, p) => sum + p.qty)}",
+    "last_cheap=\{@debug.to_string(first_of(cheap, true).map(p => p.qty))}",
   ]
 }
 
@@ -138,6 +168,8 @@ fn[E] same(
     "first=\{@debug.to_string(d[f.first])}",
     "last_note=\{@debug.to_string(d[f.last_note])}",
     "first_note=\{@debug.to_string(d[f.first_note])}",
+    "cheap=\{d[f.cheap]}",
+    "last_cheap=\{@debug.to_string(d[f.last_cheap])}",
   ]
   for i, one in worked_out(mine) {
     if is_[i] != one {
@@ -147,7 +179,7 @@ fn[E] same(
 }
 
 ///|
-/// How many of these groups have one that is in, and what their tags come to together.
+/// How many of these groups have one that is in and not dear, and what their tags come to together.
 fn of_spots(
   spots : Map[(String, Int64, Int64), Array[Seen]],
   which : ((String, Int64, Int64)) -> Bool,
@@ -155,7 +187,7 @@ fn of_spots(
   let mut many = 0
   let mut tags = 0L
   for key, mine in spots {
-    if which(key) && mine.iter().any(p => p.in_) {
+    if which(key) && mine.iter().any(p => p.is_cheap()) {
       many += 1
       tags += key.2
     }
@@ -239,10 +271,10 @@ async fn not_the_same(t : @trial.Trial) -> Array[String] {
   }
   let has_to = []
   for key, mine in spots {
-    if mine.iter().any(p => p.in_) {
+    if mine.iter().any(p => p.is_cheap()) {
       let it = worked_out(mine)
       has_to.push(
-        "\{key.0} \{key.1} \{key.2}: \{it[1]} \{it[0]} \{it[2]} \{it[3]} \{it[6]}",
+        "\{key.0} \{key.1} \{key.2}: many=\{mine.filter(p => p.is_cheap()).length()} \{it[0]} \{it[2]} \{it[3]} \{it[6]}",
       )
     }
   }
@@ -317,6 +349,153 @@ priv struct Tally(Map[String, Int32])
 ///|
 fn Tally::note(self : Tally, what : String) -> Unit {
   self.0[what] = self.0.get(what).unwrap_or(0) + 1
+}
+
+///|
+/// All that is there at one time.
+priv struct Snap {
+  all : Array[Seen]
+  left : Map[String, Unit]
+  bays : Map[(Int64, Int64), Unit]
+}
+
+///|
+async fn snap(t : @trial.Trial) -> Snap {
+  let left = Map([])
+  for p in t.rows(person) {
+    if p[person.f.presence] is Left {
+      left[p.id().text(cap)] = ()
+    }
+  }
+  let bays = Map([])
+  for b in t.rows(bay) {
+    bays[(b[bay.f.site], b[bay.f.tag])] = ()
+  }
+  { all: all_seen(t), left, bays, }
+}
+
+///|
+/// The ways in which a parcel is counted: which group it is of, if of any, and whether it counts there.
+let ways_counted : Array[(String, (Seen) -> String?, (Seen) -> Bool)] = [
+  ("own", p => Some(p.depot), p => p.is_cheap()),
+  ("now", p => p.now_at, p => p.is_cheap()),
+  ("bay", p => p.tag.map(t => "\{p.site} \{t}"), p => p.is_cheap()),
+  ("spot", p => p.tag.map(t => "\{p.depot} \{p.site} \{t}"), p => p.is_cheap()),
+  ("yard", p => Some("\{p.site}"), _ => true),
+]
+
+///|
+/// What has to come about, or the test says nothing of it: what a condition goes by is another and it counts as before;
+/// what tells the group is not there, or no more, or only now; the last of a group goes, or the first comes, or both at
+/// once; what is counted and what counts it are new together; and whoever is spoken of was erased before, is so in the
+/// same dispatch, or only after.
+fn Tally::note_what(self : Tally, was : Snap, now : Snap) -> Unit {
+  let before = Map([])
+  for p in was.all {
+    before[p.id] = p
+  }
+  for way in ways_counted {
+    let (name, group, counts) = way
+    // A bay counts only where somebody has put it up.
+    let there = (snap : Snap, p : Seen) => {
+      name != "bay" || (p.tag is Some(t) && snap.bays.contains((p.site, t)))
+    }
+    let of = (snap : Snap) => {
+      let out : Map[String, Array[String]] = Map([])
+      for p in snap.all {
+        if group(p) is Some(of) && counts(p) && there(snap, p) {
+          out.get_or_init(of, () => []).push(p.id)
+        }
+      }
+      out
+    }
+    for p in now.all {
+      let is_new = !before.contains(p.id)
+      let touched = match before.get(p.id) {
+        None => true
+        Some(b) => !b.is_as(p)
+      }
+      if group(p) is None {
+        self.note("\{name}: of no group\{if is_new { ", new" } else { "" }}")
+      }
+      if before.get(p.id) is Some(b) {
+        match (group(b), group(p)) {
+          (Some(x), Some(y)) =>
+            if x == y {
+              if counts(b) && counts(p) && b.price != p.price {
+                self.note("\{name}: goes by another, counts as before")
+              }
+            } else {
+              self.note("\{name}: of another group")
+            }
+          (Some(_), None) => self.note("\{name}: of no group any more")
+          (None, Some(_)) => self.note("\{name}: of a group only now")
+          (None, None) => ()
+        }
+      }
+      if counts(p) && group(p) is Some(_) && there(now, p) {
+        if now.left.contains(p.owner) {
+          if was.left.contains(p.owner) {
+            if touched {
+              self.note("\{name}: erased before")
+            }
+          } else {
+            self.note(
+              "\{name}: erased \{if touched { "at once" } else { "after" }}",
+            )
+          }
+        }
+        if name == "bay" && is_new && !there(was, p) {
+          self.note("bay: both are new")
+        }
+      }
+    }
+    let first = of(was)
+    let then = of(now)
+    for g, ids in first {
+      match then.get(g) {
+        None => self.note("\{name}: the last goes")
+        Some(others) =>
+          if !ids.iter().any(id => others.contains(id)) {
+            self.note("\{name}: the last goes and another comes")
+          }
+      }
+    }
+    for g, ids in then {
+      if !first.contains(g) {
+        self.note("\{name}: the first comes")
+        if name is ("spot" | "yard") &&
+          ids.iter().all(id => !before.contains(id)) {
+          self.note("\{name}: both are new")
+        }
+      }
+    }
+  }
+}
+
+///|
+/// All of that, but for what cannot be: a depot is there before all parcels, and whatever is at all belongs somewhere
+/// and stands on some site.
+fn has_to_come() -> Array[String] {
+  let out = []
+  for way in ways_counted {
+    let name = way.0
+    for
+      what in [
+        "goes by another, counts as before", "of another group", "of no group", "of no group, new",
+        "of no group any more", "of a group only now", "the last goes", "the first comes",
+        "the last goes and another comes", "both are new", "erased before", "erased at once",
+        "erased after",
+      ] {
+      guard !(what.has_prefix("of ") &&
+        (name == "own" || (name == "yard" && what != "of another group"))) &&
+        !(what == "both are new" && name is ("own" | "now")) else {
+        continue
+      }
+      out.push("\{name}: \{what}")
+    }
+  }
+  out
 }
 
 ///|
@@ -410,6 +589,21 @@ async fn goes_through(
   }
   let mut made = 0L
   let hand : ByHand = { parcels: Map([]), levels: [0L, 0L, 0L], bays: Map([]), }
+  // Some begin with bays that are there already, or few parcels would ever be of one.
+  if seed % 3 != 0 {
+    for site in 0L..<2L {
+      for tag in 0L..<2L {
+        ignore(
+          t.seed(bay, [
+            @trial.holds(bay.f.site, site),
+            @trial.holds(bay.f.tag, tag),
+            @trial.holds(bay.f.next, 1L - tag),
+          ]),
+        )
+        hand.bays[(site, tag)] = ()
+      }
+    }
+  }
   let wrong = []
   for turn in 0..<6 {
     let acts : Array[Array[Int64]] = []
@@ -419,7 +613,12 @@ async fn goes_through(
       let what = if made < 3L {
         Comes
       } else {
-        whats[dice.roll(whats.length())]
+        // What brings a parcel from one group to another comes more often than the rest.
+        match dice.roll(whats.length() + 6) {
+          n if n < whats.length() => whats[n]
+          n if n % 2 == 0 => Moves
+          _ => Labels
+        }
       }
       // Whoever has left does not come back, so few do.
       let what = if what is Leaves && dice.roll(3) != 0 { Comes } else { what }
@@ -445,6 +644,7 @@ async fn goes_through(
       at.push(dice.roll(3))
       of_whom.push(who[dice.roll(3)])
     }
+    let was = snap(t)
     let end = try {
       ignore(
         t
@@ -477,6 +677,7 @@ async fn goes_through(
       )
     }
     if end == "done" {
+      tally.note_what(was, snap(t))
       hand.does(acts, at)
       hand.bays.clear()
       bays.unwrap_or(Map([])).each((label, _) => hand.bays[label] = ())
@@ -545,6 +746,11 @@ async test "whatever is done in one dispatch, what is computed is what comes of 
     through += 1
   }
   println("gone through, \{through} in all: \{@debug.to_string(tally.0)}")
+  let never = has_to_come().filter(what => !tally.0.contains(what))
+  println("never came about: \{never.join("; ")}")
+  if many >= 40 {
+    assert_eq(never.length(), 0)
+  }
   assert_eq(through, many)
   guard wrong is [] else {
     fail(

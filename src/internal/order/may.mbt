@@ -2547,7 +2547,20 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
         // What would be made if there were none, is not done: it only tells whether it would have the key.
         let aside = May::new()
         self.effects(aside, missing, None, ".missing", sought=key_of(key))
-        if aside.does.iter().any(x => x.1.iter().any(d => d.act is Makes(true))) {
+        if aside.does
+          .iter()
+          .any(x => {
+            x.1
+            .iter()
+            .any(d => {
+              d.act is Makes(true) ||
+              (
+                d.act is Adds &&
+                x.0 is Key(_, _, _) &&
+                may_be_one(self.ground, x.0, key_of(key))
+              )
+            })
+          }) {
           takes(key)
         }
       }

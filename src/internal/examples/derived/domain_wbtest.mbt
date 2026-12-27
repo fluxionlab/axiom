@@ -92,6 +92,10 @@ struct Counted[E] {
   /// What is written on them.
   last_note : @m.Field[E, String?, @m.Derived]
   first_note : @m.Field[E, String?, @m.Derived]
+  /// Of those that are in and not dear: how many there are in all, and how many of the one that comes last. What is
+  /// gone by can become another here, and it counts all the same.
+  cheap : @m.Field[E, Int64, @m.Derived]
+  last_cheap : @m.Field[E, Int64?, @m.Derived]
 }
 
 ///|
@@ -112,6 +116,8 @@ fn[E] counted(c : @m.Columns[E], name : String) -> Counted[E] {
     first: c.derived("\{name}_first", @m.opt(@m.int)),
     last_note: c.derived("\{name}_last_note", @m.opt(plain())),
     first_note: c.derived("\{name}_first_note", @m.opt(plain())),
+    cheap: c.derived("\{name}_cheap", @m.int),
+    last_cheap: c.derived("\{name}_last_cheap", @m.opt(@m.int)),
   }
 }
 
@@ -214,13 +220,19 @@ let parcel_pen : @m.Pen[Parcel] = @m.pen(
 let parcel : @m.Entity[Parcel] = parcel_pen.entity()
 
 ///|
-/// The parcels of one depot with one label, as long as any of them is in. Nobody puts it up.
+/// It is in, and not dear.
+fn is_cheap(x : @m.Raw[Parcel, @m.Plain]) -> @m.Expr[Parcel, @m.Plain, Bool] {
+  x[parcel.f.phase].among([In]) & x[parcel.f.price].less(@m.lit(5L))
+}
+
+///|
+/// The parcels of one depot with one label, as long as any of them is in and not dear. Nobody puts it up.
 struct Spot {
   depot : @m.Field[Spot, @m.Id[Depot], @m.Link]
   site : @m.Field[Spot, Int64, @m.Fixed]
   tag : @m.Field[Spot, Int64, @m.Fixed]
   there : @m.Field[Spot, Int64, @m.Derived]
-  /// Of all with this label, those included that are not in.
+  /// Of all with this label, those included that are not in or are dear.
   every : @m.Field[Spot, Int64, @m.Derived]
   worth : @m.Field[Spot, Int64, @m.Derived]
   last : @m.Field[Spot, Int64?, @m.Derived]
@@ -242,7 +254,7 @@ let spot : @m.Entity[Spot] = @m.projection(
     last: g.derived("last", @m.opt(@m.int)),
     first_note: g.derived("first_note", @m.opt(plain())),
   },
-  where_=x => x[parcel.f.phase].among([In]),
+  where_=is_cheap,
 )
 
 ///|
@@ -608,6 +620,12 @@ fn[E, K : @m.Belongs] of_these(
   w.compute(
     into.first_note,
     @m.earliest(parcel, by~, value=note, order~, where_~),
+  )
+  let qty = (x : @m.Raw[Parcel, @m.Plain]) => x[f.qty]
+  w.compute(into.cheap, @m.sum(parcel, by~, value=qty, where_=is_cheap))
+  w.compute(
+    into.last_cheap,
+    @m.latest(parcel, by~, value=qty, order~, where_=is_cheap),
   )
 }
 
