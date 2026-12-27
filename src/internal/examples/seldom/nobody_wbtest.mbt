@@ -4,12 +4,20 @@
 priv struct Buoy {
   for_ : @m.Field[Buoy, String, @m.Fixed]
   by : @m.Field[Buoy, @m.Id[Sailor]?, @m.Stamped]
+  note : @m.Field[Buoy, @m.Personal[String], @m.Fixed]
 }
 
 ///|
 let buoy_pen : @m.Pen[Buoy] = @m.pen(@m.name("Buoy"), c => {
-  for_: c.col("for", words),
-  by: c.may_caller("by_id", sailor.name),
+  let by = c.may_caller("by_id", sailor.name)
+  {
+    for_: c.col("for", words),
+    by,
+    note: c.held_by(
+      c.col("note", @m.personal(@m.text(least=1, most=20))),
+      by.present(),
+    ),
+  }
 })
 
 ///|
@@ -70,7 +78,11 @@ let sounding : @m.Process[Shoal, Depth] = shoal_pen.process(
           to=Undone,
           or_refuse=sounded_already,
         ),
-        more=[buoy_pen.born(_ => [buoy.f.for_.to("answer")])],
+        more=[
+          buoy_pen.born(_ => {
+            [buoy.f.for_.to("answer"), buoy.f.note.to(@m.Personal::of("calm"))]
+          }),
+        ],
       ),
     )
   },
@@ -104,7 +116,10 @@ fn[U] drops(name : String, who : @m.Who[U]) -> @m.Interaction[Drops, Unit, U] {
     i => { buoys: i.appends(buoy), shoals: i.appends(shoal), },
     decide=(_, _, i) => {
       [
-        buoy_pen.row(i.buoys, [buoy.f.for_.to(name)]),
+        buoy_pen.row(i.buoys, [
+          buoy.f.for_.to(name),
+          buoy.f.note.to(@m.Personal::of("calm")),
+        ]),
         shoal_pen.row(i.shoals, [
           shoal.f.knot.born(Tight),
           shoal.f.due.to(@m.at_ms(0L).plus(@m.hours(1))),
@@ -148,12 +163,26 @@ async fn who_dropped_them(store : @app.Store) -> Unit {
       wires=w => {
         w.on(shoal.born(), [
           @m.at(shoal, _ => @m.own_row(), (_, _) => {
-            @m.always(buoy_pen.births(_ => [buoy.f.for_.to("rule")]))
+            @m.always(
+              buoy_pen.births(_ => {
+                [
+                  buoy.f.for_.to("rule"),
+                  buoy.f.note.to(@m.Personal::of("calm")),
+                ]
+              }),
+            )
           }),
         ])
         w.on(looked_after.due(), [
           @m.at(shoal, _ => @m.own_row(), (_, _) => {
-            @m.always(buoy_pen.births(_ => [buoy.f.for_.to("timer")]))
+            @m.always(
+              buoy_pen.births(_ => {
+                [
+                  buoy.f.for_.to("timer"),
+                  buoy.f.note.to(@m.Personal::of("calm")),
+                ]
+              }),
+            )
           }),
         ])
       },
