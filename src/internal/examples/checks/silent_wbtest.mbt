@@ -64,15 +64,16 @@ priv struct Turned {
 fn turned(
   does : (Turned) -> Array[@m.Step[Turned]],
   name~ : String = "Turn",
-) -> @m.Part {
+) -> @m.Module {
   let turn : @m.Interaction[Turned, Unit, @m.System] = @m.interaction(
     name,
     who=@m.system,
     outcome=@m.done(),
     i => { bulb: i.arg_id("bulb_id", bulb.name, @m.anyones()), },
-    does=(i, _) => does(i),
   )
-  turn.part()
+  @m.module_("turns \{name}", [turn.part()], wires=w => {
+    w.when_asked(turn, (i, _) => does(i))
+  })
 }
 
 ///|
@@ -226,22 +227,23 @@ fn told_of(key : Bool) -> @m.Interaction[Told, Unit, @m.System] {
 
 ///|
 /// Another system reports of a bulb, and `seen` whether it has to say which version of it.
-fn reported_of(seen : Bool) -> @m.Part {
+fn reported_of(seen : Bool) -> @m.Module {
   let burnt : @m.Interaction[Turned, Unit, @m.System] = @m.interaction(
     "Burnt",
     who=@m.system,
     outcome=@m.done(),
     i => { bulb: i.arg_id("bulb_id", bulb.name, @m.anyones(), seen~), },
     once=@m.reported(i => [i.bulb.col()]),
-    does=(i, _) => {
+  )
+  @m.module_("reports", [burnt.part()], wires=w => {
+    w.when_asked(burnt, (i, _) => {
       [
         @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
           @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(1))))
         }),
       ]
-    },
-  )
-  burnt.part()
+    })
+  })
 }
 
 ///|
@@ -249,12 +251,12 @@ let silent : Array[Example] = [
   no(
     "report_of_a_version",
     "a report that would have to say which version was looked at",
-    bulbs([reported_of(true)]),
+    [..bulbs([]), reported_of(true)],
     [
       "C30 Burnt: is reported by another system, which has looked at no version of ours, and bulb_id asks for one: leave seen= out",
     ],
   ),
-  yes("report", "the same without", bulbs([reported_of(false)])),
+  yes("report", "the same without", [..bulbs([]), reported_of(false)]),
   no(
     "known_without_a_key",
     "a report that is known by a telephone number, and no key to make the digest with",
@@ -309,7 +311,7 @@ let silent : Array[Example] = [
   no(
     "own_row_asked",
     "the row that caused it, where an interaction did",
-    bulbs([turned(_ => [counted_on()])]),
+    [..bulbs([]), turned(_ => [counted_on()])],
     [
       "C62 Turn#1: takes own_row(), and what causes it is the interaction Turn, which is no row: name the Bulb it is about, by_id(e[..])",
     ],
@@ -330,7 +332,8 @@ let silent : Array[Example] = [
   no(
     "named_as_a_timer",
     "an interaction with the name a timer gives its rules",
-    bulbs(due=[due("Late")], [
+    [
+      ..bulbs(due=[due("Late")], []),
       turned(name="m: Late due", i => {
         [
           @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
@@ -338,7 +341,7 @@ let silent : Array[Example] = [
           }),
         ]
       }),
-    ]),
+    ],
     [
       "C2 m: Late due#1: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
     ],

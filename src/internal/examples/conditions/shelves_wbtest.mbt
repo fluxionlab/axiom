@@ -380,65 +380,67 @@ fn made(names : Names) -> Made {
       price: a.arg("price", @m.decimal(18, 2)),
       on: a.arg("is_on", @m.bool),
     },
-    does=(p, _) => {
-      let (steps, want) = rules(
-        box,
-        hit_pen,
-        "payload",
-        e => @m.by_id(e[p.up], missing=@m.refuse(missing)),
-        (_, e) => {
-          of_itself({
-            n: e[p.n],
-            kind: e[p.mode],
-            doc_text: e[p.text],
-            price: e[p.price],
-            on: e[p.on],
-            note: e[p.given],
-          })
-        },
-      )
-      by_payload.val = want
-      steps.push(
-        @m.at(box, e => @m.by_id(e[p.up], missing=@m.refuse(missing)), (_, e) => {
-          @m.always(
-            item_pen.births(_ => {
-              [
-                i.up.from(e[p.up]),
-                i.over.from(e[p.over]),
-                i.doc.from(e[p.doc]),
-                i.doc_text.from(e[p.text]),
-                i.kind.from(e[p.mode]),
-                i.n.from(e[p.n]),
-                i.price.from(e[p.price]),
-                i.on.from(e[p.on]),
-                i.note.from(e[p.given]),
-                i.due.from(e.now()),
-                i.stage.born(Open),
-              ]
-            }),
-          )
-        }),
-      )
-      steps
-    },
   )
+  let put_rules = {
+    let p = put.f
+
+    let (steps, want) = rules(
+      box,
+      hit_pen,
+      "payload",
+      e => @m.by_id(e[p.up], missing=@m.refuse(missing)),
+      (_, e) => {
+        of_itself({
+          n: e[p.n],
+          kind: e[p.mode],
+          doc_text: e[p.text],
+          price: e[p.price],
+          on: e[p.on],
+          note: e[p.given],
+        })
+      },
+    )
+    by_payload.val = want
+    steps.push(
+      @m.at(box, e => @m.by_id(e[p.up], missing=@m.refuse(missing)), (_, e) => {
+        @m.always(
+          item_pen.births(_ => {
+            [
+              i.up.from(e[p.up]),
+              i.over.from(e[p.over]),
+              i.doc.from(e[p.doc]),
+              i.doc_text.from(e[p.text]),
+              i.kind.from(e[p.mode]),
+              i.n.from(e[p.n]),
+              i.price.from(e[p.price]),
+              i.on.from(e[p.on]),
+              i.note.from(e[p.given]),
+              i.due.from(e.now()),
+              i.stage.born(Open),
+            ]
+          }),
+        )
+      }),
+    )
+    steps
+  }
   let shut : @m.Interaction[Shut_, Unit, @m.Anyone] = @m.interaction(
     "Shut",
     who=@m.anyone,
     outcome=@m.done(),
     a => { item: a.arg_id("one", item.name, @m.anyones()), },
-    does=(p, _) => {
-      [
-        @m.at(item, e => @m.by_id(e[p.item], missing=@m.refuse(missing)), (o, _) => {
-          @m.always(
-            item_pen.apply(
-              o.moves(i.stage, from=[Open], to=Shut, or_refuse=bad),
-            ),
-          )
-        }),
-      ]
-    },
   )
+  let shut_rules = {
+    let p = shut.f
+
+    [
+      @m.at(item, e => @m.by_id(e[p.item], missing=@m.refuse(missing)), (o, _) => {
+        @m.always(
+          item_pen.apply(o.moves(i.stage, from=[Open], to=Shut, or_refuse=bad)),
+        )
+      }),
+    ]
+  }
   // Each row by what is written in the condition of the set.
   let by_set : Ref[Array[String]] = { val: [], }
   let sweep : @m.Interaction[Sweep, Unit, @m.Anyone] = @m.interaction(
@@ -446,42 +448,44 @@ fn made(names : Names) -> Made {
     who=@m.anyone,
     outcome=@m.done(),
     a => { up: a.arg_id("a_box", box.name, @m.anyones()), },
-    does=(p, _) => {
-      let steps = []
-      let mut count = 1
-      let mut at = 0
-      while at < count {
-        let here = at
-        let mut what = ""
-        steps.push(
-          @m.each(
-            item,
-            within=i.up,
-            of=e => e[p.up],
-            missing~,
-            where_=(r, _) => {
-              let all = of_itself({
-                n: r[i.n],
-                kind: r[i.kind],
-                doc_text: r[i.doc_text],
-                price: r[i.price],
-                on: r[i.on],
-                note: r[i.note],
-              })
-              count = all.length()
-              by_set.val = wanted("set", all)
-              what = "set: \{all[here].0}"
-              all[here].1
-            },
-            through=@m.any_order(why="each is written down by itself"),
-            (_, _) => it_held(@m.lit(true), hit_pen, what),
-          ),
-        )
-        at += 1
-      }
-      steps
-    },
   )
+  let sweep_rules = {
+    let p = sweep.f
+
+    let steps = []
+    let mut count = 1
+    let mut at = 0
+    while at < count {
+      let here = at
+      let mut what = ""
+      steps.push(
+        @m.each(
+          item,
+          within=i.up,
+          of=e => e[p.up],
+          missing~,
+          where_=(r, _) => {
+            let all = of_itself({
+              n: r[i.n],
+              kind: r[i.kind],
+              doc_text: r[i.doc_text],
+              price: r[i.price],
+              on: r[i.on],
+              note: r[i.note],
+            })
+            count = all.length()
+            by_set.val = wanted("set", all)
+            what = "set: \{all[here].0}"
+            all[here].1
+          },
+          through=@m.any_order(why="each is written down by itself"),
+          (_, _) => it_held(@m.lit(true), hit_pen, what),
+        ),
+      )
+      at += 1
+    }
+    steps
+  }
   let (is_due, when_due) = rules(item, hit_pen, "due", _ => @m.own_row(), (o, _) => {
     [
       ..of_itself(host_itself(i, o)),
@@ -527,6 +531,9 @@ fn made(names : Names) -> Made {
       due.part(),
     ],
     wires=w => {
+      w.when_asked(put, (_, _) => put_rules)
+      w.when_asked(shut, (_, _) => shut_rules)
+      w.when_asked(sweep, (_, _) => sweep_rules)
       w.on(item.born(), [..born, ..told, touches])
       w.on(due.due(), is_due)
       w.compute(

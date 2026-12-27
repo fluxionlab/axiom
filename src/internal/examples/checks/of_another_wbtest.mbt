@@ -103,28 +103,28 @@ fn[By] book(
         text: i.held_by(i.arg("text", @m.personal(few_words)), writer),
       }
     },
-    does=(i, _) => {
-      [
-        @m.at(lodge, e => @m.by_id(e[i.lodge]), (_, e) => {
-          @m.always(
-            quip_pen.births(_ => {
-              [
-                quip.f.lodge.from(e[i.lodge]),
-                quip.f.by.from(e[i.by]),
-                quip.f.text.from(e[i.text]),
-                quip.f.nr.from(@m.lit(1L)),
-              ]
-            }),
-          )
-        }),
-      ]
-    },
   )
   [
     @m.module_(
       "lodges",
       [warden.part(), guest.part(), lodge.part(), quip.part(), quips.part()],
       wires=w => {
+        w.when_asked(quips, (i, _) => {
+          [
+            @m.at(lodge, e => @m.by_id(e[i.lodge]), (_, e) => {
+              @m.always(
+                quip_pen.births(_ => {
+                  [
+                    quip.f.lodge.from(e[i.lodge]),
+                    quip.f.by.from(e[i.by]),
+                    quip.f.text.from(e[i.text]),
+                    quip.f.nr.from(@m.lit(1L)),
+                  ]
+                }),
+              )
+            }),
+          ]
+        })
         if greets {
           w.on(quip.born(), [
             @m.at(warden, e => @m.by_id(e[quip.f.lodge.then(lodge.f.warden)]), (

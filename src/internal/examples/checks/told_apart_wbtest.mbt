@@ -69,7 +69,8 @@ fn has_been(
 ///|
 /// A rule that sets this number, for the bulbs that have that one.
 fn sets_to(n : Int64, has~ : Int64 = 0, deep~ : Int32 = 0) -> Array[@m.Module] {
-  bulbs([
+  [
+    ..bulbs([]),
     turned(i => {
       [
         @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
@@ -80,7 +81,7 @@ fn sets_to(n : Int64, has~ : Int64 = 0, deep~ : Int32 = 0) -> Array[@m.Module] {
         }),
       ]
     }),
-  ])
+  ]
 }
 
 ///|

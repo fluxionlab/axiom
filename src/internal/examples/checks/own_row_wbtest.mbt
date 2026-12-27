@@ -48,7 +48,7 @@ priv struct Boat {
 ///|
 fn boat_checked(
   check : (@m.Host[Boat, @m.Plain], Boat) -> @m.Expr[Boat, @m.Plain, Bool],
-) -> @m.Entity[Boat] {
+) -> @m.Pen[Boat] {
   @m.pen(
     @m.name("Boat"),
     c => {
@@ -61,11 +61,14 @@ fn boat_checked(
     checks=b => {
       [@m.check(x => check(x, b), or_refuse=@m.refusal("not_so", status=409))]
     },
-  ).entity()
+  )
 }
 
 ///|
-let boat : @m.Entity[Boat] = boat_checked((_, _) => @m.lit(true))
+let boat_pen : @m.Pen[Boat] = boat_checked((_, _) => @m.lit(true))
+
+///|
+let boat : @m.Entity[Boat] = boat_pen.entity()
 
 ///|
 let gone_off : @m.Refusal = @m.refusal("gone_off", status=403)
@@ -182,13 +185,15 @@ priv struct Sails {
 }
 
 ///|
-fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Part {
+fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Module {
   let ask : @m.Interaction[Sails, Unit, @m.System] = @m.interaction(
     "Sails",
     who=@m.system,
     outcome=@m.done(),
     i => { dock: i.arg_id("dock_id", dock.name, @m.anyones()), },
-    does=(i, _) => {
+  )
+  @m.module_("sailing", [ask.part()], wires=w => {
+    w.when_asked(ask, (i, _) => {
       [
         @m.each(
           boat,
@@ -197,12 +202,11 @@ fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Part {
           // What it asks of what has caused it is the same for all of them.
           where_=(b, e) => goes.of_line(b) & e[i.dock].equals(e[i.dock]),
           door~,
-          (b, _) => @m.always(@m.apply(b.set(boat.f.n, @m.lit(0L)))),
+          (b, _) => @m.always(boat_pen.apply(b.set(boat.f.n, @m.lit(0L)))),
         ),
       ]
-    },
-  )
-  ask.part()
+    })
+  })
 }
 
 ///|
@@ -210,15 +214,18 @@ fn sails(goes : Goes, door : @m.Shut[Boat, Dock]) -> @m.Part {
 fn kept_by_others(
   boat : @m.Entity[Boat],
   wires : (@m.Wiring) -> Unit,
-  more~ : Array[@m.Part] = [],
+  more~ : Array[@m.Module] = [],
 ) -> Array[String] {
-  @app.check_all([
-    @m.module_(
-      "docks",
-      [dock.part(), pilot_row.part(), boat.part(), most.part(), ..more],
-      wires~,
-    ),
-  ])
+  @app.check_all(
+    [
+      @m.module_(
+        "docks",
+        [dock.part(), pilot_row.part(), boat.part(), most.part()],
+        wires~,
+      ),
+      ..more,
+    ],
+  )
   .map(f => "\{f}")
   .filter(f => {
     (f.has_prefix("C8 ") || f.has_prefix("C72 ")) &&
@@ -431,7 +438,9 @@ test "what is kept goes by the row alone, and whatever else it asks is told, whe
     )
     see(
       "\{about}, a check of the row",
-      kept_by_others(boat_checked((x, b) => goes.of_host(x, b)), _ => ()),
+      kept_by_others(boat_checked((x, b) => goes.of_host(x, b)).entity(), _ => {
+        ()
+      }),
       of_check.map(what => {
         match what.split(" | ").collect() {
           [asks, changes] =>

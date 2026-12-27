@@ -16,12 +16,15 @@ pub struct Seat {
 }
 
 ///|
-pub let seat : @m.Entity[Seat] = @m.entity(@m.name("Seat"), c => {
+pub let seat_pen : @m.Pen[Seat] = @m.pen(@m.name("Seat"), c => {
   who: c.refers("who_id", user.name),
   now: c.mutable("now_id", @m.points_to(user.name, why="only who sits there")),
   maybe: c.refers_opt("maybe_id", user.name),
   shop: c.refers("shop_id", shop.name),
 })
+
+///|
+pub let seat : @m.Entity[Seat] = seat_pen.entity()
 
 ///|
 pub let second : @m.Claim[Bool] = @m.claim("second", @m.bool)

@@ -210,7 +210,7 @@ fn files_rules(i : Files, _ : @m.Me[Files, Clerk]) -> Array[@m.Step[Files]] {
       missing=because("no_desk_of_papers"),
       if_none=Some(because("no_paper")),
       where_=(_, _) => @m.lit(true),
-      any_order="each by itself",
+      through=@m.any_order(why="each by itself"),
       door=@m.closed(
         (_, x) => x[paper.f.n].more(@m.lit(3)),
         or_refuse=because("paper_too_late"),
@@ -222,7 +222,7 @@ fn files_rules(i : Files, _ : @m.Me[Files, Clerk]) -> Array[@m.Step[Files]] {
       within=paper.f.desk,
       of=e => e[i.desk],
       where_=(_, _) => @m.lit(true),
-      any_order="each by itself",
+      through=@m.any_order(why="each by itself"),
       (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(2)))),
     ),
     @m.each(
@@ -230,7 +230,7 @@ fn files_rules(i : Files, _ : @m.Me[Files, Clerk]) -> Array[@m.Step[Files]] {
       within=paper.f.desk,
       of=e => e[i.desk],
       where_=(_, _) => @m.lit(true),
-      any_order="each by itself",
+      through=@m.any_order(why="each by itself"),
       door=@m.still_open(why="they are read later"),
       (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(3)))),
     ),
@@ -259,16 +259,15 @@ priv struct Stamped_ {
 ///|
 /// What an answer has to be like, and one that comes late.
 fn stamps_papers() -> @m.Part {
-  let p : @m.Process[Desk_, Stamped_] = @m.process(
+  let p : @m.Process[Desk_, Stamped_] = desk__pen.process(
     "Stamp",
-    of=desk_,
     state=d => d.glow,
     starts=[On],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=c => { stamp: c.group("stamp", stamp), },
-    completed=_ => [],
-    failed=[],
+    completed=(_, _, _) => @m.always(@m.skip(why="a try")),
+    failed=(_, _) => @m.always(@m.skip(why="a try")),
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
     turned=@m.turned_only_recorded(why="a try"),
