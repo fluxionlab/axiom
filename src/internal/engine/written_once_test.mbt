@@ -55,7 +55,7 @@ async test "what is said to be written once is not written over, nor emptied, by
       ("nobody", NoValue),
     ] {
     let program = names_one([
-      names("first", Of(Points("User", "told once"), Text("bob"))),
+      names("names one", Of(Points("User", "told once"), Text("bob"))),
       names("then", then.1),
     ])
     out.push(
@@ -65,7 +65,7 @@ async test "what is said to be written once is not written over, nor emptied, by
   inspect(
     out.join("\n"),
     content=(
-      #|him again: Crate c to: Null -> Text("bob") by then, first
+      #|him again: Crate c to: Null -> Text("bob") by then, names one
       #|another: broken: then: Crate.to is written once, and it has been written
       #|nobody: broken: then: Crate.to is written once, and it has been written
     ),
