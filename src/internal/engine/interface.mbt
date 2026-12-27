@@ -22,6 +22,8 @@ pub struct Engine {
   priv broke : Array[String]
   /// In a test: the statements of every dispatch.
   priv sent : Array[Sent]
+  /// In a test: how often each kind of thing was asked once more when it was done, see `Work::asks_anew`.
+  priv anew : Map[String, Int32]
   /// Test support: what this rule may do is not foreseen.
   priv overlooks : String?
   /// What the check at the start has told of the rules.
@@ -40,6 +42,13 @@ pub fn Engine::overlooking(self : Engine, rule : String) -> Engine {
 /// opened, in words, whoever has asked for them. Nothing is kept of them outside a test.
 pub fn Engine::broke(self : Engine) -> Array[String] {
   self.broke.copy()
+}
+
+///|
+/// Test support, and only that: how often each kind of thing was asked once more when it was done, since the application
+/// was opened. Where one is never asked nobody would be told, so a test sees to it that each is.
+pub fn Engine::asked_anew(self : Engine) -> Map[String, Int32] {
+  self.anew.copy()
 }
 
 ///|
@@ -97,6 +106,7 @@ pub async fn Engine::open(
     notes: [],
     broke: [],
     sent: [],
+    anew: Map([]),
     overlooks: None,
     table,
   }

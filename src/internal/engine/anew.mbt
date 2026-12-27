@@ -20,6 +20,13 @@ fn Work::asks_anew(self : Work) -> Bool {
 }
 
 ///|
+/// One of this kind is asked: see `Engine::asked_anew`.
+fn Work::asked_one(self : Work, kind : String) -> Unit {
+  let all = self.run.engine.anew
+  all[kind] = all.get_or_default(kind, 0) + 1
+}
+
+///|
 /// To look at the rows as they are in `now`: nobody has to make sure of anything for it, and nothing is on record.
 fn Work::aside(self : Work, now : Touched) -> Work {
   let aside = {
@@ -56,6 +63,7 @@ async fn Work::let_in_rightly(self : Work, start : Touched) -> Unit {
           was.cells.get(gate.column) == Some(Text(gate.state))) else {
           continue
         }
+        self.asked_one("come into a state")
         let holds = async fn(work : Work) {
           work.ask(() => @eval.holds(gate.cond, work.eyes(host=Row(key))))
         }
@@ -70,8 +78,9 @@ async fn Work::let_in_rightly(self : Work, start : Touched) -> Unit {
   for door in self.run.engine.index.shut {
     for one in rows {
       let key = one.0
-      if key.entity == door.entity &&
-        now.comes_too_late(door, key, start) &&
+      guard key.entity == door.entity else { continue }
+      self.asked_one("behind a door")
+      if now.comes_too_late(door, key, start) &&
         !(kept.get() is Some((kept, start)) &&
         !kept.comes_too_late(door, key, start)) {
         anew_shows(
@@ -113,6 +122,7 @@ async fn Work::is_told_the_same(
   if said.iter().any(cell => cell.value.goes_by_received()) {
     self.received_known(old.entity, [old.id])
   }
+  self.asked_one("told again")
   let then = {
     ..self.aside(self.store.now),
     now: Some(birth.at),
@@ -177,9 +187,16 @@ async fn Work::of_its_sets(self : Work, now : Touched) -> Array[Array[String]] {
 
 ///|
 /// Since when a row is one of a set the decision has gone by. That is asked when a layer is over, whoever has put it
-/// there.
-async fn Work::watches_its_sets(self : Work) -> Unit {
+/// there; and `over`: when no rule is left, and whoever leaves is erased.
+async fn Work::watches_its_sets(self : Work, over~ : Bool) -> Unit {
   guard self.asks_anew() && self.ledger.sets is [_, ..] else { return }
+  self.asked_one(
+    if over {
+      "a set, when all is done"
+    } else {
+      "a set, when a layer is done"
+    },
+  )
   let tick = self.ledger.tick()
   for i, ids in self.of_its_sets(self.store.now) {
     let mine : Map[String, Unit] = Map([])
@@ -229,10 +246,13 @@ async fn Work::is_worked_out_anew(
   key : @plan.RowKey,
   cell : @plan.CellPlan,
   eyes : Eyes,
+  if_given~ : Bool,
 ) -> Unit {
-  if self.went_by.get(key) is Some(columns) &&
-    columns.contains(cell.column) &&
-    !self.is_so_anyway(key, cell.column, cell.value, eyes) {
+  guard self.went_by.get(key) is Some(columns) && columns.contains(cell.column) else {
+    return
+  }
+  self.asked_one(if if_given { "worked out, if given" } else { "worked out" })
+  if !self.is_so_anyway(key, cell.column, cell.value, eyes) {
     self.ledger.grown[Cell(key, cell.column)] = ()
   }
 }
@@ -318,12 +338,15 @@ async fn Work::has_asked_for_what_is_so(self : Work) -> Unit {
   guard self.asks_anew() else { return }
   let through : Map[(Int32, String), Bool] = Map([])
   for b in self.ledger.bases {
-    if b.why is None &&
+    guard b.why is None &&
       b.at is Cell(row, column) &&
       self.ledger.moved.get(b.at) is Some(tick) &&
       self.ask(() => self.store.get(row)) is Some(now) &&
-      now.cells.get(column) != Some(b.value) &&
-      !self.asked_since(b, tick, through) {
+      now.cells.get(column) != Some(b.value) else {
+      continue
+    }
+    self.asked_one("gone by")
+    if !self.asked_since(b, tick, through) {
       anew_shows(
         "the decision went by \{b.at.text()}, which was \{@debug.to_string(b.value)} and is \{@debug.to_string(now.cells.get(column))}, and nobody was told",
       )
@@ -333,10 +356,11 @@ async fn Work::has_asked_for_what_is_so(self : Work) -> Unit {
     let (i, id) = at
     let one = self.ledger.sets[i]
     let row : @plan.RowKey = { entity: one.set.entity, id, }
-    if one.why is None &&
-      since is Some(tick) &&
-      !one.ids.contains(id) &&
-      !self.counted_after(one.set, row, tick, or_before=false) {
+    guard one.why is None && since is Some(tick) && !one.ids.contains(id) else {
+      continue
+    }
+    self.asked_one("one more of a set")
+    if !self.counted_after(one.set, row, tick, or_before=false) {
       anew_shows(
         "the decision went by all \{one.set.entity} of \{one.set.of}, \{id} is one of them now, and nobody was told",
       )
@@ -425,6 +449,7 @@ async fn Written::totals(self : Written, then : Work) -> Unit {
           continue
         }
         there = true
+        after.asked_one("a total")
         if host.cells.get(d.column) != Some(comes_to) {
           anew_shows(
             "\{d.entity}.\{d.column} of \{id} is \{@debug.to_string(host.cells.get(d.column))}, and comes to \{@debug.to_string(comes_to)} by the \{d.source} there are",
@@ -538,6 +563,13 @@ async fn Written::limits(self : Written, rows : Array[@plan.RowKey]) -> Unit {
       }
       after.read_ahead(mine, key => ignore(holds(key)))
       for key in mine {
+        after.asked_one(
+          if self.touched.contains(key) {
+            "a check"
+          } else {
+            "a check of a row below"
+          },
+        )
         if !after.ask(() => holds(key)) {
           anew_shows(
             "a check of \{key.entity} does not hold of \{key.id}, and it is not refused with \{check.or_refuse.code}",
@@ -548,6 +580,7 @@ async fn Written::limits(self : Written, rows : Array[@plan.RowKey]) -> Unit {
     for key in mine {
       guard after.ask(() => after.store.get(key)) is Some(row) else { continue }
       for group in limits.one_of {
+        after.asked_one("one of several")
         let { columns, may_be_none, } = group
         let n = columns
           .iter()
@@ -574,6 +607,7 @@ async fn Written::limits(self : Written, rows : Array[@plan.RowKey]) -> Unit {
       }
       after.read_ahead(mine, key => ignore(alike(key)))
       for key in mine {
+        after.asked_one("a key")
         let all = after.ask(() => alike(key))
         if all.length() > 1 {
           anew_shows(
@@ -604,6 +638,13 @@ async fn Written::timers(self : Written, rows : Array[@plan.RowKey]) -> Unit {
     }
     after.read_ahead(rows, key => ignore(waits(key)))
     for row in rows {
+      after.asked_one(
+        if self.touched.contains(row) {
+          "a timer"
+        } else {
+          "a timer of a row below"
+        },
+      )
       if !after.ask(() => waits(row)) &&
         @land.fired_at(after.tx(), after.store.tables, timer=timer.name, row~)
         is Some(_) {

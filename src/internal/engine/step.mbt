@@ -548,7 +548,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let whose = self.forget(erased)
   self.account()
   // That something is erased may make it one of a set, and what is left to ask is asked after this.
-  self.watches_its_sets()
+  self.watches_its_sets(over=true)
   self.close()
   self.has_asked_for_what_is_so()
   let result = self.result_of(ending)

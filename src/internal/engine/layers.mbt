@@ -184,7 +184,7 @@ async fn Work::layer(
   ledger.turn = None
   ledger.totals.clear()
   ledger.lines.clear()
-  self.watches_its_sets()
+  self.watches_its_sets(over=false)
   let came = self.still_there(self.entered[entered:].to_owned())
   self.gates_hold(came)
   self.gated = self.entered.length()
