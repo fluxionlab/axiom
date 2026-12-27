@@ -313,6 +313,8 @@ async fn Work::decides_at(
     ..self,
     store: self.store.anew(),
     read: Map([]),
+    chosen: Map([]),
+    choosing: None,
     now: Some(born),
     received,
     quiet: 1,

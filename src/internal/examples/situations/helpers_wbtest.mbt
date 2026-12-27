@@ -411,7 +411,7 @@ fn told_by_the_row_of(
   line : Int32,
 ) -> Int32? {
   let (node, own, read) = match root.rows[line].reach {
-    Along(line~, _) | Within(line~, _) => return Some(line)
+    Along(line~, _) | Through(line~, _) | Within(line~, _) => return Some(line)
     Told(node~, ast) => (node, false, read_of_the_event(ast))
     Keyed(node~, key=_, cells) =>
       (node, false, cells.map(c => read_of_the_event(c.value)).flatten())

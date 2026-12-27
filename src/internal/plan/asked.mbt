@@ -47,7 +47,7 @@ pub(all) enum GuardedPlan {
     entity~ : String,
     within~ : String,
     /// Only the rows for which this holds, told as in `EachPlan`: the others are neither locked nor
-    /// handed over.
+    /// handed over. What it goes by of other rows is locked for those too that are left out.
     where_~ : Ast?,
     may_leave_out~ : Array[String],
     order~ : Array[InOrder[String]],

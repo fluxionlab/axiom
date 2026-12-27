@@ -26,6 +26,15 @@ fn Place::text(self : Place) -> String {
 }
 
 ///|
+/// The row it stands in; None where it is no row's.
+fn Place::row(self : Place) -> @plan.RowKey? {
+  match self {
+    There(row) | Cell(row, _) => Some(row)
+    Key(_, _, _) | Next(_, _, _) => None
+  }
+}
+
+///|
 /// One row an expression can speak of.
 priv enum At {
   /// As it is at this point of the dispatch.

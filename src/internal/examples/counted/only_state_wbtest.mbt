@@ -115,9 +115,6 @@ fn only_state(counts : Counts_, another~ : Bool = false) -> @m.Module {
     "only_state",
     [
       hall.part(),
-      reeve.part(),
-      patron.part(),
-      plot.part(),
       barn.part(),
       sack.part(),
       fills_barns.part(),

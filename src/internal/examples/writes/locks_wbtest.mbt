@@ -86,6 +86,7 @@ fn held(root : @plan.RootPlan) -> String {
       Keyed(node~, key~, cells) =>
         "\{node}: key \{key} (\{cells.map(c => told_by(c.value)).join(", ")})"
       Along(line~, hop) => "[\{line}].\{hop.via}"
+      Through(line~, hop) => "[\{line}, and all left out].\{hop.via}"
       KeyedAs(line~, key~, pairs) =>
         "key \{key} (\{pairs.map(p => "[\{line}].\{p.0}").join(", ")})"
       Within(line~, column) => "all with \{column} = [\{line}]"

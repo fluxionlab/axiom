@@ -76,7 +76,7 @@ let tank_pen : @m.Pen[Tank] = tank_with(false)
 let tank : @m.Entity[Tank] = tank_pen.entity()
 
 ///|
-let tank_asked_pen : @m.Pen[Tank] = tank_with(true)
+let asking_pen : @m.Pen[Tank] = tank_with(true)
 
 ///|
 /// What is drawn from a tank.
@@ -288,7 +288,7 @@ async test "whether a number is worked out from the one the decision went by doe
     // Something that refuses asks for it when all is done.
     (
       "asked_again",
-      then_left(pen=tank_asked_pen, (_, e) => e[d.tank.then(left)] - e[d.amount]),
+      then_left(pen=asking_pen, (_, e) => e[d.tank.then(left)] - e[d.amount]),
       Done,
     ),
   ]

@@ -77,9 +77,12 @@ fn turned(
 }
 
 ///|
-fn[V] counted_on() -> @m.Step[V] {
+fn[V] counted_on(place~ : Int32 = 0) -> @m.Step[V] {
   @m.at(bulb, _ => @m.own_row(), (b, _) => {
-    @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(1))))
+    bulb_pen.in_turn(
+      place~,
+      @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(1)))),
+    )
   })
 }
 

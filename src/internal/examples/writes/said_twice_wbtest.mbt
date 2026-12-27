@@ -1046,7 +1046,7 @@ fn locks_of(modules : Array[@m.Module]) -> Array[String] {
       match root.rows[line].reach {
         Told(node~, IdOf(Event)) | Row(node~) => "node \{node}"
         Told(node~, Cell(Event | Was, path)) => "node \{node}.\{path.text()}"
-        Along(line~, hop) => "\{way(line)}.\{hop.via}"
+        Along(line~, hop) | Through(line~, hop) => "\{way(line)}.\{hop.via}"
         Within(line~, column) => "all with \{column} = \{way(line)}"
         x => @debug.to_string(x)
       }

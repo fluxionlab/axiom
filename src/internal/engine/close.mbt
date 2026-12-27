@@ -248,6 +248,30 @@ fn parts(cond : @plan.Ast) -> Array[@plan.Ast] {
 }
 
 ///|
+/// Whether it goes by more of a row of a set, `Line` or `Host`, than what stands in that row itself.
+fn Work::goes_by_another(
+  self : Work,
+  entity : String,
+  part : @plan.Ast,
+) -> Bool {
+  let mut out = false
+  part.walk(x => {
+    match x {
+      IsLive(_, _) | Beside(_) | HowMany(_) | Held({ at: [_, ..], .. }) =>
+        out = true
+      Cell(Line | Host, path) =>
+        if path.hops is [_, ..] ||
+          self.run.engine.index.facts.derived.get((entity, path.column))
+          is Some({ formula: Lookup(_), .. }) {
+          out = true
+        }
+      _ => ()
+    }
+  })
+  out
+}
+
+///|
 /// Reads what it takes to say of all these new rows whether they come in behind a door that is shut, for all of
 /// them at once. One that has no id yet has an empty one; one may stand behind another.
 async fn Work::come_in_ahead(

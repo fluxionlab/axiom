@@ -322,9 +322,16 @@ let nested : @m.Module = @m.module_(
         },
       ),
       @m.at(hook, e => @m.by_id(e[f.hook]), (h, e) => {
-        crate_pen.in_turn(
-          place=1,
-          @m.always(hook_pen.apply(h.set(hook.f.told, e.was(f.n) + @m.lit(1L)))),
+        // Several crates may hang on one hook: the last of them is what it was told of.
+        hook_pen.in_turn(
+          by=[e[f.nr].first_least()],
+          crate_pen.in_turn(
+            place=1,
+            by=[e[f.nr].first_least()],
+            @m.always(
+              hook_pen.apply(h.set(hook.f.told, e.was(f.n) + @m.lit(1L))),
+            ),
+          ),
         )
       }),
       @m.at(

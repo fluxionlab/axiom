@@ -953,6 +953,7 @@ pub(all) enum Reach {
   Keyed(node~ : Int32, key~ : Int32, Array[CellPlan])
   KeyedAs(line~ : Int32, key~ : Int32, Array[(String, String)])
   Along(line~ : Int32, Hop)
+  Through(line~ : Int32, Hop)
   Within(line~ : Int32, String)
   Received
   Read(Int32)

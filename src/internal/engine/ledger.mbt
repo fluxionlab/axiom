@@ -392,14 +392,17 @@ fn Work::derived_at(self : Work, at : Place) -> @plan.DerivedPlan? {
 /// Whether a row fits a set, and all that was asked for it. Where what keeps it out is something that
 /// never changes, the rest does not matter.
 ///
-/// A row that does not fit need not be held: whoever would make it fit needs its anchor, and that
-/// is. One that fits has to be.
+/// A row that does not fit need not be held: whoever would change what stands in it needs its anchor, and that
+/// is. One that fits has to be. Where it goes by other rows, those have to be held either way: whoever writes one
+/// of them does not come by the anchor. Only where it is kept out by what stands in itself do they not matter.
 async fn Work::fits(
   self : Work,
   where_ : @plan.Ast,
+  row : @plan.RowKey,
   eyes : Eyes,
 ) -> (Bool, Array[Place]) {
   let mut all = true
+  let mut by_itself = false
   let seen : Array[Place] = []
   for part in parts(where_) {
     let (yes, places) = self.weigh(() => {
@@ -414,14 +417,19 @@ async fn Work::fits(
       if places.iter().all(at => self.steady(at)) {
         return (false, [])
       }
+      if places.iter().all(at => at.row() == Some(row) || self.steady(at)) {
+        by_itself = true
+      }
       all = false
     }
   }
-  if all {
+  if !by_itself {
     self.unnoted(() => {
       self.ask(() => {
         for at in seen {
-          self.look(at)
+          if all || at.row() != Some(row) {
+            self.look(at)
+          }
         }
       })
     })
