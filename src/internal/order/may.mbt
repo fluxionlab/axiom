@@ -527,13 +527,21 @@ fn Guess::facts(self : Guess) -> Facts {
 /// The row as the layer has found it. Where it has not been read yet, it is, and all is looked at once
 /// more: what is told must not hang on what happens to have been read.
 fn Guess::row(self : Guess, key : @plan.RowKey) -> @plan.Cells? {
-  guard !is_any(key.id) else { return None }
+  guard !is_any(key.id) && !self.ways.contains(key) else { return None }
   self.ground.row(key) catch {
     _ => {
       self.lacks.val = true
       None
     }
   }
+}
+
+///|
+/// The same for one of which something is known. One that is only to come is not looked for: there may be hundreds
+/// of these, and the database knows none.
+fn Guess::found(self : Guess, one : Known) -> @plan.Cells? {
+  guard !one.is_new() else { return None }
+  self.row(one.row)
 }
 
 ///|
@@ -775,7 +783,7 @@ fn Guess::known_as(self : Guess, row : @plan.RowKey) -> Array[Known] {
 /// The host as an expression speaks of it. A row that is there is read, but for what it has to be wherever this is
 /// done; of one that is only made in the layer there is no more than is known.
 fn Guess::at(self : Guess, host : Known) -> At {
-  let cells = match self.row(host.row) {
+  let cells = match self.found(host) {
     Some(_) if host.so.is_empty() => return Row(host.row)
     Some(found) => found.copy()
     None => names_of(host.cells)
@@ -1667,7 +1675,7 @@ fn Guess::writes(
     Moves(_, state) => Some(written(Text(state)))
     _ => set.get(column)
   }
-  let is_there = self.row(host.row) is Some(_)
+  let is_there = self.found(host) is Some(_)
   for i, column in [column, ..self.facts().tails_of(entity, column)] {
     out.does_(Cell(host.row, column), one)
     if !is_there {
@@ -1712,7 +1720,7 @@ fn Guess::rekeys(
 ) -> Unit {
   let entity = host.row.entity
   guard self.facts().limits_of(entity) is Some(limits) else { return }
-  let was = match self.row(host.row) {
+  let was = match self.found(host) {
     Some(found) => found
     None => names_of(host.cells)
   }
@@ -1979,7 +1987,7 @@ fn Guess::gone(
   }
   for one in self.facts().removed_too(entity) {
     let (entity, column) = one
-    for row in self.pointing(entity, column, host.row.id) {
+    for row in self.pointing(entity, column, host) {
       // Those that point at one of their own kind may go on without end where not every row is looked at: only two
       // are told apart then.
       let row = if !self.ground.every_row() &&
@@ -2024,14 +2032,20 @@ fn Guess::pointing(
   self : Guess,
   entity : String,
   column : String,
-  id : String,
+  of : Known,
 ) -> Array[Known] {
+  let id = of.row.id
   guard !is_any(id) else { return [self.any_there(entity)] }
   let out = []
-  let there = self.ground.children(entity, column, id) catch {
-    _ => {
-      self.lacks.val = true
-      []
+  // No row of the database points at one that is only to come.
+  let there = if of.is_new() {
+    []
+  } else {
+    self.ground.children(entity, column, id) catch {
+      _ => {
+        self.lacks.val = true
+        []
+      }
     }
   }
   for id in there {
@@ -2058,7 +2072,7 @@ fn Guess::given(
   guard self.sure([cell.value], of) else { return None }
   guard is_plain(cell.value, _ => false) else { return None }
   // Of a row that is not there as the layer has found them, no more can be told than is known of it.
-  let unread = of.host is Some(host) && self.row(host.row) is None
+  let unread = of.host is Some(host) && self.found(host) is None
   let mut told = true
   cell.value.walk(x => {
     match x {

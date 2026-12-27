@@ -125,6 +125,7 @@ async fn Work::layer(
 ) -> Unit {
   let ledger = self.ledger
   self.layer += 1
+  self.run.whose.layer = self.layer
   let was = self.fork(start)
   // What the first one causes was foreseen from the start.
   if self.layer > 1 {
@@ -164,8 +165,8 @@ async fn Work::layer(
     for at, asked in one.work.ledger.asked {
       ledger.asked[at] = asked
     }
-    for at, asked in one.work.ledger.asked_all {
-      ledger.asked_all[at] = asked
+    for at, asked in one.work.ledger.asked_each {
+      ledger.asked_each[at] = asked
     }
   }
   let touched = touched.copy()
@@ -847,6 +848,12 @@ async fn Work::unwatched_sort(
 /// Does one of them over these rows, and keeps what it has done apart.
 async fn Work::try_call(self : Work, call : Call, now : Touched) -> Ran {
   let work = { ..self.fork(now), call: Some(call), }
+  let whose = self.run.whose
+  let before = whose.by
+  whose.by = call.step.name
+  defer {
+    whose.by = before
+  }
   let err = try {
     work.perform(call)
     None

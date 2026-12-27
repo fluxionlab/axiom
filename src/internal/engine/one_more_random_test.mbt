@@ -1,8 +1,10 @@
 // The same with programs that are made up: up to three layers of rules that add things, make them another or
 // let them grow, something that refuses after each layer or not, and the decision going by any of the sets.
 // Things go too, others are made with the number of one that is gone, two rules find or make the same one, and a
-// new one is made another by a rule it causes itself. Whether it has to stop is worked out from all the states the
-// things have gone through, by itself.
+// new one is made another by a rule it causes itself. The decision gives new versions of those that are there as
+// well, and the rule that writes one down makes the thing another kind besides, or a rule that could write it down
+// does something else. Whether it has to stop is worked out from all the states the things have gone through, by
+// itself.
 
 ///|
 /// What one of the rules does. The thing is told by its `n`.
@@ -14,6 +16,10 @@ priv enum Does {
   Removes(Int64)
   /// The one with this number is found, or made; and then it has this `m`.
   Finds(Int64, m~ : Int64, kind~ : Int64)
+  /// What the decision has given of it is written down, and it is made one of this kind along with that.
+  Writes(Int64, kind~ : Int64?)
+  /// It has a branch that writes down what the decision has given, and goes another way.
+  Otherwise(Does)
 }
 
 ///|
@@ -22,6 +28,7 @@ priv enum Which {
   All
   WithM(Int64)
   OfKind(Int64)
+  Both(m~ : Int64, kind~ : Int64)
 }
 
 ///|
@@ -50,6 +57,7 @@ fn Which::has(self : Which, one : Seen?) -> Bool {
     All => true
     WithM(m) => one.m == m
     OfKind(kind) => one.kind == kind
+    Both(m~, kind~) => one.m == m && one.kind == kind
   }
 }
 
@@ -59,6 +67,11 @@ fn Which::plan(self : Which) -> @plan.Ast {
     All => yes
     WithM(m) => same(of_line("m"), number(m))
     OfKind(kind) => same(of_line("kind"), number(kind))
+    Both(m~, kind~) =>
+      Apply(And, [
+        same(of_line("m"), number(m)),
+        same(of_line("kind"), number(kind)),
+      ])
   }
 }
 
@@ -73,6 +86,8 @@ priv enum Own {
 priv struct MadeUp {
   /// The `m` and the kind of those that are there: the first has `n` 1.
   there : Array[Seen]
+  /// Of which of them the decision gives a new version, and with which `m`.
+  versions : Array[(Int64, Int64)]
   read : Which
   ready : Which
   layers : Array[Array[Does]]
@@ -83,10 +98,10 @@ priv struct MadeUp {
 }
 
 ///|
-/// What makes this thing one of those; None where they all are.
+/// What makes this thing one of those; None where they all are, or where it takes two.
 fn toward(which : Which, n : Int64) -> Does? {
   match which {
-    All => None
+    All | Both(..) => None
     WithM(m) => Some(Makes(n, m~))
     OfKind(kind) => Some(Sorts(n, kind~))
   }
@@ -102,11 +117,16 @@ fn made_up(random : (Int32) -> Int32) -> MadeUp {
       _ => WithM(small())
     }
   }
-  let (read, ready) = (which(), which())
+  let ready = which()
+  let read = if random(6) == 0 {
+    Both(m=small(), kind=random(2).to_int64())
+  } else {
+    which()
+  }
   // Often one that makes it fit what the decision has read, or what `ready` counts.
   let aimed = () => {
     match (random(3), read, ready) {
-      (0, WithM(m), _) | (1, _, WithM(m)) => m
+      (0, WithM(m) | Both(m~, ..), _) | (1, _, WithM(m)) => m
       _ => small()
     }
   }
@@ -196,12 +216,72 @@ fn made_up(random : (Int32) -> Int32) -> MadeUp {
     let n = 1L + random(2).to_int64()
     layers[layer].append([Makes(n, m~), Makes(n, m=m + 1L), Makes(n, m~)])
   }
+  let layers = without_made_and_removed(layers)
+  let versions = if random(3) == 0 {
+    given_versions(random, there, read, layers, aimed)
+  } else {
+    []
+  }
   let own = match random(8) {
     0 => Some(Gets(aimed()))
     1 => Some(Becomes(random(2).to_int64()))
     _ => None
   }
-  { there, read, ready, layers: without_made_and_removed(layers), own, asks, }
+  { there, versions, read, ready, layers, own, asks, }
+}
+
+///|
+/// The decision gives new versions of one or both of those that are there. Each is written down by one rule, before
+/// anything removes it.
+fn given_versions(
+  random : (Int32) -> Int32,
+  there : Array[Seen],
+  read : Which,
+  layers : Array[Array[Does]],
+  aimed : () -> Int64,
+) -> Array[(Int64, Int64)] {
+  let out = []
+  let kind = () => {
+    match read {
+      OfKind(kind) | Both(kind~, ..) if random(3) > 0 => kind
+      _ => random(2).to_int64()
+    }
+  }
+  let first = random(2)
+  for i in 0..<(1 + random(2)) {
+    let n = there[(first + i) % 2].n
+    let m = aimed()
+    out.push((n, m))
+    let writes = Writes(
+      n,
+      kind=if random(2) == 0 { Some(kind()) } else { None },
+    )
+    let layer = random(3)
+    let gone = layers.search_by(all => {
+      all.iter().any(x => x is Removes(a) && a == n)
+    })
+    match gone {
+      Some(g) if g <= layer => {
+        let at = layers[g].search_by(x => x is Removes(a) && a == n).unwrap()
+        layers[g].insert(random(at + 1), writes)
+      }
+      _ => layers[layer].insert(random(layers[layer].length() + 1), writes)
+    }
+    if random(2) == 0 {
+      layers[random(3)].push(Otherwise(Sorts(n, kind=kind())))
+    }
+    // Some of the others could write it down as well.
+    for all in layers {
+      for i, does in all {
+        if does is (Makes(a, ..) | Sorts(a, ..) | Grows(a)) &&
+          a == n &&
+          random(3) == 0 {
+          all[i] = Otherwise(does)
+        }
+      }
+    }
+  }
+  out
 }
 
 ///|
@@ -240,14 +320,43 @@ fn MadeUp::program(
           [Set(put(column, value))],
         )
       }
+      let changes = (does : Does) => {
+        match does {
+          Makes(n, m~) => the(n, "m", number(m))
+          Sorts(n, kind~) => the(n, "kind", number(kind))
+          Grows(n) => the(n, "m", plus(of_thing("m"), number(1L)))
+          _ => abort("it changes nothing")
+        }
+      }
       let one = match does {
         Adds(n, m~, kind~) =>
           step("r\{layer}\{i}", "Box", host, [
             new_thing(of, number(n), kind~, m~),
           ])
-        Makes(n, m~) => the(n, "m", number(m))
-        Sorts(n, kind~) => the(n, "kind", number(kind))
-        Grows(n) => the(n, "m", plus(of_thing("m"), number(1L)))
+        Makes(_) | Sorts(_) | Grows(_) => changes(does)
+        Writes(n, kind~) =>
+          step(
+            "r\{layer}\{i}",
+            "Thing",
+            things(same(of_thing("n"), number(n)), of~, with_new=true),
+            match kind {
+              Some(kind) => [writes_it, Set(put("kind", number(kind)))]
+              None => [writes_it]
+            },
+          )
+        Otherwise(does) => {
+          let one = changes(does)
+          {
+            ..one,
+            arms: [
+              {
+                if_: When(same(of_thing("n"), number(0L))),
+                then: Apply([writes_it]),
+              },
+              ..one.arms,
+            ],
+          }
+        }
         Removes(n) =>
           step(
             "r\{layer}\{i}",
@@ -336,6 +445,16 @@ fn MadeUp::program(
   // Elsewhere the kind of a thing never changes.
   whole({
     ..program,
+    asks: [
+      {
+        ..program.asks[0],
+        rewrites: if self.versions is [] {
+          []
+        } else {
+          [{ entity: "Thing", columns: ["m"], blind: None, }]
+        },
+      },
+    ],
     limits: program.limits.map(limits => {
       guard limits.entity == "Thing" else { limits }
       {
@@ -381,6 +500,9 @@ priv struct States {
   shared : Array[Int32]
   /// The states that a thing has come to by what it has caused itself.
   by_itself : Array[(Int32, Int32)]
+  /// By the rule that has written down what the decision has given of it, and by one that could have.
+  by_writer : Array[(Int32, Int32)]
+  by_other : Array[(Int32, Int32)]
   /// Where each layer begins.
   begins : Array[Int32]
 }
@@ -397,6 +519,8 @@ fn MadeUp::states(self : MadeUp) -> States {
     grew: Map([]),
     shared: [],
     by_itself: [],
+    by_writer: [],
+    by_other: [],
     begins: [],
   }
   let mut next = 100
@@ -421,7 +545,26 @@ fn MadeUp::states(self : MadeUp) -> States {
     made.push([])
     out.begins.push(out.all.length())
     for does in layer {
+      let does = match does {
+        Otherwise(does) => {
+          if does is (Makes(n, ..) | Sorts(n, ..) | Grows(n)) &&
+            with_(n) is Some(id) {
+            out.by_other.push((id, out.all.length()))
+          }
+          does
+        }
+        _ => does
+      }
       match does {
+        Otherwise(_) => ()
+        Writes(n, kind~) => {
+          guard with_(n) is Some(id) &&
+            self.versions.iter().find_first(v => v.0 == n) is Some((_, m)) else {
+            abort("there is no \{n}")
+          }
+          now[id] = { ..now[id], m, kind: kind.unwrap_or(now[id].kind), }
+          out.by_writer.push((id, out.all.length()))
+        }
         Adds(n, m~, kind~) => {
           now[next] = { n, m, kind, }
           made[i].push(next)
@@ -529,6 +672,23 @@ fn MadeUp::has_to_stop(self : MadeUp, met : Map[String, Int32]) -> Bool {
       continue
     }
     guard self.read.has(Some(one)) else { continue }
+    if states[0].get(n) is Some(first) &&
+      self.versions.iter().find_first(v => v.0 == first.n) is Some((_, m)) &&
+      self.read.has(Some({ ..first, m, })) {
+      meets("a version fits by what the decision has given")
+      if gone_through.by_writer
+        .iter()
+        .any(w => {
+          w.0 == n &&
+          states[w.1].get(n).map(s => s.kind) !=
+          states[w.1 - 1].get(n).map(s => s.kind)
+        }) {
+        meets(
+          "a version fits by what the decision has given, and the rule writes more",
+        )
+      }
+      continue
+    }
     let mut since = end
     while since > 0 && self.read.has(states[since - 1].get(n)) {
       since -= 1
@@ -573,6 +733,18 @@ fn MadeUp::has_to_stop(self : MadeUp, met : Map[String, Int32]) -> Bool {
     }
     if gone_through.by_itself.contains((n, since)) {
       meets("one more has come in by what it has caused itself: \{and_}")
+    }
+    for
+      by in [
+        ("the rule that writes its version", gone_through.by_writer),
+        ("a rule that could write its version", gone_through.by_other),
+      ] {
+      if by.1.contains((n, since)) {
+        meets("one more has come in by \{by.0}: \{and_}")
+        if self.versions.length() == 2 {
+          meets("one of two versions has come in by \{by.0}: \{and_}")
+        }
+      }
     }
     // It has been in before, and out again.
     let before = Array::makei(since, i => i).filter(i => {
@@ -630,13 +802,23 @@ fn have_to_come_up() -> Array[String] {
       out.push("\{who}, and \{why}: stops")
     }
   }
+  for
+    by in [
+      "the rule that writes its version", "a rule that could write its version",
+    ] {
+    out.push("one of two versions has come in by \{by}: counted")
+    out.push("one of two versions has come in by \{by}: not")
+  }
   out.append([
+    "a version fits by what the decision has given", "a version fits by what the decision has given, and the rule writes more",
     "one that the decision went by is gone", "one had come in, and is gone",
   ])
   for
     what in [
       "has the number of one that is gone", "that one rule has made and another found",
-      "has come in by what it has caused itself", "was in once before", "was out and in again in one layer",
+      "has come in by what it has caused itself", "has come in by the rule that writes its version",
+      "has come in by a rule that could write its version", "was in once before",
+      "was out and in again in one layer",
     ] {
     out.push("one more \{what}: counted")
     out.push("one more \{what}: not")
@@ -679,7 +861,11 @@ async test "made up: it stops where one more or another one has not been counted
       ignore(random(2))
     }
     let one = made_up(random)
-    let (reads, codes) = by_things(Some(one.read.plan()))
+    let (reads, codes) = if one.versions is [] {
+      by_things(Some(one.read.plan()))
+    } else {
+      versions_of(one.read.plan(), one.versions.map(v => ("t\{v.0}", v.1)))
+    }
     let mut how = ""
     @trial.on_sqlite(one.program(reads), codes, async fn(bench) {
       plainly(async fn() {

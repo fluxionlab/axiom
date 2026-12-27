@@ -442,6 +442,7 @@ async fn Work::rules_from_start(
 ) -> Unit {
   self.first_steps = steps
   self.decided_rows_count()
+  self.versions_fit()
   self.ledger.totals.clear()
   self.ledger.lines.clear()
   self.layers()
@@ -547,6 +548,7 @@ priv struct Ending {
 /// land it.
 async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let run = self.run
+  run.whose.layer = -1
   let env = run.engine.env
   let erased = self.erase()
   let whose = self.forget(erased)

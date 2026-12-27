@@ -8,6 +8,7 @@ import {
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/read",
   "fluxionlab/axiom/internal/run",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -37,12 +38,21 @@ pub fn Engine::loose_ends(Self) -> (Array[String], Array[String])
 pub async fn Engine::open(@run.Env, Map[@plan.CodeKey, @code.Code], post_commit~ : Array[(String, async (@code.Told) -> Unit)], take_back~ : Bool, connection_within? : Int32, both_ways? : Bool, table~ : @order.Table) -> Self raise @run.Stop
 pub fn Engine::overlooking(Self, String) -> Self
 pub fn Engine::probed(Self, @run.Probe, new_id? : () -> String) -> Self raise @run.Stop
+pub fn Engine::sent(Self) -> Array[Sent]
 pub fn Engine::unheard(Self) -> Int32
 
 pub struct Run {
   // private fields
 }
 pub fn Run::after_commit(Self, async () -> Unit) -> Unit raise @run.Stop
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct Sent {
+  layer : Int32
+  by : String
+  sql : String
+  values : Int32
+}
 
 // Type aliases
 

@@ -1062,6 +1062,7 @@ async fn Work::in_order(
     self.judge_once_more(calls, mays, handed, whom)
   }
   self.mays_ahead(calls, mays, line)
+  was.as_if_first(calls)
   let by_cause : Map[(String, @plan.RowKey?), Array[Int32]] = Map([])
   for i, call in calls {
     by_cause.get_or_init((call.step.name, call.event.row), () => []).push(i)
