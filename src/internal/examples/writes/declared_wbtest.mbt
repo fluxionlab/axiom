@@ -190,13 +190,14 @@ priv struct Big {
 
 ///|
 fn big(starts : Int64, over~ : Int64 = 0) -> Array[@m.Module] {
-  let big : @m.Entity[Big] = @m.entity(
+  let big_pen : @m.Pen[Big] = @m.pen(
     @m.name("Big"),
     c => { n: c.kept("n", @m.int, starts~), },
     checks=b => {
       [@m.check(x => x[b.n].at_least(@m.lit(over)), or_refuse=too_late)]
     },
   )
+  let big : @m.Entity[Big] = big_pen.entity()
   [@m.module_("big", [big.part()])]
 }
 
@@ -471,7 +472,6 @@ async fn asking(
         @m.mine((s, me) => is_owner(s, me) & mine(s)),
       ),
     },
-    does=(_, _) => [],
   )
   let his_own = @m.grant(
     "his_own",
@@ -540,9 +540,10 @@ priv struct Near {
 ///|
 /// The same of the one order that takes a column of its own kind.
 async fn asking_the_nearest(store : @app.Store) -> String {
-  let spot : @m.Entity[Spot] = @m.entity(@m.name("Spot"), c => {
+  let spot_pen : @m.Pen[Spot] = @m.pen(@m.name("Spot"), c => {
     at: c.col("at", @m.vector(2)),
   })
+  let spot : @m.Entity[Spot] = spot_pen.entity()
   let seen = @m.grant("seen", of=spot, to=me, allows=(_, _) => @m.lit(true), shows=_ => {
     [spot.f.at.see()]
   })

@@ -8,10 +8,13 @@ struct Sign {
 }
 
 ///|
-let sign : @m.Entity[Sign] = @m.entity(@m.name("Sign"), c => {
+let sign_pen : @m.Pen[Sign] = @m.pen(@m.name("Sign"), c => {
   says: c.mutable("says", @m.int),
   read: c.mutable("read", @m.int),
 })
+
+///|
+let sign : @m.Entity[Sign] = sign_pen.entity()
 
 ///|
 struct PaintsNine {
@@ -32,11 +35,11 @@ fn paints_nine(
     does=(i, _) => {
       let nine = (place : Int32) => {
         @m.at(sign, e => @m.by_id(e[i.sign]), (s, _) => {
-          @m.always(@m.apply(s.set(sign.f.says, @m.lit(9L))))
+          @m.always(sign_pen.apply(s.set(sign.f.says, @m.lit(9L))))
         }).in_turn(place~, by=(_ : @m.Event[Unit, PaintsNine]) => [])
       }
       let reads = @m.at(sign, e => @m.by_id(e[i.sign]), (s, _) => {
-        @m.always(@m.apply(s.set(sign.f.read, s[sign.f.says])))
+        @m.always(sign_pen.apply(s.set(sign.f.read, s[sign.f.says])))
       }).in_turn(place=3, by=(_ : @m.Event[Unit, PaintsNine]) => [])
       let two = if turned { [nine(2), nine(1)] } else { [nine(1), nine(2)] }
       if third {

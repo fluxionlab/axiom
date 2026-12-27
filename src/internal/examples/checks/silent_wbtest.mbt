@@ -46,10 +46,13 @@ priv struct Shop {
 }
 
 ///|
-let shop : @m.Entity[Shop] = @m.entity(@m.name("Shop"), c => {
+let shop_pen : @m.Pen[Shop] = @m.pen(@m.name("Shop"), c => {
   tax: c.mutable("tax", @m.int),
   used: c.derived("used", @m.int),
 })
+
+///|
+let shop : @m.Entity[Shop] = shop_pen.entity()
 
 ///|
 priv struct Turned {
@@ -75,7 +78,7 @@ fn turned(
 ///|
 fn[V] counted_on() -> @m.Step[V] {
   @m.at(bulb, _ => @m.own_row(), (b, _) => {
-    @m.always(@m.apply(b.set(bulb.f.times, @m.lit(1))))
+    @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(1))))
   })
 }
 
@@ -142,7 +145,6 @@ fn redone(columns : (Bulb) -> Array[@m.Col[Bulb]]) -> Array[@m.Module] {
     outcome=@m.done(),
     i => { to: i.rewrites(bulb, columns, blind="a try"), },
     decide=(_, _, _) => [],
-    does=(_, _) => [],
   )
   bulbs([redo.part()])
 }
@@ -163,7 +165,6 @@ fn made(decides : Bool) -> @m.Part {
     outcome=@m.done(),
     i => { rows: i.appends(bulb), },
     decide?,
-    does=(_, _) => [],
   )
   make.part()
 }
@@ -193,7 +194,9 @@ fn sends(name : String) -> @m.Part {
 
 ///|
 fn[V] put_out(b : @m.Host[Bulb, V]) -> @m.Cases[Bulb, V] {
-  @m.always(@m.apply(b.moves(bulb.f.glow, from=[On], to=Off, or_refuse=late)))
+  @m.always(
+    bulb_pen.apply(b.moves(bulb.f.glow, from=[On], to=Off, or_refuse=late)),
+  )
 }
 
 ///|
@@ -218,7 +221,6 @@ fn told_of(key : Bool) -> @m.Interaction[Told, Unit, @m.System] {
       phone: i.arg("phone", @m.personal(@m.text(least=1, most=20))),
     },
     once=@m.reported(i => [i.phone.col()]),
-    does=(_, _) => [],
   )
 }
 
@@ -234,7 +236,7 @@ fn reported_of(seen : Bool) -> @m.Part {
     does=(i, _) => {
       [
         @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
-          @m.always(@m.apply(b.set(bulb.f.times, @m.lit(1))))
+          @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(1))))
         }),
       ]
     },
@@ -332,7 +334,7 @@ let silent : Array[Example] = [
       turned(name="m: Late due", i => {
         [
           @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
-            @m.always(@m.apply(b.set(bulb.f.times, @m.lit(2))))
+            @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(2))))
           }),
         ]
       }),

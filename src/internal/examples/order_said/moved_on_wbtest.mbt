@@ -7,11 +7,14 @@ priv struct Berth {
 }
 
 ///|
-let berth : @m.Entity[Berth] = @m.entity(
+let berth_pen : @m.Pen[Berth] = @m.pen(
   @m.name("Berth"),
   c => { at: c.col("at", @m.time), n: c.mutable("n", @m.int), },
   keys=c => [@m.key([c.at.col()], or_refuse=no_kiosk)],
 )
+
+///|
+let berth : @m.Entity[Berth] = berth_pen.entity()
 
 ///|
 priv struct Calls_at {
@@ -40,7 +43,7 @@ fn by_moments(
     @m.at(
       berth,
       (e : @m.Event[Berth, Calls_at]) => {
-        @m.or_born([f.at.matches(at(e))], [f.n.from(@m.lit(n))])
+        berth_pen.or_born([f.at.matches(at(e))], [f.n.from(@m.lit(n))])
       },
       (_, _) => @m.always(@m.skip(why="there is one")),
     )

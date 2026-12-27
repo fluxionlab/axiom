@@ -7,10 +7,12 @@ priv struct Plainly {
 
 ///|
 fn entity_of(name : String, columns : (@m.Columns[Plainly]) -> Unit) -> @m.Part {
-  @m.entity(@m.name(name), c => {
+  @m.pen(@m.name(name), c => {
     columns(c)
     { unit: (), }
-  }).part()
+  })
+  .entity()
+  .part()
 }
 
 ///|
@@ -30,11 +32,12 @@ priv struct Worked[T] {
 /// An entity `X` with one column, computed from what is stored in the row above.
 fn[T] computed(as_ : @m.Type[T], stored : @m.Type[T]) -> Array[@m.Module] {
   let name : @m.Name[Worked[T]] = @m.name("X")
-  let row : @m.Entity[Worked[T]] = @m.entity(name, c => {
+  let row_pen : @m.Pen[Worked[T]] = @m.pen(name, c => {
     up: c.refers("up_id", name),
     from: c.col("from", stored),
     a: c.derived("a", as_),
   })
+  let row : @m.Entity[Worked[T]] = row_pen.entity()
   [
     @m.module_("m", [row.part()], wires=w => {
       w.compute(row.f.a, @m.lookup(row.f.up.then(row.f.from)))
@@ -83,12 +86,14 @@ fn stored_as(told : String) -> String {
 /// and whoever wrote the column has it in hand as one that never changes.
 fn by_way_of(there : (@m.Columns[Plainly]) -> Unit) -> Array[@m.Module] {
   let last : @m.Name[LastStep] = @m.name("Last")
-  let end : @m.Entity[LastStep] = @m.entity(last, c => {
+  let end_pen : @m.Pen[LastStep] = @m.pen(last, c => {
     boss: c.mutable("boss", @m.opt(@m.points_to(user_name, why="for now"))),
   })
-  let middle : @m.Entity[MiddleStep] = @m.entity(@m.name("Middle"), c => {
+  let end : @m.Entity[LastStep] = end_pen.entity()
+  let middle_pen : @m.Pen[MiddleStep] = @m.pen(@m.name("Middle"), c => {
     to: c.refers("to", last),
   })
+  let middle : @m.Entity[MiddleStep] = middle_pen.entity()
   let first = entity_of("First", c => {
     let start = c.refers("start", middle.name)
     ignore(

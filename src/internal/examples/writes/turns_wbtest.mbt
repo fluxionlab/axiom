@@ -7,9 +7,12 @@ struct Tally {
 }
 
 ///|
-let tally : @m.Entity[Tally] = @m.entity(@m.name("Tally"), c => {
+let tally_pen : @m.Pen[Tally] = @m.pen(@m.name("Tally"), c => {
   counted: c.derived("counted", @m.int),
 })
+
+///|
+let tally : @m.Entity[Tally] = tally_pen.entity()
 
 ///|
 struct Tick {
@@ -21,13 +24,16 @@ struct Tick {
 }
 
 ///|
-let tick : @m.Entity[Tick] = @m.entity(@m.name("Tick"), c => {
+let tick_pen : @m.Pen[Tick] = @m.pen(@m.name("Tick"), c => {
   tally: c.refers("tally_id", tally.name),
   nth: c.col("nth", @m.int),
   counts: c.col("counts", @m.bool),
   saw: c.kept("saw", @m.int, starts=-1L),
   has_counted: c.kept("has_counted", @m.bool, starts=false),
 })
+
+///|
+let tick : @m.Entity[Tick] = tick_pen.entity()
 
 ///|
 struct TickAll {
@@ -48,13 +54,13 @@ let tick_all : @m.Interaction[TickAll, Unit, @m.System] = @m.interaction(
     ticks: i.appends(tick),
   },
   decide=(ctx, args, i) => {
-    let one = ctx.numbered(i.tallies, [])
+    let one = tally_pen.numbered(ctx, i.tallies, [])
     let all = args[i.counts]
     [
       one.row(),
       ..Array::makei(all.length(), n => {
         let at = all.length() - 1 - n
-        i.ticks.row([
+        tick_pen.row(i.ticks, [
           tick.f.tally.to(one.id()),
           tick.f.nth.to(at.to_int64()),
           tick.f.counts.to(all[at]),
@@ -62,7 +68,6 @@ let tick_all : @m.Interaction[TickAll, Unit, @m.System] = @m.interaction(
       }),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -75,14 +80,19 @@ let ticks : @m.Module = @m.module_(
       @m.count(tick, by=tick.f.tally, where_=x => x[tick.f.has_counted]),
     )
     w.on(tick.born(), [
-      @m.at(tick, _ => @m.own_row(), (x, _) => {
-        @m.when(
-          x[tick.f.counts],
-          @m.apply(x.set(tick.f.has_counted, @m.lit(true))),
-        ).otherwise(
-          @m.apply(x.set(tick.f.saw, x[tick.f.tally.then(tally.f.counted)])),
+      @m.at(tick, _ => @m.own_row(), (x, e) => {
+        tick_pen.in_turn(
+          by=[e[tick.f.nth].first_least()],
+          @m.when(
+            x[tick.f.counts],
+            tick_pen.apply(x.set(tick.f.has_counted, @m.lit(true))),
+          ).otherwise(
+            tick_pen.apply(
+              x.set(tick.f.saw, x[tick.f.tally.then(tally.f.counted)]),
+            ),
+          ),
         )
-      }).in_turn(by=(e : @m.Event[Unit, Tick]) => [e[tick.f.nth].first_least()]),
+      }),
     ])
   },
 )

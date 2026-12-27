@@ -18,7 +18,7 @@ let hand : @m.Interaction[Hand, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.rows.row([
+      stool_pen.row(i.rows, [
         stool.f.hall.to(args[i.hall]),
         stool.f.k.to(7L),
         stool.f.n.to(1L),
@@ -72,7 +72,7 @@ async test "a row handed over by a decision, and the first rules" {
       within=f.hall,
       where_=(_, _) => @m.lit(true),
       rows?,
-      (x, _) => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
+      (x, _) => @m.always(stool_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
     )
   }
   hands("one more to each: is the new one among them?", "needs an order", i => {
@@ -91,7 +91,7 @@ async test "a row handed over by a decision, and the first rules" {
           of=e => e[i.hall],
           within=f.hall,
           where_=(x, _) => x[f.k].less(@m.lit(5L)),
-          (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(0L)))),
+          (x, _) => @m.always(stool_pen.apply(x.set(f.m, @m.lit(0L)))),
         ),
       ]
     },
@@ -107,7 +107,7 @@ async test "a row handed over by a decision, and the first rules" {
           of=e => e[i.hall],
           within=f.hall,
           where_=(x, _) => x[f.n].less(@m.lit(1L)),
-          (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(0L)))),
+          (x, _) => @m.always(stool_pen.apply(x.set(f.m, @m.lit(0L)))),
         ),
       ]
     },
@@ -117,13 +117,12 @@ async test "a row handed over by a decision, and the first rules" {
       @m.at(
         stool,
         e => {
-          @m.or_born([f.hall.matches(e[i.hall]), f.k.matches(@m.lit(7L))], [
-            f.n.from(@m.lit(0L)),
-            f.m.from(@m.lit(0L)),
-            f.st.born(P),
-          ])
+          stool_pen.or_born(
+            [f.hall.matches(e[i.hall]), f.k.matches(@m.lit(7L))],
+            [f.n.from(@m.lit(0L)), f.m.from(@m.lit(0L)), f.st.born(P)],
+          )
         },
-        (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(3L)))),
+        (x, _) => @m.always(stool_pen.apply(x.set(f.m, @m.lit(3L)))),
       ),
     ]
   })
@@ -133,7 +132,7 @@ async test "a row handed over by a decision, and the first rules" {
     i => {
       [
         @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
-          @m.always(@m.apply(x.set(hall.f.most, x[hall.f.sum])))
+          @m.always(hall_pen.apply(x.set(hall.f.most, x[hall.f.sum])))
         }),
       ]
     },
@@ -154,7 +153,7 @@ async test "a row handed over by a decision, and the first rules" {
           order_by=[f.k.rising()],
           (x, _) => {
             @m.always(
-              @m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no), more=[
+              stool_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no), more=[
                 x.set(f.n, x[f.hall.then(hall.f.sum)]),
               ]),
             )

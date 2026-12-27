@@ -109,32 +109,44 @@ let hall_name : @m.Name[Hall] = @m.name("Hall")
 let slot_name : @m.Name[Slot] = @m.name("Slot")
 
 ///|
-let person : @m.Entity[Person] = @m.entity(person_name, c => {
+let person_pen : @m.Pen[Person] = @m.pen(person_name, c => {
   nick: c.mutable("nick", said()),
   standing: c.state("standing", all=[Standing::Active, Suspended], born=[Active]),
 })
 
 ///|
-let hall : @m.Entity[Hall] = @m.entity(hall_name, c => {
+let person : @m.Entity[Person] = person_pen.entity()
+
+///|
+let hall_pen : @m.Pen[Hall] = @m.pen(hall_name, c => {
   name: c.col("name", said()),
 })
 
 ///|
-let of_hall : @m.Entity[Member] = @m.entity(@m.name("Member"), c => {
+let hall : @m.Entity[Hall] = hall_pen.entity()
+
+///|
+let of_hall_pen : @m.Pen[Member] = @m.pen(@m.name("Member"), c => {
   hall: c.refers("hall", hall_name),
   person: c.refers("person", person_name),
   here: c.mutable("here", @m.bool),
 })
 
 ///|
-let slot : @m.Entity[Slot] = @m.entity(slot_name, c => {
+let of_hall : @m.Entity[Member] = of_hall_pen.entity()
+
+///|
+let slot_pen : @m.Pen[Slot] = @m.pen(slot_name, c => {
   hall: c.refers("hall", hall_name),
   title: c.mutable("title", said()),
   starts: c.col("starts", @m.time),
 })
 
 ///|
-let booking : @m.Entity[Booking] = @m.entity(@m.name("Booking"), c => {
+let slot : @m.Entity[Slot] = slot_pen.entity()
+
+///|
+let booking_pen : @m.Pen[Booking] = @m.pen(@m.name("Booking"), c => {
   slot: c.refers("slot", slot_name),
   guest: c.caller("guest", person_name),
   price: c.col("price", @m.int),
@@ -142,6 +154,9 @@ let booking : @m.Entity[Booking] = @m.entity(@m.name("Booking"), c => {
   note: c.col("note", @m.opt(said())),
   state: c.state("state", all=[Booked::Paying, Held, Cancelled], born=[Paying]),
 })
+
+///|
+let booking : @m.Entity[Booking] = booking_pen.entity()
 
 ///|
 let suspended : @m.Refusal = @m.refusal("suspended", status=403)
@@ -207,10 +222,13 @@ let as_host : @m.Grant[Booking] = @m.grant(
 )
 
 ///|
-let pass : @m.Entity[Pass] = @m.entity(@m.name("Pass"), c => {
+let pass_pen : @m.Pen[Pass] = @m.pen(@m.name("Pass"), c => {
   slot: c.refers("slot", slot_name),
   code: c.col("code", @m.secret(said())),
 })
+
+///|
+let pass : @m.Entity[Pass] = pass_pen.entity()
 
 ///|
 let entities : Array[@plan.EntityPlan] = @m.module_("halls", [

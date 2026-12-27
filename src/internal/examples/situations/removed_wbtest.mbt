@@ -11,14 +11,15 @@ async test "a row goes while another is made that refers to it" {
   let f = way.f
   for on_remove in [@m.Refuse, @m.RemoveToo] {
     let how = if on_remove is @m.Refuse { "refuse" } else { "goes too" }
-    let tag : @m.Entity[Tag] = @m.entity(@m.name("Tag"), c => {
+    let tag_pen : @m.Pen[Tag] = @m.pen(@m.name("Tag"), c => {
       way: c.refers("way_id", way.name, on_remove~),
       k: c.mutable("k", @m.int),
     })
+    let tag : @m.Entity[Tag] = tag_pen.entity()
     let gone = (i : Go, place : Int32?) => {
       at_place(
         @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
-          @m.always(@m.apply(x.remove()))
+          @m.always(way_pen.apply(x.remove()))
         }),
         place,
         way,
@@ -28,11 +29,9 @@ async test "a row goes while another is made that refers to it" {
       at_place(
         @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
           @m.always(
-            @m.apply(
-              @m.born(tag, _ => {
-                [tag.f.way.from(x.id()), tag.f.k.from(@m.lit(1L))]
-              }),
-            ),
+            tag_pen.births(_ => {
+              [tag.f.way.from(x.id()), tag.f.k.from(@m.lit(1L))]
+            }),
           )
         }),
         place,
@@ -292,15 +291,16 @@ async test "what is caused by a row made where one before has taken the row away
 /// Two rules remove one row, and what points at it goes too: each does all of that, and it is done once.
 async test "two remove one row with all that goes along" {
   let f = way.f
-  let tag : @m.Entity[Tag] = @m.entity(@m.name("Tag"), c => {
+  let tag_pen : @m.Pen[Tag] = @m.pen(@m.name("Tag"), c => {
     way: c.refers("way_id", way.name, on_remove=@m.RemoveToo),
     k: c.mutable("k", @m.int),
   })
+  let tag : @m.Entity[Tag] = tag_pen.entity()
   for places in [(None, None), (Some(0), Some(1)), (Some(1), Some(0))] {
     let gone = (i : Go, place : Int32?) => {
       at_place(
         @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
-          @m.always(@m.apply(x.remove()))
+          @m.always(way_pen.apply(x.remove()))
         }),
         place,
         way,
@@ -359,7 +359,7 @@ async test "two remove the rows of two hosts, going by a total of the host" {
       (x, _) => {
         @m.when(
           x[stool.f.hall.then(hall.f.held)].less(@m.lit(2L)),
-          @m.apply(x.remove()),
+          stool_pen.apply(x.remove()),
         ).otherwise(@m.skip(why="many are held"))
       },
     )

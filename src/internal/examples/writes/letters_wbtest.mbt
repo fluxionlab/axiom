@@ -15,7 +15,7 @@ let words : @m.Type[@m.Personal[String?]] = @m.personal(
 )
 
 ///|
-let writer : @m.Entity[Writer] = @m.entity(
+let writer_pen : @m.Pen[Writer] = @m.pen(
   @m.name("Writer"),
   c => {
     number: c.col("number", @m.int),
@@ -38,6 +38,9 @@ let writer : @m.Entity[Writer] = @m.entity(
     ]
   },
 )
+
+///|
+let writer : @m.Entity[Writer] = writer_pen.entity()
 
 ///|
 let nobody_there : @m.Refusal = @m.refusal("nobody_there", status=409)
@@ -87,26 +90,31 @@ let letter : @m.Interaction[Posted, Unit, @m.System] = @m.interaction(
     }
   },
   once=@m.reported(i => [i.letter.col()]),
-  does=(i, _) => {
-    [
-      @m.at(
-        writer,
-        e => {
-          @m.or_born([writer.f.number.matches(e[i.number])], [
-            writer.f.phone.from(e[i.phone]),
-            writer.f.words.from(e[i.numbered]),
-            writer.f.presence.born(Presence::Here),
-          ])
-        },
-        (m, e) => {
-          @m.when(e[i.early], @m.refuse(too_early)).otherwise(
-            @m.apply(m.set(writer.f.words, e[i.numbered])),
-          )
-        },
-      ),
-    ]
-  },
 )
+
+///|
+fn letter_rules(
+  i : Posted,
+  _ : @m.Me[Posted, @m.System],
+) -> Array[@m.Step[Posted]] {
+  [
+    @m.at(
+      writer,
+      e => {
+        writer_pen.or_born([writer.f.number.matches(e[i.number])], [
+          writer.f.phone.from(e[i.phone]),
+          writer.f.words.from(e[i.numbered]),
+          writer.f.presence.born(Presence::Here),
+        ])
+      },
+      (m, e) => {
+        @m.when(e[i.early], @m.refuse(too_early)).otherwise(
+          writer_pen.apply(m.set(writer.f.words, e[i.numbered])),
+        )
+      },
+    ),
+  ]
+}
 
 ///|
 struct Leaves {
@@ -119,40 +127,52 @@ let leaves : @m.Interaction[Leaves, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { number: i.arg("number", @m.int), },
-  does=(i, _) => {
-    [
-      @m.at(
-        writer,
-        e => {
-          @m.by_key(
-            [writer.f.number.matches(e[i.number])],
-            missing=@m.refuse(nobody_there),
-          )
-        },
-        (m, _) => {
-          @m.always(
-            @m.apply(
-              m.moves(
-                writer.f.presence,
-                from=[Presence::Here],
-                to=Presence::Left,
-                or_refuse=has_left,
-              ),
-            ),
-          )
-        },
-      ),
-    ]
-  },
 )
 
 ///|
-let post_room : @m.Module = @m.module_("post_room", [
-  writer.part(),
-  letter.part(),
-  leaves.part(),
-  @m.unfinished_goes_to(@m.system).part(),
-])
+fn leaves_rules(
+  i : Leaves,
+  _ : @m.Me[Leaves, @m.System],
+) -> Array[@m.Step[Leaves]] {
+  [
+    @m.at(
+      writer,
+      e => {
+        @m.by_key(
+          [writer.f.number.matches(e[i.number])],
+          missing=@m.refuse(nobody_there),
+        )
+      },
+      (m, _) => {
+        @m.always(
+          writer_pen.apply(
+            m.moves(
+              writer.f.presence,
+              from=[Presence::Here],
+              to=Presence::Left,
+              or_refuse=has_left,
+            ),
+          ),
+        )
+      },
+    ),
+  ]
+}
+
+///|
+let post_room : @m.Module = @m.module_(
+  "post_room",
+  [
+    writer.part(),
+    letter.part(),
+    leaves.part(),
+    @m.unfinished_goes_to(@m.system).part(),
+  ],
+  wires=w => {
+    w.when_asked(leaves, leaves_rules)
+    w.when_asked(letter, letter_rules)
+  },
+)
 
 ///|
 priv struct PostRoom {

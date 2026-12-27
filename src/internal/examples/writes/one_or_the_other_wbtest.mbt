@@ -7,9 +7,12 @@ struct Porter {
 }
 
 ///|
-let porter_row : @m.Entity[Porter] = @m.entity(@m.name("Porter"), c => {
+let porter_row_pen : @m.Pen[Porter] = @m.pen(@m.name("Porter"), c => {
   open: c.mutable("open", @m.bool),
 })
+
+///|
+let porter_row : @m.Entity[Porter] = porter_row_pen.entity()
 
 ///|
 let porter : @m.Who[Porter] = @m.callers("porter", of=porter_row, live=me => {
@@ -42,9 +45,12 @@ struct Helper {
 }
 
 ///|
-let helper_row : @m.Entity[Helper] = @m.entity(@m.name("Helper"), c => {
+let helper_row_pen : @m.Pen[Helper] = @m.pen(@m.name("Helper"), c => {
   to: pointing(c),
 })
+
+///|
+let helper_row : @m.Entity[Helper] = helper_row_pen.entity()
 
 ///|
 /// The same, who acts for one of them.
@@ -54,10 +60,13 @@ struct Stand {
 }
 
 ///|
-let stand_row : @m.Entity[Stand] = @m.entity(@m.name("Stand"), c => {
+let stand_row_pen : @m.Pen[Stand] = @m.pen(@m.name("Stand"), c => {
   by: c.refers("by_id", porter_row.name),
   to: pointing(c),
 })
+
+///|
+let stand_row : @m.Entity[Stand] = stand_row_pen.entity()
 
 ///|
 enum Fetching {
@@ -230,7 +239,7 @@ let fetch_it : @m.Interaction[Send, Unit, @m.Anyone] = @m.interaction(
   decide=(_, args, i) => {
     let to = trunk_row.f.to
     [
-      i.rows.row([
+      trunk_row_pen.row(i.rows, [
         to.first.to(args[i.first]),
         to.a.to(args[i.a]),
         to.b.to(args[i.b]),
@@ -241,7 +250,6 @@ let fetch_it : @m.Interaction[Send, Unit, @m.Anyone] = @m.interaction(
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -265,7 +273,9 @@ let every_place : Array[Placed_] = [
         },
         does=[
           @m.at(trunk_row, _ => @m.own_row(), (t, _) => {
-            @m.always(@m.apply(t.set(trunk_row.f.said, @m.lit("gone off"))))
+            @m.always(
+              trunk_row_pen.apply(t.set(trunk_row.f.said, @m.lit("gone off"))),
+            )
           }),
         ],
       )
@@ -309,7 +319,6 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [lift.part()],
@@ -361,7 +370,6 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [pick.part()],
@@ -411,7 +419,6 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [come.part()],
@@ -455,7 +462,6 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [come.part()],
@@ -500,7 +506,6 @@ let every_place : Array[Placed_] = [
           looks()
           []
         },
-        does=(_, _) => [],
       )
       (
         [lift.part()],
@@ -546,12 +551,14 @@ let every_place : Array[Placed_] = [
           })
           @m.when(
             says,
-            @m.apply(back, more=[t.set(trunk_row.f.said, @m.lit("counts"))]),
-          ).otherwise(@m.apply(back))
+            trunk_row_pen.apply(back, more=[
+              t.set(trunk_row.f.said, @m.lit("counts")),
+            ]),
+          ).otherwise(trunk_row_pen.apply(back))
         },
         failed=(t, _) => {
           @m.always(
-            @m.apply(
+            trunk_row_pen.apply(
               t.moves(
                 trunk_row.f.fetching,
                 from=[Out, Lost_],
@@ -690,14 +697,19 @@ let goes_away : @m.Interaction[Leaving, Unit, @m.System] = @m.interaction(
       @m.anyones().on_its_own(why="he goes himself"),
     ),
   },
-  does=(i, _) => {
-    [
-      @m.at(porter_row, e => @m.by_id(e[i.porter]), (p, _) => {
-        @m.always(@m.apply(p.set(porter_row.f.open, @m.lit(false))))
-      }),
-    ]
-  },
 )
+
+///|
+fn goes_away_rules(
+  i : Leaving,
+  _ : @m.Me[Leaving, @m.System],
+) -> Array[@m.Step[Leaving]] {
+  [
+    @m.at(porter_row, e => @m.by_id(e[i.porter]), (p, _) => {
+      @m.always(porter_row_pen.apply(p.set(porter_row.f.open, @m.lit(false))))
+    }),
+  ]
+}
 
 ///|
 /// He is asked about and counts; then another connection makes him count no longer; then what he was asked
@@ -721,6 +733,7 @@ async test "whoever counts when he is asked about still does when it is done, th
             goes_away.part(),
             ..parts,
           ],
+          wires=w => w.when_asked(goes_away, goes_away_rules),
         ),
       ],
       store~,

@@ -10,7 +10,7 @@ struct Desk {
 ///|
 /// `held`: no other desk has its number while it is free or held; otherwise, none ever.
 fn desks_with(held : Bool) -> @m.Entity[Desk] {
-  @m.entity(
+  @m.pen(
     @m.name("Desk"),
     c => {
       k: c.mutable("k", @m.int),
@@ -26,7 +26,7 @@ fn desks_with(held : Bool) -> @m.Entity[Desk] {
         },
       ]
     },
-  )
+  ).entity()
 }
 
 ///|

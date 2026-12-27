@@ -8,10 +8,13 @@ struct House {
 }
 
 ///|
-let house : @m.Entity[House] = @m.entity(@m.name("House"), c => {
+let house_pen : @m.Pen[House] = @m.pen(@m.name("House"), c => {
   max: c.mutable("max", @m.int),
   peak: c.derived("peak", @m.opt(@m.int)),
 })
+
+///|
+let house : @m.Entity[House] = house_pen.entity()
 
 ///|
 struct Flat {
@@ -24,7 +27,7 @@ struct Flat {
 }
 
 ///|
-let flat : @m.Entity[Flat] = @m.entity(@m.name("Flat"), c => {
+let flat_pen : @m.Pen[Flat] = @m.pen(@m.name("Flat"), c => {
   house: c.refers("house_id", house.name),
   lim: c.mutable("lim", @m.int),
   nr: c.col("nr", @m.int),
@@ -32,6 +35,9 @@ let flat : @m.Entity[Flat] = @m.entity(@m.name("Flat"), c => {
   sum: c.derived("sum", @m.int),
   top: c.derived("top", @m.opt(@m.int)),
 })
+
+///|
+let flat : @m.Entity[Flat] = flat_pen.entity()
 
 ///|
 struct Lamp {
@@ -46,7 +52,7 @@ struct Lamp {
 }
 
 ///|
-let lamp : @m.Entity[Lamp] = @m.entity(
+let lamp_pen : @m.Pen[Lamp] = @m.pen(
   @m.name("Lamp"),
   c => {
     let flat = c.refers("flat_id", flat.name)
@@ -62,6 +68,9 @@ let lamp : @m.Entity[Lamp] = @m.entity(
   },
   keys=c => [@m.key([c.k.col()], or_refuse=no)],
 )
+
+///|
+let lamp : @m.Entity[Lamp] = lamp_pen.entity()
 
 ///|
 struct Call {
@@ -209,22 +218,22 @@ fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
       1 =>
         @m.when(
           ok & x[s.st].among([P]),
-          @m.apply(x.moves(s.st, from=[P], to=H, or_refuse=no)),
+          lamp_pen.apply(x.moves(s.st, from=[P], to=H, or_refuse=no)),
         ).otherwise(@m.skip(why="no"))
       2 =>
         @m.when(
           ok & x[s.st].among([P, H]),
-          @m.apply(x.moves(s.st, from=[P, H], to=D, or_refuse=no)),
+          lamp_pen.apply(x.moves(s.st, from=[P, H], to=D, or_refuse=no)),
         ).otherwise(@m.skip(why="no"))
-      3 => @m.when(ok, @m.apply(x.remove())).otherwise(@m.skip(why="no"))
+      3 => @m.when(ok, lamp_pen.apply(x.remove())).otherwise(@m.skip(why="no"))
       4 =>
-        @m.when(ok, @m.apply(x.set(s.k, int_(self.to_k)))).otherwise(
+        @m.when(ok, lamp_pen.apply(x.set(s.k, int_(self.to_k)))).otherwise(
           @m.skip(why="no"),
         )
       _ =>
         @m.when(
           ok,
-          @m.apply(
+          lamp_pen.apply(
             x.set(
               s.n,
               match self.what {
@@ -245,7 +254,7 @@ fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
             Some((n, c)) => of_house(x, n).less(int_(c))
             None => always()
           },
-          @m.apply(
+          house_pen.apply(
             x.set(
               h.max,
               match self.what {
@@ -264,7 +273,7 @@ fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
             Some((n, c)) => of_flat(x, n).less(int_(c))
             None => always()
           },
-          @m.apply(
+          flat_pen.apply(
             x.set(
               d.lim,
               match self.what {
@@ -283,22 +292,20 @@ fn OnLevel::step(self : OnLevel, i : Call, nth : Int32) -> @m.Step[Call] {
             Some((n, c)) => of_flat(x, n).less(int_(c))
             None => always()
           },
-          @m.apply(
-            @m.born(lamp, _ => {
-              [
-                s.flat.from(x.id()),
-                s.k.from(int_(10L + nth.to_int64())),
-                s.n.from(
-                  match self.what {
-                    Is(c) => int_(c)
-                    OneUp => int_(1L)
-                    ReadOf(n) => of_flat(x, n)
-                  },
-                ),
-                s.st.born(P),
-              ]
-            }),
-          ),
+          lamp_pen.births(_ => {
+            [
+              s.flat.from(x.id()),
+              s.k.from(int_(10L + nth.to_int64())),
+              s.n.from(
+                match self.what {
+                  Is(c) => int_(c)
+                  OneUp => int_(1L)
+                  ReadOf(n) => of_flat(x, n)
+                },
+              ),
+              s.st.born(P),
+            ]
+          }),
         ).otherwise(@m.skip(why="no"))
       })
     Lamp_(k) =>

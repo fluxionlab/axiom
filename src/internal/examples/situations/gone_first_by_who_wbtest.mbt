@@ -12,13 +12,16 @@ struct Loft {
 }
 
 ///|
-let loft : @m.Entity[Loft] = @m.entity(@m.name("Loft"), c => {
+let loft_pen : @m.Pen[Loft] = @m.pen(@m.name("Loft"), c => {
   k: c.col("k", @m.int),
   many: c.derived("many", @m.int),
   many_asked: c.derived("many_asked", @m.int),
   all: c.derived("all", @m.int),
   all_asked: c.derived("all_asked", @m.int),
 })
+
+///|
+let loft : @m.Entity[Loft] = loft_pen.entity()
 
 ///|
 /// It goes with the one it is in, and with the one it is tied to.
@@ -35,7 +38,7 @@ struct Hamper {
 let hamper_name : @m.Name[Hamper] = @m.name("Hamper")
 
 ///|
-let hamper : @m.Entity[Hamper] = @m.entity(hamper_name, c => {
+let hamper_pen : @m.Pen[Hamper] = @m.pen(hamper_name, c => {
   loft: c.refers("loft_id", loft.name),
   inside: c.refers_opt("inside_id", hamper_name, on_remove=@m.RemoveToo),
   tied: c.refers_opt("tied_id", hamper_name, on_remove=@m.RemoveToo),
@@ -45,16 +48,22 @@ let hamper : @m.Entity[Hamper] = @m.entity(hamper_name, c => {
 })
 
 ///|
+let hamper : @m.Entity[Hamper] = hamper_pen.entity()
+
+///|
 struct Docket {
   loft : @m.Field[Docket, @m.Id[Loft], @m.Link]
   says : @m.Field[Docket, Int64, @m.Fixed]
 }
 
 ///|
-let docket : @m.Entity[Docket] = @m.entity(@m.name("Docket"), c => {
+let docket_pen : @m.Pen[Docket] = @m.pen(@m.name("Docket"), c => {
   loft: c.refers("loft_id", loft.name),
   says: c.col("says", @m.int),
 })
+
+///|
+let docket : @m.Entity[Docket] = docket_pen.entity()
 
 ///|
 struct InLoft {
@@ -218,28 +227,26 @@ async test "a row that has gone along with one before it is not asked, however t
             (x, e) => {
               let first = x[f.k].less(@m.lit(2L))
               match what {
-                0 => @m.always(@m.apply(x.remove()))
+                0 => @m.always(hamper_pen.apply(x.remove()))
                 1 =>
                   @m.when(
                     e[i.named.then(f.n)].at_least(@m.lit(4L)),
-                    @m.apply(
-                      @m.born(docket, _ => {
-                        [
-                          docket.f.loft.from(e[i.loft]),
-                          docket.f.says.from(@m.lit(7L)),
-                        ]
-                      }),
-                    ),
+                    docket_pen.births(_ => {
+                      [
+                        docket.f.loft.from(e[i.loft]),
+                        docket.f.says.from(@m.lit(7L)),
+                      ]
+                    }),
                   )
-                  .when(first, @m.apply(x.remove()))
-                  .otherwise(@m.apply(x.set(f.n, @m.lit(4L))))
+                  .when(first, hamper_pen.apply(x.remove()))
+                  .otherwise(hamper_pen.apply(x.set(f.n, @m.lit(4L))))
                 _ =>
-                  @m.when(first, @m.apply(x.remove()))
+                  @m.when(first, hamper_pen.apply(x.remove()))
                   .when(
                     x[f.k].less(@m.lit(3L)),
                     @m.skip(why="it is the second"),
                   )
-                  .otherwise(@m.apply(x.set(f.n, @m.lit(4L))))
+                  .otherwise(hamper_pen.apply(x.set(f.n, @m.lit(4L))))
               }
             },
           ),
@@ -304,7 +311,7 @@ async test "what goes along is taken out of a total once, however that is said" 
       w.when_asked(one, (i, _) => {
         [
           @m.at(hamper, e => @m.by_id(e[i.named]), (x, _) => {
-            @m.always(@m.apply(x.remove()))
+            @m.always(hamper_pen.apply(x.remove()))
           }),
         ]
       })
@@ -316,7 +323,7 @@ async test "what goes along is taken out of a total once, however that is said" 
             of=e => e[i.loft],
             where_=(x, _) => hampers(true).is_live(x.id()),
             order_by=[f.k.rising()],
-            (x, _) => @m.always(@m.apply(x.remove())),
+            (x, _) => @m.always(hamper_pen.apply(x.remove())),
           ),
         ]
       })
@@ -416,13 +423,15 @@ async fn of_a_cause_that_is_gone(
       w.when_asked(ask, (i, _) => {
         [
           @m.at(hamper, e => @m.by_id(e[i.named]), (x, _) => {
-            @m.always(@m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
+            @m.always(
+              hamper_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)),
+            )
           }),
         ]
       })
       w.on(f.st.enters(D), [
         @m.at(hamper, _ => @m.own_row(), (x, _ : @m.Event[Hamper, Hamper]) => {
-          @m.always(@m.apply(x.remove()))
+          @m.always(hamper_pen.apply(x.remove()))
         }).in_turn(place=0, by=(_ : @m.Event[Hamper, Hamper]) => []),
       ])
       for n, how in hows {
@@ -430,14 +439,12 @@ async fn of_a_cause_that_is_gone(
           @m.at(loft, e => @m.by_id(e[f.loft]), (x, e : @m.Event[Loft, Hamper]) => {
             @m.when(
               how.of(() => e[f.n], e.id()),
-              @m.apply(
-                @m.born(docket, _ => {
-                  [
-                    docket.f.loft.from(x.id()),
-                    docket.f.says.from(@m.lit(n.to_int64())),
-                  ]
-                }),
-              ),
+              docket_pen.births(_ => {
+                [
+                  docket.f.loft.from(x.id()),
+                  docket.f.says.from(@m.lit(n.to_int64())),
+                ]
+              }),
             ).otherwise(@m.skip(why="it does not hold"))
           }).in_turn(place=n + 1, by=(_ : @m.Event[Loft, Hamper]) => []),
         ])

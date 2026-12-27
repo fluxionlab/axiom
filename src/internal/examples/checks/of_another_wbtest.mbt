@@ -6,9 +6,12 @@ priv struct Warden {
 }
 
 ///|
-let warden : @m.Entity[Warden] = @m.entity(@m.name("Warden"), c => {
+let warden_pen : @m.Pen[Warden] = @m.pen(@m.name("Warden"), c => {
   here: c.state("here", all=[On, Off], born=[On]),
 })
+
+///|
+let warden : @m.Entity[Warden] = warden_pen.entity()
 
 ///|
 priv struct Guest {
@@ -16,9 +19,12 @@ priv struct Guest {
 }
 
 ///|
-let guest : @m.Entity[Guest] = @m.entity(@m.name("Guest"), c => {
+let guest_pen : @m.Pen[Guest] = @m.pen(@m.name("Guest"), c => {
   here: c.state("here", all=[On, Off], born=[On]),
 })
+
+///|
+let guest : @m.Entity[Guest] = guest_pen.entity()
 
 ///|
 priv struct Lodge {
@@ -27,13 +33,16 @@ priv struct Lodge {
 }
 
 ///|
-let lodge : @m.Entity[Lodge] = @m.entity(@m.name("Lodge"), c => {
+let lodge_pen : @m.Pen[Lodge] = @m.pen(@m.name("Lodge"), c => {
   let warden = c.refers("warden_id", warden.name)
   {
     warden,
     last: c.held_by(c.derived("last", @m.opt(@m.personal(few_words))), warden),
   }
 })
+
+///|
+let lodge : @m.Entity[Lodge] = lodge_pen.entity()
 
 ///|
 /// Written in the book of a lodge by `By`.
@@ -58,7 +67,7 @@ fn[By] book(
   of_warden~ : Bool = false,
   greets~ : Bool = false,
 ) -> Array[@m.Module] {
-  let quip : @m.Entity[Quip[By]] = @m.entity(@m.name("Quip"), c => {
+  let quip_pen : @m.Pen[Quip[By]] = @m.pen(@m.name("Quip"), c => {
     let lodge_id = c.refers("lodge_id", lodge.name)
     let writer = c.refers("by_id", by.name)
     let text = c.col("text", @m.personal(few_words))
@@ -73,6 +82,7 @@ fn[By] book(
       nr: c.col("nr", @m.int),
     }
   })
+  let quip : @m.Entity[Quip[By]] = quip_pen.entity()
   let quips : @m.Interaction[Quips[By], Unit, @m.System] = @m.interaction(
     "Quips",
     who=@m.system,
@@ -97,16 +107,14 @@ fn[By] book(
       [
         @m.at(lodge, e => @m.by_id(e[i.lodge]), (_, e) => {
           @m.always(
-            @m.apply(
-              @m.born(quip, _ => {
-                [
-                  quip.f.lodge.from(e[i.lodge]),
-                  quip.f.by.from(e[i.by]),
-                  quip.f.text.from(e[i.text]),
-                  quip.f.nr.from(@m.lit(1L)),
-                ]
-              }),
-            ),
+            quip_pen.births(_ => {
+              [
+                quip.f.lodge.from(e[i.lodge]),
+                quip.f.by.from(e[i.by]),
+                quip.f.text.from(e[i.text]),
+                quip.f.nr.from(@m.lit(1L)),
+              ]
+            }),
           )
         }),
       ]
@@ -124,7 +132,7 @@ fn[By] book(
               _,
             ) => {
               @m.always(
-                @m.apply(
+                warden_pen.apply(
                   w.moves(
                     warden.f.here,
                     from=[On, Off],

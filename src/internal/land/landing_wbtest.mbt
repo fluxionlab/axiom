@@ -19,13 +19,16 @@ pub struct Post {
 let board_name : @m.Name[Board] = @m.name("Board")
 
 ///|
-let board : @m.Entity[Board] = @m.entity(board_name, c => {
+let board_pen : @m.Pen[Board] = @m.pen(board_name, c => {
   title: c.mutable("title", plain),
   posts: c.derived("posts", @m.int),
 })
 
 ///|
-let post : @m.Entity[Post] = @m.entity(@m.name("Post"), c => {
+let board : @m.Entity[Board] = board_pen.entity()
+
+///|
+let post_pen : @m.Pen[Post] = @m.pen(@m.name("Post"), c => {
   let by = c.refers("by", person_name)
   {
     board: c.refers("board", board_name),
@@ -41,6 +44,9 @@ let post : @m.Entity[Post] = @m.entity(@m.name("Post"), c => {
     nr: c.mutable("nr", @m.int),
   }
 })
+
+///|
+let post : @m.Entity[Post] = post_pen.entity()
 
 ///|
 fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {

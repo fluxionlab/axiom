@@ -7,9 +7,12 @@ struct Troupe {
 }
 
 ///|
-let troupe : @m.Entity[Troupe] = @m.entity(@m.name("Troupe"), c => {
+let troupe_pen : @m.Pen[Troupe] = @m.pen(@m.name("Troupe"), c => {
   fit: c.derived("fit", @m.int),
 })
+
+///|
+let troupe : @m.Entity[Troupe] = troupe_pen.entity()
 
 ///|
 struct Dancer {
@@ -18,10 +21,13 @@ struct Dancer {
 }
 
 ///|
-let dancer_row : @m.Entity[Dancer] = @m.entity(@m.name("Dancer"), c => {
+let dancer_row_pen : @m.Pen[Dancer] = @m.pen(@m.name("Dancer"), c => {
   troupe: c.refers("troupe_id", troupe.name),
   faults: c.mutable("faults", @m.int),
 })
+
+///|
+let dancer_row : @m.Entity[Dancer] = dancer_row_pen.entity()
 
 ///|
 let dancer : @m.Who[Dancer] = @m.callers("dancer", of=dancer_row, live=me => {
@@ -47,7 +53,7 @@ fn told_of_marks(aloud~ : Bool) -> String raise {
       (p, _) => {
         @m.when(
           p[dancer_row.f.troupe.then(troupe.f.fit)].less(@m.lit(5)),
-          @m.apply(p.set(dancer_row.f.faults, @m.lit(9))),
+          dancer_row_pen.apply(p.set(dancer_row.f.faults, @m.lit(9))),
         ).otherwise(@m.skip(why="enough of them"))
       },
     )

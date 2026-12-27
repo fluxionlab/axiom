@@ -7,9 +7,12 @@ struct Yard {
 }
 
 ///|
-let yard : @m.Entity[Yard] = @m.entity(@m.name("Yard"), c => {
+let yard_pen : @m.Pen[Yard] = @m.pen(@m.name("Yard"), c => {
   round: c.mutable("round", @m.int),
 })
+
+///|
+let yard : @m.Entity[Yard] = yard_pen.entity()
 
 ///|
 struct Crew {
@@ -17,9 +20,12 @@ struct Crew {
 }
 
 ///|
-let crew : @m.Entity[Crew] = @m.entity(@m.name("Crew"), c => {
+let crew_pen : @m.Pen[Crew] = @m.pen(@m.name("Crew"), c => {
   on: c.mutable("on", @m.int),
 })
+
+///|
+let crew : @m.Entity[Crew] = crew_pen.entity()
 
 ///|
 struct Cart {
@@ -104,7 +110,7 @@ fn[V] go_through(
     of~,
     where_=(c, _) => c.holds(which.condition()),
     through=@m.any_order(why="each by itself"),
-    (c, _) => @m.always(@m.apply(c.set(cart.f.swept, @m.lit(1)))),
+    (c, _) => @m.always(cart_.apply(c.set(cart.f.swept, @m.lit(1)))),
   )
 }
 
@@ -147,7 +153,7 @@ fn tour(gate : Gate, which : Which) -> @m.Interaction[Tour, Unit, @m.System] {
       if which is Whole {
         out.push(
           @m.at(yard, e => @m.by_id(e[i.yard]), (y, _) => {
-            @m.always(@m.apply(y.set(yard.f.round, @m.lit(1))))
+            @m.always(yard_pen.apply(y.set(yard.f.round, @m.lit(1))))
           }),
         )
       }
@@ -206,7 +212,7 @@ fn come(gate : Gate, which : Which) -> @m.Interaction[Come, Unit, @m.System] {
       if which is (Manned | AlongCrew) {
         [
           @m.at(crew, e => @m.by_id(e[i.crew]), (c, _) => {
-            @m.always(@m.apply(c.set(crew.f.on, @m.lit(1))))
+            @m.always(crew_pen.apply(c.set(crew.f.on, @m.lit(1))))
           }),
         ]
       } else {
@@ -384,11 +390,11 @@ fn fit(which : Which, at_once~ : Bool) -> @m.Interaction[Fit, Unit, @m.System] {
     does=(i, _) => {
       let out = [
         @m.at(crew, e => @m.by_id(e[i.crew]), (c, _) => {
-          @m.always(@m.apply(c.set(crew.f.on, @m.lit(1))))
+          @m.always(crew_pen.apply(c.set(crew.f.on, @m.lit(1))))
         }),
         @m.at(cart, e => @m.by_id(e[i.other]), (c, _) => {
           @m.always(
-            @m.apply(c.set(cart.f.mark, @m.lit(1)), more=[
+            cart_.apply(c.set(cart.f.mark, @m.lit(1)), more=[
               load_.born(_ => {
                 [load.f.cart.from(c.id()), load.f.saw.from(@m.lit(5))]
               }),

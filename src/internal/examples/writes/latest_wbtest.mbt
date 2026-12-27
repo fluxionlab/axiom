@@ -30,11 +30,14 @@ struct Talk {
 }
 
 ///|
-let talk : @m.Entity[Talk] = @m.entity(@m.name("Talk"), c => {
+let talk_pen : @m.Pen[Talk] = @m.pen(@m.name("Talk"), c => {
   last_body: c.derived("last_body", @m.opt(@m.int)),
   last_at: c.derived("last_at", @m.opt(@m.int)),
   first_body: c.derived("first_body", @m.opt(@m.int)),
 })
+
+///|
+let talk : @m.Entity[Talk] = talk_pen.entity()
 
 ///|
 struct Said {
@@ -45,12 +48,15 @@ struct Said {
 }
 
 ///|
-let said_ : @m.Entity[Said] = @m.entity(@m.name("Said"), c => {
+let said__pen : @m.Pen[Said] = @m.pen(@m.name("Said"), c => {
   talk: c.refers("talk_id", talk.name),
   at: c.col("at", @m.int),
   body: c.col("body", @m.int),
   state: c.state("state", all=[Shown, Hidden], born=[Shown]),
 })
+
+///|
+let said_ : @m.Entity[Said] = said__pen.entity()
 
 ///|
 struct Open_ {
@@ -63,8 +69,7 @@ let open_talk : @m.Interaction[Open_, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { talks: i.appends(talk), },
-  decide=(_, _, i) => [i.talks.row([])],
-  does=(_, _) => [],
+  decide=(_, _, i) => [talk_pen.row(i.talks, [])],
 )
 
 ///|
@@ -88,7 +93,7 @@ let say : @m.Interaction[Say, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [
-      i.lines.row([
+      said__pen.row(i.lines, [
         said_.f.talk.to(args[i.talk]),
         said_.f.at.to(args[i.at]),
         said_.f.body.to(args[i.body]),
@@ -96,7 +101,6 @@ let say : @m.Interaction[Say, Unit, @m.System] = @m.interaction(
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -114,25 +118,31 @@ let turn : @m.Interaction[TurnLine, Unit, @m.System] = @m.interaction(
     line: i.arg_id("line_id", said_.name, @m.anyones()),
     hide: i.arg("hide", @m.bool),
   },
-  does=(i, _) => {
-    [
-      @m.at(said_, e => @m.by_id(e[i.line], missing=@m.refuse(no_slot)), (x, e) => {
-        let to = (from, to) => {
-          @m.apply(
-            x.moves(said_.f.state, from=[from], to~, or_refuse=slot_closed),
-          )
-        }
-        @m.when(e[i.hide], to(Shown, Hidden)).otherwise(to(Hidden, Shown))
-      }),
-    ]
-  },
 )
+
+///|
+fn turn_rules(
+  i : TurnLine,
+  _ : @m.Me[TurnLine, @m.System],
+) -> Array[@m.Step[TurnLine]] {
+  [
+    @m.at(said_, e => @m.by_id(e[i.line], missing=@m.refuse(no_slot)), (x, e) => {
+      let to = (from, to) => {
+        said__pen.apply(
+          x.moves(said_.f.state, from=[from], to~, or_refuse=slot_closed),
+        )
+      }
+      @m.when(e[i.hide], to(Shown, Hidden)).otherwise(to(Hidden, Shown))
+    }),
+  ]
+}
 
 ///|
 let talks : @m.Module = @m.module_(
   "talks",
   [talk.part(), said_.part(), open_talk.part(), say.part(), turn.part()],
   wires=w => {
+    w.when_asked(turn, turn_rules)
     let shown = (x : @m.Raw[Said, @m.Plain]) => x[said_.f.state].among([Shown])
     let order = (x : @m.Raw[Said, @m.Plain]) => x[said_.f.at]
     w.compute(

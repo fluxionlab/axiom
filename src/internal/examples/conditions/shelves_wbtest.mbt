@@ -218,7 +218,7 @@ fn[H, V] wanted(
 /// One rule for each condition, and what is written down where all goes as it should.
 fn[H, V] rules(
   entity : @m.Entity[H],
-  hit : @m.Entity[Hit],
+  hit_pen : @m.Pen[Hit],
   place : String,
   find : (@m.Event[H, V]) -> @m.Target[H, V],
   all : (@m.Host[H, V], @m.Event[H, V]) -> Array[
@@ -236,7 +236,7 @@ fn[H, V] rules(
         let all = all(o, e)
         count = all.length()
         want = wanted(place, all)
-        it_held(all[here].1, hit, "\{place}: \{all[here].0}")
+        it_held(all[here].1, hit_pen, "\{place}: \{all[here].0}")
       }),
     )
     at += 1
@@ -247,12 +247,13 @@ fn[H, V] rules(
 ///|
 fn[H, V] it_held(
   cond : @m.Expr[H, V, Bool],
-  hit : @m.Entity[Hit],
+  hit_pen : @m.Pen[Hit],
   what : String,
 ) -> @m.Cases[H, V] {
-  @m.when(cond, @m.apply(@m.born(hit, _ => [hit.f.what.from(@m.lit(what))]))).otherwise(
-    @m.skip(),
-  )
+  @m.when(
+    cond,
+    hit_pen.births(_ => [hit_pen.entity().f.what.from(@m.lit(what))]),
+  ).otherwise(@m.skip())
 }
 
 ///|
@@ -293,12 +294,13 @@ let not_so : @m.Refusal = @m.refusal("not_so", status=409)
 ///|
 fn made(names : Names) -> Made {
   let shelf_name : @m.Name[Shelf] = @m.name(names.shelf)
-  let shelf : @m.Entity[Shelf] = @m.entity(shelf_name, c => {
+  let shelf_pen : @m.Pen[Shelf] = @m.pen(shelf_name, c => {
     up: c.refers_opt(names.up, shelf_name),
     title: c.mutable("title", word(20)),
     n: c.mutable("n", @m.int),
   })
-  let box : @m.Entity[Box] = @m.entity(@m.name(names.box), c => {
+  let shelf : @m.Entity[Shelf] = shelf_pen.entity()
+  let box_pen : @m.Pen[Box] = @m.pen(@m.name(names.box), c => {
     up: c.refers(names.up, shelf.name),
     title: c.mutable("title", word(20)),
     n: c.mutable("n", @m.int),
@@ -309,7 +311,8 @@ fn made(names : Names) -> Made {
     greatest: c.derived("greatest", @m.opt(@m.int)),
     touched: c.kept("touched", @m.bool, starts=false),
   })
-  let item : @m.Entity[Item] = @m.entity(
+  let box : @m.Entity[Box] = box_pen.entity()
+  let item_pen : @m.Pen[Item] = @m.pen(
     @m.name(names.item),
     c => {
       let up = c.refers(names.up, box.name)
@@ -350,9 +353,11 @@ fn made(names : Names) -> Made {
       ]
     },
   )
-  let hit : @m.Entity[Hit] = @m.entity(@m.name(names.hit), c => {
+  let item : @m.Entity[Item] = item_pen.entity()
+  let hit_pen : @m.Pen[Hit] = @m.pen(@m.name(names.hit), c => {
     what: c.col("what", word(200)),
   })
+  let hit : @m.Entity[Hit] = hit_pen.entity()
   let i = item.f
   let b = box.f
   let by_payload : Ref[Array[String]] = { val: [], }
@@ -378,7 +383,7 @@ fn made(names : Names) -> Made {
     does=(p, _) => {
       let (steps, want) = rules(
         box,
-        hit,
+        hit_pen,
         "payload",
         e => @m.by_id(e[p.up], missing=@m.refuse(missing)),
         (_, e) => {
@@ -396,23 +401,21 @@ fn made(names : Names) -> Made {
       steps.push(
         @m.at(box, e => @m.by_id(e[p.up], missing=@m.refuse(missing)), (_, e) => {
           @m.always(
-            @m.apply(
-              @m.born(item, _ => {
-                [
-                  i.up.from(e[p.up]),
-                  i.over.from(e[p.over]),
-                  i.doc.from(e[p.doc]),
-                  i.doc_text.from(e[p.text]),
-                  i.kind.from(e[p.mode]),
-                  i.n.from(e[p.n]),
-                  i.price.from(e[p.price]),
-                  i.on.from(e[p.on]),
-                  i.note.from(e[p.given]),
-                  i.due.from(e.now()),
-                  i.stage.born(Open),
-                ]
-              }),
-            ),
+            item_pen.births(_ => {
+              [
+                i.up.from(e[p.up]),
+                i.over.from(e[p.over]),
+                i.doc.from(e[p.doc]),
+                i.doc_text.from(e[p.text]),
+                i.kind.from(e[p.mode]),
+                i.n.from(e[p.n]),
+                i.price.from(e[p.price]),
+                i.on.from(e[p.on]),
+                i.note.from(e[p.given]),
+                i.due.from(e.now()),
+                i.stage.born(Open),
+              ]
+            }),
           )
         }),
       )
@@ -428,7 +431,9 @@ fn made(names : Names) -> Made {
       [
         @m.at(item, e => @m.by_id(e[p.item], missing=@m.refuse(missing)), (o, _) => {
           @m.always(
-            @m.apply(o.moves(i.stage, from=[Open], to=Shut, or_refuse=bad)),
+            item_pen.apply(
+              o.moves(i.stage, from=[Open], to=Shut, or_refuse=bad),
+            ),
           )
         }),
       ]
@@ -469,7 +474,7 @@ fn made(names : Names) -> Made {
               all[here].1
             },
             through=@m.any_order(why="each is written down by itself"),
-            (_, _) => it_held(@m.lit(true), hit, what),
+            (_, _) => it_held(@m.lit(true), hit_pen, what),
           ),
         )
         at += 1
@@ -477,7 +482,7 @@ fn made(names : Names) -> Made {
       steps
     },
   )
-  let (is_due, when_due) = rules(item, hit, "due", _ => @m.own_row(), (o, _) => {
+  let (is_due, when_due) = rules(item, hit_pen, "due", _ => @m.own_row(), (o, _) => {
     [
       ..of_itself(host_itself(i, o)),
       ..of_what_is_above(host_above(i, b, shelf.f, o)),
@@ -486,13 +491,16 @@ fn made(names : Names) -> Made {
   let due = @m.timer("Due", of=item, at=i => i.due, while_=o => {
     o[i.stage].among([Open]) & o[i.up.then(b.n)].equals(@m.lit(2))
   })
-  let (born, when_born) = rules(item, hit, "born", _ => @m.own_row(), (o, _) => {
+  let (born, when_born) = rules(item, hit_pen, "born", _ => @m.own_row(), (o, _) => {
     [
       ..of_itself(host_itself(i, o)),
       ..of_what_is_above(host_above(i, b, shelf.f, o)),
     ]
   })
-  let (told, when_told) = rules(item, hit, "event", _ => @m.own_row(), (_, e) => {
+  let (told, when_told) = rules(item, hit_pen, "event", _ => @m.own_row(), (
+    _,
+    e,
+  ) => {
     of_itself({
       n: e[i.n],
       kind: e[i.kind],
@@ -504,7 +512,7 @@ fn made(names : Names) -> Made {
   })
   // To the row its reference points at, and to no other.
   let touches : @m.Step[Item] = @m.at(box, e => @m.by_id(e[i.up]), (o, _) => {
-    @m.always(@m.apply(o.set(b.touched, @m.lit(true))))
+    @m.always(box_pen.apply(o.set(b.touched, @m.lit(true))))
   })
   let module_ = @m.module_(
     "shelves",

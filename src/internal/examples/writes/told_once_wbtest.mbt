@@ -8,12 +8,15 @@ struct Tale {
 }
 
 ///|
-let tale : @m.Entity[Tale] = @m.entity(@m.name("Tale"), c => {
+let tale_pen : @m.Pen[Tale] = @m.pen(@m.name("Tale"), c => {
   let by = c.refers("by_id", hiker.name)
   let to = c.mutable("to", @m.opt(@m.points_to(hiker.name, why="told once")))
   let text = c.held_by(c.col("text", a_name), by)
   { by, to, text: c.shared_with(text, to.written_once()), }
 })
+
+///|
+let tale : @m.Entity[Tale] = tale_pen.entity()
 
 ///|
 struct Whispers {
@@ -41,7 +44,7 @@ fn whispers(
         @m.at(tale, e => @m.by_id(e[i.tale]), (t, e) => {
           @m.when(
             t[tale.f.to].is_none(),
-            @m.apply(t.set(tale.f.to, @m.some(e[to].pointer()))),
+            tale_pen.apply(t.set(tale.f.to, @m.some(e[to].pointer()))),
           ).otherwise(@m.skip(why="somebody has been told"))
         })
       }

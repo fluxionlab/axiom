@@ -438,7 +438,7 @@ test "what is held where a row of his own is read through" {
     does=(i, _) => {
       [
         @m.at(library, e => @m.by_id(e[i.loan.then(loan.f.library)]), (l, _) => {
-          @m.always(@m.apply(l.set(library.f.most, @m.lit(1))))
+          @m.always(library_pen.apply(l.set(library.f.most, @m.lit(1))))
         }),
       ]
     },

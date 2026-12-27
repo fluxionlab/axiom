@@ -9,12 +9,15 @@ struct Seat {
 }
 
 ///|
-let seat_ : @m.Entity[Seat] = @m.entity(@m.name("Seat"), c => {
+let seat__pen : @m.Pen[Seat] = @m.pen(@m.name("Seat"), c => {
   cup: c.refers("cup_id", cup.name),
   k: c.col("k", @m.int),
   n: c.mutable("n", @m.int),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let seat_ : @m.Entity[Seat] = seat__pen.entity()
 
 ///|
 /// `seats`: k and n of each that is there. What is there afterwards: k, n and the state.
@@ -80,20 +83,18 @@ async test "sets whose rows change in the same layer" {
   let second = (s : On) => at_place(s, Some(1), seat_)
   let makes = on_cup((x, _) => {
     @m.always(
-      @m.apply(
-        @m.born(seat_, _ => {
-          [
-            f.cup.from(x.id()),
-            f.k.from(@m.lit(9L)),
-            f.n.from(@m.lit(0L)),
-            f.st.born(P),
-          ]
-        }),
-      ),
+      seat__pen.births(_ => {
+        [
+          f.cup.from(x.id()),
+          f.k.from(@m.lit(9L)),
+          f.n.from(@m.lit(0L)),
+          f.st.born(P),
+        ]
+      }),
     )
   })
   let all = through(_ => @m.lit(true), (x, _) => {
-    @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+    @m.always(seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
   })
   // A rule before it makes a row that belongs to the set: whether it is in the set goes by the order.
   seats_case(
@@ -118,7 +119,7 @@ async test "sets whose rows change in the same layer" {
       through(_ => @m.lit(true), (x, _) => {
         @m.when(
           x[f.n].less(@m.lit(3L)),
-          @m.apply(x.set(f.n, x[f.n] + @m.lit(1L))),
+          seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))),
         ).otherwise(@m.skip(why="full"))
       }),
     ],
@@ -130,7 +131,7 @@ async test "sets whose rows change in the same layer" {
     "1 3 p",
     [
       through(x => x[f.n].less(@m.lit(3L)), (x, _) => {
-        @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+        @m.always(seat__pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
       }),
     ],
     [1L, 1L],
@@ -145,7 +146,9 @@ async test "sets whose rows change in the same layer" {
       through(
         x => x[f.st].among([P]),
         (x, _) => {
-          @m.always(@m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
+          @m.always(
+            seat__pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
+          )
         },
         take=1,
       ),
@@ -160,7 +163,9 @@ async test "sets whose rows change in the same layer" {
       through(
         x => x[f.st].among([P]),
         (x, _) => {
-          @m.always(@m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
+          @m.always(
+            seat__pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)),
+          )
         },
         take=1,
       ).in_turn(by=(e : @m.Event[Seat, Poke]) => [e[poke.f.nth].first_least()]),
@@ -180,12 +185,14 @@ async test "called off for one reason from two sides" {
         [
           @m.at(left_, e => @m.by_id(e[i.l]), (x, _) => {
             @m.always(
-              @m.apply(x.moves(left_.f.st, from=[P], to=H, or_refuse=no)),
+              left__pen.apply(x.moves(left_.f.st, from=[P], to=H, or_refuse=no)),
             )
           }),
           @m.at(right_, e => @m.by_id(e[i.r]), (x, _) => {
             @m.always(
-              @m.apply(x.moves(right_.f.st, from=[P], to=H, or_refuse=no)),
+              right__pen.apply(
+                x.moves(right_.f.st, from=[P], to=H, or_refuse=no),
+              ),
             )
           }),
         ]
@@ -207,13 +214,13 @@ async test "called off for one reason from two sides" {
 async test "they meet only when it is their turn" {
   let f = cup.f
   let z = at_place(
-    on_cup((x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(5L))))),
+    on_cup((x, _) => @m.always(cup_pen.apply(x.set(f.n, @m.lit(5L))))),
     Some(0),
     cup,
   )
   let x_ = at_place(
     on_cup((x, _) => {
-      @m.when(x[f.n].more(@m.lit(3L)), @m.apply(x.set(f.a, @m.lit(1L)))).otherwise(
+      @m.when(x[f.n].more(@m.lit(3L)), cup_pen.apply(x.set(f.a, @m.lit(1L)))).otherwise(
         @m.skip(why="not yet"),
       )
     }),
@@ -221,7 +228,7 @@ async test "they meet only when it is their turn" {
     cup,
   )
   let y_ = at_place(
-    on_cup((x, _) => @m.always(@m.apply(x.set(f.a, x[f.n])))),
+    on_cup((x, _) => @m.always(cup_pen.apply(x.set(f.a, x[f.n])))),
     Some(1),
     cup,
   )

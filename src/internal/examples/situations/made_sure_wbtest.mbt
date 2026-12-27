@@ -244,20 +244,18 @@ async test "one rule that makes sure of a row, for two causes" {
       e => {
         @m.by_key(
           [f.hall.matches(e[push_.f.hall]), f.k.matches(@m.lit(6L))],
-          missing=@m.apply(
-            @m.born(stool, _ => {
-              [
-                f.hall.from(e[push_.f.hall]),
-                f.k.from(@m.lit(6L)),
-                f.n.from(n(e)),
-                f.m.from(@m.lit(0L)),
-                f.st.born(P),
-              ]
-            }),
-          ),
+          missing=stool_pen.births(_ => {
+            [
+              f.hall.from(e[push_.f.hall]),
+              f.k.from(@m.lit(6L)),
+              f.n.from(n(e)),
+              f.m.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
         )
       },
-      (x, _) => @m.always(@m.apply(x.set(f.m, x[f.m] + @m.lit(1L)))),
+      (x, _) => @m.always(stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L)))),
     )
   }
   let go = async fn(
@@ -296,24 +294,22 @@ async test "several rules that make sure of a row, for several causes" {
     [f.hall.matches(e[push_.f.hall]), f.k.matches(@m.lit(6L))]
   }
   let adds = (x : @m.Host[Stool, Push], _ : @m.Event[Stool, Push]) => {
-    @m.always(@m.apply(x.set(f.m, x[f.m] + @m.lit(1L))))
+    @m.always(stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L))))
   }
   let by_key = @m.at(
     stool,
     e => {
       @m.by_key(
         key(e),
-        missing=@m.apply(
-          @m.born(stool, _ => {
-            [
-              f.hall.from(e[push_.f.hall]),
-              f.k.from(@m.lit(6L)),
-              f.n.from(@m.lit(4L)),
-              f.m.from(@m.lit(0L)),
-              f.st.born(P),
-            ]
-          }),
-        ),
+        missing=stool_pen.births(_ => {
+          [
+            f.hall.from(e[push_.f.hall]),
+            f.k.from(@m.lit(6L)),
+            f.n.from(@m.lit(4L)),
+            f.m.from(@m.lit(0L)),
+            f.st.born(P),
+          ]
+        }),
       )
     },
     adds,
@@ -321,7 +317,7 @@ async test "several rules that make sure of a row, for several causes" {
   let or_born = @m.at(
     stool,
     e => {
-      @m.or_born(key(e), [
+      stool_pen.or_born(key(e), [
         f.n.from(@m.lit(4L)),
         f.m.from(@m.lit(0L)),
         f.st.born(P),
@@ -389,9 +385,12 @@ priv struct Plate {
 }
 
 ///|
-let plate : @m.Entity[Plate] = @m.entity(@m.name("Plate"), c => {
+let plate_pen : @m.Pen[Plate] = @m.pen(@m.name("Plate"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let plate : @m.Entity[Plate] = plate_pen.entity()
 
 ///|
 /// When a rule about desk number 7 writes a plate as well.
@@ -412,7 +411,7 @@ fn Plates::step(self : Plates, d : @m.Entity[Desk]) -> @m.Step[Sit] {
   let new_desk = @m.born(d, _ => {
     [f.k.from(@m.lit(7L)), f.n.from(@m.lit(1L)), f.st.born(P)]
   })
-  let a_plate = @m.born(plate, _ => [plate.f.n.from(@m.lit(3L))])
+  let a_plate = plate_pen.born(_ => [plate.f.n.from(@m.lit(3L))])
   @m.at(
     d,
     _ => {
@@ -504,7 +503,7 @@ async test "what is made along with a row is on record by all that would have ma
 async test "two that make the same along with a row, but not in one order, are not alike" {
   let desk = desks_with(false)
   let f = desk.f
-  let a_plate = @m.born(plate, _ => [plate.f.n.from(@m.lit(3L))])
+  let a_plate = plate_pen.born(_ => [plate.f.n.from(@m.lit(3L))])
   let make = (desk_first : Bool) => {
     let new_desk = @m.born(desk, _ => {
       [f.k.from(@m.lit(7L)), f.n.from(@m.lit(1L)), f.st.born(P)]

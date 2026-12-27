@@ -50,7 +50,6 @@ pub let as_person : @m.Interaction[Unit, Unit, User] = @m.interaction(
   who=person,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -59,7 +58,6 @@ pub let as_staff : @m.Interaction[Unit, Unit, Staff] = @m.interaction(
   who=staff,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -68,7 +66,6 @@ pub let as_teammate : @m.Interaction[Unit, Unit, Membership] = @m.interaction(
   who=teammate,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -77,7 +74,6 @@ pub let as_anyone : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   who=@m.anyone,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -86,7 +82,6 @@ pub let as_system : @m.Interaction[Unit, Unit, @m.System] = @m.interaction(
   who=@m.system,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -95,7 +90,6 @@ pub let as_bank : @m.Interaction[Unit, Unit, @m.Outside] = @m.interaction(
   who=@m.outside("bank"),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|

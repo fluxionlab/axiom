@@ -28,7 +28,7 @@ async test "postgres: what a rule asks of the caller's own row is held" {
       w.when_asked(whistle, (i, me) => {
         [
           @m.at(bus, e => @m.by_id(e[i.bus]), (b, _) => {
-            @m.always(@m.apply(b.set(bus.f.last, me[rider.f.rank])))
+            @m.always(bus_pen.apply(b.set(bus.f.last, me[rider.f.rank])))
           }),
         ]
       })

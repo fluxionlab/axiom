@@ -13,12 +13,15 @@ struct Tray {
 }
 
 ///|
-let tray : @m.Entity[Tray] = @m.entity(@m.name("Tray"), c => {
+let tray_pen : @m.Pen[Tray] = @m.pen(@m.name("Tray"), c => {
   fix: c.col("fix", @m.int),
   most: c.mutable("most", @m.int),
   all: c.derived("all", @m.int),
   lid: c.state("lid", all=[Open, Shut], born=[Open]),
 })
+
+///|
+let tray : @m.Entity[Tray] = tray_pen.entity()
 
 ///|
 #derive(Eq)
@@ -59,7 +62,7 @@ struct Bean {
 }
 
 ///|
-let bean : @m.Entity[Bean] = @m.entity(
+let bean_pen : @m.Pen[Bean] = @m.pen(
   @m.name("Bean"),
   c => {
     tray: c.refers("tray_id", tray.name),
@@ -76,16 +79,22 @@ let bean : @m.Entity[Bean] = @m.entity(
 )
 
 ///|
+let bean : @m.Entity[Bean] = bean_pen.entity()
+
+///|
 struct Cook {
   rank : @m.Field[Cook, Int64, @m.Fixed]
   mood : @m.Field[Cook, Int64, @m.Mutable]
 }
 
 ///|
-let cook_row : @m.Entity[Cook] = @m.entity(@m.name("Cook"), c => {
+let cook_row_pen : @m.Pen[Cook] = @m.pen(@m.name("Cook"), c => {
   rank: c.col("rank", @m.int),
   mood: c.mutable("mood", @m.int),
 })
+
+///|
+let cook_row : @m.Entity[Cook] = cook_row_pen.entity()
 
 ///|
 let cook : @m.Who[Cook] = @m.callers(
@@ -130,11 +139,14 @@ struct Slip {
 }
 
 ///|
-let slip : @m.Entity[Slip] = @m.entity(@m.name("Slip"), c => {
+let slip_pen : @m.Pen[Slip] = @m.pen(@m.name("Slip"), c => {
   tray: c.refers("tray_id", tray.name),
   firm: c.col("firm", @m.int),
   loose: c.mutable("loose", @m.int),
 })
+
+///|
+let slip : @m.Entity[Slip] = slip_pen.entity()
 
 ///|
 /// One makes a bean born with this number and goes on with it. After it, at one place, two go through the new ones: the
@@ -160,10 +172,12 @@ fn[V] sown(
       (x, _) => {
         let new_and_few = x.newborn() & goes_by(x).less(@m.lit(2L))
         if few {
-          @m.when(new_and_few, @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(skip)
+          @m.when(new_and_few, bean_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+            skip,
+          )
         } else {
           @m.when(new_and_few, skip)
-          .when(x.newborn(), @m.apply(x.set(f.m, @m.lit(2L))))
+          .when(x.newborn(), bean_pen.apply(x.set(f.m, @m.lit(2L))))
           .otherwise(skip)
         }
       },
@@ -176,7 +190,7 @@ fn[V] sown(
       @m.at(
         bean,
         e => {
-          @m.or_born([f.tray.matches(here(e)), f.k.matches(@m.lit(7L))], [
+          bean_pen.or_born([f.tray.matches(here(e)), f.k.matches(@m.lit(7L))], [
             f.own.from(@m.lit(5L)),
             f.lid.born(Open),
             f.n.from(n(e)),
@@ -186,7 +200,7 @@ fn[V] sown(
         (x, e) => {
           @m.always(
             match goes_on {
-              Some(goes_on) => @m.apply(goes_on(x, e))
+              Some(goes_on) => bean_pen.apply(goes_on(x, e))
               None => @m.skip(why="it is there")
             },
           )
@@ -299,14 +313,17 @@ fn goes_on_with(
         @m.at(
           bean,
           e => {
-            @m.or_born([f.tray.matches(e[i.here]), f.k.matches(@m.lit(7L))], [
-              f.own.from(@m.lit(5L)),
-              f.lid.born(Open),
-              f.n.from(@m.lit(9L)),
-              f.m.from(@m.lit(8L)),
-            ])
+            bean_pen.or_born(
+              [f.tray.matches(e[i.here]), f.k.matches(@m.lit(7L))],
+              [
+                f.own.from(@m.lit(5L)),
+                f.lid.born(Open),
+                f.n.from(@m.lit(9L)),
+                f.m.from(@m.lit(8L)),
+              ],
+            )
           },
-          (x, e) => @m.always(@m.apply(does(i, x, e))),
+          (x, e) => @m.always(bean_pen.apply(does(i, x, e))),
         ),
         @m.each(
           bean,
@@ -315,9 +332,10 @@ fn goes_on_with(
           where_=(_, _) => @m.lit(true),
           any_order="each on its own",
           (x, _) => {
-            @m.when(x.newborn() & x[f.n].less(@m.lit(2L)), @m.apply(x.remove())).otherwise(
-              @m.skip(why="there are enough"),
-            )
+            @m.when(
+              x.newborn() & x[f.n].less(@m.lit(2L)),
+              bean_pen.apply(x.remove()),
+            ).otherwise(@m.skip(why="there are enough"))
           },
         ),
       ]
@@ -339,15 +357,13 @@ fn noted(
       [
         @m.at(tray, e => @m.by_id(e[i.here]), (x, e) => {
           @m.always(
-            @m.apply(
-              @m.born(slip, _ => {
-                [
-                  slip.f.tray.from(x.id()),
-                  slip.f.firm.from(e[i.n]),
-                  slip.f.loose.from(e[i.n]),
-                ]
-              }),
-            ),
+            slip_pen.births(_ => {
+              [
+                slip.f.tray.from(x.id()),
+                slip.f.firm.from(e[i.n]),
+                slip.f.loose.from(e[i.n]),
+              ]
+            }),
           )
         }),
       ]

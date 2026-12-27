@@ -38,7 +38,7 @@ priv struct Kiosk {
 }
 
 ///|
-let kiosk : @m.Entity[Kiosk] = @m.entity(
+let kiosk_pen : @m.Pen[Kiosk] = @m.pen(
   @m.name("Kiosk"),
   c => {
     depot: c.refers("depot_id", depot.name),
@@ -58,6 +58,9 @@ let kiosk : @m.Entity[Kiosk] = @m.entity(
     ]
   },
 )
+
+///|
+let kiosk : @m.Entity[Kiosk] = kiosk_pen.entity()
 
 ///|
 let no_kiosk : @m.Refusal = @m.refusal("no_kiosk", status=409)
@@ -114,7 +117,9 @@ fn when_it_moves_in(
         at(
           @m.at(kiosk, e => @m.by_id(e[i.one]), (x, _) => {
             @m.always(
-              @m.apply(x.moves(f.st, from=[In], to=On, or_refuse=no_kiosk)),
+              kiosk_pen.apply(
+                x.moves(f.st, from=[In], to=On, or_refuse=no_kiosk),
+              ),
             )
           }),
           0,
@@ -141,7 +146,7 @@ fn the_one_that_is_made() -> @m.Step[Moves_in] {
   @m.at(
     kiosk,
     e => {
-      @m.or_born([f.depot.matches(e[i.depot]), f.k.matches(e[i.k])], [
+      kiosk_pen.or_born([f.depot.matches(e[i.depot]), f.k.matches(e[i.k])], [
         f.m.from(e[i.k]),
         f.n.from(@m.lit(0L)),
         f.st.born(In),
@@ -158,17 +163,15 @@ fn the_one_that_is_born() -> @m.Step[Moves_in] {
   let i = moves_in.f
   @m.at(depot, e => @m.by_id(e[i.depot]), (x, e) => {
     @m.always(
-      @m.apply(
-        @m.born(kiosk, _ => {
-          [
-            f.depot.from(x.id()),
-            f.k.from(e[i.k]),
-            f.m.from(@m.lit(0L)),
-            f.n.from(@m.lit(0L)),
-            f.st.born(In),
-          ]
-        }),
-      ),
+      kiosk_pen.births(_ => {
+        [
+          f.depot.from(x.id()),
+          f.k.from(e[i.k]),
+          f.m.from(@m.lit(0L)),
+          f.n.from(@m.lit(0L)),
+          f.st.born(In),
+        ]
+      }),
     )
   })
 }
@@ -183,7 +186,7 @@ fn the_new_one(
     (e : @m.Event[Kiosk, Kiosk]) => {
       @m.by_id(e.id(), missing=@m.skip(why="it is gone"))
     },
-    (x, _) => @m.always(@m.apply(then(x))),
+    (x, _) => @m.always(kiosk_pen.apply(then(x))),
   )
 }
 
@@ -203,7 +206,7 @@ fn the_one_with(
         missing=@m.skip(why="there is none"),
       )
     },
-    (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(n)))),
+    (x, _) => @m.always(kiosk_pen.apply(x.set(f.n, @m.lit(n)))),
   )
 }
 
@@ -256,7 +259,7 @@ test "two may have one number for good until all is done" {
         missing=@m.skip(why="there is none"),
       )
     },
-    (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(2L)))),
+    (x, _) => @m.always(kiosk_pen.apply(x.set(f.n, @m.lit(2L)))),
   )
   let removed = the_new_one(x => x.remove())
   // Where it is made only if there is none with this number, there is never a second one.
@@ -282,18 +285,18 @@ fn opens_again(from : Array[Trade]) -> String raise {
     w.when_asked(moves_in, (i, _) => {
       [
         @m.at(kiosk, e => @m.by_id(e[i.one]), (x, _) => {
-          @m.when(x[f.st].among(from), @m.apply(x.moves(f.st, from~, to=In))).otherwise(
-            @m.skip(why="it is another"),
-          )
+          @m.when(
+            x[f.st].among(from),
+            kiosk_pen.apply(x.moves(f.st, from~, to=In)),
+          ).otherwise(@m.skip(why="it is another"))
         }),
         @m.at(
           kiosk,
           e => {
-            @m.or_born([f.depot.matches(e[i.depot]), f.k.matches(e[i.k])], [
-              f.m.from(e[i.k]),
-              f.n.from(@m.lit(0L)),
-              f.st.born(In),
-            ])
+            kiosk_pen.or_born(
+              [f.depot.matches(e[i.depot]), f.k.matches(e[i.k])],
+              [f.m.from(e[i.k]), f.n.from(@m.lit(0L)), f.st.born(In)],
+            )
           },
           (_, _) => @m.always(@m.skip(why="there is one")),
         ),
@@ -321,7 +324,9 @@ test "who has let its number go is not the one that has it now" {
       [
         @m.at(kiosk, e => @m.by_id(e[i.one]), (x, _) => {
           @m.always(
-            @m.apply(x.moves(f.st, from=[In, On], to=Out, or_refuse=no_kiosk)),
+            kiosk_pen.apply(
+              x.moves(f.st, from=[In, On], to=Out, or_refuse=no_kiosk),
+            ),
           )
         }),
       ]
@@ -347,7 +352,9 @@ test "neither has been caused by the one that both find" {
       [
         @m.at(kiosk, e => @m.by_id(e[i.one]), (x, _) => {
           @m.always(
-            @m.apply(x.moves(f.st, from=[In, On], to=Out, or_refuse=no_kiosk)),
+            kiosk_pen.apply(
+              x.moves(f.st, from=[In, On], to=Out, or_refuse=no_kiosk),
+            ),
           )
         }).in_turn(place=0, by=nothing_more()),
         the_one_that_is_born().in_turn(place=1, by=nothing_more()),
@@ -362,7 +369,7 @@ test "neither has been caused by the one that both find" {
             missing=@m.skip(why="there is none"),
           )
         },
-        (x, _) => @m.always(@m.apply(x.remove())),
+        (x, _) => @m.always(kiosk_pen.apply(x.remove())),
       ),
       the_one_with(e => e[f.m], 2L),
     ])

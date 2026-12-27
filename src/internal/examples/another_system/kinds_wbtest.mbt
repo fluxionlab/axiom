@@ -88,7 +88,7 @@ struct Runner {
 }
 
 ///|
-let runner : @m.Entity[Runner] = @m.entity(@m.name("Runner"), c => {
+let runner_pen : @m.Pen[Runner] = @m.pen(@m.name("Runner"), c => {
   name: c.held_by_itself(
     c.mutable("name", @m.personal(@m.text(least=1, most=50))),
   ),
@@ -98,6 +98,9 @@ let runner : @m.Entity[Runner] = @m.entity(@m.name("Runner"), c => {
     Left,
   ]),
 })
+
+///|
+let runner : @m.Entity[Runner] = runner_pen.entity()
 
 ///|
 let most_runners : @m.Setting[Int64] = @m.setting("most_runners", @m.int)
@@ -122,9 +125,12 @@ struct Mate {
 }
 
 ///|
-let mate : @m.Entity[Mate] = @m.entity(@m.name("Mate"), c => {
+let mate_pen : @m.Pen[Mate] = @m.pen(@m.name("Mate"), c => {
   runner: c.refers("runner_id", runner.name),
 })
+
+///|
+let mate : @m.Entity[Mate] = mate_pen.entity()
 
 ///|
 let mates : @m.Who[Mate] = @m.acting(
@@ -155,7 +161,7 @@ struct Errand {
 let same_errand : @m.Refusal = @m.refusal("same_errand", status=409)
 
 ///|
-let errand : @m.Entity[Errand] = @m.entity(
+let errand_pen : @m.Pen[Errand] = @m.pen(
   @m.name("Errand"),
   c => {
     label: c.col("label", @m.text(least=1, most=200)),
@@ -177,6 +183,9 @@ let errand : @m.Entity[Errand] = @m.entity(
 )
 
 ///|
+let errand : @m.Entity[Errand] = errand_pen.entity()
+
+///|
 /// Two for each errand, one with `yes` and one without.
 struct Leg {
   errand : @m.Field[Leg, @m.Id[Errand], @m.Link]
@@ -186,12 +195,15 @@ struct Leg {
 }
 
 ///|
-let leg : @m.Entity[Leg] = @m.entity(@m.name("Leg"), c => {
+let leg_pen : @m.Pen[Leg] = @m.pen(@m.name("Leg"), c => {
   errand: c.refers("errand_id", errand.name),
   runner: c.refers("runner_id", runner.name),
   gone: c.refers("gone_id", runner.name),
   yes: c.col("yes", @m.bool),
 })
+
+///|
+let leg : @m.Entity[Leg] = leg_pen.entity()
 
 ///|
 /// What came of it, where a row is made.
@@ -201,7 +213,7 @@ struct Slip {
 }
 
 ///|
-let slip : @m.Entity[Slip] = @m.entity(
+let slip_pen : @m.Pen[Slip] = @m.pen(
   @m.name("Slip"),
   c => {
     label: c.col("label", @m.text(least=1, most=200)),
@@ -209,6 +221,9 @@ let slip : @m.Entity[Slip] = @m.entity(
   },
   keys=s => [@m.key([s.label.col()], or_refuse=same_errand)],
 )
+
+///|
+let slip : @m.Entity[Slip] = slip_pen.entity()
 
 ///|
 /// The name, the expression and what it is.
@@ -433,40 +448,45 @@ let send_out : @m.Interaction[SendOut, Unit, @m.System] = @m.interaction(
       @m.anyones().on_its_own(why="any will do"),
     ),
   },
-  does=(i, _) => {
-    let f = errand.f
-    [
-      @m.at(
-        errand,
-        e => {
-          @m.or_born([f.label.matches(e[i.label])], [
-            f.runner.from(e[i.runner]),
-            f.gone.from(e[i.gone]),
-            f.mate.from(e[i.mate]),
-            f.gone_mate.from(e[i.gone_mate]),
-            f.made.from(e.now()),
-            f.n.from(@m.lit(3L)),
-            f.flag.from(@m.none()),
-            f.state.born(Asked),
-          ])
-        },
-        (h, _) => {
-          let one = (yes : Bool) => {
-            @m.born(leg, _ => {
-              [
-                leg.f.errand.from(h.id()),
-                leg.f.runner.from(h[f.runner]),
-                leg.f.gone.from(h[f.gone]),
-                leg.f.yes.from(@m.lit(yes)),
-              ]
-            })
-          }
-          @m.always(@m.apply(one(true), more=[one(false)]))
-        },
-      ),
-    ]
-  },
 )
+
+///|
+fn send_out_rules(
+  i : SendOut,
+  _ : @m.Me[SendOut, @m.System],
+) -> Array[@m.Step[SendOut]] {
+  let f = errand.f
+  [
+    @m.at(
+      errand,
+      e => {
+        errand_pen.or_born([f.label.matches(e[i.label])], [
+          f.runner.from(e[i.runner]),
+          f.gone.from(e[i.gone]),
+          f.mate.from(e[i.mate]),
+          f.gone_mate.from(e[i.gone_mate]),
+          f.made.from(e.now()),
+          f.n.from(@m.lit(3L)),
+          f.flag.from(@m.none()),
+          f.state.born(Asked),
+        ])
+      },
+      (h, _) => {
+        let one = (yes : Bool) => {
+          leg_pen.born(_ => {
+            [
+              leg.f.errand.from(h.id()),
+              leg.f.runner.from(h[f.runner]),
+              leg.f.gone.from(h[f.gone]),
+              leg.f.yes.from(@m.lit(yes)),
+            ]
+          })
+        }
+        @m.always(errand_pen.apply(one(true), more=[one(false)]))
+      },
+    ),
+  ]
+}
 
 ///|
 async fn sent_out(
@@ -498,7 +518,7 @@ async fn sent_out(
 fn[P] ends_in(to : Going) -> @m.Step[@m.Answer[Errand, P]] {
   @m.at(errand, _ => @m.own_row(), (h, _) => {
     @m.always(
-      @m.apply(
+      errand_pen.apply(
         h.moves(errand.f.state, from=[Asked, Unclear], to~, or_refuse=moved_on),
       ),
     )
@@ -532,6 +552,7 @@ fn runs_errands(
         ..parts,
       ],
       wires=w => {
+        w.when_asked(send_out, send_out_rules)
         w.compute(errand.f.legs, @m.count(leg, by=leg.f.errand))
         w.compute(
           errand.f.runner_no,
@@ -726,7 +747,7 @@ fn[P] tried_everywhere(
   let f = errand.f
   let out : Array[@m.Step[@m.Answer[Errand, P]]] = []
   let slipped = (label : String, flag : @m.Expr[Errand, _, Bool]) => {
-    @m.born(slip, _ => {
+    slip_pen.born(_ => {
       [slip.f.label.from(@m.lit(label)), slip.f.flag.from(flag)]
     })
   }
@@ -769,16 +790,18 @@ fn[P] tried_everywhere(
   }
   for i in 0..<n {
     own("if", i, (_, x, label) => {
-      @m.when(x, @m.apply(slipped(label, @m.lit(true)))).otherwise(
-        @m.apply(slipped(label, @m.lit(false))),
+      @m.when(x, errand_pen.apply(slipped(label, @m.lit(true)))).otherwise(
+        errand_pen.apply(slipped(label, @m.lit(false))),
       )
     })
-    own("born", i, (_, x, label) => @m.always(@m.apply(slipped(label, x))))
+    own("born", i, (_, x, label) => {
+      @m.always(errand_pen.apply(slipped(label, x)))
+    })
     // It is told by what the row that was set is born with.
     own("set", i, (h, x, label) => {
       @m.always(
-        @m.apply(h.set(f.flag, @m.some(x)), more=[
-          @m.born(slip, after => {
+        errand_pen.apply(h.set(f.flag, @m.some(x)), more=[
+          slip_pen.born(after => {
             [
               slip.f.label.from(@m.lit(label)),
               slip.f.flag.from(after[f.flag].or(@m.lit(false))),
@@ -823,7 +846,7 @@ fn[P] tried_everywhere(
             means[name.val] = holds
             find(e, ast, name.val)
           },
-          (h, _) => @m.always(@m.apply(slipped(name.val, flag(h)))),
+          (h, _) => @m.always(errand_pen.apply(slipped(name.val, flag(h)))),
         ),
       )
     }
@@ -832,7 +855,7 @@ fn[P] tried_everywhere(
       (e, x, label) => {
         @m.by_maybe(
           @m.choose(x, @m.some(e.row()), @m.none()),
-          none=@m.apply(slipped(label, x)),
+          none=errand_pen.apply(slipped(label, x)),
         )
       },
       _ => @m.lit(true),
@@ -859,7 +882,7 @@ fn[P] tried_everywhere(
       (_, x, label) => {
         @m.by_key(
           [f.label.matches(@m.lit("there is none of this name"))],
-          missing=@m.apply(slipped(label, x)),
+          missing=errand_pen.apply(slipped(label, x)),
         )
       },
       _ => @m.lit(false),
@@ -874,7 +897,7 @@ fn[P] tried_everywhere(
       slip,
       e => {
         n = in_slip(e).length()
-        @m.or_born([slip.f.label.matches(@m.lit(""))], [])
+        slip_pen.or_born([slip.f.label.matches(@m.lit(""))], [])
       },
       (_, _) => @m.always(@m.skip()),
     ),
@@ -887,7 +910,7 @@ fn[P] tried_everywhere(
           let (about, ast, holds) = in_slip(e)[i]
           let label = "\{slot}, or born \{i}: \{about}"
           means[label] = holds
-          @m.or_born(
+          slip_pen.or_born(
             [slip.f.label.matches(@m.choose(ast, @m.lit(label), @m.lit(label)))],
             [slip.f.flag.from(ast)],
           )
@@ -951,14 +974,12 @@ fn[P] tried_everywhere(
       door=@m.still_open(why="it is only a try"),
       (h, _) => {
         @m.always(
-          @m.apply(
-            @m.born(slip, _ => {
-              [
-                slip.f.label.from(@m.lit(name.val)),
-                slip.f.flag.from(h[leg.f.yes]),
-              ]
-            }),
-          ),
+          slip_pen.births(_ => {
+            [
+              slip.f.label.from(@m.lit(name.val)),
+              slip.f.flag.from(h[leg.f.yes]),
+            ]
+          }),
         )
       },
     )
@@ -994,7 +1015,9 @@ fn[P] tried_everywhere(
             missing=@m.refuse(not_there),
           )
         },
-        (h, _) => @m.always(@m.apply(h.set(f.flag, @m.some(@m.lit(flag))))),
+        (h, _) => {
+          @m.always(errand_pen.apply(h.set(f.flag, @m.some(@m.lit(flag)))))
+        },
       )
     }
     pairs.push(
@@ -1051,32 +1074,32 @@ let take_away : @m.Interaction[TakeAway, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { label: i.arg("label", @m.text(least=1, most=200)), },
-  does=(i, _) => {
-    [
-      @m.at(
-        errand,
-        e => {
-          @m.by_key(
-            [errand.f.label.matches(e[i.label])],
-            missing=@m.refuse(not_there),
-          )
-        },
-        (h, _) => {
-          @m.always(
-            @m.apply(
-              h.moves(
-                errand.f.state,
-                from=[Asked],
-                to=Stayed,
-                or_refuse=moved_on,
-              ),
-            ),
-          )
-        },
-      ),
-    ]
-  },
 )
+
+///|
+fn take_away_rules(
+  i : TakeAway,
+  _ : @m.Me[TakeAway, @m.System],
+) -> Array[@m.Step[TakeAway]] {
+  [
+    @m.at(
+      errand,
+      e => {
+        @m.by_key(
+          [errand.f.label.matches(e[i.label])],
+          missing=@m.refuse(not_there),
+        )
+      },
+      (h, _) => {
+        @m.always(
+          errand_pen.apply(
+            h.moves(errand.f.state, from=[Asked], to=Stayed, or_refuse=moved_on),
+          ),
+        )
+      },
+    ),
+  ]
+}
 
 ///|
 /// Rules that are told of an answer, each kind in each place.
@@ -1127,38 +1150,42 @@ fn answered_every_kind() -> (@m.Process[Errand, Ran], Means, Array[String]) {
 ///|
 async test "whatever a rule is told by an answer, it is worked out in every place that takes it" {
   let (run, means, targets) = answered_every_kind()
-  on_both_set("answered_kinds", runs_errands([run.part(), take_away.part()]), async fn(
-    t,
-  ) {
-    let who = who_goes(t)
-    seeded(t, targets, who)
-    let completed = @m.Reply::Completed([
-      run.f.runner.to(who.runner),
-      run.f.gone.to(who.gone),
-      run.f.yes.to(true),
-    ])
-    let failed = @m.Reply::Failed(code="no", message="")
-    // Done and then taken back, not done and then done after all, and two that come late.
-    let one = sent_out(t, "one", who)
-    t.answers(run, one, completed)
-    t.answers(run, one, failed)
-    let two = sent_out(t, "two", who)
-    t.answers(run, two, failed)
-    t.answers(run, two, completed)
-    for late in [("three", completed), ("four", failed)] {
-      let id = sent_out(t, late.0, who)
-      ignore(t.sent())
-      ignore(
-        t
-        .app()
-        .dispatch(take_away, by=t.door().system("the desk"), [
-          take_away.f.label.to(late.0),
-        ]),
-      )
-      t.answers(run, id, late.1)
-    }
-    came_to(t, means)
-  })
+  on_both_set(
+    "answered_kinds",
+    runs_errands([run.part(), take_away.part()], wires=w => {
+      w.when_asked(take_away, take_away_rules)
+    }),
+    async fn(t) {
+      let who = who_goes(t)
+      seeded(t, targets, who)
+      let completed = @m.Reply::Completed([
+        run.f.runner.to(who.runner),
+        run.f.gone.to(who.gone),
+        run.f.yes.to(true),
+      ])
+      let failed = @m.Reply::Failed(code="no", message="")
+      // Done and then taken back, not done and then done after all, and two that come late.
+      let one = sent_out(t, "one", who)
+      t.answers(run, one, completed)
+      t.answers(run, one, failed)
+      let two = sent_out(t, "two", who)
+      t.answers(run, two, failed)
+      t.answers(run, two, completed)
+      for late in [("three", completed), ("four", failed)] {
+        let id = sent_out(t, late.0, who)
+        ignore(t.sent())
+        ignore(
+          t
+          .app()
+          .dispatch(take_away, by=t.door().system("the desk"), [
+            take_away.f.label.to(late.0),
+          ]),
+        )
+        t.answers(run, id, late.1)
+      }
+      came_to(t, means)
+    },
+  )
 }
 
 ///|
@@ -1215,18 +1242,20 @@ let leave : @m.Interaction[Leave, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { runner: i.arg_id("runner_id", runner.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(runner, e => @m.by_id(e[i.runner]), (r, _) => {
-        @m.always(
-          @m.apply(
-            r.moves(runner.f.presence, from=[Here], to=Left, or_refuse=moved_on),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn leave_rules(i : Leave, _ : @m.Me[Leave, @m.System]) -> Array[@m.Step[Leave]] {
+  [
+    @m.at(runner, e => @m.by_id(e[i.runner]), (r, _) => {
+      @m.always(
+        runner_pen.apply(
+          r.moves(runner.f.presence, from=[Here], to=Left, or_refuse=moved_on),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 async test "who counts when a request is made may count no longer when it is sent, and it says so where it is read anew" {
@@ -1244,29 +1273,33 @@ async test "who counts when a request is made may count no longer when it is sen
       h.now().sent("now", read_anew="as it is by then"),
     ]
   })
-  on_both_set("left_meanwhile", runs_errands([run.part(), leave.part()]), async fn(
-    t,
-  ) {
-    let who = who_goes(t)
-    ignore(sent_out(t, "one", who))
-    ignore(
-      t
-      .app()
-      .dispatch(leave, by=t.door().system("the desk"), [
-        leave.f.runner.to(who.runner),
-      ]),
-    )
-    guard t.sent() is [one] && one.content is Object(sent) else {
-      fail("one request")
-    }
-    assert_eq(sent.get("kept"), Some(true))
-    assert_eq(sent.get("anew"), Some(false))
-    assert_eq(sent.get("mate_kept"), Some(true))
-    assert_eq(sent.get("mate_anew"), Some(false))
-    // Nothing is received by a request: it is the moment it is sent.
-    assert_true(sent.get("received") is Some(_))
-    assert_eq(sent.get("received"), sent.get("now"))
-  })
+  on_both_set(
+    "left_meanwhile",
+    runs_errands([run.part(), leave.part()], wires=w => {
+      w.when_asked(leave, leave_rules)
+    }),
+    async fn(t) {
+      let who = who_goes(t)
+      ignore(sent_out(t, "one", who))
+      ignore(
+        t
+        .app()
+        .dispatch(leave, by=t.door().system("the desk"), [
+          leave.f.runner.to(who.runner),
+        ]),
+      )
+      guard t.sent() is [one] && one.content is Object(sent) else {
+        fail("one request")
+      }
+      assert_eq(sent.get("kept"), Some(true))
+      assert_eq(sent.get("anew"), Some(false))
+      assert_eq(sent.get("mate_kept"), Some(true))
+      assert_eq(sent.get("mate_anew"), Some(false))
+      // Nothing is received by a request: it is the moment it is sent.
+      assert_true(sent.get("received") is Some(_))
+      assert_eq(sent.get("received"), sent.get("now"))
+    },
+  )
 }
 
 ///|
@@ -1332,25 +1365,28 @@ let add_leg : @m.Interaction[AddLeg, Unit, @m.System] = @m.interaction(
     runner: i.arg_id("runner_id", runner.name, @m.anyones()),
     gone: i.arg_id("gone_id", runner.name, @m.anyones()),
   },
-  does=(i, _) => {
-    [
-      @m.at(errand, e => @m.by_id(e[i.errand]), (h, e) => {
-        @m.always(
-          @m.apply(
-            @m.born(leg, _ => {
-              [
-                leg.f.errand.from(h.id()),
-                leg.f.runner.from(e[i.runner]),
-                leg.f.gone.from(e[i.gone]),
-                leg.f.yes.from(@m.lit(true)),
-              ]
-            }),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn add_leg_rules(
+  i : AddLeg,
+  _ : @m.Me[AddLeg, @m.System],
+) -> Array[@m.Step[AddLeg]] {
+  [
+    @m.at(errand, e => @m.by_id(e[i.errand]), (h, e) => {
+      @m.always(
+        leg_pen.births(_ => {
+          [
+            leg.f.errand.from(h.id()),
+            leg.f.runner.from(e[i.runner]),
+            leg.f.gone.from(e[i.gone]),
+            leg.f.yes.from(@m.lit(true)),
+          ]
+        }),
+      )
+    }),
+  ]
+}
 
 ///|
 let door_shut : @m.Refusal = @m.refusal("door_shut", status=409)
@@ -1421,36 +1457,40 @@ async test "whatever is asked of a row that would come in after an answer, it is
     look_up=@m.never_look_up(why="nobody can be asked"),
     turned=@m.turned_only_recorded(why="nobody takes it back"),
   )
-  on_both_set("at_the_door", runs_errands([run.part(), add_leg.part()]), async fn(
-    t,
-  ) {
-    let who = who_goes(t)
-    let wrong = []
-    for i, kind in kinds {
-      let id = t.seed(
-        errand,
-        [@trial.holds(errand.f.label, "door \{i}"), ..cells_of(who)],
-      )
-      let f = add_leg.f
-      let said = try
-        t
-        .app()
-        .dispatch(add_leg, by=t.door().system("the desk"), [
-          f.errand.to(id),
-          f.runner.to(who.runner),
-          f.gone.to(who.gone),
-        ])
-      catch {
-        error => told_of(error)
-      } noraise {
-        _ => "done"
+  on_both_set(
+    "at_the_door",
+    runs_errands([run.part(), add_leg.part()], wires=w => {
+      w.when_asked(add_leg, add_leg_rules)
+    }),
+    async fn(t) {
+      let who = who_goes(t)
+      let wrong = []
+      for i, kind in kinds {
+        let id = t.seed(
+          errand,
+          [@trial.holds(errand.f.label, "door \{i}"), ..cells_of(who)],
+        )
+        let f = add_leg.f
+        let said = try
+          t
+          .app()
+          .dispatch(add_leg, by=t.door().system("the desk"), [
+            f.errand.to(id),
+            f.runner.to(who.runner),
+            f.gone.to(who.gone),
+          ])
+        catch {
+          error => told_of(error)
+        } noraise {
+          _ => "done"
+        }
+        if said != (if kind.1 { "door_shut" } else { "done" }) {
+          wrong.push("\{kind.0}: \{said}")
+        }
       }
-      if said != (if kind.1 { "door_shut" } else { "done" }) {
-        wrong.push("\{kind.0}: \{said}")
-      }
-    }
-    assert_eq(wrong, [])
-  })
+      assert_eq(wrong, [])
+    },
+  )
 }
 
 ///|
@@ -1491,7 +1531,9 @@ async test "whatever a timer asks and its rules are told, it is worked out" {
       },
       [
         @m.at(errand, _ => @m.own_row(), (h, _) => {
-          @m.always(@m.apply(h.set(errand.f.flag, @m.some(@m.lit(true)))))
+          @m.always(
+            errand_pen.apply(h.set(errand.f.flag, @m.some(@m.lit(true)))),
+          )
         }),
       ],
     )
@@ -1539,27 +1581,29 @@ let both_go : @m.Interaction[Both, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   _ => Both::{ },
-  does=(_, _) => {
-    ["first", "second"].map(label => {
-      @m.at(
-        errand,
-        _ => {
-          @m.by_key(
-            [errand.f.label.matches(@m.lit(label))],
-            missing=@m.refuse(not_there),
-          )
-        },
-        (h, _) => {
-          @m.always(
-            @m.apply(
-              h.moves(errand.f.state, from=[Idle], to=Went, or_refuse=moved_on),
-            ),
-          )
-        },
-      )
-    })
-  },
 )
+
+///|
+fn both_go_rules(_ : Both, _ : @m.Me[Both, @m.System]) -> Array[@m.Step[Both]] {
+  ["first", "second"].map(label => {
+    @m.at(
+      errand,
+      _ => {
+        @m.by_key(
+          [errand.f.label.matches(@m.lit(label))],
+          missing=@m.refuse(not_there),
+        )
+      },
+      (h, _) => {
+        @m.always(
+          errand_pen.apply(
+            h.moves(errand.f.state, from=[Idle], to=Went, or_refuse=moved_on),
+          ),
+        )
+      },
+    )
+  })
+}
 
 ///|
 /// Those that speak of an errand that has caused a rule.
@@ -1584,6 +1628,7 @@ async test "whatever the turns of two causes go by, it is worked out" {
   let means : Means = Map([])
   let targets = ["first", "second"]
   let modules = runs_errands([both_go.part()], wires=w => {
+    w.when_asked(both_go, both_go_rules)
     let mut n = 1
     for i = 0; i < n; i = i + 1 {
       let label = "turn \{i}"
@@ -1599,7 +1644,7 @@ async test "whatever the turns of two causes go by, it is worked out" {
           },
           (h, e) => {
             @m.always(
-              @m.apply(
+              errand_pen.apply(
                 h.set(
                   errand.f.flag,
                   @m.some(e[errand.f.label].equals(@m.lit("second"))),
@@ -1644,7 +1689,7 @@ async test "whatever the turns of two causes go by, it is worked out" {
 /// Tells by the flag of the errand which way the answer went.
 fn flagged(flag : Bool) -> @m.Step[@m.Answer[Errand, Unit]] {
   @m.at(errand, _ => @m.own_row(), (h, _) => {
-    @m.always(@m.apply(h.set(errand.f.flag, @m.some(@m.lit(flag)))))
+    @m.always(errand_pen.apply(h.set(errand.f.flag, @m.some(@m.lit(flag)))))
   })
 }
 

@@ -33,9 +33,12 @@ struct Counter {
 }
 
 ///|
-let counter : @m.Entity[Counter] = @m.entity(@m.name("Counter"), c => {
+let counter_pen : @m.Pen[Counter] = @m.pen(@m.name("Counter"), c => {
   heard: c.mutable("heard", @m.int),
 })
+
+///|
+let counter : @m.Entity[Counter] = counter_pen.entity()
 
 ///|
 /// `n`: the number of the one that is told when this one is called.
@@ -51,7 +54,7 @@ struct Pager {
 let pager_taken : @m.Refusal = @m.refusal("pager_taken", status=409)
 
 ///|
-let pager : @m.Entity[Pager] = @m.entity(
+let pager_pen : @m.Pen[Pager] = @m.pen(
   @m.name("Pager"),
   s => {
     k: s.mutable("k", @m.int),
@@ -62,6 +65,9 @@ let pager : @m.Entity[Pager] = @m.entity(
   },
   keys=s => [@m.key([s.k.col()], or_refuse=pager_taken)],
 )
+
+///|
+let pager : @m.Entity[Pager] = pager_pen.entity()
 
 ///|
 struct OnPagers {
@@ -83,7 +89,7 @@ fn leaves(
     @m.at(pager, e => @m.by_id(e[which], missing=@m.skip(why="it is gone")), (
       x,
       _,
-    ) => @m.always(@m.apply(does(x))))
+    ) => @m.always(pager_pen.apply(does(x))))
   }
   @m.interaction(
     name,
@@ -165,7 +171,9 @@ fn numbered_and_leaves(
         out.push(
           @m.at(counter, e => @m.by_id(e[i.one.then(pager.f.counter)]), (c, _) => {
             @m.always(
-              @m.apply(c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L))),
+              counter_pen.apply(
+                c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L)),
+              ),
             )
           }).in_turn(place=0, by=(_ : @m.Event[Counter, OnOnePager]) => []),
         )
@@ -178,7 +186,7 @@ fn numbered_and_leaves(
             @m.lit(3L)
           }
           @m.always(
-            @m.apply(x.set(pager.f.n, number), more=[
+            pager_pen.apply(x.set(pager.f.n, number), more=[
               x.moves(pager.f.st, from=[Quiet], to=Rings, or_refuse=pager_taken),
             ]),
           )
@@ -229,7 +237,7 @@ let pagers_ : @m.Module = @m.module_(
         },
         (x, _) => {
           @m.always(
-            @m.apply(x.set(pager.f.got, x[pager.f.got] + @m.lit(100L)), more=[
+            pager_pen.apply(x.set(pager.f.got, x[pager.f.got] + @m.lit(100L)), more=[
               x.moves(pager.f.st, from=[Quiet], to=Heard, or_refuse=pager_taken),
             ]),
           )
@@ -239,7 +247,9 @@ let pagers_ : @m.Module = @m.module_(
     w.on(pager.f.st.enters(Heard), [
       @m.at(counter, e => @m.by_id(e[pager.f.counter]), (c, _) => {
         @m.always(
-          @m.apply(c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L))),
+          counter_pen.apply(
+            c.set(counter.f.heard, c[counter.f.heard] + @m.lit(1L)),
+          ),
         )
       }),
     ])

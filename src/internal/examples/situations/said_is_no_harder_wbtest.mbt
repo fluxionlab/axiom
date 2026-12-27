@@ -12,10 +12,13 @@ struct Salver {
 }
 
 ///|
-let salver : @m.Entity[Salver] = @m.entity(@m.name("Salver"), c => {
+let salver_pen : @m.Pen[Salver] = @m.pen(@m.name("Salver"), c => {
   held: c.derived("held", @m.int),
   here: c.derived("here", @m.int),
 })
+
+///|
+let salver : @m.Entity[Salver] = salver_pen.entity()
 
 ///|
 /// `on`: the bun it stands on, and goes along with.
@@ -30,12 +33,15 @@ struct Bun {
 let bun_name : @m.Name[Bun] = @m.name("Bun")
 
 ///|
-let bun : @m.Entity[Bun] = @m.entity(bun_name, c => {
+let bun_pen : @m.Pen[Bun] = @m.pen(bun_name, c => {
   nr: c.col("nr", @m.int),
   salver: c.refers("salver_id", salver.name),
   on: c.refers_opt("on_id", bun_name, on_remove=RemoveToo),
   st: c.state("st", all=all_st, born=[P, H, D]),
 })
+
+///|
+let bun : @m.Entity[Bun] = bun_pen.entity()
 
 ///|
 struct Serves {
@@ -76,7 +82,7 @@ fn With_buns::step(self : With_buns, i : Serves) -> @m.Step[Serves] {
   let done_with = (x : @m.Host[Bun, Serves]) => {
     @m.when(
       x[f.salver.then(salver.f.held)].less(@m.lit(1L)),
-      @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+      bun_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
     ).otherwise(@m.skip(why="one is held"))
   }
   match self {
@@ -84,7 +90,7 @@ fn With_buns::step(self : With_buns, i : Serves) -> @m.Step[Serves] {
     Done_with_in_line => each([f.nr.rising()], done_with)
     Eaten =>
       each([], x => {
-        @m.when(x[f.st].among([P]), @m.apply(x.remove())).otherwise(
+        @m.when(x[f.st].among([P]), bun_pen.apply(x.remove())).otherwise(
           @m.skip(why="it is not there to be eaten"),
         )
       })
@@ -92,7 +98,7 @@ fn With_buns::step(self : With_buns, i : Serves) -> @m.Step[Serves] {
       each([], x => {
         @m.when(
           x[f.st].among([P]) & x[f.salver.then(salver.f.here)].less(@m.lit(9L)),
-          @m.apply(x.moves(f.st, from=[P, D], to=H, or_refuse=no)),
+          bun_pen.apply(x.moves(f.st, from=[P, D], to=H, or_refuse=no)),
         ).otherwise(@m.skip(why="there is no need"))
       })
   }

@@ -6,17 +6,15 @@ async test "two make a row with one key" {
   let makes = (n : Int64) => {
     @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, _) => {
       @m.always(
-        @m.apply(
-          @m.born(stool, _ => {
-            [
-              f.hall.from(x.id()),
-              f.k.from(@m.lit(6L)),
-              f.n.from(@m.lit(n)),
-              f.m.from(@m.lit(0L)),
-              f.st.born(P),
-            ]
-          }),
-        ),
+        stool_pen.births(_ => {
+          [
+            f.hall.from(x.id()),
+            f.k.from(@m.lit(6L)),
+            f.n.from(@m.lit(n)),
+            f.m.from(@m.lit(0L)),
+            f.st.born(P),
+          ]
+        }),
       )
     })
   }

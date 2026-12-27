@@ -6,9 +6,12 @@ priv struct Room {
 }
 
 ///|
-let room : @m.Entity[Room] = @m.entity(@m.name("Room"), c => {
+let room_pen : @m.Pen[Room] = @m.pen(@m.name("Room"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let room : @m.Entity[Room] = room_pen.entity()
 
 ///|
 let page_name : @m.Name[Page] = @m.name("Page")
@@ -21,7 +24,7 @@ priv struct Page {
 }
 
 ///|
-let page : @m.Entity[Page] = @m.entity(
+let page_pen : @m.Pen[Page] = @m.pen(
   page_name,
   c => {
     room: c.refers("room_id", room.name),
@@ -32,6 +35,9 @@ let page : @m.Entity[Page] = @m.entity(
 )
 
 ///|
+let page : @m.Entity[Page] = page_pen.entity()
+
+///|
 priv struct Note {
   room : @m.Field[Note, @m.Id[Room], @m.Link]
   says : @m.Field[Note, Int64, @m.Fixed]
@@ -39,7 +45,7 @@ priv struct Note {
 }
 
 ///|
-let note : @m.Entity[Note] = @m.entity(@m.name("Note"), c => {
+let note_pen : @m.Pen[Note] = @m.pen(@m.name("Note"), c => {
   let room = c.refers("room_id", room.name)
   {
     room,
@@ -47,6 +53,9 @@ let note : @m.Entity[Note] = @m.entity(@m.name("Note"), c => {
     no: c.sequence("no", within=[room.col()]),
   }
 })
+
+///|
+let note : @m.Entity[Note] = note_pen.entity()
 
 ///|
 priv struct Puts {
@@ -64,7 +73,6 @@ let put_ : @m.Interaction[Puts, Unit, @m.System] = @m.interaction(
     rows: i.appends(page),
   },
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -105,11 +113,9 @@ fn one_number(found : Array[String]) -> Unit raise {
 /// because there is no row: the page is pinned to nobody, or no page has the number a hundred higher.
 test "two that are given the next number in one room" {
   let makes = (e : @m.Event[Page, Page]) => {
-    @m.apply(
-      @m.born(note, _ => {
-        [note.f.room.from(e[page.f.room]), note.f.says.from(e[page.f.k])]
-      }),
-    )
+    note_pen.births(_ => {
+      [note.f.room.from(e[page.f.room]), note.f.says.from(e[page.f.k])]
+    })
   }
   let own = of_pages(
     @m.at(page, _ => @m.own_row(), (_, e) => @m.always(makes(e))),

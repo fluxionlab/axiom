@@ -13,10 +13,13 @@ priv struct Clerk {
 }
 
 ///|
-let clerk_row : @m.Entity[Clerk] = @m.entity(@m.name("Clerk"), c => {
+let clerk_row_pen : @m.Pen[Clerk] = @m.pen(@m.name("Clerk"), c => {
   active: c.mutable("active", @m.bool),
   senior: c.mutable("senior", @m.bool),
 })
+
+///|
+let clerk_row : @m.Entity[Clerk] = clerk_row_pen.entity()
 
 ///|
 let clerks : @m.Who[Clerk] = @m.callers("clerk", of=clerk_row, live=me => {
@@ -38,9 +41,12 @@ priv struct Watcher {
 }
 
 ///|
-let watcher_row : @m.Entity[Watcher] = @m.entity(@m.name("Watcher"), c => {
+let watcher_row_pen : @m.Pen[Watcher] = @m.pen(@m.name("Watcher"), c => {
   active: c.mutable("active", @m.bool),
 })
+
+///|
+let watcher_row : @m.Entity[Watcher] = watcher_row_pen.entity()
 
 ///|
 priv struct Desk_ {
@@ -54,7 +60,7 @@ priv struct Desk_ {
 }
 
 ///|
-let desk_ : @m.Entity[Desk_] = @m.entity(
+let desk__pen : @m.Pen[Desk_] = @m.pen(
   @m.name("Desk"),
   c => {
     a: c.refers("a_id", clerk_row.name),
@@ -106,16 +112,22 @@ let desk_ : @m.Entity[Desk_] = @m.entity(
 )
 
 ///|
+let desk_ : @m.Entity[Desk_] = desk__pen.entity()
+
+///|
 priv struct Paper {
   desk : @m.Field[Paper, @m.Id[Desk_], @m.Link]
   n : @m.Field[Paper, Int64, @m.Mutable]
 }
 
 ///|
-let paper : @m.Entity[Paper] = @m.entity(@m.name("Paper"), c => {
+let paper_pen : @m.Pen[Paper] = @m.pen(@m.name("Paper"), c => {
   desk: c.refers("desk_id", desk_.name),
   n: c.mutable("n", @m.int),
 })
+
+///|
+let paper : @m.Entity[Paper] = paper_pen.entity()
 
 ///|
 priv struct Part_ {
@@ -169,59 +181,61 @@ let files : @m.Interaction[Files, Unit, Clerk] = @m.interaction(
       ),
     ]
   },
-  does=(i, _) => {
-    [
-      @m.at(
-        desk_,
-        e => @m.by_id(e[i.desk], missing=@m.refuse(because("desk_gone"))),
-        (d, _) => {
-          @m.when(
-            d[desk_.f.n].more(@m.lit(3)),
-            @m.apply(
-              d.moves(
-                desk_.f.glow,
-                from=[Off],
-                to=On,
-                or_refuse=because("desk_not_off"),
-              ),
-            ),
-          ).otherwise(@m.refuse(because("desk_too_little")))
-        },
-      ),
-      @m.each(
-        paper,
-        within=paper.f.desk,
-        of=e => e[i.desk],
-        missing=because("no_desk_of_papers"),
-        if_none=Some(because("no_paper")),
-        where_=(_, _) => @m.lit(true),
-        any_order="each by itself",
-        door=@m.closed(
-          (_, x) => x[paper.f.n].more(@m.lit(3)),
-          or_refuse=because("paper_too_late"),
-        ),
-        (p, _) => @m.always(@m.apply(p.set(paper.f.n, @m.lit(1)))),
-      ),
-      @m.each(
-        paper,
-        within=paper.f.desk,
-        of=e => e[i.desk],
-        where_=(_, _) => @m.lit(true),
-        any_order="each by itself",
-        (p, _) => @m.always(@m.apply(p.set(paper.f.n, @m.lit(2)))),
-      ),
-      @m.each(
-        paper,
-        within=paper.f.desk,
-        of=e => e[i.desk],
-        where_=(_, _) => @m.lit(true),
-        any_order="each by itself",
-        door=@m.still_open(why="they are read later"),
-        (p, _) => @m.always(@m.apply(p.set(paper.f.n, @m.lit(3)))),
-      ),
-    ]
-  },
 )
+
+///|
+fn files_rules(i : Files, _ : @m.Me[Files, Clerk]) -> Array[@m.Step[Files]] {
+  [
+    @m.at(
+      desk_,
+      e => @m.by_id(e[i.desk], missing=@m.refuse(because("desk_gone"))),
+      (d, _) => {
+        @m.when(
+          d[desk_.f.n].more(@m.lit(3)),
+          desk__pen.apply(
+            d.moves(
+              desk_.f.glow,
+              from=[Off],
+              to=On,
+              or_refuse=because("desk_not_off"),
+            ),
+          ),
+        ).otherwise(@m.refuse(because("desk_too_little")))
+      },
+    ),
+    @m.each(
+      paper,
+      within=paper.f.desk,
+      of=e => e[i.desk],
+      missing=because("no_desk_of_papers"),
+      if_none=Some(because("no_paper")),
+      where_=(_, _) => @m.lit(true),
+      any_order="each by itself",
+      door=@m.closed(
+        (_, x) => x[paper.f.n].more(@m.lit(3)),
+        or_refuse=because("paper_too_late"),
+      ),
+      (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(1)))),
+    ),
+    @m.each(
+      paper,
+      within=paper.f.desk,
+      of=e => e[i.desk],
+      where_=(_, _) => @m.lit(true),
+      any_order="each by itself",
+      (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(2)))),
+    ),
+    @m.each(
+      paper,
+      within=paper.f.desk,
+      of=e => e[i.desk],
+      where_=(_, _) => @m.lit(true),
+      any_order="each by itself",
+      door=@m.still_open(why="they are read later"),
+      (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(3)))),
+    ),
+  ]
+}
 
 ///|
 priv struct Stamp {
@@ -276,7 +290,10 @@ fn told_app() -> Array[@m.Module] {
         stamps_papers(),
         @m.unfinished_goes_to(watchers).part(),
       ],
-      wires=w => w.compute(desk_.f.papers, @m.count(paper, by=paper.f.desk)),
+      wires=w => {
+        w.when_asked(files, files_rules)
+        w.compute(desk_.f.papers, @m.count(paper, by=paper.f.desk))
+      },
     ),
   ]
 }
@@ -424,7 +441,6 @@ test "in which order things are done that are reported is told where any are" {
     outcome=@m.done(),
     i => { no: i.arg("no", @m.text(least=1, most=9)), },
     once=@m.reported(i => [i.no.col()]),
-    does=(_, _) => [],
   )
   let told = (modules : Array[@m.Module]) => {
     @app.listing(modules).contains("\nreported: what is received first")

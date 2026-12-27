@@ -277,17 +277,23 @@ pub struct Thing {
 }
 
 ///|
-let thing : @m.Entity[Thing] = @m.entity(@m.name("Thing"), c => {
+let thing_pen : @m.Pen[Thing] = @m.pen(@m.name("Thing"), c => {
   a: c.col("a", @m.opt(plain)),
   b: c.col("b", @m.int),
 })
 
 ///|
+let thing : @m.Entity[Thing] = thing_pen.entity()
+
+///|
 /// The same, its columns the other way round.
-let thing_turned : @m.Entity[Thing] = @m.entity(@m.name("Thing"), c => {
+let thing_turned_pen : @m.Pen[Thing] = @m.pen(@m.name("Thing"), c => {
   let b = c.col("b", @m.int)
   { a: c.col("a", @m.opt(plain)), b, }
 })
+
+///|
+let thing_turned : @m.Entity[Thing] = thing_turned_pen.entity()
 
 ///|
 pub struct Other {
@@ -297,10 +303,13 @@ pub struct Other {
 
 ///|
 /// The same name, and other columns.
-let thing_later : @m.Entity[Other] = @m.entity(@m.name("Thing"), c => {
+let thing_later_pen : @m.Pen[Other] = @m.pen(@m.name("Thing"), c => {
   a: c.col("a", plain),
   c: c.refers("c", @m.name("Thing")),
 })
+
+///|
+let thing_later : @m.Entity[Other] = thing_later_pen.entity()
 
 ///|
 /// What is said, without how each database writes a type.
@@ -435,9 +444,12 @@ pub struct Near {
 }
 
 ///|
-let near_by : @m.Entity[Near] = @m.entity(@m.name("Near"), c => {
+let near_by_pen : @m.Pen[Near] = @m.pen(@m.name("Near"), c => {
   at: c.col("at", @m.vector(2)),
 })
+
+///|
+let near_by : @m.Entity[Near] = near_by_pen.entity()
 
 ///|
 /// Nobody has prepared the database for it.

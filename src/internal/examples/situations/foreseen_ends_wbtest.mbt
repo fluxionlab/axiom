@@ -8,9 +8,12 @@ struct Booklet {
 }
 
 ///|
-let booklet : @m.Entity[Booklet] = @m.entity(@m.name("Booklet"), c => {
+let booklet_pen : @m.Pen[Booklet] = @m.pen(@m.name("Booklet"), c => {
   nr: c.mutable("nr", @m.int),
 })
+
+///|
+let booklet : @m.Entity[Booklet] = booklet_pen.entity()
 
 ///|
 struct Coupon {
@@ -20,7 +23,7 @@ struct Coupon {
 }
 
 ///|
-let coupon : @m.Entity[Coupon] = @m.entity(
+let coupon_pen : @m.Pen[Coupon] = @m.pen(
   @m.name("Coupon"),
   c => {
     booklet: c.refers("booklet_id", booklet.name, on_remove=@m.RemoveToo),
@@ -29,6 +32,9 @@ let coupon : @m.Entity[Coupon] = @m.entity(
   },
   keys=c => [@m.key([c.code.col()], or_refuse=no)],
 )
+
+///|
+let coupon : @m.Entity[Coupon] = coupon_pen.entity()
 
 ///|
 struct Redeem {
@@ -69,8 +75,8 @@ fn redeemed(
   let i = redeem.f
   let then = (x : @m.Host[Coupon, Redeem]) => {
     @m.always(
-      @m.apply(x.set(f.code, @m.lit(new_code)), more=[
-        @m.born(coupon, after => {
+      coupon_pen.apply(x.set(f.code, @m.lit(new_code)), more=[
+        coupon_pen.born(after => {
           [
             f.booklet.from(after[f.booklet]),
             f.code.from(after[f.next]),
@@ -85,7 +91,7 @@ fn redeemed(
       @m.at(
         coupon,
         e => {
-          @m.or_born([f.code.matches(e[i.code])], [
+          coupon_pen.or_born([f.code.matches(e[i.code])], [
             f.booklet.from(e[i.booklet]),
             f.next.from(@m.lit(1L)),
           ])

@@ -39,7 +39,7 @@ struct Chit {
 let number_taken : @m.Refusal = @m.refusal("number_taken", status=409)
 
 ///|
-let chit : @m.Entity[Chit] = @m.entity(
+let chit_pen : @m.Pen[Chit] = @m.pen(
   @m.name("Chit"),
   c => {
     k: c.mutable("k", @m.int),
@@ -49,6 +49,9 @@ let chit : @m.Entity[Chit] = @m.entity(
   },
   keys=c => [@m.key([c.k.col()], or_refuse=number_taken)],
 )
+
+///|
+let chit : @m.Entity[Chit] = chit_pen.entity()
 
 ///|
 struct OnChits {
@@ -83,7 +86,7 @@ fn to_named(
   let step = @m.at(
     chit,
     e => @m.by_id(e[which], missing=@m.skip(why="it is gone")),
-    (x, _) => @m.always(@m.apply(does(x))),
+    (x, _) => @m.always(chit_pen.apply(does(x))),
   )
   match place {
     Some(place) => step.in_turn(place~, by=(_ : @m.Event[Chit, OnChits]) => [])
@@ -165,7 +168,9 @@ let chits_ : @m.Module = @m.module_(
           )
         },
         (x, _) => {
-          @m.always(@m.apply(x.set(chit.f.got, x[chit.f.got] + @m.lit(100L))))
+          @m.always(
+            chit_pen.apply(x.set(chit.f.got, x[chit.f.got] + @m.lit(100L))),
+          )
         },
       ),
     ])

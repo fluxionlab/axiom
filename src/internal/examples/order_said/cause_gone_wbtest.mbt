@@ -7,9 +7,12 @@ priv struct Depot {
 }
 
 ///|
-let depot : @m.Entity[Depot] = @m.entity(@m.name("Depot"), c => {
+let depot_pen : @m.Pen[Depot] = @m.pen(@m.name("Depot"), c => {
   n: c.mutable("n", @m.int),
 })
+
+///|
+let depot : @m.Entity[Depot] = depot_pen.entity()
 
 ///|
 priv struct Parcel {
@@ -20,7 +23,7 @@ priv struct Parcel {
 }
 
 ///|
-let parcel : @m.Entity[Parcel] = @m.entity(
+let parcel_pen : @m.Pen[Parcel] = @m.pen(
   @m.name("Parcel"),
   c => {
     depot: c.refers("depot_id", depot.name),
@@ -30,6 +33,9 @@ let parcel : @m.Entity[Parcel] = @m.entity(
   },
   keys=c => [@m.key([c.depot.col(), c.k.col()], or_refuse=bad)],
 )
+
+///|
+let parcel : @m.Entity[Parcel] = parcel_pen.entity()
 
 ///|
 priv struct Shuts {
@@ -63,7 +69,7 @@ fn when_shut(taken : Bool, does : Array[@m.Step[Parcel]]) -> String raise {
     w.when_asked(shuts, (i, _) => {
       let one = (then : (@m.Host[Parcel, Shuts]) -> @m.Effect[Parcel, Shuts]) => {
         @m.at(parcel, e => @m.by_id(e[i.one]), (x, _) => {
-          @m.always(@m.apply(then(x)))
+          @m.always(parcel_pen.apply(then(x)))
         })
       }
       let first = one(x => x.moves(f.state, from=[Open], to=Shut))
@@ -93,7 +99,7 @@ fn made_sure_of(n : Int64) -> @m.Step[Parcel] {
   @m.at(
     parcel,
     (e : OnShut) => {
-      @m.or_born([f.depot.matches(e[f.depot]), f.k.matches(e[f.k])], [
+      parcel_pen.or_born([f.depot.matches(e[f.depot]), f.k.matches(e[f.k])], [
         f.n.from(@m.lit(n)),
       ])
     },
@@ -106,7 +112,7 @@ fn depot_says(
   n : (OnDepot) -> @m.Expr[Depot, Parcel, Int64],
 ) -> @m.Step[Parcel] {
   @m.at(depot, e => @m.by_id(e[parcel.f.depot]), (x, e) => {
-    @m.always(@m.apply(x.set(depot.f.n, n(e))))
+    @m.always(depot_pen.apply(x.set(depot.f.n, n(e))))
   })
 }
 
@@ -140,12 +146,12 @@ fn when_another_has_the_key(
       let depot_of = i.one.then(f.depot)
       [
         @m.at(parcel, e => @m.by_id(e[i.one]), (x, _) => {
-          @m.always(@m.apply(x.remove()))
+          @m.always(parcel_pen.apply(x.remove()))
         }).in_turn(place=0, by=nothing_more()),
         @m.at(
           parcel,
           e => {
-            @m.or_born(
+            parcel_pen.or_born(
               [f.depot.matches(e[depot_of]), f.k.matches(e[i.one.then(f.k)])],
               [f.n.from(@m.lit(0L))],
             )
@@ -160,7 +166,9 @@ fn when_another_has_the_key(
               missing=@m.skip(why="there is none"),
             )
           },
-          (x, _) => @m.always(@m.apply(x.moves(f.state, from=[Open], to=Shut))),
+          (x, _) => {
+            @m.always(parcel_pen.apply(x.moves(f.state, from=[Open], to=Shut)))
+          },
         ).in_turn(place=2, by=nothing_more()),
       ]
     })
@@ -179,7 +187,7 @@ fn when_another_has_the_key(
 test "one that is born with the key of a row taken away is the one that is found by it then" {
   let own = (n : Int64) => {
     @m.at(parcel, e => @m.by_id(e.id()), (x, _ : OnShut) => {
-      @m.always(@m.apply(x.set(parcel.f.n, @m.lit(n))))
+      @m.always(parcel_pen.apply(x.set(parcel.f.n, @m.lit(n))))
     })
   }
   inspect(
@@ -202,7 +210,7 @@ fn taken_and_told(
   n : (OnDepot) -> @m.Expr[Depot, Parcel, Int64],
 ) -> String raise {
   let takes = @m.at(parcel, e => @m.by_id(e.id()), (x, _ : OnShut) => {
-    @m.always(@m.apply(x.remove()))
+    @m.always(parcel_pen.apply(x.remove()))
   })
   when_shut(false, [takes, depot_says(n)])
 }

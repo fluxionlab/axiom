@@ -9,10 +9,13 @@ struct Sentry {
 }
 
 ///|
-let sentry_row : @m.Entity[Sentry] = @m.entity(@m.name("Sentry"), c => {
+let sentry_row_pen : @m.Pen[Sentry] = @m.pen(@m.name("Sentry"), c => {
   open: c.mutable("open", @m.bool),
   strong: c.mutable("strong", @m.bool),
 })
+
+///|
+let sentry_row : @m.Entity[Sentry] = sentry_row_pen.entity()
 
 ///|
 /// What he acts through.
@@ -22,10 +25,13 @@ struct Watch {
 }
 
 ///|
-let watch_row : @m.Entity[Watch] = @m.entity(@m.name("Watch"), c => {
+let watch_row_pen : @m.Pen[Watch] = @m.pen(@m.name("Watch"), c => {
   by: c.refers("by_id", sentry_row.name),
   on: c.mutable("on", @m.bool),
 })
+
+///|
+let watch_row : @m.Entity[Watch] = watch_row_pen.entity()
 
 ///|
 let shut_ : @m.Refusal = @m.refusal("shut", status=403)
@@ -116,16 +122,16 @@ struct AskedOf[U] {
 
 ///|
 fn[U] asking_of(who : @m.Who[U], of : @m.Entity[U]) -> AskedOf[U] {
-  let about : @m.Entity[About[U]] = @m.entity(@m.name("About"), c => {
+  let about_pen : @m.Pen[About[U]] = @m.pen(@m.name("About"), c => {
     of: c.refers("of_id", of.name),
     counts: c.mutable("counts", public_(@m.text(least=0, most=20))),
   })
+  let about : @m.Entity[About[U]] = about_pen.entity()
   let comes : @m.Interaction[Any_, Unit, U] = @m.interaction(
     "Come",
     who~,
     outcome=@m.done(),
     nothing,
-    does=(_, _) => [],
   )
   let tells : @m.Interaction[Tell[U], Unit, @m.Anyone] = @m.interaction(
     "Tell",
@@ -136,9 +142,10 @@ fn[U] asking_of(who : @m.Who[U], of : @m.Entity[U]) -> AskedOf[U] {
       rows: i.appends(about),
     },
     decide=(_, args, i) => {
-      [i.rows.row([about.f.of.to(args[i.of]), about.f.counts.to("")])]
+      [
+        about_pen.row(i.rows, [about.f.of.to(args[i.of]), about.f.counts.to("")]),
+      ]
     },
-    does=(_, _) => [],
   )
   let sees : @m.Query[Seen_[U]] = @m.query(
     "See",
@@ -158,8 +165,8 @@ fn[U] asking_of(who : @m.Who[U], of : @m.Entity[U]) -> AskedOf[U] {
   let rule : @m.Step[About[U]] = @m.at(about, _ => @m.own_row(), (a, _) => {
     @m.when(
       who.is_live(a[about.f.of]),
-      @m.apply(a.set(about.f.counts, @m.lit("counts"))),
-    ).otherwise(@m.apply(a.set(about.f.counts, @m.lit("does not"))))
+      about_pen.apply(a.set(about.f.counts, @m.lit("counts"))),
+    ).otherwise(about_pen.apply(a.set(about.f.counts, @m.lit("does not"))))
   })
   {
     about,
@@ -312,10 +319,13 @@ struct Gatehouse {
 }
 
 ///|
-let gatehouse : @m.Entity[Gatehouse] = @m.entity(@m.name("Gatehouse"), c => {
+let gatehouse_pen : @m.Pen[Gatehouse] = @m.pen(@m.name("Gatehouse"), c => {
   by: c.refers("by_id", sentry_row.name),
   open: c.mutable("open", @m.bool),
 })
+
+///|
+let gatehouse : @m.Entity[Gatehouse] = gatehouse_pen.entity()
 
 ///|
 struct Duty {
@@ -324,10 +334,13 @@ struct Duty {
 }
 
 ///|
-let duty_row : @m.Entity[Duty] = @m.entity(@m.name("Duty"), c => {
+let duty_row_pen : @m.Pen[Duty] = @m.pen(@m.name("Duty"), c => {
   by: c.refers("by_id", gatehouse.name),
   on: c.mutable("on", @m.bool),
 })
+
+///|
+let duty_row : @m.Entity[Duty] = duty_row_pen.entity()
 
 ///|
 struct GiveUp {
@@ -358,7 +371,7 @@ async fn giving_up(below : @m.Who[Gatehouse]) -> String {
     does=(i, _) => {
       [
         @m.at(duty_row, e => @m.by_id(e[i.duty]), (d, _) => {
-          @m.always(@m.apply(d.set(duty_row.f.on, @m.lit(false))))
+          @m.always(duty_row_pen.apply(d.set(duty_row.f.on, @m.lit(false))))
         }),
       ]
     },

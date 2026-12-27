@@ -303,11 +303,16 @@ async fn told_by_rules(store : @app.Store) -> String {
               x => x.known(y => y.equals(@m.lit("c")), if_none=false),
               if_none=false,
             ),
-            @m.apply(h.set(f.found, @m.lit("it is c"))),
+            rung_pen.apply(h.set(f.found, @m.lit("it is c"))),
           )
-          .when(h[far_two].is_none(), @m.apply(h.set(f.found, @m.lit("none"))))
+          .when(
+            h[far_two].is_none(),
+            rung_pen.apply(h.set(f.found, @m.lit("none"))),
+          )
           .otherwise(
-            @m.apply(h.set(f.found, h[far_two].or(@m.none()).or(@m.lit("?")))),
+            rung_pen.apply(
+              h.set(f.found, h[far_two].or(@m.none()).or(@m.lit("?"))),
+            ),
           )
         }),
       ]
@@ -428,7 +433,6 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
         ),
       ]
     },
-    does=(_, _) => [],
   )
   let who = @m.callers("rung", of=rung, never_stops="it stays").only(
     "far",
@@ -440,12 +444,12 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
     who~,
     outcome=@m.done(),
     nothing,
-    does=(_, _) => [],
   )
-  let hook : @m.Entity[Hook] = @m.entity(@m.name("Hook"), c => {
+  let hook_pen : @m.Pen[Hook] = @m.pen(@m.name("Hook"), c => {
     up: c.refers_opt("up_id", rung.name),
     far: c.derived("far", @m.opt(public_(@m.text(least=0, most=9)))),
   })
+  let hook : @m.Entity[Hook] = hook_pen.entity()
   let late = @m.timer("Late", of=rung, at=r => r.at, while_=h => {
     h[two].is_none()
   })
@@ -493,9 +497,10 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
       "when",
       born(
         @m.at(rung, _ => @m.own_row(), (h, _) => {
-          @m.when(h[two].is_none(), @m.apply(h.set(own.found, @m.lit("none")))).otherwise(
-            @m.skip(why="there is"),
-          )
+          @m.when(
+            h[two].is_none(),
+            rung_pen.apply(h.set(own.found, @m.lit("none"))),
+          ).otherwise(@m.skip(why="there is"))
         }),
       ),
     ),
@@ -503,7 +508,7 @@ fn asked_far(f : Rung) -> Array[(String, Array[@m.Module])] {
       "a column that is set",
       born(
         @m.at(rung, _ => @m.own_row(), (h, _) => {
-          @m.always(@m.apply(h.set(own.note, h[two].or(@m.none()))))
+          @m.always(rung_pen.apply(h.set(own.note, h[two].or(@m.none()))))
         }),
       ),
     ),

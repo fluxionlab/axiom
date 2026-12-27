@@ -75,10 +75,13 @@ priv struct Go {
 ///|
 priv struct All {
   jar : @m.Entity[Jar]
+  jar_pen : @m.Pen[Jar]
   pea : @m.Entity[Pea]
   hit : @m.Entity[Hit]
   band : @m.Entity[Band]
+  band_pen : @m.Pen[Band]
   cork : @m.Entity[Cork]
+  cork_pen : @m.Pen[Cork]
 }
 
 ///|
@@ -95,7 +98,7 @@ fn build(
   one~ : Bool = false,
 ) -> @m.Module {
   let int = @m.int
-  let jar : @m.Entity[Jar] = @m.entity(@m.name("Jar"), c => {
+  let jar_pen : @m.Pen[Jar] = @m.pen(@m.name("Jar"), c => {
     sum: c.derived("sum", int),
     held: c.derived("held", int),
     n: c.mutable("n", int),
@@ -103,17 +106,20 @@ fn build(
     why: c.mutable("why", int),
     state: c.state("state", all=[Open, Shut], born=[Open]),
   })
-  let pea : @m.Entity[Pea] = @m.entity(@m.name("Pea"), c => {
+  let jar : @m.Entity[Jar] = jar_pen.entity()
+  let pea_pen : @m.Pen[Pea] = @m.pen(@m.name("Pea"), c => {
     jar: c.refers("jar_id", jar.name),
     by: c.col("by", int),
     after: c.col("after", int),
     state: c.state("state", all=[Held, Loose], born=[Held, Loose]),
   })
-  let hit : @m.Entity[Hit] = @m.entity(@m.name("Hit"), c => {
+  let pea : @m.Entity[Pea] = pea_pen.entity()
+  let hit_pen : @m.Pen[Hit] = @m.pen(@m.name("Hit"), c => {
     jar: c.refers("jar_id", jar.name),
     amount: c.col("amount", int),
   })
-  let band : @m.Entity[Band] = @m.entity(
+  let hit : @m.Entity[Hit] = hit_pen.entity()
+  let band_pen : @m.Pen[Band] = @m.pen(
     @m.name("Band"),
     c => {
       left: c.refers("left_id", jar.name),
@@ -130,7 +136,8 @@ fn build(
       }
     },
   )
-  let cork : @m.Entity[Cork] = @m.entity(
+  let band : @m.Entity[Band] = band_pen.entity()
+  let cork_pen : @m.Pen[Cork] = @m.pen(
     @m.name("Cork"),
     c => {
       jar: c.refers("jar_id", jar.name),
@@ -139,6 +146,7 @@ fn build(
     },
     keys=c => [@m.key([c.jar.col()], while_=c.state.in_([Held]), or_refuse=bad)],
   )
+  let cork : @m.Entity[Cork] = cork_pen.entity()
   let go : @m.Interaction[Go, Unit, @m.System] = @m.interaction(
     "Go",
     who=@m.system,
@@ -152,9 +160,8 @@ fn build(
       },
     },
     decide=(_, _, _) => [],
-    does=(_, _) => [],
   )
-  let all : All = { jar, pea, hit, band, cork, }
+  let all : All = { jar, jar_pen, pea, hit, band, band_pen, cork, cork_pen, }
   @m.module_(
     "jars",
     [jar.part(), pea.part(), hit.part(), band.part(), cork.part(), go.part()],

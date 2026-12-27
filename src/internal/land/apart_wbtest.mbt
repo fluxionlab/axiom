@@ -10,13 +10,16 @@ pub struct Stay {
 }
 
 ///|
-let stay : @m.Entity[Stay] = @m.entity(@m.name("Stay"), c => {
+let stay_pen : @m.Pen[Stay] = @m.pen(@m.name("Stay"), c => {
   room: c.mutable("room", plain),
   bed: c.mutable("bed", @m.opt(@m.int)),
   from: c.mutable("from", @m.opt(@m.time)),
   until: c.mutable("until", @m.opt(@m.time)),
   mood: c.state("mood", all=[Mood::Glad, Sad], born=[Glad]),
 })
+
+///|
+let stay : @m.Entity[Stay] = stay_pen.entity()
 
 ///|
 fn apart_of(

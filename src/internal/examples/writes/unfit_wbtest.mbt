@@ -20,11 +20,14 @@ struct Chest {
 }
 
 ///|
-let chest : @m.Entity[Chest] = @m.entity(@m.name("Chest"), c => {
+let chest_pen : @m.Pen[Chest] = @m.pen(@m.name("Chest"), c => {
   mine: c.caller("mine", user.name),
   n: c.mutable("n", @m.int),
   day: c.mutable("day", @m.opt(@m.time)),
 })
+
+///|
+let chest : @m.Entity[Chest] = chest_pen.entity()
 
 ///|
 let no_chest : @m.Refusal = @m.refusal("no_chest", status=404)
@@ -80,7 +83,7 @@ fn asked(
 
 ///|
 fn holding(columns : (@m.Columns[Any_]) -> Any_) -> @m.Part {
-  @m.entity(@m.name("Holder"), columns).part()
+  @m.pen(@m.name("Holder"), columns).entity().part()
 }
 
 ///|
@@ -160,9 +163,12 @@ struct Label {
 }
 
 ///|
-let label : @m.Entity[Label] = @m.entity(@m.name("Label"), c => {
+let label_pen : @m.Pen[Label] = @m.pen(@m.name("Label"), c => {
   word: c.col("word", public_(@m.text(least=0, most=3))),
 })
+
+///|
+let label : @m.Entity[Label] = label_pen.entity()
 
 ///|
 struct Pattern {
@@ -193,7 +199,7 @@ let tray : @m.Entity[Tray] = tray_pen.entity()
 ///|
 /// Makes a row of a word its column does not take.
 fn[H, V] long_word() -> @m.Effect[H, V] {
-  @m.born(label, _ => [label.f.word.to("far too long")])
+  label_pen.born(_ => [label.f.word.to("far too long")])
 }
 
 ///|
@@ -451,7 +457,6 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
             who=saying(line.ty),
             outcome=@m.done(),
             nothing,
-            does=(_, _) => [],
           )
           act.part()
         },
@@ -641,9 +646,7 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
                 _,
               ) => {
                 @m.always(
-                  @m.apply(
-                    @m.born(label, _ => [label.f.word.to("far too long")]),
-                  ),
+                  label_pen.births(_ => [label.f.word.to("far too long")]),
                 )
               }),
             ]
@@ -747,11 +750,14 @@ struct Unlisted {
 
 ///|
 /// It is in no module of what follows.
-let unlisted : @m.Entity[Unlisted] = @m.entity(@m.name("Unlisted"), c => {
+let unlisted_pen : @m.Pen[Unlisted] = @m.pen(@m.name("Unlisted"), c => {
   by: c.refers("by_id", user.name),
   on: c.mutable("on", @m.bool),
   at: c.mutable("at", @m.time),
 })
+
+///|
+let unlisted : @m.Entity[Unlisted] = unlisted_pen.entity()
 
 ///|
 priv struct SeenUnlisted {
@@ -826,7 +832,6 @@ test "an entity in no module is told of whatever speaks of its rows" {
         ),
       ]
     },
-    does=(_, _) => [],
   )
   assert_eq(tell([finds.part()], _ => ()), by("Find, Find.it"))
 }

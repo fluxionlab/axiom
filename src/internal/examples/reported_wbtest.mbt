@@ -24,7 +24,7 @@ fn reports(
   once~ : @m.OnceFor[Report] = @m.reported(r => [r.number.col()]),
   erases~ : Array[Loose] = [lost],
 ) -> Array[@m.Module] {
-  let pupil : @m.Entity[Pupil] = @m.entity(
+  let pupil_pen : @m.Pen[Pupil] = @m.pen(
     @m.name("Pupil"),
     c => {
       number: c.col("number", @m.int),
@@ -45,6 +45,7 @@ fn reports(
       ]
     },
   )
+  let pupil : @m.Entity[Pupil] = pupil_pen.entity()
   let report : @m.Interaction[Report, Unit, @m.System] = @m.interaction(
     "Report",
     who=@m.system,
@@ -65,7 +66,6 @@ fn reports(
       r
     },
     once~,
-    does=(_, _) => [],
   )
   [@m.module_("m", [pupil.part(), report.part()])]
 }

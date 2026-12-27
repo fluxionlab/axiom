@@ -6,9 +6,12 @@ priv struct Box {
 }
 
 ///|
-let box : @m.Entity[Box] = @m.entity(@m.name("Box"), c => {
+let box_pen : @m.Pen[Box] = @m.pen(@m.name("Box"), c => {
   n: c.mutable("n", @m.int),
 })
+
+///|
+let box : @m.Entity[Box] = box_pen.entity()
 
 ///|
 priv struct Thing {
@@ -18,7 +21,7 @@ priv struct Thing {
 }
 
 ///|
-let thing : @m.Entity[Thing] = @m.entity(
+let thing_pen : @m.Pen[Thing] = @m.pen(
   @m.name("Thing"),
   c => {
     box: c.refers("box_id", box.name, on_remove=@m.RemoveToo),
@@ -27,6 +30,9 @@ let thing : @m.Entity[Thing] = @m.entity(
   },
   keys=t => [@m.key([t.k.col()], or_refuse=bad_game)],
 )
+
+///|
+let thing : @m.Entity[Thing] = thing_pen.entity()
 
 ///|
 priv struct Clear {
@@ -52,7 +58,7 @@ test "whoever goes along leaves the key, and the row it went along with does not
     w.when_asked(clear, (i, _) => {
       [
         @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
-          @m.always(@m.apply(x.remove()))
+          @m.always(box_pen.apply(x.remove()))
         }).in_turn(place=0, by=nothing_more()),
         @m.at(
           thing,
@@ -62,10 +68,10 @@ test "whoever goes along leaves the key, and the row it went along with does not
               missing=@m.skip(why="there is none"),
             )
           },
-          (x, _) => @m.always(@m.apply(x.set(thing.f.n, @m.lit(5L)))),
+          (x, _) => @m.always(thing_pen.apply(x.set(thing.f.n, @m.lit(5L)))),
         ).in_turn(place=1, by=nothing_more()),
         @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
-          @m.always(@m.apply(x.set(box.f.n, @m.lit(1L))))
+          @m.always(box_pen.apply(x.set(box.f.n, @m.lit(1L))))
         }),
       ]
     })

@@ -12,11 +12,14 @@ priv struct Rung {
 let rung_name : @m.Name[Rung] = @m.name("Rung")
 
 ///|
-let rung : @m.Entity[Rung] = @m.entity(rung_name, c => {
+let rung_pen : @m.Pen[Rung] = @m.pen(rung_name, c => {
   up: c.refers_opt("up_id", rung_name),
   rail: c.refers_opt("rail_id", rung_name),
   n: c.mutable("n", @m.int),
 })
+
+///|
+let rung : @m.Entity[Rung] = rung_pen.entity()
 
 ///|
 priv struct Climb {
@@ -46,7 +49,9 @@ fn number_of(
   n : Int64,
 ) -> @m.Step[Climb] {
   let up = rung.f.up
-  let then = (x : @m.Host[Rung, Climb]) => @m.apply(x.set(rung.f.n, @m.lit(n)))
+  let then = (x : @m.Host[Rung, Climb]) => {
+    rung_pen.apply(x.set(rung.f.n, @m.lit(n)))
+  }
   let none = @m.skip(why="it is the highest")
   match ups {
     0 => @m.at(rung, e => @m.by_id(e[of]), (x, _) => @m.always(then(x)))
@@ -106,7 +111,7 @@ fn number_there(
   @m.at(rung, e => @m.by_maybe(e[way], none=@m.skip(why="it is the highest")), (
     x,
     _,
-  ) => @m.always(@m.apply(x.set(rung.f.n, @m.lit(n)))))
+  ) => @m.always(rung_pen.apply(x.set(rung.f.n, @m.lit(n)))))
 }
 
 ///|

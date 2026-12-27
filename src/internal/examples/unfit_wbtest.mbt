@@ -10,7 +10,7 @@ priv struct Mark {
 }
 
 ///|
-let mark : @m.Entity[Mark] = @m.entity(
+let mark_pen : @m.Pen[Mark] = @m.pen(
   @m.name("Mark"),
   c => {
     slot: c.refers("slot_id", slot.name),
@@ -21,6 +21,9 @@ let mark : @m.Entity[Mark] = @m.entity(
   },
   keys=m => [@m.key([m.slot.col(), m.label.col()], or_refuse=no_mark)],
 )
+
+///|
+let mark : @m.Entity[Mark] = mark_pen.entity()
 
 ///|
 /// A rule on every new slot, about the mark `find` leads to.
@@ -39,7 +42,7 @@ fn marking(
 ///|
 fn labelled(label : String) -> Array[@m.Module] {
   marking(e => {
-    @m.or_born(
+    mark_pen.or_born(
       [mark.f.slot.matches(e.id()), mark.f.label.matches(@m.lit("new"))],
       [mark.f.label.to(label)],
     )
@@ -192,9 +195,10 @@ let spot : @m.Group[Spot] = @m.group("Spot", c => {
 fn[P, K] with_group(
   place : (@m.Columns[Unit]) -> @m.Placed[Unit, P, K],
 ) -> Array[@m.Module] {
-  let holder : @m.Entity[Unit] = @m.entity(@m.name("Holder"), c => {
+  let holder_pen : @m.Pen[Unit] = @m.pen(@m.name("Holder"), c => {
     ignore(place(c))
   })
+  let holder : @m.Entity[Unit] = holder_pen.entity()
   [@m.module_("m", [holder.part()])]
 }
 
@@ -205,7 +209,6 @@ fn asking(items : (@m.Asks[Unit, @m.Anyone]) -> Unit) -> @m.Part {
     who=@m.anyone,
     items,
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   act.part()
 }
@@ -218,7 +221,6 @@ fn given_elsewhere() -> Array[@m.Module] {
     who=@m.anyone,
     _ => (),
     outcome=@m.done(),
-    does=(_, _) => [],
   )
   [@m.module_("m", [], wires=w => w.when_asked(act, (_, _) => []))]
 }

@@ -7,9 +7,12 @@ struct Drawer {
 }
 
 ///|
-let drawer : @m.Entity[Drawer] = @m.entity(@m.name("Drawer"), c => {
+let drawer_pen : @m.Pen[Drawer] = @m.pen(@m.name("Drawer"), c => {
   most: c.mutable("most", @m.int),
 })
+
+///|
+let drawer : @m.Entity[Drawer] = drawer_pen.entity()
 
 ///|
 struct Folder {
@@ -19,11 +22,14 @@ struct Folder {
 }
 
 ///|
-let folder : @m.Entity[Folder] = @m.entity(@m.name("Folder"), c => {
+let folder_pen : @m.Pen[Folder] = @m.pen(@m.name("Folder"), c => {
   drawer: c.refers("drawer_id", drawer.name),
   n: c.mutable("n", @m.int),
   sum: c.derived("sum", @m.int),
 })
+
+///|
+let folder : @m.Entity[Folder] = folder_pen.entity()
 
 ///|
 /// It goes with its folder, and with the sheet it is pinned to.
@@ -38,7 +44,7 @@ struct Sheet {
 let sheet_name : @m.Name[Sheet] = @m.name("Sheet")
 
 ///|
-let sheet : @m.Entity[Sheet] = @m.entity(
+let sheet_pen : @m.Pen[Sheet] = @m.pen(
   sheet_name,
   c => {
     folder: c.refers("folder_id", folder.name, on_remove=@m.RemoveToo),
@@ -48,6 +54,9 @@ let sheet : @m.Entity[Sheet] = @m.entity(
   },
   keys=c => [@m.key([c.k.col()], or_refuse=no)],
 )
+
+///|
+let sheet : @m.Entity[Sheet] = sheet_pen.entity()
 
 ///|
 /// Somebody tidies two folders and a sheet, and may put new sheets into the first.
@@ -76,7 +85,7 @@ let file_ : @m.Interaction[File_, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     args[i.put].map(k => {
-      i.rows.row([
+      sheet_pen.row(i.rows, [
         sheet.f.folder.to(args[i.one]),
         sheet.f.pinned.to(None),
         sheet.f.k.to(k),
@@ -164,7 +173,7 @@ fn folder_goes(
 ) -> @m.Step[File_] {
   at_place(
     @m.at(folder, e => @m.by_id(e[of]), (x, _) => {
-      @m.always(@m.apply(x.remove()))
+      @m.always(folder_pen.apply(x.remove()))
     }),
     place,
     folder,
@@ -183,7 +192,7 @@ fn gives_five(k : Int64, place : Int32?) -> @m.Step[File_] {
           missing=@m.skip(why="there is none"),
         )
       },
-      (x, _) => @m.always(@m.apply(x.set(sheet.f.n, @m.lit(5L)))),
+      (x, _) => @m.always(sheet_pen.apply(x.set(sheet.f.n, @m.lit(5L)))),
     ),
     place,
     sheet,
@@ -261,7 +270,7 @@ async test "a sheet found by its number goes, and one pinned to it" {
   let goes = @m.at(
     sheet,
     _ => @m.by_key([f.k.matches(@m.lit(1L))], missing=@m.skip(why="none")),
-    (x, _ : @m.Event[Sheet, File_]) => @m.always(@m.apply(x.remove())),
+    (x, _ : @m.Event[Sheet, File_]) => @m.always(sheet_pen.apply(x.remove())),
   )
   let looks = (i : File_, k : Int64) => {
     @m.at(
@@ -269,16 +278,14 @@ async test "a sheet found by its number goes, and one pinned to it" {
       e => {
         @m.by_key(
           [f.k.matches(@m.lit(k))],
-          missing=@m.apply(
-            @m.born(sheet, _ => {
-              [
-                f.folder.from(e[i.two]),
-                f.pinned.from(@m.none()),
-                f.k.from(@m.lit(k)),
-                f.n.from(@m.lit(7L)),
-              ]
-            }),
-          ),
+          missing=sheet_pen.births(_ => {
+            [
+              f.folder.from(e[i.two]),
+              f.pinned.from(@m.none()),
+              f.k.from(@m.lit(k)),
+              f.n.from(@m.lit(7L)),
+            ]
+          }),
         )
       },
       (_, _) => @m.always(@m.skip(why="there is one")),
@@ -316,7 +323,9 @@ async test "a row by whose going a number comes free is not the one that has it 
         folder_goes(i.one, Some(0)),
         gives_five(8L, Some(1)),
         @m.at(drawer, e => @m.by_id(e[i.two.then(folder.f.drawer)]), (x, e) => {
-          @m.always(@m.apply(x.set(drawer.f.most, e[i.one.then(folder.f.n)])))
+          @m.always(
+            drawer_pen.apply(x.set(drawer.f.most, e[i.one.then(folder.f.n)])),
+          )
         }),
       ]
     },
@@ -337,7 +346,7 @@ async test "how far a rule reaches does not hang on what has been read already" 
     n : Int64,
   ) => {
     @m.at(drawer, e => @m.by_id(of(e)), (x, _) => {
-      @m.always(@m.apply(x.set(f.most, @m.lit(n))))
+      @m.always(drawer_pen.apply(x.set(f.most, @m.lit(n))))
     })
   }
   // The folder of the sheet is read by nobody else.
@@ -372,7 +381,7 @@ async test "a row found by its key is read through, though it has been made or g
         },
         (x, _) => {
           @m.always(
-            @m.apply(
+            sheet_pen.apply(
               x.set(f.n, x[f.folder.then(folder.f.n)].times(@m.lit(10L))),
             ),
           )
@@ -392,16 +401,14 @@ async test "a row found by its key is read through, though it has been made or g
         at_place(
           @m.at(folder, e => @m.by_id(e[i.two]), (x, _) => {
             @m.always(
-              @m.apply(
-                @m.born(sheet, _ => {
-                  [
-                    f.folder.from(x.id()),
-                    f.pinned.from(@m.none()),
-                    f.k.from(@m.lit(9L)),
-                    f.n.from(@m.lit(0L)),
-                  ]
-                }),
-              ),
+              sheet_pen.births(_ => {
+                [
+                  f.folder.from(x.id()),
+                  f.pinned.from(@m.none()),
+                  f.k.from(@m.lit(9L)),
+                  f.n.from(@m.lit(0L)),
+                ]
+              }),
             )
           }),
           Some(0),
@@ -419,7 +426,7 @@ async test "a row found by its key is read through, though it has been made or g
       [
         at_place(
           @m.at(sheet, e => @m.by_id(e[i.sheet]), (x, _) => {
-            @m.always(@m.apply(x.set(f.k, @m.lit(9L))))
+            @m.always(sheet_pen.apply(x.set(f.k, @m.lit(9L))))
           }),
           Some(0),
           sheet,
@@ -439,7 +446,7 @@ struct Label {
 }
 
 ///|
-let label : @m.Entity[Label] = @m.entity(@m.name("Label"), c => {
+let label_pen : @m.Pen[Label] = @m.pen(@m.name("Label"), c => {
   let folder = c.refers("folder_id", folder.name)
   {
     folder,
@@ -449,18 +456,16 @@ let label : @m.Entity[Label] = @m.entity(@m.name("Label"), c => {
 })
 
 ///|
+let label : @m.Entity[Label] = label_pen.entity()
+
+///|
 async test "what is made where there is no row to be about goes by what has caused it" {
   // Of each sheet that is put in a label is made, because it is pinned to nothing, or because there is
   // no sheet with the number a hundred higher.
   let noted = (e : @m.Event[Sheet, Sheet]) => {
-    @m.apply(
-      @m.born(label, _ => {
-        [
-          label.f.folder.from(e[sheet.f.folder]),
-          label.f.says.from(e[sheet.f.k]),
-        ]
-      }),
-    )
+    label_pen.births(_ => {
+      [label.f.folder.from(e[sheet.f.folder]), label.f.says.from(e[sheet.f.k])]
+    })
   }
   let nobody = @m.at(
     sheet,

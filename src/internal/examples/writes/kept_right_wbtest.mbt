@@ -14,13 +14,16 @@ struct Troupe {
 }
 
 ///|
-let troupe : @m.Entity[Troupe] = @m.entity(@m.name("Troupe"), c => {
+let troupe_pen : @m.Pen[Troupe] = @m.pen(@m.name("Troupe"), c => {
   fit: c.derived("fit", @m.int),
   fit_too: c.derived("fit_too", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
   named: c.derived("named", @m.int),
   most: c.col("most", @m.int),
 })
+
+///|
+let troupe : @m.Entity[Troupe] = troupe_pen.entity()
 
 ///|
 struct Dancer {
@@ -35,7 +38,7 @@ let over_the_most : @m.Refusal = @m.refusal("over_the_most", status=409)
 
 ///|
 /// The most a dancer has is a column of the troupe that never changes.
-let dancer_row : @m.Entity[Dancer] = @m.entity(
+let dancer_row_pen : @m.Pen[Dancer] = @m.pen(
   @m.name("Dancer"),
   c => {
     troupe: c.refers("troupe_id", troupe.name),
@@ -57,6 +60,9 @@ let dancer_row : @m.Entity[Dancer] = @m.entity(
     ]
   },
 )
+
+///|
+let dancer_row : @m.Entity[Dancer] = dancer_row_pen.entity()
 
 ///|
 let dancer : @m.Who[Dancer] = @m.callers("dancer", of=dancer_row, live=me => {
@@ -81,14 +87,19 @@ let marks : @m.Interaction[Marked_, Unit, @m.System] = @m.interaction(
     dancer: i.arg_id("dancer_id", dancer_row.name, @m.anyones()),
     faults: i.arg("faults", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(dancer_row, e => @m.by_id(e[i.dancer]), (p, e) => {
-        @m.always(@m.apply(p.set(dancer_row.f.faults, e[i.faults])))
-      }),
-    ]
-  },
 )
+
+///|
+fn marks_rules(
+  i : Marked_,
+  _ : @m.Me[Marked_, @m.System],
+) -> Array[@m.Step[Marked_]] {
+  [
+    @m.at(dancer_row, e => @m.by_id(e[i.dancer]), (p, e) => {
+      @m.always(dancer_row_pen.apply(p.set(dancer_row.f.faults, e[i.faults])))
+    }),
+  ]
+}
 
 ///|
 struct Forgotten_ {
@@ -102,23 +113,28 @@ let forgotten_ : @m.Interaction[Forgotten_, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { dancer: i.arg_id("dancer_id", dancer_row.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(dancer_row, e => @m.by_id(e[i.dancer]), (p, _) => {
-        @m.always(
-          @m.apply(
-            p.moves(
-              dancer_row.f.standing,
-              from=[Welcome],
-              to=Left,
-              or_refuse=not_now,
-            ),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn forgotten__rules(
+  i : Forgotten_,
+  _ : @m.Me[Forgotten_, @m.System],
+) -> Array[@m.Step[Forgotten_]] {
+  [
+    @m.at(dancer_row, e => @m.by_id(e[i.dancer]), (p, _) => {
+      @m.always(
+        dancer_row_pen.apply(
+          p.moves(
+            dancer_row.f.standing,
+            from=[Welcome],
+            to=Left,
+            or_refuse=not_now,
+          ),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 async test "a total and a check of a row that go by the row alone stay right" {
@@ -127,6 +143,8 @@ async test "a total and a check of a row that go by the row alone stay right" {
       "troupes",
       [troupe.part(), dancer_row.part(), marks.part(), forgotten_.part()],
       wires=w => {
+        w.when_asked(forgotten_, forgotten__rules)
+        w.when_asked(marks, marks_rules)
         let by = dancer_row.f.troupe
         w.compute(
           troupe.f.fit,
@@ -232,10 +250,13 @@ struct Tent {
 }
 
 ///|
-let tent : @m.Entity[Tent] = @m.entity(@m.name("Tent"), c => {
+let tent_pen : @m.Pen[Tent] = @m.pen(@m.name("Tent"), c => {
   most: c.mutable("most", @m.int),
   largest: c.derived("largest", @m.opt(@m.int)),
 })
+
+///|
+let tent : @m.Entity[Tent] = tent_pen.entity()
 
 ///|
 struct Party {
@@ -244,10 +265,13 @@ struct Party {
 }
 
 ///|
-let party : @m.Entity[Party] = @m.entity(@m.name("Party"), c => {
+let party_pen : @m.Pen[Party] = @m.pen(@m.name("Party"), c => {
   tent: c.refers("tent_id", tent.name),
   many: c.mutable("many", @m.int),
 })
+
+///|
+let party : @m.Entity[Party] = party_pen.entity()
 
 ///|
 struct Grows {
@@ -272,17 +296,19 @@ let grows : @m.Interaction[Grows, Unit, @m.System] = @m.interaction(
     party: i.arg_id("party_id", party.name, @m.anyones()),
     many: i.arg("many", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(party, e => @m.by_id(e[i.party]), (p, e) => {
-        @m.when(
-          e[i.many].at_most(p[party.f.tent.then(tent.f.most)]),
-          @m.apply(p.set(party.f.many, e[i.many])),
-        ).otherwise(@m.refuse(over_the_most))
-      }),
-    ]
-  },
 )
+
+///|
+fn grows_rules(i : Grows, _ : @m.Me[Grows, @m.System]) -> Array[@m.Step[Grows]] {
+  [
+    @m.at(party, e => @m.by_id(e[i.party]), (p, e) => {
+      @m.when(
+        e[i.many].at_most(p[party.f.tent.then(tent.f.most)]),
+        party_pen.apply(p.set(party.f.many, e[i.many])),
+      ).otherwise(@m.refuse(over_the_most))
+    }),
+  ]
+}
 
 ///|
 let shrinks : @m.Interaction[Shrinks, Unit, @m.System] = @m.interaction(
@@ -293,17 +319,22 @@ let shrinks : @m.Interaction[Shrinks, Unit, @m.System] = @m.interaction(
     tent: i.arg_id("tent_id", tent.name, @m.anyones()),
     most: i.arg("most", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(tent, e => @m.by_id(e[i.tent]), (t, e) => {
-        @m.when(
-          t[tent.f.largest].or(@m.lit(0)).at_most(e[i.most]),
-          @m.apply(t.set(tent.f.most, e[i.most])),
-        ).otherwise(@m.refuse(over_the_most))
-      }),
-    ]
-  },
 )
+
+///|
+fn shrinks_rules(
+  i : Shrinks,
+  _ : @m.Me[Shrinks, @m.System],
+) -> Array[@m.Step[Shrinks]] {
+  [
+    @m.at(tent, e => @m.by_id(e[i.tent]), (t, e) => {
+      @m.when(
+        t[tent.f.largest].or(@m.lit(0)).at_most(e[i.most]),
+        tent_pen.apply(t.set(tent.f.most, e[i.most])),
+      ).otherwise(@m.refuse(over_the_most))
+    }),
+  ]
+}
 
 ///|
 async test "what a check of the row cannot ask of the row above is asked at both ends, and holds ever after" {
@@ -312,6 +343,8 @@ async test "what a check of the row cannot ask of the row above is asked at both
       "tents",
       [tent.part(), party.part(), grows.part(), shrinks.part()],
       wires=w => {
+        w.when_asked(shrinks, shrinks_rules)
+        w.when_asked(grows, grows_rules)
         w.compute(
           tent.f.largest,
           @m.latest(party, by=party.f.tent, value=p => p[party.f.many], order=p => {

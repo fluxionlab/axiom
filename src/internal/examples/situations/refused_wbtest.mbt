@@ -8,9 +8,12 @@ struct Porch {
 }
 
 ///|
-let porch : @m.Entity[Porch] = @m.entity(@m.name("Porch"), c => {
+let porch_pen : @m.Pen[Porch] = @m.pen(@m.name("Porch"), c => {
   x: c.mutable("x", @m.int),
 })
+
+///|
+let porch : @m.Entity[Porch] = porch_pen.entity()
 
 ///|
 struct Swing {
@@ -20,11 +23,14 @@ struct Swing {
 }
 
 ///|
-let swing : @m.Entity[Swing] = @m.entity(@m.name("Swing"), c => {
+let swing_pen : @m.Pen[Swing] = @m.pen(@m.name("Swing"), c => {
   porch: c.refers("porch_id", porch.name),
   n: c.mutable("n", @m.int),
   st: c.state("st", all=all_st, born=[P, H]),
 })
+
+///|
+let swing : @m.Entity[Swing] = swing_pen.entity()
 
 ///|
 struct Repaint {

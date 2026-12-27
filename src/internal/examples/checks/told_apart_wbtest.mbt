@@ -28,7 +28,7 @@ fn sheets(
   },
   code~ : String = "there_already",
 ) -> Array[@m.Module] {
-  let sheet : @m.Entity[Sheet] = @m.entity(
+  let sheet_pen : @m.Pen[Sheet] = @m.pen(
     @m.name("Sheet"),
     c => {
       let a = c.col("a", @m.int)
@@ -42,6 +42,7 @@ fn sheets(
     },
     keys=s => [@m.key(key_of(s), or_refuse=@m.refusal(code, status=409))],
   )
+  let sheet : @m.Entity[Sheet] = sheet_pen.entity()
   [@m.module_("sheets", [sheet.part()])]
 }
 
@@ -74,7 +75,7 @@ fn sets_to(n : Int64, has~ : Int64 = 0, deep~ : Int32 = 0) -> Array[@m.Module] {
         @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
           @m.when(
             has_been(b, has, deep),
-            @m.apply(b.set(bulb.f.times, @m.lit(n))),
+            bulb_pen.apply(b.set(bulb.f.times, @m.lit(n))),
           ).otherwise(@m.skip(why="it has another"))
         }),
       ]

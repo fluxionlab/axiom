@@ -9,11 +9,14 @@ struct Rack {
 }
 
 ///|
-let rack : @m.Entity[Rack] = @m.entity(
+let rack_pen : @m.Pen[Rack] = @m.pen(
   @m.name("Rack"),
   c => { nr: c.col("nr", @m.int), },
   keys=c => [@m.key([c.nr.col()], or_refuse=no)],
 )
+
+///|
+let rack : @m.Entity[Rack] = rack_pen.entity()
 
 ///|
 struct Reel {
@@ -23,7 +26,7 @@ struct Reel {
 }
 
 ///|
-let reel : @m.Entity[Reel] = @m.entity(
+let reel_pen : @m.Pen[Reel] = @m.pen(
   @m.name("Reel"),
   c => {
     rack: c.refers("rack_id", rack.name),
@@ -32,6 +35,9 @@ let reel : @m.Entity[Reel] = @m.entity(
   },
   keys=c => [@m.key([c.k.col()], or_refuse=no)],
 )
+
+///|
+let reel : @m.Entity[Reel] = reel_pen.entity()
 
 ///|
 struct Wind {
@@ -71,12 +77,12 @@ fn cannot_be_done(i : Wind, place? : Int32) -> @m.Step[Wind] {
     @m.at(
       reel,
       e => {
-        @m.or_born([f.k.matches(@m.lit(9L))], [
+        reel_pen.or_born([f.k.matches(@m.lit(9L))], [
           f.rack.from(e[i.rack]),
           f.st.born(P),
         ])
       },
-      (x, _) => @m.always(@m.apply(x.remove())),
+      (x, _) => @m.always(reel_pen.apply(x.remove())),
     ),
     place,
     reel,
@@ -165,7 +171,7 @@ async test "one rule is refused for one cause and cannot be done for the other: 
                 where_=(_, _) => @m.lit(true),
                 (x, _) => {
                   @m.always(
-                    @m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)),
+                    reel_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)),
                   )
                 },
               ),
@@ -175,7 +181,7 @@ async test "one rule is refused for one cause and cannot be done for the other: 
             @m.at(
               reel,
               e => {
-                @m.or_born([f.k.matches(e[f.k] + @m.lit(10L))], [
+                reel_pen.or_born([f.k.matches(e[f.k] + @m.lit(10L))], [
                   f.rack.from(e[f.rack]),
                   f.st.born(P),
                 ])
@@ -183,10 +189,10 @@ async test "one rule is refused for one cause and cannot be done for the other: 
               (x, e) => {
                 if listed {
                   @m.when(e[f.k].equals(@m.lit(1L)), @m.refuse(tangled)).otherwise(
-                    @m.apply(x.remove()),
+                    reel_pen.apply(x.remove()),
                   )
                 } else {
-                  @m.when(e[f.k].equals(@m.lit(2L)), @m.apply(x.remove())).otherwise(
+                  @m.when(e[f.k].equals(@m.lit(2L)), reel_pen.apply(x.remove())).otherwise(
                     @m.refuse(tangled),
                   )
                 }
@@ -248,7 +254,7 @@ async test "one set has a row that is refused and one that cannot be done: it st
               @m.at(
                 reel,
                 e => {
-                  @m.or_born([f.k.matches(@m.lit(9L))], [
+                  reel_pen.or_born([f.k.matches(@m.lit(9L))], [
                     f.rack.from(e[i.rack]),
                     f.st.born(P),
                   ])
@@ -268,10 +274,10 @@ async test "one set has a row that is refused and one that cannot be done: it st
               (x, _) => {
                 if listed {
                   @m.when(x[f.k].equals(@m.lit(1L)), @m.refuse(tangled)).otherwise(
-                    @m.apply(x.remove()),
+                    reel_pen.apply(x.remove()),
                   )
                 } else {
-                  @m.when(x[f.k].equals(@m.lit(9L)), @m.apply(x.remove())).otherwise(
+                  @m.when(x[f.k].equals(@m.lit(9L)), reel_pen.apply(x.remove())).otherwise(
                     @m.refuse(tangled),
                   )
                 }

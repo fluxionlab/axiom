@@ -43,7 +43,7 @@ let barred : @m.Refusal = @m.refusal("barred", status=403)
 let short : @m.Type[String] = public_(@m.text(least=0, most=200))
 
 ///|
-let reader : @m.Entity[Reader] = @m.entity(@m.name("Reader"), c => {
+let reader_pen : @m.Pen[Reader] = @m.pen(@m.name("Reader"), c => {
   name: c.held_by_itself(
     c.mutable("name", @m.personal(@m.text(least=1, most=200))),
   ),
@@ -52,6 +52,9 @@ let reader : @m.Entity[Reader] = @m.entity(@m.name("Reader"), c => {
     Left,
   ]),
 })
+
+///|
+let reader : @m.Entity[Reader] = reader_pen.entity()
 
 ///|
 let readers : @m.Who[Reader] = @m.callers("readers", of=reader, live=me => {
@@ -67,13 +70,16 @@ struct Town {
 }
 
 ///|
-let town : @m.Entity[Town] = @m.entity(
+let town_pen : @m.Pen[Town] = @m.pen(
   @m.name("Town"),
   c => { libraries: c.derived("libraries", @m.int), },
   checks=t => {
     [@m.check(x => x[t.libraries].at_most(@m.lit(1000)), or_refuse=not_now)]
   },
 )
+
+///|
+let town : @m.Entity[Town] = town_pen.entity()
 
 ///|
 struct Library {
@@ -83,11 +89,14 @@ struct Library {
 }
 
 ///|
-let library : @m.Entity[Library] = @m.entity(@m.name("Library"), c => {
+let library_pen : @m.Pen[Library] = @m.pen(@m.name("Library"), c => {
   town: c.refers("town_id", town.name),
   most: c.mutable("most", @m.int),
   loans: c.derived("loans", @m.int),
 })
+
+///|
+let library : @m.Entity[Library] = library_pen.entity()
 
 ///|
 /// Who minds a library, for whom he acts.
@@ -98,11 +107,14 @@ struct Keeper {
 }
 
 ///|
-let keeper : @m.Entity[Keeper] = @m.entity(@m.name("Keeper"), c => {
+let keeper_pen : @m.Pen[Keeper] = @m.pen(@m.name("Keeper"), c => {
   reader: c.refers("reader_id", reader.name),
   library: c.refers("library_id", library.name),
   hired: c.mutable("hired", @m.bool),
 })
+
+///|
+let keeper : @m.Entity[Keeper] = keeper_pen.entity()
 
 ///|
 let keepers : @m.Who[Keeper] = @m.acting(
@@ -164,7 +176,7 @@ struct Strike {
 
 ///|
 /// Kept with the loan it was given for; what is said in it is the reader's.
-let strike : @m.Entity[Strike] = @m.entity(@m.name("Strike"), c => {
+let strike_pen : @m.Pen[Strike] = @m.pen(@m.name("Strike"), c => {
   let to = c.refers("reader_id", reader.name)
   {
     reader: to,
@@ -174,6 +186,9 @@ let strike : @m.Entity[Strike] = @m.entity(@m.name("Strike"), c => {
     ),
   }
 })
+
+///|
+let strike : @m.Entity[Strike] = strike_pen.entity()
 
 ///|
 struct Lend {
@@ -199,7 +214,7 @@ let lend : @m.Interaction[Lend, Unit, Keeper] = @m.interaction(
   },
   decide=(ctx, args, i) => {
     [
-      i.loans.row([
+      loan_pen.row(i.loans, [
         loan.f.library.to(args[i.library]),
         loan.f.reader.to(args[i.reader]),
         loan.f.shelf.to("a"),
@@ -210,7 +225,6 @@ let lend : @m.Interaction[Lend, Unit, Keeper] = @m.interaction(
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -224,23 +238,20 @@ let leave : @m.Interaction[Leave, Unit, Reader] = @m.interaction(
   who=readers,
   outcome=@m.done(),
   i => { why: i.arg("why", @m.text(least=0, most=200)), },
-  does=(_, me) => {
-    [
-      @m.at(reader, _ => @m.by_id(me.id(), missing=@m.refuse(gone)), (r, _) => {
-        @m.always(
-          @m.apply(
-            r.moves(
-              reader.f.standing,
-              from=[Welcome],
-              to=Left,
-              or_refuse=not_now,
-            ),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn leave_rules(_ : Leave, me : @m.Me[Leave, Reader]) -> Array[@m.Step[Leave]] {
+  [
+    @m.at(reader, _ => @m.by_id(me.id(), missing=@m.refuse(gone)), (r, _) => {
+      @m.always(
+        reader_pen.apply(
+          r.moves(reader.f.standing, from=[Welcome], to=Left, or_refuse=not_now),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Strikes {
@@ -279,23 +290,26 @@ let give_strike : @m.Interaction[Strikes, Unit, Keeper] = @m.interaction(
       about: i.arg("about", @m.personal(@m.text(least=0, most=200))),
     }
   },
-  does=(i, _) => {
-    [
-      @m.at(loan, e => @m.by_id(e[i.loan], missing=@m.refuse(gone)), (l, e) => {
-        @m.always(
-          @m.apply(
-            @m.born(strike, _ => {
-              [
-                strike.f.reader.from(l[loan.f.reader]),
-                strike.f.about.from(e[i.about]),
-              ]
-            }),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn give_strike_rules(
+  i : Strikes,
+  _ : @m.Me[Strikes, Keeper],
+) -> Array[@m.Step[Strikes]] {
+  [
+    @m.at(loan, e => @m.by_id(e[i.loan], missing=@m.refuse(gone)), (l, e) => {
+      @m.always(
+        strike_pen.births(_ => {
+          [
+            strike.f.reader.from(l[loan.f.reader]),
+            strike.f.about.from(e[i.about]),
+          ]
+        }),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Tidy {
@@ -317,23 +331,25 @@ let tidy : @m.Interaction[Tidy, Unit, Keeper] = @m.interaction(
     ),
     shelf: i.arg("shelf", @m.text(least=0, most=200)),
   },
-  does=(i, _) => {
-    [
-      @m.each(
-        loan,
-        within=loan.f.library,
-        of=e => e[i.library],
-        where_=(l, _) => l[loan.f.days].more(@m.lit(3)),
-        through=loan_pen.rows_in_turn(loan.f.days.rising()),
-        door=@m.still_open(why="the next tidying takes it"),
-        (l, e) => @m.always(@m.apply(l.set(loan.f.shelf, e[i.shelf]))),
-      ),
-      @m.at(library, e => @m.by_id(e[i.library]), (l, _) => {
-        @m.always(@m.apply(l.set(library.f.most, @m.lit(30))))
-      }),
-    ]
-  },
 )
+
+///|
+fn tidy_rules(i : Tidy, _ : @m.Me[Tidy, Keeper]) -> Array[@m.Step[Tidy]] {
+  [
+    @m.each(
+      loan,
+      within=loan.f.library,
+      of=e => e[i.library],
+      where_=(l, _) => l[loan.f.days].more(@m.lit(3)),
+      through=loan_pen.rows_in_turn(loan.f.days.rising()),
+      door=@m.still_open(why="the next tidying takes it"),
+      (l, e) => @m.always(loan_pen.apply(l.set(loan.f.shelf, e[i.shelf]))),
+    ),
+    @m.at(library, e => @m.by_id(e[i.library]), (l, _) => {
+      @m.always(library_pen.apply(l.set(library.f.most, @m.lit(30))))
+    }),
+  ]
+}
 
 ///|
 struct Close {
@@ -352,15 +368,16 @@ let close : @m.Interaction[Close, Unit, Keeper] = @m.interaction(
       @m.mine((l, me) => l.id().equals(me[keeper.f.library])),
     ),
   },
-  does=(i, _) => {
-    [
-      @m.at(library, e => @m.by_id(e[i.library], missing=@m.refuse(gone)), (
-        l,
-        _,
-      ) => @m.always(@m.apply(l.remove()))),
-    ]
-  },
 )
+
+///|
+fn close_rules(i : Close, _ : @m.Me[Close, Keeper]) -> Array[@m.Step[Close]] {
+  [
+    @m.at(library, e => @m.by_id(e[i.library], missing=@m.refuse(gone)), (l, _) => {
+      @m.always(library_pen.apply(l.remove()))
+    }),
+  ]
+}
 
 ///|
 /// A library that lends nothing any more asks for nothing back.
@@ -421,7 +438,6 @@ let browse : @m.Interaction[Browse, Unit, Reader] = @m.interaction(
       ]),
     ),
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -464,7 +480,6 @@ let bring : @m.Interaction[Bring, Unit, @m.Anyone] = @m.interaction(
       ),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -487,10 +502,16 @@ let libraries : @m.Module = @m.module_(
     overdue.part(),
   ],
   wires=w => {
+    w.when_asked(close, close_rules)
+    w.when_asked(tidy, tidy_rules)
+    w.when_asked(give_strike, give_strike_rules)
+    w.when_asked(leave, leave_rules)
     w.on(overdue.due(), [
       @m.at(loan, _ => @m.own_row(), (l, _) => {
         @m.always(
-          @m.apply(l.set(loan.f.days, l[loan.f.library.then(library.f.most)])),
+          loan_pen.apply(
+            l.set(loan.f.days, l[loan.f.library.then(library.f.most)]),
+          ),
         )
       }),
     ])

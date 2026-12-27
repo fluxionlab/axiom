@@ -9,11 +9,14 @@ struct Hall {
 }
 
 ///|
-let hall : @m.Entity[Hall] = @m.entity(@m.name("Hall"), c => {
+let hall_pen : @m.Pen[Hall] = @m.pen(@m.name("Hall"), c => {
   most: c.mutable("most", @m.int),
   sum: c.derived("sum", @m.int),
   held: c.derived("held", @m.int),
 })
+
+///|
+let hall : @m.Entity[Hall] = hall_pen.entity()
 
 ///|
 struct Stool {
@@ -25,7 +28,7 @@ struct Stool {
 }
 
 ///|
-let stool : @m.Entity[Stool] = @m.entity(
+let stool_pen : @m.Pen[Stool] = @m.pen(
   @m.name("Stool"),
   c => {
     hall: c.refers("hall_id", hall.name),
@@ -38,6 +41,9 @@ let stool : @m.Entity[Stool] = @m.entity(
 )
 
 ///|
+let stool : @m.Entity[Stool] = stool_pen.entity()
+
+///|
 struct Push {
   hall : @m.Field[Push, @m.Id[Hall], @m.Link]
   nth : @m.Field[Push, Int64, @m.Fixed]
@@ -45,11 +51,14 @@ struct Push {
 }
 
 ///|
-let push_ : @m.Entity[Push] = @m.entity(@m.name("Push"), c => {
+let push__pen : @m.Pen[Push] = @m.pen(@m.name("Push"), c => {
   hall: c.refers("hall_id", hall.name),
   nth: c.col("nth", @m.int),
   by: c.col("by", @m.int),
 })
+
+///|
+let push_ : @m.Entity[Push] = push__pen.entity()
 
 ///|
 struct PushAll {
@@ -71,14 +80,13 @@ let push_all : @m.Interaction[PushAll, Unit, @m.System] = @m.interaction(
   decide=(_, args, i) => {
     let all = args[i.by]
     Array::makei(all.length(), n => {
-      i.rows.row([
+      push__pen.row(i.rows, [
         push_.f.hall.to(args[i.hall]),
         push_.f.nth.to(n.to_int64()),
         push_.f.by.to(all[n]),
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -249,7 +257,7 @@ fn Act::ex(self : Act, x : SH, e : SE) -> @m.Then[Stool, Push] {
       all.push(x.set(f.m, v.ex(x, e, f.m, f.n)))
     }
   }
-  @m.apply(all[0], more=all[1:].to_owned())
+  stool_pen.apply(all[0], more=all[1:].to_owned())
 }
 
 ///|
@@ -373,7 +381,7 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
       @m.at(
         stool,
         e => {
-          @m.or_born(key(k, e), [
+          stool_pen.or_born(key(k, e), [
             f.n.from(@m.lit(0L)),
             f.m.from(@m.lit(0L)),
             f.st.born(P),
@@ -383,7 +391,7 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
       )
     Most_(v) =>
       on_hall((x, e) => {
-        @m.apply(
+        hall_pen.apply(
           x.set(
             hall.f.most,
             match v {
@@ -397,17 +405,15 @@ fn R::step(self : R, set : Bool) -> @m.Step[Push] {
       })
     New_(i) =>
       on_hall((x, e) => {
-        @m.apply(
-          @m.born(stool, _ => {
-            [
-              f.hall.from(x.id()),
-              f.k.from(e[push_.f.nth] + @m.lit(6L + i * 10L)),
-              f.n.from(@m.lit(0L)),
-              f.m.from(@m.lit(0L)),
-              f.st.born(P),
-            ]
-          }),
-        )
+        stool_pen.births(_ => {
+          [
+            f.hall.from(x.id()),
+            f.k.from(e[push_.f.nth] + @m.lit(6L + i * 10L)),
+            f.n.from(@m.lit(0L)),
+            f.m.from(@m.lit(0L)),
+            f.st.born(P),
+          ]
+        })
       })
   }
   match self.place {
@@ -1007,7 +1013,9 @@ async fn engine_does(
       // What comes of a row having come into a state: told by the numbers added to the hall.
       let counted = (n : Int64) => {
         @m.at(hall, e => @m.by_id(e[stool.f.hall]), (x, _) => {
-          @m.always(@m.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))))
+          @m.always(
+            hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))),
+          )
         })
       }
       w.on(stool.f.st.enters(D), [counted(100L)])

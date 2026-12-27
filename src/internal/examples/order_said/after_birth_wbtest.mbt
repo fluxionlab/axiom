@@ -12,7 +12,7 @@ fn when_born(
     w.when_asked(shuts, (i, _) => makes(i))
     w.on(parcel.born(), [
       @m.at(depot, e => @m.by_id(e[parcel.f.depot]), (x, e) => {
-        @m.when(holds(e), @m.apply(x.set(depot.f.n, @m.lit(1L)))).otherwise(
+        @m.when(holds(e), depot_pen.apply(x.set(depot.f.n, @m.lit(1L)))).otherwise(
           @m.skip(why="it is another"),
         )
       }),
@@ -37,7 +37,7 @@ fn finds_or_makes(
   @m.at(
     parcel,
     e => {
-      @m.or_born(
+      parcel_pen.or_born(
         [f.depot.matches(e[i.one.then(f.depot)]), f.k.matches(@m.lit(7L))],
         [f.n.from(@m.lit(0L))],
       )
@@ -69,7 +69,9 @@ fn then_finds(
 test "what a row is born with is not what it says when the next layer begins, where somebody has written into it" {
   let f = parcel.f
   let nothing = (_ : @m.Host[Parcel, Shuts]) => @m.skip(why="it is there")
-  let five = (x : @m.Host[Parcel, Shuts]) => @m.apply(x.set(f.n, @m.lit(5L)))
+  let five = (x : @m.Host[Parcel, Shuts]) => {
+    parcel_pen.apply(x.set(f.n, @m.lit(5L)))
+  }
   let says_five = (e : @m.Event[Depot, Parcel]) => e[f.n].equals(@m.lit(5L))
   // Whoever makes it does.
   inspect(
@@ -95,7 +97,7 @@ test "what a row is born with is not what it says when the next layer begins, wh
 test "one that is born and shut in one layer is one to those that go by the one and the other" {
   let own = (n : Int64) => {
     @m.at(parcel, e => @m.by_id(e.id()), (x, _ : OnShut) => {
-      @m.always(@m.apply(x.set(parcel.f.n, @m.lit(n))))
+      @m.always(parcel_pen.apply(x.set(parcel.f.n, @m.lit(n))))
     })
   }
   let f = parcel.f
@@ -106,10 +108,9 @@ test "one that is born and shut in one layer is one to those that go by the one 
           place=0,
           by=nothing_more(),
         ),
-        then_finds(i, x => @m.apply(x.moves(f.state, from=[Open], to=Shut))).in_turn(
-          place=1,
-          by=nothing_more(),
-        ),
+        then_finds(i, x => {
+          parcel_pen.apply(x.moves(f.state, from=[Open], to=Shut))
+        }).in_turn(place=1, by=nothing_more()),
       ]
     })
     w.on(parcel.born(), [own(1L)])

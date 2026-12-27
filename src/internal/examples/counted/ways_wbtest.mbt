@@ -563,9 +563,12 @@ struct Clip {
 }
 
 ///|
-let clip : @m.Entity[Clip] = @m.entity(@m.name("Clip"), c => {
+let clip_pen : @m.Pen[Clip] = @m.pen(@m.name("Clip"), c => {
   stack: c.refers("stack_id", stack.name),
 })
+
+///|
+let clip : @m.Entity[Clip] = clip_pen.entity()
 
 ///|
 struct Leaf {

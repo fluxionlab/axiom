@@ -150,7 +150,7 @@ fn retitle(name : String, seen : Bool) -> @m.Interaction[Retitle, Unit, User] {
     does=(i, _) => {
       [
         @m.at(folio, e => @m.by_id(e[i.folio]), (n, e) => {
-          @m.always(@m.apply(n.set(folio.f.title, e[i.title])))
+          @m.always(folio_.apply(n.set(folio.f.title, e[i.title])))
         }),
       ]
     },
@@ -190,29 +190,34 @@ let write_below : @m.Interaction[WriteBelow, Unit, User] = @m.interaction(
     key: i.arg("key", @m.text(least=1, most=20)),
   },
   once=@m.once_per(i => [i.key.col()]),
-  does=(i, me) => {
-    [
-      @m.at(folio, e => @m.by_id(e[i.above]), (_, e) => {
-        @m.always(
-          folio_.births(_ => {
-            [
-              folio.f.owner.from(me.id()),
-              folio.f.above.from(@m.some(e[i.above])),
-              folio.f.title.from(e[i.title]),
-            ]
-          }),
-        )
-      }),
-      @m.at(folio, e => @m.by_id(e[i.above]), (_, e) => {
-        @m.always(
-          ribbon_.births(_ => {
-            [ribbon.f.owner.from(me.id()), ribbon.f.folio.from(e[i.above])]
-          }),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn write_below_rules(
+  i : WriteBelow,
+  me : @m.Me[WriteBelow, User],
+) -> Array[@m.Step[WriteBelow]] {
+  [
+    @m.at(folio, e => @m.by_id(e[i.above]), (_, e) => {
+      @m.always(
+        folio_.births(_ => {
+          [
+            folio.f.owner.from(me.id()),
+            folio.f.above.from(@m.some(e[i.above])),
+            folio.f.title.from(e[i.title]),
+          ]
+        }),
+      )
+    }),
+    @m.at(folio, e => @m.by_id(e[i.above]), (_, e) => {
+      @m.always(
+        ribbon_.births(_ => {
+          [ribbon.f.owner.from(me.id()), ribbon.f.folio.from(e[i.above])]
+        }),
+      )
+    }),
+  ]
+}
 
 ///|
 let folios : @m.Module = @m.module_(
@@ -229,7 +234,10 @@ let folios : @m.Module = @m.module_(
     retitled_unseen.part(),
     write_below.part(),
   ],
-  wires=w => w.compute(folio.f.ribbons, @m.count(ribbon, by=ribbon.f.folio)),
+  wires=w => {
+    w.when_asked(write_below, write_below_rules)
+    w.compute(folio.f.ribbons, @m.count(ribbon, by=ribbon.f.folio))
+  },
 )
 
 ///|
@@ -532,14 +540,19 @@ let one_goes : @m.Interaction[OneGoes, Unit, User] = @m.interaction(
     }
     { kept: his("kept_id"), taken: his("taken_id"), }
   },
-  does=(i, _) => {
-    [
-      @m.at(folio, e => @m.by_id(e[i.taken]), (n, _) => {
-        @m.always(@m.apply(n.remove()))
-      }),
-    ]
-  },
 )
+
+///|
+fn one_goes_rules(
+  i : OneGoes,
+  _ : @m.Me[OneGoes, User],
+) -> Array[@m.Step[OneGoes]] {
+  [
+    @m.at(folio, e => @m.by_id(e[i.taken]), (n, _) => {
+      @m.always(folio_.apply(n.remove()))
+    }),
+  ]
+}
 
 ///|
 async test "of one row one version can be looked at, of one item one is said, and of a row that has gone none is told" {
@@ -556,6 +569,7 @@ async test "of one row one version can be looked at, of one item one is said, an
             one_goes.part(),
           ],
           wires=w => {
+            w.when_asked(one_goes, one_goes_rules)
             w.compute(folio.f.ribbons, @m.count(ribbon, by=ribbon.f.folio))
           },
         ),

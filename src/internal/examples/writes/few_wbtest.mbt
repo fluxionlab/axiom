@@ -24,7 +24,7 @@ let too_late : @m.Refusal = @m.refusal("too_late", status=409)
 let not_paired : @m.Refusal = @m.refusal("pairing_not_found", status=404)
 
 ///|
-let pairing : @m.Entity[Pairing] = @m.entity(
+let pairing_pen : @m.Pen[Pairing] = @m.pen(
   @m.name("Pairing"),
   c => {
     let slot = c.refers("slot_id", slot.name, on_remove=RemoveToo)
@@ -55,6 +55,9 @@ let pairing : @m.Entity[Pairing] = @m.entity(
 )
 
 ///|
+let pairing : @m.Entity[Pairing] = pairing_pen.entity()
+
+///|
 /// The screen that shows who plays whom. The decision hands over no row of this kind, so a rule can take the one
 /// that is there or make it without its being said who is first.
 struct Board {
@@ -67,7 +70,7 @@ struct Board {
 }
 
 ///|
-let board : @m.Entity[Board] = @m.entity(
+let board_pen : @m.Pen[Board] = @m.pen(
   @m.name("Board"),
   c => {
     let slot = c.refers("slot_id", slot.name, on_remove=RemoveToo)
@@ -92,6 +95,9 @@ let board : @m.Entity[Board] = @m.entity(
     ]
   },
 )
+
+///|
+let board : @m.Entity[Board] = board_pen.entity()
 
 ///|
 let hint_key : @m.DigestKey = @m.digest_key("hints")
@@ -218,54 +224,49 @@ let pair : @m.Interaction[Pair, @m.OrNumber[SlotState], User] = @m.interaction(
     if doing.val is GivesTwice {
       cells.push(pairing.f.at.to(ctx.received()))
     }
-    let row = ctx.numbered(i.pairings, cells)
+    let row = pairing_pen.numbered(ctx, i.pairings, cells)
     [row.row()]
-  },
-  does=(i, me) => {
-    [
-      @m.at(
-        board,
-        e => {
-          @m.or_born(
-            [
-              board.f.slot.matches(e[i.slot]),
-              board.f.screen.matches(e[i.screen]),
-            ],
-            [
-              board.f.a.from(me.id()),
-              board.f.b.from(e[i.other]),
-              board.f.at.from(e.now()),
-            ],
-          )
-        },
-        (p, _) => {
-          @m.when(p.newborn(), @m.skip()).otherwise(
-            @m.apply(p.set(board.f.at, p.received())),
-          )
-        },
-      ),
-      @m.at(
-        booking,
-        e => {
-          @m.by_key_while(
-            [
-              booking.f.slot.matches(e[i.slot]),
-              booking.f.guest.matches(me.id()),
-            ],
-            booking.f.state.in_([Held]),
-            missing=@m.refuse(no_booking),
-          )
-        },
-        (b, _) => @m.always(@m.apply(b.remove())),
-      ),
-    ]
   },
 )
 
 ///|
-let pairings : @m.Module = @m.module_("pairings", [
-  pairing.part(),
-  board.part(),
-  pair.part(),
-  most_games.part(),
-])
+fn pair_rules(i : Pair, me : @m.Me[Pair, User]) -> Array[@m.Step[Pair]] {
+  [
+    @m.at(
+      board,
+      e => {
+        board_pen.or_born(
+          [board.f.slot.matches(e[i.slot]), board.f.screen.matches(e[i.screen])],
+          [
+            board.f.a.from(me.id()),
+            board.f.b.from(e[i.other]),
+            board.f.at.from(e.now()),
+          ],
+        )
+      },
+      (p, _) => {
+        @m.when(p.newborn(), @m.skip()).otherwise(
+          board_pen.apply(p.set(board.f.at, p.received())),
+        )
+      },
+    ),
+    @m.at(
+      booking,
+      e => {
+        @m.by_key_while(
+          [booking.f.slot.matches(e[i.slot]), booking.f.guest.matches(me.id())],
+          booking.f.state.in_([Held]),
+          missing=@m.refuse(no_booking),
+        )
+      },
+      (b, _) => @m.always(booking_pen.apply(b.remove())),
+    ),
+  ]
+}
+
+///|
+let pairings : @m.Module = @m.module_(
+  "pairings",
+  [pairing.part(), board.part(), pair.part(), most_games.part()],
+  wires=w => w.when_asked(pair, pair_rules),
+)

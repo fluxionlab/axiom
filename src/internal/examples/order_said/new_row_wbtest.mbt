@@ -47,7 +47,7 @@ fn sure_of_cup(
   @m.at(
     cup,
     e => {
-      @m.or_born([f.rack.matches(e[i.here]), f.k.matches(@m.lit(7L))], [
+      cup_pen.or_born([f.rack.matches(e[i.here]), f.k.matches(@m.lit(7L))], [
         f.k2.from(@m.lit(0L)),
         f.n.from(@m.lit(n)),
         f.m.from(@m.lit(m)),
@@ -67,7 +67,7 @@ fn those_with_none(i : Wash) -> @m.Step[Wash] {
     of=e => e[i.here],
     where_=(x, _) => x[f.n].less(@m.lit(1L)),
     any_order="each on its own",
-    (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(1L)))),
+    (x, _) => @m.always(cup_pen.apply(x.set(f.m, @m.lit(1L)))),
   )
 }
 
@@ -78,7 +78,7 @@ test "a new row is met as the rule that makes it leaves it" {
     told_of_these(i => [sure_of_cup(i, n, goes_on), those_with_none(i)])
   }
   let gets = (n : Int64) => {
-    (x : @m.Host[Cup, Wash]) => @m.always(@m.apply(x.set(f.n, @m.lit(n))))
+    (x : @m.Host[Cup, Wash]) => @m.always(cup_pen.apply(x.set(f.n, @m.lit(n))))
   }
   // It comes into the set only by what is done to it at once.
   inspect(told(1L, gets(0L)), content="say which is first")
@@ -88,7 +88,7 @@ test "a new row is met as the rule that makes it leaves it" {
   inspect(told(1L, gets(2L)), content="nothing to say")
   // What is added to may be more by then, so what it comes to is not told.
   inspect(
-    told(2L, x => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L))))),
+    told(2L, x => @m.always(cup_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))),
     content="say which is first",
   )
   // It may be left as it is born, or not: that is told by another row.
@@ -96,7 +96,7 @@ test "a new row is met as the rule that makes it leaves it" {
     told(0L, x => {
       @m.when(
         x[f.rack.then(rack.f.most)].less(@m.lit(3L)),
-        @m.apply(x.set(f.n, @m.lit(1L))),
+        cup_pen.apply(x.set(f.n, @m.lit(1L))),
       ).otherwise(@m.skip(why="it may have none"))
     }),
     content="say which is first",
@@ -115,11 +115,11 @@ test "a new row is met as one that comes after its maker leaves it" {
           missing=@m.skip(why="there is none"),
         )
       },
-      (x : @m.Host[Cup, Wash], _) => @m.always(@m.apply(does(x))),
+      (x : @m.Host[Cup, Wash], _) => @m.always(cup_pen.apply(does(x))),
     )
   }
   let one = (x : @m.Host[Cup, Wash]) => {
-    @m.always(@m.apply(x.set(f.n, @m.lit(1L))))
+    @m.always(cup_pen.apply(x.set(f.n, @m.lit(1L))))
   }
   let turn = (step : @m.Step[Wash], place : Int32) => {
     step.in_turn(place~, by=(_ : @m.Event[Cup, Wash]) => [])
@@ -176,8 +176,8 @@ fn made_sure_of_and_removed(places : (Int32?, Int32?)) -> String raise {
       turn(
         sure_of_cup(i, 1L, x => {
           @m.always(
-            @m.apply(x.set(f.n, x[f.n] + @m.lit(1L)), more=[
-              @m.born(cup, _ => {
+            cup_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)), more=[
+              cup_pen.born(_ => {
                 [
                   f.rack.from(x[f.rack]),
                   f.k.from(@m.lit(9L)),
@@ -191,7 +191,10 @@ fn made_sure_of_and_removed(places : (Int32?, Int32?)) -> String raise {
         }),
         places.0,
       ),
-      turn(sure_of_cup(i, 1L, x => @m.always(@m.apply(x.remove()))), places.1),
+      turn(
+        sure_of_cup(i, 1L, x => @m.always(cup_pen.apply(x.remove()))),
+        places.1,
+      ),
     ]
   })
   // It grows with what the two write, and not with how often each could have its turn again.
@@ -260,12 +263,12 @@ fn new_ones_told_apart(
           (x, _) => {
             let new_and_few = x.newborn() & x[f.n].less(@m.lit(2L))
             if few {
-              @m.when(new_and_few, @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+              @m.when(new_and_few, cup_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
                 skip,
               )
             } else {
               @m.when(new_and_few, skip)
-              .when(x.newborn(), @m.apply(x.set(f.m, @m.lit(2L))))
+              .when(x.newborn(), cup_pen.apply(x.set(f.m, @m.lit(2L))))
               .otherwise(skip)
             }
           },
@@ -281,11 +284,10 @@ fn new_ones_told_apart(
           @m.at(
             cup,
             e => {
-              @m.or_born([f.rack.matches(e[i.here]), f.k.matches(key(i, e))], [
-                f.k2.from(@m.lit(0L)),
-                f.n.from(n(i, e)),
-                f.m.from(@m.lit(0L)),
-              ])
+              cup_pen.or_born(
+                [f.rack.matches(e[i.here]), f.k.matches(key(i, e))],
+                [f.k2.from(@m.lit(0L)), f.n.from(n(i, e)), f.m.from(@m.lit(0L))],
+              )
             },
             (_, _) => @m.always(@m.skip(why="it is there")),
           ),

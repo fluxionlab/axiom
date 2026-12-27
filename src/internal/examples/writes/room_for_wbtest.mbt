@@ -92,7 +92,6 @@ fn arrange(may_grow? : String) -> @m.Interaction[Arrange, Unit, @m.System] {
         ]),
       ]
     },
-    does=(_, _) => [],
   )
 }
 

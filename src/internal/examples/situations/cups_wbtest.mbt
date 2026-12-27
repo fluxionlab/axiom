@@ -35,13 +35,16 @@ struct Cup {
 }
 
 ///|
-let cup : @m.Entity[Cup] = @m.entity(@m.name("Cup"), c => {
+let cup_pen : @m.Pen[Cup] = @m.pen(@m.name("Cup"), c => {
   n: c.mutable("n", @m.int),
   a: c.mutable("a", @m.int),
   b: c.mutable("b", @m.int),
   on: c.mutable("on", @m.bool),
   walk: c.state("walk", all=[WA, WB, WC], born=[WA]),
 })
+
+///|
+let cup : @m.Entity[Cup] = cup_pen.entity()
 
 ///|
 struct Poke {
@@ -51,11 +54,14 @@ struct Poke {
 }
 
 ///|
-let poke : @m.Entity[Poke] = @m.entity(@m.name("Poke"), c => {
+let poke_pen : @m.Pen[Poke] = @m.pen(@m.name("Poke"), c => {
   cup: c.refers("cup_id", cup.name),
   nth: c.col("nth", @m.int),
   by: c.col("by", @m.int),
 })
+
+///|
+let poke : @m.Entity[Poke] = poke_pen.entity()
 
 ///|
 struct PokeAll {
@@ -77,14 +83,13 @@ let poke_all : @m.Interaction[PokeAll, Unit, @m.System] = @m.interaction(
   decide=(_, args, i) => {
     let all = args[i.by]
     Array::makei(all.length(), n => {
-      i.pokes.row([
+      poke_pen.row(i.pokes, [
         poke.f.cup.to(args[i.cup]),
         poke.f.nth.to(n.to_int64()),
         poke.f.by.to(all[n]),
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -143,7 +148,7 @@ async test "two pokes, or two rules of one poke, on one cup" {
   let one = @m.lit(1L)
   cup_case(
     "twice plus one",
-    [on_cup((x, _) => @m.always(@m.apply(x.set(f.n, x[f.n] + one))))],
+    [on_cup((x, _) => @m.always(cup_pen.apply(x.set(f.n, x[f.n] + one))))],
     [1L, 1L],
     "2 1 2 0 a",
   )
@@ -151,9 +156,10 @@ async test "two pokes, or two rules of one poke, on one cup" {
     "plus one up to three",
     [
       on_cup((x, _) => {
-        @m.when(x[f.n].less(@m.lit(3L)), @m.apply(x.set(f.n, x[f.n] + one))).otherwise(
-          @m.skip(why="full"),
-        )
+        @m.when(
+          x[f.n].less(@m.lit(3L)),
+          cup_pen.apply(x.set(f.n, x[f.n] + one)),
+        ).otherwise(@m.skip(why="full"))
       }),
     ],
     [1L, 1L],
@@ -164,7 +170,7 @@ async test "two pokes, or two rules of one poke, on one cup" {
     "swap twice",
     [
       on_cup((x, _) => {
-        @m.always(@m.apply(x.set(f.a, x[f.b]), more=[x.set(f.b, x[f.a])]))
+        @m.always(cup_pen.apply(x.set(f.a, x[f.b]), more=[x.set(f.b, x[f.a])]))
       }),
     ],
     [1L, 1L],
@@ -174,8 +180,8 @@ async test "two pokes, or two rules of one poke, on one cup" {
     "switch twice",
     [
       on_cup((x, _) => {
-        @m.when(x[f.on], @m.apply(x.set(f.on, @m.lit(false)))).otherwise(
-          @m.apply(x.set(f.on, @m.lit(true))),
+        @m.when(x[f.on], cup_pen.apply(x.set(f.on, @m.lit(false)))).otherwise(
+          cup_pen.apply(x.set(f.on, @m.lit(true))),
         )
       }),
     ],
@@ -188,11 +194,11 @@ async test "two pokes, or two rules of one poke, on one cup" {
       on_cup((x, _) => {
         @m.when(
           x[f.walk].among([WA]),
-          @m.apply(x.moves(f.walk, from=[WA], to=WB)),
+          cup_pen.apply(x.moves(f.walk, from=[WA], to=WB)),
         )
         .when(
           x[f.walk].among([WB]),
-          @m.apply(x.moves(f.walk, from=[WB], to=WC)),
+          cup_pen.apply(x.moves(f.walk, from=[WB], to=WC)),
         )
         .otherwise(@m.skip(why="there"))
       }),
@@ -202,7 +208,11 @@ async test "two pokes, or two rules of one poke, on one cup" {
   )
   cup_case(
     "only added, by different amounts",
-    [on_cup((x, e) => @m.always(@m.apply(x.set(f.n, x[f.n] + e[poke.f.by]))))],
+    [
+      on_cup((x, e) => {
+        @m.always(cup_pen.apply(x.set(f.n, x[f.n] + e[poke.f.by])))
+      }),
+    ],
     [3L, 4L],
     "7 1 2 0 a",
   )
@@ -210,12 +220,14 @@ async test "two pokes, or two rules of one poke, on one cup" {
     "each writes its own column and reads the other",
     [
       on_cup((x, _) => {
-        @m.when(x[f.a].equals(one), @m.apply(x.set(f.b, @m.lit(7L)))).otherwise(
+        @m.when(x[f.a].equals(one), cup_pen.apply(x.set(f.b, @m.lit(7L)))).otherwise(
           @m.skip(why="no"),
         )
       }),
       on_cup((x, _) => {
-        @m.always(@m.apply(x.set(f.a, @m.lit(0L)), more=[x.set(f.n, x[f.b])]))
+        @m.always(
+          cup_pen.apply(x.set(f.a, @m.lit(0L)), more=[x.set(f.n, x[f.b])]),
+        )
       }),
     ],
     [1L],
@@ -223,7 +235,7 @@ async test "two pokes, or two rules of one poke, on one cup" {
   )
   cup_case(
     "overwritten by what is told, no order",
-    [on_cup((x, e) => @m.always(@m.apply(x.set(f.n, e[poke.f.by]))))],
+    [on_cup((x, e) => @m.always(cup_pen.apply(x.set(f.n, e[poke.f.by]))))],
     [3L, 4L],
     "needs an order",
   )
@@ -231,7 +243,7 @@ async test "two pokes, or two rules of one poke, on one cup" {
     let s = on_cup((x, e) => {
       @m.when(
         e[poke.f.by].more(@m.lit(0L)),
-        @m.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
+        cup_pen.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
       ).otherwise(@m.skip(why="not in"))
     })
     at_place(s, place, cup)
@@ -240,7 +252,7 @@ async test "two pokes, or two rules of one poke, on one cup" {
     let s = on_cup((x, e) => {
       @m.when(
         e[poke.f.by].less(@m.lit(0L)) & x[f.n].at_least(@m.lit(120L)),
-        @m.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
+        cup_pen.apply(x.set(f.n, x[f.n] + e[poke.f.by])),
       ).otherwise(@m.skip(why="not enough"))
     })
     at_place(s, place, cup)
@@ -269,11 +281,14 @@ struct Drop {
 }
 
 ///|
-let drop_ : @m.Entity[Drop] = @m.entity(@m.name("Drop"), c => {
+let drop__pen : @m.Pen[Drop] = @m.pen(@m.name("Drop"), c => {
   cup: c.refers("cup_id", cup.name),
   k: c.col("k", @m.int),
   hit: c.mutable("hit", @m.bool),
 })
+
+///|
+let drop_ : @m.Entity[Drop] = drop__pen.entity()
 
 ///|
 /// One before it changes what the set goes by, on the side of the cause: with a higher limit a row
@@ -286,10 +301,9 @@ async test "a set whose limit is changed by one before it" {
       [cup.part(), poke.part(), drop_.part(), poke_all.part()],
       wires=w => {
         w.on(poke.born(), [
-          on_cup((x, e) => @m.always(@m.apply(x.set(cup.f.n, e[poke.f.by])))).in_turn(
-            place=0,
-            by=(_ : @m.Event[Cup, Poke]) => [],
-          ),
+          on_cup((x, e) => {
+            @m.always(cup_pen.apply(x.set(cup.f.n, e[poke.f.by])))
+          }).in_turn(place=0, by=(_ : @m.Event[Cup, Poke]) => []),
           @m.each(
             drop_,
             within=drop_.f.cup,
@@ -297,7 +311,9 @@ async test "a set whose limit is changed by one before it" {
             if_none=None,
             where_=(d, e) => d[drop_.f.k].less(e[poke.f.cup.then(cup.f.n)]),
             any_order="each on its own",
-            (d, _) => @m.always(@m.apply(d.set(drop_.f.hit, @m.lit(true)))),
+            (d, _) => {
+              @m.always(drop__pen.apply(d.set(drop_.f.hit, @m.lit(true))))
+            },
           ).in_turn(place=1, by=(_ : @m.Event[Drop, Poke]) => []),
         ])
       },

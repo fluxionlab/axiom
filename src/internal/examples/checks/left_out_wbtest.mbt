@@ -15,7 +15,7 @@ priv struct Card {
 }
 
 ///|
-let card : @m.Entity[Card] = @m.entity(
+let card_pen : @m.Pen[Card] = @m.pen(
   @m.name("Card"),
   c => {
     let shop_ = c.refers("shop_id", shop.name)
@@ -33,6 +33,9 @@ let card : @m.Entity[Card] = @m.entity(
   },
   keys=c => [@m.key([c.n.col()], or_refuse=@m.refusal("taken", status=409))],
 )
+
+///|
+let card : @m.Entity[Card] = card_pen.entity()
 
 ///|
 /// All that has to be said of one, but for these.
@@ -87,7 +90,7 @@ fn dealt_without(left : Array[String]) -> Array[@m.Module] {
   dealt(i => {
     [
       @m.at(shop, e => @m.by_id(e[i.shop]), (s, _) => {
-        @m.always(@m.apply(makes(s.id(), left)))
+        @m.always(shop_pen.apply(makes(s.id(), left)))
       }),
     ]
   })
@@ -98,14 +101,14 @@ fn[H, V] makes(
   of : @m.Expr[H, V, @m.Id[Shop]],
   left : Array[String],
 ) -> @m.Effect[H, V] {
-  @m.born(card, _ => [card.f.shop.from(of), ..card_without(left)])
+  card_pen.born(_ => [card.f.shop.from(of), ..card_without(left)])
 }
 
 ///|
 /// About a bulb, a rule that makes one and leaves its `may` out.
 fn[V] deals_of_a_bulb() -> @m.Step[V] {
   @m.at(bulb, _ => @m.own_row(), (b, _) => {
-    @m.always(@m.apply(makes(b[bulb.f.shop], ["may"])))
+    @m.always(bulb_pen.apply(makes(b[bulb.f.shop], ["may"])))
   })
 }
 
@@ -149,7 +152,7 @@ let left_out : Array[Example] = [
         @m.at(
           card,
           e => {
-            @m.or_born(
+            card_pen.or_born(
               [card.f.n.matches(@m.lit(1))],
               [card.f.shop.from(e[i.shop]), ..card_without(["n", "may"])],
             )
@@ -166,9 +169,10 @@ let left_out : Array[Example] = [
     dealt(i => {
       [
         @m.at(shop, e => @m.by_id(e[i.shop]), (s, _) => {
-          @m.when(s[shop.f.tax].more(@m.lit(3)), @m.apply(makes(s.id(), []))).otherwise(
-            @m.apply(makes(s.id(), ["open"])),
-          )
+          @m.when(
+            s[shop.f.tax].more(@m.lit(3)),
+            shop_pen.apply(makes(s.id(), [])),
+          ).otherwise(shop_pen.apply(makes(s.id(), ["open"])))
         }),
       ]
     }),
@@ -184,8 +188,8 @@ let left_out : Array[Example] = [
           e => {
             @m.by_maybe(
               e[i.maybe],
-              none=@m.apply(makes(e[i.shop], ["may"])),
-              missing=@m.apply(makes(e[i.shop], ["open"])),
+              none=shop_pen.apply(makes(e[i.shop], ["may"])),
+              missing=shop_pen.apply(makes(e[i.shop], ["open"])),
             )
           },
           (_, _) => @m.always(@m.skip(why="it is there")),
@@ -204,7 +208,7 @@ let left_out : Array[Example] = [
           e => {
             @m.by_key(
               [card.f.n.matches(@m.lit(1))],
-              missing=@m.apply(makes(e[i.shop], ["may"])),
+              missing=card_pen.apply(makes(e[i.shop], ["may"])),
             )
           },
           (_, _) => @m.always(@m.skip(why="it is there")),
@@ -224,7 +228,7 @@ let left_out : Array[Example] = [
           of=e => e[i.shop],
           where_=(_, _) => @m.lit(true),
           any_order="each by itself",
-          (b, _) => @m.always(@m.apply(makes(b[bulb.f.shop], ["may"]))),
+          (b, _) => @m.always(bulb_pen.apply(makes(b[bulb.f.shop], ["may"]))),
         ),
       ]
     }),

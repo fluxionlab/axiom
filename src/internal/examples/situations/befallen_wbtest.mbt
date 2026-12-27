@@ -44,9 +44,12 @@ struct Quay {
 }
 
 ///|
-let quay : @m.Entity[Quay] = @m.entity(@m.name("Quay"), c => {
+let quay_pen : @m.Pen[Quay] = @m.pen(@m.name("Quay"), c => {
   n: c.mutable("n", @m.int),
 })
+
+///|
+let quay : @m.Entity[Quay] = quay_pen.entity()
 
 ///|
 struct Raft {
@@ -63,7 +66,7 @@ let raft_name : @m.Name[Raft] = @m.name("Raft")
 
 ///|
 /// One key for good, and one that it has only while it is not out, and that may be written.
-let raft : @m.Entity[Raft] = @m.entity(
+let raft_pen : @m.Pen[Raft] = @m.pen(
   raft_name,
   c => {
     quay: c.refers("quay_id", quay.name, on_remove=@m.RemoveToo),
@@ -82,6 +85,9 @@ let raft : @m.Entity[Raft] = @m.entity(
 )
 
 ///|
+let raft : @m.Entity[Raft] = raft_pen.entity()
+
+///|
 /// It lies on a raft, and goes along with it.
 struct Spar {
   raft : @m.Field[Spar, @m.Id[Raft], @m.Link]
@@ -92,7 +98,7 @@ struct Spar {
 }
 
 ///|
-let spar : @m.Entity[Spar] = @m.entity(
+let spar_pen : @m.Pen[Spar] = @m.pen(
   @m.name("Spar"),
   c => {
     raft: c.refers("raft_id", raft_name, on_remove=@m.RemoveToo),
@@ -103,6 +109,9 @@ let spar : @m.Entity[Spar] = @m.entity(
   },
   keys=c => [@m.key([c.raft.col(), c.j.col()], or_refuse=no)],
 )
+
+///|
+let spar : @m.Entity[Spar] = spar_pen.entity()
 
 ///|
 struct Haul_in {
@@ -124,7 +133,7 @@ struct Signal {
 }
 
 ///|
-let signal : @m.Entity[Signal] = @m.entity(
+let signal_pen : @m.Pen[Signal] = @m.pen(
   @m.name("Signal"),
   c => {
     raft: c.refers_opt("raft_id", raft_name, on_remove=@m.RemoveToo),
@@ -137,6 +146,9 @@ let signal : @m.Entity[Signal] = @m.entity(
 )
 
 ///|
+let signal : @m.Entity[Signal] = signal_pen.entity()
+
+///|
 /// And this one to the layer after that. It does not know the raft: none can be told of one that may be gone.
 struct Swell_ {
   quay : @m.Field[Swell_, @m.Id[Quay], @m.Link]
@@ -146,7 +158,7 @@ struct Swell_ {
 }
 
 ///|
-let swell_ : @m.Entity[Swell_] = @m.entity(
+let swell__pen : @m.Pen[Swell_] = @m.pen(
   @m.name("Swell_"),
   c => {
     quay: c.refers("quay_id", quay.name, on_remove=@m.RemoveToo),
@@ -156,6 +168,9 @@ let swell_ : @m.Entity[Swell_] = @m.entity(
   },
   keys=c => [@m.key([c.quay.col(), c.k.col()], or_refuse=no)],
 )
+
+///|
+let swell_ : @m.Entity[Swell_] = swell__pen.entity()
 
 ///|
 /// How it is found by whoever does something to it.
@@ -253,7 +268,7 @@ fn[V, A : @m.InEvent, B : @m.InEvent, C : @m.InEvent, D : @m.InEvent] ways_to(
           Told => e[told_k]
           _ => e[own_k]
         }
-        @m.or_born(key(by, e), [
+        raft_pen.or_born(key(by, e), [
           f.m.from(m),
           f.to.from(@m.none()),
           f.st.born(In),
@@ -267,18 +282,16 @@ fn[V, A : @m.InEvent, B : @m.InEvent, C : @m.InEvent, D : @m.InEvent] ways_to(
         e => @m.by_id(e[told_quay], missing=@m.skip(why="it is gone")),
         (x, e) => {
           @m.always(
-            @m.apply(
-              @m.born(raft, _ => {
-                [
-                  f.quay.from(x.id()),
-                  f.k.from(e[told_k]),
-                  f.m.from(e[told_k]),
-                  f.to.from(@m.none()),
-                  f.st.born(In),
-                  f.n.from(@m.lit(0L)),
-                ]
-              }),
-            ),
+            raft_pen.births(_ => {
+              [
+                f.quay.from(x.id()),
+                f.k.from(e[told_k]),
+                f.m.from(e[told_k]),
+                f.to.from(@m.none()),
+                f.st.born(In),
+                f.n.from(@m.lit(0L)),
+              ]
+            }),
           )
         },
       )
@@ -296,7 +309,7 @@ fn[V] Befalls::step(self : Befalls, ways_to : Ways_to[V]) -> @m.Step[V] {
     then : (@m.Host[Raft, V]) -> @m.Effect[Raft, V],
   ) => {
     @m.at(raft, (ways_to.raft)(by), (x, _) => {
-      @m.when(x[f.st].among(from), @m.apply(then(x))).otherwise(
+      @m.when(x[f.st].among(from), raft_pen.apply(then(x))).otherwise(
         @m.skip(why="it is in another state"),
       )
     })
@@ -312,7 +325,7 @@ fn[V] Befalls::step(self : Befalls, ways_to : Ways_to[V]) -> @m.Step[V] {
       to(by, all_tide, x => x.set(f.to, @m.some(x.id().pointer())))
     Is_laden(by) =>
       to(by, all_tide, x => {
-        @m.born(spar, _ => {
+        spar_pen.born(_ => {
           [
             spar.f.raft.from(x.id()),
             spar.f.quay.from(x[f.quay]),
@@ -328,7 +341,7 @@ fn[V] Befalls::step(self : Befalls, ways_to : Ways_to[V]) -> @m.Step[V] {
       })
     Is_born => (ways_to.born)()
     Quay_taken =>
-      @m.at(quay, ways_to.quay, (x, _) => @m.always(@m.apply(x.remove())))
+      @m.at(quay, ways_to.quay, (x, _) => @m.always(quay_pen.apply(x.remove())))
   }
 }
 
@@ -395,7 +408,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
           missing=gone,
         )
       },
-      (x, _) => @m.always(@m.apply(then(x))),
+      (x, _) => @m.always(raft_pen.apply(then(x))),
     )
   }
   let of_the_number = (m : (@m.Event[Raft, Raft]) -> @m.Expr[Raft, Raft, Int64]) => {
@@ -408,7 +421,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
           missing=gone,
         )
       },
-      (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(n)))),
+      (x, _) => @m.always(raft_pen.apply(x.set(f.n, @m.lit(n)))),
     )
   }
   let its_quay = (if_ : (@m.Event[Quay, Raft]) -> @m.Expr[Quay, Raft, Bool]) => {
@@ -418,18 +431,18 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
         @m.by_id(e[f.quay], missing=@m.skip(why="it is gone"))
       },
       (x, e) => {
-        @m.when(if_(e), @m.apply(x.set(quay.f.n, @m.lit(n)))).otherwise(
+        @m.when(if_(e), quay_pen.apply(x.set(quay.f.n, @m.lit(n)))).otherwise(
           @m.skip(why="it is another"),
         )
       },
     )
   }
   match self {
-    Itself_ => itself(x => @m.always(@m.apply(x.set(f.n, @m.lit(n)))))
-    Itself_taken => itself(x => @m.always(@m.apply(x.remove())))
+    Itself_ => itself(x => @m.always(raft_pen.apply(x.set(f.n, @m.lit(n)))))
+    Itself_taken => itself(x => @m.always(raft_pen.apply(x.remove())))
     Itself_if_new_ =>
       itself(x => {
-        @m.when(x.newborn(), @m.apply(x.set(f.n, @m.lit(n)))).otherwise(
+        @m.when(x.newborn(), raft_pen.apply(x.set(f.n, @m.lit(n)))).otherwise(
           @m.skip(why="it was there"),
         )
       })
@@ -437,7 +450,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
       itself(x => {
         @m.when(
           x[f.st].among([In, On]),
-          @m.apply(x.moves(f.st, from=[In, On], to=Out)),
+          raft_pen.apply(x.moves(f.st, from=[In, On], to=Out)),
         ).otherwise(@m.skip(why="it is out"))
       })
     Of_its_number_ => of_its_number(x => x.set(f.n, @m.lit(n)))
@@ -446,7 +459,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
       @m.at(
         raft,
         (e : @m.Event[Raft, Raft]) => {
-          @m.or_born([f.quay.matches(e[f.quay]), f.k.matches(e[f.k])], [
+          raft_pen.or_born([f.quay.matches(e[f.quay]), f.k.matches(e[f.k])], [
             f.m.from(e[f.k]),
             f.to.from(@m.none()),
             f.st.born(In),
@@ -463,7 +476,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
         within=f.quay,
         of=e => e[f.quay],
         where_=(x, _) => x[f.st].among([In, On]),
-        (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(n)))),
+        (x, _) => @m.always(raft_pen.apply(x.set(f.n, @m.lit(n)))),
       )
     Those_that_point_there =>
       @m.each(
@@ -473,7 +486,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
         where_=(x, e) => {
           x[f.to].known(to => to.points_at(e.id()), if_none=false)
         },
-        (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(n)))),
+        (x, _) => @m.always(raft_pen.apply(x.set(f.n, @m.lit(n)))),
       )
     Its_quay => its_quay(_ => @m.lit(true))
     Its_quay_by_what_it_was => its_quay(e => e.was(f.n).equals(@m.lit(5L)))
@@ -487,7 +500,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
         (x, e) => {
           @m.when(
             x[quay.f.n].equals(e.was(f.n)),
-            @m.apply(x.set(quay.f.n, @m.lit(n))),
+            quay_pen.apply(x.set(quay.f.n, @m.lit(n))),
           ).otherwise(@m.skip(why="it is another"))
         },
       )
@@ -497,7 +510,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
         within=spar.f.raft,
         of=e => e.id(),
         where_=(_, _) => @m.lit(true),
-        (x, _) => @m.always(@m.apply(x.set(spar.f.n, @m.lit(n)))),
+        (x, _) => @m.always(spar_pen.apply(x.set(spar.f.n, @m.lit(n)))),
       )
     What_lies_on_it_taken =>
       @m.each(
@@ -505,7 +518,7 @@ fn Comes_to::step(self : Comes_to, n : Int64) -> @m.Step[Raft] {
         within=spar.f.raft,
         of=e => e.id(),
         where_=(_, _) => @m.lit(true),
-        (x, _) => @m.always(@m.apply(x.remove())),
+        (x, _) => @m.always(spar_pen.apply(x.remove())),
       )
   }
 }
@@ -549,11 +562,11 @@ fn From_below::step(self : From_below, n : Int64) -> @m.Step[Spar] {
     )
   }
   match self {
-    By_its_id => by_id(x => @m.always(@m.apply(x.set(f.n, @m.lit(n)))))
-    By_its_id_taken => by_id(x => @m.always(@m.apply(x.remove())))
+    By_its_id => by_id(x => @m.always(raft_pen.apply(x.set(f.n, @m.lit(n)))))
+    By_its_id_taken => by_id(x => @m.always(raft_pen.apply(x.remove())))
     By_its_id_if_new =>
       by_id(x => {
-        @m.when(x.newborn(), @m.apply(x.set(f.n, @m.lit(n)))).otherwise(
+        @m.when(x.newborn(), raft_pen.apply(x.set(f.n, @m.lit(n)))).otherwise(
           @m.skip(why="it was there"),
         )
       })
@@ -566,13 +579,13 @@ fn From_below::step(self : From_below, n : Int64) -> @m.Step[Spar] {
             missing=gone,
           )
         },
-        (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(n)))),
+        (x, _) => @m.always(raft_pen.apply(x.set(f.n, @m.lit(n)))),
       )
     By_its_number_or_made =>
       @m.at(
         raft,
         (e : @m.Event[Raft, Spar]) => {
-          @m.or_born([f.quay.matches(e[g.quay]), f.k.matches(e[g.k])], [
+          raft_pen.or_born([f.quay.matches(e[g.quay]), f.k.matches(e[g.k])], [
             f.m.from(e[g.k]),
             f.to.from(@m.none()),
             f.st.born(In),
@@ -587,7 +600,7 @@ fn From_below::step(self : From_below, n : Int64) -> @m.Step[Spar] {
         within=f.quay,
         of=e => e[g.quay],
         where_=(x, _) => x[f.st].among([In, On]),
-        (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(n)))),
+        (x, _) => @m.always(raft_pen.apply(x.set(f.n, @m.lit(n)))),
       )
     The_quay =>
       @m.at(
@@ -595,7 +608,7 @@ fn From_below::step(self : From_below, n : Int64) -> @m.Step[Spar] {
         (e : @m.Event[Quay, Spar]) => {
           @m.by_id(e[g.quay], missing=@m.skip(why="it is gone"))
         },
-        (x, _) => @m.always(@m.apply(x.set(quay.f.n, @m.lit(n)))),
+        (x, _) => @m.always(quay_pen.apply(x.set(quay.f.n, @m.lit(n)))),
       )
     Those_that_point =>
       @m.each(
@@ -605,7 +618,7 @@ fn From_below::step(self : From_below, n : Int64) -> @m.Step[Spar] {
         where_=(x, e) => {
           x[f.to].known(to => to.points_at(e[g.raft]), if_none=false)
         },
-        (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(n)))),
+        (x, _) => @m.always(raft_pen.apply(x.set(f.n, @m.lit(n)))),
       )
   }
 }
@@ -830,7 +843,7 @@ fn Befallen::open(
               @m.at(
                 signal,
                 (e : @m.Event[Signal, Haul_in]) => {
-                  @m.or_born(
+                  signal_pen.or_born(
                     [
                       signal.f.quay.matches(e[i.one.then(f.quay)]),
                       signal.f.k.matches(e[i.one.then(f.k)]),
@@ -899,7 +912,7 @@ fn Befallen::open(
           @m.at(
             swell_,
             (e : @m.Event[Swell_, Signal]) => {
-              @m.or_born(
+              swell__pen.or_born(
                 [swell_.f.quay.matches(e[s.quay]), swell_.f.k.matches(e[s.k])],
                 [swell_.f.at.from(e[s.at]), swell_.f.t.from(e[s.t])],
               )

@@ -36,7 +36,7 @@ let holder_name : @m.Name[Holder] = @m.name("Holder")
 let card_name : @m.Name[Card] = @m.name("Card")
 
 ///|
-let holder : @m.Entity[Holder] = @m.entity(holder_name, c => {
+let holder_pen : @m.Pen[Holder] = @m.pen(holder_name, c => {
   tel: c.held_by_itself(c.mutable("tel", @m.personal(@m.opt(digits)))),
   live: c.mutable("live", @m.bool),
   last: c.held_by_itself(c.derived("last", @m.opt(@m.personal(digits)))),
@@ -45,7 +45,10 @@ let holder : @m.Entity[Holder] = @m.entity(holder_name, c => {
 })
 
 ///|
-let card : @m.Entity[Card] = @m.entity(card_name, c => {
+let holder : @m.Entity[Holder] = holder_pen.entity()
+
+///|
+let card_pen : @m.Pen[Card] = @m.pen(card_name, c => {
   let holder = c.refers("holder_id", holder_name)
   {
     holder,
@@ -69,6 +72,9 @@ let card : @m.Entity[Card] = @m.entity(card_name, c => {
     before: c.held_by(c.derived("before", @m.opt(@m.personal(digits))), holder),
   }
 })
+
+///|
+let card : @m.Entity[Card] = card_pen.entity()
 
 ///|
 let pins : @m.DigestKey = @m.digest_key("pins")
@@ -100,33 +106,36 @@ let blank : @m.Interaction[Blank, Unit, Holder] = @m.interaction(
     to: i.arg_id_opt("to", holder_name, @m.anyones()),
     tel: i.arg("tel", @m.personal(digits)),
   },
-  does=(i, me) => {
-    [
-      @m.at(card, e => @m.by_id(e[i.card]), (c, e) => {
-        @m.always(
-          @m.apply(c.set(card.f.number, @m.none().as_personal()), more=[
-            c.set(card.f.pin, @m.none()),
-            c.set(card.f.pin_was, c[card.f.pin].digest_opt(pins)),
-            c.set(card.f.used_by, e[i.to].pointer_opt()),
-            c.set(card.f.marks, @m.empty()),
-            c.set(card.f.look, @m.lit(({ "plain": true } : Json))),
-          ]),
-        )
-      }),
-      @m.at(holder, _ => @m.by_id(me.id()), (h, e) => {
-        @m.always(
-          @m.apply(h.set(holder.f.tel, e[i.tel].inside(t => @m.some(t)))),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn blank_rules(i : Blank, me : @m.Me[Blank, Holder]) -> Array[@m.Step[Blank]] {
+  [
+    @m.at(card, e => @m.by_id(e[i.card]), (c, e) => {
+      @m.always(
+        card_pen.apply(c.set(card.f.number, @m.none().as_personal()), more=[
+          c.set(card.f.pin, @m.none()),
+          c.set(card.f.pin_was, c[card.f.pin].digest_opt(pins)),
+          c.set(card.f.used_by, e[i.to].pointer_opt()),
+          c.set(card.f.marks, @m.empty()),
+          c.set(card.f.look, @m.lit(({ "plain": true } : Json))),
+        ]),
+      )
+    }),
+    @m.at(holder, _ => @m.by_id(me.id()), (h, e) => {
+      @m.always(
+        holder_pen.apply(h.set(holder.f.tel, e[i.tel].inside(t => @m.some(t)))),
+      )
+    }),
+  ]
+}
 
 ///|
 let cards : @m.Module = @m.module_(
   "cards",
   [holder.part(), card.part(), blank.part()],
   wires=w => {
+    w.when_asked(blank, blank_rules)
     let by = card.f.holder
     w.compute(
       holder.f.last,

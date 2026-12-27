@@ -24,12 +24,12 @@ fn on_conditions(
     i => {
       (
         @m.at(cup, e => @m.by_id(e[i.one]), (x, e) => {
-          @m.when(one(i, x, e), @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+          @m.when(one(i, x, e), cup_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
             skip,
           )
         }),
         @m.at(cup, e => @m.by_id(e[i.one]), (x, e) => {
-          let does = @m.apply(x.set(f.m, @m.lit(2L)))
+          let does = cup_pen.apply(x.set(f.m, @m.lit(2L)))
           if else_ {
             @m.when(other(i, x, e), skip).otherwise(does)
           } else {
@@ -134,7 +134,7 @@ fn both_are_given(apart~ : Bool) -> String raise {
     does=(i, _) => {
       let gives = (which : @m.Field[Swap, @m.Id[Cup], @m.Told], n : Int64) => {
         @m.at(cup, e => @m.by_id(e[which], missing=@m.refuse(bad)), (x, _) => {
-          @m.always(@m.apply(x.set(f.n, @m.lit(n))))
+          @m.always(cup_pen.apply(x.set(f.n, @m.lit(n))))
         })
       }
       [gives(i.one, 1L), gives(i.other, 2L)]

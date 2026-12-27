@@ -483,9 +483,9 @@ fn Odd::module_(
   let pen = self.urns()
   let urn = pen.entity()
   let f = urn.f
-  let lid = @m.entity(@m.name("Lid"), c => {
+  let lid = @m.pen(@m.name("Lid"), c => {
     urn: c.refers("urn_id", urn.name, on_remove=@m.Refuse),
-  })
+  }).entity()
   let fills = self.stirs("Fills", pen, makes=true)
   let stirs = self.stirs("Stirs", pen, makes=self.makes())
   let more = (x : @m.Host[Urn, Stirs]) => x.set(f.n, x[f.n] + @m.lit(1L))

@@ -9,10 +9,13 @@ struct Visit {
 }
 
 ///|
-let visit : @m.Entity[Visit] = @m.entity(@m.name("Visit"), c => {
+let visit_pen : @m.Pen[Visit] = @m.pen(@m.name("Visit"), c => {
   guest: c.refers("guest_id", guest_.name),
   told: c.mutable("told", @m.bool),
 })
+
+///|
+let visit : @m.Entity[Visit] = visit_pen.entity()
 
 ///|
 struct Remark {
@@ -52,29 +55,38 @@ let sighting : @m.Interaction[Sighting, Unit, @m.System] = @m.interaction(
     }
   },
   once=@m.reported(i => [i.letter.col()]),
-  does=(i, _) => {
-    [
-      @m.at(visit, e => @m.by_id(e[i.visit], missing=@m.refuse(no_visit)), (
-        v,
-        e,
-      ) => {
-        @m.when(e[i.early], @m.refuse(too_early)).otherwise(
-          @m.apply(v.set(visit.f.told, @m.lit(true))),
-        )
-      }),
-    ]
-  },
 )
 
 ///|
+fn sighting_rules(
+  i : Sighting,
+  _ : @m.Me[Sighting, @m.System],
+) -> Array[@m.Step[Sighting]] {
+  [
+    @m.at(visit, e => @m.by_id(e[i.visit], missing=@m.refuse(no_visit)), (v, e) => {
+      @m.when(e[i.early], @m.refuse(too_early)).otherwise(
+        visit_pen.apply(v.set(visit.f.told, @m.lit(true))),
+      )
+    }),
+  ]
+}
+
+///|
 let visits : Array[@m.Module] = [
-  @m.module_("visits", [
-    guest_.part(),
-    visit.part(),
-    sighting.part(),
-    go_away.part(),
-    @m.unfinished_goes_to(@m.system).part(),
-  ]),
+  @m.module_(
+    "visits",
+    [
+      guest_.part(),
+      visit.part(),
+      sighting.part(),
+      go_away.part(),
+      @m.unfinished_goes_to(@m.system).part(),
+    ],
+    wires=w => {
+      w.when_asked(sighting, sighting_rules)
+      w.when_asked(go_away, go_away_rules)
+    },
+  ),
 ]
 
 ///|

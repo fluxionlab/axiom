@@ -24,7 +24,7 @@ fn word() -> @m.Type[String] {
 }
 
 ///|
-let card : @m.Entity[Card] = @m.entity(@m.name("Card"), c => {
+let card_pen : @m.Pen[Card] = @m.pen(@m.name("Card"), c => {
   let person = c.refers("person", person_name)
   let sponsor = c.refers("sponsor", person_name)
   {
@@ -48,6 +48,9 @@ let card : @m.Entity[Card] = @m.entity(@m.name("Card"), c => {
     most: c.mutable("most", @m.decimal(10, 4)),
   }
 })
+
+///|
+let card : @m.Entity[Card] = card_pen.entity()
 
 ///|
 let card_own : @m.Grant[Card] = @m.grant(

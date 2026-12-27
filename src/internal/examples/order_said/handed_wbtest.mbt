@@ -6,9 +6,12 @@ priv struct Slot {
 }
 
 ///|
-let slot : @m.Entity[Slot] = @m.entity(@m.name("Slot"), c => {
+let slot_pen : @m.Pen[Slot] = @m.pen(@m.name("Slot"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let slot : @m.Entity[Slot] = slot_pen.entity()
 
 ///|
 priv struct Game {
@@ -22,7 +25,7 @@ let words : @m.Type[String] = @m.text(least=0, most=20)
 
 ///|
 fn games(name : String) -> @m.Entity[Game] {
-  @m.entity(
+  @m.pen(
     @m.name(name),
     c => {
       slot: c.refers("slot_id", slot.name),
@@ -30,7 +33,7 @@ fn games(name : String) -> @m.Entity[Game] {
       at: c.mutable("at", @m.int),
     },
     keys=g => [@m.key([g.slot.col(), g.hint.col()], or_refuse=bad_game)],
-  )
+  ).entity()
 }
 
 ///|
@@ -70,7 +73,6 @@ let play : @m.Interaction[Play, Unit, @m.System] = @m.interaction(
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|

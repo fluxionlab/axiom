@@ -8,11 +8,14 @@ struct Sitter {
 }
 
 ///|
-let sitter : @m.Entity[Sitter] = @m.entity(@m.name("Sitter"), c => {
+let sitter_pen : @m.Pen[Sitter] = @m.pen(@m.name("Sitter"), c => {
   standing: c.erases(c.state("standing", all=[Welcome, Left], born=[Welcome]), on=[
     Left,
   ]),
 })
+
+///|
+let sitter : @m.Entity[Sitter] = sitter_pen.entity()
 
 ///|
 struct Wall {
@@ -20,9 +23,12 @@ struct Wall {
 }
 
 ///|
-let wall : @m.Entity[Wall] = @m.entity(@m.name("Wall"), c => {
+let wall_pen : @m.Pen[Wall] = @m.pen(@m.name("Wall"), c => {
   last: c.derived("last", @m.opt(@m.int)),
 })
+
+///|
+let wall : @m.Entity[Wall] = wall_pen.entity()
 
 ///|
 struct Portrait {
@@ -124,28 +130,28 @@ let hangs : @m.Interaction[Hangs, Unit, @m.System] = @m.interaction(
     ),
     name: i.arg("name", @m.personal(@m.text(least=1, most=20))),
   },
-  does=(i, _) => {
-    [
-      @m.at(wall, e => @m.by_id(e[i.wall]), (_, e) => {
-        @m.always(
-          @m.apply(
-            @m.born(portrait, _ => {
-              [
-                portrait.f.wall.from(e[i.wall]),
-                portrait.f.of.from(e[i.of]),
-                portrait.f.name.from(e[i.name]),
-                portrait.f.mark.from(@m.lit(0L)),
-                portrait.f.due.from(@m.none()),
-                portrait.f.rung.from(@m.lit(0L)),
-                portrait.f.going.born(Asked),
-              ]
-            }),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn hangs_rules(i : Hangs, _ : @m.Me[Hangs, @m.System]) -> Array[@m.Step[Hangs]] {
+  [
+    @m.at(wall, e => @m.by_id(e[i.wall]), (_, e) => {
+      @m.always(
+        portrait_pen.births(_ => {
+          [
+            portrait.f.wall.from(e[i.wall]),
+            portrait.f.of.from(e[i.of]),
+            portrait.f.name.from(e[i.name]),
+            portrait.f.mark.from(@m.lit(0L)),
+            portrait.f.due.from(@m.none()),
+            portrait.f.rung.from(@m.lit(0L)),
+            portrait.f.going.born(Asked),
+          ]
+        }),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Goes_ {
@@ -158,23 +164,20 @@ let goes_ : @m.Interaction[Goes_, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { of: i.arg_id("sitter_id", sitter.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(sitter, e => @m.by_id(e[i.of]), (p, _) => {
-        @m.always(
-          @m.apply(
-            p.moves(
-              sitter.f.standing,
-              from=[Welcome],
-              to=Left,
-              or_refuse=not_now,
-            ),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn goes__rules(i : Goes_, _ : @m.Me[Goes_, @m.System]) -> Array[@m.Step[Goes_]] {
+  [
+    @m.at(sitter, e => @m.by_id(e[i.of]), (p, _) => {
+      @m.always(
+        sitter_pen.apply(
+          p.moves(sitter.f.standing, from=[Welcome], to=Left, or_refuse=not_now),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Marks {
@@ -200,7 +203,7 @@ fn marks_it(by_who : Bool) -> @m.Interaction[Marks, Unit, @m.System] {
         @m.at(portrait, e => @m.by_id(e[i.of]), (p, e) => {
           let it = is_ann(by_who, p.id(), p[portrait.f.name])
           @m.always(
-            @m.apply(p.set(portrait.f.mark, one_or_other(it)), more=[
+            portrait_pen.apply(p.set(portrait.f.mark, one_or_other(it)), more=[
               p.set(
                 portrait.f.due,
                 @m.some(@m.choose(it, e[i.if_ann], e[i.if_not])),
@@ -226,7 +229,7 @@ fn[V] on_rings_once(
   p : @m.Host[Portrait, V],
   _ : @m.Event[Portrait, V],
 ) -> @m.Cases[Portrait, V] {
-  @m.always(@m.apply(p.set(portrait.f.rung, @m.lit(1L))))
+  @m.always(portrait_pen.apply(p.set(portrait.f.rung, @m.lit(1L))))
 }
 
 ///|
@@ -246,7 +249,7 @@ fn tells(by_who : Bool) -> @m.Process[Portrait, Stamp] {
     receipt=c => ({ no: c.col("no", @m.int), } : Stamp),
     completed=(_, p, _) => {
       @m.always(
-        @m.apply(
+        portrait_pen.apply(
           p.moves(
             portrait.f.going,
             from=[Asked, Unclear_],
@@ -258,7 +261,7 @@ fn tells(by_who : Bool) -> @m.Process[Portrait, Stamp] {
     },
     failed=(p, _) => {
       @m.always(
-        @m.apply(
+        portrait_pen.apply(
           p.moves(
             portrait.f.going,
             from=[Asked, Unclear_],
@@ -291,6 +294,8 @@ fn portraits(by_who : Bool, total~ : Bool = by_who) -> Array[@m.Module] {
         tells(by_who).part(),
       ],
       wires=w => {
+        w.when_asked(goes_, goes__rules)
+        w.when_asked(hangs, hangs_rules)
         w.on(rings_once.due(), [
           @m.at(portrait, _ => @m.own_row(), on_rings_once),
         ])
@@ -626,9 +631,12 @@ struct Porch {
 }
 
 ///|
-let porch : @m.Entity[Porch] = @m.entity(@m.name("Porch"), c => {
+let porch_pen : @m.Pen[Porch] = @m.pen(@m.name("Porch"), c => {
   colour: c.col("colour", @m.text(least=0, most=20)),
 })
+
+///|
+let porch : @m.Entity[Porch] = porch_pen.entity()
 
 ///|
 /// Which porch it is on tells his name, and so does the colour that is read off that porch.
@@ -641,13 +649,16 @@ struct Boarder {
 }
 
 ///|
-let boarder : @m.Entity[Boarder] = @m.entity(@m.name("Boarder"), c => {
+let boarder_pen : @m.Pen[Boarder] = @m.pen(@m.name("Boarder"), c => {
   on: c.refers("on_id", porch.name),
   other: c.refers("other_id", porch.name),
   colour: c.mutable("colour", @m.text(least=0, most=20)),
   of_other: c.mutable("of_other", @m.text(least=0, most=20)),
   counts: c.mutable("counts", @m.text(least=0, most=20)),
 })
+
+///|
+let boarder : @m.Entity[Boarder] = boarder_pen.entity()
 
 ///|
 /// He comes by way of the porch he is on, and counts as long as that does.
@@ -690,17 +701,15 @@ test "what is read off a row that personal data has chosen tells of it as well" 
         @m.at(porch, e => @m.by_id(e[i.a]), (_, e) => {
           let ann = e[i.name].or_erased(@m.lit("-")).equals(@m.lit("Ann"))
           @m.always(
-            @m.apply(
-              @m.born(boarder, _ => {
-                [
-                  boarder.f.on.from(@m.choose(ann, e[i.a], e[i.b])),
-                  boarder.f.other.from(e[i.b]),
-                  boarder.f.colour.from(@m.lit("none")),
-                  boarder.f.of_other.from(@m.lit("none")),
-                  boarder.f.counts.from(@m.lit("none")),
-                ]
-              }),
-            ),
+            boarder_pen.births(_ => {
+              [
+                boarder.f.on.from(@m.choose(ann, e[i.a], e[i.b])),
+                boarder.f.other.from(e[i.b]),
+                boarder.f.colour.from(@m.lit("none")),
+                boarder.f.of_other.from(@m.lit("none")),
+                boarder.f.counts.from(@m.lit("none")),
+              ]
+            }),
           )
         }),
       ]
@@ -715,7 +724,7 @@ test "what is read off a row that personal data has chosen tells of it as well" 
       [
         @m.at(boarder, e => @m.by_id(e[i.of]), (p, _) => {
           @m.always(
-            @m.apply(
+            boarder_pen.apply(
               p.set(boarder.f.colour, p[boarder.f.on.then(porch.f.colour)]),
               more=[
                 p.set(

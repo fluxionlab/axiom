@@ -25,7 +25,7 @@ priv struct One[T, K] {
 fn[T, K] only(
   column : (@m.Columns[One[T, K]]) -> @m.Field[One[T, K], T, K],
 ) -> Array[@m.Module] {
-  let x = @m.entity(@m.name("X"), c => { one: column(c), })
+  let x = @m.pen(@m.name("X"), c => { one: column(c), }).entity()
   [@m.module_("m", [x.part()])]
 }
 
@@ -72,12 +72,12 @@ priv struct Paper {
 fn shared(
   to : (@m.Columns[Paper]) -> @m.Field[Paper, @m.Id[Unit], @m.Once],
 ) -> Array[@m.Module] {
-  let paper = @m.entity(@m.name("Paper"), c => {
+  let paper = @m.pen(@m.name("Paper"), c => {
     let by = c.caller("by", user_name)
     let to = to(c)
     let text = c.col("text", @m.personal(@m.text(least=0, most=200)))
     { by, to, text: c.shared_with(c.held_by(text, by), to), }
-  })
+  }).entity()
   [@m.module_("m", [paper.part()])]
 }
 
@@ -89,9 +89,12 @@ priv struct OtherShop {
 
 ///|
 /// Another declaration under the name of an entity that is there.
-let other_shop : @m.Entity[OtherShop] = @m.entity(@m.name("Shop"), c => {
+let other_shop_pen : @m.Pen[OtherShop] = @m.pen(@m.name("Shop"), c => {
   owner: c.caller("owner", user_name),
 })
+
+///|
+let other_shop : @m.Entity[OtherShop] = other_shop_pen.entity()
 
 ///|
 /// The entity that is in the module, where a shop belongs to whoever runs it now.
@@ -100,9 +103,12 @@ priv struct Shop {
 }
 
 ///|
-let shop : @m.Entity[Shop] = @m.entity(@m.name("Shop"), c => {
+let shop_pen : @m.Pen[Shop] = @m.pen(@m.name("Shop"), c => {
   owner: c.derived("owner", @m.points_to(user_name, why="who runs it now")),
 })
+
+///|
+let shop : @m.Entity[Shop] = shop_pen.entity()
 
 ///|
 priv struct Note {
@@ -111,7 +117,7 @@ priv struct Note {
 }
 
 ///|
-let note : @m.Entity[Note] = @m.entity(@m.name("Note"), c => {
+let note_pen : @m.Pen[Note] = @m.pen(@m.name("Note"), c => {
   let shop = c.refers("shop_id", other_shop.name)
   {
     shop,
@@ -121,6 +127,9 @@ let note : @m.Entity[Note] = @m.entity(@m.name("Note"), c => {
     ),
   }
 })
+
+///|
+let note : @m.Entity[Note] = note_pen.entity()
 
 ///|
 priv struct Bare {
@@ -392,9 +401,10 @@ let own : Array[Example] = [
     "the way to the owner goes along a column that is not there",
     [
       {
-        let shop : @m.Entity[Bare] = @m.entity(@m.name("Shop"), c => {
+        let shop_pen : @m.Pen[Bare] = @m.pen(@m.name("Shop"), c => {
           title: c.col("title", @m.int),
         })
+        let shop : @m.Entity[Bare] = shop_pen.entity()
         @m.module_("m", [shop.part(), note.part()])
       },
     ],

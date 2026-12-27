@@ -15,11 +15,10 @@ fn by_numbers(
     @m.at(
       kiosk,
       (e : @m.Event[Kiosk, Moves_in]) => {
-        @m.or_born([f.depot.matches(e[moves_in.f.depot]), f.k.matches(k(e))], [
-          f.m.from(k(e)),
-          f.n.from(@m.lit(n)),
-          f.st.born(In),
-        ])
+        kiosk_pen.or_born(
+          [f.depot.matches(e[moves_in.f.depot]), f.k.matches(k(e))],
+          [f.m.from(k(e)), f.n.from(@m.lit(n)), f.st.born(In)],
+        )
       },
       (_, _) => @m.always(@m.skip(why="there is one")),
     )
@@ -111,11 +110,10 @@ test "a number that is the same either way is known, whatever it is asked by" {
       @m.at(
         kiosk,
         (e : @m.Event[Kiosk, Hires]) => {
-          @m.or_born([f.depot.matches(e[hires.f.depot]), f.k.matches(k(e))], [
-            f.m.from(@m.lit(n)),
-            f.n.from(@m.lit(n)),
-            f.st.born(In),
-          ])
+          kiosk_pen.or_born(
+            [f.depot.matches(e[hires.f.depot]), f.k.matches(k(e))],
+            [f.m.from(@m.lit(n)), f.n.from(@m.lit(n)), f.st.born(In)],
+          )
         },
         (_, _) => @m.always(@m.skip(why="there is one")),
       )

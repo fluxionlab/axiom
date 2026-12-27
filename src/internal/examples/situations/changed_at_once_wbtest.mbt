@@ -32,9 +32,12 @@ struct LockerRoom {
 }
 
 ///|
-let locker_room : @m.Entity[LockerRoom] = @m.entity(@m.name("LockerRoom"), c => {
+let locker_room_pen : @m.Pen[LockerRoom] = @m.pen(@m.name("LockerRoom"), c => {
   taken: c.derived("taken", @m.int),
 })
+
+///|
+let locker_room : @m.Entity[LockerRoom] = locker_room_pen.entity()
 
 ///|
 struct Locker {
@@ -49,7 +52,7 @@ struct Locker {
 let locker_no : @m.Refusal = @m.refusal("locker_no", status=409)
 
 ///|
-let locker : @m.Entity[Locker] = @m.entity(
+let locker_pen : @m.Pen[Locker] = @m.pen(
   @m.name("Locker"),
   c => {
     room: c.refers("room_id", locker_room.name),
@@ -60,6 +63,9 @@ let locker : @m.Entity[Locker] = @m.entity(
   },
   keys=c => [@m.key([c.room.col(), c.k.col()], or_refuse=locker_no)],
 )
+
+///|
+let locker : @m.Entity[Locker] = locker_pen.entity()
 
 ///|
 struct HandOut {
@@ -148,7 +154,7 @@ fn lockers(
     }
   }
   let make = (k : Int64, e : @m.Event[Locker, HandOut], i : HandOut) => {
-    @m.or_born([f.room.matches(e[i.room]), f.k.matches(@m.lit(k))], [
+    locker_pen.or_born([f.room.matches(e[i.room]), f.k.matches(@m.lit(k))], [
       f.n.from(@m.lit(0L)),
       f.m.from(@m.lit(0L)),
       f.st.born(Free),
@@ -174,7 +180,7 @@ fn lockers(
       let skip = @m.skip(why="it is another")
       let makes = @m.at(locker, e => make(5L, e, i), (x, _) => {
         @m.always(
-          @m.apply(
+          locker_pen.apply(
             match at_once {
               TheSame => x.set(f.n, @m.lit(0L))
               GetsNumber7 => x.set(f.k, @m.lit(7L))
@@ -208,7 +214,7 @@ fn lockers(
           order_by=[f.k.rising()],
           rows=@m.WithNew,
           (x, _) => {
-            let then = @m.apply(x.set(f.m, @m.lit(1L)))
+            let then = locker_pen.apply(x.set(f.m, @m.lit(1L)))
             if by_set {
               @m.always(then)
             } else {
@@ -220,13 +226,13 @@ fn lockers(
       let other = match looks {
         ForNumber7 =>
           @m.at(locker, e => make(7L, e, i), (x, _) => {
-            @m.always(@m.apply(x.set(f.m, @m.lit(1L))))
+            @m.always(locker_pen.apply(x.set(f.m, @m.lit(1L))))
           })
         WithOne(by_set) | ThatAreTaken(by_set) => goes_through(by_set)
         ForTheTotal =>
           @m.at(locker, e => @m.by_id(e[i.one]), (x, _) => {
             @m.always(
-              @m.apply(
+              locker_pen.apply(
                 x.moves(f.st, from=[Free], to=Taken, or_refuse=locker_no),
                 more=[x.set(f.m, x[f.room.then(locker_room.f.taken)])],
               ),

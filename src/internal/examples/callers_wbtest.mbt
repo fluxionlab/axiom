@@ -27,7 +27,6 @@ let r10_actdo : @m.Interaction[Unit, Unit, Membership] = @m.interaction(
   who=r10_vip_mate,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -41,7 +40,6 @@ let r32_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   who=r32_loose_who,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -55,7 +53,6 @@ let s04_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   who=s04_w_,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -70,7 +67,6 @@ let r48_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   who=person,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -80,7 +76,7 @@ struct R05Seat {
 }
 
 ///|
-let r05_seat : @m.Entity[R05Seat] = @m.entity(@m.name("Seat"), c => {
+let r05_seat_pen : @m.Pen[R05Seat] = @m.pen(@m.name("Seat"), c => {
   row: c.refers("member_id", membership.name),
   label: c.col(
     "label",
@@ -90,6 +86,9 @@ let r05_seat : @m.Entity[R05Seat] = @m.entity(@m.name("Seat"), c => {
     ),
   ),
 })
+
+///|
+let r05_seat : @m.Entity[R05Seat] = r05_seat_pen.entity()
 
 ///|
 let r05_seated : @m.Who[R05Seat] = @m.acting(
@@ -106,7 +105,6 @@ let r05_actdo : @m.Interaction[Unit, Unit, R05Seat] = @m.interaction(
   who=r05_seated,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -115,7 +113,7 @@ struct R06Robot {
 }
 
 ///|
-let r06_robot : @m.Entity[R06Robot] = @m.entity(@m.name("Robot"), c => {
+let r06_robot_pen : @m.Pen[R06Robot] = @m.pen(@m.name("Robot"), c => {
   name: c.col(
     "name",
     @m.not_personal(
@@ -124,6 +122,9 @@ let r06_robot : @m.Entity[R06Robot] = @m.entity(@m.name("Robot"), c => {
     ),
   ),
 })
+
+///|
+let r06_robot : @m.Entity[R06Robot] = r06_robot_pen.entity()
 
 ///|
 let r06_person2 : @m.Who[R06Robot] = @m.callers("person", of=r06_robot, live=_ => {
@@ -136,7 +137,6 @@ let r06_actdo : @m.Interaction[Unit, Unit, R06Robot] = @m.interaction(
   who=r06_person2,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -145,9 +145,12 @@ struct R58Seat {
 }
 
 ///|
-let r58_seat : @m.Entity[R58Seat] = @m.entity(@m.name("Seat"), c => {
+let r58_seat_pen : @m.Pen[R58Seat] = @m.pen(@m.name("Seat"), c => {
   row: c.refers("member_id", membership.name),
 })
+
+///|
+let r58_seat : @m.Entity[R58Seat] = r58_seat_pen.entity()
 
 ///|
 let r58_seated : @m.Who[R58Seat] = @m.acting(
@@ -164,7 +167,6 @@ let r58_actdo : @m.Interaction[Unit, Unit, R58Seat] = @m.interaction(
   who=r58_seated,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -174,10 +176,13 @@ struct U01K {
 }
 
 ///|
-let u01_k_ : @m.Entity[U01K] = @m.entity(@m.name("K"), c => {
+let u01_k__pen : @m.Pen[U01K] = @m.pen(@m.name("K"), c => {
   by: c.caller("by", user.name),
   n: c.col("n", @m.int),
 })
+
+///|
+let u01_k_ : @m.Entity[U01K] = u01_k__pen.entity()
 
 ///|
 struct U01A {
@@ -191,7 +196,6 @@ let u01_actdo : @m.Interaction[U01A, Unit, @m.System] = @m.interaction(
   i => { rows: i.appends(u01_k_), },
   outcome=@m.done(),
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -200,9 +204,12 @@ struct A01Seat {
 }
 
 ///|
-let a01_seat : @m.Entity[A01Seat] = @m.entity(@m.name("Seat"), c => {
+let a01_seat_pen : @m.Pen[A01Seat] = @m.pen(@m.name("Seat"), c => {
   row: c.refers("member_id", membership.name),
 })
+
+///|
+let a01_seat : @m.Entity[A01Seat] = a01_seat_pen.entity()
 
 ///|
 let a01_seated : @m.Who[A01Seat] = @m.acting(
@@ -219,7 +226,6 @@ let a01_actdo : @m.Interaction[Unit, Unit, A01Seat] = @m.interaction(
   who=a01_seated,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -228,9 +234,12 @@ struct A04Seat {
 }
 
 ///|
-let a04_seat : @m.Entity[A04Seat] = @m.entity(@m.name("Seat"), c => {
+let a04_seat_pen : @m.Pen[A04Seat] = @m.pen(@m.name("Seat"), c => {
   row: c.refers("member_id", user.name),
 })
+
+///|
+let a04_seat : @m.Entity[A04Seat] = a04_seat_pen.entity()
 
 ///|
 let a04_seated : @m.Who[A04Seat] = @m.acting(
@@ -247,7 +256,6 @@ let a04_actdo : @m.Interaction[Unit, Unit, A04Seat] = @m.interaction(
   who=a04_seated,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -263,7 +271,6 @@ let q13_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -279,7 +286,6 @@ let q13x_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -289,10 +295,13 @@ struct Q55Acct {
 }
 
 ///|
-let q55_acct : @m.Entity[Q55Acct] = @m.entity(@m.name("Acct"), c => {
+let q55_acct_pen : @m.Pen[Q55Acct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let q55_acct : @m.Entity[Q55Acct] = q55_acct_pen.entity()
 
 ///|
 let q55_peep : @m.Who[Q55Acct] = @m.callers("peep", of=q55_acct)
@@ -303,7 +312,6 @@ let q55_actdo : @m.Interaction[Unit, Unit, Q55Acct] = @m.interaction(
   who=q55_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -313,10 +321,13 @@ struct Q55bAcct {
 }
 
 ///|
-let q55b_acct : @m.Entity[Q55bAcct] = @m.entity(@m.name("Acct"), c => {
+let q55b_acct_pen : @m.Pen[Q55bAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let q55b_acct : @m.Entity[Q55bAcct] = q55b_acct_pen.entity()
 
 ///|
 let q55b_peep : @m.Who[Q55bAcct] = @m.callers(
@@ -331,7 +342,6 @@ let q55b_actdo : @m.Interaction[Unit, Unit, Q55bAcct] = @m.interaction(
   who=q55b_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -341,10 +351,13 @@ struct Q55cAcct {
 }
 
 ///|
-let q55c_acct : @m.Entity[Q55cAcct] = @m.entity(@m.name("Acct"), c => {
+let q55c_acct_pen : @m.Pen[Q55cAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let q55c_acct : @m.Entity[Q55cAcct] = q55c_acct_pen.entity()
 
 ///|
 let q55c_peep : @m.Who[Q55cAcct] = @m.callers(
@@ -360,7 +373,6 @@ let q55c_actdo : @m.Interaction[Unit, Unit, Q55cAcct] = @m.interaction(
   who=q55c_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -369,9 +381,12 @@ struct Q55dAcct {
 }
 
 ///|
-let q55d_acct : @m.Entity[Q55dAcct] = @m.entity(@m.name("Acct"), c => {
+let q55d_acct_pen : @m.Pen[Q55dAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
 })
+
+///|
+let q55d_acct : @m.Entity[Q55dAcct] = q55d_acct_pen.entity()
 
 ///|
 let q55d_peep : @m.Who[Q55dAcct] = @m.callers("peep", of=q55d_acct, live=_ => {
@@ -384,7 +399,6 @@ let q55d_actdo : @m.Interaction[Unit, Unit, Q55dAcct] = @m.interaction(
   who=q55d_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -393,9 +407,12 @@ struct Q55xAcct {
 }
 
 ///|
-let q55x_acct : @m.Entity[Q55xAcct] = @m.entity(@m.name("Acct"), c => {
+let q55x_acct_pen : @m.Pen[Q55xAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
 })
+
+///|
+let q55x_acct : @m.Entity[Q55xAcct] = q55x_acct_pen.entity()
 
 ///|
 let q55x_peep : @m.Who[Q55xAcct] = @m.callers("peep", of=q55x_acct)
@@ -406,7 +423,6 @@ let q55x_actdo : @m.Interaction[Unit, Unit, Q55xAcct] = @m.interaction(
   who=q55x_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -416,10 +432,13 @@ struct Q55yAcct {
 }
 
 ///|
-let q55y_acct : @m.Entity[Q55yAcct] = @m.entity(@m.name("Acct"), c => {
+let q55y_acct_pen : @m.Pen[Q55yAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let q55y_acct : @m.Entity[Q55yAcct] = q55y_acct_pen.entity()
 
 ///|
 let q55y_peep : @m.Who[Q55yAcct] = @m.callers(
@@ -434,7 +453,6 @@ let q55y_actdo : @m.Interaction[Unit, Unit, Q55yAcct] = @m.interaction(
   who=q55y_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -446,7 +464,7 @@ struct Q56Cust {
 }
 
 ///|
-let q56_cust : @m.Entity[Q56Cust] = @m.entity(@m.name("Cust"), c => {
+let q56_cust_pen : @m.Pen[Q56Cust] = @m.pen(@m.name("Cust"), c => {
   nick: c.held_by_itself(
     c.mutable("nick", @m.personal(@m.text(least=0, most=200))),
   ),
@@ -464,6 +482,9 @@ let q56_cust : @m.Entity[Q56Cust] = @m.entity(@m.name("Cust"), c => {
     Life::Off,
   ]),
 })
+
+///|
+let q56_cust : @m.Entity[Q56Cust] = q56_cust_pen.entity()
 
 ///|
 let q56_peep : @m.Who[Q56Cust] = @m.callers("peep", of=q56_cust, live=me => {
@@ -476,7 +497,6 @@ let q56_actdo : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   who=@m.anyone,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -485,7 +505,6 @@ let q56_actdo1 : @m.Interaction[Unit, Unit, Q56Cust] = @m.interaction(
   who=q56_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -497,7 +516,7 @@ struct Q56bCust {
 }
 
 ///|
-let q56b_cust : @m.Entity[Q56bCust] = @m.entity(@m.name("Cust"), c => {
+let q56b_cust_pen : @m.Pen[Q56bCust] = @m.pen(@m.name("Cust"), c => {
   nick: c.held_by_itself(
     c.mutable("nick", @m.personal(@m.text(least=0, most=200))),
   ),
@@ -515,6 +534,9 @@ let q56b_cust : @m.Entity[Q56bCust] = @m.entity(@m.name("Cust"), c => {
     Life::Off,
   ]),
 })
+
+///|
+let q56b_cust : @m.Entity[Q56bCust] = q56b_cust_pen.entity()
 
 ///|
 let q56b_peep : @m.Who[Q56bCust] = @m.callers(
@@ -529,7 +551,6 @@ let q56b_actdo : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   who=@m.anyone,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -538,7 +559,6 @@ let q56b_actdo1 : @m.Interaction[Unit, Unit, Q56bCust] = @m.interaction(
   who=q56b_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -550,7 +570,7 @@ struct Q56xCust {
 }
 
 ///|
-let q56x_cust : @m.Entity[Q56xCust] = @m.entity(@m.name("Cust"), c => {
+let q56x_cust_pen : @m.Pen[Q56xCust] = @m.pen(@m.name("Cust"), c => {
   nick: c.held_by_itself(
     c.mutable("nick", @m.personal(@m.text(least=0, most=200))),
   ),
@@ -570,6 +590,9 @@ let q56x_cust : @m.Entity[Q56xCust] = @m.entity(@m.name("Cust"), c => {
 })
 
 ///|
+let q56x_cust : @m.Entity[Q56xCust] = q56x_cust_pen.entity()
+
+///|
 let q56x_peep : @m.Who[Q56xCust] = @m.callers("peep", of=q56x_cust, live=me => {
   [(me[q56x_cust.f.life].among([Life::On]), nope)]
 })
@@ -580,7 +603,6 @@ let q56x_actdo : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   who=@m.anyone,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -589,7 +611,6 @@ let q56x_actdo1 : @m.Interaction[Unit, Unit, Q56xCust] = @m.interaction(
   who=q56x_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -605,7 +626,6 @@ let q59_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -624,7 +644,6 @@ let q59x_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -646,7 +665,6 @@ let q59y_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -657,11 +675,14 @@ struct Q66Crew {
 }
 
 ///|
-let q66_crew : @m.Entity[Q66Crew] = @m.entity(@m.name("Crew"), c => {
+let q66_crew_pen : @m.Pen[Q66Crew] = @m.pen(@m.name("Crew"), c => {
   user: c.refers("user_id", user.name),
   n: c.col("n", @m.int),
   life: c.state("life", all=[Life::On, Off], born=[Life::On]),
 })
+
+///|
+let q66_crew : @m.Entity[Q66Crew] = q66_crew_pen.entity()
 
 ///|
 let q66_mate : @m.Who[Q66Crew] = @m.acting(
@@ -678,7 +699,6 @@ let q66_actdo : @m.Interaction[Unit, Unit, Q66Crew] = @m.interaction(
   who=q66_mate,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -689,11 +709,14 @@ struct Q66xCrew {
 }
 
 ///|
-let q66x_crew : @m.Entity[Q66xCrew] = @m.entity(@m.name("Crew"), c => {
+let q66x_crew_pen : @m.Pen[Q66xCrew] = @m.pen(@m.name("Crew"), c => {
   user: c.refers("user_id", user.name),
   n: c.col("n", @m.int),
   life: c.state("life", all=[Life::On, Off], born=[Life::On]),
 })
+
+///|
+let q66x_crew : @m.Entity[Q66xCrew] = q66x_crew_pen.entity()
 
 ///|
 let q66x_mate : @m.Who[Q66xCrew] = @m.acting(
@@ -710,7 +733,6 @@ let q66x_actdo : @m.Interaction[Unit, Unit, Q66xCrew] = @m.interaction(
   who=q66x_mate,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -726,7 +748,7 @@ struct Q68Acct {
 }
 
 ///|
-let q68_acct : @m.Entity[Q68Acct] = @m.entity(@m.name("Acct"), c => {
+let q68_acct_pen : @m.Pen[Q68Acct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state(
     "st",
@@ -734,6 +756,9 @@ let q68_acct : @m.Entity[Q68Acct] = @m.entity(@m.name("Acct"), c => {
     born=[SlotState::Draft, SlotState::Open, SlotState::Closed],
   ),
 })
+
+///|
+let q68_acct : @m.Entity[Q68Acct] = q68_acct_pen.entity()
 
 ///|
 let q68_peep : @m.Who[Q68Acct] = @m.callers("peep", of=q68_acct, live=me => {
@@ -752,7 +777,6 @@ let q68_actdo : @m.Interaction[Unit, Unit, Q68Acct] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -768,7 +792,7 @@ struct Q68bAcct {
 }
 
 ///|
-let q68b_acct : @m.Entity[Q68bAcct] = @m.entity(@m.name("Acct"), c => {
+let q68b_acct_pen : @m.Pen[Q68bAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state(
     "st",
@@ -776,6 +800,9 @@ let q68b_acct : @m.Entity[Q68bAcct] = @m.entity(@m.name("Acct"), c => {
     born=[SlotState::Draft, SlotState::Open, SlotState::Closed],
   ),
 })
+
+///|
+let q68b_acct : @m.Entity[Q68bAcct] = q68b_acct_pen.entity()
 
 ///|
 let q68b_peep : @m.Who[Q68bAcct] = @m.callers("peep", of=q68b_acct, live=me => {
@@ -794,7 +821,6 @@ let q68b_actdo : @m.Interaction[Unit, Unit, Q68bAcct] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -810,7 +836,7 @@ struct Q68cAcct {
 }
 
 ///|
-let q68c_acct : @m.Entity[Q68cAcct] = @m.entity(@m.name("Acct"), c => {
+let q68c_acct_pen : @m.Pen[Q68cAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state(
     "st",
@@ -818,6 +844,9 @@ let q68c_acct : @m.Entity[Q68cAcct] = @m.entity(@m.name("Acct"), c => {
     born=[SlotState::Draft, SlotState::Open, SlotState::Closed],
   ),
 })
+
+///|
+let q68c_acct : @m.Entity[Q68cAcct] = q68c_acct_pen.entity()
 
 ///|
 let q68c_peep : @m.Who[Q68cAcct] = @m.callers("peep", of=q68c_acct, live=me => {
@@ -833,7 +862,6 @@ let q68c_actdo : @m.Interaction[Unit, Unit, Q68cAcct] = @m.interaction(
   who=q68c_peep.even_if_not_live([q68c_paused_], why=" "),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -842,9 +870,12 @@ struct Q68dSeat8 {
 }
 
 ///|
-let q68d_seat8 : @m.Entity[Q68dSeat8] = @m.entity(@m.name("Seat8"), c => {
+let q68d_seat8_pen : @m.Pen[Q68dSeat8] = @m.pen(@m.name("Seat8"), c => {
   u: c.refers("u_id", user.name),
 })
+
+///|
+let q68d_seat8 : @m.Entity[Q68dSeat8] = q68d_seat8_pen.entity()
 
 ///|
 let q68d_sat : @m.Who[Q68dSeat8] = @m.acting(
@@ -861,7 +892,6 @@ let q68d_actdo : @m.Interaction[Unit, Unit, Q68dSeat8] = @m.interaction(
   who=q68d_sat,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -877,7 +907,7 @@ struct Q68xAcct {
 }
 
 ///|
-let q68x_acct : @m.Entity[Q68xAcct] = @m.entity(@m.name("Acct"), c => {
+let q68x_acct_pen : @m.Pen[Q68xAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state(
     "st",
@@ -885,6 +915,9 @@ let q68x_acct : @m.Entity[Q68xAcct] = @m.entity(@m.name("Acct"), c => {
     born=[SlotState::Draft, SlotState::Open, SlotState::Closed],
   ),
 })
+
+///|
+let q68x_acct : @m.Entity[Q68xAcct] = q68x_acct_pen.entity()
 
 ///|
 let q68x_peep : @m.Who[Q68xAcct] = @m.callers("peep", of=q68x_acct, live=me => {
@@ -903,7 +936,6 @@ let q68x_actdo : @m.Interaction[Unit, Unit, Q68xAcct] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -919,7 +951,7 @@ struct Q68yAcct {
 }
 
 ///|
-let q68y_acct : @m.Entity[Q68yAcct] = @m.entity(@m.name("Acct"), c => {
+let q68y_acct_pen : @m.Pen[Q68yAcct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state(
     "st",
@@ -927,6 +959,9 @@ let q68y_acct : @m.Entity[Q68yAcct] = @m.entity(@m.name("Acct"), c => {
     born=[SlotState::Draft, SlotState::Open, SlotState::Closed],
   ),
 })
+
+///|
+let q68y_acct : @m.Entity[Q68yAcct] = q68y_acct_pen.entity()
 
 ///|
 let q68y_peep : @m.Who[Q68yAcct] = @m.callers("peep", of=q68y_acct, live=me => {
@@ -945,7 +980,6 @@ let q68y_actdo : @m.Interaction[Unit, Unit, Q68yAcct] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -955,13 +989,16 @@ struct V01Acct {
 }
 
 ///|
-let v01_acct : @m.Entity[V01Acct] = @m.entity(@m.name("Acct"), c => {
+let v01_acct_pen : @m.Pen[V01Acct] = @m.pen(@m.name("Acct"), c => {
   name: c.col(
     "name",
     @m.not_personal(@m.text(least=0, most=200), why="a name to show"),
   ),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let v01_acct : @m.Entity[V01Acct] = v01_acct_pen.entity()
 
 ///|
 let v01_peep : @m.Who[V01Acct] = @m.callers("peep", of=v01_acct, live=_ => [])
@@ -972,7 +1009,6 @@ let v01_actdo : @m.Interaction[Unit, Unit, V01Acct] = @m.interaction(
   who=v01_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -982,13 +1018,16 @@ struct V02Acct {
 }
 
 ///|
-let v02_acct : @m.Entity[V02Acct] = @m.entity(@m.name("Acct"), c => {
+let v02_acct_pen : @m.Pen[V02Acct] = @m.pen(@m.name("Acct"), c => {
   name: c.col(
     "name",
     @m.not_personal(@m.text(least=0, most=200), why="a name to show"),
   ),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let v02_acct : @m.Entity[V02Acct] = v02_acct_pen.entity()
 
 ///|
 let v02_peep : @m.Who[V02Acct] = @m.callers("peep", of=v02_acct, live=_ => {
@@ -1001,7 +1040,6 @@ let v02_actdo : @m.Interaction[Unit, Unit, V02Acct] = @m.interaction(
   who=v02_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1011,13 +1049,16 @@ struct V03Acct {
 }
 
 ///|
-let v03_acct : @m.Entity[V03Acct] = @m.entity(@m.name("Acct"), c => {
+let v03_acct_pen : @m.Pen[V03Acct] = @m.pen(@m.name("Acct"), c => {
   name: c.col(
     "name",
     @m.not_personal(@m.text(least=0, most=200), why="a name to show"),
   ),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let v03_acct : @m.Entity[V03Acct] = v03_acct_pen.entity()
 
 ///|
 let v03_peep : @m.Who[V03Acct] = @m.callers("peep", of=v03_acct, live=me => {
@@ -1030,7 +1071,6 @@ let v03_actdo : @m.Interaction[Unit, Unit, V03Acct] = @m.interaction(
   who=v03_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1040,13 +1080,16 @@ struct V04Acct {
 }
 
 ///|
-let v04_acct : @m.Entity[V04Acct] = @m.entity(@m.name("Acct"), c => {
+let v04_acct_pen : @m.Pen[V04Acct] = @m.pen(@m.name("Acct"), c => {
   name: c.col(
     "name",
     @m.not_personal(@m.text(least=0, most=200), why="a name to show"),
   ),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let v04_acct : @m.Entity[V04Acct] = v04_acct_pen.entity()
 
 ///|
 let v04_peep : @m.Who[V04Acct] = @m.callers("peep", of=v04_acct, live=me => {
@@ -1059,7 +1102,6 @@ let v04_actdo : @m.Interaction[Unit, Unit, V04Acct] = @m.interaction(
   who=v04_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1069,13 +1111,16 @@ struct V05Acct {
 }
 
 ///|
-let v05_acct : @m.Entity[V05Acct] = @m.entity(@m.name("Acct"), c => {
+let v05_acct_pen : @m.Pen[V05Acct] = @m.pen(@m.name("Acct"), c => {
   name: c.col(
     "name",
     @m.not_personal(@m.text(least=0, most=200), why="a name to show"),
   ),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let v05_acct : @m.Entity[V05Acct] = v05_acct_pen.entity()
 
 ///|
 let v05_peep : @m.Who[V05Acct] = @m.callers("peep", of=v05_acct, live=me => {
@@ -1088,7 +1133,6 @@ let v05_actdo : @m.Interaction[Unit, Unit, V05Acct] = @m.interaction(
   who=v05_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1098,10 +1142,13 @@ struct V06bSeat9 {
 }
 
 ///|
-let v06b_seat9 : @m.Entity[V06bSeat9] = @m.entity(@m.name("Seat9"), c => {
+let v06b_seat9_pen : @m.Pen[V06bSeat9] = @m.pen(@m.name("Seat9"), c => {
   u: c.refers("u_id", user.name),
   st: c.state("st", all=[Life::On, Off], born=[Life::On]),
 })
+
+///|
+let v06b_seat9 : @m.Entity[V06bSeat9] = v06b_seat9_pen.entity()
 
 ///|
 let v06b_sat : @m.Who[V06bSeat9] = @m.acting(
@@ -1118,7 +1165,6 @@ let v06b_actdo : @m.Interaction[Unit, Unit, V06bSeat9] = @m.interaction(
   who=v06b_sat,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1127,7 +1173,6 @@ let v06b_actdo1 : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   who=@m.anyone,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1137,10 +1182,13 @@ struct V07bSeat9 {
 }
 
 ///|
-let v07b_seat9 : @m.Entity[V07bSeat9] = @m.entity(@m.name("Seat9"), c => {
+let v07b_seat9_pen : @m.Pen[V07bSeat9] = @m.pen(@m.name("Seat9"), c => {
   u: c.refers("u_id", user.name),
   st: c.state("st", all=[Life::On, Off], born=[Life::On]),
 })
+
+///|
+let v07b_seat9 : @m.Entity[V07bSeat9] = v07b_seat9_pen.entity()
 
 ///|
 let v07b_sat : @m.Who[V07bSeat9] = @m.acting(
@@ -1157,7 +1205,6 @@ let v07b_actdo : @m.Interaction[Unit, Unit, V07bSeat9] = @m.interaction(
   who=v07b_sat.even_if_not_live([nope], why="who left still sees earlier work"),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1166,7 +1213,6 @@ let v07b_actdo1 : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   who=@m.anyone,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1176,10 +1222,13 @@ struct V07cSeat9 {
 }
 
 ///|
-let v07c_seat9 : @m.Entity[V07cSeat9] = @m.entity(@m.name("Seat9"), c => {
+let v07c_seat9_pen : @m.Pen[V07cSeat9] = @m.pen(@m.name("Seat9"), c => {
   u: c.refers("u_id", user.name),
   st: c.state("st", all=[Life::On, Off], born=[Life::On]),
 })
+
+///|
+let v07c_seat9 : @m.Entity[V07cSeat9] = v07c_seat9_pen.entity()
 
 ///|
 let v07c_sat : @m.Who[V07cSeat9] = @m.acting(
@@ -1196,7 +1245,6 @@ let v07c_actdo : @m.Interaction[Unit, Unit, V07cSeat9] = @m.interaction(
   who=v07c_sat,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1205,7 +1253,6 @@ let v07c_actdo1 : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   who=@m.anyone,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1214,9 +1261,12 @@ struct W01Desk {
 }
 
 ///|
-let w01_desk : @m.Entity[W01Desk] = @m.entity(@m.name("Desk"), c => {
+let w01_desk_pen : @m.Pen[W01Desk] = @m.pen(@m.name("Desk"), c => {
   of: c.refers("of_id", @m.name("Staff")),
 })
+
+///|
+let w01_desk : @m.Entity[W01Desk] = w01_desk_pen.entity()
 
 ///|
 let w01_sitting : @m.Who[W01Desk] = @m.callers("sitting", of=w01_desk, live=me => {
@@ -1229,7 +1279,6 @@ let w01_actdo : @m.Interaction[Unit, Unit, W01Desk] = @m.interaction(
   who=w01_sitting,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1238,9 +1287,12 @@ struct W02Desk {
 }
 
 ///|
-let w02_desk : @m.Entity[W02Desk] = @m.entity(@m.name("Desk"), c => {
+let w02_desk_pen : @m.Pen[W02Desk] = @m.pen(@m.name("Desk"), c => {
   of: c.refers("of_id", user.name),
 })
+
+///|
+let w02_desk : @m.Entity[W02Desk] = w02_desk_pen.entity()
 
 ///|
 let w02_sitting : @m.Who[W02Desk] = @m.callers("sitting", of=w02_desk, live=me => {
@@ -1253,7 +1305,6 @@ let w02_actdo : @m.Interaction[Unit, Unit, W02Desk] = @m.interaction(
   who=w02_sitting,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1262,9 +1313,12 @@ struct W03Acct {
 }
 
 ///|
-let w03_acct : @m.Entity[W03Acct] = @m.entity(@m.name("Acct"), c => {
+let w03_acct_pen : @m.Pen[W03Acct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
 })
+
+///|
+let w03_acct : @m.Entity[W03Acct] = w03_acct_pen.entity()
 
 ///|
 let w03_peep : @m.Who[W03Acct] = @m.callers("peep", of=w03_acct)
@@ -1275,7 +1329,6 @@ let w03_actdo : @m.Interaction[Unit, Unit, W03Acct] = @m.interaction(
   who=w03_peep.even_if_not_live([], why="they may appeal"),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1284,9 +1337,12 @@ struct W04Acct {
 }
 
 ///|
-let w04_acct : @m.Entity[W04Acct] = @m.entity(@m.name("Acct"), c => {
+let w04_acct_pen : @m.Pen[W04Acct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
 })
+
+///|
+let w04_acct : @m.Entity[W04Acct] = w04_acct_pen.entity()
 
 ///|
 let w04_peep : @m.Who[W04Acct] = @m.callers("peep", of=w04_acct)
@@ -1297,7 +1353,6 @@ let w04_actdo : @m.Interaction[Unit, Unit, W04Acct] = @m.interaction(
   who=w04_peep.even_if_not_live([nope], why="they may appeal"),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1310,7 +1365,6 @@ let w05_actdo1 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1323,7 +1377,6 @@ let w05_actdo2 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1336,7 +1389,6 @@ let w06_actdo1 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1349,7 +1401,6 @@ let w06_actdo2 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1368,7 +1419,6 @@ let w07_actdo0 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1381,7 +1431,6 @@ let w07_actdo1 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1402,7 +1451,6 @@ let w08_actdo0 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1421,7 +1469,6 @@ let w09_actdo0 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1440,7 +1487,6 @@ let w10_actdo0 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1449,7 +1495,6 @@ let w11_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   who=person,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1458,7 +1503,6 @@ let w11_actagain : @m.Interaction[Unit, Unit, Staff] = @m.interaction(
   who=staff,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1467,9 +1511,12 @@ struct W12Acct {
 }
 
 ///|
-let w12_acct : @m.Entity[W12Acct] = @m.entity(@m.name("Acct"), c => {
+let w12_acct_pen : @m.Pen[W12Acct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
 })
+
+///|
+let w12_acct : @m.Entity[W12Acct] = w12_acct_pen.entity()
 
 ///|
 let w12_peep : @m.Who[W12Acct] = @m.callers("peep", of=w12_acct)
@@ -1480,7 +1527,6 @@ let w12_actdo : @m.Interaction[Unit, Unit, W12Acct] = @m.interaction(
   who=w12_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1489,14 +1535,20 @@ struct W13Acct {
 }
 
 ///|
-let w13_acct : @m.Entity[W13Acct] = @m.entity(@m.name("Acct"), c => {
+let w13_acct_pen : @m.Pen[W13Acct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
 })
 
 ///|
-let w13_twin : @m.Entity[W13Acct] = @m.entity(@m.name("Twin"), c => {
+let w13_acct : @m.Entity[W13Acct] = w13_acct_pen.entity()
+
+///|
+let w13_twin_pen : @m.Pen[W13Acct] = @m.pen(@m.name("Twin"), c => {
   code: c.col("number", @m.int),
 })
+
+///|
+let w13_twin : @m.Entity[W13Acct] = w13_twin_pen.entity()
 
 ///|
 let w13_peep : @m.Who[W13Acct] = @m.callers("peep", of=w13_acct, live=me => {
@@ -1509,7 +1561,6 @@ let w13_actdo : @m.Interaction[Unit, Unit, W13Acct] = @m.interaction(
   who=w13_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1519,10 +1570,13 @@ struct W14Acct {
 }
 
 ///|
-let w14_acct : @m.Entity[W14Acct] = @m.entity(@m.name("Acct"), c => {
+let w14_acct_pen : @m.Pen[W14Acct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
   st: c.state("st", all=[Standing::Active, Suspended], born=[Standing::Active]),
 })
+
+///|
+let w14_acct : @m.Entity[W14Acct] = w14_acct_pen.entity()
 
 ///|
 let w14_peep : @m.Who[W14Acct] = @m.callers("peep", of=w14_acct, live=me => {
@@ -1535,7 +1589,6 @@ let w14_actdo : @m.Interaction[Unit, Unit, W14Acct] = @m.interaction(
   who=w14_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1544,9 +1597,12 @@ struct W15K {
 }
 
 ///|
-let w15_k_ : @m.Entity[W15K] = @m.entity(@m.name("K"), c => {
+let w15_k__pen : @m.Pen[W15K] = @m.pen(@m.name("K"), c => {
   by: c.caller("by", @m.name("Staff")),
 })
+
+///|
+let w15_k_ : @m.Entity[W15K] = w15_k__pen.entity()
 
 ///|
 struct W15A {
@@ -1560,7 +1616,6 @@ let w15_actdo : @m.Interaction[W15A, Unit, User] = @m.interaction(
   i => { rows: i.appends(w15_k_), },
   outcome=@m.done(),
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -1569,9 +1624,12 @@ struct W16K {
 }
 
 ///|
-let w16_k_ : @m.Entity[W16K] = @m.entity(@m.name("K"), c => {
+let w16_k__pen : @m.Pen[W16K] = @m.pen(@m.name("K"), c => {
   by: c.caller("by", user.name),
 })
+
+///|
+let w16_k_ : @m.Entity[W16K] = w16_k__pen.entity()
 
 ///|
 struct W16A {
@@ -1585,7 +1643,6 @@ let w16_actdo : @m.Interaction[W16A, Unit, Membership] = @m.interaction(
   i => { rows: i.appends(w16_k_), },
   outcome=@m.done(),
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -1594,9 +1651,12 @@ struct W17K {
 }
 
 ///|
-let w17_k_ : @m.Entity[W17K] = @m.entity(@m.name("K"), c => {
+let w17_k__pen : @m.Pen[W17K] = @m.pen(@m.name("K"), c => {
   by: c.may_caller("by", user.name),
 })
+
+///|
+let w17_k_ : @m.Entity[W17K] = w17_k__pen.entity()
 
 ///|
 struct W17A {
@@ -1610,7 +1670,6 @@ let w17_actdo : @m.Interaction[W17A, Unit, @m.System] = @m.interaction(
   i => { rows: i.appends(w17_k_), },
   outcome=@m.done(),
   decide=(_, _, _) => [],
-  does=(_, _) => [],
 )
 
 ///|
@@ -1619,9 +1678,12 @@ struct W18Org {
 }
 
 ///|
-let w18_firm : @m.Entity[W18Org] = @m.entity(@m.name("Org"), c => {
+let w18_firm_pen : @m.Pen[W18Org] = @m.pen(@m.name("Org"), c => {
   n: c.mutable("n", @m.opt(@m.int)),
 })
+
+///|
+let w18_firm : @m.Entity[W18Org] = w18_firm_pen.entity()
 
 ///|
 struct W18Acct {
@@ -1635,7 +1697,7 @@ struct W18Acct {
 }
 
 ///|
-let w18_acct : @m.Entity[W18Acct] = @m.entity(@m.name("Acct"), c => {
+let w18_acct_pen : @m.Pen[W18Acct] = @m.pen(@m.name("Acct"), c => {
   org: c.refers_opt("org_id", w18_firm.name),
   a: c.mutable("a", @m.opt(@m.int)),
   b: c.mutable("b", @m.int),
@@ -1656,6 +1718,9 @@ let w18_acct : @m.Entity[W18Acct] = @m.entity(@m.name("Acct"), c => {
     born=[SlotState::Draft, SlotState::Open, SlotState::Closed],
   ),
 })
+
+///|
+let w18_acct : @m.Entity[W18Acct] = w18_acct_pen.entity()
 
 ///|
 let w18_peep : @m.Who[W18Acct] = @m.callers("peep", of=w18_acct, live=me => {
@@ -1758,7 +1823,6 @@ let w18_actdo : @m.Interaction[Unit, Unit, W18Acct] = @m.interaction(
   who=w18_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1767,9 +1831,12 @@ struct W19Acct {
 }
 
 ///|
-let w19_acct : @m.Entity[W19Acct] = @m.entity(@m.name("Acct"), c => {
+let w19_acct_pen : @m.Pen[W19Acct] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.int),
 })
+
+///|
+let w19_acct : @m.Entity[W19Acct] = w19_acct_pen.entity()
 
 ///|
 struct W19Other {
@@ -1777,9 +1844,12 @@ struct W19Other {
 }
 
 ///|
-let w19_other : @m.Entity[W19Other] = @m.entity(@m.name("Acct"), c => {
+let w19_other_pen : @m.Pen[W19Other] = @m.pen(@m.name("Acct"), c => {
   code: c.col("code", @m.bool),
 })
+
+///|
+let w19_other : @m.Entity[W19Other] = w19_other_pen.entity()
 
 ///|
 let w19_peep : @m.Who[W19Other] = @m.callers("peep", of=w19_other, live=me => {
@@ -1792,7 +1862,6 @@ let w19_actdo : @m.Interaction[Unit, Unit, W19Other] = @m.interaction(
   who=w19_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1803,7 +1872,6 @@ let w20_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
     .even_if_not_live([suspended], why="they may appeal"),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1813,10 +1881,13 @@ struct W21Aide {
 }
 
 ///|
-let w21_aide_row : @m.Entity[W21Aide] = @m.entity(@m.name("Aide"), c => {
+let w21_aide_row_pen : @m.Pen[W21Aide] = @m.pen(@m.name("Aide"), c => {
   of: c.refers("of_id", user.name),
   ok: c.mutable("ok", @m.bool),
 })
+
+///|
+let w21_aide_row : @m.Entity[W21Aide] = w21_aide_row_pen.entity()
 
 ///|
 let w21_quiet : @m.Refusal = @m.refusal("quiet", status=409)
@@ -1832,9 +1903,12 @@ struct W21Desk {
 }
 
 ///|
-let w21_desk : @m.Entity[W21Desk] = @m.entity(@m.name("Desk"), c => {
+let w21_desk_pen : @m.Pen[W21Desk] = @m.pen(@m.name("Desk"), c => {
   by: c.refers("by_id", w21_aide_row.name),
 })
+
+///|
+let w21_desk : @m.Entity[W21Desk] = w21_desk_pen.entity()
 
 ///|
 let w21_sitting : @m.Who[W21Desk] = @m.callers("sitting", of=w21_desk, live=me => {
@@ -1847,7 +1921,6 @@ let w21_actdo : @m.Interaction[Unit, Unit, W21Desk] = @m.interaction(
   who=w21_sitting,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1857,10 +1930,13 @@ struct W22Aide {
 }
 
 ///|
-let w22_aide_row : @m.Entity[W22Aide] = @m.entity(@m.name("Aide"), c => {
+let w22_aide_row_pen : @m.Pen[W22Aide] = @m.pen(@m.name("Aide"), c => {
   of: c.refers("of_id", user.name),
   ok: c.mutable("ok", @m.bool),
 })
+
+///|
+let w22_aide_row : @m.Entity[W22Aide] = w22_aide_row_pen.entity()
 
 ///|
 let w22_quiet : @m.Refusal = @m.refusal("quiet", status=409)
@@ -1876,9 +1952,12 @@ struct W22Desk {
 }
 
 ///|
-let w22_desk : @m.Entity[W22Desk] = @m.entity(@m.name("Desk"), c => {
+let w22_desk_pen : @m.Pen[W22Desk] = @m.pen(@m.name("Desk"), c => {
   by: c.refers("by_id", w22_aide_row.name),
 })
+
+///|
+let w22_desk : @m.Entity[W22Desk] = w22_desk_pen.entity()
 
 ///|
 let w22_sitting : @m.Who[W22Desk] = @m.callers("sitting", of=w22_desk, live=me => {
@@ -1902,7 +1981,6 @@ let w22_actdo : @m.Interaction[Unit, Unit, W22Desk] = @m.interaction(
   who=w22_sitting,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1912,10 +1990,13 @@ struct W23Aide {
 }
 
 ///|
-let w23_aide_row : @m.Entity[W23Aide] = @m.entity(@m.name("Aide"), c => {
+let w23_aide_row_pen : @m.Pen[W23Aide] = @m.pen(@m.name("Aide"), c => {
   of: c.refers("of_id", user.name),
   ok: c.mutable("ok", @m.bool),
 })
+
+///|
+let w23_aide_row : @m.Entity[W23Aide] = w23_aide_row_pen.entity()
 
 ///|
 let w23_quiet : @m.Refusal = @m.refusal("quiet", status=409)
@@ -1931,9 +2012,12 @@ struct W23Desk {
 }
 
 ///|
-let w23_desk : @m.Entity[W23Desk] = @m.entity(@m.name("Desk"), c => {
+let w23_desk_pen : @m.Pen[W23Desk] = @m.pen(@m.name("Desk"), c => {
   by: c.refers("by_id", w23_aide_row.name),
 })
+
+///|
+let w23_desk : @m.Entity[W23Desk] = w23_desk_pen.entity()
 
 ///|
 let w23_sitting : @m.Who[W23Desk] = @m.callers("sitting", of=w23_desk, live=me => {
@@ -1953,7 +2037,6 @@ let w23_actdo : @m.Interaction[Unit, Unit, W23Desk] = @m.interaction(
   who=w23_sitting,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -1962,9 +2045,12 @@ struct W24Org {
 }
 
 ///|
-let w24_firm : @m.Entity[W24Org] = @m.entity(@m.name("Org"), c => {
+let w24_firm_pen : @m.Pen[W24Org] = @m.pen(@m.name("Org"), c => {
   n: c.mutable("n", @m.opt(@m.int)),
 })
+
+///|
+let w24_firm : @m.Entity[W24Org] = w24_firm_pen.entity()
 
 ///|
 struct W24Acct {
@@ -1974,11 +2060,14 @@ struct W24Acct {
 }
 
 ///|
-let w24_acct : @m.Entity[W24Acct] = @m.entity(@m.name("Acct"), c => {
+let w24_acct_pen : @m.Pen[W24Acct] = @m.pen(@m.name("Acct"), c => {
   a: c.mutable("a", @m.opt(@m.int)),
   b: c.mutable("b", @m.int),
   org: c.refers("org_id", w24_firm.name),
 })
+
+///|
+let w24_acct : @m.Entity[W24Acct] = w24_acct_pen.entity()
 
 ///|
 let w24_peep : @m.Who[W24Acct] = @m.callers("peep", of=w24_acct, live=me => {
@@ -2011,7 +2100,6 @@ let w24_actdo : @m.Interaction[Unit, Unit, W24Acct] = @m.interaction(
   who=w24_peep,
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -2021,12 +2109,15 @@ struct W25Bot {
 }
 
 ///|
-let w25_bot : @m.Entity[W25Bot] = @m.entity(@m.name("Bot"), c => {
+let w25_bot_pen : @m.Pen[W25Bot] = @m.pen(@m.name("Bot"), c => {
   tel: c.held_by_itself(
     c.mutable("tel", @m.personal(@m.text(least=0, most=200))),
   ),
   n: c.mutable("n", @m.int),
 })
+
+///|
+let w25_bot : @m.Entity[W25Bot] = w25_bot_pen.entity()
 
 ///|
 let w25_robot : @m.Who[W25Bot] = @m.callers(
@@ -2050,7 +2141,6 @@ let w25_actdo1 : @m.Interaction[Unit, Unit, W25Bot] = @m.interaction(
   ),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|
@@ -2061,7 +2151,6 @@ let w25_actdo2 : @m.Interaction[Unit, Unit, User] = @m.interaction(
     .even_if_not_live([suspended], why="they may appeal"),
   _ => (),
   outcome=@m.done(),
-  does=(_, _) => [],
 )
 
 ///|

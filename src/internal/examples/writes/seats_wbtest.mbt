@@ -59,7 +59,7 @@ struct Show {
 }
 
 ///|
-let show : @m.Entity[Show] = @m.entity(
+let show_pen : @m.Pen[Show] = @m.pen(
   @m.name("Show"),
   c => {
     capacity: c.col("capacity", @m.int),
@@ -73,6 +73,9 @@ let show : @m.Entity[Show] = @m.entity(
 )
 
 ///|
+let show : @m.Entity[Show] = show_pen.entity()
+
+///|
 struct Wish {
   show : @m.Field[Wish, @m.Id[Show], @m.Link]
   nth : @m.Field[Wish, Int64, @m.Fixed]
@@ -80,11 +83,14 @@ struct Wish {
 }
 
 ///|
-let wish : @m.Entity[Wish] = @m.entity(@m.name("Wish"), c => {
+let wish_pen : @m.Pen[Wish] = @m.pen(@m.name("Wish"), c => {
   show: c.refers("show_id", show.name),
   nth: c.col("nth", @m.int),
   state: c.state("state", all=[Asked, Got, Missed], born=[Asked]),
 })
+
+///|
+let wish : @m.Entity[Wish] = wish_pen.entity()
 
 ///|
 /// What is paid back to whoever had a seat of a show that is off.
@@ -94,10 +100,13 @@ struct PaidBack_ {
 }
 
 ///|
-let paid_back_ : @m.Entity[PaidBack_] = @m.entity(@m.name("PaidBackSeat"), c => {
+let paid_back__pen : @m.Pen[PaidBack_] = @m.pen(@m.name("PaidBackSeat"), c => {
   wish: c.refers("wish_id", wish.name),
   show: c.refers("show_id", show.name),
 })
+
+///|
+let paid_back_ : @m.Entity[PaidBack_] = paid_back__pen.entity()
 
 ///|
 struct PutOn {
@@ -113,13 +122,12 @@ let put_on : @m.Interaction[PutOn, Unit, @m.System] = @m.interaction(
   i => { capacity: i.arg("capacity", @m.int), shows: i.appends(show), },
   decide=(_, args, i) => {
     [
-      i.shows.row([
+      show_pen.row(i.shows, [
         show.f.capacity.to(args[i.capacity]),
         show.f.state.born(OnSale),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -141,14 +149,13 @@ let ask_seats : @m.Interaction[AskSeats, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     Array::makei(args[i.many].to_int(), n => {
-      i.wishes.row([
+      wish_pen.row(i.wishes, [
         wish.f.show.to(args[i.show]),
         wish.f.nth.to((args[i.many].to_int() - n).to_int64()),
         wish.f.state.born(Asked),
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -162,23 +169,28 @@ let call_off : @m.Interaction[CallOff, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { show: i.arg_id("show_id", show.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(show, e => @m.by_id(e[i.show], missing=@m.refuse(no_slot)), (s, _) => {
-        @m.always(
-          @m.apply(
-            s.moves(
-              show.f.state,
-              from=[OnSale, SoldOut],
-              to=Off,
-              or_refuse=slot_closed,
-            ),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn call_off_rules(
+  i : CallOff,
+  _ : @m.Me[CallOff, @m.System],
+) -> Array[@m.Step[CallOff]] {
+  [
+    @m.at(show, e => @m.by_id(e[i.show], missing=@m.refuse(no_slot)), (s, _) => {
+      @m.always(
+        show_pen.apply(
+          s.moves(
+            show.f.state,
+            from=[OnSale, SoldOut],
+            to=Off,
+            or_refuse=slot_closed,
+          ),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 /// Whoever is served first is told by the show: by the number of the wish.
@@ -193,6 +205,7 @@ let seats : @m.Module = @m.module_(
     call_off.part(),
   ],
   wires=w => {
+    w.when_asked(call_off, call_off_rules)
     w.compute(
       show.f.taken,
       @m.count(wish, by=wish.f.show, where_=x => x[wish.f.state].among([Got])),
@@ -203,26 +216,29 @@ let seats : @m.Module = @m.module_(
     )
     w.on(wish.born(), [
       // Each gets one while there is one left.
-      @m.at(wish, _ => @m.own_row(), (x, _) => {
+      @m.at(wish, _ => @m.own_row(), (x, e) => {
         let { taken, capacity, state, .. } = show.f
         let has = wish.f.show.then(taken)
-        @m.when(
-          x[wish.f.show.then(state)].among([OnSale]) &
-          x[has].less(x[wish.f.show.then(capacity)]),
-          @m.apply(
-            x.moves(wish.f.state, from=[Asked], to=Got, or_refuse=slot_closed),
-          ),
-        ).otherwise(
-          @m.apply(
-            x.moves(
-              wish.f.state,
-              from=[Asked],
-              to=Missed,
-              or_refuse=slot_closed,
+        wish_pen.in_turn(
+          by=[e[wish.f.nth].first_least()],
+          @m.when(
+            x[wish.f.show.then(state)].among([OnSale]) &
+            x[has].less(x[wish.f.show.then(capacity)]),
+            wish_pen.apply(
+              x.moves(wish.f.state, from=[Asked], to=Got, or_refuse=slot_closed),
+            ),
+          ).otherwise(
+            wish_pen.apply(
+              x.moves(
+                wish.f.state,
+                from=[Asked],
+                to=Missed,
+                or_refuse=slot_closed,
+              ),
             ),
           ),
         )
-      }).in_turn(by=(e : @m.Event[Unit, Wish]) => [e[wish.f.nth].first_least()]),
+      }),
     ])
     w.on(wish.f.state.enters(Got), [
       @m.at(show, e => @m.by_id(e[wish.f.show], missing=@m.refuse(no_slot)), (
@@ -231,7 +247,7 @@ let seats : @m.Module = @m.module_(
       ) => {
         @m.when(
           s[show.f.taken].at_least(s[show.f.capacity]),
-          @m.apply(
+          show_pen.apply(
             s.moves(
               show.f.state,
               from=[OnSale],
@@ -254,7 +270,7 @@ let seats : @m.Module = @m.module_(
         ),
         (x, _) => {
           @m.always(
-            @m.apply(
+            wish_pen.apply(
               x.moves(
                 wish.f.state,
                 from=[Got],
@@ -262,7 +278,7 @@ let seats : @m.Module = @m.module_(
                 or_refuse=slot_closed,
               ),
               more=[
-                @m.born(paid_back_, _ => {
+                paid_back__pen.born(_ => {
                   [
                     paid_back_.f.wish.from(x.id()),
                     paid_back_.f.show.from(x[wish.f.show]),

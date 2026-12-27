@@ -14,7 +14,7 @@ priv struct Letter {
 }
 
 ///|
-let letter : @m.Entity[Letter] = @m.entity(@m.name("Letter"), c => {
+let letter_pen : @m.Pen[Letter] = @m.pen(@m.name("Letter"), c => {
   let by = c.refers("by_id", shop.name)
   let to = c.mutable("to", @m.opt(@m.points_to(shop.name, why="told once")))
   let text = c.held_by(c.col("text", @m.personal(few_words)), by)
@@ -28,6 +28,9 @@ let letter : @m.Entity[Letter] = @m.entity(@m.name("Letter"), c => {
     text: c.shared_with(text, to.written_once()),
   }
 })
+
+///|
+let letter : @m.Entity[Letter] = letter_pen.entity()
 
 ///|
 priv struct Passed {
@@ -82,9 +85,10 @@ fn passed_when(
   cond : (@m.Host[Letter, Passed]) -> @m.Expr[Letter, Passed, Bool],
 ) -> Array[@m.Module] {
   passed((l, e, i) => {
-    @m.when(cond(l), @m.apply(l.set(letter.f.to, @m.some(e[i.by].pointer())))).otherwise(
-      @m.skip(why="somebody has it"),
-    )
+    @m.when(
+      cond(l),
+      letter_pen.apply(l.set(letter.f.to, @m.some(e[i.by].pointer()))),
+    ).otherwise(@m.skip(why="somebody has it"))
   })
 }
 
@@ -102,7 +106,9 @@ fn passed_each(
         where_=(l, _) => where_(l),
         through=@m.any_order(why="each by itself"),
         (l, e) => {
-          @m.always(@m.apply(l.set(letter.f.to, @m.some(e[i.by].pointer()))))
+          @m.always(
+            letter_pen.apply(l.set(letter.f.to, @m.some(e[i.by].pointer()))),
+          )
         },
       ),
     ]
@@ -113,7 +119,7 @@ fn passed_each(
 /// Written with nothing, and nothing asked.
 fn[V] emptied() -> @m.Step[V] {
   @m.at(letter, _ => @m.own_row(), (l, _) => {
-    @m.always(@m.apply(l.set(letter.f.to, @m.none())))
+    @m.always(letter_pen.apply(l.set(letter.f.to, @m.none())))
   })
 }
 
@@ -165,14 +171,18 @@ let promised : Array[Example] = [
     "written_twice",
     "what is written once, written whatever it holds",
     passed((l, e, i) => {
-      @m.always(@m.apply(l.set(letter.f.to, @m.some(e[i.by].pointer()))))
+      @m.always(
+        letter_pen.apply(l.set(letter.f.to, @m.some(e[i.by].pointer()))),
+      )
     }),
     [twice],
   ),
   no(
     "written_twice_empty",
     "the same with nothing: after that it could be written again",
-    passed((l, _, _) => @m.always(@m.apply(l.set(letter.f.to, @m.none())))),
+    passed((l, _, _) => {
+      @m.always(letter_pen.apply(l.set(letter.f.to, @m.none())))
+    }),
     [twice],
   ),
   no(
@@ -211,19 +221,17 @@ let promised : Array[Example] = [
       [
         @m.at(shop, e => @m.by_id(e[i.by]), (s, e) => {
           @m.always(
-            @m.apply(
-              @m.born(letter, l => {
-                [
-                  letter.f.by.from(s.id()),
-                  letter.f.to.from(@m.some(e[i.by].pointer())),
-                  letter.f.of.from(@m.lit(0L)),
-                  letter.f.answers.from(e[i.letter]),
-                  letter.f.day.from(e.now()),
-                  letter.f.glow.born(Off),
-                  letter.f.text.from(@m.lit("a word").as_personal()),
-                ]
-              }),
-            ),
+            letter_pen.births(l => {
+              [
+                letter.f.by.from(s.id()),
+                letter.f.to.from(@m.some(e[i.by].pointer())),
+                letter.f.of.from(@m.lit(0L)),
+                letter.f.answers.from(e[i.letter]),
+                letter.f.day.from(e.now()),
+                letter.f.glow.born(Off),
+                letter.f.text.from(@m.lit("a word").as_personal()),
+              ]
+            }),
           )
         }),
       ]
@@ -253,7 +261,7 @@ let promised : Array[Example] = [
     "written_twice_second_branch",
     "the first branch asks that it is still empty, and the second one writes it",
     passed((l, e, i) => {
-      let to = @m.apply(l.set(letter.f.to, @m.some(e[i.by].pointer())))
+      let to = letter_pen.apply(l.set(letter.f.to, @m.some(e[i.by].pointer())))
       @m.when(l[letter.f.to].is_none(), to)
       .when(l[letter.f.of].more(@m.lit(0)), to)
       .otherwise(@m.skip(why="somebody has it"))
@@ -301,7 +309,9 @@ let promised : Array[Example] = [
   yes(
     "written_beside",
     "another column of the same row",
-    passed((l, _, _) => @m.always(@m.apply(l.set(letter.f.of, @m.lit(1))))),
+    passed((l, _, _) => {
+      @m.always(letter_pen.apply(l.set(letter.f.of, @m.lit(1))))
+    }),
   ),
   // ---- whether a row was made in this dispatch
   no(
@@ -377,7 +387,7 @@ let promised : Array[Example] = [
           @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
             @m.when(
               b[bulb.f.times].less(most.now()),
-              @m.apply(b.set(bulb.f.times, most.now())),
+              bulb_pen.apply(b.set(bulb.f.times, most.now())),
             ).otherwise(@m.skip(why="it has them"))
           }),
         ]
@@ -395,7 +405,7 @@ let promised : Array[Example] = [
     "zone_in_a_check",
     "a check of the rows does, through a condition with a name",
     {
-      let box : @m.Entity[Bulb] = @m.entity(
+      let box_pen : @m.Pen[Bulb] = @m.pen(
         @m.name("Box"),
         c => {
           shop: c.refers("shop_id", shop.name),
@@ -412,6 +422,7 @@ let promised : Array[Example] = [
           ]
         },
       )
+      let box : @m.Entity[Bulb] = box_pen.entity()
       bulbs([box.part()])
     },
     ["C3 Box: \{no_zone}"],
@@ -526,7 +537,7 @@ priv struct Box {
 fn checked_by(
   cond : (@m.Expr[Box, @m.Plain, Int64]) -> @m.Expr[Box, @m.Plain, Bool],
 ) -> Array[@m.Module] {
-  let box : @m.Entity[Box] = @m.entity(
+  let box_pen : @m.Pen[Box] = @m.pen(
     @m.name("Box"),
     c => { n: c.mutable("n", @m.int), },
     checks=b => {
@@ -538,6 +549,7 @@ fn checked_by(
       ]
     },
   )
+  let box : @m.Entity[Box] = box_pen.entity()
   bulbs([most.part(), box.part()])
 }
 
@@ -547,9 +559,12 @@ priv struct Roof {
 }
 
 ///|
-let roof : @m.Entity[Roof] = @m.entity(@m.name("Roof"), c => {
+let roof_pen : @m.Pen[Roof] = @m.pen(@m.name("Roof"), c => {
   last: c.derived("last", @m.opt(@m.int)),
 })
+
+///|
+let roof : @m.Entity[Roof] = roof_pen.entity()
 
 ///|
 priv struct Tile {
@@ -558,10 +573,13 @@ priv struct Tile {
 }
 
 ///|
-let tile : @m.Entity[Tile] = @m.entity(@m.name("Tile"), c => {
+let tile_pen : @m.Pen[Tile] = @m.pen(@m.name("Tile"), c => {
   roof: c.refers("roof_id", roof.name),
   times: c.mutable("times", @m.int),
 })
+
+///|
+let tile : @m.Entity[Tile] = tile_pen.entity()
 
 ///|
 /// This of the last tile of a roof, in this order.
@@ -602,7 +620,7 @@ fn versioned(
     does=(i, _) => {
       [
         @m.at(letter, e => @m.by_id(e[i.letter]), (l, _) => {
-          @m.when(cond(l), @m.apply(l.rewrite(i.version))).otherwise(
+          @m.when(cond(l), letter_pen.apply(l.rewrite(i.version))).otherwise(
             @m.skip(why="somebody has it"),
           )
         }),
@@ -628,7 +646,7 @@ fn lit_after_noon(i : Turned, zone : @m.Zone) -> @m.Step[Turned] {
   @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
     @m.when(
       b[bulb.f.lit_at].minute_of_day(@m.lit(zone)).more(@m.lit(720)),
-      @m.apply(b.set(bulb.f.times, @m.lit(1))),
+      bulb_pen.apply(b.set(bulb.f.times, @m.lit(1))),
     ).otherwise(@m.skip(why="it was lit in the morning"))
   })
 }
@@ -641,13 +659,14 @@ priv struct Plan {
 ///|
 /// A rule that writes this into a column.
 fn drawn(shape : Json) -> Array[@m.Module] {
-  let sheet : @m.Entity[Plan] = @m.entity(@m.name("Plan"), c => {
+  let sheet_pen : @m.Pen[Plan] = @m.pen(@m.name("Plan"), c => {
     shape: c.mutable("shape", @m.not_personal(@m.json, why="a drawing")),
   })
+  let sheet : @m.Entity[Plan] = sheet_pen.entity()
   bulbs([sheet.part()], wires=w => {
     w.on(sheet.born(), [
       @m.at(sheet, _ => @m.own_row(), (p, _) => {
-        @m.always(@m.apply(p.set(sheet.f.shape, @m.lit(shape))))
+        @m.always(sheet_pen.apply(p.set(sheet.f.shape, @m.lit(shape))))
       }),
     ])
   })
@@ -678,7 +697,7 @@ priv struct Tag {
 }
 
 ///|
-let tag : @m.Entity[Tag] = @m.entity(
+let tag_pen : @m.Pen[Tag] = @m.pen(
   @m.name("Tag"),
   c => {
     shop: c.refers("shop_id", shop.name),
@@ -686,6 +705,9 @@ let tag : @m.Entity[Tag] = @m.entity(
   },
   keys=t => [@m.key([t.shop.col()], or_refuse=@m.refusal("tagged", status=409))],
 )
+
+///|
+let tag : @m.Entity[Tag] = tag_pen.entity()
 
 ///|
 let new_tag : @m.Condition[Tag] = @m.condition("new_tag", of=tag, t => {
@@ -703,13 +725,13 @@ fn tagged(
         @m.at(
           tag,
           e => {
-            @m.or_born([tag.f.shop.matches(e[i.by])], [
+            tag_pen.or_born([tag.f.shop.matches(e[i.by])], [
               tag.f.times.from(@m.lit(0L)),
             ])
           },
           (t, _) => {
             @m.when(cond(t), @m.skip()).otherwise(
-              @m.apply(t.set(tag.f.times, t[tag.f.times] + @m.lit(1L))),
+              tag_pen.apply(t.set(tag.f.times, t[tag.f.times] + @m.lit(1L))),
             )
           },
         ),

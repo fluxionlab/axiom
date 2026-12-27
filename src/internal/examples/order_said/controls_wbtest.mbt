@@ -21,7 +21,7 @@ fn shut_now(
   x : @m.Host[Jar, Hit],
   more : Array[(@m.Host[Jar, Hit]) -> @m.Effect[Jar, Hit]],
 ) -> @m.Then[Jar, Hit] {
-  @m.apply(
+  a.jar_pen.apply(
     x.moves(a.jar.f.state, from=[Open], to=Shut, or_refuse=bad),
     more=more.map(one => one(x)),
   )
@@ -252,7 +252,7 @@ test "two rules that bring a row into one state" {
   inspect(
     met(a => {
       [
-        shuts_if_open(a, 1, x => @m.apply(x.set(a.jar.f.n, n(7)))),
+        shuts_if_open(a, 1, x => a.jar_pen.apply(x.set(a.jar.f.n, n(7)))),
         goes_shut(a, why(a, 1)),
       ]
     }),
@@ -407,7 +407,7 @@ test "a new row, and a rule about all rows of the set it is of" {
     })
   }
   let up = (a : All, x : @m.Host[Band, Hit]) => {
-    @m.apply(x.set(a.band.f.why, x[a.band.f.why] + @m.lit(1L)))
+    a.band_pen.apply(x.set(a.band.f.why, x[a.band.f.why] + @m.lit(1L)))
   }
   let all = (a : All, rows : @m.Rows, state : St) => {
     bands(a, rows~, where_=is_in(a, state), (x, _) => @m.always(up(a, x)))
@@ -470,7 +470,9 @@ test "a new row, and a rule about all rows of the set it is of" {
 test "two rules that go through one set" {
   let shut = (x : @m.Host[Band, Hit], a : All) => {
     @m.always(
-      @m.apply(x.moves(a.band.f.state, from=[Open], to=Shut, or_refuse=bad)),
+      a.band_pen.apply(
+        x.moves(a.band.f.state, from=[Open], to=Shut, or_refuse=bad),
+      ),
     )
   }
   let all = (a : All, must : Bool) => {
@@ -512,7 +514,7 @@ test "two rules that go through one set" {
   )
   let removes = (a : All, must : Bool) => {
     bands(a, rows=OnlyOld, if_none?=if must { Some(bad) } else { None }, (x, _) => {
-      @m.always(@m.apply(x.remove()))
+      @m.always(a.band_pen.apply(x.remove()))
     })
   }
   inspect(

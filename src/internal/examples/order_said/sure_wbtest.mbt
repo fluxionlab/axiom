@@ -68,12 +68,12 @@ test "two that make sure of one row, and a new one is not given the same by both
   }
   let sets = (a : All, k : Int64) => {
     (x : @m.Host[Band, Hit], _ : @m.Event[Band, Hit]) => {
-      @m.always(@m.apply(x.set(a.band.f.why, @m.lit(k))))
+      @m.always(a.band_pen.apply(x.set(a.band.f.why, @m.lit(k))))
     }
   }
   let sets_new = (a : All, k : Int64) => {
     (x : @m.Host[Band, Hit], _ : @m.Event[Band, Hit]) => {
-      @m.when(x.newborn(), @m.apply(x.set(a.band.f.why, @m.lit(k)))).otherwise(
+      @m.when(x.newborn(), a.band_pen.apply(x.set(a.band.f.why, @m.lit(k)))).otherwise(
         @m.skip(why="it was there"),
       )
     }
@@ -137,12 +137,12 @@ test "two that make sure of one row by a key that holds only in some states" {
   }
   let sets = (a : All, k : Int64) => {
     (x : @m.Host[Cork, Hit]) => {
-      @m.always(@m.apply(x.set(a.cork.f.why, @m.lit(k))))
+      @m.always(a.cork_pen.apply(x.set(a.cork.f.why, @m.lit(k))))
     }
   }
   let sets_new = (a : All, k : Int64) => {
     (x : @m.Host[Cork, Hit]) => {
-      @m.when(x.newborn(), @m.apply(x.set(a.cork.f.why, @m.lit(k)))).otherwise(
+      @m.when(x.newborn(), a.cork_pen.apply(x.set(a.cork.f.why, @m.lit(k)))).otherwise(
         @m.skip(why="it was there"),
       )
     }
@@ -171,7 +171,9 @@ test "two that make sure of one row by a key that holds only in some states" {
   // Whoever is second finds the row and does its own, and the first has done nothing to it.
   let adds = (a : All) => {
     (x : @m.Host[Cork, Hit]) => {
-      @m.always(@m.apply(x.set(a.cork.f.why, x[a.cork.f.why] + @m.lit(1L))))
+      @m.always(
+        a.cork_pen.apply(x.set(a.cork.f.why, x[a.cork.f.why] + @m.lit(1L))),
+      )
     }
   }
   inspect(
@@ -190,7 +192,9 @@ test "two that make sure of one row by a key that holds only in some states" {
   let ends = (a : All) => {
     (x : @m.Host[Cork, Hit]) => {
       @m.always(
-        @m.apply(x.moves(a.cork.f.state, from=[Held], to=Loose, or_refuse=bad)),
+        a.cork_pen.apply(
+          x.moves(a.cork.f.state, from=[Held], to=Loose, or_refuse=bad),
+        ),
       )
     }
   }
@@ -284,7 +288,7 @@ test "two that make sure of one row and do nothing more to the one they make" {
   }
   let adds = (a : All, by : (@m.Event[Band, Hit]) -> @m.Expr[Band, Hit, Int64]) => {
     (x : @m.Host[Band, Hit], e : @m.Event[Band, Hit]) => {
-      @m.always(@m.apply(x.set(a.band.f.why, x[a.band.f.why] + by(e))))
+      @m.always(a.band_pen.apply(x.set(a.band.f.why, x[a.band.f.why] + by(e))))
     }
   }
   let one = (_ : @m.Event[Band, Hit]) => @m.lit(1L)
@@ -321,7 +325,9 @@ test "two that make sure of one row, each written in its own way" {
   }
   let adds = (a : All) => {
     (x : @m.Host[Band, Hit], _ : @m.Event[Band, Hit]) => {
-      @m.always(@m.apply(x.set(a.band.f.why, x[a.band.f.why] + @m.lit(1L))))
+      @m.always(
+        a.band_pen.apply(x.set(a.band.f.why, x[a.band.f.why] + @m.lit(1L))),
+      )
     }
   }
   inspect(

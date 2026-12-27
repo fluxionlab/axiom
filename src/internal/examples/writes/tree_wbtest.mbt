@@ -32,10 +32,13 @@ priv struct Lamp {
 }
 
 ///|
-let lamp : @m.Entity[Lamp] = @m.entity(@m.name("Lamp"), c => {
+let lamp_pen : @m.Pen[Lamp] = @m.pen(@m.name("Lamp"), c => {
   times: c.mutable("times", @m.int),
   light: c.state("light", all=[Off, On, Out], born=[Off, On]),
 })
+
+///|
+let lamp : @m.Entity[Lamp] = lamp_pen.entity()
 
 ///|
 priv struct Turn {
@@ -56,7 +59,7 @@ fn turning(
     does=(i, _) => {
       [
         @m.at(lamp, e => @m.by_id(e[i.lamp]), (l, _) => {
-          @m.always(@m.apply(moving(l, [Off], On)))
+          @m.always(lamp_pen.apply(moving(l, [Off], On)))
         })
         |> standing(0),
         ..more(i),
@@ -88,7 +91,9 @@ fn if_it_is(
   then : (@m.Host[Lamp, Lamp]) -> @m.Effect[Lamp, Lamp],
 ) -> @m.Step[Lamp] {
   @m.at(lamp, _ => @m.own_row(), (l, _) => {
-    @m.when(l[lamp.f.light].among([at]), @m.apply(then(l))).otherwise(@m.skip())
+    @m.when(l[lamp.f.light].among([at]), lamp_pen.apply(then(l))).otherwise(
+      @m.skip(),
+    )
   })
 }
 
@@ -236,7 +241,7 @@ test "a rule that comes back to itself is gone through once" {
 ///|
 test "two rows one rule gives birth to are two, and so is the row it moves" {
   let new_one = () => {
-    @m.born(lamp, _ => [lamp.f.times.from(@m.lit(0)), lamp.f.light.born(On)])
+    lamp_pen.born(_ => [lamp.f.times.from(@m.lit(0)), lamp.f.light.born(On)])
   }
   inspect(
     grown(
@@ -251,7 +256,7 @@ test "two rows one rule gives birth to are two, and so is the row it moves" {
           [
             @m.at(lamp, e => @m.by_id(e[i.lamp]), (l, _) => {
               @m.always(
-                @m.apply(moving(l, [On], Out), more=[new_one(), new_one()]),
+                lamp_pen.apply(moving(l, [On], Out), more=[new_one(), new_one()]),
               )
             })
             |> standing(1),

@@ -11,7 +11,7 @@ struct Egg {
 }
 
 ///|
-let egg : @m.Entity[Egg] = @m.entity(
+let egg_pen : @m.Pen[Egg] = @m.pen(
   @m.name("Egg"),
   c => {
     no: c.col("no", @m.int),
@@ -23,6 +23,9 @@ let egg : @m.Entity[Egg] = @m.entity(
     [@m.key([e.no.col()], or_refuse=@m.refusal("egg_twice", status=409))]
   },
 )
+
+///|
+let egg : @m.Entity[Egg] = egg_pen.entity()
 
 ///|
 struct Lays {
@@ -37,33 +40,36 @@ let lays : @m.Interaction[Lays, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { lays: i.arg("lays", @m.int), finds: i.arg("finds", @m.int), },
-  does=(i, _) => {
-    [
-      @m.at(
-        egg,
-        e => {
-          @m.or_born([egg.f.no.matches(e[i.lays])], [
-            egg.f.finds.from(e[i.finds]),
-            egg.f.at_birth.from(@m.lit("")),
-            egg.f.found.from(@m.lit("")),
-          ])
-        },
-        (_, _) => @m.always(@m.skip(why="it is only to be there")),
-      ),
-    ]
-  },
 )
+
+///|
+fn lays_rules(i : Lays, _ : @m.Me[Lays, @m.System]) -> Array[@m.Step[Lays]] {
+  [
+    @m.at(
+      egg,
+      e => {
+        egg_pen.or_born([egg.f.no.matches(e[i.lays])], [
+          egg.f.finds.from(e[i.finds]),
+          egg.f.at_birth.from(@m.lit("")),
+          egg.f.found.from(@m.lit("")),
+        ])
+      },
+      (_, _) => @m.always(@m.skip(why="it is only to be there")),
+    ),
+  ]
+}
 
 ///|
 async test "a row is new to every rule of the dispatch that has made it, and to none after" {
   let modules = [
     @m.module_("eggs", [egg.part(), lays.part()], wires=w => {
+      w.when_asked(lays, lays_rules)
       let seen = (
         x : @m.Host[Egg, Egg],
         into : @m.Field[Egg, String, @m.Mutable],
       ) => {
         @m.always(
-          @m.apply(
+          egg_pen.apply(
             x.set(into, @m.choose(x.newborn(), @m.lit("new"), @m.lit("old"))),
           ),
         )

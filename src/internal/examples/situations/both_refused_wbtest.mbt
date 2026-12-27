@@ -9,11 +9,14 @@ struct Coffer {
 }
 
 ///|
-let coffer : @m.Entity[Coffer] = @m.entity(
+let coffer_pen : @m.Pen[Coffer] = @m.pen(
   @m.name("Coffer"),
   c => { k: c.col("k", @m.int), st: c.state("st", all=all_st, born=[P, H]), },
   keys=c => [@m.key([c.k.col()], or_refuse=no)],
 )
+
+///|
+let coffer : @m.Entity[Coffer] = coffer_pen.entity()
 
 ///|
 struct Closes {
@@ -42,7 +45,7 @@ fn Same_deed::step(
     @m.at(
       coffer,
       (_ : @m.Event[Coffer, Closes]) => {
-        @m.or_born([f.k.matches(@m.lit(9L))], [f.st.born(H)])
+        coffer_pen.or_born([f.k.matches(@m.lit(9L))], [f.st.born(H)])
       },
       (x, _) => then(x),
     )
@@ -50,11 +53,13 @@ fn Same_deed::step(
   match self {
     Moved_on =>
       @m.at(coffer, e => @m.by_id(e[i.coffer]), (x, _) => {
-        @m.always(@m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
+        @m.always(coffer_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
       })
     Made_by_key => made(_ => @m.always(@m.refuse(no)))
     Made_and_moved =>
-      made(x => @m.always(@m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no))))
+      made(x => {
+        @m.always(coffer_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
+      })
   }
 }
 

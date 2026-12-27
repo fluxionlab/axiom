@@ -8,9 +8,12 @@ struct Carton {
 }
 
 ///|
-let carton : @m.Entity[Carton] = @m.entity(@m.name("Carton"), c => {
+let carton_pen : @m.Pen[Carton] = @m.pen(@m.name("Carton"), c => {
   sum: c.derived("sum", @m.int),
 })
+
+///|
+let carton : @m.Entity[Carton] = carton_pen.entity()
 
 ///|
 struct Chit {
@@ -20,7 +23,7 @@ struct Chit {
 }
 
 ///|
-let chit : @m.Entity[Chit] = @m.entity(
+let chit_pen : @m.Pen[Chit] = @m.pen(
   @m.name("Chit"),
   c => {
     carton: c.refers("carton_id", carton.name),
@@ -31,6 +34,9 @@ let chit : @m.Entity[Chit] = @m.entity(
 )
 
 ///|
+let chit : @m.Entity[Chit] = chit_pen.entity()
+
+///|
 struct Stub {
   n : @m.Field[Stub, Int64, @m.Mutable]
   code : @m.Field[Stub, @m.Personal[String], @m.Mutable]
@@ -39,7 +45,7 @@ struct Stub {
 }
 
 ///|
-let stub : @m.Entity[Stub] = @m.entity(@m.name("Stub"), c => {
+let stub_pen : @m.Pen[Stub] = @m.pen(@m.name("Stub"), c => {
   let text = @m.personal(@m.text(least=0, most=20))
   let code = c.held_by_itself(c.mutable("code", text))
   {
@@ -49,6 +55,9 @@ let stub : @m.Entity[Stub] = @m.entity(@m.name("Stub"), c => {
     code_end: c.tail("code_end", of=code, keep=2),
   }
 })
+
+///|
+let stub : @m.Entity[Stub] = stub_pen.entity()
 
 ///|
 struct Sort_chits {
@@ -142,15 +151,13 @@ fn looks_for(
     e => {
       @m.by_key(
         [f.carton.matches(e[i.carton]), f.k.matches(number(e))],
-        missing=@m.apply(
-          @m.born(chit, _ => {
-            [
-              f.carton.from(e[i.carton]),
-              f.k.from(@m.lit(makes)),
-              f.n.from(@m.lit(0L)),
-            ]
-          }),
-        ),
+        missing=chit_pen.births(_ => {
+          [
+            f.carton.from(e[i.carton]),
+            f.k.from(@m.lit(makes)),
+            f.n.from(@m.lit(0L)),
+          ]
+        }),
       )
     },
     (x, _) => @m.always(then(x)),
@@ -161,7 +168,7 @@ fn looks_for(
 async test "two that do the same to the rows with different numbers are two" {
   let with_sum = (i : Sort_chits, k : Int64) => {
     looks_for(i, _ => @m.lit(k), k, x => {
-      @m.apply(x.set(chit.f.n, x[chit.f.carton.then(carton.f.sum)]))
+      chit_pen.apply(x.set(chit.f.n, x[chit.f.carton.then(carton.f.sum)]))
     })
   }
   // Each is given the sum of the carton: the second is given more than the first.
@@ -178,7 +185,7 @@ async test "two that do the same to the rows with different numbers are two" {
 async test "that the number looked for is the one that is given this time makes no one thing of two" {
   let rules = (i : Sort_chits) => {
     let one = looks_for(i, e => e[i.told], 8L, x => {
-      @m.apply(x.set(chit.f.n, @m.lit(9L)))
+      chit_pen.apply(x.set(chit.f.n, @m.lit(9L)))
     })
     [one, one]
   }
@@ -208,10 +215,10 @@ async test "what is kept of a text is written with it" {
             s => s.equals(@m.lit("22")),
             if_erased=false,
           ),
-          @m.apply(renews, more=[x.set(f.n, @m.lit(9L))]),
-        ).otherwise(@m.apply(renews))
+          stub_pen.apply(renews, more=[x.set(f.n, @m.lit(9L))]),
+        ).otherwise(stub_pen.apply(renews))
       } else {
-        @m.always(@m.apply(renews))
+        @m.always(stub_pen.apply(renews))
       }
     })
   }

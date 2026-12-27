@@ -9,10 +9,13 @@ struct Cabin {
 }
 
 ///|
-let cabin : @m.Entity[Cabin] = @m.entity(@m.name("Cabin"), c => {
+let cabin_pen : @m.Pen[Cabin] = @m.pen(@m.name("Cabin"), c => {
   sum: c.derived("sum", @m.int),
   many: c.derived("many", @m.int),
 })
+
+///|
+let cabin : @m.Entity[Cabin] = cabin_pen.entity()
 
 ///|
 struct Basket {
@@ -27,7 +30,7 @@ struct Basket {
 let basket_name : @m.Name[Basket] = @m.name("Basket")
 
 ///|
-let basket : @m.Entity[Basket] = @m.entity(basket_name, c => {
+let basket_pen : @m.Pen[Basket] = @m.pen(basket_name, c => {
   cabin: c.refers("cabin_id", cabin.name),
   inside: c.refers_opt("inside_id", basket_name, on_remove=@m.RemoveToo),
   tied: c.refers_opt("tied_id", basket_name, on_remove=@m.RemoveToo),
@@ -36,15 +39,21 @@ let basket : @m.Entity[Basket] = @m.entity(basket_name, c => {
 })
 
 ///|
+let basket : @m.Entity[Basket] = basket_pen.entity()
+
+///|
 /// What is written about a basket.
 struct Memo {
   says : @m.Field[Memo, Int64, @m.Fixed]
 }
 
 ///|
-let memo : @m.Entity[Memo] = @m.entity(@m.name("Memo"), c => {
+let memo_pen : @m.Pen[Memo] = @m.pen(@m.name("Memo"), c => {
   says: c.col("says", @m.int),
 })
+
+///|
+let memo : @m.Entity[Memo] = memo_pen.entity()
 
 ///|
 struct Stow {
@@ -206,11 +215,11 @@ fn OnBaskets::step(
       AMemo | Blank => {
         let of_rule = @m.lit(1000L * (nth + 1).to_int64())
         let says = if d.makes is Blank { of_rule } else { x[f.k] + of_rule }
-        all.push(@m.born(memo, _ => [memo.f.says.from(says)]))
+        all.push(memo_pen.born(_ => [memo.f.says.from(says)]))
       }
       ABasket | Within =>
         all.push(
-          @m.born(basket, _ => {
+          basket_pen.born(_ => {
             [
               f.cabin.from(e[i.cabin]),
               if d.makes is Within {
@@ -227,7 +236,7 @@ fn OnBaskets::step(
     }
     match all {
       [] => @m.skip(why="it stays as it is")
-      [first, .. more] => @m.apply(first, more=more.to_owned())
+      [first, .. more] => basket_pen.apply(first, more=more.to_owned())
     }
   }
   let holds = (

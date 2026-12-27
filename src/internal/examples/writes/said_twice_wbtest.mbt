@@ -89,9 +89,12 @@ let over_full : @m.Refusal = @m.refusal("too_many", status=409)
 let is_over : @m.Refusal = @m.refusal("is_over", status=409)
 
 ///|
-let chief : @m.Entity[Chief] = @m.entity(@m.name("Chief"), c => {
+let chief_pen : @m.Pen[Chief] = @m.pen(@m.name("Chief"), c => {
   slips: c.mutable("slips", @m.int),
 })
+
+///|
+let chief : @m.Entity[Chief] = chief_pen.entity()
 
 ///|
 /// All the declarations of one case. A column that nothing in it needs is not declared.
@@ -108,7 +111,7 @@ priv struct Case {
 /// `bounded`: there are at most 100 of those who count.
 fn gang_of(stands : Stands, bounded~ : Bool = false) -> @m.Entity[Gang] {
   let build = (total : Bool, at_end : Bool, other : Gang?) => {
-    @m.entity(
+    @m.pen(
       @m.name("Gang"),
       c => {
         most: c.mutable("most", @m.int),
@@ -129,7 +132,7 @@ fn gang_of(stands : Stands, bounded~ : Bool = false) -> @m.Entity[Gang] {
           []
         }
       },
-    )
+    ).entity()
   }
   build(
     stands is (Counted | Summed),
@@ -149,7 +152,7 @@ fn digger_of(
     other : Digger?,
     checks : (Digger) -> Array[@m.Check[Digger]],
   ) => {
-    @m.entity(
+    @m.pen(
       @m.name("Digger"),
       c => {
         gang: c.refers("gang_id", gang.name),
@@ -167,7 +170,7 @@ fn digger_of(
         },
       },
       checks~,
-    )
+    ).entity()
   }
   build(false, Some(build(true, None, _ => []).f), checks)
 }
@@ -245,16 +248,10 @@ fn Case::of(
       ),
     ]
   })
-  {
-    stands,
-    goes,
-    through,
-    gang,
-    digger,
-    scar: @m.entity(@m.name("Scar"), c => {
-      of: c.refers("digger_id", digger.name, on_remove=RemoveToo),
-    }),
-  }
+  let scar_pen : @m.Pen[Scar] = @m.pen(@m.name("Scar"), c => {
+    of: c.refers("digger_id", digger.name, on_remove=RemoveToo),
+  })
+  { stands, goes, through, gang, digger, scar: scar_pen.entity(), }
 }
 
 ///|
@@ -385,7 +382,7 @@ let chief_slips : @m.Interaction[Does[Chief, Chief], Unit, @m.System] = does(
   i => {
     [
       @m.at(chief, e => @m.by_id(e[i.of]), (p, e) => {
-        @m.always(@m.apply(p.set(chief.f.slips, e[i.n])))
+        @m.always(chief_pen.apply(p.set(chief.f.slips, e[i.n])))
       }),
     ]
   },
@@ -494,7 +491,6 @@ fn Case::looks(self : Case) -> @m.Interaction[LooksOver, Unit, @m.System] {
         ]),
       ]
     },
-    does=(_, _) => [],
   )
 }
 
@@ -514,33 +510,27 @@ let chiefs : @m.Who[Chief] = @m.callers(
 ///|
 fn Case::is_alone(self : Case) -> @m.Interaction[Alone, Unit, Chief] {
   let f = self.digger.f
-  @m.interaction(
-    "IsAlone",
-    who=chiefs,
-    outcome=@m.done(),
-    i => {
-      gang: i.arg_id(
-        "gang_id",
-        self.gang.name,
-        @m.mine((g, me) => {
-          g.has(self.digger, p => {
-            p[f.gang].equals(g.id()) & p[f.chief].equals(me.id())
-          }) &
-          g
-          .has(self.digger, p => {
-            p[f.gang].equals(g.id()) &
-            (if self.through {
-              self.goes.counts(self.digger, p.id(), () => p[f.chief])
-            } else {
-              p[f.slips].less(@m.lit(3))
-            })
+  @m.interaction("IsAlone", who=chiefs, outcome=@m.done(), i => {
+    gang: i.arg_id(
+      "gang_id",
+      self.gang.name,
+      @m.mine((g, me) => {
+        g.has(self.digger, p => {
+          p[f.gang].equals(g.id()) & p[f.chief].equals(me.id())
+        }) &
+        g
+        .has(self.digger, p => {
+          p[f.gang].equals(g.id()) &
+          (if self.through {
+            self.goes.counts(self.digger, p.id(), () => p[f.chief])
+          } else {
+            p[f.slips].less(@m.lit(3))
           })
-          .negate()
-        }),
-      ),
-    },
-    does=(_, _) => [],
-  )
+        })
+        .negate()
+      }),
+    ),
+  })
 }
 
 ///|
@@ -1839,7 +1829,6 @@ test "whoever writes what a caller counts by waits for him, be it asked by way o
       who~,
       outcome=@m.done(),
       i => { gang: i.arg_id("gang_id", case.gang.name, @m.anyones()), },
-      does=(_, _) => [],
     )
     let modules = [
       @m.module_("gangs", [

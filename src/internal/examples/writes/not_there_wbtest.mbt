@@ -7,10 +7,13 @@ struct Stub {
 }
 
 ///|
-let stub : @m.Entity[Stub] = @m.entity(@m.name("Stub"), c => {
+let stub_pen : @m.Pen[Stub] = @m.pen(@m.name("Stub"), c => {
   owner: c.refers("owner_id", user.name),
   punched: c.mutable("punched", @m.bool),
 })
+
+///|
+let stub : @m.Entity[Stub] = stub_pen.entity()
 
 ///|
 let no_stub : @m.Refusal = @m.refusal("no_stub", status=404)
@@ -38,8 +41,15 @@ let punch : @m.Interaction[OneStub[@m.Found], Unit, @m.System] = @m.interaction(
       ),
     ]
   },
-  does=(i, _) => [punches(e => @m.by_id(e[i.stub]))],
 )
+
+///|
+fn punch_rules(
+  i : OneStub[@m.Found],
+  _ : @m.Me[OneStub[@m.Found], @m.System],
+) -> Array[@m.Step[OneStub[@m.Found]]] {
+  [punches(e => @m.by_id(e[i.stub]))]
+}
 
 ///|
 /// Anybody's, and nobody says anything of what is answered where it is not there.
@@ -48,8 +58,15 @@ let punch_any : @m.Interaction[OneStub[@m.Told], Unit, @m.System] = @m.interacti
   who=@m.system,
   outcome=@m.done(),
   i => { stub: i.arg_id("stub_id", stub.name, @m.anyones()), },
-  does=(i, _) => [punches(e => @m.by_id(e[i.stub]))],
 )
+
+///|
+fn punch_any_rules(
+  i : OneStub[@m.Told],
+  _ : @m.Me[OneStub[@m.Told], @m.System],
+) -> Array[@m.Step[OneStub[@m.Told]]] {
+  [punches(e => @m.by_id(e[i.stub]))]
+}
 
 ///|
 /// The rule says it.
@@ -58,8 +75,15 @@ let punch_said : @m.Interaction[OneStub[@m.Told], Unit, @m.System] = @m.interact
   who=@m.system,
   outcome=@m.done(),
   i => { stub: i.arg_id("stub_id", stub.name, @m.anyones()), },
-  does=(i, _) => [punches(e => @m.by_id(e[i.stub], missing=@m.refuse(no_stub)))],
 )
+
+///|
+fn punch_said_rules(
+  i : OneStub[@m.Told],
+  _ : @m.Me[OneStub[@m.Told], @m.System],
+) -> Array[@m.Step[OneStub[@m.Told]]] {
+  [punches(e => @m.by_id(e[i.stub], missing=@m.refuse(no_stub)))]
+}
 
 ///|
 /// His own.
@@ -82,8 +106,15 @@ let punch_own : @m.Interaction[OneStub[@m.Found], Unit, User] = @m.interaction(
       ),
     ]
   },
-  does=(i, _) => [punches(e => @m.by_id(e[i.stub]))],
 )
+
+///|
+fn punch_own_rules(
+  i : OneStub[@m.Found],
+  _ : @m.Me[OneStub[@m.Found], User],
+) -> Array[@m.Step[OneStub[@m.Found]]] {
+  [punches(e => @m.by_id(e[i.stub]))]
+}
 
 ///|
 let one_stub : @m.Record[OneStub[@m.Found]] = @m.record(@m.anyone, i => {
@@ -107,7 +138,6 @@ let look_at : @m.Interaction[Stubs, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { stubs: i.arg("stubs", @m.list(one_stub.ty), only_noted=true), },
-  does=(_, _) => [],
 )
 
 ///|
@@ -122,10 +152,15 @@ let punch_maybe : @m.Interaction[MaybeStub, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { stub: i.arg_id_opt("stub_id", stub.name, @m.anyones()), },
-  does=(i, _) => {
-    [punches(e => @m.by_maybe(e[i.stub], none=@m.skip(why="none is given")))]
-  },
 )
+
+///|
+fn punch_maybe_rules(
+  i : MaybeStub,
+  _ : @m.Me[MaybeStub, @m.System],
+) -> Array[@m.Step[MaybeStub]] {
+  [punches(e => @m.by_maybe(e[i.stub], none=@m.skip(why="none is given")))]
+}
 
 ///|
 let take_away : @m.Interaction[OneStub[@m.Told], Unit, @m.System] = @m.interaction(
@@ -133,34 +168,50 @@ let take_away : @m.Interaction[OneStub[@m.Told], Unit, @m.System] = @m.interacti
   who=@m.system,
   outcome=@m.done(),
   i => { stub: i.arg_id("stub_id", stub.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(stub, e => @m.by_id(e[i.stub], missing=@m.refuse(no_stub)), (c, _) => {
-        @m.always(@m.apply(c.remove()))
-      }),
-    ]
-  },
 )
+
+///|
+fn take_away_rules(
+  i : OneStub[@m.Told],
+  _ : @m.Me[OneStub[@m.Told], @m.System],
+) -> Array[@m.Step[OneStub[@m.Told]]] {
+  [
+    @m.at(stub, e => @m.by_id(e[i.stub], missing=@m.refuse(no_stub)), (c, _) => {
+      @m.always(stub_pen.apply(c.remove()))
+    }),
+  ]
+}
 
 ///|
 fn[V] punches(which : (@m.Event[Stub, V]) -> @m.Target[Stub, V]) -> @m.Step[V] {
   @m.at(stub, which, (c, _) => {
-    @m.always(@m.apply(c.set(stub.f.punched, @m.lit(true))))
+    @m.always(stub_pen.apply(c.set(stub.f.punched, @m.lit(true))))
   })
 }
 
 ///|
-let stubs_ : @m.Module = @m.module_("stubs", [
-  user.part(),
-  stub.part(),
-  punch.part(),
-  punch_any.part(),
-  punch_said.part(),
-  punch_own.part(),
-  look_at.part(),
-  punch_maybe.part(),
-  take_away.part(),
-])
+let stubs_ : @m.Module = @m.module_(
+  "stubs",
+  [
+    user.part(),
+    stub.part(),
+    punch.part(),
+    punch_any.part(),
+    punch_said.part(),
+    punch_own.part(),
+    look_at.part(),
+    punch_maybe.part(),
+    take_away.part(),
+  ],
+  wires=w => {
+    w.when_asked(take_away, take_away_rules)
+    w.when_asked(punch_maybe, punch_maybe_rules)
+    w.when_asked(punch_own, punch_own_rules)
+    w.when_asked(punch_said, punch_said_rules)
+    w.when_asked(punch_any, punch_any_rules)
+    w.when_asked(punch, punch_rules)
+  },
+)
 
 ///|
 async fn with_stubs(name : String, f : async (@trial.Trial) -> Unit) -> Unit {

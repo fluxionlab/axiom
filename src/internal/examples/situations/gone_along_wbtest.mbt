@@ -16,9 +16,12 @@ struct Shed {
 }
 
 ///|
-let shed : @m.Entity[Shed] = @m.entity(@m.name("Shed"), c => {
+let shed_pen : @m.Pen[Shed] = @m.pen(@m.name("Shed"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let shed : @m.Entity[Shed] = shed_pen.entity()
 
 ///|
 struct Casket {
@@ -32,7 +35,7 @@ struct Casket {
 let casket_name : @m.Name[Casket] = @m.name("Casket")
 
 ///|
-let casket : @m.Entity[Casket] = @m.entity(
+let casket_pen : @m.Pen[Casket] = @m.pen(
   casket_name,
   c => {
     shed: c.refers("shed_id", shed.name),
@@ -44,16 +47,22 @@ let casket : @m.Entity[Casket] = @m.entity(
 )
 
 ///|
+let casket : @m.Entity[Casket] = casket_pen.entity()
+
+///|
 struct Receipt {
   shed : @m.Field[Receipt, @m.Id[Shed], @m.Link]
   says : @m.Field[Receipt, Int64, @m.Fixed]
 }
 
 ///|
-let receipt : @m.Entity[Receipt] = @m.entity(@m.name("Receipt"), c => {
+let receipt_pen : @m.Pen[Receipt] = @m.pen(@m.name("Receipt"), c => {
   shed: c.refers("shed_id", shed.name),
   says: c.col("says", @m.int),
 })
+
+///|
+let receipt : @m.Entity[Receipt] = receipt_pen.entity()
 
 ///|
 struct ClearShed {
@@ -157,7 +166,7 @@ async fn cleared(
 }
 
 ///|
-let is_removed : InShed = (x, _) => @m.always(@m.apply(x.remove()))
+let is_removed : InShed = (x, _) => @m.always(casket_pen.apply(x.remove()))
 
 ///|
 /// A receipt with this number for the shed.
@@ -166,11 +175,9 @@ fn receipt_of(
   e : @m.Event[Casket, ClearShed],
   says : Int64,
 ) -> @m.Then[Casket, ClearShed] {
-  @m.apply(
-    @m.born(receipt, _ => {
-      [receipt.f.shed.from(e[i.shed]), receipt.f.says.from(@m.lit(says))]
-    }),
-  )
+  receipt_pen.births(_ => {
+    [receipt.f.shed.from(e[i.shed]), receipt.f.says.from(@m.lit(says))]
+  })
 }
 
 ///|
@@ -196,8 +203,8 @@ async test "no receipt is made for a casket that has gone along with another" {
     [
       each_casket(i, (x, e) => {
         @m.when(e[i.named.then(f.n)].at_least(@m.lit(5L)), receipt_of(i, e, 7L))
-        .when(x[f.k].less(@m.lit(2L)), @m.apply(x.remove()))
-        .otherwise(@m.apply(x.set(f.n, @m.lit(9L))))
+        .when(x[f.k].less(@m.lit(2L)), casket_pen.apply(x.remove()))
+        .otherwise(casket_pen.apply(x.set(f.n, @m.lit(9L))))
       }),
     ]
   })
@@ -210,9 +217,9 @@ async test "a casket that has gone along with another is not one of the first tw
   cleared("the first two", "3 9 | ", in_it=2L, i => {
     [
       each_casket(i, take=2, (x, _) => {
-        @m.when(x[f.k].less(@m.lit(2L)), @m.apply(x.remove()))
+        @m.when(x[f.k].less(@m.lit(2L)), casket_pen.apply(x.remove()))
         .when(x[f.k].less(@m.lit(3L)), @m.skip(why="it is the second"))
-        .otherwise(@m.apply(x.set(f.n, @m.lit(9L))))
+        .otherwise(casket_pen.apply(x.set(f.n, @m.lit(9L))))
       }),
     ]
   })
@@ -223,7 +230,9 @@ async test "a casket that has gone along with another is not one of the first tw
 async test "a later rule finds no casket that has gone along with another" {
   let f = casket.f
   let first = (i : ClearShed) => each_casket(i, take=1, is_removed, place=0)
-  let set_nine : InShed = (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(9L))))
+  let set_nine : InShed = (x, _) => {
+    @m.always(casket_pen.apply(x.set(f.n, @m.lit(9L))))
+  }
   cleared("by its id", "2 0 | 5 0", i => {
     [
       first(i),

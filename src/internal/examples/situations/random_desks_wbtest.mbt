@@ -58,9 +58,12 @@ struct Office {
 }
 
 ///|
-let office : @m.Entity[Office] = @m.entity(@m.name("Office"), c => {
+let office_pen : @m.Pen[Office] = @m.pen(@m.name("Office"), c => {
   x: c.col("x", @m.int),
 })
+
+///|
+let office : @m.Entity[Office] = office_pen.entity()
 
 ///|
 struct Placed {
@@ -73,7 +76,7 @@ struct Placed {
 ///|
 /// A desk, in an office or in none. `held`: no other has its number while it is free or held; otherwise, none ever.
 fn placed_with(held : Bool) -> @m.Entity[Placed] {
-  @m.entity(
+  @m.pen(
     @m.name("Desk"),
     c => {
       office: c.refers_opt("office_id", office.name, on_remove=@m.RemoveToo),
@@ -90,7 +93,7 @@ fn placed_with(held : Bool) -> @m.Entity[Placed] {
         },
       ]
     },
-  )
+  ).entity()
 }
 
 ///|
@@ -164,7 +167,7 @@ fn OnDesks::step(
       @m.at(
         office,
         e => @m.by_id(e[i.other], missing=@m.skip(why="it is closed")),
-        (x, _) => @m.always(@m.apply(x.remove())),
+        (x, _) => @m.always(office_pen.apply(x.remove())),
       )
     Find(k, what) | FindOrNew(k, what, _) =>
       @m.at(
@@ -211,7 +214,7 @@ fn OnDesks::step(
     New(k) =>
       @m.at(office, e => @m.by_id(e[i.office]), (x, _) => {
         @m.always(
-          @m.apply(
+          office_pen.apply(
             @m.born(d, _ => {
               [
                 f.office.from(@m.some(x.id())),

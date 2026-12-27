@@ -13,7 +13,7 @@ priv struct Slip {
 }
 
 ///|
-let slip : @m.Entity[Slip] = @m.entity(@m.name("Slip"), c => {
+let slip_pen : @m.Pen[Slip] = @m.pen(@m.name("Slip"), c => {
   let lamp = c.refers("lamp_id", bulb.name)
   {
     lamp,
@@ -29,6 +29,9 @@ let slip : @m.Entity[Slip] = @m.entity(@m.name("Slip"), c => {
 })
 
 ///|
+let slip : @m.Entity[Slip] = slip_pen.entity()
+
+///|
 priv struct Anew {
   to : @m.Rewrites[Anew, Slip]
 }
@@ -41,7 +44,6 @@ fn anew(columns : (Slip) -> Array[@m.Col[Slip]]) -> Array[@m.Module] {
     outcome=@m.done(),
     i => { to: i.rewrites(slip, columns, blind="a try"), },
     decide=(_, _, _) => [],
-    does=(_, _) => [],
   )
   bulbs([redo.part(), slip.part()], wires=w => {
     w.compute(slip.f.worked, @m.lookup(slip.f.lamp.then(bulb.f.times)))
@@ -65,11 +67,14 @@ priv struct Pane {
 }
 
 ///|
-let pane : @m.Entity[Pane] = @m.entity(@m.name("Pane"), c => {
+let pane_pen : @m.Pen[Pane] = @m.pen(@m.name("Pane"), c => {
   shop: c.refers("shop_id", shop.name),
   times: c.mutable("times", @m.int),
   worked: c.derived("worked", @m.int),
 })
+
+///|
+let pane : @m.Entity[Pane] = pane_pen.entity()
 
 ///|
 priv struct Hall {
@@ -86,18 +91,24 @@ priv struct Stand {
 }
 
 ///|
-let hall : @m.Entity[Hall] = @m.entity(@m.name("Hall"), c => {
+let hall_pen : @m.Pen[Hall] = @m.pen(@m.name("Hall"), c => {
   last: c.derived("last", @m.opt(@m.int)),
   first: c.derived("first", @m.opt(@m.int)),
 })
 
 ///|
-let stand : @m.Entity[Stand] = @m.entity(@m.name("Stand"), c => {
+let hall : @m.Entity[Hall] = hall_pen.entity()
+
+///|
+let stand_pen : @m.Pen[Stand] = @m.pen(@m.name("Stand"), c => {
   hall: c.refers("hall_id", hall.name),
   pane: c.refers("pane_id", pane.name),
   times: c.mutable("times", @m.int),
   worked: c.derived("worked", @m.int),
 })
+
+///|
+let stand : @m.Entity[Stand] = stand_pen.entity()
 
 ///|
 let stand_worked : @m.Condition[Stand] = @m.condition("worked", of=stand, s => {
@@ -164,12 +175,13 @@ let few_words : @m.Type[String] = @m.text(least=0, most=9)
 
 ///|
 fn desks(held : Bool) -> Array[@m.Module] {
-  let desk : @m.Entity[Desk] = @m.entity(@m.name("Desk"), c => {
+  let desk_pen : @m.Pen[Desk] = @m.pen(@m.name("Desk"), c => {
     let whose = c.refers("whose", shop.name)
     let told = c.derived("told", @m.opt(@m.personal(few_words)))
     { whose, told: if held { c.held_by(told, whose) } else { told }, }
   })
-  let word : @m.Entity[Word] = @m.entity(@m.name("Word"), c => {
+  let desk : @m.Entity[Desk] = desk_pen.entity()
+  let word_pen : @m.Pen[Word] = @m.pen(@m.name("Word"), c => {
     let whose = c.refers("whose", shop.name)
     {
       desk: c.refers("desk_id", desk.name),
@@ -178,6 +190,7 @@ fn desks(held : Bool) -> Array[@m.Module] {
       at: c.col("at", @m.int),
     }
   })
+  let word : @m.Entity[Word] = word_pen.entity()
   bulbs([desk.part(), word.part()], wires=w => {
     w.compute(
       desk.f.told,
@@ -194,7 +207,7 @@ fn turned_by_name(name : String) -> @m.Part {
   turned(name~, i => {
     [
       @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
-        @m.always(@m.apply(b.set(bulb.f.times, @m.lit(2))))
+        @m.always(bulb_pen.apply(b.set(bulb.f.times, @m.lit(2))))
       }),
     ]
   })

@@ -9,11 +9,14 @@ struct Box {
 }
 
 ///|
-let box : @m.Entity[Box] = @m.entity(@m.name("Box"), c => {
+let box_pen : @m.Pen[Box] = @m.pen(@m.name("Box"), c => {
   most: c.mutable("most", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
   held: c.derived("held", @m.int),
 })
+
+///|
+let box : @m.Entity[Box] = box_pen.entity()
 
 ///|
 struct Slip {
@@ -27,7 +30,7 @@ struct Slip {
 }
 
 ///|
-let slip : @m.Entity[Slip] = @m.entity(@m.name("Slip"), c => {
+let slip_pen : @m.Pen[Slip] = @m.pen(@m.name("Slip"), c => {
   let box = c.refers("box_id", box.name)
   {
     box,
@@ -38,6 +41,9 @@ let slip : @m.Entity[Slip] = @m.entity(@m.name("Slip"), c => {
     st: c.state("st", all=all_st, born=[P]),
   }
 })
+
+///|
+let slip : @m.Entity[Slip] = slip_pen.entity()
 
 ///|
 struct Sort_ {
@@ -149,17 +155,15 @@ fn makes_slip(
   at_place(
     @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
       @m.always(
-        @m.apply(
-          @m.born(slip, _ => {
-            [
-              f.box.from(x.id()),
-              f.what.from(@m.lit(what)),
-              f.rank.from(@m.lit(rank)),
-              f.n.from(@m.lit(0L)),
-              f.st.born(P),
-            ]
-          }),
-        ),
+        slip_pen.births(_ => {
+          [
+            f.box.from(x.id()),
+            f.what.from(@m.lit(what)),
+            f.rank.from(@m.lit(rank)),
+            f.n.from(@m.lit(0L)),
+            f.st.born(P),
+          ]
+        }),
       )
     }),
     place,
@@ -172,7 +176,7 @@ fn makes_slip(
 fn takes_last(i : Sort_, place : Int32?) -> @m.Step[Sort_] {
   at_place(
     @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
-      @m.always(@m.apply(x.set(box.f.most, x[box.f.last].or(@m.lit(0L)))))
+      @m.always(box_pen.apply(x.set(box.f.most, x[box.f.last].or(@m.lit(0L)))))
     }),
     place,
     box,
@@ -194,7 +198,7 @@ fn ranks(
       within=slip.f.box,
       where_=(x, _) => x[slip.f.what].equals(@m.lit(what)),
       any_order="there is one",
-      (x, _) => @m.always(@m.apply(x.set(slip.f.rank, @m.lit(rank)))),
+      (x, _) => @m.always(slip_pen.apply(x.set(slip.f.rank, @m.lit(rank)))),
     ),
     place,
     slip,
@@ -266,7 +270,9 @@ async test "the second goes by a total out of which the first takes rows" {
         where_=(x, _) => x[f.n].less(@m.lit(1L)),
         any_order="each on its own",
         (x, _) => {
-          @m.always(@m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)))
+          @m.always(
+            slip_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+          )
         },
       ),
       place,
@@ -284,7 +290,7 @@ async test "the second goes by a total out of which the first takes rows" {
         (x, _) => {
           @m.when(
             x[f.box.then(box.f.held)].less(@m.lit(1L)),
-            @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+            slip_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
           ).otherwise(@m.skip(why="one is held"))
         },
       ),
@@ -325,7 +331,7 @@ async test "what the row that caused it holds is changed in the same layer" {
         where_=(x, _) => x[f.st].among([P]),
         any_order="each on its own",
         (x, _) => {
-          @m.always(@m.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
+          @m.always(slip_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no)))
         },
       ),
     ]
@@ -333,7 +339,7 @@ async test "what the row that caused it holds is changed in the same layer" {
   let own = (place : Int32?) => {
     at_place(
       @m.at(slip, e => @m.by_id(e.id()), (x, _) => {
-        @m.always(@m.apply(x.set(f.n, @m.lit(5L))))
+        @m.always(slip_pen.apply(x.set(f.n, @m.lit(5L))))
       }),
       place,
       slip,
@@ -342,7 +348,7 @@ async test "what the row that caused it holds is changed in the same layer" {
   let up = (place : Int32?) => {
     at_place(
       @m.at(box, e => @m.by_id(e[f.box]), (x, e) => {
-        @m.always(@m.apply(x.set(box.f.most, e[f.n])))
+        @m.always(box_pen.apply(x.set(box.f.most, e[f.n])))
       }),
       place,
       box,
@@ -391,17 +397,15 @@ async test "each gets the next number, and it has to be said who comes first" {
         where_=(_, _) => @m.lit(true),
         (x, _) => {
           @m.always(
-            @m.apply(
-              @m.born(slip, _ => {
-                [
-                  f.box.from(x[f.box]),
-                  f.what.from(x[f.what] + @m.lit(10L)),
-                  f.rank.from(x[f.what] + @m.lit(10L)),
-                  f.n.from(@m.lit(0L)),
-                  f.st.born(P),
-                ]
-              }),
-            ),
+            slip_pen.births(_ => {
+              [
+                f.box.from(x[f.box]),
+                f.what.from(x[f.what] + @m.lit(10L)),
+                f.rank.from(x[f.what] + @m.lit(10L)),
+                f.n.from(@m.lit(0L)),
+                f.st.born(P),
+              ]
+            }),
           )
         },
       ),
@@ -427,10 +431,13 @@ struct Told_ {
 }
 
 ///|
-let told_ : @m.Entity[Told_] = @m.entity(@m.name("Told"), c => {
+let told__pen : @m.Pen[Told_] = @m.pen(@m.name("Told"), c => {
   box: c.refers("box_id", box.name),
   by: c.col("by", @m.int),
 })
+
+///|
+let told_ : @m.Entity[Told_] = told__pen.entity()
 
 ///|
 struct Tell_ {
@@ -458,11 +465,11 @@ let tell_ : @m.Interaction[Tell_, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     let out = args[i.by].map(n => {
-      i.rows.row([told_.f.box.to(args[i.box]), told_.f.by.to(n)])
+      told__pen.row(i.rows, [told_.f.box.to(args[i.box]), told_.f.by.to(n)])
     })
     for what in args[i.slips] {
       out.push(
-        i.handed.row([
+        slip_pen.row(i.handed, [
           slip.f.box.to(args[i.box]),
           slip.f.what.to(what),
           slip.f.rank.to(0L),
@@ -484,17 +491,15 @@ fn[V] slip_in(
   let f = slip.f
   @m.at(box, e => @m.by_id(of(e)), (x, e) => {
     @m.always(
-      @m.apply(
-        @m.born(slip, _ => {
-          [
-            f.box.from(x.id()),
-            f.what.from(what(e)),
-            f.rank.from(@m.lit(0L)),
-            f.n.from(@m.lit(0L)),
-            f.st.born(P),
-          ]
-        }),
-      ),
+      slip_pen.births(_ => {
+        [
+          f.box.from(x.id()),
+          f.what.from(what(e)),
+          f.rank.from(@m.lit(0L)),
+          f.n.from(@m.lit(0L)),
+          f.st.born(P),
+        ]
+      }),
     )
   })
 }
@@ -605,7 +610,7 @@ async test "two are numbered together only where they are alike in all that is s
     },
   )
   for alike in ["day", "kind", "by"] {
-    let ticket : @m.Entity[Ticket] = @m.entity(@m.name("Ticket"), c => {
+    let ticket_pen : @m.Pen[Ticket] = @m.pen(@m.name("Ticket"), c => {
       let box_ = c.refers("box_id", box.name)
       let day = c.col("day", @m.time)
       let kind = c.kept("kind", @m.int, starts=3L)
@@ -622,6 +627,7 @@ async test "two are numbered together only where they are alike in all that is s
         no: c.sequence("no", within=[box_.col(), more]),
       }
     })
+    let ticket : @m.Entity[Ticket] = ticket_pen.entity()
     let one = async fn(
       name : String,
       expect : String,
@@ -635,21 +641,19 @@ async test "two are numbered together only where they are alike in all that is s
           e => @m.by_id(if second && other_box { e[i.other] } else { e[i.box] }),
           (x, _) => {
             @m.always(
-              @m.apply(
-                @m.born(ticket, _ => {
-                  [
-                    ticket.f.box.from(x.id()),
-                    ticket.f.day.from(
-                      if second && other_day {
-                        x.received().plus(@m.lit(@m.days(1)))
-                      } else {
-                        x.received()
-                      },
-                    ),
-                    ticket.f.says.from(@m.lit(if second { 2L } else { 1L })),
-                  ]
-                }),
-              ),
+              ticket_pen.births(_ => {
+                [
+                  ticket.f.box.from(x.id()),
+                  ticket.f.day.from(
+                    if second && other_day {
+                      x.received().plus(@m.lit(@m.days(1)))
+                    } else {
+                      x.received()
+                    },
+                  ),
+                  ticket.f.says.from(@m.lit(if second { 2L } else { 1L })),
+                ]
+              }),
             )
           },
         )

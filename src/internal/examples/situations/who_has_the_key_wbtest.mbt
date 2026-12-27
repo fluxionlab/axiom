@@ -282,7 +282,7 @@ struct Peg {
 }
 
 ///|
-let peg : @m.Entity[Peg] = @m.entity(
+let peg_pen : @m.Pen[Peg] = @m.pen(
   @m.name("Peg"),
   c => {
     a: c.mutable("a", @m.int),
@@ -291,6 +291,9 @@ let peg : @m.Entity[Peg] = @m.entity(
   },
   keys=c => [@m.key([c.a.col(), c.b.col()], or_refuse=no)],
 )
+
+///|
+let peg : @m.Entity[Peg] = peg_pen.entity()
 
 ///|
 struct Shift {
@@ -341,7 +344,7 @@ async fn pegs(
           },
           (x, e) => {
             let all = sets(x, e)[nth]
-            @m.always(@m.apply(all[0], more=all[1:].to_owned()))
+            @m.always(peg_pen.apply(all[0], more=all[1:].to_owned()))
           },
         )
       })
@@ -351,18 +354,12 @@ async fn pegs(
           _ => {
             @m.by_key(
               [f.a.matches(@m.lit(a)), f.b.matches(@m.lit(b))],
-              missing=@m.apply(
-                @m.born(peg, _ => {
-                  [
-                    f.a.from(@m.lit(a)),
-                    f.b.from(@m.lit(b)),
-                    f.n.from(@m.lit(0L)),
-                  ]
-                }),
-              ),
+              missing=peg_pen.births(_ => {
+                [f.a.from(@m.lit(a)), f.b.from(@m.lit(b)), f.n.from(@m.lit(0L))]
+              }),
             )
           },
-          (x, _) => @m.always(@m.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
+          (x, _) => @m.always(peg_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
         ),
       )
       rules

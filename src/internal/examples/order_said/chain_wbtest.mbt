@@ -6,9 +6,12 @@ priv struct Hall {
 }
 
 ///|
-let hall : @m.Entity[Hall] = @m.entity(@m.name("Hall"), c => {
+let hall_pen : @m.Pen[Hall] = @m.pen(@m.name("Hall"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let hall : @m.Entity[Hall] = hall_pen.entity()
 
 ///|
 priv struct Stool {
@@ -18,7 +21,7 @@ priv struct Stool {
 }
 
 ///|
-let stool : @m.Entity[Stool] = @m.entity(
+let stool_pen : @m.Pen[Stool] = @m.pen(
   @m.name("Stool"),
   c => {
     hall: c.refers("hall_id", hall.name),
@@ -27,6 +30,9 @@ let stool : @m.Entity[Stool] = @m.entity(
   },
   keys=s => [@m.key([s.hall.col(), s.k.col()], or_refuse=taken_stool)],
 )
+
+///|
+let stool : @m.Entity[Stool] = stool_pen.entity()
 
 ///|
 let taken_stool : @m.Refusal = @m.refusal("taken_stool", status=409)
@@ -56,15 +62,13 @@ fn next_of(i : Set_out, k : Int64, place : Int32?) -> @m.Step[Set_out] {
     any_order="there is one",
     (x, _) => {
       @m.always(
-        @m.apply(
-          @m.born(stool, _ => {
-            [
-              f.hall.from(x[f.hall]),
-              f.k.from(x[f.k] + @m.lit(1L)),
-              f.n.from(x[f.n] + @m.lit(1L)),
-            ]
-          }),
-        ),
+        stool_pen.births(_ => {
+          [
+            f.hall.from(x[f.hall]),
+            f.k.from(x[f.k] + @m.lit(1L)),
+            f.n.from(x[f.n] + @m.lit(1L)),
+          ]
+        }),
       )
     },
   )
@@ -141,7 +145,7 @@ fn sets_number(i : Set_out, k : Int64, to : Int64) -> @m.Step[Set_out] {
         missing=@m.skip(why="there is none"),
       )
     },
-    (x, _) => @m.always(@m.apply(x.set(f.n, @m.lit(to)))),
+    (x, _) => @m.always(stool_pen.apply(x.set(f.n, @m.lit(to)))),
   )
 }
 

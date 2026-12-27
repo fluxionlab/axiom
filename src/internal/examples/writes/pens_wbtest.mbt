@@ -56,7 +56,6 @@ fn put_up_with(
         [pen.row(i.jars, cells)]
       }
     },
-    does=(_, _) => [],
   )
 }
 

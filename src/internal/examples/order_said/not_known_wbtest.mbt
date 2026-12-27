@@ -7,9 +7,12 @@ struct Rack {
 }
 
 ///|
-let rack : @m.Entity[Rack] = @m.entity(@m.name("Rack"), c => {
+let rack_pen : @m.Pen[Rack] = @m.pen(@m.name("Rack"), c => {
   most: c.mutable("most", @m.int),
 })
+
+///|
+let rack : @m.Entity[Rack] = rack_pen.entity()
 
 ///|
 struct Cup {
@@ -21,7 +24,7 @@ struct Cup {
 }
 
 ///|
-let cup : @m.Entity[Cup] = @m.entity(
+let cup_pen : @m.Pen[Cup] = @m.pen(
   @m.name("Cup"),
   c => {
     rack: c.refers("rack_id", rack.name),
@@ -32,6 +35,9 @@ let cup : @m.Entity[Cup] = @m.entity(
   },
   keys=c => [@m.key([c.rack.col(), c.k.col()], or_refuse=bad)],
 )
+
+///|
+let cup : @m.Entity[Cup] = cup_pen.entity()
 
 ///|
 struct Wash {
@@ -95,8 +101,8 @@ fn by_the_number(i : Wash) -> (@m.Step[Wash], @m.Step[Wash]) {
   (
     @m.at(cup, e => @m.by_id(e[i.one]), (x, _) => {
       @m.always(
-        @m.apply(x.set(f.n, @m.lit(5L)), more=[
-          @m.born(cup, _ => {
+        cup_pen.apply(x.set(f.n, @m.lit(5L)), more=[
+          cup_pen.born(_ => {
             [
               f.rack.from(x[f.rack]),
               f.k.from(@m.lit(9L)),
@@ -116,7 +122,7 @@ fn by_the_number(i : Wash) -> (@m.Step[Wash], @m.Step[Wash]) {
           missing=@m.skip(why="there is none"),
         )
       },
-      (x, _) => @m.always(@m.apply(x.set(f.m, x[f.n]))),
+      (x, _) => @m.always(cup_pen.apply(x.set(f.m, x[f.n]))),
     ),
   )
 }
@@ -137,8 +143,8 @@ fn by_the_rack(i : Wash) -> (@m.Step[Wash], @m.Step[Wash]) {
   (
     @m.at(cup, e => @m.by_id(e[i.one]), (x, e) => {
       @m.always(
-        @m.apply(x.set(f.n, @m.lit(5L)), more=[
-          @m.born(cup, _ => {
+        cup_pen.apply(x.set(f.n, @m.lit(5L)), more=[
+          cup_pen.born(_ => {
             [
               f.rack.from(e[i.there]),
               f.k.from(@m.lit(9L)),
@@ -158,7 +164,7 @@ fn by_the_rack(i : Wash) -> (@m.Step[Wash], @m.Step[Wash]) {
       },
       where_=(_, _) => @m.lit(true),
       any_order="each on its own",
-      (x, _) => @m.always(@m.apply(x.set(f.m, x[f.n]))),
+      (x, _) => @m.always(cup_pen.apply(x.set(f.m, x[f.n]))),
     ),
   )
 }
@@ -183,7 +189,7 @@ fn both_give(
     what : (@m.Host[Cup, Wash]) -> @m.Expr[Cup, Wash, Int64],
   ) => {
     @m.at(cup, e => @m.by_id(e[i.one]), (x, _) => {
-      @m.always(@m.apply(x.set(f.n, what(x))))
+      @m.always(cup_pen.apply(x.set(f.n, what(x))))
     })
   }
   told_of_two(i => (gives(i, one), gives(i, other)), None)

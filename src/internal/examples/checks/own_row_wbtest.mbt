@@ -11,7 +11,7 @@ priv struct Dock {
 }
 
 ///|
-let dock : @m.Entity[Dock] = @m.entity(@m.name("Dock"), c => {
+let dock_pen : @m.Pen[Dock] = @m.pen(@m.name("Dock"), c => {
   n: c.derived("n", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
   length: c.col("length", @m.int),
@@ -20,14 +20,20 @@ let dock : @m.Entity[Dock] = @m.entity(@m.name("Dock"), c => {
 })
 
 ///|
+let dock : @m.Entity[Dock] = dock_pen.entity()
+
+///|
 priv struct Pilot {
   n : @m.Field[Pilot, Int64, @m.Mutable]
 }
 
 ///|
-let pilot_row : @m.Entity[Pilot] = @m.entity(@m.name("Pilot"), c => {
+let pilot_row_pen : @m.Pen[Pilot] = @m.pen(@m.name("Pilot"), c => {
   n: c.mutable("n", @m.int),
 })
+
+///|
+let pilot_row : @m.Entity[Pilot] = pilot_row_pen.entity()
 
 ///|
 /// A boat has an account of its own.
@@ -43,7 +49,7 @@ priv struct Boat {
 fn boat_checked(
   check : (@m.Host[Boat, @m.Plain], Boat) -> @m.Expr[Boat, @m.Plain, Bool],
 ) -> @m.Entity[Boat] {
-  @m.entity(
+  @m.pen(
     @m.name("Boat"),
     c => {
       dock: c.refers("dock_id", dock.name),
@@ -55,7 +61,7 @@ fn boat_checked(
     checks=b => {
       [@m.check(x => check(x, b), or_refuse=@m.refusal("not_so", status=409))]
     },
-  )
+  ).entity()
 }
 
 ///|

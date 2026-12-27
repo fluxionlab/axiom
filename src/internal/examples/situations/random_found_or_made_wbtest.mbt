@@ -7,9 +7,12 @@ struct Bay {
 }
 
 ///|
-let bay : @m.Entity[Bay] = @m.entity(@m.name("Bay"), c => {
+let bay_pen : @m.Pen[Bay] = @m.pen(@m.name("Bay"), c => {
   x: c.col("x", @m.int),
 })
+
+///|
+let bay : @m.Entity[Bay] = bay_pen.entity()
 
 ///|
 struct Boat {
@@ -22,7 +25,7 @@ struct Boat {
 ///|
 /// `held`: no other boat has its number while it is free or held; otherwise, none ever.
 fn boats_with(held : Bool) -> @m.Entity[Boat] {
-  @m.entity(
+  @m.pen(
     @m.name("Boat"),
     c => {
       bay: c.refers_opt("bay_id", bay.name, on_remove=@m.RemoveToo),
@@ -39,7 +42,7 @@ fn boats_with(held : Bool) -> @m.Entity[Boat] {
         },
       ]
     },
-  )
+  ).entity()
 }
 
 ///|
@@ -49,9 +52,12 @@ struct Pass {
 }
 
 ///|
-let pass : @m.Entity[Pass] = @m.entity(@m.name("Pass"), c => {
+let pass_pen : @m.Pen[Pass] = @m.pen(@m.name("Pass"), c => {
   n: c.col("n", @m.int),
 })
+
+///|
+let pass : @m.Entity[Pass] = pass_pen.entity()
 
 ///|
 struct Moor {
@@ -228,7 +234,7 @@ fn OnBoats::step(
             missing=@m.skip(why="gone"),
           )
         },
-        (x, _) => @m.always(@m.apply(x.remove())),
+        (x, _) => @m.always(bay_pen.apply(x.remove())),
       )
     Sure(k, with_, n) =>
       @m.at(
@@ -260,7 +266,7 @@ fn OnBoats::step(
           })
           let missing = if new.pass {
             @m.apply(made, more=[
-              @m.born(pass, _ => [pass.f.n.from(@m.lit(new.n))]),
+              pass_pen.born(_ => [pass.f.n.from(@m.lit(new.n))]),
             ])
           } else {
             @m.apply(made)
@@ -277,7 +283,7 @@ fn OnBoats::step(
     New(k) =>
       @m.at(bay, e => @m.by_id(e[i.quay]), (_, _) => {
         @m.always(
-          @m.apply(
+          bay_pen.apply(
             @m.born(d, _ => {
               [
                 f.k.from(@m.lit(k)),

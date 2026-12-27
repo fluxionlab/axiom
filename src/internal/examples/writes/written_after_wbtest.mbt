@@ -12,11 +12,14 @@ struct Hiker {
 }
 
 ///|
-let hiker : @m.Entity[Hiker] = @m.entity(@m.name("Hiker"), c => {
+let hiker_pen : @m.Pen[Hiker] = @m.pen(@m.name("Hiker"), c => {
   presence: c.erases(c.state("presence", all=[Here, Left], born=[Here]), on=[
     Left,
   ]),
 })
+
+///|
+let hiker : @m.Entity[Hiker] = hiker_pen.entity()
 
 ///|
 /// A hut with a book in it, in which whoever comes by writes.
@@ -32,7 +35,7 @@ struct Hut {
 }
 
 ///|
-let hut : @m.Entity[Hut] = @m.entity(@m.name("Hut"), c => {
+let hut_pen : @m.Pen[Hut] = @m.pen(@m.name("Hut"), c => {
   shut: c.mutable("shut", @m.bool),
   anns: c.derived("anns", @m.int),
   steps: c.derived("steps", @m.int),
@@ -41,6 +44,9 @@ let hut : @m.Entity[Hut] = @m.entity(@m.name("Hut"), c => {
   first_is: c.derived("first_is", @m.opt(@m.int)),
   last_name: c.derived("last_name", @m.opt(public_(@m.text(least=1, most=50)))),
 })
+
+///|
+let hut : @m.Entity[Hut] = hut_pen.entity()
 
 ///|
 let thirteen : @m.Refusal = @m.refusal("thirteen", status=409)
@@ -78,7 +84,7 @@ fn scrawl_of(who : ((String) -> @m.Who[Scrawl])?) -> @m.Entity[Scrawl] {
       None => says(x[f.name], this)
     }
   }
-  @m.entity(
+  @m.pen(
     @m.name("Scrawl"),
     c => {
       let by = c.refers("by_id", hiker.name)
@@ -117,7 +123,7 @@ fn scrawl_of(who : ((String) -> @m.Who[Scrawl])?) -> @m.Entity[Scrawl] {
         ),
       ]
     },
-  )
+  ).entity()
 }
 
 ///|
@@ -176,37 +182,39 @@ let signs : @m.Interaction[Signs, Unit, @m.System] = @m.interaction(
       leaves: i.arg("leaves", @m.bool),
     }
   },
-  does=(i, _) => {
-    [
-      @m.at(hut, e => @m.by_id(e[i.hut]), (_, e) => {
-        let signs = page => {
-          @m.apply(
-            @m.born(scrawl, _ => {
-              [
-                scrawl.f.hut.from(e[i.hut]),
-                scrawl.f.by.from(e[i.by]),
-                scrawl.f.beside.from(e[i.beside]),
-                scrawl.f.name.from(e[i.name]),
-                scrawl.f.other.from(e[i.other]),
-                scrawl.f.steps.from(e[i.steps]),
-                scrawl.f.page.born(page),
-              ]
-            }),
-          )
-        }
-        @m.when(e[i.loaded], signs(Loaded)).otherwise(signs(Waiting))
-      }),
-      @m.at(hiker, e => @m.by_id(e[i.beside]), (h, e) => {
-        @m.when(
-          e[i.leaves],
-          @m.apply(
-            h.moves(hiker.f.presence, from=[Here], to=Left, or_refuse=has_left),
-          ),
-        ).otherwise(@m.skip(why="he stays"))
-      }),
-    ]
-  },
 )
+
+///|
+fn signs_rules(i : Signs, _ : @m.Me[Signs, @m.System]) -> Array[@m.Step[Signs]] {
+  [
+    @m.at(hut, e => @m.by_id(e[i.hut]), (_, e) => {
+      let signs = page => {
+        hut_pen.apply(
+          @m.born(scrawl, _ => {
+            [
+              scrawl.f.hut.from(e[i.hut]),
+              scrawl.f.by.from(e[i.by]),
+              scrawl.f.beside.from(e[i.beside]),
+              scrawl.f.name.from(e[i.name]),
+              scrawl.f.other.from(e[i.other]),
+              scrawl.f.steps.from(e[i.steps]),
+              scrawl.f.page.born(page),
+            ]
+          }),
+        )
+      }
+      @m.when(e[i.loaded], signs(Loaded)).otherwise(signs(Waiting))
+    }),
+    @m.at(hiker, e => @m.by_id(e[i.beside]), (h, e) => {
+      @m.when(
+        e[i.leaves],
+        hiker_pen.apply(
+          h.moves(hiker.f.presence, from=[Here], to=Left, or_refuse=has_left),
+        ),
+      ).otherwise(@m.skip(why="he stays"))
+    }),
+  ]
+}
 
 ///|
 struct HandsIn {
@@ -262,26 +270,31 @@ let rewrites : @m.Interaction[Rewrites, Unit, @m.System] = @m.interaction(
     steps: i.arg("steps", @m.int),
     page: i.arg("page", @m.one_of([Waiting, Loaded, Shipped])),
   },
-  does=(i, _) => {
-    [
-      @m.at(scrawl, e => @m.by_id(e[i.scrawl]), (s, e) => {
-        let set = [
-          s.set(scrawl.f.name, e[i.name]),
-          s.set(scrawl.f.steps, e[i.steps]),
-        ]
-        let turns = to => {
-          @m.apply(
-            s.moves(scrawl.f.page, from=[Waiting], to~, or_refuse=not_now),
-            more=set,
-          )
-        }
-        @m.when(e[i.page].among([Loaded]), turns(Loaded))
-        .when(e[i.page].among([Shipped]), turns(Shipped))
-        .otherwise(@m.apply(set[0], more=[set[1]]))
-      }),
-    ]
-  },
 )
+
+///|
+fn rewrites_rules(
+  i : Rewrites,
+  _ : @m.Me[Rewrites, @m.System],
+) -> Array[@m.Step[Rewrites]] {
+  [
+    @m.at(scrawl, e => @m.by_id(e[i.scrawl]), (s, e) => {
+      let set = [
+        s.set(scrawl.f.name, e[i.name]),
+        s.set(scrawl.f.steps, e[i.steps]),
+      ]
+      let turns = to => {
+        @m.apply(
+          s.moves(scrawl.f.page, from=[Waiting], to~, or_refuse=not_now),
+          more=set,
+        )
+      }
+      @m.when(e[i.page].among([Loaded]), turns(Loaded))
+      .when(e[i.page].among([Shipped]), turns(Shipped))
+      .otherwise(@m.apply(set[0], more=[set[1]]))
+    }),
+  ]
+}
 
 ///|
 struct TearsOut {
@@ -294,14 +307,19 @@ let tears_out : @m.Interaction[TearsOut, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { scrawl: i.arg_id("scrawl_id", scrawl.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(scrawl, e => @m.by_id(e[i.scrawl]), (s, _) => {
-        @m.always(@m.apply(s.remove()))
-      }),
-    ]
-  },
 )
+
+///|
+fn tears_out_rules(
+  i : TearsOut,
+  _ : @m.Me[TearsOut, @m.System],
+) -> Array[@m.Step[TearsOut]] {
+  [
+    @m.at(scrawl, e => @m.by_id(e[i.scrawl]), (s, _) => {
+      @m.always(@m.apply(s.remove()))
+    }),
+  ]
+}
 
 ///|
 struct GoesHome {
@@ -314,18 +332,23 @@ let goes_home : @m.Interaction[GoesHome, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { who: i.arg_id("who_id", hiker.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(hiker, e => @m.by_id(e[i.who]), (h, _) => {
-        @m.always(
-          @m.apply(
-            h.moves(hiker.f.presence, from=[Here], to=Left, or_refuse=has_left),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn goes_home_rules(
+  i : GoesHome,
+  _ : @m.Me[GoesHome, @m.System],
+) -> Array[@m.Step[GoesHome]] {
+  [
+    @m.at(hiker, e => @m.by_id(e[i.who]), (h, _) => {
+      @m.always(
+        hiker_pen.apply(
+          h.moves(hiker.f.presence, from=[Here], to=Left, or_refuse=has_left),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 struct ShutsBook {
@@ -346,7 +369,7 @@ fn shuts_book(
     does=(i, _) => {
       [
         @m.at(hut, e => @m.by_id(e[i.hut]), (h, _) => {
-          @m.always(@m.apply(h.set(hut.f.shut, @m.lit(true))))
+          @m.always(hut_pen.apply(h.set(hut.f.shut, @m.lit(true))))
         }),
         @m.each(
           scrawl,
@@ -397,6 +420,10 @@ fn trails(
         shuts.part(),
       ],
       wires=w => {
+        w.when_asked(goes_home, goes_home_rules)
+        w.when_asked(tears_out, tears_out_rules)
+        w.when_asked(rewrites, rewrites_rules)
+        w.when_asked(signs, signs_rules)
         let by = scrawl.f.hut
         let steps = (s : @m.Raw[Scrawl, @m.Plain]) => s[scrawl.f.steps]
         let which = (s : @m.Raw[Scrawl, @m.Plain]) => {
@@ -409,7 +436,7 @@ fn trails(
         w.on(scrawl.f.page.enters(Shipped), [
           @m.at(hut, e => @m.by_id(e[scrawl.f.hut]), (_, e) => {
             @m.always(
-              @m.apply(
+              hut_pen.apply(
                 @m.born(scrawl, _ => {
                   [
                     scrawl.f.hut.from(e[scrawl.f.hut]),
@@ -427,7 +454,7 @@ fn trails(
           @m.at(hut, e => @m.by_id(e[scrawl.f.hut]), (h, e) => {
             @m.when(
               e[scrawl.f.steps].equals(@m.lit(50L)),
-              @m.apply(h.set(hut.f.shut, @m.lit(true))),
+              hut_pen.apply(h.set(hut.f.shut, @m.lit(true))),
             ).otherwise(@m.skip())
           }),
         ])
@@ -920,7 +947,7 @@ struct NameTag {
 
 ///|
 /// No two have the same name on them.
-let name_tag : @m.Entity[NameTag] = @m.entity(
+let name_tag_pen : @m.Pen[NameTag] = @m.pen(
   @m.name("NameTag"),
   c => {
     let by = c.refers("by_id", hiker.name)
@@ -928,6 +955,9 @@ let name_tag : @m.Entity[NameTag] = @m.entity(
   },
   keys=b => [@m.key([b.name.col()], or_refuse=not_signed)],
 )
+
+///|
+let name_tag : @m.Entity[NameTag] = name_tag_pen.entity()
 
 ///|
 struct TiesTag {
@@ -944,20 +974,23 @@ let ties_tag : @m.Interaction[TiesTag, Unit, @m.System] = @m.interaction(
     by: i.arg_id("by_id", hiker.name, @m.anyones()),
     name: i.arg("name", a_name),
   },
-  does=(i, _) => {
-    [
-      @m.at(hiker, e => @m.by_id(e[i.by]), (_, e) => {
-        @m.always(
-          @m.apply(
-            @m.born(name_tag, _ => {
-              [name_tag.f.by.from(e[i.by]), name_tag.f.name.from(e[i.name])]
-            }),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn ties_tag_rules(
+  i : TiesTag,
+  _ : @m.Me[TiesTag, @m.System],
+) -> Array[@m.Step[TiesTag]] {
+  [
+    @m.at(hiker, e => @m.by_id(e[i.by]), (_, e) => {
+      @m.always(
+        name_tag_pen.births(_ => {
+          [name_tag.f.by.from(e[i.by]), name_tag.f.name.from(e[i.name])]
+        }),
+      )
+    }),
+  ]
+}
 
 ///|
 async test "a name that is not kept is in nobody's way, though it is the only one of its kind" {
@@ -965,7 +998,10 @@ async test "a name that is not kept is in nobody's way, though it is the only on
     @m.module_(
       "tags",
       [hiker.part(), name_tag.part(), ties_tag.part(), goes_home.part()],
-      wires=_ => (),
+      wires=w => {
+        w.when_asked(ties_tag, ties_tag_rules)
+        w.when_asked(goes_home, goes_home_rules)
+      },
     ),
   ]
   on_new("tags_after", modules, async fn(t) {

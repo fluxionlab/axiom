@@ -8,9 +8,12 @@ struct Yard {
 }
 
 ///|
-let yard : @m.Entity[Yard] = @m.entity(@m.name("Yard"), c => {
+let yard_pen : @m.Pen[Yard] = @m.pen(@m.name("Yard"), c => {
   n: c.mutable("n", @m.int),
 })
+
+///|
+let yard : @m.Entity[Yard] = yard_pen.entity()
 
 ///|
 struct Crate {
@@ -28,7 +31,7 @@ let no_crate : @m.Refusal = @m.refusal("no_crate", status=404)
 
 ///|
 fn crates(go_along : Bool) -> @m.Entity[Crate] {
-  @m.entity(
+  @m.pen(
     crate_name,
     c => {
       yard: c.refers("yard_id", yard.name),
@@ -46,7 +49,7 @@ fn crates(go_along : Bool) -> @m.Entity[Crate] {
         @m.key([c.inside.col(), c.k.col()], or_refuse=no_crate),
       ]
     },
-  )
+  ).entity()
 }
 
 ///|
@@ -64,7 +67,7 @@ let rope_name : @m.Name[Rope] = @m.name("Rope")
 ///|
 fn ropes(go_along : Bool) -> @m.Entity[Rope] {
   let on_remove = if go_along { @m.RemoveToo } else { @m.Refuse }
-  @m.entity(
+  @m.pen(
     rope_name,
     c => {
       a: c.refers("a_id", crate_name, on_remove~),
@@ -73,7 +76,7 @@ fn ropes(go_along : Bool) -> @m.Entity[Rope] {
       n: c.mutable("n", @m.int),
     },
     keys=c => [@m.key([c.a.col(), c.b.col(), c.c.col()], or_refuse=no_crate)],
-  )
+  ).entity()
 }
 
 ///|
@@ -399,7 +402,7 @@ test "a new one goes along only with the one that it is put into" {
         }),
         @m.at(yard, e => @m.by_id(e[i.yard]), (_, e) => {
           @m.always(
-            @m.apply(
+            yard_pen.apply(
               @m.born(crate, _ => {
                 [
                   f.yard.from(e[i.yard]),

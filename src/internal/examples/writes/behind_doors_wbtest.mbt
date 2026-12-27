@@ -7,9 +7,12 @@ priv struct Hall {
 }
 
 ///|
-let hall : @m.Entity[Hall] = @m.entity(@m.name("Hall"), c => {
+let hall_pen : @m.Pen[Hall] = @m.pen(@m.name("Hall"), c => {
   over: c.mutable("over", @m.bool),
 })
+
+///|
+let hall : @m.Entity[Hall] = hall_pen.entity()
 
 ///|
 priv struct Caller {
@@ -20,12 +23,15 @@ priv struct Caller {
 }
 
 ///|
-let caller : @m.Entity[Caller] = @m.entity(@m.name("Caller"), c => {
+let caller_pen : @m.Pen[Caller] = @m.pen(@m.name("Caller"), c => {
   hall: c.refers("hall_id", hall.name),
   faults: c.mutable("faults", @m.int),
   bound: c.col("bound", @m.int),
   told: c.mutable("told", @m.int),
 })
+
+///|
+let caller : @m.Entity[Caller] = caller_pen.entity()
 
 ///|
 let hall_over : @m.Refusal = @m.refusal("hall_over", status=409)
@@ -50,14 +56,19 @@ let faults_of : @m.Interaction[Faults, Unit, @m.System] = @m.interaction(
     caller: i.arg_id("caller_id", caller.name, @m.anyones()),
     faults: i.arg("faults", @m.int),
   },
-  does=(i, _) => {
-    [
-      @m.at(caller, e => @m.by_id(e[i.caller]), (p, e) => {
-        @m.always(@m.apply(p.set(caller.f.faults, e[i.faults])))
-      }),
-    ]
-  },
 )
+
+///|
+fn faults_of_rules(
+  i : Faults,
+  _ : @m.Me[Faults, @m.System],
+) -> Array[@m.Step[Faults]] {
+  [
+    @m.at(caller, e => @m.by_id(e[i.caller]), (p, e) => {
+      @m.always(caller_pen.apply(p.set(caller.f.faults, e[i.faults])))
+    }),
+  ]
+}
 
 ///|
 priv struct Closes {
@@ -123,7 +134,7 @@ fn closes(
     does=(i, _) => {
       [
         @m.at(hall, e => @m.by_id(e[i.hall]), (h, _) => {
-          @m.always(@m.apply(h.set(hall.f.over, @m.lit(true))))
+          @m.always(hall_pen.apply(h.set(hall.f.over, @m.lit(true))))
         }),
         @m.each(
           caller,
@@ -132,7 +143,9 @@ fn closes(
           where_=(g, e) => picks.of(g, e, i),
           any_order="each by himself",
           door~,
-          (g, _) => @m.always(@m.apply(g.set(caller.f.told, @m.lit(1L)))),
+          (g, _) => {
+            @m.always(caller_pen.apply(g.set(caller.f.told, @m.lit(1L))))
+          },
         ),
       ]
     },
@@ -147,12 +160,11 @@ fn halls(
   let closes = closes(picks, door)
   (
     [
-      @m.module_("halls", [
-        hall.part(),
-        caller.part(),
-        faults_of.part(),
-        closes.part(),
-      ]),
+      @m.module_(
+        "halls",
+        [hall.part(), caller.part(), faults_of.part(), closes.part()],
+        wires=w => w.when_asked(faults_of, faults_of_rules),
+      ),
     ],
     closes,
   )

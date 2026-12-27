@@ -8,10 +8,13 @@ struct Rider {
 }
 
 ///|
-let rider : @m.Entity[Rider] = @m.entity(@m.name("Rider"), c => {
+let rider_pen : @m.Pen[Rider] = @m.pen(@m.name("Rider"), c => {
   k: c.col("k", @m.int),
   rank: c.mutable("rank", @m.int),
 })
+
+///|
+let rider : @m.Entity[Rider] = rider_pen.entity()
 
 ///|
 struct Bus {
@@ -19,9 +22,12 @@ struct Bus {
 }
 
 ///|
-let bus : @m.Entity[Bus] = @m.entity(@m.name("Bus"), c => {
+let bus_pen : @m.Pen[Bus] = @m.pen(@m.name("Bus"), c => {
   last: c.mutable("last", @m.int),
 })
+
+///|
+let bus : @m.Entity[Bus] = bus_pen.entity()
 
 ///|
 struct Boarding {
@@ -31,11 +37,14 @@ struct Boarding {
 }
 
 ///|
-let boarding : @m.Entity[Boarding] = @m.entity(@m.name("Boarding"), c => {
+let boarding_pen : @m.Pen[Boarding] = @m.pen(@m.name("Boarding"), c => {
   bus: c.refers("bus_id", bus.name),
   rider: c.refers("rider_id", rider.name),
   k: c.col("k", @m.int),
 })
+
+///|
+let boarding : @m.Entity[Boarding] = boarding_pen.entity()
 
 ///|
 struct Board {
@@ -58,7 +67,7 @@ let board : @m.Interaction[Board, Unit, @m.System] = @m.interaction(
   },
   decide=(_, args, i) => {
     [(1L, args[i.one]), (2L, args[i.other])].map(one => {
-      i.rows.row([
+      boarding_pen.row(i.rows, [
         boarding.f.bus.to(args[i.bus]),
         boarding.f.rider.to(one.1),
         boarding.f.k.to(one.0),
@@ -79,7 +88,7 @@ fn boards(more : Array[@m.Step[Boarding]]) -> @m.Module {
         boarding.born(),
         [
           @m.at(bus, e => @m.by_id(e[f.bus]), (b, e) => {
-            @m.always(@m.apply(b.set(bus.f.last, e[f.k])))
+            @m.always(bus_pen.apply(b.set(bus.f.last, e[f.k])))
           }).in_turn(place=1, by=(e : @m.Event[Boarding, Boarding]) => {
             [e[f.rider.then(rider.f.rank)].first_least()]
           }),
@@ -141,7 +150,9 @@ async test "the turns go by a column of the row a reference leads to" {
 async test "the turns go by what was when the layer began, and it is told" {
   let f = boarding.f
   let turn_about = @m.at(rider, e => @m.by_id(e[f.rider]), (r, _) => {
-    @m.always(@m.apply(r.set(rider.f.rank, @m.lit(5L) - r[rider.f.rank])))
+    @m.always(
+      rider_pen.apply(r.set(rider.f.rank, @m.lit(5L) - r[rider.f.rank])),
+    )
   })
   for
     more in [
@@ -171,7 +182,7 @@ async test "the turns go by what was when the layer began, and it is told" {
 fn numbers_the_bus(more : Int64, only? : Int64) -> @m.Step[Boarding] {
   let f = boarding.f
   @m.at(bus, e => @m.by_id(e[f.bus]), (b, e) => {
-    let sets = @m.apply(b.set(bus.f.last, e[f.k] + @m.lit(more)))
+    let sets = bus_pen.apply(b.set(bus.f.last, e[f.k] + @m.lit(more)))
     match only {
       None => @m.always(sets)
       Some(k) =>

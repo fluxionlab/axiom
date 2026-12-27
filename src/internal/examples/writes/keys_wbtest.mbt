@@ -6,9 +6,12 @@ struct Coupon {
 }
 
 ///|
-let coupon : @m.Entity[Coupon] = @m.entity(@m.name("Coupon"), c => {
+let coupon_pen : @m.Pen[Coupon] = @m.pen(@m.name("Coupon"), c => {
   uses: c.mutable("uses", @m.int),
 })
+
+///|
+let coupon : @m.Entity[Coupon] = coupon_pen.entity()
 
 ///|
 struct Redeemed {
@@ -29,26 +32,36 @@ let redeem : @m.Interaction[Redeemed, Unit, @m.System] = @m.interaction(
     coupon: i.arg_id("coupon_id", coupon.name, @m.anyones()),
     word: i.arg("word", @m.secret(@m.text(least=1, most=9))),
   },
-  does=(i, _) => {
-    [
-      @m.at(coupon, e => @m.by_id(e[i.coupon]), (p, _) => {
-        @m.always(@m.apply(p.set(coupon.f.uses, @m.lit(1))))
-      }).in_turn(by=(e : @m.Event[Unit, Redeemed]) => {
-        [
+)
+
+///|
+fn redeem_rules(
+  i : Redeemed,
+  _ : @m.Me[Redeemed, @m.System],
+) -> Array[@m.Step[Redeemed]] {
+  [
+    @m.at(coupon, e => @m.by_id(e[i.coupon]), (p, e) => {
+      coupon_pen.in_turn(
+        @m.always(coupon_pen.apply(p.set(coupon.f.uses, @m.lit(1)))),
+        by=[
           @m.choose(
             e[i.word].digest(words_key).equals(@m.lit("first")),
             @m.lit(0L),
             @m.lit(1L),
           ).first_least(),
-        ]
-      }),
-    ]
-  },
-)
+        ],
+      )
+    }),
+  ]
+}
 
 ///|
 async test "a key that is only gone by in the turn of a rule is asked for when the application is opened" {
-  let all = [@m.module_("coupons", [coupon.part(), redeem.part()])]
+  let all = [
+    @m.module_("coupons", [coupon.part(), redeem.part()], wires=w => {
+      w.when_asked(redeem, redeem_rules)
+    }),
+  ]
   let on = async fn(store : @app.Store) {
     let none = try {
       @app.App::open(all, store~, digest_keys=[]).0.close()
@@ -67,7 +80,11 @@ async test "a key that is only gone by in the turn of a rule is asked for when t
 async test "a rule whose turn goes by a digest is done" {
   let on = async fn(store : @app.Store) {
     let t = @trial.Trial::open(
-      [@m.module_("coupons", [coupon.part(), redeem.part()])],
+      [
+        @m.module_("coupons", [coupon.part(), redeem.part()], wires=w => {
+          w.when_asked(redeem, redeem_rules)
+        }),
+      ],
       store~,
       starts_at=start,
     )
@@ -105,19 +122,31 @@ let restock : @m.Interaction[Restock, Unit, @m.System] = @m.interaction(
     nth: i.arg("nth", @m.int),
   },
   decide=(_, _, _) => [],
-  does=(i, _) => {
-    [
-      @m.at(coupon, e => @m.by_id(e[i.coupon]), (c, _) => {
-        @m.always(@m.apply(c.set(coupon.f.uses, @m.lit(0))))
-      }).in_turn(by=(e : @m.Event[Unit, Restock]) => [e[i.nth].first_least()]),
-    ]
-  },
 )
+
+///|
+fn restock_rules(
+  i : Restock,
+  _ : @m.Me[Restock, @m.System],
+) -> Array[@m.Step[Restock]] {
+  [
+    @m.at(coupon, e => @m.by_id(e[i.coupon]), (c, e) => {
+      coupon_pen.in_turn(
+        by=[e[i.nth].first_least()],
+        @m.always(coupon_pen.apply(c.set(coupon.f.uses, @m.lit(0)))),
+      )
+    }),
+  ]
+}
 
 ///|
 async test "what is asked for only to tell the turn of a rule is not left over" {
   let t = @trial.Trial::open(
-    [@m.module_("coupons", [coupon.part(), restock.part()])],
+    [
+      @m.module_("coupons", [coupon.part(), restock.part()], wires=w => {
+        w.when_asked(restock, restock_rules)
+      }),
+    ],
     store=@app.sqlite(":memory:"),
     starts_at=start,
   )

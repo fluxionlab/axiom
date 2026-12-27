@@ -9,10 +9,13 @@ struct Room {
 }
 
 ///|
-let room : @m.Entity[Room] = @m.entity(@m.name("Room"), c => {
+let room_pen : @m.Pen[Room] = @m.pen(@m.name("Room"), c => {
   most: c.mutable("most", @m.int),
   sum: c.derived("sum", @m.int),
 })
+
+///|
+let room : @m.Entity[Room] = room_pen.entity()
 
 ///|
 struct Chair {
@@ -23,7 +26,7 @@ struct Chair {
 }
 
 ///|
-let chair : @m.Entity[Chair] = @m.entity(
+let chair_pen : @m.Pen[Chair] = @m.pen(
   @m.name("Chair"),
   c => {
     room: c.refers("room_id", room.name),
@@ -35,6 +38,9 @@ let chair : @m.Entity[Chair] = @m.entity(
 )
 
 ///|
+let chair : @m.Entity[Chair] = chair_pen.entity()
+
+///|
 struct Nudge {
   room : @m.Field[Nudge, @m.Id[Room], @m.Link]
   nth : @m.Field[Nudge, Int64, @m.Fixed]
@@ -42,11 +48,14 @@ struct Nudge {
 }
 
 ///|
-let nudge : @m.Entity[Nudge] = @m.entity(@m.name("Nudge"), c => {
+let nudge_pen : @m.Pen[Nudge] = @m.pen(@m.name("Nudge"), c => {
   room: c.refers("room_id", room.name),
   nth: c.col("nth", @m.int),
   by: c.col("by", @m.int),
 })
+
+///|
+let nudge : @m.Entity[Nudge] = nudge_pen.entity()
 
 ///|
 struct NudgeAll {
@@ -68,14 +77,13 @@ let nudge_all : @m.Interaction[NudgeAll, Unit, @m.System] = @m.interaction(
   decide=(_, args, i) => {
     let all = args[i.by]
     Array::makei(all.length(), n => {
-      i.rows.row([
+      nudge_pen.row(i.rows, [
         nudge.f.room.to(args[i.room]),
         nudge.f.nth.to(n.to_int64()),
         nudge.f.by.to(all[n]),
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -261,7 +269,7 @@ fn One::step(self : One, on_set : Bool) -> @m.Step[Nudge] {
         rows~,
         take?=which.take,
         (x, e) => {
-          let then = @m.apply(do_.effect(x, e))
+          let then = chair_pen.apply(do_.effect(x, e))
           if on_set {
             @m.always(then)
           } else {
@@ -271,9 +279,11 @@ fn One::step(self : One, on_set : Bool) -> @m.Step[Nudge] {
       )
     }
     Limit(n) =>
-      on_room((x, _) => @m.always(@m.apply(x.set(room.f.most, @m.lit(n)))))
+      on_room((x, _) => @m.always(room_pen.apply(x.set(room.f.most, @m.lit(n)))))
     LimitBy =>
-      on_room((x, e) => @m.always(@m.apply(x.set(room.f.most, e[nudge.f.by]))))
+      on_room((x, e) => {
+        @m.always(room_pen.apply(x.set(room.f.most, e[nudge.f.by])))
+      })
     AtKey(k, do_, must) =>
       @m.at(
         chair,
@@ -287,32 +297,30 @@ fn One::step(self : One, on_set : Bool) -> @m.Step[Nudge] {
             },
           )
         },
-        (x, e) => @m.always(@m.apply(do_.effect(x, e))),
+        (x, e) => @m.always(chair_pen.apply(do_.effect(x, e))),
       )
     Make(k, do_) =>
       @m.at(
         chair,
         e => {
-          @m.or_born(
+          chair_pen.or_born(
             [f.room.matches(e[nudge.f.room]), f.k.matches(k_of(k, e))],
             [f.n.from(@m.lit(0L)), f.st.born(P)],
           )
         },
-        (x, e) => @m.always(@m.apply(do_.effect(x, e))),
+        (x, e) => @m.always(chair_pen.apply(do_.effect(x, e))),
       )
     NewChair(i) =>
       on_room((x, e) => {
         @m.always(
-          @m.apply(
-            @m.born(chair, _ => {
-              [
-                f.room.from(x.id()),
-                f.k.from(e[nudge.f.nth] + @m.lit(6L + i * 10L)),
-                f.n.from(@m.lit(0L)),
-                f.st.born(P),
-              ]
-            }),
-          ),
+          chair_pen.births(_ => {
+            [
+              f.room.from(x.id()),
+              f.k.from(e[nudge.f.nth] + @m.lit(6L + i * 10L)),
+              f.n.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
         )
       })
   }

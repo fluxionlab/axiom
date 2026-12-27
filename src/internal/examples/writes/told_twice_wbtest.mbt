@@ -30,7 +30,7 @@ struct Guest {
 }
 
 ///|
-let guest_ : @m.Entity[Guest] = @m.entity(@m.name("Guest"), c => {
+let guest__pen : @m.Pen[Guest] = @m.pen(@m.name("Guest"), c => {
   name: c.held_by_itself(
     c.mutable("name", @m.personal(@m.opt(@m.text(least=1, most=50)))),
   ),
@@ -38,6 +38,9 @@ let guest_ : @m.Entity[Guest] = @m.entity(@m.name("Guest"), c => {
     Left,
   ]),
 })
+
+///|
+let guest_ : @m.Entity[Guest] = guest__pen.entity()
 
 ///|
 let has_left : @m.Refusal = @m.refusal("has_left", status=409)
@@ -67,19 +70,24 @@ let named_ : @m.Interaction[Named, Unit, @m.System] = @m.interaction(
     early: i.arg("early", @m.bool),
   },
   once=@m.reported(i => [i.letter.col()]),
-  does=(i, _) => {
-    [
-      @m.at(guest_, e => @m.by_id(e[i.guest_id], missing=@m.refuse(has_left)), (
-        g,
-        e,
-      ) => {
-        @m.when(e[i.early], @m.refuse(too_early)).otherwise(
-          @m.apply(g.set(guest_.f.name, e[i.name])),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn named__rules(
+  i : Named,
+  _ : @m.Me[Named, @m.System],
+) -> Array[@m.Step[Named]] {
+  [
+    @m.at(guest_, e => @m.by_id(e[i.guest_id], missing=@m.refuse(has_left)), (
+      g,
+      e,
+    ) => {
+      @m.when(e[i.early], @m.refuse(too_early)).otherwise(
+        guest__pen.apply(g.set(guest_.f.name, e[i.name])),
+      )
+    }),
+  ]
+}
 
 ///|
 struct GoAway {
@@ -92,30 +100,42 @@ let go_away : @m.Interaction[GoAway, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { guest_id: i.arg_id("guest_id", guest_.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(guest_, e => @m.by_id(e[i.guest_id], missing=@m.refuse(has_left)), (
-        g,
-        _,
-      ) => {
-        @m.always(
-          @m.apply(
-            g.moves(guest_.f.presence, from=[Here], to=Left, or_refuse=has_left),
-          ),
-        )
-      }),
-    ]
-  },
 )
 
 ///|
+fn go_away_rules(
+  i : GoAway,
+  _ : @m.Me[GoAway, @m.System],
+) -> Array[@m.Step[GoAway]] {
+  [
+    @m.at(guest_, e => @m.by_id(e[i.guest_id], missing=@m.refuse(has_left)), (
+      g,
+      _,
+    ) => {
+      @m.always(
+        guest__pen.apply(
+          g.moves(guest_.f.presence, from=[Here], to=Left, or_refuse=has_left),
+        ),
+      )
+    }),
+  ]
+}
+
+///|
 let told_twice : Array[@m.Module] = [
-  @m.module_("guests", [
-    guest_.part(),
-    named_.part(),
-    go_away.part(),
-    @m.unfinished_goes_to(@m.system).part(),
-  ]),
+  @m.module_(
+    "guests",
+    [
+      guest_.part(),
+      named_.part(),
+      go_away.part(),
+      @m.unfinished_goes_to(@m.system).part(),
+    ],
+    wires=w => {
+      w.when_asked(go_away, go_away_rules)
+      w.when_asked(named_, named__rules)
+    },
+  ),
 ]
 
 ///|

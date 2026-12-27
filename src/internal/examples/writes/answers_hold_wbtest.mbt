@@ -78,14 +78,13 @@ let post : @m.Interaction[Post, Unit, @m.System] = @m.interaction(
   i => { barrels: i.appends(barrel), },
   decide=(_, _, i) => {
     [
-      i.barrels.row([
+      barrel_pen.row(i.barrels, [
         barrel.f.state.born(Asking),
         barrel.f.grams.to(0L),
         barrel.f.mark.to(""),
       ]),
     ]
   },
-  does=(_, _) => [],
 )
 
 ///|
@@ -99,26 +98,31 @@ let call_back : @m.Interaction[CallBack, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { barrel: i.arg_id("barrel_id", barrel.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(barrel, e => @m.by_id(e[i.barrel], missing=@m.refuse(moved_on)), (
-        p,
-        _,
-      ) => {
-        @m.always(
-          @m.apply(
-            p.moves(
-              barrel.f.state,
-              from=[Asking, Unclear],
-              to=Refused,
-              or_refuse=moved_on,
-            ),
-          ),
-        )
-      }),
-    ]
-  },
 )
+
+///|
+fn call_back_rules(
+  i : CallBack,
+  _ : @m.Me[CallBack, @m.System],
+) -> Array[@m.Step[CallBack]] {
+  [
+    @m.at(barrel, e => @m.by_id(e[i.barrel], missing=@m.refuse(moved_on)), (
+      p,
+      _,
+    ) => {
+      @m.always(
+        barrel_pen.apply(
+          p.moves(
+            barrel.f.state,
+            from=[Asking, Unclear],
+            to=Refused,
+            or_refuse=moved_on,
+          ),
+        ),
+      )
+    }),
+  ]
+}
 
 ///|
 struct Carried {
@@ -202,13 +206,17 @@ let carry_unsaid : @m.Process[Barrel, Carried] = carries()
 ///|
 fn carriers(by : @m.Process[Barrel, Carried]) -> Array[@m.Module] {
   [
-    @m.module_("carriers", [
-      barrel.part(),
-      post.part(),
-      call_back.part(),
-      by.part(),
-      @m.unfinished_goes_to(@m.system).part(),
-    ]),
+    @m.module_(
+      "carriers",
+      [
+        barrel.part(),
+        post.part(),
+        call_back.part(),
+        by.part(),
+        @m.unfinished_goes_to(@m.system).part(),
+      ],
+      wires=w => w.when_asked(call_back, call_back_rules),
+    ),
   ]
 }
 

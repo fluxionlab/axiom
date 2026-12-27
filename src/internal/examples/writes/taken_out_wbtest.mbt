@@ -298,11 +298,9 @@ async test "a name that is sent as a plain value goes out, and the request does 
       [
         @m.at(user, e => @m.by_id(e[i.who]), (_, e) => {
           @m.always(
-            @m.apply(
-              @m.born(letter, _ => {
-                [letter.f.whose.from(e[i.who]), letter.f.going.born(Asked)]
-              }),
-            ),
+            letter_pen.births(_ => {
+              [letter.f.whose.from(e[i.who]), letter.f.going.born(Asked)]
+            }),
           )
         }),
       ]

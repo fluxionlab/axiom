@@ -13,7 +13,7 @@ struct Shelf {
 }
 
 ///|
-let shelf : @m.Entity[Shelf] = @m.entity(@m.name("Shelf"), c => {
+let shelf_pen : @m.Pen[Shelf] = @m.pen(@m.name("Shelf"), c => {
   nr: c.col("nr", @m.int),
   most: c.mutable("most", @m.int),
   sum: c.derived("sum", @m.int),
@@ -21,6 +21,9 @@ let shelf : @m.Entity[Shelf] = @m.entity(@m.name("Shelf"), c => {
   last: c.derived("last", @m.opt(@m.int)),
   first: c.derived("first", @m.opt(@m.int)),
 })
+
+///|
+let shelf : @m.Entity[Shelf] = shelf_pen.entity()
 
 ///|
 struct Book {
@@ -37,7 +40,7 @@ struct Book {
 let book_name : @m.Name[Book] = @m.name("Book")
 
 ///|
-let book : @m.Entity[Book] = @m.entity(
+let book_pen : @m.Pen[Book] = @m.pen(
   book_name,
   c => {
     shelf: c.refers("shelf_id", shelf.name),
@@ -50,6 +53,9 @@ let book : @m.Entity[Book] = @m.entity(
   },
   keys=c => [@m.key([c.shelf.col(), c.k.col()], or_refuse=no)],
 )
+
+///|
+let book : @m.Entity[Book] = book_pen.entity()
 
 ///|
 struct Tidy {
@@ -66,9 +72,12 @@ struct Tidier {
 }
 
 ///|
-let tidier : @m.Entity[Tidier] = @m.entity(@m.name("Tidier"), c => {
+let tidier_pen : @m.Pen[Tidier] = @m.pen(@m.name("Tidier"), c => {
   shelf: c.refers("shelf_id", shelf.name),
 })
+
+///|
+let tidier : @m.Entity[Tidier] = tidier_pen.entity()
 
 ///|
 /// Whoever sorts them has a shelf himself: the second one.
@@ -524,7 +533,7 @@ fn OnShelf::then(
 ) -> @m.Then[Book, Tidy] {
   let f = book.f
   if self.deed.move_ == 3 {
-    return @m.apply(x.remove())
+    return book_pen.apply(x.remove())
   }
   let all = []
   match self.deed.move_ {
@@ -542,7 +551,7 @@ fn OnShelf::then(
   }
   if self.new_ is Some(new) {
     all.push(
-      @m.born(book, after => {
+      book_pen.born(after => {
         [
           f.shelf.from(
             match new.on {
@@ -576,7 +585,7 @@ fn OnShelf::then(
       }),
     )
   }
-  @m.apply(all[0], more=all[1:].to_owned())
+  book_pen.apply(all[0], more=all[1:].to_owned())
 }
 
 ///|
@@ -642,7 +651,7 @@ fn OnShelf::step(
       @m.at(
         book,
         e => {
-          @m.or_born(key(on, num, e), [
+          book_pen.or_born(key(on, num, e), [
             f.next.from(@m.none()),
             f.n.from(n.told(i, e)),
             f.m.from(@m.lit(0L)),
@@ -678,7 +687,7 @@ fn OnShelf::step(
         let more = []
         if self.new_ is Some(new) {
           more.push(
-            @m.born(book, after => {
+            book_pen.born(after => {
               [
                 f.shelf.from(
                   match new.on {
@@ -706,7 +715,9 @@ fn OnShelf::step(
             }),
           )
         }
-        @m.always(@m.apply(x.set(shelf.f.most, v.of_shelf(i, x, e)), more~))
+        @m.always(
+          shelf_pen.apply(x.set(shelf.f.most, v.of_shelf(i, x, e)), more~),
+        )
       })
   }
   match self.place {
@@ -723,25 +734,24 @@ fn then_step(finds : Finds_then, does : Does_then) -> @m.Step[Book] {
       Drop =>
         @m.when(
           x[f.st].among([P, H]),
-          @m.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
+          book_pen.apply(x.moves(f.st, from=[P, H], to=D, or_refuse=no)),
         ).otherwise(@m.skip(why="it is dropped"))
-      AddIts => @m.always(@m.apply(x.set(f.n, x[f.n] + e[f.n])))
-      TellWas => @m.always(@m.apply(x.set(f.m, e.was(f.n))))
-      TellSum => @m.always(@m.apply(x.set(f.m, x[f.shelf.then(shelf.f.sum)])))
+      AddIts => @m.always(book_pen.apply(x.set(f.n, x[f.n] + e[f.n])))
+      TellWas => @m.always(book_pen.apply(x.set(f.m, e.was(f.n))))
+      TellSum =>
+        @m.always(book_pen.apply(x.set(f.m, x[f.shelf.then(shelf.f.sum)])))
       Another =>
         @m.always(
-          @m.apply(
-            @m.born(book, _ => {
-              [
-                f.shelf.from(x[f.shelf]),
-                f.next.from(@m.some(e.id())),
-                f.k.from(x[f.k] + @m.lit(100L)),
-                f.n.from(e[f.n]),
-                f.m.from(@m.lit(0L)),
-                f.st.born(P),
-              ]
-            }),
-          ),
+          book_pen.births(_ => {
+            [
+              f.shelf.from(x[f.shelf]),
+              f.next.from(@m.some(e.id())),
+              f.k.from(x[f.k] + @m.lit(100L)),
+              f.n.from(e[f.n]),
+              f.m.from(@m.lit(0L)),
+              f.st.born(P),
+            ]
+          }),
         )
     }
   }
@@ -842,12 +852,14 @@ fn shelves_module(
       w.compute(f.lim, @m.lookup(f.shelf.then(shelf.f.most)))
       let count = (n : Int64) => {
         @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, _) => {
-          @m.always(@m.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))))
+          @m.always(
+            shelf_pen.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))),
+          )
         })
       }
       let more = (at : @m.Field[Book, Int64, @m.Mutable], n : Int64) => {
         (x : @m.Host[Book, Book], _ : @m.Event[Book, Book]) => {
-          @m.always(@m.apply(x.set(at, x[at] + @m.lit(n))))
+          @m.always(book_pen.apply(x.set(at, x[at] + @m.lit(n))))
         }
       }
       let in_turn = (step : @m.Step[Book], place : Int32) => {

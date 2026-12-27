@@ -9,11 +9,14 @@ struct Way {
 }
 
 ///|
-let way : @m.Entity[Way] = @m.entity(@m.name("Way"), c => {
+let way_pen : @m.Pen[Way] = @m.pen(@m.name("Way"), c => {
   n: c.mutable("n", @m.int),
   m: c.mutable("m", @m.int),
   st: c.state("st", all=all_st, born=[P]),
 })
+
+///|
+let way : @m.Entity[Way] = way_pen.entity()
 
 ///|
 struct Go {
@@ -61,7 +64,10 @@ async test "a state reached by the same transition, by another one, and once mor
   ) => {
     let s = @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
       @m.always(
-        @m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no), more=with_(x)),
+        way_pen.apply(
+          x.moves(f.st, from=[P], to=D, or_refuse=no),
+          more=with_(x),
+        ),
       )
     })
     at_place(s, place, way)
@@ -125,10 +131,11 @@ struct Strike {
 
 ///|
 async test "there in the first layer, back in the second, there again in the third" {
-  let clock : @m.Entity[Clock] = @m.entity(@m.name("Clock"), c => {
+  let clock_pen : @m.Pen[Clock] = @m.pen(@m.name("Clock"), c => {
     way: c.refers("way_id", way.name),
     st: c.state("st", all=all_st, born=[P]),
   })
+  let clock : @m.Entity[Clock] = clock_pen.entity()
   let strike : @m.Interaction[Strike, Unit, @m.System] = @m.interaction(
     "Strike",
     who=@m.system,
@@ -144,7 +151,9 @@ async test "there in the first layer, back in the second, there again in the thi
         [
           @m.at(clock, e => @m.by_id(e[i.clock]), (x, _) => {
             @m.always(
-              @m.apply(x.moves(of_clock.st, from=[P], to=H, or_refuse=no)),
+              clock_pen.apply(
+                x.moves(of_clock.st, from=[P], to=H, or_refuse=no),
+              ),
             )
           }),
         ]
@@ -152,7 +161,7 @@ async test "there in the first layer, back in the second, there again in the thi
       let turn = (from : St, to : St) => {
         @m.at(way, e => @m.by_id(e[of_clock.way]), (x, _) => {
           @m.always(
-            @m.apply(x.moves(of_way.st, from=[from], to~, or_refuse=no)),
+            way_pen.apply(x.moves(of_way.st, from=[from], to~, or_refuse=no)),
           )
         })
       }
@@ -160,19 +169,19 @@ async test "there in the first layer, back in the second, there again in the thi
       w.on(of_clock.st.enters(H), [
         @m.at(clock, e => @m.by_id(e.id()), (x, _) => {
           @m.always(
-            @m.apply(x.moves(of_clock.st, from=[H], to=D, or_refuse=no)),
+            clock_pen.apply(x.moves(of_clock.st, from=[H], to=D, or_refuse=no)),
           )
         }),
       ])
       w.on(of_clock.st.enters(D), [turn(H, P)])
       w.on(of_way.st.enters(P), [
         @m.at(way, e => @m.by_id(e.id()), (x, _) => {
-          @m.always(@m.apply(x.set(of_way.m, @m.lit(1L))))
+          @m.always(way_pen.apply(x.set(of_way.m, @m.lit(1L))))
         }),
       ])
       w.on(of_way.st.enters(H), [
         @m.at(way, e => @m.by_id(e.id()), (x, _) => {
-          @m.always(@m.apply(x.set(of_way.n, x[of_way.n] + @m.lit(1L))))
+          @m.always(way_pen.apply(x.set(of_way.n, x[of_way.n] + @m.lit(1L))))
         }),
       ])
     },
@@ -206,7 +215,7 @@ let gate_no : @m.Refusal = @m.refusal("GATE", status=409)
 
 ///|
 fn gated_way(gated : Bool) -> @m.Entity[Way] {
-  @m.entity(
+  @m.pen(
     @m.name("Way"),
     c => {
       n: c.mutable("n", @m.int),
@@ -220,7 +229,7 @@ fn gated_way(gated : Bool) -> @m.Entity[Way] {
         []
       }
     },
-  )
+  ).entity()
 }
 
 ///|
@@ -237,15 +246,18 @@ async fn passes(
   one_layer : Bool,
 ) -> Unit {
   let way = gated_way(gated)
-  let mark : @m.Entity[Mark] = @m.entity(@m.name("Mark"), c => {
+  let mark_pen : @m.Pen[Mark] = @m.pen(@m.name("Mark"), c => {
     way: c.refers("way_id", way.name),
     what: c.col("what", @m.int),
   })
+  let mark : @m.Entity[Mark] = mark_pen.entity()
   let m = @m.module_("way", [way.part(), mark.part(), go.part()], wires=w => {
     let first = (i : Go) => {
       at_place(
         @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
-          @m.always(@m.apply(x.moves(way.f.st, from=[P], to=H, or_refuse=no)))
+          @m.always(
+            way_pen.apply(x.moves(way.f.st, from=[P], to=H, or_refuse=no)),
+          )
         }),
         Some(0),
         way,
@@ -255,7 +267,7 @@ async fn passes(
       at_place(
         @m.at(way, e => @m.by_id(e[i.way]), (x, _) => {
           @m.always(
-            @m.apply(x.moves(way.f.st, from=[H], to=D, or_refuse=no), more=[
+            way_pen.apply(x.moves(way.f.st, from=[H], to=D, or_refuse=no), more=[
               x.set(way.f.n, @m.lit(9L)),
             ]),
           )
@@ -272,11 +284,9 @@ async fn passes(
     let marks = (n : Int64) => {
       @m.at(way, e => @m.by_id(e.id()), (x, _) => {
         @m.always(
-          @m.apply(
-            @m.born(mark, _ => {
-              [mark.f.way.from(x.id()), mark.f.what.from(@m.lit(n))]
-            }),
-          ),
+          mark_pen.births(_ => {
+            [mark.f.way.from(x.id()), mark.f.what.from(@m.lit(n))]
+          }),
         )
       })
     }

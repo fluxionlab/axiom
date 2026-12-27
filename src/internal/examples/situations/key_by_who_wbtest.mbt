@@ -10,9 +10,12 @@ struct Usher {
 }
 
 ///|
-let usher : @m.Entity[Usher] = @m.entity(@m.name("Usher"), c => {
+let usher_pen : @m.Pen[Usher] = @m.pen(@m.name("Usher"), c => {
   st: c.state("st", all=all_st, born=[P, H]),
 })
+
+///|
+let usher : @m.Entity[Usher] = usher_pen.entity()
 
 ///|
 /// He counts as long as he is in `P`.
@@ -27,11 +30,14 @@ struct Pew {
 }
 
 ///|
-let pew : @m.Entity[Pew] = @m.entity(
+let pew_pen : @m.Pen[Pew] = @m.pen(
   @m.name("Pew"),
   c => { k: c.col("k", @m.int), n: c.mutable("n", @m.int), },
   keys=c => [@m.key([c.k.col()], or_refuse=no)],
 )
+
+///|
+let pew : @m.Entity[Pew] = pew_pen.entity()
 
 ///|
 struct Ushered {
@@ -59,10 +65,11 @@ fn ushered(
     k : (@m.Event[Pew, Ushered]) -> @m.Expr[Pew, Ushered, Int64],
     n : Int64,
   ) => {
-    @m.at(pew, e => @m.or_born([f.k.matches(k(e))], [f.n.from(@m.lit(0L))]), (
-      x,
-      _,
-    ) => @m.always(@m.apply(x.set(f.n, @m.lit(n)))))
+    @m.at(
+      pew,
+      e => pew_pen.or_born([f.k.matches(k(e))], [f.n.from(@m.lit(0L))]),
+      (x, _) => @m.always(pew_pen.apply(x.set(f.n, @m.lit(n)))),
+    )
   }
   let asks = @m.interaction(
     "Ushered",
@@ -86,14 +93,14 @@ fn ushered(
         Stops_counting =>
           [
             to_him(x => {
-              @m.apply(x.moves(usher.f.st, from=[P], to=H, or_refuse=no))
+              usher_pen.apply(x.moves(usher.f.st, from=[P], to=H, or_refuse=no))
             }),
             by_him.in_turn(place=1, by=(_ : @m.Event[Pew, Ushered]) => []),
             others,
           ]
         Taken_away =>
           [
-            to_him(x => @m.apply(x.remove())),
+            to_him(x => usher_pen.apply(x.remove())),
             by_him.in_turn(place=1, by=(_ : @m.Event[Pew, Ushered]) => []),
             others,
           ]

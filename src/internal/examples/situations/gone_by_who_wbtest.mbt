@@ -12,12 +12,15 @@ struct Vat {
 }
 
 ///|
-let vat : @m.Entity[Vat] = @m.entity(@m.name("Vat"), c => {
+let vat_pen : @m.Pen[Vat] = @m.pen(@m.name("Vat"), c => {
   number: c.mutable("number", @m.int),
   read: c.mutable("read", @m.int),
   holds: c.derived("holds", @m.int),
   fit: c.derived("fit", @m.int),
 })
+
+///|
+let vat : @m.Entity[Vat] = vat_pen.entity()
 
 ///|
 struct Keg {
@@ -30,7 +33,7 @@ struct Keg {
 }
 
 ///|
-let keg : @m.Entity[Keg] = @m.entity(
+let keg_pen : @m.Pen[Keg] = @m.pen(
   @m.name("Keg"),
   c => {
     vat: c.refers("vat_id", vat.name),
@@ -42,6 +45,9 @@ let keg : @m.Entity[Keg] = @m.entity(
   },
   keys=c => [@m.key([c.vat.col(), c.k.col()], or_refuse=no)],
 )
+
+///|
+let keg : @m.Entity[Keg] = keg_pen.entity()
 
 ///|
 /// One part of what is asked. Only the first may be changed; it is written by nobody here.
@@ -195,7 +201,7 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
     does=(i, _) => {
       let skip = @m.skip(why="it is another")
       let make = (k : Int64, e : @m.Event[Keg, Tap_vat]) => {
-        @m.or_born([f.vat.matches(e[i.vat]), f.k.matches(@m.lit(k))], [
+        keg_pen.or_born([f.vat.matches(e[i.vat]), f.k.matches(@m.lit(k))], [
           f.n.from(e[i.vat.then(vat.f.number)]),
           f.m.from(@m.lit(0L)),
           f.ok.from(@m.lit(false)),
@@ -228,19 +234,19 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
           where_=(x, _) => where_(x),
           order_by=[f.k.rising()],
           rows=@m.WithNew,
-          (x, _) => @m.always(@m.apply(x.set(f.m, @m.lit(1L)))),
+          (x, _) => @m.always(keg_pen.apply(x.set(f.m, @m.lit(1L)))),
         )
       }
       let rules = match self.place {
         Branch =>
           [
             @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
-              @m.when(holds(x), @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+              @m.when(holds(x), keg_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
                 skip,
               )
             }),
             @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
-              @m.always(@m.apply(x.set(f.m, @m.lit(2L))))
+              @m.always(keg_pen.apply(x.set(f.m, @m.lit(2L))))
             }),
           ]
         NewBranch =>
@@ -248,17 +254,17 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
             @m.at(keg, e => make(self.k(), e), (x, _) => {
               @m.when(
                 holds(x),
-                @m.apply(x.set(f.m, x[f.vat.then(vat.f.holds)])),
+                keg_pen.apply(x.set(f.m, x[f.vat.then(vat.f.holds)])),
               ).otherwise(skip)
             }),
             @m.at(keg, e => make(7L, e), (x, _) => {
-              @m.always(@m.apply(x.set(f.ok, @m.lit(false))))
+              @m.always(keg_pen.apply(x.set(f.ok, @m.lit(false))))
             }),
           ]
         Chosen =>
           [
             @m.at(keg, e => make(self.k(), e), (x, _) => {
-              @m.always(@m.apply(x.set(f.ok, @m.lit(false))))
+              @m.always(keg_pen.apply(x.set(f.ok, @m.lit(false))))
             }),
             through(x => {
               asked_of(
@@ -281,26 +287,26 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
         Value =>
           [
             @m.at(keg, e => make(self.k(), e), (x, _) => {
-              @m.always(@m.apply(x.set(f.ok, holds(x))))
+              @m.always(keg_pen.apply(x.set(f.ok, holds(x))))
             }),
             through(x => x[f.ok]),
           ]
         OtherVat =>
           [
             @m.at(keg, e => make(self.k(), e), (x, _) => {
-              @m.when(holds(x), @m.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+              @m.when(holds(x), keg_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
                 skip,
               )
             }),
             @m.at(vat, e => @m.by_id(e[i.other]), (x, _) => {
-              @m.always(@m.apply(x.set(vat.f.number, @m.lit(8L))))
+              @m.always(vat_pen.apply(x.set(vat.f.number, @m.lit(8L))))
             }),
           ]
         Total | TotalMoved =>
           [
             @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
               @m.always(
-                @m.apply(
+                keg_pen.apply(
                   if self.place is Total {
                     x.set(f.n, @m.lit(2L))
                   } else {
@@ -310,7 +316,7 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
               )
             }),
             @m.at(vat, e => @m.by_id(e[i.vat]), (x, _) => {
-              @m.always(@m.apply(x.set(vat.f.read, x[vat.f.fit])))
+              @m.always(vat_pen.apply(x.set(vat.f.read, x[vat.f.fit])))
             }),
           ]
       }

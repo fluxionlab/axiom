@@ -33,9 +33,12 @@ struct Quay {
 }
 
 ///|
-let quay : @m.Entity[Quay] = @m.entity(@m.name("Quay"), c => {
+let quay_pen : @m.Pen[Quay] = @m.pen(@m.name("Quay"), c => {
   shut: c.col("shut", @m.bool),
 })
+
+///|
+let quay : @m.Entity[Quay] = quay_pen.entity()
 
 ///|
 struct Bale {
@@ -79,7 +82,7 @@ const PointsNowhere : Int64 = 7L
 const Goes : Int64 = 8L
 
 ///|
-let bale_ : @m.Entity[Bale] = @m.entity(
+let bale__pen : @m.Pen[Bale] = @m.pen(
   @m.name("Bale"),
   c => {
     quay: c.refers("quay_id", quay.name),
@@ -106,16 +109,22 @@ let bale_ : @m.Entity[Bale] = @m.entity(
 )
 
 ///|
+let bale_ : @m.Entity[Bale] = bale__pen.entity()
+
+///|
 struct Barge {
   quay : @m.Field[Barge, @m.Id[Quay], @m.Link]
   state : @m.Field[Barge, BaleState, @m.Staged]
 }
 
 ///|
-let barge : @m.Entity[Barge] = @m.entity(@m.name("Barge"), c => {
+let barge_pen : @m.Pen[Barge] = @m.pen(@m.name("Barge"), c => {
   quay: c.refers("quay_id", quay.name),
   state: c.state("state", all=[Waiting, Loaded, Shipped], born=[Waiting]),
 })
+
+///|
+let barge : @m.Entity[Barge] = barge_pen.entity()
 
 ///|
 struct Clear {
@@ -136,79 +145,79 @@ let clear : @m.Interaction[Clear, Unit, @m.System] = @m.interaction(
       @m.anyones().on_its_own(why="there is none"),
     ),
   },
-  does=(i, _) => {
-    let of_kind = (h : @m.Host[Bale, Clear], kind : Int64) => {
-      h[bale_.f.kind].equals(@m.lit(kind))
-    }
-    let to = (h : @m.Host[Bale, Clear], state : BaleState) => {
-      @m.apply(
-        h.moves(
-          bale_.f.state,
-          from=[Waiting],
-          to=state,
-          or_refuse=bale_no("not_waiting"),
-        ),
-      )
-    }
-    [
-      @m.each(
-        bale_,
-        within=bale_.f.quay,
-        of=e => e[i.quay],
-        where_=(c, _) => c[bale_.f.state].among([Waiting]),
-        door=@m.closed(
-          (q, _) => q[quay.f.shut],
-          or_refuse=bale_no("no_more_bales"),
-        ),
-        (c, e) => {
-          @m.when(of_kind(c, Smells), @m.refuse(bale_no("smells")))
-          .when(of_kind(c, Leaks), @m.refuse(bale_no("leaks")))
-          .when(
-            of_kind(c, PointsNowhere),
-            @m.apply(
-              @m.born(bale_, _ => {
-                [
-                  bale_.f.quay.from(e[i.quay]),
-                  bale_.f.kind.from(@m.lit(Plain)),
-                  bale_.f.beside.from(@m.some(e[i.nowhere])),
-                  bale_.f.state.born(Waiting),
-                ]
-              }),
-            ),
-          )
-          .when(of_kind(c, Goes), @m.apply(c.remove()))
-          .when(
-            of_kind(c, NotToShip) | of_kind(c, TurnsBackShipped),
-            to(c, Shipped),
-          )
-          .otherwise(to(c, Loaded))
-        },
-      ),
-      @m.each(
-        barge,
-        within=barge.f.quay,
-        of=e => e[i.quay],
-        where_=(b, _) => b[barge.f.state].among([Waiting]),
-        door=@m.closed(
-          (q, _) => q[quay.f.shut],
-          or_refuse=bale_no("no_more_barges"),
-        ),
-        (b, _) => {
-          @m.always(
-            @m.apply(
-              b.moves(
-                barge.f.state,
-                from=[Waiting],
-                to=Loaded,
-                or_refuse=bale_no("not_waiting"),
-              ),
-            ),
-          )
-        },
-      ),
-    ]
-  },
 )
+
+///|
+fn clear_rules(i : Clear, _ : @m.Me[Clear, @m.System]) -> Array[@m.Step[Clear]] {
+  let of_kind = (h : @m.Host[Bale, Clear], kind : Int64) => {
+    h[bale_.f.kind].equals(@m.lit(kind))
+  }
+  let to = (h : @m.Host[Bale, Clear], state : BaleState) => {
+    bale__pen.apply(
+      h.moves(
+        bale_.f.state,
+        from=[Waiting],
+        to=state,
+        or_refuse=bale_no("not_waiting"),
+      ),
+    )
+  }
+  [
+    @m.each(
+      bale_,
+      within=bale_.f.quay,
+      of=e => e[i.quay],
+      where_=(c, _) => c[bale_.f.state].among([Waiting]),
+      door=@m.closed(
+        (q, _) => q[quay.f.shut],
+        or_refuse=bale_no("no_more_bales"),
+      ),
+      (c, e) => {
+        @m.when(of_kind(c, Smells), @m.refuse(bale_no("smells")))
+        .when(of_kind(c, Leaks), @m.refuse(bale_no("leaks")))
+        .when(
+          of_kind(c, PointsNowhere),
+          bale__pen.births(_ => {
+            [
+              bale_.f.quay.from(e[i.quay]),
+              bale_.f.kind.from(@m.lit(Plain)),
+              bale_.f.beside.from(@m.some(e[i.nowhere])),
+              bale_.f.state.born(Waiting),
+            ]
+          }),
+        )
+        .when(of_kind(c, Goes), bale__pen.apply(c.remove()))
+        .when(
+          of_kind(c, NotToShip) | of_kind(c, TurnsBackShipped),
+          to(c, Shipped),
+        )
+        .otherwise(to(c, Loaded))
+      },
+    ),
+    @m.each(
+      barge,
+      within=barge.f.quay,
+      of=e => e[i.quay],
+      where_=(b, _) => b[barge.f.state].among([Waiting]),
+      door=@m.closed(
+        (q, _) => q[quay.f.shut],
+        or_refuse=bale_no("no_more_barges"),
+      ),
+      (b, _) => {
+        @m.always(
+          barge_pen.apply(
+            b.moves(
+              barge.f.state,
+              from=[Waiting],
+              to=Loaded,
+              or_refuse=bale_no("not_waiting"),
+            ),
+          ),
+        )
+      },
+    ),
+  ]
+}
 
 ///|
 struct Comes {
@@ -222,40 +231,44 @@ let comes : @m.Interaction[Comes, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => { quay: i.arg_id("quay_id", quay.name, @m.anyones()), },
-  does=(i, _) => {
-    [
-      @m.at(
-        quay,
-        e => @m.by_id(e[i.quay], missing=@m.refuse(bale_no("no_quay"))),
-        (_, e) => {
-          @m.always(
-            @m.apply(
-              @m.born(barge, _ => {
-                [barge.f.quay.from(e[i.quay]), barge.f.state.born(Waiting)]
-              }),
-              more=[
-                @m.born(bale_, _ => {
-                  [
-                    bale_.f.quay.from(e[i.quay]),
-                    bale_.f.kind.from(@m.lit(Plain)),
-                    bale_.f.beside.from(@m.none()),
-                    bale_.f.state.born(Waiting),
-                  ]
-                }),
-              ],
-            ),
-          )
-        },
-      ),
-    ]
-  },
 )
+
+///|
+fn comes_rules(i : Comes, _ : @m.Me[Comes, @m.System]) -> Array[@m.Step[Comes]] {
+  [
+    @m.at(
+      quay,
+      e => @m.by_id(e[i.quay], missing=@m.refuse(bale_no("no_quay"))),
+      (_, e) => {
+        @m.always(
+          quay_pen.apply(
+            barge_pen.born(_ => {
+              [barge.f.quay.from(e[i.quay]), barge.f.state.born(Waiting)]
+            }),
+            more=[
+              bale__pen.born(_ => {
+                [
+                  bale_.f.quay.from(e[i.quay]),
+                  bale_.f.kind.from(@m.lit(Plain)),
+                  bale_.f.beside.from(@m.none()),
+                  bale_.f.state.born(Waiting),
+                ]
+              }),
+            ],
+          ),
+        )
+      },
+    ),
+  ]
+}
 
 ///|
 let harbour : @m.Module = @m.module_(
   "harbour",
   [quay.part(), bale_.part(), barge.part(), clear.part(), comes.part()],
   wires=w => {
+    w.when_asked(comes, comes_rules)
+    w.when_asked(clear, clear_rules)
     let back = (kind : Int64, what : String) => {
       @m.at(bale_, _ => @m.own_row(), (c, _) => {
         @m.when(c[bale_.f.kind].equals(@m.lit(kind)), @m.refuse(bale_no(what))).otherwise(

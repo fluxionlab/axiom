@@ -8,10 +8,13 @@ struct Ls10aF {
 }
 
 ///|
-let ls10a_f_ : @m.Entity[Ls10aF] = @m.entity(@m.name("F"), c => {
+let ls10a_f__pen : @m.Pen[Ls10aF] = @m.pen(@m.name("F"), c => {
   owner: c.caller("owner", user.name),
   x: c.col("x", @m.int),
 })
+
+///|
+let ls10a_f_ : @m.Entity[Ls10aF] = ls10a_f__pen.entity()
 
 ///|
 let ls10a_m_ : @m.Module = @m.module_("m", [ls10a_f_.part()])
@@ -23,10 +26,13 @@ struct Ls10bF {
 }
 
 ///|
-let ls10b_f_ : @m.Entity[Ls10bF] = @m.entity(@m.name("F"), c => {
+let ls10b_f__pen : @m.Pen[Ls10bF] = @m.pen(@m.name("F"), c => {
   owner: c.refers("owner", user.name),
   x: c.col("x", @m.int),
 })
+
+///|
+let ls10b_f_ : @m.Entity[Ls10bF] = ls10b_f__pen.entity()
 
 ///|
 let ls10b_m_ : @m.Module = @m.module_("m", [ls10b_f_.part()])
@@ -38,7 +44,7 @@ struct Lv9aLost {
 }
 
 ///|
-let lv9a_lost : @m.Entity[Lv9aLost] = @m.entity(@m.name("Lost"), c => {
+let lv9a_lost_pen : @m.Pen[Lv9aLost] = @m.pen(@m.name("Lost"), c => {
   let by = c.refers("by_id", user.name)
   {
     by,
@@ -50,6 +56,9 @@ let lv9a_lost : @m.Entity[Lv9aLost] = @m.entity(@m.name("Lost"), c => {
 })
 
 ///|
+let lv9a_lost : @m.Entity[Lv9aLost] = lv9a_lost_pen.entity()
+
+///|
 let lv9a_m_ : @m.Module = @m.module_("m", [lv9a_lost.part()])
 
 ///|
@@ -59,7 +68,7 @@ struct Lv9bLost {
 }
 
 ///|
-let lv9b_lost : @m.Entity[Lv9bLost] = @m.entity(@m.name("Lost"), c => {
+let lv9b_lost_pen : @m.Pen[Lv9bLost] = @m.pen(@m.name("Lost"), c => {
   let by = c.refers_opt("by_id", user.name)
   {
     by,
@@ -69,6 +78,9 @@ let lv9b_lost : @m.Entity[Lv9bLost] = @m.entity(@m.name("Lost"), c => {
     ),
   }
 })
+
+///|
+let lv9b_lost : @m.Entity[Lv9bLost] = lv9b_lost_pen.entity()
 
 ///|
 let lv9b_m_ : @m.Module = @m.module_("m", [lv9b_lost.part()])
@@ -81,7 +93,7 @@ struct U34xN2 {
 }
 
 ///|
-let u34x_n2 : @m.Entity[U34xN2] = @m.entity(@m.name("N2"), c => {
+let u34x_n2_pen : @m.Pen[U34xN2] = @m.pen(@m.name("N2"), c => {
   let to = c.refers("to_id", user.name)
   {
     to,
@@ -100,6 +112,9 @@ let u34x_n2 : @m.Entity[U34xN2] = @m.entity(@m.name("N2"), c => {
 })
 
 ///|
+let u34x_n2 : @m.Entity[U34xN2] = u34x_n2_pen.entity()
+
+///|
 let u34x_m_ : @m.Module = @m.module_("m", [u34x_n2.part()])
 
 ///|
@@ -110,7 +125,7 @@ struct U44xN2 {
 }
 
 ///|
-let u44x_n2 : @m.Entity[U44xN2] = @m.entity(@m.name("N2"), c => {
+let u44x_n2_pen : @m.Pen[U44xN2] = @m.pen(@m.name("N2"), c => {
   let to = c.refers("to_id", user.name)
   {
     to,
@@ -129,6 +144,9 @@ let u44x_n2 : @m.Entity[U44xN2] = @m.entity(@m.name("N2"), c => {
 })
 
 ///|
+let u44x_n2 : @m.Entity[U44xN2] = u44x_n2_pen.entity()
+
+///|
 let u44x_m_ : @m.Module = @m.module_("m", [u44x_n2.part()])
 
 ///|
@@ -143,7 +161,7 @@ struct Q04xT4 {
 }
 
 ///|
-let q04x_t4 : @m.Entity[Q04xT4] = @m.entity(@m.name("T4"), c => {
+let q04x_t4_pen : @m.Pen[Q04xT4] = @m.pen(@m.name("T4"), c => {
   let who = c.refers("who", user.name)
   {
     who,
@@ -166,6 +184,9 @@ let q04x_t4 : @m.Entity[Q04xT4] = @m.entity(@m.name("T4"), c => {
 })
 
 ///|
+let q04x_t4 : @m.Entity[Q04xT4] = q04x_t4_pen.entity()
+
+///|
 let q04x_m_ : @m.Module = @m.module_("m_", [q04x_t4.part()])
 
 ///|
@@ -174,12 +195,15 @@ struct Q72xMemo {
 }
 
 ///|
-let q72x_memo : @m.Entity[Q72xMemo] = @m.entity(@m.name("Memo"), c => {
+let q72x_memo_pen : @m.Pen[Q72xMemo] = @m.pen(@m.name("Memo"), c => {
   to: c.mutable(
     "to_id",
     @m.points_to(user.name, why="a transfer leaves no trace"),
   ),
 })
+
+///|
+let q72x_memo : @m.Entity[Q72xMemo] = q72x_memo_pen.entity()
 
 ///|
 let q72x_m_ : @m.Module = @m.module_("m_", [q72x_memo.part()])
@@ -190,7 +214,7 @@ struct R23U2 {
 }
 
 ///|
-let r23_user2 : @m.Entity[R23U2] = @m.entity(@m.name("User"), c => {
+let r23_user2_pen : @m.Pen[R23U2] = @m.pen(@m.name("User"), c => {
   phone: c.col(
     "phone",
     @m.not_personal(
@@ -199,6 +223,9 @@ let r23_user2 : @m.Entity[R23U2] = @m.entity(@m.name("User"), c => {
     ),
   ),
 })
+
+///|
+let r23_user2 : @m.Entity[R23U2] = r23_user2_pen.entity()
 
 ///|
 let r23_m_ : @m.Module = @m.module_("m", [r23_user2.part()])
@@ -211,7 +238,7 @@ struct U34N2 {
 }
 
 ///|
-let u34_n2 : @m.Entity[U34N2] = @m.entity(@m.name("N2"), c => {
+let u34_n2_pen : @m.Pen[U34N2] = @m.pen(@m.name("N2"), c => {
   let to = c.refers("to_id", user.name)
   {
     to,
@@ -227,6 +254,9 @@ let u34_n2 : @m.Entity[U34N2] = @m.entity(@m.name("N2"), c => {
 })
 
 ///|
+let u34_n2 : @m.Entity[U34N2] = u34_n2_pen.entity()
+
+///|
 let u34_m_ : @m.Module = @m.module_("m", [u34_n2.part()])
 
 ///|
@@ -237,7 +267,7 @@ struct U36N2 {
 }
 
 ///|
-let u36_n2 : @m.Entity[U36N2] = @m.entity(@m.name("N2"), c => {
+let u36_n2_pen : @m.Pen[U36N2] = @m.pen(@m.name("N2"), c => {
   let to = c.refers("to_id", user.name)
   {
     to,
@@ -259,6 +289,9 @@ let u36_n2 : @m.Entity[U36N2] = @m.entity(@m.name("N2"), c => {
 })
 
 ///|
+let u36_n2 : @m.Entity[U36N2] = u36_n2_pen.entity()
+
+///|
 let u36_m_ : @m.Module = @m.module_("m", [u36_n2.part()])
 
 ///|
@@ -269,7 +302,7 @@ struct U44N2 {
 }
 
 ///|
-let u44_n2 : @m.Entity[U44N2] = @m.entity(@m.name("N2"), c => {
+let u44_n2_pen : @m.Pen[U44N2] = @m.pen(@m.name("N2"), c => {
   let to = c.refers("to_id", user.name)
   {
     to,
@@ -288,6 +321,9 @@ let u44_n2 : @m.Entity[U44N2] = @m.entity(@m.name("N2"), c => {
 })
 
 ///|
+let u44_n2 : @m.Entity[U44N2] = u44_n2_pen.entity()
+
+///|
 let u44_m_ : @m.Module = @m.module_("m", [u44_n2.part()])
 
 ///|
@@ -297,10 +333,13 @@ struct H13B9 {
 }
 
 ///|
-let h13_b9 : @m.Entity[H13B9] = @m.entity(@m.name("B9"), c => {
+let h13_b9_pen : @m.Pen[H13B9] = @m.pen(@m.name("B9"), c => {
   who: c.refers("who", user.name),
   a: c.col("a", @m.list(@m.personal(@m.text(least=0, most=200)))),
 })
+
+///|
+let h13_b9 : @m.Entity[H13B9] = h13_b9_pen.entity()
 
 ///|
 let h13_m_ : @m.Module = @m.module_("m_", [h13_b9.part()])
@@ -315,13 +354,16 @@ struct Q04T4 {
 }
 
 ///|
-let q04_t4 : @m.Entity[Q04T4] = @m.entity(@m.name("T4"), c => {
+let q04_t4_pen : @m.Pen[Q04T4] = @m.pen(@m.name("T4"), c => {
   a: c.col("a", @m.text(least=0, most=200)),
   b: c.col("b", @m.opt(@m.text(least=0, most=200))),
   d: c.col("d", @m.list(@m.text(least=0, most=200))),
   e: c.col("e", @m.json),
   g: c.col("g", @m.blob),
 })
+
+///|
+let q04_t4 : @m.Entity[Q04T4] = q04_t4_pen.entity()
 
 ///|
 let q04_m_ : @m.Module = @m.module_("m_", [q04_t4.part()])
@@ -332,11 +374,14 @@ struct Q08Box {
 }
 
 ///|
-let q08_box : @m.Entity[Q08Box] = @m.entity(@m.name("Box"), c => {
+let q08_box_pen : @m.Pen[Q08Box] = @m.pen(@m.name("Box"), c => {
   life: c.erases(c.state("life", all=[Life::On, Off], born=[Life::On]), on=[
     Life::Off,
   ]),
 })
+
+///|
+let q08_box : @m.Entity[Q08Box] = q08_box_pen.entity()
 
 ///|
 let q08_m_ : @m.Module = @m.module_("m_", [q08_box.part()])
@@ -349,7 +394,7 @@ struct Q17Ord {
 }
 
 ///|
-let q17_ord : @m.Entity[Q17Ord] = @m.entity(@m.name("Ord"), c => {
+let q17_ord_pen : @m.Pen[Q17Ord] = @m.pen(@m.name("Ord"), c => {
   let owner = c.caller("owner", user.name)
   let to = c.mutable(
     "to",
@@ -369,6 +414,9 @@ let q17_ord : @m.Entity[Q17Ord] = @m.entity(@m.name("Ord"), c => {
 })
 
 ///|
+let q17_ord : @m.Entity[Q17Ord] = q17_ord_pen.entity()
+
+///|
 let q17_m_ : @m.Module = @m.module_("m_", [q17_ord.part()])
 
 ///|
@@ -378,7 +426,7 @@ struct Q57Cust {
 }
 
 ///|
-let q57_cust : @m.Entity[Q57Cust] = @m.entity(@m.name("Cust"), c => {
+let q57_cust_pen : @m.Pen[Q57Cust] = @m.pen(@m.name("Cust"), c => {
   nick: c.held_by_itself(
     c.mutable("nick", @m.personal(@m.text(least=0, most=200))),
   ),
@@ -389,6 +437,9 @@ let q57_cust : @m.Entity[Q57Cust] = @m.entity(@m.name("Cust"), c => {
 })
 
 ///|
+let q57_cust : @m.Entity[Q57Cust] = q57_cust_pen.entity()
+
+///|
 let q57_m_ : @m.Module = @m.module_("m_", [q57_cust.part()])
 
 ///|
@@ -397,7 +448,7 @@ struct Q58Cust {
 }
 
 ///|
-let q58_cust : @m.Entity[Q58Cust] = @m.entity(@m.name("Cust"), c => {
+let q58_cust_pen : @m.Pen[Q58Cust] = @m.pen(@m.name("Cust"), c => {
   nick: c.held_by_itself(
     c.mutable(
       "nick",
@@ -405,6 +456,9 @@ let q58_cust : @m.Entity[Q58Cust] = @m.entity(@m.name("Cust"), c => {
     ),
   ),
 })
+
+///|
+let q58_cust : @m.Entity[Q58Cust] = q58_cust_pen.entity()
 
 ///|
 let q58_m_ : @m.Module = @m.module_("m_", [q58_cust.part()])
@@ -415,9 +469,12 @@ struct Q72Memo {
 }
 
 ///|
-let q72_memo : @m.Entity[Q72Memo] = @m.entity(@m.name("Memo"), c => {
+let q72_memo_pen : @m.Pen[Q72Memo] = @m.pen(@m.name("Memo"), c => {
   to: c.mutable("to_id", @m.points_to(user.name, why=" ")),
 })
+
+///|
+let q72_memo : @m.Entity[Q72Memo] = q72_memo_pen.entity()
 
 ///|
 let q72_m_ : @m.Module = @m.module_("m_", [q72_memo.part()])
@@ -428,9 +485,12 @@ struct Q73bMemo {
 }
 
 ///|
-let q73b_memo : @m.Entity[Q73bMemo] = @m.entity(@m.name("Memo"), c => {
+let q73b_memo_pen : @m.Pen[Q73bMemo] = @m.pen(@m.name("Memo"), c => {
   line: c.col("line", @m.not_personal(@m.text(least=0, most=200), why=" ")),
 })
+
+///|
+let q73b_memo : @m.Entity[Q73bMemo] = q73b_memo_pen.entity()
 
 ///|
 let q73b_m_ : @m.Module = @m.module_("m_", [q73b_memo.part()])

@@ -19,7 +19,7 @@ fn lane(name : String) -> @m.Entity[Lane] {
   let taken = (what : String) => {
     @m.refusal("\{name.to_lower()}_\{what}_taken", status=409)
   }
-  @m.entity(
+  @m.pen(
     @m.name(name),
     c => {
       a: c.col("a", @m.opt(@m.int)),
@@ -59,7 +59,7 @@ fn lane(name : String) -> @m.Entity[Lane] {
         )
       })
     },
-  )
+  ).entity()
 }
 
 ///|
@@ -126,7 +126,6 @@ let take_lanes : @m.Interaction[TakeLanes, Unit, @m.System] = @m.interaction(
       ])
     })
   },
-  does=(_, _) => [],
 )
 
 ///|

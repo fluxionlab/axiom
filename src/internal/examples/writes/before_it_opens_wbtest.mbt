@@ -14,15 +14,16 @@ priv struct Reads {
 ///|
 /// Two rules write into one column of one row. `places`: it is said which of them is first.
 fn scales(places~ : Bool) -> @m.Module {
-  let scale : @m.Entity[Scale] = @m.entity(@m.name("Scale"), c => {
+  let scale_pen : @m.Pen[Scale] = @m.pen(@m.name("Scale"), c => {
     n: c.mutable("n", @m.int),
   })
+  let scale : @m.Entity[Scale] = scale_pen.entity()
   let gone = @m.refusal("no_such_scale", status=404)
   let writes = (i : Reads, n : Int64, place : Int32) => {
     let step : @m.Step[Reads] = @m.at(
       scale,
       e => @m.by_id(e[i.scale], missing=@m.refuse(gone)),
-      (s, _) => @m.always(@m.apply(s.set(scale.f.n, @m.lit(n)))),
+      (s, _) => @m.always(scale_pen.apply(s.set(scale.f.n, @m.lit(n)))),
     )
     if places {
       step.in_turn(place~, by=(_ : @m.Event[Unit, Reads]) => [])
