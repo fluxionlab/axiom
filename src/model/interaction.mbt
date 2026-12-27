@@ -290,6 +290,15 @@ fn[E] as_read_of(columns : Array[Col[E]]) -> Array[(String, String)] {
 ///|
 /// `by`: it is looked for by this key, with `one_by`, and not by its id; `while_` where the key holds in
 /// some states only.
+///
+/// A column may be worked out from other rows, and the dispatch may add one more of them. Where a rule adds it, and
+/// what was read is another by that, the dispatch stops, unless something that refuses has asked for it since. Where the
+/// decision hands it over itself, it knows of it, and it depends on what it has read:
+///
+/// - `count` and `sum`: it stops all the same. A decision that has found room for one could hand over three. The
+///   entity has to say how much it holds, with a check: that asks once more, and lets in what there is room for.
+/// - `latest` and `earliest`: nothing is said, also where the row it hands over is that one now.
+/// - all the rows, by `protects_set`: nothing is said either. How many there may be is for the entity to say here too.
 pub fn[I, U, E] Asks::protects(
   self : Asks[I, U],
   entity : Entity[E],
@@ -338,7 +347,8 @@ pub struct ProtectsSet[I, E, A] {
 /// `where_`: only the rows for which this holds are locked and handed over; the others still cannot come
 /// to be such. `may_leave_out`: the columns `except` can leave a row out by. `order_by`: the order they
 /// come in, the id last. `may_grow`: what follows from the decision may add one more of them, and why that
-/// is right, as where the decision has found room for just that row.
+/// is right, as where the decision has found room for just that row. What the decision hands over itself it knows of,
+/// and nothing is said of it: see `protects`.
 pub fn[I, U, E, A, K : Groups] Asks::protects_set(
   self : Asks[I, U],
   entity : Entity[E],
