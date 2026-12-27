@@ -169,7 +169,9 @@ async fn Turns::ahead(self : Turns, i : Int32, over : Work) -> Unit {
   guard !self.ready.contains(name) else { return }
   self.ready[name] = ()
   over.turns_ahead(
-    self.line.map(i => self.calls[i]).filter(call => call.step.name == name),
+    self.line
+    .filter(i => self.calls[i].step.name == name && self.done[i] is None)
+    .map(i => self.calls[i]),
   )
 }
 

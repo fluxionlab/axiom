@@ -469,7 +469,6 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
       #|a total of a row that stands for others, by the lamp: refused: when Go is asked, both have to do with Crowd.drunk, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Pint or Guest on both; one that is to go by what was before comes first
       #|whether somebody counts, by nobody: refused: when Go is asked, both have to do with Guest.stay, and one of them changes it. Nothing says which is first. Say it with in_turn(place=..) of the pen of Guest on both; one that is to go by what was before comes first
       #|whether somebody counts, by the lamp: refused: when Go is asked, both have to do with Guest.stay, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Guest on both; one that is to go by what was before comes first
-
     ),
   )
 }

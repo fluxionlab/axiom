@@ -24,10 +24,18 @@ async fn Work::turns_ahead(self : Work, calls : Array[Call]) -> Unit {
   for one in from {
     starts[one.0] = ()
   }
+  let mut asked = 0
   for _ in 0..<most_rounds {
     let wanted = apart.ask(() => {
       apart.quietly(() => {
         let stands = apart.foreseen(from, rule~)
+        // Each may take another reading to know what the next one goes by. What is left then is read in its turn.
+        asked += 1
+        if asked <= most_rounds {
+          for n, more in apart.one_by_one(calls) {
+            stands[n].append(more)
+          }
+        }
         let wanted = @hold.Wanted::new()
         for n, node in self.root.nodes {
           guard stands[n] is [_, ..] else { continue }
