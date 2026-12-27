@@ -614,6 +614,10 @@ fn Looking::find(
     ByKey(key~, cells, missing~) => {
       self.values(cells, nobody)
       self.keyed(entity, key)
+      if missing is Apply(effects) &&
+        effects.iter().any(one => one is Born(entity=born, _) && born == entity) {
+        self.asks(There(entity)).makes_sure = true
+      }
       self.then(missing, entity, nobody)
     }
     OrBorn(key~, cells, rest~) => {
