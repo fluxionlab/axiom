@@ -48,14 +48,14 @@ fn Work::reach(
       })
     Keyed(node~, key~, cells) =>
       each((stand, eyes) => {
-        for of in cells_of(node, stand, cells, eyes) {
+        each_as_far(cells_of(node, stand, cells, eyes), of => {
           out.append(self.keyed_now(lock.entity, key, of))
-        }
+        })
       })
     KeyedAs(line~, key~, pairs) =>
-      for of in self.keys_as(line, pairs, stands, hint) {
+      each_as_far(self.keys_as(line, pairs, stands, hint), of => {
         out.append(self.keyed_now(lock.entity, key, of))
-      }
+      })
     Along(line~, hop) => {
       let entity = self.root.rows[line].entity
       if self.root.rows[line].reach is Hosts(node~, rule~) &&

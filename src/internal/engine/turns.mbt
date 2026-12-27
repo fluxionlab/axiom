@@ -482,11 +482,37 @@ async fn Turns::piece(self : Turns, i : Int32, who : Who) -> Piece {
 async fn Turns::ahead(self : Turns, i : Int32, over : Work) -> Unit {
   let name = self.calls[i].step.name
   guard !self.ready.contains(name) &&
-    (self.was.cut_short || !self.mays[i].any_asks.is_empty()) else {
+    (
+      self.was.cut_short ||
+      !self.mays[i].any_asks.is_empty() ||
+      self.was.regroups(self.calls[i].step)
+    ) else {
     return
   }
   self.ready[name] = ()
   over.turns_ahead(self.calls.filter(call => call.step.name == name))
+}
+
+///|
+/// Whether the rule writes something by which it is told what a row counts for. Which rows these are is looked for by
+/// what it writes, and that may go by what others have written.
+fn Work::regroups(self : Work, step : @plan.StepPlan) -> Bool {
+  let groups = self.facts().groups
+  let is_one = (column : String) => groups.contains((step.entity, column))
+  step.arms
+  .iter()
+  .any(arm => {
+    arm.then is Apply(effects) &&
+    effects
+    .iter()
+    .any(effect => {
+      match effect {
+        Set(cell) | SetIfGiven(cell) => is_one(cell.column)
+        Rewrite(columns) => columns.iter().any(is_one)
+        _ => false
+      }
+    })
+  })
 }
 
 ///|
@@ -567,6 +593,9 @@ async fn Work::mays_ahead(
   self.births_ahead(ahead, coming~)
   let into = self.pointed_at_ahead(calls, mays)
   for at, _ in self.lines_behind(ahead) {
+    into[at] = ()
+  }
+  for at, _ in self.lines_begun_anew(mays) {
     into[at] = ()
   }
   self.lines_ahead(self.lines_of(mays, coming, into))

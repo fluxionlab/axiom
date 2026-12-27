@@ -113,6 +113,17 @@ async fn Work::births_ahead(
         ignore(self.store.get({ entity: to, id, }))
       }
     }
+    // Which rows it counts for by what it has in common with them.
+    for d in self.facts().sources.get(one.0).unwrap_or([]) {
+      if d.by is Alike(_) &&
+        d.by.key(one.1) is Some(key) &&
+        !key.values().any(value => value is Text(id) && is_foretold(id)) {
+        ignore(self.store.hosts_in(d, self.store.group_with(d, key))) catch {
+          NotRead(_, _) => ()
+          error => raise error
+        }
+      }
+    }
   })
   // Where it is only tried, no number is drawn, and what was born before is looked for in its turn.
   guard self.dry is None else { return }
@@ -470,6 +481,31 @@ fn Work::lines_begun(
   } else {
     Map([])
   }
+}
+
+///|
+/// The lines that are asked for when a row comes again that stands for others: it is there, and these may take it away,
+/// so that whoever puts one there after that is the first again.
+fn Work::lines_begun_anew(
+  self : Work,
+  mays : Array[May],
+) -> Map[(Int32, String), Int32] {
+  let rows : Map[@plan.RowKey, Unit] = Map([])
+  for may in mays {
+    for at, _ in may.does {
+      if at is There(row) &&
+        self.run.engine.index.facts.projects.contains(row.entity) {
+        rows[row] = ()
+      }
+    }
+  }
+  let again = []
+  for row, _ in rows {
+    if self.store.base.get(row) is Some(Some(was)) {
+      again.push((row.entity, was.cells))
+    }
+  }
+  self.lines_behind(again)
 }
 
 ///|
