@@ -205,6 +205,67 @@ async test "a version: whether it fits hangs on another row" {
 }
 
 ///|
+/// The decision goes by the things that have what their box notes, and gives a new version of the box. Those that
+/// come in by that alone it has let in itself, and not those that come in by what the rule writes beside it.
+async test "a version: others come in by it, or by what is written beside it" {
+  let as_noted = same(
+    of_line("m"),
+    cell(Line, "Thing", "note", Int, hops=[
+      { via: "box", to: "Box", maybe: false, now: false, },
+    ]),
+  )
+  let goes = async fn(
+    name : String,
+    column : String,
+    effects : Array[@plan.EffectPlan],
+    so : String,
+  ) {
+    let (reads, _) = by_things(Some(as_noted))
+    let codes : @code.Codes = Map::from_array([
+      (
+        Decide("Go"),
+        @code.Code::Decide(async fn(port, told) {
+          guard told["box"] is Text(id) else { fail("there is no box") }
+          ignore(port.all(0, id, except=None))
+          guard port.one(1, id) is Some(old) else { fail("there is no box") }
+          [
+            Version(
+              rewrite=0,
+              id~,
+              version=old.version,
+              Map([(column, Int(5L))]),
+            ),
+          ]
+        }),
+      ),
+    ])
+    let program = boxes(
+      [step("a", "Box", named, effects)],
+      reads=[..reads, One(entity="Box", key=None, columns=["sum"], as_read=[])],
+    )
+    let program = whole({
+      ..program,
+      asks: [
+        {
+          ..program.asks[0],
+          rewrites: [{ entity: "Box", columns: [column], blind: None, }],
+        },
+      ],
+    })
+    it_ends(program, codes, so) catch {
+      error => fail("\{name}: \{error}")
+    }
+  }
+  goes("by it", "note", [Rewrite(["note"])], "done")
+  goes(
+    "beside it",
+    "sum",
+    [Rewrite(["sum"]), Set(put("note", number(5L)))],
+    "has added t0",
+  )
+}
+
+///|
 /// A row the decision hands over is there before any rule. What a rule makes of it, be it the one of its birth,
 /// is not the decision's.
 async test "a new row: what a rule writes of it is not the decision's" {
