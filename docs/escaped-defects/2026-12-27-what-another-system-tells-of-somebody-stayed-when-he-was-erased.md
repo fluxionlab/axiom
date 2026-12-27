@@ -42,4 +42,5 @@ fix-commit: 8cab4965
   - `src/internal/examples/after_erasing/`：上表每种载体、回答的每种写法与每种结局，两种数据库都走；
   - `src/internal/examples/answered_wbtest.mbt`：每一条拒绝的原话；
   - `src/internal/examples/checks/silent_wbtest.mbt`：同名的两种。
-- 逃逸证明：`bash scripts/escape-proof.sh src/internal/examples 457864c1 'each example is opened*'` 为 red [test-failure]；在修复提交上为 green。`after_erasing` 是新的包，那条命令放不进旧提交；改用逐处撤掉修复来证明，每处都有例子变红：不清留给人的那一份、秘密不写主人、失败的话只归所发的人、旧版本收下的不补主人、事件里存秘密。
+- 逃逸证明：`bash scripts/escape-proof.sh src/internal/examples 457864c1 'each example is opened*'` 为 red [test-failure]；在修复提交上为 green。`after_erasing` 是新的包，那条命令放不进旧提交；改用逐处撤掉修复来证明，下面每处都有例子变红：不清留给人的那一份、失败的话只归所发的人、旧版本收下的不补主人、事件里存秘密。
+- 没有例子守着的一处：收到的秘密写上主人。撤掉它没有例子变红，因为留给人处理时会再补一次主人；只差「收下了、还没办完时那个人就注销」这一段。
