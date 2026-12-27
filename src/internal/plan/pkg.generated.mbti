@@ -148,6 +148,7 @@ pub fn Ast::either_way(Self) -> Self
 pub fn[T] Ast::forces(Self, Bool, (Self, Self) -> T?, (T, T) -> T?, beside? : (BesidePlan) -> T?) -> T?
 pub fn Ast::goes_by(Self, host? : Bool) -> Array[GoneBy]
 pub fn Ast::goes_by_own(Self, Row, String) -> Bool
+pub fn Ast::goes_by_received(Self) -> Bool
 pub fn Ast::highest(Self) -> Int32
 pub fn Ast::in_full(Self) -> Self
 pub fn Ast::look(Self, line~ : String, me~ : String, (Asking) -> Unit) -> Unit
@@ -901,6 +902,7 @@ pub fn Program::moved_by(Self, Touches) -> Map[(String, String), Unit]
 pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
+pub fn Program::replays_by_received(Self) -> Array[String]
 pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit

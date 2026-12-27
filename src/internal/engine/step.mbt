@@ -148,6 +148,7 @@ fn Work::new(
     ledger: Ledger::new(),
     handed_over: None,
     old_births: Map([]),
+    old_received: Map([]),
     asked: None,
     decided_from: 0,
     tied: Map([]),

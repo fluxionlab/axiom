@@ -7,22 +7,24 @@ priv struct Asked {
   ask : @plan.AskPlan
   cells : @plan.Cells
   decide : async (&@code.Port, @plan.Cells) -> Array[@code.Given]
-  /// What it says at another moment; `None` where it declines. Rows that were born at one moment are held
-  /// against one answer.
-  then : Map[Int64, Array[@code.Given]?]
+  /// It has asked when it was received.
+  mut by_received : Bool
+  /// What it says at another moment, received at another; `None` where it declines. Rows that were born at one
+  /// moment are held against one answer.
+  then : Map[(Int64, Int64), Array[@code.Given]?]
 }
 
 ///|
 /// The row there is, where a key that replays finds one and what is said of it is the same. The same
 /// key with something else is refused. `given`: what was said of the row, before anything was added
-/// to it; `by_kernel`: columns that are worked out from what is another each time.
+/// to it; `made_by`: what a rule works it out from.
 async fn Work::replayed(
   self : Work,
   entity : @plan.EntityPlan,
   given : @plan.Cells,
   cells : @plan.Cells,
   doing : Doing,
-  by_kernel : Array[String],
+  made_by : (Array[@plan.CellPlan], Eyes)?,
 ) -> @plan.RowKey? {
   guard self.program().limits_of(entity.name) is Some(limits) else {
     return None
@@ -56,19 +58,55 @@ async fn Work::replayed(
     } else {
       None
     }
+    let mut new_ids : Array[String] = []
+    let received = if birth is Some(_) &&
+      (
+        (
+          doing.branch is Decided &&
+          self.asked is Some({ by_received: true, .. })
+        ) ||
+        (
+          made_by is Some((cells, _)) &&
+          cells.iter().any(cell => cell.value.goes_by_received())
+        )
+      ) {
+      self.received_known(entity.name, [id])
+      guard self.old_received.get(old) is Some(at) else {
+        raise @run.Stop::Broken(
+          "\{entity.name} \{id}: when it was asked for is lost",
+        )
+      }
+      at
+    } else {
+      self.received
+    }
     let said = if birth is Some(birth) &&
       doing.branch is Decided &&
       self.asked is Some(asked) {
-      guard self.decided_then(asked, birth.at) is Some(then) else {
+      guard self.decided_then(asked, birth.at, received) is Some(then) else {
         raise different
       }
       then
+    } else if made_by is Some((cells, eyes)) {
+      new_ids = self.with_a_new_id(cells, eyes)
+      if birth is Some(birth) {
+        self.worked_out_then(
+          entity.name,
+          given,
+          cells,
+          eyes,
+          birth.at,
+          received,
+        )
+      } else {
+        given
+      }
     } else {
       given
     }
     let compared : @plan.Cells = Map([])
     for column in entity.columns {
-      if by_kernel.contains(column.name) ||
+      if new_ids.contains(column.name) ||
         limits.sequences.iter().any(s => s.0 == column.name) {
         continue
       }
@@ -110,6 +148,62 @@ async fn Work::replayed(
 }
 
 ///|
+/// The columns that say which row has caused it, where that one was not there before: its id is another each time,
+/// and says nothing of whether it is the same thing.
+fn Work::with_a_new_id(
+  self : Work,
+  made : Array[@plan.CellPlan],
+  eyes : Eyes,
+) -> Array[String] {
+  if eyes.event is Some(Row(key)) && !self.made.contains(key) {
+    return []
+  }
+  made
+  .filter(cell => {
+    let mut out = false
+    cell.value.walk(a => if a is IdOf(Event) { out = true })
+    out
+  })
+  .map(cell => cell.column)
+}
+
+///|
+/// What a rule says of this row, as at the moment the old one was born, and received when that was: see
+/// `decided_then`. Nothing is held for it and nothing is kept.
+async fn Work::worked_out_then(
+  self : Work,
+  entity : String,
+  given : @plan.Cells,
+  made : Array[@plan.CellPlan],
+  eyes : Eyes,
+  born : Int64,
+  received : Int64,
+) -> @plan.Cells {
+  let by_moment = made.filter(cell => {
+    let mut out = false
+    cell.value.walk(a => if a is (Now | EvenLate(_) | Received) { out = true })
+    out
+  })
+  guard by_moment is [_, ..] else { return given }
+  let then = {
+    ..self,
+    now: Some(born),
+    received,
+    quiet: 1,
+    settings: self.settings.copy(),
+    ledger: Ledger::new(),
+  }
+  let said = given.copy()
+  for
+    column, value in then.ask(() => {
+      then.cells(entity, by_moment, { ..eyes, work: then, })
+    }) {
+    said[column] = value
+  }
+  said
+}
+
+///|
 /// Whether there is a row already that this one is held against, for it has the same key and that one replays.
 fn Work::is_told_again(
   self : Work,
@@ -142,20 +236,48 @@ async fn Work::births_known(
 }
 
 ///|
+/// Reads when that was received which put these rows there, where it is not known yet.
+async fn Work::received_known(
+  self : Work,
+  entity : String,
+  ids : Array[String],
+) -> Unit {
+  let rows = []
+  for id in ids {
+    let key : @plan.RowKey = { entity, id, }
+    if !self.old_received.contains(key) &&
+      self.old_births.get(key) is Some(birth) {
+      rows.push((id, birth.at))
+    }
+  }
+  guard rows is [_, ..] else { return }
+  for
+    id, at in @land.received_of_births(
+      self.tx(),
+      self.store.tables,
+      entity,
+      rows,
+    ) {
+    self.old_received[{ entity, id, }] = at
+  }
+}
+
+///|
 /// What the decision says of this row when it is asked once more, as at the moment the old one was
-/// born: a moment it has worked out from its own is then the same, and one it has worked out from
-/// the payload is another as soon as the payload is. None
-/// where it declines now, or hands over something else. Nothing is held for it and nothing is kept.
+/// born, and received when that was: a moment it has worked out from its own is then the same, and one
+/// it has worked out from the payload is another as soon as the payload is. None where it declines now,
+/// or hands over something else. Nothing is held for it and nothing is kept.
 async fn Work::decided_then(
   self : Work,
   asked : Asked,
   born : Int64,
+  received : Int64,
 ) -> @plan.Cells? {
-  let then = match asked.then.get(born) {
+  let then = match asked.then.get((born, received)) {
     Some(then) => then
     None => {
-      let then = self.decides_at(asked, born)
-      asked.then[born] = then
+      let then = self.decides_at(asked, born, received)
+      asked.then[(born, received)] = then
       then
     }
   }
@@ -179,6 +301,7 @@ async fn Work::decides_at(
   self : Work,
   asked : Asked,
   born : Int64,
+  received : Int64,
 ) -> Array[@code.Given]? {
   let run = self.run
   let ids = run.ids
@@ -191,6 +314,7 @@ async fn Work::decides_at(
     store: self.store.anew(),
     read: Map([]),
     now: Some(born),
+    received,
     quiet: 1,
     ledger: Ledger::new(),
   }

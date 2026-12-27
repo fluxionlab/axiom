@@ -15,6 +15,8 @@ priv struct Index {
   found_by : Map[String, Array[String]]
   /// The entities of which a rule can remove a row.
   can_go : Map[String, Unit]
+  /// Those with a key that replays of which a rule makes rows that go by when that was received.
+  by_received : Array[String]
   shut : Array[Shut]
   /// The references that are written once, and never again: of which entity, and which column.
   once : Map[(String, String), Unit]
@@ -89,6 +91,7 @@ fn Index::new(program : @plan.Program) -> Index {
     lines,
     found_by,
     can_go,
+    by_received: program.replays_by_received(),
     shut: shut_doors(steps),
     once: written_once(program),
     firm: Map([]),
