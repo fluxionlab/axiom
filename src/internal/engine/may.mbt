@@ -920,20 +920,19 @@ fn Guess::pushes(
   by : Does,
 ) -> Unit {
   for d in self.work.run.engine.index.sources.get(row.entity).unwrap_or([]) {
+    let moves = d.by.columns().contains(column)
     let valued = match d.formula {
       Count | Lookup(_) => false
       Sum(value) => asks_line(value, column)
       Latest(value~, by~) | Earliest(value~, by~) =>
         asks_line(value, column) || asks_line(by, column)
     }
-    guard valued || asks_line(d.where_, column) || d.by == column else {
-      continue
-    }
+    guard valued || asks_line(d.where_, column) || moves else { continue }
     let counted = (cells : Map[String, Holding]) => {
       self.holds(d.where_, row.entity, cells)
     }
     // It counts before and after, or neither.
-    if d.by != column {
+    if !moves {
       let now = counted(to)
       if from.iter().all(c => counted(c) == Some(false)) && now == Some(false) {
         continue
@@ -953,7 +952,7 @@ fn Guess::pushes(
       }
     }
     self.push(out, d, to, by)
-    if d.by == column {
+    if moves {
       for cells in from {
         self.push(out, d, cells, by)
       }
@@ -969,11 +968,61 @@ fn Guess::push(
   cells : Map[String, Holding],
   by : Does,
 ) -> Unit {
-  let id = match cells.get(d.by).map(t => t.names()) {
-    Some(Text(id)) => id
-    Some(Null) => return
-    _ => ANY
+  let names = (column : String) => cells.get(column).map(t => t.names())
+  match d.by {
+    Refers(column) =>
+      match names(column) {
+        Some(Text(id)) => self.push_to(out, d, id, by)
+        Some(Null) => ()
+        _ => self.push_to(out, d, ANY, by)
+      }
+    Alike(_) => {
+      let all : @plan.Cells = Map([])
+      for column in d.by.columns() {
+        match names(column) {
+          Some(Null | Gone) => return
+          Some(value) => all[column] = value
+          None => ()
+        }
+      }
+      let known = all.length() == d.by.columns().length() &&
+        all.iter().all(one => one.1 != Text(ANY))
+      if !known {
+        self.push_to(out, d, ANY, by)
+        return
+      }
+      let store = self.work.store
+      try {
+        guard store.group_in(d, all) is Some(of) &&
+          self.work.program().key_of_group(d) is Some(nth) else {
+          return
+        }
+        for id in store.hosts_in(d, of) {
+          self.push_to(out, d, id, by)
+        }
+        // Or one that is made before. One that comes later finds this row by itself.
+        let at = Place::Key(d.entity, nth, of)
+        let before = self.coming.iter().filter(one => one.said)
+        for one in [..before, ..out.came] {
+          if one.keys.iter().any(k => k.like(at)) {
+            self.push_to(out, d, one.row.id, by)
+          }
+        }
+      } catch {
+        _ => self.lacks.val = true
+      }
+    }
   }
+}
+
+///|
+fn Guess::push_to(
+  self : Guess,
+  out : May,
+  d : @plan.DerivedPlan,
+  id : String,
+  by : Does,
+) -> Unit {
   let up : @plan.RowKey = { entity: d.entity, id, }
   let at = Place::Cell(up, d.column)
   let one : Does = { ..by, act: Adds, }
@@ -1519,11 +1568,6 @@ fn Guess::born(
       }
     }
   }
-  for d in self.work.run.engine.index.sources.get(entity).unwrap_or([]) {
-    if self.holds(d.where_, entity, known) != Some(false) {
-      self.push(out, d, known, by)
-    }
-  }
   let one : Coming = {
     piece: self.piece,
     said: false,
@@ -1532,6 +1576,12 @@ fn Guess::born(
     keys,
   }
   out.came.push(one)
+  // It may count for itself.
+  for d in self.work.run.engine.index.sources.get(entity).unwrap_or([]) {
+    if self.holds(d.where_, entity, known) != Some(false) {
+      self.push(out, d, known, by)
+    }
+  }
   one
 }
 

@@ -60,6 +60,7 @@ let tied : Rule = {
     let out = []
     for d in w.program.derived {
       guard d.formula is (Latest(by~, ..) | Earliest(by~, ..)) else { continue }
+      let group = d.by.columns()
       let apart = match by {
         Cell(Line, { hops: [], column, .. }) =>
           w.program.limits
@@ -67,12 +68,14 @@ let tied : Rule = {
           .any(l => {
             l.entity == d.source &&
             (
-              l.sequences.iter().any(s => s.0 == column && s.1 == [d.by]) ||
+              l.sequences
+              .iter()
+              .any(s => s.0 == column && same_columns(s.1, group)) ||
               l.keys
               .iter()
               .any(k => {
                 k.while_ is None &&
-                k.columns.iter().all(c => c == column || c == d.by)
+                k.columns.iter().all(c => c == column || group.contains(c))
               })
             )
           })
@@ -82,7 +85,7 @@ let tied : Rule = {
         out.push(
           (
             "\{d.entity}.\{d.column}",
-            "nothing says that no two \{d.source} of one \{d.entity} stand at the same place; of two that do, the one with the greater id is the later, which says nothing of which was there first: if that matters, order them by a sequence within \{d.by}",
+            "nothing says that no two \{d.source} of one \{d.entity} stand at the same place; of two that do, the one with the greater id is the later, which says nothing of which was there first: if that matters, order them by a sequence within \{listed(group)}",
           ),
         )
       }
@@ -114,4 +117,9 @@ pub fn remarks(
     )
   })
   .filter(kind => !(kind.1 is []))
+}
+
+///|
+fn same_columns(a : Array[String], b : Array[String]) -> Bool {
+  a.length() == b.length() && a.iter().all(c => b.contains(c))
 }

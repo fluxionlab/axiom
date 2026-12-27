@@ -1189,7 +1189,7 @@ fn[E] looks_up(
     column,
     formula: Lookup(path),
     source: path.from,
-    by: path.hops[0].via,
+    by: Refers(path.hops[0].via),
     where_: Lit(Bool(true)),
   }
 }

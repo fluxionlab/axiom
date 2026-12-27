@@ -313,7 +313,7 @@ async fn Work::lines_ahead(
   let store = self.store
   for at, touched in lines {
     let d = store.program.derived[at.0]
-    let set : Children = { entity: d.source, column: d.by, of: at.1, }
+    let set = line_of(d, at.1)
     if store.sets.contains(set) {
       continue
     }
@@ -347,8 +347,9 @@ fn Work::lines_of(
         for place, d in self.program().derived {
           if d.entity == row.entity &&
             d.column == column &&
-            d.formula is (Latest(..) | Earliest(..)) {
-            out[(place, row.id)] = 0
+            d.formula is (Latest(..) | Earliest(..)) &&
+            self.known_group(() => self.store.group_of(d, row.id)) is Some(of) {
+            out[(place, of)] = 0
           }
         }
       }
@@ -358,13 +359,38 @@ fn Work::lines_of(
     guard self.store.base.get(row) is Some(Some(was)) else { continue }
     for place, d in self.program().derived {
       if d.source == row.entity &&
-        was.cells.get(d.by) is Some(Text(host)) &&
+        self.known_group(() => self.store.group_in(d, was.cells)) is Some(host) &&
         out.get((place, host)) is Some(many) {
         out[(place, host)] = many + 1
       }
     }
   }
   out
+}
+
+///|
+/// None too where it is not known yet: then it is not read ahead, but when it is asked for.
+fn Work::known_group(
+  self : Work,
+  f : () -> String? raise @eval.Short,
+) -> String? {
+  let found = f() catch { _ => None }
+  self.store.lacks.none()
+  found
+}
+
+///|
+/// Whether a row the database has, as far as was read, is the one this group counts for.
+fn Work::is_for_one_there(
+  self : Work,
+  d : @plan.DerivedPlan,
+  of : String,
+) -> Bool {
+  let hosts = self.store.hosts_in(d, of) catch { _ => [] }
+  self.store.lacks.none()
+  hosts
+  .iter()
+  .any(id => self.store.base.get({ entity: d.entity, id, }) is Some(Some(_)))
 }
 
 ///|
@@ -376,11 +402,27 @@ fn Work::lines_with(
   let out : Map[(Int32, String), Int32] = Map([])
   for one in rows {
     for place, d in self.program().derived {
+      // Those that are there before it, and count for it as soon as it is.
+      if d.entity == one.0 &&
+        d.by is Alike(pairs) &&
+        self.known_group(() => {
+          let key : @plan.Cells = Map([])
+          for pair in pairs {
+            match one.1.get(pair.1) {
+              None | Some(Null | Gone) => return None
+              Some(value) => key[pair.1] = value
+            }
+          }
+          Some(self.store.group_with(d, key))
+        })
+        is Some(of) {
+        out[(place, of)] = 0
+      }
       if d.source == one.0 &&
         d.formula is (Latest(..) | Earliest(..)) &&
-        one.1.get(d.by) is Some(Text(host)) &&
-        self.store.base.get({ entity: d.entity, id: host, }) is Some(Some(_)) {
-        out[(place, host)] = 0
+        self.known_group(() => self.store.group_in(d, one.1)) is Some(of) &&
+        self.is_for_one_there(d, of) {
+        out[(place, of)] = 0
       }
     }
   }

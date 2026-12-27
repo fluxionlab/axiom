@@ -510,7 +510,7 @@ async fn marked_another_way(driver : &@driver.DatabaseDriver) -> Unit {
           column: "hearts",
           formula,
           source: "Heart",
-          by: "note",
+          by: Refers("note"),
           where_: Lit(Bool(true)),
         },
       ],

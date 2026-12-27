@@ -99,7 +99,7 @@ let attic : @plan.Program = {
         column: "things",
         formula: Count,
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: yes,
       },
       {
@@ -107,7 +107,7 @@ let attic : @plan.Program = {
         column: "spoken",
         formula: Count,
         source: "Thing",
-        by: "box",
+        by: Refers("box"),
         where_: Apply(UnlessErased(false), [
           cell(Line, "Thing", "said", Opt(private_words)),
           yes,

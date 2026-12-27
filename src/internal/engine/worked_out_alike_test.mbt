@@ -35,7 +35,7 @@ fn shelves(checks : Array[@plan.CheckPlan]) -> @plan.Program {
     column,
     formula,
     source: "Book",
-    by: "shelf",
+    by: Refers("shelf"),
     where_: Lit(Bool(true)),
   }
   {

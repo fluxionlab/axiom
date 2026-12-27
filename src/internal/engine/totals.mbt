@@ -9,6 +9,9 @@ async fn Work::spread(
   by : Array[@land.Origin],
 ) -> Unit {
   self.comes_among(key, was, now)
+  if was is None && now is Some(_) {
+    self.gathers(key, by)
+  }
   guard self.run.engine.index.sources.get(key.entity) is Some(all) else {
     return
   }
@@ -22,39 +25,39 @@ async fn Work::spread(
     }
   }
   for derived in all {
-    guard self.program().entities
-      .iter()
-      .find_first(e => e.name == derived.entity)
-      .bind(e => e.column(derived.column))
-      is Some({ ty, .. }) else {
-      raise @run.Stop::Broken("there is no \{derived.entity}.\{derived.column}")
-    }
+    let ty = self.ty_of(derived)
     match derived.formula {
       Count | Sum(_) => {
         let touches = self.ask(() => {
           self.quietly(() => {
-            @derive.touched(derived, ty~, key, was=view(was), now=view(now), _ => {
-              None
-            })
+            @derive.touched(
+              derived,
+              ty~,
+              key,
+              was=view(was),
+              now=view(now),
+              named=key => self.store.group_with(derived, key),
+              _ => None,
+            )
           })
         })
         for touch in touches {
-          guard touch.becomes is Add(Int(by_how_much)) &&
-            self.ask(() => self.store.get(touch.host)) is Some(host) else {
-            continue
+          guard touch.becomes is Add(Int(by_how_much)) else { continue }
+          for id in self.ask(() => self.store.hosts_in(derived, touch.host.id)) {
+            guard self.ask(() => self.store.get({ ..touch.host, id, }))
+              is Some(host) else {
+              continue
+            }
+            guard host.cells.get(touch.column) is Some(Int(n)) else {
+              raise @run.Stop::Broken(
+                "\{derived.entity}.\{derived.column} is not a number",
+              )
+            }
+            guard plus(n, by_how_much) is Some(sum) else {
+              raise @run.Stop::Broken(too_large(derived))
+            }
+            self.comes_to(host, touch.column, Int(sum), by)
           }
-          guard host.cells.get(touch.column) is Some(Int(n)) else {
-            raise @run.Stop::Broken(
-              "\{derived.entity}.\{derived.column} is not a number",
-            )
-          }
-          let sum = n + by_how_much
-          if (n >= 0L) == (by_how_much >= 0L) && (sum >= 0L) != (n >= 0L) {
-            raise @run.Stop::Broken(
-              "\{derived.entity}.\{derived.column} has grown too large",
-            )
-          }
-          self.comes_to(host, touch.column, Int(sum), by)
         }
       }
       Latest(..) | Earliest(..) => {
@@ -64,47 +67,162 @@ async fn Work::spread(
           derived.own_columns().iter().all(c => was.get(c) == now.get(c)) {
           continue
         }
-        let hosts = []
-        for cells in [was, now] {
-          if cells is Some(cells) &&
-            cells.get(derived.by) is Some(Text(host)) &&
-            !hosts.contains(host) {
-            hosts.push(host)
+        let group = (cells : @plan.Cells?) => {
+          match cells {
+            Some(cells) => self.ask(() => self.store.group_in(derived, cells))
+            None => None
           }
         }
-        for id in hosts {
-          let at = Place::Cell({ entity: derived.entity, id, }, derived.column)
-          if !self.ledger.lines.contains((at, key)) {
-            self.ledger.lines[(at, key)] = match was {
-              Some(cells) if cells.get(derived.by) == Some(Text(id)) =>
-                self.unnoted(() => self.place_in_line(derived, Kept(key, cells)))
-              _ => None
+        let (left, come) = (group(was), group(now))
+        let groups = []
+        for of in [left, come] {
+          if of is Some(of) && !groups.contains(of) {
+            groups.push(of)
+          }
+        }
+        for of in groups {
+          let hosts = self.ask(() => self.store.hosts_in(derived, of))
+          guard hosts is [_, ..] else { continue }
+          for id in hosts {
+            let at = Place::Cell(
+              { entity: derived.entity, id, },
+              derived.column,
+            )
+            if !self.ledger.lines.contains((at, key)) {
+              self.ledger.lines[(at, key)] = match was {
+                Some(cells) if left == Some(of) =>
+                  self.unnoted(() => {
+                    self.place_in_line(derived, Kept(key, cells))
+                  })
+                _ => None
+              }
             }
           }
-          // All rows it could be taken from are read: which one is the last now cannot be told
-          // from the change alone. They are held by the lock of the host.
-          let value = self.ask(() => {
-            self.quietly(() => {
-              let rows : Array[(String, &@eval.View)] = []
-              for source in self.first_in_line(derived, id) {
-                let line = At::Row({ entity: derived.source, id: source, })
-                rows.push((source, self.eyes(line~)))
-              }
-              match @derive.pick(derived, ty~, rows) {
-                Some((value, _)) => value
-                None => Null
-              }
-            })
-          })
-          if self.ask(() => self.store.get({ entity: derived.entity, id, }))
-            is Some(host) {
-            self.comes_to(host, derived.column, value, by)
+          let value = self.first_of(derived, ty, of)
+          for id in hosts {
+            if self.ask(() => self.store.get({ entity: derived.entity, id, }))
+              is Some(host) {
+              self.comes_to(host, derived.column, value, by)
+            }
           }
         }
       }
       Lookup(_) => ()
     }
   }
+}
+
+///|
+/// A row has come. What counts for it by its key may have been there before.
+async fn Work::gathers(
+  self : Work,
+  key : @plan.RowKey,
+  by : Array[@land.Origin],
+) -> Unit {
+  guard self.run.engine.index.gathers.get(key.entity) is Some(all) else {
+    return
+  }
+  for one in all {
+    let (_, derived) = one
+    guard self.ask(() => self.store.group_of(derived, key.id)) is Some(of) else {
+      continue
+    }
+    let ty = self.ty_of(derived)
+    let value = match derived.formula {
+      Count | Sum(_) =>
+        self.ask(() => {
+          self.quietly(() => {
+            let mut sum = 0L
+            for id in self.store.children(line_of(derived, of)) {
+              let source : @plan.RowKey = { entity: derived.source, id, }
+              // One that counts for itself has its turn like all others, as soon as this is done.
+              guard source != key else { continue }
+              for
+                touch in @derive.touched(
+                  derived,
+                  ty~,
+                  source,
+                  was=None,
+                  now=Some(self.eyes(line=Row(source))),
+                  named=key => self.store.group_with(derived, key),
+                  _ => None,
+                ) {
+                if touch.becomes is Add(Int(n)) {
+                  guard plus(sum, n) is Some(more) else {
+                    raise Wrong(too_large(derived))
+                  }
+                  sum = more
+                }
+              }
+            }
+            @plan.Value::Int(sum)
+          })
+        })
+      _ => self.first_of(derived, ty, of)
+    }
+    // It is born with that: nobody has written it since.
+    if self.ask(() => self.store.get(key)) is Some(host) &&
+      host.cells.get(derived.column) != Some(value) {
+      let cells = host.cells.copy()
+      cells[derived.column] = value
+      self.write(key, host, cells, by)
+    }
+  }
+}
+
+///|
+/// What a column has that is taken from the first of these rows. All it could be taken from are read: which one it is
+/// now cannot be told from a change alone. They are held by the lock of the host.
+async fn Work::first_of(
+  self : Work,
+  derived : @plan.DerivedPlan,
+  ty : @plan.TypePlan,
+  of : String,
+) -> @plan.Value {
+  self.ask(() => {
+    self.quietly(() => {
+      let rows : Array[(String, &@eval.View)] = []
+      for source in self.first_in_line(derived, of) {
+        let line = At::Row({ entity: derived.source, id: source, })
+        rows.push((source, self.eyes(line~)))
+      }
+      match @derive.pick(derived, ty~, rows) {
+        Some((value, _)) => value
+        None => Null
+      }
+    })
+  })
+}
+
+///|
+fn Work::ty_of(
+  self : Work,
+  d : @plan.DerivedPlan,
+) -> @plan.TypePlan raise @run.Stop {
+  guard self.program().entities
+    .iter()
+    .find_first(e => e.name == d.entity)
+    .bind(e => e.column(d.column))
+    is Some({ ty, .. }) else {
+    raise Broken("there is no \{d.entity}.\{d.column}")
+  }
+  ty
+}
+
+///|
+/// None where it is more than a number can be.
+fn plus(n : Int64, by_how_much : Int64) -> Int64? {
+  let sum = n + by_how_much
+  if (n >= 0L) == (by_how_much >= 0L) && (sum >= 0L) != (n >= 0L) {
+    None
+  } else {
+    Some(sum)
+  }
+}
+
+///|
+fn too_large(d : @plan.DerivedPlan) -> String {
+  "\{d.entity}.\{d.column} has grown too large"
 }
 
 ///|

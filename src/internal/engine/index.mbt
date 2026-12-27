@@ -7,9 +7,12 @@ priv struct Index {
   /// Which columns are computed, and from which entity each one is.
   derived : Map[(String, String), @plan.DerivedPlan]
   sources : Map[String, Array[@plan.DerivedPlan]]
+  /// The columns of an entity that are computed from rows that may have been there before: they are found by a key.
+  gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
-  /// Of each entity the columns by which rows are looked for: the references, and those that stand in a key.
+  /// Of each entity the columns by which rows are looked for: the references, those that stand in a key, and those
+  /// by which others count them.
   found_by : Map[String, Array[String]]
   /// The entities of which a rule can remove a row.
   can_go : Map[String, Unit]
@@ -31,10 +34,14 @@ fn Index::new(program : @plan.Program) -> Index {
   let derived = Map([])
   let sources : Map[String, Array[@plan.DerivedPlan]] = Map([])
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
+  let gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   for place, d in program.derived {
     derived[(d.entity, d.column)] = d
     if @land.line_in_sql(d) is Some(_) {
       lines.get_or_init(d.source, () => []).push((place, d))
+    }
+    if d.by is Alike(_) {
+      gathers.get_or_init(d.entity, () => []).push((place, d))
     }
     if !(d.formula is Lookup(_)) {
       sources.get_or_init(d.source, () => []).push(d)
@@ -46,6 +53,9 @@ fn Index::new(program : @plan.Program) -> Index {
       Some(limits) =>
         limits.keys.iter().flat_map(k => k.columns.iter()).collect()
       None => []
+    }
+    for d in sources.get(entity.name).unwrap_or([]) {
+      keyed.append(d.by.columns())
     }
     found_by[entity.name] = entity.columns
       .iter()
@@ -83,6 +93,7 @@ fn Index::new(program : @plan.Program) -> Index {
     nth,
     derived,
     sources,
+    gathers,
     lines,
     found_by,
     can_go,
@@ -112,13 +123,5 @@ fn written_once(program : @plan.Program) -> Map[(String, String), Unit] {
 /// The node on whose rows this line hangs, be it by way of other lines. None where it hangs on what
 /// the decision asks for, or on what `whose` finds.
 fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
-  match self.rows[line].reach {
-    Layer(_) | Item(_) | Cause | Received => Some(0)
-    Told(node~, _)
-    | Keyed(node~, key=_, _)
-    | Row(node~)
-    | Hosts(node~, rule=_) => Some(node)
-    Along(line~, _) | Within(line~, _) => self.node_of(line)
-    Read(_) | ReadAnchor(_) | Tied(_) => None
-  }
+  @plan.node_of(self.rows, line)
 }

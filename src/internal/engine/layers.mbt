@@ -553,14 +553,14 @@ async fn Work::together(
 async fn Work::hosts_of(
   self : Work,
   key : @plan.RowKey,
-  by : String,
+  d : @plan.DerivedPlan,
   start : Touched,
 ) -> Array[String] {
   let was = self.at_start(key, start)
   let out = []
   for row in [was, self.ask(() => self.store.get(key))] {
     if row is Some(row) &&
-      row.cells.get(by) is Some(Text(host)) &&
+      self.ask(() => self.store.group_in(d, row.cells)) is Some(host) &&
       !out.contains(host) {
       out.push(host)
     }
@@ -586,13 +586,16 @@ async fn Work::fed_by(
       }
     }
   }
-  let line = (derived.source, derived.by)
+  let line = (derived.source, derived.by.columns().join(","))
+  guard self.ask(() => self.store.group_of(derived, host.id)) is Some(group) else {
+    return out
+  }
   if !doers.rows.contains(line) {
     let rows : Map[String, Array[@land.Origins]] = Map([])
     for one in doers.order {
       for key, by in one.origins {
         guard key.entity == derived.source else { continue }
-        for host in self.hosts_of(key, derived.by, doers.start) {
+        for host in self.hosts_of(key, derived, doers.start) {
           rows.get_or_init(host, () => []).push(by)
         }
       }
@@ -603,20 +606,20 @@ async fn Work::fed_by(
       guard from is Cell(key, _) && key.entity == derived.source else {
         continue
       }
-      for host in self.hosts_of(key, derived.by, doers.start) {
+      for host in self.hosts_of(key, derived, doers.start) {
         totals.get_or_init(host, () => []).push(from)
       }
     }
     doers.totals[line] = totals
   }
-  for by in doers.rows[line].get(host.id).unwrap_or([]) {
+  for by in doers.rows[line].get(group).unwrap_or([]) {
     add(by.row)
     for column in asked {
       add(by.cells.get(column).unwrap_or([]))
     }
   }
   // It may be computed from what is so itself.
-  for from in doers.totals[line].get(host.id).unwrap_or([]) {
+  for from in doers.totals[line].get(group).unwrap_or([]) {
     if from is Cell(key, column) &&
       asked.contains(column) &&
       !doers.named.contains((key, column)) {

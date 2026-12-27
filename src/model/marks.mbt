@@ -82,6 +82,14 @@ pub struct Pointed {
 }
 
 ///|
+/// Columns that have to be the same as those of a key of another row. It tells to which row one is counted, and
+/// nothing else.
+#warnings("-unused_field")
+pub struct Alike {
+  priv pairs : Array[(String, String)]
+}
+
+///|
 /// A reference written once: empty until it is filled in, and never changed after that. Only
 /// `shared_with` takes it.
 #warnings("-unused_field")
@@ -191,7 +199,14 @@ pub impl[K : Groups] Groups for Present[K]
 ///|
 /// Tells to which row one is counted, for what is computed of many rows: whatever groups them, or where they point
 /// now.
-pub trait Belongs {}
+pub trait Belongs {
+  fn alike(Self) -> Array[(String, String)] = _
+}
+
+///|
+impl Belongs with fn alike(_) {
+  []
+}
 
 ///|
 pub impl Belongs for Link
@@ -204,6 +219,24 @@ pub impl[K : Groups] Belongs for Present[K]
 
 ///|
 pub impl Belongs for Pointed
+
+///|
+pub impl Belongs for Alike with fn alike(self) {
+  self.pairs
+}
+
+///|
+/// Is there from birth and never becomes another, and is given to the row itself.
+pub trait Lasting {}
+
+///|
+pub impl Lasting for Fixed
+
+///|
+pub impl Lasting for Link
+
+///|
+pub impl Lasting for Stamped
 
 ///|
 /// A column of a row further up, for `lookup`.

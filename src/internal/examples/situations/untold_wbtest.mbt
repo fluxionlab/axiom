@@ -116,21 +116,17 @@ fn Known::may_change(
       _ => false
     }
   })
+  let regrouped = d.by
+    .columns()
+    .iter()
+    .any(c => self.may_change(d.source, c, but?))
   match d.formula {
     Lookup(path) =>
       along(entity, [..path.hops.map(h => (h.via, h.to)), (path.column, "")])
-    Count => rows || self.may_change(d.source, d.by, but?) || asks(d.where_)
-    Sum(value) =>
-      rows ||
-      self.may_change(d.source, d.by, but?) ||
-      asks(d.where_) ||
-      asks(value)
+    Count => rows || regrouped || asks(d.where_)
+    Sum(value) => rows || regrouped || asks(d.where_) || asks(value)
     Latest(value~, by~) | Earliest(value~, by~) =>
-      rows ||
-      self.may_change(d.source, d.by, but?) ||
-      asks(d.where_) ||
-      asks(value) ||
-      asks(by)
+      rows || regrouped || asks(d.where_) || asks(value) || asks(by)
   }
 }
 

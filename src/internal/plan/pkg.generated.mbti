@@ -13,6 +13,8 @@ pub fn all_written(Array[ModulePlan]) -> AllWritten
 
 pub fn by_letters(String, String) -> Int32
 
+pub fn node_of(Array[LockPlan], Int32) -> Int32?
+
 pub fn version_of(String) -> (String, Int32)?
 
 pub fn version_text(String, Int32) -> String
@@ -227,7 +229,7 @@ pub(all) struct DerivedPlan {
   column : String
   formula : FormulaPlan
   source : String
-  by : String
+  by : GroupPlan
   where_ : Ast
 }
 pub fn DerivedPlan::own_columns(Self) -> Array[String]
@@ -316,6 +318,14 @@ pub(all) struct GoneBy {
   path : Path
   if_given : Array[String]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GroupPlan {
+  Refers(String)
+  Alike(Array[(String, String)])
+}
+pub fn GroupPlan::columns(Self) -> Array[String]
+pub fn GroupPlan::key(Self, Map[String, Value]) -> Map[String, Value]?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GuardPlan {
@@ -440,6 +450,7 @@ pub(all) enum KeyWhy {
   Gained
   GivenUp
   LookedFor
+  Counted
   Once
   Reported
 }
@@ -447,6 +458,7 @@ pub(all) enum KeyWhy {
 #derive(Eq, @debug.Debug)
 pub(all) enum KeyedPlan {
   Of(entity~ : String, key~ : Int32, Array[CellPlan])
+  As(entity~ : String, key~ : Int32, line~ : Int32, Array[(String, String)])
   Once
 }
 
@@ -786,6 +798,7 @@ pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
 pub fn Program::goes_along(Self, String) -> Array[String]
 pub fn Program::hidden(Self) -> Hidden
+pub fn Program::key_of_group(Self, DerivedPlan) -> Int32?
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]
@@ -818,6 +831,7 @@ pub(all) enum Reach {
   Cause
   Told(node~ : Int32, Ast)
   Keyed(node~ : Int32, key~ : Int32, Array[CellPlan])
+  KeyedAs(line~ : Int32, key~ : Int32, Array[(String, String)])
   Along(line~ : Int32, Hop)
   Within(line~ : Int32, String)
   Received

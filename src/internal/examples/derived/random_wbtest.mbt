@@ -50,6 +50,8 @@ priv struct Seen {
   rank : Int64
   note : String
   in_ : Bool
+  site : Int64
+  tag : Int64?
 }
 
 ///|
@@ -74,6 +76,8 @@ async fn all_seen(t : @trial.Trial) -> Array[Seen] {
       Erased => ""
     },
     in_: r[f.phase] is In,
+    site: r[f.site],
+    tag: r[f.tag],
   })
 }
 
@@ -119,35 +123,76 @@ fn worked_out(all : Array[Seen]) -> Array[String] {
 }
 
 ///|
+fn[E] same(
+  wrong : Array[String],
+  d : @m.Row[E],
+  what : String,
+  f : Counted[E],
+  mine : Array[Seen],
+) -> Unit raise {
+  let is_ = [
+    "every=\{d[f.every]}",
+    "many=\{d[f.many]}",
+    "worth=\{d[f.worth]}",
+    "last=\{@debug.to_string(d[f.last])}",
+    "first=\{@debug.to_string(d[f.first])}",
+    "last_note=\{@debug.to_string(d[f.last_note])}",
+    "first_note=\{@debug.to_string(d[f.first_note])}",
+  ]
+  for i, one in worked_out(mine) {
+    if is_[i] != one {
+      wrong.push("\{what}: is \{is_[i]}, comes to \{one}")
+    }
+  }
+}
+
+///|
 /// What is not what comes of working it out again.
 async fn not_the_same(t : @trial.Trial) -> Array[String] {
   let all = all_seen(t)
   let wrong = []
   let depots : Array[(@m.Points[Depot], Int64)] = []
-  let same = (d : @m.Row[Depot], what : String, f : Counted, mine : Array[Seen]) => {
-    let is_ = [
-      "every=\{d[f.every]}",
-      "many=\{d[f.many]}",
-      "worth=\{d[f.worth]}",
-      "last=\{@debug.to_string(d[f.last])}",
-      "first=\{@debug.to_string(d[f.first])}",
-      "last_note=\{@debug.to_string(d[f.last_note])}",
-      "first_note=\{@debug.to_string(d[f.first_note])}",
-    ]
-    for i, one in worked_out(mine) {
-      if is_[i] != one {
-        wrong.push(
-          "depot \{d[depot.f.no]}, \{what}: is \{is_[i]}, comes to \{one}",
-        )
-      }
-    }
-  }
   for d in t.rows(depot) {
     let id = d.id().text(cap)
     let at = d.id().pointer()
     depots.push((at, d[depot.f.level]))
-    same(d, "its own", depot.f.own, all.filter(p => p.depot == id))
-    same(d, "here now", depot.f.at_now, all.filter(p => p.now == Some(at)))
+    same(
+      wrong,
+      d,
+      "depot \{d[depot.f.no]}, its own",
+      depot.f.own,
+      all.filter(p => p.depot == id),
+    )
+    same(
+      wrong,
+      d,
+      "depot \{d[depot.f.no]}, here now",
+      depot.f.at_now,
+      all.filter(p => p.now == Some(at)),
+    )
+  }
+  let bays = t.rows(bay)
+  for b in bays {
+    let (site, tag) = (b[bay.f.site], b[bay.f.tag])
+    let before = []
+    for one in bays {
+      if one[bay.f.site] == site && one[bay.f.next] == tag {
+        before.push(one[bay.f.tag])
+      }
+    }
+    before.sort()
+    let is_ = "\{b[bay.f.before]} \{@debug.to_string(b[bay.f.last_before])}"
+    let has_to = "\{before.length()} \{@debug.to_string(before.last())}"
+    if is_ != has_to {
+      wrong.push("bay \{site} \{tag}, before it: is \{is_}, comes to \{has_to}")
+    }
+    same(
+      wrong,
+      b,
+      "bay \{site} \{tag}",
+      bay.f.its,
+      all.filter(p => p.site == site && p.tag == Some(tag)),
+    )
   }
   let page = t
     .app()
@@ -189,6 +234,7 @@ fn Tally::note(self : Tally, what : String) -> Unit {
 priv struct ByHand {
   parcels : Map[Int64, (Int32?, Int64?)]
   levels : Array[Int64]
+  bays : Map[(Int64, Int64), Unit]
 }
 
 ///|
@@ -217,6 +263,30 @@ fn ByHand::does(
       _ => ()
     }
   }
+}
+
+///|
+/// Whether no two bays end up with one label. All that are taken down are before any is put up.
+fn ByHand::bays_after(
+  self : ByHand,
+  acts : Array[Array[Int64]],
+) -> Map[(Int64, Int64), Unit]? {
+  let bays = self.bays.copy()
+  let label = (one : Array[Int64]) => (one[4], one.get(5).unwrap_or(0L))
+  for one in acts {
+    if whats[one[0].to_int()] is Shuts {
+      bays.remove(label(one))
+    }
+  }
+  for one in acts {
+    if whats[one[0].to_int()] is Opens {
+      if bays.contains(label(one)) {
+        return None
+      }
+      bays[label(one)] = ()
+    }
+  }
+  Some(bays)
 }
 
 ///|
@@ -249,7 +319,7 @@ async fn goes_through(
     )
   }
   let mut made = 0L
-  let hand : ByHand = { parcels: Map([]), levels: [0L, 0L, 0L], }
+  let hand : ByHand = { parcels: Map([]), levels: [0L, 0L, 0L], bays: Map([]), }
   let wrong = []
   for turn in 0..<6 {
     let acts : Array[Array[Int64]] = []
@@ -270,12 +340,18 @@ async fn goes_through(
       } else {
         -1L
       }
-      acts.push([
+      let one = [
         whats.search(what).unwrap().to_int64(),
         parcel,
         dice.roll(7).to_int64(),
         makes,
-      ])
+        dice.roll(2).to_int64(),
+      ]
+      let tag = dice.roll(3)
+      if tag < 2 {
+        one.push(tag.to_int64())
+      }
+      acts.push(one)
       at.push(dice.roll(3))
       of_whom.push(who[dice.roll(3)])
     }
@@ -300,13 +376,20 @@ async fn goes_through(
       end
     }
     tally.note(end)
-    if !(end is ("done" | "made and removed")) {
+    let bays = hand.bays_after(acts)
+    if (
+        !(end is ("done" | "made and removed")) &&
+        !(end == "taken" && bays is None)
+      ) ||
+      (end == "done" && bays is None) {
       wrong.push(
         "seed \{seed} turn \{turn}: \{end}\n  \{@debug.to_string(acts)}",
       )
     }
     if end == "done" {
       hand.does(acts, at)
+      hand.bays.clear()
+      bays.unwrap_or(Map([])).each((label, _) => hand.bays[label] = ())
     }
     let is_ = t
       .rows(parcel)
@@ -325,6 +408,7 @@ async fn goes_through(
         "seed \{seed} turn \{turn}: where they are and what they have seen is \{@debug.to_string(is_)}, by hand \{@debug.to_string(has_to)}\n  \{@debug.to_string(acts)} \{@debug.to_string(at)}",
       )
     }
+    assert_eq(t.rows(bay).length(), hand.bays.length())
     for one in not_the_same(t) {
       wrong.push(
         "seed \{seed} turn \{turn}: \{one}\n  \{@debug.to_string(acts)}",

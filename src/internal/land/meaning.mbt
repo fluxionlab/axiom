@@ -67,7 +67,11 @@ fn worked_out(
               "earliest \{spelled(value)} by \{spelled(by)}"
             Lookup(path) => "lookup \{spelled_path(path)}"
           }
-          "\{formula} of \{d.source}.\{d.by} where \{spelled(d.where_)}"
+          let by = match d.by {
+            Refers(column) => column
+            Alike(pairs) => "(\{pairs.map(p => "\{p.0}=\{p.1}").join(", ")})"
+          }
+          "\{formula} of \{d.source}.\{by} where \{spelled(d.where_)}"
         }
         None => ""
       }

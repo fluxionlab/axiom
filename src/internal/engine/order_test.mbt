@@ -90,7 +90,14 @@ let tag : @plan.EntityPlan = {
 
 ///|
 fn in_boxes(column : String, formula : @plan.FormulaPlan) -> @plan.DerivedPlan {
-  { entity: "Box", column, formula, source: "Thing", by: "box", where_: yes, }
+  {
+    entity: "Box",
+    column,
+    formula,
+    source: "Thing",
+    by: Refers("box"),
+    where_: yes,
+  }
 }
 
 ///|

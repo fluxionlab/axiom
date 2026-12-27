@@ -71,24 +71,24 @@ struct Depot {
   no : @m.Field[Depot, Int64, @m.Fixed]
   level : @m.Field[Depot, Int64, @m.Mutable]
   /// Of the parcels that belong here.
-  own : Counted
+  own : Counted[Depot]
   /// Of those that are here now, wherever they belong.
-  at_now : Counted
+  at_now : Counted[Depot]
 }
 
 ///|
 /// What is computed of parcels, told which are meant. All but `every` go by those that are in.
-struct Counted {
-  every : @m.Field[Depot, Int64, @m.Derived]
-  many : @m.Field[Depot, Int64, @m.Derived]
+struct Counted[E] {
+  every : @m.Field[E, Int64, @m.Derived]
+  many : @m.Field[E, Int64, @m.Derived]
   /// How many times what each costs, all together.
-  worth : @m.Field[Depot, Int64, @m.Derived]
+  worth : @m.Field[E, Int64, @m.Derived]
   /// The price of the one that comes first, and of the one that comes last.
-  last : @m.Field[Depot, Int64?, @m.Derived]
-  first : @m.Field[Depot, Int64?, @m.Derived]
+  last : @m.Field[E, Int64?, @m.Derived]
+  first : @m.Field[E, Int64?, @m.Derived]
   /// What is written on them.
-  last_note : @m.Field[Depot, String?, @m.Derived]
-  first_note : @m.Field[Depot, String?, @m.Derived]
+  last_note : @m.Field[E, String?, @m.Derived]
+  first_note : @m.Field[E, String?, @m.Derived]
 }
 
 ///|
@@ -100,7 +100,7 @@ fn plain() -> @m.Type[String] {
 }
 
 ///|
-fn counted(c : @m.Columns[Depot], name : String) -> Counted {
+fn[E] counted(c : @m.Columns[E], name : String) -> Counted[E] {
   {
     every: c.derived("\{name}_every", @m.int),
     many: c.derived("\{name}_many", @m.int),
@@ -124,6 +124,37 @@ let depot_pen : @m.Pen[Depot] = @m.pen(@m.name("Depot"), c => {
 let depot : @m.Entity[Depot] = depot_pen.entity()
 
 ///|
+/// For all parcels on whose label the same stands, whether they were labelled before or after it was put up.
+struct Bay {
+  site : @m.Field[Bay, Int64, @m.Fixed]
+  tag : @m.Field[Bay, Int64, @m.Fixed]
+  its : Counted[Bay]
+  /// The tag of the one of the same site that comes after it. That may be itself, or not be there.
+  next : @m.Field[Bay, Int64, @m.Fixed]
+  /// How many come before it, and the tag of the last of them.
+  before : @m.Field[Bay, Int64, @m.Derived]
+  last_before : @m.Field[Bay, Int64?, @m.Derived]
+}
+
+///|
+let bay_pen : @m.Pen[Bay] = @m.pen(
+  @m.name("Bay"),
+  c => {
+    site: c.col("site", @m.int),
+    tag: c.col("tag", @m.int),
+    its: counted(c, "its"),
+    next: c.col("next", @m.int),
+    before: c.derived("before", @m.int),
+    last_before: c.derived("last_before", @m.opt(@m.int)),
+  },
+  // The one whose rows it is told by has them the other way round.
+  keys=f => [@m.key([f.tag.col(), f.site.col()], or_refuse=taken)],
+)
+
+///|
+let bay : @m.Entity[Bay] = bay_pen.entity()
+
+///|
 struct Parcel {
   depot : @m.Field[Parcel, @m.Id[Depot], @m.Link]
   owner : @m.Field[Parcel, @m.Id[Person], @m.Link]
@@ -136,6 +167,9 @@ struct Parcel {
   /// The depot it is at now, if at any, and the level of that one.
   now : @m.Field[Parcel, @m.Points[Depot]?, @m.Kept]
   level : @m.Field[Parcel, Int64?, @m.Derived]
+  /// What stands on its label. Without a tag it is of no bay.
+  site : @m.Field[Parcel, Int64, @m.Mutable]
+  tag : @m.Field[Parcel, Int64?, @m.Mutable]
   /// The level as a rule has seen it.
   seen : @m.Field[Parcel, Int64?, @m.Kept]
 }
@@ -163,6 +197,8 @@ let parcel_pen : @m.Pen[Parcel] = @m.pen(
         starts=None,
       ),
       level: c.derived("level", @m.opt(@m.int)),
+      site: c.mutable("site", @m.int),
+      tag: c.mutable("tag", @m.opt(@m.int)),
       seen: c.kept("seen", @m.opt(@m.int), starts=None),
     }
   },
@@ -184,6 +220,8 @@ enum What {
   /// It is brought to a depot, or taken away from where it is.
   Moves
   Away
+  /// Another label is put on it.
+  Labels
   /// What the level is of where it is now is written down.
   Looks
   Goes
@@ -193,6 +231,9 @@ enum What {
   Doubles
   /// The level of a depot is another.
   Lifts
+  /// The bay with this label is put up, or taken down.
+  Opens
+  Shuts
   /// Whoever it says leaves.
   Leaves
 }
@@ -207,11 +248,14 @@ impl @m.Choice for What with fn text(self) {
     Turns => "turns"
     Moves => "moves"
     Away => "away"
+    Labels => "labels"
     Looks => "looks"
     Goes => "goes"
     Comes => "comes"
     Doubles => "doubles"
     Lifts => "lifts"
+    Opens => "opens"
+    Shuts => "shuts"
     Leaves => "leaves"
   }
 }
@@ -225,11 +269,14 @@ let whats : Array[What] = [
   Turns,
   Moves,
   Away,
+  Labels,
   Looks,
   Goes,
   Comes,
   Doubles,
   Lifts,
+  Opens,
+  Shuts,
   Leaves,
 ]
 
@@ -245,6 +292,8 @@ struct Act {
   n : @m.Field[Act, Int64, @m.Fixed]
   /// The number of the one it makes.
   makes : @m.Field[Act, Int64, @m.Fixed]
+  site : @m.Field[Act, Int64, @m.Fixed]
+  tag : @m.Field[Act, Int64?, @m.Fixed]
 }
 
 ///|
@@ -256,11 +305,14 @@ let act : @m.Entity[Act] = @m.entity(@m.name("Act"), c => {
   who: c.refers("who_id", person.name),
   n: c.col("n", @m.int),
   makes: c.col("makes", @m.int),
+  site: c.col("site", @m.int),
+  tag: c.col("tag", @m.opt(@m.int)),
 })
 
 ///|
 struct Doing {
-  /// Of each act what it does, the parcel, the number, and the number of the one it makes.
+  /// Of each act what it does, the parcel, the number, the number of the one it makes, and the label: the tag is
+  /// left out where there is none.
   acts : @m.Field[Doing, Array[Array[Int64]], @m.Told]
   depots : @m.Field[Doing, Array[@m.Id[Depot]], @m.Told]
   who : @m.Field[Doing, Array[@m.Id[Person]], @m.Told]
@@ -290,6 +342,8 @@ let doing : @m.Interaction[Doing, Unit, @m.System] = @m.interaction(
         act.f.who.to(who[nth]),
         act.f.n.to(one[2]),
         act.f.makes.to(one[3]),
+        act.f.site.to(one[4]),
+        act.f.tag.to(one.get(5)),
       ])
     })
   },
@@ -299,6 +353,14 @@ let doing : @m.Interaction[Doing, Unit, @m.System] = @m.interaction(
 ///|
 fn[H, V] does_(effect : @m.Effect[H, V]) -> @m.Then[H, V] {
   @m.apply(effect)
+}
+
+///|
+fn[H, V] does_and(
+  effect : @m.Effect[H, V],
+  another : @m.Effect[H, V],
+) -> @m.Then[H, V] {
+  @m.apply(effect, more=[another])
 }
 
 ///|
@@ -349,6 +411,10 @@ fn of_acts(w : @m.Wiring) -> Unit {
             does_(x.set(f.now, @m.some(e[act.f.depot].pointer()))),
           )
           .when(is_(Away), does_(x.set(f.now, @m.none())))
+          .when(
+            is_(Labels),
+            does_and(x.set(f.site, e[act.f.site]), x.set(f.tag, e[act.f.tag])),
+          )
           .when(is_(Looks), does_(x.set(f.seen, x[f.level])))
           .when(is_(Goes), does_(x.remove()))
           .when(
@@ -364,6 +430,8 @@ fn of_acts(w : @m.Wiring) -> Unit {
                   f.rank.from(a[f.rank]),
                   f.note.from(@m.lit("double").as_personal()),
                   f.phase.born(In),
+                  f.site.from(a[f.site]),
+                  f.tag.from(a[f.tag]),
                 ]
               }),
             ),
@@ -373,6 +441,27 @@ fn of_acts(w : @m.Wiring) -> Unit {
       ),
       0,
       parcel.name,
+    ),
+    by_turn(
+      @m.at(
+        bay,
+        e => {
+          @m.by_key(
+            [
+              bay.f.tag.matches(e[act.f.tag].or(@m.lit(0L))),
+              bay.f.site.matches(e[act.f.site]),
+            ],
+            missing=@m.skip(),
+          )
+        },
+        (x, e) => {
+          @m.when(e[act.f.what].among([Shuts]), does_(x.remove())).otherwise(
+            @m.skip(),
+          )
+        },
+      ),
+      1,
+      bay.name,
     ),
     by_turn(
       @m.at(depot, e => @m.by_id(e[act.f.depot]), (x, e) => {
@@ -390,6 +479,8 @@ fn of_acts(w : @m.Wiring) -> Unit {
                 f.rank.from(e[act.f.n]),
                 f.note.from(@m.lit("new").as_personal()),
                 f.phase.born(In),
+                f.site.from(e[act.f.site]),
+                f.tag.from(e[act.f.tag]),
               ]
             }),
           ),
@@ -398,9 +489,21 @@ fn of_acts(w : @m.Wiring) -> Unit {
           e[act.f.what].among([Lifts]),
           does_(x.set(depot.f.level, e[act.f.n])),
         )
+        .when(
+          e[act.f.what].among([Opens]),
+          does_(
+            @m.born(bay, _ => {
+              [
+                bay.f.site.from(e[act.f.site]),
+                bay.f.tag.from(e[act.f.tag].or(@m.lit(0L))),
+                bay.f.next.from(e[act.f.n]),
+              ]
+            }),
+          ),
+        )
         .otherwise(@m.skip())
       }),
-      1,
+      2,
       depot.name,
     ),
     by_turn(
@@ -410,7 +513,7 @@ fn of_acts(w : @m.Wiring) -> Unit {
           does_(x.moves(person.f.presence, from=[Here], to=Left)),
         ).otherwise(@m.skip())
       }),
-      2,
+      3,
       person.name,
     ),
   ])
@@ -423,10 +526,10 @@ fn of_acts(w : @m.Wiring) -> Unit {
 }
 
 ///|
-fn[K : @m.Belongs] of_these(
+fn[E, K : @m.Belongs] of_these(
   w : @m.Wiring,
-  into : Counted,
-  by : @m.Field[Parcel, @m.Id[Depot], K],
+  into : Counted[E],
+  by : @m.Field[Parcel, @m.Id[E], K],
 ) -> Unit {
   let f = parcel.f
   let where_ = (x : @m.Raw[Parcel, @m.Plain]) => x[f.phase].among([In])
@@ -451,6 +554,18 @@ fn of_depots(w : @m.Wiring) -> Unit {
   let f = parcel.f
   of_these(w, depot.f.own, f.depot)
   of_these(w, depot.f.at_now, f.now.maybe_pointed())
+  of_these(
+    w,
+    bay.f.its,
+    @m.alike(f.site.is_in(bay.f.site), more=[f.tag.maybe_is_in(bay.f.tag)]),
+  )
+  let b = bay.f
+  let by = @m.alike(b.site.is_in(b.site), more=[b.next.is_in(b.tag)])
+  w.compute(b.before, @m.count(bay, by~))
+  w.compute(
+    b.last_before,
+    @m.latest(bay, by~, value=x => x[b.tag], order=x => x[b.tag]),
+  )
   w.compute(f.level, @m.lookup(f.now.maybe_now_then(depot.f.level)))
 }
 
@@ -480,6 +595,7 @@ let levels : @m.Query[Told_] = {
 let parts : Array[@m.Part] = [
   person.part(),
   depot.part(),
+  bay.part(),
   parcel.part(),
   act.part(),
   doing.part(),

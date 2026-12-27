@@ -29,6 +29,7 @@ fn yes(id : String, about : String, modules : Array[@m.Module]) -> Example {
 fn examples() -> Array[Example] {
   [
     ..silent, ..shown, ..each_way, ..promised, ..left_out, ..first_few, ..of_another,
+    ..told_alike,
   ]
 }
 

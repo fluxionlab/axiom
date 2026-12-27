@@ -201,7 +201,7 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           ty: his_name,
         }),
         source: "User",
-        by: "owner",
+        by: Refers("owner"),
         where_: Lit(Bool(true)),
       },
       {
@@ -212,7 +212,7 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           by=cell(Line, "Word", "nth", Int),
         ),
         source: "Word",
-        by: "payout",
+        by: Refers("payout"),
         where_: Lit(Bool(true)),
       },
       {
@@ -225,7 +225,7 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           ty: Opt(Id("User")),
         }),
         source: "User",
-        by: "owner",
+        by: Refers("owner"),
         where_: Lit(Bool(true)),
       },
       {
@@ -236,7 +236,7 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           by=cell(Line, "Nod", "nth", Int),
         ),
         source: "Nod",
-        by: "payout",
+        by: Refers("payout"),
         where_: Lit(Bool(true)),
       },
     ],

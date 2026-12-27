@@ -100,7 +100,7 @@ let crates : @plan.Program = {
     column: name,
     formula,
     source: "Part",
-    by: "crate",
+    by: Refers("crate"),
     where_: yes,
   }
   let ask = (name, items, steps) => @plan.AskPlan::{
@@ -176,7 +176,7 @@ let crates : @plan.Program = {
         column: "shut",
         formula: Count,
         source: "Crate",
-        by: "owner",
+        by: Refers("owner"),
         where_: same(
           cell(Line, "Crate", "state", OneOf(["Open", "Shut"])),
           Lit(Choice("Shut")),
@@ -393,7 +393,7 @@ let talking : @plan.Program = {
           by=cell(Line, "Part", "at", Int),
         ),
         source: "Part",
-        by: "crate",
+        by: Refers("crate"),
         where_: yes,
       },
     ],

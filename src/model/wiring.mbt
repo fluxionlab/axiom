@@ -9,14 +9,14 @@
 pub struct Formula[E, T, K] {
   priv formula : @plan.FormulaPlan
   priv source : String
-  priv by : String
+  priv by : @plan.GroupPlan
   priv where_ : @plan.Ast
   /// The entity of the rows it is computed from, as it was in hand.
   priv used : Array[@plan.EntityPlan]
 }
 
 ///|
-fn[E, R, T, K] formula(
+fn[E, R, T, K : Belongs] formula(
   of : Entity[R],
   by : Field[R, Id[E], K],
   where_ : (Raw[R, Plain]) -> Expr[R, Plain, Bool],
@@ -25,9 +25,55 @@ fn[E, R, T, K] formula(
   {
     formula,
     source: of.plan.name,
-    by: by.name,
+    by: match by.kept {
+      Some(kept) => Alike(Belongs::alike(kept))
+      None => Refers(by.name)
+    },
     where_: where_({ row: Line, }).ast,
     used: [of.plan],
+  }
+}
+
+///|
+/// One column of a row of `R` that has to be the same as one of a row of `E`.
+pub struct SameAs[R, E] {
+  priv from : String
+  priv to : String
+}
+
+///|
+/// This column is the same as that one of the row it is counted to.
+pub fn[R, E, T, K : Stored, L : Lasting] Field::is_in(
+  self : Field[R, T, K],
+  column : Field[E, T, L],
+) -> SameAs[R, E] {
+  { from: self.name, to: column.name, }
+}
+
+///|
+/// The same where this one may be empty. As long as it is, the row is counted to none.
+pub fn[R, E, T, K : Stored, L : Lasting] Field::maybe_is_in(
+  self : Field[R, T?, K],
+  column : Field[E, T, L],
+) -> SameAs[R, E] {
+  { from: self.name, to: column.name, }
+}
+
+///|
+/// To which row one is counted where nothing refers to it: to the one that has the same in all these columns. In
+/// that one they are a key, `@m.key([..])` without `while_`, and never change; so there is one at the most, and none
+/// may be there. One that is made later begins with all that are there by then.
+pub fn[R, E] alike(
+  first : SameAs[R, E],
+  more~ : Array[SameAs[R, E]] = [],
+) -> Field[R, Id[E], Alike] {
+  {
+    of: "",
+    hops: [],
+    name: first.from,
+    ty: id_type(""),
+    kept: Some({ pairs: [first, ..more].map(p => (p.from, p.to)), }),
+    once: false,
   }
 }
 
@@ -145,7 +191,7 @@ pub fn[E, T, L : FurtherUp] lookup(
   {
     formula: Lookup(from.path()),
     source: from.hops.last().map_or("", h => h.to),
-    by: from.hops.get(0).map_or("", h => h.via),
+    by: Refers(from.hops.get(0).map_or("", h => h.via)),
     where_: Lit(Bool(true)),
     used: [],
   }

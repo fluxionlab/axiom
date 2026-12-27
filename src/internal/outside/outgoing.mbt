@@ -485,7 +485,23 @@ async fn Desk::any_erased_since(
     }
     self.go_all(tx, sights, path)
     let hosts = ids_at({ ..path, column: "id", })
-    let below = self.rows(tx, derived.source, derived.by, hosts)
+    let below = match derived.by {
+      Refers(column) => self.rows(tx, derived.source, column, hosts)
+      Alike(pairs) => {
+        let keys = self
+          .rows(tx, derived.entity, "id", hosts)
+          .map(host => {
+            let key : @plan.Cells = Map([])
+            for pair in pairs {
+              key[pair.0] = host.cells.get(pair.1).unwrap_or(Null)
+            }
+            key
+          })
+        self.tables
+        .alike(tx, derived.source, derived.by.columns(), keys)
+        .flatten()
+      }
+    }
     let below = below.map(row => { ..first, host: row, there: Map([]), })
     if self.any_erased_since(tx, below, takes, since) {
       return true

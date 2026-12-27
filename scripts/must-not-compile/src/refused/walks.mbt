@@ -130,3 +130,47 @@ pub impl @m.InRule for Mine //! 4145
 pub fn plan(x : @m.Field[Shop, Bool, @m.Mutable]) -> String {
   x.name //! 4014 4091
 }
+
+///|
+pub struct Page {
+  no : @m.Field[Page, Int64, @m.Fixed]
+  name : @m.Field[Page, String, @m.Fixed]
+  turned : @m.Field[Page, Int64, @m.Mutable]
+  marks : @m.Field[Page, Int64, @m.Derived]
+  /// Of a mark.
+  maybe : @m.Field[Page, Int64?, @m.Mutable]
+}
+
+///|
+/// To which row one is counted by what they have in common. It tells nothing else, and is no reference.
+pub fn alike(
+  w : @m.Wiring,
+  page : @m.Entity[Page],
+  name : @m.Field[Shop, String?, @m.Derived],
+  raw : @m.Raw[Page, Order],
+  h : @m.Host[Page, Order],
+  within : @m.Expr[Page, Order, @m.Id[Page]],
+  then : @m.Then[Page, Order],
+) -> Unit {
+  let p = page.f
+  let by = @m.alike(p.turned.is_in(p.no))
+  w.compute(p.marks, @m.count(page, by~))
+  w.compute(p.marks, @m.count(page, by=@m.alike(p.maybe.maybe_is_in(p.no), more=[p.no.is_in(p.no)])))
+  // What is empty is the same as nothing.
+  ignore(p.maybe.is_in(p.no)) //! 4014 4018
+  // Of another type.
+  ignore(p.turned.is_in(p.name)) //! 4014 4018
+  // What it is counted to does not become another while it is there.
+  ignore(p.no.is_in(p.turned)) //! 4018
+  ignore(p.no.is_in(p.marks)) //! 4018
+  // Nor is it counted by what is counted.
+  ignore(p.marks.is_in(p.no)) //! 4018
+  // It has no value, and nothing is reached by it.
+  ignore(raw[by]) //! 4018
+  ignore(h[by]) //! 4018
+  ignore(h[by.then(p.no)]) //! 4018
+  w.compute(name, @m.lookup(by)) //! 4014 4018
+  let all = (_ : @m.Raw[Page, Order], _ : @m.Event[Page, Order]) => @m.lit(true)
+  let cases = (_ : @m.Host[Page, Order], _ : @m.Event[Page, Order]) => @m.always(then)
+  ignore(@m.each(page, within=by, of=_ => within, where_=all, cases)) //! 4018
+}

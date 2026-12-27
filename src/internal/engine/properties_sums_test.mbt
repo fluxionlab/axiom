@@ -17,7 +17,7 @@ let trees : @plan.Program = {
     column: name,
     formula,
     source: "Leaf",
-    by: "branch",
+    by: Refers("branch"),
     where_,
   }
   let tree = (name : String, formula : @plan.FormulaPlan, where_ : @plan.Ast) => @plan.DerivedPlan::{
@@ -25,7 +25,7 @@ let trees : @plan.Program = {
     column: name,
     formula,
     source: "Branch",
-    by: "tree",
+    by: Refers("tree"),
     where_,
   }
   let n = cell(Line, "Leaf", "n", Int)
@@ -106,7 +106,7 @@ let trees : @plan.Program = {
       branch("all", Sum(n), yes),
       branch("last", Latest(value=n, by=at), leaf_in),
       branch("first", Earliest(value=n, by=at), leaf_in),
-      { ..branch("named", Sum(n), yes), by: "other", },
+      { ..branch("named", Sum(n), yes), by: Refers("other"), },
       tree("sum", Sum(sum), yes),
       tree("full", Count, Apply(Less, [number(10L), sum])),
       tree("newest", Latest(value=sum, by=cell(Line, "Branch", "at", Int)), yes),

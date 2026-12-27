@@ -455,7 +455,7 @@ let payments : @plan.Program = whole({
       column: "paid_out",
       formula: Sum(cell(Line, "Payout", "amount", Int)),
       source: "Payout",
-      by: "order",
+      by: Refers("order"),
       where_: Lit(Bool(true)),
     },
   ],

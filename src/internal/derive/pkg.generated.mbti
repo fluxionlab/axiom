@@ -10,7 +10,7 @@ import {
 // Values
 pub fn pick(@plan.DerivedPlan, ty~ : @plan.TypePlan, Array[(String, &@eval.View)]) -> (@plan.Value, String)? raise @eval.Short
 
-pub fn touched(@plan.DerivedPlan, ty~ : @plan.TypePlan, @plan.RowKey, was~ : &@eval.View?, now~ : &@eval.View?, (String) -> (@plan.Value, String)? raise @eval.Short) -> Array[Touch] raise @eval.Short
+pub fn touched(@plan.DerivedPlan, ty~ : @plan.TypePlan, @plan.RowKey, was~ : &@eval.View?, now~ : &@eval.View?, named~ : (Map[String, @plan.Value]) -> String raise @eval.Short, (String) -> (@plan.Value, String)? raise @eval.Short) -> Array[Touch] raise @eval.Short
 
 // Errors
 

@@ -573,43 +573,62 @@ let at_once : Array[AtOnce] = [
 ]
 
 ///|
-/// Both work out everything before either writes, and neither holds a dock for what is looked up or counted there.
-async fn AtOnce::without_the_locks(
-  self : AtOnce,
+/// Two at once, each on a connection of its own. The first stops before it writes anything until the second has come
+/// as far as it can. What each says, and whether the second waited for the first.
+async fn two_at_once(
   t : @trial.Trial,
-  its : Harbour,
-) -> String {
-  let s = its.shore(t)
-  let program = t.under().env.program
-  let without = [..program.rows_for(LimitUp), ..program.rows_for(Total)]
-  let first = @bench.Stops::new(p => p is BeforeLanding)
-  let second = @bench.Stops::new(p => p is BeforeLanding)
+  first : async (@engine.Engine) -> String,
+  second : async (@engine.Engine) -> String,
+) -> (String, String, Bool) {
+  let one = @bench.Stops::new(p => p is BeforeLanding)
+  let other = @bench.Stops::new(_ => false)
+  let mut waited = false
   let said = ["", ""]
   @async.with_timeout(60_000, () => {
     @async.with_task_group(async fn(group) {
-      let a = group.spawn(() => {
-        s.by(
-          t.under().probed(first.probe(without~, unchecked=true)),
-          self.first,
-        )
-      })
-      ignore(first.reached())
-      let b = group.spawn(() => {
-        s.by(
-          t.under().probed(second.probe(without~, unchecked=true)),
-          self.second,
-        )
-      })
-      ignore(second.reached())
-      second.let_go()
-      // Where both write the same dock, the second waits for the first now, with all of it worked out.
+      let a = group.spawn(() => first(t.under().probed(one.probe())))
+      ignore(one.reached())
+      let b = group.spawn(() => second(t.under().probed(other.probe())))
       @async.sleep(300)
-      first.let_go()
+      waited = !other.seen().iter().any(p => p is BeforeLanding)
+      one.let_go()
       said[0] = a.wait()
       said[1] = b.wait()
     })
   })
-  "\{said[0]}, \{said[1]}: \{s.rows()}"
+  (said[0], said[1], waited)
+}
+
+///|
+/// The same, where nothing is held at these places: both work out everything before either writes.
+async fn two_without(
+  t : @trial.Trial,
+  without : Array[@plan.Spot],
+  first : async (@engine.Engine) -> String,
+  second : async (@engine.Engine) -> String,
+) -> (String, String) {
+  let one = @bench.Stops::new(p => p is BeforeLanding)
+  let other = @bench.Stops::new(p => p is BeforeLanding)
+  let said = ["", ""]
+  @async.with_timeout(60_000, () => {
+    @async.with_task_group(async fn(group) {
+      let a = group.spawn(() => {
+        first(t.under().probed(one.probe(without~, unchecked=true)))
+      })
+      ignore(one.reached())
+      let b = group.spawn(() => {
+        second(t.under().probed(other.probe(without~, unchecked=true)))
+      })
+      ignore(other.reached())
+      other.let_go()
+      // Where both write the same row, the second waits for the first now, with all of it worked out.
+      @async.sleep(300)
+      one.let_go()
+      said[0] = a.wait()
+      said[1] = b.wait()
+    })
+  })
+  (said[0], said[1])
 }
 
 ///|
@@ -639,27 +658,10 @@ async test "whoever looks where it lies and whoever moves it, or changes what is
           orders.push("\{said.0}, \{said.1}: \{s.rows()}")
         }
         let s = its.shore(t)
-        let first = @bench.Stops::new(p => p is BeforeLanding)
-        let second = @bench.Stops::new(_ => false)
-        let mut waited = false
-        let said = ["", ""]
-        @async.with_timeout(60_000, () => {
-          @async.with_task_group(async fn(group) {
-            let a = group.spawn(() => {
-              s.by(t.under().probed(first.probe()), one.first)
-            })
-            ignore(first.reached())
-            let b = group.spawn(() => {
-              s.by(t.under().probed(second.probe()), one.second)
-            })
-            @async.sleep(300)
-            waited = !second.seen().iter().any(p => p is BeforeLanding)
-            first.let_go()
-            said[0] = a.wait()
-            said[1] = b.wait()
-          })
+        let (a, b, waited) = two_at_once(t, e => s.by(e, one.first), e => {
+          s.by(e, one.second)
         })
-        let is_ = "\{said[0]}, \{said[1]}: \{s.rows()}"
+        let is_ = "\{a}, \{b}: \{s.rows()}"
         let name = "\{one.first.0} \{one.first.1} and \{one.second.0} \{one.second.1}"
         if waited != one.waits {
           wrong.push(
@@ -672,8 +674,16 @@ async test "whoever looks where it lies and whoever moves it, or changes what is
           )
         }
         if bound {
-          let is_ = one.without_the_locks(t, its)
-          if orders.contains(is_) {
+          // Neither holds a dock for what is looked up or counted there.
+          let program = t.under().env.program
+          let s = its.shore(t)
+          let (a, b) = two_without(
+            t,
+            [..program.rows_for(LimitUp), ..program.rows_for(Total)],
+            e => s.by(e, one.first),
+            e => s.by(e, one.second),
+          )
+          if orders.contains("\{a}, \{b}: \{s.rows()}") {
             wrong.push("\{name}: nothing goes wrong without the locks")
           }
         }

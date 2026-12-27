@@ -74,7 +74,7 @@ fn Changes::by(
           !(d.formula is Lookup(_)) &&
           (
             out.rows.contains(d.source) ||
-            out.cells.contains((d.source, d.by)) ||
+            d.by.columns().iter().any(c => out.cells.contains((d.source, c))) ||
             line(d.where_)
           )
         ) {

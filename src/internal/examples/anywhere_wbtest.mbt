@@ -573,7 +573,7 @@ fn places_for() -> Array[PlaceFor] {
           column: "n",
           formula,
           source: "Dish",
-          by: "table_id",
+          by: Refers("table_id"),
           where_,
         },
       ])
@@ -1089,7 +1089,7 @@ fn columns_alone() -> Array[
             column: "n",
             formula: Lookup(path),
             source: "Table",
-            by: "table_id",
+            by: Refers("table_id"),
             where_: holds_always,
           },
         ])

@@ -12,6 +12,8 @@ import {
 // Values
 pub fn[M, U, K : Behind] acting(String, of~ : Entity[M], through~ : Field[M, Id[U], K], as_~ : Who[U], live~ : (Me[Plain, M]) -> Array[(Expr[Plain, Plain, Bool], Refusal)]) -> Who[M]
 
+pub fn[R, E] alike(SameAs[R, E], more? : Array[SameAs[R, E]]) -> Field[R, Id[E], Alike]
+
 pub fn[H, V] always(Then[H, V]) -> Cases[H, V]
 
 pub fn[H, V] amount(Decimal) -> Expr[H, V, Decimal]
@@ -257,6 +259,11 @@ pub struct After[H, V] {
 #alias("_[_]")
 pub fn[H, V, T, K : Stored] After::at(Self[H, V], Field[H, T, K]) -> Expr[H, V, T]
 pub fn[H, V, P, K] After::whole(Self[H, V], Placed[H, P, K]) -> Whole[H, V, P]
+
+pub struct Alike {
+  // private fields
+}
+pub impl Belongs for Alike
 
 pub struct Answer[E, P] {
   // private fields
@@ -595,8 +602,10 @@ pub fn[H, V, E, T, K : AtBirth] Field::from(Self[E, T, K], Expr[H, V, T]) -> Cel
 pub fn[E, T, K] Field::holding(Self[E, T, K], T, @kernel.Cap) -> (String, Result[@plan.Value, String])
 pub fn[E, S : State] Field::ignored(Self[E, S, Staged]) -> Ignored
 pub fn[E, S : State] Field::in_(Self[E, S, Staged], Array[S]) -> InStates[E]
+pub fn[R, E, T, K : Stored, L : Lasting] Field::is_in(Self[R, T, K], Self[E, T, L]) -> SameAs[R, E]
 pub fn[I, R, K] Field::looked_at(Self[I, Id[R], K], Version[R]) -> Looked[I]
 pub fn[H, V, E, T, K : Stored] Field::matches(Self[E, T, K], Expr[H, V, T]) -> Match[H, V, E]
+pub fn[R, E, T, K : Stored, L : Lasting] Field::maybe_is_in(Self[R, T?, K], Self[E, T, L]) -> SameAs[R, E]
 pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then(Self[E, Points[R]?, K], Self[R, T, L]) -> Self[E, T?, WalkedNow]
 pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then_opt(Self[E, Points[R]?, K], Self[R, T?, L]) -> Self[E, T?, WalkedNow]
 pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then_personal_opt(Self[E, Points[R]?, K], Self[R, Personal[T?], L]) -> Self[E, Personal[T]?, WalkedNow]
@@ -623,6 +632,7 @@ pub struct Fixed {
 pub impl AtBirth for Fixed
 pub impl InEvent for Fixed
 pub impl InRule for Fixed
+pub impl Lasting for Fixed
 pub impl Own for Fixed
 pub impl Readable for Fixed
 pub impl Stored for Fixed
@@ -776,6 +786,7 @@ pub impl Belongs for Link
 pub impl Groups for Link
 pub impl InEvent for Link
 pub impl InRule for Link
+pub impl Lasting for Link
 pub impl Own for Link
 pub impl Readable for Link
 pub impl Shares for Link
@@ -1080,6 +1091,10 @@ pub(all) enum Rows {
   WithNew
 }
 
+pub struct SameAs[R, E] {
+  // private fields
+}
+
 pub struct Secret[T] {
   // private fields
 }
@@ -1164,6 +1179,7 @@ pub impl Belongs for Stamped
 pub impl Groups for Stamped
 pub impl InEvent for Stamped
 pub impl InRule for Stamped
+pub impl Lasting for Stamped
 pub impl Own for Stamped
 pub impl Readable for Stamped
 pub impl Shares for Stamped
@@ -1376,6 +1392,7 @@ pub trait Behind {
 }
 
 pub trait Belongs {
+  fn alike(Self) -> Array[(String, String)]
 }
 
 pub trait Bound {
@@ -1413,6 +1430,9 @@ pub trait InPayload {
 }
 
 pub trait InRule {
+}
+
+pub trait Lasting {
 }
 
 pub trait Literal {
