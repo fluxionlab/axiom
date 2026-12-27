@@ -30,8 +30,6 @@ pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
       Wait(w) => out.push((w.name, "a wait"))
       Unfinished(_) =>
         out.push((name, "where goes what could not be done (unfinished_..)"))
-      Contact(c) =>
-        out.push((c.entity, "somebody without an account (contact)"))
     }
   }
   if wires is [_, ..] {

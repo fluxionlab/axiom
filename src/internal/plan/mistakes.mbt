@@ -141,7 +141,7 @@ pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
         let { name: _, query, until: _, } = w
         query.mistakes(out)
       }
-      Timer(_) | Unfinished(_) | Contact(_) => ()
+      Timer(_) | Unfinished(_) => ()
     }
   }
   out

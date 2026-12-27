@@ -451,19 +451,6 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
         self.query(query)
         self.add(until, Around::new(name, line=Given(query.name)))
       }
-      Contact(c) => {
-        let {
-          entity,
-          same_as: _,
-          contact: _,
-          account: _,
-          while_: _,
-          on_behalf,
-          never,
-        } = c
-        on_behalf.iter().each(why => self.lets([entity], SaidByAnother, why))
-        never.iter().each(why => self.lets([entity], NeverSignsUp, why))
-      }
     }
   }
   for w in wires {

@@ -30,7 +30,6 @@ pub fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let settings = []
   let queries = []
   let waits = []
-  let contacts = []
   let mut unfinished : @plan.UnfinishedPlan? = None
   for m in modules {
     for part in m.parts {
@@ -46,7 +45,6 @@ pub fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
         Unfinished(u) => if unfinished is None { unfinished = Some(u) }
         Query(q) => queries.push(q)
         Wait(w) => waits.push(w)
-        Contact(c) => contacts.push(c)
       }
     }
   }
@@ -64,7 +62,6 @@ pub fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     queries,
     waits,
     unfinished,
-    contacts,
     unrecorded: modules.map(m => m.unrecorded.map(u => u.0)).flatten(),
   }
 }

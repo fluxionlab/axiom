@@ -292,8 +292,7 @@ pub fn listing(
         | Setting(_)
         | Unfinished(_)
         | Query(_)
-        | Wait(_)
-        | Contact(_) => ()
+        | Wait(_) => ()
       }
     }
   }
