@@ -163,7 +163,11 @@ fn Eyes::read(
     value
   }
   match at {
-    Kept(_, cells) | Given(_, _, cells) => from(cells)
+    Kept(key, cells) => {
+      self.reads(key, column)
+      from(cells)
+    }
+    Given(_, _, cells) => from(cells)
     Row(key) => {
       guard self.stored(key) is Some(row) else {
         raise Wrong("\{key.entity} \{key.id} is not there")
@@ -190,6 +194,14 @@ fn Eyes::read(
 }
 
 ///|
+/// Something is read of this cell, whenever that stood there.
+fn Eyes::reads(self : Eyes, key : @plan.RowKey, column : String) -> Unit {
+  if !self.hint && self.work.ledger.reading is Some(reading) {
+    reading[Cell(key, column)] = ()
+  }
+}
+
+///|
 /// Somebody goes by this cell.
 fn Eyes::asks(
   self : Eyes,
@@ -200,6 +212,7 @@ fn Eyes::asks(
   if self.hint {
     return value
   }
+  self.reads(key, column)
   let at = Place::Cell(key, column)
   self.work.look(at)
   self.work.ledger.saw(at, value~)
