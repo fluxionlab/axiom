@@ -244,7 +244,7 @@ let block : @m.Entity[Block] = block_pen.entity()
 
 ///|
 fn no(code : String) -> @m.Refusal {
-  @m.refusal(code, status=403)
+  @m.refusal(code)
 }
 
 ///|

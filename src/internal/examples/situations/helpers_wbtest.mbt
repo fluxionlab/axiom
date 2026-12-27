@@ -49,7 +49,7 @@ fn St::of(text : String) -> St {
 }
 
 ///|
-let no : @m.Refusal = @m.refusal("NOT_FROM_THERE", status=409)
+let no : @m.Refusal = @m.refusal("NOT_FROM_THERE")
 
 ///|
 /// `run` on a new database of each kind, and what has to come of it.

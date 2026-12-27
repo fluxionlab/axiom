@@ -18,7 +18,7 @@ struct Sheet {
 
 ///|
 fn nth(n : Int32) -> @m.Refusal {
-  @m.refusal("CHECK_\{n}", status=409)
+  @m.refusal("CHECK_\{n}")
 }
 
 ///|

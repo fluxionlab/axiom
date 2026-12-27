@@ -11,10 +11,10 @@ struct Address {
 }
 
 ///|
-let bad_address : @m.Refusal = @m.refusal("bad_address", status=422)
+let bad_address : @m.Refusal = @m.refusal("bad_address")
 
 ///|
-let parcel_gone : @m.Refusal = @m.refusal("parcel_gone", status=404)
+let parcel_gone : @m.Refusal = @m.refusal("parcel_gone")
 
 ///|
 let address : @m.Group[Address] = @m.group(
@@ -203,7 +203,7 @@ let was_me_pen : @m.Pen[WasMe] = @m.pen(
 let was_me : @m.Entity[WasMe] = was_me_pen.entity()
 
 ///|
-let already_known : @m.Refusal = @m.refusal("already_known", status=409)
+let already_known : @m.Refusal = @m.refusal("already_known")
 
 ///|
 let by_phone : @m.Contact[Visitor] = @m.contact(
@@ -224,7 +224,7 @@ struct Note {
 }
 
 ///|
-let noted_already : @m.Refusal = @m.refusal("noted_already", status=409)
+let noted_already : @m.Refusal = @m.refusal("noted_already")
 
 ///|
 let note_pen : @m.Pen[Note] = @m.pen(

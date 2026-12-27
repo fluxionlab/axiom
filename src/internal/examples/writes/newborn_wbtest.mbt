@@ -19,9 +19,7 @@ let egg_pen : @m.Pen[Egg] = @m.pen(
     at_birth: c.mutable("at_birth", short),
     found: c.mutable("found", short),
   },
-  keys=e => {
-    [@m.key([e.no.col()], or_refuse=@m.refusal("egg_twice", status=409))]
-  },
+  keys=e => [@m.key([e.no.col()], or_refuse=@m.refusal("egg_twice"))],
 )
 
 ///|
@@ -81,7 +79,7 @@ async test "a row is new to every rule of the dispatch that has made it, and to 
           e => {
             @m.by_key(
               [egg.f.no.matches(e[egg.f.finds])],
-              missing=@m.refuse(@m.refusal("no_egg", status=404)),
+              missing=@m.refuse(@m.refusal("no_egg")),
             )
           },
           (x, _) => seen(x, egg.f.found),

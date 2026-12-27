@@ -18,7 +18,7 @@ let stamped : @plan.EntityPlan = {
 }
 
 ///|
-let no_code : @plan.RefusalPlan = refusal("not_found", status=404)
+let no_code : @plan.RefusalPlan = refusal("not_found")
 
 ///|
 /// A box and its things. `Go` names the box; what else it does each test says for itself.

@@ -1,27 +1,21 @@
 ///|
 /// It is kept, and somebody has to look at it.
-let for_review : @plan.RefusalPlan = { code: "kept_for_review", status: 409, }
+let for_review : @plan.RefusalPlan = { code: "kept_for_review", }
 
 ///|
-let already_closed : @plan.RefusalPlan = {
-  code: "already_closed",
-  status: 409,
-}
+let already_closed : @plan.RefusalPlan = { code: "already_closed", }
 
 ///|
-let already_done : @plan.RefusalPlan = { code: "already_done", status: 409, }
+let already_done : @plan.RefusalPlan = { code: "already_done", }
 
 ///|
 /// Another telling of the same thing has not ended yet.
-let kept_waiting : @plan.RefusalPlan = { code: "kept_waiting", status: 202, }
+let kept_waiting : @plan.RefusalPlan = { code: "kept_waiting", }
 
 ///|
 /// Why an answer is left: the one before it has not been done, and this one says the opposite. Only
 /// who looks through what is left reads it; the other side is told that it is kept.
-let earlier_not_done : @plan.RefusalPlan = {
-  code: "earlier_not_done",
-  status: 409,
-}
+let earlier_not_done : @plan.RefusalPlan = { code: "earlier_not_done", }
 
 ///|
 let nothing_done : @run.Outcome = {
@@ -36,13 +30,10 @@ let nothing_done : @run.Outcome = {
 
 ///|
 /// 1.50 was kept as 150, and is not to be done as that.
-let told_otherwise : @plan.RefusalPlan = {
-  code: "told_otherwise",
-  status: 409,
-}
+let told_otherwise : @plan.RefusalPlan = { code: "told_otherwise", }
 
 ///|
-let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
+let not_found : @plan.RefusalPlan = { code: "not_found", }
 
 ///|
 async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
@@ -456,10 +447,10 @@ async fn Desk::end(
 async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
   let ending = self.within(unsure=Anew, async fn(tx) {
     let rows = tx.query(
-      "SELECT \"conclusion\", \"reason\", \"status\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
+      "SELECT \"conclusion\", \"reason\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
       [Text(id)],
     )
-    guard rows is [row] else { return ("", "", 0) }
+    guard rows is [row] else { return ("", "") }
     let word = (v : @driver.SqlValue?) => {
       if v is Some(Text(s)) {
         s
@@ -467,11 +458,10 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
         ""
       }
     }
-    let status = if row.get_at(2) is Some(Int(n)) { n.to_int() } else { 0 }
-    (word(row.get_at(0)), word(row.get_at(1)), status)
+    (word(row.get_at(0)), word(row.get_at(1)))
   })
   match ending {
-    ("done", _, _) => {
+    ("done", _) => {
       let it = self.look(id)
       if it.cause is Asked(_) {
         // The key of the report is that of its event: this only reads the first answer.
@@ -489,10 +479,10 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
       self.makes_way(it, against=false)
       Done({ ..nothing_done, replayed: true, })
     }
-    ("refused", "earlier_not_done", _) => Refused(for_review)
-    ("refused", code, status) => Refused({ code, status, })
-    ("closed", _, _) => Refused(already_closed)
-    ("gave_up" | "differs", _, _) => Refused(for_review)
+    ("refused", "earlier_not_done") => Refused(for_review)
+    ("refused", code) => Refused({ code, })
+    ("closed", _) => Refused(already_closed)
+    ("gave_up" | "differs", _) => Refused(for_review)
     _ => Waiting
   }
 }

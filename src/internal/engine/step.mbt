@@ -220,11 +220,7 @@ async fn asked(
   // The same key, and something else said with it.
   let no_other = (past : @land.PastAnswer, at : String) => {
     guard past.payload_digest == same.map(s => s.digest) else {
-      raise @run.Stop::Refused(
-        { code: "replay_mismatch", status: 409, },
-        at~,
-        about=None,
-      )
+      raise @run.Stop::Refused({ code: "replay_mismatch", }, at~, about=None)
     }
   }
   let past = async fn() -> @land.PastAnswer? {
@@ -347,7 +343,7 @@ async fn asked(
         .iter()
         .find_first(i => i.seen && cells.get(i.name) == Some(Text(key.id)))
       raise @run.Stop::Refused(
-        { code: "stale_version", status: 409, },
+        { code: "stale_version", },
         at="\{interaction}.\{item.map_or("", i => i.name)}",
         about=None,
       )
@@ -687,5 +683,5 @@ async fn Work::result_of(
 
 ///|
 fn already_done(at : String) -> @run.Stop {
-  Refused({ code: "already_done", status: 409, }, at~, about=None)
+  Refused({ code: "already_done", }, at~, about=None)
 }

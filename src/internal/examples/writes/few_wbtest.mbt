@@ -12,16 +12,16 @@ struct Pairing {
 }
 
 ///|
-let themselves : @m.Refusal = @m.refusal("nobody_plays_themselves", status=422)
+let themselves : @m.Refusal = @m.refusal("nobody_plays_themselves")
 
 ///|
-let paired : @m.Refusal = @m.refusal("already_paired", status=409)
+let paired : @m.Refusal = @m.refusal("already_paired")
 
 ///|
-let too_late : @m.Refusal = @m.refusal("too_late", status=409)
+let too_late : @m.Refusal = @m.refusal("too_late")
 
 ///|
-let not_paired : @m.Refusal = @m.refusal("pairing_not_found", status=404)
+let not_paired : @m.Refusal = @m.refusal("pairing_not_found")
 
 ///|
 let pairing_pen : @m.Pen[Pairing] = @m.pen(

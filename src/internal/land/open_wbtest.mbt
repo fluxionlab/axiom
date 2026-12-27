@@ -8,7 +8,7 @@ fn key_of(
   {
     columns,
     while_,
-    or_refuse: { code, status: 409, },
+    or_refuse: { code, },
     replays: false,
     gives_back: [],
     pair,
@@ -535,7 +535,7 @@ async fn a_pair_with_itself(driver : &@driver.DatabaseDriver) -> Unit {
       limits("Seat", [
         {
           ..key_of(["one", "other"], "pair_taken", pair=true),
-          itself: Some({ code: "same_twice", status: 422, }),
+          itself: Some({ code: "same_twice", }),
         },
       ]),
     ],

@@ -44,7 +44,7 @@ struct Shelf {
 }
 
 ///|
-let no_shelf : @m.Refusal = @m.refusal("no_shelf", status=404)
+let no_shelf : @m.Refusal = @m.refusal("no_shelf")
 
 ///|
 let shelf_pen : @m.Pen[Shelf] = @m.pen(
@@ -54,9 +54,7 @@ let shelf_pen : @m.Pen[Shelf] = @m.pen(
     load: c.kept("load", @m.int, starts=0),
     wasted: c.kept("wasted", @m.int, starts=0),
   },
-  keys=s => {
-    [@m.key([s.no.col()], or_refuse=@m.refusal("shelf_taken", status=409))]
-  },
+  keys=s => [@m.key([s.no.col()], or_refuse=@m.refusal("shelf_taken"))],
 )
 
 ///|

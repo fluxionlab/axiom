@@ -1,7 +1,7 @@
 // What is seen while something is declared, and no plan can hold.
 
 ///|
-let no_mark : @m.Refusal = @m.refusal("no_mark", status=404)
+let no_mark : @m.Refusal = @m.refusal("no_mark")
 
 ///|
 priv struct Mark {
@@ -58,7 +58,7 @@ priv struct Seat {
 }
 
 ///|
-let short : @m.Refusal = @m.refusal("short", status=422)
+let short : @m.Refusal = @m.refusal("short")
 
 ///|
 priv struct Seated {

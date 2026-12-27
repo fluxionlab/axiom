@@ -1012,14 +1012,14 @@ async fn a_report_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
   // Refused, somebody may still have it done; closed, nobody.
   assert_eq(within(driver, tx => keep(tx, tables, report("r3"))), New)
   within(driver, tx => {
-    conclude(tx, tables, "r3", Refused({ code: "no", status: 409, }), at=9L)
+    conclude(tx, tables, "r3", Refused({ code: "no", }), at=9L)
   })
   assert_eq(back("r3").cells, report("r3").cells)
   assert_eq(
     within(driver, tx => {
       keep(tx, tables, { ..report("r9"), their_key: Some("their r3"), })
     }),
-    Same("r3", Some(Refused({ code: "no", status: 409, }))),
+    Same("r3", Some(Refused({ code: "no", }))),
   )
   within(driver, tx => {
     conclude(tx, tables, "r3", Closed("told by phone"), at=10L)

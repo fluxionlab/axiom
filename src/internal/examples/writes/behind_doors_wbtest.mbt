@@ -34,7 +34,7 @@ let caller_pen : @m.Pen[Caller] = @m.pen(@m.name("Caller"), c => {
 let caller : @m.Entity[Caller] = caller_pen.entity()
 
 ///|
-let hall_over : @m.Refusal = @m.refusal("hall_over", status=409)
+let hall_over : @m.Refusal = @m.refusal("hall_over")
 
 ///|
 let few_faults : @m.Who[Caller] = @m.callers("caller", of=caller, live=me => {

@@ -79,13 +79,13 @@ let check_in_pen : @m.Pen[CheckIn] = @m.pen(@m.name("CheckIn"), c => {
 let check_in : @m.Entity[CheckIn] = check_in_pen.entity()
 
 ///|
-let no_pass : @m.Refusal = @m.refusal("pass_not_found", status=404)
+let no_pass : @m.Refusal = @m.refusal("pass_not_found")
 
 ///|
-let pass_spent : @m.Refusal = @m.refusal("pass_spent", status=409)
+let pass_spent : @m.Refusal = @m.refusal("pass_spent")
 
 ///|
-let no_booking : @m.Refusal = @m.refusal("booking_not_found", status=404)
+let no_booking : @m.Refusal = @m.refusal("booking_not_found")
 
 ///|
 fn digest(code : @m.Secret[String]) -> @m.Secret[String] {

@@ -43,10 +43,10 @@ let guest__pen : @m.Pen[Guest] = @m.pen(@m.name("Guest"), c => {
 let guest_ : @m.Entity[Guest] = guest__pen.entity()
 
 ///|
-let has_left : @m.Refusal = @m.refusal("has_left", status=409)
+let has_left : @m.Refusal = @m.refusal("has_left")
 
 ///|
-let too_early : @m.Refusal = @m.refusal("too_early", status=409)
+let too_early : @m.Refusal = @m.refusal("too_early")
 
 ///|
 struct Named {

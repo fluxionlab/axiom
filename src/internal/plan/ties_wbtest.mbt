@@ -433,7 +433,7 @@ test "how strongly each row is held" {
               },
               Mine(slot),
             ),
-            or_refuse: { code: "gone", status: 409, },
+            or_refuse: { code: "gone", },
           },
         ],
       },

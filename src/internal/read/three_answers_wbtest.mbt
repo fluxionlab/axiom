@@ -1106,10 +1106,10 @@ fn grid_who() -> @plan.WhoPlan {
     name: "somebody",
     of: Some(grid_plan),
     live: [
-      { cond: mine("b"), or_refuse: { code: "gone", status: 403, }, },
+      { cond: mine("b"), or_refuse: { code: "gone", }, },
       {
         cond: grid_do(Less, [grid_int(0L), mine("m")]),
-        or_refuse: { code: "low", status: 403, },
+        or_refuse: { code: "low", },
       },
     ],
     never_stops: None,

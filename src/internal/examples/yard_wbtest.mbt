@@ -1,7 +1,7 @@
 // What the frozen read side tells about the rows a payload names, with nothing to do yet.
 
 ///|
-pub let already_crew : @m.Refusal = @m.refusal("already_crew", status=409)
+pub let already_crew : @m.Refusal = @m.refusal("already_crew")
 
 ///|
 pub struct Venue {

@@ -13,7 +13,7 @@ fn[A] each_there_is(first : A, after : (A) -> A?) -> Array[A] {
 }
 
 ///|
-let nobodys : @plan.RefusalPlan = { code: "", status: 409, }
+let nobodys : @plan.RefusalPlan = { code: "", }
 
 ///|
 /// How far what an expression goes by is from the row it is asked of.

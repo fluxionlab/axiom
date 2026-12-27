@@ -34,16 +34,16 @@ let watch_row_pen : @m.Pen[Watch] = @m.pen(@m.name("Watch"), c => {
 let watch_row : @m.Entity[Watch] = watch_row_pen.entity()
 
 ///|
-let shut_ : @m.Refusal = @m.refusal("shut", status=403)
+let shut_ : @m.Refusal = @m.refusal("shut")
 
 ///|
-let weak : @m.Refusal = @m.refusal("weak", status=403)
+let weak : @m.Refusal = @m.refusal("weak")
 
 ///|
-let off : @m.Refusal = @m.refusal("off", status=403)
+let off : @m.Refusal = @m.refusal("off")
 
 ///|
-let no_second : @m.Refusal = @m.refusal("no_second", status=403)
+let no_second : @m.Refusal = @m.refusal("no_second")
 
 ///|
 let second_shown : @m.Claim[Bool] = @m.claim("second", @m.bool)

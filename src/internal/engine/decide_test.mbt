@@ -43,10 +43,7 @@ let minded : @plan.Program = {
     needs: [
       {
         entity: "Box",
-        find: ById(
-          the_box,
-          missing=Some(Refuse(refusal("not_found", status=404))),
-        ),
+        find: ById(the_box, missing=Some(Refuse(refusal("not_found")))),
         cond: Lit(Bool(true)),
         or_refuse: refusal("never"),
         as_read: None,

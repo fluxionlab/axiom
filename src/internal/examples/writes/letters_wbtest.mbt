@@ -31,10 +31,10 @@ let writer_pen : @m.Pen[Writer] = @m.pen(
       // For its sake it is kept beside the row what was in it when it was born.
       @m.key(
         [m.number.col()],
-        or_refuse=@m.refusal("number_taken", status=409),
+        or_refuse=@m.refusal("number_taken"),
         replays=true,
       ),
-      @m.key([m.phone.col()], or_refuse=@m.refusal("phone_taken", status=409)),
+      @m.key([m.phone.col()], or_refuse=@m.refusal("phone_taken")),
     ]
   },
 )
@@ -43,7 +43,7 @@ let writer_pen : @m.Pen[Writer] = @m.pen(
 let writer : @m.Entity[Writer] = writer_pen.entity()
 
 ///|
-let nobody_there : @m.Refusal = @m.refusal("nobody_there", status=409)
+let nobody_there : @m.Refusal = @m.refusal("nobody_there")
 
 ///|
 /// How the letter tells who has written it.

@@ -2,8 +2,8 @@
 // The plan of the locks is written by hand here, so that the engine is proved against it alone.
 
 ///|
-fn refusal(code : String, status~ : Int32 = 409) -> @plan.RefusalPlan {
-  { code, status, }
+fn refusal(code : String) -> @plan.RefusalPlan {
+  { code, }
 }
 
 ///|
@@ -203,7 +203,7 @@ let anybody : @plan.WhoPlan = {
         }),
         Lit(Choice("Active")),
       ]),
-      or_refuse: refusal("stopped", status=403),
+      or_refuse: refusal("stopped"),
     },
   ],
   never_stops: None,
@@ -226,7 +226,7 @@ fn by_user(id : String) -> @plan.ByPlan {
         of: "User",
         id,
         through: None,
-        gone: refusal("not_allowed", status=403),
+        gone: refusal("not_allowed"),
       },
     ],
     until: None,
@@ -358,7 +358,7 @@ let note_sent : @plan.StepPlan = step(
   At(
     ById(
       cell(Event, "Payout", "order", Id("Order")),
-      missing=Some(Refuse(refusal("not_found", status=404))),
+      missing=Some(Refuse(refusal("not_found"))),
     ),
   ),
   [

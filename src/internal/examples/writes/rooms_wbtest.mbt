@@ -50,10 +50,10 @@ struct Stay {
 }
 
 ///|
-let room_taken : @m.Refusal = @m.refusal("room_taken", status=409)
+let room_taken : @m.Refusal = @m.refusal("room_taken")
 
 ///|
-let one_twice : @m.Refusal = @m.refusal("one_twice", status=409)
+let one_twice : @m.Refusal = @m.refusal("one_twice")
 
 ///|
 let stay_pen : @m.Pen[Stay] = @m.pen(

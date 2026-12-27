@@ -159,7 +159,7 @@ let booking_pen : @m.Pen[Booking] = @m.pen(@m.name("Booking"), c => {
 let booking : @m.Entity[Booking] = booking_pen.entity()
 
 ///|
-let suspended : @m.Refusal = @m.refusal("suspended", status=403)
+let suspended : @m.Refusal = @m.refusal("suspended")
 
 ///|
 let someone : @m.Who[Person] = @m.callers("someone", of=person, live=me => {
@@ -173,12 +173,7 @@ let host : @m.Who[Member] = @m.acting(
   through=of_hall.f.person,
   as_=someone,
   live=me => {
-    [
-      (
-        me[of_hall.f.here].equals(@m.lit(true)),
-        @m.refusal("not_a_member", status=403),
-      ),
-    ]
+    [(me[of_hall.f.here].equals(@m.lit(true)), @m.refusal("not_a_member"))]
   },
 )
 
@@ -643,7 +638,7 @@ async fn[T] answer(f : async () -> T) -> String {
     let _ = f()
     "not refused"
   } catch {
-    @run.Refused(plan, ..) => "\{plan.code} \{plan.status}"
+    @run.Refused(plan, ..) => plan.code
     @run.Broken(why) => "broken: \{why}"
     @run.Stop::Outdated => "outdated"
     @run.Again(why) => "again: \{why}"

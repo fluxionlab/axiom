@@ -1,12 +1,12 @@
 ///|
-/// An answer that nothing was done, with its code and the status of the reply.
+/// An answer that nothing was done, by its code. What another protocol makes of the code is up to the application.
 pub struct Refusal {
   priv plan : @plan.RefusalPlan
 }
 
 ///|
-pub fn refusal(code : String, status~ : Int32) -> Refusal {
-  { plan: { code, status, }, }
+pub fn refusal(code : String) -> Refusal {
+  { plan: { code, }, }
 }
 
 ///|

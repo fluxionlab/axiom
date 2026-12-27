@@ -12,19 +12,13 @@ priv struct Why {
 }
 
 ///|
-let sign_in_required : @plan.RefusalPlan = {
-  code: "sign_in_required",
-  status: 401,
-}
+let sign_in_required : @plan.RefusalPlan = { code: "sign_in_required", }
 
 ///|
-let sign_in_expired : @plan.RefusalPlan = {
-  code: "sign_in_expired",
-  status: 401,
-}
+let sign_in_expired : @plan.RefusalPlan = { code: "sign_in_expired", }
 
 ///|
-let not_allowed : @plan.RefusalPlan = { code: "not_allowed", status: 403, }
+let not_allowed : @plan.RefusalPlan = { code: "not_allowed", }
 
 ///|
 /// What can be told of him without the database.

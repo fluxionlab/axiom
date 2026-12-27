@@ -358,7 +358,7 @@ fn counted(layer? : @plan.LayerPlan) -> @plan.WhoPlan {
     live: [
       {
         cond: Mine(path("open", Bool, hops=[hop("team", "Team")])),
-        or_refuse: { code: "closed", status: 403, },
+        or_refuse: { code: "closed", },
       },
     ],
     never_stops: None,

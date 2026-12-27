@@ -414,32 +414,30 @@ async fn Writer::request(
 }
 
 ///|
-/// The word for it, what is said with it, and the status of a refusal.
-fn Conclusion::words(self : Conclusion) -> (String, String?, @driver.SqlValue) {
+/// The word for it, and what is said with it.
+fn Conclusion::words(self : Conclusion) -> (String, String?) {
   match self {
-    Done => ("done", None, Null)
-    Refused(why) => ("refused", Some(why.code), Int(why.status.to_int64()))
-    GaveUp => ("gave_up", None, Null)
-    Differs => ("differs", None, Null)
-    Closed(why) => ("closed", Some(why), Null)
+    Done => ("done", None)
+    Refused(why) => ("refused", Some(why.code))
+    GaveUp => ("gave_up", None)
+    Differs => ("differs", None)
+    Closed(why) => ("closed", Some(why))
   }
 }
 
 ///|
-/// The three columns of a conclusion.
+/// The two columns of a conclusion.
 fn conclusion_in(
   word : @driver.SqlValue?,
   reason : @driver.SqlValue?,
-  status : @driver.SqlValue?,
 ) -> Conclusion? raise @run.Stop {
-  match (word, reason, status) {
-    (Some(Null), _, _) => None
-    (Some(Text("done")), _, _) => Some(Done)
-    (Some(Text("refused")), Some(Text(code)), Some(Int(status))) =>
-      Some(Refused({ code, status: status.to_int(), }))
-    (Some(Text("gave_up")), _, _) => Some(GaveUp)
-    (Some(Text("differs")), _, _) => Some(Differs)
-    (Some(Text("closed")), Some(Text(why)), _) => Some(Closed(why))
+  match (word, reason) {
+    (Some(Null), _) => None
+    (Some(Text("done")), _) => Some(Done)
+    (Some(Text("refused")), Some(Text(code))) => Some(Refused({ code, }))
+    (Some(Text("gave_up")), _) => Some(GaveUp)
+    (Some(Text("differs")), _) => Some(Differs)
+    (Some(Text("closed")), Some(Text(why))) => Some(Closed(why))
     _ => raise not_as_kept()
   }
 }
@@ -546,10 +544,10 @@ async fn Writer::concluded(
   conclusion : Conclusion,
   at : Int64,
 ) -> Unit raise @run.Stop {
-  let (word, reason, status) = conclusion.words()
+  let (word, reason) = conclusion.words()
   let done = self.execute(
-    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = \{self.word(1)}, \"reason\" = \{self.word(2)}, \"status\" = \{self.whole(3)}, \"concluded_at\" = \{self.whole(4)} WHERE \"id\" = \{self.word(5)} AND (\"conclusion\" IS NULL OR \"conclusion\" NOT IN ('done', 'closed'))",
-    [Text(word), maybe(reason), status, Int(at), Text(id)],
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = \{self.word(1)}, \"reason\" = \{self.word(2)}, \"concluded_at\" = \{self.whole(3)} WHERE \"id\" = \{self.word(4)} AND (\"conclusion\" IS NULL OR \"conclusion\" NOT IN ('done', 'closed'))",
+    [Text(word), maybe(reason), Int(at), Text(id)],
   )
   if done != 1L {
     raise Again("what was received is concluded already")

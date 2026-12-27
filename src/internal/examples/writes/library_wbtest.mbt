@@ -31,13 +31,13 @@ struct Reader {
 }
 
 ///|
-let gone : @m.Refusal = @m.refusal("gone", status=404)
+let gone : @m.Refusal = @m.refusal("gone")
 
 ///|
-let not_now : @m.Refusal = @m.refusal("not_now", status=409)
+let not_now : @m.Refusal = @m.refusal("not_now")
 
 ///|
-let barred : @m.Refusal = @m.refusal("barred", status=403)
+let barred : @m.Refusal = @m.refusal("barred")
 
 ///|
 let short : @m.Type[String] = public_(@m.text(least=0, most=200))

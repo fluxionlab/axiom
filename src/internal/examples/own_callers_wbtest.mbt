@@ -459,7 +459,7 @@ let own_callers : Array[Example] = [
       .only(
         "second",
         me => me[user.f.name].equals(@m.lit("a")),
-        or_refuse=@m.refusal("not_a", status=403),
+        or_refuse=@m.refusal("not_a"),
       ),
     ),
     refused: [],
@@ -1002,7 +1002,7 @@ test "each thing a reader may not know is explained where it stands, and only th
 
 ///|
 test "a name an author gives cannot pass for words of the listing" {
-  let quiet = @m.refusal("quiet: x", status=409)
+  let quiet = @m.refusal("quiet: x")
   let who = @m.callers("aide live: all", of=place, live=me => {
     [
       (me[place.f.n].less(@m.lit(1L)), quiet),

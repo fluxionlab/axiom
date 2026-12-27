@@ -253,7 +253,7 @@ async fn received_and_never_done(driver : &@driver.DatabaseDriver) -> Unit {
   for one in [("r1", "u1"), ("r2", "u1"), ("r3", "u2")] {
     assert_eq(keeps(a_telling(one.0, one.1, "name of \{one.0}")), New)
   }
-  ends("r2", Refused({ code: "no", status: 409, }))
+  ends("r2", Refused({ code: "no", }))
   // The other side says why it has failed, and may well name whom it was sent about.
   let failure : Received = {
     id: "r4",
@@ -487,7 +487,7 @@ async fn cleared_at_once(driver : &@driver.DatabaseDriver) -> Unit {
         let cells = r.cells.copy()
         cells["nr"] = Int(i.to_int64())
         ignore(keep(tx, tables, { ..r, cells, }))
-        conclude(tx, tables, r.id, Refused({ code: "no", status: 409, }), at=4L)
+        conclude(tx, tables, r.id, Refused({ code: "no", }), at=4L)
       }
     })
     let asked = []

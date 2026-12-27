@@ -51,7 +51,7 @@ struct Pager {
 }
 
 ///|
-let pager_taken : @m.Refusal = @m.refusal("pager_taken", status=409)
+let pager_taken : @m.Refusal = @m.refusal("pager_taken")
 
 ///|
 let pager_pen : @m.Pen[Pager] = @m.pen(

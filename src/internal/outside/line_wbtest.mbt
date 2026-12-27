@@ -169,7 +169,7 @@ async test "whoever does not wait for his turn any more leaves the line as it wa
 
 ///|
 /// The other does it because it is the earliest. What is handed over is all there is to know of it: the event,
-/// the code and the status, and that it was done now and not before.
+/// the code, and that it was done now and not before.
 async test "whoever finds it done by another of the process is told what he would have been told" {
   let tellings = [
     paid("a", 1L),

@@ -8,7 +8,7 @@ struct Weighed {
 }
 
 ///|
-let no_weight : @m.Refusal = @m.refusal("no_weight", status=422)
+let no_weight : @m.Refusal = @m.refusal("no_weight")
 
 ///|
 let weighed : @m.Group[Weighed] = @m.group(
@@ -26,10 +26,10 @@ struct Stop {
 }
 
 ///|
-let backwards : @m.Refusal = @m.refusal("backwards", status=422)
+let backwards : @m.Refusal = @m.refusal("backwards")
 
 ///|
-let too_far : @m.Refusal = @m.refusal("too_far", status=422)
+let too_far : @m.Refusal = @m.refusal("too_far")
 
 ///|
 /// The second goes by the time as well, though that never lets anything through: of an answer it is asked

@@ -57,7 +57,7 @@ fn shop_grant(shows : (Shop) -> Array[@m.See[Shop]]) -> @m.Grant[Shop] {
 ///|
 /// A shop comes by itself, as long as it is in use.
 let keeper : @m.Who[Shop] = @m.callers("keeper", of=shop, live=me => {
-  [(me[shop.f.used].more(@m.lit(0)), @m.refusal("shut", status=403))]
+  [(me[shop.f.used].more(@m.lit(0)), @m.refusal("shut"))]
 })
 
 ///|

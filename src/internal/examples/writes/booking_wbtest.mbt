@@ -139,16 +139,16 @@ let booking_pen : @m.Pen[Booking] = @m.pen(
 let booking : @m.Entity[Booking] = booking_pen.entity()
 
 ///|
-let no_slot : @m.Refusal = @m.refusal("slot_not_found", status=404)
+let no_slot : @m.Refusal = @m.refusal("slot_not_found")
 
 ///|
-let slot_closed : @m.Refusal = @m.refusal("slot_closed", status=409)
+let slot_closed : @m.Refusal = @m.refusal("slot_closed")
 
 ///|
-let bad_capacity : @m.Refusal = @m.refusal("bad_capacity", status=422)
+let bad_capacity : @m.Refusal = @m.refusal("bad_capacity")
 
 ///|
-let already_booked : @m.Refusal = @m.refusal("already_booked", status=409)
+let already_booked : @m.Refusal = @m.refusal("already_booked")
 
 ///|
 struct Join {

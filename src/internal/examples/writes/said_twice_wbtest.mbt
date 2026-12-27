@@ -83,10 +83,10 @@ let headcount : @m.Pen[Headcount] = @m.pen(@m.name("Headcount"), c => {
 })
 
 ///|
-let over_full : @m.Refusal = @m.refusal("too_many", status=409)
+let over_full : @m.Refusal = @m.refusal("too_many")
 
 ///|
-let is_over : @m.Refusal = @m.refusal("is_over", status=409)
+let is_over : @m.Refusal = @m.refusal("is_over")
 
 ///|
 let chief_pen : @m.Pen[Chief] = @m.pen(@m.name("Chief"), c => {

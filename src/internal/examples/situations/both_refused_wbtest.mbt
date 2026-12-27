@@ -65,7 +65,7 @@ fn Same_deed::step(
 
 ///|
 async test "of several that would do the same and are all refused, the one listed first answers" {
-  let codes = ["one", "two", "three"].map(code => @m.refusal(code, status=409))
+  let codes = ["one", "two", "three"].map(code => @m.refusal(code))
   for deed in ([Moved_on, Made_by_key, Made_and_moved] : Array[Same_deed]) {
     for order in [[0, 1], [1, 0], [2, 0, 1]] {
       let closes = @m.interaction("Closes", who=@m.system, outcome=@m.done(), i => {

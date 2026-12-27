@@ -312,7 +312,7 @@ priv enum Turn_ {
 }
 
 ///|
-let shelf_shut : @m.Refusal = @m.refusal("shelf_shut", status=403)
+let shelf_shut : @m.Refusal = @m.refusal("shelf_shut")
 
 ///|
 fn librarian(held : Int64) -> @m.Who[Shelf] {

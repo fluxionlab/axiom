@@ -21,10 +21,10 @@ let keg_pen : @m.Pen[Keg] = @m.pen(@m.name("Keg"), c => {
 let keg : @m.Entity[Keg] = keg_pen.entity()
 
 ///|
-let no_keg : @m.Refusal = @m.refusal("no_keg", status=404)
+let no_keg : @m.Refusal = @m.refusal("no_keg")
 
 ///|
-let not_so_much : @m.Refusal = @m.refusal("not_so_much", status=409)
+let not_so_much : @m.Refusal = @m.refusal("not_so_much")
 
 ///|
 /// Filled as far as it goes, before anybody is served.

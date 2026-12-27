@@ -37,7 +37,7 @@ struct Sighting {
 }
 
 ///|
-let no_visit : @m.Refusal = @m.refusal("no_visit", status=404)
+let no_visit : @m.Refusal = @m.refusal("no_visit")
 
 ///|
 let sighting : @m.Interaction[Sighting, Unit, @m.System] = @m.interaction(

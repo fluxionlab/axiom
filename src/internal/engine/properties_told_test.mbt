@@ -23,7 +23,7 @@ let three_deep : @plan.TypePlan = record([
 ])
 
 ///|
-let gone_404 : @plan.RefusalPlan = refusal("not_found", status=404)
+let gone_404 : @plan.RefusalPlan = refusal("not_found")
 
 ///|
 /// The safe an interaction names.

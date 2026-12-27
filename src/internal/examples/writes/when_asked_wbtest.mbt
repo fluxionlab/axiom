@@ -16,7 +16,7 @@ let bell_pen : @m.Pen[Bell] = @m.pen(@m.name("Bell"), c => {
 let bell : @m.Entity[Bell] = bell_pen.entity()
 
 ///|
-let no_bell : @m.Refusal = @m.refusal("no_bell", status=404)
+let no_bell : @m.Refusal = @m.refusal("no_bell")
 
 ///|
 struct Ring {

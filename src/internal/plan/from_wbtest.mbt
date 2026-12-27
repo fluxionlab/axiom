@@ -4,7 +4,7 @@ fn star_step(host : HostPlan, arms : Array[ArmPlan]) -> StepPlan {
 }
 
 ///|
-let refusal : RefusalPlan = { code: "no", status: 409, }
+let refusal : RefusalPlan = { code: "no", }
 
 ///|
 let to_lit : EffectPlan = Moves(

@@ -8,7 +8,6 @@ fn meant(error : Error) -> Error {
     @run.Stop::Refused(why, at=_, about~) =>
       @model.Refused::Refused(
         code=why.code,
-        status=why.status,
         about=about.map(a => { field: a.field, rule: a.rule, limit: a.limit, }),
       )
     @run.Stop::Again(why) => Broken::Broken(broken_by(Again(why)))
@@ -157,8 +156,7 @@ fn concluded(
   match heard {
     Done(outcome) => outcome
     Refused(why) => raise Refused(why, at~, about=None)
-    Waiting =>
-      raise Refused({ code: "kept_waiting", status: 202, }, at~, about=None)
+    Waiting => raise Refused({ code: "kept_waiting", }, at~, about=None)
   }
 }
 

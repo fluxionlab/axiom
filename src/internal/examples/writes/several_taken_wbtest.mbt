@@ -16,9 +16,7 @@ struct Lane {
 
 ///|
 fn lane(name : String) -> @m.Pen[Lane] {
-  let taken = (what : String) => {
-    @m.refusal("\{name.to_lower()}_\{what}_taken", status=409)
-  }
+  let taken = (what : String) => @m.refusal("\{name.to_lower()}_\{what}_taken")
   @m.pen(
     @m.name(name),
     c => {
@@ -40,11 +38,11 @@ fn lane(name : String) -> @m.Pen[Lane] {
       [
         @m.check(
           x => x[l.size].less(@m.lit(100L)),
-          or_refuse=@m.refusal("\{name.to_lower()}_too_wide", status=422),
+          or_refuse=@m.refusal("\{name.to_lower()}_too_wide"),
         ),
         @m.check(
           x => x[l.size].at_least(@m.lit(1L)),
-          or_refuse=@m.refusal("\{name.to_lower()}_too_narrow", status=422),
+          or_refuse=@m.refusal("\{name.to_lower()}_too_narrow"),
         ),
       ]
     },

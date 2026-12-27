@@ -34,7 +34,7 @@ struct Dancer {
 }
 
 ///|
-let over_the_most : @m.Refusal = @m.refusal("over_the_most", status=409)
+let over_the_most : @m.Refusal = @m.refusal("over_the_most")
 
 ///|
 /// The most a dancer has is a column of the troupe that never changes.

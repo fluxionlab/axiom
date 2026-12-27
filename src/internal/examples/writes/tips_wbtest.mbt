@@ -17,9 +17,7 @@ let tipster_pen : @m.Pen[Tipster] = @m.pen(
       on=[Presence::Left],
     ),
   },
-  keys=t => {
-    [@m.key([t.number.col()], or_refuse=@m.refusal("number_taken", status=409))]
-  },
+  keys=t => [@m.key([t.number.col()], or_refuse=@m.refusal("number_taken"))],
 )
 
 ///|

@@ -58,9 +58,7 @@ fn boat_checked(
       since: c.mutable("since", @m.time),
       mark: c.col("mark", @m.personal(@m.text(least=0, most=20))),
     },
-    checks=b => {
-      [@m.check(x => check(x, b), or_refuse=@m.refusal("not_so", status=409))]
-    },
+    checks=b => [@m.check(x => check(x, b), or_refuse=@m.refusal("not_so"))],
   )
 }
 
@@ -71,7 +69,7 @@ let boat_pen : @m.Pen[Boat] = boat_checked((_, _) => @m.lit(true))
 let boat : @m.Entity[Boat] = boat_pen.entity()
 
 ///|
-let gone_off : @m.Refusal = @m.refusal("gone_off", status=403)
+let gone_off : @m.Refusal = @m.refusal("gone_off")
 
 ///|
 fn pilots(

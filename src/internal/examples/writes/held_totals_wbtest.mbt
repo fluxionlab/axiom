@@ -7,10 +7,10 @@
 // total before it is written, where the database cannot judge it once more.
 
 ///|
-let box_full : @m.Refusal = @m.refusal("box_full", status=409)
+let box_full : @m.Refusal = @m.refusal("box_full")
 
 ///|
-let too_many : @m.Refusal = @m.refusal("too_many", status=409)
+let too_many : @m.Refusal = @m.refusal("too_many")
 
 ///|
 /// `each`: how many coins there may be in each box that stands in it.

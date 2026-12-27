@@ -599,7 +599,7 @@ test "each item of a payload as it was declared" {
       (Run, (k, me) => k.id().equals(me.id())),
     ])
   }
-  let gone = refusal("gone", status=404)
+  let gone = refusal("gone")
   let one = i.arg_id("one", kiosk_name, ways())
   let maybe = i.arg_id_opt("maybe", kiosk_name, anyones())
   let some = i.arg_ids("some", kiosk_name, anyones())

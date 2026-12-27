@@ -46,10 +46,10 @@ let repaint : @m.Interaction[Repaint, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-let zulu : @m.Refusal = @m.refusal("zulu", status=409)
+let zulu : @m.Refusal = @m.refusal("zulu")
 
 ///|
-let alpha : @m.Refusal = @m.refusal("alpha", status=409)
+let alpha : @m.Refusal = @m.refusal("alpha")
 
 ///|
 /// For the swings of the porch that are in this state it refuses with this code.

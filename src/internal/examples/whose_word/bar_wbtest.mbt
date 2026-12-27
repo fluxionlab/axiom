@@ -27,10 +27,10 @@ impl @m.State for Stay with fn next(self) {
 }
 
 ///|
-let gone : @m.Refusal = @m.refusal("gone", status=404)
+let gone : @m.Refusal = @m.refusal("gone")
 
 ///|
-let taken : @m.Refusal = @m.refusal("taken", status=409)
+let taken : @m.Refusal = @m.refusal("taken")
 
 ///|
 struct Bar {

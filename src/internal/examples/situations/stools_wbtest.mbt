@@ -261,7 +261,7 @@ fn Act::ex(self : Act, x : SH, e : SE) -> @m.Then[Stool, Push] {
 }
 
 ///|
-let nobody_in : @m.Refusal = @m.refusal("nobody_in", status=403)
+let nobody_in : @m.Refusal = @m.refusal("nobody_in")
 
 ///|
 /// A hall counts as long as it has room for one, and here only with fewer than so many held.

@@ -86,10 +86,10 @@ priv struct All {
 }
 
 ///|
-let gone : @m.Refusal = @m.refusal("gone", status=404)
+let gone : @m.Refusal = @m.refusal("gone")
 
 ///|
-let bad : @m.Refusal = @m.refusal("bad", status=409)
+let bad : @m.Refusal = @m.refusal("bad")
 
 ///|
 /// Some jars are hit at once, or one with `one`, and each hit causes these rules. `apart`: a band goes round two jars.

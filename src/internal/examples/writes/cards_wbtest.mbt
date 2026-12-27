@@ -81,7 +81,7 @@ let pins : @m.DigestKey = @m.digest_key("pins")
 
 ///|
 let holders : @m.Who[Holder] = @m.callers("holder", of=holder, live=u => {
-  [(u[holder.f.live], @m.refusal("closed", status=403))]
+  [(u[holder.f.live], @m.refusal("closed"))]
 })
 
 ///|

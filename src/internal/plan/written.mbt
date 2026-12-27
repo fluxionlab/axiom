@@ -111,7 +111,7 @@ fn AllWritten::refused(
   at : Array[String],
   why : WhyRefused,
 ) -> Unit {
-  let { code, status: _, } = refusal
+  let { code, } = refusal
   let one = { code, at, why, }
   if !self.refusals.contains(one) {
     self.refusals.push(one)

@@ -526,18 +526,18 @@ async fn Writer::with_their_key(
   their_key : String,
 ) -> Array[Telling] raise @run.Stop {
   let rows = self.query(
-    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\", \"nr\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"nr\"",
+    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"cells\", \"shape\", \"nr\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"nr\"",
     [Text(name), Text(their_key)],
   )
   let out = []
   for row in rows {
     out.push(Telling::{
       id: text_in(row.get_at(0)),
-      nr: number_in(row.get_at(7)),
+      nr: number_in(row.get_at(6)),
       cause: text_in(row.get_at(1)),
-      conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
-      cells: json_in(row.get_at(5)),
-      shape: json_in(row.get_at(6)),
+      conclusion: conclusion_in(row.get_at(2), row.get_at(3)),
+      cells: json_in(row.get_at(4)),
+      shape: json_in(row.get_at(5)),
     })
   }
   out
@@ -803,14 +803,14 @@ async fn Writer::standing_answer(
   let mine = is_completed(cause_words(this.cause).0)
   let items = self.tables.items(this.cause)
   let rows = self.query(
-    "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND r.\"nr\" < b.\"nr\" ORDER BY r.\"nr\" DESC",
+    "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND r.\"nr\" < b.\"nr\" ORDER BY r.\"nr\" DESC",
     [Text(before), Text(process), Text(host.entity), Text(host.id)],
   )
   let last = rows
     .map(row => Standing::{
       received: text_in(row.get_at(0)),
       completed: is_completed(text_in(row.get_at(1))),
-      conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
+      conclusion: conclusion_in(row.get_at(2), row.get_at(3)),
     })
     .filter(one => !(one.conclusion is Some(Closed(_) | Differs)))
   // Those that may be this one told again: the last ones, up to the first of the opposite.

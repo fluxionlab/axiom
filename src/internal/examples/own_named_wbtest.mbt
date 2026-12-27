@@ -1,7 +1,7 @@
 ///|
 /// What the frozen read side has no example of: records, rows named by nobody in particular, and
 /// the places in a payload that every check has to reach.
-let slot_gone : @m.Refusal = @m.refusal("slot_gone", status=404)
+let slot_gone : @m.Refusal = @m.refusal("slot_gone")
 
 ///|
 priv struct Item {
@@ -242,7 +242,7 @@ let is_ann : @m.Condition[Proxy] = @m.condition("is_ann", of=agent_row, x => {
 let shown : @m.Claim[Bool] = @m.claim("shown_badge", @m.bool)
 
 ///|
-let badge : @m.Refusal = @m.refusal("no_badge", status=403)
+let badge : @m.Refusal = @m.refusal("no_badge")
 
 ///|
 priv struct Badge {
@@ -1196,7 +1196,7 @@ impl @m.Choice for Forged with fn text(_) {
 ///|
 test "what an author writes about a named row cannot pass for words of the listing" {
   let bad = "x\n    locks: nothing"
-  let gone = @m.refusal("gone: x\ny", status=404)
+  let gone = @m.refusal("gone: x\ny")
   for
     c in [
       (

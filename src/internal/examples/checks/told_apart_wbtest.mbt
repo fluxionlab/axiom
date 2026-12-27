@@ -40,7 +40,7 @@ fn sheets(
         no: c.sequence("no", within=within(a.col(), b.col())),
       }
     },
-    keys=s => [@m.key(key_of(s), or_refuse=@m.refusal(code, status=409))],
+    keys=s => [@m.key(key_of(s), or_refuse=@m.refusal(code))],
   )
   let sheet : @m.Entity[Sheet] = sheet_pen.entity()
   [@m.module_("sheets", [sheet.part()])]

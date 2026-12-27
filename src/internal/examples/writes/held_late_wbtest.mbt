@@ -36,7 +36,7 @@ struct Chit {
 }
 
 ///|
-let number_taken : @m.Refusal = @m.refusal("number_taken", status=409)
+let number_taken : @m.Refusal = @m.refusal("number_taken")
 
 ///|
 let chit_pen : @m.Pen[Chit] = @m.pen(

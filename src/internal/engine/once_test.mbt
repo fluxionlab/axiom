@@ -56,7 +56,7 @@ fn memos(once : Array[String]) -> @plan.Program {
       step(
         "leaves",
         "User",
-        At(ById(MineId, missing=Some(Refuse(refusal("not_found", status=404))))),
+        At(ById(MineId, missing=Some(Refuse(refusal("not_found"))))),
         [Set(put("standing", Lit(Choice("Stopped"))))],
       ),
     ],

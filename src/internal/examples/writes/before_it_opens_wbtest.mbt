@@ -18,7 +18,7 @@ fn scales(places~ : Bool) -> @m.Module {
     n: c.mutable("n", @m.int),
   })
   let scale : @m.Entity[Scale] = scale_pen.entity()
-  let gone = @m.refusal("no_such_scale", status=404)
+  let gone = @m.refusal("no_such_scale")
   let writes = (i : Reads, n : Int64, place : Int32) => {
     let step : @m.Step[Reads] = @m.at(
       scale,

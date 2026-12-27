@@ -49,7 +49,7 @@ struct Locker {
 }
 
 ///|
-let locker_no : @m.Refusal = @m.refusal("locker_no", status=409)
+let locker_no : @m.Refusal = @m.refusal("locker_no")
 
 ///|
 let locker_pen : @m.Pen[Locker] = @m.pen(

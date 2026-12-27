@@ -191,7 +191,7 @@ pub fn ProcessPlan::lost(self : ProcessPlan) -> StepPlan {
             column=self.column,
             from=self.starts,
             to=self.unknown,
-            or_refuse=Some({ code: "not_waiting", status: 409, }),
+            or_refuse=Some({ code: "not_waiting", }),
           ),
         ]),
       },

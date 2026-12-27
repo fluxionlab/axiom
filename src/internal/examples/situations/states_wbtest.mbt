@@ -214,7 +214,7 @@ async test "there in the first layer, back in the second, there again in the thi
 }
 
 ///|
-let gate_no : @m.Refusal = @m.refusal("GATE", status=409)
+let gate_no : @m.Refusal = @m.refusal("GATE")
 
 ///|
 fn gated_way(gated : Bool) -> @m.Pen[Way] {

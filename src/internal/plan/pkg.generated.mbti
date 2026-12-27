@@ -902,7 +902,6 @@ pub impl @debug.Debug for RecordPlan
 #derive(Eq, @debug.Debug)
 pub(all) struct RefusalPlan {
   code : String
-  status : Int32
 }
 
 #derive(Eq, @debug.Debug)

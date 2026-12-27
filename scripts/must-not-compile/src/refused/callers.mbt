@@ -1,6 +1,6 @@
 ///|
 /// Kinds of caller, as they are to be written. All of this compiles.
-pub let nope : @m.Refusal = @m.refusal("nope", status=409)
+pub let nope : @m.Refusal = @m.refusal("nope")
 
 ///|
 pub let person : @m.Who[User] = @m.callers("person", of=user, live=me => {

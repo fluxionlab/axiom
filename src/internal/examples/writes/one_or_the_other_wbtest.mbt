@@ -113,7 +113,7 @@ let trunk_row_pen : @m.Pen[Trunk] = @m.pen(@m.name("Trunk"), c => {
 let trunk_row : @m.Entity[Trunk] = trunk_row_pen.entity()
 
 ///|
-let not_so : @m.Refusal = @m.refusal("not_so", status=409)
+let not_so : @m.Refusal = @m.refusal("not_so")
 
 ///|
 /// Everything that tells which of them it is.

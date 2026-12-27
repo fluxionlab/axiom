@@ -58,16 +58,16 @@ impl @m.State for Going with fn next(self) {
 let start : @m.Time = @m.at_ms(1_750_000_000_000L)
 
 ///|
-let has_left : @m.Refusal = @m.refusal("has_left", status=409)
+let has_left : @m.Refusal = @m.refusal("has_left")
 
 ///|
-let moved_on : @m.Refusal = @m.refusal("moved_on", status=409)
+let moved_on : @m.Refusal = @m.refusal("moved_on")
 
 ///|
-let not_there : @m.Refusal = @m.refusal("not_there", status=409)
+let not_there : @m.Refusal = @m.refusal("not_there")
 
 ///|
-let not_new : @m.Refusal = @m.refusal("not_new", status=409)
+let not_new : @m.Refusal = @m.refusal("not_new")
 
 ///|
 fn told_of(error : Error) -> String {
@@ -158,7 +158,7 @@ struct Errand {
 }
 
 ///|
-let same_errand : @m.Refusal = @m.refusal("same_errand", status=409)
+let same_errand : @m.Refusal = @m.refusal("same_errand")
 
 ///|
 let errand_pen : @m.Pen[Errand] = @m.pen(
@@ -1473,7 +1473,7 @@ fn add_leg_rules(
 }
 
 ///|
-let door_shut : @m.Refusal = @m.refusal("door_shut", status=409)
+let door_shut : @m.Refusal = @m.refusal("door_shut")
 
 ///|
 /// What can be asked of a leg that would come in, and of the errand it would come to.

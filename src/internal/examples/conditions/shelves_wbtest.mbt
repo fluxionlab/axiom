@@ -283,13 +283,13 @@ fn word(most : Int32) -> @m.Type[String] {
 }
 
 ///|
-let missing : @m.Refusal = @m.refusal("missing", status=404)
+let missing : @m.Refusal = @m.refusal("missing")
 
 ///|
-let bad : @m.Refusal = @m.refusal("bad", status=422)
+let bad : @m.Refusal = @m.refusal("bad")
 
 ///|
-let not_so : @m.Refusal = @m.refusal("not_so", status=409)
+let not_so : @m.Refusal = @m.refusal("not_so")
 
 ///|
 fn made(names : Names) -> Made {

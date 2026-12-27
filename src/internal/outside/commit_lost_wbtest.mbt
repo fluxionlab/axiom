@@ -614,7 +614,7 @@ async fn Bench::everything(self : Bench, desk : Desk) -> Unit {
   self.ways.clear()
   // Somebody wants the first of them done; that leaves the way free for the other.
   self.run(
-    "UPDATE \"_Received_\" SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"reason\" = 'too_late'",
+    "UPDATE \"_Received_\" SET \"conclusion\" = NULL, \"reason\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"reason\" = 'too_late'",
   )
   self.sets("b2", "lapses", 2000L)
   self.now = 2000L
@@ -826,7 +826,7 @@ async test "wherever a connection is lost, what waits for an answer that comes t
       // The row goes on by itself; then somebody wants the first of them done after all.
       bench.run("UPDATE \"Bill\" SET \"state\" = 'Off' WHERE \"id\" = 'b1'")
       bench.run(
-        "UPDATE \"_Received_\" SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"reason\" = 'too_late'",
+        "UPDATE \"_Received_\" SET \"conclusion\" = NULL, \"reason\" = NULL, \"tries\" = 0, \"counted_at\" = NULL WHERE \"reason\" = 'too_late'",
       )
     }
     let (right, _) = bench.through(

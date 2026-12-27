@@ -16,10 +16,10 @@ let token_pen : @m.Pen[Token] = @m.pen(@m.name("Token"), c => {
 let token : @m.Entity[Token] = token_pen.entity()
 
 ///|
-let no_token : @m.Refusal = @m.refusal("no_token", status=404)
+let no_token : @m.Refusal = @m.refusal("no_token")
 
 ///|
-let used_up : @m.Refusal = @m.refusal("used_up", status=409)
+let used_up : @m.Refusal = @m.refusal("used_up")
 
 ///|
 struct UseToken {
@@ -454,7 +454,7 @@ async test "postgres: what a check has found before it could hold the row does n
 /// What the caller is told, and of which item.
 async fn told_where(f : async () -> Unit) -> String {
   try f() catch {
-    @m.Refused(code~, about=Some(b), ..) => "\{code}: \{b.field} \{b.rule}"
+    @m.Refused(code~, about=Some(b)) => "\{code}: \{b.field} \{b.rule}"
     @m.Refused(code~, ..) => code
     @app.Broken(what) => "broken: \{what}"
     error => "\{error}"
@@ -579,7 +579,7 @@ struct UseInTime {
 }
 
 ///|
-let past_it : @m.Refusal = @m.refusal("past_it", status=409)
+let past_it : @m.Refusal = @m.refusal("past_it")
 
 ///|
 let use_in_time : @m.Interaction[UseInTime, Unit, User] = @m.interaction(

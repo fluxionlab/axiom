@@ -846,7 +846,7 @@ async fn names_of_nobody(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = opened(driver, club())
   let ends : Array[(String, Conclusion?)] = [
     ("r1", None),
-    ("r2", Some(Refused({ code: "no", status: 409, }))),
+    ("r2", Some(Refused({ code: "no", }))),
     ("r3", Some(GaveUp)),
     ("r4", Some(Differs)),
   ]

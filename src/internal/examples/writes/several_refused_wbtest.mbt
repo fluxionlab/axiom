@@ -50,7 +50,7 @@ struct Bale {
 
 ///|
 fn bale_no(what : String) -> @m.Refusal {
-  @m.refusal(what, status=409)
+  @m.refusal(what)
 }
 
 ///|

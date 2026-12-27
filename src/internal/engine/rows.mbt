@@ -390,11 +390,7 @@ async fn Work::points_somewhere(
     guard there else {
       let at = "\{entity.name}.\{column.name}"
       if self.named(id) {
-        raise @run.Stop::Refused(
-          { code: "not_found", status: 404, },
-          at~,
-          about=None,
-        )
+        raise @run.Stop::Refused({ code: "not_found", }, at~, about=None)
       }
       raise @run.Stop::Broken("\{doing.rule}: \{at} points at no \{to}")
     }
@@ -627,7 +623,7 @@ async fn Work::nothing_points_at_removed(self : Work) -> Unit {
         })
         if ids is [_, ..] {
           raise @run.Stop::Refused(
-            { code: "still_referenced", status: 409, },
+            { code: "still_referenced", },
             at="\{entity}.\{column}",
             about=None,
           )

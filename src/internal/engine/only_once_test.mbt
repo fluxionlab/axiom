@@ -93,7 +93,7 @@ fn does_to_a_crate(
 let done_to : @plan.HostPlan = At(
   ById(
     cell(Event, "Do", "crate", Id("Crate")),
-    missing=Some(Refuse(refusal("not_found", status=404))),
+    missing=Some(Refuse(refusal("not_found"))),
   ),
 )
 
@@ -437,7 +437,7 @@ async test "of a key that one gives up and another takes each has done its own" 
           put("crate", cell(Event, "Do", "crate", Id("Crate"))),
           put("name", number(1L)),
         ],
-        missing=Refuse(refusal("not_found", status=404)),
+        missing=Refuse(refusal("not_found")),
       ),
     ),
     [shuts],
@@ -525,7 +525,7 @@ async test "what is computed from what only all together have changed is by all 
         within: "crate",
         anchor: "Crate",
         of: cell(Event, "Do", "crate", Id("Crate")),
-        missing: Some(refusal("not_found", status=404)),
+        missing: Some(refusal("not_found")),
         if_none: None,
         where_: same(cell(Line, "Part", "at", Int), number(at)),
         order: Unsaid,

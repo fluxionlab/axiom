@@ -244,21 +244,21 @@ async test "what is left is for those who were named, and closing it takes a rea
     let guest = by(Account, "guest")
     let mut refused = 0
     let _ = desk.leftovers(guest) catch {
-      @run.Stop::Refused({ code: "not_allowed", .. }, ..) => {
+      @run.Stop::Refused({ code: "not_allowed", }, ..) => {
         refused += 1
         []
       }
       err => raise err
     }
     let _ = desk.try_again(guest, id) catch {
-      @run.Stop::Refused({ code: "not_allowed", .. }, ..) => {
+      @run.Stop::Refused({ code: "not_allowed", }, ..) => {
         refused += 1
         Waiting
       }
       err => raise err
     }
     desk.close(guest, id, "why") catch {
-      @run.Stop::Refused({ code: "not_allowed", .. }, ..) => refused += 1
+      @run.Stop::Refused({ code: "not_allowed", }, ..) => refused += 1
       err => raise err
     }
     desk.close(clerk, id, " ") catch {
@@ -627,11 +627,7 @@ async fn ends_while_refused(
           while !ending.val {
             @async.sleep(5)
           }
-          raise @run.Refused(
-            { code: "moved_on", status: 409, },
-            at="a rule",
-            about=None,
-          )
+          raise @run.Refused({ code: "moved_on", }, at="a rule", about=None)
         },
       }
       assert_eq(told(two.receive(paid("a", 5L))), then)

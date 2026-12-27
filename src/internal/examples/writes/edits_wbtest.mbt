@@ -65,7 +65,7 @@ fn edit_page_rules(
 }
 
 ///|
-let no_page : @m.Refusal = @m.refusal("no_page", status=404)
+let no_page : @m.Refusal = @m.refusal("no_page")
 
 ///|
 let pages : @m.Module = @m.module_(

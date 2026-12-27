@@ -540,7 +540,7 @@ fn Eye::asks(self : Eye, who : @plan.WhoPlan) -> Asking raise Told {
 
 ///|
 fn told_refusal(r : @plan.RefusalPlan) -> String {
-  "\{r.code} \{r.status}"
+  r.code
 }
 
 ///|
@@ -548,7 +548,7 @@ fn Eye::layer(self : Eye, who : @plan.WhoPlan, at : Int32) -> Asking raise Told 
   let l = self.by.layers[at]
   let me = { entity: l.of, id: Some(l.id), }
   let gone = match who.live {
-    [] => "sign_in_required 401"
+    [] => "sign_in_required"
     [t, ..] => told_refusal(t.or_refuse)
   }
   guard self.world.row(me) is Some(_) else { return No(gone) }
@@ -613,11 +613,11 @@ priv struct Hit {
 /// Whether he is who he says, on every layer. Whether he counts is not asked here.
 fn World::admits(self : World, by : @plan.ByPlan) -> Unit raise Told {
   if by.until is Some(until) && self.now >= until {
-    raise Refused("sign_in_expired 401")
+    raise Refused("sign_in_expired")
   }
   for i, l in by.layers {
     let me = { entity: l.of, id: Some(l.id), }
-    guard l.hung else { raise Refused("not_allowed 403") }
+    guard l.hung else { raise Refused("not_allowed") }
     guard self.row(me) is Some(_) else { raise Refused(told_refusal(l.gone)) }
     if l.through is Some((via, name)) {
       guard i > 0 &&
@@ -669,9 +669,9 @@ fn World::asks(
     raise Refused(
       why.unwrap_or(
         if by.kind is Anyone && by.layers.is_empty() {
-          "sign_in_required 401"
+          "sign_in_required"
         } else {
-          "not_allowed 403"
+          "not_allowed"
         },
       ),
     )
@@ -694,7 +694,7 @@ fn World::asks(
   }
   for path in given {
     if !applying.iter().all(p => shows_it(p, path)) {
-      raise Refused("filter_not_allowed 403")
+      raise Refused("filter_not_allowed")
     }
   }
   for a in query.args {
@@ -712,7 +712,7 @@ fn World::asks(
       }
       guard self.row(there) is Some(_) &&
         { ..eye, line: there, }.any_lets(under) else {
-        raise Refused("not_found 404")
+        raise Refused("not_found")
       }
     }
   }

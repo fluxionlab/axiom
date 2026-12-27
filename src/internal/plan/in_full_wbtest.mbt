@@ -2,10 +2,7 @@
 /// Of the row at hand it is written out what can be, and what is left is still asked of who he is.
 test "whether a row at hand counts is written out as what that asks of its columns" {
   let who = (live : Array[Ast], only : Array[Ast], layer : LayerPlan?) => {
-    let term = (cond : Ast) => TermPlan::{
-      cond,
-      or_refuse: { code: "NO", status: 403, },
-    }
+    let term = (cond : Ast) => TermPlan::{ cond, or_refuse: { code: "NO", }, }
     WhoPlan::{
       kind: Account,
       name: "a",

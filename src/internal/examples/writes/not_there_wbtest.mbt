@@ -16,10 +16,10 @@ let stub_pen : @m.Pen[Stub] = @m.pen(@m.name("Stub"), c => {
 let stub : @m.Entity[Stub] = stub_pen.entity()
 
 ///|
-let no_stub : @m.Refusal = @m.refusal("no_stub", status=404)
+let no_stub : @m.Refusal = @m.refusal("no_stub")
 
 ///|
-let punched_already : @m.Refusal = @m.refusal("punched_already", status=409)
+let punched_already : @m.Refusal = @m.refusal("punched_already")
 
 ///|
 struct OneStub[K] {

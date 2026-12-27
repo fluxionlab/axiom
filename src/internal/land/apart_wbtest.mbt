@@ -27,13 +27,7 @@ fn apart_of(
   code : String,
   while_? : (String, Array[String]),
 ) -> @plan.ApartPlan {
-  {
-    columns,
-    from: "from",
-    until: "until",
-    while_,
-    or_refuse: { code, status: 409, },
-  }
+  { columns, from: "from", until: "until", while_, or_refuse: { code, }, }
 }
 
 ///|

@@ -69,7 +69,7 @@ let slips : @plan.Program = {
         At(
           ById(
             cell(Event, "Mark", "slip", Id("Slip")),
-            missing=Some(Refuse(refusal("not_found", status=404))),
+            missing=Some(Refuse(refusal("not_found"))),
           ),
         ),
         [Set(put("note", cell(Event, "Mark", "n", Int)))],

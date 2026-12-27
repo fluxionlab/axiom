@@ -30,7 +30,7 @@ let chest_pen : @m.Pen[Chest] = @m.pen(@m.name("Chest"), c => {
 let chest : @m.Entity[Chest] = chest_pen.entity()
 
 ///|
-let no_chest : @m.Refusal = @m.refusal("no_chest", status=404)
+let no_chest : @m.Refusal = @m.refusal("no_chest")
 
 ///|
 struct Where {

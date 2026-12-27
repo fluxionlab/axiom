@@ -234,7 +234,7 @@ async fn only_read(
 }
 
 ///|
-let only_one : @m.Refusal = @m.refusal("only_one", status=409)
+let only_one : @m.Refusal = @m.refusal("only_one")
 
 ///|
 fn[E, H] at_place(pen : @m.Pen[E], place : Int32) -> PutInTurn[H] {

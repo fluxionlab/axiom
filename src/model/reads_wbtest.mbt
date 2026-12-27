@@ -2,7 +2,7 @@
 
 ///|
 let clerk : Who[Kiosk] = callers("clerk", of=kiosk, live=me => {
-  [(me[kiosk.f.open], refusal("closed", status=403))]
+  [(me[kiosk.f.open], refusal("closed"))]
 })
 
 ///|

@@ -43,7 +43,7 @@ let new_card : Array[@plan.EffectPlan] = [
 let the_card : @plan.HostPlan = At(
   ById(
     of_stamp("card", Opt(Id("Card"))),
-    missing=Some(Refuse(refusal("not_found", status=404))),
+    missing=Some(Refuse(refusal("not_found"))),
   ),
 )
 
@@ -67,7 +67,7 @@ let copied : Array[@plan.StepPlan] = [
     At(
       ById(
         cell(Event, "Copy", "card", Id("Card")),
-        missing=Some(Refuse(refusal("not_found", status=404))),
+        missing=Some(Refuse(refusal("not_found"))),
       ),
     ),
     [Set(put("copy", cell(Host, "Card", "title", words)))],
@@ -88,7 +88,7 @@ fn ways_to_write() -> Array[Way] {
     hidden: ["Card copy", "Card title"],
   }
   let card = of_stamp("card", Opt(Id("Card")))
-  let not_found : @plan.ThenPlan = Refuse(refusal("not_found", status=404))
+  let not_found : @plan.ThenPlan = Refuse(refusal("not_found"))
   let whose = put("owner", of_stamp("who", Id("User")))
   let computed = (name : String, column : String, formula : @plan.FormulaPlan) => {
     name,
@@ -240,7 +240,7 @@ fn ways_to_write() -> Array[Way] {
             within: "card",
             anchor: "Card",
             of: cell(Event, "Copy", "card", Id("Card")),
-            missing: Some(refusal("not_found", status=404)),
+            missing: Some(refusal("not_found")),
             if_none: None,
             where_: Lit(Bool(true)),
             order: Unsaid,
@@ -396,7 +396,7 @@ fn stamping(way : Way, replays : Bool) -> @plan.Program {
           At(
             ById(
               cell(Event, "Wipe", "card", Id("Card")),
-              missing=Some(Refuse(refusal("not_found", status=404))),
+              missing=Some(Refuse(refusal("not_found"))),
             ),
           ),
           [

@@ -17,7 +17,7 @@ let crates : @plan.Program = {
     @plan.HostPlan::At(
       ById(
         cell(Event, ask, "crate", Id("Crate")),
-        missing=Some(Refuse(refusal("not_found", status=404))),
+        missing=Some(Refuse(refusal("not_found"))),
       ),
     )
   }
@@ -72,7 +72,7 @@ let crates : @plan.Program = {
       within: "crate",
       anchor: "Crate",
       of: the_crate,
-      missing: Some(refusal("not_found", status=404)),
+      missing: Some(refusal("not_found")),
       if_none: None,
       where_,
       order: Unsaid,
@@ -193,7 +193,7 @@ let crates : @plan.Program = {
           At(
             ById(
               cell(Event, "Found", "whom", Id("User")),
-              missing=Some(Refuse(refusal("not_found", status=404))),
+              missing=Some(Refuse(refusal("not_found"))),
             ),
           ),
           [
@@ -318,9 +318,7 @@ let crates : @plan.Program = {
         step(
           "leaves",
           "User",
-          At(
-            ById(MineId, missing=Some(Refuse(refusal("not_found", status=404)))),
-          ),
+          At(ById(MineId, missing=Some(Refuse(refusal("not_found"))))),
           [
             Moves(
               column="standing",
@@ -1210,7 +1208,7 @@ async test "what no rule has changed alone is by all that have changed it togeth
         within: "crate",
         anchor: "Crate",
         of: cell(Event, "Clear", "crate", Id("Crate")),
-        missing: Some(refusal("not_found", status=404)),
+        missing: Some(refusal("not_found")),
         if_none: None,
         where_: same(cell(Line, "Part", "at", Int), number(at)),
         order: Unsaid,

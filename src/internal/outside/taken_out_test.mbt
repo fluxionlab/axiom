@@ -34,7 +34,7 @@ fn if_named(name : String) -> @plan.WhoPlan {
           ),
           Lit(Of(words, Text(name))),
         ]),
-        or_refuse: refusal("not_counted", status=403),
+        or_refuse: refusal("not_counted"),
       },
     ],
   }
@@ -248,12 +248,7 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
           step(
             "leaves",
             "User",
-            At(
-              ById(
-                MineId,
-                missing=Some(Refuse(refusal("not_found", status=404))),
-              ),
-            ),
+            At(ById(MineId, missing=Some(Refuse(refusal("not_found"))))),
             [moves(["Active"], "Left")],
           ),
         ],

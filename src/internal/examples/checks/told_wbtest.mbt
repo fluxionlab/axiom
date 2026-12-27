@@ -3,7 +3,7 @@
 
 ///|
 fn because(code : String) -> @m.Refusal {
-  @m.refusal(code, status=409)
+  @m.refusal(code)
 }
 
 ///|
@@ -375,7 +375,7 @@ fn where_told(why : @plan.WhyRefused) -> String {
 test "no code that is declared is left out, however the walk goes" {
   let cap = @kernel.Cap::mint()
   let plans = told_app().map(m => m.plan(cap))
-  // What the plans say themselves, taken as text: a refusal is a code with a status, wherever it stands.
+  // What the plans say themselves, taken as text: a refusal is a code and nothing else, wherever it stands.
   let declared = []
   let parts = @debug.to_string(plans.map(m => (m.parts, m.wires, m.derived)))
     .split("code: \"")
@@ -383,7 +383,7 @@ test "no code that is declared is left out, however the walk goes" {
     .collect()
   for part in parts[1:] {
     guard part.split("\"").collect() is [code, after, ..] &&
-      after.trim(chars=", \n").has_prefix("status:") else {
+      after.trim(chars=", \n").has_prefix("}") else {
       continue
     }
     if !declared.contains(code.to_owned()) {

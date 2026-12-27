@@ -1,5 +1,5 @@
 ///|
-let bad_value : @plan.RefusalPlan = { code: "bad_value", status: 422, }
+let bad_value : @plan.RefusalPlan = { code: "bad_value", }
 
 ///|
 /// What is wrong with the payload by itself: an item outside the bounds of its type is the caller's
@@ -38,7 +38,7 @@ async fn Work::payload_holds(
       for id in ids {
         if seen.contains(id) {
           raise @run.Stop::Refused(
-            { code: "named_twice", status: 409, },
+            { code: "named_twice", },
             at="\{name}.\{item.name}",
             about=None,
           )
@@ -178,11 +178,7 @@ async fn Work::rows_told_of_are_there(
   self.read_ahead(told, one => ignore(self.store.get(one.1)))
   for one in told {
     guard self.ask(() => self.store.get(one.1)) is Some(_) else {
-      raise @run.Stop::Refused(
-        { code: "not_found", status: 404, },
-        at=one.0,
-        about=None,
-      )
+      raise @run.Stop::Refused({ code: "not_found", }, at=one.0, about=None)
     }
   }
 }

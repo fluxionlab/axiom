@@ -64,7 +64,7 @@ let spent_pen : @m.Pen[Spent] = @m.pen(@m.name("Spent"), c => {
 let spent : @m.Entity[Spent] = spent_pen.entity()
 
 ///|
-let empty_ : @m.Refusal = @m.refusal("empty", status=409)
+let empty_ : @m.Refusal = @m.refusal("empty")
 
 ///|
 struct Spend {

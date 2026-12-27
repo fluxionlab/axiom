@@ -154,19 +154,19 @@ let refund_pen : @m.Pen[Refund] = @m.pen(@m.name("Refund"), c => {
 let refund : @m.Entity[Refund] = refund_pen.entity()
 
 ///|
-let no_offer : @m.Refusal = @m.refusal("offer_not_found", status=404)
+let no_offer : @m.Refusal = @m.refusal("offer_not_found")
 
 ///|
-let bad_amount : @m.Refusal = @m.refusal("bad_amount", status=422)
+let bad_amount : @m.Refusal = @m.refusal("bad_amount")
 
 ///|
-let no_order : @m.Refusal = @m.refusal("order_not_found", status=404)
+let no_order : @m.Refusal = @m.refusal("order_not_found")
 
 ///|
-let bad_offer : @m.Refusal = @m.refusal("bad_offer", status=422)
+let bad_offer : @m.Refusal = @m.refusal("bad_offer")
 
 ///|
-let moved_on : @m.Refusal = @m.refusal("moved_on", status=409)
+let moved_on : @m.Refusal = @m.refusal("moved_on")
 
 ///|
 struct MakeOffer {

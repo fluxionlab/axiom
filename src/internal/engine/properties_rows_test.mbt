@@ -83,7 +83,7 @@ let attic : @plan.Program = {
   }
   let a_box = item("box", Id("Box"))
   let to_thing = hop("thing", "Thing")
-  let gone = refusal("not_found", status=404)
+  let gone = refusal("not_found")
   whole({
     ..@plan.Program::empty(),
     entities: [left_behind, boxes, things, notes],

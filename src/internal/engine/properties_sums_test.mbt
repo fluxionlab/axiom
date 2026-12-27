@@ -44,7 +44,7 @@ let trees : @plan.Program = {
   }
   let what = cell(Event, "Turn", "what", Int)
   let when = (i : Int64) => @plan.GuardPlan::When(same(what, number(i)))
-  let gone = refusal("not_found", status=404)
+  let gone = refusal("not_found")
   let moves = (from, to) => {
     @plan.EffectPlan::Moves(
       column="state",

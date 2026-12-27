@@ -182,7 +182,7 @@ pub fn[Q, E] query(String, of~ : Entity[E], under~ : Array[Grant[E]], at_most~ :
 
 pub fn[L, U] record(Who[U], (Asks[L, U]) -> L, checks? : (L) -> Array[Check[L]]) -> Record[L]
 
-pub fn refusal(String, status~ : Int32) -> Refusal
+pub fn refusal(String) -> Refusal
 
 pub fn[H, V] refuse(Refusal) -> Then[H, V]
 
@@ -247,7 +247,7 @@ pub(all) suberror BadValue {
 
 #derive(@debug.Debug)
 pub(all) suberror Refused {
-  Refused(code~ : String, status~ : Int32, about~ : BadInput?)
+  Refused(code~ : String, about~ : BadInput?)
 }
 
 // Types and methods

@@ -2,7 +2,6 @@
 #derive(Eq, Debug)
 pub(all) struct RefusalPlan {
   code : String
-  status : Int32
 }
 
 ///|

@@ -53,7 +53,7 @@ let wind : @m.Interaction[Wind, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-let tangled : @m.Refusal = @m.refusal("TANGLED", status=409)
+let tangled : @m.Refusal = @m.refusal("TANGLED")
 
 ///|
 /// The first reel is there, and it is refused.

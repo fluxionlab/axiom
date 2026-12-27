@@ -322,7 +322,7 @@ let promised : Array[Example] = [
     "newborn_given",
     "of what is given, which is no row",
     letters(_ => [], checks=[
-      @m.check(i => i.newborn(), or_refuse=@m.refusal("old", status=409)),
+      @m.check(i => i.newborn(), or_refuse=@m.refusal("old")),
     ]),
     [
       "C62 Pass: asks whether what is given was made in this dispatch (newborn), and it is no row: ask it in a rule about the row that is meant",
@@ -415,7 +415,7 @@ let promised : Array[Example] = [
           [
             @m.check(
               x => x[b.lit_at].minute_of_day(@m.lit(nowhere)).less(@m.lit(720)),
-              or_refuse=@m.refusal("too_late", status=409),
+              or_refuse=@m.refusal("too_late"),
             ),
           ]
         },
@@ -538,14 +538,7 @@ fn checked_by(
   let box_pen : @m.Pen[Box] = @m.pen(
     @m.name("Box"),
     c => { n: c.mutable("n", @m.int), },
-    checks=b => {
-      [
-        @m.check(
-          x => cond(x[b.n]),
-          or_refuse=@m.refusal("too_many", status=409),
-        ),
-      ]
-    },
+    checks=b => [@m.check(x => cond(x[b.n]), or_refuse=@m.refusal("too_many"))],
   )
   let box : @m.Entity[Box] = box_pen.entity()
   bulbs([most.part(), box.part()])
@@ -668,7 +661,7 @@ let tag_pen : @m.Pen[Tag] = @m.pen(
     shop: c.refers("shop_id", shop.name),
     times: c.mutable("times", @m.int),
   },
-  keys=t => [@m.key([t.shop.col()], or_refuse=@m.refusal("tagged", status=409))],
+  keys=t => [@m.key([t.shop.col()], or_refuse=@m.refusal("tagged"))],
 )
 
 ///|

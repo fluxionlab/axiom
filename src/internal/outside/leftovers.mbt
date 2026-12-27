@@ -5,7 +5,7 @@ const TooLong : Int64 = 3_600_000
 ///|
 async fn Desk::minds(self : Desk, by : @plan.ByPlan) -> Unit raise @run.Stop {
   let refused = @run.Refused(
-    { code: "not_allowed", status: 403, },
+    { code: "not_allowed", },
     at="unfinished",
     about=None,
   )
@@ -268,7 +268,7 @@ async fn Desk::try_again(
   self.minds(by)
   let what = self.within(unsure=Anew, async fn(tx) {
     match self.choose(tx, id) {
-      Some({ code: "not_found", .. }) => self.other(tx, id)
+      Some({ code: "not_found", }) => self.other(tx, id)
       Some(why) => No(why)
       None => Received
     }

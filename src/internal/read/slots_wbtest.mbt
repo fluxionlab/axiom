@@ -121,7 +121,7 @@ async fn no_way_in(h : Halls) -> Unit {
   let picture = answer(() => {
     content(h.env, h.tables, by, one_card.plan(cap), c3, show="picture")
   })
-  inspect(picture, content="not_found 404")
+  inspect(picture, content="not_found")
   // What is handed back for the second time.
   let again = h.within(tx => {
     gives_now(
@@ -142,11 +142,8 @@ async fn no_way_in(h : Halls) -> Unit {
     ),
   )
   // An argument that names it, and a payload.
-  inspect(answer(() => h.page(ben, one_card, c3)), content="not_found 404")
-  inspect(
-    answer(() => h.named(ann, cancel, one("b2"))),
-    content="not_found 404",
-  )
+  inspect(answer(() => h.page(ben, one_card, c3)), content="not_found")
+  inspect(answer(() => h.named(ann, cancel, one("b2"))), content="not_found")
   // Asking of a row he sees whether there is one. Of the second slot there is a booking, by Ben.
   assert_eq(h.page(ann, taken, {}).rows.map(r => r.id), ["s1"])
   assert_eq(h.page(ann, free, {}).rows.map(r => r.id), ["s2"])
@@ -293,7 +290,7 @@ async fn seventy_thousand_ids(h : Halls) -> Unit {
   )
   inspect(
     answer(() => h.page(@m.not_signed_in, open, ids_of(["c1", ..all]))),
-    content="not_found 404",
+    content="not_found",
   )
   h.within(tx => {
     a_copy(tx, h, "Booking", "b1", {
@@ -317,7 +314,7 @@ async fn seventy_thousand_ids(h : Halls) -> Unit {
     hers[69_999] is { item: "bookings.69999", way: Some("guest"), .. },
   )
   // One among them is not hers.
-  inspect(answer(() => named([..all, "b2"])), content="not_found 404")
+  inspect(answer(() => named([..all, "b2"])), content="not_found")
 }
 
 ///|

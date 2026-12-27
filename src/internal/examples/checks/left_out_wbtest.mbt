@@ -31,7 +31,7 @@ let card_pen : @m.Pen[Card] = @m.pen(
       worked: c.derived("worked", @m.int),
     }
   },
-  keys=c => [@m.key([c.n.col()], or_refuse=@m.refusal("taken", status=409))],
+  keys=c => [@m.key([c.n.col()], or_refuse=@m.refusal("taken"))],
 )
 
 ///|

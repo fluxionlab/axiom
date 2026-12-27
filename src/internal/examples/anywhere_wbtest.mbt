@@ -43,7 +43,7 @@ fn plain_entity(
 }
 
 ///|
-let refused_so : @plan.RefusalPlan = { code: "no", status: 409, }
+let refused_so : @plan.RefusalPlan = { code: "no", }
 
 ///|
 let holds_always : @plan.Ast = Lit(Bool(true))

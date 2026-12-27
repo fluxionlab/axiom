@@ -35,16 +35,16 @@ impl @m.State for Phase with fn next(self) {
 }
 
 ///|
-let not_found : @m.Refusal = @m.refusal("not_found", status=404)
+let not_found : @m.Refusal = @m.refusal("not_found")
 
 ///|
-let over : @m.Refusal = @m.refusal("over", status=409)
+let over : @m.Refusal = @m.refusal("over")
 
 ///|
-let full : @m.Refusal = @m.refusal("full", status=409)
+let full : @m.Refusal = @m.refusal("full")
 
 ///|
-let shut_out : @m.Refusal = @m.refusal("shut_out", status=403)
+let shut_out : @m.Refusal = @m.refusal("shut_out")
 
 ///|
 /// Its row goes from open to this.

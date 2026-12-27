@@ -49,10 +49,10 @@ let hut_pen : @m.Pen[Hut] = @m.pen(@m.name("Hut"), c => {
 let hut : @m.Entity[Hut] = hut_pen.entity()
 
 ///|
-let thirteen : @m.Refusal = @m.refusal("thirteen", status=409)
+let thirteen : @m.Refusal = @m.refusal("thirteen")
 
 ///|
-let book_is_shut : @m.Refusal = @m.refusal("book_is_shut", status=409)
+let book_is_shut : @m.Refusal = @m.refusal("book_is_shut")
 
 ///|
 struct Scrawl {
@@ -70,7 +70,7 @@ struct Scrawl {
 }
 
 ///|
-let not_signed : @m.Refusal = @m.refusal("not_signed", status=409)
+let not_signed : @m.Refusal = @m.refusal("not_signed")
 
 ///|
 let scrawl : @m.Entity[Scrawl] = scrawl_of(None).entity()

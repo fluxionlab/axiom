@@ -531,11 +531,7 @@ fn Bench::process(
     dispatch: cause => self.dispatch(hold, cause),
     admit: (who, by) => {
       if who.name != by.name {
-        raise @run.Refused(
-          { code: "not_allowed", status: 403, },
-          at="a test",
-          about=None,
-        )
+        raise @run.Refused({ code: "not_allowed", }, at="a test", about=None)
       }
     },
     line,
@@ -640,8 +636,7 @@ async fn Bench::dispatch(
       }
     }
     match self.ways.get(what) {
-      Some(Says(code)) =>
-        raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+      Some(Says(code)) => raise @run.Refused({ code, }, at="a rule", about=None)
       Some(Breaks) => raise @run.Broken("a fault")
       Some(NoTime) => raise @run.Stop::Again("a lock")
       Some(Older) => raise @run.Outdated
@@ -729,8 +724,7 @@ async fn Bench::goes_off(
       return false
     }
     match self.ways.get(what) {
-      Some(Says(code)) =>
-        raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+      Some(Says(code)) => raise @run.Refused({ code, }, at="a rule", about=None)
       Some(Breaks) => raise @run.Broken("a fault")
       Some(NoTime) => raise @run.Stop::Again("a lock")
       Some(Older) => raise @run.Outdated
@@ -764,8 +758,7 @@ async fn Bench::goes_off(
 /// All attempts are used up.
 async fn Bench::unclear(self : Bench, id : String) -> @run.Outcome {
   match self.ways.get("\{id} unknown") {
-    Some(Says(code)) =>
-      raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+    Some(Says(code)) => raise @run.Refused({ code, }, at="a rule", about=None)
     Some(_) => raise @run.Broken("a fault")
     None => ()
   }

@@ -121,13 +121,13 @@ fn new_thing(
 ///|
 /// The box that was named.
 let named : @plan.HostPlan = At(
-  ById(the_box, missing=Some(Refuse(refusal("not_found", status=404)))),
+  ById(the_box, missing=Some(Refuse(refusal("not_found")))),
 )
 
 ///|
 /// The box of the thing that has caused it.
 let around : @plan.HostPlan = At(
-  ById(its_box, missing=Some(Refuse(refusal("not_found", status=404)))),
+  ById(its_box, missing=Some(Refuse(refusal("not_found")))),
 )
 
 ///|
@@ -142,7 +142,7 @@ fn things(
     within: "box",
     anchor: "Box",
     of,
-    missing: Some(refusal("not_found", status=404)),
+    missing: Some(refusal("not_found")),
     if_none: None,
     where_,
     order,
@@ -785,7 +785,7 @@ async test "two would make one row" {
   let its_box : @plan.HostPlan = At(
     ById(
       cell(Event, "Tag", "box", Id("Box")),
-      missing=Some(Refuse(refusal("not_found", status=404))),
+      missing=Some(Refuse(refusal("not_found"))),
     ),
   )
   let counts = step("w", "Box", its_box, [
@@ -1214,7 +1214,7 @@ async test "where no two may have one place in the line, a key says so and refus
 async test "what is needed before, and is another afterwards" {
   let need = (as_read : String?) => @plan.NeedPlan::{
     entity: "Box",
-    find: ById(the_box, missing=Some(Refuse(refusal("not_found", status=404)))),
+    find: ById(the_box, missing=Some(Refuse(refusal("not_found")))),
     cond: Apply(AtMost, [told("x"), plus(number(2L), of_box("sum"))]),
     or_refuse: refusal("too_little"),
     as_read,

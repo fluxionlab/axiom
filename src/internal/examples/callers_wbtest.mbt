@@ -3,13 +3,13 @@
 // by a table, not written anew.
 
 ///|
-let nope : @m.Refusal = @m.refusal("nope", status=409)
+let nope : @m.Refusal = @m.refusal("nope")
 
 ///|
 let r10_vip : @m.Who[User] = person.only(
   "vips",
   me => me[user.f.name].equals(@m.lit("nobody")),
-  or_refuse=@m.refusal("vip_only", status=403),
+  or_refuse=@m.refusal("vip_only"),
 )
 
 ///|
@@ -736,10 +736,10 @@ let q66x_actdo : @m.Interaction[Unit, Unit, Q66xCrew] = @m.interaction(
 )
 
 ///|
-let q68_paused_ : @m.Refusal = @m.refusal("paused", status=403)
+let q68_paused_ : @m.Refusal = @m.refusal("paused")
 
 ///|
-let q68_gone_ : @m.Refusal = @m.refusal("gone", status=403)
+let q68_gone_ : @m.Refusal = @m.refusal("gone")
 
 ///|
 struct Q68Acct {
@@ -780,10 +780,10 @@ let q68_actdo : @m.Interaction[Unit, Unit, Q68Acct] = @m.interaction(
 )
 
 ///|
-let q68b_paused_ : @m.Refusal = @m.refusal("paused", status=403)
+let q68b_paused_ : @m.Refusal = @m.refusal("paused")
 
 ///|
-let q68b_gone_ : @m.Refusal = @m.refusal("gone", status=403)
+let q68b_gone_ : @m.Refusal = @m.refusal("gone")
 
 ///|
 struct Q68bAcct {
@@ -824,10 +824,10 @@ let q68b_actdo : @m.Interaction[Unit, Unit, Q68bAcct] = @m.interaction(
 )
 
 ///|
-let q68c_paused_ : @m.Refusal = @m.refusal("paused", status=403)
+let q68c_paused_ : @m.Refusal = @m.refusal("paused")
 
 ///|
-let q68c_gone_ : @m.Refusal = @m.refusal("gone", status=403)
+let q68c_gone_ : @m.Refusal = @m.refusal("gone")
 
 ///|
 struct Q68cAcct {
@@ -895,10 +895,10 @@ let q68d_actdo : @m.Interaction[Unit, Unit, Q68dSeat8] = @m.interaction(
 )
 
 ///|
-let q68x_paused_ : @m.Refusal = @m.refusal("paused", status=403)
+let q68x_paused_ : @m.Refusal = @m.refusal("paused")
 
 ///|
-let q68x_gone_ : @m.Refusal = @m.refusal("gone", status=403)
+let q68x_gone_ : @m.Refusal = @m.refusal("gone")
 
 ///|
 struct Q68xAcct {
@@ -939,10 +939,10 @@ let q68x_actdo : @m.Interaction[Unit, Unit, Q68xAcct] = @m.interaction(
 )
 
 ///|
-let q68y_paused_ : @m.Refusal = @m.refusal("paused", status=403)
+let q68y_paused_ : @m.Refusal = @m.refusal("paused")
 
 ///|
-let q68y_gone_ : @m.Refusal = @m.refusal("gone", status=403)
+let q68y_gone_ : @m.Refusal = @m.refusal("gone")
 
 ///|
 struct Q68yAcct {
@@ -1890,7 +1890,7 @@ let w21_aide_row_pen : @m.Pen[W21Aide] = @m.pen(@m.name("Aide"), c => {
 let w21_aide_row : @m.Entity[W21Aide] = w21_aide_row_pen.entity()
 
 ///|
-let w21_quiet : @m.Refusal = @m.refusal("quiet", status=409)
+let w21_quiet : @m.Refusal = @m.refusal("quiet")
 
 ///|
 let w21_aide : @m.Who[W21Aide] = @m.callers("aide", of=w21_aide_row, live=me => {
@@ -1939,7 +1939,7 @@ let w22_aide_row_pen : @m.Pen[W22Aide] = @m.pen(@m.name("Aide"), c => {
 let w22_aide_row : @m.Entity[W22Aide] = w22_aide_row_pen.entity()
 
 ///|
-let w22_quiet : @m.Refusal = @m.refusal("quiet", status=409)
+let w22_quiet : @m.Refusal = @m.refusal("quiet")
 
 ///|
 let w22_aide : @m.Who[W22Aide] = @m.callers("aide", of=w22_aide_row, live=me => {
@@ -1999,7 +1999,7 @@ let w23_aide_row_pen : @m.Pen[W23Aide] = @m.pen(@m.name("Aide"), c => {
 let w23_aide_row : @m.Entity[W23Aide] = w23_aide_row_pen.entity()
 
 ///|
-let w23_quiet : @m.Refusal = @m.refusal("quiet", status=409)
+let w23_quiet : @m.Refusal = @m.refusal("quiet")
 
 ///|
 let w23_aide : @m.Who[W23Aide] = @m.callers("aide", of=w23_aide_row, live=me => {

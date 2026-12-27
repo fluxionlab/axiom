@@ -155,7 +155,7 @@ fn Work::not_there(
     )
   }
   if id is Text(id) && self.named(id) {
-    return Refused({ code: "not_found", status: 404, }, at=rule, about=None)
+    return Refused({ code: "not_found", }, at=rule, about=None)
   }
   Broken(
     "\{rule}: there is no such \{entity}, and what is done then is not said",
