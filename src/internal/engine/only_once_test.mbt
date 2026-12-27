@@ -19,6 +19,7 @@ fn does_to_a_crate(
       column("flag", Bool, Kept(Ok(Bool(false)))),
       state("state", ["Open", "Shut"], ["Open"], [("Open", ["Shut"])]),
     ],
+    projects: None,
   }
   let key = (while_ : (String, Array[String])?) => @plan.KeyPlan::{
     columns: ["crate", "name"],
@@ -72,7 +73,7 @@ fn does_to_a_crate(
         column: "tags",
         formula: Count,
         source: "Tag",
-        by: "crate",
+        by: Refers("crate"),
         where_: yes,
       },
       {
@@ -80,7 +81,7 @@ fn does_to_a_crate(
         column: "tagged",
         formula: Sum(cell(Line, "Tag", "n", Int)),
         source: "Tag",
-        by: "crate",
+        by: Refers("crate"),
         where_: yes,
       },
     ],
@@ -605,7 +606,7 @@ async test "what is computed is changed by whoever has made it another, and not 
           by=cell(Line, "Crate", "note", Int),
         ),
         source: "Crate",
-        by: "owner",
+        by: Refers("owner"),
         where_: yes,
       },
     ],

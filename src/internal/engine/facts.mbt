@@ -6,19 +6,27 @@ priv struct Facts {
   /// The columns that cannot become anything else while the row is there.
   steady : Map[(String, String), Unit]
   /// By the entity that is pointed at: every column that points at its rows, and whether its row goes with the one
-  /// it points at.
+  /// it points at. Those of an entity nobody writes are left out: see `Program::pointing_at`.
   pointing : Map[String, Array[(String, String, Bool)]]
   /// Which columns are computed.
   derived : Map[(String, String), @plan.DerivedPlan]
   /// And from which entity each one is. One that only looks at another row is not among these.
   sources : Map[String, Array[@plan.DerivedPlan]]
+  /// The columns that tell of which group a row is, by what stands in them.
+  groups : Map[(String, String), Unit]
+  /// The entities whose rows are there as long as others are, by how many there are of these.
+  projects : Map[String, @plan.DerivedPlan]
 }
 
 ///|
 fn Facts::new(program : @plan.Program) -> Facts {
   let steady = Map([])
   let pointing : Map[String, Array[(String, String, Bool)]] = Map([])
+  let projects = Map([])
   for entity in program.entities {
+    if entity.projects is Some(d) {
+      projects[entity.name] = d
+    }
     let of = program.limits_of(entity.name)
     for column in entity.columns {
       let at = (entity.name, column.name)
@@ -27,7 +35,7 @@ fn Facts::new(program : @plan.Program) -> Facts {
         (of is Some(l) && l.sequences.iter().any(s => s.0 == column.name)) {
         steady[at] = ()
       }
-      if column.ty.points_to() is Some(to) {
+      if column.ty.points_to() is Some(to) && entity.projects is None {
         let too = of is Some(l) &&
           l.on_remove.get(column.name) is Some(RemoveToo)
         pointing.get_or_init(to, () => []).push((at.0, at.1, too))
@@ -35,14 +43,20 @@ fn Facts::new(program : @plan.Program) -> Facts {
     }
   }
   let derived = Map([])
+  let groups = Map([])
   let sources : Map[String, Array[@plan.DerivedPlan]] = Map([])
   for d in program.derived {
     derived[(d.entity, d.column)] = d
+    if d.by is Alike(pairs) {
+      for pair in pairs {
+        groups[(d.source, pair.0)] = ()
+      }
+    }
     if !(d.formula is Lookup(_)) {
       sources.get_or_init(d.source, () => []).push(d)
     }
   }
-  { steady, pointing, derived, sources, }
+  { steady, pointing, derived, sources, groups, projects, }
 }
 
 ///|

@@ -8,6 +8,7 @@ let memo : @plan.EntityPlan = {
     column("b", words, Fixed),
     column("by", Id("User"), Caller("User")),
   ],
+  projects: None,
 }
 
 ///|

@@ -14,6 +14,7 @@ let slip : @plan.EntityPlan = {
     column("extra", Opt(Int), Kept(Ok(Null))),
     state("state", ["New", "Done"], ["New"], [("New", ["Done"])]),
   ],
+  projects: None,
 }
 
 ///|
@@ -321,6 +322,7 @@ async test "the same name with something else is refused" {
 ///|
 /// A lot is let for so long from when that was received, and nobody can let two of one name.
 let lot : @plan.EntityPlan = {
+  projects: None,
   name: "Lot",
   columns: [column("name", words, Fixed), column("until", Time, Fixed)],
 }

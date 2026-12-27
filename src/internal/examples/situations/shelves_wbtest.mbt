@@ -973,7 +973,7 @@ fn shelves_module(
       }
       w.compute(
         shelf.f.sum,
-        @m.sum(book, by=f.shelf, value=f.n, where_=counted),
+        @m.sum(book, by=f.shelf, value=x => x[f.n], where_=counted),
       )
       w.compute(
         shelf.f.held,

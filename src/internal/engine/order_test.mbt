@@ -68,6 +68,7 @@ let box : @plan.EntityPlan = {
     column("ready", Int, Derived),
     column("best", Opt(Int), Derived),
   ],
+  projects: None,
 }
 
 ///|
@@ -82,6 +83,7 @@ let thing : @plan.EntityPlan = {
     column("k", Int, Kept(Ok(Int(0L)))),
     state("state", ["New", "Done"], ["New"], [("New", ["Done"])]),
   ],
+  projects: None,
 }
 
 ///|
@@ -92,11 +94,19 @@ let tag : @plan.EntityPlan = {
     column("name", Int, Fixed),
     column("n", Int, Mutable),
   ],
+  projects: None,
 }
 
 ///|
 fn in_boxes(column : String, formula : @plan.FormulaPlan) -> @plan.DerivedPlan {
-  { entity: "Box", column, formula, source: "Thing", by: "box", where_: yes, }
+  {
+    entity: "Box",
+    column,
+    formula,
+    source: "Thing",
+    by: Refers("box"),
+    where_: yes,
+  }
 }
 
 ///|

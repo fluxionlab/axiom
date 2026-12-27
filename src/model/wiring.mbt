@@ -9,14 +9,14 @@
 pub struct Formula[E, T, K] {
   priv formula : @plan.FormulaPlan
   priv source : String
-  priv by : String
+  priv by : @plan.GroupPlan
   priv where_ : @plan.Ast
   /// The entity of the rows it is computed from, as it was in hand.
   priv used : Array[@plan.EntityPlan]
 }
 
 ///|
-fn[E, R, T, K] formula(
+fn[E, R, T, K : Belongs] formula(
   of : Entity[R],
   by : Field[R, Id[E], K],
   where_ : (Raw[R, Plain]) -> Expr[R, Plain, Bool],
@@ -25,15 +25,61 @@ fn[E, R, T, K] formula(
   {
     formula,
     source: of.plan.name,
-    by: by.name,
+    by: match by.kept {
+      Some(kept) => Alike(Belongs::alike(kept))
+      None => Refers(by.name)
+    },
     where_: where_({ row: Line, }).ast,
     used: [of.plan],
   }
 }
 
 ///|
+/// One column of a row of `R` that has to be the same as one of a row of `E`.
+pub struct SameAs[R, E] {
+  priv from : String
+  priv to : String
+}
+
+///|
+/// This column is the same as that one of the row it is counted to.
+pub fn[R, E, T, K : Stored, L : Lasting] Field::is_in(
+  self : Field[R, T, K],
+  column : Field[E, T, L],
+) -> SameAs[R, E] {
+  { from: self.name, to: column.name, }
+}
+
+///|
+/// The same where this one may be empty. As long as it is, the row is counted to none.
+pub fn[R, E, T, K : Stored, L : Lasting] Field::maybe_is_in(
+  self : Field[R, T?, K],
+  column : Field[E, T, L],
+) -> SameAs[R, E] {
+  { from: self.name, to: column.name, }
+}
+
+///|
+/// To which row one is counted where nothing refers to it: to the one that has the same in all these columns. In
+/// that one they are a key, `@m.key([..])` without `while_`, and never change; so there is one at the most, and none
+/// may be there. One that is made later begins with all that are there by then.
+pub fn[R, E] alike(
+  first : SameAs[R, E],
+  more~ : Array[SameAs[R, E]] = [],
+) -> Field[R, Id[E], Alike] {
+  {
+    of: "",
+    hops: [],
+    name: first.from,
+    ty: id_type(""),
+    kept: Some({ pairs: [first, ..more].map(p => (p.from, p.to)), }),
+    once: false,
+  }
+}
+
+///|
 /// How many rows of `of` point at this one.
-pub fn[E, R, K : Groups] count(
+pub fn[E, R, K : Belongs] count(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
@@ -42,20 +88,23 @@ pub fn[E, R, K : Groups] count(
 }
 
 ///|
-/// A column of the rows that point at this one, added up.
-pub fn[E, R, T : Amount, K : Groups, L : Stored] sum(
+/// What this comes to for each of the rows that point at this one, added up. Where the numbers go beyond the
+/// largest that can be kept, be it for one row or all together, the whole dispatch ends and nothing is written. To
+/// refuse it instead, bound what comes in by the `checks` of the interaction: those of an entity are asked once
+/// everything has been added up.
+pub fn[E, R, T : Amount, K : Belongs] sum(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
-  value~ : Field[R, T, L],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
   where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
 ) -> Formula[E, T, Derived] {
-  formula(of, by, where_, Sum(Cell(Line, value.path())))
+  formula(of, by, where_, Sum(value({ row: Line, }).ast))
 }
 
 ///|
 /// `value` of the row that points at this one and has the greatest `order`, the greatest id where two
 /// have the same; none where there is no row. With the same column in both it is the maximum.
-pub fn[E, R, T, O : Ordered, K : Groups] latest(
+pub fn[E, R, T, O : Ordered, K : Belongs] latest(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
@@ -68,7 +117,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] latest(
 
 ///|
 /// The same of the row with the least `order`.
-pub fn[E, R, T, O : Ordered, K : Groups] earliest(
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
@@ -82,7 +131,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] earliest(
 ///|
 /// The same as `latest` of a value that may be absent. No row and no value count as one: to tell them apart, count
 /// the rows in another column.
-pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(
+pub fn[E, R, T, O : Ordered, K : Belongs] latest_opt(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?],
@@ -95,7 +144,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(
 
 ///|
 /// The same of personal data that may be absent. `Some(Erased)` is a value that was there and is erased.
-pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(
+pub fn[E, R, T, O : Ordered, K : Belongs] latest_personal_opt(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]],
@@ -109,7 +158,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(
 ///|
 /// The same as `earliest` of a value that may be absent. No row and no value count as one: to tell them apart, count
 /// the rows in another column.
-pub fn[E, R, T, O : Ordered, K : Groups] earliest_opt(
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest_opt(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?],
@@ -122,7 +171,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] earliest_opt(
 
 ///|
 /// The same of personal data that may be absent. `Some(Erased)` is a value that was there and is erased.
-pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest_personal_opt(
   of : Entity[R],
   by~ : Field[R, Id[E], K],
   value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]],
@@ -134,12 +183,15 @@ pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(
 }
 
 ///|
-/// The column of a row further up. It is not kept: whoever asks for it reads it there.
-pub fn[E, T, L] lookup(from : Field[E, T, Walked[L]]) -> Formula[E, T, Derived] {
+/// The column of a row further up, along references of which some may be moved: then it is that of the row they
+/// point at now. It is not kept: whoever asks for it reads it there.
+pub fn[E, T, L : FurtherUp] lookup(
+  from : Field[E, T, L],
+) -> Formula[E, T, Derived] {
   {
     formula: Lookup(from.path()),
     source: from.hops.last().map_or("", h => h.to),
-    by: from.hops.get(0).map_or("", h => h.via),
+    by: Refers(from.hops.get(0).map_or("", h => h.via)),
     where_: Lit(Bool(true)),
     used: [],
   }

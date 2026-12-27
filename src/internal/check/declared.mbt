@@ -311,8 +311,8 @@ let declared : Array[Rule] = [
   {
     id: "C18.no_owner",
     code: "C18",
-    run: columns((_, _, c) => {
-      if unheld(c) {
+    run: columns((w, e, c) => {
+      if w.unheld(e, c) {
         ["is personal: say whose it is (held_by), or erasing will not find it"]
       } else {
         []
@@ -496,7 +496,7 @@ let declared : Array[Rule] = [
       // Data that nobody holds yet may be his; that is told by itself.
       if s.erases is [] ||
         w.holds_data(e.name) ||
-        w.entities.iter().any(e => e.columns.iter().any(unheld)) {
+        w.entities.iter().any(e => e.columns.iter().any(c => w.unheld(e, c))) {
         []
       } else {
         ["erases a \{e.name}, and nothing personal is held by one"]
@@ -744,11 +744,17 @@ fn told_items(
 }
 
 ///|
-/// Personal data of which it is not said whose it is.
-fn unheld(c : @plan.ColumnPlan) -> Bool {
+/// Personal data of which it is not said whose it is. What is looked up is kept where it comes from, and is of
+/// whoever that says.
+fn World::unheld(
+  self : World,
+  e : @plan.EntityPlan,
+  c : @plan.ColumnPlan,
+) -> Bool {
   // A computed one is somebody's as well, be it that there may be no row to compute it from.
   (c.ty is Personal(_, ..) || (c.how is Derived && c.ty.personal())) &&
-  c.owners.iter().all(o => o.shared)
+  c.owners.iter().all(o => o.shared) &&
+  !(@locks.formula(self.program, e.name, c.name) is Some(Lookup(_)))
 }
 
 ///|

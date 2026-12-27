@@ -2,6 +2,28 @@
 // and nobody else can; and what has caused them does not tell them apart.
 
 ///|
+fn[V] leaves(g : @m.Host[Guest, V]) -> @m.Then[Guest, V] {
+  guest_pen.apply(
+    g.moves(guest.f.stay, from=[Here, Regular], to=Left, or_refuse=taken),
+  )
+}
+
+///|
+fn[H] a_round(of : @m.Expr[H, Go, @m.Id[Bar]]) -> @m.Then[H, Go] {
+  round_pen.births(_ => [round.f.bar.from(of), round.f.n.from(@m.lit(1L))])
+}
+
+///|
+/// Whether the second has found what it does something for.
+async fn found(t : @trial.Trial, id : @m.Id[Bar]) -> String {
+  if t.rows(round).filter(r => r[round.f.bar] == id) is [] {
+    "found nothing"
+  } else {
+    "found it"
+  }
+}
+
+///|
 let meetings : Array[Meeting] = [
   {
     name: "a cell",
@@ -152,6 +174,65 @@ let meetings : Array[Meeting] = [
     },
   },
   {
+    name: "a row that stands for others",
+    say: [OfPint],
+    // The first brings the first of them, and the second does something where there are any.
+    rules: (i, first, second) => {
+      [
+        at_bar(i, first, (b, e) => @m.always(a_pint(b.id(), e[i.guest], 3L))),
+        @m.at(
+          size,
+          e => {
+            @m.by_key(
+              [size.f.bar.matches(e[i.bar]), size.f.n.matches(@m.lit(3L))],
+              missing=@m.skip(),
+            )
+          },
+          (x, _) => in_turn(@m.always(a_round(x[size.f.bar])), second),
+        ),
+      ]
+    },
+    tells: found,
+  },
+  {
+    name: "a row that stands for those that count",
+    say: [OfGuest],
+    rules: (i, first, second) => {
+      [
+        at_guest(i, first, (g, _) => @m.always(leaves(g))),
+        @m.at(
+          party,
+          e => @m.by_key([party.f.bar.matches(e[i.bar])], missing=@m.skip()),
+          (x, _) => in_turn(@m.always(a_round(x[party.f.bar])), second),
+        ),
+      ]
+    },
+    tells: found,
+  },
+  {
+    name: "a total of a row that stands for others",
+    say: [OfGuest, OfPint],
+    rules: (i, first, second) => {
+      [
+        at_bar(i, first, (b, e) => @m.always(a_pint(b.id(), e[i.guest], 3L))),
+        @m.at(
+          crowd,
+          e => @m.by_key([crowd.f.bar.matches(e[i.bar])], missing=@m.skip()),
+          (x, _) => {
+            in_turn(
+              @m.when(
+                x[crowd.f.drunk].at_least(@m.lit(1L)),
+                a_round(x[crowd.f.bar]),
+              ).otherwise(@m.skip(why="nobody has drunk")),
+              second,
+            )
+          },
+        ),
+      ]
+    },
+    tells: found,
+  },
+  {
     name: "whether somebody counts",
     say: [OfGuest],
     rules: (i, first, second) => {
@@ -210,10 +291,22 @@ fn Meeting::modules(
         round.part(),
         stool.part(),
         lamp.part(),
+        size.part(),
+        crowd.part(),
+        party.part(),
         go.part(),
       ],
       wires=w => {
-        w.compute(bar.f.drunk, @m.sum(pint, by=pint.f.bar, value=pint.f.n))
+        w.compute(
+          crowd.f.drunk,
+          @m.sum(pint, by=@m.alike(pint.f.bar.is_in(crowd.f.bar)), value=x => {
+            x[pint.f.n]
+          }),
+        )
+        w.compute(
+          bar.f.drunk,
+          @m.sum(pint, by=pint.f.bar, value=x => x[pint.f.n]),
+        )
         w.compute(
           bar.f.counted,
           @m.count(guest, by=guest.f.bar, where_=g => guests.is_live(g.id())),
@@ -338,6 +431,16 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
       #|a row that comes into a set, said by nobody: asked for
       #|  Pint: 1 of 1 are seen; the other way round 0 of 1 are seen; at one place refused, for one thing has caused both
       #|  no say: Bar, Guest, Round, Stool, Lamp
+      #|a row that stands for others, said by nobody: asked for
+      #|  Pint: found it; the other way round found nothing; at one place refused, for one thing has caused both
+      #|  no say: Bar, Guest, Round, Stool, Lamp
+      #|a row that stands for those that count, said by nobody: asked for
+      #|  Guest: found nothing; the other way round found it; at one place refused, for one thing has caused both
+      #|  no say: Bar, Pint, Round, Stool, Lamp
+      #|a total of a row that stands for others, said by nobody: asked for
+      #|  Guest: found it; the other way round found nothing; at one place refused, for one thing has caused both
+      #|  Pint: found it; the other way round found nothing; at one place refused, for one thing has caused both
+      #|  no say: Bar, Round, Stool, Lamp
       #|whether somebody counts, said by nobody: asked for
       #|  Guest: found gone; the other way round found there; at one place refused, for one thing has caused both
       #|  no say: Bar, Pint, Round, Stool, Lamp
@@ -358,6 +461,12 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
       #|a total by who counts, by the lamp: refused: when Go is asked, both have to do with Bar.counted, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Put the cases of both in in_turn(..) of the pen of Bar or Guest, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Bar.counted) on Go#2
       #|a row that comes into a set, by nobody: refused: when Go is asked, both have to do with which Pint there are, and one of them changes it. Nothing says which is first. Put the cases of both in in_turn(..) of the pen of Pint, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Pint) on Go#2
       #|a row that comes into a set, by the lamp: refused: when Go is asked, both have to do with which Pint there are, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Put the cases of both in in_turn(..) of the pen of Pint, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Pint) on Go#2
+      #|a row that stands for others, by nobody: refused: when Go is asked, both have to do with which Size there are, and one of them changes it. Nothing says which is first. Put the cases of both in in_turn(..) of the pen of Pint, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Size) on Go#2
+      #|a row that stands for others, by the lamp: refused: when Go is asked, both have to do with which Size there are, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Put the cases of both in in_turn(..) of the pen of Pint, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Size) on Go#2
+      #|a row that stands for those that count, by nobody: refused: when Go is asked, both have to do with which Party there are, and one of them changes it. Nothing says which is first. Put the cases of both in in_turn(..) of the pen of Guest, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Party) on Go#2
+      #|a row that stands for those that count, by the lamp: refused: when Go is asked, both have to do with which Party there are, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Put the cases of both in in_turn(..) of the pen of Guest, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Party) on Go#2
+      #|a total of a row that stands for others, by nobody: refused: when Go is asked, both have to do with Crowd.drunk, and one of them changes it. Nothing says which is first. Put the cases of both in in_turn(..) of the pen of Pint or Guest, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Crowd.drunk) on Go#2
+      #|a total of a row that stands for others, by the lamp: refused: when Go is asked, both have to do with Crowd.drunk, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Put the cases of both in in_turn(..) of the pen of Pint or Guest, the first with place=0 and the other with place=1: the other finds what the first has done. Or, where a rule is to go by what was there before, whatever the other does, .as_read(Crowd.drunk) on Go#2
       #|whether somebody counts, by nobody: refused: when Go is asked, both have to do with Guest.stay, and one of them changes it. Nothing says which is first. Put the cases of both in in_turn(..) of the pen of Guest, the first with place=0 and the other with place=1: the other finds what the first has done
       #|whether somebody counts, by the lamp: refused: when Go is asked, both have to do with Guest.stay, and one of them changes it. Nothing says which is first: the pen of Lamp has no say there. Put the cases of both in in_turn(..) of the pen of Guest, the first with place=0 and the other with place=1: the other finds what the first has done
     ),

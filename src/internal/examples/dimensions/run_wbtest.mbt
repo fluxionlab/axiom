@@ -232,6 +232,33 @@ async fn Bench::set_up(self : Bench, many : Int32) -> Unit {
       "spare_id": Text("u\{by(at)}"),
       "keeper_id": Text("p\{by(at)}"),
     })
+    if cell.kind is Stands {
+      for copy in 0..<deep {
+        for n, k in [1L, 2L, 2L, 5L, 6L] {
+          seed("Mark", "m\{at}-\{copy}-\{n}", {
+            "shelf_id": Text("s\{at}"),
+            "k": Int(copy.to_int64() * next_k + k),
+          })
+        }
+      }
+    }
+    if cell.kind is Turned {
+      for a in 1L..<=5L {
+        for b in 1L..<=5L {
+          for copy in 0..<deep {
+            // Of the others on the same shelf only those a box may have.
+            if copy > 0 && b != a + 2L {
+              continue
+            }
+            seed("Pair", "q\{at}-\{copy}-\{a}-\{b}", {
+              "shelf_id": Text("s\{at}"),
+              "a": Int(copy.to_int64() * next_k + a),
+              "b": Int(b),
+            })
+          }
+        }
+      }
+    }
     // The number each box has, and what else is not as with every other.
     let boxes : Array[(Int64, Int64, String)] = match cell.way {
       NewForOld | NewForRemoved => [(1L, 1L, "open")]
@@ -711,6 +738,8 @@ fn Cell::not_to_open(self : Cell) -> (String, String)? {
   }
   match (self.kind, self.tells) {
     (Count | Sum | Latest | Earliest, Above | Who) =>
+      Some(("C8", "what is kept goes only by columns the row is given itself"))
+    (Stands | Turned, Above | Who) =>
       Some(("C8", "what is kept goes only by columns the row is given itself"))
     (Lookup | Check, Above | Who) =>
       Some(("C8", "no row is asked again when another one changes"))

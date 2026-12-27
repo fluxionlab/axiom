@@ -179,7 +179,9 @@ fn build(
     wires=w => {
       w.compute(
         jar.f.sum,
-        @m.sum(pea, by=pea.f.jar, value=pea.f.by, where_=_ => @m.lit(true)),
+        @m.sum(pea, by=pea.f.jar, value=x => x[pea.f.by], where_=_ => {
+          @m.lit(true)
+        }),
       )
       w.compute(
         jar.f.held,

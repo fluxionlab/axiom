@@ -12,6 +12,8 @@ import {
 // Values
 pub fn[M, U, K : Behind] acting(String, of~ : Entity[M], through~ : Field[M, Id[U], K], as_~ : Who[U], live~ : (Me[Plain, M]) -> Array[(Expr[Plain, Plain, Bool], Refusal)]) -> Who[M]
 
+pub fn[R, E] alike(SameAs[R, E], more? : Array[SameAs[R, E]]) -> Field[R, Id[E], Alike]
+
 pub fn[H, V] always(Then[H, V]) -> Cases[H, V]
 
 pub fn[H, V] amount(Decimal) -> Expr[H, V, Decimal]
@@ -58,7 +60,7 @@ pub fn[C, J, U, K : Anchor + Own] contact(Entity[C], same_as~ : Entity[J], left~
 
 pub fn[C] contact_without_accounts(Entity[C], why? : String) -> Contact[C]
 
-pub fn[E, R, K : Groups] count(Entity[R], by~ : Field[R, Id[E], K], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Int64, Derived]
+pub fn[E, R, K : Belongs] count(Entity[R], by~ : Field[R, Id[E], K], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Int64, Derived]
 
 pub let date : Type[Date]
 
@@ -72,11 +74,11 @@ pub fn done(ignoring? : Array[Ignored]) -> Outcome[Unit]
 
 pub fn[H, V, A, K : Groups] each(Entity[H], within~ : Field[H, Id[A], K], of~ : (Event[H, V]) -> Expr[H, V, Id[A]], missing? : Refusal, if_none? : Refusal?, where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool], through? : Through[H], rows? : Rows, door? : Shut[H, A], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
 
-pub fn[E, R, T, O : Ordered, K : Groups] earliest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
-pub fn[E, R, T, O : Ordered, K : Groups] earliest_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
-pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Personal[T]?, Derived]
+pub fn[E, R, T, O : Ordered, K : Belongs] earliest_personal_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Personal[T]?, Derived]
 
 pub fn[T] edit(Type[T]) -> Type[Edit[T]]
 
@@ -108,11 +110,11 @@ pub fn[E, P] late_does(completed? : (P, Host[E, Answer[E, P]], Event[E, Answer[E
 
 pub fn[E, P] late_only_recorded(why? : String) -> Late[E, P]
 
-pub fn[E, R, T, O : Ordered, K : Groups] latest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
+pub fn[E, R, T, O : Ordered, K : Belongs] latest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
-pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
+pub fn[E, R, T, O : Ordered, K : Belongs] latest_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
-pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Personal[T]?, Derived]
+pub fn[E, R, T, O : Ordered, K : Belongs] latest_personal_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Personal[T]?, Derived]
 
 pub fn[P, T, K : Own] left_out(Field[P, T, K], why? : String) -> Except[P]
 
@@ -122,7 +124,7 @@ pub fn[H, V, T : Literal] lit(T) -> Expr[H, V, T]
 
 pub fn look_up_every(Span) -> LookUp
 
-pub fn[E, T, L] lookup(Field[E, T, Walked[L]]) -> Formula[E, T, Derived]
+pub fn[E, T, L : FurtherUp] lookup(Field[E, T, L]) -> Formula[E, T, Derived]
 
 pub fn[I, R, U] mine((Line[R, Reader], Me[Reader, U]) -> Expr[R, Reader, Bool]) -> Whose[I, R, U, Told]
 
@@ -176,6 +178,8 @@ pub fn plans_of_modules(Array[Module], @kernel.Cap) -> Array[@plan.ModulePlan]
 
 pub fn[R] points_to(Name[R], why? : String) -> Type[Points[R]]
 
+pub fn[E, R] projection(Name[E], of~ : Entity[R], many~ : String, (InCommon[E, R], Field[E, Int64, Derived]) -> E, where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Entity[E]
+
 pub fn[Q, E] query(String, of~ : Entity[E], under~ : Array[Grant[E]], at_most~ : Int32, (Wants[Q, E]) -> Q, where_? : (Line[E, Q], QueryArgs[E, Q], Q) -> Expr[E, Q, Bool], order? : (Line[E, Q], QueryArgs[E, Q], Q) -> Order[E, Q]) -> Query[Q]
 
 pub fn[L, U] record(Who[U], (Asks[L, U]) -> L, checks? : (L) -> Array[Check[L]]) -> Record[L]
@@ -204,7 +208,7 @@ pub let span : Type[Span]
 
 pub fn[H, A] still_open(why? : String) -> Shut[H, A]
 
-pub fn[E, R, T : Amount, K : Groups, L : Stored] sum(Entity[R], by~ : Field[R, Id[E], K], value~ : Field[R, T, L], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T, Derived]
+pub fn[E, R, T : Amount, K : Belongs] sum(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T, Derived]
 
 pub let system : Who[System]
 
@@ -255,6 +259,11 @@ pub struct After[H, V] {
 #alias("_[_]")
 pub fn[H, V, T, K : Stored] After::at(Self[H, V], Field[H, T, K]) -> Expr[H, V, T]
 pub fn[H, V, P, K] After::whole(Self[H, V], Placed[H, P, K]) -> Whole[H, V, P]
+
+pub struct Alike {
+  // private fields
+}
+pub impl Belongs for Alike
 
 pub struct Answer[E, P] {
   // private fields
@@ -582,13 +591,20 @@ pub fn[H, V, E, T, K : AtBirth] Field::from(Self[E, T, K], Expr[H, V, T]) -> Cel
 pub fn[E, T, K] Field::holding(Self[E, T, K], T, @kernel.Cap) -> (String, Result[@plan.Value, String])
 pub fn[E, S : State] Field::ignored(Self[E, S, Staged]) -> Ignored
 pub fn[E, S : State] Field::in_(Self[E, S, Staged], Array[S]) -> InStates[E]
+pub fn[R, E, T, K : Stored, L : Lasting] Field::is_in(Self[R, T, K], Self[E, T, L]) -> SameAs[R, E]
 pub fn[I, R, K] Field::looked_at(Self[I, Id[R], K], Version[R]) -> Looked[I]
 pub fn[H, V, E, T, K : Stored] Field::matches(Self[E, T, K], Expr[H, V, T]) -> Match[H, V, E]
+pub fn[R, E, T, K : Stored, L : Lasting] Field::maybe_is_in(Self[R, T?, K], Self[E, T, L]) -> SameAs[R, E]
+pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then(Self[E, Points[R]?, K], Self[R, T, L]) -> Self[E, T?, WalkedNow]
+pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then_opt(Self[E, Points[R]?, K], Self[R, T?, L]) -> Self[E, T?, WalkedNow]
+pub fn[E, R, T, K : Readable, L : Readable] Field::maybe_now_then_personal_opt(Self[E, Points[R]?, K], Self[R, Personal[T?], L]) -> Self[E, Personal[T]?, WalkedNow]
+pub fn[E, R, K : Settable] Field::maybe_pointed(Self[E, Points[R]?, K]) -> Self[E, Id[R], Pointed]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then(Self[E, Id[R]?, K], Self[R, T, L]) -> Self[E, T?, Walked[L]]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(Self[E, Id[R]?, K], Self[R, T?, L]) -> Self[E, T?, Walked[L]]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_personal_opt(Self[E, Id[R]?, K], Self[R, Personal[T?], L]) -> Self[E, Personal[T]?, Walked[L]]
-pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R]?, K], Self[R, T, L]) -> Self[E, T?, WalkedNow]
+pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R], K], Self[R, T, L]) -> Self[E, T, WalkedNow]
 pub fn[E, T, K] Field::place(Self[E, T, K], @kernel.Cap) -> (String, String)
+pub fn[E, R, K : Settable] Field::pointed(Self[E, Points[R], K]) -> Self[E, Id[R], Pointed]
 pub fn[E, R, K : Anchor] Field::present(Self[E, Id[R]?, K]) -> Self[E, Id[R], Present[K]]
 pub fn[E, T : Ordered, K : Stored] Field::rising(Self[E, T, K]) -> RowOrder[E]
 pub fn[E, T, K : Readable] Field::see(Self[E, T, K]) -> See[E]
@@ -606,6 +622,7 @@ pub struct Fixed {
 pub impl AtBirth for Fixed
 pub impl InEvent for Fixed
 pub impl InRule for Fixed
+pub impl Lasting for Fixed
 pub impl Own for Fixed
 pub impl Readable for Fixed
 pub impl Stored for Fixed
@@ -690,6 +707,16 @@ pub struct Ignored {
   // private fields
 }
 
+pub struct InCommon[E, R] {
+  // private fields
+}
+pub fn[E, R, T, K : Stored] InCommon::by(Self[E, R], String, Field[R, T, K]) -> Field[E, T, Fixed]
+pub fn[E, R, X, K : Stored] InCommon::by_ref(Self[E, R], String, Field[R, Id[X], K]) -> Field[E, Id[X], Link]
+pub fn[E, R, T] InCommon::derived(Self[E, R], String, Type[T]) -> Field[E, T, Derived]
+pub fn[E, R, T : OfSomebody, U, K : Ties] InCommon::held_by(Self[E, R], Field[E, T, Derived], Field[E, Id[U], K]) -> Field[E, T, Derived]
+pub fn[E, R, T, K : Stored] InCommon::maybe_by(Self[E, R], String, Field[R, T?, K]) -> Field[E, T, Fixed]
+pub fn[E, R, X, K : Stored] InCommon::maybe_by_ref(Self[E, R], String, Field[R, Id[X]?, K]) -> Field[E, Id[X], Link]
+
 pub struct InStates[E] {
   // private fields
 }
@@ -755,9 +782,11 @@ pub struct Link {
 pub impl Anchor for Link
 pub impl AtBirth for Link
 pub impl Behind for Link
+pub impl Belongs for Link
 pub impl Groups for Link
 pub impl InEvent for Link
 pub impl InRule for Link
+pub impl Lasting for Link
 pub impl Own for Link
 pub impl Readable for Link
 pub impl Shares for Link
@@ -944,6 +973,11 @@ pub struct Plain {
   // private fields
 }
 
+pub struct Pointed {
+  // private fields
+}
+pub impl Belongs for Pointed
+
 #derive(@debug.Debug)
 pub struct Points[R] {
   // private fields
@@ -954,6 +988,7 @@ pub impl[E] Eq for Points[E]
 pub struct Present[K] {
   // private fields
 }
+pub impl[K : Groups] Belongs for Present[K]
 pub impl[K : Groups] Groups for Present[K]
 pub impl[K] Shares for Present[K]
 pub impl[K] Ties for Present[K]
@@ -1066,6 +1101,10 @@ pub(all) enum Rows {
   WithNew
 }
 
+pub struct SameAs[R, E] {
+  // private fields
+}
+
 pub struct Secret[T] {
   // private fields
 }
@@ -1146,9 +1185,11 @@ pub struct Stamped {
 }
 pub impl Anchor for Stamped
 pub impl Behind for Stamped
+pub impl Belongs for Stamped
 pub impl Groups for Stamped
 pub impl InEvent for Stamped
 pub impl InRule for Stamped
+pub impl Lasting for Stamped
 pub impl Own for Stamped
 pub impl Readable for Stamped
 pub impl Shares for Stamped
@@ -1264,6 +1305,7 @@ pub struct Walked[L] {
   // private fields
 }
 pub impl[L : Anchor] Anchor for Walked[L]
+pub impl[L] FurtherUp for Walked[L]
 pub impl[L : Stored] InEvent for Walked[L]
 pub impl[L : InRule] InRule for Walked[L]
 pub impl[L : Anchor] NamesHim for Walked[L]
@@ -1274,6 +1316,7 @@ pub impl[L : Anchor] Ties for Walked[L]
 pub struct WalkedNow {
   // private fields
 }
+pub impl FurtherUp for WalkedNow
 pub impl Readable for WalkedNow
 
 pub struct Wants[Q, E] {
@@ -1363,6 +1406,10 @@ pub trait AtBirth {
 pub trait Behind {
 }
 
+pub trait Belongs {
+  fn alike(Self) -> Array[(String, String)]
+}
+
 pub trait Bound {
 }
 pub impl Bound for Int64
@@ -1381,6 +1428,9 @@ pub trait DigestedOpt {
 }
 pub impl[T : Digested] DigestedOpt for T?
 
+pub trait FurtherUp {
+}
+
 pub trait Groups {
 }
 
@@ -1395,6 +1445,9 @@ pub trait InPayload {
 }
 
 pub trait InRule {
+}
+
+pub trait Lasting {
 }
 
 pub trait Literal {

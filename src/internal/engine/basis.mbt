@@ -29,7 +29,9 @@ fn Work::totals_of(
 ) -> Array[(Place, @plan.DerivedPlan)] {
   let out : Array[(Place, @plan.DerivedPlan)] = []
   for d in self.run.engine.index.facts.sources.get(set.entity).unwrap_or([]) {
-    guard d.by == set.column && d.formula is (Count | Sum(_)) else { continue }
+    guard d.by == Refers(set.column) && d.formula is (Count | Sum(_)) else {
+      continue
+    }
     let looks = match (column, d.formula) {
       (None, _) => true
       (Some(c), Sum(value)) => asks_line(d.where_, c) || asks_line(value, c)
@@ -51,7 +53,9 @@ async fn Work::in_total(
   key : @plan.RowKey,
   cells : @plan.Cells,
 ) -> Bool {
-  guard cells.get(d.by) == Some(Text(of)) else { return false }
+  guard d.by is Refers(column) && cells.get(column) == Some(Text(of)) else {
+    return false
+  }
   self.ask(() => {
     self.quietly(() => @eval.holds(d.where_, self.eyes(line=Kept(key, cells))))
   })

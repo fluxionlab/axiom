@@ -410,7 +410,7 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
   for part in parts {
     match part {
       Entity(e, limits) => {
-        let { name, columns, } = e
+        let { name, columns, projects, } = e
         for c in columns {
           let { name: column, ty, how, owners, group: _, } = c
           how.taken_apart()
@@ -422,7 +422,14 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
             at_type=true,
           )
         }
-        self.limits(limits)
+        match projects {
+          // Its key is what they have in common, and nobody can be refused by it.
+          Some(d) => {
+            self.derived(d)
+            self.limits({ ..limits, keys: [], })
+          }
+          None => self.limits(limits)
+        }
       }
       Interaction(ask) => self.ask(ask)
       Process(p) => self.process(p)

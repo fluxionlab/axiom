@@ -337,7 +337,7 @@ async fn asked_of(
     cells[ME] = Text(by.id)
   }
   let said = { ask, kept, }
-  let each : @plan.EntityPlan = { name: EACH, columns, }
+  let each : @plan.EntityPlan = { name: EACH, columns, projects: None, }
   let many : @plan.AskPlan = {
     ..ask,
     name: MANY,

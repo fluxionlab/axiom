@@ -359,7 +359,7 @@ fn counted(layer? : @plan.LayerPlan) -> @plan.WhoPlan {
   {
     kind: Account,
     name: "counted",
-    of: Some({ name: "User", columns: [], }),
+    of: Some({ name: "User", columns: [], projects: None, }),
     live: [
       {
         cond: Mine(path("open", Bool, hops=[hop("team", "Team")])),

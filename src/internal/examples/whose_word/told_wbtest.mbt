@@ -13,7 +13,10 @@ fn told_of(rules : (Go) -> Array[@m.Step[Go]]) -> String {
   ]
   let listing = @app.listing([
     @m.module_("bars", [..entities, go.part()], wires=w => {
-      w.compute(bar.f.drunk, @m.sum(pint, by=pint.f.bar, value=pint.f.n))
+      w.compute(
+        bar.f.drunk,
+        @m.sum(pint, by=pint.f.bar, value=x => x[pint.f.n]),
+      )
       w.compute(
         bar.f.counted,
         @m.count(guest, by=guest.f.bar, where_=g => guests.is_live(g.id())),

@@ -65,11 +65,16 @@ pub fn Changes::by(
           !(d.formula is Lookup(_)) &&
           (
             out.rows.contains(d.source) ||
-            out.cells.contains((d.source, d.by)) ||
+            d.by.columns().iter().any(c => out.cells.contains((d.source, c))) ||
             line(d.where_)
           )
         ) {
         out.cells[(d.entity, d.column)] = ()
+        // With the first of a group comes the row that stands for them, and it goes with the last.
+        if program.entity(d.entity) is Some({ projects: Some(one), .. }) &&
+          one.column == d.column {
+          out.rows[d.entity] = ()
+        }
         grew = true
       }
     }

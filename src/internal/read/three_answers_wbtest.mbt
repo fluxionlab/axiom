@@ -54,6 +54,7 @@ let grid_plan : @plan.EntityPlan = {
     grid_col("name", Personal(Text(0, 200), on_record=false)),
     grid_col("memo", Personal(Opt(Text(0, 200)), on_record=false)),
   ],
+  projects: None,
 }
 
 ///|
@@ -350,6 +351,7 @@ fn grid_plan_named(names : Map[String, String]) -> @plan.EntityPlan {
         },
       }),
     }),
+    projects: None,
   }
 }
 

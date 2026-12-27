@@ -102,6 +102,7 @@ let user : @plan.EntityPlan = {
       ("Stopped", ["Active"]),
     ]),
   ],
+  projects: None,
 }
 
 ///|
@@ -118,6 +119,7 @@ let payout : @plan.EntityPlan = {
     ]),
     column("reference", Opt(words), Kept(Ok(Null))),
   ],
+  projects: None,
 }
 
 ///|
@@ -129,12 +131,14 @@ let place : @plan.EntityPlan = {
     column("until", Time, Mutable),
     column("reminds", Opt(Time), Mutable),
   ],
+  projects: None,
 }
 
 ///|
 let reminder : @plan.EntityPlan = {
   name: "Reminder",
   columns: [column("place", Id("Place"), Link)],
+  projects: None,
 }
 
 ///|

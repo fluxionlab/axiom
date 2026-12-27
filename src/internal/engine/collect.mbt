@@ -48,9 +48,13 @@ fn Work::reach(
       })
     Keyed(node~, key~, cells) =>
       each((stand, eyes) => {
-        for of in cells_of(node, stand, cells, eyes) {
+        each_as_far(cells_of(node, stand, cells, eyes), of => {
           out.append(self.keyed_now(lock.entity, key, of))
-        }
+        })
+      })
+    KeyedAs(line~, key~, pairs) =>
+      each_as_far(self.keys_as(line, pairs, stands, hint), of => {
+        out.append(self.keyed_now(lock.entity, key, of))
       })
     Along(line~, hop) => {
       let entity = self.root.rows[line].entity
@@ -165,6 +169,12 @@ fn Work::keys_at(
   stands : Array[Stand],
   hint : Bool,
 ) -> Array[String] raise @eval.Short {
+  if line.key is As(entity~, key~, line~, pairs) {
+    let plan = self.store.key_plan(entity, key)
+    return self
+      .keys_as(line, pairs, stands, hint)
+      .filter_map(of => @names.key_lock(entity, key, plan, of))
+  }
   // A key a decision asks for is known when it asks: see `one_by`.
   guard line.key is Of(entity~, key~, cells) && !(line.when is Rehearsed) else {
     return []
@@ -195,6 +205,40 @@ fn Work::keys_at(
       }
     } catch {
       error => if !(error is Wrong(_)) || !hint { bad = Some(error) }
+    }
+  }
+  if bad is Some(bad) {
+    raise bad
+  }
+  out
+}
+
+///|
+/// What the rows had by this line have in these columns, each named as in the key: see `Reach::KeyedAs`.
+fn Work::keys_as(
+  self : Work,
+  line : Int32,
+  pairs : Array[(String, String)],
+  stands : Array[Stand],
+  hint : Bool,
+) -> Array[@plan.Cells] raise @eval.Short {
+  let entity = self.root.rows[line].entity
+  let out = []
+  let mut bad : @eval.Short? = None
+  for id in self.reach(line, stands, hint) {
+    let row = self.store.get({ entity, id, }) catch {
+      error => {
+        bad = Some(error)
+        continue
+      }
+    }
+    guard row is Some(row) else { continue }
+    let of : @plan.Cells = Map([])
+    for pair in pairs {
+      of[pair.1] = row.cells.get(pair.0).unwrap_or(Null)
+    }
+    if !out.contains(of) {
+      out.push(of)
     }
   }
   if bad is Some(bad) {
@@ -256,6 +300,12 @@ fn Work::want(
   spot : @plan.Spot,
 ) -> Unit {
   guard !self.made.contains(row) && !self.left_out(spot) else { return }
+  // It was made here because the first of its group has come, and that one's key is held: nobody else makes it.
+  if self.run.engine.index.facts.projects.contains(row.entity) &&
+    self.store.base.get(row) is Some(None) &&
+    self.store.now.get(row) is Some(Some(_)) {
+    return
+  }
   if self.dry is None {
     let held = self.run.held
     if self.run.engine.env.in_test {
@@ -315,7 +365,8 @@ fn Work::rule_of(self : Work, line : Int32) -> String? {
   for at = line {
     match self.root.rows[at].reach {
       Hosts(rule~, ..) => break Some(rule)
-      Along(line~, _) | Within(line~, _) => continue line
+      Along(line~, _) | Within(line~, _) | KeyedAs(line~, key=_, _) =>
+        continue line
       _ => break None
     }
   }
@@ -330,7 +381,8 @@ fn Work::is_of_rules(self : Work, line : Int32) -> Bool {
       break true
     }
     match lock.reach {
-      Along(line~, _) | Within(line~, _) => continue line
+      Along(line~, _) | Within(line~, _) | KeyedAs(line~, key=_, _) =>
+        continue line
       _ => break false
     }
   }
@@ -581,7 +633,20 @@ async fn Work::hold(self : Work, wanted : @hold.Wanted) -> Unit {
 ///|
 /// What was read before these were held has to be the same now.
 async fn Work::make_sure(self : Work, taken : Array[@hold.Taken]) -> Unit {
-  let fresh = Store::new(self.store.tables, self.store.program)
+  let store = self.store
+  let fresh = { ..Store::new(store.tables, store.program), alike: store.alike, }
+  let again = (of : String) => {
+    for set, _ in store.sets {
+      if set.of == of {
+        fresh.lacks.sets[set] = ()
+      }
+    }
+    for at, first in store.firsts {
+      if at.1 == of {
+        fresh.lacks.firsts[at] = first.0
+      }
+    }
+  }
   for one in taken {
     match one {
       Row(row, _, _) => {
@@ -591,21 +656,14 @@ async fn Work::make_sure(self : Work, taken : Array[@hold.Taken]) -> Unit {
             None => fresh.lacks.rows[row] = ()
           }
         }
-        for set, _ in self.store.sets {
-          if set.of == row.id {
-            fresh.lacks.sets[set] = ()
-          }
-        }
-        for at, first in self.store.firsts {
-          if at.1 == row.id {
-            fresh.lacks.firsts[at] = first.0
-          }
-        }
+        again(row.id)
       }
-      Key(name, _) =>
-        if self.store.asked_keys.get(name) is Some(key) {
+      Key(name, _) => {
+        if store.asked_keys.get(name) is Some(key) {
           fresh.lacks.keys[name] = key
         }
+        again(name)
+      }
     }
   }
   if !fresh.lacks.is_empty() {

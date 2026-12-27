@@ -38,7 +38,7 @@ pub fn WhoPlan::own_columns(self : WhoPlan) -> Array[String] {
 /// counts, what is taken from it and what tells where it stands. As long as none of them is another, neither is what
 /// comes of it.
 pub fn DerivedPlan::own_columns(self : DerivedPlan) -> Array[String] {
-  let out = [self.by, ..self.where_.own_columns(Line)]
+  let out = [..self.by.columns(), ..self.where_.own_columns(Line)]
   match self.formula {
     Count | Lookup(_) => ()
     Sum(value) => out.append(value.own_columns(Line))
@@ -48,6 +48,52 @@ pub fn DerivedPlan::own_columns(self : DerivedPlan) -> Array[String] {
     }
   }
   out
+}
+
+///|
+/// The columns of a row that tell to which one it belongs.
+pub fn GroupPlan::columns(self : GroupPlan) -> Array[String] {
+  match self {
+    Refers(column) => [column]
+    Alike(pairs) => pairs.map(p => p.0)
+  }
+}
+
+///|
+/// What the row it belongs to has in the columns of its key, told by a row with these cells. None where that one
+/// lacks one of them, and so belongs to none; and where it belongs by a reference, which is no key.
+pub fn GroupPlan::key(self : GroupPlan, cells : Cells) -> Cells? {
+  guard self is Alike(pairs) else { return None }
+  let out : Cells = Map([])
+  for p in pairs {
+    match cells.get(p.0) {
+      None | Some(Null | Gone) => return None
+      Some(value) => out[p.1] = value
+    }
+  }
+  Some(out)
+}
+
+///|
+/// The key of the row with this column that is made of these columns, whatever state that one is in. None where it
+/// belongs by a reference, or where there is no such key.
+pub fn Program::key_of_group(self : Program, d : DerivedPlan) -> Int32? {
+  guard d.by is Alike(pairs) && self.limits_of(d.entity) is Some(limits) else {
+    return None
+  }
+  limits.keys.search_by(key => {
+    key.while_ is None &&
+    !key.pair &&
+    key.columns.length() == pairs.length() &&
+    key.columns.iter().all(c => pairs.iter().any(p => p.1 == c))
+  })
+}
+
+///|
+/// Whether it counts the rows of which the row with this column is made: there is one as long as there are any.
+pub fn Program::projects(self : Program, d : DerivedPlan) -> Bool {
+  self.entity(d.entity) is Some({ projects: Some(one), .. }) &&
+  one.column == d.column
 }
 
 ///|

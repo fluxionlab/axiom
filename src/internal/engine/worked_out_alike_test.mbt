@@ -8,6 +8,7 @@ let edge_group : @plan.EntityPlan = {
     column("first", Opt(words), Derived),
     column("top", Opt(words), Derived),
   ],
+  projects: None,
 }
 
 ///|
@@ -20,6 +21,7 @@ let edge_item : @plan.EntityPlan = {
     column("big", Int, Kept(Ok(Int(9007199254740993L)))),
     column("next", Int, Kept(Ok(Int(9007199254740992L)))),
   ],
+  projects: None,
 }
 
 ///|
@@ -35,7 +37,7 @@ fn shelves(checks : Array[@plan.CheckPlan]) -> @plan.Program {
     column,
     formula,
     source: "Book",
-    by: "shelf",
+    by: Refers("shelf"),
     where_: Lit(Bool(true)),
   }
   {
