@@ -4,36 +4,6 @@
 // they have done, the layer is not begun at all.
 
 ///|
-/// The turns of a layer as they stand to each other. Each is one rule for one cause, so that there are no two ways about
-/// who may come before whom.
-priv struct Standing {
-  /// By its number, those said to come before it.
-  earlier : Pairs
-  /// By its number, those that do the same for the same row and of which nothing says who is first, itself among them.
-  twin : Array[Map[Int32, Unit]]
-}
-
-///|
-impl @order.Standing for Standing with fn finds(self, i, k) {
-  self.earlier.has(i, k)
-}
-
-///|
-impl @order.Standing for Standing with fn comes_after(self, i, k) {
-  self.earlier.has(k, i)
-}
-
-///|
-impl @order.Standing for Standing with fn both(_, i, k) {
-  i != k
-}
-
-///|
-impl @order.Standing for Standing with fn twins(self, i, k) {
-  self.twin[i].contains(k)
-}
-
-///|
 /// The others as one of them finds them.
 priv struct Beside {
   standing : Standing
@@ -59,6 +29,8 @@ impl @order.Others for Beside with fn goes(self) {
 
 ///|
 impl @order.Others for Beside with fn later(self, _, one, column) {
+  // One that has been handed over is nobody's: nothing is said of who finds it.
+  guard one.piece >= 0 else { return [] }
   let out = []
   for k in self.around.later(self.standing, one.piece, one.row.entity, column) {
     out.append((self.mays)(k).given_to(one.row, column))
@@ -78,8 +50,7 @@ impl @order.Others for Beside with fn as_left(_) {
 }
 
 ///|
-/// Looks at all of them before any is done. `before`: for each, those said to come before it. `line`:
-/// an order in which each comes after those.
+/// Looks at all of them before any is done. `places`: who is said to come before whom. `line`: see `Places::line`.
 ///
 /// What one may change tells what is known of the rows of another, and the less is known, the more there is that it may
 /// change: so it is gone through until there is nothing more. What follows from one round for the next is told by
@@ -88,7 +59,7 @@ async fn Work::foresee(
   self : Work,
   was : Work,
   calls : Array[Call],
-  before : Array[Array[Int32]],
+  places : @order.Places,
   line : Array[Int32],
   handed : May,
 ) -> Array[May] {
@@ -99,15 +70,15 @@ async fn Work::foresee(
     stands.push(call.event.stand(was))
   }
   let rules = calls.map(c => was.held_against(c))
+  let steps = calls.map(c => c.step)
   // Of what one like it may write it stays so once it has been told: whether they are about the same row may hang on
   // that itself, and what is not known does not come to be known.
-  let earlier = Pairs::new(n)
-  for i, all in before {
-    for j in all {
-      earlier.put(i, j)
-    }
+  let twins = Twins::new(places, n)
+  let kept = twins.ever
+  let place = Array::make(n, 0)
+  for at, i in line {
+    place[i] = at
   }
-  let kept : Standing = { earlier, twin: Array::makei(n, _ => Map([])), }
   let mut mays : Array[May] = Array::makei(n, _ => May::new())
   let mut layer = @order.Layer::new(was.facts())
   let mut last : Much? = None
@@ -115,7 +86,7 @@ async fn Work::foresee(
   let mut crowds : Array[Crowds] = Array::makei(n, _ => Map([]))
   let ways : Map[@plan.RowKey, Array[Array[Int32]]] = Map([])
   for pass = 0; pass < most_passes; {
-    let now = kept.pair_up(calls.map(c => c.step), mays, was.facts())
+    let now = twins.pair_up(steps, mays, was.facts())
     let mut unread = false
     // What is only not read yet does not count as not known for good.
     let crowded = crowds.map(all => {
@@ -125,12 +96,11 @@ async fn Work::foresee(
       }
       out
     })
-    let round = layer.copy()
+    let round = layer.copy(standing=kept)
     let next = mays.copy()
+    let making = @order.Making::of(next)
     for i in line {
-      let (coming, keyed) = @order.found_by(now, line, i, handed.came, j => {
-        next[j]
-      })
+      let (coming, keyed) = making.found_by(now, place, i, handed.came)
       let lacks = Ref(false)
       let guess : @order.Guess = {
         ground: was,
@@ -180,6 +150,7 @@ async fn Work::foresee(
         }
       }
       round.add(i, next[i])
+      making.tell(i, next[i])
     }
     // What was missing for any of them is read for all at once, and then they are gone through again.
     if unread {
@@ -204,40 +175,6 @@ async fn Work::foresee(
   raise @run.Stop::Broken(
     "\{calls.map(c => c.step.name).join(" ; ")}: it cannot be told what they may do",
   )
-}
-
-///|
-/// Those about the same row, by the same rule or by the same key, of which nothing says who is first: what one of them
-/// writes the other may find written. As it is told now; these are kept too.
-fn Standing::pair_up(
-  self : Standing,
-  steps : Array[@plan.StepPlan],
-  mays : Array[May],
-  facts : @order.Facts,
-) -> Standing {
-  let alike : Map[(String, Place), Array[Int32]] = Map([])
-  for i, may in mays {
-    if may.about is Some(about) {
-      let sure = facts.sure_of(steps[i]) is Some(_) && may.makes_sure()
-      let rule = if sure { "" } else { steps[i].name }
-      alike.get_or_init((rule, about), () => []).push(i)
-    }
-  }
-  let twin : Array[Map[Int32, Unit]] = Array::makei(steps.length(), _ => Map([]))
-  for _, all in alike {
-    for i in all {
-      let beside = all.filter(j => {
-        !self.earlier.has(i, j) && !self.earlier.has(j, i)
-      })
-      if beside.length() > 1 {
-        for j in beside {
-          twin[i][j] = ()
-          self.twin[i][j] = ()
-        }
-      }
-    }
-  }
-  { ..self, twin, }
 }
 
 ///|
@@ -307,142 +244,186 @@ priv struct Much {
 }
 
 ///|
-/// Which of so many go with which: a bit for each two.
-priv struct Pairs {
-  wide : Int32
-  bits : FixedArray[UInt64]
-}
-
-///|
-fn Pairs::new(n : Int32) -> Pairs {
-  let wide = n / 64 + 1
-  { wide, bits: FixedArray::make(wide * n, 0UL), }
-}
-
-///|
-fn Pairs::put(self : Pairs, i : Int32, j : Int32) -> Unit {
-  let at = i * self.wide + j / 64
-  self.bits[at] = self.bits[at] | (1UL << (j % 64))
-}
-
-///|
-fn Pairs::has(self : Pairs, i : Int32, j : Int32) -> Bool {
-  (self.bits[i * self.wide + j / 64] & (1UL << (j % 64))) != 0UL
-}
-
-///|
-/// Each after those said to be before it, the others as they are listed.
-fn lined_up(before : Array[Array[Int32]]) -> Array[Int32]? {
-  let n = before.length()
-  let out = []
-  let done = Array::make(n, false)
-  let left = before.map(b => b.length())
-  let after : Array[Array[Int32]] = Array::makei(n, _ => [])
-  for i, all in before {
-    for j in all {
-      after[j].push(i)
-    }
-  }
-  // None before this one can be the next.
-  let mut at = 0
-  while out.length() < n {
-    while at < n && (done[at] || left[at] > 0) {
-      at += 1
-    }
-    guard at < n else { return None }
-    let i = at
-    done[i] = true
-    out.push(i)
-    for j in after[i] {
-      left[j] -= 1
-      if left[j] == 0 && j < at {
-        at = j
-      }
-    }
-  }
-  Some(out)
-}
-
-///|
 /// A layer being done.
 priv struct Turns {
   was : Work
   start : Touched
   calls : Array[Call]
   mays : Array[May]
-  /// Those said to be before it.
-  before : Array[Array[Int32]]
-  /// Those it does not matter of which is first, as long as the second finds what the first has done.
-  beside : Array[Array[Int32]]
-  place : Array[Int32]
-  /// Whom each finds where all are there, in turn, and what it does then.
-  needs : Array[Array[Int32]?]
+  whom : Whom
+  /// What each does where all are there whom it finds.
   whole : Array[Piece?]
-  /// Whether those it finds have each found all of these before them.
-  chain : Array[Bool?]
   /// By which it is, and whom it has found, where some are left out.
   done : Map[String, Piece]
-  /// The rows with these done already, for the next that finds the same.
-  mut over : (Work, Array[Piece])?
+  over : Over
   /// The new rows, each with those it was foreseen as.
   foreseen : Map[@plan.RowKey, Array[@plan.RowKey]]
-  /// What these need is held and read, as far as it could be told once those before them were done.
-  ready : Array[Bool]
+  /// By the rule and what has caused it, which turns these are.
+  by_cause : Map[(String, @plan.RowKey?), Array[Int32]]
+  /// The rules of which that is held and read which could not be told before others of the layer were done.
+  ready : Map[String, Unit]
   /// The last one that did not come to an end was stopped by what it does itself.
   mut stopped : Bool
 }
 
 ///|
-/// This one done, where only those `among` are there to be found; all, where none are named. One that
-/// is said to come after it finds what it does. Where a third has already done the same, of which
-/// that one is to know nothing, it is done once more without the third.
-async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
-  let all = self.need(i)
-  let need = match among {
-    // Those said to be before it are there for it, whoever looks.
-    Some(some) =>
-      all.filter(j => some.contains(j) || self.before[i].contains(j))
-    None => all
-  }
-  let whole = need.length() == all.length()
-  if whole && self.whole[i] is Some(one) {
-    return one
-  }
-  let name = if whole { "" } else { "\{i} \{need.map(j => "\{j}").join(",")}" }
-  if !whole && self.done.get(name) is Some(one) {
-    return one
-  }
-  let found = []
-  let alike = whole && self.is_chain(i)
-  for j in need {
-    found.push(self.piece(j, if alike { None } else { Some(need) }))
-  }
-  let was = self.was
-  let (over, inside) = match self.over {
-    Some((over, inside)) if inside.length() <= found.length() &&
-      inside.mapi((n, p) => physical_equal(p, found[n])).all(yes => yes) =>
-      (over, inside.length())
-    _ => (was.fork(self.start.copy()), 0)
-  }
-  let mut all_in = true
-  for n in inside..<found.length() {
-    for part in found[n].parts {
-      // What one of which nothing is said has done to a row that is only there by those before it is
-      // nothing to this one, which does not find that row.
-      if !self.before[i].contains(need[n]) && !over.has_rows_of(part) {
-        all_in = false
-        continue
-      }
+/// The rows with some of the turns done already, for the next that finds the same and one more. In each case how many.
+priv struct Over {
+  /// Of those that stand in one of the first places; of one strand, and all that stand before it; of one lot, and all
+  /// that it comes after.
+  mut places : (Work, Int32)
+  strands : Map[Int32, (Work, Int32)]
+  lots : Map[Int32, (Work, Int32)]
+  /// Those that are listed one by one.
+  mut listed : (Work, Array[Piece])?
+}
+
+///|
+/// The rows as the layer has found them.
+fn Turns::nobody(self : Turns) -> Work {
+  self.was.fork(self.start.copy())
+}
+
+///|
+/// The rows with all of these done as they are done where all are there whom they find.
+async fn Turns::take(self : Turns, over : Work, all : ArrayView[Int32]) -> Unit {
+  for i in all {
+    for part in self.piece(i, self.whom.all(i)).parts {
       over.take_over(part, [])
     }
   }
-  self.over = if all_in { Some((over, found)) } else { None }
-  if whole && need is [_, ..] {
-    self.ahead(i, need, over)
+}
+
+///|
+/// The rows with all done that are said to come before this one, which is even.
+async fn Turns::over_said(self : Turns, i : Int32) -> Work {
+  let whom = self.whom
+  let place = whom.places.place[i]
+  if self.over.places.1 > (if place < 0 { 0 } else { place }) {
+    self.over.places = (self.nobody(), 0)
+  }
+  let (over, so_far) = self.over.places
+  guard place >= 0 else { return over }
+  for at in so_far..<place {
+    self.take(over, whom.of_place[at])
+    self.over.places = (over, at + 1)
+  }
+  let before = whom.before[i]
+  guard before > 0 else { return over }
+  let strand = whom.places.strand[i]
+  let (mine, so_far) = match self.over.strands.get(strand) {
+    Some((mine, so_far)) if so_far <= before => (mine, so_far)
+    _ => (over.fork(over.store.now.copy()), 0)
+  }
+  self.take(mine, whom.of_strand[strand][so_far:before])
+  self.over.strands[strand] = (mine, before)
+  mine
+}
+
+///|
+/// What it does is done here too. What one of which nothing is said has done to a row that is only there by those before
+/// it is nothing to one that does not find that row. Whether it was all of it.
+async fn Work::take_beside(self : Work, one : Piece) -> Bool {
+  let mut all = true
+  for part in one.parts {
+    if self.has_rows_of(part) {
+      self.take_over(part, [])
+    } else {
+      all = false
+    }
+  }
+  all
+}
+
+///|
+/// The rows as this one finds them.
+async fn Turns::over_all(self : Turns, i : Int32, who : Who) -> Work {
+  let whom = self.whom
+  match who {
+    First(0) => self.over_said(i)
+    First(so_many) => {
+      let lot = whom.lot[i]
+      let (over, so_far) = match self.over.lots.get(lot) {
+        Some((over, so_far)) if so_far <= so_many => (over, so_far)
+        _ => {
+          let over = self.over_said(i)
+          (over.fork(over.store.now.copy()), 0)
+        }
+      }
+      let mut all = true
+      for j in whom.alike[lot][so_far:so_many] {
+        if !over.take_beside(self.piece(j, whom.all(j))) {
+          all = false
+        }
+      }
+      if all {
+        self.over.lots[lot] = (over, so_many)
+      } else {
+        self.over.lots.remove(lot)
+      }
+      over
+    }
+    These(need) => {
+      // Where a third has already done the same, of which this one is to know nothing, it is done once more without
+      // the third.
+      let there = Array::make(self.calls.length(), false)
+      for j in need {
+        there[j] = true
+      }
+      let found = []
+      for j in need {
+        found.push(self.piece(j, whom.among(j, there)))
+      }
+      let (over, so_far) = match self.over.listed {
+        Some((over, inside)) if inside.length() <= found.length() &&
+          inside.mapi((n, p) => physical_equal(p, found[n])).all(yes => yes) =>
+          (over, inside.length())
+        _ => (self.nobody(), 0)
+      }
+      let mut all = true
+      for n in so_far..<found.length() {
+        if whom.places.finds(i, need[n]) {
+          for part in found[n].parts {
+            over.take_over(part, [])
+          }
+        } else if !over.take_beside(found[n]) {
+          all = false
+        }
+      }
+      self.over.listed = if all { Some((over, found)) } else { None }
+      over
+    }
+  }
+}
+
+///|
+/// This one done, where only those are there to be found. One that is said to come after it finds what it does.
+async fn Turns::piece(self : Turns, i : Int32, who : Who) -> Piece {
+  let whole = match (who, self.whom.all(i)) {
+    (First(some), First(all)) => some == all
+    (These(some), These(all)) => some.length() == all.length()
+    _ => false
+  }
+  if whole && self.whole[i] is Some(one) {
+    return one
+  }
+  let name = match who {
+    _ if whole => ""
+    First(so_many) => "\{i}:\{so_many}"
+    These(all) => "\{i} \{all.map(j => "\{j}").join(",")}"
+  }
+  if !whole && self.done.get(name) is Some(one) {
+    return one
+  }
+  let was = self.was
+  let over = self.over_all(i, who)
+  let others = self.whom.so_many(i, who)
+  if whole && others > 0 {
+    self.ahead(i, over)
   }
   let on = over.fork(over.store.now.copy())
   let call = self.calls[i]
-  let one = on.go_through(call, need is [_, ..])
+  let one = on.go_through(call, others > 0)
   over.same_moment(on)
   was.same_moment(on)
   was.swept.append(on.swept)
@@ -467,8 +448,8 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
       "NOT-FORESEEN \{call.step.name}: it could not be looked through, and has been done all the same",
     )
   }
-  if need is [_, ..] {
-    was.run.engine.note("after \{need.length()} others: \{call.step.name}")
+  if others > 0 {
+    was.run.engine.note("after \{others} others: \{call.step.name}")
   }
   self.as_foreseen(one, self.mays[i], on.made)
   if whole {
@@ -481,45 +462,21 @@ async fn Turns::piece(self : Turns, i : Int32, among : Array[Int32]?) -> Piece {
 
 ///|
 /// What a turn needs may hang on what those before it write, and could not be told when the layer began. By now
-/// they are done: so it is held and read for all turns of the rule that wait for nobody else, at once and not for
-/// each when it comes to it. `over`: the rows with all these done.
+/// they are done: so it is held and read for all turns of the rule, at once and not for each when it comes to it.
+/// Whatever comes before one of them comes before all, but for the others of the rule itself. `over`: the rows with
+/// all these done.
 ///
 /// Those of one place come one after the other as well, and it is told of each as if none of them had been done
 /// yet. Where one changes what the next goes by, that is held and read when its turn comes, as it cannot be known
 /// any sooner; and what was held for it before is held in vain.
-async fn Turns::ahead(
-  self : Turns,
-  i : Int32,
-  need : Array[Int32],
-  over : Work,
-) -> Unit {
-  guard !self.ready[i] &&
+async fn Turns::ahead(self : Turns, i : Int32, over : Work) -> Unit {
+  let name = self.calls[i].step.name
+  guard !self.ready.contains(name) &&
     (self.was.cut_short || !self.mays[i].any_asks.is_empty()) else {
     return
   }
-  let there : Map[Int32, Unit] = Map([])
-  for j in need {
-    there[j] = ()
-  }
-  let step = self.calls[i].step
-  let all = []
-  for j, call in self.calls {
-    if !self.ready[j] &&
-      call.step.name == step.name &&
-      self.before[j]
-      .iter()
-      .all(k => there.contains(k) || of_one_place(self.calls[k], call)) {
-      self.ready[j] = true
-      all.push(call)
-    }
-  }
-  over.turns_ahead(all)
-}
-
-///|
-/// Whether they have the same place in the order, and only what has caused them tells which is first.
-fn of_one_place(one : Call, other : Call) -> Bool {
-  one.line is Some([(a, _), ..]) && other.line is Some([(b, _), ..]) && a == b
+  self.ready[name] = ()
+  over.turns_ahead(self.calls.filter(call => call.step.name == name))
 }
 
 ///|
@@ -570,15 +527,9 @@ async fn Work::turns_ahead(self : Work, calls : Array[Call]) -> Unit {
     self.hold_late(wanted)
     guard self.dry is None else { break }
   }
-  let n = calls.length()
-  let line = Array::makei(n, i => i)
-  let mays = self.foresee(
-    self,
-    calls,
-    Array::makei(n, _ => []),
-    line,
-    May::new(),
-  )
+  let places = @order.Places::none(calls.length())
+  let line = places.line()
+  let mays = self.foresee(self, calls, places, line, May::new())
   self.mays_ahead(calls, mays, line)
 }
 
@@ -618,8 +569,7 @@ async fn Turns::by_itself(
   one : Piece,
   born : Map[@plan.RowKey, Unit],
 ) -> (Piece, Piece) {
-  let before = self.before[i]
-  guard self.need(i).iter().any(j => !before.contains(j)) &&
+  guard self.whom.finds_unsaid(i) &&
     (
       one.call.step.host is Each(_) ||
       one.parts
@@ -633,7 +583,7 @@ async fn Turns::by_itself(
     return (one, one)
   }
   self.stopped = false
-  let alone = Some(self.piece(i, Some([]))) catch {
+  let alone = Some(self.piece(i, self.whom.said(i))) catch {
     // Then it could not have been the first.
     error => if self.stopped { None } else { raise error }
   }
@@ -712,52 +662,44 @@ fn by_both(one : @land.Origins, other : @land.Origins) -> @land.Origins {
 }
 
 ///|
+/// Whether it has found a row that was made in this layer, and gone on from there.
+fn Turns::went_on(self : Turns, one : Piece?) -> Bool {
+  one is Some(one) &&
+  one.parts
+  .iter()
+  .any(part => {
+    !part.ops.is_empty() &&
+    part.host is Some(row) &&
+    self.was.is_of_layer(row, part)
+  })
+}
+
+///|
 /// Of several that would all make one row, the first has made it, and the others have found it and gone on from
 /// there. In the place of one of those this one would have done so, too: that is on record as well. What it does
-/// whether it is the first or not is its own. `firsts`: what each does as the first.
+/// whether it is the first or not is its own. `firsts`: what each does as the first. `went_on`: see there.
 async fn Turns::as_the_second(
   self : Turns,
   i : Int32,
   one : Piece,
   ran : Array[Piece?],
   firsts : Array[Piece?],
+  went_on : Array[Bool],
 ) -> Piece {
-  // Those that have found a row that was made in this layer, and gone on from there.
-  let went_on = self.beside[i].filter(j => {
-    ran[j] is Some(other) &&
-    other.parts
-    .iter()
-    .any(part => {
-      !part.ops.is_empty() &&
-      part.host is Some(row) &&
-      self.was.is_of_layer(row, part)
-    })
-  })
-  guard went_on is [other, ..] && firsts[i] is Some(first) else { return one }
-  let before = self.before[i]
-  let second = if self.need(i).iter().any(j => !before.contains(j)) {
+  let whom = self.whom
+  let beside = whom.all_beside(i)
+  guard beside.iter().find_first(j => j != i && went_on[j]) is Some(other) &&
+    firsts[i] is Some(first) else {
+    return one
+  }
+  let second = if whom.finds_unsaid(i) {
     one
   } else {
-    let over = self.was.fork(self.start.copy())
-    let there = before.copy()
-    for j in self.before[other] {
-      if !there.contains(j) && j != i {
-        there.push(j)
-      }
-    }
-    there.sort_by((a, b) => self.place[a].compare(self.place[b]))
     self.stopped = false
-    // Each of these finds those of them that come before it, as it does where it is really done.
-    there.push(other)
-    for j in there {
-      let found = Some(self.piece(j, Some(there))) catch {
-        error => if self.stopped { None } else { raise error }
-      }
-      guard found is Some(found) else { return one }
-      for part in found.parts {
-        over.take_over(part, [])
-      }
+    let over = Some(self.over_with(i, other)) catch {
+      error => if self.stopped { None } else { raise error }
     }
+    guard over is Some(over) else { return one }
     let second = over
       .fork(over.store.now.copy())
       .go_through(self.calls[i], true)
@@ -783,8 +725,12 @@ async fn Turns::as_the_second(
       }
     }
     let mine = only_as_the_second(then, first)
-    for j in went_on {
-      guard ran[j] is Some(other) && firsts[j] is Some(its_first) else {
+    guard mine is [_, ..] else { return { ..part, origins, } }
+    for j in beside {
+      guard j != i &&
+        went_on[j] &&
+        ran[j] is Some(other) &&
+        firsts[j] is Some(its_first) else {
         continue
       }
       for its in other.parts {
@@ -814,19 +760,33 @@ fn only_as_the_second(then : Ran, first : Piece) -> Array[@plan.RowKey] {
 }
 
 ///|
-fn Turns::need(self : Turns, i : Int32) -> Array[Int32] {
-  if self.needs[i] is Some(need) {
-    return need
+/// The rows as the first finds them, with the other done as well, of which nothing is said. Each of these finds those of
+/// them that come before it, as it does where it is really done.
+async fn Turns::over_with(self : Turns, i : Int32, other : Int32) -> Work {
+  let whom = self.whom
+  if whom.even[i] {
+    let over = self.over_said(i)
+    let over = over.fork(over.store.now.copy())
+    for part in self.piece(other, First(0)).parts {
+      over.take_over(part, [])
+    }
+    return over
   }
-  let need = self.before[i].copy()
-  for j in self.beside[i] {
-    if self.place[j] < self.place[i] {
-      need.push(j)
+  let there = Array::make(self.calls.length(), false)
+  let all = whom.line.filter(j => {
+    j != i && (whom.places.finds(i, j) || whom.places.finds(other, j))
+  })
+  all.push(other)
+  for j in all {
+    there[j] = true
+  }
+  let over = self.nobody()
+  for j in all {
+    for part in self.piece(j, whom.among(j, there)).parts {
+      over.take_over(part, [])
     }
   }
-  need.sort_by((a, b) => self.place[a].compare(self.place[b]))
-  self.needs[i] = Some(need)
-  need
+  over
 }
 
 ///|
@@ -890,26 +850,6 @@ fn Work::no(
     // What is not written in the rule is about the row it starts from, or about what it gives a new one.
     part: codes.search(plan.code).unwrap_or(-1),
   }
-}
-
-///|
-/// Those it finds are done as they are done for everybody: none of them has found one that it does not.
-fn Turns::is_chain(self : Turns, i : Int32) -> Bool {
-  if self.chain[i] is Some(yes) {
-    return yes
-  }
-  let need = self.need(i)
-  let yes = match need.last() {
-    None => true
-    Some(k) => {
-      let before = self.need(k)
-      before.length() == need.length() - 1 &&
-      before.iter().zip(need.iter()).all(x => x.0 == x.1) &&
-      self.is_chain(k)
-    }
-  }
-  self.chain[i] = Some(yes)
-  yes
 }
 
 ///|
@@ -1042,25 +982,11 @@ async fn Work::in_order(
   first : Bool,
 ) -> Array[Ran] {
   let n = calls.length()
-  let before : Array[Array[Int32]] = Array::makei(n, _ => [])
-  let unsaid = []
-  for i in 0..<n {
-    for j in (i + 1)..<n {
-      match calls[i].first(calls[j]) {
-        Some(c) if c < 0 => before[j].push(i)
-        Some(_) => before[i].push(j)
-        None => unsaid.push((i, j))
-      }
-    }
-  }
-  guard lined_up(before) is Some(line) else {
-    raise @run.Stop::Broken(
-      "\{calls.map(c => c.step.name).join(" ; ")}: what is said of who is first goes round in a circle",
-    )
-  }
   guard n > 0 else { return [] }
+  let places = @order.Places::of(calls.map(call => call.said))
+  let line = places.line()
   let handed = if first { self.handed(calls[0].step) } else { May::new() }
-  let mays = self.foresee(was, calls, before, line, handed)
+  let mays = self.foresee(was, calls, places, line, handed)
   if self.run.engine.overlooks is Some(rule) {
     for i, call in calls {
       if call.step.name == rule {
@@ -1069,60 +995,55 @@ async fn Work::in_order(
     }
   }
   // Those that have to find what each other has done, though it does not matter who is first.
-  let beside : Array[Array[Int32]] = Array::makei(n, _ => [])
-  for lot in self.run.engine.table.lots(self, calls.map(c => c.step.name), mays) {
-    for at, i in lot {
-      for j in lot[at + 1:] {
-        if calls[i].first(calls[j]) is None && !beside[i].contains(j) {
-          beside[i].push(j)
-          beside[j].push(i)
-        }
-      }
-    }
-  }
+  let whom = Whom::of(
+    places,
+    self.run.engine.table.lots(self, calls.map(c => c.step.name), mays),
+  )
   if self.run.engine.env.in_test {
-    self.judge_once_more(calls, mays, handed, beside, unsaid)
+    self.judge_once_more(calls, mays, handed, whom)
   }
   self.mays_ahead(calls, mays, line)
-  let place = Array::make(n, 0)
-  for at, i in line {
-    place[i] = at
+  let by_cause : Map[(String, @plan.RowKey?), Array[Int32]] = Map([])
+  for i, call in calls {
+    by_cause.get_or_init((call.step.name, call.event.row), () => []).push(i)
   }
   let turns : Turns = {
     was: self,
     start,
     calls,
     mays,
-    before,
-    beside,
-    place,
-    needs: Array::make(n, None),
+    whom,
     whole: Array::make(n, None),
-    chain: Array::make(n, None),
     done: Map([]),
-    over: None,
+    over: {
+      places: (self.fork(start.copy()), 0),
+      strands: Map([]),
+      lots: Map([]),
+      listed: None,
+    },
     foreseen: Map([]),
-    ready: Array::make(n, false),
+    by_cause,
+    ready: Map([]),
     stopped: false,
   }
   let ran : Array[Piece?] = Array::make(n, None)
   // Where several refuse of which nothing says who is first, all are asked, and not only whichever is done
   // first here. What is said to come after one that refuses is not done. One that only happens to be done after it
   // might have been the first: it is asked as if the other were not there, and nothing of it is kept.
-  let halted = Array::make(n, false)
+  let halted = Halted::new(whom)
   let mut no : No? = None
   for i in line {
-    let left = turns.need(i).filter(j => !halted[j])
-    let alone = left.length() < turns.need(i).length()
+    let left = halted.left(i)
+    let alone = left is Some(_)
     if alone {
-      halted[i] = true
-      if before[i].iter().any(j => halted[j]) {
+      halted.put(i)
+      if halted.waited_for(i) {
         continue
       }
     }
-    let one = Some(turns.piece(i, if alone { Some(left) } else { None })) catch {
+    let one = Some(turns.piece(i, left.unwrap_or(whom.all(i)))) catch {
       @run.Stop::Refused(plan, at~, about~) => {
-        halted[i] = true
+        halted.put(i)
         no = Some(No::first(no, self.no(calls[i].step, plan, at, about)))
         None
       }
@@ -1152,9 +1073,10 @@ async fn Work::in_order(
       firsts[i] = Some(first)
     }
   }
+  let went_on = ran.map(one => turns.went_on(one))
   for i in line {
     if ran[i] is Some(one) {
-      ran[i] = Some(turns.as_the_second(i, one, ran, firsts))
+      ran[i] = Some(turns.as_the_second(i, one, ran, firsts, went_on))
     }
   }
   let out = []
@@ -1180,8 +1102,7 @@ fn Work::judge_once_more(
   calls : Array[Call],
   mays : Array[May],
   handed : May,
-  beside : Array[Array[Int32]],
-  unsaid : Array[(Int32, Int32)],
+  whom : Whom,
 ) -> Unit raise @run.Stop {
   let notes = !self.once_more()
   if handed.does.length() > 0 {
@@ -1211,25 +1132,27 @@ fn Work::judge_once_more(
     self.note_turns(calls, mays)
   }
   let rules = calls.map(c => self.held_against(c))
-  for pair in unsaid {
-    let (i, j) = pair
-    let (hits, together) = @order.between(
-      self,
-      rules[i],
-      rules[j],
-      mays[i],
-      mays[j],
-    )
-    if hits is [_, ..] {
-      raise self.needs_order(calls[i].step.name, calls[j].step.name, hits)
-    }
-    guard together == beside[i].contains(j) else {
-      raise @run.Stop::Broken(
-        "NOT-IN-THE-TABLE \{calls[i].step.name} ; \{calls[j].step.name}: the later one \{if together { "has" } else { "need not have" }} to find what the earlier one has done, and the table tells otherwise",
+  for i in 0..<calls.length() {
+    for j in (i + 1)..<calls.length() {
+      guard whom.places.unsaid(i, j) else { continue }
+      let (hits, together) = @order.between(
+        self,
+        rules[i],
+        rules[j],
+        mays[i],
+        mays[j],
       )
-    }
-    if !together && notes {
-      self.note_old(calls[i], mays[i], calls[j], mays[j])
+      if hits is [_, ..] {
+        raise self.needs_order(calls[i].step.name, calls[j].step.name, hits)
+      }
+      guard together == whom.beside(i, j) else {
+        raise @run.Stop::Broken(
+          "NOT-IN-THE-TABLE \{calls[i].step.name} ; \{calls[j].step.name}: the later one \{if together { "has" } else { "need not have" }} to find what the earlier one has done, and the table tells otherwise",
+        )
+      }
+      if !together && notes {
+        self.note_old(calls[i], mays[i], calls[j], mays[j])
+      }
     }
   }
 }
@@ -1394,7 +1317,8 @@ fn Turns::new_row(
     names.contains({ entity, id: name, })
   }
   if one.call is Some(call) &&
-    self.calls.search_by(c => c.same(call)) is Some(i) {
+    self.by_cause.get((call.step.name, call.event.row)) is Some(all) &&
+    all.iter().find_first(i => self.calls[i].same(call)) is Some(i) {
     for came in self.mays[i].came {
       if came.row.entity == row.entity &&
         came.cells.iter().all(c => is_it(c.0, c.1.names())) {

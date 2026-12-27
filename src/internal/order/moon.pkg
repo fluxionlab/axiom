@@ -6,4 +6,5 @@ import {
   "fluxionlab/axiom/internal/eval",
   "fluxionlab/axiom/internal/plan",
   "moonbitlang/core/debug",
+  "moonbitlang/core/priority_queue",
 }

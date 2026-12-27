@@ -33,7 +33,7 @@ pub(all) enum Why {
   Tie
   /// They stand in one place, and nothing tells them apart there, whatever the rows have: this is why. The way
   /// out is to give them different places.
-  Level(Level)
+  Level(@order.Level)
   /// There are more cases than are looked at. Whether they meet is not known, and so it is asked for.
   TooMany
   /// One of them goes by something of which it is not known what that is: this.
@@ -107,7 +107,7 @@ pub fn Meeting::text(self : Meeting) -> String {
     Tie =>
       "\{in_}, and may be alike in all that in_turn goes by. The ids of the rows that have caused them tell then which is first"
     Level(level) =>
-      "\{in_}, and stand in one place, where nothing tells which is first: \{level.text()}. Give them different places with in_turn(place=..)"
+      "\{in_}, and stand in one place, where nothing tells which is first: \{text_of(level)}. Give them different places with in_turn(place=..)"
     TooMany =>
       "\{roots}, there are more cases of how the two come about than are looked at, so it is not known whether they meet. Say which is first with in_turn"
     Strange(what) =>

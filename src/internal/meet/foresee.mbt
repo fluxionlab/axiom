@@ -38,7 +38,7 @@ fn Judge::may_come_before(
 ) -> Bool {
   guard self.line(k) is Some(p) && self.line(i) is Some(q) else { return false }
   let c = p.place.compare(q.place)
-  c < 0 || (c == 0 && way.parts is Some(_) && level(p, q) is None)
+  c < 0 || (c == 0 && way.parts is Some(_) && @order.level(p, q) is None)
 }
 
 ///|

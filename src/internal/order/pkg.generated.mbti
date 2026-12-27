@@ -32,8 +32,6 @@ pub fn do_the_same(&Ground, Rule, Rule, May, May) -> Bool
 
 pub fn either_way(Act, Act, Bool) -> Bool
 
-pub fn found_by(&Standing, Array[Int32], Int32, Array[Coming], (Int32) -> May) -> (Array[Coming], Array[(Place, Taker)])
-
 pub fn goes_by(@plan.Ast, String) -> Bool
 
 pub fn goes_by_event(@plan.StepPlan) -> Bool
@@ -49,6 +47,8 @@ pub fn is_beside_all(String, String, (String) -> Bool) -> Bool
 pub fn is_crowd(String) -> Bool
 
 pub fn is_plain(@plan.Ast, (@plan.Path) -> Bool) -> Bool
+
+pub fn level(@plan.LinePlan, @plan.LinePlan) -> Level?
 
 pub fn may_be_one(&Ground, Place, Place) -> Bool
 
@@ -172,10 +172,17 @@ pub struct Layer {
 }
 pub fn Layer::add(Self, Int32, May) -> Unit
 pub fn Layer::around(Self, Int32) -> Around
-pub fn Layer::copy(Self) -> Self
+pub fn Layer::copy(Self, standing? : &Standing) -> Self
 pub fn Layer::is_written(Self, String, String) -> Bool
-pub fn Layer::new(Facts) -> Self
+pub fn Layer::new(Facts, standing? : &Standing) -> Self
 pub fn Layer::size(Self) -> Int32
+
+pub(all) enum Level {
+  OneGoesByMore
+  OneIsTurned
+  OtherKinds
+  OneCause
+}
 
 #derive(Eq)
 pub(all) enum Loose {
@@ -183,6 +190,13 @@ pub(all) enum Loose {
   To(Array[String])
   Unknown
 }
+
+pub struct Making {
+  // private fields
+}
+pub fn Making::found_by(Self, &Standing, Array[Int32], Int32, Array[Coming]) -> (Array[Coming], Array[(Place, Taker)])
+pub fn Making::of(Array[May]) -> Self
+pub fn Making::tell(Self, Int32, May) -> Unit
 
 pub(all) struct May {
   asks : Map[Place, Use]
@@ -207,6 +221,11 @@ pub fn May::given_to(Self, @plan.RowKey, String) -> Array[Holding?]
 pub fn May::makes_sure(Self) -> Bool
 pub fn May::new() -> Self
 
+pub(all) struct Numbers {
+  places : Places
+  lots : Array[Array[Int32]]
+}
+
 #derive(Eq, Hash)
 pub(all) enum Place {
   There(@plan.RowKey)
@@ -218,6 +237,19 @@ pub fn Place::any(Self) -> Bool
 pub fn Place::is_like(Self, Self) -> Bool
 pub fn Place::text(Self) -> String
 
+pub struct Places {
+  place : Array[Int32]
+  strand : Array[Int32]
+  at : Array[Int32]
+  cause : Array[Int32]
+}
+pub fn Places::finds(Self, Int32, Int32) -> Bool
+pub fn Places::line(Self) -> Array[Int32]
+pub fn Places::none(Int32) -> Self
+pub fn Places::of(Array[Said?]) -> Self
+pub fn Places::unsaid(Self, Int32, Int32) -> Bool
+pub fn Places::with_another(Self, Array[Int32]) -> Array[Int32]
+
 pub(all) enum Purpose {
   Finding
   Deciding(@plan.RowKey, Int32)
@@ -227,6 +259,13 @@ pub(all) enum Purpose {
 pub(all) struct Rule {
   step : @plan.StepPlan
   payload : Bool
+}
+
+pub(all) struct Said {
+  place : Int32
+  strand : Int32
+  by : Array[(@plan.Value, Bool)]
+  cause : @plan.RowKey?
 }
 
 pub(all) struct Spoken {
@@ -324,4 +363,5 @@ pub(open) trait Standing {
   fn comes_after(Self, Int32, Int32) -> Bool
   fn both(Self, Int32, Int32) -> Bool
   fn twins(Self, Int32, Int32) -> Bool
+  fn numbers(Self) -> Numbers? = _
 }

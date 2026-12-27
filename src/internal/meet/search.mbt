@@ -271,7 +271,7 @@ fn Judge::look_in_turn(
     y.line is Some(q) &&
     p.place == q.place &&
     (
-      level(p, q) is Some(_) ||
+      @order.level(p, q) is Some(_) ||
       world.find(self.stand(world, x.d, x.tags).event.id()) ==
       world.find(self.stand(world, y.d, y.tags).event.id())
     )
@@ -283,7 +283,7 @@ fn Judge::look_in_turn(
     !(i > from && j >= from)
   }
   let many = (i : Int32) => if i >= from { items } else { 1 }
-  let line = Array::makei(n, i => i)
+  let place = Array::makei(n, i => i)
   let mut mays = Array::makei(n, _ => May::new())
   let crowds : Array[@order.Crowds] = Array::makei(n, _ => Map([]))
   // What each was told of the others when it was looked at last.
@@ -294,6 +294,7 @@ fn Judge::look_in_turn(
       break
     }
     let next = mays.copy()
+    let making = @order.Making::of(next)
     let now = []
     let mut news = false
     for i, side in sides {
@@ -309,9 +310,7 @@ fn Judge::look_in_turn(
           None
         },
       }
-      let (coming, keyed) = @order.found_by(standing, line, i, handed, j => {
-        next[j]
-      })
+      let (coming, keyed) = making.found_by(standing, place, i, handed)
       if side.cut {
         let (c, k) = self.whatever(side.rule.step.entity)
         coming.append(c)
@@ -327,6 +326,7 @@ fn Judge::look_in_turn(
           keyed~,
           crowds=crowds[i],
         )
+        making.tell(i, next[i])
         news = true
       }
       now.push((coming, keyed))

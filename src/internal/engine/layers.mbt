@@ -22,7 +22,7 @@ priv struct Call {
   /// Its place among the rows of the set, where an order was chosen.
   rank : Int32?
   /// Its place among all that meet, where that was said.
-  line : Array[(@plan.Value, Bool)]?
+  said : @order.Said?
 }
 
 ///|
@@ -290,18 +290,25 @@ async fn Work::settle_entered(
 }
 
 ///|
-async fn Work::line_of(
+/// When its turn comes, where that is said.
+async fn Work::said_of(
   self : Work,
   step : @plan.StepPlan,
   stand : Stand,
-) -> Array[(@plan.Value, Bool)]? {
+  event : Happened,
+) -> @order.Said? {
   guard step.line is Some(line) else { return None }
   let eyes = self.eyes(event=stand.event, was?=stand.was)
-  let out = [(@plan.Value::Int(line.place.to_int64()), true)]
-  for by in line.by {
-    out.push((self.ask(() => @eval.value(by.0, eyes)), by.1))
+  let by = []
+  for one in line.by {
+    by.push((self.ask(() => @eval.value(one.0, eyes)), one.1))
   }
-  Some(out)
+  Some({
+    place: line.place,
+    strand: self.run.engine.index.strands[step.name],
+    by,
+    cause: event.row,
+  })
 }
 
 ///|
@@ -309,54 +316,6 @@ async fn Work::line_of(
 fn Call::same(self : Call, other : Call) -> Bool {
   physical_equal(self.step, other.step) &&
   physical_equal(self.event, other.event)
-}
-
-///|
-/// Less than nought where the first goes first; None where nothing says so. First comes the place, then what
-/// each goes by, and where that is the same, the ids of the rows that have caused them: whether two causes
-/// happen to have the same number has no say in whether an order is asked for. Two rules with one place and
-/// one cause have nothing to tell them apart.
-fn Call::first(self : Call, other : Call) -> Int32? {
-  if self.line is Some([(a_place, _), .. a]) &&
-    other.line is Some([(b_place, _), .. b]) {
-    let by_place = @eval.compare(a_place, b_place) catch { _ => return None }
-    if by_place != 0 {
-      return Some(by_place)
-    }
-    // Two rules of one place may have been told to go by different things. That is seen from how they are
-    // written, and nothing tells who is first then, whatever the rows have.
-    guard a.length() == b.length() &&
-      a.mapi((i, x) => x.1 == b[i].1).all(yes => yes) else {
-      return None
-    }
-    if !self.same(other) {
-      // For one cause nothing tells them apart, even where they go by two columns that differ in this row.
-      guard (self.event.row, other.event.row) is (Some(x), Some(y)) && x != y else {
-        return None
-      }
-      for i, one in a {
-        let c = @eval.compare(one.0, b[i].0) catch { _ => return None }
-        if c != 0 {
-          return Some(if one.1 { c } else { -c })
-        }
-      }
-      let c = if x.entity == y.entity {
-        @eval.compare(Text(x.id), Text(y.id)) catch {
-          _ => return None
-        }
-      } else {
-        x.entity.compare(y.entity)
-      }
-      return Some(c)
-    }
-  }
-  guard self.same(other) &&
-    self.rank is Some(a) &&
-    other.rank is Some(b) &&
-    a != b else {
-    return None
-  }
-  Some(a.compare(b))
 }
 
 ///|
@@ -674,7 +633,7 @@ async fn Work::calls_of(
       event,
       row: None,
       rank: None,
-      line: was.line_of(rule, stand),
+      said: was.said_of(rule, stand, event),
     })
   }
   out

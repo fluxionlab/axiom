@@ -252,7 +252,7 @@ fn Rules::beside(
       continue
     }
     guard p.place == q.place else { continue }
-    if level(p, q) is Some(level) {
+    if @order.level(p, q) is Some(level) {
       out.push((a, b, world, Level(level)))
       continue
     }

@@ -20,13 +20,6 @@ pub struct Judged {
   table : @order.Table
 }
 
-pub(all) enum Level {
-  OneGoesByMore
-  OneIsTurned
-  OtherKinds
-  OneCause
-}
-
 pub(all) struct Meeting {
   mut roots : Array[String]
   a : String
@@ -57,7 +50,7 @@ pub(all) enum Why {
   Rows
   Birth(String)
   Tie
-  Level(Level)
+  Level(@order.Level)
   TooMany
   Strange(String)
 }
