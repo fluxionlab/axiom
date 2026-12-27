@@ -200,7 +200,6 @@ fn handled(what : Handled) -> @m.Module {
       hall.part(),
       reeve.part(),
       patron.part(),
-      plot.part(),
       jug.part(),
       ledge.part(),
       nook.part(),
