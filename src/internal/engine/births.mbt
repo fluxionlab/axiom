@@ -407,22 +407,25 @@ fn Work::begins_with_all(self : Work, d : @plan.DerivedPlan) -> Bool {
 }
 
 ///|
-/// The lines these new rows stand in.
-fn Work::lines_with(
+/// The lines that count for these new rows by their key as soon as they are there: what stands in them was there
+/// before.
+fn Work::lines_behind(
   self : Work,
   rows : Array[(String, @plan.Cells)],
 ) -> Map[(Int32, String), Int32] {
   let out : Map[(Int32, String), Int32] = Map([])
+  let projects = self.run.engine.index.facts.projects
   for one in rows {
     for place, d in self.program().derived {
-      // Those that are there before it, and count for it as soon as it is.
       if d.entity == one.0 &&
         d.by is Alike(pairs) &&
+        (!projects.contains(d.entity) || self.begins_with_all(d)) &&
         self.known_group(() => {
           let key : @plan.Cells = Map([])
           for pair in pairs {
             match one.1.get(pair.1) {
               None | Some(Null | Gone) => return None
+              Some(Text(id)) if is_foretold(id) => return None
               Some(value) => key[pair.1] = value
             }
           }
@@ -431,6 +434,20 @@ fn Work::lines_with(
         is Some(of) {
         out[(place, of)] = 0
       }
+    }
+  }
+  out
+}
+
+///|
+/// The lines these new rows stand in, and those behind them.
+fn Work::lines_with(
+  self : Work,
+  rows : Array[(String, @plan.Cells)],
+) -> Map[(Int32, String), Int32] {
+  let out = self.lines_behind(rows)
+  for one in rows {
+    for place, d in self.program().derived {
       if d.source == one.0 &&
         self.known_group(() => self.store.group_in(d, one.1)) is Some(of) &&
         (if self.is_for_one_there(d, of) {

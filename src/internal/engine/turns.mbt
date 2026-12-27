@@ -556,6 +556,9 @@ async fn Work::mays_ahead(
   }
   self.births_ahead(ahead, coming~)
   let into = self.pointed_at_ahead(calls, mays)
+  for at, _ in self.lines_behind(ahead) {
+    into[at] = ()
+  }
   self.lines_ahead(self.lines_of(mays, coming, into))
 }
 

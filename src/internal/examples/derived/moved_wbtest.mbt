@@ -573,6 +573,26 @@ let at_once : Array[AtOnce] = [
 ]
 
 ///|
+/// Stays until one has come as far as it has to, or waits for a lock another has. True where it waits: how long
+/// anything takes says nothing of that.
+async fn waits_or(t : @trial.Trial, is_there : () -> Bool) -> Bool {
+  let driver = t.under().env.driver
+  for ;; {
+    if is_there() {
+      return false
+    }
+    let waiting = driver.query(
+      "SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database()",
+      [],
+    )
+    if waiting is [_, ..] {
+      return true
+    }
+    @async.sleep(10)
+  }
+}
+
+///|
 /// Two at once, each on a connection of its own. The first stops before it writes anything until the second has come
 /// as far as it can. What each says, and whether the second waited for the first.
 async fn two_at_once(
@@ -589,8 +609,9 @@ async fn two_at_once(
       let a = group.spawn(() => first(t.under().probed(one.probe())))
       ignore(one.reached())
       let b = group.spawn(() => second(t.under().probed(other.probe())))
-      @async.sleep(300)
-      waited = !other.seen().iter().any(p => p is BeforeLanding)
+      waited = waits_or(t, () => {
+        other.seen().iter().any(p => p is BeforeLanding)
+      })
       one.let_go()
       said[0] = a.wait()
       said[1] = b.wait()
@@ -616,13 +637,17 @@ async fn two_without(
         first(t.under().probed(one.probe(without~, unchecked=true)))
       })
       ignore(one.reached())
+      let mut over = false
       let b = group.spawn(() => {
+        defer {
+          over = true
+        }
         second(t.under().probed(other.probe(without~, unchecked=true)))
       })
       ignore(other.reached())
       other.let_go()
       // Where both write the same row, the second waits for the first now, with all of it worked out.
-      @async.sleep(300)
+      ignore(waits_or(t, () => over))
       one.let_go()
       said[0] = a.wait()
       said[1] = b.wait()
