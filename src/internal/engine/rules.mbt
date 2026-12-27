@@ -413,6 +413,7 @@ async fn Work::act(
           } else {
             Worked(value, self.has_a_say(Cell(own(), cell.column), read))
           }
+          self.is_worked_out_anew(own(), cell, eyes)
         }
       }
       SetIfGiven(cell) => {
@@ -426,6 +427,7 @@ async fn Work::act(
             value,
             self.has_a_say(Cell(key, cell.column), read),
           )
+          self.is_worked_out_anew(key, cell, eyes)
         }
       }
       Moves(column~, from~, to~, or_refuse~) => {
