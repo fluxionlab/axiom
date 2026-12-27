@@ -385,7 +385,8 @@ fn Work::is_of_rules(self : Work, line : Int32) -> Bool {
 ///|
 /// Everything the lines say of these rows that is not held yet. `stands` has the rows of each node.
 /// `rule`: it is the turn of this one, and which rows another is about, or by which key it looks for them, is not
-/// to be told from what this one finds. `now_only`: without what only the rules need that this causes.
+/// to be told from what this one finds. `now_only`: without what only the rules need that this causes. `born`: this
+/// row is only now being made, so nobody else has it, and it is not looked for.
 fn Work::collect(
   self : Work,
   stands : (Int32) -> Array[Stand],
@@ -393,6 +394,7 @@ fn Work::collect(
   only? : Int32,
   rule? : String,
   now_only~ : Bool = false,
+  born? : @plan.RowKey,
 ) -> @hold.Wanted raise @eval.Short {
   let wanted = @hold.Wanted::new()
   let mut bad : @eval.Short? = None
@@ -425,7 +427,7 @@ fn Work::collect(
       }
     }
     for id in ids {
-      if is_foretold(id) {
+      if is_foretold(id) || born == Some({ entity: lock.entity, id, }) {
         continue
       }
       self.want(
@@ -561,6 +563,7 @@ async fn Work::hold_for(
   node : Int32,
   stand : Stand,
   rule? : String,
+  born? : @plan.RowKey,
 ) -> Unit {
   if self.root.root is Seed {
     return self.hold_keys(stand)
@@ -575,6 +578,7 @@ async fn Work::hold_for(
       only=node,
       rule?,
       now_only=rule is None && self.ops is Some(_),
+      born?,
     )
   })
   self.hold_late(wanted)

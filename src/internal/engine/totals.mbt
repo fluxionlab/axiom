@@ -27,6 +27,9 @@ async fn Work::spread(
   // One that is there from now on because of this row has it among its own already.
   let new = []
   for derived in all {
+    if stays(derived, was, now) {
+      continue
+    }
     let ty = self.ty_of(derived)
     match derived.formula {
       Count | Sum(_) => {
@@ -72,13 +75,7 @@ async fn Work::spread(
         }
       }
       Latest(..) | Earliest(..) => {
-        // Where nothing of the row has changed that it goes by, it is what it was.
-        if was is Some(was) &&
-          now is Some(now) &&
-          derived.own_columns().iter().all(c => was.get(c) == now.get(c)) {
-          continue
-        }
-        // Nor is it looked for where the row is in no line, or stands in it as before.
+        // It is not looked for where the row is in no line, or stands in it as before.
         let groups = self.ask(() => {
           self.quietly(() => {
             @derive.lines_moved(derived, ty~, was=view(was), now=view(now), named=key => {
@@ -337,19 +334,166 @@ async fn Work::first_of(
   ty : @plan.TypePlan,
   of : String,
 ) -> @plan.Value {
-  self.ask(() => {
-    self.quietly(() => {
-      let rows : Array[(String, &@eval.View)] = []
-      for source in self.first_in_line(derived, of) {
-        let line = At::Row({ entity: derived.source, id: source, })
-        rows.push((source, self.eyes(line~)))
-      }
-      match @derive.pick(derived, ty~, rows) {
-        Some((value, _)) => value
-        None => Null
-      }
-    })
+  self.ask(() => self.quietly(() => self.taken_from_line(derived, ty~, of)))
+}
+
+///|
+/// What the column of the host of this group is, as its line stands now.
+fn Work::taken_from_line(
+  self : Work,
+  derived : @plan.DerivedPlan,
+  ty~ : @plan.TypePlan,
+  of : String,
+) -> @plan.Value raise @eval.Short {
+  let rows : Array[(String, &@eval.View)] = []
+  for source in self.first_in_line(derived, of) {
+    let line = At::Row({ entity: derived.source, id: source, })
+    rows.push((source, self.eyes(line~)))
+  }
+  match @derive.pick(derived, ty~, rows) {
+    Some((value, _)) => value
+    None => Null
+  }
+}
+
+///|
+/// All of these rows are about to be written, and it is no rule whose turn it is that writes them: so nobody has
+/// foreseen it. What is told anew from them is read for all of them at once. It is told on a side where they are all
+/// written already, and nothing of it counts: each is told in its turn when it is written.
+async fn Work::spread_ahead(
+  self : Work,
+  all : Array[(@plan.RowKey, @plan.Stored, @plan.Cells)],
+) -> Unit {
+  guard all.length() > 1 else { return }
+  let then = self.fork(self.store.now.copy())
+  for one in all {
+    let (key, row, cells) = one
+    then.puts(key, Some({ ..row, cells, }))
+  }
+  then.read_ahead(all, one => {
+    then.goes_up(one.0, Some(one.1.cells), Some(one.2))
   })
+}
+
+///|
+/// Goes over whatever is told anew where this row was that and is this. What another may still change is left
+/// alone: a total and what stands in a line are read once their host is held.
+fn Work::goes_up(
+  self : Work,
+  key : @plan.RowKey,
+  was : @plan.Cells?,
+  now : @plan.Cells?,
+) -> Unit raise @eval.Short {
+  guard self.facts().sources.get(key.entity) is Some(all) else { return }
+  let view = (cells : @plan.Cells?) => {
+    match cells {
+      Some(cells) => {
+        let eyes : &@eval.View = self.eyes(line=Kept(key, cells))
+        Some(eyes)
+      }
+      None => None
+    }
+  }
+  let is_held = (host : @plan.RowKey) => {
+    self.dry is Some(_) ||
+    (self.run.held.row(host) is Some(has) && has.at_least(Change))
+  }
+  each_as_far(all, derived => {
+    guard !stays(derived, was, now) &&
+      self.program().entity(derived.entity) is Some(plan) &&
+      plan.column(derived.column) is Some({ ty, .. }) else {
+      return
+    }
+    let named = (key : @plan.Cells) => self.store.group_with(derived, key)
+    match derived.formula {
+      Count | Sum(_) => {
+        let groups = match (was, now) {
+          // Whether a new one counts may go by its id, which it has only when it comes.
+          (None, Some(cells)) if key.id == "" =>
+            match self.store.group_in(derived, cells) {
+              Some(of) => [of]
+              None => []
+            }
+          _ =>
+            @derive.touched(
+              derived,
+              ty~,
+              key,
+              was=view(was),
+              now=view(now),
+              named~,
+              _ => None,
+            ).map(touch => touch.host.id)
+        }
+        each_as_far(groups, of => {
+          let hosts = self.store.hosts_in(derived, of)
+          if hosts is [] {
+            self.stands_anew(derived, of)
+          }
+          each_as_far(hosts, id => {
+            let host = @plan.RowKey::{ entity: derived.entity, id, }
+            if is_held(host) {
+              ignore(self.store.get(host))
+            }
+          })
+        })
+      }
+      Latest(..) | Earliest(..) =>
+        each_as_far(
+          @derive.lines_moved(
+            derived,
+            ty~,
+            was=view(was),
+            now=view(now),
+            named~,
+          ),
+          of => {
+            let hosts = self.store
+              .hosts_in(derived, of)
+              .map(id => @plan.RowKey::{ entity: derived.entity, id, })
+              .filter(is_held)
+            each_as_far([true, false], line => {
+              if line && hosts is [_, ..] {
+                ignore(self.taken_from_line(derived, ty~, of))
+              } else if !line {
+                each_as_far(hosts, host => ignore(self.store.get(host)))
+              }
+            })
+          },
+        )
+      Lookup(_) => ()
+    }
+  })
+}
+
+///|
+/// Reads what the row that stands for this group begins with, where it is only now that there is one.
+fn Work::stands_anew(
+  self : Work,
+  d : @plan.DerivedPlan,
+  of : String,
+) -> Unit raise @eval.Short {
+  guard self.store.alike.get(line_of(d, of)) is Some(cells) else { return }
+  each_as_far(self.lines_begun(d, cells).keys().collect(), at => {
+    let one = self.program().derived[at.0]
+    if one.formula is (Latest(..) | Earliest(..)) {
+      ignore(self.first_in_line(one, at.1))
+    } else {
+      ignore(self.store.children(line_of(one, at.1)))
+    }
+  })
+}
+
+///|
+/// Nothing of the row has changed that the column goes by, so it is what it was.
+fn stays(
+  derived : @plan.DerivedPlan,
+  was : @plan.Cells?,
+  now : @plan.Cells?,
+) -> Bool {
+  was is Some(was) &&
+  now is Some(now) &&
+  derived.own_columns().iter().all(c => was.get(c) == now.get(c))
 }
 
 ///|

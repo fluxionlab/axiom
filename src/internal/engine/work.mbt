@@ -185,13 +185,13 @@ async fn[T] Work::ask(self : Work, f : () -> T raise @eval.Short) -> T {
 
 ///|
 /// Asks the same of all of these, only to have read what it takes: what is missing for any of them is read
-/// for all at once. Whoever asks then finds it, and what cannot be told is told in its turn. `even_one`: also where
-/// there is only one of these, for what is found out by it is needed.
+/// for all at once. Whoever asks then finds it, and what cannot be told is told in its turn. Of a single one it is
+/// read as it asks, unless `even_one`: that one may be about many rows, or what is found out by it is needed.
 async fn[A] Work::read_ahead(
   self : Work,
   all : Array[A],
-  even_one~ : Bool = false,
   f : (A) -> Unit raise @eval.Short,
+  even_one~ : Bool = false,
 ) -> Unit {
   guard all.length() > (if even_one { 0 } else { 1 }) else { return }
   for ;; {

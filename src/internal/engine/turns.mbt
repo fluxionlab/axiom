@@ -566,17 +566,19 @@ async fn Work::turns_ahead(self : Work, calls : Array[Call]) -> Unit {
   let places = @order.Places::none(calls.length())
   let line = places.line()
   let mays = self.foresee(self, calls, places, line, May::new())
-  self.mays_ahead(calls, mays, line)
+  self.mays_ahead(calls, mays, line, calls.map(_ => []))
 }
 
 ///|
 /// Reads and draws what it takes to do what they may do: for the new rows, for what others are made to point at,
-/// and for what is taken from the rows below. `line`: the order in which they are done.
+/// and for what is taken from the rows below. `line`: the order in which they are done. `as_first`: the rows each
+/// would make if it were the first.
 async fn Work::mays_ahead(
   self : Work,
   calls : Array[Call],
   mays : Array[May],
   line : Array[Int32],
+  as_first : Array[Array[(String, @plan.Cells)]],
 ) -> Unit {
   let coming : Map[@plan.RowKey, Unit] = Map([])
   for may in mays {
@@ -584,12 +586,10 @@ async fn Work::mays_ahead(
       coming[one.row] = ()
     }
   }
-  let ahead = []
-  for i in line {
-    for one in mays[i].came {
-      ahead.push((one.row.entity, names_of(one.cells)))
-    }
-  }
+  let known = mays.map(may => {
+    may.came.map(one => (one.row.entity, names_of(one.cells)))
+  })
+  let ahead = all_to_come(known, as_first, line)
   self.births_ahead(ahead, coming~)
   let into = self.pointed_at_ahead(calls, mays)
   for at, _ in self.lines_behind(ahead) {
@@ -1090,8 +1090,7 @@ async fn Work::in_order(
   if self.run.engine.env.in_test {
     self.judge_once_more(calls, mays, handed, whom)
   }
-  self.mays_ahead(calls, mays, line)
-  was.as_if_first(calls)
+  self.mays_ahead(calls, mays, line, was.as_if_first(calls))
   let by_cause : Map[(String, @plan.RowKey?), Array[Int32]] = Map([])
   for i, call in calls {
     by_cause.get_or_init((call.step.name, call.event.row), () => []).push(i)

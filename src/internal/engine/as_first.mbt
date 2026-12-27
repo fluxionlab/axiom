@@ -4,24 +4,76 @@
 // them have nothing to do with one another: what each would read, were it the first, it does read then too.
 
 ///|
-/// Reads what each of these goes by where it is the first. Nothing is done and nothing counts as asked for: whoever
-/// has his turn asks again, and finds it there or reads what else it takes.
-async fn Work::as_if_first(self : Work, calls : Array[Call]) -> Unit {
-  let into : Map[(Int32, String), Int32] = Map([])
-  self.read_ahead(calls, call => ignore(self.hosts_as_first(call, into)))
+/// Reads what each of these goes by where it is the first, and gives back the rows each would make, with all that
+/// is given to them. Nothing is done and nothing counts as asked for: whoever has his turn asks again, and finds it
+/// there or reads what else it takes.
+async fn Work::as_if_first(
+  self : Work,
+  calls : Array[Call],
+) -> Array[Array[(String, @plan.Cells)]] {
+  let nobody = []
+  self.read_ahead(
+    calls,
+    call => ignore(self.hosts_as_first(call, nobody)),
+    even_one=true,
+  )
+  let makes = calls.map(_ => [])
   let all = []
-  for call in calls {
+  for i, call in calls {
+    // What cannot be told is told in its turn.
     self.quietly(() => {
-      for host in self.hosts_as_first(call, into) {
-        all.push((call.step, host))
+      for host in self.hosts_as_first(call, makes[i]) {
+        all.push((i, call.step, host))
       }
     }) catch {
-      // It is told in its turn.
       _ => ()
     }
   }
-  self.read_ahead(all, one => self.goes_over(one.0, one.1, into))
-  self.lines_ahead(into)
+  self.read_ahead(
+    all,
+    one => self.goes_over(one.1, one.2, nobody),
+    even_one=true,
+  )
+  for one in all {
+    self.quietly(() => self.goes_over(one.1, one.2, makes[one.0])) catch {
+      _ => ()
+    }
+  }
+  makes
+}
+
+///|
+/// All rows that may come, those of each in its turn: what is known beforehand of each, and in the place of that
+/// what it would be given if its rule were the first, where nothing speaks against its being the same one.
+fn all_to_come(
+  known : Array[Array[(String, @plan.Cells)]],
+  as_first : Array[Array[(String, @plan.Cells)]],
+  line : Array[Int32],
+) -> Array[(String, @plan.Cells)] {
+  let out = []
+  for i in line {
+    let left = as_first[i].copy()
+    for one in known[i] {
+      match
+        left.search_by(other => {
+          other.0 == one.0 &&
+          one.1
+          .iter()
+          .all(c => other.1.get(c.0) is None || other.1.get(c.0) == Some(c.1))
+        }) {
+        Some(at) => {
+          let fuller = left.remove(at).1
+          for column, value in one.1 {
+            fuller[column] = value
+          }
+          out.push((one.0, fuller))
+        }
+        None => out.push(one)
+      }
+    }
+    out.append(left)
+  }
+  out
 }
 
 ///|
@@ -29,7 +81,7 @@ async fn Work::as_if_first(self : Work, calls : Array[Call]) -> Unit {
 fn Work::hosts_as_first(
   self : Work,
   call : Call,
-  into : Map[(Int32, String), Int32],
+  makes : Array[(String, @plan.Cells)],
 ) -> Array[Eyes] raise @eval.Short {
   let step = call.step
   let entity = step.entity
@@ -54,7 +106,7 @@ fn Work::hosts_as_first(
       match self.store.with_key(entity, key, of) {
         [] => {
           let born = self.cells(entity, [..cells, ..rest], eyes)
-          self.comes_as_first(entity, born, into)
+          self.comes_as_first(entity, born, makes)
           [on(eyes, { row: Given(entity, "", born), newborn: true, })]
         }
         ids => ids.map(row)
@@ -80,7 +132,7 @@ fn Work::goes_over(
   self : Work,
   step : @plan.StepPlan,
   eyes : Eyes,
-  into : Map[(Int32, String), Int32],
+  makes : Array[(String, @plan.Cells)],
 ) -> Unit raise @eval.Short {
   for arm in step.arms {
     let holds = match arm.if_ {
@@ -93,7 +145,7 @@ fn Work::goes_over(
       }
     }
     if holds != Some(false) {
-      self.changes_as_first(step.entity, arm.then, eyes, into)
+      self.changes_as_first(step.entity, arm.then, eyes, makes)
     }
     if holds == Some(true) {
       return
@@ -107,7 +159,7 @@ fn Work::changes_as_first(
   entity : String,
   then : @plan.ThenPlan,
   eyes : Eyes,
-  into : Map[(Int32, String), Int32],
+  makes : Array[(String, @plan.Cells)],
 ) -> Unit raise @eval.Short {
   guard then is Apply(effects) && eyes.host is Some(host) else { return }
   let now = match host {
@@ -134,123 +186,66 @@ fn Work::changes_as_first(
     Row(key) | Kept(key, _) | Caused(key, _) => At::Kept(key, now)
     Given(entity, id, _) => Given(entity, id, now)
   }
-  let gone = effects.iter().any(e => e is Remove)
-  self.lines_as_first(
-    entity,
-    if host is Given(_, _, _) {
-      None
-    } else {
-      Some(host)
-    },
-    if gone {
-      None
-    } else {
-      Some(after)
-    },
-    into,
-  )
+  match host {
+    Row(key) =>
+      if effects.iter().any(e => e is Remove) {
+        self.goes_along(key, Map([]))
+      } else if self.store.get(key) is Some(row) {
+        self.goes_up(key, Some(row.cells), Some(now))
+      }
+    Given(entity, id, _) => self.goes_up({ entity, id, }, None, Some(now))
+    _ => ()
+  }
   let eyes = { ..eyes, after: Some(after), }
   each_as_far(effects, effect => {
     guard effect is Born(entity~, cells) else { return }
-    self.comes_as_first(entity, self.cells(entity, cells, eyes), into)
+    self.comes_as_first(entity, self.cells(entity, cells, eyes), makes)
   })
 }
 
 ///|
-/// A row comes: those it points at, and the lines it comes to stand in.
+/// A row comes: those it points at, and the lines it comes to stand in. Of one it points at that is new itself
+/// there is no id yet, and nothing of that is told.
 fn Work::comes_as_first(
   self : Work,
   entity : String,
-  cells : @plan.Cells,
-  into : Map[(Int32, String), Int32],
+  given : @plan.Cells,
+  makes : Array[(String, @plan.Cells)],
 ) -> Unit raise @eval.Short {
   guard self.program().entity(entity) is Some(plan) else { return }
+  let cells : @plan.Cells = Map([])
+  for name, value in given {
+    if !(value is Text("") && self.leads_to(entity, name) is Some(_)) {
+      cells[name] = value
+    }
+  }
+  makes.push((entity, cells))
   each_as_far(plan.columns, column => {
     if column.ty.points_to() is Some(to) &&
       cells.get(column.name) is Some(Text(id)) {
       ignore(self.store.get({ entity: to, id, }))
     }
   })
-  self.lines_as_first(entity, None, Some(Given(entity, "", cells)), into)
+  self.goes_up({ entity, id: "", }, None, Some(cells))
 }
 
 ///|
-/// The lines that are other than before by this. What stands in one may be another by the time its host is held:
-/// where it is not yet, nothing is read. `into`: the lines that are asked for when a row comes that stands for others.
-fn Work::lines_as_first(
+/// The row is removed, and with it those that go when it does.
+fn Work::goes_along(
   self : Work,
-  entity : String,
-  was : At?,
-  now : At?,
-  into : Map[(Int32, String), Int32],
+  key : @plan.RowKey,
+  been : Map[@plan.RowKey, Unit],
 ) -> Unit raise @eval.Short {
-  guard self.run.engine.index.facts.sources.get(entity) is Some(all) else {
-    return
-  }
-  let view = (at : At?) => {
-    match at {
-      Some(line) => {
-        let eyes : &@eval.View = self.eyes(line~)
-        Some(eyes)
-      }
-      None => None
-    }
-  }
-  each_as_far(all, derived => {
-    guard self.program().entity(derived.entity) is Some(plan) &&
-      plan.column(derived.column) is Some({ ty, .. }) else {
-      return
-    }
-    if derived.formula is (Count | Sum(_)) {
-      guard derived.by is Alike(_) else { return }
-      // Whether a new one counts may go by its id, which it has only when it comes.
-      let groups = match (was, now) {
-        (None, Some(Given(_, _, cells))) =>
-          match self.store.group_in(derived, cells) {
-            Some(of) => [of]
-            None => []
-          }
-        _ =>
-          @derive.touched(
-            derived,
-            ty~,
-            { entity, id: "", },
-            was=view(was),
-            now=view(now),
-            named=key => self.store.group_with(derived, key),
-            _ => None,
-          ).map(touch => touch.host.id)
-      }
-      each_as_far(groups, of => {
-        if self.store.hosts_in(derived, of) is [] {
-          for
-            at, _ in self.lines_begun(
-              derived,
-              self.store.alike.get(line_of(derived, of)).unwrap_or(Map([])),
-            ) {
-            into[at] = 0
-          }
-        }
-      })
-      return
-    }
-    let groups = @derive.lines_moved(
-      derived,
-      ty~,
-      was=view(was),
-      now=view(now),
-      named=key => self.store.group_with(derived, key),
-    )
-    each_as_far(groups, of => {
-      let held = self.store
-        .hosts_in(derived, of)
-        .iter()
-        .any(id => {
-          self.run.held.row({ entity: derived.entity, id, }) is Some(has) &&
-          has.at_least(Change)
+  guard !been.contains(key) && self.store.get(key) is Some(row) else { return }
+  been[key] = ()
+  each_as_far([true, false], below => {
+    guard below else { return self.goes_up(key, Some(row.cells), None) }
+    each_as_far(self.facts().pointing_at(key.entity), one => {
+      let (entity, column, too) = one
+      if too {
+        each_as_far(self.store.children({ entity, column, of: key.id, }), id => {
+          self.goes_along({ entity, id, }, been)
         })
-      if held {
-        ignore(self.first_in_line(derived, of))
       }
     })
   })

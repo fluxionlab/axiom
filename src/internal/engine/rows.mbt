@@ -218,10 +218,10 @@ async fn Work::insert(
   }
   let before = doing.origin()
   let cells = {
-    self.hold_for(node, stand_of(key, self.told(entity, given)))
+    self.hold_for(node, stand_of(key, self.told(entity, given)), born=key)
     self.row_of(entity, given, doing, key)
   }
-  self.hold_for(node, stand_of(key, cells))
+  self.hold_for(node, stand_of(key, cells), born=key)
   if self.replayed(entity, given, cells, doing, by_kernel) is Some(old) {
     self.come_upon.push(old)
     return old
