@@ -1122,6 +1122,10 @@ fn Work::judge_once_more(
       if notes {
         self.note_old_rows(calls[i], may)
       }
+      // Of a set of which one row is taken there is no second to meet it.
+      guard !(calls[i].step.host is Each({ take: Some(1), .. })) else {
+        continue
+      }
       let hits = @order.rows_clash(self, may)
       if hits is [_, ..] {
         raise self.needs_order(calls[i].step.name, calls[i].step.name, hits)
