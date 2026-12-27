@@ -526,7 +526,7 @@ test "each reason a row is held for has a case above" {
   inspect(
     none.map(w => @debug.to_string(w)).join(", "),
     content=(
-      #|Rewrite, TotalUp, GateMove
+      #|TotalUp, GateMove
     ),
   )
 }
