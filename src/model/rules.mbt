@@ -168,8 +168,9 @@ pub fn[H, V] Open::when(
 }
 
 ///|
-/// A judgement the application makes itself, of these two values and nothing else. The listing tells
-/// its name, for what it does cannot be told.
+/// A judgement the application makes itself, of these two values and nothing else. It may be asked more than once for the
+/// same two, also for a row that then does not come to it: it is to do nothing but answer, and to answer the same each
+/// time. Where it does not, the whole dispatch is broken off. The listing tells its name, for what it does cannot be told.
 pub fn[H, V, A, B, K : InRule, L : InEvent] when_judged(
   name : String,
   a : Field[H, A, K],
