@@ -106,12 +106,16 @@ async fn two_put(
 }
 
 ///|
-async fn is_all_or_nothing(store : () -> @app.Store) -> Unit {
-  let (end, n, there) = two_put(store(), (n, _) => n < 1L)
+async fn is_done(store : @app.Store) -> Unit {
+  let (end, n, there) = two_put(store, (n, _) => n < 1L)
   @debug.assert_eq((end, n, there), ("done", 1L, 2))
-  // It says yes when it is given two values for the first time, and no when it is given them again.
+}
+
+///|
+/// It says yes when it is given two values for the first time, and no when it is given them again.
+async fn is_broken_off(store : @app.Store) -> Unit {
   let been : Map[(Int64, Int64), Unit] = Map([])
-  let (end, n, there) = two_put(store(), (n, nr) => {
+  let (end, n, there) = two_put(store, (n, nr) => {
     let first = !been.contains((n, nr))
     been[(n, nr)] = ()
     first
@@ -125,9 +129,10 @@ async fn is_all_or_nothing(store : () -> @app.Store) -> Unit {
 
 ///|
 async test "a judgement that says one thing and then another breaks off the whole dispatch" {
-  is_all_or_nothing(() => @app.sqlite(":memory:"))
-  @bench.on_postgres("judged", async fn(url) {
-    let (end, n, there) = two_put(@app.postgres(url), (n, _) => n < 1L)
-    @debug.assert_eq((end, n, there), ("done", 1L, 2))
+  is_done(@app.sqlite(":memory:"))
+  is_broken_off(@app.sqlite(":memory:"))
+  @bench.on_postgres("judged", async fn(url) { is_done(@app.postgres(url)) })
+  @bench.on_postgres("judged_twice", async fn(url) {
+    is_broken_off(@app.postgres(url))
   })
 }
