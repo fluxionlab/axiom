@@ -3,15 +3,15 @@
 ///|
 priv struct Buoy {
   for_ : @m.Field[Buoy, String, @m.Fixed]
-  by : @m.Field[Buoy, @m.Id[Sailor]?, @m.Stamped]
+  by : @m.Field[Buoy, @m.Id[Rower]?, @m.Stamped]
   note : @m.Field[Buoy, @m.Personal[String], @m.Fixed]
 }
 
 ///|
 let buoy_pen : @m.Pen[Buoy] = @m.pen(@m.name("Buoy"), c => {
-  let by = c.may_caller("by_id", sailor.name)
+  let by = c.may_caller("by_id", rower.name)
   {
-    for_: c.col("for", words),
+    for_: c.col("for", plate),
     by,
     note: c.held_by(
       c.col("note", @m.personal(@m.text(least=1, most=20))),
@@ -24,28 +24,66 @@ let buoy_pen : @m.Pen[Buoy] = @m.pen(@m.name("Buoy"), c => {
 let buoy : @m.Entity[Buoy] = buoy_pen.entity()
 
 ///|
+let plate : @m.Type[String] = @m.not_personal(@m.text(least=1, most=20))
+
+///|
+priv struct Rower {
+  licence : @m.Field[Rower, String, @m.Fixed]
+}
+
+///|
+let rower : @m.Entity[Rower] = @m.pen(@m.name("Rower"), c => {
+  licence: c.col("licence", plate),
+}).entity()
+
+///|
+let rowing : @m.Who[Rower] = @m.callers("rowing", of=rower)
+
+///|
 priv struct Pilot {
-  licence : @m.Field[Pilot, String, @m.Fixed]
+  pilot_no : @m.Field[Pilot, String, @m.Fixed]
 }
 
 ///|
 let pilot : @m.Entity[Pilot] = @m.pen(@m.name("Pilot"), c => {
-  licence: c.col("licence", words),
+  pilot_no: c.col("pilot_no", plate),
 }).entity()
 
 ///|
 let piloting : @m.Who[Pilot] = @m.callers("piloting", of=pilot)
 
 ///|
+priv enum Sounded {
+  Unsounded
+  Deep
+}
+
+///|
+impl @m.Choice for Sounded with fn text(self) {
+  match self {
+    Unsounded => "unsounded"
+    Deep => "deep"
+  }
+}
+
+///|
+impl @m.State for Sounded with fn next(self) {
+  match self {
+    Unsounded => [Deep]
+    Deep => []
+  }
+}
+
+///|
 /// A place that is to be marked. It is sounded by somebody outside, and looked after when it is due.
 priv struct Shoal {
-  knot : @m.Field[Shoal, Knot, @m.Staged]
+  knot : @m.Field[Shoal, Sounded, @m.Staged]
   due : @m.Field[Shoal, @m.Time, @m.Fixed]
 }
 
 ///|
 let shoal_pen : @m.Pen[Shoal] = @m.pen(@m.name("Shoal"), c => {
-  knot: c.state("knot", all=[Tight, Undone], born=[Tight]),
+  knot: c.state("knot", all=[Unsounded, Deep], born=[Unsounded]),
   due: c.col("due", @m.time),
 })
 
@@ -65,7 +103,7 @@ priv struct Depth {
 let sounding : @m.Process[Shoal, Depth] = shoal_pen.process(
   "Sounding",
   state=s => s.knot,
-  starts=[Tight],
+  starts=[Unsounded],
   sends=_ => [],
   retry=@m.retry(times=5, within=@m.minutes(10)),
   receipt=c => { fathoms: c.col("fathoms", @m.int), },
@@ -74,8 +112,8 @@ let sounding : @m.Process[Shoal, Depth] = shoal_pen.process(
       shoal_pen.apply(
         h.moves(
           shoal.f.knot,
-          from=[Tight],
-          to=Undone,
+          from=[Unsounded],
+          to=Deep,
           or_refuse=sounded_already,
         ),
         more=[
@@ -87,7 +125,7 @@ let sounding : @m.Process[Shoal, Depth] = shoal_pen.process(
     )
   },
   failed=(_, _) => @m.always(@m.skip(why="nobody could say")),
-  unknown=Tight,
+  unknown=Unsounded,
   look_up=@m.look_up_every(@m.minutes(5)),
   turned=@m.turned_only_recorded(),
 )
@@ -121,7 +159,7 @@ fn[U] drops(name : String, who : @m.Who[U]) -> @m.Interaction[Drops, Unit, U] {
           buoy.f.note.to(@m.Personal::of("calm")),
         ]),
         shoal_pen.row(i.shoals, [
-          shoal.f.knot.born(Tight),
+          shoal.f.knot.born(Unsounded),
           shoal.f.due.to(@m.at_ms(0L).plus(@m.hours(1))),
         ]),
       ]
@@ -130,7 +168,7 @@ fn[U] drops(name : String, who : @m.Who[U]) -> @m.Interaction[Drops, Unit, U] {
 }
 
 ///|
-let drops_one : @m.Interaction[Drops, Unit, Sailor] = drops("sailor", afloat)
+let drops_one : @m.Interaction[Drops, Unit, Rower] = drops("rower", rowing)
 
 ///|
 let drops_another : @m.Interaction[Drops, Unit, Pilot] = drops(
@@ -149,7 +187,7 @@ async fn who_dropped_them(store : @app.Store) -> Unit {
     @m.module_(
       "buoys",
       [
-        sailor.part(),
+        rower.part(),
         pilot.part(),
         buoy.part(),
         shoal.part(),
@@ -190,8 +228,8 @@ async fn who_dropped_them(store : @app.Store) -> Unit {
   ]
   @debug.assert_eq(@app.check_all(modules), [])
   let t = @trial.Trial::open(modules, store~, starts_at=@m.at_ms(0L))
-  let ann = t.seed(sailor, [@trial.holds(sailor.f.nick, "ann")])
-  let joe = t.seed(pilot, [@trial.holds(pilot.f.licence, "joe")])
+  let ann = t.seed(rower, [@trial.holds(rower.f.licence, "ann")])
+  let joe = t.seed(pilot, [@trial.holds(pilot.f.pilot_no, "joe")])
   let until = @m.at_ms(0L).plus(@m.days(1))
   let seen : Array[@m.Id[Buoy]] = []
   let new = async fn() -> Array[String] {
@@ -211,9 +249,9 @@ async fn who_dropped_them(store : @app.Store) -> Unit {
   }
   let hers = t
     .app()
-    .dispatch(drops_one, by=t.door().signed_in(afloat, ann, until~), [])
+    .dispatch(drops_one, by=t.door().signed_in(rowing, ann, until~), [])
     .born(shoal)[0]
-  @debug.assert_eq(new(), ["rule: ann", "sailor: ann"])
+  @debug.assert_eq(new(), ["rule: ann", "rower: ann"])
   ignore(
     t
     .app()

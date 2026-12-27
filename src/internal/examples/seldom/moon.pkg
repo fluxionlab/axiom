@@ -2,6 +2,11 @@
 import {
   "fluxionlab/axiom/app",
   "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/outside",
+  "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/model" @m,
   "fluxionlab/axiom/trial",
   "moonbitlang/core/async",
