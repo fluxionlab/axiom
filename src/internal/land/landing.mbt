@@ -540,7 +540,7 @@ async fn Writer::take_away(
   let lines = rows.map(r => {
     let marks = [sent.add(Text(r.key.id))]
     if table.recorded {
-      marks.push(sent.once(told_by(r.by.row)))
+      marks.push(sent.once(told_by(r.made_by())))
     }
     "(\{marks.join(", ")})"
   })
@@ -748,7 +748,7 @@ async fn Writer::bear(
       )
     }
     if table.recorded {
-      tell("", "born", "NULL", "NULL", false, r.by.row)
+      tell("", "born", "NULL", "NULL", false, r.made_by())
     }
     for c in table.columns {
       for i, cell in table.written(c, now[c.name]) {
