@@ -549,7 +549,6 @@ priv struct Ending {
 async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let run = self.run
   let env = run.engine.env
-  self.ledger.over = true
   let erased = self.erase()
   let whose = self.forget(erased)
   self.close()

@@ -81,8 +81,8 @@ priv struct Ledger {
   changed : Map[Place, (Int32, String)]
   bases : Array[Basis]
   sets : Array[BasisSet]
-  /// No rule is left. Whatever is another now is so because somebody is erased, or was before.
-  mut over : Bool
+  /// The decision hands over its rows. What is written without a rule at any other time is not its own.
+  mut handing : Bool
   /// The rows that are in a set of `sets`, by its number, once the versions the decision has given are written and
   /// before any rule has done anything.
   given : Map[(Int32, @plan.RowKey), Unit]
@@ -116,7 +116,7 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     changed: Map([]),
     bases: [],
     sets: [],
-    over: false,
+    handing: false,
     given: Map([]),
     joined: Map([]),
     counts: Map([]),

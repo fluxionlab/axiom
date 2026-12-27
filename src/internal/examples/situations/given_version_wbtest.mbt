@@ -10,9 +10,11 @@ struct Amend {
   weighs : @m.Field[Amend, Int64, @m.Told]
   done : @m.ProtectsSet[Amend, Crate, Dock]
   terms : @m.Rewrites[Amend, Crate]
+  more : @m.Appends[Amend, Crate]
 }
 
 ///|
+/// Told of no crate, it hands over a third one that weighs as much.
 let amend : @m.Interaction[Amend, Unit, @m.System] = @m.interaction(
   "Amend",
   who=@m.system,
@@ -34,10 +36,23 @@ let amend : @m.Interaction[Amend, Unit, @m.System] = @m.interaction(
       c => [c.k.col()],
     ),
     terms: i.rewrites(crate_, c => [c.n.col()], blind="an example"),
+    more: i.appends(crate_),
   },
   decide=(ctx, args, i) => {
     guard ctx.all(i.done, args[i.dock]) is [] else {
       fail("one is finished or heavy")
+    }
+    if args[i.crates] is [] {
+      let f = crate_.f
+      return [
+        i.more.row([
+          f.dock.to(args[i.dock]),
+          f.on.to(None),
+          f.k.to(3L),
+          f.n.to(args[i.weighs]),
+          f.st.born(P),
+        ]),
+      ]
     }
     let out = []
     for one in args[i.crates] {
@@ -54,13 +69,14 @@ type Amended = (@m.Host[Crate, Amend], Amend) -> @m.Cases[Crate, Amend]
 
 ///|
 /// Two crates that weigh 1. The rules go through all crates of the dock, in this order; `given`: of how many there
-/// is a new version. What comes of it: number, n and state of each; or which crate has come in and is not counted.
+/// is a new version. `on_birth`: a crate is finished as soon as it is there. What comes of it: number, n and state of each; or which crate has come in and is not counted.
 async fn amended(
   name : String,
   expect : String,
   given~ : Int32 = 1,
   weighs~ : Int64 = 7L,
   asks~ : Array[OfDock] = [],
+  on_birth~ : Bool = false,
   rules : Array[Amended],
 ) -> Unit {
   let f = crate_.f
@@ -78,6 +94,13 @@ async fn amended(
         d.heavy,
         @m.count(crate_, by=f.dock, where_=x => x[f.n].at_least(@m.lit(100L))),
       )
+      if on_birth {
+        w.on(crate_.born(), [
+          @m.at(crate_, _ => @m.own_row(), (x, _) => {
+            @m.always(@m.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)))
+          }),
+        ])
+      }
       w.when_asked(amend, (i, _) => {
         rules.mapi((place, cases) => {
           at_place(
@@ -132,7 +155,7 @@ async fn amended(
           t,
           "SELECT \"k\" FROM \{@names.table("Crate")} WHERE \"id\" = '\{id}'",
         )
-        "stops: crate \{which}"
+        "stops: \{if which == "" { "the new one" } else { "crate \{which}" }}"
       }
       @m.Refused(code~, ..) => "refused: \{code}"
       error => "\{error}"
@@ -217,6 +240,29 @@ async test "a version: of two, the rule finishes one" {
     given=2,
     asks=[at_most(d => d.done, 1L)],
     [one],
+  )
+}
+
+///|
+/// A crate the decision hands over is its own as it hands it over. The rule of its birth makes it one of those.
+async test "a new crate: a rule finishes it as soon as it is there" {
+  amended("nothing is done to it", "1 1 p, 2 1 p, 3 7 p", given=0, [])
+  amended("nothing counts it", "stops: the new one", given=0, on_birth=true, [])
+  amended(
+    "it is counted",
+    "1 1 p, 2 1 p, 3 7 d",
+    given=0,
+    on_birth=true,
+    asks=[at_most(d => d.done, 1L)],
+    [],
+  )
+  amended(
+    "it is heavy as it is handed over",
+    "1 1 p, 2 1 p, 3 100 d",
+    given=0,
+    weighs=100L,
+    on_birth=true,
+    [],
   )
 }
 
