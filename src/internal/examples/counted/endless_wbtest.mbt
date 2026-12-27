@@ -226,7 +226,6 @@ async test "rules that cause one another without end are stopped" {
       #|MakesItsLike: pond: Reed born#1 has something to do once more, and it is itself that has caused it: Sets > pond: Reed born#1 > pond: Reed born#1. How often it would go round cannot be told beforehand, so no more of it is held, and all of it is stopped. Let a condition end it before that, let one rule deal with all the rows as a set, or go on with the rest in another dispatch (a timer)
       #|ByTurns: pond: Reed born#1 has something to do once more, and it is itself that has caused it: Sets > pond: Reed born#1 > pond: Rush born#1 > pond: Reed born#1. How often it would go round cannot be told beforehand, so no more of it is held, and all of it is stopped. Let a condition end it before that, let one rule deal with all the rows as a set, or go on with the rest in another dispatch (a timer)
       #|MakesTwo: pond: Reed born#1 has something to do once more, and it is itself that has caused it: Sets > pond: Reed born#1 > pond: Reed born#1. How often it would go round cannot be told beforehand, so no more of it is held, and all of it is stopped. Let a condition end it before that, let one rule deal with all the rows as a set, or go on with the rest in another dispatch (a timer)
-
     ),
   )
 }
