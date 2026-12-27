@@ -490,3 +490,36 @@ pub fn marks_settable(m : Marked) -> Unit {
   bound_settable(m.way) //! 4018
   bound_settable(m.found) //! 4018
 }
+
+///|
+pub fn[E, T, K : @m.Varies] bound_varies(_f : @m.Field[E, T, K]) -> Unit {
+
+}
+
+///|
+pub fn marks_varies(m : Marked) -> Unit {
+  bound_varies(m.fixed) //! 4018
+  bound_varies(m.link) //! 4018
+  bound_varies(m.mutable)
+  bound_varies(m.kept)
+  bound_varies(m.staged)
+  bound_varies(m.stamped) //! 4018
+  bound_varies(m.derived)
+  bound_varies(m.past_fixed) //! 4018
+  bound_varies(m.past_link) //! 4018
+  bound_varies(m.past_mutable) //! 4018
+  bound_varies(m.past_kept) //! 4018
+  bound_varies(m.past_staged) //! 4018
+  bound_varies(m.past_stamped) //! 4018
+  bound_varies(m.past_derived) //! 4018
+  bound_varies(m.past_now) //! 4018
+  bound_varies(m.past_present) //! 4018
+  bound_varies(m.now) //! 4018
+  bound_varies(m.there_link) //! 4018
+  bound_varies(m.there_stamped) //! 4018
+  bound_varies(m.there_past) //! 4018
+  bound_varies(m.once) //! 4018
+  bound_varies(m.told) //! 4018
+  bound_varies(m.way) //! 4018
+  bound_varies(m.found) //! 4018
+}

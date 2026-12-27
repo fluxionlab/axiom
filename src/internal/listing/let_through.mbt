@@ -21,6 +21,8 @@ fn let_through(all : Array[@plan.LetThrough]) -> Array[Array[String]] {
         "what is needed of a \{entity} is asked of it as it was before, though this may change it"
       AsBefore(entity, columns) =>
         "\{entity}.\{columns.map(@words.told).join(", ")} is taken as it was before, though this may change it"
+      RowsAsBefore(entity) =>
+        "it goes by which \{entity} rows were there before, though another rule may change that"
       MayGrow(entity) =>
         "it goes by every \{entity} there is, and one that follows from it may come in"
       AnyOrder(entity) =>

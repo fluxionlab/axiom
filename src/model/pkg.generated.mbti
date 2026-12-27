@@ -449,6 +449,7 @@ pub struct Derived {
 pub impl InRule for Derived
 pub impl Own for Derived
 pub impl Readable for Derived
+pub impl Varies for Derived
 
 pub struct DigestKey {
   // private fields
@@ -502,6 +503,7 @@ pub fn[E, S : State] Entity::outcome_or_number(Self[E], (E) -> Field[E, S, Stage
 pub fn[E] Entity::part(Self[E]) -> Part
 pub fn[E] Entity::plan(Self[E], @kernel.Cap) -> @plan.EntityPlan
 pub fn[E] Entity::row(Self[E], @plan.Stored, @kernel.Cap) -> Row[E]
+pub impl[E] Read for Entity[E]
 
 pub struct Event[H, V] {
   // private fields
@@ -599,6 +601,7 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T
 pub fn[H, V, E, T, K : AtBirth] Field::to(Self[E, T, K], T) -> Cell[H, V, E]
 pub fn[E, I, T, K : Stored] Field::told_by(Self[E, T, K], Self[I, T, Told]) -> ToldBy[E, I]
 pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
+pub impl[E, T, K : Varies] Read for Field[E, T, K]
 
 pub struct Fixed {
   // private fields
@@ -724,6 +727,7 @@ pub impl Own for Kept
 pub impl Readable for Kept
 pub impl Settable for Kept
 pub impl Stored for Kept
+pub impl Varies for Kept
 
 pub struct Key[E] {
   // private fields
@@ -801,6 +805,7 @@ pub impl Own for Mutable
 pub impl Readable for Mutable
 pub impl Settable for Mutable
 pub impl Stored for Mutable
+pub impl Varies for Mutable
 
 pub struct Name[E] {
   // private fields
@@ -1133,6 +1138,7 @@ pub impl InRule for Staged
 pub impl Own for Staged
 pub impl Readable for Staged
 pub impl Stored for Staged
+pub impl Varies for Staged
 
 pub struct Stamped {
   // private fields
@@ -1151,6 +1157,7 @@ pub impl Ties for Stamped
 pub struct Step[V] {
   // private fields
 }
+pub fn[V, R : Read] Step::as_read(Self[V], R, why? : String) -> Self[V]
 
 pub struct System {
   // private fields
@@ -1415,6 +1422,10 @@ pub impl Ordered for Int64
 pub trait Own {
 }
 
+pub trait Read {
+  fn read_plan(Self) -> (String, String?)
+}
+
 pub trait Readable {
 }
 
@@ -1452,4 +1463,7 @@ pub trait TextualOpt {
 pub impl[T : Textual] TextualOpt for T?
 
 pub trait Ties {
+}
+
+pub trait Varies {
 }

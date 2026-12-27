@@ -211,7 +211,9 @@ fn all_let_through(why : String) -> Array[@m.Module] {
                 ).otherwise(@m.skip(why~)),
                 place=1,
               )
-            }),
+            })
+            .as_read(f.n, why~)
+            .as_read(errand, why~),
             each(@m.any_few(2, why~), None, h => {
               @m.when(h[f.at].at_most(h.now(even_late=why)), @m.skip(why~)).otherwise(
                 @m.skip(why~),
@@ -274,6 +276,8 @@ test "whatever is let through is named in the listing, with its reason or that t
       #|Passer: which account he has, another says and not he himself, because "for this"
       #|Run: an answer that says the opposite of the one before it is only kept, because "for this"
       #|Run: the other side is never asked what became of a request, because "for this"
+      #|Send#1: Errand.n is taken as it was before, though this may change it, because "for this"
+      #|Send#1: it goes by which Errand rows were there before, though another rule may change that, because "for this"
       #|Send#1: which Errand is first is left open where they do not meet, because "for this"
       #|Send#2: 2 of the Errand rows are taken, whichever they are, because "for this"
       #|Send#2: it goes by the moment it is done, however late that is, because "for this"
@@ -311,7 +315,9 @@ test "whatever is let through is named in the listing, with its reason or that t
       #|Passer: which account he has, another says and not he himself, and NO REASON is given
       #|Run: an answer that says the opposite of the one before it is only kept, and NO REASON is given
       #|Run: the other side is never asked what became of a request, and NO REASON is given
+      #|Send#1: Errand.n is taken as it was before, though this may change it, and NO REASON is given
       #|Send#1: in one case it does nothing, and NO REASON is given
+      #|Send#1: it goes by which Errand rows were there before, though another rule may change that, and NO REASON is given
       #|Send#1: which Errand is first is left open where they do not meet, and NO REASON is given
       #|Send#2: 2 of the Errand rows are taken, whichever they are, and NO REASON is given
       #|Send#2: in one case it does nothing, and NO REASON is given

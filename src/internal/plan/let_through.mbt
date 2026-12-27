@@ -40,6 +40,9 @@ pub(all) enum Let {
   NoLongerCounts(Array[String])
   /// These columns of the entity are taken as they were before, though the same dispatch may change them (`as_read`).
   AsBefore(String, Array[String])
+  /// Which rows of this entity there are is taken as it was before, though another rule may make or remove one
+  /// (`as_read`, of a rule).
+  RowsAsBefore(String)
   /// The decision goes by all the rows of this entity there are, and what follows from it may add one (`may_grow`).
   MayGrow(String)
   /// The rows of this entity are gone through, and nobody says which is first (`any_order`).

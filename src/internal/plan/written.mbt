@@ -395,7 +395,17 @@ fn AllWritten::checks(
 fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
   // What is `used` has to be the same as what is declared, which is told by itself.
   // Of which entities no record is kept is told by itself.
-  let { name: module_, parts, wires, derived, unrecorded: _, used: _, unfit, } = m
+  let {
+    name: module_,
+    parts,
+    wires,
+    derived,
+    said,
+    unrecorded: _,
+    used: _,
+    unfit,
+  } = m
+  said.each(s => self.said(s))
   unfit.each(m => m.taken_apart())
   for part in parts {
     match part {
@@ -883,6 +893,19 @@ fn Mistake::taken_apart(self : Mistake) -> Unit {
     | AnswerCheckedElsewhere
     | TurnGivenTwice
     | DueNowhere => ()
+  }
+}
+
+///|
+fn AllWritten::said(self : AllWritten, said : SaidPlan) -> Unit {
+  let { rule, as_read, } = said
+  for one in as_read {
+    let { entity, column, why, } = one
+    let what : Let = match column {
+      Some(column) => AsBefore(entity, [column])
+      None => RowsAsBefore(entity)
+    }
+    self.lets([rule], what, why.unwrap_or(""))
   }
 }
 

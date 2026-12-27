@@ -920,9 +920,9 @@ test "what is declared cannot be added to afterwards" {
   let modules = [@m.module_("own", [row.part(), act.part()])]
   let plans = () => {
     @m.plans_of_modules(modules, cap).map(m => {
-      let { name, parts, wires, derived, unrecorded, used, unfit, } = m
+      let { name, parts, wires, derived, said, unrecorded, used, unfit, } = m
       assert_eq(unfit.length(), 0)
-      @debug.to_string((name, parts, wires, derived, unrecorded, used))
+      @debug.to_string((name, parts, wires, derived, said, unrecorded, used))
     })
   }
   let before = plans()
