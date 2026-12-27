@@ -412,10 +412,13 @@ async test "two pens that both have a say and say the opposite are not let throu
   guard meetings.iter().find_first(one => one.name == "a total") is Some(total) else {
     fail("no total")
   }
-  inspect(total.wrong([], []), content=(
-    #|C73.who_is_first Go#1 ; Go#2: when Go is asked, they meet in Bar.drunk of $bar_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both
-    #|Where what is unsaid is let through: opened
-  ))
+  inspect(
+    total.wrong([], []),
+    content=(
+      #|C73.who_is_first Go#1 ; Go#2: when Go is asked, they meet in Bar.drunk of $bar_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both
+      #|Where what is unsaid is let through: opened
+    ),
+  )
   inspect(
     total.wrong([(OfBar, 1), (OfPint, 2)], [(OfBar, 2), (OfPint, 1)]),
     content=(

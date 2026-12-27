@@ -59,6 +59,18 @@ let mark : @m.Entity[Mark] = mark_pen.entity()
 /// and the second where there is enough: "not_so_much" where it has found what the first has done, "done"
 /// where it has not. Tells how it ended, or that it was refused before.
 async fn asked_twice(rules : (TwoCalls) -> Array[@m.Step[TwoCalls]]) -> String {
+  let how = asked_twice_in(@app.sqlite(":memory:"), rules)
+  @bench.on_postgres("two_owners", async fn(url) {
+    assert_eq(asked_twice_in(@app.postgres(url), rules), how)
+  })
+  how
+}
+
+///|
+async fn asked_twice_in(
+  store : @app.Store,
+  rules : (TwoCalls) -> Array[@m.Step[TwoCalls]],
+) -> String {
   let module_ = @m.module_(
     "kegs",
     [
@@ -76,11 +88,7 @@ async fn asked_twice(rules : (TwoCalls) -> Array[@m.Step[TwoCalls]]) -> String {
       w.when_asked(two_calls, (i, _) => rules(i))
     },
   )
-  let t = @trial.Trial::open(
-    [module_],
-    store=@app.sqlite(":memory:"),
-    starts_at=start,
-  ) catch {
+  let t = @trial.Trial::open([module_], store~, starts_at=start) catch {
     error => return "not opened: \{told_of(error)}"
   }
   let one = t.seed(keg, [
