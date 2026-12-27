@@ -1051,6 +1051,34 @@ async test "several things are done by the time that was given for them, or none
 }
 
 ///|
+/// Of the same name as the one the office is opened with, and declared otherwise.
+let leaves_quietly : @m.Interaction[Leaves, Unit, @m.System] = @m.interaction(
+  "Leaves",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { who: i.arg_id("whoever", guest.name, @m.anyones()), },
+)
+
+///|
+async test "what was declared otherwise is not what it was opened with, though it has the same name" {
+  stores("let_in_same_name", async fn(store) {
+    let o = office_at(store)
+    let ann = o.joined("Ann")
+    let go = async fn(by_which : @m.Interaction[Leaves, Unit, @m.System]) {
+      came_to(() => {
+        o.app.dispatch(by_which, by=o.clerk(), [by_which.f.who.to(ann)])
+      })
+    }
+    assert_eq(
+      go(leaves_quietly),
+      "broken: Leaves is not among the interactions the application was opened with",
+    )
+    assert_eq(go(leaves), "done")
+    o.app.close()
+  })
+}
+
+///|
 async test "an application is given what it asks for, no less and no more" {
   let opened = async fn(
     settings : Array[@m.SetTo],

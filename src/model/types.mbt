@@ -319,7 +319,8 @@ pub struct Blob {
 
 ///|
 /// As the JSON of a payload takes it back: `key`, `size` and `media`. Whoever has it has not what is in it, and only he
-/// who has handed the object in can name it in a dispatch.
+/// who has handed the object in can name it in a dispatch. What somebody has handed in who was not signed in, anybody
+/// can name who is not signed in either and has this: show it to nobody else.
 pub fn Blob::to_json(self : Blob) -> Json {
   {
     "key": Json::string(self.key),
