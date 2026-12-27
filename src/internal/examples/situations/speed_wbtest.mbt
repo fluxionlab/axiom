@@ -1,6 +1,6 @@
 // A layer that has as many turns as there are rows, in the ways in which that comes about. That it comes to the same in
 // service as in a test, where every two are looked at once more, is seen with thirty. How long it takes is told where it is
-// asked for: `AXIOM_ROWS=30,100,300`, and `AXIOM_SHAPES=its own,one after` for those of which the name has one of these in it.
+// asked for: `AXIOM_ROWS=30,100,300`, and `AXIOM_SHAPES="its own;one after"` for those of which the name has one of these in it.
 
 ///|
 /// One way in which a layer comes to have many turns.
@@ -300,7 +300,7 @@ async test "many turns in one layer" {
     Some(s) => s.split(",").to_array().map(x => @string.parse_int(x))
     None => [30]
   }
-  let names = @env.get_env_var("AXIOM_SHAPES").map(s => s.split(",").to_array())
+  let names = @env.get_env_var("AXIOM_SHAPES").map(s => s.split(";").to_array())
   for shape in shapes() {
     guard names is None ||
       (names is Some(names) && names.iter().any(n => shape.name.contains(n))) else {
@@ -400,7 +400,7 @@ async test "many that come to one row" {
     Some(s) => s.split(",").to_array().map(x => @string.parse_int(x))
     None => [12]
   }
-  let names = @env.get_env_var("AXIOM_SHAPES").map(s => s.split(",").to_array())
+  let names = @env.get_env_var("AXIOM_SHAPES").map(s => s.split(";").to_array())
   for does in [Counts_, Takes_the_key_away, By_its_kind, Hands_it_on] {
     for size in sizes {
       for kinds in [1, 2, size] {

@@ -149,7 +149,9 @@ fn Work::unsure_for(
   {
     entity: step.entity,
     changes: self.firm_for(node, step).changes,
-    host: host.map_or(Map([]), at => self.turning_of(node, step, stand, at)),
+    host: host.map_or(nothing_turns, at => {
+      self.turning_of(node, step, stand, at)
+    }),
     event: other_than(
       self.turning_of(node, step, stand, stand.event),
       stand.event,
@@ -164,9 +166,9 @@ fn Work::unsure_at(self : Work, node : Int32, stand : Stand) -> Unsure {
   {
     entity: "",
     changes: self.firm_at(node).changes,
-    host: Map([]),
+    host: nothing_turns,
     event: other_than(
-      self.turning_by(stand.event, t => t.layer <= layer),
+      self.turning_by(stand.event, (_, at) => if at <= layer { Yes } else { No }),
       stand.event,
     ),
   }
@@ -178,11 +180,5 @@ fn other_than(turning : Turning, at : At) -> Turning {
   guard at is (Kept(_, cells) | Caused(_, cells) | Given(_, _, cells)) else {
     return turning
   }
-  let out : Turning = Map([])
-  for column, all in turning {
-    if all.iter().any(t => t.value is None || t.value != cells.get(column)) {
-      out[column] = all
-    }
-  }
-  out
+  { ..turning, has: Some(cells), }
 }
