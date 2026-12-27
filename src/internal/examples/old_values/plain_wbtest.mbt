@@ -204,8 +204,7 @@ fn Set::others_write(self : Set, part : Int32, rule : Int32, c : Int32) -> Bool 
 ///|
 /// Whether what is to be said of this layer would contradict itself: whoever goes by what was there before comes before
 /// all that change it, and by their places or by the same some of these come before him. So it is as well where he
-/// changes it himself, more than once and in an order; and where he stands in one place with another that changes it,
-/// and several rows cause them: of the second row he comes after that one of the first.
+/// changes it himself, more than once and in an order; and where he stands in one place with another that changes it.
 fn Set::both_ways(self : Set, part : Int32) -> Bool {
   let rules = self.parts()[part]
   let old = self.plain().old.filter(one => one.0 == part)
@@ -230,14 +229,17 @@ fn Set::both_ways(self : Set, part : Int32) -> Bool {
     before[i][i] ||
     (
       rules[i].place is Some(_) &&
-      self.again(part) &&
       old
       .iter()
       .any(one => {
         one.1 == i &&
-        rules
+        Array::makei(n, j => j)
         .iter()
-        .any(r => r.place == rules[i].place && r.writes().contains(one.2))
+        .any(j => {
+          (i != j || self.again(part)) &&
+          rules[j].place == rules[i].place &&
+          rules[j].writes().contains(one.2)
+        })
       })
     )
   })
