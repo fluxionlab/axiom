@@ -84,6 +84,15 @@ fn cases() -> Array[Case_] {
       back: "slip#1 a",
     },
     {
+      name: "the one that reads goes by what was there",
+      set: rules([{ ..left, as_read: [0], }, fee], [puts]),
+      rows: [(0, 3L)],
+      asks: "old: spent#1 a",
+      end: "7,20 0,0 | 0:7",
+      loses: "slip#1 a",
+      back: "slip#1 a",
+    },
+    {
       name: "the one that reads is first",
       set: rules([{ ..left, place: Some(0), }, { ..fee, place: Some(1), }], [
         puts,
