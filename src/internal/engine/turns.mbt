@@ -1160,6 +1160,7 @@ async fn Work::in_order(
     }
   }
   self.mays_ahead(calls, mays, line)
+  was.as_if_first(calls)
   let place = Array::make(n, 0)
   for at, i in line {
     place[i] = at

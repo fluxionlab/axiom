@@ -484,13 +484,21 @@ priv struct Known {
 /// The row as the layer has found it. Where it has not been read yet, it is, and all is looked at once
 /// more: what is told must not hang on what happens to have been read.
 fn Guess::row(self : Guess, key : @plan.RowKey) -> @plan.Stored? {
-  guard !is_any(key.id) else { return None }
+  guard !is_any(key.id) && !self.ways.contains(key) else { return None }
   self.work.store.get(key) catch {
     _ => {
       self.lacks.val = true
       None
     }
   }
+}
+
+///|
+/// The same for one of which something is known. One that is only to come is not looked for: there may be hundreds
+/// of these, and the database knows none.
+fn Guess::found(self : Guess, one : Known) -> @plan.Stored? {
+  guard one.through is [] else { return None }
+  self.row(one.row)
 }
 
 ///|
@@ -1131,7 +1139,7 @@ fn Guess::writes(
     Moves(_, state) => Some(written(Text(state)))
     _ => set.get(column)
   }
-  let is_there = self.row(host.row) is Some(_)
+  let is_there = self.found(host) is Some(_)
   for i, column in [column, ..self.work.tails_of(entity, column)] {
     out.does_(Cell(host.row, column), one)
     if !is_there {
@@ -1184,7 +1192,7 @@ fn Guess::rekeys(
 ) -> Unit {
   let entity = host.row.entity
   guard self.work.program().limits_of(entity) is Some(limits) else { return }
-  let was = match self.row(host.row) {
+  let was = match self.found(host) {
     Some(found) => found.cells
     None => names_of(host.cells)
   }
@@ -1452,7 +1460,7 @@ fn Guess::gone(
   }
   for one in self.work.removed_too(entity) {
     let (entity, column) = one
-    for row in self.pointing(entity, column, host.row.id) {
+    for row in self.pointing(entity, column, host) {
       self.gone(out, row, by, been)
     }
     // Were it first, one that another makes would go along.
@@ -1480,16 +1488,22 @@ fn Guess::pointing(
   self : Guess,
   entity : String,
   column : String,
-  id : String,
+  of : Known,
 ) -> Array[Known] {
+  let id = of.row.id
   guard !is_any(id) else {
     return [{ row: { entity, id: ANY, }, cells: Map([]), through: [], }]
   }
   let out = []
-  let there = self.work.store.children({ entity, column, of: id, }) catch {
-    _ => {
-      self.lacks.val = true
-      []
+  // No row of the database points at one that is only to come.
+  let there = if of.through is [_, ..] {
+    []
+  } else {
+    self.work.store.children({ entity, column, of: id, }) catch {
+      _ => {
+        self.lacks.val = true
+        []
+      }
     }
   }
   for id in there {
@@ -1534,7 +1548,7 @@ fn Guess::given(
   })
   guard plain else { return None }
   let at = of.host.map(h => {
-    if self.row(h.row) is Some(_) {
+    if self.found(h) is Some(_) {
       At::Row(h.row)
     } else {
       Given(h.row.entity, h.row.id, names_of(h.cells))
