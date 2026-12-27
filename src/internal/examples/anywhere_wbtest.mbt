@@ -199,7 +199,6 @@ fn holding_all(
       ],
       wires,
       derived,
-      said: [],
       unrecorded: [],
       used: [],
       unfit: [],
@@ -238,6 +237,7 @@ fn slots_of_a_step() -> Array[
     host,
     arms,
     line: None,
+    turns: [],
   }
   let found : @plan.HostPlan = At(ById(Lit(NoValue), missing=None))
   let then = (does : @plan.ThenPlan) => @plan.ArmPlan::{
@@ -248,6 +248,7 @@ fn slots_of_a_step() -> Array[
     column: "n",
     value: x,
     even_if: [],
+    over: None,
   }
   let sets = (x : @plan.Ast) => @plan.ThenPlan::Apply([Set(cell(x))])
   let all = (of : @plan.Ast, where_ : @plan.Ast, shut : @plan.ShutPlan) => {
@@ -259,6 +260,7 @@ fn slots_of_a_step() -> Array[
       if_none: None,
       where_,
       order: Unsaid,
+      order_from: None,
       take: None,
       with_new: None,
       shut,
@@ -374,6 +376,15 @@ fn slots_of_a_step() -> Array[
       [],
       true,
       x => { ..step(found, []), line: Some({ place: 0, by: [(x, true)], }), },
+    ),
+    (
+      "which goes first, from a pen",
+      [],
+      true,
+      x => {
+        ..step(found, []),
+        turns: [{ pen: "Dish", line: { place: 0, by: [(x, true)], }, }],
+      },
     ),
   ]
 }
@@ -655,7 +666,10 @@ fn places_for() -> Array[PlaceFor] {
   // ---- the row a decision asks for is found as a rule finds its own
   for slot in slots_of_a_step() {
     let (about, rows, _, make) = slot
-    if rows is [] && make(t).host is At(_) && make(t).line is None {
+    if rows is [] &&
+      make(t).host is At(_) &&
+      make(t).line is None &&
+      make(t).turns is [] {
       out.push(
         place_for(
           "before the decision, \{about}",
@@ -1051,7 +1065,6 @@ test "what is wrong with an expression is told wherever it is written down" {
             parts: bad.beside,
             wires: [],
             derived: [],
-            said: [],
             unrecorded: [],
             used: [],
             unfit: [],

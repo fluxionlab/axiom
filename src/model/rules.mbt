@@ -28,13 +28,10 @@ pub fn[H, V, T, K : Settable] Host::set(
   to : Expr[H, V, T],
   over? : Over,
 ) -> Effect[H, V] {
-  let overs = match over {
-    Some({ why, }) => [@plan.OverPlan::{ column: f.name, why, }]
-    None => []
-  }
+  let over = over.map(o => @plan.OverPlan::{ why: o.why, })
   {
-    plans: [Set({ column: f.name, value: to.ast, even_if: [], })],
-    bag: { ..Bag::empty(), overs, },
+    plans: [Set({ column: f.name, value: to.ast, even_if: [], over, })],
+    bag: Bag::empty(),
   }
 }
 
@@ -46,7 +43,9 @@ pub fn[H, V, T, K : Settable] Host::set_if_given(
   to : Expr[H, V, Edit[T]],
 ) -> Effect[H, V] {
   {
-    plans: [SetIfGiven({ column: f.name, value: to.ast, even_if: [], })],
+    plans: [
+      SetIfGiven({ column: f.name, value: to.ast, even_if: [], over: None, }),
+    ],
     bag: Bag::empty(),
   }
 }
@@ -451,12 +450,13 @@ fn[H, V] step(
       entity: entity.plan.name,
       host,
       arms: cases.arms,
-      // Of several pens none can be told as the one: the plan has all of them beside the rule.
+      // Of several pens none can be told as the one.
       line: if bag.turns is [one] {
         Some(one.line)
       } else {
         None
       },
+      turns: bag.turns,
     },
     judges: cases.judges,
     bag,
@@ -489,6 +489,8 @@ pub fn[E, T : Ordered, K : Stored] Field::falling(
 /// through all of them.
 pub struct Through[H] {
   priv order : @plan.OrderedPlan
+  /// Whose pen says so.
+  priv from : String?
   priv take : Int32?
   priv bag : Bag
 }
@@ -504,7 +506,7 @@ fn[H] ordered(
 ///|
 /// It comes to the same whichever is first, and why.
 pub fn[H] any_order(why~ : String) -> Through[H] {
-  { order: AnyOrder(why), take: None, bag: Bag::empty(), }
+  { order: AnyOrder(why), from: None, take: None, bag: Bag::empty(), }
 }
 
 ///|
@@ -514,13 +516,18 @@ pub fn[H] only_first(
   by~ : RowOrder[H],
   more~ : Array[RowOrder[H]] = [],
 ) -> Through[H] {
-  { order: ordered(by, more), take: Some(count), bag: Bag::empty(), }
+  {
+    order: ordered(by, more),
+    from: None,
+    take: Some(count),
+    bag: Bag::empty(),
+  }
 }
 
 ///|
 /// Only so many of them, whichever they are, and why that will do.
 pub fn[H] any_few(count : Int32, why~ : String) -> Through[H] {
-  { order: AnyOrder(why), take: Some(count), bag: Bag::empty(), }
+  { order: AnyOrder(why), from: None, take: Some(count), bag: Bag::empty(), }
 }
 
 ///|
@@ -594,10 +601,16 @@ pub fn[H, V, A, K : Groups] each(
   let through : Through[H]? = match (through, order_by, any_order) {
     (Some(_), _, _) => through
     (None, [first, .. more], _) =>
-      Some({ order: ordered(first, more.to_owned()), take, bag: Bag::empty(), })
+      Some({
+        order: ordered(first, more.to_owned()),
+        from: None,
+        take,
+        bag: Bag::empty(),
+      })
     (None, [], Some(why)) =>
-      Some({ order: AnyOrder(why), take, bag: Bag::empty(), })
-    (None, [], None) => Some({ order: Unsaid, take, bag: Bag::empty(), })
+      Some({ order: AnyOrder(why), from: None, take, bag: Bag::empty(), })
+    (None, [], None) =>
+      Some({ order: Unsaid, from: None, take, bag: Bag::empty(), })
   }
   let plan : @plan.EachPlan = {
     within: within.name,
@@ -607,6 +620,7 @@ pub fn[H, V, A, K : Groups] each(
     if_none: if_none.map(r => r.plan),
     where_: where_({ row: Line, }, e).ast,
     order: through.map_or(Unsaid, t => t.order),
+    order_from: through.bind(t => t.from),
     take: through.bind(t => t.take),
     with_new: rows.map(r => r is WithNew),
     shut: door.map_or(Unsaid, d => d.plan),
@@ -628,22 +642,13 @@ priv struct Gathered {
   /// The entities that are declared here, and whose pens wrote.
   owns : Array[(String, Mark)]
   signed : Array[(String, String, Mark)]
-  said : Array[@plan.SaidPlan]
   /// The entities of which no record is kept, and why.
   unrecorded : Array[(String, String?)]
 }
 
 ///|
 fn Gathered::new() -> Gathered {
-  {
-    codes: Map([]),
-    used: [],
-    unfit: [],
-    owns: [],
-    signed: [],
-    said: [],
-    unrecorded: [],
-  }
+  { codes: Map([]), used: [], unfit: [], owns: [], signed: [], unrecorded: [], }
 }
 
 ///|
@@ -676,9 +681,6 @@ fn[V] Gathered::steps(
   steps.mapi((i, s) => {
     let name = "\{cause}#\{before + i + 1}"
     self.add(name, s.bag)
-    if s.bag.turns is [_, ..] || s.bag.overs is [_, ..] {
-      self.said.push({ rule: name, turns: s.bag.turns, overs: s.bag.overs, })
-    }
     for place, judge in s.judges {
       self.codes[Judge(name, place)] = judge
     }

@@ -431,7 +431,7 @@ async test "rows of two owners that move totals of a third go by what the third 
 
 ///|
 test "a rule has a turn from each pen that gave it one, and what it writes over is told" {
-  let said = (turn : (@m.Cases[Keg, Gift]) -> @m.Cases[Keg, Gift]) => {
+  let said = fn(turn : (@m.Cases[Keg, Gift]) -> @m.Cases[Keg, Gift]) raise {
     let one = @m.module_("m", [], wires=w => {
       w.on(gift.born(), [
         @m.at(keg, e => @m.by_id(e[gift.f.keg]), (k, e) => {
@@ -442,12 +442,14 @@ test "a rule has a turn from each pen that gave it one, and what it writes over 
       ])
     })
     let plan = @m.plans_of_modules([one], @kernel.Cap::mint())[0]
-    let said = plan.said[0]
-    let turns = said.turns.map(t => "\{t.pen} \{t.line.place}")
-    let line = plan.wires[0].steps[0].line.map(l => l.place)
-    (said.rule, turns, line, said.overs.map(o => (o.column, o.why)))
+    let step = plan.wires[0].steps[0]
+    let turns = step.turns.map(t => "\{t.pen} \{t.line.place}")
+    guard step.arms[0].then is Apply([Set({ column, over: Some(over), .. })]) else {
+      fail("it is said that something is written over")
+    }
+    (step.name, turns, step.line.map(l => l.place), (column, over.why))
   }
-  let overs = [("left", Some("it is weighed anew"))]
+  let overs = ("left", Some("it is weighed anew"))
   let rule = "m: Gift born#1"
   @debug.assert_eq(said(cases => cases), (rule, [], None, overs))
   @debug.assert_eq(
@@ -459,4 +461,29 @@ test "a rule has a turn from each pen that gave it one, and what it writes over 
     said(cases => ticket_pen.in_turn(place=1, keg_pen.in_turn(cases, place=4))),
     (rule, ["Keg 4", "Ticket 1"], None, overs),
   )
+}
+
+///|
+test "whose pen gave the order of the rows of a set is told, and that nobody's did" {
+  let from = (through : @m.Through[Thirsty]) => {
+    let one = @m.module_("m", [], wires=w => {
+      w.on(call.born(), [
+        @m.each(
+          thirsty,
+          within=thirsty.f.keg,
+          of=e => e[call.f.keg],
+          where_=(_, _) => @m.lit(true),
+          through~,
+          (_, _) => @m.always(@m.skip(why="only the order is asked for")),
+        ),
+      ])
+    })
+    match
+      @m.plans_of_modules([one], @kernel.Cap::mint())[0].wires[0].steps[0].host {
+      Each(each) => each.order_from
+      At(_) => Some("no set")
+    }
+  }
+  assert_eq(from(most_thirsty_first), Some("Keg"))
+  assert_eq(from(@m.any_order(why="each by itself")), None)
 }

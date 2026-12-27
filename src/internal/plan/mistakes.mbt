@@ -69,16 +69,7 @@ pub fn MistakeKind::code(self : MistakeKind) -> String {
 /// whether there is a type in it.
 pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
   // Their types are those of columns, payloads and answers.
-  let {
-    name: _,
-    parts,
-    wires: _,
-    derived: _,
-    said: _,
-    unrecorded: _,
-    used: _,
-    unfit,
-  } = self
+  let { name: _, parts, wires: _, derived: _, unrecorded: _, used: _, unfit, } = self
   let out = unfit.copy()
   for part in parts {
     match part {

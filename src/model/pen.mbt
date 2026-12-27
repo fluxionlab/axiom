@@ -155,7 +155,12 @@ pub fn[E, H] Pen::rows_in_turn(
   first : RowOrder[H],
   more~ : Array[RowOrder[H]] = [],
 ) -> Through[H] {
-  { order: ordered(first, more), take: None, bag: self.signs(Bag::empty()), }
+  {
+    order: ordered(first, more),
+    from: Some(self.entity.plan.name),
+    take: None,
+    bag: self.signs(Bag::empty()),
+  }
 }
 
 ///|

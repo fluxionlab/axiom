@@ -468,7 +468,6 @@ pub fn module_(
       parts: parts.map(p => p.plan),
       wires: w.wires.copy(),
       derived: w.derived.copy(),
-      said: all.map(g => g.said).flatten(),
       unrecorded: all.map(g => g.unrecorded).flatten(),
       used: all.map(g => g.used).flatten(),
       unfit: all.map(g => g.unfit).flatten(),

@@ -188,6 +188,7 @@ pub(all) struct CellPlan {
   column : String
   value : Ast
   even_if : Array[String]
+  over : OverPlan?
 }
 
 #derive(Eq, @debug.Debug)
@@ -250,6 +251,7 @@ pub(all) struct EachPlan {
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
+  order_from : String?
   take : Int32?
   with_new : Bool?
   shut : ShutPlan
@@ -557,7 +559,6 @@ pub(all) struct ModulePlan {
   parts : Array[PartPlan]
   wires : Array[WirePlan]
   derived : Array[DerivedPlan]
-  said : Array[SaidPlan]
   unrecorded : Array[(String, String?)]
   used : Array[(String, EntityPlan)]
   unfit : Array[Mistake]
@@ -677,7 +678,6 @@ pub(all) enum OutcomePlan {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct OverPlan {
-  column : String
   why : String?
 }
 
@@ -778,7 +778,6 @@ pub(all) struct Program {
   derived : Array[DerivedPlan]
   asks : Array[AskPlan]
   wires : Array[WirePlan]
-  said : Array[SaidPlan]
   processes : Array[ProcessPlan]
   timers : Array[TimerPlan]
   policies : Array[PolicyPlan]
@@ -938,13 +937,6 @@ pub(all) enum RowOf {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct SaidPlan {
-  rule : String
-  turns : Array[TurnPlan]
-  overs : Array[OverPlan]
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) struct SeePlan {
   path : Path
   even_if_hidden : String?
@@ -1043,6 +1035,7 @@ pub(all) struct StepPlan {
   host : HostPlan
   arms : Array[ArmPlan]
   line : LinePlan?
+  turns : Array[TurnPlan]
 }
 pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
 pub fn StepPlan::from(Self, node~ : Int32, step~ : Int32, branch~ : BranchPlan, effect~ : Int32) -> FromPlan

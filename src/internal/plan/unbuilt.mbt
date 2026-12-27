@@ -5,16 +5,7 @@
 /// Every field is taken apart by its name, so that one that is added later does not compile until it is
 /// said here how it stands.
 pub fn ModulePlan::unbuilt(self : ModulePlan) -> Array[(String, String)] {
-  let {
-    name,
-    parts,
-    wires,
-    derived,
-    said: _,
-    unrecorded: _,
-    used: _,
-    unfit: _,
-  } = self
+  let { name, parts, wires, derived, unrecorded: _, used: _, unfit: _, } = self
   let out : Array[(String, String)] = []
   for part in parts {
     match part {

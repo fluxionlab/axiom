@@ -141,7 +141,12 @@ fn effect_text(effect : @plan.EffectPlan) -> String {
 
 ///|
 let effects_there_are : Array[String] = {
-  let cell : @plan.CellPlan = { column: "", value: MineId, even_if: [], }
+  let cell : @plan.CellPlan = {
+    column: "",
+    value: MineId,
+    even_if: [],
+    over: None,
+  }
   each_there_is(@plan.EffectPlan::Set(cell), x => {
     match x {
       Set(_) => Some(SetIfGiven(cell))
@@ -228,6 +233,7 @@ fn set_parts(each : @plan.EachPlan) -> Array[String] {
     if_none,
     where_,
     order,
+    order_from: _,
     take,
     with_new,
     shut,

@@ -244,6 +244,7 @@ fn ways_to_write() -> Array[Way] {
             if_none: None,
             where_: Lit(Bool(true)),
             order: Unsaid,
+            order_from: None,
             take: None,
             with_new: None,
             shut: Unsaid,

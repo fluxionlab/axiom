@@ -8,13 +8,11 @@ priv struct Bag {
   signed : Array[(String, Mark)]
   /// The turns pens have given.
   turns : Array[@plan.TurnPlan]
-  /// The columns of which it is said that they are written over whatever they have become.
-  overs : Array[@plan.OverPlan]
 }
 
 ///|
 fn Bag::empty() -> Bag {
-  { used: [], unfit: [], signed: [], turns: [], overs: [], }
+  { used: [], unfit: [], signed: [], turns: [], }
 }
 
 ///|
@@ -24,7 +22,6 @@ fn Bag::all(bags : Array[Bag]) -> Bag {
     unfit: bags.map(b => b.unfit).flatten(),
     signed: bags.map(b => b.signed).flatten(),
     turns: bags.map(b => b.turns).flatten(),
-    overs: bags.map(b => b.overs).flatten(),
   }
 }
 
@@ -48,7 +45,10 @@ pub fn[H, V, E, T, K : AtBirth] Field::to(
     Ok(v) => Lit(written(self.ty.plan, v))
     Err(_) => Lit(NoValue)
   }
-  { plan: { column: self.name, value: ast, even_if: [], }, value: Some(value), }
+  {
+    plan: { column: self.name, value: ast, even_if: [], over: None, },
+    value: Some(value),
+  }
 }
 
 ///|
@@ -67,7 +67,7 @@ pub fn[E, T, K : Settable] Field::becomes(
   let value = self.ty.told(value)
   {
     cell: {
-      plan: { column: self.name, value: Lit(NoValue), even_if: [], },
+      plan: { column: self.name, value: Lit(NoValue), even_if: [], over: None, },
       value: Some(value),
     },
   }
@@ -80,7 +80,10 @@ pub fn[H, V, E, T, K : AtBirth] Field::from(
   self : Field[E, T, K],
   value : Expr[H, V, T],
 ) -> Cell[H, V, E] {
-  { plan: { column: self.name, value: value.ast, even_if: [], }, value: None, }
+  {
+    plan: { column: self.name, value: value.ast, even_if: [], over: None, },
+    value: None,
+  }
 }
 
 ///|
@@ -91,7 +94,12 @@ pub fn[H, V, E, S : State] Field::born(
 ) -> Cell[H, V, E] {
   let text = Choice::text(state)
   {
-    plan: { column: self.name, value: Lit(Choice(text)), even_if: [], },
+    plan: {
+      column: self.name,
+      value: Lit(Choice(text)),
+      even_if: [],
+      over: None,
+    },
     value: Some(Ok(Text(text))),
   }
 }
@@ -109,7 +117,10 @@ pub fn[H, V, E, T, K : Stored] Field::matches(
   self : Field[E, T, K],
   value : Expr[H, V, T],
 ) -> Match[H, V, E] {
-  { plan: { column: self.name, value: value.ast, even_if: [], }, value: None, }
+  {
+    plan: { column: self.name, value: value.ast, even_if: [], over: None, },
+    value: None,
+  }
 }
 
 ///|
@@ -123,7 +134,10 @@ pub fn[E, T, K : Stored] Field::equal_to(
     Ok(v) => Lit(written(self.ty.plan, v))
     Err(_) => Lit(NoValue)
   }
-  { plan: { column: self.name, value: ast, even_if: [], }, value: Some(value), }
+  {
+    plan: { column: self.name, value: ast, even_if: [], over: None, },
+    value: Some(value),
+  }
 }
 
 ///|

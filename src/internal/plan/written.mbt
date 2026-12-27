@@ -367,7 +367,7 @@ fn AllWritten::checks(
 ///|
 fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
   // What is `used` has to be the same as what is declared, which is told by itself.
-  let { name: _, parts, wires, derived, said, unrecorded: _, used: _, unfit, } = m
+  let { name: _, parts, wires, derived, unrecorded: _, used: _, unfit, } = m
   unfit.each(m => m.taken_apart())
   for part in parts {
     match part {
@@ -381,12 +381,12 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
         }
         self.limits(limits)
       }
-      Interaction(ask) => self.ask(ask, said~)
-      Process(p) => self.process(p, said~)
+      Interaction(ask) => self.ask(ask)
+      Process(p) => self.process(p)
       Timer(t) => {
         let { name, entity, at: _, while_, steps, } = t
         self.add(while_, Around::new(name, host=Entity(entity)))
-        self.steps(steps, Entity(entity), None, said~)
+        self.steps(steps, Entity(entity), None)
       }
       Setting(s) => {
         let { name, ty, } = s
@@ -424,7 +424,7 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
       Born(entity) => entity
       Enters(entity~, column=_, state=_) => entity
     }
-    self.steps(steps, Entity(event), None, said~)
+    self.steps(steps, Entity(event), None)
   }
   derived.each(d => self.derived(d))
 }
@@ -489,11 +489,7 @@ fn AllWritten::derived(self : AllWritten, d : DerivedPlan) -> Unit {
 }
 
 ///|
-fn AllWritten::ask(
-  self : AllWritten,
-  ask : AskPlan,
-  said~ : Array[SaidPlan] = [],
-) -> Unit {
+fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
   let {
     name,
     who,
@@ -546,15 +542,11 @@ fn AllWritten::ask(
       | Peek(entity=_, columns=_, why=_) => ()
     }
   }
-  self.steps(steps, Given(name), Some(who), said~)
+  self.steps(steps, Given(name), Some(who))
 }
 
 ///|
-fn AllWritten::process(
-  self : AllWritten,
-  p : ProcessPlan,
-  said~ : Array[SaidPlan],
-) -> Unit {
+fn AllWritten::process(self : AllWritten, p : ProcessPlan) -> Unit {
   let {
     name,
     entity,
@@ -581,9 +573,7 @@ fn AllWritten::process(
   }
   self.items(receipt, [name], None)
   self.checks(checks, Around::new(name, host=Given(name)), GivenUnfit)
-  let steps = (all : Array[StepPlan]) => {
-    self.steps(all, Entity(entity), None, said~)
-  }
+  let steps = (all : Array[StepPlan]) => self.steps(all, Entity(entity), None)
   steps(completed)
   steps(failed)
   match turned {
@@ -609,10 +599,9 @@ fn AllWritten::steps(
   steps : Array[StepPlan],
   event : RowOf,
   me : WhoPlan?,
-  said~ : Array[SaidPlan],
 ) -> Unit {
   for s in steps {
-    let { name, entity, host, arms, line, } = s
+    let { name, entity, host, arms, line, turns, } = s
     // Before the row is found nothing can be asked of it.
     let before = Around::new(name, event~, me?)
     let about = { ..before, host: RowOf::Entity(entity), }
@@ -627,6 +616,7 @@ fn AllWritten::steps(
           if_none,
           where_,
           order,
+          order_from: _,
           take: _,
           with_new: _,
           shut,
@@ -666,14 +656,10 @@ fn AllWritten::steps(
       }
       self.then(then, about)
     }
-    // What several pens say stands beside the rule, and what one says in both places.
-    let turns = match said.iter().find_first(x => x.rule == name) {
-      Some({ rule: _, turns, overs: _, }) => turns
-      None => []
-    }
-    let lines = match line {
-      Some(line) => [line]
-      None =>
+    // What one pen says stands in both places.
+    let lines = match (turns, line) {
+      ([], Some(line)) => [line]
+      _ =>
         turns.map(t => {
           let { pen: _, line, } = t
           line
@@ -693,7 +679,7 @@ fn AllWritten::cells(
   around : Around,
 ) -> Unit {
   for c in cells {
-    let { column: _, value, even_if: _, } = c
+    let { column: _, value, even_if: _, over: _, } = c
     self.add(value, around)
   }
 }

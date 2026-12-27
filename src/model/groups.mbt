@@ -398,7 +398,15 @@ fn[H, V, E, P, K] Placed::copied(
           Some(Err("of the group \{self.group.name}, but of \{whole.group}")),
         )
     }
-    { plan: { column: self.column(c.name), value: ast, even_if: [], }, value, }
+    {
+      plan: {
+        column: self.column(c.name),
+        value: ast,
+        even_if: [],
+        over: None,
+      },
+      value,
+    }
   })
 }
 

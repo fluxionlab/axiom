@@ -7,6 +7,15 @@ pub(all) struct CellPlan {
   /// Why this value may go under the name of somebody else, or may look like a copy of what is
   /// another's; empty where the author said nothing.
   even_if : Array[String]
+  /// Said where the column may have become something else since this value was read, and that is to be lost.
+  over : OverPlan?
+}
+
+///|
+/// What came between is lost, and it is meant to be. `why` may be left out.
+#derive(Eq, Debug)
+pub(all) struct OverPlan {
+  why : String?
 }
 
 ///|
@@ -57,6 +66,8 @@ pub(all) struct EachPlan {
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
+  /// The entity whose pen gave this order. None where it was not given by one.
+  order_from : String?
   take : Int32?
   /// Rows born in this dispatch count too; not said, they do.
   with_new : Bool?
@@ -124,8 +135,11 @@ pub(all) struct StepPlan {
   entity : String
   host : HostPlan
   arms : Array[ArmPlan]
-  /// Which goes first where several meet within a layer. None where nothing was said.
+  /// Which goes first where several meet within a layer. None where nothing was said. Where exactly one pen
+  /// has given a turn this is that one, until all that asks it goes by `turns`.
   line : LinePlan?
+  /// The same, by the pen that has given it: one for each, the innermost first.
+  turns : Array[TurnPlan]
 }
 
 ///|
@@ -144,26 +158,6 @@ pub(all) struct LinePlan {
 pub(all) struct TurnPlan {
   pen : String
   line : LinePlan
-}
-
-///|
-/// A column that is given a value although it may have become something else since that value was read:
-/// what came between is lost, and it is meant to be. `why` may be left out.
-#derive(Eq, Debug)
-pub(all) struct OverPlan {
-  column : String
-  why : String?
-}
-
-///|
-/// What is said of a rule besides what it does.
-#derive(Eq, Debug)
-pub(all) struct SaidPlan {
-  /// The name of the rule.
-  rule : String
-  /// One for each pen that gave one. Where there is exactly one, the rule has it as its `line` too.
-  turns : Array[TurnPlan]
-  overs : Array[OverPlan]
 }
 
 ///|

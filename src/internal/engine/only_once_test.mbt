@@ -533,6 +533,7 @@ async test "what is computed from what only all together have changed is by all 
         if_none: None,
         where_: same(cell(Line, "Part", "at", Int), number(at)),
         order: Unsaid,
+        order_from: None,
         take: None,
         with_new: None,
         shut: Unsaid,

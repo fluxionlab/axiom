@@ -18,7 +18,6 @@ pub fn Program::caused(self : Program) -> Array[CausedPlan] {
     wires,
     processes,
     timers,
-    said: _,
     entities: _,
     limits: _,
     derived: _,

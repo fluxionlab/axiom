@@ -45,7 +45,7 @@ fn cell(
 
 ///|
 fn put(column : String, value : @plan.Ast) -> @plan.CellPlan {
-  { column, value, even_if: [], }
+  { column, value, even_if: [], over: None, }
 }
 
 ///|
@@ -76,6 +76,7 @@ fn step(
     host,
     arms: [{ if_: Always, then: Apply(effects), }],
     line: None,
+    turns: [],
   }
 }
 

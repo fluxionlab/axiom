@@ -43,6 +43,7 @@ pub fn[I, S, U] Interaction::decode(
         column: item.name,
         value: Lit(written(item.ty, value)),
         even_if: [],
+        over: None,
       },
       value: Some(Ok(value)),
     }

@@ -197,6 +197,7 @@ pub fn ProcessPlan::lost(self : ProcessPlan) -> StepPlan {
       },
     ],
     line: None,
+    turns: [],
   }
 }
 
