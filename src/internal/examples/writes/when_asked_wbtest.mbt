@@ -29,7 +29,7 @@ type Ringing = @m.Interaction[Ring, Unit, @m.System]
 
 ///|
 /// Everybody can declare one by this name: `times` and `own` are what it says of itself.
-fn ringing(times : String, own : (Ring) -> Array[@m.Step[Ring]]) -> Ringing {
+fn ringing(times : String, own : (Ring) -> Array[@m.Need[Ring]]) -> Ringing {
   @m.interaction(
     "Ring",
     who=@m.system,
@@ -38,7 +38,7 @@ fn ringing(times : String, own : (Ring) -> Array[@m.Step[Ring]]) -> Ringing {
       bell: i.arg_id("bell_id", bell.name, @m.anyones()),
       times: i.arg(times, @m.int),
     },
-    does=(i, _) => own(i),
+    needs=(i, _) => own(i),
   )
 }
 
@@ -51,17 +51,41 @@ fn rings(i : Ring) -> @m.Step[Ring] {
 }
 
 ///|
-fn silences(i : Ring) -> @m.Step[Ring] {
-  @m.at(bell, e => @m.by_id(e[i.bell], missing=@m.refuse(no_bell)), (b, _) => {
-    @m.always(bell_pen.apply(b.set(bell.f.rung, @m.lit(0L))))
-  })
-}
-
-///|
 fn notes(i : Ring) -> @m.Step[Ring] {
   @m.at(bell, e => @m.by_id(e[i.bell], missing=@m.refuse(no_bell)), (b, e) => {
     @m.always(bell_pen.apply(b.set(bell.f.noted, e[i.times])))
   })
+}
+
+///|
+/// What it can say itself of what has to hold before. All of it always does.
+fn has_rung(i : Ring) -> @m.Need[Ring] {
+  @m.need(
+    bell,
+    e => @m.by_id(e[i.bell], missing=@m.refuse(no_bell)),
+    (b, _) => b[bell.f.rung].at_least(@m.lit(0L)),
+    or_refuse=no_bell,
+  )
+}
+
+///|
+fn has_never_rung_backwards(i : Ring) -> @m.Need[Ring] {
+  @m.need(
+    bell,
+    e => @m.by_id(e[i.bell], missing=@m.refuse(no_bell)),
+    (b, _) => b[bell.f.rung].at_least(@m.lit(-1L)),
+    or_refuse=no_bell,
+  )
+}
+
+///|
+fn has_noted(i : Ring) -> @m.Need[Ring] {
+  @m.need(
+    bell,
+    e => @m.by_id(e[i.bell], missing=@m.refuse(no_bell)),
+    (b, _) => b[bell.f.noted].at_least(@m.lit(0L)),
+    or_refuse=no_bell,
+  )
 }
 
 ///|
@@ -70,7 +94,7 @@ fn notes(i : Ring) -> @m.Step[Ring] {
 /// application, and what the bell says after it.
 async fn ring_opened(
   store : @app.Store,
-  own : (Ring) -> Array[@m.Step[Ring]],
+  own : (Ring) -> Array[@m.Need[Ring]],
   bound : (Ring) -> Array[@m.Step[Ring]],
   f : async (
     async (Ringing, Int64) -> (String, String),
@@ -118,10 +142,10 @@ async test "an interaction is known by all that it says itself, whatever rules i
   // something else.
   let ways : Array[
     (
-      (Ring) -> Array[@m.Step[Ring]],
+      (Ring) -> Array[@m.Need[Ring]],
       (Ring) -> Array[@m.Step[Ring]],
       (Int64, Int64),
-      Array[(String, (Ring) -> Array[@m.Step[Ring]])],
+      Array[(String, (Ring) -> Array[@m.Need[Ring]])],
     ),
   ] = [
     (
@@ -129,41 +153,66 @@ async test "an interaction is known by all that it says itself, whatever rules i
       i => [rings(i)],
       (3L, 0L),
       [
-        ("says none, is given one: says that one", i => [rings(i)]),
-        ("says none, is given one: says another", i => [silences(i)]),
-        ("says none, is given one: says two", i => [rings(i), rings(i)]),
+        ("says none: says one", i => [has_rung(i)]),
+        ("says none: says another", i => [has_never_rung_backwards(i)]),
+        ("says none: says two", i => [has_rung(i), has_rung(i)]),
       ],
     ),
     (
+      i => [has_rung(i)],
+      _ => [],
+      (0L, 0L),
+      [
+        ("says one, is given no rule: says none", none),
+        (
+          "says one, is given no rule: says another",
+          i => [has_never_rung_backwards(i)],
+        ),
+        (
+          "says one, is given no rule: says one more",
+          i => [has_rung(i), has_noted(i)],
+        ),
+      ],
+    ),
+    (
+      i => [has_rung(i)],
       i => [rings(i)],
-      none,
       (3L, 0L),
       [
         ("says one: says none", none),
-        ("says one: says another", i => [silences(i)]),
-        ("says one: says one more", i => [rings(i), notes(i)]),
+        ("says one: says another", i => [has_never_rung_backwards(i)]),
+        ("says one: says one more", i => [has_rung(i), has_noted(i)]),
       ],
     ),
     (
-      i => [rings(i)],
-      i => [notes(i)],
+      i => [has_rung(i)],
+      i => [rings(i), notes(i)],
       (3L, 3L),
       [
-        ("says one, is given one: says none", none),
-        ("says one, is given one: says the other", i => [notes(i)]),
-        ("says one, is given one: says both", i => [rings(i), notes(i)]),
+        ("says one, is given two rules: says none", none),
+        ("says one, is given two rules: says the other", i => [has_noted(i)]),
+        (
+          "says one, is given two rules: says both",
+          i => [has_rung(i), has_noted(i)],
+        ),
       ],
     ),
     (
+      i => [has_rung(i), has_noted(i)],
       i => [rings(i), notes(i)],
-      none,
       (3L, 3L),
       [
         ("says two: says none", none),
-        ("says two: says the first", i => [rings(i)]),
-        ("says two: says the second", i => [notes(i)]),
-        ("says two: says them the other way round", i => [notes(i), rings(i)]),
-        ("says two: says another second", i => [rings(i), silences(i)]),
+        ("says two: says the first", i => [has_rung(i)]),
+        ("says two: says the second", i => [has_noted(i)]),
+        (
+          "says two: says them the other way round",
+          i => [has_noted(i), has_rung(i)],
+        ),
+        (
+          "says two: says another second",
+          i => [has_rung(i), has_never_rung_backwards(i)],
+        ),
       ],
     ),
   ]

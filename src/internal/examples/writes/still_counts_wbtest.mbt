@@ -368,22 +368,24 @@ async fn giving_up(below : @m.Who[Gatehouse]) -> String {
         }),
       ),
     },
-    does=(i, _) => {
-      [
-        @m.at(duty_row, e => @m.by_id(e[i.duty]), (d, _) => {
-          @m.always(duty_row_pen.apply(d.set(duty_row.f.on, @m.lit(false))))
-        }),
-      ]
-    },
   )
   let t = @trial.Trial::open(
     [
-      @m.module_("m", [
-        sentry_row.part(),
-        gatehouse.part(),
-        duty_row.part(),
-        gives_up.part(),
-      ]),
+      @m.module_(
+        "m",
+        [sentry_row.part(), gatehouse.part(), duty_row.part(), gives_up.part()],
+        wires=w => {
+          w.when_asked(gives_up, (i, _) => {
+            [
+              @m.at(duty_row, e => @m.by_id(e[i.duty]), (d, _) => {
+                @m.always(
+                  duty_row_pen.apply(d.set(duty_row.f.on, @m.lit(false))),
+                )
+              }),
+            ]
+          })
+        },
+      ),
     ],
     store=@app.sqlite(":memory:"),
     starts_at=start,

@@ -185,12 +185,13 @@ async fn Hands::trunk(self : Hands, t : @trial.Trial) -> @m.Id[Trunk] {
 }
 
 ///|
-/// A place that can ask it: what has to be declared for it, and how it is asked there. It says whether it
+/// A place that can ask it: what has to be declared for it, and wired, and how it is asked there. It says whether it
 /// held. Where there is a decision, it looks around in it: all is held by then.
 struct Placed_ {
   at : String
   asking : (Told_, async () -> Unit) -> (
     Array[@m.Part],
+    (@m.Wiring) -> Unit,
     async (@trial.Trial, Hands) -> Bool,
   )
 }
@@ -264,23 +265,20 @@ let every_place : Array[Placed_] = [
     at: "while a timer waits",
     asking: (told, _) => {
       let to = trunk_row.f.to
-      let timer = @m.timer(
-        "Stays",
-        of=trunk_row,
-        at=t => t.day,
-        while_=t => {
-          told.asks({ first: t[to.first], a: t[to.a], b: t[to.b], c: t[to.c], })
-        },
-        does=[
-          @m.at(trunk_row, _ => @m.own_row(), (t, _) => {
-            @m.always(
-              trunk_row_pen.apply(t.set(trunk_row.f.said, @m.lit("gone off"))),
-            )
-          }),
-        ],
-      )
+      let timer = @m.timer("Stays", of=trunk_row, at=t => t.day, while_=t => {
+        told.asks({ first: t[to.first], a: t[to.a], b: t[to.b], c: t[to.c], })
+      })
       (
         [timer.part()],
+        w => {
+          w.on(timer.due(), [
+            @m.at(trunk_row, _ => @m.own_row(), (t, _) => {
+              @m.always(
+                trunk_row_pen.apply(t.set(trunk_row.f.said, @m.lit("gone off"))),
+              )
+            }),
+          ])
+        },
         async fn(t, hands) {
           ignore(hands.trunk(t))
           t.pass(@m.minutes(2))
@@ -322,6 +320,7 @@ let every_place : Array[Placed_] = [
       )
       (
         [lift.part()],
+        _ => (),
         async fn(t, hands) {
           let trunk = hands.trunk(t)
           lets_through(
@@ -373,6 +372,7 @@ let every_place : Array[Placed_] = [
       )
       (
         [pick.part()],
+        _ => (),
         async fn(t, hands) {
           lets_through(
             () => {
@@ -422,6 +422,7 @@ let every_place : Array[Placed_] = [
       )
       (
         [come.part()],
+        _ => (),
         async fn(t, hands) {
           let id = t.seed(helper_row, hands.holds(to))
           let by = t.door().signed_in(helper, id, until=start.plus(@m.days(1)))
@@ -465,6 +466,7 @@ let every_place : Array[Placed_] = [
       )
       (
         [come.part()],
+        _ => (),
         async fn(t, hands) {
           let id = t.seed(
             stand_row,
@@ -509,6 +511,7 @@ let every_place : Array[Placed_] = [
       )
       (
         [lift.part()],
+        _ => (),
         async fn(t, hands) {
           let trunk = hands.trunk(t)
           let by = t
@@ -574,6 +577,7 @@ let every_place : Array[Placed_] = [
       )
       (
         [fetch.part(), fetch_it.part()],
+        _ => (),
         async fn(t, hands) {
           let trunk = t
             .app()
@@ -620,7 +624,7 @@ async test "whoever it may come to is held, wherever it is asked whether he coun
         .map(row => if row.get_at(0) is Some(Text(id)) { id } else { "" }),
       )
     }
-    let (parts, asked) = (place.asking)(told, looks)
+    let (parts, wires, asked) = (place.asking)(told, looks)
     let modules = [
       @m.module_(
         "m",
@@ -631,6 +635,7 @@ async test "whoever it may come to is held, wherever it is asked whether he coun
           trunk_row.part(),
           ..parts,
         ],
+        wires~,
       ),
     ]
     let t = @trial.Trial::open(modules, store~, starts_at=start)
@@ -720,7 +725,7 @@ async test "whoever counts when he is asked about still does when it is done, th
   let wrong = []
   let tried = async fn(store : @app.Store, place : Placed_, told : Told_) {
     let going : Ref[async () -> Unit] = Ref(() => ())
-    let (parts, asked) = (place.asking)(told, () => (going.val)())
+    let (parts, wires, asked) = (place.asking)(told, () => (going.val)())
     let t = @trial.Trial::open(
       [
         @m.module_(
@@ -733,7 +738,10 @@ async test "whoever counts when he is asked about still does when it is done, th
             goes_away.part(),
             ..parts,
           ],
-          wires=w => w.when_asked(goes_away, goes_away_rules),
+          wires=w => {
+            w.when_asked(goes_away, goes_away_rules)
+            wires(w)
+          },
         ),
       ],
       store~,

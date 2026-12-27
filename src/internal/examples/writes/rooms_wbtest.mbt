@@ -211,42 +211,35 @@ struct TurnStay {
 
 ///|
 /// Gives up a stay, or comes back to one that was given up.
-fn turn_stay(
-  name : String,
-  from : StayState,
-  to : StayState,
-) -> @m.Interaction[TurnStay, Unit, @m.System] {
-  @m.interaction(
-    name,
-    who=@m.system,
-    outcome=@m.done(),
-    i => { stay: i.arg_id("stay_id", stay.name, @m.anyones()), },
-    does=(i, _) => {
-      [
-        @m.at(stay, e => @m.by_id(e[i.stay], missing=@m.refuse(not_now)), (s, _) => {
-          @m.always(
-            stay_pen.apply(
-              s.moves(stay.f.state, from=[from], to~, or_refuse=not_now),
-            ),
-          )
-        }),
-      ]
-    },
-  )
+fn turn_stay(name : String) -> @m.Interaction[TurnStay, Unit, @m.System] {
+  @m.interaction(name, who=@m.system, outcome=@m.done(), i => {
+    stay: i.arg_id("stay_id", stay.name, @m.anyones()),
+  })
 }
 
 ///|
-let give_up : @m.Interaction[TurnStay, Unit, @m.System] = turn_stay(
-  "GiveUp",
-  Kept,
-  GivenUp,
-)
+fn turn_stay_rules(
+  i : TurnStay,
+  from : StayState,
+  to : StayState,
+) -> Array[@m.Step[TurnStay]] {
+  [
+    @m.at(stay, e => @m.by_id(e[i.stay], missing=@m.refuse(not_now)), (s, _) => {
+      @m.always(
+        stay_pen.apply(
+          s.moves(stay.f.state, from=[from], to~, or_refuse=not_now),
+        ),
+      )
+    }),
+  ]
+}
+
+///|
+let give_up : @m.Interaction[TurnStay, Unit, @m.System] = turn_stay("GiveUp")
 
 ///|
 let come_back : @m.Interaction[TurnStay, Unit, @m.System] = turn_stay(
   "ComeBack",
-  GivenUp,
-  Kept,
 )
 
 ///|
@@ -262,6 +255,8 @@ let house : @m.Module = @m.module_(
     come_back.part(),
   ],
   wires=w => {
+    w.when_asked(give_up, (i, _) => turn_stay_rules(i, Kept, GivenUp))
+    w.when_asked(come_back, (i, _) => turn_stay_rules(i, GivenUp, Kept))
     w.when_asked(move_two, move_two_rules)
     w.when_asked(move_stay, move_stay_rules)
   },

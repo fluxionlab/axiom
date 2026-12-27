@@ -67,18 +67,15 @@ let around : @m.Group[Any_] = @m.group("Around", c => {
 })
 
 ///|
-fn asked(
+fn asked(items : (@m.Asks[Any_, User]) -> Any_) -> @m.Part {
+  taking(items).part()
+}
+
+///|
+fn taking(
   items : (@m.Asks[Any_, User]) -> Any_,
-  does~ : (Any_, @m.Me[Any_, User]) -> Array[@m.Step[Any_]] = (_, _) => [],
-) -> @m.Part {
-  let take : @m.Interaction[Any_, Unit, User] = @m.interaction(
-    "Take",
-    who=me,
-    outcome=@m.done(),
-    items,
-    does~,
-  )
-  take.part()
+) -> @m.Interaction[Any_, Unit, User] {
+  @m.interaction("Take", who=me, outcome=@m.done(), items)
 }
 
 ///|
@@ -204,7 +201,9 @@ fn[H, V] long_word() -> @m.Effect[H, V] {
 
 ///|
 fn[E, V] too_long(host : @m.Entity[E]) -> @m.Step[V] {
-  @m.at(host, _ => @m.own_row(), (_, _) => @m.always(@m.apply(long_word())))
+  @m.at(host, _ => @m.own_row(), (_, _) => {
+    @m.always(label_pen.births(_ => [label.f.word.to("far too long")]))
+  })
 }
 
 ///|
@@ -279,7 +278,7 @@ fn looking(
 ///|
 /// A payload the clock can give, and rules for it that stand elsewhere.
 fn wired(held : Bool) -> Array[@m.Module] {
-  let opened = ringing("times", i => [rings(i)])
+  let opened = ringing("times", _ => [])
   [
     @m.module_("wiring", [bell.part()], wires=w => {
       w.when_asked(opened, (i, _) => [notes(i)])
@@ -634,25 +633,30 @@ fn unfit() -> Array[(String, Array[@m.Module], Array[String])] {
     // ---- rules, wherever some can stand
     (
       "a rule of an interaction",
-      [
-        @m.module_("m", [
-          user.part(),
-          chest.part(),
-          label.part(),
-          asked(nothing, does=(_, me) => {
-            [
-              @m.at(user, _ => @m.by_id(me.id(), missing=@m.refuse(no_chest)), (
-                _,
-                _,
-              ) => {
-                @m.always(
-                  label_pen.births(_ => [label.f.word.to("far too long")]),
-                )
-              }),
-            ]
-          }),
-        ]),
-      ],
+      {
+        let take = taking(nothing)
+        [
+          @m.module_(
+            "m",
+            [user.part(), chest.part(), label.part(), take.part()],
+            wires=w => {
+              w.when_asked(take, (_, me) => {
+                [
+                  @m.at(
+                    user,
+                    _ => @m.by_id(me.id(), missing=@m.refuse(no_chest)),
+                    (_, _) => {
+                      @m.always(
+                        label_pen.births(_ => [label.f.word.to("far too long")]),
+                      )
+                    },
+                  ),
+                ]
+              })
+            },
+          ),
+        ]
+      },
       too_long_words("Take#1"),
     ),
     (

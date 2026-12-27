@@ -437,15 +437,19 @@ test "what is held where a row of his own is read through" {
         whose=@m.mine((l, me) => l[loan.f.reader].equals(me.id())),
       ),
     },
-    does=(i, _) => {
-      [
-        @m.at(library, e => @m.by_id(e[i.loan.then(loan.f.library)]), (l, _) => {
-          @m.always(library_pen.apply(l.set(library.f.most, @m.lit(1))))
-        }),
-      ]
-    },
   )
-  let modules = [libraries, @m.module_("more", [longer.part()])]
+  let modules = [
+    libraries,
+    @m.module_("more", [longer.part()], wires=w => {
+      w.when_asked(longer, (i, _) => {
+        [
+          @m.at(library, e => @m.by_id(e[i.loan.then(loan.f.library)]), (l, _) => {
+            @m.always(library_pen.apply(l.set(library.f.most, @m.lit(1))))
+          }),
+        ]
+      })
+    }),
+  ]
   assert_eq(@app.check_all(modules).map(f => "\{f}"), [])
   let roots = @check.program(plans(modules)).roots
   inspect(
