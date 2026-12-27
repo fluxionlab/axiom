@@ -767,6 +767,7 @@ let pool : @m.Module = @m.module_(
           missing=not_found,
           where_=(_, _) => @m.lit(true),
           rows=@m.WithNew,
+          through=duck_pen.rows_in_turn(by=[duck.f.n.rising()]),
           (d, _) => {
             duck_pen.in_turn(
               place~,

@@ -174,6 +174,7 @@ fn like_these(
       within=house.f.street,
       of=e => e[i.like],
       where_=(h, _) => h[house.f.state].among([Open]),
+      through=house_pen.rows_in_turn(by=[house.f.since.rising()]),
       door=@m.still_open(why="a street has room for all"),
       cases,
     )

@@ -768,6 +768,8 @@ fn tried_everywhere(
   ) => {
     let name = "\{slot}, \{at} \{i}"
     targets.push(name)
+    // One row causes them all: each has a place of its own.
+    let place = out.length()
     out.push(
       @m.at(
         errand,
@@ -781,7 +783,10 @@ fn tried_everywhere(
           let (about, ast, holds) = [..of_host(h), ..in_errand(e)][i]
           let label = "\{name}: \{about}"
           means[label] = holds
-          errand_pen.in_turn(slip_pen.in_turn(does(h, ast, label)))
+          errand_pen.in_turn(
+            place~,
+            slip_pen.in_turn(place~, does(h, ast, label)),
+          )
         },
       ),
     )
@@ -835,6 +840,7 @@ fn tried_everywhere(
         Bool,
       ],
     ) => {
+      let place = out.length()
       out.push(
         @m.at(
           errand,
@@ -846,7 +852,9 @@ fn tried_everywhere(
           },
           (h, _) => {
             errand_pen.in_turn(
+              place~,
               slip_pen.in_turn(
+                place~,
                 @m.always(errand_pen.apply(slipped(name.val, flag(h)))),
               ),
             )
@@ -922,7 +930,7 @@ fn tried_everywhere(
         // It is new, and says so.
         (h, _) => {
           slip_pen.in_turn(
-            place=1 + i,
+            place=out.length() + i,
             @m.when(h.newborn(), @m.skip()).otherwise(@m.refuse(not_new)),
           )
         },
@@ -1044,13 +1052,13 @@ fn tried_everywhere(
       )
     }
     pairs.push(
-      writes(false, 1, e => {
+      writes(false, out.length() + 2 * i, e => {
         let (_, ast, _) = in_errand(e)[i]
         means[name] = true
         @m.choose(ast, @m.lit(1L), @m.lit(3L))
       }),
     )
-    pairs.push(writes(true, 2, _ => @m.lit(2L)))
+    pairs.push(writes(true, out.length() + 2 * i + 1, _ => @m.lit(2L)))
   }
   [..out, ..or_born, ..pairs]
 }
@@ -1675,7 +1683,7 @@ let both_go : @m.Interaction[Both, Unit, @m.System] = @m.interaction(
 
 ///|
 fn both_go_rules(_ : Both, _ : @m.Me[Both, @m.System]) -> Array[@m.Step[Both]] {
-  ["first", "second"].map(label => {
+  ["first", "second"].mapi((place, label) => {
     @m.at(
       errand,
       _ => {
@@ -1685,9 +1693,12 @@ fn both_go_rules(_ : Both, _ : @m.Me[Both, @m.System]) -> Array[@m.Step[Both]] {
         )
       },
       (h, _) => {
-        @m.always(
-          errand_pen.apply(
-            h.moves(errand.f.state, from=[Idle], to=Went, or_refuse=moved_on),
+        errand_pen.in_turn(
+          place~,
+          @m.always(
+            errand_pen.apply(
+              h.moves(errand.f.state, from=[Idle], to=Went, or_refuse=moved_on),
+            ),
           ),
         )
       },
@@ -1745,6 +1756,7 @@ async test "whatever the turns of two causes go by, it is worked out" {
               @m.choose(first, three, one),
             )
             errand_pen.in_turn(
+              place=i,
               by=[goes_by.first_least()],
               @m.always(
                 errand_pen.apply(

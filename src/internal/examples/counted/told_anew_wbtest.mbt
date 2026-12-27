@@ -384,14 +384,20 @@ let told_anew : @m.Module = @m.module_(
           by=[e[f.nr].first_least()],
           shred_pen.in_turn(
             by=[e[f.nr].first_least()],
-            @m.always(
-              poster_pen.apply(
-                shred_pen.born(_ => [shred.f.panel.from(panel_of(x))]),
-                more=[
-                  trace_pen.born(_ => {
-                    [trace.f.panel.from(panel_of(x)), trace.f.nr.from(x[f.nr])]
-                  }),
-                ],
+            trace_pen.in_turn(
+              by=[e[f.nr].first_least()],
+              @m.always(
+                poster_pen.apply(
+                  shred_pen.born(_ => [shred.f.panel.from(panel_of(x))]),
+                  more=[
+                    trace_pen.born(_ => {
+                      [
+                        trace.f.panel.from(panel_of(x)),
+                        trace.f.nr.from(x[f.nr]),
+                      ]
+                    }),
+                  ],
+                ),
               ),
             ),
           ),

@@ -252,7 +252,8 @@ struct Runs {
   k : @m.Field[Runs, Int64, @m.Told]
   set : @m.ProtectsSet[Runs, Crop, Hall]?
   each : @m.Protects[Runs, Plot]?
-  rows : @m.Appends[Runs, Crop]
+  /// Only where it does hand over some: a rule that goes through them would have to come before or after these.
+  rows : @m.Appends[Runs, Crop]?
 }
 
 ///|
@@ -299,7 +300,11 @@ fn Switches::runs(
         } else {
           None
         },
-        rows: i.appends(crop),
+        rows: if hands {
+          Some(i.appends(crop))
+        } else {
+          None
+        },
       }
     },
     decide=(ctx, args, i) => {
@@ -309,7 +314,7 @@ fn Switches::runs(
       if i.each is Some(each) {
         ignore(ctx.many(each, args[i.plots]))
       }
-      guard hands else { return [] }
+      guard i.rows is Some(rows) else { return [] }
       args[i.plots].map(at => {
         let cells = [
           crop.f.hall.to(args[i.hall]),
@@ -320,7 +325,7 @@ fn Switches::runs(
         if crop.f.body is Some(body) {
           cells.push(body.to(@m.Personal::of("a word")))
         }
-        pen.row(i.rows, cells)
+        pen.row(rows, cells)
       })
     },
   )
@@ -430,19 +435,21 @@ fn Switches::module_(
           by_plot(
             w,
             @m.at(plot, _ => @m.own_row(), (p, _) => {
-              @m.always(
-                pen.births(h => {
-                  let cells = [
-                    crop.f.hall.from(h[plot.f.hall]),
-                    crop.f.plot.from(p.id()),
-                    crop.f.k.from(@m.lit(3L)),
-                    crop.f.state.born(Open),
-                  ]
-                  if crop.f.body is Some(body) {
-                    cells.push(body.from(p[plot.f.owner.then(patron.f.name)]))
-                  }
-                  cells
-                }),
+              pen.in_turn(
+                @m.always(
+                  pen.births(h => {
+                    let cells = [
+                      crop.f.hall.from(h[plot.f.hall]),
+                      crop.f.plot.from(p.id()),
+                      crop.f.k.from(@m.lit(3L)),
+                      crop.f.state.born(Open),
+                    ]
+                    if crop.f.body is Some(body) {
+                      cells.push(body.from(p[plot.f.owner.then(patron.f.name)]))
+                    }
+                    cells
+                  }),
+                ),
               )
             }),
           )
@@ -458,7 +465,11 @@ fn Switches::module_(
                 )
               },
               (x, _) => {
-                @m.always(pen.apply(x.set(crop.f.n, x[crop.f.n] + @m.lit(1L))))
+                pen.in_turn(
+                  @m.always(
+                    pen.apply(x.set(crop.f.n, x[crop.f.n] + @m.lit(1L))),
+                  ),
+                )
               },
             ),
           )
@@ -471,7 +482,11 @@ fn Switches::module_(
               of=e => e.id(),
               where_=(x, _) => self.among.of_crop(crop, x),
               (x, _) => {
-                @m.always(pen.apply(x.set(crop.f.n, x[crop.f.n] + @m.lit(1L))))
+                pen.in_turn(
+                  @m.always(
+                    pen.apply(x.set(crop.f.n, x[crop.f.n] + @m.lit(1L))),
+                  ),
+                )
               },
             ),
           )

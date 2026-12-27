@@ -385,27 +385,31 @@ fn[V] Peal::rings(
 fn Peal::pulled(self : Peal, pen : @m.Pen[Knell]) -> Array[@m.Step[Rope]] {
   let knell = pen.entity()
   let one_more = (x : @m.Host[Knell, Rope]) => {
-    @m.always(pen.apply(x.set(knell.f.n, x[knell.f.n] + @m.lit(1L))))
+    pen.in_turn(
+      @m.always(pen.apply(x.set(knell.f.n, x[knell.f.n] + @m.lit(1L)))),
+    )
   }
   match self.does_to {
     Changes | Enters | Removes | Points => []
     Makes =>
       [
         @m.at(rope, _ => @m.own_row(), (r, _) => {
-          @m.always(
-            pen.births(h => {
-              let cells = [
-                knell.f.bell.from(h[rope.f.bell]),
-                knell.f.rope.from(r.id()),
-                knell.f.k.from(@m.lit(3L)),
-                knell.f.due.from(h[rope.f.due]),
-                knell.f.state.born(Open),
-              ]
-              if knell.f.body is Some(body) {
-                cells.push(body.from(r[rope.f.owner.then(patron.f.name)]))
-              }
-              cells
-            }),
+          pen.in_turn(
+            @m.always(
+              pen.births(h => {
+                let cells = [
+                  knell.f.bell.from(h[rope.f.bell]),
+                  knell.f.rope.from(r.id()),
+                  knell.f.k.from(@m.lit(3L)),
+                  knell.f.due.from(h[rope.f.due]),
+                  knell.f.state.born(Open),
+                ]
+                if knell.f.body is Some(body) {
+                  cells.push(body.from(r[rope.f.owner.then(patron.f.name)]))
+                }
+                cells
+              }),
+            ),
           )
         }),
       ]
@@ -445,7 +449,7 @@ fn Peal::pulled(self : Peal, pen : @m.Pen[Knell]) -> Array[@m.Step[Rope]] {
     Quits =>
       [
         @m.at(patron, e => @m.by_id(e[rope.f.owner]), (p, _) => {
-          goes(patron_pen, p, patron.f.state, Done)
+          patron_pen.in_turn(goes(patron_pen, p, patron.f.state, Done))
         }),
       ]
   }

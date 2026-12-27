@@ -351,7 +351,12 @@ fn streets_with(
             },
             or_refuse=over,
           ),
-          (c, _) => goes(chamber_pen, c, chamber.f.state, Ended),
+          (c, e) => {
+            chamber_pen.in_turn(
+              by=[e[house.f.since].first_least()],
+              goes(chamber_pen, c, chamber.f.state, Ended),
+            )
+          },
         ),
         @m.at(house, e => @m.by_id(e.id()), (h, _) => {
           @m.always(

@@ -45,6 +45,9 @@ async fn Yard::open(
   let cap = @kernel.Cap::mint()
   let watched = Watched::over(under)
   let program = @check.program([module_.plan(cap)])
+  let judged = @meet.judged(program)
+  // Nobody opens an application of which it is asked which of two rules is first.
+  @debug.assert_eq(judged.asked.map(one => "\{one.who()}: \{one.text()}"), [])
   let env = @run.Env::new(
     cap,
     watched,
@@ -65,7 +68,7 @@ async fn Yard::open(
     take_back=false,
     // Only the statements are looked at. A machine with much to do may take long to give a connection.
     connection_within=120_000,
-    table=@meet.judged(env.program).table,
+    table=judged.table,
   )
   let worker = @outside.Worker::new(
     engine,
