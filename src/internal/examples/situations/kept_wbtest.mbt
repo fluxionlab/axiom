@@ -1823,7 +1823,10 @@ async fn run_kept(which : (String) -> Bool) -> Unit {
     }
     for i, one in all {
       let { case, books, most, } = one
-      let places = case.ones.filter_map(one => one.place)
+      // All is said where each has a place that no other has.
+      let places = Map::from_iter(
+        case.ones.iter().filter_map(one => one.place).map(place => (place, ())),
+      )
       let said = if places.length() == case.ones.length() { 0 } else { 1 }
       case.goes_through(
         tries,
