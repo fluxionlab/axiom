@@ -75,6 +75,7 @@ pub fn Tree::before(Self, Int32, Int32) -> Bool
 pub fn Tree::exclusive(Self, Int32, Int32) -> Bool
 pub fn Tree::hosts_apart(Self, Int32, Int32) -> Bool
 pub fn Tree::is_sure(Self, Int32) -> Bool
+pub fn Tree::may_be_one_cause(Self, Int32, Int32) -> Bool
 pub fn Tree::of(@plan.Program, @plan.RootKey) -> Self
 pub fn Tree::repeats(Self, Int32) -> Bool
 pub fn Tree::siblings(Self, Int32, Int32) -> Bool

@@ -50,6 +50,12 @@ pub fn Program::caused(self : Program) -> Array[CausedPlan] {
 }
 
 ///|
+/// What nobody has written besides: what is done when all attempts to ask another system are used up.
+pub fn Program::unwritten(self : Program) -> Array[CausedPlan] {
+  self.processes.map(p => { step: p.lost(), event: p.entity, ask: None, })
+}
+
+///|
 /// Every rule, whatever causes it.
 pub fn Program::steps(self : Program, visit : (StepPlan) -> Unit) -> Unit {
   self.caused().each(c => visit(c.step))

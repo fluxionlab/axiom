@@ -32,8 +32,7 @@ priv struct Ran {
   work : Work
   turn : Turn
   ops : Array[Op]
-  /// Who is to be on record for what: what it has done by itself, where nothing says that it comes after
-  /// others who do the same.
+  /// Who is on record for what.
   origins : Map[@plan.RowKey, @land.Origins]
   /// Which row it was about.
   host : @plan.RowKey?
@@ -60,7 +59,7 @@ fn Work::fork(self : Work, now : Touched) -> Work {
       ..Ledger::new(),
       turns: self.ledger.turns,
       clock: self.ledger.clock,
-      other_way: self.ledger.other_way,
+      round: self.ledger.round,
     },
   }
 }
@@ -149,10 +148,7 @@ async fn Work::layer(
   for event in events {
     calls.append(self.calls_of(event, was))
   }
-  if ledger.other_way {
-    calls.rev_in_place()
-  }
-  let order = self.in_order(was, calls, start, start.is_empty())
+  let order = self.in_order(was, calls, start)
   // From here on it is known what each has done.
   for one in order {
     ledger.clock = if one.work.ledger.clock > ledger.clock {
@@ -618,8 +614,10 @@ async fn Work::comes_too_late(
 priv struct Piece {
   call : Call
   parts : Array[Ran]
-  /// What was asked of the rows that are not in the set.
-  aside : Map[Place, Unit]
+  /// What was asked of the rows that are not in the set: each with the one it was asked for.
+  aside : Map[(Place, @plan.RowKey), Unit]
+  /// Of which entity a set was gone through, and by which reference.
+  sets : Array[(String, String)]
   mut err : @run.Stop?
 }
 
@@ -687,11 +685,13 @@ async fn Work::line_up_set(
 
 ///|
 /// Goes through one piece over the rows as they are in `self`. Where the rows of a set have an order,
-/// each finds what the ones before it have done, and is asked for only then; else all find the same.
+/// each finds what the ones before it have done, and is asked for only then; else all find the same, but for a `Round`
+/// that is to show whether that matters.
 /// `after`: there are some before it in the layer.
 async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
-  let one_by_one = call.step.host is Each({ order: By(_), .. })
-  let out : Piece = { call, parts: [], aside: Map([]), err: None, }
+  let ordered = call.step.host is Each({ order: By(_), .. })
+  let one_by_one = ordered || self.once_more()
+  let out : Piece = { call, parts: [], aside: Map([]), sets: [], err: None, }
   guard call.step.host is Each(each) else {
     let one = self.try_call(call, self.store.now.copy())
     out.err = one.err
@@ -712,6 +712,10 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
     }
     let (of, all) = self.line_up_set(step, each, none)
     self.swept.push((step.name, of))
+    // To those that were there before the dispatch no other is ever added.
+    if each.with_new != Some(false) {
+      out.sets.push((entity, each.within))
+    }
     let in_it : Map[String, Array[Place]] = Map([])
     self.read_ahead(all, id => {
       for part in parts(each.where_) {
@@ -729,13 +733,12 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
           in_it[id] = places
         } else {
           for at in places {
-            out.aside[at] = ()
+            out.aside[(at, { entity, id, })] = ()
           }
         }
       }
       ids
     }
-    let ordered = each.order is By(_)
     if each.order is By(by) {
       self.unwatched_sort(entity, by, ids, row)
     } else {
@@ -751,7 +754,7 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
         })
         ids.truncate(if most < 0 { 0 } else { most })
       }
-      if self.ledger.other_way {
+      if self.ledger.round is Back {
         ids.rev_in_place()
       }
     }
@@ -770,7 +773,7 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
         let (yes, places) = self.fits(each.where_, row(id))
         if !yes {
           for at in places {
-            out.aside[at] = ()
+            out.aside[(at, { entity, id, })] = ()
           }
           continue
         }
@@ -789,7 +792,7 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
       out.parts.push(one)
       taken += 1
       if one.err is Some(error) {
-        if !one_by_one && error is Refused(plan, at~, about~) {
+        if !ordered && error is Refused(plan, at~, about~) {
           no = Some(No::first(no, self.no(step, plan, at, about)))
           continue
         }

@@ -14,159 +14,51 @@
 // a dispatch has nothing to ask but where its turns stand.
 
 ///|
-/// What two rules may both have to do with, whichever row it is.
-#derive(Eq, Hash, Debug)
-pub(all) enum Kind {
-  There(String)
-  Cell(String, String)
-  /// The entity, and which of its keys.
-  Key(String, Int32)
-  Next(String, String)
+/// Whose pens have a say where.
+pub struct Owners {
+  /// Of each computed column the entities by whose rows it is moved.
+  priv moved_by : Map[@plan.Kind, Array[String]]
 }
 
 ///|
-/// Two places are like each other where they are of one kind: see `Place::is_like`.
-pub fn Place::kind(self : Place) -> Kind {
-  match self {
-    There(row) => There(row.entity)
-    Cell(row, column) => Cell(row.entity, column)
-    Key(entity, key, _) => Key(entity, key)
-    Next(entity, column, _) => Next(entity, column)
+/// `all`: whatever may be done, by any rule and any decision.
+pub fn Owners::new(
+  program : @plan.Program,
+  all : Array[@plan.Touches],
+) -> Owners {
+  let moved_by : Map[@plan.Kind, Array[String]] = Map([])
+  for derived in program.derived {
+    let by = program.goes_by(derived)
+    let out = []
+    for touches in all {
+      for kind in touches.moves(by) {
+        if !out.contains(kind.entity()) {
+          out.push(kind.entity())
+        }
+      }
+    }
+    moved_by[Cell(derived.entity, derived.column)] = out
   }
+  { moved_by, }
 }
 
 ///|
 /// Whose pens have a say in who is first there: that of the entity it is of. A computed column is moved by whoever makes
 /// a row that counts for it or changes one, and those of such rows have a say as well, however far down they are.
-pub fn Facts::whose(self : Facts, kind : Kind) -> Array[String] {
-  let (entity, column) = match kind {
-    There(entity) | Key(entity, _) | Next(entity, _) => return [entity]
-    Cell(entity, column) => (entity, column)
-  }
-  let out = [entity]
-  let seen = [(entity, column)]
-  for i = 0; i < seen.length(); i = i + 1 {
-    guard self.derived.get(seen[i]) is Some(d) else { continue }
-    let add = (entity : String, column : String) => {
-      if !out.contains(entity) {
-        out.push(entity)
-      }
-      if !seen.contains((entity, column)) {
-        seen.push((entity, column))
-      }
-    }
-    add(d.source, d.by)
-    let from = match d.formula {
-      Count => [d.where_]
-      Sum(value) => [d.where_, value]
-      Latest(value~, by~) | Earliest(value~, by~) => [d.where_, value, by]
-      Lookup(path) => [d.where_, Cell(Line, path)]
-    }
-    for ast in from {
-      ast.walk(x => {
-        guard x is Cell(Line, path) else { return }
-        let mut at = d.source
-        for hop in path.hops {
-          at = hop.to
-        }
-        // One further on moves nothing where nothing can become of it.
-        if path.hops is [] || !self.steady(at, path.column) {
-          add(at, path.column)
-        }
-      })
-    }
-  }
-  out
+pub fn Owners::whose(self : Owners, kind : @plan.Kind) -> Array[String] {
+  let own = kind.entity()
+  let others = self.moved_by.get(kind).unwrap_or([])
+  [own, ..others.filter(entity => entity != own)]
 }
 
 ///|
-/// Of which kinds one may write and go by something, whichever rows these are.
-pub struct Touches {
-  /// How it writes them: see `way_of`.
-  priv writes : Map[Kind, Array[Int32]]
-  priv asks : Map[Kind, Unit]
-}
-
-///|
-pub fn Touches::none() -> Touches {
-  { writes: Map([]), asks: Map([]), }
-}
-
-///|
-/// What this one may do counts as well.
-pub fn Touches::add(self : Touches, may : May) -> Unit {
-  for at, all in may.does {
-    let ways = self.writes.get_or_init(at.kind(), () => [])
-    for one in all {
-      let way = way_of(one.act)
-      if !ways.contains(way) {
-        ways.push(way)
-      }
-    }
-  }
-  for at, _ in may.asks {
-    self.asks[at.kind()] = ()
-  }
-}
-
-///|
-/// Two that do something in the same one of the first three ways go well together, whoever is first and whatever they go
-/// by (`either_way`). Of the others that cannot be told by this.
-fn way_of(act : Act) -> Int32 {
-  match act {
-    Counts => 0
-    Makes(false) | Rekeys => 1
-    Takes => 2
-    _ => 3
-  }
-}
-
-///|
-/// What both have to do with: what one of them writes and the other goes by, or both write.
-pub fn Touches::shared(self : Touches, other : Touches) -> Array[Kind] {
-  let out = []
-  let look = (one : Touches, other : Touches) => {
-    for kind, ways in one.writes {
-      guard !out.contains(kind) else { continue }
-      let read = other.asks.contains(kind) &&
-        ways.iter().any(way => way is (1 | 3))
-      if read ||
-        (
-          other.writes.get(kind) is Some(others) &&
-          ways.iter().any(p => others.iter().any(q => p != q || p == 3))
-        ) {
-        out.push(kind)
-      }
-    }
-  }
-  look(self, other)
-  look(other, self)
-  out
-}
-
-///|
-/// All that two rows of the set that this one goes through may have to do with each other. What each does with itself alone
-/// is no affair of the others.
-pub fn May::shared_by_rows(self : May) -> Array[Kind] {
-  let touches = Touches::none()
-  touches.add(self)
-  let further = Map([])
-  let look = (at : Place, own : Bool) => if !own { further[at.kind()] = () }
-  for one in self.each {
-    for at, _ in one.does {
-      look(at, at_row(at, one.host))
-    }
-    for at, _ in one.asks {
-      look(at, at_row(at, one.host))
-    }
-  }
-  touches.shared(touches).filter(kind => further.contains(kind))
-}
-
-///|
-/// All that both go by.
-pub fn Touches::both_ask(self : Touches, other : Touches) -> Array[Kind] {
-  self.asks.keys().filter(kind => other.asks.contains(kind)).collect()
+/// Whether it is for this pen to say who is first there.
+pub fn Owners::has_a_say(
+  self : Owners,
+  pen : String,
+  kind : @plan.Kind,
+) -> Bool {
+  self.whose(kind).contains(pen)
 }
 
 ///|
@@ -191,30 +83,31 @@ pub fn may_refuse(step : @plan.StepPlan) -> Bool {
 pub(all) struct Between {
   /// All of which one may write what the other writes or goes by; of two that only may both refuse, what both go by. Empty
   /// where they are nothing to each other.
-  kinds : Array[Kind]
+  kinds : Array[@plan.Kind]
   /// The pens that have given both a turn, as they are written.
   pens : Array[String]
   /// Those of them that have a say in any of these.
   count : Array[String]
+  /// Which of these none of those that count has a say in, though the two do not only read there what the other changes: of
+  /// that it is not said who is first.
+  left_out : Array[@plan.Kind]
 }
 
 ///|
-/// `kinds`: what they have to do with each other.
-pub fn Facts::says_of(
-  self : Facts,
+/// `kinds`: what they have to do with each other. `clash`: whether they do not only read there what the other changes.
+pub fn Owners::says_of(
+  self : Owners,
   a : @plan.StepPlan,
   b : @plan.StepPlan,
-  kinds : Array[Kind],
+  kinds : Array[@plan.Kind],
+  clash : (@plan.Kind) -> Bool,
 ) -> Between {
   let pens = a.turns.map(t => t.pen).filter(pen => b.turn_of(pen) is Some(_))
   let count = pens.filter(pen => kinds.iter().any(k => self.has_a_say(pen, k)))
-  { kinds, pens, count, }
-}
-
-///|
-/// Whether it is for this pen to say who is first there.
-pub fn Facts::has_a_say(self : Facts, pen : String, kind : Kind) -> Bool {
-  self.whose(kind).contains(pen)
+  let left_out = kinds.filter(kind => {
+    clash(kind) && !count.iter().any(pen => self.has_a_say(pen, kind))
+  })
+  { kinds, pens, count, left_out, }
 }
 
 ///|
@@ -233,20 +126,11 @@ pub fn Between::turns(
 }
 
 ///|
-/// Which of these none of those that count has a say in: there it is not said who is first, whatever they have given.
-pub fn Between::left_out(self : Between, facts : Facts) -> Array[Kind] {
-  self.kinds.filter(kind => {
-    !self.count.iter().any(pen => facts.has_a_say(pen, kind))
-  })
-}
-
-///|
 /// Where the turns of one rule stand in its layer.
 #derive(Debug)
 pub(all) struct Seat {
   place : Int32
-  /// Those of one place that go by what can be compared have the same; -1 where one is not even put in order with itself, being
-  /// done for another cause.
+  /// Those of one place that go by what can be compared have the same.
   strand : Int32
   by : Array[(@plan.Ast, Bool)]
 }
@@ -255,8 +139,6 @@ pub(all) struct Seat {
 /// Who is first in one layer, as far as it is said by those that have a say.
 pub struct Seats {
   priv seats : Map[String, Seat]
-  /// Of these two it is not said, though the numbers would tell it: each has its number for the sake of others.
-  priv apart : Map[(String, String), Unit]
 }
 
 ///|
@@ -273,7 +155,7 @@ pub(all) enum Against {
 
 ///|
 pub fn Seats::none() -> Seats {
-  { seats: Map([]), apart: Map([]), }
+  { seats: Map([]), }
 }
 
 ///|
@@ -288,20 +170,7 @@ pub fn Seats::get(self : Seats, rule : String) -> Seat? {
 pub fn Seats::may_find(self : Seats, rule : String, by : String) -> Bool {
   self.get(rule) is Some(seat) &&
   self.get(by) is Some(before) &&
-  before.place <= seat.place &&
-  !self.apart(rule, by)
-}
-
-///|
-/// Whether it is not said of the two, though their numbers would tell it.
-pub fn Seats::apart(self : Seats, a : String, b : String) -> Bool {
-  self.apart.contains((a, b))
-}
-
-///|
-/// Whether the numbers alone tell it of every two.
-pub fn Seats::even(self : Seats) -> Bool {
-  self.apart.is_empty()
+  before.place <= seat.place
 }
 
 ///|
@@ -325,7 +194,7 @@ fn sign(x : @plan.LinePlan, y : @plan.LinePlan) -> Int32 {
 /// Those that stand at one place, or are joined by others that do, are a class, and each class has a number: that of a
 /// class comes before that of another where it is said of any of theirs. So the numbers tell of every two of which it is
 /// said, and never the other way round. They tell it of others as well. Where these are nothing to each other that comes
-/// to the same; else the two are `apart`.
+/// to the same; else it is asked which of them is first, and no such application is opened.
 pub fn Seats::of(
   rules : Array[@plan.StepPlan],
   between : (Int32, Int32) -> Between?,
@@ -352,14 +221,10 @@ pub fn Seats::of(
     }
   }
   let seated = Array::make(n, false)
-  let unsaid = []
   for i in 0..<n {
     for j in i..<n {
       guard between(i, j) is Some(b) && !(b.kinds is []) else { continue }
-      guard b.turns(rules[i], rules[j]) is Some((x, y)) else {
-        unsaid.push((i, j))
-        continue
-      }
+      guard b.turns(rules[i], rules[j]) is Some((x, y)) else { continue }
       seated[i] = true
       seated[j] = true
       let c = sign(x, y)
@@ -377,9 +242,7 @@ pub fn Seats::of(
         befores.push((i, j))
       } else if c > 0 {
         befores.push((j, i))
-      } else if level(x, y) is Some(_) {
-        unsaid.push((i, j))
-      } else {
+      } else if level(x, y) is None {
         goes_by(i, x, b.count[0])
         goes_by(j, y, b.count[0])
         class[root(j)] = root(i)
@@ -445,26 +308,12 @@ pub fn Seats::of(
   if wrong is [_, ..] {
     return (out, wrong)
   }
-  let alone = unsaid
-    .filter(one => one.0 == one.1 && by[one.0] is None)
-    .map(one => one.0)
   for i, rule in rules {
     guard seated[i] else { continue }
     out.seats[rule.name] = {
       place: number[root(i)],
-      strand: if alone.contains(i) {
-        -1
-      } else {
-        root(i)
-      },
+      strand: root(i),
       by: by[i].map_or([], one => one.0),
-    }
-  }
-  for one in unsaid {
-    let (i, j) = one
-    if seated[i] && seated[j] && !(i == j && alone.contains(i)) {
-      out.apart[(rules[i].name, rules[j].name)] = ()
-      out.apart[(rules[j].name, rules[i].name)] = ()
     }
   }
   (out, wrong)

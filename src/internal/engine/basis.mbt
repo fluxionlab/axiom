@@ -288,9 +288,8 @@ async fn Work::still_true(self : Work) -> Unit {
 }
 
 ///|
-/// Does it all, and in a test, unless it was opened otherwise, once more with whatever is in no order
-/// the other way round: whether it comes to the same, or is refused with the same. Nothing is held for it
-/// that is not held already, and nothing of it is kept.
+/// Does it all, and in a test, unless it was opened otherwise, twice more: see `Round`. Each time it has to come to the
+/// same, or to be refused with the same. Nothing is held for it that is not held already, and nothing of it is kept.
 async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
   guard self.dry is None && self.run.engine.both_ways else { return go(self) }
   let refused : @run.Stop? = try go(self) catch {
@@ -300,46 +299,53 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
   } noraise {
     _ => None
   }
-  // What it has come to is asked before the checks, so a refusal is told as what it is.
-  let two = {
-    ..self,
-    store: self.store.anew(),
-    queue: [],
-    entered: [],
-    made: Shared::new(),
-    come_upon: [],
-    origins: Map([]),
-    swept: [],
-    layer: 0,
-    ops: None,
-    reached: Shared::new(),
-    met: false,
-    gated: 0,
-    passed: [],
-    ledger: Ledger::new(other_way=true),
-  }
-  // That the rows are the same is enough: the checks ask nothing else.
-  let how = try {
-    go(two)
-    if refused is Some(_) {
-      Some("it is not refused")
-    } else {
-      two.differs(self)
+  for round in ([Forth, Back] : Array[Round]) {
+    // What it has come to is asked before the checks, so a refusal is told as what it is.
+    let two = {
+      ..self,
+      store: self.store.anew(),
+      queue: [],
+      entered: [],
+      made: Shared::new(),
+      come_upon: [],
+      origins: Map([]),
+      swept: [],
+      layer: 0,
+      ops: None,
+      reached: Shared::new(),
+      met: false,
+      gated: 0,
+      passed: [],
+      ledger: Ledger::new(round~),
     }
-  } catch {
-    @run.Stop::Refused(plan, ..) =>
-      if refused is Some(Refused(first, ..)) && first.code == plan.code {
-        None
+    // That the rows are the same is enough: the checks ask nothing else.
+    let how = try {
+      go(two)
+      if refused is Some(_) {
+        Some("it is not refused")
       } else {
-        Some("it is refused with \{plan.code}")
+        two.differs(self)
       }
-    @run.Stop::Broken(why) => Some("it stops: \{why}")
-    error => raise error
-  }
-  if how is Some(how) {
-    raise @run.Stop::Broken(
-      "ORDER-SHOWS: the other way round it ends differently (\{how})",
-    )
+    } catch {
+      @run.Stop::Refused(plan, ..) =>
+        if refused is Some(Refused(first, ..)) && first.code == plan.code {
+          None
+        } else {
+          Some("it is refused with \{plan.code}")
+        }
+      @run.Stop::Broken(why) => Some("it stops: \{why}")
+      error => raise error
+    }
+    if how is Some(how) {
+      let way = if round is Forth {
+        "one after the other"
+      } else {
+        "the other way round"
+      }
+      raise @run.Stop::Broken(
+        "ORDER-SHOWS: \{way} it ends differently (\{how})",
+      )
+    }
   }
   if refused is Some(refused) {
     raise refused

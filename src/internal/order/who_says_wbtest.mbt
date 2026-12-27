@@ -125,6 +125,7 @@ test "where the rules of a layer stand tells of every two what is said of them, 
           } else {
             all
           },
+          left_out: [],
         }
       }
     }
@@ -204,7 +205,7 @@ test "where the rules of a layer stand tells of every two what is said of them, 
             })
         }
       }),
-    ).but_for(seats, turns.map(turn => rules[turn.0].name))
+    )
     for a, x in turns {
       for b, y in turns {
         guard a != b else { continue }
@@ -234,9 +235,9 @@ test "where the rules of a layer stand tells of every two what is said of them, 
             )
             c.map(c => c < 0)
           }
-          NotSaid => None
-          // Whatever the numbers tell of these, neither has anything to do with the other.
-          Nothing | Against => continue
+          // Whatever the numbers tell of these: either neither has anything to do with the other, or no such application is
+          // opened.
+          Nothing | NotSaid | Against => continue
         }
         count(
           match first {
@@ -244,9 +245,6 @@ test "where the rules of a layer stand tells of every two what is said of them, 
             None => "not said"
           },
         )
-        if !places.even() {
-          count("but for some")
-        }
         assert_eq(
           (places.finds(b, a), places.finds(a, b)),
           (first == Some(true), first == Some(false)),
@@ -255,10 +253,7 @@ test "where the rules of a layer stand tells of every two what is said of them, 
       }
     }
   }
-  for
-    what in [
-      "against", "goes by two", "round", "said", "not said", "but for some",
-    ] {
+  for what in ["against", "goes by two", "round", "said", "not said"] {
     assert_true(
       so_many.get(what).unwrap_or(0) > 20,
       msg="\{what}: \{so_many.get(what).unwrap_or(0)}",

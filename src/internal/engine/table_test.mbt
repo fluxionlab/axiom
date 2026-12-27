@@ -24,7 +24,10 @@ async fn told_by(program : @plan.Program, knows~ : Bool) -> String {
           Map([]),
           post_commit=[],
           take_back=false,
-          table=@order.Table::of(@plan.Program::empty(), asked=[]),
+          table=@order.Table::new(Map([]), asked=[], never={
+            both: [],
+            for_one: [],
+          }),
         )
       }
       let how = end_of(

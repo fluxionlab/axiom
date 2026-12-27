@@ -7,6 +7,10 @@ priv struct Turn {
   n : Int32
   step : @plan.StepPlan
   seen : Map[Place, Unit]
+  /// Which rows there are, wherever it has gone by that: of this entity, with something in these columns.
+  sought : Map[(String, Array[String]), Unit]
+  /// The rows it has made.
+  bore : Map[@plan.RowKey, Unit]
   /// Asked only for whether the row may be moved on from there.
   from_only : Map[Place, Unit]
   wrote : Map[Place, Wrote]
@@ -93,12 +97,22 @@ priv struct Ledger {
   /// Since the last turn was over: what each total was, and how each row stood in a line.
   totals : Map[Place, @plan.Value]
   lines : Map[(Place, @plan.RowKey), (@plan.Value, @plan.Value)?]
-  /// It is all done once more, whatever is in no order the other way round.
-  other_way : Bool
+  round : Round
 }
 
 ///|
-fn Ledger::new(other_way~ : Bool = false) -> Ledger {
+/// In a test it is all done twice more, one turn after the other, each finding all that is done by then: once with
+/// whatever is in no order the one way round, and once the other way. If two have to do with each other of which nobody
+/// was asked which is first, one of these comes to something else than the first time.
+#derive(Eq)
+priv enum Round {
+  First
+  Forth
+  Back
+}
+
+///|
+fn Ledger::new(round~ : Round = First) -> Ledger {
   {
     turns: [],
     turn: None,
@@ -118,7 +132,7 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     basing: None,
     totals: Map([]),
     lines: Map([]),
-    other_way,
+    round,
   }
 }
 
@@ -163,6 +177,18 @@ fn Ledger::saw(self : Ledger, at : Place, value? : @plan.Value) -> Unit {
     (!turn.wrote.contains(at) || turn.wrote.get(at) is Some(Adds)) {
     turn.seen[at] = ()
     turn.from_only.remove(at)
+  }
+}
+
+///|
+/// Somebody goes by which rows there are with something in these columns.
+fn Ledger::seeks(
+  self : Ledger,
+  entity : String,
+  columns : Array[String],
+) -> Unit {
+  if self.mute == 0 && self.turn is Some(turn) {
+    turn.sought[(entity, columns)] = ()
   }
 }
 
@@ -222,6 +248,8 @@ fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn {
     n: self.turns.length(),
     step,
     seen: Map([]),
+    sought: Map([]),
+    bore: Map([]),
     from_only: Map([]),
     wrote: Map([]),
     still: Map([]),

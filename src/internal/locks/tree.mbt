@@ -706,3 +706,18 @@ fn Tree::only_way(self : Tree, i : Int32) -> Bool {
 pub fn Tree::is_sure(self : Tree, i : Int32) -> Bool {
   self.doings[i].sure
 }
+
+///|
+/// One row may have caused both. A row that has gone through two states of one column in a layer has only come to the last
+/// one, so no two rules for different states are caused by it at once.
+pub fn Tree::may_be_one_cause(self : Tree, a : Int32, b : Int32) -> Bool {
+  let p = self.nodes[self.doings[a].node]
+  let q = self.nodes[self.doings[b].node]
+  let two_states = match (p.plan.happens, q.plan.happens) {
+    (Enters(column=c, state=s), Enters(column=d, state=t)) => c == d && s != t
+    _ => false
+  }
+  p.plan.entity == q.plan.entity &&
+  !two_states &&
+  !self.apart(self.event_row(a), self.event_row(b))
+}

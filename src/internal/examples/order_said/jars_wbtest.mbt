@@ -236,7 +236,7 @@ fn met(
   }
   found.asked
   .map(one => {
-    let at = one.at.map(p => p.split(" of ").collect()[0].to_owned())
+    let at = one.at.map(kind => kind.text())
     "\{nth(one.a)} \{nth(one.b)}: \{at.join(", ")}"
   })
   .join(" | ")

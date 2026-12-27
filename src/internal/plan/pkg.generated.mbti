@@ -99,6 +99,16 @@ pub(all) enum Asking {
   Set(SetPlan)
 }
 
+pub(all) struct Asks {
+  mut own : Bool
+  mut cause : Bool
+  mut other : Bool
+  mut which : Bool
+  mut said : Bool
+  through : Array[Kind]
+}
+pub fn Asks::may_be_of(Self, own~ : Bool, cause~ : Bool) -> Bool
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Ast {
   Cell(Row, Path)
@@ -243,6 +253,12 @@ pub(all) struct DerivedPlan {
   where_ : Ast
 }
 pub fn DerivedPlan::own_columns(Self) -> Array[String]
+
+pub(all) struct Does {
+  mut comes : Bool
+  mut goes : Bool
+  mut along : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DoorPlan {
@@ -462,6 +478,15 @@ pub(all) enum KeyedPlan {
   Of(entity~ : String, key~ : Int32, Array[CellPlan])
   Once
 }
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Kind {
+  There(String)
+  Cell(String, String)
+  Next(String, String)
+}
+pub fn Kind::entity(Self) -> String
+pub fn Kind::text(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LatePlan {
@@ -807,10 +832,13 @@ pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
 pub fn Program::finds_by_what_it_changes(Self, StepPlan) -> Array[(String, String)]
 pub fn Program::goes_along(Self, String) -> Array[String]
+pub fn Program::goes_by(Self, DerivedPlan) -> Touches
+pub fn Program::handed(Self, AskPlan) -> Touches
 pub fn Program::hidden(Self) -> Hidden
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]
+pub fn Program::moved_by(Self, Touches) -> Map[(String, String), Unit]
 pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
@@ -818,6 +846,8 @@ pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit
 pub fn Program::timer(Self, String) -> TimerPlan?
+pub fn Program::touches(Self, StepPlan, String) -> Touches
+pub fn Program::unwritten(Self) -> Array[CausedPlan]
 pub fn Program::wait(Self, String) -> WaitPlan?
 
 #derive(Eq, @debug.Debug)
@@ -1083,6 +1113,18 @@ pub(all) struct TimerPlan {
   while_ : Ast
   steps : Array[StepPlan]
 }
+
+pub(all) struct Touches {
+  asks : Map[Kind, Asks]
+  does : Map[Kind, Does]
+  mut takes : Bool
+}
+pub fn Touches::both_ask(Self, Self) -> Array[Kind]
+pub fn Touches::clash(Self, Self, Kind) -> Bool
+pub fn Touches::meets(Self, Self) -> Array[Kind]
+pub fn Touches::meets_itself(Self, own_row~ : Bool) -> Array[Kind]
+pub fn Touches::moves(Self, Self) -> Array[Kind]
+pub fn Touches::rows_meet(Self) -> Array[Kind]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TurnPlan {

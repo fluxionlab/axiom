@@ -6,7 +6,7 @@ priv struct Index {
   nth : Map[String, Int32]
   /// The names that more than one of them has.
   shared : Map[String, Unit]
-  facts : @order.Facts
+  facts : Facts
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Of each entity the columns by which rows are looked for: the references, and those that stand in a key.
@@ -80,7 +80,7 @@ fn Index::new(program : @plan.Program) -> Index {
     steps,
     nth,
     shared,
-    facts: @order.Facts::new(program),
+    facts: Facts::new(program),
     lines,
     found_by,
     can_go,

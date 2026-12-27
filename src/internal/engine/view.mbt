@@ -363,6 +363,9 @@ impl @eval.View for Eyes with fn newborn(self, row) {
 impl @eval.View for Eyes with fn how_many(self, set) {
   guard @eval.value(set.of, self) is Text(of) else { return 0L }
   let mut n = 0L
+  if !self.hint {
+    self.work.ledger.seeks(set.entity, [set.within])
+  }
   // Whoever would make one of them count holds the row they point at, and that is held.
   self.work.quiet += 1
   defer {

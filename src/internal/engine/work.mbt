@@ -339,7 +339,7 @@ fn Run::nothing_lacks(self : Run) -> Unit raise Anew {
 ///|
 /// It has all been done, under its locks, and is done once more to see whether it comes to the same.
 fn Work::once_more(self : Work) -> Bool {
-  self.ledger.other_way
+  !(self.ledger.round is First)
 }
 
 ///|

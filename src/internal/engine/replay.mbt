@@ -29,6 +29,7 @@ async fn Work::replayed(
   }
   for i, key in limits.keys {
     guard key.replays && key.holds_in(cells) else { continue }
+    self.seeks_key(entity.name, i)
     guard self.ask(() => self.store.with_key(entity.name, i, cells)) is [id, ..] else {
       continue
     }
