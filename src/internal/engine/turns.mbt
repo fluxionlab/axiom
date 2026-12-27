@@ -26,6 +26,8 @@ priv struct Turns {
   over_strands : Map[Int32, (Work, Int32)]
   /// The rows with all done that have had their turn, where each is to find that: see `Round`.
   over_all : Work?
+  /// Those that have had their turn, one after the other.
+  did : Array[Int32]
   /// The rules of which that is held and read which could not be told before others of the layer were done.
   ready : Map[String, Unit]
 }
@@ -81,6 +83,7 @@ fn Turns::new(
     } else {
       Some(nobody())
     },
+    did: [],
     ready: Map([]),
   }
 }
@@ -101,7 +104,19 @@ async fn Turns::take(self : Turns, over : Work, all : ArrayView[Int32]) -> Unit 
 /// The rows as this one finds them: with all done that are said to come before it.
 async fn Turns::over(self : Turns, i : Int32) -> Work {
   if self.over_all is Some(over) {
-    return over
+    // Of whoever changes what this one goes by as it was before, it finds nothing in any round.
+    return if self.was.run.engine.table.as_it_was(self.calls[i].step.name)
+      is Some(others) &&
+      self.did.iter().any(k => others.contains(self.calls[k].step.name)) {
+      let over = self.was.fork(self.start.copy())
+      self.take(
+        over,
+        self.did.filter(k => !others.contains(self.calls[k].step.name)),
+      )
+      over
+    } else {
+      over
+    }
   }
   let place = self.places.place[i]
   guard place >= 0 else { return self.was.fork(self.start.copy()) }
@@ -151,6 +166,7 @@ async fn Turns::turn(self : Turns, i : Int32) -> Piece {
     for part in one.parts {
       over.take_over(part, [])
     }
+    self.did.push(i)
   }
   one
 }
@@ -232,13 +248,31 @@ async fn Work::in_order(
 
 ///|
 /// An application of which it is asked which of two rules is first is opened by nobody but a test. There a layer is not
-/// begun in which both have their turns.
+/// begun in which both have their turns. Nor is one, in service as in a test, in which two have their turns of which it was
+/// told that they never do.
 fn Work::all_is_said(self : Work, calls : Array[Call]) -> Unit raise @run.Stop {
   let turns : Map[String, Array[Call]] = Map([])
   for call in calls {
     turns.get_or_init(call.step.name, () => []).push(call)
   }
   let table = self.run.engine.table
+  let hands_over = self.layer == 1 && !self.made.is_empty()
+  let two = table.unsaid((a, b) => {
+    if b == @order.WHAT_IS_HANDED_OVER {
+      hands_over && turns.contains(a)
+    } else if a == b {
+      // Of a set there may be several rows for one cause.
+      turns.get(a) is Some(all) &&
+      (all.length() > 1 || all[0].step.host is Each(_))
+    } else {
+      turns.contains(a) && turns.contains(b)
+    }
+  })
+  if two is Some((a, b)) {
+    raise Broken(
+      "NEEDS-ORDER \{a} ; \{if a == b { "itself" } else { b }}: nothing says which of them is first",
+    )
+  }
   let rules = turns.to_array()
   for i, one in rules {
     let (a, causes) = one
@@ -263,23 +297,6 @@ fn Work::all_is_said(self : Work, calls : Array[Call]) -> Unit raise @run.Stop {
         stop(b)
       }
     }
-  }
-  let hands_over = self.layer == 1 && !self.made.is_empty()
-  let two = self.run.engine.table.unsaid((a, b) => {
-    if b == @order.WHAT_IS_HANDED_OVER {
-      hands_over && turns.contains(a)
-    } else if a == b {
-      // Of a set there may be several rows for one cause.
-      turns.get(a) is Some(all) &&
-      (all.length() > 1 || all[0].step.host is Each(_))
-    } else {
-      turns.contains(a) && turns.contains(b)
-    }
-  })
-  if two is Some((a, b)) {
-    raise Broken(
-      "NEEDS-ORDER \{a} ; \{if a == b { "itself" } else { b }}: nothing says which of them is first",
-    )
   }
 }
 

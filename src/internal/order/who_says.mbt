@@ -173,6 +173,9 @@ pub(all) enum Against {
   By(String, String, String)
   /// Each of these is said to come before the next, and the last before the first.
   Round(Array[String])
+  /// It is said of this one that it goes by what was there before, and it stands in an order with itself, in which each
+  /// finds what the one before it has done.
+  AsItWas(String)
 }
 
 ///|
@@ -217,9 +220,13 @@ fn sign(x : @plan.LinePlan, y : @plan.LinePlan) -> Int32 {
 /// class comes before that of another where it is said of any of theirs. So the numbers tell of every two of which it is
 /// said, and never the other way round. They tell it of others as well. Where these are nothing to each other that comes
 /// to the same; else it is asked which of them is first, and no such application is opened.
+///
+/// `as_it_was`: whether the first goes by what was there before the second has changed it. Where both stand in the order for
+/// what they have to do with others, it comes before that one.
 pub fn Seats::of(
   rules : Array[@plan.StepPlan],
   between : (Int32, Int32) -> Between?,
+  as_it_was~ : (Int32, Int32) -> Bool,
 ) -> (Seats, Array[Against]) {
   let n = rules.length()
   let wrong = []
@@ -271,6 +278,17 @@ pub fn Seats::of(
         goes_by(i, x, b.count[0])
         goes_by(j, y, b.count[0])
         class[root(j)] = root(i)
+      }
+    }
+  }
+  for i in 0..<n {
+    for j in 0..<n {
+      if seated[i] && seated[j] && as_it_was(i, j) {
+        if i == j {
+          wrong.push(AsItWas(rules[i].name))
+        } else {
+          befores.push((i, j))
+        }
       }
     }
   }

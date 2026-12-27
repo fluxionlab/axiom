@@ -712,7 +712,10 @@ async fn Work::line_up_set(
 /// `after`: there are some before it in the layer.
 async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
   let ordered = call.step.host is Each({ order: By(_), .. })
-  let one_by_one = ordered || self.once_more()
+  // Its rows find nothing of each other where it is said that it goes by what was there before.
+  let apart = self.run.engine.table.as_it_was(call.step.name) is Some(others) &&
+    others.contains(call.step.name)
+  let one_by_one = ordered || (self.once_more() && !apart)
   let out : Piece = { call, parts: [], aside: Map([]), sets: [], err: None, }
   guard call.step.host is Each(each) else {
     let one = self.try_call(call, self.store.now.copy())

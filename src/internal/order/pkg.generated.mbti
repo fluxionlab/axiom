@@ -21,6 +21,7 @@ pub(all) enum Against {
   Pens(String, String, String, String)
   By(String, String, String)
   Round(Array[String])
+  AsItWas(String)
 }
 
 pub(all) struct Between {
@@ -80,15 +81,16 @@ pub struct Seats {
 pub fn Seats::get(Self, String) -> Seat?
 pub fn Seats::may_find(Self, String, String) -> Bool
 pub fn Seats::none() -> Self
-pub fn Seats::of(Array[@plan.StepPlan], (Int32, Int32) -> Between?) -> (Self, Array[Against])
+pub fn Seats::of(Array[@plan.StepPlan], (Int32, Int32) -> Between?, as_it_was~ : (Int32, Int32) -> Bool) -> (Self, Array[Against])
 
 pub struct Table {
   // private fields
 }
+pub fn Table::as_it_was(Self, String) -> Map[String, Unit]?
 pub fn Table::asks(Self) -> Bool
 pub fn Table::never_both(Self, String, String) -> Bool
 pub fn Table::never_for_one(Self, String, String) -> Bool
-pub fn Table::new(Map[String, Told], asked~ : Array[(String, String)], never~ : Never, seats? : Map[@plan.RootKey, Array[Seats]]) -> Self
+pub fn Table::new(Map[String, Told], asked~ : Array[(String, String)], never~ : Never, seats? : Map[@plan.RootKey, Array[Seats]], as_it_was? : Map[String, Map[String, Unit]]) -> Self
 pub fn Table::seats(Self, @plan.RootKey, Int32) -> Seats
 pub fn Table::told(Self, String) -> Told?
 pub fn Table::unsaid(Self, (String, String) -> Bool) -> (String, String)?

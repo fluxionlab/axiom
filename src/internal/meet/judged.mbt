@@ -13,6 +13,8 @@ pub struct Judged {
   too_many : Array[String]
   /// What some pens have said of an order and decides nothing, by the rule and the pen.
   idle : Array[Idle]
+  /// Of which rules it is said that they go by what was there before, where nobody changes it in their layer.
+  as_read_idle : Array[(String, @plan.Kind)]
   /// What a dispatch goes by.
   table : @order.Table
 }
@@ -112,6 +114,7 @@ pub fn judged(program : @plan.Program) -> Judged {
   program.asks.each(ask => all.push(program.handed(ask)))
   let owners = @order.Owners::new(program, all)
   let heard : Heard = { of: Map([]), }
+  let kept : AsItWas = { of: Map([]), at: Map([]), }
   let seats : Map[@plan.RootKey, Array[@order.Seats]] = Map([])
   for tree in trees {
     let root = said(tree.root)
@@ -122,7 +125,7 @@ pub fn judged(program : @plan.Program) -> Judged {
     for way in tree.endless {
       round.push((root, way))
     }
-    let one = One::new(program, tree, rules, never, owners, heard)
+    let one = One::new(program, tree, rules, never, owners, heard, kept)
     seats[tree.root] = one.look(meeting => tell(meeting, root))
   }
   let ties = []
@@ -139,8 +142,37 @@ pub fn judged(program : @plan.Program) -> Judged {
     asked=asked.map(one => one.two()),
     never~,
     seats~,
+    as_it_was=kept.of,
   )
-  { asked, ties, round, too_many, idle: heard.idle(), table, }
+  let as_read_idle = []
+  for name, told in rules {
+    for kind in told.touches.as_read {
+      if !(kept.at.get(name) is Some(at) && at.contains(kind)) {
+        as_read_idle.push((name, kind))
+      }
+    }
+  }
+  { asked, ties, round, too_many, idle: heard.idle(), as_read_idle, table, }
+}
+
+///|
+/// Which rules go by what was there before others have changed it.
+priv struct AsItWas {
+  of : Map[String, Map[String, Unit]]
+  /// In what.
+  at : Map[String, Array[@plan.Kind]]
+}
+
+///|
+fn AsItWas::add(
+  self : AsItWas,
+  rule : String,
+  by : String,
+  at : Array[@plan.Kind],
+) -> Unit {
+  guard at is [_, ..] else { return }
+  self.of.get_or_init(rule, () => Map([]))[by] = ()
+  self.at.get_or_init(rule, () => []).append(at)
 }
 
 ///|
@@ -155,6 +187,7 @@ priv struct One {
   never : @order.Never
   owners : @order.Owners
   heard : Heard
+  kept : AsItWas
 }
 
 ///|
@@ -165,6 +198,7 @@ fn One::new(
   never : @order.Never,
   owners : @order.Owners,
   heard : Heard,
+  kept : AsItWas,
 ) -> One {
   let ask = if tree.root is Asked(name) { program.ask(name) } else { None }
   {
@@ -174,6 +208,7 @@ fn One::new(
     never,
     owners,
     heard,
+    kept,
     ones: ask.map_or([], a => a.ones),
     handed: ask.map(a => program.handed(a)),
   }
@@ -210,6 +245,16 @@ fn One::look(self : One, tell : (Meeting) -> Unit) -> Array[@order.Seats] {
   }
   layers.mapi((nth, layer) => {
     let rules = layer.values().collect()
+    for a in rules {
+      for b in rules {
+        if self.may_ever_both(a, b) {
+          self.kept.add(a.step.name, b.step.name, self.as_it_was(a, b))
+        }
+      }
+      if a.step.host is Each(_) {
+        self.kept.add(a.step.name, a.step.name, a.touches.rows_as_they_were())
+      }
+    }
     let (seats, wrong) = self.hear(rules)
     wrong.each(against => tell(Meeting::against(against)))
     for x, a in rules {
@@ -244,7 +289,11 @@ fn One::hear(
     }
   }
   let rules = layer.filter(a => a.step.turns is [_, ..])
-  @order.Seats::of(rules.map(a => a.step), (i, j) => {
+  let as_it_was = (i : Int32, j : Int32) => {
+    let (a, b) = (rules[i], rules[j])
+    self.as_it_was(a, b) is [_, ..] && self.may_ever_both(a, b)
+  }
+  @order.Seats::of(rules.map(a => a.step), as_it_was~, (i, j) => {
     let (a, b) = (rules[i], rules[j])
     let at = self.meet(a, b)
     // Which of two refusals is told is all that hangs on who is first.
@@ -271,6 +320,16 @@ fn One::meet(_ : One, a : Placed, b : Placed) -> Array[@plan.Kind] {
     a.touches.meets_itself(own_row=a.own_row)
   } else {
     a.touches.meets(b.touches)
+  }
+}
+
+///|
+/// Where the first goes by what was there before the second has changed it, as it is said of it.
+fn One::as_it_was(_ : One, a : Placed, b : Placed) -> Array[@plan.Kind] {
+  if a.step.name == b.step.name {
+    a.touches.itself_as_it_was(own_row=a.own_row)
+  } else {
+    a.touches.as_it_was(b.touches)
   }
 }
 
@@ -317,6 +376,11 @@ fn One::look_at_handed(
   tell : (Meeting) -> Unit,
 ) -> Unit {
   guard self.handed is Some(handed) else { return }
+  self.kept.add(
+    a.step.name,
+    @order.WHAT_IS_HANDED_OVER,
+    a.touches.as_it_was(handed),
+  )
   let at = handed.meets(a.touches)
   if at is [_, ..] {
     tell(Meeting::new(a.step, a.step, at, Handed))
@@ -330,7 +394,11 @@ fn One::look_at_itself(
   a : Placed,
   tell : (Meeting) -> Unit,
 ) -> Unit {
-  if a.step.host is Each(each) {
+  // Of a set of which one row is taken there is no second for the same cause.
+  if a.step.host is Each(each) && each.take != Some(1) {
+    if each.order is By(_) && a.touches.rows_as_they_were() is [_, ..] {
+      tell(Meeting::against(AsItWas(a.step.name)))
+    }
     let at = a.touches.rows_meet()
     // The pens that have given them an order may have no say in all of it. One that no pen has given is the rule's own, for
     // the first few to be told by.
@@ -345,7 +413,14 @@ fn One::look_at_itself(
       })
     }
     if left is [_, ..] {
-      tell(self.told(Meeting::new(a.step, a.step, left, Rows), pens))
+      let one = self.told(Meeting::new(a.step, a.step, left, Rows), pens)
+      let old = a.touches.reading(left)
+      let as_read = if old.rows_meet() is [] && !old.takes {
+        [(a.step.name, old.rows_as_they_were())]
+      } else {
+        []
+      }
+      tell({ ..one, as_read, })
     }
   }
   let at = self.meet(a, a)
@@ -375,7 +450,27 @@ fn One::unsaid(
   said : @order.Between,
 ) -> Meeting {
   let at = if said.count is [] { said.kinds } else { said.left_out }
-  self.told(Meeting::new(a.step, b.step, at, Meet), said.pens)
+  let one = self.told(Meeting::new(a.step, b.step, at, Meet), said.pens)
+  { ..one, as_read: self.may_be_as_read(a, b), }
+}
+
+///|
+/// Of which of the two it may be said that it goes by what was there before, so that nobody has to say who is first. None
+/// where both write one column, or one takes away what the other writes.
+fn One::may_be_as_read(
+  self : One,
+  a : Placed,
+  b : Placed,
+) -> Array[(String, Array[@plan.Kind])] {
+  let at = self.meet(a, b)
+  let old = (one : Placed) => { ..one, touches: one.touches.reading(at), }
+  let (x, y) = (old(a), old(b))
+  guard self.meet(x, y) is [] else { return [] }
+  let out = [(a.step.name, self.as_it_was(x, y))]
+  if a.step.name != b.step.name {
+    out.push((b.step.name, self.as_it_was(y, x)))
+  }
+  out.filter(one => one.1 is [_, ..])
 }
 
 ///|

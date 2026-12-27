@@ -141,7 +141,19 @@ test "where the rules of a layer stand tells of every two what is said of them, 
         }
       }
     }
-    let (seats, wrong) = Seats::of(rules, (i, j) => told.get((i, j)))
+    // Now and then one goes by what was there before another has changed it, or before itself.
+    let old = Array::makei(n * n, _ => chance.below(12) == 0)
+    let as_it_was = (i : Int32, j : Int32) => old[i * n + j]
+    let (seats, wrong) = Seats::of(rules, as_it_was~, (i, j) => told.get((i, j)))
+    let seated = Array::makei(n, i => {
+      Array::makei(n, j => {
+        told.get(if i <= j { (i, j) } else { (j, i) })
+        is Some({ count: [_, ..], .. })
+      }).contains(true)
+    })
+    let kept = (i : Int32, j : Int32) => {
+      seated[i] && seated[j] && as_it_was(i, j)
+    }
     // One that stands beside two others goes by the same with both.
     let two_ways = Array::makei(n, i => i).any(i => {
       let by = []
@@ -161,7 +173,9 @@ test "where the rules of a layer stand tells of every two what is said of them, 
         }
       }
     }
-    let round = !against && goes_round(n, of)
+    let itself = Array::makei(n, i => kept(i, i)).contains(true)
+    let round = !against &&
+      goes_round(n, (i, j) => if kept(i, j) { Before } else { of(i, j) })
     assert_eq(
       !(wrong is []),
       against || two_ways || round,
@@ -173,11 +187,21 @@ test "where the rules of a layer stand tells of every two what is said of them, 
           "against"
         } else if two_ways {
           "goes by two"
+        } else if itself {
+          "itself as it was"
         } else {
           "round"
         },
       )
       continue
+    }
+    for i in 0..<n {
+      for j in 0..<n {
+        if as_it_was(i, j) {
+          count("as it was")
+          assert_false(seats.may_find(rules[i].name, rules[j].name))
+        }
+      }
     }
     // As a dispatch has its turns: each rule for a few rows.
     let value = (row : @plan.RowKey, ast : @plan.Ast) => {
@@ -255,7 +279,10 @@ test "where the rules of a layer stand tells of every two what is said of them, 
       }
     }
   }
-  for what in ["against", "goes by two", "round", "said"] {
+  for
+    what in [
+      "against", "goes by two", "round", "itself as it was", "as it was", "said",
+    ] {
     assert_true(
       so_many.get(what).unwrap_or(0) > 20,
       msg="\{what}: \{so_many.get(what).unwrap_or(0)}",

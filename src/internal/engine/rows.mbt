@@ -203,7 +203,10 @@ async fn Work::insert(
   }
   self.hold_for(node, stand_of(key, cells), born=key)
   if self.replayed(entity, given, cells, doing, by_kernel) is Some(old) {
-    self.come_upon.push(old)
+    // One that this dispatch has made itself is new to whoever is told of it.
+    if !self.made.contains(old) {
+      self.come_upon.push(old)
+    }
     return old
   }
   self.points_somewhere(entity, cells, doing)
