@@ -50,7 +50,15 @@ fn Work::node(
     return 0
   }
   self.root.child(doing.from(), entity, happens) catch {
-    Astray(why) => raise Broken(why)
+    Astray(why) => {
+      let way = [..self.root.way_to(doing.node), doing.rule]
+      if way[:way.length() - 1].contains(doing.rule) {
+        raise Broken(
+          "\{doing.rule} has something to do once more, and it is itself that has caused it: \{way.join(" > ")}. How often it would go round cannot be told beforehand, so no more of it is held, and all of it is stopped. Let a condition end it before that, let one rule deal with all the rows as a set, or go on with the rest in another dispatch (a timer)",
+        )
+      }
+      raise Broken(why)
+    }
   }
 }
 

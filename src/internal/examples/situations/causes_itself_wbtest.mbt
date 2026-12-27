@@ -59,7 +59,10 @@ async test "a rule that makes the next one of its own kind stops where it comes 
       }),
     ])
   })
-  for one in [(1L, "1"), (2L, "2"), (3L, "it stops")] {
+  // It is opened, for how often it goes round is told by what is stored; whoever looks at the listing is told of it.
+  let told = "treads: Tread born#1 > treads: Tread born#1"
+  assert_true(@app.listing([m]).contains("\{told}: when GoUp is asked"))
+  for one in [(1L, "1"), (2L, "2"), (3L, "it stops and says why")] {
     let (most, expect) = one
     on_both("up to \{most}", expect, async fn(store) {
       let trial = @trial.Trial::open([m], store~, starts_at=start)
@@ -76,9 +79,10 @@ async test "a rule that makes the next one of its own kind stops where it comes 
         },
         () => found(trial, "SELECT COUNT(*) FROM \{@names.table("Tread")}"),
       )
-      // In which words is not told here.
-      if got.has_prefix("BROKEN") {
-        "it stops"
+      if got.contains(
+          "treads: Tread born#1 has something to do once more, and it is itself that has caused it: GoUp#1 > \{told}. ",
+        ) {
+        "it stops and says why"
       } else {
         got
       }

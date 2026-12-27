@@ -147,10 +147,10 @@ fn told_by_ids(one : @meet.Meeting) -> Array[String] {
 }
 
 ///|
-/// A way on which a rule causes itself again. How often it goes round nobody can tell from the declarations.
+/// A way on which a rule causes itself. How often it goes round nobody can tell from the declarations.
 fn comes_back(way : (String, Array[String])) -> Array[String] {
   [
-    "\{way.1.join(" > ")}: when \{way.0}, the last of them has been there before. It is done the second time as well, and where it comes back once more all of it is stopped and nothing is written",
+    "\{way.1.join(" > ")}: when \{way.0}, the last of them has been there before. Where it has something to do this time as well, all of it is stopped and nothing is written",
   ]
 }
 

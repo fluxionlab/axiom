@@ -885,6 +885,7 @@ pub(all) struct RootPlan {
   keys : Array[KeyLockPlan]
 }
 pub fn RootPlan::child(Self, FromPlan, String, HappensPlan) -> Int32 raise Astray
+pub fn RootPlan::way_to(Self, Int32) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Round {
