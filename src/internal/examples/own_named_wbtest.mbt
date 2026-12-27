@@ -828,7 +828,8 @@ let own_named : Array[Example] = [
       "Came.who points -> User, because \"who came\"   [points at User and is not stamped: see who fills it in]",
       "Last.last_id points? -> User, MUTABLE because \"who came last\"", "Do <- system",
       "  t: Last, anyone's", "  u: User, anyone's", "== declared, and NOT TOLD HERE YET",
-      "Last.last_id: how a derived column is computed (compute)",
+      "Last.last_id: how a derived column is computed (compute)", "== several may stand at one place in a line",
+      "Last.last_id: nothing says that no two Came of one Last stand at the same place; of two that do, the one with the greater id is the later, which says nothing of which was there first: if that matters, order them by a sequence within to_id",
     ],
   },
   {
