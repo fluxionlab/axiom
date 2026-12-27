@@ -122,6 +122,7 @@ async fn fetched(
       )
     }
     let out = outcome(
+      t,
       () => {
         ignore(
           t

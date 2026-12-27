@@ -78,7 +78,28 @@ pub async fn Trial::open(
   numbered~ : Bool = false,
   both_ways~ : Bool = true,
 ) -> Trial raise @app.Rejected {
-  let cap = @kernel.Cap::mint()
+  Trial::open_as(
+    modules,
+    @kernel.Cap::mint(),
+    store~,
+    starts_at~,
+    settings~,
+    numbered~,
+    both_ways~,
+  )
+}
+
+///|
+/// The same for a test of the framework itself. Only a package of the framework can ask.
+pub async fn Trial::open_as(
+  modules : Array[@model.Module],
+  cap : @kernel.Cap,
+  store~ : @app.Store,
+  starts_at~ : @model.Time,
+  settings~ : Array[@model.SetTo] = [],
+  numbered~ : Bool = false,
+  both_ways~ : Bool = true,
+) -> Trial raise @app.Rejected {
   let now = Ref(starts_at.ms())
   let had : Array[Sent] = []
   let last = Ref(0)

@@ -1,42 +1,8 @@
 ///|
-/// One row an expression can speak of.
-priv enum At {
-  /// As it is at this point of the dispatch.
-  Row(@plan.RowKey)
-  /// The row that caused the rule: as it is now, and once it is gone what never changed of it.
-  Caused(@plan.RowKey, @plan.Cells)
-  /// As it was then.
-  Kept(@plan.RowKey, @plan.Cells)
-  /// Not a row: a payload, an answer, or one still to be born. The entity, the id and the cells. Of one
-  /// that is foretold, the id is the name it goes by until it has one.
-  Given(String, String, @plan.Cells)
-}
-
-///|
-fn At::id(self : At) -> String {
-  match self {
-    Row(key) | Caused(key, _) | Kept(key, _) => key.id
-    Given(_, id, _) => id
-  }
-}
-
-///|
 fn At::entity(self : At) -> String {
   match self {
     Row(key) | Caused(key, _) | Kept(key, _) => key.entity
     Given(entity, _, _) => entity
-  }
-}
-
-///|
-/// Whether the two are one row.
-fn At::same_row(self : At, other : At) -> Bool {
-  match (self, other) {
-    (Given(a, x, cells), Given(b, y, others)) =>
-      a == b && x == y && (x != "" || cells == others)
-    (Row(a) | Caused(a, _) | Kept(a, _), Row(b) | Caused(b, _) | Kept(b, _)) =>
-      a == b
-    _ => false
   }
 }
 
@@ -152,7 +118,7 @@ fn Eyes::read(
     return Text(at.id())
   }
   let entity = at.entity()
-  if self.work.run.engine.index.derived.get((entity, column))
+  if self.work.run.engine.index.facts.derived.get((entity, column))
     is Some({ formula: Lookup(path), .. }) {
     return self.walk(at, path.hops, path.column)
   }

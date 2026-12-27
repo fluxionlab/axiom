@@ -82,6 +82,8 @@ pub(all) struct AskPlan {
   once : OncePlan?
   outcome : OutcomePlan
   appends : Array[String]
+  /// Of these at most one row.
+  ones : Array[String]
   reads : Array[GuardedPlan]
   rewrites : Array[RewritePlan]
   /// The codes its decision refuses with.

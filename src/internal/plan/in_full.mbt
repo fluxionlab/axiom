@@ -87,3 +87,22 @@ fn Ast::of_row(self : Ast, row : Row, entity : String) -> Ast? {
     | Newborn(_) => None
   }
 }
+
+///|
+/// The same, with every choice left out of which both sides are one: whichever it is, it comes to that. Whoever works
+/// the value out still reads what the choice goes by; this only tells what the value is.
+pub fn Ast::either_way(self : Ast) -> Ast {
+  match self {
+    Apply(If, [cond, yes, no]) => {
+      let yes = yes.either_way()
+      let no = no.either_way()
+      if yes == no {
+        yes
+      } else {
+        Apply(If, [cond.either_way(), yes, no])
+      }
+    }
+    Apply(op, parts) => Apply(op, parts.map(x => x.either_way()))
+    x => x
+  }
+}

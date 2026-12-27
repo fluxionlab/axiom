@@ -1,4 +1,6 @@
-// An application that reaches for the plan. The build has to stop at this import.
+// An application that reaches for the plan, and for what a package of the framework may ask. The build has to stop at each
+// of these imports.
 import {
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/plan",
 }

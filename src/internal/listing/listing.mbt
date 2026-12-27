@@ -145,6 +145,20 @@ fn read_anew(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
 }
 
 ///|
+/// Two of one place, which may be alike in all that the order goes by.
+fn told_by_ids(one : @meet.Meeting) -> Array[String] {
+  ["\{one.who()}: \{one.text()}"]
+}
+
+///|
+/// A way on which a rule causes itself. How often it goes round nobody can tell from the declarations.
+fn comes_back(way : (String, Array[String])) -> Array[String] {
+  [
+    "\{way.1.join(" > ")}: when \{way.0}, the last of them has been there before. Where it has something to do this time as well, all of it is stopped and nothing is written",
+  ]
+}
+
+///|
 /// Of each row that is named with the version somebody has looked at, the columns that change without making
 /// it another version: he is not told that they have.
 fn no_new_version(
@@ -210,8 +224,12 @@ fn comes_later(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
 
 ///|
 /// The whole listing. Its order goes by name, not by the order of the declarations or by how they
-/// are divided into modules.
-pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
+/// are divided into modules. `judged`: what the check comes to of which rule is first; none where the declarations have
+/// other mistakes, for it is not asked then.
+pub fn listing(
+  modules : Array[@plan.ModulePlan],
+  judged~ : @meet.Judged?,
+) -> String {
   let entities = []
   let limits : Array[@plan.LimitsPlan] = []
   let interactions : Array[@plan.AskPlan] = []
@@ -268,6 +286,14 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     ..section("read when it is sent", read_anew(modules)),
     ..section("what is no new version", no_new_version(interactions, entities)),
     ..section("what may still come later", comes_later(modules)),
+    ..section(
+      "rules of which the ids may tell which is first",
+      judged.map_or([], j => j.ties.map(told_by_ids)),
+    ),
+    ..section(
+      "rules that come back to themselves",
+      judged.map_or([], j => j.round.map(comes_back)),
+    ),
     ..section(
       "declared, and NOT TOLD HERE YET",
       unbuilt(modules).map(line => [line]),

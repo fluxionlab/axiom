@@ -1,10 +1,4 @@
 ///|
-/// Whether it asks for this column of the line, or goes on from there.
-fn asks_line(ast : @plan.Ast, column : String) -> Bool {
-  ast.goes_by_own(Line, column)
-}
-
-///|
 /// Where one row stands, and what would be taken from it. None where it is not in the line. A number that is too large
 /// to be told is told as nothing: only where it is taken, that is an error.
 async fn Work::place_in_line(

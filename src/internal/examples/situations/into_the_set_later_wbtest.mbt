@@ -69,7 +69,7 @@ async test "a new row that comes into the set of another only by what a third do
     c in [
       (0L, "needs an order"),
       // It never comes to be among them.
-      (3L, "1 1 1 1 h, 2 1 3 0 p, 2 2 2 2 p | 4, 1000004"),
+      (3L, at_the_start("1 1 1 1 h, 2 1 3 0 p, 2 2 2 2 p | 4, 1000004")),
     ] {
     let (n, expect) = c
     for ones in [[through, makes, after_it(n)], [after_it(n), makes, through]] {

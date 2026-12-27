@@ -4,20 +4,17 @@ priv struct Index {
   steps : Map[String, @plan.StepPlan]
   /// Which of them it is, in the order in which they are written down.
   nth : Map[String, Int32]
-  /// Which columns are computed, and from which entity each one is.
-  derived : Map[(String, String), @plan.DerivedPlan]
-  sources : Map[String, Array[@plan.DerivedPlan]]
   /// The columns of an entity that are computed from rows that may have been there before: they are found by a key.
   gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]]
+  /// Of those that are said to stand somewhere: the first that it can be compared with where both stand in one place.
+  /// That is seen from how they are written, and nothing tells of others who is first, whatever the rows have.
+  strands : Map[String, Int32]
+  facts : @order.Facts
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Of each entity the columns by which rows are looked for: the references, those that stand in a key, and those
   /// by which others count them.
   found_by : Map[String, Array[String]]
-  /// The columns that tell of which group a row is, by what stands in them.
-  groups : Map[(String, String), Unit]
-  /// The entities whose rows are there as long as others are, by how many there are of these.
-  projects : Map[String, @plan.DerivedPlan]
   /// The entities of which a rule can remove a row, or a row can go by itself.
   can_go : Map[String, Unit]
   shut : Array[Shut]
@@ -35,26 +32,30 @@ fn Index::new(program : @plan.Program) -> Index {
     steps[step.name] = step
     nth[step.name] = i
   }
-  let derived = Map([])
-  let sources : Map[String, Array[@plan.DerivedPlan]] = Map([])
+  let strands : Map[String, Int32] = Map([])
+  let placed : Array[(@plan.LinePlan, Int32)] = []
+  for name, step in steps {
+    guard step.line is Some(line) else { continue }
+    strands[name] = match
+      placed.iter().find_first(one => @order.level(one.0, line) is None) {
+      Some(one) => one.1
+      None => {
+        placed.push((line, nth[name]))
+        nth[name]
+      }
+    }
+  }
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   let gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
-  let groups : Map[(String, String), Unit] = Map([])
   for place, d in program.derived {
-    derived[(d.entity, d.column)] = d
     if @land.line_in_sql(d) is Some(_) {
       lines.get_or_init(d.source, () => []).push((place, d))
     }
-    if d.by is Alike(pairs) {
-      for pair in pairs {
-        groups[(d.source, pair.0)] = ()
-      }
+    if d.by is Alike(_) {
       gathers.get_or_init(d.entity, () => []).push((place, d))
     }
-    if !(d.formula is Lookup(_)) {
-      sources.get_or_init(d.source, () => []).push(d)
-    }
   }
+  let facts = @order.Facts::new(program)
   let found_by : Map[String, Array[String]] = Map([])
   for entity in program.entities {
     let keyed = match program.limits_of(entity.name) {
@@ -62,7 +63,7 @@ fn Index::new(program : @plan.Program) -> Index {
         limits.keys.iter().flat_map(k => k.columns.iter()).collect()
       None => []
     }
-    for d in sources.get(entity.name).unwrap_or([]) {
+    for d in facts.sources.get(entity.name).unwrap_or([]) {
       keyed.append(d.by.columns())
     }
     found_by[entity.name] = entity.columns
@@ -96,21 +97,15 @@ fn Index::new(program : @plan.Program) -> Index {
       }
     }
   }
-  let projects = Map([])
-  for entity in program.entities {
-    if entity.projects is Some(d) {
-      projects[entity.name] = d
-      can_go[entity.name] = ()
-    }
+  for entity, _ in facts.projects {
+    can_go[entity] = ()
   }
   {
     steps,
     nth,
-    derived,
-    projects,
-    groups,
-    sources,
     gathers,
+    strands,
+    facts,
     lines,
     found_by,
     can_go,

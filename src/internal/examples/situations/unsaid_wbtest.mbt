@@ -1,5 +1,5 @@
 // When it need not be said which of two rules is first: five cases, each with what has to hold
-// (`src/internal/engine/unsaid.mbt`). Here is one example for each of these conditions in which this one
+// (`src/internal/order/unsaid.mbt`). Here is one example for each of these conditions in which this one
 // does not hold and the others do. It is shown each time that the order does tell: with one said, and
 // with the other, it comes to something else; so with none said the dispatch is refused.
 

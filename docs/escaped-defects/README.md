@@ -95,6 +95,7 @@ fix-commit: <commit sha> | none
 | `given` | `src/internal/given` |
 | `engine` | `src/internal/engine` |
 | `locks` | `src/internal/locks` |
+| `order` | `src/internal/order` |
 | `read` | `src/internal/read` |
 | `land` | `src/internal/land` |
 | `outside` | `src/internal/outside` |

@@ -72,60 +72,69 @@ async test "of two rules that both ask whether it is still empty only the one sa
       }),
     ]
     let told = []
-    on_new("told_once_\{@debug.to_string(places).length()}", modules, async fn(
-      t,
-    ) {
-      let said = []
-      let here = [@trial.holds(hiker.f.presence, Here)]
-      let who = [t.seed(hiker, here), t.seed(hiker, here), t.seed(hiker, here)]
-      let one = t.seed(tale, [
-        @trial.holds(tale.f.by, who[0]),
-        @trial.holds(tale.f.to, None),
-        @trial.holds(tale.f.text, @m.Personal::of("Ann")),
-      ])
-      for _ in 0..<2 {
-        let done = code(() => {
-          ignore(
-            t
-            .app()
-            .dispatch(whispers, by=t.door().system("the desk"), [
-              whispers.f.tale.to(one),
-              whispers.f.one.to(who[1]),
-              whispers.f.two.to(who[2]),
-            ]),
+    let asked = unsaid_of(modules) != ""
+    on_new(
+      "told_once_\{@debug.to_string(places).length()}",
+      modules,
+      unsaid=asked,
+      async fn(t) {
+        let said = []
+        let here = [@trial.holds(hiker.f.presence, Here)]
+        let who = [
+          t.seed(hiker, here),
+          t.seed(hiker, here),
+          t.seed(hiker, here),
+        ]
+        let one = t.seed(tale, [
+          @trial.holds(tale.f.by, who[0]),
+          @trial.holds(tale.f.to, None),
+          @trial.holds(tale.f.text, @m.Personal::of("Ann")),
+        ])
+        for _ in 0..<2 {
+          let done = code(() => {
+            ignore(
+              t
+              .app()
+              .dispatch(whispers, by=t.door().system("the desk"), [
+                whispers.f.tale.to(one),
+                whispers.f.one.to(who[1]),
+                whispers.f.two.to(who[2]),
+              ]),
+            )
+          })
+          let done = if done.contains("nothing says which of them is first") {
+            "neither is said to be first"
+          } else {
+            done
+          }
+          let to = t.rows(tale)[0][tale.f.to]
+          let named = ["Ann", "the one", "the other"]
+            .iter()
+            .zip(who.iter())
+            .filter(w => Some(w.1.pointer()) == to)
+            .map(w => w.0)
+            .join("")
+          said.push(
+            "\{done}, and it names \{if named == "" { "nobody" } else { named }}",
           )
-        })
-        let done = if done.contains("nothing says which of them is first") {
-          "neither is said to be first"
-        } else {
-          done
         }
-        let to = t.rows(tale)[0][tale.f.to]
-        let named = ["Ann", "the one", "the other"]
-          .iter()
-          .zip(who.iter())
-          .filter(w => Some(w.1.pointer()) == to)
-          .map(w => w.0)
-          .join("")
-        said.push(
-          "\{done}, and it names \{if named == "" { "nobody" } else { named }}",
-        )
-      }
-      // It is the same whichever database it is.
-      let said = said.join("; ")
-      if !told.contains(said) {
-        told.push(said)
-      }
-    }) catch {
+        // It is the same whichever database it is.
+        let said = said.join("; ")
+        if !told.contains(said) {
+          told.push(said)
+        }
+      },
+    ) catch {
       error => told.push(told_of(error))
     }
-    out.push("\{@debug.to_string(places)}: \{told.join(" | ")}")
+    let asked = if asked { "it is asked at the start; " } else { "" }
+    out.push("\{@debug.to_string(places)}: \{asked}\{told.join(" | ")}")
   }
   inspect(
     out.join("\n"),
     content=(
-      #|None: neither is said to be first, and it names nobody; neither is said to be first, and it names nobody
-      #|Some((1, 1)): neither is said to be first, and it names nobody; neither is said to be first, and it names nobody
+      #|None: it is asked at the start; neither is said to be first, and it names nobody; neither is said to be first, and it names nobody
+      #|Some((1, 1)): it is asked at the start; neither is said to be first, and it names nobody; neither is said to be first, and it names nobody
       #|Some((1, 2)): done, and it names the one; done, and it names the one
       #|Some((2, 1)): done, and it names the other; done, and it names the other
     ),

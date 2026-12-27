@@ -107,6 +107,7 @@ async fn chits_come_to(
     @trial.holds(stub.f.first_code, @m.Personal::of("a22")),
   ])
   let got = outcome(
+    trial,
     () => {
       ignore(
         trial
@@ -185,9 +186,13 @@ async test "that the number looked for is the one that is given this time makes 
     [one, one]
   }
   // Chit 7 is there, and both write the same into it.
-  on_both("looks for 7", "5 1, 7 9", store => chits_come_to(store, rules, 7L))
+  on_both("looks for 7", at_the_start("5 1, 7 9"), store => {
+    chits_come_to(store, rules, 7L)
+  })
   // There is no chit 6, and both would make a chit 8.
-  on_both("looks for 6", "refused", store => chits_come_to(store, rules, 6L))
+  on_both("looks for 6", at_the_start("refused"), store => {
+    chits_come_to(store, rules, 6L)
+  })
   // There is none, and the chit that one makes is the very one the other looks for. That is so by what was told.
   on_both("looks for 8", "needs an order", store => {
     chits_come_to(store, rules, 8L)

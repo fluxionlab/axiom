@@ -64,7 +64,10 @@ async test "a third finds what the two before it have left, each by what it saw"
   let right = "1 1 2 0 p, 1 2 1 2 p | 5, 5"
   assert_eq(case.together(false, false), [right])
   assert_eq(case.asks(false), [])
-  assert_eq(case.by_engine(@app.sqlite(":memory:"), false), (right, true))
+  assert_eq(
+    case.by_engine(@app.sqlite(":memory:"), false),
+    (at_the_start(right), true),
+  )
   assert_false(is_told(case, right, later=false))
   // The third finds nothing of the first; the second finds what the first has done, though nothing says so.
   for wrong in ["1 1 2 0 p, 1 2 1 1 p | 5, 5", "1 1 2 0 p, 1 2 2 2 p | 5, 5"] {

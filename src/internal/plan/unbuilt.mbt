@@ -118,6 +118,7 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
     once,
     outcome,
     appends: _,
+    ones: _,
     reads,
     rewrites,
     refuses,

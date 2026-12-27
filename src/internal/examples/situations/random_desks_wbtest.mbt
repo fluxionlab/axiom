@@ -456,6 +456,7 @@ async fn desks_by_engine(
     )
   }
   let got = outcome(
+    trial,
     async fn() {
       ignore(
         trial

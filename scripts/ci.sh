@@ -61,7 +61,7 @@ PURE_PKGS=()
 for d in src/core src/sql src/model src/internal/kernel src/internal/plan src/internal/text \
   src/internal/check src/internal/listing src/internal/words src/internal/locks \
   src/internal/eval src/internal/code src/internal/derive src/internal/land/names src/internal/digest \
-  src/internal/calendar; do
+  src/internal/calendar src/internal/order; do
   if [[ -f "$d/moon.pkg" ]]; then
     PURE_PKGS+=("./$d")
   fi

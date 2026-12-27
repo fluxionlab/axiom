@@ -29,6 +29,11 @@ test "what is declared and the listing does not tell yet is named there, each by
     content=(
       #|AddSlots: a decision (decide=)
       #|AddSlots: what its decision refuses with (refuses)
+      #|Board.no: a number counted within a group (sequence)
+      #|Board: a key by which a row is handed back (replays=)
+      #|Board: a key of two columns in any order (pair_key)
+      #|Board: columns that are handed back (gives_back=)
+      #|Board: rows removed with the one they refer to (on_remove=)
       #|Book: rules (does=)
       #|Book: what the caller is told (outcome=)
       #|Booking: a key that holds in some states only (while_=)

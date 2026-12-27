@@ -136,14 +136,25 @@ let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
       (x, _) => @m.always(noticed(x)),
     )
   }
-  let clears = (i : Stages) => {
+  // All of the night are taken away, or are of another one from then on.
+  let clears = (i : Stages, away : Bool) => {
     @m.each(
       song,
       within=song.f.hall,
       of=e => e[i.hall],
       missing=taken,
       where_=(a, e) => a[song.f.night].equals(e[i.night]),
-      (x, _) => @m.always(does_(x.remove())),
+      (x, e) => {
+        @m.always(
+          does_(
+            if away {
+              x.remove()
+            } else {
+              x.set(song.f.night, e[i.night] + @m.lit(10L))
+            },
+          ),
+        )
+      },
     )
   }
   // The hall of this number, or a new one, and a song in it.
@@ -190,11 +201,11 @@ let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
   [
     one("Plays", i => [plays(i, 3L)]),
     one("SeesAll", i => [sees(i)]),
-    one("Clears", i => [clears(i)]),
+    one("Clears", i => [clears(i, true)]),
     // First all of the night are taken away, and then one is put there.
     one("Replaces", i => {
       [
-        clears(i).in_turn(place=0, by=(_ : @m.Event[Song, Stages]) => []),
+        clears(i, true).in_turn(place=0, by=(_ : @m.Event[Song, Stages]) => []),
         plays(i, 7L).in_turn(place=1, by=(_ : @m.Event[Hall, Stages]) => []),
       ]
     }),
@@ -202,8 +213,15 @@ let staged : Array[@m.Interaction[Stages, Unit, @m.System]] = {
     one("BothFind", i => [finds(i, 1L), finds(i, 2L)]),
     // Both begin with what is there: one that only looks finds nothing of the other.
     one("PlaysAndSees", i => [plays(i, 3L), that_night(i)]),
-    // Whoever is second would find the night there, and nobody says who that is.
-    one("BothFill", i => [fills(i), fills(i)]),
+    // By the turn of the second there is no such night any more.
+    ..[("Refills", true), ("PutsOff", false)].map(w => {
+      one(w.0, i => {
+        [
+          clears(i, w.1).in_turn(place=0, by=(_ : @m.Event[Song, Stages]) => []),
+          fills(i).in_turn(place=1, by=(_ : @m.Event[Night, Stages]) => []),
+        ]
+      })
+    }),
     one("Shuts", i => {
       [
         @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
@@ -411,11 +429,6 @@ async test "whoever has a hand in it is on record, and whoever comes too late is
       let p = place(t, no, had)
       let before = on_record(t)
       let is_ = p.by(t.under(), what, no, n)
-      let is_ = if is_.contains("nothing says which of them is first") {
-        "nobody says which is first"
-      } else {
-        is_
-      }
       let now = on_record(t)
         .iter()
         .filter(one => !before.contains(one.0))
@@ -443,8 +456,15 @@ async test "whoever has a hand in it is on record, and whoever comes too late is
     comes("PlaysAndSees", [2L], 1L, "done", "1: 1 3, 2: 1 5 | ", [
       "born [[\"PlaysAndSees#1\",0]]",
     ])
-    comes("BothFill", [1L], 1L, "done", "1: 1 5 | ", [])
-    comes("BothFill", [], 1L, "nobody says which is first", " | ", [])
+    comes("Refills", [1L, 2L], 1L, "done", "1: 1 4, 2: 1 5 | ", [
+      "length changed [[\"Refills#1\",0],[\"Refills#2\",0]]",
+    ])
+    comes("PutsOff", [1L], 1L, "done", "1: 1 4, 11: 1 5 | ", [
+      "born [[\"PutsOff#1\",0]]", "length changed [[\"PutsOff#1\",0],[\"PutsOff#2\",0]]",
+    ])
+    comes("Refills", [2L], 1L, "done", "1: 1 4, 2: 1 5 | ", [
+      "born [[\"Refills#2\",0]]",
+    ])
     // For every night that is seen there is one more, and by then the hall is shut.
     comes("Shuts", [1L], 0L, "over", "1: 1 5 | ", [])
     comes("Shuts", [], 0L, "done", " | ", [])

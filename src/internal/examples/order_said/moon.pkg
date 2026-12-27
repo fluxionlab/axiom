@@ -1,0 +1,12 @@
+// What the check at the start says of two rules, worked out by hand for each. No application is opened here and
+// nothing is dispatched; that a dispatch says the same is seen in `situations`.
+import {
+  "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/meet",
+  "fluxionlab/axiom/model" @m,
+}
+
+warnings = "-unused_field-unused_value-unused_constructor-unused_package"
+
+supported_targets = "native+js"

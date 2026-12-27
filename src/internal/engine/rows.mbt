@@ -50,7 +50,15 @@ fn Work::node(
     return 0
   }
   self.root.child(doing.from(), entity, happens) catch {
-    Astray(why) => raise Broken(why)
+    Astray(why) => {
+      let way = [..self.root.way_to(doing.node), doing.rule]
+      if way[:way.length() - 1].contains(doing.rule) {
+        raise Broken(
+          "\{doing.rule} has something to do once more, and it is itself that has caused it: \{way.join(" > ")}. How often it would go round cannot be told beforehand, so no more of it is held, and all of it is stopped. Let a condition end it before that, let one rule deal with all the rows as a set, or go on with the rest in another dispatch (a timer)",
+        )
+      }
+      raise Broken(why)
+    }
   }
 }
 
@@ -163,7 +171,7 @@ async fn Work::row_of(
 ///|
 /// What is computed there from no rows at all. None where it is not kept: whoever asks reads the row above.
 fn Work::of_none(self : Work, entity : String, column : String) -> @plan.Value? {
-  match self.run.engine.index.derived.get((entity, column)) {
+  match self.run.engine.index.facts.derived.get((entity, column)) {
     Some({ formula: Count | Sum(_), .. }) => Some(Int(0L))
     Some({ formula: Latest(..) | Earliest(..), .. }) => Some(Null)
     _ => None
@@ -566,7 +574,7 @@ async fn Work::remove(
   let node = self.node(doing, key.entity, Removed)
   self.hold_for(node, stand_of(key, row.cells))
   let ledger = self.ledger
-  for one in self.pointing_at(key.entity) {
+  for one in self.facts().pointing_at(key.entity) {
     let (entity, column, too) = one
     guard too else { continue }
     let ids = self.ask(() => {
@@ -611,7 +619,7 @@ async fn Work::nothing_points_at_removed(self : Work) -> Unit {
     .map(r => r.0)
     .collect()
   for of in self.program().entities {
-    for one in self.pointing_at(of.name) {
+    for one in self.facts().pointing_at(of.name) {
       let (entity, column, _) = one
       let removed = removed.filter(key => key.entity == of.name)
       self.read_ahead(removed, key => {

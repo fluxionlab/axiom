@@ -83,7 +83,7 @@ async test "a row handed over by a decision, and the first rules" {
   })
   hands(
     "those with a number below five: the new one never fits",
-    "1 5 0, 7 1 0 | 0 6",
+    at_the_start("1 5 0, 7 1 0 | 0 6"),
     i => {
       [
         @m.each(
@@ -141,7 +141,7 @@ async test "a row handed over by a decision, and the first rules" {
   // No rule of this layer can come to the new one, so that it is free whatever becomes of the others.
   hands(
     "the old one is taken and given the total, in which only those that are taken are",
-    "1 0 0, 7 1 0 | 0 0",
+    at_the_start("1 0 0, 7 1 0 | 0 0"),
     counted=[H],
     i => {
       [

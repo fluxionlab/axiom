@@ -369,7 +369,13 @@ async fn opened_anew(
     ),
     in_test=true,
   )
-  @engine.Engine::open(env, codes, post_commit~, take_back=false)
+  @engine.Engine::open(
+    env,
+    codes,
+    post_commit~,
+    take_back=false,
+    table=@meet.judged(program).table,
+  )
 }
 
 ///|

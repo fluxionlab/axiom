@@ -13,7 +13,7 @@ fn Work::writes(self : Work) -> Array[@land.Write] {
         if was.cells != row.cells {
           let adds : @plan.Cells = Map([])
           for column, value in row.cells {
-            if self.run.engine.index.derived.get((key.entity, column))
+            if self.run.engine.index.facts.derived.get((key.entity, column))
               is Some({ formula: Count | Sum(_), .. }) &&
               value is Int(n) &&
               was.cells.get(column) is Some(Int(m)) &&

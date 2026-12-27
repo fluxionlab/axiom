@@ -240,6 +240,18 @@ pub fn RootPlan::child(
 }
 
 ///|
+/// The rules that lead to this node, the first one first. Where no rule has done it, who has: an interaction by its name.
+pub fn RootPlan::way_to(self : RootPlan, node : Int32) -> Array[String] {
+  let out = []
+  for at = node {
+    guard self.nodes.get(at) is Some({ from: Some(from), .. }) else { break }
+    out.push(from.rule)
+    continue from.node
+  }
+  out.rev()
+}
+
+///|
 fn HappensPlan::like(self : HappensPlan, other : HappensPlan) -> Bool {
   match (self, other) {
     (Changed(_), Changed(_)) => true

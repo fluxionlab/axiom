@@ -9,6 +9,7 @@ import {
   "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/land",
   "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/order",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/random",
   "fluxionlab/axiom/internal/read",
@@ -26,6 +27,7 @@ import {
   "fluxionlab/axiom/internal/trial",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/locks",
+  "fluxionlab/axiom/internal/meet",
 } for "test"
 
 // Until the bodies are written.

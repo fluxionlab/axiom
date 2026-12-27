@@ -65,6 +65,7 @@ async fn Yard::open(
     take_back=false,
     // Only the statements are looked at. A machine with much to do may take long to give a connection.
     connection_within=120_000,
+    table=@meet.judged(env.program).table,
   )
   let worker = @outside.Worker::new(
     engine,

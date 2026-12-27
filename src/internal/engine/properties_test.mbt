@@ -487,6 +487,7 @@ async test "one dispatch has one moment, and the next takes its own" {
       codes,
       post_commit=[("hears", async fn(told) { heard.push(told.at) })],
       take_back=false,
+      table=@meet.judged(ticking.program).table,
     )
     ignore(@engine.dispatch(engine, go_with([("x", Int(1L))])))
     ignore(@engine.dispatch(engine, go_with(box="b2", [("x", Int(1L))])))

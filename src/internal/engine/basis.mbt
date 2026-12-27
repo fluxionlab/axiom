@@ -7,7 +7,7 @@ fn Work::bounds(self : Work, entity : String, part : @plan.Ast) -> Bool {
   let mut other = false
   part.walk(x => {
     if x is Cell(Host, { hops: [], column, .. }) {
-      if self.run.engine.index.derived.get((entity, column))
+      if self.run.engine.index.facts.derived.get((entity, column))
         is Some({ formula: Count | Sum(_), .. }) {
         totals += 1
       } else {
@@ -28,7 +28,7 @@ fn Work::totals_of(
   column : String?,
 ) -> Array[(Place, @plan.DerivedPlan)] {
   let out : Array[(Place, @plan.DerivedPlan)] = []
-  for d in self.run.engine.index.sources.get(set.entity).unwrap_or([]) {
+  for d in self.run.engine.index.facts.sources.get(set.entity).unwrap_or([]) {
     guard d.by == Refers(set.column) && d.formula is (Count | Sum(_)) else {
       continue
     }

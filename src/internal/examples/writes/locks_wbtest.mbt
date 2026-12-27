@@ -239,8 +239,8 @@ test "what is held by the applications the write side was settled with" {
       #|  1 Clerk Born <- 0 Hire Decided 0
       #|Asked("Pair")
       #|  0 Pair Asked
-      #|  1 Pairing Born <- 0 Pair#1 Newborn 0
-      #|  2 Pairing Changed(["at"]) <- 0 Pair#1 Arm(1) 0
+      #|  1 Board Born <- 0 Pair#1 Newborn 0
+      #|  2 Board Changed(["at"]) <- 0 Pair#1 Arm(1) 0
       #|  3 Booking Removed <- 0 Pair#2 Arm(0) 0
       #|  4 Pairing Born <- 0 Pair Decided 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, Pair
@@ -250,20 +250,19 @@ test "what is held by the applications the write side was settled with" {
       #|  [4] Booking Change Read, Read(1), rehearsed, Pair
       #|  [5] Slot Change ReadAnchor, ReadAnchor(2), rehearsed, Pair
       #|  [6] Pairing Share ReadOf, Read(2), rehearsed, Pair
-      #|  [7] Pairing Change Host, 0: hosts of Pair#1, round 0, Pair#1
+      #|  [7] Board Change Host, 0: hosts of Pair#1, round 0, Pair#1
       #|  [8] Booking Strong Removed, 0: hosts of Pair#2, round 0, Pair#2
-      #|  [9] Pairing Share Again, 1: key 0 (Event.slot_id, Event.hint), node 1, Pair#1
+      #|  [9] Board Share Again, 1: key 0 (Event.slot_id, Event.screen), node 1, Pair#1
       #|  [10] Slot Change Numbered, 1: Event.slot_id, node 1, Pair#1
-      #|  [11] Slot Share ReadEnter, 1: Event.slot_id, node 1, Pair#1
-      #|  [12] Slot Change RemovedParent, 3: Was.slot_id, node 3, Pair#2
-      #|  [13] Pairing Share Again, 4: key 0 (Event.slot_id, Event.hint), node 4, Pair
-      #|  [14] Slot Change Numbered, 4: Event.slot_id, node 4, Pair
-      #|  [15] Slot Share ReadEnter, 4: Event.slot_id, node 4, Pair
+      #|  [11] Slot Change RemovedParent, 3: Was.slot_id, node 3, Pair#2
+      #|  [12] Pairing Share Again, 4: key 0 (Event.slot_id, Event.hint), node 4, Pair
+      #|  [13] Slot Change Numbered, 4: Event.slot_id, node 4, Pair
+      #|  [14] Slot Share ReadEnter, 4: Event.slot_id, node 4, Pair
       #|  key Booking 0 (Lit(NoValue), Lit(NoValue)) LookedFor, node 0, rehearsed, Pair
-      #|  key Pairing 0 (Event.slot_id, Event.screen) LookedFor, node 0, round 0, Pair#1
+      #|  key Board 0 (Event.slot_id, Event.screen) LookedFor, node 0, round 0, Pair#1
       #|  key Booking 0 (Event.slot_id, me.id) LookedFor, node 0, round 0, Pair#2
-      #|  key Pairing 0 (Event.slot_id, Event.hint) Gained, node 1, node 1, Pairing (slot_id, hint)
-      #|  key Pairing 1 (Event.a, Event.b) Gained, node 1, node 1, Pairing (a, b)
+      #|  key Board 0 (Event.slot_id, Event.screen) Gained, node 1, node 1, Board (slot_id, screen)
+      #|  key Board 1 (Event.a, Event.b) Gained, node 1, node 1, Board (a, b)
       #|  key Booking 0 (Was.slot_id, Was.guest) GivenUp, node 3, node 3, Booking (slot_id, guest)
       #|  key Pairing 0 (Event.slot_id, Event.hint) Gained, node 4, node 4, Pairing (slot_id, hint)
       #|  key Pairing 1 (Event.a, Event.b) Gained, node 4, node 4, Pairing (a, b)
@@ -305,10 +304,10 @@ test "what is held by the applications the write side was settled with" {
       #|  2 Order Enters(column="state", state="lapsed") <- 0 OrderLapses due#1 Arm(0) 0
       #|  [0] Order Change Due, Cause, round 0, OrderLapses
       #|  [1] Order Change Host, 0: hosts of OrderLapses due#1, round 0, OrderLapses due#1
+      #|door Board share
       #|door Booking key
       #|door Offer share
       #|door Order share
-      #|door Pairing share
       #|door Slot share
     ),
   )

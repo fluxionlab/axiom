@@ -244,31 +244,6 @@ fn reported_of(seen : Bool) -> @m.Part {
 }
 
 ///|
-/// One of a kind that refers to others of its kind.
-struct Ring {
-  up : @m.Field[Ring, @m.Id[Ring]?, @m.Link]
-  other : @m.Field[Ring, @m.Id[Ring], @m.Link]
-  n : @m.Field[Ring, Int64, @m.Fixed]
-  top : @m.Field[Ring, Int64?, @m.Derived]
-  here : @m.Field[Ring, Int64, @m.Derived]
-  there : @m.Field[Ring, Int64, @m.Derived]
-}
-
-///|
-fn links(wires : (@m.Wiring, Ring) -> Unit) -> Array[@m.Module] {
-  let name : @m.Name[Ring] = @m.name("Ring")
-  let ring : @m.Entity[Ring] = @m.entity(name, c => {
-    up: c.refers_opt("up_id", name),
-    other: c.refers("other_id", name),
-    n: c.col("n", @m.int),
-    top: c.derived("top", @m.opt(@m.int)),
-    here: c.derived("here", @m.int),
-    there: c.derived("there", @m.int),
-  })
-  [@m.module_("m", [ring.part()], wires=w => wires(w, ring.f))]
-}
-
-///|
 let silent : Array[Example] = [
   no(
     "report_of_a_version",
@@ -319,27 +294,6 @@ let silent : Array[Example] = [
       )
     }),
     ["C8 Shop.used: is computed twice: one of the two would never be seen"],
-  ),
-  no(
-    "goes_round",
-    "what is above is looked up where that has looked it up, and what is on the other side likewise",
-    links((w, f) => {
-      w.compute(f.top, @m.lookup(f.up.maybe_then_opt(f.top)))
-      w.compute(f.here, @m.lookup(f.other.then(f.there)))
-      w.compute(f.there, @m.lookup(f.other.then(f.here)))
-    }),
-    ["top", "here", "there"].map(c => {
-      "C8 Ring.\{c}: is looked up by way of itself, and so there is nowhere a value could come from: look up a column that is written, or keep what is above in the row where it is made"
-    }),
-  ),
-  yes(
-    "goes_up",
-    "what is looked up is written there, or looked up there from a column that is",
-    links((w, f) => {
-      w.compute(f.top, @m.lookup(f.up.maybe_then(f.here)))
-      w.compute(f.here, @m.lookup(f.other.then(f.there)))
-      w.compute(f.there, @m.lookup(f.other.then(f.n)))
-    }),
   ),
   no(
     "sum_by_another_row",

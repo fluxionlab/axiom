@@ -22,6 +22,8 @@ pub struct Engine {
   priv broke : Array[String]
   /// Test support: what this rule may do is not foreseen.
   priv overlooks : String?
+  /// What the check at the start has told of the rules.
+  table : @order.Table
 }
 
 ///|
@@ -62,7 +64,7 @@ pub fn Engine::unheard(self : Engine) -> Int32 {
 ///|
 /// Raises when the database is not that of this application, and when a piece of code is missing.
 /// `both_ways` counts in a test only: whatever nothing says the order of is done the other way round
-/// as well, and has to come to the same.
+/// as well, and has to come to the same. `table`: what the check at the start has told of the rules.
 pub async fn Engine::open(
   env : @run.Env,
   codes : @code.Codes,
@@ -70,6 +72,7 @@ pub async fn Engine::open(
   take_back~ : Bool,
   connection_within~ : Int32 = 10_000,
   both_ways~ : Bool = true,
+  table~ : @order.Table,
 ) -> Engine raise @run.Stop {
   let missing = codes_missing(env.program, codes)
   guard missing is [] else {
@@ -91,6 +94,7 @@ pub async fn Engine::open(
     notes: [],
     broke: [],
     overlooks: None,
+    table,
   }
 }
 

@@ -6,6 +6,7 @@ import {
   "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/land",
+  "fluxionlab/axiom/internal/meet",
   "fluxionlab/axiom/internal/outside",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/read",

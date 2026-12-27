@@ -250,6 +250,7 @@ async fn aired(
     )
   }
   let got = outcome(
+    trial,
     () => {
       ignore(
         trial

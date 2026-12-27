@@ -1,0 +1,70 @@
+// Whether it is said of all rules which is first is seen before anybody is asked for a connection. What is looked
+// through for it may take its time, and a database that waits for an application meanwhile waits for nothing.
+
+///|
+priv struct Scale {
+  n : @m.Field[Scale, Int64, @m.Mutable]
+}
+
+///|
+priv struct Reads {
+  scale : @m.Field[Reads, @m.Id[Scale], @m.Told]
+}
+
+///|
+/// Two rules write into one column of one row. `places`: it is said which of them is first.
+fn scales(places~ : Bool) -> @m.Module {
+  let scale : @m.Entity[Scale] = @m.entity(@m.name("Scale"), c => {
+    n: c.mutable("n", @m.int),
+  })
+  let gone = @m.refusal("no_such_scale", status=404)
+  let writes = (i : Reads, n : Int64, place : Int32) => {
+    let step : @m.Step[Reads] = @m.at(
+      scale,
+      e => @m.by_id(e[i.scale], missing=@m.refuse(gone)),
+      (s, _) => @m.always(@m.apply(s.set(scale.f.n, @m.lit(n)))),
+    )
+    if places {
+      step.in_turn(place~, by=(_ : @m.Event[Unit, Reads]) => [])
+    } else {
+      step
+    }
+  }
+  let reads : @m.Interaction[Reads, Unit, @m.System] = @m.interaction(
+    "Reads",
+    who=@m.system,
+    outcome=@m.done(),
+    i => { scale: i.arg_id("scale", scale.name, @m.anyones()), },
+    does=(i, _) => [writes(i, 1L, 1), writes(i, 2L, 2)],
+  )
+  @m.module_("scales", [scale.part(), reads.part()])
+}
+
+///|
+/// Opened in service, and what is said where that does not come off.
+async fn what_stops(store : @app.Store, places~ : Bool) -> Array[String] {
+  let (app, _) = @app.App::open([scales(places~)], store~) catch {
+    @app.Rejected(found) => return found.map(f => f.check)
+  }
+  app.close()
+  []
+}
+
+///|
+/// Neither of them is there: whoever asks for a connection is told so. So the one that is told of its rules has asked for
+/// none.
+async test "which rule is first is asked before a connection is" {
+  let nowhere = [
+    @app.sqlite("no such folder/of an application.db"),
+    @app.postgres("postgresql://nobody@127.0.0.1:1/none"),
+  ]
+  for store in nowhere {
+    @debug.assert_eq(what_stops(store, places=false), ["C73.who_is_first"])
+    @debug.assert_eq(what_stops(store, places=true), ["open"])
+  }
+  // And with somebody there it is opened.
+  @debug.assert_eq(what_stops(@app.sqlite(":memory:"), places=true), [])
+  @debug.assert_eq(what_stops(@app.sqlite(":memory:"), places=false), [
+    "C73.who_is_first",
+  ])
+}

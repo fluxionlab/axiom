@@ -506,6 +506,7 @@ fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
     once,
     outcome,
     appends: _,
+    ones: _,
     reads,
     rewrites,
     refuses,

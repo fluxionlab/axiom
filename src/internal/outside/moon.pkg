@@ -25,6 +25,7 @@ import {
 
 import {
   "fluxionlab/axiom/internal/locks",
+  "fluxionlab/axiom/internal/meet",
   "fluxionlab/axiom/internal/trial",
   "moonbitlang/core/debug",
 } for "test"

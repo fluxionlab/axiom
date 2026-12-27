@@ -1325,11 +1325,8 @@ async fn Case::reckoned(
       },
     ),
   ]
-  let found = @app.check_all(modules)
-  guard found is [] else {
-    return "not opened: \{found.map(f => "\{f}").join("; ")}"
-  }
-  let t = @trial.Trial::open(modules, store~, starts_at=start)
+  let unsaid = unsaid_of(modules)
+  let t = opened_unsaid(modules, store)
   let gang = t.seed(self.gang, [
     @trial.holds(self.gang.f.most, 5L),
     @trial.holds(self.gang.f.over, false),
@@ -1356,7 +1353,42 @@ async fn Case::reckoned(
   let slips = t.row(self.digger, id).unwrap()[f.slips]
   let record = tried.on_record()
   t.close()
-  "\{no_ids(said)}; he has \{slips}\{record}"
+  "\{unsaid}\{no_ids(said)}; he has \{slips}\{record}"
+}
+
+///|
+/// Of whom the check at the start asks which is first, or nothing. It gives an example of where they meet, and that is left
+/// out here: it tells what else holds of the row, which is more where it is asked whether that counts.
+fn unsaid_of(modules : Array[@m.Module]) -> String raise {
+  @app.check_all(modules)
+  .map(found => {
+    guard found.check == "C73.who_is_first" else {
+      fail("not opened: \{found}")
+    }
+    let said = "\{found}"
+    let from = said.find(", for example where ").unwrap_or(0)
+    let to = said.find(", and nothing says which is first").unwrap_or(from)
+    if from == 0 {
+      "\{said}; "
+    } else {
+      "\{said[:from]}\{said[to:]}; "
+    }
+  })
+  .join("")
+}
+
+///|
+/// Opened though it is asked for more than is said, to see that a dispatch asks for no more than the start has.
+async fn opened_unsaid(
+  modules : Array[@m.Module],
+  store : @app.Store,
+) -> @trial.Trial {
+  @trial.Trial::open_as(
+    modules,
+    @kernel.Cap::for_what_is_unsaid(),
+    store~,
+    starts_at=start,
+  )
 }
 
 ///|
@@ -1392,8 +1424,9 @@ async test "what a rule makes of a column by whether the row counts is told like
           // Whether he counts goes by his slips here, and so what they are made does.
           let by_slips = goes is (Stored | Smaller | Nested | LookedUp)
           let wants = if adds && by_slips {
-            // Each of the two goes by what the other makes.
-            "broken: "
+            // Each of the two goes by what the other makes. That is told at the start already, and an application like
+            // this is not opened.
+            "C73.who_is_first Reckons#1 ; Reckons#2: when Reckons is asked, they meet in Digger.slips of $digger_id, and nothing says which is first. Say it with in_turn(place=..) on both; broken: NEEDS-ORDER "
           } else if read && adds {
             // The second is told of: it has written last.
             "broken: it went by Digger (id).slips, and then Reckons#2 has changed that; nothing that refuses asks for it"
@@ -1409,7 +1442,7 @@ async test "what a rule makes of a column by whether the row counts is told like
             wrong.push("\{at}: asked: \{mine} | written out: \{its}")
           }
           if !mine.has_prefix(wants) ||
-            (wants.has_prefix("broken") && !mine.contains("; he has 0")) {
+            (wants.contains("broken: ") && !mine.contains("; he has 0")) {
             wrong.push("\{at}: \{mine} | and not \{wants}")
           }
         }
@@ -1661,7 +1694,8 @@ struct Two {
 }
 
 ///|
-/// Two rules in no order, of which one or both may change what the total goes by, or ask for the total.
+/// Two rules in no order, of which one or both may change what the total goes by, or ask for the total. Of those that meet
+/// it is not said which is first, and that is on purpose: it is what is asked here.
 fn Case::two_of(
   self : Case,
   first : Int32,
@@ -1727,13 +1761,8 @@ async test "of two rules in no order it is told that they meet in a total, which
   ) {
     let two = case.two_of(first, second)
     let modules = [..case.modules(), @m.module_("two", [two.part()])]
-    let found = @app.check_all(modules)
-    guard found is [] else { return found.map(f => "\{f}").join("; ") }
-    let t = @trial.Trial::open(
-      modules,
-      store=@app.sqlite(":memory:"),
-      starts_at=start,
-    )
+    let unsaid = unsaid_of(modules)
+    let t = opened_unsaid(modules, @app.sqlite(":memory:"))
     let tried = { ..case.tried_in(t), over: false, }
     let (a, b) = (tried.digger(10L, slips, 0), tried.digger(20L, slips, 1))
     let said = code(() => {
@@ -1747,7 +1776,12 @@ async test "of two rules in no order it is told that they meet in a total, which
         ]),
       )
     })
-    let looks = "\{no_ids(said)}; \{tried.looks()} \{t.row(case.gang, tried.gang).unwrap()[case.gang.f.over]}\{tried.on_record()}"
+    // What a dispatch asks for the start has asked for: else it stops with other words.
+    if said.contains("NOT-ASKED-AT-THE-START") ||
+      (said.contains("NEEDS-ORDER") && unsaid == "") {
+      fail("\{first} and \{second} at \{slips}: \{said}")
+    }
+    let looks = "\{unsaid}\{no_ids(said)}; \{tried.looks()} \{t.row(case.gang, tried.gang).unwrap()[case.gang.f.over]}\{tried.on_record()}"
     t.close()
     looks
   }

@@ -130,8 +130,8 @@ async test "two that do not do the same to the desk they find: it has to be said
     Some((5L, D)),
     more,
   )
-  // It is there for both, and both only add to it.
-  looks_or_makes("one there", "1 8 p, 9 9 p", Some((5L, P)), more)
+  // It is there for both, and both only add to it. But that it is there is not known at the start.
+  looks_or_makes("one there", at_the_start("1 8 p, 9 9 p"), Some((5L, P)), more)
   looks_or_makes(
     "one of them does nothing",
     "needs an order",

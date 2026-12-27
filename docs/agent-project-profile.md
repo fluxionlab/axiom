@@ -45,7 +45,7 @@
 - **SQL 条数只随层数与规则数变**，不随行数变。成批的行用集合语句读写，不逐行来回。
 - **没有全局可变状态**：声明是不可变的值，经 `App::open` 显式组装，不建登记表。
 - **`native` 上没有循环回收**：结构与闭包之间不成引用环，图用数组下标或名字表示。
-- **无 FFI 的包**（`src/model`、`src/internal/{plan,check,words,listing,locks,eval,derive,digest,code,text,kernel}` 等，以 `scripts/ci.sh` 的清单为准）还要通过 `wasm-gc`。
+- **无 FFI 的包**（`src/model`、`src/internal/{plan,check,words,listing,locks,order,eval,derive,digest,code,text,kernel}` 等，以 `scripts/ci.sh` 的清单为准）还要通过 `wasm-gc`。
 
 ## 4. 代码职责
 
@@ -62,6 +62,7 @@
 | `src/internal/check` | 启动检查：能拒绝的全部在这里，每条检查有固定代号 |
 | `src/internal/words`、`listing` | 把声明说成人能读的话；声明清单 |
 | `src/internal/locks` | 从声明推出每种派发的锁计划 |
+| `src/internal/order` | 同一层里一条规则可能做什么、哪两条相碰而要写明先后；行从哪里来由调用方回答 |
 | `src/internal/eval`、`derive` | 表达式求值；派生列的增量与重算 |
 | `src/internal/engine` | 一次派发的执行：分层、折叠、派生、检查、重放 |
 | `src/internal/land` | 写库：建表、约束、集合写入、事件与变更记录、擦除 |

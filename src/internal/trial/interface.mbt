@@ -109,7 +109,13 @@ async fn opened(
     None => env
   }
   {
-    engine: @engine.Engine::open(env, codes, post_commit=[], take_back=false),
+    engine: @engine.Engine::open(
+      env,
+      codes,
+      post_commit=[],
+      take_back=false,
+      table=@meet.judged(program).table,
+    ),
     clock,
     dialect: driver.dialect(),
     schema,

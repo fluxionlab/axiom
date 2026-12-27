@@ -18,15 +18,7 @@
 /// Which row has the key when all is done does not hang on who was first, and it is asked only then: two
 /// rows with one key are refused with the words of the key. It is the same with a row that is pointed at
 /// and is removed.
-fn Work::either_way(
-  self : Work,
-  at : Place,
-  a : Act,
-  b : Act,
-  asks : Bool,
-) -> Bool {
-  ignore(self)
-  ignore(at)
+pub fn either_way(a : Act, b : Act, asks : Bool) -> Bool {
   match (a, b) {
     (Counts, Counts) => true
     (Makes(false) | Rekeys, Makes(false) | Rekeys) => true
@@ -39,9 +31,16 @@ fn Work::either_way(
 }
 
 ///|
+/// The other one, where what meets with a rule is a row that the decision hands over.
+pub const WHAT_IS_HANDED_OVER : String = "what the decision hands over"
+
+///|
 /// Whether both are one transition: out of the same states into the same one, and the same is written
 /// along with it and born of it. The values may be others, as those of a parameter are.
-fn same_way(a : Array[@plan.EffectPlan], b : Array[@plan.EffectPlan]) -> Bool {
+pub fn same_way(
+  a : Array[@plan.EffectPlan],
+  b : Array[@plan.EffectPlan],
+) -> Bool {
   guard a.length() == b.length() else { return false }
   for i, x in a {
     let same = match (x, b[i]) {
@@ -74,12 +73,28 @@ fn same_way(a : Array[@plan.EffectPlan], b : Array[@plan.EffectPlan]) -> Bool {
 ///
 /// What tells which row it is about may go by the cause, for that has come to the same for both. It would
 /// come to another one if either wrote what it goes by, and the second were told anew. But then it is not
-/// told what they are about (`kept` in `Work::foresee`).
-fn same_twice(a : Call, b : Call, x : May, y : May) -> Bool {
-  physical_equal(a.step, b.step) &&
-  x.about != "" &&
-  x.about == y.about &&
-  !goes_by_event(a.step)
+/// told what they are about, for what may be written before it is not known (`Around::loose`).
+fn same_twice(ground : &Ground, a : Rule, b : Rule, x : May, y : May) -> Bool {
+  same_rule_twice(a, b) && about_one(ground, x, y)
+}
+
+///|
+/// What of this is told by the rules alone.
+fn same_rule_twice(a : Rule, b : Rule) -> Bool {
+  physical_equal(a.step, b.step) && !goes_by_event(a.step)
+}
+
+///|
+/// Whether both are about the same row, key or set.
+pub fn about_one(ground : &Ground, x : May, y : May) -> Bool {
+  x.about is Some(a) && y.about is Some(b) && are_one(ground, a, b)
+}
+
+///|
+/// One rule, and what has caused it. `payload`: that is what the dispatch begins with, and it is no row.
+pub(all) struct Rule {
+  step : @plan.StepPlan
+  payload : Bool
 }
 
 ///|
@@ -87,7 +102,7 @@ fn same_twice(a : Call, b : Call, x : May, y : May) -> Bool {
 /// none. It is written in two ways. With `or_born` what is done to the row is done to the new one as well.
 /// Where a row is looked for by its key and it is said which one is born if there is none (`by_key`,
 /// `by_key_while`), nothing more is done to the new one.
-priv struct Sure {
+pub struct Sure {
   key : Int32
   /// What the new row is given besides its key.
   rest : Array[@plan.CellPlan]
@@ -104,12 +119,12 @@ priv struct Sure {
 /// Whether the rule is one that makes sure of a row, in whichever way it is written. A birth of which it is
 /// not said that it is given the key is one of these as well (`same_key`). What it is this time, when the
 /// values are known, `Guess::born` tells.
-fn Work::sure_of(self : Work, step : @plan.StepPlan) -> Sure? {
+pub fn Facts::sure_of(self : Facts, step : @plan.StepPlan) -> Sure? {
   match step.host {
     At(OrBorn(key~, _, rest~)) =>
       Some({ key, rest, same_key: true, along: [], at: 0, goes_on: true, })
     At(ByKey(key~, cells, missing=Apply(effects))) => {
-      guard self.program().limits_of(step.entity) is Some(limits) &&
+      guard self.limits_of(step.entity) is Some(limits) &&
         limits.keys.get(key) is Some(plan) else {
         return None
       }
@@ -152,7 +167,7 @@ fn Work::sure_of(self : Work, step : @plan.StepPlan) -> Sure? {
 /// Whether this time it makes sure of the row it looks for: the one it makes, or would make if there were
 /// none, has the key that was looked for, or it cannot be told that it has not. Where it is known that it has
 /// another one, or none, it only goes by there being no row with the key.
-fn May::makes_sure(self : May) -> Bool {
+pub fn May::makes_sure(self : May) -> Bool {
   self.does.iter().any(x => x.1.iter().any(d => d.act is (Makes(true) | Takes)))
 }
 
@@ -177,8 +192,8 @@ fn does_nothing(step : @plan.StepPlan) -> Bool {
 ///|
 /// Whether what is done to the row that is found may leave its key with nobody: it is removed, gets another
 /// key, or comes into a state in which it has none. Whoever is next makes a row then.
-fn Work::gives_up(self : Work, step : @plan.StepPlan, key : Int32) -> Bool {
-  guard self.program().limits_of(step.entity) is Some(limits) &&
+fn Facts::gives_up(self : Facts, step : @plan.StepPlan, key : Int32) -> Bool {
+  guard self.limits_of(step.entity) is Some(limits) &&
     limits.keys.get(key) is Some(plan) &&
     step.host is At(OrBorn(cells, ..) | ByKey(cells, ..)) else {
     return true
@@ -243,21 +258,26 @@ priv enum BothSure {
 }
 
 ///|
-fn Work::both_sure(
-  self : Work,
-  a : Call,
-  b : Call,
+fn both_sure(
+  ground : &Ground,
+  a : Rule,
+  b : Rule,
   x : May,
   y : May,
 ) -> BothSure {
+  guard x.makes_sure() && y.makes_sure() && about_one(ground, x, y) else {
+    return No
+  }
+  ground.facts().sure_alike(a, b)
+}
+
+///|
+/// What of this is told by the rules alone.
+fn Facts::sure_alike(self : Facts, a : Rule, b : Rule) -> BothSure {
   guard self.sure_of(a.step) is Some(p) && self.sure_of(b.step) is Some(q) else {
     return No
   }
-  guard x.about != "" &&
-    x.about == y.about &&
-    x.makes_sure() &&
-    y.makes_sure() &&
-    a.step.entity == b.step.entity &&
+  guard a.step.entity == b.step.entity &&
     p.key == q.key &&
     p.same_key &&
     q.same_key &&
@@ -299,7 +319,7 @@ fn Work::both_sure(
 /// removed.
 ///
 /// 1. Whatever either of the two may do that writes anything of S is this arm, on r; and what the arm writes
-///    is constant, or what never changes of r itself (`Work::same_for_both`).
+///    is constant, or what never changes of r itself (`Facts::same_for_both`).
 /// 2. What either of them writes besides, the other neither reads nor writes: totals, keys, rows that are
 ///    born or go along, other rows. The arm itself is left out where both write by it, for it is done once.
 ///    Where both only add, or both give or take a key, the first and the fifth case hold here too.
@@ -320,7 +340,7 @@ fn Work::both_sure(
 /// nothing the other has written, by 2 and 3, and so is the same whoever is first; by 4 it matters to no
 /// other row that this one is out. So both orders come to: the arm done to r once, with the same values, and
 /// the rest of both.
-fn same_arm(
+pub fn same_arm(
   arm : Array[@plan.EffectPlan],
   other : Array[@plan.EffectPlan],
 ) -> Bool {
@@ -348,15 +368,15 @@ fn same_arm(
 ///|
 /// Whether the arm writes the same whichever of the two does it, and whenever. It is done to one row, so
 /// that what never changes of this row is the same for both as well.
-fn Work::same_for_both(
-  self : Work,
-  a : Call,
-  b : Call,
+fn Facts::same_for_both(
+  self : Facts,
+  a : Rule,
+  b : Rule,
   arm : Array[@plan.EffectPlan],
 ) -> Bool {
   let fixed = (cell : @plan.CellPlan) => {
-    self.always(cell.value, a.event.kind, of=a.step.entity) &&
-    self.always(cell.value, b.event.kind, of=b.step.entity)
+    self.always(cell.value, payload=a.payload, of=a.step.entity) &&
+    self.always(cell.value, payload=b.payload, of=b.step.entity)
   }
   arm
   .iter()
@@ -387,6 +407,21 @@ fn finds_quietly(step : @plan.StepPlan, arm : Array[@plan.EffectPlan]) -> Bool {
 }
 
 ///|
+/// Whether these arms of the two are the one thing both may do to a row, as far as that is told by the rules alone.
+fn Facts::arm_alike(
+  self : Facts,
+  a : Rule,
+  p : Array[@plan.EffectPlan],
+  b : Rule,
+  q : Array[@plan.EffectPlan],
+) -> Bool {
+  same_arm(p, q) &&
+  self.same_for_both(a, b, p) &&
+  finds_quietly(a.step, p) &&
+  finds_quietly(b.step, p)
+}
+
+///|
 /// Whether from this arm on there is only this one, and those that do nothing.
 fn arms_only(
   step : @plan.StepPlan,
@@ -405,20 +440,58 @@ fn arms_only(
 }
 
 ///|
+/// 3 of the third case: whether the reader asks for `at` only to tell whether an arm is done to the row, where the arm
+/// is the one by which the other has written it, or none. Then it comes to the same whether it is read before that or
+/// after.
+fn asks_whether(
+  ground : &Ground,
+  reader : Rule,
+  at : Place,
+  use_ : Use,
+  by : Does,
+) -> Bool {
+  !use_.finds &&
+  !use_.more &&
+  use_.decides is Some(from) &&
+  by.row is Some(row) &&
+  is_of(ground, at, row) &&
+  arms_only(reader.step, from, by.arm)
+}
+
+///|
+/// Whether the two are one and the same function of the rows, or make the same row: then the later one finds what the
+/// earlier one has done, and nobody goes by what was there before.
+pub fn do_the_same(
+  ground : &Ground,
+  a : Rule,
+  b : Rule,
+  x : May,
+  y : May,
+) -> Bool {
+  same_twice(ground, a, b, x, y) || !(both_sure(ground, a, b, x, y) is No)
+}
+
+///|
 /// Two that nothing says the order of: where they meet, for a reason that is none of the five; and whether
 /// the later one has to find what the earlier one has done.
-fn Work::between(
-  self : Work,
-  a : Call,
-  b : Call,
+pub fn between(
+  ground : &Ground,
+  a : Rule,
+  b : Rule,
   x : May,
   y : May,
 ) -> (Array[Place], Bool) {
-  if same_twice(a, b, x, y) {
+  if same_twice(ground, a, b, x, y) {
+    if !x.does.is_empty() {
+      ground.saw(LetOff(2), None, None)
+    }
     return ([], true)
   }
-  let makes = match self.both_sure(a, b, x, y) {
-    Twice => return ([], true)
+  let makes = match both_sure(ground, a, b, x, y) {
+    Twice => {
+      ground.saw(LetOff(4), None, None)
+      return ([], true)
+    }
     Alike => true
     No => false
   }
@@ -433,41 +506,69 @@ fn Work::between(
       .find_first(k => physical_equal(k.0, p) && physical_equal(k.1, q)) {
       Some((_, _, yes)) => yes
       None => {
-        let yes = same_arm(p, q) &&
-          self.same_for_both(a, b, p) &&
-          finds_quietly(a.step, p) &&
-          finds_quietly(b.step, p)
+        let yes = ground.facts().arm_alike(a, p, b, q)
         known.push((p, q, yes))
         yes
       }
     }
   }
   let one_thing = (p : Does, q : Does) => {
-    guard p.row is Some(row) &&
-      q.row is Some(other) &&
-      row == other &&
-      !is_any(row.id) else {
-      return false
-    }
-    alike(p.arm, q.arm)
+    p.row is Some(row) &&
+    q.row is Some(other) &&
+    alike(p.arm, q.arm) &&
+    one_row(ground, row, other)
   }
   let made = (d : Does) => makes && d.act is (Makes(true) | Takes)
   for its, mine in x.does {
-    for one in y.done_near(its) {
+    let matters = (theirs : Array[Does]) => {
+      mine
+      .iter()
+      .any(p => {
+        theirs
+        .iter()
+        .any(q => made(p) || made(q) || !either_way(p.act, q.act, true))
+      })
+    }
+    for one in y.done_near(ground, its, matters) {
       let (at, theirs) = one
-      let asks = x.asked(at) || y.asked(at)
-      let mut bad = false
+      let mut asks : Bool? = None
       for p in mine {
         for q in theirs {
-          if made(p) || made(q) || one_thing(p, q) {
+          if made(p) || made(q) {
             together = true
-          } else if !self.either_way(at, p.act, q.act, asks) {
-            bad = true
+            ground.saw(LetOff(4), Some((its, p)), Some((at, q)))
+            continue
+          }
+          if one_thing(p, q) {
+            together = true
+            ground.saw(LetOff(3), Some((its, p)), Some((at, q)))
+            continue
+          }
+          if either_way(p.act, q.act, true) {
+            if its is Key(_, _, _) {
+              ground.saw(LetOff(5), Some((its, p)), Some((at, q)))
+            }
+            continue
+          }
+          if either_way(p.act, q.act, false) {
+            let asks = match asks {
+              Some(yes) => yes
+              None => {
+                let yes = x.asked(ground, at) || y.asked(ground, at)
+                asks = Some(yes)
+                yes
+              }
+            }
+            guard asks else {
+              ground.saw(LetOff(1), Some((its, p)), Some((at, q)))
+              continue
+            }
+          }
+          ground.saw(Meets, Some((its, p)), Some((at, q)))
+          if !hits.contains(at) {
+            hits.push(at)
           }
         }
-      }
-      if bad && !hits.contains(at) {
-        hits.push(at)
       }
     }
   }
@@ -475,20 +576,13 @@ fn Work::between(
   for one in [(a, x, y), (b, y, x)] {
     let (reader, may, writer) = one
     for at, use_ in may.asks {
-      for p in writer.done(at) {
-        if !p.act.changes() || made(p) {
-          continue
-        }
-        if !use_.finds &&
-          !use_.more &&
-          use_.decides is Some(from) &&
-          at_row(at, p.row) &&
-          p.row is Some(row) &&
-          !is_any(row.id) &&
-          alike(p.arm, p.arm) &&
-          arms_only(reader.step, from, p.arm) {
-          continue
-        }
+      let left = (d : Does) => {
+        d.act.changes() &&
+        !made(d) &&
+        !(asks_whether(ground, reader, at, use_, d) && alike(d.arm, d.arm))
+      }
+      for one in writer.done_near(ground, at, all => all.iter().any(left)) {
+        ground.saw(AllBut, Some((at, one.1[0])), Some((one.0, one.1[0])))
         if !hits.contains(at) {
           hits.push(at)
         }

@@ -12,7 +12,7 @@ async fn Work::spread(
   if was is None && now is Some(_) {
     self.gathers(key, by)
   }
-  guard self.run.engine.index.sources.get(key.entity) is Some(all) else {
+  guard self.run.engine.index.facts.sources.get(key.entity) is Some(all) else {
     return
   }
   let view = (cells : @plan.Cells?) => {
@@ -140,7 +140,7 @@ async fn Work::spread(
 ///|
 /// Whether the row with this column is there as long as this counts any.
 fn Work::projects(self : Work, d : @plan.DerivedPlan) -> Bool {
-  self.run.engine.index.projects.get(d.entity) is Some(one) &&
+  self.run.engine.index.facts.projects.get(d.entity) is Some(one) &&
   one.column == d.column
 }
 

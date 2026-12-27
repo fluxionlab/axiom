@@ -94,7 +94,7 @@ async fn Tries::on(
 /// Opens what a seed has made up. Where the application is refused, the check says for what: all that the rules
 /// are made up of can be declared, and a seed that is not opened has compared nothing.
 async fn opened(modules : Array[@m.Module], store : @app.Store) -> @trial.Trial {
-  @trial.Trial::open(modules, store~, starts_at=start) catch {
+  opened_unsaid(modules, store) catch {
     @app.Rejected(found) =>
       fail("not opened: \{found.map(f => "\{f}").join("; ")}")
   }
@@ -129,6 +129,8 @@ fn Tries::compare(
   show : String,
 ) -> String {
   let (got, old) = got
+  let at_start = got.has_suffix(ONLY_AT_THE_START)
+  let got = of_the_dispatch(got)
   let kind = if said { "all said" } else if old { "old read" } else { "free" }
   let end = if got.contains("BROKEN") {
     "broken"
@@ -138,6 +140,9 @@ fn Tries::compare(
     "done"
   }
   self.note("\{kind}: \{end}")
+  if at_start {
+    self.note("the start asks for an order, and this dispatch does not")
+  }
   // How much of it has been compared with one answer only, told apart from the rest.
   let sum = (what : String) => {
     if end is ("done" | "needs an order") {

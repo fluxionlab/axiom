@@ -103,6 +103,7 @@ async fn boarded(
   let other = who(2L, ranks.1)
   let go = async fn() {
     outcome(
+      t,
       () => {
         ignore(
           t
@@ -203,7 +204,7 @@ async test "where the turns are the same, the ids of the rows that have caused t
       wires=w => w.on(boarding.born(), steps),
     )
     on_both(name, expect, async fn(store) {
-      let t = @trial.Trial::open([m], store~, starts_at=start)
+      let t = opened_unsaid([m], store)
       let mut out = ""
       // Each time the ids are others.
       for _ in 0..<6 {

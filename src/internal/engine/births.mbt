@@ -401,7 +401,7 @@ fn Work::is_for_one_there(
 /// Whether this column of a row that a group makes is told from all of the group when that row comes. Where all are
 /// counted, there are none as long as it is not there.
 fn Work::begins_with_all(self : Work, d : @plan.DerivedPlan) -> Bool {
-  self.run.engine.index.projects.get(d.entity) is Some(one) &&
+  self.run.engine.index.facts.projects.get(d.entity) is Some(one) &&
   one.column != d.column &&
   !(one.where_ is Lit(Bool(true)))
 }

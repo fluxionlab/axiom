@@ -144,6 +144,7 @@ async test "a row that is named has been removed long before" {
       let by = t.door().system("c")
       ignore(t.app().dispatch(removal, by~, [removal.f.desk.to(id)]))
       let got = outcome(
+        t,
         () => ignore(t.app().dispatch(sit, by~, [sit.f.desk.to(id)])),
         () => {
           found(
@@ -368,7 +369,7 @@ async test "two remove the rows of two hosts, going by a total of the host" {
   })
   for
     one in [
-      ("of two halls", true, "3 7 p"),
+      ("of two halls", true, at_the_start("3 7 p")),
       ("of one hall", false, "needs an order"),
     ] {
     came(one.0, one.2, m, [("Stool", "\"k\", \"n\", \"st\"")], async fn(t) {

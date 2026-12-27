@@ -56,6 +56,7 @@ async test "postgres: what a rule asks of the caller's own row is held" {
         )
         group.spawn_bg(async fn() {
           got = outcome(
+            t,
             () => ignore(t.app().dispatch(whistle, by~, [whistle.f.bus.to(it)])),
             () => found(t, "SELECT \"last\" FROM \{@names.table("Bus")}"),
           )

@@ -760,7 +760,10 @@ async test "somebody leaves who is the first of some pairs and the second of oth
     })
   }
   left(
-    "somebody leaves who is never both of one pair", "1 1 d, 2 2 d", false, false,
+    "somebody leaves who is never both of one pair",
+    at_the_start("1 1 d, 2 2 d"),
+    false,
+    false,
   )
   left(
     "somebody leaves who is both of one pair, no order", "needs an order", false,
@@ -821,7 +824,7 @@ let try_again : @m.Interaction[TryAgain, Unit, @m.System] = @m.interaction(
   i => {
     note: i.arg_id("note_id", note.name, @m.anyones()),
     paper: i.arg_id("paper_id", paper.name, @m.anyones()),
-    agains: i.appends(again),
+    agains: i.appends_one(again),
   },
   decide=(_, args, i) => {
     [

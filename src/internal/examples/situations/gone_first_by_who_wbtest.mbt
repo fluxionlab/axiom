@@ -268,6 +268,7 @@ async test "a row that has gone along with one before it is not asked, however t
           (0L, if what == 2 { None } else { Some(0) }, None),
         ])
         let got = outcome(
+          t,
           () => {
             ignore(
               t
@@ -374,6 +375,7 @@ async test "what goes along is taken out of a total once, however that is said" 
           let (here, ids) = lofts_of(t, k, shape.1)
           got.push(
             outcome(
+              t,
               () => {
                 ignore(
                   t
@@ -449,6 +451,7 @@ async fn of_a_cause_that_is_gone(
     }
     let (here, ids) = lofts_of(t, 1L, [(0L, None, None), (3L, None, None)])
     let got = outcome(
+      t,
       () => {
         ignore(
           t
