@@ -180,3 +180,107 @@ async test "whoever says that he goes by what was there before finds that" {
   on(@app.sqlite(":memory:"))
   @bench.on_postgres("old_reads", async fn(url) { on(@app.postgres(url)) })
 }
+
+///|
+/// One rule adds up what is put into a tin, and another tells whether there was anything before. `adds` and `tells`: the
+/// places that the pen of the tin gives them.
+fn adds_and_tells(adds : Int32, tells : Int32?) -> Array[@m.Module] {
+  let parts = [tin_.part(), button_.part(), put_button.part()]
+  let both = @m.module_("tins", parts, wires=w => {
+    w.compute(
+      tin_.f.buttons,
+      @m.count(button_, by=button_.f.tin, where_=_ => @m.lit(true)),
+    )
+    w.on(button_.born(), [
+      @m.at(tin_, of_its_tin, (p, e) => {
+        tin_pen.in_turn(
+          @m.always(
+            tin_pen.apply(
+              p.set(tin_.f.left, p[tin_.f.left] + e[button_.f.worth]),
+            ),
+          ),
+          place=adds,
+        )
+      }),
+      @m.at(tin_, of_its_tin, (p, _) => {
+        let cases = @m.always(
+          tin_pen.apply(
+            p.set(tin_.f.was_empty, p[tin_.f.left].equals(@m.lit(0L))),
+          ),
+        )
+        match tells {
+          None => cases
+          Some(place) => tin_pen.in_turn(cases, place~)
+        }
+      }).as_read(tin_.f.left),
+    ])
+  })
+  [both]
+}
+
+///|
+test "whoever goes by what was there before may be told to come before whoever changes it, and at no other time" {
+  let told = (adds, tells) => {
+    @app.check_all(adds_and_tells(adds, tells)).map(f => "\{f}").join("\n")
+  }
+  assert_eq(told(1, Some(0)), "")
+  // At one place some that tell would come after some that add up.
+  assert_eq(told(1, Some(1)), told(1, Some(2)))
+  inspect(
+    told(1, Some(2)),
+    content=(
+      #|C73.who_is_first tins: Button born#1 ; tins: Button born#2: when PutButton is asked, each of these is said to come before the next, and the last before the first: tins: Button born#1, tins: Button born#2. Let the places of in_turn go one way. One that is said to go by what was there before (as_read) comes before whoever changes that
+    ),
+  )
+  // Else it is only said who is first of those that add up.
+  assert_eq(told(1, None), "")
+}
+
+///|
+/// A tin has one lid of each size.
+struct Lid {
+  tin : @m.Field[Lid, @m.Id[Tin], @m.Link]
+  size : @m.Field[Lid, Int64, @m.Fixed]
+}
+
+///|
+let lid_pen : @m.Pen[Lid] = @m.pen(
+  @m.name("Lid"),
+  c => { tin: c.refers("tin_id", tin_.name), size: c.col("size", @m.int), },
+  keys=l => {
+    [@m.key([l.tin.col(), l.size.col()], or_refuse=@m.refusal("two_lids"))]
+  },
+)
+
+///|
+let lid : @m.Entity[Lid] = lid_pen.entity()
+
+///|
+test "whoever makes sure of a row goes by what the others have made, whatever is said of it" {
+  let makes_sure = () => {
+    @m.at(
+      lid,
+      e => {
+        lid_pen.or_born(
+          [lid.f.tin.matches(e[button_.f.tin]), lid.f.size.matches(@m.lit(1L))],
+          [],
+        )
+      },
+      (_, _) => @m.always(@m.skip(why="it is there now")),
+    ).as_read(lid)
+  }
+  let parts = [tin_.part(), button_.part(), lid.part(), put_button.part()]
+  let two = @m.module_("tins", parts, wires=w => {
+    w.compute(
+      tin_.f.buttons,
+      @m.count(button_, by=button_.f.tin, where_=_ => @m.lit(true)),
+    )
+    w.on(button_.born(), [makes_sure(), makes_sure()])
+  })
+  inspect(
+    @app.check_all([two]).map(f => "\{f}").join("\n"),
+    content=(
+      #|C73.who_is_first tins: Button born#1 ; tins: Button born#2: when PutButton is asked, both have to do with which Lid there are, and one of them changes it. Nothing says which is first. Put the cases of both in in_turn(..) of the pen of Lid, the first with place=0 and the other with place=1: the other finds what the first has done
+    ),
+  )
+}

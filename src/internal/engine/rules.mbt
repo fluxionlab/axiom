@@ -457,12 +457,7 @@ async fn Work::act(
             eyes.read(Row(key), column) is Text(state) && from.contains(state)
           })
         })
-        let mine = Place::Cell(key, column)
-        let asked = ledger.turn is Some(turn) && turn.seen.contains(mine)
         ledger.looked(places, true, "\{doing.rule}, before it moves it on")
-        if !asked && ledger.turn is Some(turn) && turn.seen.contains(mine) {
-          turn.from_only[mine] = ()
-        }
         guard yes else {
           if self.reached.get((key, column, to)) is Some(ways) &&
             ways.iter().any(w => same_way(w, effects)) &&

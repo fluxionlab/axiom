@@ -100,8 +100,10 @@ pub(all) struct Told {
   moves : Map[(String, String), Unit]
   own_row : Bool
 }
+pub fn Told::may_add(Self, String, String, own~ : Bool) -> Bool
 pub fn Told::may_bear(Self, String) -> Bool
 pub fn Told::may_find(Self, String, own~ : Bool, cause~ : Bool) -> Bool
+pub fn Told::may_go_through(Self, String, String, with_new~ : Bool, by~ : Array[String]) -> Bool
 pub fn Told::may_look_for(Self, String, Array[String]) -> Bool
 pub fn Told::may_number(Self, String, String) -> Bool
 pub fn Told::may_read(Self, String, String, own~ : Bool, cause~ : Bool) -> Bool

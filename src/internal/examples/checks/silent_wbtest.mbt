@@ -185,11 +185,11 @@ fn[V] put_out(b : @m.Host[Bulb, V]) -> @m.Cases[Bulb, V] {
 ///|
 priv struct Told {
   digests : @m.Digests[Told]?
-  phone : @m.Field[Told, @m.Personal[String], @m.Told]
+  code : @m.Field[Told, @m.Secret[String], @m.Told]
 }
 
 ///|
-/// Known again by a telephone number, and whether there is a key to make a digest of it with.
+/// Known again by a code, and whether there is a key to make a digest of it with.
 fn told_of(key : Bool) -> @m.Interaction[Told, Unit, @m.System] {
   @m.interaction(
     "Told",
@@ -201,9 +201,9 @@ fn told_of(key : Bool) -> @m.Interaction[Told, Unit, @m.System] {
       } else {
         None
       },
-      phone: i.arg("phone", @m.personal(@m.text(least=1, most=20))),
+      code: i.arg("code", @m.secret(@m.text(least=1, most=20))),
     },
-    once=@m.reported(i => [i.phone.col()]),
+    once=@m.reported(i => [i.code.col()]),
   )
 }
 
@@ -241,10 +241,10 @@ let silent : Array[Example] = [
   yes("report", "the same without", [..bulbs([]), reported_of(false)]),
   no(
     "known_without_a_key",
-    "a report that is known by a telephone number, and no key to make the digest with",
+    "a report that is known by a code, and no key to make the digest with",
     [@m.module_("m", [told_of(false).part()])],
     [
-      "C41 Told: is known again by what is in it, and phone is personal or secret: that takes a key of the application, and none is declared. Declare one with digests(..), here or in another interaction",
+      "C41 Told: is known again by what is in it, and code is personal or secret: that takes a key of the application, and none is declared. Declare one with digests(..), here or in another interaction",
     ],
   ),
   yes("known_by_a_key", "the same with a key", [
@@ -336,6 +336,22 @@ let silent : Array[Example] = [
       "C2 Send: two processes have this name", "C2 Send unknown: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
       "C2 Send failed#1: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
       "C2 Send completed#1: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
+    ],
+  ),
+  no(
+    "process_named_as_an_entity",
+    "a way that begins in an answer or in a row: nobody could tell",
+    bulbs([sends("Bulb")]),
+    [
+      "C2 Bulb: a process and an entity have this name, and whose personal data is told goes by it: rename one",
+    ],
+  ),
+  no(
+    "interaction_named_as_an_entity",
+    "the same of what somebody tells",
+    [..bulbs([]), turned_by_name("Bulb")],
+    [
+      "C2 Bulb: an interaction and an entity have this name, and whose personal data is told goes by it: rename one",
     ],
   ),
   no(

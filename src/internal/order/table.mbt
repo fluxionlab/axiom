@@ -132,14 +132,47 @@ pub fn Told::may_find(
 }
 
 ///|
-/// Whether it may go by which rows there are with something in these columns.
+/// Whether it may go by which rows there are with something in these columns, whichever these are.
 pub fn Told::may_look_for(
   self : Told,
   entity : String,
   columns : Array[String],
 ) -> Bool {
-  self.touches.asks.get(There(entity)) is Some({ which: true, .. }) &&
-  columns.iter().all(c => self.touches.asks.contains(Cell(entity, c)))
+  self.touches.asks.get(There(entity)) is Some({ which: true, other: true, .. }) &&
+  columns.iter().all(c => self.may_read(entity, c, own=false, cause=false))
+}
+
+///|
+/// Whether it may go through a set: those that have the same in this column, and in line by these. `with_new`: a new row
+/// may be of it.
+pub fn Told::may_go_through(
+  self : Told,
+  entity : String,
+  within : String,
+  with_new~ : Bool,
+  by~ : Array[String],
+) -> Bool {
+  self.may_find(entity, own=true, cause=false) &&
+  (
+    !with_new ||
+    self.touches.asks.get(There(entity)) is Some({ which: true, .. })
+  ) &&
+  [within, ..by]
+  .iter()
+  .all(c => self.may_read(entity, c, own=true, cause=false))
+}
+
+///|
+/// Whether it may add to what stands in this column: it goes by that then, and writes it. What a computed one goes by is
+/// told of whoever reads it.
+pub fn Told::may_add(
+  self : Told,
+  entity : String,
+  column : String,
+  own~ : Bool,
+) -> Bool {
+  self.moves.contains((entity, column)) ||
+  self.may_read(entity, column, own~, cause=false)
 }
 
 ///|

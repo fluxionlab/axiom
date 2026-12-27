@@ -100,7 +100,20 @@ async fn told_on_a_rack(
         starts_at=start,
         numbered=true,
         both_ways~,
-      )
+      ) catch {
+        @app.Rejected(found) =>
+          // It says of which two, and that neither is said to be first.
+          return if found
+            .iter()
+            .all(f => {
+              "\{f}".contains("which Reel there are") &&
+              "\{f}".contains("Nothing says which is first")
+            }) {
+            "needs an order"
+          } else {
+            "not opened: \{found.map(f => "\{f}").join("; ")}"
+          }
+      }
       let id = t.seed(rack, [@trial.holds(rack.f.nr, 1L)])
       for k in reels {
         ignore(
@@ -131,9 +144,10 @@ async fn told_on_a_rack(
 }
 
 ///|
-async test "of two rules one is refused and the other cannot be done: it stops, whichever is listed first" {
+/// Which of the two is told hangs on who is first, so that has to be said.
+async test "of two rules one is refused and the other cannot be done: it is not opened, whichever is listed first" {
   for listed in [false, true] {
-    told_on_a_rack("refused first \{listed}", "made and removed", [1L], w => {
+    told_on_a_rack("refused first \{listed}", "needs an order", [1L], w => {
       w.when_asked(wind, (i, _) => {
         if listed {
           [refuses(), cannot_be_done(i)]
@@ -147,54 +161,72 @@ async test "of two rules one is refused and the other cannot be done: it stops, 
 
 ///|
 /// The rule makes a reel for each that has come to the state, and has another arm for each.
-async test "one rule is refused for one cause and cannot be done for the other: it stops, whichever row is first" {
+async test "one rule is refused for one cause and cannot be done for the other: it stops with what comes first" {
   let f = reel.f
-  for reels in [[1L, 2L], [2L, 1L]] {
-    for listed in [false, true] {
-      told_on_a_rack(
-        "reels \{reels.map(k => k.to_string()).join(" ")}, refused first \{listed}",
-        "made and removed",
-        reels,
-        w => {
-          w.when_asked(wind, (i, _) => {
-            [
-              @m.each(
+  // By which of the two causes is first; and it is not opened where that is not said.
+  for
+    turn in [
+      (Some(true), "TANGLED"),
+      (Some(false), "made and removed"),
+      (None, "needs an order"),
+    ] {
+    for reels in [[1L, 2L], [2L, 1L]] {
+      for listed in [false, true] {
+        told_on_a_rack(
+          "reels \{reels.map(k => k.to_string()).join(" ")}, refused first \{listed}, turn \{@debug.to_string(turn.0)}",
+          turn.1,
+          reels,
+          w => {
+            w.when_asked(wind, (i, _) => {
+              [
+                @m.each(
+                  reel,
+                  within=f.rack,
+                  of=e => e[i.rack],
+                  where_=(_, _) => @m.lit(true),
+                  (x, _) => {
+                    @m.always(
+                      reel_pen.apply(
+                        x.moves(f.st, from=[P], to=D, or_refuse=no),
+                      ),
+                    )
+                  },
+                ),
+              ]
+            })
+            w.on(f.st.enters(D), [
+              @m.at(
                 reel,
-                within=f.rack,
-                of=e => e[i.rack],
-                where_=(_, _) => @m.lit(true),
-                (x, _) => {
-                  @m.always(
-                    reel_pen.apply(x.moves(f.st, from=[P], to=D, or_refuse=no)),
-                  )
+                e => {
+                  reel_pen.or_born([f.k.matches(e[f.k] + @m.lit(10L))], [
+                    f.rack.from(e[f.rack]),
+                    f.st.born(P),
+                  ])
+                },
+                (x, e) => {
+                  let cases = if listed {
+                    @m.when(e[f.k].equals(@m.lit(1L)), @m.refuse(tangled)).otherwise(
+                      reel_pen.apply(x.remove()),
+                    )
+                  } else {
+                    @m.when(
+                      e[f.k].equals(@m.lit(2L)),
+                      reel_pen.apply(x.remove()),
+                    ).otherwise(@m.refuse(tangled))
+                  }
+                  match turn.0 {
+                    Some(true) =>
+                      reel_pen.in_turn(by=[e[f.k].first_least()], cases)
+                    Some(false) =>
+                      reel_pen.in_turn(by=[e[f.k].first_greatest()], cases)
+                    None => cases
+                  }
                 },
               ),
-            ]
-          })
-          w.on(f.st.enters(D), [
-            @m.at(
-              reel,
-              e => {
-                reel_pen.or_born([f.k.matches(e[f.k] + @m.lit(10L))], [
-                  f.rack.from(e[f.rack]),
-                  f.st.born(P),
-                ])
-              },
-              (x, e) => {
-                if listed {
-                  @m.when(e[f.k].equals(@m.lit(1L)), @m.refuse(tangled)).otherwise(
-                    reel_pen.apply(x.remove()),
-                  )
-                } else {
-                  @m.when(e[f.k].equals(@m.lit(2L)), reel_pen.apply(x.remove())).otherwise(
-                    @m.refuse(tangled),
-                  )
-                }
-              },
-            ),
-          ])
-        },
-      )
+            ])
+          },
+        )
+      }
     }
   }
 }
@@ -232,7 +264,7 @@ async test "what is said to come after one that is refused is not done, and stop
 async test "one set has a row that is refused and one that cannot be done: it stops, unless the refused one is said to be first" {
   let f = reel.f
   let orders : Array[(String, @m.Through[Reel], String)] = [
-    ("in no order", @m.any_order(why="each by itself"), "made and removed"),
+    ("in no order", @m.any_order(why="each by itself"), "needs an order"),
     (
       "the refused one first",
       reel_pen.rows_in_turn(by=[f.k.rising()]),

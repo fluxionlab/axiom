@@ -57,51 +57,61 @@ fn OfSeven::step(
 }
 
 ///|
-/// What comes of two of them: where there is no desk number 7, and where there is one that has 5.
+/// What comes of two of them, where there is no desk number 7 and where there is one that has 5. It has to be said who
+/// is first; then `none` and `one` have what comes of it where `a` is, and where `b` is.
 async fn of_seven(
   name : String,
   a : OfSeven,
   b : OfSeven,
-  none~ : String,
-  one~ : String,
-  place? : (Int32, Int32),
+  none~ : (String, String),
+  one~ : (String, String),
 ) -> Unit {
+  let orders : Array[(String, (Int32?, Int32?))] = [
+    ("", (None, None)),
+    (", the one first", (Some(0), Some(1))),
+    (", the other first", (Some(1), Some(0))),
+  ]
   for there in [false, true] {
     for round in [false, true] {
-      let desk_pen = desks_with(false)
-      let desk = desk_pen.entity()
-      let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
-        w.when_asked(sit, (_, _) => {
-          let rules = [
-            a.step(desk_pen, place.map(p => p.0)),
-            b.step(desk_pen, place.map(p => p.1)),
-          ]
-          if round {
-            rules.rev_in_place()
-          }
-          rules
+      for order in orders {
+        let desk_pen = desks_with(false)
+        let desk = desk_pen.entity()
+        let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
+          w.when_asked(sit, (_, _) => {
+            let rules = [
+              a.step(desk_pen, order.1.0),
+              b.step(desk_pen, order.1.1),
+            ]
+            if round {
+              rules.rev_in_place()
+            }
+            rules
+          })
         })
-      })
-      came(
-        "\{name}\{if there { ", one there" } else { "" }}\{if round { ", listed the other way" } else { "" }}",
-        if there {
-          one
-        } else {
-          none
-        },
-        m,
-        [("Desk", "\"k\", \"n\"")],
-        async fn(t) {
-          let id = t.seed(desk, [
-            @trial.holds(desk.f.k, if there { 7L } else { 1L }),
-            @trial.holds(desk.f.n, 5L),
-            @trial.holds(desk.f.st, P),
-          ])
-          ignore(
-            t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
-          )
-        },
-      )
+        let ends = if there { one } else { none }
+        came(
+          "\{name}\{if there { ", one there" } else { "" }}\{if round { ", listed the other way" } else { "" }}\{order.0}",
+          match order.1.0 {
+            None => "needs an order"
+            Some(0) => ends.0
+            Some(_) => ends.1
+          },
+          m,
+          [("Desk", "\"k\", \"n\"")],
+          async fn(t) {
+            let id = t.seed(desk, [
+              @trial.holds(desk.f.k, if there { 7L } else { 1L }),
+              @trial.holds(desk.f.n, 5L),
+              @trial.holds(desk.f.st, P),
+            ])
+            ignore(
+              t
+              .app()
+              .dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
+            )
+          },
+        )
+      }
     }
   }
 }
@@ -109,22 +119,21 @@ async fn of_seven(
 ///|
 async test "two that make sure of one row, each in its own way" {
   let one = (way : Written, n : Int64, more : Int64?) => { way, n, more, }
-  let unsaid = "needs an order"
-  // What the new one has is another: that has to be said, in whichever way it is written.
+  let same = (x : String) => (x, x)
   for ways in [(OrBorn, OrBorn), (ByKey, ByKey), (OrBorn, ByKey)] {
     of_seven(
       "born otherwise",
       one(ways.0, 0L, None),
       one(ways.1, 1L, None),
-      none=unsaid,
-      one=at_the_start("7 5"),
+      none=("1 5, 7 0", "1 5, 7 1"),
+      one=same("7 5"),
     )
     of_seven(
       "all alike, and nothing more",
       one(ways.0, 0L, None),
       one(ways.1, 0L, None),
-      none="1 5, 7 0",
-      one="7 5",
+      none=same("1 5, 7 0"),
+      one=same("7 5"),
     )
   }
   // Both are done to the new one: 0 + 1 + 2.
@@ -132,79 +141,62 @@ async test "two that make sure of one row, each in its own way" {
     "both go on with the new one",
     one(OrBorn, 0L, Some(1L)),
     one(OrBorn, 0L, Some(2L)),
-    none="1 5, 7 3",
-    one="7 8",
+    none=same("1 5, 7 3"),
+    one=same("7 8"),
   )
   // One makes it, and the other finds it: 0 + 1, whoever is first.
   of_seven(
     "neither goes on, and both do the same",
     one(ByKey, 0L, Some(1L)),
     one(ByKey, 0L, Some(1L)),
-    none="1 5, 7 1",
-    one="7 7",
+    none=same("1 5, 7 1"),
+    one=same("7 7"),
   )
   // Whoever is second does its own: 0 + 2 or 0 + 1.
   of_seven(
     "neither goes on, and they do not the same",
     one(ByKey, 0L, Some(1L)),
     one(ByKey, 0L, Some(2L)),
-    none=unsaid,
-    one=at_the_start("7 8"),
+    none=("1 5, 7 2", "1 5, 7 1"),
+    one=same("7 8"),
   )
   // The first makes it and does nothing more: 0; the other way about it is found, and 1 is added.
   of_seven(
     "neither goes on, and one of them does nothing",
     one(ByKey, 0L, Some(1L)),
     one(ByKey, 0L, None),
-    none=unsaid,
-    one=at_the_start("7 6"),
+    none=("1 5, 7 0", "1 5, 7 1"),
+    one=same("7 6"),
   )
   // One goes on with the new one, and the other does nothing to what it finds: 0 + 1, whoever is first.
   of_seven(
     "one goes on, and the other does nothing",
     one(OrBorn, 0L, Some(1L)),
     one(ByKey, 0L, None),
-    none="1 5, 7 1",
-    one="7 6",
+    none=same("1 5, 7 1"),
+    one=same("7 6"),
   )
   // Now it is this one that does nothing: 0 + 1 if it is first, and 0 if the other is.
   of_seven(
     "one goes on and does nothing, and the other adds to what it finds",
     one(OrBorn, 0L, None),
     one(ByKey, 0L, Some(1L)),
-    none=unsaid,
-    one=at_the_start("7 6"),
+    none=("1 5, 7 1", "1 5, 7 0"),
+    one=same("7 6"),
   )
   // Both do the same to a row that they find, and yet it is 0 + 1 + 1 or 0 + 1.
-  let both = (one(OrBorn, 0L, Some(1L)), one(ByKey, 0L, Some(1L)))
   of_seven(
     "one goes on, and both do the same",
-    both.0,
-    both.1,
-    none=unsaid,
-    one=at_the_start("7 7"),
-  )
-  of_seven(
-    "one goes on, and both do the same, and it is first",
-    both.0,
-    both.1,
-    none="1 5, 7 2",
-    one="7 7",
-    place=(0, 1),
-  )
-  of_seven(
-    "one goes on, and both do the same, and it is second",
-    both.0,
-    both.1,
-    none="1 5, 7 1",
-    one="7 7",
-    place=(1, 0),
+    one(OrBorn, 0L, Some(1L)),
+    one(ByKey, 0L, Some(1L)),
+    none=("1 5, 7 2", "1 5, 7 1"),
+    one=same("7 7"),
   )
 }
 
 ///|
 async test "the one that is made need not have the key that was looked for" {
-  let makes = (d_pen : @m.Pen[Desk], k : Int64) => {
+  let makes = (d_pen : @m.Pen[Desk], k : Int64, place : Int32?) => {
     let d = d_pen.entity()
     @m.at(
       d,
@@ -216,28 +208,49 @@ async test "the one that is made need not have the key that was looked for" {
           }),
         )
       },
-      (_, _ : @m.Event[Desk, Sit]) => @m.always(@m.skip(why="there is one")),
+      (_, _ : @m.Event[Desk, Sit]) => {
+        in_its_turn(d_pen, place, @m.always(@m.skip(why="there is one")))
+      },
     )
   }
+  let two = async fn(
+    name : String,
+    a : Int64,
+    b : Int64,
+    ab : String,
+    ba : String,
+  ) {
+    desks(
+      "\{name}, nothing said",
+      "needs an order",
+      false,
+      asks="Sit#1 ; Sit#2: which Desk there are",
+      (d, _) => [makes(d, a, None), makes(d, b, None)],
+    )
+    desks(name, ab, false, (d, _) => {
+      [makes(d, a, Some(0)), makes(d, b, Some(1))]
+    })
+    desks("\{name}, turned", ba, false, (d, _) => {
+      [makes(d, a, Some(1)), makes(d, b, Some(0))]
+    })
+  }
   // Each makes one of its own, and there are no two with one key.
-  desks("two others", "1 5 p, 8 8 p, 9 9 p", false, (d, _) => {
-    [makes(d, 8L), makes(d, 9L)]
-  })
+  let both = "1 5 p, 8 8 p, 9 9 p"
+  two("two others", 8L, 9L, both, both)
   // Two with one key, and not the one that was looked for: the key tells.
-  desks("two others with one key", "refused", false, (d, _) => {
-    [makes(d, 8L), makes(d, 8L)]
-  })
-  // One makes the row that the other looks for. But what the other makes has another key, so it only goes by
-  // whether there is one, and that is told by the rows as they were found: there is none.
-  desks("one of the two", "1 5 p, 7 7 p, 8 8 p", false, (d, _) => {
-    [makes(d, 7L), makes(d, 8L)]
-  })
+  two("two others with one key", 8L, 8L, "refused", "refused")
+  // One makes the row that the other looks for. If it is first the other finds it, and makes none.
+  two("one of the two", 7L, 8L, "1 5 p, 7 7 p", "1 5 p, 7 7 p, 8 8 p")
 }
 
 ///|
 async test "one rule that makes sure of a row, for two causes" {
   let f = stool.f
-  let sure = (n : (@m.Event[Stool, Push]) -> @m.Expr[Stool, Push, Int64]) => {
+  // `least`: which of the causes is first, if that is said.
+  let sure = (
+    least : Bool?,
+    n : (@m.Event[Stool, Push]) -> @m.Expr[Stool, Push, Int64],
+  ) => {
     @m.at(
       stool,
       e => {
@@ -254,7 +267,16 @@ async test "one rule that makes sure of a row, for two causes" {
           }),
         )
       },
-      (x, _) => @m.always(stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L)))),
+      (x, e) => {
+        let cases = @m.always(stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L))))
+        match least {
+          None => cases
+          Some(true) =>
+            stool_pen.in_turn(by=[e[push_.f.by].first_least()], cases)
+          Some(false) =>
+            stool_pen.in_turn(by=[e[push_.f.by].first_greatest()], cases)
+        }
+      },
     )
   }
   let go = async fn(
@@ -275,18 +297,32 @@ async test "one rule that makes sure of a row, for two causes" {
     )
   }
   // The first makes it, and the two others find it.
-  go("the cause has no say", "6 4 2", sure(_ => @m.lit(4L)), [1L, 2L, 3L])
-  go(
-    "the cause tells what it is given",
-    "needs an order",
-    sure(e => e[push_.f.by]),
-    [1L, 2L],
-  )
+  for
+    one in [
+      (None, "needs an order"),
+      (Some(true), "6 4 2"),
+      (Some(false), "6 4 2"),
+    ] {
+    go("the cause has no say", one.1, sure(one.0, _ => @m.lit(4L)), [1L, 2L, 3L])
+  }
+  for
+    one in [
+      (None, "needs an order"),
+      (Some(true), "6 1 1"),
+      (Some(false), "6 2 1"),
+    ] {
+    go(
+      "the cause tells what it is given",
+      one.1,
+      sure(one.0, e => e[push_.f.by]),
+      [1L, 2L],
+    )
+  }
 }
 
 ///|
-/// Two rules about stool number 6 for each of two causes: the causes come one after the other, by their ids,
-/// and of the two rules for one cause nothing says who is first. One of the four makes the stool.
+/// Two rules about stool number 6 for each of two causes, or more of them. One of the four makes the stool, and it is the
+/// same whichever does. An order is asked for all the same, and one place for all of them says none.
 async test "several rules that make sure of a row, for several causes" {
   let f = stool.f
   let key = (e : @m.Event[Stool, Push]) => {
@@ -336,14 +372,25 @@ async test "several rules that make sure of a row, for several causes" {
   }
   // With `or_born` the new one goes through the arms as well.
   for one in [("by its key", by_key, 1L), ("or born", or_born, 0L)] {
-    for place in [None, Some(0)] {
+    for said in ["nothing said", "one place", "each a place", "turned"] {
       for many in [2, 3] {
         for causes in [1, 2, 3] {
-          let said = if place is Some(_) { ", with a place" } else { "" }
+          let place = (i : Int32) => {
+            match said {
+              "nothing said" => None
+              "one place" => Some(0)
+              "each a place" => Some(i)
+              _ => Some(many - i)
+            }
+          }
           came(
-            "\{one.0}, \{many} rules, \{causes} causes\{said}",
-            "6 4 \{(many * causes).to_int64() - one.2}",
-            stools_module(Array::makei(many, _ => (one.1)(place))),
+            "\{one.0}, \{many} rules, \{causes} causes, \{said}",
+            if said is ("nothing said" | "one place") {
+              "needs an order"
+            } else {
+              "6 4 \{(many * causes).to_int64() - one.2}"
+            },
+            stools_module(Array::makei(many, i => (one.1)(place(i)))),
             [("Stool", "\"k\", \"n\", \"m\"")],
             async fn(t) {
               let id = t.seed(hall, [@trial.holds(hall.f.most, 0L)])
@@ -357,36 +404,42 @@ async test "several rules that make sure of a row, for several causes" {
 }
 
 ///|
-/// Whoever is second finds the desk that the first has made, and changes it. Nothing says which of the two that
-/// is, so each is on record for both: for the new row, and for what has then been done to it.
-async test "what two that make sure of one row do to it is on record by both" {
+/// Whoever is second finds the desk that the first has made, and changes it: the new row is on record for the first, and
+/// what has then been done to it for the second.
+async test "what two that make sure of one row do to it is on record by the one that does it" {
   let desk_pen = desks_with(false)
   let desk = desk_pen.entity()
   let sure = { way: ByKey, n: 1L, more: Some(1L), }
-  let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
-    w.when_asked(sit, (_, _) => {
-      [sure.step(desk_pen, None), sure.step(desk_pen, None)]
+  for places in [(0, 1), (1, 0)] {
+    let m = @m.module_("desks", [desk.part(), sit.part()], wires=w => {
+      w.when_asked(sit, (_, _) => {
+        [
+          sure.step(desk_pen, Some(places.0)),
+          sure.step(desk_pen, Some(places.1)),
+        ]
+      })
     })
-  })
-  came(
-    "both make it with 1, and add 1 where they find it",
-    "1 5, 7 2 |  born - - [[\"seed\",0]],  born - - [[\"Sit#1\",0],[\"Sit#2\",0]], n changed 1 2 [[\"Sit#1\",0],[\"Sit#2\",0]]",
-    m,
-    [
-      ("Desk", "\"k\", \"n\""),
-      ("_Change_", "\"column\", \"what\", \"was\", \"now\", \"by\""),
-    ],
-    async fn(t) {
-      let id = t.seed(desk, [
-        @trial.holds(desk.f.k, 1L),
-        @trial.holds(desk.f.n, 5L),
-        @trial.holds(desk.f.st, P),
-      ])
-      ignore(
-        t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
-      )
-    },
-  )
+    let (first, second) = if places.0 == 0 { (1, 2) } else { (2, 1) }
+    came(
+      "both make it with 1, and add 1 where they find it",
+      "1 5, 7 2 |  born - - [[\"seed\",0]],  born - - [[\"Sit#\{first}\",0]], n changed 1 2 [[\"Sit#\{second}\",0]]",
+      m,
+      [
+        ("Desk", "\"k\", \"n\""),
+        ("_Change_", "\"column\", \"what\", \"was\", \"now\", \"by\""),
+      ],
+      async fn(t) {
+        let id = t.seed(desk, [
+          @trial.holds(desk.f.k, 1L),
+          @trial.holds(desk.f.n, 5L),
+          @trial.holds(desk.f.st, P),
+        ])
+        ignore(
+          t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
+        )
+      },
+    )
+  }
 }
 
 ///|
@@ -416,7 +469,11 @@ priv enum Plates {
 }
 
 ///|
-fn Plates::step(self : Plates, d_pen : @m.Pen[Desk]) -> @m.Step[Sit] {
+fn Plates::step(
+  self : Plates,
+  d_pen : @m.Pen[Desk],
+  place : Int32?,
+) -> @m.Step[Sit] {
   let d = d_pen.entity()
   let f = d.f
   let new_desk = d_pen.born(_ => {
@@ -444,7 +501,7 @@ fn Plates::step(self : Plates, d_pen : @m.Pen[Desk]) -> @m.Step[Sit] {
       }
     },
     (x, _) => {
-      match self {
+      let cases = match self {
         WhenMade => @m.always(@m.skip(why="there is one"))
         WhenFound | Always =>
           @m.always(d_pen.apply(x.set(f.k, @m.lit(7L)), more=[a_plate]))
@@ -456,59 +513,73 @@ fn Plates::step(self : Plates, d_pen : @m.Pen[Desk]) -> @m.Step[Sit] {
             ]),
           ).otherwise(@m.skip(why="it is taken"))
       }
+      in_its_turn(d_pen, place, cases)
     },
   )
 }
 
 ///|
-/// Which of several rules writes a plate may hang on which of them comes first, and that nobody has said. Then
-/// each that may have written it is on record for it. What a rule does whether it is the first or not is by it
-/// alone.
-async test "what is made along with a row is on record by all that would have made it" {
+/// Which of several rules writes a plate may hang on which of them comes first. What is written is on record by the rule
+/// that wrote it, and by no other.
+async test "what is made along with a row is on record by the one that made it" {
   let desk_pen = desks_with(false)
   let desk = desk_pen.entity()
-  let by = (all : Array[Int32]) => {
-    "[\{all.map(n => "[\"Sit#\{n}\",0]").join(",")}]"
-  }
+  // `plates_by`: which of them make one, by their turns.
   let go = async fn(
     name : String,
     plates : Plates,
     many : Int32,
-    desk_by : Array[Int32],
-    plates_by : Array[Array[Int32]],
+    plates_by : Array[Int32],
   ) {
     let there = plates is WhenTaken
-    let m = @m.module_("desks", [desk.part(), plate.part(), sit.part()], wires=w => {
-      w.when_asked(sit, (_, _) => Array::makei(many, _ => plates.step(desk_pen)))
-    })
-    came(
-      "\{name}, \{many} rules",
-      [
-        "Desk \{by(desk_by)}, Desk [[\"seed\",0]]",
-        ..plates_by.map(all => "Plate \{by(all)}"),
-      ].join(", "),
-      m,
-      [("_Change_", "\"entity\", \"by\"")],
-      async fn(t) {
-        let id = t.seed(desk, [
-          @trial.holds(desk.f.k, if there { 7L } else { 1L }),
-          @trial.holds(desk.f.n, 5L),
-          @trial.holds(desk.f.st, P),
-        ])
-        ignore(
-          t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
-        )
-      },
-    )
+    for said in ["nothing said", "in turn", "turned"] {
+      let place = (i : Int32) => {
+        match said {
+          "nothing said" => None
+          "in turn" => Some(i)
+          _ => Some(many - 1 - i)
+        }
+      }
+      let by = (turn : Int32) => {
+        "[[\"Sit#\{if said == "in turn" { turn } else { many + 1 - turn }}\",0]]"
+      }
+      let m = @m.module_("desks", [desk.part(), plate.part(), sit.part()], wires=w => {
+        w.when_asked(sit, (_, _) => {
+          Array::makei(many, i => plates.step(desk_pen, place(i)))
+        })
+      })
+      let all = plates_by.map(turn => "Plate \{by(turn)}")
+      all.sort()
+      came(
+        "\{name}, \{many} rules, \{said}",
+        if said == "nothing said" {
+          "needs an order"
+        } else {
+          ["Desk \{by(1)}, Desk [[\"seed\",0]]", ..all].join(", ")
+        },
+        m,
+        [("_Change_", "\"entity\", \"by\"")],
+        async fn(t) {
+          let id = t.seed(desk, [
+            @trial.holds(desk.f.k, if there { 7L } else { 1L }),
+            @trial.holds(desk.f.n, 5L),
+            @trial.holds(desk.f.st, P),
+          ])
+          ignore(
+            t.app().dispatch(sit, by=t.door().system("c"), [sit.f.desk.to(id)]),
+          )
+        },
+      )
+    }
   }
-  go("with the new desk", WhenMade, 2, [1, 2], [[1, 2]])
-  go("with the new desk", WhenMade, 3, [1, 2, 3], [[1, 2, 3]])
-  go("where there is a desk", WhenFound, 2, [1, 2], [[1, 2]])
-  go("where there is a desk", WhenFound, 3, [1, 2, 3], [[1, 2, 3], [1, 2, 3]])
-  go("where a desk is taken", WhenTaken, 2, [1, 2], [[1, 2]])
-  go("where a desk is taken", WhenTaken, 3, [1, 2, 3], [[1, 2, 3]])
-  go("in any case", Always, 2, [1, 2], [[1], [2]])
-  go("in any case", Always, 3, [1, 2, 3], [[1], [2], [3]])
+  go("with the new desk", WhenMade, 2, [1])
+  go("with the new desk", WhenMade, 3, [1])
+  go("where there is a desk", WhenFound, 2, [2])
+  go("where there is a desk", WhenFound, 3, [2, 3])
+  go("where a desk is taken", WhenTaken, 2, [1])
+  go("where a desk is taken", WhenTaken, 3, [1])
+  go("in any case", Always, 2, [1, 2])
+  go("in any case", Always, 3, [1, 2, 3])
 }
 
 ///|

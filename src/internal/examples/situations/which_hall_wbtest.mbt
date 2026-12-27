@@ -1,6 +1,6 @@
 // A row is made of which it cannot be told beforehand to which hall it belongs, and somebody reads the total
-// of a hall. If the one that makes it meets another, it is where the other changes something: a third hall,
-// whose total one of them reads, has nothing to do with it.
+// of a hall. Whether the two have to do with one hall is not asked at the start: both have to do with the one column, so
+// it is said who is first. What it comes to is the same either way where the hall is another.
 
 ///|
 struct Halls {
@@ -113,6 +113,7 @@ async test "a total of a hall in which neither of the two changes anything" {
   let the = (
     k : Int64,
     on : @m.Field[Halls, @m.Id[Hall], @m.Told],
+    place : Int32?,
     does : (@m.Host[Stool, Halls]) -> @m.Then[Stool, Halls],
   ) => {
     @m.at(
@@ -123,40 +124,73 @@ async test "a total of a hall in which neither of the two changes anything" {
           missing=@m.skip(why="it is not there"),
         )
       },
-      (x, _) => @m.always(does(x)),
+      (x, _) => in_its_turn(stool_pen, place, @m.always(does(x))),
     )
   }
   let sum = f.hall.then(hall.f.sum)
-  let adds = (k : Int64, on : @m.Field[Halls, @m.Id[Hall], @m.Told]) => {
-    the(k, on, x => stool_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+  let adds = (
+    k : Int64,
+    on : @m.Field[Halls, @m.Id[Hall], @m.Told],
+    place : Int32?,
+  ) => the(k, on, place, x => stool_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L))))
+  let tells = (place : Int32?) => {
+    the(3L, h.other, place, x => makes_another(x, x.set(f.m, x[sum])))
   }
-  let tells = the(3L, h.other, x => makes_another(x, x.set(f.m, x[sum])))
-  let two = (a : @m.Step[Halls], b : @m.Step[Halls]) => {
-    (w : @m.Wiring) => w.when_asked(halls, (_, _) => [a, b])
+  let apart = "1 6 0, 3 4 6, 4 2 0, 13 1 0 | 1 6, 2 7"
+  for
+    one in [
+      (
+        "one changes something in the one hall, and the other makes a stool and reads",
+        1L,
+        h.hall,
+        apart,
+        apart,
+      ),
+      (
+        "both in the hall whose total is read",
+        4L,
+        h.other,
+        "1 5 0, 3 4 7, 4 3 0, 13 1 0 | 1 5, 2 8",
+        "1 5 0, 3 4 6, 4 3 0, 13 1 0 | 1 5, 2 8",
+      ),
+    ] {
+    let (name, k, on, adds_first, tells_first) = one
+    for
+      said in (
+        [
+          (None, None, "needs an order"),
+          (Some(0), Some(1), adds_first),
+          (Some(1), Some(0), tells_first),
+        ] : Array[(Int32?, Int32?, String)]) {
+      for turned in [false, true] {
+        in_halls(
+          "\{name}: \{@debug.to_string(said.0)}\{if turned { ", turned" } else { "" }}",
+          said.2,
+          w => {
+            w.when_asked(halls, (_, _) => {
+              let both = [adds(k, on, said.0), tells(said.1)]
+              if turned {
+                both.rev_in_place()
+              }
+              both
+            })
+          },
+          ask_halls,
+        )
+      }
+    }
   }
-  // At the start it is not known that these are two halls.
-  let apart = at_the_start("1 6 0, 3 4 6, 4 2 0, 13 1 0 | 1 6, 2 7")
-  let name = "one changes something in the one hall, and the other makes a stool and reads"
-  in_halls("\{name}", apart, two(adds(1L, h.hall), tells), ask_halls)
-  in_halls("\{name}, turned", apart, two(tells, adds(1L, h.hall)), ask_halls)
-  let name = "both in the hall whose total is read"
-  in_halls(name, "needs an order", two(adds(4L, h.other), tells), ask_halls)
-  in_halls(
-    "\{name}, turned",
-    "needs an order",
-    two(tells, adds(4L, h.other)),
-    ask_halls,
-  )
 }
 
 ///|
-/// The rows of a set are gone through in no order. One of them makes a stool in a hall that cannot be told, and
-/// the other in one that can.
-async test "a total of a hall in which no two rows of a set change anything" {
+/// One row of a set makes a stool in a hall that cannot be told, and the other in one that can. The other reads the total,
+/// which is one more where the first has had its turn.
+async test "a total that one row of a set moves and another reads" {
   let f = stool.f
   let h = halls.f
   let sum = f.hall.then(hall.f.sum)
   let set = (
+    through : @m.Through[Stool]?,
     on : (@m.Host[Stool, Halls], @m.Event[Stool, Halls]) -> @m.Expr[
       Stool,
       Halls,
@@ -172,6 +206,7 @@ async test "a total of a hall in which no two rows of a set change anything" {
             within=f.hall,
             where_=(_, _) => @m.lit(true),
             rows=@m.OnlyOld,
+            through?,
             (x, e) => {
               @m.when(
                 x[f.k].equals(@m.lit(3L)),
@@ -185,16 +220,29 @@ async test "a total of a hall in which no two rows of a set change anything" {
       })
     }
   }
-  in_halls(
-    "one set, and one row of it makes a stool in the one hall",
-    at_the_start("1 5 0, 3 4 1, 4 2 6, 13 1 0, 24 1 0 | 1 6, 2 7"),
-    set((_, e) => e[h.hall]),
-    ask_halls,
-  )
-  in_halls(
-    "one set, and both make one in the hall whose total is read",
-    "needs an order",
-    set((x, _) => x[f.hall]),
-    ask_halls,
-  )
+  for
+    one in [
+      (None, None),
+      (Some(stool_pen.rows_in_turn(by=[f.k.rising()])), Some(7)),
+      (Some(stool_pen.rows_in_turn(by=[f.k.falling()])), Some(6)),
+    ] {
+    let said = (ends : String) => {
+      match one.1 {
+        None => "needs an order"
+        Some(read) => "1 5 0, 3 4 1, 4 2 \{read}, 13 1 0, 24 1 0 | \{ends}"
+      }
+    }
+    in_halls(
+      "one set, and one row of it makes a stool in the one hall",
+      said("1 6, 2 7"),
+      set(one.0, (_, e) => e[h.hall]),
+      ask_halls,
+    )
+    in_halls(
+      "one set, and both make one in the hall whose total is read",
+      said("1 5, 2 8"),
+      set(one.0, (x, _) => x[f.hall]),
+      ask_halls,
+    )
+  }
 }

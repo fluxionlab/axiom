@@ -215,7 +215,7 @@ async fn needs_order(
       .iter()
       .any(two => {
         says ==
-        "broken: NEEDS-ORDER \{two}: nothing says which of them is first"
+        "broken: NEEDS-ORDER \{two}: nothing says which of them is first, or they are put in one place where nothing tells them apart"
       }) else {
       fail("it says \{@debug.to_string(one)}")
     }

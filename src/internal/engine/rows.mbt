@@ -561,6 +561,7 @@ async fn Work::remove(
   for one in self.facts().pointing_at(key.entity) {
     let (entity, column, too) = one
     guard too else { continue }
+    ledger.seeks(entity, [column])
     let ids = self.ask(() => {
       self.store.children({ entity, column, of: key.id, })
     })

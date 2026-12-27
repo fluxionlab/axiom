@@ -1,7 +1,6 @@
-// Whether an order has to be said is told alike when a rule asks whether the row still counts and when it writes out
-// what that asks. Of a condition of several parts one that is firm and does not hold is enough, and no part that may
-// be changed ever is, whichever of them is written first. Every case is looked at with the two rules written one way
-// round and the other.
+// It comes to the same whether a rule asks if the row still counts or writes out what that asks: for which order the start
+// asks, and what there is afterwards, whoever is first. Every case is looked at with the two rules written one way round
+// and the other.
 
 ///|
 struct Vat {
@@ -50,7 +49,7 @@ let keg_pen : @m.Pen[Keg] = @m.pen(
 let keg : @m.Entity[Keg] = keg_pen.entity()
 
 ///|
-/// One part of what is asked. Only the first may be changed; it is written by nobody here.
+/// One part of what is asked.
 #derive(Eq, Debug)
 priv enum Part {
   Number
@@ -154,6 +153,44 @@ priv struct KegCase {
   /// Those that hold.
   yes : Array[Part]
   turned : Bool
+  /// Whether the first of the two rules is first, if that is said.
+  first : Bool?
+}
+
+///|
+/// Where the first of the two stands, and where the other.
+fn KegCase::places(self : KegCase) -> (Int32?, Int32?) {
+  match self.first {
+    Some(true) => (Some(0), Some(1))
+    Some(false) => (Some(1), Some(0))
+    None => (None, None)
+  }
+}
+
+///|
+/// What there is afterwards, by hand: number, n, m and whether it is ok of each keg; and what is read of the total.
+fn KegCase::by_hand(self : KegCase, first : Bool) -> String {
+  // In one of two states it is all the time.
+  let holds = (part : Part) => part is OneOfTwo || self.yes.contains(part)
+  let all = self.parts.iter().all(holds)
+  let bit = (yes : Bool) => if yes { 1 } else { 0 }
+  let (k, n) = (self.k(), self.n())
+  let another = "9 3 0 0"
+  match self.place {
+    Branch => "\{k} \{n} \{if !first && all { 1 } else { 2 }} 0 | 0"
+    NewBranch => {
+      let many = if first { 2 } else { 3 }
+      "\{k} \{n} \{if all { many } else { 0 }} 0, 7 \{n} 0 0, \{another} | 0"
+    }
+    Chosen => "\{k} \{n} \{bit(first && all)} 0, \{another} | 0"
+    Value => "\{k} \{n} \{bit(first && all)} \{bit(all)}, \{another} | 0"
+    OtherVat => "\{k} \{n} \{bit(all)} 0, \{another} | 0"
+    // It is given two, or goes to the other state, and is not one of them any more if that is asked.
+    Total =>
+      "\{k} 2 0 0 | \{bit(all && !(first && self.parts.contains(Number)))}"
+    TotalMoved =>
+      "\{k} \{n} 0 0 | \{bit(all && !(first && self.parts.contains(State)))}"
+  }
 }
 
 ///|
@@ -199,6 +236,7 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
       }
     },
   )
+  let (one, other) = self.places()
   [
     @m.module_("kegs", [vat.part(), keg.part(), tap.part()], wires=w => {
       w.when_asked(tap, (i, _) => {
@@ -237,37 +275,53 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
             where_=(x, _) => where_(x),
             through=keg_pen.rows_in_turn(by=[f.k.rising()]),
             rows=@m.WithNew,
-            (x, _) => @m.always(keg_pen.apply(x.set(f.m, @m.lit(1L)))),
+            (x, _) => {
+              in_its_turn(
+                keg_pen,
+                other,
+                @m.always(keg_pen.apply(x.set(f.m, @m.lit(1L)))),
+              )
+            },
           )
         }
+        let first = (cases : @m.Cases[Keg, Tap_vat]) => {
+          in_its_turn(keg_pen, one, cases)
+        }
+        let if_holds = (
+          x : @m.Host[Keg, Tap_vat],
+          value : @m.Expr[Keg, Tap_vat, Int64],
+        ) => @m.when(holds(x), keg_pen.apply(x.set(f.m, value))).otherwise(skip)
         let rules = match self.place {
           Branch =>
             [
               @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
-                @m.when(holds(x), keg_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
-                  skip,
-                )
+                first(if_holds(x, @m.lit(1L)))
               }),
               @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
-                @m.always(keg_pen.apply(x.set(f.m, @m.lit(2L))))
+                in_its_turn(
+                  keg_pen,
+                  other,
+                  @m.always(keg_pen.apply(x.set(f.m, @m.lit(2L)))),
+                )
               }),
             ]
           NewBranch =>
             [
               @m.at(keg, e => make(self.k(), e), (x, _) => {
-                @m.when(
-                  holds(x),
-                  keg_pen.apply(x.set(f.m, x[f.vat.then(vat.f.holds)])),
-                ).otherwise(skip)
+                first(if_holds(x, x[f.vat.then(vat.f.holds)]))
               }),
               @m.at(keg, e => make(7L, e), (x, _) => {
-                @m.always(keg_pen.apply(x.set(f.ok, @m.lit(false))))
+                in_its_turn(
+                  keg_pen,
+                  other,
+                  @m.always(keg_pen.apply(x.set(f.ok, @m.lit(false)))),
+                )
               }),
             ]
           Chosen =>
             [
               @m.at(keg, e => make(self.k(), e), (x, _) => {
-                @m.always(keg_pen.apply(x.set(f.ok, @m.lit(false))))
+                first(@m.always(keg_pen.apply(x.set(f.ok, @m.lit(false)))))
               }),
               through(x => {
                 asked_of(
@@ -290,36 +344,45 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
           Value =>
             [
               @m.at(keg, e => make(self.k(), e), (x, _) => {
-                @m.always(keg_pen.apply(x.set(f.ok, holds(x))))
+                first(@m.always(keg_pen.apply(x.set(f.ok, holds(x)))))
               }),
               through(x => x[f.ok]),
             ]
+          // They meet in what the new one is given of its vat.
           OtherVat =>
             [
               @m.at(keg, e => make(self.k(), e), (x, _) => {
-                @m.when(holds(x), keg_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
-                  skip,
-                )
+                in_its_turn(vat_pen, one, if_holds(x, @m.lit(1L)))
               }),
               @m.at(vat, e => @m.by_id(e[i.other]), (x, _) => {
-                @m.always(vat_pen.apply(x.set(vat.f.number, @m.lit(8L))))
+                in_its_turn(
+                  vat_pen,
+                  other,
+                  @m.always(vat_pen.apply(x.set(vat.f.number, @m.lit(8L)))),
+                )
               }),
             ]
           Total | TotalMoved =>
             [
               @m.at(keg, e => @m.by_id(e[i.keg]), (x, _) => {
-                @m.always(
-                  keg_pen.apply(
-                    if self.place is Total {
-                      x.set(f.n, @m.lit(2L))
-                    } else {
-                      x.moves(f.st, from=[P], to=H, or_refuse=no)
-                    },
+                first(
+                  @m.always(
+                    keg_pen.apply(
+                      if self.place is Total {
+                        x.set(f.n, @m.lit(2L))
+                      } else {
+                        x.moves(f.st, from=[P], to=H, or_refuse=no)
+                      },
+                    ),
                   ),
                 )
               }),
               @m.at(vat, e => @m.by_id(e[i.vat]), (x, _) => {
-                @m.always(vat_pen.apply(x.set(vat.f.read, x[vat.f.fit])))
+                in_its_turn(
+                  keg_pen,
+                  other,
+                  @m.always(vat_pen.apply(x.set(vat.f.read, x[vat.f.fit]))),
+                )
               }),
             ]
         }
@@ -359,7 +422,7 @@ fn KegCase::modules(self : KegCase) -> Array[@m.Module] {
 }
 
 ///|
-/// What comes of it, and what is held and noted on the way.
+/// What comes of it; and in what the two meet, where nothing is said of them.
 async fn KegCase::comes_to(self : KegCase, store : @app.Store) -> String {
   let trial = opened(self.modules(), store)
   let at = trial.seed(vat, [
@@ -407,24 +470,79 @@ async fn KegCase::comes_to(self : KegCase, store : @app.Store) -> String {
         ),
       )
     },
-    () => {
-      found(
+    async fn() {
+      let kegs = found(
         trial,
         "SELECT \"k\", \"n\", \"m\", \"ok\" FROM \{@names.table("Keg")} ORDER BY 1",
       )
+      let read = found(
+        trial,
+        "SELECT MAX(\"read\") FROM \{@names.table("Vat")}",
+      )
+      "\{kegs} | \{read}"
     },
   )
   let late = held_late(trial)
-  let notes = trial.layer_notes().length()
+  let asks = what_is_asked(trial)
   trial.close()
-  "\{got}\{late}; \{notes} noted"
+  if asks == "" {
+    "\{got}\{late}"
+  } else {
+    "\{got}\{late}: \{asks}"
+  }
 }
 
 ///|
-async test "whether an order has to be said is told alike of whether the row counts and of what that asks" {
-  let wrong = []
-  let mut met = 0
-  let mut alone = 0
+/// Every way of saying it comes to `at` as long as nothing is said of the two, and to what is worked out by hand where one
+/// of them is first.
+async fn KegCase::is_alike(self : KegCase, at : String) -> Unit {
+  let (a, b) = if self.turned { (2, 1) } else { (1, 2) }
+  let name = "\{@debug.to_string(self.place)}, \{@debug.to_string(self.parts)} of which \{@debug.to_string(self.yes)}, turned \{self.turned}"
+  for first in [None, Some(true), Some(false)] {
+    let expect = match first {
+      Some(first) => self.by_hand(first)
+      None =>
+        if at == "" {
+          assert_eq(self.by_hand(true), self.by_hand(false))
+          self.by_hand(true)
+        } else {
+          "needs an order: TapVat#\{a} ; TapVat#\{b}: \{at}"
+        }
+    }
+    for said in ([InFull, Asked, AskedTwice] : Array[Said]) {
+      // Once is enough for how they are listed, where it is said who is first.
+      if self.turned && first is Some(_) && !(said is InFull) {
+        continue
+      }
+      let case = { ..self, said, first, }
+      let looks = async fn(kind : String, store : @app.Store) {
+        let its = case.comes_to(store)
+        // The rules are told in the order they are listed in.
+        let its = if self.turned {
+          its.replace(old="TapVat#1 ; TapVat#2", new="TapVat#2 ; TapVat#1")
+        } else {
+          its
+        }
+        assert_eq(
+          its,
+          expect,
+          msg="\{name}, \{@debug.to_string(first)}, \{@debug.to_string(said)}, \{kind}",
+        )
+      }
+      looks("SQLite", @app.sqlite(":memory:"))
+      // On the other database a part of them is enough.
+      if said is Asked && !self.turned && first is Some(true) {
+        @bench.on_postgres("gone_by_who", async fn(url) {
+          looks("PostgreSQL", @app.postgres(url))
+        })
+      }
+    }
+  }
+}
+
+///|
+async test "it comes to the same whether it is asked if the row counts or what that asks is written out" {
+  let mut many = 0
   for place in ([Branch, NewBranch, Chosen, Value, Total] : Array[SaidIn]) {
     let all : Array[Array[Part]] = [
       [Number],
@@ -436,120 +554,64 @@ async test "whether an order has to be said is told alike of whether the row cou
       [State, Key],
     ]
     for parts in all {
-      // Of a total that does not go by the number the first rule changes nothing.
-      let quiet = place is Total && !parts.contains(Number)
+      let at = match place {
+        Branch => "Keg.m"
+        NewBranch => "which Keg there are, Vat.holds"
+        Chosen => "which Keg there are"
+        Value => "which Keg there are, Keg.ok"
+        // Of a total that does not go by the number the first rule changes nothing.
+        _ => if parts.contains(Number) { "Vat.fit" } else { "" }
+      }
       let mut ways : Array[Array[Part]] = [[]]
       for part in parts {
         ways = [..ways, ..ways.map(way => [..way, part])]
       }
       for yes in ways {
         for turned in [false, true] {
-          let case = { place, said: InFull, parts, yes, turned, }
-          let at = "\{@debug.to_string(place)}, \{@debug.to_string(parts)} of which \{@debug.to_string(yes)}, turned \{turned}"
-          let its = case.comes_to(@app.sqlite(":memory:"))
-          // A part that is firm and does not hold tells it, and nothing else does. What is written down is firm
-          // only if all of it is. Reading a total that another changes needs no order, but it is noted.
-          let told = quiet ||
-            (
-              parts.iter().any(p => p != Number && !yes.contains(p)) &&
-              !(place is Value && parts.contains(Number))
-            )
-          let is_told = if place is Total {
-            its.has_suffix("; 2 noted")
-          } else {
-            !its.has_prefix("needs an order")
-          }
-          if told != is_told || its.contains("BROKEN") {
-            wrong.push("\n\{at}: written out: \{its}")
-          }
-          if told {
-            alone += 1
-          } else {
-            met += 1
-          }
-          for said in ([Asked, AskedTwice] : Array[Said]) {
-            let case = { ..case, said, }
-            let looks = async fn(kind : String, store : @app.Store) {
-              let mine = case.comes_to(store)
-              if mine != its {
-                wrong.push(
-                  "\n\{at}, \{kind}: \{@debug.to_string(said)}: \{mine} | written out: \{its}",
-                )
-              }
-            }
-            looks("SQLite", @app.sqlite(":memory:"))
-            // It is told before anything is written, so that on the other database a part of them is enough.
-            if said is Asked && !turned {
-              @bench.on_postgres("gone_by_who", async fn(url) {
-                looks("PostgreSQL", @app.postgres(url))
-              })
-            }
-          }
+          let case = { place, said: InFull, parts, yes, turned, first: None, }
+          case.is_alike(at)
+          many += 1
         }
       }
     }
   }
-  assert_eq(wrong.join(""), "")
-  assert_eq((alone, met), (104, 116))
+  assert_eq(many, 220)
 }
 
 ///|
-/// Where one part of what a total asks goes by what is written, and comes to the same before and after, the total
-/// is let be, whatever the other parts are.
-async test "a total is let be alike where the part of it that is written about comes to the same" {
+/// Where one part of what a total asks goes by what is written, and comes to the same before and after, the total stays
+/// what it was. It has to be said all the same who is first.
+async test "a total that goes by what is written, and may come to the same" {
   for
     parts in (
       [[OneOfTwo], [OneOfTwo, Number], [Number, OneOfTwo], [State]] :
       Array[Array[Part]]) {
     for number in ([[], [Number]] : Array[Array[Part]]) {
       let yes = [Part::State, ..number]
-      let case = { place: TotalMoved, said: InFull, parts, yes, turned: false, }
-      let at = "\{@debug.to_string(parts)}, \{@debug.to_string(number)}"
-      let its = case.comes_to(@app.sqlite(":memory:"))
-      assert_eq(
-        its,
-        "5 \{case.n()} 0 0; \{if parts is [State] { 3 } else { 2 }} noted",
-        msg=at,
-      )
-      for said in ([Asked, AskedTwice] : Array[Said]) {
-        let case = { ..case, said, }
-        on_both_kinds((kind, store) => {
-          assert_eq(case.comes_to(store), its, msg="\{at}, \{kind}")
-        })
-      }
+      {
+        place: TotalMoved,
+        said: InFull,
+        parts,
+        yes,
+        turned: false,
+        first: None,
+      }.is_alike("Vat.fit")
     }
   }
 }
 
 ///|
-/// What another vat holds is nothing to a keg that is made in this one.
+/// What another vat holds is nothing to a keg that is made in this one. That it is another is not told by the columns.
 async test "a row above is asked for alike of a row that is made" {
   for number in ([[], [Number]] : Array[Array[Part]]) {
-    let case = {
+    let yes : Array[Part] = if number is [] { [] } else { [Number, Above] }
+    {
       place: OtherVat,
       said: InFull,
       parts: [Above],
-      yes: number,
+      yes,
       turned: false,
-    }
-    let its = case.comes_to(@app.sqlite(":memory:"))
-    assert_eq(
-      its,
-      "5 \{case.n()} \{if number is [] { 0 } else { 1 }} 0, 9 3 0 0; 2 noted",
-    )
-    for said in ([Asked, AskedTwice] : Array[Said]) {
-      let case = { ..case, said, }
-      on_both_kinds((kind, store) => {
-        assert_eq(case.comes_to(store), its, msg=kind)
-      })
-    }
+      first: None,
+    }.is_alike("Vat.number")
   }
-}
-
-///|
-async fn on_both_kinds(run : async (String, @app.Store) -> Unit) -> Unit {
-  run("SQLite", @app.sqlite(":memory:"))
-  @bench.on_postgres("gone_by_who", async fn(url) {
-    run("PostgreSQL", @app.postgres(url))
-  })
 }

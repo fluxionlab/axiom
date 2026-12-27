@@ -1,0 +1,14 @@
+// Somebody is erased, and then every table there is, the application's and the kernel's, is searched for what was his.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/trial",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"

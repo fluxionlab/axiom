@@ -51,6 +51,9 @@ pub(all) struct Asks {
   /// Not of one row that is known by its id: which there are has been asked, by a key, a set or a number of rows. So a new
   /// one matters.
   mut which : Bool
+  /// Where there is none with that key, the rule makes it. So it cannot leave out what the others have made: there would be
+  /// two then.
+  mut makes_sure : Bool
   /// The rule itself says it; else it is only asked by computed columns, by these.
   mut said : Bool
   through : Array[Kind]
@@ -247,6 +250,7 @@ fn Looking::asks(self : Looking, kind : Kind) -> Asks {
     cause: false,
     other: false,
     which: false,
+    makes_sure: false,
     said: false,
     through: [],
   })
@@ -553,6 +557,7 @@ fn Looking::find(
     OrBorn(key~, cells, rest~) => {
       self.values(cells, nobody)
       self.keyed(entity, key)
+      self.asks(There(entity)).makes_sure = true
       self.values(rest, nobody)
       self.comes(entity)
     }
@@ -716,9 +721,10 @@ fn Touches::goes_by_what(
 
 ///|
 /// Whether it matters to it who is first there. Not where it is said that it goes by what was there before. But a row that it
-/// writes into, or takes away, has to be there still.
+/// writes into, or takes away, has to be there still, and whoever makes sure of a row has to find the one that is there.
 fn Touches::minds(self : Touches, at : Kind, does : Does) -> Bool {
   !self.as_read.contains(at) ||
+  (does.comes && self.asks.get(at) is Some({ makes_sure: true, .. })) ||
   (
     at is There(entity) &&
     (does.goes || does.along || does.stands) &&

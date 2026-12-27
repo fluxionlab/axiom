@@ -59,13 +59,11 @@ let sheet_pen : @m.Pen[Sheet] = @m.pen(
 let sheet : @m.Entity[Sheet] = sheet_pen.entity()
 
 ///|
-/// Somebody tidies two folders and a sheet, and may put new sheets into the first.
+/// Somebody tidies two folders and a sheet.
 struct File_ {
   one : @m.Field[File_, @m.Id[Folder], @m.Found]
   two : @m.Field[File_, @m.Id[Folder], @m.Found]
   sheet : @m.Field[File_, @m.Id[Sheet], @m.Found]
-  put : @m.Field[File_, Array[Int64], @m.Told]
-  rows : @m.Appends[File_, Sheet]
 }
 
 ///|
@@ -79,9 +77,32 @@ let file_ : @m.Interaction[File_, Unit, @m.System] = @m.interaction(
       one: i.arg_row("one", folder.name, missing=no, on_its_own=why),
       two: i.arg_row("two", folder.name, missing=no, on_its_own=why),
       sheet: i.arg_row("sheet", sheet.name, missing=no, on_its_own=why),
-      put: i.arg("put", @m.list(@m.int)),
-      rows: i.appends(sheet),
     }
+  },
+)
+
+///|
+/// Somebody puts new sheets into a folder.
+struct Put_ {
+  one : @m.Field[Put_, @m.Id[Folder], @m.Found]
+  put : @m.Field[Put_, Array[Int64], @m.Told]
+  rows : @m.Appends[Put_, Sheet]
+}
+
+///|
+let put_ : @m.Interaction[Put_, Unit, @m.System] = @m.interaction(
+  "Put",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    one: i.arg_row(
+      "one",
+      folder.name,
+      missing=no,
+      on_its_own="for this example",
+    ),
+    put: i.arg("put", @m.list(@m.int)),
+    rows: i.appends(sheet),
   },
   decide=(_, args, i) => {
     args[i.put].map(k => {
@@ -98,13 +119,14 @@ let file_ : @m.Interaction[File_, Unit, @m.System] = @m.interaction(
 ///|
 /// `sheets`: in which folder, 0 or 1, the number, n, and the place of the one it is pinned to. The
 /// first is the one that is named. `apart`: the folders are in two drawers. What is there afterwards:
-/// number and n of each sheet, n and total of each folder, and the number of each drawer.
+/// number and n of each sheet, n and total of each folder, and the number of each drawer. With `put` sheets with these
+/// numbers are put into the first folder, and nothing is tidied.
 async fn files(
   name : String,
   expect : String,
   sheets : Array[(Int32, Int64, Int64, Int32?)],
   rules : (File_) -> Array[@m.Step[File_]],
-  put~ : Array[Int64] = [],
+  put? : Array[Int64],
   apart~ : Bool = false,
   more~ : Array[@m.Part] = [],
   tables~ : Array[(String, String)] = [
@@ -113,11 +135,18 @@ async fn files(
     ("Drawer", "\"most\", 0"),
   ],
   wires~ : (@m.Wiring) -> Unit = _ => (),
-  noted~ : (Array[String]) -> Unit raise = _ => (),
+  asks~ : String = "",
 ) -> Unit {
   let m = @m.module_(
     "files",
-    [drawer.part(), folder.part(), sheet.part(), file_.part(), ..more],
+    [
+      drawer.part(),
+      folder.part(),
+      sheet.part(),
+      file_.part(),
+      put_.part(),
+      ..more,
+    ],
     wires=w => {
       w.compute(
         folder.f.sum,
@@ -127,7 +156,7 @@ async fn files(
       wires(w)
     },
   )
-  came(name, expect, m, tables, async fn(t) {
+  came(name, expect, m, tables, asks~, async fn(t) {
     let first = t.seed(drawer, [@trial.holds(drawer.f.most, 0L)])
     let second = if apart {
       t.seed(drawer, [@trial.holds(drawer.f.most, 0L)])
@@ -154,17 +183,25 @@ async fn files(
         ]),
       )
     }
-    ignore(
-      t
-      .app()
-      .dispatch(file_, by=t.door().system("c"), [
-        file_.f.one.to(folders[0]),
-        file_.f.two.to(folders[1]),
-        file_.f.sheet.to(ids[0]),
-        file_.f.put.to(put),
-      ]),
-    )
-    noted(t.layer_notes())
+    let by = t.door().system("c")
+    match put {
+      Some(put) =>
+        ignore(
+          t
+          .app()
+          .dispatch(put_, by~, [put_.f.one.to(folders[0]), put_.f.put.to(put)]),
+        )
+      None =>
+        ignore(
+          t
+          .app()
+          .dispatch(file_, by~, [
+            file_.f.one.to(folders[0]),
+            file_.f.two.to(folders[1]),
+            file_.f.sheet.to(ids[0]),
+          ]),
+        )
+    }
   })
 }
 
@@ -175,7 +212,11 @@ fn folder_goes(
   place : Int32?,
 ) -> @m.Step[File_] {
   @m.at(folder, e => @m.by_id(e[of]), (x, _) => {
-    in_its_turn(sheet_pen, place, @m.always(folder_pen.apply(x.remove())))
+    in_its_turn(
+      folder_pen,
+      place,
+      in_its_turn(sheet_pen, place, @m.always(folder_pen.apply(x.remove()))),
+    )
   })
 }
 
@@ -202,11 +243,21 @@ fn gives_five(k : Int64, place : Int32?) -> @m.Step[File_] {
 
 ///|
 async test "what goes along with a row is told as well as the row itself" {
+  let folders_and_sheets = "File#1 ; File#2: which Folder there are, which Sheet there are"
+  let each_its_own : Array[(Int32, Int64, Int64, Int32?)] = [
+    (0, 1L, 1L, None),
+    (0, 2L, 1L, None),
+    (1, 3L, 1L, None),
+  ]
+  files("two folders go, each with its own sheets", " |  | 0 0", each_its_own, i => {
+    [folder_goes(i.one, Some(0)), folder_goes(i.two, Some(1))]
+  })
   files(
-    "two folders go, each with its own sheets",
-    at_the_start(" |  | 0 0"),
-    [(0, 1L, 1L, None), (0, 2L, 1L, None), (1, 3L, 1L, None)],
+    "two folders go, each with its own sheets, and nothing is said",
+    "needs an order",
+    each_its_own,
     i => [folder_goes(i.one, None), folder_goes(i.two, None)],
+    asks=folders_and_sheets,
   )
   // The third is in the one folder and pinned to a sheet of the other. Both take it along, but not
   // the same with it, so that it has to be said who is first; it is gone either way.
@@ -215,22 +266,26 @@ async test "what goes along with a row is told as well as the row itself" {
     (0, 2L, 1L, None),
     (0, 3L, 1L, Some(0)),
   ]
-  files("a sheet that would go with either", "needs an order", either, i => {
-    [folder_goes(i.one, None), folder_goes(i.two, None)]
-  })
+  files(
+    "a sheet that would go with either",
+    "needs an order",
+    either,
+    i => [folder_goes(i.one, None), folder_goes(i.two, None)],
+    asks=folders_and_sheets,
+  )
   for one in [(0, 1), (1, 0)] {
     files(
       "a sheet that would go with either, the folders one after the other",
-      at_the_start(" |  | 0 0"),
+      " |  | 0 0",
       either,
       i => [folder_goes(i.one, Some(one.0)), folder_goes(i.two, Some(one.1))],
     )
   }
   files(
     "a folder goes, and a sheet of the other is written to",
-    at_the_start("2 5 | 2 5 | 0 0"),
+    "2 5 | 2 5 | 0 0",
     [(0, 1L, 1L, None), (1, 2L, 1L, None)],
-    i => [folder_goes(i.one, None), gives_five(2L, None)],
+    i => [folder_goes(i.one, Some(0)), gives_five(2L, Some(1))],
   )
   // Eight in a line, each pinned to the one before it; only the first is in the folder that goes.
   let line : Array[(Int32, Int64, Int64, Int32?)] = Array::makei(8, i => {
@@ -245,35 +300,37 @@ async test "what goes along with a row is told as well as the row itself" {
     [folder_goes(i.one, None), gives_five(8L, None)]
   })
   files(
-    "one beside the line is written to",
-    at_the_start("9 5 | 2 5 | 0 0"),
+    "one beside the line is written to, and nothing is said",
+    "needs an order",
     line,
     i => [folder_goes(i.one, None), gives_five(9L, None)],
+    asks="File#1 ; File#2: which Sheet there are",
   )
-  files(
-    "it is written to first, and then it goes",
-    at_the_start("9 1 | 2 1 | 0 0"),
-    line,
-    i => [folder_goes(i.one, Some(1)), gives_five(8L, Some(0))],
-  )
-  files(
-    "it has gone when it would be written to",
-    at_the_start("9 1 | 2 1 | 0 0"),
-    line,
-    i => [folder_goes(i.one, Some(0)), gives_five(8L, Some(1))],
-  )
+  files("one beside the line is written to", "9 5 | 2 5 | 0 0", line, i => {
+    [folder_goes(i.one, Some(0)), gives_five(9L, Some(1))]
+  })
+  files("it is written to first, and then it goes", "9 1 | 2 1 | 0 0", line, i => {
+    [folder_goes(i.one, Some(1)), gives_five(8L, Some(0))]
+  })
+  files("it has gone when it would be written to", "9 1 | 2 1 | 0 0", line, i => {
+    [folder_goes(i.one, Some(0)), gives_five(8L, Some(1))]
+  })
 }
 
 ///|
 /// The one that goes is found by its number, and leaves this number. The one pinned to it leaves its own.
 async test "a sheet found by its number goes, and one pinned to it" {
   let f = sheet.f
-  let goes = @m.at(
-    sheet,
-    _ => @m.by_key([f.k.matches(@m.lit(1L))], missing=@m.skip(why="none")),
-    (x, _ : @m.Event[Sheet, File_]) => @m.always(sheet_pen.apply(x.remove())),
-  )
-  let looks = (i : File_, k : Int64) => {
+  let goes = (place : Int32?) => {
+    @m.at(
+      sheet,
+      _ => @m.by_key([f.k.matches(@m.lit(1L))], missing=@m.skip(why="none")),
+      (x, _ : @m.Event[Sheet, File_]) => {
+        in_its_turn(sheet_pen, place, @m.always(sheet_pen.apply(x.remove())))
+      },
+    )
+  }
+  let looks = (i : File_, k : Int64, place : Int32?) => {
     @m.at(
       sheet,
       e => {
@@ -289,7 +346,9 @@ async test "a sheet found by its number goes, and one pinned to it" {
           }),
         )
       },
-      (_, _) => @m.always(@m.skip(why="there is one")),
+      (_, _) => {
+        in_its_turn(sheet_pen, place, @m.always(@m.skip(why="there is one")))
+      },
     )
   }
   let pinned : Array[(Int32, Int64, Int64, Int32?)] = [
@@ -297,15 +356,27 @@ async test "a sheet found by its number goes, and one pinned to it" {
     (0, 2L, 1L, Some(0)),
     (1, 3L, 1L, None),
   ]
+  // Whether the number is that of the one that goes, of the one that goes along or of another, it is asked alike. After
+  // they have gone both numbers are free, and before that there is one with each.
   for
     one in [
-      (1L, "needs an order"),
-      (2L, "needs an order"),
-      // The one that goes along might have this number.
-      (3L, at_the_start("3 1 | 1 0, 2 1 | 0 0")),
+      (1L, "1 7, 3 1 | 1 0, 2 8 | 0 0"),
+      (2L, "2 7, 3 1 | 1 0, 2 8 | 0 0"),
+      (3L, "3 1 | 1 0, 2 1 | 0 0"),
     ] {
-    files("number \{one.0} is looked for", one.1, pinned, i => {
-      [goes, looks(i, one.0)]
+    let (k, afterwards) = one
+    files(
+      "number \{k} is looked for",
+      "needs an order",
+      pinned,
+      i => [goes(None), looks(i, k, None)],
+      asks="File#1 ; File#2: which Sheet there are",
+    )
+    files("number \{k} is looked for afterwards", afterwards, pinned, i => {
+      [goes(Some(0)), looks(i, k, Some(1))]
+    })
+    files("number \{k} is looked for before", "3 1 | 1 0, 2 1 | 0 0", pinned, i => {
+      [goes(Some(1)), looks(i, k, Some(0))]
     })
   }
 }
@@ -317,24 +388,22 @@ async test "a sheet found by its number goes, and one pinned to it" {
 async test "a row by whose going a number comes free is not the one that has it then" {
   files(
     "the drawer is told what the folder had",
-    at_the_start(" | 2 0 | 1 0"),
+    " | 2 0 | 1 0",
     [(0, 8L, 1L, None)],
     i => {
       [
-        folder_goes(i.one, Some(0)),
-        gives_five(8L, Some(1)),
+        folder_goes(i.one, Some(1)),
+        gives_five(8L, Some(2)),
         @m.at(drawer, e => @m.by_id(e[i.two.then(folder.f.drawer)]), (x, e) => {
-          @m.always(
-            drawer_pen.apply(x.set(drawer.f.most, e[i.one.then(folder.f.n)])),
+          // It goes by a folder, and the first takes one away: afterwards there is none to read of.
+          folder_pen.in_turn(
+            place=0,
+            @m.always(
+              drawer_pen.apply(x.set(drawer.f.most, e[i.one.then(folder.f.n)])),
+            ),
           )
         }),
       ]
-    },
-    noted=notes => {
-      let of = notes.filter(n => n.contains("Folder.n"))
-      guard of is [_, ..] && of.iter().all(n => n.contains("which File#1")) else {
-        fail("only the first changes what the folder says: \{notes.join("; ")}")
-      }
     },
   )
 }
@@ -345,26 +414,58 @@ async test "how far a rule reaches does not hang on what has been read already" 
   let marks = (
     of : (@m.Event[Drawer, File_]) -> @m.Expr[Drawer, File_, @m.Id[Drawer]],
     n : Int64,
+    place : Int32?,
   ) => {
     @m.at(drawer, e => @m.by_id(of(e)), (x, _) => {
-      @m.always(drawer_pen.apply(x.set(f.most, @m.lit(n))))
+      in_its_turn(
+        drawer_pen,
+        place,
+        @m.always(drawer_pen.apply(x.set(f.most, @m.lit(n)))),
+      )
     })
   }
   // The folder of the sheet is read by nobody else.
-  let both = (i : File_) => {
+  let both = (i : File_, first : Int32?, second : Int32?) => {
     [
-      marks(e => e[i.one.then(folder.f.drawer)], 3L),
-      marks(e => e[i.sheet.then(sheet.f.folder).then(folder.f.drawer)], 4L),
+      marks(e => e[i.one.then(folder.f.drawer)], 3L, first),
+      marks(
+        e => e[i.sheet.then(sheet.f.folder).then(folder.f.drawer)],
+        4L,
+        second,
+      ),
     ]
+  }
+  let one : Array[(Int32, Int64, Int64, Int32?)] = [(1, 1L, 1L, None)]
+  for apart in [true, false] {
+    let how = if apart { "another one" } else { "the same" }
+    files(
+      "the drawer of the folder the sheet is in is \{how}, and nothing is said",
+      "needs an order",
+      one,
+      i => both(i, None, None),
+      apart~,
+      asks="File#1 ; File#2: Drawer.most",
+    )
   }
   files(
     "the drawer of the folder the sheet is in is another one",
-    at_the_start("1 1 | 1 0, 2 1 | 3 0, 4 0"),
-    [(1, 1L, 1L, None)],
-    both,
+    "1 1 | 1 0, 2 1 | 3 0, 4 0",
+    one,
+    i => both(i, Some(0), Some(1)),
     apart=true,
   )
-  files("it is the same", "needs an order", [(1, 1L, 1L, None)], both)
+  files(
+    "it is the same, and the sheet's is last",
+    "1 1 | 1 0, 2 1 | 4 0",
+    one,
+    i => both(i, Some(0), Some(1)),
+  )
+  files(
+    "it is the same, and the sheet's is first",
+    "1 1 | 1 0, 2 1 | 3 0",
+    one,
+    i => both(i, Some(1), Some(0)),
+  )
 }
 
 ///|
@@ -512,4 +613,26 @@ async test "what is made where there is no row to be about goes by what has caus
       label_pen.in_turn(place=0, by=[e[sheet.f.k].first_least()], cases)
     })
   }
+}
+
+///|
+/// What the decision hands over is there before any rule has its turn, and no rule can be put before it or after it.
+async test "a folder does not go in the request that puts sheets into another" {
+  files(
+    "the second goes, and one is put into the first",
+    "needs an order",
+    [(1, 1L, 1L, None)],
+    _ => [],
+    put=[8L],
+    wires=w => {
+      w.when_asked(put_, (i, _) => {
+        [
+          @m.at(folder, e => @m.by_id(e[i.one]), (x, _) => {
+            @m.always(folder_pen.apply(x.remove()))
+          }),
+        ]
+      })
+    },
+    asks="Put#1 ; what the decision hands over: which Sheet there are",
+  )
 }

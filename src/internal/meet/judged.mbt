@@ -295,15 +295,22 @@ fn One::hear(
   }
   @order.Seats::of(rules.map(a => a.step), as_it_was~, (i, j) => {
     let (a, b) = (rules[i], rules[j])
-    let at = self.meet(a, b)
+    let meet = self.meet(a, b)
+    // Whoever goes by what was there before need not say when it has its turn. Where a pen says it all the same, that is held
+    // against it.
+    let old = [..self.as_it_was(a, b), ..self.as_it_was(b, a)]
     // Which of two refusals is told is all that hangs on who is first.
-    let refuse = at is [] &&
+    let at = if meet is [] &&
+      old is [] &&
       @order.may_refuse(a.step) &&
-      @order.may_refuse(b.step)
-    let at = if refuse { a.touches.both_ask(b.touches) } else { at }
+      @order.may_refuse(b.step) {
+      a.touches.both_ask(b.touches)
+    } else {
+      [..meet, ..old]
+    }
     guard at is [_, ..] && self.may_ever_both(a, b) else { return None }
     let said = self.says_of(a, b, at)
-    guard !(refuse && said.count is []) else { return None }
+    guard !(meet is [] && said.count is []) else { return None }
     for name in [a.step.name, b.step.name] {
       for pen in said.pens {
         self.heard.add(name, pen, false, said.count.contains(pen), true)
@@ -382,9 +389,14 @@ fn One::look_at_handed(
     a.touches.as_it_was(handed),
   )
   let at = handed.meets(a.touches)
-  if at is [_, ..] {
-    tell(Meeting::new(a.step, a.step, at, Handed))
+  guard at is [_, ..] else { return }
+  let old = a.touches.reading(at)
+  let as_read = if handed.meets(old) is [] {
+    [(a.step.name, old.as_it_was(handed))]
+  } else {
+    []
   }
+  tell({ ..Meeting::new(a.step, a.step, at, Handed), as_read, })
 }
 
 ///|

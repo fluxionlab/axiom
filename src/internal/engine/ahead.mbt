@@ -220,9 +220,13 @@ fn Work::leads_to(self : Work, entity : String, column : String) -> String? {
 /// for all of them at once, as far as it is foretold.
 async fn Work::totals_ahead(self : Work, layer : Int32) -> Unit {
   let of : Map[(Int32, String), @plan.DerivedPlan] = Map([])
-  self.taken_from(self.run.engine.index.taken, layer, (place, d, group, _) => {
-    of[(place, group)] = d
-  })
+  self.taken_from(self.run.engine.index.taken, layer, (
+    place,
+    d,
+    group,
+    _,
+    moves,
+  ) => if moves { of[(place, group)] = d })
   self.read_ahead(of.to_array(), one => {
     let ((_, group), d) = one
     each_as_far(self.store.hosts_in(d, group), id => {
@@ -243,10 +247,21 @@ fn Work::lines_of(
   for at, _ in into {
     out[at] = 0
   }
-  self.taken_from(self.run.engine.index.lines, layer, (place, d, of, there) => {
+  let written : Map[(Int32, String), Int32] = Map([])
+  self.taken_from(self.run.engine.index.lines, layer, (
+    place,
+    d,
+    of,
+    there,
+    moves,
+  ) => {
     if there {
-      // One that is there may be among the first of them, and then the next after it is wanted.
-      out[(place, of)] = out.get((place, of)).unwrap_or(0) + 1
+      // One that is there may be among the first of them, and then the next after it is wanted: of one that is written
+      // the database cannot tell any more where it stands, though it may stand as before.
+      written[(place, of)] = written.get((place, of)).unwrap_or(0) + 1
+      if moves && !out.contains((place, of)) {
+        out[(place, of)] = 0
+      }
     } else if !out.contains((place, of)) && self.is_for_one_there(d, of) {
       out[(place, of)] = 0
     }
@@ -254,8 +269,8 @@ fn Work::lines_of(
   // Where all of a group may go, the row that stands for them goes too, and whoever puts one there after that is the
   // first again.
   let may_go : Map[(String, String), (@plan.DerivedPlan, Int64)] = Map([])
-  self.taken_from(self.run.engine.index.taken, layer, (_, d, of, there) => {
-    if there && self.projects(d) {
+  self.taken_from(self.run.engine.index.taken, layer, (_, d, of, there, moves) => {
+    if there && moves && self.projects(d) {
       let many = may_go.get((d.entity, of)).map_or(0L, x => x.1)
       may_go[(d.entity, of)] = (d, many + 1L)
     }
@@ -275,18 +290,23 @@ fn Work::lines_of(
       out[at] = 0
     }
   }
+  for at, _ in out {
+    if written.get(at) is Some(many) {
+      out[at] = many
+    }
+  }
   out
 }
 
 ///|
 /// Tells of all that is computed whether the rules of this layer may touch a row it is taken from, as far as that is
-/// foretold: which one it is, its place, the group, and whether the one touched is in that group already. Where it can be
-/// told that what is computed stays as it is, nothing is.
+/// foretold: which one it is, its place, the group, whether the one touched is in that group already, and whether what is
+/// computed may be another by that. Where it can be told that it stays as it is, it is not.
 fn Work::taken_from(
   self : Work,
   computed : Map[String, Array[(Int32, @plan.DerivedPlan)]],
   layer : Int32,
-  tell : (Int32, @plan.DerivedPlan, String, Bool) -> Unit,
+  tell : (Int32, @plan.DerivedPlan, String, Bool, Bool) -> Unit,
 ) -> Unit {
   guard !computed.is_empty() else { return }
   // `there`: it is there already, and not only now born.
@@ -305,23 +325,33 @@ fn Work::taken_from(
     for one in all {
       let (place, d) = one
       let own = d.own_columns()
-      guard !there || writes.iter().any(w => w.0 == GONE || own.contains(w.0)) else {
-        continue
-      }
-      if there &&
-        every.iter().filter(w => w.0 == GONE || own.contains(w.0)).to_array()
-        is [(column, [{ all: [{ value: Some(value), .. }], untold: None, .. }])] &&
-        column != GONE &&
-        self.comes_to_the_same(key, d, cells, column, value) {
-        continue
-      }
+      guard !(there && writes is []) else { continue }
+      let stays = there &&
+        (
+          !writes.iter().any(w => w.0 == GONE || own.contains(w.0)) ||
+          (
+            every
+            .iter()
+            .filter(w => w.0 == GONE || own.contains(w.0))
+            .to_array()
+            is [
+              (column, [{ all: [{ value: Some(value), .. }], untold: None, .. }]
+              ),
+            ] &&
+            column != GONE &&
+            self.comes_to_the_same(key, d, cells, column, value)
+          )
+        )
       let was = if there {
         self.known_group(() => self.store.group_in(d, cells))
       } else {
         self.told_group(d, cells)
       }
       if was is Some(of) {
-        tell(place, d, of, there)
+        tell(place, d, of, there, !stays)
+      }
+      if stays {
+        continue
       }
       let come = []
       for cells in written_into(d.by.columns(), cells, writes) {
@@ -329,7 +359,7 @@ fn Work::taken_from(
           Some(of) != was &&
           !come.contains(of) {
           come.push(of)
-          tell(place, d, of, false)
+          tell(place, d, of, false, true)
         }
       }
     }

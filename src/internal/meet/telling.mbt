@@ -163,9 +163,14 @@ pub fn Meeting::text(self : Meeting) -> String {
       }
     Rows =>
       "\{unsaid}. Say through=rows_in_turn() \{whose}: that alone goes by the ids of the rows, and each finds what those before it have done. Where it matters which is first, say by what with by=\{old("Or, where each is to go by what was there before the others,")}"
-    // It is there before any rule has its turn, and none of them can be told to come before it.
+    // It is there before any rule has its turn, and none of them can be told to come before it. Whoever takes a number of the
+    // same row of numbers cannot go by what was there before either.
     Handed =>
-      "\{in_}. No rule can be put before or after what a decision hands over. Let the birth of that row cause the rule, or let the rule take only the rows that were there before (rows=OnlyOld)"
+      if self.as_read is [] {
+        "\{in_}. No rule can be put before or after what a decision hands over. Let the birth of that row cause the rule"
+      } else {
+        "\{in_}. No rule can be put before or after what a decision hands over\{old("Where the rule is to go by what was there before the decision,")}. Where it is to go by what is there after it, let the birth of that row cause the rule"
+      }
     Tie =>
       "\{in_}. They may be alike in all that in_turn goes by: the ids of the rows that have caused them tell then which is first"
     Level(level) =>

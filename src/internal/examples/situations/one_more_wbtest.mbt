@@ -451,16 +451,20 @@ async fn swapped(
           )
         }),
         @m.at(dock, e => @m.by_id(e[i.dock]), (_, e) => {
-          @m.always(
-            crate__pen.births(_ => {
-              [
-                f.dock.from(e[i.dock]),
-                f.on.from(@m.none()),
-                f.k.from(@m.lit(9L)),
-                f.n.from(@m.lit(comes)),
-                f.st.born(D),
-              ]
-            }),
+          in_its_turn(
+            crate__pen,
+            Some(1),
+            @m.always(
+              crate__pen.births(_ => {
+                [
+                  f.dock.from(e[i.dock]),
+                  f.on.from(@m.none()),
+                  f.k.from(@m.lit(9L)),
+                  f.n.from(@m.lit(comes)),
+                  f.st.born(D),
+                ]
+              }),
+            ),
           )
         }),
       ]

@@ -395,69 +395,97 @@ async test "one account" {
     [50L, -120L],
     has=100L,
   )
-  let full = acc_module([], more=w => {
-    w.on(pick.born(), [
-      @m.at(ent, e => @m.by_id(e[pick.f.ent]), (x, _) => {
-        @m.always(
-          ent_pen.apply(x.moves(ent.f.st, from=[P], to=H, or_refuse=no)),
-        )
-      }),
-    ])
-    w.on(ent.f.st.enters(H), [
-      @m.at(acc, e => @m.by_id(e[ent.f.acc]), (a, _) => {
-        @m.when(
-          a[acc.f.held].at_least(@m.lit(2L)),
-          acc_pen.apply(a.moves(acc.f.st, from=[P], to=H, or_refuse=no)),
-        ).otherwise(@m.skip(why="some left"))
-      }),
-    ])
-    w.on(acc.f.st.enters(H), [
-      @m.each(
-        ent,
-        within=ent.f.acc,
-        of=e => e.id(),
-        where_=(x, _) => x[ent.f.st].among([P]),
-        through=@m.any_order(why="each on its own"),
-        door=@m.still_open(why="for this example"),
-        (x, _) => {
-          @m.always(
-            ent_pen.apply(x.moves(ent.f.st, from=[P], to=D, or_refuse=no)),
+  // Each rule here has two causes. That they are on their own rows, or do what the other has done, is not told by the columns.
+  let full = (place : Int32?) => {
+    acc_module([], more=w => {
+      w.on(pick.born(), [
+        @m.at(ent, e => @m.by_id(e[pick.f.ent]), (x, _) => {
+          in_its_turn(
+            ent_pen,
+            place,
+            @m.always(
+              ent_pen.apply(x.moves(ent.f.st, from=[P], to=H, or_refuse=no)),
+            ),
           )
-        },
-      ),
-    ])
-  })
-  came(
-    "full: it ends once, and the others are told",
-    "h 1 | 1 h, 2 h, 3 d",
-    full,
-    [("Acc", "\"st\", 1"), ("Ent", "\"amount\", \"st\"")],
-    async fn(t) {
-      let id = t.seed(acc, [
-        @trial.holds(acc.f.cap, 2L),
-        @trial.holds(acc.f.st, P),
+        }),
       ])
-      let e = []
-      for n in [1L, 2L, 3L] {
-        e.push(
-          t.seed(ent, [
-            @trial.holds(ent.f.acc, id),
-            @trial.holds(ent.f.amount, n),
-            @trial.holds(ent.f.after, 0L),
-            @trial.holds(ent.f.st, P),
+      w.on(ent.f.st.enters(H), [
+        @m.at(acc, e => @m.by_id(e[ent.f.acc]), (a, _) => {
+          in_its_turn(
+            acc_pen,
+            place,
+            @m.when(
+              a[acc.f.held].at_least(@m.lit(2L)),
+              acc_pen.apply(a.moves(acc.f.st, from=[P], to=H, or_refuse=no)),
+            ).otherwise(@m.skip(why="some left")),
+          )
+        }),
+      ])
+      w.on(acc.f.st.enters(H), [
+        @m.each(
+          ent,
+          within=ent.f.acc,
+          of=e => e.id(),
+          where_=(x, _) => x[ent.f.st].among([P]),
+          through=@m.any_order(why="each on its own"),
+          door=@m.still_open(why="for this example"),
+          (x, _) => {
+            in_its_turn(
+              ent_pen,
+              place,
+              @m.always(
+                ent_pen.apply(x.moves(ent.f.st, from=[P], to=D, or_refuse=no)),
+              ),
+            )
+          },
+        ),
+      ])
+    })
+  }
+  for place in [Some(0), None] {
+    let (name, expect, asks) = match place {
+      Some(_) =>
+        (
+          "full: it ends once, and the others are told", "h 1 | 1 h, 2 h, 3 d", "",
+        )
+      None =>
+        (
+          "full, nothing said", "needs an order", "acc: Pick born#1 ; itself, for two causes: Ent.st | acc: Ent.st enters h#1 ; itself, for two causes: Acc.st | acc: Acc.st enters h#1 ; itself, for two causes: Ent.st",
+        )
+    }
+    came(
+      name,
+      expect,
+      full(place),
+      [("Acc", "\"st\", 1"), ("Ent", "\"amount\", \"st\"")],
+      asks~,
+      async fn(t) {
+        let id = t.seed(acc, [
+          @trial.holds(acc.f.cap, 2L),
+          @trial.holds(acc.f.st, P),
+        ])
+        let e = []
+        for n in [1L, 2L, 3L] {
+          e.push(
+            t.seed(ent, [
+              @trial.holds(ent.f.acc, id),
+              @trial.holds(ent.f.amount, n),
+              @trial.holds(ent.f.after, 0L),
+              @trial.holds(ent.f.st, P),
+            ]),
+          )
+        }
+        ignore(
+          t
+          .app()
+          .dispatch(picking, by=t.door().system("c"), [
+            picking.f.a.to(e[0]),
+            picking.f.b.to(e[1]),
           ]),
         )
-      }
-      ignore(
-        t
-        .app()
-        .dispatch(picking, by=t.door().system("c"), [
-          picking.f.a.to(e[0]),
-          picking.f.b.to(e[1]),
-        ]),
-      )
-    },
-  )
+      },
+    )
+  }
 }
 
 ///|
@@ -564,13 +592,14 @@ async fn banned(
   expect : String,
   begins : St,
   wires : (@m.Wiring) -> Unit,
+  asks~ : String = "",
 ) -> Unit {
   let m = @m.module_(
     "ban",
     [trip.part(), left_.part(), right_.part(), ban.part()],
     wires~,
   )
-  came(name, expect, m, [("Trip", "\"st\", \"why\"")], async fn(t) {
+  came(name, expect, m, [("Trip", "\"st\", \"why\"")], asks~, async fn(t) {
     let o = t.seed(trip, [
       @trial.holds(trip.f.st, begins),
       @trial.holds(trip.f.why, 0L),
@@ -646,6 +675,7 @@ async test "one trip called off from several sides" {
     "needs an order",
     P,
     even(false),
+    asks="ban: Left.st enters h#1 ; ban: Right.st enters h#1: Trip.st, Trip.why",
   )
   banned(
     "two sides of the same depth, it is said which is first",
@@ -773,6 +803,7 @@ async test "somebody leaves who is the first of some pairs and the second of oth
     expect : String,
     ordered : Bool,
     both : Bool,
+    asks : String,
   ) {
     let m = @m.module_("leave", [person.part(), pair.part(), leave.part()], wires=w => {
       w.when_asked(leave, (i, _) => {
@@ -791,7 +822,9 @@ async test "somebody leaves who is the first of some pairs and the second of oth
         side(pair.f.second, 2L, 1, ordered),
       ])
     })
-    came(name, expect, m, [("Pair", "\"nth\", \"why\", \"st\"")], async fn(t) {
+    came(name, expect, m, [("Pair", "\"nth\", \"why\", \"st\"")], asks~, async fn(
+      t,
+    ) {
       let u = []
       for _ in 0..<3 {
         u.push(t.seed(person, [@trial.holds(person.f.st, P)]))
@@ -817,19 +850,22 @@ async test "somebody leaves who is the first of some pairs and the second of oth
       )
     })
   }
+  let meet = "leave: Person.st enters h#1 ; leave: Person.st enters h#2: Pair.st, Pair.why"
   left(
-    "somebody leaves who is never both of one pair",
-    at_the_start("1 1 d, 2 2 d"),
-    false,
-    false,
+    "somebody leaves who is never both of one pair, no order", "needs an order",
+    false, false, meet,
+  )
+  left(
+    "somebody leaves who is never both of one pair", "1 1 d, 2 2 d", true, false,
+    "",
   )
   left(
     "somebody leaves who is both of one pair, no order", "needs an order", false,
-    true,
+    true, meet,
   )
   left(
     "somebody leaves who is both of one pair, the first says why", "1 1 d, 2 2 d, 3 1 d",
-    true, true,
+    true, true, "",
   )
 }
 
@@ -904,49 +940,74 @@ let try_again : @m.Interaction[TryAgain, Unit, @m.System] = @m.interaction(
 )
 
 ///|
+/// They meet in what both of them write, and each pen has a say in its own.
+fn[H] of_both(place : Int32?, cases : @m.Cases[H, Again]) -> @m.Cases[H, Again] {
+  in_its_turn(paper_pen, place, in_its_turn(note_pen, place, cases))
+}
+
+///|
 async test "each reads what the other writes" {
-  let m = @m.module_(
-    "again",
-    [note.part(), paper.part(), again.part(), try_again.part()],
-    wires=w => {
-      w.on(again.born(), [
-        @m.at(paper, e => @m.by_id(e[again.f.paper]), (x, e) => {
-          @m.when(
-            e[again.f.note.then(note.f.hand)],
-            paper_pen.apply(x.moves(paper.f.st, from=[P], to=H, or_refuse=no)),
-          ).otherwise(@m.skip(why="by itself"))
-        }),
-        @m.at(note, e => @m.by_id(e[again.f.note]), (x, e) => {
-          @m.always(
-            note_pen.apply(x.set(note.f.hand, @m.lit(false)), more=[
-              x.set(note.f.was, e[again.f.paper.then(paper.f.st)]),
-            ]),
-          )
-        }),
-      ])
-    },
-  )
-  came(
-    "each reads what the other writes, and writes its own",
-    "p 1 | h 1",
-    m,
-    [("Note", "\"was\", 1"), ("Paper", "\"st\", 1")],
-    async fn(t) {
-      let n = t.seed(note, [
-        @trial.holds(note.f.hand, true),
-        @trial.holds(note.f.was, Z),
-      ])
-      let p = t.seed(paper, [@trial.holds(paper.f.st, P)])
-      ignore(
-        t
-        .app()
-        .dispatch(try_again, by=t.door().system("c"), [
-          try_again.f.note.to(n),
-          try_again.f.paper.to(p),
-        ]),
-      )
-    },
-  )
+  // By the paper, which is first here, the hand is asked before it is taken away; by the other way it is too late for that.
+  let both = "again: Again born#1 ; again: Again born#2: Paper.st, Note.hand"
+  for
+    case in [
+      ("nothing said", None, None, "needs an order", both),
+      ("the paper first", Some(0), Some(1), "h 1 | h 1", ""),
+      ("the note first", Some(1), Some(0), "p 1 | p 1", ""),
+    ] {
+    let (name, of_paper, of_note, expect, asks) = case
+    let m = @m.module_(
+      "again",
+      [note.part(), paper.part(), again.part(), try_again.part()],
+      wires=w => {
+        w.on(again.born(), [
+          @m.at(paper, e => @m.by_id(e[again.f.paper]), (x, e) => {
+            of_both(
+              of_paper,
+              @m.when(
+                e[again.f.note.then(note.f.hand)],
+                paper_pen.apply(
+                  x.moves(paper.f.st, from=[P], to=H, or_refuse=no),
+                ),
+              ).otherwise(@m.skip(why="by itself")),
+            )
+          }),
+          @m.at(note, e => @m.by_id(e[again.f.note]), (x, e) => {
+            of_both(
+              of_note,
+              @m.always(
+                note_pen.apply(x.set(note.f.hand, @m.lit(false)), more=[
+                  x.set(note.f.was, e[again.f.paper.then(paper.f.st)]),
+                ]),
+              ),
+            )
+          }),
+        ])
+      },
+    )
+    came(
+      "each reads what the other writes, and writes its own: \{name}",
+      expect,
+      m,
+      [("Note", "\"was\", 1"), ("Paper", "\"st\", 1")],
+      asks~,
+      async fn(t) {
+        let n = t.seed(note, [
+          @trial.holds(note.f.hand, true),
+          @trial.holds(note.f.was, Z),
+        ])
+        let p = t.seed(paper, [@trial.holds(paper.f.st, P)])
+        ignore(
+          t
+          .app()
+          .dispatch(try_again, by=t.door().system("c"), [
+            try_again.f.note.to(n),
+            try_again.f.paper.to(p),
+          ]),
+        )
+      },
+    )
+  }
 }
 
 ///|
@@ -1031,132 +1092,164 @@ let pluck : @m.Interaction[Pluck, Unit, @m.System] = @m.interaction(
 
 ///|
 async test "what one leaf sets off ends seven layers later" {
-  let m = @m.module_(
-    "cascade",
-    [trunk.part(), branch.part(), twig.part(), leaf.part(), pluck.part()],
-    wires=w => {
-      w.compute(
-        trunk.f.taken,
-        @m.count(branch, by=branch.f.trunk, where_=x => {
-          x[branch.f.st].among([H])
-        }),
-      )
-      w.when_asked(pluck, (i, _) => {
-        [
-          @m.at(leaf, e => @m.by_id(e[i.p]), (x, _) => {
+  // Two branches are dropped at once, and each drops what is on it. That this is not the same is not told by the columns.
+  for place in [Some(0), None] {
+    let m = @m.module_(
+      "cascade",
+      [trunk.part(), branch.part(), twig.part(), leaf.part(), pluck.part()],
+      wires=w => {
+        w.compute(
+          trunk.f.taken,
+          @m.count(branch, by=branch.f.trunk, where_=x => {
+            x[branch.f.st].among([H])
+          }),
+        )
+        w.when_asked(pluck, (i, _) => {
+          [
+            @m.at(leaf, e => @m.by_id(e[i.p]), (x, _) => {
+              @m.always(
+                leaf_pen.apply(x.moves(leaf.f.st, from=[P], to=H, or_refuse=no)),
+              )
+            }),
+          ]
+        })
+        w.on(leaf.f.st.enters(H), [
+          @m.at(twig, e => @m.by_id(e[leaf.f.twig]), (x, _) => {
             @m.always(
-              leaf_pen.apply(x.moves(leaf.f.st, from=[P], to=H, or_refuse=no)),
+              twig_pen.apply(x.moves(twig.f.st, from=[P], to=H, or_refuse=no)),
             )
           }),
-        ]
-      })
-      w.on(leaf.f.st.enters(H), [
-        @m.at(twig, e => @m.by_id(e[leaf.f.twig]), (x, _) => {
-          @m.always(
-            twig_pen.apply(x.moves(twig.f.st, from=[P], to=H, or_refuse=no)),
-          )
-        }),
-      ])
-      w.on(twig.f.st.enters(H), [
-        @m.at(branch, e => @m.by_id(e[twig.f.branch]), (x, _) => {
-          @m.always(
-            branch_pen.apply(x.moves(branch.f.st, from=[P], to=H, or_refuse=no)),
-          )
-        }),
-      ])
-      w.on(branch.f.st.enters(H), [
-        @m.at(trunk, e => @m.by_id(e[branch.f.trunk]), (x, _) => {
-          @m.when(
-            x[trunk.f.taken].at_least(@m.lit(1L)),
-            trunk_pen.apply(x.moves(trunk.f.st, from=[P], to=H, or_refuse=no)),
-          ).otherwise(@m.skip(why="not full"))
-        }),
-      ])
-      w.on(trunk.f.st.enters(H), [
-        @m.each(
-          branch,
-          within=branch.f.trunk,
-          of=e => e.id(),
-          where_=(x, _) => x[branch.f.st].among([P]),
-          through=@m.any_order(why="each on its own"),
-          door=@m.still_open(why="for this example"),
-          (x, _) => {
+        ])
+        w.on(twig.f.st.enters(H), [
+          @m.at(branch, e => @m.by_id(e[twig.f.branch]), (x, _) => {
             @m.always(
               branch_pen.apply(
-                x.moves(branch.f.st, from=[P], to=D, or_refuse=no),
+                x.moves(branch.f.st, from=[P], to=H, or_refuse=no),
               ),
             )
-          },
-        ),
-      ])
-      w.on(branch.f.st.enters(D), [
-        @m.each(
-          twig,
-          within=twig.f.branch,
-          of=e => e.id(),
-          where_=(x, _) => x[twig.f.st].among([P]),
-          through=@m.any_order(why="each on its own"),
-          door=@m.still_open(why="for this example"),
-          (x, _) => {
-            @m.always(
-              twig_pen.apply(x.moves(twig.f.st, from=[P], to=D, or_refuse=no)),
-            )
-          },
-        ),
-      ])
-      w.on(twig.f.st.enters(D), [
-        @m.each(
-          leaf,
-          within=leaf.f.twig,
-          of=e => e.id(),
-          where_=(x, _) => x[leaf.f.st].among([P]),
-          through=@m.any_order(why="each on its own"),
-          door=@m.still_open(why="for this example"),
-          (x, _) => {
-            @m.always(
-              leaf_pen.apply(x.moves(leaf.f.st, from=[P], to=D, or_refuse=no)),
-            )
-          },
-        ),
-      ])
-    },
-  )
-  let cols = "\"nth\", \"st\""
-  came(
-    "up from one leaf to the trunk, and down to the leaves of the others",
-    "1 h, 2 d, 3 d | 1 h, 2 d, 3 d | 1 h, 2 d, 3 d | h 1",
-    m,
-    [
-      ("Leaf", cols),
-      ("Twig", cols),
-      ("Branch", cols),
-      ("Trunk", "\"st\", \"taken\""),
-    ],
-    async fn(t) {
-      let d = t.seed(trunk, [@trial.holds(trunk.f.st, P)])
-      let ps = []
-      for n in [1L, 2L, 3L] {
-        let a = t.seed(branch, [
-          @trial.holds(branch.f.trunk, d),
-          @trial.holds(branch.f.nth, n),
-          @trial.holds(branch.f.st, P),
+          }),
         ])
-        let o = t.seed(twig, [
-          @trial.holds(twig.f.branch, a),
-          @trial.holds(twig.f.nth, n),
-          @trial.holds(twig.f.st, P),
+        w.on(branch.f.st.enters(H), [
+          @m.at(trunk, e => @m.by_id(e[branch.f.trunk]), (x, _) => {
+            @m.when(
+              x[trunk.f.taken].at_least(@m.lit(1L)),
+              trunk_pen.apply(x.moves(trunk.f.st, from=[P], to=H, or_refuse=no)),
+            ).otherwise(@m.skip(why="not full"))
+          }),
         ])
-        ps.push(
-          t.seed(leaf, [
-            @trial.holds(leaf.f.twig, o),
-            @trial.holds(leaf.f.nth, n),
-            @trial.holds(leaf.f.st, P),
-          ]),
+        w.on(trunk.f.st.enters(H), [
+          @m.each(
+            branch,
+            within=branch.f.trunk,
+            of=e => e.id(),
+            where_=(x, _) => x[branch.f.st].among([P]),
+            through=@m.any_order(why="each on its own"),
+            door=@m.still_open(why="for this example"),
+            (x, _) => {
+              @m.always(
+                branch_pen.apply(
+                  x.moves(branch.f.st, from=[P], to=D, or_refuse=no),
+                ),
+              )
+            },
+          ),
+        ])
+        w.on(branch.f.st.enters(D), [
+          @m.each(
+            twig,
+            within=twig.f.branch,
+            of=e => e.id(),
+            where_=(x, _) => x[twig.f.st].among([P]),
+            through=@m.any_order(why="each on its own"),
+            door=@m.still_open(why="for this example"),
+            (x, _) => {
+              in_its_turn(
+                twig_pen,
+                place,
+                @m.always(
+                  twig_pen.apply(
+                    x.moves(twig.f.st, from=[P], to=D, or_refuse=no),
+                  ),
+                ),
+              )
+            },
+          ),
+        ])
+        w.on(twig.f.st.enters(D), [
+          @m.each(
+            leaf,
+            within=leaf.f.twig,
+            of=e => e.id(),
+            where_=(x, _) => x[leaf.f.st].among([P]),
+            through=@m.any_order(why="each on its own"),
+            door=@m.still_open(why="for this example"),
+            (x, _) => {
+              in_its_turn(
+                leaf_pen,
+                place,
+                @m.always(
+                  leaf_pen.apply(
+                    x.moves(leaf.f.st, from=[P], to=D, or_refuse=no),
+                  ),
+                ),
+              )
+            },
+          ),
+        ])
+      },
+    )
+    let cols = "\"nth\", \"st\""
+    came(
+      if place is None {
+        "up from one leaf to the trunk, and down, nothing said"
+      } else {
+        "up from one leaf to the trunk, and down to the leaves of the others"
+      },
+      if place is None {
+        "needs an order"
+      } else {
+        "1 h, 2 d, 3 d | 1 h, 2 d, 3 d | 1 h, 2 d, 3 d | h 1"
+      },
+      m,
+      [
+        ("Leaf", cols),
+        ("Twig", cols),
+        ("Branch", cols),
+        ("Trunk", "\"st\", \"taken\""),
+      ],
+      asks=if place is None {
+        "cascade: Branch.st enters d#1 ; itself, for two causes: Twig.st | cascade: Twig.st enters d#1 ; itself, for two causes: Leaf.st"
+      } else {
+        ""
+      },
+      async fn(t) {
+        let d = t.seed(trunk, [@trial.holds(trunk.f.st, P)])
+        let ps = []
+        for n in [1L, 2L, 3L] {
+          let a = t.seed(branch, [
+            @trial.holds(branch.f.trunk, d),
+            @trial.holds(branch.f.nth, n),
+            @trial.holds(branch.f.st, P),
+          ])
+          let o = t.seed(twig, [
+            @trial.holds(twig.f.branch, a),
+            @trial.holds(twig.f.nth, n),
+            @trial.holds(twig.f.st, P),
+          ])
+          ps.push(
+            t.seed(leaf, [
+              @trial.holds(leaf.f.twig, o),
+              @trial.holds(leaf.f.nth, n),
+              @trial.holds(leaf.f.st, P),
+            ]),
+          )
+        }
+        ignore(
+          t
+          .app()
+          .dispatch(pluck, by=t.door().system("c"), [pluck.f.p.to(ps[0])]),
         )
-      }
-      ignore(
-        t.app().dispatch(pluck, by=t.door().system("c"), [pluck.f.p.to(ps[0])]),
-      )
-    },
-  )
+      },
+    )
+  }
 }

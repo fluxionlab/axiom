@@ -14,7 +14,7 @@ fn without_personal(
   if value is (Null | Gone) {
     return value
   }
-  if is_secret(ty) {
+  if is_secret(ty) || (ty.personal() && ty.secret()) {
     guard secrets is Some(secrets) else { raise Broken("a secret is not kept") }
     secrets.push((at, value))
     return Gone
@@ -171,10 +171,10 @@ async fn Writer::keep(
   }
   let personal = self.but_of_the_erased(owners, personal)
   let secrets = self.but_of_the_erased(owners, secrets)
-  // Whosever they are, they are put down as nobody's: they go as soon as it is done.
+  // Secrets go as soon as it is done; until then, and where it cannot be done, they are his as well.
   let apart = async fn(id : String) raise @run.Stop {
     self.put_personal(id, personal, owners)
-    self.put_personal(id, secrets, Map([]))
+    self.put_personal(id, secrets, owners)
   }
   guard r.their_key is Some(their_key) else {
     self.put_received(r, 1L, cells, shape_of(items), None)
@@ -333,8 +333,8 @@ fn was_given_up(shape : Json, item : String) -> Bool {
 ///|
 /// Whom the items of something received are of, as far as it can be told before anything is done about
 /// it: of a report by what is in it, or by a key of his that is in it, of the words of a failure by the
-/// row it was sent for. Whose the items of an answer are is told by whoever keeps it. A version that was
-/// replaced does not know how the rows are now, and tells of nobody.
+/// row it was sent for: whose what was sent is, and everybody that row is of. Whose the items of an answer are is
+/// told by whoever keeps it. A version that was replaced does not know how the rows are now, and tells of nobody.
 async fn Writer::whose(
   self : Writer,
   r : Received,
@@ -342,18 +342,31 @@ async fn Writer::whose(
   let out : Map[String, Array[Owner]] = Map([])
   let paths : Array[(String, @plan.RowKey, @plan.Path, String)] = []
   let holders : Array[(String, @plan.HolderPlan)] = []
-  let there : Map[@plan.RowKey, @plan.Cells?] = Map([])
+  let named : Array[(String, Owner)] = []
   match (r.cause, r.host) {
     (Asked(name), _) => {
       guard self.tables.program.ask(name) is Some(ask) else { return out }
       holders.append(ask.holders())
-      // Told from as if it were a row.
-      let itself : @plan.RowKey = { entity: name, id: "", }
-      there[itself] = Some(r.cells)
       for item in ask.items {
         for o in item.owners {
-          if !o.shared && o.path.from == name {
-            paths.push((item.name, itself, o.path, o.to))
+          guard !o.shared && o.path.from == name else { continue }
+          // What was told is no row: its items go by their names, `id` as well.
+          match o.path.hops {
+            [] =>
+              if r.cells.get(o.path.column) is Some(Text(id)) {
+                named.push((item.name, { kind: o.to, id, }))
+              }
+            [first, .. rest] =>
+              if r.cells.get(first.via) is Some(Text(id)) {
+                paths.push(
+                  (
+                    item.name,
+                    { entity: first.to, id, },
+                    { ..o.path, from: first.to, hops: rest.to_owned(), },
+                    o.to,
+                  ),
+                )
+              }
           }
         }
       }
@@ -371,10 +384,14 @@ async fn Writer::whose(
           }
         }
       }
+      // Nothing personal may have been sent, and yet the other side may know whom it is about.
+      for o in self.tables.program.whose_row(host.entity) {
+        paths.push(("message", host, o.0, o.1))
+      }
     }
     _ => ()
   }
-  if paths.is_empty() && holders.is_empty() {
+  if named.is_empty() && paths.is_empty() && holders.is_empty() {
     return out
   }
   self.tables.current_in(self.tx) catch {
@@ -387,10 +404,13 @@ async fn Writer::whose(
       None => out[item] = [owner]
     }
   }
+  for one in named {
+    of(one.0, one.1)
+  }
   let known : Map[(@plan.RowKey, String), @plan.Value] = Map([])
   for one in paths {
     let (item, from, path, kind) = one
-    if self.walk(from, path, there, known) is Some(id) {
+    if self.walk(from, path, Map([]), known) is Some(id) {
       of(item, { kind, id, })
     }
   }
@@ -400,6 +420,71 @@ async fn Writer::whose(
     }
   }
   out
+}
+
+///|
+/// Everybody a row of this entity is of: he whose row it is, whom something in it is of, and whom it refers to.
+fn @plan.Program::whose_row(
+  self : @plan.Program,
+  name : String,
+) -> Array[(@plan.Path, String)] {
+  guard self.entity(name) is Some(entity) else { return [] }
+  let out = []
+  let add = (path : @plan.Path, to : String) => {
+    if !out.contains((path, to)) {
+      out.push((path, to))
+    }
+  }
+  let row = (column : String, ty : @plan.TypePlan) => @plan.Path::{
+    from: name,
+    hops: [],
+    column,
+    ty,
+  }
+  if self.has_people(name) {
+    add(row("id", Id(name)), name)
+  }
+  for c in entity.columns {
+    for o in c.owners {
+      if !o.shared {
+        add(o.path, o.to)
+      }
+    }
+    if !(c.how is Derived) &&
+      c.ty.points_to() is Some(to) &&
+      self.has_people(to) {
+      add(row(c.name, c.ty), to)
+    }
+  }
+  out
+}
+
+///|
+/// `whose_now`.
+async fn Writer::whose_now(
+  self : Writer,
+  r : Received,
+  told : Map[String, Array[Owner]],
+) -> Unit raise @run.Stop {
+  let nobodys = "\"of\" = 'Received' AND \"of_id\" = \{self.word(1)} AND \"who\" = ''"
+  let personal = self
+    .query(
+      "SELECT \"item\", \"value\" FROM \{@names.kernel_table(Personal)} WHERE \{nobodys}",
+      [Text(r.id)],
+    )
+    .map(row => (text_in(row.get_at(0)), unkept(json_in(row.get_at(1)))))
+  guard personal is [_, ..] else { return }
+  let owners = self.whose(r)
+  for item, all in told {
+    owners[item] = all
+  }
+  guard !owners.is_empty() else { return }
+  let left = self.but_of_the_erased(owners, personal)
+  let _ = self.execute(
+    "DELETE FROM \{@names.kernel_table(Personal)} WHERE \{nobodys}",
+    [Text(r.id)],
+  )
+  self.put_personal(r.id, left, owners)
 }
 
 ///|
@@ -694,6 +779,28 @@ async fn Writer::received(
   id : String,
 ) -> Received? raise @run.Stop {
   self.received_all([id]).get(id)
+}
+
+///|
+/// The secrets that came with it go.
+async fn Writer::without_secrets(
+  self : Writer,
+  id : String,
+) -> Unit raise @run.Stop {
+  guard self.received(id) is Some(told) else { return }
+  let items = self.tables.items(told.cause)
+  let secrets = []
+  for name, value in told.cells {
+    if items.get(name) is Some(ty) && ty.secret() {
+      ignore(without_personal(ty, value, name, [], secrets~))
+    }
+  }
+  for one in secrets {
+    let _ = self.execute(
+      "DELETE FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)} AND \"item\" = \{self.word(2)}",
+      [Text(id), Text(one.0)],
+    )
+  }
 }
 
 ///|

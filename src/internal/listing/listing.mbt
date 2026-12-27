@@ -69,7 +69,7 @@ let how_to_read : Array[(@words.Topic, String)] = [
   ),
   (
     PutDown,
-    "personal data that is reported: it is put down as soon as it comes, and stays while it is not done or was refused. What is of somebody is cleared when he is erased, then too; where he is not found when it comes it is nobody's, and is told of among what is unfinished. Once it is done, what is nobody's is not kept.",
+    "personal data that is reported or answered: it is put down as soon as it comes, and stays while it is not done or was refused. What is of somebody is cleared when he is erased, then too; where he is not found when it comes it is nobody's, and is told of among what is unfinished. Once it is done, what is nobody's is not kept. What another system says of a failure is taken to be of everybody the row is of that it was sent for.",
   ),
   (
     Reported,
@@ -278,6 +278,7 @@ pub fn listing(
   let entities = []
   let limits : Array[@plan.LimitsPlan] = []
   let interactions : Array[@plan.AskPlan] = []
+  let answers = []
   for m in modules {
     for p in m.parts {
       match p {
@@ -286,16 +287,15 @@ pub fn listing(
           limits.push(l)
         }
         Interaction(i) => interactions.push(i)
-        // Told of below, as what is not told yet.
-        Process(_)
-        | Timer(_)
-        | Setting(_)
-        | Unfinished(_)
-        | Query(_)
-        | Wait(_) => ()
+        // The rest of it is told of below, as what is not told yet.
+        Process(p) => answers.push((p.name, p.receipt))
+        Timer(_) | Setting(_) | Unfinished(_) | Query(_) | Wait(_) => ()
       }
     }
   }
+  let reports = interactions
+    .filter(i => i.once is Some(Reported(_, ..)))
+    .map(i => (i.name, i.items))
   let teller = @words.Teller::new()
   let written = @plan.all_written(modules)
   let callers = interactions.map(i => i.who.layers()).flatten()
@@ -303,7 +303,7 @@ pub fn listing(
   if codes is [_, ..] {
     teller.note(Refusals)
   }
-  if interactions.iter().any(i => i.once is Some(Reported(_, ..))) {
+  if reports is [_, ..] {
     teller.note(Reported)
   }
   let body = [
@@ -317,11 +317,20 @@ pub fn listing(
     ..section("rows that never overlap", never_overlap(limits, teller)),
     ..section(
       "personal data that is reported, and whose it is",
-      reported_data(interactions, teller),
+      data_told(entities, reports, teller),
+    ),
+    ..section(
+      "personal data that is answered, and whose it is",
+      data_told(entities, answers, teller),
     ),
     ..section(
       "erased on",
-      erased_on(entities, interactions, teller, @check.declared_in(modules)),
+      erased_on(
+        entities,
+        [..reports, ..answers],
+        teller,
+        @check.declared_in(modules),
+      ),
     ),
     ..section("anyone's rows, by who may name them", anyones(interactions)),
     ..section(
@@ -662,43 +671,78 @@ fn may_lack(
 }
 
 ///|
-/// The personal data another system tells, or a task of the application: it is put down before anything
-/// is done about it, and stays where it is refused.
-fn reported_data(
-  interactions : Array[@plan.AskPlan],
+/// The personal data another system tells, or a task of the application, of its own accord or when it is asked: it is
+/// put down before anything is done about it, and stays where it is refused.
+fn data_told(
+  entities : Array[@plan.EntityPlan],
+  told : Array[(String, Array[@plan.ItemPlan])],
   teller : @words.Teller,
 ) -> Array[Array[String]] {
   let out = []
-  for i in interactions {
-    guard i.once is Some(Reported(_, ..)) else { continue }
-    for item in i.items {
+  for one in told {
+    let (name, items) = one
+    for item in items {
       guard item.ty.any_personal() else { continue }
-      teller.note(PutDown)
       let whose = match (item.owners.filter(o => !o.shared), item.holder) {
-        ([o, ..], _) => "of \{o.to}(\{o.path.text()})"
+        ([o, ..], _) => {
+          let note = if may_name_nobody(entities, one, o.path) {
+            teller.remark(
+              "where that is nobody, erasing does not reach it before it is done or closed",
+            )
+          } else {
+            ""
+          }
+          "of \{o.to}(\{o.path.text()})\{note}"
+        }
         (_, Some(h)) =>
           "of the \{h.to} whose \{h.by.map(b => "\{b.0} is \{b.1}").join(" and ")}"
-        _ =>
-          "NOBODY'S\{teller.remark("nobody says whose it is: while it is not done, erasing somebody does not reach it, and it is told of among what is unfinished until it is closed (held_by, held_by_one)")}"
+        // It is not opened so.
+        _ => continue
       }
-      out.push(["\{@words.told(i.name)}.\{@words.told(item.name)}: \{whose}"])
+      teller.note(PutDown)
+      out.push(["\{@words.told(name)}.\{@words.told(item.name)}: \{whose}"])
     }
   }
   out
 }
 
 ///|
+/// The way to him begins among these items, or in the row that was sent for, and may lead to nobody.
+fn may_name_nobody(
+  entities : Array[@plan.EntityPlan],
+  told : (String, Array[@plan.ItemPlan]),
+  path : @plan.Path,
+) -> Bool {
+  let entity = (name : String) => {
+    entities.iter().find_first(e => e.name == name)
+  }
+  if path.from != told.0 {
+    return entity(path.from) is Some(e) && may_lack(entities, e, path)
+  }
+  match path.hops {
+    [] =>
+      told.1.iter().find_first(i => i.name == path.column) is Some(i) &&
+      i.ty.nullable()
+    [first, .. rest] =>
+      first.maybe ||
+      (
+        entity(first.to) is Some(e) &&
+        may_lack(entities, e, { ..path, from: first.to, hops: rest.to_owned(), })
+      )
+  }
+}
+
+///|
 /// Everybody personal data is held by, with the states that erase them, and whether any rule brings one there.
 fn erased_on(
   entities : Array[@plan.EntityPlan],
-  interactions : Array[@plan.AskPlan],
+  told : Array[(String, Array[@plan.ItemPlan])],
   teller : @words.Teller,
   program : @plan.Program,
 ) -> Array[Array[String]] {
   let people : Array[String] = []
-  for i in interactions {
-    guard i.once is Some(Reported(_, ..)) else { continue }
-    for item in i.items {
+  for one in told {
+    for item in one.1 {
       for
         name in [
           ..item.owners.filter(o => !o.shared).map(o => o.to),

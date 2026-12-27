@@ -71,6 +71,7 @@ async fn chits_come_to(
   store : @app.Store,
   rules : (Sort_chits) -> Array[@m.Step[Sort_chits]],
   told : Int64,
+  asks~ : String = "",
 ) -> String {
   let sort : @m.Interaction[Sort_chits, Unit, @m.System] = @m.interaction(
     "SortChits",
@@ -115,6 +116,7 @@ async fn chits_come_to(
   ])
   let got = outcome(
     trial,
+    asks~,
     () => {
       ignore(
         trial
@@ -145,6 +147,7 @@ fn looks_for(
   number : (@m.Event[Chit, Sort_chits]) -> @m.Expr[Chit, Sort_chits, Int64],
   makes : Int64,
   then : (@m.Host[Chit, Sort_chits]) -> @m.Then[Chit, Sort_chits],
+  place? : Int32,
 ) -> @m.Step[Sort_chits] {
   let f = chit.f
   @m.at(
@@ -161,70 +164,117 @@ fn looks_for(
         }),
       )
     },
-    (x, _) => @m.always(then(x)),
+    (x, _) => in_its_turn(chit_pen, place, @m.always(then(x))),
   )
 }
 
 ///|
 async test "two that do the same to the rows with different numbers are two" {
-  let with_sum = (i : Sort_chits, k : Int64) => {
-    looks_for(i, _ => @m.lit(k), k, x => {
+  let with_sum = (i : Sort_chits, k : Int64, place : Int32?) => {
+    looks_for(i, _ => @m.lit(k), k, place?, x => {
       chit_pen.apply(x.set(chit.f.n, x[chit.f.carton.then(carton.f.sum)]))
     })
   }
+  let both = (a : Int64, b : Int64, first : Int32?, second : Int32?) => {
+    (i : Sort_chits) => [with_sum(i, a, first), with_sum(i, b, second)]
+  }
+  let meet = "SortChits#1 ; SortChits#2: which Chit there are, Carton.sum, Chit.n"
   // Each is given the sum of the carton: the second is given more than the first.
-  on_both("chits 5 and 7", "needs an order", store => {
-    chits_come_to(store, i => [with_sum(i, 5L), with_sum(i, 7L)], 0L)
+  on_both("chits 5 and 7, nothing said", "needs an order", store => {
+    chits_come_to(store, both(5L, 7L, None, None), 0L, asks=meet)
   })
-  // The same chit twice is one thing: 1 + 2, and then 3 + 2, whichever of them is first.
-  on_both("chit 5 twice", "5 5, 7 2", store => {
-    chits_come_to(store, i => [with_sum(i, 5L), with_sum(i, 5L)], 0L)
+  on_both("chits 5 and 7", "5 3, 7 5", store => {
+    chits_come_to(store, both(5L, 7L, Some(0), Some(1)), 0L)
   })
+  on_both("chits 7 and 5", "5 4, 7 3", store => {
+    chits_come_to(store, both(5L, 7L, Some(1), Some(0)), 0L)
+  })
+  // The same chit twice: 1 + 2, and then 3 + 2, whichever of them is first.
+  on_both("chit 5 twice, nothing said", "needs an order", store => {
+    chits_come_to(store, both(5L, 5L, None, None), 0L, asks=meet)
+  })
+  for places in [(0, 1), (1, 0)] {
+    on_both("chit 5 twice", "5 5, 7 2", store => {
+      chits_come_to(store, both(5L, 5L, Some(places.0), Some(places.1)), 0L)
+    })
+  }
 }
 
 ///|
-async test "that the number looked for is the one that is given this time makes no one thing of two" {
-  let rules = (i : Sort_chits) => {
-    let one = looks_for(i, e => e[i.told], 8L, x => {
-      chit_pen.apply(x.set(chit.f.n, @m.lit(9L)))
-    })
-    [one, one]
+async test "two that look for the number that is given and make one with another" {
+  let rules = (places : (Int32?, Int32?)) => {
+    (i : Sort_chits) => {
+      let one = (place : Int32?) => {
+        looks_for(i, e => e[i.told], 8L, place?, x => {
+          chit_pen.apply(x.set(chit.f.n, @m.lit(9L)))
+        })
+      }
+      [one(places.0), one(places.1)]
+    }
   }
-  // Chit 7 is there, and both write the same into it.
-  on_both("looks for 7", at_the_start("5 1, 7 9"), store => {
-    chits_come_to(store, rules, 7L)
-  })
-  // There is no chit 6, and both would make a chit 8.
-  on_both("looks for 6", at_the_start("refused"), store => {
-    chits_come_to(store, rules, 6L)
-  })
-  // There is none, and the chit that one makes is the very one the other looks for. That is so by what was told.
-  on_both("looks for 8", "needs an order", store => {
-    chits_come_to(store, rules, 8L)
-  })
+  for
+    case in [
+      // Chit 7 is there, and both write the same into it.
+      (7L, "5 1, 7 9"),
+      // There is no chit 6, and both would make a chit 8.
+      (6L, "refused"),
+      // There is none, and the chit that one makes is the very one the other looks for. That is so by what was told.
+      (8L, "5 1, 7 2, 8 9"),
+    ] {
+    let (told, expect) = case
+    on_both("looks for \{told}, nothing said", "needs an order", store => {
+      chits_come_to(
+        store,
+        rules((None, None)),
+        told,
+        asks="SortChits#1 ; SortChits#2: which Chit there are, Chit.n",
+      )
+    })
+    on_both("looks for \{told}", expect, store => {
+      chits_come_to(store, rules((Some(0), Some(1))), told)
+    })
+  }
 }
 
 ///|
 async test "a text that both write alike and one of them asks for" {
   let f = stub.f
-  let rule = (i : Sort_chits, reads : Bool) => {
+  let rule = (i : Sort_chits, reads : Bool, place : Int32?) => {
     @m.at(stub, e => @m.by_id(e[i.stub]), (x, _) => {
       let renews = x.set(f.code, x[f.first_code])
-      if reads {
-        @m.when(
-          x[f.code].unless_erased(s => s.equals(@m.lit("22")), if_erased=false),
-          stub_pen.apply(renews, more=[x.set(f.n, @m.lit(9L))]),
-        ).otherwise(stub_pen.apply(renews))
-      } else {
-        @m.always(stub_pen.apply(renews))
-      }
+      in_its_turn(
+        stub_pen,
+        place,
+        if reads {
+          @m.when(
+            x[f.code].unless_erased(
+              s => s.equals(@m.lit("22")),
+              if_erased=false,
+            ),
+            stub_pen.apply(renews, more=[x.set(f.n, @m.lit(9L))]),
+          ).otherwise(stub_pen.apply(renews))
+        } else {
+          @m.always(stub_pen.apply(renews))
+        },
+      )
     })
   }
-  // Both write the same text, and that alone is no reason to say who is first.
-  on_both("neither asks for it", "5 1, 7 2", store => {
-    chits_come_to(store, i => [rule(i, false), rule(i, false)], 0L)
-  })
-  on_both("one asks for it", "needs an order", store => {
-    chits_come_to(store, i => [rule(i, true), rule(i, false)], 0L)
-  })
+  for reads in [false, true] {
+    let who = if reads { "one asks for it" } else { "neither asks for it" }
+    on_both("\{who}, nothing said", "needs an order", store => {
+      chits_come_to(
+        store,
+        i => [rule(i, reads, None), rule(i, false, None)],
+        0L,
+        asks="SortChits#1 ; SortChits#2: Stub.code",
+      )
+    })
+    on_both(who, "5 1, 7 2", store => {
+      chits_come_to(
+        store,
+        i => [rule(i, reads, Some(0)), rule(i, false, Some(1))],
+        0L,
+      )
+    })
+  }
 }

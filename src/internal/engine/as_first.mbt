@@ -152,11 +152,18 @@ fn Work::hosts_as_first(
     Each(each) => {
       guard @eval.value(each.of, eyes) is Text(of) else { return [] }
       let out = []
-      each_as_far(self.store.children({ entity, column: each.within, of, }), id => {
-        let host = row(id)
-        if @eval.holds(each.where_, host) {
-          out.push(host)
+      each_as_far([true, false], itself => {
+        if itself {
+          // Whether the one they stand under is there is asked as well.
+          ignore(self.store.get({ entity: each.anchor, id: of, }))
+          return
         }
+        each_as_far(self.store.children({ entity, column: each.within, of, }), id => {
+          let host = row(id)
+          if @eval.holds(each.where_, host) {
+            out.push(host)
+          }
+        })
       })
       out
     }
