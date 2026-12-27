@@ -252,7 +252,9 @@ async test "the same thing told again gives back the row there is" {
       assert_eq(again.result, Some((row, Some("Done"))))
       assert_eq(
         again.given,
-        cells([("due", was.cells["due"]), ("code", was.cells["code"])]),
+        Some(
+          (row, cells([("due", was.cells["due"]), ("code", was.cells["code"])])),
+        ),
       )
       assert_eq((again.event, again.born), (None, []))
       // Changed since, and changed back, and changed again: what it was born with counts.
@@ -266,7 +268,7 @@ async test "the same thing told again gives back the row there is" {
       // He may not see it any more.
       ignore(@engine.dispatch(engine, marking(row, 100L)))
       let hidden = @engine.dispatch(engine, ask)
-      assert_eq((hidden.result, hidden.given), (Some((row, None)), Map([])))
+      assert_eq((hidden.result, hidden.given), (Some((row, None)), None))
       assert_eq(events(engine), many)
       now += an_hour / 4L
     }

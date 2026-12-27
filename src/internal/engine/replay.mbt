@@ -237,5 +237,5 @@ async fn Work::gives_back(
   } else {
     outcome.result
   }
-  { ..outcome, given, result, }
+  { ..outcome, given: Some((old, given)), result, }
 }

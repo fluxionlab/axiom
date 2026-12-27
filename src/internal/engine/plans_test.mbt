@@ -137,7 +137,7 @@ fn limits(
 let user : @plan.EntityPlan = {
   name: "User",
   columns: [
-    column("name", Personal(Text(1, 100), false), Mutable, owners=[
+    column("name", Personal(Text(1, 100), on_record=false), Mutable, owners=[
       {
         path: { from: "User", hops: [], column: "id", ty: Id("User"), },
         to: "User",
@@ -310,11 +310,17 @@ let send_payout : @plan.ProcessPlan = {
     },
     {
       name: "to",
-      ty: Personal(Text(1, 100), false),
-      value: cell(Host, "Payout", "name", Personal(Text(1, 100), false), hops=[
-        { via: "order", to: "Order", maybe: false, now: false, },
-        { via: "owner", to: "User", maybe: false, now: false, },
-      ]),
+      ty: Personal(Text(1, 100), on_record=false),
+      value: cell(
+        Host,
+        "Payout",
+        "name",
+        Personal(Text(1, 100), on_record=false),
+        hops=[
+          { via: "order", to: "Order", maybe: false, now: false, },
+          { via: "owner", to: "User", maybe: false, now: false, },
+        ],
+      ),
       anew: Some("his name as it is then"),
     },
   ],
@@ -507,7 +513,7 @@ async fn plainly(f : async () -> Unit) -> Unit {
 /// The owners of all that is here say the same of when it comes.
 fn turns_at(
   place : Int32,
-  by~ : Array[(@plan.Ast, Bool)] = [],
+  by~ : Array[@plan.InOrder[@plan.Ast]] = [],
 ) -> Array[@plan.TurnPlan] {
   [
     "Thing", "Box", "Payout", "Crate", "Slip", "Safe", "User", "Tag", "Part", "Note",

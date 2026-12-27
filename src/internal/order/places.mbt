@@ -12,7 +12,7 @@ pub(all) struct Said {
   /// Those of one place that can be compared have the same number here: see `level`.
   strand : Int32
   /// What it goes by, each from the least to the greatest or the other way.
-  by : Array[(@plan.Value, Bool)]
+  by : Array[@plan.InOrder[@plan.Value]]
   /// The row that has caused it; None where a payload has.
   cause : @plan.RowKey?
 }
@@ -48,7 +48,7 @@ pub fn Places::of(turns : Array[Said?]) -> Places {
   for i, said in turns {
     guard said is Some(said) else { continue }
     let told = said.cause is Some(_) &&
-      said.by.iter().all(one => one.0 is (Null | Int(_) | Bool(_) | Text(_)))
+      said.by.iter().all(one => one.of is (Null | Int(_) | Bool(_) | Text(_)))
     // One that cannot be compared with any other of its place is in a strand of its own.
     if told {
       placed.push((i, said))
@@ -135,9 +135,9 @@ fn Said::compare(self : Said, other : Said) -> Int32 {
     }
   }
   for n, one in self.by {
-    let c = compare(one.0, other.by[n].0)
+    let c = compare(one.of, other.by[n].of)
     if c != 0 {
-      return if one.1 { c } else { -c }
+      return if one.rising { c } else { -c }
     }
   }
   guard (self.cause, other.cause) is (Some(x), Some(y)) else { return 0 }
@@ -168,9 +168,9 @@ pub fn level(p : @plan.LinePlan, q : @plan.LinePlan) -> Level? {
   guard p.by.length() == q.by.length() else { return Some(OneGoesByMore) }
   for k, by in p.by {
     let other = q.by[k]
-    guard by.1 == other.1 else { return Some(OneIsTurned) }
-    guard by.0 != other.0 else { continue }
-    guard (kind_of(by.0), kind_of(other.0)) is (Some(x), Some(y)) && x == y else {
+    guard by.rising == other.rising else { return Some(OneIsTurned) }
+    guard by.of != other.of else { continue }
+    guard (kind_of(by.of), kind_of(other.of)) is (Some(x), Some(y)) && x == y else {
       return Some(OtherKinds)
     }
   }

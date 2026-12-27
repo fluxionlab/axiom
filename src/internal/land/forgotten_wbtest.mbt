@@ -29,7 +29,7 @@ fn walked(
 ///|
 /// Rooms somebody has, with notes of whoever writes them there.
 fn house() -> @plan.Program {
-  let words : @plan.TypePlan = Personal(Text(0, 99), false)
+  let words : @plan.TypePlan = Personal(Text(0, 99), on_record=false)
   plain_program("house", [
     ("Human", []),
     ("Room", [col("whose", Id("Human"), how=Link)]),
@@ -163,7 +163,7 @@ async test "postgres: nothing of somebody who was erased is written again" {
 /// A report that says of whom it is, and a failure of something that was sent for a post.
 fn told_of() -> @plan.Program {
   let program = club()
-  let words : @plan.TypePlan = Personal(Text(0, 99), false)
+  let words : @plan.TypePlan = Personal(Text(0, 99), on_record=false)
   {
     ..program,
     asks: [
@@ -363,7 +363,7 @@ async test "postgres: what was given up and is told again is whole again" {
 ///|
 /// A copy that is not there and one that was erased are two, and another comes after either.
 async fn none_and_erased(driver : &@driver.DatabaseDriver) -> Unit {
-  let copied : @plan.TypePlan = Opt(Personal(Text(0, 99), false))
+  let copied : @plan.TypePlan = Opt(Personal(Text(0, 99), on_record=false))
   let tables = opened(
     driver,
     plain_program("copies", [("House", [col("last", copied, how=Derived)])]),

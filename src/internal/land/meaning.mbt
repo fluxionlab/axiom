@@ -22,7 +22,7 @@ fn meaning(ty : @plan.TypePlan) -> String {
     // Compared as they are written down, so that nothing is read as what it is not.
     Date => "day"
     Zone => "time zone"
-    Opt(_) | Edit(_) | Secret(_) | Personal(_, _) | NotPersonal(_, _) => ""
+    Opt(_) | Edit(_) | Secret(_) | Personal(_, ..) | NotPersonal(_, _) => ""
   }
   let secret = if ty.secret() { "secret " } else { "" }
   let personal = if ty.personal() { "personal " } else { "" }

@@ -48,8 +48,9 @@ pub(all) struct Outcome {
   event : String?
   /// The row the interaction is about, and its state where that may be told.
   result : (@plan.RowKey, String?)?
-  /// The columns handed back of a row that was there already.
-  given : @plan.Cells
+  /// The row that was there already, and the columns of it that are handed back. It need not be the one the
+  /// interaction is about: that is told only where its state is.
+  given : (@plan.RowKey, @plan.Cells)?
   born : Array[@plan.RowKey]
   /// Which version they are now: the rows that were born, and those of which he said which version he had
   /// looked at. Of no other: nobody made sure that he knows what is in it.

@@ -747,7 +747,7 @@ fn told_items(
 /// Personal data of which it is not said whose it is.
 fn unheld(c : @plan.ColumnPlan) -> Bool {
   // A computed one is somebody's as well, be it that there may be no row to compute it from.
-  (c.ty is Personal(_, _) || (c.how is Derived && c.ty.personal())) &&
+  (c.ty is Personal(_, ..) || (c.how is Derived && c.ty.personal())) &&
   c.owners.iter().all(o => o.shared)
 }
 

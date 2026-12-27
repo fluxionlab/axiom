@@ -8,8 +8,8 @@ let tables : @plan.EntityPlan = plain_entity("Table", [
   ("up_id", Opt(Id("Table"))),
   ("now_id", Opt(Points("Table", "it is moved"))),
   ("opt", Opt(Int)),
-  ("his", Personal(Int, false)),
-  ("his_opt", Personal(Opt(Int), true)),
+  ("his", Personal(Int, on_record=false)),
+  ("his_opt", Personal(Opt(Int), on_record=true)),
 ])
 
 ///|
@@ -376,7 +376,9 @@ fn slots_of_a_step() -> Array[
       true,
       x => {
         ..step(found, []),
-        turns: [{ pen: "Dish", line: { place: 0, by: [(x, true)], }, }],
+        turns: [
+          { pen: "Dish", line: { place: 0, by: [{ of: x, rising: true, }], }, },
+        ],
       },
     ),
   ]
@@ -521,7 +523,7 @@ fn typed_places() -> Array[
       "what is personal",
       ty => {
         holding_all([
-          Interaction({ ..ask, items: [item(Personal(ty, false))], }),
+          Interaction({ ..ask, items: [item(Personal(ty, on_record=false))], }),
         ])
       },
     ),
@@ -1249,8 +1251,8 @@ fn Step_::makes(self : Step_, ty : @plan.TypePlan) -> @plan.TypePlan? {
     (Then, _) => Some(ty)
     (MaybeThen | NowThen, _) => Some(Opt(ty))
     (MaybeThenOpt, Opt(_)) => Some(ty)
-    (MaybeThenPersonalOpt, Personal(Opt(t), on_record)) =>
-      Some(Opt(Personal(t, on_record)))
+    (MaybeThenPersonalOpt, Personal(Opt(t), on_record~)) =>
+      Some(Opt(Personal(t, on_record~)))
     _ => None
   }
 }

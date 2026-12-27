@@ -288,9 +288,9 @@ priv enum Fault {
 ///|
 fn fault(ty : @plan.TypePlan, value : @plan.Value, kept : Bool) -> Fault {
   match (ty, value) {
-    (Personal(_, _), Gone) if kept => Fits
+    (Personal(_, ..), Gone) if kept => Fits
     (Opt(_), Null) => Fits
-    (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), _) =>
+    (Opt(ty) | Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _), _) =>
       fault(ty, value, kept)
     // Nothing is said, or what it is to become.
     (Edit(ty), One(cells)) =>
@@ -361,7 +361,7 @@ fn fault(ty : @plan.TypePlan, value : @plan.Value, kept : Bool) -> Fault {
 fn masked(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
     (_, Null) => Null
-    (Secret(_) | Personal(_, _), _) => Gone
+    (Secret(_) | Personal(_, ..), _) => Gone
     (NotPersonal(ty, _) | Opt(ty), _) => masked(ty, value)
     (Edit(ty), One(cells)) => {
       let out = cells.copy()
@@ -451,7 +451,7 @@ fn same_of(
 /// order, and one text for one number. What is no JSON stays as it is; it is refused elsewhere.
 fn written_one_way(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
-    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+    (Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) | Opt(ty), _) =>
       written_one_way(ty, value)
     (Json, Text(text)) => {
       let json = @text.parse_json(text) catch { _ => return value }
@@ -481,7 +481,7 @@ fn blobs_in(
 ) -> Unit {
   match (ty, value) {
     (Blob, Many([Text(key), ..])) => out.push(key)
-    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+    (Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) | Opt(ty), _) =>
       blobs_in(ty, value, out)
     (Edit(ty), One(cells)) =>
       if cells.get("to") is Some(value) {
@@ -550,7 +550,7 @@ fn not_said(ty : @plan.TypePlan) -> @plan.Value? {
   match ty {
     Opt(_) => Some(Null)
     Edit(_) => Some(One(Map([])))
-    Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) => not_said(ty)
+    Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) => not_said(ty)
     _ => None
   }
 }
@@ -558,7 +558,7 @@ fn not_said(ty : @plan.TypePlan) -> @plan.Value? {
 ///|
 fn filled_value(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
-    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+    (Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) | Opt(ty), _) =>
       filled_value(ty, value)
     (Edit(_), Null) => One(Map([]))
     (Edit(ty), One({ "to": to, .. } as cells)) if cells.length() == 1 =>

@@ -67,6 +67,14 @@ pub(all) enum OnRemove {
 }
 
 ///|
+/// References of which exactly one is there, or with `may_be_none` at most one.
+#derive(Eq, Debug)
+pub(all) struct OneOfPlan {
+  columns : Array[String]
+  may_be_none : Bool
+}
+
+///|
 /// What an entity is held to, beside its columns.
 #derive(Eq, Debug)
 pub(all) struct LimitsPlan {
@@ -75,8 +83,7 @@ pub(all) struct LimitsPlan {
   gates : Array[GatePlan]
   checks : Array[CheckPlan]
   aparts : Array[ApartPlan]
-  /// Groups of references of which exactly one is there; with `true`, at most one.
-  one_of : Array[(Array[String], Bool)]
+  one_of : Array[OneOfPlan]
   /// What happens to the row when the one a reference points at is removed; `Refuse` if not here.
   on_remove : Map[String, OnRemove]
   /// Numbers counted within a group: the column, and the columns that make the group.

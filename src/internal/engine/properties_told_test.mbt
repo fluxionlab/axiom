@@ -740,14 +740,14 @@ async test "nor is it told by what an answer or a date that has come brings abou
 async test "a secret the key hands back is told to him who may see it, and is written down nowhere" {
   on_safes("back", async fn(_, engine, heard) {
     let first = @engine.dispatch(engine, keeping("kiwi-9"))
-    assert_eq(first.given, Map([]))
+    assert_eq(first.given, None)
     let safe : @plan.RowKey = { entity: "Safe", id: the_safe(engine), }
     let again = @engine.dispatch(engine, keeping("kiwi-9"))
     assert_eq(again.result, Some((safe, Some("Shut"))))
-    assert_eq(again.given, Map([("pin", Text("kiwi-9"))]))
+    assert_eq(again.given, Some((safe, Map([("pin", Text("kiwi-9"))]))))
     // Somebody else says the same, and is told the number of it.
     let other = @engine.dispatch(engine, keeping("kiwi-9", who="bob"))
-    assert_eq((other.result, other.given), (Some((safe, None)), Map([])))
+    assert_eq((other.result, other.given), (Some((safe, None)), None))
     says_none(@debug.to_string(other), all_secrets)
     assert_eq(rows(engine, "Safe").length(), 1)
     says_none(besides(engine, ["Safe"]), all_secrets)

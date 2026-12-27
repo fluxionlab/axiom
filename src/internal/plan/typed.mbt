@@ -36,7 +36,8 @@ pub fn Ast::type_of(self : Ast, entity : (Row) -> String) -> TypePlan? {
           _,
         ) => Some(Bool)
         (There, [a]) => of(a).map(t => if t is Opt(t) { t } else { t })
-        (Opened, [a]) => of(a).map(t => if t is Personal(t, _) { t } else { t })
+        (Opened, [a]) =>
+          of(a).map(t => if t is Personal(t, ..) { t } else { t })
         (OrElse, [a, b]) =>
           match of(a) {
             Some(Opt(t)) => Some(t)
@@ -44,10 +45,12 @@ pub fn Ast::type_of(self : Ast, entity : (Row) -> String) -> TypePlan? {
             None => of(b)
           }
         (Inside, [a, b]) =>
-          of(b).map(t => Personal(t, of(a) is Some(Personal(_, true))))
+          of(b).map(t => {
+            Personal(t, on_record=of(a) is Some(Personal(_, on_record=true)))
+          })
         (OrErased, [a, b]) =>
           match of(a) {
-            Some(Personal(t, _)) => Some(t)
+            Some(Personal(t, ..)) => Some(t)
             Some(t) => Some(t)
             None => of(b)
           }

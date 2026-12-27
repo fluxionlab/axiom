@@ -779,7 +779,7 @@ async test "nobody can try out who was behind a report" {
       ..ask,
       items: ask.items.map(i => {
         if i.name == "number" {
-          { ..i, ty: Personal(i.ty, false), }
+          { ..i, ty: Personal(i.ty, on_record=false), }
         } else {
           i
         }

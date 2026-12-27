@@ -26,9 +26,9 @@ fn Chance::turns(self : Chance, n : Int32) -> Array[Said?] {
       place: self.below(3) * 10,
       strand,
       by: if strand == 0 {
-        [(value(), true)]
+        [{ of: value(), rising: true, }]
       } else {
-        [(value(), false), (value(), true)]
+        [{ of: value(), rising: false, }, { of: value(), rising: true, }]
       },
       cause: match self.below(6) {
         0 => None
@@ -50,7 +50,7 @@ fn first_of(a : Said?, b : Said?) -> Int32? {
     return None
   }
   for n, one in a.by {
-    let c = match (one.0, b.by[n].0) {
+    let c = match (one.of, b.by[n].of) {
       (Null, Null) => 0
       (Null, _) => -1
       (_, Null) => 1
@@ -58,7 +58,7 @@ fn first_of(a : Said?, b : Said?) -> Int32? {
       _ => abort("only these are made here")
     }
     if c != 0 {
-      return Some(if one.1 { c } else { -c })
+      return Some(if one.rising { c } else { -c })
     }
   }
   // One row has caused both, and nothing tells them apart.

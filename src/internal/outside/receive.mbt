@@ -21,7 +21,7 @@ let earlier_not_done : @plan.RefusalPlan = { code: "earlier_not_done", }
 let nothing_done : @run.Outcome = {
   event: None,
   result: None,
-  given: Map([]),
+  given: None,
   versions: Map([]),
   born: [],
   replayed: false,
@@ -231,7 +231,7 @@ async fn Desk::is_a_receipt(
 fn is_of(ty : @plan.TypePlan, value : @plan.Value) -> Bool {
   match (ty, value) {
     (Opt(_), Null) => true
-    (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), v) =>
+    (Opt(ty) | Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _), v) =>
       is_of(ty, v)
     (Int | Time | Span | Date | Decimal(_, _), Int(_)) | (Bool, Bool(_)) => true
     (OneOf(all), Text(s)) => all.contains(s)

@@ -50,7 +50,7 @@ pub(all) enum GuardedPlan {
     /// handed over.
     where_~ : Ast?,
     may_leave_out~ : Array[String],
-    order~ : Array[(String, Bool)],
+    order~ : Array[InOrder[String]],
     columns~ : Array[String],
     as_read~ : Array[(String, String)],
     /// Why it is right that what follows from the decision adds a row it would have gone by.

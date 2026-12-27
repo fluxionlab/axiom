@@ -306,7 +306,7 @@ fn AllWritten::type_(
         GivenUnfit,
       )
     }
-    List(t) | Opt(t) | Edit(t) | Secret(t) | Personal(t, _) =>
+    List(t) | Opt(t) | Edit(t) | Secret(t) | Personal(t, ..) =>
       self.type_(t, at, names~, at_type~)
     NotPersonal(t, why) => {
       self.lets(names, NotPersonal, why, at_type~)
@@ -720,7 +720,7 @@ fn AllWritten::steps(
     for turn in turns {
       let { pen: _, line, } = turn
       let { place: _, by, } = line
-      by.each(b => self.add(b.0, before))
+      by.each(b => self.add(b.of, before))
     }
   }
 }

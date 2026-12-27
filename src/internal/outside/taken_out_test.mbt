@@ -2,7 +2,7 @@
 // data is, and what stands in for somebody who was erased never takes the place of what was sent before.
 
 ///|
-let his_name : @plan.TypePlan = Personal(Text(1, 100), false)
+let his_name : @plan.TypePlan = Personal(Text(1, 100), on_record=false)
 
 ///|
 fn or_nobody(value : @plan.Ast) -> @plan.Ast {

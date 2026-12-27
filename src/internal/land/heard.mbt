@@ -75,7 +75,7 @@ fn type_at(
 fn is_secret(ty : @plan.TypePlan) -> Bool {
   match ty {
     Secret(_) => true
-    Opt(t) | Edit(t) | Personal(t, _) | NotPersonal(t, _) => is_secret(t)
+    Opt(t) | Edit(t) | Personal(t, ..) | NotPersonal(t, _) => is_secret(t)
     _ => false
   }
 }
@@ -135,7 +135,10 @@ fn Tables::items(
       .map(p => p.receipt)
     // The other side writes the message, and may write anybody's name there.
     Failed(_) | LateFailed(_) | TurnedFailed(_) =>
-      return { "code": Text(0, 0), "message": Personal(Text(0, 0), false) }
+      return {
+        "code": Text(0, 0),
+        "message": Personal(Text(0, 0), on_record=false),
+      }
     _ => None
   }
   guard items is Some(items) else {

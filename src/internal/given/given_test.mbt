@@ -117,7 +117,7 @@ test "JSON, vectors and large objects" {
 ///|
 test "left out and null are one, but for what a column is to become" {
   let items = [
-    item("note", Personal(Opt(Text(0, 9)), false)),
+    item("note", Personal(Opt(Text(0, 9)), on_record=false)),
     item("name", Edit(Opt(Text(0, 9)))),
     item("size", Edit(Int)),
   ]

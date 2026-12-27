@@ -382,7 +382,10 @@ test "how strongly each row is held" {
       of: "Seat",
       within: "on",
       anchor: "Slot",
-      looks_at: [("n", false), ("on", false)],
+      looks_at: [
+        { column: "n", derived: false, },
+        { column: "on", derived: false, },
+      ],
     }),
     Rows("Slot", Share),
   ])
@@ -404,7 +407,7 @@ test "how strongly each row is held" {
         of: "Seat",
         within: "on",
         anchor: "Slot",
-        looks_at: [("on", false)],
+        looks_at: [{ column: "on", derived: false, }],
       }),
       Rows("Slot", Share),
     ],

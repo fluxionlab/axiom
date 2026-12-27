@@ -559,7 +559,7 @@ pub impl[T] @debug.Debug for Personal[T] with fn to_repr(self) {
 ///|
 fn[T] personal_as(t : Type[T], on_record : Bool) -> Type[Personal[T]] {
   {
-    plan: Personal(t.plan, on_record),
+    plan: Personal(t.plan, on_record~),
     enc: v => if v is Known(x) { (t.enc)(x) } else { Gone },
     dec: v => if v is Gone { Erased } else { Known((t.dec)(v)) },
   }

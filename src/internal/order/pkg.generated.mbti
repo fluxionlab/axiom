@@ -63,7 +63,7 @@ pub fn Places::of(Array[Said?]) -> Self
 pub(all) struct Said {
   place : Int32
   strand : Int32
-  by : Array[(@plan.Value, Bool)]
+  by : Array[@plan.InOrder[@plan.Value]]
   cause : @plan.RowKey?
 }
 
@@ -71,7 +71,7 @@ pub(all) struct Said {
 pub(all) struct Seat {
   place : Int32
   strand : Int32
-  by : Array[(@plan.Ast, Bool)]
+  by : Array[@plan.InOrder[@plan.Ast]]
 }
 
 pub struct Seats {

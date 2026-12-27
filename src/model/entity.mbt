@@ -5,7 +5,7 @@ pub struct Columns[E] {
   priv columns : Array[@plan.ColumnPlan]
   priv sequences : Array[(String, Array[String])]
   priv on_remove : Map[String, @plan.OnRemove]
-  priv one_of : Array[(Array[String], Bool)]
+  priv one_of : Array[@plan.OneOfPlan]
   /// Those that came with groups of columns.
   priv checks : Array[@plan.CheckPlan]
   priv gathered : Gathered
@@ -346,7 +346,7 @@ fn[E] entity(
       gates: gates(f).map(g => g.plan),
       checks: [..c.checks, ..checks(f).map(c => c.plan)],
       aparts: apart(f).map(a => a.plan),
-      one_of: c.one_of.map(g => (g.0.copy(), g.1)),
+      one_of: c.one_of.map(g => { ..g, columns: g.columns.copy(), }),
       on_remove: c.on_remove.copy(),
       sequences: c.sequences.copy(),
     },

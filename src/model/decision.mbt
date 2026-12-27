@@ -39,18 +39,6 @@ pub fn[I, T, K : InPayload] Args::at(
 }
 
 ///|
-/// Personal data that has only just been given cannot have been erased.
-pub fn[I, T, K : InPayload] Args::given(
-  self : Args[I],
-  f : Field[I, Personal[T], K],
-) -> T raise {
-  guard self.at(f) is Known(x) else {
-    raise @code.Misused("\{f.of}.\{f.name} is erased")
-  }
-  x
-}
-
-///|
 /// A row a decision has read. It has the columns that were declared for it and no others.
 pub struct Row[E] {
   priv entity : String

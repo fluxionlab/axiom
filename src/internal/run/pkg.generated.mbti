@@ -74,7 +74,7 @@ pub fn Halt::new() -> Self
 pub(all) struct Outcome {
   event : String?
   result : (@plan.RowKey, String?)?
-  given : Map[String, @plan.Value]
+  given : (@plan.RowKey, Map[String, @plan.Value])?
   born : Array[@plan.RowKey]
   versions : Map[@plan.RowKey, Int32]
   replayed : Bool

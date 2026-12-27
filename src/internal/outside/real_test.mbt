@@ -88,7 +88,7 @@ fn moves(from : Array[String], to : String) -> @plan.EffectPlan {
 let user : @plan.EntityPlan = {
   name: "User",
   columns: [
-    column("name", Personal(Text(1, 100), false), Mutable, owners=[
+    column("name", Personal(Text(1, 100), on_record=false), Mutable, owners=[
       {
         path: { from: "User", hops: [], column: "id", ty: Id("User"), },
         to: "User",
@@ -285,10 +285,14 @@ let send_payout : @plan.ProcessPlan = {
     },
     {
       name: "to",
-      ty: Personal(Text(1, 100), false),
-      value: cell(Host, "Payout", "name", Personal(Text(1, 100), false), hops=[
-        { via: "owner", to: "User", maybe: false, now: false, },
-      ]),
+      ty: Personal(Text(1, 100), on_record=false),
+      value: cell(
+        Host,
+        "Payout",
+        "name",
+        Personal(Text(1, 100), on_record=false),
+        hops=[{ via: "owner", to: "User", maybe: false, now: false, }],
+      ),
       anew: Some("his name as it is then"),
     },
     {

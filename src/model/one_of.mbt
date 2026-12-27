@@ -42,7 +42,7 @@ pub fn[E] Columns::points_to_one(
   or_none~ : Bool = false,
 ) -> OneOf[E] {
   let columns = []
-  self.one_of.push((columns, or_none))
+  self.one_of.push({ columns, may_be_none: or_none, })
   { into: self, columns, }
 }
 

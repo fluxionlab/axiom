@@ -23,7 +23,7 @@ fn memos(once : Array[String]) -> @plan.Program {
       item("a", words),
       item("b", words),
       item("secret", Opt(secret_words)),
-      item("phone", Opt(Personal(Text(0, 20), false))),
+      item("phone", Opt(Personal(Text(0, 20), on_record=false))),
       item("n", Opt(Int)),
       item("becomes", Edit(Opt(Int))),
       item(
