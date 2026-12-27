@@ -80,8 +80,9 @@ async fn Then_::races(self : Then_, f : async (Yard) -> Unit) -> Unit {
       [],
       in_test=true,
     )
-    // Whoever waits for the other for ever is told so.
-    @async.with_timeout(120_000, () => f(yard)) catch {
+    // The engine itself ends whoever waits too long. This is only for where it does not; how long all of it takes is up
+    // to what else this process has to do.
+    @async.with_timeout(900_000, () => f(yard)) catch {
       @run.Stop::Broken(why) | @run.Stop::Again(why) => fail("\{name}: \{why}")
       @run.Stop::Refused(why, at~, ..) =>
         fail("\{name}: refused, \{why.code} at \{at}")
@@ -234,6 +235,49 @@ fn Then_::both_ends(
 }
 
 ///|
+/// How often at most the two of one round begin again. Twice is the most there was when this was written.
+const MostAgain = 6
+
+///|
+/// So long at least this process has to be busy with something else, in milliseconds, before a wait for a lock that was
+/// given up counts for nothing. The database gives it up after five seconds, also where whoever has the lock would go on
+/// and does not get his turn here.
+const BusyElsewhere = 2500L
+
+///|
+/// Adds up how much later than it should it gets its turn.
+async fn wait_for_turns(late : Ref[Int64]) -> Unit {
+  for ;; {
+    let from = @async.now()
+    @async.sleep(20)
+    late.val += @async.now() - from - 20L
+  }
+}
+
+///|
+/// Neither of the two has waited for a lock until the database gave it up, nor begun again time after time: that is how
+/// it looks where each waits for the other.
+fn got_through(
+  at : String,
+  points : Array[@run.Point],
+  late : Int64,
+) -> Int32 raise {
+  let why = []
+  for point in points {
+    if point is Again(reason) {
+      why.push(reason)
+    }
+  }
+  let told = "\{at}: \{why.join("; ")}; \{late} ms late"
+  assert_false(why.iter().any(w => w.contains("40P01")), msg=told)
+  if late < BusyElsewhere {
+    assert_false(why.iter().any(w => w.contains("55P03")), msg=told)
+  }
+  assert_true(why.length() <= MostAgain, msg=told)
+  why.length()
+}
+
+///|
 /// Twenty times for each way there is they are let go at once when both stand before the first of what they hold late,
 /// or the second and so on. That way each is taken by itself; so twenty times more they just begin at once, and take
 /// with one statement whatever there is to take.
@@ -278,15 +322,28 @@ async test "two who find their rows late do not wait for each other for ever" {
         if there is [_, ..] {
           ignore(shape.laid(yard, there))
         }
+        let late_by = Ref(0L)
+        let points = []
         let done = if round == 0 {
           [visit(yard.engine, some), visit(yard.engine, others)]
         } else if round > 20 {
+          let (a, b) = (
+            @bench.Stops::new(_ => false),
+            @bench.Stops::new(_ => false),
+          )
           let mut out = []
           @async.with_task_group(async fn(group) {
-            let first = group.spawn(() => visit(yard.engine, some))
-            let second = group.spawn(() => visit(yard.engine, others))
+            group.spawn_bg(no_wait=true, () => wait_for_turns(late_by))
+            let first = group.spawn(() => {
+              visit(yard.engine.probed(a.probe()), some)
+            })
+            let second = group.spawn(() => {
+              visit(yard.engine.probed(b.probe()), others)
+            })
             out = [first.wait(), second.wait()]
           })
+          points.append(a.seen())
+          points.append(b.seen())
           out
         } else {
           // Whichever of what is held late.
@@ -309,6 +366,7 @@ async test "two who find their rows late do not wait for each other for ever" {
           let (a, b) = (late(), late())
           let mut out = []
           @async.with_task_group(async fn(group) {
+            group.spawn_bg(no_wait=true, () => wait_for_turns(late_by))
             let first = group.spawn(() => {
               visit(yard.engine.probed(a.probe()), some)
             })
@@ -318,7 +376,7 @@ async test "two who find their rows late do not wait for each other for ever" {
             // Both come so far, however slow the machine is. One that does not is told below.
             let mut stand = 0
             for stops in [a, b] {
-              if @async.with_timeout_opt(30_000, () => stops.reached())
+              if @async.with_timeout_opt(120_000, () => stops.reached())
                 is Some(_) {
                 stand += 1
               }
@@ -331,18 +389,17 @@ async test "two who find their rows late do not wait for each other for ever" {
             b.let_go()
             out = [first.wait(), second.wait()]
           })
-          for one in [a, b] {
-            for point in one.seen() {
-              if point is Again(why) {
-                waited += 1
-                assert_false(
-                  why.contains("40P01"),
-                  msg="\{name}, round \{round}: \{why}",
-                )
-              }
-            }
-          }
+          points.append(a.seen())
+          points.append(b.seen())
           out
+        }
+        let began_again = got_through(
+          "\{name}, round \{round}",
+          points,
+          late_by.val,
+        )
+        if round <= 20 {
+          waited += began_again
         }
         let now = (
           stands_there(yard.watched.under, 0L),
