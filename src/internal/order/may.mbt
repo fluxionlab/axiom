@@ -2337,9 +2337,9 @@ pub fn Guess::look(self : Guess) -> May raise @eval.Short {
   let takes = (key : Int32) => {
     out.does_(key_of(key), { act: Takes, row: None, arm: [], })
   }
-  if step.line is Some(line) {
+  for turn in step.turns {
     let by = May::new()
-    for one in line.by {
+    for one in turn.line.by {
       self.reads(by, one.0, nobody)
     }
     for at, _ in by.asks {

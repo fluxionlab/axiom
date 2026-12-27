@@ -5,10 +5,7 @@
 /// A crate whose word one more may see, once `to` names him; and what is done to it in turn.
 fn names_one(steps : Array[@plan.StepPlan]) -> @plan.Program {
   let program = does_to_a_crate(
-    steps.mapi((i, step) => {
-      ..step,
-      line: Some({ place: i.to_int() + 1, by: [], }),
-    }),
+    steps.mapi((i, step) => { ..step, turns: turns_at(i.to_int() + 1), }),
   )
   let seen_by : @plan.OwnerPlan = {
     path: {

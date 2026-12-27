@@ -48,9 +48,7 @@ fn Judge::whatever_turns(
   k : Int32,
 ) -> Array[(@plan.LinePlan, @plan.LinePlan)] {
   let other = self.tree.doings[k].step()
-  self.tree.doings[i]
-  .step()
-  .turns.filter_map(turn => {
+  self.tree.doings[i].step().turns.filter_map(turn => {
     match other.turn_of(turn.pen) {
       Some(line) => Some((turn.line, line))
       None => None
@@ -91,11 +89,7 @@ fn Judge::may_come_before(
   let before = (turns : (@plan.LinePlan, @plan.LinePlan)) => {
     let (p, q) = turns
     p.place < q.place ||
-    (
-      p.place == q.place &&
-      way.parts is Some(_) &&
-      @order.level(p, q) is None
-    )
+    (p.place == q.place && way.parts is Some(_) && @order.level(p, q) is None)
   }
   match self.said_in(i) {
     None => self.whatever_turns(k, i).iter().any(before)
@@ -139,9 +133,7 @@ fn Judge::hear(self : Judge, l : Int32) -> Unit {
     }
     let kinds = x.shared(y)
     guard kinds is [_, ..] &&
-      all
-      .iter()
-      .any(d => others.iter().any(e => !(self.near(d, e) is []))) else {
+      all.iter().any(d => others.iter().any(e => !(self.near(d, e) is []))) else {
       return None
     }
     let said = facts.says_of(a, b, kinds)

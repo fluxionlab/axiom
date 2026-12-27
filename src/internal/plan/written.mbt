@@ -601,7 +601,7 @@ fn AllWritten::steps(
   me : WhoPlan?,
 ) -> Unit {
   for s in steps {
-    let { name, entity, host, arms, line, turns, } = s
+    let { name, entity, host, arms, turns, } = s
     // Before the row is found nothing can be asked of it.
     let before = Around::new(name, event~, me?)
     let about = { ..before, host: RowOf::Entity(entity), }
@@ -656,16 +656,8 @@ fn AllWritten::steps(
       }
       self.then(then, about)
     }
-    // What one pen says stands in both places.
-    let lines = match (turns, line) {
-      ([], Some(line)) => [line]
-      _ =>
-        turns.map(t => {
-          let { pen: _, line, } = t
-          line
-        })
-    }
-    for line in lines {
+    for turn in turns {
+      let { pen: _, line, } = turn
       let { place: _, by, } = line
       by.each(b => self.add(b.0, before))
     }

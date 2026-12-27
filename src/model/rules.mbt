@@ -421,7 +421,12 @@ pub fn[H, V] Step::in_turn(
   by~ : (Event[H, V]) -> Array[InTurn[H, V]] = _ => [],
 ) -> Step[V] {
   let by = by({ unit: (), }).map(t => (t.ast, t.up))
-  { ..self, plan: { ..self.plan, line: Some({ place, by, }), }, }
+  let others = self.plan.turns.filter(turn => turn.pen != @plan.ANYBODY)
+  let turns = [
+    ..others,
+    @plan.TurnPlan::{ pen: @plan.ANYBODY, line: { place, by, }, },
+  ]
+  { ..self, plan: { ..self.plan, turns, }, }
 }
 
 ///|
@@ -450,12 +455,6 @@ fn[H, V] step(
       entity: entity.plan.name,
       host,
       arms: cases.arms,
-      // Of several pens none can be told as the one.
-      line: if bag.turns is [one] {
-        Some(one.line)
-      } else {
-        None
-      },
       turns: bag.turns,
     },
     judges: cases.judges,

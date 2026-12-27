@@ -37,7 +37,11 @@ impl @order.Standing for Standing with fn twins(self, i, k) {
 
 ///|
 impl @order.Standing for Standing with fn numbers(self) {
-  Some({ places: self.places, lots: self.lots, })
+  if self.places.even() {
+    Some({ places: self.places, lots: self.lots, })
+  } else {
+    None
+  }
 }
 
 ///|

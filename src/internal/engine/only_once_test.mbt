@@ -126,7 +126,7 @@ fn tags(
       ),
       effects,
     ),
-    line: line.map(place => { place, by: [], }),
+    turns: line.map_or([], place => turns_at(place)),
   }
 }
 

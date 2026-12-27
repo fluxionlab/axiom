@@ -1047,7 +1047,6 @@ pub(all) struct StepPlan {
   entity : String
   host : HostPlan
   arms : Array[ArmPlan]
-  line : LinePlan?
   turns : Array[TurnPlan]
 }
 pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]

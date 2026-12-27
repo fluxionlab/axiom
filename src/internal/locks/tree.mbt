@@ -529,12 +529,15 @@ fn Tree::layer(self : Tree, i : Int32) -> Int32 {
 }
 
 ///|
-/// Of two rules of one layer: `a` is done after `b` for certain. Only an order that is written down
-/// counts.
-fn Tree::later_than(self : Tree, a : Int32, b : Int32) -> Bool {
-  self.doings[a].step().line is Some(x) &&
-  self.doings[b].step().line is Some(y) &&
-  x.place > y.place
+/// Of two rules of one layer: `a` is done after `b` for certain, as far as it matters to the rows of this entity. Only
+/// an order that is written down counts, by a pen that has a say there: one of the entity itself.
+fn Tree::later_than(self : Tree, a : Int32, b : Int32, entity : String) -> Bool {
+  let (a, b) = (self.doings[a].step(), self.doings[b].step())
+  [entity, @plan.ANYBODY]
+  .iter()
+  .any(pen => {
+    a.turn_of(pen) is Some(x) && b.turn_of(pen) is Some(y) && x.place > y.place
+  })
 }
 
 ///|
@@ -607,7 +610,7 @@ fn Tree::begins_as(self : Tree, i : Int32) -> Array[Known] {
       [s]
     } else {
       self.drift(i, column, [s], self.layer(i) - 1, m => {
-        node.by < 0 || !self.later_than(node.by, m)
+        node.by < 0 || !self.later_than(node.by, m, node.plan.entity)
       })
     }
   })
@@ -619,7 +622,8 @@ fn Tree::begins_as(self : Tree, i : Int32) -> Array[Known] {
 fn Tree::may_be(self : Tree, i : Int32, was : Array[Known]) -> Array[Known] {
   self.turned(i, was, (column, s) => {
     self.drift(i, column, [s], self.layer(i), m => {
-      !self.later_than(m, i) && !self.leaves_out(m, i)
+      !self.later_than(m, i, self.nodes[self.doings[i].node].plan.entity) &&
+      !self.leaves_out(m, i)
     })
   })
 }

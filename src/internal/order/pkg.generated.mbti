@@ -61,6 +61,8 @@ pub fn names_of(Map[String, Holding]) -> Map[String, @plan.Value]
 
 pub fn rows_clash(&Ground, May) -> Array[Place]
 
+pub fn rows_find(&Ground, May) -> Array[Place]
+
 pub fn same_arm(Array[@plan.EffectPlan], Array[@plan.EffectPlan]) -> Bool
 
 pub fn same_way(Array[@plan.EffectPlan], Array[@plan.EffectPlan]) -> Bool
@@ -277,7 +279,10 @@ pub struct Places {
   strand : Array[Int32]
   at : Array[Int32]
   cause : Array[Int32]
+  // private fields
 }
+pub fn Places::but_for(Self, Seats, Array[String]) -> Self
+pub fn Places::even(Self) -> Bool
 pub fn Places::finds(Self, Int32, Int32) -> Bool
 pub fn Places::line(Self) -> Array[Int32]
 pub fn Places::none(Int32) -> Self
@@ -316,6 +321,7 @@ pub struct Seats {
 pub fn Seats::apart(Self, String, String) -> Bool
 pub fn Seats::even(Self) -> Bool
 pub fn Seats::get(Self, String) -> Seat?
+pub fn Seats::may_find(Self, String, String) -> Bool
 pub fn Seats::none() -> Self
 pub fn Seats::of(Array[@plan.StepPlan], (Int32, Int32) -> Between?) -> (Self, Array[Against])
 
@@ -346,7 +352,8 @@ pub struct Table {
 pub fn Table::asks(Self) -> Bool
 pub fn Table::asks_of(Self, String, String) -> Bool
 pub fn Table::lots(Self, &Ground, Array[String], Array[May]) -> Array[Array[Int32]]
-pub fn Table::of(@plan.Program, asked? : Array[(String, String)]) -> Self
+pub fn Table::of(@plan.Program, asked? : Array[(String, String)], seats? : Map[@plan.RootKey, Array[Seats]]) -> Self
+pub fn Table::seats(Self, @plan.RootKey, Int32) -> Seats
 
 #derive(Eq)
 pub(all) enum Taker {

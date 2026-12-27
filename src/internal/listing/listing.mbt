@@ -230,7 +230,7 @@ fn one_by_one(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
   let out = []
   for c in program.caused() {
     // What somebody asks for has one turn. Where no order is said, nobody finds what another has changed.
-    guard c.step.line is Some(_) && !(c.ask is Some(_) && c.step.host is At(_)) else {
+    guard !(c.step.turns is []) && !(c.ask is Some(_) && c.step.host is At(_)) else {
       continue
     }
     let by = program

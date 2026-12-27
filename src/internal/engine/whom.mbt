@@ -81,6 +81,10 @@ fn Whom::of(places : @order.Places, lots : Array[Array[Int32]]) -> Whom {
 fn Whom::look_who_is_even(self : Whom) -> Unit {
   let places = self.places
   let n = self.line.length()
+  if !places.even() {
+    self.even.fill(false)
+    return
+  }
   // One row may have caused two of a strand with another between them, that finds the one and is found by the other. So
   // these find some of those before them and not the others.
   let crossed = self.of_strand.map(all => {

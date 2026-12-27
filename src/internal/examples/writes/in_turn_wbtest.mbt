@@ -447,19 +447,18 @@ test "a rule has a turn from each pen that gave it one, and what it writes over 
     guard step.arms[0].then is Apply([Set({ column, over: Some(over), .. })]) else {
       fail("it is said that something is written over")
     }
-    (step.name, turns, step.line.map(l => l.place), (column, over.why))
+    (step.name, turns, (column, over.why))
   }
   let overs = ("left", Some("it is weighed anew"))
   let rule = "m: Gift born#1"
-  @debug.assert_eq(said(cases => cases), (rule, [], None, overs))
+  @debug.assert_eq(said(cases => cases), (rule, [], overs))
   @debug.assert_eq(
     said(cases => keg_pen.in_turn(cases, place=4)),
-    (rule, ["Keg 4"], Some(4), overs),
+    (rule, ["Keg 4"], overs),
   )
-  // Which of two is meant where they meet cannot be told by one number.
   @debug.assert_eq(
     said(cases => ticket_pen.in_turn(place=1, keg_pen.in_turn(cases, place=4))),
-    (rule, ["Keg 4", "Ticket 1"], None, overs),
+    (rule, ["Keg 4", "Ticket 1"], overs),
   )
 }
 

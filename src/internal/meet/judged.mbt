@@ -25,6 +25,7 @@ pub fn judged(program : @plan.Program) -> Judged {
   // The same rules may come of several roots, and one rule may stand at several places of one tree: whoever reads it
   // needs to be told once.
   let told : Map[(String, Int32), Meeting] = Map([])
+  let seats : Map[@plan.RootKey, Array[@order.Seats]] = Map([])
   let tell = (one : Meeting) => {
     let key = (one.who(), one.why.kind())
     if told.get(key) is Some(before) {
@@ -46,6 +47,9 @@ pub fn judged(program : @plan.Program) -> Judged {
       too_many.push(rules.root())
       continue
     }
+    seats[tree.root] = rules.judge.said.map(said => {
+      said.map_or(@order.Seats::none(), said => said.seats)
+    })
     for way in tree.endless {
       round.push((rules.root(), way))
     }
@@ -61,7 +65,11 @@ pub fn judged(program : @plan.Program) -> Judged {
       }
     }
   }
-  let table = @order.Table::of(program, asked=asked.map(one => one.two()))
+  let table = @order.Table::of(
+    program,
+    asked=asked.map(one => one.two()),
+    seats~,
+  )
   { asked, ties, round, too_many, table, }
 }
 

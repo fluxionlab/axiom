@@ -219,9 +219,7 @@ fn Rules::rows_left(
   let touches = @order.Touches::none()
   touches.add(self.judge.alone[i])
   let kinds = touches.shared(touches)
-  let left = kinds.filter(kind => {
-    !self.judge.program.plain.has_a_say(pen, kind)
-  })
+  let left = kinds.filter(kind => !self.judge.program.plain.has_a_say(pen, kind))
   if left is [] {
     None
   } else {

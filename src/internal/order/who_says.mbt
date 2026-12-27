@@ -237,6 +237,16 @@ pub fn Seats::get(self : Seats, rule : String) -> Seat? {
 }
 
 ///|
+/// Whether the first may find what the second has done, by what is said of the two: at one place it is told only by what each
+/// goes by.
+pub fn Seats::may_find(self : Seats, rule : String, by : String) -> Bool {
+  self.get(rule) is Some(seat) &&
+  self.get(by) is Some(before) &&
+  before.place <= seat.place &&
+  !self.apart(rule, by)
+}
+
+///|
 /// Whether it is not said of the two, though their numbers would tell it.
 pub fn Seats::apart(self : Seats, a : String, b : String) -> Bool {
   self.apart.contains((a, b))

@@ -161,7 +161,7 @@ fn stands(
   place : Int32,
   by~ : Array[(@plan.Ast, Bool)] = [],
 ) -> @plan.StepPlan {
-  { ..step, line: Some({ place, by, }), }
+  { ..step, turns: turns_at(place, by~), }
 }
 
 ///|
@@ -673,7 +673,7 @@ async test "one goes through a set the other adds to" {
 /// before. What is said of their places tells this, and not which of them is listed first.
 async test "whether a new row is in the set is told by the places of the two" {
   let at_place = (step : @plan.StepPlan, place : Int32) => {
-    ({ ..step, line: Some({ place, by: [], }), } : @plan.StepPlan)
+    ({ ..step, turns: turns_at(place), } : @plan.StepPlan)
   }
   let all = step("a", "Thing", things(yes, with_new=true), [
     Set(put("m", plus(of_thing("m"), number(1L)))),

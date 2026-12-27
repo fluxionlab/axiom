@@ -135,10 +135,8 @@ pub(all) struct StepPlan {
   entity : String
   host : HostPlan
   arms : Array[ArmPlan]
-  /// Which goes first where several meet within a layer. None where nothing was said. Where exactly one pen
-  /// has given a turn this is that one, until all that asks it goes by `turns`.
-  line : LinePlan?
-  /// The same, by the pen that has given it: one for each, the innermost first.
+  /// Which goes first where several meet within a layer, by the pen that has said so: one for each, the innermost
+  /// first. Empty where nothing was said.
   turns : Array[TurnPlan]
 }
 

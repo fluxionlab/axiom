@@ -993,7 +993,10 @@ async fn Work::in_order(
 ) -> Array[Ran] {
   let n = calls.length()
   guard n > 0 else { return [] }
-  let places = @order.Places::of(calls.map(call => call.said))
+  let places = @order.Places::of(calls.map(call => call.said)).but_for(
+    was.seats(),
+    calls.map(call => call.step.name),
+  )
   let line = places.line()
   let handed = if first { self.handed(calls[0].step) } else { May::new() }
   let mays = self.foresee(was, calls, places, line, handed)

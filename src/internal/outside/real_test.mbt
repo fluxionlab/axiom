@@ -75,7 +75,6 @@ fn step(
     entity,
     host,
     arms: [{ if_: Always, then: Apply(effects), }],
-    line: None,
     turns: [],
   }
 }

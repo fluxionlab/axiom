@@ -340,9 +340,9 @@ fn Work::found_by(
   by.1 < layer ||
   (
     by.1 == layer &&
-    by.0.line is Some(a) &&
-    step.line is Some(b) &&
-    a.place <= b.place
+    self.run.engine.table
+    .seats(self.root.root, layer)
+    .may_find(step.name, by.0.name)
   )
 }
 
