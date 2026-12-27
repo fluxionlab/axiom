@@ -1178,7 +1178,6 @@ fn Lines::happens(self : Lines, n : Int32) -> Unit {
       }
     }
     Changed(columns) => {
-      let columns = self.along_with(entity, columns)
       if limits is Some(limits) {
         for i, key in limits.keys {
           let own = key.columns.iter().any(c => columns.contains(c))
@@ -1329,24 +1328,6 @@ fn Lines::replays_by_what_changes(
 }
 
 ///|
-/// The columns that change when these do: the last characters of one change with it.
-fn Lines::along_with(
-  self : Lines,
-  entity : String,
-  columns : Array[String],
-) -> Array[String] {
-  let out = columns.copy()
-  if self.program.entity(entity) is Some(e) {
-    for c in e.columns {
-      if c.how is Tail(of, _) && columns.contains(of) && !out.contains(c.name) {
-        out.push(c.name)
-      }
-    }
-  }
-  out
-}
-
-///|
 /// A row comes into the batches somebody goes by: born, or changed in a column that tells whether it
 /// is one of those that are meant.
 fn Lines::enters(
@@ -1433,7 +1414,7 @@ fn Lines::follow(
     return
   }
   self.followed.push((line, column))
-  let columns = self.along_with(entity, [column])
+  let columns = [column]
   let from = Start::Held(line)
   self.enters(from, entity, Some(columns), [], at)
   self.totals(from, entity, Some(columns), TotalUp, at)
@@ -1525,7 +1506,7 @@ fn Lines::puts(
       ignore(self.step(from, hop, PointedAt, at~))
     }
     if c.ty.personal() {
-      for o in self.owners(entity, c) {
+      for o in owners(c) {
         guard self.hop_of_owner(entity, o) is Some((hops, hop)) else {
           continue
         }
@@ -1538,17 +1519,8 @@ fn Lines::puts(
 
 ///|
 /// Whose the column is, not who may see it besides.
-fn Lines::owners(
-  self : Lines,
-  entity : String,
-  c : @plan.ColumnPlan,
-) -> Array[@plan.OwnerPlan] {
-  let all = if c.how is Tail(of, _) && self.column(entity, of) is Some(source) {
-    [..source.owners, ..c.owners]
-  } else {
-    c.owners
-  }
-  all.filter(o => !o.shared)
+fn owners(c : @plan.ColumnPlan) -> Array[@plan.OwnerPlan] {
+  c.owners.filter(o => !o.shared)
 }
 
 ///|
@@ -1584,7 +1556,7 @@ fn Lines::erased(
   for e in self.program.entities {
     for c in e.columns {
       guard c.ty.personal() else { continue }
-      for o in self.owners(e.name, c) {
+      for o in owners(c) {
         guard o.to == entity else { continue }
         let strong = self.is_counted(e.name, c.name)
         match self.hop_of_owner(e.name, o) {
@@ -1639,7 +1611,6 @@ fn Lines::gives_up(self : Lines, strong : Array[String]) -> Unit {
           node.plan.happens is Changed(columns) else {
           continue
         }
-        let columns = self.along_with(entity, columns)
         let own = key.columns.iter().any(c => columns.contains(c))
         let mut gains = own
         let mut gone = own

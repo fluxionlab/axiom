@@ -932,13 +932,6 @@ fn Work::foretell_writes(
   for column in lost {
     write(column, None)
   }
-  if self.program().entity(step.entity) is Some(entity) {
-    for c in entity.columns {
-      if c.how is Tail(of, _) && (patch.contains(of) || lost.contains(of)) {
-        write(c.name, None)
-      }
-    }
-  }
 }
 
 ///|

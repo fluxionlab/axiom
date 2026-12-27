@@ -120,7 +120,6 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
       }
     }
     if cells != row.cells {
-      tails(self.entity(key.entity), cells)
       self.write(key, row, cells, by)
     }
   }
@@ -157,7 +156,6 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
   }
   for key, cells in gone {
     guard self.store.now.get(key) is Some(Some(row)) else { continue }
-    tails(self.entity(key.entity), cells)
     self.write(key, row, cells, by)
   }
   erased
@@ -289,7 +287,6 @@ async fn Work::made_gone(
     for column in columns {
       cells[column] = Gone
     }
-    tails(self.entity(key.entity), cells)
     self.write(key, row, cells, [@land.by_erasing])
   }
   (whose, gone.keys().collect())

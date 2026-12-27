@@ -595,17 +595,17 @@ fn columns(
   let people = callers.filter_map(w => w.of.map(e => e.name))
   for e in entities {
     for c in e.columns {
-      let owners = @words.owners_of(c, e)
+      let owners = c.owners
       let points_at = match c.ty.points_to() {
-        Some(to) if people.contains(to) &&
-          !(c.how is (Caller(_) | Derived | Tail(_, _))) => Some(to)
+        Some(to) if people.contains(to) && !(c.how is (Caller(_) | Derived)) =>
+          Some(to)
         _ => None
       }
       if c.ty.secret() ||
         c.ty.personal() ||
         !c.ty.reasons().is_empty() ||
         c.ty.bare() is OneOf(_) ||
-        c.how is (State(_) | Caller(_) | Derived | Tail(_, _)) ||
+        c.how is (State(_) | Caller(_) | Derived) ||
         points_at is Some(_) {
         let note = if points_at is Some(to) {
           teller.remark(
@@ -620,7 +620,7 @@ fn columns(
         } else {
           ""
         }
-        out.push(["\{e.name}.\{teller.column(c, e)}\{note}"])
+        out.push(["\{e.name}.\{teller.column(c)}\{note}"])
       }
     }
   }

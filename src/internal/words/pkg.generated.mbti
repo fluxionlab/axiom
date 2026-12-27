@@ -11,8 +11,6 @@ pub fn because(String) -> String
 
 pub fn item(Array[String]) -> String
 
-pub fn owners_of(@plan.ColumnPlan, @plan.EntityPlan) -> Array[@plan.OwnerPlan]
-
 pub fn told(String) -> String
 
 // Errors
@@ -21,7 +19,7 @@ pub fn told(String) -> String
 pub struct Teller {
   // private fields
 }
-pub fn Teller::column(Self, @plan.ColumnPlan, @plan.EntityPlan) -> String
+pub fn Teller::column(Self, @plan.ColumnPlan) -> String
 pub fn Teller::declared(Self, @plan.WhoPlan) -> String
 pub fn Teller::entity(Self, @plan.EntityPlan) -> String
 pub fn Teller::expr(Self, @plan.Ast) -> String

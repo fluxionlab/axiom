@@ -396,7 +396,6 @@ async fn Work::take_over(
           }
           now[column] = value
         }
-        tails(self.entity(key.entity), now)
         self.write(key, row, now, [])
         touched.push(key)
       }

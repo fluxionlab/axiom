@@ -63,7 +63,7 @@ async fn Work::replayed(
         continue
       }
       match (column.how, said.get(column.name)) {
-        (Caller(_) | Derived | Tail(_, _), _) => ()
+        (Caller(_) | Derived, _) => ()
         (_, Some(value)) => compared[column.name] = value
         (Kept(Ok(value)), None) => compared[column.name] = value
         (Kept(Err(_)), None) => compared[column.name] = Null

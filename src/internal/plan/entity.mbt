@@ -14,8 +14,6 @@ pub(all) enum How {
   Sequence
   /// Computed; how is said apart from the entity.
   Derived
-  /// The last characters of another column of the row.
-  Tail(String, Int32)
 }
 
 ///|

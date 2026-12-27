@@ -458,16 +458,10 @@ async fn Desk::any_erased_since(
     let path = self.home(path)
     let entity = path.ends_in()
     guard self.program.entity(entity) is Some(plan) &&
-      plan.column(path.column) is Some(column) else {
+      plan.column(path.column) is Some(_) else {
       continue
     }
-    // The end of a text is of whom the text is of.
-    let whose = if column.how is Tail(of, _) {
-      { ..path, column: of, }
-    } else {
-      path
-    }
-    for owner in self.tables.owners_along(whose) {
+    for owner in self.tables.owners_along(path) {
       self.go_all(tx, sights, self.home(owner.0))
       if @land.any_erased_since(
           tx,

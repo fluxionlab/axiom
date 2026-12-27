@@ -91,7 +91,7 @@ pub fn NamedPlan::locks(
                   (
                     p.column,
                     entity(h.entity).bind(e => e.column(p.column))
-                    is Some({ how: Derived | Tail(_, _), .. }),
+                    is Some({ how: Derived, .. }),
                   ),
                 )
               }

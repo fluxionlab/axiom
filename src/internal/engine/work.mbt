@@ -351,7 +351,7 @@ fn Work::varies(self : Work, entity : String, column : String) -> Bool {
   }
   match c.how {
     Fixed | Link | Caller(_) | Sequence => c.ty.any_personal()
-    Kept(_) | Mutable | State(_) | Tail(_, _) | Derived => true
+    Kept(_) | Mutable | State(_) | Derived => true
   }
 }
 

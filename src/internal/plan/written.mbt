@@ -988,14 +988,7 @@ fn How::taken_apart(self : How) -> Unit {
   match self {
     State({ all: _, born: _, next: _, erases: _, said_erases: _, }) => ()
     Kept(Ok(value)) => value.taken_apart()
-    Kept(Err(_))
-    | Fixed
-    | Link
-    | Mutable
-    | Caller(_)
-    | Sequence
-    | Derived
-    | Tail(_, _) => ()
+    Kept(Err(_)) | Fixed | Link | Mutable | Caller(_) | Sequence | Derived => ()
   }
 }
 

@@ -113,7 +113,7 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       name: c.name,
       ty: c.ty,
       // What is computed has the id from a row that is held to it already.
-      refers: if c.how is (Derived | Tail(_, _)) {
+      refers: if c.how is Derived {
         None
       } else {
         c.ty.points_to()

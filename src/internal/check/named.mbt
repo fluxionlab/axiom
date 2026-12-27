@@ -453,7 +453,7 @@ fn World::refers_to(self : World, name : String) -> Array[String] {
   while i < out.length() {
     if self.by_name.get(out[i]) is Some(e) {
       for c in e.columns {
-        if !(c.how is (Derived | Tail(_, _))) &&
+        if !(c.how is Derived) &&
           c.ty.points_to() is Some(to) &&
           !out.contains(to) {
           out.push(to)

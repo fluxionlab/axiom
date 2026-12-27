@@ -599,13 +599,6 @@ fn Looking::comes(self : Looking, entity : String) -> Unit {
 fn Looking::writes(self : Looking, entity : String, column : String) -> Unit {
   self.there(entity, Own)
   ignore(self.does(Cell(entity, column)))
-  if self.program.entity(entity) is Some(plan) {
-    for one in plan.columns {
-      if one.how is Tail(of, _) && of == column {
-        ignore(self.does(Cell(entity, one.name)))
-      }
-    }
-  }
 }
 
 ///|

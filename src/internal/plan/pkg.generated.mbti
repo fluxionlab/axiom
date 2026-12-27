@@ -429,7 +429,6 @@ pub(all) enum How {
   Caller(String)
   Sequence
   Derived
-  Tail(String, Int32)
 }
 
 #derive(Eq, @debug.Debug)

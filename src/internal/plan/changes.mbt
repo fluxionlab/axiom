@@ -26,13 +26,6 @@ pub fn Changes::by(
   }
   let writes = (entity : String, column : String) => {
     out.cells[(entity, column)] = ()
-    if program.entity(entity) is Some(plan) {
-      for c in plan.columns {
-        if c.how is Tail(of, _) && of == column {
-          out.cells[(entity, c.name)] = ()
-        }
-      }
-    }
   }
   for step in steps {
     for one in step.branches() {

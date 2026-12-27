@@ -1,25 +1,6 @@
 ///|
-/// Whose the column is and who else may see it. The last characters of a column are his whose the
-/// column is, and whoever may see the column may see them.
-pub fn owners_of(
-  c : @plan.ColumnPlan,
-  e : @plan.EntityPlan,
-) -> Array[@plan.OwnerPlan] {
-  if c.how is Tail(of, _) && e.column(of) is Some(source) {
-    [..source.owners, ..c.owners]
-  } else {
-    c.owners
-  }
-}
-
-///|
 /// A column with its type, its marks and whose it is.
-pub fn Teller::column(
-  self : Teller,
-  c : @plan.ColumnPlan,
-  of : @plan.EntityPlan,
-) -> String {
-  let owners = owners_of(c, of)
+pub fn Teller::column(self : Teller, c : @plan.ColumnPlan) -> String {
   let out = StringBuilder()
   out.write_string(c.name)
   out.write_string(" ")
@@ -48,11 +29,10 @@ pub fn Teller::column(
   }
   match c.how {
     Caller(_) => out.write_string(", stamped: who is calling")
-    Tail(of, keep) => out.write_string(" = last \{keep} of \{of}")
     _ => ()
   }
   for shared in [false, true] {
-    let them = owners
+    let them = c.owners
       .filter(o => o.shared == shared)
       .map(o => "\{o.to}(\{o.path.text()})")
     if them is [_, ..] {
@@ -72,7 +52,7 @@ pub fn Teller::column(
 ///|
 /// An entity with all its columns.
 pub fn Teller::entity(self : Teller, e : @plan.EntityPlan) -> String {
-  "\{e.name}(\{e.columns.map(c => self.column(c, e)).join("; ")})"
+  "\{e.name}(\{e.columns.map(c => self.column(c)).join("; ")})"
 }
 
 ///|

@@ -52,7 +52,6 @@ fn worked_out(
   column : @plan.ColumnPlan,
 ) -> String {
   match column.how {
-    Tail(of, n) => "the last \{n} of \{of}"
     Derived =>
       match
         program.derived

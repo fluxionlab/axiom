@@ -919,7 +919,7 @@ pub fn Tables::same_row(
     None => []
   }
   for c in entity.columns {
-    if c.how is (Caller(_) | Derived | Tail(_, _)) || numbered.contains(c.name) {
+    if c.how is (Caller(_) | Derived) || numbered.contains(c.name) {
       continue
     }
     guard (old.get(c.name), new.get(c.name)) is (Some(was), Some(now)) else {

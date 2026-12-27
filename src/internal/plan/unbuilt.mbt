@@ -50,14 +50,7 @@ fn EntityPlan::unbuilt(
             "a number counted within a group (sequence)",
           ),
         )
-      Fixed
-      | Link
-      | Mutable
-      | Kept(_)
-      | State(_)
-      | Caller(_)
-      | Derived
-      | Tail(_, _) => ()
+      Fixed | Link | Mutable | Kept(_) | State(_) | Caller(_) | Derived => ()
     }
   }
 }

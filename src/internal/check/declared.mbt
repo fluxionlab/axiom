@@ -336,8 +336,7 @@ let declared : Array[Rule] = [
     id: "C18.held_by_twice",
     code: "C18",
     run: columns((_, _, c) => {
-      if !(c.how is Tail(_, _)) &&
-        c.owners.iter().filter(o => !o.shared).count() > 1 {
+      if c.owners.iter().filter(o => !o.shared).count() > 1 {
         [
           "held_by is written twice. It is of one person, and is erased with that person; for others who may see it write shared_with",
         ]
@@ -395,7 +394,7 @@ let declared : Array[Rule] = [
       }
       w
       .steps(e, o)
-      .filter(s => s.last && s.found is Some({ how: Derived | Tail(_, _), .. }))
+      .filter(s => s.last && s.found is Some({ how: Derived, .. }))
       .map(s => {
         "shared_with goes by \{s.of}.\{s.name}, which is derived and changes along with other rows: several people in turn would see it, and none on record. Only one fixed at birth will do, or one written once (written_once)"
       })
@@ -609,8 +608,8 @@ fn inside(
     }
     for e in w.entities {
       for c in e.columns {
-        // The states are told by C1, and the type of a tail is not the author's.
-        if !(c.how is (State(_) | Tail(_, _))) {
+        // The states are told by C1.
+        if !(c.how is State(_)) {
           look("\{e.name}.\{c.name}", c.ty)
         }
       }
@@ -749,7 +748,6 @@ fn told_items(
 fn unheld(c : @plan.ColumnPlan) -> Bool {
   // A computed one is somebody's as well, be it that there may be no row to compute it from.
   (c.ty is Personal(_, _) || (c.how is Derived && c.ty.personal())) &&
-  !(c.how is Tail(_, _)) &&
   c.owners.iter().all(o => o.shared)
 }
 
