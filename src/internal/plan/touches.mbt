@@ -31,6 +31,15 @@ pub fn Kind::text(self : Kind) -> String {
 }
 
 ///|
+/// As it is given to `as_read`: a column, or an entity where it is which of its rows there are.
+pub fn Kind::read_by(self : Kind) -> String {
+  match self {
+    There(entity) => entity
+    Cell(entity, column) | Next(entity, column) => "\{entity}.\{column}"
+  }
+}
+
+///|
 /// Of which rows something is asked. More than one of these may be so.
 pub(all) struct Asks {
   /// Of the row that the rule is about.
@@ -71,11 +80,13 @@ pub(all) struct Touches {
   does : Map[Kind, Does]
   /// Of a set only so many rows have their turns.
   mut takes : Bool
+  /// Of these it is said that the rule goes by what was there before, whoever changes it: see `Touches::minds`.
+  as_read : Array[Kind]
 }
 
 ///|
 fn Touches::none() -> Touches {
-  { asks: Map([]), does: Map([]), takes: false, }
+  { asks: Map([]), does: Map([]), takes: false, as_read: [], }
 }
 
 ///|
@@ -141,6 +152,20 @@ pub fn Program::touches(
       Always | Otherwise => ()
     }
     look.then(then, entity, about)
+  }
+  for one in self.said {
+    let { rule, as_read, } = one
+    if rule == step.name {
+      for one in as_read {
+        let { entity, column, why: _, } = one
+        look.out.as_read.push(
+          match column {
+            Some(column) => Cell(entity, column)
+            None => There(entity)
+          },
+        )
+      }
+    }
   }
   look.out
 }
@@ -633,13 +658,59 @@ pub fn Touches::meets(self : Touches, other : Touches) -> Array[Kind] {
       if other.does.get(kind) is Some(others) && does.clash(kind, others) {
         add(out, kind)
       }
-      if other.asks.get(kind) is Some(asks) && does.changes(kind, asks) {
-        asks.told(kind).each(kind => add(out, kind))
-      }
+      other
+      .goes_by_what(kind, does)
+      .each(at => if other.minds(at, does) { add(out, at) })
     }
   }
   look(self, other)
   look(other, self)
+  out
+}
+
+///|
+/// Where it goes by what is changed there, as it is told.
+fn Touches::goes_by_what(
+  self : Touches,
+  kind : Kind,
+  does : Does,
+) -> Array[Kind] {
+  if self.asks.get(kind) is Some(asks) && does.changes(kind, asks) {
+    asks.told(kind)
+  } else {
+    []
+  }
+}
+
+///|
+/// Whether it matters to it who is first there. Not where it is said that it goes by what was there before. But a row that it
+/// writes into, or takes away, has to be there still.
+fn Touches::minds(self : Touches, at : Kind, does : Does) -> Bool {
+  !self.as_read.contains(at) ||
+  (
+    at is There(entity) &&
+    (does.goes || does.along) &&
+    self.does
+    .iter()
+    .any(one => one.0.entity() == entity && (one.0 is Cell(_, _) || one.1.goes))
+  )
+}
+
+///|
+/// The same rule, if it were said of it that it goes by what was there before in all of these.
+pub fn Touches::reading(self : Touches, at : Array[Kind]) -> Touches {
+  { ..self, as_read: [..self.as_read, ..at], }
+}
+
+///|
+/// Where it goes by what was there before the other one has changed it, as it is said of it.
+pub fn Touches::as_it_was(self : Touches, other : Touches) -> Array[Kind] {
+  let out = []
+  for kind, does in other.does {
+    self
+    .goes_by_what(kind, does)
+    .each(at => if !self.minds(at, does) { add(out, at) })
+  }
   out
 }
 
@@ -708,7 +779,16 @@ fn Does::changes(self : Does, kind : Kind, asks : Asks) -> Bool {
 /// the row that has caused it. Then nothing has to be said as long as it writes into no other, and of what it changes
 /// itself asks no other row.
 pub fn Touches::meets_itself(self : Touches, own_row~ : Bool) -> Array[Kind] {
-  self.turns_meet(asks => !own_row || asks.other, own_row)
+  self.turns_meet(asks => !own_row || asks.other, own_row).0
+}
+
+///|
+/// Where one of them goes by what was there before another has changed it, as it is said of the rule.
+pub fn Touches::itself_as_it_was(
+  self : Touches,
+  own_row~ : Bool,
+) -> Array[Kind] {
+  self.turns_meet(asks => !own_row || asks.other, own_row).1
 }
 
 ///|
@@ -719,16 +799,24 @@ pub fn Touches::rows_meet(self : Touches) -> Array[Kind] {
   if self.takes {
     return self.does.keys().collect()
   }
-  self.turns_meet(asks => asks.other || asks.cause, true)
+  self.turns_meet(asks => asks.other || asks.cause, true).0
 }
 
 ///|
+/// The same as `itself_as_it_was`, of two rows of its set.
+pub fn Touches::rows_as_they_were(self : Touches) -> Array[Kind] {
+  self.turns_meet(asks => asks.other || asks.cause, true).1
+}
+
+///|
+/// Where they meet, and where they would if it were not said that what was there before is gone by.
 fn Touches::turns_meet(
   self : Touches,
   of_another : (Asks) -> Bool,
   own : Bool,
-) -> Array[Kind] {
+) -> (Array[Kind], Array[Kind]) {
   let out = []
+  let as_it_was = []
   for kind, does in self.does {
     let writes = match kind {
       Cell(_, _) => !own
@@ -745,10 +833,12 @@ fn Touches::turns_meet(
       There(_) => (does.comes && asks.which) || (does.goes && of_another(asks))
     }
     if asked {
-      asks.told(kind).each(kind => add(out, kind))
+      asks
+      .told(kind)
+      .each(at => add(if self.minds(at, does) { out } else { as_it_was }, at))
     }
   }
-  out
+  (out, as_it_was)
 }
 
 ///|

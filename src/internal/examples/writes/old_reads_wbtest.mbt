@@ -62,7 +62,7 @@ let put_button : @m.Interaction[PutButton, Unit, @m.System] = @m.interaction(
   outcome=@m.done(),
   i => {
     tin: i.arg_id("tin_id", tin_.name, @m.anyones()),
-    buttons: i.appends(button_),
+    buttons: i.appends_one(button_),
   },
   decide=(_, args, i) => {
     [

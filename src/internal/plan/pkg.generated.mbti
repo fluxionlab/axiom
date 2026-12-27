@@ -500,6 +500,7 @@ pub(all) enum Kind {
   Next(String, String)
 }
 pub fn Kind::entity(Self) -> String
+pub fn Kind::read_by(Self) -> String
 pub fn Kind::text(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -868,6 +869,7 @@ pub(all) struct Program {
   derived : Array[DerivedPlan]
   asks : Array[AskPlan]
   wires : Array[WirePlan]
+  said : Array[SaidPlan]
   processes : Array[ProcessPlan]
   timers : Array[TimerPlan]
   policies : Array[PolicyPlan]
@@ -1180,12 +1182,17 @@ pub(all) struct Touches {
   asks : Map[Kind, Asks]
   does : Map[Kind, Does]
   mut takes : Bool
+  as_read : Array[Kind]
 }
+pub fn Touches::as_it_was(Self, Self) -> Array[Kind]
 pub fn Touches::both_ask(Self, Self) -> Array[Kind]
 pub fn Touches::clash(Self, Self, Kind) -> Bool
+pub fn Touches::itself_as_it_was(Self, own_row~ : Bool) -> Array[Kind]
 pub fn Touches::meets(Self, Self) -> Array[Kind]
 pub fn Touches::meets_itself(Self, own_row~ : Bool) -> Array[Kind]
 pub fn Touches::moves(Self, Self) -> Array[Kind]
+pub fn Touches::reading(Self, Array[Kind]) -> Self
+pub fn Touches::rows_as_they_were(Self) -> Array[Kind]
 pub fn Touches::rows_meet(Self) -> Array[Kind]
 
 #derive(Eq, @debug.Debug)

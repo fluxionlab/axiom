@@ -22,6 +22,7 @@ pub fn Program::caused(self : Program) -> Array[CausedPlan] {
     limits: _,
     derived: _,
     policies: _,
+    said: _,
     queries: _,
     waits: _,
     settings: _,

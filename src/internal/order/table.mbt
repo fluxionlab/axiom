@@ -14,6 +14,8 @@ pub struct Table {
   priv never_for_one : Map[(String, String), Unit]
   /// Of whatever a dispatch begins with, layer by layer, who is said to come first.
   priv seats : Map[@plan.RootKey, Array[Seats]]
+  /// Of each rule the others before whose changes it goes by what was there, as it is said of it.
+  priv as_it_was : Map[String, Map[String, Unit]]
 }
 
 ///|
@@ -37,12 +39,13 @@ pub(all) struct Told {
 }
 
 ///|
-/// `asked` and `seats`: see `Table`.
+/// `asked`, `seats` and `as_it_was`: see `Table`.
 pub fn Table::new(
   rules : Map[String, Told],
   asked~ : Array[(String, String)],
   never~ : Never,
   seats~ : Map[@plan.RootKey, Array[Seats]] = Map([]),
+  as_it_was~ : Map[String, Map[String, Unit]] = Map([]),
 ) -> Table {
   let either = (all : Array[(String, String)]) => {
     let out : Map[(String, String), Unit] = Map([])
@@ -58,7 +61,15 @@ pub fn Table::new(
     never_both: either(never.both),
     never_for_one: either(never.for_one),
     seats: seats.copy(),
+    as_it_was: as_it_was.copy(),
   }
+}
+
+///|
+/// The rules of which this one finds nothing, as it goes by what was there before; itself, where that is said of the rows of
+/// its set or of its causes.
+pub fn Table::as_it_was(self : Table, rule : String) -> Map[String, Unit]? {
+  self.as_it_was.get(rule)
 }
 
 ///|

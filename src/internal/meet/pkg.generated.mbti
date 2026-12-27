@@ -25,6 +25,7 @@ pub struct Judged {
   round : Array[(String, Array[String])]
   too_many : Array[String]
   idle : Array[Idle]
+  as_read_idle : Array[(String, @plan.Kind)]
   table : @order.Table
 }
 
@@ -35,6 +36,7 @@ pub(all) struct Meeting {
   at : Array[@plan.Kind]
   whose : Array[Array[String]]
   idle : Array[String]
+  as_read : Array[(String, Array[@plan.Kind])]
   why : Why
 }
 pub fn Meeting::is_against(Self) -> Bool

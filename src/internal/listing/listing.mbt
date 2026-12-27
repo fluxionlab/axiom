@@ -336,6 +336,14 @@ pub fn listing(
       "said of who is first, and decides nothing",
       judged.map_or([], j => j.idle.map(decides_nothing)),
     ),
+    ..section(
+      "said to go by what was there before, and nobody changes it",
+      judged.map_or([], j => {
+        j.as_read_idle.map(one => {
+          ["\{place([one.0])}: \{one.1.text()} (as_read)"]
+        })
+      }),
+    ),
     ..section("let through, and why", let_through(written.let_through)),
     ..section(
       "rules that come back to themselves",
