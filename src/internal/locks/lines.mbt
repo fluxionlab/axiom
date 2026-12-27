@@ -1470,7 +1470,9 @@ fn Lines::total(
           )
         Listed(_) => return
       }
-      if !self.keys.iter().any(k => k.key == of && k.why is Counted) {
+      if !self.keys
+        .iter()
+        .any(k => k.key == of && k.node == node && k.why is Counted) {
         self.keys.push({
           key: of,
           why: Counted,

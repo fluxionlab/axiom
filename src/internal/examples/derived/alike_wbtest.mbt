@@ -138,9 +138,23 @@ let filed : Array[@m.Interaction[Files, Unit, @m.System]] = {
   }
   [
     files("Enters", i => [here(i, e => [of_new(e, i)])]),
+    // Each of two rules enters one, in this week and in the next.
+    files("EntersTwice", i => {
+      let in_next = (e : @m.Event[Room, Files]) => {
+        @m.born(entry, _ => {
+          [
+            entry.f.person.from(e[i.person]),
+            entry.f.who.from(e[i.who]),
+            entry.f.week.from(@m.some(e[i.week].or(@m.lit(0L)) + @m.lit(1L))),
+            entry.f.hours.from(e[i.hours]),
+            entry.f.no.from(e[i.no]),
+          ]
+        })
+      }
+      [here(i, e => [of_new(e, i)]), here(i, e => [in_next(e)])]
+    }),
     files("EntersAndOpens", i => [here(i, e => [of_new(e, i), new_sheet(e, i)])]),
     files("OpensAndEnters", i => [here(i, e => [new_sheet(e, i), of_new(e, i)])]),
-    // By two rules, of which nothing says which is the first.
     // By two rules, of which one is said to be the first.
     files("OpensAndThenEnters", i => {
       [
@@ -152,6 +166,7 @@ let filed : Array[@m.Interaction[Files, Unit, @m.System]] = {
         ) => []),
       ]
     }),
+    // By two rules, of which nothing says which is the first.
     files("OpensWhileItEnters", i => {
       [here(i, e => [new_sheet(e, i)]), here(i, e => [of_new(e, i)])]
     }),
@@ -464,6 +479,9 @@ let both : Array[Both] = {
     two(false, ("GoesHomeToo", 1L), ("Opens", 1L), true, true),
     two(false, ("Opens", 1L), ("GoesHomeToo", 1L), true, true),
     two(false, ("Opens", 2L), ("Enters", 1L), false, false),
+    // Of two rules that enter one each it is held for either.
+    two(false, ("EntersTwice", 1L), ("Opens", 1L), true, true),
+    two(false, ("EntersTwice", 1L), ("Opens", 2L), true, true),
   ]
 }
 
