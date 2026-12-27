@@ -1,0 +1,18 @@
+// Rules that go by what another changes, done by the engine and by hand.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/trial",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor-unused_package"
+
+supported_targets = "native+js"

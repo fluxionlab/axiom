@@ -15,6 +15,9 @@ pub struct Judged {
   idle : Array[Idle]
   /// Of which rules it is said that they go by what was there before, where nobody changes it in their layer.
   as_read_idle : Array[(String, @plan.Kind)]
+  /// The values that are put back over what others may have made of the cell. Where there is one, the application is not
+  /// opened.
+  put_back : Array[PutBack]
   /// What a dispatch goes by.
   table : @order.Table
 }
@@ -152,7 +155,16 @@ pub fn judged(program : @plan.Program) -> Judged {
       }
     }
   }
-  { asked, ties, round, too_many, idle: heard.idle(), as_read_idle, table, }
+  {
+    asked,
+    ties,
+    round,
+    too_many,
+    idle: heard.idle(),
+    as_read_idle,
+    put_back: put_back(program, trees),
+    table,
+  }
 }
 
 ///|
