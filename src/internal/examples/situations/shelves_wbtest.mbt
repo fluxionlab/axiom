@@ -962,6 +962,7 @@ fn shelves_module(
   turn~ : Turn_,
   set~ : Bool,
   few~ : Bool,
+  turned~ : Bool = false,
 ) -> @m.Module {
   let f = book.f
   @m.module_(
@@ -1000,10 +1001,10 @@ fn shelves_module(
         ),
       )
       w.compute(f.lim, @m.lookup(f.shelf.then(shelf.f.most)))
-      let count = (n : Int64) => {
+      let count = (n : Int64, place : Int32) => {
         @m.at(shelf, e => @m.by_id(e[f.shelf]), (x, e) => {
           shelf_pen.in_turn(
-            place=0,
+            place~,
             by=as_they_stand(e),
             @m.always(
               shelf_pen.apply(x.set(shelf.f.most, x[shelf.f.most] + @m.lit(n))),
@@ -1021,7 +1022,7 @@ fn shelves_module(
         }
       }
       let taken = [
-        count(10_000L),
+        count(10_000L, 0),
         @m.at(book, _ => @m.own_row(), more(f.m, 10L)),
       ]
       if after is Some((finds, does)) {
@@ -1045,10 +1046,13 @@ fn shelves_module(
           }),
         )
       }
-      w.on(book.born(), [count(1_000_000L)])
+      w.on(book.born(), [count(1_000_000L, 1)])
+      if turned {
+        taken.rev_in_place()
+      }
       w.on(f.st.enters(H), taken)
       w.on(f.st.enters(D), [
-        count(100L),
+        count(100L, 2),
         @m.at(
           book,
           e => {
@@ -1064,7 +1068,11 @@ fn shelves_module(
       w.when_asked(tidy, (i, me) => {
         let { here, one, two, by, edit, } = i
         let i = Asked_::{ here, one, two, by, edit, me, }
-        ones.mapi((nth, one) => one.step(i, nth, set, ones))
+        let steps = ones.mapi((nth, one) => one.step(i, nth, set, ones))
+        if turned {
+          steps.rev_in_place()
+        }
+        steps
       })
     },
   )
@@ -1799,12 +1807,28 @@ fn Shelves::ends(
 async fn Case::is_(self : Case, name : String, expect : String) -> Unit {
   for set in [false, true] {
     let hand = self.by_hand(set)
-    guard (expect == "needs an order" && hand.length() > 1) ||
-      hand == [of_the_dispatch(expect)] else {
+    guard (expect == "needs an order" && hand.length() > 1) || hand == [expect] else {
       fail("\{name}: by hand it comes to \{@debug.to_string(hand)}")
     }
-    on_both(name, expect, async fn(store) { self.by_engine(store, set).0 })
+    on_both(name, expect, async fn(store) { self.by_engine(store, set) })
   }
+}
+
+///|
+/// Rules that come to the same whoever is first. That is not told by the columns, so an order is asked for all the
+/// same; and whichever way round it is said, it comes to `expect`.
+async fn Case::whoever_is_first(
+  self : Case,
+  name : String,
+  expect : String,
+) -> Unit {
+  for set in [false, true] {
+    on_both("\{name}, nothing said", "needs an order", store => {
+      self.by_engine(store, set)
+    })
+  }
+  self.all_said().is_(name, expect)
+  self.all_said(turned=true).is_("\{name}, turned", expect)
 }
 
 ///|
@@ -1973,9 +1997,11 @@ async test "two that set the same words set the same only where the words stay t
   on_both("the number of the row that is named", "needs an order", async fn(
     store,
   ) {
-    case(NOfOne).by_engine(store, true).0
+    case(NOfOne).by_engine(store, true)
   })
-  case(ByIt).is_("the number that is told", "1 1 1 0 p, 2 2 0 0 p | 1, 3")
+  case(ByIt).whoever_is_first(
+    "the number that is told", "1 1 1 0 p, 2 2 0 0 p | 1, 3",
+  )
 }
 
 ///|
@@ -2092,23 +2118,27 @@ async test "a row that is named has been removed by one before" {
         "the next asks for it", "read of a row that is gone",
       )
     }
-    for
-      one in [
-        (sets(Here, NOfOne, None), "2 2 0 0 p | 4, 3, by what was"),
-        (sets(Of(One), ByIt, None), "2 2 0 0 p | 1, 3, by what was"),
-        (sets(Here, ByIt, None), "2 2 0 0 p | 1, 3"),
-      ] {
-      on_both("nothing is said of the two", one.1, async fn(store) {
-        let (got, old) = case([removes(finds, None), one.0]).by_engine(
-          store, true,
-        )
-        if old {
-          "\{got}, by what was"
-        } else {
-          got
-        }
+    for one in [sets(Here, NOfOne, None), sets(Of(One), ByIt, None)] {
+      on_both("nothing is said of the two", "needs an order", store => {
+        case([removes(finds, None), one]).by_engine(store, true)
       })
     }
+    // The one that asks for it comes first: then it is still there.
+    for
+      one in [
+        (sets(Here, NOfOne, Some(0)), "2 2 0 0 p | 4, 3"),
+        (sets(Of(One), ByIt, Some(0)), "2 2 0 0 p | 1, 3"),
+      ] {
+      case([removes(finds, Some(1)), one.0]).is_(
+        "the one before asks for it",
+        one.1,
+      )
+    }
+    on_both("they have nothing to do with each other", "2 2 0 0 p | 1, 3", store => {
+      case([removes(finds, None), sets(Here, ByIt, None)]).by_engine(
+        store, true,
+      )
+    })
   }
 }
 
@@ -2136,25 +2166,17 @@ async test "a row and what points at it may be removed by two rules" {
   }
   let its = With(Of(One), Nr(1L), true)
   let leading = All_(Of(Two), ByNumber(true), None, false, true)
-  for places in [(None, None), (Some(0), Some(1)), (Some(1), Some(0))] {
-    case([removes(its, places.0), removes(leading, places.1)]).is_(
-      "both are removed",
-      // It is said who is first of them, or it is not.
-      if places.0 is None {
-        at_the_start(" | 3, 3")
-      } else {
-        " | 3, 3"
-      },
-    )
-  }
+  case([removes(its, None), removes(leading, None)]).whoever_is_first(
+    "both are removed", " | 3, 3",
+  )
   case([removes(its, None)]).is_("the one that leads there stays", "refused")
   case([removes(leading, None)]).is_("only that one goes", "1 1 4 0 p | 3, 3")
 }
 
 ///|
-/// Two bring a book to the same, and nothing has to be said of who is first. It has to be said where
-/// what is written along with it tells the other which book it is about, or what becomes of another
-/// book; and so where the other finds others by a book that is removed.
+/// Two bring a book to the same: whoever is first, it comes to the same. It does not where what is written along with it
+/// tells the other which book it is about, or what becomes of another book; and so where the other finds others by a
+/// book that is removed. An order is asked for in all of these.
 async test "doing the same to a row is no reason to say nothing where others are told by that row" {
   let deed = (n : Val?, move_ : Int32) => {
     ({ n, m: None, edit: false, move_, } : Deed_)
@@ -2179,7 +2201,11 @@ async test "doing the same to a row is no reason to say nothing where others are
       edit: None,
       few: true,
     }
-    case.is_(name, expect)
+    if expect == "needs an order" {
+      case.is_(name, expect)
+    } else {
+      case.whoever_is_first(name, expect)
+    }
   }
   let drop = deed(Some(Is_(3L)), 2)
   let all = (on : AtShelf) => All_(on, ByNumber(true), None, false, false)
@@ -2269,7 +2295,8 @@ async test "what a row would be born with is asked for only where one is made" {
 
 ///|
 /// A rule makes sure of a book, and writes the total of the shelf into it where its number is less than two.
-/// Another makes a book on that shelf. Where the new one is given two, nobody reads the total.
+/// Another makes a book on that shelf. Where the new one is given two, nobody reads the total, and it is the same
+/// whoever is first.
 async test "a new row to which nothing is done reads nothing" {
   let case = (given : Int64) => {
     (
@@ -2299,9 +2326,8 @@ async test "a new row to which nothing is done reads nothing" {
         few: false,
       } : Case)
   }
-  case(2).is_(
-    "it is given two",
-    at_the_start("1 1 4 0 p, 1 3 2 0 p, 1 1002 1 0 p, 2 2 1 0 h | 2000002, 2"),
+  case(2).whoever_is_first(
+    "it is given two", "1 1 4 0 p, 1 3 2 0 p, 1 1002 1 0 p, 2 2 1 0 h | 2000002, 2",
   )
   case(1).is_("it is given one", "needs an order")
 }

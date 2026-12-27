@@ -37,6 +37,7 @@ async fn goes(
   expect : String,
   rules : (Go) -> Array[@m.Step[Go]],
   then : Array[(St, @m.Step[Way])],
+  asks~ : String = "",
 ) -> Unit {
   let m = @m.module_("way", [way.part(), go.part()], wires=w => {
     w.when_asked(go, (i, _) => rules(i))
@@ -44,7 +45,7 @@ async fn goes(
       w.on(way.f.st.enters(one.0), [one.1])
     }
   })
-  came(name, expect, m, [("Way", "\"st\", \"n\", \"m\"")], async fn(t) {
+  came(name, expect, m, [("Way", "\"st\", \"n\", \"m\"")], asks~, async fn(t) {
     let id = t.seed(way, [
       @trial.holds(way.f.n, 0L),
       @trial.holds(way.f.m, 0L),
@@ -109,8 +110,19 @@ async test "a state reached by the same transition, by another one, and once mor
     [],
   )
   goes(
-    "the same transition twice, nothing is said",
+    "the same transition twice, one after the other",
     "d 1 0",
+    i => {
+      [
+        on(i, Some(0), x => [x.set(f.n, @m.lit(1L))]),
+        on(i, Some(1), x => [x.set(f.n, @m.lit(1L))]),
+      ]
+    },
+    [],
+  )
+  goes(
+    "the same transition twice, nothing is said",
+    "needs an order",
     i => {
       [
         on(i, None, x => [x.set(f.n, @m.lit(1L))]),
@@ -118,6 +130,7 @@ async test "a state reached by the same transition, by another one, and once mor
       ]
     },
     [],
+    asks="Go#1 ; Go#2: Way.st, Way.n",
   )
 }
 

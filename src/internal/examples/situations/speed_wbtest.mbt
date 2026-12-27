@@ -30,21 +30,38 @@ fn shapes() -> Array[Shape] {
         )
       },
       (x, e) => {
-        @m.when(x[f.n].less(@m.lit(if busy { 1L } else { 0L })), does(x, e)).otherwise(
-          @m.skip(why="nothing to do"),
+        stool_pen.in_turn(
+          place=1,
+          by=[e[push_.f.nth].first_least()],
+          @m.when(x[f.n].less(@m.lit(if busy { 1L } else { 0L })), does(x, e)).otherwise(
+            @m.skip(why="nothing to do"),
+          ),
         )
       },
     )
   }
-  let of_hall = (
-    busy : Bool,
-    does : (@m.Host[Hall, Push], @m.Event[Hall, Push]) -> @m.Then[Hall, Push],
-  ) => {
-    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (x, e) => {
-      @m.when(
-        e[push_.f.nth].at_least(@m.lit(if busy { 0L } else { 1_000_000L })),
-        does(x, e),
-      ).otherwise(@m.skip(why="nothing to do"))
+  let new_stool = (e : @m.Event[Hall, Push]) => {
+    stool_pen.births(_ => {
+      [
+        f.hall.from(e[push_.f.hall]),
+        f.k.from(e[push_.f.nth] + @m.lit(1_000_000L)),
+        f.n.from(@m.lit(0L)),
+        f.m.from(@m.lit(0L)),
+        f.st.born(P),
+      ]
+    })
+  }
+  // `place`: among those that meet in the stools.
+  let makes = (busy : Bool, place : Int32?) => {
+    @m.at(hall, e => @m.by_id(e[push_.f.hall]), (_, e) => {
+      in_its_turn(
+        stool_pen,
+        place,
+        @m.when(
+          e[push_.f.nth].at_least(@m.lit(if busy { 0L } else { 1_000_000L })),
+          new_stool(e),
+        ).otherwise(@m.skip(why="nothing to do")),
+      )
     })
   }
   // The same, one push after the other by their numbers.
@@ -63,17 +80,6 @@ fn shapes() -> Array[Shape] {
       )
     })
   }
-  let new_stool = (e : @m.Event[Hall, Push]) => {
-    stool_pen.births(_ => {
-      [
-        f.hall.from(e[push_.f.hall]),
-        f.k.from(e[push_.f.nth] + @m.lit(1_000_000L)),
-        f.n.from(@m.lit(0L)),
-        f.m.from(@m.lit(0L)),
-        f.st.born(P),
-      ]
-    })
-  }
   [
     {
       name: "a set, and each adds to the hall",
@@ -87,7 +93,7 @@ fn shapes() -> Array[Shape] {
           },
           yes: { n: None, m: None, move_: 2, },
           other: None,
-          place: None,
+          place: Some(0),
         }
         [one.step(false)]
       },
@@ -106,7 +112,7 @@ fn shapes() -> Array[Shape] {
       name: "all add to the hall",
       steps: busy => {
         [
-          of_hall(busy, (x, _) => {
+          of_hall_in_turn(busy, (x, _) => {
             hall_pen.apply(x.set(h.most, x[h.most] + @m.lit(1L)))
           }),
         ]
@@ -137,7 +143,7 @@ fn shapes() -> Array[Shape] {
     },
     {
       name: "each makes a stool",
-      steps: busy => [of_hall(busy, (_, e) => new_stool(e))],
+      steps: busy => [makes(busy, None)],
       one_push: false,
       adds_up: false,
     },
@@ -175,39 +181,10 @@ fn shapes() -> Array[Shape] {
       adds_up: false,
     },
     {
-      name: "each finds one stool or makes it",
-      steps: busy => {
-        [
-          @m.at(
-            stool,
-            e => {
-              stool_pen.or_born(
-                [
-                  f.hall.matches(e[push_.f.hall]),
-                  f.k.matches(@m.lit(2_000_000L)),
-                ],
-                [f.n.from(@m.lit(0L)), f.m.from(@m.lit(0L)), f.st.born(P)],
-              )
-            },
-            (x, e) => {
-              @m.when(
-                e[push_.f.nth].at_least(
-                  @m.lit(if busy { 0L } else { 1_000_000L }),
-                ),
-                stool_pen.apply(x.set(f.m, x[f.m] + @m.lit(1L))),
-              ).otherwise(@m.skip(why="nothing to do"))
-            },
-          ),
-        ]
-      },
-      one_push: false,
-      adds_up: false,
-    },
-    {
       name: "each makes a stool, and one after the other they write the hall",
       steps: busy => {
         [
-          of_hall(busy, (_, e) => new_stool(e)),
+          makes(busy, Some(0)),
           of_hall_in_turn(busy, (x, e) => {
             hall_pen.apply(
               x.set(
@@ -242,8 +219,11 @@ async fn Shape::takes(
     if self.adds_up {
       w.on(stool.f.st.enters(D), [
         @m.at(hall, e => @m.by_id(e[stool.f.hall]), (x, _) => {
-          @m.always(
-            hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(1L))),
+          hall_pen.in_turn(
+            place=0,
+            @m.always(
+              hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(1L))),
+            ),
           )
         }),
       ])

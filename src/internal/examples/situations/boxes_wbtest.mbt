@@ -105,7 +105,7 @@ fn[V] listed(steps : Array[@m.Step[V]], turned : Bool) -> Array[@m.Step[V]] {
 
 ///|
 /// `slips`: what, rank, n and state of each that is there; they are numbered as they come. The rules
-/// are listed both ways round.
+/// are listed both ways round, and `asks` tells them by their numbers in the first.
 async fn sorts(
   name : String,
   expect : String,
@@ -113,6 +113,7 @@ async fn sorts(
   rules : (Sort_) -> Array[@m.Step[Sort_]],
   then~ : Array[@m.Step[Slip]] = [],
   tables~ : Array[(String, String)] = slip_tables,
+  asks~ : String = "",
 ) -> Unit {
   for turned in [false, true] {
     let m = @m.module_("slips", [box.part(), slip.part(), sort_.part()], wires=w => {
@@ -123,7 +124,8 @@ async fn sorts(
       }
     })
     let how = if turned { ", listed the other way" } else { "" }
-    came("\{name}\{how}", expect, m, tables, async fn(t) {
+    let asks = if turned { "" } else { asks }
+    came("\{name}\{how}", expect, m, tables, asks~, async fn(t) {
       let id = t.seed(box, [@trial.holds(box.f.most, 0L)])
       for s in slips {
         ignore(
@@ -222,14 +224,27 @@ async test "the latest where two are of the same rank is the one with the greate
     },
   )
   sorts(
-    "nothing is said of when it is gone by, so it is as it was before",
-    "11 1 5 0 p, 12 2 4 0 p | 0 11 0",
+    "nothing is said of when it is gone by",
+    "needs an order",
     [],
     i => {
       [
         makes_slip(i, 11L, 5L, Some(0)),
         makes_slip(i, 12L, 4L, Some(1)),
         takes_last(i, None),
+      ]
+    },
+    asks="Sort#1 ; Sort#3: Box.last | Sort#2 ; Sort#3: Box.last",
+  )
+  sorts(
+    "it is gone by first, so it is as it was before",
+    "11 1 5 0 p, 12 2 4 0 p | 0 11 0",
+    [],
+    i => {
+      [
+        makes_slip(i, 11L, 5L, Some(1)),
+        makes_slip(i, 12L, 4L, Some(2)),
+        takes_last(i, Some(0)),
       ]
     },
   )
@@ -248,16 +263,22 @@ async test "the latest where two are of the same rank is the one with the greate
     },
     tables=[last_by_id],
   )
-  for place in [(None, None), (Some(0), Some(1))] {
-    let how = if place.0 is Some(_) { "said" } else { "nothing is said" }
-    sorts(
-      "two that are there are given the same rank, \{how}",
-      "1 1 9 0 p, 2 2 9 0 p | 1 1",
-      [(1L, 1L, 0L, P), (2L, 2L, 0L, P)],
-      i => [ranks(i, 1L, 9L, place.0), ranks(i, 2L, 9L, place.1)],
-      tables=[slip_tables[0], last_by_id],
-    )
-  }
+  let two = [(1L, 1L, 0L, P), (2L, 2L, 0L, P)]
+  sorts(
+    "two that are there are given the same rank, said",
+    "1 1 9 0 p, 2 2 9 0 p | 1 1",
+    two,
+    i => [ranks(i, 1L, 9L, Some(0)), ranks(i, 2L, 9L, Some(1))],
+    tables=[slip_tables[0], last_by_id],
+  )
+  // Both write the rank of a slip. That it is another slip is not told by the columns.
+  sorts(
+    "two that are there are given the same rank, nothing is said",
+    "needs an order",
+    two,
+    i => [ranks(i, 1L, 9L, None), ranks(i, 2L, 9L, None)],
+    asks="Sort#1 ; Sort#2: Slip.rank",
+  )
 }
 
 ///|
@@ -269,7 +290,7 @@ async test "the second goes by a total out of which the first takes rows" {
       of=e => e[i.box],
       within=f.box,
       where_=(x, _) => x[f.n].less(@m.lit(1L)),
-      through=@m.any_order(why="each on its own"),
+      through=slip_pen.rows_in_turn(by=[f.what.rising()]),
       (x, _) => {
         in_its_turn(
           slip_pen,
@@ -287,7 +308,7 @@ async test "the second goes by a total out of which the first takes rows" {
       of=e => e[i.box],
       within=f.box,
       where_=(x, _) => x[f.what].equals(@m.lit(2L)),
-      through=@m.any_order(why="there is one"),
+      through=slip_pen.rows_in_turn(by=[f.what.rising()]),
       (x, _) => {
         in_its_turn(
           slip_pen,
@@ -307,15 +328,12 @@ async test "the second goes by a total out of which the first takes rows" {
     two,
     i => [empty_go(i, None), second_goes(i, None)],
   )
-  sorts(
-    "the same, the empty ones first",
-    at_the_start("1 1 1 0 d, 2 2 2 1 d | 0 - 0"),
-    two,
-    i => [empty_go(i, Some(0)), second_goes(i, Some(1))],
-  )
+  sorts("the same, the empty ones first", "1 1 1 0 d, 2 2 2 1 d | 0 - 0", two, i => {
+    [empty_go(i, Some(0)), second_goes(i, Some(1))]
+  })
   sorts(
     "the same, the empty ones afterwards",
-    at_the_start("1 1 1 0 d, 2 2 2 1 p | 0 2 0"),
+    "1 1 1 0 d, 2 2 2 1 p | 0 2 0",
     two,
     i => [empty_go(i, Some(1)), second_goes(i, Some(0))],
   )
@@ -370,11 +388,14 @@ async test "what the row that caused it holds is changed in the same layer" {
     own(Some(1)),
     up(Some(0)),
   ])
-  // Whoever reads what another writes, and says nothing of it, reads what was there.
-  sorts("nothing is said", at_the_start("1 1 1 5 h | 0 1 1"), one, hold, then=[
-    own(None),
-    up(None),
-  ])
+  sorts(
+    "nothing is said",
+    "needs an order",
+    one,
+    hold,
+    then=[own(None), up(None)],
+    asks="slips: Slip.st enters h#1 ; slips: Slip.st enters h#2: Slip.n | slips: Slip.st enters h#2 ; itself, for two causes: Box.most",
+  )
 }
 
 ///|
@@ -497,10 +518,11 @@ let tell_ : @m.Interaction[Tell_, Unit, @m.System] = @m.interaction(
 fn[V] slip_in(
   of : (@m.Event[Box, V]) -> @m.Expr[Box, V, @m.Id[Box]],
   what : (@m.Event[Box, V]) -> @m.Expr[Box, V, Int64],
+  turns? : (@m.Event[Box, V], @m.Cases[Box, V]) -> @m.Cases[Box, V],
 ) -> @m.Step[V] {
   let f = slip.f
   @m.at(box, e => @m.by_id(of(e)), (x, e) => {
-    @m.always(
+    let cases = @m.always(
       slip_pen.births(_ => {
         [
           f.box.from(x.id()),
@@ -511,6 +533,10 @@ fn[V] slip_in(
         ]
       }),
     )
+    match turns {
+      Some(turns) => turns(e, cases)
+      None => cases
+    }
   })
 }
 
@@ -523,6 +549,7 @@ async fn tells(
   slips : Array[Int64],
   first~ : (Tell_) -> Array[@m.Step[Tell_]] = _ => [],
   then~ : Array[@m.Step[Told_]] = [],
+  asks~ : String = "",
 ) -> Unit {
   let m = @m.module_(
     "told",
@@ -536,7 +563,9 @@ async fn tells(
     },
   )
   let most = "(SELECT b.\"most\" FROM \{@names.table("Box")} AS b WHERE b.\"id\" = \"box_id\")"
-  came(name, expect, m, [("Slip", "\{most}, \"no\", \"what\"")], async fn(t) {
+  came(name, expect, m, [("Slip", "\{most}, \"no\", \"what\"")], asks~, async fn(
+    t,
+  ) {
     let one = t.seed(box, [@trial.holds(box.f.most, 1L)])
     let other = t.seed(box, [@trial.holds(box.f.most, 2L)])
     ignore(
@@ -553,7 +582,7 @@ async fn tells(
 }
 
 ///|
-async test "whose numbers need no order, and whose do" {
+async test "whoever is given the next number is given it in turn" {
   let f = told_.f
   tells(
     "one rule, two causes, and each slip says what its cause says",
@@ -561,15 +590,34 @@ async test "whose numbers need no order, and whose do" {
     [7L, 8L],
     [],
     then=[slip_in(e => e[f.box], e => e[f.by])],
+    asks="told: Told born#1 ; itself, for two causes: the next number of Slip.no",
   )
   // Whichever is first, there is a slip with the number 1 and one with the number 2, and they are the
-  // same but for that.
+  // same but for that. It is said all the same.
   tells(
     "one rule, two causes, and nothing of the slips tells which cause it was",
-    "1 1 9, 1 2 9",
+    "needs an order",
     [7L, 8L],
     [],
     then=[slip_in(e => e[f.box], _ => @m.lit(9L))],
+    asks="told: Told born#1 ; itself, for two causes: the next number of Slip.no",
+  )
+  let by_what_is_told = (e : @m.Event[Box, Told_], cases) => {
+    slip_pen.in_turn(by=[e[f.by].first_least()], cases)
+  }
+  tells(
+    "the same, and it is said which cause is first",
+    "1 1 9, 1 2 9",
+    [7L, 8L],
+    [],
+    then=[slip_in(e => e[f.box], _ => @m.lit(9L), turns=by_what_is_told)],
+  )
+  tells(
+    "each slip says what its cause says, and it is said which cause is first",
+    "1 1 7, 1 2 8",
+    [8L, 7L],
+    [],
+    then=[slip_in(e => e[f.box], e => e[f.by], turns=by_what_is_told)],
   )
   tells(
     "the decision hands over several: they are numbered as they are listed",
@@ -583,13 +631,23 @@ async test "whose numbers need no order, and whose do" {
     [],
     [7L],
     first=i => [slip_in(e => e[i.box], _ => @m.lit(9L))],
+    asks="Tell#1 ; what the decision hands over: the next number of Slip.no",
   )
   tells(
     "the decision hands one over, and a rule of the same layer makes one in another box",
-    at_the_start("1 1 7, 2 1 9"),
+    "needs an order",
     [],
     [7L],
     first=i => [slip_in(e => e[i.other], _ => @m.lit(9L))],
+    asks="Tell#1 ; what the decision hands over: the next number of Slip.no",
+  )
+  // Where the row that is handed over causes the rule, it has its number before.
+  tells(
+    "one is told, and the rule that it causes makes the slip",
+    "1 1 9",
+    [7L],
+    [],
+    then=[slip_in(e => e[f.box], _ => @m.lit(9L), turns=by_what_is_told)],
   )
 }
 
@@ -604,7 +662,7 @@ struct Ticket {
 }
 
 ///|
-async test "two are numbered together only where they are alike in all that is said" {
+async test "two are numbered together only where they are alike in all that is said, and in turn" {
   let clerk = @m.callers("clerk", of=box, never_stops="for this example")
   let draw : @m.Interaction[Tell_, Unit, Box] = @m.interaction(
     "Draw",
@@ -689,6 +747,11 @@ async test "two are numbered together only where they are alike in all that is s
         expect,
         m,
         [("Ticket", "\"says\", \"no\"")],
+        asks=if said {
+          ""
+        } else {
+          "Draw#1 ; Draw#2: the next number of Ticket.no"
+        },
         async fn(t) {
           let id = t.seed(box, [@trial.holds(box.f.most, 1L)])
           let other = t.seed(box, [@trial.holds(box.f.most, 2L)])
@@ -706,20 +769,22 @@ async test "two are numbered together only where they are alike in all that is s
         },
       )
     }
-    // That these are two boxes is not known at the start, and that these are two days is.
-    one("two boxes", at_the_start("1 1, 2 1"), true, false, false)
-    one("one box, and all is alike", "needs an order", false, false, false)
-    one("one box, and it is said who is first", "1 2, 2 1", false, false, true)
+    // That these are two boxes, or two days, is not told by the columns: it is always said.
+    for others in [(true, false), (false, false), (false, true)] {
+      one("nothing is said", "needs an order", others.0, others.1, false)
+    }
+    one("two boxes", "1 1, 2 1", true, false, true)
+    one("one box, and all is alike", "1 2, 2 1", false, false, true)
     one(
       "one box and two days",
       if alike == "day" {
         "1 1, 2 1"
       } else {
-        "needs an order"
+        "1 2, 2 1"
       },
       false,
       true,
-      false,
+      true,
     )
   }
 }

@@ -1,7 +1,7 @@
-// A rule makes a row and goes on with it: it changes what the row was born with, all in one turn. Whether another
-// rule meets the new row, of which nothing says who is first, is told by what the row may be once that turn is
-// over, and not by its birth alone. Here a rule makes locker 5 and does one more thing to it, and another looks
-// at the lockers of the same room in one of the ways in which a new row can be met.
+// A rule makes a row and goes on with it: it changes what the row was born with, all in one turn. Whoever comes after it
+// meets what the row is once that turn is over, and not what it was born with. Here a rule makes locker 5 and does one more
+// thing to it, and another looks at the lockers of the same room in one of the ways in which a new row can be met. Which is
+// first has to be said of any two of these, also where the other never comes to the new one.
 
 ///|
 #derive(Eq)
@@ -106,6 +106,21 @@ fn Looks::meets(self : Looks, at_once : AtOnce) -> Bool {
     WithOne(_) => at_once is GetsOne
     ThatAreTaken(_) | ForTheTotal => at_once is IsTaken
   }
+}
+
+///|
+/// In what the two meet, by hand. Whoever goes through a room goes by the numbers as well, for they tell the turns.
+fn Looks::at(self : Looks, at_once : AtOnce) -> String {
+  let more = match (at_once, self) {
+    (TheSame | GetsOne, WithOne(_)) => ", Locker.n"
+    (GetsNumber7, ForNumber7 | WithOne(_) | ThatAreTaken(_)) => ", Locker.k"
+    (IsTaken, ThatAreTaken(_)) => ", Locker.st"
+    // The total goes by the state, and the other moves that as well.
+    (IsTaken, ForTheTotal) => ", LockerRoom.taken, Locker.st"
+    (_, ForTheTotal) => ", LockerRoom.taken"
+    _ => ""
+  }
+  "which Locker there are\{more}"
 }
 
 ///|
@@ -273,6 +288,7 @@ async fn lockers_come_to(
   looks : Looks,
   turns : (Int32, Int32)?,
   other_first~ : Bool,
+  asks~ : String = "",
 ) -> String {
   let trial = opened([lockers(at_once, looks, turns, other_first~)], store)
   let at = trial.seed(locker_room, [])
@@ -286,6 +302,7 @@ async fn lockers_come_to(
   let cap = trial.under().env.cap
   let got = outcome(
     trial,
+    asks~,
     () => {
       ignore(
         @engine.dispatch(
@@ -332,12 +349,20 @@ async test "a new row is what the rule that makes it leaves, and not only what i
       ] {
       let name = "\{@debug.to_string(at_once)}, \{@debug.to_string(looks)}"
       let meets = looks.meets(at_once)
-      let unsaid = if meets {
-        "needs an order"
-      } else {
+      if !meets {
         assert_eq(looks.by_hand(at_once, true), looks.by_hand(at_once, false))
-        looks.by_hand(at_once, true)
       }
+      let unsaid = "needs an order"
+      on_both("\{name}: what it is asked for", unsaid, store => {
+        lockers_come_to(
+          store,
+          at_once,
+          looks,
+          None,
+          other_first=false,
+          asks="HandOut#1 ; HandOut#2: \{looks.at(at_once)}",
+        )
+      })
       for other_first in [false, true] {
         for
           case in [
@@ -358,11 +383,6 @@ async test "a new row is what the rule that makes it leaves, and not only what i
             msg="\{name}, \{@debug.to_string(turns)}",
           )
         }
-      }
-      if meets {
-        on_both(name, unsaid, store => {
-          lockers_come_to(store, at_once, looks, None, other_first=false)
-        })
       }
     }
   }

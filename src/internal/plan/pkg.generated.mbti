@@ -215,6 +215,7 @@ pub(all) struct CellPlan {
   left_out : Array[(String, String)]
   over : OverPlan?
 }
+pub fn CellPlan::adds(Self) -> Ast?
 
 pub struct Changes {
   // private fields
@@ -904,15 +905,31 @@ pub fn Program::moved_by(Self, Touches) -> Map[(String, String), Unit]
 pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::projects(Self, DerivedPlan) -> Bool
+pub fn Program::puts(Self, StepPlan, String) -> Array[Put]
 pub fn Program::query(Self, String) -> QueryPlan?
+pub fn Program::read_by(Self, AskPlan) -> Array[(String, String)]
 pub fn Program::replays_by_received(Self) -> Array[String]
 pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit
+pub fn Program::stored(Self, String, String) -> Array[(String, String)]
 pub fn Program::timer(Self, String) -> TimerPlan?
 pub fn Program::touches(Self, StepPlan, String) -> Touches
 pub fn Program::unwritten(Self) -> Array[CausedPlan]
 pub fn Program::wait(Self, String) -> WaitPlan?
+
+pub(all) struct Put {
+  entity : String
+  column : String
+  how : Puts
+  by : Touches
+}
+
+pub(all) enum Puts {
+  Instead(over~ : OverPlan?)
+  Adds
+  New
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct QueryPlan {
@@ -1187,6 +1204,7 @@ pub(all) struct TimerPlan {
 pub(all) struct Touches {
   asks : Map[Kind, Asks]
   does : Map[Kind, Does]
+  kept : Array[(String, String)]
   mut takes : Bool
   as_read : Array[Kind]
 }

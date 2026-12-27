@@ -8,7 +8,7 @@ fn r(how : How, cond : C, n : V?, move_ : Int32, place : Int32?) -> R {
 
 ///|
 /// `expect` has to be what the engine does, and what every order comes to that is not said against;
-/// where an order is asked for, there have to be orders that end differently.
+/// where an order is asked for, there have to be orders that end differently, or else all of them come to `though`.
 async fn said(
   name : String,
   ones : Array[R],
@@ -17,22 +17,47 @@ async fn said(
   by~ : Array[Int64] = [1L],
   few~ : Bool = false,
   most~ : Int64 = 0L,
+  though? : String,
 ) -> Unit {
-  let hand = all_orders(ones, by, stools, most, few).0
-  if expect == "needs an order" {
-    guard hand.length() > 1 else {
-      fail("\{name}: by hand it comes to \{@debug.to_string(hand)}")
-    }
-  } else {
-    guard hand is [one] && one == of_the_dispatch(expect) else {
-      fail(
-        "\{name}: by hand it comes to \{@debug.to_string(hand)}, and not to \{expect}",
-      )
-    }
+  let hand = all_orders(ones, by, stools, most, few)
+  let right = match (expect, though) {
+    ("needs an order", None) => hand.length() > 1
+    (_, Some(end)) => hand == [end]
+    _ => hand == [expect]
+  }
+  guard right else {
+    fail(
+      "\{name}: by hand it comes to \{@debug.to_string(hand)}, and not to \{expect}",
+    )
   }
   on_both(name, expect, store => {
-    engine_does(store, ones, true, by, stools, most, few).0
+    engine_does(store, ones, true, by, stools, most, few)
   })
+}
+
+///|
+/// Rules that come to the same whoever is first. That is not told by the columns, so an order is asked for all the
+/// same; and whichever way round it is said, it comes to `expect`.
+async fn whoever_is_first(
+  name : String,
+  ones : Array[R],
+  stools : Array[(Int64, Int64, Int64, String)],
+  expect : String,
+  by~ : Array[Int64] = [1L],
+) -> Unit {
+  let place = (of : (Int32) -> Int32?) => {
+    ones.mapi((i, one) => { ..one, place: of(i), })
+  }
+  said(
+    "\{name}, nothing said",
+    place(_ => None),
+    stools,
+    "needs an order",
+    by~,
+    though=expect,
+  )
+  said(name, place(i => Some(i)), stools, expect, by~)
+  said("\{name}, turned", place(i => Some(9 - i)), stools, expect, by~)
 }
 
 ///|
@@ -251,15 +276,15 @@ async test "doing the same is no reason to say nothing where one asks what the o
 ///|
 /// One rule does the same to one stool for each of two causes: the second finds what the first has
 /// done, whichever that is, and it comes to the same.
-async test "one rule twice for one row needs no order, though it goes by a total it moves itself" {
-  said(
+async test "one rule twice for one row comes to the same, though it goes by a total it moves itself" {
+  whoever_is_first(
     "given the total it is counted in itself, twice",
     [r(ByK(1L, true), All, Some(TheSum), 0, None)],
     [(1L, 1L, 0L, "p"), (3L, 2L, 0L, "p")],
     "1 5 0 p, 3 2 0 p | 0",
     by=[1L, 1L],
   )
-  said(
+  whoever_is_first(
     "one more while the total is below four, twice",
     [r(ByK(1L, true), Sum(4L), Some(Plus(2L)), 0, None)],
     [(1L, 0L, 0L, "p"), (3L, 1L, 0L, "p")],
@@ -336,30 +361,41 @@ async test "the second run of a rule takes another arm because of the first" {
     few=true,
     most=3L,
   )
-  said(
-    "the second run takes it, and nothing is said of who is first",
-    [
-      rule(
-        OrMake(1L),
-        MLess(1L),
-        act(None, Some(Lit(1L)), 0),
-        Some(act(Some(Lit(0L)), Some(TheSum), 1)),
-        None,
-      ),
-      rule(ByK(3L, false), Counts(1L), act(None, None, 2), None, Some(1)),
-      rule(
-        ByK(6L, false),
-        Sum(3L),
-        act(Some(Plus(1L)), None, 2),
-        Some(act(Some(Lit(2L)), Some(By), 2)),
-        Some(0),
-      ),
-    ],
-    [(1L, 2L, 0L, "p")],
-    at_the_start("1 0 2 h | 10001"),
-    by=[2L, 3L],
-    most=1L,
-  )
+  for first in [None, Some(0)] {
+    said(
+      if first is None {
+        "the second run takes it, and nothing is said of who is first"
+      } else {
+        "the second run takes it"
+      },
+      [
+        rule(
+          OrMake(1L),
+          MLess(1L),
+          act(None, Some(Lit(1L)), 0),
+          Some(act(Some(Lit(0L)), Some(TheSum), 1)),
+          first,
+        ),
+        rule(ByK(3L, false), Counts(1L), act(None, None, 2), None, Some(2)),
+        rule(
+          ByK(6L, false),
+          Sum(3L),
+          act(Some(Plus(1L)), None, 2),
+          Some(act(Some(Lit(2L)), Some(By), 2)),
+          Some(1),
+        ),
+      ],
+      [(1L, 2L, 0L, "p")],
+      if first is None {
+        "needs an order"
+      } else {
+        "1 0 2 h | 10001"
+      },
+      by=[2L, 3L],
+      most=1L,
+      though="1 0 2 h | 10001",
+    )
+  }
 }
 
 ///|
@@ -405,8 +441,8 @@ async test "doing the same is no reason to say nothing where one may do somethin
     [(1L, 0L, 0L, "h"), (3L, 0L, 0L, "p")],
     "needs an order",
   )
-  // Where it may do nothing else before, there is nothing to say.
-  said(
+  // Where it may do nothing else before, it is the same whoever is first.
+  whoever_is_first(
     "both drop it, each while it is free",
     [
       rule(ByK(1L, false), IsP, drop, None, None),
@@ -419,11 +455,9 @@ async test "doing the same is no reason to say nothing where one may do somethin
 
 ///|
 /// Two add to the total of a hall, and one of them reads it, but only where the second number of its stool is
-/// not less than two. Whether it may come to that is told by what is written in the rules, as long as nobody has
-/// put there what the payload says: then no order is asked for. Where the stool has been there before, or has
-/// been given the number of the payload, it may come to that with other numbers, so an order is asked for though
-/// it does not this time. The same is worked out by hand.
-async test "whether one ever reads the total is told by what is written, and not by what the numbers are" {
+/// not less than two. Whether it ever comes to that is no question here: it is the column that both have to do with, so
+/// an order is asked for in each of these. Which of them is first is said then, and it comes to what it does by hand.
+async test "an order is asked for where a total may be read, whatever the numbers are" {
   let reads_unless_small = (how : How, place : Int32?) => {
     (
       {
@@ -446,7 +480,6 @@ async test "whether one ever reads the total is told by what is written, and not
   }
   let adds = r(ByK(1L, true), All, Some(Plus(1L)), 0, None)
   let one = (1L, 0L, 0L, "p")
-  let asked = "needs an order"
   for
     c in (
       [
@@ -454,19 +487,16 @@ async test "whether one ever reads the total is told by what is written, and not
           "it makes the stool itself",
           [reads_unless_small(OrMake(7L), None)],
           [one],
-          at_the_start("1 1 0 p, 7 1 0 p | 0"),
         ),
         (
           "it makes the stool itself, and asks for the number that never changes of what has caused it",
           [{ ..reads_unless_small(OrMake(7L), None), cond: NBy, }],
           [one],
-          at_the_start("1 1 0 p, 7 1 0 p | 0"),
         ),
         (
           "the stool has been there, with a small number",
           [reads_unless_small(OrMake(7L), None)],
           [one, (7L, 0L, 0L, "p")],
-          asked,
         ),
         (
           "one before it has made the stool",
@@ -475,13 +505,11 @@ async test "whether one ever reads the total is told by what is written, and not
             reads_unless_small(ByK(7L, true), Some(1)),
           ],
           [one],
-          at_the_start("1 1 0 p, 7 4 0 p | 0"),
         ),
         (
           "one before it has made the stool, and given it what the payload says",
           [gives(OrMake(7L), By, 0), reads_unless_small(ByK(7L, true), Some(1))],
           [one],
-          asked,
         ),
         (
           "one before it has given an old stool what the payload says",
@@ -490,33 +518,34 @@ async test "whether one ever reads the total is told by what is written, and not
             reads_unless_small(ByK(3L, true), Some(1)),
           ],
           [one, (3L, 0L, 4L, "p")],
-          asked,
         ),
-      ] :
-      Array[(String, Array[R], Array[(Int64, Int64, Int64, String)], String)]) {
-    let (name, others, stools, expect) = c
+      ] : Array[(String, Array[R], Array[(Int64, Int64, Int64, String)])]) {
+    let (name, others, stools) = c
     let ones = [adds, ..others]
-    let (hand, _, asks) = all_orders(ones, [1L], stools, 0L, false)
-    let by_hand = match (asks, hand) {
-      ([], [end]) => end
-      ([], _) => "several ends: \{hand.join("; ")}"
-      (_, _) => asked
-    }
-    guard by_hand == of_the_dispatch(expect) else {
-      fail("\{name}: by hand it is \{by_hand}, and not \{expect}")
-    }
-    on_both(name, expect, store => {
-      engine_does(store, ones, false, [1L], stools, 0L, false).0
+    on_both("\{name}, nothing said", "needs an order", store => {
+      engine_does(store, ones, false, [1L], stools, 0L, false)
     })
+    for at in [0, 9] {
+      // The one that adds before the others, and after them.
+      let ones = ones.mapi((i, one) => {
+        ..one,
+        place: Some(if i == 0 { at } else { i }),
+      })
+      guard all_orders(ones, [1L], stools, 0L, false) is [end] else {
+        fail("\{name}: all is said, and by hand it comes to several")
+      }
+      on_both(name, end, store => {
+        engine_does(store, ones, false, [1L], stools, 0L, false)
+      })
+    }
   }
 }
 
 ///|
 /// Two add to the total of a cabin, and one of them reads it for the second basket, but not where the condition
-/// holds. The number of a basket never changes: where that tells that the condition holds, the total is never read
-/// and no order is asked for. Where it goes by what may change, an order is asked for though it holds this time.
-/// The same is worked out by hand.
-async test "whether one ever reads the total is told by a number that never changes" {
+/// holds. The number of a basket never changes, and may tell that it holds: that is not gone by, and an order is asked
+/// for as it is where the condition goes by what may change.
+async test "an order is asked for though a number that never changes tells that the total is not read" {
   let baskets : Array[(Int64, Int64?, Int64?)] = [
     (1L, None, None),
     (2L, None, None),
@@ -529,39 +558,33 @@ async test "whether one ever reads the total is told by a number that never chan
     other: None,
     place: Some(0),
   }
-  let asked = "needs an order"
   for
-    c in (
-      [
-        (
-          "its number is less than three",
-          KLess(3L),
-          at_the_start("1 2 - -, 2 3 - - | 5 2 | "),
-        ),
-        ("its number is not less than two", KLess(2L), asked),
-        ("what may change is less than three", FewIn(3L), asked),
-      ] : Array[(String, Asks, String)]) {
-    let (name, asks, expect) = c
-    let reads_unless : OnBaskets = {
-      about: Named(1),
-      asks,
-      yes: { holds: Gets(3L), makes: Nothing_, },
-      second: None,
-      other: Some({ holds: GetsSum, makes: Nothing_, }),
-      place: None,
+    c in [
+      ("its number is less than three", KLess(3L)),
+      ("its number is not less than two", KLess(2L)),
+      ("what may change is less than three", FewIn(3L)),
+    ] {
+    let (name, asks) = c
+    let ones = (reads : Int32?, gives : Int32?) => {
+      let reads_unless : OnBaskets = {
+        about: Named(1),
+        asks,
+        yes: { holds: Gets(3L), makes: Nothing_, },
+        second: None,
+        other: Some({ holds: GetsSum, makes: Nothing_, }),
+        place: reads,
+      }
+      [reads_unless, { ..gives_two, place: gives, }]
     }
-    let ones = [reads_unless, gives_two]
-    let by_hand = match
-      (baskets_together(ones, baskets).1, baskets_every_way(ones, baskets)) {
-      ([], [end]) => end
-      ([], all) => "several ends: \{all.join("; ")}"
-      (_, _) => asked
-    }
-    guard by_hand == of_the_dispatch(expect) else {
-      fail("\{name}: by hand it is \{by_hand}, and not \{expect}")
-    }
-    on_both(name, expect, store => {
-      baskets_by_engine(store, ones, baskets, true).0
+    on_both("\{name}, nothing said", "needs an order", store => {
+      baskets_by_engine(store, ones(None, Some(0)), baskets, true)
     })
+    for places in [(0, 1), (1, 0)] {
+      let ones = ones(Some(places.0), Some(places.1))
+      guard baskets_every_way(ones, baskets) is [end] else {
+        fail("\{name}: all is said, and by hand it comes to several")
+      }
+      on_both(name, end, store => baskets_by_engine(store, ones, baskets, true))
+    }
   }
 }

@@ -862,7 +862,8 @@ priv struct Wrong {
 fn each_wrong(program : @plan.Program, told : @order.Told) -> Array[Wrong] {
   let out : Array[Wrong] = []
   let { touches, moves, own_row: _, } = told
-  let { asks, does, takes, as_read: _, } = touches
+  // `kept` is asked for only at the start, of a value that is written; no dispatch goes by it.
+  let { asks, does, takes, as_read: _, kept: _, } = touches
   let without = (so : Bool, what : Told, name : String, set : (Bool) -> Unit) => {
     if so {
       out.push({ name, what, breaks: () => set(false), mends: () => set(true), })

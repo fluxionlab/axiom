@@ -469,10 +469,6 @@ priv struct Row_ {
   /// Which turn has made it as a row of its own, whether there is one with its number or not.
   mut by : String
   mut gone : Bool
-  /// Whether its two numbers are told by what is written in the rules, whatever the rows that were there and the
-  /// payload say: it is born with it, or is given it later.
-  mut sure_n : Bool
-  mut sure_m : Bool
 }
 
 ///|
@@ -540,29 +536,6 @@ fn World::is_(self : World, c : C, r : Row_, by : Int64) -> Bool {
 }
 
 ///|
-/// Whether it is told by what is written in the rules, and by the number of the stool, which never changes.
-fn V::sure(self : V, r : Row_, on_n : Bool) -> Bool {
-  match self {
-    Lit(_) | K => true
-    OtherOf => if on_n { r.sure_m } else { r.sure_n }
-    Plus(_) => if on_n { r.sure_n } else { r.sure_m }
-    By | Most | TheSum | PlusBy => false
-  }
-}
-
-///|
-/// The same of whether the condition holds. The state may be gone by as well, and so may the number that whoever
-/// has caused it has: it stands in a column that never changes.
-fn C::sure(self : C, r : Row_) -> Bool {
-  match self {
-    All | IsP => true
-    NLess(_) | NBy => r.sure_n
-    MLess(_) => r.sure_m
-    KMost | Sum(_) | Held(_) | Counts(_) => false
-  }
-}
-
-///|
 /// The rows this one comes to, a new one among them where it makes one.
 fn World::comes_to(self : World, how : How) -> Array[Row_] {
   match how {
@@ -581,8 +554,6 @@ fn World::comes_to(self : World, how : How) -> Array[Row_] {
               made: true,
               by: "",
               gone: false,
-              sure_n: true,
-              sure_m: true,
             },
           ]
         found => found
@@ -592,22 +563,9 @@ fn World::comes_to(self : World, how : How) -> Array[Row_] {
 }
 
 ///|
-/// Whether it may be that this arm is done to one of them, the first arm or the other: it is not where what is
-/// written in the rules says that the condition holds, or that it does not, for each of them. `by`: the number that
-/// the one that causes it has.
-fn World::may_do(self : World, one : R, first : Bool, by : Int64) -> Bool {
-  one.how is (Most_(_) | New_(_)) ||
-  self
-  .comes_to(one.how)
-  .any(r => !one.cond.sure(r) || self.is_(one.cond, r, by) == first)
-}
-
-///|
 fn World::act(self : World, a : Act, r : Row_, by : Int64) -> Unit raise No_ {
   let n = if a.n is Some(v) { self.val(v, r, by, true) } else { r.n }
   let m = if a.m is Some(v) { self.val(v, r, by, false) } else { r.m }
-  let sure_n = if a.n is Some(v) { v.sure(r, true) } else { r.sure_n }
-  let sure_m = if a.m is Some(v) { v.sure(r, false) } else { r.sure_m }
   match a.move_ {
     // Reached already only where the same transition has brought it there.
     1 =>
@@ -640,8 +598,6 @@ fn World::act(self : World, a : Act, r : Row_, by : Int64) -> Unit raise No_ {
   }
   r.n = n
   r.m = m
-  r.sure_n = sure_n
-  r.sure_m = sure_m
 }
 
 ///|
@@ -651,22 +607,11 @@ fn World::does(
   nth : Int64,
   by : Int64,
 ) -> Unit raise No_ {
-  // Where the numbers have a say in which arm it is, or in how many rows are taken before this one, what either
-  // arm writes is told by them as well.
-  let told = one.how is Each(Some(_), _, _, _)
   let body = (r : Row_) => {
-    let sure = one.cond.sure(r) && !told
     if self.is_(one.cond, r, by) {
       self.act(one.yes, r, by)
     } else if one.other is Some(o) {
       self.act(o, r, by)
-    }
-    if !sure {
-      for a in [Some(one.yes), one.other] {
-        guard a is Some(a) && a.move_ != 3 else { continue }
-        r.sure_n = r.sure_n && a.n is None
-        r.sure_m = r.sure_m && a.m is None
-      }
     }
   }
   match one.how {
@@ -691,8 +636,6 @@ fn World::does(
         made: true,
         by: "",
         gone: false,
-        sure_n: true,
-        sure_m: true,
       })
     }
     ByK(k, must) =>
@@ -711,8 +654,6 @@ fn World::does(
           made: true,
           by: "",
           gone: false,
-          sure_n: true,
-          sure_m: true,
         })
       }
       body(self.rows.iter().find_first(r => r.k == k).unwrap())
@@ -777,15 +718,14 @@ fn World::t(self : World) -> String {
 }
 
 ///|
-/// Every order that is not said against, and what comes of each; and what comes of it where nobody sees
-/// what the others do of whom nothing is said (`put_together`); and why an order has to be asked for.
+/// Every order that is not said against, and what comes of each.
 fn all_orders(
   ones : Array[R],
   by : Array[Int64],
   stools : Array[(Int64, Int64, Int64, String)],
   most : Int64,
   few : Bool,
-) -> (Array[String], Array[String], Array[String]) {
+) -> Array[String] {
   let turns = []
   for one in ones {
     for nth in 0..<by.length() {
@@ -808,8 +748,6 @@ fn all_orders(
         made: false,
         by: "",
         gone: false,
-        sure_n: false,
-        sure_m: false,
       }),
       most,
       few,
@@ -823,7 +761,7 @@ fn all_orders(
     }
     w
   }
-  let hand = every_order(turns.length(), before, line => {
+  every_order(turns.length(), before, line => {
     try {
       let w = after(line)
       w.ends(stools)
@@ -832,144 +770,6 @@ fn all_orders(
       No_ => "refused"
     }
   })
-  // The same done for two causes that have no say in it: that is no question of who is first, and the
-  // second finds what the first has done.
-  let in_turn = (a, b) => {
-    before(a, b) ||
-    (
-      physical_equal(turns[a].0, turns[b].0) &&
-      turns[a].1 < turns[b].1 &&
-      !turns[a].0.by_event()
-    )
-  }
-  let all = put_together(turns.length(), in_turn, line => {
-    Some(after(line).cells()) catch {
-      No_ => None
-    }
-  })
-  let together = match all {
-    None => ["refused"]
-    Some(all) =>
-      all.map(cells => {
-        let w = World::of(cells, stools, few)
-        w.ends(stools)
-        w.t()
-      })
-  }
-  let asks = has_to_ask(
-    turns.length(),
-    before,
-    (i, line) => {
-      let one = turns[i].0
-      let reads = []
-      let there = Some(after(line)) catch { No_ => None }
-      let some = (first : Bool) => {
-        there.map_or(true, w => w.may_do(one, first, by[turns[i].1]))
-      }
-      // One that is removed is not written.
-      let values = (a : Act) => if a.move_ == 3 { [] } else { [a.n, a.m] }
-      let all = if some(true) { values(one.yes) } else { [] }
-      if one.other is Some(a) && some(false) {
-        all.append(values(a))
-      }
-      for v in all {
-        if v is Some(TheSum) {
-          reads.push("sum")
-        }
-      }
-      if one.cond is Sum(_) {
-        reads.push("sum")
-      }
-      if one.cond is (Held(_) | Counts(_)) {
-        reads.push("held")
-      }
-      {
-        rule: ones.search_by(x => physical_equal(x, one)).unwrap(),
-        alike: !one.by_event(),
-        set: if one.how is Each(_, _, false, _) {
-          Some("all")
-        } else {
-          None
-        },
-        takes: if one.how is OrMake(k) {
-          Some(("\{k}", true))
-        } else {
-          None
-        },
-        reads,
-      }
-    },
-    line => Some(after(line).cells()) catch { No_ => None },
-  )
-  (hand, together, asks)
-}
-
-///|
-/// Whether the number in the payload has a say in it, or the place it has there.
-fn R::by_event(self : R) -> Bool {
-  let of = (v : V?) => v is Some(By | PlusBy)
-  // One that is removed is not written.
-  let act = (a : Act) => a.move_ != 3 && (of(a.n) || of(a.m))
-  self.cond is NBy ||
-  self.how is (New_(_) | Most_(By)) ||
-  act(self.yes) ||
-  (self.other is Some(a) && act(a))
-}
-
-///|
-/// The rows as cells. A stool is known by its number, which never changes.
-fn World::cells(self : World) -> Rows_ {
-  let cells : Map[String, Cell_] = Map([])
-  let born : Map[String, Cell_] = Map([])
-  for r in self.rows {
-    cells["\{r.k} n"] = N(r.n)
-    cells["\{r.k} m"] = N(r.m)
-    cells["\{r.k} st"] = T(r.st)
-    cells["\{r.k} by"] = T(r.by)
-    if r.made {
-      born["\{r.k} n"] = N(0L)
-      born["\{r.k} m"] = N(0L)
-      born["\{r.k} st"] = T("p")
-    }
-  }
-  cells["most"] = N(self.most)
-  let keys : Map[String, String] = Map([])
-  for r in self.rows {
-    keys["\{r.k}"] = "\{r.k}"
-  }
-  { cells, born, keys, totals: { "sum": self.sum(), "held": self.held() }, }
-}
-
-///|
-/// The same back again.
-fn World::of(
-  cells : Map[String, Cell_],
-  stools : Array[(Int64, Int64, Int64, String)],
-  few : Bool,
-) -> World {
-  let rows = []
-  for name, cell in cells {
-    if name.strip_suffix(" st") is Some(k) &&
-      cell is T(st) &&
-      cells.get("\{k} n") is Some(N(n)) &&
-      cells.get("\{k} m") is Some(N(m)) {
-      let k = @string.parse_int64(k) catch { _ => abort("no number") }
-      rows.push(Row_::{
-        k,
-        n,
-        m,
-        st,
-        here: "",
-        made: !stools.any(s => s.0 == k),
-        by: "",
-        gone: false,
-        sure_n: false,
-        sure_m: false,
-      })
-    }
-  }
-  let most = if cells.get("most") is Some(N(n)) { n } else { 0L }
-  { rows, most, few, }
 }
 
 ///|
@@ -1026,8 +826,7 @@ async fn pushed(t : @trial.Trial, id : @m.Id[Hall], by : Array[Int64]) -> Unit {
 }
 
 ///|
-/// What the engine does, and whether a rule has gone by what was there before another changed it, of
-/// which nothing is said. `set`: what a rule asks of a stool is asked by the set and not by the arm.
+/// What the engine does. `set`: what a rule asks of a stool is asked by the set and not by the arm.
 async fn engine_does(
   store : @app.Store,
   ones : Array[R],
@@ -1037,21 +836,24 @@ async fn engine_does(
   most : Int64,
   few : Bool,
   tries? : Tries,
-) -> (String, Bool) {
+) -> String {
   let m = stools_module(
     ones.map(one => one.step(set, among=ones)),
     counted=if few { [H] } else { [P, H] },
     wires=w => {
       // What comes of a row having come into a state: told by the numbers added to the hall.
-      let counted = (n : Int64) => {
+      let counted = (n : Int64, place : Int32) => {
         @m.at(hall, e => @m.by_id(e[stool.f.hall]), (x, _) => {
-          @m.always(
-            hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))),
+          hall_pen.in_turn(
+            place~,
+            @m.always(
+              hall_pen.apply(x.set(hall.f.most, x[hall.f.most] + @m.lit(n))),
+            ),
           )
         })
       }
-      w.on(stool.f.st.enters(D), [counted(100L)])
-      w.on(stool.f.st.enters(H), [counted(10000L)])
+      w.on(stool.f.st.enters(D), [counted(100L, 0)])
+      w.on(stool.f.st.enters(H), [counted(10000L, 1)])
     },
   )
   let trial = opened([m], store)
@@ -1074,9 +876,8 @@ async fn engine_does(
     )
     "\{stools} | \{found(trial, "SELECT \"most\" FROM \{@names.table("Hall")}")}"
   })
-  let old = trial.layer_notes().any(n => n.contains("goes by what was"))
   let late = held_late(trial, tries?)
   trial.close()
   let got = if got == "made and removed" { "refused" } else { got }
-  ("\{got}\{late}", old)
+  "\{got}\{late}"
 }

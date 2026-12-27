@@ -84,6 +84,8 @@ pub(all) struct Touches {
   asks : Map[Kind, Asks]
   /// Of a column: it is written into the row that the rule is about. No rule writes into another.
   does : Map[Kind, Does]
+  /// What it goes by as that was when it caused this. Nobody can change it any more, and so it meets nobody.
+  kept : Array[(String, String)]
   /// Of a set only so many rows have their turns.
   mut takes : Bool
   /// Of these it is said that the rule goes by what was there before, whoever changes it: see `Touches::minds`.
@@ -92,7 +94,7 @@ pub(all) struct Touches {
 
 ///|
 fn Touches::none() -> Touches {
-  { asks: Map([]), does: Map([]), takes: false, as_read: [], }
+  { asks: Map([]), does: Map([]), kept: [], takes: false, as_read: [], }
 }
 
 ///|
@@ -312,6 +314,8 @@ fn Looking::cell(
       Other => asks.other = true
       Kept => ()
     }
+  } else if !self.out.kept.contains((entity, column)) {
+    self.out.kept.push((entity, column))
   }
   guard derived is Some(derived) else { return }
   let as_ = match whose {

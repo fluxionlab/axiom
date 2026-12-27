@@ -617,140 +617,6 @@ fn HouseNow::t(self : HouseNow) -> String {
 }
 
 ///|
-fn HouseNow::cells(self : HouseNow) -> Rows_ {
-  let w = self
-  let cells : Map[String, Cell_] = Map([])
-  let born : Map[String, Cell_] = Map([])
-  let keys : Map[String, String] = Map([])
-  let totals : Map[String, Int64] = Map([])
-  cells["max"] = N(w.max)
-  for d in 0..<2 {
-    cells["lim \{d}"] = N(w.lim[d])
-    totals["sum \{d}"] = w.sum(d)
-    totals["cnt \{d}"] = w.cnt(d)
-    totals["top \{d}"] = w.read(1, d, 3, 0L)
-  }
-  totals["peak"] = w.read(0, 0, 1, 0L)
-  for s in w.lamps {
-    cells["\{s.of} k"] = N(s.k)
-    cells["\{s.of} n"] = N(s.n)
-    cells["\{s.of} st"] = T(s.st)
-    cells["\{s.of} no"] = T("\{s.no}")
-    keys["\{s.k}"] = "\{s.of}"
-  }
-  { cells, born, keys, totals, }
-}
-
-///|
-/// The totals this one reads, for the flats of the lamps it is about.
-fn OnLevel::reads(self : OnLevel, w : HouseNow) -> Array[String] {
-  let flats = match self.where_ {
-    House_ => [0]
-    Flat_(d) | NewAt(d) | Lamps_(d, _) => [d]
-    Lamp_(i) => w.lamps.filter(s => s.of == i).map(s => s.at)
-    WithK(k) => w.lamps.filter(s => s.k == k).map(s => s.at)
-  }
-  let out = []
-  let read = (n : Int32) => {
-    for d in flats {
-      match (self.where_.level(), n) {
-        (0, 1) | (1, 5) | (2, 6) => out.push("peak")
-        (1, 1) | (2, 4) => out.push("sum \{d}")
-        (1, 2) | (2, 2) => out.push("cnt \{d}")
-        (1, 3) => out.push("top \{d}")
-        _ => ()
-      }
-    }
-  }
-  if self.asks is Some((n, _)) {
-    read(n)
-  }
-  if self.what is ReadOf(n) && self.move_ == 0 {
-    read(n)
-  }
-  out
-}
-
-///|
-/// What comes of it where nobody sees what the others do of whom nothing is said, empty where that is not
-/// told; and why an order has to be asked for.
-fn house_together(
-  rules : Array[(Int32, OnLevel)],
-  before : (Int32, Int32) -> Bool,
-  lims : (Int64, Int64, Int64),
-  lamps : Array[(Int32, Int64, String)],
-) -> (Array[String], Array[String]) {
-  let mut by_ids = false
-  let after = (line : Array[Int32]) => {
-    match house_after(line.map(i => rules[i]), lims, lamps) {
-      Err(why) => {
-        by_ids = by_ids || why == BY_THE_IDS
-        None
-      }
-      Ok(w) => Some(w)
-    }
-  }
-  let asks = has_to_ask(
-    rules.length(),
-    before,
-    (i, line) => {
-      let one = rules[i].1
-      {
-        rule: i,
-        alike: false,
-        set: if one.where_ is Lamps_(d, _) {
-          Some("\{d}")
-        } else {
-          None
-        },
-        takes: None,
-        reads: after(line).map_or([], w => one.reads(w)),
-      }
-    },
-    line => after(line).map(w => w.cells()),
-  )
-  let all = put_together(rules.length(), before, line => {
-    after(line).map(w => w.cells())
-  })
-  guard !by_ids else { return ([], []) }
-  guard all is Some(all) else { return (["refused"], asks) }
-  let all = all.map(cells => {
-    let n = (name : String) => {
-      if cells.get(name) is Some(N(n)) {
-        n
-      } else {
-        0L
-      }
-    }
-    let lamps = []
-    for name, cell in cells {
-      if name.strip_suffix(" st") is Some(of) &&
-        cell is T(st) &&
-        cells.get("\{of} no") is Some(T(no)) {
-        lamps.push(LampNow::{
-          of: 0,
-          at: 0,
-          k: n("\{of} k"),
-          n: n("\{of} n"),
-          st,
-          no: @string.parse_int(no) catch {
-            _ => abort("no number")
-          },
-        })
-      }
-    }
-    let w : HouseNow = {
-      max: n("max"),
-      lim: [n("lim 0"), n("lim 1")],
-      last: [0, 0],
-      lamps,
-    }
-    w.t()
-  })
-  (all, asks)
-}
-
-///|
 /// A house, its flats and the lamps at them, with these rules.
 fn levels_module(rules : (@m.Wiring) -> Unit) -> @m.Module {
   let (h, d, s) = (house.f, flat.f, lamp.f)
@@ -786,13 +652,33 @@ fn levels_module(rules : (@m.Wiring) -> Unit) -> @m.Module {
 }
 
 ///|
+fn house_every_way(
+  rules : Array[(Int32, OnLevel)],
+  lims : (Int64, Int64, Int64),
+  lamps : Array[(Int32, Int64, String)],
+) -> Array[String] {
+  every_order(
+    rules.length(),
+    (a, b) => {
+      rules[a].1.place is Some(p) && rules[b].1.place is Some(q) && p < q
+    },
+    line => {
+      match house_after(line.map(i => rules[i]), lims, lamps) {
+        Ok(w) => w.t()
+        Err(why) => why
+      }
+    },
+  )
+}
+
+///|
 async fn house_by_engine(
   store : @app.Store,
   rules : Array[(Int32, OnLevel)],
   lims : (Int64, Int64, Int64),
   lamps : Array[(Int32, Int64, String)],
   tries? : Tries,
-) -> (String, Bool) {
+) -> String {
   let (h, d, s) = (house.f, flat.f, lamp.f)
   let m = levels_module(w => {
     w.when_asked(ask_all, (i, _) => rules.map(r => r.1.step(i, r.0, rules)))
@@ -851,11 +737,10 @@ async fn house_by_engine(
       "\{max} | \{lims} | \{lamps}"
     },
   )
-  let old = trial.layer_notes().any(n => n.contains("goes by what was"))
   let late = held_late(trial, tries?)
   trial.close()
   let got = if got == "made and removed" { "refused" } else { got }
-  ("\{got}\{late}", old)
+  "\{got}\{late}"
 }
 
 ///|
@@ -936,36 +821,41 @@ async test "rules over three levels, at random" {
     let got = tries.on(store => {
       house_by_engine(store, rules, lims, lamps, tries~)
     })
-    let before = (a, b) => {
-      rules[a].1.place is Some(p) && rules[b].1.place is Some(q) && p < q
-    }
-    let hand = every_order(rules.length(), before, line => {
-      match house_after(line.map(i => rules[i]), lims, lamps) {
-        Ok(w) => w.t()
-        Err(why) => why
-      }
-    })
+    let hand = house_every_way(rules, lims, lamps)
     let show = "\{seed} [\{rules.map(r => r.1.t()).join("; ")}] \{lims.0} | \{lims.1}, \{lims.2} | \{lamps.mapi((i, s) => "\{i}@\{s.0} \{s.1} \{s.2}").join(", ")}"
-    if hand.contains(BY_THE_IDS) && !got.0.contains("BROKEN") {
+    if hand.contains(BY_THE_IDS) && !got.contains("BROKEN") {
       tries.note("two rows at one place of an order")
       continue
     }
-    let (together, asks) = house_together(rules, before, lims, lamps)
     ignore(
       tries.compare(
         got,
         hand,
         said=said == 0,
-        // Of rows that all do alike it may be asked in which order they come.
-        may_ask=rules.any(r => r.1.where_ is Lamps_(_, false)),
-        together~,
-        asks~,
         show,
+        listed_turned=async fn() {
+          tries.on(store => {
+            house_by_engine(store, rules.rev(), lims, lamps, tries~)
+          })
+        },
+        with_all_said=async fn() {
+          let rules = rules.mapi((i, one) => {
+            let where_ = match one.1.where_ {
+              Lamps_(at, _) => Lamps_(at, true)
+              other => other
+            }
+            (one.0, { ..one.1, where_, place: Some(i), })
+          })
+          (
+            tries.on(store => house_by_engine(store, rules, lims, lamps, tries~)),
+            house_every_way(rules, lims, lamps),
+          )
+        },
       ),
     )
   }
   tries.ends([
-    "all said: done", "free: done", "free: needs an order", "old read: done",
+    "all said: done", "free: done", "free: needs an order", "said after all: done",
   ])
 }
 
@@ -984,7 +874,7 @@ async test "a row that is found only by what the one before has done" {
   let lamps = [(0, 1L, "p"), (0, 1L, "p"), (0, 1L, "p")]
   let one = async fn(name : String, rules : Array[OnLevel], expect : String) {
     on_both(name, expect, store => {
-      house_by_engine(store, rules.mapi((i, r) => (i, r)), (7L, 2L, 3L), lamps).0
+      house_by_engine(store, rules.mapi((i, r) => (i, r)), (7L, 2L, 3L), lamps)
     })
   }
   one(

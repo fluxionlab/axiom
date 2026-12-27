@@ -47,7 +47,7 @@ fn asks_of_one_or_the_other() -> Case {
         Next(Either(ByIs(3L)), false),
         Told(ByIs(3L)),
         sets(None, Some(If_(OneHas(2L))), 0),
-        None,
+        Some(2),
       ),
       plain(With(Here, Nr(20L), false), KUnder, sets(None, None, 1), Some(1)),
       plain(
@@ -104,7 +104,7 @@ fn many_that_are_to_come() -> Case {
       },
     ],
     after: Some((Itself, AddIts)),
-    turn: Unsaid,
+    turn: ByShelf,
     books: [(1, 1L, 2L, 2L, "p", None), (1, 2L, 1L, 2L, "p", None)],
     most: [2L, 1L],
     by: 3L,
@@ -124,7 +124,7 @@ async test "what many read in their turns is read at once, though it cannot be t
     ] {
     let (name, case) = one
     for set in [false, true] {
-      let (got, _) = case.by_engine(@app.sqlite(":memory:"), set)
+      let got = case.by_engine(@app.sqlite(":memory:"), set)
       let hand = case.by_hand(set)
       if !hand.contains(of_the_dispatch(got)) {
         wrong.push(

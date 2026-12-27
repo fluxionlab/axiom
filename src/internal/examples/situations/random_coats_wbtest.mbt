@@ -340,10 +340,10 @@ async test "whatever the latest is told by, it is told by what is there afterwar
       (small(5), small(5), small(5), if dice.roll(3) == 0 { H } else { P })
     })
     let mut hand = ""
-    let (got, _) = tries.on(store => {
+    let got = tries.on(store => {
       let (got, by_hand) = aired(store, tells, rules, coats)
       hand = by_hand
-      (got, false)
+      got
     })
     if tries.told {
       println("SAID \{seed} \{got}")

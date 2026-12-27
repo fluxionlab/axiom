@@ -1,11 +1,24 @@
-// What the check at the start says of two rules, worked out by hand for each. No application is opened here and
-// nothing is dispatched; that a dispatch says the same is seen in `situations`.
+// What the check at the start says of two rules, worked out by hand for each: whether an order is asked for, and in what
+// they meet. Where it has once let through what it had to ask for, the application is opened as well: it is refused as
+// long as nothing is said, and comes to what is said once something is (`ends_wbtest.mbt`).
 import {
   "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/locks",
   "fluxionlab/axiom/internal/meet",
+  "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/model" @m,
 }
+
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/run",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/trial",
+  "moonbitlang/core/async",
+} for "wbtest"
 
 warnings = "-unused_field-unused_value-unused_constructor-unused_package"
 

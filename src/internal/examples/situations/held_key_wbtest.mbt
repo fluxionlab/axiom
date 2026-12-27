@@ -1,6 +1,7 @@
 // Two rules that look for the desk that holds a number, and make one where there is none. The key holds only
 // while a desk is free or held; one that is done with has the number still, and not the key. The one that makes
-// the desk does nothing more to it, and the other finds that desk.
+// the desk does nothing more to it, and the other finds that desk. So it has to be said which of them is first, also where
+// both do the same.
 
 ///|
 /// What is done to the desk that is found.
@@ -55,6 +56,7 @@ async fn looks_or_makes(
   expect : String,
   there : (Int64, St)?,
   rules : (@m.Pen[Desk], Sit) -> Array[@m.Step[Sit]],
+  asks~ : String = "",
 ) -> Unit {
   for round in [false, true] {
     let desk_pen = desks_with(true)
@@ -69,7 +71,9 @@ async fn looks_or_makes(
       })
     })
     let name = if round { "\{name}, listed the other way" } else { name }
-    came(name, expect, m, [("Desk", "\"k\", \"n\", \"st\"")], async fn(t) {
+    came(name, expect, m, [("Desk", "\"k\", \"n\", \"st\"")], asks~, async fn(
+      t,
+    ) {
       // The payload has to name one.
       let other = t.seed(desk, [
         @trial.holds(desk.f.k, 9L),
@@ -101,21 +105,44 @@ fn both_look(
 }
 
 ///|
-async test "two that do the same to the desk they find: nobody has to say who is first" {
-  let alike = both_look((Adds(1L), None), (Adds(1L), None))
-  looks_or_makes("none there", "1 1 p, 9 9 p", None, alike)
-  looks_or_makes("one there", "1 7 h, 9 9 p", Some((5L, H)), alike)
+/// In what two such rules meet, and in what they do if they do something to the desk.
+const WHICH_DESKS : String = "Sit#1 ; Sit#2: which Desk there are"
+
+///|
+async test "two that do the same to the desk they find: it is all one who is first, and it is said" {
+  for
+    case in [
+      ("none there", None, "1 1 p, 9 9 p"),
+      ("one there", Some((5L, H)), "1 7 h, 9 9 p"),
+      ("one there that is done with", Some((5L, D)), "1 1 p, 1 5 d, 9 9 p"),
+    ] {
+    let (name, there, expect) = case
+    looks_or_makes(
+      "\{name}, nothing said",
+      "needs an order",
+      there,
+      both_look((Adds(1L), None), (Adds(1L), None)),
+      asks="\{WHICH_DESKS}, Desk.n",
+    )
+    looks_or_makes(
+      name,
+      expect,
+      there,
+      both_look((Adds(1L), Some(0)), (Adds(1L), Some(1))),
+    )
+  }
   looks_or_makes(
-    "one there that is done with",
-    "1 1 p, 1 5 d, 9 9 p",
-    Some((5L, D)),
-    alike,
+    "nothing where it is found, nothing said",
+    "needs an order",
+    None,
+    both_look((Nothing, None), (Nothing, None)),
+    asks=WHICH_DESKS,
   )
   looks_or_makes(
     "nothing where it is found",
     "1 0 p, 9 9 p",
     None,
-    both_look((Nothing, None), (Nothing, None)),
+    both_look((Nothing, Some(0)), (Nothing, Some(1))),
   )
 }
 
@@ -123,28 +150,45 @@ async test "two that do the same to the desk they find: nobody has to say who is
 async test "two that do not do the same to the desk they find: it has to be said who is first" {
   // Whoever is second does its own, and the first none: so the two orders end otherwise.
   let more = both_look((Adds(1L), None), (Adds(2L), None))
-  looks_or_makes("none there", "needs an order", None, more)
+  let which_and_n = "\{WHICH_DESKS}, Desk.n"
+  looks_or_makes("none there", "needs an order", None, more, asks=which_and_n)
   looks_or_makes(
     "one there that is done with",
     "needs an order",
     Some((5L, D)),
     more,
+    asks=which_and_n,
   )
   // It is there for both, and both only add to it. But that it is there is not known at the start.
-  looks_or_makes("one there", at_the_start("1 8 p, 9 9 p"), Some((5L, P)), more)
+  looks_or_makes(
+    "one there",
+    "needs an order",
+    Some((5L, P)),
+    more,
+    asks=which_and_n,
+  )
   looks_or_makes(
     "one of them does nothing",
     "needs an order",
     None,
     both_look((Adds(1L), None), (Nothing, None)),
+    asks=WHICH_DESKS,
   )
   let ends = both_look((Ends, None), (Adds(1L), None))
-  looks_or_makes("one of them ends it", "needs an order", None, ends)
+  let which_and_st = "\{WHICH_DESKS}, Desk.st"
+  looks_or_makes(
+    "one of them ends it",
+    "needs an order",
+    None,
+    ends,
+    asks=which_and_st,
+  )
   looks_or_makes(
     "one of them ends it, one there",
     "needs an order",
     Some((5L, P)),
     ends,
+    asks=which_and_st,
   )
 }
 
@@ -169,11 +213,30 @@ async test "it is said who is first" {
 }
 
 ///|
-/// The one that is born done with has the number and not the key: it is not the desk that was looked for. So
-/// each makes one of its own, and neither finds the other's, whichever way they are listed.
+/// The one that is born done with has the number and not the key: it is not the desk that was looked for. So whoever comes
+/// after it makes one of its own. The other way round the one that has the key is found, and none is made.
 async test "one makes a desk that has not the key it has looked for" {
-  let each_its_own = (d : @m.Pen[Desk], _ : Sit) => {
-    [number_one(d, Adds(2L), None, born=D, n=3L), number_one(d, Adds(2L), None)]
+  let each_its_own = (first : Int32?, second : Int32?) => {
+    (d : @m.Pen[Desk], _ : Sit) => {
+      [
+        number_one(d, Adds(2L), first, born=D, n=3L),
+        number_one(d, Adds(2L), second),
+      ]
+    }
   }
-  looks_or_makes("none there", "1 0 p, 1 3 d, 9 9 p", None, each_its_own)
+  looks_or_makes(
+    "none there, nothing said",
+    "needs an order",
+    None,
+    each_its_own(None, None),
+    asks="\{WHICH_DESKS}, Desk.n",
+  )
+  let expect = "1 0 p, 1 3 d, 9 9 p"
+  looks_or_makes("none there", expect, None, each_its_own(Some(0), Some(1)))
+  looks_or_makes(
+    "none there, the other first",
+    "1 2 p, 9 9 p",
+    None,
+    each_its_own(Some(1), Some(0)),
+  )
 }

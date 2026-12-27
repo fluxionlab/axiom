@@ -44,6 +44,13 @@ fn unsaid(judged : @meet.Judged) -> Array[Finding] {
     at: one.who(),
     what: one.text(),
   })
+  for one in judged.put_back {
+    found.push({
+      check: "C75.puts_back_what_it_read",
+      at: one.who(),
+      what: one.text(),
+    })
+  }
   for root in judged.too_many {
     found.push({
       check: "C74.too_many_rules",

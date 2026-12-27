@@ -31,7 +31,7 @@ async test "a new row that comes into the set of another only by what is done to
           edit: None,
           few: true,
         }
-        let got = case.by_engine(@app.sqlite(":memory:"), set).0
+        let got = case.by_engine(@app.sqlite(":memory:"), set)
         if got != "needs an order" {
           wrong.push(
             "born with \{born}, \{if ones[0].place is None && ones[0].finds is Sure(_, _, _) { "made" } else { "gone through" }} listed first, asked by the \{if set { "set" } else { "arm" }}: it comes to \{got}; the two orders come to \{@debug.to_string(case.by_hand(set))}",
@@ -41,6 +41,29 @@ async test "a new row that comes into the set of another only by what is done to
     }
   }
   assert_eq(wrong, [])
+  // If the one that goes through them is first, it finds none; else it finds the new one.
+  for born in [0L, 1L] {
+    for
+      one in [
+        (0, "1 1 1 1 h, 2 1 0 0 p, 2 2 2 2 p | 4, 1000004"),
+        (2, "1 1 1 1 h, 2 1 7 0 p, 2 2 2 2 p | 4, 1000004"),
+      ] {
+      let case : Case = {
+        ones: [
+          { ..through, place: Some(one.0), },
+          { ..makes(born), place: Some(1), },
+        ],
+        after: None,
+        turn: ByShelf,
+        books: [(1, 1L, 1L, 1L, "h", None), (2, 2L, 2L, 2L, "p", None)],
+        most: [4L, 4L],
+        by: 2L,
+        edit: None,
+        few: true,
+      }
+      case.is_("born with \{born}, gone through as \{one.0}", one.1)
+    }
+  }
 }
 
 ///|
@@ -64,34 +87,37 @@ async test "a new row that comes into the set of another only by what a third do
   let after_it = (n : Int64) => {
     changes(With(Of(Two), Nr(1L), true), Any_, n, Some(1))
   }
-  let wrong = []
-  for
-    c in [
-      (0L, "needs an order"),
-      // It never comes to be among them.
-      (3L, at_the_start("1 1 1 1 h, 2 1 3 0 p, 2 2 2 2 p | 4, 1000004")),
-    ] {
-    let (n, expect) = c
+  let case = (ones : Array[OnShelf]) => Case::{
+    ones,
+    after: None,
+    turn: ByShelf,
+    books: [(1, 1L, 1L, 1L, "h", None), (2, 2L, 2L, 2L, "p", None)],
+    most: [4L, 4L],
+    by: 2L,
+    edit: None,
+    few: true,
+  }
+  for n in [0L, 3L] {
     for ones in [[through, makes, after_it(n)], [after_it(n), makes, through]] {
-      let case : Case = {
-        ones,
-        after: None,
-        turn: Unsaid,
-        books: [(1, 1L, 1L, 1L, "h", None), (2, 2L, 2L, 2L, "p", None)],
-        most: [4L, 4L],
-        by: 2L,
-        edit: None,
-        few: true,
-      }
       for set in [false, true] {
-        let got = case.by_engine(@app.sqlite(":memory:"), set).0
-        if got != expect {
-          wrong.push(
-            "set to \{n}, asked by the \{if set { "set" } else { "arm" }}: it comes to \{got}; the orders come to \{@debug.to_string(case.by_hand(set))}",
-          )
-        }
+        on_both("set to \{n}, nothing said", "needs an order", store => {
+          case(ones).by_engine(store, set)
+        })
       }
     }
   }
-  assert_eq(wrong, [])
+  for
+    one in [
+      (0L, -1, "1 1 1 1 h, 2 1 0 0 p, 2 2 2 2 p | 4, 1000004"),
+      (0L, 2, "1 1 1 1 h, 2 1 7 0 p, 2 2 2 2 p | 4, 1000004"),
+      // It never comes to be among them.
+      (3L, -1, "1 1 1 1 h, 2 1 3 0 p, 2 2 2 2 p | 4, 1000004"),
+      (3L, 2, "1 1 1 1 h, 2 1 3 0 p, 2 2 2 2 p | 4, 1000004"),
+    ] {
+    let (n, place, expect) = one
+    case([{ ..through, place: Some(place), }, makes, after_it(n)]).is_(
+      "set to \{n}, gone through as \{place}",
+      expect,
+    )
+  }
 }

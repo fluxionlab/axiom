@@ -1823,7 +1823,10 @@ async fn run_kept(which : (String) -> Bool) -> Unit {
     }
     for i, one in all {
       let { case, books, most, } = one
-      let places = case.ones.filter_map(one => one.place)
+      // All is said where each has a place that no other has.
+      let places = Map::from_iter(
+        case.ones.iter().filter_map(one => one.place).map(place => (place, ())),
+      )
       let said = if places.length() == case.ones.length() { 0 } else { 1 }
       case.goes_through(
         tries,
@@ -1878,31 +1881,16 @@ fn kept_as(name : String, n : Int32) -> Kept raise {
 /// What is worked out by hand has been wrong as well. Where it was put right it could have been made too lenient:
 /// so each of these is held against an engine that would be wrong there, and that has to be told.
 test "what is worked out by hand still tells where the engine is wrong" {
-  // Whether an engine that comes to this, going by what was there, is told to be wrong.
+  // Whether an engine that comes to this where nothing is asked for is told to be wrong.
   let told = (case : Case, got : String) => {
     let tries = Tries::new("by hand")
-    ignore(
-      tries.compare(
-        (got, true),
-        case.by_hand(false),
-        said=false,
-        together=case.together(false, false),
-        asks=case.asks(false),
-        "",
-      ),
-    )
+    ignore(tries.compared(got, case.by_hand(false), said=false, "free", ""))
     tries.wrong.length() > 0
   }
-  // The rows of a set in no order: an engine that lets a later one find what an earlier one has done.
+  // The rows of a set in no order: whichever of the two ends an engine lets through, it had to ask.
   let { case, .. } = kept_as(
     "the rows of a set in no order find nothing of each other", 0,
   )
-  assert_eq(case.together(false, false), [
-    "2 1 103 1 d, 2 2 3 1 d, 2 3 3 1 d, 2 4 3 1 d | 4, 405",
-  ])
-  for one in case.together(false, false) {
-    assert_false(told(case, one))
-  }
   assert_eq(case.by_hand(false).length(), 2)
   for one in case.by_hand(false) {
     assert_true(told(case, one))
@@ -1912,9 +1900,12 @@ test "what is worked out by hand still tells where the engine is wrong" {
     "what several add to a new one is put together in the order that is said, and not as they are listed",
     0,
   )
-  assert_eq(case.together(false, false), [
-    "1 1 4 0 p, 1 7 5 0 p, 2 2 0 0 p | 1000003, 3",
-  ])
+  let ones = case.ones.copy()
+  ones[2] = { ..ones[2], place: Some(2), }
+  let case : Case = { ..case, ones, }
+  let one = "1 1 4 0 p, 1 7 5 0 p, 2 2 0 0 p | 1000003, 3"
+  assert_eq(case.by_hand(false), [one])
+  assert_false(told(case, one))
   assert_true(told(case, "1 1 4 0 p, 1 7 6 0 p, 2 2 0 0 p | 1000003, 3"))
   assert_true(told(case, "1 1 4 0 p, 1 7 3 0 p, 2 2 0 0 p | 1000003, 3"))
   // Which shelf a rule speaks of is told also where it is refused before it comes to that, or finds nothing.
@@ -1936,59 +1927,6 @@ test "what is worked out by hand still tells where the engine is wrong" {
       case.speaks_of(i == 0),
     )
   }
-  // A total that one of them reads: it is read where it is what is written, and not where the payload is.
-  let both_add = "both add to a total that one of them reads"
-  for i in 0..<3 {
-    let { case, .. } = kept_as(
-      "what the payload says is written goes by no total", i,
-    )
-    assert_eq(case.asks(false), [])
-    let ones = case.ones.map(one => {
-      ..one,
-      deed: { ..one.deed, edit: false, },
-    })
-    assert_eq({ ..case, ones, }.asks(false), [both_add])
-  }
-  // It is read as well for one that the rule makes itself, as soon as the condition may hold for it: by what it
-  // is given, or because others may change that. And nothing is known of one that is there already.
-  let { case, .. } = kept_as(
-    "a new one to which nothing is done is asked for no total", 0,
-  )
-  assert_eq(case.asks(false), [])
-  let first = case.books.copy()
-  first[0] = (1, 1L, 4L, 2L, "p", None)
-  let there = case.books.copy()
-  there[3] = (1, 4L, 1L, 0L, "p", None)
-  for
-    one in [
-      (Finds::Sure(Here, Nr(2L), Is_(1L)), case.books),
-      (Sure(Here, Nr(2L), NOfOne), first),
-      (Sure(Here, Nr(4), Is_(2)), there),
-    ] {
-    let ones = case.ones.copy()
-    ones[1] = {
-      ..ones[1],
-      finds: one.0,
-      deed: { ..ones[1].deed, n: Some(Is_(7L)), },
-    }
-    assert_eq(
-      { ..case, ones, books: one.1, }.asks(false),
-      [both_add],
-      msg="\{@debug.to_string(one)}",
-    )
-  }
-  // A new row that falls into the set of another, while a third is before one of the two.
-  let { case, books, most, } = kept_as(
-    "one of two finds nothing of what is only before the other", 0,
-  )
-  for case in [case, { ..case, books, most, }] {
-    assert_eq(case.asks(false), [])
-    let ones = case.ones.copy()
-    ones[0] = { ..ones[0], finds: Shelf_(Of(Two), ByIt), }
-    assert_eq({ ..case, ones, }.asks(false), [
-      "one makes a row that falls into the set of another",
-    ])
-  }
   // With other numbers it is the same only if the same is born as well.
   let { case, books, most, } = kept_as(
     "whether a new one is in a set of another hangs on what it is born with", 0,
@@ -2008,24 +1946,12 @@ test "what is worked out by hand still tells where the engine is wrong" {
   )
   let other : Case = { ..case, books, most, }
   assert_true(case.each_alone(false) != other.each_alone(false))
-  assert_eq(case.asks(false).is_empty(), !other.asks(false).is_empty())
   let same = case.books.copy()
   same[1] = {
     let b = same[1]
     (b.0, b.1, b.2, b.3 + 1L, b.4, b.5)
   }
   assert_eq({ ..case, books: same, }.each_alone(false), case.each_alone(false))
-  // One that is removed is asked for nothing, and no other is made of it. One that stays is.
-  let { case, .. } = kept_as(
-    "one that is removed is not written, and no other is made of it", 0,
-  )
-  assert_eq(case.asks(false), [])
-  let ones = case.ones.copy()
-  ones[2] = {
-    ..ones[2],
-    deed: { ..ones[2].deed, n: Some(Is_(1L)), move_: 0, },
-  }
-  assert_eq({ ..case, ones, }.asks(false), [both_add])
   // Two with one number: that is refused in the end, and what stops a rule before that is told instead.
   let { case, .. } = kept_as(
     "two have one number, and a rule stops before that is refused", 0,

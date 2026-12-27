@@ -1,8 +1,6 @@
-// Who finds what another of the same layer has done, though nothing says which of the two is first. There are three
-// reasons for it, each a kind that a rule is of by the way it is written, and a dispatch has them from the check at the
-// start: one rule done twice about one row, two that make sure of one row, and two that may do one and the same arm to
-// one row. What each of them stands on is told in `internal/order/table.mbt`. Here are the rules that are of more
-// than one kind, and the one whose arms are of two.
+// Who finds what another of the same layer has done, where it is said which of them is first: one rule done twice about
+// one row, two that make sure of one row, and two that do one and the same to one row. It has to be said of each, also
+// where it comes to the same either way. The later one finds what the earlier one has left.
 
 ///|
 priv struct Barge {
@@ -72,13 +70,29 @@ let towing : @m.Interaction[Towing, Unit, @m.System] = @m.interaction(
 
 ///|
 /// There are a barge 1 of kind 1 and a barge 2 of kind 2, both waiting and with 5, and these are towed. What there is
-/// then, and which rule has found that others had been there before it.
+/// then, where each has its turn as they are listed. And for which orders the start asks where nothing is said.
 async fn towed(
+  name : String,
+  expect : String,
+  rules : Array[(Int32?) -> @m.Step[Tow]],
+  one : Int32,
+  other : Int32,
+  asks~ : String,
+) -> Unit {
+  let said = rules.mapi((i, rule) => rule(Some(i)))
+  tow_once(name, expect, said, one, other, "")
+  let unsaid = rules.map(rule => rule(None))
+  tow_once("\{name}, nothing said", "needs an order", unsaid, one, other, asks)
+}
+
+///|
+async fn tow_once(
   name : String,
   expect : String,
   rules : Array[@m.Step[Tow]],
   one : Int32,
   other : Int32,
+  asks : String,
 ) -> Unit {
   let m = @m.module_("barges", [barge.part(), tow.part(), towing.part()], wires=w => {
     w.on(tow.born(), rules)
@@ -98,6 +112,7 @@ async fn towed(
     }
     let got = outcome(
       t,
+      asks~,
       () => {
         ignore(
           t
@@ -115,18 +130,9 @@ async fn towed(
         )
       },
     )
-    // Each layer is done once more the other way round, and tells the same again.
-    let after : Map[String, Unit] = Map([])
-    for note in t.layer_notes() {
-      if note.has_prefix("after ") {
-        after[note] = ()
-      }
-    }
-    let after = after.keys().collect()
-    after.sort()
     let late = held_late(t)
     t.close()
-    "\{got}\{late}; \{after.join(", ")}"
+    "\{got}\{late}"
   })
 }
 
@@ -135,28 +141,36 @@ type OnTow = @m.Cases[Barge, Tow]
 
 ///|
 /// The barge that is towed.
-fn towed_one(cases : (@m.Host[Barge, Tow]) -> OnTow) -> @m.Step[Tow] {
-  @m.at(
-    barge,
-    e => @m.by_id(e[tow.f.barge], missing=@m.skip(why="it is gone")),
-    (x, _) => cases(x),
-  )
+fn towed_one(
+  cases : (@m.Host[Barge, Tow]) -> OnTow,
+) -> (Int32?) -> @m.Step[Tow] {
+  place => {
+    @m.at(
+      barge,
+      e => @m.by_id(e[tow.f.barge], missing=@m.skip(why="it is gone")),
+      (x, _) => in_its_turn(barge_pen, place, cases(x)),
+    )
+  }
 }
 
 ///|
 /// Barge 7, which is made where there is none.
-fn barge_seven(cases : (@m.Host[Barge, Tow]) -> OnTow) -> @m.Step[Tow] {
-  @m.at(
-    barge,
-    _ => {
-      barge_pen.or_born([barge.f.k.matches(@m.lit(7L))], [
-        barge.f.kind.from(@m.lit(1L)),
-        barge.f.n.from(@m.lit(5L)),
-        barge.f.st.born(P),
-      ])
-    },
-    (x, _) => cases(x),
-  )
+fn barge_seven(
+  cases : (@m.Host[Barge, Tow]) -> OnTow,
+) -> (Int32?) -> @m.Step[Tow] {
+  place => {
+    @m.at(
+      barge,
+      _ => {
+        barge_pen.or_born([barge.f.k.matches(@m.lit(7L))], [
+          barge.f.kind.from(@m.lit(1L)),
+          barge.f.n.from(@m.lit(5L)),
+          barge.f.st.born(P),
+        ])
+      },
+      (x, _) => in_its_turn(barge_pen, place, cases(x)),
+    )
+  }
 }
 
 ///|
@@ -170,16 +184,24 @@ fn doubles(x : @m.Host[Barge, Tow]) -> @m.Then[Barge, Tow] {
 }
 
 ///|
-async test "one kind each: the same rule twice, two that make sure of one row, and one arm of two rules" {
+async test "the same rule twice, two that make sure of one row, and one arm of two rules" {
   let doubled = towed_one(x => @m.always(doubles(x)))
   towed(
     "a rule in which nothing goes by the tow, twice about one barge",
-    "1 20 p, 2 5 p; after 1 others: barges: Tow born#1",
+    "1 20 p, 2 5 p",
     [doubled],
     1,
     1,
+    asks="barges: Tow born#1 ; itself, for two causes: Barge.n",
   )
-  towed("about two barges", "1 10 p, 2 10 p; ", [doubled], 1, 2)
+  towed(
+    "about two barges",
+    "1 10 p, 2 10 p",
+    [doubled],
+    1,
+    2,
+    asks="barges: Tow born#1 ; itself, for two causes: Barge.n",
+  )
   let adds = (n : Int64) => {
     barge_seven(x => {
       @m.always(barge_pen.apply(x.set(barge.f.n, x[barge.f.n] + @m.lit(n))))
@@ -187,14 +209,15 @@ async test "one kind each: the same rule twice, two that make sure of one row, a
   }
   towed(
     "two that make sure of barge 7 and add to it",
-    "1 5 p, 2 5 p, 7 27 p; after 1 others: barges: Tow born#1, after 1 others: barges: Tow born#2, after 2 others: barges: Tow born#1, after 2 others: barges: Tow born#2, after 3 others: barges: Tow born#1, after 3 others: barges: Tow born#2",
+    "1 5 p, 2 5 p, 7 27 p",
     [adds(1L), adds(10L)],
     1,
     2,
+    asks="barges: Tow born#1 ; itself, for two causes: which Barge there are, Barge.n | barges: Tow born#1 ; barges: Tow born#2: which Barge there are, Barge.n | barges: Tow born#2 ; itself, for two causes: which Barge there are, Barge.n",
   )
   towed(
     "two that let the barge go",
-    "1 5 d, 2 5 d; after 1 others: barges: Tow born#1, after 1 others: barges: Tow born#2",
+    "1 5 d, 2 5 d",
     [
       towed_one(x => @m.always(lets_go(x))),
       towed_one(x => {
@@ -205,12 +228,12 @@ async test "one kind each: the same rule twice, two that make sure of one row, a
     ],
     1,
     2,
+    asks="barges: Tow born#1 ; itself, for two causes: Barge.st | barges: Tow born#1 ; barges: Tow born#2: Barge.st | barges: Tow born#2 ; itself, for two causes: Barge.st",
   )
 }
 
 ///|
-/// The later one finds the earlier one, and no more than that: it is no more often done for there being three reasons.
-async test "a rule that is of all three kinds is done as if it were of one" {
+async test "a rule that makes sure of a row twice, and lets it go once" {
   let seven_goes = barge_seven(x => {
     @m.when(x[barge.f.st].among([P]), lets_go(x)).otherwise(
       @m.skip(why="it has left"),
@@ -218,18 +241,19 @@ async test "a rule that is of all three kinds is done as if it were of one" {
   })
   towed(
     "it makes sure of barge 7 and lets it go",
-    "1 5 p, 2 5 p, 7 5 d; after 1 others: barges: Tow born#1",
+    "1 5 p, 2 5 p, 7 5 d",
     [seven_goes],
     1,
     2,
+    asks="barges: Tow born#1 ; itself, for two causes: which Barge there are, Barge.st",
   )
 }
 
 ///|
 /// The first rule lets go what is of kind 1 and holds what is of kind 2. The second only does the one, and the third the
-/// other. So the first belongs together with the second at barge 1 and with the third at barge 2, and these two never:
-/// they are about no barge of one kind.
-async test "a rule whose arms are of two kinds belongs together with another by each of them" {
+/// other. So the first comes to one barge with the second and to the other with the third, and these two never do anything
+/// to the same. All write the state, so that it has to be said of all three.
+async test "a rule whose arms are of two kinds, and one rule for each of these" {
   let of_kind = (x : @m.Host[Barge, Tow], kind : Int64) => {
     x[barge.f.kind].equals(@m.lit(kind))
   }
@@ -248,16 +272,18 @@ async test "a rule whose arms are of two kinds belongs together with another by 
   let third = towed_one(x => @m.when(of_kind(x, 2L), holds(x)).otherwise(not_it))
   towed(
     "barge 1 and barge 2",
-    "1 5 d, 2 5 h; after 1 others: barges: Tow born#1, after 1 others: barges: Tow born#2, after 1 others: barges: Tow born#3",
+    "1 5 d, 2 5 h",
     [first, second, third],
     1,
     2,
+    asks="barges: Tow born#1 ; itself, for two causes: Barge.st | barges: Tow born#1 ; barges: Tow born#2: Barge.st | barges: Tow born#1 ; barges: Tow born#3: Barge.st | barges: Tow born#2 ; itself, for two causes: Barge.st | barges: Tow born#2 ; barges: Tow born#3: Barge.st | barges: Tow born#3 ; itself, for two causes: Barge.st",
   )
   towed(
     "barge 1 alone: the third is done twice about it, and has nothing to do with the others",
-    "1 5 d, 2 5 p; after 1 others: barges: Tow born#1, after 1 others: barges: Tow born#2, after 1 others: barges: Tow born#3, after 2 others: barges: Tow born#1, after 2 others: barges: Tow born#2, after 3 others: barges: Tow born#1, after 3 others: barges: Tow born#2",
+    "1 5 d, 2 5 p",
     [first, second, third],
     1,
     1,
+    asks="barges: Tow born#1 ; itself, for two causes: Barge.st | barges: Tow born#1 ; barges: Tow born#2: Barge.st | barges: Tow born#1 ; barges: Tow born#3: Barge.st | barges: Tow born#2 ; itself, for two causes: Barge.st | barges: Tow born#2 ; barges: Tow born#3: Barge.st | barges: Tow born#3 ; itself, for two causes: Barge.st",
   )
 }
