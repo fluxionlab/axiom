@@ -156,6 +156,8 @@ fn Work::new(
     coming: [],
     coming_as: Map([]),
     coming_with: ByValue::new(),
+    coming_by: Map([]),
+    cut_short: false,
     makers: Map([]),
     turning: Map([]),
     turning_as: ByValue::new(),
