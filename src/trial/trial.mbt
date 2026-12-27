@@ -68,7 +68,8 @@ impl @app.BlobStore for Shelf with fn delete(self, key) {
 /// Opens it on an empty database and stamps that as one for tests: `App::open` refuses it from then
 /// on, and this refuses any that is not empty. `numbered`: ids are given in the order the rows are made
 /// in, so that the same test makes the same rows twice. `both_ways`: whatever nothing says the order of
-/// is done the other way round as well, within the same dispatch, and has to come to the same; a test
+/// is done the other way round as well, within the same dispatch, and has to come to the same; and what
+/// hangs on the rows of a dispatch is asked and worked out once more when it is over, all of it. A test
 /// that is only about time or about many at once can do without.
 pub async fn Trial::open(
   modules : Array[@model.Module],

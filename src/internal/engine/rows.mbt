@@ -481,7 +481,16 @@ async fn Work::update(
     }
     ops.push(Up(key, changed.copy(), adds, doing))
   }
+  if !self.went_by.is_empty() {
+    for column, how in hows {
+      let at = Place::Cell(key, column)
+      if !(how is Adds) && !ledger.grown.contains(at) {
+        self.anyway[at] = ()
+      }
+    }
+  }
   self.write(key, row, cells, by)
+  self.anyway.clear()
   if self.ops is None {
     self.come_in(key, Some(row.cells))
   }

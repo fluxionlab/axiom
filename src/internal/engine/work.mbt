@@ -89,6 +89,12 @@ priv struct Work {
   turning_as : ByValue
   /// How much has been foretold.
   mut told : Int32
+  /// Only in a test, see `asks_anew`: the cells the decision has gone by, by their rows; the rows of its sets, by the
+  /// number of the set, and since when, where not from the beginning; and the cells of the row that is being written that
+  /// become what they do whatever they were.
+  went_by : Map[@plan.RowKey, Array[String]]
+  came_in : Map[(Int32, String), Int32?]
+  anyway : Map[Place, Unit]
 }
 
 ///|

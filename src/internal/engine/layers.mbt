@@ -184,6 +184,7 @@ async fn Work::layer(
   ledger.turn = None
   ledger.totals.clear()
   ledger.lines.clear()
+  self.watches_its_sets()
   let came = self.still_there(self.entered[entered:].to_owned())
   self.gates_hold(came)
   self.gated = self.entered.length()
@@ -206,6 +207,7 @@ async fn Work::layer(
       kept.or_refuse(door, late)
     }
   }
+  self.let_in_rightly(start)
   let judged = came is [_, ..] ||
     seen.iter().any(one => doors.iter().any(d => d.entity == one.0.entity))
   if judged &&
@@ -398,7 +400,16 @@ async fn Work::take_over(
           }
           now[column] = value
         }
+        if !self.went_by.is_empty() {
+          for column, _ in cells {
+            let at = Place::Cell(key, column)
+            if !one.work.ledger.moved.contains(at) {
+              self.anyway[at] = ()
+            }
+          }
+        }
         self.write(key, row, now, [])
+        self.anyway.clear()
         touched.push(key)
       }
       In(key, cells, made, doing) => {

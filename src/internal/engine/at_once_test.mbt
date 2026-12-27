@@ -67,7 +67,11 @@ async test "rows that are handed over and each point at another row: as many sta
 ///|
 async test "the last in a line of three hundred is found without reading them all" {
   let program = shelf([one_more])
-  on_each("last_in_line", program, Map([]), async fn(engine, faulty) {
+  // In a test all of a line is gone through once more when it is over.
+  on_each("last_in_line", program, Map([]), both_ways=false, async fn(
+    engine,
+    faulty,
+  ) {
     empty_boxes(engine, 2)
     let came = async fn(box : String, there : Int32) {
       for i in 0..<there {

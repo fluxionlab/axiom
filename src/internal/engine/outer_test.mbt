@@ -10,10 +10,13 @@ async fn on_each(
   f : async (@engine.Engine, Faulty) -> Unit,
   post_commit~ : Array[(String, async (@code.Told) -> Unit)] = [],
   clock~ : () -> Int64 = () => 1_750_000_000_000L,
+  both_ways~ : Bool = true,
 ) -> Unit {
   let on = async fn(under : &@driver.DatabaseDriver) {
     let faulty = Faulty::over(under)
-    plainly(() => f(over(faulty, program, codes, post_commit~, clock~), faulty))
+    plainly(() => {
+      f(over(faulty, program, codes, post_commit~, clock~, both_ways~), faulty)
+    })
     assert_eq(faulty.open.length(), 0)
     under.close()
   }

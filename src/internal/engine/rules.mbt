@@ -529,15 +529,17 @@ async fn Work::act(
       Some(values) => values
       None => self.ask(() => self.cells(born, cells, eyes))
     }
-    ignore(
-      self.insert(
-        born,
-        values,
-        { ..doing, effect, },
-        by?,
-        made_by=(cells, eyes),
-      ),
+    let met = self.come_upon.length()
+    let key = self.insert(
+      born,
+      values,
+      { ..doing, effect, },
+      by?,
+      made_by=(cells, eyes),
     )
+    if self.come_upon.length() > met {
+      self.is_told_the_same(key, cells, eyes)
+    }
   }
   if removes is Some(effect) {
     self.remove(own(), { ..doing, effect, })

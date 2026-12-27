@@ -168,6 +168,9 @@ fn Work::new(
     gated: 0,
     passed: [],
     told_of_new: None,
+    went_by: Map([]),
+    came_in: Map([]),
+    anyway: Map([]),
   }
 }
 
@@ -437,6 +440,7 @@ async fn Work::rules_from_start(
 ) -> Unit {
   self.first_steps = steps
   self.decided_rows_count()
+  self.watches_what_it_went_by()
   self.ledger.totals.clear()
   self.ledger.lines.clear()
   self.layers()
@@ -540,7 +544,10 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let erased = self.erase()
   let whose = self.forget(erased)
   self.account()
+  // That something is erased may make it one of a set, and what is left to ask is asked after this.
+  self.watches_its_sets()
   self.close()
+  self.has_asked_for_what_is_so()
   let result = self.result_of(ending)
   let outcome : @run.Outcome = {
     event: None,
@@ -607,6 +614,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     standing=self.standing(writes),
     last=run.alone,
   )
+  self.is_so_in_the_database()
   tell(env, AfterLanding)
   let versions = ending.looked_at.copy()
   let wrote = (key : @plan.RowKey) => {

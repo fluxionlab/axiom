@@ -9,6 +9,8 @@ priv struct Index {
   facts : Facts
   /// What is computed from the rows of each entity, and its place.
   taken : Map[String, Array[(Int32, @plan.DerivedPlan)]]
+  /// The entities that have checks, and those above whose rows there are any of these.
+  checked_below : Map[String, Unit]
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Of each entity the columns by which rows are looked for: the references, and those that stand in a key.
@@ -57,6 +59,21 @@ fn Index::new(program : @plan.Program) -> Index {
       .map(c => c.name)
       .collect()
   }
+  let checked_below = Map([])
+  let above = program.limits
+    .filter(limits => limits.checks is [_, ..])
+    .map(limits => limits.entity)
+  while above.pop() is Some(name) {
+    guard !checked_below.contains(name) && program.entity(name) is Some(entity) else {
+      continue
+    }
+    checked_below[name] = ()
+    for column in entity.columns {
+      if column.ty.points_to() is Some(to) {
+        above.push(to)
+      }
+    }
+  }
   let can_go = Map([])
   let goes = (entity : String) => {
     let left = [entity]
@@ -88,6 +105,7 @@ fn Index::new(program : @plan.Program) -> Index {
     shared,
     facts: Facts::new(program),
     taken,
+    checked_below,
     lines,
     found_by,
     can_go,
