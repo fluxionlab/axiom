@@ -52,6 +52,8 @@ priv struct Guest {
   face : @m.Field[Guest, @m.Personal[@m.Blob?], @m.Mutable]
   /// Who has brought him.
   by : @m.Field[Guest, @m.Points[Guest]?, @m.Fixed]
+  /// Whoever has it may be let in for him.
+  code : @m.Field[Guest, @m.Secret[String], @m.Fixed]
   here : @m.Field[Guest, Here, @m.Staged]
 }
 
@@ -64,6 +66,7 @@ let guest_pen : @m.Pen[Guest] = @m.pen(guest_name, c => {
   letters: c.held_by_itself(c.col("letters", @m.personal(@m.int))),
   face: c.held_by_itself(c.mutable("face", @m.personal(@m.opt(@m.blob)))),
   by: c.col("by", @m.opt(@m.points_to(guest_name))),
+  code: c.col("code", @m.secret(plain(40))),
   here: c.erases(c.state("here", all=[Here, Gone], born=[Here]), on=[Gone]),
 })
 
@@ -84,7 +87,7 @@ let whoever_looks : @m.Grant[Guest] = @m.grant(
   of=guest,
   to=@m.anyone,
   allows=(_, _) => @m.lit(true),
-  shows=g => [g.here.see()],
+  shows=g => [g.here.see(), g.by.see()],
 )
 
 ///|
@@ -98,7 +101,7 @@ fn[U] shows_all(
   ],
 ) -> @m.Grant[Guest] {
   @m.grant(name, of=guest, to~, allows~, shows=g => {
-    [g.here.see(), g.face.see(), g.letters.see()]
+    [g.here.see(), g.by.see(), g.face.see(), g.letters.see()]
   })
 }
 
@@ -118,6 +121,7 @@ priv struct Faces {
   face : @m.Field[Faces, @m.Visible[@m.Personal[@m.Blob?]], @m.Shown]
   letters : @m.Field[Faces, @m.Visible[@m.Personal[Int64]], @m.Shown]
   here : @m.Field[Faces, Here, @m.Shown]
+  by : @m.Field[Faces, @m.Points[Guest]?, @m.Shown]
 }
 
 ///|
@@ -131,6 +135,7 @@ let faces : @m.Query[Faces] = @m.query(
     face: q.shows_if_visible("face", guest.f.face),
     letters: q.shows_if_visible("letters", guest.f.letters),
     here: q.shows("here", guest.f.here),
+    by: q.shows("by", guest.f.by),
   },
   where_=(g, q, f) => g.id().equals(q[f.of_]),
 )
@@ -145,6 +150,7 @@ priv struct Joins {
   name : @m.Field[Joins, @m.Personal[String], @m.Told]
   pin : @m.Field[Joins, @m.Secret[String], @m.Told]
   by : @m.Field[Joins, @m.Id[Guest]?, @m.Told]
+  code : @m.Field[Joins, @m.Secret[String], @m.Told]
   guests : @m.Appends[Joins, Guest]
   wrong : @m.Refuses[Joins]
 }
@@ -158,6 +164,7 @@ let joins : @m.Interaction[Joins, Unit, @m.System] = @m.interaction(
     name: i.arg("name", @m.personal(@m.text(least=1, most=20))),
     pin: i.arg("pin", @m.secret(plain(20))),
     by: i.arg_id_opt("by", guest.name, @m.anyones()),
+    code: i.arg("code", @m.secret(plain(40))),
     guests: i.appends(guest),
     wrong: i.refuses(@m.refusal("wrong_pin")),
   },
@@ -169,6 +176,7 @@ let joins : @m.Interaction[Joins, Unit, @m.System] = @m.interaction(
         guest.f.letters.to(a[i.name].inside(n => n.length().to_int64())),
         guest.f.face.to(@m.Personal::of(None)),
         guest.f.by.to(a[i.by].map(id => id.pointer())),
+        guest.f.code.to(a[i.code]),
         guest.f.here.born(Here),
       ]),
     ]
@@ -187,6 +195,33 @@ let pictured : @m.Interaction[Pictured, Unit, Guest] = @m.interaction(
   outcome=@m.done(),
   i => { face: i.arg("face", @m.blob), },
 )
+
+///|
+priv struct Fetched {
+  code : @m.Field[Fetched, @m.Secret[String], @m.Told]
+  who : @m.Field[Fetched, @m.Id[Guest], @m.Told]
+}
+
+///|
+/// Whoever has the code of a guest takes him along, and need not say who he is himself.
+let fetched : @m.Interaction[Fetched, Unit, @m.Anyone] = @m.interaction(
+  "Fetched",
+  who=@m.anyone,
+  outcome=@m.done(),
+  i => {
+    let code = i.arg("code", @m.secret(plain(40)))
+    { code, who: i.arg_id("who", guest.name, @m.by_code(guest.f.code, code)), }
+  },
+)
+
+///|
+fn[V] goes_away(g : @m.Host[Guest, V]) -> @m.Cases[Guest, V] {
+  @m.always(
+    guest_pen.apply(
+      g.moves(guest.f.here, from=[Here], to=Gone, or_refuse=no_longer),
+    ),
+  )
+}
 
 ///|
 priv struct Leaves {
@@ -233,18 +268,19 @@ priv struct Places {
 }
 
 ///|
+let place_own : @m.Grant[Place] = @m.grant(
+  "place_own",
+  of=place,
+  to=as_guest,
+  allows=(p, me) => p[place.f.guest].equals(me.id()),
+  shows=p => [p.no.see(), p.at.see(), p.seat.see()],
+)
+
+///|
 let my_places : @m.Query[Places] = @m.query(
   "my_places",
   of=place,
-  under=[
-    @m.grant(
-      "place_own",
-      of=place,
-      to=as_guest,
-      allows=(p, me) => p[place.f.guest].equals(me.id()),
-      shows=p => [p.no.see(), p.at.see(), p.seat.see()],
-    ),
-  ],
+  under=[place_own],
   at_most=2,
   q => {
     id: q.id(),
@@ -253,6 +289,42 @@ let my_places : @m.Query[Places] = @m.query(
   },
   order=(p, _, _) => @m.sorted([p[place.f.no].asc()]),
 )
+
+///|
+priv struct Seated {
+  no : @m.Field[Seated, Int64, @m.Shown]
+}
+
+///|
+let place_all : @m.Grant[Place] = @m.grant(
+  "place_all",
+  of=place,
+  to=@m.anyone,
+  allows=(_, _) => @m.lit(true),
+  shows=p => [p.no.see()],
+)
+
+///|
+/// Where there is a seat already. `hidden`: what a place counts as of which he is not told.
+fn seated(name : String, hidden~ : Seat) -> @m.Query[Seated] {
+  @m.query(
+    name,
+    of=place,
+    under=[place_own, place_all],
+    at_most=10,
+    q => { no: q.shows("no", place.f.no), },
+    where_=(p, _, _) => {
+      p.visible_or(place.f.seat, hidden=@m.named(hidden)).among([Booked])
+    },
+    order=(p, _, _) => @m.sorted([p[place.f.no].asc()]),
+  )
+}
+
+///|
+let seated_surely : @m.Query[Seated] = seated("seated_surely", hidden=Waiting)
+
+///|
+let seated_maybe : @m.Query[Seated] = seated("seated_maybe", hidden=Booked)
 
 ///|
 priv struct Books {
@@ -460,8 +532,11 @@ fn office(step : Int64) -> Array[@m.Module] {
         joins.part(),
         pictured.part(),
         leaves.part(),
+        fetched.part(),
         place.part(),
         my_places.part(),
+        seated_surely.part(),
+        seated_maybe.part(),
         books.part(),
         box.part(),
         letter.part(),
@@ -486,20 +561,10 @@ fn office(step : Int64) -> Array[@m.Module] {
           ]
         })
         w.when_asked(leaves, (i, _) => {
-          [
-            @m.at(guest, e => @m.by_id(e[i.who]), (g, _) => {
-              @m.always(
-                guest_pen.apply(
-                  g.moves(
-                    guest.f.here,
-                    from=[Here],
-                    to=Gone,
-                    or_refuse=no_longer,
-                  ),
-                ),
-              )
-            }),
-          ]
+          [@m.at(guest, e => @m.by_id(e[i.who]), (g, _) => goes_away(g))]
+        })
+        w.when_asked(fetched, (i, _) => {
+          [@m.at(guest, e => @m.by_id(e[i.who]), (g, _) => goes_away(g))]
         })
         w.when_asked(opens, (i, _) => {
           [
@@ -592,6 +657,7 @@ async fn Office::joined(
     joins.f.name.to(@m.Personal::of(name)),
     joins.f.pin.to(@m.Secret::of("12")),
     joins.f.by.to(by),
+    joins.f.code.to(@m.Secret::of("code of \{name}")),
   ])
   .born(guest)[0]
 }
@@ -637,7 +703,14 @@ async test "the content of a large object is handed over, or it is said why ther
     ignore(app.dispatch(leaves, by=clerk, [leaves.f.who.to(ann)]))
     assert_true(face(clerk.widen(), ann) is Erased)
     assert_true(face(clerk.widen(), @m.Id::parse("nobody")) is NoRow)
-    // Of an entity of which there is one, and he has a face or not: Ben has none.
+    // Ben has none, and was brought by Ann, who is gone.
+    let by = async fn(id) {
+      app.ask(faces, by=clerk, [faces.f.of_.to(id)]).rows[0][faces.f.by]
+    }
+    assert_true(
+      by(ben) == Some(ann.pointer()) && ann.pointer() != ben.pointer(),
+    )
+    assert_true(by(ann) is None)
     assert_true(face(clerk.widen(), ben) is NoContent)
     app.close()
   })
@@ -662,6 +735,54 @@ async test "whoever comes second is told the state only where he may see the row
     assert_eq(book(ann, 9L), "waiting, there")
     assert_eq(book(ben, 1L), "only its number, there")
     assert_eq(book(ben, 2L), "booked, made")
+    let nos = async fn(q : @m.Query[Seated]) {
+      o.app.ask(q, by=o.by(ann), []).rows.map(r => r[q.f.no])
+    }
+    assert_eq(nos(seated_surely), [1L])
+    assert_eq(nos(seated_maybe), [1L, 2L])
+    o.app.close()
+  })
+}
+
+///|
+async test "whoever has the code may name the row, and he who waits for it is told" {
+  stores("let_in_fetched", async fn(store) {
+    let o = office_at(store)
+    let (ann, ben) = (o.joined("Ann"), o.joined("Ben"))
+    let fetch = async fn(who, code) {
+      came_to(() => {
+        o.app.dispatch(fetched, by=@m.not_signed_in, [
+          fetched.f.who.to(who),
+          fetched.f.code.to(@m.Secret::of(code)),
+        ])
+      })
+    }
+    let waits = async fn(who, within_ms : Int64) {
+      match
+        o.app.wait(
+          has_gone,
+          by=@m.not_signed_in,
+          [faces.f.of_.to(who)],
+          within_ms~,
+        ) {
+        Ready(row) => "ready: \{@m.Choice::text(row[faces.f.here])}"
+        NotYet(row) => "not yet: \{@m.Choice::text(row[faces.f.here])}"
+        NotThere => "not there"
+      }
+    }
+    assert_eq(fetch(ann, "code of Ben"), "not_found")
+    assert_eq(waits(ann, 1L), "not yet: here")
+    assert_eq(waits(@m.Id::parse("nobody"), 1L), "not there")
+    assert_eq(fetch(ann, "code of Ann"), "done")
+    assert_eq(waits(ann, 1L), "ready: gone")
+    // He is told while he waits, long before the time is up.
+    @async.with_task_group(async fn(group) {
+      group.spawn_bg(async fn() {
+        @async.sleep(200)
+        assert_eq(fetch(ben, "code of Ben"), "done")
+      })
+      assert_eq(waits(ben, 60_000L), "ready: gone")
+    })
     o.app.close()
   })
 }
@@ -718,7 +839,6 @@ async test "a page can be smaller than the query says and not larger, and goes o
 async test "what comes as JSON is what was declared, or is refused by the name of the item" {
   stores("let_in_json", async fn(store) {
     let o = office_at(store)
-    let ann = o.joined("Ann")
     let join = async fn(told : Json) {
       came_to(() => {
         let id = o.app
@@ -729,22 +849,29 @@ async test "what comes as JSON is what was declared, or is refused by the name o
         ignore(n.inside(n => assert_eq(n, 5L)))
       })
     }
-    assert_eq(join({ "name": "Bruno", "pin": "12" }), "done")
-    assert_eq(join({ "name": "Bruno", "pin": "12", "by": null }), "done")
-    assert_eq(join({ "name": "Bruno", "pin": "13" }), "wrong_pin")
+    assert_eq(join({ "name": "Bruno", "pin": "12", "code": "c" }), "done")
     assert_eq(
-      join({ "name": "Bruno", "pin": "12", "by": "nobody" }),
+      join({ "name": "Bruno", "pin": "12", "code": "c", "by": null }),
+      "done",
+    )
+    assert_eq(join({ "name": "Bruno", "pin": "13", "code": "c" }), "wrong_pin")
+    assert_eq(
+      join({ "name": "Bruno", "pin": "12", "code": "c", "by": "nobody" }),
       "not_found",
     )
-    assert_true(join({ "name": "Bruno" }).has_prefix("bad_value: pin"))
-    assert_true(join({ "name": 5, "pin": "12" }).has_prefix("bad_value: name"))
     assert_true(
-      join({ "name": "Bruno", "pin": "12", "age": 5 }).has_prefix(
+      join({ "name": "Bruno", "code": "c" }).has_prefix("bad_value: pin"),
+    )
+    assert_true(
+      join({ "name": 5, "pin": "12", "code": "c" }).has_prefix(
+        "bad_value: name",
+      ),
+    )
+    assert_true(
+      join({ "name": "Bruno", "pin": "12", "code": "c", "age": 5 }).has_prefix(
         "bad_value: age",
       ),
     )
-    // Of the two given above one was brought by nobody.
-    ignore(o.joined("Cat", by=ann))
     o.app.close()
   })
 }
