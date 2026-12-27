@@ -18,8 +18,8 @@
 pub struct Owners {
   /// Of each computed column the entities by whose rows it is moved.
   priv moved_by : Map[@plan.Kind, Array[String]]
-  /// The entities whose rows are there as long as others are, and of which those are.
-  priv made_of : Map[String, String]
+  /// The entities whose rows stand for others: of which entity those are, and the column that tells how many there are.
+  priv stand : Map[String, (String, @plan.Kind)]
 }
 
 ///|
@@ -41,28 +41,33 @@ pub fn Owners::new(
     }
     moved_by[Cell(derived.entity, derived.column)] = out
   }
-  let made_of : Map[String, String] = Map([])
+  let stand : Map[String, (String, @plan.Kind)] = Map([])
   for entity in program.entities {
-    if entity.projects is Some(d) {
-      made_of[entity.name] = d.source
+    if entity.projects is Some(many) {
+      stand[entity.name] = (many.source, Cell(many.entity, many.column))
     }
   }
-  { moved_by, made_of, }
+  { moved_by, stand, }
 }
 
 ///|
 /// Whose pens have a say in who is first there: that of the entity it is of. A computed column is moved by whoever makes
-/// a row that counts for it or changes one, and those of such rows have a say as well, however far down they are. Rows
-/// that nobody writes have no pen, and it is for the pen of those they are made of.
+/// a row that counts for it or changes one, and those of such rows have a say as well, however far down they are.
+///
+/// Rows that stand for others have no pen, for nobody writes them: they are there as long as there are any of the others,
+/// so whoever moves how many there are says it in the place of theirs.
 pub fn Owners::whose(self : Owners, kind : @plan.Kind) -> Array[String] {
+  let all = [kind.entity(), ..self.moved_by.get(kind).unwrap_or([])]
   let out = []
-  for entity in [kind.entity(), ..self.moved_by.get(kind).unwrap_or([])] {
-    let mut pen = entity
-    for _ in 0..<self.made_of.length() {
-      pen = self.made_of.get(pen).unwrap_or(pen)
-    }
-    if !out.contains(pen) {
-      out.push(pen)
+  for i = 0; i < all.length(); i = i + 1 {
+    if self.stand.get(all[i]) is Some((source, many)) {
+      for entity in [source, ..self.moved_by.get(many).unwrap_or([])] {
+        if !all.contains(entity) {
+          all.push(entity)
+        }
+      }
+    } else if !out.contains(all[i]) {
+      out.push(all[i])
     }
   }
   out
