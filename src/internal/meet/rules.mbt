@@ -216,9 +216,7 @@ fn Rules::rows_left(
 ) -> (Array[@order.Kind]?, Bool)? {
   guard each.order is By(_) else { return Some((None, false)) }
   guard each.order_from is Some(pens) else { return None }
-  let touches = @order.Touches::none()
-  touches.add(self.judge.alone[i])
-  let kinds = touches.shared(touches)
+  let kinds = self.judge.shared_by_rows(i)
   let left = kinds.filter(kind => {
     !pens.iter().any(pen => self.judge.program.plain.has_a_say(pen, kind))
   })
@@ -227,6 +225,14 @@ fn Rules::rows_left(
   } else {
     Some((Some(left), left.length() == kinds.length()))
   }
+}
+
+///|
+/// All that two rows of its set may have to do with each other.
+fn Judge::shared_by_rows(self : Judge, d : Int32) -> Array[@order.Kind] {
+  let touches = @order.Touches::none()
+  touches.add(self.alone[d])
+  touches.shared(touches)
 }
 
 ///|

@@ -12,11 +12,19 @@ pub fn judged(@plan.Program) -> Judged
 // Errors
 
 // Types and methods
+pub struct Idle {
+  rule : String
+  pen : String
+  rows : Bool
+  no_say : Bool
+}
+
 pub struct Judged {
   asked : Array[Meeting]
   ties : Array[Meeting]
   round : Array[(String, Array[String])]
   too_many : Array[String]
+  idle : Array[Idle]
   table : @order.Table
 }
 

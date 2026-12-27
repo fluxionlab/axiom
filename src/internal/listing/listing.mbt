@@ -151,6 +151,49 @@ fn told_by_ids(one : @meet.Meeting) -> Array[String] {
 }
 
 ///|
+/// What a pen has said of who is first, and nothing goes by it.
+fn decides_nothing(one : @meet.Idle) -> Array[String] {
+  let what = if one.rows {
+    "the order of its rows that is given by the pen of \{one.pen}"
+  } else {
+    "its turn from the pen of \{one.pen}"
+  }
+  let why = if one.no_say {
+    "that pen has no say in what it meets others in"
+  } else if one.rows {
+    "what is done for one of them has no bearing on another"
+  } else {
+    "nothing that it has to do with has one from that pen"
+  }
+  ["\{place([one.rule])}: \{what} decides nothing, for \{why}"]
+}
+
+///|
+/// Where a column is written over whatever has become of it since the value was read, and nobody has said why that is
+/// meant to be.
+fn written_over(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
+  let out = []
+  @check.declared_in(modules).steps(step => {
+    for branch in step.branches() {
+      guard branch.1 is Apply(effects) else { continue }
+      for effect in effects {
+        if effect
+          is (Set({ column, over: Some({ why: None, }), .. })
+          | SetIfGiven({ column, over: Some({ why: None, }), .. })) {
+          let line = [
+            "\{place([step.name])}: what others have made of \{step.entity}.\{@words.told(column)} in between is lost, and NO REASON is given",
+          ]
+          if !out.contains(line) {
+            out.push(line)
+          }
+        }
+      }
+    }
+  })
+  out
+}
+
+///|
 /// A way on which a rule causes itself. How often it goes round nobody can tell from the declarations.
 fn comes_back(way : (String, Array[String])) -> Array[String] {
   [
@@ -314,6 +357,11 @@ pub fn listing(
       "rules of which the ids may tell which is first",
       judged.map_or([], j => j.ties.map(told_by_ids)),
     ),
+    ..section(
+      "said of who is first, and decides nothing",
+      judged.map_or([], j => j.idle.map(decides_nothing)),
+    ),
+    ..section("written over", written_over(modules)),
     ..section(
       "rules that come back to themselves",
       judged.map_or([], j => j.round.map(comes_back)),

@@ -11,8 +11,87 @@ pub struct Judged {
   round : Array[(String, Array[String])]
   /// Of these more comes than can be looked through, so that nothing is known of them.
   too_many : Array[String]
+  /// What some pens have said of an order and decides nothing, by the rule and the pen.
+  idle : Array[Idle]
   /// What a dispatch goes by.
   table : @order.Table
+}
+
+///|
+/// What a pen has said of when a rule has its turn, or in which order the rows of its set have theirs, and nothing goes by
+/// it.
+pub struct Idle {
+  rule : String
+  pen : String
+  /// It is said of the rows of its set.
+  rows : Bool
+  /// They do meet others, in what this pen has no say in; else nothing that has to do with it has anything from this pen.
+  no_say : Bool
+}
+
+///|
+/// What has been said by the pens, and whether anything goes by it.
+priv struct Heard {
+  /// By the rule, the pen, and whether it is of the rows of its set: whether it decides anything, and whether there is
+  /// anything there which it could.
+  of : Map[(String, String, Bool), (Bool, Bool)]
+}
+
+///|
+fn Heard::add(
+  self : Heard,
+  rule : String,
+  pen : String,
+  rows : Bool,
+  decides : Bool,
+  meets : Bool,
+) -> Unit {
+  let (before, met) = self.of
+    .get((rule, pen, rows))
+    .unwrap_or((false, false))
+  self.of[(rule, pen, rows)] = (before || decides, met || meets)
+}
+
+///|
+/// Hears what is said of the rules of one tree.
+fn Heard::take(self : Heard, rules : Rules) -> Unit {
+  let judge = rules.judge
+  for l, layer in rules.layers() {
+    for d in layer {
+      let step = judge.tree.doings[d].step()
+      for turn in step.turns {
+        self.add(step.name, turn.pen, false, false, false)
+      }
+      if step.host is Each({ order_from: Some(pens), .. }) {
+        let kinds = judge.shared_by_rows(d)
+        for pen in pens {
+          let decides = kinds
+            .iter()
+            .any(kind => judge.program.plain.has_a_say(pen, kind))
+          self.add(step.name, pen, true, decides, !(kinds is []))
+        }
+      }
+    }
+    guard judge.said[l] is Some(said) else { continue }
+    for two, between in said.between {
+      for pen in between.pens {
+        self.add(two.0, pen, false, between.count.contains(pen), true)
+      }
+    }
+  }
+}
+
+///|
+fn Heard::idle(self : Heard) -> Array[Idle] {
+  let out = []
+  for by, found in self.of {
+    let (rule, pen, rows) = by
+    let (decides, no_say) = found
+    if !decides && pen != @plan.ANYBODY {
+      out.push(Idle::{ rule, pen, rows, no_say, })
+    }
+  }
+  out
 }
 
 ///|
@@ -25,6 +104,7 @@ pub fn judged(program : @plan.Program) -> Judged {
   // The same rules may come of several roots, and one rule may stand at several places of one tree: whoever reads it
   // needs to be told once.
   let told : Map[(String, Int32), Meeting] = Map([])
+  let heard : Heard = { of: Map([]), }
   let seats : Map[@plan.RootKey, Array[@order.Seats]] = Map([])
   let tell = (one : Meeting) => {
     let key = (one.who(), one.why.kind())
@@ -50,6 +130,7 @@ pub fn judged(program : @plan.Program) -> Judged {
     seats[tree.root] = rules.judge.said.map(said => {
       said.map_or(@order.Seats::none(), said => said.seats)
     })
+    heard.take(rules)
     for way in tree.endless {
       round.push((rules.root(), way))
     }
@@ -70,7 +151,7 @@ pub fn judged(program : @plan.Program) -> Judged {
     asked=asked.map(one => one.two()),
     seats~,
   )
-  { asked, ties, round, too_many, table, }
+  { asked, ties, round, too_many, idle: heard.idle(), table, }
 }
 
 ///|
