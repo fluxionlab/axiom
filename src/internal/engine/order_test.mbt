@@ -30,6 +30,12 @@ fn of_thing(column : String) -> @plan.Ast {
 }
 
 ///|
+/// Of a thing in the set that is gone through, where it is asked which are.
+fn of_line(column : String) -> @plan.Ast {
+  cell(Line, "Thing", column, Int)
+}
+
+///|
 /// Of the thing that has caused the rule.
 fn of_new(column : String) -> @plan.Ast {
   cell(Event, "Thing", column, Int)
@@ -433,18 +439,16 @@ fn sets(name : String, column : String, value : @plan.Ast) -> @plan.StepPlan {
 }
 
 ///|
-/// Neither says that it is first, and nothing is done, whichever of the two is listed first: they meet
-/// here.
+/// Neither says that it is first, and nothing is done, whichever of the two is listed first.
 async fn need_order(
   a : @plan.StepPlan,
   b : @plan.StepPlan,
-  meet : String,
   wires~ : Array[@plan.WirePlan] = [],
 ) -> Unit {
   for two in [[a, b], [b, a]] {
     stops_at(
       boxes(two, wires~),
-      "NEEDS-ORDER \{two[0].name} ; \{two[1].name} meet in \{meet}",
+      "NEEDS-ORDER \{two[0].name} ; \{two[1].name}: nothing says which of them is first",
     )
   }
 }
@@ -469,15 +473,15 @@ async fn in_both_orders(
 }
 
 ///|
-/// A column of the box after these two, of which nothing is said: the same whichever is listed first.
+/// A column of the box after these two, that have nothing to do with each other and of which nothing is said: the same
+/// whichever is listed first.
 async fn unsaid(
   a : @plan.StepPlan,
   b : @plan.StepPlan,
   column : String,
-  wires~ : Array[@plan.WirePlan] = [],
 ) -> Int64 {
-  let one = goes_through(boxes([a, b], wires~)).get(column)
-  assert_eq(goes_through(boxes([b, a], wires~)).get(column), one)
+  let one = goes_through(boxes([a, b])).get(column)
+  assert_eq(goes_through(boxes([b, a])).get(column), one)
   guard one is Some(Int(n)) else { fail("it is a number") }
   n
 }
@@ -503,61 +507,53 @@ let done_with : @plan.EffectPlan = Moves(
 ///|
 /// Adds up the numbers of the things that are done with, so that it can be seen which they are.
 let adds_done : @plan.WirePlan = on_done([
-  step("counts", "Box", around, [
-    Set(put("sum", plus(of_box("sum"), of_new("n")))),
-  ]),
+  stands(
+    step("counts", "Box", around, [
+      Set(put("sum", plus(of_box("sum"), of_new("n")))),
+    ]),
+    0,
+  ),
 ])
 
 ///|
 async test "two write one cell" {
-  // Both add to it: whichever is first.
-  let box = goes_through(
-    boxes([
-      sets("a", "sum", plus(of_box("sum"), told("x"))),
-      sets("b", "sum", plus(told("y"), of_box("sum"))),
-    ]),
-  )
-  assert_eq(box.get("sum"), Some(Int(5L)))
+  // Both add to it: it comes to the same, and is asked for all the same.
+  let a = sets("a", "sum", plus(of_box("sum"), told("x")))
+  let b = sets("b", "sum", plus(told("y"), of_box("sum")))
+  need_order(a, b)
+  assert_eq(in_both_orders(a, b, "sum"), (5L, 5L))
   // Both write what is said in the payload, and it is the same.
-  ignore(
-    goes_through(
-      boxes([sets("a", "sum", told("x")), sets("b", "sum", told("x"))]),
-    ),
-  )
+  let a = sets("a", "sum", told("x"))
+  let b = sets("b", "sum", told("x"))
+  need_order(a, b)
+  assert_eq(in_both_orders(a, b, "sum"), (2L, 2L))
   let a = sets("a", "note", told("x"))
   let b = sets("b", "note", plus(told("y"), number(1L)))
-  need_order(a, b, "Box b1.note")
+  need_order(a, b)
   // Both have to say so, and not one of them.
-  need_order(stands(a, 0), b, "Box b1.note")
-  need_order(a, stands(b, 1), "Box b1.note")
+  need_order(stands(a, 0), b)
+  need_order(a, stands(b, 1))
   assert_eq(in_both_orders(a, b, "note"), (4L, 2L))
 }
 
 ///|
-/// A column that never changes is the same whoever is first. So two rules may both write it into one cell of its
-/// row, where it is the same column. Where one of them writes something else, they may not.
+/// A column that never changes is the same whoever is first. Where two rules both write it into one cell of its row, it is
+/// asked for all the same, as it is where one of them writes something else.
 async test "two write into one cell what never changes of its own row" {
   let writes = (name : String, value : @plan.Ast) => {
     step(name, "Thing", things(yes), [Set(put("m", value))])
   }
-  ignore(
-    goes_through(
-      boxes([writes("a", of_thing("n")), writes("b", of_thing("n"))]),
-    ),
-  )
+  let (a, b) = (writes("a", of_thing("n")), writes("b", of_thing("n")))
+  assert_eq(in_both_orders(a, b, "total"), (11L, 11L))
   for
     two in [
+      (of_thing("n"), of_thing("n")),
       (of_thing("n"), of_thing("kind")),
       (of_thing("n"), number(5L)),
       // This one does change.
       (of_thing("k"), of_thing("k")),
     ] {
-    let both = [writes("a", two.0), writes("b", two.1)]
-    stops_at(boxes(both), "NEEDS-ORDER a ; b meet in Thing t0.m, Thing t1.m")
-    stops_at(
-      boxes(both.rev()),
-      "NEEDS-ORDER b ; a meet in Thing t0.m, Thing t1.m",
-    )
+    need_order(writes("a", two.0), writes("b", two.1))
   }
 }
 
@@ -565,12 +561,11 @@ async test "two write into one cell what never changes of its own row" {
 async test "one writes what the other asks" {
   let asks = sets("b", "note", of_box("sum"))
   let adds = sets("a", "sum", plus(of_box("sum"), told("x")))
-  // It goes by what was there before either.
-  assert_eq(unsaid(adds, asks, "note"), 0L)
+  need_order(adds, asks)
   assert_eq(in_both_orders(adds, asks, "note"), (2L, 0L))
   // Written, and still what it was.
   let same_again = sets("a", "sum", number(0L))
-  assert_eq(unsaid(same_again, asks, "note"), 0L)
+  need_order(same_again, asks)
   assert_eq(in_both_orders(same_again, asks, "note"), (0L, 0L))
 }
 
@@ -578,16 +573,16 @@ async test "one writes what the other asks" {
 async test "one asks a total the other makes greater" {
   let asks = sets("b", "note", of_box("things"))
   let adds = step("a", "Box", named, [new_thing(the_box, told("x"))])
-  assert_eq(unsaid(adds, asks, "note"), 2L)
+  need_order(adds, asks)
   assert_eq(in_both_orders(adds, asks, "note"), (3L, 2L))
 }
 
 ///|
 async test "two that make a total greater only together" {
-  let first : @plan.Ast = same(of_thing("n"), number(5L))
+  let first : @plan.Ast = same(of_line("n"), number(5L))
   let begins = [
-    step("e2", "Box", named, [new_thing(the_box, number(1L))]),
-    step("e1", "Thing", things(first), [done_with]),
+    stands(step("e2", "Box", named, [new_thing(the_box, number(1L))]), 0),
+    stands(step("e1", "Thing", things(first), [done_with]), 1),
   ]
   let a = step("a", "Thing", At(OwnRow), [Set(put("m", number(9L)))])
   let asks = (column : String, ty : @plan.TypePlan) => {
@@ -603,18 +598,16 @@ async test "two that make a total greater only together" {
     Set(put("k", number(9L))),
   ])
   // `a` and `c` follow from the one, and `b` from the other: all three are in one layer.
-  let ends = async fn(a, b : @plan.StepPlan, c : @plan.StepPlan) {
-    goes_through(boxes(begins, wires=[on_done([a, c]), on_new([b])])).get(
-      "note",
-    )
+  let all = (a, b : @plan.StepPlan, c : @plan.StepPlan) => {
+    boxes(begins, wires=[on_done([a, c]), on_new([b])])
   }
+  let ends = async fn(a, b, c) { goes_through(all(a, b, c)).get("note") }
   for one in [(asks("ready", Int), 1L), (asks("best", Opt(Int)), 5L)] {
     let (c, both) = one
-    // It goes by what was there before the layer, and then neither had done its part.
-    assert_eq(ends(a, b, c), Some(Int(0L)))
-    // Said to come after one of them, it finds what this one has done, and that alone is not enough.
-    assert_eq(ends(stands(a, 0), b, stands(c, 1)), Some(Int(0L)))
-    assert_eq(ends(a, stands(b, 0), stands(c, 1)), Some(Int(0L)))
+    // Each of the two may be what it has waited for, so it has to be said of both.
+    stops_at(all(a, b, c), "NEEDS-ORDER")
+    stops_at(all(stands(a, 0), b, stands(c, 1)), "NEEDS-ORDER b ; c")
+    stops_at(all(a, stands(b, 0), stands(c, 1)), "NEEDS-ORDER a ; c")
     // After both of them.
     assert_eq(ends(stands(a, 0), stands(b, 1), stands(c, 2)), Some(Int(both)))
     assert_eq(ends(stands(a, 1), stands(b, 0), stands(c, 2)), Some(Int(both)))
@@ -629,37 +622,39 @@ async test "one goes through a set the other adds to" {
     Set(put("m", plus(of_thing("m"), number(1L)))),
   ])
   let adds = step("b", "Box", named, [new_thing(the_box, told("x"))])
-  need_order(all, adds, "Thing born ")
+  need_order(all, adds)
   assert_eq(in_both_orders(adds, all, "total"), (14L, 13L))
   // Nothing said of the new ones: they are among them.
   let unsaid_of_new = step("a", "Thing", things(yes), [
     Set(put("m", plus(of_thing("m"), number(1L)))),
   ])
-  need_order(unsaid_of_new, adds, "Thing born ")
+  need_order(unsaid_of_new, adds)
   assert_eq(in_both_orders(adds, unsaid_of_new, "total"), (14L, 13L))
   // It leaves the new ones out.
   let old = step("a", "Thing", things(yes, with_new=false), [
     Set(put("m", plus(of_thing("m"), number(1L)))),
   ])
   assert_eq(unsaid(adds, old, "total"), 13L)
+  assert_eq(in_both_orders(adds, old, "total"), (13L, 13L))
   // The new one has a kind it does not go through, and never will have another.
   let kind = step(
     "a",
     "Thing",
-    things(same(of_thing("kind"), number(7L)), with_new=true),
+    things(same(of_line("kind"), number(7L)), with_new=true),
     [Set(put("m", plus(of_thing("m"), number(1L))))],
   )
-  assert_eq(unsaid(kind, adds, "total"), 11L)
+  need_order(kind, adds)
+  assert_eq(in_both_orders(kind, adds, "total"), (11L, 11L))
   // The new one fits when it is born, and by the end it does not: what fills it comes a layer later.
   let empty = step(
     "a",
     "Thing",
-    things(same(of_thing("m"), number(0L)), with_new=true),
+    things(same(of_line("m"), number(0L)), with_new=true),
     [done_with],
   )
   let fills = step("f", "Thing", At(OwnRow), [Set(put("m", number(1L)))])
   let wires = [on_new([fills]), adds_done]
-  need_order(empty, adds, "Thing born ", wires~)
+  need_order(empty, adds, wires~)
   assert_eq(in_both_orders(adds, empty, "sum", wires~), (2L, 0L))
   assert_eq(in_both_orders(adds, empty, "total", wires~), (12L, 12L))
 }
@@ -690,64 +685,64 @@ async test "one goes through a set the other brings a row into" {
   let some = step(
     "a",
     "Thing",
-    things(same(of_thing("m"), number(9L)), with_new=true),
+    things(same(of_line("m"), number(9L)), with_new=true),
     [done_with],
   )
-  let brings = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
+  let brings = step("b", "Thing", things(same(of_line("n"), number(5L))), [
     Set(put("m", number(9L))),
   ])
   let wires = [adds_done]
-  // Those that fitted before either: none.
-  assert_eq(unsaid(some, brings, "sum", wires~), 0L)
+  need_order(some, brings, wires~)
   assert_eq(in_both_orders(brings, some, "sum", wires~), (5L, 0L))
   // To remove a row is to write all of it, so these two meet in the row that is brought in.
   let removes = (where_ : @plan.Ast) => {
     step("a", "Thing", things(where_), [Remove])
   }
-  need_order(removes(same(of_thing("m"), number(9L))), brings, "Thing t0.m")
+  need_order(removes(same(of_line("m"), number(9L))), brings)
   assert_eq(
-    in_both_orders(brings, removes(same(of_thing("m"), number(9L))), "things"),
+    in_both_orders(brings, removes(same(of_line("m"), number(9L))), "things"),
     (1L, 2L),
   )
-  // What never changes keeps it out, so that the rest is not asked for.
+  // What never changes keeps it out, and it is asked for all the same.
   let never = removes(
     Apply(And, [
-      same(of_thing("kind"), of_thing("n")),
-      same(of_thing("m"), number(9L)),
+      same(of_line("kind"), of_line("n")),
+      same(of_line("m"), number(9L)),
     ]),
   )
-  assert_eq(unsaid(never, brings, "things"), 2L)
+  need_order(never, brings)
+  assert_eq(in_both_orders(never, brings, "things"), (2L, 2L))
   // Only the first of them is meant, and the other makes one of those that did not fit fit.
   let first = step(
     "a",
     "Thing",
     things(
-      same(of_thing("m"), number(6L)),
+      same(of_line("m"), number(6L)),
       order=By([{ of: "n", rising: true, }]),
       take=1,
     ),
     [done_with],
   )
-  let same_as = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
+  let same_as = step("b", "Thing", things(same(of_line("n"), number(5L))), [
     Set(put("m", number(6L))),
   ])
-  assert_eq(unsaid(first, same_as, "sum", wires~), 6L)
+  need_order(first, same_as, wires~)
   assert_eq(in_both_orders(same_as, first, "sum", wires~), (5L, 6L))
   // Whatever it is given, it does not fit.
-  let other = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
+  let other = step("b", "Thing", things(same(of_line("n"), number(5L))), [
     Set(put("m", number(8L))),
   ])
-  assert_eq(unsaid(some, other, "sum", wires~), 0L)
+  need_order(some, other, wires~)
   assert_eq(in_both_orders(other, some, "sum", wires~), (0L, 0L))
 }
 
 ///|
 async test "one goes through a set the other takes a row from" {
   let all = step("a", "Thing", things(yes), [done_with])
-  let takes = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
+  let takes = step("b", "Thing", things(same(of_line("n"), number(5L))), [
     Remove,
   ])
-  need_order(takes, all, "Thing t0.state")
+  need_order(takes, all)
   // Gone is gone, whoever was first; what is gone has come into no state.
   assert_eq(in_both_orders(all, takes, "things"), (1L, 1L))
   assert_eq(in_both_orders(all, takes, "sum", wires=[adds_done]), (6L, 6L))
@@ -758,13 +753,14 @@ async test "one goes through a set the other takes a row from" {
     things(yes, order=By([{ of: "n", rising: true, }]), take=1),
     [done_with],
   )
-  need_order(takes, first, "Thing t0.state")
+  need_order(takes, first)
   assert_eq(in_both_orders(takes, first, "sum", wires=[adds_done]), (6L, 0L))
   // The one that is taken is of a kind it does not go through.
-  let others = step("a", "Thing", things(same(of_thing("n"), number(6L))), [
+  let others = step("a", "Thing", things(same(of_line("n"), number(6L))), [
     done_with,
   ])
-  assert_eq(unsaid(takes, others, "sum", wires=[adds_done]), 6L)
+  need_order(takes, others, wires=[adds_done])
+  assert_eq(in_both_orders(takes, others, "sum", wires=[adds_done]), (6L, 6L))
 }
 
 ///|
@@ -784,9 +780,10 @@ fn tagged(name : String, n : @plan.Ast) -> @plan.StepPlan {
 ///|
 async test "two would make one row" {
   let (a, b) = (tagged("a", number(0L)), tagged("b", number(0L)))
-  ignore(goes_through(boxes([a, b])))
+  need_order(a, b)
+  assert_eq(in_both_orders(a, b, "sum"), (0L, 0L))
   // Each would make it its own way.
-  need_order(a, tagged("b", number(4L)), "Tag key 0 ")
+  need_order(a, tagged("b", number(4L)))
   // What comes of the new row is done a layer later. Whoever comes after the rule that makes it does not
   // for that come after what follows from it, and it is the same whichever of the two makes it.
   let its_box : @plan.HostPlan = At(
@@ -807,8 +804,8 @@ async test "two would make one row" {
     steps in [
       [a, asks],
       [stands(a, 0), stands(asks, 1)],
-      [a, asks, b],
-      [b, asks, a],
+      [stands(a, 0), asks, stands(b, 1)],
+      [stands(b, 0), asks, stands(a, 1)],
       [stands(a, 0), stands(asks, 2), stands(b, 1)],
     ] {
     let box = goes_through(boxes(steps, wires=[of_it([counts])]))
@@ -817,7 +814,7 @@ async test "two would make one row" {
   }
   // Whoever is to find it stands beside what follows from the row, and after it.
   let beside = step("c", "Box", its_box, [Set(put("note", of_box("sum")))])
-  for steps in [[a], [a, b], [b, a]] {
+  for steps in [[a], [stands(a, 0), stands(b, 1)], [stands(b, 0), stands(a, 1)]] {
     let wires = [of_it([stands(counts, 0), stands(beside, 1)])]
     assert_eq(goes_through(boxes(steps, wires~)).get("note"), Some(Int(1L)))
   }
@@ -887,10 +884,10 @@ async test "two put a row first in one line" {
       ),
     ),
   ])
-  assert_eq(unsaid(adds("a", 1L, 9L), asks, "note"), 6L)
+  need_order(adds("a", 1L, 9L), asks)
   assert_eq(in_both_orders(adds("a", 1L, 9L), asks, "note"), (1L, 6L))
   // This one is not the last.
-  assert_eq(unsaid(adds("a", 1L, -9L), asks, "note"), 6L)
+  need_order(adds("a", 1L, -9L), asks)
   assert_eq(in_both_orders(adds("a", 1L, -9L), asks, "note"), (6L, 6L))
 }
 
@@ -905,19 +902,18 @@ async test "one rule for each of several that came at once" {
   }
   // Only the last would count, and nothing says which it is.
   let writes = step("w", "Box", around, [Set(put("note", of_new("n")))])
-  stops_at(
-    boxes([two], wires=[on_new([writes])]),
-    "NEEDS-ORDER w ; itself meet in Box b1.note",
-  )
+  stops_at(boxes([two], wires=[on_new([writes])]), "NEEDS-ORDER w ; itself")
   let in_line = (up : Bool) => {
     stands(writes, 0, by=[{ of: of_new("n"), rising: up, }])
   }
   assert_eq(ends(in_line(true)).get("note"), Some(Int(2L)))
   assert_eq(ends(in_line(false)).get("note"), Some(Int(1L)))
-  // Each of them finds both.
+  // Each of them finds both that have come, and what the one before it has written.
   let sees = step("s", "Box", around, [
     Set(put("sum", plus(of_box("sum"), of_box("things")))),
   ])
+  stops_at(boxes([two], wires=[on_new([sees])]), "NEEDS-ORDER s ; itself")
+  let sees = stands(sees, 0)
   assert_eq(ends(sees).get("sum"), Some(Int(8L)))
   // It goes on only if there are enough, and both count.
   let refuses = (enough : Int64) => @plan.StepPlan::{
@@ -957,7 +953,7 @@ async test "said to go in any order" {
   for order in orders {
     stops_at(
       boxes([each(order)], wires=[on_done([grows])]),
-      "NEEDS-ORDER w ; itself meet in Box b1.note",
+      "NEEDS-ORDER w ; itself",
     )
     // The rule that follows says it itself.
     for one in [(true, 16L), (false, 17L)] {
@@ -970,12 +966,21 @@ async test "said to go in any order" {
         Some(Int(note)),
       )
     }
-    // Added up it is all one.
+    // Added up it is all one, and is asked for all the same.
     let adds = writes(plus(of_box("note"), of_new("n")))
-    assert_eq(
-      goes_through(boxes([each(order)], wires=[on_done([adds])])).get("note"),
-      Some(Int(11L)),
+    stops_at(
+      boxes([each(order)], wires=[on_done([adds])]),
+      "NEEDS-ORDER w ; itself",
     )
+    for up in [true, false] {
+      let in_line = stands(adds, 0, by=[{ of: of_new("n"), rising: up, }])
+      assert_eq(
+        goes_through(boxes([each(order)], wires=[on_done([in_line])])).get(
+          "note",
+        ),
+        Some(Int(11L)),
+      )
+    }
   }
 }
 

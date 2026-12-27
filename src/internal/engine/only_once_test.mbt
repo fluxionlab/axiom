@@ -1,5 +1,6 @@
-// Two rules may do the same, and it is done only once: nothing says which of them is first, for it comes to
-// the same. Then the record says of both that they did it, whichever is listed first.
+// Two rules may do the same. Which of them is first has to be said all the same, and what both do is done once. The record
+// says of a cell that both write, or both add to, that both did; of a row that the first has made, brought into a state or
+// taken away, that the first did it. It is one record, whichever is listed first.
 
 ///|
 /// A crate and what is in it, and `Do`, which does `steps` to it, and `Then`, which does `then`. A tag is one of its crate and name; a
@@ -144,11 +145,11 @@ let shuts : @plan.EffectPlan = Moves(
 )
 
 ///|
-/// What is on record of `Do`, on both databases and with the rules listed either way; it says the same.
-async fn told_of(
+/// What is on record of `Do`, on both databases and with the rules listed either way.
+async fn told_each(
   program : @plan.Program,
   there~ : Array[(String, String, @plan.Cells)] = [],
-) -> Array[String] {
+) -> Array[Array[String]] {
   let said : Array[Array[String]] = []
   for program in [program, turned_round(program)] {
     @trial.on_both("record_once", program, Map([]), async fn(bench) {
@@ -184,10 +185,46 @@ async fn told_of(
       })
     })
   }
+  said
+}
+
+///|
+/// It says the same each time.
+async fn told_of(
+  program : @plan.Program,
+  there~ : Array[(String, String, @plan.Cells)] = [],
+) -> Array[String] {
+  let said = told_each(program, there~)
   for one in said {
     assert_eq(one, said[0])
   }
   said[0]
+}
+
+///|
+/// Nothing is said of who is first, and nothing is done.
+async fn needs_order(
+  program : @plan.Program,
+  who : Array[String],
+  there~ : Array[(String, String, @plan.Cells)] = [],
+) -> Unit {
+  for one in told_each(program, there~) {
+    guard one is [says] &&
+      who
+      .iter()
+      .any(two => {
+        says ==
+        "broken: NEEDS-ORDER \{two}: nothing says which of them is first"
+      }) else {
+      fail("it says \{one}")
+    }
+  }
+}
+
+///|
+/// The first of them first.
+fn in_line(steps : Array[@plan.StepPlan]) -> Array[@plan.StepPlan] {
+  steps.mapi((i, step) => stands(step, i))
 }
 
 ///|
@@ -212,16 +249,23 @@ async test "a cell that two rules make the same, or both add to, is by both" {
   let sets = (name : String) => {
     step(name, "Crate", done_to, [Set(put("note", number(9L)))])
   }
+  let two = ["a ; b", "b ; a"]
+  needs_order(does_to_a_crate([sets("a"), sets("b")]), two)
   inspect(
-    told_of(does_to_a_crate([sets("a"), sets("b"), sets("c")])).join("\n"),
+    told_of(does_to_a_crate(in_line([sets("a"), sets("b"), sets("c")]))).join(
+      "\n",
+    ),
     content=(
       #|Crate c note: Int(0) -> Int(9) by a, b, c
     ),
   )
   // All the same whether it is a rule or a cause more.
   let adds = (name : String) => tags(name, [n_and_one])
+  needs_order(does_to_a_crate([adds("a"), adds("b")]), two, there=[a_tag])
   inspect(
-    told_of(does_to_a_crate([adds("a"), adds("b")]), there=[a_tag]).join("\n"),
+    told_of(does_to_a_crate(in_line([adds("a"), adds("b")])), there=[a_tag]).join(
+      "\n",
+    ),
     content=(
       #|Tag t n: Int(3) -> Int(5) by a, b
       #|Crate c tagged: Int(3) -> Int(5) by a, b
@@ -259,10 +303,11 @@ async test "what one rule does for two causes and another does too is by both" {
       Set(put("flag", yes)),
     ])
   }
+  needs_order(two_parts([flags("a")]), ["a ; itself"])
   inspect(
-    those_of(told_of(two_parts([flags("a"), flags("b")])), ["Crate c flag"]).join(
-      "\n",
-    ),
+    those_of(told_of(two_parts(in_line([flags("a"), flags("b")]))), [
+      "Crate c flag",
+    ]).join("\n"),
     content=(
       #|Crate c flag: Bool(false) -> Bool(true) by a, b
     ),
@@ -270,68 +315,74 @@ async test "what one rule does for two causes and another does too is by both" {
 }
 
 ///|
-async test "a row that two rules bring into one state, or take away, is so by both" {
+async test "a row that two rules bring into one state, or take away, is so by the first" {
   let does = (name : String, effect : @plan.EffectPlan) => {
     step(name, "Crate", done_to_if_there, [effect])
   }
+  let two = (effect : @plan.EffectPlan) => {
+    [does("a", effect), does("b", effect)]
+  }
+  for effect in [shuts, Remove] {
+    needs_order(does_to_a_crate(two(effect)), ["a ; b", "b ; a"], there=[a_tag])
+  }
   inspect(
-    told_of(does_to_a_crate([does("a", shuts), does("b", shuts)])).join("\n"),
+    told_of(does_to_a_crate(in_line(two(shuts)))).join("\n"),
     content=(
-      #|User bob shut: Int(0) -> Int(1) by a, b
-      #|Crate c state: Text("Open") -> Text("Shut") by a, b
+      #|User bob shut: Int(0) -> Int(1) by a
+      #|Crate c state: Text("Open") -> Text("Shut") by a
     ),
   )
   inspect(
-    those_of(
-      told_of(does_to_a_crate([does("a", Remove), does("b", Remove)]), there=[
-        a_tag,
-      ]),
-      ["Tag t", "Crate c:", "Crate c tag"],
-    ).join("\n"),
+    those_of(told_of(does_to_a_crate(in_line(two(Remove))), there=[a_tag]), [
+      "Tag t", "Crate c:", "Crate c tag",
+    ]).join("\n"),
     content=(
-      #|Tag t: removed by a, b
-      #|Crate c: removed by a, b
-      #|Tag t n: Int(3) -> Null by a, b
-      #|Tag t name: Int(1) -> Null by a, b
-      #|Crate c tags: Int(1) -> Null by a, b
-      #|Crate c tagged: Int(3) -> Null by a, b
-      #|Tag t crate: Text("c") -> Null by a, b
-      #|Tag t flag: Bool(false) -> Null by a, b
-      #|Tag t state: Text("Open") -> Null by a, b
+      #|Tag t: removed by a
+      #|Crate c: removed by a
+      #|Tag t n: Int(3) -> Null by a
+      #|Tag t name: Int(1) -> Null by a
+      #|Crate c tags: Int(1) -> Null by a
+      #|Crate c tagged: Int(3) -> Null by a
+      #|Tag t crate: Text("c") -> Null by a
+      #|Tag t flag: Bool(false) -> Null by a
+      #|Tag t state: Text("Open") -> Null by a
     ),
   )
 }
 
 ///|
-async test "a row that two rules make or take by one key is made by both" {
+async test "a row that two rules make or take by one key is made by the first" {
   let makes = (name : String) => tags(name, [n_and_one])
+  needs_order(does_to_a_crate([makes("a"), makes("b")]), ["a ; b", "b ; a"])
   inspect(
-    told_of(does_to_a_crate([makes("a"), makes("b")])).join("\n"),
+    told_of(does_to_a_crate(in_line([makes("a"), makes("b")]))).join("\n"),
     content=(
-      #|Tag new: born by a, b
+      #|Tag new: born by a
+      #|Crate c tags: Int(0) -> Int(1) by a
       #|Tag new n: Int(0) -> Int(2) by a, b
-      #|Crate c tags: Int(0) -> Int(1) by a, b
       #|Crate c tagged: Int(0) -> Int(2) by a, b
     ),
   )
   inspect(
-    told_of(does_to_a_crate([makes("a"), makes("b"), makes("c")])).join("\n"),
+    told_of(does_to_a_crate(in_line([makes("a"), makes("b"), makes("c")]))).join(
+      "\n",
+    ),
     content=(
-      #|Tag new: born by a, b, c
+      #|Tag new: born by a
+      #|Crate c tags: Int(0) -> Int(1) by a
       #|Tag new n: Int(0) -> Int(3) by a, b, c
-      #|Crate c tags: Int(0) -> Int(1) by a, b, c
       #|Crate c tagged: Int(0) -> Int(3) by a, b, c
     ),
   )
-  // Whatever else each does to the new row it does as the first, too.
+  // The other finds it, and finds all that the first has done to it.
   let marks = (name : String) => tags(name, [Set(put("flag", yes)), shuts])
   inspect(
-    told_of(does_to_a_crate([marks("a"), marks("b")])).join("\n"),
+    told_of(does_to_a_crate(in_line([marks("a"), marks("b")]))).join("\n"),
     content=(
-      #|Tag new: born by a, b
-      #|Crate c tags: Int(0) -> Int(1) by a, b
-      #|Tag new flag: Bool(false) -> Bool(true) by a, b
-      #|Tag new state: Text("Open") -> Text("Shut") by a, b
+      #|Tag new: born by a
+      #|Crate c tags: Int(0) -> Int(1) by a
+      #|Tag new flag: Bool(false) -> Bool(true) by a
+      #|Tag new state: Text("Open") -> Text("Shut") by a
     ),
   )
   // What it makes besides is its own.
@@ -346,20 +397,22 @@ async test "a row that two rules make or take by one key is made by both" {
     ])
   }
   inspect(
-    told_of(does_to_a_crate([gives("a", 1L), gives("b", 2L)])).join("\n"),
+    told_of(does_to_a_crate(in_line([gives("a", 1L), gives("b", 2L)]))).join(
+      "\n",
+    ),
     content=(
+      #|Tag new: born by a
       #|Pass new: born by a
       #|Pass new: born by b
-      #|Tag new: born by a, b
+      #|Crate c tags: Int(0) -> Int(1) by a
       #|Tag new n: Int(0) -> Int(2) by a, b
-      #|Crate c tags: Int(0) -> Int(1) by a, b
       #|Crate c tagged: Int(0) -> Int(2) by a, b
     ),
   )
   // Each of the two, and for two causes each.
   let of_part = (name : String) => tags(name, [n_and_one], crate=crate_of_part)
   inspect(
-    those_of(told_of(two_parts([of_part("a")])), ["Tag", "Crate c tag"]).join(
+    those_of(told_of(two_parts(in_line([of_part("a")]))), ["Tag", "Crate c tag"]).join(
       "\n",
     ),
     content=(
@@ -370,13 +423,13 @@ async test "a row that two rules make or take by one key is made by both" {
     ),
   )
   inspect(
-    those_of(told_of(two_parts([of_part("a"), of_part("b")])), [
+    those_of(told_of(two_parts(in_line([of_part("a"), of_part("b")]))), [
       "Tag", "Crate c tag",
     ]).join("\n"),
     content=(
-      #|Tag new: born by a, b
+      #|Tag new: born by a
+      #|Crate c tags: Int(0) -> Int(1) by a
       #|Tag new n: Int(0) -> Int(4) by a, b
-      #|Crate c tags: Int(0) -> Int(1) by a, b
       #|Crate c tagged: Int(0) -> Int(4) by a, b
     ),
   )
@@ -399,22 +452,10 @@ async test "where it is said which comes first, that one makes the row and the o
       #|Tag new flag: Bool(false) -> Bool(true) by a
     ),
   )
-  // `b` may come before `a` as well as after `c`; `c` comes after `a`.
-  inspect(
-    told_of(
-      does_to_a_crate([
-        makes("a", Some(1)),
-        makes("b", None),
-        makes("c", Some(2)),
-      ]),
-    ).join("\n"),
-    content=(
-      #|Tag new: born by a, b
-      #|Crate c tags: Int(0) -> Int(1) by a, b
-      #|Tag new n: Int(0) -> Int(3) by a, b, c
-      #|Crate c tagged: Int(0) -> Int(3) by a, b, c
-      #|Tag new flag: Bool(false) -> Bool(true) by a, b
-    ),
+  // Of one of three nothing is said.
+  needs_order(
+    does_to_a_crate([makes("a", Some(1)), makes("b", None), makes("c", Some(2))]),
+    ["a ; b", "b ; a", "b ; c", "c ; b"],
   )
 }
 
@@ -442,10 +483,14 @@ async test "of a key that one gives up and another takes each has done its own" 
     ),
     [shuts],
   )
+  let there = [("Pass", "p", a_tag.2)]
+  needs_order(
+    does_to_a_crate([takes, gives]),
+    ["takes ; gives", "gives ; takes"],
+    there~,
+  )
   inspect(
-    told_of(does_to_a_crate([takes, gives]), there=[("Pass", "p", a_tag.2)]).join(
-      "\n",
-    ),
+    told_of(does_to_a_crate(in_line([gives, takes])), there~).join("\n"),
     content=(
       #|Pass new: born by takes
       #|Pass p state: Text("Open") -> Text("Shut") by gives
@@ -463,7 +508,7 @@ async test "of a key that one gives up and another takes each has done its own" 
 }
 
 ///|
-/// Of two that nothing is said of, and of two of which one comes first, though it is listed last. The tag
+/// Of two of which the one listed first comes first, and of two of which the one listed last does. The tag
 /// called nought is made with the first part.
 let tagging : @plan.Program = {
   let does = [n_and_one, Set(put("flag", yes))]
@@ -476,17 +521,20 @@ let tagging : @plan.Program = {
       line~,
     )
   }
-  let of_part = (name : String) => {
-    tags(name, does, crate=crate_of_part, called=number(0L))
+  let of_part = (name : String, line : Int32) => {
+    tags(name, does, crate=crate_of_part, called=number(0L), line=Some(line))
   }
   does_to_a_crate(
-    [packs, of("Do", "tags", None), of("Do", "tags too", None)],
+    [packs, of("Do", "tags", Some(1)), of("Do", "tags too", Some(2))],
     then=[
       of("Then", "comes after", Some(2)),
       of("Then", "comes first", Some(1)),
     ],
     wires=[
-      { on: Born("Part"), steps: [of_part("counts"), of_part("counts too")], },
+      {
+        on: Born("Part"),
+        steps: [of_part("counts", 1), of_part("counts too", 2)],
+      },
     ],
   )
 }
@@ -499,9 +547,9 @@ async test "after any dispatch, whoever might have made a tag is on record for i
         let seen = record_is_right(bench, [], 7L, 120, 119, tagging=true)
         for
           what in [
-            "Do Tag born 2", "Then Tag born 1", "Found Tag born 2", "Do Tag n 2",
-            "Do Tag n 4", "Then Tag n 2", "Do Crate tags 2", "Then Crate tags 1",
-            "Do Crate tagged 4", "Then Tag flag 1", "Do Tag flag 2",
+            "Do Tag born 1", "Then Tag born 1", "Found Tag born 1", "Do Tag n 2",
+            "Do Tag n 4", "Then Tag n 2", "Do Crate tags 1", "Then Crate tags 1",
+            "Do Crate tagged 4", "Then Tag flag 1", "Do Tag flag 1",
           ] {
           assert_true(
             seen.contains(what),
@@ -514,9 +562,9 @@ async test "after any dispatch, whoever might have made a tag is on record for i
 }
 
 ///|
-/// Of the last two rows, that say the same, each is taken away by another rule: neither alone has changed
-/// what is said last, and both together have, and so what is computed from that.
-async test "what is computed from what only all together have changed is by all of them" {
+/// Of the last two rows, that say the same, each is taken away by another rule. After the first of them the same is said
+/// last as before, so that is changed by the other alone, and so is what is computed from that. Both have made them fewer.
+async test "what is computed is changed by whoever has made it another, and not by the one before him" {
   let takes = (name : String, at : Int64) => {
     step(
       name,
@@ -537,7 +585,7 @@ async test "what is computed from what only all together have changed is by all 
       [Remove],
     )
   }
-  let program = does_to_a_crate([takes("a", 3L), takes("b", 2L)])
+  let program = does_to_a_crate(in_line([takes("a", 3L), takes("b", 2L)]))
   let program = whole({
     ..program,
     entities: program.entities.map(e => {
@@ -578,11 +626,12 @@ async test "what is computed from what only all together have changed is by all 
   inspect(
     those_of(
       told_of(program, there=[part(1L, 7L), part(2L, 5L), part(3L, 5L)]),
-      ["Crate c last", "User bob top"],
+      ["Crate c last", "User bob top", "Crate c count"],
     ).join("\n"),
     content=(
-      #|Crate c last: Int(5) -> Int(7) by a, b
-      #|User bob top: Int(5) -> Int(7) by a, b
+      #|Crate c last: Int(5) -> Int(7) by b
+      #|User bob top: Int(5) -> Int(7) by b
+      #|Crate c count: Int(3) -> Int(1) by a, b
     ),
   )
 }

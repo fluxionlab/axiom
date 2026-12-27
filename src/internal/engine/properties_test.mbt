@@ -280,9 +280,12 @@ async test "a row is the same whoever makes it, and what looks at it sees what t
   // The check, the state and the rule all ask for a cell nobody has given.
   let five = same(cell(Host, "Thing", "five", Int), number(5L))
   let is_ann = same(cell(Host, "Thing", "by", Id("User")), Lit(Text("ann")))
-  let marks = step("marks", "Box", around, [
-    Set(put("sum", plus(of_box("sum"), cell(Event, "Thing", "five", Int)))),
-  ])
+  let marks = stands(
+    step("marks", "Box", around, [
+      Set(put("sum", plus(of_box("sum"), cell(Event, "Thing", "five", Int)))),
+    ]),
+    0,
+  )
   let of = (steps : Array[@plan.StepPlan], wires : Array[@plan.WirePlan]) => {
     shelf(
       steps,
@@ -305,7 +308,7 @@ async test "a row is the same whoever makes it, and what looks at it sees what t
   ) {
     let how = end_of(bench.engine, go_with([("x", Int(3L))]))
     guard how.contains(
-      "NEEDS-ORDER more ; what the decision hands over meet in the next number of Thing.no,",
+      "NEEDS-ORDER more ; what the decision hands over: nothing says",
     ) else {
       fail(how)
     }

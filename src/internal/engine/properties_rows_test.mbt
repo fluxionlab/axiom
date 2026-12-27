@@ -371,7 +371,7 @@ async test "the record of a dispatch has each row it touched and each cell that 
 
 ///|
 async test "what a row was counted with is taken off when it goes, whatever is done to it before" {
-  let first : @plan.Ast = same(of_thing("n"), number(5L))
+  let first : @plan.Ast = same(of_line("n"), number(5L))
   let goes_out : @plan.StepPlan = step("out", "Thing", things(first), [
     Set(put("m", number(50L))),
     Remove,
@@ -521,7 +521,7 @@ async test "whatever a decision does to what it was handed, however deep, nothin
   on_shelf(name="deep_beside", of(beside, []), codes, async fn(bench) {
     let how = ends(bench)
     guard how.contains(
-      "NEEDS-ORDER judges ; what the decision hands over meet in Thing ",
+      "NEEDS-ORDER judges ; what the decision hands over: nothing says",
     ) else {
       fail(how)
     }
