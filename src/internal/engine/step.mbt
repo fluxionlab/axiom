@@ -128,6 +128,8 @@ fn Work::new(
     store: Store::new(run.engine.tables, run.engine.env.program),
     locked: Map([]),
     read: Map([]),
+    chosen: Map([]),
+    choosing: None,
     settings: Map([]),
     now: None,
     now_used: false,

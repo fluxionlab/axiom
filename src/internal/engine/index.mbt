@@ -116,7 +116,7 @@ fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
     | Keyed(node~, key=_, _)
     | Row(node~)
     | Hosts(node~, rule=_) => Some(node)
-    Along(line~, _) | Within(line~, _) => self.node_of(line)
+    Along(line~, _) | Through(line~, _) | Within(line~, _) => self.node_of(line)
     Read(_) | ReadAnchor(_) | Tied(_) => None
   }
 }

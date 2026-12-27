@@ -15,6 +15,12 @@ priv struct Work {
   locked : Map[@plan.RowKey, @plan.Stored]
   /// The rows a decision has asked for, by the number of the read; and the anchors of its sets.
   read : Map[(Int32, Bool), Map[String, Unit]]
+  /// Of a set it has asked for with a condition, the rows that goes by more than themselves for, whether they
+  /// are in it or not.
+  chosen : Map[Int32, Map[String, Unit]]
+  /// It is asked whether this row is in a set. Whoever changes what stands in it holds the anchor of the set, and
+  /// that is held: only what it goes by of others has to be.
+  mut choosing : @plan.RowKey?
   settings : @plan.Cells
   /// The one moment of the dispatch, once all is held.
   mut now : Int64?
@@ -230,6 +236,7 @@ fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
     Cell(row, column) => (row, self.varies(row.entity, column), Share)
     Key(_, _, _) | Next(_, _, _) => return
   }
+  guard self.choosing != Some(row) else { return }
   if varies &&
     !self.made.contains(row) &&
     !(self.run.held.row(row) is Some(has) && has.at_least(need)) &&

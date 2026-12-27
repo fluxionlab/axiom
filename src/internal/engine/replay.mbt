@@ -190,6 +190,8 @@ async fn Work::decides_at(
     ..self,
     store: self.store.anew(),
     read: Map([]),
+    chosen: Map([]),
+    choosing: None,
     now: Some(born),
     quiet: 1,
     ledger: Ledger::new(),

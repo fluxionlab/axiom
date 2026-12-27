@@ -930,6 +930,7 @@ pub(all) enum Reach {
   Told(node~ : Int32, Ast)
   Keyed(node~ : Int32, key~ : Int32, Array[CellPlan])
   Along(line~ : Int32, Hop)
+  Through(line~ : Int32, Hop)
   Within(line~ : Int32, String)
   Received
   Read(Int32)

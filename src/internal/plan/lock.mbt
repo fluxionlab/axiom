@@ -124,6 +124,9 @@ pub(all) enum Reach {
   Keyed(node~ : Int32, key~ : Int32, Array[CellPlan])
   /// Along a reference of the rows had by another line.
   Along(line~ : Int32, Hop)
+  /// Along a reference of all the rows that the rows of that line were chosen from by a condition: whoever
+  /// writes the row it leads to may bring one in that was left out, and does not come by the anchor of the set.
+  Through(line~ : Int32, Hop)
   /// All that point with this column at the rows had by another line.
   Within(line~ : Int32, String)
   /// What was received and is being done: a row of the kernel's own table, not of an entity.

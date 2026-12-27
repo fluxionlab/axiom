@@ -343,7 +343,8 @@ pub struct ProtectsSet[I, E, A] {
 
 ///|
 /// `where_`: only the rows for which this holds are locked and handed over; the others still cannot come
-/// to be such. `may_leave_out`: the columns `except` can leave a row out by. `order_by`: the order they
+/// to be such: where it goes by what stands in another row (`is_live`), that one is locked for each of them, so
+/// whoever writes it waits. `may_leave_out`: the columns `except` can leave a row out by. `order_by`: the order they
 /// come in, the id last. `may_grow`: what follows from the decision may add one more of them, and why that
 /// is right, as where the decision has found room for just that row. What the decision hands over itself it knows of,
 /// and nothing is said of it: see `protects`.

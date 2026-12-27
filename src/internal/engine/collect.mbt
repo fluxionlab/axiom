@@ -79,6 +79,18 @@ fn Work::reach(
         raise bad
       }
     }
+    Through(line~, hop) => {
+      let mut bad : @eval.Short? = None
+      let eyes = self.eyes(hint=true)
+      each_as_far(self.chosen_from(line, each), at => {
+        ids_in(eyes.read(at, hop.via), [], out)
+      }) catch {
+        error => if !(error is Wrong(_)) || !hint { bad = Some(error) }
+      }
+      if bad is Some(bad) {
+        raise bad
+      }
+    }
     Within(line~, column) => {
       let mut bad : @eval.Short? = None
       for of in self.reach(line, stands, hint) {
@@ -123,6 +135,32 @@ fn Work::reach(
     }
   }
   out
+}
+
+///|
+/// The rows a line with a condition was chosen from, those it goes by more than themselves for.
+fn Work::chosen_from(
+  self : Work,
+  line : Int32,
+  each : ((Stand, Eyes) -> Unit raise @eval.Short) -> Unit raise @eval.Short,
+) -> Array[At] raise @eval.Short {
+  let entity = self.root.rows[line].entity
+  match self.root.rows[line].reach {
+    Read(n) =>
+      match self.chosen.get(n) {
+        Some(ids) => ids.keys().map(id => At::Row({ entity, id, })).collect()
+        None => []
+      }
+    Hosts(node~, rule~) => {
+      guard self.run.engine.index.steps.get(rule) is Some(step) else {
+        raise Wrong("there is no rule \{rule}")
+      }
+      let out = []
+      each((stand, _) => out.append(self.hosts(node, step, stand).2))
+      out
+    }
+    _ => raise Wrong("line \{line} chooses from no rows")
+  }
 }
 
 ///|
@@ -315,7 +353,7 @@ fn Work::rule_of(self : Work, line : Int32) -> String? {
   for at = line {
     match self.root.rows[at].reach {
       Hosts(rule~, ..) => break Some(rule)
-      Along(line~, _) | Within(line~, _) => continue line
+      Along(line~, _) | Through(line~, _) | Within(line~, _) => continue line
       _ => break None
     }
   }
@@ -330,7 +368,7 @@ fn Work::is_of_rules(self : Work, line : Int32) -> Bool {
       break true
     }
     match lock.reach {
-      Along(line~, _) | Within(line~, _) => continue line
+      Along(line~, _) | Through(line~, _) | Within(line~, _) => continue line
       _ => break false
     }
   }

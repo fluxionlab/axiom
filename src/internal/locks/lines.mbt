@@ -1,10 +1,13 @@
 ///|
 /// Where the reading of a row begins.
+#derive(Eq)
 priv enum Start {
   /// The row of this node, as `Event` or `Was` has it: the entity last.
   Of(Int32, @plan.Row, String)
   /// The rows had by a line.
   Held(Int32)
+  /// All that the rows of a line are chosen from by a condition, those too that are left out.
+  Chosen(Int32)
   /// A record in the payload: what stands before the names of its items.
   Listed(String)
 }
@@ -149,7 +152,7 @@ fn Lines::after(self : Lines, line : Int32) -> @plan.When {
 fn Lines::entity_at(self : Lines, start : Start) -> String {
   match start {
     Of(_, _, entity) => entity
-    Held(line) => self.rows[line].entity
+    Held(line) | Chosen(line) => self.rows[line].entity
     Listed(_) => @plan.RECORD
   }
 }
@@ -198,6 +201,7 @@ fn Lines::step(
         when_of(node),
       )
     Held(line) => (Along(line~, hop), self.after(line))
+    Chosen(line) => (Through(line~, hop), self.after(line))
     Listed(before) => (Item("\{before}\{hop.via}"), Round(0))
   }
   self.hold(hop.to, reach, why, changes~, strong~, when~, at~)
@@ -275,22 +279,29 @@ fn Lines::rows_of(
   sight : Sight,
   why : @plan.Why,
   changes~ : Bool = false,
-) -> Array[Int32] {
+) -> Array[Start] {
   let at = sight.at
   let begun = (start : Start) => {
     match start {
-      Held(line) => [self.also(line, why, changes~, at~)]
+      Held(line) => [Start::Held(self.also(line, why, changes~, at~))]
+      // What stands in one that is left out cannot change either: whoever changes it holds the anchor.
+      Chosen(line) => {
+        ignore(self.also(line, why, changes~, at~))
+        [start]
+      }
       Of(node, row, entity) =>
         // What was asked for is no row.
         if self.program.entity(entity) is Some(_) {
           [
-            self.hold(
-              entity,
-              Told(node~, IdOf(row)),
-              why,
-              changes~,
-              when=when_of(node),
-              at~,
+            Held(
+              self.hold(
+                entity,
+                Told(node~, IdOf(row)),
+                why,
+                changes~,
+                when=when_of(node),
+                at~,
+              ),
             ),
           ]
         } else {
@@ -314,14 +325,14 @@ fn Lines::rows_of(
     let hop = self
       .hop(self.entity_at(here), via)
       .unwrap_or({ via, to, maybe: path.ty.nullable(), now: false, })
-    [self.step(here, hop, why, changes~, at~)]
+    [Start::Held(self.step(here, hop, why, changes~, at~))]
   }
   let said = (row : @plan.Row) => sight.rows.get(row).unwrap_or([])
   let me = match sight.me {
     Some(me) => [me]
     None => []
   }
-  let out : Array[Int32] = []
+  let out : Array[Start] = []
   for one in may_be(id) {
     let lines = match one {
       OfRow(row) => said(row).map(begun).flatten()
@@ -331,18 +342,24 @@ fn Lines::rows_of(
       Named(name, to) => {
         let before = sight.item.map_or("", i => i.1)
         [
-          self.hold(
-            to,
-            Item("\{before}\{name}"),
-            why,
-            changes~,
-            when=Round(0),
-            at~,
+          Held(
+            self.hold(
+              to,
+              Item("\{before}\{name}"),
+              why,
+              changes~,
+              when=Round(0),
+              at~,
+            ),
           ),
         ]
       }
       Value(ast, to) =>
-        [self.hold(to, Told(node=0, ast), why, changes~, when=Round(0), at~)]
+        [
+          Held(
+            self.hold(to, Told(node=0, ast), why, changes~, when=Round(0), at~),
+          ),
+        ]
     }
     for line in lines {
       if !out.contains(line) {
@@ -491,24 +508,26 @@ fn Lines::ask(self : Lines, ast : @plan.Ast, sight : Sight) -> Unit {
               // Only the check of an item asks for such a row.
               sight.item.map_or([], item => {
                 [
-                  self.hold(
-                    b.entity,
-                    Tied(item.0),
-                    if changes {
-                      FoundByKey
-                    } else {
-                      sight.other
-                    },
-                    changes~,
-                    when=Round(1),
-                    at~,
+                  Held(
+                    self.hold(
+                      b.entity,
+                      Tied(item.0),
+                      if changes {
+                        FoundByKey
+                      } else {
+                        sight.other
+                      },
+                      changes~,
+                      when=Round(1),
+                      at~,
+                    ),
                   ),
                 ]
               })
             }
           }
           if lines is [_, ..] {
-            sight.rows[row] = lines.map(line => Held(line))
+            sight.rows[row] = lines
           }
         }
       }
@@ -527,15 +546,15 @@ fn Lines::ask(self : Lines, ast : @plan.Ast, sight : Sight) -> Unit {
 fn Lines::counts(
   self : Lines,
   who : @plan.WhoPlan,
-  line : Int32,
+  him : Start,
   why : @plan.Why,
   at : String,
 ) -> Unit {
-  let mut here = line
+  let mut here = him
   for w in who.layers() {
     let sight : Sight = {
       rows: Map([]),
-      me: Some(Held(here)),
+      me: Some(here),
       own: None,
       his: None,
       up: why,
@@ -908,7 +927,7 @@ fn Lines::reads(
       copied(line, columns)
       if where_ is Some(where_) {
         self.ask(where_, {
-          rows: Map([(Line, [Held(line)])]),
+          rows: Map([(Line, [Chosen(line)])]),
           me: None,
           own: None,
           his: None,
@@ -1047,8 +1066,9 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
       self.ask(each.of, sight)
       ignore(self.hold(each.anchor, Told(node~, each.of), Sweep, when~, at~))
       let rows = sight.rows.copy()
-      rows[Line] = [host]
-      rows[Host] = [host]
+      let from = if host is Held(line) { Start::Chosen(line) } else { host }
+      rows[Line] = [from]
+      rows[Host] = [from]
       self.ask(each.where_, { ..sight, rows, })
     }
   }
@@ -1474,7 +1494,7 @@ fn Lines::copies(
         Held(line) => line
         Of(node, _, _) =>
           self.hold(entity, Row(node~), LimitUp, when=when_of(node), at~)
-        Listed(_) => continue
+        Listed(_) | Chosen(_) => continue
       }
       for j = k - 1; j >= 0; j = j - 1 {
         line = self.hold(
@@ -1677,7 +1697,7 @@ fn Lines::guesses(self : Lines) -> Unit {
   }
   for line in self.rows {
     if line.when is Round(_) &&
-      line.reach is (Layer(_) | Item(_) | Along(_, line=_)) {
+      line.reach is (Layer(_) | Item(_) | Along(_, line=_) | Through(_, line=_)) {
       add(line.entity, line.reach, line.when, self.may_be_many(line))
     }
     if line.when is Rehearsed {
@@ -1709,6 +1729,8 @@ fn Lines::guesses(self : Lines) -> Unit {
       | Cause
       | Keyed(_)
       | Within(_)
+      // Which rows a condition is asked of is not guessed for a row that is itself a guess.
+      | Through(_)
       | Received
       | Read(_)
       | ReadAnchor(_)
@@ -1737,7 +1759,11 @@ fn Lines::may_be_many(self : Lines, line : @plan.LockPlan) -> Bool {
       self.program.ask(ask) is Some(ask) &&
       ask.placed().iter().any(p => p.at == name && p.many)
     Along(line~, _) => self.may_be_many(self.rows[line])
-    Within(line=_, _) | Tied(_) | Read(_) | Hosts(node=_, rule=_) => true
+    Through(line=_, _)
+    | Within(line=_, _)
+    | Tied(_)
+    | Read(_)
+    | Hosts(node=_, rule=_) => true
     Layer(_)
     | Cause
     | Told(node=_, _)

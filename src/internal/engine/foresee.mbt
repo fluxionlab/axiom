@@ -6,7 +6,8 @@ priv struct Hosted {
 }
 
 ///|
-/// Which rows the rule is about when this causes it, and what is done where there is none. `node`: that
+/// Which rows the rule is about when this causes it, and what is done where there is none; and of a set,
+/// which rows its condition goes by more than themselves for, whether they are in it or not. `node`: that
 /// of what causes it. Those are among them that it is only about once others have done what is foretold,
 /// and where it is one or the other, both.
 fn Work::hosts(
@@ -14,7 +15,7 @@ fn Work::hosts(
   node : Int32,
   step : @plan.StepPlan,
   stand : Stand,
-) -> (Array[Hosted], Array[(@plan.BranchPlan, @plan.ThenPlan)]) raise @eval.Short {
+) -> (Array[Hosted], Array[(@plan.BranchPlan, @plan.ThenPlan)], Array[At]) raise @eval.Short {
   let eyes = self.eyes(event=stand.event, was?=stand.was, hint=true)
   let unsure = self.unsure_for(node, step, stand)
   let entity = step.entity
@@ -24,6 +25,7 @@ fn Work::hosts(
   }
   let found = []
   let none = []
+  let chosen = []
   let by_id = (id : @plan.Value, missing : @plan.ThenPlan?) => {
     let there = id is Text(id) && eyes.there({ entity, id, })
     if there && id is Text(id) {
@@ -112,9 +114,10 @@ fn Work::hosts(
       let firm = self.firm_for(node, step).where_.filter(p => {
         !asks_untold(p, stand.event)
       })
-      let fits = (host : Hosted) => {
+      let alone = firm.filter(p => !self.goes_by_another(entity, p))
+      let holds = (host : Hosted, all : Array[@plan.Ast]) => {
         let turning = self.turning_of(node, step, stand, host.row)
-        firm
+        all
         .iter()
         .all(p => {
           asks_turned(p, entity, turning) ||
@@ -124,6 +127,14 @@ fn Work::hosts(
           })
         })
       }
+      // One that is kept out by what stands in itself goes by nothing else.
+      let choose = (host : Hosted) => {
+        guard holds(host, alone) else { return }
+        chosen.push(host.row)
+        if holds(host, firm) {
+          found.push(host)
+        }
+      }
       let anchors = unsure.tell(each.of, eyes, x => @eval.value(x, eyes)).values
       let there = []
       each_as_far(anchors, of => {
@@ -131,12 +142,7 @@ fn Work::hosts(
         there.append(self.store.children({ entity, column: each.within, of, }))
       })
       // What the condition goes by may be of another row for each: all of them are read at once.
-      each_as_far(there, id => {
-        let host = row(id)
-        if fits(host) {
-          found.push(host)
-        }
-      })
+      each_as_far(there, id => choose(row(id)))
       if each.with_new != Some(false) {
         each_as_far(self.coming, one => {
           guard one.entity == entity && self.meets(node, step, stand, one) else {
@@ -148,14 +154,14 @@ fn Work::hosts(
             // It cannot be told yet where it points.
             None => true
           }
-          if of_it && fits(host) {
-            found.push(host)
+          if of_it {
+            choose(host)
           }
         })
       }
     }
   }
-  (found, none)
+  (found, none, chosen)
 }
 
 ///|
@@ -479,7 +485,7 @@ fn Work::foretell(
   stand : Stand,
 ) -> Unit raise @eval.Short {
   let from = step.from(node~, step=place, branch=Arm(0), effect=0)
-  let (hosts, missing) = self.hosts(node, step, stand)
+  let (hosts, missing, _) = self.hosts(node, step, stand)
   let eyes = self.eyes(event=stand.event, was?=stand.was, hint=true)
   let firm = self.firm_for(node, step)
   let unsure = self.unsure_for(node, step, stand)

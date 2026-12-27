@@ -1,0 +1,20 @@
+// Others commit between any two statements of a dispatch: whatever it comes to has to be what it would have come to
+// with all of them one after another.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/meet",
+  "fluxionlab/axiom/internal/run",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"
