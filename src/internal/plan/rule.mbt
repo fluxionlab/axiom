@@ -33,10 +33,19 @@ pub(all) enum FindPlan {
 }
 
 ///|
+/// One of the things something is put in order by: with `rising` from the least to the greatest, else the
+/// other way.
+#derive(Eq, Debug)
+pub(all) struct InOrder[T] {
+  of : T
+  rising : Bool
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum OrderedPlan {
-  /// Which first: the columns, and whether from the least to the greatest. The id comes last.
-  By(Array[(String, Bool)])
+  /// Which first: the columns. The id comes last.
+  By(Array[InOrder[String]])
   /// It comes to the same whichever is first, and why.
   AnyOrder(String)
   Unsaid
@@ -144,7 +153,7 @@ pub(all) struct StepPlan {
 #derive(Eq, Debug)
 pub(all) struct LinePlan {
   place : Int32
-  by : Array[(Ast, Bool)]
+  by : Array[InOrder[Ast]]
 }
 
 ///|

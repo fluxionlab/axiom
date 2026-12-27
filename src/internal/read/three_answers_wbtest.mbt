@@ -51,8 +51,8 @@ let grid_plan : @plan.EntityPlan = {
     grid_col("x", grid_words),
     grid_col("y", Opt(grid_words)),
     grid_col("k", OneOf(["7", "7.0", "it's"])),
-    grid_col("name", Personal(Text(0, 200), false)),
-    grid_col("memo", Personal(Opt(Text(0, 200)), false)),
+    grid_col("name", Personal(Text(0, 200), on_record=false)),
+    grid_col("memo", Personal(Opt(Text(0, 200)), on_record=false)),
   ],
 }
 

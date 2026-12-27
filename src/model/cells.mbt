@@ -134,7 +134,7 @@ fn[T] Type::told(self : Type[T], value : T) -> Result[@plan.Value, String] {
 /// tell that it must not repeat it.
 fn written(ty : @plan.TypePlan, v : @plan.Value) -> @plan.Lit {
   match (ty, v) {
-    (Secret(_) | Personal(_, _), _) => Of(ty, v)
+    (Secret(_) | Personal(_, ..), _) => Of(ty, v)
     (_, Null) => NoValue
     (Opt(t) | NotPersonal(t, _), v) => written(t, v)
     (Text(_, _), Text(s)) => Text(s)

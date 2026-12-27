@@ -159,7 +159,7 @@ fn things(
 fn stands(
   step : @plan.StepPlan,
   place : Int32,
-  by~ : Array[(@plan.Ast, Bool)] = [],
+  by~ : Array[@plan.InOrder[@plan.Ast]] = [],
 ) -> @plan.StepPlan {
   { ..step, turns: turns_at(place, by~), }
 }
@@ -721,7 +721,11 @@ async test "one goes through a set the other brings a row into" {
   let first = step(
     "a",
     "Thing",
-    things(same(of_thing("m"), number(6L)), order=By([("n", true)]), take=1),
+    things(
+      same(of_thing("m"), number(6L)),
+      order=By([{ of: "n", rising: true, }]),
+      take=1,
+    ),
     [done_with],
   )
   let same_as = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
@@ -748,9 +752,12 @@ async test "one goes through a set the other takes a row from" {
   assert_eq(in_both_orders(all, takes, "things"), (1L, 1L))
   assert_eq(in_both_orders(all, takes, "sum", wires=[adds_done]), (6L, 6L))
   // Only the first of them is meant: it is another one when the first is gone.
-  let first = step("a", "Thing", things(yes, order=By([("n", true)]), take=1), [
-    done_with,
-  ])
+  let first = step(
+    "a",
+    "Thing",
+    things(yes, order=By([{ of: "n", rising: true, }]), take=1),
+    [done_with],
+  )
   need_order(takes, first, "Thing t0.state")
   assert_eq(in_both_orders(takes, first, "sum", wires=[adds_done]), (6L, 0L))
   // The one that is taken is of a kind it does not go through.
@@ -847,7 +854,12 @@ async test "two put a row first in one line" {
       step(
         "c",
         "Thing",
-        things(yes, order=By([(by, true)]), with_new=true, take=1),
+        things(
+          yes,
+          order=By([{ of: by, rising: true, }]),
+          with_new=true,
+          take=1,
+        ),
         [done_with],
       ),
       2,
@@ -897,7 +909,9 @@ async test "one rule for each of several that came at once" {
     boxes([two], wires=[on_new([writes])]),
     "NEEDS-ORDER w ; itself meet in Box b1.note",
   )
-  let in_line = (up : Bool) => stands(writes, 0, by=[(of_new("n"), up)])
+  let in_line = (up : Bool) => {
+    stands(writes, 0, by=[{ of: of_new("n"), rising: up, }])
+  }
   assert_eq(ends(in_line(true)).get("note"), Some(Int(2L)))
   assert_eq(ends(in_line(false)).get("note"), Some(Int(1L)))
   // Each of them finds both.
@@ -937,8 +951,8 @@ async test "said to go in any order" {
   let orders : Array[@plan.OrderedPlan] = [
     AnyOrder("it is all one"),
     Unsaid,
-    By([("n", true)]),
-    By([("n", false)]),
+    By([{ of: "n", rising: true, }]),
+    By([{ of: "n", rising: false, }]),
   ]
   for order in orders {
     stops_at(
@@ -948,7 +962,7 @@ async test "said to go in any order" {
     // The rule that follows says it itself.
     for one in [(true, 16L), (false, 17L)] {
       let (up, note) = one
-      let in_line = stands(grows, 0, by=[(of_new("n"), up)])
+      let in_line = stands(grows, 0, by=[{ of: of_new("n"), rising: up, }])
       assert_eq(
         goes_through(boxes([each(order)], wires=[on_done([in_line])])).get(
           "note",

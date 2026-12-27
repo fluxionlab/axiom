@@ -473,7 +473,7 @@ fn[H] ordered(
   first : RowOrder[H],
   more : Array[RowOrder[H]],
 ) -> @plan.OrderedPlan {
-  By([first, ..more].map(o => (o.column, o.up)))
+  By([first, ..more].map(o => { of: o.column, rising: o.up, }))
 }
 
 ///|

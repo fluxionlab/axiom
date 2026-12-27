@@ -117,7 +117,7 @@ fn club() -> @plan.Program {
   let program = program_of([
     @m.module_("club", [person.part(), pet.part(), board.part(), post.part()]),
   ])
-  let name : @plan.TypePlan = Personal(Text(0, 200), false)
+  let name : @plan.TypePlan = Personal(Text(0, 200), on_record=false)
   {
     ..program,
     limits: [
@@ -1755,7 +1755,9 @@ async fn the_same_answer_in_other_words(
   let echo : @plan.ProcessPlan = {
     ..program.processes[0],
     name: "Echo",
-    receipt: [item("notes", List(record([("said", Personal(Json, false))])))],
+    receipt: [
+      item("notes", List(record([("said", Personal(Json, on_record=false))]))),
+    ],
   }
   let tables = Tables::new(
     { ..program, processes: [..program.processes, echo], },
@@ -1901,7 +1903,7 @@ fn all_personal() -> @plan.Program {
         columns: [
           ..types.map(t => @plan.ColumnPlan::{
             name: t.0,
-            ty: Personal(t.1, false),
+            ty: Personal(t.1, on_record=false),
             how: Mutable,
             owners: [whose],
             group: None,
@@ -1909,7 +1911,7 @@ fn all_personal() -> @plan.Program {
           // Seen by him, and not his.
           {
             name: "shared",
-            ty: Personal(Text(0, 9), false),
+            ty: Personal(Text(0, 9), on_record=false),
             how: Mutable,
             owners: [{ ..whose, shared: true, }],
             group: None,
@@ -1935,7 +1937,7 @@ fn all_personal() -> @plan.Program {
           {
             // His by way of the note.
             name: "words",
-            ty: Personal(Text(0, 99), false),
+            ty: Personal(Text(0, 99), on_record=false),
             how: Mutable,
             owners: [
               {
@@ -2736,7 +2738,7 @@ async fn answers_that_turn(driver : &@driver.DatabaseDriver) -> Unit {
     name: "Echo",
     receipt: [
       item("code", Text(0, 9)),
-      item("message", Personal(Text(0, 9), false)),
+      item("message", Personal(Text(0, 9), on_record=false)),
     ],
   }
   let tables = Tables::new(

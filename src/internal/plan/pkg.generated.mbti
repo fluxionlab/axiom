@@ -366,7 +366,7 @@ pub(all) enum GuardPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum GuardedPlan {
   One(entity~ : String, key~ : Int32?, columns~ : Array[String], as_read~ : Array[(String, String)])
-  All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)], may_grow~ : String?)
+  All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[InOrder[String]], columns~ : Array[String], as_read~ : Array[(String, String)], may_grow~ : String?)
 }
 
 #derive(Eq, @debug.Debug)
@@ -374,7 +374,7 @@ pub(all) struct GuardedSet {
   of : String
   within : String
   anchor : String
-  looks_at : Array[(String, Bool)]
+  looks_at : Array[LooksAt]
 }
 
 #derive(Eq, @debug.Debug)
@@ -436,6 +436,12 @@ pub(all) enum How {
   Caller(String)
   Sequence
   Derived
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InOrder[T] {
+  of : T
+  rising : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -554,7 +560,7 @@ pub(all) struct LimitsPlan {
 #derive(Eq, @debug.Debug)
 pub(all) struct LinePlan {
   place : Int32
-  by : Array[(Ast, Bool)]
+  by : Array[InOrder[Ast]]
 }
 
 #derive(@debug.Debug)
@@ -595,6 +601,12 @@ pub(all) struct LockPlan {
 pub(all) enum LookUpPlan {
   Every(Int64)
   Never(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LooksAt {
+  column : String
+  derived : Bool
 }
 
 #derive(Eq)
@@ -742,7 +754,7 @@ pub(all) enum OrderPlan {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OrderedPlan {
-  By(Array[(String, Bool)])
+  By(Array[InOrder[String]])
   AnyOrder(String)
   Unsaid
 }
@@ -1209,7 +1221,7 @@ pub(all) enum TypePlan {
   Opt(TypePlan)
   Edit(TypePlan)
   Secret(TypePlan)
-  Personal(TypePlan, Bool)
+  Personal(TypePlan, on_record~ : Bool)
   NotPersonal(TypePlan, String)
 }
 pub fn TypePlan::any_personal(Self) -> Bool

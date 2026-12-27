@@ -561,7 +561,7 @@ async fn Desk::filled(
 fn outgoing(ty : @plan.TypePlan, value : @plan.Value) -> Json raise @run.Stop {
   match (ty, value) {
     (_, Null) => Json::null()
-    (Opt(ty) | Edit(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), v) =>
+    (Opt(ty) | Edit(ty) | Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _), v) =>
       outgoing(ty, v)
     (Decimal(_, after), Int(n)) => Json::string(decimal(n, after))
     (Json, Text(s)) =>
@@ -734,7 +734,7 @@ async fn Desk::owned(
 fn impersonal(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
     (_, Null) => Null
-    (Personal(_, _), _) => Gone
+    (Personal(_, ..), _) => Gone
     (Opt(ty) | NotPersonal(ty, _), v) => impersonal(ty, v)
     (List(ty), Many(all)) => Many(all.map(v => impersonal(ty, v)))
     (Record(record), One(cells)) => {

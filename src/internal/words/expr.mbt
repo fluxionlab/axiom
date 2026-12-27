@@ -270,7 +270,7 @@ fn lit(v : @plan.Lit) -> String {
       ty.walk(t => {
         match t {
           Secret(_) => kept_back = Some("a secret")
-          Personal(_, _) =>
+          Personal(_, ..) =>
             if kept_back is None {
               kept_back = Some("personal data")
             }

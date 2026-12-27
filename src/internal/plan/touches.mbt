@@ -535,7 +535,7 @@ fn Looking::each(
   match order {
     By(columns) =>
       for column in columns {
-        self.cell(entity, column.0, Own)
+        self.cell(entity, column.of, Own)
       }
     AnyOrder(_) | Unsaid => ()
   }

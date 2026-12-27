@@ -355,7 +355,7 @@ pub fn[I, U, E, A, K : Groups] Asks::protects_set(
       within=within(entity.f).name,
       where_=where_.map(w => w({ row: Line, }, { unit: (), }).ast),
       may_leave_out=may_leave_out(entity.f).map(c => c.name),
-      order=order_by(entity.f).map(o => (o.column, o.up)),
+      order=order_by(entity.f).map(o => { of: o.column, rising: o.up, }),
       columns=columns.map(c => c.name),
       as_read=as_read_of(columns),
       may_grow~,

@@ -15,7 +15,7 @@ priv struct Way {
 ///|
 /// Of a name; `Barnaby` is in it.
 let a_name : @plan.Ast = taken_from(
-  cell(Event, "Stamp", "name", Personal(Text(1, 100), false), hops=[
+  cell(Event, "Stamp", "name", Personal(Text(1, 100), on_record=false), hops=[
     hop("who", "User"),
   ]),
 )
@@ -53,7 +53,7 @@ let notes_down : @plan.StepPlan = step("notes", "Card", the_card, [
   Born(entity="Note", [
     put("card", IdOf(Host)),
     put("says", of_stamp("word", private_words)),
-    put("score", of_stamp("score", Personal(Int, false))),
+    put("score", of_stamp("score", Personal(Int, on_record=false))),
   ]),
   Set(put("plain", of_stamp("plain", words))),
 ])
@@ -128,7 +128,9 @@ fn ways_to_write() -> Array[Way] {
           SetIfGiven(
             put(
               "title",
-              taken_from(of_stamp("given", Personal(Edit(words), false))),
+              taken_from(
+                of_stamp("given", Personal(Edit(words), on_record=false)),
+              ),
             ),
           ),
           Set(put("plain", of_stamp("plain", words))),
@@ -176,7 +178,7 @@ fn ways_to_write() -> Array[Way] {
       "sum",
       Sum(
         Apply(OrErased, [
-          cell(Line, "Note", "score", Personal(Int, false)),
+          cell(Line, "Note", "score", Personal(Int, on_record=false)),
           Lit(Int(0L)),
         ]),
       ),
@@ -339,7 +341,7 @@ fn stamping(way : Way, replays : Bool) -> @plan.Program {
           ),
           column(
             "score",
-            Personal(Int, false),
+            Personal(Int, on_record=false),
             Fixed,
             owners=of_the_owner("Note", [hop("card", "Card")]),
           ),
@@ -380,9 +382,12 @@ fn stamping(way : Way, replays : Bool) -> @plan.Program {
           item("card", Opt(Id("Card"))),
           item("plain", words),
           { ..item("word", private_words), owners: his("Stamp"), },
-          { ..item("score", Personal(Int, false)), owners: his("Stamp"), },
           {
-            ..item("given", Personal(Edit(words), false)),
+            ..item("score", Personal(Int, on_record=false)),
+            owners: his("Stamp"),
+          },
+          {
+            ..item("given", Personal(Edit(words), on_record=false)),
             owners: his("Stamp"),
           },
         ],

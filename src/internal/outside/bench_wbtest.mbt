@@ -287,7 +287,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     items: [
       item("number", text),
       item("amount", Int),
-      item("payer", Personal(text, false)),
+      item("payer", Personal(text, on_record=false)),
       item("letter", text),
       item("bill", Opt(Id("Bill"))),
     ],
@@ -329,7 +329,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
         }),
       ),
       column("amount", Int, Mutable),
-      column("payer", Personal(text, false), Fixed),
+      column("payer", Personal(text, on_record=false), Fixed),
       column("firm", Id("Firm"), Link),
       column("lapses", Opt(Time), Mutable),
       column("reminds", Opt(Time), Mutable),
@@ -357,7 +357,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     starts: ["Asking"],
     sends: [
       of_bill("amount", Int, [], None),
-      of_bill("payer", Personal(text, false), [], None),
+      of_bill("payer", Personal(text, on_record=false), [], None),
       of_bill(
         "title",
         text,
@@ -372,7 +372,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     receipt: [
       item("receipt", text),
       {
-        ..item("by", Opt(Personal(text, false))),
+        ..item("by", Opt(Personal(text, on_record=false))),
         owners: [
           {
             path: { from: "Bill", hops: [], column: "firm", ty: Id("Firm"), },

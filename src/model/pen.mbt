@@ -137,7 +137,7 @@ pub fn[E, H, V] Pen::in_turn(
   }
   let turn : @plan.TurnPlan = {
     pen: name,
-    line: { place, by: by.map(t => (t.ast, t.up)), },
+    line: { place, by: by.map(t => { of: t.ast, rising: t.up, }), },
   }
   let bag = self.signs({
     ..cases.bag,

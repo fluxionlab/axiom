@@ -38,7 +38,7 @@ fn hop(via : String, to : String) -> @plan.Hop {
 }
 
 ///|
-let private_words : @plan.TypePlan = Personal(Text(1, 100), false)
+let private_words : @plan.TypePlan = Personal(Text(1, 100), on_record=false)
 
 ///|
 /// Somebody has a box, in it are things, and of each thing there are notes. `Put` puts a thing in,

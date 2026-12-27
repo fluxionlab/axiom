@@ -332,8 +332,8 @@ test "a group is so many columns, each with its marks" {
       #|  Text(1, 80),
       #|  "the form says to write nothing about people",
       #|), Mutable, held by [], Some(("to", "Address"))
-      #|to_line: Personal(Text(1, 200), false), Mutable, held by [buyer of Parcel], Some(("to", "Address"))
-      #|to_bell: Personal(Opt(Text(1, 20)), false), Mutable, held by [buyer of Parcel], Some(("to", "Address"))
+      #|to_line: Personal(Text(1, 200), on_record=false), Mutable, held by [buyer of Parcel], Some(("to", "Address"))
+      #|to_bell: Personal(Opt(Text(1, 20)), on_record=false), Mutable, held by [buyer of Parcel], Some(("to", "Address"))
       #|to_code: NotPersonal(
       #|  Opt(Secret(Text(1, 20))),
       #|  "the form says to write nothing about people",
@@ -350,8 +350,8 @@ test "a group is so many columns, each with its marks" {
       #|  Text(1, 80),
       #|  "the form says to write nothing about people",
       #|), Fixed, held by [], Some(("before", "Address"))
-      #|before_line: Personal(Text(1, 200), false), Fixed, held by [by of Redirect], Some(("before", "Address"))
-      #|before_bell: Personal(Opt(Text(1, 20)), false), Fixed, held by [by of Redirect], Some(("before", "Address"))
+      #|before_line: Personal(Text(1, 200), on_record=false), Fixed, held by [by of Redirect], Some(("before", "Address"))
+      #|before_bell: Personal(Opt(Text(1, 20)), on_record=false), Fixed, held by [by of Redirect], Some(("before", "Address"))
       #|before_code: NotPersonal(
       #|  Opt(Secret(Text(1, 20))),
       #|  "the form says to write nothing about people",
@@ -361,8 +361,8 @@ test "a group is so many columns, each with its marks" {
       #|  Text(1, 80),
       #|  "the form says to write nothing about people",
       #|), Fixed, held by [], Some(("to", "Address"))
-      #|to_line: Personal(Text(1, 200), false), Fixed, held by [by of Redirect], Some(("to", "Address"))
-      #|to_bell: Personal(Opt(Text(1, 20)), false), Fixed, held by [by of Redirect], Some(("to", "Address"))
+      #|to_line: Personal(Text(1, 200), on_record=false), Fixed, held by [by of Redirect], Some(("to", "Address"))
+      #|to_bell: Personal(Opt(Text(1, 20)), on_record=false), Fixed, held by [by of Redirect], Some(("to", "Address"))
       #|to_code: NotPersonal(
       #|  Opt(Secret(Text(1, 20))),
       #|  "the form says to write nothing about people",

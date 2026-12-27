@@ -213,7 +213,7 @@ fn places_of(step : @plan.StepPlan) -> Array[Stands] {
     then("", true, arm.then)
   }
   for turn in step.turns {
-    turn.line.by.each(by => before("in turn", by.0))
+    turn.line.by.each(by => before("in turn", by.of))
   }
   out
 }

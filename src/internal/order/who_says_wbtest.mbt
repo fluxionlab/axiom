@@ -14,16 +14,17 @@ priv enum OfTwo {
 
 ///|
 /// What each may go by: columns of whatever has caused it.
-fn by_columns(which : Int32) -> Array[(@plan.Ast, Bool)] {
+fn by_columns(which : Int32) -> Array[@plan.InOrder[@plan.Ast]] {
   let column = (name : String) => {
     @plan.Ast::Cell(Event, { from: "Order", hops: [], column: name, ty: Int, })
   }
   match which {
     0 => []
-    1 => [(column("n"), true)]
-    2 => [(column("n"), false)]
-    3 => [(column("m"), true)]
-    _ => [(column("n"), true), (column("m"), false)]
+    1 => [{ of: column("n"), rising: true, }]
+    2 => [{ of: column("n"), rising: false, }]
+    3 => [{ of: column("m"), rising: true, }]
+    _ =>
+      [{ of: column("n"), rising: true, }, { of: column("m"), rising: false, }]
   }
 }
 
@@ -200,7 +201,10 @@ test "where the rules of a layer stand tells of every two what is said of them, 
             Some({
               place: seat.place,
               strand: seat.strand,
-              by: seat.by.map(by => (value(turn.1, by.0), by.1)),
+              by: seat.by.map(by => {
+                of: value(turn.1, by.of),
+                rising: by.rising,
+              }),
               cause: Some(turn.1),
             })
         }
@@ -220,7 +224,8 @@ test "where the rules of a layer stand tells of every two what is said of them, 
                 place: 0,
                 strand: 0,
                 by: rules[x.0].turn_of(pen).unwrap().by.map(by => {
-                  (value(x.1, by.0), by.1)
+                  of: value(x.1, by.of),
+                  rising: by.rising,
                 }),
                 cause: Some(x.1),
               }),
@@ -228,7 +233,8 @@ test "where the rules of a layer stand tells of every two what is said of them, 
                 place: 0,
                 strand: 0,
                 by: rules[y.0].turn_of(pen).unwrap().by.map(by => {
-                  (value(y.1, by.0), by.1)
+                  of: value(y.1, by.of),
+                  rising: by.rising,
                 }),
                 cause: Some(y.1),
               }),

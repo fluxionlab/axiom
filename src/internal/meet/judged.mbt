@@ -487,7 +487,7 @@ fn One::is_told_by(self : One, line : @plan.LinePlan, a : Placed) -> Bool {
   let entity = self.tree.nodes[self.tree.doings[first].node].plan.entity
   guard self.program.limits_of(entity) is Some(limits) else { return false }
   let by = line.by.filter_map(one => {
-    match one.0 {
+    match one.of {
       Cell(Event, { hops: [], column, .. }) => Some(column)
       _ => None
     }

@@ -29,7 +29,7 @@ pub(all) enum TypePlan {
   Edit(TypePlan)
   Secret(TypePlan)
   /// Personal data; whether each look at it is put on record.
-  Personal(TypePlan, Bool)
+  Personal(TypePlan, on_record~ : Bool)
   /// Said not to be personal data, and why.
   NotPersonal(TypePlan, String)
 }
@@ -38,7 +38,7 @@ pub(all) enum TypePlan {
 /// The type under the words that only mark it.
 pub fn TypePlan::bare(self : TypePlan) -> TypePlan {
   match self {
-    Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | NotPersonal(t, _) =>
+    Opt(t) | Edit(t) | Secret(t) | Personal(t, ..) | NotPersonal(t, _) =>
       t.bare()
     t => t
   }
@@ -69,7 +69,7 @@ fn TypePlan::around(self : TypePlan, is_it : (TypePlan) -> Bool) -> Bool {
     return true
   }
   match self {
-    Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | NotPersonal(t, _) =>
+    Opt(t) | Edit(t) | Secret(t) | Personal(t, ..) | NotPersonal(t, _) =>
       t.around(is_it)
     _ => false
   }
@@ -82,12 +82,12 @@ pub fn TypePlan::nullable(self : TypePlan) -> Bool {
 
 ///|
 pub fn TypePlan::personal(self : TypePlan) -> Bool {
-  self.around(t => t is Personal(_, _))
+  self.around(t => t is Personal(_, ..))
 }
 
 ///|
 pub fn TypePlan::on_record(self : TypePlan) -> Bool {
-  self.around(t => t is Personal(_, true))
+  self.around(t => t is Personal(_, on_record=true))
 }
 
 ///|
@@ -115,7 +115,7 @@ pub fn TypePlan::points_to(self : TypePlan) -> String? {
 pub fn TypePlan::optional_twice(self : TypePlan) -> Bool {
   match self {
     Opt(t) => t.nullable() || t.optional_twice()
-    Edit(t) | Secret(t) | Personal(t, _) | NotPersonal(t, _) | List(t) =>
+    Edit(t) | Secret(t) | Personal(t, ..) | NotPersonal(t, _) | List(t) =>
       t.optional_twice()
     Record(r) => r.items.iter().any(i => i.ty.optional_twice())
     _ => false
@@ -126,7 +126,7 @@ pub fn TypePlan::optional_twice(self : TypePlan) -> Bool {
 /// Personal data that may be absent, as a computed column has it of another row: where there is no row
 /// there is nothing to erase, and where there was one, that it is erased can be told apart.
 pub fn TypePlan::personal_apart(self : TypePlan) -> Bool {
-  self is Opt(Personal(t, _)) && !t.personal() && !t.personal_inside()
+  self is Opt(Personal(t, ..)) && !t.personal() && !t.personal_inside()
 }
 
 ///|
@@ -134,7 +134,7 @@ pub fn TypePlan::personal_apart(self : TypePlan) -> Bool {
 /// personal in it is what there is.
 pub fn TypePlan::apart(self : TypePlan) -> TypePlan {
   match self {
-    Personal(Opt(inner), on_record) => Opt(Personal(inner, on_record))
+    Personal(Opt(inner), on_record~) => Opt(Personal(inner, on_record~))
     other => Opt(other)
   }
 }
@@ -144,7 +144,7 @@ pub fn TypePlan::apart(self : TypePlan) -> TypePlan {
 pub fn TypePlan::secret_of_none(self : TypePlan) -> Bool {
   match self {
     Secret(t) => t.nullable() || t.secret_of_none()
-    Opt(t) | Edit(t) | Personal(t, _) | NotPersonal(t, _) | List(t) =>
+    Opt(t) | Edit(t) | Personal(t, ..) | NotPersonal(t, _) | List(t) =>
       t.secret_of_none()
     Record(r) => r.items.iter().any(i => i.ty.secret_of_none())
     _ => false
@@ -156,7 +156,7 @@ pub fn TypePlan::secret_of_none(self : TypePlan) -> Bool {
 pub fn TypePlan::unsaid(self : TypePlan) -> Bool {
   match self {
     Text(_, _) | Json | Blob => true
-    Personal(_, _) | NotPersonal(_, _) => false
+    Personal(_, ..) | NotPersonal(_, _) => false
     Opt(t) | Edit(t) | Secret(t) | List(t) => t.unsaid()
     Record(r) => r.items.iter().any(i => i.ty.unsaid())
     _ => false
@@ -168,7 +168,7 @@ pub fn TypePlan::unsaid(self : TypePlan) -> Bool {
 /// item of a record says it for itself: the record may stand where it is personal and where it is not.
 pub fn TypePlan::said_both(self : TypePlan) -> Bool {
   match self {
-    Personal(t, _) => t.denies() || t.said_both()
+    Personal(t, ..) => t.denies() || t.said_both()
     NotPersonal(t, _) => t.personal() || t.said_both()
     Opt(t) | Edit(t) | Secret(t) | List(t) => t.said_both()
     Record(r) => r.items.iter().any(i => i.ty.said_both())
@@ -181,7 +181,7 @@ pub fn TypePlan::said_both(self : TypePlan) -> Bool {
 fn TypePlan::denies(self : TypePlan) -> Bool {
   match self {
     NotPersonal(_, _) => true
-    Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | List(t) => t.denies()
+    Opt(t) | Edit(t) | Secret(t) | Personal(t, ..) | List(t) => t.denies()
     _ => false
   }
 }
@@ -191,7 +191,7 @@ fn TypePlan::denies(self : TypePlan) -> Bool {
 /// them. Erased, such a value could not be read back.
 pub fn TypePlan::personal_inside(self : TypePlan) -> Bool {
   match self {
-    Opt(t) | Secret(t) | List(t) | Personal(t, _) =>
+    Opt(t) | Secret(t) | List(t) | Personal(t, ..) =>
       t.personal() || t.personal_inside()
     Edit(t) | NotPersonal(t, _) => t.personal_inside()
     Record(r) => r.items.iter().any(i => i.ty.personal_inside())
@@ -226,7 +226,7 @@ pub fn TypePlan::reasons(self : TypePlan) -> Array[(String, String)] {
   match self {
     NotPersonal(t, why) => [("not_personal", why), ..t.reasons()]
     Points(_, why) => [("points_to", why)]
-    Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | List(t) => t.reasons()
+    Opt(t) | Edit(t) | Secret(t) | Personal(t, ..) | List(t) => t.reasons()
     Record(r) => r.items.map(i => i.ty.reasons()).flatten()
     _ => []
   }
@@ -252,7 +252,7 @@ pub fn TypePlan::walk(self : TypePlan, visit : (TypePlan) -> Unit) -> Unit {
     | Opt(t)
     | Edit(t)
     | Secret(t)
-    | Personal(t, _)
+    | Personal(t, ..)
     | NotPersonal(t, _) => t.walk(visit)
     Record(r) => r.items.each(i => i.ty.walk(visit))
     _ => ()
@@ -263,7 +263,7 @@ pub fn TypePlan::walk(self : TypePlan, visit : (TypePlan) -> Unit) -> Unit {
 /// Whether there is anything personal or secret in a value of this type, however deep.
 pub fn TypePlan::hides(self : TypePlan) -> Bool {
   match self {
-    Secret(_) | Personal(_, _) => true
+    Secret(_) | Personal(_, ..) => true
     NotPersonal(t, _) | Opt(t) | Edit(t) | List(t) => t.hides()
     Record(r) => r.items.iter().any(i => i.ty.hides())
     _ => false

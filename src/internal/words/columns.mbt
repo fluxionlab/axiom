@@ -107,7 +107,7 @@ fn Teller::bare(self : Teller, ty : @plan.TypePlan) -> String {
       })
       "record(\{cells.join(", ")})"
     }
-    Opt(_) | Edit(_) | Secret(_) | Personal(_, _) | NotPersonal(_, _) =>
+    Opt(_) | Edit(_) | Secret(_) | Personal(_, ..) | NotPersonal(_, _) =>
       abort("a type without the words around it")
   }
 }

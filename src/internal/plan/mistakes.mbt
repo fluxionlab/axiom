@@ -218,7 +218,7 @@ pub fn TypePlan::mistakes(
     | Opt(t)
     | Edit(t)
     | Secret(t)
-    | Personal(t, _)
+    | Personal(t, ..)
     | NotPersonal(t, _) => t.mistakes(at, out)
     Text(_, _)
     | Int

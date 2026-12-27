@@ -138,7 +138,7 @@ async fn Work::layer(
         let stand = event.stand(was)
         let eyes = was.eyes(event=stand.event, was?=stand.was)
         for by in all {
-          lined.push((by.0, eyes))
+          lined.push((by.of, eyes))
         }
       }
     }
@@ -311,7 +311,8 @@ async fn Work::said_of(
   let eyes = self.eyes(event=stand.event, was?=stand.was)
   let by = []
   for one in seat.by {
-    by.push((self.ask(() => @eval.value(one.0, eyes)), one.1))
+    let of = self.ask(() => @eval.value(one.of, eyes))
+    by.push(@plan.InOrder::{ of, rising: one.rising, })
   }
   Some({ place: seat.place, strand: seat.strand, by, cause: event.row, })
 }
@@ -821,7 +822,7 @@ async fn Work::go_through(self : Work, call : Call, after : Bool) -> Piece {
 async fn Work::unwatched_sort(
   self : Work,
   entity : String,
-  by : Array[(String, Bool)],
+  by : Array[@plan.InOrder[String]],
   ids : Array[String],
   row : (String) -> Eyes,
 ) -> Unit {

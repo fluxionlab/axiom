@@ -261,19 +261,19 @@ async fn Work::with_key(
 async fn Work::sort(
   self : Work,
   entity : String,
-  by : Array[(String, Bool)],
+  by : Array[@plan.InOrder[String]],
   ids : Array[String],
   row : (String) -> Eyes,
 ) -> Unit {
   let values : Map[String, Array[@plan.Value]] = Map([])
   self.read_ahead(ids, id => {
     for o in by {
-      ignore(row(id).read(Row({ entity, id, }), o.0))
+      ignore(row(id).read(Row({ entity, id, }), o.of))
     }
   })
   for id in ids {
     values[id] = self.ask(() => {
-      by.map(o => row(id).read(Row({ entity, id, }), o.0))
+      by.map(o => row(id).read(Row({ entity, id, }), o.of))
     })
   }
   let mut bad = false
@@ -292,7 +292,7 @@ async fn Work::sort(
           }
       }
       if c != 0 {
-        return if o.1 { c } else { -c }
+        return if o.rising { c } else { -c }
       }
     }
     if @plan.RowKey::{ entity, id: a, }.before({ entity, id: b, }) {

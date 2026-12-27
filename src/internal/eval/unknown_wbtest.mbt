@@ -8,7 +8,7 @@ let of_each_kind : Array[(String, @plan.Ast)] = [
   ("text", Lit(Text("a"))),
   ("number", Lit(Int(1L))),
   ("yes or no", Lit(Bool(true))),
-  ("erased", Cell(Host, path("gone", Personal(Text(0, 9), false)))),
+  ("erased", Cell(Host, path("gone", Personal(Text(0, 9), on_record=false)))),
   ("record", Cell(Host, path("edit", Edit(Int)))),
 ]
 

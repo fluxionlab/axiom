@@ -132,7 +132,7 @@ pub(all) struct Seat {
   place : Int32
   /// Those of one place that go by what can be compared have the same.
   strand : Int32
-  by : Array[(@plan.Ast, Bool)]
+  by : Array[@plan.InOrder[@plan.Ast]]
 }
 
 ///|
@@ -210,7 +210,10 @@ pub fn Seats::of(
     i
   }
   let befores : Array[(Int32, Int32)] = []
-  let by : Array[(Array[(@plan.Ast, Bool)], String)?] = Array::make(n, None)
+  let by : Array[(Array[@plan.InOrder[@plan.Ast]], String)?] = Array::make(
+    n,
+    None,
+  )
   let goes_by = (i : Int32, line : @plan.LinePlan, pen : String) => {
     match by[i] {
       None => by[i] = Some((line.by, pen))

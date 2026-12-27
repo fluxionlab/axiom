@@ -39,7 +39,7 @@ pub fn filled(
 ///|
 fn filled_value(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
   match (ty, value) {
-    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+    (Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) | Opt(ty), _) =>
       filled_value(ty, value)
     (Edit(ty), One(cells)) if cells.get("to") is Some(to) =>
       One({ "to": filled_value(ty, to) })
@@ -55,7 +55,7 @@ fn absent(ty : @plan.TypePlan) -> @plan.Value? {
   match ty {
     Opt(_) => Some(Null)
     Edit(_) => Some(One(Map([])))
-    Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) => absent(ty)
+    Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _) => absent(ty)
     _ => None
   }
 }
@@ -113,7 +113,7 @@ fn one(
 ) -> @plan.Value raise Unfit {
   match (ty, told) {
     (Opt(_), Null) => Null
-    (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), _) =>
+    (Opt(ty) | Secret(ty) | Personal(ty, ..) | NotPersonal(ty, _), _) =>
       one(ty, told, at)
     (Edit(ty), _) => One({ "to": one(ty, told, at) })
     // Null is a value of JSON as any other.
