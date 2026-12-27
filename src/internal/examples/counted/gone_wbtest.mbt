@@ -225,13 +225,14 @@ fn each_crate(
     Crate,
     Clears,
   ],
+  through~ : @m.Through[Crate] = crate_pen.rows_in_turn(crate.f.nr.rising()),
 ) -> @m.Step[Clears] {
   @m.each(
     crate,
     within=crate.f.cellar,
     of=e => e[i.cellar],
     where_=(x, _) => x[crate.f.state].among([Open]),
-    through=crate_pen.rows_in_turn(crate.f.nr.rising()),
+    through~,
     door=@m.still_open(why="a cellar is filled once"),
     cases,
   )
@@ -265,13 +266,18 @@ let nested : @m.Module = @m.module_(
     })
     w.when_asked(clears_first, (i, _) => {
       [
-        each_crate(i, (x, e) => {
-          @m.when(x[f.sort].equals(@m.lit(0L)), crate_pen.apply(x.remove())).otherwise(
-            chit_pen.births(_ => {
-              [chit.f.cellar.from(e[i.cellar]), chit.f.nr.from(x[f.nr])]
-            }),
-          )
-        }),
+        // One that is removed takes others along, and each chit has the next number.
+        each_crate(
+          i,
+          through=chit_pen.also_in_turn(crate_pen.rows_in_turn(f.nr.rising())),
+          (x, e) => {
+            @m.when(x[f.sort].equals(@m.lit(0L)), crate_pen.apply(x.remove())).otherwise(
+              chit_pen.births(_ => {
+                [chit.f.cellar.from(e[i.cellar]), chit.f.nr.from(x[f.nr])]
+              }),
+            )
+          },
+        ),
       ]
     })
     w.when_asked(weighs_each, (i, _) => [each_by_its_hook(i, false)])

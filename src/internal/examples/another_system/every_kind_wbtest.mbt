@@ -227,6 +227,22 @@ fn process_of(p : @m.Part) -> @plan.ProcessPlan raise {
 }
 
 ///|
+/// What is done when each of these timers is due.
+fn steps_when_due(
+  timers : Array[(@m.Timer[Errand], Array[@m.Step[@m.Answer[Errand, @m.Due]]])],
+) -> Array[@plan.StepPlan] raise {
+  let out = []
+  let module_ = @m.module_("m", timers.map(t => t.0.part()), wires=w => {
+    timers.each(t => w.on(t.0.due(), t.1))
+  })
+  for part in module_.plan(@kernel.Cap::mint()).parts {
+    guard part is Timer(timer) else { fail("a timer") }
+    out.append(timer.steps)
+  }
+  out
+}
+
+///|
 fn kinds_in(asts : Array[@plan.Ast]) -> Map[String, Unit] {
   let out = Map([])
   asts.each(ast => ast.walk(x => out[kind_of(x).0] = ()))
@@ -293,11 +309,7 @@ test "every kind of expression is tried in every place that takes one" {
   // A failure names nobody.
   let nobody = ["still counts"]
   let (timers, _, _) = due_every_kind()
-  let due = @m.module_("m", [], wires=w => {
-      timers.each(t => w.on(t.0.due(), t.1))
-    }).plan(@kernel.Cap::mint()).wires
-    .map(w => w.steps)
-    .flatten()
+  let due = steps_when_due(timers)
   for
     slot in [
       ("due", due, places, ["answered", "still counts"]),
