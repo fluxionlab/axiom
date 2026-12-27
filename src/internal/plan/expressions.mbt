@@ -27,7 +27,6 @@ pub fn Program::caused(self : Program) -> Array[CausedPlan] {
     waits: _,
     settings: _,
     digest_keys: _,
-    contacts: _,
     unfinished: _,
     unrecorded: _,
     roots: _,

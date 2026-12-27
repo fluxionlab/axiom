@@ -173,9 +173,6 @@ fn Print::going(
         "EXISTS (SELECT 1 FROM \{@names.kernel_table(Erasing)} g WHERE g.\"who\" = '\{to}' AND g.\"id\" \{whom})"
       }
       any.push(going(o.to, "= \{id}"))
-      if self.account_of(o.to, id) is Some((to, account)) {
-        any.push(going(to, "IN \{account}"))
-      }
     }
   }
   if any.is_empty() {
@@ -185,37 +182,6 @@ fn Print::going(
     )
   }
   self.any(any)
-}
-
-///|
-/// Of somebody without an account, whose row has this id: the account that has turned out to be his,
-/// if one has. It tells the entity of the account, and what selects its id.
-fn Print::account_of(
-  self : Print,
-  entity : String,
-  id : String,
-) -> (String, String)? raise @run.Stop {
-  guard self.program.contacts.iter().find_first(c => c.entity == entity)
-    is Some(c) &&
-    c.never is None else {
-    return None
-  }
-  guard self.program.entity(c.same_as) is Some(e) &&
-    e.column(c.account) is Some(account) &&
-    account.ty.points_to() is Some(to) else {
-    raise Broken("\{c.same_as}.\{c.account} names no account")
-  }
-  let conds = ["w.\{@names.column(c.contact)} = \{id}"]
-  if c.while_ is Some((state, those)) {
-    let those = those.map(s => self.text(s))
-    conds.push("w.\{@names.column(state)} IN (\{those.join(", ")})")
-  }
-  Some(
-    (
-      to,
-      "(SELECT w.\{@names.column(c.account)} FROM \{self.from(c.same_as)} w WHERE \{self.all(conds)})",
-    ),
-  )
 }
 
 ///|
@@ -233,7 +199,7 @@ fn Print::walk_from(
 ///|
 /// The columns that bring one column of the row, under this name and what follows it: `?` whether he
 /// may see it, `!` whether it was erased; where a look at it is kept on record, `#` the row it is in,
-/// `@1` and on whose it is, and `=1` and on whose account that is where he had none.
+/// `@1` and on whose it is.
 fn Print::brings(
   self : Print,
   s : Scope,
@@ -295,28 +261,11 @@ fn Print::holder_and_owners(
     .bind(e => e.column(path.column))
     is Some({ ty: Opt(_), .. }),
     owners: place.owners,
-    accounts: self.accounts_of(place.owners),
   })
   for i, o in place.owners {
     let id = self.walk_from(s, place, o.path)
     out.push("\{id} AS \{@names.column("\{name}@\{i + 1}")}")
-    if self.account_of(o.to, id) is Some((_, account)) {
-      out.push("\{account} AS \{@names.column("\{name}=\{i + 1}")}")
-    }
   }
-}
-
-///|
-/// For each of them who has no account, of which entity the one is that may turn out to be his.
-fn Print::accounts_of(
-  self : Print,
-  owners : Array[@plan.OwnerPlan],
-) -> Array[String?] raise @run.Stop {
-  let out = []
-  for o in owners {
-    out.push(self.account_of(o.to, "").map(a => a.0))
-  }
-  out
 }
 
 ///|
@@ -346,14 +295,9 @@ fn Print::is_his(
     let why = self.applies(self.why(waiving_nothing(p.who), layer))
     for i, l in self.by.layers[:layer + 1] {
       for o in place.owners {
-        let account = self.account_of(o.to, "").map(a => a.0)
-        guard o.to == l.of || account == Some(l.of) else { continue }
+        guard o.to == l.of else { continue }
         let id = self.walk_from(s, place, o.path)
-        let whose = match self.account_of(o.to, id) {
-          Some((to, account)) if to == l.of => account
-          _ => id
-        }
-        let own = self.all([why, "\{whose} = \{self.caller(i)}"])
+        let own = self.all([why, "\{id} = \{self.caller(i)}"])
         if !any.contains(own) {
           any.push(own)
         }

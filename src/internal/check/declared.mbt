@@ -499,7 +499,9 @@ let declared : Array[Rule] = [
         w.entities.iter().any(e => e.columns.iter().any(c => w.unheld(e, c))) {
         []
       } else {
-        ["erases a \{e.name}, and nothing personal is held by one"]
+        [
+          "erases a \{e.name}, and nothing personal is held by one: say of what is his that he holds it (held_by). Something he has left as somebody else, before he had an account, goes with him when a rule brings that row into a state that erases it",
+        ]
       }
     }),
   },

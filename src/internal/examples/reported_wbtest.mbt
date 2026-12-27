@@ -96,8 +96,8 @@ let reported : Array[Example] = [
     [
       "== callers", "system", "Pupil.name text(0..9) personal of Pupil(id)", "Pupil.state state on|lost erases on lost",
       "== personal data that is reported, and whose it is", "Report.words: of Pupil(pupil_id)",
-      "Pupil: state = lost", "== interactions", "Report <- system", "  school_id: Slot, anyone's",
-      "  pupil_id: Pupil, anyone's, on its own because \"he may be of another school\"",
+      "Pupil: state = lost   [no rule brings one there, so nothing does]", "== interactions",
+      "Report <- system", "  school_id: Slot, anyone's", "  pupil_id: Pupil, anyone's, on its own because \"he may be of another school\"",
       "== refusals", "berth_taken: another Pupil has the same school_id, number, while state = on",
       "== declared, and NOT TOLD HERE YET", "Pupil: a key that holds in some states only (while_=)",
       "Report: digests its decision makes (digests)", "Report: that the same thing is done once (once=)",
@@ -110,8 +110,8 @@ let reported : Array[Example] = [
     [
       "== callers", "system", "Pupil.name text(0..9) personal of Pupil(id)", "Pupil.state state on|lost erases on lost",
       "== personal data that is reported, and whose it is", "Report.words: of the Pupil whose number is number and school_id is school_id",
-      "Pupil: state = lost", "== interactions", "Report <- system", "  school_id: Slot, anyone's",
-      "  pupil_id: Pupil, anyone's, on its own because \"he may be of another school\"",
+      "Pupil: state = lost   [no rule brings one there, so nothing does]", "== interactions",
+      "Report <- system", "  school_id: Slot, anyone's", "  pupil_id: Pupil, anyone's, on its own because \"he may be of another school\"",
       "== refusals", "berth_taken: another Pupil has the same school_id, number, while state = on",
       "== declared, and NOT TOLD HERE YET", "Pupil: a key that holds in some states only (while_=)",
       "Report: digests its decision makes (digests)", "Report: that the same thing is done once (once=)",
@@ -124,8 +124,8 @@ let reported : Array[Example] = [
     [
       "== callers", "system", "Pupil.name text(0..9) personal of Pupil(id)", "Pupil.state state on|lost erases on lost",
       "== personal data that is reported, and whose it is", "Report.words: NOBODY'S   [nobody says whose it is: while it is not done, erasing somebody does not reach it, and it is told of among what is unfinished until it is closed (held_by, held_by_one)]",
-      "Pupil: state = lost", "== interactions", "Report <- system", "  school_id: Slot, anyone's",
-      "  pupil_id: Pupil, anyone's, on its own because \"he may be of another school\"",
+      "Pupil: state = lost   [no rule brings one there, so nothing does]", "== interactions",
+      "Report <- system", "  school_id: Slot, anyone's", "  pupil_id: Pupil, anyone's, on its own because \"he may be of another school\"",
       "== refusals", "berth_taken: another Pupil has the same school_id, number, while state = on",
       "== declared, and NOT TOLD HERE YET", "Pupil: a key that holds in some states only (while_=)",
       "Report: digests its decision makes (digests)", "Report: that the same thing is done once (once=)",

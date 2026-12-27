@@ -56,10 +56,6 @@ pub fn[H, A] closed((Event[H, A], Raw[H, A]) -> Expr[H, A, Bool], or_refuse~ : R
 
 pub fn[E] condition(String, of~ : Entity[E], (Host[E, Named]) -> Expr[E, Named, Bool]) -> Condition[E]
 
-pub fn[C, J, U, K : Anchor + Own] contact(Entity[C], same_as~ : Entity[J], left~ : (J) -> Field[J, Id[C], Link], account~ : (J) -> Field[J, Id[U], K], while_? : (J) -> InStates[J], on_behalf? : String) -> Contact[C]
-
-pub fn[C] contact_without_accounts(Entity[C], why? : String) -> Contact[C]
-
 pub fn[E, R, K : Belongs] count(Entity[R], by~ : Field[R, Id[E], K], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Int64, Derived]
 
 pub let date : Type[Date]
@@ -394,11 +390,6 @@ pub fn[E, S : State] Columns::state(Self[E], String, all~ : Array[S], born~ : Ar
 pub struct Condition[E] {
   // private fields
 }
-
-pub struct Contact[C] {
-  // private fields
-}
-pub fn[C] Contact::part(Self[C]) -> Part
 
 pub struct Ctx[I, U] {
   // private fields

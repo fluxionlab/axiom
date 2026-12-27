@@ -89,16 +89,3 @@ pub(all) struct UnfinishedPlan {
   /// Milliseconds.
   apart : Int64
 }
-
-///|
-/// Somebody without an account, and how it is known which account he turned out to be.
-#derive(Eq, Debug)
-pub(all) struct ContactPlan {
-  entity : String
-  same_as : String
-  contact : String
-  account : String
-  while_ : (String, Array[String])?
-  on_behalf : String?
-  never : String?
-}

@@ -171,7 +171,7 @@ let own : Array[Example] = [
     graph([on, off], [on], erases=[{ text: "gone", next: [], }]),
     [
       "C18 X.state: erases on gone, which is no state of it: write one that can be reached",
-      "C18 X.state: erases a X, and nothing personal is held by one",
+      "C18 X.state: erases a X, and nothing personal is held by one: say of what is his that he holds it (held_by). Something he has left as somebody else, before he had an account, goes with him when a rule brings that row into a state that erases it",
     ],
   ),
   // ---- names and types

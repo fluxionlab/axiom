@@ -622,7 +622,9 @@ let ported : Array[Example] = [
     id: "q08",
     about: "erases on an entity nothing is held by",
     modules: [q08_m_],
-    refused: ["C18 Box.life: erases a Box, and nothing personal is held by one"],
+    refused: [
+      "C18 Box.life: erases a Box, and nothing personal is held by one: say of what is his that he holds it (held_by). Something he has left as somebody else, before he had an account, goes with him when a rule brings that row into a state that erases it",
+    ],
     listed: [],
   },
   {
@@ -719,7 +721,7 @@ test "the listing of what the examples stand next to" {
       #|User.phone text(0..200) personal, on_record of User(id)
       #|User.standing state active|suspended
       #|== erased on
-      #|User: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]
+      #|User: NEVER ERASED by a state   [no state of it erases him, so nothing does]
       #|
     ),
   )

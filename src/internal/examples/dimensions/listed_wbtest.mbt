@@ -52,12 +52,6 @@ let names : Array[(String, String?)] = {
         "it asks by a query, which has a row, whether something holds by now",
       ),
     ),
-    (
-      "part Contact",
-      Some(
-        "whose something is when a contact turns out to be somebody: examples/writes goes through it",
-      ),
-    ),
     ("found ById", None),
     ("found ByMaybe", elsewhere("counted/odd_wbtest")),
     ("found ByKey", None),
@@ -204,7 +198,6 @@ fn name_of(part : @plan.PartPlan) -> String {
     Unfinished(_) => "part Unfinished"
     Query(_) => "part Query"
     Wait(_) => "part Wait"
-    Contact(_) => "part Contact"
   }
 }
 
