@@ -8,7 +8,7 @@ priv struct Unsure {
   /// The entity of the row the rule is about.
   entity : String
   /// What those may change that have their turn before it.
-  changes : Changes
+  changes : @plan.Changes
   /// What is foretold to be written by then into the row it is about.
   host : Turning
   /// The same of the row that causes it, where it is not what the row is taken to have.

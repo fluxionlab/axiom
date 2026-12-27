@@ -73,8 +73,7 @@ fn Judge::look(
     only_about,
     turn: None,
     own: May::new(),
-    keyed,
-    coming,
+    near: @order.Near::listed(coming, keyed),
     crowds,
     ways: Map([]),
     lacks: Ref(false),
@@ -310,11 +309,12 @@ fn Judge::look_in_turn(
           None
         },
       }
-      let (coming, keyed) = making.found_by(standing, place, i, handed)
-      if side.cut {
-        let (c, k) = self.whatever(side.rule.step.entity)
-        coming.append(c)
-        keyed.append(k)
+      let (coming, keyed) = if side.cut {
+        // What those make who are here is among it. To list that as well would take the more the more there are.
+        let (coming, keyed) = self.whatever(side.rule.step.entity)
+        ([..handed, ..coming], keyed)
+      } else {
+        making.found_by(standing, place, i, handed)
       }
       // It is told the same as before, so that it does the same.
       if !(told.get(i) is Some((c, k)) && c == coming && k == keyed) {

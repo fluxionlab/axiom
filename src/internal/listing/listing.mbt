@@ -223,6 +223,33 @@ fn comes_later(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
 }
 
 ///|
+/// A rule that finds its row by a column which it changes itself. Where one dispatch causes it many times, nobody can
+/// look for all the rows at once: which one the second is about is told only once the first has been done.
+fn one_by_one(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
+  let program = @check.declared_in(modules)
+  let out = []
+  for c in program.caused() {
+    // What somebody asks for has one turn. Where no order is said, nobody finds what another has changed.
+    guard c.step.line is Some(_) && !(c.ask is Some(_) && c.step.host is At(_)) else {
+      continue
+    }
+    let by = program
+      .finds_by_what_it_changes(c.step)
+      .map(x => "\{@words.told(x.0)}.\{@words.told(x.1)}")
+    guard by is [_, ..] else { continue }
+    let by = by.join(", ")
+    let line = [
+      "\{place([c.step.name])}: it finds its \{c.step.entity} by \{by} and changes that as well, so that of many turns in one dispatch each has to look for its row by itself, and takes statements of its own",
+      "  to have all of them done at once, let it only find the \{c.step.entity} and make a row that names it, and let that row's birth cause the change, found by its id; each then finds its row by what stood in \{by} before any of them",
+    ]
+    if !out.contains(line) {
+      out.push(line)
+    }
+  }
+  out
+}
+
+///|
 /// The whole listing. Its order goes by name, not by the order of the declarations or by how they
 /// are divided into modules. `judged`: what the check comes to of which rule is first; none where the declarations have
 /// other mistakes, for it is not asked then.
@@ -282,6 +309,7 @@ pub fn listing(
     ..section("read when it is sent", read_anew(modules)),
     ..section("what is no new version", no_new_version(interactions, entities)),
     ..section("what may still come later", comes_later(modules)),
+    ..section("rules that have their turns one by one", one_by_one(modules)),
     ..section(
       "rules of which the ids may tell which is first",
       judged.map_or([], j => j.ties.map(told_by_ids)),

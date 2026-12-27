@@ -668,8 +668,8 @@ fn Work::foretell_birth(
 /// there once more.
 priv struct Gathered {
   stands : Array[Array[Stand]]
-  /// Of each node, by the entity and the id of what has caused it.
-  of_row : Array[Map[(String, String), Array[Int32]]]
+  /// Of each node, by the entity and the id of what has caused it, and by what stands in it.
+  of_row : Array[Map[(String, String, Int32), Array[Int32]]]
 }
 
 ///|
@@ -683,9 +683,22 @@ fn Gathered::new(nodes : Int32) -> Gathered {
 ///|
 fn Gathered::put(self : Gathered, node : Int32, stand : Stand) -> Unit {
   self.of_row[node]
-  .get_or_init((stand.event.entity(), stand.event.id()), () => [])
+  .get_or_init(stand.name(), () => [])
   .push(self.stands[node].length())
   self.stands[node].push(stand)
+}
+
+///|
+/// Alike for any two that are alike.
+fn Stand::name(self : Stand) -> (String, String, Int32) {
+  let mark = (at : At) => {
+    cells_of(at).map_or(0, cells => @plan.mark_of(cells, x => x))
+  }
+  (
+    self.event.entity(),
+    self.event.id(),
+    mark(self.event) ^ (self.was.map_or(0, mark) + 1).hash(),
+  )
 }
 
 ///|
@@ -718,7 +731,7 @@ fn Work::comes_by(
 /// Adds it to those of a node, where it is not among them.
 fn Stand::goes_to(self : Stand, all : Gathered, node : Int32) -> Unit {
   let same = (a : At, b : At) => a.same_row(b) && cells_of(a) == cells_of(b)
-  if all.of_row[node].get((self.event.entity(), self.event.id())) is Some(at) {
+  if all.of_row[node].get(self.name()) is Some(at) {
     for i in at {
       let one = all.stands[node][i]
       if same(one.event, self.event) &&

@@ -100,6 +100,7 @@ fn each_casket(
   take? : Int32,
   if_none? : @m.Refusal,
   ordered~ : Bool = true,
+  any_order? : String,
   place? : Int32,
 ) -> @m.Step[ClearShed] {
   let f = casket.f
@@ -110,6 +111,7 @@ fn each_casket(
       of=e => e[i.shed],
       where_=(_, _) => @m.lit(true),
       order_by=if ordered { [f.k.rising()] } else { [] },
+      any_order?,
       if_none~,
       take?,
       cases,
@@ -127,6 +129,10 @@ async fn cleared(
   expect : String,
   rules : (ClearShed) -> Array[@m.Step[ClearShed]],
   in_it~ : Int64 = 3L,
+  shows~ : Array[(String, String)] = [
+    ("Casket", "\"k\", \"n\""),
+    ("Receipt", "\"says\", 0"),
+  ],
 ) -> Unit {
   let f = casket.f
   let mod = @m.module_(
@@ -134,35 +140,29 @@ async fn cleared(
     [shed.part(), casket.part(), receipt.part(), clear_shed.part()],
     wires=w => w.when_asked(clear_shed, (i, _) => rules(i)),
   )
-  came(
-    name,
-    expect,
-    mod,
-    [("Casket", "\"k\", \"n\""), ("Receipt", "\"says\", 0")],
-    async fn(t) {
-      let here = t.seed(shed, [@trial.holds(shed.f.n, 1L)])
-      let ids : Array[@m.Id[Casket]] = []
-      for k in [1L, 2L, 3L] {
-        ids.push(
-          t.seed(casket, [
-            @trial.holds(f.shed, here),
-            @trial.holds(f.inside, if k == in_it { Some(ids[0]) } else { None }),
-            @trial.holds(f.k, k),
-            @trial.holds(f.n, 0L),
-          ]),
-        )
-      }
-      ignore(
-        t
-        .app()
-        .dispatch(clear_shed, by=t.door().system("c"), [
-          clear_shed.f.shed.to(here),
-          clear_shed.f.named.to(ids[1]),
-          clear_shed.f.last.to(ids[2]),
+  came(name, expect, mod, shows, async fn(t) {
+    let here = t.seed(shed, [@trial.holds(shed.f.n, 1L)])
+    let ids : Array[@m.Id[Casket]] = []
+    for k in [1L, 2L, 3L] {
+      ids.push(
+        t.seed(casket, [
+          @trial.holds(f.shed, here),
+          @trial.holds(f.inside, if k == in_it { Some(ids[0]) } else { None }),
+          @trial.holds(f.k, k),
+          @trial.holds(f.n, 0L),
         ]),
       )
-    },
-  )
+    }
+    ignore(
+      t
+      .app()
+      .dispatch(clear_shed, by=t.door().system("c"), [
+        clear_shed.f.shed.to(here),
+        clear_shed.f.named.to(ids[1]),
+        clear_shed.f.last.to(ids[2]),
+      ]),
+    )
+  })
 }
 
 ///|
@@ -191,6 +191,24 @@ async test "all caskets of a shed are removed, and one was in another" {
   // There was one, whatever has become of the others.
   cleared("there has to be one", " | ", i => {
     [each_casket(i, is_removed, if_none=no)]
+  })
+}
+
+///|
+/// One casket goes, whichever it is, and with it what is in it. There is no second of which it would have to be said who
+/// is first, though one of those that could have been taken is in another. The shed is all that is shown: which casket
+/// it is hangs on their ids.
+async test "whichever casket is taken, no order has to be said where it is the only one" {
+  cleared("one of the three", "1 0", shows=[("Shed", "\"n\", 0")], i => {
+    [
+      each_casket(
+        i,
+        is_removed,
+        ordered=false,
+        any_order="they are alike",
+        take=1,
+      ),
+    ]
   })
 }
 

@@ -85,6 +85,8 @@ async fn Work::foresee(
   // These too only become more, and where one of them is not told apart any more it stays so.
   let mut crowds : Array[Crowds] = Array::makei(n, _ => Map([]))
   let ways : Map[@plan.RowKey, Array[Array[Int32]]] = Map([])
+  // The same by the turn that comes last in it.
+  let ending : Map[(@plan.RowKey, Int32), Array[Array[Int32]]] = Map([])
   for pass = 0; pass < most_passes; {
     let now = twins.pair_up(steps, mays, was.facts())
     let mut unread = false
@@ -98,9 +100,8 @@ async fn Work::foresee(
     })
     let round = layer.copy(standing=kept)
     let next = mays.copy()
-    let making = @order.Making::of(next)
+    let making = @order.Making::of(next, apart=true)
     for i in line {
-      let (coming, keyed) = making.found_by(now, place, i, handed.came)
       let lacks = Ref(false)
       let guess : @order.Guess = {
         ground: was,
@@ -115,8 +116,7 @@ async fn Work::foresee(
         only_about: false,
         turn: None,
         own: mays[i],
-        keyed,
-        coming,
+        near: making.near(now, place, i, handed.came),
         crowds: crowded[i],
         ways,
         lacks,
@@ -143,8 +143,18 @@ async fn Work::foresee(
           let all = ways.get_or_init(one.row, () => [])
           for its in one.ways {
             // Where it comes about through fewer of them, it does so for all the others too.
-            if !all.iter().any(way => way.iter().all(j => its.contains(j))) {
+            let goes = (way : Array[Int32]) => {
+              way.iter().all(j => its.contains(j))
+            }
+            if !its
+              .iter()
+              .any(j => {
+                ending.get((one.row, j)) is Some(all) && all.iter().any(goes)
+              }) {
               all.push(its)
+              if its is [.., last] {
+                ending.get_or_init((one.row, last), () => []).push(its)
+              }
             }
           }
         }
@@ -1121,6 +1131,10 @@ fn Work::judge_once_more(
     if !(calls[i].step.host is Each({ order: By(_), .. })) {
       if notes {
         self.note_old_rows(calls[i], may)
+      }
+      // Of a set of which one row is taken there is no second to meet it.
+      guard !(calls[i].step.host is Each({ take: Some(1), .. })) else {
+        continue
       }
       let hits = @order.rows_clash(self, may)
       if hits is [_, ..] {
