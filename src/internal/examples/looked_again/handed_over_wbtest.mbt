@@ -140,6 +140,43 @@ fn lay_by(
 }
 
 ///|
+/// `by_rule`: a rule lays it.
+fn trays_of(
+  tray : @m.Entity[Tray],
+  lay : @m.Interaction[Lay, Unit, @m.System],
+  by_rule~ : Bool,
+) -> Array[@m.Module] {
+  let by = card.f.tray
+  [
+    @m.module_("trays", [tray.part(), card.part(), lay.part()], wires=w => {
+      if by_rule {
+        w.when_asked(lay, (i, _) => {
+          [
+            @m.at(tray, e => @m.by_id(e[i.tray]), (t, e) => {
+              @m.always(
+                card_pen.births(_ => {
+                  [card.f.tray.from(t.id()), card.f.n.from(e[i.n])]
+                }),
+              )
+            }),
+          ]
+        })
+      }
+      w.compute(tray.f.count, @m.count(card, by~))
+      w.compute(tray.f.sum, @m.sum(card, by~, value=x => x[card.f.n]))
+      w.compute(
+        tray.f.last,
+        @m.latest(card, by~, value=c => c[card.f.n], order=c => c[card.f.n]),
+      )
+      w.compute(
+        tray.f.first,
+        @m.earliest(card, by~, value=c => c[card.f.n], order=c => c[card.f.n]),
+      )
+    }),
+  ]
+}
+
+///|
 /// The tray has a five and a six. What it comes to where `many` cards of `n` more are laid, and how many there are then.
 async fn laid(
   read : Read,
@@ -151,59 +188,37 @@ async fn laid(
   let tray = trays(holds)
   let lay = lay_by(tray, read, by_rule)
   let by = card.f.tray
-  let module_ = @m.module_("trays", [tray.part(), card.part(), lay.part()], wires=w => {
-    if by_rule {
-      w.when_asked(lay, (i, _) => {
-        [
-          @m.at(tray, e => @m.by_id(e[i.tray]), (t, e) => {
-            @m.always(
-              card_pen.births(_ => {
-                [card.f.tray.from(t.id()), card.f.n.from(e[i.n])]
-              }),
-            )
-          }),
-        ]
-      })
-    }
-    w.compute(tray.f.count, @m.count(card, by~))
-    w.compute(tray.f.sum, @m.sum(card, by~, value=x => x[card.f.n]))
-    w.compute(
-      tray.f.last,
-      @m.latest(card, by~, value=c => c[card.f.n], order=c => c[card.f.n]),
-    )
-    w.compute(
-      tray.f.first,
-      @m.earliest(card, by~, value=c => c[card.f.n], order=c => c[card.f.n]),
-    )
-  })
-  on_new("trays_\{read.name()}_\{holds}_\{by_rule}", [module_], async fn(
-    t,
-    system,
-  ) {
-    let out = []
-    for one in cards {
-      let (n, many) = one
-      let id = t.seed(tray, [])
-      for n in [5L, 6L] {
-        ignore(t.seed(card, [@trial.holds(by, id), @trial.holds(card.f.n, n)]))
+  on_new(
+    "trays_\{read.name()}_\{holds}_\{by_rule}",
+    trays_of(tray, lay, by_rule~),
+    async fn(t, system) {
+      let out = []
+      for one in cards {
+        let (n, many) = one
+        let id = t.seed(tray, [])
+        for n in [5L, 6L] {
+          ignore(
+            t.seed(card, [@trial.holds(by, id), @trial.holds(card.f.n, n)]),
+          )
+        }
+        let said = said_by(() => {
+          ignore(
+            t
+            .app()
+            .dispatch(lay, by=system, [
+              lay.f.tray.to(id),
+              lay.f.n.to(n),
+              lay.f.many.to(many),
+            ]),
+          )
+        })
+        let said = if said.contains("it went by") { "stops" } else { said }
+        out.push("\{said} \{t.row(tray, id).unwrap()[tray.f.count]}")
       }
-      let said = said_by(() => {
-        ignore(
-          t
-          .app()
-          .dispatch(lay, by=system, [
-            lay.f.tray.to(id),
-            lay.f.n.to(n),
-            lay.f.many.to(many),
-          ]),
-        )
-      })
-      let said = if said.contains("it went by") { "stops" } else { said }
-      out.push("\{said} \{t.row(tray, id).unwrap()[tray.f.count]}")
-    }
-    let how = "\{read.name()}, by a rule \{by_rule}, held \{holds}"
-    assert_eq((how, out.join(", ")), (how, comes_to))
-  })
+      let how = "\{read.name()}, by a rule \{by_rule}, held \{holds}"
+      assert_eq((how, out.join(", ")), (how, comes_to))
+    },
+  )
 }
 
 ///|

@@ -70,8 +70,8 @@ fn World::cell(
   guard entity.column(column) is Some(c) else {
     raise Nonsense("\{spot.entity} has no \{column}")
   }
-  // Where nothing was computed there is nothing of anybody.
-  let nothing = c.ty is Opt(_) && row[column] is Null
+  // Where there is nothing there is nothing of anybody.
+  let nothing = c.ty.nullable() && row[column] is Null
   if c.ty.personal() && !nothing {
     for o in c.owners {
       if !o.shared &&

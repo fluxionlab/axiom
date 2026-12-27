@@ -120,6 +120,8 @@ fn chain(many : Int32) -> Array[String] raise {
 test "the last of a chain, of which nothing is said, meets each of those before it, and they do not meet" {
   assert_eq(chain(3), ["0 2", "1 2"])
   assert_eq(chain(10), Array::makei(9, k => "\{k} 9"))
+  // Were there twice as many cases with each rule more, this one would not come to an end: it once took a quarter of an hour.
+  assert_eq(chain(30), Array::makei(29, k => "\{k} 29"))
 }
 
 ///|

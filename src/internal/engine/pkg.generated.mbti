@@ -32,6 +32,7 @@ pub struct Engine {
   table : @order.Table
   // private fields
 }
+pub fn Engine::asked_anew(Self) -> Map[String, Int32]
 pub fn Engine::broke(Self) -> Array[String]
 pub fn Engine::layer_notes(Self) -> Array[String]
 pub fn Engine::loose_ends(Self) -> (Array[String], Array[String])

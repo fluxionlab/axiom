@@ -556,7 +556,7 @@ pub fn[T] secret(t : Type[T]) -> Type[Secret[T]] {
 }
 
 ///|
-/// Personal data. After the person is erased it reads as `Erased`, which is neither empty text nor
+/// Personal data. What was there reads as `Erased` after the person is erased, which is neither empty text nor
 /// `Known(None)`. Only erasing makes it: an application can take `Erased` apart, not make one.
 #derive(Eq)
 pub enum Personal[T] {
@@ -623,6 +623,10 @@ fn[T] apart(t : Type[Personal[T?]]) -> Type[Personal[T]?] {
 ///|
 /// Data about a person, erased with him. It is the outermost word: `personal(opt(text(…)))`. A
 /// column has to say whose it is, with `held_by`.
+///
+/// Where it may be empty, what was there reads as `Erased` once he is erased, and what was empty still reads as
+/// `Known(None)`: to rules, decisions and queries alike. So whoever may see it can still tell whether anything was there.
+/// Whoever may not see it can tell nothing.
 pub fn[T] personal(t : Type[T]) -> Type[Personal[T]] {
   personal_as(t, false)
 }

@@ -619,8 +619,13 @@ async fn Work::hold_for(
   if self.once_more() {
     return
   }
-  let wanted = self.ask(() => {
-    self.collect(
+  // What another may do that is not told of this one's turn is done, or comes after it.
+  let on = match rule {
+    Some(rule) => self.since_then(node, rule)
+    None => self
+  }
+  let wanted = on.ask(() => {
+    on.collect(
       _ => [stand],
       hint=true,
       only=node,
@@ -629,6 +634,7 @@ async fn Work::hold_for(
       born?,
     )
   })
+  self.same_moment(on)
   self.hold_late(wanted)
 }
 

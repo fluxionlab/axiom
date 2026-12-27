@@ -502,18 +502,28 @@ async test "where it points at none, and where what is there is empty, there is 
     assert_eq(s.does("IsMarked", s.other, 3L), "done")
     assert_eq(s.before(), "3 -")
   })
-  // Of whoever is erased it is told that there was something.
+  // Of whoever is erased it is told that there was something, and only where there was.
   on_each("derived_harbour_empty_gone", [its.module_], async fn(t) {
-    let s = its.shore(t)
-    assert_eq(s.does("SailsOn", s.other, 0L), "done")
-    ignore(
-      t
-      .app()
-      .dispatch(goes_home, by=t.door().system("the harbour"), [
-        goes_home.f.person.to(s.keeper),
-      ]),
-    )
-    assert_eq(s.before(), "1 erased")
+    for had in [true, false] {
+      let s = its.shore(t)
+      let (from, to) = if had { (s.one, s.other) } else { (s.other, s.one) }
+      if !had {
+        assert_eq(s.does("Sails", from, 0L), "done")
+      }
+      assert_eq(s.does("SailsOn", to, 0L), "done")
+      ignore(
+        t
+        .app()
+        .dispatch(goes_home, by=t.door().system("the harbour"), [
+          goes_home.f.person.to(s.keeper),
+        ]),
+      )
+      let all = s.before().split("; ").map(x => x.to_owned()).collect()
+      assert_true(
+        all.contains(if had { "1 erased" } else { "- -" }),
+        msg=all.join("; "),
+      )
+    }
   })
 }
 

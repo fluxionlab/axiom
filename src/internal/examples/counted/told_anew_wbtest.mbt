@@ -3,23 +3,9 @@
 // anew of each panel is read for all of them at once.
 
 ///|
-/// Whoever looks after a panel, and how high up they are. That never changes.
-struct Porter {
-  level : @m.Field[Porter, Int64, @m.Fixed]
-}
-
-///|
-let porter_pen : @m.Pen[Porter] = @m.pen(@m.name("Porter"), c => {
-  level: c.col("level", @m.int),
-})
-
-///|
-let porter : @m.Entity[Porter] = porter_pen.entity()
-
-///|
 struct Panel {
   hall : @m.Field[Panel, @m.Id[Hall], @m.Link]
-  porter : @m.Field[Panel, @m.Id[Porter], @m.Link]
+  porters : @m.Field[Panel, Int64, @m.Fixed]
   /// How high it hangs. Nothing goes by that.
   height : @m.Field[Panel, Int64, @m.Mutable]
   many : @m.Field[Panel, Int64, @m.Derived]
@@ -29,7 +15,7 @@ struct Panel {
 ///|
 let panel_pen : @m.Pen[Panel] = @m.pen(@m.name("Panel"), c => {
   hall: c.refers("hall_id", hall.name),
-  porter: c.refers("porter_id", porter.name),
+  porters: c.col("porters", @m.int),
   height: c.mutable("height", @m.int),
   many: c.derived("many", @m.int),
   last: c.derived("last", @m.opt(@m.int)),
@@ -43,7 +29,7 @@ let panel : @m.Entity[Panel] = panel_pen.entity()
 let looked_after : @m.Condition[Panel] = @m.condition(
   "looked_after",
   of=panel,
-  x => x[panel.f.porter.then(porter.f.level)].at_least(@m.lit(1L)),
+  x => x[panel.f.porters].at_least(@m.lit(1L)),
 )
 
 ///|
@@ -168,7 +154,6 @@ struct Pins {
   /// All panels in one hall, or each in its own.
   one : @m.Field[Pins, Bool, @m.Told]
   halls : @m.Appends[Pins, Hall]
-  porters : @m.Appends[Pins, Porter]
   bowls : @m.Appends[Pins, Bowl]
   patrons : @m.Appends[Pins, Patron]
   panels : @m.Appends[Pins, Panel]
@@ -186,7 +171,6 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
     many: i.arg("many", @m.int),
     one: i.arg("one", @m.bool),
     halls: i.appends(hall),
-    porters: i.appends(porter),
     bowls: i.appends(bowl),
     patrons: i.appends(patron),
     panels: i.appends(panel),
@@ -209,10 +193,9 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
         its = hall_pen.numbered(ctx, i.halls, [hall.f.state.born(Open)])
         out.push(its.row())
       }
-      let who = porter_pen.numbered(ctx, i.porters, [porter.f.level.to(1L)])
       let on = panel_pen.numbered(ctx, i.panels, [
         panel.f.hall.to(its.id()),
-        panel.f.porter.to(who.id()),
+        panel.f.porters.to(1L),
         panel.f.height.to(0L),
       ])
       if first is None {
@@ -229,7 +212,6 @@ let pins : @m.Interaction[Pins, Unit, @m.System] = @m.interaction(
         poster.f.state.born(Open),
       ])
       out.append([
-        who.row(),
         on.row(),
         one.row(),
         pin_pen.row(i.pins, [pin.f.poster.to(one.id())]),
@@ -294,7 +276,6 @@ let told_anew : @m.Module = @m.module_(
   "told_anew",
   [
     hall.part(),
-    porter.part(),
     patron.part(),
     bowl.part(),
     panel.part(),
@@ -459,8 +440,18 @@ async fn told_anew_of(
   does : async (Yard, String, String) -> Unit,
   good : String,
 ) -> String? {
+  told_apart(sent_anew(does, good, [1, 4, 12, 60]))
+}
+
+///|
+/// What is sent when this is done to so many posters, after which `good` holds of every panel.
+async fn sent_anew(
+  does : async (Yard, String, String) -> Unit,
+  good : String,
+  amounts : Array[Int32],
+) -> Array[(Int32, Array[Sent])] {
   let all = []
-  for many in [1, 4, 12, 60] {
+  for many in amounts {
     let under : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
     let yard = Yard::open(under, told_anew, [])
     let born = yard.does(pins, yard.door.system("the yard"), [
@@ -482,7 +473,7 @@ async fn told_anew_of(
     assert_eq(rows[0].get_at(0), Some(Int(many.to_int64())))
     under.close()
   }
-  told_apart(all)
+  all
 }
 
 ///|
@@ -537,9 +528,12 @@ async test "what goes along with a row that goes is read at once, and what goes 
 }
 
 ///|
-/// The trace of each is there already: it is the same thing told again.
+/// The trace of each is there already: it is the same thing told again. Which panel each leaves something on is not
+/// known before its turn, its own or the spare one, so numbers are drawn for both and those of the other go back: that is
+/// the second time `_Number_` is written. The spare one is that of the first: where there is one poster alone they are
+/// the same, and nothing goes back.
 async test "many causes in one layer each bear a row that is numbered on its own, and one that is there already" {
-  let wrong = told_anew_of(
+  let all = sent_anew(
     async fn(yard, bowl_id, _) {
       ignore(
         yard.does(takes_down, yard.door.system("the yard"), [
@@ -548,15 +542,34 @@ async test "many causes in one layer each bear a row that is numbered on its own
       )
     },
     "p.\"many\" = 0 AND (SELECT count(*) FROM \"Shred\" s WHERE s.\"panel_id\" = p.\"id\" AND s.\"no\" = 1) = 1 AND (SELECT count(*) FROM \"Trace\" t WHERE t.\"panel_id\" = p.\"id\") = 1",
+    [1, 2, 3, 4, 12, 20, 60],
   )
-  if wrong is Some(why) {
+  assert_eq(
+    all.map(one => {
+      let numbers = one.1
+        .iter()
+        .filter(s => s.sql.has_prefix("INSERT INTO \"_Number_\""))
+        .count()
+      (one.0, one.1.length(), numbers)
+    }),
+    [
+      (1, 25, 1),
+      (2, 26, 2),
+      (3, 26, 2),
+      (4, 26, 2),
+      (12, 26, 2),
+      (20, 26, 2),
+      (60, 26, 2),
+    ],
+  )
+  if told_apart(all[1:].to_owned()) is Some(why) {
     fail(why)
   }
 }
 
 ///|
-/// The total of the hall goes by who looks after each panel, and that is as it was.
-async test "nothing a total goes by is another, and what it goes by is not read" {
+/// The total of the hall goes by how many look after each panel, and they are as many as before.
+async test "nothing a total goes by is another, and the total is not written" {
   for many in [1, 4, 60] {
     let yard = Yard::open(@driver.SqliteDriver::open_memory(), told_anew, [])
     let system = yard.door.system("the yard")
@@ -574,14 +587,15 @@ async test "nothing a total goes by is another, and what it goes by is not read"
         ]),
       )
     })
-    assert_eq(
+    let written = (what : String) => {
       sent
       .iter()
-      .filter(s => s.sql.contains("\"Porter\""))
+      .filter(s => kind_of(s.sql) == Write && s.sql.contains("\"\{what}\""))
       .map(s => s.sql)
-      .collect(),
-      [],
-    )
+      .collect()
+    }
+    assert_false(written("Panel").is_empty())
+    assert_eq(written("Hall"), [])
     let rows = yard.watched.under.query(
       "SELECT (SELECT count(*) FROM \"Panel\" WHERE \"height\" = 1), (SELECT \"total\" FROM \"Hall\")",
       [],
