@@ -107,7 +107,7 @@ pub(all) struct Coming {
   cells : Map[String, Holding]
   left : Array[Map[String, Holding]]
   keys : Array[Place]
-  through : Array[Int32]
+  ways : Array[Array[Int32]]
   by : String
 }
 
@@ -164,7 +164,7 @@ pub(all) struct Known {
   row : @plan.RowKey
   cells : Map[String, Holding]
   so : Map[String, @plan.Value]
-  through : Array[Int32]
+  ways : Array[Array[Int32]]
 }
 
 pub struct Layer {
@@ -192,7 +192,8 @@ pub(all) struct May {
   any_does : Array[Place]
   each : Array[May]
   came : Array[Coming]
-  nth : Map[@plan.RowKey, Array[Int32]]
+  nth : Map[(@plan.RowKey, Array[Int32]), Array[Int32]]
+  made : Map[(@plan.RowKey, String, Bool), Array[Int32]]
   gives : Map[Place, Array[Holding?]]
   lost : Bool
   mut about : Place?
@@ -201,6 +202,7 @@ pub(all) struct May {
   mut purpose : Purpose
 }
 pub fn May::asked(Self, &Ground, Place) -> Bool
+pub fn May::births(Self) -> Int32
 pub fn May::crowded(Self, Map[String, Map[String, Holding]], Int32) -> Bool
 pub fn May::done(Self, &Ground, Place) -> Array[Does]
 pub fn May::given_to(Self, @plan.RowKey, String) -> Array[Holding?]

@@ -171,11 +171,11 @@ async fn Work::foresee(
       if !unread {
         for one in next[i].came {
           let all = ways.get_or_init(one.row, () => [])
-          // Where it comes about through fewer of them, it does so for all the others too.
-          if !all
-            .iter()
-            .any(way => way.iter().all(j => one.through.contains(j))) {
-            all.push(one.through)
+          for its in one.ways {
+            // Where it comes about through fewer of them, it does so for all the others too.
+            if !all.iter().any(way => way.iter().all(j => its.contains(j))) {
+              all.push(its)
+            }
           }
         }
       }
@@ -242,7 +242,7 @@ fn Standing::pair_up(
 
 ///|
 /// Each time through there is more that may change, or less that is known, and there is an end to both: see
-/// `Coming::through` and `May::crowded`. A few times are enough where the rules are few. This many only keep a
+/// `Coming::ways` and `May::crowded`. A few times are enough where the rules are few. This many only keep a
 /// mistake in here from holding its locks for ever.
 let most_passes : Int32 = 1000
 
@@ -266,9 +266,9 @@ fn measure(
     common: 0,
   }
   for may in mays {
-    much.came += may.came.length()
+    much.came += may.births()
     for one in may.came {
-      much.cells += one.cells.length()
+      much.cells += one.cells.length() * one.ways.length()
     }
     much.places += may.asks.length() + may.does.length()
     much.any += may.any_asks.length() + may.any_does.length()

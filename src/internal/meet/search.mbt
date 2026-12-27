@@ -99,7 +99,7 @@ fn Judge::look(
   // What it does for one row it may find done when it comes to the next.
   if side.rule.step.host is (Each({ order: By(_), .. }) | At(OrBorn(_, ..))) {
     let size = (may : May) => {
-      (may.does.length(), may.asks.length(), may.came.length())
+      (may.does.length(), may.asks.length(), may.births())
     }
     for _ in 0..<20 {
       let next = look({ ..guess, own: may, })
