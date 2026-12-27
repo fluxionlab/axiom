@@ -7,12 +7,16 @@ priv struct Index {
   /// The names that more than one of them has.
   shared : Map[String, Unit]
   facts : Facts
+  /// What is computed from the rows of each entity, and its place.
+  taken : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// Of each entity the columns by which rows are looked for: the references, and those that stand in a key.
   found_by : Map[String, Array[String]]
   /// The entities of which a rule can remove a row.
   can_go : Map[String, Unit]
+  /// Those with a key that replays of which a rule makes rows that go by when that was received.
+  by_received : Array[String]
   shut : Array[Shut]
   /// The references that are written once, and never again: of which entity, and which column.
   once : Map[(String, String), Unit]
@@ -32,8 +36,10 @@ fn Index::new(program : @plan.Program) -> Index {
     steps[step.name] = step
     nth[step.name] = i
   }
+  let taken : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   for place, d in program.derived {
+    taken.get_or_init(d.source, () => []).push((place, d))
     if @land.line_in_sql(d) is Some(_) {
       lines.get_or_init(d.source, () => []).push((place, d))
     }
@@ -81,9 +87,11 @@ fn Index::new(program : @plan.Program) -> Index {
     nth,
     shared,
     facts: Facts::new(program),
+    taken,
     lines,
     found_by,
     can_go,
+    by_received: program.replays_by_received(),
     shut: shut_doors(steps),
     once: written_once(program),
     firm: Map([]),

@@ -67,6 +67,8 @@ pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? rai
 
 pub async fn received_all(&@driver.TransactionConn, Tables, Array[String]) -> Map[String, Received] raise @run.Stop
 
+pub async fn received_of_births(&@driver.TransactionConn, Tables, String, Array[(String, Int64)]) -> Map[String, Int64] raise @run.Stop
+
 pub async fn rows_of(&@driver.TransactionConn, Tables, Array[Owner]) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop
 
 pub async fn settle(&@driver.TransactionConn, Tables, Trouble, why~ : String?, at~ : Int64) -> Unit raise @run.Stop

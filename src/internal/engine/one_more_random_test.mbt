@@ -2,8 +2,9 @@
 // let them grow, something that refuses after each layer or not, and the decision going by any of the sets.
 // Things go too, others are made with the number of one that is gone, two rules find or make the same one, and a
 // new one is made another by a rule it causes itself. A rule goes through all of them or one, and would refuse; and
-// whoever asks leaves, which erases what is his of the things when all is done. Whether it has to stop is worked out
-// from all the states the things have gone through, by itself.
+// whoever asks leaves, which erases what is his of the things when all is done. The decision may go by one number of
+// the box as well, which rules work out anew from what it was, or which counts the things. Whether it has to stop is
+// worked out from all the states the things have gone through, by itself.
 
 ///|
 /// What one of the rules does. The thing is told by its `n`.
@@ -17,8 +18,22 @@ priv enum Does {
   Finds(Int64, m~ : Int64, kind~ : Int64)
   /// All there are, or this one, are gone through, and one with too great an `m` would be refused.
   Looks(Int64?)
+  /// The sum of the box becomes another number.
+  Sums(From)
   /// Whoever asks leaves. When all is done, what is said of his things is erased.
   Leaves
+}
+
+///|
+/// What the new sum is worked out from: the old one, read of the row itself, or of what has caused the rule and is
+/// that very row or leads to it, or as it was before that; or nothing of it, a number or how many things there are.
+#derive(Eq)
+priv enum From {
+  OfItself
+  OfTheCause
+  AsItWas
+  OfNothing
+  OfAnother
 }
 
 ///|
@@ -29,6 +44,8 @@ priv enum Which {
   OfKind(Int64)
   /// Those of which what was said is erased.
   Erased
+  /// There is never one.
+  Nobody
 }
 
 ///|
@@ -63,6 +80,7 @@ fn Which::has(self : Which, one : Seen?) -> Bool {
     WithM(m) => one.m == m
     OfKind(kind) => one.kind == kind
     Erased => one.erased
+    Nobody => false
   }
 }
 
@@ -70,6 +88,7 @@ fn Which::has(self : Which, one : Seen?) -> Bool {
 fn Which::plan(self : Which) -> @plan.Ast {
   match self {
     All => yes
+    Nobody => same(of_line("n"), number(-1L))
     WithM(m) => same(of_line("m"), number(m))
     OfKind(kind) => same(of_line("kind"), number(kind))
     Erased =>
@@ -92,6 +111,8 @@ priv struct MadeUp {
   /// The `m` and the kind of those that are there: the first has `n` 1.
   there : Array[Seen]
   read : Which
+  /// What it goes by besides: this one number of the box.
+  one : String?
   ready : Which
   layers : Array[Array[Does]]
   /// What a new one causes itself, when the layer after the one that has made it is done.
@@ -104,7 +125,7 @@ priv struct MadeUp {
 /// What makes this thing one of those; None where they all are.
 fn toward(which : Which, n : Int64) -> Does? {
   match which {
-    All | Erased => None
+    All | Erased | Nobody => None
     WithM(m) => Some(Makes(n, m~))
     OfKind(kind) => Some(Sorts(n, kind~))
   }
@@ -252,12 +273,43 @@ fn made_up(random : (Int32) -> Int32) -> MadeUp {
     let layer = random(3)
     layers[layer].insert(random(layers[layer].length() + 1), Leaves)
   }
+  let one = match random(14) {
+    0 | 1 => Some("sum")
+    2 => Some("things")
+    3 => Some("total")
+    4 => Some("ready")
+    _ => if leaves && random(3) == 0 { Some("ready") } else { None }
+  }
+  if one is Some(column) {
+    if column == "sum" {
+      for _ in 0..<(1 + random(2)) {
+        let layer = random(3)
+        let from = [OfItself, OfTheCause, AsItWas, OfNothing, OfAnother][random(
+            5,
+          )]
+        layers[layer].insert(random(layers[layer].length() + 1), Sums(from))
+      }
+    }
+    if random(2) == 0 {
+      asks[random(3)] = Some(column)
+    }
+  }
+  // Often nothing but the one number can have become another.
+  let read = if one is Some(_) && random(3) > 0 { Nobody } else { read }
   let own = match random(8) {
     0 => Some(Gets(aimed()))
     1 => Some(Becomes(random(2).to_int64()))
     _ => None
   }
-  { there, read, ready, layers: without_made_and_removed(layers), own, asks, }
+  {
+    there,
+    read,
+    one,
+    ready,
+    layers: without_made_and_removed(layers),
+    own,
+    asks,
+  }
 }
 
 ///|
@@ -278,6 +330,10 @@ fn without_made_and_removed(layers : Array[Array[Does]]) -> Array[Array[Does]] {
     })
   })
 }
+
+///|
+/// More than any of the numbers comes to.
+let too_many : Int64 = 1L << 50
 
 ///|
 fn MadeUp::program(
@@ -327,6 +383,23 @@ fn MadeUp::program(
               { if_: Otherwise, then: Skip(Some("it is fine")), },
             ],
           }
+        }
+        Sums(from) => {
+          // No two of them add up to the same.
+          let more = number(1L << (layer * 10 + i))
+          let value = match from {
+            OfItself => plus(of_box("sum"), more)
+            OfTheCause | AsItWas if layer == 0 =>
+              plus(
+                cell(Event, "Go", "sum", Int, hops=[hop("box", "Box")]),
+                more,
+              )
+            OfTheCause => plus(cell(Event, "Box", "sum", Int), more)
+            AsItWas => plus(cell(Was, "Box", "sum", Int), more)
+            OfNothing => plus(number(1L << 40), more)
+            OfAnother => plus(of_box("things"), plus(number(1L << 41), more))
+          }
+          step("r\{layer}\{i}", "Box", host, [Set(put("sum", value))])
         }
         Leaves =>
           step(
@@ -399,7 +472,7 @@ fn MadeUp::program(
       gates.push(@plan.GatePlan::{
         column: "state",
         state,
-        cond: at_most(column, 999L).cond,
+        cond: at_most(column, too_many).cond,
         or_refuse: refusal("never"),
       })
     }
@@ -424,7 +497,7 @@ fn MadeUp::program(
       reads~,
       gates~,
       checks=match self.asks[2] {
-        Some(column) => [at_most(column, 999L)]
+        Some(column) => [at_most(column, too_many)]
         None => []
       },
       wires=[on("Full", steps[1]), on("Shut", steps[2]), ..own],
@@ -480,6 +553,33 @@ fn MadeUp::program(
 }
 
 ///|
+/// The decision goes by this one number of the box as well.
+fn MadeUp::reads_one(
+  self : MadeUp,
+  reads : Array[@plan.GuardedPlan],
+  codes : @code.Codes,
+) -> (Array[@plan.GuardedPlan], @code.Codes) {
+  guard self.one is Some(column) &&
+    codes.get(Decide("Go")) is Some(Decide(decides)) else {
+    return (reads, codes)
+  }
+  let nth = reads.length()
+  (
+    [..reads, One(entity="Box", key=None, columns=[column], as_read=[])],
+    Map::from_array([
+      (
+        @plan.CodeKey::Decide("Go"),
+        @code.Code::Decide(async fn(port, told) {
+          guard told["box"] is Text(id) else { fail("there is no box") }
+          ignore(port.one(nth, id))
+          decides(port, told)
+        }),
+      ),
+    ]),
+  )
+}
+
+///|
 /// What the things go through. Each has an id here that is no other's, as numbers are given again.
 priv struct States {
   all : Array[Map[Int32, Seen]]
@@ -494,6 +594,9 @@ priv struct States {
   /// Which things are gone through: where the layer begins that does it, and where it is done. What another rule
   /// of that layer has done before it counts as done after it: it stops where it need not, and never the other way.
   looks : Array[(Int32, Int32, Array[Int32])]
+  /// By which of them the sum has last become another because of what it was; and whether it was given another.
+  mut summed : Int32?
+  mut given : Bool
   /// The one that the erasing leads to.
   mut erased : Int32?
   /// Where each layer begins.
@@ -513,6 +616,8 @@ fn MadeUp::states(self : MadeUp) -> States {
     shared: [],
     by_itself: [],
     looks: [],
+    summed: None,
+    given: false,
     erased: None,
     begins: [],
   }
@@ -548,6 +653,8 @@ fn MadeUp::states(self : MadeUp) -> States {
     for does in layer {
       match does {
         Leaves => left = true
+        Sums(OfNothing | OfAnother) => out.given = true
+        Sums(_) => out.summed = Some(out.all.length())
         Looks(n) => {
           let ids = []
           for id, one in now {
@@ -620,6 +727,81 @@ fn MadeUp::counted(self : MadeUp, column : String) -> Which? {
     "ready" => Some(self.ready)
     _ => None
   }
+}
+
+///|
+/// This number of the box, of these things.
+fn MadeUp::comes_to(
+  self : MadeUp,
+  column : String,
+  things : Map[Int32, Seen],
+) -> Int64 {
+  guard self.counted(column) is Some(which) else { return 0L }
+  let mut out = 0L
+  for _, one in things {
+    if which.has(Some(one)) {
+      out += if column == "total" { one.m } else { 1L }
+    }
+  }
+  out
+}
+
+///|
+/// Whether it has to stop for the one number the decision has gone by.
+fn MadeUp::one_has_to_stop(self : MadeUp, met : Map[String, Int32]) -> Bool {
+  guard self.one is Some(column) else { return false }
+  let meets = (what : String) => met[what] = met.get_or_default(what, 0) + 1
+  let gone_through = self.states()
+  let last = if column == "sum" {
+    guard gone_through.summed is Some(last) else {
+      if gone_through.given {
+        meets("the sum is given another number")
+      }
+      return false
+    }
+    let last_ways = []
+    for layer in self.layers {
+      for does in layer {
+        if does is Sums(from) && !(from is (OfNothing | OfAnother)) {
+          last_ways.push(from)
+        }
+      }
+    }
+    if last_ways is [from] {
+      let way = match from {
+        OfItself => "itself"
+        OfTheCause => "what has caused it"
+        _ => "what it was"
+      }
+      meets("the sum is worked out from \{way}")
+    }
+    last
+  } else {
+    let all = gone_through.all.map(s => self.comes_to(column, s))
+    let end = all.length() - 1
+    guard all[0] != all[end] else {
+      if all.iter().any(n => n != all[0]) {
+        meets("a total has become another, and is again what it was")
+      }
+      return false
+    }
+    let mut last = end
+    while all[last - 1] == all[end] {
+      last -= 1
+    }
+    last
+  }
+  let asked = gone_through.asked.any(a => a.1 == column && a.0 >= last)
+  let what = if column == "sum" { "the sum" } else { "a total" }
+  let by = if gone_through.erased == Some(last) {
+    " by the erasing"
+  } else {
+    ""
+  }
+  meets(
+    "\{what} has become another\{by}: \{if asked { "asked for" } else { "stops" }}",
+  )
+  !asked
 }
 
 ///|
@@ -823,6 +1005,18 @@ fn have_to_come_up() -> Array[String] {
     out.push("one more \{what}: counted")
     out.push("one more \{what}: not")
   }
+  for
+    what in [
+      "the sum has become another", "a total has become another", "a total has become another by the erasing",
+    ] {
+    out.push("\{what}: asked for")
+    out.push("\{what}: stops")
+  }
+  out.append([
+    "the sum is given another number", "a total has become another, and is again what it was",
+    "the sum is worked out from itself", "the sum is worked out from what has caused it",
+    "the sum is worked out from what it was",
+  ])
   for between in ["asked for between", "nothing between"] {
     for first in ["counted", "not"] {
       for second in ["counted", "not"] {
@@ -843,7 +1037,7 @@ async test "made up: it stops where one more or another one has not been counted
       None => otherwise
     }
   }
-  let many = number("AXIOM_RANDOM_MANY", 1000)
+  let many = number("AXIOM_RANDOM_MANY", 2000)
   let first = number("AXIOM_RANDOM_FIRST", 1)
   let met : Map[String, Int32] = Map([])
   let mut stopped = 0
@@ -862,6 +1056,7 @@ async test "made up: it stops where one more or another one has not been counted
     }
     let one = made_up(random)
     let (reads, codes) = by_things(Some(one.read.plan()))
+    let (reads, codes) = one.reads_one(reads, codes)
     let mut how = ""
     @trial.on_sqlite(one.program(reads), codes, async fn(bench) {
       plainly(async fn() {
@@ -888,13 +1083,21 @@ async test "made up: it stops where one more or another one has not been counted
         )
       })
     })
-    let stops = one.has_to_stop(met)
+    let by_set = one.has_to_stop(met)
+    let by_one = one.one_has_to_stop(met)
+    let stops = by_set || by_one
     if stops {
       stopped += 1
     } else {
       through += 1
     }
-    let right = if stops { how.contains("it went by") } else { how == "done" }
+    let right = match (by_set, by_one) {
+      (false, false) => how == "done"
+      (false, true) => how.contains("it went by Box")
+      (true, false) =>
+        how.contains("it went by") && !how.contains("it went by Box")
+      (true, true) => how.contains("it went by")
+    }
     guard right else {
       fail(
         "seed \{seed}: it ends with \{how}, and has to \{if stops { "stop" } else { "go through" }}",
@@ -912,7 +1115,7 @@ async test "made up: it stops where one more or another one has not been counted
     println("TALLY seeds gone through = \{many}")
   }
   assert_eq(stopped + through, many)
-  if many >= 1000 {
+  if many >= 2000 {
     assert_eq(have_to_come_up().filter(what => !met.contains(what)), [])
   }
 }

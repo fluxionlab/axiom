@@ -74,6 +74,8 @@ priv struct Work {
   mut told_of_new : @land.Whose?
   /// How rows were born that are there already where one would have been made.
   old_births : Map[@plan.RowKey, @land.Birth]
+  /// When that was received which has put them there, of those where that matters.
+  old_received : Map[@plan.RowKey, Int64]
   /// What `whose` told each named row to hang on, by the item that names it.
   tied : Map[String, Array[@plan.RowKey]]
   /// The rows foretold to be born, whoever makes them: a set may have them in it by the time its turn
@@ -205,6 +207,26 @@ async fn[A] Work::read_ahead(
       }
     }
     guard !self.store.lacks.is_empty() else { return }
+    self.store.fetch(self.tx())
+  }
+}
+
+///|
+/// What `f` tells of each, once all that it asks is read: for all of them at once. Of those it cannot tell anything of
+/// there is nothing.
+async fn[A, B] Work::told_ahead(
+  self : Work,
+  all : Array[A],
+  f : (A) -> Array[B] raise @eval.Short,
+) -> Array[B] {
+  for ;; {
+    let out = []
+    for one in all {
+      out.append(self.quietly(() => f(one))) catch {
+        _ => ()
+      }
+    }
+    guard !self.store.lacks.is_empty() else { return out }
     self.store.fetch(self.tx())
   }
 }

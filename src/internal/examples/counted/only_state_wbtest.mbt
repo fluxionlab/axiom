@@ -162,6 +162,12 @@ fn only_state(counts : Counts_, another~ : Bool = false) -> @m.Module {
             of=e => e[i.yard],
             missing=not_found,
             where_=(_, _) => @m.lit(true),
+            // The new ones are of the yard as well.
+            through?=if another {
+              Some(load_pen.rows_in_turn(by=[load.f.nr.rising()]))
+            } else {
+              None
+            },
             (x, _) => {
               let more = [x.set(load.f.weight, x[load.f.weight] + @m.lit(1L))]
               if another {

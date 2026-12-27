@@ -396,6 +396,9 @@ impl @code.Port for Asking with fn now(self) {
 ///|
 impl @code.Port for Asking with fn received(self) {
   self.sure(() => self.open())
+  if self.work.asked is Some(asked) {
+    asked.by_received = true
+  }
   self.work.received
 }
 
@@ -496,7 +499,13 @@ async fn Work::decide(
   let (given, handed) = match self.handed_over {
     Some(handed_over) => handed_over
     None => {
-      self.asked = Some({ ask, cells, decide, then: Map([]), })
+      self.asked = Some({
+        ask,
+        cells,
+        decide,
+        by_received: false,
+        then: Map([]),
+      })
       self.decided_from = ids
       self.decision(ask, cells, decide)
     }
