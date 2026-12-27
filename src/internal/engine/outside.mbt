@@ -102,7 +102,7 @@ async fn answered(
   })
   work.finish({
     what: process,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     payload: masked_answer(plan, answer, cells),
     personal: [],
     same: None,
@@ -292,7 +292,7 @@ async fn due(
   let waits = there && work.ask(() => @eval.holds(timer.while_, eyes))
   work.finish({
     what: name,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     payload: Map([]),
     personal: [],
     same: None,

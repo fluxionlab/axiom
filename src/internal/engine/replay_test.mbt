@@ -31,7 +31,6 @@ let small : @plan.PolicyPlan = {
   where_: Apply(Less, [Cell(Line, of_slip("note", Int)), number(100L)]),
   shows: ["due", "code", "state", "name"].map(c => {
     path: of_slip(c, slip.column(c).unwrap().ty),
-    even_if_hidden: None,
   }),
   only_by: [],
   only_to_exclude: false,
@@ -60,7 +59,7 @@ let slips : @plan.Program = {
     items: [item("slip", Id("Slip")), item("n", Int)],
     checks: [],
     once: None,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: [],
     decides: false,
     steps: [
@@ -335,7 +334,7 @@ let lots : @plan.Program = {
     items: [item("name", words), item("span", Span)],
     checks: [],
     once: None,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
   }
   let by_rule = {
     ..ask,

@@ -118,7 +118,7 @@ fn all_let_through(why : String) -> Array[@m.Module] {
     of=errand,
     to=person,
     allows=(_, _) => @m.lit(true),
-    shows=e => [e.slot.then(slot.f.title).see().even_if_hidden(why~)],
+    shows=e => [e.slot.then(slot.f.title).see()],
   )
   let one : @m.Query[SeenErrand] = @m.query(
     "one_errand",
@@ -243,7 +243,6 @@ test "whatever is let through is named in the listing, with its reason or that t
       #|Send: it goes by every Errand there is, and one that follows from it may come in, because "for this"
       #|Send: what is needed of a Errand is asked of it as it was before, though this may change it, because "for this"
       #|errands: what could not be done is only kept, and nobody is told, because "for this"
-      #|to_all: slot_id.title is shown although the row it is of may be hidden from him, because "for this"
     ),
   )
   // What nobody can see is no reason, and it is let through all the same.
@@ -284,7 +283,6 @@ test "whatever is let through is named in the listing, with its reason or that t
       #|Send: what is needed of a Errand is asked of it as it was before, though this may change it, and NO REASON is given
       #|claim.mail: it is said not to be personal, and NO REASON is given
       #|errands: what could not be done is only kept, and nobody is told, and NO REASON is given
-      #|to_all: slot_id.title is shown although the row it is of may be hidden from him, and NO REASON is given
     ),
   )
 }

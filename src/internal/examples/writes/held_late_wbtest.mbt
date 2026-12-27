@@ -225,7 +225,7 @@ async fn two_chits(
   }
   for ;; {
     let (one, other) = (made(1L), made(3L))
-    if (one.text(cap) < other.text(cap)) == one_first {
+    if (one.text() < other.text()) == one_first {
       return (one, other)
     }
     no_chits(t)
@@ -250,7 +250,7 @@ fn cause_of(
       layers: [],
       until: None,
     },
-    cells={ "one_id": Text(one.text(cap)), "other_id": Text(other.text(cap)) },
+    cells={ "one_id": Text(one.text()), "other_id": Text(other.text()) },
     seen={},
   )
 }

@@ -207,10 +207,7 @@ fn[S] an_enter(
 
 ///|
 /// It says itself in which state it is made, and whoever calls it need not know.
-let enter : @m.Interaction[Enter, Unit, Hand] = an_enter(
-  "Enter",
-  @m.done(ignoring=[entry.f.state.ignored()]),
-)
+let enter : @m.Interaction[Enter, Unit, Hand] = an_enter("Enter", @m.done())
 
 ///|
 let enter_and_tell : @m.Interaction[Enter, Entered, Hand] = an_enter(

@@ -65,7 +65,6 @@ pub struct Tilt {
 pub fn outcomes(tilt : @m.Entity[Tilt]) -> Unit {
   ignore(tilt.outcome(t => t.state)) //! 4018
   ignore(tilt.outcome_or_number(t => t.state)) //! 4018
-  ignore(tilt.f.state.ignored()) //! 4018
 }
 
 ///|

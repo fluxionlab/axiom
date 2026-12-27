@@ -354,7 +354,7 @@ async fn asked_of(
     items: [],
     checks: [],
     needs: [],
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: [..ask.appends, EACH],
     steps: [],
     decides: true,

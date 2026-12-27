@@ -461,9 +461,9 @@ async fn KegCase::comes_to(self : KegCase, store : @app.Store) -> String {
               until: None,
             },
             cells={
-              "vat": Text(at.text(cap)),
-              "other": Text(other.text(cap)),
-              "keg": Text(one.text(cap)),
+              "vat": Text(at.text()),
+              "other": Text(other.text()),
+              "keg": Text(one.text()),
             },
             seen={},
           ),

@@ -9,16 +9,10 @@ pub struct See[E] {
 
 ///|
 /// Shows this column: one of the row itself, or one its references lead to. The policies of the
-/// entity over there do not come along by themselves.
+/// entity over there do not come along by themselves: it is shown whatever they say, and where they may not
+/// show it the listing of the application tells of it. After its owner was erased it is gone here too.
 pub fn[E, T, K : Readable] Field::see(self : Field[E, T, K]) -> See[E] {
-  { plan: { path: self.path(), even_if_hidden: None, }, }
-}
-
-///|
-/// The policies over there go by the state of that row, and here it is shown whatever that is, for
-/// this reason. After its owner was erased it is gone here too.
-pub fn[E] See::even_if_hidden(self : See[E], why~ : String = "") -> See[E] {
-  { plan: { ..self.plan, even_if_hidden: Some(why), }, }
+  { plan: { path: self.path(), }, }
 }
 
 ///|

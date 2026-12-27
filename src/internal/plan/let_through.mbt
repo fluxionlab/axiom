@@ -59,8 +59,6 @@ pub(all) enum Let {
   OnlyKeptWhereTurned
   /// What could not be done is only kept, and nobody has to look at it (`unfinished_only_kept`).
   NobodyLooks
-  /// The policy shows this although the row it is a column of may be hidden (`even_if_hidden`).
-  ShownThoughHidden(String)
   /// It goes by the moment it is done, however late that is (`even_late`).
   HoweverLate
   /// In one of its cases a rule does nothing (`skip`).

@@ -317,7 +317,7 @@ async fn lockers_come_to(
               layers: [],
               until: None,
             },
-            cells={ "room": Text(at.text(cap)), "one": Text(one.text(cap)) },
+            cells={ "room": Text(at.text()), "one": Text(one.text()) },
             seen={},
           ),
         ),

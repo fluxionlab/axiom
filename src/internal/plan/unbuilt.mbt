@@ -168,7 +168,7 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
   say(checks is [_, ..], "what holds among what is given (checks=)")
   say(needs is [_, ..], "what has to hold before anything is done (needs=)")
   say(once is Some(_), "that the same thing is done once (once=)")
-  say(!(outcome is Done(ignoring=[])), "what the caller is told (outcome=)")
+  say(!(outcome is Done), "what the caller is told (outcome=)")
   say(reads is [_, ..], "rows its decision reads (protects)")
   say(refuses is [_, ..], "what its decision refuses with (refuses)")
   say(digests is [_, ..], "digests its decision makes (digests)")

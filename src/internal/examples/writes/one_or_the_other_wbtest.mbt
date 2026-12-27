@@ -657,7 +657,7 @@ async test "whoever it may come to is held, wherever it is asked whether he coun
     if counts &&
       (third || !(told is WhereThereIs)) &&
       free.val is Some(free) &&
-      free.contains(a.text(@kernel.Cap::mint())) {
+      free.contains(a.text()) {
       fail("he counts, and somebody else could change that before it is done")
     }
   }

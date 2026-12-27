@@ -128,7 +128,7 @@ priv struct Says_he_was {
 let says_he_was : @m.Interaction[Says_he_was, Unit, @m.System] = @m.interaction(
   "SaysHeWas",
   who=@m.system,
-  outcome=@m.done(ignoring=[was_he.f.said.ignored()]),
+  outcome=@m.done(),
   i => {
     left: i.arg_id(
       "left_id",

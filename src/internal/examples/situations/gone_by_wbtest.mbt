@@ -293,8 +293,8 @@ async fn tins_come_to(
               until: None,
             },
             cells={
-              "cellar": Text(at.text(cap)),
-              "tin": Text(one.text(cap)),
+              "cellar": Text(at.text()),
+              "tin": Text(one.text()),
               "told": Int(n),
             },
             seen={},

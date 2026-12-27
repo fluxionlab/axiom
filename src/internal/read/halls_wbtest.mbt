@@ -183,16 +183,7 @@ let as_guest : @m.Grant[Booking] = @m.grant(
   of=booking,
   to=someone,
   allows=(b, me) => b[booking.f.guest].equals(me.id()),
-  shows=b => {
-    [
-      b.state.see(),
-      b.price.see(),
-      b.slot
-      .then(slot.f.title)
-      .see()
-      .even_if_hidden(why="who has booked knows what"),
-    ]
-  },
+  shows=b => [b.state.see(), b.price.see(), b.slot.then(slot.f.title).see()],
 )
 
 ///|
@@ -208,10 +199,7 @@ let as_host : @m.Grant[Booking] = @m.grant(
       b.state.see(),
       b.price.see(),
       b.payout.see(),
-      b.slot
-      .then(slot.f.title)
-      .see()
-      .even_if_hidden(why="it is a slot of the hall"),
+      b.slot.then(slot.f.title).see(),
     ]
   },
 )

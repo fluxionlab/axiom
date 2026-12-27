@@ -11,12 +11,7 @@ let own : Grant[Kiosk] = grant(
   of=kiosk,
   to=clerk,
   allows=(k, me) => k[kiosk.f.owner].equals(me.id()),
-  shows=k => {
-    [
-      k.tag.see(),
-      k.owner.then(kiosk.f.open).see().even_if_hidden(why="it is on the door"),
-    ]
-  },
+  shows=k => [k.tag.see(), k.owner.then(kiosk.f.open).see()],
 )
 
 ///|
@@ -34,11 +29,8 @@ test "a policy says who, which rows, which columns" {
     Apply(Equal, [Cell(Line, kiosk.f.owner.path()), MineId]),
   )
   assert_eq(own.plan.shows, [
-    { path: tag_at([]), even_if_hidden: None, },
-    {
-      path: open_at([hop("owner")]),
-      even_if_hidden: Some("it is on the door"),
-    },
+    { path: tag_at([]), },
+    { path: open_at([hop("owner")]), },
   ])
   assert_eq(own.plan.only_by, [])
   assert_true(!own.plan.only_to_exclude)

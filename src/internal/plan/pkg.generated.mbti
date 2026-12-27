@@ -538,7 +538,6 @@ pub(all) enum Let {
   NeverAsked
   OnlyKeptWhereTurned
   NobodyLooks
-  ShownThoughHidden(String)
   HoweverLate
   Skipped
 }
@@ -769,7 +768,7 @@ pub(all) enum OrderedPlan {
 pub(all) enum OutcomePlan {
   StateOf(entity~ : String, column~ : String)
   StateOrNumber(entity~ : String, column~ : String)
-  Done(ignoring~ : Array[(String, String)])
+  Done
 }
 
 #derive(Eq, @debug.Debug)
@@ -1059,7 +1058,6 @@ pub(all) struct SaidPlan {
 #derive(Eq, @debug.Debug)
 pub(all) struct SeePlan {
   path : Path
-  even_if_hidden : String?
 }
 
 #derive(Eq, @debug.Debug)

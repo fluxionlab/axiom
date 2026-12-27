@@ -243,7 +243,7 @@ async test "an answer that tells of a row that is not there writes nothing and i
       // There never was one, there is none any more, and it is the id of something else.
       @m.Id::parse("01890a5d-ac96-774b-bcce-b302099a8057"),
       closed,
-      @m.Id::parse(other.text(@kernel.Cap::mint())),
+      @m.Id::parse(other.text()),
     ]
     for id in nowhere {
       let answers = [

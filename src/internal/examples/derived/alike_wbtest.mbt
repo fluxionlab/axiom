@@ -349,13 +349,13 @@ async fn Desk::by(
 ) -> String {
   let cap = self.t.under().env.cap
   let cells : @plan.Cells = {
-    "room_id": Text(self.room.text(cap)),
+    "room_id": Text(self.room.text()),
     "who": Int(self.who),
     "week": what.1.map_or(@plan.Value::Null, week => Int(week)),
   }
   if what.0 != opens.name {
-    cells["person_id"] = Text(self.he.text(cap))
-    cells["entry_id"] = Text(self.entry.text(cap))
+    cells["person_id"] = Text(self.he.text())
+    cells["entry_id"] = Text(self.entry.text())
     cells["hours"] = Int(what.2)
     cells["no"] = Int(what.2)
   }

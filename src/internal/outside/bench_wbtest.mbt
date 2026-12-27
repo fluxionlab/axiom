@@ -294,7 +294,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     checks: [],
     needs: [],
     once: Some(Reported(["number"], sent_as=["letter"])),
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: [],
     ones: [],
     reads: [],

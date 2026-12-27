@@ -363,7 +363,7 @@ fn[E, P] Trial::host(
   process : @model.Process[E, P],
   id : @model.Id[E],
 ) -> @plan.RowKey {
-  { entity: process.plan(self.cap).entity, id: id.text(self.cap), }
+  { entity: process.plan(self.cap).entity, id: id.text(), }
 }
 
 ///|
@@ -411,9 +411,7 @@ pub async fn[E] Trial::row(
   of : @model.Entity[E],
   id : @model.Id[E],
 ) -> @model.Row[E]? {
-  let rows = self.found(of, " WHERE t.\"id\" = \{self.one()}", [
-    Text(id.text(self.cap)),
-  ])
+  let rows = self.found(of, " WHERE t.\"id\" = \{self.one()}", [Text(id.text())])
   rows.get(0)
 }
 
@@ -422,11 +420,11 @@ pub async fn[E] Trial::row(
 /// more. An application is handed the version by a query or a dispatch; an example also has to name one
 /// that is over, or one that is not there yet.
 pub fn[E] Trial::version(
-  self : Trial,
+  _self : Trial,
   id : @model.Id[E],
   number : Int32,
 ) -> @model.Version[E] {
-  @model.Version::parse("\{number}.\{id.text(self.cap)}")
+  @model.Version::parse("\{number}.\{id.text()}")
 }
 
 ///|

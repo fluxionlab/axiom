@@ -191,7 +191,7 @@ async fn kept_for(t : @trial.Trial, guest : @m.Id[Guest]) -> (Int32, Int32) {
     "SELECT \"who\", \"id\" FROM \{@names.kernel_table(Personal)} WHERE \"item\" = 'words'",
     [],
   )
-  let id = guest.text(@kernel.Cap::mint())
+  let id = guest.text()
   (
     all
     .iter()

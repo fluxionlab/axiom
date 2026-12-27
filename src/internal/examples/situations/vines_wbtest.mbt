@@ -410,9 +410,9 @@ fn Between::cause(
 ) -> @run.Cause {
   match self {
     Heaps(i) =>
-      asked_for("Heaps", Map([("grape_id", Text(there.grapes[i].text(cap)))]))
+      asked_for("Heaps", Map([("grape_id", Text(there.grapes[i].text()))]))
     Caps(i) =>
-      asked_for("Caps", Map([("vine_id", Text(there.vines[i].text(cap)))]))
+      asked_for("Caps", Map([("vine_id", Text(there.vines[i].text()))]))
   }
 }
 
@@ -548,12 +548,12 @@ async fn pruned(
       asked_for(
         "PruneAll",
         Map([
-          ("vine_id", id(there.vines[0].text(cap))),
-          ("other_id", id(there.vines[1].text(cap))),
-          ("grape_id", id(there.grapes[0].text(cap))),
-          ("next_id", id(there.grapes[2].text(cap))),
-          ("cask_id", id(there.casks[1].text(cap))),
-          ("last_id", id(there.grapes[1].text(cap))),
+          ("vine_id", id(there.vines[0].text())),
+          ("other_id", id(there.vines[1].text())),
+          ("grape_id", id(there.grapes[0].text())),
+          ("next_id", id(there.grapes[2].text())),
+          ("cask_id", id(there.casks[1].text())),
+          ("last_id", id(there.grapes[1].text())),
           ("by", Int(10L)),
         ]),
       ),

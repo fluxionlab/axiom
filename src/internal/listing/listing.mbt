@@ -359,6 +359,14 @@ pub fn listing(
         })
       }),
     ),
+    ..section(
+      "made in one state or another, and whoever asks is not told in which",
+      state_untold(modules),
+    ),
+    ..section(
+      "shown of another row, whatever the policies over there say",
+      shown_there(written.policies),
+    ),
     ..section("let through, and why", let_through(written.let_through)),
     ..section(
       "rules that come back to themselves",

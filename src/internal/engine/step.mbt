@@ -657,7 +657,7 @@ async fn Work::result_of(
   let (entity, column, tells_old) = match ending.outcome {
     StateOf(entity~, column~) => (entity, column, true)
     StateOrNumber(entity~, column~) => (entity, column, false)
-    Done(..) => return None
+    Done => return None
   }
   let rows = []
   for key, _ in self.made {

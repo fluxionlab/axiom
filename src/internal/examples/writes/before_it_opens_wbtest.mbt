@@ -67,6 +67,10 @@ async test "which rule is first is asked before a connection is" {
     @debug.assert_eq(what_stops(store, places=false), ["C73.who_is_first"])
     @debug.assert_eq(what_stops(store, places=true), ["open"])
   }
+  // Nor does it take a database to ask for that alone.
+  let asked = places => @app.check_all([scales(places~)]).map(f => f.check)
+  @debug.assert_eq(asked(false), ["C73.who_is_first"])
+  @debug.assert_eq(asked(true), [])
   // And with somebody there it is opened.
   @debug.assert_eq(what_stops(@app.sqlite(":memory:"), places=true), [])
   @debug.assert_eq(what_stops(@app.sqlite(":memory:"), places=false), [

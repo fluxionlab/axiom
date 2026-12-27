@@ -472,8 +472,8 @@ fn Shore::cause(self : Shore, what : (String, Bool, Int64)) -> @run.Cause {
       until: None,
     },
     cells={
-      "boat_id": Text(self.boat.text(cap)),
-      "dock_id": Text((if what.1 { self.other } else { self.one }).text(cap)),
+      "boat_id": Text(self.boat.text()),
+      "dock_id": Text((if what.1 { self.other } else { self.one }).text()),
       "n": Int(what.2),
     },
     seen={},
