@@ -154,14 +154,8 @@ fn Goes::pond(self : Goes) -> @m.Module {
           ])
         MakesTwo =>
           w.on(reed.born(), [
-            @m.at(reed, _ => @m.own_row(), (r, _) => @m.always(another(r))).in_turn(
-              place=0,
-              by=(_ : @m.Event[Reed, Reed]) => [],
-            ),
-            @m.at(reed, _ => @m.own_row(), (r, _) => @m.always(another(r))).in_turn(
-              place=1,
-              by=(_ : @m.Event[Reed, Reed]) => [],
-            ),
+            @m.at(reed, _ => @m.own_row(), (r, _) => @m.always(another(r))),
+            @m.at(reed, _ => @m.own_row(), (r, _) => @m.always(another(r))),
           ])
         ByTurns => {
           w.on(reed.born(), [

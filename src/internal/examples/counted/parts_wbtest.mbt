@@ -434,6 +434,10 @@ let parts_there_are : Array[String] = [
 /// Those no example here has, and why nothing is sent for each row by them.
 let not_counted : Map[String, String] = Map([
   (
+    "done: it is written anew by the decision", "it is said in another way now, by a row the decision hands over: nothing is to say it any more",
+  ),
+  ("decision: writes rows there are", "the same"),
+  (
     "cause: a column was changed", "a rule hangs on a row that is made or comes to a state: `SourcePlan` has no other",
   ),
   ("cause: a row was removed", "the same"),

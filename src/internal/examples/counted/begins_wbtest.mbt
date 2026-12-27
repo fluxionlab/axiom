@@ -76,6 +76,8 @@ struct Bell {
   due : @m.Field[Bell, @m.Time?, @m.Mutable]
   total : @m.Field[Bell, Int64, @m.Derived]
   state : @m.Field[Bell, PrintState, @m.Staged]
+  /// Done once the other side has said something else after its answer.
+  after : @m.Field[Bell, Phase, @m.Staged]
 }
 
 ///|
@@ -86,6 +88,7 @@ let bell_pen : @m.Pen[Bell] = @m.pen(@m.name("Bell"), c => {
     Asked,
     Unclear,
   ]),
+  after: c.state("after", all=[Open, Done, Ended], born=[Open]),
 })
 
 ///|
@@ -284,6 +287,7 @@ fn hangs(pen : @m.Pen[Knell]) -> @m.Interaction[Hangs, Unit, @m.System] {
       let at = bell_pen.numbered(ctx, i.bells, [
         bell.f.state.born(args[i.state]),
         bell.f.due.to(args[i.due]),
+        bell.f.after.born(Open),
       ])
       let out = [at.row()]
       for _ in 0L..<args[i.many] {
@@ -448,50 +452,57 @@ fn Peal::pulled(self : Peal, pen : @m.Pen[Knell]) -> Array[@m.Step[Rope]] {
 }
 
 ///|
-fn[P] bell_goes(to : PrintState) -> @m.Step[@m.Answer[Bell, P]] {
-  @m.at(bell, _ => @m.own_row(), (b, _) => {
-    @m.always(
-      bell_pen.apply(
-        b.moves(bell.f.state, from=[Asked, Unclear], to~, or_refuse=over),
-      ),
-    )
-  })
+fn[V] bell_goes(b : @m.Host[Bell, V], to : PrintState) -> @m.Cases[Bell, V] {
+  @m.always(
+    bell_pen.apply(
+      b.moves(bell.f.state, from=[Asked, Unclear], to~, or_refuse=over),
+    ),
+  )
 }
 
 ///|
-/// Another system does what a bell asks for.
-fn Peal::ringer(self : Peal, pen : @m.Pen[Knell]) -> @m.Process[Bell, Receipt] {
-  @m.process(
+/// Another system does what a bell asks for. What is done to the many hangs on what becomes of the bell.
+fn Peal::ringer(self : Peal) -> @m.Process[Bell, Receipt] {
+  bell_pen.process(
     "Ringer",
-    of=bell,
     state=b => b.state,
     starts=[Asked],
     sends=b => [b[bell.f.total].sent("total")],
     retry=@m.retry(times=5, within=@m.minutes(10)),
     receipt=c => { link: c.col("link", @m.text(least=1, most=200)), },
-    completed=_ => {
-      if self.by is Answer {
-        [bell_goes(Printed), self.rings(pen, e => e.row(), e => e.row())]
-      } else {
-        [bell_goes(Printed)]
-      }
-    },
-    failed=if self.by is Refusal {
-      [bell_goes(Failed), self.rings(pen, e => e.row(), e => e.row())]
-    } else {
-      [bell_goes(Failed)]
-    },
+    completed=(_, b, _) => bell_goes(b, Printed),
+    failed=(b, _) => bell_goes(b, Failed),
     unknown=Unclear,
     look_up=@m.look_up_every(@m.minutes(5)),
     turned=if self.by is TakenBack {
-      @m.turned_rules(
-        completed=_ => [self.rings(pen, e => e.row(), e => e.row())],
-        failed=[],
-      )
+      @m.turned_does(completed=(_, b, _) => {
+        goes(bell_pen, b, bell.f.after, Done)
+      })
     } else {
       @m.turned_only_recorded(why="somebody looks after the ringer")
     },
   )
+}
+
+///|
+let bell_tolls : @m.Timer[Bell] = @m.timer(
+  "BellTolls",
+  of=bell,
+  at=b => b.due,
+  while_=b => b[bell.f.state].among([Unclear]),
+)
+
+///|
+/// `knell`: whose moment it is.
+fn Peal::knell_fades(self : Peal, knell : @m.Entity[Knell]) -> @m.Timer[Knell] {
+  @m.timer("KnellFades", of=knell, at=x => x.due, while_=x => {
+    let level = match self.waits {
+      One => x[knell.f.rope.then(rope.f.level)]
+      Two => x[knell.f.rope.then(rope.f.beam).then(beam.f.level)]
+      _ => x[knell.f.k]
+    }
+    level.at_least(@m.lit(0L)) & x[knell.f.state].among([Open])
+  })
 }
 
 ///|
@@ -506,44 +517,17 @@ fn Peal::parts(self : Peal, pen : @m.Pen[Knell]) -> Array[@m.Part] {
     knell.part(),
     call.part(),
     crier.part(),
-    self.ringer(pen).part(),
+    self.ringer().part(),
     hangs(pen).part(),
     tolls.part(),
     leaves.part(),
     @m.unfinished_goes_to(@m.system).part(),
   ]
   if self.by is Moment {
-    out.push(
-      @m.timer(
-        "BellTolls",
-        of=bell,
-        at=b => b.due,
-        while_=b => b[bell.f.state].among([Unclear]),
-        does=[bell_goes(Printed), self.rings(pen, e => e.row(), e => e.row())],
-      ).part(),
-    )
+    out.push(bell_tolls.part())
   }
   if !(self.waits is Not) {
-    out.push(
-      @m.timer(
-        "KnellFades",
-        of=knell,
-        at=x => x.due,
-        while_=x => {
-          let level = match self.waits {
-            One => x[knell.f.rope.then(rope.f.level)]
-            Two => x[knell.f.rope.then(rope.f.beam).then(beam.f.level)]
-            _ => x[knell.f.k]
-          }
-          level.at_least(@m.lit(0L)) & x[knell.f.state].among([Open])
-        },
-        does=[
-          @m.at(knell, _ => @m.own_row(), (x, _) => {
-            goes(pen, x, knell.f.state, Ended)
-          }),
-        ],
-      ).part(),
-    )
+    out.push(self.knell_fades(knell).part())
   }
   out
 }
@@ -569,6 +553,25 @@ fn Peal::module_(self : Peal, pen : @m.Pen[Knell]) -> @m.Module {
         x[knell.f.k]
       }),
     )
+    let rings_it = () => self.rings(pen, e => e.id(), e => e.id())
+    match self.by {
+      Report => ()
+      Moment =>
+        w.on(bell_tolls.due(), [
+          @m.at(bell, _ => @m.own_row(), (b, _) => bell_goes(b, Printed)),
+          self.rings(pen, e => e.row(), e => e.row()),
+        ])
+      Answer => w.on(bell.f.state.enters(Printed), [rings_it()])
+      Refusal => w.on(bell.f.state.enters(Failed), [rings_it()])
+      TakenBack => w.on(bell.f.after.enters(Done), [rings_it()])
+    }
+    if !(self.waits is Not) {
+      w.on(self.knell_fades(knell).due(), [
+        @m.at(knell, _ => @m.own_row(), (x, _) => {
+          goes(pen, x, knell.f.state, Ended)
+        }),
+      ])
+    }
     w.when_asked(leaves, (i, _) => {
       [
         @m.at(
@@ -691,7 +694,7 @@ async fn Peal::sends(
   let yard = Yard::open(under, self.module_(pen), [
     at_once(crier),
     self
-    .ringer(pen)
+    .ringer()
     .handled_by(
       fn(_) {
         if self.by is Answer {
