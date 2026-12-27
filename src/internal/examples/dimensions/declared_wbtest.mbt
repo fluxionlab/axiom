@@ -20,6 +20,9 @@ let too_great : Int64 = 50L
 fn Cell::comes_with(self : Cell) -> Int64 {
   if self.bad && self.kind != Key {
     too_great
+  } else if self.way is EachTwice {
+    // There is added to it four times, and it is to stay small.
+    5L
   } else {
     7L
   }
@@ -176,11 +179,11 @@ fn Cell::boxes(self : Cell) -> @m.Pen[Box] {
     keys=c => {
       if self.kind is Finds {
         let out = [@m.key([c.shelf.col(), c.k.col()], or_refuse=kept_out)]
-        if self.way is EachMakes {
+        if self.way is (EachMakes | EachAsks | EachTwice | EachAnew) {
           out.push(@m.key([c.tag.col()], or_refuse=kept_out))
         }
         out
-      } else if self.way is EachMakes {
+      } else if self.way is (EachMakes | EachAsks | EachTwice | EachAnew) {
         let out = [@m.key([c.tag.col()], or_refuse=kept_out)]
         if self.kind is Key {
           out.push(
@@ -729,7 +732,12 @@ fn[V] Cell::births(
 /// The number a new box has on its shelf, or that of another where that is what is wrong with it.
 fn Cell::new_k(self : Cell) -> Int64 {
   if self.bad && self.kind is Key {
-    2L
+    // It is the second box that makes it anew, and not the first.
+    if self.way is EachAnew {
+      1L
+    } else {
+      2L
+    }
   } else {
     5L
   }
@@ -1021,7 +1029,8 @@ fn Cell::steps(
       ]
     (_, EachCauses) =>
       [through(x => role(x, 1L), x => pen.apply(goes(x, Open, Held)))]
-    (_, EachMakes) => [through(first_two, x => pen.apply(goes(x, Open, Held)))]
+    (_, EachMakes | EachAsks | EachTwice | EachAnew) =>
+      [through(first_two, x => pen.apply(goes(x, Open, Held)))]
     (_, TakesAll) => [goes_first(x => x[f.tag].equals(@m.lit(11L)))]
     (_, TwoWays) => [goes_first(x => role(x, 1L))]
     (_, ChangedThenRead) | (_, ReadThenChanged) => {
@@ -1569,13 +1578,14 @@ fn Cell::module_(
         }),
       ])
     }
-    if self.way is EachMakes {
-      w.on(f.state.enters(Held), [
+    if self.way is (EachMakes | EachAsks | EachTwice | EachAnew) {
+      let its = if self.way is EachAnew { 3L } else { 5L }
+      let of_two = (place : Int32) => {
         @m.at(
           box,
           e => {
             pen.or_born(
-              [f.tag.matches(e.at(f.tag) - e.at(f.role) + @m.lit(5L))],
+              [f.tag.matches(e.at(f.tag) - e.at(f.role) + @m.lit(its))],
               [
                 f.yard.from(e.at(f.yard)),
                 f.shelf.from(e.at(f.shelf)),
@@ -1592,14 +1602,46 @@ fn Cell::module_(
             )
           },
           (x, e) => {
+            let more = pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)))
             // The first of the two gives the new one its number and its place.
-            pen.in_turn(
-              by=[e.at(f.tag).first_least()],
-              @m.always(pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)))),
+            let by = [e.at(f.tag).first_least()]
+            let cases = pen.in_turn(
+              place~,
+              by~,
+              match self.way {
+                EachAsks =>
+                  @m.when_judged(
+                    "still small",
+                    f.n,
+                    f.tag,
+                    (n, _) => n < 1000L,
+                    more,
+                  ).otherwise(@m.skip())
+                EachAnew =>
+                  @m.when(
+                    e.at(f.role).equals(@m.lit(1L)),
+                    pen.apply(x.remove()),
+                  ).otherwise(more)
+                _ => @m.always(more)
+              },
             )
+            // Where a label goes along, its owner says the same.
+            if self.kind is OnRemove {
+              labels().in_turn(place~, by~, cases)
+            } else {
+              cases
+            }
           },
-        ),
-      ])
+        )
+      }
+      w.on(
+        f.state.enters(Held),
+        if self.way is EachTwice {
+          [of_two(0), of_two(1)]
+        } else {
+          [of_two(0)]
+        },
+      )
     }
     if self.way is BornWith {
       w.on(shelf.born(), [

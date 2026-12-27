@@ -246,6 +246,7 @@ fn handled(what : Handled) -> @m.Module {
             of=e => e[i.yard],
             missing=not_found,
             where_=(x, _) => x[j.nr].less(@m.lit(5000L)),
+            through=jug_pen.rows_in_turn(),
             (x, _) => {
               @m.always(
                 jug_pen.apply(
