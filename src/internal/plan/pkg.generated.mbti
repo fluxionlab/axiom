@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const ANYBODY : String = ""
+
 pub const RECORD : String = "record"
 
 pub fn all_written(Array[ModulePlan]) -> AllWritten
@@ -1039,6 +1041,7 @@ pub(all) struct StepPlan {
 }
 pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
 pub fn StepPlan::from(Self, node~ : Int32, step~ : Int32, branch~ : BranchPlan, effect~ : Int32) -> FromPlan
+pub fn StepPlan::turn_of(Self, String) -> LinePlan?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Stored {

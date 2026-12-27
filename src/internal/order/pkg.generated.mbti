@@ -4,6 +4,7 @@ package "fluxionlab/axiom/internal/order"
 import {
   "fluxionlab/axiom/internal/eval",
   "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
   "moonbitlang/core/ref",
 }
 
@@ -81,6 +82,13 @@ pub(all) enum Act {
 }
 pub fn Act::changes(Self) -> Bool
 
+#derive(@debug.Debug)
+pub(all) enum Against {
+  Pens(String, String, String, String)
+  By(String, String, String)
+  Round(Array[String])
+}
+
 pub struct Around {
   // private fields
 }
@@ -98,6 +106,14 @@ pub(all) enum At {
 }
 pub fn At::id(Self) -> String
 pub fn At::same_row(Self, Self) -> Bool
+
+pub(all) struct Between {
+  kinds : Array[Kind]
+  pens : Array[String]
+  count : Array[String]
+}
+pub fn Between::left_out(Self, Facts) -> Array[Kind]
+pub fn Between::turns(Self, @plan.StepPlan, @plan.StepPlan) -> (@plan.LinePlan, @plan.LinePlan)?
 
 #derive(Eq)
 pub(all) struct Coming {
@@ -125,6 +141,7 @@ pub struct Facts {
   // private fields
 }
 pub fn Facts::always(Self, @plan.Ast, payload~ : Bool, of? : String) -> Bool
+pub fn Facts::between(Self, @plan.StepPlan, @plan.StepPlan, May, May) -> Between
 pub fn Facts::column(Self, String, String) -> @plan.ColumnPlan?
 pub fn Facts::entity(Self, String) -> @plan.EntityPlan?
 pub fn Facts::limits_of(Self, String) -> @plan.LimitsPlan?
@@ -134,6 +151,7 @@ pub fn Facts::pointing_at(Self, String) -> Array[(String, String, Bool)]
 pub fn Facts::removed_too(Self, String) -> Array[(String, String)]
 pub fn Facts::steady(Self, String, String) -> Bool
 pub fn Facts::sure_of(Self, @plan.StepPlan) -> Sure?
+pub fn Facts::whose(Self, Kind) -> Array[String]
 
 pub(all) struct Guess {
   ground : &Ground
@@ -159,6 +177,14 @@ pub(all) struct Holding {
   lasts : Bool
 }
 pub fn Holding::names(Self) -> @plan.Value
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Kind {
+  There(String)
+  Cell(String, String)
+  Key(String, Int32)
+  Next(String, String)
+}
 
 pub(all) struct Known {
   row : @plan.RowKey
@@ -237,6 +263,7 @@ pub(all) enum Place {
 }
 pub fn Place::any(Self) -> Bool
 pub fn Place::is_like(Self, Self) -> Bool
+pub fn Place::kind(Self) -> Kind
 pub fn Place::text(Self) -> String
 
 pub struct Places {
@@ -269,6 +296,22 @@ pub(all) struct Said {
   by : Array[(@plan.Value, Bool)]
   cause : @plan.RowKey?
 }
+
+#derive(@debug.Debug)
+pub(all) struct Seat {
+  place : Int32
+  strand : Int32
+  by : Array[(@plan.Ast, Bool)]
+}
+
+pub struct Seats {
+  // private fields
+}
+pub fn Seats::apart(Self, String, String) -> Bool
+pub fn Seats::even(Self) -> Bool
+pub fn Seats::get(Self, String) -> Seat?
+pub fn Seats::none() -> Self
+pub fn Seats::of(Array[@plan.StepPlan], (Int32, Int32) -> Between?) -> (Self, Array[Against])
 
 pub(all) struct Spoken {
   host : Known?

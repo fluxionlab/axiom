@@ -161,6 +161,21 @@ pub(all) struct TurnPlan {
 }
 
 ///|
+/// The pen of nobody in particular, for as long as a rule itself can say when it comes: it has a say in everything.
+pub const ANYBODY : String = ""
+
+///|
+/// The turn this pen has given it.
+pub fn StepPlan::turn_of(self : StepPlan, pen : String) -> LinePlan? {
+  for turn in self.turns {
+    if turn.pen == pen {
+      return Some(turn.line)
+    }
+  }
+  None
+}
+
+///|
 /// What causes rules, inside a dispatch.
 #derive(Eq, Debug)
 pub(all) enum SourcePlan {
