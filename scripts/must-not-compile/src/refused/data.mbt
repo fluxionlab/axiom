@@ -105,6 +105,7 @@ fn letters(
 fn receipts(
   r : @m.Receipt[Card, Letter],
   l : Card,
+  g : @m.Group[Pupil],
   user : @m.Name[User],
 ) -> Unit {
   ignore(r.col("n", @m.int))
@@ -128,4 +129,8 @@ fn receipts(
   ignore(r.held_by_itself(r.col("n", @m.int))) //! 4018
   ignore(r.held_by_host(words, l.helper)) //! 4014 4018
   ignore(r.shared_with(words, who)) //! 4015
+  let some = r.group("some", g)
+  ignore(r.group_held_by_host(some, l.by))
+  ignore(some.held_by(l.by)) //! 4014 4018
+  ignore(r.group_held_by_host(some, who)) //! 4014 4018
 }
