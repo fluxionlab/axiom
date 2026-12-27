@@ -1,0 +1,14 @@
+// Whoever comes, what each is shown, and all an application calls once it is open: each thing asked of an application
+// that is open, on both databases, with it and without it.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/trial",
+  "moonbitlang/core/async",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"
