@@ -75,7 +75,7 @@ fn Judge::whatever(
         cells: Map([]),
         left: [Map([])],
         keys,
-        through: [],
+        ways: [[]],
         by: "",
       })
     }
