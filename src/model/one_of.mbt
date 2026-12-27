@@ -76,7 +76,7 @@ fn[H, V, E, R] OneOf::cells(
 /// `given`: as a decision gives it, and not a rule.
 fn[H, V, E] empty_cell(column : String, given~ : Bool) -> Cell[H, V, E] {
   {
-    plan: { column, value: Lit(NoValue), even_if: [], over: None, },
+    plan: { column, value: Lit(NoValue), left_out: [], over: None, },
     value: if given {
       Some(Ok(Null))
     } else {
@@ -93,7 +93,7 @@ pub fn[H, V, E, R] OneOf::from(
   id : Expr[H, V, Id[R]],
 ) -> Array[Cell[H, V, E]] {
   self.cells(which, {
-    plan: { column: which.name, value: id.ast, even_if: [], over: None, },
+    plan: { column: which.name, value: id.ast, left_out: [], over: None, },
     value: None,
   })
 }
@@ -110,7 +110,7 @@ pub fn[H, V, E, R] OneOf::to(
     plan: {
       column: which.name,
       value: Lit(written(which.ty.plan, id)),
-      even_if: [],
+      left_out: [],
       over: None,
     },
     value: Some(Ok(id)),

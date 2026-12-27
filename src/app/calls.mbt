@@ -468,12 +468,12 @@ pub async fn[U] App::try_again(
 }
 
 ///|
-/// Nothing more is done about it, and why.
+/// Nothing more is done about it, and why. What is kept of it says so where no reason is given.
 pub async fn[U] App::close_leftover(
   self : App,
   by~ : @model.By[U],
   leftover : Leftover,
-  why~ : String,
+  why~ : String = "",
 ) -> Unit {
   told(() => @outside.close(self.engine, by=self.caller(by), leftover.id, why~))
 }

@@ -57,7 +57,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
       }
     }
   }
-  let { expressions, callers, policies: _, refusals: _, } = @plan.all_written(
+  let { expressions, callers, policies: _, refusals: _, let_through: _, } = @plan.all_written(
     modules,
   )
   let kinds : Array[@plan.WhoPlan] = []

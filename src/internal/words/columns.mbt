@@ -35,13 +35,15 @@ pub fn Teller::column(
   out.write_string(arrow(c.ty))
   let whys = []
   for reason in c.ty.reasons() {
-    if reason.0 == "points_to" && !whys.contains(@text.quoted(reason.1)) {
-      whys.push(@text.quoted(reason.1))
+    guard reason.0 == "points_to" else { continue }
+    let why = because(reason.1)
+    if !whys.contains(why) {
+      whys.push(why)
     }
   }
   if whys is [_, ..] {
     let changes = c.how is (Mutable | Kept(_) | Derived)
-    out.write_string(if changes { ", MUTABLE because " } else { ", because " })
+    out.write_string(if changes { ", MUTABLE " } else { ", " })
     out.write_string(whys.join(" and "))
   }
   match c.how {
@@ -144,7 +146,7 @@ fn Teller::marks(self : Teller, ty : @plan.TypePlan) -> String {
     let why = ty
       .reasons()
       .filter(r => r.0 == "not_personal")
-      .map(r => @text.quoted(r.1))
+      .map(r => @plan.reason(r.1).map_or(no_reason, why => @text.quoted(why)))
     if why is [] {
       ""
     } else {

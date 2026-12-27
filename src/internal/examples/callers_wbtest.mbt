@@ -2285,8 +2285,11 @@ let callers : Array[Example] = [
     id: "q55b",
     about: "never, with an empty reason",
     modules: [@m.module_("m", [q55b_acct.part(), q55b_actdo.part()])],
-    refused: ["C37 peep: never_stops gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "peep of Acct", "  always counts, and NO REASON is given", "Acct.st state active|suspended",
+      "Do <- peep",
+    ],
   },
   {
     id: "q55c",
@@ -2436,15 +2439,25 @@ let callers : Array[Example] = [
     id: "q68c",
     about: "lets through for an empty reason",
     modules: [@m.module_("m", [q68c_acct.part(), q68c_actdo.part()])],
-    refused: ["C37 peep: even_if_not_live gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "peep of Acct live: me.st in ('draft', 'open') else gone; me.st in ('open') else paused",
+      "  by st: counts while open; NO LONGER COUNTS while draft, closed", "Acct.st state draft|open|closed",
+      "Do <- peep   [ALSO ONE WHO NO LONGER COUNTS: paused, and NO REASON is given]   [still refused: gone]",
+      "gone: peep no longer counts", "== let through, and why", "Do: one who no longer counts is let through, for paused, and NO REASON is given",
+    ],
   },
   {
     id: "q68d",
     about: "the layer below lets through for an empty reason",
     modules: [@m.module_("m", [q68d_seat8.part(), q68d_actdo.part()])],
-    refused: ["C37 person: even_if_not_live gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "sat of Seat8, u_id is person   [ALSO ONE WHO NO LONGER COUNTS: suspended, and NO REASON is given]   [whether he counts never asks his own row]",
+      "Seat8.u_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Do <- sat", "suspended:", "  person has no row any more, or it leads to somebody else; also where the code is let through",
+      "  person no longer counts", "== let through, and why", "sat: one who no longer counts is let through, for suspended, and NO REASON is given",
+    ],
   },
   {
     id: "q68x",
@@ -2644,8 +2657,12 @@ let callers : Array[Example] = [
     id: "w10",
     about: "a claim that is not personal for an empty reason",
     modules: [@m.module_("m", [w10_actdo0.part()])],
-    refused: ["C37 claim mail: not_personal gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "  has0: me.claim(mail) is some else nope", "mail text(0..200) not personal (NO REASON is given)",
+      "Do0 <- person, only has0", "nope: is person, and not has0", "== let through, and why",
+      "claim.mail: it is said not to be personal, and NO REASON is given",
+    ],
   },
   {
     id: "w11",

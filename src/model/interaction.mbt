@@ -265,7 +265,7 @@ pub fn[I, U, E] Asks::appends(
 /// this very dispatch goes on to change it, and why.
 pub fn[E, T, K : Own] Field::as_read(
   self : Field[E, T, K],
-  why~ : String,
+  why~ : String = "",
 ) -> Col[E] {
   { name: self.name, as_read: Some(why), }
 }

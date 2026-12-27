@@ -1,5 +1,4 @@
-// The listing of an application names what is said of who comes first and nothing goes by, and what is written over with
-// no reason given.
+// The listing of an application names what is said of who comes first and nothing goes by, and what is written over.
 
 ///|
 /// What these rules are told of in the two sections about it, or that nothing is.
@@ -26,10 +25,9 @@ fn told_of(rules : (Go) -> Array[@m.Step[Go]]) -> String {
   let mut within = false
   for line in listing.split("\n") {
     if line.has_prefix("== ") {
-      within = line == "== said of who is first, and decides nothing" ||
-        line == "== written over"
+      within = line == "== said of who is first, and decides nothing"
     }
-    if within {
+    if within || line.contains(" in between is lost, ") {
       out.push(line.to_owned())
     }
   }
@@ -112,11 +110,10 @@ test "an order of rows that decides nothing is named" {
 }
 
 ///|
-test "what is written over is named where nobody has said why" {
+test "what is written over is named, with the reason or that there is none" {
   inspect(
     told_of(i => [sets(i, [], 1L, over=@m.over_what_came_between())]),
     content=(
-      #|== written over
       #|Go#1: what others have made of Bar.n in between is lost, and NO REASON is given
     ),
   )
@@ -132,7 +129,7 @@ test "what is written over is named where nobody has said why" {
       ]
     }),
     content=(
-      #|nothing
+      #|Go#1: what others have made of Bar.n in between is lost, because "the last one counts"
     ),
   )
 }

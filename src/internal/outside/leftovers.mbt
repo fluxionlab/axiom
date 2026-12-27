@@ -327,10 +327,7 @@ async fn Desk::close(
   why : String,
 ) -> Unit raise @run.Stop {
   self.minds(by)
-  if @text.is_blank(why) {
-    raise Broken("closing what is left over takes a reason")
-  }
-  let reason = "\{by.name} \{by.id}: \{why}"
+  let reason = "\{by.name} \{by.id}: \{@plan.reason(why).unwrap_or("NO REASON is given")}"
   let answer = self.within(unsure=LookFirst, async fn(tx) {
     let at = (self.clock)()
     match self.ending(tx, id) {

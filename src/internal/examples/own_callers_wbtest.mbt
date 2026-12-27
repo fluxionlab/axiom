@@ -590,8 +590,13 @@ let own_callers : Array[Example] = [
     id: "only_asked_about",
     about: "a kind of caller that is only asked about is checked too",
     modules: asks_of_clerk(@m.callers("aide", of=place, never_stops=" ")),
-    refused: ["C37 aide: never_stops gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "aide of Place", "  always counts, and NO REASON is given", "helped of Helped live: aide.is_live(me.by_id) else nope",
+      "Place.first_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Place.second_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Act <- helped", "nope: helped no longer counts",
+    ],
   },
   {
     id: "points_elsewhere",
@@ -638,8 +643,12 @@ let own_callers : Array[Example] = [
     id: "claim_unseen_reason",
     about: "a claim whose reason is not seen",
     modules: claiming(@m.not_personal(words, why="\u{3000}")),
-    refused: ["C37 claim shown: not_personal gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "  showing: me.claim(shown) is some else nope", "shown text(0..9) not personal (NO REASON is given)",
+      "Show <- person, only showing", "nope: is person, and not showing", "== let through, and why",
+      "claim.shown: it is said not to be personal, and NO REASON is given",
+    ],
   },
   {
     id: "never_stops_unseen",
@@ -647,15 +656,23 @@ let own_callers : Array[Example] = [
     modules: used_by(@m.callers("aide", of=place, never_stops="\u{200B}"), [
       place.part(),
     ]),
-    refused: ["C37 aide: never_stops gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "aide of Place", "  always counts, and NO REASON is given", "Place.first_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Place.second_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Act <- aide",
+    ],
   },
   {
     id: "waiver_unseen",
     about: "a reason to let through that is not seen",
     modules: used_by(person.even_if_not_live([suspended], why="\u{A0}"), []),
-    refused: ["C37 person: even_if_not_live gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Act <- person   [ALSO ONE WHO NO LONGER COUNTS: suspended, and NO REASON is given]",
+      "suspended:", "  person has no row any more, or it leads to somebody else; also where the code is let through",
+      "  person no longer counts", "== let through, and why", "Act: one who no longer counts is let through, for suspended, and NO REASON is given",
+    ],
   },
   {
     id: "waived_in_a_rule",

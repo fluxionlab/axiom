@@ -30,7 +30,7 @@ pub fn[H, V, T, K : Settable] Host::set(
 ) -> Effect[H, V] {
   let over = over.map(o => @plan.OverPlan::{ why: o.why, })
   {
-    plans: [Set({ column: f.name, value: to.ast, even_if: [], over, })],
+    plans: [Set({ column: f.name, value: to.ast, left_out: [], over, })],
     bag: Bag::empty(),
   }
 }
@@ -44,7 +44,7 @@ pub fn[H, V, T, K : Settable] Host::set_if_given(
 ) -> Effect[H, V] {
   {
     plans: [
-      SetIfGiven({ column: f.name, value: to.ast, even_if: [], over: None, }),
+      SetIfGiven({ column: f.name, value: to.ast, left_out: [], over: None, }),
     ],
     bag: Bag::empty(),
   }
@@ -478,7 +478,7 @@ fn[H] ordered(
 
 ///|
 /// It comes to the same whichever is first, and why.
-pub fn[H] any_order(why~ : String) -> Through[H] {
+pub fn[H] any_order(why~ : String = "") -> Through[H] {
   { order: AnyOrder(why), from: None, take: None, bag: Bag::empty(), }
 }
 
@@ -499,7 +499,7 @@ pub fn[H] only_first(
 
 ///|
 /// Only so many of them, whichever they are, and why that will do.
-pub fn[H] any_few(count : Int32, why~ : String) -> Through[H] {
+pub fn[H] any_few(count : Int32, why~ : String = "") -> Through[H] {
   { order: AnyOrder(why), from: None, take: Some(count), bag: Bag::empty(), }
 }
 
@@ -534,7 +534,7 @@ pub fn[H, A] closed(
 
 ///|
 /// Only those that are there now are gone through; others may come in later, and why.
-pub fn[H, A] still_open(why~ : String) -> Shut[H, A] {
+pub fn[H, A] still_open(why~ : String = "") -> Shut[H, A] {
   { plan: StillOpen(why), }
 }
 

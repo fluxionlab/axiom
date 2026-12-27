@@ -245,7 +245,7 @@ fn slots_of_a_step() -> Array[
   let cell = (x : @plan.Ast) => @plan.CellPlan::{
     column: "n",
     value: x,
-    even_if: [],
+    left_out: [],
     over: None,
   }
   let sets = (x : @plan.Ast) => @plan.ThenPlan::Apply([Set(cell(x))])
@@ -1451,7 +1451,6 @@ test "what is wrong with a kind of caller is told wherever he is named" {
     "C2.caller_name_twice", "C2.entity_two_shapes", "C35.never_yet_erased", "C35.live_always_holds",
     "C35.waives_for_another", "C35.erased_still_counts", "C41.claim_personal_inside",
     "C38.two_kinds_on_one_table", "C41.claim_personal_and_not", "C35.waives_nothing_no_codes",
-    "C35.waives_unknown_no_codes", "C37.empty_reason.never_stops", "C37.empty_reason.even_if_not_live",
-    "C37.empty_reason.not_personal_claim",
+    "C35.waives_unknown_no_codes",
   ])
 }

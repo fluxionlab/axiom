@@ -47,7 +47,7 @@ fn cell(
 
 ///|
 fn put(column : String, value : @plan.Ast) -> @plan.CellPlan {
-  { column, value, even_if: [], over: None, }
+  { column, value, left_out: [], over: None, }
 }
 
 ///|

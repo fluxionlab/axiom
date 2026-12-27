@@ -41,7 +41,7 @@ pub struct App {
 pub async fn[E, P, U] App::answered(Self, @model.Process[E, P], by~ : @model.By[U], key~ : String, @model.Reply[P]) -> Unit
 pub async fn[Q, U] App::ask(Self, @model.Query[Q], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, Q]], after? : Cursor, at_most? : Int32) -> Page[Q]
 pub async fn App::close(Self) -> Unit
-pub async fn[U] App::close_leftover(Self, by~ : @model.By[U], Leftover, why~ : String) -> Unit
+pub async fn[U] App::close_leftover(Self, by~ : @model.By[U], Leftover, why? : String) -> Unit
 pub async fn[Q, U, T : @model.HasBlob] App::content(Self, @model.Query[Q], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, Q]], @model.Field[Q, T, @model.Shown]) -> Content
 pub async fn[Q, U] App::count(Self, @model.Query[Q], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, Q]]) -> Int32
 pub async fn[I, S, U] App::dispatch(Self, @model.Interaction[I, S, U], by~ : @model.By[U], Array[@model.Cell[@model.Plain, @model.Plain, I]], seen? : Array[@model.Looked[I]]) -> Done[S]

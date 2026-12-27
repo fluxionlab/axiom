@@ -2324,15 +2324,21 @@ let named : Array[Example] = [
     id: "q72b",
     about: "a changing reference in a record, with an empty reason",
     modules: [@m.module_("m", [q72b_memo.part()])],
-    refused: ["C37 Memo.line: points_to gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Memo.line record(to points -> User), and NO REASON is given", "== let through, and why",
+      "Memo.line.to: it points at a User by a reference that can change, and no row tells that it has, and NO REASON is given",
+    ],
   },
   {
     id: "q73c",
     about: "not personal in a record, with an empty reason",
     modules: [@m.module_("m", [q73c_memo.part()])],
-    refused: ["C37 Memo.line: not_personal gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Memo.line record(a text(0..200) not personal (NO REASON is given)) not personal (NO REASON is given)",
+      "== let through, and why", "Memo.line.a: it is said not to be personal, and NO REASON is given",
+    ],
   },
   {
     id: "q69d",
@@ -2447,7 +2453,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal, on_record of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
+      "Do2 <- person", "  appends: Memo", "== let through, and why", "Do2.t.code: it is said not to be personal, because \"a code\"",
+      "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2457,7 +2464,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
+      "Do2 <- person", "  appends: Memo", "== let through, and why", "Do2.t.code: it is said not to be personal, because \"a code\"",
+      "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2467,7 +2475,8 @@ let named : Array[Example] = [
     refused: [],
     listed: [
       "Memo.line text(0..200) personal of User(to_id)", "Memo.to_id id -> User   [points at User and is not stamped: see who fills it in]",
-      "Do2 <- person", "  appends: Memo", "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
+      "Do2 <- person", "  appends: Memo", "== let through, and why", "Do2.t.code: it is said not to be personal, because \"a code\"",
+      "== declared, and NOT TOLD HERE YET", "Do2: a decision (decide=)",
     ],
   },
   {
@@ -2537,17 +2546,17 @@ let named : Array[Example] = [
     id: "n04",
     about: "takes what is not personal, for an empty reason",
     modules: [@m.module_("m", [n04_actdo.part()])],
-    refused: [
-      "C37 Do, parameter s: not_personal gives an empty reason: say why",
+    refused: [],
+    listed: [
+      "Do <- person", "== let through, and why", "Do.s: it is said not to be personal, and NO REASON is given",
     ],
-    listed: [],
   },
   {
     id: "n05",
     about: "takes a changing reference, for an empty reason",
     modules: [@m.module_("m", [n05_actdo.part()])],
     refused: [
-      "C37 Do, parameter s: points_to gives an empty reason: say why", "C30 Do.s: names a row and does not say whose it may be, and person asks: use arg_id. A payload does not take a mutable reference: take the id of the row",
+      "C30 Do.s: names a row and does not say whose it may be, and person asks: use arg_id. A payload does not take a mutable reference: take the id of the row",
     ],
     listed: [],
   },

@@ -114,11 +114,9 @@ fn unrecorded(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
   .map(m => m.unrecorded)
   .flatten()
   .map(one => {
-    let why = match one.1 {
-      Some(why) => "because \{@text.quoted(why)}"
-      None => "and NO REASON is given"
-    }
-    ["\{@words.told(one.0)}: who has changed what is not kept, \{why}"]
+    [
+      "\{@words.told(one.0)}: who has changed what is not kept, \{@words.because(one.1.unwrap_or(""))}",
+    ]
   })
 }
 
@@ -133,7 +131,8 @@ fn read_anew(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
     for one in p.sends {
       guard hidden.read_anew(one) else { continue }
       let why = match one.anew {
-        Some(why) => ", because \{@text.quoted(why)}"
+        Some(why) => ", \{@words.because(why)}"
+        // It is personal or secret, and always read then.
         None => ""
       }
       out.push([
@@ -166,31 +165,6 @@ fn decides_nothing(one : @meet.Idle) -> Array[String] {
     "it meets nothing that has one from that pen"
   }
   ["\{place([one.rule])}: \{what} decides nothing, for \{why}"]
-}
-
-///|
-/// Where a column is written over whatever has become of it since the value was read, and nobody has said why that is
-/// meant to be.
-fn written_over(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
-  let out = []
-  @check.declared_in(modules).steps(step => {
-    for branch in step.branches() {
-      guard branch.1 is Apply(effects) else { continue }
-      for effect in effects {
-        if effect
-          is (Set({ column, over: Some({ why: None, }), .. })
-          | SetIfGiven({ column, over: Some({ why: None, }), .. })) {
-          let line = [
-            "\{place([step.name])}: what others have made of \{step.entity}.\{@words.told(column)} in between is lost, and NO REASON is given",
-          ]
-          if !out.contains(line) {
-            out.push(line)
-          }
-        }
-      }
-    }
-  })
-  out
 }
 
 ///|
@@ -236,7 +210,8 @@ fn comes_later(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
   let out = []
   let because = (why : String?) => {
     match why {
-      Some(why) => ", because \{@text.quoted(why)}"
+      Some(why) => ", \{@words.because(why)}"
+      // Nothing was said of it at all.
       None => ""
     }
   }
@@ -361,7 +336,7 @@ pub fn listing(
       "said of who is first, and decides nothing",
       judged.map_or([], j => j.idle.map(decides_nothing)),
     ),
-    ..section("written over", written_over(modules)),
+    ..section("let through, and why", let_through(written.let_through)),
     ..section(
       "rules that come back to themselves",
       judged.map_or([], j => j.round.map(comes_back)),

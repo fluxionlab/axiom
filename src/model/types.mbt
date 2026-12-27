@@ -481,7 +481,7 @@ fn[R] version_type() -> Type[Version[R]] {
 
 ///|
 /// A reference that can change. `why`: why the change is not a new row, which would leave a trace.
-pub fn[R] points_to(to : Name[R], why~ : String) -> Type[Points[R]] {
+pub fn[R] points_to(to : Name[R], why~ : String = "") -> Type[Points[R]] {
   {
     plan: Points(to.raw, why),
     enc: p => Text(p.raw),
@@ -605,7 +605,7 @@ pub fn[T] on_record(t : Type[T]) -> Type[Personal[T]] {
 
 ///|
 /// Free text that is not about a person, and why. Free text says either this or `personal`.
-pub fn[T] not_personal(t : Type[T], why~ : String) -> Type[T] {
+pub fn[T] not_personal(t : Type[T], why~ : String = "") -> Type[T] {
   { ..t, plan: NotPersonal(t.plan, why), }
 }
 

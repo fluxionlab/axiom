@@ -9,7 +9,7 @@ pub fn Teller::named(
   let each = if n.many { "each " } else { "" }
   let head = "  \{item(n.names)}: \{each}\{n.whose.to}"
   let alone = n.whose.on_its_own.map_or("", why => {
-    ", on its own because \{@text.quoted(why)}"
+    ", on its own \{because(why)}"
   })
   if !n.whose.looks() {
     self.note(Anyones)

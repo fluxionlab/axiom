@@ -108,7 +108,7 @@ pub fn[U] Who::only(
 pub fn[U] Who::even_if_not_live(
   self : Who[U],
   codes : Array[Refusal],
-  why~ : String,
+  why~ : String = "",
 ) -> Who[U] {
   let codes = codes.map(c => c.plan.code)
   { plan: { ..self.plan, waiver: Some({ codes, why, }), }, }

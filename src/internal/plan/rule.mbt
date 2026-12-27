@@ -4,9 +4,9 @@
 pub(all) struct CellPlan {
   column : String
   value : Ast
-  /// Why this value may go under the name of somebody else, or may look like a copy of what is
-  /// another's; empty where the author said nothing.
-  even_if : Array[String]
+  /// The columns that were left out where a whole group was copied, and why. They stand with the first of the
+  /// group.
+  left_out : Array[(String, String)]
   /// Said where the column may have become something else since this value was read, and that is to be lost.
   over : OverPlan?
 }

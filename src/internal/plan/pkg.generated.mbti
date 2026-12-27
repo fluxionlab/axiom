@@ -15,6 +15,8 @@ pub fn by_letters(String, String) -> Int32
 
 pub fn[T] mark_of(Map[String, T], (T) -> Value) -> Int32
 
+pub fn reason(String) -> String?
+
 pub fn version_of(String) -> (String, Int32)?
 
 pub fn version_text(String, Int32) -> String
@@ -32,6 +34,7 @@ pub(all) struct AllWritten {
   callers : Array[WhoPlan]
   policies : Array[PolicyPlan]
   refusals : Array[RefusedPlan]
+  let_through : Array[LetThrough]
 }
 
 #derive(Eq, @debug.Debug)
@@ -198,7 +201,7 @@ pub(all) struct CausedPlan {
 pub(all) struct CellPlan {
   column : String
   value : Ast
-  even_if : Array[String]
+  left_out : Array[(String, String)]
   over : OverPlan?
 }
 
@@ -498,6 +501,35 @@ pub(all) enum LatePlan {
 pub(all) struct LayerPlan {
   through : Path
   as_ : WhoPlan
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Let {
+  NotPersonal
+  PointsElsewhere(String)
+  NoLongerCounts(Array[String])
+  AsBefore(String, Array[String])
+  MayGrow(String)
+  AnyOrder(String)
+  AnyFew(String, Int32)
+  WrittenOver(String, String)
+  NotCopied(String)
+  NeverAsked
+  OnlyKeptWhereTurned
+  NobodyLooks
+  NeverSignsUp
+  SaidByAnother
+  ShownThoughHidden(String)
+  HoweverLate
+  Skipped
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LetThrough {
+  at : Array[String]
+  what : Let
+  why : String
+  at_type : Bool
 }
 
 #derive(Eq, @debug.Debug)

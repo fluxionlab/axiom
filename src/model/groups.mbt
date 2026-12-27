@@ -367,7 +367,6 @@ pub fn[E, P, K] Row::whole(
 
 ///|
 /// A column that is not copied with the rest of its group.
-#warnings("-unused_field")
 pub struct Except[P] {
   priv column : String
   priv why : String
@@ -375,7 +374,10 @@ pub struct Except[P] {
 
 ///|
 /// It is not copied, and why. Where it is to have another value, that is written as for any column.
-pub fn[P, T, K : Own] left_out(c : Field[P, T, K], why~ : String) -> Except[P] {
+pub fn[P, T, K : Own] left_out(
+  c : Field[P, T, K],
+  why~ : String = "",
+) -> Except[P] {
   { column: c.name, why, }
 }
 
@@ -388,7 +390,7 @@ fn[H, V, E, P, K] Placed::copied(
 ) -> Array[Cell[H, V, E]] {
   self.group.columns
   .filter(c => !except.iter().any(x => x.column == c.name))
-  .map(c => {
+  .mapi((i, c) => {
     // Two groups may be declared with columns of one type; only the same one can be copied.
     let (ast, value) = match whole.cells.get(c.name) {
       Some(cell) if whole.group == self.group.name => cell
@@ -402,7 +404,11 @@ fn[H, V, E, P, K] Placed::copied(
       plan: {
         column: self.column(c.name),
         value: ast,
-        even_if: [],
+        left_out: if i == 0 {
+          except.map(x => (self.column(x.column), x.why))
+        } else {
+          []
+        },
         over: None,
       },
       value,

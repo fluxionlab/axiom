@@ -17,7 +17,7 @@ pub fn[E, T, K : Readable] Field::see(self : Field[E, T, K]) -> See[E] {
 ///|
 /// The policies over there go by the state of that row, and here it is shown whatever that is, for
 /// this reason. After its owner was erased it is gone here too.
-pub fn[E] See::even_if_hidden(self : See[E], why~ : String) -> See[E] {
+pub fn[E] See::even_if_hidden(self : See[E], why~ : String = "") -> See[E] {
   { plan: { ..self.plan, even_if_hidden: Some(why), }, }
 }
 

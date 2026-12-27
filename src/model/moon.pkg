@@ -5,6 +5,10 @@
 // nothing. A field nobody reads is warned of: what is wrong with a declaration is carried from field to
 // field until it stands in a plan, and one that is dropped on the way would be told to nobody. Where a
 // field is a mark, or is not read on purpose, its struct says so.
+//
+// What lets something through does so by being written, whatever reason stands with it: `even_late=""` is as good as
+// `even_late="it is only shown"`. A reason may be left out, and one that nobody can see is none; the listing of the
+// application then names what is let through, where, and that NO REASON is given.
 import {
   "fluxionlab/axiom/internal/calendar",
   "fluxionlab/axiom/internal/code",

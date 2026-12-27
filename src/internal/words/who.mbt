@@ -46,7 +46,7 @@ pub fn Teller::used(self : Teller, who : @plan.WhoPlan) -> String {
         self.remark("still only \{names.join(", ")}")
       }
       let waived = self.remark(
-        "ALSO ONE WHO NO LONGER COUNTS: \{w.codes.map(told).join(", ")}, because \{@text.quoted(w.why)}",
+        "ALSO ONE WHO NO LONGER COUNTS: \{w.codes.map(told).join(", ")}, \{because(w.why)}",
       )
       "\{told(who.name)}\{waived}\{refused}\{only}"
     }
@@ -63,7 +63,7 @@ pub fn Teller::stops(
   let out = []
   if who.never_stops is Some(why) {
     self.note(AlwaysCounts)
-    out.push("  always counts, because \{@text.quoted(why)}")
+    out.push("  always counts, \{because(why)}")
   } else if who.live is [] && who.layer is None && of.changing() is [] {
     self.note(AlwaysCounts)
     out.push("  always counts: nothing on his own row ever changes")

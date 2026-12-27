@@ -876,7 +876,7 @@ fn Lines::reads(
             plan.columns.map(column => {
               column,
               value: Lit(NoValue),
-              even_if: [],
+              left_out: [],
               over: None,
             }),
           ),
@@ -1266,7 +1266,7 @@ fn Lines::cells_of(
   key.columns.map(column => {
     let ty = self.column(entity, column).map_or(@plan.TypePlan::Json, c => c.ty)
     let path : @plan.Path = { from: entity, hops: [], column, ty, }
-    { column, value: Cell(row, path), even_if: [], over: None, }
+    { column, value: Cell(row, path), left_out: [], over: None, }
   })
 }
 

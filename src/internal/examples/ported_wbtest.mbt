@@ -656,15 +656,21 @@ let ported : Array[Example] = [
     id: "q72",
     about: "a changing reference with an empty reason",
     modules: [q72_m_],
-    refused: ["C37 Memo.to_id: points_to gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Memo.to_id points -> User, MUTABLE and NO REASON is given", "== let through, and why",
+      "Memo.to_id: it points at a User by a reference that can change, and no row tells that it has, and NO REASON is given",
+    ],
   },
   {
     id: "q73b",
     about: "not personal with an empty reason",
     modules: [q73b_m_],
-    refused: ["C37 Memo.line: not_personal gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Memo.line text(0..200) not personal (NO REASON is given)", "== let through, and why",
+      "Memo.line: it is said not to be personal, and NO REASON is given",
+    ],
   },
 ]
 

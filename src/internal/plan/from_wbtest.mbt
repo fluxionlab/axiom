@@ -16,14 +16,14 @@ let to_lit : EffectPlan = Moves(
 
 ///|
 let new_star : EffectPlan = Born(entity="Star", [
-  { column: "state", value: Lit(Text("Lit")), even_if: [], over: None, },
+  { column: "state", value: Lit(Text("Lit")), left_out: [], over: None, },
 ])
 
 ///|
 let set_size : EffectPlan = Set({
   column: "size",
   value: Lit(Int(1L)),
-  even_if: [],
+  left_out: [],
   over: None,
 })
 

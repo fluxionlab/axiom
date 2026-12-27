@@ -47,7 +47,7 @@ pub fn look_up_every(every : Span) -> LookUp {
 
 ///|
 /// The other side cannot be asked: it tells, or somebody settles it.
-pub fn never_look_up(why~ : String) -> LookUp {
+pub fn never_look_up(why~ : String = "") -> LookUp {
   { plan: Never(why), }
 }
 
@@ -132,7 +132,7 @@ pub fn[E, P] late_does(
 }
 
 ///|
-pub fn[E, P] late_only_recorded(why~ : String) -> Late[E, P] {
+pub fn[E, P] late_only_recorded(why~ : String = "") -> Late[E, P] {
   { make: (_, _, _, _) => OnlyRecorded(why), }
 }
 
@@ -172,7 +172,7 @@ pub fn[E, P] turned_does(
 }
 
 ///|
-pub fn[E, P] turned_only_recorded(why~ : String) -> Turned[E, P] {
+pub fn[E, P] turned_only_recorded(why~ : String = "") -> Turned[E, P] {
   { make: (_, _, _, _) => OnlyRecorded(why), }
 }
 
@@ -449,7 +449,7 @@ pub fn[U] unfinished_goes_to(
 ///|
 /// Nobody does. It is kept, and why that is enough.
 pub fn unfinished_only_kept(
-  why~ : String,
+  why~ : String = "",
   tries~ : Int32 = 3,
   apart~ : Span = minutes(1L),
 ) -> Unfinished {

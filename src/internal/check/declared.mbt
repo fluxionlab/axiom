@@ -519,16 +519,6 @@ let declared : Array[Rule] = [
     }),
   },
   // ---- reasons
-  {
-    id: "C37.empty_reason.points_to_column",
-    code: "C37",
-    run: blank("points_to"),
-  },
-  {
-    id: "C37.empty_reason.not_personal_column",
-    code: "C37",
-    run: blank("not_personal"),
-  },
 ]
 
 ///|
@@ -569,17 +559,6 @@ fn owners(
   ],
 ) -> (World) -> Array[(String, String)] {
   columns((w, e, c) => c.owners.map(o => told(w, e, c, o)).flatten())
-}
-
-///|
-fn blank(word : String) -> (World) -> Array[(String, String)] {
-  columns((_, _, c) => {
-    if c.ty.reasons().iter().any(r => r.0 == word && @text.is_blank(r.1)) {
-      ["\{word} gives an empty reason: say why"]
-    } else {
-      []
-    }
-  })
 }
 
 ///|

@@ -246,6 +246,8 @@ pub fn taken_out(
   [
     h.set(t.maybe, h[t.name].inside(x => @m.some(x))),
     h.set(t.plain, h[t.name].inside(x => x)), //! 4014
+    // Nor by what lets something else through.
+    h.set(t.plain, h[t.name], over=@m.over_what_came_between()), //! 4014 4018
     h.set(t.name, @m.lit("none").as_personal()),
     h.set(t.name, h[t.name].as_personal()), //! 4014
     h.set(t.code, @m.lit("1234")), //! 4014 4018

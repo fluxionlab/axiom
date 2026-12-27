@@ -36,6 +36,8 @@ pub fn owners(
   ignore(c.erases(f.text, on=[])) //! 4014 4018
   // A mark is part of the type.
   let _ : @m.Field[Card, String, @m.Fixed] = c.col("p", @m.personal(words)) //! 4014
+  // And is not taken off by saying that it is not personal.
+  let _ : @m.Field[Card, String, @m.Fixed] = c.col("q", @m.not_personal(@m.personal(words))) //! 4014
 }
 
 ///|

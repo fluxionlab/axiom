@@ -46,7 +46,7 @@ pub fn[H, V, E, T, K : AtBirth] Field::to(
     Err(_) => Lit(NoValue)
   }
   {
-    plan: { column: self.name, value: ast, even_if: [], over: None, },
+    plan: { column: self.name, value: ast, left_out: [], over: None, },
     value: Some(value),
   }
 }
@@ -59,7 +59,7 @@ pub fn[H, V, E, T, K : AtBirth] Field::from(
   value : Expr[H, V, T],
 ) -> Cell[H, V, E] {
   {
-    plan: { column: self.name, value: value.ast, even_if: [], over: None, },
+    plan: { column: self.name, value: value.ast, left_out: [], over: None, },
     value: None,
   }
 }
@@ -75,7 +75,7 @@ pub fn[H, V, E, S : State] Field::born(
     plan: {
       column: self.name,
       value: Lit(Choice(text)),
-      even_if: [],
+      left_out: [],
       over: None,
     },
     value: Some(Ok(Text(text))),
@@ -96,7 +96,7 @@ pub fn[H, V, E, T, K : Stored] Field::matches(
   value : Expr[H, V, T],
 ) -> Match[H, V, E] {
   {
-    plan: { column: self.name, value: value.ast, even_if: [], over: None, },
+    plan: { column: self.name, value: value.ast, left_out: [], over: None, },
     value: None,
   }
 }
@@ -113,7 +113,7 @@ pub fn[E, T, K : Stored] Field::equal_to(
     Err(_) => Lit(NoValue)
   }
   {
-    plan: { column: self.name, value: ast, even_if: [], over: None, },
+    plan: { column: self.name, value: ast, left_out: [], over: None, },
     value: Some(value),
   }
 }

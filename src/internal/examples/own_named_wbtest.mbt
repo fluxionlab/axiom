@@ -564,8 +564,10 @@ let own_named : Array[Example] = [
     id: "two_apart_unsaid",
     about: "the same, and does not say why",
     modules: two(@m.system, _ => @m.anyones().on_its_own(why=" ")),
-    refused: ["C37 Do.booking: on_its_own gives an empty reason: say why"],
-    listed: [],
+    refused: [],
+    listed: [
+      "Do <- system", "  slot: Slot, anyone's", "  booking: Booking, anyone's, on its own and NO REASON is given",
+    ],
   },
   {
     id: "apart_and_his",

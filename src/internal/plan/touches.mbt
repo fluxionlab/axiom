@@ -459,7 +459,7 @@ fn Looking::values(
   of : Spoken,
 ) -> Unit {
   for cell in cells {
-    let { column: _, value, even_if: _, over: _, } = cell
+    let { column: _, value, left_out: _, over: _, } = cell
     self.reads(value, of)
   }
 }

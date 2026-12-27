@@ -478,7 +478,7 @@ let limits : Array[Example] = [
     ],
   ),
   // ---- reasons
-  refused(
+  opened(
     "unseen_reasons",
     "reasons nothing of which is seen",
     with_(c => {
@@ -487,8 +487,10 @@ let limits : Array[Example] = [
       ignore(c.col("c", @m.list(@m.points_to(user_name, why="\u{0}"))))
     }),
     [
-      "C37 X.b: points_to gives an empty reason: say why", "C37 X.c: points_to gives an empty reason: say why",
-      "C37 X.a: not_personal gives an empty reason: say why",
+      "X.a text(0..9) not personal (NO REASON is given)", "X.b points -> User, MUTABLE and NO REASON is given",
+      "X.c list of points -> User, and NO REASON is given", "== let through, and why",
+      "X.a: it is said not to be personal, and NO REASON is given", "X.b: it points at a User by a reference that can change, and no row tells that it has, and NO REASON is given",
+      "X.c: it points at a User by a reference that can change, and no row tells that it has, and NO REASON is given",
     ],
   ),
   opened(

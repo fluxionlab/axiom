@@ -40,7 +40,7 @@ pub fn[C, J, U, K : Anchor + Own] contact(
 /// Nobody signs up here, so he never turns out to be anybody, and why.
 pub fn[C] contact_without_accounts(
   entity : Entity[C],
-  why~ : String,
+  why~ : String = "",
 ) -> Contact[C] {
   let name = entity.plan.name
   let gathered = Gathered::new()

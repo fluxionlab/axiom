@@ -16,9 +16,9 @@ pub fn[H, V] always(Then[H, V]) -> Cases[H, V]
 
 pub fn[H, V] amount(Decimal) -> Expr[H, V, Decimal]
 
-pub fn[H] any_few(Int32, why~ : String) -> Through[H]
+pub fn[H] any_few(Int32, why? : String) -> Through[H]
 
-pub fn[H] any_order(why~ : String) -> Through[H]
+pub fn[H] any_order(why? : String) -> Through[H]
 
 pub let anyone : Who[Anyone]
 
@@ -56,7 +56,7 @@ pub fn[E] condition(String, of~ : Entity[E], (Host[E, Named]) -> Expr[E, Named, 
 
 pub fn[C, J, U, K : Anchor + Own] contact(Entity[C], same_as~ : Entity[J], left~ : (J) -> Field[J, Id[C], Link], account~ : (J) -> Field[J, Id[U], K], while_? : (J) -> InStates[J], on_behalf? : String) -> Contact[C]
 
-pub fn[C] contact_without_accounts(Entity[C], why~ : String) -> Contact[C]
+pub fn[C] contact_without_accounts(Entity[C], why? : String) -> Contact[C]
 
 pub fn[E, R, K : Groups] count(Entity[R], by~ : Field[R, Id[E], K], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Int64, Derived]
 
@@ -108,7 +108,7 @@ pub fn[E] key(Array[Col[E]], while_? : InStates[E], replays? : Bool, gives_back?
 
 pub fn[E, P] late_does(completed? : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[E, Answer[E, P]], failed? : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[E, Answer[E, Failure]]) -> Late[E, P]
 
-pub fn[E, P] late_only_recorded(why~ : String) -> Late[E, P]
+pub fn[E, P] late_only_recorded(why? : String) -> Late[E, P]
 
 pub fn[E, R, T, O : Ordered, K : Groups] latest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
@@ -116,7 +116,7 @@ pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(Entity[R], by~ : Field[R, Id
 
 pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Personal[T]?, Derived]
 
-pub fn[P, T, K : Own] left_out(Field[P, T, K], why~ : String) -> Except[P]
+pub fn[P, T, K : Own] left_out(Field[P, T, K], why? : String) -> Except[P]
 
 pub fn[T] list(Type[T]) -> Type[Array[T]]
 
@@ -142,13 +142,13 @@ pub fn[E, V] nearest(Expr[E, V, Vector], to~ : Expr[E, V, Vector], may_miss? : B
 
 pub fn[H, I] need(Entity[H], (Event[H, I]) -> Target[H, I], (Host[H, I], Event[H, I]) -> Expr[H, I, Bool], or_refuse~ : Refusal, as_read? : String) -> Need[I]
 
-pub fn never_look_up(why~ : String) -> LookUp
+pub fn never_look_up(why? : String) -> LookUp
 
 pub fn[E, A : Bound, B : Bound, K : Stored, L : Stored] no_overlap(Array[Col[E]], from~ : Field[E, A, K], until~ : Field[E, B, L], while_? : InStates[E], or_refuse~ : Refusal) -> Apart[E]
 
 pub fn[H, V, T] none() -> Expr[H, V, T?]
 
-pub fn[T] not_personal(Type[T], why~ : String) -> Type[T]
+pub fn[T] not_personal(Type[T], why? : String) -> Type[T]
 
 pub let not_signed_in : By[Anyone]
 
@@ -176,7 +176,7 @@ pub fn[T] personal(Type[T]) -> Type[Personal[T]]
 
 pub fn plans_of_modules(Array[Module], @kernel.Cap) -> Array[@plan.ModulePlan]
 
-pub fn[R] points_to(Name[R], why~ : String) -> Type[Points[R]]
+pub fn[R] points_to(Name[R], why? : String) -> Type[Points[R]]
 
 pub fn[Q, E] query(String, of~ : Entity[E], under~ : Array[Grant[E]], at_most~ : Int32, (Wants[Q, E]) -> Q, where_? : (Line[E, Q], QueryArgs[E, Q], Q) -> Expr[E, Q, Bool], order? : (Line[E, Q], QueryArgs[E, Q], Q) -> Order[E, Q]) -> Query[Q]
 
@@ -204,7 +204,7 @@ pub fn[E, V] sorted(Array[Sort[E, V]]) -> Order[E, V]
 
 pub let span : Type[Span]
 
-pub fn[H, A] still_open(why~ : String) -> Shut[H, A]
+pub fn[H, A] still_open(why? : String) -> Shut[H, A]
 
 pub fn[E, R, T : Amount, K : Groups, L : Stored] sum(Entity[R], by~ : Field[R, Id[E], K], value~ : Field[R, T, L], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T, Derived]
 
@@ -220,11 +220,11 @@ pub fn[E, T : Moment, K : Stored] timer(String, of~ : Entity[E], at~ : (E) -> Fi
 
 pub fn[E, P] turned_does(completed? : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[E, Answer[E, P]], failed? : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[E, Answer[E, Failure]]) -> Turned[E, P]
 
-pub fn[E, P] turned_only_recorded(why~ : String) -> Turned[E, P]
+pub fn[E, P] turned_only_recorded(why? : String) -> Turned[E, P]
 
 pub fn[U] unfinished_goes_to(Who[U], tries? : Int32, apart? : Span) -> Unfinished
 
-pub fn unfinished_only_kept(why~ : String, tries? : Int32, apart? : Span) -> Unfinished
+pub fn unfinished_only_kept(why? : String, tries? : Int32, apart? : Span) -> Unfinished
 
 pub fn units(Int64, scale~ : Int32) -> Decimal
 
@@ -573,7 +573,7 @@ pub struct Failure {
 pub struct Field[E, T, K] {
   // private fields
 }
-pub fn[E, T, K : Own] Field::as_read(Self[E, T, K], why~ : String) -> Col[E]
+pub fn[E, T, K : Own] Field::as_read(Self[E, T, K], why? : String) -> Col[E]
 pub fn[H, V, E, S : State] Field::born(Self[E, S, Staged], S) -> Cell[H, V, E]
 pub fn[E, T, K : Own] Field::col(Self[E, T, K]) -> Col[E]
 pub fn[E, S : State] Field::enters(Self[E, S, Staged], S) -> Source[E]
@@ -1074,7 +1074,7 @@ pub impl[T] @debug.Debug for Secret[T]
 pub struct See[E] {
   // private fields
 }
-pub fn[E] See::even_if_hidden(Self[E], why~ : String) -> Self[E]
+pub fn[E] See::even_if_hidden(Self[E], why? : String) -> Self[E]
 
 pub struct Sending {
   key : String
@@ -1307,7 +1307,7 @@ pub impl Choice for Weekday
 pub struct Who[U] {
   // private fields
 }
-pub fn[U] Who::even_if_not_live(Self[U], Array[Refusal], why~ : String) -> Self[U]
+pub fn[U] Who::even_if_not_live(Self[U], Array[Refusal], why? : String) -> Self[U]
 pub fn[H, V, U] Who::is_live(Self[U], Expr[H, V, Id[U]]) -> Expr[H, V, Bool]
 pub fn[U] Who::only(Self[U], String, (Me[Plain, U]) -> Expr[Plain, Plain, Bool], or_refuse~ : Refusal) -> Self[U]
 
@@ -1320,7 +1320,7 @@ pub struct Whose[I, R, U, K] {
 }
 pub fn[I, R, U, K, S, L : InPayload] Whose::fits(Self[I, R, U, K], Field[I, Id[S], L], (Line[R, Reader], Other[R, Reader, S]) -> Expr[R, Reader, Bool]) -> Self[I, R, U, K]
 pub fn[I, R, U, K] Whose::never_mine(Self[I, R, U, K], (Line[R, Reader], Me[Reader, U]) -> Expr[R, Reader, Bool]) -> Self[I, R, U, K]
-pub fn[I, R, U, K] Whose::on_its_own(Self[I, R, U, K], why~ : String) -> Self[I, R, U, K]
+pub fn[I, R, U, K] Whose::on_its_own(Self[I, R, U, K], why? : String) -> Self[I, R, U, K]
 
 pub struct Wiring {
   // private fields

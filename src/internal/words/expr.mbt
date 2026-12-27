@@ -45,8 +45,7 @@ pub fn Teller::expr(self : Teller, x : @plan.Ast) -> String {
     }
     IfGiven(name, y) => "if given $\{told(name)}: \{self.expr(y)}"
     Beside(b) => self.beside(b)
-    EvenLate(why) =>
-      "now (HOWEVER LATE IT IS DONE, because \{@text.quoted(why)})"
+    EvenLate(why) => "now (HOWEVER LATE IT IS DONE, \{because(why)})"
     Received => "when it was received"
     Setting(name, _) => "setting \{told(name)}"
     Answer(name, _) => "answer.\{told(name)}"

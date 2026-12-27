@@ -143,7 +143,7 @@ let effects_there_are : Array[String] = {
   let cell : @plan.CellPlan = {
     column: "",
     value: MineId,
-    even_if: [],
+    left_out: [],
     over: None,
   }
   each_there_is(@plan.EffectPlan::Set(cell), x => {

@@ -47,6 +47,8 @@ pub(all) struct AllWritten {
   policies : Array[PolicyPlan]
   /// Every code the application gives as an answer, each time it is written down.
   refusals : Array[RefusedPlan]
+  /// What an author lets through, and why.
+  let_through : Array[LetThrough]
 }
 
 ///|
@@ -101,7 +103,7 @@ pub(all) enum WhyRefused {
 
 ///|
 fn AllWritten::empty() -> AllWritten {
-  { expressions: [], callers: [], policies: [], refusals: [], }
+  { expressions: [], callers: [], policies: [], refusals: [], let_through: [], }
 }
 
 ///|
@@ -115,6 +117,20 @@ fn AllWritten::refused(
   let one = { code, at, why, }
   if !self.refusals.contains(one) {
     self.refusals.push(one)
+  }
+}
+
+///|
+fn AllWritten::lets(
+  self : AllWritten,
+  at : Array[String],
+  what : Let,
+  why : String,
+  at_type~ : Bool = false,
+) -> Unit {
+  let one = { at, what, why, at_type, }
+  if !self.let_through.contains(one) {
+    self.let_through.push(one)
   }
 }
 
@@ -195,17 +211,18 @@ fn Around::new(
 fn AllWritten::add(self : AllWritten, ast : Ast, around : Around) -> Unit {
   let { at, host, event, line, me, } = around
   self.expressions.push({ at, ast, host, event, line, me, })
-  self.inside(ast)
+  self.inside(ast, at)
 }
 
 ///|
 /// The callers, the policies and the records that an expression has in it. What it says of the rows is
 /// looked at where it stands.
-fn AllWritten::inside(self : AllWritten, ast : Ast) -> Unit {
+fn AllWritten::inside(self : AllWritten, ast : Ast, at : String) -> Unit {
   match ast {
-    IsLive(who, _) => self.caller(who)
+    IsLive(who, _) => self.caller(who, [at])
     // It is declared nowhere else.
-    Claim(name, ty) => self.type_(ty, "claim \{name}")
+    Claim(name, ty) =>
+      self.type_(ty, "claim \{name}", names=["claim", name], at_type=true)
     Beside(b) => {
       let { asked, entity: _, used: _, number: _, under, at, where_: _, } = b
       asked.taken_apart()
@@ -230,20 +247,27 @@ fn AllWritten::inside(self : AllWritten, ast : Ast) -> Unit {
     | Now
     | Arg(_, _)
     | IfGiven(_, _)
-    | EvenLate(_)
     | Received
     | Setting(_, _)
     | Answer(_, _) => ()
+    EvenLate(why) => self.lets([at], HoweverLate, why)
   }
-  ast.parts().each(x => self.inside(x))
+  ast.parts().each(x => self.inside(x, at))
 }
 
 ///|
 /// A use of a kind of caller. What is asked of him stands in a place of its own, and is told by his name.
-fn AllWritten::caller(self : AllWritten, who : WhoPlan) -> Unit {
+fn AllWritten::caller(
+  self : AllWritten,
+  who : WhoPlan,
+  at : Array[String],
+) -> Unit {
+  // That he always counts is told with him.
   let { kind, name, of: _, live, never_stops: _, layer, only, waiver, } = who
   kind.taken_apart()
-  waiver.iter().each(v => v.taken_apart())
+  if waiver is Some({ codes, why, }) {
+    self.lets(at, NoLongerCounts(codes), why)
+  }
   self.callers.push(who)
   let around = Around::new(name, me=who)
   let term = (t : TermPlan) => {
@@ -258,7 +282,7 @@ fn AllWritten::caller(self : AllWritten, who : WhoPlan) -> Unit {
   }
   if layer is Some({ through, as_, }) {
     self.add(Mine(through), around)
-    self.caller(as_)
+    self.caller(as_, [name])
   }
 }
 
@@ -269,24 +293,26 @@ fn AllWritten::type_(
   ty : TypePlan,
   at : String,
   names~ : Array[String] = [at],
+  at_type~ : Bool = false,
 ) -> Unit {
   match ty {
     Record({ who, items, checks, unfit, }) => {
       unfit.each(m => m.taken_apart())
-      self.caller(who)
-      self.items(items, names, Some(who))
+      self.caller(who, names)
+      self.items(items, names, Some(who), at_type~)
       self.checks(
         checks,
         Around::new(at, host=Given(RECORD), me=who),
         GivenUnfit,
       )
     }
-    List(t)
-    | Opt(t)
-    | Edit(t)
-    | Secret(t)
-    | Personal(t, _)
-    | NotPersonal(t, _) => self.type_(t, at, names~)
+    List(t) | Opt(t) | Edit(t) | Secret(t) | Personal(t, _) =>
+      self.type_(t, at, names~, at_type~)
+    NotPersonal(t, why) => {
+      self.lets(names, NotPersonal, why, at_type~)
+      self.type_(t, at, names~, at_type~)
+    }
+    Points(to, why) => self.lets(names, PointsElsewhere(to), why, at_type~)
     Text(_, _)
     | Int
     | Bool
@@ -299,8 +325,7 @@ fn AllWritten::type_(
     | Date
     | Zone
     | OneOf(_)
-    | Id(_)
-    | Points(_, _) => ()
+    | Id(_) => ()
   }
 }
 
@@ -311,6 +336,7 @@ fn AllWritten::items(
   items : Array[ItemPlan],
   within : Array[String],
   me : WhoPlan?,
+  at_type~ : Bool = false,
 ) -> Unit {
   for item in items {
     let {
@@ -332,6 +358,7 @@ fn AllWritten::items(
     holder.iter().each(h => h.taken_apart())
     owners.each(o => o.taken_apart())
     if whose is Some(whose) {
+      // That it is on its own is told with it.
       let { to, by, also, on_its_own: _, } = whose
       // What each way and each addition asks is in `ways`.
       match by {
@@ -346,7 +373,7 @@ fn AllWritten::items(
       let around = Around::new(at, line=Entity(to), me?)
       whose.ways().each(way => self.add(way.1, around))
     }
-    self.type_(ty, at, names~)
+    self.type_(ty, at, names~, at_type~)
   }
 }
 
@@ -367,7 +394,8 @@ fn AllWritten::checks(
 ///|
 fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
   // What is `used` has to be the same as what is declared, which is told by itself.
-  let { name: _, parts, wires, derived, unrecorded: _, used: _, unfit, } = m
+  // Of which entities no record is kept is told by itself.
+  let { name: module_, parts, wires, derived, unrecorded: _, used: _, unfit, } = m
   unfit.each(m => m.taken_apart())
   for part in parts {
     match part {
@@ -377,7 +405,12 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
           let { name: column, ty, how, owners, group: _, } = c
           how.taken_apart()
           owners.each(o => o.taken_apart())
-          self.type_(ty, "\{name}.\{column}")
+          self.type_(
+            ty,
+            "\{name}.\{column}",
+            names=[name, column],
+            at_type=true,
+          )
         }
         self.limits(limits)
       }
@@ -393,10 +426,13 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
         self.type_(ty, name)
       }
       Unfinished(u) => {
-        let { who, why: _, tries: _, apart: _, } = u
-        if who is Some(who) {
-          self.caller(who)
-          self.comes(who)
+        let { who, why, tries: _, apart: _, } = u
+        match who {
+          Some(who) => {
+            self.caller(who, [module_])
+            self.comes(who)
+          }
+          None => self.lets([module_], NobodyLooks, why)
         }
       }
       Query(q) => self.query(q)
@@ -407,14 +443,16 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
       }
       Contact(c) => {
         let {
-          entity: _,
+          entity,
           same_as: _,
           contact: _,
           account: _,
           while_: _,
-          on_behalf: _,
-          never: _,
+          on_behalf,
+          never,
         } = c
+        on_behalf.iter().each(why => self.lets([entity], SaidByAnother, why))
+        never.iter().each(why => self.lets([entity], NeverSignsUp, why))
       }
     }
   }
@@ -508,13 +546,14 @@ fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
   } = ask
   once.iter().each(o => o.taken_apart())
   outcome.taken_apart()
-  self.caller(who)
+  self.caller(who, [name])
   self.comes(who)
   refuses.each(r => self.refused(r, [name], Decided))
   self.items(items, [name], Some(who))
   self.checks(checks, Around::new(name, host=Given(name), me=who), GivenUnfit)
   for n in needs {
-    let { entity, find, cond, or_refuse, as_read: _, } = n
+    let { entity, find, cond, or_refuse, as_read, } = n
+    as_read.iter().each(why => self.lets([name], AsBefore(entity, []), why))
     self.refused(or_refuse, [name], Needed(entity))
     let around = Around::new(name, event=Given(name), me=who)
     self.find(find, around)
@@ -529,14 +568,18 @@ fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
         may_leave_out=_,
         order=_,
         columns=_,
-        as_read=_,
-        may_grow=_,
-      ) =>
+        as_read~,
+        may_grow~,
+      ) => {
+        as_read.each(c => self.lets([name], AsBefore(entity, [c.0]), c.1))
+        may_grow.iter().each(why => self.lets([name], MayGrow(entity), why))
         if where_ is Some(x) {
           let line : RowOf = Entity(entity)
           self.add(x, Around::new(name, event=Given(name), line~, me=who))
         }
-      One(entity=_, key=_, columns=_, as_read=_) => ()
+      }
+      One(entity~, key=_, columns=_, as_read~) =>
+        as_read.each(c => self.lets([name], AsBefore(entity, [c.0]), c.1))
     }
   }
   self.steps(steps, Given(name), Some(who))
@@ -561,12 +604,16 @@ fn AllWritten::process(self : AllWritten, p : ProcessPlan) -> Unit {
     turned,
     late,
   } = p
+  if look_up is Never(why) {
+    self.lets([name], NeverAsked, why)
+  }
   look_up.taken_apart()
   for s in sends {
+    // What is read when it is sent is told by itself.
     let { name: sent, ty, value, anew: _, } = s
     let at = "\{name}.\{sent}"
     self.add(value, Around::new(at, host=Entity(entity)))
-    self.type_(ty, at)
+    self.type_(ty, at, names=[name, sent])
   }
   self.items(receipt, [name], None)
   self.checks(checks, Around::new(name, host=Given(name)), GivenUnfit)
@@ -578,13 +625,14 @@ fn AllWritten::process(self : AllWritten, p : ProcessPlan) -> Unit {
       steps(completed)
       steps(failed)
     }
-    OnlyRecorded(_) => ()
+    OnlyRecorded(why) => self.lets([name], OnlyKeptWhereTurned, why)
   }
   match late {
     Rules(completed~, failed~) => {
       steps(completed)
       steps(failed)
     }
+    // Told by itself.
     OnlyRecorded(_) | Unsaid => ()
   }
 }
@@ -614,7 +662,7 @@ fn AllWritten::steps(
           where_,
           order,
           order_from: _,
-          take: _,
+          take,
           with_new: _,
           shut,
         } = each
@@ -624,7 +672,12 @@ fn AllWritten::steps(
         if if_none is Some(r) {
           self.refused(r, [name], NoneOf(entity))
         }
-        order.taken_apart()
+        match (order, take) {
+          (AnyOrder(why), Some(few)) =>
+            self.lets([name], AnyFew(entity, few), why)
+          (AnyOrder(why), None) => self.lets([name], AnyOrder(entity), why)
+          (By(_) | Unsaid, _) => ()
+        }
         self.add(of, before)
         self.add(where_, { ..before, line: Entity(entity), })
         match shut {
@@ -636,6 +689,7 @@ fn AllWritten::steps(
               Around::new(name, host=Entity(entity), event=Entity(anchor)),
             )
           }
+          // Told by itself.
           StillOpen(_) | Unsaid => ()
         }
       }
@@ -668,7 +722,15 @@ fn AllWritten::cells(
   around : Around,
 ) -> Unit {
   for c in cells {
-    let { column: _, value, even_if: _, over: _, } = c
+    let { column, value, left_out, over, } = c
+    left_out.each(x => self.lets([around.at], NotCopied(x.0), x.1))
+    if over is Some({ why, }) {
+      let of = match around.host {
+        Entity(entity) => entity
+        Given(_) | Nothing => ""
+      }
+      self.lets([around.at], WrittenOver(of, column), why.unwrap_or(""))
+    }
     self.add(value, around)
   }
 }
@@ -725,7 +787,7 @@ fn AllWritten::then(
         }
       }
     Refuse(r) => self.refused(r, [around.at], RuleSays)
-    Skip(_) => ()
+    Skip(why) => self.lets([around.at], Skipped, why.unwrap_or(""))
   }
 }
 
@@ -737,11 +799,14 @@ fn AllWritten::policy(self : AllWritten, p : PolicyPlan) -> Unit {
   }
   self.policies.push(p)
   let { name, entity, who, where_, shows, only_by, only_to_exclude: _, } = p
-  self.caller(who)
+  self.caller(who, [name])
   let around = Around::new(name, line=Entity(entity), me=who)
   self.add(where_, around)
   for s in shows {
-    let { path, even_if_hidden: _, } = s
+    let { path, even_if_hidden, } = s
+    even_if_hidden
+    .iter()
+    .each(why => self.lets([name], ShownThoughHidden(path.text()), why))
     self.add(Cell(Line, path), around)
   }
   only_by.each(path => self.add(Cell(Line, path), around))
@@ -764,7 +829,7 @@ fn AllWritten::query(self : AllWritten, q : QueryPlan) -> Unit {
   under.each(p => self.policy(p))
   for a in args {
     let { name: arg, ty, visible_by, } = a
-    self.type_(ty, "\{name}.\{arg}")
+    self.type_(ty, "\{name}.\{arg}", names=[name, arg])
     visible_by.unwrap_or([]).each(p => self.policy(p))
   }
   for s in shows {
@@ -773,7 +838,7 @@ fn AllWritten::query(self : AllWritten, q : QueryPlan) -> Unit {
     match what {
       Told(value, ty) => {
         self.add(value, around)
-        self.type_(ty, around.at)
+        self.type_(ty, around.at, names=[name, show])
       }
       Column(path, if_visible=_) | Version(Some(path)) =>
         self.add(Cell(Line, path), around)
@@ -826,11 +891,6 @@ fn WhoKind::taken_apart(self : WhoKind) -> Unit {
   match self {
     Anyone | Account | System | Outside => ()
   }
-}
-
-///|
-fn WaiverPlan::taken_apart(self : WaiverPlan) -> Unit {
-  let { codes: _, why: _, } = self
 }
 
 ///|
@@ -977,13 +1037,6 @@ fn OutcomePlan::taken_apart(self : OutcomePlan) -> Unit {
 fn LookUpPlan::taken_apart(self : LookUpPlan) -> Unit {
   match self {
     Every(_) | Never(_) => ()
-  }
-}
-
-///|
-fn OrderedPlan::taken_apart(self : OrderedPlan) -> Unit {
-  match self {
-    By(_) | AnyOrder(_) | Unsaid => ()
   }
 }
 
