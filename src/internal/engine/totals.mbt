@@ -64,22 +64,12 @@ async fn Work::spread(
           derived.own_columns().iter().all(c => was.get(c) == now.get(c)) {
           continue
         }
-        // Nor where it counts as before, though the state is another by which it does.
-        if view(was) is Some(was) &&
-          view(now) is Some(now) &&
-          self.ask(() => {
-            self.quietly(() => @derive.stands_same(derived, ty~, was~, now~))
-          }) {
-          continue
-        }
-        let hosts = []
-        for cells in [was, now] {
-          if cells is Some(cells) &&
-            cells.get(derived.by) is Some(Text(host)) &&
-            !hosts.contains(host) {
-            hosts.push(host)
-          }
-        }
+        // Nor is it looked for where the row is in no line, or stands in it as before.
+        let hosts = self.ask(() => {
+          self.quietly(() => {
+            @derive.lines_moved(derived, ty~, was=view(was), now=view(now))
+          })
+        })
         for id in hosts {
           let at = Place::Cell({ entity: derived.entity, id, }, derived.column)
           if !self.ledger.lines.contains((at, key)) {

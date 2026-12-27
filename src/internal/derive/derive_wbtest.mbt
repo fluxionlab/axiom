@@ -491,8 +491,9 @@ test "a sum of sums, by either of two references, while the state of the row let
 
 ///|
 /// Which host it can be taken for, where it stands there and what is taken from it, written down once more.
-fn stands(cells : @plan.Cells) -> (String, @plan.Value, @plan.Value)? {
-  guard cells["shown"] == Bool(true) &&
+fn stands(cells : @plan.Cells?) -> (String, @plan.Value, @plan.Value)? {
+  guard cells is Some(cells) &&
+    cells["shown"] == Bool(true) &&
     cells["board"] is Text(host) &&
     cells["at"] is Int(_) else {
     return None
@@ -501,18 +502,18 @@ fn stands(cells : @plan.Cells) -> (String, @plan.Value, @plan.Value)? {
 }
 
 ///|
-test "a row stands where it stood only with the same host, the same place and the same to take" {
-  let rows = []
+test "the last of a host is another only where a row that counts for it comes, goes, or is another in it" {
+  let rows : Array[@plan.Cells?] = [None]
   for board in [@plan.Value::Text("b1"), Text("b2"), Null] {
     for amount in [@plan.Value::Int(1), Int(2)] {
       for at in [@plan.Value::Int(1), Int(2), Null] {
         for shown in [true, false] {
-          rows.push(a_row(board, amount, at, shown~))
+          rows.push(Some(a_row(board, amount, at, shown~)))
         }
       }
     }
   }
-  let mut same = 0
+  let mut none = 0
   for
     formula in [
       @plan.FormulaPlan::Latest(value=cell("amount"), by=cell("at")),
@@ -521,20 +522,29 @@ test "a row stands where it stood only with the same host, the same place and th
     let plan = derived(formula)
     for was in rows {
       for now in rows {
-        let told = stands_same(plan, ty=Int, was=Row(was), now=Row(now))
-        assert_eq(told, stands(was) == stands(now))
-        if told {
-          same += 1
+        let told = lines_moved(plan, ty=Int, was=seen(was), now=seen(now))
+        let (before, after) = (stands(was), stands(now))
+        let by_hand = []
+        if before != after {
+          for one in [before, after] {
+            if one is Some((host, _, _)) && !by_hand.contains(host) {
+              by_hand.push(host)
+            }
+          }
+        }
+        assert_eq(told, by_hand)
+        if told is [] {
+          none += 1
         }
       }
     }
   }
-  // Those that count alike, and those that count nowhere.
-  assert_eq(same, 2 * (8 + 28 * 28))
+  // Eight that count, each with itself; and all that count nowhere, with each other.
+  assert_eq(none, 2 * (8 + 29 * 29))
 }
 
 ///|
-test "whether a row stands where it stood is not told where something of it is not read" {
+test "whose last is another is not told where something of the row is not read" {
   let far : @plan.Ast = Cell(Line, {
     from: "Post",
     hops: [{ via: "board", to: "Board", maybe: false, now: false, }],
@@ -545,8 +555,8 @@ test "whether a row stands where it stood is not told where something of it is n
     ..derived(Latest(value=cell("amount"), by=cell("at"))),
     where_: far,
   }
-  let row = a_row(Text("b1"), Int(1), Int(1))
-  let said = try stands_same(plan, ty=Int, was=Row(row), now=Row(row)) catch {
+  let row = seen(Some(a_row(Text("b1"), Int(1), Int(1))))
+  let said = try lines_moved(plan, ty=Int, was=row, now=row) catch {
     NotRead(_, [hop, ..]) => "not read: \{hop.via}"
     _ => "something else"
   } noraise {
@@ -556,18 +566,22 @@ test "whether a row stands where it stood is not told where something of it is n
 }
 
 ///|
-test "a row of which it cannot be told what is taken from it is not said to stand where it stood" {
+test "a row of which it cannot be told what is taken from it may be another for all it points at" {
   let plan = derived(
     Latest(
       value=Apply(Add, [cell("amount"), Lit(Int(9_223_372_036_854_775_807L))]),
       by=cell("at"),
     ),
   )
-  let same = (row : @plan.Cells) => {
-    stands_same(plan, ty=Int, was=Row(row), now=Row(row))
+  let told = (was : @plan.Cells, now : @plan.Cells) => {
+    lines_moved(plan, ty=Int, was=seen(Some(was)), now=seen(Some(now)))
   }
-  assert_true(same(a_row(Text("b1"), Int(0), Int(1))))
-  assert_false(same(a_row(Text("b1"), Int(1), Int(1))))
-  // One that does not count is asked for nothing.
-  assert_true(same(a_row(Text("b1"), Int(1), Int(1), shown=false)))
+  let fits = a_row(Text("b1"), Int(0), Int(1))
+  let large = a_row(Text("b1"), Int(1), Int(1))
+  let aside = a_row(Text("b2"), Int(1), Int(1), shown=false)
+  assert_eq(told(fits, fits), [])
+  assert_eq(told(large, large), ["b1"])
+  // Of one that does not count nothing is worked out.
+  assert_eq(told(aside, aside), [])
+  assert_eq(told(large, aside), ["b1"])
 }

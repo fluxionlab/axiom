@@ -109,7 +109,8 @@ priv enum Counts_ {
 }
 
 ///|
-fn only_state(counts : Counts_) -> @m.Module {
+/// `another`: each that is done leaves one more in its bin, which is open.
+fn only_state(counts : Counts_, another~ : Bool = false) -> @m.Module {
   @m.module_(
     "only_state",
     [
@@ -162,10 +163,24 @@ fn only_state(counts : Counts_) -> @m.Module {
             missing=not_found,
             where_=(_, _) => @m.lit(true),
             (x, _) => {
+              let more = [x.set(load.f.weight, x[load.f.weight] + @m.lit(1L))]
+              if another {
+                more.push(
+                  @m.born(load, _ => {
+                    [
+                      load.f.yard.from(x[load.f.yard]),
+                      load.f.bin.from(x[load.f.bin]),
+                      load.f.nr.from(x[load.f.nr] + @m.lit(1_000L)),
+                      load.f.weight.from(@m.lit(0L)),
+                      load.f.state.born(Open),
+                    ]
+                  }),
+                )
+              }
               @m.always(
                 load_pen.apply(
                   x.moves(load.f.state, from=[Open], to=Done, or_refuse=over),
-                  more=[x.set(load.f.weight, x[load.f.weight] + @m.lit(1L))],
+                  more~,
                 ),
               )
             },
@@ -177,14 +192,15 @@ fn only_state(counts : Counts_) -> @m.Module {
 }
 
 ///|
-async test "only the state is another, and what is told is not looked for again" {
+/// What is wrong once all loads of a yard are done: read more often where there are more of them, or told wrongly.
+async fn all_done(another : Bool) -> Array[String] {
   let wrong = []
   for counts in [Always_, OpenOrDone, Ended_, Heavy] {
     for one in [true, false] {
       let all = []
       for many in [1, 4, 12, 60, 150] {
         let under : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-        let yard = Yard::open(under, only_state(counts), [])
+        let yard = Yard::open(under, only_state(counts, another~), [])
         let system = yard.door.system("the yard")
         let at = yard.does(fills_bins, system, [
             fills_bins.f.many.to(many.to_int64()),
@@ -198,8 +214,14 @@ async test "only the state is another, and what is told is not looked for again"
             yard.does(finishes, system, [finishes.f.yard.to(@m.Id::parse(at))]),
           )
         })
+        // By hand: the last of those of the bin that count.
+        let fits = match counts {
+          Ended_ => "o.\"state\" = 'ended'"
+          Heavy => "o.\"weight\" > 0"
+          _ => "1 = 1"
+        }
         let rows = yard.watched.under.query(
-          "SELECT count(*) FROM \"Load\" l JOIN \"Bin\" b ON b.\"id\" = l.\"bin_id\" WHERE l.\"state\" = 'done' AND coalesce(b.\"last\", -1) = (SELECT coalesce(max(o.\"nr\"), -1) FROM \"Load\" o WHERE o.\"bin_id\" = b.\"id\" AND \{if counts is Ended_ { "o.\"state\" = 'ended'" } else { "1 = 1" }})",
+          "SELECT count(*) FROM \"Load\" l JOIN \"Bin\" b ON b.\"id\" = l.\"bin_id\" WHERE l.\"state\" = 'done' AND coalesce(b.\"last\", -1) = (SELECT coalesce(max(o.\"nr\"), -1) FROM \"Load\" o WHERE o.\"bin_id\" = b.\"id\" AND \{fits})",
           [],
         )
         all.push((many, sent))
@@ -211,7 +233,18 @@ async test "only the state is another, and what is told is not looked for again"
       }
     }
   }
-  assert_eq(wrong, [])
+  wrong
+}
+
+///|
+async test "only the state is another, and what is told is not looked for again" {
+  assert_eq(all_done(false), [])
+}
+
+///|
+/// The new one is open, so it counts by three of the four, and by one it does not.
+async test "a new row that does not count is no reason to look for the last again" {
+  assert_eq(all_done(true), [])
 }
 
 ///|

@@ -113,30 +113,61 @@ pub fn touched(
 }
 
 ///|
-/// Whether the row is where it was in the line an earliest or latest column is taken from, with the same to take: then
-/// it is what it was, whatever else of the row is another. Where that cannot be told, a number being too large, say, it
-/// is not the same: whether anybody needs that number is asked when one is taken.
-pub fn stands_same(
+/// The hosts whose line of rows, which an earliest or latest column is taken from, is another by this change of one
+/// row: those it stood under and stands under, but for where it stands as it did, with the same to take. Under a host
+/// it does not count for, it is in no line. Where that cannot be told, a number being too large, say, it is all it
+/// points at: whether anybody needs that number is asked when one is taken.
+pub fn lines_moved(
   derived : @plan.DerivedPlan,
   ty~ : @plan.TypePlan,
-  was~ : &@eval.View,
-  now~ : &@eval.View,
-) -> Bool raise @eval.Short {
+  was~ : &@eval.View?,
+  now~ : &@eval.View?,
+) -> Array[String] raise @eval.Short {
   guard derived.formula is (Latest(value~, by~) | Earliest(value~, by~)) else {
-    return false
+    return []
   }
+  let hosts = []
+  let add = (host : String) => if !hosts.contains(host) { hosts.push(host) }
   try {
-    match (placed(derived, by, Some(was)), placed(derived, by, Some(now))) {
-      (None, None) => true
-      (Some(before), Some(after)) =>
-        before == after &&
-        @eval.value_for(value, ty, was) == @eval.value_for(value, ty, now)
-      _ => false
+    let stood = placed(derived, by, was)
+    let stands = placed(derived, by, now)
+    if stood is Some(_) &&
+      stood == stands &&
+      was is Some(was) &&
+      now is Some(now) &&
+      @eval.value_for(value, ty, was) == @eval.value_for(value, ty, now) {
+      return []
+    }
+    for place in [stood, stands] {
+      if place is Some((host, _)) {
+        add(host)
+      }
     }
   } catch {
-    Wrong(_) => false
+    Wrong(_) => {
+      hosts.clear()
+      for view in [was, now] {
+        if view is Some(view) && pointed_at(derived, view) is Text(host) {
+          add(host)
+        }
+      }
+    }
     error => raise error
   }
+  hosts
+}
+
+///|
+fn pointed_at(
+  derived : @plan.DerivedPlan,
+  view : &@eval.View,
+) -> @plan.Value raise @eval.Short {
+  view.cell(Line, {
+    from: derived.source,
+    hops: [],
+    column: derived.by,
+    ty: Id(derived.entity),
+  })
 }
 
 ///|
@@ -181,13 +212,7 @@ fn host_of(
   derived : @plan.DerivedPlan,
   view : &@eval.View,
 ) -> String? raise @eval.Short {
-  let path : @plan.Path = {
-    from: derived.source,
-    hops: [],
-    column: derived.by,
-    ty: Id(derived.entity),
-  }
-  match view.cell(Line, path) {
+  match pointed_at(derived, view) {
     Text(host) if @eval.holds(derived.where_, view) => Some(host)
     Text(_) | Null => None
     _ => raise Wrong("\{derived.source}.\{derived.by} is no reference")
