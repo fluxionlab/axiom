@@ -1685,6 +1685,20 @@ async test "postgres: a timer goes off once for a moment" {
 }
 
 ///|
+/// Under a key of its own what says the same again would not be put down. So these are put down without one,
+/// and get the number they would have had under it here.
+async fn numbered(
+  driver : &@driver.DatabaseDriver,
+  id : String,
+  nr : Int64,
+) -> Unit {
+  let _ = driver.execute(
+    "UPDATE \"_Received_\" SET \"nr\" = \{nr} WHERE \"id\" = '\{id}'",
+    [],
+  )
+}
+
+///|
 /// An answer that says the same is the same answer, whichever way the JSON in it is written.
 async fn the_same_answer_in_other_words(
   driver : &@driver.DatabaseDriver,
@@ -1696,6 +1710,7 @@ async fn the_same_answer_in_other_words(
     at += 1L
     let r : Received = { ..report(id), cause, their_key: None, at, cells, }
     assert_eq(within(driver, tx => keep(tx, tables, r)), New)
+    numbered(driver, id, at)
     within(driver, tx => standing(tx, tables, process="Print", host~, before=id)).map(s => {
         s.received
       },
@@ -1772,6 +1787,7 @@ async test "postgres: the same answer written in another way is the same answer"
 async fn one_answer_and_the_next(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = opened(driver, club())
   let host = key("Post", "p1")
+  let mut nr = 0L
   let put_answer = async fn(
     id : String,
     at : Int64,
@@ -1784,6 +1800,8 @@ async fn one_answer_and_the_next(driver : &@driver.DatabaseDriver) -> Unit {
       }),
       New,
     )
+    nr += 1L
+    numbered(driver, id, nr)
   }
   let no : @plan.Cells = {
     "code": Text("no"),
@@ -1792,8 +1810,9 @@ async fn one_answer_and_the_next(driver : &@driver.DatabaseDriver) -> Unit {
   let yes = report("").cells
   put_answer("a1", 1L, Failed("Print"), no)
   put_answer("a2", 2L, Completed("Print"), yes)
-  put_answer("a3", 3L, Completed("Print"), yes)
-  put_answer("a4", 3L, Failed("Print"), no)
+  // The last two at one moment, and by the clock the third is the first of all: only the number tells.
+  put_answer("a3", 0L, Completed("Print"), yes)
+  put_answer("a4", 0L, Failed("Print"), no)
   let before = async fn(id : String) {
     within(driver, tx => standing(tx, tables, process="Print", host~, before=id))
   }

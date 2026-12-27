@@ -164,8 +164,8 @@ async fn Work::layer(
     for at, asked in one.work.ledger.asked {
       ledger.asked[at] = asked
     }
-    for at, asked in one.work.ledger.asked_all {
-      ledger.asked_all[at] = asked
+    for at, asked in one.work.ledger.asked_each {
+      ledger.asked_each[at] = asked
     }
   }
   let touched = touched.copy()

@@ -465,6 +465,9 @@ async fn Work::version_of(
     }
     out[column] = value
   }
+  if self.ledger.turn is Some(turn) {
+    turn.gave[key] = out.copy()
+  }
   out
 }
 
