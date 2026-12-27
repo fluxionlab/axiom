@@ -1824,11 +1824,18 @@ fn Case::two_of_rules(
     ) => {
       @m.at(self.digger, e => @m.by_id(e[of]), (p, _) => {
         let cases = @m.always(then(p))
-        if in_turn {
-          self.diggers.in_turn(place~, cases)
-        } else {
-          cases
+        if !in_turn {
+          return cases
         }
+        // His scars go with him, and of those only a scar says who takes them away first.
+        self.diggers.in_turn(
+          place~,
+          if which == 4 {
+            self.scars.in_turn(place~, cases)
+          } else {
+            cases
+          },
+        )
       })
     }
     let slips = (of : @m.Field[Two, @m.Id[Digger], @m.Told], n : Int64) => {
@@ -1949,7 +1956,7 @@ async test "of two rules that meet in a total it is told that they do, and what 
   inspect(
     @debug.to_string(ends),
     content=(
-      #|{ "not said": 228, "done": 396, "not_found": 24 }
+      #|{ "not said": 216, "done": 396, "not_found": 36 }
     ),
   )
 }
