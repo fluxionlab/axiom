@@ -12,6 +12,8 @@ priv struct Turn {
   wrote : Map[Place, Wrote]
   /// Written, and still what it was: who is on record for it where another has made it so in this layer.
   still : Map[Place, Array[@land.Origin]]
+  /// What it has written of a version the decision has given, by the row.
+  gave : Map[@plan.RowKey, @plan.Cells]
 }
 
 ///|
@@ -73,12 +75,17 @@ priv struct Ledger {
   mut glance : Array[Place]?
   /// The last time something that refuses has asked it, and what that was.
   asked : Map[Place, (Int32, String)]
-  /// The same for each row of a set in turn, and by which reference.
-  asked_all : Map[Place, (Int32, String)]
+  /// The same by a rule that goes through the rows of a set.
+  asked_each : Map[Place, Int32]
   /// The last time it became another value because of the old one, and by whom.
   changed : Map[Place, (Int32, String)]
   bases : Array[Basis]
   sets : Array[BasisSet]
+  /// The decision hands over its rows. What is written without a rule at any other time is not its own.
+  mut handing : Bool
+  /// The rows that are in a set of `sets`, by its number, once the versions the decision has given are written and
+  /// before any rule has done anything.
+  given : Map[(Int32, @plan.RowKey), Unit]
   /// The rows that have come into a set of `sets`, by its number: since when, and by whom. None where the
   /// decision has put it there itself.
   joined : Map[(Int32, @plan.RowKey), (Int32, String?)]
@@ -105,10 +112,12 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     mute: 0,
     glance: None,
     asked: Map([]),
-    asked_all: Map([]),
+    asked_each: Map([]),
     changed: Map([]),
     bases: [],
     sets: [],
+    handing: false,
+    given: Map([]),
     joined: Map([]),
     counts: Map([]),
     wrote_at: None,
@@ -180,8 +189,8 @@ fn Ledger::looked(
     }
     if refuses {
       self.asked[at] = (self.tick(), what)
-      if self.turn is Some({ step: { host: Each(each), .. }, .. }) {
-        self.asked_all[at] = (self.tick(), each.within)
+      if self.turn is Some({ step: { host: Each(_), .. }, .. }) {
+        self.asked_each[at] = self.tick()
       }
     }
   }
@@ -222,6 +231,7 @@ fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn {
     from_only: Map([]),
     wrote: Map([]),
     still: Map([]),
+    gave: Map([]),
   }
   self.turns.push(turn)
   self.turn = Some(turn)

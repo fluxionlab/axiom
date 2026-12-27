@@ -442,6 +442,7 @@ async fn Work::rules_from_start(
 ) -> Unit {
   self.first_steps = steps
   self.decided_rows_count()
+  self.versions_fit()
   self.ledger.totals.clear()
   self.ledger.lines.clear()
   self.layers()
