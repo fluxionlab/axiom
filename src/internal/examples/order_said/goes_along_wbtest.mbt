@@ -58,8 +58,8 @@ test "whoever goes along leaves the key, and the row it went along with does not
     w.when_asked(clear, (i, _) => {
       [
         @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
-          @m.always(box_pen.apply(x.remove()))
-        }).in_turn(place=0, by=nothing_more()),
+          thing_pen.in_turn(place=0, @m.always(box_pen.apply(x.remove())))
+        }),
         @m.at(
           thing,
           _ => {
@@ -68,8 +68,13 @@ test "whoever goes along leaves the key, and the row it went along with does not
               missing=@m.skip(why="there is none"),
             )
           },
-          (x, _) => @m.always(thing_pen.apply(x.set(thing.f.n, @m.lit(5L)))),
-        ).in_turn(place=1, by=nothing_more()),
+          (x, _) => {
+            thing_pen.in_turn(
+              place=1,
+              @m.always(thing_pen.apply(x.set(thing.f.n, @m.lit(5L)))),
+            )
+          },
+        ),
         @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
           @m.always(box_pen.apply(x.set(box.f.n, @m.lit(1L))))
         }),

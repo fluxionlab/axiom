@@ -101,30 +101,28 @@ fn when_it_moves_in(
   one : @m.Step[Kiosk],
   other : @m.Step[Kiosk],
   in_turn~ : Bool = false,
-  new~ : @m.Step[Moves_in] = the_one_that_is_made(),
+  new~ : (Int32?) -> @m.Step[Moves_in] = the_one_that_is_made,
 ) -> String raise {
   let f = kiosk.f
-  let at = (step : @m.Step[Moves_in], place : Int32) => {
-    if in_turn {
-      step.in_turn(place~, by=nothing_more())
-    } else {
-      step
-    }
-  }
   let m = @m.module_("kiosks", [depot.part(), kiosk.part(), moves_in.part()], wires=w => {
     w.when_asked(moves_in, (i, _) => {
       [
-        at(
-          @m.at(kiosk, e => @m.by_id(e[i.one]), (x, _) => {
+        @m.at(kiosk, e => @m.by_id(e[i.one]), (x, _) => {
+          in_its_turn(
+            kiosk_pen,
+            if in_turn {
+              Some(0)
+            } else {
+              None
+            },
             @m.always(
               kiosk_pen.apply(
                 x.moves(f.st, from=[In], to=On, or_refuse=no_kiosk),
               ),
-            )
-          }),
-          0,
-        ),
-        at(new, 1),
+            ),
+          )
+        }),
+        new(if in_turn { Some(1) } else { None }),
       ]
     })
     w.on(kiosk.born(), [one])
@@ -140,7 +138,7 @@ fn when_it_moves_in(
 
 ///|
 /// Found by its number for good, or made.
-fn the_one_that_is_made() -> @m.Step[Moves_in] {
+fn the_one_that_is_made(place : Int32?) -> @m.Step[Moves_in] {
   let f = kiosk.f
   let i = moves_in.f
   @m.at(
@@ -152,26 +150,32 @@ fn the_one_that_is_made() -> @m.Step[Moves_in] {
         f.st.born(In),
       ])
     },
-    (_, _) => @m.always(@m.skip(why="there is one")),
+    (_, _) => {
+      in_its_turn(kiosk_pen, place, @m.always(@m.skip(why="there is one")))
+    },
   )
 }
 
 ///|
 /// Made without having looked whether there is one: there may be one with the same number for good.
-fn the_one_that_is_born() -> @m.Step[Moves_in] {
+fn the_one_that_is_born(place : Int32?) -> @m.Step[Moves_in] {
   let f = kiosk.f
   let i = moves_in.f
   @m.at(depot, e => @m.by_id(e[i.depot]), (x, e) => {
-    @m.always(
-      kiosk_pen.births(_ => {
-        [
-          f.depot.from(x.id()),
-          f.k.from(e[i.k]),
-          f.m.from(@m.lit(0L)),
-          f.n.from(@m.lit(0L)),
-          f.st.born(In),
-        ]
-      }),
+    in_its_turn(
+      kiosk_pen,
+      place,
+      @m.always(
+        kiosk_pen.births(_ => {
+          [
+            f.depot.from(x.id()),
+            f.k.from(e[i.k]),
+            f.m.from(@m.lit(0L)),
+            f.n.from(@m.lit(0L)),
+            f.st.born(In),
+          ]
+        }),
+      ),
     )
   })
 }
@@ -268,11 +272,7 @@ test "two may have one number for good until all is done" {
     content="nothing to say",
   )
   inspect(
-    when_it_moves_in(
-      removed,
-      by_its_number_for_good,
-      new=the_one_that_is_born(),
-    ),
+    when_it_moves_in(removed, by_its_number_for_good, new=the_one_that_is_born),
     content="say which is first",
   )
 }
@@ -351,13 +351,16 @@ test "neither has been caused by the one that both find" {
     w.when_asked(moves_in, (i, _) => {
       [
         @m.at(kiosk, e => @m.by_id(e[i.one]), (x, _) => {
-          @m.always(
-            kiosk_pen.apply(
-              x.moves(f.st, from=[In, On], to=Out, or_refuse=no_kiosk),
+          kiosk_pen.in_turn(
+            place=0,
+            @m.always(
+              kiosk_pen.apply(
+                x.moves(f.st, from=[In, On], to=Out, or_refuse=no_kiosk),
+              ),
             ),
           )
-        }).in_turn(place=0, by=nothing_more()),
-        the_one_that_is_born().in_turn(place=1, by=nothing_more()),
+        }),
+        the_one_that_is_born(Some(1)),
       ]
     })
     w.on(f.st.enters(Out), [

@@ -11,8 +11,11 @@ fn n(value : Int64) -> @m.Expr[Jar, Hit, Int64] {
 fn goes_shut(
   a : All,
   more : Array[(@m.Host[Jar, Hit]) -> @m.Effect[Jar, Hit]],
+  place? : Int32,
 ) -> @m.Step[Hit] {
-  on_jar(a, (x, _) => @m.always(shut_now(a, x, more)))
+  on_jar(a, (x, _) => {
+    in_its_turn(a.jar_pen, place, @m.always(shut_now(a, x, more)))
+  })
 }
 
 ///|
@@ -90,7 +93,7 @@ test "a number that is asked for and moved by the same rule" {
         on_jar(a, (x, e) => {
           @m.when(
             amount(a, e).at_most(x[a.jar.f.sum]),
-            @m.apply(put(a, x, n(0) - amount(a, e), n(0), Held)),
+            a.jar_pen.apply(put(a, x, n(0) - amount(a, e), n(0), Held)),
           ).otherwise(@m.skip(why="not enough"))
         }),
       ]
@@ -104,7 +107,7 @@ test "a number that is asked for and moved by the same rule" {
         on_jar(a, (x, e) => {
           @m.when(
             amount(a, e).at_most(x[a.jar.f.n]),
-            @m.apply(x.set(a.jar.f.n, x[a.jar.f.n] - amount(a, e))),
+            a.jar_pen.apply(x.set(a.jar.f.n, x[a.jar.f.n] - amount(a, e))),
           ).otherwise(@m.skip(why="not enough"))
         }),
       ]
@@ -115,7 +118,7 @@ test "a number that is asked for and moved by the same rule" {
   let after = (a : All, sign : Int64) => {
     on_jar(a, (x, e) => {
       let by = amount(a, e).times(@m.lit(sign))
-      @m.always(@m.apply(put(a, x, by, x[a.jar.f.sum] + by, Held)))
+      @m.always(a.jar_pen.apply(put(a, x, by, x[a.jar.f.sum] + by, Held)))
     })
   }
   inspect(met(a => [after(a, 1)]), content="1 1: Jar.sum")
@@ -133,7 +136,7 @@ test "a number that is only added to, whoever asks for it" {
     met(a => {
       [
         on_jar(a, (x, e) => {
-          @m.always(@m.apply(put(a, x, e[a.hit.f.amount], n(0), Held)))
+          @m.always(a.jar_pen.apply(put(a, x, e[a.hit.f.amount], n(0), Held)))
         }),
       ]
     }),
@@ -144,7 +147,7 @@ test "a number that is only added to, whoever asks for it" {
       [
         on_jar(a, (x, e) => {
           @m.always(
-            @m.apply(x.set(a.jar.f.n, x[a.jar.f.n] + e[a.hit.f.amount])),
+            a.jar_pen.apply(x.set(a.jar.f.n, x[a.jar.f.n] + e[a.hit.f.amount])),
           )
         }),
       ]
@@ -156,7 +159,7 @@ test "a number that is only added to, whoever asks for it" {
     met(a => {
       [
         on_jar(a, (x, e) => {
-          @m.always(@m.apply(x.set(a.jar.f.n, e[a.hit.f.amount])))
+          @m.always(a.jar_pen.apply(x.set(a.jar.f.n, e[a.hit.f.amount])))
         }),
       ]
     }),
@@ -172,8 +175,8 @@ test "one rule for two hits, where nothing of the hit is in what it does" {
     on_jar(a, (x, e) => {
       @m.when(
         x[a.jar.f.held].less(x[a.jar.f.n]),
-        @m.apply(put(a, x, by(e), n(0), Held)),
-      ).otherwise(@m.apply(put(a, x, by(e), n(0), Loose)))
+        a.jar_pen.apply(put(a, x, by(e), n(0), Held)),
+      ).otherwise(a.jar_pen.apply(put(a, x, by(e), n(0), Loose)))
     })
   }
   inspect(met(a => [room(a, _ => n(0))]), content="nothing to say")
@@ -186,7 +189,7 @@ test "one rule for two hits, where nothing of the hit is in what it does" {
         on_jar(a, (x, _) => {
           @m.when(
             x[a.jar.f.n].less(n(3)),
-            @m.apply(x.set(a.jar.f.n, x[a.jar.f.n] + n(1))),
+            a.jar_pen.apply(x.set(a.jar.f.n, x[a.jar.f.n] + n(1))),
           ).otherwise(@m.skip(why="full"))
         }),
       ]
@@ -199,7 +202,7 @@ test "one rule for two hits, where nothing of the hit is in what it does" {
       [
         on_jar(a, (x, _) => {
           @m.always(
-            @m.apply(x.set(a.jar.f.n, x[a.jar.f.m]), more=[
+            a.jar_pen.apply(x.set(a.jar.f.n, x[a.jar.f.m]), more=[
               x.set(a.jar.f.m, x[a.jar.f.n]),
             ]),
           )
@@ -216,8 +219,12 @@ test "two rules that each write what the other goes by" {
   inspect(
     met(a => {
       [
-        on_jar(a, (x, _) => @m.always(@m.apply(x.set(a.jar.f.n, x[a.jar.f.m])))),
-        on_jar(a, (x, _) => @m.always(@m.apply(x.set(a.jar.f.m, x[a.jar.f.n])))),
+        on_jar(a, (x, _) => {
+          @m.always(a.jar_pen.apply(x.set(a.jar.f.n, x[a.jar.f.m])))
+        }),
+        on_jar(a, (x, _) => {
+          @m.always(a.jar_pen.apply(x.set(a.jar.f.m, x[a.jar.f.n])))
+        }),
       ]
     }),
     content="nothing to say",
@@ -283,12 +290,13 @@ test "two rules that bring a row into one state" {
 test "a switch" {
   let on = (a : All, otherwise : (@m.Host[Jar, Hit]) -> @m.Then[Jar, Hit]) => {
     on_jar(a, (x, _) => {
-      @m.when(x[a.jar.f.n].equals(n(0)), @m.apply(x.set(a.jar.f.n, n(1)))).otherwise(
-        otherwise(x),
-      )
+      @m.when(
+        x[a.jar.f.n].equals(n(0)),
+        a.jar_pen.apply(x.set(a.jar.f.n, n(1))),
+      ).otherwise(otherwise(x))
     })
   }
-  let turns = (a : All) => on(a, x => @m.apply(x.set(a.jar.f.n, n(0))))
+  let turns = (a : All) => on(a, x => a.jar_pen.apply(x.set(a.jar.f.n, n(0))))
   inspect(met(a => [turns(a)]), content="nothing to say")
   inspect(
     met(a => [on(a, _ => @m.skip(why="it is on")), turns(a)]),
@@ -300,24 +308,28 @@ test "a switch" {
 /// In the one state it writes this, in the other that. They keep out of each other's way as long as nobody before them
 /// may move the state.
 test "two rules for two states" {
-  let writes = (a : All, state : St, value : Int64) => {
+  let writes = (a : All, state : St, value : Int64, place : Int32?) => {
     on_jar(a, (x, _) => {
-      @m.when(
-        x[a.jar.f.state].among([state]),
-        @m.apply(x.set(a.jar.f.m, n(value))),
-      ).otherwise(@m.skip(why="it is not"))
+      in_its_turn(
+        a.jar_pen,
+        place,
+        @m.when(
+          x[a.jar.f.state].among([state]),
+          a.jar_pen.apply(x.set(a.jar.f.m, n(value))),
+        ).otherwise(@m.skip(why="it is not")),
+      )
     })
   }
   inspect(
-    met(one=true, a => [writes(a, Shut, 2), writes(a, Open, 1)]),
+    met(one=true, a => [writes(a, Shut, 2, None), writes(a, Open, 1, None)]),
     content="nothing to say",
   )
   inspect(
     met(one=true, a => {
       [
-        goes_shut(a, []).in_turn(place=0, by=nothing_more()),
-        writes(a, Shut, 2).in_turn(place=1, by=nothing_more()),
-        writes(a, Open, 1),
+        goes_shut(a, [], place=0),
+        writes(a, Shut, 2, Some(1)),
+        writes(a, Open, 1, None),
       ]
     }),
     content="2 3: Jar.m",
@@ -337,9 +349,10 @@ test "two rules that come to one row from two sides" {
       where_=(x, _) => x[p.state].among([Open]),
       (x, _) => {
         @m.always(
-          @m.apply(x.moves(p.state, from=[Open], to=Shut, or_refuse=bad), more=[
-            x.set(p.why, @m.lit(why)),
-          ]),
+          a.band_pen.apply(
+            x.moves(p.state, from=[Open], to=Shut, or_refuse=bad),
+            more=[x.set(p.why, @m.lit(why))],
+          ),
         )
       },
     )
@@ -365,7 +378,7 @@ test "one rule for two hits, about all rows of a set" {
       a,
       where_=x => if asked_in_arm { @m.lit(true) } else { few(x[f(a)]) },
       (x, e) => {
-        let more = @m.apply(x.set(f(a), x[f(a)] + by(e)))
+        let more = a.band_pen.apply(x.set(f(a), x[f(a)] + by(e)))
         if asked_in_arm {
           @m.when(few(x[f(a)]), more).otherwise(@m.skip(why="full"))
         } else {
@@ -393,16 +406,14 @@ test "a new row, and a rule about all rows of the set it is of" {
   let born = (a : All) => {
     on_jar(a, (x, _) => {
       @m.always(
-        @m.apply(
-          @m.born(a.band, _ => {
-            [
-              a.band.f.left.from(x.id()),
-              a.band.f.right.from(x.id()),
-              a.band.f.why.from(@m.lit(0L)),
-              a.band.f.state.born(Open),
-            ]
-          }),
-        ),
+        a.band_pen.births(_ => {
+          [
+            a.band.f.left.from(x.id()),
+            a.band.f.right.from(x.id()),
+            a.band.f.why.from(@m.lit(0L)),
+            a.band.f.state.born(Open),
+          ]
+        }),
       )
     })
   }
@@ -450,13 +461,12 @@ test "a new row, and a rule about all rows of the set it is of" {
           of=e => e[a.hit.f.jar],
           missing=gone,
           rows=WithNew,
-          order_by=[p.why.rising()],
-          take=1,
+          through=@m.only_first(1, by=p.why.rising()),
           where_=(_, _) => @m.lit(true),
           (x, _) => {
             @m.when(
               x[p.state].among([Shut]),
-              @m.apply(x.set(p.why, @m.lit(5L))),
+              a.band_pen.apply(x.set(p.why, @m.lit(5L))),
             ).otherwise(@m.skip(why="it is not"))
           },
         ),
@@ -491,8 +501,7 @@ test "two rules that go through one set" {
       of=e => e[a.hit.f.jar],
       missing=gone,
       rows=OnlyOld,
-      order_by=[a.band.f.why.rising()],
-      take=1,
+      through=@m.only_first(1, by=a.band.f.why.rising()),
       where_=(x, _) => x[a.band.f.state].among([Open]),
       (x, _) => shut(x, a),
     )
@@ -530,7 +539,7 @@ test "two rules that go through one set" {
     @m.at(
       a.band,
       e => {
-        @m.or_born(
+        a.band_pen.or_born(
           [
             a.band.f.left.matches(e[a.hit.f.jar]),
             a.band.f.right.matches(e[a.hit.f.jar]),

@@ -54,28 +54,28 @@ let set_out : @m.Interaction[Set_out, Unit, @m.System] = @m.interaction(
 /// For the one with this number, one with the next.
 fn next_of(i : Set_out, k : Int64, place : Int32?) -> @m.Step[Set_out] {
   let f = stool.f
-  let step = @m.each(
+  @m.each(
     stool,
     within=f.hall,
     of=e => e[i.hall],
     where_=(x, _) => x[f.k].equals(@m.lit(k)),
-    any_order="there is one",
+    through=@m.any_order(why="there is one"),
     (x, _) => {
-      @m.always(
-        stool_pen.births(_ => {
-          [
-            f.hall.from(x[f.hall]),
-            f.k.from(x[f.k] + @m.lit(1L)),
-            f.n.from(x[f.n] + @m.lit(1L)),
-          ]
-        }),
+      in_its_turn(
+        stool_pen,
+        place,
+        @m.always(
+          stool_pen.births(_ => {
+            [
+              f.hall.from(x[f.hall]),
+              f.k.from(x[f.k] + @m.lit(1L)),
+              f.n.from(x[f.n] + @m.lit(1L)),
+            ]
+          }),
+        ),
       )
     },
   )
-  match place {
-    Some(place) => step.in_turn(place~, by=nothing_more())
-    None => step
-  }
 }
 
 ///|

@@ -11,7 +11,7 @@ fn sure_of(
   @m.at(
     a.band,
     e => {
-      @m.or_born(
+      a.band_pen.or_born(
         [
           a.band.f.left.matches(e[a.hit.f.jar]),
           a.band.f.right.matches(e[a.hit.f.jar]),
@@ -38,15 +38,13 @@ fn sure_while_held(
       @m.by_key_while(
         [a.cork.f.jar.matches(e[a.hit.f.jar])],
         a.cork.f.state.in_([Held]),
-        missing=@m.apply(
-          @m.born(a.cork, _ => {
-            [
-              a.cork.f.jar.from(e[a.hit.f.jar]),
-              a.cork.f.why.from(@m.lit(starts)),
-              a.cork.f.state.born(born),
-            ]
-          }),
-        ),
+        missing=a.cork_pen.births(_ => {
+          [
+            a.cork.f.jar.from(e[a.hit.f.jar]),
+            a.cork.f.why.from(@m.lit(starts)),
+            a.cork.f.state.born(born),
+          ]
+        }),
       )
     },
     (x, _) => arms(x),
@@ -265,16 +263,14 @@ fn looked_for(
           a.band.f.left.matches(e[a.hit.f.jar]),
           a.band.f.right.matches(e[a.hit.f.jar]),
         ],
-        missing=@m.apply(
-          @m.born(a.band, _ => {
-            [
-              a.band.f.state.born(Open),
-              a.band.f.left.from(e[a.hit.f.jar]),
-              a.band.f.right.from(e[a.hit.f.jar]),
-              a.band.f.why.from(@m.lit(starts)),
-            ]
-          }),
-        ),
+        missing=a.band_pen.births(_ => {
+          [
+            a.band.f.state.born(Open),
+            a.band.f.left.from(e[a.hit.f.jar]),
+            a.band.f.right.from(e[a.hit.f.jar]),
+            a.band.f.why.from(@m.lit(starts)),
+          ]
+        }),
       )
     },
     arms,

@@ -121,7 +121,6 @@ struct Sow {
   n : @m.Field[Sow, Int64, @m.Told]
   more : @m.Field[Sow, @m.Edit[Int64], @m.Told]
   by : @m.Field[Sow, @m.Id[Cook], @m.Found]
-  to : @m.Rewrites[Sow, Bean]
 }
 
 ///|
@@ -158,57 +157,66 @@ fn[V] sown(
   goes_by~ : (@m.Host[Bean, V]) -> @m.Expr[Bean, V, Int64] = x => x[bean.f.n],
 ) -> Array[@m.Step[V]] {
   let f = bean.f
+  [
+    ..gone_through(here, goes_by),
+    @m.at(
+      bean,
+      e => {
+        bean_pen.or_born([f.tray.matches(here(e)), f.k.matches(@m.lit(7L))], [
+          f.own.from(@m.lit(5L)),
+          f.lid.born(Open),
+          f.n.from(n(e)),
+          f.m.from(@m.lit(0L)),
+        ])
+      },
+      (x, e) => {
+        bean_pen.in_turn(
+          place=0,
+          @m.always(
+            match goes_on {
+              Some(goes_on) => bean_pen.apply(goes_on(x, e))
+              None => @m.skip(why="it is there")
+            },
+          ),
+        )
+      },
+    ),
+  ]
+}
+
+///|
+/// The two that go through the new ones.
+fn[V] gone_through(
+  here : (@m.Event[Bean, V]) -> @m.Expr[Bean, V, @m.Id[Tray]],
+  goes_by : (@m.Host[Bean, V]) -> @m.Expr[Bean, V, Int64],
+) -> Array[@m.Step[V]] {
+  let f = bean.f
   let skip = @m.skip(why="it is for the other")
-  let turn = (step : @m.Step[V], place : Int32) => {
-    step.in_turn(place~, by=(_ : @m.Event[Bean, V]) => [])
-  }
   let goes_through = (few : Bool) => {
     @m.each(
       bean,
       within=f.tray,
       of=here,
       where_=(_, _) => @m.lit(true),
-      any_order="each on its own",
+      through=@m.any_order(why="each on its own"),
       (x, _) => {
         let new_and_few = x.newborn() & goes_by(x).less(@m.lit(2L))
-        if few {
-          @m.when(new_and_few, bean_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
-            skip,
-          )
-        } else {
-          @m.when(new_and_few, skip)
-          .when(x.newborn(), bean_pen.apply(x.set(f.m, @m.lit(2L))))
-          .otherwise(skip)
-        }
+        bean_pen.in_turn(
+          place=1,
+          if few {
+            @m.when(new_and_few, bean_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+              skip,
+            )
+          } else {
+            @m.when(new_and_few, skip)
+            .when(x.newborn(), bean_pen.apply(x.set(f.m, @m.lit(2L))))
+            .otherwise(skip)
+          },
+        )
       },
     )
   }
-  [
-    turn(goes_through(true), 1),
-    turn(goes_through(false), 1),
-    turn(
-      @m.at(
-        bean,
-        e => {
-          bean_pen.or_born([f.tray.matches(here(e)), f.k.matches(@m.lit(7L))], [
-            f.own.from(@m.lit(5L)),
-            f.lid.born(Open),
-            f.n.from(n(e)),
-            f.m.from(@m.lit(0L)),
-          ])
-        },
-        (x, e) => {
-          @m.always(
-            match goes_on {
-              Some(goes_on) => bean_pen.apply(goes_on(x, e))
-              None => @m.skip(why="it is there")
-            },
-          )
-        },
-      ),
-      0,
-    ),
-  ]
+  [goes_through(true), goes_through(false)]
 }
 
 ///|
@@ -216,10 +224,9 @@ fn[V] sown(
 fn apart(
   asked : (Sow, @m.Me[Sow, Cook]) -> Array[@m.Step[Sow]],
   noted~ : Array[@m.Step[Slip]] = [],
-  weighed~ : (Weight) -> Array[@m.Step[@m.Answer[Tray, Weight]]] = _ => [],
   root~ : String = "Sow is asked",
 ) -> Bool raise {
-  match told_of_the_last(asked, noted, weighed, root) {
+  match told_of_the_last(asked, noted, root) {
     "nothing to say" => true
     "other places: one row has caused both" => false
     other => fail(other)
@@ -231,19 +238,30 @@ fn apart(
 fn told_of_the_last(
   asked : (Sow, @m.Me[Sow, Cook]) -> Array[@m.Step[Sow]],
   noted : Array[@m.Step[Slip]],
-  weighed : (Weight) -> Array[@m.Step[@m.Answer[Tray, Weight]]],
   root : String,
 ) -> String raise {
-  let weigh : @m.Process[Tray, Weight] = @m.process(
+  let weigh : @m.Process[Tray, Weight] = tray_pen.process(
     "Weigh",
-    of=tray,
     state=t => t.lid,
     starts=[Open],
     sends=_ => [],
     retry=@m.retry(times=1, within=@m.minutes(1)),
     receipt=c => { much: c.col("much", @m.int), },
-    completed=weighed,
-    failed=[],
+    // The number of the answer is known only here, and is handed on in a row.
+    completed=(w, t, e) => {
+      @m.always(
+        tray_pen.apply(t.moves(tray.f.lid, from=[Open], to=Shut), more=[
+          slip_pen.born(_ => {
+            [
+              slip.f.tray.from(t.id()),
+              slip.f.firm.from(@m.lit(0L)),
+              slip.f.loose.from(e.answer(w.much)),
+            ]
+          }),
+        ]),
+      )
+    },
+    failed=(_, _) => @m.always(@m.skip(why="for this example")),
     unknown=Shut,
     look_up=@m.never_look_up(why="for this example"),
     turned=@m.turned_only_recorded(why="for this example"),
@@ -258,9 +276,7 @@ fn told_of_the_last(
       n: i.arg("n", @m.int),
       more: i.arg("more", @m.edit(@m.int)),
       by: i.arg_row("by", cook_row.name, missing=no_tray),
-      to: i.rewrites(bean, b => [b.n.col()], blind="for this example"),
     },
-    does=asked,
   )
   let m = @m.module_(
     "beans",
@@ -274,6 +290,7 @@ fn told_of_the_last(
       weigh.part(),
     ],
     wires=w => {
+      w.when_asked(sow, asked)
       w.compute(tray.f.all, @m.count(bean, by=bean.f.tray))
       w.compute(bean.f.lim, @m.lookup(bean.f.tray.then(tray.f.fix)))
       w.compute(bean.f.cap, @m.lookup(bean.f.tray.then(tray.f.most)))
@@ -301,50 +318,84 @@ fn born_with(
 }
 
 ///|
+/// One makes a bean and writes into it, the other goes through those with fewer than two.
+fn[V] made_and_written(
+  here : (@m.Event[Bean, V]) -> @m.Expr[Bean, V, @m.Id[Tray]],
+  does : (@m.Host[Bean, V], @m.Event[Bean, V]) -> @m.Effect[Bean, V],
+) -> Array[@m.Step[V]] {
+  let f = bean.f
+  [
+    @m.at(
+      bean,
+      e => {
+        bean_pen.or_born([f.tray.matches(here(e)), f.k.matches(@m.lit(7L))], [
+          f.own.from(@m.lit(5L)),
+          f.lid.born(Open),
+          f.n.from(@m.lit(9L)),
+          f.m.from(@m.lit(8L)),
+        ])
+      },
+      (x, e) => @m.always(bean_pen.apply(does(x, e))),
+    ),
+    @m.each(
+      bean,
+      within=f.tray,
+      of=here,
+      where_=(_, _) => @m.lit(true),
+      through=@m.any_order(why="each on its own"),
+      (x, _) => {
+        @m.when(
+          x.newborn() & x[f.n].less(@m.lit(2L)),
+          bean_pen.apply(x.remove()),
+        ).otherwise(@m.skip(why="there are enough"))
+      },
+    ),
+  ]
+}
+
+///|
 /// What the one that makes it writes into it at once. It is born with nine, and of whoever goes through those with fewer
 /// than two nothing is said: whether he meets the one that makes it is told by what is written into it.
 fn goes_on_with(
   does : (Sow, @m.Host[Bean, Sow], @m.Event[Bean, Sow]) -> @m.Effect[Bean, Sow],
 ) -> Bool raise {
-  let f = bean.f
   let told = told_of_the_last(
-    (i, _) => {
-      [
-        @m.at(
-          bean,
-          e => {
-            bean_pen.or_born(
-              [f.tray.matches(e[i.here]), f.k.matches(@m.lit(7L))],
-              [
-                f.own.from(@m.lit(5L)),
-                f.lid.born(Open),
-                f.n.from(@m.lit(9L)),
-                f.m.from(@m.lit(8L)),
-              ],
-            )
-          },
-          (x, e) => @m.always(bean_pen.apply(does(i, x, e))),
-        ),
-        @m.each(
-          bean,
-          within=f.tray,
-          of=e => e[i.here],
-          where_=(_, _) => @m.lit(true),
-          any_order="each on its own",
-          (x, _) => {
-            @m.when(
-              x.newborn() & x[f.n].less(@m.lit(2L)),
-              bean_pen.apply(x.remove()),
-            ).otherwise(@m.skip(why="there are enough"))
-          },
-        ),
-      ]
-    },
+    (i, _) => made_and_written(e => e[i.here], (x, e) => does(i, x, e)),
     [],
-    _ => [],
     "Sow is asked",
   )
   told == "nothing to say"
+}
+
+///|
+/// The same where what is written stands in a row that was handed over before: whoever goes by that row writes it.
+fn rewritten_with(
+  n : (@m.Event[Bean, Slip]) -> @m.Expr[Bean, Slip, Int64],
+) -> Bool raise {
+  let told = told_of_the_last(
+    (i, _) => [hands_a_slip(i)],
+    made_and_written(e => e[slip.f.tray], (x, e) => {
+      x.set(bean.f.n, n(e), over=@m.over_what_came_between())
+    }),
+    "Sow is asked",
+  )
+  told == "nothing to say"
+}
+
+///|
+/// The numbers of the payload, in a row.
+fn hands_a_slip(i : Sow) -> @m.Step[Sow] {
+  @m.at(tray, e => @m.by_id(e[i.here]), (x, e) => {
+    @m.always(
+      slip_pen.births(_ => {
+        [
+          slip.f.tray.from(x.id()),
+          slip.f.firm.from(e[i.n]),
+          slip.f.loose.from(e[i.n]),
+        ]
+      }),
+    )
+  })
 }
 
 ///|
@@ -352,24 +403,7 @@ fn goes_on_with(
 fn noted(
   n : (@m.Event[Bean, Slip]) -> @m.Expr[Bean, Slip, Int64],
 ) -> Bool raise {
-  apart(
-    (i, _) => {
-      [
-        @m.at(tray, e => @m.by_id(e[i.here]), (x, e) => {
-          @m.always(
-            slip_pen.births(_ => {
-              [
-                slip.f.tray.from(x.id()),
-                slip.f.firm.from(e[i.n]),
-                slip.f.loose.from(e[i.n]),
-              ]
-            }),
-          )
-        }),
-      ]
-    },
-    noted=sown(e => e[slip.f.tray], n),
-  )
+  apart((i, _) => [hands_a_slip(i)], noted=sown(e => e[slip.f.tray], n))
 }
 
 ///|
@@ -470,7 +504,8 @@ test "by a number the one that makes a row writes into it at once" {
     goes_on_with((i, x, e) => x.set_if_given(f.n, e[i.more])),
     content="false",
   )
-  inspect(goes_on_with((i, x, _) => x.rewrite(i.to)), content="false")
+  // What was handed over in a row, and is written into the bean by whoever goes by that row.
+  inspect(rewritten_with(e => e[slip.f.loose]), content="false")
 }
 
 ///|
@@ -497,22 +532,17 @@ test "by a number that one before the two has written into it" {
 
 ///|
 test "by a number that another system has answered with" {
-  let answered = (
-    n : (Weight, @m.Event[Bean, @m.Answer[Tray, Weight]]) -> @m.Expr[
-      Bean,
-      @m.Answer[Tray, Weight],
-      Int64,
-    ],
-  ) => {
+  // It is in the row by which the rules go, and may have been written since.
+  let answered = (n : (@m.Event[Bean, Slip]) -> @m.Expr[Bean, Slip, Int64]) => {
     apart(
       (_, _) => [],
-      weighed=w => sown(e => e.row(), e => n(w, e)),
+      noted=sown(e => e[slip.f.tray], n),
       root="Weigh is completed",
     )
   }
   // The next answer says another number, and so does what is worked out of it.
-  inspect(answered((w, e) => e.answer(w.much)), content="false")
-  inspect(answered((w, e) => e.answer(w.much) + @m.lit(1L)), content="false")
+  inspect(answered(e => e[slip.f.loose]), content="false")
+  inspect(answered(e => e[slip.f.loose] + @m.lit(1L)), content="false")
   // What is written out is so whatever the answer says.
-  inspect(answered((_, _) => @m.lit(1L)), content="true")
+  inspect(answered(_ => @m.lit(1L)), content="true")
 }

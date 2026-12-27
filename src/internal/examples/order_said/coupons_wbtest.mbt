@@ -74,19 +74,23 @@ fn redeemed(
   let f = coupon.f
   let i = redeem.f
   let then = (x : @m.Host[Coupon, Redeem]) => {
-    @m.always(
-      coupon_pen.apply(x.set(f.code, @m.lit(new_code)), more=[
-        coupon_pen.born(after => {
-          [
-            f.booklet.from(after[f.booklet]),
-            f.code.from(after[f.next]),
-            f.next.from(@m.lit(0L)),
-          ]
-        }),
-      ]),
+    in_its_turn(
+      coupon_pen,
+      place,
+      @m.always(
+        coupon_pen.apply(x.set(f.code, @m.lit(new_code)), more=[
+          coupon_pen.born(after => {
+            [
+              f.booklet.from(after[f.booklet]),
+              f.code.from(after[f.next]),
+              f.next.from(@m.lit(0L)),
+            ]
+          }),
+        ]),
+      ),
     )
   }
-  let step = match finds {
+  match finds {
     BornIfNot =>
       @m.at(
         coupon,
@@ -115,13 +119,9 @@ fn redeemed(
         of=e => e[i.booklet],
         within=f.booklet,
         where_=(x, e) => x[f.code].equals(e[i.code]),
-        any_order="there is one",
+        through=@m.any_order(why="there is one"),
         (x, _) => then(x),
       )
-  }
-  match place {
-    Some(place) => step.in_turn(place~, by=nothing_more())
-    None => step
   }
 }
 

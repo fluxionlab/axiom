@@ -45,26 +45,36 @@ fn tells(found : @meet.Meeting?) -> String {
 
 ///|
 /// The account's one number becomes this, where the account stands so.
-fn becomes(a : All, n : Int64, where_ : St?) -> @m.Step[Hit] {
-  @m.at(a.jar, e => @m.by_id(e[a.hit.f.jar]), (x, _) => {
-    let then = @m.apply(x.set(a.jar.f.n, @m.lit(n)))
-    match where_ {
+/// `by`: what it goes by among those of the first place, where its turn is said.
+fn becomes(
+  a : All,
+  n : Int64,
+  where_ : St?,
+  by? : (@m.Event[Jar, Hit]) -> Array[@m.InTurn[Jar, Hit]],
+) -> @m.Step[Hit] {
+  @m.at(a.jar, e => @m.by_id(e[a.hit.f.jar]), (x, e) => {
+    let then = a.jar_pen.apply(x.set(a.jar.f.n, @m.lit(n)))
+    let cases = match where_ {
       Some(st) =>
         @m.when(x[a.jar.f.state].among([st]), then).otherwise(
           @m.skip(why="not so"),
         )
       None => @m.always(then)
     }
+    match by {
+      Some(by) => a.jar_pen.in_turn(place=0, by=by(e), cases)
+      None => cases
+    }
   })
 }
 
 ///|
 /// The pair of accounts, or a new one.
-fn makes_sure(a : All, n : Int64) -> @m.Step[Hit] {
+fn makes_sure(a : All, n : Int64, place : Int32) -> @m.Step[Hit] {
   @m.at(
     a.band,
     e => {
-      @m.or_born(
+      a.band_pen.or_born(
         [
           a.band.f.left.matches(e[a.hit.f.jar]),
           a.band.f.right.matches(e[a.hit.f.jar]),
@@ -72,7 +82,12 @@ fn makes_sure(a : All, n : Int64) -> @m.Step[Hit] {
         [a.band.f.why.from(@m.lit(0L)), a.band.f.state.born(Open)],
       )
     },
-    (x, _) => @m.always(@m.apply(x.set(a.band.f.why, @m.lit(n)))),
+    (x, _) => {
+      a.band_pen.in_turn(
+        place~,
+        @m.always(a.band_pen.apply(x.set(a.band.f.why, @m.lit(n)))),
+      )
+    },
   )
 }
 
@@ -111,11 +126,7 @@ test "a pair with more cases than are looked at is not let through, and it is sa
 ///|
 test "rules in one place that may each find what the other has made come to an end" {
   let rules = laid_out(a => {
-    [
-      makes_sure(a, 1L).in_turn(place=0, by=(_ : @m.Event[Band, Hit]) => []),
-      makes_sure(a, 2L).in_turn(place=0, by=(_ : @m.Event[Band, Hit]) => []),
-      makes_sure(a, 3L).in_turn(place=1, by=(_ : @m.Event[Band, Hit]) => []),
-    ]
+    [makes_sure(a, 1L, 0), makes_sure(a, 2L, 0), makes_sure(a, 3L, 1)]
   })
   let all = of_hit(rules)
   inspect(
@@ -134,7 +145,7 @@ test "rules of one place" {
     a : All,
     n : Int64,
     by : (@m.Event[Jar, Hit]) -> Array[@m.InTurn[Jar, Hit]],
-  ) => becomes(a, n, None).in_turn(place=0, by~)
+  ) => becomes(a, n, None, by~)
   let two = (
     x : (@m.Event[Jar, Hit], Hit) -> Array[@m.InTurn[Jar, Hit]],
     y : (@m.Event[Jar, Hit], Hit) -> Array[@m.InTurn[Jar, Hit]],
@@ -186,8 +197,11 @@ test "rules of one place" {
   let rules = laid_out(a => {
     [
       @m.at(a.jar, e => @m.by_id(e[a.hit.f.jar]), (x, e) => {
-        @m.always(@m.apply(x.set(a.jar.f.n, e[a.hit.f.amount])))
-      }).in_turn(place=0, by=(_ : @m.Event[Jar, Hit]) => []),
+        a.jar_pen.in_turn(
+          place=0,
+          @m.always(a.jar_pen.apply(x.set(a.jar.f.n, e[a.hit.f.amount]))),
+        )
+      }),
     ]
   })
   let all = of_hit(rules)
@@ -204,12 +218,8 @@ test "two of one place that one row has caused are told apart by nothing they go
   ) => {
     let rules = laid_out(a => {
       [
-        becomes(a, 1L, None).in_turn(place=0, by=e => {
-          [x(e, a.hit.f).first_least()]
-        }),
-        becomes(a, 2L, None).in_turn(place=0, by=e => {
-          [y(e, a.hit.f).first_least()]
-        }),
+        becomes(a, 1L, None, by=e => [x(e, a.hit.f).first_least()]),
+        becomes(a, 2L, None, by=e => [y(e, a.hit.f).first_least()]),
       ]
     })
     let all = of_hit(rules)

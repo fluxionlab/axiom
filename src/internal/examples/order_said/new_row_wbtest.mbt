@@ -21,9 +21,10 @@ fn told_and_looked(
       here: i.arg_row("here", rack.name, missing=bad),
       there: i.arg_row("there", rack.name, missing=bad),
     },
-    does=(i, _) => steps(i),
   )
-  let m = @m.module_("cups", [rack.part(), cup.part(), wash.part()])
+  let m = @m.module_("cups", [rack.part(), cup.part(), wash.part()], wires=w => {
+    w.when_asked(wash, (i, _) => steps(i))
+  })
   let program = @check.program([m.plan(@kernel.Cap::mint())])
   guard @meet.Rules::of(program)
     .iter()
@@ -42,6 +43,7 @@ fn sure_of_cup(
   n : Int64,
   goes_on : (@m.Host[Cup, Wash]) -> @m.Cases[Cup, Wash],
   m~ : Int64 = 0,
+  place? : Int32,
 ) -> @m.Step[Wash] {
   let f = cup.f
   @m.at(
@@ -53,7 +55,7 @@ fn sure_of_cup(
         f.m.from(@m.lit(m)),
       ])
     },
-    (x, _) => goes_on(x),
+    (x, _) => in_its_turn(cup_pen, place, goes_on(x)),
   )
 }
 
@@ -66,7 +68,7 @@ fn those_with_none(i : Wash) -> @m.Step[Wash] {
     within=f.rack,
     of=e => e[i.here],
     where_=(x, _) => x[f.n].less(@m.lit(1L)),
-    any_order="each on its own",
+    through=@m.any_order(why="each on its own"),
     (x, _) => @m.always(cup_pen.apply(x.set(f.m, @m.lit(1L)))),
   )
 }
@@ -115,22 +117,21 @@ test "a new row is met as one that comes after its maker leaves it" {
           missing=@m.skip(why="there is none"),
         )
       },
-      (x : @m.Host[Cup, Wash], _) => @m.always(cup_pen.apply(does(x))),
+      (x : @m.Host[Cup, Wash], _) => {
+        cup_pen.in_turn(place=1, @m.always(cup_pen.apply(does(x))))
+      },
     )
   }
   let one = (x : @m.Host[Cup, Wash]) => {
     @m.always(cup_pen.apply(x.set(f.n, @m.lit(1L))))
   }
-  let turn = (step : @m.Step[Wash], place : Int32) => {
-    step.in_turn(place~, by=(_ : @m.Event[Cup, Wash]) => [])
-  }
   let born = (m : Int64) => {
     (k, does) => {
       told_of_these(i => {
         [
-          turn(sure_of_cup(i, 1L, one, m~), 0),
+          sure_of_cup(i, 1L, one, m~, place=0),
           those_with_none(i),
-          turn(then(i, k, does), 1),
+          then(i, k, does),
         ]
       })
     }
@@ -165,16 +166,12 @@ test "a new row is met as one that comes after its maker leaves it" {
 /// the one that removes it.
 fn made_sure_of_and_removed(places : (Int32?, Int32?)) -> String raise {
   let f = cup.f
-  let turn = (step : @m.Step[Wash], place : Int32?) => {
-    match place {
-      Some(place) => step.in_turn(place~, by=(_ : @m.Event[Cup, Wash]) => [])
-      None => step
-    }
-  }
   let (told, looked) = told_and_looked(i => {
     [
-      turn(
-        sure_of_cup(i, 1L, x => {
+      sure_of_cup(
+        i,
+        1L,
+        x => {
           @m.always(
             cup_pen.apply(x.set(f.n, x[f.n] + @m.lit(1L)), more=[
               cup_pen.born(_ => {
@@ -188,12 +185,14 @@ fn made_sure_of_and_removed(places : (Int32?, Int32?)) -> String raise {
               }),
             ]),
           )
-        }),
-        places.0,
+        },
+        place?=places.0,
       ),
-      turn(
-        sure_of_cup(i, 1L, x => @m.always(cup_pen.apply(x.remove()))),
-        places.1,
+      sure_of_cup(
+        i,
+        1L,
+        x => @m.always(cup_pen.apply(x.remove())),
+        place?=places.1,
       ),
     ]
   })
@@ -251,7 +250,9 @@ fn new_ones_told_apart(
       one: i.arg_row("one", cup.name, missing=bad),
       n: i.arg("n", @m.int),
     },
-    does=(i, _) => {
+  )
+  let m = @m.module_("cups", [rack.part(), cup.part(), fill.part()], wires=w => {
+    w.when_asked(fill, (i, _) => {
       let goes_through = (few : Bool) => {
         let skip = @m.skip(why="it is for the other")
         @m.each(
@@ -259,44 +260,42 @@ fn new_ones_told_apart(
           within=f.rack,
           of=e => e[i.here],
           where_~,
-          any_order="each on its own",
+          through=@m.any_order(why="each on its own"),
           (x, _) => {
             let new_and_few = x.newborn() & x[f.n].less(@m.lit(2L))
-            if few {
-              @m.when(new_and_few, cup_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
-                skip,
-              )
-            } else {
-              @m.when(new_and_few, skip)
-              .when(x.newborn(), cup_pen.apply(x.set(f.m, @m.lit(2L))))
-              .otherwise(skip)
-            }
+            cup_pen.in_turn(
+              place=1,
+              if few {
+                @m.when(new_and_few, cup_pen.apply(x.set(f.m, @m.lit(1L)))).otherwise(
+                  skip,
+                )
+              } else {
+                @m.when(new_and_few, skip)
+                .when(x.newborn(), cup_pen.apply(x.set(f.m, @m.lit(2L))))
+                .otherwise(skip)
+              },
+            )
           },
         )
       }
-      let turn = (step : @m.Step[Fill], place : Int32) => {
-        step.in_turn(place~, by=(_ : @m.Event[Cup, Fill]) => [])
-      }
       [
-        turn(goes_through(true), 1),
-        turn(goes_through(false), 1),
-        turn(
-          @m.at(
-            cup,
-            e => {
-              cup_pen.or_born(
-                [f.rack.matches(e[i.here]), f.k.matches(key(i, e))],
-                [f.k2.from(@m.lit(0L)), f.n.from(n(i, e)), f.m.from(@m.lit(0L))],
-              )
-            },
-            (_, _) => @m.always(@m.skip(why="it is there")),
-          ),
-          0,
+        goes_through(true),
+        goes_through(false),
+        @m.at(
+          cup,
+          e => {
+            cup_pen.or_born(
+              [f.rack.matches(e[i.here]), f.k.matches(key(i, e))],
+              [f.k2.from(@m.lit(0L)), f.n.from(n(i, e)), f.m.from(@m.lit(0L))],
+            )
+          },
+          (_, _) => {
+            cup_pen.in_turn(place=0, @m.always(@m.skip(why="it is there")))
+          },
         ),
       ]
-    },
-  )
-  let m = @m.module_("cups", [rack.part(), cup.part(), fill.part()])
+    })
+  })
   let program = @check.program([m.plan(@kernel.Cap::mint())])
   guard @meet.Rules::of(program)
     .iter()
