@@ -456,22 +456,29 @@ async fn Work::act(
           })
           hows[cell.column] = Adds
         } else {
-          let value = self.ask(() => self.cell(entity, cell, eyes))
+          let (value, read) = self.worked_from(() => {
+            self.ask(() => self.cell(entity, cell, eyes))
+          })
           patch[cell.column] = value
           hows[cell.column] = if self.call is Some(call) &&
             self.always(cell.value, call.event.kind, of=entity) {
             Always(value)
           } else {
-            Worked(value, goes_by(cell.value, cell.column))
+            Worked(value, self.has_a_say(Cell(own(), cell.column), read))
           }
         }
       }
       SetIfGiven(cell) => {
-        ignore(own())
-        if self.ask(() => @eval.value(cell.value, eyes)) is One(m) &&
-          m.get("to") is Some(value) {
+        let key = own()
+        let (edit, read) = self.worked_from(() => {
+          self.ask(() => @eval.value(cell.value, eyes))
+        })
+        if edit is One(m) && m.get("to") is Some(value) {
           patch[cell.column] = value
-          hows[cell.column] = Worked(value, false)
+          hows[cell.column] = Worked(
+            value,
+            self.has_a_say(Cell(key, cell.column), read),
+          )
         }
       }
       Moves(column~, from~, to~, or_refuse~) => {

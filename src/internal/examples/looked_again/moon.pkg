@@ -1,0 +1,12 @@
+// What was gone by once is another by the end: whether that is seen does not hang on how it was written.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/trial" @bench,
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/trial",
+  "moonbitlang/core/async",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"

@@ -95,6 +95,8 @@ priv struct Ledger {
   /// The last time a rule has written any row.
   mut wrote_at : Int32?
   mut basing : Array[(Place, @plan.Value)]?
+  /// A value is being worked out: every cell that is read for it, as it is now or as it was.
+  mut reading : Map[Place, Unit]?
   /// Since the last turn was over: what each total was, and how each row stood in a line.
   totals : Map[Place, @plan.Value]
   lines : Map[(Place, @plan.RowKey), (@plan.Value, @plan.Value)?]
@@ -122,6 +124,7 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     counts: Map([]),
     wrote_at: None,
     basing: None,
+    reading: None,
     totals: Map([]),
     lines: Map([]),
     other_way,
@@ -147,6 +150,17 @@ async fn Work::decided_rows_count(self : Work) -> Unit {
         "the rows it hands over",
       )
     }
+  }
+}
+
+///|
+/// Who writes just now: the rule whose turn it is. None where the decision hands over its rows. Where neither is,
+/// no rule is left, and somebody is erased or was before.
+fn Ledger::by_whom(self : Ledger) -> String? {
+  match self.turn {
+    Some(turn) => Some(turn.step.name)
+    None if self.handing => None
+    None => Some("the erasing")
   }
 }
 
@@ -214,10 +228,7 @@ fn Ledger::put(
     }
   }
   if grows {
-    let by = match self.turn {
-      Some(turn) => turn.step.name
-      None => "what it hands over"
-    }
+    let by = self.by_whom().unwrap_or("what it hands over")
     self.changed[at] = (self.tick(), by)
   }
 }
@@ -249,6 +260,59 @@ async fn Work::weigh(self : Work, f : async () -> Bool) -> (Bool, Array[Place]) 
     ledger.glance = was
   }
   (f(), places)
+}
+
+///|
+/// Works out a value, and gives every cell that was read for it as well: on whichever way it was come to, and
+/// whether as it is or as it was.
+async fn[T] Work::worked_from(
+  self : Work,
+  f : async () -> T,
+) -> (T, Map[Place, Unit]) {
+  let ledger = self.ledger
+  let was = ledger.reading
+  let read = Map([])
+  ledger.reading = Some(read)
+  defer {
+    ledger.reading = was
+  }
+  (f(), read)
+}
+
+///|
+/// Whether what stood in this cell has a say in what was worked out from these: it is one of them, or one of them
+/// is a total that goes by it.
+async fn Work::has_a_say(
+  self : Work,
+  at : Place,
+  read : Map[Place, Unit],
+) -> Bool {
+  if read.contains(at) {
+    return true
+  }
+  guard read.keys().any(one => self.derived_at(one) is Some(_)) else {
+    return false
+  }
+  let above = [at]
+  for i = 0; i < above.length(); i = i + 1 {
+    guard above[i] is Cell(row, column) &&
+      self.ask(() => self.store.get(row)) is Some(now) else {
+      continue
+    }
+    for d in self.run.engine.index.sources.get(row.entity).unwrap_or([]) {
+      if d.own_columns().contains(column) &&
+        now.cells.get(d.by) is Some(Text(id)) {
+        let total = Place::Cell({ entity: d.entity, id, }, d.column)
+        if read.contains(total) {
+          return true
+        }
+        if !above.contains(total) {
+          above.push(total)
+        }
+      }
+    }
+  }
+  false
 }
 
 ///|

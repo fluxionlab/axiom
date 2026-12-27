@@ -228,14 +228,13 @@ async fn Work::comes_to(
 }
 
 ///|
-/// A turn is over: the totals that are other than before were written by it.
+/// A turn is over, or the erasing: the totals that are other than before were written by it.
 async fn Work::account(self : Work) -> Unit {
   let ledger = self.ledger
   let totals = ledger.totals.to_array()
   let lines = ledger.lines.to_array()
   ledger.totals.clear()
   ledger.lines.clear()
-  guard ledger.turn is Some(turn) else { return }
   for one in totals {
     guard one.0 is Cell(row, column) &&
       self.ask(() => self.store.get(row)) is Some(now) &&
@@ -253,6 +252,7 @@ async fn Work::account(self : Work) -> Unit {
       grows=true,
     )
   }
+  guard ledger.turn is Some(turn) else { return }
   for one in lines {
     let ((at, source), before) = one
     guard self.derived_at(at) is Some(derived) else { continue }

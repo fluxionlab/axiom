@@ -170,7 +170,8 @@ async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
 }
 
 ///|
-/// The rows with a limit that asks for a column of a row above, where that one has changed.
+/// The rows with a limit that asks for a column of a row above, where that one has changed: the one it is stored in,
+/// however often it is looked up on the way there.
 async fn Work::looked_up_anew(self : Work) -> Array[@plan.RowKey] {
   let out = []
   for derived in self.program().derived {
@@ -179,13 +180,18 @@ async fn Work::looked_up_anew(self : Work) -> Array[@plan.RowKey] {
       limits.checks.iter().any(c => c.cond.goes_by_own(Host, derived.column)) else {
       continue
     }
-    for i, hop in path.hops {
+    guard @locks.stored(
+        self.program(),
+        derived.entity,
+        path.hops,
+        Some(path.column),
+      )
+      is (hops, Some(last)) else {
+      continue
+    }
+    for i, hop in hops {
       // The rows along the way, and what is read of each: the next reference, or the column.
-      let column = if i + 1 < path.hops.length() {
-        path.hops[i + 1].via
-      } else {
-        path.column
-      }
+      let column = if i + 1 < hops.length() { hops[i + 1].via } else { last }
       for key, row in self.store.now.copy() {
         guard key.entity == hop.to &&
           row is Some(row) &&
@@ -195,12 +201,8 @@ async fn Work::looked_up_anew(self : Work) -> Array[@plan.RowKey] {
         }
         let mut ids = [key.id]
         for j in 0..<=i {
-          let hop = path.hops[i - j]
-          let entity = if j == i {
-            derived.entity
-          } else {
-            path.hops[i - j - 1].to
-          }
+          let hop = hops[i - j]
+          let entity = if j == i { derived.entity } else { hops[i - j - 1].to }
           let next = []
           self.read_ahead(ids, of => {
             ignore(self.store.children({ entity, column: hop.via, of, }))
