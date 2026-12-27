@@ -16,15 +16,18 @@ async test "a row goes while another is made that refers to it" {
       k: c.mutable("k", @m.int),
     })
     let tag : @m.Entity[Tag] = tag_pen.entity()
+    // They meet in the way, and in the tag where that goes along with it.
+    let turn = (place : Int32?, cases : @m.Cases[Way, Go]) => {
+      in_its_turn(way_pen, place, in_its_turn(tag_pen, place, cases))
+    }
     let gone = (i : Go, place : Int32?) => {
       @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
-        in_its_turn(way_pen, place, @m.always(way_pen.apply(x.remove())))
+        turn(place, @m.always(way_pen.apply(x.remove())))
       })
     }
     let tagged = (i : Go, place : Int32?) => {
       @m.at(way, e => @m.by_id(e[i.way], missing=@m.skip(why="gone")), (x, _) => {
-        in_its_turn(
-          way_pen,
+        turn(
           place,
           @m.always(
             tag_pen.births(_ => {
