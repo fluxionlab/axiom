@@ -155,7 +155,7 @@ fn asked(whose : Whose, name~ : String = "AsksOfNote") -> Asked {
         .answered(
           of_him,
           by=t.door().system("the other side"),
-          key="9.AsksGuest.5.Guest.\{who.text(@kernel.Cap::mint())}",
+          key="9.AsksGuest.5.Guest.\{who.text()}",
           reply,
         )
       },
@@ -208,7 +208,7 @@ fn asked(whose : Whose, name~ : String = "AsksOfNote") -> Asked {
       .answered(
         of_note,
         by=t.door().system("the other side"),
-        key="10.AsksOfNote.4.Note.\{one.text(@kernel.Cap::mint())}",
+        key="10.AsksOfNote.4.Note.\{one.text()}",
         reply,
       )
     },
