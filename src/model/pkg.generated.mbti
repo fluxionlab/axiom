@@ -384,8 +384,6 @@ pub fn[E, R] Columns::refers_opt(Self[E], String, Name[R], on_remove? : OnRemove
 pub fn[E] Columns::sequence(Self[E], String, within~ : Array[Col[E]]) -> Field[E, Int64, Stamped]
 pub fn[E, T : OfSomebody, K : Own, U, K2 : Shares] Columns::shared_with(Self[E], Field[E, T, K], Field[E, Id[U], K2]) -> Field[E, T, K]
 pub fn[E, S : State] Columns::state(Self[E], String, all~ : Array[S], born~ : Array[S]) -> Field[E, S, Staged]
-pub fn[E, T : Textual, K : Own] Columns::tail(Self[E], String, of~ : Field[E, Personal[T], K], keep~ : Int32) -> Field[E, Personal[String], Derived]
-pub fn[E, T : Textual, K : Own] Columns::tail_opt(Self[E], String, of~ : Field[E, Personal[T?], K], keep~ : Int32) -> Field[E, Personal[String?], Derived]
 
 pub struct Condition[E] {
   // private fields
@@ -408,7 +406,6 @@ pub fn[I, U] Ctx::me(Self[I, U]) -> Id[U] raise
 pub fn[I, U] Ctx::now(Self[I, U]) -> Time raise
 pub async fn[I, U, E] Ctx::one(Self[I, U], Protects[I, E], Id[E]) -> Row[E]?
 pub async fn[I, U, E] Ctx::one_by(Self[I, U], Protects[I, E], Array[Match[Plain, Plain, E]]) -> Row[E]?
-pub fn[I, U] Ctx::random_code(Self[I, U], length~ : Int32, among? : String) -> String raise
 pub fn[I, U] Ctx::received(Self[I, U]) -> Time raise
 pub fn[I, U] Ctx::refuse(Self[I, U], Refuses[I]) -> Error
 pub fn[I, U, T] Ctx::setting(Self[I, U], Setting[T]) -> T raise

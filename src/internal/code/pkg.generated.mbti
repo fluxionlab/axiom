@@ -88,7 +88,6 @@ pub(open) trait Port {
   async fn one_by(Self, Int32, Map[String, @plan.Value]) -> @plan.Stored?
   async fn many(Self, Int32, Array[String]) -> Array[@plan.Stored?]
   async fn all(Self, Int32, String, except~ : (String, String)?) -> Array[@plan.Stored]
-  async fn peek(Self, Int32, String) -> @plan.Stored?
   fn caller(Self, String) -> String raise
   fn took(Self, String) -> Unit raise
   fn now(Self) -> Int64 raise
@@ -96,5 +95,4 @@ pub(open) trait Port {
   fn digest(Self, String, String) -> String raise
   fn setting(Self, String) -> @plan.Value raise
   fn number(Self, String) -> String raise
-  fn random_code(Self, length~ : Int32, among~ : String) -> String raise
 }

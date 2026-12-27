@@ -331,17 +331,6 @@ impl @code.Port for Asking with fn all(self, number, anchor, except~) {
 }
 
 ///|
-impl @code.Port for Asking with fn peek(self, number, id) {
-  self.reads(() => {
-    guard self.read(number) is Peek(entity~, columns~, why=_) else {
-      raise @run.Stop::Broken("\{self.ask.name}: read \{number} is not a peek")
-    }
-    let work = self.work
-    work.unwatched(() => work.unnoted(() => self.give({ entity, id, }, columns)))
-  })
-}
-
-///|
 impl @code.Port for Asking with fn caller(self, entity) {
   self.sure(() => {
     self.open()
@@ -398,14 +387,6 @@ impl @code.Port for Asking with fn setting(self, name) {
     }
     self.work.settings[name] = value
     value
-  })
-}
-
-///|
-impl @code.Port for Asking with fn random_code(self, length~, among~) {
-  self.sure(() => {
-    self.open()
-    self.work.run.random_code(length, among)
   })
 }
 
@@ -473,19 +454,18 @@ async fn Work::decide(
   guard self.run.engine.codes.get(Decide(ask.name)) is Some(Decide(decide)) else {
     raise @run.Stop::Broken("the decision of \{ask.name} is missing")
   }
-  let (draws, ids) = (self.run.draws, self.run.ids)
+  let ids = self.run.ids
   let (given, handed) = match self.handed_over {
     Some(handed_over) => handed_over
     None => {
       self.asked = Some({ ask, cells, decide, then: Map([]), })
-      self.decided_from = (draws, ids)
+      self.decided_from = ids
       self.decision(ask, cells, decide)
     }
   }
   let first = self.handed_over is None
   self.handed_over = Some((given, handed))
   if first && self.run.engine.env.in_test && self.dry is None {
-    self.run.draws = draws
     self.run.ids = ids
     let (bases, sets) = (self.ledger.bases.copy(), self.ledger.sets.copy())
     let (again, _) = self.decision(ask, cells, decide)

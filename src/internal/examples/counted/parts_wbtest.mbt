@@ -189,7 +189,6 @@ fn read_text(read : @plan.GuardedPlan) -> String {
     One(key=None, ..) => "one by its id"
     One(key=Some(_), ..) => "one by a key"
     All(..) => "all that point at one"
-    Peek(..) => "without holding"
   }
 }
 
@@ -213,8 +212,7 @@ let reads_there_are : Array[String] = each_there_is(
             may_grow=None,
           ),
         )
-      All(..) => Some(Peek(entity="", columns=[], why=""))
-      Peek(..) => None
+      All(..) => None
     }
   },
 ).map(read_text)

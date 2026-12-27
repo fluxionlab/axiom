@@ -35,7 +35,6 @@ let minded : @plan.Program = {
       may_grow=None,
     ),
     One(entity="Tag", key=Some(0), columns=["n"], as_read=[]),
-    Peek(entity="Box", columns~, why="the test"),
   ])
   let go = {
     ..program.asks[0],
@@ -391,16 +390,11 @@ async test "a decision that is over is told nothing any more" {
           },
         ),
         ("all", async fn() { ignore(port.all(1, "b2", except=None)) }),
-        ("peek", async fn() { ignore(port.peek(3, "b2")) }),
         ("caller", async fn() { ignore(port.caller("User")) }),
         ("now", async fn() { ignore(port.now()) }),
         ("received", async fn() { ignore(port.received()) }),
         ("digest", async fn() { ignore(port.digest("mine", "x")) }),
         ("number", async fn() { ignore(port.number("Thing")) }),
-        (
-          "random_code",
-          async fn() { ignore(port.random_code(length=4, among="ab")) },
-        ),
       ]
       for way in ways {
         let how = ends(way.1)

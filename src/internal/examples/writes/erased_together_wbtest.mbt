@@ -16,22 +16,17 @@ let home : @m.Group[Home] = @m.group("Home", c => {
 ///|
 struct Lodger {
   name : @m.Field[Lodger, @m.Personal[String?], @m.Mutable]
-  ends : @m.Field[Lodger, @m.Personal[String?], @m.Derived]
   home : @m.Placed[Lodger, Home, @m.Mutable]
   presence : @m.Field[Lodger, Presence, @m.Staged]
 }
 
 ///|
 let lodger_pen : @m.Pen[Lodger] = @m.pen(@m.name("Lodger"), c => {
-  let name = c.held_by_itself(c.mutable("name", words))
-  {
-    name,
-    ends: c.tail_opt("ends", of=name, keep=2),
-    home: c.mutable_group("home", home).held_by_itself(),
-    presence: c.erases(c.state("presence", all=[Here, Left], born=[Here]), on=[
-      Left,
-    ]),
-  }
+  name: c.held_by_itself(c.mutable("name", words)),
+  home: c.mutable_group("home", home).held_by_itself(),
+  presence: c.erases(c.state("presence", all=[Here, Left], born=[Here]), on=[
+    Left,
+  ]),
 })
 
 ///|
@@ -209,7 +204,6 @@ async fn found(t : @trial.Trial, text : String) -> Array[String] {
   for
     one in [
       (@names.table("Lodger"), "name"),
-      (@names.table("Lodger"), "ends"),
       (@names.table("Lodger"), "home_street"),
       (@names.table("Cook"), "name"),
       (@names.table("Errand"), "text"),

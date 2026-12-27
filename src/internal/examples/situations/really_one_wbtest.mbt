@@ -41,7 +41,6 @@ struct Stub {
   n : @m.Field[Stub, Int64, @m.Mutable]
   code : @m.Field[Stub, @m.Personal[String], @m.Mutable]
   first_code : @m.Field[Stub, @m.Personal[String], @m.Fixed]
-  code_end : @m.Field[Stub, @m.Personal[String], @m.Derived]
 }
 
 ///|
@@ -52,7 +51,6 @@ let stub_pen : @m.Pen[Stub] = @m.pen(@m.name("Stub"), c => {
     n: c.mutable("n", @m.int),
     code,
     first_code: c.held_by_itself(c.col("first_code", text)),
-    code_end: c.tail("code_end", of=code, keep=2),
   }
 })
 
@@ -204,17 +202,14 @@ async test "that the number looked for is the one that is given this time makes 
 }
 
 ///|
-async test "what is kept of a text is written with it" {
+async test "a text that both write alike and one of them asks for" {
   let f = stub.f
   let rule = (i : Sort_chits, reads : Bool) => {
     @m.at(stub, e => @m.by_id(e[i.stub]), (x, _) => {
       let renews = x.set(f.code, x[f.first_code])
       if reads {
         @m.when(
-          x[f.code_end].unless_erased(
-            s => s.equals(@m.lit("22")),
-            if_erased=false,
-          ),
+          x[f.code].unless_erased(s => s.equals(@m.lit("22")), if_erased=false),
           stub_pen.apply(renews, more=[x.set(f.n, @m.lit(9L))]),
         ).otherwise(stub_pen.apply(renews))
       } else {
@@ -223,10 +218,10 @@ async test "what is kept of a text is written with it" {
     })
   }
   // Both write the same text, and that alone is no reason to say who is first.
-  on_both("neither reads its end", "5 1, 7 2", store => {
+  on_both("neither asks for it", "5 1, 7 2", store => {
     chits_come_to(store, i => [rule(i, false), rule(i, false)], 0L)
   })
-  on_both("one reads its end", "needs an order", store => {
+  on_both("one asks for it", "needs an order", store => {
     chits_come_to(store, i => [rule(i, true), rule(i, false)], 0L)
   })
 }

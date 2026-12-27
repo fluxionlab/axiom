@@ -28,7 +28,7 @@ pub struct Person {
   name : @m.Field[Person, @m.Personal[String], @m.Mutable]
   nick : @m.Field[Person, @m.Personal[String?], @m.Mutable]
   best : @m.Field[Person, @m.Points[Pet]?, @m.Mutable]
-  tail : @m.Field[Person, @m.Personal[String?], @m.Derived]
+  motto : @m.Field[Person, @m.Personal[String?], @m.Mutable]
 }
 
 ///|
@@ -55,7 +55,9 @@ let person_pen : @m.Pen[Person] = @m.pen(person_name, c => {
     ),
     nick,
     best: c.mutable("best", @m.opt(@m.points_to(pet_name, why="moods change"))),
-    tail: c.held_by_itself(c.tail_opt("tail", of=nick, keep=4)),
+    motto: c.held_by_itself(
+      c.mutable("motto", @m.personal(@m.opt(@m.text(least=0, most=4)))),
+    ),
   }
 })
 

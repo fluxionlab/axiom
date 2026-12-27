@@ -255,11 +255,6 @@ impl @code.Port for Rows with fn all(self, place, anchor, except~) {
 }
 
 ///|
-impl @code.Port for Rows with fn peek(_, _, _) {
-  None
-}
-
-///|
 impl @code.Port for Rows with fn caller(_, entity) {
   "the \{entity}"
 }
@@ -292,12 +287,6 @@ impl @code.Port for Rows with fn setting(_, _) {
 ///|
 impl @code.Port for Rows with fn number(_, entity) {
   "new \{entity}"
-}
-
-///|
-impl @code.Port for Rows with fn random_code(_, length~, among~) {
-  ignore(among)
-  "7".repeat(length)
 }
 
 ///|

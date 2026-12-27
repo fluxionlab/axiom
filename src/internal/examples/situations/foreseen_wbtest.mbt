@@ -1520,12 +1520,11 @@ impl @m.State for Stay with fn next(self) {
 }
 
 ///|
-/// A guest, the last two characters of his number, and those he was known by.
+/// A guest, his number, and the one he was known by.
 priv struct Guest {
   tel : @m.Field[Guest, @m.Personal[String], @m.Mutable]
   other : @m.Field[Guest, @m.Personal[String], @m.Mutable]
   known : @m.Field[Guest, @m.Personal[String], @m.Mutable]
-  end : @m.Field[Guest, @m.Personal[String], @m.Derived]
   stay : @m.Field[Guest, Stay, @m.Staged]
 }
 
@@ -1538,8 +1537,7 @@ let guest_pen : @m.Pen[Guest] = @m.pen(@m.name("Guest"), c => {
   {
     tel,
     other: his("other", 20),
-    known: his("known", 2),
-    end: c.tail("end", of=tel, keep=2),
+    known: his("known", 20),
     stay: c.erases(c.state("stay", all=[Stay::In, Left], born=[Stay::In]), on=[
       Stay::Left,
     ]),
@@ -1570,8 +1568,7 @@ let calls_from : @m.Interaction[Calls, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-/// Whoever writes a column writes the last characters of it as well.
-async test "one goes by the last characters of what one before it writes" {
+async test "one goes by the number that one before it writes" {
   let f = guest.f
   let at_guest = (
     does : (@m.Host[Guest, Calls]) -> @m.Effect[Guest, Calls],
@@ -1585,40 +1582,36 @@ async test "one goes by the last characters of what one before it writes" {
     at_guest(x => x.set(f.tel, x[f.other]), place)
   }
   let is_known = (place : Int32?) => {
-    at_guest(x => x.set(f.known, x[f.end]), place)
+    at_guest(x => x.set(f.known, x[f.tel]), place)
   }
   for
     one in [
-      ("the number is written first", Some(0), Some(1), "78"),
-      ("the number is written afterwards", Some(1), Some(0), "34"),
+      ("the number is written first", Some(0), Some(1), "5678"),
+      ("the number is written afterwards", Some(1), Some(0), "1234"),
       // It goes by what was, and that is what a layer means.
-      ("nothing is said", None, None, "34"),
+      ("nothing is said", None, None, "1234"),
     ] {
     let (name, writes, reads, known) = one
     let m = stools_module([], more=[guest.part(), calls_from.part()], wires=w => {
       w.when_asked(calls_from, (_, _) => [takes_other(writes), is_known(reads)])
     })
-    came(
-      name,
-      "5678 78 \{known}",
-      m,
-      [("Guest", "\"tel\", \"end\", \"known\"")],
-      async fn(t) {
-        let id = t.seed(guest, [
-          @trial.holds(f.tel, @m.Personal::of("1234")),
-          @trial.holds(f.other, @m.Personal::of("5678")),
-          @trial.holds(f.known, @m.Personal::of("")),
-          @trial.holds(f.stay, In),
-        ])
-        ignore(
-          t
-          .app()
-          .dispatch(calls_from, by=t.door().system("c"), [
-            calls_from.f.guest.to(id),
-          ]),
-        )
-      },
-    )
+    came(name, "5678 \{known}", m, [("Guest", "\"tel\", \"known\"")], async fn(
+      t,
+    ) {
+      let id = t.seed(guest, [
+        @trial.holds(f.tel, @m.Personal::of("1234")),
+        @trial.holds(f.other, @m.Personal::of("5678")),
+        @trial.holds(f.known, @m.Personal::of("")),
+        @trial.holds(f.stay, In),
+      ])
+      ignore(
+        t
+        .app()
+        .dispatch(calls_from, by=t.door().system("c"), [
+          calls_from.f.guest.to(id),
+        ]),
+      )
+    })
   }
 }
 

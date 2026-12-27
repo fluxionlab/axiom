@@ -358,8 +358,7 @@ test "each way to declare a column says how it gets its value" {
     ignore(c.derived("f", int))
     ignore(c.caller("g", kiosk_name))
     ignore(c.may_caller("h", kiosk_name))
-    let phone = c.held_by_itself(c.col("i", personal(text(least=0, most=9))))
-    ignore(c.tail("j", of=phone, keep=2))
+    ignore(c.held_by_itself(c.col("i", personal(text(least=0, most=9)))))
   })
   for c in x.plan.columns {
     hows.push(c.how)
@@ -375,10 +374,9 @@ test "each way to declare a column says how it gets its value" {
     Caller("Kiosk"),
     Caller("Kiosk"),
     Fixed,
-    Tail("i", 2),
   ])
   assert_eq(x.plan.columns.map(c => c.ty.nullable()), [
-    false, false, true, false, false, false, false, true, false, false,
+    false, false, true, false, false, false, false, true, false,
   ])
   assert_eq(owners[8], [
     {

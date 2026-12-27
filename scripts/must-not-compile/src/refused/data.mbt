@@ -15,7 +15,6 @@ pub fn owners(
   c : @m.Columns[Card],
   f : Card,
   computed : @m.Field[Card, @m.Id[User], @m.Derived],
-  maybe_text : @m.Field[User, @m.Personal[String?], @m.Fixed],
 ) -> Unit {
   let words = @m.text(least=0, most=9)
   // Whose it is goes along what never changes.
@@ -28,19 +27,11 @@ pub fn owners(
   ignore(c.held_by(f.text, f.helper.written_once())) //! 4018
   // What is not marked as personal is nobody's.
   ignore(c.held_by(f.code, f.by)) //! 4018
-  // The whole text of a column of numbers has no last characters.
-  let n = c.held_by(c.col("n", @m.personal(@m.int)), f.by)
-  ignore(c.tail("t", of=n, keep=4)) //! 4018
   // Whose a column of another row is, is said there.
   let phone = f.by.then(user.f.phone)
   ignore(c.held_by(phone, f.by)) //! 4018
   ignore(c.held_by_itself(phone)) //! 4018
   ignore(c.shared_with(phone, f.by)) //! 4018
-  ignore(c.tail("t", of=phone, keep=4)) //! 4018
-  // The same of what may be absent.
-  let maybe_n = c.held_by(c.col("n", @m.personal(@m.opt(@m.int))), f.by)
-  ignore(c.tail_opt("t", of=maybe_n, keep=4)) //! 4018
-  ignore(c.tail_opt("t", of=f.by.then(maybe_text), keep=4)) //! 4018
   // Only a state erases.
   ignore(c.erases(f.text, on=[])) //! 4014 4018
   // A mark is part of the type.

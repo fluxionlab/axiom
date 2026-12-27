@@ -357,7 +357,6 @@ pub(all) enum GuardPlan {
 pub(all) enum GuardedPlan {
   One(entity~ : String, key~ : Int32?, columns~ : Array[String], as_read~ : Array[(String, String)])
   All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)], may_grow~ : String?)
-  Peek(entity~ : String, columns~ : Array[String], why~ : String)
 }
 
 #derive(Eq, @debug.Debug)

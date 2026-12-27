@@ -237,17 +237,6 @@ fn erased_already() -> Error {
 }
 
 ///|
-/// A code nobody can guess. However often the decision is run in one dispatch, it is the same each time;
-/// one the decision makes up by itself is not.
-pub fn[I, U] Ctx::random_code(
-  self : Ctx[I, U],
-  length~ : Int32,
-  among~ : String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
-) -> String raise {
-  self.port.random_code(length~, among~)
-}
-
-///|
 /// The value the application was given when it was opened.
 pub fn[I, U, T] Ctx::setting(self : Ctx[I, U], what : Setting[T]) -> T raise {
   (what.ty.dec)(self.port.setting(what.name))

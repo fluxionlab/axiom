@@ -919,7 +919,6 @@ fn Lines::reads(
         })
       }
     }
-    Peek(entity=_, columns=_, why=_) => ()
   }
 }
 

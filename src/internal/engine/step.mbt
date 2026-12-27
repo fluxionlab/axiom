@@ -22,7 +22,7 @@ pub async fn step(
 ///|
 /// One dispatch, begun again in the same transaction where that is allowed.
 async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
-  let (ids, draws) = (run.ids, run.draws)
+  let ids = run.ids
   run.numbers.clear()
   run.births.clear()
   for ;; {
@@ -43,7 +43,6 @@ async fn one(run : Run, cause : @run.Cause) -> @run.Outcome {
         }
         tell(run.engine.env, Again(why))
         run.ids = ids
-        run.draws = draws
         run.births.clear()
         continue
       }
@@ -150,7 +149,7 @@ fn Work::new(
     handed_over: None,
     old_births: Map([]),
     asked: None,
-    decided_from: (0, 0),
+    decided_from: 0,
     tied: Map([]),
     coming: [],
     coming_as: Map([]),

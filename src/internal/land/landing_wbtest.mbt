@@ -167,7 +167,7 @@ fn key(entity : String, id : String) -> @plan.RowKey {
 
 ///|
 fn a_person(name : String) -> @plan.Cells {
-  { "name": Text(name), "nick": Null, "best": Null, "tail": Null }
+  { "name": Text(name), "nick": Null, "best": Null, "motto": Null }
 }
 
 ///|
@@ -2890,36 +2890,17 @@ test "the same thing told again, with another code and another moment" {
     out
   }
   let old = row("abc", 1100L, "[1]", 1L)
-  let alike = (
-    new : @plan.Cells,
-    decided : Array[String],
-    codes : Array[String],
-    times : Array[Int64],
-  ) => {
-    tables.told_again(
-      { entity: "Pass", now: 5000L, decided, codes, times, },
-      old~,
-      born=1000L,
-      new~,
-    )
-  }
-  // Born at 1000 and good for 100; now it is 5000.
-  let again = row("xyz", 5100L, "[1.0]", 2L)
-  assert_true(alike(again, ["code", "until"], ["code"], []))
-  // A code that was asked for, and one a rule has made.
-  assert_false(alike(again, ["code", "until"], [], []))
-  assert_false(alike(again, ["until"], ["code"], []))
-  // A moment that a rule has worked out, or that was in the payload, is compared as it is.
-  assert_false(alike(again, ["code"], ["code"], []))
-  assert_false(alike(again, ["code", "until"], ["code"], [5100L]))
-  assert_true(alike(row("abc", 1100L, "[1]", 2L), ["until"], [], [1100L]))
-  // Another span, and another content.
-  assert_false(
-    alike(row("abc", 5101L, "[1]", 2L), ["code", "until"], ["code"], []),
-  )
-  assert_false(
-    alike(row("abc", 5100L, "[2]", 2L), ["code", "until", "rest"], ["code"], []),
-  )
+  let alike = (new : @plan.Cells) => tables.same_row("Pass", old~, new~)
+  // As it was, however its JSON is written, and whatever the kernel gives by itself.
+  assert_true(alike(row("abc", 1100L, "[1]", 1L)))
+  assert_true(alike(row("abc", 1100L, "[1.0]", 2L)))
+  // Another word, another moment, another content: each alone, and all of them.
+  assert_false(alike(row("xyz", 1100L, "[1]", 2L)))
+  assert_false(alike(row("abc", 1101L, "[1]", 2L)))
+  assert_false(alike(row("abc", 5100L, "[1.0]", 2L)))
+  assert_false(alike(row("abc", 1100L, "[2]", 2L)))
+  assert_false(alike(row("abc", 1100L, "[1, 1]", 1L)))
+  assert_false(alike(row("xyz", 5100L, "[2]", 1L)))
 }
 
 ///|

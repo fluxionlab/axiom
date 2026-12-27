@@ -56,8 +56,6 @@ pub(all) enum GuardedPlan {
     /// Why it is right that what follows from the decision adds a row it would have gone by.
     may_grow~ : String?,
   )
-  /// Read and not held: it may be out of date when the dispatch commits, and why that is no harm.
-  Peek(entity~ : String, columns~ : Array[String], why~ : String)
 }
 
 ///|

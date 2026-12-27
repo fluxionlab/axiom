@@ -901,30 +901,33 @@ pub fn Tables::request_content(
 }
 
 ///|
-/// What is said of a row that would be born, where a key that `replays` finds one that is there.
-#derive(Eq, Debug)
-pub(all) struct Retold {
-  entity : String
-  now : Int64
-  /// The columns the decision has given a value. What a rule works out is not among them.
-  decided : Array[String]
-  /// Those of them that are a random code and nothing else.
-  codes : Array[String]
-  /// Every moment in the payload.
-  times : Array[Int64]
-}
-
-///|
-/// Whether it is the same thing told again: the row there was, and when it was born, against the one
-/// that would be born now. What the kernel gives by itself is another each time and is left out. So
-/// is a random code the decision has given; and a moment it has given is the same when it is as far
-/// from now as the other was from then, unless it is a moment of the payload.
-pub fn Tables::told_again(
+/// Whether it is the same thing told again, where a key that `replays` finds a row that is there: the row as
+/// it was born, against the one the same moment would bring now. What the kernel gives by itself is another
+/// each time and is left out.
+pub fn Tables::same_row(
   self : Tables,
-  retold : Retold,
+  name : String,
   old~ : @plan.Cells,
-  born~ : Int64,
   new~ : @plan.Cells,
 ) -> Bool raise @run.Stop {
-  self.same_row(retold, old, born, new)
+  guard self.program.entities.iter().find_first(e => e.name == name)
+    is Some(entity) else {
+    raise Broken("there is no entity \{name}")
+  }
+  let numbered = match self.program.limits_of(name) {
+    Some(limits) => limits.sequences.map(s => s.0)
+    None => []
+  }
+  for c in entity.columns {
+    if c.how is (Caller(_) | Derived | Tail(_, _)) || numbered.contains(c.name) {
+      continue
+    }
+    guard (old.get(c.name), new.get(c.name)) is (Some(was), Some(now)) else {
+      raise Broken("\{name} comes without its column \{c.name}")
+    }
+    if !same(c.ty, was, now) {
+      return false
+    }
+  }
+  true
 }

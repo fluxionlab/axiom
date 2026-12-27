@@ -32,7 +32,6 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
     engine,
     held: @hold.Held::none(tx),
     memory,
-    draws: 0,
     ids: 0,
     births: Map([]),
     numbers: Map([]),
@@ -96,7 +95,7 @@ fn reads_of(engine : Engine, cause : @run.Cause) -> Bool {
     Asked(interaction~, ..) | Reported(interaction~, ..) =>
       engine.env.program.ask(interaction) is Some(ask) &&
       ask.decides &&
-      ask.reads.iter().any(r => !(r is Peek(..)))
+      !(ask.reads is [])
     _ => false
   }
 }

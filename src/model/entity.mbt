@@ -312,30 +312,6 @@ pub impl[T : Textual] TextualOpt for T? with fn letters_opt(self) {
 }
 
 ///|
-/// The last `keep` characters of a column, such as those of a telephone number. The kernel writes
-/// them with the column. They are not secret and no look at them is put on record, but they are his
-/// and are erased with him.
-pub fn[E, T : Textual, K : Own] Columns::tail(
-  self : Columns[E],
-  name : String,
-  of~ : Field[E, Personal[T], K],
-  keep~ : Int32,
-) -> Field[E, Personal[String], Derived] {
-  self.add(name, personal(text(least=0, most=keep)), Tail(of.name, keep))
-}
-
-///|
-/// The same of a column that may be empty. Where it is, so is this one.
-pub fn[E, T : Textual, K : Own] Columns::tail_opt(
-  self : Columns[E],
-  name : String,
-  of~ : Field[E, Personal[T?], K],
-  keep~ : Int32,
-) -> Field[E, Personal[String?], Derived] {
-  self.add(name, personal(opt(text(least=0, most=keep))), Tail(of.name, keep))
-}
-
-///|
 /// A kind of row. `f` holds its columns.
 pub struct Entity[E] {
   name : Name[E]

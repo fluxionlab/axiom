@@ -156,11 +156,8 @@ let slips_codes : @code.Codes = Map::from_array([
     Decide("PutDown"),
     @code.Code::Decide(async fn(port, told) {
       guard told["at"] is Int(at) else { fail("no moment") }
-      let code = if told["x"] == Int(5L) {
-        "no. \{port.random_code(length=8, among="abcdefgh")}"
-      } else {
-        port.random_code(length=8, among="abcdefgh")
-      }
+      guard told["name"] is Text(name) else { fail("no name") }
+      let code = "no. \{name}"
       let due = match told["x"] {
         // From now, as far ahead as is said.
         Int(1L) => port.now() + a_day
@@ -308,8 +305,6 @@ async test "the same name with something else is refused" {
     differs("s1", 1L, at, Some(4L))
     // Something that was, and is not now.
     differs("s7", 1L, at, None)
-    // A code within other words cannot be told from another word.
-    differs("s5", 5L, at, None)
     // All the same, but at the moment that one was born it would not have been let in.
     differs("s0", 6L, at, None)
     assert_eq(

@@ -271,31 +271,6 @@ let declared : Array[Rule] = [
     }),
   },
   {
-    id: "C2.tail_length",
-    code: "C2",
-    run: columns((_, _, c) => {
-      if c.how is Tail(_, keep) && (keep < 1 || keep > 4) {
-        ["a tail column keeps 1 to 4 characters"]
-      } else {
-        []
-      }
-    }),
-  },
-  {
-    id: "C2.tail_of_tail",
-    code: "C2",
-    run: columns((_, e, c) => {
-      if c.how is Tail(of, _) &&
-        e.column(of) is Some({ how: Tail(from, _), .. }) {
-        [
-          "is the last characters of \{of}, which is only the last characters of \{from}: write of= the column \{from} itself",
-        ]
-      } else {
-        []
-      }
-    }),
-  },
-  {
     id: "C2.not_a_reference",
     code: "C2",
     run: owners((w, e, _, o) => {
@@ -406,17 +381,6 @@ let declared : Array[Rule] = [
         [
           "says by which key whoever it is of is found (held_by_one), and that is asked of what is kept before it is done: write once=reported(..), or let the payload name him and write held_by",
         ]
-      } else {
-        []
-      }
-    }),
-  },
-  {
-    id: "C18.tail_held",
-    code: "C18",
-    run: columns((_, _, c) => {
-      if c.how is Tail(of, _) && c.owners.iter().any(o => !o.shared) {
-        ["is his whose \{of} is, and is erased with it: take held_by away here"]
       } else {
         []
       }

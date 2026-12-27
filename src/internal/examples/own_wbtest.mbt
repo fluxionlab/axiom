@@ -373,30 +373,6 @@ let own : Array[Example] = [
     ],
   ),
   refused(
-    "tail_length",
-    "the last nine characters",
-    only(c => {
-      let phone = c.held_by_itself(
-        c.col("phone", @m.personal(@m.text(least=0, most=20))),
-      )
-      c.tail("tail", of=phone, keep=9)
-    }),
-    ["C2 X.tail: a tail column keeps 1 to 4 characters"],
-  ),
-  refused(
-    "tail_held",
-    "whose the last characters are, said again",
-    only(c => {
-      let phone = c.held_by_itself(
-        c.col("phone", @m.personal(@m.text(least=0, most=20))),
-      )
-      c.held_by_itself(c.tail("tail", of=phone, keep=4))
-    }),
-    [
-      "C18 X.tail: is his whose phone is, and is erased with it: take held_by away here",
-    ],
-  ),
-  refused(
     "owner_by_no_reference",
     "the way to the owner goes along a column that is not there",
     [

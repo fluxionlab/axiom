@@ -632,12 +632,12 @@ test "what makes the tables on SQLite" {
       #|"nick.erased" INTEGER NOT NULL DEFAULT 0,
       #|"name" TEXT,
       #|"best" TEXT,
-      #|"tail" TEXT,
-      #|"tail.erased" INTEGER NOT NULL DEFAULT 0,
+      #|"motto" TEXT,
+      #|"motto.erased" INTEGER NOT NULL DEFAULT 0,
       #|CONSTRAINT "Person.id" PRIMARY KEY ("id"),
       #|CONSTRAINT "Person.nick.erased" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
       #|CONSTRAINT "Person.best" FOREIGN KEY ("best") REFERENCES "Pet" ("id") DEFERRABLE INITIALLY DEFERRED,
-      #|CONSTRAINT "Person.tail.erased" CHECK (NOT ("tail.erased" AND "tail" IS NOT NULL))
+      #|CONSTRAINT "Person.motto.erased" CHECK (NOT ("motto.erased" AND "motto" IS NOT NULL))
       #|) STRICT;
       #|CREATE TABLE "Pet" (
       #|"id" TEXT NOT NULL,
@@ -711,11 +711,11 @@ test "what makes the tables on PostgreSQL" {
       #|"nick.erased" boolean NOT NULL DEFAULT false,
       #|"name" TEXT COLLATE "C",
       #|"best" TEXT COLLATE "C",
-      #|"tail" TEXT COLLATE "C",
-      #|"tail.erased" boolean NOT NULL DEFAULT false,
+      #|"motto" TEXT COLLATE "C",
+      #|"motto.erased" boolean NOT NULL DEFAULT false,
       #|CONSTRAINT "Person.id" PRIMARY KEY ("id"),
       #|CONSTRAINT "Person.nick.erased" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
-      #|CONSTRAINT "Person.tail.erased" CHECK (NOT ("tail.erased" AND "tail" IS NOT NULL))
+      #|CONSTRAINT "Person.motto.erased" CHECK (NOT ("motto.erased" AND "motto" IS NOT NULL))
       #|);
       #|CREATE TABLE "Pet" (
       #|"id" TEXT COLLATE "C" NOT NULL,

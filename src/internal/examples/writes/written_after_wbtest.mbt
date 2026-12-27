@@ -62,7 +62,6 @@ struct Scrawl {
   beside : @m.Field[Scrawl, @m.Id[Hiker], @m.Link]
   name : @m.Field[Scrawl, @m.Personal[String], @m.Mutable]
   other : @m.Field[Scrawl, @m.Personal[String], @m.Mutable]
-  ends : @m.Field[Scrawl, @m.Personal[String], @m.Derived]
   steps : @m.Field[Scrawl, Int64, @m.Mutable]
   /// Loaded: only what is signed, and not after ninety-nine steps. Shipped: the same is written once more beside
   /// it, and where it has fifty the book is shut.
@@ -96,7 +95,6 @@ fn scrawl_of(who : ((String) -> @m.Who[Scrawl])?) -> @m.Pen[Scrawl] {
         beside,
         name,
         other: c.held_by(c.mutable("other", a_name), beside),
-        ends: c.tail("ends", of=name, keep=2),
         steps: c.mutable("steps", @m.int),
         page: c.state("page", all=[Waiting, Loaded, Shipped], born=[
           Waiting,
@@ -928,7 +926,6 @@ async fn found_of(t : @trial.Trial, text : String) -> Array[String] {
     one in [
       (@names.table("Scrawl"), "name"),
       (@names.table("Scrawl"), "other"),
-      (@names.table("Scrawl"), "ends"),
       (@names.kernel_table(Personal), "value"),
       (@names.kernel_table(Event), "payload"),
       (@names.kernel_table(Change), "was"),

@@ -310,58 +310,6 @@ let limits : Array[Example] = [
       "X: a = off, b = off",
     ],
   ),
-  // ---- the last characters
-  refused(
-    "tail_0",
-    "none of the characters",
-    with_(c => ignore(c.tail("t", of=personal_column(c), keep=0))),
-    ["C2 X.t: a tail column keeps 1 to 4 characters"],
-  ),
-  refused(
-    "tail_5",
-    "five of them",
-    with_(c => ignore(c.tail("t", of=personal_column(c), keep=5))),
-    ["C2 X.t: a tail column keeps 1 to 4 characters"],
-  ),
-  refused(
-    "tail_of_tail",
-    "the last characters of the last characters",
-    with_(c => {
-      let first = c.tail("t", of=personal_column(c), keep=4)
-      ignore(c.tail("u", of=first, keep=2))
-    }),
-    [
-      "C2 X.u: is the last characters of t, which is only the last characters of p: write of= the column p itself",
-    ],
-  ),
-  refused(
-    "tail_held_twice",
-    "whose the last characters are, said twice again",
-    with_(c => {
-      let tail = c.tail("t", of=personal_column(c), keep=4)
-      ignore(c.held_by_itself(c.held_by_itself(tail)))
-    }),
-    [
-      "C18 X.t: is his whose p is, and is erased with it: take held_by away here",
-    ],
-  ),
-  opened(
-    "tails",
-    "one and four characters, of a secret, and of a text that may be absent",
-    with_(c => {
-      let user = c.caller("by", user_name)
-      let to = c.refers("to", user_name)
-      let code = c.col("code", @m.personal(@m.secret(words)))
-      ignore(c.tail("one", of=c.shared_with(c.held_by(code, user), to), keep=1))
-      let maybe = c.held_by(c.col("maybe", @m.personal(@m.opt(words))), user)
-      ignore(c.tail_opt("four", of=maybe, keep=4))
-    }),
-    [
-      "X.by id -> User, stamped: who is calling", "X.code secret text(0..9) personal of User(by) shared with User(to)",
-      "X.four text(0..4)? personal = last 4 of maybe of User(by)", "X.maybe text(0..9)? personal of User(by)",
-      "X.one text(0..1) personal = last 1 of code of User(by) shared with User(to)",
-    ],
-  ),
   // ---- whose the data are
   refused(
     "shared_only",

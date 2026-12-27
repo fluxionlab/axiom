@@ -536,8 +536,7 @@ fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
           let line : RowOf = Entity(entity)
           self.add(x, Around::new(name, event=Given(name), line~, me=who))
         }
-      One(entity=_, key=_, columns=_, as_read=_)
-      | Peek(entity=_, columns=_, why=_) => ()
+      One(entity=_, key=_, columns=_, as_read=_) => ()
     }
   }
   self.steps(steps, Given(name), Some(who))
