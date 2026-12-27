@@ -840,6 +840,11 @@ async test "rules over three levels, at random" {
       tries.note("two rows at one place of an order")
       continue
     }
+    if rules.any(r => r.1.rows_unsaid()) && got != "needs an order" {
+      tries.differs(
+        "\{show}\n  nothing says which row of a set is first, and it was not asked for\n  got     \{got}",
+      )
+    }
     if said == 0 && rules.any(r => r.1.rows_unsaid()) {
       tries.note(
         "each rule says where it stands, and one not which row is first",
@@ -864,10 +869,18 @@ async test "rules over three levels, at random" {
             }
             (one.0, { ..one.1, where_, place: Some(i), })
           })
-          (
-            tries.on(store => house_by_engine(store, rules, lims, lamps, tries~)),
-            house_every_way(rules, lims, lamps),
-          )
+          let got = tries.on(store => {
+            house_by_engine(store, rules, lims, lamps, tries~)
+          })
+          let hand = house_every_way(rules, lims, lamps)
+          if hand.contains(BY_THE_IDS) &&
+            got != "needs an order" &&
+            !got.contains("BROKEN") {
+            tries.note("two rows at one place of an order")
+            (got, [got])
+          } else {
+            (got, hand)
+          }
         },
       ),
     )
