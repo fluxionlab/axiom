@@ -365,6 +365,9 @@ async fn Work::silenced(
     }
     // One that this dispatch has made has none that went off.
     let mine = mine.keys().filter(key => !self.made.contains(key)).collect()
+    // The rows above are not held for this. Whoever writes one of them holds the timers that go by it first, and this one
+    // is held here. That is enough as long as the way up to them stays: one that is just being led to another row is not
+    // found by whoever writes that one.
     let waits = (key : @plan.RowKey) => {
       self.quietly(() => {
         @eval.holds(timer.while_, self.eyes(host=Row(key), event=Row(key)))
