@@ -287,6 +287,50 @@ fn Cell::keeper_pen(self : Cell) -> @m.Pen[Keeper] {
 }
 
 ///|
+let mark_pen : @m.Pen[Mark] = @m.pen(@m.name("Mark"), c => {
+  shelf: c.refers("shelf_id", shelf_name),
+  k: c.col("k", @m.int),
+})
+
+///|
+let mark : @m.Entity[Mark] = mark_pen.entity()
+
+///|
+let pair_pen : @m.Pen[Pair] = @m.pen(
+  @m.name("Pair"),
+  c => {
+    shelf: c.refers("shelf_id", shelf_name),
+    a: c.col("a", @m.int),
+    b: c.col("b", @m.int),
+    alike_: c.derived("alike", @m.int),
+    turned: c.derived("turned", @m.int),
+  },
+  keys=c => [@m.key([c.shelf.col(), c.a.col(), c.b.col()], or_refuse=kept_out)],
+)
+
+///|
+let pair : @m.Entity[Pair] = pair_pen.entity()
+
+///|
+fn Cell::places(self : Cell) -> @m.Entity[Place] {
+  let box = self.boxes().entity()
+  @m.projection(
+    @m.name("Place"),
+    of=box,
+    many="boxes",
+    (g, boxes) => {
+      shelf: g.maybe_by_ref("shelf_id", box.f.shelf),
+      k: g.by("k", box.f.k),
+      boxes,
+      worth: g.derived("worth", @m.int),
+      marks: g.derived("marks", @m.int),
+      as_much: g.derived("as_much", @m.int),
+    },
+    where_=x => self.counts(box.f, x),
+  )
+}
+
+///|
 fn labels() -> @m.Pen[Label] {
   @m.pen(@m.name("Label"), c => {
     box: c.refers("box_id", box_name, on_remove=RemoveToo),
@@ -367,7 +411,7 @@ fn Cell::acts(self : Cell) -> @m.Interaction[Acts, Unit, @m.System] {
     outcome=@m.done(),
     i => {
       yard: i.arg_id("yard_id", yard.name, @m.anyones()),
-      first: if self.kind is Finds {
+      first: if self.kind is Finds || (self.kind is Stands && !births) {
         Some(
           i.arg_row("first", shelf_name, missing=not_found, on_its_own=alone),
         )
@@ -746,7 +790,7 @@ fn Cell::steps(
   let box = pen.entity()
   let f = box.f
   // The last rule is about what these have done, and so all of them have a place before it.
-  let before : Int32? = if self.kind is (Sweep | Finds) {
+  let before : Int32? = if self.kind is (Sweep | Finds | Stands) {
     Some(0)
   } else {
     None
@@ -991,6 +1035,45 @@ fn Cell::steps(
 }
 
 ///|
+/// The numbers a pair has that is made only now.
+let new_pair : (Int64, Int64) = (5L, 7L)
+
+///|
+/// One more mark, or pair, for each shelf.
+fn Cell::one_beside(
+  self : Cell,
+  shelf : @m.Entity[Shelf],
+  i : Acts,
+) -> @m.Step[Acts] {
+  @m.each(
+    shelf,
+    within=shelf.f.yard,
+    of=e => e[i.yard],
+    missing=not_found,
+    where_=(_, _) => @m.lit(true),
+    // Those that are born beside it have none.
+    rows=OnlyOld,
+    (s, _) => {
+      @m.always(
+        if self.kind is Stands {
+          mark_pen.births(_ => [mark.f.shelf.from(s.id()), mark.f.k.to(5L)])
+        } else {
+          let (a, b) = new_pair
+          let one = (a, b) => {
+            [pair.f.shelf.from(s.id()), pair.f.a.to(a), pair.f.b.to(b)]
+          }
+          self
+          .shelves()
+          .apply(pair_pen.born(_ => one(a, b)), more=[
+            pair_pen.born(_ => one(b, a)),
+          ])
+        },
+      )
+    },
+  )
+}
+
+///|
 fn[V] going(p : @m.Host[Keeper, V]) -> @m.Effect[Keeper, V] {
   p.moves(keeper.f.stand, from=[Here], to=Gone, or_refuse=not_from_there)
 }
@@ -1181,6 +1264,11 @@ fn Cell::module_(
     Process => parts.push(self.sends().part())
     Query => parts.push(self.lists().part())
     OnRemove => parts.push(labels().entity().part())
+    Stands => {
+      parts.push(self.places().part())
+      parts.push(mark.part())
+    }
+    Turned => parts.push(pair.part())
     Closed => parts.push(closes.part())
     _ => ()
   }
@@ -1208,6 +1296,53 @@ fn Cell::module_(
         w.compute(one, @m.earliest(box, by~, value~, order~, where_~))
       }
     }
+    if self.kind is Stands {
+      let place = self.places().f
+      let by_number = @m.alike(f.shelf.maybe_is_in(place.shelf), more=[
+        f.k.is_in(place.k),
+      ])
+      w.compute(
+        place.worth,
+        @m.sum(box, by=by_number, value=x => x[f.n], where_~),
+      )
+      w.compute(
+        place.marks,
+        @m.count(
+          mark,
+          by=@m.alike(mark.f.shelf.is_in(place.shelf), more=[
+            mark.f.k.is_in(place.k),
+          ]),
+        ),
+      )
+      w.compute(
+        place.as_much,
+        @m.count(
+          box,
+          by=@m.alike(f.shelf.maybe_is_in(place.shelf), more=[
+            f.n.is_in(place.k),
+          ]),
+        ),
+      )
+    }
+    if self.kind is Turned {
+      let shelf = f.shelf.maybe_is_in(pair.f.shelf)
+      w.compute(
+        pair.f.alike_,
+        @m.count(
+          box,
+          by=@m.alike(shelf, more=[f.k.is_in(pair.f.a), f.n.is_in(pair.f.b)]),
+          where_~,
+        ),
+      )
+      w.compute(
+        pair.f.turned,
+        @m.count(
+          box,
+          by=@m.alike(shelf, more=[f.k.is_in(pair.f.b), f.n.is_in(pair.f.a)]),
+          where_~,
+        ),
+      )
+    }
     if f.seen is Some(seen) {
       w.compute(seen, @m.lookup(f.tray.then(tray.f.level)))
     }
@@ -1225,8 +1360,46 @@ fn Cell::module_(
     })
     w.when_asked(acts, (i, _) => {
       let steps = self.steps(pen, shelf, i)
-      if self.kind is (Sweep | Finds) {
+      if self.kind is (Stands | Turned) {
+        // Beside all that, one more comes that is counted by it, or that counts.
+        steps.push(self.one_beside(shelf, i))
+      }
+      if self.kind is Stands && i.first is None {
+        return steps
+      }
+      if self.kind is (Sweep | Finds | Stands) {
         let out = steps
+        if i.first is Some(first) && self.kind is Stands {
+          // Whoever goes by the number finds it just where it is there by then.
+          let place = self.places()
+          out.push(
+            @m.at(
+              place,
+              e => {
+                @m.by_key(
+                  [
+                    place.f.shelf.matches(e[first]),
+                    place.f.k.matches(@m.lit(1L)),
+                  ],
+                  missing=@m.skip(),
+                )
+              },
+              (x, _) => {
+                let cases = @m.always(
+                  note_pen.births(_ => {
+                    [
+                      note.f.yard.from(x[place.f.shelf.then(shelf.f.yard)]),
+                      note.f.of.from(x[place.f.k]),
+                      note.f.says.from(@m.lit(was_found)),
+                    ]
+                  }),
+                )
+                pen.in_turn(place=5, cases)
+              },
+            ),
+          )
+          return out
+        }
         if i.first is Some(first) {
           let last = @m.at(
             box,
