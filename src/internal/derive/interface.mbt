@@ -117,35 +117,53 @@ pub fn touched(
 }
 
 ///|
-/// Whether the row is where it was in the line an earliest or latest column is taken from, with the same to take: then
-/// it is what it was, whatever else of the row is another. Where that cannot be told, a number being too large, say, it
-/// is not the same: whether anybody needs that number is asked when one is taken.
-pub fn stands_same(
+/// The groups whose line of rows, which an earliest or latest column is taken from, is another by this change of one
+/// row: those it stood in and stands in, but for where it stands as it did, with the same to take. Where it does not
+/// count, it is in no line. Where that cannot be told, a number being too large, say, it is all it is of: whether
+/// anybody needs that number is asked when one is taken.
+pub fn lines_moved(
   derived : @plan.DerivedPlan,
   ty~ : @plan.TypePlan,
-  was~ : &@eval.View,
-  now~ : &@eval.View,
+  was~ : &@eval.View?,
+  now~ : &@eval.View?,
   named~ : (@plan.Cells) -> String raise @eval.Short,
-) -> Bool raise @eval.Short {
+) -> Array[String] raise @eval.Short {
   guard derived.formula is (Latest(value~, by~) | Earliest(value~, by~)) else {
-    return false
+    return []
+  }
+  let groups = []
+  let add = (group : String) => {
+    if !groups.contains(group) {
+      groups.push(group)
+    }
   }
   try {
-    match
-      (
-        placed(derived, by, Some(was), named),
-        placed(derived, by, Some(now), named),
-      ) {
-      (None, None) => true
-      (Some(before), Some(after)) =>
-        before == after &&
-        @eval.value_for(value, ty, was) == @eval.value_for(value, ty, now)
-      _ => false
+    let stood = placed(derived, by, was, named)
+    let stands = placed(derived, by, now, named)
+    if stood is Some(_) &&
+      stood == stands &&
+      was is Some(was) &&
+      now is Some(now) &&
+      @eval.value_for(value, ty, was) == @eval.value_for(value, ty, now) {
+      return []
+    }
+    for place in [stood, stands] {
+      if place is Some((group, _)) {
+        add(group)
+      }
     }
   } catch {
-    Wrong(_) => false
+    Wrong(_) => {
+      groups.clear()
+      for view in [was, now] {
+        if view is Some(view) && group_of(derived, view, named) is Some(group) {
+          add(group)
+        }
+      }
+    }
     error => raise error
   }
+  groups
 }
 
 ///|
@@ -194,6 +212,21 @@ fn host_of(
   view : &@eval.View,
   named : (@plan.Cells) -> String raise @eval.Short,
 ) -> String? raise @eval.Short {
+  let group = group_of(derived, view, named)
+  if group is Some(_) && @eval.holds(derived.where_, view) {
+    group
+  } else {
+    None
+  }
+}
+
+///|
+/// The group it is of, whether it counts there or not.
+fn group_of(
+  derived : @plan.DerivedPlan,
+  view : &@eval.View,
+  named : (@plan.Cells) -> String raise @eval.Short,
+) -> String? raise @eval.Short {
   let cell = (column : String) => {
     view.cell(Line, {
       from: derived.source,
@@ -202,7 +235,7 @@ fn host_of(
       ty: Id(derived.entity),
     })
   }
-  let host = match derived.by {
+  match derived.by {
     Refers(column) =>
       match cell(column) {
         Text(host) => Some(host)
@@ -219,11 +252,6 @@ fn host_of(
         None => None
       }
     }
-  }
-  if host is Some(_) && @eval.holds(derived.where_, view) {
-    host
-  } else {
-    None
   }
 }
 

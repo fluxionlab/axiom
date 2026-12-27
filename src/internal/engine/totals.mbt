@@ -78,30 +78,18 @@ async fn Work::spread(
           derived.own_columns().iter().all(c => was.get(c) == now.get(c)) {
           continue
         }
-        // Nor where it counts as before, though the state is another by which it does.
-        if view(was) is Some(was) &&
-          view(now) is Some(now) &&
-          self.ask(() => {
-            self.quietly(() => {
-              @derive.stands_same(derived, ty~, was~, now~, named=key => {
-                self.store.group_with(derived, key)
-              })
+        // Nor is it looked for where the row is in no line, or stands in it as before.
+        let groups = self.ask(() => {
+          self.quietly(() => {
+            @derive.lines_moved(derived, ty~, was=view(was), now=view(now), named=key => {
+              self.store.group_with(derived, key)
             })
-          }) {
-          continue
-        }
-        let group = (cells : @plan.Cells?) => {
-          match cells {
-            Some(cells) => self.ask(() => self.store.group_in(derived, cells))
-            None => None
-          }
-        }
-        let (left, come) = (group(was), group(now))
-        let groups = []
-        for of in [left, come] {
-          if of is Some(of) && !groups.contains(of) {
-            groups.push(of)
-          }
+          })
+        })
+        let left = match was {
+          Some(cells) if groups is [_, ..] =>
+            self.ask(() => self.store.group_in(derived, cells))
+          _ => None
         }
         for of in groups {
           let hosts = self
