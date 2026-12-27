@@ -646,6 +646,8 @@ async test "every kind of thing, in every way rows change" {
     let making : &@driver.DatabaseDriver = first
     defer @async.protect_from_cancel(() => making.close())
     let mark = if url.contains("?") { "&" } else { "?" }
+    // There is one of it for the whole database, and it would go with the schema that happened to ask for it first.
+    ignore(making.execute("CREATE EXTENSION IF NOT EXISTS btree_gist", []))
     let mut made = 0
     each_cell(beside=8, async fn(run) {
       made += 1
@@ -656,7 +658,7 @@ async test "every kind of thing, in every way rows change" {
       })
       run(
         @driver.PostgresDriver::open(
-          "\{url}\{mark}options=-csearch_path%3D\{schema}",
+          "\{url}\{mark}options=-csearch_path%3D\{schema}%2Cpublic",
           max_connections=2,
         ),
       )
