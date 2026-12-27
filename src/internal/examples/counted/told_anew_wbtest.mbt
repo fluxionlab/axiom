@@ -436,14 +436,22 @@ let told_anew : @m.Module = @m.module_(
 
 ///|
 /// What is wrong once this is done to so many posters: read more often where there are more, or told wrongly.
-/// `least`: how few there are at first.
 async fn told_anew_of(
   does : async (Yard, String, String) -> Unit,
   good : String,
-  least~ : Int32 = 1,
 ) -> String? {
+  told_apart(sent_anew(does, good, [1, 4, 12, 60]))
+}
+
+///|
+/// What is sent when this is done to so many posters, after which `good` holds of every panel.
+async fn sent_anew(
+  does : async (Yard, String, String) -> Unit,
+  good : String,
+  amounts : Array[Int32],
+) -> Array[(Int32, Array[Sent])] {
   let all = []
-  for many in [least, 4, 12, 60] {
+  for many in amounts {
     let under : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
     let yard = Yard::open(under, told_anew, [])
     let born = yard.does(pins, yard.door.system("the yard"), [
@@ -465,7 +473,7 @@ async fn told_anew_of(
     assert_eq(rows[0].get_at(0), Some(Int(many.to_int64())))
     under.close()
   }
-  told_apart(all)
+  all
 }
 
 ///|
@@ -521,10 +529,11 @@ async test "what goes along with a row that goes is read at once, and what goes 
 
 ///|
 /// The trace of each is there already: it is the same thing told again. Which panel each leaves something on is not
-/// known before its turn, its own or the spare one, so numbers are drawn for both and those of the other go back. The
-/// spare one is that of the first: where there is one alone they are the same, and nothing goes back.
+/// known before its turn, its own or the spare one, so numbers are drawn for both and those of the other go back: that is
+/// the second time `_Number_` is written. The spare one is that of the first: where there is one poster alone they are
+/// the same, and nothing goes back.
 async test "many causes in one layer each bear a row that is numbered on its own, and one that is there already" {
-  let wrong = told_anew_of(
+  let all = sent_anew(
     async fn(yard, bowl_id, _) {
       ignore(
         yard.does(takes_down, yard.door.system("the yard"), [
@@ -533,9 +542,27 @@ async test "many causes in one layer each bear a row that is numbered on its own
       )
     },
     "p.\"many\" = 0 AND (SELECT count(*) FROM \"Shred\" s WHERE s.\"panel_id\" = p.\"id\" AND s.\"no\" = 1) = 1 AND (SELECT count(*) FROM \"Trace\" t WHERE t.\"panel_id\" = p.\"id\") = 1",
-    least=2,
+    [1, 2, 3, 4, 12, 20, 60],
   )
-  if wrong is Some(why) {
+  assert_eq(
+    all.map(one => {
+      let numbers = one.1
+        .iter()
+        .filter(s => s.sql.has_prefix("INSERT INTO \"_Number_\""))
+        .count()
+      (one.0, one.1.length(), numbers)
+    }),
+    [
+      (1, 25, 1),
+      (2, 26, 2),
+      (3, 26, 2),
+      (4, 26, 2),
+      (12, 26, 2),
+      (20, 26, 2),
+      (60, 26, 2),
+    ],
+  )
+  if told_apart(all[1:].to_owned()) is Some(why) {
     fail(why)
   }
 }
