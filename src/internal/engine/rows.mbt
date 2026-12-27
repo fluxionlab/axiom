@@ -130,16 +130,19 @@ async fn Work::row_of(
       }
       Kept(Ok(value)) => given.get(column.name).unwrap_or(value)
       Kept(Err(_)) => given.get(column.name).unwrap_or(Null)
-      Caller(kind) => {
-        guard self.by is Some(by) &&
+      Caller(kind) =>
+        if self.by is Some(by) &&
           by.layers.iter().find_first(l => l.of == kind || l.name == kind)
-          is Some(layer) else {
+          is Some(layer) {
+          Text(layer.id)
+        } else if column.ty.nullable() {
+          // It is declared so where the row may be made by nobody of that kind.
+          Null
+        } else {
           raise @run.Stop::Broken(
             "\{at(column)}: nobody of that kind is calling",
           )
         }
-        Text(layer.id)
-      }
       Derived =>
         match self.of_none(entity.name, column.name) {
           Some(value) => value

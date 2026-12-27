@@ -48,12 +48,6 @@ fn by_things(
 }
 
 ///|
-/// Of the thing in a set.
-fn of_line(column : String) -> @plan.Ast {
-  cell(Line, "Thing", column, Int)
-}
-
-///|
 fn at_most(column : String, most : Int64) -> @plan.CheckPlan {
   let value : @plan.Ast = match column {
     "last" | "best" =>
@@ -68,9 +62,12 @@ fn at_most(column : String, most : Int64) -> @plan.CheckPlan {
 
 ///|
 /// The box becomes full, and what it asks then of itself.
-let fills : @plan.StepPlan = step("fills", "Box", around, [
-  Moves(column="state", from=["Open"], to="Full", or_refuse=None),
-])
+let fills : @plan.StepPlan = stands(
+  step("fills", "Box", around, [
+    Moves(column="state", from=["Open"], to="Full", or_refuse=None),
+  ]),
+  0,
+)
 
 ///|
 fn when_full(check : @plan.CheckPlan) -> @plan.GatePlan {
@@ -123,11 +120,14 @@ async fn it_ends(
 ///|
 /// The things with this number get nines.
 fn nines(name : String, n : Int64, host? : @plan.HostPlan) -> @plan.StepPlan {
-  let host = host.unwrap_or(things(same(of_thing("n"), number(n))))
-  step(name, "Thing", host, [
-    Set(put("m", number(9L))),
-    Set(put("k", number(9L))),
-  ])
+  let host = host.unwrap_or(things(same(of_line("n"), number(n))))
+  stands(
+    step(name, "Thing", host, [
+      Set(put("m", number(9L))),
+      Set(put("k", number(9L))),
+    ]),
+    0,
+  )
 }
 
 ///|
@@ -154,7 +154,7 @@ async test "one more: what is asked for has to count that one" {
 ///|
 async test "one more: one that was there and comes to fit" {
   let (reads, codes) = by_things(Some(same(of_line("m"), number(9L))))
-  let turns = step("a", "Thing", things(same(of_thing("n"), number(5L))), [
+  let turns = step("a", "Thing", things(same(of_line("n"), number(5L))), [
     Set(put("m", number(9L))),
   ])
   it_ends(boxes([turns], reads~), codes, "and then a has added")
@@ -167,7 +167,7 @@ async test "one more: one that was there and comes to fit" {
   // That one has no nine in `k`.
   ends(at_most("ready", 9L), "and then a has added")
   // It comes to be another, and still does not fit.
-  let other = step("a", "Thing", things(same(of_thing("n"), number(5L))), [
+  let other = step("a", "Thing", things(same(of_line("n"), number(5L))), [
     Set(put("m", number(8L))),
   ])
   it_ends(boxes([other], reads~), codes, "done")
@@ -189,7 +189,7 @@ async test "one more: it is asked for before that one is counted" {
           "n",
           2L,
           host=things(
-            same(of_thing("n"), number(2L)),
+            same(of_line("n"), number(2L)),
             of=IdOf(Event),
             with_new=true,
           ),
@@ -267,7 +267,7 @@ async test "one more: what the decision hands over is its own, and what comes of
 ///|
 async test "one of them is another: what is asked for has to count that one" {
   let (reads, codes) = by_things(None)
-  let grows = step("a", "Thing", things(same(of_thing("n"), number(5L))), [
+  let grows = step("a", "Thing", things(same(of_line("n"), number(5L))), [
     Set(put("m", plus(of_thing("m"), number(1L)))),
   ])
   let ends = async fn(
@@ -299,7 +299,7 @@ fn makes(name : String, n : Int64, m : Int64) -> @plan.StepPlan {
   step(
     name,
     "Thing",
-    things(same(of_thing("n"), number(n)), of=IdOf(Event), with_new=true),
+    things(same(of_line("n"), number(n)), of=IdOf(Event), with_new=true),
     [Set(put("m", number(m)))],
   )
 }
@@ -322,7 +322,7 @@ async test "one more: it was counted once, but not when it was asked for" {
           on_full([..first, stands(shuts, 9)]),
           {
             on: Enters(entity="Box", column="state", state="Shut"),
-            steps: [makes("z", 2L, 9L)],
+            steps: [stands(makes("z", 2L, 9L), 0)],
           },
         ],
       ),
@@ -350,7 +350,7 @@ async test "one more: whether it fits hangs on another row" {
   let moves = (from : String, to : String) => {
     @plan.EffectPlan::Moves(column="state", from=[from], to~, or_refuse=None)
   }
-  let none = step("a", "Thing", things(same(of_thing("n"), number(5L))), [
+  let none = step("a", "Thing", things(same(of_line("n"), number(5L))), [
     Set(put("m", number(0L))),
   ])
   let program = boxes(

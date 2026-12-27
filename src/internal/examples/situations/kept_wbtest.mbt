@@ -1807,20 +1807,35 @@ fn heads_of(what : String) -> String {
 }
 
 ///|
-/// Runs those that were found by one of these, and tells which of them are wrong.
+/// Runs those that were found by one of these, and tells which of them are wrong. Each is done as it was found; with
+/// `AXIOM_KEPT_COPIES=1` for many at once as well (`Case::by_engine`), which takes some twenty times as long. Those
+/// that are made out of one another are left out of that: with two at once there are too many ways to foretell.
 async fn run_kept(which : (String) -> Bool) -> Unit {
   let tries = Tries::new("kept")
+  let copies = @env.get_env_var("AXIOM_KEPT_COPIES") is Some(_)
+  let mut copied = 0
   for one in kept {
     let (name, all) = one
     guard which(name) else { continue }
+    let many = copies && name != told_to_an_end
+    if many {
+      copied += all.length()
+    }
     for i, one in all {
       let { case, books, most, } = one
       let places = case.ones.filter_map(one => one.place)
       let said = if places.length() == case.ones.length() { 0 } else { 1 }
-      case.goes_through(tries, "\{name}, \{i + 1}", said, _ => {
-        Some({ ..case, books, most, })
-      })
+      case.goes_through(
+        tries,
+        "\{name}, \{i + 1}",
+        said,
+        _ => Some({ ..case, books, most, }),
+        many~,
+      )
     }
+  }
+  if copies {
+    println("kept, for many at once as well = \{copied}")
   }
   guard tries.wrong is [] else {
     fail(

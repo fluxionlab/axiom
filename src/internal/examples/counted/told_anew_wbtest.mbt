@@ -382,14 +382,17 @@ let told_anew : @m.Module = @m.module_(
         poster_pen.in_turn(
           place=1,
           by=[e[f.nr].first_least()],
-          @m.always(
-            poster_pen.apply(
-              shred_pen.born(_ => [shred.f.panel.from(panel_of(x))]),
-              more=[
-                trace_pen.born(_ => {
-                  [trace.f.panel.from(panel_of(x)), trace.f.nr.from(x[f.nr])]
-                }),
-              ],
+          shred_pen.in_turn(
+            by=[e[f.nr].first_least()],
+            @m.always(
+              poster_pen.apply(
+                shred_pen.born(_ => [shred.f.panel.from(panel_of(x))]),
+                more=[
+                  trace_pen.born(_ => {
+                    [trace.f.panel.from(panel_of(x)), trace.f.nr.from(x[f.nr])]
+                  }),
+                ],
+              ),
             ),
           ),
         )
@@ -403,6 +406,7 @@ let told_anew : @m.Module = @m.module_(
           of=e => e[i.bowl],
           missing=not_found,
           where_=(x, _) => x[f.state].among([Open]),
+          through=poster_pen.rows_in_turn(by=[f.nr.rising()]),
           (x, _) => {
             @m.always(
               poster_pen.apply(
@@ -447,9 +451,11 @@ async fn told_anew_of(
     let id = (entity : String) => {
       born.iter().find_first(r => r.entity == entity).unwrap().id
     }
-    all.push(
-      (many, yard.watched.during(() => does(yard, id("Bowl"), id("Patron")))),
-    )
+    let sent = yard.watched.during(() => does(yard, id("Bowl"), id("Patron"))) catch {
+      @run.Stop::Broken(why) => fail(why)
+      error => raise error
+    }
+    all.push((many, sent))
     let rows = yard.watched.under.query(
       "SELECT count(*) FROM \"Panel\" p JOIN \"Hall\" h ON h.\"id\" = p.\"hall_id\" WHERE \{good}",
       [],

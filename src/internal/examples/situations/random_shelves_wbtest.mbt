@@ -752,13 +752,15 @@ fn Case::together(self : Case, set : Bool, later : Bool) -> Array[String] {
 }
 
 ///|
-/// `later`: is set where one of the rules about what the first of them have done has gone by what was.
+/// `later`: is set where one of the rules about what the first of them have done has gone by what was. `many`: it is
+/// done for many copies at once as well.
 async fn Case::by_engine(
   self : Case,
   store : @app.Store,
   set : Bool,
   later? : Ref[Bool],
   tries? : Tries,
+  many~ : Bool = true,
 ) -> (String, Bool) {
   let f = book.f
   let modules = [
@@ -793,7 +795,7 @@ async fn Case::by_engine(
   let got = outcome(
     trial,
     () => {
-      dispatch(trial, modules, tidy, by~, tries?, [
+      let cells = [
         tidy.f.here.to(shelves[0]),
         tidy.f.one.to(ids[0]),
         tidy.f.two.to(ids[1]),
@@ -804,7 +806,12 @@ async fn Case::by_engine(
             None => Keep
           },
         ),
-      ])
+      ]
+      if many {
+        dispatch(trial, modules, tidy, by~, tries?, cells)
+      } else {
+        ignore(trial.app().dispatch(tidy, by~, cells))
+      }
     },
     async fn() {
       let books = found(
@@ -851,18 +858,21 @@ fn Case::born_and_left(self : Case) -> Case {
 
 ///|
 /// Compares one of these, by the arm and by the set. `with_others`: the same with other numbers, where it is
-/// to be compared with that as well.
+/// to be compared with that as well. `many`: see `by_engine`.
 async fn Case::goes_through(
   case : Case,
   tries : Tries,
   name : String,
   said : Int32,
   with_others : (Bool) -> Case?,
+  many~ : Bool = true,
 ) -> Unit {
   let any = case.ones.any(one => one.finds is All_(_, AnyOrder, _, _, _))
   for set in [false, true] {
     let later = Ref(false)
-    let got = tries.on(store => case.by_engine(store, set, later~, tries~))
+    let got = tries.on(store => {
+      case.by_engine(store, set, later~, tries~, many~)
+    })
     let show = "\{name} \{if set { "by the set" } else { "by the arm" }} \{@debug.to_string(case)}"
     let hand = case.by_hand(set)
     if hand.contains(TOO_MANY) {
@@ -902,7 +912,9 @@ async fn Case::goes_through(
         continue
       }
       let later = Ref(false)
-      let its = tries.on(store => other.by_engine(store, set, later~, tries~))
+      let its = tries.on(store => {
+        other.by_engine(store, set, later~, tries~, many~)
+      })
       let show = "\{name} with other numbers \{@debug.to_string(other)}"
       ignore(
         tries.compare(

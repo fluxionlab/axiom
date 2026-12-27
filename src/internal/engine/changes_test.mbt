@@ -245,9 +245,9 @@ let crates : @plan.Program = {
             ]),
           ),
           turns("turns", 4, 1L, "Open", "Shut"),
-          turns("turns too", 4, 1L, "Open", "Shut"),
-          turns("turns back", 5, 2L, "Shut", "Open"),
-          in_line(6, {
+          turns("turns too", 5, 1L, "Open", "Shut"),
+          turns("turns back", 6, 2L, "Shut", "Open"),
+          in_line(7, {
             ..step("sees", "Crate", its("Stir"), []),
             arms: [
               {
@@ -271,13 +271,13 @@ let crates : @plan.Program = {
             Set(put("pin", said("pin", Opt(hidden_pin)))),
           ]),
           in_line(
-            7,
+            8,
             does("grows", "Part", parts(yes), when("all", 1L), [
               Set(put("n", plus(cell(Host, "Part", "n", Int), number(1L)))),
             ]),
           ),
           in_line(
-            8,
+            9,
             does(
               "sheds",
               "Part",
@@ -286,9 +286,9 @@ let crates : @plan.Program = {
               [Remove],
             ),
           ),
-          // Some it takes away with the other, and some alone.
+          // Some are gone already by the other, and some it takes away alone.
           in_line(
-            8,
+            10,
             does(
               "culls",
               "Part",
@@ -299,7 +299,7 @@ let crates : @plan.Program = {
           ),
           // The new one is none of those that were there.
           in_line(
-            9,
+            11,
             does("puts", "Crate", its("Stir"), when("part", 1L), [
               born_part(the_crate, said("n", Int), said("at", Int), "Quixotic"),
             ]),
@@ -313,8 +313,8 @@ let crates : @plan.Program = {
         ],
       ),
       ask("Clear", [item("crate", Id("Crate"))], [
-        step("clears", "Crate", if_there("Clear"), [Remove]),
-        step("clears too", "Crate", if_there("Clear"), [Remove]),
+        in_line(1, step("clears", "Crate", if_there("Clear"), [Remove])),
+        in_line(2, step("clears too", "Crate", if_there("Clear"), [Remove])),
       ]),
       ask("Leave", [], [
         step(
@@ -349,8 +349,14 @@ let crates : @plan.Program = {
       {
         on: Born("Part"),
         steps: [
-          step("fills", "Part", At(OwnRow), [Set(put("up", number(1L)))]),
-          step("fills too", "Part", At(OwnRow), [Set(put("up", number(1L)))]),
+          in_line(
+            1,
+            step("fills", "Part", At(OwnRow), [Set(put("up", number(1L)))]),
+          ),
+          in_line(
+            2,
+            step("fills too", "Part", At(OwnRow), [Set(put("up", number(1L)))]),
+          ),
         ],
       },
     ],
@@ -400,6 +406,8 @@ let talking : @plan.Program = {
       guard a.name == "Stir" else { return a }
       let echoes : @plan.StepPlan = {
         ..step("echoes", "Crate", stir.steps[0].host, []),
+        // Before any other: it goes by what was there.
+        turns: turns_at(0),
         arms: [
           {
             if_: When(same(cell(Event, "Stir", "cells", Int), number(1L))),
@@ -579,30 +587,29 @@ fn done_by(
   let row : @plan.RowKey = { entity, id: parts[1], }
   let removed_by = (n : @plan.Value) => {
     let n = if n is Int(n) { n } else { 0L }
-    let out = []
+    // Where both would take it away, the other finds it gone.
     if n < told("n") {
-      out.push("sheds")
+      ["sheds"]
+    } else if n > 1L {
+      ["culls"]
+    } else {
+      []
     }
-    if n > 1L {
-      out.push("culls")
-    }
-    out
   }
   let out = match (name, entity, column) {
-    // Two do the very same, and only one of them is done.
+    // Two do the very same, and the second finds it done.
     ("Stir", "User", "shut") | ("Stir", "Crate", "state") =>
       if told("turn") == 2L {
         ["turns back"]
       } else {
-        ["turns", "turns too"]
+        ["turns"]
       }
-    ("Clear", _, _) => ["clears", "clears too"]
+    ("Clear", _, _) => ["clears"]
     ("Leave", "User", "standing") => ["leaves"]
     // What was his went because he did.
     ("Leave", _, _) => return None
-    // Of those that say nothing of their order each might have made it; else the first alone, and the other
-    // has found it made.
-    ("Do", "Tag", "" | "flag") | ("Do", "Crate", "tags") => ["tags", "tags too"]
+    // The first has made it, and the other has found it made.
+    ("Do", "Tag", "" | "flag") | ("Do", "Crate", "tags") => ["tags"]
     ("Then", "Tag", "" | "flag") | ("Then", "Crate", "tags") => ["comes first"]
     ("Then", "Tag", "n") | ("Then", "Crate", "tagged") =>
       ["comes first", "comes after"]
@@ -611,7 +618,8 @@ fn done_by(
       ["tags", "tags too", "counts", "counts too"]
     ("Do", "Crate", "tagged") => ["tags", "tags too", "counts", "counts too"]
     // The one called nought.
-    (_, "Tag", _) | (_, "Crate", "tags" | "tagged") => ["counts", "counts too"]
+    (_, "Tag", "" | "flag") | (_, "Crate", "tags") => ["counts"]
+    (_, "Tag", _) | (_, "Crate", "tagged") => ["counts", "counts too"]
     ("Do", "Crate", "count") => ["packs"]
     ("Do", "Part", "") => ["packs"]
     ("Found", "Crate", "") => ["founds"]
@@ -836,8 +844,8 @@ async test "after any dispatch, what is on record is what lies between the rows 
         what in [
           "born", "removed", "note true 1", "note true 2", "up true 2", "sum true 2",
           "last true 1", "word true 1", "pin true 1", "data true 1", "price true 1",
-          "flag true 1", "label true 1", "name true 1", "standing true 1", "state true 2",
-          " true 1", " true 2", "was_shut true 1", "shut true 2",
+          "flag true 1", "label true 1", "name true 1", "standing true 1", "state true 1",
+          " true 1", "was_shut true 1", "shut true 1",
         ] {
         assert_true(
           seen.contains(what),
@@ -1200,8 +1208,8 @@ async test "whichever of the rules is listed first, the record says the same" {
 }
 
 ///|
-async test "what no rule has changed alone is by all that have changed it together" {
-  // Each takes one of the last two away, and both say 7: with either alone the last still says so.
+async test "what is last is by the one that has made it another, and what has grown less by both" {
+  // Each takes one of the last two away, and both say 7: after the first the last still says so.
   let takes = (name : String, at : Int64) => {
     step(
       name,
@@ -1226,7 +1234,10 @@ async test "what no rule has changed alone is by all that have changed it togeth
     ..crates,
     asks: crates.asks.map(a => {
       if a.name == "Clear" {
-        { ..a, steps: [takes("third", 3L), takes("second", 2L)], }
+        {
+          ..a,
+          steps: [stands(takes("third", 3L), 1), stands(takes("second", 2L), 2)],
+        }
       } else {
         a
       }
@@ -1271,7 +1282,7 @@ async test "what no rule has changed alone is by all that have changed it togeth
           lines.filter(l => l.has_prefix("Crate c ") || l.contains(" n:")),
           [
             "Part p3 n: Int(7) -> Null by third", "Part p2 n: Int(7) -> Null by second",
-            "Crate c last: Int(7) -> Int(5) by third, second", "Crate c sum: Int(19) -> Int(5) by third, second",
+            "Crate c last: Int(7) -> Int(5) by second", "Crate c sum: Int(19) -> Int(5) by third, second",
             "Crate c count: Int(3) -> Int(1) by third, second",
           ],
         )

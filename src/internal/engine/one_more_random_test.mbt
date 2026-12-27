@@ -294,7 +294,7 @@ fn MadeUp::program(
         step(
           "r\{layer}\{i}",
           "Thing",
-          things(same(of_thing("n"), number(n)), of~, with_new=true),
+          things(same(of_line("n"), number(n)), of~, with_new=true),
           [Set(put(column, value))],
         )
       }
@@ -309,7 +309,7 @@ fn MadeUp::program(
         }
         Looks(n) => {
           let which : @plan.Ast = match n {
-            Some(n) => same(of_thing("n"), number(n))
+            Some(n) => same(of_line("n"), number(n))
             None => yes
           }
           {
@@ -349,7 +349,7 @@ fn MadeUp::program(
           step(
             "r\{layer}\{i}",
             "Thing",
-            things(same(of_thing("n"), number(n)), of~, with_new=true),
+            things(same(of_line("n"), number(n)), of~, with_new=true),
             [Remove],
           )
         Finds(n, m~, kind~) =>

@@ -84,6 +84,7 @@ async fn Work::layer_ahead(self : Work, calls : Array[Call]) -> Unit {
   for at, _ in self.lines_behind(ahead) {
     into[at] = ()
   }
+  self.totals_ahead(layer)
   self.lines_ahead(self.lines_of(layer, into))
 }
 
@@ -115,20 +116,16 @@ async fn Work::pointed_at_ahead(
       })
     })
   })
-  let all : Array[(@plan.StepPlan, @plan.RowKey?, Eyes)] = []
-  self.read_ahead(calls, even_one=true, call => {
+  let all : Array[(@plan.StepPlan, Eyes)] = self.told_ahead(calls, call => {
     let step = call.step
     let stand = call.event.stand(self)
     let none = self.eyes(event=stand.event, was?=stand.was, rule=step.name)
-    for host in self.hosts(call.event.node, step, stand).0 {
-      match host.row {
-        Row(key) => all.push((step, Some(key), on(none, host)))
-        _ => all.push((step, None, none))
-      }
-    }
+    self.hosts(call.event.node, step, stand).0.map(host => {
+      (step, if host.row is Row(_) { on(none, host) } else { none })
+    })
   })
   self.read_ahead(all, even_one=true, one => {
-    let (step, host, eyes) = one
+    let (step, eyes) = one
     let then : @plan.Cells = Map([])
     let look = (column : String, value : @plan.Value) => {
       then[column] = value
@@ -159,7 +156,7 @@ async fn Work::pointed_at_ahead(
             _ => ()
           }
         }
-        if host is Some(row) && self.store.get(row) is Some(was) {
+        if eyes.host is Some(Row(row)) && self.store.get(row) is Some(was) {
           self.comes_into(row.entity, was.cells, then, into)
         }
         then.clear()
@@ -219,6 +216,22 @@ fn Work::leads_to(self : Work, entity : String, column : String) -> String? {
 }
 
 ///|
+/// Reads the rows that have a total to which the rules of this layer may add something, or from which they may take it:
+/// for all of them at once, as far as it is foretold.
+async fn Work::totals_ahead(self : Work, layer : Int32) -> Unit {
+  let of : Map[(Int32, String), @plan.DerivedPlan] = Map([])
+  self.taken_from(self.run.engine.index.taken, layer, (place, d, group, _) => {
+    of[(place, group)] = d
+  })
+  self.read_ahead(of.to_array(), one => {
+    let ((_, group), d) = one
+    each_as_far(self.store.hosts_in(d, group), id => {
+      ignore(self.store.get({ entity: d.entity, id, }))
+    })
+  })
+}
+
+///|
 /// The lines the rules of this layer may bring something into or take something out of, as far as that is foretold: by
 /// the place of the column and the group, how many of its rows may be touched. `into`: some that are known to be.
 fn Work::lines_of(
@@ -230,54 +243,23 @@ fn Work::lines_of(
   for at, _ in into {
     out[at] = 0
   }
-  let sources = self.facts().sources
-  let lines = self.run.engine.index.lines
-  // Of those by which a row stands for them, how many of a group may go.
-  let may_go : Map[(String, String), (@plan.DerivedPlan, Int64)] = Map([])
-  let writes = (of : Turnings) => {
-    of.of
-    .iter()
-    .filter(one => one.1.iter().any(w => w.layer == layer))
-    .map(one => one.0)
-    .to_array()
-  }
-  for key, turnings in self.turning {
-    guard self.store.base.get(key) is Some(Some(was)) else { continue }
-    let columns = writes(turnings)
-    let touches = (d : @plan.DerivedPlan) => {
-      let own = d.own_columns()
-      columns.iter().any(c => c == GONE || own.contains(c))
+  self.taken_from(self.run.engine.index.lines, layer, (place, d, of, there) => {
+    if there {
+      // One that is there may be among the first of them, and then the next after it is wanted.
+      out[(place, of)] = out.get((place, of)).unwrap_or(0) + 1
+    } else if !out.contains((place, of)) && self.is_for_one_there(d, of) {
+      out[(place, of)] = 0
     }
-    for one in lines.get(key.entity).unwrap_or([]) {
-      let (place, d) = one
-      if touches(d) &&
-        self.known_group(() => self.store.group_in(d, was.cells)) is Some(of) {
-        // One that is there may be among the first of them, and then the next after it is wanted.
-        out[(place, of)] = out.get((place, of)).unwrap_or(0) + 1
-      }
-    }
-    for d in sources.get(key.entity).unwrap_or([]) {
-      if self.projects(d) &&
-        touches(d) &&
-        self.known_group(() => self.store.group_in(d, was.cells)) is Some(of) {
-        let many = may_go.get((d.entity, of)).map_or(0L, x => x.1)
-        may_go[(d.entity, of)] = (d, many + 1L)
-      }
-    }
-  }
-  for one in self.coming {
-    if one.layer == layer {
-      for d in lines.get(one.entity).unwrap_or([]) {
-        if self.told_group(d.1, one.cells) is Some(of) &&
-          self.is_for_one_there(d.1, of) &&
-          !out.contains((d.0, of)) {
-          out[(d.0, of)] = 0
-        }
-      }
-    }
-  }
+  })
   // Where all of a group may go, the row that stands for them goes too, and whoever puts one there after that is the
   // first again.
+  let may_go : Map[(String, String), (@plan.DerivedPlan, Int64)] = Map([])
+  self.taken_from(self.run.engine.index.taken, layer, (_, d, of, there) => {
+    if there && self.projects(d) {
+      let many = may_go.get((d.entity, of)).map_or(0L, x => x.1)
+      may_go[(d.entity, of)] = (d, many + 1L)
+    }
+  })
   let again = []
   for at, one in may_go {
     let (d, many) = one
@@ -294,6 +276,159 @@ fn Work::lines_of(
     }
   }
   out
+}
+
+///|
+/// Tells of all that is computed whether the rules of this layer may touch a row it is taken from, as far as that is
+/// foretold: which one it is, its place, the group, and whether the one touched is in that group already. Where it can be
+/// told that what is computed stays as it is, nothing is.
+fn Work::taken_from(
+  self : Work,
+  computed : Map[String, Array[(Int32, @plan.DerivedPlan)]],
+  layer : Int32,
+  tell : (Int32, @plan.DerivedPlan, String, Bool) -> Unit,
+) -> Unit {
+  guard !computed.is_empty() else { return }
+  // `there`: it is there already, and not only now born.
+  let touch = (
+    key : @plan.RowKey,
+    cells : @plan.Cells,
+    writes : Turnings,
+    there : Bool,
+  ) => {
+    guard computed.get(key.entity) is Some(all) else { return }
+    let every = writes.of
+    let writes = every
+      .iter()
+      .filter(one => one.1.iter().any(w => w.layer == layer))
+      .to_array()
+    for one in all {
+      let (place, d) = one
+      let own = d.own_columns()
+      guard !there || writes.iter().any(w => w.0 == GONE || own.contains(w.0)) else {
+        continue
+      }
+      if there &&
+        every.iter().filter(w => w.0 == GONE || own.contains(w.0)).to_array()
+        is [(column, [{ all: [{ value: Some(value), .. }], untold: None, .. }])] &&
+        column != GONE &&
+        self.comes_to_the_same(key, d, cells, column, value) {
+        continue
+      }
+      let was = if there {
+        self.known_group(() => self.store.group_in(d, cells))
+      } else {
+        self.told_group(d, cells)
+      }
+      if was is Some(of) {
+        tell(place, d, of, there)
+      }
+      let come = []
+      for cells in written_into(d.by.columns(), cells, writes) {
+        if self.told_group(d, cells) is Some(of) &&
+          Some(of) != was &&
+          !come.contains(of) {
+          come.push(of)
+          tell(place, d, of, false)
+        }
+      }
+    }
+  }
+  for key, writes in self.turning {
+    if self.store.base.get(key) is Some(Some(row)) {
+      touch(key, row.cells, writes, true)
+    }
+  }
+  for one in self.coming {
+    if one.layer == layer {
+      touch(
+        { entity: one.entity, id: one.name, },
+        one.cells,
+        one.turning,
+        false,
+      )
+    }
+  }
+}
+
+///|
+/// The row as it may be once these columns of it are written, as far as it is told what into them. None where nothing is
+/// written into any of them, or where there would be too many ways.
+fn written_into(
+  columns : Array[String],
+  cells : @plan.Cells,
+  writes : Array[(String, Array[Writes])],
+) -> Array[@plan.Cells] {
+  let mut ways = [cells]
+  let mut any = false
+  for one in writes {
+    let (column, turned) = one
+    guard columns.contains(column) else { continue }
+    let values = []
+    for of in turned {
+      for told in of.all {
+        if told.value is Some(value) && !values.contains(value) {
+          values.push(value)
+        }
+      }
+    }
+    guard values is [_, ..] else { continue }
+    guard values.length() * ways.length() <= NEAR else { return [] }
+    any = true
+    let more = []
+    for way in ways {
+      for value in values {
+        let way = way.copy()
+        way[column] = value
+        more.push(way)
+      }
+    }
+    ways = more
+  }
+  if any {
+    ways
+  } else {
+    []
+  }
+}
+
+///|
+/// Whether what is computed is what it was once this one column of the row has this value. Where that cannot be told, it
+/// is not.
+fn Work::comes_to_the_same(
+  self : Work,
+  key : @plan.RowKey,
+  d : @plan.DerivedPlan,
+  was : @plan.Cells,
+  column : String,
+  value : @plan.Value,
+) -> Bool {
+  guard self.program().entity(d.entity) is Some(plan) &&
+    plan.column(d.column) is Some({ ty, .. }) else {
+    return false
+  }
+  let now = was.copy()
+  now[column] = value
+  let view = (cells : @plan.Cells) => {
+    let eyes : &@eval.View = self.eyes(line=Kept(key, cells))
+    Some(eyes)
+  }
+  let named = (key : @plan.Cells) => self.store.group_with(d, key)
+  (stays(d, Some(was), Some(now)) ||
+  self.quietly(() => {
+    match d.formula {
+      Count | Sum(_) =>
+        @derive.touched(d, ty~, key, was=view(was), now=view(now), named~, _ => {
+          None
+        })
+        is []
+      Latest(..) | Earliest(..) =>
+        @derive.lines_moved(d, ty~, was=view(was), now=view(now), named~) is []
+      Lookup(_) => true
+    }
+  })) catch {
+    _ => false
+  }
 }
 
 ///|
