@@ -13,7 +13,7 @@ fn to_the_first(
   name : String,
   effects : Array[@plan.EffectPlan],
 ) -> @plan.StepPlan {
-  step(name, "Thing", things(same(of_thing("n"), number(5L))), effects)
+  step(name, "Thing", things(same(of_line("n"), number(5L))), effects)
 }
 
 ///|

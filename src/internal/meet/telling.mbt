@@ -14,6 +14,8 @@ pub(all) struct Meeting {
   whose : Array[Array[String]]
   /// The pens that have given both a turn and have no say in any of these.
   idle : Array[String]
+  /// The other way out, where there is one: of which rule it may be said that it goes by what was there before, and in what.
+  as_read : Array[(String, Array[@plan.Kind])]
   why : Why
 }
 
@@ -24,7 +26,16 @@ fn Meeting::new(
   at : Array[@plan.Kind],
   why : Why,
 ) -> Meeting {
-  { roots: [], a: a.name, b: b.name, at, whose: [], idle: [], why, }
+  {
+    roots: [],
+    a: a.name,
+    b: b.name,
+    at,
+    whose: [],
+    idle: [],
+    as_read: [],
+    why,
+  }
 }
 
 ///|
@@ -35,8 +46,18 @@ fn Meeting::against(why : @order.Against) -> Meeting {
     By(a, _, _) => (a, a)
     Round([a, b, ..]) => (a, b)
     Round(all) => (all.join(", "), all.join(", "))
+    AsItWas(a) => (a, a)
   }
-  { roots: [], a, b, at: [], whose: [], idle: [], why: Against(why), }
+  {
+    roots: [],
+    a,
+    b,
+    at: [],
+    whose: [],
+    idle: [],
+    as_read: [],
+    why: Against(why),
+  }
 }
 
 ///|
@@ -121,14 +142,27 @@ pub fn Meeting::text(self : Meeting) -> String {
     pens =>
       "\{in_}. Nothing says which is first: the pens of \{pens.join(" and of ")} have no say there"
   }
+  let old = (when_ : String) => {
+    if self.as_read is [] {
+      ""
+    } else {
+      let each = self.as_read.map(one => {
+        let (rule, at) = one
+        let said = at.map(kind => ".as_read(\{kind.read_by()})").join("")
+        "\{said} on \{rule}"
+      })
+      ". \{when_} \{each.join(" and ")}"
+    }
+  }
   match self.why {
     Meet =>
       if self.a == self.b {
-        "\{unsaid}. Say it with in_turn(by=..) \{whose}, by a column of what causes them"
+        "\{unsaid}. Put its cases in in_turn(..) \{whose}: that alone goes by the ids of what causes them. Where it matters which is first, say by what with by=\{old("Or, where each is to go by what was there before the others,")}"
       } else {
-        "\{unsaid}. Say it with in_turn(place=..) \{whose} on both; one that is to go by what was before comes first"
+        "\{unsaid}. Put the cases of both in in_turn(..) \{whose}, the first with place=0 and the other with place=1: the other finds what the first has done\{old("Or, where a rule is to go by what was there before, whatever the other does,")}"
       }
-    Rows => "\{unsaid}. Say it with through=, by rows_in_turn(..) \{whose}"
+    Rows =>
+      "\{unsaid}. Say through=rows_in_turn() \{whose}: that alone goes by the ids of the rows, and each finds what those before it have done. Where it matters which is first, say by what with by=\{old("Or, where each is to go by what was there before the others,")}"
     // It is there before any rule has its turn, and none of them can be told to come before it.
     Handed =>
       "\{in_}. No rule can be put before or after what a decision hands over. Let the birth of that row cause the rule, or let the rule take only the rows that were there before (rows=OnlyOld)"
@@ -141,7 +175,9 @@ pub fn Meeting::text(self : Meeting) -> String {
     Against(By(_, pen, other)) =>
       "\{roots}, it goes by one thing among some rules and by another among others: that is what the pens of \{pen} and of \{other} say of it, and so there may be some that each come before the next, and the last before the first. Let in_turn go by the same with both pens, or give the rules different places"
     Against(Round(all)) =>
-      "\{roots}, each of these is said to come before the next, and the last before the first: \{all.join(", ")}. Let the places of in_turn go one way"
+      "\{roots}, each of these is said to come before the next, and the last before the first: \{all.join(", ")}. Let the places of in_turn go one way. One that is said to go by what was there before (as_read) comes before whoever changes that"
+    Against(AsItWas(_)) =>
+      "\{roots}, it is said to go by what was there before (as_read), and changes that itself. Nothing may put it in an order then in which its own turns, or the rows of its set, come one after the other. Take that away, or let another rule do the part that needs the order"
   }
 }
 

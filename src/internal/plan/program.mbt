@@ -16,6 +16,8 @@ pub(all) struct Program {
   derived : Array[DerivedPlan]
   asks : Array[AskPlan]
   wires : Array[WirePlan]
+  /// What is said of a rule besides what it does.
+  said : Array[SaidPlan]
   processes : Array[ProcessPlan]
   timers : Array[TimerPlan]
   /// Those the queries go by, each once, and those that these go by in turn.
@@ -45,6 +47,7 @@ pub fn Program::empty() -> Program {
     derived: [],
     asks: [],
     wires: [],
+    said: [],
     processes: [],
     timers: [],
     policies: [],

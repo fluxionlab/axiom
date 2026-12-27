@@ -43,13 +43,23 @@ async fn Work::replayed(
       at="\{entity.name}.key(\{key.columns.join(", ")})",
       about=None,
     )
-    self.births_known(entity.name, [id])
-    guard self.old_births.get(old) is Some(birth) else {
-      raise @run.Stop::Broken("\{entity.name} \{id}: when it was born is lost")
+    // One that this very dispatch has made is not in the database yet. What is told of the two is told at one moment.
+    let made = self.made.get(old)
+    let birth = if made is None {
+      self.births_known(entity.name, [id])
+      guard self.old_births.get(old) is Some(birth) else {
+        raise @run.Stop::Broken(
+          "\{entity.name} \{id}: when it was born is lost",
+        )
+      }
+      Some(birth)
+    } else {
+      None
     }
-    let born = birth.at
-    let said = if doing.branch is Decided && self.asked is Some(asked) {
-      guard self.decided_then(asked, born) is Some(then) else {
+    let said = if birth is Some(birth) &&
+      doing.branch is Decided &&
+      self.asked is Some(asked) {
+      guard self.decided_then(asked, birth.at) is Some(then) else {
         raise different
       }
       then
@@ -74,7 +84,19 @@ async fn Work::replayed(
       .keys()
       .filter(c => entity.column(c) is Some(column) && !(column.how is Fixed))
       .collect()
-    let was = birth.cells(row, may_change)
+    let was = match (made, birth) {
+      (Some(made), _) => {
+        let was = row.cells.copy()
+        for column in may_change {
+          if made.birth.get(column) is Some(value) {
+            was[column] = value
+          }
+        }
+        was
+      }
+      (None, Some(birth)) => birth.cells(row, may_change)
+      (None, None) => row.cells
+    }
     let new = was.copy()
     for column, value in compared {
       new[column] = value
