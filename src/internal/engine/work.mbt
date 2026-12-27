@@ -38,8 +38,6 @@ priv struct Work {
   origins : Map[@plan.RowKey, @land.Origins]
   /// The sets gone through: the rule, and the row they belong to.
   swept : Array[(String, String)]
-  /// The versions of whole rows the decision has handed over, each to be written by one rule.
-  versions : Array[Version]
   /// The rules of what it starts from.
   mut first_steps : Array[@plan.StepPlan]
   /// The layer that is being done, and within it the one that this is the work of.
@@ -426,46 +424,6 @@ fn Work::id_for(self : Work, entity : String, birth : String) -> String {
       break id
     }
   }
-}
-
-///|
-/// The new version of a row, from the one that was read.
-priv struct Version {
-  row : @plan.RowKey
-  version : Int32
-  cells : @plan.Cells
-  mut written : Bool
-}
-
-///|
-/// The version the decision has given of this row, to be written over the old one.
-async fn Work::version_of(
-  self : Work,
-  key : @plan.RowKey,
-  columns : Array[String],
-  doing : Doing,
-) -> @plan.Cells {
-  guard self.versions.filter(v => v.row == key) is [one] else {
-    raise @run.Stop::Broken(
-      "\{doing.rule}: the decision has not given exactly one version of the \{key.entity}",
-    )
-  }
-  // What other rules have done to it in this dispatch does not count: it is about who else has.
-  guard self.ask(() => self.store.before(key)) is Some(row) &&
-    row.version == one.version else {
-    raise @run.Stop::Again("the \{key.entity} has moved on since it was read")
-  }
-  one.written = true
-  let out : @plan.Cells = Map([])
-  for column in columns {
-    guard one.cells.get(column) is Some(value) else {
-      raise @run.Stop::Broken(
-        "\{doing.rule}: the version of the \{key.entity} says nothing of \{column}",
-      )
-    }
-    out[column] = value
-  }
-  out
 }
 
 ///|

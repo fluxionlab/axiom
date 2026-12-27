@@ -157,8 +157,7 @@ fn places_of(step : @plan.StepPlan) -> Array[Stands] {
             Set(c) => cells("\{place}set", found, [c])
             SetIfGiven(c) => cells("\{place}set if given", found, [c])
             Born(entity=_, all) => cells("\{place}born", found, all)
-            Moves(column=_, from=_, to=_, or_refuse=_) | Remove | Rewrite(_) =>
-              ()
+            Moves(column=_, from=_, to=_, or_refuse=_) | Remove => ()
           }
         }
       Refuse(_) | Skip(_) => ()

@@ -432,11 +432,6 @@ async fn Work::act(
         hows[column] = Moved(Text(to))
         moved.push((column, to, n))
       }
-      Rewrite(columns) =>
-        for column, value in self.version_of(own(), columns, doing) {
-          patch[column] = value
-          hows[column] = Worked(value, false)
-        }
       Born(entity=born, cells) => {
         let after = cells.iter().any(c => says_after(c.value))
         births.push(

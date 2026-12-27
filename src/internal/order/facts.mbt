@@ -285,7 +285,7 @@ pub fn goes_by_event(step : @plan.StepPlan) -> Bool {
           } else {
             cells.each(c => look(c.value))
           }
-        Moves(..) | Remove | Rewrite(_) => ()
+        Moves(..) | Remove => ()
       }
     }
   }
@@ -359,7 +359,6 @@ fn Facts::written_by(
     match effect {
       Set(cell) | SetIfGiven(cell) => add(cell.column)
       Moves(column~, ..) => add(column)
-      Rewrite(columns) => columns.each(add)
       Born(entity=_, _) | Remove => ()
     }
   }

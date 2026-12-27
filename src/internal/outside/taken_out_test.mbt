@@ -267,7 +267,6 @@ fn telling(sends : Array[String], asks_back : Bool) -> @plan.Program {
             Set(put("memo", or_nobody(of_owner))),
           ]),
         ],
-        after: [],
       },
     ],
     processes: [

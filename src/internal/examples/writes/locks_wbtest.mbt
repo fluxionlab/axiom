@@ -27,7 +27,7 @@ fn astray(program : @plan.Program) -> (Array[String], Array[String]) {
                 for gone in [step.entity, ..program.goes_along(step.entity)] {
                   asked.push((from(i), gone, Removed))
                 }
-              Set(_) | SetIfGiven(_) | Rewrite(_) => ()
+              Set(_) | SetIfGiven(_) => ()
             }
           }
           let missing = asked.filter_map(x => {
@@ -500,7 +500,6 @@ test "each reason a row is held for has a case above" {
     ReadOf,
     ReadAnchor,
     ReadEnter,
-    Rewrite,
     Total,
     TotalUp,
     GateBirth,

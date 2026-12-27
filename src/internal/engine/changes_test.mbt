@@ -345,7 +345,6 @@ let crates : @plan.Program = {
             ),
           ]),
         ],
-        after: [],
       },
       {
         on: Born("Part"),
@@ -353,7 +352,6 @@ let crates : @plan.Program = {
           step("fills", "Part", At(OwnRow), [Set(put("up", number(1L)))]),
           step("fills too", "Part", At(OwnRow), [Set(put("up", number(1L)))]),
         ],
-        after: [],
       },
     ],
     fingerprint: "crates",

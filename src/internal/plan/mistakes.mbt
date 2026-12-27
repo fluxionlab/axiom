@@ -92,7 +92,6 @@ pub fn ModulePlan::mistakes(self : ModulePlan) -> Array[Mistake] {
           appends: _,
           ones: _,
           reads: _,
-          rewrites: _,
           refuses: _,
           digests: _,
           steps: _,

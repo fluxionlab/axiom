@@ -133,24 +133,6 @@ fn due(name : String) -> @m.Timer[Bulb] {
 }
 
 ///|
-priv struct Redo {
-  to : @m.Rewrites[Redo, Bulb]
-}
-
-///|
-/// A decision may write these columns of a bulb anew.
-fn redone(columns : (Bulb) -> Array[@m.Col[Bulb]]) -> Array[@m.Module] {
-  let redo : @m.Interaction[Redo, Unit, @m.System] = @m.interaction(
-    "Redo",
-    who=@m.system,
-    outcome=@m.done(),
-    i => { to: i.rewrites(bulb, columns, blind="a try"), },
-    decide=(_, _, _) => [],
-  )
-  bulbs([redo.part()])
-}
-
-///|
 priv struct Made {
   rows : @m.Appends[Made, Bulb]
 }
@@ -277,15 +259,6 @@ let silent : Array[Example] = [
     ],
   ),
   yes("appends", "rows of a decision", bulbs([made(true)])),
-  no(
-    "rewrites_state",
-    "a decision that would write the state itself",
-    redone(b => [b.times.col(), b.glow.col()]),
-    [
-      "C20 Redo: Bulb.glow cannot be rewritten: a state only goes from one to the next, by moves(..): take it out of rewrites",
-    ],
-  ),
-  yes("rewrites", "what it may", redone(b => [b.times.col()])),
   no(
     "computed_twice",
     "two sums for one column",

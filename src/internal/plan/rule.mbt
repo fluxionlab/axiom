@@ -106,8 +106,6 @@ pub(all) enum EffectPlan {
   )
   Remove
   Born(entity~ : String, Array[CellPlan])
-  /// The new version of the row the decision gave is written over the old one.
-  Rewrite(Array[String])
 }
 
 ///|
@@ -159,10 +157,6 @@ pub(all) struct TurnPlan {
 }
 
 ///|
-/// The pen of nobody in particular, for as long as a rule itself can say when it comes: it has a say in everything.
-pub const ANYBODY : String = ""
-
-///|
 /// The turn this pen has given it.
 pub fn StepPlan::turn_of(self : StepPlan, pen : String) -> LinePlan? {
   for turn in self.turns {
@@ -186,8 +180,6 @@ pub(all) enum SourcePlan {
 pub(all) struct WirePlan {
   on : SourcePlan
   steps : Array[StepPlan]
-  /// The rules of these causes are done first.
-  after : Array[SourcePlan]
 }
 
 ///|

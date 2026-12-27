@@ -214,7 +214,7 @@ pub fn Facts::says_of(
 ///|
 /// Whether it is for this pen to say who is first there.
 pub fn Facts::has_a_say(self : Facts, pen : String, kind : Kind) -> Bool {
-  pen == @plan.ANYBODY || self.whose(kind).contains(pen)
+  self.whose(kind).contains(pen)
 }
 
 ///|

@@ -34,7 +34,6 @@ pub(all) enum Code {
 #derive(Eq, @debug.Debug)
 pub(all) enum Given {
   Append(entity~ : String, id~ : String?, Map[String, @plan.Value])
-  Version(rewrite~ : Int32, id~ : String, version~ : Int32, Map[String, @plan.Value])
 }
 
 pub(all) struct Handler {
@@ -90,7 +89,6 @@ pub(open) trait Port {
   async fn many(Self, Int32, Array[String]) -> Array[@plan.Stored?]
   async fn all(Self, Int32, String, except~ : (String, String)?) -> Array[@plan.Stored]
   async fn peek(Self, Int32, String) -> @plan.Stored?
-  async fn old(Self, Int32, String) -> @plan.Stored?
   fn caller(Self, String) -> String raise
   fn took(Self, String) -> Unit raise
   fn now(Self) -> Int64 raise

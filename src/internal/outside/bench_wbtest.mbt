@@ -298,7 +298,6 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     steps: [],

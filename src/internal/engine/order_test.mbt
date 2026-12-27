@@ -484,16 +484,12 @@ async fn unsaid(
 
 ///|
 fn on_new(steps : Array[@plan.StepPlan]) -> @plan.WirePlan {
-  { on: Born("Thing"), steps, after: [], }
+  { on: Born("Thing"), steps, }
 }
 
 ///|
 fn on_done(steps : Array[@plan.StepPlan]) -> @plan.WirePlan {
-  {
-    on: Enters(entity="Thing", column="state", state="Done"),
-    steps,
-    after: [],
-  }
+  { on: Enters(entity="Thing", column="state", state="Done"), steps, }
 }
 
 ///|
@@ -798,7 +794,6 @@ async test "two would make one row" {
   let of_it = (steps : Array[@plan.StepPlan]) => @plan.WirePlan::{
     on: Born("Tag"),
     steps,
-    after: [],
   }
   let asks = sets("c", "note", of_box("sum"))
   for

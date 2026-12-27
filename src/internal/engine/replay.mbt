@@ -157,8 +157,7 @@ async fn Work::decided_then(
   guard then is Some((given, codes)) else { return None }
   let kind = (one : @code.Given) => {
     match one {
-      Append(entity~, _, ..) => (entity, -1)
-      Version(rewrite~, id~, _, ..) => (id, rewrite)
+      Append(entity~, _, ..) => entity
     }
   }
   guard self.handed_over is Some((now, _)) &&

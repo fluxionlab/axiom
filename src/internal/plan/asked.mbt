@@ -61,16 +61,6 @@ pub(all) enum GuardedPlan {
 }
 
 ///|
-/// A row the decision writes as a whole, from the version it has read.
-#derive(Eq, Debug)
-pub(all) struct RewritePlan {
-  entity : String
-  columns : Array[String]
-  /// Written without having looked at the old one, and why.
-  blind : String?
-}
-
-///|
 /// An interaction, all of it.
 #derive(Eq, Debug)
 pub(all) struct AskPlan {
@@ -85,7 +75,6 @@ pub(all) struct AskPlan {
   /// Of these at most one row.
   ones : Array[String]
   reads : Array[GuardedPlan]
-  rewrites : Array[RewritePlan]
   /// The codes its decision refuses with.
   refuses : Array[RefusalPlan]
   digests : Array[String]

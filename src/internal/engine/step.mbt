@@ -143,7 +143,6 @@ fn Work::new(
     come_upon: [],
     origins: Map([]),
     swept: [],
-    versions: [],
     first_steps: [],
     layer: 0,
     call: None,
@@ -445,13 +444,6 @@ async fn Work::rules_from_start(
   self.ledger.totals.clear()
   self.ledger.lines.clear()
   self.layers()
-  for one in self.versions {
-    guard one.written else {
-      raise @run.Stop::Broken(
-        "a version of a \{one.row.entity} was decided, and no rule writes it",
-      )
-    }
-  }
 }
 
 ///|

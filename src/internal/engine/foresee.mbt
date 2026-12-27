@@ -791,7 +791,6 @@ fn Work::foretell_effects(
       }
       Born(entity=_, _) => ()
       Remove => removes = Some(i)
-      Rewrite(columns) => lost.append(columns)
     }
   }
   let eyes = { ..eyes, after: self.after(eyes, patch, lost, unsure), }

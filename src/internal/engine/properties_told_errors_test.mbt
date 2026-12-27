@@ -26,7 +26,7 @@ let everywhere_code : @plan.Program = {
     decides=true,
     items=[item("x", Int), item("key", words)],
     once=Some(PerCaller(["key"])),
-    wires=[{ on: Born("Thing"), steps: [judges], after: [], }],
+    wires=[{ on: Born("Thing"), steps: [judges], }],
   )
 }
 

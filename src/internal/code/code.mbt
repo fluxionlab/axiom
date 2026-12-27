@@ -23,8 +23,6 @@ pub(open) trait Port {
     @plan.Stored,
   ]
   async fn peek(Self, Int32, String) -> @plan.Stored?
-  /// The row a rewrite is about. The number is the place in `AskPlan::rewrites`.
-  async fn old(Self, Int32, String) -> @plan.Stored?
   /// The layer of the caller that is of this entity.
   fn caller(Self, String) -> String raise
   /// It has looked at this item of the payload, for the loose ends. Counts only under the locks.
@@ -47,8 +45,6 @@ pub(all) enum Given {
   /// The entity, the id `number` gave if it was asked, and the cells. A column that is not given
   /// is an error, not `Null`.
   Append(entity~ : String, id~ : String?, @plan.Cells)
-  /// The place in `AskPlan::rewrites`, the row, the version that was read, and the cells.
-  Version(rewrite~ : Int32, id~ : String, version~ : Int32, @plan.Cells)
 }
 
 ///|

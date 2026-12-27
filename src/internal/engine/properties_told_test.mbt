@@ -225,7 +225,6 @@ let safes : @plan.Program = {
             Set(put("print", print(cell(Event, "Safe", "pin", hidden_pin)))),
           ]),
         ],
-        after: [],
       },
     ],
     processes: [

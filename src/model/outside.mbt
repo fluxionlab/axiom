@@ -398,13 +398,12 @@ pub struct Timer[E] {
 ///|
 /// It comes when the time in `at` is there and `while_` holds. Both are asked again under the lock. What is
 /// done then is said in the wires of a module, with `on(timer.due(), ..)`; an application in which nobody
-/// says it is not opened. `does` says it here, and goes away as soon as nothing uses it any more.
+/// says it is not opened.
 pub fn[E, T : Moment, K : Stored] timer(
   name : String,
   of~ : Entity[E],
   at~ : (E) -> Field[E, T, K],
   while_~ : (Host[E, Plain]) -> Expr[E, Plain, Bool],
-  does~ : Array[Step[Answer[E, Due]]] = [],
 ) -> Timer[E] {
   let into = Gathered::new()
   into.used.push((name, of.plan))
@@ -414,7 +413,7 @@ pub fn[E, T : Moment, K : Stored] timer(
       entity: of.plan.name,
       at: at(of.f).name,
       while_: while_({ unit: (), }).ast,
-      steps: into.steps("\{name} due", does),
+      steps: [],
     },
     gathered: into,
   }

@@ -904,7 +904,6 @@ async fn Work::pointed_at_ahead(
         .any(effect => {
           match effect {
             Set(cell) | SetIfGiven(cell) => leads(cell.column)
-            Rewrite(columns) => columns.iter().any(leads)
             _ => false
           }
         })
@@ -952,14 +951,6 @@ async fn Work::pointed_at_ahead(
               if @eval.value(cell.value, eyes) is One(m) &&
                 m.get("to") is Some(value) {
                 look(cell.column, value)
-              }
-            Rewrite(columns) =>
-              for one in self.versions {
-                if Some(one.row) == host {
-                  for column in columns {
-                    look(column, one.cells.get(column).unwrap_or(Null))
-                  }
-                }
               }
             _ => ()
           }

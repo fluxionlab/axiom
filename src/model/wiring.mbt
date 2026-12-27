@@ -289,7 +289,7 @@ pub fn[I, S, U] Wiring::when_asked(
   rules : (I, Me[I, U]) -> Array[Step[I]],
 ) -> Unit {
   let name = interaction.name
-  let mut before = interaction.plan.steps.length()
+  let mut before = 0
   for one in self.asked {
     if one.0 == name {
       before += one.1.length()
@@ -327,7 +327,6 @@ pub fn[V] Wiring::on(
       self.wires.push({
         on: plan,
         steps: self.gathered.steps("\{self.name}: \{cause}", steps, before~),
-        after: [],
       })
     }
     Due(timer) => {

@@ -419,7 +419,7 @@ fn AllWritten::module_(self : AllWritten, m : ModulePlan) -> Unit {
     }
   }
   for w in wires {
-    let { on, steps, after: _, } = w
+    let { on, steps, } = w
     let event = match on {
       Born(entity) => entity
       Enters(entity~, column=_, state=_) => entity
@@ -501,7 +501,6 @@ fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
     appends: _,
     ones: _,
     reads,
-    rewrites,
     refuses,
     digests: _,
     steps,
@@ -509,7 +508,6 @@ fn AllWritten::ask(self : AllWritten, ask : AskPlan) -> Unit {
   } = ask
   once.iter().each(o => o.taken_apart())
   outcome.taken_apart()
-  rewrites.each(w => w.taken_apart())
   self.caller(who)
   self.comes(who)
   refuses.each(r => self.refused(r, [name], Decided))
@@ -724,7 +722,7 @@ fn AllWritten::then(
             if or_refuse is Some(r) {
               self.refused(r, [around.at], NotIn(column, from))
             }
-          Remove | Rewrite(_) => ()
+          Remove => ()
         }
       }
     Refuse(r) => self.refused(r, [around.at], RuleSays)
@@ -974,11 +972,6 @@ fn OutcomePlan::taken_apart(self : OutcomePlan) -> Unit {
     | StateOrNumber(entity=_, column=_)
     | Done(ignoring=_) => ()
   }
-}
-
-///|
-fn RewritePlan::taken_apart(self : RewritePlan) -> Unit {
-  let { entity: _, columns: _, blind: _, } = self
 }
 
 ///|

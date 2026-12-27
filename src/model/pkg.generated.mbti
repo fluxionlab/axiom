@@ -24,8 +24,6 @@ pub let anyone : Who[Anyone]
 
 pub fn[I, R, U] anyones() -> Whose[I, R, U, Told]
 
-pub fn[H, V] apply(Effect[H, V], more? : Array[Effect[H, V]]) -> Then[H, V]
-
 pub fn[H, V] at(Entity[H], (Event[H, V]) -> Target[H, V], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
 
 pub fn at_ms(Int64) -> Time
@@ -33,8 +31,6 @@ pub fn at_ms(Int64) -> Time
 pub let blob : Type[Blob]
 
 pub let bool : Type[Bool]
-
-pub fn[H, V, E] born(Entity[E], (After[H, V]) -> Array[Cell[H, V, E]]) -> Effect[H, V]
 
 pub fn[I, R, U, T, K : Own, L : InPayload] by_code(Field[R, T, K], Field[I, T, L]) -> Whose[I, R, U, Told]
 
@@ -76,7 +72,7 @@ pub fn digest_key(String) -> DigestKey
 
 pub fn done(ignoring? : Array[Ignored]) -> Outcome[Unit]
 
-pub fn[H, V, A, K : Groups] each(Entity[H], within~ : Field[H, Id[A], K], of~ : (Event[H, V]) -> Expr[H, V, Id[A]], missing? : Refusal, if_none? : Refusal?, where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool], through? : Through[H], order_by? : Array[RowOrder[H]], any_order? : String, take? : Int32, rows? : Rows, door? : Shut[H, A], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
+pub fn[H, V, A, K : Groups] each(Entity[H], within~ : Field[H, Id[A], K], of~ : (Event[H, V]) -> Expr[H, V, Id[A]], missing? : Refusal, if_none? : Refusal?, where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool], through? : Through[H], rows? : Rows, door? : Shut[H, A], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
 
 pub fn[E, R, T, O : Ordered, K : Groups] earliest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
@@ -87,8 +83,6 @@ pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(Entity[R], by~ : 
 pub fn[T] edit(Type[T]) -> Type[Edit[T]]
 
 pub fn[H, V, T] empty() -> Expr[H, V, Array[T]]
-
-pub fn[E] entity(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]], apart? : (E) -> Array[Apart[E]]) -> Entity[E]
 
 pub let failure : Failure
 
@@ -106,7 +100,7 @@ pub fn hours(Int64) -> Span
 
 pub let int : Type[Int64]
 
-pub fn[I, S, U] interaction(String, who~ : Who[U], outcome~ : Outcome[S], (Asks[I, U]) -> I, once? : OnceFor[I], checks? : (I) -> Array[Check[I]], needs? : (I, Me[I, U]) -> Array[Need[I]], decide? : async (Ctx[I, U], Args[I], I) -> Array[NewRow[I]], does? : (I, Me[I, U]) -> Array[Step[I]]) -> Interaction[I, S, U]
+pub fn[I, S, U] interaction(String, who~ : Who[U], outcome~ : Outcome[S], (Asks[I, U]) -> I, once? : OnceFor[I], checks? : (I) -> Array[Check[I]], needs? : (I, Me[I, U]) -> Array[Need[I]], decide? : async (Ctx[I, U], Args[I], I) -> Array[NewRow[I]]) -> Interaction[I, S, U]
 
 pub let json : Type[@json.Json]
 
@@ -115,8 +109,6 @@ pub fn[E] key(Array[Col[E]], while_? : InStates[E], replays? : Bool, gives_back?
 pub fn[E, P] late_does(completed? : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[E, Answer[E, P]], failed? : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[E, Answer[E, Failure]]) -> Late[E, P]
 
 pub fn[E, P] late_only_recorded(why~ : String) -> Late[E, P]
-
-pub fn[E, P] late_rules(completed~ : (P) -> Array[Step[Answer[E, P]]], failed~ : Array[Step[Answer[E, Failure]]]) -> Late[E, P]
 
 pub fn[E, R, T, O : Ordered, K : Groups] latest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
@@ -170,8 +162,6 @@ pub fn[H] only_first(Int32, by~ : RowOrder[H], more? : Array[RowOrder[H]]) -> Th
 
 pub fn[T] opt(Type[T]) -> Type[T?]
 
-pub fn[H, V] or_born(Array[Match[H, V, H]], Array[Cell[H, V, H]]) -> Target[H, V]
-
 pub fn outside(String) -> Who[Outside]
 
 pub fn over_what_came_between(why? : String) -> Over
@@ -187,8 +177,6 @@ pub fn[T] personal(Type[T]) -> Type[Personal[T]]
 pub fn plans_of_modules(Array[Module], @kernel.Cap) -> Array[@plan.ModulePlan]
 
 pub fn[R] points_to(Name[R], why~ : String) -> Type[Points[R]]
-
-pub fn[E, S : State, P] process(String, of~ : Entity[E], state~ : (E) -> Field[E, S, Staged], starts~ : Array[S], sends~ : (Host[E, Plain]) -> Array[Sent[E]], retry~ : Retry, receipt~ : (Columns[P]) -> P, completed~ : (P) -> Array[Step[Answer[E, P]]], failed~ : Array[Step[Answer[E, Failure]]], unknown~ : S, look_up~ : LookUp, turned~ : Turned[E, P], late? : Late[E, P]) -> Process[E, P]
 
 pub fn[Q, E] query(String, of~ : Entity[E], under~ : Array[Grant[E]], at_most~ : Int32, (Wants[Q, E]) -> Q, where_? : (Line[E, Q], QueryArgs[E, Q], Q) -> Expr[E, Q, Bool], order? : (Line[E, Q], QueryArgs[E, Q], Q) -> Order[E, Q]) -> Query[Q]
 
@@ -228,13 +216,11 @@ pub let time : Type[Time]
 
 pub let time_zone : Type[Zone]
 
-pub fn[E, T : Moment, K : Stored] timer(String, of~ : Entity[E], at~ : (E) -> Field[E, T, K], while_~ : (Host[E, Plain]) -> Expr[E, Plain, Bool], does? : Array[Step[Answer[E, Due]]]) -> Timer[E]
+pub fn[E, T : Moment, K : Stored] timer(String, of~ : Entity[E], at~ : (E) -> Field[E, T, K], while_~ : (Host[E, Plain]) -> Expr[E, Plain, Bool]) -> Timer[E]
 
 pub fn[E, P] turned_does(completed? : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[E, Answer[E, P]], failed? : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[E, Answer[E, Failure]]) -> Turned[E, P]
 
 pub fn[E, P] turned_only_recorded(why~ : String) -> Turned[E, P]
-
-pub fn[E, P] turned_rules(completed~ : (P) -> Array[Step[Answer[E, P]]], failed~ : Array[Step[Answer[E, Failure]]]) -> Turned[E, P]
 
 pub fn[U] unfinished_goes_to(Who[U], tries? : Int32, apart? : Span) -> Unfinished
 
@@ -287,7 +273,6 @@ pub struct Apart[E] {
 pub struct Appends[I, E] {
   // private fields
 }
-pub fn[I, E] Appends::row(Self[I, E], Array[Cell[Plain, Plain, E]]) -> NewRow[I] raise
 
 pub struct Args[L] {
   // private fields
@@ -314,7 +299,6 @@ pub fn[I, U, T, P] Asks::held_by_one(Self[I, U], Field[I, T, Told], Entity[P], b
 pub fn[I, U, E] Asks::protects(Self[I, U], Entity[E], (E) -> Array[Col[E]], by? : (E) -> Array[Col[E]], while_? : (E) -> InStates[E]) -> Protects[I, E]
 pub fn[I, U, E, A, K : Groups] Asks::protects_set(Self[I, U], Entity[E], within~ : (E) -> Field[E, Id[A], K], where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool], may_leave_out? : (E) -> Array[Col[E]], order_by? : (E) -> Array[RowOrder[E]], may_grow? : String, (E) -> Array[Col[E]]) -> ProtectsSet[I, E, A]
 pub fn[I, U] Asks::refuses(Self[I, U], Refusal) -> Refuses[I]
-pub fn[I, U, E] Asks::rewrites(Self[I, U], Entity[E], (E) -> Array[Col[E]], blind? : String) -> Rewrites[I, E]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct BadInput {
@@ -422,8 +406,6 @@ pub fn[I, U, T : DigestedOpt] Ctx::digest_opt(Self[I, U], Digests[I], T) -> Stri
 pub async fn[I, U, E] Ctx::many(Self[I, U], Protects[I, E], Array[Id[E]]) -> Array[Row[E]?]
 pub fn[I, U] Ctx::me(Self[I, U]) -> Id[U] raise
 pub fn[I, U] Ctx::now(Self[I, U]) -> Time raise
-pub fn[I, U, E] Ctx::numbered(Self[I, U], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> Numbered[I, E] raise
-pub async fn[I, U, E] Ctx::old(Self[I, U], Rewrites[I, E], Id[E]) -> Row[E]?
 pub async fn[I, U, E] Ctx::one(Self[I, U], Protects[I, E], Id[E]) -> Row[E]?
 pub async fn[I, U, E] Ctx::one_by(Self[I, U], Protects[I, E], Array[Match[Plain, Plain, E]]) -> Row[E]?
 pub fn[I, U] Ctx::random_code(Self[I, U], length~ : Int32, among? : String) -> String raise
@@ -595,7 +577,6 @@ pub struct Field[E, T, K] {
   // private fields
 }
 pub fn[E, T, K : Own] Field::as_read(Self[E, T, K], why~ : String) -> Col[E]
-pub fn[E, T, K : Settable] Field::becomes(Self[E, T, K], T) -> Rewritten[E]
 pub fn[H, V, E, S : State] Field::born(Self[E, S, Staged], S) -> Cell[H, V, E]
 pub fn[E, T, K : Own] Field::col(Self[E, T, K]) -> Col[E]
 pub fn[E, S : State] Field::enters(Self[E, S, Staged], S) -> Source[E]
@@ -692,7 +673,6 @@ pub fn[H, V] Host::newborn(Self[H, V]) -> Expr[H, V, Bool]
 pub fn[H, V] Host::now(Self[H, V], even_late? : String) -> Expr[H, V, Time]
 pub fn[H, V] Host::received(Self[H, V]) -> Expr[H, V, Time]
 pub fn[H, V] Host::remove(Self[H, V]) -> Effect[H, V]
-pub fn[H, V] Host::rewrite(Self[H, V], Rewrites[V, H]) -> Effect[H, V]
 pub fn[H, V, T, K : Settable] Host::set(Self[H, V], Field[H, T, K], Expr[H, V, T], over? : Over) -> Effect[H, V]
 pub fn[H, V, T, K : Settable] Host::set_if_given(Self[H, V], Field[H, T, K], Expr[H, V, Edit[T]]) -> Effect[H, V]
 pub fn[H, V, P] Host::takes(Self[H, V], Placed[H, P, Mutable], Whole[H, V, P], except? : Array[Except[P]]) -> Effect[H, V]
@@ -926,7 +906,6 @@ pub fn[E, S : State, P] Pen::process(Self[E], String, state~ : (E) -> Field[E, S
 pub fn[E, I] Pen::row(Self[E], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> NewRow[I] raise
 pub fn[E, H] Pen::rows_in_turn(Self[E], RowOrder[H], more? : Array[RowOrder[H]]) -> Through[H]
 pub fn[E] Pen::unrecorded(Self[E], why? : String) -> Self[E]
-pub fn[E, I] Pen::version(Self[E], Rewrites[I, E], Row[E], Array[Rewritten[E]]) -> NewRow[I] raise
 
 #derive(Eq)
 pub enum Personal[T] {
@@ -1061,15 +1040,6 @@ pub struct Retry {
   // private fields
 }
 
-pub struct Rewrites[I, E] {
-  // private fields
-}
-pub fn[I, E] Rewrites::version(Self[I, E], Row[E], Array[Rewritten[E]]) -> NewRow[I] raise
-
-pub struct Rewritten[E] {
-  // private fields
-}
-
 pub(all) enum Round {
   Down
   Up
@@ -1184,7 +1154,6 @@ pub impl Ties for Stamped
 pub struct Step[V] {
   // private fields
 }
-pub fn[H, V] Step::in_turn(Self[V], place? : Int32, by? : (Event[H, V]) -> Array[InTurn[H, V]]) -> Self[V]
 
 pub struct System {
   // private fields

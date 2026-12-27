@@ -296,7 +296,7 @@ async test "a row is the same whoever makes it, and what looks at it sees what t
           or_refuse: refusal("no_default"),
         },
       ],
-      wires=[{ on: Born("Thing"), steps: [marks], after: [], }, ..wires],
+      wires=[{ on: Born("Thing"), steps: [marks], }, ..wires],
     )
   }
   // Both take the next number of the box, and nothing says which of them is first.
@@ -326,7 +326,6 @@ async test "a row is the same whoever makes it, and what looks at it sees what t
     {
       on: Enters(entity="Box", column="state", state="Full"),
       steps: [one_later],
-      after: [],
     },
   ])
   on_shelf(name="born", program, hands_over([]), async fn(bench) {

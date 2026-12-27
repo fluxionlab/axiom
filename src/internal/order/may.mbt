@@ -1724,14 +1724,6 @@ fn Guess::effects(
             set,
           )
         }
-      Rewrite(columns) =>
-        if host is Some(host) {
-          for column in columns {
-            let to = host.cells.copy()
-            to.remove(column)
-            self.writes(out, host, column, Sets, effects, [host.cells], to, set)
-          }
-        }
       Born(entity~, cells) => {
         for cell in cells {
           self.reads(out, cell.value, of)
@@ -1766,7 +1758,6 @@ fn Guess::changed_by(
     match effect {
       Set(cell) | SetIfGiven(cell) => cells.remove(cell.column)
       Moves(column~, to~, ..) => cells[column] = written(Text(to))
-      Rewrite(columns) => columns.each(c => cells.remove(c))
       Born(entity=_, _) | Remove => ()
     }
   }

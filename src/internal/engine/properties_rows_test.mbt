@@ -386,7 +386,6 @@ async test "a row that has only now been born is not removed again" {
   let again : @plan.WirePlan = {
     on: Born("Thing"),
     steps: [step("again", "Thing", At(OwnRow), [Remove])],
-    after: [],
   }
   let (how, box) = goes(
     boxes([step("a", "Box", named, [new_thing(the_box, number(1L))])], wires=[
@@ -486,7 +485,7 @@ async test "whatever a decision does to what it was handed, however deep, nothin
       items=[item("x", Int), item("data", List(List(Int)))],
       decides=true,
       reads~,
-      wires=[{ on: Born("Thing"), steps: new, after: [], }],
+      wires=[{ on: Born("Thing"), steps: new, }],
     )
     {
       ..program,

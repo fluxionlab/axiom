@@ -113,14 +113,6 @@ async fn Work::comes_among(
   let ledger = self.ledger
   guard ledger.sets is [_, ..] else { return }
   let by = match ledger.turn {
-    // It only writes down what the decision has given.
-    Some(turn) if self.versions.iter().any(v => v.row == key) &&
-      turn.step
-      .branches()
-      .iter()
-      .any(one => {
-        one.1 is Apply(effects) && effects.iter().any(e => e is Rewrite(_))
-      }) => None
     turn => turn.map(turn => turn.step.name)
   }
   if by is Some(_) {
@@ -291,7 +283,6 @@ async fn Work::through(self : Work, go : async (Work) -> Unit) -> Unit {
     come_upon: [],
     origins: Map([]),
     swept: [],
-    versions: [],
     layer: 0,
     ops: None,
     reached: Shared::new(),

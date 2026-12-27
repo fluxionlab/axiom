@@ -274,7 +274,6 @@ let pay_out : @plan.AskPlan = {
   appends: ["Payout"],
   ones: [],
   reads: [],
-  rewrites: [],
   refuses: [],
   digests: [],
   steps: [],
@@ -465,7 +464,6 @@ let payments : @plan.Program = whole({
     {
       on: Enters(entity="Payout", column="state", state="Sent"),
       steps: [note_sent],
-      after: [],
     },
   ],
   processes: [send_payout],

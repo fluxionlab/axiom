@@ -129,7 +129,7 @@ pub fn ThenPlan::expressions(self : ThenPlan, visit : (Ast) -> Unit) -> Unit {
     match e {
       Set(c) | SetIfGiven(c) => visit(c.value)
       Born(entity=_, cells) => cells.each(c => visit(c.value))
-      Moves(column=_, from=_, to=_, or_refuse=_) | Remove | Rewrite(_) => ()
+      Moves(column=_, from=_, to=_, or_refuse=_) | Remove => ()
     }
   }
 }

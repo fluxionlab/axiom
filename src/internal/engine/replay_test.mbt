@@ -137,7 +137,6 @@ let slips : @plan.Program = {
             ],
           ),
         ],
-        after: [],
       },
     ],
     fingerprint: "slips",

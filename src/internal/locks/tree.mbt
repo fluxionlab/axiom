@@ -256,7 +256,6 @@ fn Tree::act(
           after[column] = Choice(to)
           [column]
         }
-        Rewrite(all) => all
         Remove | Born(_, entity=_) => []
       }
       for c in more {
@@ -299,7 +298,7 @@ fn Tree::act(
             i,
           )
         }
-      Set(_) | SetIfGiven(_) | Rewrite(_) => ()
+      Set(_) | SetIfGiven(_) => ()
     }
   }
 }
@@ -533,11 +532,9 @@ fn Tree::layer(self : Tree, i : Int32) -> Int32 {
 /// an order that is written down counts, by a pen that has a say there: one of the entity itself.
 fn Tree::later_than(self : Tree, a : Int32, b : Int32, entity : String) -> Bool {
   let (a, b) = (self.doings[a].step(), self.doings[b].step())
-  [entity, @plan.ANYBODY]
-  .iter()
-  .any(pen => {
-    a.turn_of(pen) is Some(x) && b.turn_of(pen) is Some(y) && x.place > y.place
-  })
+  a.turn_of(entity) is Some(x) &&
+  b.turn_of(entity) is Some(y) &&
+  x.place > y.place
 }
 
 ///|

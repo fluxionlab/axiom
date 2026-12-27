@@ -308,7 +308,6 @@ fn MadeUp::program(
   let on = (state : String, steps : Array[@plan.StepPlan]) => @plan.WirePlan::{
     on: Enters(entity="Box", column="state", state~),
     steps,
-    after: [],
   }
   let own = match self.own {
     None => []

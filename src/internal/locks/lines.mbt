@@ -956,7 +956,6 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
     for e in effects {
       let (more, columns) : (@plan.Why, Array[String]) = match e {
         Set(c) | SetIfGiven(c) => (Host, [c.column])
-        Rewrite(all) => (Rewrite, all)
         Moves(column~, to~, ..) =>
           (
             if self.erases(step.entity, column, to) {
@@ -972,7 +971,6 @@ fn Lines::does(self : Lines, i : Int32, me : Start?) -> Unit {
       let rank = (w : @plan.Why) => {
         match w {
           HostAsked => 0
-          Rewrite => 1
           Host => 2
           Erased => 3
           _ => 4

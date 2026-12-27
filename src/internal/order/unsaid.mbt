@@ -53,7 +53,6 @@ pub fn same_way(
         f.length() == g.length() &&
         f.iter().all(s => g.contains(s))
       (Set(x) | SetIfGiven(x), Set(y) | SetIfGiven(y)) => x.column == y.column
-      (Rewrite(x), Rewrite(y)) => x == y
       (Born(entity=x, cells), Born(entity=y, others)) =>
         x == y &&
         cells.length() == others.length() &&
@@ -217,8 +216,6 @@ fn Facts::gives_up(self : Facts, step : @plan.StepPlan, key : Int32) -> Bool {
             // Unless it is the very one it was looked for by.
             !cells.iter().any(x => x.column == c.column && x.value == c.value)
           )
-        Rewrite(columns) =>
-          columns.iter().any(c => is_state(c) || plan.columns.contains(c))
         Moves(column~, to~, ..) =>
           plan.while_ is Some((state, all)) &&
           state == column &&
@@ -385,7 +382,6 @@ fn Facts::same_for_both(
       Set(cell) | SetIfGiven(cell) => fixed(cell)
       Born(entity=_, cells) => cells.iter().all(fixed)
       Moves(..) | Remove => true
-      Rewrite(_) => false
     }
   })
 }

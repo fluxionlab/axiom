@@ -246,7 +246,7 @@ let packs : @plan.StepPlan = {
 ///|
 /// And what follows from each of the two.
 fn two_parts(steps : Array[@plan.StepPlan]) -> @plan.Program {
-  does_to_a_crate([packs], wires=[{ on: Born("Part"), steps, after: [], }])
+  does_to_a_crate([packs], wires=[{ on: Born("Part"), steps, }])
 }
 
 ///|
@@ -486,11 +486,7 @@ let tagging : @plan.Program = {
       of("Then", "comes first", Some(1)),
     ],
     wires=[
-      {
-        on: Born("Part"),
-        steps: [of_part("counts"), of_part("counts too")],
-        after: [],
-      },
+      { on: Born("Part"), steps: [of_part("counts"), of_part("counts too")], },
     ],
   )
 }

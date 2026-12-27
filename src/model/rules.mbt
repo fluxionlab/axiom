@@ -80,17 +80,8 @@ pub fn[H, V] Host::remove(_self : Host[H, V]) -> Effect[H, V] {
 }
 
 ///|
-/// Writes the version the decision handed over. Which one it was made from is for the kernel to see to.
-pub fn[H, V] Host::rewrite(
-  _self : Host[H, V],
-  version : Rewrites[V, H],
-) -> Effect[H, V] {
-  { plans: [Rewrite(version.columns)], bag: Bag::empty(), }
-}
-
-///|
 /// Makes a row. `cells` sees the host as it is after the change.
-pub fn[H, V, E] born(
+fn[H, V, E] born(
   entity : Entity[E],
   cells : (After[H, V]) -> Array[Cell[H, V, E]],
 ) -> Effect[H, V] {
@@ -109,7 +100,7 @@ pub struct Then[H, V] {
 }
 
 ///|
-pub fn[H, V] apply(
+fn[H, V] apply(
   first : Effect[H, V],
   more~ : Array[Effect[H, V]] = [],
 ) -> Then[H, V] {
@@ -307,7 +298,7 @@ fn[H, V] keyed(
 ///|
 /// The row with this key, or a new one with the key and `rest`. The arms are gone through either way;
 /// `newborn` tells which it was.
-pub fn[H, V] or_born(
+fn[H, V] or_born(
   key : Array[Match[H, V, H]],
   rest : Array[Cell[H, V, H]],
 ) -> Target[H, V] {
@@ -410,23 +401,6 @@ pub fn[H, V, T : Ordered] Expr::first_greatest(
   self : Expr[H, V, T],
 ) -> InTurn[H, V] {
   { ast: self.ast, up: false, }
-}
-
-///|
-/// Which goes first where several meet in one row in the same layer: by `place`, and among those of
-/// the same place by what has caused each.
-pub fn[H, V] Step::in_turn(
-  self : Step[V],
-  place~ : Int32 = 0,
-  by~ : (Event[H, V]) -> Array[InTurn[H, V]] = _ => [],
-) -> Step[V] {
-  let by = by({ unit: (), }).map(t => (t.ast, t.up))
-  let others = self.plan.turns.filter(turn => turn.pen != @plan.ANYBODY)
-  let turns = [
-    ..others,
-    @plan.TurnPlan::{ pen: @plan.ANYBODY, line: { place, by, }, },
-  ]
-  { ..self, plan: { ..self.plan, turns, }, }
 }
 
 ///|
@@ -566,7 +540,7 @@ pub fn[H, A] still_open(why~ : String) -> Shut[H, A] {
 
 ///|
 /// About every row that points at one, the anchor, and for which `where_` holds. The anchor is locked,
-/// then each row goes through the arms by itself. With `order_by` they do so one after the other, and
+/// then each row goes through the arms by itself. Where an order is given they do so one after the other, and
 /// each is asked whether it fits when its turn comes; without it all read the same, and two of them that
 /// meet end the dispatch. What they cause is done when all are through, in the next layer.
 ///
@@ -578,9 +552,6 @@ pub fn[H, A] still_open(why~ : String) -> Shut[H, A] {
 /// say who is first of two rows that meet; `only_first` and `any_few` that not all of them are gone through.
 /// `rows`: whether those made in this dispatch count; where it is not said they do. `door`: whether others
 /// may come in later; where it is not said they may, after all of this dispatch is done.
-///
-/// `order_by`, `any_order` and `take` say what `through` says, are read only where that is not given, and go
-/// away as soon as nothing says it with them any more.
 pub fn[H, V, A, K : Groups] each(
   entity : Entity[H],
   within~ : Field[H, Id[A], K],
@@ -589,28 +560,11 @@ pub fn[H, V, A, K : Groups] each(
   if_none~ : Refusal? = None,
   where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool],
   through? : Through[H],
-  order_by~ : Array[RowOrder[H]] = [],
-  any_order? : String,
-  take? : Int32,
   rows? : Rows,
   door? : Shut[H, A],
   cases : (Host[H, V], Event[H, V]) -> Cases[H, V],
 ) -> Step[V] {
   let e : Event[H, V] = { unit: (), }
-  let through : Through[H]? = match (through, order_by, any_order) {
-    (Some(_), _, _) => through
-    (None, [first, .. more], _) =>
-      Some({
-        order: ordered(first, more.to_owned()),
-        from: None,
-        take,
-        bag: Bag::empty(),
-      })
-    (None, [], Some(why)) =>
-      Some({ order: AnyOrder(why), from: None, take, bag: Bag::empty(), })
-    (None, [], None) =>
-      Some({ order: Unsaid, from: None, take, bag: Bag::empty(), })
-  }
   let plan : @plan.EachPlan = {
     within: within.name,
     anchor: within.ty.plan.points_to().unwrap_or(""),

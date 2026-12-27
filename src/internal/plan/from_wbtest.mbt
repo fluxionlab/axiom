@@ -188,9 +188,9 @@ test "the rules of a cause are counted over all that hear it" {
   let program = {
     ..Program::empty(),
     wires: [
-      { on, steps: [{ ..step, name: "a", }], after: [], },
-      { on: Born("Star"), steps: [{ ..step, name: "b", }], after: [], },
-      { on, steps: [{ ..step, name: "c", }], after: [], },
+      { on, steps: [{ ..step, name: "a", }], },
+      { on: Born("Star"), steps: [{ ..step, name: "b", }], },
+      { on, steps: [{ ..step, name: "c", }], },
     ],
   }
   let lit : NodePlan = {

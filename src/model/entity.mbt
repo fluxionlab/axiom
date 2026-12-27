@@ -349,7 +349,7 @@ pub struct Entity[E] {
 ///|
 /// `keys`: what no two rows have the same. `gates`: what has to hold when a row comes into a state.
 /// `checks`: what holds among its columns at any time. `apart`: which rows never overlap in time.
-pub fn[E] entity(
+fn[E] entity(
   name : Name[E],
   columns : (Columns[E]) -> E,
   keys~ : (E) -> Array[Key[E]] = _ => [],

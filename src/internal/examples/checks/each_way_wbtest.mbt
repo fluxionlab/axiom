@@ -1,56 +1,4 @@
 ///|
-/// A row with a column of every kind a decision could want to write anew.
-priv struct Slip {
-  lamp : @m.Field[Slip, @m.Id[Bulb], @m.Link]
-  other : @m.Field[Slip, @m.Id[Bulb]?, @m.Link]
-  fixed : @m.Field[Slip, Int64, @m.Fixed]
-  open : @m.Field[Slip, Int64, @m.Mutable]
-  kept : @m.Field[Slip, Int64, @m.Kept]
-  glow : @m.Field[Slip, Glow, @m.Staged]
-  worked : @m.Field[Slip, Int64, @m.Derived]
-  by : @m.Field[Slip, @m.Id[Shop]?, @m.Stamped]
-  no : @m.Field[Slip, Int64, @m.Stamped]
-}
-
-///|
-let slip_pen : @m.Pen[Slip] = @m.pen(@m.name("Slip"), c => {
-  let lamp = c.refers("lamp_id", bulb.name)
-  {
-    lamp,
-    other: c.refers_opt("other_id", bulb.name),
-    fixed: c.col("fixed", @m.int),
-    open: c.mutable("open", @m.int),
-    kept: c.kept("kept", @m.int, starts=0),
-    glow: c.state("glow", all=[Off, On], born=[Off]),
-    worked: c.derived("worked", @m.int),
-    by: c.may_caller("by", shop.name),
-    no: c.sequence("no", within=[lamp.col()]),
-  }
-})
-
-///|
-let slip : @m.Entity[Slip] = slip_pen.entity()
-
-///|
-priv struct Anew {
-  to : @m.Rewrites[Anew, Slip]
-}
-
-///|
-fn anew(columns : (Slip) -> Array[@m.Col[Slip]]) -> Array[@m.Module] {
-  let redo : @m.Interaction[Anew, Unit, @m.System] = @m.interaction(
-    "Anew",
-    who=@m.system,
-    outcome=@m.done(),
-    i => { to: i.rewrites(slip, columns, blind="a try"), },
-    decide=(_, _, _) => [],
-  )
-  bulbs([redo.part(), slip.part()], wires=w => {
-    w.compute(slip.f.worked, @m.lookup(slip.f.lamp.then(bulb.f.times)))
-  })
-}
-
-///|
 /// One value of the shop, over its bulbs.
 fn kept_of_bulbs(
   formula : @m.Formula[Shop, Int64, @m.Derived],
@@ -214,11 +162,6 @@ fn turned_by_name(name : String) -> @m.Module {
 }
 
 ///|
-fn rewritten(column : String, why : String) -> Array[String] {
-  ["C20 Anew: Slip.\{column} cannot be rewritten: \{why}"]
-}
-
-///|
 fn two_rules(name : String) -> Array[String] {
   [
     "C2 \{name}: two rules have this name, for an interaction, a process, a timer or a module has the name of another: rename one",
@@ -233,59 +176,6 @@ fn not_of_the_row(asks : String) -> Array[String] {
 
 ///|
 let each_way : Array[Example] = [
-  // Each kind of column that only the kernel writes, or nobody after the row is born.
-  no(
-    "rewrites_computed",
-    "what is computed",
-    anew(s => [s.worked.col()]),
-    rewritten(
-      "worked", "it is computed: take it out of rewrites, and it follows by itself",
-    ),
-  ),
-  no(
-    "rewrites_stamped",
-    "whoever made the row",
-    anew(s => [s.by.col()]),
-    rewritten("by", "it is stamped with whoever made the row"),
-  ),
-  no(
-    "rewrites_counted",
-    "the number the kernel gives",
-    anew(s => [s.no.col()]),
-    rewritten("no", "it is counted by the kernel"),
-  ),
-  no(
-    "rewrites_fixed",
-    "what stays as it was born",
-    anew(s => [s.fixed.col()]),
-    rewritten("fixed", "it is not mutable"),
-  ),
-  no(
-    "rewrites_reference",
-    "where the row hangs",
-    anew(s => [s.lamp.col()]),
-    rewritten("lamp_id", "it is not mutable"),
-  ),
-  no(
-    "rewrites_loose_reference",
-    "a reference that may be of nothing",
-    anew(s => [s.other.col()]),
-    rewritten("other_id", "it is not mutable"),
-  ),
-  no(
-    "rewrites_two",
-    "one that may be and two that may not: each of the two is told",
-    anew(s => [s.fixed.col(), s.open.col(), s.no.col()]),
-    [
-      ..rewritten("fixed", "it is not mutable"),
-      ..rewritten("no", "it is counted by the kernel"),
-    ],
-  ),
-  yes(
-    "rewrites_kept",
-    "what has a value to start with, and what is mutable",
-    anew(s => [s.kept.col(), s.open.col()]),
-  ),
   // What a computed column goes by.
   no(
     "last_by_computed",

@@ -58,7 +58,6 @@ fn Facts::twice(
           Remove => continue
           Set(cell) | SetIfGiven(cell) => [cell.column]
           Moves(column~, ..) => [column]
-          Rewrite(columns) => columns
         }
         for i, plan in keys_of(step.entity) {
           let gives = written

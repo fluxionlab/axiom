@@ -256,20 +256,6 @@ pub fn taken_out(
 }
 
 ///|
-/// A new version is given what can change.
-pub fn versions(
-  row : @m.Row[Tin],
-  new : @m.Rewrites[Tin, Tin],
-  makes : @m.Appends[Tin, Tin],
-  t : Tin,
-) -> Unit raise {
-  ignore(new.version(row, [t.count.becomes(1), t.plain.becomes("a")]))
-  ignore(new.version(row, [t.plain.to("a")])) //! 4014
-  ignore(new.version(row, [t.fixed.becomes(1)])) //! 4018
-  ignore(makes.row([t.plain.becomes("a")])) //! 4014
-}
-
-///|
 /// A row to be made is given what is given at birth, by the one who writes such rows.
 pub fn made_by_a_decision(
   makes : @m.Appends[Tin, Tin],

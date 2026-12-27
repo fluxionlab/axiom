@@ -79,7 +79,6 @@ fn Known::may_change(
     match one.1 {
       Set(cell) | SetIfGiven(cell) => one.0 == entity && cell.column == column
       Moves(column=c, ..) => one.0 == entity && c == column
-      Rewrite(columns) => one.0 == entity && columns.contains(column)
       Born(_, ..) | Remove => false
     }
   })

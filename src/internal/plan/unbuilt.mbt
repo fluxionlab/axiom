@@ -120,7 +120,6 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
     appends: _,
     ones: _,
     reads,
-    rewrites,
     refuses,
     digests,
     steps,
@@ -171,11 +170,10 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
   say(once is Some(_), "that the same thing is done once (once=)")
   say(!(outcome is Done(ignoring=[])), "what the caller is told (outcome=)")
   say(reads is [_, ..], "rows its decision reads (protects)")
-  say(rewrites is [_, ..], "a row written as a whole (rewrites)")
   say(refuses is [_, ..], "what its decision refuses with (refuses)")
   say(digests is [_, ..], "digests its decision makes (digests)")
   say(decides, "a decision (decide=)")
-  say(steps is [_, ..], "rules (does=)")
+  say(steps is [_, ..], "rules")
 }
 
 ///|

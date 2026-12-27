@@ -85,7 +85,7 @@ fn Heard::idle(self : Heard) -> Array[Idle] {
   for by, found in self.of {
     let (rule, pen, rows) = by
     let (decides, no_say) = found
-    if !decides && pen != @plan.ANYBODY {
+    if !decides {
       out.push(Idle::{ rule, pen, rows, no_say, })
     }
   }

@@ -105,7 +105,6 @@ fn asked(name : String, once : @plan.OncePlan) -> @plan.AskPlan {
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     steps: [],

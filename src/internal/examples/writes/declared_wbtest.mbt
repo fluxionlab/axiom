@@ -34,21 +34,21 @@ test "what is declared and the listing does not tell yet is named there, each by
       #|Board: a key of two columns in any order (pair_key)
       #|Board: columns that are handed back (gives_back=)
       #|Board: rows removed with the one they refer to (on_remove=)
-      #|Book: rules (does=)
+      #|Book: rules
       #|Book: what the caller is told (outcome=)
       #|Booking: a key that holds in some states only (while_=)
       #|Booking: what has to hold when a row comes into a state (gates=)
-      #|CloseSlot: rules (does=)
+      #|CloseSlot: rules
       #|EditOffer.offer_id: the version the caller has looked at (seen=)
       #|EditOffer: a decision (decide=)
       #|EditOffer: rows its decision reads (protects)
       #|EditOffer: what its decision refuses with (refuses)
-      #|EditSlot: rules (does=)
+      #|EditSlot: rules
       #|Hire: a decision (decide=)
       #|IssuePass: a decision (decide=)
       #|Join: a decision (decide=)
       #|MakeOffer: a decision (decide=)
-      #|MoneyIn: rules (does=)
+      #|MoneyIn: rules
       #|MoneyIn: that the same thing is done once (once=)
       #|MoneyIn: what holds among what is given (checks=)
       #|MoneyIn: what the caller is told (outcome=)
@@ -60,7 +60,7 @@ test "what is declared and the listing does not tell yet is named there, each by
       #|Pair: a decision (decide=)
       #|Pair: digests its decision makes (digests)
       #|Pair: rows its decision reads (protects)
-      #|Pair: rules (does=)
+      #|Pair: rules
       #|Pair: what has to hold before anything is done (needs=)
       #|Pair: what its decision refuses with (refuses)
       #|Pair: what the caller is told (outcome=)
@@ -70,11 +70,11 @@ test "what is declared and the listing does not tell yet is named there, each by
       #|Pairing: columns that are handed back (gives_back=)
       #|Pairing: rows removed with the one they refer to (on_remove=)
       #|Pairing: what holds among its columns (checks=)
-      #|PlaceOrder: rules (does=)
+      #|PlaceOrder: rules
       #|PlaceOrder: that the same thing is done once (once=)
       #|PlaceOrder: what the caller is told (outcome=)
       #|SendRefund: a process
-      #|ShowPass: rules (does=)
+      #|ShowPass: rules
       #|ShowPass: what the caller is told (outcome=)
       #|Slot.taken: how a derived column is computed (compute)
       #|most_games: a setting
@@ -256,11 +256,6 @@ impl @code.Port for Rows with fn all(self, place, anchor, except~) {
 
 ///|
 impl @code.Port for Rows with fn peek(_, _, _) {
-  None
-}
-
-///|
-impl @code.Port for Rows with fn old(_, _, _) {
   None
 }
 

@@ -210,17 +210,6 @@ let promised : Array[Example] = [
     passed_each(l => l[letter.f.of].more(@m.lit(0))),
     [twice],
   ),
-  no(
-    "written_twice_rewritten",
-    "it is part of a version a decision hands over",
-    versioned(l => l[letter.f.of].more(@m.lit(0))),
-    [twice.replace(old="Pass#1", new="Redo#1")],
-  ),
-  yes(
-    "written_once_rewritten",
-    "the same, and it is asked that it is still empty",
-    versioned(l => l[letter.f.to].is_none()),
-  ),
   yes(
     "written_at_birth",
     "a new row names him at once: he is the first",
@@ -603,40 +592,6 @@ fn latest_by(
         order(t[tile.f.times])
       }),
     )
-  })
-}
-
-///|
-priv struct Redone {
-  letter : @m.Field[Redone, @m.Id[Letter], @m.Told]
-  version : @m.Rewrites[Redone, Letter]
-}
-
-///|
-/// A decision makes a new version of a letter, and it is written where this holds.
-fn versioned(
-  cond : (@m.Host[Letter, Redone]) -> @m.Expr[Letter, Redone, Bool],
-) -> Array[@m.Module] {
-  let redo : @m.Interaction[Redone, Unit, @m.System] = @m.interaction(
-    "Redo",
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      letter: i.arg_id("letter_id", letter.name, @m.anyones()),
-      version: i.rewrites(letter, l => [l.to.col()], blind="a try"),
-    },
-    decide=(_, _, _) => [],
-  )
-  bulbs([letter.part(), redo.part()], wires=w => {
-    w.when_asked(redo, (i, _) => {
-      [
-        @m.at(letter, e => @m.by_id(e[i.letter]), (l, _) => {
-          @m.when(cond(l), letter_pen.apply(l.rewrite(i.version))).otherwise(
-            @m.skip(why="somebody has it"),
-          )
-        }),
-      ]
-    })
   })
 }
 

@@ -342,17 +342,6 @@ impl @code.Port for Asking with fn peek(self, number, id) {
 }
 
 ///|
-impl @code.Port for Asking with fn old(self, number, id) {
-  self.reads(() => {
-    self.open()
-    guard self.ask.rewrites.get(number) is Some(rewrite) else {
-      raise @run.Stop::Broken("\{self.ask.name} has no rewrite \{number}")
-    }
-    self.give({ entity: rewrite.entity, id, }, rewrite.columns)
-  })
-}
-
-///|
 impl @code.Port for Asking with fn caller(self, entity) {
   self.sure(() => {
     self.open()
@@ -520,17 +509,6 @@ async fn Work::decide(
           )
         }
         left.push((i, entity, id, cells))
-      }
-      Version(rewrite~, id~, version~, cells) => {
-        guard ask.rewrites.get(rewrite) is Some(plan) else {
-          raise @run.Stop::Broken("\{ask.name} has no rewrite \{rewrite}")
-        }
-        self.versions.push({
-          row: { entity: plan.entity, id, },
-          version,
-          cells,
-          written: false,
-        })
       }
     }
   }

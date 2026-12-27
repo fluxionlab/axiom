@@ -182,7 +182,7 @@ pub fn[E, I] Pen::row(
   cells : Array[Cell[Plain, Plain, E]],
 ) -> NewRow[I] raise {
   self.writes_in(into.mark)
-  into.row(cells)
+  { given: Append(entity=into.entity, id=None, values_of(into.entity, cells)), }
 }
 
 ///|
@@ -194,19 +194,9 @@ pub fn[E, I, U] Pen::numbered(
   cells : Array[Cell[Plain, Plain, E]],
 ) -> Numbered[I, E] raise {
   self.writes_in(into.mark)
-  ctx.numbered(into, cells)
-}
-
-///|
-/// A new version of a row that a decision hands over.
-pub fn[E, I] Pen::version(
-  self : Pen[E],
-  into : Rewrites[I, E],
-  old : Row[E],
-  cells : Array[Rewritten[E]],
-) -> NewRow[I] raise {
-  self.writes_in(into.mark)
-  into.version(old, cells)
+  let values = values_of(into.entity, cells)
+  let id = ctx.port.number(into.entity)
+  { id, given: Append(entity=into.entity, id=Some(id), values), }
 }
 
 ///|

@@ -135,7 +135,6 @@ fn effect_text(effect : @plan.EffectPlan) -> String {
     Moves(..) => "it moves to a state"
     Remove => "it is removed"
     Born(entity=_, _) => "one is made"
-    Rewrite(_) => "it is written anew by the decision"
   }
 }
 
@@ -154,8 +153,7 @@ let effects_there_are : Array[String] = {
         Some(Moves(column="", from=[], to="", or_refuse=Some(nobodys)))
       Moves(..) => Some(Remove)
       Remove => Some(Born(entity="", []))
-      Born(entity=_, _) => Some(Rewrite([]))
-      Rewrite(_) => None
+      Born(entity=_, _) => None
     }
   }).map(effect_text)
 }
@@ -362,9 +360,6 @@ fn parts_of(program : @plan.Program) -> Array[String] {
         out.push("decision, all that point at one: \{how_far(cond)}")
       }
     }
-    if !ask.rewrites.is_empty() {
-      out.push("decision: writes rows there are")
-    }
     if !ask.appends.is_empty() {
       out.push("decision: makes rows")
     }
@@ -420,7 +415,6 @@ let parts_there_are : Array[String] = [
   "what points at one removed: it goes too",
   ..formulas_there_are.map(x => "total: \{x}"),
   ..reads_there_are.map(x => "decision: reads \{x}"),
-  "decision: writes rows there are",
   "decision: makes rows",
   "request: needs something to hold",
   "something is asked for outside",
@@ -433,10 +427,6 @@ let parts_there_are : Array[String] = [
 ///|
 /// Those no example here has, and why nothing is sent for each row by them.
 let not_counted : Map[String, String] = Map([
-  (
-    "done: it is written anew by the decision", "it is said in another way now, by a row the decision hands over: nothing is to say it any more",
-  ),
-  ("decision: writes rows there are", "the same"),
   (
     "cause: a column was changed", "a rule hangs on a row that is made or comes to a state: `SourcePlan` has no other",
   ),

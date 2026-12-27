@@ -100,7 +100,6 @@ fn bare_ask(who : @plan.WhoPlan) -> @plan.AskPlan {
     appends: [],
     ones: [],
     reads: [],
-    rewrites: [],
     refuses: [],
     digests: [],
     steps: [],
@@ -400,7 +399,7 @@ fn causes() -> Array[
       "a birth",
       "Dish",
       None,
-      s => holding_all([], wires=[{ on: Born("Dish"), steps: [s], after: [], }]),
+      s => holding_all([], wires=[{ on: Born("Dish"), steps: [s], }]),
     ),
     (
       "a state",
@@ -412,7 +411,7 @@ fn causes() -> Array[
           column="n",
           state="on",
         )
-        holding_all([], wires=[{ on, steps: [s], after: [], }])
+        holding_all([], wires=[{ on, steps: [s], }])
       },
     ),
     (

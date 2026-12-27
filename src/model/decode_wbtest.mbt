@@ -29,7 +29,6 @@ let move_ : Interaction[Move, Unit, Anyone] = interaction(
     name: i.arg("name", edit(opt(text(least=1, most=9)))),
     lines: i.arg("lines", list(move_line.ty)),
   },
-  does=(_, _) => [],
 )
 
 ///|

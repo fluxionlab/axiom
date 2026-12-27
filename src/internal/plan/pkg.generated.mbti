@@ -7,8 +7,6 @@ import {
 }
 
 // Values
-pub const ANYBODY : String = ""
-
 pub const RECORD : String = "record"
 
 pub fn all_written(Array[ModulePlan]) -> AllWritten
@@ -76,7 +74,6 @@ pub(all) struct AskPlan {
   appends : Array[String]
   ones : Array[String]
   reads : Array[GuardedPlan]
-  rewrites : Array[RewritePlan]
   refuses : Array[RefusalPlan]
   digests : Array[String]
   steps : Array[StepPlan]
@@ -278,7 +275,6 @@ pub(all) enum EffectPlan {
   Moves(column~ : String, from~ : Array[String], to~ : String, or_refuse~ : RefusalPlan?)
   Remove
   Born(entity~ : String, Array[CellPlan])
-  Rewrite(Array[String])
 }
 
 #derive(Eq, @debug.Debug)
@@ -886,13 +882,6 @@ pub(all) struct RefusedPlan {
   why : WhyRefused
 }
 
-#derive(Eq, @debug.Debug)
-pub(all) struct RewritePlan {
-  entity : String
-  columns : Array[String]
-  blind : String?
-}
-
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum RootKey {
   Asked(String)
@@ -1263,7 +1252,6 @@ pub(all) enum Why {
   ReadOf
   ReadAnchor
   ReadEnter
-  Rewrite
   Total
   TotalUp
   GateBirth
@@ -1312,7 +1300,6 @@ pub(all) enum WhyRefused {
 pub(all) struct WirePlan {
   on : SourcePlan
   steps : Array[StepPlan]
-  after : Array[SourcePlan]
 }
 
 #derive(@debug.Debug)
