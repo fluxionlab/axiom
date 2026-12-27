@@ -471,10 +471,19 @@ async fn what_is_seen_of_a_card(h : Halls) -> Unit {
       #|["memo: hidden, pin: hidden, picture: hidden"]
     ),
   )
-  // What is hidden has not even left the database.
-  let came = h.driver.came.last().unwrap()
-  assert_true(came.get("memo") is Some(Null))
-  assert_true(came.get("pin") is Some(Null))
+  // What is hidden has not even left the database, and nothing beside it tells one that is there from one that is empty.
+  h.tells_nothing()
+}
+
+///|
+/// Of the last row that came: to whom all three are hidden, what is there, what is empty and what was erased look alike.
+fn Halls::tells_nothing(self : Halls) -> Unit raise {
+  let came = self.driver.came.last().unwrap()
+  for name in ["memo", "pin", "picture"] {
+    assert_true(came.get(name) is Some(Null), msg=name)
+    assert_false(yes(came, "\{name}?"), msg=name)
+    assert_false(yes(came, "\{name}!"), msg=name)
+  }
 }
 
 ///|
@@ -521,14 +530,14 @@ async fn what_was_erased(h : Halls) -> Unit {
   h.erase("Card", "c2", "memo")
   h.erase("Card", "c2", "pin")
   inspect(of("c2"), content="memo: gone, pin: gone, picture: none")
-  // From the first moment on, and only what is hers.
+  // From the first moment on, and only what is hers. Where nothing was put there is nothing to erase, then or later.
   h.is_erasing("ann")
   h.driver.came.clear()
-  inspect(of("c1"), content="memo: gone, pin: gone, picture: gone")
+  inspect(of("c1"), content="memo: gone, pin: gone, picture: none")
   assert_true(h.driver.came.last().unwrap().get("memo") is Some(Null))
   // Nor whether it was erased, to whom it is hidden.
   h.page(member_as("ben", "m1"), one_card, { "card": Text("c1") }) |> ignore
-  assert_false(yes(h.driver.came.last().unwrap(), "memo!"))
+  h.tells_nothing()
   inspect(of("c2"), content="memo: gone, pin: gone, picture: none")
 }
 

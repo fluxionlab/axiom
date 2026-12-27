@@ -86,10 +86,10 @@ fn Print::none(
 }
 
 ///|
-/// Whether there is no row the personal data here could be of: none to walk to, or none that the
-/// column was computed from. It is never null.
+/// Whether there is no personal data here: no row to walk to, none that the column was computed from, or nothing in it.
+/// What was erased was there. It is never null.
 fn Print::no_row(self : Print, place : Place) -> String {
-  if place.ty is Opt(_) {
+  if place.ty.nullable() {
     self.all(["\{place.sql()} IS NULL", negated(self.marked(place))])
   } else {
     "(\{id_of(place.host.at)} IS NULL)"
@@ -148,8 +148,9 @@ fn Print::gone_from(
     return self.truth(false)
   }
   let going = self.going(s, place)
-  // Where there was nothing, there is nothing to erase.
-  let going = if place.ty is Opt(_) {
+  // Where there was nothing, there is nothing to erase, however the type says that it may be empty: a rule finds none there
+  // too.
+  let going = if place.ty.nullable() {
     self.all(["\{place.sql()} IS NOT NULL", going])
   } else {
     going
