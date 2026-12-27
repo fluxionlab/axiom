@@ -1,5 +1,6 @@
 // Ten things an application does, and how many statements each takes: as many for one row as for a hundred and fifty.
 import {
+  "fluxionlab/axiom/app",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/code",
