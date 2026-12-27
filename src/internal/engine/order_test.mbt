@@ -310,7 +310,7 @@ fn boxes(
     ],
     checks: [],
     once: None,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: if reads is [] {
       []
     } else {

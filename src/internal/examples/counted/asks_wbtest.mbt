@@ -549,7 +549,7 @@ let counted : @m.Module = @m.module_(
         of=e => e.id(),
         where_=(t, _) => t[task.f.state].among([Open]),
         door=@m.still_open(why="it gets its task when it is made"),
-        (t, _) => goes(task_pen, t, task.f.state, Ended),
+        (t, _) => task_pen.in_turn(goes(task_pen, t, task.f.state, Ended)),
       ),
     ])
     w.on(task.f.state.enters(Ended), [
@@ -559,7 +559,7 @@ let counted : @m.Module = @m.module_(
         of=e => e.id(),
         where_=(f, _) => f[fee.f.state].among([Open]),
         door=@m.still_open(why="it gets its fee when it is made"),
-        (f, _) => goes(fee_pen, f, fee.f.state, Ended),
+        (f, _) => fee_pen.in_turn(goes(fee_pen, f, fee.f.state, Ended)),
       ),
     ])
     w.when_asked(leave, (_, me) => {
@@ -613,7 +613,7 @@ let counted : @m.Module = @m.module_(
           (l, _) => l[listing.f.state].among([Ended]),
           or_refuse=over,
         ),
-        (b, _) => goes(bid_pen, b, bid.f.state, Ended),
+        (b, _) => bid_pen.in_turn(goes(bid_pen, b, bid.f.state, Ended)),
       ),
     ])
   },

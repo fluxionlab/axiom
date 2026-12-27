@@ -4,8 +4,16 @@
 // being right: whoever has his turn asks again.
 //
 // It is of one rule only. Where several change the same row one after the other, and each goes by what the ones before
-// have left, each rule reads for all its turns when the first of them comes. And it stops at a row that is removed on
-// the way, or where an arm is told by a function of the application.
+// have left, each rule reads for all its turns when the first of them comes.
+
+///|
+/// What a turn has left of a row, as far as it can be told.
+priv enum Left {
+  Stands(At)
+  /// It has been removed.
+  Gone
+  Unknown
+}
 
 ///|
 /// What becomes of the rows that these turns come to more than once: at each node what is caused there, told of the row as
@@ -13,8 +21,7 @@
 /// each as if it were the first is not among them.
 fn Work::one_by_one(self : Work, calls : Array[Call]) -> Array[Array[Stand]] {
   let out = Gathered::new(self.root.nodes.length())
-  // None where it cannot be told what has been left there.
-  let left : Map[@plan.RowKey, At?] = Map([])
+  let left : Map[@plan.RowKey, Left] = Map([])
   let nobody = []
   guard calls is [_, _, ..] else { return out.stands }
   for call in calls {
@@ -23,23 +30,22 @@ fn Work::one_by_one(self : Work, calls : Array[Call]) -> Array[Array[Stand]] {
     for eyes in hosts {
       guard eyes.host is Some(host) else { continue }
       let key = self.known_as(call, eyes, host) catch { _ => continue }
-      let (at, again) = match left.get(key) {
-        None => (host, false)
-        Some(None) => continue
-        Some(Some(at)) => (at, true)
+      let at = match left.get(key) {
+        None => Some(host)
+        Some(Stands(at)) => Some(at)
+        Some(Gone) => self.made_anew(out, call, eyes) catch { _ => None }
+        Some(Unknown) => None
       }
-      left[key] = self.leaves(
-        call,
-        key,
-        at,
-        eyes,
-        if again {
-          Some(out)
-        } else {
-          None
-        },
-      ) catch {
-        _ => None
+      left[key] = match at {
+        Some(at) => {
+          let into = if left.contains(key) { Some(out) } else { None }
+          self.leaves(call, at, eyes, into) catch {
+            _ => Unknown
+          }
+        }
+        None if left.get(key) is Some(Gone) &&
+          !(call.step.host is At(OrBorn(_, ..))) => Gone
+        None => Unknown
       }
     }
   }
@@ -65,51 +71,99 @@ fn Work::known_as(
 }
 
 ///|
-/// The row as this turn leaves it, where that can be told. What follows from its having changed is put into `out`.
+/// The row that this turn makes in the place of one that a turn before it has removed.
+fn Work::made_anew(
+  self : Work,
+  out : Gathered,
+  call : Call,
+  eyes : Eyes,
+) -> At? raise @eval.Short {
+  let { step, event, .. } = call
+  guard step.host is At(OrBorn(key=_, cells, rest~)) &&
+    self.place_of(event.node, step) is Some(place) &&
+    eyes.event is Some(cause) else {
+    return None
+  }
+  let eyes = { ..eyes, host: None, line: None, }
+  let born = self.cells(step.entity, [..cells, ..rest], eyes)
+  self.comes_as_first(step.entity, born, [])
+  self.foretell_birth(
+    out,
+    step.from(node=event.node, step=place, branch=Newborn, effect=0),
+    step.entity,
+    born,
+    { rule: step.name, cause, },
+    None,
+  )
+}
+
+///|
+/// What this turn leaves of the row. What follows from its having changed is put into `out`.
 fn Work::leaves(
   self : Work,
   call : Call,
-  key : @plan.RowKey,
   at : At,
   eyes : Eyes,
   out : Gathered?,
-) -> At? raise @eval.Short {
+) -> Left raise @eval.Short {
   let { step, event, .. } = call
-  let cells = match at {
+  let (cells, as_) : (@plan.Cells, (@plan.Cells) -> At) = match at {
     Row(key) =>
       match self.store.get(key) {
-        Some(row) => row.cells
-        None => return None
+        Some(row) => (row.cells, cells => Kept(key, cells))
+        None => return Gone
       }
-    Given(_, _, cells) | Kept(_, cells) | Caused(_, cells) => cells
-  }
-  let as_ = (cells : @plan.Cells) => {
-    if is_foretold(key.id) {
-      At::Given(key.entity, key.id, cells)
-    } else {
-      Kept(key, cells)
-    }
+    Kept(key, cells) | Caused(key, cells) => (cells, cells => Kept(key, cells))
+    Given(entity, id, cells) => (cells, cells => Given(entity, id, cells))
   }
   let was = as_(cells)
   let eyes = on(eyes, { row: was, newborn: false, })
   for i, arm in step.arms {
-    let holds = match arm.if_ {
-      Always | Otherwise => true
-      When(cond) => @eval.holds(cond, eyes)
-      Judged(_, _, _, ..) => return None
-    }
-    guard holds else { continue }
-    guard arm.then is Apply(effects) else { return Some(was) }
-    guard !effects.iter().any(e => e is Remove) else { return None }
+    guard self.holds_ahead(arm.if_, eyes) else { continue }
+    guard arm.then is Apply(effects) else { return Stands(was) }
+    guard !effects.iter().any(e => e is Remove) else { return Gone }
     let now = self.written_over(step.entity, effects, cells, eyes)
     if out is Some(out) && now != cells {
       let stand : Stand = { event: as_(now), was: Some(was), }
       self.follows(out, event.node, step, i, arm.then, stand)
-      self.goes_up(key, Some(cells), Some(now))
+      self.goes_up(
+        { entity: at.entity(), id: at.id(), },
+        Some(cells),
+        Some(now),
+      )
     }
-    return Some(as_(now))
+    return Stands(as_(now))
   }
-  Some(was)
+  Stands(was)
+}
+
+///|
+/// Whether this arm would be the one. A judgement of the application goes by these two values and nothing else, so it may
+/// be asked here too, and it will be asked again. Whatever it raises is told in its turn.
+fn Work::holds_ahead(
+  self : Work,
+  if_ : @plan.GuardPlan,
+  eyes : Eyes,
+) -> Bool raise @eval.Short {
+  match if_ {
+    Always | Otherwise => true
+    When(cond) => @eval.holds(cond, eyes)
+    Judged(key, a, b, ..) => {
+      let (a, b) = (@eval.value(a, eyes), @eval.value(b, eyes))
+      self.run.judges("", key, a, b) catch {
+        _ => raise Wrong("it is not judged beforehand")
+      }
+    }
+  }
+}
+
+///|
+/// Where the rule stands among those that are caused there.
+fn Work::place_of(self : Work, node : Int32, step : @plan.StepPlan) -> Int32? {
+  self
+  .program()
+  .caused_by(self.root.root, self.root.nodes[node])
+  .search_by(one => one.name == step.name)
 }
 
 ///|
@@ -123,12 +177,7 @@ fn Work::follows(
   then : @plan.ThenPlan,
   stand : Stand,
 ) -> Unit {
-  guard then is Apply(effects) &&
-    self
-    .program()
-    .caused_by(self.root.root, self.root.nodes[node])
-    .search_by(one => one.name == step.name)
-    is Some(place) else {
+  guard then is Apply(effects) && self.place_of(node, step) is Some(place) else {
     return
   }
   let from = (effect : Int32) => {

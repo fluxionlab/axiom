@@ -138,9 +138,12 @@ test "a rule that makes sure of a row of the kind the decision hands over is ref
   for
     part in [
       "what the decision hands over", "which Game there are", "Let the birth of that row cause the rule",
-      "rows=OnlyOld",
     ] {
     guard told.contains(part) else { fail("\{part}: not in \{told}") }
+  }
+  // Whoever makes sure of a row has to find the one that has just been handed over, so it is not told to go by what was there before.
+  guard !told.contains("OnlyOld") && !told.contains("as_read") else {
+    fail("it is told a way that is none: \{told}")
   }
 }
 
@@ -176,5 +179,9 @@ test "it may be of another kind, be caused by the birth, or take only the rows t
     })
   }
   assert_eq(of_a_slot(@m.OnlyOld), [])
-  assert_eq(of_a_slot(@m.WithNew).length(), 1)
+  let with_new = of_a_slot(@m.WithNew)
+  assert_eq(with_new.length(), 1)
+  guard with_new[0].contains(".as_read(") else {
+    fail("it is not told the way that is taken above: \{with_new[0]}")
+  }
 }

@@ -220,7 +220,7 @@ pub async fn seed(
     ignore(
       work.finish({
         what: "seed",
-        outcome: Done(ignoring=[]),
+        outcome: Done,
         payload: Map([]),
         personal: [],
         same: None,

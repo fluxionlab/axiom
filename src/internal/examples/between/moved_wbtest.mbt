@@ -134,7 +134,7 @@ let moved_to_the_dark : Scene = {
         yard.engine,
         Due(
           timer="Tolls",
-          host={ entity: "Buoy", id: ids["Buoy"][0] },
+          host={ entity: "Buoy", id: ids["Buoy"][0], },
           at=its_moment,
         ),
       ),

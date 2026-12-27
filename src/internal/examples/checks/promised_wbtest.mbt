@@ -168,10 +168,10 @@ let promised : Array[Example] = [
     "another module says it, and a third says more",
     {
       let late = due("Late")
-      let more = (name : String) => {
-        @m.module_(name, [], wires=w => w.on(late.due(), [counted_on()]))
+      let more = (name : String, place : Int32) => {
+        @m.module_(name, [], wires=w => w.on(late.due(), [counted_on(place~)]))
       }
-      [..bulbs([late.part()]), more("one"), more("two")]
+      [..bulbs([late.part()]), more("one", 0), more("two", 1)]
     },
   ),
   no(

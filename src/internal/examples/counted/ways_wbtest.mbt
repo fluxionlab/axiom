@@ -1004,7 +1004,7 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
       }
       w.on(item.f.way.enters(Follows), [
         @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-          goes(card_pen, c, card.f.state, Ended)
+          card_pen.in_turn(goes(card_pen, c, card.f.state, Ended))
         }),
       ])
       w.on(item.f.way.enters(Keys), [
@@ -1016,28 +1016,40 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
               missing=@m.refuse(not_found),
             )
           },
-          (l, _) => goes(locker_pen, l, locker.f.state, Ended),
+          (l, _) => {
+            locker_pen.in_turn(goes(locker_pen, l, locker.f.state, Ended))
+          },
         ),
       ])
-      let tallied : @m.Step[Item] = @m.at(
-        tally,
-        e => tally_pen.or_born([tally.f.item.matches(e.id())], []),
-        (t, _) => {
-          @m.always(
-            tally_pen.apply(t.set(tally.f.n, t[tally.f.n] + @m.lit(1L))),
-          )
-        },
-      )
-      w.on(item.f.way.enters(Makes), [tallied])
-      w.on(item.f.way.enters(Shares), [tallied, tallied])
+      let tallied = (place : Int32) => {
+        let step : @m.Step[Item] = @m.at(
+          tally,
+          e => tally_pen.or_born([tally.f.item.matches(e.id())], []),
+          (t, _) => {
+            tally_pen.in_turn(
+              place~,
+              @m.always(
+                tally_pen.apply(t.set(tally.f.n, t[tally.f.n] + @m.lit(1L))),
+              ),
+            )
+          },
+        )
+        step
+      }
+      w.on(item.f.way.enters(Makes), [tallied(0)])
+      w.on(item.f.way.enters(Shares), [tallied(0), tallied(1)])
       w.on(item.f.way.enters(Alike), [
         @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
-          @m.always(slip_pen.births(_ => [slip.f.room.from(h.id())]))
+          slip_pen.in_turn(
+            @m.always(slip_pen.births(_ => [slip.f.room.from(h.id())])),
+          )
         }),
       ])
       w.on(item.f.way.enters(Apart), [
         @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-          @m.always(stub_pen.births(_ => [stub.f.card.from(c.id())]))
+          stub_pen.in_turn(
+            @m.always(stub_pen.births(_ => [stub.f.card.from(c.id())])),
+          )
         }),
       ])
       w.on(item.f.way.enters(Tells), [
@@ -1055,10 +1067,12 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
       ])
       w.on(item.f.way.enters(Sits), [
         @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-          @m.always(
-            seat_pen.births(_ => {
-              [seat.f.card.from(c.id()), seat.f.state.born(Open)]
-            }),
+          seat_pen.in_turn(
+            @m.always(
+              seat_pen.births(_ => {
+                [seat.f.card.from(c.id()), seat.f.state.born(Open)]
+              }),
+            ),
           )
         }),
       ])
@@ -1073,12 +1087,14 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
       ])
       w.on(item.f.way.enters(Erases), [
         @m.at(guest, e => @m.by_id(e[item.f.guest]), (g, _) => {
-          goes(guest_pen, g, guest.f.state, Done)
+          guest_pen.in_turn(goes(guest_pen, g, guest.f.state, Done))
         }),
       ])
       w.on(item.f.way.enters(Drops), [
         @m.at(card, e => @m.by_id(e[item.f.card]), (c, _) => {
-          @m.always(card_pen.apply(c.set(card.f.picture, @m.none())))
+          card_pen.in_turn(
+            @m.always(card_pen.apply(c.set(card.f.picture, @m.none()))),
+          )
         }),
       ])
       w.on(item.f.way.enters(Removes), [
@@ -1087,8 +1103,14 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
           within=stack.f.item,
           of=e => e.id(),
           where_=(_, _) => @m.lit(true),
+          through=leaf_pen.rows_in_turn(),
           door=@m.still_open(why="an item has its stack from the beginning"),
-          (s, _) => @m.always(stack_pen.apply(s.remove())),
+          // The leaves of a stack go with it.
+          (s, _) => {
+            stack_pen.in_turn(
+              leaf_pen.in_turn(@m.always(stack_pen.apply(s.remove()))),
+            )
+          },
         ),
       ])
       w.on(item.f.way.enters(Unsays), [
@@ -1098,12 +1120,14 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
           of=e => e[item.f.card],
           where_=(l, _) => l[line.f.body].equals(@m.lit("then")),
           door=@m.still_open(why="more may be said"),
-          (l, _) => @m.always(line_pen.apply(l.remove())),
+          (l, _) => line_pen.in_turn(@m.always(line_pen.apply(l.remove()))),
         ),
       ])
       w.on(item.f.way.enters(Labels), [
         @m.at(room, e => @m.by_id(e[item.f.room]), (h, _) => {
-          @m.always(sheet_pen.births(_ => [sheet.f.room.from(h.id())]))
+          sheet_pen.in_turn(
+            @m.always(sheet_pen.births(_ => [sheet.f.room.from(h.id())])),
+          )
         }),
       ])
       w.on(sheet.born(), [
@@ -1118,10 +1142,13 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
               [],
             )
           },
-          (l, _) => {
-            @m.always(
-              label_pen.apply(
-                l.set(label.f.sheets, l[label.f.sheets] + @m.lit(1L)),
+          (l, e) => {
+            label_pen.in_turn(
+              by=[e[sheet.f.no].first_least()],
+              @m.always(
+                label_pen.apply(
+                  l.set(label.f.sheets, l[label.f.sheets] + @m.lit(1L)),
+                ),
               ),
             )
           },
@@ -1129,10 +1156,12 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
       ])
       w.on(item.f.way.enters(Stamps), [
         @m.at(room, e => @m.by_id(e[item.f.room]), (h, e) => {
-          @m.always(
-            docket_pen.births(_ => {
-              [docket.f.room.from(h.id()), docket.f.at.from(e.now())]
-            }),
+          docket_pen.in_turn(
+            @m.always(
+              docket_pen.births(_ => {
+                [docket.f.room.from(h.id()), docket.f.at.from(e.now())]
+              }),
+            ),
           )
         }),
       ])
@@ -1193,7 +1222,7 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
             (e, _) => e[card.f.state].among([Ended]),
             or_refuse=over,
           ),
-          (s, _) => goes(seat_pen, s, seat.f.state, Ended),
+          (s, _) => seat_pen.in_turn(goes(seat_pen, s, seat.f.state, Ended)),
         ),
       ])
     },

@@ -104,7 +104,7 @@ async test "of two who say at once that a bell may not ring, in its own row and 
         ignore(
           @engine.dispatch(
             engine,
-            shuts("TowerOpens", w.text(t.under().env.cap)),
+            shuts("TowerOpens", w.text()),
           ),
         )
       }
@@ -112,7 +112,7 @@ async test "of two who say at once that a bell may not ring, in its own row and 
         ignore(
           @engine.dispatch(
             engine,
-            shuts("BellOpens", b.text(t.under().env.cap)),
+            shuts("BellOpens", b.text()),
           ),
         )
       }

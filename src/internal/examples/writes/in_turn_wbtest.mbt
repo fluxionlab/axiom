@@ -511,7 +511,7 @@ async test "where no column is given the rows of a set go by their ids" {
         @trial.holds(thirsty.f.nth, 0L),
         @trial.holds(thirsty.f.thirst, thirst),
       ])
-      by_id.push((id.text(cap), thirst))
+      by_id.push((id.text(), thirst))
     }
     by_id.sort()
     let by = t.door().system("the cellar")

@@ -36,9 +36,12 @@ let first_few : Array[Example] = [
     "the two that burn longest",
     dimmed(@m.only_first(2, by=bulb.f.lit_at.rising())),
   ),
-  yes(
+  no(
     "first_of_any_order",
-    "any two, and it is said",
+    "any two, and it is said; but which there are left to take hangs on what has been done to those before",
     dimmed(@m.any_few(2, why="one is as good as another")),
+    [
+      "C73.who_is_first Dim#1 ; itself, for two rows of its set: when Dim is asked, both have to do with Bulb.glow, and one of them changes it. Nothing says which is first. Say through=rows_in_turn() of the pen of Bulb: that alone goes by the ids of the rows, and each finds what those before it have done. Where it matters which is first, say by what with by=",
+    ],
   ),
 ]

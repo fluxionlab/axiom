@@ -83,7 +83,7 @@ fn[U] packs(name : String, who : @m.Who[U]) -> @m.Interaction[Packs, Unit, U] {
   @m.interaction(
     name,
     who~,
-    outcome=@m.done(ignoring=[bale.f.knot.ignored()]),
+    outcome=@m.done(),
     i => {
       berth: i.group("berth", berth),
       ship: i.arg_id("ship_id", barge.name, @m.anyones()),
@@ -163,7 +163,7 @@ fn moves_on(
   @m.interaction(
     name,
     who=@m.system,
-    outcome=@m.done(ignoring=[bale.f.knot.ignored()]),
+    outcome=@m.done(),
     i => {
       bales: i.arg_ids(
         "bale_ids",

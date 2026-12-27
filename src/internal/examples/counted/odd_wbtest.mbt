@@ -365,7 +365,8 @@ struct Stirs {
   k : @m.Field[Stirs, Int64, @m.Told]
   edit : @m.Field[Stirs, @m.Edit[Int64], @m.Told]
   set : @m.ProtectsSet[Stirs, Urn, Rack]?
-  rows : @m.Appends[Stirs, Urn]
+  /// Only where it does put some there: a rule that goes through them would have to come before or after these.
+  rows : @m.Appends[Stirs, Urn]?
   plaques : @m.Appends[Stirs, Plaque]
   redone : @m.Appends[Stirs, Redone]
 }
@@ -423,7 +424,11 @@ fn Odd::stirs(
       } else {
         None
       },
-      rows: i.appends(urn),
+      rows: if makes {
+        Some(i.appends(urn))
+      } else {
+        None
+      },
       plaques: i.appends(plaque_pen.entity()),
       redone: i.appends(redone),
     },
@@ -455,7 +460,7 @@ fn Odd::stirs(
           )
         }
       }
-      if makes {
+      if i.rows is Some(rows) {
         for id in args[i.wardens] {
           let cells = [
             f.rack.to(args[i.rack]),
@@ -471,7 +476,7 @@ fn Odd::stirs(
           if f.body is Some(body) {
             cells.push(body.to(@m.Personal::of("a word")))
           }
-          out.push(pen.row(i.rows, cells))
+          out.push(pen.row(rows, cells))
         }
       }
       out
@@ -625,7 +630,9 @@ fn Odd::module_(
           let over = @m.over_what_came_between(why="the decision has seen it")
           w.on(redone.born(), [
             @m.at(urn, e => @m.by_id(e[redone.f.urn]), (x, e) => {
-              @m.always(pen.apply(x.set(f.n, e[redone.f.n], over~)))
+              pen.in_turn(
+                @m.always(pen.apply(x.set(f.n, e[redone.f.n], over~))),
+              )
             }),
           ])
         }
@@ -650,7 +657,9 @@ fn Odd::module_(
           @m.at(
             warden,
             e => @m.by_maybe(e[f.maybe], none=@m.skip(why="there is none")),
-            (x, _) => goes(warden_pen, x, warden.f.state, Done),
+            (x, _) => {
+              warden_pen.in_turn(goes(warden_pen, x, warden.f.state, Done))
+            },
           ),
         ])
       }

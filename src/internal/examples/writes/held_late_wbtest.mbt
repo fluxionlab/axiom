@@ -153,19 +153,26 @@ fn handed_on_rules(
 }
 
 ///|
-/// Both get ten.
+/// Both get ten: the one first, or the other.
 let both_get_ten : @m.Interaction[OnChits, Unit, @m.System] = on_chits(
   "BothGetTen",
 )
 
 ///|
-fn both_get_ten_rules(
-  i : OnChits,
-  _ : @m.Me[OnChits, @m.System],
-) -> Array[@m.Step[OnChits]] {
-  [i.one, i.other].map(which => {
-    to_named(which, x => x.set(chit.f.got, x[chit.f.got] + @m.lit(10L)))
-  })
+let both_get_ten_the_other_first : @m.Interaction[OnChits, Unit, @m.System] = on_chits(
+  "BothGetTenTheOtherFirst",
+)
+
+///|
+fn both_get_ten_rules(i : OnChits, one_first : Bool) -> Array[@m.Step[OnChits]] {
+  let gets_ten = (which, place : Int32) => {
+    to_named(which, x => x.set(chit.f.got, x[chit.f.got] + @m.lit(10L)), place~)
+  }
+  if one_first {
+    [gets_ten(i.one, 0), gets_ten(i.other, 1)]
+  } else {
+    [gets_ten(i.one, 1), gets_ten(i.other, 0)]
+  }
 }
 
 ///|
@@ -179,6 +186,7 @@ let chits_ : @m.Module = @m.module_(
     becomes_nine.part(),
     handed_on.part(),
     both_get_ten.part(),
+    both_get_ten_the_other_first.part(),
   ],
   wires=w => {
     w.when_asked(calls_it, calls_it_rules)
@@ -186,7 +194,10 @@ let chits_ : @m.Module = @m.module_(
     w.when_asked(is_removed, is_removed_rules)
     w.when_asked(becomes_nine, becomes_nine_rules)
     w.when_asked(handed_on, handed_on_rules)
-    w.when_asked(both_get_ten, both_get_ten_rules)
+    w.when_asked(both_get_ten, (i, _) => both_get_ten_rules(i, true))
+    w.when_asked(both_get_ten_the_other_first, (i, _) => {
+      both_get_ten_rules(i, false)
+    })
     w.on(chit.f.st.enters(Called), [
       @m.at(
         chit,
@@ -225,7 +236,7 @@ async fn two_chits(
   }
   for ;; {
     let (one, other) = (made(1L), made(3L))
-    if (one.text(cap) < other.text(cap)) == one_first {
+    if (one.text() < other.text()) == one_first {
       return (one, other)
     }
     no_chits(t)
@@ -250,7 +261,7 @@ fn cause_of(
       layers: [],
       until: None,
     },
-    cells={ "one_id": Text(one.text(cap)), "other_id": Text(other.text(cap)) },
+    cells={ "one_id": Text(one.text()), "other_id": Text(other.text()) },
     seen={},
   )
 }
@@ -397,6 +408,7 @@ async test "whoever finds a row late and whoever wants both rows do not wait for
   // Whichever is first: what is handed on is told a hundred before it, or after it.
   let both : Array[(@m.Interaction[OnChits, Unit, @m.System], Array[String])] = [
     (both_get_ten, ["1 3 10 called, 3 0 110 lies"]),
+    (both_get_ten_the_other_first, ["1 3 10 called, 3 0 110 lies"]),
     (handed_on, ["3 3 100 called, 9 0 0 lies", "3 3 0 called, 9 0 100 lies"]),
   ]
   on_chits_twice("both", async fn(t, one_first) {

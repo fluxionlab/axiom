@@ -179,7 +179,12 @@ let doors : @m.Module = @m.module_(
           },
           or_refuse=over,
         ),
-        (c, _) => goes(chamber_pen, c, chamber.f.state, Ended),
+        (c, e) => {
+          chamber_pen.in_turn(
+            by=[e[house.f.since].first_least()],
+            goes(chamber_pen, c, chamber.f.state, Ended),
+          )
+        },
       ),
     ])
   },

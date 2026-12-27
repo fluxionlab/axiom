@@ -2,11 +2,6 @@
 // framework can ask.
 
 ///|
-pub fn[E] Id::text(self : Id[E], _cap : @kernel.Cap) -> String {
-  self.raw
-}
-
-///|
 /// The name of the column, and the value as it is kept or what the type takes.
 pub fn[E, T, K] Field::holding(
   self : Field[E, T, K],

@@ -21,6 +21,8 @@ pub struct Run {
   priv looks : Array[@read.Look]
   /// What was gone by and is not held, for that was not foreseen. The next attempt holds it.
   priv mut lacks : String?
+  /// What the judgements of the application have said, by which it is and what it was given. None where one has said both.
+  priv judged : Map[String, Bool?]
   /// The first thing that went wrong in it: nothing more is done in it, and it does not commit,
   /// whether the application has caught the error or not.
   priv mut failed : @run.Stop?
@@ -316,6 +318,7 @@ async fn[T] attempt(
     after: [],
     changed: Map([]),
     looks: [],
+    judged: Map([]),
     lacks: None,
     failed: None,
     turn: @async.Mutex(),

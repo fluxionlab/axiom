@@ -101,7 +101,7 @@ fn asked(name : String, once : @plan.OncePlan) -> @plan.AskPlan {
     checks: [],
     needs: [],
     once: Some(once),
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: [],
     ones: [],
     reads: [],
