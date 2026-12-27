@@ -78,6 +78,10 @@ priv struct Work {
   /// Which of them has this name, and which is born with this: the entity and the cells, spelled out.
   coming_as : Map[String, Int32]
   coming_with : ByValue
+  /// By which rules, one after the other, rows are made there out of new ones of the same layer, and so many each.
+  coming_by : Map[String, Int32]
+  /// There was more to foretell than is foretold. So of any rule something may be left to hold when its turn comes.
+  mut cut_short : Bool
   /// How many rules can make rows in each layer, one for each of its causes.
   makers : Map[Int32, Int32]
   /// What is foretold to be written into the rows that are there.
@@ -114,6 +118,8 @@ priv struct Foretold {
   makers : Array[Maker]
   /// So many rows had to be made in that layer, one after the other, for this one to be made.
   mut nth : Int32
+  /// The rules by which it comes to be made in that layer, the first one first.
+  mut by : String
   turning : Turning
 }
 

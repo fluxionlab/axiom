@@ -338,8 +338,8 @@ fn Work::is_of_rules(self : Work, line : Int32) -> Bool {
 
 ///|
 /// Everything the lines say of these rows that is not held yet. `stands` has the rows of each node.
-/// `rule`: it is the turn of this one, and which rows another is about is not to be told from what this
-/// one finds. `now_only`: without what only the rules need that this causes.
+/// `rule`: it is the turn of this one, and which rows another is about, or by which key it looks for them, is not
+/// to be told from what this one finds. `now_only`: without what only the rules need that this causes.
 fn Work::collect(
   self : Work,
   stands : (Int32) -> Array[Stand],
@@ -392,6 +392,9 @@ fn Work::collect(
   }
   for i, line in self.root.keys {
     guard here(Some(line.node)) && !(now_only && line.why is LookedFor) else {
+      continue
+    }
+    if rule is Some(rule) && line.why is LookedFor && line.at != rule {
       continue
     }
     let names = self.keys_at(line, stands(line.node), hint) catch {
