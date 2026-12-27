@@ -142,6 +142,20 @@ let altered : Array[@m.Interaction[Alters, Unit, @m.System]] = {
         it(i, (x, _) => x.remove()),
       ]
     }),
+    // By the turn of the second there is one day more, and by that it goes.
+    one("AddsAndDropsWhereTwo", i => {
+      [
+        @m.at(crew, e => @m.by_id(e[i.shift.then(shift.f.crew)]), (x, e) => {
+          @m.always(shift_of(x.id(), e[i.day], e[i.hours]))
+        }).in_turn(place=0, by=(_ : @m.Event[Crew, Alters]) => []),
+        @m.at(shift, e => @m.by_id(e[i.shift]), (x, _) => {
+          @m.when(
+            x[shift.f.crew.then(crew.f.days)].more(@m.lit(1L)),
+            does_(x.remove()),
+          ).otherwise(@m.skip())
+        }).in_turn(place=1, by=(_ : @m.Event[Shift, Alters]) => []),
+      ]
+    }),
     one("Puts", i => [it(i, (x, e) => x.set(shift.f.day, @m.some(e[i.day])))]),
     one("PutsOff", i => [it(i, (x, _) => x.set(shift.f.day, @m.none()))]),
     one("Corrects", i => [it(i, (x, e) => x.set(shift.f.hours, e[i.hours]))]),
@@ -529,6 +543,19 @@ async test "a rule finds it by its key and among those of a set, also one that t
       r.rows(),
       "1: 1 5, 2: 1 4 | 2 3 | 1: 0, 1: 5, 1: 5, 2: 0, 2: 3, 2: 4, 2: 4",
     )
+  })
+}
+
+///|
+async test "a rule that comes later goes by how many there are by then" {
+  on_each("derived_stands_by_then", [crews], async fn(t) {
+    let r = rota(t, 1L)
+    r.does("AddsAndDropsWhereTwo", 1L, 3L)
+    assert_eq(r.rows(), "1: 2 8 | 1 1 | ")
+    r.does("AddsAndDropsWhereTwo", 2L, 4L)
+    assert_eq(r.rows(), "1: 1 3, 2: 1 4 | 2 3 | ")
+    // That there may be one more by then is known from the start, and what goes is held with all the rest.
+    assert_eq(t.under().layer_notes().filter(n => n.has_prefix("held late")), [])
   })
 }
 

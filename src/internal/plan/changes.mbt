@@ -78,6 +78,11 @@ pub fn Changes::by(
           )
         ) {
         out.cells[(d.entity, d.column)] = ()
+        // With the first of a group comes the row that stands for them, and it goes with the last.
+        if program.entity(d.entity) is Some({ projects: Some(one), .. }) &&
+          one.column == d.column {
+          out.rows[d.entity] = ()
+        }
         grew = true
       }
     }
