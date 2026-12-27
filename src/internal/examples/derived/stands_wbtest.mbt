@@ -543,6 +543,12 @@ async test "a rule finds it by its key and among those of a set, also one that t
       r.rows(),
       "1: 1 5, 2: 1 4 | 2 3 | 1: 0, 1: 5, 1: 5, 2: 0, 2: 3, 2: 4, 2: 4",
     )
+    // A shift of another day has as many hours as this one is called, and was there before it.
+    r.does("Adds", 4L, 1L)
+    assert_eq(
+      r.rows(),
+      "1: 1 5, 2: 1 4, 4: 1 1 | 3 7 | 1: 0, 1: 5, 1: 5, 2: 0, 2: 3, 2: 4, 2: 4",
+    )
   })
 }
 
