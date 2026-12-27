@@ -766,7 +766,12 @@ async fn stands(t : @trial.Trial) -> Map[Where, @driver.SqlValue] {
 
 ///|
 /// Whether a dispatch in which this was not told of has not come to it, by the rows alone.
-async fn not_come_to(t : @trial.Trial, empty~ : Bool, what : Told) -> Bool {
+async fn not_come_to(
+  t : @trial.Trial,
+  by_hand : @trial.Trial,
+  empty~ : Bool,
+  what : Told,
+) -> Bool {
   let sent = t.under().sent().length()
   let (before, after) = called(t, empty~)
   let same = (entity, column) => {
@@ -807,7 +812,7 @@ async fn not_come_to(t : @trial.Trial, empty~ : Bool, what : Told) -> Bool {
         before.keys().any(at => at.entity == entity && at.column == column) else {
         return false
       }
-      let (_, otherwise) = called(t, empty~, otherwise=(entity, column))
+      let (_, otherwise) = called(by_hand, empty~, otherwise=(entity, column))
       after.length() == otherwise.length() &&
       after
       .iter()
@@ -967,14 +972,21 @@ async fn each_left_out(empty~ : Bool) -> (String, Array[String]) {
   }
   for one in ways {
     let (name, rule) = one
-    let t = @trial.Trial::open(
-      [barns(rule)],
-      store=@app.sqlite(":memory:"),
-      starts_at=start,
-    ) catch {
-      @app.Rejected(found) =>
-        fail("\{name}: not opened: \{found.map(f => "\{f}").join("; ")}")
+    let opened = async fn(both_ways : Bool) {
+      @trial.Trial::open(
+        [barns(rule)],
+        store=@app.sqlite(":memory:"),
+        starts_at=start,
+        both_ways~,
+      ) catch {
+        @app.Rejected(found) =>
+          fail("\{name}: not opened: \{found.map(f => "\{f}").join("; ")}")
+      }
     }
+    let t = opened(true)
+    // Where something else is put into a column by hand, what is computed from it is not right any more, and that would
+    // be told of the dispatch.
+    let by_hand = opened(false)
     let its = "barns: Call born#1"
     guard t.under().table.told(its) is Some(told) else {
       fail("\{name}: nothing is told of \{its}")
@@ -989,7 +1001,7 @@ async fn each_left_out(empty~ : Bool) -> (String, Array[String]) {
         Ok(_) => {
           silent.push("\{name}; \{wrong.name}")
           assert_true(
-            not_come_to(t, empty~, wrong.what),
+            not_come_to(t, by_hand, empty~, wrong.what),
             msg="\{name}; \{wrong.name}: it has come to it, and is let through",
           )
         }
@@ -1008,6 +1020,7 @@ async fn each_left_out(empty~ : Bool) -> (String, Array[String]) {
     // Told right again, it goes through.
     goes_through(name, t, empty~)
     t.close()
+    by_hand.close()
   }
   ("\{seen} of \{in_all} seen", silent)
 }
