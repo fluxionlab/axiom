@@ -560,7 +560,7 @@ test "whose last is another is not told where something of the row is not read" 
     NotRead(_, [hop, ..]) => "not read: \{hop.via}"
     _ => "something else"
   } noraise {
-    told => "\{told}"
+    told => told.join(" ")
   }
   assert_eq(said, "not read: board")
 }
