@@ -596,7 +596,7 @@ pub(all) struct Received {
   host : @plan.RowKey?
   /// By which the other system knows it; unique together with the cause.
   their_key : String?
-  /// Where something was received under the same key before, it is kept with a later moment than that.
+  /// By the clock of whoever took it. Which of those with one key came first it does not tell.
   at : Int64
   by : Array[Owner]
   /// Everything, personal data too: it goes to `_Personal_`, the owner still open. No secrets.
@@ -619,23 +619,15 @@ pub(all) enum Kept {
 /// Keeps it. Whether the content is the same is asked without the columns that `OncePlan` says are
 /// the letter's own, and of personal data only as far as they are still kept: a digest of them would
 /// give them away after they are erased. Of two at once only one is `New`.
+///
+/// What is told by one key is numbered in the order in which it is put down, whatever the clocks say. `alone`:
+/// whoever calls has the lock of `key_told_lock`.
 pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,
   received : Received,
-) -> Kept raise @run.Stop {
-  keep_at(tx, tables, received).0
-}
-
-///|
-/// `keep`, and the moment it stands under: a later one than its own where something that was told by its key
-/// before it stands under that or a later one. `alone`: whoever calls has the lock of `key_told_lock`.
-pub async fn keep_at(
-  tx : &@driver.TransactionConn,
-  tables : Tables,
-  received : Received,
   alone~ : Bool = false,
-) -> (Kept, Int64) raise @run.Stop {
+) -> Kept raise @run.Stop {
   { tables, tx, }.keep(received, alone~)
 }
 
