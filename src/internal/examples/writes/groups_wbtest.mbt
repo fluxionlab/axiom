@@ -463,7 +463,7 @@ test "one of several references, and somebody without an account" {
     (l.one_of, l.keys.map(k => k.columns), l.on_remove),
     content=(
       #|(
-      #|  [(["parcel_id", "visitor_id"], false)],
+      #|  [{ columns: ["parcel_id", "visitor_id"], may_be_none: false }],
       #|  [["by", "parcel_id"], ["by", "visitor_id"]],
       #|  { "visitor_id": RemoveToo },
       #|)

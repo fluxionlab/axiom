@@ -43,7 +43,7 @@ pub fn[P] group(
 fn[P] Columns::judge_group(c : Columns[P]) -> Unit {
   for column in c.columns {
     let at = "\{c.of}.\{column.name}"
-    let one_of = c.one_of.iter().any(g => g.0.contains(column.name))
+    let one_of = c.one_of.iter().any(g => g.columns.contains(column.name))
     if !(column.how is (Fixed | Link)) || column.group is Some(_) || one_of {
       c.gathered.wrong(
         NotForAGroup,

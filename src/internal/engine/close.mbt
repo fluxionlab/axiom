@@ -145,7 +145,7 @@ async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
       }
     }
     for group in limits.one_of {
-      let (columns, needed) = group
+      let { columns, may_be_none, } = group
       self.read_ahead(mine, one => {
         for column in columns {
           ignore(one.1.read(Row(one.0), column))
@@ -159,9 +159,9 @@ async fn Work::limits_hold(self : Work, keys : Array[@plan.RowKey]) -> Unit {
             n += 1
           }
         }
-        if n > 1 || (needed && n == 0) {
+        if n > 1 || (n == 0 && !may_be_none) {
           raise @run.Stop::Broken(
-            "\{key.entity}: of \{columns.join(", ")} \{if needed { "one" } else { "at most one" }} has to be there, and there are \{n}",
+            "\{key.entity}: of \{columns.join(", ")} \{if may_be_none { "at most one" } else { "one" }} has to be there, and there are \{n}",
           )
         }
       }

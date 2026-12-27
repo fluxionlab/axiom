@@ -546,7 +546,7 @@ pub(all) struct LimitsPlan {
   gates : Array[GatePlan]
   checks : Array[CheckPlan]
   aparts : Array[ApartPlan]
-  one_of : Array[(Array[String], Bool)]
+  one_of : Array[OneOfPlan]
   on_remove : Map[String, OnRemove]
   sequences : Array[(String, Array[String])]
 }
@@ -684,6 +684,12 @@ pub(all) enum OnRemove {
 pub(all) enum OncePlan {
   PerCaller(Array[String])
   Reported(Array[String], sent_as~ : Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OneOfPlan {
+  columns : Array[String]
+  may_be_none : Bool
 }
 
 #derive(Eq, @debug.Debug)
