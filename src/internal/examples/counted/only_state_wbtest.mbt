@@ -104,6 +104,8 @@ priv enum Counts_ {
   OpenOrDone
   Ended_
   Heavy
+  /// As long as it is open or done, and what would be taken of most is more than a number can be.
+  TooLarge
 }
 
 ///|
@@ -135,6 +137,15 @@ fn only_state(counts : Counts_) -> @m.Module {
           @m.latest(load, by~, value~, order~, where_=x => {
             x[load.f.state].among([Ended])
           })
+        TooLarge =>
+          @m.latest(
+            load,
+            by~,
+            value=x => x[load.f.nr].times(@m.lit(3_000_000_000_000_000_000L)),
+            // The one with the least number is the last.
+            order=x => @m.lit(0L) - x[load.f.nr],
+            where_=x => x[load.f.state].among([Open, Done]),
+          )
         Heavy =>
           @m.latest(load, by~, value~, order~, where_=x => {
             x[load.f.weight].more(@m.lit(0L))
@@ -201,4 +212,33 @@ async test "only the state is another, and what is told is not looked for again"
     }
   }
   assert_eq(wrong, [])
+}
+
+///|
+/// Nobody asks what is taken of a load that is not the last of its bin, so it may be more than can be told.
+async test "what cannot be told of a row that is not the last keeps nobody from writing it" {
+  let yard = Yard::open(
+    @driver.SqliteDriver::open_memory(),
+    only_state(TooLarge),
+    [],
+  )
+  let system = yard.door.system("the yard")
+  try {
+    let at = yard.does(fills_bins, system, [
+        fills_bins.f.many.to(5L),
+        fills_bins.f.one.to(true),
+      ]).born
+      .iter()
+      .find_first(r => r.entity == "Hall")
+      .unwrap().id
+    ignore(yard.does(finishes, system, [finishes.f.yard.to(@m.Id::parse(at))]))
+    let rows = yard.watched.under.query(
+      "SELECT count(*) FROM \"Load\" l JOIN \"Bin\" b ON b.\"id\" = l.\"bin_id\" WHERE l.\"state\" = 'done' AND b.\"last\" = 0",
+      [],
+    )
+    assert_eq(rows[0].get_at(0), Some(Int(5L)))
+  } catch {
+    @run.Stop::Broken(why) => fail(why)
+    error => raise error
+  }
 }
