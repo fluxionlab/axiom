@@ -349,10 +349,15 @@ async test "what the row that caused it holds is changed in the same layer" {
   }
   let up = (place : Int32?) => {
     @m.at(box, e => @m.by_id(e[f.box]), (x, e) => {
+      // It meets the other in the slip, and itself in the box where another slip has caused it.
       in_its_turn(
         slip_pen,
         place,
-        @m.always(box_pen.apply(x.set(box.f.most, e[f.n]))),
+        in_its_turn(
+          box_pen,
+          place,
+          @m.always(box_pen.apply(x.set(box.f.most, e[f.n]))),
+        ),
       )
     })
   }

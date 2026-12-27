@@ -116,28 +116,26 @@ async fn inspected(
   wires : (@m.Wiring) -> Unit,
 ) -> Unit {
   let f = crate_.f
-  let mod = @m.module_(
-    "docks",
-    [dock_(asks).entity().part(), crate_.part(), inspect.part()],
-    wires=w => {
-      let d = dock.f
-      w.compute(
-        d.done,
-        @m.count(crate_, by=f.dock, where_=x => x[f.st].among([D])),
-      )
-      w.compute(
-        d.weight,
-        @m.sum(crate_, by=f.dock, value=f.n, where_=x => x[f.st].among([D])),
-      )
-      w.compute(
-        d.heavy,
-        @m.count(crate_, by=f.dock, where_=x => {
-          x[f.st].among([D]) & x[f.n].at_least(@m.lit(5L))
-        }),
-      )
-      wires(w)
-    },
-  )
+  // What a rule writes into a dock it writes with the pen of the one that is declared here.
+  let its = if asks is [] { dock } else { dock_(asks).entity() }
+  let mod = @m.module_("docks", [its.part(), crate_.part(), inspect.part()], wires=w => {
+    let d = dock.f
+    w.compute(
+      d.done,
+      @m.count(crate_, by=f.dock, where_=x => x[f.st].among([D])),
+    )
+    w.compute(
+      d.weight,
+      @m.sum(crate_, by=f.dock, value=f.n, where_=x => x[f.st].among([D])),
+    )
+    w.compute(
+      d.heavy,
+      @m.count(crate_, by=f.dock, where_=x => {
+        x[f.st].among([D]) & x[f.n].at_least(@m.lit(5L))
+      }),
+    )
+    wires(w)
+  })
   on_both(name, expect, async fn(store) {
     let t = @trial.Trial::open([mod], store~, starts_at=start, numbered=true)
     let here = t.seed(dock, [@trial.holds(dock.f.n, 0L)])
@@ -304,10 +302,13 @@ async test "one more: the crate that has come in is gone when the rule it has ca
     })
   }
   let of_dock = @m.at(dock, e => @m.by_id(e[f.dock]), (x, e) => {
-    in_its_turn(
-      crate__pen,
-      Some(1),
-      @m.always(dock_pen.apply(x.set(dock.f.n, e.was(f.n) + @m.lit(7L)))),
+    // It meets the first in the crate, and itself in the dock where another crate has caused it.
+    crate__pen.in_turn(
+      place=1,
+      dock_pen.in_turn(
+        place=1,
+        @m.always(dock_pen.apply(x.set(dock.f.n, e.was(f.n) + @m.lit(7L)))),
+      ),
     )
   })
   let of_itself = @m.at(crate_, _ => @m.own_row(), (x, _) => {
