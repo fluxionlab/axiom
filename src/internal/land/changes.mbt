@@ -33,6 +33,17 @@ fn Turned::did(self : Turned, column : String) -> Array[Origin] raise @run.Stop 
 }
 
 ///|
+/// The rules that have made this row, or have taken it away.
+fn Turned::made_by(self : Turned) -> Array[Origin] raise @run.Stop {
+  guard self.by.row is [_, ..] else {
+    raise Broken(
+      "\{self.key.entity} \{self.key.id} is made or removed, and nobody says which rule did it",
+    )
+  }
+  self.by.row
+}
+
+///|
 fn told_by(by : Array[Origin]) -> String {
   @text.json_text(
     Json::array(

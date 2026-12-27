@@ -7,6 +7,8 @@ let all_kinds_there_are : Array[Kind] = [
   Latest,
   Earliest,
   Lookup,
+  Stands,
+  Turned,
   Key,
   Finds,
   Gate,
@@ -74,6 +76,8 @@ fn Kind::no_condition(self : Kind) -> String? {
     | Latest
     | Earliest
     | Lookup
+    | Stands
+    | Turned
     | Check
     | All
     | Closed
@@ -263,6 +267,10 @@ priv struct Snap {
   shelves : Array[@plan.Stored]
   notes : Array[(Int64, Int64)]
   labels : Array[Int64]
+  /// Of the kinds that have them.
+  places : Array[@plan.Stored]
+  marks : Array[@plan.Stored]
+  pairs : Array[@plan.Stored]
 }
 
 ///|
@@ -338,6 +346,21 @@ async fn Bench::snap(self : Bench) -> Snap {
     .map(r => (int_of(r.cells, "says"), int_of(r.cells, "of"))),
     labels: if self.cell.kind is OnRemove {
       self.rows("Label").map(r => int_of(r.cells, "of"))
+    } else {
+      []
+    },
+    places: if self.cell.kind is Stands {
+      self.rows("Place")
+    } else {
+      []
+    },
+    marks: if self.cell.kind is Stands {
+      self.rows("Mark")
+    } else {
+      []
+    },
+    pairs: if self.cell.kind is Turned {
+      self.rows("Pair")
     } else {
       []
     },
@@ -521,6 +544,91 @@ fn Cell::wrong(
           _ => on.get(0).map(b => "\{b.n}").unwrap_or("none")
         }
         same("shelf \{int_of(shelf.cells, "nr")}", kept, comes_to)
+      }
+    Stands => {
+      let come : Map[String, (Int32, Int64)] = Map([])
+      for b in counted {
+        guard b.shelf is Some(on) else { continue }
+        let at = "\{on} \{b.k}"
+        let (many, worth) = come.get(at).unwrap_or((0, 0L))
+        come[at] = (many + 1, worth + b.n)
+      }
+      for p in after.places {
+        let on = text_of(p.cells, "shelf_id")
+        let k = int_of(p.cells, "k")
+        let at = "\{on.unwrap_or("none")} \{k}"
+        let of = name => int_of(p.cells, name)
+        guard come.get(at) is Some((many, worth)) else {
+          out.push(
+            "a place \{k} stands with \{of("boxes")} boxes, and there is none",
+          )
+          continue
+        }
+        come.remove(at)
+        let marks = after.marks
+          .iter()
+          .filter(m => {
+            text_of(m.cells, "shelf_id") == on && int_of(m.cells, "k") == k
+          })
+          .count()
+        let as_much = all.iter().filter(b => b.shelf == on && b.n == k).count()
+        same(
+          "place \{k}",
+          "\{of("boxes")} boxes worth \{of("worth")}, \{of("marks")} marks, \{of("as_much")} worth as much",
+          "\{many} boxes worth \{worth}, \{marks} marks, \{as_much} worth as much",
+        )
+      }
+      for at, _ in come {
+        out.push("no place stands for \{at.split(" ").last().unwrap_or("")}")
+      }
+      if !(self.way is BornWith) {
+        // By then, it was as it is now; or as it was before, where the rest came about only afterwards.
+        let then = match self.way {
+          WhenDue | WhenAnswered | EachCauses | EachMakes => before
+          _ => after
+        }
+        let first = then.shelves
+          .iter()
+          .find_first(s => int_of(s.cells, "nr") == 1L)
+          .map(s => s.key.id)
+        let there = then.boxes
+          .values()
+          .any(b => {
+            b.shelf == first &&
+            b.k == 1L &&
+            (match (self.tells, self.way) {
+              // While the rules are done a word is what was given.
+              (Word, ErasedWithin | ErasedAfter) => true
+              _ => b.counts
+            })
+          })
+        same(
+          "the place with the first number was found",
+          "\{after.who_says(was_found).length()}",
+          if there {
+            "1"
+          } else {
+            "0"
+          },
+        )
+      }
+    }
+    Turned =>
+      for p in after.pairs {
+        let on = text_of(p.cells, "shelf_id")
+        let of = name => int_of(p.cells, name)
+        let (a, b) = (of("a"), of("b"))
+        let has = (k, n) => {
+          counted
+          .iter()
+          .filter(x => x.shelf == on && x.k == k && x.n == n)
+          .count()
+        }
+        same(
+          "pair \{a} and \{b}",
+          "\{of("alike")} alike, \{of("turned")} turned",
+          "\{has(a, b)} alike, \{has(b, a)} turned",
+        )
       }
     Lookup =>
       for b in all {

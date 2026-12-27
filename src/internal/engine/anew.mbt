@@ -272,10 +272,12 @@ async fn Work::is_so_anyway(
         !(d.formula is Lookup(_)) &&
         d.own_columns().contains(column) &&
         self.ask(() => self.store.get(key)) is Some(row) &&
-        row.cells.get(d.by) is Some(Text(id)) else {
+        self.ask(() => self.store.group_in(d, row.cells)) is Some(of) else {
         continue
       }
-      left.push(({ entity: d.entity, id, }, d.column))
+      for id in self.ask(() => self.store.hosts_in(d, of)) {
+        left.push(({ entity: d.entity, id, }, d.column))
+      }
     }
   }
   let then = self.aside(then)
@@ -387,37 +389,51 @@ async fn Written::totals(self : Written, then : Work) -> Unit {
   let after = self.after
   after.read_ahead(self.touched, key => ignore(after.store.get(key)))
   for d in after.program().derived {
-    guard !(d.formula is Lookup(_)) &&
-      after.entity(d.entity).column(d.column) is Some({ ty, .. }) else {
-      continue
-    }
-    let hosts : Map[String, Unit] = Map([])
+    guard !(d.formula is Lookup(_)) else { continue }
+    let groups : Map[String, Unit] = Map([])
     for key in self.touched {
-      if key.entity == d.entity {
-        hosts[key.id] = ()
-      }
+      let now = after.ask(() => after.store.get(key))
       if key.entity == d.source {
         let was = then.store.base.get(key).unwrap_or(None)
-        for row in [was, after.ask(() => after.store.get(key))] {
-          if row is Some(row) && row.cells.get(d.by) is Some(Text(id)) {
-            hosts[id] = ()
+        for row in [was, now] {
+          if row is Some(row) &&
+            after.ask(() => after.store.group_in(d, row.cells)) is Some(of) {
+            groups[of] = ()
           }
         }
       }
-    }
-    let hosts = hosts.keys().collect()
-    let host = (id : String) => after.store.get({ entity: d.entity, id, })
-    after.read_ahead(hosts, id => {
-      if host(id) is Some(_) {
-        ignore(after.from_nothing(d, ty, id))
+      if key.entity == d.entity &&
+        now is Some(_) &&
+        after.ask(() => after.store.group_of(d, key.id)) is Some(of) {
+        groups[of] = ()
       }
+    }
+    let groups = groups.keys().collect()
+    let ty = after.ty_of(d)
+    after.read_ahead(groups, of => {
+      each_as_far(after.store.hosts_in(d, of), id => {
+        ignore(after.store.get({ entity: d.entity, id, }))
+      })
+      ignore(after.from_nothing(d, ty, of))
     })
-    for id in hosts {
-      guard after.ask(() => host(id)) is Some(row) else { continue }
-      let comes_to = after.ask(() => after.from_nothing(d, ty, id))
-      if row.cells.get(d.column) != Some(comes_to) {
+    for of in groups {
+      let comes_to = after.ask(() => after.from_nothing(d, ty, of))
+      let mut there = false
+      for id in after.ask(() => after.store.hosts_in(d, of)) {
+        guard after.ask(() => after.store.get({ entity: d.entity, id, }))
+          is Some(host) else {
+          continue
+        }
+        there = true
+        if host.cells.get(d.column) != Some(comes_to) {
+          anew_shows(
+            "\{d.entity}.\{d.column} of \{id} is \{@debug.to_string(host.cells.get(d.column))}, and comes to \{@debug.to_string(comes_to)} by the \{d.source} there are",
+          )
+        }
+      }
+      if after.projects(d) && there != (comes_to is Int(n) && n > 0L) {
         anew_shows(
-          "\{d.entity}.\{d.column} of \{id} is \{@debug.to_string(row.cells.get(d.column))}, and comes to \{@debug.to_string(comes_to)} by the \{d.source} there are",
+          "there is \{if there { "a" } else { "no" }} \{d.entity} for \{of}, and \{@debug.to_string(comes_to)} \{d.source}",
         )
       }
     }
@@ -425,7 +441,7 @@ async fn Written::totals(self : Written, then : Work) -> Unit {
 }
 
 ///|
-/// What the column of this host has by all rows there are.
+/// What the column has by all rows there are of this group.
 fn Work::from_nothing(
   self : Work,
   d : @plan.DerivedPlan,
@@ -433,7 +449,7 @@ fn Work::from_nothing(
   of : String,
 ) -> @plan.Value raise @eval.Short {
   let rows = self.store
-    .children({ entity: d.source, column: d.by, of, })
+    .children(line_of(d, of))
     .map(id => {
       let eyes : &@eval.View = self.eyes(line=Row({ entity: d.source, id, }))
       (id, eyes)
@@ -453,6 +469,7 @@ fn Work::from_nothing(
         { entity: d.source, id: row.0, },
         was=None,
         now=Some(row.1),
+        named=key => self.store.group_with(d, key),
         _ => None,
       ) {
       if touch.becomes is Add(Int(n)) {

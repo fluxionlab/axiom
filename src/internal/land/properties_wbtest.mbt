@@ -51,7 +51,11 @@ fn plain_program(
   {
     ..@plan.Program::empty(),
     fingerprint,
-    entities: entities.map(e => @plan.EntityPlan::{ name: e.0, columns: e.1, }),
+    entities: entities.map(e => @plan.EntityPlan::{
+      name: e.0,
+      columns: e.1,
+      projects: None,
+    }),
   }
 }
 
@@ -510,7 +514,7 @@ async fn marked_another_way(driver : &@driver.DatabaseDriver) -> Unit {
           column: "hearts",
           formula,
           source: "Heart",
-          by: "note",
+          by: Refers("note"),
           where_: Lit(Bool(true)),
         },
       ],

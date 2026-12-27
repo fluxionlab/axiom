@@ -353,6 +353,21 @@ let came_pen : @m.Pen[Came] = @m.pen(@m.name("Came"), c => {
 let came : @m.Entity[Came] = came_pen.entity()
 
 ///|
+/// All who came at one moment.
+priv struct Rush {
+  at : @m.Field[Rush, Int64, @m.Fixed]
+}
+
+///|
+let rush : @m.Entity[Rush] = @m.projection(
+  @m.name("Rush"),
+  of=came,
+  many="people",
+  (g, _) => { at: g.by("moment", came.f.at), },
+  where_=x => x[came.f.at].more(@m.lit(0L)),
+)
+
+///|
 fn last_told(w : @m.Wiring) -> Unit {
   w.compute(
     last.f.of,
@@ -852,7 +867,26 @@ let own_named : Array[Example] = [
       "Came.who points -> User, because \"who came\"   [points at User and is not stamped: see who fills it in]",
       "Last.last_id points? -> User, MUTABLE because \"who came last\"", "Do <- system",
       "  t: Last, anyone's", "  u: User, anyone's", "== declared, and NOT TOLD HERE YET",
-      "Last.last_id: how a derived column is computed (compute)",
+      "Last.last_id: how a derived column is computed (compute)", "== several may stand at one place in a line",
+      "Last.last_id: nothing says that no two Came of one Last stand at the same place; of two that do, the one with the greater id is the later, which says nothing of which was there first: if that matters, order them by a sequence within to_id",
+    ],
+  },
+  {
+    id: "there_as_others_are",
+    about: "a row for all who came at one moment to see somebody",
+    modules: doing(
+      @m.system,
+      _ => (),
+      beside=[came.part(), last.part(), rush.part()],
+      wires=last_told,
+    ),
+    refused: [],
+    listed: [
+      "Came.who points -> User, because \"who came\"   [points at User and is not stamped: see who fills it in]",
+      "Last.last_id points? -> User, MUTABLE because \"who came last\"", "Rush.people int",
+      "== rows nobody writes, there as long as others are", "Rush: one for all Came with the same moment (there at), as long as there is one of which 0 < at; people is how many there are",
+      "Do <- system", "== declared, and NOT TOLD HERE YET", "Last.last_id: how a derived column is computed (compute)",
+      "== several may stand at one place in a line", "Last.last_id: nothing says that no two Came of one Last stand at the same place; of two that do, the one with the greater id is the later, which says nothing of which was there first: if that matters, order them by a sequence within to_id",
     ],
   },
   {

@@ -156,18 +156,15 @@ pub fn Told::may_write(
 
 ///|
 pub fn Told::may_bear(self : Told, entity : String) -> Bool {
-  self.touches.does.get(There(entity)) is Some({ comes: true, .. })
+  self.touches.does.get(There(entity)) is Some(does) &&
+  (does.comes || does.stands)
 }
 
 ///|
 /// Whether it may take such a row away: the one it is about, or another along with that.
 pub fn Told::may_remove(self : Told, entity : String, own~ : Bool) -> Bool {
   guard self.touches.does.get(There(entity)) is Some(does) else { return false }
-  if own {
-    does.goes
-  } else {
-    does.along
-  }
+  does.stands || (if own { does.goes } else { does.along })
 }
 
 ///|

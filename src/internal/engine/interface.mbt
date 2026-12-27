@@ -190,6 +190,11 @@ pub async fn seed(
   row : @plan.RowKey,
   cells : @plan.Cells,
 ) -> Unit raise @run.Stop {
+  if engine.env.program.entity(row.entity).bind(e => e.made_of()) is Some(of) {
+    raise Broken(
+      "a \{row.entity} is there as long as there is a \{of} of the kind: put that there",
+    )
+  }
   attempts(engine, alone=true, run => {
     let work = Work::new(
       run,

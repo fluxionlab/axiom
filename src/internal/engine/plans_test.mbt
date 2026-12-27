@@ -150,6 +150,7 @@ let user : @plan.EntityPlan = {
       ("Stopped", ["Active"]),
     ]),
   ],
+  projects: None,
 }
 
 ///|
@@ -161,6 +162,7 @@ let order : @plan.EntityPlan = {
     column("paid_out", Int, Derived),
     column("sent", Int, Kept(Ok(Int(0L)))),
   ],
+  projects: None,
 }
 
 ///|
@@ -175,6 +177,7 @@ let payout : @plan.EntityPlan = {
     ]),
     column("reference", Opt(words), Kept(Ok(Null))),
   ],
+  projects: None,
 }
 
 ///|
@@ -185,6 +188,7 @@ let entry : @plan.EntityPlan = {
     column("before", Int, Fixed),
     column("after", Int, Fixed),
   ],
+  projects: None,
 }
 
 ///|
@@ -461,7 +465,7 @@ let payments : @plan.Program = whole({
       column: "paid_out",
       formula: Sum(cell(Line, "Payout", "amount", Int)),
       source: "Payout",
-      by: "order",
+      by: Refers("order"),
       where_: Lit(Bool(true)),
     },
   ],

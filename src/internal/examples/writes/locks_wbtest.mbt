@@ -86,6 +86,8 @@ fn held(root : @plan.RootPlan) -> String {
       Keyed(node~, key~, cells) =>
         "\{node}: key \{key} (\{cells.map(c => told_by(c.value)).join(", ")})"
       Along(line~, hop) => "[\{line}].\{hop.via}"
+      KeyedAs(line~, key~, pairs) =>
+        "key \{key} (\{pairs.map(p => "[\{line}].\{p.0}").join(", ")})"
       Within(line~, column) => "all with \{column} = [\{line}]"
       Row(node~) => "\{node}: the row"
       Hosts(node~, rule~) => "\{node}: hosts of \{rule}"
@@ -99,6 +101,8 @@ fn held(root : @plan.RootPlan) -> String {
     let key = match k.key {
       Of(entity~, key~, cells) =>
         "\{entity} \{key} (\{cells.map(c => told_by(c.value)).join(", ")})"
+      As(entity~, key~, line~, pairs) =>
+        "\{entity} \{key} (\{pairs.map(p => "[\{line}].\{p.0}").join(", ")})"
       Once => "once"
     }
     out.push(

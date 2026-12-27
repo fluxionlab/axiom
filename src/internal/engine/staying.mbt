@@ -27,19 +27,37 @@ priv struct Firm {
 /// only that counts which stands elsewhere. More may be taken for turned than is: whether somebody counts is
 /// asked of his row by itself, though it be the one that is chosen. Then more rows are locked than had to be,
 /// and never one less.
+///
+/// `since`: all is done by now that comes before this rule of this layer. Then it is told of that rule and of what it
+/// causes, and of no other.
 fn firm(
   program : @plan.Program,
   root : @plan.RootPlan,
   table : @order.Table,
+  since? : (Int32, String),
 ) -> Map[(Int32, String), Firm] {
+  // Those that stand at one place with it may have their turn after it.
+  let is_done = (at : Int32, by : @plan.StepPlan) => {
+    guard since is Some((layer, rule)) else { return false }
+    let seats = table.seats(root.root, layer)
+    at < layer ||
+    (
+      at == layer &&
+      seats.may_find(rule, by.name) &&
+      !seats.may_find(by.name, rule)
+    )
+  }
   let all = []
   let born = []
   for n, node in root.nodes {
     let layer = root.layer_of(n)
     for step in program.caused_by(root.root, node) {
-      all.push((n, layer, step))
+      if !is_done(layer, step) {
+        all.push((n, layer, step))
+      }
     }
-    if node.from is Some({ branch: Decided, .. }) {
+    // What the decision has handed over is there when the first layer after it begins.
+    if node.from is Some({ branch: Decided, .. }) && since is None {
       born.push(node.entity)
     }
   }
@@ -47,6 +65,9 @@ fn firm(
   let known : Map[(Int32, String), @plan.Changes] = Map([])
   for one in all {
     let (n, layer, step) = one
+    if since is Some(of) && of != (layer, step.name) {
+      continue
+    }
     let seats = table.seats(root.root, layer)
     let one_turn = n == 0 && step.host is At(_)
     let changes = known.get_or_init((layer, step.name), () => {
@@ -89,6 +110,9 @@ fn firm(
   // Before any rule of a node, and for the last of them, are all of the layers up to its own.
   for n, _ in root.nodes {
     let layer = root.layer_of(n)
+    if since is Some(of) && (layer < of.0 || layer > of.0 + 1) {
+      continue
+    }
     let before = all.filter(one => one.1 <= layer).map(one => one.2)
     out[(n, "")] = {
       where_: [],
@@ -115,8 +139,7 @@ fn @plan.RootPlan::layer_of(self : @plan.RootPlan, node : Int32) -> Int32 {
 /// What is firm for this rule when the node causes it.
 fn Work::firm_for(self : Work, node : Int32, step : @plan.StepPlan) -> Firm {
   self
-  .firms()
-  .get((node, step.name))
+  .firm_of(node, step.name)
   .unwrap_or_else(() => {
     where_: [],
     arms: step.arms.map(_ => false),
@@ -127,7 +150,27 @@ fn Work::firm_for(self : Work, node : Int32, step : @plan.StepPlan) -> Firm {
 ///|
 /// What may change before any of the rules has its turn that the node causes.
 fn Work::firm_at(self : Work, node : Int32) -> Firm {
-  self.firms().get((node, "")).unwrap()
+  self.firm_of(node, "").unwrap()
+}
+
+///|
+/// `rule`: none, for what the node causes, whichever it is.
+fn Work::firm_of(self : Work, node : Int32, rule : String) -> Firm? {
+  if self.since is Some((layer, name)) {
+    let index = self.run.engine.index
+    let now = index.firm_since.get_or_init((self.root.root, layer, name), () => {
+      firm(
+        self.program(),
+        self.root,
+        self.run.engine.table,
+        since=(layer, name),
+      )
+    })
+    if now.get((node, rule)) is Some(firm) {
+      return Some(firm)
+    }
+  }
+  self.firms().get((node, rule))
 }
 
 ///|

@@ -264,7 +264,10 @@ let silent : Array[Example] = [
     "two sums for one column",
     bulbs([], counted=false, wires=w => {
       w.compute(shop.f.used, @m.count(bulb, by=bulb.f.shop))
-      w.compute(shop.f.used, @m.sum(bulb, by=bulb.f.shop, value=bulb.f.times))
+      w.compute(
+        shop.f.used,
+        @m.sum(bulb, by=bulb.f.shop, value=x => x[bulb.f.times]),
+      )
     }),
     ["C8 Shop.used: is computed twice: one of the two would never be seen"],
   ),

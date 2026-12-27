@@ -4,6 +4,8 @@ priv struct Index {
   steps : Map[String, @plan.StepPlan]
   /// Which of them it is, in the order in which they are written down.
   nth : Map[String, Int32]
+  /// The columns of an entity that are computed from rows that may have been there before: they are found by a key.
+  gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]]
   /// The names that more than one of them has.
   shared : Map[String, Unit]
   facts : Facts
@@ -16,9 +18,10 @@ priv struct Index {
   waits_above : Map[String, Array[@locks.Above]]
   /// Those of them that are taken from a line in which a row stands by its own cells, and their places.
   lines : Map[String, Array[(Int32, @plan.DerivedPlan)]]
-  /// Of each entity the columns by which rows are looked for: the references, and those that stand in a key.
+  /// Of each entity the columns by which rows are looked for: the references, those that stand in a key, and those
+  /// by which others count them.
   found_by : Map[String, Array[String]]
-  /// The entities of which a rule can remove a row.
+  /// The entities of which a rule can remove a row, or a row can go by itself.
   can_go : Map[String, Unit]
   /// Those with a key that replays of which a rule makes rows that go by when that was received.
   by_received : Array[String]
@@ -27,6 +30,8 @@ priv struct Index {
   once : Map[(String, String), Unit]
   /// What stays as it is until the turn of a rule comes, once it has been asked of this root.
   firm : Map[@plan.RootKey, Map[(Int32, String), Firm]]
+  /// The same once all is done that comes before a rule, by its layer and its name.
+  firm_since : Map[(@plan.RootKey, Int32, String), Map[(Int32, String), Firm]]
 }
 
 ///|
@@ -43,18 +48,26 @@ fn Index::new(program : @plan.Program) -> Index {
   }
   let taken : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
+  let gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   for place, d in program.derived {
     taken.get_or_init(d.source, () => []).push((place, d))
     if @land.line_in_sql(d) is Some(_) {
       lines.get_or_init(d.source, () => []).push((place, d))
     }
+    if d.by is Alike(_) {
+      gathers.get_or_init(d.entity, () => []).push((place, d))
+    }
   }
+  let facts = Facts::new(program)
   let found_by : Map[String, Array[String]] = Map([])
   for entity in program.entities {
     let keyed = match program.limits_of(entity.name) {
       Some(limits) =>
         limits.keys.iter().flat_map(k => k.columns.iter()).collect()
       None => []
+    }
+    for d in facts.sources.get(entity.name).unwrap_or([]) {
+      keyed.append(d.by.columns())
     }
     found_by[entity.name] = entity.columns
       .iter()
@@ -114,11 +127,15 @@ fn Index::new(program : @plan.Program) -> Index {
       }
     }
   }
+  for entity, _ in facts.projects {
+    can_go[entity] = ()
+  }
   {
     steps,
     nth,
+    gathers,
     shared,
-    facts: Facts::new(program),
+    facts,
     taken,
     checked_below,
     checks_above,
@@ -130,6 +147,7 @@ fn Index::new(program : @plan.Program) -> Index {
     shut: shut_doors(steps),
     once: written_once(program),
     firm: Map([]),
+    firm_since: Map([]),
   }
 }
 
@@ -153,13 +171,5 @@ fn written_once(program : @plan.Program) -> Map[(String, String), Unit] {
 /// The node on whose rows this line hangs, be it by way of other lines. None where it hangs on what
 /// the decision asks for, or on what `whose` finds.
 fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
-  match self.rows[line].reach {
-    Layer(_) | Item(_) | Cause | Received => Some(0)
-    Told(node~, _)
-    | Keyed(node~, key=_, _)
-    | Row(node~)
-    | Hosts(node~, rule=_) => Some(node)
-    Along(line~, _) | Within(line~, _) => self.node_of(line)
-    Read(_) | ReadAnchor(_) | Tied(_) => None
-  }
+  @plan.node_of(self.rows, line)
 }

@@ -549,7 +549,7 @@ fn made(names : Names) -> Made {
       )
       w.compute(
         b.large,
-        @m.sum(item, by=i.up, value=i.n, where_=r => {
+        @m.sum(item, by=i.up, value=x => x[i.n], where_=r => {
           r[i.price].more(@m.amount(@m.units(5, scale=0)))
         }),
       )

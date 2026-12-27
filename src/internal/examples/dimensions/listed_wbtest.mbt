@@ -17,6 +17,9 @@ let names : Array[(String, String?)] = {
     ("formula Latest", None),
     ("formula Earliest", None),
     ("formula Lookup", None),
+    ("kept by Refers", None),
+    ("kept by Alike", None),
+    ("rows that stand for others", None),
     ("limit keys", None),
     ("limit gates", None),
     ("limit checks", None),
@@ -57,7 +60,7 @@ let names : Array[(String, String?)] = {
     ),
     ("found ById", None),
     ("found ByMaybe", elsewhere("counted/odd_wbtest")),
-    ("found ByKey", elsewhere("counted/switches_wbtest")),
+    ("found ByKey", None),
     ("found OrBorn", None),
     ("found OwnRow", None),
     ("found Each", None),
@@ -85,6 +88,20 @@ fn names_in(program : @plan.Program) -> Array[String] {
         Lookup(_) => "formula Lookup"
       },
     )
+  }
+  for d in program.derived {
+    see(
+      match d.by {
+        Refers(_) => "kept by Refers"
+        Alike(_) => "kept by Alike"
+      },
+    )
+  }
+  for e in program.entities {
+    let { name: _, columns: _, projects, } = e
+    if projects is Some(_) {
+      see("rows that stand for others")
+    }
   }
   for limits in program.limits {
     let {
@@ -200,6 +217,8 @@ fn Kind::stands_for(self : Kind) -> String {
     Latest => "formula Latest"
     Earliest => "formula Earliest"
     Lookup => "formula Lookup"
+    Stands => "rows that stand for others"
+    Turned => "kept by Alike"
     Key => "limit keys"
     Finds => "found OrBorn"
     Gate => "limit gates"
@@ -229,23 +248,25 @@ fn Kind::nth(self : Kind) -> Int32 {
     Latest => 2
     Earliest => 3
     Lookup => 4
-    Key => 5
-    Finds => 6
-    Gate => 7
-    Check => 8
-    Apart => 9
-    OneOf => 10
-    OnRemove => 11
-    Sequence => 12
-    All => 13
-    One => 14
-    Closed => 15
-    Sweep => 16
-    Enters => 17
-    Born => 18
-    Timer => 19
-    Process => 20
-    Query => 21
+    Stands => 5
+    Turned => 6
+    Key => 7
+    Finds => 8
+    Gate => 9
+    Check => 10
+    Apart => 11
+    OneOf => 12
+    OnRemove => 13
+    Sequence => 14
+    All => 15
+    One => 16
+    Closed => 17
+    Sweep => 18
+    Enters => 19
+    Born => 20
+    Timer => 21
+    Process => 22
+    Query => 23
   }
 }
 

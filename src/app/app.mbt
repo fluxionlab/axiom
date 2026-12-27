@@ -76,18 +76,20 @@ fn found_in(
 /// have mistakes too.
 pub fn listing(modules : Array[@model.Module]) -> String {
   let plans = plans(modules)
-  let remarks = @check.remarks(plans).map(f => "\{f.at}: \{f.what}\n")
   let judged = if found_in(modules, plans) is [] {
     Some(@meet.judged(@check.program(plans)))
   } else {
     None
   }
-  let told = @listing.listing(plans, judged~)
-  if remarks is [] {
-    told
-  } else {
-    "\{told}== nobody has said whether it is personal\n\{remarks.join("")}"
+  let out = StringBuilder()
+  out.write_string(@listing.listing(plans, judged~))
+  for kind in @check.remarks(plans) {
+    out.write_string("== \{kind.0}\n")
+    for f in kind.1 {
+      out.write_string("\{f.at}: \{f.what}\n")
+    }
   }
+  out.to_string()
 }
 
 ///|

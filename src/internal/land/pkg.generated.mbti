@@ -219,9 +219,10 @@ pub(all) struct Standing {
 pub struct Tables {
   // private fields
 }
+pub async fn Tables::alike(Self, &@driver.TransactionConn, String, Array[String], Array[Map[String, @plan.Value]]) -> Array[Array[@plan.Stored]] raise @run.Stop
 pub fn Tables::bind(Self, @plan.TypePlan, @plan.Value) -> @driver.SqlValue raise @run.Stop
 pub fn Tables::columns(Self, String, String) -> String
-pub async fn Tables::first_in_lines(Self, &@driver.TransactionConn, @plan.DerivedPlan, Array[String], Int32) -> Array[Array[@plan.Stored]] raise @run.Stop
+pub async fn Tables::first_in_lines(Self, &@driver.TransactionConn, @plan.DerivedPlan, Array[Map[String, @plan.Value]], Int32) -> Array[Array[@plan.Stored]] raise @run.Stop
 pub fn Tables::has_mark(Self, String, String) -> Bool
 pub fn Tables::key_holds(Self, String, Int32, String) -> String raise @run.Stop
 pub fn Tables::new(@plan.Program, @driver.Dialect) -> Self

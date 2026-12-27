@@ -65,6 +65,9 @@ pub(all) struct Does {
   mut goes : Bool
   /// Others are taken away along with it.
   mut along : Bool
+  /// Such a row is there as long as any are that it stands for, and these change. No rule does that by itself: who is
+  /// first of two that both do so makes no difference.
+  mut stands : Bool
 }
 
 ///|
@@ -153,6 +156,7 @@ pub fn Program::touches(
     }
     look.then(then, entity, about)
   }
+  look.stand_for_these()
   for one in self.said {
     let { rule, as_read, } = one
     if rule == step.name {
@@ -197,6 +201,7 @@ pub fn Program::handed(self : Program, ask : AskPlan) -> Touches {
     decides: _,
   } = ask
   appends.each(entity => look.comes(entity))
+  look.stand_for_these()
   look.out
 }
 
@@ -211,6 +216,28 @@ pub fn Program::goes_by(self : Program, derived : DerivedPlan) -> Touches {
   }
   look.computed(derived, Other)
   look.out
+}
+
+///|
+/// The rows that stand for others come with the first of these and go with the last, and there may be some that stand for
+/// them in turn.
+fn Looking::stand_for_these(self : Looking) -> Unit {
+  let left = self.program.entities.filter(one => one.projects is Some(_))
+  for ;; {
+    let moved = self.program.moved_by(self.out)
+    let before = left.length()
+    left.retain(one => {
+      guard one.projects is Some(derived) &&
+        moved.contains((one.name, derived.column)) else {
+        return true
+      }
+      self.does(There(one.name)).stands = true
+      false
+    })
+    if left.length() == before {
+      break
+    }
+  }
 }
 
 ///|
@@ -236,6 +263,7 @@ fn Looking::does(self : Looking, kind : Kind) -> Does {
     comes: false,
     goes: false,
     along: false,
+    stands: false,
   })
 }
 
@@ -312,7 +340,11 @@ fn Looking::computed(
   let line : Spoken = { host: ("", Other), line: (source, Other), event: "", }
   let of_rows = () => {
     self.which(source)
-    self.cell(source, by, Other)
+    by.columns().each(column => self.cell(source, column, Other))
+    // Whose they are is told by what stands in the key of the row that has the column.
+    if by is Alike(pairs) {
+      pairs.each(pair => self.cell(entity, pair.1, whose))
+    }
     self.reads(where_, line)
   }
   match formula {
@@ -689,7 +721,7 @@ fn Touches::minds(self : Touches, at : Kind, does : Does) -> Bool {
   !self.as_read.contains(at) ||
   (
     at is There(entity) &&
-    (does.goes || does.along) &&
+    (does.goes || does.along || does.stands) &&
     self.does
     .iter()
     .any(one => one.0.entity() == entity && (one.0 is Cell(_, _) || one.1.goes))
@@ -770,7 +802,8 @@ fn Does::changes(self : Does, kind : Kind, asks : Asks) -> Bool {
     Next(_, _) => false
     // A new row is nothing to whoever knows his own by its id: the engine gives a row its id when it is born, there is no
     // way to declare one, and so no other rule of the layer can have it.
-    There(_) => (self.comes && asks.which) || self.goes || self.along
+    There(_) =>
+      (self.comes && asks.which) || self.goes || self.along || self.stands
   }
 }
 
@@ -830,7 +863,10 @@ fn Touches::turns_meet(
     let asked = match kind {
       Cell(_, _) => of_another(asks)
       Next(_, _) => false
-      There(_) => (does.comes && asks.which) || (does.goes && of_another(asks))
+      There(_) =>
+        (does.comes && asks.which) ||
+        does.stands ||
+        (does.goes && of_another(asks))
     }
     if asked {
       asks

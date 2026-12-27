@@ -311,6 +311,10 @@ pub fn listing(
     ..section("callers", kinds(written.callers, entities, teller)),
     ..section("claims", claims(written.expressions, teller)),
     ..section("columns", columns(entities, callers, teller)),
+    ..section(
+      "rows nobody writes, there as long as others are",
+      projected(entities, teller),
+    ),
     ..section("rows that never overlap", never_overlap(limits, teller)),
     ..section(
       "personal data that is reported, and whose it is",
@@ -733,6 +737,30 @@ fn erased_on(
     } else {
       ["\{name}: \{on.join(", ")}"]
     }
+  })
+}
+
+///|
+fn projected(
+  entities : Array[@plan.EntityPlan],
+  teller : @words.Teller,
+) -> Array[Array[String]] {
+  entities.filter_map(e => {
+    guard e.projects is Some({ by: Alike(pairs), .. } as d) else { return None }
+    let same = pairs.map(p => {
+      if p.0 == p.1 {
+        p.0
+      } else {
+        "\{p.1} (there \{p.0})"
+      }
+    })
+    let which = match d.where_ {
+      Lit(Bool(true)) => ""
+      cond => " of which \{teller.expr(cond)}"
+    }
+    Some([
+      "\{e.name}: one for all \{d.source} with the same \{same.join(", ")}, as long as there is one\{which}; \{d.column} is how many there are",
+    ])
   })
 }
 

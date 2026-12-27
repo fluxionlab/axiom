@@ -192,6 +192,11 @@ async fn Work::layer(
   for row in touched {
     seen[row] = ()
   }
+  for row, _ in self.ledger.stands_for {
+    if self.store.now.get(row) is Some(Some(_)) {
+      seen[row] = ()
+    }
+  }
   let doors = self.run.engine.index.shut
   let come = seen.keys().collect()
   let kept = AsKept::new(self, start)
@@ -480,11 +485,11 @@ priv struct Doers {
   start : Touched
   /// The columns of rows of which some rule is on record that it has changed them.
   named : Map[(@plan.RowKey, String), Unit]
-  /// By the source of a derived column and the column it goes by, and then by the host: the rows that were or
-  /// are below it, each with who has changed it, in the order of the rules.
-  rows : Map[(String, String), Map[String, Array[@land.Origins]]]
+  /// By the entity of a derived column, its source and the columns it goes by, and then by the group: the rows that
+  /// were or are of it, each with who has changed it, in the order of the rules.
+  rows : Map[(String, String, String), Map[String, Array[@land.Origins]]]
   /// The same of the derived columns that have changed.
-  totals : Map[(String, String), Map[String, Array[Place]]]
+  totals : Map[(String, String, String), Map[String, Array[Place]]]
 }
 
 ///|
@@ -514,6 +519,17 @@ async fn Work::together(
   guard !self.ledger.totals.is_empty() else { return }
   let doers = Doers::new(order, start)
   for at, before in self.ledger.totals {
+    if self.derived_at(at) is Some(d) &&
+      self.projects(d) &&
+      at is Cell(row, _) &&
+      (before is Int(n) && n > 0L) !=
+      (self.ask(() => self.store.get(row)) is Some(_)) {
+      // It was made, or has gone, because of all of them.
+      let by = self.fed_by(at, doers)
+      self.say_who(row, None, by)
+      self.say_who(row, Some(d.column), by)
+      continue
+    }
     guard at is Cell(row, column) &&
       !doers.named.contains((row, column)) &&
       self.ask(() => self.store.get(row)) is Some(now) &&
@@ -529,14 +545,14 @@ async fn Work::together(
 async fn Work::hosts_of(
   self : Work,
   key : @plan.RowKey,
-  by : String,
+  d : @plan.DerivedPlan,
   start : Touched,
 ) -> Array[String] {
   let was = self.at_start(key, start)
   let out = []
   for row in [was, self.ask(() => self.store.get(key))] {
     if row is Some(row) &&
-      row.cells.get(by) is Some(Text(host)) &&
+      self.ask(() => self.store.group_in(d, row.cells)) is Some(host) &&
       !out.contains(host) {
       out.push(host)
     }
@@ -562,13 +578,18 @@ async fn Work::fed_by(
       }
     }
   }
-  let line = (derived.source, derived.by)
+  let line = (derived.entity, derived.source, line_of(derived, "").column)
+  let group = match self.ledger.stands_for.get(host) {
+    Some((group, _)) => Some(group)
+    None => self.ask(() => self.store.group_of(derived, host.id))
+  }
+  guard group is Some(group) else { return out }
   if !doers.rows.contains(line) {
     let rows : Map[String, Array[@land.Origins]] = Map([])
     for one in doers.order {
       for key, by in one.origins {
         guard key.entity == derived.source else { continue }
-        for host in self.hosts_of(key, derived.by, doers.start) {
+        for host in self.hosts_of(key, derived, doers.start) {
           rows.get_or_init(host, () => []).push(by)
         }
       }
@@ -579,20 +600,20 @@ async fn Work::fed_by(
       guard from is Cell(key, _) && key.entity == derived.source else {
         continue
       }
-      for host in self.hosts_of(key, derived.by, doers.start) {
+      for host in self.hosts_of(key, derived, doers.start) {
         totals.get_or_init(host, () => []).push(from)
       }
     }
     doers.totals[line] = totals
   }
-  for by in doers.rows[line].get(host.id).unwrap_or([]) {
+  for by in doers.rows[line].get(group).unwrap_or([]) {
     add(by.row)
     for column in asked {
       add(by.cells.get(column).unwrap_or([]))
     }
   }
   // It may be computed from what is so itself.
-  for from in doers.totals[line].get(host.id).unwrap_or([]) {
+  for from in doers.totals[line].get(group).unwrap_or([]) {
     if from is Cell(key, column) &&
       asked.contains(column) &&
       !doers.named.contains((key, column)) {

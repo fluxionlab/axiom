@@ -74,6 +74,7 @@ test "large objects need a place to be kept" {
     columns: [
       { name: "scan", ty: Opt(Blob), how: Fixed, owners: [], group: None, },
     ],
+    projects: None,
   }
   let said = try
     Env::new(

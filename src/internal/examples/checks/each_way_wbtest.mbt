@@ -193,7 +193,7 @@ let each_way : Array[Example] = [
   yes(
     "sum_of_the_row",
     "a sum without a condition",
-    kept_of_bulbs(@m.sum(bulb, by=bulb.f.shop, value=bulb.f.times)),
+    kept_of_bulbs(@m.sum(bulb, by=bulb.f.shop, value=x => x[bulb.f.times])),
   ),
   // Names of rules the kernel makes itself.
   no(

@@ -1,5 +1,7 @@
 ///|
-/// The rows of an entity that point at one with this column.
+/// The rows of an entity that point at one with this column; or that have the same as the others of a group in some
+/// columns, and then `of` is the name of the group (see `Store::group_in`), and all of them are named here, each with
+/// the one it has to be the same as: by the same two columns the other way round it is another group.
 #derive(Eq, Hash)
 priv struct Children {
   entity : String
@@ -16,6 +18,8 @@ priv struct Store {
   /// None where the row is not there.
   base : Map[@plan.RowKey, @plan.Stored?]
   sets : Map[Children, Array[String]]
+  /// What the rows have in each of the columns, for those that are told by that and not by a reference.
+  alike : Map[Children, @plan.Cells]
   /// The same, to ask whether one is among them.
   members : Map[Children, (Array[String], Map[String, Unit])]
   keyed : Map[String, Array[String]]
@@ -47,6 +51,7 @@ fn Store::new(tables : @land.Tables, program : @plan.Program) -> Store {
     program,
     base: Map([]),
     sets: Map([]),
+    alike: Map([]),
     members: Map([]),
     keyed: Map([]),
     firsts: Map([]),
@@ -147,8 +152,10 @@ fn Store::children(
     self.lacks.sets[set] = ()
     raise NotRead(Host, [])
   }
-  let points = (row : @plan.Stored) => {
-    row.cells.get(set.column) == Some(Text(set.of))
+  let points = (row : @plan.Stored) => self.belongs(set, row.cells)
+  let by = match self.alike.get(set) {
+    Some(cells) => cells.to_array()
+    None => [(set.column, @plan.Value::Text(set.of))]
   }
   let out = ids.filter(id => {
     match self.now.get({ entity: set.entity, id, }) {
@@ -157,13 +164,118 @@ fn Store::children(
       None => true
     }
   })
-  for one in self.now.with_these(set.entity, [(set.column, Text(set.of))]) {
+  for one in self.now.with_these(set.entity, by) {
     let (key, row) = one
     if points(row) && !self.among(set, ids, key.id) {
       out.push(key.id)
     }
   }
   out
+}
+
+///|
+/// Whether a row that is so is one of these.
+fn Store::belongs(self : Store, set : Children, cells : @plan.Cells) -> Bool {
+  match self.alike.get(set) {
+    Some(all) => all.iter().all(one => cells.get(one.0) == Some(one.1))
+    None => cells.get(set.column) == Some(Text(set.of))
+  }
+}
+
+///|
+/// The group in which a row that is so counts for this column: by a reference it is the id of the host. By what the
+/// rows have in common it is the name of the key, and that stands whether anybody has it or not.
+fn Store::group_in(
+  self : Store,
+  d : @plan.DerivedPlan,
+  cells : @plan.Cells,
+) -> String? raise @eval.Short {
+  match d.by {
+    Refers(column) =>
+      match cells.get(column) {
+        Some(Text(host)) => Some(host)
+        _ => None
+      }
+    Alike(_) =>
+      match d.by.key(cells) {
+        Some(key) => Some(self.group_with(d, key))
+        None => None
+      }
+  }
+}
+
+///|
+/// The group of those whose host has this key.
+fn Store::group_with(
+  self : Store,
+  d : @plan.DerivedPlan,
+  key : @plan.Cells,
+) -> String raise @eval.Short {
+  guard d.by is Alike(pairs) &&
+    self.program.key_of_group(d) is Some(nth) &&
+    @names.key_lock(d.entity, nth, self.key_plan(d.entity, nth), key)
+    is Some(name) else {
+    raise Wrong("\{d.entity}.\{d.column} goes by no key")
+  }
+  let set = line_of(d, name)
+  if !self.alike.contains(set) {
+    let cells : @plan.Cells = Map([])
+    for pair in pairs {
+      cells[pair.0] = key.get(pair.1).unwrap_or(Null)
+    }
+    self.alike[set] = cells
+  }
+  name
+}
+
+///|
+/// The group that counts for this row. None where it lacks something of its key, or is not there.
+fn Store::group_of(
+  self : Store,
+  d : @plan.DerivedPlan,
+  host : String,
+) -> String? raise @eval.Short {
+  guard d.by is Alike(pairs) else { return Some(host) }
+  guard self.get({ entity: d.entity, id: host, }) is Some(row) else {
+    return None
+  }
+  let key : @plan.Cells = Map([])
+  for pair in pairs {
+    match row.cells.get(pair.1) {
+      None | Some(Null | Gone) => return None
+      Some(value) => key[pair.1] = value
+    }
+  }
+  Some(self.group_with(d, key))
+}
+
+///|
+/// The rows this group counts for. In the middle of a dispatch there can be two: see `with_key`.
+fn Store::hosts_in(
+  self : Store,
+  d : @plan.DerivedPlan,
+  of : String,
+) -> Array[String] raise @eval.Short {
+  guard d.by is Alike(pairs) else { return [of] }
+  guard self.program.key_of_group(d) is Some(nth) &&
+    self.alike.get(line_of(d, of)) is Some(cells) else {
+    raise Wrong("\{d.entity}.\{d.column} has no such group")
+  }
+  let key : @plan.Cells = Map([])
+  for pair in pairs {
+    key[pair.1] = cells.get(pair.0).unwrap_or(Null)
+  }
+  self.with_key(d.entity, nth, key)
+}
+
+///|
+/// The rows of this group.
+fn line_of(d : @plan.DerivedPlan, of : String) -> Children {
+  let column = match d.by {
+    Refers(column) => column
+    Alike(pairs) => pairs.map(p => "\{p.0} is \{p.1}").join(", ")
+  }
+  { entity: d.source, column, of, }
 }
 
 ///|
@@ -193,7 +305,7 @@ fn Store::in_line(
   d : @plan.DerivedPlan,
   host : String,
 ) -> Array[String] raise @eval.Short {
-  let set : Children = { entity: d.source, column: d.by, of: host, }
+  let set = line_of(d, host)
   if self.sets.contains(set) || @land.line_in_sql(d) is None {
     return self.children(set)
   }
@@ -225,7 +337,7 @@ fn Store::in_line(
   for key, row in self.now {
     if key.entity == d.source &&
       row is Some(row) &&
-      row.cells.get(d.by) == Some(Text(host)) {
+      self.belongs(set, row.cells) {
       out.push(key.id)
     }
   }
@@ -235,8 +347,7 @@ fn Store::in_line(
 ///|
 /// Whether the row is one of these as the database has it, as far as it was read.
 fn Store::stood_in(self : Store, row : @plan.RowKey, set : Children) -> Bool {
-  self.base.get(row) is Some(Some(was)) &&
-  was.cells.get(set.column) == Some(Text(set.of))
+  self.base.get(row) is Some(Some(was)) && self.belongs(set, was.cells)
 }
 
 ///|
@@ -297,7 +408,7 @@ fn Store::key_plan(
 
 ///|
 /// Reads what was found missing: one statement for the rows of an entity, one for all that point at some
-/// with the same column, one for all that are looked for by the same key, and one for the first of all lines
+/// with the same column or have the same in some columns, one for all that are looked for by the same key, and one for the first of all lines
 /// a column is taken from.
 async fn Store::fetch(
   self : Store,
@@ -326,7 +437,12 @@ async fn Store::fetch(
     }
   }
   let by_column : Map[(String, String), Array[String]] = Map([])
+  let by_what : Map[(String, String), Array[Children]] = Map([])
   for set, _ in self.lacks.sets {
+    if self.alike.contains(set) {
+      by_what.get_or_init((set.entity, set.column), () => []).push(set)
+      continue
+    }
     by_column.get_or_init((set.entity, set.column), () => []).push(set.of)
   }
   for at, all in by_column {
@@ -357,18 +473,28 @@ async fn Store::fetch(
       }
     }
   }
+  for at, all in by_what {
+    let cells = all.map(set => self.alike[set])
+    let columns = cells[0].keys().collect()
+    let found = self.tables.alike(tx, at.0, columns, cells)
+    for i, set in all {
+      self.sets[set] = self.brought(found[i])
+    }
+  }
   let by_line : Map[(Int32, Int32), Array[String]] = Map([])
   for at, many in self.lacks.firsts {
     by_line.get_or_init((at.0, many), () => []).push(at.1)
   }
   for at, hosts in by_line {
     let (place, many) = at
-    let found = self.tables.first_in_lines(
-      tx,
-      self.program.derived[place],
-      hosts,
-      many,
-    )
+    let d = self.program.derived[place]
+    let these = hosts.map(host => {
+      match (self.alike.get(line_of(d, host)), d.by) {
+        (None, Refers(column)) => Map([(column, @plan.Value::Text(host))])
+        (cells, _) => cells.unwrap_or(Map([]))
+      }
+    })
+    let found = self.tables.first_in_lines(tx, d, these, many)
     for i, host in hosts {
       let ids = found[i].map(row => row.key.id)
       ignore(self.brought(found[i]))

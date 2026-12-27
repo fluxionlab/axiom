@@ -62,7 +62,7 @@ fn ladder(
       rung.f.above,
       @m.count(rung, by=rung.f.up.present(), where_=_ => @m.lit(true)),
     )
-    w.compute(rail.f.sum, @m.sum(rung, by=rung.f.rail, value=rung.f.n))
+    w.compute(rail.f.sum, @m.sum(rung, by=rung.f.rail, value=x => x[rung.f.n]))
   })
 }
 

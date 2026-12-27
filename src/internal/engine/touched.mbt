@@ -212,14 +212,14 @@ fn Work::moved(
 }
 
 ///|
-/// The host in whose line the row stands, and where, as `@derive.pick` has it. Its own cells tell that: see
+/// The group in whose line the row stands, and where, as `@derive.pick` has it. Its own cells tell that: see
 /// `@land.line_in_sql`.
 fn Work::stands(
   self : Work,
   d : @plan.DerivedPlan,
   row : @plan.Stored,
 ) -> (String, Stood)? raise @eval.Short {
-  guard row.cells.get(d.by) is Some(Text(host)) &&
+  guard self.store.group_in(d, row.cells) is Some(host) &&
     d.formula is (Latest(by~, ..) | Earliest(by~, ..)) else {
     return None
   }
@@ -243,9 +243,10 @@ fn Work::first_in_line(
   host : String,
 ) -> Array[String] raise @eval.Short {
   let store = self.store
-  let set : Children = { entity: d.source, column: d.by, of: host, }
+  let set = line_of(d, host)
   // No row of the database points at one that this dispatch has made.
-  if self.made.contains({ entity: d.entity, id: host, }) &&
+  if d.by is Refers(_) &&
+    self.made.contains({ entity: d.entity, id: host, }) &&
     !store.sets.contains(set) {
     store.sets[set] = []
   }

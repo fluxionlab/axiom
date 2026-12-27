@@ -631,6 +631,7 @@ async fn each_by_its_own(driver : &@driver.DatabaseDriver) -> Unit {
             owners: [],
             group: None,
           }),
+          projects: None,
         },
       ],
       limits: [

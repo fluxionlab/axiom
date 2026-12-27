@@ -83,8 +83,14 @@ async fn asked_twice_in(
       two_calls.part(),
     ],
     wires=w => {
-      w.compute(keg.f.given, @m.sum(gift, by=gift.f.keg, value=gift.f.n))
-      w.compute(keg.f.called, @m.sum(call, by=call.f.keg, value=call.f.n))
+      w.compute(
+        keg.f.given,
+        @m.sum(gift, by=gift.f.keg, value=x => x[gift.f.n]),
+      )
+      w.compute(
+        keg.f.called,
+        @m.sum(call, by=call.f.keg, value=x => x[call.f.n]),
+      )
       w.when_asked(two_calls, (i, _) => rules(i))
     },
   )

@@ -532,7 +532,7 @@ let orders : @m.Module = @m.module_(
     })
     w.compute(
       order.f.received,
-      @m.sum(receipt, by=receipt.f.order, value=receipt.f.amount, where_=r => {
+      @m.sum(receipt, by=receipt.f.order, value=x => x[receipt.f.amount], where_=r => {
         r[receipt.f.state].among([Counted])
       }),
     )
