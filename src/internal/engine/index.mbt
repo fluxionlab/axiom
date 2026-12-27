@@ -14,6 +14,8 @@ priv struct Index {
   /// Of each entity the columns by which rows are looked for: the references, those that stand in a key, and those
   /// by which others count them.
   found_by : Map[String, Array[String]]
+  /// The columns that tell of which group a row is, by what stands in them.
+  groups : Map[(String, String), Unit]
   /// The entities whose rows are there as long as others are, by how many there are of these.
   projects : Map[String, @plan.DerivedPlan]
   /// The entities of which a rule can remove a row, or a row can go by itself.
@@ -37,12 +39,16 @@ fn Index::new(program : @plan.Program) -> Index {
   let sources : Map[String, Array[@plan.DerivedPlan]] = Map([])
   let lines : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
   let gathers : Map[String, Array[(Int32, @plan.DerivedPlan)]] = Map([])
+  let groups : Map[(String, String), Unit] = Map([])
   for place, d in program.derived {
     derived[(d.entity, d.column)] = d
     if @land.line_in_sql(d) is Some(_) {
       lines.get_or_init(d.source, () => []).push((place, d))
     }
-    if d.by is Alike(_) {
+    if d.by is Alike(pairs) {
+      for pair in pairs {
+        groups[(d.source, pair.0)] = ()
+      }
       gathers.get_or_init(d.entity, () => []).push((place, d))
     }
     if !(d.formula is Lookup(_)) {
@@ -102,6 +108,7 @@ fn Index::new(program : @plan.Program) -> Index {
     nth,
     derived,
     projects,
+    groups,
     sources,
     gathers,
     lines,

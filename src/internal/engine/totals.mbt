@@ -78,6 +78,18 @@ async fn Work::spread(
           derived.own_columns().iter().all(c => was.get(c) == now.get(c)) {
           continue
         }
+        // Nor where it counts as before, though the state is another by which it does.
+        if view(was) is Some(was) &&
+          view(now) is Some(now) &&
+          self.ask(() => {
+            self.quietly(() => {
+              @derive.stands_same(derived, ty~, was~, now~, named=key => {
+                self.store.group_with(derived, key)
+              })
+            })
+          }) {
+          continue
+        }
         let group = (cells : @plan.Cells?) => {
           match cells {
             Some(cells) => self.ask(() => self.store.group_in(derived, cells))

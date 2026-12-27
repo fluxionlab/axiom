@@ -441,7 +441,7 @@ fn Guess::row_known(self : Guess, row : @plan.RowKey) -> Known {
 ///|
 /// Whether what stands in this column may be gone by to say that two do not meet, as long as nobody before has
 /// written it: it never changes, or it is a state. A reference that may be changed is not, though nobody
-/// changes it in this dispatch: it tells which row it leads to, and no more. See `Guess::lasts`.
+/// changes it in this dispatch: it tells which row it leads to, and no more. So does what tells a group. See `Guess::lasts`.
 fn Work::may_rule_out(self : Work, row : @plan.RowKey, column : String) -> Bool {
   self.steady(Cell(row, column)) ||
   (
@@ -459,7 +459,13 @@ fn Guess::known(self : Guess, row : @plan.RowKey, cells : @plan.Cells) -> Known 
       guard cells.get(column.name) is Some(value) else { continue }
       let stays = self.work.steady(Cell(row, column.name)) ||
         (
-          (column.how is State(_) || column.ty.points_to() is Some(_)) &&
+          (
+            column.how is State(_) ||
+            column.ty.points_to() is Some(_) ||
+            self.work.run.engine.index.groups.contains(
+              (row.entity, column.name),
+            )
+          ) &&
           !self.moves(row, column.name)
         )
       if stays {

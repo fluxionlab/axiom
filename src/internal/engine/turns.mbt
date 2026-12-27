@@ -609,8 +609,8 @@ async fn Work::mays_ahead(
     }
   }
   self.births_ahead(ahead, coming~)
-  self.pointed_at_ahead(calls, mays)
-  self.lines_ahead(self.lines_of(mays, coming))
+  let into = self.pointed_at_ahead(calls, mays)
+  self.lines_ahead(self.lines_of(mays, coming, into))
 }
 
 ///|
@@ -938,17 +938,20 @@ async fn Work::has_rows_of(self : Work, one : Ran) -> Bool {
 
 ///|
 /// A rule may make rows point at others, and those have to be there. Reads them for all rows of all rules at
-/// once, as far as it can be told now which they are; the rest is read when its turn comes.
+/// once, as far as it can be told now which they are; the rest is read when its turn comes. Gives back the lines
+/// that rows come into where a rule says of which group they are: the place of the column, and the group.
 async fn Work::pointed_at_ahead(
   self : Work,
   calls : Array[Call],
   mays : Array[May],
-) -> Unit {
+) -> Map[(Int32, String), Unit] {
+  let into : Map[(Int32, String), Unit] = Map([])
   let all : Array[(@plan.StepPlan, @plan.RowKey?, Eyes)] = []
   for i, call in calls {
     let step = call.step
     let leads = (column : String) => {
-      self.leads_to(step.entity, column) is Some(_)
+      self.leads_to(step.entity, column) is Some(_) ||
+      self.run.engine.index.groups.contains((step.entity, column))
     }
     guard step.arms
       .iter()
@@ -981,9 +984,11 @@ async fn Work::pointed_at_ahead(
       }
     }
   }
-  self.read_ahead(all, one => {
+  self.read_ahead(all, even_one=true, one => {
     let (step, host, eyes) = one
+    let then : @plan.Cells = Map([])
     let look = (column : String, value : @plan.Value) => {
+      then[column] = value
       if self.leads_to(step.entity, column) is Some(entity) &&
         value is Text(id) &&
         !is_foretold(id) {
@@ -1019,12 +1024,53 @@ async fn Work::pointed_at_ahead(
             _ => ()
           }
         }
+        if host is Some(row) && self.store.get(row) is Some(was) {
+          self.comes_into(row.entity, was.cells, then, into)
+        }
+        then.clear()
       }
       if yes == Some(true) {
         break
       }
     }
   })
+  into
+}
+
+///|
+/// The lines a row comes into when these columns of it are written.
+fn Work::comes_into(
+  self : Work,
+  entity : String,
+  was : @plan.Cells,
+  then : @plan.Cells,
+  into : Map[(Int32, String), Unit],
+) -> Unit raise @eval.Short {
+  let now = was.copy()
+  for column, value in then {
+    now[column] = value
+  }
+  for place, d in self.program().derived {
+    guard d.source == entity &&
+      !(d.formula is Lookup(_)) &&
+      d.by.columns().iter().any(c => then.contains(c)) &&
+      self.store.group_in(d, now) is Some(of) &&
+      self.store.group_in(d, was) != Some(of) &&
+      !is_foretold(of) else {
+      continue
+    }
+    let there = self.store
+      .hosts_in(d, of)
+      .iter()
+      .any(id => self.store.get({ entity: d.entity, id, }) is Some(_))
+    if (if there {
+        d.formula is (Latest(..) | Earliest(..))
+      } else {
+        self.begins_with_all(d)
+      }) {
+      into[(place, of)] = ()
+    }
+  }
 }
 
 ///|

@@ -329,13 +329,17 @@ async fn Work::lines_ahead(
 }
 
 ///|
-/// The lines these rules may bring something into or take something out of.
+/// The lines these rules may bring something into or take something out of. `into`: some that are known to be.
 fn Work::lines_of(
   self : Work,
   mays : Array[May],
   coming : Map[@plan.RowKey, Unit],
+  into : Map[(Int32, String), Unit],
 ) -> Map[(Int32, String), Int32] {
   let out : Map[(Int32, String), Int32] = Map([])
+  for at, _ in into {
+    out[at] = 0
+  }
   let touched : Map[@plan.RowKey, Unit] = Map([])
   for may in mays {
     for at, _ in may.does {
@@ -394,6 +398,15 @@ fn Work::is_for_one_there(
 }
 
 ///|
+/// Whether this column of a row that a group makes is told from all of the group when that row comes. Where all are
+/// counted, there are none as long as it is not there.
+fn Work::begins_with_all(self : Work, d : @plan.DerivedPlan) -> Bool {
+  self.run.engine.index.projects.get(d.entity) is Some(one) &&
+  one.column != d.column &&
+  !(one.where_ is Lit(Bool(true)))
+}
+
+///|
 /// The lines these new rows stand in.
 fn Work::lines_with(
   self : Work,
@@ -419,9 +432,12 @@ fn Work::lines_with(
         out[(place, of)] = 0
       }
       if d.source == one.0 &&
-        d.formula is (Latest(..) | Earliest(..)) &&
         self.known_group(() => self.store.group_in(d, one.1)) is Some(of) &&
-        self.is_for_one_there(d, of) {
+        (if self.is_for_one_there(d, of) {
+          d.formula is (Latest(..) | Earliest(..))
+        } else {
+          self.begins_with_all(d)
+        }) {
         out[(place, of)] = 0
       }
     }

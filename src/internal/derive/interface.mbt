@@ -117,6 +117,38 @@ pub fn touched(
 }
 
 ///|
+/// Whether the row is where it was in the line an earliest or latest column is taken from, with the same to take: then
+/// it is what it was, whatever else of the row is another. Where that cannot be told, a number being too large, say, it
+/// is not the same: whether anybody needs that number is asked when one is taken.
+pub fn stands_same(
+  derived : @plan.DerivedPlan,
+  ty~ : @plan.TypePlan,
+  was~ : &@eval.View,
+  now~ : &@eval.View,
+  named~ : (@plan.Cells) -> String raise @eval.Short,
+) -> Bool raise @eval.Short {
+  guard derived.formula is (Latest(value~, by~) | Earliest(value~, by~)) else {
+    return false
+  }
+  try {
+    match
+      (
+        placed(derived, by, Some(was), named),
+        placed(derived, by, Some(now), named),
+      ) {
+      (None, None) => true
+      (Some(before), Some(after)) =>
+        before == after &&
+        @eval.value_for(value, ty, was) == @eval.value_for(value, ty, now)
+      _ => false
+    }
+  } catch {
+    Wrong(_) => false
+    error => raise error
+  }
+}
+
+///|
 /// The host a row counts for, and how much it adds there.
 fn added(
   derived : @plan.DerivedPlan,
