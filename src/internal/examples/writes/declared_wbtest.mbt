@@ -41,8 +41,7 @@ test "what is declared and the listing does not tell yet is named there, each by
       #|CloseSlot: rules (does=)
       #|EditOffer.offer_id: the version the caller has looked at (seen=)
       #|EditOffer: a decision (decide=)
-      #|EditOffer: a row written as a whole (rewrites)
-      #|EditOffer: rules (does=)
+      #|EditOffer: rows its decision reads (protects)
       #|EditOffer: what its decision refuses with (refuses)
       #|EditSlot: rules (does=)
       #|Hire: a decision (decide=)
@@ -136,9 +135,9 @@ test "every rule has a name of its own, and every function is found by it" {
       #|ShowPass#1
       #|CloseSlot#1
       #|CloseSlot#2
-      #|EditOffer#1
       #|PlaceOrder#1
       #|SendRefund failed#1
+      #|orders: Edited born#1
       #|SendRefund completed#1
       #|orders: OrderLapses due#1
       #|orders: Receipt.state enters late#1

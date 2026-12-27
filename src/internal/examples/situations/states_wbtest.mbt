@@ -214,7 +214,7 @@ async test "there in the first layer, back in the second, there again in the thi
 let gate_no : @m.Refusal = @m.refusal("GATE", status=409)
 
 ///|
-fn gated_way(gated : Bool) -> @m.Entity[Way] {
+fn gated_way(gated : Bool) -> @m.Pen[Way] {
   @m.pen(
     @m.name("Way"),
     c => {
@@ -229,7 +229,7 @@ fn gated_way(gated : Bool) -> @m.Entity[Way] {
         []
       }
     },
-  ).entity()
+  )
 }
 
 ///|
@@ -245,7 +245,8 @@ async fn passes(
   gated : Bool,
   one_layer : Bool,
 ) -> Unit {
-  let way = gated_way(gated)
+  let way_pen = gated_way(gated)
+  let way = way_pen.entity()
   let mark_pen : @m.Pen[Mark] = @m.pen(@m.name("Mark"), c => {
     way: c.refers("way_id", way.name),
     what: c.col("what", @m.int),

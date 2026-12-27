@@ -505,7 +505,8 @@ pub fn plans_of_modules(
     }
     let parts = m.plan.parts.map(p => {
       guard p is Timer(t) else { return p }
-      let steps = []
+      // What it is given itself comes first, as long as that can be written.
+      let steps = t.steps.copy()
       for m in modules {
         for one in m.due {
           if one.0 == t {

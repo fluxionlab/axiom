@@ -197,11 +197,13 @@ test "what is held by the applications the write side was settled with" {
       #|  [0] User KeyShare Caller, Layer(0), round 0, MakeOffer
       #|Asked("EditOffer")
       #|  0 EditOffer Asked
-      #|  1 Offer Changed(["title", "price"]) <- 0 EditOffer#1 Arm(0) 0
+      #|  1 Edited Born <- 0 EditOffer Decided 0
+      #|  2 Offer Changed(["title", "price"]) <- 1 orders: Edited born#1 Arm(0) 0
       #|  [0] User KeyShare Caller, Layer(0), round 0, EditOffer
       #|  [1] Offer Share Seen, Item("offer_id"), round 0, EditOffer.offer_id
       #|  [2] Offer KeyShare Mine, Item("offer_id"), round 0, EditOffer.offer_id
-      #|  [3] Offer Change Rewrite, 0: hosts of EditOffer#1, round 0, EditOffer#1
+      #|  [3] Offer Change Read, Read(0), rehearsed, EditOffer
+      #|  [4] Offer Change Host, 1: hosts of orders: Edited born#1, node 1, orders: Edited born#1
       #|Asked("PlaceOrder")
       #|  0 PlaceOrder Asked
       #|  1 Order Born <- 0 PlaceOrder#1 Arm(1) 0
@@ -521,7 +523,7 @@ test "each reason a row is held for has a case above" {
   inspect(
     none.map(w => @debug.to_string(w)).join(", "),
     content=(
-      #|TotalUp, GateMove
+      #|Rewrite, TotalUp, GateMove
     ),
   )
 }

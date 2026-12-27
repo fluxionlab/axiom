@@ -221,10 +221,13 @@ fn[V] becomes(
   price : @m.Expr[Offer, V, @m.Decimal],
 ) -> @m.Cases[Offer, V] {
   let over = @m.over_what_came_between(why="whoever edits has seen the version")
-  @m.always(
-    offer_pen.apply(o.set(offer.f.title, title, over~), more=[
-      o.set(offer.f.price, price, over~),
-    ]),
+  offer_pen.in_turn(
+    place=0,
+    @m.always(
+      offer_pen.apply(o.set(offer.f.title, title, over~), more=[
+        o.set(offer.f.price, price, over~),
+      ]),
+    ),
   )
 }
 
