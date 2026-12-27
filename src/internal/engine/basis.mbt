@@ -158,12 +158,7 @@ async fn Work::comes_among(
 ) -> Unit {
   let ledger = self.ledger
   guard ledger.sets is [_, ..] else { return }
-  let by = match ledger.turn {
-    Some(turn) => Some(turn.step.name)
-    None if ledger.handing => None
-    // No rule is left, and somebody is erased or was before.
-    None => Some("the erasing")
-  }
+  let by = ledger.by_whom()
   let gave = ledger.turn.bind(turn => turn.gave.get(key))
   let only_given = by is None ||
     (

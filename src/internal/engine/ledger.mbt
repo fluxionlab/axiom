@@ -151,6 +151,17 @@ async fn Work::decided_rows_count(self : Work) -> Unit {
 }
 
 ///|
+/// Who writes just now: the rule whose turn it is. None where the decision hands over its rows. Where neither is,
+/// no rule is left, and somebody is erased or was before.
+fn Ledger::by_whom(self : Ledger) -> String? {
+  match self.turn {
+    Some(turn) => Some(turn.step.name)
+    None if self.handing => None
+    None => Some("the erasing")
+  }
+}
+
+///|
 /// Somebody goes by what stands there.
 fn Ledger::saw(self : Ledger, at : Place, value? : @plan.Value) -> Unit {
   guard self.mute == 0 else { return }
@@ -214,10 +225,7 @@ fn Ledger::put(
     }
   }
   if grows {
-    let by = match self.turn {
-      Some(turn) => turn.step.name
-      None => "what it hands over"
-    }
+    let by = self.by_whom().unwrap_or("what it hands over")
     self.changed[at] = (self.tick(), by)
   }
 }
