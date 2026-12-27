@@ -342,6 +342,8 @@ pub(all) struct Landing {
   personal : Array[PersonalItem]
   requests : Array[Request]
   concludes : (String, Conclusion)?
+  /// Whose the personal data in them are: what `of_the_erased` has told.
+  whose : Whose
   /// Whom the dispatch erases. The rows with something of his are among the `writes` already.
   erased : Array[Owner]
   troubles : Array[Trouble]
@@ -433,6 +435,34 @@ pub async fn rows_of(
   owners : Array[Owner],
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
   { tables, tx, }.rows_of(owners)
+}
+
+///|
+/// Whose the personal data are that these writes would put down, and of each row the columns with something of
+/// one who has been erased, in this dispatch, as `erased` says, or before. Whoever puts the dispatch together
+/// makes them `Gone`, and with them all that is worked out from them, before he lands it. He holds all rows it
+/// goes by, so that nobody is erased from then on until the commit. `told`: what has been told of the same
+/// dispatch under the locks it holds now; that is not asked again.
+pub async fn of_the_erased(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  writes : Array[Write],
+  erased : Array[Owner],
+  told~ : Whose = Whose::nobody(),
+) -> (Whose, Map[@plan.RowKey, Array[String]]) raise @run.Stop {
+  { tables, tx, }.of_the_erased(writes, erased, told)
+}
+
+///|
+/// Finds out at once what `of_the_erased` will ask for each of these, the states one dispatch goes through, and
+/// puts it into `told`. Whoever goes through them one after the other gives it that.
+pub async fn tell_ahead(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  states : Array[Array[Write]],
+  told : Whose,
+) -> Unit raise @run.Stop {
+  { tables, tx, }.tell_ahead(states, told)
 }
 
 ///|
@@ -566,6 +596,7 @@ pub(all) struct Received {
   host : @plan.RowKey?
   /// By which the other system knows it; unique together with the cause.
   their_key : String?
+  /// By the clock of whoever took it. Which of those with one key came first it does not tell.
   at : Int64
   by : Array[Owner]
   /// Everything, personal data too: it goes to `_Personal_`, the owner still open. No secrets.
@@ -588,6 +619,9 @@ pub(all) enum Kept {
 /// Keeps it. Whether the content is the same is asked without the columns that `OncePlan` says are
 /// the letter's own, and of personal data only as far as they are still kept: a digest of them would
 /// give them away after they are erased. Of two at once only one is `New`.
+///
+/// What is told by one key is numbered in the order in which it is put down, whatever the clocks say. `alone`:
+/// whoever calls has the lock of `key_told_lock`.
 pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,

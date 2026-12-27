@@ -34,6 +34,23 @@ pub fn WhoPlan::own_columns(self : WhoPlan) -> Array[String] {
 }
 
 ///|
+/// The columns of a row it is computed from that a computed column goes by: to which row they belong, whether it
+/// counts, what is taken from it and what tells where it stands. As long as none of them is another, neither is what
+/// comes of it.
+pub fn DerivedPlan::own_columns(self : DerivedPlan) -> Array[String] {
+  let out = [self.by, ..self.where_.own_columns(Line)]
+  match self.formula {
+    Count | Lookup(_) => ()
+    Sum(value) => out.append(value.own_columns(Line))
+    Latest(value~, by~) | Earliest(value~, by~) => {
+      out.append(value.own_columns(Line))
+      out.append(by.own_columns(Line))
+    }
+  }
+  out
+}
+
+///|
 /// `row`: none for the row of him who is asked about, or who calls. Every kind of expression is written here,
 /// so that a new one cannot be passed over.
 fn Ast::each_own(self : Ast, row : Row?, visit : (String) -> Unit) -> Unit {

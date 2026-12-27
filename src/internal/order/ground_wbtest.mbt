@@ -116,15 +116,7 @@ impl Ground for Named with fn group_name(_, _, _) {
 ///|
 fn rule(name : String) -> Rule {
   {
-    step: {
-      name,
-      entity: "Box",
-      host: At(OwnRow),
-      arms: [],
-      after_above: false,
-      counts_all: None,
-      line: None,
-    },
+    step: { name, entity: "Box", host: At(OwnRow), arms: [], line: None, },
     payload: false,
   }
 }

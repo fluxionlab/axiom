@@ -408,3 +408,101 @@ async test "postgres: two who want the same rows, named the other way round, nev
     }
   })
 }
+
+///|
+/// Some of these keys come before one that is held, and some after it. They go together, and still each before it is
+/// tried once and each after it is waited for.
+async test "postgres: of several keys those before one that is held are tried, and those after it waited for" {
+  beside("keys_around", async fn(env, begin) {
+    let names = ["a", "b", "c", "d", "e"]
+    names.sort_by((a, b) => {
+      number_of("public", a).compare(number_of("public", b))
+    })
+    let around = wants([], keys=[names[4], names[1], names[3], names[0]])
+    for case in [(0, false), (1, false), (3, true), (4, true)] {
+      let (theirs, waits) = case
+      let one = begin()
+      let two = begin()
+      take(env, one, wants([], keys=[names[theirs]]))
+      take(env, two, wants([], keys=[names[2]]))
+      let started = @driver.current_time_ms()
+      assert_true(got(env, two, around) is Err(_))
+      assert_eq(
+        (theirs, @driver.current_time_ms() - started >= 250L),
+        (theirs, waits),
+      )
+      env.driver.rollback(two.tx())
+      env.driver.rollback(one.tx())
+    }
+    // Where one before it is not to be had, those after it are not waited for first.
+    let one = begin()
+    let two = begin()
+    take(env, one, wants([], keys=[names[0], names[3]]))
+    take(env, two, wants([], keys=[names[2]]))
+    let started = @driver.current_time_ms()
+    assert_true(got(env, two, around) is Err(_))
+    assert_true(@driver.current_time_ms() - started < 250L)
+    env.driver.rollback(two.tx())
+    env.driver.rollback(one.tx())
+    let two = begin()
+    take(env, two, wants([], keys=[names[2]]))
+    take(env, two, around)
+    @debug.assert_eq(
+      two
+      .taken()
+      .map(t => {
+        match t {
+          Key(name, _) => name
+          Row(_, _, _) => "a row"
+        }
+      }),
+      [names[2], names[0], names[1], names[3], names[4]],
+    )
+    let locks = two
+      .tx()
+      .query(
+        "SELECT count(*)::bigint FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid()",
+        [],
+      )
+    assert_true(locks[0].get_at(0) is Some(Int(5L)))
+  })
+}
+
+///|
+/// The same with doors. Whoever asks for a row that is not there has passed its door and holds nothing after it.
+async test "postgres: of several doors those before one that is passed are tried, and those after it waited for" {
+  beside("doors_around", async fn(env, begin) {
+    let ids = ["gone1", "gone2", "gone3", "gone4", "gone5"]
+    ids.sort_by((a, b) => small_number(a).compare(small_number(b)))
+    let change = (some : Array[Int32]) => {
+      wants(some.map(i => (row("A", ids[i]), Change)))
+    }
+    for
+      case in [
+        ([0], false),
+        ([1], false),
+        ([3], true),
+        ([4], true),
+        ([0, 3], false),
+      ] {
+      let (theirs, waits) = case
+      let one = begin()
+      let two = begin()
+      take(env, one, change(theirs))
+      take(env, two, change([2]))
+      assert_true(two.rows.is_empty() && two.doors.length() == 1)
+      let started = @driver.current_time_ms()
+      assert_true(got(env, two, change([4, 1, 3, 0])) is Err(_))
+      assert_eq(
+        (theirs, @driver.current_time_ms() - started >= 250L),
+        (theirs, waits),
+      )
+      env.driver.rollback(two.tx())
+      env.driver.rollback(one.tx())
+    }
+    let two = begin()
+    take(env, two, change([2]))
+    take(env, two, change([4, 1, 3, 0]))
+    assert_eq(two.doors.length(), 5)
+  })
+}

@@ -74,6 +74,7 @@ async fn statements_for(
         personal: [],
         requests,
         concludes: None,
+        whose: Whose::nobody(),
         erased: [],
         troubles: [],
         fired,

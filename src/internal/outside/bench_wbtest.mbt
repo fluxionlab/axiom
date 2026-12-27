@@ -508,9 +508,11 @@ async fn Bench::older(self : Bench, older : Bool) -> Unit {
 
 ///|
 /// One process: what it has counted is its own.
+/// `behind`: how much later it is by the clock of the others.
 fn Bench::process(
   self : Bench,
   hold~ : Hold = Hold::none(),
+  behind~ : Int64 = 0L,
   line? : Line,
 ) -> Desk {
   let cap = @kernel.Cap::mint()
@@ -519,7 +521,7 @@ fn Bench::process(
     driver: Paused::{ inner: self.driver, hold, },
     program: self.program,
     tables: self.tables,
-    clock: () => self.now,
+    clock: () => self.now - behind,
     new_id: () => {
       self.ids += 1
       "r\{1000 + self.ids}"

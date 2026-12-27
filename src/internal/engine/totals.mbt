@@ -8,6 +8,7 @@ async fn Work::spread(
   now : @plan.Cells?,
   by : Array[@land.Origin],
 ) -> Unit {
+  self.comes_among(key, was, now)
   guard self.run.engine.index.facts.sources.get(key.entity) is Some(all) else {
     return
   }
@@ -57,6 +58,12 @@ async fn Work::spread(
         }
       }
       Latest(..) | Earliest(..) => {
+        // Where nothing of the row has changed that it goes by, it is what it was.
+        if was is Some(was) &&
+          now is Some(now) &&
+          derived.own_columns().iter().all(c => was.get(c) == now.get(c)) {
+          continue
+        }
         let hosts = []
         for cells in [was, now] {
           if cells is Some(cells) &&

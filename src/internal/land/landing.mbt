@@ -804,12 +804,12 @@ async fn Tables::land_in(
 ) -> Landed raise @run.Stop {
   let writer : Writer = { tables: self, tx, }
   // The rows a test begins with come from no plan that would tell whom they are of.
-  let writes = writer.without_the_erased(
+  writer.nothing_of_the_erased(
     landing,
     holds,
     unchecked || landing.event.cause is Seed,
   )
-  let rows = self.looked_over(writes)
+  let rows = self.looked_over(landing.writes)
   let alone = self.fired_alone(landing.fired, rows)
   if !unchecked {
     all_held(rows, holds)

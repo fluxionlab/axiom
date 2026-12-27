@@ -3896,6 +3896,40 @@ async fn wait_until_blocked(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
+/// Which of the two gets the row first once the dispatch is rolled back, whoever waited for it or the
+/// worker that records the failure, the database does not say. Either way it ends cancelled, and is not
+/// dispatched when it would be due again.
+async fn ends_cancelled(
+  engine : @async_computations.ScheduledTriggerEngine,
+  controller : @runtime.Controller,
+  driver : &@driver.DatabaseDriver,
+  key : String,
+  outcomes : Array[@async_computations.DrainTriggerOutcome],
+  later_ms~ : Int64,
+) -> Unit {
+  let said = "\{key}: \{@debug.to_string(outcomes)}"
+  let attempts : Int32 = match outcomes {
+    [] => 0
+    [FailedRetry(attempts=1, trigger_key~, ..)] if trigger_key == key => 1
+    _ => fail(said)
+  }
+  guard engine.find_trigger_by_key(driver, key) is Some(kept) else {
+    fail("\{said}: it is gone")
+  }
+  assert_eq(
+    kept.status,
+    @async_computations.ScheduledTriggerStatus::Cancelled,
+    msg="\{said}: \{@debug.to_string(kept)}",
+  )
+  assert_eq(kept.attempts, attempts, msg=said)
+  let later = engine.drain_due_triggers(controller, now_ms=Some(later_ms))
+  assert_true(
+    later.is_empty(),
+    msg="\{said}, and later \{@debug.to_string(later)}",
+  )
+}
+
+///|
 async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
   driver : &@driver.DatabaseDriver,
   use_concurrent_external_tx : Bool,
@@ -4021,6 +4055,24 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
 
   let mut action_mode = "cancel_api"
   let mut dispatch_calls = 0
+  let cancels = async fn(rid : String) {
+    assert_true(
+      trig_engine.cancel_trigger(
+        driver,
+        "spec:b5_local_trig:" + rid,
+        now_ms=Some(5000L),
+      ),
+    )
+  }
+  let updates_host = async fn(rid : String) {
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "B5Order",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+        Map([("status", @driver.SqlValue::Text("user_cancelled"))]),
+      )
+  }
   // Runs beside the dispatch what waits for it to end.
   let mut beside : ((async () -> Unit) -> Unit)? = None
   controller.register_action("B5PassInter", fn(_wctx, _ictx) { () })
@@ -4041,25 +4093,10 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
       // concurrently on another connection while this interaction is in-flight, then fail!
       // What concerns the same host or trigger waits for this transaction to end.
       if action_mode == "cancel_api" {
-        beside.unwrap()(async fn() {
-          let ok = trig_engine.cancel_trigger(
-            driver,
-            "spec:b5_local_trig:" + rid,
-            now_ms=Some(5000L),
-          )
-          assert_true(ok)
-        })
+        beside.unwrap()(async fn() { cancels(rid) })
         wait_until_blocked(driver)
       } else if action_mode == "ext_host_update" {
-        beside.unwrap()(async fn() {
-          let _ = controller
-            .test_writer(@test_support.TestCap::mint())
-            .update_fact(
-              "B5Order",
-              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-              Map([("status", @driver.SqlValue::Text("user_cancelled"))]),
-            )
-        })
+        beside.unwrap()(async fn() { updates_host(rid) })
         wait_until_blocked(driver)
       } else if action_mode == "ext_rel_update" {
         let _ = controller
@@ -4121,66 +4158,54 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
 
   if use_concurrent_external_tx {
     // Case 1 (Real PG multi-connection): External `cancel_trigger` concurrently while Stage 1 fails!
-    let _ = controller
-      .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "B5Order",
-        Map([
-          ("id", @driver.SqlValue::Text("ord_cancel_api")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("org", @driver.SqlValue::Text("o_b5")),
-          ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ]),
-      )
-    action_mode = "cancel_api"
-    let o1 : Array[@async_computations.DrainTriggerOutcome] = []
-    @async.with_task_group(async fn(group) {
-      beside = Some(fn(act) { group.spawn_bg(act) })
-      o1.append(trig_engine.drain_due_triggers(controller, now_ms=Some(5000L)))
-    })
-    assert_eq(o1.length(), 0)
-    let t1 = trig_engine
-      .find_trigger_by_key(driver, "spec:b5_local_trig:ord_cancel_api")
-      .unwrap()
-    assert_eq(t1.status, @async_computations.ScheduledTriggerStatus::Cancelled)
-    assert_eq(t1.attempts, 0)
-    assert_eq(
-      trig_engine.drain_due_triggers(controller, now_ms=Some(10000L)).length(),
-      0,
-    )
-
-    // Case 2 (Real PG multi-connection): External concurrent tx updates host status="user_cancelled"
-    // while `target_interaction` is in-flight and fails -> trigger MUST become Cancelled, NOT Pending!
-    let _ = controller
-      .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "B5Order",
-        Map([
-          ("id", @driver.SqlValue::Text("ord_ext_host")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("org", @driver.SqlValue::Text("o_b5")),
-          ("due_at_ms", @driver.SqlValue::Int(6000L)),
-        ]),
-      )
-    action_mode = "ext_host_update"
-    let o2 : Array[@async_computations.DrainTriggerOutcome] = []
-    @async.with_task_group(async fn(group) {
-      beside = Some(fn(act) { group.spawn_bg(act) })
-      o2.append(trig_engine.drain_due_triggers(controller, now_ms=Some(6000L)))
-    })
-    assert_eq(o2.length(), 0)
-    let t2 = trig_engine
-      .find_trigger_by_key(driver, "spec:b5_local_trig:ord_ext_host")
-      .unwrap()
-    assert_eq(t2.status, @async_computations.ScheduledTriggerStatus::Cancelled)
-    assert_eq(t2.attempts, 0)
-    assert_eq(
-      trig_engine.drain_due_triggers(controller, now_ms=Some(12000L)).length(),
-      0,
-    )
+    // Case 2: External concurrent tx updates host status="user_cancelled" while `target_interaction`
+    // is in-flight and fails -> trigger MUST become Cancelled, NOT Pending!
+    // Each also once the failure is on record, which is the other order the two can come in.
+    for
+      one in [
+        ("cancel_api", "ord_cancel_api", 5000L, 10000L, cancels),
+        ("ext_host_update", "ord_ext_host", 6000L, 12000L, updates_host),
+      ] {
+      let (mode, record, due_ms, later_ms, act) = one
+      for waits in [true, false] {
+        let rid = if waits { record } else { record + "_after" }
+        let _ = controller
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "B5Order",
+            Map([
+              ("id", @driver.SqlValue::Text(rid)),
+              ("status", @driver.SqlValue::Text("active")),
+              ("org", @driver.SqlValue::Text("o_b5")),
+              ("due_at_ms", @driver.SqlValue::Int(due_ms)),
+            ]),
+          )
+        action_mode = if waits { mode } else { "fails alone" }
+        let outcomes : Array[@async_computations.DrainTriggerOutcome] = []
+        @async.with_task_group(async fn(group) {
+          beside = Some(fn(act) { group.spawn_bg(act) })
+          outcomes.append(
+            trig_engine.drain_due_triggers(controller, now_ms=Some(due_ms)),
+          )
+        })
+        if !waits {
+          assert_eq(outcomes.length(), 1, msg=@debug.to_string(outcomes))
+          act(rid)
+        }
+        ends_cancelled(
+          trig_engine,
+          controller,
+          driver,
+          "spec:b5_local_trig:" + rid,
+          outcomes,
+          later_ms~,
+        )
+      }
+    }
 
     // Case 3 (Real PG multi-connection): External concurrent tx updates related Org.tier="free"
     // while relation-path trigger's `target_interaction` is in-flight and fails -> Cancelled, NOT Pending!
+    // It waits for nobody: it has committed before the dispatch fails, so there is one order only.
     let _ = controller
       .test_writer(@test_support.TestCap::mint())
       .create_fact(
@@ -4194,7 +4219,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
       )
     action_mode = "ext_rel_update"
     let o3 = trig_engine.drain_due_triggers(controller, now_ms=Some(7000L))
-    assert_eq(o3.length(), 0)
+    assert_true(o3.is_empty(), msg=@debug.to_string(o3))
     let t3 = trig_engine
       .find_trigger_by_key(driver, "spec:b5_rel_trig:ord_ext_rel")
       .unwrap()
@@ -4204,7 +4229,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
       trig_engine.drain_due_triggers(controller, now_ms=Some(14000L)).length(),
       0,
     )
-    assert_eq(dispatch_calls, 3)
+    assert_eq(dispatch_calls, 5)
   }
 }
 

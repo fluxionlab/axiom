@@ -516,3 +516,76 @@ async test "after any dispatch, whoever might have made a tag is on record for i
     })
   }
 }
+
+///|
+/// Of the last two rows, that say the same, each is taken away by another rule: neither alone has changed
+/// what is said last, and both together have, and so what is computed from that.
+async test "what is computed from what only all together have changed is by all of them" {
+  let takes = (name : String, at : Int64) => {
+    step(
+      name,
+      "Part",
+      Each({
+        within: "crate",
+        anchor: "Crate",
+        of: cell(Event, "Do", "crate", Id("Crate")),
+        missing: Some(refusal("not_found", status=404)),
+        if_none: None,
+        where_: same(cell(Line, "Part", "at", Int), number(at)),
+        order: Unsaid,
+        take: None,
+        with_new: None,
+        shut: Unsaid,
+      }),
+      [Remove],
+    )
+  }
+  let program = does_to_a_crate([takes("a", 3L), takes("b", 2L)])
+  let program = whole({
+    ..program,
+    entities: program.entities.map(e => {
+      if e.name == "User" {
+        { ..e, columns: [..e.columns, column("top", Opt(Int), Derived)], }
+      } else {
+        e
+      }
+    }),
+    derived: [
+      ..program.derived,
+      {
+        entity: "User",
+        column: "top",
+        formula: Latest(
+          value=cell(Line, "Crate", "last", Opt(Int)),
+          by=cell(Line, "Crate", "note", Int),
+        ),
+        source: "Crate",
+        by: "owner",
+        where_: yes,
+      },
+    ],
+  })
+  let part = (at : Int64, n : Int64) => {
+    (
+      "Part",
+      "p\{at}",
+      (
+        {
+          "crate": Text("c"),
+          "n": Int(n),
+          "at": Int(at),
+          "says": Text("Quixotic"),
+        } : @plan.Cells),
+    )
+  }
+  inspect(
+    those_of(
+      told_of(program, there=[part(1L, 7L), part(2L, 5L), part(3L, 5L)]),
+      ["Crate c last", "User bob top"],
+    ).join("\n"),
+    content=(
+      #|Crate c last: Int(5) -> Int(7) by a, b
+      #|User bob top: Int(5) -> Int(7) by a, b
+    ),
+  )
+}

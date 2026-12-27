@@ -1160,8 +1160,6 @@ pub impl Ties for Stamped
 pub struct Step[V] {
   // private fields
 }
-pub fn[V] Step::after_above(Self[V]) -> Self[V]
-pub fn[V] Step::counts_all(Self[V], why~ : String) -> Self[V]
 pub fn[H, V] Step::in_turn(Self[V], place? : Int32, by? : (Event[H, V]) -> Array[InTurn[V]]) -> Self[V]
 
 pub struct System {

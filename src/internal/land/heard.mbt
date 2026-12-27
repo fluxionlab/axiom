@@ -174,7 +174,7 @@ async fn Writer::keep(
     self.put_personal(id, secrets, Map([]))
   }
   guard r.their_key is Some(their_key) else {
-    self.put_received(r, cells, shape_of(items), None)
+    self.put_received(r, 1L, cells, shape_of(items), None)
     apart(r.id)
     return New
   }
@@ -186,6 +186,12 @@ async fn Writer::keep(
   }
   let own = self.tables.own_items(r.cause)
   let told = self.with_their_key(name, their_key)
+  // Whoever took the one before may have seen the same millisecond, or have a clock that is ahead of this one.
+  // So the moment does not tell which came first: it is numbered.
+  let nr = match told.last() {
+    Some(last) => last.nr + 1L
+    None => 1L
+  }
   let alike = told.filter(one => {
     one.cause == cause &&
     same_content(
@@ -227,13 +233,13 @@ async fn Writer::keep(
   match last {
     // It says something else of the same outcome: one of them is wrong, and nobody can tell which.
     Some(last) if last.cause == cause => {
-      self.put_received(r, cells, shape_of(items), Some(Differs))
+      self.put_received(r, nr, cells, shape_of(items), Some(Differs))
       apart(r.id)
       Other(last.id)
     }
     // There is none, or it takes back what was said last.
     _ => {
-      self.put_received(r, cells, shape_of(items), None)
+      self.put_received(r, nr, cells, shape_of(items), None)
       apart(r.id)
       New
     }
@@ -244,6 +250,7 @@ async fn Writer::keep(
 async fn Writer::put_received(
   self : Writer,
   r : Received,
+  nr : Int64,
   cells : @plan.Cells,
   shape : Json,
   conclusion : Conclusion?,
@@ -256,6 +263,7 @@ async fn Writer::put_received(
     ("host_entity", maybe(r.host.map(h => h.entity))),
     ("host_id", maybe(r.host.map(h => h.id))),
     ("their_key", maybe(r.their_key)),
+    ("nr", Int(nr)),
     ("at", Int(r.at)),
     ("by", text_of(layers_json(r.by))),
     ("cells", text_of(kept_cells(cells))),
@@ -454,16 +462,16 @@ async fn Writer::but_of_the_erased(
   owners : Map[String, Array[Owner]],
   personal : Array[(String, @plan.Value)],
 ) -> Array[(String, @plan.Value)] raise @run.Stop {
-  let asked : Map[Owner, Bool] = Map([])
+  let each : Map[Owner, Unit] = Map([])
   for _, all in owners {
     for owner in all {
-      asked[owner] = false
+      each[owner] = ()
     }
   }
-  if asked.is_empty() {
+  if each.is_empty() {
     return personal
   }
-  let all = asked.keys().collect()
+  let all = each.keys().collect()
   all.sort_by((a, b) => {
     let (a, b) : (@plan.RowKey, @plan.RowKey) = (
       { entity: a.kind, id: a.id, },
@@ -488,7 +496,8 @@ async fn Writer::but_of_the_erased(
       nobody.push(owner)
     }
   }
-  self.look_for_erased(asked)
+  let asked : Map[Owner, Bool] = Map([])
+  self.look_for_erased(all, asked)
   let left = personal.filter(p => {
     !(owners.get(item_of(p.0)) is Some(all) && all.iter().any(o => asked[o]))
   })
@@ -502,6 +511,7 @@ async fn Writer::but_of_the_erased(
 /// One of those that were told of the same thing.
 priv struct Telling {
   id : String
+  nr : Int64
   cause : String
   conclusion : Conclusion?
   cells : Json
@@ -516,13 +526,14 @@ async fn Writer::with_their_key(
   their_key : String,
 ) -> Array[Telling] raise @run.Stop {
   let rows = self.query(
-    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
+    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\", \"nr\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"nr\"",
     [Text(name), Text(their_key)],
   )
   let out = []
   for row in rows {
     out.push(Telling::{
       id: text_in(row.get_at(0)),
+      nr: number_in(row.get_at(7)),
       cause: text_in(row.get_at(1)),
       conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
       cells: json_in(row.get_at(5)),
@@ -792,24 +803,31 @@ async fn Writer::standing_answer(
   let mine = is_completed(cause_words(this.cause).0)
   let items = self.tables.items(this.cause)
   let rows = self.query(
-    "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND (r.\"at\" < b.\"at\" OR (r.\"at\" = b.\"at\" AND r.\"id\" < b.\"id\")) ORDER BY r.\"at\" DESC, r.\"id\" DESC",
+    "SELECT r.\"id\", r.\"cause\", r.\"conclusion\", r.\"reason\", r.\"status\" FROM \{received} r JOIN \{received} b ON b.\"id\" = \{self.word(1)} WHERE r.\"cause\" NOT IN ('Asked') AND r.\"name\" = \{self.word(2)} AND r.\"host_entity\" = \{self.word(3)} AND r.\"host_id\" = \{self.word(4)} AND r.\"nr\" < b.\"nr\" ORDER BY r.\"nr\" DESC",
     [Text(before), Text(process), Text(host.entity), Text(host.id)],
   )
-  for row in rows {
-    let conclusion = conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4))
-    if conclusion is Some(Closed(_) | Differs) {
-      continue
-    }
-    let id = text_in(row.get_at(0))
-    let completed = is_completed(text_in(row.get_at(1)))
-    if completed == mine &&
-      self.received(id) is Some(other) &&
-      told_again(name => items.get(name), other.cells, this.cells) {
-      continue
-    }
-    return Some({ received: id, completed, conclusion, })
-  }
-  None
+  let last = rows
+    .map(row => Standing::{
+      received: text_in(row.get_at(0)),
+      completed: is_completed(text_in(row.get_at(1))),
+      conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
+    })
+    .filter(one => !(one.conclusion is Some(Closed(_) | Differs)))
+  // Those that may be this one told again: the last ones, up to the first of the opposite.
+  let others = self.received_all(
+    last
+    .iter()
+    .take_while(one => one.completed == mine)
+    .map(one => one.received)
+    .collect(),
+  )
+  last
+  .iter()
+  .find_first(one => {
+    !(one.completed == mine &&
+    others.get(one.received) is Some(other) &&
+    told_again(name => items.get(name), other.cells, this.cells))
+  })
 }
 
 ///|

@@ -156,6 +156,8 @@ fn Work::new(
     coming: [],
     coming_as: Map([]),
     coming_with: ByValue::new(),
+    coming_by: Map([]),
+    cut_short: false,
     makers: Map([]),
     turning: Map([]),
     turning_as: ByValue::new(),
@@ -165,6 +167,8 @@ fn Work::new(
     met: false,
     host: None,
     gated: 0,
+    passed: [],
+    told_of_new: None,
   }
 }
 
@@ -539,12 +543,13 @@ priv struct Ending {
 }
 
 ///|
-/// What is left to do when no rule is left: erase whom it erases, make sure that everything holds, and
+/// What is left to do when no rule is left: erase whom it erases, leave out what is of those who were, make sure that everything holds, and
 /// land it.
 async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
   let run = self.run
   let env = run.engine.env
   let erased = self.erase()
+  let whose = self.forget(erased)
   self.close()
   let result = self.result_of(ending)
   let outcome : @run.Outcome = {
@@ -600,6 +605,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
         payload_digest: ending.same.map(s => s.digest),
       },
       writes,
+      whose,
       births: self.births(),
       personal: ending.personal,
       requests,

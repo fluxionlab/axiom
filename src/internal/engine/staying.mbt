@@ -193,13 +193,17 @@ priv struct Firm {
 /// Of every node of what is dispatched, and every rule it causes: what nobody turns before the rule
 /// has its turn.
 ///
-/// Before it are the layers before its own; in its own layer all whose place is said, where its own
-/// is, and not after it; and in any case the rule itself, for the row before this one, or for another
-/// cause and the same set. Only what the dispatch begins with is one cause: a rule that is about one row has
-/// one turn then, and does nothing before it. One that makes its row and goes on with it has made it by then,
-/// and has not written anything into it yet. Whoever has
-/// written a row holds it, and what it is foretold to write is
-/// known (`Work::turning`), so here only that counts which stands elsewhere.
+/// Before it has its turn come all rules of the layers before its own. Of its own layer, where it says its
+/// place, those come that say theirs, unless theirs is the greater: at the same place it is what `by` gives
+/// for each cause that tells which is first, and that is not known here. And in any case the rule itself comes
+/// before it, for the row before this one, or for another cause and the same set. Only what the dispatch
+/// begins with is one cause: a rule that is about one row has one turn then, and does nothing before it. One
+/// that makes its row and goes on with it has made it by then, and has not written anything into it yet.
+///
+/// Whoever has written a row holds it, and what it is foretold to write is known (`Work::turning`), so here
+/// only that counts which stands elsewhere. More may be taken for turned than is: whether somebody counts is
+/// asked of his row by itself, though it be the one that is chosen. Then more rows are locked than had to be,
+/// and never one less.
 fn firm(
   program : @plan.Program,
   root : @plan.RootPlan,

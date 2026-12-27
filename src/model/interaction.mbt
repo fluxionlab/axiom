@@ -324,8 +324,10 @@ pub fn[I, U, E] Asks::protects(
 }
 
 ///|
-/// All the rows that point at one, the anchor. From when they are read until the dispatch is over none
-/// comes in, none leaves and none changes.
+/// All the rows that point at one, the anchor. From when they are read until the dispatch is over no other
+/// dispatch lets one come in, leave or change. Where a rule of this one adds one, or changes one by what it
+/// was, something that refuses has to ask after that for a count or a sum that counts that very one, or the
+/// dispatch stops: one that leaves it out says nothing of it.
 pub struct ProtectsSet[I, E, A] {
   priv place : Int32
   priv entity : String
@@ -487,6 +489,10 @@ pub fn[I] once_per(columns : (I) -> Array[Col[I]]) -> OnceFor[I] {
 /// where it could not be done. `columns` tell which thing it was, not which message. `sent_as`: what
 /// belongs to the message alone and may differ when it is sent again; everything else has to be the
 /// same, or somebody has to look at both.
+///
+/// What is received first is done first, as far as the clocks tell: two that are received in the same
+/// moment, or by two machines whose clocks differ, may be done the other way round. Where it matters which
+/// of them happened first, let them say when it happened, and have the rules ask that.
 pub fn[I] reported(
   columns : (I) -> Array[Col[I]],
   sent_as~ : (I) -> Array[Col[I]] = _ => [],

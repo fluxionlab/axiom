@@ -1,4 +1,4 @@
-// Of somebody who has been erased nothing is written again, wherever it comes from; and what was only
+// Of somebody who has been erased nothing is written again, whoever puts it together; and what was only
 // received of him goes with him.
 
 ///|
@@ -27,64 +27,26 @@ fn walked(
 }
 
 ///|
-/// Rooms somebody has, with notes of whoever writes them there. The last note is copied up to the
-/// room, and the last of the rooms to the house.
+/// Rooms somebody has, with notes of whoever writes them there.
 fn house() -> @plan.Program {
   let words : @plan.TypePlan = Personal(Text(0, 99), false)
-  let copied : @plan.TypePlan = Opt(words)
-  let of_line = (from : String, column : String, ty : @plan.TypePlan) => {
-    @plan.Ast::Cell(Line, { from, hops: [], column, ty, })
-  }
-  let last = (
-    entity : String,
-    column : String,
-    source : String,
-    by : String,
-    value : String,
-  ) => @plan.DerivedPlan::{
-    entity,
-    column,
-    formula: Latest(
-      value=of_line(source, value, words),
-      by=of_line(source, "nr", Int),
+  plain_program("house", [
+    ("Human", []),
+    ("Room", [col("whose", Id("Human"), how=Link)]),
+    (
+      "Note",
+      [
+        col("room", Id("Room"), how=Link),
+        col("by", Id("Human")),
+        col("nr", Int),
+        col("words", words, owners=[owned_by("Note", "by", "Human")]),
+        // Of whoever has the room.
+        col("to", Opt(words), owners=[
+          walked("Note", [("room", "Room")], "whose", "Human"),
+        ]),
+      ],
     ),
-    source,
-    by,
-    where_: Lit(Bool(true)),
-  }
-  {
-    ..plain_program("house", [
-      ("Human", []),
-      ("House", [col("last", copied, how=Derived)]),
-      (
-        "Room",
-        [
-          col("house", Id("House"), how=Link),
-          col("whose", Id("Human"), how=Link),
-          col("nr", Int),
-          col("last", copied, how=Derived),
-        ],
-      ),
-      (
-        "Note",
-        [
-          col("room", Id("Room"), how=Link),
-          col("by", Id("Human")),
-          col("nr", Int),
-          col("words", words, owners=[owned_by("Note", "by", "Human")]),
-          col("end", words, how=Tail("words", 3)),
-          // Of whoever has the room.
-          col("to", copied, owners=[
-            walked("Note", [("room", "Room")], "whose", "Human"),
-          ]),
-        ],
-      ),
-    ]),
-    derived: [
-      last("Room", "last", "Note", "room", "words"),
-      last("House", "last", "Room", "house", "last"),
-    ],
-  }
+  ])
 }
 
 ///|
@@ -94,120 +56,97 @@ fn a_note(by : String, nr : Int64, words : String, to : String) -> @plan.Cells {
     "by": Text(by),
     "nr": Int(nr),
     "words": Text(words),
-    "end": Text(words[words.length() - 3:].to_owned()),
     "to": Text(to),
   }
 }
 
 ///|
+/// Whoever puts a dispatch together is told what of it is of somebody who was erased. Where he would write it all
+/// the same, or has not asked, nothing is written.
 async fn nothing_of_the_erased(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = opened(driver, house())
-  let room : @plan.Cells = {
-    "house": Text("h1"),
-    "whose": Text("u2"),
-    "nr": Int(1L),
-    "last": Null,
+  let told = async fn(writes : Array[Write], erased : Array[Owner]) {
+    within(driver, tx => of_the_erased(tx, tables, writes, erased)).1
+    .to_array()
+    .map(one => (one.0.id, one.1))
   }
-  let cells = async fn(entity : String, id : String) {
-    stored_in(driver, tables, entity, id).cells
-  }
+  let human = (id : String) => Owner::{ kind: "Human", id, }
   let lands = async fn(id : String, writes : Array[Write]) {
-    assert_eq(outcome(landed(driver, tables, event(id), writes)), "done")
+    outcome(landed(driver, tables, event(id), writes))
   }
-  lands("e1", [
-    born("Human", "u1", {}),
-    born("Human", "u2", {}),
-    born("Human", "u3", {}),
-    born("House", "h1", { "last": Null }),
-    born("Room", "r1", room),
-  ])
+  let room : @plan.Cells = { "whose": Text("u2") }
   let of_u3 = a_note("u3", 1L, "by the third", "to the second")
-  lands("e2", [
-    born("Note", "n1", of_u3),
-    changed("Room", "r1", room, { "last": Text("by the third") }),
-    changed("House", "h1", { "last": Null }, { "last": Text("by the third") }),
-  ])
-  assert_eq(cells("Note", "n1"), of_u3)
-  assert_eq(cells("Room", "r1")["last"], Text("by the third"))
-  assert_eq(cells("House", "h1")["last"], Text("by the third"))
   assert_eq(
-    outcome(
-      landed(driver, tables, event("e3"), [], erased=[
-        { kind: "Human", id: "u1", },
-      ]),
-    ),
+    lands("e1", [
+      born("Human", "u1", {}),
+      born("Human", "u2", {}),
+      born("Human", "u3", {}),
+      born("Room", "r1", room),
+      born("Note", "n1", of_u3),
+    ]),
     "done",
   )
-  // A new row with his words: it is born, and so is what was copied from it, without them.
-  let room = with_cells(room, { "last": Text("by the third") })
-  lands("e4", [
-    born("Note", "n2", a_note("u1", 2L, "Marigold", "to the second")),
-    changed("Room", "r1", room, { "last": Text("Marigold") }),
-    changed("House", "h1", { "last": Text("by the third") }, {
-      "last": Text("Marigold"),
-    }),
-  ])
-  let n2 = cells("Note", "n2")
-  assert_eq((n2["words"], n2["end"], n2["nr"]), (Gone, Gone, Int(2L)))
-  // Somebody else's in the same row is kept.
-  assert_eq(n2["to"], Text("to the second"))
   assert_eq(
-    (cells("Room", "r1")["last"], cells("House", "h1")["last"]),
-    (Gone, Gone),
+    outcome(landed(driver, tables, event("e2"), [], erased=[human("u1")])),
+    "done",
   )
+  let refused = (id : String, whose : String) => {
+    "broken: writes something of one who has been erased: Human \{id}, whose \{whose} is"
+  }
+  // A new row with his words, and somebody else's beside them.
+  let said = a_note("u1", 2L, "Marigold", "to the second")
+  assert_eq(told([born("Note", "n2", said)], []), [("n2", ["words"])])
+  assert_eq(
+    lands("e3", [born("Note", "n2", said)]),
+    refused("u1", "Note.words"),
+  )
+  let was = with_cells(said, { "words": Gone })
+  assert_eq(told([born("Note", "n2", was)], []), [])
+  assert_eq(lands("e3", [born("Note", "n2", was)]), "done")
   // A row that is there, changed to say something of his, or to be his.
-  let was = cells("Note", "n2")
-  lands("e5", [
-    changed("Note", "n2", was, { "words": Text("Marigold"), "nr": Int(3L) }),
-    changed("Note", "n1", of_u3, { "by": Text("u1") }),
-  ])
-  let n2 = cells("Note", "n2")
-  assert_eq((n2["words"], n2["nr"]), (Gone, Int(3L)))
-  let n1 = cells("Note", "n1")
-  assert_eq((n1["by"], n1["words"], n1["end"]), (Text("u1"), Gone, Gone))
+  let says = changed("Note", "n2", was, { "words": Text("Marigold") })
+  let his = changed("Note", "n1", of_u3, { "by": Text("u1") })
+  assert_eq(told([says, his], []), [("n2", ["words"]), ("n1", ["words"])])
+  assert_eq(lands("e4", [says]), refused("u1", "Note.words"))
+  assert_eq(lands("e4", [his]), refused("u1", "Note.words"))
+  // What has been his since before is not looked at anew.
+  assert_eq(told([changed("Note", "n2", was, { "nr": Int(3L) })], []), [])
   // Who has the room is found along the reference, and is erased in this very dispatch.
+  let late = born("Note", "n3", a_note("u3", 4L, "still there", "Tulip"))
+  assert_eq(told([late], [human("u2")]), [("n3", ["to"])])
   assert_eq(
-    outcome(
-      landed(
-        driver,
-        tables,
-        event("e6"),
-        [born("Note", "n3", a_note("u3", 4L, "still there", "Tulip"))],
-        erased=[{ kind: "Human", id: "u2", }],
-      ),
-    ),
-    "done",
+    outcome(landed(driver, tables, event("e5"), [late], erased=[human("u2")])),
+    refused("u2", "Note.to"),
   )
-  let n3 = cells("Note", "n3")
-  assert_eq((n3["words"], n3["to"]), (Text("still there"), Gone))
-  let all = all_text(driver, tables)
-  assert_false(all.contains("Marigold"))
-  assert_false(all.contains("Tulip"))
+  // Both in one row.
+  assert_eq(
+    told([born("Note", "n3", a_note("u1", 4L, "Marigold", "Tulip"))], [
+      human("u2"),
+    ]),
+    [("n3", ["words", "to"])],
+  )
   // Whoever writes something of somebody's has to hold him, or he might be erased just now.
   let holds : Holds = {
     ..every_lock,
     row: k => if k.entity == "Human" { None } else { Some(Strong) },
   }
-  let late = [born("Note", "n4", a_note("u3", 5L, "a word", "another"))]
   assert_eq(
-    outcome(landed(driver, tables, event("e7"), late, holds~)),
+    outcome(landed(driver, tables, event("e7"), [late], holds~)),
     "broken: writes what is not held: Human u3, whose Note.words is",
   )
-  // The rows a test begins with say nothing of whom they are of, and are not his words either.
+  // The rows a test begins with say nothing of whom they are of.
   assert_eq(
     outcome(
-      landed(
-        driver,
-        tables,
-        { ..event("e8"), cause: Seed, },
-        [born("Note", "n5", a_note("u1", 6L, "Periwinkle", "to nobody"))],
-        holds~,
-      ),
+      landed(driver, tables, { ..event("e8"), cause: Seed, }, [late], holds~),
     ),
     "done",
   )
-  assert_eq(cells("Note", "n5")["words"], Gone)
-  assert_false(all_text(driver, tables).contains("Periwinkle"))
+  assert_eq(
+    outcome(landed(driver, tables, event("e9"), [late], whose=Whose::nobody())),
+    "broken: nobody has asked for Human u3, whose Note.words is",
+  )
+  let all = all_text(driver, tables)
+  assert_false(all.contains("Marigold"))
 }
 
 ///|
@@ -424,7 +363,11 @@ async test "postgres: what was given up and is told again is whole again" {
 ///|
 /// A copy that is not there and one that was erased are two, and another comes after either.
 async fn none_and_erased(driver : &@driver.DatabaseDriver) -> Unit {
-  let tables = opened(driver, house())
+  let copied : @plan.TypePlan = Opt(Personal(Text(0, 99), false))
+  let tables = opened(
+    driver,
+    plain_program("copies", [("House", [col("last", copied, how=Derived)])]),
+  )
   let last = async fn() {
     stored_in(driver, tables, "House", "h1").cells["last"]
   }

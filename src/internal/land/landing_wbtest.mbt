@@ -246,6 +246,17 @@ fn event(id : String) -> EventRow {
 let every_lock : Holds = { row: _ => Some(Strong), key: _ => true, }
 
 ///|
+/// The same when it has been asked whose the personal data in it are.
+async fn asked_whose(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  landing : Landing,
+) -> Landing {
+  let (whose, _) = of_the_erased(tx, tables, landing.writes, landing.erased)
+  { ..landing, whose, }
+}
+
+///|
 /// A landing with these writes, in a transaction of its own.
 async fn landed(
   driver : &@driver.DatabaseDriver,
@@ -255,6 +266,7 @@ async fn landed(
   personal~ : Array[PersonalItem] = [],
   requests~ : Array[Request] = [],
   concludes? : (String, Conclusion),
+  whose? : Whose,
   erased~ : Array[Owner] = [],
   troubles~ : Array[Trouble] = [],
   fired~ : Array[Fired] = [],
@@ -264,12 +276,17 @@ async fn landed(
 ) -> Result[Landed, String] {
   try
     within(driver, tx => {
+      let whose = match whose {
+        Some(whose) => whose
+        None => of_the_erased(tx, tables, writes, erased).0
+      }
       tables.land_in(
         tx,
         {
           held: @hold.Held::none(tx),
           event,
           writes,
+          whose,
           personal,
           requests,
           concludes,
@@ -1305,6 +1322,7 @@ async fn objects_come_and_go(driver : &@driver.DatabaseDriver) -> Unit {
           personal: [],
           requests: [],
           concludes: None,
+          whose: Whose::nobody(),
           erased: [],
           troubles: [],
           fired: [],
@@ -2057,7 +2075,7 @@ async test "postgres: a row that is put aside does not keep others from pointing
     within(driver, async fn(tx) {
       let _ = tables.land_in(
         tx,
-        {
+        asked_whose(tx, tables, {
           held: @hold.Held::none(tx),
           event: event("e2"),
           writes: [
@@ -2067,11 +2085,12 @@ async test "postgres: a row that is put aside does not keep others from pointing
           personal: [],
           requests: [],
           concludes: None,
+          whose: Whose::nobody(),
           erased: [],
           troubles: [],
           fired: [],
           births: Map([]),
-        },
+        }),
         every_lock,
         false,
       )
@@ -2114,7 +2133,7 @@ async test "postgres: an object is not taken away while a row comes to have it" 
         within(driver, async fn(tx) {
           let _ = tables.land_in(
             tx,
-            {
+            asked_whose(tx, tables, {
               held: @hold.Held::none(tx),
               event: event("e1"),
               writes: [
@@ -2129,11 +2148,12 @@ async test "postgres: an object is not taken away while a row comes to have it" 
               personal: [],
               requests: [],
               concludes: None,
+              whose: Whose::nobody(),
               erased: [],
               troubles: [],
               fired: [],
               births: Map([]),
-            },
+            }),
             every_lock,
             false,
           )
@@ -2421,12 +2441,15 @@ async fn a_refusal_writes_nothing(driver : &@driver.DatabaseDriver) -> Unit {
         personal: [],
         requests: [],
         concludes: None,
+        whose: Whose::nobody(),
         erased: [],
         troubles: [],
         fired: [],
         births: Map([]),
       }
-      let told = try tables.land_in(tx, landing, every_lock, false) catch {
+      let told = try
+        tables.land_in(tx, asked_whose(tx, tables, landing), every_lock, false)
+      catch {
         @run.Stop::Refused(why, at~, ..) => "\{why.code} at \{at}"
         err => raise err
       } noraise {

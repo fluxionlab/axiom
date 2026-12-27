@@ -409,13 +409,14 @@ async fn done_with_ann(by_who : Bool, store : @app.Store) -> Array[String] {
   }
   sent()
   put("days go by", () => t.pass(@m.days(4)))
+  // She is hung without her name: whatever goes by it is as for anybody else.
   let second = t.seed(wall, [])
-  // Today this ends in an error, however it is written; what matters here is that nothing of her comes of it.
-  ignore(code(() => hang(second, ann)))
-  out.push("she is hung once more: \{tells_of_ann(t).join(" ")}")
+  put("she is hung once more", () => hang(second, ann))
+  sent()
+  let third = t.seed(wall, [])
   // Another of that name, of whom the request goes out before she goes.
   let other = t.seed(sitter, [@trial.holds(sitter.f.standing, Welcome)])
-  put("another is hung", () => hang(second, other))
+  put("another is hung", () => hang(third, other))
   sent()
   put("the other goes", () => leave(other))
   put("an hour goes by", () => t.pass(@m.minutes(60)))
@@ -436,11 +437,12 @@ async fn done_with_ann(by_who : Bool, store : @app.Store) -> Array[String] {
 let kept_of_ann : Array[String] = [
   "she is hung: done; Portrait.name Wall.last", "she is marked: done; Portrait.name Wall.last Portrait.mark Portrait.due",
   "she goes: done; Portrait.mark Portrait.due", "sent: {\"mark\":1717171717,\"copies\":3}",
-  "days go by: done; Portrait.mark Portrait.due", "she is hung once more: Portrait.mark Portrait.due",
-  "another is hung: done; Portrait.name Wall.last Portrait.mark Portrait.due", "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
+  "days go by: done; Portrait.mark Portrait.due", "she is hung once more: done; Portrait.mark Portrait.due",
+  "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":1717171717,\"copies\":3}",
+  "another is hung: done; Portrait.name Wall.last Portrait.mark Portrait.due", "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
   "the other goes: done; Portrait.mark Portrait.due", "an hour goes by: done; Portrait.mark Portrait.due",
-  "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
-  "0 unclear 0", "4242424242 unclear 1",
+  "sent: {\"mark\":1717171717,\"copies\":3} {\"mark\":1717171717,\"copies\":3} {\"mark\":4242424242,\"copies\":3}",
+  "0 unclear 0", "0 unclear 0", "4242424242 unclear 1",
 ]
 
 ///|

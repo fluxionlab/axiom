@@ -1,0 +1,87 @@
+// Two rules that say which of them is first, and write the same: both are on record, whether or not a third
+// has to wait for them.
+
+///|
+struct Sign {
+  says : @m.Field[Sign, Int64, @m.Mutable]
+  read : @m.Field[Sign, Int64, @m.Mutable]
+}
+
+///|
+let sign : @m.Entity[Sign] = @m.entity(@m.name("Sign"), c => {
+  says: c.mutable("says", @m.int),
+  read: c.mutable("read", @m.int),
+})
+
+///|
+struct PaintsNine {
+  sign : @m.Field[PaintsNine, @m.Id[Sign], @m.Told]
+}
+
+///|
+/// `third`: another reads what the two have written. `turned`: they are listed the other way round.
+fn paints_nine(
+  third~ : Bool,
+  turned~ : Bool,
+) -> @m.Interaction[PaintsNine, Unit, @m.System] {
+  @m.interaction(
+    "PaintsNine",
+    who=@m.system,
+    outcome=@m.done(),
+    i => { sign: i.arg_id("sign_id", sign.name, @m.anyones()), },
+    does=(i, _) => {
+      let nine = (place : Int32) => {
+        @m.at(sign, e => @m.by_id(e[i.sign]), (s, _) => {
+          @m.always(@m.apply(s.set(sign.f.says, @m.lit(9L))))
+        }).in_turn(place~, by=(_ : @m.Event[Unit, PaintsNine]) => [])
+      }
+      let reads = @m.at(sign, e => @m.by_id(e[i.sign]), (s, _) => {
+        @m.always(@m.apply(s.set(sign.f.read, s[sign.f.says])))
+      }).in_turn(place=3, by=(_ : @m.Event[Unit, PaintsNine]) => [])
+      let two = if turned { [nine(2), nine(1)] } else { [nine(1), nine(2)] }
+      if third {
+        [..two, reads]
+      } else {
+        two
+      }
+    },
+  )
+}
+
+///|
+async test "of two that write the same in turn both are on record, whether or not a third waits for them" {
+  for third in [false, true] {
+    for turned in [false, true] {
+      let paints_nine = paints_nine(third~, turned~)
+      let modules = [
+        @m.module_("signs", [sign.part(), paints_nine.part()], wires=_ => ()),
+      ]
+      on_new("by_whom_\{third}_\{turned}", modules, async fn(t) {
+        // One that says so already nobody has changed.
+        for was in [0L, 9L] {
+          let one = t.seed(sign, [
+            @trial.holds(sign.f.says, was),
+            @trial.holds(sign.f.read, 0L),
+          ])
+          let cells = [paints_nine.f.sign.to(one)]
+          ignore(
+            t.app().dispatch(paints_nine, by=t.door().system("the desk"), cells),
+          )
+          let rows = t.under().env.driver.query(
+            "SELECT \"by\" FROM \{@names.kernel_table(Change)} WHERE \"column\" = 'says' AND \"was\" = '0'",
+            [],
+          )
+          guard rows.map(r => r.get_at(0)) is [Some(Text(by))] else {
+            fail("one change: \{rows.length()}")
+          }
+          guard @text.parse_json(by) is Array(rules) else { fail(by) }
+          assert_eq(rules.length(), 2, msg=by)
+        }
+        assert_eq(
+          t.rows(sign).map(s => s[sign.f.read]),
+          Array::make(2, if third { 9L } else { 0L }),
+        )
+      })
+    }
+  }
+}

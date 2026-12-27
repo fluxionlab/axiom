@@ -12,6 +12,8 @@ pub(all) enum Topic {
   ErasedOn
   /// Personal data in what is reported, kept before it is done.
   PutDown
+  /// What has happened outside and is told of.
+  Reported
   /// Rows of which no two overlap in time.
   Overlap
   /// A condition that asks the caller.

@@ -62,9 +62,9 @@ pub async fn whose(
   named_in(ask.who, ask.items, cells, "", "", ask.name, asked)
   let out = []
   for a in asked {
-    // A statement can only be put together from so many.
-    for start = 0; start < a.beside.length(); start = start + 100 {
-      let end = @cmp.minimum(start + 100, a.beside.length())
+    // Each that has something else beside it is a part of the statement, and SQLite puts together 500 at most.
+    for start = 0; start < a.beside.length(); start = start + 200 {
+      let end = @cmp.minimum(start + 200, a.beside.length())
       let print = {
         ..Print::new(env, tables, by, now),
         may_compare_secret: a.by_secret,

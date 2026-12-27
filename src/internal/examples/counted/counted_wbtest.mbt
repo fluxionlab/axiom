@@ -429,6 +429,7 @@ fn Way::comes_to(self : Way, n : Int32) -> Array[String] {
     Follows => [here, "cards ended \{n};"]
     Keys => [here, "lockers ended \{n};"]
     Makes => [here, "tallies \{n};"]
+    Shares => [here, "tallies of two \{n};"]
     Alike => [here, "; slips \{n};", "the last slip 1;"]
     Apart => [here, "stubs \{n};"]
     Tells => [here, "cards told \{n};"]
@@ -446,10 +447,11 @@ fn Way::comes_to(self : Way, n : Int32) -> Array[String] {
 
 ///|
 fn foretold(by : @m.Interaction[Turns, Unit, @m.System]) -> String {
-  if by.name == turns_at_once.name {
-    ", foretold"
+  let tried = if by.f.marks is Some(_) { ", tried first" } else { "" }
+  if by.name == turns_at_once.name || by.name == tried_at_once.name {
+    ", foretold\{tried}"
   } else {
-    ", not foretold"
+    ", not foretold\{tried}"
   }
 }
 
@@ -496,6 +498,16 @@ async test "a row for each, made where there is none, foretold" {
 ///|
 async test "a row for each, made where there is none, not foretold" {
   way_takes_the_same(Makes, turns_by_count)
+}
+
+///|
+async test "a row for each, which two rules make together, foretold" {
+  way_takes_the_same(Shares, turns_at_once)
+}
+
+///|
+async test "a row for each, which two rules make together, not foretold" {
+  way_takes_the_same(Shares, turns_by_count)
 }
 
 ///|
@@ -606,6 +618,89 @@ async test "what only a gate, a check and the order go by, foretold" {
 ///|
 async test "what only a gate, a check and the order go by, not foretold" {
   way_takes_the_same(Weighs, turns_by_count)
+}
+
+///|
+/// Where the decision has looked at something, all is tried once before it is done, on PostgreSQL.
+async fn tried_takes_the_same(way : Way) -> Unit {
+  for by in [tried_at_once, tried_by_count] {
+    way_takes_the_same(way, by)
+  }
+}
+
+///|
+async test "the row each points at, tried first" {
+  tried_takes_the_same(Follows)
+}
+
+///|
+async test "the row with the key each has, tried first" {
+  tried_takes_the_same(Keys)
+}
+
+///|
+async test "a row for each, made where there is none, tried first" {
+  tried_takes_the_same(Makes)
+}
+
+///|
+async test "a row for each, which two rules make together, tried first" {
+  tried_takes_the_same(Shares)
+}
+
+///|
+async test "a number for each, all in one group, tried first" {
+  tried_takes_the_same(Alike)
+}
+
+///|
+async test "a number for each, every one in a group of its own, tried first" {
+  tried_takes_the_same(Apart)
+}
+
+///|
+async test "the latest of each, tried first" {
+  tried_takes_the_same(Tells)
+}
+
+///|
+async test "a place at each, which counts them and has a gate, tried first" {
+  tried_takes_the_same(Sits)
+}
+
+///|
+async test "a request for each, tried first" {
+  tried_takes_the_same(Sends)
+}
+
+///|
+async test "a person for each, who is erased, tried first" {
+  tried_takes_the_same(Erases)
+}
+
+///|
+async test "a large object let go by each, tried first" {
+  tried_takes_the_same(Drops)
+}
+
+///|
+async test "the rows under each are removed, and those under them, tried first" {
+  tried_takes_the_same(Removes)
+}
+
+///|
+async test "the last of what each has said is taken back, tried first" {
+  tried_takes_the_same(Unsays)
+}
+
+///|
+async test "a key that is made of the number each was given, tried first" {
+  tried_takes_the_same(Labels)
+}
+
+///|
+async test "what only a gate, a check and the order go by, tried first" {
+  tried_takes_the_same(Weighs)
 }
 
 ///|

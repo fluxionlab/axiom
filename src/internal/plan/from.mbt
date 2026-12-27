@@ -196,8 +196,6 @@ pub fn ProcessPlan::lost(self : ProcessPlan) -> StepPlan {
         ]),
       },
     ],
-    after_above: false,
-    counts_all: None,
     line: None,
   }
 }

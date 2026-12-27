@@ -470,8 +470,8 @@ async test "whatever a decision does to what it was handed, however deep, nothin
     One(entity="Thing", key=None, columns=["data"], as_read=[("data", "a test")]),
   ]
   let data = cell(Host, "Thing", "data", Opt(List(List(Int))))
-  let judges : @plan.StepPlan = {
-    ..step("judges", "Thing", things(yes, with_new=true), []),
+  let judges = (name : String, host : @plan.HostPlan) => @plan.StepPlan::{
+    ..step(name, "Thing", host, []),
     arms: [
       {
         if_: Judged(Judge("judges", 0), data, data, called="judges"),
@@ -480,20 +480,28 @@ async test "whatever a decision does to what it was handed, however deep, nothin
       { if_: Otherwise, then: Skip(Some("it is not")), },
     ],
   }
-  let program = shelf(
-    [judges],
-    items=[item("x", Int), item("data", List(List(Int)))],
-    decides=true,
-    reads~,
-  )
-  let program = {
-    ..program,
-    roots: program.roots.map(root => {
-      ..root,
-      rows: [..root.rows, lock("Thing", Read(0), Change, Read)],
-    }),
+  let of = (old : @plan.StepPlan, new : Array[@plan.StepPlan]) => {
+    let program = shelf(
+      [old],
+      items=[item("x", Int), item("data", List(List(Int)))],
+      decides=true,
+      reads~,
+      wires=[{ on: Born("Thing"), steps: new, after: [], }],
+    )
+    {
+      ..program,
+      roots: program.roots.map(root => {
+        ..root,
+        rows: [..root.rows, lock("Thing", Read(0), Change, Read)],
+      }),
+    }
   }
-  on_shelf(name="deep", program, codes, async fn(bench) {
+  // Beside what is handed over it has to be said which is first, so one rule is about those that were
+  // there, and another about the one that is handed over, once it is.
+  let beside = judges("judges", things(yes, with_new=true))
+  let old = judges("judges", things(yes, with_new=false))
+  let new = judges("judges_new", At(OwnRow))
+  let ends = async fn(bench : @trial.Bench) -> String {
     kept.clear()
     bench.seed([
       (
@@ -509,10 +517,19 @@ async test "whatever a decision does to what it was handed, however deep, nothin
         ]),
       ),
     ])
-    assert_eq(
-      end_of(bench.engine, go_with([("x", Int(3L)), ("data", deep(3L))])),
-      "done",
-    )
+    end_of(bench.engine, go_with([("x", Int(3L)), ("data", deep(3L))]))
+  }
+  on_shelf(name="deep_beside", of(beside, []), codes, async fn(bench) {
+    let how = ends(bench)
+    guard how.contains(
+      "NEEDS-ORDER judges ; what the decision hands over meet in Thing ",
+    ) else {
+      fail(how)
+    }
+    assert_eq(bench.table("Thing").length(), 1)
+  })
+  on_shelf(name="deep", of(old, [new]), codes, async fn(bench) {
+    assert_eq(ends(bench), "done")
     let things = bench.table("Thing")
     guard things.iter().find_first(t => t.key.id == "t1") is Some(old) &&
       things.iter().find_first(t => t.key.id != "t1") is Some(new) else {

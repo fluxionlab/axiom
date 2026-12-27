@@ -176,9 +176,9 @@ pub async fn keep_looks(
   tables : @land.Tables,
   looks : Array[Look],
 ) -> Unit raise @run.Stop {
-  // PostgreSQL takes 65535 parameters in one statement.
-  for start = 0; start < looks.length(); start = start + 200 {
-    let end = @cmp.minimum(start + 200, looks.length())
+  // PostgreSQL takes 65535 parameters in one statement. One row that is shown may be several looks.
+  for start = 0; start < looks.length(); start = start + 1000 {
+    let end = @cmp.minimum(start + 1000, looks.length())
     let rows = []
     let binds : Array[@driver.SqlValue] = []
     for look in looks[start:end] {

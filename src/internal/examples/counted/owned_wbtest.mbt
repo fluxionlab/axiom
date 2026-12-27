@@ -337,6 +337,59 @@ async test "whether any of those it was made of has been erased, before somethin
 }
 
 ///|
+/// Everybody it is of has been erased long ago. Nothing of it is kept, and what is computed from it goes by that;
+/// which of them are gone is asked for all at once, whichever row tells of whom it is.
+async test "whose each of many is, where all of them were erased before" {
+  on_both(under => Yard::open(under, owned, [carries([])]), async fn(yard) {
+    let system = yard.door.system("the yard")
+    takes_the_same(
+      yard,
+      "notes, each of somebody erased before, by way of another row",
+      async fn(many) {
+        let born = yard.does(opens, system, [opens.f.many.to(many.to_int64())]).born
+        let of = (entity : String) => {
+          born.iter().filter(r => r.entity == entity).map(r => r.id).collect()
+        }
+        for id in of("Patron") {
+          ignore(
+            yard.does(leaves, system, [leaves.f.patron.to(@m.Id::parse(id))]),
+          )
+        }
+        let at = of("Folder")[0]
+        let sent = yard.watched.during(() => {
+          ignore(
+            yard.does(writes, system, [
+              writes.f.folder.to(@m.Id::parse(at)),
+              writes.f.folios.to(of("Folio").map(id => @m.Id::parse(id))),
+              writes.f.loose.to(false),
+            ]),
+          )
+        })
+        let told = async fn(sql : String) {
+          match yard.watched.under.query(sql, []) {
+            [row] =>
+              match row.get_at(0) {
+                Some(Int(n)) => "\{n}"
+                Some(Text(text)) => text
+                _ => "none"
+              }
+            _ => "not one"
+          }
+        }
+        let empty = told(
+          "SELECT COUNT(*) FROM \"Note\" WHERE \"folder_id\" = '\{at}' AND \"body\" IS NULL",
+        )
+        let said = told(
+          "SELECT \"said\" FROM \"Folder\" WHERE \"id\" = '\{at}'",
+        )
+        (sent, "\{empty} with nothing in it, \{said} said it last")
+      },
+      n => ["\{n} with nothing in it, nobody said it last"],
+    )
+  })
+}
+
+///|
 /// One among many has gone. What is written of his is not kept, and that of the others is; and what was made of
 /// something of his is not sent again, for under the same key it would say something else.
 async test "one among many has been erased" {
@@ -384,6 +437,36 @@ async test "one among many has been erased" {
       [Some(Text("left"))],
     )
     given.clear()
+  })
+}
+
+///|
+/// What somebody has two steps away is found by two indexes, however the database reckons. Without the first of them
+/// it is told.
+async test "a statement over two tables that no index helps is told" {
+  on_both(under => Yard::open(under, owned, [carries([])]), async fn(yard) {
+    ignore(
+      yard.does(opens, yard.door.system("the yard"), [opens.f.many.to(20L)]),
+    )
+    let driver = yard.watched.under
+    let first = if driver.dialect() is Postgres { "$1::text" } else { "?1" }
+    let told = async fn() {
+      let one = @bench.Paths::new()
+      one.sent(
+        "SELECT t0.\"id\" FROM \"Note\" t0 JOIN \"Folio\" t1 ON t1.\"id\" = t0.\"folio_id\" WHERE t1.\"owner_id\" IN (\{first})",
+        1,
+      )
+      one.whole(driver).length()
+    }
+    assert_eq(told(), 0)
+    ignore(driver.execute("DROP INDEX \"Folio.owner_id\"", []))
+    assert_eq(told(), 1)
+    ignore(
+      driver.execute(
+        "CREATE INDEX \"Folio.owner_id\" ON \"Folio\" (\"owner_id\")",
+        [],
+      ),
+    )
   })
 }
 

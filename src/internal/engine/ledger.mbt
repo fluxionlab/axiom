@@ -10,8 +10,8 @@ priv struct Turn {
   /// Asked only for whether the row may be moved on from there.
   from_only : Map[Place, Unit]
   wrote : Map[Place, Wrote]
-  /// Written, and still what it was.
-  still : Map[Place, Unit]
+  /// Written, and still what it was: who is on record for it where another has made it so in this layer.
+  still : Map[Place, Array[@land.Origin]]
 }
 
 ///|
@@ -79,6 +79,14 @@ priv struct Ledger {
   changed : Map[Place, (Int32, String)]
   bases : Array[Basis]
   sets : Array[BasisSet]
+  /// The rows that have come into a set of `sets`, by its number: since when, and by whom. None where the
+  /// decision has put it there itself.
+  joined : Map[(Int32, @plan.RowKey), (Int32, String?)]
+  /// Since when a total counts a row, where it has not done so from the beginning. Only of rows that could
+  /// be of a set in `sets`.
+  counts : Map[(Place, @plan.RowKey), Int32]
+  /// The last time a rule has written any row.
+  mut wrote_at : Int32?
   mut basing : Array[(Place, @plan.Value)]?
   /// Since the last turn was over: what each total was, and how each row stood in a line.
   totals : Map[Place, @plan.Value]
@@ -101,6 +109,9 @@ fn Ledger::new(other_way~ : Bool = false) -> Ledger {
     changed: Map([]),
     bases: [],
     sets: [],
+    joined: Map([]),
+    counts: Map([]),
+    wrote_at: None,
     basing: None,
     totals: Map([]),
     lines: Map([]),
@@ -203,10 +214,7 @@ fn Ledger::put(
 }
 
 ///|
-fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn raise @run.Stop {
-  guard self.turns.length() < 10_000 else {
-    raise Broken("\{step.name}: one rule causes another without end")
-  }
+fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn {
   let turn : Turn = {
     n: self.turns.length(),
     step,

@@ -1656,8 +1656,9 @@ async test "what a decision went by is watched alike, be it a total of those who
       (true, _) => after
       // It was read of the row, and nobody asks for that again.
       (false, 0) => false
-      // What does not go by what it was may be written over it, and one who was there before may come in.
-      (false, 1 | 3) => true
+      // What does not go by what it was may be written over it.
+      (false, 1) => true
+      // One more of them has to be counted, be it a new one or one who was there before and has not counted.
       (false, _) => after
     }
   }

@@ -151,6 +151,8 @@ let kernel_plans : Array[KernelPlan] = [
       may("host_entity", Words),
       may("host_id", Words),
       may("their_key", Words),
+      // Of all that was told by one key the first is 1.
+      must("nr", Number),
       must("at", Number),
       must("by", Words),
       must("cells", Words),
@@ -165,14 +167,14 @@ let kernel_plans : Array[KernelPlan] = [
     ],
     primary: ["id"],
     indexes: [
-      ("their_key", false, ["name", "their_key"], "\"their_key\" IS NOT NULL"),
-      // What a row was answered before.
       (
-        "host",
-        false,
-        ["host_id", "name", "at", "id"],
-        "\"host_id\" IS NOT NULL",
+        "their_key",
+        true,
+        ["name", "their_key", "nr"],
+        "\"their_key\" IS NOT NULL",
       ),
+      // What a row was answered before.
+      ("host", false, ["host_id", "name", "nr"], "\"host_id\" IS NOT NULL"),
       ("open", false, ["at", "id"], "\"conclusion\" IS NULL"),
       (
         "left",

@@ -63,6 +63,11 @@ priv struct Work {
   mut host : @plan.RowKey?
   /// So many of `entered` have been asked what their state asks for.
   mut gated : Int32
+  /// The layers in which something was asked of who comes into a state or into a set.
+  passed : Array[Passed]
+  /// Whose the rows are that a decision hands over, and who of them was erased before: only while those are put
+  /// there, and only where one of them comes in behind a door that is shut.
+  mut told_of_new : @land.Whose?
   /// How rows were born that are there already where one would have been made.
   old_births : Map[@plan.RowKey, @land.Birth]
   /// What `whose` told each named row to hang on, by the item that names it.
@@ -73,6 +78,10 @@ priv struct Work {
   /// Which of them has this name, and which is born with this: the entity and the cells, spelled out.
   coming_as : Map[String, Int32]
   coming_with : ByValue
+  /// By which rules, one after the other, rows are made there out of new ones of the same layer, and so many each.
+  coming_by : Map[String, Int32]
+  /// There was more to foretell than is foretold. So of any rule something may be left to hold when its turn comes.
+  mut cut_short : Bool
   /// How many rules can make rows in each layer, one for each of its causes.
   makers : Map[Int32, Int32]
   /// What is foretold to be written into the rows that are there.
@@ -109,6 +118,8 @@ priv struct Foretold {
   makers : Array[Maker]
   /// So many rows had to be made in that layer, one after the other, for this one to be made.
   mut nth : Int32
+  /// The rules by which it comes to be made in that layer, the first one first.
+  mut by : String
   turning : Turning
 }
 
@@ -381,8 +392,8 @@ async fn Work::take_now(self : Work) -> Unit {
     }
   }
   let env = self.run.engine.env
-  // It is done after it was received, whatever the clock says here: of two things received at once, or by
-  // clocks that differ, the later one is put down with a later moment than it was.
+  // It is done after it was received, whatever the clock says here: that of whoever took it may be ahead of
+  // this one.
   let clock = (env.clock)()
   let now = if clock < self.received { self.received } else { clock }
   self.now = Some(now)
@@ -467,4 +478,14 @@ async fn Work::version_of(
     out[column] = value
   }
   out
+}
+
+///|
+/// A layer that is over: the rows as it found them and as it left them, what has come into a state in it, and
+/// which rows it has written.
+priv struct Passed {
+  start : Touched
+  now : Touched
+  came : Array[Entered]
+  touched : Array[@plan.RowKey]
 }

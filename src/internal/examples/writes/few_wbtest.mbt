@@ -257,9 +257,7 @@ let pair : @m.Interaction[Pair, @m.OrNumber[SlotState], User] = @m.interaction(
           )
         },
         (b, _) => @m.always(@m.apply(b.remove())),
-      )
-      .after_above()
-      .counts_all(why="those made here count too"),
+      ),
     ]
   },
 )

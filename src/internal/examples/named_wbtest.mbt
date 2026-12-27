@@ -2619,7 +2619,7 @@ let named : Array[Example] = [
       "Seat.who_id id -> User   [points at User and is not stamped: see who fills it in]",
       "Do <- person", "  s: Slot, his own, else not_found", "    by mine: has(Seat x1: (x1.on_id = id and x1.who_id = me.id and x1.row = 3))",
       "    locks: Seat found by (on_id, row), still that one; Seat share; Slot key share",
-      "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
+      "nope: another Seat has the same on_id, row", "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
     ],
   },
   {
@@ -2631,7 +2631,7 @@ let named : Array[Example] = [
       "Seat.who_id id -> User   [points at User and is not stamped: see who fills it in]",
       "Do <- person", "  s: Slot, his own, else not_found", "    by mine: has(Seat x1: (x1.on_id = id and x1.who_id = me.id))",
       "    locks: Seat found by (on_id, who_id), still that one; Seat key share; Slot key share",
-      "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
+      "nope: another Seat has the same on_id, who_id", "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
     ],
   },
   {
@@ -2643,7 +2643,7 @@ let named : Array[Example] = [
       "Seat.who_id id -> User   [points at User and is not stamped: see who fills it in]",
       "Do <- person", "  s: Slot, his own, else not_found", "    by mine: has(Seat x1: (x1.on_id = id and x1.who_id = me.id))",
       "    locks: Seat one matching row, lowest id, still that one; Seat key share; Slot key share",
-      "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
+      "nope: another Seat has the same on_id, row", "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
     ],
   },
   {
@@ -2859,6 +2859,7 @@ test "the rows a payload names, whose they are and what is locked to tell" {
       #|    fits $visit_id: has(Visit x1: (x1.id = $visit_id and venue_id = x1.venue_id))
       #|    locks: Slip key share; Visit key share
       #|== refusals
+      #|already_crew: another Crew has the same venue_id, user_id
       #|not_found:
       #|  Accept.invite_id: there is no such row, or the code is wrong; the answer is the same for both
       #|  Again.visit_ids: there is no such row, or it is not his own; the answer is the same for both

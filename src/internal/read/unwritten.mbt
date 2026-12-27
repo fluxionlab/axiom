@@ -116,6 +116,16 @@ pub fn unwritten(
     }
   }
   for w in program.waits {
+    // Only one the application was opened with can be asked.
+    guard program.queries.contains(w.query) else {
+      out.push(
+        (
+          w.name,
+          "it waits on the query \{w.query.name}, which is in no module: list its part in one",
+        ),
+      )
+      continue
+    }
     // What is wrong with the query is told of the query.
     guard asked.contains(w.query.name) else { continue }
     tried(w.name, () => {

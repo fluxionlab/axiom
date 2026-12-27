@@ -317,14 +317,19 @@ async fn House::turn(
 }
 
 ///|
-/// On both databases, each time new.
+/// On both databases, each time new. `unsaid`: opened though it is not said which of two rules is first.
 async fn on_new(
   name : String,
   modules : Array[@m.Module],
+  unsaid~ : Bool = false,
   f : async (@trial.Trial) -> Unit,
 ) -> Unit {
   let on = async fn(store : @app.Store) {
-    let trial = @trial.Trial::open(modules, store~, starts_at=start)
+    let trial = if unsaid {
+      opened_unsaid(modules, store)
+    } else {
+      @trial.Trial::open(modules, store~, starts_at=start)
+    }
     f(trial)
     trial.close()
   }

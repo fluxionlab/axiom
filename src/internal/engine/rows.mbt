@@ -239,7 +239,7 @@ async fn Work::insert(
   if self.ops is Some(ops) {
     ops.push(In(key, cells.copy(), self.made[key], doing))
   } else {
-    self.come_in(key, None, () => self)
+    self.come_in(key, None)
   }
   self.spread(key, None, Some(cells), before)
   let cells = self.cells_now(key)
@@ -439,7 +439,7 @@ async fn Work::update(
     // It was written, and is what it was: who is first makes no difference to whoever asks.
     if ledger.turn is Some(turn) {
       if same {
-        turn.still[at] = ()
+        turn.still[at] = doing.origin()
       } else {
         turn.still.remove(at)
       }
@@ -459,6 +459,14 @@ async fn Work::update(
     if value is Null && !plan.ty.nullable() {
       raise @run.Stop::Broken(
         "\{doing.rule}: \{key.entity}.\{column} would be empty",
+      )
+    }
+    // When it is opened every rule that writes it is asked whether it looks first. This is for one that was
+    // let through all the same: whoever it names has seen what is another's, and now a second one would.
+    if self.run.engine.index.once.contains((key.entity, column)) &&
+      !(row.cells.get(column) is (Some(Null) | None)) {
+      raise @run.Stop::Broken(
+        "\{doing.rule}: \{key.entity}.\{column} is written once, and it has been written",
       )
     }
     cells[column] = value
@@ -491,7 +499,7 @@ async fn Work::update(
   }
   self.write(key, row, cells, by)
   if self.ops is None {
-    self.come_in(key, Some(row.cells), () => self)
+    self.come_in(key, Some(row.cells))
   }
 }
 

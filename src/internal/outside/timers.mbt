@@ -104,9 +104,8 @@ async fn Desk::in_line(
   only_before~ : Bool,
 ) -> ((String, Int64)?, Array[May]) {
   let given = self.given()
-  let received = @names.kernel_table(Received)
   let size = page_after(last)
-  let first = "WITH fact AS (SELECT \"id\", \"at\" FROM \{received} WHERE \"conclusion\" IS NULL AND \"at\" <= \{given.whole(until)}\{pass.but_for(given)} ORDER BY \"at\", \"id\" LIMIT 1)"
+  let first = "WITH fact AS (\{earliest(pass, given, until)})"
   let all = []
   for i, timer in self.program.timers {
     let at = "t.\{@names.column(timer.at)}"
@@ -158,6 +157,20 @@ async fn Desk::in_line(
 }
 
 ///|
+/// The statement for what comes first of all that was received no later than `until` and has not ended: its id,
+/// and the moment in whose place it is done. Where others were told by the key of the earliest before it was
+/// and have not ended either, that is the first of these, whatever its own moment is.
+fn earliest(pass : Pass, given : Given, until : Int64) -> String {
+  let open = () => {
+    "FROM \{@names.kernel_table(Received)} r WHERE r.\"conclusion\" IS NULL\{pass.but_for(given)}"
+  }
+  // The values are given in the order in which they stand here.
+  let head = "SELECT r.\"id\" \{open()} AND r.\"name\" = e.\"name\" AND r.\"their_key\" = e.\"their_key\" ORDER BY r.\"nr\" LIMIT 1"
+  let first = "SELECT r.\"id\", r.\"name\", r.\"their_key\", r.\"at\" \{open()} AND r.\"at\" <= \{given.whole(until)} ORDER BY r.\"at\", r.\"id\" LIMIT 1"
+  "SELECT COALESCE((\{head}), e.\"id\") AS \"id\", e.\"at\" AS \"at\" FROM (\{first}) e"
+}
+
+///|
 fn page_after(last : May?) -> Int32 {
   if last is None {
     Page
@@ -171,7 +184,7 @@ fn Pass::but_for(self : Pass, given : Given) -> String {
   if self.but.is_empty() {
     ""
   } else {
-    " AND \"id\" NOT IN (\{self.but.map(id => given.word(id)).join(", ")})"
+    " AND r.\"id\" NOT IN (\{self.but.map(id => given.word(id)).join(", ")})"
   }
 }
 
@@ -290,7 +303,7 @@ async fn Desk::clear(
     .map(due => "(\{given.word(due.host.entity)}, \{given.word(due.host.id)})")
     .join(", ")
   }
-  let open = "SELECT o.\"id\", o.\"at\", 1, '', '' FROM (SELECT \"id\", \"at\" FROM \{received} WHERE \"conclusion\" IS NULL AND \"at\" <= \{given.whole(latest)}\{pass.but_for(given)} ORDER BY \"at\", \"id\" LIMIT 1) o"
+  let open = "SELECT o.\"id\", o.\"at\", 1, '', '' FROM (\{earliest(pass, given, latest)}) o"
   let left = if minded {
     // An old letter once more, or a change of mind: nobody knows yet what holds for this row.
     " UNION ALL SELECT r.\"id\", r.\"at\", 0, COALESCE(r.\"host_entity\", ''), COALESCE(r.\"host_id\", '') FROM \{received} r WHERE r.\"conclusion\" IN ('refused', 'gave_up', 'differs') AND r.\"at\" <= \{given.whole(latest)} AND (r.\"host_id\" IS NULL OR (r.\"host_entity\", r.\"host_id\") IN (\{self.pairs(these())})) AND (r.\"conclusion\" <> 'refused' OR r.\"reason\" IN ('\{earlier_not_done.code}', '\{told_otherwise.code}') OR EXISTS (SELECT 1 FROM \{trouble} x WHERE x.\"closed_at\" IS NULL AND x.\"kind\" = 'turned_undone' AND x.\"at\" = r.\"name\" AND x.\"row_entity\" = r.\"host_entity\" AND x.\"row_id\" = r.\"host_id\")) UNION ALL SELECT '', y.\"since\", 0, y.\"row_entity\", y.\"row_id\" FROM \{trouble} y WHERE y.\"closed_at\" IS NULL AND y.\"kind\" = 'turned_again' AND (y.\"row_entity\", y.\"row_id\") IN (\{self.pairs(these())}) AND y.\"since\" <= \{given.whole(latest)}"

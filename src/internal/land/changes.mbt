@@ -4,8 +4,8 @@
 // database once more for it.
 
 ///|
-/// By whom a cell goes that nobody has written: he whose it is was erased.
-let by_erasing : Origin = { rule: "erase", arm: 0, }
+/// Who has made a cell `Gone`, where the one it is of was erased.
+pub let by_erasing : Origin = { rule: "erase", arm: 0, }
 
 ///|
 let into_changes : String = "INSERT INTO \{@names.kernel_table(Change)} (\"event\", \"entity\", \"id\", \"column\", \"what\", \"was\", \"now\", \"hidden\", \"by\")"

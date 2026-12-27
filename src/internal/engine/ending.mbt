@@ -104,7 +104,7 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
     }
   }
   guard erased is [_, ..] else { return erased }
-  let by : Array[@land.Origin] = [{ rule: "erase", arm: 0, }]
+  let by = [@land.by_erasing]
   if self.dry is None {
     self.hold_what_is_theirs(erased)
   }
@@ -161,6 +161,138 @@ async fn Work::erase(self : Work) -> Array[@land.Owner] {
     self.write(key, row, cells, by)
   }
   erased
+}
+
+///|
+/// What this dispatch would write of somebody who was erased before it: it becomes `Gone`, here among all
+/// other changes, for the same reason. While the rules were done it was what they were given. The rows are
+/// born and changed all the same; but whoever has come into a state, or into a set that lets nobody in any
+/// more, is judged once more by the rows as they would have been kept. It is judged by the layer it has come in
+/// with, as it was then: what was done after that has no say in it, now as before.
+async fn Work::forget(self : Work, erased : Array[@land.Owner]) -> @land.Whose {
+  let (whose, gone) = self.made_gone(erased)
+  guard gone is [_, ..] else { return whose }
+  // There is one for each row a decision has handed over behind a door: whom they are of is asked once for all.
+  let states = []
+  for one in self.passed {
+    states.push(self.fork(one.now).writes())
+    states.push(self.fork(one.start).writes())
+  }
+  @land.tell_ahead(self.tx(), self.store.tables, states, whose)
+  for one in self.passed.copy() {
+    let then = self.fork(one.now)
+    guard then.made_gone([], told=whose).1 is [_, ..] else { continue }
+    then.gates_hold(one.came)
+    let start = self.start_as_kept(one.start, told=whose)
+    for door in self.run.engine.index.shut {
+      then.doors_ahead(door, one.touched, start)
+      for row in one.touched {
+        if then.comes_too_late(door, row, start) {
+          door.refuses()
+        }
+      }
+    }
+  }
+  whose
+}
+
+///|
+/// Whether there is anything in the row that would be gone if somebody had been erased.
+fn Work::says_of_somebody(self : Work, row : @plan.Stored) -> Bool {
+  self.program().entity(row.key.entity) is Some(entity) &&
+  entity.columns
+  .iter()
+  .any(c => {
+    c.owners is [_, ..] &&
+    row.cells.get(c.name) is Some(value) &&
+    !(value is (Null | Gone))
+  })
+}
+
+///|
+/// The rows as they would be kept if it were over now, and as those would be that a layer has begun with. It is
+/// only worked out where something would be refused, and once for all that would.
+priv struct AsKept {
+  work : Work
+  start : Touched
+  told : @land.Whose?
+  mut worked_out : (Work, Touched)??
+}
+
+///|
+fn AsKept::new(work : Work, start : Touched, told? : @land.Whose) -> AsKept {
+  { work, start, told, worked_out: None, }
+}
+
+///|
+/// None where that is as they are.
+async fn AsKept::get(self : AsKept) -> (Work, Touched)? {
+  if self.worked_out is Some(kept) {
+    return kept
+  }
+  let work = self.work.fork(self.work.store.now.copy())
+  let kept = if work.made_gone([], told?=self.told).1 is [_, ..] {
+    Some((work, self.work.start_as_kept(self.start, told?=self.told)))
+  } else {
+    None
+  }
+  self.worked_out = Some(kept)
+  kept
+}
+
+///|
+/// These come in too late by what was given: that is refused, unless by what will be kept of them none does.
+async fn AsKept::or_refuse(
+  self : AsKept,
+  door : Shut,
+  late : Array[@plan.RowKey],
+) -> Unit {
+  guard self.get() is Some((kept, start)) else { door.refuses() }
+  kept.doors_ahead(door, late, start)
+  for row in late {
+    if kept.comes_too_late(door, row, start) {
+      door.refuses()
+    }
+  }
+}
+
+///|
+/// The rows a layer has begun with, as they would be kept.
+async fn Work::start_as_kept(
+  self : Work,
+  start : Touched,
+  told? : @land.Whose,
+) -> Touched {
+  let then = self.fork(start.copy())
+  ignore(then.made_gone([], told?))
+  then.store.now
+}
+
+///|
+/// Makes everything `Gone` that is of one who has been erased, before or as `erased` says, and tells of whom
+/// the rest is, and which rows are another by it.
+async fn Work::made_gone(
+  self : Work,
+  erased : Array[@land.Owner],
+  told? : @land.Whose,
+) -> (@land.Whose, Array[@plan.RowKey]) {
+  let (whose, gone) = @land.of_the_erased(
+    self.tx(),
+    self.store.tables,
+    self.writes(),
+    erased,
+    told?,
+  )
+  for key, columns in gone {
+    guard self.store.now.get(key) is Some(Some(row)) else { continue }
+    let cells = row.cells.copy()
+    for column in columns {
+      cells[column] = Gone
+    }
+    tails(self.entity(key.entity), cells)
+    self.write(key, row, cells, [@land.by_erasing])
+  }
+  (whose, gone.keys().collect())
 }
 
 ///|

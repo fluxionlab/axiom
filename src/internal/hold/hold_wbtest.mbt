@@ -129,6 +129,16 @@ async fn beside_with(
 let all : Array[@plan.Strength] = [KeyShare, Share, Change, Strong]
 
 ///|
+fn go_together(a : @plan.Strength, b : @plan.Strength) -> Bool {
+  match (a, b) {
+    (KeyShare, Strong) | (Strong, KeyShare) => false
+    (KeyShare, _) | (_, KeyShare) => true
+    (Share, Share) => true
+    _ => false
+  }
+}
+
+///|
 async test "postgres: which strengths go together" {
   beside("strengths", async fn(env, begin) {
     for a in all {
@@ -137,15 +147,36 @@ async test "postgres: which strengths go together" {
         let two = begin()
         assert_true(got(env, one, wants([(row("B", "1"), a)])) is Ok(_))
         let together = got(env, two, wants([(row("B", "1"), b)])) is Ok(_)
-        let expected = match (a, b) {
-          (KeyShare, Strong) | (Strong, KeyShare) => false
-          (KeyShare, _) | (_, KeyShare) => true
-          (Share, Share) => true
-          _ => false
-        }
-        @debug.assert_eq((a, b, together), (a, b, expected))
+        @debug.assert_eq((a, b, together), (a, b, go_together(a, b)))
         env.driver.rollback(one.tx())
         env.driver.rollback(two.tx())
+      }
+    }
+  })
+}
+
+///|
+async test "postgres: of several rows taken at once each is held as strongly as it is wanted" {
+  beside("each_as_wanted", async fn(env, begin) {
+    for a in all {
+      for b in all {
+        guard a != b else { continue }
+        let one = begin()
+        let rows = [(row("B", "1"), a), (row("B", "2"), b)]
+        assert_true(got(env, one, wants(rows)) is Ok(_))
+        for held in rows {
+          for wanted in all {
+            let two = begin()
+            ignore(two.tx().execute("SET LOCAL lock_timeout = '30ms'", []))
+            let together = got(env, two, wants([(held.0, wanted)])) is Ok(_)
+            @debug.assert_eq(
+              (a, b, held.0.id, wanted, together),
+              (a, b, held.0.id, wanted, go_together(held.1, wanted)),
+            )
+            env.driver.rollback(two.tx())
+          }
+        }
+        env.driver.rollback(one.tx())
       }
     }
   })

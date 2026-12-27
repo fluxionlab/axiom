@@ -69,14 +69,19 @@ async fn meet(
     group.spawn_bg(async fn() {
       b = end_of(bench.engine.probed(second.probe(without~, unchecked~)), other)
     })
-    // Until the second is through or waits for a lock, however slow the machine is.
-    for n = 0; b == "" && !somebody_waits(bench); n = n + 1 {
-      guard n < 3000 else { fail("the second is neither through nor waiting") }
-      @async.sleep(10)
-    }
+    waits_or(bench, () => b != "")
     first.let_go()
   })
   (a, b, second.seen())
+}
+
+///|
+/// Until the second is through or waits for a lock, however slow the machine is.
+async fn waits_or(bench : @trial.Bench, through : () -> Bool) -> Unit {
+  for n = 0; !through() && !somebody_waits(bench); n = n + 1 {
+    guard n < 3000 else { fail("the second is neither through nor waiting") }
+    @async.sleep(10)
+  }
 }
 
 ///|
@@ -332,6 +337,7 @@ async test "whoever had to wait takes the time after he has waited" {
     bench.seed(people)
     let first = @trial.Stops::new(landing)
     let second = @trial.Stops::new(_ => false)
+    let mut through = false
     @async.with_task_group(async fn(group) {
       group.spawn_bg(async fn() {
         ignore(
@@ -349,8 +355,10 @@ async test "whoever had to wait takes the time after he has waited" {
             paying("ann", "o1", 10L, "k2"),
           ),
         )
+        through = true
       })
-      @async.sleep(300)
+      waits_or(bench, () => through)
+      assert_true(!through)
       bench.clock.pass(5000L)
       first.let_go()
     })

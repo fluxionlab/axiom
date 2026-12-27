@@ -29,6 +29,8 @@ pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.St
 
 pub async fn blobs_are_his(&@driver.TransactionConn, Tables, by~ : Owner?, Array[String]) -> Bool raise @run.Stop
 
+pub let by_erasing : Origin
+
 pub async fn changes_of(@run.Env, Tables, String) -> Array[@code.ToldChange] raise @run.Stop
 
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
@@ -57,6 +59,8 @@ pub async fn note(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Uni
 
 pub async fn of_nobody_yet(&@driver.TransactionConn, Tables) -> Map[String, Array[String]] raise @run.Stop
 
+pub async fn of_the_erased(&@driver.TransactionConn, Tables, Array[Write], Array[Owner], told? : Whose) -> (Whose, Map[@plan.RowKey, Array[String]]) raise @run.Stop
+
 pub async fn put_blob(@run.Env, Tables, by~ : Owner?, media~ : String, Bytes) -> @plan.Value raise @run.Stop
 
 pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? raise @run.Stop
@@ -68,6 +72,8 @@ pub async fn rows_of(&@driver.TransactionConn, Tables, Array[Owner]) -> Array[(@
 pub async fn settle(&@driver.TransactionConn, Tables, Trouble, why~ : String?, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn standing(&@driver.TransactionConn, Tables, process~ : String, host~ : @plan.RowKey, before~ : String) -> Standing? raise @run.Stop
+
+pub async fn tell_ahead(&@driver.TransactionConn, Tables, Array[Array[Write]], Whose) -> Unit raise @run.Stop
 
 pub async fn told_otherwise(&@driver.TransactionConn, Tables, String) -> Array[String] raise @run.Stop
 
@@ -141,6 +147,7 @@ pub(all) struct Landing {
   personal : Array[PersonalItem]
   requests : Array[Request]
   concludes : (String, Conclusion)?
+  whose : Whose
   erased : Array[Owner]
   troubles : Array[Trouble]
   fired : Array[Fired]
@@ -249,6 +256,11 @@ pub(all) struct Trouble {
   row : @plan.RowKey?
   due : Int64?
 }
+
+pub struct Whose {
+  // private fields
+}
+pub fn Whose::nobody() -> Self
 
 pub(all) enum Write {
   Born(@plan.RowKey, now~ : Map[String, @plan.Value], by~ : Origins)

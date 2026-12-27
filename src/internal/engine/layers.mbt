@@ -48,6 +48,7 @@ fn Work::fork(self : Work, now : Touched) -> Work {
     store: { ..self.store, now, },
     queue: [],
     entered: [],
+    passed: [],
     reached: self.reached.copy(),
     made: self.made.copy(),
     come_upon: [],
@@ -170,8 +171,10 @@ async fn Work::layer(
   let touched = touched.copy()
   // From here on it has what was computed there before anything of this layer.
   ledger.totals.clear()
+  self.sets_ahead(self.come_to(order))
   for one in order {
     self.take_over(one, touched)
+    self.says_the_same(one, start)
   }
   self.together(order, start)
   self.settle_entered(entered, start)
@@ -183,18 +186,40 @@ async fn Work::layer(
   ledger.turn = None
   ledger.totals.clear()
   ledger.lines.clear()
-  self.gates_hold(self.still_there(self.entered[entered:].to_owned()))
+  let came = self.still_there(self.entered[entered:].to_owned())
+  self.gates_hold(came)
   self.gated = self.entered.length()
   let seen : Map[@plan.RowKey, Unit] = Map([])
   for row in touched {
     seen[row] = ()
   }
+  let doors = self.run.engine.index.shut
   let come = seen.keys().collect()
-  for door in self.run.engine.index.shut {
+  let kept = AsKept::new(self, start)
+  for door in doors {
     self.doors_ahead(door, come, start)
+    let late = []
     for row in come {
-      self.came_in(door, row, start)
+      if self.comes_too_late(door, row, start) {
+        late.push(row)
+      }
     }
+    if late is [_, ..] {
+      kept.or_refuse(door, late)
+    }
+  }
+  let judged = came is [_, ..] ||
+    seen.iter().any(one => doors.iter().any(d => d.entity == one.0.entity))
+  if judged &&
+    self.store.now
+    .iter()
+    .any(one => one.1 is Some(row) && self.says_of_somebody(row)) {
+    self.passed.push({
+      start,
+      now: self.store.now.copy(),
+      came,
+      touched: seen.keys().collect(),
+    })
   }
 }
 
@@ -335,6 +360,49 @@ fn Call::first(self : Call, other : Call) -> Int32? {
 }
 
 ///|
+/// The rows these have made or changed, as each change leaves them, one after the other.
+async fn Work::come_to(
+  self : Work,
+  order : Array[Ran],
+) -> Array[(@plan.RowKey, @plan.Cells)] {
+  guard self.ledger.sets is [_, ..] else { return [] }
+  let ops = order.iter().flat_map(one => one.ops.iter()).collect()
+  // One that they have made is not in the database: nobody looks for it there.
+  let now : Map[@plan.RowKey, @plan.Cells] = Map([])
+  let there = []
+  for op in ops {
+    match op {
+      In(key, cells, _, _) => now[key] = cells
+      Up(key, _, _, _) => if !now.contains(key) { there.push(key) }
+      Out(_, _) => ()
+    }
+  }
+  self.read_ahead(there, key => ignore(self.store.get(key)))
+  for key in there {
+    if self.ask(() => self.store.get(key)) is Some(row) {
+      now[key] = row.cells
+    }
+  }
+  let out = []
+  for op in ops {
+    match op {
+      In(key, cells, _, _) => out.push((key, cells))
+      Up(key, changed, _, _) => {
+        guard now.get(key) is Some(cells) else { continue }
+        let cells = cells.copy()
+        for column, value in changed {
+          cells[column] = value
+        }
+        now[key] = cells
+        out.push((key, cells))
+      }
+      Out(_, _) => ()
+    }
+  }
+  out
+}
+
+///|
 /// What one of them has done is done here too.
 async fn Work::take_over(
   self : Work,
@@ -412,6 +480,21 @@ async fn Work::take_over(
     }
   }
   self.queue.append(one.work.queue)
+}
+
+///|
+/// Of two that write one constant the later finds it written where it has to wait for the other, and changes
+/// nothing. Where it has not, each changes it. Both are on record, either way.
+async fn Work::says_the_same(self : Work, one : Ran, start : Touched) -> Unit {
+  for at, by in one.turn.still {
+    guard at is Cell(key, column) &&
+      one.turn.wrote.get(at) is Some(Always(value) | Moved(value)) &&
+      self.at_start(key, start) is Some(was) &&
+      was.cells.get(column) != Some(value) else {
+      continue
+    }
+    self.say_who(key, Some(column), by)
+  }
 }
 
 ///|
@@ -495,17 +578,7 @@ async fn Work::fed_by(
   guard at is Cell(host, _) && self.derived_at(at) is Some(derived) else {
     return out
   }
-  let asked = [derived.by]
-  let look = (x : @plan.Ast) => asked.append(x.own_columns(Line))
-  look(derived.where_)
-  match derived.formula {
-    Count | Lookup(_) => ()
-    Sum(x) => look(x)
-    Latest(value~, by~) | Earliest(value~, by~) => {
-      look(value)
-      look(by)
-    }
-  }
+  let asked = derived.own_columns()
   let add = (all : Array[@land.Origin]) => {
     for one in all {
       if !out.contains(one) {
@@ -557,14 +630,14 @@ async fn Work::fed_by(
 /// The row may have come in among those of a set behind which the door is shut. The door is as the
 /// layer found it: where it is only shut in this layer, the set is gone through in the next, and the
 /// row with it.
-async fn Work::came_in(
+async fn Work::comes_too_late(
   self : Work,
   door : Shut,
   key : @plan.RowKey,
   start : Touched,
-) -> Unit {
+) -> Bool {
   let was = self.at_start(key, start).map(row => row.cells)
-  self.come_through(door, key, was, () => {
+  self.is_shut_out(door, key, was, () => {
     let then = start.copy()
     then.puts(key, self.ask(() => self.store.get(key)))
     self.fork(then)

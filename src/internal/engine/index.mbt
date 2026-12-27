@@ -12,6 +12,8 @@ priv struct Index {
   /// The entities of which a rule can remove a row.
   can_go : Map[String, Unit]
   shut : Array[Shut]
+  /// The references that are written once, and never again: of which entity, and which column.
+  once : Map[(String, String), Unit]
   /// What stays as it is until the turn of a rule comes, once it has been asked of this root.
   firm : Map[@plan.RootKey, Map[(Int32, String), Firm]]
 }
@@ -62,8 +64,8 @@ fn Index::new(program : @plan.Program) -> Index {
     }
   }
   for _, step in steps {
-    for then in thens_of(step) {
-      if then is Apply(effects) && effects.iter().any(e => e is Remove) {
+    for branch in step.branches() {
+      if branch.1 is Apply(effects) && effects.iter().any(e => e is Remove) {
         goes(step.entity)
       }
     }
@@ -76,8 +78,25 @@ fn Index::new(program : @plan.Program) -> Index {
     found_by,
     can_go,
     shut: shut_doors(steps),
+    once: written_once(program),
     firm: Map([]),
   }
+}
+
+///|
+/// See `Field::written_once`.
+fn written_once(program : @plan.Program) -> Map[(String, String), Unit] {
+  let out = Map([])
+  for e in program.entities {
+    for c in e.columns {
+      for o in c.owners {
+        guard o.once else { continue }
+        let at = o.path.hops.iter().fold(init=e.name, (_, hop) => hop.to)
+        out[(at, o.path.column)] = ()
+      }
+    }
+  }
+  out
 }
 
 ///|
@@ -93,22 +112,4 @@ fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
     Along(line~, _) | Within(line~, _) => self.node_of(line)
     Read(_) | ReadAnchor(_) | Tied(_) => None
   }
-}
-
-///|
-/// Everything a rule can do, whatever it finds.
-fn thens_of(step : @plan.StepPlan) -> Array[@plan.ThenPlan] {
-  let out = step.arms.map(a => a.then)
-  match step.host {
-    At(ByKey(key=_, _, missing~)) => out.push(missing)
-    At(ById(_, missing=Some(then))) => out.push(then)
-    At(ByMaybe(_, none~, missing~)) => {
-      out.push(none)
-      if missing is Some(then) {
-        out.push(then)
-      }
-    }
-    _ => ()
-  }
-  out
 }

@@ -40,6 +40,7 @@ async fn Yard::open(
   handlers : Array[@m.Handler],
   digest_keys~ : Map[String, Bytes] = Map([]),
   now~ : Ref[Int64] = Ref(1_750_000_000_000L),
+  in_test~ : Bool = false,
 ) -> Yard {
   let cap = @kernel.Cap::mint()
   let watched = Watched::over(under)
@@ -55,7 +56,7 @@ async fn Yard::open(
     blobs=Some(Shelf(Map([]))),
     settings=Map([]),
     digest_keys~,
-    in_test=false,
+    in_test~,
   )
   let engine = @engine.Engine::open(
     env,
