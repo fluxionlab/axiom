@@ -333,12 +333,7 @@ async fn Work::choose(
           let (a, b) = self.ask(() => {
             (@eval.value(a, eyes), @eval.value(b, eyes))
           })
-          guard self.run.engine.codes.get(key) is Some(Judge(judge)) else {
-            raise @run.Stop::Broken("\{step.name}: its judgement is missing")
-          }
-          judge(copied(a), copied(b)) catch {
-            error => raise @run.Stop::from(error, at=step.name)
-          }
+          self.run.judges(step.name, key, a, b)
         })
     }
     let refuses = if yes { rest_refuse } else { arm.then is Refuse(_) }
@@ -348,6 +343,33 @@ async fn Work::choose(
       return
     }
   }
+}
+
+///|
+/// What the application judges of these two values. It goes by nothing else, so it says the same whenever it is asked. Where
+/// it does not, some would have been done by the one answer and some by the other, and nothing is done at all.
+fn Run::judges(
+  self : Run,
+  rule : String,
+  key : @plan.CodeKey,
+  a : @plan.Value,
+  b : @plan.Value,
+) -> Bool raise @run.Stop {
+  guard self.engine.codes.get(key) is Some(Judge(judge)) else {
+    raise Broken("\{rule}: its judgement is missing")
+  }
+  let says = judge(copied(a), copied(b)) catch {
+    error => raise @run.Stop::from(error, at=rule)
+  }
+  let name = "\{@debug.to_string(key)} \{@names.spelled(a)} \{@names.spelled(b)}"
+  let was = self.judged.get(name).unwrap_or(Some(says))
+  self.judged[name] = if was == Some(says) { was } else { None }
+  guard was == Some(says) else {
+    raise Broken(
+      "\{rule}: its judgement says one thing and then another of the same two values",
+    )
+  }
+  says
 }
 
 ///|

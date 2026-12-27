@@ -6,6 +6,9 @@ struct Dock {
   level : @m.Field[Dock, Int64, @m.Mutable]
   keeper : @m.Field[Dock, @m.Id[Person], @m.Link]
   word : @m.Field[Dock, @m.Personal[String], @m.Mutable]
+  /// Either may be empty.
+  mark : @m.Field[Dock, Int64?, @m.Mutable]
+  nick : @m.Field[Dock, @m.Personal[String?], @m.Mutable]
   /// How many boats lie here, and how deep they go.
   boats : @m.Field[Dock, Int64, @m.Derived]
   depth : @m.Field[Dock, Int64, @m.Derived]
@@ -22,6 +25,11 @@ let dock_pen : @m.Pen[Dock] = @m.pen(dock_name, c => {
     keeper,
     word: c.held_by(
       c.mutable("word", @m.personal(@m.text(least=1, most=9))),
+      keeper,
+    ),
+    mark: c.mutable("mark", @m.opt(@m.int)),
+    nick: c.held_by(
+      c.mutable("nick", @m.personal(@m.opt(@m.text(least=1, most=9)))),
       keeper,
     ),
     boats: c.derived("boats", @m.int),
@@ -42,6 +50,8 @@ struct Boat {
   level : @m.Field[Boat, Int64, @m.Derived]
   level_before : @m.Field[Boat, Int64?, @m.Derived]
   word : @m.Field[Boat, @m.Personal[String], @m.Derived]
+  mark_before : @m.Field[Boat, Int64?, @m.Derived]
+  nick_before : @m.Field[Boat, @m.Personal[String]?, @m.Derived]
   seen : @m.Field[Boat, Int64, @m.Kept]
   phase : @m.Field[Boat, Phase, @m.Staged]
 }
@@ -65,6 +75,11 @@ fn boat_of(bound : Bool) -> @m.Pen[Boat] {
       level: c.derived("level", @m.int),
       level_before: c.derived("level_before", @m.opt(@m.int)),
       word: c.derived("word", @m.personal(@m.text(least=1, most=9))),
+      mark_before: c.derived("mark_before", @m.opt(@m.int)),
+      nick_before: c.derived(
+        "nick_before",
+        @m.opt(@m.personal(@m.text(least=1, most=9))),
+      ),
       seen: c.kept("seen", @m.int, starts=-1L),
       phase: c.state("phase", all=[In, Out], born=[In]),
     },
@@ -101,6 +116,8 @@ struct Depths {
   level : @m.Field[Depths, Int64, @m.Shown]
   before : @m.Field[Depths, Int64?, @m.Shown]
   word : @m.Field[Depths, @m.Personal[String], @m.Shown]
+  mark : @m.Field[Depths, Int64?, @m.Shown]
+  nick : @m.Field[Depths, @m.Personal[String]?, @m.Shown]
 }
 
 ///|
@@ -201,6 +218,15 @@ fn Harbour::new(bound : Bool) -> Harbour {
     on_a_boat("Falls", i => {
       [the_dock(i, None, (x, e) => x.set(dock.f.level, e[i.n]))]
     }),
+    on_a_boat("IsMarked", i => {
+      [the_dock(i, None, (x, e) => x.set(dock.f.mark, @m.some(e[i.n])))]
+    }),
+    on_a_boat("IsUnmarked", i => {
+      [the_dock(i, None, (x, _) => x.set(dock.f.mark, @m.none()))]
+    }),
+    on_a_boat("LosesItsNick", i => {
+      [the_dock(i, None, (x, _) => x.set(dock.f.nick, @m.none().as_personal()))]
+    }),
     on_a_boat("IsTakenDown", i => [the_dock(i, None, (x, _) => x.remove())]),
   ]
   let levels : @m.Query[Depths] = @m.query(
@@ -208,7 +234,13 @@ fn Harbour::new(bound : Bool) -> Harbour {
     of=boat,
     under=[
       @m.grant("all", of=boat, to=@m.anyone, allows=(_, _) => @m.lit(true), shows=f => {
-        [f.level.see(), f.level_before.see(), f.word.see()]
+        [
+          f.level.see(),
+          f.level_before.see(),
+          f.word.see(),
+          f.mark_before.see(),
+          f.nick_before.see(),
+        ]
       }),
     ],
     at_most=9,
@@ -216,6 +248,8 @@ fn Harbour::new(bound : Bool) -> Harbour {
       level: q.shows("level", f.level),
       before: q.shows("before", f.level_before),
       word: q.shows("word", f.word),
+      mark: q.shows("mark", f.mark_before),
+      nick: q.shows("nick", f.nick_before),
     },
   )
   let module_ = @m.module_(
@@ -244,6 +278,14 @@ fn Harbour::new(bound : Bool) -> Harbour {
       w.compute(
         f.level_before,
         @m.lookup(f.before.maybe_now_then(dock.f.level)),
+      )
+      w.compute(
+        f.mark_before,
+        @m.lookup(f.before.maybe_now_then_opt(dock.f.mark)),
+      )
+      w.compute(
+        f.nick_before,
+        @m.lookup(f.before.maybe_now_then_personal_opt(dock.f.nick)),
       )
     },
   )
@@ -297,15 +339,17 @@ async fn Harbour::shore(self : Harbour, t : @trial.Trial) -> Shore {
     @trial.holds(person.f.no, 0L),
     @trial.holds(person.f.presence, Here),
   ])
-  let at = async fn(level : Int64) {
+  let at = async fn(level : Int64, mark : Int64?, nick : String?) {
     t.seed(dock, [
       @trial.holds(dock.f.level, level),
       @trial.holds(dock.f.keeper, keeper),
       @trial.holds(dock.f.word, @m.Personal::of("deep\{level}")),
+      @trial.holds(dock.f.mark, mark),
+      @trial.holds(dock.f.nick, @m.Personal::of(nick)),
     ])
   }
-  let one = at(5L)
-  let other = at(9L)
+  let one = at(5L, Some(1L), Some("old"))
+  let other = at(9L, None, None)
   let f = self.boat.f
   let boat = t.seed(self.boat, [
     @trial.holds(f.now, one.pointer()),
@@ -411,6 +455,65 @@ async test "what is looked up goes by where it points now, and so does what is c
       s.is_(),
       "8 deep 1/7, 9 deep 0/0, at the one, seen 8, shown 8 8 deep5",
     )
+  })
+}
+
+///|
+/// What a read is shown of the mark and the nick of where the boat lay before.
+async fn Shore::before(self : Shore) -> String {
+  let page = self.t
+    .app()
+    .ask(
+      self.its.levels,
+      by=self.t.door().visitor(until=start.plus(@m.days(1)), claims=[]),
+      [],
+    )
+  let q = self.its.levels.f
+  let shown = page.rows.map(r => {
+    let nick = match r[q.nick] {
+      Some(Known(nick)) => nick
+      Some(Erased) => "erased"
+      None => "-"
+    }
+    "\{r[q.mark].map_or("-", n => "\{n}")} \{nick}"
+  })
+  shown.join("; ")
+}
+
+///|
+async test "where it points at none, and where what is there is empty, there is no value either way" {
+  let its = Harbour::new(true)
+  on_each("derived_harbour_empty", [its.module_], async fn(t) {
+    let s = its.shore(t)
+    // It lay nowhere before.
+    assert_eq(s.before(), "- -")
+    assert_eq(s.does("SailsOn", s.other, 0L), "done")
+    assert_eq(s.before(), "1 old")
+    // It goes with the row there, and that one may come to have none.
+    assert_eq(s.does("IsMarked", s.one, 7L), "done")
+    assert_eq(s.before(), "7 old")
+    assert_eq(s.does("IsUnmarked", s.one, 0L), "done")
+    assert_eq(s.before(), "- old")
+    assert_eq(s.does("LosesItsNick", s.one, 0L), "done")
+    assert_eq(s.before(), "- -")
+    // It lay at the other one, which has never had either.
+    assert_eq(s.does("SailsOn", s.one, 0L), "done")
+    assert_eq(s.before(), "- -")
+    assert_eq(s.does("IsMarked", s.other, 3L), "done")
+    assert_eq(s.before(), "3 -")
+  })
+  // Of whoever is erased it is told that there was something.
+  on_each("derived_harbour_empty_gone", [its.module_], async fn(t) {
+    let s = its.shore(t)
+    assert_eq(s.does("SailsOn", s.other, 0L), "done")
+    ignore(
+      t
+      .app()
+      .dispatch(goes_home, by=t.door().system("the harbour"), [
+        goes_home.f.person.to(s.keeper),
+      ]),
+    )
+    assert_eq(s.before(), "1 erased")
   })
 }
 

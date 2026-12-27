@@ -310,6 +310,12 @@ priv enum Way {
   EachCauses
   /// Two boxes of each shelf enter a state, and for both a rule finds the same new one by its key, or makes it.
   EachMakes
+  /// The same, where the application itself judges whether anything is to be done to it.
+  EachAsks
+  /// The same, where two rules do so for each of the two, one after the other.
+  EachTwice
+  /// The first of the two takes away the one there was with that key, and the second makes another with it.
+  EachAnew
   /// One single box goes, and takes one along from every shelf.
   TakesAll
 }

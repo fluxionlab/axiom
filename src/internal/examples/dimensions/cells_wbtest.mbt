@@ -55,6 +55,9 @@ let all_columns : Array[(Way, Array[Tells])] = [
   (WhenAnswered, [State]),
   (EachCauses, [State, Itself]),
   (EachMakes, [State]),
+  (EachAsks, [State]),
+  (EachTwice, [State]),
+  (EachAnew, [State]),
   (TakesAll, [State]),
 ]
 
@@ -102,7 +105,10 @@ fn Cell::comes_in(self : Cell) -> Bool {
     | WhenDue
     | WhenAnswered
     | EachCauses
-    | EachMakes => true
+    | EachMakes
+    | EachAsks
+    | EachTwice
+    | EachAnew => true
     // They are erased only when they have come in.
     ErasedAfter => true
     // What is written of somebody who is gone is gone, and counts for nothing.
@@ -130,7 +136,10 @@ fn Cell::breaks(self : Cell) -> Bool {
       | WhenDue
       | WhenAnswered
       | EachCauses
-      | EachMakes)
+      | EachMakes
+      | EachAsks
+      | EachTwice
+      | EachAnew)
     Apart =>
       self.way
       is (Starts
@@ -141,7 +150,10 @@ fn Cell::breaks(self : Cell) -> Bool {
       | WhenDue
       | WhenAnswered
       | EachCauses
-      | EachMakes)
+      | EachMakes
+      | EachAsks
+      | EachTwice
+      | EachAnew)
     Check =>
       match self.way {
         ErasedBefore | ErasedWithin => true
@@ -159,7 +171,7 @@ fn Cell::breaks(self : Cell) -> Bool {
       match self.way {
         ErasedBefore | ErasedWithin | ChangedThenRead | ReadThenChanged => true
         // The new one stands where the one stands that has made it.
-        EachMakes => false
+        EachMakes | EachAsks | EachTwice | EachAnew => false
         Starts | ErasedAfter => !(self.tells is (Who | Word))
         _ => self.comes_in()
       }
@@ -374,7 +386,7 @@ fn Cell::each_shelf(self : Cell) -> Int32 {
     (State | Itself, Starts | Stops) => 1
     (_, BothStart | OneThenOther | SecondArm) => 1
     (_, NoKey | TwoWays | WhenDue | WhenAnswered) => 3
-    (_, EachMakes | TakesAll) => 1
+    (_, EachMakes | EachAsks | EachTwice | EachAnew | TakesAll) => 1
     // Everything on the shelf goes by the same tray, or by the same keeper.
     (Above | Who, _) => 3
     // What is gone is written over what is gone: only the new box tells that it was done.
@@ -392,7 +404,7 @@ fn Cell::once_a_shelf(self : Cell) -> Int32 {
     Stays | Starts | Stops | SameKey | Removed => 0
     BothStay | BothStart | OneThenOther | SecondArm => 0
     Nested | TwoWays | ChangedThenRead | ReadThenChanged => 0
-    EachCauses | EachMakes | TakesAll => 0
+    EachCauses | EachMakes | EachAsks | EachTwice | EachAnew | TakesAll => 0
   }
 }
 
@@ -454,7 +466,10 @@ fn Cell::came_about(self : Cell, before : Snap, after : Snap) -> Int32 {
           | TwoWays
           | ErasedBefore
           | EachMakes
+          | EachAsks
+          | EachTwice
           | TakesAll => false
+          EachAnew => a.role == 3L && b.role == 5L
           WhenDue | WhenAnswered => a.counts != b.counts
           EachCauses => !a.counts && b.counts
         }
@@ -466,7 +481,10 @@ fn Cell::came_about(self : Cell, before : Snap, after : Snap) -> Int32 {
           | WhenDue
           | WhenAnswered
           | EachCauses
-          | EachMakes => b.role == 5L
+          | EachMakes
+          | EachAsks
+          | EachTwice
+          | EachAnew => b.role == 5L
           BornWith =>
             b.shelf is Some(on) &&
             !before.shelves.iter().any(s => s.key.id == on)
@@ -584,7 +602,13 @@ fn Cell::wrong(
       if !(self.way is BornWith) {
         // By then, it was as it is now; or as it was before, where the rest came about only afterwards.
         let then = match self.way {
-          WhenDue | WhenAnswered | EachCauses | EachMakes => before
+          WhenDue
+          | WhenAnswered
+          | EachCauses
+          | EachMakes
+          | EachAsks
+          | EachTwice
+          | EachAnew => before
           _ => after
         }
         let first = then.shelves
@@ -700,7 +724,16 @@ fn Cell::wrong(
       same(
         "labels",
         show(has),
-        show(tags_of(all.iter().filter(b => before.labels.contains(b.tag)))),
+        show(
+          tags_of(
+            all
+            .iter()
+            .filter(b => {
+              before.labels.contains(b.tag) &&
+              before.boxes.get(b.tag).map(a => a.id) == Some(b.id)
+            }),
+          ),
+        ),
       )
     }
     All => {
@@ -749,8 +782,13 @@ fn Cell::wrong(
               ErasedBefore => all.iter().filter(b => b.role is (3L | 5L))
               ErasedWithin | ErasedAfter => all.iter()
               // It is done before a timer, before an answer, and before what those cause that are changed beside it.
-              WhenDue | WhenAnswered | EachCauses | EachMakes =>
-                before.boxes.values().filter(b => b.counts)
+              WhenDue
+              | WhenAnswered
+              | EachCauses
+              | EachMakes
+              | EachAsks
+              | EachTwice
+              | EachAnew => before.boxes.values().filter(b => b.counts)
               _ => counted.iter()
             },
           ),
@@ -775,7 +813,13 @@ fn Cell::wrong(
       same(
         "those that were seen to be born",
         show(after.who_says(was_born)),
-        show(tags_of(all.iter().filter(b => !before.boxes.contains(b.tag)))),
+        show(
+          tags_of(
+            all
+            .iter()
+            .filter(b => before.boxes.get(b.tag).map(a => a.id) != Some(b.id)),
+          ),
+        ),
       )
     Timer =>
       same(
