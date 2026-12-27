@@ -634,20 +634,45 @@ fn all_digits(s : StringView) -> Bool {
 /// `AXIOM_DIMENSIONS`: `n/m`, every m-th cell from the n-th on, and what has come of each is told; or words that have
 /// to stand in the name of the cell. `AXIOM_DIMENSIONS_ON=pg`: on PostgreSQL.
 async test "every kind of thing, in every way rows change" {
+  guard @env.get_env_var("AXIOM_DIMENSIONS_ON") is Some("pg") else {
+    each_cell(beside=1, run => run(@driver.SqliteDriver::open_memory()))
+    return
+  }
+  let mut there = false
+  // One database for all, and in it a schema for each: a database takes many times as long to make and to drop.
+  @bench.on_postgres("dimensions", async fn(url) {
+    there = true
+    let first = @driver.PostgresDriver::open(url, max_connections=4)
+    let making : &@driver.DatabaseDriver = first
+    defer @async.protect_from_cancel(() => making.close())
+    let mark = if url.contains("?") { "&" } else { "?" }
+    let mut made = 0
+    each_cell(beside=8, async fn(run) {
+      made += 1
+      let schema = "axiom_test_\{made}"
+      ignore(making.execute("CREATE SCHEMA \"\{schema}\"", []))
+      defer @async.protect_from_cancel(async fn() {
+        ignore(making.execute("DROP SCHEMA \"\{schema}\" CASCADE", []))
+      })
+      run(
+        @driver.PostgresDriver::open(
+          "\{url}\{mark}options=-csearch_path%3D\{schema}",
+          max_connections=2,
+        ),
+      )
+    })
+  })
+  assert_true(there, msg="PostgreSQL is asked for and is not there")
+}
+
+///|
+/// `on`: does something on a database that is empty. `beside`: so many cells side by side.
+async fn each_cell(
+  beside~ : Int32,
+  on : async (async (&@driver.DatabaseDriver) -> Run) -> Run,
+) -> Unit {
   let all = all_cells()
   let asked = @env.get_env_var("AXIOM_DIMENSIONS")
-  let on_pg = @env.get_env_var("AXIOM_DIMENSIONS_ON") is Some("pg")
-  let on = async fn(run : async (&@driver.DatabaseDriver) -> Run) -> Run {
-    guard on_pg else { return run(@driver.SqliteDriver::open_memory()) }
-    let mut out = None
-    @bench.on_postgres("dimensions", async fn(url) {
-      out = Some(run(@driver.PostgresDriver::open(url, max_connections=2)))
-    })
-    guard out is Some(out) else {
-      fail("PostgreSQL is asked for and is not there")
-    }
-    out
-  }
   let mine = []
   let part = match asked {
     Some(s) if s.split("/").to_array() is [n, m] &&
@@ -675,7 +700,7 @@ async test "every kind of thing, in every way rows change" {
   let mut unopened = 0
   let mut stopped = 0
   let mut unwritten = 0
-  for slot in mine {
+  let one = async fn(slot : Slot) {
     match slot {
       Unwritten(cell, why) => {
         unwritten += 1
@@ -715,6 +740,17 @@ async test "every kind of thing, in every way rows change" {
         }
     }
   }
+  // Most of the time a cell on PostgreSQL waits for its answers, so several go side by side there.
+  let next = mine.iter()
+  @async.with_task_group(group => {
+    for _ in 0..<beside {
+      group.spawn_bg(async fn() {
+        while next.next() is Some(slot) {
+          one(slot)
+        }
+      })
+    }
+  })
   if asked is Some(_) {
     println(
       "DONE|\{mine.length()} of \{all.length()}|\{turns} turns|not opened \{unopened}|stopped \{stopped}|unwritten \{unwritten}|red \{red.length()}",
