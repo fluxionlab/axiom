@@ -66,7 +66,7 @@ pub fn decimal(Int32, Int32) -> Type[Decimal]
 
 pub fn digest_key(String) -> DigestKey
 
-pub fn done(ignoring? : Array[Ignored]) -> Outcome[Unit]
+pub fn done() -> Outcome[Unit]
 
 pub fn[H, V, A, K : Groups] each(Entity[H], within~ : Field[H, Id[A], K], of~ : (Event[H, V]) -> Expr[H, V, Id[A]], missing? : Refusal, if_none? : Refusal?, where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool], through? : Through[H], rows? : Rows, door? : Shut[H, A], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
 
@@ -581,7 +581,6 @@ pub fn[E, T, K : Stored] Field::equal_to(Self[E, T, K], T) -> Match[Plain, Plain
 pub fn[E, T : Ordered, K : Stored] Field::falling(Self[E, T, K]) -> RowOrder[E]
 pub fn[H, V, E, T, K : AtBirth] Field::from(Self[E, T, K], Expr[H, V, T]) -> Cell[H, V, E]
 pub fn[E, T, K] Field::holding(Self[E, T, K], T, @kernel.Cap) -> (String, Result[@plan.Value, String])
-pub fn[E, S : State] Field::ignored(Self[E, S, Staged]) -> Ignored
 pub fn[E, S : State] Field::in_(Self[E, S, Staged], Array[S]) -> InStates[E]
 pub fn[R, E, T, K : Stored, L : Lasting] Field::is_in(Self[R, T, K], Self[E, T, L]) -> SameAs[R, E]
 pub fn[I, R, K] Field::looked_at(Self[I, Id[R], K], Version[R]) -> Looked[I]
@@ -694,10 +693,6 @@ pub fn[E] Id::text(Self[E]) -> String
 pub impl[R] Refers for Id[R]
 pub impl[E] Same for Id[E]
 pub impl[E] Eq for Id[E]
-
-pub struct Ignored {
-  // private fields
-}
 
 pub struct InCommon[E, R] {
   // private fields

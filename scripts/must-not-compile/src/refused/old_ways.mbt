@@ -61,3 +61,10 @@ pub fn asked_for_no_more(id : @m.Id[Till], t : Till) -> Unit {
   ignore(id.text(())) //! 4080
   ignore(t.no.see().even_if_hidden(why="it is on the door")) //! 4015
 }
+
+///|
+/// That it is done tells of no state, and which were left out was asked for by nobody.
+pub fn left_out_of_account(t : Till) -> Unit {
+  ignore(@m.done(ignoring=[])) //! 4085
+  ignore(t.no.ignored()) //! 4015
+}

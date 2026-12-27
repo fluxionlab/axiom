@@ -97,7 +97,7 @@ fn bare_ask(who : @plan.WhoPlan) -> @plan.AskPlan {
     checks: [],
     needs: [],
     once: None,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: [],
     ones: [],
     reads: [],

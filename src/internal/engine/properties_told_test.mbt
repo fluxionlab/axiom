@@ -98,7 +98,7 @@ let safes : @plan.Program = {
     items,
     checks: [],
     once: None,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: [],
     decides: false,
     steps,

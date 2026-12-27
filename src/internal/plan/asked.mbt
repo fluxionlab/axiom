@@ -26,8 +26,8 @@ pub(all) enum OutcomePlan {
   StateOf(entity~ : String, column~ : String)
   /// The same; of a row that was there before only the id may be told.
   StateOrNumber(entity~ : String, column~ : String)
-  /// Nothing but that it is done; these columns are left out of account.
-  Done(ignoring~ : Array[(String, String)])
+  /// Nothing but that it is done.
+  Done
 }
 
 ///|

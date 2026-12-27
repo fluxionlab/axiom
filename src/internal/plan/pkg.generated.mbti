@@ -767,7 +767,7 @@ pub(all) enum OrderedPlan {
 pub(all) enum OutcomePlan {
   StateOf(entity~ : String, column~ : String)
   StateOrNumber(entity~ : String, column~ : String)
-  Done(ignoring~ : Array[(String, String)])
+  Done
 }
 
 #derive(Eq, @debug.Debug)

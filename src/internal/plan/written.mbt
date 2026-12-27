@@ -1034,9 +1034,7 @@ fn OncePlan::taken_apart(self : OncePlan) -> Unit {
 ///|
 fn OutcomePlan::taken_apart(self : OutcomePlan) -> Unit {
   match self {
-    StateOf(entity=_, column=_)
-    | StateOrNumber(entity=_, column=_)
-    | Done(ignoring=_) => ()
+    StateOf(entity=_, column=_) | StateOrNumber(entity=_, column=_) | Done => ()
   }
 }
 

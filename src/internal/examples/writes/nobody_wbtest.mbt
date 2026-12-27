@@ -150,7 +150,7 @@ fn[U] drops(name : String, who : @m.Who[U]) -> @m.Interaction[Drops, Unit, U] {
   @m.interaction(
     name,
     who~,
-    outcome=@m.done(ignoring=[shoal.f.knot.ignored()]),
+    outcome=@m.done(),
     i => { buoys: i.appends(buoy), shoals: i.appends(shoal), },
     decide=(_, _, i) => {
       [

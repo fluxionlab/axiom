@@ -117,16 +117,21 @@ fn mountain(huts : @m.Query[HutId]?) -> Array[@m.Module] {
 }
 
 ///|
-/// What the listing says is shown whatever the policies over there say.
-fn told_there(modules : Array[@m.Module]) -> Array[String] {
+/// The lines of the listing under this heading.
+fn told_under(heading : String, modules : Array[@m.Module]) -> Array[String] {
   let lines = @app.listing(modules).split("\n").map(l => l.to_owned()).collect()
-  guard lines.search(
-      "== shown of another row, whatever the policies over there say",
-    )
-    is Some(at) else {
-    return []
-  }
-  lines[at + 1:].iter().take_while(l => !l.has_prefix("== ")).collect()
+  guard lines.search("== \{heading}") is Some(at) else { return [] }
+  lines[at + 1:]
+  .iter()
+  .take_while(l => l != "" && !l.has_prefix("== "))
+  .collect()
+}
+
+///|
+fn told_there(modules : Array[@m.Module]) -> Array[String] {
+  told_under(
+    "shown of another row, whatever the policies over there say", modules,
+  )
 }
 
 ///|

@@ -563,26 +563,10 @@ pub fn[E, S : State] Entity::outcome_or_number(
 }
 
 ///|
-/// A state the caller need not be told of.
-pub struct Ignored {
-  priv entity : String
-  priv column : String
-}
-
-///|
-pub fn[E, S : State] Field::ignored(self : Field[E, S, Staged]) -> Ignored {
-  { entity: self.of, column: self.name, }
-}
-
-///|
-/// That it is done, and nothing else. Where it makes a row that can be born in more than one state, that
-/// one is named in `ignoring`.
-pub fn done(ignoring~ : Array[Ignored] = []) -> Outcome[Unit] {
-  {
-    plan: Done(ignoring=ignoring.map(i => (i.entity, i.column))),
-    dec: _ => (),
-    used: [],
-  }
+/// That it is done, and nothing else. Where it makes a row that can be born in more than one state he is not told in
+/// which, and the listing of the application tells of it.
+pub fn done() -> Outcome[Unit] {
+  { plan: Done, dec: _ => (), used: [], }
 }
 
 ///|

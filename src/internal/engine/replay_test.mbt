@@ -59,7 +59,7 @@ let slips : @plan.Program = {
     items: [item("slip", Id("Slip")), item("n", Int)],
     checks: [],
     once: None,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
     appends: [],
     decides: false,
     steps: [
@@ -334,7 +334,7 @@ let lots : @plan.Program = {
     items: [item("name", words), item("span", Span)],
     checks: [],
     once: None,
-    outcome: Done(ignoring=[]),
+    outcome: Done,
   }
   let by_rule = {
     ..ask,
