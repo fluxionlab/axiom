@@ -4,9 +4,10 @@
 ///|
 /// Prunes, and somebody else writes a row the pruning goes by: he comes when that has read all and written nothing
 /// yet. It ends as if one had come after the other, whichever that is, and nothing had to be held late. With the
-/// grapes left out of what is held he need not wait, on PostgreSQL, and what one of them has done is lost: so it
-/// is these that do it. Where the cap is changed first the grapes are taken by the new one, and where nothing is said
-/// by the one that was there.
+/// grapes and their vine left out of what is held he need not wait, on PostgreSQL, and what he has done to a grape
+/// that is taken is lost: so it is these that do it. The vine alone would make him wait, for what is on it is more
+/// once a grape is heavier. Where the cap is changed first the grapes are taken by the new one, and where nothing is
+/// said by the one that was there.
 async test "rows of a set are taken, all or the first few, while another writes one of them" {
   let cap = @kernel.Cap::mint()
   let races = async fn(
@@ -33,7 +34,7 @@ async test "rows of a set are taken, all or the first few, while another writes 
       if first {
         meets()
         for point in stops.seen() {
-          if point is AfterRow({ entity: "Grape", .. }, _, spots) {
+          if point is AfterRow({ entity: "Grape" | "Vine", .. }, _, spots) {
             without.append(spots)
           }
         }
@@ -72,7 +73,11 @@ async test "rows of a set are taken, all or the first few, while another writes 
     })
     let got = "\{stands(t)}\{held_late(t)}"
     assert_eq((what, held, waited), (what, held, held))
-    assert_eq((what, held, ways.contains(got)), (what, held, held), msg=got)
+    assert_eq(
+      (what, held, ways.contains(got)),
+      (what, held, held),
+      msg="\{what}, held \{held}: \{got}",
+    )
   }
   let on = async fn(store : @app.Store, postgres : Bool) {
     for told in [WritesFirst, NotSaid(reads_first=false)] {
@@ -90,7 +95,8 @@ async test "rows of a set are taken, all or the first few, while another writes 
         let which = if (told is WritesFirst) == (i < 2) { 1 } else { 0 }
         for other in [Heaps(which), Caps(0)] {
           races(t, one, other, true)
-          if postgres && other is Heaps(_) {
+          // A grape that is only looked at he may change behind its back: that is as if he had come later.
+          if postgres && other is Heaps(1) {
             races(t, one, other, false)
           }
         }
