@@ -118,6 +118,20 @@ let drive : @m.Process[Van, Driven] = van_pen.process(
 )
 
 ///|
+struct SendsVan {
+  vans : @m.Appends[SendsVan, Van]
+}
+
+///|
+let sends_van : @m.Interaction[SendsVan, Unit, @m.System] = @m.interaction(
+  "SendsVan",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { vans: i.appends(van), },
+  decide=(_, _, i) => [van_pen.row(i.vans, [van.f.state.born(Asking)])],
+)
+
+///|
 struct ShutsDock {
   dock : @m.Field[ShutsDock, @m.Id[Dock], @m.Told]
 }
@@ -151,6 +165,7 @@ let docks : Array[@m.Module] = [
       dock.part(),
       van.part(),
       berth.part(),
+      sends_van.part(),
       shuts_dock.part(),
       recalls.part(),
       drive.part(),
@@ -238,7 +253,7 @@ async test "an answer that tells of a row that is not there writes nothing and i
       ]
       for answer in answers {
         for way in ["in time", "late", "turned"] {
-          let v = t.seed(van, [@trial.holds(van.f.state, RefundState::Asking)])
+          let v = t.app().dispatch(sends_van, by=system, []).born(van)[0]
           let stays = match way {
             "late" => {
               ignore(
@@ -254,8 +269,9 @@ async test "an answer that tells of a row that is not there writes nothing and i
           }
           assert_eq(said_by(() => t.answers(drive, v, answer)), "not_found")
           assert_eq(@m.Choice::text(t.row(van, v).unwrap()[van.f.state]), stays)
-          guard t.app().unfinished(by=system) is [left] else {
-            fail("nobody would know")
+          let all = t.app().unfinished(by=system)
+          guard all is [left] else {
+            fail("\{way}: left over is \{all.map(l => l.why).join(", ")}")
           }
           assert_eq((left.at, left.why), ("Drive", "not_found"))
           // It is not there the second time either.
@@ -270,7 +286,7 @@ async test "an answer that tells of a row that is not there writes nothing and i
       }
     }
     assert_eq(t.rows(berth).length(), 0)
-    let v = t.seed(van, [@trial.holds(van.f.state, RefundState::Asking)])
+    let v = t.app().dispatch(sends_van, by=system, []).born(van)[0]
     t.answers(drive, v, drives(one, spare=one, by=[one]))
     assert_eq(t.row(dock, one).unwrap()[dock.f.calls], 1L)
     assert_true(t.app().unfinished(by=system) is [])
