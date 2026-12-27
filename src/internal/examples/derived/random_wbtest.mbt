@@ -473,6 +473,12 @@ fn Tally::note_what(self : Tally, was : Snap, now : Snap) -> Unit {
           ids.iter().all(id => !before.contains(id)) {
           self.note("\{name}: both are new")
         }
+        if name == "spot" &&
+          was.all
+          .iter()
+          .any(p => group(p) == Some(g) && !counts(p) && !ids.contains(p.id)) {
+          self.note("spot: the first comes where one is that does not count")
+        }
       }
     }
   }
@@ -500,6 +506,7 @@ fn has_to_come() -> Array[String] {
       out.push("\{name}: \{what}")
     }
   }
+  out.push("spot: the first comes where one is that does not count")
   out
 }
 
@@ -609,6 +616,11 @@ async fn goes_through(
       }
     }
   }
+  // Some have them all in one place, and the first ones do not count there: else hardly any would ever be the first that
+  // counts where another is already.
+  let few = seed % 4 == 3
+  let sites = if few { 1 } else { 2 }
+  let of_depots = if few { 1 } else { 3 }
   let wrong = []
   for turn in 0..<6 {
     let acts : Array[Array[Int64]] = []
@@ -637,16 +649,16 @@ async fn goes_through(
       let one = [
         whats.search(what).unwrap().to_int64(),
         parcel,
-        dice.roll(7).to_int64(),
+        (if few && turn == 0 { 5 + dice.roll(2) } else { dice.roll(7) }).to_int64(),
         makes,
-        dice.roll(2).to_int64(),
+        dice.roll(sites).to_int64(),
       ]
       let tag = dice.roll(3)
       if tag < 2 {
         one.push(tag.to_int64())
       }
       acts.push(one)
-      at.push(dice.roll(3))
+      at.push(dice.roll(of_depots))
       of_whom.push(who[dice.roll(3)])
     }
     let was = snap(t)
