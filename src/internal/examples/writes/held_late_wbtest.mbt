@@ -60,20 +60,11 @@ struct OnChits {
 }
 
 ///|
-fn on_chits(
-  name : String,
-  does : (OnChits) -> Array[@m.Step[OnChits]],
-) -> @m.Interaction[OnChits, Unit, @m.System] {
-  @m.interaction(
-    name,
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      one: i.arg_id("one_id", chit.name, @m.anyones()),
-      other: i.arg_id("other_id", chit.name, @m.anyones()),
-    },
-    does=(i, _) => does(i),
-  )
+fn on_chits(name : String) -> @m.Interaction[OnChits, Unit, @m.System] {
+  @m.interaction(name, who=@m.system, outcome=@m.done(), i => {
+    one: i.arg_id("one_id", chit.name, @m.anyones()),
+    other: i.arg_id("other_id", chit.name, @m.anyones()),
+  })
 }
 
 ///|
@@ -83,67 +74,99 @@ fn to_named(
   does : (@m.Host[Chit, OnChits]) -> @m.Effect[Chit, OnChits],
   place? : Int32,
 ) -> @m.Step[OnChits] {
-  let step = @m.at(
-    chit,
-    e => @m.by_id(e[which], missing=@m.skip(why="it is gone")),
-    (x, _) => @m.always(chit_pen.apply(does(x))),
-  )
-  match place {
-    Some(place) => step.in_turn(place~, by=(_ : @m.Event[Chit, OnChits]) => [])
-    None => step
-  }
+  @m.at(chit, e => @m.by_id(e[which], missing=@m.skip(why="it is gone")), (x, _) => {
+    let cases = @m.always(chit_pen.apply(does(x)))
+    match place {
+      Some(place) => chit_pen.in_turn(cases, place~)
+      None => cases
+    }
+  })
 }
 
 ///|
 /// It is called, and is to tell number 3. What it had before is 0, and nobody has that number.
-let calls_it : @m.Interaction[OnChits, Unit, @m.System] = on_chits("CallsIt", i => {
+let calls_it : @m.Interaction[OnChits, Unit, @m.System] = on_chits("CallsIt")
+
+///|
+fn calls_it_rules(
+  i : OnChits,
+  _ : @m.Me[OnChits, @m.System],
+) -> Array[@m.Step[OnChits]] {
   [
     to_named(i.one, x => x.set(chit.f.n, @m.lit(3L))),
     to_named(i.one, x => {
       x.moves(chit.f.st, from=[Lies], to=Called, or_refuse=number_taken)
     }),
   ]
-})
+}
 
 ///|
-let gets_ten : @m.Interaction[OnChits, Unit, @m.System] = on_chits("GetsTen", i => {
+let gets_ten : @m.Interaction[OnChits, Unit, @m.System] = on_chits("GetsTen")
+
+///|
+fn gets_ten_rules(
+  i : OnChits,
+  _ : @m.Me[OnChits, @m.System],
+) -> Array[@m.Step[OnChits]] {
   [to_named(i.other, x => x.set(chit.f.got, x[chit.f.got] + @m.lit(10L)))]
-})
+}
 
 ///|
 let is_removed : @m.Interaction[OnChits, Unit, @m.System] = on_chits(
   "IsRemoved",
-  i => [to_named(i.other, x => x.remove())],
 )
+
+///|
+fn is_removed_rules(
+  i : OnChits,
+  _ : @m.Me[OnChits, @m.System],
+) -> Array[@m.Step[OnChits]] {
+  [to_named(i.other, x => x.remove())]
+}
 
 ///|
 let becomes_nine : @m.Interaction[OnChits, Unit, @m.System] = on_chits(
   "BecomesNine",
-  i => [to_named(i.other, x => x.set(chit.f.k, @m.lit(9L)))],
 )
 
 ///|
+fn becomes_nine_rules(
+  i : OnChits,
+  _ : @m.Me[OnChits, @m.System],
+) -> Array[@m.Step[OnChits]] {
+  [to_named(i.other, x => x.set(chit.f.k, @m.lit(9L)))]
+}
+
+///|
 /// The one takes the number that the other gives up.
-let handed_on : @m.Interaction[OnChits, Unit, @m.System] = on_chits(
-  "HandedOn",
-  i => {
-    [
-      to_named(i.other, x => x.set(chit.f.k, @m.lit(9L)), place=0),
-      to_named(i.one, x => x.set(chit.f.k, @m.lit(3L)), place=1),
-    ]
-  },
-)
+let handed_on : @m.Interaction[OnChits, Unit, @m.System] = on_chits("HandedOn")
+
+///|
+fn handed_on_rules(
+  i : OnChits,
+  _ : @m.Me[OnChits, @m.System],
+) -> Array[@m.Step[OnChits]] {
+  [
+    to_named(i.other, x => x.set(chit.f.k, @m.lit(9L)), place=0),
+    to_named(i.one, x => x.set(chit.f.k, @m.lit(3L)), place=1),
+  ]
+}
 
 ///|
 /// Both get ten.
 let both_get_ten : @m.Interaction[OnChits, Unit, @m.System] = on_chits(
   "BothGetTen",
-  i => {
-    [i.one, i.other].map(which => {
-      to_named(which, x => x.set(chit.f.got, x[chit.f.got] + @m.lit(10L)))
-    })
-  },
 )
+
+///|
+fn both_get_ten_rules(
+  i : OnChits,
+  _ : @m.Me[OnChits, @m.System],
+) -> Array[@m.Step[OnChits]] {
+  [i.one, i.other].map(which => {
+    to_named(which, x => x.set(chit.f.got, x[chit.f.got] + @m.lit(10L)))
+  })
+}
 
 ///|
 let chits_ : @m.Module = @m.module_(
@@ -158,6 +181,12 @@ let chits_ : @m.Module = @m.module_(
     both_get_ten.part(),
   ],
   wires=w => {
+    w.when_asked(calls_it, calls_it_rules)
+    w.when_asked(gets_ten, gets_ten_rules)
+    w.when_asked(is_removed, is_removed_rules)
+    w.when_asked(becomes_nine, becomes_nine_rules)
+    w.when_asked(handed_on, handed_on_rules)
+    w.when_asked(both_get_ten, both_get_ten_rules)
     w.on(chit.f.st.enters(Called), [
       @m.at(
         chit,

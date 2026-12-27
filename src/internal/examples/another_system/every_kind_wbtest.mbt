@@ -227,6 +227,22 @@ fn process_of(p : @m.Part) -> @plan.ProcessPlan raise {
 }
 
 ///|
+/// What is done when each of these timers is due.
+fn steps_when_due(
+  timers : Array[(@m.Timer[Errand], Array[@m.Step[@m.Answer[Errand, @m.Due]]])],
+) -> Array[@plan.StepPlan] raise {
+  let out = []
+  let module_ = @m.module_("m", timers.map(t => t.0.part()), wires=w => {
+    timers.each(t => w.on(t.0.due(), t.1))
+  })
+  for part in module_.plan(@kernel.Cap::mint()).parts {
+    guard part is Timer(timer) else { fail("a timer") }
+    out.append(timer.steps)
+  }
+  out
+}
+
+///|
 fn kinds_in(asts : Array[@plan.Ast]) -> Map[String, Unit] {
   let out = Map([])
   asts.each(ast => ast.walk(x => out[kind_of(x).0] = ()))
@@ -266,7 +282,7 @@ test "every kind of expression is tried in every place that takes one" {
   // cannot is refused.
   lacks("kept", kept, kinds_but(["answered", "newborn"]), missing)
   lacks("read anew", anew, kinds_but(["answered", "newborn"]), missing)
-  let (run, _, _) = answered_every_kind()
+  let (run, _) = answered_every_kind()
   let p = process_of(run.part())
   guard p.turned is Rules(completed=turned_completed, failed=turned_failed) &&
     p.late is Rules(completed=late_completed, failed=late_failed) else {
@@ -287,14 +303,22 @@ test "every kind of expression is tried in every place that takes one" {
     // It has a test of its own: what causes the rule is not there.
      "each, closed",
   ]
+  // An answer is told to the row it was asked for alone, which nobody has to look for; what is due is told to any
+  // row. Nobody has answered then.
+  let own = ["if", "set", "born"]
+  // A failure names nobody.
+  let nobody = ["still counts"]
+  let (timers, _, _) = due_every_kind()
+  let due = steps_when_due(timers)
   for
     slot in [
-      ("completed", p.completed, true),
-      ("failed", p.failed, false),
-      ("turned completed", turned_completed, true),
-      ("turned failed", turned_failed, false),
-      ("late completed", late_completed, true),
-      ("late failed", late_failed, false),
+      ("due", due, places, ["answered", "still counts"]),
+      ("completed", p.completed, own, []),
+      ("failed", p.failed, own, nobody),
+      ("turned completed", turned_completed, own, []),
+      ("turned failed", turned_failed, own, nobody),
+      ("late completed", late_completed, own, []),
+      ("late failed", late_failed, own, nobody),
     ] {
     let stands = slot.1.map(places_of).flatten()
     for s in stands {
@@ -302,17 +326,24 @@ test "every kind of expression is tried in every place that takes one" {
         missing.push("\{slot.0}: nobody has heard of \{s.place}")
       }
     }
-    for place in places {
+    for s in stands {
+      if !slot.2.contains(s.place) && !others.contains(s.place) {
+        missing.push("\{slot.0}: nobody tries \{s.place} there")
+      }
+    }
+    for place in slot.2 {
       let here = stands.filter(s => s.place == place)
       let but = if here.iter().any(s => s.found) {
-        []
+        slot.3.filter(k => k != "still counts")
       } else if place == "each, where" {
-        of_a_row.filter(k => k != "a column" && k != "a condition with a name")
-      } else if slot.2 {
-        of_a_row
+        [
+          ..of_a_row.filter(k => {
+            k != "a column" && k != "a condition with a name"
+          }),
+          ..slot.3.filter(k => k != "still counts"),
+        ]
       } else {
-        // Nor does a failure name anybody.
-        [..of_a_row, "still counts"]
+        [..of_a_row, ..slot.3]
       }
       lacks(
         "\{slot.0}, \{place}",

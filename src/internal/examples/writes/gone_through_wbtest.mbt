@@ -138,7 +138,7 @@ struct Tour {
 
 ///|
 /// Whether more may come in later is not said.
-fn tour(gate : Gate, which : Which) -> @m.Interaction[Tour, Unit, @m.System] {
+fn tour(gate : Gate) -> @m.Interaction[Tour, Unit, @m.System] {
   @m.interaction(
     "Tour",
     who=@m.system,
@@ -148,18 +148,20 @@ fn tour(gate : Gate, which : Which) -> @m.Interaction[Tour, Unit, @m.System] {
       gate.pass()
       []
     },
-    does=(i, _) => {
-      let out = [go_through(which, e => e[i.yard])]
-      if which is Whole {
-        out.push(
-          @m.at(yard, e => @m.by_id(e[i.yard]), (y, _) => {
-            @m.always(yard_pen.apply(y.set(yard.f.round, @m.lit(1))))
-          }),
-        )
-      }
-      out
-    },
   )
+}
+
+///|
+fn tour_rules(i : Tour, which : Which) -> Array[@m.Step[Tour]] {
+  let out = [go_through(which, e => e[i.yard])]
+  if which is Whole {
+    out.push(
+      @m.at(yard, e => @m.by_id(e[i.yard]), (y, _) => {
+        @m.always(yard_pen.apply(y.set(yard.f.round, @m.lit(1))))
+      }),
+    )
+  }
+  out
 }
 
 ///|
@@ -208,18 +210,20 @@ fn come(gate : Gate, which : Which) -> @m.Interaction[Come, Unit, @m.System] {
       }
       out
     },
-    does=(i, _) => {
-      if which is (Manned | AlongCrew) {
-        [
-          @m.at(crew, e => @m.by_id(e[i.crew]), (c, _) => {
-            @m.always(crew_pen.apply(c.set(crew.f.on, @m.lit(1))))
-          }),
-        ]
-      } else {
-        []
-      }
-    },
   )
+}
+
+///|
+fn come_rules(i : Come, which : Which) -> Array[@m.Step[Come]] {
+  if which is (Manned | AlongCrew) {
+    [
+      @m.at(crew, e => @m.by_id(e[i.crew]), (c, _) => {
+        @m.always(crew_pen.apply(c.set(crew.f.on, @m.lit(1))))
+      }),
+    ]
+  } else {
+    []
+  }
 }
 
 ///|
@@ -284,7 +288,7 @@ async fn come_while(
   comes_first~ : Bool,
 ) -> (Int64, Int64) {
   let gate = { times: 0, then: None, }
-  let (come, tour) = (come(gate, which), tour(gate, which))
+  let (come, tour) = (come(gate, which), tour(gate))
   let t = @trial.Trial::open(
     [
       @m.module_(
@@ -297,7 +301,11 @@ async fn come_while(
           come.part(),
           tour.part(),
         ],
-        wires=keeps_count,
+        wires=w => {
+          keeps_count(w)
+          w.when_asked(come, (i, _) => come_rules(i, which))
+          w.when_asked(tour, (i, _) => tour_rules(i, which))
+        },
       ),
     ],
     store=@app.postgres(url),
@@ -374,40 +382,35 @@ struct Fit {
 }
 
 ///|
+let fit : @m.Interaction[Fit, Unit, @m.System] = {
+  let apart = "each is another row"
+  @m.interaction("Fit", who=@m.system, outcome=@m.done(), i => {
+    yard: i.arg_id("yard_id", yard.name, @m.anyones().on_its_own(why=apart)),
+    crew: i.arg_id("crew_id", crew.name, @m.anyones().on_its_own(why=apart)),
+    other: i.arg_id("other_id", cart.name, @m.anyones().on_its_own(why=apart)),
+  })
+}
+
+///|
 /// Makes the other cart one of those gone through in every way there is. `at_once`: they are gone through
 /// by a rule beside those that do so; else by one that the new load causes.
-fn fit(which : Which, at_once~ : Bool) -> @m.Interaction[Fit, Unit, @m.System] {
-  let apart = "each is another row"
-  @m.interaction(
-    "Fit",
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      yard: i.arg_id("yard_id", yard.name, @m.anyones().on_its_own(why=apart)),
-      crew: i.arg_id("crew_id", crew.name, @m.anyones().on_its_own(why=apart)),
-      other: i.arg_id("other_id", cart.name, @m.anyones().on_its_own(why=apart)),
-    },
-    does=(i, _) => {
-      let out = [
-        @m.at(crew, e => @m.by_id(e[i.crew]), (c, _) => {
-          @m.always(crew_pen.apply(c.set(crew.f.on, @m.lit(1))))
-        }),
-        @m.at(cart, e => @m.by_id(e[i.other]), (c, _) => {
-          @m.always(
-            cart_.apply(c.set(cart.f.mark, @m.lit(1)), more=[
-              load_.born(_ => {
-                [load.f.cart.from(c.id()), load.f.saw.from(@m.lit(5))]
-              }),
-            ]),
-          )
-        }),
-      ]
-      if at_once {
-        out.push(go_through(which, e => e[i.yard]))
-      }
-      out
-    },
-  )
+fn fit_rules(i : Fit, which : Which, at_once~ : Bool) -> Array[@m.Step[Fit]] {
+  let out = [
+    @m.at(crew, e => @m.by_id(e[i.crew]), (c, _) => {
+      @m.always(crew_pen.apply(c.set(crew.f.on, @m.lit(1))))
+    }),
+    @m.at(cart, e => @m.by_id(e[i.other]), (c, _) => {
+      @m.always(
+        cart_.apply(c.set(cart.f.mark, @m.lit(1)), more=[
+          load_.born(_ => [load.f.cart.from(c.id()), load.f.saw.from(@m.lit(5))]),
+        ]),
+      )
+    }),
+  ]
+  if at_once {
+    out.push(go_through(which, e => e[i.yard]))
+  }
+  out
 }
 
 ///|
@@ -417,7 +420,6 @@ async fn fits_in_time(
   which : Which,
   at_once~ : Bool,
 ) -> Int64 {
-  let fit = fit(which, at_once~)
   let t = @trial.Trial::open(
     [
       @m.module_(
@@ -425,6 +427,7 @@ async fn fits_in_time(
         [yard.part(), crew.part(), cart.part(), load.part(), fit.part()],
         wires=w => {
           keeps_count(w)
+          w.when_asked(fit, (i, _) => fit_rules(i, which, at_once~))
           if !at_once {
             w.on(load.born(), [
               go_through(which, e => e[load.f.cart.then(cart.f.yard)]),

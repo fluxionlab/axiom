@@ -26,52 +26,49 @@ struct Whispers {
 }
 
 ///|
+let whispers : @m.Interaction[Whispers, Unit, @m.System] = @m.interaction(
+  "Whispers",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    tale: i.arg_id("tale_id", tale.name, @m.anyones().on_its_own(why="a try")),
+    one: i.arg_id("one_id", hiker.name, @m.anyones().on_its_own(why="a try")),
+    two: i.arg_id("two_id", hiker.name, @m.anyones().on_its_own(why="a try")),
+  },
+)
+
+///|
 /// `places`: what the two say of which is first.
-fn whispers(
+fn whispers_rules(
+  i : Whispers,
   places : (Int32, Int32)?,
-) -> @m.Interaction[Whispers, Unit, @m.System] {
-  @m.interaction(
-    "Whispers",
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      tale: i.arg_id("tale_id", tale.name, @m.anyones().on_its_own(why="a try")),
-      one: i.arg_id("one_id", hiker.name, @m.anyones().on_its_own(why="a try")),
-      two: i.arg_id("two_id", hiker.name, @m.anyones().on_its_own(why="a try")),
-    },
-    does=(i, _) => {
-      let tells = (to : @m.Field[Whispers, @m.Id[Hiker], @m.Told]) => {
-        @m.at(tale, e => @m.by_id(e[i.tale]), (t, e) => {
-          @m.when(
-            t[tale.f.to].is_none(),
-            tale_pen.apply(t.set(tale.f.to, @m.some(e[to].pointer()))),
-          ).otherwise(@m.skip(why="somebody has been told"))
-        })
+) -> Array[@m.Step[Whispers]] {
+  let tells = (to : @m.Field[Whispers, @m.Id[Hiker], @m.Told], place : Int32?) => {
+    @m.at(tale, e => @m.by_id(e[i.tale]), (t, e) => {
+      let once = @m.when(
+        t[tale.f.to].is_none(),
+        tale_pen.apply(t.set(tale.f.to, @m.some(e[to].pointer()))),
+      ).otherwise(@m.skip(why="somebody has been told"))
+      match place {
+        None => once
+        Some(place) => tale_pen.in_turn(once, place~)
       }
-      match places {
-        None => [tells(i.one), tells(i.two)]
-        Some((a, b)) =>
-          [
-            tells(i.one).in_turn(place=a, by=(_ : @m.Event[Unit, Whispers]) => {
-              []
-            }),
-            tells(i.two).in_turn(place=b, by=(_ : @m.Event[Unit, Whispers]) => {
-              []
-            }),
-          ]
-      }
-    },
-  )
+    })
+  }
+  let (one, two) = match places {
+    None => (None, None)
+    Some((a, b)) => (Some(a), Some(b))
+  }
+  [tells(i.one, one), tells(i.two, two)]
 }
 
 ///|
 async test "of two rules that both ask whether it is still empty only the one said to be first writes what is written once" {
   let out = []
   for places in [None, Some((1, 1)), Some((1, 2)), Some((2, 1))] {
-    let whispers = whispers(places)
     let modules = [
-      @m.module_("tales", [hiker.part(), tale.part(), whispers.part()], wires=_ => {
-        ()
+      @m.module_("tales", [hiker.part(), tale.part(), whispers.part()], wires=w => {
+        w.when_asked(whispers, (i, _) => whispers_rules(i, places))
       }),
     ]
     let told = []

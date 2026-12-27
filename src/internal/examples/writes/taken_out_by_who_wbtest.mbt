@@ -188,32 +188,32 @@ struct Marks {
 
 ///|
 /// It is written into plain columns: a number, and the moment a timer goes by.
-fn marks_it(by_who : Bool) -> @m.Interaction[Marks, Unit, @m.System] {
-  @m.interaction(
-    "Marks",
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      of: i.arg_id("portrait_id", portrait.name, @m.anyones()),
-      if_ann: i.arg("if_ann", @m.time),
-      if_not: i.arg("if_not", @m.time),
-    },
-    does=(i, _) => {
-      [
-        @m.at(portrait, e => @m.by_id(e[i.of]), (p, e) => {
-          let it = is_ann(by_who, p.id(), p[portrait.f.name])
-          @m.always(
-            portrait_pen.apply(p.set(portrait.f.mark, one_or_other(it)), more=[
-              p.set(
-                portrait.f.due,
-                @m.some(@m.choose(it, e[i.if_ann], e[i.if_not])),
-              ),
-            ]),
-          )
-        }),
-      ]
-    },
-  )
+let marks_it : @m.Interaction[Marks, Unit, @m.System] = @m.interaction(
+  "Marks",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    of: i.arg_id("portrait_id", portrait.name, @m.anyones()),
+    if_ann: i.arg("if_ann", @m.time),
+    if_not: i.arg("if_not", @m.time),
+  },
+)
+
+///|
+fn marks_it_rules(i : Marks, by_who : Bool) -> Array[@m.Step[Marks]] {
+  [
+    @m.at(portrait, e => @m.by_id(e[i.of]), (p, e) => {
+      let it = is_ann(by_who, p.id(), p[portrait.f.name])
+      @m.always(
+        portrait_pen.apply(p.set(portrait.f.mark, one_or_other(it)), more=[
+          p.set(
+            portrait.f.due,
+            @m.some(@m.choose(it, e[i.if_ann], e[i.if_not])),
+          ),
+        ]),
+      )
+    }),
+  ]
 }
 
 ///|
@@ -289,12 +289,13 @@ fn portraits(by_who : Bool, total~ : Bool = by_who) -> Array[@m.Module] {
         portrait.part(),
         hangs.part(),
         goes_.part(),
-        marks_it(by_who).part(),
+        marks_it.part(),
         rings_once.part(),
         tells(by_who).part(),
       ],
       wires=w => {
         w.when_asked(goes_, goes__rules)
+        w.when_asked(marks_it, (i, _) => marks_it_rules(i, by_who))
         w.when_asked(hangs, hangs_rules)
         w.on(rings_once.due(), [
           @m.at(portrait, _ => @m.own_row(), on_rings_once),
@@ -396,15 +397,14 @@ async fn done_with_ann(by_who : Bool, store : @app.Store) -> Array[String] {
   let first = t.seed(wall, [])
   put("she is hung", () => hang(first, ann))
   guard t.rows(portrait) is [one] else { fail("one portrait") }
-  let mark = marks_it(by_who)
   put("she is marked", () => {
     ignore(
       t
       .app()
-      .dispatch(mark, by~, [
-        mark.f.of.to(one.id()),
-        mark.f.if_ann.to(when_ann()),
-        mark.f.if_not.to(when_another()),
+      .dispatch(marks_it, by~, [
+        marks_it.f.of.to(one.id()),
+        marks_it.f.if_ann.to(when_ann()),
+        marks_it.f.if_not.to(when_another()),
       ]),
     )
   })
@@ -523,15 +523,14 @@ async test "what whether the row counts takes out of a name is not in the record
     of_each("not_on_record", async fn(t, by_who) {
       let ann = t.seed(sitter, [@trial.holds(sitter.f.standing, Welcome)])
       ignore(hang_ann(t, ann))
-      let mark = marks_it(by_who)
       for one in t.rows(portrait) {
         ignore(
           t
           .app()
-          .dispatch(mark, by=t.door().system("the clerk"), [
-            mark.f.of.to(one.id()),
-            mark.f.if_ann.to(when_ann()),
-            mark.f.if_not.to(when_another()),
+          .dispatch(marks_it, by=t.door().system("the clerk"), [
+            marks_it.f.of.to(one.id()),
+            marks_it.f.if_ann.to(when_ann()),
+            marks_it.f.if_not.to(when_another()),
           ]),
         )
       }
@@ -696,64 +695,67 @@ test "what is read off a row that personal data has chosen tells of it as well" 
       a: i.arg_id("a_id", porch.name, porches),
       b: i.arg_id("b_id", porch.name, porches),
     },
-    does=(i, _) => {
-      [
-        @m.at(porch, e => @m.by_id(e[i.a]), (_, e) => {
-          let ann = e[i.name].or_erased(@m.lit("-")).equals(@m.lit("Ann"))
-          @m.always(
-            boarder_pen.births(_ => {
-              [
-                boarder.f.on.from(@m.choose(ann, e[i.a], e[i.b])),
-                boarder.f.other.from(e[i.b]),
-                boarder.f.colour.from(@m.lit("none")),
-                boarder.f.of_other.from(@m.lit("none")),
-                boarder.f.counts.from(@m.lit("none")),
-              ]
-            }),
-          )
-        }),
-      ]
-    },
   )
   let paints : @m.Interaction[Paints, Unit, @m.System] = @m.interaction(
     "Paints",
     who=@m.system,
     outcome=@m.done(),
     i => { of: i.arg_id("boarder_id", boarder.name, @m.anyones()), },
-    does=(i, _) => {
-      [
-        @m.at(boarder, e => @m.by_id(e[i.of]), (p, _) => {
-          @m.always(
-            boarder_pen.apply(
-              p.set(boarder.f.colour, p[boarder.f.on.then(porch.f.colour)]),
-              more=[
-                p.set(
-                  boarder.f.counts,
-                  @m.choose(
-                    boarding.is_live(p.id()),
-                    @m.lit("yes"),
-                    @m.lit("no"),
-                  ),
-                ),
-                p.set(
-                  boarder.f.of_other,
-                  p[boarder.f.other.then(porch.f.colour)],
-                ),
-              ],
-            ),
-          )
-        }),
-      ]
-    },
   )
   let program = @check.program(
     plans([
-      @m.module_("boarders", [
-        porch.part(),
-        boarder.part(),
-        boards.part(),
-        paints.part(),
-      ]),
+      @m.module_(
+        "boarders",
+        [porch.part(), boarder.part(), boards.part(), paints.part()],
+        wires=w => {
+          w.when_asked(boards, (i, _) => {
+            [
+              @m.at(porch, e => @m.by_id(e[i.a]), (_, e) => {
+                let ann = e[i.name].or_erased(@m.lit("-")).equals(@m.lit("Ann"))
+                @m.always(
+                  boarder_pen.births(_ => {
+                    [
+                      boarder.f.on.from(@m.choose(ann, e[i.a], e[i.b])),
+                      boarder.f.other.from(e[i.b]),
+                      boarder.f.colour.from(@m.lit("none")),
+                      boarder.f.of_other.from(@m.lit("none")),
+                      boarder.f.counts.from(@m.lit("none")),
+                    ]
+                  }),
+                )
+              }),
+            ]
+          })
+          w.when_asked(paints, (i, _) => {
+            [
+              @m.at(boarder, e => @m.by_id(e[i.of]), (p, _) => {
+                @m.always(
+                  boarder_pen.apply(
+                    p.set(
+                      boarder.f.colour,
+                      p[boarder.f.on.then(porch.f.colour)],
+                    ),
+                    more=[
+                      p.set(
+                        boarder.f.counts,
+                        @m.choose(
+                          boarding.is_live(p.id()),
+                          @m.lit("yes"),
+                          @m.lit("no"),
+                        ),
+                      ),
+                      p.set(
+                        boarder.f.of_other,
+                        p[boarder.f.other.then(porch.f.colour)],
+                      ),
+                    ],
+                  ),
+                )
+              }),
+            ]
+          })
+        },
+      ),
     ]),
   )
   guard program.entity("Boarder") is Some(plan) else { fail("no boarder") }

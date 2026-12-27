@@ -52,109 +52,113 @@ fn badges(
     i => {
       who: i.arg_row("who", user.name, whose=@m.anyones(), missing=no_chest),
     },
-    does=(i, _) => {
-      let counts = (h : @m.Host[Badge, PrintBadge]) => {
-        @m.always(pen.apply(h.set(badge.f.n, h[badge.f.n] + @m.lit(1L))))
-      }
-      match way {
-        "or_born" =>
-          [
-            @m.at(
-              badge,
-              e => {
-                pen.or_born([badge.f.whose.matches(e[i.who])], [
-                  badge.f.title.from(
-                    e[i.who.then(user.f.name)].or_erased(@m.lit("?")),
-                  ),
-                ])
-              },
-              (h, _) => counts(h),
-            ),
-          ]
-        "nobody" =>
-          [
-            @m.at(
-              badge,
-              e => {
-                @m.by_maybe(
-                  @m.none(),
-                  none=pen.births(_ => {
-                    [
-                      badge.f.whose.from(e[i.who]),
-                      badge.f.title.from(
-                        e[i.who.then(user.f.name)].or_erased(@m.lit("?")),
-                      ),
-                    ]
-                  }),
-                  missing=@m.refuse(no_chest),
-                )
-              },
-              (h, _) => counts(h),
-            ),
-          ]
-        "missing" =>
-          [
-            @m.at(
-              badge,
-              e => {
-                @m.by_key(
-                  [badge.f.whose.matches(e[i.who])],
-                  missing=pen.births(_ => {
-                    [
-                      badge.f.whose.from(e[i.who]),
-                      badge.f.title.from(
-                        e[i.who.then(user.f.name)].or_erased(@m.lit("?")),
-                      ),
-                    ]
-                  }),
-                )
-              },
-              (h, _) => counts(h),
-            ),
-          ]
-        _ =>
-          [
-            @m.at(user, e => @m.by_id(e[i.who], missing=@m.refuse(no_chest)), (
-              _,
-              e,
-            ) => {
-              @m.always(
-                pen.births(_ => {
-                  [
-                    badge.f.whose.from(e[i.who]),
-                    badge.f.title.from(
-                      e[i.who.then(user.f.name)].or_erased(@m.lit("?")),
-                    ),
-                  ]
-                }),
-              )
-            }),
-          ]
-      }
-    },
   )
   let blank : Blanking = @m.interaction(
     "BlankBadge",
     who=@m.system,
     outcome=@m.done(),
     i => { badge: i.arg_id("badge", badge.name, @m.anyones()), },
-    does=(i, _) => {
-      [
-        @m.at(badge, e => @m.by_id(e[i.badge], missing=@m.refuse(no_chest)), (
-          h,
-          _,
-        ) => @m.always(pen.apply(h.set(badge.f.title, @m.lit("a badge"))))),
-      ]
-    },
   )
   (
     [
-      @m.module_("badges", [
-        user.part(),
-        badge.part(),
-        print.part(),
-        blank.part(),
-      ]),
+      @m.module_(
+        "badges",
+        [user.part(), badge.part(), print.part(), blank.part()],
+        wires=w => {
+          w.when_asked(print, (i, _) => {
+            let counts = (h : @m.Host[Badge, PrintBadge]) => {
+              @m.always(pen.apply(h.set(badge.f.n, h[badge.f.n] + @m.lit(1L))))
+            }
+            match way {
+              "or_born" =>
+                [
+                  @m.at(
+                    badge,
+                    e => {
+                      pen.or_born([badge.f.whose.matches(e[i.who])], [
+                        badge.f.title.from(
+                          e[i.who.then(user.f.name)].or_erased(@m.lit("?")),
+                        ),
+                      ])
+                    },
+                    (h, _) => counts(h),
+                  ),
+                ]
+              "nobody" =>
+                [
+                  @m.at(
+                    badge,
+                    e => {
+                      @m.by_maybe(
+                        @m.none(),
+                        none=pen.births(_ => {
+                          [
+                            badge.f.whose.from(e[i.who]),
+                            badge.f.title.from(
+                              e[i.who.then(user.f.name)].or_erased(@m.lit("?")),
+                            ),
+                          ]
+                        }),
+                        missing=@m.refuse(no_chest),
+                      )
+                    },
+                    (h, _) => counts(h),
+                  ),
+                ]
+              "missing" =>
+                [
+                  @m.at(
+                    badge,
+                    e => {
+                      @m.by_key(
+                        [badge.f.whose.matches(e[i.who])],
+                        missing=pen.births(_ => {
+                          [
+                            badge.f.whose.from(e[i.who]),
+                            badge.f.title.from(
+                              e[i.who.then(user.f.name)].or_erased(@m.lit("?")),
+                            ),
+                          ]
+                        }),
+                      )
+                    },
+                    (h, _) => counts(h),
+                  ),
+                ]
+              _ =>
+                [
+                  @m.at(
+                    user,
+                    e => @m.by_id(e[i.who], missing=@m.refuse(no_chest)),
+                    (_, e) => {
+                      @m.always(
+                        pen.births(_ => {
+                          [
+                            badge.f.whose.from(e[i.who]),
+                            badge.f.title.from(
+                              e[i.who.then(user.f.name)].or_erased(@m.lit("?")),
+                            ),
+                          ]
+                        }),
+                      )
+                    },
+                  ),
+                ]
+            }
+          })
+          w.when_asked(blank, (i, _) => {
+            [
+              @m.at(
+                badge,
+                e => @m.by_id(e[i.badge], missing=@m.refuse(no_chest)),
+                (h, _) => {
+                  @m.always(pen.apply(h.set(badge.f.title, @m.lit("a badge"))))
+                },
+              ),
+            ]
+          })
+        },
+      ),
     ],
     badge,
     print,
@@ -294,25 +298,25 @@ async test "a name that is sent as a plain value goes out, and the request does 
     i => {
       who: i.arg_row("who", user.name, whose=@m.anyones(), missing=no_chest),
     },
-    does=(i, _) => {
-      [
-        @m.at(user, e => @m.by_id(e[i.who]), (_, e) => {
-          @m.always(
-            letter_pen.births(_ => {
-              [letter.f.whose.from(e[i.who]), letter.f.going.born(Asked)]
-            }),
-          )
-        }),
-      ]
-    },
   )
   let modules = [
-    @m.module_("letters", [
-      user.part(),
-      letter.part(),
-      write.part(),
-      post.part(),
-    ]),
+    @m.module_(
+      "letters",
+      [user.part(), letter.part(), write.part(), post.part()],
+      wires=w => {
+        w.when_asked(write, (i, _) => {
+          [
+            @m.at(user, e => @m.by_id(e[i.who]), (_, e) => {
+              @m.always(
+                letter_pen.births(_ => {
+                  [letter.f.whose.from(e[i.who]), letter.f.going.born(Asked)]
+                }),
+              )
+            }),
+          ]
+        })
+      },
+    ),
   ]
   let listing = @app.listing(modules)
   assert_true(

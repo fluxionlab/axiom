@@ -61,9 +61,10 @@ fn letters(
       by: i.arg_id("by_id", shop.name, @m.anyones().on_its_own(why="a try")),
     },
     checks=_ => checks,
-    does=(i, _) => does(i),
   )
-  bulbs([letter.part(), pass.part()])
+  bulbs([letter.part(), pass.part()], wires=w => {
+    w.when_asked(pass, (i, _) => does(i))
+  })
 }
 
 ///|
@@ -118,27 +119,33 @@ fn passed_each(
 ///|
 /// Written with nothing, and nothing asked.
 fn[V] emptied() -> @m.Step[V] {
-  @m.at(letter, _ => @m.own_row(), (l, _) => {
-    @m.always(letter_pen.apply(l.set(letter.f.to, @m.none())))
-  })
+  @m.at(letter, _ => @m.own_row(), (l, _) => empties(l))
+}
+
+///|
+fn[V] empties(l : @m.Host[Letter, V]) -> @m.Cases[Letter, V] {
+  @m.always(letter_pen.apply(l.set(letter.f.to, @m.none())))
 }
 
 ///|
 fn posted() -> @m.Part {
-  let post : @m.Process[Letter, Reply] = @m.process(
+  let post : @m.Process[Letter, Reply] = letter_pen.process(
     "Post",
-    of=letter,
     state=l => l.glow,
     starts=[On],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=_ => { unit: (), },
-    completed=_ => [emptied()],
-    failed=[emptied()],
+    completed=(_, l, _) => empties(l),
+    failed=(l, _) => empties(l),
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
-    turned=@m.turned_rules(completed=_ => [emptied()], failed=[emptied()]),
-    late=@m.late_rules(completed=_ => [emptied()], failed=[emptied()]),
+    turned=@m.turned_does(completed=(_, l, _) => empties(l), failed=(l, _) => {
+      empties(l)
+    }),
+    late=@m.late_does(completed=(_, l, _) => empties(l), failed=(l, _) => {
+      empties(l)
+    }),
   )
   post.part()
 }
@@ -289,13 +296,15 @@ let promised : Array[Example] = [
   no(
     "written_twice_when_due",
     "a rule of a timer",
-    bulbs([
-      letter.part(),
-      @m.timer("Late", of=letter, at=l => l.day, while_=_ => @m.lit(true), does=[
-        emptied(),
-      ]).part(),
-    ]),
-    [twice.replace(old="Pass#1", new="Late due#1")],
+    {
+      let late = @m.timer("Late", of=letter, at=l => l.day, while_=_ => {
+        @m.lit(true)
+      })
+      bulbs([letter.part(), late.part()], wires=w => {
+        w.on(late.due(), [emptied()])
+      })
+    },
+    [twice.replace(old="Pass#1", new="m: Late due#1")],
   ),
   no(
     "written_twice_answered",
@@ -380,8 +389,8 @@ let promised : Array[Example] = [
   yes(
     "rule_by_a_setting",
     "a rule asks for what is set when it is done",
-    bulbs([
-      most.part(),
+    [
+      ..bulbs([most.part()]),
       turned(i => {
         [
           @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
@@ -392,13 +401,13 @@ let promised : Array[Example] = [
           }),
         ]
       }),
-    ]),
+    ],
   ),
   // ---- values that are none
   no(
     "zone_in_a_rule",
     "a rule asks what the clocks show in a place that has none",
-    bulbs([turned(i => [lit_after_noon(i, nowhere)])]),
+    [..bulbs([]), turned(i => [lit_after_noon(i, nowhere)])],
     ["C3 Turn#1: \{no_zone}"],
   ),
   no(
@@ -462,7 +471,7 @@ let promised : Array[Example] = [
   yes(
     "zone_that_is_there",
     "the same rule, of a place that has clocks",
-    bulbs([turned(i => [lit_after_noon(i, @m.zone("Asia/Tokyo"))])]),
+    [..bulbs([]), turned(i => [lit_after_noon(i, @m.zone("Asia/Tokyo"))])],
   ),
   no(
     "json_of_no_number",
@@ -617,7 +626,9 @@ fn versioned(
       version: i.rewrites(letter, l => [l.to.col()], blind="a try"),
     },
     decide=(_, _, _) => [],
-    does=(i, _) => {
+  )
+  bulbs([letter.part(), redo.part()], wires=w => {
+    w.when_asked(redo, (i, _) => {
       [
         @m.at(letter, e => @m.by_id(e[i.letter]), (l, _) => {
           @m.when(cond(l), letter_pen.apply(l.rewrite(i.version))).otherwise(
@@ -625,9 +636,8 @@ fn versioned(
           )
         }),
       ]
-    },
-  )
-  bulbs([letter.part(), redo.part()])
+    })
+  })
 }
 
 ///|

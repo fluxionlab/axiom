@@ -23,22 +23,26 @@ fn scales(places~ : Bool) -> @m.Module {
     let step : @m.Step[Reads] = @m.at(
       scale,
       e => @m.by_id(e[i.scale], missing=@m.refuse(gone)),
-      (s, _) => @m.always(scale_pen.apply(s.set(scale.f.n, @m.lit(n)))),
+      (s, _) => {
+        let sets = @m.always(scale_pen.apply(s.set(scale.f.n, @m.lit(n))))
+        if places {
+          scale_pen.in_turn(sets, place~)
+        } else {
+          sets
+        }
+      },
     )
-    if places {
-      step.in_turn(place~, by=(_ : @m.Event[Unit, Reads]) => [])
-    } else {
-      step
-    }
+    step
   }
   let reads : @m.Interaction[Reads, Unit, @m.System] = @m.interaction(
     "Reads",
     who=@m.system,
     outcome=@m.done(),
     i => { scale: i.arg_id("scale", scale.name, @m.anyones()), },
-    does=(i, _) => [writes(i, 1L, 1), writes(i, 2L, 2)],
   )
-  @m.module_("scales", [scale.part(), reads.part()])
+  @m.module_("scales", [scale.part(), reads.part()], wires=w => {
+    w.when_asked(reads, (i, _) => [writes(i, 1L, 1), writes(i, 2L, 2)])
+  })
 }
 
 ///|

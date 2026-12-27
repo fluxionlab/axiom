@@ -1156,13 +1156,14 @@ fn ways_with(more : Array[@m.Timer[Card]]) -> @m.Module {
       ])
       w.on(item.f.way.enters(Weighs), [
         @m.at(room, e => @m.by_id(e[item.f.room]), (_, e) => {
-          @m.always(
-            token_pen.births(_ => {
-              [token.f.tag.from(e[item.f.tag]), token.f.state.born(Open)]
-            }),
+          token_pen.in_turn(
+            by=[e[item.f.tag.then(tag.f.weight)].first_least()],
+            @m.always(
+              token_pen.births(_ => {
+                [token.f.tag.from(e[item.f.tag]), token.f.state.born(Open)]
+              }),
+            ),
           )
-        }).in_turn(place=0, by=(e : @m.Event[Item, Item]) => {
-          [e[item.f.tag.then(tag.f.weight)].first_least()]
         }),
       ])
       // Whether a stub may still come to a card hangs on the tag of the card, which nobody else asks.

@@ -134,27 +134,27 @@ struct Retitle {
 ///|
 /// `seen`: he has to say which version of it he has looked at.
 fn retitle(name : String, seen : Bool) -> @m.Interaction[Retitle, Unit, User] {
-  @m.interaction(
-    name,
-    who=me,
-    outcome=@m.done(),
-    i => {
-      folio: i.arg_id(
-        "folio_id",
-        folio.name,
-        @m.mine((n, me) => n[folio.f.owner].equals(me.id())),
-        seen~,
-      ),
-      title: i.arg("title", @m.text(least=1, most=50)),
-    },
-    does=(i, _) => {
-      [
-        @m.at(folio, e => @m.by_id(e[i.folio]), (n, e) => {
-          @m.always(folio_.apply(n.set(folio.f.title, e[i.title])))
-        }),
-      ]
-    },
-  )
+  @m.interaction(name, who=me, outcome=@m.done(), i => {
+    folio: i.arg_id(
+      "folio_id",
+      folio.name,
+      @m.mine((n, me) => n[folio.f.owner].equals(me.id())),
+      seen~,
+    ),
+    title: i.arg("title", @m.text(least=1, most=50)),
+  })
+}
+
+///|
+fn retitle_rules(
+  i : Retitle,
+  _ : @m.Me[Retitle, User],
+) -> Array[@m.Step[Retitle]] {
+  [
+    @m.at(folio, e => @m.by_id(e[i.folio]), (n, e) => {
+      @m.always(folio_.apply(n.set(folio.f.title, e[i.title])))
+    }),
+  ]
 }
 
 ///|
@@ -235,6 +235,8 @@ let folios : @m.Module = @m.module_(
     write_below.part(),
   ],
   wires=w => {
+    w.when_asked(retitled, retitle_rules)
+    w.when_asked(retitled_unseen, retitle_rules)
     w.when_asked(write_below, write_below_rules)
     w.compute(folio.f.ribbons, @m.count(ribbon, by=ribbon.f.folio))
   },
@@ -569,6 +571,7 @@ async test "of one row one version can be looked at, of one item one is said, an
             one_goes.part(),
           ],
           wires=w => {
+            w.when_asked(retitled_unseen, retitle_rules)
             w.when_asked(one_goes, one_goes_rules)
             w.compute(folio.f.ribbons, @m.count(ribbon, by=ribbon.f.folio))
           },

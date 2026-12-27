@@ -114,42 +114,41 @@ fn Picks::of(
 }
 
 ///|
-fn closes(
+let closes : @m.Interaction[Closes, Unit, @m.System] = @m.interaction(
+  "Closes",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    hall: i.arg_id("hall_id", hall.name, @m.anyones()),
+    most: i.arg("most", @m.int),
+    one: i.arg_id(
+      "one_id",
+      caller.name,
+      @m.anyones().on_its_own(why="any of them will do"),
+    ),
+  },
+)
+
+///|
+fn closes_rules(
+  i : Closes,
   picks : Picks,
   door : @m.Shut[Caller, Hall],
-) -> @m.Interaction[Closes, Unit, @m.System] {
-  @m.interaction(
-    "Closes",
-    who=@m.system,
-    outcome=@m.done(),
-    i => {
-      hall: i.arg_id("hall_id", hall.name, @m.anyones()),
-      most: i.arg("most", @m.int),
-      one: i.arg_id(
-        "one_id",
-        caller.name,
-        @m.anyones().on_its_own(why="any of them will do"),
-      ),
-    },
-    does=(i, _) => {
-      [
-        @m.at(hall, e => @m.by_id(e[i.hall]), (h, _) => {
-          @m.always(hall_pen.apply(h.set(hall.f.over, @m.lit(true))))
-        }),
-        @m.each(
-          caller,
-          within=caller.f.hall,
-          of=e => e[i.hall],
-          where_=(g, e) => picks.of(g, e, i),
-          any_order="each by himself",
-          door~,
-          (g, _) => {
-            @m.always(caller_pen.apply(g.set(caller.f.told, @m.lit(1L))))
-          },
-        ),
-      ]
-    },
-  )
+) -> Array[@m.Step[Closes]] {
+  [
+    @m.at(hall, e => @m.by_id(e[i.hall]), (h, _) => {
+      @m.always(hall_pen.apply(h.set(hall.f.over, @m.lit(true))))
+    }),
+    @m.each(
+      caller,
+      within=caller.f.hall,
+      of=e => e[i.hall],
+      where_=(g, e) => picks.of(g, e, i),
+      through=@m.any_order(why="each by himself"),
+      door~,
+      (g, _) => @m.always(caller_pen.apply(g.set(caller.f.told, @m.lit(1L)))),
+    ),
+  ]
 }
 
 ///|
@@ -157,13 +156,15 @@ fn halls(
   picks : Picks,
   door : @m.Shut[Caller, Hall],
 ) -> (Array[@m.Module], @m.Interaction[Closes, Unit, @m.System]) {
-  let closes = closes(picks, door)
   (
     [
       @m.module_(
         "halls",
         [hall.part(), caller.part(), faults_of.part(), closes.part()],
-        wires=w => w.when_asked(faults_of, faults_of_rules),
+        wires=w => {
+          w.when_asked(faults_of, faults_of_rules)
+          w.when_asked(closes, (i, _) => closes_rules(i, picks, door))
+        },
       ),
     ],
     closes,

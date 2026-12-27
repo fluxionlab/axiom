@@ -210,7 +210,7 @@ fn files_rules(i : Files, _ : @m.Me[Files, Clerk]) -> Array[@m.Step[Files]] {
       missing=because("no_desk_of_papers"),
       if_none=Some(because("no_paper")),
       where_=(_, _) => @m.lit(true),
-      any_order="each by itself",
+      through=@m.any_order(why="each by itself"),
       door=@m.closed(
         (_, x) => x[paper.f.n].more(@m.lit(3)),
         or_refuse=because("paper_too_late"),
@@ -222,7 +222,7 @@ fn files_rules(i : Files, _ : @m.Me[Files, Clerk]) -> Array[@m.Step[Files]] {
       within=paper.f.desk,
       of=e => e[i.desk],
       where_=(_, _) => @m.lit(true),
-      any_order="each by itself",
+      through=@m.any_order(why="each by itself"),
       (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(2)))),
     ),
     @m.each(
@@ -230,7 +230,7 @@ fn files_rules(i : Files, _ : @m.Me[Files, Clerk]) -> Array[@m.Step[Files]] {
       within=paper.f.desk,
       of=e => e[i.desk],
       where_=(_, _) => @m.lit(true),
-      any_order="each by itself",
+      through=@m.any_order(why="each by itself"),
       door=@m.still_open(why="they are read later"),
       (p, _) => @m.always(paper_pen.apply(p.set(paper.f.n, @m.lit(3)))),
     ),
@@ -259,16 +259,15 @@ priv struct Stamped_ {
 ///|
 /// What an answer has to be like, and one that comes late.
 fn stamps_papers() -> @m.Part {
-  let p : @m.Process[Desk_, Stamped_] = @m.process(
+  let p : @m.Process[Desk_, Stamped_] = desk__pen.process(
     "Stamp",
-    of=desk_,
     state=d => d.glow,
     starts=[On],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=c => { stamp: c.group("stamp", stamp), },
-    completed=_ => [],
-    failed=[],
+    completed=(_, _, _) => @m.always(@m.skip(why="a try")),
+    failed=(_, _) => @m.always(@m.skip(why="a try")),
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
     turned=@m.turned_only_recorded(why="a try"),
@@ -456,11 +455,14 @@ struct Rung_ {
 }
 
 ///|
-let rung_ : @m.Entity[Rung_] = @m.entity(
+let rung__pen : @m.Pen[Rung_] = @m.pen(
   @m.name("Rung"),
   c => { tag: c.col("tag", @m.int), next: c.mutable("next", @m.int), },
   keys=c => [@m.key([c.tag.col()], or_refuse=because("rung_there"))],
 )
+
+///|
+let rung_ : @m.Entity[Rung_] = rung__pen.entity()
 
 ///|
 struct Tread_ {
@@ -468,9 +470,12 @@ struct Tread_ {
 }
 
 ///|
-let tread_ : @m.Entity[Tread_] = @m.entity(@m.name("Tread"), c => {
+let tread__pen : @m.Pen[Tread_] = @m.pen(@m.name("Tread"), c => {
   rung: c.refers("rung_id", rung_.name, on_remove=@m.RemoveToo),
 })
+
+///|
+let tread_ : @m.Entity[Tread_] = tread__pen.entity()
 
 ///|
 struct Stepped_ {
@@ -478,9 +483,12 @@ struct Stepped_ {
 }
 
 ///|
-let stepped_ : @m.Entity[Stepped_] = @m.entity(@m.name("Stepped"), c => {
+let stepped__pen : @m.Pen[Stepped_] = @m.pen(@m.name("Stepped"), c => {
   rung: c.refers("rung_id", rung_.name, on_remove=@m.RemoveToo),
 })
+
+///|
+let stepped_ : @m.Entity[Stepped_] = stepped__pen.entity()
 
 ///|
 /// Whoever treads on a rung comes to the one whose tag is its `next`, and puts up the `next` of that one. `apart`: which
@@ -488,10 +496,10 @@ let stepped_ : @m.Entity[Stepped_] = @m.entity(@m.name("Stepped"), c => {
 fn treads(apart : Bool) -> @m.Module {
   let f = rung_.f
   let puts_up = (x : @m.Host[Rung_, Tread_]) => {
-    @m.always(@m.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
+    @m.always(rung__pen.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
   }
   let writes_down = (x : @m.Host[Rung_, Tread_]) => {
-    @m.always(@m.apply(@m.born(stepped_, _ => [stepped_.f.rung.from(x.id())])))
+    @m.always(stepped__pen.births(_ => [stepped_.f.rung.from(x.id())]))
   }
   @m.module_("treads", [rung_.part(), tread_.part(), stepped_.part()], wires=w => {
     w.on(tread_.born(), [
@@ -503,15 +511,22 @@ fn treads(apart : Bool) -> @m.Module {
             missing=@m.skip(why="none"),
           )
         },
-        (x, _) => if apart { writes_down(x) } else { puts_up(x) },
-      ).in_turn(place=0, by=(e : @m.Event[Rung_, Tread_]) => {
-        [e[tread_.f.rung.then(f.tag)].first_least()]
-      }),
+        (x, e) => {
+          rung__pen.in_turn(
+            by=[e[tread_.f.rung.then(f.tag)].first_least()],
+            if apart {
+              writes_down(x)
+            } else {
+              puts_up(x)
+            },
+          )
+        },
+      ),
     ])
     if apart {
       w.on(stepped_.born(), [
         @m.at(rung_, e => @m.by_id(e[stepped_.f.rung]), (x, _) => {
-          @m.always(@m.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
+          @m.always(rung__pen.apply(x.set(f.next, x[f.next] + @m.lit(1000L))))
         }),
       ])
     }

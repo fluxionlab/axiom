@@ -194,7 +194,11 @@ fn each_by_its_hook(i : Clears, in_turn : Bool) -> @m.Step[Clears] {
     within=f.cellar,
     of=e => e[i.cellar],
     where_=(x, _) => x[f.sort].at_least(@m.lit(1L)),
-    order_by=if in_turn { [f.nr.rising()] } else { [] },
+    through?=if in_turn {
+      Some(chit_pen.rows_in_turn(f.nr.rising()))
+    } else {
+      None
+    },
     door=@m.still_open(why="a cellar is filled once"),
     (x, e) => {
       @m.when(
@@ -221,13 +225,14 @@ fn each_crate(
     Crate,
     Clears,
   ],
+  through~ : @m.Through[Crate] = crate_pen.rows_in_turn(crate.f.nr.rising()),
 ) -> @m.Step[Clears] {
   @m.each(
     crate,
     within=crate.f.cellar,
     of=e => e[i.cellar],
     where_=(x, _) => x[crate.f.state].among([Open]),
-    order_by=[crate.f.nr.rising()],
+    through~,
     door=@m.still_open(why="a cellar is filled once"),
     cases,
   )
@@ -261,13 +266,18 @@ let nested : @m.Module = @m.module_(
     })
     w.when_asked(clears_first, (i, _) => {
       [
-        each_crate(i, (x, e) => {
-          @m.when(x[f.sort].equals(@m.lit(0L)), crate_pen.apply(x.remove())).otherwise(
-            chit_pen.births(_ => {
-              [chit.f.cellar.from(e[i.cellar]), chit.f.nr.from(x[f.nr])]
-            }),
-          )
-        }),
+        // One that is removed takes others along, and each chit has the next number.
+        each_crate(
+          i,
+          through=chit_pen.also_in_turn(crate_pen.rows_in_turn(f.nr.rising())),
+          (x, e) => {
+            @m.when(x[f.sort].equals(@m.lit(0L)), crate_pen.apply(x.remove())).otherwise(
+              chit_pen.births(_ => {
+                [chit.f.cellar.from(e[i.cellar]), chit.f.nr.from(x[f.nr])]
+              }),
+            )
+          },
+        ),
       ]
     })
     w.when_asked(weighs_each, (i, _) => [each_by_its_hook(i, false)])
@@ -287,7 +297,7 @@ let nested : @m.Module = @m.module_(
         within=f.cellar,
         of=e => e.id(),
         where_=(x, _) => x[f.state].among([Open]),
-        order_by=[f.nr.rising()],
+        through=crate_pen.rows_in_turn(f.nr.rising()),
         door=@m.closed(
           (e, _) => e[cellar.f.state].among([Ended]),
           or_refuse=over,
@@ -295,20 +305,26 @@ let nested : @m.Module = @m.module_(
         (x, _) => goes(crate_pen, x, f.state, Ended),
       ),
     ])
-    let by_nr = (e : @m.Event[Crate, Crate]) => [e[f.nr].first_least()]
     w.on(f.state.enters(Ended), [
       @m.at(
         crate,
         e => @m.by_id(e.id(), missing=@m.skip(why="it went along")),
-        (x, _) => {
-          @m.when(x[f.sort].equals(@m.lit(0L)), crate_pen.apply(x.remove())).otherwise(
-            @m.skip(why="it stays"),
+        (x, e) => {
+          crate_pen.in_turn(
+            place=0,
+            by=[e[f.nr].first_least()],
+            @m.when(x[f.sort].equals(@m.lit(0L)), crate_pen.apply(x.remove())).otherwise(
+              @m.skip(why="it stays"),
+            ),
           )
         },
-      ).in_turn(place=0, by=by_nr),
+      ),
       @m.at(hook, e => @m.by_id(e[f.hook]), (h, e) => {
-        @m.always(hook_pen.apply(h.set(hook.f.told, e.was(f.n) + @m.lit(1L))))
-      }).in_turn(place=1, by=(_ : @m.Event[Hook, Crate]) => []),
+        crate_pen.in_turn(
+          place=1,
+          @m.always(hook_pen.apply(h.set(hook.f.told, e.was(f.n) + @m.lit(1L)))),
+        )
+      }),
       @m.at(
         crate,
         e => {
@@ -319,8 +335,14 @@ let nested : @m.Module = @m.module_(
             }),
           )
         },
-        (_, _) => @m.always(@m.skip(why="it is there")),
-      ).in_turn(place=2, by=(_ : @m.Event[Crate, Crate]) => []),
+        // It looks for a crate, of which those before it may have taken one away, and makes a chit with a number.
+        (_, _) => {
+          chit_pen.in_turn(
+            place=2,
+            crate_pen.in_turn(place=2, @m.always(@m.skip(why="it is there"))),
+          )
+        },
+      ),
     ])
   },
 )

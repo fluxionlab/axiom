@@ -203,7 +203,7 @@ fn desks(held : Bool) -> Array[@m.Module] {
 
 ///|
 /// An interaction of this name whose rule is one a process or a timer could have as well.
-fn turned_by_name(name : String) -> @m.Part {
+fn turned_by_name(name : String) -> @m.Module {
   turned(name~, i => {
     [
       @m.at(bulb, e => @m.by_id(e[i.bulb]), (b, _) => {
@@ -309,32 +309,34 @@ let each_way : Array[Example] = [
   no(
     "named_as_completed",
     "an interaction with the name a process gives what it does when it is completed",
-    bulbs([sends("Send"), turned_by_name("Send completed")]),
+    [..bulbs([sends("Send")]), turned_by_name("Send completed")],
     two_rules("Send completed#1"),
   ),
   no(
     "named_as_failed",
     "the same, when it has failed",
-    bulbs([sends("Send"), turned_by_name("Send failed")]),
+    [..bulbs([sends("Send")]), turned_by_name("Send failed")],
     two_rules("Send failed#1"),
   ),
   yes(
     "named_much_alike",
     "names that only begin alike",
-    bulbs(due=[due("Late")], [
-      sends("Send"),
+    [
+      ..bulbs(due=[due("Late")], [sends("Send")]),
       turned_by_name("Sends completed"),
       turned_by_name("Late dues"),
-    ]),
+    ],
   ),
   yes(
     "one_name_for_each_kind",
     "a process, a timer, a setting and an interaction of one name",
-    bulbs(due=[due("Send")], [
-      sends("Send"),
-      @m.setting("Send", @m.int).part(),
+    [
+      ..bulbs(due=[due("Send")], [
+        sends("Send"),
+        @m.setting("Send", @m.int).part(),
+      ]),
       turned_by_name("Send"),
-    ]),
+    ],
   ),
   // The row that causes a rule.
   yes("own_row_of_a_timer", "the row that is due", bulbs([], due=[due("Late")])),

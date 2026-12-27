@@ -8,7 +8,7 @@ pub struct Slip {
 }
 
 ///|
-pub let slip : @m.Entity[Slip] = @m.entity(
+pub let slip_pen : @m.Pen[Slip] = @m.pen(
   @m.name("Slip"),
   c => {
     shop: c.refers("shop_id", shop.name),
@@ -23,6 +23,9 @@ pub let slip : @m.Entity[Slip] = @m.entity(
   },
   keys=c => [@m.key([c.shop.col(), c.holder.col()], or_refuse=nope)],
 )
+
+///|
+pub let slip : @m.Entity[Slip] = slip_pen.entity()
 
 ///|
 pub(all) enum Tie {
@@ -101,7 +104,7 @@ pub let use_ : @m.Interaction[Use, Unit, User] = @m.interaction("Use", who=perso
     code,
     by_code: i.arg_id("coded_id", slip.name, @m.by_code(slip.f.code, code)),
   }
-}, outcome=@m.done(), does=(_, _) => [])
+}, outcome=@m.done())
 
 ///|
 pub struct Line {
@@ -124,7 +127,7 @@ pub struct Lines {
 pub let use_all : @m.Interaction[Lines, Unit, User] = @m.interaction(
   "UseAll",
   who=person,
-  i => { lines: i.arg("lines", @m.list(line.ty)), }, outcome=@m.done(), does=(_, _) => [])
+  i => { lines: i.arg("lines", @m.list(line.ty)), }, outcome=@m.done())
 
 ///|
 /// Whose it is cannot be left out, and cannot be passed over.

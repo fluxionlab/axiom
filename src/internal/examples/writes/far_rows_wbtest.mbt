@@ -295,31 +295,34 @@ async fn told_by_rules(store : @app.Store) -> String {
     who=@m.anyone,
     outcome=@m.done(),
     i => { rung: i.arg_id("rung_id", rung.name, @m.anyones()), },
-    does=(i, _) => {
-      [
-        @m.at(rung, e => @m.by_id(e[i.rung]), (h, _) => {
-          @m.when(
-            h[far_two].known(
-              x => x.known(y => y.equals(@m.lit("c")), if_none=false),
-              if_none=false,
-            ),
-            rung_pen.apply(h.set(f.found, @m.lit("it is c"))),
-          )
-          .when(
-            h[far_two].is_none(),
-            rung_pen.apply(h.set(f.found, @m.lit("none"))),
-          )
-          .otherwise(
-            rung_pen.apply(
-              h.set(f.found, h[far_two].or(@m.none()).or(@m.lit("?"))),
-            ),
-          )
-        }),
-      ]
-    },
   )
   let t = @trial.Trial::open(
-    [@m.module_("m", [user.part(), rung.part(), look.part()])],
+    [
+      @m.module_("m", [user.part(), rung.part(), look.part()], wires=w => {
+        w.when_asked(look, (i, _) => {
+          [
+            @m.at(rung, e => @m.by_id(e[i.rung]), (h, _) => {
+              @m.when(
+                h[far_two].known(
+                  x => x.known(y => y.equals(@m.lit("c")), if_none=false),
+                  if_none=false,
+                ),
+                rung_pen.apply(h.set(f.found, @m.lit("it is c"))),
+              )
+              .when(
+                h[far_two].is_none(),
+                rung_pen.apply(h.set(f.found, @m.lit("none"))),
+              )
+              .otherwise(
+                rung_pen.apply(
+                  h.set(f.found, h[far_two].or(@m.none()).or(@m.lit("?"))),
+                ),
+              )
+            }),
+          ]
+        })
+      }),
+    ],
     store~,
     starts_at=start,
   )

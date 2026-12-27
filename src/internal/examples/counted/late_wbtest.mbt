@@ -121,17 +121,20 @@ let garden : @m.Module = @m.module_(
           missing=not_found,
           where_=(_, _) => @m.lit(true),
           (x, _) => {
-            @m.always(
-              bud_pen.births(_ => {
-                [
-                  b.bed.from(x[bulb.f.bed]),
-                  b.nr.from(x[bulb.f.nr]),
-                  b.n.from(@m.lit(0L)),
-                ]
-              }),
+            bud_pen.in_turn(
+              place=0,
+              @m.always(
+                bud_pen.births(_ => {
+                  [
+                    b.bed.from(x[bulb.f.bed]),
+                    b.nr.from(x[bulb.f.nr]),
+                    b.n.from(@m.lit(0L)),
+                  ]
+                }),
+              ),
             )
           },
-        ).in_turn(place=0, by=(_ : @m.Event[Rains, Rains]) => []),
+        ),
         @m.each(
           bud_pen.entity(),
           within=b.bed,
@@ -140,13 +143,20 @@ let garden : @m.Module = @m.module_(
           where_=(_, _) => @m.lit(true),
           rows=@m.WithNew,
           (x, _) => {
-            @m.always(
-              late_leaf_pen.births(_ => {
-                [l.bed.from(x[b.bed]), l.nr.from(x[b.nr]), l.n.from(@m.lit(0L))]
-              }),
+            bud_pen.in_turn(
+              place=1,
+              @m.always(
+                late_leaf_pen.births(_ => {
+                  [
+                    l.bed.from(x[b.bed]),
+                    l.nr.from(x[b.nr]),
+                    l.n.from(@m.lit(0L)),
+                  ]
+                }),
+              ),
             )
           },
-        ).in_turn(place=1, by=(_ : @m.Event[Rains, Rains]) => []),
+        ),
       ]
     })
   },
@@ -477,31 +487,59 @@ fn Then_::kitchen(self : Then_) -> @m.Module {
               },
             )
           },
-          (p, _) => then_(p),
-        ).in_turn(place=2, by=(e : @m.Event[Pot, Knock]) => {
-          if self is Moves_ {
-            [e[knock.f.pot.then(pot.f.tag)].first_least()]
-          } else {
-            []
-          }
-        })
+          (p, e) => {
+            let cases = pot_pen.in_turn(
+              place=2,
+              by=if self is Moves_ {
+                [e[knock.f.pot.then(pot.f.tag)].first_least()]
+              } else {
+                []
+              },
+              then_(p),
+            )
+            // Which pot it is, is told by the stove itself.
+            let cases = if self is OneStove {
+              stove_pen.in_turn(place=2, cases)
+            } else {
+              cases
+            }
+            // Of each there is one crumb.
+            if self is (Instead | Makes_) {
+              crumb_pen.in_turn(place=2, cases)
+            } else {
+              cases
+            }
+          },
+        )
       }
       let says = (p : @m.Host[Pot, Knock], n : @m.Expr[Pot, Knock, Int64]) => {
         pot_pen.apply(p.set(pot.f.said, n))
       }
       let hears = [
         @m.at(stove, e => @m.by_id(e[knock.f.pot.then(pot.f.stove)]), (s, _) => {
-          @m.always(
-            stove_pen.apply(s.set(stove.f.heard, s[stove.f.heard] + @m.lit(1L))),
-          )
-        }).in_turn(place=0, by=(_ : @m.Event[Stove, Knock]) => []),
-        @m.at(pot, e => @m.by_id(e[knock.f.pot]), (p, _) => {
-          @m.always(
-            pot_pen.apply(
-              p.set(pot.f.heard, p[pot.f.stove.then(stove.f.heard)]),
+          stove_pen.in_turn(
+            place=0,
+            @m.always(
+              stove_pen.apply(
+                s.set(stove.f.heard, s[stove.f.heard] + @m.lit(1L)),
+              ),
             ),
           )
-        }).in_turn(place=1, by=(_ : @m.Event[Pot, Knock]) => []),
+        }),
+        @m.at(pot, e => @m.by_id(e[knock.f.pot]), (p, _) => {
+          // It goes by what the stove has heard, and what the pot has heard is gone by after it.
+          stove_pen.in_turn(
+            place=1,
+            pot_pen.in_turn(
+              place=1,
+              @m.always(
+                pot_pen.apply(
+                  p.set(pot.f.heard, p[pot.f.stove.then(stove.f.heard)]),
+                ),
+              ),
+            ),
+          )
+        }),
       ]
       if self is OneStove {
         ignore(hears.pop())
@@ -545,8 +583,16 @@ fn Then_::kitchen(self : Then_) -> @m.Module {
                     [],
                   )
                 },
-                (_, _) => @m.always(@m.skip(why="it is there")),
-              ).in_turn(place=2, by=(_ : @m.Event[Crumb, Knock]) => [])
+                (_, _) => {
+                  crumb_pen.in_turn(
+                    place=2,
+                    pot_pen.in_turn(
+                      place=2,
+                      @m.always(@m.skip(why="it is there")),
+                    ),
+                  )
+                },
+              )
           },
         ],
       )
@@ -722,16 +768,19 @@ let pool : @m.Module = @m.module_(
           where_=(_, _) => @m.lit(true),
           rows=@m.WithNew,
           (d, _) => {
-            @m.always(
-              duck_pen.births(_ => {
-                [
-                  duck.f.tub.from(d[duck.f.tub]),
-                  duck.f.n.from(d[duck.f.n] + @m.lit(1000L << place)),
-                ]
-              }),
+            duck_pen.in_turn(
+              place~,
+              @m.always(
+                duck_pen.births(_ => {
+                  [
+                    duck.f.tub.from(d[duck.f.tub]),
+                    duck.f.n.from(d[duck.f.n] + @m.lit(1000L << place)),
+                  ]
+                }),
+              ),
             )
           },
-        ).in_turn(place~, by=(_ : @m.Event[Doubles, Doubles]) => [])
+        )
       })
     })
   },

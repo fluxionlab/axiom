@@ -56,23 +56,20 @@ fn turning(
     who=@m.system,
     outcome=@m.done(),
     i => { lamp: i.arg_row("lamp_id", lamp.name, missing=gone), },
-    does=(i, _) => {
-      [
-        @m.at(lamp, e => @m.by_id(e[i.lamp]), (l, _) => {
-          @m.always(lamp_pen.apply(moving(l, [Off], On)))
-        })
-        |> standing(0),
-        ..more(i),
-      ]
-    },
   )
-  [@m.module_("lamps", [lamp.part(), turn.part()], wires~)]
-}
-
-///|
-/// Said to have this place among all that meet.
-fn[V] standing(step : @m.Step[V], place : Int32) -> @m.Step[V] {
-  step.in_turn(place~, by=(_ : @m.Event[Unit, V]) => [])
+  [
+    @m.module_("lamps", [lamp.part(), turn.part()], wires=w => {
+      w.when_asked(turn, (i, _) => {
+        [
+          @m.at(lamp, e => @m.by_id(e[i.lamp]), (l, _) => {
+            lamp_pen.in_turn(@m.always(lamp_pen.apply(moving(l, [Off], On))))
+          }),
+          ..more(i),
+        ]
+      })
+      wires(w)
+    }),
+  ]
 }
 
 ///|
@@ -85,15 +82,21 @@ fn[V] moving(
 }
 
 ///|
-/// Its own row once more, where it is in this state.
+/// Its own row once more, where it is in this state. `place`: which it is among all that meet, where that is
+/// said.
 fn if_it_is(
   at : Light,
   then : (@m.Host[Lamp, Lamp]) -> @m.Effect[Lamp, Lamp],
+  place? : Int32,
 ) -> @m.Step[Lamp] {
   @m.at(lamp, _ => @m.own_row(), (l, _) => {
-    @m.when(l[lamp.f.light].among([at]), lamp_pen.apply(then(l))).otherwise(
+    let cases = @m.when(l[lamp.f.light].among([at]), lamp_pen.apply(then(l))).otherwise(
       @m.skip(),
     )
+    match place {
+      Some(place) => lamp_pen.in_turn(cases, place~)
+      None => cases
+    }
   })
 }
 
@@ -153,8 +156,8 @@ test "what is done first may have moved it" {
     grown(
       turning(w => {
         w.on(lamp.f.light.enters(On), [
-          if_it_is(On, l => moving(l, [On], Out)) |> standing(0),
-          if_it_is(Out, counting) |> standing(1),
+          if_it_is(On, l => moving(l, [On], Out), place=0),
+          if_it_is(Out, counting, place=1),
         ])
       }),
     ),
@@ -197,8 +200,8 @@ test "what is done after it cannot have moved it" {
     grown(
       turning(w => {
         w.on(lamp.f.light.enters(On), [
-          if_it_is(Out, counting) |> standing(0),
-          if_it_is(On, l => moving(l, [On], Out)) |> standing(1),
+          if_it_is(Out, counting, place=0),
+          if_it_is(On, l => moving(l, [On], Out), place=1),
         ])
       }),
     ),
@@ -255,11 +258,16 @@ test "two rows one rule gives birth to are two, and so is the row it moves" {
         more=i => {
           [
             @m.at(lamp, e => @m.by_id(e[i.lamp]), (l, _) => {
-              @m.always(
-                lamp_pen.apply(moving(l, [On], Out), more=[new_one(), new_one()]),
+              lamp_pen.in_turn(
+                place=1,
+                @m.always(
+                  lamp_pen.apply(moving(l, [On], Out), more=[
+                    new_one(),
+                    new_one(),
+                  ]),
+                ),
               )
-            })
-            |> standing(1),
+            }),
           ]
         },
       ),

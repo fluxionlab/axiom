@@ -68,9 +68,8 @@ fn dealt(does : (Dealt) -> Array[@m.Step[Dealt]]) -> Array[@m.Module] {
       shop: i.arg_id("shop_id", shop.name, @m.anyones()),
       maybe: i.arg_id_opt("maybe_id", shop.name, @m.anyones()),
     },
-    does=(i, _) => does(i),
   )
-  cards([deal.part()])
+  cards([deal.part()], wires=w => w.when_asked(deal, (i, _) => does(i)))
 }
 
 ///|
@@ -107,9 +106,12 @@ fn[H, V] makes(
 ///|
 /// About a bulb, a rule that makes one and leaves its `may` out.
 fn[V] deals_of_a_bulb() -> @m.Step[V] {
-  @m.at(bulb, _ => @m.own_row(), (b, _) => {
-    @m.always(bulb_pen.apply(makes(b[bulb.f.shop], ["may"])))
-  })
+  @m.at(bulb, _ => @m.own_row(), (b, _) => deals(b))
+}
+
+///|
+fn[V] deals(b : @m.Host[Bulb, V]) -> @m.Cases[Bulb, V] {
+  @m.always(bulb_pen.apply(makes(b[bulb.f.shop], ["may"])))
 }
 
 ///|
@@ -227,7 +229,7 @@ let left_out : Array[Example] = [
           within=bulb.f.shop,
           of=e => e[i.shop],
           where_=(_, _) => @m.lit(true),
-          any_order="each by itself",
+          through=@m.any_order(why="each by itself"),
           (b, _) => @m.always(bulb_pen.apply(makes(b[bulb.f.shop], ["may"]))),
         ),
       ]
@@ -249,12 +251,11 @@ let left_out : Array[Example] = [
   no(
     "leaves_out_when_due",
     "by a timer",
-    cards([
-      @m.timer("Late", of=bulb, at=b => b.lit_at, while_=_ => @m.lit(true), does=[
-        deals_of_a_bulb(),
-      ]).part(),
-    ]),
-    [not_said("Late due#1", "may")],
+    {
+      let late = due("Late")
+      cards([late.part()], wires=w => w.on(late.due(), [deals_of_a_bulb()]))
+    },
+    [not_said("m: Late due#1", "may")],
   ),
   no(
     "leaves_out_answered",
@@ -269,24 +270,21 @@ let left_out : Array[Example] = [
 
 ///|
 fn deals_when_answered() -> @m.Part {
-  let p : @m.Process[Bulb, Reply] = @m.process(
+  let p : @m.Process[Bulb, Reply] = bulb_pen.process(
     "Ask",
-    of=bulb,
     state=b => b.glow,
     starts=[On],
     sends=_ => [],
     retry=@m.retry(times=2, within=@m.minutes(1)),
     receipt=_ => { unit: (), },
-    completed=_ => [deals_of_a_bulb()],
-    failed=[deals_of_a_bulb()],
+    completed=(_, b, _) => deals(b),
+    failed=(b, _) => deals(b),
     unknown=Off,
     look_up=@m.never_look_up(why="a try"),
-    turned=@m.turned_rules(completed=_ => [deals_of_a_bulb()], failed=[
-      deals_of_a_bulb(),
-    ]),
-    late=@m.late_rules(completed=_ => [deals_of_a_bulb()], failed=[
-      deals_of_a_bulb(),
-    ]),
+    turned=@m.turned_does(completed=(_, b, _) => deals(b), failed=(b, _) => {
+      deals(b)
+    }),
+    late=@m.late_does(completed=(_, b, _) => deals(b), failed=(b, _) => deals(b)),
   )
   p.part()
 }
