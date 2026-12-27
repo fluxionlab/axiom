@@ -93,6 +93,7 @@ async fn answered(
   if answer is Completed(_) {
     work.payload_holds(process, plan.receipt, plan.checks, cells, kept=true)
     work.checks_hold(process, plan.receipt, plan.checks, cells)
+    work.rows_told_of_are_there(process, plan.receipt, cells)
   }
   let work = { ..work, start: Caused(host, row.cells), }
   work.through(work => {

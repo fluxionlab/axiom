@@ -88,7 +88,7 @@ let meetings : Array[Meeting] = [
   },
   {
     name: "a total by who counts",
-    say: [OfBar, OfPint, OfGuest],
+    say: [OfBar, OfGuest],
     // The first moves it by what becomes of the guest, and the second goes by it and moves it as well.
     rules: (i, first, second) => {
       [
@@ -104,17 +104,23 @@ let meetings : Array[Meeting] = [
             ),
           )
         }),
-        at_bar(i, second, (b, e) => {
+        at_bar(i, second, (b, _) => {
           @m.when(
             b[bar.f.counted].at_least(@m.lit(1L)),
-            a_pint(b.id(), e[i.guest], 4L),
+            guest_pen.births(_ => {
+              [guest.f.bar.from(b.id()), guest.f.stay.born(Here)]
+            }),
           ).otherwise(@m.skip(why="nobody is there"))
         }),
       ]
     },
     tells: async fn(t, id) {
-      let all = t.rows(pint).filter(p => p[pint.f.bar] == id)
-      "\{all.length()} pints"
+      let all = t.rows(guest).filter(g => g[guest.f.bar] == id)
+      if all is [_] {
+        "nobody comes"
+      } else {
+        "another one comes"
+      }
     },
   },
   {
@@ -210,9 +216,7 @@ fn Meeting::modules(
         w.compute(bar.f.drunk, @m.sum(pint, by=pint.f.bar, value=pint.f.n))
         w.compute(
           bar.f.counted,
-          @m.count(pint, by=pint.f.bar, where_=p => {
-            guests.is_live(p[pint.f.guest])
-          }),
+          @m.count(guest, by=guest.f.bar, where_=g => guests.is_live(g.id())),
         )
         w.when_asked(go, (i, _) => (self.rules)(i, first, second))
       },
@@ -239,18 +243,10 @@ async fn Meeting::done(
       return "NOT EXPECTED \{found.map(f => "\{f.check} \{f.what}").join("; ")}"
   }
   let id = t.seed(bar, [@trial.holds(bar.f.n, 0L)])
-  let one = t.seed(guest, [@trial.holds(guest.f.stay, Stay::Here)])
-  // Of the last total there has to be something to go by.
-  if self.name == "a total by who counts" {
-    ignore(
-      t.seed(pint, [
-        @trial.holds(pint.f.bar, id),
-        @trial.holds(pint.f.guest, one),
-        @trial.holds(pint.f.n, 1L),
-        @trial.holds(pint.f.seen, 0L),
-      ]),
-    )
-  }
+  let one = t.seed(guest, [
+    @trial.holds(guest.f.bar, id),
+    @trial.holds(guest.f.stay, Stay::Here),
+  ])
   ignore(
     t
     .app()
@@ -306,10 +302,12 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
         "  \{owner.name()}: \{in_short(told)}; the other way round \{in_short(turned)}; at one place \{in_short(level)}",
       )
       // One that has no say may say what it likes besides.
-      assert_eq(
-        done([(owner, 1), (OfLamp, 2)], [(owner, 2), (OfLamp, 1)]),
-        told,
-      )
+      if !(owner is OfLamp) {
+        assert_eq(
+          done([(owner, 1), (OfLamp, 2)], [(owner, 2), (OfLamp, 1)]),
+          told,
+        )
+      }
     }
     assert_eq(
       owners.filter(o => !none.contains(o)),
@@ -317,10 +315,49 @@ async test "whoever has a say in what two rules meet in puts them in order, and 
     )
     out.push("  no say: \{none.map(o => o.name()).join(", ")}")
   }
-  inspect(out.join("\n"), content="")
+  inspect(out.join("\n"), content=(
+    #|a cell, said by nobody: asked for
+    #|  Bar: it says 2; the other way round it says 1; at one place refused, for one thing has caused both
+    #|  no say: Guest, Pint, Round, Stool, Lamp
+    #|a key, said by nobody: asked for
+    #|  Stool: made by 1; the other way round made by 2; at one place refused, for one thing has caused both
+    #|  no say: Bar, Guest, Pint, Round, Lamp
+    #|a number, said by nobody: asked for
+    #|  Round: numbered 1, 2; the other way round numbered 2, 1; at one place refused, for one thing has caused both
+    #|  no say: Bar, Guest, Pint, Stool, Lamp
+    #|a total, said by nobody: asked for
+    #|  Bar: 3 are drunk; the other way round 7 are drunk; at one place refused, for one thing has caused both
+    #|  Pint: 3 are drunk; the other way round 7 are drunk; at one place refused, for one thing has caused both
+    #|  no say: Guest, Round, Stool, Lamp
+    #|a total by who counts, said by nobody: asked for
+    #|  Bar: nobody comes; the other way round another one comes; at one place refused, for one thing has caused both
+    #|  Guest: nobody comes; the other way round another one comes; at one place refused, for one thing has caused both
+    #|  no say: Pint, Round, Stool, Lamp
+    #|a row that comes into a set, said by nobody: asked for
+    #|  Pint: 1 of 1 are seen; the other way round 0 of 1 are seen; at one place refused, for one thing has caused both
+    #|  no say: Bar, Guest, Round, Stool, Lamp
+    #|whether somebody counts, said by nobody: asked for
+    #|  Guest: found gone; the other way round found there; at one place refused, for one thing has caused both
+    #|  no say: Bar, Pint, Round, Stool, Lamp
+  ))
   inspect(
     told_by.iter().map(two => "\{two.0}: \{two.1}").collect().join("\n"),
-    content="",
+    content=(
+      #|a cell, by nobody: refused: when Go is asked, they meet in Bar.n of $bar_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar on both
+      #|a cell, by the lamp: refused: when Go is asked, they meet in Bar.n of $bar_id, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar on both
+      #|a key, by nobody: refused: when Go is asked, they meet in whether the Stool made there is there, the key of Stool (bar_id: $bar_id, place: 1), for example where the Stool by the key ($bar_id, 1) is not there, and nothing says which is first. Say it with in_turn(place=..) of the pen of Stool on both
+      #|a key, by the lamp: refused: when Go is asked, they meet in whether the Stool made there is there, the key of Stool (bar_id: $bar_id, place: 1), for example where the Stool by the key ($bar_id, 1) is not there, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Stool on both
+      #|a number, by nobody: refused: when Go is asked, they meet in the next number Round.no ($bar_id), and nothing says which is first. Say it with in_turn(place=..) of the pen of Round on both
+      #|a number, by the lamp: refused: when Go is asked, they meet in the next number Round.no ($bar_id), and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Round on both
+      #|a total, by nobody: refused: when Go is asked, they meet in Bar.drunk of $bar_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Pint on both
+      #|a total, by the lamp: refused: when Go is asked, they meet in Bar.drunk of $bar_id, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar or Pint on both
+      #|a total by who counts, by nobody: refused: when Go is asked, they meet in Bar.counted of $bar_id, for example where $bar_id is bar_id of $guest_id, and nothing says which is first. Say it with in_turn(place=..) of the pen of Bar or Guest on both
+      #|a total by who counts, by the lamp: refused: when Go is asked, they meet in Bar.counted of $bar_id, for example where $bar_id is bar_id of $guest_id, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Bar or Guest on both
+      #|a row that comes into a set, by nobody: refused: when Go is asked, they meet in whether the Pint made there is there, and nothing says which is first. Say it with in_turn(place=..) of the pen of Pint on both
+      #|a row that comes into a set, by the lamp: refused: when Go is asked, they meet in whether the Pint made there is there, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Pint on both
+      #|whether somebody counts, by nobody: refused: when Go is asked, they meet in Guest.stay of $guest_id, for example where stay of $guest_id is here, and nothing says which is first. Say it with in_turn(place=..) of the pen of Guest on both
+      #|whether somebody counts, by the lamp: refused: when Go is asked, they meet in Guest.stay of $guest_id, for example where stay of $guest_id is here, and nothing says which is first: the pen of Lamp has no say there. Say it with in_turn(place=..) of the pen of Guest on both
+    ),
   )
 }
 

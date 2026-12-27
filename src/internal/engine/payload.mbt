@@ -137,6 +137,57 @@ async fn Work::rows_are_there(
 }
 
 ///|
+/// What the other side tells of our own rows it has from us, or from nowhere: each id in its answer has to be that of a
+/// row that is there. One that never was, that has been taken away since, or that is the id of a row of another entity,
+/// is told alike, whatever the rules would do with it.
+async fn Work::rows_told_of_are_there(
+  self : Work,
+  name : String,
+  items : Array[@plan.ItemPlan],
+  cells : @plan.Cells,
+) -> Unit {
+  let told : Array[(String, @plan.RowKey)] = []
+  fn look_into(
+    at : String,
+    items : Array[@plan.ItemPlan],
+    cells : @plan.Cells,
+  ) {
+    for item in items {
+      let (at, value) = (
+        "\{at}.\{item.name}",
+        cells.get(item.name).unwrap_or(Null),
+      )
+      match item.ty.innermost() {
+        Record(record) =>
+          for one in records_in(value) {
+            look_into(at, record.items, one)
+          }
+        ty =>
+          if ty.points_to() is Some(entity) {
+            let ids = []
+            ids_in(value, [], ids)
+            for id in ids {
+              told.push((at, { entity, id, }))
+            }
+          }
+      }
+    }
+  }
+
+  look_into(name, items, cells)
+  self.read_ahead(told, one => ignore(self.store.get(one.1)))
+  for one in told {
+    guard self.ask(() => self.store.get(one.1)) is Some(_) else {
+      raise @run.Stop::Refused(
+        { code: "not_found", status: 404, },
+        at=one.0,
+        about=None,
+      )
+    }
+  }
+}
+
+///|
 /// The checks, those in its records too, asked under the locks. Only this counts: what they read can
 /// change until then, and whoever is not let in, whose row it is not or who asks for something that was
 /// done already has another answer.

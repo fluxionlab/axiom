@@ -215,8 +215,9 @@ pub fn[P, G] Receipt::group(
 }
 
 ///|
-/// The id of a row of ours that the other side tells. Nothing says that there is one: whoever goes by it finds
-/// the row by its id, and says what is to be done where there is none.
+/// The id of a row of ours, which it was sent and tells again. An answer with one that leads nowhere, for there never was
+/// such a row, it has been taken away, or it is one of another entity, writes nothing: it stands among what is unfinished
+/// with `not_found`.
 pub fn[P, R] Receipt::refers(
   self : Receipt[P],
   name : String,
@@ -226,6 +227,7 @@ pub fn[P, R] Receipt::refers(
 }
 
 ///|
+/// The same where it may leave it out.
 pub fn[P, R] Receipt::refers_opt(
   self : Receipt[P],
   name : String,

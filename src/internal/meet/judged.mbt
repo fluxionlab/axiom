@@ -61,7 +61,7 @@ fn Heard::take(self : Heard, rules : Rules) -> Unit {
         self.add(step.name, turn.pen, false, false, false)
       }
       if step.host is Each({ order_from: Some(pens), .. }) {
-        let kinds = judge.shared_by_rows(d)
+        let kinds = judge.alone[d].shared_by_rows()
         for pen in pens {
           let decides = kinds
             .iter()

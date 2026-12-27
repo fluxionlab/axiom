@@ -163,7 +163,7 @@ fn decides_nothing(one : @meet.Idle) -> Array[String] {
   } else if one.rows {
     "what is done for one of them has no bearing on another"
   } else {
-    "nothing that it has to do with has one from that pen"
+    "it meets nothing that has one from that pen"
   }
   ["\{place([one.rule])}: \{what} decides nothing, for \{why}"]
 }

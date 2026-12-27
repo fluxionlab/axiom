@@ -145,6 +145,25 @@ pub fn Touches::shared(self : Touches, other : Touches) -> Array[Kind] {
 }
 
 ///|
+/// All that two rows of the set that this one goes through may have to do with each other. What each does with itself alone
+/// is no affair of the others.
+pub fn May::shared_by_rows(self : May) -> Array[Kind] {
+  let touches = Touches::none()
+  touches.add(self)
+  let further = Map([])
+  let look = (at : Place, own : Bool) => if !own { further[at.kind()] = () }
+  for one in self.each {
+    for at, _ in one.does {
+      look(at, at_row(at, one.host))
+    }
+    for at, _ in one.asks {
+      look(at, at_row(at, one.host))
+    }
+  }
+  touches.shared(touches).filter(kind => further.contains(kind))
+}
+
+///|
 /// All that both go by.
 pub fn Touches::both_ask(self : Touches, other : Touches) -> Array[Kind] {
   self.asks.keys().filter(kind => other.asks.contains(kind)).collect()

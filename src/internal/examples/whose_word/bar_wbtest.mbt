@@ -37,7 +37,7 @@ struct Bar {
   n : @m.Field[Bar, Int64, @m.Mutable]
   /// How much its pints come to.
   drunk : @m.Field[Bar, Int64, @m.Derived]
-  /// Of how many of its pints the guest still counts.
+  /// How many of its guests still count.
   counted : @m.Field[Bar, Int64, @m.Derived]
 }
 
@@ -53,11 +53,13 @@ let bar : @m.Entity[Bar] = bar_pen.entity()
 
 ///|
 struct Guest {
+  bar : @m.Field[Guest, @m.Id[Bar], @m.Link]
   stay : @m.Field[Guest, Stay, @m.Staged]
 }
 
 ///|
 let guest_pen : @m.Pen[Guest] = @m.pen(@m.name("Guest"), c => {
+  bar: c.refers("bar_id", bar.name),
   stay: c.state("stay", all=[Here, Regular, Left], born=[Here]),
 })
 
