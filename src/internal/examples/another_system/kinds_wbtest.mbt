@@ -526,8 +526,8 @@ fn[V] ended(h : @m.Host[Errand, V], to : Going) -> @m.Effect[Errand, V] {
 
 ///|
 struct Ran {
-  runner : @m.Field[Ran, @m.Id[Runner], @m.Fixed]
-  gone : @m.Field[Ran, @m.Id[Runner], @m.Fixed]
+  runner : @m.Field[Ran, @m.Id[Runner], @m.Link]
+  gone : @m.Field[Ran, @m.Id[Runner], @m.Link]
   yes : @m.Field[Ran, Bool, @m.Fixed]
 }
 

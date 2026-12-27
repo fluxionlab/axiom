@@ -54,8 +54,8 @@ let passes : @m.Record[Passes] = @m.record(@m.anyone, i => {
 
 ///|
 struct Driven {
-  dock : @m.Field[Driven, @m.Id[Dock], @m.Fixed]
-  spare : @m.Field[Driven, @m.Id[Dock]?, @m.Fixed]
+  dock : @m.Field[Driven, @m.Id[Dock], @m.Link]
+  spare : @m.Field[Driven, @m.Id[Dock]?, @m.Link]
   passes : @m.Field[Driven, Array[@m.Args[Passes]], @m.Fixed]
 }
 

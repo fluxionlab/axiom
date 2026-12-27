@@ -102,7 +102,11 @@ fn letters(
 
 ///|
 /// What somebody outside answers with is no row of ours.
-pub fn receipts(r : @m.Receipt[Card], user : @m.Name[User]) -> Unit {
+fn receipts(
+  r : @m.Receipt[Card, Letter],
+  l : Card,
+  user : @m.Name[User],
+) -> Unit {
   ignore(r.col("n", @m.int))
   ignore(r.derived("n", @m.int)) //! 4015
   ignore(r.kept("n", @m.int, starts=0)) //! 4015
@@ -112,4 +116,16 @@ pub fn receipts(r : @m.Receipt[Card], user : @m.Name[User]) -> Unit {
   ignore(r.refers("n", user))
   ignore(r.refers("n", user, on_remove=@m.RemoveToo)) //! 4085
   ignore(r.state("n", all=[], born=[])) //! 4015
+  // Whose it is is told by what refers to him: in the answer, or in the row that was sent for.
+  let words = r.col("w", @m.personal(@m.text(least=0, most=9)))
+  let who = r.refers("who", user)
+  ignore(r.held_by(words, who))
+  ignore(r.held_by_host(words, l.by))
+  ignore(r.held_by(words, l.by)) //! 4014 4018
+  ignore(r.held_by_host(words, who)) //! 4014 4018
+  ignore(r.held_by(words, r.col("n", @m.int))) //! 4014 4018
+  ignore(r.held_by(who, who)) //! 4014 4018
+  ignore(r.held_by_itself(r.col("n", @m.int))) //! 4018
+  ignore(r.held_by_host(words, l.helper)) //! 4014 4018
+  ignore(r.shared_with(words, who)) //! 4015
 }

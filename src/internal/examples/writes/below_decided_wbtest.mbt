@@ -144,13 +144,15 @@ async fn all_down(store : @app.Store, n : Int32) -> Unit {
                 or_refuse=not_standing,
               ),
               (p, _) => {
-                @m.always(
-                  post_.apply(
-                    p.moves(
-                      post.f.fence,
-                      from=[Standing],
-                      to=Down,
-                      or_refuse=not_standing,
+                post_.in_turn(
+                  @m.always(
+                    post_.apply(
+                      p.moves(
+                        post.f.fence,
+                        from=[Standing],
+                        to=Down,
+                        or_refuse=not_standing,
+                      ),
                     ),
                   ),
                 )

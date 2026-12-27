@@ -163,9 +163,9 @@ fn[V] ticket_for(t : @m.Host[Thirsty, V]) -> @m.Then[Thirsty, V] {
 ///|
 /// Where all that wait for one keg are served at once, the most thirsty goes first: they are no rows of the
 /// keg, and what they meet in is.
-let most_thirsty_first : @m.Through[Thirsty] = keg_pen.rows_in_turn(
+let most_thirsty_first : @m.Through[Thirsty] = keg_pen.rows_in_turn(by=[
   thirsty.f.thirst.falling(),
-)
+])
 
 ///|
 struct Batch {
@@ -362,9 +362,9 @@ fn tickets_anew_rules(
 
 ///|
 /// Those that stand last in the list have theirs first.
-let last_in_list_first : @m.Through[Thirsty] = ticket_pen.rows_in_turn(
+let last_in_list_first : @m.Through[Thirsty] = ticket_pen.rows_in_turn(by=[
   thirsty.f.nth.falling(),
-)
+])
 
 ///|
 /// Another module, which has nothing of its own and binds what is done for a call. Where a gift and a call
@@ -454,6 +454,76 @@ async test "numbers of one group go by what is written in what caused them, or i
 }
 
 ///|
+/// Tickets only: for everybody who comes, and anew for all that wait.
+fn tickets_only(
+  ticketed : (@m.Host[Thirsty, Thirsty], @m.Event[Thirsty, Thirsty]) -> @m.Cases[
+    Thirsty,
+    Thirsty,
+  ],
+  through : @m.Through[Thirsty],
+) -> Array[@m.Module] {
+  [
+    @m.module_(
+      "tickets",
+      [
+        keg.part(),
+        gift.part(),
+        call.part(),
+        thirsty.part(),
+        ticket.part(),
+        batch.part(),
+        tickets_anew.part(),
+      ],
+      wires=w => {
+        w.compute(
+          keg.f.given,
+          @m.sum(gift, by=gift.f.keg, value=x => x[gift.f.n]),
+        )
+        w.compute(
+          keg.f.called,
+          @m.sum(call, by=call.f.keg, value=x => x[call.f.n]),
+        )
+        w.on(thirsty.born(), [@m.at(thirsty, _ => @m.own_row(), ticketed)])
+        w.when_asked(tickets_anew, tickets_anew_rules(through))
+      },
+    ),
+  ]
+}
+
+///|
+/// Some rows have nothing by which one could come before the other, and may still have to be gone through one by one.
+async test "where no column is given the rows of a set go by their ids" {
+  let on = async fn(store : @app.Store) {
+    let t = @trial.Trial::open(
+      tickets_only(ticket_as_they_stood, ticket_pen.rows_in_turn()),
+      store~,
+      starts_at=start,
+    )
+    let one = t.seed(keg, [
+      @trial.holds(keg.f.left, 3L),
+      @trial.holds(keg.f.most, 5L),
+    ])
+    let cap = @kernel.Cap::mint()
+    let by_id = []
+    for thirst in 0L..<6L {
+      let id = t.seed(thirsty, [
+        @trial.holds(thirsty.f.keg, one),
+        @trial.holds(thirsty.f.nth, 0L),
+        @trial.holds(thirsty.f.thirst, thirst),
+      ])
+      by_id.push((id.text(cap), thirst))
+    }
+    by_id.sort()
+    let by = t.door().system("the cellar")
+    ignore(t.app().dispatch(tickets_anew, by~, [tickets_anew.f.keg.to(one)]))
+    assert_eq(tickets_of(t), by_id.map(x => x.1))
+    t.close()
+  }
+  on(@app.sqlite(":memory:"))
+  @bench.on_postgres("kegs_by_id", async fn(url) { on(@app.postgres(url)) })
+}
+
+///|
 async test "where nothing says in which order numbers of one group are given, it is not opened" {
   let opened = async fn(
     ticketed : (@m.Host[Thirsty, Thirsty], @m.Event[Thirsty, Thirsty]) -> @m.Cases[
@@ -462,34 +532,8 @@ async test "where nothing says in which order numbers of one group are given, it
     ],
     through : @m.Through[Thirsty],
   ) {
-    let modules = [
-      @m.module_(
-        "tickets",
-        [
-          keg.part(),
-          gift.part(),
-          call.part(),
-          thirsty.part(),
-          ticket.part(),
-          batch.part(),
-          tickets_anew.part(),
-        ],
-        wires=w => {
-          w.compute(
-            keg.f.given,
-            @m.sum(gift, by=gift.f.keg, value=x => x[gift.f.n]),
-          )
-          w.compute(
-            keg.f.called,
-            @m.sum(call, by=call.f.keg, value=x => x[call.f.n]),
-          )
-          w.on(thirsty.born(), [@m.at(thirsty, _ => @m.own_row(), ticketed)])
-          w.when_asked(tickets_anew, tickets_anew_rules(through))
-        },
-      ),
-    ]
     let t = @trial.Trial::open(
-      modules,
+      tickets_only(ticketed, through),
       store=@app.sqlite(":memory:"),
       starts_at=start,
     ) catch {

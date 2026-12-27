@@ -176,9 +176,9 @@ pub fn who_is_first(
   let t = till_pen.entity().f
   ignore(order_pen.in_turn(till_cases, place=1, by=[given]))
   ignore(order_pen.in_turn(till_cases, place=1, by=[of_another])) //! 4014
-  let by_no : @m.Through[Till] = order_pen.rows_in_turn(t.no.rising())
+  let by_no : @m.Through[Till] = order_pen.rows_in_turn(by=[t.no.rising()])
   let of_orders : @m.Through[Order] = by_no //! 4014
-  let by_sum : @m.Through[Till] = order_pen.rows_in_turn(t.sum.rising()) //! 4018
+  let by_sum : @m.Through[Till] = order_pen.rows_in_turn(by=[t.sum.rising()]) //! 4018
   ignore(@m.only_first(3, by=t.no.rising()))
   ignore(@m.only_first(3)) //! 4086
   ignore(by_no)

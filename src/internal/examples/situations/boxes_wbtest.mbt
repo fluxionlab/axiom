@@ -400,7 +400,7 @@ async test "each gets the next number, and it has to be said who comes first" {
         within=f.box,
         rows=@m.OnlyOld,
         through=if in_order {
-          slip_pen.rows_in_turn(f.what.falling())
+          slip_pen.rows_in_turn(by=[f.what.falling()])
         } else {
           @m.any_order(why="as they come")
         },

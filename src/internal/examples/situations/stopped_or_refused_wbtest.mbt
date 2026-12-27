@@ -233,10 +233,14 @@ async test "one set has a row that is refused and one that cannot be done: it st
   let f = reel.f
   let orders : Array[(String, @m.Through[Reel], String)] = [
     ("in no order", @m.any_order(why="each by itself"), "made and removed"),
-    ("the refused one first", reel_pen.rows_in_turn(f.k.rising()), "TANGLED"),
+    (
+      "the refused one first",
+      reel_pen.rows_in_turn(by=[f.k.rising()]),
+      "TANGLED",
+    ),
     (
       "the refused one last",
-      reel_pen.rows_in_turn(f.k.falling()),
+      reel_pen.rows_in_turn(by=[f.k.falling()]),
       "made and removed",
     ),
   ]

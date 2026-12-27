@@ -168,7 +168,7 @@ fn tins(goes_by : GoesBy, yes : Bool) -> @m.Module {
               within=f.cellar,
               of=e => e[i.cellar],
               where_=(x, _) => x[f.n].less(few),
-              through=tin_pen.rows_in_turn(f.k.rising()),
+              through=tin_pen.rows_in_turn(by=[f.k.rising()]),
               rows=@m.WithNew,
               (x, _) => @m.always(tin_pen.apply(x.set(f.m, @m.lit(1L)))),
             ),

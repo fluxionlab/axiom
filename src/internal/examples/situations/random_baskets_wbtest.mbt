@@ -299,7 +299,7 @@ fn OnBaskets::step(
           let by = if falling { f.k.falling() } else { f.k.rising() }
           match take {
             Some(n) => @m.only_first(n, by~)
-            None => basket_pen.rows_in_turn(by)
+            None => basket_pen.rows_in_turn(by=[by])
           }
         },
         cases,

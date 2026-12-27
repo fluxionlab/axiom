@@ -284,7 +284,7 @@ fn One::step(self : One, on_set : Bool, among : Array[One]) -> @m.Step[Nudge] {
         where_=(d, e) => if on_set { holds_raw(d, e) } else { @m.lit(true) },
         through=match which.take {
           Some(n) => @m.only_first(n, by~)
-          None => chair_pen.rows_in_turn(by)
+          None => chair_pen.rows_in_turn(by=[by])
         },
         rows~,
         (x, e) => {

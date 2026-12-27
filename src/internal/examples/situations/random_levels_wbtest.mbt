@@ -398,7 +398,7 @@ fn OnLevel::step(
         within=s.flat,
         of=e => e[flat_of(k)],
         if_none=None,
-        through=lamp_pen.rows_in_turn(s.k.rising()),
+        through=lamp_pen.rows_in_turn(by=[s.k.rising()]),
         where_=(_, _) => always(),
         (x, _) => lit(x),
       )

@@ -100,6 +100,7 @@ fn Which::condition(self : Which) -> @m.Condition[Cart] {
 }
 
 ///|
+/// Those that make a cart another in the same layer come after it, and it goes by what was before them.
 fn[V] go_through(
   which : Which,
   of : (@m.Event[Cart, V]) -> @m.Expr[Cart, V, @m.Id[Yard]],
@@ -110,7 +111,15 @@ fn[V] go_through(
     of~,
     where_=(c, _) => c.holds(which.condition()),
     through=@m.any_order(why="each by itself"),
-    (c, _) => @m.always(cart_.apply(c.set(cart.f.swept, @m.lit(1)))),
+    (c, _) => {
+      cart_.in_turn(
+        place=0,
+        crew_pen.in_turn(
+          place=0,
+          @m.always(cart_.apply(c.set(cart.f.swept, @m.lit(1)))),
+        ),
+      )
+    },
   )
 }
 
@@ -397,13 +406,21 @@ let fit : @m.Interaction[Fit, Unit, @m.System] = {
 fn fit_rules(i : Fit, which : Which, at_once~ : Bool) -> Array[@m.Step[Fit]] {
   let out = [
     @m.at(crew, e => @m.by_id(e[i.crew]), (c, _) => {
-      @m.always(crew_pen.apply(c.set(crew.f.on, @m.lit(1))))
+      crew_pen.in_turn(
+        place=1,
+        @m.always(crew_pen.apply(c.set(crew.f.on, @m.lit(1)))),
+      )
     }),
     @m.at(cart, e => @m.by_id(e[i.other]), (c, _) => {
-      @m.always(
-        cart_.apply(c.set(cart.f.mark, @m.lit(1)), more=[
-          load_.born(_ => [load.f.cart.from(c.id()), load.f.saw.from(@m.lit(5))]),
-        ]),
+      cart_.in_turn(
+        place=1,
+        @m.always(
+          cart_.apply(c.set(cart.f.mark, @m.lit(1)), more=[
+            load_.born(_ => {
+              [load.f.cart.from(c.id()), load.f.saw.from(@m.lit(5))]
+            }),
+          ]),
+        ),
       )
     }),
   ]
@@ -456,9 +473,9 @@ async fn fits_in_time(
 }
 
 ///|
-/// Rules that one thing causes read all rows as they were when it was done, what is computed no less than
-/// what is stored. What they cause in turn reads the latest.
-async test "what is computed is read as what is stored is: as it was by the rules beside, the latest by those that follow" {
+/// The rule that is said to be the first reads all rows as they were, what is computed no less than what is stored. What
+/// the others cause in turn reads the latest.
+async test "what is computed is read as what is stored is: as it was by the rule before the others, the latest by those that follow" {
   for
     one in [
       ("marked", Which::Marked),

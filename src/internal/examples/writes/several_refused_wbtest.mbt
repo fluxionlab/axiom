@@ -168,6 +168,8 @@ fn clear_rules(i : Clear, _ : @m.Me[Clear, @m.System]) -> Array[@m.Step[Clear]] 
       within=bale_.f.quay,
       of=e => e[i.quay],
       where_=(c, _) => c[bale_.f.state].among([Waiting]),
+      // What one of them puts beside the others is none of theirs.
+      rows=OnlyOld,
       door=@m.closed(
         (q, _) => q[quay.f.shut],
         or_refuse=bale_no("no_more_bales"),

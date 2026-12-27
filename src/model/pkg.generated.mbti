@@ -930,9 +930,9 @@ pub fn[E] Pen::entity(Self[E]) -> Entity[E]
 pub fn[E, H, V] Pen::in_turn(Self[E], Cases[H, V], place? : Int32, by? : Array[InTurn[H, V]]) -> Cases[H, V]
 pub fn[E, I, U] Pen::numbered(Self[E], Ctx[I, U], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> Numbered[I, E] raise
 pub fn[E, V] Pen::or_born(Self[E], Array[Match[E, V, E]], Array[Cell[E, V, E]]) -> Target[E, V]
-pub fn[E, S : State, P] Pen::process(Self[E], String, state~ : (E) -> Field[E, S, Staged], starts~ : Array[S], sends~ : (Host[E, Plain]) -> Array[Sent[E]], retry~ : Retry, receipt~ : (Receipt[P]) -> P, completed~ : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[E, Answer[E, P]], failed~ : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[E, Answer[E, Failure]], unknown~ : S, look_up~ : LookUp, turned~ : Turned[E, P], late? : Late[E, P]) -> Process[E, P]
+pub fn[E, S : State, P] Pen::process(Self[E], String, state~ : (E) -> Field[E, S, Staged], starts~ : Array[S], sends~ : (Host[E, Plain]) -> Array[Sent[E]], retry~ : Retry, receipt~ : (Receipt[E, P]) -> P, completed~ : (P, Host[E, Answer[E, P]], Event[E, Answer[E, P]]) -> Cases[E, Answer[E, P]], failed~ : (Host[E, Answer[E, Failure]], Event[E, Answer[E, Failure]]) -> Cases[E, Answer[E, Failure]], unknown~ : S, look_up~ : LookUp, turned~ : Turned[E, P], late? : Late[E, P]) -> Process[E, P]
 pub fn[E, I] Pen::row(Self[E], Appends[I, E], Array[Cell[Plain, Plain, E]]) -> NewRow[I] raise
-pub fn[E, H] Pen::rows_in_turn(Self[E], RowOrder[H], more? : Array[RowOrder[H]]) -> Through[H]
+pub fn[E, H] Pen::rows_in_turn(Self[E], by? : Array[RowOrder[H]]) -> Through[H]
 pub fn[E] Pen::unrecorded(Self[E], why? : String) -> Self[E]
 
 #derive(Eq)
@@ -1041,13 +1041,16 @@ pub struct Reader {
   // private fields
 }
 
-pub struct Receipt[P] {
+pub struct Receipt[E, P] {
   // private fields
 }
-pub fn[P, T] Receipt::col(Self[P], String, Type[T]) -> Field[P, T, Fixed]
-pub fn[P, G] Receipt::group(Self[P], String, Group[G]) -> Placed[P, G, Fixed]
-pub fn[P, R] Receipt::refers(Self[P], String, Name[R]) -> Field[P, Id[R], Fixed]
-pub fn[P, R] Receipt::refers_opt(Self[P], String, Name[R]) -> Field[P, Id[R]?, Fixed]
+pub fn[E, P, T] Receipt::col(Self[E, P], String, Type[T]) -> Field[P, T, Fixed]
+pub fn[E, P, G] Receipt::group(Self[E, P], String, Group[G]) -> Placed[P, G, Fixed]
+pub fn[E, P, T : OfSomebody, U, K : Ties] Receipt::held_by(Self[E, P], Field[P, T, Fixed], Field[P, Id[U], K]) -> Field[P, T, Fixed]
+pub fn[E, P, T : OfSomebody, U, K : Ties] Receipt::held_by_host(Self[E, P], Field[P, T, Fixed], Field[E, Id[U], K]) -> Field[P, T, Fixed]
+pub fn[E, P, T : OfSomebody] Receipt::held_by_itself(Self[E, P], Field[P, T, Fixed]) -> Field[P, T, Fixed]
+pub fn[E, P, R] Receipt::refers(Self[E, P], String, Name[R]) -> Field[P, Id[R], Link]
+pub fn[E, P, R] Receipt::refers_opt(Self[E, P], String, Name[R]) -> Field[P, Id[R]?, Link]
 
 pub struct Record[L] {
   f : L

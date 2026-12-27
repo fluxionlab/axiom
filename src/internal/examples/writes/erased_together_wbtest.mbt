@@ -88,16 +88,19 @@ fn both_leave_rules(
   i : BothLeave,
   _ : @m.Me[BothLeave, @m.System],
 ) -> Array[@m.Step[BothLeave]] {
-  let leaves = who => {
+  let leaves = (who, place) => {
     @m.at(lodger, e => @m.by_id(e[who], missing=@m.refuse(has_left)), (g, _) => {
-      @m.always(
-        lodger_pen.apply(
-          g.moves(lodger.f.presence, from=[Here], to=Left, or_refuse=has_left),
+      lodger_pen.in_turn(
+        place~,
+        @m.always(
+          lodger_pen.apply(
+            g.moves(lodger.f.presence, from=[Here], to=Left, or_refuse=has_left),
+          ),
         ),
       )
     })
   }
-  [leaves(i.one), leaves(i.other)]
+  [leaves(i.one, 0), leaves(i.other, 1)]
 }
 
 ///|
@@ -135,14 +138,17 @@ fn moves_out_rules(
 ) -> Array[@m.Step[MovesOut]] {
   [
     @m.at(lodger, e => @m.by_id(e[i.one], missing=@m.refuse(has_left)), (g, _) => {
-      @m.always(
-        lodger_pen.apply(
-          g.moves(lodger.f.presence, from=[Here], to=Left, or_refuse=has_left),
-          more=[
-            errand_pen.born(_ => {
-              [errand.f.of.from(g.id()), errand.f.text.from(g[lodger.f.name])]
-            }),
-          ],
+      lodger_pen.in_turn(
+        place=0,
+        @m.always(
+          lodger_pen.apply(
+            g.moves(lodger.f.presence, from=[Here], to=Left, or_refuse=has_left),
+            more=[
+              errand_pen.born(_ => {
+                [errand.f.of.from(g.id()), errand.f.text.from(g[lodger.f.name])]
+              }),
+            ],
+          ),
         ),
       )
     }),
@@ -154,15 +160,18 @@ fn moves_out_rules(
       )
     }),
     @m.at(lodger, e => @m.by_id(e[i.other], missing=@m.refuse(has_left)), (g, e) => {
-      @m.always(
-        lodger_pen.apply(g.set(lodger.f.name, e[i.name]), more=[
-          errand_pen.born(_ => {
-            [errand.f.of.from(g.id()), errand.f.text.from(e[i.name])]
-          }),
-          cook_pen.born(_ => {
-            [cook.f.name.from(e[i.fresh]), cook.f.presence.born(Here)]
-          }),
-        ]),
+      lodger_pen.in_turn(
+        place=1,
+        @m.always(
+          lodger_pen.apply(g.set(lodger.f.name, e[i.name]), more=[
+            errand_pen.born(_ => {
+              [errand.f.of.from(g.id()), errand.f.text.from(e[i.name])]
+            }),
+            cook_pen.born(_ => {
+              [cook.f.name.from(e[i.fresh]), cook.f.presence.born(Here)]
+            }),
+          ]),
+        ),
       )
     }),
   ]

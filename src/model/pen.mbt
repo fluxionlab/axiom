@@ -149,14 +149,14 @@ pub fn[E, H, V] Pen::in_turn(
 
 ///|
 /// In which order `each` goes through its rows, where what is done for one has a bearing on the next: by
-/// columns of theirs, the id last. The owner of what they meet in says it, be the rows its own or not.
+/// columns of theirs, the id last. Where none is given it is the id alone, as for the causes in `in_turn`.
+/// The owner of what they meet in says it, be the rows its own or not.
 pub fn[E, H] Pen::rows_in_turn(
   self : Pen[E],
-  first : RowOrder[H],
-  more~ : Array[RowOrder[H]] = [],
+  by~ : Array[RowOrder[H]] = [],
 ) -> Through[H] {
   {
-    order: ordered(first, more),
+    order: ordered(by),
     from: Some([self.entity.plan.name]),
     take: None,
     bag: self.signs(Bag::empty()),

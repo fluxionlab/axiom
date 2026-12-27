@@ -124,12 +124,16 @@ fn[I] put_to(
   which : @m.Field[I, @m.Id[Stay], @m.Told],
   from : @m.Field[I, @m.Time, @m.Told],
   until : @m.Field[I, @m.Time?, @m.Told],
+  place~ : Int32 = 0,
 ) -> @m.Step[I] {
   @m.at(stay, e => @m.by_id(e[which], missing=@m.refuse(not_now)), (s, e) => {
-    @m.always(
-      stay_pen.apply(s.set(stay.f.from, e[from]), more=[
-        s.set(stay.f.until, e[until]),
-      ]),
+    stay_pen.in_turn(
+      place~,
+      @m.always(
+        stay_pen.apply(s.set(stay.f.from, e[from]), more=[
+          s.set(stay.f.until, e[until]),
+        ]),
+      ),
     )
   })
 }
@@ -200,7 +204,7 @@ fn move_two_rules(
 ) -> Array[@m.Step[MoveTwo]] {
   [
     put_to(i.one, i.one_from, i.one_until),
-    put_to(i.other, i.other_from, i.other_until),
+    put_to(i.other, i.other_from, i.other_until, place=1),
   ]
 }
 

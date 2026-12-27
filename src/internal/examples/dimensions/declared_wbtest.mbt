@@ -694,7 +694,7 @@ fn[V] Cell::births(
     where_=(_, _) => @m.lit(true),
     // Only numbers go by which of them is the first.
     through?=if self.kind is Sequence {
-      Some(pen.rows_in_turn(shelf.f.nr.rising()))
+      Some(pen.rows_in_turn(by=[shelf.f.nr.rising()]))
     } else {
       None
     },
@@ -769,9 +769,9 @@ fn[V] Cell::brought(
 fn Cell::goes_by(
   self : Cell,
   pen : @m.Pen[Box],
-  first : @m.RowOrder[Box],
+  by : Array[@m.RowOrder[Box]],
 ) -> @m.Through[Box] {
-  let by_box = pen.rows_in_turn(first)
+  let by_box = pen.rows_in_turn(by~)
   if self.kind is OnRemove {
     labels().also_in_turn(by_box)
   } else {
@@ -821,7 +821,15 @@ fn Cell::steps(
       which,
       x => pen.apply(x.remove()),
       // What goes may take another of them along, and then it has to be said which of them goes first.
-      through=self.goes_by(pen, f.tag.rising()),
+      through=self.goes_by(
+        pen,
+        // Which of them is first makes no difference here, and it is still said: their ids tell.
+        if self.kind is OnRemove && self.way is (Removed | NewForRemoved) {
+          []
+        } else {
+          [f.tag.rising()]
+        },
+      ),
       turn=by_place(before),
     )
   }
@@ -980,7 +988,7 @@ fn Cell::steps(
           of=e => e[i.yard],
           missing=not_found,
           where_=(x, _) => is_open(x),
-          through=self.goes_by(pen, f.k.rising()),
+          through=self.goes_by(pen, [f.k.rising()]),
           (x, _) => {
             placed(
               before,

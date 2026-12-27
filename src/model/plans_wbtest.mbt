@@ -407,6 +407,38 @@ test "whose it is, who may see it too and whether that is written once are kept 
 }
 
 ///|
+test "whose an item of an answer is: whom it names itself, whom the row names that was sent for, or that row" {
+  let c : Columns[Unit] = Columns::new("Ask")
+  let answer : Receipt[Kiosk, Unit] = { host: kiosk, columns: c, }
+  let phone = personal(text(least=0, most=9))
+  let some : Group[Unit] = group("some", g => ignore(g.col("phone", phone)))
+  // One that is called id is still what the answer says.
+  let who = answer.refers("id", kiosk_name)
+  ignore(answer.held_by(answer.col("a", phone), who))
+  ignore(answer.held_by(answer.col("b", phone), who.then(kiosk.f.owner)))
+  ignore(answer.held_by_host(answer.col("c", phone), kiosk.f.owner))
+  ignore(answer.held_by_itself(answer.col("d", phone)))
+  ignore(answer.group("e", some).held_by(who))
+  ignore(answer.group("f", some).held_by_itself())
+  let told = c.columns.filter_map(c => {
+    guard c.owners is [o] else { return None }
+    let through = o.path.hops.map(h => "\{h.via}.").join("")
+    Some("\{c.name}: \{o.path.from}.\{through}\{o.path.column} is a \{o.to}")
+  })
+  inspect(
+    told.join("\n"),
+    content=(
+      #|a: Ask.id is a Kiosk
+      #|b: Ask.id.owner is a Kiosk
+      #|c: Kiosk.owner is a Kiosk
+      #|d: Kiosk.id is a Kiosk
+      #|e_phone: Ask.id is a Kiosk
+      #|f_phone: Kiosk.id is a Kiosk
+    ),
+  )
+}
+
+///|
 test "a claim, and whether somebody else still counts" {
   let me : Me[Plain, Kiosk] = { unit: (), }
   let shown : Expr[Kiosk, Plain, Int64?] = me.claim(claim("shown", int))

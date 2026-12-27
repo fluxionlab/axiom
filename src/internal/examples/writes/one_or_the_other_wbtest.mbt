@@ -255,8 +255,8 @@ let fetch_it : @m.Interaction[Send, Unit, @m.Anyone] = @m.interaction(
 
 ///|
 struct Found_ {
-  who : @m.Field[Found_, @m.Id[Porter], @m.Fixed]
-  other : @m.Field[Found_, @m.Id[Porter]?, @m.Fixed]
+  who : @m.Field[Found_, @m.Id[Porter], @m.Link]
+  other : @m.Field[Found_, @m.Id[Porter]?, @m.Link]
 }
 
 ///|
