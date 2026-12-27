@@ -206,8 +206,8 @@ pub(all) struct May {
   any_does : Array[Place]
   each : Array[May]
   came : Array[Coming]
-  nth : Map[(@plan.RowKey, Array[Int32]), Array[Int32]]
-  made : Map[(@plan.RowKey, String, Bool), Array[Int32]]
+  made : Map[@plan.RowKey, Array[Int32]]
+  told : Map[Int32, Map[Array[Int32], Unit]]
   gives : Map[Place, Array[Holding?]]
   lost : Bool
   mut about : Place?

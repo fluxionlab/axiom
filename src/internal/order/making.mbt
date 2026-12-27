@@ -449,8 +449,13 @@ fn Near::found(
           }
           let ways = () => {
             let out = []
+            let mut last = -1
+            let mut twice = false
             for by in same.by.all {
               if found(by) {
+                // By two of its effects one may make the same.
+                twice = twice || by.0 == last
+                last = by.0
                 for way in ways_by(by) {
                   if may(way) {
                     out.push(way)
@@ -458,7 +463,11 @@ fn Near::found(
                 }
               }
             }
-            out
+            if twice {
+              Map::from_iter(out.iter().map(way => (way, ()))).keys().collect()
+            } else {
+              out
+            }
           }
           out.push((first, same.one, ways))
         }

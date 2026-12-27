@@ -161,10 +161,10 @@ pub(all) struct May {
   each : Array[May]
   /// The rows it may make.
   came : Array[Coming]
-  /// Which of these are this row and may come about in this way.
-  nth : Map[(@plan.RowKey, Array[Int32]), Array[Int32]]
-  /// Which of these are this row, made by this effect: out of a row that is new itself, or not so.
-  made : Map[(@plan.RowKey, String, Bool), Array[Int32]]
+  /// Which of these are this row.
+  made : Map[@plan.RowKey, Array[Int32]]
+  /// The ways of these, where a row has been told more than once.
+  told : Map[Int32, Map[Array[Int32], Unit]]
   /// What it may write into a cell of a row that is not there yet; `None` where that cannot be told.
   gives : Map[Place, Array[Holding?]]
   /// It could not be looked through: it has to stop by itself when its turn comes.
@@ -187,8 +187,8 @@ pub fn May::new() -> May {
     any_does: [],
     each: [],
     came: [],
-    nth: Map([]),
     made: Map([]),
+    told: Map([]),
     gives: Map([]),
     lost: false,
     about: None,
@@ -272,36 +272,39 @@ fn May::with_(self : May, other : May) -> Unit {
 
 ///|
 fn May::comes(self : May, one : Coming) -> Unit {
+  let made = self.made.get_or_init(one.row, () => [])
+  let mut ways = one.ways.copy()
   // Several of a set, several that it may find, or one row in several states may have come to the same.
-  let new_ways = one.ways.filter(way => {
-    match self.nth.get((one.row, way)) {
-      Some(nth) => !nth.iter().any(i => self.came[i].cells == one.cells)
-      None => true
-    }
-  })
-  guard new_ways is [_, ..] else { return }
-  let made = self.made.get_or_init((one.row, one.by, one.is_made_of_new()), () => {
-    []
-  })
-  let at = match
+  for i in made {
+    let other = self.came[i]
+    guard other.cells == one.cells else { continue }
+    let told = self.told.get_or_init(i, () => {
+      Map::from_iter(other.ways.iter().map(way => (way, ())))
+    })
+    ways = ways.filter(way => !told.contains(way))
+  }
+  guard ways is [_, ..] else { return }
+  match
     made
     .iter()
     .find_first(i => {
       let other = self.came[i]
+      other.by == one.by &&
+      other.is_made_of_new() == one.is_made_of_new() &&
       other.cells == one.cells &&
       other.left == one.left &&
       other.keys == one.keys
     }) {
-    Some(i) => i
+    Some(i) => {
+      self.came[i].ways.append(ways)
+      if self.told.get(i) is Some(told) {
+        ways.each(way => told[way] = ())
+      }
+    }
     None => {
       made.push(self.came.length())
-      self.came.push({ ..one, ways: [], })
-      self.came.length() - 1
+      self.came.push({ ..one, ways, })
     }
-  }
-  for way in new_ways {
-    self.came[at].ways.push(way)
-    self.nth.get_or_init((one.row, way), () => []).push(at)
   }
 }
 
@@ -321,17 +324,22 @@ pub fn May::births(self : May) -> Int32 {
 /// not tell whether an order has to be said. There are at most as many ways as pieces where each finds what one
 /// other has made.
 pub fn May::crowded(self : May, crowds : Crowds, most : Int32) -> Bool {
-  let all : Map[String, Map[Array[Int32], Unit]] = Map([])
+  let all : Map[String, Int32] = Map([])
   for one in self.came {
     if one.is_made_of_new() && !crowds.contains(one.by) {
-      let ways = all.get_or_init(one.by, () => Map([]))
-      for way in one.ways {
-        ways[way] = ()
-      }
+      all[one.by] = all.get(one.by).unwrap_or(0) + one.ways.length()
     }
   }
   let mut any = false
-  for by, ways in all {
+  for by, so_many in all {
+    guard so_many > most else { continue }
+    // Two of its rows may come about in the same way, and it counts once.
+    let ways : Map[Array[Int32], Unit] = Map([])
+    for one in self.came {
+      if one.by == by && one.is_made_of_new() {
+        one.ways.each(way => ways[way] = ())
+      }
+    }
     guard ways.length() > most else { continue }
     let mut common : Map[String, Holding]? = None
     for one in self.came {
