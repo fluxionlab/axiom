@@ -1,0 +1,204 @@
+// The last of the loads that are open or done, told of the bin they stand in; and then all loads of a yard go from
+// open to done. Nothing the last one is told by has changed.
+
+///|
+struct Bin {
+  yard : @m.Field[Bin, @m.Id[Hall], @m.Link]
+  last : @m.Field[Bin, Int64?, @m.Derived]
+}
+
+///|
+let bin_pen : @m.Pen[Bin] = @m.pen(@m.name("Bin"), c => {
+  yard: c.refers("yard_id", hall.name),
+  last: c.derived("last", @m.opt(@m.int)),
+})
+
+///|
+let bin : @m.Entity[Bin] = bin_pen.entity()
+
+///|
+struct Load {
+  yard : @m.Field[Load, @m.Id[Hall], @m.Link]
+  bin : @m.Field[Load, @m.Id[Bin], @m.Link]
+  nr : @m.Field[Load, Int64, @m.Fixed]
+  weight : @m.Field[Load, Int64, @m.Mutable]
+  state : @m.Field[Load, Phase, @m.Staged]
+}
+
+///|
+let load_pen : @m.Pen[Load] = @m.pen(@m.name("Load"), c => {
+  yard: c.refers("yard_id", hall.name),
+  bin: c.refers("bin_id", bin.name),
+  nr: c.col("nr", @m.int),
+  weight: c.mutable("weight", @m.int),
+  state: c.state("state", all=[Open, Done, Ended], born=[Open]),
+})
+
+///|
+let load : @m.Entity[Load] = load_pen.entity()
+
+///|
+struct FillsBins {
+  many : @m.Field[FillsBins, Int64, @m.Told]
+  /// All in one bin, or each in its own.
+  one : @m.Field[FillsBins, Bool, @m.Told]
+  yards : @m.Appends[FillsBins, Hall]
+  bins : @m.Appends[FillsBins, Bin]
+  loads : @m.Appends[FillsBins, Load]
+}
+
+///|
+let fills_bins : @m.Interaction[FillsBins, Unit, @m.System] = @m.interaction(
+  "FillsBins",
+  who=@m.system,
+  outcome=@m.done(),
+  i => {
+    many: i.arg("many", @m.int),
+    one: i.arg("one", @m.bool),
+    yards: i.appends(hall),
+    bins: i.appends(bin),
+    loads: i.appends(load),
+  },
+  decide=(ctx, args, i) => {
+    let at = hall_pen.numbered(ctx, i.yards, [hall.f.state.born(Open)])
+    let first = bin_pen.numbered(ctx, i.bins, [bin.f.yard.to(at.id())])
+    let out = [at.row(), first.row()]
+    for nr in 0L..<args[i.many] {
+      let mut its = first
+      if nr > 0L && !args[i.one] {
+        its = bin_pen.numbered(ctx, i.bins, [bin.f.yard.to(at.id())])
+        out.push(its.row())
+      }
+      out.push(
+        load_pen.row(i.loads, [
+          load.f.yard.to(at.id()),
+          load.f.bin.to(its.id()),
+          load.f.nr.to(nr),
+          load.f.weight.to(1L),
+          load.f.state.born(Open),
+        ]),
+      )
+    }
+    out
+  },
+)
+
+///|
+struct Finishes {
+  yard : @m.Field[Finishes, @m.Id[Hall], @m.Told]
+}
+
+///|
+let finishes : @m.Interaction[Finishes, Unit, @m.System] = @m.interaction(
+  "Finishes",
+  who=@m.system,
+  outcome=@m.done(),
+  i => { yard: i.arg_id("yard_id", hall.name, @m.anyones()), },
+)
+
+///|
+/// By what a load counts: always; as long as it is open or done; once it has ended; as long as it weighs anything.
+#derive(@debug.Debug)
+priv enum Counts_ {
+  Always_
+  OpenOrDone
+  Ended_
+  Heavy
+}
+
+///|
+fn only_state(counts : Counts_) -> @m.Module {
+  @m.module_(
+    "only_state",
+    [
+      hall.part(),
+      reeve.part(),
+      patron.part(),
+      plot.part(),
+      bin.part(),
+      load.part(),
+      fills_bins.part(),
+      finishes.part(),
+      @m.unfinished_goes_to(@m.system).part(),
+    ],
+    wires=w => {
+      let value = (x : @m.Raw[Load, @m.Plain]) => x[load.f.nr]
+      let order = value
+      let by = load.f.bin
+      let of = match counts {
+        Always_ => @m.latest(load, by~, value~, order~)
+        OpenOrDone =>
+          @m.latest(load, by~, value~, order~, where_=x => {
+            x[load.f.state].among([Open, Done])
+          })
+        Ended_ =>
+          @m.latest(load, by~, value~, order~, where_=x => {
+            x[load.f.state].among([Ended])
+          })
+        Heavy =>
+          @m.latest(load, by~, value~, order~, where_=x => {
+            x[load.f.weight].more(@m.lit(0L))
+          })
+      }
+      w.compute(bin.f.last, of)
+      w.compute(hall.f.total, @m.count(load, by=load.f.yard))
+      w.when_asked(finishes, (i, _) => {
+        [
+          @m.each(
+            load,
+            within=load.f.yard,
+            of=e => e[i.yard],
+            missing=not_found,
+            where_=(_, _) => @m.lit(true),
+            (x, _) => {
+              @m.always(
+                load_pen.apply(
+                  x.moves(load.f.state, from=[Open], to=Done, or_refuse=over),
+                  more=[x.set(load.f.weight, x[load.f.weight] + @m.lit(1L))],
+                ),
+              )
+            },
+          ),
+        ]
+      })
+    },
+  )
+}
+
+///|
+async test "only the state is another, and what is told is not looked for again" {
+  let wrong = []
+  for counts in [Always_, OpenOrDone, Ended_, Heavy] {
+    for one in [true, false] {
+      let all = []
+      for many in [1, 4, 12, 60, 150] {
+        let under : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let yard = Yard::open(under, only_state(counts), [])
+        let system = yard.door.system("the yard")
+        let at = yard.does(fills_bins, system, [
+            fills_bins.f.many.to(many.to_int64()),
+            fills_bins.f.one.to(one),
+          ]).born
+          .iter()
+          .find_first(r => r.entity == "Hall")
+          .unwrap().id
+        let sent = yard.watched.during(() => {
+          ignore(
+            yard.does(finishes, system, [finishes.f.yard.to(@m.Id::parse(at))]),
+          )
+        })
+        let rows = yard.watched.under.query(
+          "SELECT count(*) FROM \"Load\" l JOIN \"Bin\" b ON b.\"id\" = l.\"bin_id\" WHERE l.\"state\" = 'done' AND coalesce(b.\"last\", -1) = (SELECT coalesce(max(o.\"nr\"), -1) FROM \"Load\" o WHERE o.\"bin_id\" = b.\"id\" AND \{if counts is Ended_ { "o.\"state\" = 'ended'" } else { "1 = 1" }})",
+          [],
+        )
+        all.push((many, sent))
+        assert_eq(rows[0].get_at(0), Some(Int(many.to_int64())))
+        under.close()
+      }
+      if told_apart(all) is Some(why) {
+        wrong.push("\{@debug.to_string(counts)}, all in one bin \{one}: \{why}")
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}

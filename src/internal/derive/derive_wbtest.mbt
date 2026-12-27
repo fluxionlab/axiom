@@ -488,3 +488,86 @@ test "a sum of sums, by either of two references, while the state of the row let
   assert_true(moved > 1000)
   assert_true(gone > 10)
 }
+
+///|
+/// Which host it can be taken for, where it stands there and what is taken from it, written down once more.
+fn stands(cells : @plan.Cells) -> (String, @plan.Value, @plan.Value)? {
+  guard cells["shown"] == Bool(true) &&
+    cells["board"] is Text(host) &&
+    cells["at"] is Int(_) else {
+    return None
+  }
+  Some((host, cells["at"], cells["amount"]))
+}
+
+///|
+test "a row stands where it stood only with the same host, the same place and the same to take" {
+  let rows = []
+  for board in [@plan.Value::Text("b1"), Text("b2"), Null] {
+    for amount in [@plan.Value::Int(1), Int(2)] {
+      for at in [@plan.Value::Int(1), Int(2), Null] {
+        for shown in [true, false] {
+          rows.push(a_row(board, amount, at, shown~))
+        }
+      }
+    }
+  }
+  let mut same = 0
+  for
+    formula in [
+      @plan.FormulaPlan::Latest(value=cell("amount"), by=cell("at")),
+      Earliest(value=cell("amount"), by=cell("at")),
+    ] {
+    let plan = derived(formula)
+    for was in rows {
+      for now in rows {
+        let told = stands_same(plan, ty=Int, was=Row(was), now=Row(now))
+        assert_eq(told, stands(was) == stands(now))
+        if told {
+          same += 1
+        }
+      }
+    }
+  }
+  // Those that count alike, and those that count nowhere.
+  assert_eq(same, 2 * (8 + 28 * 28))
+}
+
+///|
+test "whether a row stands where it stood is not told where something of it is not read" {
+  let far : @plan.Ast = Cell(Line, {
+    from: "Post",
+    hops: [{ via: "board", to: "Board", maybe: false, now: false, }],
+    column: "open",
+    ty: Bool,
+  })
+  let plan = {
+    ..derived(Latest(value=cell("amount"), by=cell("at"))),
+    where_: far,
+  }
+  let row = a_row(Text("b1"), Int(1), Int(1))
+  let said = try stands_same(plan, ty=Int, was=Row(row), now=Row(row)) catch {
+    NotRead(_, [hop, ..]) => "not read: \{hop.via}"
+    _ => "something else"
+  } noraise {
+    told => "\{told}"
+  }
+  assert_eq(said, "not read: board")
+}
+
+///|
+test "a row of which it cannot be told what is taken from it is not said to stand where it stood" {
+  let plan = derived(
+    Latest(
+      value=Apply(Add, [cell("amount"), Lit(Int(9_223_372_036_854_775_807L))]),
+      by=cell("at"),
+    ),
+  )
+  let same = (row : @plan.Cells) => {
+    stands_same(plan, ty=Int, was=Row(row), now=Row(row))
+  }
+  assert_true(same(a_row(Text("b1"), Int(0), Int(1))))
+  assert_false(same(a_row(Text("b1"), Int(1), Int(1))))
+  // One that does not count is asked for nothing.
+  assert_true(same(a_row(Text("b1"), Int(1), Int(1), shown=false)))
+}
