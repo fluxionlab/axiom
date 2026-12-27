@@ -145,19 +145,22 @@ async test "a row handed over by a decision, and the first rules" {
       ),
     ]
   })
-  // To take only the old ones is of no use where it goes by what is computed of all.
+  // To take only the old ones is of no use where it goes by what is computed of all. It says that it goes by the total as it
+  // was before; or the new one causes it, and then it is counted.
+  let most_is_the_total = (i : Hand) => {
+    @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
+      @m.always(hall_pen.apply(x.set(hall.f.most, x[hall.f.sum])))
+    })
+  }
   hands(
     "the rule goes by the total that the new one is counted in",
     "needs an order",
-    i => {
-      [
-        @m.at(hall, e => @m.by_id(e[i.hall]), (x, _) => {
-          @m.always(hall_pen.apply(x.set(hall.f.most, x[hall.f.sum])))
-        }),
-      ]
-    },
+    i => [most_is_the_total(i)],
     asks="Hand#1 ; what the decision hands over: Hall.sum",
   )
+  hands("the same, by the total as it was before", "1 5 0, 7 1 0 | 5 6", i => {
+    [most_is_the_total(i).as_read(hall.f.sum)]
+  })
   hands("the same, and the new one causes it", "1 5 0, 7 1 0 | 6 6", _ => [], then=[
     @m.at(hall, e => @m.by_id(e[f.hall]), (x, _) => {
       hall_pen.in_turn(
@@ -189,5 +192,30 @@ async test "a row handed over by a decision, and the first rules" {
     counted=[H],
     i => [taken(i)],
     asks="\{which}, Hall.sum",
+  )
+  // It cannot go by the total as it was before, for it changes that itself, row by row. The new one causes it.
+  hands(
+    "the same, and the new one causes it",
+    "1 0 0, 7 1 0 | 0 0",
+    counted=[H],
+    _ => [],
+    then=[
+      @m.each(
+        stool,
+        of=e => e[f.hall],
+        within=f.hall,
+        where_=(x, e) => x[f.k].less(e[f.k]),
+        through=stool_pen.rows_in_turn(by=[f.k.rising()]),
+        (x, _) => {
+          stool_pen.in_turn(
+            @m.always(
+              stool_pen.apply(x.moves(f.st, from=[P], to=H, or_refuse=no), more=[
+                x.set(f.n, x[f.hall.then(hall.f.sum)]),
+              ]),
+            ),
+          )
+        },
+      ),
+    ],
   )
 }

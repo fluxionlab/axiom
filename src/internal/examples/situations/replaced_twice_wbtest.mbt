@@ -1,6 +1,6 @@
 // The rate that holds for a thing goes out of force, and the next one is made, for which the thing is taken from
 // the one before. Where one dispatch asks for that twice, each may find the one that the other has made, and
-// nobody can tell which: that has to be told at once, before anything is done.
+// nobody can tell which: that is told at once, before anything is done, unless it is said which is first.
 
 ///|
 struct Rate {
@@ -123,11 +123,13 @@ async test "what holds is replaced by the next, twice for one thing, and nobody 
     for
       case in [
         ("once", [1L], false, at_the_start("1 1 1 d, 1 2 100 p, 2 1 1 p")),
+        // Whether it is one thing or two makes no difference to what is asked.
+        ("for two things", [1, 2], false, "needs an order"),
         (
-          "for two things",
+          "for two things, one after the other",
           [1, 2],
-          false,
-          at_the_start("1 1 1 d, 1 2 100 p, 2 1 1 d, 2 2 200 p"),
+          true,
+          "1 1 1 d, 1 2 100 p, 2 1 1 d, 2 2 200 p",
         ),
         ("twice for one", [1, 1], false, "needs an order"),
         (
