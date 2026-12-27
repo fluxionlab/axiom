@@ -1042,7 +1042,10 @@ async test "several things are done by the time that was given for them, or none
         ignore(tx.dispatch(brings_as_is, []))
       })
     })
-    assert_true(brings_in.has_prefix("broken: "), msg=brings_in)
+    assert_true(
+      brings_in.contains("is reported by another system"),
+      msg=brings_in,
+    )
     o.app.close()
   })
 }
