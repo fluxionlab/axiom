@@ -142,3 +142,95 @@ async test "whoever goes along leaves the key, and the row it went along with do
     }
   }
 }
+
+///|
+/// The box goes, and for the thing with the number 9, which is in another box, a new one is put into it.
+fn cleared_and_filled(places : (Int32?, Int32?)) -> @m.Module {
+  @m.module_("boxes", [box.part(), thing.part(), clear.part()], wires=w => {
+    w.when_asked(clear, (i, _) => {
+      [
+        @m.at(box, e => @m.by_id(e[i.box]), (x, _) => {
+          in_its_turn(
+            box_pen,
+            places.0,
+            in_its_turn(
+              thing_pen,
+              places.0,
+              @m.always(box_pen.apply(x.remove())),
+            ),
+          )
+        }),
+        @m.at(
+          thing,
+          _ => {
+            @m.by_key([thing.f.k.matches(@m.lit(9L))], missing=@m.refuse(gone))
+          },
+          (_, e) => {
+            in_its_turn(
+              box_pen,
+              places.1,
+              in_its_turn(
+                thing_pen,
+                places.1,
+                @m.always(
+                  thing_pen.births(_ => {
+                    [
+                      thing.f.box.from(e[i.box]),
+                      thing.f.k.from(@m.lit(7L)),
+                      thing.f.n.from(@m.lit(5L)),
+                    ]
+                  }),
+                ),
+              ),
+            )
+          },
+        ),
+      ]
+    })
+  })
+}
+
+///|
+/// What is put there afterwards finds no box, and that is refused. What is put into it before it goes would go along;
+/// but what a dispatch makes it does not take away again, and it is stopped. Nothing is kept either way. A reference
+/// with which a row goes along never changes, so a row that was there before cannot get into this.
+async test "a new one is neither put into a box that has gone nor taken along with the one it was put into" {
+  let all = Rules::of(
+    @check.program([cleared_and_filled((None, None)).plan(@kernel.Cap::mint())]),
+  )
+  guard all is [rules, ..] else { fail("no rules") }
+  inspect(
+    tells(rules.pair(0, 1)),
+    content=(
+      #|say which is first: which Box there are, which Thing there are
+    ),
+  )
+  for places in orders {
+    ends(
+      "the box goes at \{places.0.unwrap_or(-1)} and is filled at \{places.1.unwrap_or(-1)}",
+      by_order(
+        places, "refused", "stops: Clear#1: a Thing was made by this very dispatch and is removed again",
+      ),
+      cleared_and_filled(places),
+      [("Box", "\"n\", 0"), ("Thing", "\"k\", \"n\"")],
+      async fn(t) {
+        let one = t.seed(box, [@trial.holds(box.f.n, 0L)])
+        let other = t.seed(box, [@trial.holds(box.f.n, 3L)])
+        for its in [(8L, one), (9L, other)] {
+          ignore(
+            t.seed(thing, [
+              @trial.holds(thing.f.box, its.1),
+              @trial.holds(thing.f.k, its.0),
+              @trial.holds(thing.f.n, 0L),
+            ]),
+          )
+        }
+        ignore(
+          t
+          .app()
+          .dispatch(clear, by=t.door().system("c"), [clear.f.box.to(one)]),
+        )
+      },
+    )
+  }
+}
