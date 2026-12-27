@@ -214,10 +214,7 @@ fn Ledger::put(
 }
 
 ///|
-fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn raise @run.Stop {
-  guard self.turns.length() < 10_000 else {
-    raise Broken("\{step.name}: one rule causes another without end")
-  }
+fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn {
   let turn : Turn = {
     n: self.turns.length(),
     step,

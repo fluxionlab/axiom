@@ -26,14 +26,14 @@ async fn Work::foresee(
     stands.push(call.event.stand(was))
   }
   let after = Array::make(n, 0)
-  let earlier : Array[Map[Int32, Unit]] = before.map(all => {
-    let out = Map([])
+  // One bit for each two of them: with thousands there are millions of these.
+  let earlier = Pairs::new(n)
+  for i, all in before {
     for j in all {
       after[j] += 1
-      out[j] = ()
+      earlier.put(i, j)
     }
-    out
-  })
+  }
   // What one may change tells what is known of the rows of another, and the less is known, the more
   // there is that it may change: so it is gone through until there is nothing more.
   let mut last : Much? = None
@@ -74,9 +74,7 @@ async fn Work::foresee(
     let twin : Map[Int32, Array[Int32]] = Map([])
     for _, all in alike {
       for i in all {
-        let beside = all.filter(j => {
-          !earlier[i].contains(j) && !earlier[j].contains(i)
-        })
+        let beside = all.filter(j => !earlier.has(i, j) && !earlier.has(j, i))
         if beside.length() > 1 {
           twin[i] = beside
         }
@@ -92,7 +90,7 @@ async fn Work::foresee(
         let out = []
         for j in writers.get((one.row.entity, column)).unwrap_or([]) {
           guard j == one.piece ||
-            earlier[j].contains(one.piece) ||
+            earlier.has(j, one.piece) ||
             (twin.get(j) is Some(all) && all.contains(one.piece)) else {
             continue
           }
@@ -163,7 +161,7 @@ async fn Work::foresee(
       let shifting = Map([])
       if after[i] + 1 < n {
         for at, who in writers {
-          if who.iter().any(j => j != i && !earlier[j].contains(i)) {
+          if who.iter().any(j => j != i && !earlier.has(j, i)) {
             shifting[at] = ()
           }
         }
@@ -171,18 +169,15 @@ async fn Work::foresee(
       let coming = handed.came.copy()
       // Those it finds the rows of: whoever is said to be before it, and of those that do the same for
       // the same row whoever comes first.
-      let found = Map([])
-      for j in before[i] {
-        found[j] = ()
-      }
+      let found = before[i].copy()
       if twin.get(i) is Some(all) {
         for j in all {
-          if place[j] < at {
-            found[j] = ()
+          if place[j] < at && !earlier.has(i, j) {
+            found.push(j)
           }
         }
       }
-      for j, _ in found {
+      for j in found {
         for one in next[j].came {
           coming.push({ ..one, said: true, })
         }
@@ -190,8 +185,8 @@ async fn Work::foresee(
       for j, may in mays {
         if j != i &&
           may.came is [_, ..] &&
-          !found.contains(j) &&
-          !earlier[j].contains(i) &&
+          !earlier.has(i, j) &&
+          !earlier.has(j, i) &&
           !(twin.get(i) is Some(all) && all.contains(j)) {
           coming.append(may.came)
         }
@@ -212,7 +207,7 @@ async fn Work::foresee(
         later: (one, column) => {
           let out = []
           for x in given_to(one, column) {
-            if x.0 != i && !earlier[x.0].contains(i) {
+            if x.0 != i && !earlier.has(x.0, i) {
               out.append(x.1)
             }
           }
@@ -249,9 +244,6 @@ async fn Work::foresee(
     }
     mays = next
     let now = measure(mays)
-    guard now.came < most_births else {
-      raise @run.Stop::Broken("one rule causes another without end")
-    }
     if last == Some(now) {
       return mays
     }
@@ -266,9 +258,6 @@ async fn Work::foresee(
 ///|
 /// Far more than there can be: each time through some column is one more of those that may change.
 let most_passes : Int32 = 1000
-
-///|
-let most_births : Int32 = 100_000
 
 ///|
 /// How much they may do. Each time it is gone through it can only become more, or be less certain which
@@ -323,6 +312,30 @@ priv struct Much {
 }
 
 ///|
+/// Which of so many go with which: a bit for each two.
+priv struct Pairs {
+  wide : Int32
+  bits : FixedArray[UInt64]
+}
+
+///|
+fn Pairs::new(n : Int32) -> Pairs {
+  let wide = n / 64 + 1
+  { wide, bits: FixedArray::make(wide * n, 0UL), }
+}
+
+///|
+fn Pairs::put(self : Pairs, i : Int32, j : Int32) -> Unit {
+  let at = i * self.wide + j / 64
+  self.bits[at] = self.bits[at] | (1UL << (j % 64))
+}
+
+///|
+fn Pairs::has(self : Pairs, i : Int32, j : Int32) -> Bool {
+  (self.bits[i * self.wide + j / 64] & (1UL << (j % 64))) != 0UL
+}
+
+///|
 /// Each after those said to be before it, the others as they are listed.
 fn lined_up(before : Array[Array[Int32]]) -> Array[Int32]? {
   let n = before.length()
@@ -335,18 +348,21 @@ fn lined_up(before : Array[Array[Int32]]) -> Array[Int32]? {
       after[j].push(i)
     }
   }
+  // None before this one can be the next.
+  let mut at = 0
   while out.length() < n {
-    guard left
-      .mapi((i, l) => (i, l))
-      .iter()
-      .find_first(x => !done[x.0] && x.1 == 0)
-      is Some((i, _)) else {
-      return None
+    while at < n && (done[at] || left[at] > 0) {
+      at += 1
     }
+    guard at < n else { return None }
+    let i = at
     done[i] = true
     out.push(i)
     for j in after[i] {
       left[j] -= 1
+      if left[j] == 0 && j < at {
+        at = j
+      }
     }
   }
   Some(out)
