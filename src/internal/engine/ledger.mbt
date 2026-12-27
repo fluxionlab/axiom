@@ -13,8 +13,6 @@ priv struct Turn {
   sought : Map[(String, Array[String]), Unit]
   /// The rows it has made.
   bore : Map[@plan.RowKey, Unit]
-  /// Asked only for whether the row may be moved on from there.
-  from_only : Map[Place, Unit]
   wrote : Map[Place, Wrote]
   /// Written, and still what it was: who is on record for it where another has made it so in this layer.
   still : Map[Place, Array[@land.Origin]]
@@ -201,7 +199,6 @@ fn Ledger::saw(self : Ledger, at : Place, value? : @plan.Value) -> Unit {
   if self.turn is Some(turn) &&
     (!turn.wrote.contains(at) || turn.wrote.get(at) is Some(Adds)) {
     turn.seen[at] = ()
-    turn.from_only.remove(at)
   }
 }
 
@@ -230,7 +227,6 @@ fn Ledger::looked(
   for at in places {
     if self.turn is Some(turn) && !turn.wrote.contains(at) {
       turn.seen[at] = ()
-      turn.from_only.remove(at)
     }
     if refuses {
       self.asked[at] = (self.tick(), what)
@@ -273,7 +269,6 @@ fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn {
     seen: Map([]),
     sought: Map([]),
     bore: Map([]),
-    from_only: Map([]),
     wrote: Map([]),
     still: Map([]),
   }
@@ -285,14 +280,24 @@ fn Ledger::begin(self : Ledger, step : @plan.StepPlan) -> Turn {
 ///|
 /// Works out a condition, and gives what it has asked for as well.
 async fn Work::weigh(self : Work, f : async () -> Bool) -> (Bool, Array[Place]) {
+  let places = []
+  (self.noting(places, f), places)
+}
+
+///|
+/// Whatever is asked for goes in here, also where it comes to nothing, and to no turn.
+async fn[T] Work::noting(
+  self : Work,
+  places : Array[Place],
+  f : async () -> T,
+) -> T {
   let ledger = self.ledger
   let was = ledger.glance
-  let places = []
   ledger.glance = Some(places)
   defer {
     ledger.glance = was
   }
-  (f(), places)
+  f()
 }
 
 ///|

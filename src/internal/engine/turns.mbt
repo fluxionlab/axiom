@@ -270,7 +270,7 @@ fn Work::all_is_said(self : Work, calls : Array[Call]) -> Unit raise @run.Stop {
   })
   if two is Some((a, b)) {
     raise Broken(
-      "NEEDS-ORDER \{a} ; \{if a == b { "itself" } else { b }}: nothing says which of them is first",
+      "NEEDS-ORDER \{a} ; \{if a == b { "itself" } else { b }}: nothing says which of them is first, or they are put in one place where nothing tells them apart",
     )
   }
   let rules = turns.to_array()
@@ -334,27 +334,28 @@ fn Work::as_told(self : Work, one : Piece) -> Unit raise @run.Stop {
           ),
           () => "asks for \{at.text()}",
         )
-      Cell(row, column) =>
+      // To read of a row is to go by whether it is there as well.
+      Cell(row, column) => {
+        let own = Some(row) == host
+        let cause = Some(row) == cause
         look(
-          told.may_read(
-            row.entity,
-            column,
-            own=Some(row) == host,
-            cause=Some(row) == cause,
-          ),
+          told.may_find(row.entity, own~, cause~) &&
+          told.may_read(row.entity, column, own~, cause~),
           () => "asks for \{at.text()}",
         )
+      }
       // Whoever goes by it looks for a row by it: see `Turn::sought`. A number is only given.
       Key(_, _, _) | Next(_, _, _) => ()
     }
   }
-  let sought = (entity : String, columns : Array[String]) => {
-    look(told.may_look_for(entity, columns), () => {
-      "asks which \{entity} there are by \{columns.join(", ")}"
-    })
+  for at in one.before {
+    asked(at, None)
   }
   for set in one.sets {
-    sought(set.0, [set.1])
+    let (entity, within, with_new, by) = set
+    look(told.may_go_through(entity, within, with_new~, by~), () => {
+      "goes through the \{entity} of one \{within}"
+    })
   }
   for one, _ in one.aside {
     asked(one.0, Some(one.1))
@@ -368,13 +369,16 @@ fn Work::as_told(self : Work, one : Piece) -> Unit raise @run.Stop {
       asked(at, host)
     }
     for one, _ in part.turn.sought {
-      sought(one.0, one.1)
+      let (entity, columns) = one
+      look(told.may_look_for(entity, columns), () => {
+        "asks which \{entity} there are by \{columns.join(", ")}"
+      })
     }
     for row, _ in part.turn.bore {
       look(told.may_bear(row.entity), () => "makes \{There(row).text()}")
     }
     let wrote = part.turn.wrote
-    for at, _ in wrote {
+    for at, how in wrote {
       match at {
         // It is only written that it goes: what comes is in `bore`.
         There(row) =>
@@ -386,7 +390,13 @@ fn Work::as_told(self : Work, one : Piece) -> Unit raise @run.Stop {
           look(
             part.turn.bore.contains(row) ||
             wrote.contains(There(row)) ||
-            told.may_write(row.entity, column, own=Some(row) == host),
+            (
+              told.may_write(row.entity, column, own=Some(row) == host) &&
+              (
+                !(how is Adds) ||
+                told.may_add(row.entity, column, own=Some(row) == host)
+              )
+            ),
             () => "writes \{at.text()}",
           )
         // Who has a key changes with what stands in its columns, or with the row.

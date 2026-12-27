@@ -368,8 +368,8 @@ impl @eval.View for Eyes with fn newborn(self, row) {
   match at {
     Some(Row(key) | Kept(key, _) | Caused(key, _)) =>
       self.work.made.contains(key)
-    // One that is only foretold; a payload is no row.
-    Some(Given(_, _, _)) => self.hint
+    // One that is only foretold, or would come if the rule were the first; a payload is no row.
+    Some(Given(_, _, _)) => self.hint || !(row is (Event | Was))
     None => raise Wrong("there is no such row here")
   }
 }

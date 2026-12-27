@@ -340,7 +340,12 @@ async fn Work::lines_ahead(
     if @land.line_in_sql(d) is None {
       store.lacks.sets[set] = ()
     } else if !(store.firsts.get(at) is Some((many, _)) && many > touched) {
-      store.lacks.firsts[at] = touched + 1
+      // Those of which as many are asked for are read by one statement: so there are not as many numbers as lines.
+      let mut many = 1
+      while many <= touched {
+        many *= 2
+      }
+      store.lacks.firsts[at] = many
     }
   }
   if !store.lacks.is_empty() {
