@@ -132,11 +132,15 @@ fn Judge::hear(self : Judge, l : Int32) -> Unit {
       return None
     }
     let kinds = x.shared(y)
+    // Which of two refusals is told is all that hangs on who is first.
+    let refuse = kinds is [] && @order.may_refuse(a) && @order.may_refuse(b)
+    let kinds = if refuse { x.both_ask(y) } else { kinds }
     guard kinds is [_, ..] &&
       all.iter().any(d => others.iter().any(e => !(self.near(d, e) is []))) else {
       return None
     }
     let said = facts.says_of(a, b, kinds)
+    guard !(refuse && said.count is []) else { return None }
     between[(a.name, b.name)] = said
     between[(b.name, a.name)] = said
     Some(said)

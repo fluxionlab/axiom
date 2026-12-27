@@ -4,6 +4,9 @@
 // for the pen of the row it stands in, and for that of the rows that move it. So whoever binds the rules cannot put them in
 // an order at the rows of somebody else by giving both a turn at his own.
 //
+// Two that may both refuse, and else have nothing to do with each other, are put in order by whoever has a say in what
+// both go by: which of them is first is which refusal is told.
+//
 // Of two rules only the turns count that one pen has given to both, where that pen has a say in something that both have
 // to do with. The places that two pens have given are never compared. All that count have to say the same.
 //
@@ -142,9 +145,33 @@ pub fn Touches::shared(self : Touches, other : Touches) -> Array[Kind] {
 }
 
 ///|
+/// All that both go by.
+pub fn Touches::both_ask(self : Touches, other : Touches) -> Array[Kind] {
+  self.asks.keys().filter(kind => other.asks.contains(kind)).collect()
+}
+
+///|
+/// Whether it says of any case that all is refused.
+pub fn may_refuse(step : @plan.StepPlan) -> Bool {
+  step.host is (Each({ missing: Some(_), .. }) | Each({ if_none: Some(_), .. })) ||
+  step
+  .branches()
+  .iter()
+  .any(branch => {
+    match branch.1 {
+      Refuse(_) => true
+      Apply(effects) =>
+        effects.iter().any(e => e is Moves(or_refuse=Some(_), ..))
+      Skip(_) => false
+    }
+  })
+}
+
+///|
 /// What two rules of one layer have to do with each other, and who has a say in which of them is first.
 pub(all) struct Between {
-  /// All of which one may write what the other writes or goes by. Empty where they are nothing to each other.
+  /// All of which one may write what the other writes or goes by; of two that only may both refuse, what both go by. Empty
+  /// where they are nothing to each other.
   kinds : Array[Kind]
   /// The pens that have given both a turn, as they are written.
   pens : Array[String]

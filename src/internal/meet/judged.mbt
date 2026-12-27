@@ -46,9 +46,7 @@ fn Heard::add(
   decides : Bool,
   meets : Bool,
 ) -> Unit {
-  let (before, met) = self.of
-    .get((rule, pen, rows))
-    .unwrap_or((false, false))
+  let (before, met) = self.of.get((rule, pen, rows)).unwrap_or((false, false))
   self.of[(rule, pen, rows)] = (before || decides, met || meets)
 }
 

@@ -55,6 +55,8 @@ pub fn may_be_one(&Ground, Place, Place) -> Bool
 
 pub fn may_hold(&Ground, @plan.StepPlan, @plan.Ast, Map[String, Holding]) -> Bool
 
+pub fn may_refuse(@plan.StepPlan) -> Bool
+
 pub fn meets_handed(&Ground, May, May) -> Array[Place]
 
 pub fn names_of(Map[String, Holding]) -> Map[String, @plan.Value]
@@ -375,6 +377,7 @@ pub struct Touches {
   // private fields
 }
 pub fn Touches::add(Self, May) -> Unit
+pub fn Touches::both_ask(Self, Self) -> Array[Kind]
 pub fn Touches::none() -> Self
 pub fn Touches::shared(Self, Self) -> Array[Kind]
 
