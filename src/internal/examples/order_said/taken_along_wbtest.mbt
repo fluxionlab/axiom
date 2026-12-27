@@ -515,10 +515,10 @@ test "a new one goes along only with the one that it is put into" {
     beside((_, _) => @m.none()),
     content="say which is first: which Crate there are; or else nothing to say",
   )
-  // Into one that may be in the one that goes.
+  // Into one that may be in the one that goes, or be that very one: then it has to be there still.
   inspect(
     beside((i, e) => @m.some(e[i.b])),
-    content="say which is first: which Crate there are; or else nothing to say",
+    content="say which is first: which Crate there are; or else say which is first: which Crate there are",
   )
 }
 

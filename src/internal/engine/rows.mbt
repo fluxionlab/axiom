@@ -379,6 +379,7 @@ async fn Work::points_somewhere(
       cells.get(column.name) is Some(Text(id)) else {
       continue
     }
+    self.ledger.saw(There({ entity: to, id, }))
     let there = self.ask(() => self.store.get({ entity: to, id, }) is Some(_))
     guard there else {
       let at = "\{entity.name}.\{column.name}"
