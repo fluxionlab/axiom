@@ -253,6 +253,20 @@ async fn Desk::conclude(
   conclusion : @land.Conclusion,
 ) -> Bool raise @run.Stop {
   self.within(unsure=Anew, async fn(tx) {
+    // Whoever is erased is held before what was received, here as there.
+    if conclusion is (Refused(_) | Differs) && self.has_personal(it.cause) {
+      let told = match (it.cause, it.host) {
+        (Completed(process), Some(host)) =>
+          Map::from_iter(
+            self
+            .owners(tx, process, host, it.cells)
+            .iter()
+            .map(one => (one.0.name, one.1)),
+          )
+        _ => Map([])
+      }
+      @land.whose_now(tx, self.tables, it, told)
+    }
     guard self.ending(tx, it.id) is Some(None) else { return false }
     let at = (self.clock)()
     @land.conclude(tx, self.tables, it.id, conclusion, at~)

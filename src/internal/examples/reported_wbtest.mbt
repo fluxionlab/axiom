@@ -117,18 +117,12 @@ let reported : Array[Example] = [
       "Report: digests its decision makes (digests)", "Report: that the same thing is done once (once=)",
     ],
   ),
-  opened(
+  refused(
     "reported_nobodys",
     "nobody says whose it is",
     reports((_, _, _) => ()),
     [
-      "== callers", "system", "Pupil.name text(0..9) personal of Pupil(id)", "Pupil.state state on|lost erases on lost",
-      "== personal data that is reported, and whose it is", "Report.words: NOBODY'S   [nobody says whose it is: while it is not done, erasing somebody does not reach it, and it is told of among what is unfinished until it is closed (held_by, held_by_one)]",
-      "Pupil: state = lost   [no rule brings one there, so nothing does]", "== interactions",
-      "Report <- system", "  school_id: Slot, anyone's", "  pupil_id: Pupil, anyone's, on its own because \"he may be of another school\"",
-      "== refusals", "berth_taken: another Pupil has the same school_id, number, while state = on",
-      "== declared, and NOT TOLD HERE YET", "Pupil: a key that holds in some states only (while_=)",
-      "Report: digests its decision makes (digests)", "Report: that the same thing is done once (once=)",
+      "C18 Report.words: is personal, and what is reported is kept until it is done, and longer where it cannot be done: say whose it is, or erasing will not find it there. Where an item names him, or a row he is told by, i.held_by(i.arg(..), who); where only a key of his is told, i.held_by_one(i.arg(..), who, by=x => [..])",
     ],
   ),
   refused(

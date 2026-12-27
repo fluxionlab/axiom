@@ -1,5 +1,5 @@
 ///|
-/// The personal data of the payload, each with whose it is.
+/// The personal data of the payload, each with whose it is. No event keeps a secret, whosever it is.
 async fn Work::personal_of(
   self : Work,
   ask : @plan.AskPlan,
@@ -28,7 +28,7 @@ fn personal_in(
 ) -> Unit {
   match (ty, value) {
     (_, Null | Gone) => ()
-    (Personal(_, ..), _) => out.push((at, value))
+    (Personal(of, ..), _) => if !of.secret() { out.push((at, value)) }
     (Secret(_), _) => ()
     (Opt(ty) | NotPersonal(ty, _), _) => personal_in(ty, value, at, out)
     (Edit(ty), One(cells)) =>

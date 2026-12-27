@@ -63,11 +63,15 @@ let named_ : @m.Interaction[Named, Unit, @m.System] = @m.interaction(
   who=@m.system,
   outcome=@m.done(),
   i => {
-    digests: i.digests(@m.digest_key("told")),
-    letter: i.arg("letter", @m.int),
-    guest_id: i.arg_id("guest_id", guest_.name, @m.anyones()),
-    name: i.arg("name", @m.personal(@m.opt(@m.text(least=1, most=50)))),
-    early: i.arg("early", @m.bool),
+    let guest_id = i.arg_id("guest_id", guest_.name, @m.anyones())
+    let name = i.arg("name", @m.personal(@m.opt(@m.text(least=1, most=50))))
+    {
+      digests: i.digests(@m.digest_key("told")),
+      letter: i.arg("letter", @m.int),
+      guest_id,
+      name: i.held_by(name, guest_id),
+      early: i.arg("early", @m.bool),
+    }
   },
   once=@m.reported(i => [i.letter.col()]),
 )
@@ -184,41 +188,54 @@ async test "told once more after it was done, it is known again, whoever was era
 ///|
 async test "refused and left over, it says which personal data in it is of nobody known, until it is closed" {
   on_both("left", async fn(trial, system, one) {
-    let said = try {
-      ignore(
-        trial
-        .app()
-        .dispatch(named_, by=system, [
-          named_.f.letter.to(1L),
-          named_.f.guest_id.to(one),
-          named_.f.name.to(@m.Personal::of(Some("BEA"))),
-          named_.f.early.to(true),
-        ]),
-      )
-      "done"
-    } catch {
-      @m.Refused(code~, ..) => code
-      error => raise error
+    let tell = async fn(letter : Int64, of : @m.Id[Guest], name : String) {
+      try {
+        ignore(
+          trial
+          .app()
+          .dispatch(named_, by=system, [
+            named_.f.letter.to(letter),
+            named_.f.guest_id.to(of),
+            named_.f.name.to(@m.Personal::of(Some(name))),
+            named_.f.early.to(true),
+          ]),
+        )
+        "done"
+      } catch {
+        @m.Refused(code~, ..) => code
+        error => raise error
+      }
     }
-    assert_eq(said, "too_early")
-    ignore(
-      trial.app().dispatch(go_away, by=system, [go_away.f.guest_id.to(one)]),
-    )
-    let kept = async fn() {
+    let kept = async fn(name : String) {
       trial.under().env.driver
       .query(
-        "SELECT 1 FROM \{@names.kernel_table(Personal)} WHERE \"value\" LIKE '%BEA%'",
+        "SELECT 1 FROM \{@names.kernel_table(Personal)} WHERE \"value\" LIKE '%\{name}%'",
         [],
       )
       .length()
     }
-    guard trial.app().unfinished(by=system) is [left] else {
-      fail("one is left over")
+    let left = async fn() {
+      let left = trial
+        .app()
+        .unfinished(by=system)
+        .map(one => (one.why, one.personal))
+      left.sort()
+      left
     }
-    assert_eq((left.why, left.personal), ("too_early", ["name"]))
-    assert_eq(kept(), 1)
-    trial.app().close_leftover(by=system, left, why="he has left")
-    assert_eq(trial.app().unfinished(by=system).length(), 0)
-    assert_eq(kept(), 0)
+    assert_eq(tell(1L, one, "BEA"), "too_early")
+    assert_eq(tell(2L, @m.Id::parse("nobody"), "CARL"), "has_left")
+    assert_eq(left(), [("has_left", ["name"]), ("too_early", [])])
+    assert_eq((kept("BEA"), kept("CARL")), (1, 1))
+    ignore(
+      trial.app().dispatch(go_away, by=system, [go_away.f.guest_id.to(one)]),
+    )
+    // What is of somebody goes with him, and what is of nobody known does not.
+    assert_eq(left(), [("has_left", ["name"]), ("too_early", [])])
+    assert_eq((kept("BEA"), kept("CARL")), (0, 1))
+    for one in trial.app().unfinished(by=system) {
+      trial.app().close_leftover(by=system, one, why="he has left")
+    }
+    assert_eq(left(), [])
+    assert_eq(kept("CARL"), 0)
   })
 }
