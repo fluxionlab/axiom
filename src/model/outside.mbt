@@ -254,6 +254,16 @@ pub fn[E, P, T : OfSomebody, U, K : Ties] Receipt::held_by_host(
 }
 
 ///|
+/// The same of a whole group.
+pub fn[E, P, G, U, K : Ties] Receipt::group_held_by_host(
+  _ : Receipt[E, P],
+  what : Placed[P, G, Fixed],
+  who : Field[E, Id[U], K],
+) -> Placed[P, G, Fixed] {
+  what.owned(who.owner(shared=false, once=false))
+}
+
+///|
 /// The row the request was sent for is that person.
 pub fn[E, P, T : OfSomebody] Receipt::held_by_itself(
   self : Receipt[E, P],

@@ -1046,6 +1046,7 @@ pub struct Receipt[E, P] {
 }
 pub fn[E, P, T] Receipt::col(Self[E, P], String, Type[T]) -> Field[P, T, Fixed]
 pub fn[E, P, G] Receipt::group(Self[E, P], String, Group[G]) -> Placed[P, G, Fixed]
+pub fn[E, P, G, U, K : Ties] Receipt::group_held_by_host(Self[E, P], Placed[P, G, Fixed], Field[E, Id[U], K]) -> Placed[P, G, Fixed]
 pub fn[E, P, T : OfSomebody, U, K : Ties] Receipt::held_by(Self[E, P], Field[P, T, Fixed], Field[P, Id[U], K]) -> Field[P, T, Fixed]
 pub fn[E, P, T : OfSomebody, U, K : Ties] Receipt::held_by_host(Self[E, P], Field[P, T, Fixed], Field[E, Id[U], K]) -> Field[P, T, Fixed]
 pub fn[E, P, T : OfSomebody] Receipt::held_by_itself(Self[E, P], Field[P, T, Fixed]) -> Field[P, T, Fixed]

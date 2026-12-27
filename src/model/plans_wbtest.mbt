@@ -420,6 +420,7 @@ test "whose an item of an answer is: whom it names itself, whom the row names th
   ignore(answer.held_by_itself(answer.col("d", phone)))
   ignore(answer.group("e", some).held_by(who))
   ignore(answer.group("f", some).held_by_itself())
+  ignore(answer.group_held_by_host(answer.group("g", some), kiosk.f.owner))
   let told = c.columns.filter_map(c => {
     guard c.owners is [o] else { return None }
     let through = o.path.hops.map(h => "\{h.via}.").join("")
@@ -434,6 +435,7 @@ test "whose an item of an answer is: whom it names itself, whom the row names th
       #|d: Kiosk.id is a Kiosk
       #|e_phone: Ask.id is a Kiosk
       #|f_phone: Kiosk.id is a Kiosk
+      #|g_phone: Kiosk.owner is a Kiosk
     ),
   )
 }
