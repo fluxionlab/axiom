@@ -144,8 +144,7 @@ pub(all) struct Guess {
   only_about : Bool
   turn : @plan.RowKey?
   own : May
-  keyed : Array[(Place, Taker)]
-  coming : Array[Coming]
+  near : Near
   crowds : Map[String, Map[String, Holding]]
   ways : Map[@plan.RowKey, Array[Array[Int32]]]
   lacks : @ref.Ref[Bool]
@@ -164,7 +163,7 @@ pub(all) struct Known {
   row : @plan.RowKey
   cells : Map[String, Holding]
   so : Map[String, @plan.Value]
-  ways : Array[Array[Int32]]
+  ways : Array[() -> Array[Array[Int32]]]
 }
 
 pub struct Layer {
@@ -195,7 +194,8 @@ pub struct Making {
   // private fields
 }
 pub fn Making::found_by(Self, &Standing, Array[Int32], Int32, Array[Coming]) -> (Array[Coming], Array[(Place, Taker)])
-pub fn Making::of(Array[May]) -> Self
+pub fn Making::near(Self, &Standing, Array[Int32], Int32, Array[Coming]) -> Near
+pub fn Making::of(Array[May], apart? : Bool) -> Self
 pub fn Making::tell(Self, Int32, May) -> Unit
 
 pub(all) struct May {
@@ -222,6 +222,11 @@ pub fn May::done(Self, &Ground, Place) -> Array[Does]
 pub fn May::given_to(Self, @plan.RowKey, String) -> Array[Holding?]
 pub fn May::makes_sure(Self) -> Bool
 pub fn May::new() -> Self
+
+pub struct Near {
+  // private fields
+}
+pub fn Near::listed(Array[Coming], Array[(Place, Taker)]) -> Self
 
 pub(all) struct Numbers {
   places : Places

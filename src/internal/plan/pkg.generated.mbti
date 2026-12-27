@@ -13,6 +13,8 @@ pub fn all_written(Array[ModulePlan]) -> AllWritten
 
 pub fn by_letters(String, String) -> Int32
 
+pub fn[T] mark_of(Map[String, T], (T) -> Value) -> Int32
+
 pub fn version_of(String) -> (String, Int32)?
 
 pub fn version_text(String, Int32) -> String
@@ -1154,6 +1156,7 @@ pub(all) enum Value {
   Gone
 }
 pub fn Value::copy(Self) -> Self
+pub fn Value::mark(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WaitPlan {
