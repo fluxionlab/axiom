@@ -745,6 +745,7 @@ async fn house_by_engine(
     )
   }
   let got = outcome(
+    trial,
     async fn() {
       ignore(
         trial

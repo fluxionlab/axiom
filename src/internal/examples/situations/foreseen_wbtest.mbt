@@ -990,7 +990,7 @@ async test "the rows of a set of which nothing says who is first go by what was"
   // before, whichever is done first.
   asked(
     "each is given its place and is told the total",
-    "1 1 3 h, 2 2 3 p | 0 0",
+    at_the_start("1 1 3 h, 2 2 3 p | 0 0"),
     [(1L, 3L, 0L, H), (2L, 1L, 1L, P)],
     i => {
       [
@@ -1066,10 +1066,12 @@ async test "the rows of a set ask of one of two halls, and one of them moves wha
     })
   })
   // Each finds two in the total. Were the second done first, the first would be passed by.
-  on_both("each goes by the two there were", "refused, by what was", store => {
-    let t = @trial.Trial::open([m], store~, starts_at=start)
+  let expect = "\{at_the_start("refused")}, by what was"
+  on_both("each goes by the two there were", expect, store => {
+    let t = opened_unsaid([m], store)
     let (id, all) = seated(t, 0L, [(1L, 2L, 0L, H), (2L, 1L, 0L, P)])
     let got = outcome(
+      t,
       () => {
         ignore(
           t

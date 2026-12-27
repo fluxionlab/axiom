@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/must-not-compile"
 
-out=$(moon check --target wasm-gc --output-json 2>&1 || true)
+out=$(moon check --target native --output-json 2>&1 || true)
 printf '%s\n' "$out" | python3 -c '
 import collections, json, pathlib, re, sys
 
@@ -46,11 +46,13 @@ if wrong:
 print(f"{len(expected)} lines are refused as marked, and no other")
 '
 
-# An import that is refused stops the whole module, so the one that has to be is a module of its own.
+# An import that is refused stops the whole module, so the ones that have to be are in a module of their own.
 cd ../must-not-import
 out=$(moon check --target wasm-gc 2>&1 || true)
-if [[ "$out" != *'Cannot import internal package'* ]]; then
-  echo "error: a package of another module can import fluxionlab/axiom/internal/plan" >&2
-  exit 1
-fi
+for package in kernel plan; do
+  if [[ "$out" != *"Cannot import internal package fluxionlab/axiom/internal/$package@"* ]]; then
+    echo "error: a package of another module can import fluxionlab/axiom/internal/$package" >&2
+    exit 1
+  fi
+done
 echo "the packages under internal/ cannot be imported from another module"

@@ -107,8 +107,8 @@ fn ushered(
 async test "a key that is worked out from whether somebody counts is known where nobody before it can change that" {
   let of_order = "needs an order"
   let cases : Array[(Before_it, St, Int64, String)] = [
-    (Let_be, P, 2L, "1 5, 2 7"),
-    (Let_be, H, 1L, "1 7, 2 5"),
+    (Let_be, P, 2L, at_the_start("1 5, 2 7")),
+    (Let_be, H, 1L, at_the_start("1 7, 2 5")),
     (Let_be, P, 1L, of_order),
     (Let_be, H, 2L, of_order),
     // It is the other pew by then.
@@ -122,9 +122,10 @@ async test "a key that is worked out from whether somebody counts is known where
       "\{@debug.to_string(before)}, \{@m.Choice::text(st)}, and the pew \{other}",
       expect,
       async fn(store) {
-        let t = @trial.Trial::open([m], store~, starts_at=start)
+        let t = opened_unsaid([m], store)
         let id = t.seed(usher, [@trial.holds(usher.f.st, st)])
         outcome(
+          t,
           () => {
             ignore(
               t

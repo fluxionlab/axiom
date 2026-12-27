@@ -804,13 +804,14 @@ async fn Work::in_order(
       }
     }
   }
-  let name = (hits : Array[Place]) => hits.map(p => p.text()).join(", ")
   if handed.does.length() > 0 {
     for i, may in mays {
       let hits = @order.meets_handed(self, handed, may)
       if hits is [_, ..] {
-        raise @run.Stop::Broken(
-          "NEEDS-ORDER \{calls[i].step.name} ; what the decision hands over meet in \{name(hits)}, and nothing says which of them is first",
+        raise self.needs_order(
+          calls[i].step.name,
+          @order.WHAT_IS_HANDED_OVER,
+          hits,
         )
       }
     }
@@ -822,9 +823,7 @@ async fn Work::in_order(
       }
       let hits = @order.rows_clash(self, may)
       if hits is [_, ..] {
-        raise @run.Stop::Broken(
-          "NEEDS-ORDER \{calls[i].step.name} ; itself meet in \{name(hits)}, and nothing says which of them is first",
-        )
+        raise self.needs_order(calls[i].step.name, calls[i].step.name, hits)
       }
     }
   }
@@ -843,9 +842,7 @@ async fn Work::in_order(
       mays[j],
     )
     if hits is [_, ..] {
-      raise @run.Stop::Broken(
-        "NEEDS-ORDER \{calls[i].step.name} ; \{calls[j].step.name} meet in \{name(hits)}, and nothing says which of them is first",
-      )
+      raise self.needs_order(calls[i].step.name, calls[j].step.name, hits)
     }
     if together {
       beside[i].push(j)
@@ -951,6 +948,24 @@ async fn Work::in_order(
     }
   }
   out
+}
+
+///|
+/// These two meet, and nothing says which is first. The check at the start has told of them, or it is wrong.
+fn Work::needs_order(
+  self : Work,
+  a : String,
+  b : String,
+  hits : Array[Place],
+) -> @run.Stop {
+  let text = "\{a} ; \{if a == b { "itself" } else { b }} meet in \{hits.map(p => p.text()).join(", ")}, and nothing says which of them is first"
+  if self.run.engine.asked is Some(asked) &&
+    !asked.contains((a, b)) &&
+    !asked.contains((b, a)) {
+    Broken("NOT-ASKED-AT-THE-START \{text}")
+  } else {
+    Broken("NEEDS-ORDER \{text}")
+  }
 }
 
 ///|

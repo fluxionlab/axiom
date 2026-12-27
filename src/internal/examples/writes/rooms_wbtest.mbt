@@ -50,6 +50,9 @@ struct Stay {
 let room_taken : @m.Refusal = @m.refusal("room_taken", status=409)
 
 ///|
+let one_twice : @m.Refusal = @m.refusal("one_twice", status=409)
+
+///|
 let stay : @m.Entity[Stay] = @m.entity(
   @m.name("Stay"),
   c => {
@@ -138,7 +141,8 @@ let move_stay : @m.Interaction[MoveStay, Unit, @m.System] = @m.interaction(
 )
 
 ///|
-/// Two change places: each is told where it goes.
+/// Two change places: each is told where it goes. They are two, and that is said: of one that was named twice nothing
+/// would tell where it goes in the end.
 struct MoveTwo {
   one : @m.Field[MoveTwo, @m.Id[Stay], @m.Told]
   one_from : @m.Field[MoveTwo, @m.Time, @m.Told]
@@ -164,6 +168,14 @@ let move_two : @m.Interaction[MoveTwo, Unit, @m.System] = @m.interaction(
     ),
     other_from: i.arg("other_from", @m.time),
     other_until: i.arg("other_until", @m.opt(@m.time)),
+  },
+  checks=i => {
+    [
+      @m.check(
+        x => @m.choose(x[i.one].equals(x[i.other]), @m.lit(false), @m.lit(true)),
+        or_refuse=one_twice,
+      ),
+    ]
   },
   does=(i, _) => {
     [
@@ -343,6 +355,10 @@ async test "a room is let to one at a time, and nothing that is done looks wheth
       "done",
     )
     assert_eq(t.row(stay, first).unwrap()[stay.f.from], hour(2))
+    assert_eq(
+      said_by(() => house.move_both((first, 6, Some(8)), (first, 8, Some(9)))),
+      "one_twice",
+    )
     // Given up, the room is free; and who comes back finds it taken.
     house.turn(give_up, last)
     let instead = house.take(10, Some(12))

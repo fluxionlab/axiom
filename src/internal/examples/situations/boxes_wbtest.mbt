@@ -299,12 +299,15 @@ async test "the second goes by a total out of which the first takes rows" {
     two,
     i => [empty_go(i, None), second_goes(i, None)],
   )
-  sorts("the same, the empty ones first", "1 1 1 0 d, 2 2 2 1 d | 0 - 0", two, i => {
-    [empty_go(i, Some(0)), second_goes(i, Some(1))]
-  })
+  sorts(
+    "the same, the empty ones first",
+    at_the_start("1 1 1 0 d, 2 2 2 1 d | 0 - 0"),
+    two,
+    i => [empty_go(i, Some(0)), second_goes(i, Some(1))],
+  )
   sorts(
     "the same, the empty ones afterwards",
-    "1 1 1 0 d, 2 2 2 1 p | 0 2 0",
+    at_the_start("1 1 1 0 d, 2 2 2 1 p | 0 2 0"),
     two,
     i => [empty_go(i, Some(1)), second_goes(i, Some(0))],
   )
@@ -355,7 +358,7 @@ async test "what the row that caused it holds is changed in the same layer" {
     up(Some(0)),
   ])
   // Whoever reads what another writes, and says nothing of it, reads what was there.
-  sorts("nothing is said", "1 1 1 5 h | 0 1 1", one, hold, then=[
+  sorts("nothing is said", at_the_start("1 1 1 5 h | 0 1 1"), one, hold, then=[
     own(None),
     up(None),
   ])
@@ -568,7 +571,7 @@ async test "whose numbers need no order, and whose do" {
   )
   tells(
     "the decision hands one over, and a rule of the same layer makes one in another box",
-    "1 1 7, 2 1 9",
+    at_the_start("1 1 7, 2 1 9"),
     [],
     [7L],
     first=i => [slip_in(e => e[i.other], _ => @m.lit(9L))],
@@ -690,7 +693,8 @@ async test "two are numbered together only where they are alike in all that is s
         },
       )
     }
-    one("two boxes", "1 1, 2 1", true, false, false)
+    // That these are two boxes is not known at the start, and that these are two days is.
+    one("two boxes", at_the_start("1 1, 2 1"), true, false, false)
     one("one box, and all is alike", "needs an order", false, false, false)
     one("one box, and it is said who is first", "1 2, 2 1", false, false, true)
     one(

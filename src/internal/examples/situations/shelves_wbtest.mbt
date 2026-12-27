@@ -1643,7 +1643,8 @@ fn Shelves::ends(
 async fn Case::is_(self : Case, name : String, expect : String) -> Unit {
   for set in [false, true] {
     let hand = self.by_hand(set)
-    guard (expect == "needs an order" && hand.length() > 1) || hand == [expect] else {
+    guard (expect == "needs an order" && hand.length() > 1) ||
+      hand == [of_the_dispatch(expect)] else {
       fail("\{name}: by hand it comes to \{@debug.to_string(hand)}")
     }
     on_both(name, expect, async fn(store) { self.by_engine(store, set).0 })
@@ -1981,7 +1982,13 @@ async test "a row and what points at it may be removed by two rules" {
   let leading = All_(Of(Two), ByNumber(true), None, false, true)
   for places in [(None, None), (Some(0), Some(1)), (Some(1), Some(0))] {
     case([removes(its, places.0), removes(leading, places.1)]).is_(
-      "both are removed", " | 3, 3",
+      "both are removed",
+      // It is said who is first of them, or it is not.
+      if places.0 is None {
+        at_the_start(" | 3, 3")
+      } else {
+        " | 3, 3"
+      },
     )
   }
   case([removes(its, None)]).is_("the one that leads there stays", "refused")
@@ -2137,7 +2144,8 @@ async test "a new row to which nothing is done reads nothing" {
       } : Case)
   }
   case(2).is_(
-    "it is given two", "1 1 4 0 p, 1 3 2 0 p, 1 1002 1 0 p, 2 2 1 0 h | 2000002, 2",
+    "it is given two",
+    at_the_start("1 1 4 0 p, 1 3 2 0 p, 1 1002 1 0 p, 2 2 1 0 h | 2000002, 2"),
   )
   case(1).is_("it is given one", "needs an order")
 }

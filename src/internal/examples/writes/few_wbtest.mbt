@@ -55,6 +55,45 @@ let pairing : @m.Entity[Pairing] = @m.entity(
 )
 
 ///|
+/// The screen that shows who plays whom. The decision hands over no row of this kind, so a rule can take the one
+/// that is there or make it without its being said who is first.
+struct Board {
+  slot : @m.Field[Board, @m.Id[Slot], @m.Link]
+  screen : @m.Field[Board, String, @m.Fixed]
+  a : @m.Field[Board, @m.Id[User], @m.Link]
+  b : @m.Field[Board, @m.Id[User], @m.Link]
+  no : @m.Field[Board, Int64, @m.Stamped]
+  at : @m.Field[Board, @m.Time, @m.Mutable]
+}
+
+///|
+let board : @m.Entity[Board] = @m.entity(
+  @m.name("Board"),
+  c => {
+    let slot = c.refers("slot_id", slot.name, on_remove=RemoveToo)
+    {
+      slot,
+      screen: c.col("screen", public_(@m.text(least=0, most=20))),
+      a: c.refers("a", user.name),
+      b: c.refers("b", user.name),
+      no: c.sequence("no", within=[slot.col()]),
+      at: c.mutable("at", @m.time),
+    }
+  },
+  keys=b => {
+    [
+      @m.key(
+        [b.slot.col(), b.screen.col()],
+        replays=true,
+        gives_back=[b.no.col()],
+        or_refuse=paired,
+      ),
+      @m.pair_key(b.a, b.b, itself=RefusedAs(themselves), or_refuse=paired),
+    ]
+  },
+)
+
+///|
 let hint_key : @m.DigestKey = @m.digest_key("hints")
 
 ///|
@@ -185,23 +224,23 @@ let pair : @m.Interaction[Pair, @m.OrNumber[SlotState], User] = @m.interaction(
   does=(i, me) => {
     [
       @m.at(
-        pairing,
+        board,
         e => {
           @m.or_born(
             [
-              pairing.f.slot.matches(e[i.slot]),
-              pairing.f.hint.matches(e[i.screen]),
+              board.f.slot.matches(e[i.slot]),
+              board.f.screen.matches(e[i.screen]),
             ],
             [
-              pairing.f.a.from(me.id()),
-              pairing.f.b.from(e[i.other]),
-              pairing.f.at.from(e.now()),
+              board.f.a.from(me.id()),
+              board.f.b.from(e[i.other]),
+              board.f.at.from(e.now()),
             ],
           )
         },
         (p, _) => {
           @m.when(p.newborn(), @m.skip()).otherwise(
-            @m.apply(p.set(pairing.f.at, p.received())),
+            @m.apply(p.set(board.f.at, p.received())),
           )
         },
       ),
@@ -228,6 +267,7 @@ let pair : @m.Interaction[Pair, @m.OrNumber[SlotState], User] = @m.interaction(
 ///|
 let pairings : @m.Module = @m.module_("pairings", [
   pairing.part(),
+  board.part(),
   pair.part(),
   most_games.part(),
 ])

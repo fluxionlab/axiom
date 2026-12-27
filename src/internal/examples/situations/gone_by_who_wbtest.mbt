@@ -376,6 +376,7 @@ async fn KegCase::comes_to(self : KegCase, store : @app.Store) -> String {
   ])
   let cap = trial.under().env.cap
   let got = outcome(
+    trial,
     () => {
       ignore(
         @engine.dispatch(

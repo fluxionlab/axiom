@@ -26,9 +26,33 @@ fn plans(modules : Array[@model.Module]) -> Array[@plan.ModulePlan] {
 }
 
 ///|
-/// What is wrong with the declarations. It opens nothing and needs no database.
+/// What is wrong with the declarations. It opens nothing and needs no database. Whether it is said which of two rules
+/// is first is only looked at where nothing else is wrong.
 pub fn check_all(modules : Array[@model.Module]) -> Array[Finding] {
-  found_in(modules, plans(modules))
+  let plans = plans(modules)
+  let found = found_in(modules, plans)
+  if found is [_, ..] {
+    return found
+  }
+  unsaid(@meet.judged(@check.program(plans)))
+}
+
+///|
+/// Of which rules it is not said which is first, though it matters, and which cannot be looked through.
+fn unsaid(judged : @meet.Judged) -> Array[Finding] {
+  let found : Array[Finding] = judged.asked.map(one => {
+    check: "C73.who_is_first",
+    at: one.who(),
+    what: one.text(),
+  })
+  for root in judged.too_many {
+    found.push({
+      check: "C74.too_many_rules",
+      at: root,
+      what: "more rules come of it than can be looked through, each counted as often as something causes it. Let fewer rules be caused by what others do",
+    })
+  }
+  found
 }
 
 ///|
@@ -54,7 +78,12 @@ fn found_in(
 pub fn listing(modules : Array[@model.Module]) -> String {
   let plans = plans(modules)
   let remarks = @check.remarks(plans).map(f => "\{f.at}: \{f.what}\n")
-  let told = @listing.listing(plans)
+  let judged = if found_in(modules, plans) is [] {
+    Some(@meet.judged(@check.program(plans)))
+  } else {
+    None
+  }
+  let told = @listing.listing(plans, judged~)
   if remarks is [] {
     told
   } else {
@@ -146,6 +175,12 @@ pub async fn App::open_as(
     raise Rejected(found)
   }
   let program = @check.program(plans)
+  let judged = @meet.judged(program)
+  let wrong = unsaid(judged)
+  if wrong is [_, ..] &&
+    !(in_test && cap.opens_what_is_unsaid() && judged.too_many is []) {
+    raise Rejected(wrong)
+  }
   let unwritten : Array[Finding] = @read.unwritten(program, store.dialect()).map(one => {
       check: "open",
       at: one.0,
@@ -209,6 +244,7 @@ pub async fn App::open_as(
       }),
       take_back~,
       both_ways~,
+      asked=judged.asked.map(one => one.two()),
     )
   } catch {
     stop => {

@@ -1,0 +1,9 @@
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/trial",
+}
+
+warnings = "-a"
+
+supported_targets = "native+js"

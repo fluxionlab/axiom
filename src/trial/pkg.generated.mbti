@@ -4,6 +4,7 @@ package "fluxionlab/axiom/trial"
 import {
   "fluxionlab/axiom/app",
   "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/model",
   "moonbitlang/core/json",
 }
@@ -42,6 +43,7 @@ pub async fn[E, P] Trial::goes_silent(Self, @model.Process[E, P], @model.Id[E]) 
 pub fn Trial::layer_notes(Self) -> Array[String]
 pub async fn Trial::loose_ends(Self) -> LooseEnds
 pub async fn Trial::open(Array[@model.Module], store~ : @app.Store, starts_at~ : @model.Time, settings? : Array[@model.SetTo], numbered? : Bool, both_ways? : Bool) -> Self raise @app.Rejected
+pub async fn Trial::open_as(Array[@model.Module], @kernel.Cap, store~ : @app.Store, starts_at~ : @model.Time, settings? : Array[@model.SetTo], numbered? : Bool, both_ways? : Bool) -> Self raise @app.Rejected
 pub async fn Trial::pass(Self, @model.Span) -> Unit
 pub async fn[E] Trial::row(Self, @model.Entity[E], @model.Id[E]) -> @model.Row[E]?
 pub async fn[E] Trial::rows(Self, @model.Entity[E]) -> Array[@model.Row[E]]

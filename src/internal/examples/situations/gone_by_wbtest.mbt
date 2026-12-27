@@ -213,6 +213,7 @@ async fn tins_come_to(
   ])
   let cap = trial.under().env.cap
   let got = outcome(
+    trial,
     () => {
       ignore(
         @engine.dispatch(
@@ -262,9 +263,12 @@ async test "whether an order has to be said does not hang on what stands in a co
         "needs an order"
       } else {
         match goes_by {
-          NewNumber(_) => "3 3 0, 5 3 0, 7 3 0"
-          NewInTheSet(_) => "3 3 0, 5 3 0"
-          _ => "3 3 2"
+          NewNumber(WrittenOut) => "3 3 0, 5 3 0, 7 3 0"
+          NewInTheSet(WrittenOut) => "3 3 0, 5 3 0"
+          // What is written out is known at the start, and what stands in a column is not.
+          NewNumber(_) => at_the_start("3 3 0, 5 3 0, 7 3 0")
+          NewInTheSet(_) => at_the_start("3 3 0, 5 3 0")
+          _ => at_the_start("3 3 2")
         }
       }
       on_both(

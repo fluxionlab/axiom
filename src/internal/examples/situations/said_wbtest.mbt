@@ -24,7 +24,7 @@ async fn said(
       fail("\{name}: by hand it comes to \{@debug.to_string(hand)}")
     }
   } else {
-    guard hand is [one] && one == expect else {
+    guard hand is [one] && one == of_the_dispatch(expect) else {
       fail(
         "\{name}: by hand it comes to \{@debug.to_string(hand)}, and not to \{expect}",
       )
@@ -356,7 +356,7 @@ async test "the second run of a rule takes another arm because of the first" {
       ),
     ],
     [(1L, 2L, 0L, "p")],
-    "1 0 2 h | 10001",
+    at_the_start("1 0 2 h | 10001"),
     by=[2L, 3L],
     most=1L,
   )
@@ -454,13 +454,13 @@ async test "whether one ever reads the total is told by what is written, and not
           "it makes the stool itself",
           [reads_unless_small(OrMake(7L), None)],
           [one],
-          "1 1 0 p, 7 1 0 p | 0",
+          at_the_start("1 1 0 p, 7 1 0 p | 0"),
         ),
         (
           "it makes the stool itself, and asks for the number that never changes of what has caused it",
           [{ ..reads_unless_small(OrMake(7L), None), cond: NBy, }],
           [one],
-          "1 1 0 p, 7 1 0 p | 0",
+          at_the_start("1 1 0 p, 7 1 0 p | 0"),
         ),
         (
           "the stool has been there, with a small number",
@@ -475,7 +475,7 @@ async test "whether one ever reads the total is told by what is written, and not
             reads_unless_small(ByK(7L, true), Some(1)),
           ],
           [one],
-          "1 1 0 p, 7 4 0 p | 0",
+          at_the_start("1 1 0 p, 7 4 0 p | 0"),
         ),
         (
           "one before it has made the stool, and given it what the payload says",
@@ -502,7 +502,7 @@ async test "whether one ever reads the total is told by what is written, and not
       ([], _) => "several ends: \{hand.join("; ")}"
       (_, _) => asked
     }
-    guard by_hand == expect else {
+    guard by_hand == of_the_dispatch(expect) else {
       fail("\{name}: by hand it is \{by_hand}, and not \{expect}")
     }
     on_both(name, expect, store => {
@@ -536,7 +536,7 @@ async test "whether one ever reads the total is told by a number that never chan
         (
           "its number is less than three",
           KLess(3L),
-          "1 2 - -, 2 3 - - | 5 2 | ",
+          at_the_start("1 2 - -, 2 3 - - | 5 2 | "),
         ),
         ("its number is not less than two", KLess(2L), asked),
         ("what may change is less than three", FewIn(3L), asked),
@@ -557,7 +557,7 @@ async test "whether one ever reads the total is told by a number that never chan
       ([], all) => "several ends: \{all.join("; ")}"
       (_, _) => asked
     }
-    guard by_hand == expect else {
+    guard by_hand == of_the_dispatch(expect) else {
       fail("\{name}: by hand it is \{by_hand}, and not \{expect}")
     }
     on_both(name, expect, store => {

@@ -113,8 +113,8 @@ async test "to say who is first asks for no order among the rows that was not as
   let of_order = "needs an order"
   let cases = []
   let same : Array[(With_buns, Array[(St, Int32?)], String)] = [
-    (Done_with, [(P, None), (P, None)], "1 d, 2 d"),
-    (Eaten, [(D, None), (H, None), (P, Some(0))], "1 d, 2 h"),
+    (Done_with, [(P, None), (P, None)], at_the_start("1 d, 2 d")),
+    (Eaten, [(D, None), (H, None), (P, Some(0))], at_the_start("1 d, 2 h")),
     (Held_too, [(P, None), (P, None)], "1 h, 2 h"),
   ]
   for one in same {
@@ -174,7 +174,7 @@ async test "to say who is first asks for no order among the rows that was not as
       "\{@debug.to_string(one.does)}, and \{first} is said to be first",
       one.comes_to,
       async fn(store) {
-        let t = @trial.Trial::open([m], store~, starts_at=start)
+        let t = opened_unsaid([m], store)
         let on = t.seed(salver, [])
         let ids = []
         for i, a_bun in one.buns {
@@ -188,6 +188,7 @@ async test "to say who is first asks for no order among the rows that was not as
           )
         }
         outcome(
+          t,
           () => {
             ignore(
               t

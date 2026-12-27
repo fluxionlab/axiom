@@ -621,6 +621,7 @@ async fn done_by(
     )
   }
   let got = outcome(
+    trial,
     async fn() {
       ignore(
         trial

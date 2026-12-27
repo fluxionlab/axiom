@@ -270,6 +270,7 @@ async fn lockers_come_to(
   ])
   let cap = trial.under().env.cap
   let got = outcome(
+    trial,
     () => {
       ignore(
         @engine.dispatch(

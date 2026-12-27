@@ -134,7 +134,8 @@ async test "a total of a hall in which neither of the two changes anything" {
   let two = (a : @m.Step[Halls], b : @m.Step[Halls]) => {
     (w : @m.Wiring) => w.when_asked(halls, (_, _) => [a, b])
   }
-  let apart = "1 6 0, 3 4 6, 4 2 0, 13 1 0 | 1 6, 2 7"
+  // At the start it is not known that these are two halls.
+  let apart = at_the_start("1 6 0, 3 4 6, 4 2 0, 13 1 0 | 1 6, 2 7")
   let name = "one changes something in the one hall, and the other makes a stool and reads"
   in_halls("\{name}", apart, two(adds(1L, h.hall), tells), ask_halls)
   in_halls("\{name}, turned", apart, two(tells, adds(1L, h.hall)), ask_halls)
@@ -186,7 +187,7 @@ async test "a total of a hall in which no two rows of a set change anything" {
   }
   in_halls(
     "one set, and one row of it makes a stool in the one hall",
-    "1 5 0, 3 4 1, 4 2 6, 13 1 0, 24 1 0 | 1 6, 2 7",
+    at_the_start("1 5 0, 3 4 1, 4 2 6, 13 1 0, 24 1 0 | 1 6, 2 7"),
     set((_, e) => e[h.hall]),
     ask_halls,
   )

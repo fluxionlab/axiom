@@ -118,14 +118,22 @@ async test "two that take the row with one number or make it" {
     meet(ask, made(AddsTold), made(AddsTold))
     // There is one, and it stays: both find it.
     let there = (with_ : With, n : Int64) => Looks(1L, with_, as_new(n))
-    meet("1 8 p, 2 0 p | 0", there(Adds(1L), 0L), there(Adds(2L), 7L))
-    meet("1 6 p, 2 0 p | 0", there(Adds(1L), 0L), there(Nothing, 0L))
+    meet(
+      at_the_start("1 8 p, 2 0 p | 0"),
+      there(Adds(1L), 0L),
+      there(Adds(2L), 7L),
+    )
+    meet(
+      at_the_start("1 6 p, 2 0 p | 0"),
+      there(Adds(1L), 0L),
+      there(Nothing, 0L),
+    )
     // Done with, it has its number still, unless the key has a condition.
     meet(
       if held {
         ask
       } else {
-        "1 1 d, 2 0 p | 0"
+        at_the_start("1 1 d, 2 0 p | 0")
       },
       there(Ends, 0L),
       there(PutTo(1L), 0L),
@@ -142,7 +150,7 @@ async test "two that take the row with one number or make it" {
   meet(ask, sure(Nothing, 0L), made(Nothing, n=7L))
   meet(ask, sure(Nothing, 0L), made(Nothing, pass=true))
   meet(
-    "1 7 p, 2 0 p | 0",
+    at_the_start("1 7 p, 2 0 p | 0"),
     Sure(1L, Adds(1L), 0L),
     Looks(1L, Adds(1L), as_new(0L)),
   )
@@ -150,7 +158,11 @@ async test "two that take the row with one number or make it" {
   meet("\{rest}, 8 3 p | 0", sure(Adds(1L), 0L), sure(Adds(2L), 0L))
   meet(ask, sure(Adds(1L), 0L), sure(Adds(1L), 7L))
   meet(ask, sure(Twice, 7L), sure(Adds(1L), 7L))
-  meet("1 7 p, 2 0 p | 0", Sure(1L, Adds(1L), 0L), Sure(1L, Adds(1L), 7L))
+  meet(
+    at_the_start("1 7 p, 2 0 p | 0"),
+    Sure(1L, Adds(1L), 0L),
+    Sure(1L, Adds(1L), 7L),
+  )
 }
 
 ///|
@@ -238,7 +250,12 @@ async test "two that have to do with different numbers do not meet" {
     let meet = async fn(expect, a, b) { boats_meet(expect, held, [a, b]) }
     // The number it is given is written down, and so is that by which it is found.
     meet("1 6 p, 3 0 p | 0", looks(2L, Comes(3L)), looks(1L, Adds(1L)))
-    meet("1 6 p, 3 0 p | 0", To(1, Comes(3L)), looks(1L, Adds(1L)))
+    // Which boat it is told is not known at the start: with another it would be the one that is looked for.
+    meet(
+      at_the_start("1 6 p, 3 0 p | 0"),
+      To(1, Comes(3L)),
+      looks(1L, Adds(1L)),
+    )
     meet("1 6 p, 2 0 p, 8 0 p | 0", looks(8L, Comes(3L)), looks(1L, Adds(1L)))
     meet("3 5 p, 4 0 p | 0", looks(1L, Comes(3L)), looks(2L, Comes(4L)))
     // Whoever finds a row by its number and removes it, leaves that number.
@@ -378,8 +395,8 @@ async test "a key of two columns, which are written together or each by another"
   pegs("it comes there", ask, 2L, 3L, both, 1)
   pegs("it was there", ask, 1L, 1L, both, 1)
   // It is never there, for both are written at once.
-  pegs("not half of the way", "2 1 0, 2 3 5", 2L, 1L, both, 1)
-  pegs("nor the other half", "1 3 0, 2 3 5", 1L, 3L, both, 1)
+  pegs("not half of the way", at_the_start("2 1 0, 2 3 5"), 2L, 1L, both, 1)
+  pegs("nor the other half", at_the_start("1 3 0, 2 3 5"), 1L, 3L, both, 1)
   // Neither of the two knows where it comes to, and nor does the one that looks.
   let each = (x : @m.Host[Peg, Shift], e : @m.Event[Peg, Shift]) => {
     [[x.set(f.a, e[shift.f.a])], [x.set(f.b, @m.lit(3L))]]

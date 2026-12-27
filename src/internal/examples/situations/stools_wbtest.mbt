@@ -1027,7 +1027,7 @@ async fn engine_does(
       ]),
     )
   }
-  let got = outcome(() => pushed(trial, id, by), async fn() {
+  let got = outcome(trial, () => pushed(trial, id, by), async fn() {
     let stools = found(
       trial,
       "SELECT \"k\", \"n\", \"m\", \"st\" FROM \{@names.table("Stool")} ORDER BY \"k\"",

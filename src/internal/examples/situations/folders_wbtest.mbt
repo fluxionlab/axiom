@@ -194,7 +194,7 @@ fn gives_five(k : Int64, place : Int32?) -> @m.Step[File_] {
 async test "what goes along with a row is told as well as the row itself" {
   files(
     "two folders go, each with its own sheets",
-    " |  | 0 0",
+    at_the_start(" |  | 0 0"),
     [(0, 1L, 1L, None), (0, 2L, 1L, None), (1, 3L, 1L, None)],
     i => [folder_goes(i.one, None), folder_goes(i.two, None)],
   )
@@ -211,14 +211,14 @@ async test "what goes along with a row is told as well as the row itself" {
   for one in [(0, 1), (1, 0)] {
     files(
       "a sheet that would go with either, the folders one after the other",
-      " |  | 0 0",
+      at_the_start(" |  | 0 0"),
       either,
       i => [folder_goes(i.one, Some(one.0)), folder_goes(i.two, Some(one.1))],
     )
   }
   files(
     "a folder goes, and a sheet of the other is written to",
-    "2 5 | 2 5 | 0 0",
+    at_the_start("2 5 | 2 5 | 0 0"),
     [(0, 1L, 1L, None), (1, 2L, 1L, None)],
     i => [folder_goes(i.one, None), gives_five(2L, None)],
   )
@@ -234,15 +234,24 @@ async test "what goes along with a row is told as well as the row itself" {
   files("the last of eight in a line is written to", "needs an order", line, i => {
     [folder_goes(i.one, None), gives_five(8L, None)]
   })
-  files("one beside the line is written to", "9 5 | 2 5 | 0 0", line, i => {
-    [folder_goes(i.one, None), gives_five(9L, None)]
-  })
-  files("it is written to first, and then it goes", "9 1 | 2 1 | 0 0", line, i => {
-    [folder_goes(i.one, Some(1)), gives_five(8L, Some(0))]
-  })
-  files("it has gone when it would be written to", "9 1 | 2 1 | 0 0", line, i => {
-    [folder_goes(i.one, Some(0)), gives_five(8L, Some(1))]
-  })
+  files(
+    "one beside the line is written to",
+    at_the_start("9 5 | 2 5 | 0 0"),
+    line,
+    i => [folder_goes(i.one, None), gives_five(9L, None)],
+  )
+  files(
+    "it is written to first, and then it goes",
+    at_the_start("9 1 | 2 1 | 0 0"),
+    line,
+    i => [folder_goes(i.one, Some(1)), gives_five(8L, Some(0))],
+  )
+  files(
+    "it has gone when it would be written to",
+    at_the_start("9 1 | 2 1 | 0 0"),
+    line,
+    i => [folder_goes(i.one, Some(0)), gives_five(8L, Some(1))],
+  )
 }
 
 ///|
@@ -284,7 +293,8 @@ async test "a sheet found by its number goes, and one pinned to it" {
     one in [
       (1L, "needs an order"),
       (2L, "needs an order"),
-      (3L, "3 1 | 1 0, 2 1 | 0 0"),
+      // The one that goes along might have this number.
+      (3L, at_the_start("3 1 | 1 0, 2 1 | 0 0")),
     ] {
     files("number \{one.0} is looked for", one.1, pinned, i => {
       [goes, looks(i, one.0)]
@@ -299,7 +309,7 @@ async test "a sheet found by its number goes, and one pinned to it" {
 async test "a row by whose going a number comes free is not the one that has it then" {
   files(
     "the drawer is told what the folder had",
-    " | 2 0 | 1 0",
+    at_the_start(" | 2 0 | 1 0"),
     [(0, 8L, 1L, None)],
     i => {
       [
@@ -339,7 +349,7 @@ async test "how far a rule reaches does not hang on what has been read already" 
   }
   files(
     "the drawer of the folder the sheet is in is another one",
-    "1 1 | 1 0, 2 1 | 3 0, 4 0",
+    at_the_start("1 1 | 1 0, 2 1 | 3 0, 4 0"),
     [(1, 1L, 1L, None)],
     both,
     apart=true,

@@ -74,7 +74,7 @@ async fn on_both(
 fn stopped_by(why : String) -> String {
   // What came of it the other way round is told in this one, and may be any of those below: that the two ways
   // differ is an error of the engine, whatever the other way has come to.
-  if why.contains("ORDER-SHOWS") {
+  if why.contains("ORDER-SHOWS") || why.contains("NOT-ASKED-AT-THE-START") {
     "BROKEN \{why}"
   } else if why.contains("NEEDS-ORDER") {
     "needs an order"
@@ -88,8 +88,64 @@ fn stopped_by(why : String) -> String {
 }
 
 ///|
-/// What came of a dispatch: what `rows` reads afterwards, or in a few words why nothing has.
+/// Opens it, though it may not be said of all rules which is first. That is how it is seen that a dispatch asks for
+/// no order that the check at the start has not asked for: it stops with other words then (`stopped_by`).
+async fn opened_unsaid(
+  modules : Array[@m.Module],
+  store : @app.Store,
+  both_ways~ : Bool = true,
+) -> @trial.Trial raise @app.Rejected {
+  @trial.Trial::open_as(
+    modules,
+    @kernel.Cap::for_what_is_unsaid(),
+    store~,
+    starts_at=start,
+    both_ways~,
+  )
+}
+
+///|
+/// Whether an application like this is not opened, for it is not said of all its rules which is first.
+fn asked_at_the_start(trial : @trial.Trial) -> Bool {
+  trial.under().asked is Some([_, ..])
+}
+
+///|
+/// What is told where only the check at the start asks for an order: with these rows the rules do not meet, and with
+/// others they do.
+const ONLY_AT_THE_START : String = ", though the start asks for an order"
+
+///|
+fn at_the_start(rows : String) -> String {
+  "\{rows}\{ONLY_AT_THE_START}"
+}
+
+///|
+/// The dispatch alone, without what the start asks for: that is what is worked out by hand.
+fn of_the_dispatch(outcome : String) -> String {
+  outcome.strip_suffix(ONLY_AT_THE_START).map_or(outcome, x => x.to_owned())
+}
+
+///|
+/// What came of a dispatch: what `rows` reads afterwards, or in a few words why nothing has. And whether the
+/// application would not even have been opened, for an order that this dispatch does not ask for.
 async fn outcome(
+  trial : @trial.Trial,
+  dispatch : async () -> Unit,
+  rows : async () -> String,
+) -> String {
+  let got = came_to(dispatch, rows)
+  if got != "needs an order" &&
+    !got.has_prefix("BROKEN") &&
+    asked_at_the_start(trial) {
+    "\{got}\{ONLY_AT_THE_START}"
+  } else {
+    got
+  }
+}
+
+///|
+async fn came_to(
   dispatch : async () -> Unit,
   rows : async () -> String,
 ) -> String {
@@ -331,11 +387,11 @@ async fn came(
   go : async (@trial.Trial) -> Unit,
 ) -> Unit {
   on_both(name, expect, async fn(store) {
-    let trial = @trial.Trial::open([m], store~, starts_at=start) catch {
+    let trial = opened_unsaid([m], store) catch {
       @app.Rejected(found) =>
         return "not opened: \{found.map(f => "\{f}").join("; ")}"
     }
-    let got = outcome(() => go(trial), async fn() {
+    let got = outcome(trial, () => go(trial), async fn() {
       let out = []
       for one in tables {
         out.push(

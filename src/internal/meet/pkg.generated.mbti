@@ -35,6 +35,7 @@ pub(all) struct Meeting {
 }
 pub fn Meeting::is_only_listed(Self) -> Bool
 pub fn Meeting::text(Self) -> String
+pub fn Meeting::two(Self) -> (String, String)
 pub fn Meeting::who(Self) -> String
 
 pub struct Rules {

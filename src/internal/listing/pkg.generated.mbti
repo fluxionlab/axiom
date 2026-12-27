@@ -2,11 +2,12 @@
 package "fluxionlab/axiom/internal/listing"
 
 import {
+  "fluxionlab/axiom/internal/meet",
   "fluxionlab/axiom/internal/plan",
 }
 
 // Values
-pub fn listing(Array[@plan.ModulePlan]) -> String
+pub fn listing(Array[@plan.ModulePlan], judged~ : @meet.Judged?) -> String
 
 // Errors
 

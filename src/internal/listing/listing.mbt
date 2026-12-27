@@ -141,9 +141,27 @@ fn read_anew(modules : Array[@plan.ModulePlan]) -> Array[Array[String]] {
 }
 
 ///|
+/// Two of one place, which may be alike in all that the order goes by.
+fn told_by_ids(one : @meet.Meeting) -> Array[String] {
+  ["\{one.who()}: \{one.text()}"]
+}
+
+///|
+/// A way on which a rule causes itself again. How often it goes round nobody can tell from the declarations.
+fn comes_back(way : (String, Array[String])) -> Array[String] {
+  [
+    "\{way.1.join(" > ")}: when \{way.0}, the last of them has been there before. It is done the second time as well, and where it comes back once more all of it is stopped and nothing is written",
+  ]
+}
+
+///|
 /// The whole listing. Its order goes by name, not by the order of the declarations or by how they
-/// are divided into modules.
-pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
+/// are divided into modules. `judged`: what the check comes to of which rule is first; none where the declarations have
+/// other mistakes, for it is not asked then.
+pub fn listing(
+  modules : Array[@plan.ModulePlan],
+  judged~ : @meet.Judged?,
+) -> String {
   let entities = []
   let limits : Array[@plan.LimitsPlan] = []
   let interactions : Array[@plan.AskPlan] = []
@@ -191,6 +209,14 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
     ..section("refusals", codes),
     ..section("rows of which no record is kept", unrecorded(modules)),
     ..section("read when it is sent", read_anew(modules)),
+    ..section(
+      "rules of which the ids may tell which is first",
+      judged.map_or([], j => j.ties.map(told_by_ids)),
+    ),
+    ..section(
+      "rules that come back to themselves",
+      judged.map_or([], j => j.round.map(comes_back)),
+    ),
     ..section(
       "declared, and NOT TOLD HERE YET",
       unbuilt(modules).map(line => [line]),

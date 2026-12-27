@@ -330,6 +330,7 @@ async fn[I] pagers_come_to(
   let cap = t.under().env.cap
   let tries = Tries::new("pagers")
   let got = outcome(
+    t,
     () => {
       ignore(
         @engine.dispatch(

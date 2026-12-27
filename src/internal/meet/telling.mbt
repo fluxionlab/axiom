@@ -62,10 +62,19 @@ pub fn Meeting::is_only_listed(self : Meeting) -> Bool {
 }
 
 ///|
+/// The names of the two, as a dispatch that is stopped for them has them.
+pub fn Meeting::two(self : Meeting) -> (String, String) {
+  match self.why {
+    Handed => (self.a, @order.WHAT_IS_HANDED_OVER)
+    _ => (self.a, self.b)
+  }
+}
+
+///|
 /// Which two it is, without the case.
 pub fn Meeting::who(self : Meeting) -> String {
   match self.why {
-    Handed => "\{self.a} ; what the decision hands over"
+    Handed => "\{self.a} ; \{@order.WHAT_IS_HANDED_OVER}"
     Rows => "\{self.a} ; itself, for two rows of its set"
     _ =>
       if self.a == self.b {

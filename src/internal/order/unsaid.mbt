@@ -31,6 +31,10 @@ pub fn either_way(a : Act, b : Act, asks : Bool) -> Bool {
 }
 
 ///|
+/// The other one, where what meets with a rule is a row that the decision hands over.
+pub const WHAT_IS_HANDED_OVER : String = "what the decision hands over"
+
+///|
 /// Whether both are one transition: out of the same states into the same one, and the same is written
 /// along with it and born of it. The values may be others, as those of a parameter are.
 pub fn same_way(

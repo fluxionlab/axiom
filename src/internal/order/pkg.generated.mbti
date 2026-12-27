@@ -10,6 +10,8 @@ import {
 // Values
 pub const ANY : String = "*"
 
+pub const WHAT_IS_HANDED_OVER : String = "what the decision hands over"
+
 pub fn about_one(&Ground, May, May) -> Bool
 
 pub fn adds_to(String, @plan.Ast) -> @plan.Ast?

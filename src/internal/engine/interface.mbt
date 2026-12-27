@@ -22,6 +22,9 @@ pub struct Engine {
   priv broke : Array[String]
   /// Test support: what this rule may do is not foreseen.
   priv overlooks : String?
+  /// Of which two rules the check at the start asks which is first. In service there are none, for no such application is
+  /// opened. `None`: it has not been asked.
+  asked : Array[(String, String)]?
 }
 
 ///|
@@ -62,7 +65,7 @@ pub fn Engine::unheard(self : Engine) -> Int32 {
 ///|
 /// Raises when the database is not that of this application, and when a piece of code is missing.
 /// `both_ways` counts in a test only: whatever nothing says the order of is done the other way round
-/// as well, and has to come to the same.
+/// as well, and has to come to the same. `asked`: what the check at the start has come to, see `Engine`.
 pub async fn Engine::open(
   env : @run.Env,
   codes : @code.Codes,
@@ -70,6 +73,7 @@ pub async fn Engine::open(
   take_back~ : Bool,
   connection_within~ : Int32 = 10_000,
   both_ways~ : Bool = true,
+  asked? : Array[(String, String)],
 ) -> Engine raise @run.Stop {
   let missing = codes_missing(env.program, codes)
   guard missing is [] else {
@@ -91,6 +95,7 @@ pub async fn Engine::open(
     notes: [],
     broke: [],
     overlooks: None,
+    asked,
   }
 }
 

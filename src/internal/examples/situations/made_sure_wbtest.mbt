@@ -117,7 +117,7 @@ async test "two that make sure of one row, each in its own way" {
       one(ways.0, 0L, None),
       one(ways.1, 1L, None),
       none=unsaid,
-      one="7 5",
+      one=at_the_start("7 5"),
     )
     of_seven(
       "all alike, and nothing more",
@@ -149,7 +149,7 @@ async test "two that make sure of one row, each in its own way" {
     one(ByKey, 0L, Some(1L)),
     one(ByKey, 0L, Some(2L)),
     none=unsaid,
-    one="7 8",
+    one=at_the_start("7 8"),
   )
   // The first makes it and does nothing more: 0; the other way about it is found, and 1 is added.
   of_seven(
@@ -157,7 +157,7 @@ async test "two that make sure of one row, each in its own way" {
     one(ByKey, 0L, Some(1L)),
     one(ByKey, 0L, None),
     none=unsaid,
-    one="7 6",
+    one=at_the_start("7 6"),
   )
   // One goes on with the new one, and the other does nothing to what it finds: 0 + 1, whoever is first.
   of_seven(
@@ -173,7 +173,7 @@ async test "two that make sure of one row, each in its own way" {
     one(OrBorn, 0L, None),
     one(ByKey, 0L, Some(1L)),
     none=unsaid,
-    one="7 6",
+    one=at_the_start("7 6"),
   )
   // Both do the same to a row that they find, and yet it is 0 + 1 + 1 or 0 + 1.
   let both = (one(OrBorn, 0L, Some(1L)), one(ByKey, 0L, Some(1L)))
@@ -182,7 +182,7 @@ async test "two that make sure of one row, each in its own way" {
     both.0,
     both.1,
     none=unsaid,
-    one="7 7",
+    one=at_the_start("7 7"),
   )
   of_seven(
     "one goes on, and both do the same, and it is first",

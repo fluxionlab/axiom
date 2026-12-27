@@ -64,6 +64,7 @@ async test "a rule that makes the next one of its own kind stops where it comes 
     on_both("up to \{most}", expect, async fn(store) {
       let trial = @trial.Trial::open([m], store~, starts_at=start)
       let got = outcome(
+        trial,
         () => {
           ignore(
             trial
