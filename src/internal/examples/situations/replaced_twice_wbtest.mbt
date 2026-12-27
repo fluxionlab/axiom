@@ -54,7 +54,10 @@ let give_notice : @m.Interaction[GiveNotice, Unit, @m.System] = @m.interaction(
   i => { things: i.arg("things", @m.list(@m.int)), rows: i.appends(notice), },
   decide=(_, args, i) => {
     args[i.things].mapi((nr, thing) => {
-      notice_pen.row(i.rows, [notice.f.thing.to(thing), notice.f.nr.to(nr.to_int64() + 1L)])
+      notice_pen.row(i.rows, [
+        notice.f.thing.to(thing),
+        notice.f.nr.to(nr.to_int64() + 1L),
+      ])
     })
   },
 )

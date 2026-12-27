@@ -167,13 +167,8 @@ fn Said::step(self : Said, step : @plan.StepPlan) -> @plan.StepPlan raise Alone 
       { if_, then: self.then(arm.then), }
     }),
     turns: step.turns.map(turn => {
-      {
-        ..turn,
-        line: {
-          ..turn.line,
-          by: turn.line.by.map(by => (self.ast(by.0), by.1)),
-        },
-      }
+      ..turn,
+      line: { ..turn.line, by: turn.line.by.map(by => (self.ast(by.0), by.1)), },
     }),
   }
 }
@@ -382,6 +377,7 @@ async fn asked_of(
     } else {
       [{ on: Born(EACH), steps, }]
     },
+    said: [],
     derived: [],
     unrecorded: [],
     used: [],

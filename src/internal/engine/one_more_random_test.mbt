@@ -817,8 +817,8 @@ fn have_to_come_up() -> Array[String] {
   for
     what in [
       "has the number of one that is gone", "that one rule has made and another found",
-      "has come in by what it has caused itself", "has come in by the erasing",
-      "was in once before", "was out and in again in one layer",
+      "has come in by what it has caused itself", "has come in by the erasing", "was in once before",
+      "was out and in again in one layer",
     ] {
     out.push("one more \{what}: counted")
     out.push("one more \{what}: not")
