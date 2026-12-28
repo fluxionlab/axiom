@@ -1,4 +1,174 @@
 ///|
+/// Helper: returns true if the given column on `entity` has PG `TEXT` type (needs `COLLATE "C"`).
+fn col_is_pg_text(
+  entity : String,
+  col : String,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> Bool {
+  if col == "id" {
+    return true
+  }
+  match col_types.get(@ontology.ColRef::new(entity, col)) {
+    Some(@ontology.ColumnValueType::Text) => true
+    _ => false
+  }
+}
+
+///|
+/// Helper: resolves PG scalar type & array type for `(entity, col)` (defaulting `"id"` to `TEXT`/`text[]`).
+fn col_pg_types(
+  entity : String,
+  col : String,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> (String, String, Bool) {
+  if col == "id" {
+    return ("TEXT", "text[]", true)
+  }
+  match col_types.get(@ontology.ColRef::new(entity, col)) {
+    Some(ty) =>
+      (
+        pg_column_type(ty),
+        pg_array_type(ty),
+        ty == @ontology.ColumnValueType::Text,
+      )
+    None => ("TEXT", "text[]", true)
+  }
+}
+
+///|
+/// Builds an injective PostgreSQL escaped tuple text expression (`\` -> `\\`, `|` -> `\|`,
+/// joined by `|`) matching MoonBit's `encode_escaped_tuple` 100% across all UTF-8 strings.
+fn pg_escaped_tuple_expr(exprs : Array[String]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('(')
+  for i = 0; i < exprs.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_string(" || '|' || ")
+    }
+    buf.write_string(
+      "replace(replace((\{exprs[i]})::text, E'\\\\', E'\\\\\\\\'), '|', E'\\\\|')",
+    )
+  }
+  buf.write_char(')')
+  buf.to_string()
+}
+
+///|
+/// Compiles the standalone deduplicated, `COLLATE "C"` ascending `_GroupAnchor_` pre-statement
+/// UPSERT (D-05.1) preventing PG `21000` on duplicate batch keys and RC/SSI stale snapshots.
+/// Bound params: `$1` = `agg_ids` (`text[]`), `$2` = `group_key_hashes` (`text[]`).
+pub fn compile_group_anchor_upsert_op() -> SqlPlanOp {
+  SqlPlanOp::GroupAnchorUpsert(
+    sql="INSERT INTO \"_GroupAnchor_\" (\"agg_id\", \"group_key_hash\", \"_version\") SELECT u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\", 1 FROM UNNEST($1::text[], $2::text[]) AS u(agg_id, group_key_hash) GROUP BY u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\" ORDER BY u.agg_id COLLATE \"C\" ASC, u.group_key_hash COLLATE \"C\" ASC ON CONFLICT (\"agg_id\", \"group_key_hash\") DO UPDATE SET \"_version\" = \"_GroupAnchor_\".\"_version\" + 1",
+  )
+}
+
+///|
+/// Descriptor of one natural-key `GroupAggregate` requiring a standalone pre-statement
+/// `"_GroupAnchor_"` UPSERT before a zero-row-pull `SetUpdateWithChange`.
+#derive(Eq, Debug)
+pub(all) struct NaturalKeyAnchorTarget {
+  agg_id : String
+  group_by_fks : ReadOnlyArray[@ontology.FkPair]
+}
+
+///|
+/// Compiles a standalone deduplicated, `COLLATE "C"` ascending `"_GroupAnchor_"` pre-statement
+/// UPSERT derived directly from a `SetUpdateWithChange`'s matched source rows (covering both
+/// pre-update old key tuples and post-update new key tuples on key changes) with 0 row pulls.
+pub fn compile_group_anchor_from_src_update_sql(
+  source_entity : String,
+  branches : ReadOnlyArray[SetBranchSpec],
+  targets : ReadOnlyArray[NaturalKeyAnchorTarget],
+) -> String {
+  let src_tbl = quote_pg_ident(source_entity)
+  let where_buf = StringBuilder()
+  if branches.length() == 0 {
+    where_buf.write_string("FALSE")
+  } else {
+    for i = 0; i < branches.length(); i = i + 1 {
+      if i > 0 {
+        where_buf.write_string(" OR ")
+      }
+      where_buf.write_string("(\{branches[i].predicate_sql})")
+    }
+  }
+  let where_sql = where_buf.to_string()
+
+  fn new_col_sql(col_name : String) -> String {
+    let q = quote_pg_ident(col_name)
+    let mut has_assign = false
+    for br in branches {
+      for a in br.col_assignments {
+        if a.0 == col_name {
+          has_assign = true
+          break
+        }
+      }
+    }
+    if !has_assign {
+      return "t.\{q}"
+    }
+    let sb = StringBuilder()
+    sb.write_string("(CASE")
+    for br in branches {
+      for a in br.col_assignments {
+        if a.0 == col_name {
+          sb.write_string(" WHEN (\{br.predicate_sql}) THEN (\{a.1})")
+        }
+      }
+    }
+    sb.write_string(" ELSE t.\{q} END)")
+    sb.to_string()
+  }
+
+  let union_parts : Array[String] = []
+  for tgt in targets {
+    let aid_lit = quote_pg_literal(tgt.agg_id)
+    let old_exprs : Array[String] = []
+    let new_exprs : Array[String] = []
+    let old_nn = StringBuilder()
+    let new_nn = StringBuilder()
+    let mut any_key_changed = false
+    for i = 0; i < tgt.group_by_fks.length(); i = i + 1 {
+      let cfk = tgt.group_by_fks[i].child_fk_col
+      let oe = "t.\{quote_pg_ident(cfk)}"
+      let ne = new_col_sql(cfk)
+      if ne != oe {
+        any_key_changed = true
+      }
+      old_exprs.push(oe)
+      new_exprs.push(ne)
+      if i > 0 {
+        old_nn.write_string(" AND ")
+        new_nn.write_string(" AND ")
+      }
+      old_nn.write_string("(\{oe}) IS NOT NULL")
+      new_nn.write_string("(\{ne}) IS NOT NULL")
+    }
+    let old_hash = "encode(sha256(convert_to(\{pg_escaped_tuple_expr(old_exprs)}, 'UTF8')), 'hex')"
+    union_parts.push(
+      "SELECT \{aid_lit}::text AS agg_id, \{old_hash} AS group_key_hash FROM \{src_tbl} AS t WHERE (\{where_sql}) AND (\{old_nn.to_string()})",
+    )
+    if any_key_changed {
+      let new_hash = "encode(sha256(convert_to(\{pg_escaped_tuple_expr(new_exprs)}, 'UTF8')), 'hex')"
+      union_parts.push(
+        "SELECT \{aid_lit}::text AS agg_id, \{new_hash} AS group_key_hash FROM \{src_tbl} AS t WHERE (\{where_sql}) AND (\{new_nn.to_string()})",
+      )
+    }
+  }
+
+  let ubuf = StringBuilder()
+  for i = 0; i < union_parts.length(); i = i + 1 {
+    if i > 0 {
+      ubuf.write_string(" UNION ALL ")
+    }
+    ubuf.write_string(union_parts[i])
+  }
+  "INSERT INTO \"_GroupAnchor_\" (\"agg_id\", \"group_key_hash\", \"_version\") SELECT u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\", 1 FROM (\{ubuf.to_string()}) AS u GROUP BY u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\" ORDER BY u.agg_id COLLATE \"C\" ASC, u.group_key_hash COLLATE \"C\" ASC ON CONFLICT (\"agg_id\", \"group_key_hash\") DO UPDATE SET \"_version\" = \"_GroupAnchor_\".\"_version\" + 1"
+}
+
+///|
 /// Compiles single-FK `Count` / `Sum` incremental delta IVM SQL for existing host rows,
 /// supporting both `"id"` and alternate immutable unique `parent_ref_col` (D-05.1).
 /// Bound params: `$1` = `parent_ref_keys` (`text[]`), `$2` = `deltas` (`bigint[]` or `numeric[]`).
@@ -26,6 +196,255 @@ pub fn compile_count_sum_delta_op(
 }
 
 ///|
+/// Compiles generalized incremental delta IVM `UPDATE` SQL for ANY `GroupAggregate`
+/// (`Count`, `Sum`, `Average`, `WeightedSum`, `Any`, `Every`) over single or multi-column
+/// natural keys (`group_by_fks.length() >= 1`), maintaining persistent hidden wide accumulators
+/// (`_acc_sum_*`, `_acc_cnt_*`, `_acc_true_*`, `_acc_false_*`) and `0-ULP` five-mode rounding (D-05.1, D-05.4).
+/// Bound params: `$1..$K` = host key arrays, `$(K+1)` = primary delta array, `$(K+2)` = cnt_delta array (for `Average`).
+pub fn compile_group_agg_delta_op(
+  host_entity : String,
+  derived_col : String,
+  source_entity : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+  agg : @ontology.AggOp,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> SqlPlanOp {
+  let k = group_by_fks.length()
+  let host_tbl = quote_pg_ident(host_entity)
+  let dcol = quote_pg_ident(derived_col)
+  let host_col_ty = col_types
+    .get(@ontology.ColRef::new(host_entity, derived_col))
+    .unwrap_or(@ontology.ColumnValueType::Int64)
+
+  let unnest_args = StringBuilder()
+  let unnest_cols = StringBuilder()
+  let where_buf = StringBuilder()
+  let fk_names = StringBuilder()
+  let pref_names = StringBuilder()
+  for i = 0; i < k; i = i + 1 {
+    let fk = group_by_fks[i]
+    let (_, arr_ty, _) = col_pg_types(host_entity, fk.parent_ref_col, col_types)
+    let slot = i + 1
+    let pref_q = quote_pg_ident(fk.parent_ref_col)
+    if i > 0 {
+      unnest_args.write_string(", ")
+      unnest_cols.write_string(", ")
+      where_buf.write_string(" AND ")
+      fk_names.write_char(',')
+      pref_names.write_char(',')
+    }
+    fk_names.write_string(fk.child_fk_col)
+    pref_names.write_string(fk.parent_ref_col)
+    let col_alias = if k == 1 { "ref_k" } else { "k\{i}" }
+    unnest_args.write_string("$\{slot}::\{arr_ty}")
+    unnest_cols.write_string(col_alias)
+    where_buf.write_string(
+      "h.\{pref_q} = d.\{col_alias} AND h.\{pref_q} = ANY($\{slot}::\{arr_ty})",
+    )
+  }
+
+  let delta_slot = k + 1
+  let set_sql = match agg {
+    @ontology.AggOp::Count => {
+      unnest_args.write_string(", $\{delta_slot}::bigint[]")
+      unnest_cols.write_string(", delta")
+      "\"_version\" = h.\"_version\" + 1, \{dcol} = COALESCE(h.\{dcol}, 0) + d.delta"
+    }
+    @ontology.AggOp::Sum(_) =>
+      match host_col_ty {
+        @ontology.ColumnValueType::Decimal(precision~, scale~) => {
+          let acc_sum = quote_pg_ident(acc_sum_col_name(derived_col))
+          unnest_args.write_string(", $\{delta_slot}::numeric[]")
+          unnest_cols.write_string(", delta")
+          "\"_version\" = h.\"_version\" + 1, \{acc_sum} = h.\{acc_sum} + d.delta, \{dcol} = CAST((h.\{acc_sum} + d.delta) AS NUMERIC(\{precision}, \{scale}))"
+        }
+        _ => {
+          unnest_args.write_string(", $\{delta_slot}::bigint[]")
+          unnest_cols.write_string(", delta")
+          "\"_version\" = h.\"_version\" + 1, \{dcol} = COALESCE(h.\{dcol}, 0) + d.delta"
+        }
+      }
+    @ontology.AggOp::WeightedSum(..) => {
+      let acc_sum = quote_pg_ident(acc_sum_col_name(derived_col))
+      let cast_ty = pg_column_type(host_col_ty)
+      unnest_args.write_string(", $\{delta_slot}::numeric[]")
+      unnest_cols.write_string(", delta")
+      "\"_version\" = h.\"_version\" + 1, \{acc_sum} = h.\{acc_sum} + d.delta, \{dcol} = CAST((h.\{acc_sum} + d.delta) AS \{cast_ty})"
+    }
+    @ontology.AggOp::Average(rounding~, out_precision~, out_scale~, ..) => {
+      let acc_sum = quote_pg_ident(acc_sum_col_name(derived_col))
+      let acc_cnt = quote_pg_ident(acc_cnt_col_name(derived_col))
+      let s_in = infer_agg_accumulator_scale(
+        host_entity, derived_col, agg, col_types,
+      )
+      let cnt_slot = k + 2
+      unnest_args.write_string(
+        ", $\{delta_slot}::numeric[], $\{cnt_slot}::bigint[]",
+      )
+      unnest_cols.write_string(", delta, cnt_delta")
+      let avg_expr = compile_decimal_round_div_sql(
+        "h.\{acc_sum} + d.delta",
+        "h.\{acc_cnt} + d.cnt_delta",
+        s_in,
+        out_precision,
+        out_scale,
+        rounding,
+      )
+      "\"_version\" = h.\"_version\" + 1, \{acc_sum} = h.\{acc_sum} + d.delta, \{acc_cnt} = h.\{acc_cnt} + d.cnt_delta, \{dcol} = \{avg_expr}"
+    }
+    @ontology.AggOp::Any(_) => {
+      let acc_t = quote_pg_ident(acc_true_col_name(derived_col))
+      unnest_args.write_string(", $\{delta_slot}::bigint[]")
+      unnest_cols.write_string(", delta")
+      "\"_version\" = h.\"_version\" + 1, \{acc_t} = h.\{acc_t} + d.delta, \{dcol} = ((h.\{acc_t} + d.delta) > 0)"
+    }
+    @ontology.AggOp::Every(_) => {
+      let acc_f = quote_pg_ident(acc_false_col_name(derived_col))
+      unnest_args.write_string(", $\{delta_slot}::bigint[]")
+      unnest_cols.write_string(", delta")
+      "\"_version\" = h.\"_version\" + 1, \{acc_f} = h.\{acc_f} + d.delta, \{dcol} = ((h.\{acc_f} + d.delta) = 0)"
+    }
+  }
+
+  let sql = "UPDATE \{host_tbl} AS h SET \{set_sql} FROM UNNEST(\{unnest_args.to_string()}) AS d(\{unnest_cols.to_string()}) WHERE \{where_buf.to_string()} RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver"
+  SqlPlanOp::IvmCountSumDelta(
+    host_entity~,
+    derived_col~,
+    source_entity~,
+    child_fk_col=fk_names.to_string(),
+    parent_ref_col=pref_names.to_string(),
+    sql~,
+  )
+}
+
+///|
+/// Compiles exact single- or multi-column natural-key indexed recompute SQL for newly born
+/// host rows or initial seeding, covering ALL 6 `AggOp`s and atomically populating hidden
+/// wide accumulator / boolean counter columns alongside the public derived column (D-05.1, D-05.4).
+/// Bound param: `$1` = `host_ids` (`text[]`).
+pub fn compile_group_agg_recompute_sql(
+  host_entity : String,
+  derived_col : String,
+  source_entity : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+  agg : @ontology.AggOp,
+  filter : @ontology.Expr?,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  src_scalar_subst : Map[String, String],
+) -> String {
+  let host_tbl = quote_pg_ident(host_entity)
+  let src_tbl = quote_pg_ident(source_entity)
+  let dcol = quote_pg_ident(derived_col)
+  let host_col_ty = col_types
+    .get(@ontology.ColRef::new(host_entity, derived_col))
+    .unwrap_or(@ontology.ColumnValueType::Int64)
+
+  let join_buf = StringBuilder()
+  for i = 0; i < group_by_fks.length(); i = i + 1 {
+    if i > 0 {
+      join_buf.write_string(" AND ")
+    }
+    let cfk = quote_pg_ident(group_by_fks[i].child_fk_col)
+    let pref = quote_pg_ident(group_by_fks[i].parent_ref_col)
+    join_buf.write_string("s.\{cfk} = h.\{pref}")
+  }
+  let join_sql = join_buf.to_string()
+  let filter_sql = match filter {
+    Some(f) => {
+      let fs = compile_expr_sql(
+        f,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      " AND ((\{fs}) IS TRUE)"
+    }
+    None => ""
+  }
+
+  match agg {
+    @ontology.AggOp::Count =>
+      "UPDATE \{host_tbl} AS h SET \{dcol} = COALESCE((SELECT COUNT(*)::bigint FROM \{src_tbl} AS s WHERE \{join_sql}\{filter_sql}), 0) WHERE h.\"id\" = ANY($1::text[])"
+    @ontology.AggOp::Sum(expr) => {
+      let inner = compile_expr_sql(
+        expr,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      match host_col_ty {
+        @ontology.ColumnValueType::Decimal(precision~, scale~) => {
+          let s_in = infer_agg_accumulator_scale(
+            host_entity, derived_col, agg, col_types,
+          )
+          let acc_sum = quote_pg_ident(acc_sum_col_name(derived_col))
+          "WITH _rec AS (SELECT h.\"id\" AS _hid, COALESCE(_agg._s, 0::numeric(38, \{s_in})) AS _s FROM \{host_tbl} AS h LEFT JOIN LATERAL (SELECT COALESCE(SUM((\{inner})::numeric)::numeric(38, \{s_in}), 0::numeric(38, \{s_in})) AS _s FROM \{src_tbl} AS s WHERE \{join_sql}\{filter_sql}) AS _agg ON TRUE WHERE h.\"id\" = ANY($1::text[])) UPDATE \{host_tbl} AS h SET \{acc_sum} = _rec._s, \{dcol} = CAST(_rec._s AS NUMERIC(\{precision}, \{scale})) FROM _rec WHERE h.\"id\" = _rec._hid AND h.\"id\" = ANY($1::text[])"
+        }
+        _ =>
+          "UPDATE \{host_tbl} AS h SET \{dcol} = COALESCE((SELECT COALESCE(SUM(\{inner}), 0)::bigint FROM \{src_tbl} AS s WHERE \{join_sql}\{filter_sql}), 0) WHERE h.\"id\" = ANY($1::text[])"
+      }
+    }
+    @ontology.AggOp::WeightedSum(value~, weight~) => {
+      let val_sql = compile_expr_sql(
+        value,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      let wt_sql = compile_expr_sql(
+        weight,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      let s_in = infer_agg_accumulator_scale(
+        host_entity, derived_col, agg, col_types,
+      )
+      let acc_sum = quote_pg_ident(acc_sum_col_name(derived_col))
+      let cast_ty = pg_column_type(host_col_ty)
+      "WITH _rec AS (SELECT h.\"id\" AS _hid, COALESCE(_agg._s, 0::numeric(38, \{s_in})) AS _s FROM \{host_tbl} AS h LEFT JOIN LATERAL (SELECT COALESCE(SUM(((\{val_sql})::numeric * (\{wt_sql})::numeric))::numeric(38, \{s_in}), 0::numeric(38, \{s_in})) AS _s FROM \{src_tbl} AS s WHERE \{join_sql}\{filter_sql} AND (\{val_sql}) IS NOT NULL AND (\{wt_sql}) IS NOT NULL) AS _agg ON TRUE WHERE h.\"id\" = ANY($1::text[])) UPDATE \{host_tbl} AS h SET \{acc_sum} = _rec._s, \{dcol} = CAST(_rec._s AS \{cast_ty}) FROM _rec WHERE h.\"id\" = _rec._hid AND h.\"id\" = ANY($1::text[])"
+    }
+    @ontology.AggOp::Average(expr~, rounding~, out_precision~, out_scale~) => {
+      let inner = compile_expr_sql(
+        expr,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      let s_in = infer_agg_accumulator_scale(
+        host_entity, derived_col, agg, col_types,
+      )
+      let acc_sum = quote_pg_ident(acc_sum_col_name(derived_col))
+      let acc_cnt = quote_pg_ident(acc_cnt_col_name(derived_col))
+      let avg_expr = compile_decimal_round_div_sql(
+        "_rec._s", "_rec._c", s_in, out_precision, out_scale, rounding,
+      )
+      "WITH _rec AS (SELECT h.\"id\" AS _hid, COALESCE(_agg._s, 0::numeric(38, \{s_in})) AS _s, COALESCE(_agg._c, 0::bigint) AS _c FROM \{host_tbl} AS h LEFT JOIN LATERAL (SELECT COALESCE(SUM((\{inner})::numeric)::numeric(38, \{s_in}), 0::numeric(38, \{s_in})) AS _s, COUNT(\{inner})::bigint AS _c FROM \{src_tbl} AS s WHERE \{join_sql}\{filter_sql}) AS _agg ON TRUE WHERE h.\"id\" = ANY($1::text[])) UPDATE \{host_tbl} AS h SET \{acc_sum} = _rec._s, \{acc_cnt} = _rec._c, \{dcol} = \{avg_expr} FROM _rec WHERE h.\"id\" = _rec._hid AND h.\"id\" = ANY($1::text[])"
+    }
+    @ontology.AggOp::Any(expr) => {
+      let inner = compile_expr_sql(
+        expr,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      let acc_t = quote_pg_ident(acc_true_col_name(derived_col))
+      "WITH _rec AS (SELECT h.\"id\" AS _hid, COALESCE(_agg._t, 0::bigint) AS _t FROM \{host_tbl} AS h LEFT JOIN LATERAL (SELECT COUNT(*)::bigint AS _t FROM \{src_tbl} AS s WHERE \{join_sql}\{filter_sql} AND ((\{inner}) IS TRUE)) AS _agg ON TRUE WHERE h.\"id\" = ANY($1::text[])) UPDATE \{host_tbl} AS h SET \{acc_t} = _rec._t, \{dcol} = (_rec._t > 0) FROM _rec WHERE h.\"id\" = _rec._hid AND h.\"id\" = ANY($1::text[])"
+    }
+    @ontology.AggOp::Every(expr) => {
+      let inner = compile_expr_sql(
+        expr,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      let acc_f = quote_pg_ident(acc_false_col_name(derived_col))
+      "WITH _rec AS (SELECT h.\"id\" AS _hid, COALESCE(_agg._f, 0::bigint) AS _f FROM \{host_tbl} AS h LEFT JOIN LATERAL (SELECT COUNT(*)::bigint AS _f FROM \{src_tbl} AS s WHERE \{join_sql}\{filter_sql} AND ((\{inner}) IS NOT TRUE)) AS _agg ON TRUE WHERE h.\"id\" = ANY($1::text[])) UPDATE \{host_tbl} AS h SET \{acc_f} = _rec._f, \{dcol} = (_rec._f = 0) FROM _rec WHERE h.\"id\" = _rec._hid AND h.\"id\" = ANY($1::text[])"
+    }
+  }
+}
+
+///|
 /// Compiles exact single-FK `Count` / `Sum` indexed recompute SQL for newly born host rows
 /// or initial seeding, matching `s."<child_fk_col>" = h."<parent_ref_col>"` (D-05.1).
 /// Bound param: `$1` = `host_ids` (`text[]`).
@@ -40,37 +459,18 @@ pub fn compile_count_sum_recompute_sql(
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   src_scalar_subst : Map[String, String],
 ) -> String {
-  let host_tbl = quote_pg_ident(host_entity)
-  let src_tbl = quote_pg_ident(source_entity)
-  let dcol = quote_pg_ident(derived_col)
-  let cfk = quote_pg_ident(child_fk_col)
-  let pref = quote_pg_ident(parent_ref_col)
-  let agg_expr = match agg {
-    @ontology.AggOp::Count => "COUNT(*)::bigint"
-    @ontology.AggOp::Sum(expr) => {
-      let inner = compile_expr_sql(
-        expr,
-        table_alias="s",
-        col_types~,
-        subst_map=src_scalar_subst,
-      )
-      "COALESCE(SUM(\{inner}), 0)"
-    }
-    _ => "0::bigint"
-  }
-  let filter_sql = match filter {
-    Some(f) => {
-      let fs = compile_expr_sql(
-        f,
-        table_alias="s",
-        col_types~,
-        subst_map=src_scalar_subst,
-      )
-      " AND (\{fs})"
-    }
-    None => ""
-  }
-  "UPDATE \{host_tbl} AS h SET \{dcol} = COALESCE((SELECT \{agg_expr} FROM \{src_tbl} AS s WHERE s.\{cfk} = h.\{pref}\{filter_sql}), 0) WHERE h.\"id\" = ANY($1::text[])"
+  compile_group_agg_recompute_sql(
+    host_entity,
+    derived_col,
+    source_entity,
+    ReadOnlyArray::from_array([
+      @ontology.FkPair::new(child_fk_col, parent_ref_col~),
+    ]),
+    agg,
+    filter,
+    col_types,
+    src_scalar_subst,
+  )
 }
 
 ///|
@@ -161,18 +561,30 @@ pub(all) struct HostGroupAggSpec {
 }
 
 ///|
-/// Compiles a merged cross-table single-FK `Count`/`Sum` delta IVM CTE pair (`ivm_d_<idx>`, `ivm_u_<idx>`)
-/// that updates ALL affected `GroupAggregate` columns on `host_entity` in ONE SINGLE `UPDATE "<host>"` CTE,
-/// preventing PostgreSQL 18 sibling same-table `UPDATE` CTE silent column drops (`DEF-C20-01`).
-/// Supports same-FK multi-aggregate (`Count` + `Sum`), dual-FK (`buyer_id` / `seller_id`), and
-/// mixed `parent_ref_col` (`id` + alternate unique column) targeting the same host entity.
-pub fn compile_merged_host_ivm_delta_cte(
+/// Generalized descriptor for any cross-table `GroupAggregate` (single- or multi-column natural key,
+/// covering `Count`, `Sum`, `Average`, `WeightedSum`, `Any`, `Every`) on a shared host entity.
+#derive(Eq, Debug)
+pub(all) struct HostMultiKeyAggSpec {
+  derived_col : String
+  group_by_fks : ReadOnlyArray[@ontology.FkPair]
+  agg : @ontology.AggOp
+  filter : @ontology.Expr?
+  host_col_type : @ontology.ColumnValueType
+}
+
+///|
+/// Compiles a merged cross-table `GroupAggregate` delta IVM CTE pair (`ivm_d_<idx>`, `ivm_u_<idx>`)
+/// updating ALL affected `GroupAggregate` columns (`Count`, `Sum`, `Average`, `WeightedSum`,
+/// `Any`, `Every`; single-FK or multi-column natural keys) on `host_entity` in ONE SINGLE
+/// `UPDATE "<host>"` CTE (`DEF-C20-01`, `D-05.1`, `D-05.4`).
+pub fn compile_merged_host_multi_ivm_delta_cte(
   cte_idx : Int32,
   is_birth : Bool,
   source_spec : @ontology.EntitySpec,
   host_entity : String,
-  aggs : ReadOnlyArray[HostGroupAggSpec],
+  aggs : ReadOnlyArray[HostMultiKeyAggSpec],
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  plan_opt~ : @plan.CompiledPlan? = None,
 ) -> String? {
   let n = aggs.length()
   if n == 0 {
@@ -188,14 +600,57 @@ pub fn compile_merged_host_ivm_delta_cte(
     old_subst[cname] = "u._old_\{i}"
     new_subst[cname] = "u._new_\{i}"
   }
+  // Expand source entity `SameRowScalar` derived columns in topological order over old/new projections
+  match plan_opt {
+    Some(plan) => {
+      let src_derived : Map[String, @ontology.DerivedDef] = Map([])
+      for d in source_spec.derived() {
+        src_derived[d.col()] = d.def()
+      }
+      for cr in plan.derived_graph().topo_order {
+        if cr.entity != source_spec.name() {
+          continue
+        }
+        match src_derived.get(cr.col) {
+          Some(@ontology.DerivedDef::SameRowScalar(expr~)) => {
+            if !is_birth {
+              let oe = compile_expr_sql(
+                expr,
+                table_alias="u",
+                col_types~,
+                subst_map=old_subst,
+              )
+              old_subst[cr.col] = "(\{oe})"
+            }
+            let ne = compile_expr_sql(
+              expr,
+              table_alias="u",
+              col_types~,
+              subst_map=new_subst,
+            )
+            new_subst[cr.col] = "(\{ne})"
+          }
+          _ => ()
+        }
+      }
+    }
+    None => ()
+  }
 
-  // Check if all aggregates target the exact same `parent_ref_col` on `host_entity`
-  let first_pref = aggs[0].parent_ref_col
-  let mut all_same_pref = true
-  for j = 1; j < n; j = j + 1 {
-    if aggs[j].parent_ref_col != first_pref {
-      all_same_pref = false
-      break
+  // Check if all aggregates share the exact same single `parent_ref_col` (and single FK)
+  let mut all_same_single_pref = aggs[0].group_by_fks.length() == 1
+  let first_pref = if all_same_single_pref {
+    aggs[0].group_by_fks[0].parent_ref_col
+  } else {
+    ""
+  }
+  if all_same_single_pref {
+    for j = 1; j < n; j = j + 1 {
+      if aggs[j].group_by_fks.length() != 1 ||
+        aggs[j].group_by_fks[0].parent_ref_col != first_pref {
+        all_same_single_pref = false
+        break
+      }
     }
   }
 
@@ -203,96 +658,209 @@ pub fn compile_merged_host_ivm_delta_cte(
   let host_tbl = quote_pg_ident(host_entity)
   let union_parts : Array[String] = []
   let casts : Array[String] = []
+  let has_cnt_slot : Array[Bool] = []
   for j = 0; j < n; j = j + 1 {
-    casts.push(if aggs[j].is_decimal { "numeric" } else { "bigint" })
+    match aggs[j].agg {
+      @ontology.AggOp::Count
+      | @ontology.AggOp::Any(_)
+      | @ontology.AggOp::Every(_) => {
+        casts.push("bigint")
+        has_cnt_slot.push(false)
+      }
+      @ontology.AggOp::Sum(_) =>
+        match aggs[j].host_col_type {
+          @ontology.ColumnValueType::Decimal(..) => {
+            casts.push("numeric")
+            has_cnt_slot.push(false)
+          }
+          _ => {
+            casts.push("bigint")
+            has_cnt_slot.push(false)
+          }
+        }
+      @ontology.AggOp::WeightedSum(..) => {
+        casts.push("numeric")
+        has_cnt_slot.push(false)
+      }
+      @ontology.AggOp::Average(..) => {
+        casts.push("numeric")
+        has_cnt_slot.push(true)
+      }
+    }
   }
 
   for j = 0; j < n; j = j + 1 {
     let ag = aggs[j]
-    let fk_idx = match col_idx_map.get(ag.child_fk_col) {
-      Some(i) => i
-      None => return None
-    }
-    let new_val_sql = match ag.agg {
-      @ontology.AggOp::Count => "1::bigint"
-      @ontology.AggOp::Sum(expr) =>
-        compile_expr_sql(expr, table_alias="u", col_types~, subst_map=new_subst)
-      _ => return None
-    }
-    let old_val_sql = match ag.agg {
-      @ontology.AggOp::Count => "(-1)::bigint"
-      @ontology.AggOp::Sum(expr) => {
-        let e = compile_expr_sql(
-          expr,
-          table_alias="u",
-          col_types~,
-          subst_map=old_subst,
-        )
-        "(-(\{e}))"
+    let fk_idxs : Array[Int32] = []
+    for fk in ag.group_by_fks {
+      match col_idx_map.get(fk.child_fk_col) {
+        Some(i) => fk_idxs.push(i)
+        None => return None
       }
-      _ => return None
     }
-    let new_filter_sql = match ag.filter {
-      Some(f) => {
-        let fs = compile_expr_sql(
-          f,
-          table_alias="u",
-          col_types~,
-          subst_map=new_subst,
-        )
-        " AND ((\{fs}) IS TRUE)"
-      }
-      None => ""
-    }
-    let old_filter_sql = match ag.filter {
-      Some(f) => {
-        let fs = compile_expr_sql(
-          f,
-          table_alias="u",
-          col_types~,
-          subst_map=old_subst,
-        )
-        " AND ((\{fs}) IS TRUE)"
-      }
-      None => ""
+    if fk_idxs.length() == 0 {
+      return None
     }
 
-    // Build delta column list where slot `j` carries the delta and all other slots are `0::<cast>`
-    fn build_branch_sql(
-      is_old : Bool,
-      val_sql : String,
-      flt_sql : String,
-    ) -> String {
-      let fk_expr = if is_old { "u._old_\{fk_idx}" } else { "u._new_\{fk_idx}" }
-      let need_host_join = !all_same_pref && ag.parent_ref_col != "id"
-      let key_expr = if need_host_join {
-        "_h.\"id\"::text"
-      } else {
-        "\{fk_expr}::text"
-      }
-      let from_clause = if need_host_join {
-        let pref_q = quote_pg_ident(ag.parent_ref_col)
-        "FROM \{src_cte} AS u JOIN \{host_tbl} AS _h ON _h.\{pref_q} = \{fk_expr}::text"
-      } else {
-        "FROM \{src_cte} AS u"
-      }
-      let sb = StringBuilder()
-      sb.write_string("SELECT \{key_expr} AS ref_k")
-      for k = 0; k < n; k = k + 1 {
-        if k == j {
-          sb.write_string(", (\{val_sql})::\{casts[k]} AS d\{k}")
-        } else {
-          sb.write_string(", 0::\{casts[k]} AS d\{k}")
+    fn build_branch_sql(is_old : Bool) -> String {
+      let subst = if is_old { old_subst } else { new_subst }
+      let sign_neg = is_old
+      let (val_sql, extra_cond_sql) = match ag.agg {
+        @ontology.AggOp::Count =>
+          (if sign_neg { "(-1)::bigint" } else { "1::bigint" }, "")
+        @ontology.AggOp::Sum(expr) => {
+          let e = compile_expr_sql(
+            expr,
+            table_alias="u",
+            col_types~,
+            subst_map=subst,
+          )
+          let vs = if sign_neg { "(-(\{e}))" } else { e }
+          (vs, " AND (\{e}) IS NOT NULL")
+        }
+        @ontology.AggOp::WeightedSum(value~, weight~) => {
+          let ve = compile_expr_sql(
+            value,
+            table_alias="u",
+            col_types~,
+            subst_map=subst,
+          )
+          let we = compile_expr_sql(
+            weight,
+            table_alias="u",
+            col_types~,
+            subst_map=subst,
+          )
+          let prod = "((\{ve})::numeric * (\{we})::numeric)"
+          let vs = if sign_neg { "(-(\{prod}))" } else { prod }
+          (vs, " AND (\{ve}) IS NOT NULL AND (\{we}) IS NOT NULL")
+        }
+        @ontology.AggOp::Average(expr~, ..) => {
+          let e = compile_expr_sql(
+            expr,
+            table_alias="u",
+            col_types~,
+            subst_map=subst,
+          )
+          let vs = if sign_neg {
+            "(-(\{e})::numeric)"
+          } else {
+            "(\{e})::numeric"
+          }
+          (vs, " AND (\{e}) IS NOT NULL")
+        }
+        @ontology.AggOp::Any(expr) => {
+          let e = compile_expr_sql(
+            expr,
+            table_alias="u",
+            col_types~,
+            subst_map=subst,
+          )
+          (
+            if sign_neg {
+              "(-1)::bigint"
+            } else {
+              "1::bigint"
+            },
+            " AND ((\{e}) IS TRUE)",
+          )
+        }
+        @ontology.AggOp::Every(expr) => {
+          let e = compile_expr_sql(
+            expr,
+            table_alias="u",
+            col_types~,
+            subst_map=subst,
+          )
+          (
+            if sign_neg {
+              "(-1)::bigint"
+            } else {
+              "1::bigint"
+            },
+            " AND ((\{e}) IS NOT TRUE)",
+          )
         }
       }
-      sb.write_string(" \{from_clause} WHERE \{fk_expr} IS NOT NULL\{flt_sql}")
+      let cnt_val_sql = if sign_neg { "(-1)::bigint" } else { "1::bigint" }
+      let flt_sql = match ag.filter {
+        Some(f) => {
+          let fs = compile_expr_sql(
+            f,
+            table_alias="u",
+            col_types~,
+            subst_map=subst,
+          )
+          " AND ((\{fs}) IS TRUE)"
+        }
+        None => ""
+      }
+
+      let fk_nn = StringBuilder()
+      for fi = 0; fi < fk_idxs.length(); fi = fi + 1 {
+        if fi > 0 {
+          fk_nn.write_string(" AND ")
+        }
+        let fe = if is_old {
+          "u._old_\{fk_idxs[fi]}"
+        } else {
+          "u._new_\{fk_idxs[fi]}"
+        }
+        fk_nn.write_string("\{fe} IS NOT NULL")
+      }
+
+      let (key_expr, from_clause) = if all_same_single_pref {
+        let fe = if is_old {
+          "u._old_\{fk_idxs[0]}"
+        } else {
+          "u._new_\{fk_idxs[0]}"
+        }
+        (fe, "FROM \{src_cte} AS u")
+      } else {
+        let on_buf = StringBuilder()
+        for fi = 0; fi < fk_idxs.length(); fi = fi + 1 {
+          if fi > 0 {
+            on_buf.write_string(" AND ")
+          }
+          let fe = if is_old {
+            "u._old_\{fk_idxs[fi]}"
+          } else {
+            "u._new_\{fk_idxs[fi]}"
+          }
+          let pref_q = quote_pg_ident(ag.group_by_fks[fi].parent_ref_col)
+          on_buf.write_string("_h.\{pref_q} = \{fe}")
+        }
+        (
+          "_h.\"id\"::text",
+          "FROM \{src_cte} AS u JOIN \{host_tbl} AS _h ON \{on_buf.to_string()}",
+        )
+      }
+
+      let sb = StringBuilder()
+      sb.write_string("SELECT \{key_expr} AS ref_k")
+      for k_i = 0; k_i < n; k_i = k_i + 1 {
+        if k_i == j {
+          sb.write_string(", (\{val_sql})::\{casts[k_i]} AS d\{k_i}")
+          if has_cnt_slot[k_i] {
+            sb.write_string(", \{cnt_val_sql} AS c\{k_i}")
+          }
+        } else {
+          sb.write_string(", 0::\{casts[k_i]} AS d\{k_i}")
+          if has_cnt_slot[k_i] {
+            sb.write_string(", 0::bigint AS c\{k_i}")
+          }
+        }
+      }
+      sb.write_string(
+        " \{from_clause} WHERE \{fk_nn.to_string()}\{flt_sql}\{extra_cond_sql}",
+      )
       sb.to_string()
     }
 
     if !is_birth {
-      union_parts.push(build_branch_sql(true, old_val_sql, old_filter_sql))
+      union_parts.push(build_branch_sql(true))
     }
-    union_parts.push(build_branch_sql(false, new_val_sql, new_filter_sql))
+    union_parts.push(build_branch_sql(false))
   }
 
   let union_buf = StringBuilder()
@@ -307,25 +875,341 @@ pub fn compile_merged_host_ivm_delta_cte(
   let having_buf = StringBuilder()
   let set_buf = StringBuilder()
   for j = 0; j < n; j = j + 1 {
+    let ag = aggs[j]
+    let dcol = quote_pg_ident(ag.derived_col)
     sel_buf.write_string(
       ", COALESCE(SUM(_raw.d\{j}), 0)::\{casts[j]} AS td\{j}",
     )
+    if has_cnt_slot[j] {
+      sel_buf.write_string(", COALESCE(SUM(_raw.c\{j}), 0)::bigint AS tc\{j}")
+    }
     if j > 0 {
       having_buf.write_string(" OR ")
       set_buf.write_string(", ")
     }
     having_buf.write_string("COALESCE(SUM(_raw.d\{j}), 0) <> 0")
-    let dcol = quote_pg_ident(aggs[j].derived_col)
-    set_buf.write_string("\{dcol} = COALESCE(h.\{dcol}, 0) + _d.td\{j}")
+    if has_cnt_slot[j] {
+      having_buf.write_string(" OR COALESCE(SUM(_raw.c\{j}), 0) <> 0")
+    }
+    match ag.agg {
+      @ontology.AggOp::Count =>
+        set_buf.write_string("\{dcol} = COALESCE(h.\{dcol}, 0) + _d.td\{j}")
+      @ontology.AggOp::Sum(_) =>
+        match ag.host_col_type {
+          @ontology.ColumnValueType::Decimal(precision~, scale~) => {
+            let acc_sum = quote_pg_ident(acc_sum_col_name(ag.derived_col))
+            set_buf.write_string(
+              "\{acc_sum} = h.\{acc_sum} + _d.td\{j}, \{dcol} = CAST((h.\{acc_sum} + _d.td\{j}) AS NUMERIC(\{precision}, \{scale}))",
+            )
+          }
+          _ =>
+            set_buf.write_string("\{dcol} = COALESCE(h.\{dcol}, 0) + _d.td\{j}")
+        }
+      @ontology.AggOp::WeightedSum(..) => {
+        let acc_sum = quote_pg_ident(acc_sum_col_name(ag.derived_col))
+        let cast_ty = pg_column_type(ag.host_col_type)
+        set_buf.write_string(
+          "\{acc_sum} = h.\{acc_sum} + _d.td\{j}, \{dcol} = CAST((h.\{acc_sum} + _d.td\{j}) AS \{cast_ty})",
+        )
+      }
+      @ontology.AggOp::Average(rounding~, out_precision~, out_scale~, ..) => {
+        let acc_sum = quote_pg_ident(acc_sum_col_name(ag.derived_col))
+        let acc_cnt = quote_pg_ident(acc_cnt_col_name(ag.derived_col))
+        let s_in = infer_agg_accumulator_scale(
+          host_entity,
+          ag.derived_col,
+          ag.agg,
+          col_types,
+        )
+        let avg_expr = compile_decimal_round_div_sql(
+          "h.\{acc_sum} + _d.td\{j}",
+          "h.\{acc_cnt} + _d.tc\{j}",
+          s_in,
+          out_precision,
+          out_scale,
+          rounding,
+        )
+        set_buf.write_string(
+          "\{acc_sum} = h.\{acc_sum} + _d.td\{j}, \{acc_cnt} = h.\{acc_cnt} + _d.tc\{j}, \{dcol} = \{avg_expr}",
+        )
+      }
+      @ontology.AggOp::Any(_) => {
+        let acc_t = quote_pg_ident(acc_true_col_name(ag.derived_col))
+        set_buf.write_string(
+          "\{acc_t} = h.\{acc_t} + _d.td\{j}, \{dcol} = ((h.\{acc_t} + _d.td\{j}) > 0)",
+        )
+      }
+      @ontology.AggOp::Every(_) => {
+        let acc_f = quote_pg_ident(acc_false_col_name(ag.derived_col))
+        set_buf.write_string(
+          "\{acc_f} = h.\{acc_f} + _d.td\{j}, \{dcol} = ((h.\{acc_f} + _d.td\{j}) = 0)",
+        )
+      }
+    }
   }
 
-  let join_col = if all_same_pref {
+  let join_col = if all_same_single_pref {
     quote_pg_ident(first_pref)
   } else {
     "\"id\""
   }
   Some(
     "ivm_d_\{cte_idx} AS (SELECT _raw.ref_k\{sel_buf.to_string()} FROM (\{union_buf.to_string()}) AS _raw GROUP BY _raw.ref_k HAVING \{having_buf.to_string()}), ivm_u_\{cte_idx} AS (UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{set_buf.to_string()} FROM ivm_d_\{cte_idx} AS _d WHERE h.\{join_col} = _d.ref_k AND h.\{join_col} = ANY(ARRAY(SELECT _ak.ref_k FROM ivm_d_\{cte_idx} AS _ak)) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver)",
+  )
+}
+
+///|
+/// Compiles a merged cross-table single-FK `Count`/`Sum` delta IVM CTE pair (`ivm_d_<idx>`, `ivm_u_<idx>`)
+/// that updates ALL affected `GroupAggregate` columns on `host_entity` in ONE SINGLE `UPDATE "<host>"` CTE,
+/// preventing PostgreSQL 18 sibling same-table `UPDATE` CTE silent column drops (`DEF-C20-01`).
+pub fn compile_merged_host_ivm_delta_cte(
+  cte_idx : Int32,
+  is_birth : Bool,
+  source_spec : @ontology.EntitySpec,
+  host_entity : String,
+  aggs : ReadOnlyArray[HostGroupAggSpec],
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> String? {
+  let multi : Array[HostMultiKeyAggSpec] = []
+  for ag in aggs {
+    let hty = match
+      col_types.get(@ontology.ColRef::new(host_entity, ag.derived_col)) {
+      Some(t) => t
+      None =>
+        if ag.is_decimal {
+          @ontology.ColumnValueType::Decimal(precision=18, scale=2)
+        } else {
+          @ontology.ColumnValueType::Int64
+        }
+    }
+    multi.push({
+      derived_col: ag.derived_col,
+      group_by_fks: ReadOnlyArray::from_array([
+        @ontology.FkPair::new(ag.child_fk_col, parent_ref_col=ag.parent_ref_col),
+      ]),
+      agg: ag.agg,
+      filter: ag.filter,
+      host_col_type: hty,
+    })
+  }
+  compile_merged_host_multi_ivm_delta_cte(
+    cte_idx,
+    is_birth,
+    source_spec,
+    host_entity,
+    ReadOnlyArray::from_array(multi),
+    col_types,
+  )
+}
+
+///|
+/// Compiles multi-host `Latest / Earliest` indexed `CROSS JOIN LATERAL (... ORDER BY ... LIMIT 1)`
+/// refresh SQL (D-05.2): locks ALL affected hosts in ascending order by `<parent_ref_col>`,
+/// increments `"_version"`, refreshes `<derived_col>` via synthesized composite index `LIMIT 1`,
+/// and returns `h."id" AS _row_id, h."_version" AS _new_ver` (`DEF-C23-01`).
+/// Bound params: `$1..$K` = host key arrays matching `group_by_fks`.
+pub fn compile_extremum_refresh_op(
+  host_entity : String,
+  derived_col : String,
+  source_entity : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+  kind : @ontology.ExtremumKind,
+  order_col : String,
+  value_col : String,
+  filter : @ontology.Expr?,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  src_scalar_subst : Map[String, String],
+) -> SqlPlanOp {
+  let k = group_by_fks.length()
+  let host_tbl = quote_pg_ident(host_entity)
+  let src_tbl = quote_pg_ident(source_entity)
+  let dcol = quote_pg_ident(derived_col)
+
+  let sel_keys = StringBuilder()
+  let unnest_args = StringBuilder()
+  let unnest_cols = StringBuilder()
+  let grp_cols = StringBuilder()
+  let ord_cols = StringBuilder()
+  let lat_sel = StringBuilder()
+  let lat_sel_seen : Map[String, Bool] = Map([("id", true)])
+  let lat_where = StringBuilder()
+  let lh_sel = StringBuilder()
+  let src_where = StringBuilder()
+
+  for i = 0; i < k; i = i + 1 {
+    let fk = group_by_fks[i]
+    let (_, arr_ty, is_txt) = col_pg_types(
+      host_entity,
+      fk.parent_ref_col,
+      col_types,
+    )
+    let pref_q = quote_pg_ident(fk.parent_ref_col)
+    let cfk_q = quote_pg_ident(fk.child_fk_col)
+    let col_coll = if is_txt { " COLLATE \"C\"" } else { "" }
+    let slot = i + 1
+    if i > 0 {
+      sel_keys.write_string(", ")
+      unnest_args.write_string(", ")
+      unnest_cols.write_string(", ")
+      grp_cols.write_string(", ")
+      ord_cols.write_string(", ")
+      lat_where.write_string(" AND ")
+      src_where.write_string(" AND ")
+    }
+    sel_keys.write_string("u.k\{i}\{col_coll} AS k\{i}")
+    unnest_args.write_string("$\{slot}::\{arr_ty}")
+    unnest_cols.write_string("k\{i}")
+    grp_cols.write_string("u.k\{i}\{col_coll}")
+    ord_cols.write_string("u.k\{i}\{col_coll} ASC")
+    if !lat_sel_seen.contains(fk.parent_ref_col) {
+      lat_sel_seen[fk.parent_ref_col] = true
+      lat_sel.write_string(", \{pref_q}")
+    }
+    lat_where.write_string("\{pref_q} = keys.k\{i}")
+    lh_sel.write_string(", h.\{pref_q} AS _k\{i}")
+    src_where.write_string("s.\{cfk_q} = lh._k\{i}")
+  }
+
+  let filter_sql = match filter {
+    Some(f) => {
+      let fs = compile_expr_sql(
+        f,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      " AND ((\{fs}) IS TRUE)"
+    }
+    None => ""
+  }
+  let ord_col_sql = match src_scalar_subst.get(order_col) {
+    Some(expanded) => expanded
+    None => {
+      let oc_q = quote_pg_ident(order_col)
+      if col_is_pg_text(source_entity, order_col, col_types) {
+        "s.\{oc_q} COLLATE \"C\""
+      } else {
+        "s.\{oc_q}"
+      }
+    }
+  }
+  let val_col_sql = match src_scalar_subst.get(value_col) {
+    Some(expanded) => expanded
+    None => "s.\{quote_pg_ident(value_col)}"
+  }
+  let dir_sql = match kind {
+    @ontology.ExtremumKind::Latest => "DESC NULLS LAST"
+    @ontology.ExtremumKind::Earliest => "ASC NULLS FIRST"
+  }
+
+  let sql = "WITH locked_hosts AS (SELECT h.\"id\" AS _hid\{lh_sel.to_string()} FROM (SELECT \{sel_keys.to_string()} FROM UNNEST(\{unnest_args.to_string()}) AS u(\{unnest_cols.to_string()}) GROUP BY \{grp_cols.to_string()} ORDER BY \{ord_cols.to_string()}) AS keys CROSS JOIN LATERAL (SELECT \"id\"\{lat_sel.to_string()} FROM \{host_tbl} WHERE \{lat_where.to_string()} ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE) AS h), recomputed AS (SELECT lh._hid, top_row._val FROM locked_hosts AS lh LEFT JOIN LATERAL (SELECT \{val_col_sql} AS _val FROM \{src_tbl} AS s WHERE \{src_where.to_string()}\{filter_sql} ORDER BY \{ord_col_sql} \{dir_sql}, s.\"id\" COLLATE \"C\" ASC LIMIT 1) AS top_row ON TRUE) UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{dcol} = rec._val FROM recomputed AS rec WHERE h.\"id\" = rec._hid AND h.\"id\" = ANY(ARRAY(SELECT _hid FROM locked_hosts)) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver"
+  SqlPlanOp::IvmExtremumRefresh(
+    host_entity~,
+    derived_col~,
+    source_entity~,
+    kind~,
+    sql~,
+  )
+}
+
+///|
+/// Compiles indexed `LIMIT 1` `Extremum` recompute SQL for newly born host rows
+/// or initial seeding (`WHERE h."id" = ANY($1::text[])`, without extra `_version` bump).
+pub fn compile_extremum_recompute_sql(
+  host_entity : String,
+  derived_col : String,
+  source_entity : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+  kind : @ontology.ExtremumKind,
+  order_col : String,
+  value_col : String,
+  filter : @ontology.Expr?,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  src_scalar_subst : Map[String, String],
+) -> String {
+  let host_tbl = quote_pg_ident(host_entity)
+  let src_tbl = quote_pg_ident(source_entity)
+  let dcol = quote_pg_ident(derived_col)
+  let src_where = StringBuilder()
+  for i = 0; i < group_by_fks.length(); i = i + 1 {
+    if i > 0 {
+      src_where.write_string(" AND ")
+    }
+    let cfk_q = quote_pg_ident(group_by_fks[i].child_fk_col)
+    let pref_q = quote_pg_ident(group_by_fks[i].parent_ref_col)
+    src_where.write_string("s.\{cfk_q} = h.\{pref_q}")
+  }
+  let filter_sql = match filter {
+    Some(f) => {
+      let fs = compile_expr_sql(
+        f,
+        table_alias="s",
+        col_types~,
+        subst_map=src_scalar_subst,
+      )
+      " AND ((\{fs}) IS TRUE)"
+    }
+    None => ""
+  }
+  let ord_col_sql = match src_scalar_subst.get(order_col) {
+    Some(expanded) => expanded
+    None => {
+      let oc_q = quote_pg_ident(order_col)
+      if col_is_pg_text(source_entity, order_col, col_types) {
+        "s.\{oc_q} COLLATE \"C\""
+      } else {
+        "s.\{oc_q}"
+      }
+    }
+  }
+  let val_col_sql = match src_scalar_subst.get(value_col) {
+    Some(expanded) => expanded
+    None => "s.\{quote_pg_ident(value_col)}"
+  }
+  let dir_sql = match kind {
+    @ontology.ExtremumKind::Latest => "DESC NULLS LAST"
+    @ontology.ExtremumKind::Earliest => "ASC NULLS FIRST"
+  }
+  "WITH _rec AS (SELECT h.\"id\" AS _hid, top_row._val FROM \{host_tbl} AS h LEFT JOIN LATERAL (SELECT \{val_col_sql} AS _val FROM \{src_tbl} AS s WHERE \{src_where.to_string()}\{filter_sql} ORDER BY \{ord_col_sql} \{dir_sql}, s.\"id\" COLLATE \"C\" ASC LIMIT 1) AS top_row ON TRUE WHERE h.\"id\" = ANY($1::text[])) UPDATE \{host_tbl} AS h SET \{dcol} = _rec._val FROM _rec WHERE h.\"id\" = _rec._hid AND h.\"id\" = ANY($1::text[])"
+}
+
+///|
+/// Compiles a CTE `ext_k_<idx>` extracting all distinct OLD and NEW non-null `group_by_fks`
+/// key tuples (serialized via injective escaped-tuple text) from `upd` inside `SetUpdateWithChange`.
+pub fn compile_extremum_key_extract_cte(
+  cte_idx : Int32,
+  source_spec : @ontology.EntitySpec,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+) -> String? {
+  let src_cols = non_derived_columns(source_spec)
+  let col_idx_map : Map[String, Int32] = Map([])
+  for i = 0; i < src_cols.length(); i = i + 1 {
+    col_idx_map[src_cols[i].name] = i
+  }
+  let old_exprs : Array[String] = []
+  let new_exprs : Array[String] = []
+  let old_nn = StringBuilder()
+  let new_nn = StringBuilder()
+  for i = 0; i < group_by_fks.length(); i = i + 1 {
+    let idx = match col_idx_map.get(group_by_fks[i].child_fk_col) {
+      Some(v) => v
+      None => return None
+    }
+    let oe = "u._old_\{idx}"
+    let ne = "u._new_\{idx}"
+    old_exprs.push(oe)
+    new_exprs.push(ne)
+    if i > 0 {
+      old_nn.write_string(" AND ")
+      new_nn.write_string(" AND ")
+    }
+    old_nn.write_string("\{oe} IS NOT NULL")
+    new_nn.write_string("\{ne} IS NOT NULL")
+  }
+  let old_tup = pg_escaped_tuple_expr(old_exprs)
+  let new_tup = pg_escaped_tuple_expr(new_exprs)
+  Some(
+    "ext_k_\{cte_idx} AS (SELECT DISTINCT _ek AS _row_id FROM (SELECT \{old_tup} AS _ek FROM upd AS u WHERE \{old_nn.to_string()} UNION ALL SELECT \{new_tup} AS _ek FROM upd AS u WHERE \{new_nn.to_string()}) AS _eks)",
   )
 }
 
@@ -469,6 +1353,7 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     entity_specs[ent.name()] = ent
   }
 
+  let mut group_anchor_emitted = false
   for cr in plan.derived_graph().topo_order {
     match entity_specs.get(cr.entity) {
       Some(ent) =>
@@ -488,27 +1373,52 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 group_by_fks~,
                 agg~,
                 ..
+              ) => {
+                if !group_anchor_emitted && group_by_fks.length() > 1 {
+                  group_anchor_emitted = true
+                  ivm_ops.push(compile_group_anchor_upsert_op())
+                }
+                if group_by_fks.length() >= 1 {
+                  ivm_ops.push(
+                    compile_group_agg_delta_op(
+                      cr.entity,
+                      cr.col,
+                      source_entity,
+                      group_by_fks,
+                      agg,
+                      col_types,
+                    ),
+                  )
+                }
+              }
+              @ontology.DerivedDef::Extremum(
+                source_entity~,
+                group_by_fks~,
+                kind~,
+                order_col~,
+                value_col~,
+                filter~,
               ) =>
-                if group_by_fks.length() == 1 {
-                  match agg {
-                    @ontology.AggOp::Count | @ontology.AggOp::Sum(_) => {
-                      let is_dec = match col_types.get(cr) {
-                        Some(@ontology.ColumnValueType::Decimal(..)) => true
-                        _ => false
-                      }
-                      ivm_ops.push(
-                        compile_count_sum_delta_op(
-                          cr.entity,
-                          cr.col,
-                          source_entity,
-                          group_by_fks[0].child_fk_col,
-                          group_by_fks[0].parent_ref_col,
-                          is_decimal=is_dec,
-                        ),
-                      )
-                    }
-                    _ => ()
-                  }
+                if group_by_fks.length() >= 1 {
+                  let src_subst = build_same_row_scalar_subst_map(
+                    plan,
+                    source_entity,
+                    table_alias="s",
+                  )
+                  ivm_ops.push(
+                    compile_extremum_refresh_op(
+                      cr.entity,
+                      cr.col,
+                      source_entity,
+                      group_by_fks,
+                      kind,
+                      order_col,
+                      value_col,
+                      filter,
+                      col_types,
+                      src_subst,
+                    ),
+                  )
                 }
               @ontology.DerivedDef::Lookup(
                 pointer_fk~,

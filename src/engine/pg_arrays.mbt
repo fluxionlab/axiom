@@ -303,6 +303,201 @@ fn parse_decimal_bigint(unscaled_str : String) -> @bigint.BigInt {
 }
 
 ///|
+/// Exact 5-mode signed integer `DIV/MOD` rounding mirroring PostgreSQL 18 `compile_decimal_round_div_sql`
+/// bit-for-bit (`0-ULP`) across positive/negative values, `NUMERIC(18, 17)`, and `20 * 9e17`.
+fn decimal_div_round_bigint(
+  u_int : @bigint.BigInt,
+  s_in : Int32,
+  cnt : Int64,
+  out_scale : Int32,
+  rounding : @ontology.RoundingMode,
+) -> @driver.SqlValue {
+  if cnt <= 0L {
+    return @driver.SqlValue::Null
+  }
+  let zero = @bigint.BigInt::from_int(0)
+  let one = @bigint.BigInt::from_int(1)
+  let two = @bigint.BigInt::from_int(2)
+  let delta_s = out_scale - s_in
+  let (num_i, den_i) = if delta_s > 0 {
+    (u_int * pow10_bigint(delta_s), @bigint.BigInt::from_int64(cnt))
+  } else if delta_s < 0 {
+    (u_int, @bigint.BigInt::from_int64(cnt) * pow10_bigint(-delta_s))
+  } else {
+    (u_int, @bigint.BigInt::from_int64(cnt))
+  }
+  let is_neg = num_i < zero
+  let abs_n = if is_neg { -num_i } else { num_i }
+  let q = abs_n / den_i
+  let r = abs_n % den_i
+  let mag = match rounding {
+    @ontology.RoundingMode::HalfUp => if r * two >= den_i { q + one } else { q }
+    @ontology.RoundingMode::HalfEven => {
+      let r2 = r * two
+      if r2 > den_i || (r2 == den_i && q % two != zero) {
+        q + one
+      } else {
+        q
+      }
+    }
+    @ontology.RoundingMode::Floor =>
+      if is_neg && r > zero {
+        q + one
+      } else {
+        q
+      }
+    @ontology.RoundingMode::Ceil =>
+      if !is_neg && r > zero {
+        q + one
+      } else {
+        q
+      }
+    @ontology.RoundingMode::Truncate => q
+  }
+  let signed_res = if is_neg { -mag } else { mag }
+  @driver.SqlValue::decimal_from_unscaled(signed_res, scale=out_scale)
+}
+
+///|
+/// Exact decimal division `a / b` rounded to `out_scale` using `HalfUp` (returns `Null` on div-by-zero).
+fn decimal_div_exact(
+  ua : @bigint.BigInt,
+  sa : Int32,
+  ub : @bigint.BigInt,
+  sb : Int32,
+  out_scale : Int32,
+  rounding : @ontology.RoundingMode,
+) -> @driver.SqlValue {
+  let zero = @bigint.BigInt::from_int(0)
+  if ub == zero {
+    return @driver.SqlValue::Null
+  }
+  // (ua / 10^sa) / (ub / 10^sb) * 10^out_scale = (ua * 10^(out_scale + sb - sa)) / ub
+  let shift = out_scale + sb - sa
+  let (raw_num, raw_den) = if shift >= 0 {
+    (ua * pow10_bigint(shift), ub)
+  } else {
+    (ua, ub * pow10_bigint(-shift))
+  }
+  let (num_i, den_i) = if raw_den < zero {
+    (-raw_num, -raw_den)
+  } else {
+    (raw_num, raw_den)
+  }
+  let one = @bigint.BigInt::from_int(1)
+  let two = @bigint.BigInt::from_int(2)
+  let is_neg = num_i < zero
+  let abs_n = if is_neg { -num_i } else { num_i }
+  let q = abs_n / den_i
+  let r = abs_n % den_i
+  let mag = match rounding {
+    @ontology.RoundingMode::HalfUp => if r * two >= den_i { q + one } else { q }
+    @ontology.RoundingMode::HalfEven => {
+      let r2 = r * two
+      if r2 > den_i || (r2 == den_i && q % two != zero) {
+        q + one
+      } else {
+        q
+      }
+    }
+    @ontology.RoundingMode::Floor =>
+      if is_neg && r > zero {
+        q + one
+      } else {
+        q
+      }
+    @ontology.RoundingMode::Ceil =>
+      if !is_neg && r > zero {
+        q + one
+      } else {
+        q
+      }
+    @ontology.RoundingMode::Truncate => q
+  }
+  let signed_res = if is_neg { -mag } else { mag }
+  @driver.SqlValue::decimal_from_unscaled(signed_res, scale=out_scale)
+}
+
+///|
+/// Extracts an arbitrary-precision `(unscaled, scale)` pair from a numeric `SqlValue` (`Decimal` or `Int`).
+fn sql_value_as_decimal_pair(v : @driver.SqlValue) -> (@bigint.BigInt, Int32)? {
+  match v {
+    @driver.SqlValue::Int(n) => Some((@bigint.BigInt::from_int64(n), 0))
+    _ => v.as_decimal_unscaled()
+  }
+}
+
+///|
+/// Semantic ordering comparison for two non-null `SqlValue`s matching PG 18 `COLLATE "C"` / numeric order.
+fn sql_value_compare_semantic(
+  a : @driver.SqlValue,
+  b : @driver.SqlValue,
+) -> Int32 {
+  match (a, b) {
+    (@driver.SqlValue::Int(x), @driver.SqlValue::Int(y)) => x.compare(y)
+    (@driver.SqlValue::Text(x), @driver.SqlValue::Text(y)) =>
+      x.lexical_compare(y)
+    (@driver.SqlValue::Bool(x), @driver.SqlValue::Bool(y)) => x.compare(y)
+    (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) => x.compare(y)
+    _ =>
+      match (sql_value_as_decimal_pair(a), sql_value_as_decimal_pair(b)) {
+        (Some((ua, sa)), Some((ub, sb))) => decimal_compare(ua, sa, ub, sb)
+        _ =>
+          sql_value_as_string(a)
+          .unwrap_or("")
+          .lexical_compare(sql_value_as_string(b).unwrap_or(""))
+      }
+  }
+}
+
+///|
+/// Injective tuple encoder (`\` -> `\\`, `|` -> `\|`, joined by `|`) matching PG 18 `pg_escaped_tuple_expr`.
+fn encode_escaped_tuple(parts : Array[String]) -> String {
+  let buf = StringBuilder()
+  for i = 0; i < parts.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char('|')
+    }
+    for ch in parts[i] {
+      if ch == '\\' || ch == '|' {
+        buf.write_char('\\')
+      }
+      buf.write_char(ch)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Inverse decoder for `encode_escaped_tuple`.
+fn decode_escaped_tuple(encoded : String) -> Array[String] {
+  let out : Array[String] = []
+  let cur = StringBuilder()
+  let mut esc = false
+  for ch in encoded {
+    if esc {
+      cur.write_char(ch)
+      esc = false
+    } else if ch == '\\' {
+      esc = true
+    } else if ch == '|' {
+      out.push(cur.to_string())
+      cur.reset()
+    } else {
+      cur.write_char(ch)
+    }
+  }
+  out.push(cur.to_string())
+  out
+}
+
+///|
+/// Computes SHA-256 hex anchor hash matching PG 18 `encode(sha256(convert_to(tuple, 'UTF8')), 'hex')`.
+fn hash_group_key_tuple(parts : Array[String]) -> String {
+  @digest.sha256_hex(encode_escaped_tuple(parts))
+}
+
+///|
 /// Deterministic xorshift64* PRNG for shuffle-invariance testing.
 priv struct DetRng {
   mut state : UInt64

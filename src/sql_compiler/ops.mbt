@@ -40,6 +40,14 @@ pub(all) enum SqlPlanOp {
     parent_ref_col~ : String,
     sql~ : String,
   )
+  GroupAnchorUpsert(sql~ : String)
+  IvmExtremumRefresh(
+    host_entity~ : String,
+    derived_col~ : String,
+    source_entity~ : String,
+    kind~ : @ontology.ExtremumKind,
+    sql~ : String,
+  )
   LayerEndGateCheck(
     entity~ : String,
     entered_state~ : String,
@@ -69,6 +77,8 @@ pub(all) enum PlanOpTag {
   IvmCountSumDeltaTag
   IvmSameRowScalarRefreshTag
   IvmLookupRefreshTag
+  GroupAnchorUpsertTag
+  IvmExtremumRefreshTag
   LayerEndGateCheckTag
   RecordReachedCauseTag
   CleanupDispatchReachedTag
@@ -96,6 +106,8 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
     SqlPlanOp::IvmSameRowScalarRefresh(..) =>
       PlanOpTag::IvmSameRowScalarRefreshTag
     SqlPlanOp::IvmLookupRefresh(..) => PlanOpTag::IvmLookupRefreshTag
+    SqlPlanOp::GroupAnchorUpsert(..) => PlanOpTag::GroupAnchorUpsertTag
+    SqlPlanOp::IvmExtremumRefresh(..) => PlanOpTag::IvmExtremumRefreshTag
     SqlPlanOp::LayerEndGateCheck(..) => PlanOpTag::LayerEndGateCheckTag
     SqlPlanOp::RecordReachedCause(..) => PlanOpTag::RecordReachedCauseTag
     SqlPlanOp::CleanupDispatchReached(..) =>
@@ -173,6 +185,16 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
       parent_ref_col="id",
       sql="WITH locked AS (SELECT h.\"id\" AS host_id, t.\"name\" AS new_val FROM \"emp\" AS h LEFT JOIN \"emp\" AS t ON h.\"mgr_id\" = t.\"id\" WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \"emp\" AS host SET \"mgr_name\" = locked.new_val FROM locked WHERE host.\"id\" = locked.host_id",
     ),
+    SqlPlanOp::GroupAnchorUpsert(
+      sql="INSERT INTO \"_GroupAnchor_\" (\"agg_id\", \"group_key_hash\", \"_version\") SELECT u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\", 1 FROM UNNEST($1::text[], $2::text[]) AS u(agg_id, group_key_hash) GROUP BY u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\" ORDER BY u.agg_id COLLATE \"C\" ASC, u.group_key_hash COLLATE \"C\" ASC ON CONFLICT (\"agg_id\", \"group_key_hash\") DO UPDATE SET \"_version\" = \"_GroupAnchor_\".\"_version\" + 1",
+    ),
+    SqlPlanOp::IvmExtremumRefresh(
+      host_entity="parent",
+      derived_col="latest_val",
+      source_entity="child",
+      kind=@ontology.ExtremumKind::Latest,
+      sql="WITH locked_hosts AS (SELECT h.\"id\" AS _hid, h.\"id\" AS _k0 FROM (SELECT u.k0 COLLATE \"C\" AS k0 FROM UNNEST($1::text[]) AS u(k0) GROUP BY u.k0 COLLATE \"C\" ORDER BY u.k0 COLLATE \"C\" ASC) AS keys CROSS JOIN LATERAL (SELECT \"id\" FROM \"parent\" WHERE \"id\" = keys.k0 ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE) AS h), recomputed AS (SELECT lh._hid, top_row._val FROM locked_hosts AS lh LEFT JOIN LATERAL (SELECT s.\"val\" AS _val FROM \"child\" AS s WHERE s.\"parent_id\" = lh._k0 ORDER BY s.\"ts\" DESC NULLS LAST, s.\"id\" COLLATE \"C\" ASC LIMIT 1) AS top_row ON TRUE) UPDATE \"parent\" AS h SET \"_version\" = h.\"_version\" + 1, \"latest_val\" = rec._val FROM recomputed AS rec WHERE h.\"id\" = rec._hid AND h.\"id\" = ANY(ARRAY(SELECT _hid FROM locked_hosts)) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver",
+    ),
     SqlPlanOp::LayerEndGateCheck(
       entity="order",
       entered_state="settled",
@@ -207,6 +229,8 @@ pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
     PlanOpTag::IvmCountSumDeltaTag,
     PlanOpTag::IvmSameRowScalarRefreshTag,
     PlanOpTag::IvmLookupRefreshTag,
+    PlanOpTag::GroupAnchorUpsertTag,
+    PlanOpTag::IvmExtremumRefreshTag,
     PlanOpTag::LayerEndGateCheckTag,
     PlanOpTag::RecordReachedCauseTag,
     PlanOpTag::CleanupDispatchReachedTag,

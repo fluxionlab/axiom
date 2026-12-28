@@ -427,8 +427,8 @@ fn eval_derived_def_on_state(
   def : @ontology.DerivedDef,
 ) -> @driver.SqlValue raise EngineError {
   match def {
-    @ontology.DerivedDef::SameRowScalar(expr~) =>
-      eval_expr_on_single_state(
+    @ontology.DerivedDef::SameRowScalar(expr~) => {
+      let raw = eval_expr_on_single_state(
         engine,
         st,
         expr,
@@ -436,6 +436,26 @@ fn eval_derived_def_on_state(
         host_rid,
         same_row_only=true,
       )
+      match engine.col_types.get(@ontology.ColRef::new(host_ent, dcol)) {
+        Some(@ontology.ColumnValueType::Decimal(scale~, ..)) =>
+          match sql_value_as_decimal_pair(raw) {
+            Some((u, s)) =>
+              if s == scale {
+                @driver.SqlValue::decimal_from_unscaled(u, scale~)
+              } else {
+                decimal_div_round_bigint(
+                  u,
+                  s,
+                  1L,
+                  scale,
+                  @ontology.RoundingMode::HalfUp,
+                )
+              }
+            None => raw
+          }
+        _ => raw
+      }
+    }
     @ontology.DerivedDef::GroupAggregate(
       source_entity~,
       group_by_fks~,
@@ -623,41 +643,47 @@ fn eval_derived_def_on_state(
         parent_keys.push(pv)
       }
       let src_ids = st.sorted_row_ids(source_entity)
+      // Helper: checks if source row `sid` matches `group_by_fks` and optional `filter`.
+      fn src_row_matches_group(sid : String) -> Bool raise EngineError {
+        for i = 0; i < group_by_fks.length(); i = i + 1 {
+          let sv = eval_cell_on_state(
+            engine,
+            st,
+            source_entity,
+            sid,
+            group_by_fks[i].child_fk_col,
+          )
+          if sv.is_null() ||
+            parent_keys[i].is_null() ||
+            !sql_value_eq_semantic(sv, parent_keys[i]) {
+            return false
+          }
+        }
+        match filter {
+          Some(f) => {
+            let fv = eval_expr_on_single_state(
+              engine, st, f, source_entity, sid,
+            )
+            if sql_value_as_bool(fv) != Some(true) {
+              return false
+            }
+          }
+          None => ()
+        }
+        true
+      }
+
+      let host_col_ty = engine.col_types
+        .get(@ontology.ColRef::new(host_ent, dcol))
+        .unwrap_or(@ontology.ColumnValueType::Int64)
+
       match agg {
         @ontology.AggOp::Count => {
           let mut cnt : Int64 = 0L
           for sid in src_ids {
-            let mut matched = true
-            for i = 0; i < group_by_fks.length(); i = i + 1 {
-              let sv = eval_cell_on_state(
-                engine,
-                st,
-                source_entity,
-                sid,
-                group_by_fks[i].child_fk_col,
-              )
-              if sv.is_null() ||
-                parent_keys[i].is_null() ||
-                !sql_value_eq_semantic(sv, parent_keys[i]) {
-                matched = false
-                break
-              }
+            if src_row_matches_group(sid) {
+              cnt = cnt + 1L
             }
-            if !matched {
-              continue
-            }
-            match filter {
-              Some(f) => {
-                let fv = eval_expr_on_single_state(
-                  engine, st, f, source_entity, sid,
-                )
-                if sql_value_as_bool(fv) != Some(true) {
-                  continue
-                }
-              }
-              None => ()
-            }
-            cnt = cnt + 1L
           }
           @driver.SqlValue::Int(cnt)
         }
@@ -665,42 +691,26 @@ fn eval_derived_def_on_state(
           let mut int_sum : Int64 = 0L
           let mut dec_sum : (@bigint.BigInt, Int32)? = None
           for sid in src_ids {
-            let mut matched = true
-            for i = 0; i < group_by_fks.length(); i = i + 1 {
-              let sv = eval_cell_on_state(
-                engine,
-                st,
-                source_entity,
-                sid,
-                group_by_fks[i].child_fk_col,
-              )
-              if sv.is_null() ||
-                parent_keys[i].is_null() ||
-                !sql_value_eq_semantic(sv, parent_keys[i]) {
-                matched = false
-                break
-              }
-            }
-            if !matched {
+            if !src_row_matches_group(sid) {
               continue
-            }
-            match filter {
-              Some(f) => {
-                let fv = eval_expr_on_single_state(
-                  engine, st, f, source_entity, sid,
-                )
-                if sql_value_as_bool(fv) != Some(true) {
-                  continue
-                }
-              }
-              None => ()
             }
             let ev = eval_expr_on_single_state(
               engine, st, expr, source_entity, sid,
             )
             match ev {
               @driver.SqlValue::Null => ()
-              @driver.SqlValue::Int(n) => int_sum = int_sum + n
+              @driver.SqlValue::Int(n) =>
+                match host_col_ty {
+                  @ontology.ColumnValueType::Decimal(..) => {
+                    let u = @bigint.BigInt::from_int64(n)
+                    match dec_sum {
+                      None => dec_sum = Some((u, 0))
+                      Some((au, asc)) =>
+                        dec_sum = Some(decimal_add(au, asc, u, 0))
+                    }
+                  }
+                  _ => int_sum = int_sum + n
+                }
               _ =>
                 match ev.as_decimal_unscaled() {
                   Some((u, sc)) =>
@@ -713,13 +723,227 @@ fn eval_derived_def_on_state(
                 }
             }
           }
-          match dec_sum {
-            Some((u, sc)) =>
-              @driver.SqlValue::decimal_from_unscaled(u, scale=sc)
-            None => @driver.SqlValue::Int(int_sum)
+          match host_col_ty {
+            @ontology.ColumnValueType::Decimal(scale~, ..) =>
+              match dec_sum {
+                Some((u, sc)) =>
+                  if sc == scale {
+                    @driver.SqlValue::decimal_from_unscaled(u, scale~)
+                  } else {
+                    decimal_div_round_bigint(
+                      u,
+                      sc,
+                      1L,
+                      scale,
+                      @ontology.RoundingMode::HalfUp,
+                    )
+                  }
+                None =>
+                  @driver.SqlValue::decimal_from_unscaled(
+                    @bigint.BigInt::from_int(0),
+                    scale~,
+                  )
+              }
+            _ =>
+              match dec_sum {
+                Some((u, sc)) =>
+                  @driver.SqlValue::decimal_from_unscaled(u, scale=sc)
+                None => @driver.SqlValue::Int(int_sum)
+              }
           }
         }
-        _ => @driver.SqlValue::Int(0L)
+        @ontology.AggOp::Average(expr~, rounding~, out_scale~, ..) => {
+          let mut sum_u = @bigint.BigInt::from_int(0)
+          let mut sum_sc : Int32 = 0
+          let mut cnt : Int64 = 0L
+          for sid in src_ids {
+            if !src_row_matches_group(sid) {
+              continue
+            }
+            let ev = eval_expr_on_single_state(
+              engine, st, expr, source_entity, sid,
+            )
+            match sql_value_as_decimal_pair(ev) {
+              Some((u, sc)) => {
+                let (nu, nsc) = decimal_add(sum_u, sum_sc, u, sc)
+                sum_u = nu
+                sum_sc = nsc
+                cnt = cnt + 1L
+              }
+              None => ()
+            }
+          }
+          decimal_div_round_bigint(sum_u, sum_sc, cnt, out_scale, rounding)
+        }
+        @ontology.AggOp::WeightedSum(value~, weight~) => {
+          let mut sum_u = @bigint.BigInt::from_int(0)
+          let mut sum_sc : Int32 = 0
+          for sid in src_ids {
+            if !src_row_matches_group(sid) {
+              continue
+            }
+            let vv = eval_expr_on_single_state(
+              engine, st, value, source_entity, sid,
+            )
+            let wv = eval_expr_on_single_state(
+              engine, st, weight, source_entity, sid,
+            )
+            match
+              (sql_value_as_decimal_pair(vv), sql_value_as_decimal_pair(wv)) {
+              (Some((vu, vs)), Some((wu, ws))) => {
+                let (nu, nsc) = decimal_add(sum_u, sum_sc, vu * wu, vs + ws)
+                sum_u = nu
+                sum_sc = nsc
+              }
+              _ => ()
+            }
+          }
+          match host_col_ty {
+            @ontology.ColumnValueType::Decimal(scale~, ..) =>
+              if sum_sc == scale {
+                @driver.SqlValue::decimal_from_unscaled(sum_u, scale~)
+              } else {
+                decimal_div_round_bigint(
+                  sum_u,
+                  sum_sc,
+                  1L,
+                  scale,
+                  @ontology.RoundingMode::HalfUp,
+                )
+              }
+            _ => {
+              let rounded = decimal_div_round_bigint(
+                sum_u,
+                sum_sc,
+                1L,
+                0,
+                @ontology.RoundingMode::HalfUp,
+              )
+              @driver.SqlValue::Int(sql_value_as_int64(rounded).unwrap_or(0L))
+            }
+          }
+        }
+        @ontology.AggOp::Any(expr) => {
+          let mut any_true = false
+          for sid in src_ids {
+            if !src_row_matches_group(sid) {
+              continue
+            }
+            let ev = eval_expr_on_single_state(
+              engine, st, expr, source_entity, sid,
+            )
+            if sql_value_as_bool(ev) == Some(true) {
+              any_true = true
+              break
+            }
+          }
+          @driver.SqlValue::Bool(any_true)
+        }
+        @ontology.AggOp::Every(expr) => {
+          let mut all_true = true
+          for sid in src_ids {
+            if !src_row_matches_group(sid) {
+              continue
+            }
+            let ev = eval_expr_on_single_state(
+              engine, st, expr, source_entity, sid,
+            )
+            if sql_value_as_bool(ev) != Some(true) {
+              all_true = false
+              break
+            }
+          }
+          @driver.SqlValue::Bool(all_true)
+        }
+      }
+    }
+    @ontology.DerivedDef::Extremum(
+      source_entity~,
+      group_by_fks~,
+      kind~,
+      order_col~,
+      value_col~,
+      filter~,
+    ) => {
+      let parent_keys : Array[@driver.SqlValue] = []
+      for fk in group_by_fks {
+        let pv = if fk.parent_ref_col == "id" {
+          @driver.SqlValue::Text(host_rid)
+        } else {
+          eval_cell_on_state(engine, st, host_ent, host_rid, fk.parent_ref_col)
+        }
+        parent_keys.push(pv)
+      }
+      let src_ids = st.sorted_row_ids(source_entity)
+      let mut best_sid : String? = None
+      let mut best_ord : @driver.SqlValue = @driver.SqlValue::Null
+      for sid in src_ids {
+        let mut matched = true
+        for i = 0; i < group_by_fks.length(); i = i + 1 {
+          let sv = eval_cell_on_state(
+            engine,
+            st,
+            source_entity,
+            sid,
+            group_by_fks[i].child_fk_col,
+          )
+          if sv.is_null() ||
+            parent_keys[i].is_null() ||
+            !sql_value_eq_semantic(sv, parent_keys[i]) {
+            matched = false
+            break
+          }
+        }
+        if !matched {
+          continue
+        }
+        match filter {
+          Some(f) => {
+            let fv = eval_expr_on_single_state(
+              engine, st, f, source_entity, sid,
+            )
+            if sql_value_as_bool(fv) != Some(true) {
+              continue
+            }
+          }
+          None => ()
+        }
+        let ord_v = eval_cell_on_state(
+          engine, st, source_entity, sid, order_col,
+        )
+        let beats = match best_sid {
+          None => true
+          Some(_) =>
+            match kind {
+              // Latest = DESC NULLS LAST, id ASC
+              @ontology.ExtremumKind::Latest =>
+                if ord_v.is_null() {
+                  false
+                } else if best_ord.is_null() {
+                  true
+                } else {
+                  sql_value_compare_semantic(ord_v, best_ord) > 0
+                }
+              // Earliest = ASC NULLS FIRST, id ASC
+              @ontology.ExtremumKind::Earliest =>
+                if best_ord.is_null() {
+                  false
+                } else if ord_v.is_null() {
+                  true
+                } else {
+                  sql_value_compare_semantic(ord_v, best_ord) < 0
+                }
+            }
+        }
+        if beats {
+          best_sid = Some(sid)
+          best_ord = ord_v
+        }
+      }
+      match best_sid {
+        Some(sid) =>
+          eval_cell_on_state(engine, st, source_entity, sid, value_col)
+        None => @driver.SqlValue::Null
       }
     }
     @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
@@ -804,10 +1028,11 @@ fn eval_unary_op(
         Some(s) => {
           let chars : Array[Char] = s.iter().collect()
           let st = if start < 0 { 0 } else { start }
-          let end = if st + length > chars.length() {
+          let len = if length < 0 { 0 } else { length }
+          let end = if st + len > chars.length() {
             chars.length()
           } else {
-            st + length
+            st + len
           }
           let buf = StringBuilder()
           for i = st; i < end; i = i + 1 {
@@ -855,7 +1080,7 @@ fn eval_binary_op(
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(a + b)
         _ =>
-          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+          match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) => {
               let (u, s) = decimal_add(ua, sa, ub, sb)
               @driver.SqlValue::decimal_from_unscaled(u, scale=s)
@@ -868,7 +1093,7 @@ fn eval_binary_op(
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(a - b)
         _ =>
-          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+          match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) => {
               let (u, s) = decimal_sub(ua, sa, ub, sb)
               @driver.SqlValue::decimal_from_unscaled(u, scale=s)
@@ -881,7 +1106,7 @@ fn eval_binary_op(
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(a * b)
         _ =>
-          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+          match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
               @driver.SqlValue::decimal_from_unscaled(ua * ub, scale=sa + sb)
             _ => @driver.SqlValue::Null
@@ -895,7 +1120,31 @@ fn eval_binary_op(
           } else {
             @driver.SqlValue::Int(a / b)
           }
-        _ => @driver.SqlValue::Null
+        _ =>
+          match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
+            (Some((ua, sa)), Some((ub, sb))) => {
+              let target_sc = if sa > sb {
+                if sa > 16 {
+                  sa
+                } else {
+                  16
+                }
+              } else if sb > 16 {
+                sb
+              } else {
+                16
+              }
+              decimal_div_exact(
+                ua,
+                sa,
+                ub,
+                sb,
+                target_sc,
+                @ontology.RoundingMode::HalfUp,
+              )
+            }
+            _ => @driver.SqlValue::Null
+          }
       }
     @ontology.BinaryOp::Mod =>
       match (lv, rv) {

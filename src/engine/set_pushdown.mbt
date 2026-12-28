@@ -128,11 +128,19 @@ fn ParamBinder::bind_stmt_params(
   stmt : @ontology.TransitionStmt,
   input : DispatchInput,
   param_types : Map[String, @ontology.ColumnValueType],
+  only_patch_cols~ : Map[String, Bool]? = None,
 ) -> Unit {
   match stmt {
     @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
     @ontology.TransitionStmt::Patch(patches) =>
       for p in patches {
+        let include_col = match only_patch_cols {
+          None => true
+          Some(cols) => cols.contains(p.col())
+        }
+        if !include_col {
+          continue
+        }
         match p.kind() {
           @ontology.FieldPatchKind::Set(expr~, ..) =>
             self.bind_expr_params(expr, input, param_types)
@@ -143,12 +151,12 @@ fn ParamBinder::bind_stmt_params(
       }
     @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
       self.bind_expr_params(cond, input, param_types)
-      self.bind_stmt_params(then_branch, input, param_types)
-      self.bind_stmt_params(else_branch, input, param_types)
+      self.bind_stmt_params(then_branch, input, param_types, only_patch_cols~)
+      self.bind_stmt_params(else_branch, input, param_types, only_patch_cols~)
     }
     @ontology.TransitionStmt::KeyOrBornBranch(on_existing~, on_born~) => {
-      self.bind_stmt_params(on_existing, input, param_types)
-      self.bind_stmt_params(on_born, input, param_types)
+      self.bind_stmt_params(on_existing, input, param_types, only_patch_cols~)
+      self.bind_stmt_params(on_born, input, param_types, only_patch_cols~)
     }
   }
 }
@@ -402,21 +410,29 @@ fn entity_state_col_index(
 }
 
 ///|
-/// Collects all cross-table single-FK `Count`/`Sum` delta IVM CTEs triggered by writes to `entity`,
-/// or returns `None` if an affected derived column requires Mode D (e.g., self-referencing
-/// aggregate, `Extremum`, multi-FK aggregate, aggregate over `SameRowScalar`, or chained
-/// aggregate/lookup on host).
+priv struct SetIvmBuildResult {
+  ivm_ctes : Array[String]
+  ivm_host_entities : Array[String]
+  same_row_scalar_cols : Array[String]
+  host_post_scalar_cols : Array[(String, Array[String])]
+  lookup_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
+  src_natural_key_anchors : Array[@sql_compiler.NaturalKeyAnchorTarget]
+  host_birth_anchors : Array[(String, Array[String])]
+  born_host_recomputes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
+  extremum_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
+}
+
+///|
+/// Collects all cross-table `GroupAggregate` delta IVM CTEs (supporting ALL 6 `AggOp`s and
+/// single/multi-column natural keys), standalone `_GroupAnchor_` targets, born-host indexed
+/// recomputes, `Extremum` refreshes, `SameRowScalar` (self + post-aggregate host), and `Lookup`
+/// refreshes for zero-row-pull Mode C execution.
 fn try_build_set_ivm_ctes_for_entity(
   engine : Engine,
   entity : String,
   is_birth : Bool,
   written_cols : Map[String, Bool],
-) -> (
-  Array[String],
-  Array[String],
-  Array[String],
-  Array[(@ontology.ColRef, @ontology.DerivedDef)],
-)? {
+) -> SetIvmBuildResult? {
   let spec = match engine.entity_map.get(entity) {
     Some(s) => s
     None => return None
@@ -436,11 +452,69 @@ fn try_build_set_ivm_ctes_for_entity(
 
   let ivm_ctes : Array[String] = []
   let same_row_scalar_cols : Array[String] = []
+  let host_post_scalar_map : Map[String, Array[String]] = Map([])
+  let host_post_scalar_order : Array[String] = []
   let lookup_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
+  let src_natural_key_anchors : Array[@sql_compiler.NaturalKeyAnchorTarget] = []
+  let host_birth_anchors : Array[(String, Array[String])] = []
+  let born_host_recomputes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
+  let extremum_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
   // Group cross-table `GroupAggregate`s by `host_entity` so each distinct business host table
   // receives AT MOST ONE `UPDATE "<host>"` CTE inside the top-level `WITH` (`DEF-C20-01`)!
-  let aggs_by_host : Map[String, Array[@sql_compiler.HostGroupAggSpec]] = Map([])
+  let aggs_by_host : Map[String, Array[@sql_compiler.HostMultiKeyAggSpec]] = Map([],
+  )
   let host_order : Array[String] = []
+
+  fn record_host_post_scalar(host_ent : String, col : String) -> Unit {
+    if host_ent == entity {
+      return
+    }
+    match host_post_scalar_map.get(host_ent) {
+      Some(arr) => {
+        for existing in arr {
+          if existing == col {
+            return
+          }
+        }
+        arr.push(col)
+      }
+      None => {
+        host_post_scalar_map[host_ent] = [col]
+        host_post_scalar_order.push(host_ent)
+      }
+    }
+  }
+
+  fn check_downstream_only_host_scalars(d_cr : @ontology.ColRef) -> Bool {
+    for down in engine.plan.derived_graph().closure_of(d_cr) {
+      if down.entity != d_cr.entity {
+        return false
+      }
+      match engine.derived_defs.get(down) {
+        Some(@ontology.DerivedDef::SameRowScalar(..)) =>
+          record_host_post_scalar(d_cr.entity, down.col)
+        _ => return false
+      }
+    }
+    true
+  }
+
+  fn expr_safe_for_set_ivm(expr : @ontology.Expr) -> Bool {
+    if @ontology.expr_has_cross_row_or_entity_read(expr, entity) {
+      return false
+    }
+    // Own-entity non-derived and `SameRowScalar` derived columns are expanded cleanly;
+    // reject references to own-entity cross-table derived columns (GroupAggregate/Extremum/Lookup).
+    for cr in @ontology.extract_expr_reads(expr) {
+      if cr.entity == entity {
+        match engine.derived_defs.get(cr) {
+          None | Some(@ontology.DerivedDef::SameRowScalar(..)) => ()
+          _ => return false
+        }
+      }
+    }
+    true
+  }
 
   for d_cr in engine.plan.derived_graph().topo_order {
     if !affected.contains(d_cr) {
@@ -452,8 +526,8 @@ fn try_build_set_ivm_ctes_for_entity(
         if d_cr.entity == entity {
           same_row_scalar_cols.push(d_cr.col)
         } else {
-          // Post-aggregate scalar on another host entity: defer to Mode D for full sync
-          return None
+          // Recorded via `check_downstream_only_host_scalars` when triggered by host agg/extremum
+          record_host_post_scalar(d_cr.entity, d_cr.col)
         }
       Some(
         @ontology.DerivedDef::GroupAggregate(
@@ -461,47 +535,67 @@ fn try_build_set_ivm_ctes_for_entity(
           group_by_fks~,
           agg~,
           filter~,
-        ),
+        ) as gdef,
       ) => {
+        if group_by_fks.length() == 0 {
+          return None
+        }
         if d_cr.entity == entity {
-          // Host row itself born/updated (needs recompute or self-ref agg) -> Mode D
+          // Newly born host row: exact-once indexed recompute + optional natural-key anchor!
+          if is_birth && source_entity != entity {
+            if !check_downstream_only_host_scalars(d_cr) {
+              return None
+            }
+            born_host_recomputes.push((d_cr, gdef))
+            if is_natural_key_group_agg(
+                engine,
+                d_cr.entity,
+                source_entity,
+                group_by_fks,
+              ) {
+              let pref_cols : Array[String] = []
+              for fk in group_by_fks {
+                pref_cols.push(fk.parent_ref_col)
+              }
+              host_birth_anchors.push(("\{d_cr.entity}.\{d_cr.col}", pref_cols))
+            }
+            continue
+          }
           return None
         }
-        if source_entity != entity || group_by_fks.length() != 1 {
+        if source_entity != entity {
           return None
         }
-        // Check that `d_cr` has no further downstream derived dependents
-        let downstream = engine.plan.derived_graph().closure_of(d_cr)
-        if downstream.length() > 0 {
+        if !check_downstream_only_host_scalars(d_cr) {
           return None
         }
-        // Ensure filter & sum expr reference only non-derived columns of `entity`
         match agg {
           @ontology.AggOp::Count => ()
-          @ontology.AggOp::Sum(e) =>
-            if expr_references_derived_col(engine, entity, e) {
+          @ontology.AggOp::Sum(e)
+          | @ontology.AggOp::Average(expr=e, ..)
+          | @ontology.AggOp::Any(e)
+          | @ontology.AggOp::Every(e) =>
+            if !expr_safe_for_set_ivm(e) {
               return None
             }
-          _ => return None
+          @ontology.AggOp::WeightedSum(value~, weight~) =>
+            if !expr_safe_for_set_ivm(value) || !expr_safe_for_set_ivm(weight) {
+              return None
+            }
         }
         match filter {
-          Some(f) =>
-            if expr_references_derived_col(engine, entity, f) {
-              return None
-            }
+          Some(f) => if !expr_safe_for_set_ivm(f) { return None }
           None => ()
         }
-        let is_dec = match engine.col_types.get(d_cr) {
-          Some(@ontology.ColumnValueType::Decimal(..)) => true
-          _ => false
-        }
-        let hspec : @sql_compiler.HostGroupAggSpec = {
+        let hty = engine.col_types
+          .get(d_cr)
+          .unwrap_or(@ontology.ColumnValueType::Int64)
+        let hspec : @sql_compiler.HostMultiKeyAggSpec = {
           derived_col: d_cr.col,
-          child_fk_col: group_by_fks[0].child_fk_col,
-          parent_ref_col: group_by_fks[0].parent_ref_col,
+          group_by_fks,
           agg,
           filter,
-          is_decimal: is_dec,
+          host_col_type: hty,
         }
         match aggs_by_host.get(d_cr.entity) {
           Some(arr) => arr.push(hspec)
@@ -510,9 +604,43 @@ fn try_build_set_ivm_ctes_for_entity(
             host_order.push(d_cr.entity)
           }
         }
+        if is_natural_key_group_agg(
+            engine,
+            d_cr.entity,
+            source_entity,
+            group_by_fks,
+          ) {
+          src_natural_key_anchors.push({
+            agg_id: "\{d_cr.entity}.\{d_cr.col}",
+            group_by_fks,
+          })
+        }
+      }
+      Some(
+        @ontology.DerivedDef::Extremum(source_entity~, group_by_fks~, ..) as edef,
+      ) => {
+        if group_by_fks.length() == 0 {
+          return None
+        }
+        if d_cr.entity == entity {
+          if is_birth && source_entity != entity {
+            if !check_downstream_only_host_scalars(d_cr) {
+              return None
+            }
+            born_host_recomputes.push((d_cr, edef))
+            continue
+          }
+          return None
+        }
+        if source_entity != entity {
+          return None
+        }
+        if !check_downstream_only_host_scalars(d_cr) {
+          return None
+        }
+        extremum_refreshes.push((d_cr, edef))
       }
       Some(@ontology.DerivedDef::Lookup(..) as ldef) => {
-        // Check no downstream dependents on Lookup
         if engine.plan.derived_graph().closure_of(d_cr).length() > 0 {
           return None
         }
@@ -527,45 +655,35 @@ fn try_build_set_ivm_ctes_for_entity(
     let host_ent = host_order[h_idx]
     let host_aggs = aggs_by_host[host_ent]
     match
-      @sql_compiler.compile_merged_host_ivm_delta_cte(
+      @sql_compiler.compile_merged_host_multi_ivm_delta_cte(
         h_idx,
         is_birth,
         spec,
         host_ent,
         ReadOnlyArray::from_array(host_aggs),
         engine.col_types,
+        plan_opt=Some(engine.plan),
       ) {
       Some(cte_sql) => ivm_ctes.push(cte_sql)
       None => return None
     }
   }
-  Some((ivm_ctes, host_order, same_row_scalar_cols, lookup_refreshes))
-}
-
-///|
-fn expr_references_derived_col(
-  engine : Engine,
-  entity : String,
-  expr : @ontology.Expr,
-) -> Bool {
-  match expr {
-    @ontology.Expr::TargetCol(col~, ..) =>
-      engine.derived_defs.contains(@ontology.ColRef::new(entity, col))
-    @ontology.Expr::EntityCol(..) | @ontology.Expr::CauseCol(..) => true
-    @ontology.Expr::Unary(_, inner) =>
-      expr_references_derived_col(engine, entity, inner)
-    @ontology.Expr::Binary(_, lhs, rhs) =>
-      expr_references_derived_col(engine, entity, lhs) ||
-      expr_references_derived_col(engine, entity, rhs)
-    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
-      expr_references_derived_col(engine, entity, cond) ||
-      expr_references_derived_col(engine, entity, then_expr) ||
-      expr_references_derived_col(engine, entity, else_expr)
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
-      expr_references_derived_col(engine, entity, col_expr) ||
-      expr_references_derived_col(engine, entity, fallback)
-    _ => false
+  host_post_scalar_order.sort_by(String::lexical_compare)
+  let host_post_scalar_cols : Array[(String, Array[String])] = []
+  for he in host_post_scalar_order {
+    host_post_scalar_cols.push((he, host_post_scalar_map[he]))
   }
+  Some({
+    ivm_ctes,
+    ivm_host_entities: host_order,
+    same_row_scalar_cols,
+    host_post_scalar_cols,
+    lookup_refreshes,
+    src_natural_key_anchors,
+    host_birth_anchors,
+    born_host_recomputes,
+    extremum_refreshes,
+  })
 }
 
 ///|
@@ -775,16 +893,28 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
     match ep {
       FlatEntityExecPlan::Birth(
         entity~,
+        anchor_agg_ids~,
+        anchor_key_hashes~,
         sql~,
         born_ids~,
         born_col_arrays~,
         state_col_idx~,
         ivm_host_col_idx~,
         same_row_scalar_cols~,
+        host_post_scalar_cols~,
         lookup_refreshes~,
+        born_host_recomputes~,
+        extremum_refreshes~,
+        extremum_key_tuples~,
       ) => {
         if born_ids.length() == 0 {
           continue
+        }
+        // 1. Standalone deduplicated `_GroupAnchor_` pre-statement UPSERT (D-05.1)
+        if anchor_agg_ids.length() > 0 {
+          execute_group_anchor_upsert_in_tx(
+            tx, anchor_agg_ids, anchor_key_hashes,
+          )
         }
         let params : Array[@driver.SqlValue] = [
           @driver.SqlValue::Int(tx.tx_id()),
@@ -798,6 +928,17 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           err => raise map_tx_error(err, tx, during_commit=false)
         }
         let ret_ids : Array[String] = []
+        let affected_host_ids : Map[String, Array[String]] = Map([])
+        let affected_host_seen : Map[(String, String), Bool] = Map([])
+        fn mark_affected_host(hent : String, hrid : String) -> Unit {
+          if !affected_host_seen.contains((hent, hrid)) {
+            affected_host_seen[(hent, hrid)] = true
+            match affected_host_ids.get(hent) {
+              Some(arr) => arr.push(hrid)
+              None => affected_host_ids[hent] = [hrid]
+            }
+          }
+        }
         for r in rows {
           let rid = match r.get_at(0) {
             Some(@driver.SqlValue::Text(s)) => s
@@ -815,6 +956,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                     touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid,
                     ver,
                   )
+                  mark_affected_host(host_ent, rid)
                   continue
                 }
                 _ => ()
@@ -852,12 +994,152 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
             None => ()
           }
         }
+        // 2. Exact-once indexed recompute for newly born host rows (D-05.1, D-05.2)
+        if born_host_recomputes.length() > 0 && ret_ids.length() > 0 {
+          for bhr in born_host_recomputes {
+            let d_cr = bhr.0
+            match bhr.1 {
+              @ontology.DerivedDef::GroupAggregate(
+                source_entity~,
+                group_by_fks~,
+                agg~,
+                filter~,
+              ) => {
+                let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+                  self.plan,
+                  source_entity,
+                  table_alias="s",
+                )
+                let rec_sql = @sql_compiler.compile_group_agg_recompute_sql(
+                  d_cr.entity,
+                  d_cr.col,
+                  source_entity,
+                  group_by_fks,
+                  agg,
+                  filter,
+                  self.col_types,
+                  src_subst,
+                )
+                let _ = tx.execute(rec_sql, [
+                  @driver.SqlValue::Text(encode_pg_text_array(ret_ids)),
+                ]) catch {
+                  err => raise map_tx_error(err, tx, during_commit=false)
+                }
+                for hrid in ret_ids {
+                  mark_affected_host(d_cr.entity, hrid)
+                }
+              }
+              @ontology.DerivedDef::Extremum(
+                source_entity~,
+                group_by_fks~,
+                kind~,
+                order_col~,
+                value_col~,
+                filter~,
+              ) => {
+                let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+                  self.plan,
+                  source_entity,
+                  table_alias="s",
+                )
+                let rec_sql = @sql_compiler.compile_extremum_recompute_sql(
+                  d_cr.entity,
+                  d_cr.col,
+                  source_entity,
+                  group_by_fks,
+                  kind,
+                  order_col,
+                  value_col,
+                  filter,
+                  self.col_types,
+                  src_subst,
+                )
+                let _ = tx.execute(rec_sql, [
+                  @driver.SqlValue::Text(encode_pg_text_array(ret_ids)),
+                ]) catch {
+                  err => raise map_tx_error(err, tx, during_commit=false)
+                }
+                for hrid in ret_ids {
+                  mark_affected_host(d_cr.entity, hrid)
+                }
+              }
+              _ => ()
+            }
+          }
+        }
+        // 3. Full-child-write host-locking `Latest/Earliest` refresh (D-05.2, DEF-C23-01)
+        for ei = 0; ei < extremum_refreshes.length(); ei = ei + 1 {
+          let (d_cr, edef) = extremum_refreshes[ei]
+          let tuples = extremum_key_tuples[ei]
+          match edef {
+            @ontology.DerivedDef::Extremum(
+              source_entity~,
+              group_by_fks~,
+              kind~,
+              order_col~,
+              value_col~,
+              filter~,
+            ) => {
+              let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+                self.plan,
+                source_entity,
+                table_alias="s",
+              )
+              let op = @sql_compiler.compile_extremum_refresh_op(
+                d_cr.entity,
+                d_cr.col,
+                source_entity,
+                group_by_fks,
+                kind,
+                order_col,
+                value_col,
+                filter,
+                self.col_types,
+                src_subst,
+              )
+              let esql = match op {
+                @sql_compiler.SqlPlanOp::IvmExtremumRefresh(sql~, ..) => sql
+                _ => ""
+              }
+              let eparams = encode_key_tuple_params(
+                tuples,
+                d_cr.entity,
+                group_by_fks,
+                self.col_types,
+              )
+              let erows = tx.query(esql, eparams) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              for er in erows {
+                match er.get_at(0) {
+                  Some(@driver.SqlValue::Text(hrid)) => {
+                    let hver = sql_value_as_int64(
+                      er.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                    ).unwrap_or(0L)
+                    record_touched_row_and_version(
+                      touched_ids_by_ent,
+                      updated_max_version_by_ent,
+                      d_cr.entity,
+                      hrid,
+                      hver,
+                    )
+                    mark_affected_host(d_cr.entity, hrid)
+                  }
+                  _ => ()
+                }
+              }
+            }
+            _ => ()
+          }
+        }
         self.run_flat_post_dml_refreshes_in_tx(
-          tx, entity, ret_ids, same_row_scalar_cols, lookup_refreshes,
+          tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
+          lookup_refreshes,
         )
       }
       FlatEntityExecPlan::Update(
         entity~,
+        anchor_sql_opt~,
         lateral_locks~,
         sql~,
         extra_params~,
@@ -865,8 +1147,20 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         ivm_host_col_idx~,
         reached_spec_opt~,
         same_row_scalar_cols~,
+        host_post_scalar_cols~,
         lookup_refreshes~,
+        extremum_refreshes~,
+        ext_key_tags~,
       ) => {
+        // 1. Standalone deduplicated `_GroupAnchor_` pre-statement UPSERT (D-05.1)
+        match anchor_sql_opt {
+          Some((asql, aparams)) => {
+            let _ = tx.execute(asql, aparams) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+          }
+          None => ()
+        }
         // Optional deterministic multi-row `OrderedLateralLock` before set UPDATE
         for llock in lateral_locks {
           let _ = self.execute_ordered_lateral_lock(
@@ -888,6 +1182,21 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           err => raise map_tx_error(err, tx, during_commit=false)
         }
         let ret_ids : Array[String] = []
+        let affected_host_ids : Map[String, Array[String]] = Map([])
+        let affected_host_seen : Map[(String, String), Bool] = Map([])
+        fn mark_upd_affected_host(hent : String, hrid : String) -> Unit {
+          if !affected_host_seen.contains((hent, hrid)) {
+            affected_host_seen[(hent, hrid)] = true
+            match affected_host_ids.get(hent) {
+              Some(arr) => arr.push(hrid)
+              None => affected_host_ids[hent] = [hrid]
+            }
+          }
+        }
+        let ext_raw_keys_by_tag : Map[String, Array[String]] = Map([])
+        for tag in ext_key_tags {
+          ext_raw_keys_by_tag[tag] = []
+        }
         for r in rows {
           let rid = match r.get_at(0) {
             Some(@driver.SqlValue::Text(s)) => s
@@ -896,15 +1205,20 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           let ver = sql_value_as_int64(
             r.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
           ).unwrap_or(0L)
-          // Check if this row carries an IVM host `_version` update from `ivm_u_<i>` (`DEF-C23-01`)
+          // Check if this row carries an IVM host `_version` or `_ext_key:<i>` tag
           match ivm_host_col_idx {
             Some(hcol) =>
               match r.get_at(hcol) {
-                Some(@driver.SqlValue::Text(host_ent)) => {
+                Some(@driver.SqlValue::Text(tag_or_ent)) => {
+                  if ext_raw_keys_by_tag.contains(tag_or_ent) {
+                    ext_raw_keys_by_tag[tag_or_ent].push(rid)
+                    continue
+                  }
                   record_touched_row_and_version(
-                    touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid,
+                    touched_ids_by_ent, updated_max_version_by_ent, tag_or_ent, rid,
                     ver,
                   )
+                  mark_upd_affected_host(tag_or_ent, rid)
                   continue
                 }
                 _ => ()
@@ -970,11 +1284,88 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
             None => ()
           }
         }
-        if ret_ids.length() > 0 {
-          self.run_flat_post_dml_refreshes_in_tx(
-            tx, entity, ret_ids, same_row_scalar_cols, lookup_refreshes,
-          )
+        // 2. Execute multi-host `IvmExtremumRefresh` for every affected `Extremum` (D-05.2, DEF-C23-01)
+        for ei = 0; ei < extremum_refreshes.length(); ei = ei + 1 {
+          let (d_cr, edef) = extremum_refreshes[ei]
+          let tag = ext_key_tags[ei]
+          let raw_keys = ext_raw_keys_by_tag.get(tag).unwrap_or([])
+          match edef {
+            @ontology.DerivedDef::Extremum(
+              source_entity~,
+              group_by_fks~,
+              kind~,
+              order_col~,
+              value_col~,
+              filter~,
+            ) => {
+              let tuples : Array[Array[@driver.SqlValue]] = []
+              for rk in raw_keys {
+                let parts = decode_escaped_tuple(rk)
+                tuples.push(
+                  parse_decoded_tuple_to_sql_values(
+                    parts,
+                    d_cr.entity,
+                    group_by_fks,
+                    self.col_types,
+                  ),
+                )
+              }
+              let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+                self.plan,
+                source_entity,
+                table_alias="s",
+              )
+              let op = @sql_compiler.compile_extremum_refresh_op(
+                d_cr.entity,
+                d_cr.col,
+                source_entity,
+                group_by_fks,
+                kind,
+                order_col,
+                value_col,
+                filter,
+                self.col_types,
+                src_subst,
+              )
+              let esql = match op {
+                @sql_compiler.SqlPlanOp::IvmExtremumRefresh(sql~, ..) => sql
+                _ => ""
+              }
+              let eparams = encode_key_tuple_params(
+                tuples,
+                d_cr.entity,
+                group_by_fks,
+                self.col_types,
+              )
+              let erows = tx.query(esql, eparams) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              for er in erows {
+                match er.get_at(0) {
+                  Some(@driver.SqlValue::Text(hrid)) => {
+                    let hver = sql_value_as_int64(
+                      er.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                    ).unwrap_or(0L)
+                    record_touched_row_and_version(
+                      touched_ids_by_ent,
+                      updated_max_version_by_ent,
+                      d_cr.entity,
+                      hrid,
+                      hver,
+                    )
+                    mark_upd_affected_host(d_cr.entity, hrid)
+                  }
+                  _ => ()
+                }
+              }
+            }
+            _ => ()
+          }
         }
+        self.run_flat_post_dml_refreshes_in_tx(
+          tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
+          lookup_refreshes,
+        )
       }
     }
   }
@@ -1020,16 +1411,23 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
 priv enum FlatEntityExecPlan {
   Birth(
     entity~ : String,
+    anchor_agg_ids~ : Array[String],
+    anchor_key_hashes~ : Array[String],
     sql~ : String,
     born_ids~ : Array[String],
     born_col_arrays~ : Array[String],
     state_col_idx~ : Int32?,
     ivm_host_col_idx~ : Int32?,
     same_row_scalar_cols~ : Array[String],
+    host_post_scalar_cols~ : Array[(String, Array[String])],
     lookup_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    born_host_recomputes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    extremum_key_tuples~ : Array[Array[Array[@driver.SqlValue]]],
   )
   Update(
     entity~ : String,
+    anchor_sql_opt~ : (String, Array[@driver.SqlValue])?,
     lateral_locks~ : Array[(String, Array[String])],
     sql~ : String,
     extra_params~ : Array[@driver.SqlValue],
@@ -1037,7 +1435,10 @@ priv enum FlatEntityExecPlan {
     ivm_host_col_idx~ : Int32?,
     reached_spec_opt~ : @sql_compiler.SetReachedSpec?,
     same_row_scalar_cols~ : Array[String],
+    host_post_scalar_cols~ : Array[(String, Array[String])],
     lookup_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    ext_key_tags~ : Array[String],
   )
 }
 
@@ -1048,12 +1449,11 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
   entity : String,
   touched_ids : Array[String],
   same_row_scalar_cols : Array[String],
+  host_post_scalar_cols : Array[(String, Array[String])],
+  affected_host_ids : Map[String, Array[String]],
   lookup_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)],
 ) -> Unit raise EngineError {
-  if touched_ids.length() == 0 {
-    return
-  }
-  if same_row_scalar_cols.length() > 0 {
+  if touched_ids.length() > 0 && same_row_scalar_cols.length() > 0 {
     match
       @sql_compiler.compile_same_row_scalar_cols_refresh_sql(
         self.plan,
@@ -1069,6 +1469,32 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
       }
       None => ()
     }
+  }
+  for hps in host_post_scalar_cols {
+    let hent = hps.0
+    let cols = hps.1
+    let hids = affected_host_ids.get(hent).unwrap_or([])
+    if hids.length() > 0 && cols.length() > 0 {
+      hids.sort_by(String::lexical_compare)
+      match
+        @sql_compiler.compile_same_row_scalar_cols_refresh_sql(
+          self.plan,
+          hent,
+          ReadOnlyArray::from_array(cols),
+        ) {
+        Some(sql) => {
+          let _ = tx.execute(sql, [
+            @driver.SqlValue::Text(encode_pg_text_array(hids)),
+          ]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+        }
+        None => ()
+      }
+    }
+  }
+  if touched_ids.length() == 0 {
+    return
   }
   for lr in lookup_refreshes {
     let d_cr = lr.0
@@ -1130,9 +1556,9 @@ fn prepare_flat_birth_plan(
     written_cols[c.name] = true
   }
 
-  let (ivm_ctes, ivm_host_entities, same_row_scalar_cols, lookup_refreshes) = match
+  let ivm_res = match
     try_build_set_ivm_ctes_for_entity(engine, entity, true, written_cols) {
-    Some(quad) => quad
+    Some(r) => r
     None => return None
   }
 
@@ -1151,6 +1577,12 @@ fn prepare_flat_birth_plan(
 
   let born_ids : Array[String] = []
   let born_cols : Array[Array[@driver.SqlValue]] = Array::makei(k, fn(_) { [] })
+  let anchor_agg_ids : Array[String] = []
+  let anchor_key_hashes : Array[String] = []
+  let extremum_key_tuples : Array[Array[Array[@driver.SqlValue]]] = Array::makei(
+    ivm_res.extremum_refreshes.length(),
+    fn(_) { [] },
+  )
 
   for ad in ads {
     let d = ad.decl
@@ -1212,6 +1644,7 @@ fn prepare_flat_birth_plan(
         }
         let row_ctx : EvalCtx = { ..ectx, own_pk: pk, }
         let row_vals : Map[String, @driver.SqlValue] = Map([])
+        row_vals["id"] = @driver.SqlValue::Text(pk)
         for p in patches {
           let v = match p.kind() {
             @ontology.FieldPatchKind::Set(expr~, ..) =>
@@ -1229,6 +1662,78 @@ fn prepare_flat_birth_plan(
             row_vals.get(cols[i].name).unwrap_or(@driver.SqlValue::Null),
           )
         }
+        // Collect `_GroupAnchor_` keys for detail births and host births (pass raw batch to PG GROUP BY)
+        for nat in ivm_res.src_natural_key_anchors {
+          let parts : Array[String] = []
+          let mut ok = true
+          for fk in nat.group_by_fks {
+            match row_vals.get(fk.child_fk_col) {
+              Some(v) =>
+                match sql_value_as_string(v) {
+                  Some(s) => parts.push(s)
+                  None => {
+                    ok = false
+                    break
+                  }
+                }
+              None => {
+                ok = false
+                break
+              }
+            }
+          }
+          if ok {
+            anchor_agg_ids.push(nat.agg_id)
+            anchor_key_hashes.push(hash_group_key_tuple(parts))
+          }
+        }
+        for hba in ivm_res.host_birth_anchors {
+          let parts : Array[String] = []
+          let mut ok = true
+          for pref in hba.1 {
+            match row_vals.get(pref) {
+              Some(v) =>
+                match sql_value_as_string(v) {
+                  Some(s) => parts.push(s)
+                  None => {
+                    ok = false
+                    break
+                  }
+                }
+              None => {
+                ok = false
+                break
+              }
+            }
+          }
+          if ok {
+            anchor_agg_ids.push(hba.0)
+            anchor_key_hashes.push(hash_group_key_tuple(parts))
+          }
+        }
+        // Collect `Extremum` affected host key tuples
+        for ei = 0; ei < ivm_res.extremum_refreshes.length(); ei = ei + 1 {
+          match ivm_res.extremum_refreshes[ei].1 {
+            @ontology.DerivedDef::Extremum(group_by_fks~, ..) => {
+              let kvals : Array[@driver.SqlValue] = []
+              let mut ok = true
+              for fk in group_by_fks {
+                let v = row_vals
+                  .get(fk.child_fk_col)
+                  .unwrap_or(@driver.SqlValue::Null)
+                if v.is_null() {
+                  ok = false
+                  break
+                }
+                kvals.push(v)
+              }
+              if ok {
+                extremum_key_tuples[ei].push(kvals)
+              }
+            }
+            _ => ()
+          }
+        }
       }
     }
   }
@@ -1240,7 +1745,7 @@ fn prepare_flat_birth_plan(
     )
   }
   let state_col_idx = entity_state_col_index(engine, spec)
-  let ivm_host_col_idx : Int32? = if ivm_host_entities.length() == 0 {
+  let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 {
     None
   } else {
     Some(
@@ -1252,8 +1757,8 @@ fn prepare_flat_birth_plan(
   }
   let op = @sql_compiler.compile_set_birth_with_change_op(
     spec,
-    ivm_ctes=ReadOnlyArray::from_array(ivm_ctes),
-    ivm_host_entities=ReadOnlyArray::from_array(ivm_host_entities),
+    ivm_ctes=ReadOnlyArray::from_array(ivm_res.ivm_ctes),
+    ivm_host_entities=ReadOnlyArray::from_array(ivm_res.ivm_host_entities),
     return_state_col_idx=state_col_idx,
   )
   let sql = match op {
@@ -1263,13 +1768,19 @@ fn prepare_flat_birth_plan(
   Some(
     FlatEntityExecPlan::Birth(
       entity~,
+      anchor_agg_ids~,
+      anchor_key_hashes~,
       sql~,
       born_ids~,
       born_col_arrays~,
       state_col_idx~,
       ivm_host_col_idx~,
-      same_row_scalar_cols~,
-      lookup_refreshes~,
+      same_row_scalar_cols=ivm_res.same_row_scalar_cols,
+      host_post_scalar_cols=ivm_res.host_post_scalar_cols,
+      lookup_refreshes=ivm_res.lookup_refreshes,
+      born_host_recomputes=ivm_res.born_host_recomputes,
+      extremum_refreshes=ivm_res.extremum_refreshes,
+      extremum_key_tuples~,
     ),
   )
 }
@@ -1348,235 +1859,311 @@ fn prepare_flat_update_plan(
     }
   }
 
-  let (ivm_ctes, ivm_host_entities, same_row_scalar_cols, lookup_refreshes) = match
+  let ivm_res = match
     try_build_set_ivm_ctes_for_entity(engine, entity, false, written_cols) {
-    Some(quad) => quad
+    Some(r) => r
     None => return None
   }
 
-  let binder = ParamBinder::new(3)
   let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
     engine.plan,
     entity,
     table_alias="t",
   )
-  let branches : Array[@sql_compiler.SetBranchSpec] = []
-  let lateral_locks : Array[(String, Array[String])] = []
-  let mut reached_spec_opt : @sql_compiler.SetReachedSpec? = None
-  let mut return_cause_pk_sql : String? = None
 
-  for idx = 0; idx < ads.length(); idx = idx + 1 {
-    let ad = ads[idx]
-    let d = ad.decl
-    binder.bind_stmt_params(d.body, input, param_types)
+  fn build_update_branches_for_slot(
+    start_slot : Int32,
+    only_patch_cols : Map[String, Bool]?,
+  ) -> (
+    Array[@sql_compiler.SetBranchSpec],
+    Array[(String, Array[String])],
+    Array[@driver.SqlValue],
+    @sql_compiler.SetReachedSpec?,
+    String?,
+  )? {
+    let binder = ParamBinder::new(start_slot)
+    let branches : Array[@sql_compiler.SetBranchSpec] = []
+    let lateral_locks : Array[(String, Array[String])] = []
+    let mut reached_spec_opt : @sql_compiler.SetReachedSpec? = None
+    let mut return_cause_pk_sql : String? = None
 
-    // Check `Expr::CausePk` closure across `d.body` and `extra_filter` (`DEF-C20-02`)
-    let extra_uses_cpk = match d.match_spec {
-      @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
-        expr_uses_cause_pk(ef)
-      _ => false
-    }
-    let uses_cpk = stmt_uses_cause_pk(d.body) || extra_uses_cpk
-    let mut cause_pk_expr_for_decl : String? = None
-    if uses_cpk {
-      // Handle `MatchByColEq(..., CausePkScalar)` uniformly for `cause_pks.length() >= 1`
-      // so `total_bound_params` and `normalized_sql_templates` are invariant across M=1/20/1000 (`c22` note).
-      match d.match_spec {
-        @ontology.MatchSpec::MatchByColEq(
-          target_col~,
-          scalar=@ontology.ScalarRef::CausePkScalar,
-          ..
-        ) if ad.cause_pks.length() >= 1 =>
-          cause_pk_expr_for_decl = Some(
-            "(t.\{@sql_compiler.quote_pg_ident(target_col)}::text)",
-          )
-        _ =>
-          if ad.cause_pks.length() == 0 {
-            let slot = binder.bind_value(
-              "__cause_pk_\{idx}",
-              @driver.SqlValue::Text(""),
-              hint_ty=Some(@ontology.ColumnValueType::Text),
-            )
-            cause_pk_expr_for_decl = Some(slot)
-          } else if ad.cause_pks.length() == 1 {
-            let slot = binder.bind_value(
-              "__cause_pk_\{idx}",
-              @driver.SqlValue::Text(ad.cause_pks[0]),
-              hint_ty=Some(@ontology.ColumnValueType::Text),
-            )
-            cause_pk_expr_for_decl = Some(slot)
-          } else {
-            return None
-          }
+    for idx = 0; idx < ads.length(); idx = idx + 1 {
+      let ad = ads[idx]
+      let d = ad.decl
+      binder.bind_stmt_params(d.body, input, param_types, only_patch_cols~)
+
+      // Check `Expr::CausePk` closure across `d.body` and `extra_filter` (`DEF-C20-02`)
+      let extra_uses_cpk = match d.match_spec {
+        @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
+          expr_uses_cause_pk(ef)
+        _ => false
       }
-    }
-
-    // Bind `extra_filter` params first, then build per-decl `decl_slots` with `"__cause_pk"` bound
-    match d.match_spec {
-      @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) => {
-        if expr_uses_cause_col_or_arg(ef) {
-          return None
-        }
-        binder.bind_expr_params(ef, input, param_types)
-      }
-      _ => ()
-    }
-    let decl_slots : Map[String, String] = Map([])
-    for k, v in binder.slots {
-      decl_slots[k] = v
-    }
-    match cause_pk_expr_for_decl {
-      Some(cpk_sql) => decl_slots["__cause_pk"] = cpk_sql
-      None => ()
-    }
-
-    let mut cause_pk_col_sql = "''::text"
-    let base_pred = match d.match_spec {
-      @ontology.MatchSpec::MatchConst(const_pk~) => {
-        let slot = binder.bind_value(
-          "__const_pk_\{idx}",
-          @driver.SqlValue::Text(const_pk),
-          hint_ty=Some(@ontology.ColumnValueType::Text),
-        )
-        "t.\"id\" = \{slot}"
-      }
-      @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
-        let col_q = @sql_compiler.quote_pg_ident(target_col)
-        let p0 = match scalar {
-          @ontology.ScalarRef::ConstScalar(c) => {
-            let slot = binder.bind_value(
-              "__const_sc_\{idx}",
-              @driver.SqlValue::Text(c),
-              hint_ty=Some(@ontology.ColumnValueType::Text),
+      let uses_cpk = stmt_uses_cause_pk(d.body) || extra_uses_cpk
+      let mut cause_pk_expr_for_decl : String? = None
+      if uses_cpk {
+        match d.match_spec {
+          @ontology.MatchSpec::MatchByColEq(
+            target_col~,
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            ..
+          ) if ad.cause_pks.length() >= 1 =>
+            cause_pk_expr_for_decl = Some(
+              "(t.\{@sql_compiler.quote_pg_ident(target_col)}::text)",
             )
-            if target_col != "id" {
-              lateral_locks.push((target_col, [c]))
-            }
-            "t.\{col_q} = \{slot}"
-          }
-          @ontology.ScalarRef::ParamScalar(pname) => {
-            let pval = input.params.get(pname).unwrap_or(@driver.SqlValue::Null)
-            let slot = binder.bind_value(
-              pname,
-              pval,
-              hint_ty=param_types.get(pname),
-            )
-            if target_col != "id" {
-              match sql_value_as_string(pval) {
-                Some(s) => lateral_locks.push((target_col, [s]))
-                None => ()
-              }
-            }
-            "t.\{col_q} = \{slot}"
-          }
-          @ontology.ScalarRef::CausePkScalar => {
+          _ =>
             if ad.cause_pks.length() == 0 {
+              let slot = binder.bind_value(
+                "__cause_pk_\{idx}",
+                @driver.SqlValue::Text(""),
+                hint_ty=Some(@ontology.ColumnValueType::Text),
+              )
+              cause_pk_expr_for_decl = Some(slot)
+            } else if ad.cause_pks.length() == 1 {
+              let slot = binder.bind_value(
+                "__cause_pk_\{idx}",
+                @driver.SqlValue::Text(ad.cause_pks[0]),
+                hint_ty=Some(@ontology.ColumnValueType::Text),
+              )
+              cause_pk_expr_for_decl = Some(slot)
+            } else {
               return None
             }
-            let arr_slot = binder.bind_text_array(
-              "__cause_pks_\{idx}",
-              ad.cause_pks,
-            )
-            if target_col != "id" {
-              lateral_locks.push((target_col, ad.cause_pks))
+        }
+      }
+
+      match d.match_spec {
+        @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) => {
+          if expr_uses_cause_col_or_arg(ef) {
+            return None
+          }
+          binder.bind_expr_params(ef, input, param_types)
+        }
+        _ => ()
+      }
+      let decl_slots : Map[String, String] = Map([])
+      for k, v in binder.slots {
+        decl_slots[k] = v
+      }
+      match cause_pk_expr_for_decl {
+        Some(cpk_sql) => decl_slots["__cause_pk"] = cpk_sql
+        None => ()
+      }
+
+      let mut cause_pk_col_sql = "''::text"
+      let base_pred = match d.match_spec {
+        @ontology.MatchSpec::MatchConst(const_pk~) => {
+          let slot = binder.bind_value(
+            "__const_pk_\{idx}",
+            @driver.SqlValue::Text(const_pk),
+            hint_ty=Some(@ontology.ColumnValueType::Text),
+          )
+          "t.\"id\" = \{slot}"
+        }
+        @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
+          let col_q = @sql_compiler.quote_pg_ident(target_col)
+          let p0 = match scalar {
+            @ontology.ScalarRef::ConstScalar(c) => {
+              let slot = binder.bind_value(
+                "__const_sc_\{idx}",
+                @driver.SqlValue::Text(c),
+                hint_ty=Some(@ontology.ColumnValueType::Text),
+              )
+              if target_col != "id" {
+                lateral_locks.push((target_col, [c]))
+              }
+              "t.\{col_q} = \{slot}"
             }
-            match entity_non_derived_col_index(spec, target_col) {
-              Some(ci) => cause_pk_col_sql = "u._old_\{ci}::text"
-              None =>
-                if target_col == "id" {
-                  cause_pk_col_sql = "u._row_id::text"
+            @ontology.ScalarRef::ParamScalar(pname) => {
+              let pval = input.params
+                .get(pname)
+                .unwrap_or(@driver.SqlValue::Null)
+              let slot = binder.bind_value(
+                pname,
+                pval,
+                hint_ty=param_types.get(pname),
+              )
+              if target_col != "id" {
+                match sql_value_as_string(pval) {
+                  Some(s) => lateral_locks.push((target_col, [s]))
+                  None => ()
                 }
+              }
+              "t.\{col_q} = \{slot}"
             }
-            "t.\{col_q} = ANY(\{arr_slot})"
+            @ontology.ScalarRef::CausePkScalar => {
+              if ad.cause_pks.length() == 0 {
+                return None
+              }
+              let arr_slot = binder.bind_text_array(
+                "__cause_pks_\{idx}",
+                ad.cause_pks,
+              )
+              if target_col != "id" {
+                lateral_locks.push((target_col, ad.cause_pks))
+              }
+              match entity_non_derived_col_index(spec, target_col) {
+                Some(ci) => cause_pk_col_sql = "u._old_\{ci}::text"
+                None =>
+                  if target_col == "id" {
+                    cause_pk_col_sql = "u._row_id::text"
+                  }
+              }
+              "t.\{col_q} = ANY(\{arr_slot})"
+            }
+          }
+          match extra_filter {
+            Some(ef) => {
+              let ef_sql = @sql_compiler.compile_expr_sql(
+                ef,
+                table_alias="t",
+                col_types=engine.col_types,
+                subst_map~,
+                param_slots=decl_slots,
+              )
+              "(\{p0} AND ((\{ef_sql}) IS TRUE))"
+            }
+            None => p0
           }
         }
-        match extra_filter {
-          Some(ef) => {
-            let ef_sql = @sql_compiler.compile_expr_sql(
-              ef,
-              table_alias="t",
-              col_types=engine.col_types,
-              subst_map~,
-              param_slots=decl_slots,
-            )
-            "(\{p0} AND ((\{ef_sql}) IS TRUE))"
+        @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) => {
+          if ad.cause_pks.length() == 0 || d.cause_ent.length() == 0 {
+            return None
           }
-          None => p0
+          let arr_slot = binder.bind_text_array(
+            "__cause_pks_\{idx}",
+            ad.cause_pks,
+          )
+          let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
+          let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
+          let ctbl = @sql_compiler.quote_pg_ident(d.cause_ent)
+          "t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{cfk_q} IS NOT NULL))"
         }
+        _ => return None
       }
-      @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) => {
-        if ad.cause_pks.length() == 0 || d.cause_ent.length() == 0 {
-          return None
-        }
-        let arr_slot = binder.bind_text_array(
-          "__cause_pks_\{idx}",
-          ad.cause_pks,
-        )
-        let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
-        let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
-        let ctbl = @sql_compiler.quote_pg_ident(d.cause_ent)
-        "t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{cfk_q} IS NOT NULL))"
-      }
-      _ => return None
-    }
 
-    let pred_with_from = match d.from_states {
-      Some(fs) => {
-        let sc = @sql_compiler.quote_pg_ident(
-          entity_state_col_name(engine, entity),
-        )
-        let in_buf = StringBuilder()
-        for i = 0; i < fs.length(); i = i + 1 {
-          if i > 0 {
-            in_buf.write_string(", ")
+      let pred_with_from = match d.from_states {
+        Some(fs) => {
+          let sc = @sql_compiler.quote_pg_ident(
+            entity_state_col_name(engine, entity),
+          )
+          let in_buf = StringBuilder()
+          for i = 0; i < fs.length(); i = i + 1 {
+            if i > 0 {
+              in_buf.write_string(", ")
+            }
+            in_buf.write_string(@sql_compiler.quote_pg_literal(fs[i]))
           }
-          in_buf.write_string(@sql_compiler.quote_pg_literal(fs[i]))
+          "(\{base_pred} AND t.\{sc} IN (\{in_buf.to_string()}))"
         }
-        "(\{base_pred} AND t.\{sc} IN (\{in_buf.to_string()}))"
+        None => base_pred
       }
-      None => base_pred
-    }
 
-    match
-      compile_simple_stmt_to_branches(
-        d.body,
-        pred_with_from,
-        engine.col_types,
-        subst_map,
-        decl_slots,
-      ) {
+      match
+        compile_simple_stmt_to_branches(
+          d.body,
+          pred_with_from,
+          engine.col_types,
+          subst_map,
+          decl_slots,
+        ) {
+        None => return None
+        Some(brs) =>
+          for br in brs {
+            branches.push(br)
+          }
+      }
+
+      match d.reached_state {
+        Some(rs) => {
+          let sc_idx = match entity_state_col_index(engine, spec) {
+            Some(i) => i
+            None => return None
+          }
+          let tag = d.transition_tag.unwrap_or(d.name)
+          let cent = if d.cause_ent.length() == 0 {
+            "root"
+          } else {
+            d.cause_ent
+          }
+          reached_spec_opt = Some({
+            transition_tag: tag,
+            target_state: rs,
+            cause_name: d.name,
+            cause_ent: cent,
+            cause_pk_sql: cause_pk_col_sql,
+            payload_index: 0,
+            state_col_idx: sc_idx,
+          })
+          return_cause_pk_sql = Some(cause_pk_col_sql)
+        }
+        None => ()
+      }
+    }
+    Some(
+      (
+        branches,
+        lateral_locks,
+        binder.params,
+        reached_spec_opt,
+        return_cause_pk_sql,
+      ),
+    )
+  }
+
+  let (
+    branches,
+    lateral_locks,
+    extra_params,
+    reached_spec_opt,
+    return_cause_pk_sql,
+  ) = match build_update_branches_for_slot(3, None) {
+    Some(res) => res
+    None => return None
+  }
+
+  let anchor_sql_opt : (String, Array[@driver.SqlValue])? = if ivm_res.src_natural_key_anchors.length() >
+    0 {
+    let anchor_key_cols : Map[String, Bool] = Map([])
+    for tgt in ivm_res.src_natural_key_anchors {
+      for fk in tgt.group_by_fks {
+        anchor_key_cols[fk.child_fk_col] = true
+      }
+    }
+    match build_update_branches_for_slot(1, Some(anchor_key_cols)) {
+      Some((a_branches, _, a_params, _, _)) => {
+        let asql = @sql_compiler.compile_group_anchor_from_src_update_sql(
+          entity,
+          ReadOnlyArray::from_array(a_branches),
+          ReadOnlyArray::from_array(ivm_res.src_natural_key_anchors),
+        )
+        Some((asql, a_params))
+      }
       None => return None
-      Some(brs) =>
-        for br in brs {
-          branches.push(br)
-        }
     }
+  } else {
+    None
+  }
 
-    match d.reached_state {
-      Some(rs) => {
-        let sc_idx = match entity_state_col_index(engine, spec) {
-          Some(i) => i
+  let ext_key_ctes : Array[String] = []
+  let ext_key_tags : Array[String] = []
+  for ei = 0; ei < ivm_res.extremum_refreshes.length(); ei = ei + 1 {
+    match ivm_res.extremum_refreshes[ei].1 {
+      @ontology.DerivedDef::Extremum(group_by_fks~, ..) =>
+        match
+          @sql_compiler.compile_extremum_key_extract_cte(ei, spec, group_by_fks) {
+          Some(cte) => {
+            ext_key_ctes.push(cte)
+            ext_key_tags.push("_ext_key:\{ei}")
+          }
           None => return None
         }
-        let tag = d.transition_tag.unwrap_or(d.name)
-        let cent = if d.cause_ent.length() == 0 { "root" } else { d.cause_ent }
-        reached_spec_opt = Some({
-          transition_tag: tag,
-          target_state: rs,
-          cause_name: d.name,
-          cause_ent: cent,
-          cause_pk_sql: cause_pk_col_sql,
-          payload_index: 0,
-          state_col_idx: sc_idx,
-        })
-        return_cause_pk_sql = Some(cause_pk_col_sql)
-      }
-      None => ()
+      _ => return None
     }
   }
 
   let state_col_idx = entity_state_col_index(engine, spec)
-  let ivm_host_col_idx : Int32? = if ivm_host_entities.length() == 0 {
+  let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 &&
+    ext_key_tags.length() == 0 {
     None
   } else {
     let mut c : Int32 = 2
@@ -1597,8 +2184,10 @@ fn prepare_flat_update_plan(
     spec,
     ReadOnlyArray::from_array(branches),
     reached_specs=ReadOnlyArray::from_array(reached_arr),
-    ivm_ctes=ReadOnlyArray::from_array(ivm_ctes),
-    ivm_host_entities=ReadOnlyArray::from_array(ivm_host_entities),
+    ivm_ctes=ReadOnlyArray::from_array(ivm_res.ivm_ctes),
+    ivm_host_entities=ReadOnlyArray::from_array(ivm_res.ivm_host_entities),
+    ext_key_ctes=ReadOnlyArray::from_array(ext_key_ctes),
+    ext_key_tags=ReadOnlyArray::from_array(ext_key_tags),
     return_state_col_idx=state_col_idx,
     return_cause_pk_sql~,
   )
@@ -1609,14 +2198,18 @@ fn prepare_flat_update_plan(
   Some(
     FlatEntityExecPlan::Update(
       entity~,
+      anchor_sql_opt~,
       lateral_locks~,
       sql~,
-      extra_params=binder.params,
+      extra_params~,
       state_col_idx~,
       ivm_host_col_idx~,
       reached_spec_opt~,
-      same_row_scalar_cols~,
-      lookup_refreshes~,
+      same_row_scalar_cols=ivm_res.same_row_scalar_cols,
+      host_post_scalar_cols=ivm_res.host_post_scalar_cols,
+      lookup_refreshes=ivm_res.lookup_refreshes,
+      extremum_refreshes=ivm_res.extremum_refreshes,
+      ext_key_tags~,
     ),
   )
 }

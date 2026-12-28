@@ -147,6 +147,32 @@ fn is_valid_fk_parent_col(
 }
 
 ///|
+fn is_valid_group_by_parent_cols(
+  ctx : CompileCtx,
+  target_ent : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+) -> (Bool, String) {
+  if group_by_fks.length() == 0 {
+    return (false, "")
+  }
+  if group_by_fks.length() == 1 {
+    let pref = group_by_fks[0].parent_ref_col
+    return (is_valid_fk_parent_col(ctx, target_ent, pref), pref)
+  }
+  for fk in group_by_fks {
+    let pref = fk.parent_ref_col
+    if pref == "id" {
+      if !ctx.entities.contains(target_ent) {
+        return (false, pref)
+      }
+    } else if !is_immutable_non_null_col(ctx, target_ent, pref) {
+      return (false, pref)
+    }
+  }
+  (true, "")
+}
+
+///|
 fn add_col_if_new(
   seen : Map[@ontology.ColRef, Bool],
   out : Array[@ontology.ColRef],
@@ -269,6 +295,18 @@ fn validate_and_build_graph1(
               context="GroupAggregate(\{d.entity()}.\{d.col()})",
             )
           }
+          let (valid_parent_cols, bad_pref) = is_valid_group_by_parent_cols(
+            ctx,
+            d.entity(),
+            group_by_fks,
+          )
+          if !valid_parent_cols {
+            raise PlanError::MutableUniqueCannotBeFkTarget(
+              entity=d.entity(),
+              col=bad_pref,
+              context="GroupAggregate(\{d.entity()}.\{d.col()})",
+            )
+          }
           for fk in group_by_fks {
             let src_fk = @ontology.ColRef::new(source_entity, fk.child_fk_col)
             if !ctx.columns.contains(src_fk) {
@@ -276,13 +314,6 @@ fn validate_and_build_graph1(
                 entity=source_entity,
                 col=fk.child_fk_col,
                 context="GroupAggregate.group_by_fk",
-              )
-            }
-            if !is_valid_fk_parent_col(ctx, d.entity(), fk.parent_ref_col) {
-              raise PlanError::MutableUniqueCannotBeFkTarget(
-                entity=d.entity(),
-                col=fk.parent_ref_col,
-                context="GroupAggregate(\{d.entity()}.\{d.col()})",
               )
             }
             // Grouping FK columns are unconditionally tracked in Graph 1 source dependencies (Scenario 71).
@@ -325,6 +356,18 @@ fn validate_and_build_graph1(
               context="Extremum(\{d.entity()}.\{d.col()})",
             )
           }
+          let (valid_parent_cols, bad_pref) = is_valid_group_by_parent_cols(
+            ctx,
+            d.entity(),
+            group_by_fks,
+          )
+          if !valid_parent_cols {
+            raise PlanError::MutableUniqueCannotBeFkTarget(
+              entity=d.entity(),
+              col=bad_pref,
+              context="Extremum(\{d.entity()}.\{d.col()})",
+            )
+          }
           for fk in group_by_fks {
             let src_fk = @ontology.ColRef::new(source_entity, fk.child_fk_col)
             if !ctx.columns.contains(src_fk) {
@@ -332,13 +375,6 @@ fn validate_and_build_graph1(
                 entity=source_entity,
                 col=fk.child_fk_col,
                 context="Extremum.group_by_fk",
-              )
-            }
-            if !is_valid_fk_parent_col(ctx, d.entity(), fk.parent_ref_col) {
-              raise PlanError::MutableUniqueCannotBeFkTarget(
-                entity=d.entity(),
-                col=fk.parent_ref_col,
-                context="Extremum(\{d.entity()}.\{d.col()})",
               )
             }
             add_col_if_new(seen, deps, src_fk)

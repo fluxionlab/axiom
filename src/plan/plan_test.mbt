@@ -3284,3 +3284,123 @@ test "plan: DEF-C17-04 duplicate derived/col, DerivedRole FK in SCC, custom Stat
       )
   }
 }
+
+///|
+test "s21: multi-column natural key GroupAggregate & Extremum synthesize host composite indexes and reject mutable parent cols" {
+  let (h_auth, _h_ent, (_ht, _hy, h_cnt, h_lat)) = @ontology.define_entity(
+    W1,
+    "NatHost",
+    fn(m) {
+      (
+        m.fact_string("tenant_id"),
+        m.fact_int("year"),
+        m.derived_int("cnt"),
+        m.derived_int("latest_val", nullable=true),
+      )
+    },
+  )
+  let (i_auth, _i_ent, (_it, _iy, _its, _iv)) = @ontology.define_entity(
+    W2,
+    "NatItem",
+    fn(m) {
+      (
+        m.registered_string("tenant_id"),
+        m.registered_int("year"),
+        m.registered_int("ts"),
+        m.registered_int("val"),
+      )
+    },
+  )
+  let fks = ReadOnlyArray::from_array([
+    @ontology.FkPair::new("tenant_id", parent_ref_col="tenant_id"),
+    @ontology.FkPair::new("year", parent_ref_col="year"),
+  ])
+  let ok_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("s21_nat_ok", entities=[
+      h_auth.build_spec(
+        uniques=[
+          @ontology.UniqueConstraint::UniqueCols(
+            name="uq_nh_ty",
+            cols=ReadOnlyArray::from_array(["tenant_id", "year"]),
+          ),
+        ],
+        derived=[
+          h_auth.define_derived(
+            h_cnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="NatItem",
+              group_by_fks=fks,
+              agg=@ontology.AggOp::Count,
+              filter=None,
+            ),
+          ),
+          h_auth.define_derived(
+            h_lat,
+            @ontology.DerivedDef::Extremum(
+              source_entity="NatItem",
+              group_by_fks=fks,
+              kind=@ontology.ExtremumKind::Latest,
+              order_col="ts",
+              value_col="val",
+              filter=None,
+            ),
+          ),
+        ],
+      ),
+      i_auth.build_spec(),
+    ]),
+  ])
+  let mut has_host_grp_idx = false
+  let mut has_src_ext_idx = false
+  for idx in ok_plan.indexes() {
+    if idx.entity == "NatHost" && idx.name.has_prefix("idx_NatHost_hgrp_") {
+      has_host_grp_idx = true
+    }
+    if idx.entity == "NatItem" && idx.name.has_prefix("idx_NatItem_ext_") {
+      has_src_ext_idx = true
+    }
+  }
+  assert_true(has_host_grp_idx)
+  assert_true(has_src_ext_idx)
+
+  // Negative case: mutable (Registered) parent column in multi-column natural key must be rejected!
+  let (bh_auth, _bh_ent, (_bht, _bhy, bh_cnt)) = @ontology.define_entity(
+    W3,
+    "BadNatHost",
+    fn(m) {
+      (
+        m.registered_string("tenant_id"),
+        m.fact_int("year"),
+        m.derived_int("cnt"),
+      )
+    },
+  )
+  let (bi_auth, _bi_ent, (_bit, _biy)) = @ontology.define_entity(
+    W4,
+    "BadNatItem",
+    fn(m) { (m.registered_string("tenant_id"), m.registered_int("year")) },
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s21_nat_bad", entities=[
+        bh_auth.build_spec(derived=[
+          bh_auth.define_derived(
+            bh_cnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="BadNatItem",
+              group_by_fks=fks,
+              agg=@ontology.AggOp::Count,
+              filter=None,
+            ),
+          ),
+        ]),
+        bi_auth.build_spec(),
+      ]),
+    ]) {
+    Some(@plan.PlanError::MutableUniqueCannotBeFkTarget(..)) => ()
+    _ =>
+      fail(
+        "s21: mutable parent column in multi-col group_by_fks must fail with MutableUniqueCannotBeFkTarget",
+      )
+  }
+}

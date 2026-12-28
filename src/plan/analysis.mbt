@@ -672,6 +672,23 @@ fn synthesize_indexes(
           vector_metric: None,
           reason: "ivm_group_aggregate:\{col_ref.entity}.\{col_ref.col}",
         })
+        if group_by_fks.length() > 1 ||
+          (group_by_fks.length() == 1 && group_by_fks[0].parent_ref_col != "id") {
+          let hcols : Array[(String, @ontology.SortDir)] = []
+          for fk in group_by_fks {
+            hcols.push((fk.parent_ref_col, @ontology.SortDir::AscNullsFirst))
+          }
+          hcols.push(("id", @ontology.SortDir::AscNullsFirst))
+          add_idx({
+            name: "idx_\{col_ref.entity}_hgrp_\{col_ref.col}",
+            entity: col_ref.entity,
+            cols: ReadOnlyArray::from_array(hcols),
+            unique: false,
+            partial_where: None,
+            vector_metric: None,
+            reason: "ivm_group_aggregate_host:\{col_ref.entity}.\{col_ref.col}",
+          })
+        }
       }
       @ontology.DerivedDef::Extremum(
         source_entity~,
@@ -699,6 +716,23 @@ fn synthesize_indexes(
           vector_metric: None,
           reason: "ivm_extremum:\{col_ref.entity}.\{col_ref.col}",
         })
+        if group_by_fks.length() > 1 ||
+          (group_by_fks.length() == 1 && group_by_fks[0].parent_ref_col != "id") {
+          let hcols : Array[(String, @ontology.SortDir)] = []
+          for fk in group_by_fks {
+            hcols.push((fk.parent_ref_col, @ontology.SortDir::AscNullsFirst))
+          }
+          hcols.push(("id", @ontology.SortDir::AscNullsFirst))
+          add_idx({
+            name: "idx_\{col_ref.entity}_hext_\{col_ref.col}",
+            entity: col_ref.entity,
+            cols: ReadOnlyArray::from_array(hcols),
+            unique: false,
+            partial_where: None,
+            vector_metric: None,
+            reason: "ivm_extremum_host:\{col_ref.entity}.\{col_ref.col}",
+          })
+        }
       }
       @ontology.DerivedDef::Lookup(pointer_fk~, ..) =>
         add_idx({

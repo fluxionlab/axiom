@@ -506,3 +506,436 @@ test "def_c20_01: merged multi-aggregate IVM emits strictly one UPDATE CTE per b
     None => fail("expected Some merged mixed-pref IVM CTE")
   }
 }
+
+///|
+enum ScNatHost {
+  Witness
+}
+
+///|
+enum ScNatItem {
+  Witness
+}
+
+///|
+test "s21: DDL emits _GroupAnchor_, hidden NUMERIC(38, s_in) wide accumulators, boolean counters, and composite indexes" {
+  let (
+    auth_h,
+    _ent_h,
+    (_ht, _hr, h_cnt, h_sum, h_avg, h_wsum, h_any, h_every, h_lat, h_ear),
+  ) = @ontology.define_entity(ScNatHost::Witness, "nat_host", fn(m) {
+    let t = m.fact_string("tenant_id")
+    let r = m.fact_string("region")
+    let cnt = m.derived_int("cnt")
+    let sum = m.derived_decimal("sum_amt", precision=18, scale=2)
+    let avg = m.derived_decimal(
+      "avg_amt",
+      precision=18,
+      scale=17,
+      nullable=true,
+    )
+    let wsum = m.derived_decimal("wsum_amt", precision=18, scale=2)
+    let any_ok = m.derived_bool("any_ok")
+    let all_ok = m.derived_bool("all_ok")
+    let lat = m.derived_int("latest_val", nullable=true)
+    let ear = m.derived_int("earliest_val", nullable=true)
+    (t, r, cnt, sum, avg, wsum, any_ok, all_ok, lat, ear)
+  })
+  let (auth_i, _ent_i, (_it, _ir, i_amt, i_hp, i_wt, i_ok, i_ts, i_val)) = @ontology.define_entity(
+    ScNatItem::Witness,
+    "nat_item",
+    fn(m) {
+      let t = m.registered_string("tenant_id")
+      let r = m.registered_string("region")
+      let amt = m.registered_decimal("amt", precision=18, scale=2)
+      let hp = m.registered_decimal("hp", precision=18, scale=17)
+      let wt = m.registered_int("wt")
+      let ok = m.registered_bool("ok")
+      let ts = m.registered_int("ts", nullable=true)
+      let val = m.registered_int("val")
+      (t, r, amt, hp, wt, ok, ts, val)
+    },
+  )
+  let fks = ReadOnlyArray::from_array([
+    @ontology.FkPair::new("tenant_id", parent_ref_col="tenant_id"),
+    @ontology.FkPair::new("region", parent_ref_col="region"),
+  ])
+  let h_spec = auth_h.build_spec(
+    uniques=[
+      @ontology.UniqueConstraint::UniqueCols(
+        name="uq_nat_host_tr",
+        cols=ReadOnlyArray::from_array(["tenant_id", "region"]),
+      ),
+    ],
+    derived=[
+      auth_h.define_derived(
+        h_cnt,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="nat_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Count,
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_sum,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="nat_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Sum(@ontology.field_expr(i_amt)),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_avg,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="nat_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Average(
+            expr=@ontology.field_expr(i_hp),
+            rounding=@ontology.RoundingMode::HalfEven,
+            out_precision=18,
+            out_scale=17,
+          ),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_wsum,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="nat_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::WeightedSum(
+            value=@ontology.field_expr(i_amt),
+            weight=@ontology.field_expr(i_wt),
+          ),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_any,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="nat_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Any(@ontology.field_expr(i_ok)),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_every,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="nat_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Every(@ontology.field_expr(i_ok)),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_lat,
+        @ontology.DerivedDef::Extremum(
+          source_entity="nat_item",
+          group_by_fks=fks,
+          kind=@ontology.ExtremumKind::Latest,
+          order_col="ts",
+          value_col="val",
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_ear,
+        @ontology.DerivedDef::Extremum(
+          source_entity="nat_item",
+          group_by_fks=fks,
+          kind=@ontology.ExtremumKind::Earliest,
+          order_col="ts",
+          value_col="val",
+          filter=None,
+        ),
+      ),
+    ],
+  )
+  let _ = i_ts
+  let _ = i_val
+  let mod = @ontology.SchemaModule::new("m_s21_ddl", entities=[
+    h_spec,
+    auth_i.build_spec(),
+  ])
+  let plan = @plan.compile_modules([mod])
+  let bundle = @sql_compiler.compile_plan(plan)
+
+  let joined_buf = StringBuilder()
+  for stmt in bundle.ddl_statements {
+    joined_buf.write_string(stmt)
+    joined_buf.write_string("\n---\n")
+  }
+  let joined = joined_buf.to_string()
+  assert_true(joined.contains("CREATE TABLE IF NOT EXISTS \"_GroupAnchor_\""))
+  assert_true(
+    joined.contains("\"_acc_sum_sum_amt\" NUMERIC(38, 2) NOT NULL DEFAULT 0"),
+  )
+  assert_true(
+    joined.contains("\"_acc_sum_avg_amt\" NUMERIC(38, 17) NOT NULL DEFAULT 0"),
+  )
+  assert_true(joined.contains("\"_acc_cnt_avg_amt\" BIGINT NOT NULL DEFAULT 0"))
+  assert_true(
+    joined.contains("\"_acc_sum_wsum_amt\" NUMERIC(38, 2) NOT NULL DEFAULT 0"),
+  )
+  assert_true(joined.contains("\"_acc_true_any_ok\" BIGINT NOT NULL DEFAULT 0"))
+  assert_true(
+    joined.contains("\"_acc_false_all_ok\" BIGINT NOT NULL DEFAULT 0"),
+  )
+  // Synthesized host + extremum composite indexes with explicit NULLS ordering
+  assert_true(joined.contains("\"idx_nat_host_hgrp_"))
+  assert_true(
+    joined.contains("\"ts\" DESC NULLS LAST, \"id\" COLLATE \"C\" ASC"),
+  )
+  assert_true(
+    joined.contains("\"ts\" ASC NULLS FIRST, \"id\" COLLATE \"C\" ASC"),
+  )
+
+  // Verify ivm_ops includes GroupAnchorUpsert, IvmCountSumDelta (multi-col), and IvmExtremumRefresh
+  let mut has_anchor = false
+  let mut has_ext_latest = false
+  let mut has_ext_earliest = false
+  for op in bundle.ivm_ops {
+    match op {
+      @sql_compiler.SqlPlanOp::GroupAnchorUpsert(sql~) => {
+        has_anchor = true
+        assert_true(
+          sql.contains(
+            "GROUP BY u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\"",
+          ),
+        )
+        assert_true(
+          sql.contains(
+            "ORDER BY u.agg_id COLLATE \"C\" ASC, u.group_key_hash COLLATE \"C\" ASC",
+          ),
+        )
+      }
+      @sql_compiler.SqlPlanOp::IvmExtremumRefresh(
+        kind=@ontology.ExtremumKind::Latest,
+        sql~,
+        ..
+      ) => {
+        has_ext_latest = true
+        assert_true(
+          sql.contains("DESC NULLS LAST, s.\"id\" COLLATE \"C\" ASC LIMIT 1"),
+        )
+        assert_true(
+          sql.contains(
+            "RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver",
+          ),
+        )
+      }
+      @sql_compiler.SqlPlanOp::IvmExtremumRefresh(
+        kind=@ontology.ExtremumKind::Earliest,
+        sql~,
+        ..
+      ) => {
+        has_ext_earliest = true
+        assert_true(
+          sql.contains("ASC NULLS FIRST, s.\"id\" COLLATE \"C\" ASC LIMIT 1"),
+        )
+        assert_true(
+          sql.contains(
+            "RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver",
+          ),
+        )
+      }
+      _ => ()
+    }
+  }
+  assert_true(has_anchor)
+  assert_true(has_ext_latest)
+  assert_true(has_ext_earliest)
+}
+
+///|
+test "s21: compile_decimal_round_div_sql uses * '1e-<s_out>'::numeric (zero / 10^s_out) for all 5 modes" {
+  let modes = [
+    @ontology.RoundingMode::HalfUp,
+    @ontology.RoundingMode::HalfEven,
+    @ontology.RoundingMode::Floor,
+    @ontology.RoundingMode::Ceil,
+    @ontology.RoundingMode::Truncate,
+  ]
+  for mode in modes {
+    let sql = @sql_compiler.compile_decimal_round_div_sql(
+      "h.\"_acc_sum_x\"", "h.\"_acc_cnt_x\"", 17, 18, 17, mode,
+    )
+    assert_true(sql.contains("* '1e-17'::numeric"))
+    assert_true(sql.contains("DIV(ABS(_nd._n), _nd._d)"))
+    assert_true(sql.contains("MOD(ABS(_nd._n), _nd._d)"))
+    assert_true(sql.contains("THEN NULL::NUMERIC(18, 17)"))
+    // Strictly forbid `/ (10::numeric ^ ...)` which triggers PG select_div_scale=16 truncation!
+    assert_false(sql.contains("/ (10"))
+    assert_false(sql.contains("^"))
+  }
+}
+
+///|
+test "s21 N-13: merged multi-key IVM CTE emits at most ONE UPDATE per host table across all 6 AggOps" {
+  let (auth_h, _eh, (_ht, _hy, h_cnt, h_sum, h_avg, h_wsum, h_any, h_every)) = @ontology.define_entity(
+    ScNatHost::Witness,
+    "n13_host",
+    fn(m) {
+      (
+        m.fact_string("tenant_id"),
+        m.fact_int("year"),
+        m.derived_int("cnt"),
+        m.derived_decimal("sum_v", precision=18, scale=2),
+        m.derived_decimal("avg_v", precision=18, scale=2, nullable=true),
+        m.derived_decimal("wsum_v", precision=18, scale=2),
+        m.derived_bool("any_ok"),
+        m.derived_bool("all_ok"),
+      )
+    },
+  )
+  let (auth_i, _ei, (_it, _iy, i_v, i_w, i_ok)) = @ontology.define_entity(
+    ScNatItem::Witness,
+    "n13_item",
+    fn(m) {
+      (
+        m.registered_string("tenant_id"),
+        m.registered_int("year"),
+        m.registered_decimal("v", precision=18, scale=2),
+        m.registered_int("w"),
+        m.registered_bool("ok"),
+      )
+    },
+  )
+  let fks = ReadOnlyArray::from_array([
+    @ontology.FkPair::new("tenant_id", parent_ref_col="tenant_id"),
+    @ontology.FkPair::new("year", parent_ref_col="year"),
+  ])
+  let h_spec = auth_h.build_spec(
+    uniques=[
+      @ontology.UniqueConstraint::UniqueCols(
+        name="uq_n13_ty",
+        cols=ReadOnlyArray::from_array(["tenant_id", "year"]),
+      ),
+    ],
+    derived=[
+      auth_h.define_derived(
+        h_cnt,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="n13_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Count,
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_sum,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="n13_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Sum(@ontology.field_expr(i_v)),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_avg,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="n13_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Average(
+            expr=@ontology.field_expr(i_v),
+            rounding=@ontology.RoundingMode::HalfEven,
+            out_precision=18,
+            out_scale=2,
+          ),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_wsum,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="n13_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::WeightedSum(
+            value=@ontology.field_expr(i_v),
+            weight=@ontology.field_expr(i_w),
+          ),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_any,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="n13_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Any(@ontology.field_expr(i_ok)),
+          filter=None,
+        ),
+      ),
+      auth_h.define_derived(
+        h_every,
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity="n13_item",
+          group_by_fks=fks,
+          agg=@ontology.AggOp::Every(@ontology.field_expr(i_ok)),
+          filter=None,
+        ),
+      ),
+    ],
+  )
+  let i_spec = auth_i.build_spec()
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_s21_n13", entities=[h_spec, i_spec]),
+  ])
+  let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([])
+  for e in plan.entities() {
+    for c in e.columns() {
+      col_types[@ontology.ColRef::new(e.name(), c.name)] = c.value_type
+    }
+  }
+  let aggs : Array[@sql_compiler.HostMultiKeyAggSpec] = []
+  for dd in h_spec.derived() {
+    match dd.def() {
+      @ontology.DerivedDef::GroupAggregate(group_by_fks~, agg~, filter~, ..) => {
+        let h_ty = col_types
+          .get(@ontology.ColRef::new("n13_host", dd.col()))
+          .unwrap_or(@ontology.ColumnValueType::Int64)
+        aggs.push({
+          derived_col: dd.col(),
+          group_by_fks,
+          agg,
+          filter,
+          host_col_type: h_ty,
+        })
+      }
+      _ => ()
+    }
+  }
+  let cte_sql = match
+    @sql_compiler.compile_merged_host_multi_ivm_delta_cte(
+      0,
+      true,
+      i_spec,
+      "n13_host",
+      ReadOnlyArray::from_array(aggs),
+      col_types,
+      plan_opt=Some(plan),
+    ) {
+    Some(s) => s
+    None => fail("expected merged multi-key IVM CTE")
+  }
+  // N-13 invariant: at most ONE `UPDATE "n13_host"` inside the merged CTE!
+  let mut upd_count = 0
+  let needle = "UPDATE \"n13_host\""
+  let nlen = needle.length()
+  let slen = cte_sql.length()
+  for idx = 0; idx + nlen <= slen; idx = idx + 1 {
+    if cte_sql.clamped_view(start=idx, end=idx + nlen).to_owned() == needle {
+      upd_count = upd_count + 1
+    }
+  }
+  assert_eq(upd_count, 1)
+  assert_true(cte_sql.contains("\"_version\" = h.\"_version\" + 1"))
+  assert_true(
+    cte_sql.contains(
+      "RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver",
+    ),
+  )
+}

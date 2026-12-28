@@ -163,8 +163,11 @@ pub fn compile_expr_sql(
         @ontology.UnaryOp::IsNull => "((\{s}) IS NULL)"
         @ontology.UnaryOp::IsNotNull => "((\{s}) IS NOT NULL)"
         @ontology.UnaryOp::Abs => "ABS(\{s})"
-        @ontology.UnaryOp::Substring(start~, length~) =>
-          "SUBSTRING((\{s}) FROM \{start + 1} FOR \{length})"
+        @ontology.UnaryOp::Substring(start~, length~) => {
+          let st = if start < 0 { 0 } else { start }
+          let len = if length < 0 { 0 } else { length }
+          "SUBSTRING((\{s}) FROM \{st + 1} FOR \{len})"
+        }
       }
     }
     @ontology.Expr::Binary(op, lhs, rhs) => {
@@ -248,4 +251,128 @@ pub fn compile_expr_sql(
       "COALESCE((\{c}), (\{f}))"
     }
   }
+}
+
+///|
+/// Infers the fixed-point decimal scale of a closed `@ontology.Expr` for `NUMERIC(38, s_in)`
+/// wide accumulator storage and exact `DIV/MOD` five-mode rounding (D-05.4).
+pub fn infer_expr_decimal_scale(
+  expr : @ontology.Expr,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> Int32 {
+  match expr {
+    @ontology.Expr::LitDecimal(scale~, ..) => if scale < 0 { 0 } else { scale }
+    @ontology.Expr::TargetCol(entity~, col~)
+    | @ontology.Expr::CauseCol(entity~, col~)
+    | @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      match col_types.get(@ontology.ColRef::new(entity, col)) {
+        Some(@ontology.ColumnValueType::Decimal(scale~, ..)) =>
+          if scale < 0 {
+            0
+          } else {
+            scale
+          }
+        _ => 0
+      }
+    @ontology.Expr::Unary(@ontology.UnaryOp::Neg, inner)
+    | @ontology.Expr::Unary(@ontology.UnaryOp::Abs, inner) =>
+      infer_expr_decimal_scale(inner, col_types)
+    @ontology.Expr::Binary(op, l, r) => {
+      let sl = infer_expr_decimal_scale(l, col_types)
+      let sr = infer_expr_decimal_scale(r, col_types)
+      match op {
+        @ontology.BinaryOp::Mul => sl + sr
+        @ontology.BinaryOp::Add
+        | @ontology.BinaryOp::Sub
+        | @ontology.BinaryOp::Min
+        | @ontology.BinaryOp::Max
+        | @ontology.BinaryOp::Coalesce => if sl > sr { sl } else { sr }
+        _ => 0
+      }
+    }
+    @ontology.Expr::IfElse(then_expr~, else_expr~, ..) => {
+      let st = infer_expr_decimal_scale(then_expr, col_types)
+      let se = infer_expr_decimal_scale(else_expr, col_types)
+      if st > se {
+        st
+      } else {
+        se
+      }
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      let sc = infer_expr_decimal_scale(col_expr, col_types)
+      let sf = infer_expr_decimal_scale(fallback, col_types)
+      if sc > sf {
+        sc
+      } else {
+        sf
+      }
+    }
+    _ => 0
+  }
+}
+
+///|
+fn pow10_decimal_literal(exp : Int32) -> String {
+  let buf = StringBuilder()
+  buf.write_char('1')
+  for _i = 0; _i < exp; _i = _i + 1 {
+    buf.write_char('0')
+  }
+  buf.to_string()
+}
+
+///|
+/// Compiles PostgreSQL 18 `0-ULP` five-mode signed integer `DIV/MOD` exact rounding +
+/// compile-time `* '1e-<s_out>'::numeric` scaling (strictly forbidding `/ 10^s_out`
+/// to avoid PG `numeric_div` `select_div_scale = 16` truncation on `NUMERIC(18, 17)`, D-05.4).
+/// Returns `NULL` when `cnt_sql <= 0`.
+pub fn compile_decimal_round_div_sql(
+  sum_sql : String,
+  cnt_sql : String,
+  s_in : Int32,
+  out_precision : Int32,
+  out_scale : Int32,
+  rounding : @ontology.RoundingMode,
+) -> String {
+  let u_int = if s_in > 0 {
+    "CAST((\{sum_sql}) * '\{pow10_decimal_literal(s_in)}'::numeric AS NUMERIC(48, 0))"
+  } else {
+    "CAST((\{sum_sql}) AS NUMERIC(48, 0))"
+  }
+  let delta_s = out_scale - s_in
+  let (num_i, den_i) = if delta_s > 0 {
+    (
+      "(\{u_int} * '\{pow10_decimal_literal(delta_s)}'::numeric)",
+      "(\{cnt_sql})::numeric",
+    )
+  } else if delta_s < 0 {
+    (
+      u_int,
+      "((\{cnt_sql})::numeric * '\{pow10_decimal_literal(-delta_s)}'::numeric)",
+    )
+  } else {
+    (u_int, "(\{cnt_sql})::numeric")
+  }
+  let (pos_mag, neg_mag) = match rounding {
+    @ontology.RoundingMode::HalfUp => {
+      let m = "(_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END)"
+      (m, m)
+    }
+    @ontology.RoundingMode::HalfEven => {
+      let m = "(_q._q + CASE WHEN (_q._r * 2) > _q._d OR ((_q._r * 2) = _q._d AND MOD(_q._q, 2) <> 0) THEN 1 ELSE 0 END)"
+      (m, m)
+    }
+    @ontology.RoundingMode::Floor =>
+      ("_q._q", "(_q._q + CASE WHEN _q._r > 0 THEN 1 ELSE 0 END)")
+    @ontology.RoundingMode::Ceil =>
+      ("(_q._q + CASE WHEN _q._r > 0 THEN 1 ELSE 0 END)", "_q._q")
+    @ontology.RoundingMode::Truncate => ("_q._q", "_q._q")
+  }
+  let scale_mul = if out_scale > 0 {
+    " * '1e-\{out_scale}'::numeric"
+  } else {
+    ""
+  }
+  "(CASE WHEN (\{cnt_sql}) <= 0 THEN NULL::NUMERIC(\{out_precision}, \{out_scale}) ELSE (SELECT CAST((CASE WHEN _q._n < 0 THEN -(\{neg_mag}) ELSE (\{pos_mag}) END)\{scale_mul} AS NUMERIC(\{out_precision}, \{out_scale})) FROM (SELECT _nd._n, _nd._d, DIV(ABS(_nd._n), _nd._d) AS _q, MOD(ABS(_nd._n), _nd._d) AS _r FROM (SELECT (\{num_i}) AS _n, (\{den_i}) AS _d) AS _nd) AS _q) END)"
 }

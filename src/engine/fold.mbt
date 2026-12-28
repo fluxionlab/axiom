@@ -684,7 +684,8 @@ fn compute_executed_pushed_cells(
               None => ()
             }
           }
-        @ontology.DerivedDef::GroupAggregate(source_entity~, group_by_fks~, ..) =>
+        @ontology.DerivedDef::GroupAggregate(source_entity~, group_by_fks~, ..)
+        | @ontology.DerivedDef::Extremum(source_entity~, group_by_fks~, ..) =>
           if group_by_fks.length() == 1 {
             let fk_ent = source_entity
             let fk_col = group_by_fks[0].child_fk_col
@@ -745,6 +746,88 @@ fn compute_executed_pushed_cells(
                     for fv in fk_vals {
                       for p_pk in resolve_parent_pks(fv, d_cr.entity, pref_col) {
                         rows_out[p_pk] = true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          } else if group_by_fks.length() > 1 {
+            let fk_ent = source_entity
+            let mut hit_wild = false
+            for dep in deps {
+              if hit_wild {
+                break
+              }
+              match cell_rows.get(dep) {
+                None => continue
+                Some(rm) => {
+                  if dep.entity == d_cr.entity && dep.entity != fk_ent {
+                    for rid, _ in rm {
+                      rows_out[rid] = true
+                    }
+                    continue
+                  }
+                  if dep.entity != fk_ent {
+                    rows_out["*"] = true
+                    hit_wild = true
+                    break
+                  }
+                  for src_rid, _ in rm {
+                    if src_rid == "*" {
+                      rows_out["*"] = true
+                      hit_wild = true
+                      break
+                    }
+                    // Extract candidate key tuples from s0 and nxt for `src_rid`
+                    for snap in [s0, nxt] {
+                      match snap.get_row(fk_ent, src_rid) {
+                        None => ()
+                        Some(srow) => {
+                          let kvals : Array[@driver.SqlValue] = []
+                          let mut all_nn = true
+                          for fk in group_by_fks {
+                            let v = srow
+                              .get(fk.child_fk_col)
+                              .unwrap_or(@driver.SqlValue::Null)
+                            if v.is_null() {
+                              all_nn = false
+                              break
+                            }
+                            kvals.push(v)
+                          }
+                          if all_nn {
+                            for hsnap in [s0, nxt] {
+                              match hsnap.tables.get(d_cr.entity) {
+                                Some(hrows) =>
+                                  for h_rid, hrow in hrows {
+                                    let mut hmatch = true
+                                    for ki = 0
+                                        ki < group_by_fks.length()
+                                        ki = ki + 1 {
+                                      let pref = group_by_fks[ki].parent_ref_col
+                                      let hv = if pref == "id" {
+                                        @driver.SqlValue::Text(h_rid)
+                                      } else {
+                                        hrow
+                                        .get(pref)
+                                        .unwrap_or(@driver.SqlValue::Null)
+                                      }
+                                      if hv.is_null() ||
+                                        !sql_value_eq_semantic(hv, kvals[ki]) {
+                                        hmatch = false
+                                        break
+                                      }
+                                    }
+                                    if hmatch {
+                                      rows_out[h_rid] = true
+                                    }
+                                  }
+                                None => ()
+                              }
+                            }
+                          }
+                        }
                       }
                     }
                   }

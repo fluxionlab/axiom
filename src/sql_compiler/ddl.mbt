@@ -68,6 +68,72 @@ pub fn fold_stage_table_name(entity : String) -> String {
 }
 
 ///|
+/// Hidden wide accumulator column name `"_acc_sum_<col>"` (`NUMERIC(38, s_in)`).
+pub fn acc_sum_col_name(col : String) -> String {
+  "_acc_sum_\{col}"
+}
+
+///|
+/// Hidden count accumulator column name `"_acc_cnt_<col>"` (`BIGINT`) for `Average`.
+pub fn acc_cnt_col_name(col : String) -> String {
+  "_acc_cnt_\{col}"
+}
+
+///|
+/// Hidden true-count accumulator column name `"_acc_true_<col>"` (`BIGINT`) for `Any`.
+pub fn acc_true_col_name(col : String) -> String {
+  "_acc_true_\{col}"
+}
+
+///|
+/// Hidden false-count accumulator column name `"_acc_false_<col>"` (`BIGINT`) for `Every`.
+pub fn acc_false_col_name(col : String) -> String {
+  "_acc_false_\{col}"
+}
+
+///|
+/// Infers the persistent wide accumulator scale `s_in` for a `GroupAggregate` column.
+pub fn infer_agg_accumulator_scale(
+  host_entity : String,
+  derived_col : String,
+  agg : @ontology.AggOp,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> Int32 {
+  let host_scale = match
+    col_types.get(@ontology.ColRef::new(host_entity, derived_col)) {
+    Some(@ontology.ColumnValueType::Decimal(scale~, ..)) =>
+      if scale < 0 {
+        0
+      } else {
+        scale
+      }
+    _ => 0
+  }
+  match agg {
+    @ontology.AggOp::Average(expr~, ..) =>
+      infer_expr_decimal_scale(expr, col_types)
+    @ontology.AggOp::Sum(expr) => {
+      let es = infer_expr_decimal_scale(expr, col_types)
+      if es > host_scale {
+        es
+      } else {
+        host_scale
+      }
+    }
+    @ontology.AggOp::WeightedSum(value~, weight~) => {
+      let es = infer_expr_decimal_scale(value, col_types) +
+        infer_expr_decimal_scale(weight, col_types)
+      if es > host_scale {
+        es
+      } else {
+        host_scale
+      }
+    }
+    _ => 0
+  }
+}
+
+///|
 /// Returns all non-derived columns of an entity in declaration order.
 pub fn non_derived_columns(
   spec : @ontology.EntitySpec,
@@ -154,6 +220,67 @@ pub fn compile_entity_table_ddl(
         buf.write_string(def_clause)
       }
       _ => if !c.nullable { buf.write_string(" NOT NULL") }
+    }
+  }
+
+  // Persistent hidden wide-accumulator & boolean-counter columns for IVM (D-05.4)
+  for d in spec.derived() {
+    match d.def() {
+      @ontology.DerivedDef::GroupAggregate(agg~, ..) =>
+        match agg {
+          @ontology.AggOp::Average(..) => {
+            let s_in = infer_agg_accumulator_scale(
+              spec.name(),
+              d.col(),
+              agg,
+              col_types,
+            )
+            let sum_col = quote_pg_ident(acc_sum_col_name(d.col()))
+            let cnt_col = quote_pg_ident(acc_cnt_col_name(d.col()))
+            buf.write_string(
+              ",\n  \{sum_col} NUMERIC(38, \{s_in}) NOT NULL DEFAULT 0",
+            )
+            buf.write_string(",\n  \{cnt_col} BIGINT NOT NULL DEFAULT 0")
+          }
+          @ontology.AggOp::Sum(_) =>
+            match col_types.get(@ontology.ColRef::new(spec.name(), d.col())) {
+              Some(@ontology.ColumnValueType::Decimal(..)) => {
+                let s_in = infer_agg_accumulator_scale(
+                  spec.name(),
+                  d.col(),
+                  agg,
+                  col_types,
+                )
+                let sum_col = quote_pg_ident(acc_sum_col_name(d.col()))
+                buf.write_string(
+                  ",\n  \{sum_col} NUMERIC(38, \{s_in}) NOT NULL DEFAULT 0",
+                )
+              }
+              _ => ()
+            }
+          @ontology.AggOp::WeightedSum(..) => {
+            let s_in = infer_agg_accumulator_scale(
+              spec.name(),
+              d.col(),
+              agg,
+              col_types,
+            )
+            let sum_col = quote_pg_ident(acc_sum_col_name(d.col()))
+            buf.write_string(
+              ",\n  \{sum_col} NUMERIC(38, \{s_in}) NOT NULL DEFAULT 0",
+            )
+          }
+          @ontology.AggOp::Any(_) => {
+            let t_col = quote_pg_ident(acc_true_col_name(d.col()))
+            buf.write_string(",\n  \{t_col} BIGINT NOT NULL DEFAULT 0")
+          }
+          @ontology.AggOp::Every(_) => {
+            let f_col = quote_pg_ident(acc_false_col_name(d.col()))
+            buf.write_string(",\n  \{f_col} BIGINT NOT NULL DEFAULT 0")
+          }
+          @ontology.AggOp::Count => ()
+        }
+      _ => ()
     }
   }
 
@@ -278,6 +405,19 @@ pub fn compile_dispatch_reached_table_ddl() -> String {
 }
 
 ///|
+/// Compiles PostgreSQL 18 DDL for the permanent `_GroupAnchor_` natural-key synchronization table (D-05.1).
+pub fn compile_group_anchor_table_ddl() -> String {
+  (
+    #|CREATE TABLE IF NOT EXISTS "_GroupAnchor_" (
+    #|  "agg_id" TEXT COLLATE "C" NOT NULL,
+    #|  "group_key_hash" TEXT COLLATE "C" NOT NULL,
+    #|  "_version" BIGINT NOT NULL DEFAULT 1,
+    #|  PRIMARY KEY ("agg_id", "group_key_hash")
+    #|)
+  )
+}
+
+///|
 /// Compiles PostgreSQL 18 DDL for a symmetric unique constraint (`LEAST`/`GREATEST`).
 pub fn compile_symmetric_unique_ddl(
   uq : @plan.CompiledUniqueConstraint,
@@ -374,6 +514,7 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   let stmts : Array[String] = []
   stmts.push(compile_change_table_ddl())
   stmts.push(compile_dispatch_reached_table_ddl())
+  stmts.push(compile_group_anchor_table_ddl())
 
   for ent in plan.entities() {
     stmts.push(

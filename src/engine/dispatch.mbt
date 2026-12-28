@@ -286,8 +286,124 @@ fn extract_sqlstate_from_driver_error(err : @driver.DriverError) -> String? {
 }
 
 ///|
-/// Refreshes all materialized derived columns (`SameRowScalar`, single-FK `Count/Sum`,
-/// `Lookup`) in `DerivedGraphPlan::topo_order` on the live PostgreSQL 18 transaction.
+/// Returns true when a `GroupAggregate` uses a natural key (multi-column `group_by_fks.length() > 1`,
+/// or a single-column non-`"id"` key with no matching physical FK constraint on `source_entity`),
+/// requiring a standalone deduplicated pre-statement `"_GroupAnchor_"` UPSERT (D-05.1).
+fn is_natural_key_group_agg(
+  engine : Engine,
+  host_ent : String,
+  source_ent : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+) -> Bool {
+  if group_by_fks.length() > 1 {
+    return true
+  }
+  if group_by_fks.length() == 1 && group_by_fks[0].parent_ref_col != "id" {
+    let fk0 = group_by_fks[0]
+    match engine.entity_map.get(source_ent) {
+      Some(spec) => {
+        for fk in spec.foreign_keys() {
+          if fk.child_fk_col == fk0.child_fk_col &&
+            fk.target_entity == host_ent &&
+            fk.parent_ref_col == fk0.parent_ref_col {
+            return false
+          }
+        }
+        return true
+      }
+      None => return true
+    }
+  }
+  false
+}
+
+///|
+/// Executes the standalone deduplicated, `COLLATE "C"` ascending `"_GroupAnchor_"` pre-statement
+/// UPSERT (D-05.1).
+async fn execute_group_anchor_upsert_in_tx(
+  tx : &@driver.TransactionConn,
+  agg_ids : Array[String],
+  key_hashes : Array[String],
+) -> Unit raise EngineError {
+  if agg_ids.length() == 0 {
+    return
+  }
+  let op = @sql_compiler.compile_group_anchor_upsert_op()
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::GroupAnchorUpsert(sql~) => sql
+    _ => ""
+  }
+  let _ = tx.execute(sql, [
+    @driver.SqlValue::Text(encode_pg_text_array(agg_ids)),
+    @driver.SqlValue::Text(encode_pg_text_array(key_hashes)),
+  ]) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+}
+
+///|
+/// Encodes a list of multi-column key tuples as PostgreSQL typed array bind parameters
+/// matching the declared `ColumnValueType` of each `parent_ref_col` on `host_ent`.
+fn encode_key_tuple_params(
+  tuples : Array[Array[@driver.SqlValue]],
+  host_ent : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> Array[@driver.SqlValue] {
+  let k = group_by_fks.length()
+  let params : Array[@driver.SqlValue] = []
+  for i = 0; i < k; i = i + 1 {
+    let pref = group_by_fks[i].parent_ref_col
+    let ty = if pref == "id" {
+      @ontology.ColumnValueType::Text
+    } else {
+      col_types
+      .get(@ontology.ColRef::new(host_ent, pref))
+      .unwrap_or(@ontology.ColumnValueType::Text)
+    }
+    let col_vals : Array[@driver.SqlValue] = []
+    for t in tuples {
+      col_vals.push(t[i])
+    }
+    params.push(@driver.SqlValue::Text(encode_pg_sql_value_array(col_vals, ty)))
+  }
+  params
+}
+
+///|
+/// Parses a decoded escaped string tuple into typed `SqlValue`s for `encode_key_tuple_params`.
+fn parse_decoded_tuple_to_sql_values(
+  parts : Array[String],
+  host_ent : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> Array[@driver.SqlValue] {
+  let out : Array[@driver.SqlValue] = []
+  for i = 0; i < group_by_fks.length(); i = i + 1 {
+    let s = if i < parts.length() { parts[i] } else { "" }
+    let pref = group_by_fks[i].parent_ref_col
+    let ty = if pref == "id" {
+      @ontology.ColumnValueType::Text
+    } else {
+      col_types
+      .get(@ontology.ColRef::new(host_ent, pref))
+      .unwrap_or(@ontology.ColumnValueType::Text)
+    }
+    match ty {
+      @ontology.ColumnValueType::Int64
+      | @ontology.ColumnValueType::TimestampMs =>
+        out.push(@driver.SqlValue::Int(parse_int64_simple(s)))
+      @ontology.ColumnValueType::Bool =>
+        out.push(@driver.SqlValue::Bool(s == "true" || s == "t" || s == "TRUE"))
+      _ => out.push(@driver.SqlValue::Text(s))
+    }
+  }
+  out
+}
+
+///|
+/// Refreshes all materialized derived columns (`SameRowScalar`, all `GroupAggregate`s,
+/// `Extremum`, and `Lookup`) in `DerivedGraphPlan::topo_order` on the live PostgreSQL 18 transaction.
 async fn Engine::refresh_all_derived_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
@@ -332,19 +448,65 @@ async fn Engine::refresh_all_derived_in_tx(
           filter~,
         ),
       ) =>
-        if group_by_fks.length() == 1 {
+        if group_by_fks.length() >= 1 {
           let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
             self.plan,
             source_entity,
             table_alias="s",
           )
-          let sql = @sql_compiler.compile_count_sum_recompute_sql(
+          let sql = @sql_compiler.compile_group_agg_recompute_sql(
             d_cr.entity,
             d_cr.col,
             source_entity,
-            group_by_fks[0].child_fk_col,
-            group_by_fks[0].parent_ref_col,
+            group_by_fks,
             agg,
+            filter,
+            self.col_types,
+            src_subst,
+          )
+          let host_tbl = @sql_compiler.quote_pg_ident(d_cr.entity)
+          let id_rows = tx.query("SELECT \"id\" FROM \{host_tbl}", []) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          let ids : Array[String] = []
+          for r in id_rows {
+            match r.get_at(0) {
+              Some(@driver.SqlValue::Text(s)) => ids.push(s)
+              _ => ()
+            }
+          }
+          if ids.length() > 0 {
+            let _ = tx.execute(sql, [
+              @driver.SqlValue::Text(encode_pg_text_array(ids)),
+            ]) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+          }
+        }
+      Some(
+        @ontology.DerivedDef::Extremum(
+          source_entity~,
+          group_by_fks~,
+          kind~,
+          order_col~,
+          value_col~,
+          filter~,
+        ),
+      ) =>
+        if group_by_fks.length() >= 1 {
+          let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+            self.plan,
+            source_entity,
+            table_alias="s",
+          )
+          let sql = @sql_compiler.compile_extremum_recompute_sql(
+            d_cr.entity,
+            d_cr.col,
+            source_entity,
+            group_by_fks,
+            kind,
+            order_col,
+            value_col,
             filter,
             self.col_types,
             src_subst,
@@ -409,10 +571,14 @@ async fn Engine::refresh_all_derived_in_tx(
 
 ///|
 /// Performs targeted PostgreSQL 18 IVM refresh after a layer's writes commit into the tx:
+/// - Standalone deduplicated `_GroupAnchor_` pre-statement for natural-key `GroupAggregate`s
 /// - `SameRowScalar`: topological symbol-substituted `UPDATE` on affected rows
-/// - Single-FK `Count` / `Sum`: delta `UPDATE` (`UNNEST + ANY` on `parent_ref_col`) for
-///   existing host rows + indexed recompute for newly born host rows
-/// - `Lookup`: ordered-lock host refresh for pointer changes + reverse refresh for target changes
+/// - Single- or multi-column `GroupAggregate` (`Count`, `Sum`, `Average`, `WeightedSum`,
+///   `Any`, `Every`): delta `UPDATE` for existing host rows (`RETURNING _new_ver`) +
+///   exact-once indexed recompute for newly born host rows
+/// - `Extremum` (`Latest`/`Earliest`): full-child-write host-locking `CROSS JOIN LATERAL
+///   (... ORDER BY ... LIMIT 1)` (`RETURNING _new_ver`) + indexed recompute for newly born hosts
+/// - `Lookup`: ordered-lock host refresh + reverse refresh for target changes
 async fn Engine::refresh_layer_ivm_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
@@ -422,6 +588,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
   net_updates : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
+  already_anchored_pairs : Map[(String, String), Bool],
 ) -> Unit raise EngineError {
   // Collect touched columns and touched row IDs per entity
   let touched_ent_rows : Map[String, Map[String, Bool]] = Map([])
@@ -482,6 +649,107 @@ async fn Engine::refresh_layer_ivm_in_tx(
 
   if affected_derived.length() == 0 {
     return
+  }
+
+  // Helper: extracts a non-null key tuple `(escaped_key_str, sql_values, string_parts)` from `st`.
+  fn extract_row_key_tuple(
+    st : MemState,
+    ent : String,
+    rid : String,
+    cols : Array[String],
+  ) -> (String, Array[@driver.SqlValue], Array[String])? raise EngineError {
+    if st.get_row(ent, rid) is None {
+      return None
+    }
+    let vals : Array[@driver.SqlValue] = []
+    let parts : Array[String] = []
+    for cname in cols {
+      let v = if cname == "id" {
+        @driver.SqlValue::Text(rid)
+      } else {
+        eval_cell_on_state(self, st, ent, rid, cname)
+      }
+      match sql_value_as_string(v) {
+        Some(s) => {
+          vals.push(v)
+          parts.push(s)
+        }
+        None => return None
+      }
+    }
+    Some((encode_escaped_tuple(parts), vals, parts))
+  }
+
+  // 0. Standalone deduplicated `_GroupAnchor_` pre-statement for any unanchored natural-key groups
+  let anchor_agg_ids : Array[String] = []
+  let anchor_hashes : Array[String] = []
+  for d_cr in self.plan.derived_graph().topo_order {
+    if !affected_derived.contains(d_cr) {
+      continue
+    }
+    match self.derived_defs.get(d_cr) {
+      Some(
+        @ontology.DerivedDef::GroupAggregate(source_entity~, group_by_fks~, ..),
+      ) =>
+        if is_natural_key_group_agg(
+            self,
+            d_cr.entity,
+            source_entity,
+            group_by_fks,
+          ) {
+          let agg_id = "\{d_cr.entity}.\{d_cr.col}"
+          let src_fk_cols : Array[String] = []
+          let host_pref_cols : Array[String] = []
+          for fk in group_by_fks {
+            src_fk_cols.push(fk.child_fk_col)
+            host_pref_cols.push(fk.parent_ref_col)
+          }
+          match touched_ent_rows.get(source_entity) {
+            Some(rm) =>
+              for srid, _ in rm {
+                for snap in [s0, nxt] {
+                  match
+                    extract_row_key_tuple(
+                      snap, source_entity, srid, src_fk_cols,
+                    ) {
+                    Some((_, _, parts)) => {
+                      let h = hash_group_key_tuple(parts)
+                      if !already_anchored_pairs.contains((agg_id, h)) {
+                        already_anchored_pairs[(agg_id, h)] = true
+                        anchor_agg_ids.push(agg_id)
+                        anchor_hashes.push(h)
+                      }
+                    }
+                    None => ()
+                  }
+                }
+              }
+            None => ()
+          }
+          match net_births.get(d_cr.entity) {
+            Some(bs) =>
+              for b in bs {
+                match
+                  extract_row_key_tuple(nxt, d_cr.entity, b.0, host_pref_cols) {
+                  Some((_, _, parts)) => {
+                    let h = hash_group_key_tuple(parts)
+                    if !already_anchored_pairs.contains((agg_id, h)) {
+                      already_anchored_pairs[(agg_id, h)] = true
+                      anchor_agg_ids.push(agg_id)
+                      anchor_hashes.push(h)
+                    }
+                  }
+                  None => ()
+                }
+              }
+            None => ()
+          }
+        }
+      _ => ()
+    }
+  }
+  if anchor_agg_ids.length() > 0 {
+    execute_group_anchor_upsert_in_tx(tx, anchor_agg_ids, anchor_hashes)
   }
 
   let scalar_refreshed_rows : Map[String, Map[String, Bool]] = Map([])
@@ -553,27 +821,49 @@ async fn Engine::refresh_layer_ivm_in_tx(
           filter~,
         ),
       ) =>
-        if group_by_fks.length() == 1 {
-          let fk_col = group_by_fks[0].child_fk_col
-          let pref_col = group_by_fks[0].parent_ref_col
-          let is_dec = match self.col_types.get(d_cr) {
-            Some(@ontology.ColumnValueType::Decimal(..)) => true
+        if group_by_fks.length() >= 1 {
+          let src_fk_cols : Array[String] = []
+          let host_pref_cols : Array[String] = []
+          for fk in group_by_fks {
+            src_fk_cols.push(fk.child_fk_col)
+            host_pref_cols.push(fk.parent_ref_col)
+          }
+          let host_col_ty = self.col_types
+            .get(d_cr)
+            .unwrap_or(@ontology.ColumnValueType::Int64)
+          let uses_dec_delta = match agg {
+            @ontology.AggOp::Average(..) | @ontology.AggOp::WeightedSum(..) =>
+              true
+            @ontology.AggOp::Sum(_) =>
+              match host_col_ty {
+                @ontology.ColumnValueType::Decimal(..) => true
+                _ => false
+              }
+            _ => false
+          }
+          let is_avg = match agg {
+            @ontology.AggOp::Average(..) => true
             _ => false
           }
 
-          // Track newly born hosts separately (they need indexed recompute, not delta)
-          let born_host_set : Map[String, Bool] = Map([])
+          // Track newly born hosts separately (they need exact-once indexed recompute, not delta)
           let born_host_ids : Array[String] = []
           match net_births.get(d_cr.entity) {
             Some(bs) =>
               for b in bs {
-                born_host_set[b.0] = true
                 born_host_ids.push(b.0)
               }
             None => ()
           }
+          let born_ref_keys : Map[String, Bool] = Map([])
+          for hid in born_host_ids {
+            match extract_row_key_tuple(nxt, d_cr.entity, hid, host_pref_cols) {
+              Some((kstr, _, _)) => born_ref_keys[kstr] = true
+              None => ()
+            }
+          }
 
-          // Compute exact per-parent-ref-key delta from touched source rows (`s0` vs `nxt`)
+          // Compute exact per-key-tuple delta from touched source rows (`s0` vs `nxt`)
           let touched_src : Array[String] = []
           match touched_ent_rows.get(source_entity) {
             Some(rm) =>
@@ -584,20 +874,19 @@ async fn Engine::refresh_layer_ivm_in_tx(
           }
           touched_src.sort_by(String::lexical_compare)
 
+          let key_vals_by_str : Map[String, Array[@driver.SqlValue]] = Map([])
           let int_deltas : Map[String, Int64] = Map([])
           let dec_deltas : Map[String, (@bigint.BigInt, Int32)] = Map([])
+          let cnt_deltas : Map[String, Int64] = Map([])
 
           fn eval_src_contrib(
             st : MemState,
             srid : String,
-          ) -> (String?, @driver.SqlValue?) raise EngineError {
-            if st.get_row(source_entity, srid) is None {
-              return (None, None)
-            }
-            let fk_v = eval_cell_on_state(self, st, source_entity, srid, fk_col)
-            let fk_s = match sql_value_as_string(fk_v) {
-              Some(s) => s
-              None => return (None, None)
+          ) -> (String, Array[@driver.SqlValue], @driver.SqlValue)? raise EngineError {
+            let (kstr, kvals, _) = match
+              extract_row_key_tuple(st, source_entity, srid, src_fk_cols) {
+              Some(t) => t
+              None => return None
             }
             match filter {
               Some(f) => {
@@ -605,136 +894,201 @@ async fn Engine::refresh_layer_ivm_in_tx(
                   self, st, f, source_entity, srid,
                 )
                 if sql_value_as_bool(fv) != Some(true) {
-                  return (None, None)
+                  return None
                 }
               }
               None => ()
             }
             match agg {
               @ontology.AggOp::Count =>
-                (Some(fk_s), Some(@driver.SqlValue::Int(1L)))
-              @ontology.AggOp::Sum(expr) => {
+                Some((kstr, kvals, @driver.SqlValue::Int(1L)))
+              @ontology.AggOp::Sum(expr)
+              | @ontology.AggOp::Average(expr~, ..) => {
                 let ev = eval_expr_on_single_state(
                   self, st, expr, source_entity, srid,
                 )
                 if ev.is_null() {
-                  (None, None)
+                  None
                 } else {
-                  (Some(fk_s), Some(ev))
+                  Some((kstr, kvals, ev))
                 }
               }
-              _ => (None, None)
+              @ontology.AggOp::WeightedSum(value~, weight~) => {
+                let vv = eval_expr_on_single_state(
+                  self, st, value, source_entity, srid,
+                )
+                let wv = eval_expr_on_single_state(
+                  self, st, weight, source_entity, srid,
+                )
+                match
+                  (sql_value_as_decimal_pair(vv), sql_value_as_decimal_pair(wv)) {
+                  (Some((vu, vs)), Some((wu, ws))) =>
+                    Some(
+                      (
+                        kstr,
+                        kvals,
+                        @driver.SqlValue::decimal_from_unscaled(
+                          vu * wu,
+                          scale=vs + ws,
+                        ),
+                      ),
+                    )
+                  _ => None
+                }
+              }
+              @ontology.AggOp::Any(expr) => {
+                let ev = eval_expr_on_single_state(
+                  self, st, expr, source_entity, srid,
+                )
+                if sql_value_as_bool(ev) == Some(true) {
+                  Some((kstr, kvals, @driver.SqlValue::Int(1L)))
+                } else {
+                  None
+                }
+              }
+              @ontology.AggOp::Every(expr) => {
+                let ev = eval_expr_on_single_state(
+                  self, st, expr, source_entity, srid,
+                )
+                if sql_value_as_bool(ev) != Some(true) {
+                  Some((kstr, kvals, @driver.SqlValue::Int(1L)))
+                } else {
+                  None
+                }
+              }
             }
           }
 
-          fn add_delta_key(
-            k : String,
+          fn add_delta_entry(
+            kstr : String,
+            kvals : Array[@driver.SqlValue],
             v : @driver.SqlValue,
             sign : Int64,
           ) -> Unit {
-            if is_dec {
-              match v.as_decimal_unscaled() {
+            if !key_vals_by_str.contains(kstr) {
+              key_vals_by_str[kstr] = kvals
+            }
+            if is_avg {
+              cnt_deltas[kstr] = cnt_deltas.get(kstr).unwrap_or(0L) + sign
+            }
+            if uses_dec_delta {
+              match sql_value_as_decimal_pair(v) {
                 Some((u, sc)) => {
                   let signed_u = if sign < 0L { -u } else { u }
-                  match dec_deltas.get(k) {
-                    None => dec_deltas[k] = (signed_u, sc)
+                  match dec_deltas.get(kstr) {
+                    None => dec_deltas[kstr] = (signed_u, sc)
                     Some((au, asc)) =>
-                      dec_deltas[k] = decimal_add(au, asc, signed_u, sc)
+                      dec_deltas[kstr] = decimal_add(au, asc, signed_u, sc)
                   }
                 }
                 None => ()
               }
             } else {
               let n = sql_value_as_int64(v).unwrap_or(0L) * sign
-              int_deltas[k] = int_deltas.get(k).unwrap_or(0L) + n
+              int_deltas[kstr] = int_deltas.get(kstr).unwrap_or(0L) + n
             }
           }
 
           for srid in touched_src {
-            let (old_k, old_v) = eval_src_contrib(s0, srid)
-            let (new_k, new_v) = eval_src_contrib(nxt, srid)
-            match (old_k, old_v) {
-              (Some(k), Some(v)) => add_delta_key(k, v, -1L)
-              _ => ()
+            match eval_src_contrib(s0, srid) {
+              Some((kstr, kvals, v)) => add_delta_entry(kstr, kvals, v, -1L)
+              None => ()
             }
-            match (new_k, new_v) {
-              (Some(k), Some(v)) => add_delta_key(k, v, 1L)
-              _ => ()
-            }
-          }
-
-          // Exclude newly born hosts' ref keys from delta (they get exact recompute below)
-          let born_ref_keys : Map[String, Bool] = Map([])
-          for hid in born_host_ids {
-            if pref_col == "id" {
-              born_ref_keys[hid] = true
-            } else {
-              let pv = eval_cell_on_state(self, nxt, d_cr.entity, hid, pref_col)
-              match sql_value_as_string(pv) {
-                Some(s) => born_ref_keys[s] = true
-                None => ()
-              }
+            match eval_src_contrib(nxt, srid) {
+              Some((kstr, kvals, v)) => add_delta_entry(kstr, kvals, v, 1L)
+              None => ()
             }
           }
 
           // 1. Delta UPDATE on existing host rows (`IvmCountSumDelta`)
-          let delta_keys : Array[String] = []
-          let delta_int_vals : Array[Int64] = []
-          let delta_dec_vals : Array[@driver.SqlValue] = []
-          if is_dec {
-            for k, pair in dec_deltas {
-              if !born_ref_keys.contains(k) &&
-                pair.0 != @bigint.BigInt::from_int(0) {
-                delta_keys.push(k)
+          let delta_key_strs : Array[String] = []
+          let zero_bi = @bigint.BigInt::from_int(0)
+          for kstr, _ in key_vals_by_str {
+            if born_ref_keys.contains(kstr) {
+              continue
+            }
+            let non_zero = if uses_dec_delta {
+              let sum_nz = match dec_deltas.get(kstr) {
+                Some((u, _)) => u != zero_bi
+                None => false
               }
+              let cnt_nz = is_avg && cnt_deltas.get(kstr).unwrap_or(0L) != 0L
+              sum_nz || cnt_nz
+            } else {
+              int_deltas.get(kstr).unwrap_or(0L) != 0L
             }
-            delta_keys.sort_by(String::lexical_compare)
-            for k in delta_keys {
-              let p = dec_deltas[k]
-              delta_dec_vals.push(
-                @driver.SqlValue::decimal_from_unscaled(p.0, scale=p.1),
-              )
-            }
-          } else {
-            for k, d in int_deltas {
-              if !born_ref_keys.contains(k) && d != 0L {
-                delta_keys.push(k)
-              }
-            }
-            delta_keys.sort_by(String::lexical_compare)
-            for k in delta_keys {
-              delta_int_vals.push(int_deltas[k])
+            if non_zero {
+              delta_key_strs.push(kstr)
             }
           }
+          delta_key_strs.sort_by(String::lexical_compare)
 
-          if delta_keys.length() > 0 {
-            let op = @sql_compiler.compile_count_sum_delta_op(
+          if delta_key_strs.length() > 0 {
+            let delta_tuples : Array[Array[@driver.SqlValue]] = []
+            let delta_int_vals : Array[Int64] = []
+            let delta_dec_vals : Array[@driver.SqlValue] = []
+            let delta_cnt_vals : Array[Int64] = []
+            for kstr in delta_key_strs {
+              delta_tuples.push(key_vals_by_str[kstr])
+              if uses_dec_delta {
+                let (u, sc) = dec_deltas.get(kstr).unwrap_or((zero_bi, 0))
+                delta_dec_vals.push(
+                  @driver.SqlValue::decimal_from_unscaled(u, scale=sc),
+                )
+                if is_avg {
+                  delta_cnt_vals.push(cnt_deltas.get(kstr).unwrap_or(0L))
+                }
+              } else {
+                delta_int_vals.push(int_deltas.get(kstr).unwrap_or(0L))
+              }
+            }
+            let op = @sql_compiler.compile_group_agg_delta_op(
               d_cr.entity,
               d_cr.col,
               source_entity,
-              fk_col,
-              pref_col,
-              is_decimal=is_dec,
+              group_by_fks,
+              agg,
+              self.col_types,
             )
             let sql = match op {
               @sql_compiler.SqlPlanOp::IvmCountSumDelta(sql~, ..) => sql
               _ => ""
             }
-            let delta_param = if is_dec {
-              @driver.SqlValue::Text(
-                encode_pg_sql_value_array(
-                  delta_dec_vals,
-                  @ontology.ColumnValueType::Decimal(precision=18, scale=0),
+            let params = encode_key_tuple_params(
+              delta_tuples,
+              d_cr.entity,
+              group_by_fks,
+              self.col_types,
+            )
+            if uses_dec_delta {
+              params.push(
+                @driver.SqlValue::Text(
+                  encode_pg_sql_value_array(
+                    delta_dec_vals,
+                    @ontology.ColumnValueType::Decimal(precision=38, scale=0),
+                  ),
                 ),
               )
+              if is_avg {
+                params.push(
+                  @driver.SqlValue::Text(encode_pg_int64_array(delta_cnt_vals)),
+                )
+              }
             } else {
-              @driver.SqlValue::Text(encode_pg_int64_array(delta_int_vals))
+              params.push(
+                @driver.SqlValue::Text(encode_pg_int64_array(delta_int_vals)),
+              )
             }
-            let ivm_rows = tx.query(sql, [
-              @driver.SqlValue::Text(encode_pg_text_array(delta_keys)),
-              delta_param,
-            ]) catch {
+            let ivm_rows = tx.query(sql, params) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+              Some(m) => m
+              None => {
+                let m : Map[String, Bool] = Map([])
+                scalar_refreshed_rows[d_cr.entity] = m
+                m
+              }
             }
             // Propagate incremented host `_version` directly from `RETURNING` (`DEF-C23-01`)
             for ir in ivm_rows {
@@ -750,51 +1104,25 @@ async fn Engine::refresh_layer_ivm_in_tx(
                     hrid,
                     hver,
                   )
+                  hr_map[hrid] = true
+                  let new_val = eval_cell_on_state(
+                    self,
+                    nxt,
+                    d_cr.entity,
+                    hrid,
+                    d_cr.col,
+                  )
+                  match nxt.get_row(d_cr.entity, hrid) {
+                    Some(r) => r[d_cr.col] = new_val
+                    None => ()
+                  }
                 }
                 _ => ()
               }
             }
-            // Mark affected host rows for downstream SameRowScalar refresh (e.g. Scenario 39, 87)
-            let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
-              Some(m) => m
-              None => {
-                let m : Map[String, Bool] = Map([])
-                scalar_refreshed_rows[d_cr.entity] = m
-                m
-              }
-            }
-            for h_rid in nxt.sorted_row_ids(d_cr.entity) {
-              let pv = if pref_col == "id" {
-                Some(h_rid)
-              } else {
-                sql_value_as_string(
-                  eval_cell_on_state(self, nxt, d_cr.entity, h_rid, pref_col),
-                )
-              }
-              match pv {
-                Some(ps) =>
-                  for dk in delta_keys {
-                    if ps == dk {
-                      hr_map[h_rid] = true
-                      let new_val = eval_cell_on_state(
-                        self,
-                        nxt,
-                        d_cr.entity,
-                        h_rid,
-                        d_cr.col,
-                      )
-                      match nxt.get_row(d_cr.entity, h_rid) {
-                        Some(r) => r[d_cr.col] = new_val
-                        None => ()
-                      }
-                    }
-                  }
-                None => ()
-              }
-            }
           }
 
-          // 2. Indexed recompute for newly born host rows (D-05.1)
+          // 2. Exact-once indexed recompute for newly born host rows (D-05.1)
           if born_host_ids.length() > 0 {
             born_host_ids.sort_by(String::lexical_compare)
             let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
@@ -802,12 +1130,11 @@ async fn Engine::refresh_layer_ivm_in_tx(
               source_entity,
               table_alias="s",
             )
-            let sql = @sql_compiler.compile_count_sum_recompute_sql(
+            let sql = @sql_compiler.compile_group_agg_recompute_sql(
               d_cr.entity,
               d_cr.col,
               source_entity,
-              fk_col,
-              pref_col,
+              group_by_fks,
               agg,
               filter,
               self.col_types,
@@ -841,7 +1168,184 @@ async fn Engine::refresh_layer_ivm_in_tx(
               }
             }
           }
-          let _ = born_host_set
+        }
+      Some(
+        @ontology.DerivedDef::Extremum(
+          source_entity~,
+          group_by_fks~,
+          kind~,
+          order_col~,
+          value_col~,
+          filter~,
+        ),
+      ) =>
+        if group_by_fks.length() >= 1 {
+          let src_fk_cols : Array[String] = []
+          let host_pref_cols : Array[String] = []
+          for fk in group_by_fks {
+            src_fk_cols.push(fk.child_fk_col)
+            host_pref_cols.push(fk.parent_ref_col)
+          }
+          let born_host_ids : Array[String] = []
+          match net_births.get(d_cr.entity) {
+            Some(bs) =>
+              for b in bs {
+                born_host_ids.push(b.0)
+              }
+            None => ()
+          }
+          let born_ref_keys : Map[String, Bool] = Map([])
+          for hid in born_host_ids {
+            match extract_row_key_tuple(nxt, d_cr.entity, hid, host_pref_cols) {
+              Some((kstr, _, _)) => born_ref_keys[kstr] = true
+              None => ()
+            }
+          }
+
+          // Collect ALL affected host key tuples from BOTH s0 and nxt (every child write locks host, D-05.2)
+          let affected_key_vals : Map[String, Array[@driver.SqlValue]] = Map([])
+          match touched_ent_rows.get(source_entity) {
+            Some(rm) =>
+              for srid, _ in rm {
+                for snap in [s0, nxt] {
+                  match
+                    extract_row_key_tuple(
+                      snap, source_entity, srid, src_fk_cols,
+                    ) {
+                    Some((kstr, kvals, _)) =>
+                      if !born_ref_keys.contains(kstr) &&
+                        !affected_key_vals.contains(kstr) {
+                        affected_key_vals[kstr] = kvals
+                      }
+                    None => ()
+                  }
+                }
+              }
+            None => ()
+          }
+
+          let ext_key_strs : Array[String] = []
+          for kstr, _ in affected_key_vals {
+            ext_key_strs.push(kstr)
+          }
+          ext_key_strs.sort_by(String::lexical_compare)
+          let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+            self.plan,
+            source_entity,
+            table_alias="s",
+          )
+
+          if ext_key_strs.length() > 0 {
+            let ext_tuples : Array[Array[@driver.SqlValue]] = []
+            for kstr in ext_key_strs {
+              ext_tuples.push(affected_key_vals[kstr])
+            }
+            let op = @sql_compiler.compile_extremum_refresh_op(
+              d_cr.entity,
+              d_cr.col,
+              source_entity,
+              group_by_fks,
+              kind,
+              order_col,
+              value_col,
+              filter,
+              self.col_types,
+              src_subst,
+            )
+            let sql = match op {
+              @sql_compiler.SqlPlanOp::IvmExtremumRefresh(sql~, ..) => sql
+              _ => ""
+            }
+            let params = encode_key_tuple_params(
+              ext_tuples,
+              d_cr.entity,
+              group_by_fks,
+              self.col_types,
+            )
+            let ext_rows = tx.query(sql, params) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+              Some(m) => m
+              None => {
+                let m : Map[String, Bool] = Map([])
+                scalar_refreshed_rows[d_cr.entity] = m
+                m
+              }
+            }
+            for er in ext_rows {
+              match er.get_at(0) {
+                Some(@driver.SqlValue::Text(hrid)) => {
+                  let hver = sql_value_as_int64(
+                    er.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                  ).unwrap_or(0L)
+                  record_touched_row_and_version(
+                    touched_ids_by_ent,
+                    updated_max_version_by_ent,
+                    d_cr.entity,
+                    hrid,
+                    hver,
+                  )
+                  hr_map[hrid] = true
+                  let new_val = eval_cell_on_state(
+                    self,
+                    nxt,
+                    d_cr.entity,
+                    hrid,
+                    d_cr.col,
+                  )
+                  match nxt.get_row(d_cr.entity, hrid) {
+                    Some(r) => r[d_cr.col] = new_val
+                    None => ()
+                  }
+                }
+                _ => ()
+              }
+            }
+          }
+
+          if born_host_ids.length() > 0 {
+            born_host_ids.sort_by(String::lexical_compare)
+            let sql = @sql_compiler.compile_extremum_recompute_sql(
+              d_cr.entity,
+              d_cr.col,
+              source_entity,
+              group_by_fks,
+              kind,
+              order_col,
+              value_col,
+              filter,
+              self.col_types,
+              src_subst,
+            )
+            let _ = tx.execute(sql, [
+              @driver.SqlValue::Text(encode_pg_text_array(born_host_ids)),
+            ]) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+              Some(m) => m
+              None => {
+                let m : Map[String, Bool] = Map([])
+                scalar_refreshed_rows[d_cr.entity] = m
+                m
+              }
+            }
+            for hid in born_host_ids {
+              hr_map[hid] = true
+              let new_val = eval_cell_on_state(
+                self,
+                nxt,
+                d_cr.entity,
+                hid,
+                d_cr.col,
+              )
+              match nxt.get_row(d_cr.entity, hid) {
+                Some(r) => r[d_cr.col] = new_val
+                None => ()
+              }
+            }
+          }
         }
       Some(
         @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~),
@@ -2281,6 +2785,158 @@ async fn Engine::execute_dispatch_body_in_tx(
 
     // Mode D: Targeted scoped `FoldOp` — loads ONLY entities needed by this layer,
     // with indexed candidate `WHERE` scopes whenever statically sound (NEVER unrelated tables!)
+    let already_anchored_pairs : Map[(String, String), Bool] = Map([])
+    // Pre-snapshot standalone `_GroupAnchor_` UPSERT for static birth inputs (ensuring SERIALIZABLE
+    // late host births / detail births hit `_GroupAnchor_` before loading `s0`, D-05.1).
+    let pre_anchor_aids : Array[String] = []
+    let pre_anchor_hashes : Array[String] = []
+    let pre_empty_st = MemState::new()
+    let pre_empty_view : CheckedView = {
+      engine: self,
+      s0: pre_empty_st,
+      base_cur: pre_empty_st,
+      derived_cur: pre_empty_st,
+      live_base_cells: Map([]),
+      live_derived_cells: Map([]),
+      allowed_reads: None,
+      obs_derived_reads: Map([]),
+      obs_base_reads: Map([]),
+    }
+    for ad in active_layer_decls {
+      let d = ad.decl
+      if !d.pure_born && !d.key_or_born {
+        continue
+      }
+      // Check if `d.target_ent` is a natural-key host or source entity
+      let nat_defs : Array[(String, Array[String])] = []
+      for d_cr, ddef in self.derived_defs {
+        match ddef {
+          @ontology.DerivedDef::GroupAggregate(
+            source_entity~,
+            group_by_fks~,
+            ..
+          ) =>
+            if is_natural_key_group_agg(
+                self,
+                d_cr.entity,
+                source_entity,
+                group_by_fks,
+              ) {
+              let aid = "\{d_cr.entity}.\{d_cr.col}"
+              if d_cr.entity == d.target_ent {
+                let cols : Array[String] = []
+                for fk in group_by_fks {
+                  cols.push(fk.parent_ref_col)
+                }
+                nat_defs.push((aid, cols))
+              }
+              if source_entity == d.target_ent {
+                let cols : Array[String] = []
+                for fk in group_by_fks {
+                  cols.push(fk.child_fk_col)
+                }
+                nat_defs.push((aid, cols))
+              }
+            }
+          _ => ()
+        }
+      }
+      if nat_defs.length() == 0 {
+        continue
+      }
+      let birth_patches_opt : ReadOnlyArray[@ontology.FieldPatch]? = match
+        d.body {
+        @ontology.TransitionStmt::Patch(ps) => Some(ps)
+        @ontology.TransitionStmt::KeyOrBornBranch(
+          on_born=@ontology.TransitionStmt::Patch(ps),
+          ..
+        ) => Some(ps)
+        _ => None
+      }
+      match birth_patches_opt {
+        None => ()
+        Some(ps) => {
+          let mut all_pure = true
+          for p in ps {
+            match p.kind() {
+              @ontology.FieldPatchKind::Set(expr~, ..) =>
+                if expr_has_db_read(expr) {
+                  all_pure = false
+                  break
+                }
+              @ontology.FieldPatchKind::AddDelta(delta~) =>
+                if expr_has_db_read(delta) {
+                  all_pure = false
+                  break
+                }
+              @ontology.FieldPatchKind::SetState(..) => ()
+            }
+          }
+          if all_pure {
+            let items : Array[Map[String, @driver.SqlValue]] = if d.is_batch {
+              input.batch_items.get(d.name).unwrap_or([])
+            } else {
+              match input.batch_items.get(d.name) {
+                Some(arr) => if arr.length() > 0 { [arr[0]] } else { [Map([])] }
+                None => [Map([])]
+              }
+            }
+            for item in items {
+              let ectx : EvalCtx = {
+                own_pk: "",
+                cause_pk: "",
+                params: input.params,
+                arg_fields: item,
+                caller_id: input.caller_id,
+                now_ms: input.now_ms,
+              }
+              let vals : Map[String, @driver.SqlValue] = Map([])
+              for p in ps {
+                let v = match p.kind() {
+                  @ontology.FieldPatchKind::Set(expr~, ..) =>
+                    eval_expr_checked(pre_empty_view, expr, ectx)
+                  @ontology.FieldPatchKind::AddDelta(delta~) =>
+                    eval_expr_checked(pre_empty_view, delta, ectx)
+                  @ontology.FieldPatchKind::SetState(state~) =>
+                    @driver.SqlValue::Text(state)
+                }
+                vals[p.col()] = v
+              }
+              for nd in nat_defs {
+                let parts : Array[String] = []
+                let mut ok = true
+                for c in nd.1 {
+                  match vals.get(c) {
+                    Some(v) =>
+                      match sql_value_as_string(v) {
+                        Some(s) => parts.push(s)
+                        None => {
+                          ok = false
+                          break
+                        }
+                      }
+                    None => {
+                      ok = false
+                      break
+                    }
+                  }
+                }
+                if ok {
+                  let h = hash_group_key_tuple(parts)
+                  pre_anchor_aids.push(nd.0)
+                  pre_anchor_hashes.push(h)
+                  already_anchored_pairs[(nd.0, h)] = true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    if pre_anchor_aids.length() > 0 {
+      execute_group_anchor_upsert_in_tx(tx, pre_anchor_aids, pre_anchor_hashes)
+    }
+
     let needed_ents = compute_needed_fold_entities(self, active_layer_decls)
     let fold_scopes = compute_fold_entity_scopes(
       self, active_layer_decls, needed_ents, input, param_types,
@@ -2400,7 +3056,7 @@ async fn Engine::execute_dispatch_body_in_tx(
       used_dispatch_reached = true
     }
 
-    // Refresh PostgreSQL 18 IVM derived columns (`Count`/`Sum`, `SameRowScalar`, `Lookup`)
+    // Refresh PostgreSQL 18 IVM derived columns (`GroupAggregate`, `Extremum`, `SameRowScalar`, `Lookup`)
     self.refresh_layer_ivm_in_tx(
       tx,
       s0,
@@ -2409,6 +3065,7 @@ async fn Engine::execute_dispatch_body_in_tx(
       fold_res.net_updates,
       touched_ids_by_ent,
       updated_max_version_by_ent,
+      already_anchored_pairs,
     )
 
     // Evaluate layer-end Fail-Closed `IS NOT TRUE` `GateDecl` checks on PostgreSQL 18

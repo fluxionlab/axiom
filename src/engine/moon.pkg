@@ -1,6 +1,7 @@
 // PostgreSQL 18 write-side execution engine (native + js).
 import {
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/ontology",
   "fluxionlab/axiom/plan",
