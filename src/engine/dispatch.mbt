@@ -4807,6 +4807,19 @@ async fn Engine::enforce_caller_policy_in_tx(
     let write_targets : Map[String, Bool] = Map([])
     for rd in root_decls {
       write_targets[rd.target_ent] = true
+      // Also mark IVM derived-closure host entities as write targets so `OrderedLateralLock`
+      // acquires `FOR NO KEY UPDATE` directly in ascending PK order instead of `FOR SHARE`
+      // followed by a deadlock-prone in-tx lock upgrade during IVM updates (D-06.2).
+      for wc, _ in rd.w_cols {
+        for dcr in self.plan.derived_graph().closure_of(wc) {
+          write_targets[dcr.entity] = true
+        }
+      }
+      for fc, _ in rd.fact_init_cols {
+        for dcr in self.plan.derived_graph().closure_of(fc) {
+          write_targets[dcr.entity] = true
+        }
+      }
     }
     let lock_ord : Map[String, Int32] = Map([])
     for pair in self.plan.table_write_graph().entity_lock_order {

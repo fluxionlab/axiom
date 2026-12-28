@@ -343,6 +343,10 @@ async fn Engine::collect_touched_subject_refs_in_tx(
 /// Enforces post-layer in-transaction subject-erasure tombstone checks (`FOR SHARE`)
 /// so concurrent or late writes referencing an erased subject (`_erased = TRUE`) are
 /// deterministically rejected and rolled back before commit without polluting aggregates (`D-09.3`).
+/// Merges direct subject rows AND all touched child foreign keys referencing the same
+/// `subject_entity` (including dual-FK tables like `buyer_id`/`seller_id`) into ONE single
+/// deduplicated `ORDER BY id COLLATE "C" ASC` `CROSS JOIN LATERAL ... FOR SHARE` query to
+/// guarantee lock-order consistency (zero deadlock inversion) and `0 Seq Scan`.
 async fn Engine::enforce_subject_not_erased_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
@@ -354,70 +358,115 @@ async fn Engine::enforce_subject_not_erased_in_tx(
   }
   for ep in eplans {
     let subj = ep.subject_entity
-    // 1. Direct writes touching `subj` rows themselves
+    let direct_ids : Array[String] = []
     match touched_ids_by_ent.get(subj) {
-      Some(rm) => {
-        let ids : Array[String] = []
+      Some(rm) =>
         for rid, _ in rm {
-          ids.push(rid)
+          direct_ids.push(rid)
         }
-        if ids.length() > 0 {
-          ids.sort_by(String::lexical_compare)
-          let guard_op = @sql_compiler.compile_subject_erased_guard_check_op(
-            subj,
-          )
-          let sql = match guard_op {
-            @sql_compiler.SqlPlanOp::SubjectErasedGuardCheck(sql~, ..) => sql
-            _ => ""
-          }
-          let rows = tx.query(sql, [
-            @driver.SqlValue::Text(encode_pg_text_array(ids)),
-          ]) catch {
-            err => raise map_tx_error(err, tx, during_commit=false)
-          }
-          for r in rows {
-            if r.get_at(1) == Some(@driver.SqlValue::Bool(true)) {
-              raise EngineError::Refused(code="SUBJECT_ERASED")
-            }
-          }
-        }
-      }
       None => ()
     }
+    direct_ids.sort_by(String::lexical_compare)
 
-    // 2. Child rows created or modified referencing `subj` via FK / ImmutableRef / Personal path
+    // Collect all touched child FK references pointing to `subj`
+    let active_grefs : Array[(String, String, String)] = []
     for gref in ep.guarded_child_refs {
-      let (child_ent, child_fk_col, parent_ref_col) = gref
+      let (child_ent, _, _) = gref
       if child_ent == subj {
         continue
       }
       match touched_ids_by_ent.get(child_ent) {
-        Some(rm) => {
-          let cids : Array[String] = []
-          for rid, _ in rm {
-            cids.push(rid)
-          }
-          if cids.length() > 0 {
-            cids.sort_by(String::lexical_compare)
-            let ctbl = @sql_compiler.quote_pg_ident(child_ent)
-            let stbl = @sql_compiler.quote_pg_ident(subj)
-            let qfk = @sql_compiler.quote_pg_ident(child_fk_col)
-            let qpref = @sql_compiler.quote_pg_ident(parent_ref_col)
-            // Single O(1) indexed query acquiring `FOR SHARE` on referenced subject rows in ASC order
-            let sql = "SELECT s.\"id\", s.\"_erased\" FROM \{stbl} AS s WHERE s.\{qpref} IN (SELECT DISTINCT c.\{qfk} FROM \{ctbl} AS c WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL) ORDER BY s.\"id\" COLLATE \"C\" ASC FOR SHARE"
-            let rows = tx.query(sql, [
-              @driver.SqlValue::Text(encode_pg_text_array(cids)),
-            ]) catch {
-              err => raise map_tx_error(err, tx, during_commit=false)
-            }
-            for r in rows {
-              if r.get_at(1) == Some(@driver.SqlValue::Bool(true)) {
-                raise EngineError::Refused(code="SUBJECT_ERASED")
-              }
-            }
-          }
-        }
+        Some(rm) => if rm.length() > 0 { active_grefs.push(gref) }
         None => ()
+      }
+    }
+
+    if direct_ids.length() == 0 && active_grefs.length() == 0 {
+      continue
+    }
+
+    // Fast path: only direct touched `subj` rows (reuses `SubjectErasedGuardCheck` op directly)
+    if active_grefs.length() == 0 {
+      let guard_op = @sql_compiler.compile_subject_erased_guard_check_op(subj)
+      let sql = match guard_op {
+        @sql_compiler.SqlPlanOp::SubjectErasedGuardCheck(sql~, ..) => sql
+        _ => ""
+      }
+      let rows = tx.query(sql, [
+        @driver.SqlValue::Text(encode_pg_text_array(direct_ids)),
+      ]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+      for r in rows {
+        if r.get_at(1) == Some(@driver.SqlValue::Bool(true)) {
+          raise EngineError::Refused(code="SUBJECT_ERASED")
+        }
+      }
+      continue
+    }
+
+    // Merged path: single deduplicated ascending `LATERAL ... FOR SHARE` across direct `subj` rows
+    // and ALL touched child FKs (`buyer_id`, `seller_id`, etc.) — `O(1)` SQL, strict ASC lock order!
+    let stbl = @sql_compiler.quote_pg_ident(subj)
+    let params : Array[@driver.SqlValue] = []
+    let union_branches : Array[String] = []
+    if direct_ids.length() > 0 {
+      params.push(@driver.SqlValue::Text(encode_pg_text_array(direct_ids)))
+      let slot = params.length()
+      union_branches.push(
+        "SELECT _d.sid::text AS sid FROM UNNEST($\{slot}::text[]) AS _d(sid)",
+      )
+    }
+
+    let child_slot_by_ent : Map[String, Int32] = Map([])
+    for gref in active_grefs {
+      let (child_ent, child_fk_col, parent_ref_col) = gref
+      let slot = match child_slot_by_ent.get(child_ent) {
+        Some(s) => s
+        None => {
+          let cids : Array[String] = []
+          match touched_ids_by_ent.get(child_ent) {
+            Some(rm) =>
+              for rid, _ in rm {
+                cids.push(rid)
+              }
+            None => ()
+          }
+          cids.sort_by(String::lexical_compare)
+          params.push(@driver.SqlValue::Text(encode_pg_text_array(cids)))
+          let s = params.length()
+          child_slot_by_ent[child_ent] = s
+          s
+        }
+      }
+      let ctbl = @sql_compiler.quote_pg_ident(child_ent)
+      let qfk = @sql_compiler.quote_pg_ident(child_fk_col)
+      if parent_ref_col == "id" {
+        union_branches.push(
+          "SELECT c.\{qfk}::text AS sid FROM \{ctbl} AS c WHERE c.\"id\" = ANY($\{slot}::text[]) AND c.\{qfk} IS NOT NULL",
+        )
+      } else {
+        let qpref = @sql_compiler.quote_pg_ident(parent_ref_col)
+        union_branches.push(
+          "SELECT p.\"id\"::text AS sid FROM \{ctbl} AS c JOIN \{stbl} AS p ON p.\{qpref} = c.\{qfk} WHERE c.\"id\" = ANY($\{slot}::text[]) AND c.\{qfk} IS NOT NULL",
+        )
+      }
+    }
+
+    let ubuf = StringBuilder()
+    for i = 0; i < union_branches.length(); i = i + 1 {
+      if i > 0 {
+        ubuf.write_string(" UNION ALL ")
+      }
+      ubuf.write_string(union_branches[i])
+    }
+    let sql = "SELECT s.\"id\", s.\"_erased\" FROM (SELECT u.sid COLLATE \"C\" AS sid FROM (\{ubuf.to_string()}) AS u(sid) GROUP BY u.sid COLLATE \"C\" ORDER BY u.sid COLLATE \"C\" ASC) AS k CROSS JOIN LATERAL (SELECT \"id\", \"_erased\" FROM \{stbl} WHERE \"id\" = k.sid FOR SHARE) AS s"
+    let rows = tx.query(sql, params) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    for r in rows {
+      if r.get_at(1) == Some(@driver.SqlValue::Bool(true)) {
+        raise EngineError::Refused(code="SUBJECT_ERASED")
       }
     }
   }

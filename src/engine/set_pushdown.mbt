@@ -1468,14 +1468,59 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           }
           None => ()
         }
-        // Optional deterministic multi-row `OrderedLateralLock` before set UPDATE (typed per ref_col!)
-        for llock in lateral_locks {
+        // Optional deterministic multi-row `OrderedLateralLock` before set UPDATE (typed per ref_col!).
+        // When multiple FK branches target the same entity (e.g. `buyer_id` and `seller_id`
+        // disambiguated by `Check(buyer_id != seller_id)`), merge into ONE single ascending
+        // `ORDER BY "id" COLLATE "C" ASC FOR NO KEY UPDATE` lock query to guarantee global
+        // lock order across concurrent deactivations and `0 Seq Scan` via BitmapOr (D-06.2).
+        if lateral_locks.length() == 1 {
+          let llock = lateral_locks[0]
           let _ = self.execute_ordered_lateral_lock_typed(
             tx,
             entity,
             llock.1,
             ref_col=llock.0,
           )
+        } else if lateral_locks.length() > 1 {
+          let tbl_q = @sql_compiler.quote_pg_ident(entity)
+          let lock_conds : Array[String] = []
+          let lock_params : Array[@driver.SqlValue] = []
+          for llock in lateral_locks {
+            let ref_col = llock.0
+            let ref_ty = if ref_col == "id" {
+              @ontology.ColumnValueType::Text
+            } else {
+              self.col_types
+              .get(@ontology.ColRef::new(entity, ref_col))
+              .unwrap_or(@ontology.ColumnValueType::Text)
+            }
+            let arr_ty = match ref_ty {
+              @ontology.ColumnValueType::Int64
+              | @ontology.ColumnValueType::TimestampMs => "bigint[]"
+              @ontology.ColumnValueType::Bool => "boolean[]"
+              @ontology.ColumnValueType::Decimal(..) => "numeric[]"
+              @ontology.ColumnValueType::Bytes => "bytea[]"
+              @ontology.ColumnValueType::Json => "jsonb[]"
+              _ => "text[]"
+            }
+            lock_params.push(
+              @driver.SqlValue::Text(encode_pg_sql_value_array(llock.1, ref_ty)),
+            )
+            let slot = lock_params.length()
+            let rcol_q = @sql_compiler.quote_pg_ident(ref_col)
+            lock_conds.push("\{rcol_q} = ANY($\{slot}::\{arr_ty})")
+          }
+          let cond_buf = StringBuilder()
+          for ci = 0; ci < lock_conds.length(); ci = ci + 1 {
+            if ci > 0 {
+              cond_buf.write_string(" OR ")
+            }
+            cond_buf.write_string(lock_conds[ci])
+          }
+          let merged_lock_sql = "SELECT \"id\" FROM \{tbl_q} WHERE \{cond_buf.to_string()} ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE"
+          let _ = tx.query(merged_lock_sql, lock_params) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
         }
         let params : Array[@driver.SqlValue] = [
           @driver.SqlValue::Int(tx.tx_id()),
@@ -2436,9 +2481,26 @@ fn prepare_flat_update_plan(
   let entity = spec.name()
   let written_cols : Map[String, Bool] = Map([])
   // If multiple decls target the same entity and write overlapping columns without proven-disjoint
-  // `from_states` (e.g. commutative `pure_add` or same-sig `SharedTransition` accumulation),
+  // `from_states` OR non-null single-scalar `CheckConstraint::NeqCols` row disjointness
+  // (e.g. commutative `pure_add` or same-sig `SharedTransition` accumulation),
   // defer to Mode D so both effects combine rather than stopping at the first SQL `CASE WHEN`.
   if ads.length() > 1 {
+    let nullable_cols : Map[String, Bool] = Map([])
+    for c in spec.columns() {
+      if c.nullable {
+        nullable_cols[c.name] = true
+      }
+    }
+    let neq_pairs : Map[(String, String), Bool] = Map([])
+    for chk in spec.checks() {
+      match chk {
+        @ontology.CheckConstraint::NeqCols(col_a~, col_b~, ..) => {
+          neq_pairs[(col_a, col_b)] = true
+          neq_pairs[(col_b, col_a)] = true
+        }
+        @ontology.CheckConstraint::Predicate(..) => ()
+      }
+    }
     for i = 0; i < ads.length(); i = i + 1 {
       for j = i + 1; j < ads.length(); j = j + 1 {
         let di = ads[i].decl
@@ -2466,7 +2528,39 @@ fn prepare_flat_update_plan(
             }
             _ => false
           }
-          if !disjoint_from {
+          let disjoint_by_neq_check = match (di.match_spec, dj.match_spec) {
+            (
+              @ontology.MatchSpec::MatchByColEq(target_col=ca, scalar=sa, ..),
+              @ontology.MatchSpec::MatchByColEq(target_col=cb, scalar=sb, ..),
+            ) =>
+              if ca != cb &&
+                !nullable_cols.contains(ca) &&
+                !nullable_cols.contains(cb) &&
+                neq_pairs.contains((ca, cb)) {
+                match (sa, sb) {
+                  (
+                    @ontology.ScalarRef::ParamScalar(pa),
+                    @ontology.ScalarRef::ParamScalar(pb),
+                  ) => pa == pb
+                  (
+                    @ontology.ScalarRef::ConstScalar(ka),
+                    @ontology.ScalarRef::ConstScalar(kb),
+                  ) => ka == kb
+                  (
+                    @ontology.ScalarRef::CausePkScalar,
+                    @ontology.ScalarRef::CausePkScalar,
+                  ) =>
+                    ads[i].cause_pks.length() == 1 &&
+                    ads[j].cause_pks.length() == 1 &&
+                    ads[i].cause_pks[0] == ads[j].cause_pks[0]
+                  _ => false
+                }
+              } else {
+                false
+              }
+            _ => false
+          }
+          if !disjoint_from && !disjoint_by_neq_check {
             return None
           }
         }
