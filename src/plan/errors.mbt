@@ -36,6 +36,14 @@ pub(all) suberror PlanError {
     col~ : String,
     key_col~ : String,
   )
+  EmptyKeyInKeyedProjection(entity~ : String, col~ : String)
+  KeyedProjectionKeyAlignmentError(
+    entity~ : String,
+    col~ : String,
+    key_col~ : String,
+    reason~ : String,
+  )
+  KeyedProjectionFdViolation(entity~ : String, col~ : String, reason~ : String)
   DerivedCycle(cycle~ : ReadOnlyArray[String])
   IncompleteStateMetadataForUnrestrictedTransition(
     entity~ : String,

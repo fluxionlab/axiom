@@ -413,9 +413,14 @@ fn entity_state_col_index(
 priv struct SetIvmBuildResult {
   ivm_ctes : Array[String]
   ivm_host_entities : Array[String]
+  kp_ctes : Array[String]
+  kp_host_entities : Array[String]
+  kp_has_delete_risk : Array[String]
   same_row_scalar_cols : Array[String]
   host_post_scalar_cols : Array[(String, Array[String])]
-  lookup_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
+  lookup_host_anchors : Array[(String, String, String)]
+  lookup_direct_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
+  lookup_reverse_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
   src_natural_key_anchors : Array[@sql_compiler.NaturalKeyAnchorTarget]
   host_birth_anchors : Array[(String, Array[String])]
   born_host_recomputes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
@@ -451,10 +456,18 @@ fn try_build_set_ivm_ctes_for_entity(
   }
 
   let ivm_ctes : Array[String] = []
+  let kp_ctes : Array[String] = []
+  let kp_host_entities : Array[String] = []
+  let kp_hosts_seen : Map[String, Bool] = Map([])
+  let kp_delete_risk_seen : Map[String, Bool] = Map([])
+  let kp_has_delete_risk : Array[String] = []
   let same_row_scalar_cols : Array[String] = []
   let host_post_scalar_map : Map[String, Array[String]] = Map([])
   let host_post_scalar_order : Array[String] = []
-  let lookup_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
+  let lookup_anchor_seen : Map[(String, String, String), Bool] = Map([])
+  let lookup_host_anchors : Array[(String, String, String)] = []
+  let lookup_direct_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
+  let lookup_reverse_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
   let src_natural_key_anchors : Array[@sql_compiler.NaturalKeyAnchorTarget] = []
   let host_birth_anchors : Array[(String, Array[String])] = []
   let born_host_recomputes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
@@ -663,13 +676,113 @@ fn try_build_set_ivm_ctes_for_entity(
         }
         extremum_refreshes.push((d_cr, edef))
       }
-      Some(@ontology.DerivedDef::Lookup(..) as ldef) => {
-        if engine.plan.derived_graph().closure_of(d_cr).length() > 0 {
+      Some(
+        @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) as ldef,
+      ) => {
+        if !check_downstream_only_host_scalars(d_cr) {
           return None
         }
-        lookup_refreshes.push((d_cr, ldef))
+        if d_cr.entity == entity &&
+          (is_birth || written_cols.contains(pointer_fk.child_fk_col)) {
+          let akey = (
+            pointer_fk.child_fk_col,
+            target_entity,
+            pointer_fk.parent_ref_col,
+          )
+          if !lookup_anchor_seen.contains(akey) {
+            lookup_anchor_seen[akey] = true
+            lookup_host_anchors.push(akey)
+          }
+          lookup_direct_refreshes.push((d_cr, ldef))
+        }
+        if target_entity == entity &&
+          (
+            is_birth ||
+            written_cols.contains(target_col) ||
+            written_cols.contains(pointer_fk.parent_ref_col) ||
+            same_row_scalar_cols.contains(target_col)
+          ) {
+          lookup_reverse_refreshes.push((d_cr, ldef))
+        }
       }
-      _ => return None
+      Some(
+        @ontology.DerivedDef::KeyedProjection(
+          source_entity~,
+          value_expr~,
+          reducer~,
+          filter~,
+          extra_sources~,
+          ..
+        ),
+      ) => {
+        if d_cr.entity == entity {
+          return None
+        }
+        if !check_downstream_only_host_scalars(d_cr) {
+          return None
+        }
+        let mut matched_src = false
+        let mut stream_has_filter = false
+        if source_entity == entity {
+          matched_src = true
+          if !expr_safe_for_set_ivm(value_expr) {
+            return None
+          }
+          match reducer {
+            Some(@ontology.ProjectionReducer::Sum(se)) =>
+              if !expr_safe_for_set_ivm(se) {
+                return None
+              }
+            _ => ()
+          }
+          match filter {
+            Some(f) => {
+              if !expr_safe_for_set_ivm(f) {
+                return None
+              }
+              stream_has_filter = true
+            }
+            None => ()
+          }
+        }
+        for es in extra_sources {
+          if es.source_entity == entity {
+            matched_src = true
+            if !expr_safe_for_set_ivm(es.value_expr) {
+              return None
+            }
+            match es.reducer {
+              Some(@ontology.ProjectionReducer::Sum(se)) =>
+                if !expr_safe_for_set_ivm(se) {
+                  return None
+                }
+              _ => ()
+            }
+            match es.filter {
+              Some(f) => {
+                if !expr_safe_for_set_ivm(f) {
+                  return None
+                }
+                stream_has_filter = true
+              }
+              None => ()
+            }
+          }
+        }
+        if !matched_src {
+          return None
+        }
+        if !kp_hosts_seen.contains(d_cr.entity) {
+          kp_hosts_seen[d_cr.entity] = true
+          kp_host_entities.push(d_cr.entity)
+        }
+        if !is_birth &&
+          stream_has_filter &&
+          !kp_delete_risk_seen.contains(d_cr.entity) {
+          kp_delete_risk_seen[d_cr.entity] = true
+          kp_has_delete_risk.push(d_cr.entity)
+        }
+      }
     }
   }
 
@@ -691,6 +804,30 @@ fn try_build_set_ivm_ctes_for_entity(
       None => return None
     }
   }
+  kp_host_entities.sort_by(String::lexical_compare)
+  for k_idx = 0; k_idx < kp_host_entities.length(); k_idx = k_idx + 1 {
+    let kp_host = kp_host_entities[k_idx]
+    // N-13: never emit two DML CTEs targeting the same business table inside one top-level `WITH`
+    if aggs_by_host.contains(kp_host) {
+      return None
+    }
+    let host_spec = match engine.entity_map.get(kp_host) {
+      Some(s) => s
+      None => return None
+    }
+    match
+      @sql_compiler.compile_set_kp_delta_cte(
+        k_idx,
+        is_birth,
+        spec,
+        host_spec,
+        engine.col_types,
+        engine.plan,
+      ) {
+      Some(cte_sql) => kp_ctes.push(cte_sql)
+      None => return None
+    }
+  }
   host_post_scalar_order.sort_by(String::lexical_compare)
   let host_post_scalar_cols : Array[(String, Array[String])] = []
   for he in host_post_scalar_order {
@@ -699,9 +836,14 @@ fn try_build_set_ivm_ctes_for_entity(
   Some({
     ivm_ctes,
     ivm_host_entities: host_order,
+    kp_ctes,
+    kp_host_entities,
+    kp_has_delete_risk,
     same_row_scalar_cols,
     host_post_scalar_cols,
-    lookup_refreshes,
+    lookup_host_anchors,
+    lookup_direct_refreshes,
+    lookup_reverse_refreshes,
     src_natural_key_anchors,
     host_birth_anchors,
     born_host_recomputes,
@@ -911,6 +1053,19 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
   let mut used_reached = false
   let emitted_triggers : Array[EmittedTrigger] = []
   let entered_states : Array[(String, String, String)] = []
+  let kp_dead_candidates : Map[String, Array[String]] = Map([])
+  let kp_dead_seen : Map[(String, String), Bool] = Map([])
+  let kp_delete_check_hosts : Map[String, Bool] = Map([])
+
+  fn record_kp_dead_candidate(kp_host : String, rid : String) -> Unit {
+    if !kp_dead_seen.contains((kp_host, rid)) {
+      kp_dead_seen[(kp_host, rid)] = true
+      match kp_dead_candidates.get(kp_host) {
+        Some(arr) => arr.push(rid)
+        None => kp_dead_candidates[kp_host] = [rid]
+      }
+    }
+  }
 
   for ep in ent_plans {
     match ep {
@@ -925,13 +1080,19 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         ivm_host_col_idx~,
         same_row_scalar_cols~,
         host_post_scalar_cols~,
-        lookup_refreshes~,
+        lookup_host_anchors~,
+        lookup_direct_refreshes~,
+        lookup_reverse_refreshes~,
         born_host_recomputes~,
         extremum_refreshes~,
         extremum_key_tuples~,
+        kp_has_delete_risk~,
       ) => {
         if born_ids.length() == 0 {
           continue
+        }
+        for kh in kp_has_delete_risk {
+          kp_delete_check_hosts[kh] = true
         }
         // 1. Standalone deduplicated `_GroupAnchor_` pre-statement UPSERT (D-05.1)
         if anchor_agg_ids.length() > 0 {
@@ -970,16 +1131,30 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           let ver = sql_value_as_int64(
             r.get_at(1).unwrap_or(@driver.SqlValue::Int(1L)),
           ).unwrap_or(1L)
-          // Check if this row carries an IVM host `_version` update from `ivm_u_<i>` (`DEF-C23-01`)
+          // Check if this row carries an IVM host `_version` or KeyedProjection tag (`DEF-C23-01`)
           match ivm_host_col_idx {
             Some(hcol) =>
               match r.get_at(hcol) {
-                Some(@driver.SqlValue::Text(host_ent)) => {
+                Some(@driver.SqlValue::Text(host_tag)) => {
+                  if host_tag.has_prefix("_kp_dead:") {
+                    let kp_host = host_tag.clamped_view(start=9).to_owned()
+                    record_kp_dead_candidate(kp_host, rid)
+                    continue
+                  }
+                  if host_tag.has_prefix("_kp:") {
+                    let kp_host = host_tag.clamped_view(start=4).to_owned()
+                    record_touched_row_and_version(
+                      touched_ids_by_ent, updated_max_version_by_ent, kp_host, rid,
+                      ver,
+                    )
+                    mark_affected_host(kp_host, rid)
+                    continue
+                  }
                   record_touched_row_and_version(
-                    touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid,
+                    touched_ids_by_ent, updated_max_version_by_ent, host_tag, rid,
                     ver,
                   )
-                  mark_affected_host(host_ent, rid)
+                  mark_affected_host(host_tag, rid)
                   continue
                 }
                 _ => ()
@@ -1157,7 +1332,8 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         }
         self.run_flat_post_dml_refreshes_in_tx(
           tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
-          lookup_refreshes,
+          lookup_host_anchors, lookup_direct_refreshes, lookup_reverse_refreshes,
+          touched_ids_by_ent, updated_max_version_by_ent,
         )
       }
       FlatEntityExecPlan::Update(
@@ -1171,10 +1347,16 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         reached_spec_opt~,
         same_row_scalar_cols~,
         host_post_scalar_cols~,
-        lookup_refreshes~,
+        lookup_host_anchors~,
+        lookup_direct_refreshes~,
+        lookup_reverse_refreshes~,
         extremum_refreshes~,
         ext_key_tags~,
+        kp_has_delete_risk~,
       ) => {
+        for kh in kp_has_delete_risk {
+          kp_delete_check_hosts[kh] = true
+        }
         // 1. Standalone deduplicated `_GroupAnchor_` pre-statement UPSERT (D-05.1)
         match anchor_sql_opt {
           Some((asql, aparams)) => {
@@ -1227,13 +1409,27 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           let ver = sql_value_as_int64(
             r.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
           ).unwrap_or(0L)
-          // Check if this row carries an IVM host `_version` or `_ext_key:<i>` tag
+          // Check if this row carries an IVM host `_version`, `_ext_key:<i>`, or `_kp*` tag
           match ivm_host_col_idx {
             Some(hcol) =>
               match r.get_at(hcol) {
                 Some(@driver.SqlValue::Text(tag_or_ent)) => {
                   if ext_raw_keys_by_tag.contains(tag_or_ent) {
                     ext_raw_keys_by_tag[tag_or_ent].push(rid)
+                    continue
+                  }
+                  if tag_or_ent.has_prefix("_kp_dead:") {
+                    let kp_host = tag_or_ent.clamped_view(start=9).to_owned()
+                    record_kp_dead_candidate(kp_host, rid)
+                    continue
+                  }
+                  if tag_or_ent.has_prefix("_kp:") {
+                    let kp_host = tag_or_ent.clamped_view(start=4).to_owned()
+                    record_touched_row_and_version(
+                      touched_ids_by_ent, updated_max_version_by_ent, kp_host, rid,
+                      ver,
+                    )
+                    mark_upd_affected_host(kp_host, rid)
                     continue
                   }
                   record_touched_row_and_version(
@@ -1386,9 +1582,43 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         }
         self.run_flat_post_dml_refreshes_in_tx(
           tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
-          lookup_refreshes,
+          lookup_host_anchors, lookup_direct_refreshes, lookup_reverse_refreshes,
+          touched_ids_by_ent, updated_max_version_by_ent,
         )
       }
+    }
+  }
+
+  // Layer-end `KeyedProjection` Z-Set zero-multiplicity cleanup (`IvmKeyedProjectionDeleteZero`):
+  // runs AFTER all entities in the layer have merged their net deltas so multi-source net-zero
+  // transitions (`SourceA -1` + `SourceB +1`) keep `_kp_multiplicity > 0` with zero PK drift!
+  let kp_del_hosts : Array[String] = []
+  let kp_del_seen : Map[String, Bool] = Map([])
+  for kh, _ in kp_dead_candidates {
+    if !kp_del_seen.contains(kh) {
+      kp_del_seen[kh] = true
+      kp_del_hosts.push(kh)
+    }
+  }
+  for kh, _ in kp_delete_check_hosts {
+    if !kp_del_seen.contains(kh) {
+      kp_del_seen[kh] = true
+      kp_del_hosts.push(kh)
+    }
+  }
+  kp_del_hosts.sort_by(String::lexical_compare)
+  for kh in kp_del_hosts {
+    let dead_ids = kp_dead_candidates.get(kh).unwrap_or([])
+    dead_ids.sort_by(String::lexical_compare)
+    let del_op = @sql_compiler.compile_keyed_projection_delete_zero_op(kh)
+    let del_sql = match del_op {
+      @sql_compiler.SqlPlanOp::IvmKeyedProjectionDeleteZero(sql~, ..) => sql
+      _ => ""
+    }
+    let _ = tx.execute(del_sql, [
+      @driver.SqlValue::Text(encode_pg_text_array(dead_ids)),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
     }
   }
 
@@ -1442,10 +1672,13 @@ priv enum FlatEntityExecPlan {
     ivm_host_col_idx~ : Int32?,
     same_row_scalar_cols~ : Array[String],
     host_post_scalar_cols~ : Array[(String, Array[String])],
-    lookup_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    lookup_host_anchors~ : Array[(String, String, String)],
+    lookup_direct_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    lookup_reverse_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     born_host_recomputes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     extremum_key_tuples~ : Array[Array[Array[@driver.SqlValue]]],
+    kp_has_delete_risk~ : Array[String],
   )
   Update(
     entity~ : String,
@@ -1458,9 +1691,12 @@ priv enum FlatEntityExecPlan {
     reached_spec_opt~ : @sql_compiler.SetReachedSpec?,
     same_row_scalar_cols~ : Array[String],
     host_post_scalar_cols~ : Array[(String, Array[String])],
-    lookup_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    lookup_host_anchors~ : Array[(String, String, String)],
+    lookup_direct_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    lookup_reverse_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     ext_key_tags~ : Array[String],
+    kp_has_delete_risk~ : Array[String],
   )
 }
 
@@ -1473,25 +1709,182 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
   same_row_scalar_cols : Array[String],
   host_post_scalar_cols : Array[(String, Array[String])],
   affected_host_ids : Map[String, Array[String]],
-  lookup_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+  lookup_host_anchors : Array[(String, String, String)],
+  lookup_direct_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+  lookup_reverse_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+  updated_max_version_by_ent : Map[String, Int64],
 ) -> Unit raise EngineError {
-  if touched_ids.length() > 0 && same_row_scalar_cols.length() > 0 {
-    match
-      @sql_compiler.compile_same_row_scalar_cols_refresh_sql(
-        self.plan,
-        entity,
-        ReadOnlyArray::from_array(same_row_scalar_cols),
-      ) {
-      Some(sql) => {
+  if touched_ids.length() > 0 {
+    // 1. Target Write Version-Bump Anchor for `Lookup` host birth / pointer switch (D-05.3)
+    for anc in lookup_host_anchors {
+      let (child_fk_col, target_entity, parent_ref_col) = anc
+      let op = @sql_compiler.compile_lookup_target_anchor_op(
+        entity, child_fk_col, target_entity, parent_ref_col,
+      )
+      let sql = match op {
+        @sql_compiler.SqlPlanOp::IvmLookupTargetAnchor(sql~, ..) => sql
+        _ => ""
+      }
+      let arows = tx.query(sql, [
+        @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
+      ]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+      for ar in arows {
+        match ar.get_at(0) {
+          Some(@driver.SqlValue::Text(trid)) => {
+            let tver = sql_value_as_int64(
+              ar.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+            ).unwrap_or(0L)
+            record_touched_row_and_version(
+              touched_ids_by_ent, updated_max_version_by_ent, target_entity, trid,
+              tver,
+            )
+          }
+          _ => ()
+        }
+      }
+    }
+
+    // 2. Direct host `Lookup` refresh grouped by `(host, child_fk, target, parent_ref)` (1 atomic `UPDATE` per group)
+    let dir_group_order : Array[(String, String, String, String)] = []
+    let dir_groups : Map[
+      (String, String, String, String),
+      Array[(String, String)],
+    ] = Map([])
+    for lr in lookup_direct_refreshes {
+      let d_cr = lr.0
+      match lr.1 {
+        @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
+          let gk = (
+            d_cr.entity,
+            pointer_fk.child_fk_col,
+            target_entity,
+            pointer_fk.parent_ref_col,
+          )
+          match dir_groups.get(gk) {
+            Some(arr) => arr.push((d_cr.col, target_col))
+            None => {
+              dir_group_order.push(gk)
+              dir_groups[gk] = [(d_cr.col, target_col)]
+            }
+          }
+        }
+        _ => ()
+      }
+    }
+    for gk in dir_group_order {
+      let pairs = dir_groups.get(gk).unwrap_or([])
+      if pairs.length() > 0 {
+        let sql = @sql_compiler.compile_lookup_multi_refresh_sql(
+          gk.0,
+          gk.1,
+          gk.2,
+          gk.3,
+          ReadOnlyArray::from_array(pairs),
+        )
         let _ = tx.execute(sql, [
           @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
       }
-      None => ()
+    }
+
+    // 3. Own-entity `SameRowScalar` refresh (runs AFTER direct `Lookup` so scalar depending on
+    //    `Lookup` observes refreshed values, and BEFORE reverse `Lookup` if target_col is a scalar!)
+    if same_row_scalar_cols.length() > 0 {
+      match
+        @sql_compiler.compile_same_row_scalar_cols_refresh_sql(
+          self.plan,
+          entity,
+          ReadOnlyArray::from_array(same_row_scalar_cols),
+        ) {
+        Some(sql) => {
+          let _ = tx.execute(sql, [
+            @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
+          ]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+        }
+        None => ()
+      }
+    }
+
+    // 4. Independent post-DML reverse `Lookup` refresh grouped by `(host, child_fk, target, parent_ref)`
+    //    (`ORDER BY h."id" COLLATE "C" ASC FOR NO KEY UPDATE OF h`, bumps host `_version` ONCE per group!)
+    let rev_group_order : Array[(String, String, String, String)] = []
+    let rev_groups : Map[
+      (String, String, String, String),
+      Array[(String, String)],
+    ] = Map([])
+    for lr in lookup_reverse_refreshes {
+      let d_cr = lr.0
+      match lr.1 {
+        @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
+          let gk = (
+            d_cr.entity,
+            pointer_fk.child_fk_col,
+            target_entity,
+            pointer_fk.parent_ref_col,
+          )
+          match rev_groups.get(gk) {
+            Some(arr) => arr.push((d_cr.col, target_col))
+            None => {
+              rev_group_order.push(gk)
+              rev_groups[gk] = [(d_cr.col, target_col)]
+            }
+          }
+        }
+        _ => ()
+      }
+    }
+    let rev_host_seen : Map[(String, String), Bool] = Map([])
+    for gk in rev_group_order {
+      let pairs = rev_groups.get(gk).unwrap_or([])
+      if pairs.length() > 0 {
+        let rev_sql = @sql_compiler.compile_lookup_multi_reverse_refresh_sql(
+          gk.0,
+          gk.1,
+          gk.2,
+          gk.3,
+          ReadOnlyArray::from_array(pairs),
+        )
+        let rrows = tx.query(rev_sql, [
+          @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        for rr in rrows {
+          match rr.get_at(0) {
+            Some(@driver.SqlValue::Text(hrid)) => {
+              let hver = sql_value_as_int64(
+                rr.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+              ).unwrap_or(0L)
+              record_touched_row_and_version(
+                touched_ids_by_ent,
+                updated_max_version_by_ent,
+                gk.0,
+                hrid,
+                hver,
+              )
+              if !rev_host_seen.contains((gk.0, hrid)) {
+                rev_host_seen[(gk.0, hrid)] = true
+                match affected_host_ids.get(gk.0) {
+                  Some(arr) => arr.push(hrid)
+                  None => affected_host_ids[gk.0] = [hrid]
+                }
+              }
+            }
+            _ => ()
+          }
+        }
+      }
     }
   }
+
+  // 5. Post-IVM host `SameRowScalar` refresh (covers GroupAgg, Extremum, KeyedProjection, AND reverse Lookup hosts!)
   for hps in host_post_scalar_cols {
     let hent = hps.0
     let cols = hps.1
@@ -1515,51 +1908,6 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
       }
     }
   }
-  if touched_ids.length() == 0 {
-    return
-  }
-  for lr in lookup_refreshes {
-    let d_cr = lr.0
-    match lr.1 {
-      @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
-        if d_cr.entity == entity {
-          let op = @sql_compiler.compile_lookup_refresh_op(
-            d_cr.entity,
-            d_cr.col,
-            target_entity,
-            pointer_fk.child_fk_col,
-            pointer_fk.parent_ref_col,
-            target_col,
-          )
-          let sql = match op {
-            @sql_compiler.SqlPlanOp::IvmLookupRefresh(sql~, ..) => sql
-            _ => ""
-          }
-          let _ = tx.execute(sql, [
-            @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
-          ]) catch {
-            err => raise map_tx_error(err, tx, during_commit=false)
-          }
-        }
-        if target_entity == entity {
-          let rev_sql = @sql_compiler.compile_lookup_reverse_refresh_sql(
-            d_cr.entity,
-            d_cr.col,
-            target_entity,
-            pointer_fk.child_fk_col,
-            pointer_fk.parent_ref_col,
-            target_col,
-          )
-          let _ = tx.execute(rev_sql, [
-            @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
-          ]) catch {
-            err => raise map_tx_error(err, tx, during_commit=false)
-          }
-        }
-      }
-      _ => ()
-    }
-  }
 }
 
 ///|
@@ -1573,7 +1921,7 @@ fn prepare_flat_birth_plan(
   let entity = spec.name()
   let cols = @sql_compiler.non_derived_columns(spec)
   let k = cols.length()
-  let written_cols : Map[String, Bool] = Map([])
+  let written_cols : Map[String, Bool] = Map([("id", true)])
   for c in cols {
     written_cols[c.name] = true
   }
@@ -1772,7 +2120,8 @@ fn prepare_flat_birth_plan(
     )
   }
   let state_col_idx = entity_state_col_index(engine, spec)
-  let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 {
+  let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 &&
+    ivm_res.kp_host_entities.length() == 0 {
     None
   } else {
     Some(
@@ -1786,6 +2135,8 @@ fn prepare_flat_birth_plan(
     spec,
     ivm_ctes=ReadOnlyArray::from_array(ivm_res.ivm_ctes),
     ivm_host_entities=ReadOnlyArray::from_array(ivm_res.ivm_host_entities),
+    kp_ctes=ReadOnlyArray::from_array(ivm_res.kp_ctes),
+    kp_host_entities=ReadOnlyArray::from_array(ivm_res.kp_host_entities),
     return_state_col_idx=state_col_idx,
   )
   let sql = match op {
@@ -1804,10 +2155,13 @@ fn prepare_flat_birth_plan(
       ivm_host_col_idx~,
       same_row_scalar_cols=ivm_res.same_row_scalar_cols,
       host_post_scalar_cols=ivm_res.host_post_scalar_cols,
-      lookup_refreshes=ivm_res.lookup_refreshes,
+      lookup_host_anchors=ivm_res.lookup_host_anchors,
+      lookup_direct_refreshes=ivm_res.lookup_direct_refreshes,
+      lookup_reverse_refreshes=ivm_res.lookup_reverse_refreshes,
       born_host_recomputes=ivm_res.born_host_recomputes,
       extremum_refreshes=ivm_res.extremum_refreshes,
       extremum_key_tuples~,
+      kp_has_delete_risk=ivm_res.kp_has_delete_risk,
     ),
   )
 }
@@ -2198,7 +2552,8 @@ fn prepare_flat_update_plan(
 
   let state_col_idx = entity_state_col_index(engine, spec)
   let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 &&
-    ext_key_tags.length() == 0 {
+    ext_key_tags.length() == 0 &&
+    ivm_res.kp_host_entities.length() == 0 {
     None
   } else {
     let mut c : Int32 = 2
@@ -2223,6 +2578,8 @@ fn prepare_flat_update_plan(
     ivm_host_entities=ReadOnlyArray::from_array(ivm_res.ivm_host_entities),
     ext_key_ctes=ReadOnlyArray::from_array(ext_key_ctes),
     ext_key_tags=ReadOnlyArray::from_array(ext_key_tags),
+    kp_ctes=ReadOnlyArray::from_array(ivm_res.kp_ctes),
+    kp_host_entities=ReadOnlyArray::from_array(ivm_res.kp_host_entities),
     return_state_col_idx=state_col_idx,
     return_cause_pk_sql~,
   )
@@ -2242,9 +2599,12 @@ fn prepare_flat_update_plan(
       reached_spec_opt~,
       same_row_scalar_cols=ivm_res.same_row_scalar_cols,
       host_post_scalar_cols=ivm_res.host_post_scalar_cols,
-      lookup_refreshes=ivm_res.lookup_refreshes,
+      lookup_host_anchors=ivm_res.lookup_host_anchors,
+      lookup_direct_refreshes=ivm_res.lookup_direct_refreshes,
+      lookup_reverse_refreshes=ivm_res.lookup_reverse_refreshes,
       extremum_refreshes=ivm_res.extremum_refreshes,
       ext_key_tags~,
+      kp_has_delete_risk=ivm_res.kp_has_delete_risk,
     ),
   )
 }
@@ -2320,6 +2680,7 @@ fn compute_needed_fold_entities(
   // If any active decl can birth a row on an entity with derived cols, include those derived cols
   for ad in active_decls {
     if ad.decl.pure_born || ad.decl.key_or_born {
+      written_cols[@ontology.ColRef::new(ad.decl.target_ent, "id")] = true
       match engine.entity_map.get(ad.decl.target_ent) {
         Some(sp) =>
           for dd in sp.derived() {
@@ -2327,6 +2688,13 @@ fn compute_needed_fold_entities(
           }
         None => ()
       }
+    }
+  }
+  // Re-run forward closure after adding birth `"id"` columns
+  for wc, _ in written_cols {
+    for dcr in engine.plan.derived_graph().closure_of(wc) {
+      needed[dcr.entity] = true
+      read_derived_cols[dcr] = true
     }
   }
 
@@ -2380,7 +2748,25 @@ fn compute_needed_fold_entities(
               }
             None => ()
           }
-        _ => ()
+        Some(
+          @ontology.DerivedDef::KeyedProjection(
+            source_entity~,
+            extra_sources~,
+            ..
+          ),
+        ) => {
+          if !needed.contains(source_entity) {
+            needed[source_entity] = true
+            changed = true
+          }
+          for es in extra_sources {
+            if !needed.contains(es.source_entity) {
+              needed[es.source_entity] = true
+              changed = true
+            }
+          }
+        }
+        None => ()
       }
     }
   }
@@ -2482,6 +2868,17 @@ fn compute_fold_entity_scopes(
               full_load_ents[target_entity] = true
               full_load_ents[ent] = true
             }
+            @ontology.DerivedDef::KeyedProjection(
+              source_entity~,
+              extra_sources~,
+              ..
+            ) => {
+              full_load_ents[source_entity] = true
+              for es in extra_sources {
+                full_load_ents[es.source_entity] = true
+              }
+              full_load_ents[ent] = true
+            }
             _ => ()
           }
         }
@@ -2518,6 +2915,24 @@ fn compute_fold_entity_scopes(
           full_load_ents[target_entity] = true
           full_load_ents[cr.entity] = true
         }
+      @ontology.DerivedDef::KeyedProjection(source_entity~, extra_sources~, ..) => {
+        let mut hit = needed_ents.contains(source_entity)
+        if !hit {
+          for es in extra_sources {
+            if needed_ents.contains(es.source_entity) {
+              hit = true
+              break
+            }
+          }
+        }
+        if hit {
+          full_load_ents[source_entity] = true
+          for es in extra_sources {
+            full_load_ents[es.source_entity] = true
+          }
+          full_load_ents[cr.entity] = true
+        }
+      }
       _ => ()
     }
   }

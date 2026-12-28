@@ -49,6 +49,28 @@ pub(all) enum ProjectionReducer {
 }
 
 ///|
+/// Additional source stream specification for multi-source confluence `KeyedProjection`.
+#derive(Eq, Debug)
+pub(all) struct KeyedProjectionSource {
+  source_entity : String
+  key_cols : ReadOnlyArray[String]
+  value_expr : Expr
+  reducer : ProjectionReducer?
+  filter : Expr?
+}
+
+///|
+pub fn KeyedProjectionSource::new(
+  source_entity~ : String,
+  key_cols~ : ReadOnlyArray[String],
+  value_expr~ : Expr,
+  reducer~ : ProjectionReducer? = None,
+  filter~ : Expr? = None,
+) -> KeyedProjectionSource {
+  { source_entity, key_cols, value_expr, reducer, filter, }
+}
+
+///|
 /// Closed definition of a derived column: single source of truth for Graph 1 dependencies.
 #derive(Eq, Debug)
 pub(all) enum DerivedDef {
@@ -73,6 +95,29 @@ pub(all) enum DerivedDef {
     key_cols~ : ReadOnlyArray[String],
     value_expr~ : Expr,
     reducer~ : ProjectionReducer?,
+    filter~ : Expr?,
+    extra_sources~ : ReadOnlyArray[KeyedProjectionSource],
+  )
+}
+
+///|
+/// Convenience constructor for `DerivedDef::KeyedProjection` with optional filter and extra sources.
+pub fn DerivedDef::keyed_projection(
+  source_entity~ : String,
+  key_cols~ : ReadOnlyArray[String],
+  value_expr~ : Expr,
+  reducer~ : ProjectionReducer? = None,
+  filter~ : Expr? = None,
+  extra_sources~ : ReadOnlyArray[KeyedProjectionSource] = ReadOnlyArray::from_array([],
+  ),
+) -> DerivedDef {
+  DerivedDef::KeyedProjection(
+    source_entity~,
+    key_cols~,
+    value_expr~,
+    reducer~,
+    filter~,
+    extra_sources~,
   )
 }
 

@@ -1163,3 +1163,175 @@ test "def_c26_01 compiler contract: Param/ArgField Decimal Div uses exact fracti
   assert_true(s4.contains("/ NULLIF"))
   assert_false(s4.contains("DIV("))
 }
+
+///|
+test "m02_s22 compiler contracts: KeyedProjection DDL/merge/delete-zero/Mode-C CTE, Lookup target anchor + reverse refresh, SCC gate ASC, and 23-variant bijection" {
+  // 1. Verify SqlPlanOp 1-to-1 bijection across all 23 variants
+  let samples = @sql_compiler.all_sql_plan_op_variants_sample()
+  let tags = @sql_compiler.all_plan_op_tags()
+  assert_eq(samples.length(), tags.length())
+  assert_eq(samples.length(), 23)
+
+  // 2. Verify AdvisorySccGate explicitly deduplicates & sorts ASC
+  match
+    @sql_compiler.compile_advisory_scc_gate_op(
+      ReadOnlyArray::from_array([10002L, 10001L]),
+    ) {
+    @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => {
+      assert_true(sql.contains("GROUP BY u.g ORDER BY u.g ASC"))
+      assert_true(sql.contains("pg_advisory_xact_lock"))
+    }
+    _ => fail("expected AdvisorySccGate")
+  }
+
+  // 3. Verify Lookup Target Write Version-Bump Anchor & Reverse Refresh SQL with parent_ref_col != "id"
+  match
+    @sql_compiler.compile_lookup_target_anchor_op(
+      "lkp_host", "tgt_code", "lkp_tgt", "code",
+    ) {
+    @sql_compiler.SqlPlanOp::IvmLookupTargetAnchor(sql~, ..) => {
+      assert_true(
+        sql.contains("t.\"code\" = ANY(ARRAY(SELECT _ref FROM ptr_vals))"),
+      )
+      assert_true(
+        sql.contains(
+          "ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF t",
+        ),
+      )
+      assert_true(sql.contains("\"_version\" = t.\"_version\" + 1"))
+      assert_true(
+        sql.contains(
+          "RETURNING t.\"id\" AS _row_id, t.\"_version\" AS _new_ver",
+        ),
+      )
+    }
+    _ => fail("expected IvmLookupTargetAnchor")
+  }
+  match
+    @sql_compiler.compile_lookup_reverse_refresh_op(
+      "lkp_host", "mat_lbl", "lkp_tgt", "tgt_code", "code", "label",
+    ) {
+    @sql_compiler.SqlPlanOp::IvmLookupReverseRefresh(sql~, ..) => {
+      assert_true(sql.contains("t.\"code\" AS _ref"))
+      assert_true(
+        sql.contains("h.\"tgt_code\" = ANY(ARRAY(SELECT _ref FROM t_rows))"),
+      )
+      assert_true(
+        sql.contains(
+          "ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h",
+        ),
+      )
+      assert_true(sql.contains("\"_version\" = host.\"_version\" + 1"))
+      assert_true(
+        sql.contains(
+          "RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver",
+        ),
+      )
+    }
+    _ => fail("expected IvmLookupReverseRefresh")
+  }
+
+  // 4. Verify KeyedProjection DDL (`_kp_multiplicity`, `_acc_sum_*`, `_kp_nat_key_*`) & Mode C/D SQL
+  let (sa, _, (_sa_k0, _sa_k1, sa_amt, sa_st)) = @ontology.define_entity(
+    ScNatItem::Witness,
+    "sc_kp_src",
+    fn(m) {
+      (
+        m.fact_string("tenant"),
+        m.fact_int("bucket"),
+        m.registered_decimal("amt", precision=18, scale=2),
+        m.state_col("state", states=["active", "inactive"], initial_states=[
+          "active",
+        ]),
+      )
+    },
+  )
+  let (pa, _, (_pa_k0, _pa_k1, pa_cnt, pa_sum)) = @ontology.define_entity(
+    ScNatHost::Witness,
+    "sc_kp_proj",
+    fn(m) {
+      (
+        m.fact_string("tenant"),
+        m.fact_int("bucket"),
+        m.derived_int("cnt"),
+        m.derived_decimal("total_amt", precision=18, scale=2),
+      )
+    },
+  )
+  let active_flt = @ontology.Expr::Binary(
+    @ontology.BinaryOp::Eq,
+    @ontology.field_expr(sa_st),
+    @ontology.Expr::LitString("active"),
+  )
+  let kp_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_sc_kp", entities=[
+      sa.build_spec(),
+      pa.build_spec(derived=[
+        pa.define_derived(
+          pa_cnt,
+          @ontology.DerivedDef::keyed_projection(
+            source_entity="sc_kp_src",
+            key_cols=ReadOnlyArray::from_array(["tenant", "bucket"]),
+            value_expr=@ontology.Expr::LitInt(0L),
+            reducer=Some(@ontology.ProjectionReducer::Count),
+            filter=Some(active_flt),
+          ),
+        ),
+        pa.define_derived(
+          pa_sum,
+          @ontology.DerivedDef::keyed_projection(
+            source_entity="sc_kp_src",
+            key_cols=ReadOnlyArray::from_array(["tenant", "bucket"]),
+            value_expr=@ontology.Expr::LitInt(0L),
+            reducer=Some(
+              @ontology.ProjectionReducer::Sum(@ontology.field_expr(sa_amt)),
+            ),
+            filter=Some(active_flt),
+          ),
+        ),
+      ]),
+    ]),
+  ])
+  let bundle = @sql_compiler.compile_plan(kp_plan)
+  let mut found_kp_ddl = false
+  for stmt in bundle.ddl_statements {
+    if stmt.contains("CREATE TABLE IF NOT EXISTS \"sc_kp_proj\"") {
+      found_kp_ddl = true
+      assert_true(
+        stmt.contains("\"_kp_multiplicity\" BIGINT NOT NULL DEFAULT 0"),
+      )
+      assert_true(
+        stmt.contains(
+          "\"_acc_sum_total_amt\" NUMERIC(38, 2) NOT NULL DEFAULT 0",
+        ),
+      )
+      assert_true(
+        stmt.contains(
+          "CONSTRAINT \"_kp_nat_key_sc_kp_proj\" UNIQUE (\"tenant\", \"bucket\")",
+        ),
+      )
+    }
+  }
+  assert_true(found_kp_ddl)
+  let mut has_kp_merge = false
+  let mut has_kp_del = false
+  for op in bundle.ivm_ops {
+    match op {
+      @sql_compiler.SqlPlanOp::IvmKeyedProjectionMerge(sql~, ..) => {
+        has_kp_merge = true
+        assert_true(sql.contains("$3::bigint[]"))
+        assert_false(sql.contains("u.k1 COLLATE \"C\""))
+        assert_true(
+          sql.contains("ON CONFLICT (\"tenant\", \"bucket\") DO UPDATE"),
+        )
+      }
+      @sql_compiler.SqlPlanOp::IvmKeyedProjectionDeleteZero(sql~, ..) => {
+        has_kp_del = true
+        assert_true(sql.contains("\"_kp_multiplicity\" <= 0"))
+      }
+      _ => ()
+    }
+  }
+  assert_true(has_kp_merge)
+  assert_true(has_kp_del)
+}

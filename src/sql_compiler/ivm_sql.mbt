@@ -1299,8 +1299,36 @@ pub fn compile_set_ivm_delta_cte(
 }
 
 ///|
+/// Compiles target write version-bump anchor SQL for `Lookup` host birth / pointer switch (D-05.3):
+/// locks all referenced target rows matching `t."<parent_ref_col>" = ANY(ARRAY(SELECT _ref FROM ptr_vals))`
+/// ordered by `t."id" COLLATE "C" ASC FOR NO KEY UPDATE OF t`, increments `t."_version"`, and returns
+/// `(t."id" AS _row_id, t."_version" AS _new_ver)` (immune to decoy PKs & non-`Text` keys;
+/// skips `NULL` pointers; guaranteed `0 Seq Scan`).
+/// Bound param: `$1` = `host_ids` (`text[]`).
+pub fn compile_lookup_target_anchor_op(
+  host_entity : String,
+  child_fk_col : String,
+  target_entity : String,
+  parent_ref_col : String,
+) -> SqlPlanOp {
+  let host_tbl = quote_pg_ident(host_entity)
+  let tgt_tbl = quote_pg_ident(target_entity)
+  let cfk = quote_pg_ident(child_fk_col)
+  let pref = quote_pg_ident(parent_ref_col)
+  let sql = "WITH ptr_vals AS (SELECT DISTINCT h.\{cfk} AS _ref FROM \{host_tbl} AS h WHERE h.\"id\" = ANY($1::text[]) AND h.\{cfk} IS NOT NULL), locked_t AS (SELECT t.\"id\" FROM \{tgt_tbl} AS t WHERE t.\{pref} = ANY(ARRAY(SELECT _ref FROM ptr_vals)) ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF t) UPDATE \{tgt_tbl} AS t SET \"_version\" = t.\"_version\" + 1 FROM locked_t WHERE t.\"id\" = locked_t.\"id\" AND t.\"id\" = ANY(ARRAY(SELECT \"id\" FROM locked_t)) RETURNING t.\"id\" AS _row_id, t.\"_version\" AS _new_ver"
+  SqlPlanOp::IvmLookupTargetAnchor(
+    host_entity~,
+    child_fk_col~,
+    target_entity~,
+    parent_ref_col~,
+    sql~,
+  )
+}
+
+///|
 /// Compiles ordered-lock `Lookup` refresh SQL updating materialized target attributes
-/// on affected host rows `h."id" = ANY($1::text[])` (D-05.3).
+/// on affected host rows `h."id" = ANY($1::text[])` using `LEFT JOIN LATERAL (... LIMIT 1)`
+/// for guaranteed index scans (`0 Seq Scan`, D-05.3).
 pub fn compile_lookup_refresh_op(
   host_entity : String,
   derived_col : String,
@@ -1315,7 +1343,7 @@ pub fn compile_lookup_refresh_op(
   let cfk = quote_pg_ident(child_fk_col)
   let pref = quote_pg_ident(parent_ref_col)
   let tcol = quote_pg_ident(target_col)
-  let sql = "WITH locked AS (SELECT h.\"id\" AS host_id, t.\{tcol} AS new_val FROM \{host_tbl} AS h LEFT JOIN \{tgt_tbl} AS t ON h.\{cfk} = t.\{pref} WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \{host_tbl} AS host SET \{dcol} = locked.new_val FROM locked WHERE host.\"id\" = locked.host_id"
+  let sql = "WITH h_rows AS (SELECT h.\"id\" AS host_id, h.\{cfk} AS _ref FROM \{host_tbl} AS h WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h), locked AS (SELECT hr.host_id, t_match.new_val FROM h_rows AS hr LEFT JOIN LATERAL (SELECT t.\{tcol} AS new_val FROM \{tgt_tbl} AS t WHERE t.\{pref} = hr._ref LIMIT 1) AS t_match ON TRUE) UPDATE \{host_tbl} AS host SET \{dcol} = locked.new_val FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked))"
   SqlPlanOp::IvmLookupRefresh(
     host_entity~,
     derived_col~,
@@ -1327,8 +1355,36 @@ pub fn compile_lookup_refresh_op(
 }
 
 ///|
-/// Compiles reverse `Lookup` refresh SQL when target rows change: locks all matching hosts
-/// ordered by `h."id" COLLATE "C" ASC FOR NO KEY UPDATE OF h` and updates `derived_col`.
+/// Compiles independent post-write reverse `Lookup` refresh op when target rows are born
+/// (including deferred-FK target-born-after-host backfill) or updated: locks matching hosts
+/// in `h."id" COLLATE "C" ASC FOR NO KEY UPDATE OF h` order, increments `host."_version"`,
+/// updates `<derived_col>`, and returns `(host."id" AS _row_id, host."_version" AS _new_ver)` (D-05.1/3).
+/// Bound param: `$1` = `target_ids` (`text[]`).
+pub fn compile_lookup_reverse_refresh_op(
+  host_entity : String,
+  derived_col : String,
+  target_entity : String,
+  child_fk_col : String,
+  parent_ref_col : String,
+  target_col : String,
+) -> SqlPlanOp {
+  let sql = compile_lookup_reverse_refresh_sql(
+    host_entity, derived_col, target_entity, child_fk_col, parent_ref_col, target_col,
+  )
+  SqlPlanOp::IvmLookupReverseRefresh(
+    host_entity~,
+    derived_col~,
+    target_entity~,
+    child_fk_col~,
+    parent_ref_col~,
+    sql~,
+  )
+}
+
+///|
+/// Compiles reverse `Lookup` refresh SQL when target rows change or are born after host:
+/// locks matching hosts ordered by `h."id" COLLATE "C" ASC FOR NO KEY UPDATE OF h`,
+/// bumps `host."_version"`, refreshes `derived_col`, and returns `(_row_id, _new_ver)` (`0 Seq Scan`).
 /// Bound param: `$1` = `target_ids` (`text[]`).
 pub fn compile_lookup_reverse_refresh_sql(
   host_entity : String,
@@ -1338,13 +1394,674 @@ pub fn compile_lookup_reverse_refresh_sql(
   parent_ref_col : String,
   target_col : String,
 ) -> String {
+  compile_lookup_multi_reverse_refresh_sql(
+    host_entity,
+    child_fk_col,
+    target_entity,
+    parent_ref_col,
+    ReadOnlyArray::from_array([(derived_col, target_col)]),
+  )
+}
+
+///|
+/// Compiles multi-column direct host `Lookup` refresh SQL for all `(derived_col, target_col)` pairs
+/// sharing `(host_entity, child_fk_col, target_entity, parent_ref_col)` in ONE atomic `UPDATE` (`0 Seq Scan`).
+/// Bound param: `$1` = `host_ids` (`text[]`).
+pub fn compile_lookup_multi_refresh_sql(
+  host_entity : String,
+  child_fk_col : String,
+  target_entity : String,
+  parent_ref_col : String,
+  col_pairs : ReadOnlyArray[(String, String)],
+) -> String {
   let host_tbl = quote_pg_ident(host_entity)
   let tgt_tbl = quote_pg_ident(target_entity)
-  let dcol = quote_pg_ident(derived_col)
   let cfk = quote_pg_ident(child_fk_col)
   let pref = quote_pg_ident(parent_ref_col)
-  let tcol = quote_pg_ident(target_col)
-  "WITH locked AS (SELECT h.\"id\" AS host_id, t.\{tcol} AS new_val FROM \{tgt_tbl} AS t JOIN \{host_tbl} AS h ON h.\{cfk} = t.\{pref} WHERE t.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \{host_tbl} AS host SET \{dcol} = locked.new_val FROM locked WHERE host.\"id\" = locked.host_id"
+  let lat_sel = StringBuilder()
+  let lkd_sel = StringBuilder()
+  let set_buf = StringBuilder()
+  for i = 0; i < col_pairs.length(); i = i + 1 {
+    let (dcol_name, tcol_name) = col_pairs[i]
+    let dcol = quote_pg_ident(dcol_name)
+    let tcol = quote_pg_ident(tcol_name)
+    if i > 0 {
+      lat_sel.write_string(", ")
+      lkd_sel.write_string(", ")
+      set_buf.write_string(", ")
+    }
+    lat_sel.write_string("t.\{tcol} AS new_val_\{i}")
+    lkd_sel.write_string("t_match.new_val_\{i}")
+    set_buf.write_string("\{dcol} = locked.new_val_\{i}")
+  }
+  "WITH h_rows AS (SELECT h.\"id\" AS host_id, h.\{cfk} AS _ref FROM \{host_tbl} AS h WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h), locked AS (SELECT hr.host_id, \{lkd_sel.to_string()} FROM h_rows AS hr LEFT JOIN LATERAL (SELECT \{lat_sel.to_string()} FROM \{tgt_tbl} AS t WHERE t.\{pref} = hr._ref LIMIT 1) AS t_match ON TRUE) UPDATE \{host_tbl} AS host SET \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked))"
+}
+
+///|
+/// Compiles multi-column reverse `Lookup` refresh SQL for all `(derived_col, target_col)` pairs
+/// sharing `(host_entity, child_fk_col, target_entity, parent_ref_col)` in ONE atomic `UPDATE`
+/// with exactly ONE `host."_version"` increment (`0 Seq Scan`).
+/// Bound param: `$1` = `target_ids` (`text[]`).
+pub fn compile_lookup_multi_reverse_refresh_sql(
+  host_entity : String,
+  child_fk_col : String,
+  target_entity : String,
+  parent_ref_col : String,
+  col_pairs : ReadOnlyArray[(String, String)],
+) -> String {
+  let host_tbl = quote_pg_ident(host_entity)
+  let tgt_tbl = quote_pg_ident(target_entity)
+  let cfk = quote_pg_ident(child_fk_col)
+  let pref = quote_pg_ident(parent_ref_col)
+  let t_sel = StringBuilder()
+  let lkd_sel = StringBuilder()
+  let set_buf = StringBuilder()
+  for i = 0; i < col_pairs.length(); i = i + 1 {
+    let (dcol_name, tcol_name) = col_pairs[i]
+    let dcol = quote_pg_ident(dcol_name)
+    let tcol = quote_pg_ident(tcol_name)
+    if i > 0 {
+      t_sel.write_string(", ")
+      lkd_sel.write_string(", ")
+      set_buf.write_string(", ")
+    }
+    t_sel.write_string("t.\{tcol} AS _val_\{i}")
+    lkd_sel.write_string("tr._val_\{i} AS new_val_\{i}")
+    set_buf.write_string("\{dcol} = locked.new_val_\{i}")
+  }
+  "WITH t_rows AS (SELECT t.\{pref} AS _ref, \{t_sel.to_string()} FROM \{tgt_tbl} AS t WHERE t.\"id\" = ANY($1::text[])), locked AS (SELECT h.\"id\" AS host_id, \{lkd_sel.to_string()} FROM t_rows AS tr JOIN \{host_tbl} AS h ON h.\{cfk} = tr._ref WHERE h.\{cfk} = ANY(ARRAY(SELECT _ref FROM t_rows)) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \{host_tbl} AS host SET \"_version\" = host.\"_version\" + 1, \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked)) RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver"
+}
+
+///|
+/// Returns all `KeyedProjection` derived column descriptors on `host_spec` along with its
+/// aligned natural key columns.
+pub fn kp_entity_columns(
+  host_spec : @ontology.EntitySpec,
+) -> (
+  ReadOnlyArray[String],
+  Array[
+    (
+      String,
+      @ontology.ProjectionReducer?,
+      @ontology.ColumnValueType,
+      ReadOnlyArray[@ontology.KeyedProjectionSource],
+    ),
+  ],
+) {
+  let col_type_map : Map[String, @ontology.ColumnValueType] = Map([])
+  for c in host_spec.columns() {
+    col_type_map[c.name] = c.value_type
+  }
+  let mut keys : ReadOnlyArray[String] = ReadOnlyArray::from_array([])
+  let out : Array[
+    (
+      String,
+      @ontology.ProjectionReducer?,
+      @ontology.ColumnValueType,
+      ReadOnlyArray[@ontology.KeyedProjectionSource],
+    ),
+  ] = []
+  for d in host_spec.derived() {
+    match d.def() {
+      @ontology.DerivedDef::KeyedProjection(
+        key_cols~,
+        reducer~,
+        extra_sources~,
+        ..
+      ) => {
+        if keys.length() == 0 {
+          keys = key_cols
+        }
+        let ty = col_type_map
+          .get(d.col())
+          .unwrap_or(@ontology.ColumnValueType::Int64)
+        out.push((d.col(), reducer, ty, extra_sources))
+      }
+      _ => ()
+    }
+  }
+  (keys, out)
+}
+
+///|
+/// Compiles `IvmKeyedProjectionDeleteZero` removing projection rows whose net Z-Set
+/// multiplicity dropped to `<= 0` at layer-end (index-only PK lookup, `0 Seq Scan`).
+/// Bound param: `$1` = `candidate_dead_ids` (`text[]`).
+pub fn compile_keyed_projection_delete_zero_op(
+  host_entity : String,
+) -> SqlPlanOp {
+  let tbl = quote_pg_ident(host_entity)
+  let mcol = quote_pg_ident(kp_multiplicity_col_name())
+  SqlPlanOp::IvmKeyedProjectionDeleteZero(
+    host_entity~,
+    sql="DELETE FROM \{tbl} WHERE \"id\" = ANY($1::text[]) AND \{mcol} <= 0",
+  )
+}
+
+///|
+/// Compiles `IvmKeyedProjectionMerge` for layer-end merged net-delta natural-key upsert/update
+/// on a `KeyedProjection` entity (D-05.3): preserves stable `"id"` across repeated projections,
+/// partial updates, and multi-source confluence, and returns `(_row_id, _new_ver, _kp_mult)`.
+///
+/// Bound parameter layout (strictly `O(1)` in `M`):
+/// - `$1`: `kp_ids` (`text[]`)
+/// - If `key_cols != ["id"]`: `$2..$(1+K)`: typed arrays for `key_cols[0..K-1]`
+/// - Next slot: `net_mults` (`bigint[]`)
+/// - For each `KeyedProjection` column `j`:
+///   - `Count`: `delta_j` (`bigint[]`)
+///   - `Sum`: `delta_j` (`bigint[]` or `numeric[]` for `Decimal`)
+///   - `None`: `has_j` (`boolean[]`), `val_j` (`<col_arr_ty>`)
+pub fn compile_keyed_projection_merge_op(
+  host_spec : @ontology.EntitySpec,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> SqlPlanOp {
+  let host_entity = host_spec.name()
+  let host_tbl = quote_pg_ident(host_entity)
+  let mcol = quote_pg_ident(kp_multiplicity_col_name())
+  let (key_cols, kp_cols) = kp_entity_columns(host_spec)
+  let is_pk_key = key_cols.length() == 1 && key_cols[0] == "id"
+
+  let sel_buf = StringBuilder()
+  let unnest_args = StringBuilder()
+  let unnest_cols = StringBuilder()
+  sel_buf.write_string("u.kp_id COLLATE \"C\" AS kp_id")
+  unnest_args.write_string("$1::text[]")
+  unnest_cols.write_string("kp_id")
+
+  let mut next_slot = 2
+  let key_match_buf = StringBuilder()
+  let conflict_buf = StringBuilder()
+  let ins_cols_buf = StringBuilder()
+  let ins_vals_buf = StringBuilder()
+  ins_cols_buf.write_string("\"id\"")
+  ins_vals_buf.write_string("d.kp_id")
+
+  if is_pk_key {
+    key_match_buf.write_string("_p.\"id\" = d.kp_id")
+    conflict_buf.write_string("\"id\"")
+  } else {
+    for ki = 0; ki < key_cols.length(); ki = ki + 1 {
+      let kc = key_cols[ki]
+      let kq = quote_pg_ident(kc)
+      let (_, arr_ty, is_txt) = col_pg_types(host_entity, kc, col_types)
+      let coll = if is_txt { " COLLATE \"C\"" } else { "" }
+      sel_buf.write_string(", u.k\{ki}\{coll} AS k\{ki}")
+      unnest_args.write_string(", $\{next_slot}::\{arr_ty}")
+      unnest_cols.write_string(", k\{ki}")
+      next_slot = next_slot + 1
+      if ki > 0 {
+        key_match_buf.write_string(" AND ")
+        conflict_buf.write_string(", ")
+      }
+      key_match_buf.write_string("_p.\{kq} = d.k\{ki}")
+      conflict_buf.write_string(kq)
+      ins_cols_buf.write_string(", \{kq}")
+      ins_vals_buf.write_string(", d.k\{ki}")
+    }
+  }
+
+  sel_buf.write_string(", u.net_mult")
+  unnest_args.write_string(", $\{next_slot}::bigint[]")
+  unnest_cols.write_string(", net_mult")
+  next_slot = next_slot + 1
+  ins_cols_buf.write_string(", \{mcol}")
+  ins_vals_buf.write_string(", d.net_mult")
+
+  let upd_set_buf = StringBuilder()
+  upd_set_buf.write_string(
+    "\"_version\" = \{host_tbl}.\"_version\" + 1, \{mcol} = \{host_tbl}.\{mcol} + EXCLUDED.\{mcol}",
+  )
+
+  let chk_sel_buf = StringBuilder()
+  chk_sel_buf.write_string("_p.\"id\" AS _ex_id")
+  let key_match_sql = key_match_buf.to_string()
+  for j = 0; j < kp_cols.length(); j = j + 1 {
+    let (cname, reducer, cty, _) = kp_cols[j]
+    let cq = quote_pg_ident(cname)
+    match reducer {
+      Some(@ontology.ProjectionReducer::Count) => {
+        sel_buf.write_string(", u.d\{j}")
+        unnest_args.write_string(", $\{next_slot}::bigint[]")
+        unnest_cols.write_string(", d\{j}")
+        next_slot = next_slot + 1
+        ins_cols_buf.write_string(", \{cq}")
+        ins_vals_buf.write_string(", d.d\{j}")
+        upd_set_buf.write_string(
+          ", \{cq} = COALESCE(\{host_tbl}.\{cq}, 0) + EXCLUDED.\{cq}",
+        )
+      }
+      Some(@ontology.ProjectionReducer::Sum(_)) =>
+        match cty {
+          @ontology.ColumnValueType::Decimal(precision~, scale~) => {
+            let acc_q = quote_pg_ident(acc_sum_col_name(cname))
+            sel_buf.write_string(", u.d\{j}")
+            unnest_args.write_string(", $\{next_slot}::numeric[]")
+            unnest_cols.write_string(", d\{j}")
+            next_slot = next_slot + 1
+            ins_cols_buf.write_string(", \{acc_q}, \{cq}")
+            ins_vals_buf.write_string(
+              ", d.d\{j}, CAST(d.d\{j} AS NUMERIC(\{precision}, \{scale}))",
+            )
+            upd_set_buf.write_string(
+              ", \{acc_q} = \{host_tbl}.\{acc_q} + EXCLUDED.\{acc_q}, \{cq} = CAST((\{host_tbl}.\{acc_q} + EXCLUDED.\{acc_q}) AS NUMERIC(\{precision}, \{scale}))",
+            )
+          }
+          _ => {
+            sel_buf.write_string(", u.d\{j}")
+            unnest_args.write_string(", $\{next_slot}::bigint[]")
+            unnest_cols.write_string(", d\{j}")
+            next_slot = next_slot + 1
+            ins_cols_buf.write_string(", \{cq}")
+            ins_vals_buf.write_string(", d.d\{j}")
+            upd_set_buf.write_string(
+              ", \{cq} = COALESCE(\{host_tbl}.\{cq}, 0) + EXCLUDED.\{cq}",
+            )
+          }
+        }
+      None => {
+        let (_, arr_ty, is_txt) = col_pg_types(host_entity, cname, col_types)
+        let coll = if is_txt { " COLLATE \"C\"" } else { "" }
+        sel_buf.write_string(", u.h\{j}, u.v\{j}\{coll} AS v\{j}")
+        unnest_args.write_string(
+          ", $\{next_slot}::boolean[], $\{next_slot + 1}::\{arr_ty}",
+        )
+        unnest_cols.write_string(", h\{j}, v\{j}")
+        next_slot = next_slot + 2
+        chk_sel_buf.write_string(", _p.\{cq} AS _ex_\{j}")
+        ins_cols_buf.write_string(", \{cq}")
+        ins_vals_buf.write_string(
+          ", CASE WHEN d.h\{j} THEN d.v\{j} ELSE _chk._ex_\{j} END",
+        )
+        upd_set_buf.write_string(", \{cq} = EXCLUDED.\{cq}")
+      }
+    }
+  }
+
+  let sql = "WITH delta_rows AS (SELECT \{sel_buf.to_string()} FROM UNNEST(\{unnest_args.to_string()}) AS u(\{unnest_cols.to_string()}) ORDER BY u.kp_id COLLATE \"C\" ASC), upserted AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} FROM delta_rows AS d LEFT JOIN LATERAL (SELECT \{chk_sel_buf.to_string()} FROM \{host_tbl} AS _p WHERE \{key_match_sql} LIMIT 1) AS _chk ON TRUE WHERE d.net_mult > 0 OR _chk._ex_id IS NOT NULL ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult) SELECT _row_id, _new_ver, _kp_mult FROM upserted ORDER BY _row_id COLLATE \"C\" ASC"
+  SqlPlanOp::IvmKeyedProjectionMerge(host_entity~, sql~)
+}
+
+///|
+/// Helper: returns true iff `expr` only reads columns inside `key_cols` (trivial FD-1).
+fn expr_only_reads_kp_keys(
+  expr : @ontology.Expr,
+  source_entity : String,
+  key_cols : ReadOnlyArray[String],
+) -> Bool {
+  let kset : Map[String, Bool] = Map([])
+  for k in key_cols {
+    kset[k] = true
+  }
+  for cr in @ontology.extract_expr_reads(expr) {
+    if cr.entity != source_entity || !kset.contains(cr.col) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Compiles a Mode C embedded CTE pair (`kp_d_<cte_idx>`, `kp_u_<cte_idx>`) updating ALL
+/// `KeyedProjection` columns on `host_spec` fed by `source_spec` inside `SetBirthWithChange`
+/// or `SetUpdateWithChange` (zero row pulls, strictly `O(1)` SQL & params, `0 Seq Scan`,
+/// at most 1 upsert CTE per target table obeying `N-13`).
+pub fn compile_set_kp_delta_cte(
+  cte_idx : Int32,
+  is_birth : Bool,
+  source_spec : @ontology.EntitySpec,
+  host_spec : @ontology.EntitySpec,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  plan : @plan.CompiledPlan,
+) -> String? {
+  let src_entity = source_spec.name()
+  let host_entity = host_spec.name()
+  let host_tbl = quote_pg_ident(host_entity)
+  let mcol = quote_pg_ident(kp_multiplicity_col_name())
+  let (key_cols, kp_cols) = kp_entity_columns(host_spec)
+  if key_cols.length() == 0 || kp_cols.length() == 0 {
+    return None
+  }
+  let is_pk_key = key_cols.length() == 1 && key_cols[0] == "id"
+
+  // Build `old_subst` / `new_subst` mapping source columns (including SameRowScalar) to `u._old_<i>` / `u._new_<i>`
+  let src_cols = non_derived_columns(source_spec)
+  let col_idx_map : Map[String, Int32] = Map([])
+  let old_subst : Map[String, String] = Map([])
+  let new_subst : Map[String, String] = Map([])
+  old_subst["id"] = "u._row_id"
+  new_subst["id"] = "u._row_id"
+  for i = 0; i < src_cols.length(); i = i + 1 {
+    let cn = src_cols[i].name
+    col_idx_map[cn] = i
+    if !is_birth {
+      old_subst[cn] = "u._old_\{i}"
+    }
+    new_subst[cn] = "u._new_\{i}"
+  }
+  for cr in plan.derived_graph().topo_order {
+    if cr.entity != src_entity {
+      continue
+    }
+    for d in source_spec.derived() {
+      if d.col() == cr.col {
+        match d.def() {
+          @ontology.DerivedDef::SameRowScalar(expr~) =>
+            match col_types.get(cr) {
+              Some(@ontology.ColumnValueType::Decimal(precision~, scale~)) => {
+                if !is_birth {
+                  let oe = compile_expr_sql(
+                    expr,
+                    table_alias="u",
+                    col_types~,
+                    subst_map=old_subst,
+                    target_div_scale=Some(scale),
+                  )
+                  old_subst[cr.col] = "CAST((\{oe}) AS NUMERIC(\{precision}, \{scale}))"
+                }
+                let ne = compile_expr_sql(
+                  expr,
+                  table_alias="u",
+                  col_types~,
+                  subst_map=new_subst,
+                  target_div_scale=Some(scale),
+                )
+                new_subst[cr.col] = "CAST((\{ne}) AS NUMERIC(\{precision}, \{scale}))"
+              }
+              _ => {
+                if !is_birth {
+                  let oe = compile_expr_sql(
+                    expr,
+                    table_alias="u",
+                    col_types~,
+                    subst_map=old_subst,
+                  )
+                  old_subst[cr.col] = "(\{oe})"
+                }
+                let ne = compile_expr_sql(
+                  expr,
+                  table_alias="u",
+                  col_types~,
+                  subst_map=new_subst,
+                )
+                new_subst[cr.col] = "(\{ne})"
+              }
+            }
+          _ => ()
+        }
+      }
+    }
+  }
+
+  // Resolve key column expressions in `ins` / `upd`
+  let key_exprs : Array[String] = []
+  for kc in key_cols {
+    if kc == "id" {
+      key_exprs.push("u._row_id")
+    } else {
+      match col_idx_map.get(kc) {
+        Some(idx) => key_exprs.push("u._new_\{idx}")
+        None => return None
+      }
+    }
+  }
+
+  // Collect all `(col_name, col_type, value_expr, reducer, filter)` streams from `src_entity`
+  let streams : Array[
+    (
+      String,
+      @ontology.ColumnValueType,
+      @ontology.Expr,
+      @ontology.ProjectionReducer?,
+      @ontology.Expr?,
+    ),
+  ] = []
+  let host_col_types : Map[String, @ontology.ColumnValueType] = Map([])
+  for c in host_spec.columns() {
+    host_col_types[c.name] = c.value_type
+  }
+  for d in host_spec.derived() {
+    match d.def() {
+      @ontology.DerivedDef::KeyedProjection(
+        source_entity~,
+        value_expr~,
+        reducer~,
+        filter~,
+        extra_sources~,
+        ..
+      ) => {
+        let cty = host_col_types
+          .get(d.col())
+          .unwrap_or(@ontology.ColumnValueType::Int64)
+        if source_entity == src_entity {
+          streams.push((d.col(), cty, value_expr, reducer, filter))
+        }
+        for es in extra_sources {
+          if es.source_entity == src_entity {
+            streams.push((d.col(), cty, es.value_expr, es.reducer, es.filter))
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  if streams.length() == 0 {
+    return None
+  }
+
+  let src_cte = if is_birth { "ins" } else { "upd" }
+  let grp_buf = StringBuilder()
+  let sel_keys_buf = StringBuilder()
+  let key_match_buf = StringBuilder()
+  let conflict_buf = StringBuilder()
+  let ins_cols_buf = StringBuilder()
+  let ins_vals_buf = StringBuilder()
+  let kp_id_sql = if is_pk_key {
+    "u._row_id"
+  } else {
+    "'kp:' || encode(sha256(convert_to(\{pg_escaped_tuple_expr(key_exprs)}, 'UTF8')), 'hex')"
+  }
+  ins_cols_buf.write_string("\"id\"")
+  ins_vals_buf.write_string("d._kp_id")
+
+  if is_pk_key {
+    grp_buf.write_string("u._row_id")
+    sel_keys_buf.write_string("u._row_id AS _kp_id")
+    key_match_buf.write_string("_p.\"id\" = d._kp_id")
+    conflict_buf.write_string("\"id\"")
+  } else {
+    sel_keys_buf.write_string("\{kp_id_sql} AS _kp_id")
+    for ki = 0; ki < key_cols.length(); ki = ki + 1 {
+      let kc = key_cols[ki]
+      let kq = quote_pg_ident(kc)
+      let ke = key_exprs[ki]
+      if ki > 0 {
+        grp_buf.write_string(", ")
+        key_match_buf.write_string(" AND ")
+        conflict_buf.write_string(", ")
+      }
+      grp_buf.write_string(ke)
+      sel_keys_buf.write_string(", \{ke} AS _k\{ki}")
+      key_match_buf.write_string("_p.\{kq} = d._k\{ki}")
+      conflict_buf.write_string(kq)
+      ins_cols_buf.write_string(", \{kq}")
+      ins_vals_buf.write_string(", d._k\{ki}")
+    }
+  }
+
+  let key_match_sql = key_match_buf.to_string()
+  let chk_sel_buf = StringBuilder()
+  chk_sel_buf.write_string("_p.\"id\" AS _ex_id")
+  let mut needs_chk_join = !is_birth
+  let mult_terms : Array[String] = []
+  let agg_sels : Array[String] = []
+  let having_terms : Array[String] = []
+  let upd_set_buf = StringBuilder()
+  ins_cols_buf.write_string(", \{mcol}")
+  ins_vals_buf.write_string(", d._net_mult")
+  upd_set_buf.write_string(
+    "\"_version\" = \{host_tbl}.\"_version\" + 1, \{mcol} = \{host_tbl}.\{mcol} + EXCLUDED.\{mcol}",
+  )
+
+  for si = 0; si < streams.length(); si = si + 1 {
+    let (cname, cty, val_expr, reducer, filter) = streams[si]
+    let cq = quote_pg_ident(cname)
+    let new_act = match filter {
+      Some(f) =>
+        "((\{compile_expr_sql(f, table_alias="u", col_types~, subst_map=new_subst)}) IS TRUE)"
+      None => "TRUE"
+    }
+    let old_act = if is_birth {
+      "FALSE"
+    } else {
+      match filter {
+        Some(f) =>
+          "((\{compile_expr_sql(f, table_alias="u", col_types~, subst_map=old_subst)}) IS TRUE)"
+        None => "TRUE"
+      }
+    }
+    let row_mult = if is_birth {
+      "(CASE WHEN \{new_act} THEN 1::bigint ELSE 0::bigint END)"
+    } else {
+      "((CASE WHEN \{new_act} THEN 1::bigint ELSE 0::bigint END) - (CASE WHEN \{old_act} THEN 1::bigint ELSE 0::bigint END))"
+    }
+    mult_terms.push(row_mult)
+
+    match reducer {
+      Some(@ontology.ProjectionReducer::Count) => {
+        agg_sels.push("SUM(\{row_mult})::bigint AS _d\{si}")
+        having_terms.push("SUM(\{row_mult}) <> 0")
+        ins_cols_buf.write_string(", \{cq}")
+        ins_vals_buf.write_string(", d._d\{si}")
+        upd_set_buf.write_string(
+          ", \{cq} = COALESCE(\{host_tbl}.\{cq}, 0) + EXCLUDED.\{cq}",
+        )
+      }
+      Some(@ontology.ProjectionReducer::Sum(se)) => {
+        let is_dec = match cty {
+          @ontology.ColumnValueType::Decimal(..) => true
+          _ => false
+        }
+        let target_div_scale = match cty {
+          @ontology.ColumnValueType::Decimal(scale~, ..) => Some(scale)
+          _ => None
+        }
+        let ne = compile_expr_sql(
+          se,
+          table_alias="u",
+          col_types~,
+          subst_map=new_subst,
+          target_div_scale~,
+        )
+        let cast_ty = if is_dec { "numeric" } else { "bigint" }
+        let sum_term = if is_birth {
+          "(CASE WHEN \{new_act} THEN COALESCE((\{ne})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END)"
+        } else {
+          let oe = compile_expr_sql(
+            se,
+            table_alias="u",
+            col_types~,
+            subst_map=old_subst,
+            target_div_scale~,
+          )
+          "((CASE WHEN \{new_act} THEN COALESCE((\{ne})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END) - (CASE WHEN \{old_act} THEN COALESCE((\{oe})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END))"
+        }
+        agg_sels.push("SUM(\{sum_term})::\{cast_ty} AS _d\{si}")
+        having_terms.push("SUM(\{sum_term}) <> 0")
+        match cty {
+          @ontology.ColumnValueType::Decimal(precision~, scale~) => {
+            let acc_q = quote_pg_ident(acc_sum_col_name(cname))
+            ins_cols_buf.write_string(", \{acc_q}, \{cq}")
+            ins_vals_buf.write_string(
+              ", d._d\{si}, CAST(d._d\{si} AS NUMERIC(\{precision}, \{scale}))",
+            )
+            upd_set_buf.write_string(
+              ", \{acc_q} = \{host_tbl}.\{acc_q} + EXCLUDED.\{acc_q}, \{cq} = CAST((\{host_tbl}.\{acc_q} + EXCLUDED.\{acc_q}) AS NUMERIC(\{precision}, \{scale}))",
+            )
+          }
+          _ => {
+            ins_cols_buf.write_string(", \{cq}")
+            ins_vals_buf.write_string(", d._d\{si}")
+            upd_set_buf.write_string(
+              ", \{cq} = COALESCE(\{host_tbl}.\{cq}, 0) + EXCLUDED.\{cq}",
+            )
+          }
+        }
+      }
+      None => {
+        let target_div_scale = match cty {
+          @ontology.ColumnValueType::Decimal(scale~, ..) => Some(scale)
+          _ => None
+        }
+        let ne = compile_expr_sql(
+          val_expr,
+          table_alias="u",
+          col_types~,
+          subst_map=new_subst,
+          target_div_scale~,
+        )
+        let is_trivial_fd1 = expr_only_reads_kp_keys(
+          val_expr, src_entity, key_cols,
+        )
+        if is_trivial_fd1 {
+          agg_sels.push("(ARRAY_AGG(\{ne}))[1] AS _v\{si}")
+          ins_cols_buf.write_string(", \{cq}")
+          ins_vals_buf.write_string(", d._v\{si}")
+          // Under FD-1, key_cols are immutable so value never changes on DO UPDATE
+        } else {
+          let has_expr = if is_birth {
+            "BOOL_OR(\{new_act})"
+          } else {
+            "BOOL_OR(\{new_act} OR \{old_act})"
+          }
+          agg_sels.push("\{has_expr} AS _h\{si}")
+          agg_sels.push(
+            "(ARRAY_AGG(\{ne}) FILTER (WHERE \{new_act}))[1] AS _v\{si}",
+          )
+          having_terms.push(has_expr)
+          needs_chk_join = true
+          chk_sel_buf.write_string(", _p.\{cq} AS _ex_\{si}")
+          ins_cols_buf.write_string(", \{cq}")
+          ins_vals_buf.write_string(
+            ", CASE WHEN d._h\{si} THEN d._v\{si} ELSE _chk._ex_\{si} END",
+          )
+          upd_set_buf.write_string(", \{cq} = EXCLUDED.\{cq}")
+        }
+      }
+    }
+  }
+
+  let mult_sum_buf = StringBuilder()
+  for i = 0; i < mult_terms.length(); i = i + 1 {
+    if i > 0 {
+      mult_sum_buf.write_string(" + ")
+    }
+    mult_sum_buf.write_string(mult_terms[i])
+  }
+  let net_mult_expr = "SUM(\{mult_sum_buf.to_string()})::bigint"
+  having_terms.push("SUM(\{mult_sum_buf.to_string()}) <> 0")
+
+  let agg_sel_buf = StringBuilder()
+  agg_sel_buf.write_string("\{net_mult_expr} AS _net_mult")
+  for s in agg_sels {
+    agg_sel_buf.write_string(", \{s}")
+  }
+  let having_buf = StringBuilder()
+  for i = 0; i < having_terms.length(); i = i + 1 {
+    if i > 0 {
+      having_buf.write_string(" OR ")
+    }
+    having_buf.write_string("(\{having_terms[i]})")
+  }
+
+  let from_and_where = if needs_chk_join {
+    "FROM kp_d_\{cte_idx} AS d LEFT JOIN LATERAL (SELECT \{chk_sel_buf.to_string()} FROM \{host_tbl} AS _p WHERE \{key_match_sql} LIMIT 1) AS _chk ON TRUE WHERE d._net_mult > 0 OR _chk._ex_id IS NOT NULL"
+  } else {
+    "FROM kp_d_\{cte_idx} AS d WHERE d._net_mult > 0"
+  }
+
+  Some(
+    "kp_d_\{cte_idx} AS (SELECT \{sel_keys_buf.to_string()}, \{agg_sel_buf.to_string()} FROM \{src_cte} AS u GROUP BY \{grp_buf.to_string()} HAVING \{having_buf.to_string()}), kp_u_\{cte_idx} AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} \{from_and_where} ORDER BY d._kp_id COLLATE \"C\" ASC ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult)",
+  )
 }
 
 ///|
@@ -1410,6 +2127,9 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
   }
 
   let mut group_anchor_emitted = false
+  let kp_host_emitted : Map[String, Bool] = Map([])
+  let lookup_anchor_emitted : Map[(String, String, String, String), Bool] = Map([],
+  )
   for cr in plan.derived_graph().topo_order {
     match entity_specs.get(cr.entity) {
       Some(ent) =>
@@ -1497,7 +2217,24 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 pointer_fk~,
                 target_entity~,
                 target_col~,
-              ) =>
+              ) => {
+                let akey = (
+                  cr.entity,
+                  pointer_fk.child_fk_col,
+                  target_entity,
+                  pointer_fk.parent_ref_col,
+                )
+                if !lookup_anchor_emitted.contains(akey) {
+                  lookup_anchor_emitted[akey] = true
+                  ivm_ops.push(
+                    compile_lookup_target_anchor_op(
+                      cr.entity,
+                      pointer_fk.child_fk_col,
+                      target_entity,
+                      pointer_fk.parent_ref_col,
+                    ),
+                  )
+                }
                 ivm_ops.push(
                   compile_lookup_refresh_op(
                     cr.entity,
@@ -1508,7 +2245,27 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                     target_col,
                   ),
                 )
-              _ => ()
+                ivm_ops.push(
+                  compile_lookup_reverse_refresh_op(
+                    cr.entity,
+                    cr.col,
+                    target_entity,
+                    pointer_fk.child_fk_col,
+                    pointer_fk.parent_ref_col,
+                    target_col,
+                  ),
+                )
+              }
+              @ontology.DerivedDef::KeyedProjection(..) =>
+                if !kp_host_emitted.contains(cr.entity) {
+                  kp_host_emitted[cr.entity] = true
+                  ivm_ops.push(
+                    compile_keyed_projection_merge_op(ent, col_types),
+                  )
+                  ivm_ops.push(
+                    compile_keyed_projection_delete_zero_op(cr.entity),
+                  )
+                }
             }
           }
         }

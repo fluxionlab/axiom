@@ -630,7 +630,7 @@ test "plan: DeferredMutable unique is Many (Scenario 68), rejected as FK target 
   })
   let d_kp = p_auth.define_derived(
     p_val,
-    @ontology.DerivedDef::KeyedProjection(
+    @ontology.DerivedDef::keyed_projection(
       source_entity="Account",
       key_cols=ReadOnlyArray::from_array(["code"]),
       value_expr=@ontology.field_expr(val_col),
@@ -3401,6 +3401,485 @@ test "s21: multi-column natural key GroupAggregate & Extremum synthesize host co
     _ =>
       fail(
         "s21: mutable parent column in multi-col group_by_fks must fail with MutableUniqueCannotBeFkTarget",
+      )
+  }
+}
+
+///|
+test "plan s22: KeyedProjection compile-time validation (non-empty keys, immutable non-deferred FD, host alignment, multi-source)" {
+  // 1. Negative: empty key_cols -> EmptyKeyInKeyedProjection
+  let (s1_auth, _, (_s1_sku, _s1_qty)) = @ontology.define_entity(
+    W1,
+    "KpSrcEmpty",
+    fn(m) { (m.fact_string("sku"), m.registered_int("qty")) },
+  )
+  let (p1_auth, _, p1_cnt) = @ontology.define_entity(W2, "KpProjEmpty", fn(m) {
+    m.derived_int("cnt")
+  })
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_kp_empty", entities=[
+        s1_auth.build_spec(),
+        p1_auth.build_spec(derived=[
+          p1_auth.define_derived(
+            p1_cnt,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpSrcEmpty",
+              key_cols=ReadOnlyArray::from_array([]),
+              value_expr=@ontology.Expr::LitInt(0L),
+              reducer=Some(@ontology.ProjectionReducer::Count),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::EmptyKeyInKeyedProjection(entity="KpProjEmpty", ..)) =>
+      ()
+    _ => fail("expected EmptyKeyInKeyedProjection")
+  }
+
+  // 2. Negative: nullable Fact key_col (DeferredMutable unique) -> rejected as key & FD basis
+  let (s2_auth, _, (_s2_code, s2_val)) = @ontology.define_entity(
+    W1,
+    "KpSrcNullKey",
+    fn(m) { (m.fact_string("code", nullable=true), m.registered_int("val")) },
+  )
+  let s2_spec = s2_auth.build_spec(uniques=[
+    @ontology.UniqueConstraint::UniqueCols(
+      name="uq_null_code",
+      cols=ReadOnlyArray::from_array(["code"]),
+    ),
+  ])
+  let (p2_auth, _, (_p2_code, p2_val)) = @ontology.define_entity(
+    W2,
+    "KpProjNullKey",
+    fn(m) { (m.fact_string("code"), m.derived_int("val")) },
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_kp_null", entities=[
+        s2_spec,
+        p2_auth.build_spec(derived=[
+          p2_auth.define_derived(
+            p2_val,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpSrcNullKey",
+              key_cols=ReadOnlyArray::from_array(["code"]),
+              value_expr=@ontology.field_expr(s2_val),
+              reducer=None,
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::MutableKeyInKeyedProjection(
+        entity="KpProjNullKey",
+        key_col="code",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected MutableKeyInKeyedProjection")
+  }
+
+  // 3. Negative: reducer=None with non-key value_expr on non-unique immutable key_cols (AND DeferredMutable composite unique cannot grant FD!)
+  let (s3_auth, _, (_s3_sku, _s3_mut, s3_price)) = @ontology.define_entity(
+    W1,
+    "KpSrcNoFd",
+    fn(m) {
+      (
+        m.fact_string("sku"),
+        m.registered_string("mut_tag"),
+        m.registered_int("price"),
+      )
+    },
+  )
+  let s3_spec = s3_auth.build_spec(uniques=[
+    @ontology.UniqueConstraint::UniqueCols(
+      name="uq_deferred_mix",
+      cols=ReadOnlyArray::from_array(["sku", "mut_tag"]),
+    ),
+  ])
+  let (p3_auth, _, (_p3_sku, p3_price)) = @ontology.define_entity(
+    W2,
+    "KpProjNoFd",
+    fn(m) { (m.fact_string("sku"), m.derived_int("price", nullable=true)) },
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_kp_nofd", entities=[
+        s3_spec,
+        p3_auth.build_spec(derived=[
+          p3_auth.define_derived(
+            p3_price,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpSrcNoFd",
+              key_cols=ReadOnlyArray::from_array(["sku"]),
+              value_expr=@ontology.field_expr(s3_price),
+              reducer=None,
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::KeyedProjectionFdViolation(entity="KpProjNoFd", ..)) =>
+      ()
+    _ => fail("expected KeyedProjectionFdViolation")
+  }
+
+  // 4. Negative: host key column alignment errors (missing key col, mutable host key col, type mismatch)
+  let (s4_auth, _, (_s4_sku, _s4_bkt, s4_qty)) = @ontology.define_entity(
+    W1,
+    "KpSrcAlign",
+    fn(m) {
+      (m.fact_string("sku"), m.fact_int("bucket"), m.registered_int("qty"))
+    },
+  )
+  let (p4_miss_auth, _, p4_miss_cnt) = @ontology.define_entity(
+    W2,
+    "KpProjMiss",
+    fn(m) { m.derived_int("cnt") },
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_kp_miss", entities=[
+        s4_auth.build_spec(),
+        p4_miss_auth.build_spec(derived=[
+          p4_miss_auth.define_derived(
+            p4_miss_cnt,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpSrcAlign",
+              key_cols=ReadOnlyArray::from_array(["sku"]),
+              value_expr=@ontology.Expr::LitInt(0L),
+              reducer=Some(@ontology.ProjectionReducer::Count),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::KeyedProjectionKeyAlignmentError(
+        entity="KpProjMiss",
+        key_col="sku",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected KeyedProjectionKeyAlignmentError (missing)")
+  }
+
+  let (p4_ty_auth, _, (_p4_sku, _p4_bkt_str, p4_ty_cnt)) = @ontology.define_entity(
+    W3,
+    "KpProjTyMis",
+    fn(m) {
+      (m.fact_string("sku"), m.fact_string("bucket"), m.derived_int("cnt"))
+    },
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_kp_tymis", entities=[
+        s4_auth.build_spec(),
+        p4_ty_auth.build_spec(derived=[
+          p4_ty_auth.define_derived(
+            p4_ty_cnt,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpSrcAlign",
+              key_cols=ReadOnlyArray::from_array(["sku", "bucket"]),
+              value_expr=@ontology.Expr::LitInt(0L),
+              reducer=Some(@ontology.ProjectionReducer::Count),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::KeyedProjectionKeyAlignmentError(
+        entity="KpProjTyMis",
+        key_col="bucket",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected KeyedProjectionKeyAlignmentError (type)")
+  }
+
+  let (p4_mut_auth, _, (_p4_mut_sku, p4_mut_cnt)) = @ontology.define_entity(
+    W4,
+    "KpProjMutHost",
+    fn(m) { (m.registered_string("sku"), m.derived_int("cnt")) },
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_kp_muth", entities=[
+        s4_auth.build_spec(),
+        p4_mut_auth.build_spec(derived=[
+          p4_mut_auth.define_derived(
+            p4_mut_cnt,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpSrcAlign",
+              key_cols=ReadOnlyArray::from_array(["sku"]),
+              value_expr=@ontology.Expr::LitInt(0L),
+              reducer=Some(@ontology.ProjectionReducer::Count),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::KeyedProjectionKeyAlignmentError(
+        entity="KpProjMutHost",
+        key_col="sku",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected KeyedProjectionKeyAlignmentError (mutable host)")
+  }
+
+  // 5. Positive cases:
+  // (a) ImmediateImmutable unique superkey FD (`reducer=None` reading non-key registered column)
+  // (b) Trivial key-only FD (`reducer=None` reading `Substring(sku)` on non-unique source)
+  // (c) Multi-source confluence with `Count` and `Sum` + PK `"id"` projection
+  let (su_auth, _, (su_sku, su_label)) = @ontology.define_entity(
+    W1,
+    "KpProdUniq",
+    fn(m) { (m.fact_string("sku"), m.registered_string("label")) },
+  )
+  let su_spec = su_auth.build_spec(uniques=[
+    @ontology.UniqueConstraint::UniqueCols(
+      name="uq_prod_sku",
+      cols=ReadOnlyArray::from_array(["sku"]),
+    ),
+  ])
+  let (pu_auth, _, (_pu_sku, pu_lbl, pu_pfx)) = @ontology.define_entity(
+    W2,
+    "KpProdView",
+    fn(m) {
+      (
+        m.fact_string("sku"),
+        m.derived_string("lbl", nullable=true),
+        m.derived_string("pfx", nullable=true),
+      )
+    },
+  )
+  let (sb_auth, _, (_sb_sku, _sb_bkt, sb_qty)) = @ontology.define_entity(
+    W3,
+    "KpSrcB",
+    fn(m) {
+      (m.fact_string("sku"), m.fact_int("bucket"), m.registered_int("qty"))
+    },
+  )
+  let (pm_auth, _, (_pm_sku, _pm_bkt, pm_cnt, pm_sum)) = @ontology.define_entity(
+    W4,
+    "KpMerged",
+    fn(m) {
+      (
+        m.fact_string("sku"),
+        m.fact_int("bucket"),
+        m.derived_int("cnt"),
+        m.derived_int("total_qty"),
+      )
+    },
+  )
+  let ok_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("s22_kp_ok", entities=[
+      su_spec,
+      pu_auth.build_spec(derived=[
+        pu_auth.define_derived(
+          pu_lbl,
+          @ontology.DerivedDef::keyed_projection(
+            source_entity="KpProdUniq",
+            key_cols=ReadOnlyArray::from_array(["sku"]),
+            value_expr=@ontology.field_expr(su_label),
+            reducer=None,
+          ),
+        ),
+        pu_auth.define_derived(
+          pu_pfx,
+          @ontology.DerivedDef::keyed_projection(
+            source_entity="KpProdUniq",
+            key_cols=ReadOnlyArray::from_array(["sku"]),
+            value_expr=@ontology.Expr::Unary(
+              @ontology.UnaryOp::Substring(start=0, length=3),
+              @ontology.field_expr(su_sku),
+            ),
+            reducer=None,
+          ),
+        ),
+      ]),
+      s4_auth.build_spec(),
+      sb_auth.build_spec(),
+      pm_auth.build_spec(derived=[
+        pm_auth.define_derived(
+          pm_cnt,
+          @ontology.DerivedDef::keyed_projection(
+            source_entity="KpSrcAlign",
+            key_cols=ReadOnlyArray::from_array(["sku", "bucket"]),
+            value_expr=@ontology.Expr::LitInt(0L),
+            reducer=Some(@ontology.ProjectionReducer::Count),
+            extra_sources=ReadOnlyArray::from_array([
+              @ontology.KeyedProjectionSource::new(
+                source_entity="KpSrcB",
+                key_cols=ReadOnlyArray::from_array(["sku", "bucket"]),
+                value_expr=@ontology.Expr::LitInt(0L),
+                reducer=Some(@ontology.ProjectionReducer::Count),
+              ),
+            ]),
+          ),
+        ),
+        pm_auth.define_derived(
+          pm_sum,
+          @ontology.DerivedDef::keyed_projection(
+            source_entity="KpSrcAlign",
+            key_cols=ReadOnlyArray::from_array(["sku", "bucket"]),
+            value_expr=@ontology.Expr::LitInt(0L),
+            reducer=Some(
+              @ontology.ProjectionReducer::Sum(@ontology.field_expr(s4_qty)),
+            ),
+            extra_sources=ReadOnlyArray::from_array([
+              @ontology.KeyedProjectionSource::new(
+                source_entity="KpSrcB",
+                key_cols=ReadOnlyArray::from_array(["sku", "bucket"]),
+                value_expr=@ontology.Expr::LitInt(0L),
+                reducer=Some(
+                  @ontology.ProjectionReducer::Sum(@ontology.field_expr(sb_qty)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ]),
+    ]),
+  ])
+  // Verify synthesized indexes cover BOTH KpSrcAlign and extra_source KpSrcB!
+  let mut has_idx_a = false
+  let mut has_idx_b = false
+  for idx in ok_plan.indexes() {
+    if idx.entity == "KpSrcAlign" && idx.name.contains("_kp_") {
+      has_idx_a = true
+    }
+    if idx.entity == "KpSrcB" && idx.name.contains("_kp0_") {
+      has_idx_b = true
+    }
+  }
+  assert_true(has_idx_a)
+  assert_true(has_idx_b)
+
+  // 6. Negative: multi-source `extra_sources` mismatched key_cols, mismatched reducer kind, and conflicting reducer=None value_expr
+  let (mx_a, _, (mx_a_k, mx_a_v)) = @ontology.define_entity(W1, "KpMxA", fn(m) {
+    (m.fact_string("k"), m.fact_string("v"))
+  })
+  let (mx_b, _, (_mx_b_k, _mx_b_k2, _mx_b_v)) = @ontology.define_entity(
+    W2,
+    "KpMxB",
+    fn(m) { (m.fact_string("k"), m.fact_string("k2"), m.fact_string("v")) },
+  )
+  let (mx_p, _, (_mx_p_k, mx_p_out)) = @ontology.define_entity(W3, "KpMxP", fn(
+    m,
+  ) {
+    (m.fact_string("k"), m.derived_string("out", nullable=true))
+  })
+  // 6a: mismatched key_cols in extra_source
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_mx_k", entities=[
+        mx_a.build_spec(),
+        mx_b.build_spec(),
+        mx_p.build_spec(derived=[
+          mx_p.define_derived(
+            mx_p_out,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpMxA",
+              key_cols=ReadOnlyArray::from_array(["k"]),
+              value_expr=@ontology.field_expr(mx_a_k),
+              reducer=None,
+              extra_sources=ReadOnlyArray::from_array([
+                @ontology.KeyedProjectionSource::new(
+                  source_entity="KpMxB",
+                  key_cols=ReadOnlyArray::from_array(["k2"]),
+                  value_expr=@ontology.Expr::LitString("x"),
+                  reducer=None,
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::KeyedProjectionKeyAlignmentError(..)) => ()
+    _ => fail("expected KeyedProjectionKeyAlignmentError for extra_source keys")
+  }
+  // 6b: conflicting reducer=None value_expr across sources
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_mx_v", entities=[
+        mx_a.build_spec(),
+        mx_b.build_spec(),
+        mx_p.build_spec(derived=[
+          mx_p.define_derived(
+            mx_p_out,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpMxA",
+              key_cols=ReadOnlyArray::from_array(["k"]),
+              value_expr=@ontology.Expr::LitString("A"),
+              reducer=None,
+              extra_sources=ReadOnlyArray::from_array([
+                @ontology.KeyedProjectionSource::new(
+                  source_entity="KpMxB",
+                  key_cols=ReadOnlyArray::from_array(["k"]),
+                  value_expr=@ontology.Expr::LitString("B"),
+                  reducer=None,
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::KeyedProjectionFdViolation(..)) => ()
+    _ =>
+      fail(
+        "expected KeyedProjectionFdViolation for conflicting multi-source reducer=None",
+      )
+  }
+  // 6c: non-key value_expr with multi-source reducer=None even when source has unique key
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s22_mx_fd", entities=[
+        mx_a.build_spec(uniques=[
+          @ontology.UniqueConstraint::UniqueCols(
+            name="uq_mxa_k",
+            cols=ReadOnlyArray::from_array(["k"]),
+          ),
+        ]),
+        mx_b.build_spec(uniques=[
+          @ontology.UniqueConstraint::UniqueCols(
+            name="uq_mxb_k",
+            cols=ReadOnlyArray::from_array(["k"]),
+          ),
+        ]),
+        mx_p.build_spec(derived=[
+          mx_p.define_derived(
+            mx_p_out,
+            @ontology.DerivedDef::keyed_projection(
+              source_entity="KpMxA",
+              key_cols=ReadOnlyArray::from_array(["k"]),
+              value_expr=@ontology.field_expr(mx_a_v),
+              reducer=None,
+              extra_sources=ReadOnlyArray::from_array([
+                @ontology.KeyedProjectionSource::new(
+                  source_entity="KpMxB",
+                  key_cols=ReadOnlyArray::from_array(["k"]),
+                  value_expr=@ontology.Expr::TargetCol(entity="KpMxB", col="v"),
+                  reducer=None,
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::KeyedProjectionFdViolation(..)) => ()
+    _ =>
+      fail(
+        "expected KeyedProjectionFdViolation for multi-source non-key value_expr",
       )
   }
 }

@@ -907,7 +907,71 @@ fn compute_executed_pushed_cells(
             }
           }
         }
-        _ => rows_out["*"] = true
+        @ontology.DerivedDef::KeyedProjection(
+          source_entity~,
+          key_cols~,
+          extra_sources~,
+          ..
+        ) => {
+          let src_ents : Array[String] = [source_entity]
+          for es in extra_sources {
+            src_ents.push(es.source_entity)
+          }
+          let mut hit_wildcard = false
+          for src_ent in src_ents {
+            let touched_srows : Map[String, Bool] = Map([])
+            for dep in deps {
+              if dep.entity == src_ent {
+                match cell_rows.get(dep) {
+                  Some(sm) =>
+                    for rid, _ in sm {
+                      if rid == "*" {
+                        hit_wildcard = true
+                      } else {
+                        touched_srows[rid] = true
+                      }
+                    }
+                  None => ()
+                }
+              }
+            }
+            if hit_wildcard {
+              break
+            }
+            for s_rid, _ in touched_srows {
+              for snap in [s0, nxt] {
+                match snap.get_row(src_ent, s_rid) {
+                  Some(srow) => {
+                    let parts : Array[String] = []
+                    let mut all_ok = true
+                    for kc in key_cols {
+                      let v = if kc == "id" {
+                        @driver.SqlValue::Text(s_rid)
+                      } else {
+                        srow.get(kc).unwrap_or(@driver.SqlValue::Null)
+                      }
+                      match sql_value_as_string(v) {
+                        Some(ps) => parts.push(ps)
+                        None => {
+                          all_ok = false
+                          break
+                        }
+                      }
+                    }
+                    if all_ok {
+                      let kp_id = kp_deterministic_row_id(key_cols, parts)
+                      rows_out[kp_id] = true
+                    }
+                  }
+                  None => ()
+                }
+              }
+            }
+          }
+          if hit_wildcard {
+            rows_out["*"] = true
+          }
+        }
       }
 
       if rows_out.contains("*") {

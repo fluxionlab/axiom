@@ -1,11 +1,12 @@
 ///|
-/// Compiles `pg_advisory_xact_lock` gate SQL for a sorted list of `G_tbl` SCC gate IDs.
+/// Compiles `pg_advisory_xact_lock` gate SQL for a sorted list of `G_tbl` SCC gate IDs
+/// (explicitly deduplicated and ordered `ASC` inside PostgreSQL, D-06.1).
 pub fn compile_advisory_scc_gate_op(
   gate_ids : ReadOnlyArray[Int64],
 ) -> SqlPlanOp {
   SqlPlanOp::AdvisorySccGate(
     gate_ids~,
-    sql="SELECT pg_advisory_xact_lock(g) FROM UNNEST($1::bigint[]) AS g",
+    sql="SELECT pg_advisory_xact_lock(k.g) FROM (SELECT u.g FROM UNNEST($1::bigint[]) AS u(g) GROUP BY u.g ORDER BY u.g ASC) AS k",
   )
 }
 
@@ -367,6 +368,8 @@ pub fn compile_set_update_with_change_op(
   ivm_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   ext_key_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   ext_key_tags~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  kp_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  kp_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   return_state_col_idx~ : Int32? = None,
   return_cause_pk_sql~ : String? = None,
 ) -> SqlPlanOp {
@@ -444,6 +447,10 @@ pub fn compile_set_update_with_change_op(
     buf.write_string(", ")
     buf.write_string(ek_cte)
   }
+  for kp_cte in kp_ctes {
+    buf.write_string(", ")
+    buf.write_string(kp_cte)
+  }
   buf.write_string(" SELECT u._row_id, u._new_ver")
   match return_state_col_idx {
     Some(si) =>
@@ -456,7 +463,9 @@ pub fn compile_set_update_with_change_op(
     Some(csql) => buf.write_string(", (\{csql})::text AS _cause_pk")
     None => ()
   }
-  if ivm_host_entities.length() == 0 && ext_key_tags.length() == 0 {
+  if ivm_host_entities.length() == 0 &&
+    ext_key_tags.length() == 0 &&
+    kp_host_entities.length() == 0 {
     buf.write_string(" FROM upd AS u ORDER BY u._row_id COLLATE \"C\" ASC")
   } else {
     buf.write_string(", NULL::text AS _ivm_host_ent FROM upd AS u")
@@ -490,6 +499,22 @@ pub fn compile_set_update_with_change_op(
         ", \{tag_lit}::text AS _ivm_host_ent FROM ext_k_\{e_idx} AS _ek",
       )
     }
+    for k_idx = 0; k_idx < kp_host_entities.length(); k_idx = k_idx + 1 {
+      let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
+      let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
+      buf.write_string(" UNION ALL SELECT _kp._row_id, _kp._new_ver")
+      match return_state_col_idx {
+        Some(_) => buf.write_string(", NULL::text, NULL::text")
+        None => ()
+      }
+      match return_cause_pk_sql {
+        Some(_) => buf.write_string(", NULL::text")
+        None => ()
+      }
+      buf.write_string(
+        ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent FROM kp_u_\{k_idx} AS _kp",
+      )
+    }
     buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
   }
   SqlPlanOp::SetUpdateWithChange(entity=spec.name(), sql=buf.to_string())
@@ -503,6 +528,8 @@ pub fn compile_set_birth_with_change_op(
   spec : @ontology.EntitySpec,
   ivm_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   ivm_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  kp_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  kp_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   return_state_col_idx~ : Int32? = None,
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
@@ -543,12 +570,16 @@ pub fn compile_set_birth_with_change_op(
     buf.write_string(", ")
     buf.write_string(ivm_cte)
   }
+  for kp_cte in kp_ctes {
+    buf.write_string(", ")
+    buf.write_string(kp_cte)
+  }
   buf.write_string(" SELECT u._row_id, u._new_ver")
   match return_state_col_idx {
     Some(si) => buf.write_string(", u._new_\{si}::text AS _new_st")
     None => ()
   }
-  if ivm_host_entities.length() == 0 {
+  if ivm_host_entities.length() == 0 && kp_host_entities.length() == 0 {
     buf.write_string(" FROM ins AS u ORDER BY u._row_id COLLATE \"C\" ASC")
   } else {
     buf.write_string(", NULL::text AS _ivm_host_ent FROM ins AS u")
@@ -561,6 +592,18 @@ pub fn compile_set_birth_with_change_op(
       }
       buf.write_string(
         ", \{host_lit}::text AS _ivm_host_ent FROM ivm_u_\{h_idx} AS _h",
+      )
+    }
+    for k_idx = 0; k_idx < kp_host_entities.length(); k_idx = k_idx + 1 {
+      let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
+      let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
+      buf.write_string(" UNION ALL SELECT _kp._row_id, _kp._new_ver")
+      match return_state_col_idx {
+        Some(_) => buf.write_string(", NULL::text")
+        None => ()
+      }
+      buf.write_string(
+        ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent FROM kp_u_\{k_idx} AS _kp",
       )
     }
     buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")

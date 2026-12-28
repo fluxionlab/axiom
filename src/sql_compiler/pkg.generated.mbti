@@ -75,11 +75,23 @@ pub fn compile_group_anchor_upsert_op() -> SqlPlanOp
 
 pub fn compile_index_ddl(@plan.CompiledIndexSpec, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
 
+pub fn compile_keyed_projection_delete_zero_op(String) -> SqlPlanOp
+
+pub fn compile_keyed_projection_merge_op(@ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> SqlPlanOp
+
 pub fn compile_layer_end_gate_op(@ontology.GateDecl, Map[@ontology.ColRef, @ontology.ColumnValueType], Map[String, String]) -> SqlPlanOp
+
+pub fn compile_lookup_multi_refresh_sql(String, String, String, String, ReadOnlyArray[(String, String)]) -> String
+
+pub fn compile_lookup_multi_reverse_refresh_sql(String, String, String, String, ReadOnlyArray[(String, String)]) -> String
 
 pub fn compile_lookup_refresh_op(String, String, String, String, String, String) -> SqlPlanOp
 
+pub fn compile_lookup_reverse_refresh_op(String, String, String, String, String, String) -> SqlPlanOp
+
 pub fn compile_lookup_reverse_refresh_sql(String, String, String, String, String, String) -> String
+
+pub fn compile_lookup_target_anchor_op(String, String, String, String) -> SqlPlanOp
 
 pub fn compile_merged_host_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, ReadOnlyArray[HostGroupAggSpec], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String?
 
@@ -99,11 +111,13 @@ pub fn compile_same_row_scalar_cols_refresh_sql(@plan.CompiledPlan, String, Read
 
 pub fn compile_same_row_scalar_refresh_op(@plan.CompiledPlan, String) -> SqlPlanOp?
 
-pub fn compile_set_birth_with_change_op(@ontology.EntitySpec, ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?) -> SqlPlanOp
+pub fn compile_set_birth_with_change_op(@ontology.EntitySpec, ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?) -> SqlPlanOp
 
 pub fn compile_set_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, String, String, String, @ontology.AggOp, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], is_decimal? : Bool) -> String?
 
-pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?) -> SqlPlanOp
+pub fn compile_set_kp_delta_cte(Int32, Bool, @ontology.EntitySpec, @ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType], @plan.CompiledPlan) -> String?
+
+pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?) -> SqlPlanOp
 
 pub fn compile_symmetric_unique_ddl(@plan.CompiledUniqueConstraint) -> String
 
@@ -115,7 +129,13 @@ pub fn infer_agg_accumulator_scale(String, String, @ontology.AggOp, Map[@ontolog
 
 pub fn infer_expr_decimal_scale(@ontology.Expr, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> Int32
 
+pub fn infer_kp_sum_accumulator_scale(String, String, @ontology.ProjectionReducer?, ReadOnlyArray[@ontology.KeyedProjectionSource], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> Int32
+
 pub fn is_natural_key_grouping(@plan.CompiledPlan, String, String, ReadOnlyArray[@ontology.FkPair]) -> Bool
+
+pub fn kp_entity_columns(@ontology.EntitySpec) -> (ReadOnlyArray[String], Array[(String, @ontology.ProjectionReducer?, @ontology.ColumnValueType, ReadOnlyArray[@ontology.KeyedProjectionSource])])
+
+pub fn kp_multiplicity_col_name() -> String
 
 pub fn non_derived_columns(@ontology.EntitySpec) -> ReadOnlyArray[@ontology.ColumnDecl]
 
@@ -183,7 +203,11 @@ pub(all) enum PlanOpTag {
   MixedFoldSetSinglePublishTag
   IvmCountSumDeltaTag
   IvmSameRowScalarRefreshTag
+  IvmLookupTargetAnchorTag
   IvmLookupRefreshTag
+  IvmLookupReverseRefreshTag
+  IvmKeyedProjectionMergeTag
+  IvmKeyedProjectionDeleteZeroTag
   GroupAnchorUpsertTag
   IvmExtremumRefreshTag
   LayerEndGateCheckTag
@@ -223,7 +247,11 @@ pub(all) enum SqlPlanOp {
   MixedFoldSetSinglePublish(entity~ : String, sql~ : String)
   IvmCountSumDelta(host_entity~ : String, derived_col~ : String, source_entity~ : String, child_fk_col~ : String, parent_ref_col~ : String, sql~ : String)
   IvmSameRowScalarRefresh(entity~ : String, derived_cols~ : ReadOnlyArray[String], sql~ : String)
+  IvmLookupTargetAnchor(host_entity~ : String, child_fk_col~ : String, target_entity~ : String, parent_ref_col~ : String, sql~ : String)
   IvmLookupRefresh(host_entity~ : String, derived_col~ : String, target_entity~ : String, child_fk_col~ : String, parent_ref_col~ : String, sql~ : String)
+  IvmLookupReverseRefresh(host_entity~ : String, derived_col~ : String, target_entity~ : String, child_fk_col~ : String, parent_ref_col~ : String, sql~ : String)
+  IvmKeyedProjectionMerge(host_entity~ : String, sql~ : String)
+  IvmKeyedProjectionDeleteZero(host_entity~ : String, sql~ : String)
   GroupAnchorUpsert(sql~ : String)
   IvmExtremumRefresh(host_entity~ : String, derived_col~ : String, source_entity~ : String, kind~ : @ontology.ExtremumKind, sql~ : String)
   LayerEndGateCheck(entity~ : String, entered_state~ : String, refusal_code~ : String, decl_ordinal~ : Int32, sql~ : String)

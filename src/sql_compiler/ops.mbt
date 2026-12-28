@@ -32,6 +32,13 @@ pub(all) enum SqlPlanOp {
     derived_cols~ : ReadOnlyArray[String],
     sql~ : String,
   )
+  IvmLookupTargetAnchor(
+    host_entity~ : String,
+    child_fk_col~ : String,
+    target_entity~ : String,
+    parent_ref_col~ : String,
+    sql~ : String,
+  )
   IvmLookupRefresh(
     host_entity~ : String,
     derived_col~ : String,
@@ -40,6 +47,16 @@ pub(all) enum SqlPlanOp {
     parent_ref_col~ : String,
     sql~ : String,
   )
+  IvmLookupReverseRefresh(
+    host_entity~ : String,
+    derived_col~ : String,
+    target_entity~ : String,
+    child_fk_col~ : String,
+    parent_ref_col~ : String,
+    sql~ : String,
+  )
+  IvmKeyedProjectionMerge(host_entity~ : String, sql~ : String)
+  IvmKeyedProjectionDeleteZero(host_entity~ : String, sql~ : String)
   GroupAnchorUpsert(sql~ : String)
   IvmExtremumRefresh(
     host_entity~ : String,
@@ -76,7 +93,11 @@ pub(all) enum PlanOpTag {
   MixedFoldSetSinglePublishTag
   IvmCountSumDeltaTag
   IvmSameRowScalarRefreshTag
+  IvmLookupTargetAnchorTag
   IvmLookupRefreshTag
+  IvmLookupReverseRefreshTag
+  IvmKeyedProjectionMergeTag
+  IvmKeyedProjectionDeleteZeroTag
   GroupAnchorUpsertTag
   IvmExtremumRefreshTag
   LayerEndGateCheckTag
@@ -105,7 +126,14 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
     SqlPlanOp::IvmCountSumDelta(..) => PlanOpTag::IvmCountSumDeltaTag
     SqlPlanOp::IvmSameRowScalarRefresh(..) =>
       PlanOpTag::IvmSameRowScalarRefreshTag
+    SqlPlanOp::IvmLookupTargetAnchor(..) => PlanOpTag::IvmLookupTargetAnchorTag
     SqlPlanOp::IvmLookupRefresh(..) => PlanOpTag::IvmLookupRefreshTag
+    SqlPlanOp::IvmLookupReverseRefresh(..) =>
+      PlanOpTag::IvmLookupReverseRefreshTag
+    SqlPlanOp::IvmKeyedProjectionMerge(..) =>
+      PlanOpTag::IvmKeyedProjectionMergeTag
+    SqlPlanOp::IvmKeyedProjectionDeleteZero(..) =>
+      PlanOpTag::IvmKeyedProjectionDeleteZeroTag
     SqlPlanOp::GroupAnchorUpsert(..) => PlanOpTag::GroupAnchorUpsertTag
     SqlPlanOp::IvmExtremumRefresh(..) => PlanOpTag::IvmExtremumRefreshTag
     SqlPlanOp::LayerEndGateCheck(..) => PlanOpTag::LayerEndGateCheckTag
@@ -123,7 +151,7 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
   ReadOnlyArray::from_array([
     SqlPlanOp::AdvisorySccGate(
       gate_ids=ReadOnlyArray::from_array([10001L]),
-      sql="SELECT pg_advisory_xact_lock(g) FROM UNNEST($1::bigint[]) AS g",
+      sql="SELECT pg_advisory_xact_lock(k.g) FROM (SELECT u.g FROM UNNEST($1::bigint[]) AS u(g) GROUP BY u.g ORDER BY u.g ASC) AS k",
     ),
     SqlPlanOp::AdvisoryFairnessGate(
       bucket_key=1L,
@@ -177,13 +205,36 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
       derived_cols=ReadOnlyArray::from_array(["avail"]),
       sql="UPDATE \"sample\" AS t SET \"avail\" = t.\"bal\" - 10 WHERE t.\"id\" = ANY($1::text[])",
     ),
+    SqlPlanOp::IvmLookupTargetAnchor(
+      host_entity="emp",
+      child_fk_col="mgr_id",
+      target_entity="emp",
+      parent_ref_col="id",
+      sql="WITH ptr_vals AS (SELECT DISTINCT h.\"mgr_id\" AS _ref FROM \"emp\" AS h WHERE h.\"id\" = ANY($1::text[]) AND h.\"mgr_id\" IS NOT NULL), locked_t AS (SELECT t.\"id\" FROM \"emp\" AS t WHERE t.\"id\" = ANY(ARRAY(SELECT _ref FROM ptr_vals)) ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF t) UPDATE \"emp\" AS t SET \"_version\" = t.\"_version\" + 1 FROM locked_t WHERE t.\"id\" = locked_t.\"id\" AND t.\"id\" = ANY(ARRAY(SELECT \"id\" FROM locked_t)) RETURNING t.\"id\" AS _row_id, t.\"_version\" AS _new_ver",
+    ),
     SqlPlanOp::IvmLookupRefresh(
       host_entity="emp",
       derived_col="mgr_name",
       target_entity="emp",
       child_fk_col="mgr_id",
       parent_ref_col="id",
-      sql="WITH locked AS (SELECT h.\"id\" AS host_id, t.\"name\" AS new_val FROM \"emp\" AS h LEFT JOIN \"emp\" AS t ON h.\"mgr_id\" = t.\"id\" WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \"emp\" AS host SET \"mgr_name\" = locked.new_val FROM locked WHERE host.\"id\" = locked.host_id",
+      sql="WITH h_rows AS (SELECT h.\"id\" AS host_id, h.\"mgr_id\" AS _ref FROM \"emp\" AS h WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h), locked AS (SELECT hr.host_id, t_match.new_val FROM h_rows AS hr LEFT JOIN LATERAL (SELECT t.\"name\" AS new_val FROM \"emp\" AS t WHERE t.\"id\" = hr._ref LIMIT 1) AS t_match ON TRUE) UPDATE \"emp\" AS host SET \"mgr_name\" = locked.new_val FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked))",
+    ),
+    SqlPlanOp::IvmLookupReverseRefresh(
+      host_entity="emp",
+      derived_col="mgr_name",
+      target_entity="emp",
+      child_fk_col="mgr_id",
+      parent_ref_col="id",
+      sql="WITH t_rows AS (SELECT t.\"id\" AS _ref, t.\"name\" AS _val FROM \"emp\" AS t WHERE t.\"id\" = ANY($1::text[])), locked AS (SELECT h.\"id\" AS host_id, tr._val AS new_val FROM t_rows AS tr JOIN \"emp\" AS h ON h.\"mgr_id\" = tr._ref WHERE h.\"mgr_id\" = ANY(ARRAY(SELECT _ref FROM t_rows)) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \"emp\" AS host SET \"_version\" = host.\"_version\" + 1, \"mgr_name\" = locked.new_val FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked)) RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver",
+    ),
+    SqlPlanOp::IvmKeyedProjectionMerge(
+      host_entity="proj",
+      sql="WITH delta_rows AS (SELECT u.kp_id COLLATE \"C\" AS kp_id, u.k0 COLLATE \"C\" AS k0, u.net_mult, u.d0 FROM UNNEST($1::text[], $2::text[], $3::bigint[], $4::bigint[]) AS u(kp_id, k0, net_mult, d0) ORDER BY u.kp_id COLLATE \"C\" ASC), upserted AS (INSERT INTO \"proj\" (\"id\", \"sku\", \"_kp_multiplicity\", \"cnt\") SELECT d.kp_id, d.k0, d.net_mult, d.d0 FROM delta_rows AS d LEFT JOIN LATERAL (SELECT _p.\"id\" AS _ex_id FROM \"proj\" AS _p WHERE _p.\"sku\" = d.k0 LIMIT 1) AS _chk ON TRUE WHERE d.net_mult > 0 OR _chk._ex_id IS NOT NULL ON CONFLICT (\"sku\") DO UPDATE SET \"_version\" = \"proj\".\"_version\" + 1, \"_kp_multiplicity\" = \"proj\".\"_kp_multiplicity\" + EXCLUDED.\"_kp_multiplicity\", \"cnt\" = COALESCE(\"proj\".\"cnt\", 0) + EXCLUDED.\"cnt\" RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \"_kp_multiplicity\" AS _kp_mult) SELECT _row_id, _new_ver, _kp_mult FROM upserted ORDER BY _row_id COLLATE \"C\" ASC",
+    ),
+    SqlPlanOp::IvmKeyedProjectionDeleteZero(
+      host_entity="proj",
+      sql="DELETE FROM \"proj\" WHERE \"id\" = ANY($1::text[]) AND \"_kp_multiplicity\" <= 0",
     ),
     SqlPlanOp::GroupAnchorUpsert(
       sql="INSERT INTO \"_GroupAnchor_\" (\"agg_id\", \"group_key_hash\", \"_version\") SELECT u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\", 1 FROM UNNEST($1::text[], $2::text[]) AS u(agg_id, group_key_hash) GROUP BY u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\" ORDER BY u.agg_id COLLATE \"C\" ASC, u.group_key_hash COLLATE \"C\" ASC ON CONFLICT (\"agg_id\", \"group_key_hash\") DO UPDATE SET \"_version\" = \"_GroupAnchor_\".\"_version\" + 1",
@@ -228,7 +279,11 @@ pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
     PlanOpTag::MixedFoldSetSinglePublishTag,
     PlanOpTag::IvmCountSumDeltaTag,
     PlanOpTag::IvmSameRowScalarRefreshTag,
+    PlanOpTag::IvmLookupTargetAnchorTag,
     PlanOpTag::IvmLookupRefreshTag,
+    PlanOpTag::IvmLookupReverseRefreshTag,
+    PlanOpTag::IvmKeyedProjectionMergeTag,
+    PlanOpTag::IvmKeyedProjectionDeleteZeroTag,
     PlanOpTag::GroupAnchorUpsertTag,
     PlanOpTag::IvmExtremumRefreshTag,
     PlanOpTag::LayerEndGateCheckTag,

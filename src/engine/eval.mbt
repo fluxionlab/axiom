@@ -999,7 +999,178 @@ fn eval_derived_def_on_state(
         @driver.SqlValue::Null
       }
     }
-    _ => @driver.SqlValue::Null
+    @ontology.DerivedDef::KeyedProjection(
+      source_entity~,
+      key_cols~,
+      value_expr~,
+      reducer~,
+      filter~,
+      extra_sources~,
+    ) => {
+      // Extract host natural key values from `(host_ent, host_rid)`
+      let host_keys : Array[@driver.SqlValue] = []
+      for kc in key_cols {
+        let hv = if kc == "id" {
+          @driver.SqlValue::Text(host_rid)
+        } else {
+          eval_cell_on_state(engine, st, host_ent, host_rid, kc)
+        }
+        if hv.is_null() {
+          return @driver.SqlValue::Null
+        }
+        host_keys.push(hv)
+      }
+      let host_col_ty = engine.col_types
+        .get(@ontology.ColRef::new(host_ent, dcol))
+        .unwrap_or(@ontology.ColumnValueType::Int64)
+      let streams : Array[
+        (String, @ontology.Expr, @ontology.ProjectionReducer?, @ontology.Expr?),
+      ] = [(source_entity, value_expr, reducer, filter)]
+      for es in extra_sources {
+        streams.push((es.source_entity, es.value_expr, es.reducer, es.filter))
+      }
+      fn src_row_matches_kp(
+        src_ent : String,
+        sid : String,
+        flt : @ontology.Expr?,
+      ) -> Bool raise EngineError {
+        for ki = 0; ki < key_cols.length(); ki = ki + 1 {
+          let kc = key_cols[ki]
+          let sv = if kc == "id" {
+            @driver.SqlValue::Text(sid)
+          } else {
+            eval_cell_on_state(engine, st, src_ent, sid, kc)
+          }
+          if sv.is_null() || !sql_value_eq_semantic(sv, host_keys[ki]) {
+            return false
+          }
+        }
+        match flt {
+          Some(f) => {
+            let fv = eval_expr_on_single_state(engine, st, f, src_ent, sid)
+            sql_value_as_bool(fv) == Some(true)
+          }
+          None => true
+        }
+      }
+      match reducer {
+        Some(@ontology.ProjectionReducer::Count) => {
+          let mut cnt : Int64 = 0L
+          for stream in streams {
+            let (src_ent, _, _, flt) = stream
+            for sid in st.sorted_row_ids(src_ent) {
+              if src_row_matches_kp(src_ent, sid, flt) {
+                cnt = cnt + 1L
+              }
+            }
+          }
+          @driver.SqlValue::Int(cnt)
+        }
+        Some(@ontology.ProjectionReducer::Sum(_)) => {
+          let mut int_sum : Int64 = 0L
+          let mut dec_sum : (@bigint.BigInt, Int32)? = None
+          let target_div_scale = match host_col_ty {
+            @ontology.ColumnValueType::Decimal(scale~, ..) => Some(scale)
+            _ => None
+          }
+          for stream in streams {
+            let (src_ent, _, s_red, flt) = stream
+            let se = match s_red {
+              Some(@ontology.ProjectionReducer::Sum(e)) => e
+              _ => continue
+            }
+            for sid in st.sorted_row_ids(src_ent) {
+              if !src_row_matches_kp(src_ent, sid, flt) {
+                continue
+              }
+              let ev = eval_expr_on_single_state(
+                engine,
+                st,
+                se,
+                src_ent,
+                sid,
+                target_div_scale~,
+              )
+              match ev {
+                @driver.SqlValue::Null => ()
+                @driver.SqlValue::Int(n) =>
+                  match host_col_ty {
+                    @ontology.ColumnValueType::Decimal(..) => {
+                      let u = @bigint.BigInt::from_int64(n)
+                      match dec_sum {
+                        None => dec_sum = Some((u, 0))
+                        Some((au, asc)) =>
+                          dec_sum = Some(decimal_add(au, asc, u, 0))
+                      }
+                    }
+                    _ => int_sum = int_sum + n
+                  }
+                _ =>
+                  match ev.as_decimal_unscaled() {
+                    Some((u, sc)) =>
+                      match dec_sum {
+                        None => dec_sum = Some((u, sc))
+                        Some((au, asc)) =>
+                          dec_sum = Some(decimal_add(au, asc, u, sc))
+                      }
+                    None => ()
+                  }
+              }
+            }
+          }
+          match host_col_ty {
+            @ontology.ColumnValueType::Decimal(scale~, ..) =>
+              match dec_sum {
+                Some((u, sc)) =>
+                  if sc == scale {
+                    @driver.SqlValue::decimal_from_unscaled(u, scale~)
+                  } else {
+                    decimal_div_round_bigint(
+                      u,
+                      sc,
+                      1L,
+                      scale,
+                      @ontology.RoundingMode::HalfUp,
+                    )
+                  }
+                None =>
+                  @driver.SqlValue::decimal_from_unscaled(
+                    @bigint.BigInt::from_int(0),
+                    scale~,
+                  )
+              }
+            _ =>
+              match dec_sum {
+                Some((u, sc)) =>
+                  @driver.SqlValue::decimal_from_unscaled(u, scale=sc)
+                None => @driver.SqlValue::Int(int_sum)
+              }
+          }
+        }
+        None => {
+          let target_div_scale = match host_col_ty {
+            @ontology.ColumnValueType::Decimal(scale~, ..) => Some(scale)
+            _ => None
+          }
+          for stream in streams {
+            let (src_ent, vexpr, _, flt) = stream
+            for sid in st.sorted_row_ids(src_ent) {
+              if src_row_matches_kp(src_ent, sid, flt) {
+                return eval_expr_on_single_state(
+                  engine,
+                  st,
+                  vexpr,
+                  src_ent,
+                  sid,
+                  target_div_scale~,
+                )
+              }
+            }
+          }
+          @driver.SqlValue::Null
+        }
+      }
+    }
   }
 }
 

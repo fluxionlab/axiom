@@ -217,8 +217,9 @@ pub(all) enum DerivedDef {
   GroupAggregate(source_entity~ : String, group_by_fks~ : ReadOnlyArray[FkPair], agg~ : AggOp, filter~ : Expr?)
   Extremum(source_entity~ : String, group_by_fks~ : ReadOnlyArray[FkPair], kind~ : ExtremumKind, order_col~ : String, value_col~ : String, filter~ : Expr?)
   Lookup(pointer_fk~ : FkPair, target_entity~ : String, target_col~ : String)
-  KeyedProjection(source_entity~ : String, key_cols~ : ReadOnlyArray[String], value_expr~ : Expr, reducer~ : ProjectionReducer?)
+  KeyedProjection(source_entity~ : String, key_cols~ : ReadOnlyArray[String], value_expr~ : Expr, reducer~ : ProjectionReducer?, filter~ : Expr?, extra_sources~ : ReadOnlyArray[KeyedProjectionSource])
 }
+pub fn DerivedDef::keyed_projection(source_entity~ : String, key_cols~ : ReadOnlyArray[String], value_expr~ : Expr, reducer? : ProjectionReducer?, filter? : Expr?, extra_sources? : ReadOnlyArray[KeyedProjectionSource]) -> Self
 
 pub struct DerivedRole {
 }
@@ -406,6 +407,16 @@ pub fn InteractionDecl::new(String, params? : Array[ParamDecl], reverify_caller_
 
 pub struct JsonVal {
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyedProjectionSource {
+  source_entity : String
+  key_cols : ReadOnlyArray[String]
+  value_expr : Expr
+  reducer : ProjectionReducer?
+  filter : Expr?
+}
+pub fn KeyedProjectionSource::new(source_entity~ : String, key_cols~ : ReadOnlyArray[String], value_expr~ : Expr, reducer? : ProjectionReducer?, filter? : Expr?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MatchSpec {

@@ -44,12 +44,20 @@ fn build_table_write_graph(
         } else {
           add_edge(source_entity, host_ent)
         }
-      @ontology.DerivedDef::KeyedProjection(source_entity~, ..) =>
+      @ontology.DerivedDef::KeyedProjection(source_entity~, extra_sources~, ..) => {
         if source_entity == host_ent {
           self_reverse_loop[host_ent] = true
         } else {
           add_edge(source_entity, host_ent)
         }
+        for es in extra_sources {
+          if es.source_entity == host_ent {
+            self_reverse_loop[host_ent] = true
+          } else {
+            add_edge(es.source_entity, host_ent)
+          }
+        }
+      }
       @ontology.DerivedDef::Lookup(target_entity~, ..) =>
         if target_entity == host_ent {
           self_reverse_loop[host_ent] = true
@@ -190,12 +198,27 @@ fn compute_required_scc_gates(
       let host_ent = col_ref.entity
       match def {
         @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
-        | @ontology.DerivedDef::Extremum(source_entity~, ..)
-        | @ontology.DerivedDef::KeyedProjection(source_entity~, ..) =>
+        | @ontology.DerivedDef::Extremum(source_entity~, ..) =>
           if source_entity == cur && !footprint.contains(host_ent) {
             footprint[host_ent] = true
             queue.push(host_ent)
           }
+        @ontology.DerivedDef::KeyedProjection(
+          source_entity~,
+          extra_sources~,
+          ..
+        ) => {
+          if source_entity == cur && !footprint.contains(host_ent) {
+            footprint[host_ent] = true
+            queue.push(host_ent)
+          }
+          for es in extra_sources {
+            if es.source_entity == cur && !footprint.contains(host_ent) {
+              footprint[host_ent] = true
+              queue.push(host_ent)
+            }
+          }
+        }
         @ontology.DerivedDef::Lookup(target_entity~, ..) => {
           if host_ent == cur && !footprint.contains(target_entity) {
             footprint[target_entity] = true
@@ -317,10 +340,16 @@ fn derive_isolation_levels(
     match def {
       @ontology.DerivedDef::SameRowScalar(..) => ()
       @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
-      | @ontology.DerivedDef::Extremum(source_entity~, ..)
-      | @ontology.DerivedDef::KeyedProjection(source_entity~, ..) => {
+      | @ontology.DerivedDef::Extremum(source_entity~, ..) => {
         cross_table_ivm_entities[host_ent] = true
         cross_table_ivm_entities[source_entity] = true
+      }
+      @ontology.DerivedDef::KeyedProjection(source_entity~, extra_sources~, ..) => {
+        cross_table_ivm_entities[host_ent] = true
+        cross_table_ivm_entities[source_entity] = true
+        for es in extra_sources {
+          cross_table_ivm_entities[es.source_entity] = true
+        }
       }
       @ontology.DerivedDef::Lookup(target_entity~, ..) => {
         cross_table_ivm_entities[host_ent] = true
@@ -747,7 +776,12 @@ fn synthesize_indexes(
           vector_metric: None,
           reason: "ivm_lookup:\{col_ref.entity}.\{col_ref.col}",
         })
-      @ontology.DerivedDef::KeyedProjection(source_entity~, key_cols~, ..) => {
+      @ontology.DerivedDef::KeyedProjection(
+        source_entity~,
+        key_cols~,
+        extra_sources~,
+        ..
+      ) => {
         let cols : Array[(String, @ontology.SortDir)] = []
         for k in key_cols {
           cols.push((k, @ontology.SortDir::AscNullsFirst))
@@ -762,6 +796,23 @@ fn synthesize_indexes(
           vector_metric: None,
           reason: "ivm_keyed_projection:\{col_ref.entity}.\{col_ref.col}",
         })
+        for es_idx = 0; es_idx < extra_sources.length(); es_idx = es_idx + 1 {
+          let es = extra_sources[es_idx]
+          let ecols : Array[(String, @ontology.SortDir)] = []
+          for k in es.key_cols {
+            ecols.push((k, @ontology.SortDir::AscNullsFirst))
+          }
+          ecols.push(("id", @ontology.SortDir::AscNullsFirst))
+          add_idx({
+            name: "idx_\{es.source_entity}_kp\{es_idx}_\{col_ref.entity}_\{col_ref.col}",
+            entity: es.source_entity,
+            cols: ReadOnlyArray::from_array(ecols),
+            unique: false,
+            partial_where: None,
+            vector_metric: None,
+            reason: "ivm_keyed_projection:\{col_ref.entity}.\{col_ref.col}",
+          })
+        }
       }
       @ontology.DerivedDef::SameRowScalar(..) => ()
     }

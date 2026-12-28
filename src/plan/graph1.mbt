@@ -208,6 +208,283 @@ fn add_state_to_entity(ctx : CompileCtx, ent : String, st : String) -> Unit {
 }
 
 ///|
+fn is_immediate_immutable_superkey(
+  ctx : CompileCtx,
+  source_ent : String,
+  key_set : Map[String, Bool],
+) -> Bool {
+  if key_set.contains("id") {
+    return true
+  }
+  for uq in ctx.unique_constraints {
+    if uq.entity == source_ent &&
+      uq.mode == UniqueMode::ImmediateImmutable &&
+      uq.cols.length() > 0 {
+      let mut all_in = true
+      for c in uq.cols {
+        if !key_set.contains(c) {
+          all_in = false
+          break
+        }
+      }
+      if all_in {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+fn is_col_determined_by_keys_on_source(
+  ctx : CompileCtx,
+  source_ent : String,
+  col : String,
+  key_set : Map[String, Bool],
+  visiting : Map[String, Bool],
+) -> Bool {
+  if key_set.contains(col) {
+    return true
+  }
+  if visiting.contains(col) {
+    return false
+  }
+  match ctx.entities.get(source_ent) {
+    None => false
+    Some(sp) => {
+      for d in sp.derived() {
+        if d.col() == col {
+          match d.def() {
+            @ontology.DerivedDef::SameRowScalar(expr~) => {
+              visiting[col] = true
+              let reads = @ontology.extract_expr_reads(expr)
+              let mut ok = true
+              for cr in reads {
+                if cr.entity != source_ent ||
+                  !is_col_determined_by_keys_on_source(
+                    ctx,
+                    source_ent,
+                    cr.col,
+                    key_set,
+                    visiting,
+                  ) {
+                  ok = false
+                  break
+                }
+              }
+              visiting.remove(col)
+              return ok
+            }
+            _ => return false
+          }
+        }
+      }
+      false
+    }
+  }
+}
+
+///|
+fn expr_trivially_fd_by_keys(
+  ctx : CompileCtx,
+  source_ent : String,
+  expr : @ontology.Expr,
+  key_set : Map[String, Bool],
+) -> Bool {
+  let reads = @ontology.extract_expr_reads(expr)
+  for cr in reads {
+    if cr.entity != source_ent {
+      return false
+    }
+    let visiting : Map[String, Bool] = Map([])
+    if !is_col_determined_by_keys_on_source(
+        ctx,
+        source_ent,
+        cr.col,
+        key_set,
+        visiting,
+      ) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn expr_eq_modulo_entity(a : @ontology.Expr, b : @ontology.Expr) -> Bool {
+  match (a, b) {
+    (
+      @ontology.Expr::TargetCol(col=ca, ..),
+      @ontology.Expr::TargetCol(col=cb, ..),
+    ) => ca == cb
+    (@ontology.Expr::Unary(oa, ea), @ontology.Expr::Unary(ob, eb)) =>
+      oa == ob && expr_eq_modulo_entity(ea, eb)
+    (@ontology.Expr::Binary(oa, la, ra), @ontology.Expr::Binary(ob, lb, rb)) =>
+      oa == ob && expr_eq_modulo_entity(la, lb) && expr_eq_modulo_entity(ra, rb)
+    (
+      @ontology.Expr::IfElse(cond=ca, then_expr=ta, else_expr=ea),
+      @ontology.Expr::IfElse(cond=cb, then_expr=tb, else_expr=eb),
+    ) =>
+      expr_eq_modulo_entity(ca, cb) &&
+      expr_eq_modulo_entity(ta, tb) &&
+      expr_eq_modulo_entity(ea, eb)
+    (
+      @ontology.Expr::VisibleOr(col_expr=ca, fallback=fa),
+      @ontology.Expr::VisibleOr(col_expr=cb, fallback=fb),
+    ) => expr_eq_modulo_entity(ca, cb) && expr_eq_modulo_entity(fa, fb)
+    _ => a == b
+  }
+}
+
+///|
+fn validate_kp_source_stream(
+  ctx : CompileCtx,
+  host_ent : String,
+  host_col : String,
+  source_entity : String,
+  key_cols : ReadOnlyArray[String],
+  value_expr : @ontology.Expr,
+  reducer : @ontology.ProjectionReducer?,
+  filter : @ontology.Expr?,
+  has_multiple_sources : Bool,
+  seen : Map[@ontology.ColRef, Bool],
+  deps : Array[@ontology.ColRef],
+) -> Unit raise PlanError {
+  if !ctx.entities.contains(source_entity) {
+    raise PlanError::UnknownEntity(
+      entity=source_entity,
+      context="KeyedProjection(\{host_ent}.\{host_col})",
+    )
+  }
+  if key_cols.length() == 0 {
+    raise PlanError::EmptyKeyInKeyedProjection(entity=host_ent, col=host_col)
+  }
+  let key_set : Map[String, Bool] = Map([])
+  for kcol in key_cols {
+    if key_set.contains(kcol) {
+      raise PlanError::KeyedProjectionKeyAlignmentError(
+        entity=host_ent,
+        col=host_col,
+        key_col=kcol,
+        reason="duplicate key column in KeyedProjection",
+      )
+    }
+    key_set[kcol] = true
+    if kcol != "id" {
+      let kcr = @ontology.ColRef::new(source_entity, kcol)
+      let sdecl = match ctx.columns.get(kcr) {
+        Some(c) => c
+        None =>
+          raise PlanError::UnknownColumn(
+            entity=source_entity,
+            col=kcol,
+            context="KeyedProjection.key_col",
+          )
+      }
+      if !is_immutable_non_null_col(ctx, source_entity, kcol) {
+        raise PlanError::MutableKeyInKeyedProjection(
+          entity=host_ent,
+          col=host_col,
+          key_col=kcol,
+        )
+      }
+      // Verify host table key column alignment (exists, immutable non-null, identical value_type)
+      let hcr = @ontology.ColRef::new(host_ent, kcol)
+      let hdecl = match ctx.columns.get(hcr) {
+        Some(c) => c
+        None =>
+          raise PlanError::KeyedProjectionKeyAlignmentError(
+            entity=host_ent,
+            col=host_col,
+            key_col=kcol,
+            reason="host projection entity missing aligned key column",
+          )
+      }
+      if !is_immutable_non_null_col(ctx, host_ent, kcol) {
+        raise PlanError::KeyedProjectionKeyAlignmentError(
+          entity=host_ent,
+          col=host_col,
+          key_col=kcol,
+          reason="host projection key column must be immutable non-null Fact or ImmutableRef",
+        )
+      }
+      if hdecl.value_type != sdecl.value_type {
+        raise PlanError::KeyedProjectionKeyAlignmentError(
+          entity=host_ent,
+          col=host_col,
+          key_col=kcol,
+          reason="host projection key column value_type mismatch with source",
+        )
+      }
+      add_col_if_new(seen, deps, kcr)
+    } else {
+      add_col_if_new(seen, deps, @ontology.ColRef::new(source_entity, "id"))
+    }
+  }
+  // Validate value_expr has no cross-row/cross-entity reads or external input
+  if @ontology.expr_has_cross_row_or_entity_read(value_expr, source_entity) ||
+    @ontology.expr_uses_external_input(value_expr) {
+    raise PlanError::KeyedProjectionFdViolation(
+      entity=host_ent,
+      col=host_col,
+      reason="value_expr cannot read cross-row, cross-entity, or external inputs",
+    )
+  }
+  add_expr_cols_if_new(seen, deps, value_expr)
+  match filter {
+    Some(f) => {
+      if @ontology.expr_has_cross_row_or_entity_read(f, source_entity) ||
+        @ontology.expr_uses_external_input(f) {
+        raise PlanError::KeyedProjectionFdViolation(
+          entity=host_ent,
+          col=host_col,
+          reason="filter cannot read cross-row, cross-entity, or external inputs",
+        )
+      }
+      add_expr_cols_if_new(seen, deps, f)
+    }
+    None => ()
+  }
+  match reducer {
+    Some(@ontology.ProjectionReducer::Count) => ()
+    Some(@ontology.ProjectionReducer::Sum(e)) => {
+      if @ontology.expr_has_cross_row_or_entity_read(e, source_entity) ||
+        @ontology.expr_uses_external_input(e) {
+        raise PlanError::KeyedProjectionFdViolation(
+          entity=host_ent,
+          col=host_col,
+          reason="Sum reducer expression cannot read cross-row, cross-entity, or external inputs",
+        )
+      }
+      add_expr_cols_if_new(seen, deps, e)
+    }
+    None => {
+      // Non-reduced value_expr MUST be functionally determined by immediate immutable `key_cols`
+      // (strictly excluding `DeferredMutable` unique constraints as FD basis, D-05.3).
+      let trivial_fd = expr_trivially_fd_by_keys(
+        ctx, source_entity, value_expr, key_set,
+      )
+      if has_multiple_sources {
+        if !trivial_fd {
+          raise PlanError::KeyedProjectionFdViolation(
+            entity=host_ent,
+            col=host_col,
+            reason="multi-source KeyedProjection with reducer=None requires key-only functional dependency",
+          )
+        }
+      } else if !trivial_fd &&
+        !is_immediate_immutable_superkey(ctx, source_entity, key_set) {
+        raise PlanError::KeyedProjectionFdViolation(
+          entity=host_ent,
+          col=host_col,
+          reason="value_expr with reducer=None is not functionally determined by an immediate immutable key on \{source_entity} (DeferredMutable unique keys are forbidden)",
+        )
+      }
+    }
+  }
+}
+
+///|
 fn validate_and_build_graph1(
   ctx : CompileCtx,
 ) -> (
@@ -217,6 +494,7 @@ fn validate_and_build_graph1(
 ) raise PlanError {
   let direct_deps_map : Map[@ontology.ColRef, Array[@ontology.ColRef]] = Map([])
   let derived_nodes : Array[@ontology.ColRef] = []
+  let host_kp_keys : Map[String, ReadOnlyArray[String]] = Map([])
 
   for ent_name in ctx.entity_names {
     let ent_spec = ctx.entities[ent_name]
@@ -449,42 +727,116 @@ fn validate_and_build_graph1(
           key_cols~,
           value_expr~,
           reducer~,
+          filter~,
+          extra_sources~,
         ) => {
-          if !ctx.entities.contains(source_entity) {
-            raise PlanError::UnknownEntity(
-              entity=source_entity,
-              context="KeyedProjection(\{d.entity()}.\{d.col()})",
-            )
-          }
-          for kcol in key_cols {
-            let kcr = @ontology.ColRef::new(source_entity, kcol)
-            if !ctx.columns.contains(kcr) {
-              raise PlanError::UnknownColumn(
-                entity=source_entity,
-                col=kcol,
-                context="KeyedProjection.key_col",
-              )
+          let has_multi = extra_sources.length() > 0
+          validate_kp_source_stream(
+            ctx,
+            d.entity(),
+            d.col(),
+            source_entity,
+            key_cols,
+            value_expr,
+            reducer,
+            filter,
+            has_multi,
+            seen,
+            deps,
+          )
+          // Ensure all `KeyedProjection` columns on the same host entity align to identical `key_cols`
+          match host_kp_keys.get(d.entity()) {
+            None => host_kp_keys[d.entity()] = key_cols
+            Some(prev_keys) => {
+              let mut same = prev_keys.length() == key_cols.length()
+              if same {
+                for ki = 0; ki < prev_keys.length(); ki = ki + 1 {
+                  if prev_keys[ki] != key_cols[ki] {
+                    same = false
+                    break
+                  }
+                }
+              }
+              if !same {
+                raise PlanError::KeyedProjectionKeyAlignmentError(
+                  entity=d.entity(),
+                  col=d.col(),
+                  key_col=if key_cols.length() > 0 { key_cols[0] } else { "" },
+                  reason="all KeyedProjection columns on the same entity must share identical key_cols",
+                )
+              }
             }
-            if !is_immutable_non_null_col(ctx, source_entity, kcol) {
-              raise PlanError::MutableKeyInKeyedProjection(
+          }
+          // Validate all extra_sources for multi-source confluence
+          for es in extra_sources {
+            let mut same_keys = es.key_cols.length() == key_cols.length()
+            if same_keys {
+              for ki = 0; ki < key_cols.length(); ki = ki + 1 {
+                if es.key_cols[ki] != key_cols[ki] {
+                  same_keys = false
+                  break
+                }
+              }
+            }
+            if !same_keys {
+              raise PlanError::KeyedProjectionKeyAlignmentError(
                 entity=d.entity(),
                 col=d.col(),
-                key_col=kcol,
+                key_col=if es.key_cols.length() > 0 {
+                  es.key_cols[0]
+                } else {
+                  ""
+                },
+                reason="extra_source key_cols must match primary key_cols",
               )
             }
-            add_col_if_new(seen, deps, kcr)
-          }
-          add_expr_cols_if_new(seen, deps, value_expr)
-          match reducer {
-            Some(@ontology.ProjectionReducer::Sum(e)) =>
-              add_expr_cols_if_new(seen, deps, e)
-            _ => ()
+            // Reducer kinds must match across sources
+            let reducer_compatible = match (reducer, es.reducer) {
+              (None, None) => true
+              (
+                Some(@ontology.ProjectionReducer::Count),
+                Some(@ontology.ProjectionReducer::Count),
+              ) => true
+              (
+                Some(@ontology.ProjectionReducer::Sum(_)),
+                Some(@ontology.ProjectionReducer::Sum(_)),
+              ) => true
+              _ => false
+            }
+            if !reducer_compatible {
+              raise PlanError::KeyedProjectionFdViolation(
+                entity=d.entity(),
+                col=d.col(),
+                reason="extra_source reducer kind must match primary KeyedProjection reducer",
+              )
+            }
+            if reducer is None &&
+              !expr_eq_modulo_entity(value_expr, es.value_expr) {
+              raise PlanError::KeyedProjectionFdViolation(
+                entity=d.entity(),
+                col=d.col(),
+                reason="multi-source KeyedProjection with reducer=None requires identical key-only value_expr across sources",
+              )
+            }
+            validate_kp_source_stream(
+              ctx,
+              d.entity(),
+              d.col(),
+              es.source_entity,
+              es.key_cols,
+              es.value_expr,
+              es.reducer,
+              es.filter,
+              true,
+              seen,
+              deps,
+            )
           }
         }
       }
 
       for dep in deps {
-        if !ctx.columns.contains(dep) {
+        if dep.col != "id" && !ctx.columns.contains(dep) {
           raise PlanError::UnknownColumn(
             entity=dep.entity,
             col=dep.col,

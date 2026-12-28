@@ -92,6 +92,54 @@ pub fn acc_false_col_name(col : String) -> String {
 }
 
 ///|
+/// Hidden Z-Set multiplicity column name `"_kp_multiplicity"` (`BIGINT`) for `KeyedProjection` entities.
+pub fn kp_multiplicity_col_name() -> String {
+  "_kp_multiplicity"
+}
+
+///|
+/// Infers the persistent wide accumulator scale `s_in` for a `KeyedProjection` `Sum` column.
+pub fn infer_kp_sum_accumulator_scale(
+  host_entity : String,
+  derived_col : String,
+  reducer : @ontology.ProjectionReducer?,
+  extra_sources : ReadOnlyArray[@ontology.KeyedProjectionSource],
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> Int32 {
+  let mut best = match
+    col_types.get(@ontology.ColRef::new(host_entity, derived_col)) {
+    Some(@ontology.ColumnValueType::Decimal(scale~, ..)) =>
+      if scale < 0 {
+        0
+      } else {
+        scale
+      }
+    _ => 0
+  }
+  match reducer {
+    Some(@ontology.ProjectionReducer::Sum(e)) => {
+      let es = infer_expr_decimal_scale(e, col_types)
+      if es > best {
+        best = es
+      }
+    }
+    _ => ()
+  }
+  for esrc in extra_sources {
+    match esrc.reducer {
+      Some(@ontology.ProjectionReducer::Sum(e)) => {
+        let es = infer_expr_decimal_scale(e, col_types)
+        if es > best {
+          best = es
+        }
+      }
+      _ => ()
+    }
+  }
+  best
+}
+
+///|
 /// Infers the persistent wide accumulator scale `s_in` for a `GroupAggregate` column.
 pub fn infer_agg_accumulator_scale(
   host_entity : String,
@@ -180,6 +228,17 @@ fn pg_derived_default_clause(
               _ => ()
             }
           }
+        @ontology.DerivedDef::KeyedProjection(reducer~, ..) =>
+          match reducer {
+            Some(@ontology.ProjectionReducer::Count)
+            | Some(@ontology.ProjectionReducer::Sum(_)) =>
+              match col.value_type {
+                @ontology.ColumnValueType::Int64
+                | @ontology.ColumnValueType::Decimal(..) => return " DEFAULT 0"
+                _ => ()
+              }
+            None => ()
+          }
         _ => ()
       }
     }
@@ -223,9 +282,44 @@ pub fn compile_entity_table_ddl(
     }
   }
 
-  // Persistent hidden wide-accumulator & boolean-counter columns for IVM (D-05.4)
+  // Persistent hidden wide-accumulator, boolean-counter, & KeyedProjection Z-Set multiplicity columns (D-05.3/4)
+  let mut has_kp = false
+  let mut kp_key_cols : ReadOnlyArray[String] = ReadOnlyArray::from_array([])
   for d in spec.derived() {
     match d.def() {
+      @ontology.DerivedDef::KeyedProjection(
+        key_cols~,
+        reducer~,
+        extra_sources~,
+        ..
+      ) => {
+        if !has_kp {
+          has_kp = true
+          kp_key_cols = key_cols
+          let mult_col = quote_pg_ident(kp_multiplicity_col_name())
+          buf.write_string(",\n  \{mult_col} BIGINT NOT NULL DEFAULT 0")
+        }
+        match reducer {
+          Some(@ontology.ProjectionReducer::Sum(_)) =>
+            match col_types.get(@ontology.ColRef::new(spec.name(), d.col())) {
+              Some(@ontology.ColumnValueType::Decimal(..)) => {
+                let s_in = infer_kp_sum_accumulator_scale(
+                  spec.name(),
+                  d.col(),
+                  reducer,
+                  extra_sources,
+                  col_types,
+                )
+                let sum_col = quote_pg_ident(acc_sum_col_name(d.col()))
+                buf.write_string(
+                  ",\n  \{sum_col} NUMERIC(38, \{s_in}) NOT NULL DEFAULT 0",
+                )
+              }
+              _ => ()
+            }
+          _ => ()
+        }
+      }
       @ontology.DerivedDef::GroupAggregate(agg~, ..) =>
         match agg {
           @ontology.AggOp::Average(..) => {
@@ -324,6 +418,40 @@ pub fn compile_entity_table_ddl(
       if uq.mode == @plan.UniqueMode::DeferredMutable {
         buf.write_string(" DEFERRABLE INITIALLY DEFERRED")
       }
+    }
+  }
+
+  // Natural-key UNIQUE constraint for `KeyedProjection` entities (`ON CONFLICT` target, D-05.3)
+  if has_kp && !(kp_key_cols.length() == 1 && kp_key_cols[0] == "id") {
+    let mut already_unique = false
+    for uq in uniques {
+      if uq.entity == spec.name() &&
+        !uq.is_symmetric &&
+        uq.mode == @plan.UniqueMode::ImmediateImmutable &&
+        uq.cols.length() == kp_key_cols.length() {
+        let mut same = true
+        for ki = 0; ki < kp_key_cols.length(); ki = ki + 1 {
+          if uq.cols[ki] != kp_key_cols[ki] {
+            same = false
+            break
+          }
+        }
+        if same {
+          already_unique = true
+          break
+        }
+      }
+    }
+    if !already_unique {
+      let uq_name = quote_pg_ident("_kp_nat_key_\{spec.name()}")
+      buf.write_string(",\n  CONSTRAINT \{uq_name} UNIQUE (")
+      for ki = 0; ki < kp_key_cols.length(); ki = ki + 1 {
+        if ki > 0 {
+          buf.write_string(", ")
+        }
+        buf.write_string(quote_pg_ident(kp_key_cols[ki]))
+      }
+      buf.write_string(")")
     }
   }
 

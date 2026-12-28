@@ -434,12 +434,554 @@ fn parse_decoded_tuple_to_sql_values(
 }
 
 ///|
+/// Deterministic stable primary key for a `KeyedProjection` entity row matching PG SQL
+/// (`id` directly when `key_cols == ["id"]`, else `"kp:" + sha256(escaped_tuple)`).
+fn kp_deterministic_row_id(
+  key_cols : ReadOnlyArray[String],
+  parts : Array[String],
+) -> String {
+  if key_cols.length() == 1 && key_cols[0] == "id" {
+    parts[0]
+  } else {
+    "kp:\{hash_group_key_tuple(parts)}"
+  }
+}
+
+///|
+fn kp_expr_only_reads_keys(
+  expr : @ontology.Expr,
+  source_entity : String,
+  key_cols : ReadOnlyArray[String],
+) -> Bool {
+  let kset : Map[String, Bool] = Map([])
+  for k in key_cols {
+    kset[k] = true
+  }
+  for cr in @ontology.extract_expr_reads(expr) {
+    if cr.entity != source_entity || !kset.contains(cr.col) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Computes merged layer-end net multiplicity & column deltas across ALL `KeyedProjection`
+/// columns and ALL source streams (`source_entity` + `extra_sources`) of `host_spec`,
+/// executes `IvmKeyedProjectionMerge` + (when needed) `IvmKeyedProjectionDeleteZero`,
+/// and synchronizes `nxt`, `touched_ids_by_ent`, `updated_max_version_by_ent`,
+/// `touched_ent_rows`, and `scalar_refreshed_rows`.
+async fn Engine::execute_kp_layer_merge_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  host_spec : @ontology.EntitySpec,
+  s0 : MemState,
+  nxt : MemState,
+  touched_ent_rows : Map[String, Map[String, Bool]],
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+  updated_max_version_by_ent : Map[String, Int64],
+  scalar_refreshed_rows : Map[String, Map[String, Bool]],
+) -> Unit raise EngineError {
+  let host_ent = host_spec.name()
+  let (key_cols, kp_cols) = @sql_compiler.kp_entity_columns(host_spec)
+  if key_cols.length() == 0 || kp_cols.length() == 0 {
+    return
+  }
+  let is_pk_key = key_cols.length() == 1 && key_cols[0] == "id"
+  let p = kp_cols.length()
+
+  // Extract `(escaped_kstr, kp_id, kvals)` for a source row on `st`
+  fn extract_src_kp_key(
+    st : MemState,
+    src_ent : String,
+    srid : String,
+  ) -> (String, String, Array[@driver.SqlValue])? raise EngineError {
+    if st.get_row(src_ent, srid) is None {
+      return None
+    }
+    let vals : Array[@driver.SqlValue] = []
+    let parts : Array[String] = []
+    for kc in key_cols {
+      let v = if kc == "id" {
+        @driver.SqlValue::Text(srid)
+      } else {
+        eval_cell_on_state(self, st, src_ent, srid, kc)
+      }
+      match sql_value_as_string(v) {
+        Some(ps) => {
+          vals.push(v)
+          parts.push(ps)
+        }
+        None => return None
+      }
+    }
+    let kstr = encode_escaped_tuple(parts)
+    let kp_id = kp_deterministic_row_id(key_cols, parts)
+    Some((kstr, kp_id, vals))
+  }
+
+  let key_info : Map[String, (String, Array[@driver.SqlValue])] = Map([])
+  let net_mult : Map[String, Int64] = Map([])
+  let col_int_deltas : Array[Map[String, Int64]] = Array::makei(p, fn(_) {
+    Map([])
+  })
+  let col_dec_deltas : Array[Map[String, (@bigint.BigInt, Int32)]] = Array::makei(
+    p,
+    fn(_) { Map([]) },
+  )
+  let col_has_val : Array[Map[String, Bool]] = Array::makei(p, fn(_) { Map([]) })
+  let col_val_map : Array[Map[String, @driver.SqlValue]] = Array::makei(p, fn(
+    _,
+  ) {
+    Map([])
+  })
+  let mut any_negative_mult = false
+
+  // Map each `kp_cols[j]` to its full `DerivedDef::KeyedProjection`
+  let kp_defs : Array[
+    (
+      String,
+      @ontology.Expr,
+      @ontology.ProjectionReducer?,
+      @ontology.Expr?,
+      ReadOnlyArray[@ontology.KeyedProjectionSource],
+    ),
+  ] = []
+  for j = 0; j < p; j = j + 1 {
+    let col_name = kp_cols[j].0
+    for d in host_spec.derived() {
+      if d.col() == col_name {
+        match d.def() {
+          @ontology.DerivedDef::KeyedProjection(
+            source_entity~,
+            value_expr~,
+            reducer~,
+            filter~,
+            extra_sources~,
+            ..
+          ) =>
+            kp_defs.push(
+              (source_entity, value_expr, reducer, filter, extra_sources),
+            )
+          _ => ()
+        }
+      }
+    }
+  }
+  if kp_defs.length() != p {
+    return
+  }
+
+  for j = 0; j < p; j = j + 1 {
+    let (primary_src, primary_val, primary_red, primary_flt, extra_srcs) = kp_defs[j]
+    let (_, _, cty, _) = kp_cols[j]
+    let is_dec = match cty {
+      @ontology.ColumnValueType::Decimal(..) => true
+      _ => false
+    }
+    let target_div_scale = match cty {
+      @ontology.ColumnValueType::Decimal(scale~, ..) => Some(scale)
+      _ => None
+    }
+    let streams : Array[
+      (String, @ontology.Expr, @ontology.ProjectionReducer?, @ontology.Expr?),
+    ] = [(primary_src, primary_val, primary_red, primary_flt)]
+    for es in extra_srcs {
+      streams.push((es.source_entity, es.value_expr, es.reducer, es.filter))
+    }
+
+    for stream in streams {
+      let (src_ent, vexpr, red, flt) = stream
+      let touched_src : Array[String] = []
+      match touched_ent_rows.get(src_ent) {
+        Some(rm) =>
+          for srid, _ in rm {
+            touched_src.push(srid)
+          }
+        None => ()
+      }
+      touched_src.sort_by(String::lexical_compare)
+      if touched_src.length() == 0 {
+        continue
+      }
+      let is_fd1 = match red {
+        None => kp_expr_only_reads_keys(vexpr, src_ent, key_cols)
+        _ => false
+      }
+
+      for srid in touched_src {
+        let old_key = extract_src_kp_key(s0, src_ent, srid)
+        let new_key = extract_src_kp_key(nxt, src_ent, srid)
+        let old_active = match old_key {
+          None => false
+          Some(_) =>
+            match flt {
+              None => true
+              Some(f) =>
+                sql_value_as_bool(
+                  eval_expr_on_single_state(self, s0, f, src_ent, srid),
+                ) ==
+                Some(true)
+            }
+        }
+        let new_active = match new_key {
+          None => false
+          Some(_) =>
+            match flt {
+              None => true
+              Some(f) =>
+                sql_value_as_bool(
+                  eval_expr_on_single_state(self, nxt, f, src_ent, srid),
+                ) ==
+                Some(true)
+            }
+        }
+        if !old_active && !new_active {
+          continue
+        }
+        let (kstr, kp_id, kvals) = match new_key {
+          Some(t) => t
+          None =>
+            match old_key {
+              Some(t) => t
+              None => continue
+            }
+        }
+        if !key_info.contains(kstr) {
+          key_info[kstr] = (kp_id, kvals)
+        }
+        let row_md : Int64 = (if new_active { 1L } else { 0L }) -
+          (if old_active { 1L } else { 0L })
+        if row_md < 0L {
+          any_negative_mult = true
+        }
+        net_mult[kstr] = net_mult.get(kstr).unwrap_or(0L) + row_md
+
+        match red {
+          Some(@ontology.ProjectionReducer::Count) =>
+            col_int_deltas[j][kstr] = col_int_deltas[j].get(kstr).unwrap_or(0L) +
+              row_md
+          Some(@ontology.ProjectionReducer::Sum(se)) => {
+            if old_active {
+              let ov = eval_expr_on_single_state(
+                self,
+                s0,
+                se,
+                src_ent,
+                srid,
+                target_div_scale~,
+              )
+              if is_dec {
+                match sql_value_as_decimal_pair(ov) {
+                  Some((u, sc)) =>
+                    match col_dec_deltas[j].get(kstr) {
+                      None => col_dec_deltas[j][kstr] = (-u, sc)
+                      Some((au, asc)) =>
+                        col_dec_deltas[j][kstr] = decimal_sub(au, asc, u, sc)
+                    }
+                  None => ()
+                }
+              } else {
+                let n = sql_value_as_int64(ov).unwrap_or(0L)
+                col_int_deltas[j][kstr] = col_int_deltas[j]
+                  .get(kstr)
+                  .unwrap_or(0L) -
+                  n
+              }
+            }
+            if new_active {
+              let nv = eval_expr_on_single_state(
+                self,
+                nxt,
+                se,
+                src_ent,
+                srid,
+                target_div_scale~,
+              )
+              if is_dec {
+                match sql_value_as_decimal_pair(nv) {
+                  Some((u, sc)) =>
+                    match col_dec_deltas[j].get(kstr) {
+                      None => col_dec_deltas[j][kstr] = (u, sc)
+                      Some((au, asc)) =>
+                        col_dec_deltas[j][kstr] = decimal_add(au, asc, u, sc)
+                    }
+                  None => ()
+                }
+              } else {
+                let n = sql_value_as_int64(nv).unwrap_or(0L)
+                col_int_deltas[j][kstr] = col_int_deltas[j]
+                  .get(kstr)
+                  .unwrap_or(0L) +
+                  n
+              }
+            }
+          }
+          None =>
+            if new_active {
+              let nv = eval_expr_on_single_state(
+                self,
+                nxt,
+                vexpr,
+                src_ent,
+                srid,
+                target_div_scale~,
+              )
+              col_has_val[j][kstr] = true
+              col_val_map[j][kstr] = nv
+            } else if old_active && !is_fd1 {
+              // FD-2 superkey row became inactive: clear value unless another stream set it active
+              if !col_has_val[j].contains(kstr) {
+                col_has_val[j][kstr] = true
+                col_val_map[j][kstr] = @driver.SqlValue::Null
+              }
+            }
+        }
+      }
+    }
+  }
+
+  // Filter to keys with non-zero net multiplicity or any column change, sorted by `kp_id COLLATE "C" ASC`
+  let zero_bi = @bigint.BigInt::from_int(0)
+  let active_kstrs : Array[(String, String)] = []
+  for kstr, info in key_info {
+    let nm = net_mult.get(kstr).unwrap_or(0L)
+    let mut changed = nm != 0L
+    if !changed {
+      for j = 0; j < p; j = j + 1 {
+        let (_, red, cty, _) = kp_cols[j]
+        match red {
+          Some(@ontology.ProjectionReducer::Count) =>
+            if col_int_deltas[j].get(kstr).unwrap_or(0L) != 0L {
+              changed = true
+              break
+            }
+          Some(@ontology.ProjectionReducer::Sum(_)) =>
+            match cty {
+              @ontology.ColumnValueType::Decimal(..) =>
+                match col_dec_deltas[j].get(kstr) {
+                  Some((u, _)) =>
+                    if u != zero_bi {
+                      changed = true
+                      break
+                    }
+                  None => ()
+                }
+              _ =>
+                if col_int_deltas[j].get(kstr).unwrap_or(0L) != 0L {
+                  changed = true
+                  break
+                }
+            }
+          None =>
+            if col_has_val[j].get(kstr).unwrap_or(false) {
+              changed = true
+              break
+            }
+        }
+      }
+    }
+    if changed {
+      active_kstrs.push((info.0, kstr))
+    }
+  }
+  if active_kstrs.length() == 0 {
+    return
+  }
+  active_kstrs.sort_by(fn(a, b) { a.0.lexical_compare(b.0) })
+
+  let kp_ids_arr : Array[String] = []
+  let key_val_cols : Array[Array[@driver.SqlValue]] = Array::makei(
+    key_cols.length(),
+    fn(_) { [] },
+  )
+  let net_mult_arr : Array[Int64] = []
+  let kstr_by_kp_id : Map[String, String] = Map([])
+  for pair in active_kstrs {
+    let kp_id = pair.0
+    let kstr = pair.1
+    let (_, kvals) = key_info[kstr]
+    kp_ids_arr.push(kp_id)
+    kstr_by_kp_id[kp_id] = kstr
+    for ki = 0; ki < key_cols.length(); ki = ki + 1 {
+      key_val_cols[ki].push(kvals[ki])
+    }
+    net_mult_arr.push(net_mult.get(kstr).unwrap_or(0L))
+  }
+
+  let params : Array[@driver.SqlValue] = [
+    @driver.SqlValue::Text(encode_pg_text_array(kp_ids_arr)),
+  ]
+  if !is_pk_key {
+    for ki = 0; ki < key_cols.length(); ki = ki + 1 {
+      let ty = self.col_types
+        .get(@ontology.ColRef::new(host_ent, key_cols[ki]))
+        .unwrap_or(@ontology.ColumnValueType::Text)
+      params.push(
+        @driver.SqlValue::Text(encode_pg_sql_value_array(key_val_cols[ki], ty)),
+      )
+    }
+  }
+  params.push(@driver.SqlValue::Text(encode_pg_int64_array(net_mult_arr)))
+
+  for j = 0; j < p; j = j + 1 {
+    let (_, red, cty, _) = kp_cols[j]
+    match red {
+      Some(@ontology.ProjectionReducer::Count) => {
+        let arr : Array[Int64] = []
+        for pair in active_kstrs {
+          arr.push(col_int_deltas[j].get(pair.1).unwrap_or(0L))
+        }
+        params.push(@driver.SqlValue::Text(encode_pg_int64_array(arr)))
+      }
+      Some(@ontology.ProjectionReducer::Sum(_)) =>
+        match cty {
+          @ontology.ColumnValueType::Decimal(..) => {
+            let arr : Array[@driver.SqlValue] = []
+            for pair in active_kstrs {
+              let (u, sc) = col_dec_deltas[j]
+                .get(pair.1)
+                .unwrap_or((zero_bi, 0))
+              arr.push(@driver.SqlValue::decimal_from_unscaled(u, scale=sc))
+            }
+            params.push(
+              @driver.SqlValue::Text(
+                encode_pg_sql_value_array(
+                  arr,
+                  @ontology.ColumnValueType::Decimal(precision=38, scale=0),
+                ),
+              ),
+            )
+          }
+          _ => {
+            let arr : Array[Int64] = []
+            for pair in active_kstrs {
+              arr.push(col_int_deltas[j].get(pair.1).unwrap_or(0L))
+            }
+            params.push(@driver.SqlValue::Text(encode_pg_int64_array(arr)))
+          }
+        }
+      None => {
+        let harr : Array[Bool] = []
+        let varr : Array[@driver.SqlValue] = []
+        for pair in active_kstrs {
+          let h = col_has_val[j].get(pair.1).unwrap_or(false)
+          harr.push(h)
+          varr.push(
+            col_val_map[j].get(pair.1).unwrap_or(@driver.SqlValue::Null),
+          )
+        }
+        params.push(@driver.SqlValue::Text(encode_pg_bool_array(harr)))
+        params.push(
+          @driver.SqlValue::Text(encode_pg_sql_value_array(varr, cty)),
+        )
+      }
+    }
+  }
+
+  let merge_op = @sql_compiler.compile_keyed_projection_merge_op(
+    host_spec,
+    self.col_types,
+  )
+  let merge_sql = match merge_op {
+    @sql_compiler.SqlPlanOp::IvmKeyedProjectionMerge(sql~, ..) => sql
+    _ => ""
+  }
+  let res_rows = tx.query(merge_sql, params) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+
+  let dead_ids : Array[String] = []
+  let hr_map = match scalar_refreshed_rows.get(host_ent) {
+    Some(m) => m
+    None => {
+      let m : Map[String, Bool] = Map([])
+      scalar_refreshed_rows[host_ent] = m
+      m
+    }
+  }
+  let tr_map = match touched_ent_rows.get(host_ent) {
+    Some(m) => m
+    None => {
+      let m : Map[String, Bool] = Map([])
+      touched_ent_rows[host_ent] = m
+      m
+    }
+  }
+
+  for rr in res_rows {
+    let rid = match rr.get_at(0) {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => continue
+    }
+    let ver = sql_value_as_int64(
+      rr.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+    ).unwrap_or(0L)
+    let mult = sql_value_as_int64(
+      rr.get_at(2).unwrap_or(@driver.SqlValue::Int(0L)),
+    ).unwrap_or(0L)
+    if mult <= 0L {
+      dead_ids.push(rid)
+    } else {
+      record_touched_row_and_version(
+        touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid, ver,
+      )
+      hr_map[rid] = true
+      tr_map[rid] = true
+      // Keep `nxt` synchronized for downstream IVM/gates in the same tx
+      let row_map = nxt.ensure_row(host_ent, rid)
+      row_map["id"] = @driver.SqlValue::Text(rid)
+      match kstr_by_kp_id.get(rid) {
+        Some(kstr) =>
+          match key_info.get(kstr) {
+            Some((_, kvals)) =>
+              for ki = 0; ki < key_cols.length(); ki = ki + 1 {
+                if key_cols[ki] != "id" {
+                  row_map[key_cols[ki]] = kvals[ki]
+                }
+              }
+            None => ()
+          }
+        None => ()
+      }
+      row_map["_version"] = @driver.SqlValue::Int(ver)
+      for j = 0; j < p; j = j + 1 {
+        let cname = kp_cols[j].0
+        row_map[cname] = eval_cell_on_state(self, nxt, host_ent, rid, cname)
+      }
+    }
+  }
+
+  if any_negative_mult || dead_ids.length() > 0 {
+    let del_op = @sql_compiler.compile_keyed_projection_delete_zero_op(host_ent)
+    let del_sql = match del_op {
+      @sql_compiler.SqlPlanOp::IvmKeyedProjectionDeleteZero(sql~, ..) => sql
+      _ => ""
+    }
+    let _ = tx.execute(del_sql, [
+      @driver.SqlValue::Text(encode_pg_text_array(dead_ids)),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    match nxt.tables.get(host_ent) {
+      Some(tbl_map) =>
+        for did in dead_ids {
+          tbl_map.remove(did)
+          tr_map[did] = true
+        }
+      None => ()
+    }
+  }
+}
+
+///|
 /// Refreshes all materialized derived columns (`SameRowScalar`, all `GroupAggregate`s,
-/// `Extremum`, and `Lookup`) in `DerivedGraphPlan::topo_order` on the live PostgreSQL 18 transaction.
+/// `Extremum`, `Lookup`, and `KeyedProjection`) in `DerivedGraphPlan::topo_order` on the live PostgreSQL 18 transaction.
 async fn Engine::refresh_all_derived_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
 ) -> Unit raise EngineError {
+  let kp_refreshed_hosts : Map[String, Bool] = Map([])
   for d_cr in self.plan.derived_graph().topo_order {
     match self.derived_defs.get(d_cr) {
       None => ()
@@ -596,7 +1138,61 @@ async fn Engine::refresh_all_derived_in_tx(
           }
         }
       }
-      _ => ()
+      Some(@ontology.DerivedDef::KeyedProjection(..)) =>
+        if !kp_refreshed_hosts.contains(d_cr.entity) {
+          kp_refreshed_hosts[d_cr.entity] = true
+          match self.entity_map.get(d_cr.entity) {
+            Some(host_spec) => {
+              let src_ents : Array[String] = []
+              let src_seen : Map[String, Bool] = Map([])
+              for dd in host_spec.derived() {
+                match dd.def() {
+                  @ontology.DerivedDef::KeyedProjection(
+                    source_entity~,
+                    extra_sources~,
+                    ..
+                  ) => {
+                    if !src_seen.contains(source_entity) {
+                      src_seen[source_entity] = true
+                      src_ents.push(source_entity)
+                    }
+                    for es in extra_sources {
+                      if !src_seen.contains(es.source_entity) {
+                        src_seen[es.source_entity] = true
+                        src_ents.push(es.source_entity)
+                      }
+                    }
+                  }
+                  _ => ()
+                }
+              }
+              let cur_st = self.load_s0_snapshot_in_tx(tx, src_ents)
+              let host_tbl = @sql_compiler.quote_pg_ident(d_cr.entity)
+              let _ = tx.execute("DELETE FROM \{host_tbl}", []) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              let touched_src : Map[String, Map[String, Bool]] = Map([])
+              for se in src_ents {
+                let rm : Map[String, Bool] = Map([])
+                for rid in cur_st.sorted_row_ids(se) {
+                  rm[rid] = true
+                }
+                touched_src[se] = rm
+              }
+              self.execute_kp_layer_merge_in_tx(
+                tx,
+                host_spec,
+                MemState::new(),
+                cur_st,
+                touched_src,
+                Map([]),
+                Map([]),
+                Map([]),
+              )
+            }
+            None => ()
+          }
+        }
     }
   }
 }
@@ -637,6 +1233,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
     }
     for b in births {
       rm[b.0] = true
+      touched_cols[@ontology.ColRef::new(ent, "id")] = true
       for col, _ in b.1 {
         touched_cols[@ontology.ColRef::new(ent, col)] = true
       }
@@ -786,8 +1383,14 @@ async fn Engine::refresh_layer_ivm_in_tx(
   }
 
   let scalar_refreshed_rows : Map[String, Map[String, Bool]] = Map([])
+  let kp_refreshed_hosts : Map[String, Bool] = Map([])
+  let lookup_anchored_keys : Map[(String, String, String, String), Bool] = Map([])
+  let lookup_direct_col_done : Map[@ontology.ColRef, Bool] = Map([])
+  let lookup_reverse_col_done : Map[@ontology.ColRef, Bool] = Map([])
 
-  for d_cr in self.plan.derived_graph().topo_order {
+  let topo_order = self.plan.derived_graph().topo_order
+  for topo_idx = 0; topo_idx < topo_order.length(); topo_idx = topo_idx + 1 {
+    let d_cr = topo_order[topo_idx]
     if !affected_derived.contains(d_cr) {
       continue
     }
@@ -1380,87 +1983,297 @@ async fn Engine::refresh_layer_ivm_in_tx(
             }
           }
         }
-      Some(
-        @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~),
-      ) => {
-        // Direct refresh for touched host rows
-        let host_ids : Array[String] = []
-        match touched_ent_rows.get(d_cr.entity) {
-          Some(rm) =>
-            for rid, _ in rm {
-              host_ids.push(rid)
-            }
-          None => ()
-        }
-        if host_ids.length() > 0 {
-          host_ids.sort_by(String::lexical_compare)
-          let op = @sql_compiler.compile_lookup_refresh_op(
-            d_cr.entity,
-            d_cr.col,
-            target_entity,
-            pointer_fk.child_fk_col,
-            pointer_fk.parent_ref_col,
-            target_col,
-          )
-          let sql = match op {
-            @sql_compiler.SqlPlanOp::IvmLookupRefresh(sql~, ..) => sql
-            _ => ""
-          }
-          let _ = tx.execute(sql, [
-            @driver.SqlValue::Text(encode_pg_text_array(host_ids)),
-          ]) catch {
-            err => raise map_tx_error(err, tx, during_commit=false)
+      Some(@ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, ..)) => {
+        // Compute derived columns still pending later in `topo_order` so we only
+        // batch Lookup columns whose target columns are already finalized.
+        let pending_derived : Map[@ontology.ColRef, Bool] = Map([])
+        for pi = topo_idx + 1; pi < topo_order.length(); pi = pi + 1 {
+          let pcr = topo_order[pi]
+          if affected_derived.contains(pcr) {
+            pending_derived[pcr] = true
           }
         }
-        // Reverse refresh for hosts pointing to touched target rows
-        let target_ids : Array[String] = []
-        match touched_ent_rows.get(target_entity) {
-          Some(rm) =>
-            for rid, _ in rm {
-              target_ids.push(rid)
+        let akey = (
+          d_cr.entity,
+          pointer_fk.child_fk_col,
+          target_entity,
+          pointer_fk.parent_ref_col,
+        )
+
+        // 1. Host birth or pointer switch: execute Target Write Version-Bump Anchor
+        //    (`UPDATE "Target" SET "_version" = "_version" + 1 WHERE "<parent_ref_col>" = ... RETURNING _row_id, _new_ver`)
+        //    then refresh ALL ready Lookup columns sharing this pointer in ONE atomic `UPDATE`.
+        if !lookup_direct_col_done.contains(d_cr) {
+          let host_born = net_births.get(d_cr.entity).unwrap_or([])
+          let host_upds = net_updates.get(d_cr.entity).unwrap_or([])
+          let direct_host_seen : Map[String, Bool] = Map([])
+          let direct_host_ids : Array[String] = []
+          for b in host_born {
+            if !direct_host_seen.contains(b.0) {
+              direct_host_seen[b.0] = true
+              direct_host_ids.push(b.0)
             }
-          None => ()
+          }
+          for u in host_upds {
+            if u.1.contains(pointer_fk.child_fk_col) &&
+              !direct_host_seen.contains(u.0) {
+              direct_host_seen[u.0] = true
+              direct_host_ids.push(u.0)
+            }
+          }
+          if direct_host_ids.length() > 0 {
+            let direct_pairs : Array[(String, String)] = []
+            for ci = topo_idx; ci < topo_order.length(); ci = ci + 1 {
+              let cr2 = topo_order[ci]
+              if cr2.entity != d_cr.entity ||
+                !affected_derived.contains(cr2) ||
+                lookup_direct_col_done.contains(cr2) {
+                continue
+              }
+              match self.derived_defs.get(cr2) {
+                Some(
+                  @ontology.DerivedDef::Lookup(
+                    pointer_fk=pfk2,
+                    target_entity=te2,
+                    target_col=tc2,
+                  ),
+                ) if te2 == target_entity &&
+                  pfk2.child_fk_col == pointer_fk.child_fk_col &&
+                  pfk2.parent_ref_col == pointer_fk.parent_ref_col &&
+                  !pending_derived.contains(@ontology.ColRef::new(te2, tc2)) => {
+                  lookup_direct_col_done[cr2] = true
+                  direct_pairs.push((cr2.col, tc2))
+                }
+                _ => ()
+              }
+            }
+            if direct_pairs.length() > 0 {
+              direct_host_ids.sort_by(String::lexical_compare)
+              if !lookup_anchored_keys.contains(akey) {
+                lookup_anchored_keys[akey] = true
+                let anchor_op = @sql_compiler.compile_lookup_target_anchor_op(
+                  d_cr.entity,
+                  pointer_fk.child_fk_col,
+                  target_entity,
+                  pointer_fk.parent_ref_col,
+                )
+                let anchor_sql = match anchor_op {
+                  @sql_compiler.SqlPlanOp::IvmLookupTargetAnchor(sql~, ..) =>
+                    sql
+                  _ => ""
+                }
+                let arows = tx.query(anchor_sql, [
+                  @driver.SqlValue::Text(encode_pg_text_array(direct_host_ids)),
+                ]) catch {
+                  err => raise map_tx_error(err, tx, during_commit=false)
+                }
+                for ar in arows {
+                  match ar.get_at(0) {
+                    Some(@driver.SqlValue::Text(trid)) => {
+                      let tver = sql_value_as_int64(
+                        ar.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                      ).unwrap_or(0L)
+                      record_touched_row_and_version(
+                        touched_ids_by_ent, updated_max_version_by_ent, target_entity,
+                        trid, tver,
+                      )
+                    }
+                    _ => ()
+                  }
+                }
+              }
+
+              let sql = @sql_compiler.compile_lookup_multi_refresh_sql(
+                d_cr.entity,
+                pointer_fk.child_fk_col,
+                target_entity,
+                pointer_fk.parent_ref_col,
+                ReadOnlyArray::from_array(direct_pairs),
+              )
+              let _ = tx.execute(sql, [
+                @driver.SqlValue::Text(encode_pg_text_array(direct_host_ids)),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+                Some(m) => m
+                None => {
+                  let m : Map[String, Bool] = Map([])
+                  scalar_refreshed_rows[d_cr.entity] = m
+                  m
+                }
+              }
+              let tr_map = match touched_ent_rows.get(d_cr.entity) {
+                Some(m) => m
+                None => {
+                  let m : Map[String, Bool] = Map([])
+                  touched_ent_rows[d_cr.entity] = m
+                  m
+                }
+              }
+              for hid in direct_host_ids {
+                hr_map[hid] = true
+                tr_map[hid] = true
+                for dp in direct_pairs {
+                  let new_val = eval_cell_on_state(
+                    self,
+                    nxt,
+                    d_cr.entity,
+                    hid,
+                    dp.0,
+                  )
+                  match nxt.get_row(d_cr.entity, hid) {
+                    Some(r) => r[dp.0] = new_val
+                    None => ()
+                  }
+                }
+              }
+            }
+          }
         }
-        if target_ids.length() > 0 {
-          target_ids.sort_by(String::lexical_compare)
-          let rev_sql = @sql_compiler.compile_lookup_reverse_refresh_sql(
-            d_cr.entity,
-            d_cr.col,
-            target_entity,
-            pointer_fk.child_fk_col,
-            pointer_fk.parent_ref_col,
-            target_col,
-          )
-          let _ = tx.execute(rev_sql, [
-            @driver.SqlValue::Text(encode_pg_text_array(target_ids)),
-          ]) catch {
-            err => raise map_tx_error(err, tx, during_commit=false)
-          }
-          let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
-            Some(m) => m
-            None => {
-              let m : Map[String, Bool] = Map([])
-              scalar_refreshed_rows[d_cr.entity] = m
-              m
+
+        // 2. Target birth (including deferred-FK target-born-after-host backfill) or target attribute
+        //    update: independent post-write ordered reverse refresh (`ORDER BY h."id" COLLATE "C" ASC
+        //    FOR NO KEY UPDATE OF h`, bumps host `_version` ONCE per pointer group & returns `(_row_id, _new_ver)`).
+        if !lookup_reverse_col_done.contains(d_cr) {
+          let target_born = net_births.get(target_entity).unwrap_or([])
+          let target_upds = net_updates.get(target_entity).unwrap_or([])
+          let rev_tgt_seen : Map[String, Bool] = Map([])
+          let rev_target_ids : Array[String] = []
+          let rev_pairs : Array[(String, String)] = []
+          for ci = topo_idx; ci < topo_order.length(); ci = ci + 1 {
+            let cr2 = topo_order[ci]
+            if cr2.entity != d_cr.entity ||
+              !affected_derived.contains(cr2) ||
+              lookup_reverse_col_done.contains(cr2) {
+              continue
+            }
+            match self.derived_defs.get(cr2) {
+              Some(
+                @ontology.DerivedDef::Lookup(
+                  pointer_fk=pfk2,
+                  target_entity=te2,
+                  target_col=tc2,
+                ),
+              ) if te2 == target_entity &&
+                pfk2.child_fk_col == pointer_fk.child_fk_col &&
+                pfk2.parent_ref_col == pointer_fk.parent_ref_col &&
+                !pending_derived.contains(@ontology.ColRef::new(te2, tc2)) => {
+                let mut col_triggered = false
+                for tb in target_born {
+                  col_triggered = true
+                  if !rev_tgt_seen.contains(tb.0) {
+                    rev_tgt_seen[tb.0] = true
+                    rev_target_ids.push(tb.0)
+                  }
+                }
+                for tu in target_upds {
+                  if tu.1.contains(tc2) || tu.1.contains(pfk2.parent_ref_col) {
+                    col_triggered = true
+                    if !rev_tgt_seen.contains(tu.0) {
+                      rev_tgt_seen[tu.0] = true
+                      rev_target_ids.push(tu.0)
+                    }
+                  }
+                }
+                if self.derived_defs.contains(@ontology.ColRef::new(te2, tc2)) {
+                  match scalar_refreshed_rows.get(te2) {
+                    Some(rm) =>
+                      for trid, _ in rm {
+                        col_triggered = true
+                        if !rev_tgt_seen.contains(trid) {
+                          rev_tgt_seen[trid] = true
+                          rev_target_ids.push(trid)
+                        }
+                      }
+                    None => ()
+                  }
+                }
+                lookup_reverse_col_done[cr2] = true
+                if col_triggered {
+                  rev_pairs.push((cr2.col, tc2))
+                }
+              }
+              _ => ()
             }
           }
-          for h_rid in nxt.sorted_row_ids(d_cr.entity) {
-            hr_map[h_rid] = true
-            let new_val = eval_cell_on_state(
-              self,
-              nxt,
+          if rev_target_ids.length() > 0 && rev_pairs.length() > 0 {
+            rev_target_ids.sort_by(String::lexical_compare)
+            let rev_sql = @sql_compiler.compile_lookup_multi_reverse_refresh_sql(
               d_cr.entity,
-              h_rid,
-              d_cr.col,
+              pointer_fk.child_fk_col,
+              target_entity,
+              pointer_fk.parent_ref_col,
+              ReadOnlyArray::from_array(rev_pairs),
             )
-            match nxt.get_row(d_cr.entity, h_rid) {
-              Some(r) => r[d_cr.col] = new_val
-              None => ()
+            let rrows = tx.query(rev_sql, [
+              @driver.SqlValue::Text(encode_pg_text_array(rev_target_ids)),
+            ]) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+              Some(m) => m
+              None => {
+                let m : Map[String, Bool] = Map([])
+                scalar_refreshed_rows[d_cr.entity] = m
+                m
+              }
+            }
+            let tr_map = match touched_ent_rows.get(d_cr.entity) {
+              Some(m) => m
+              None => {
+                let m : Map[String, Bool] = Map([])
+                touched_ent_rows[d_cr.entity] = m
+                m
+              }
+            }
+            for rr in rrows {
+              match rr.get_at(0) {
+                Some(@driver.SqlValue::Text(hrid)) => {
+                  let hver = sql_value_as_int64(
+                    rr.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                  ).unwrap_or(0L)
+                  record_touched_row_and_version(
+                    touched_ids_by_ent,
+                    updated_max_version_by_ent,
+                    d_cr.entity,
+                    hrid,
+                    hver,
+                  )
+                  hr_map[hrid] = true
+                  tr_map[hrid] = true
+                  for rp in rev_pairs {
+                    let new_val = eval_cell_on_state(
+                      self,
+                      nxt,
+                      d_cr.entity,
+                      hrid,
+                      rp.0,
+                    )
+                    match nxt.get_row(d_cr.entity, hrid) {
+                      Some(r) => r[rp.0] = new_val
+                      None => ()
+                    }
+                  }
+                }
+                _ => ()
+              }
             }
           }
         }
       }
-      _ => ()
+      Some(@ontology.DerivedDef::KeyedProjection(..)) =>
+        if !kp_refreshed_hosts.contains(d_cr.entity) {
+          kp_refreshed_hosts[d_cr.entity] = true
+          match self.entity_map.get(d_cr.entity) {
+            Some(host_spec) =>
+              self.execute_kp_layer_merge_in_tx(
+                tx, host_spec, s0, nxt, touched_ent_rows, touched_ids_by_ent, updated_max_version_by_ent,
+                scalar_refreshed_rows,
+              )
+            None => ()
+          }
+        }
     }
   }
 }

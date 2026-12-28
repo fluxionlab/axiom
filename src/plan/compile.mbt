@@ -861,11 +861,23 @@ pub fn compile_modules(
   let compiled_interactions : Array[CompiledInteractionPlan] = []
   for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
     let inter = ctx.all_interactions[i_idx]
+    let gate_seed_ents : Array[String] = interaction_touched[i_idx].copy()
+    if inter.reverify_caller_in_tx {
+      match inter.caller_policy {
+        Some(cp) => {
+          let cp_reads : Map[@ontology.ColRef, Bool] = Map([])
+          collect_policy_reads_into(cp, None, cp_reads)
+          for cr, _ in cp_reads {
+            if !gate_seed_ents.contains(cr.entity) {
+              gate_seed_ents.push(cr.entity)
+            }
+          }
+        }
+        None => ()
+      }
+    }
     let req_gates = compute_required_scc_gates(
-      ctx,
-      interaction_touched[i_idx],
-      table_write_graph,
-      self_reverse_loop,
+      ctx, gate_seed_ents, table_write_graph, self_reverse_loop,
     )
     compiled_interactions.push({
       name: inter.name,
