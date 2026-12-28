@@ -339,7 +339,7 @@ pub fn compile_group_agg_delta_op(
     }
   }
 
-  let sql = "UPDATE \{host_tbl} AS h SET \{set_sql} FROM UNNEST(\{unnest_args.to_string()}) AS d(\{unnest_cols.to_string()}) WHERE \{where_buf.to_string()} RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver"
+  let sql = "UPDATE \{host_tbl} AS h SET \{set_sql} FROM UNNEST(\{unnest_args.to_string()}) AS d(\{unnest_cols.to_string()}) WHERE \{where_buf.to_string()} RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver, OLD.\{dcol}::text AS _old_val"
   SqlPlanOp::IvmCountSumDelta(
     host_entity~,
     derived_col~,
@@ -577,7 +577,14 @@ pub fn compile_same_row_scalar_cols_refresh_sql(
     buf.write_string(" = ")
     buf.write_string(subst_map[col])
   }
-  buf.write_string(" WHERE t.\"id\" = ANY($1::text[])")
+  buf.write_string(
+    " WHERE t.\"id\" = ANY($1::text[]) RETURNING t.\"id\" AS _row_id",
+  )
+  for i = 0; i < valid_cols.length(); i = i + 1 {
+    buf.write_string(", OLD.")
+    buf.write_string(quote_pg_ident(valid_cols[i]))
+    buf.write_string("::text AS _old_\{i}")
+  }
   Some(buf.to_string())
 }
 
@@ -606,6 +613,28 @@ pub(all) struct HostMultiKeyAggSpec {
 }
 
 ///|
+fn build_old_watch_json_sql_for_old_alias(
+  cols : ReadOnlyArray[String],
+) -> String {
+  if cols.length() == 0 {
+    return "NULL::text"
+  }
+  let sb = StringBuilder()
+  sb.write_string("json_build_object(")
+  for i = 0; i < cols.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string(quote_pg_literal(cols[i]))
+    sb.write_string(", OLD.")
+    sb.write_string(quote_pg_ident(cols[i]))
+    sb.write_string("::text")
+  }
+  sb.write_string(")::text")
+  sb.to_string()
+}
+
+///|
 /// Compiles a merged cross-table `GroupAggregate` delta IVM CTE pair (`ivm_d_<idx>`, `ivm_u_<idx>`)
 /// updating ALL affected `GroupAggregate` columns (`Count`, `Sum`, `Average`, `WeightedSum`,
 /// `Any`, `Every`; single-FK or multi-column natural keys) on `host_entity` in ONE SINGLE
@@ -618,6 +647,8 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
   aggs : ReadOnlyArray[HostMultiKeyAggSpec],
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   plan_opt~ : @plan.CompiledPlan? = None,
+  old_watch_cols~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  emit_old_watch_json~ : Bool = false,
 ) -> String? {
   let n = aggs.length()
   if n == 0 {
@@ -1009,8 +1040,17 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
   } else {
     "\"id\""
   }
+  let old_json_ret = if emit_old_watch_json {
+    if old_watch_cols.length() > 0 {
+      ", CASE WHEN OLD.\"id\" IS NULL THEN NULL::text ELSE \{build_old_watch_json_sql_for_old_alias(old_watch_cols)} END AS _old_watch_json"
+    } else {
+      ", NULL::text AS _old_watch_json"
+    }
+  } else {
+    ""
+  }
   Some(
-    "ivm_d_\{cte_idx} AS (SELECT _raw.ref_k\{sel_buf.to_string()} FROM (\{union_buf.to_string()}) AS _raw GROUP BY _raw.ref_k HAVING \{having_buf.to_string()}), ivm_u_\{cte_idx} AS (UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{set_buf.to_string()} FROM ivm_d_\{cte_idx} AS _d WHERE h.\{join_col} = _d.ref_k AND h.\{join_col} = ANY(ARRAY(SELECT _ak.ref_k FROM ivm_d_\{cte_idx} AS _ak)) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver)",
+    "ivm_d_\{cte_idx} AS (SELECT _raw.ref_k\{sel_buf.to_string()} FROM (\{union_buf.to_string()}) AS _raw GROUP BY _raw.ref_k HAVING \{having_buf.to_string()}), ivm_u_\{cte_idx} AS (UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{set_buf.to_string()} FROM ivm_d_\{cte_idx} AS _d WHERE h.\{join_col} = _d.ref_k AND h.\{join_col} = ANY(ARRAY(SELECT _ak.ref_k FROM ivm_d_\{cte_idx} AS _ak)) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver\{old_json_ret})",
   )
 }
 
@@ -1158,7 +1198,7 @@ pub fn compile_extremum_refresh_op(
     @ontology.ExtremumKind::Earliest => "ASC NULLS FIRST"
   }
 
-  let sql = "WITH locked_hosts AS (SELECT h.\"id\" AS _hid\{lh_sel.to_string()} FROM (SELECT \{sel_keys.to_string()} FROM UNNEST(\{unnest_args.to_string()}) AS u(\{unnest_cols.to_string()}) GROUP BY \{grp_cols.to_string()} ORDER BY \{ord_cols.to_string()}) AS keys CROSS JOIN LATERAL (SELECT \"id\"\{lat_sel.to_string()} FROM \{host_tbl} WHERE \{lat_where.to_string()} ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE) AS h), recomputed AS (SELECT lh._hid, top_row._val FROM locked_hosts AS lh LEFT JOIN LATERAL (SELECT \{val_col_sql} AS _val FROM \{src_tbl} AS s WHERE \{src_where.to_string()}\{filter_sql} ORDER BY \{ord_col_sql} \{dir_sql}, s.\"id\" COLLATE \"C\" ASC LIMIT 1) AS top_row ON TRUE) UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{dcol} = rec._val FROM recomputed AS rec WHERE h.\"id\" = rec._hid AND h.\"id\" = ANY(ARRAY(SELECT _hid FROM locked_hosts)) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver"
+  let sql = "WITH locked_hosts AS (SELECT h.\"id\" AS _hid\{lh_sel.to_string()} FROM (SELECT \{sel_keys.to_string()} FROM UNNEST(\{unnest_args.to_string()}) AS u(\{unnest_cols.to_string()}) GROUP BY \{grp_cols.to_string()} ORDER BY \{ord_cols.to_string()}) AS keys CROSS JOIN LATERAL (SELECT \"id\"\{lat_sel.to_string()} FROM \{host_tbl} WHERE \{lat_where.to_string()} ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE) AS h), recomputed AS (SELECT lh._hid, top_row._val FROM locked_hosts AS lh LEFT JOIN LATERAL (SELECT \{val_col_sql} AS _val FROM \{src_tbl} AS s WHERE \{src_where.to_string()}\{filter_sql} ORDER BY \{ord_col_sql} \{dir_sql}, s.\"id\" COLLATE \"C\" ASC LIMIT 1) AS top_row ON TRUE) UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{dcol} = rec._val FROM recomputed AS rec WHERE h.\"id\" = rec._hid AND h.\"id\" = ANY(ARRAY(SELECT _hid FROM locked_hosts)) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver, OLD.\{dcol}::text AS _old_val"
   SqlPlanOp::IvmExtremumRefresh(
     host_entity~,
     derived_col~,
@@ -1434,7 +1474,14 @@ pub fn compile_lookup_multi_refresh_sql(
     lkd_sel.write_string("t_match.new_val_\{i}")
     set_buf.write_string("\{dcol} = locked.new_val_\{i}")
   }
-  "WITH h_rows AS (SELECT h.\"id\" AS host_id, h.\{cfk} AS _ref FROM \{host_tbl} AS h WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h), locked AS (SELECT hr.host_id, \{lkd_sel.to_string()} FROM h_rows AS hr LEFT JOIN LATERAL (SELECT \{lat_sel.to_string()} FROM \{tgt_tbl} AS t WHERE t.\{pref} = hr._ref LIMIT 1) AS t_match ON TRUE) UPDATE \{host_tbl} AS host SET \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked))"
+  let ret_old_buf = StringBuilder()
+  for i = 0; i < col_pairs.length(); i = i + 1 {
+    let (dcol_name, _) = col_pairs[i]
+    ret_old_buf.write_string(", OLD.")
+    ret_old_buf.write_string(quote_pg_ident(dcol_name))
+    ret_old_buf.write_string("::text AS _old_\{i}")
+  }
+  "WITH h_rows AS (SELECT h.\"id\" AS host_id, h.\{cfk} AS _ref FROM \{host_tbl} AS h WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h), locked AS (SELECT hr.host_id, \{lkd_sel.to_string()} FROM h_rows AS hr LEFT JOIN LATERAL (SELECT \{lat_sel.to_string()} FROM \{tgt_tbl} AS t WHERE t.\{pref} = hr._ref LIMIT 1) AS t_match ON TRUE) UPDATE \{host_tbl} AS host SET \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked)) RETURNING host.\"id\" AS _row_id\{ret_old_buf.to_string()}"
 }
 
 ///|
@@ -1469,7 +1516,14 @@ pub fn compile_lookup_multi_reverse_refresh_sql(
     lkd_sel.write_string("tr._val_\{i} AS new_val_\{i}")
     set_buf.write_string("\{dcol} = locked.new_val_\{i}")
   }
-  "WITH t_rows AS (SELECT t.\{pref} AS _ref, \{t_sel.to_string()} FROM \{tgt_tbl} AS t WHERE t.\"id\" = ANY($1::text[])), locked AS (SELECT h.\"id\" AS host_id, \{lkd_sel.to_string()} FROM t_rows AS tr JOIN \{host_tbl} AS h ON h.\{cfk} = tr._ref WHERE h.\{cfk} = ANY(ARRAY(SELECT _ref FROM t_rows)) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \{host_tbl} AS host SET \"_version\" = host.\"_version\" + 1, \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked)) RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver"
+  let ret_old_buf = StringBuilder()
+  for i = 0; i < col_pairs.length(); i = i + 1 {
+    let (dcol_name, _) = col_pairs[i]
+    ret_old_buf.write_string(", OLD.")
+    ret_old_buf.write_string(quote_pg_ident(dcol_name))
+    ret_old_buf.write_string("::text AS _old_\{i}")
+  }
+  "WITH t_rows AS (SELECT t.\{pref} AS _ref, \{t_sel.to_string()} FROM \{tgt_tbl} AS t WHERE t.\"id\" = ANY($1::text[])), locked AS (SELECT h.\"id\" AS host_id, \{lkd_sel.to_string()} FROM t_rows AS tr JOIN \{host_tbl} AS h ON h.\{cfk} = tr._ref WHERE h.\{cfk} = ANY(ARRAY(SELECT _ref FROM t_rows)) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \{host_tbl} AS host SET \"_version\" = host.\"_version\" + 1, \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked)) RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver\{ret_old_buf.to_string()}"
 }
 
 ///|
@@ -1499,7 +1553,13 @@ pub fn compile_lookup_multi_reverse_nullify_sql(
     let dcol = quote_pg_ident(derived_cols[i])
     set_buf.write_string("\{dcol} = NULL")
   }
-  "WITH del_refs AS (SELECT DISTINCT u._ref FROM UNNEST($1::\{pref_arr_ty}) AS u(_ref)), locked AS (SELECT h.\"id\" AS host_id FROM \{host_tbl} AS h WHERE h.\{cfk} = ANY(ARRAY(SELECT _ref FROM del_refs)) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \{host_tbl} AS host SET \"_version\" = host.\"_version\" + 1, \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked)) RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver"
+  let ret_old_buf = StringBuilder()
+  for i = 0; i < derived_cols.length(); i = i + 1 {
+    ret_old_buf.write_string(", OLD.")
+    ret_old_buf.write_string(quote_pg_ident(derived_cols[i]))
+    ret_old_buf.write_string("::text AS _old_\{i}")
+  }
+  "WITH del_refs AS (SELECT DISTINCT u._ref FROM UNNEST($1::\{pref_arr_ty}) AS u(_ref)), locked AS (SELECT h.\"id\" AS host_id FROM \{host_tbl} AS h WHERE h.\{cfk} = ANY(ARRAY(SELECT _ref FROM del_refs)) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \{host_tbl} AS host SET \"_version\" = host.\"_version\" + 1, \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked)) RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver\{ret_old_buf.to_string()}"
 }
 
 ///|
@@ -1584,6 +1644,7 @@ pub fn compile_keyed_projection_delete_zero_op(
 pub fn compile_keyed_projection_merge_op(
   host_spec : @ontology.EntitySpec,
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  old_watch_cols~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
 ) -> SqlPlanOp {
   let host_entity = host_spec.name()
   let host_tbl = quote_pg_ident(host_entity)
@@ -1707,7 +1768,15 @@ pub fn compile_keyed_projection_merge_op(
     }
   }
 
-  let sql = "WITH delta_rows AS (SELECT \{sel_buf.to_string()} FROM UNNEST(\{unnest_args.to_string()}) AS u(\{unnest_cols.to_string()}) ORDER BY u.kp_id COLLATE \"C\" ASC), upserted AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} FROM delta_rows AS d LEFT JOIN LATERAL (SELECT \{chk_sel_buf.to_string()} FROM \{host_tbl} AS _p WHERE \{key_match_sql} LIMIT 1) AS _chk ON TRUE WHERE d.net_mult > 0 OR _chk._ex_id IS NOT NULL ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult) SELECT _row_id, _new_ver, _kp_mult FROM upserted ORDER BY _row_id COLLATE \"C\" ASC"
+  let (kp_old_ret, kp_old_sel) = if old_watch_cols.length() > 0 {
+    (
+      ", CASE WHEN OLD.\"id\" IS NULL THEN NULL::text ELSE \{build_old_watch_json_sql_for_old_alias(old_watch_cols)} END AS _old_watch_json",
+      ", _old_watch_json",
+    )
+  } else {
+    ("", "")
+  }
+  let sql = "WITH delta_rows AS (SELECT \{sel_buf.to_string()} FROM UNNEST(\{unnest_args.to_string()}) AS u(\{unnest_cols.to_string()}) ORDER BY u.kp_id COLLATE \"C\" ASC), upserted AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} FROM delta_rows AS d LEFT JOIN LATERAL (SELECT \{chk_sel_buf.to_string()} FROM \{host_tbl} AS _p WHERE \{key_match_sql} LIMIT 1) AS _chk ON TRUE WHERE d.net_mult > 0 OR _chk._ex_id IS NOT NULL ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult\{kp_old_ret}) SELECT _row_id, _new_ver, _kp_mult\{kp_old_sel} FROM upserted ORDER BY _row_id COLLATE \"C\" ASC"
   SqlPlanOp::IvmKeyedProjectionMerge(host_entity~, sql~)
 }
 
@@ -1742,6 +1811,8 @@ pub fn compile_set_kp_delta_cte(
   host_spec : @ontology.EntitySpec,
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   plan : @plan.CompiledPlan,
+  old_watch_cols~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  emit_old_watch_json~ : Bool = false,
 ) -> String? {
   let src_entity = source_spec.name()
   let host_entity = host_spec.name()
@@ -2171,8 +2242,17 @@ pub fn compile_set_kp_delta_cte(
     "FROM kp_d_\{cte_idx} AS d WHERE d._net_mult > 0"
   }
 
+  let old_json_ret = if emit_old_watch_json {
+    if old_watch_cols.length() > 0 {
+      ", CASE WHEN OLD.\"id\" IS NULL THEN NULL::text ELSE \{build_old_watch_json_sql_for_old_alias(old_watch_cols)} END AS _old_watch_json"
+    } else {
+      ", NULL::text AS _old_watch_json"
+    }
+  } else {
+    ""
+  }
   Some(
-    "kp_d_\{cte_idx} AS (SELECT \{sel_keys_buf.to_string()}, \{agg_sel_buf.to_string()} FROM \{src_cte} AS u GROUP BY \{grp_buf.to_string()} HAVING \{having_buf.to_string()}), kp_u_\{cte_idx} AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} \{from_and_where} ORDER BY d._kp_id COLLATE \"C\" ASC ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult)",
+    "kp_d_\{cte_idx} AS (SELECT \{sel_keys_buf.to_string()}, \{agg_sel_buf.to_string()} FROM \{src_cte} AS u GROUP BY \{grp_buf.to_string()} HAVING \{having_buf.to_string()}), kp_u_\{cte_idx} AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} \{from_and_where} ORDER BY d._kp_id COLLATE \"C\" ASC ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult\{old_json_ret})",
   )
 }
 

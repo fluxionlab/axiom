@@ -492,6 +492,7 @@ async fn Engine::execute_kp_layer_merge_in_tx(
     String,
     Array[(String, Map[String, @driver.SqlValue])],
   ],
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
 ) -> Unit raise EngineError {
   let host_ent = host_spec.name()
   let (key_cols, kp_cols) = @sql_compiler.kp_entity_columns(host_spec)
@@ -892,9 +893,20 @@ async fn Engine::execute_kp_layer_merge_in_tx(
     }
   }
 
+  let kp_watch_cols : Array[String] = []
+  let host_watch_set : Map[String, Bool] = Map([])
+  for wc in timer_watch_cols_for_entity(self, host_ent) {
+    host_watch_set[wc] = true
+  }
+  for kc in kp_cols {
+    if host_watch_set.contains(kc.0) {
+      kp_watch_cols.push(kc.0)
+    }
+  }
   let merge_op = @sql_compiler.compile_keyed_projection_merge_op(
     host_spec,
     self.col_types,
+    old_watch_cols=ReadOnlyArray::from_array(kp_watch_cols),
   )
   let merge_sql = match merge_op {
     @sql_compiler.SqlPlanOp::IvmKeyedProjectionMerge(sql~, ..) => sql
@@ -946,6 +958,15 @@ async fn Engine::execute_kp_layer_merge_in_tx(
       record_touched_row_and_version(
         touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid, ver,
       )
+      if kp_watch_cols.length() > 0 {
+        match rr.get_at(3) {
+          Some(raw_j) =>
+            record_tx_initial_vals_from_json(
+              self, tx_initial_col_vals, host_ent, rid, raw_j,
+            )
+          None => ()
+        }
+      }
       hr_map[rid] = true
       tr_map[rid] = true
       // Keep `nxt` synchronized for downstream IVM/gates in the same tx
@@ -1062,7 +1083,7 @@ async fn Engine::refresh_all_derived_in_tx(
               }
             }
             if ids.length() > 0 {
-              let _ = tx.execute(sql, [
+              let _ = tx.query(sql, [
                 @driver.SqlValue::Text(encode_pg_text_array(ids)),
               ]) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
@@ -1247,6 +1268,7 @@ async fn Engine::refresh_all_derived_in_tx(
                 Map([]),
                 Map([]),
                 Map([]),
+                Map([]),
               )
             }
             None => ()
@@ -1276,7 +1298,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   already_anchored_pairs : Map[(String, String), Bool],
-  tx_changed_cols : Map[(String, String, String), Bool],
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
 ) -> Unit raise EngineError {
   // Collect touched columns and touched row IDs per entity
   let touched_ent_rows : Map[String, Map[String, Bool]] = Map([])
@@ -1492,10 +1514,29 @@ async fn Engine::refresh_layer_ivm_in_tx(
                 ids.push(rid)
               }
               ids.sort_by(String::lexical_compare)
-              let _ = tx.execute(sql, [
+              let sc_rows = tx.query(sql, [
                 @driver.SqlValue::Text(encode_pg_text_array(ids)),
               ]) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              let d_cty = self.col_types.get(d_cr)
+              for sr in sc_rows {
+                match sr.get_at(0) {
+                  Some(@driver.SqlValue::Text(srid)) => {
+                    let old_v = parse_old_text_sql_value(
+                      sr.get_at(1).unwrap_or(@driver.SqlValue::Null),
+                      d_cty,
+                    )
+                    record_tx_initial_col_val(
+                      tx_initial_col_vals,
+                      d_cr.entity,
+                      srid,
+                      d_cr.col,
+                      old_v,
+                    )
+                  }
+                  _ => ()
+                }
               }
               // Keep in-memory `nxt` synchronized for any downstream same-tx readers
               for rid in ids {
@@ -1793,7 +1834,8 @@ async fn Engine::refresh_layer_ivm_in_tx(
                 m
               }
             }
-            // Propagate incremented host `_version` directly from `RETURNING` (`DEF-C23-01`)
+            // Propagate incremented host `_version` & exact pre-UPDATE `OLD.<col>` directly from `RETURNING`
+            let d_cty = self.col_types.get(d_cr)
             for ir in ivm_rows {
               match ir.get_at(0) {
                 Some(@driver.SqlValue::Text(hrid)) => {
@@ -1806,6 +1848,17 @@ async fn Engine::refresh_layer_ivm_in_tx(
                     d_cr.entity,
                     hrid,
                     hver,
+                  )
+                  let old_v = parse_old_text_sql_value(
+                    ir.get_at(2).unwrap_or(@driver.SqlValue::Null),
+                    d_cty,
+                  )
+                  record_tx_initial_col_val(
+                    tx_initial_col_vals,
+                    d_cr.entity,
+                    hrid,
+                    d_cr.col,
+                    old_v,
                   )
                   hr_map[hrid] = true
                   let new_val = eval_cell_on_state(
@@ -1976,6 +2029,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
                 m
               }
             }
+            let d_cty = self.col_types.get(d_cr)
             for er in ext_rows {
               match er.get_at(0) {
                 Some(@driver.SqlValue::Text(hrid)) => {
@@ -1988,6 +2042,17 @@ async fn Engine::refresh_layer_ivm_in_tx(
                     d_cr.entity,
                     hrid,
                     hver,
+                  )
+                  let old_v = parse_old_text_sql_value(
+                    er.get_at(2).unwrap_or(@driver.SqlValue::Null),
+                    d_cty,
+                  )
+                  record_tx_initial_col_val(
+                    tx_initial_col_vals,
+                    d_cr.entity,
+                    hrid,
+                    d_cr.col,
+                    old_v,
                   )
                   hr_map[hrid] = true
                   let new_val = eval_cell_on_state(
@@ -2157,10 +2222,33 @@ async fn Engine::refresh_layer_ivm_in_tx(
                 pointer_fk.parent_ref_col,
                 ReadOnlyArray::from_array(direct_pairs),
               )
-              let _ = tx.execute(sql, [
+              let drows = tx.query(sql, [
                 @driver.SqlValue::Text(encode_pg_text_array(direct_host_ids)),
               ]) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              for dr in drows {
+                match dr.get_at(0) {
+                  Some(@driver.SqlValue::Text(hrid)) =>
+                    for dpi = 0; dpi < direct_pairs.length(); dpi = dpi + 1 {
+                      let dcol = direct_pairs[dpi].0
+                      let d_cty = self.col_types.get(
+                        @ontology.ColRef::new(d_cr.entity, dcol),
+                      )
+                      let old_v = parse_old_text_sql_value(
+                        dr.get_at(1 + dpi).unwrap_or(@driver.SqlValue::Null),
+                        d_cty,
+                      )
+                      record_tx_initial_col_val(
+                        tx_initial_col_vals,
+                        d_cr.entity,
+                        hrid,
+                        dcol,
+                        old_v,
+                      )
+                    }
+                  _ => ()
+                }
               }
               let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
                 Some(m) => m
@@ -2327,7 +2415,22 @@ async fn Engine::refresh_layer_ivm_in_tx(
                   )
                   hr_map[hrid] = true
                   tr_map[hrid] = true
-                  for rp in rev_pairs {
+                  for rpi = 0; rpi < rev_pairs.length(); rpi = rpi + 1 {
+                    let rp = rev_pairs[rpi]
+                    let d_cty = self.col_types.get(
+                      @ontology.ColRef::new(d_cr.entity, rp.0),
+                    )
+                    let old_v = parse_old_text_sql_value(
+                      rr.get_at(2 + rpi).unwrap_or(@driver.SqlValue::Null),
+                      d_cty,
+                    )
+                    record_tx_initial_col_val(
+                      tx_initial_col_vals,
+                      d_cr.entity,
+                      hrid,
+                      rp.0,
+                      old_v,
+                    )
                     let new_val = eval_cell_on_state(
                       self,
                       nxt,
@@ -2415,7 +2518,22 @@ async fn Engine::refresh_layer_ivm_in_tx(
                     )
                     hr_map[hrid] = true
                     tr_map[hrid] = true
-                    for dc in del_cols {
+                    for dci = 0; dci < del_cols.length(); dci = dci + 1 {
+                      let dc = del_cols[dci]
+                      let d_cty = self.col_types.get(
+                        @ontology.ColRef::new(d_cr.entity, dc),
+                      )
+                      let old_v = parse_old_text_sql_value(
+                        nr.get_at(2 + dci).unwrap_or(@driver.SqlValue::Null),
+                        d_cty,
+                      )
+                      record_tx_initial_col_val(
+                        tx_initial_col_vals,
+                        d_cr.entity,
+                        hrid,
+                        dc,
+                        old_v,
+                      )
                       match nxt.get_row(d_cr.entity, hrid) {
                         Some(r) => r[dc] = @driver.SqlValue::Null
                         None => ()
@@ -2437,24 +2555,11 @@ async fn Engine::refresh_layer_ivm_in_tx(
               self.execute_kp_layer_merge_in_tx(
                 tx, host_spec, s0, nxt, touched_ent_rows, touched_ids_by_ent, updated_max_version_by_ent,
                 scalar_refreshed_rows, kp_born_ids_by_ent, kp_deleted_rows_by_ent,
+                tx_initial_col_vals,
               )
             None => ()
           }
         }
-    }
-  }
-
-  // Record IVM-refreshed derived columns into `tx_changed_cols` so timers backed by `Derived`
-  // source columns arm/re-arm accurately (even from `cur_due == None`, `DEF-C33-01`).
-  for dcr, _ in affected_derived {
-    if self.timers_by_ent.contains(dcr.entity) {
-      match touched_ids_by_ent.get(dcr.entity) {
-        Some(rm) =>
-          for rid, _ in rm {
-            tx_changed_cols[(dcr.entity, rid, dcr.col)] = true
-          }
-        None => ()
-      }
     }
   }
 }
@@ -3618,9 +3723,11 @@ async fn Engine::execute_dispatch_body_in_tx(
   let created_ids_by_ent : Map[String, Array[String]] = Map([])
   let touched_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
   let updated_max_version_by_ent : Map[String, Int64] = Map([])
+  let tx_initial_state : Map[(String, String), String?] = Map([])
   let tx_entered_states : Map[(String, String, String), Bool] = Map([])
-  let tx_left_states : Map[(String, String, String), Bool] = Map([])
-  let tx_changed_cols : Map[(String, String, String), Bool] = Map([])
+  let tx_visited_states_by_row : Map[(String, String), Array[String?]] = Map([])
+  let tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue] = Map([],
+  )
   let mut used_dispatch_reached = false
   let mut pending_triggers : Array[EmittedTrigger]? = None
   let mut layer : Int32 = 0
@@ -3810,7 +3917,8 @@ async fn Engine::execute_dispatch_body_in_tx(
     let (flat_handled, flat_used_reached, flat_triggers) = self.try_execute_flat_set_layer_in_tx(
       tx, layer, lp_opt, active_layer_decls, input, param_types, all_gates, reached,
       used_dispatch_reached, created_ids_by_ent, touched_ids_by_ent, updated_max_version_by_ent,
-      all_reached_causes, tx_entered_states, tx_left_states, tx_changed_cols,
+      all_reached_causes, tx_initial_state, tx_entered_states, tx_visited_states_by_row,
+      tx_initial_col_vals,
     )
     if flat_handled {
       layers_executed = layers_executed + 1
@@ -4088,7 +4196,13 @@ async fn Engine::execute_dispatch_body_in_tx(
     let fold_res = execute_layer_fold(self, s0, reached, invs, input, layer)
     layers_executed = layers_executed + 1
     for est in fold_res.entered_states {
-      tx_entered_states[(est.0, est.1, est.2)] = true
+      record_tx_state_entry(
+        tx_entered_states,
+        tx_visited_states_by_row,
+        est.0,
+        est.2,
+        Some(est.1),
+      )
     }
 
     // Flush net births and net updates to PostgreSQL 18 with full `_Change_` audit projection
@@ -4096,27 +4210,63 @@ async fn Engine::execute_dispatch_body_in_tx(
       let births = fold_res.net_births.get(ent).unwrap_or([])
       let upds = fold_res.net_updates.get(ent).unwrap_or([])
       let st_col_opt = self.entity_state_col.get(ent)
+      let watch_cols = timer_watch_cols_for_entity(self, ent)
       for u in upds {
-        for col_name, new_v in u.1 {
-          tx_changed_cols[(ent, u.0, col_name)] = true
-          match st_col_opt {
-            Some(sc) =>
-              if col_name == sc {
-                match s0.get_row(ent, u.0) {
-                  Some(old_row) =>
-                    match old_row.get(sc) {
-                      Some(@driver.SqlValue::Text(old_s)) =>
-                        if new_v != @driver.SqlValue::Text(old_s) &&
-                          old_s.length() > 0 {
-                          tx_left_states[(ent, old_s, u.0)] = true
-                        }
-                      _ => ()
+        match s0.get_row(ent, u.0) {
+          Some(old_row) => {
+            // Capture exact pre-tx initial state (capture-once) and NULL-state transitions (`DEF-C34-01`)
+            match st_col_opt {
+              Some(sc) => {
+                let old_s_opt : String? = match old_row.get(sc) {
+                  Some(@driver.SqlValue::Text(old_s)) =>
+                    if old_s.length() > 0 {
+                      Some(old_s)
+                    } else {
+                      None
                     }
+                  _ => None
+                }
+                record_tx_initial_state(tx_initial_state, ent, u.0, old_s_opt)
+                match u.1.get(sc) {
+                  Some(new_v) => {
+                    let new_s_opt : String? = match new_v {
+                      @driver.SqlValue::Text(ns) =>
+                        if ns.length() > 0 {
+                          Some(ns)
+                        } else {
+                          None
+                        }
+                      _ => None
+                    }
+                    if old_s_opt != new_s_opt && new_s_opt is None {
+                      record_tx_state_entry(
+                        tx_entered_states,
+                        tx_visited_states_by_row,
+                        ent,
+                        u.0,
+                        None,
+                      )
+                    }
+                  }
                   None => ()
                 }
               }
-            None => ()
+              None => ()
+            }
+            // Capture exact pre-tx values for every timer schedule trigger col patched in `u.1` (`DEF-C34-01`)
+            for wc in watch_cols {
+              if u.1.contains(wc) {
+                record_tx_initial_col_val(
+                  tx_initial_col_vals,
+                  ent,
+                  u.0,
+                  wc,
+                  old_row.get(wc).unwrap_or(@driver.SqlValue::Null),
+                )
+              }
+            }
           }
+          None => ()
         }
       }
       for b in births {
@@ -4161,7 +4311,7 @@ async fn Engine::execute_dispatch_body_in_tx(
       touched_ids_by_ent,
       updated_max_version_by_ent,
       already_anchored_pairs,
-      tx_changed_cols,
+      tx_initial_col_vals,
     )
 
     // Evaluate layer-end Fail-Closed `IS NOT TRUE` `GateDecl` checks on PostgreSQL 18
@@ -4222,9 +4372,10 @@ async fn Engine::execute_dispatch_body_in_tx(
     input.now_ms,
     created_ids_by_ent,
     touched_ids_by_ent,
+    tx_initial_state,
     tx_entered_states,
-    tx_left_states,
-    tx_changed_cols,
+    tx_visited_states_by_row,
+    tx_initial_col_vals,
     fired_timer_disarmed,
   )
 

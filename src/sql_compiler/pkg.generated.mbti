@@ -79,7 +79,7 @@ pub fn compile_index_ddl(@plan.CompiledIndexSpec, Map[@ontology.ColRef, @ontolog
 
 pub fn compile_keyed_projection_delete_zero_op(String) -> SqlPlanOp
 
-pub fn compile_keyed_projection_merge_op(@ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> SqlPlanOp
+pub fn compile_keyed_projection_merge_op(@ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType], old_watch_cols? : ReadOnlyArray[String]) -> SqlPlanOp
 
 pub fn compile_layer_end_gate_op(@ontology.GateDecl, Map[@ontology.ColRef, @ontology.ColumnValueType], Map[String, String]) -> SqlPlanOp
 
@@ -99,7 +99,7 @@ pub fn compile_lookup_target_anchor_op(String, String, String, String) -> SqlPla
 
 pub fn compile_merged_host_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, ReadOnlyArray[HostGroupAggSpec], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String?
 
-pub fn compile_merged_host_multi_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, ReadOnlyArray[HostMultiKeyAggSpec], Map[@ontology.ColRef, @ontology.ColumnValueType], plan_opt? : @plan.CompiledPlan?) -> String?
+pub fn compile_merged_host_multi_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, ReadOnlyArray[HostMultiKeyAggSpec], Map[@ontology.ColRef, @ontology.ColumnValueType], plan_opt? : @plan.CompiledPlan?, old_watch_cols? : ReadOnlyArray[String], emit_old_watch_json? : Bool) -> String?
 
 pub fn compile_mixed_fold_set_single_publish_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec]) -> SqlPlanOp
 
@@ -131,13 +131,13 @@ pub fn compile_same_row_scalar_cols_refresh_sql(@plan.CompiledPlan, String, Read
 
 pub fn compile_same_row_scalar_refresh_op(@plan.CompiledPlan, String) -> SqlPlanOp?
 
-pub fn compile_set_birth_with_change_op(@ontology.EntitySpec, ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?) -> SqlPlanOp
+pub fn compile_set_birth_with_change_op(@ontology.EntitySpec, ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?, ivm_has_old_watch_json? : Bool) -> SqlPlanOp
 
 pub fn compile_set_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, String, String, String, @ontology.AggOp, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], is_decimal? : Bool) -> String?
 
-pub fn compile_set_kp_delta_cte(Int32, Bool, @ontology.EntitySpec, @ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType], @plan.CompiledPlan) -> String?
+pub fn compile_set_kp_delta_cte(Int32, Bool, @ontology.EntitySpec, @ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType], @plan.CompiledPlan, old_watch_cols? : ReadOnlyArray[String], emit_old_watch_json? : Bool) -> String?
 
-pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?) -> SqlPlanOp
+pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?, return_old_watch_cols? : ReadOnlyArray[(String, Int32)], ivm_has_old_watch_json? : Bool) -> SqlPlanOp
 
 pub fn compile_symmetric_unique_ddl(@plan.CompiledUniqueConstraint) -> String
 

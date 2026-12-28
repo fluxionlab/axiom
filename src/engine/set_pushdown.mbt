@@ -425,6 +425,7 @@ priv struct SetIvmBuildResult {
   host_birth_anchors : Array[(String, Array[String])]
   born_host_recomputes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
   extremum_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
+  ivm_has_old_watch_json : Bool
 }
 
 ///|
@@ -784,9 +785,35 @@ fn try_build_set_ivm_ctes_for_entity(
   }
 
   host_order.sort_by(String::lexical_compare)
+  kp_host_entities.sort_by(String::lexical_compare)
+  let mut ivm_has_old_watch_json = false
+  for host_ent in host_order {
+    if timer_watch_cols_for_entity(engine, host_ent).length() > 0 {
+      ivm_has_old_watch_json = true
+      break
+    }
+  }
+  if !ivm_has_old_watch_json {
+    for kp_host in kp_host_entities {
+      if timer_watch_cols_for_entity(engine, kp_host).length() > 0 {
+        ivm_has_old_watch_json = true
+        break
+      }
+    }
+  }
   for h_idx = 0; h_idx < host_order.length(); h_idx = h_idx + 1 {
     let host_ent = host_order[h_idx]
     let host_aggs = aggs_by_host[host_ent]
+    let watch_set : Map[String, Bool] = Map([])
+    for wc in timer_watch_cols_for_entity(engine, host_ent) {
+      watch_set[wc] = true
+    }
+    let old_watch_cols : Array[String] = []
+    for ag in host_aggs {
+      if watch_set.contains(ag.derived_col) {
+        old_watch_cols.push(ag.derived_col)
+      }
+    }
     match
       @sql_compiler.compile_merged_host_multi_ivm_delta_cte(
         h_idx,
@@ -796,12 +823,13 @@ fn try_build_set_ivm_ctes_for_entity(
         ReadOnlyArray::from_array(host_aggs),
         engine.col_types,
         plan_opt=Some(engine.plan),
+        old_watch_cols=ReadOnlyArray::from_array(old_watch_cols),
+        emit_old_watch_json=ivm_has_old_watch_json,
       ) {
       Some(cte_sql) => ivm_ctes.push(cte_sql)
       None => return None
     }
   }
-  kp_host_entities.sort_by(String::lexical_compare)
   for k_idx = 0; k_idx < kp_host_entities.length(); k_idx = k_idx + 1 {
     let kp_host = kp_host_entities[k_idx]
     // N-13: never emit two DML CTEs targeting the same business table inside one top-level `WITH`
@@ -812,6 +840,17 @@ fn try_build_set_ivm_ctes_for_entity(
       Some(s) => s
       None => return None
     }
+    let watch_set : Map[String, Bool] = Map([])
+    for wc in timer_watch_cols_for_entity(engine, kp_host) {
+      watch_set[wc] = true
+    }
+    let (_, kp_cols) = @sql_compiler.kp_entity_columns(host_spec)
+    let kp_old_watch_cols : Array[String] = []
+    for kc in kp_cols {
+      if watch_set.contains(kc.0) {
+        kp_old_watch_cols.push(kc.0)
+      }
+    }
     match
       @sql_compiler.compile_set_kp_delta_cte(
         k_idx,
@@ -820,6 +859,8 @@ fn try_build_set_ivm_ctes_for_entity(
         host_spec,
         engine.col_types,
         engine.plan,
+        old_watch_cols=ReadOnlyArray::from_array(kp_old_watch_cols),
+        emit_old_watch_json=ivm_has_old_watch_json,
       ) {
       Some(cte_sql) => kp_ctes.push(cte_sql)
       None => return None
@@ -861,6 +902,7 @@ fn try_build_set_ivm_ctes_for_entity(
     host_birth_anchors,
     born_host_recomputes,
     extremum_refreshes,
+    ivm_has_old_watch_json,
   })
 }
 
@@ -967,9 +1009,10 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   all_reached_causes : Array[ReachedCauseRecord],
+  tx_initial_state : Map[(String, String), String?],
   tx_entered_states : Map[(String, String, String), Bool],
-  tx_left_states : Map[(String, String, String), Bool],
-  tx_changed_cols : Map[(String, String, String), Bool],
+  tx_visited_states_by_row : Map[(String, String), Array[String?]],
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
 ) -> (Bool, Bool, Array[EmittedTrigger]) raise EngineError {
   if active_decls.length() == 0 {
     return (true, false, [])
@@ -1094,6 +1137,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         born_col_arrays~,
         state_col_idx~,
         ivm_host_col_idx~,
+        old_watch_col_idx~,
         same_row_scalar_cols~,
         host_post_scalar_cols~,
         lookup_host_anchors~,
@@ -1163,6 +1207,17 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                       touched_ids_by_ent, updated_max_version_by_ent, kp_host, rid,
                       ver,
                     )
+                    match old_watch_col_idx {
+                      Some(oci) =>
+                        match r.get_at(oci) {
+                          Some(raw_j) =>
+                            record_tx_initial_vals_from_json(
+                              self, tx_initial_col_vals, kp_host, rid, raw_j,
+                            )
+                          None => ()
+                        }
+                      None => ()
+                    }
                     mark_affected_host(kp_host, rid)
                     continue
                   }
@@ -1170,23 +1225,18 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                     touched_ids_by_ent, updated_max_version_by_ent, host_tag, rid,
                     ver,
                   )
-                  mark_affected_host(host_tag, rid)
-                  match self.entity_map.get(host_tag) {
-                    Some(hspec) =>
-                      for dd in hspec.derived() {
-                        match dd.def() {
-                          @ontology.DerivedDef::GroupAggregate(
-                            source_entity~,
-                            ..
-                          ) =>
-                            if source_entity == entity {
-                              tx_changed_cols[(host_tag, rid, dd.col())] = true
-                            }
-                          _ => ()
-                        }
+                  match old_watch_col_idx {
+                    Some(oci) =>
+                      match r.get_at(oci) {
+                        Some(raw_j) =>
+                          record_tx_initial_vals_from_json(
+                            self, tx_initial_col_vals, host_tag, rid, raw_j,
+                          )
+                        None => ()
                       }
                     None => ()
                   }
+                  mark_affected_host(host_tag, rid)
                   continue
                 }
                 _ => ()
@@ -1218,7 +1268,13 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                     is_born: false,
                   })
                   entered_states.push((entity, st, rid))
-                  tx_entered_states[(entity, st, rid)] = true
+                  record_tx_state_entry(
+                    tx_entered_states,
+                    tx_visited_states_by_row,
+                    entity,
+                    rid,
+                    Some(st),
+                  )
                 }
                 _ => ()
               }
@@ -1341,6 +1397,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
               let erows = tx.query(esql, eparams) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
               }
+              let d_cty = self.col_types.get(d_cr)
               for er in erows {
                 match er.get_at(0) {
                   Some(@driver.SqlValue::Text(hrid)) => {
@@ -1354,7 +1411,17 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                       hrid,
                       hver,
                     )
-                    tx_changed_cols[(d_cr.entity, hrid, d_cr.col)] = true
+                    let old_v = parse_old_text_sql_value(
+                      er.get_at(2).unwrap_or(@driver.SqlValue::Null),
+                      d_cty,
+                    )
+                    record_tx_initial_col_val(
+                      tx_initial_col_vals,
+                      d_cr.entity,
+                      hrid,
+                      d_cr.col,
+                      old_v,
+                    )
                     mark_affected_host(d_cr.entity, hrid)
                   }
                   _ => ()
@@ -1367,7 +1434,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         self.run_flat_post_dml_refreshes_in_tx(
           tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
           lookup_host_anchors, lookup_direct_refreshes, lookup_reverse_refreshes,
-          touched_ids_by_ent, updated_max_version_by_ent, tx_changed_cols,
+          touched_ids_by_ent, updated_max_version_by_ent, tx_initial_col_vals,
         )
       }
       FlatEntityExecPlan::Update(
@@ -1378,6 +1445,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         extra_params~,
         state_col_idx~,
         ivm_host_col_idx~,
+        old_watch_col_idx~,
         reached_spec_opt~,
         same_row_scalar_cols~,
         host_post_scalar_cols~,
@@ -1387,7 +1455,6 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         extremum_refreshes~,
         ext_key_tags~,
         kp_has_delete_risk~,
-        written_cols~,
       ) => {
         for kh in kp_has_delete_risk {
           kp_delete_check_hosts[kh] = true
@@ -1464,6 +1531,17 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                       touched_ids_by_ent, updated_max_version_by_ent, kp_host, rid,
                       ver,
                     )
+                    match old_watch_col_idx {
+                      Some(oci) =>
+                        match r.get_at(oci) {
+                          Some(raw_j) =>
+                            record_tx_initial_vals_from_json(
+                              self, tx_initial_col_vals, kp_host, rid, raw_j,
+                            )
+                          None => ()
+                        }
+                      None => ()
+                    }
                     mark_upd_affected_host(kp_host, rid)
                     continue
                   }
@@ -1471,23 +1549,18 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                     touched_ids_by_ent, updated_max_version_by_ent, tag_or_ent, rid,
                     ver,
                   )
-                  mark_upd_affected_host(tag_or_ent, rid)
-                  match self.entity_map.get(tag_or_ent) {
-                    Some(hspec) =>
-                      for dd in hspec.derived() {
-                        match dd.def() {
-                          @ontology.DerivedDef::GroupAggregate(
-                            source_entity~,
-                            ..
-                          ) =>
-                            if source_entity == entity {
-                              tx_changed_cols[(tag_or_ent, rid, dd.col())] = true
-                            }
-                          _ => ()
-                        }
+                  match old_watch_col_idx {
+                    Some(oci) =>
+                      match r.get_at(oci) {
+                        Some(raw_j) =>
+                          record_tx_initial_vals_from_json(
+                            self, tx_initial_col_vals, tag_or_ent, rid, raw_j,
+                          )
+                        None => ()
                       }
                     None => ()
                   }
+                  mark_upd_affected_host(tag_or_ent, rid)
                   continue
                 }
                 _ => ()
@@ -1498,8 +1571,16 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           record_touched_row_and_version(
             touched_ids_by_ent, updated_max_version_by_ent, entity, rid, ver,
           )
-          for wcol in written_cols {
-            tx_changed_cols[(entity, rid, wcol)] = true
+          match old_watch_col_idx {
+            Some(oci) =>
+              match r.get_at(oci) {
+                Some(raw_j) =>
+                  record_tx_initial_vals_from_json(
+                    self, tx_initial_col_vals, entity, rid, raw_j,
+                  )
+                None => ()
+              }
+            None => ()
           }
           match state_col_idx {
             Some(_) => {
@@ -1511,6 +1592,22 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                 Some(@driver.SqlValue::Text(s)) => s
                 _ => ""
               }
+              let old_st_opt : String? = if old_st.length() > 0 {
+                Some(old_st)
+              } else {
+                None
+              }
+              let new_st_opt : String? = if new_st.length() > 0 {
+                Some(new_st)
+              } else {
+                None
+              }
+              record_tx_initial_state(tx_initial_state, entity, rid, old_st_opt)
+              if old_st_opt != new_st_opt {
+                record_tx_state_entry(
+                  tx_entered_states, tx_visited_states_by_row, entity, rid, new_st_opt,
+                )
+              }
               if old_st != new_st && new_st.length() > 0 {
                 emitted_triggers.push({
                   entity,
@@ -1519,10 +1616,6 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                   is_born: false,
                 })
                 entered_states.push((entity, new_st, rid))
-                tx_entered_states[(entity, new_st, rid)] = true
-                if old_st.length() > 0 {
-                  tx_left_states[(entity, old_st, rid)] = true
-                }
                 match reached_spec_opt {
                   Some(rs) =>
                     if new_st == rs.target_state {
@@ -1616,6 +1709,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
               let erows = tx.query(esql, eparams) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
               }
+              let d_cty = self.col_types.get(d_cr)
               for er in erows {
                 match er.get_at(0) {
                   Some(@driver.SqlValue::Text(hrid)) => {
@@ -1629,7 +1723,17 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                       hrid,
                       hver,
                     )
-                    tx_changed_cols[(d_cr.entity, hrid, d_cr.col)] = true
+                    let old_v = parse_old_text_sql_value(
+                      er.get_at(2).unwrap_or(@driver.SqlValue::Null),
+                      d_cty,
+                    )
+                    record_tx_initial_col_val(
+                      tx_initial_col_vals,
+                      d_cr.entity,
+                      hrid,
+                      d_cr.col,
+                      old_v,
+                    )
                     mark_upd_affected_host(d_cr.entity, hrid)
                   }
                   _ => ()
@@ -1642,7 +1746,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         self.run_flat_post_dml_refreshes_in_tx(
           tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
           lookup_host_anchors, lookup_direct_refreshes, lookup_reverse_refreshes,
-          touched_ids_by_ent, updated_max_version_by_ent, tx_changed_cols,
+          touched_ids_by_ent, updated_max_version_by_ent, tx_initial_col_vals,
         )
       }
     }
@@ -1729,6 +1833,7 @@ priv enum FlatEntityExecPlan {
     born_col_arrays~ : Array[String],
     state_col_idx~ : Int32?,
     ivm_host_col_idx~ : Int32?,
+    old_watch_col_idx~ : Int32?,
     same_row_scalar_cols~ : Array[String],
     host_post_scalar_cols~ : Array[(String, Array[String])],
     lookup_host_anchors~ : Array[(String, String, String)],
@@ -1747,6 +1852,7 @@ priv enum FlatEntityExecPlan {
     extra_params~ : Array[@driver.SqlValue],
     state_col_idx~ : Int32?,
     ivm_host_col_idx~ : Int32?,
+    old_watch_col_idx~ : Int32?,
     reached_spec_opt~ : @sql_compiler.SetReachedSpec?,
     same_row_scalar_cols~ : Array[String],
     host_post_scalar_cols~ : Array[(String, Array[String])],
@@ -1756,7 +1862,6 @@ priv enum FlatEntityExecPlan {
     extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     ext_key_tags~ : Array[String],
     kp_has_delete_risk~ : Array[String],
-    written_cols~ : Array[String],
   )
 }
 
@@ -1774,7 +1879,7 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
   lookup_reverse_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
-  tx_changed_cols : Map[(String, String, String), Bool],
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
 ) -> Unit raise EngineError {
   if touched_ids.length() > 0 {
     // 1. Target Write Version-Bump Anchor for `Lookup` host birth / pointer switch (D-05.3)
@@ -1845,14 +1950,32 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
           gk.3,
           ReadOnlyArray::from_array(pairs),
         )
-        let _ = tx.execute(sql, [
+        let drows = tx.query(sql, [
           @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
-        for tid in touched_ids {
-          for pair in pairs {
-            tx_changed_cols[(gk.0, tid, pair.0)] = true
+        for dr in drows {
+          match dr.get_at(0) {
+            Some(@driver.SqlValue::Text(tid)) =>
+              for pi = 0; pi < pairs.length(); pi = pi + 1 {
+                let dcol = pairs[pi].0
+                let d_cty = self.col_types.get(
+                  @ontology.ColRef::new(gk.0, dcol),
+                )
+                let old_v = parse_old_text_sql_value(
+                  dr.get_at(1 + pi).unwrap_or(@driver.SqlValue::Null),
+                  d_cty,
+                )
+                record_tx_initial_col_val(
+                  tx_initial_col_vals,
+                  gk.0,
+                  tid,
+                  dcol,
+                  old_v,
+                )
+              }
+            _ => ()
           }
         }
       }
@@ -1868,14 +1991,28 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
           ReadOnlyArray::from_array(same_row_scalar_cols),
         ) {
         Some(sql) => {
-          let _ = tx.execute(sql, [
+          let srows = tx.query(sql, [
             @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
           ]) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
           }
-          for tid in touched_ids {
-            for sc in same_row_scalar_cols {
-              tx_changed_cols[(entity, tid, sc)] = true
+          for sr in srows {
+            match sr.get_at(0) {
+              Some(@driver.SqlValue::Text(tid)) =>
+                for si = 0; si < same_row_scalar_cols.length(); si = si + 1 {
+                  let sc = same_row_scalar_cols[si]
+                  let d_cty = self.col_types.get(
+                    @ontology.ColRef::new(entity, sc),
+                  )
+                  let old_v = parse_old_text_sql_value(
+                    sr.get_at(1 + si).unwrap_or(@driver.SqlValue::Null),
+                    d_cty,
+                  )
+                  record_tx_initial_col_val(
+                    tx_initial_col_vals, entity, tid, sc, old_v,
+                  )
+                }
+              _ => ()
             }
           }
         }
@@ -1940,8 +2077,22 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
                 hrid,
                 hver,
               )
-              for pair in pairs {
-                tx_changed_cols[(gk.0, hrid, pair.0)] = true
+              for pi = 0; pi < pairs.length(); pi = pi + 1 {
+                let dcol = pairs[pi].0
+                let d_cty = self.col_types.get(
+                  @ontology.ColRef::new(gk.0, dcol),
+                )
+                let old_v = parse_old_text_sql_value(
+                  rr.get_at(2 + pi).unwrap_or(@driver.SqlValue::Null),
+                  d_cty,
+                )
+                record_tx_initial_col_val(
+                  tx_initial_col_vals,
+                  gk.0,
+                  hrid,
+                  dcol,
+                  old_v,
+                )
               }
               if !rev_host_seen.contains((gk.0, hrid)) {
                 rev_host_seen[(gk.0, hrid)] = true
@@ -1972,14 +2123,28 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
           ReadOnlyArray::from_array(cols),
         ) {
         Some(sql) => {
-          let _ = tx.execute(sql, [
+          let hrows = tx.query(sql, [
             @driver.SqlValue::Text(encode_pg_text_array(hids)),
           ]) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
           }
-          for hid in hids {
-            for sc in cols {
-              tx_changed_cols[(hent, hid, sc)] = true
+          for hr in hrows {
+            match hr.get_at(0) {
+              Some(@driver.SqlValue::Text(hid)) =>
+                for si = 0; si < cols.length(); si = si + 1 {
+                  let sc = cols[si]
+                  let d_cty = self.col_types.get(
+                    @ontology.ColRef::new(hent, sc),
+                  )
+                  let old_v = parse_old_text_sql_value(
+                    hr.get_at(1 + si).unwrap_or(@driver.SqlValue::Null),
+                    d_cty,
+                  )
+                  record_tx_initial_col_val(
+                    tx_initial_col_vals, hent, hid, sc, old_v,
+                  )
+                }
+              _ => ()
             }
           }
         }
@@ -2214,6 +2379,14 @@ fn prepare_flat_birth_plan(
       },
     )
   }
+  let old_watch_col_idx : Int32? = if ivm_res.ivm_has_old_watch_json {
+    match ivm_host_col_idx {
+      Some(hc) => Some(hc + 1)
+      None => None
+    }
+  } else {
+    None
+  }
   let op = @sql_compiler.compile_set_birth_with_change_op(
     spec,
     ivm_ctes=ReadOnlyArray::from_array(ivm_res.ivm_ctes),
@@ -2221,6 +2394,7 @@ fn prepare_flat_birth_plan(
     kp_ctes=ReadOnlyArray::from_array(ivm_res.kp_ctes),
     kp_host_entities=ReadOnlyArray::from_array(ivm_res.kp_host_entities),
     return_state_col_idx=state_col_idx,
+    ivm_has_old_watch_json=ivm_res.ivm_has_old_watch_json,
   )
   let sql = match op {
     @sql_compiler.SqlPlanOp::SetBirthWithChange(sql~, ..) => sql
@@ -2236,6 +2410,7 @@ fn prepare_flat_birth_plan(
       born_col_arrays~,
       state_col_idx~,
       ivm_host_col_idx~,
+      old_watch_col_idx~,
       same_row_scalar_cols=ivm_res.same_row_scalar_cols,
       host_post_scalar_cols=ivm_res.host_post_scalar_cols,
       lookup_host_anchors=ivm_res.lookup_host_anchors,
@@ -2648,6 +2823,24 @@ fn prepare_flat_update_plan(
     }
     Some(c)
   }
+  let return_old_watch_cols = timer_non_derived_watch_col_idxs(engine, spec)
+  let has_old_watch = return_old_watch_cols.length() > 0 ||
+    ivm_res.ivm_has_old_watch_json
+  let old_watch_col_idx : Int32? = if has_old_watch {
+    let mut c : Int32 = 2
+    if state_col_idx is Some(_) {
+      c = c + 2
+    }
+    if return_cause_pk_sql is Some(_) {
+      c = c + 1
+    }
+    if ivm_host_col_idx is Some(_) {
+      c = c + 1
+    }
+    Some(c)
+  } else {
+    None
+  }
   let reached_arr : Array[@sql_compiler.SetReachedSpec] = match
     reached_spec_opt {
     Some(rs) => [rs]
@@ -2665,56 +2858,12 @@ fn prepare_flat_update_plan(
     kp_host_entities=ReadOnlyArray::from_array(ivm_res.kp_host_entities),
     return_state_col_idx=state_col_idx,
     return_cause_pk_sql~,
+    return_old_watch_cols=ReadOnlyArray::from_array(return_old_watch_cols),
+    ivm_has_old_watch_json=ivm_res.ivm_has_old_watch_json,
   )
   let sql = match op {
     @sql_compiler.SqlPlanOp::SetUpdateWithChange(sql~, ..) => sql
     _ => return None
-  }
-  let written_cols : Array[String] = []
-  let written_col_counts : Map[String, Int32] = Map([])
-  for br in branches {
-    let br_seen : Map[String, Bool] = Map([])
-    for assign in br.col_assignments {
-      if !br_seen.contains(assign.0) {
-        br_seen[assign.0] = true
-        let prev = written_col_counts.get(assign.0).unwrap_or(0)
-        if prev == 0 {
-          written_cols.push(assign.0)
-        }
-        written_col_counts[assign.0] = prev + 1
-      }
-    }
-  }
-  // If a multi-branch flat update writes ANY timer schedule trigger column (`due_at_col`,
-  // `source_ts_col`, or `timezone_col`) across ALL 3 `TimerSchedule` modes in SOME but not all
-  // branches, fall back to Mode D so per-row exact diffs never spuriously bump `_timer_gen` (`DEF-C33-02`).
-  if branches.length() > 1 {
-    match engine.timers_by_ent.get(entity) {
-      Some(tms) =>
-        for tm in tms {
-          let watch_cols : Array[String] = match tm.schedule {
-            @ontology.TimerSchedule::DirectDueCol => [tm.due_at_col]
-            @ontology.TimerSchedule::DelayFromSource(source_ts_col~, ..) =>
-              [source_ts_col]
-            @ontology.TimerSchedule::CalendarDayCutover(
-              source_ts_col~,
-              timezone_col~,
-              ..
-            ) =>
-              match timezone_col {
-                Some(tzc) => [source_ts_col, tzc]
-                None => [source_ts_col]
-              }
-          }
-          for wc in watch_cols {
-            let cnt = written_col_counts.get(wc).unwrap_or(0)
-            if cnt > 0 && cnt < branches.length() {
-              return None
-            }
-          }
-        }
-      None => ()
-    }
   }
   Some(
     FlatEntityExecPlan::Update(
@@ -2725,6 +2874,7 @@ fn prepare_flat_update_plan(
       extra_params~,
       state_col_idx~,
       ivm_host_col_idx~,
+      old_watch_col_idx~,
       reached_spec_opt~,
       same_row_scalar_cols=ivm_res.same_row_scalar_cols,
       host_post_scalar_cols=ivm_res.host_post_scalar_cols,
@@ -2734,7 +2884,6 @@ fn prepare_flat_update_plan(
       extremum_refreshes=ivm_res.extremum_refreshes,
       ext_key_tags~,
       kp_has_delete_risk=ivm_res.kp_has_delete_risk,
-      written_cols~,
     ),
   )
 }

@@ -361,6 +361,26 @@ pub(all) struct SetReachedSpec {
 }
 
 ///|
+fn build_old_watch_json_sql_for_upd(
+  watch_cols : ReadOnlyArray[(String, Int32)],
+) -> String {
+  if watch_cols.length() == 0 {
+    return "NULL::text"
+  }
+  let sb = StringBuilder()
+  sb.write_string("json_build_object(")
+  for i = 0; i < watch_cols.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string(quote_pg_literal(watch_cols[i].0))
+    sb.write_string(", u._old_\{watch_cols[i].1}::text")
+  }
+  sb.write_string(")::text")
+  sb.to_string()
+}
+
+///|
 /// Compiles a merged single-table pure set `UPDATE ... RETURNING OLD.*, NEW.*` + `_Change_` op (D-04.2),
 /// optionally embedding Rule-6 `_DispatchReached_`/`_reached_cause` CTEs and cross-table IVM delta CTEs
 /// so the entire layer executes in 1 constant SQL statement regardless of affected row count `M`.
@@ -377,6 +397,9 @@ pub fn compile_set_update_with_change_op(
   kp_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   return_state_col_idx~ : Int32? = None,
   return_cause_pk_sql~ : String? = None,
+  return_old_watch_cols~ : ReadOnlyArray[(String, Int32)] = ReadOnlyArray::from_array([],
+  ),
+  ivm_has_old_watch_json~ : Bool = false,
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
   let k = cols.length()
@@ -456,6 +479,11 @@ pub fn compile_set_update_with_change_op(
     buf.write_string(", ")
     buf.write_string(kp_cte)
   }
+  let has_old_watch = return_old_watch_cols.length() > 0 ||
+    ivm_has_old_watch_json
+  let upd_old_watch_expr = build_old_watch_json_sql_for_upd(
+    return_old_watch_cols,
+  )
   buf.write_string(" SELECT u._row_id, u._new_ver")
   match return_state_col_idx {
     Some(si) =>
@@ -471,9 +499,16 @@ pub fn compile_set_update_with_change_op(
   if ivm_host_entities.length() == 0 &&
     ext_key_tags.length() == 0 &&
     kp_host_entities.length() == 0 {
+    if has_old_watch {
+      buf.write_string(", \{upd_old_watch_expr} AS _old_watch_json")
+    }
     buf.write_string(" FROM upd AS u ORDER BY u._row_id COLLATE \"C\" ASC")
   } else {
-    buf.write_string(", NULL::text AS _ivm_host_ent FROM upd AS u")
+    buf.write_string(", NULL::text AS _ivm_host_ent")
+    if has_old_watch {
+      buf.write_string(", \{upd_old_watch_expr} AS _old_watch_json")
+    }
+    buf.write_string(" FROM upd AS u")
     for h_idx = 0; h_idx < ivm_host_entities.length(); h_idx = h_idx + 1 {
       let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
       buf.write_string(" UNION ALL SELECT _h._row_id, _h._new_ver")
@@ -485,9 +520,15 @@ pub fn compile_set_update_with_change_op(
         Some(_) => buf.write_string(", NULL::text")
         None => ()
       }
-      buf.write_string(
-        ", \{host_lit}::text AS _ivm_host_ent FROM ivm_u_\{h_idx} AS _h",
-      )
+      buf.write_string(", \{host_lit}::text AS _ivm_host_ent")
+      if has_old_watch {
+        if ivm_has_old_watch_json {
+          buf.write_string(", _h._old_watch_json AS _old_watch_json")
+        } else {
+          buf.write_string(", NULL::text AS _old_watch_json")
+        }
+      }
+      buf.write_string(" FROM ivm_u_\{h_idx} AS _h")
     }
     for e_idx = 0; e_idx < ext_key_tags.length(); e_idx = e_idx + 1 {
       let tag_lit = quote_pg_literal(ext_key_tags[e_idx])
@@ -500,9 +541,11 @@ pub fn compile_set_update_with_change_op(
         Some(_) => buf.write_string(", NULL::text")
         None => ()
       }
-      buf.write_string(
-        ", \{tag_lit}::text AS _ivm_host_ent FROM ext_k_\{e_idx} AS _ek",
-      )
+      buf.write_string(", \{tag_lit}::text AS _ivm_host_ent")
+      if has_old_watch {
+        buf.write_string(", NULL::text AS _old_watch_json")
+      }
+      buf.write_string(" FROM ext_k_\{e_idx} AS _ek")
     }
     for k_idx = 0; k_idx < kp_host_entities.length(); k_idx = k_idx + 1 {
       let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
@@ -517,8 +560,16 @@ pub fn compile_set_update_with_change_op(
         None => ()
       }
       buf.write_string(
-        ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent FROM kp_u_\{k_idx} AS _kp",
+        ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
       )
+      if has_old_watch {
+        if ivm_has_old_watch_json {
+          buf.write_string(", _kp._old_watch_json AS _old_watch_json")
+        } else {
+          buf.write_string(", NULL::text AS _old_watch_json")
+        }
+      }
+      buf.write_string(" FROM kp_u_\{k_idx} AS _kp")
     }
     buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
   }
@@ -536,6 +587,7 @@ pub fn compile_set_birth_with_change_op(
   kp_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   kp_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   return_state_col_idx~ : Int32? = None,
+  ivm_has_old_watch_json~ : Bool = false,
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
   let k = cols.length()
@@ -588,7 +640,11 @@ pub fn compile_set_birth_with_change_op(
   if ivm_host_entities.length() == 0 && kp_host_entities.length() == 0 {
     buf.write_string(" FROM ins AS u ORDER BY u._row_id COLLATE \"C\" ASC")
   } else {
-    buf.write_string(", NULL::text AS _ivm_host_ent FROM ins AS u")
+    buf.write_string(", NULL::text AS _ivm_host_ent")
+    if ivm_has_old_watch_json {
+      buf.write_string(", NULL::text AS _old_watch_json")
+    }
+    buf.write_string(" FROM ins AS u")
     for h_idx = 0; h_idx < ivm_host_entities.length(); h_idx = h_idx + 1 {
       let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
       buf.write_string(" UNION ALL SELECT _h._row_id, _h._new_ver")
@@ -596,9 +652,11 @@ pub fn compile_set_birth_with_change_op(
         Some(_) => buf.write_string(", NULL::text")
         None => ()
       }
-      buf.write_string(
-        ", \{host_lit}::text AS _ivm_host_ent FROM ivm_u_\{h_idx} AS _h",
-      )
+      buf.write_string(", \{host_lit}::text AS _ivm_host_ent")
+      if ivm_has_old_watch_json {
+        buf.write_string(", _h._old_watch_json AS _old_watch_json")
+      }
+      buf.write_string(" FROM ivm_u_\{h_idx} AS _h")
     }
     for k_idx = 0; k_idx < kp_host_entities.length(); k_idx = k_idx + 1 {
       let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
@@ -609,8 +667,12 @@ pub fn compile_set_birth_with_change_op(
         None => ()
       }
       buf.write_string(
-        ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent FROM kp_u_\{k_idx} AS _kp",
+        ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
       )
+      if ivm_has_old_watch_json {
+        buf.write_string(", _kp._old_watch_json AS _old_watch_json")
+      }
+      buf.write_string(" FROM kp_u_\{k_idx} AS _kp")
     }
     buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
   }

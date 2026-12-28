@@ -222,14 +222,236 @@ fn is_state_in_active_list(
 }
 
 ///|
-fn row_entered_any_active_state(
+/// Returns the deduplicated, sorted list of timer schedule trigger columns declared on `entity`
+/// (`due_at_col` for `DirectDueCol`, `source_ts_col` for `DelayFromSource`/`CalendarDayCutover`,
+/// and `timezone_col` when present on `CalendarDayCutover`). Returns empty array for entities
+/// without timers (zero overhead for non-timer entities).
+fn timer_watch_cols_for_entity(
+  engine : Engine,
+  entity : String,
+) -> Array[String] {
+  match engine.timers_by_ent.get(entity) {
+    None => []
+    Some(tms) => {
+      let seen : Map[String, Bool] = Map([])
+      let out : Array[String] = []
+      fn push_col(c : String) -> Unit {
+        if c.length() > 0 && !seen.contains(c) {
+          seen[c] = true
+          out.push(c)
+        }
+      }
+      for tm in tms {
+        match tm.schedule {
+          @ontology.TimerSchedule::DirectDueCol => push_col(tm.due_at_col)
+          @ontology.TimerSchedule::DelayFromSource(source_ts_col~, ..) =>
+            push_col(source_ts_col)
+          @ontology.TimerSchedule::CalendarDayCutover(
+            source_ts_col~,
+            timezone_col~,
+            ..
+          ) => {
+            push_col(source_ts_col)
+            match timezone_col {
+              Some(tzc) => push_col(tzc)
+              None => ()
+            }
+          }
+        }
+      }
+      out.sort_by(String::lexical_compare)
+      out
+    }
+  }
+}
+
+///|
+/// Returns `(col_name, non_derived_col_index)` pairs for all non-derived timer schedule trigger
+/// columns on `spec`, used by Mode C `SetUpdateWithChange` to project exact `OLD.<col>` values
+/// without extra SQL statements (`DEF-C34-01`).
+fn timer_non_derived_watch_col_idxs(
+  engine : Engine,
+  spec : @ontology.EntitySpec,
+) -> Array[(String, Int32)] {
+  let watch_cols = timer_watch_cols_for_entity(engine, spec.name())
+  if watch_cols.length() == 0 {
+    return []
+  }
+  let watch_set : Map[String, Bool] = Map([])
+  for wc in watch_cols {
+    watch_set[wc] = true
+  }
+  let non_derived = @sql_compiler.non_derived_columns(spec)
+  let out : Array[(String, Int32)] = []
+  for i = 0; i < non_derived.length(); i = i + 1 {
+    if watch_set.contains(non_derived[i].name) {
+      out.push((non_derived[i].name, i))
+    }
+  }
+  out
+}
+
+///|
+/// Capture-once recorder of a host row's exact pre-transaction state (`DEF-C34-01`).
+fn record_tx_initial_state(
+  tx_initial_state : Map[(String, String), String?],
+  entity : String,
+  row_id : String,
+  old_state : String?,
+) -> Unit {
+  if !tx_initial_state.contains((entity, row_id)) {
+    tx_initial_state[(entity, row_id)] = old_state
+  }
+}
+
+///|
+/// Records a genuine state transition entry (`old_st != new_st`) for `(entity, row_id)` into both
+/// `tx_entered_states` (for Outbox `trigger_on_enter_only`) and `tx_visited_states_by_row` (for
+/// exact multi-layer active-state entry/re-entry detection in `apply_outboxes_and_timers_in_tx`).
+fn record_tx_state_entry(
+  tx_entered_states : Map[(String, String, String), Bool],
+  tx_visited_states_by_row : Map[(String, String), Array[String?]],
+  entity : String,
+  row_id : String,
+  new_state : String?,
+) -> Unit {
+  match new_state {
+    Some(ns) =>
+      if ns.length() > 0 {
+        tx_entered_states[(entity, ns, row_id)] = true
+      }
+    None => ()
+  }
+  match tx_visited_states_by_row.get((entity, row_id)) {
+    Some(arr) => arr.push(new_state)
+    None => tx_visited_states_by_row[(entity, row_id)] = [new_state]
+  }
+}
+
+///|
+/// Capture-once recorder of a row column's exact pre-transaction `@driver.SqlValue` (`DEF-C34-01`).
+fn record_tx_initial_col_val(
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
+  entity : String,
+  row_id : String,
+  col_name : String,
+  old_val : @driver.SqlValue,
+) -> Unit {
+  let key = (entity, row_id, col_name)
+  if !tx_initial_col_vals.contains(key) {
+    tx_initial_col_vals[key] = old_val
+  }
+}
+
+///|
+/// Converts a PostgreSQL `OLD."col"::text` value back to its typed `@driver.SqlValue`
+/// preserving exact 64-bit `Int64` precision and distinguishing SQL `NULL` from `""`.
+fn parse_old_text_sql_value(
+  raw : @driver.SqlValue,
+  col_type : @ontology.ColumnValueType?,
+) -> @driver.SqlValue {
+  match raw {
+    @driver.SqlValue::Null => @driver.SqlValue::Null
+    @driver.SqlValue::Text(s) =>
+      match col_type {
+        Some(@ontology.ColumnValueType::Int64)
+        | Some(@ontology.ColumnValueType::TimestampMs) =>
+          @driver.SqlValue::Int(parse_int64_simple(s))
+        Some(@ontology.ColumnValueType::Bool) =>
+          @driver.SqlValue::Bool(s == "true" || s == "t" || s == "TRUE")
+        _ => @driver.SqlValue::Text(s)
+      }
+    other => other
+  }
+}
+
+///|
+/// Decodes a PostgreSQL `json_build_object(col, OLD."col"::text, ...)::text` payload using
+/// `@text.parse_json_strict` and records each column's exact pre-transaction value (capture-once).
+fn record_tx_initial_vals_from_json(
+  engine : Engine,
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
+  entity : String,
+  row_id : String,
+  json_raw : @driver.SqlValue,
+) -> Unit {
+  match json_raw {
+    @driver.SqlValue::Text(s) =>
+      if s.length() > 0 {
+        let parsed = @text.parse_json_strict(s) catch { _ => return }
+        match parsed {
+          @json.Json::Object(obj) =>
+            for col_name, jv in obj {
+              let cty = engine.col_types.get(
+                @ontology.ColRef::new(entity, col_name),
+              )
+              let sv = match jv {
+                @json.Json::Null => @driver.SqlValue::Null
+                @json.Json::String(sv_str) =>
+                  parse_old_text_sql_value(@driver.SqlValue::Text(sv_str), cty)
+                _ => @driver.SqlValue::Null
+              }
+              record_tx_initial_col_val(
+                tx_initial_col_vals, entity, row_id, col_name, sv,
+              )
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Exact row-level SQL `IS DISTINCT FROM` value equality matching PostgreSQL semantics:
+/// `NULL IS NOT DISTINCT FROM NULL`, `NULL IS DISTINCT FROM v`, and typed equality for values.
+fn sql_values_distinct(
+  a : @driver.SqlValue,
+  b : @driver.SqlValue,
+  col_type : @ontology.ColumnValueType?,
+) -> Bool {
+  match (a, b) {
+    (@driver.SqlValue::Null, @driver.SqlValue::Null) => false
+    (@driver.SqlValue::Null, _) | (_, @driver.SqlValue::Null) => true
+    _ =>
+      match col_type {
+        Some(@ontology.ColumnValueType::Int64)
+        | Some(@ontology.ColumnValueType::TimestampMs) =>
+          sql_value_as_int64(a) != sql_value_as_int64(b)
+        Some(@ontology.ColumnValueType::Bool) =>
+          sql_value_as_bool(a) != sql_value_as_bool(b)
+        Some(@ontology.ColumnValueType::Decimal(..)) =>
+          sql_value_as_canonical_key_string(a, col_type) !=
+          sql_value_as_canonical_key_string(b, col_type)
+        _ => a != b
+      }
+  }
+}
+
+///|
+/// Returns `true` iff `(entity, rid, col_name)` was touched in this transaction AND its final
+/// value at transaction end is strictly `IS DISTINCT FROM` its captured pre-transaction value.
+fn col_distinct_from_tx_initial(
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
   entity : String,
   rid : String,
-  active_states : ReadOnlyArray[String],
-  tx_entered_states : Map[(String, String, String), Bool],
+  col_name : String,
+  final_val : @driver.SqlValue,
+  col_type : @ontology.ColumnValueType?,
 ) -> Bool {
-  for st in active_states {
-    if tx_entered_states.contains((entity, st, rid)) {
+  match tx_initial_col_vals.get((entity, rid, col_name)) {
+    None => false
+    Some(init_val) => sql_values_distinct(init_val, final_val, col_type)
+  }
+}
+
+///|
+fn row_visited_any_inactive_state(
+  visited : Array[String?],
+  active_states : ReadOnlyArray[String],
+) -> Bool {
+  for st in visited {
+    if !is_state_in_active_list(st, active_states) {
       return true
     }
   }
@@ -237,14 +459,12 @@ fn row_entered_any_active_state(
 }
 
 ///|
-fn row_left_any_active_state(
-  entity : String,
-  rid : String,
+fn row_visited_any_active_state(
+  visited : Array[String?],
   active_states : ReadOnlyArray[String],
-  tx_left_states : Map[(String, String, String), Bool],
 ) -> Bool {
-  for st in active_states {
-    if tx_left_states.contains((entity, st, rid)) {
+  for st in visited {
+    if is_state_in_active_list(st, active_states) {
       return true
     }
   }
@@ -264,9 +484,10 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
   now_ms : Int64,
   created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
+  tx_initial_state : Map[(String, String), String?],
   tx_entered_states : Map[(String, String, String), Bool],
-  tx_left_states : Map[(String, String, String), Bool],
-  tx_changed_cols : Map[(String, String, String), Bool],
+  tx_visited_states_by_row : Map[(String, String), Array[String?]],
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
   fired_timer_disarmed : (String, String, String)?,
 ) -> Unit raise EngineError {
   if self.outboxes_by_ent.length() == 0 && self.timers_by_ent.length() == 0 {
@@ -428,34 +649,60 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
           Some((fe, fid, ft)) => fe == ent && fid == rid && ft == tm.name
           None => false
         }
+        let visited_states = tx_visited_states_by_row
+          .get((ent, rid))
+          .unwrap_or([])
+        let init_in_active = if tm.active_states.length() == 0 {
+          !is_born
+        } else if is_born {
+          false
+        } else {
+          let init_st = match tx_initial_state.get((ent, rid)) {
+            Some(s) => s
+            None => cur_state
+          }
+          is_state_in_active_list(init_st, tm.active_states)
+        }
+        // Exact multi-layer active-state entry/re-entry predicate (`DEF-C34-01`):
+        // - When `active_states` is non-empty and row is not newly born:
+        //   genuinely entered active_states iff initial tx state was outside `active_states`
+        //   (covering `paused -> pending -> reminded` multi-layer cascades) OR the row visited
+        //   an inactive state mid-transaction before re-entering (`active1 -> inactive -> active2`).
+        // - Staying entirely inside `active_states` (`active1 -> active2` or unrelated edit)
+        //   yields `freshly_entered_active = false` (zero spurious `_timer_gen` bump & zero resurrection).
+        let freshly_entered_active = if tm.active_states.length() == 0 ||
+          is_born {
+          false
+        } else {
+          !init_in_active ||
+          row_visited_any_inactive_state(visited_states, tm.active_states)
+        }
 
         if in_active {
-          // A row genuinely enters `active_states` only when `active_states` is non-empty,
-          // it entered an active state in this tx, AND it did NOT transition from another active state (`DEF-C33-01`).
-          let entered_active = tm.active_states.length() > 0 &&
-            row_entered_any_active_state(
-              ent,
-              rid,
-              tm.active_states,
-              tx_entered_states,
-            ) &&
-            !row_left_any_active_state(
-              ent,
-              rid,
-              tm.active_states,
-              tx_left_states,
-            )
           match tm.schedule {
             @ontology.TimerSchedule::DirectDueCol => {
-              let due_changed = tx_changed_cols.contains(
-                (ent, rid, tm.due_at_col),
+              let due_raw = rmap
+                .get(tm.due_at_col)
+                .unwrap_or(@driver.SqlValue::Null)
+              let due_ty = self.col_types.get(
+                @ontology.ColRef::new(ent, tm.due_at_col),
               )
-              let should_arm = if already_fenced {
-                due_changed && cur_due is Some(_)
+              let due_changed = col_distinct_from_tx_initial(
+                tx_initial_col_vals,
+                ent,
+                rid,
+                tm.due_at_col,
+                due_raw,
+                due_ty,
+              )
+              let should_arm = if is_born {
+                cur_due is Some(_)
+              } else if already_fenced {
+                cur_due is Some(_)
               } else if cur_due is None {
                 due_changed
               } else {
-                is_born || entered_active || due_changed
+                freshly_entered_active || due_changed
               }
               if should_arm {
                 arm_ids.push(rid)
@@ -463,37 +710,37 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
               }
             }
             @ontology.TimerSchedule::DelayFromSource(source_ts_col~, ..) => {
-              let src_val = match rmap.get(source_ts_col) {
-                Some(v) => sql_value_as_int64(v)
-                None => None
-              }
+              let src_raw = rmap
+                .get(source_ts_col)
+                .unwrap_or(@driver.SqlValue::Null)
+              let src_val = sql_value_as_int64(src_raw)
               let expected_due = compute_timer_due_at_ms(
                 tm.schedule,
                 source_ts_ms=src_val,
                 fallback_timezone=tm.timezone,
               )
-              let src_changed = tx_changed_cols.contains(
-                (ent, rid, source_ts_col),
+              let src_ty = self.col_types.get(
+                @ontology.ColRef::new(ent, source_ts_col),
               )
-              // Strict armed vs disarmed separation (`DEF-C33-01`):
-              // - Already disarmed by `TimerFenceLockCheck` in this tx -> re-arm ONLY on explicit schedule source change
-              // - Currently disarmed (`cur_due == None`) -> arm ONLY on birth, inactive->active entry, or schedule source change (NEVER resurrect on unrelated edits!)
-              // - Currently armed (`cur_due == Some(_)`) -> re-arm/disarm on birth, entry, source change, or computed due shift
-              let should_arm = if already_fenced {
-                src_changed && expected_due is Some(_)
+              let sched_changed = col_distinct_from_tx_initial(
+                tx_initial_col_vals, ent, rid, source_ts_col, src_raw, src_ty,
+              )
+              let should_arm = if is_born {
+                expected_due is Some(_)
+              } else if already_fenced {
+                (freshly_entered_active || sched_changed) &&
+                expected_due is Some(_)
               } else if cur_due is None {
-                (is_born || entered_active || src_changed) &&
+                (freshly_entered_active || sched_changed) &&
                 expected_due is Some(_)
               } else {
-                is_born ||
-                entered_active ||
-                src_changed ||
+                freshly_entered_active ||
+                sched_changed ||
                 expected_due != cur_due
               }
               if should_arm {
                 arm_ids.push(rid)
                 arm_dues.push(expected_due)
-                // Keep in-memory row map updated so outbox payloads read fresh due_at_col!
                 rmap[tm.due_at_col] = match expected_due {
                   Some(d) => @driver.SqlValue::Int(d)
                   None => @driver.SqlValue::Null
@@ -505,17 +752,17 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
               timezone_col~,
               ..
             ) => {
-              let src_val = match rmap.get(source_ts_col) {
-                Some(v) => sql_value_as_int64(v)
-                None => None
+              let src_raw = rmap
+                .get(source_ts_col)
+                .unwrap_or(@driver.SqlValue::Null)
+              let src_val = sql_value_as_int64(src_raw)
+              let tz_raw = match timezone_col {
+                Some(tzc) => rmap.get(tzc).unwrap_or(@driver.SqlValue::Null)
+                None => @driver.SqlValue::Null
               }
-              let tz_val : String? = match timezone_col {
-                Some(tzc) =>
-                  match rmap.get(tzc) {
-                    Some(@driver.SqlValue::Text(s)) => Some(s)
-                    _ => None
-                  }
-                None => None
+              let tz_val : String? = match tz_raw {
+                @driver.SqlValue::Text(s) => Some(s)
+                _ => None
               }
               let expected_due = compute_timer_due_at_ms(
                 tm.schedule,
@@ -523,22 +770,34 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                 tz_col_val=tz_val,
                 fallback_timezone=tm.timezone,
               )
-              let src_changed = tx_changed_cols.contains(
-                (ent, rid, source_ts_col),
+              let src_ty = self.col_types.get(
+                @ontology.ColRef::new(ent, source_ts_col),
+              )
+              let src_changed = col_distinct_from_tx_initial(
+                tx_initial_col_vals, ent, rid, source_ts_col, src_raw, src_ty,
               )
               let tz_changed = match timezone_col {
-                Some(tzc) => tx_changed_cols.contains((ent, rid, tzc))
+                Some(tzc) => {
+                  let tz_ty = self.col_types.get(
+                    @ontology.ColRef::new(ent, tzc),
+                  )
+                  col_distinct_from_tx_initial(
+                    tx_initial_col_vals, ent, rid, tzc, tz_raw, tz_ty,
+                  )
+                }
                 None => false
               }
               let sched_changed = src_changed || tz_changed
-              let should_arm = if already_fenced {
-                sched_changed && expected_due is Some(_)
+              let should_arm = if is_born {
+                expected_due is Some(_)
+              } else if already_fenced {
+                (freshly_entered_active || sched_changed) &&
+                expected_due is Some(_)
               } else if cur_due is None {
-                (is_born || entered_active || sched_changed) &&
+                (freshly_entered_active || sched_changed) &&
                 expected_due is Some(_)
               } else {
-                is_born ||
-                entered_active ||
+                freshly_entered_active ||
                 sched_changed ||
                 expected_due != cur_due
               }
@@ -553,16 +812,17 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
             }
           }
         } else {
-          // Host row is outside `active_states`: disarm if currently armed (due_at_col IS NOT NULL)
-          // or if it just exited an active state in this tx (guaranteeing monotonic fence increment).
-          // Skip redundant disarm if `TimerFenceLockCheck` already disarmed this exact timer in this tx.
-          let left_active = row_left_any_active_state(
-            ent,
-            rid,
-            tm.active_states,
-            tx_left_states,
-          )
-          if !already_fenced && (cur_due is Some(_) || left_active) {
+          // Host row ended outside `active_states`:
+          // - Always clear dangling `cur_due` (`due_at_col = NULL`) and bump `_timer_gen`.
+          // - If previously active (or visited an active state mid-tx) and not already fenced
+          //   by `TimerFenceLockCheck`, disarm with monotonic `_timer_gen` increment.
+          // - Pure `inactive -> inactive` transitions with `cur_due == None` never bump `_timer_gen`.
+          let was_active = !is_born &&
+            (
+              init_in_active ||
+              row_visited_any_active_state(visited_states, tm.active_states)
+            )
+          if cur_due is Some(_) || (!already_fenced && was_active) {
             arm_ids.push(rid)
             arm_dues.push(None)
             rmap[tm.due_at_col] = @driver.SqlValue::Null
