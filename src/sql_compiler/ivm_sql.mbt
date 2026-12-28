@@ -2537,25 +2537,34 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
       let is_layer0 = lp.layer_index == 0
       if lp.has_cross_table_war_cycle {
         let members : Array[WarCycleTableUpdate] = []
+        let member_add_branches : Array[ReadOnlyArray[SetBranchSpec]] = []
         for e in lp.war_entity_order {
           match entity_specs.get(e) {
             Some(sp) => {
-              let brs = if is_layer0 {
+              let (brs, add_brs) = if is_layer0 {
                 compile_plan_time_branches_for_entity(
                   plan, inter_decl_opt, sp, col_types, 3,
                 )
               } else {
-                []
+                ([], [])
               }
               members.push({
                 spec: sp,
                 branches: ReadOnlyArray::from_array(brs),
               })
+              member_add_branches.push(ReadOnlyArray::from_array(add_brs))
             }
             None => ()
           }
         }
-        ops.push(compile_war_sibling_cte_op(ReadOnlyArray::from_array(members)))
+        ops.push(
+          compile_war_sibling_cte_op(
+            ReadOnlyArray::from_array(members),
+            member_additive_branches=ReadOnlyArray::from_array(
+              member_add_branches,
+            ),
+          ),
+        )
       } else {
         for e in lp.war_entity_order {
           match entity_specs.get(e) {
@@ -2573,12 +2582,25 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 }
               }
               if is_mixed {
-                let set_brs = if is_layer0 {
+                let fold_names : Map[String, Bool] = Map([])
+                for cg in lp.collision_groups {
+                  if cg.requires_fold {
+                    for nm in cg.decl_names {
+                      fold_names[nm] = true
+                    }
+                  }
+                }
+                let (set_brs, add_brs) = if is_layer0 {
                   compile_plan_time_branches_for_entity(
-                    plan, inter_decl_opt, sp, col_types, 4,
+                    plan,
+                    inter_decl_opt,
+                    sp,
+                    col_types,
+                    4,
+                    skip_action_names=fold_names,
                   )
                 } else {
-                  []
+                  ([], [])
                 }
                 ops.push(compile_fold_read_locked_op(sp))
                 ops.push(compile_fold_stage_upsert_op(sp))
@@ -2586,6 +2608,7 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                   compile_mixed_fold_set_single_publish_op(
                     sp,
                     ReadOnlyArray::from_array(set_brs),
+                    additive_set_branches=ReadOnlyArray::from_array(add_brs),
                   ),
                 )
               } else if is_fold {
@@ -2598,18 +2621,19 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 if is_layer0 && has_pure_birth {
                   ops.push(compile_set_birth_with_change_op(sp))
                 } else {
-                  let brs = if is_layer0 {
+                  let (brs, add_brs) = if is_layer0 {
                     compile_plan_time_branches_for_entity(
                       plan, inter_decl_opt, sp, col_types, 3,
                     )
                   } else {
-                    []
+                    ([], [])
                   }
                   ops.push(compile_ordered_lateral_lock_op(e))
                   ops.push(
                     compile_set_update_with_change_op(
                       sp,
                       ReadOnlyArray::from_array(brs),
+                      additive_branches=ReadOnlyArray::from_array(add_brs),
                     ),
                   )
                 }
@@ -2745,17 +2769,110 @@ fn has_plan_time_pure_birth_for_entity(
 }
 
 ///|
+fn compile_plan_time_stmt_to_split_branches(
+  stmt : @ontology.TransitionStmt,
+  guard_sql : String,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  subst_map : Map[String, String],
+  param_slots : Map[String, String],
+  out_set : Array[SetBranchSpec],
+  out_add : Array[SetBranchSpec],
+) -> Unit {
+  match stmt {
+    @ontology.TransitionStmt::Patch(patches) => {
+      let set_assigns : Array[(String, String)] = []
+      let add_assigns : Array[(String, String)] = []
+      for p in patches {
+        let target_div_scale = match
+          col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
+          Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
+          _ => None
+        }
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) => {
+            let rhs = compile_expr_sql(
+              expr,
+              table_alias="t",
+              col_types~,
+              subst_map~,
+              param_slots~,
+              target_div_scale~,
+            )
+            set_assigns.push((p.col(), rhs))
+          }
+          @ontology.FieldPatchKind::AddDelta(delta~) => {
+            let d = compile_expr_sql(
+              delta,
+              table_alias="t",
+              col_types~,
+              subst_map~,
+              param_slots~,
+              target_div_scale~,
+            )
+            add_assigns.push((p.col(), d))
+          }
+          @ontology.FieldPatchKind::SetState(state~) =>
+            set_assigns.push((p.col(), quote_pg_literal(state)))
+        }
+      }
+      if set_assigns.length() > 0 {
+        out_set.push({
+          predicate_sql: guard_sql,
+          col_assignments: ReadOnlyArray::from_array(set_assigns),
+        })
+      }
+      if add_assigns.length() > 0 {
+        out_add.push({
+          predicate_sql: guard_sql,
+          col_assignments: ReadOnlyArray::from_array(add_assigns),
+        })
+      }
+    }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      let c_sql = compile_expr_sql(
+        cond,
+        table_alias="t",
+        col_types~,
+        subst_map~,
+        param_slots~,
+      )
+      compile_plan_time_stmt_to_split_branches(
+        then_branch,
+        "((\{guard_sql}) AND ((\{c_sql}) IS TRUE))",
+        col_types,
+        subst_map,
+        param_slots,
+        out_set,
+        out_add,
+      )
+      compile_plan_time_stmt_to_split_branches(
+        else_branch,
+        "((\{guard_sql}) AND ((\{c_sql}) IS NOT TRUE))",
+        col_types,
+        subst_map,
+        param_slots,
+        out_set,
+        out_add,
+      )
+    }
+    _ => ()
+  }
+}
+
+///|
 fn compile_plan_time_branches_for_entity(
   plan : @plan.CompiledPlan,
   inter_decl_opt : @ontology.InteractionDecl?,
   spec : @ontology.EntitySpec,
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   start_slot : Int32,
-) -> Array[SetBranchSpec] {
-  let out : Array[SetBranchSpec] = []
+  skip_action_names~ : Map[String, Bool] = Map([]),
+) -> (Array[SetBranchSpec], Array[SetBranchSpec]) {
+  let out_set : Array[SetBranchSpec] = []
+  let out_add : Array[SetBranchSpec] = []
   let idecl = match inter_decl_opt {
     Some(d) => d
-    None => return out
+    None => return (out_set, out_add)
   }
   let param_slots : Map[String, String] = Map([])
   let mut slot = start_slot
@@ -2777,7 +2894,7 @@ fn compile_plan_time_branches_for_entity(
     }
   }
   for a in idecl.actions {
-    if a.target_ent() != spec.name() {
+    if a.target_ent() != spec.name() || skip_action_names.contains(a.name()) {
       continue
     }
     let base_pred = match a.match_spec() {
@@ -2828,48 +2945,15 @@ fn compile_plan_time_branches_for_entity(
       }
       None => base_pred
     }
-    match a.body() {
-      @ontology.TransitionStmt::Patch(patches) => {
-        let assigns : Array[(String, String)] = []
-        for p in patches {
-          let target_div_scale = match
-            col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
-            Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
-            _ => None
-          }
-          let rhs = match p.kind() {
-            @ontology.FieldPatchKind::Set(expr~, ..) =>
-              compile_expr_sql(
-                expr,
-                table_alias="t",
-                col_types~,
-                subst_map~,
-                param_slots~,
-                target_div_scale~,
-              )
-            @ontology.FieldPatchKind::AddDelta(delta~) => {
-              let d = compile_expr_sql(
-                delta,
-                table_alias="t",
-                col_types~,
-                subst_map~,
-                param_slots~,
-                target_div_scale~,
-              )
-              "(COALESCE(t.\{quote_pg_ident(p.col())}, 0) + (\{d}))"
-            }
-            @ontology.FieldPatchKind::SetState(state~) =>
-              quote_pg_literal(state)
-          }
-          assigns.push((p.col(), rhs))
-        }
-        out.push({
-          predicate_sql: pred,
-          col_assignments: ReadOnlyArray::from_array(assigns),
-        })
-      }
-      _ => ()
-    }
+    compile_plan_time_stmt_to_split_branches(
+      a.body(),
+      pred,
+      col_types,
+      subst_map,
+      param_slots,
+      out_set,
+      out_add,
+    )
   }
-  out
+  (out_set, out_add)
 }

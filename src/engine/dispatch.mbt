@@ -4999,7 +4999,8 @@ async fn Engine::enforce_caller_policy_in_tx(
       expr : @ontology.Expr,
     ) -> Unit raise EngineError {
       match expr {
-        @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) =>
+        @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) => {
+          collect_expr_lock_targets(row_id_expr)
           if !expr_has_row_or_db_dep(row_id_expr) &&
             !expr_uses_cause_pk(row_id_expr) {
             let v = eval_expr_checked(empty_view, row_id_expr, ectx)
@@ -5008,6 +5009,7 @@ async fn Engine::enforce_caller_policy_in_tx(
               None => ()
             }
           }
+        }
         @ontology.Expr::Unary(_, inner) => collect_expr_lock_targets(inner)
         @ontology.Expr::Binary(_, l, r) => {
           collect_expr_lock_targets(l)

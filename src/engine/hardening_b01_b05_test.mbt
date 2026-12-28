@@ -1836,3 +1836,230 @@ async test "hardening_b05_pg: Mode C preserves real cause_pk in _Change_ and rea
     ignore(c_grp)
   })
 }
+
+///|
+priv enum C2Ptr {
+  W
+}
+
+///|
+priv enum C2Val {
+  W
+}
+
+///|
+priv enum C2Item {
+  W
+}
+
+///|
+priv enum C2IdSrc {
+  W
+}
+
+///|
+priv enum C2Born {
+  W
+}
+
+///|
+async test "hardening_def_c2_01_pg: nested EntityCol in Mode B/D and MatchBorn id_expr EntityCol load inner entities into s0" {
+  @driver.with_isolated_pg_db("hardening_def_c2_01", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+
+    // --- Part 1: Mode B nested cross-entity & same-entity `EntityCol` ---
+    // Ranks: `c2_a_ptr` < `c2_b_val` < `c2_z_item` -> stays in Mode B (`MixedFoldSetSinglePublishTag`).
+    {
+      let (p_auth, _p_ent, p_tid) = @ontology.define_entity(
+        C2Ptr::W,
+        "c2_a_ptr",
+        fn(m) { m.registered_string("target_id") },
+      )
+      let (v_auth, _v_ent, v_val) = @ontology.define_entity(
+        C2Val::W,
+        "c2_b_val",
+        fn(m) { m.registered_int("val") },
+      )
+      let (it_auth, _it_ent, (it_fx, it_next, it_flag)) = @ontology.define_entity(
+        C2Item::W,
+        "c2_z_item",
+        fn(m) {
+          (
+            m.registered_int("fx", nullable=true),
+            m.registered_string("next_id", nullable=true),
+            m.registered_int("flag"),
+          )
+        },
+      )
+      // Nested cross-entity `EntityCol("c2_b_val", EntityCol("c2_a_ptr", "a1", "target_id"), "val") + 1`
+      let tr_f1 = it_auth.export_transition(
+        "tr_f1",
+        body=@ontology.patch_stmt([
+          @ontology.patch_set(
+            it_auth,
+            it_fx,
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Add,
+              @ontology.Expr::EntityCol(
+                entity="c2_b_val",
+                row_id_expr=@ontology.Expr::EntityCol(
+                  entity="c2_a_ptr",
+                  row_id_expr=@ontology.Expr::LitString("a1"),
+                  col="target_id",
+                ),
+                col="val",
+              ),
+              @ontology.Expr::LitInt(1L),
+            ),
+          ),
+        ]),
+      )
+      // Nested same-entity `EntityCol("c2_z_item", EntityCol("c2_z_item", "ptr_row", "next_id"), "fx")`
+      let tr_f2 = it_auth.export_transition(
+        "tr_f2",
+        body=@ontology.patch_stmt([
+          @ontology.patch_set(
+            it_auth,
+            it_fx,
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Add,
+              @ontology.field_expr(it_fx),
+              @ontology.Expr::EntityCol(
+                entity="c2_z_item",
+                row_id_expr=@ontology.Expr::EntityCol(
+                  entity="c2_z_item",
+                  row_id_expr=@ontology.Expr::LitString("ptr_row"),
+                  col="next_id",
+                ),
+                col="fx",
+              ),
+            ),
+          ),
+        ]),
+      )
+      let tr_set = it_auth.export_transition(
+        "tr_set",
+        body=@ontology.patch_stmt([
+          @ontology.patch_set(it_auth, it_flag, @ontology.Expr::LitInt(9L)),
+        ]),
+      )
+      let plan = @plan.compile_modules([
+        @ontology.SchemaModule::new(
+          "def_c2_01_part1",
+          entities=[
+            p_auth.build_spec(),
+            v_auth.build_spec(),
+            it_auth.build_spec(),
+          ],
+          interactions=[
+            @ontology.InteractionDecl::new("go_c2_nested", actions=[
+              @ontology.bind_action(
+                "a_f1",
+                tr_f1,
+                match_spec=@ontology.MatchSpec::MatchConst(const_pk="i1"),
+                order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+                binding_ordinal=1,
+              ),
+              @ontology.bind_action(
+                "a_f2",
+                tr_f2,
+                match_spec=@ontology.MatchSpec::MatchConst(const_pk="i1"),
+                order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+                binding_ordinal=2,
+              ),
+              @ontology.bind_action(
+                "a_set",
+                tr_set,
+                match_spec=@ontology.MatchSpec::MatchConst(const_pk="i2"),
+                binding_ordinal=3,
+              ),
+            ]),
+          ],
+        ),
+      ])
+      let eng = @engine.Engine::open(db, plan)
+      let _ = db.execute(
+        "INSERT INTO \"c2_a_ptr\" (\"id\", \"target_id\") VALUES ('a1', 'v_ok')",
+        [],
+      )
+      let _ = db.execute(
+        "INSERT INTO \"c2_b_val\" (\"id\", \"val\") VALUES ('v_ok', 41)",
+        [],
+      )
+      let _ = db.execute(
+        "INSERT INTO \"c2_z_item\" (\"id\", \"fx\", \"next_id\", \"flag\") VALUES ('i1', 0, NULL, 0), ('ptr_row', 0, 'leaf_row', 0), ('leaf_row', 100, NULL, 0), ('i2', 0, NULL, 0)",
+        [],
+      )
+      eng.reset_executed_op_tags()
+      let _ = eng.dispatch("go_c2_nested")
+      let mut used_mode_b = false
+      for t in eng.executed_op_tags() {
+        if t == @sql_compiler.PlanOpTag::MixedFoldSetSinglePublishTag {
+          used_mode_b = true
+        }
+      }
+      assert_true(used_mode_b)
+      let r = db.query(
+        "SELECT \"id\", \"fx\", \"flag\" FROM \"c2_z_item\" WHERE \"id\" IN ('i1', 'i2') ORDER BY \"id\" ASC",
+        [],
+      )
+      assert_eq(r[0].get_at(1), Some(@driver.SqlValue::Int(142L))) // (41 + 1) + 100, NOT NULL!
+      assert_eq(r[1].get_at(2), Some(@driver.SqlValue::Int(9L)))
+      ignore(p_tid)
+      ignore(v_val)
+      ignore(it_next)
+    }
+
+    // --- Part 2: Mode D `MatchBorn(id_expr=EntityCol(...))` loads inner entity into s0 ---
+    let _ = db.execute("DROP SCHEMA public CASCADE", [])
+    let _ = db.execute("CREATE SCHEMA public", [])
+    let (s_auth, _s_ent, s_next_pk) = @ontology.define_entity(
+      C2IdSrc::W,
+      "c2_id_src",
+      fn(m) { m.registered_string("next_pk") },
+    )
+    let (b_auth, _b_ent, b_tag) = @ontology.define_entity(
+      C2Born::W,
+      "c2_born",
+      fn(m) { m.registered_string("tag") },
+    )
+    let birth_from_src = b_auth.export_birth(
+      "birth_from_src",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(b_auth, b_tag, @ontology.Expr::LitString("ok_born")),
+      ]),
+    )
+    let plan = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "def_c2_01_part2",
+        entities=[s_auth.build_spec(), b_auth.build_spec()],
+        interactions=[
+          @ontology.InteractionDecl::new("go_c2_born_id_ec", actions=[
+            @ontology.bind_birth_action(
+              "a_born_ec",
+              birth_from_src,
+              id_expr=@ontology.Expr::EntityCol(
+                entity="c2_id_src",
+                row_id_expr=@ontology.Expr::LitString("seed1"),
+                col="next_pk",
+              ),
+            ),
+          ]),
+        ],
+      ),
+    ])
+    let eng = @engine.Engine::open(db, plan)
+    let _ = db.execute(
+      "INSERT INTO \"c2_id_src\" (\"id\", \"next_pk\") VALUES ('seed1', 'born_from_seed')",
+      [],
+    )
+    let _ = eng.dispatch("go_c2_born_id_ec")
+    let rb = db.query(
+      "SELECT \"id\", \"tag\" FROM \"c2_born\" WHERE \"id\" = 'born_from_seed'",
+      [],
+    )
+    assert_eq(rb.length(), 1)
+    assert_eq(rb[0].get_at(1), Some(@driver.SqlValue::Text("ok_born")))
+    ignore(s_next_pk)
+  })
+}

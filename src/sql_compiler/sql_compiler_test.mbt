@@ -2395,3 +2395,267 @@ test "def_c43_01 sql_compiler: idx__Idempotency__subject_refs partial GIN index 
   }
   assert_true(found)
 }
+
+///|
+priv enum ScC202A {
+  Witness
+}
+
+///|
+priv enum ScC202B {
+  Witness
+}
+
+///|
+test "hardening_def_c2_02 sql_compiler: compile_plan emits additive sum SQL for multi-pure_add in Mode A, Mode B, and Mode C" {
+  // 1. Mode C: two pure_add actions targeting same (entity, col)
+  {
+    let (a_auth, _, a_bal) = @ontology.define_entity(
+      ScC202A::Witness,
+      "sc_c202_c",
+      fn(m) { m.registered_int("bal", nullable=true) },
+    )
+    let t1 = a_auth.export_transition(
+      "t1",
+      body=@ontology.patch_stmt([
+        @ontology.patch_add(a_auth, a_bal, @ontology.Expr::LitInt(10L)),
+      ]),
+    )
+    let t2 = a_auth.export_transition(
+      "t2",
+      body=@ontology.patch_stmt([
+        @ontology.patch_add(a_auth, a_bal, @ontology.Expr::LitInt(25L)),
+      ]),
+    )
+    let plan = @plan.compile_modules([
+      @ontology.SchemaModule::new("m_c202_c", entities=[a_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go_c", actions=[
+          @ontology.bind_action(
+            "a1",
+            t1,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="r1"),
+            binding_ordinal=1,
+          ),
+          @ontology.bind_action(
+            "a2",
+            t2,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="r1"),
+            binding_ordinal=2,
+          ),
+        ]),
+      ]),
+    ])
+    let bundle = @sql_compiler.compile_plan(plan)
+    let mut found_c = false
+    for pair in bundle.interaction_ops {
+      if pair.0 == "go_c" {
+        for op in pair.1 {
+          match op {
+            @sql_compiler.SqlPlanOp::SetUpdateWithChange(sql~, ..) => {
+              found_c = true
+              // Must emit additive sum with `+ (CASE WHEN ...)` rather than exclusive `WHEN ... THEN (COALESCE(...)) WHEN ...`
+              assert_true(sql.contains("COALESCE(t.\"bal\", 0) + (CASE WHEN"))
+              assert_eq(
+                sql.split("COALESCE(t.\"bal\", 0)").collect().length(),
+                2,
+              )
+            }
+            _ => ()
+          }
+        }
+      }
+    }
+    assert_true(found_c)
+  }
+
+  // 2. Mode B: MixedFoldSetSinglePublish with two pure_add set_decls on same column
+  {
+    let (a_auth, _, (a_fx, a_ay)) = @ontology.define_entity(
+      ScC202A::Witness,
+      "sc_c202_b",
+      fn(m) { (m.registered_int("fx"), m.registered_int("ay")) },
+    )
+    let fx1 = a_auth.export_transition(
+      "fx1",
+      body=@ontology.patch_stmt([
+        @ontology.patch_set(a_auth, a_fx, @ontology.Expr::LitInt(1L)),
+      ]),
+    )
+    let fx2 = a_auth.export_transition(
+      "fx2",
+      body=@ontology.patch_stmt([
+        @ontology.patch_set(a_auth, a_fx, @ontology.Expr::LitInt(2L)),
+      ]),
+    )
+    let ay1 = a_auth.export_transition(
+      "ay1",
+      body=@ontology.patch_stmt([
+        @ontology.patch_add(a_auth, a_ay, @ontology.Expr::LitInt(10L)),
+      ]),
+    )
+    let ay2 = a_auth.export_transition(
+      "ay2",
+      body=@ontology.patch_stmt([
+        @ontology.patch_add(a_auth, a_ay, @ontology.Expr::LitInt(25L)),
+      ]),
+    )
+    let plan = @plan.compile_modules([
+      @ontology.SchemaModule::new("m_c202_b", entities=[a_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go_b", actions=[
+          @ontology.bind_action(
+            "a_fx1",
+            fx1,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="r1"),
+            order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+            binding_ordinal=1,
+          ),
+          @ontology.bind_action(
+            "a_fx2",
+            fx2,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="r1"),
+            order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+            binding_ordinal=2,
+          ),
+          @ontology.bind_action(
+            "a_ay1",
+            ay1,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="r1"),
+            binding_ordinal=3,
+          ),
+          @ontology.bind_action(
+            "a_ay2",
+            ay2,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="r1"),
+            binding_ordinal=4,
+          ),
+        ]),
+      ]),
+    ])
+    let bundle = @sql_compiler.compile_plan(plan)
+    let mut found_b = false
+    for pair in bundle.interaction_ops {
+      if pair.0 == "go_b" {
+        for op in pair.1 {
+          match op {
+            @sql_compiler.SqlPlanOp::MixedFoldSetSinglePublish(sql~, ..) => {
+              found_b = true
+              assert_true(sql.contains("COALESCE(t.\"ay\", 0) + (CASE WHEN"))
+              assert_eq(
+                sql.split("COALESCE(t.\"ay\", 0)").collect().length(),
+                2,
+              )
+            }
+            _ => ()
+          }
+        }
+      }
+    }
+    assert_true(found_b)
+  }
+
+  // 3. Mode A: CrossTableWarSiblingCte with two pure_add actions on same (entity, col)
+  let (wa_auth, _, (wa_v, wa_sum)) = @ontology.define_entity(
+    ScC202A::Witness,
+    "sc_c202_wa",
+    fn(m) { (m.registered_int("v"), m.registered_int("add_sum")) },
+  )
+  let (wb_auth, _, wb_v) = @ontology.define_entity(
+    ScC202B::Witness,
+    "sc_c202_wb",
+    fn(m) { m.registered_int("v") },
+  )
+  let tr_a_swap = wa_auth.export_transition(
+    "tr_a_swap",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        wa_auth,
+        wa_v,
+        @ontology.Expr::EntityCol(
+          entity="sc_c202_wb",
+          row_id_expr=@ontology.Expr::LitString("b1"),
+          col="v",
+        ),
+      ),
+    ]),
+  )
+  let tr_b_swap = wb_auth.export_transition(
+    "tr_b_swap",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        wb_auth,
+        wb_v,
+        @ontology.Expr::EntityCol(
+          entity="sc_c202_wa",
+          row_id_expr=@ontology.Expr::LitString("a1"),
+          col="v",
+        ),
+      ),
+    ]),
+  )
+  let tr_add1 = wa_auth.export_transition(
+    "tr_add1",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(wa_auth, wa_sum, @ontology.Expr::LitInt(4L)),
+    ]),
+  )
+  let tr_add2 = wa_auth.export_transition(
+    "tr_add2",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(wa_auth, wa_sum, @ontology.Expr::LitInt(9L)),
+    ]),
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c202_a",
+      entities=[wa_auth.build_spec(), wb_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new("go_a", actions=[
+          @ontology.bind_action(
+            "a_swap",
+            tr_a_swap,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+            binding_ordinal=1,
+          ),
+          @ontology.bind_action(
+            "b_swap",
+            tr_b_swap,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+            binding_ordinal=2,
+          ),
+          @ontology.bind_action(
+            "a_add1",
+            tr_add1,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+            binding_ordinal=3,
+          ),
+          @ontology.bind_action(
+            "a_add2",
+            tr_add2,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+            binding_ordinal=4,
+          ),
+        ]),
+      ],
+    ),
+  ])
+  let bundle = @sql_compiler.compile_plan(plan)
+  let mut found_a = false
+  for pair in bundle.interaction_ops {
+    if pair.0 == "go_a" {
+      for op in pair.1 {
+        match op {
+          @sql_compiler.SqlPlanOp::CrossTableWarSiblingCte(sql~, ..) => {
+            found_a = true
+            assert_true(sql.contains("COALESCE(t.\"add_sum\", 0) + (CASE WHEN"))
+            assert_eq(
+              sql.split("COALESCE(t.\"add_sum\", 0)").collect().length(),
+              2,
+            )
+          }
+          _ => ()
+        }
+      }
+    }
+  }
+  assert_true(found_a)
+}

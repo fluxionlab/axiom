@@ -4411,7 +4411,8 @@ fn compute_fold_entity_scopes(
     cause_pks : Array[String],
   ) -> Unit raise EngineError {
     match expr {
-      @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) =>
+      @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) => {
+        scan_expr_entity_cols(row_id_expr, ectx, ad_idx, cause_ent, cause_pks)
         match row_id_expr {
           @ontology.Expr::CauseCol(entity=ce, col=cc) if ce == cause_ent &&
             cause_ent.length() > 0 =>
@@ -4439,6 +4440,7 @@ fn compute_fold_entity_scopes(
               }
             }
         }
+      }
       @ontology.Expr::Unary(_, inner) =>
         scan_expr_entity_cols(inner, ectx, ad_idx, cause_ent, cause_pks)
       @ontology.Expr::Binary(_, l, r) => {
@@ -4531,7 +4533,14 @@ fn compute_fold_entity_scopes(
         match d.match_spec {
           @ontology.MatchSpec::MatchConst(const_pk~) => add_pk(ent, const_pk)
           @ontology.MatchSpec::MatchBorn(id_expr~)
-          | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+          | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => {
+            scan_expr_entity_cols(
+              id_expr,
+              ectx,
+              ad_idx,
+              d.cause_ent,
+              ad.cause_pks,
+            )
             if expr_has_row_or_db_dep(id_expr) {
               full_load_ents[ent] = true
             } else {
@@ -4541,6 +4550,7 @@ fn compute_fold_entity_scopes(
                 None => full_load_ents[ent] = true
               }
             }
+          }
           @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
             match extra_filter {
               Some(ef) =>
