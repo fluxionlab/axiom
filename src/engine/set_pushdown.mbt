@@ -3280,31 +3280,53 @@ fn compute_fold_entity_scopes(
   fn scan_expr_entity_cols(
     expr : @ontology.Expr,
     ectx : EvalCtx,
+    ad_idx : Int32,
+    cause_ent : String,
+    cause_pks : Array[String],
   ) -> Unit raise EngineError {
     match expr {
       @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) =>
-        if expr_has_db_read(row_id_expr) {
-          full_load_ents[entity] = true
-        } else {
-          let v = eval_expr_checked(empty_view, row_id_expr, ectx)
-          match sql_value_as_string(v) {
-            Some(pk) => add_pk(entity, pk)
-            None => full_load_ents[entity] = true
-          }
+        match row_id_expr {
+          @ontology.Expr::CauseCol(entity=ce, col=cc) if ce == cause_ent &&
+            cause_ent.length() > 0 =>
+            if cause_pks.length() > 0 {
+              let b = get_binder(entity)
+              let arr_slot = b.bind_text_array(
+                "__sc_ccol_\{ad_idx}_\{ce}_\{cc}",
+                cause_pks,
+              )
+              let ctbl = @sql_compiler.quote_pg_ident(ce)
+              let ccol_q = @sql_compiler.quote_pg_ident(cc)
+              add_where(
+                entity,
+                "\"id\" = ANY(ARRAY(SELECT _c.\{ccol_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{ccol_q} IS NOT NULL))",
+              )
+            }
+          _ =>
+            if expr_has_db_read(row_id_expr) {
+              full_load_ents[entity] = true
+            } else {
+              let v = eval_expr_checked(empty_view, row_id_expr, ectx)
+              match sql_value_as_string(v) {
+                Some(pk) => add_pk(entity, pk)
+                None => full_load_ents[entity] = true
+              }
+            }
         }
-      @ontology.Expr::Unary(_, inner) => scan_expr_entity_cols(inner, ectx)
+      @ontology.Expr::Unary(_, inner) =>
+        scan_expr_entity_cols(inner, ectx, ad_idx, cause_ent, cause_pks)
       @ontology.Expr::Binary(_, l, r) => {
-        scan_expr_entity_cols(l, ectx)
-        scan_expr_entity_cols(r, ectx)
+        scan_expr_entity_cols(l, ectx, ad_idx, cause_ent, cause_pks)
+        scan_expr_entity_cols(r, ectx, ad_idx, cause_ent, cause_pks)
       }
       @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-        scan_expr_entity_cols(cond, ectx)
-        scan_expr_entity_cols(then_expr, ectx)
-        scan_expr_entity_cols(else_expr, ectx)
+        scan_expr_entity_cols(cond, ectx, ad_idx, cause_ent, cause_pks)
+        scan_expr_entity_cols(then_expr, ectx, ad_idx, cause_ent, cause_pks)
+        scan_expr_entity_cols(else_expr, ectx, ad_idx, cause_ent, cause_pks)
       }
       @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-        scan_expr_entity_cols(col_expr, ectx)
-        scan_expr_entity_cols(fallback, ectx)
+        scan_expr_entity_cols(col_expr, ectx, ad_idx, cause_ent, cause_pks)
+        scan_expr_entity_cols(fallback, ectx, ad_idx, cause_ent, cause_pks)
       }
       _ => ()
     }
@@ -3313,6 +3335,9 @@ fn compute_fold_entity_scopes(
   fn scan_stmt_entity_cols(
     stmt : @ontology.TransitionStmt,
     ectx : EvalCtx,
+    ad_idx : Int32,
+    cause_ent : String,
+    cause_pks : Array[String],
   ) -> Unit raise EngineError {
     match stmt {
       @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
@@ -3321,25 +3346,26 @@ fn compute_fold_entity_scopes(
         for p in patches {
           match p.kind() {
             @ontology.FieldPatchKind::Set(expr~, ..) =>
-              scan_expr_entity_cols(expr, ectx)
+              scan_expr_entity_cols(expr, ectx, ad_idx, cause_ent, cause_pks)
             @ontology.FieldPatchKind::AddDelta(delta~) =>
-              scan_expr_entity_cols(delta, ectx)
+              scan_expr_entity_cols(delta, ectx, ad_idx, cause_ent, cause_pks)
             @ontology.FieldPatchKind::SetState(..) => ()
           }
         }
       @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
-        scan_expr_entity_cols(cond, ectx)
-        scan_stmt_entity_cols(then_branch, ectx)
-        scan_stmt_entity_cols(else_branch, ectx)
+        scan_expr_entity_cols(cond, ectx, ad_idx, cause_ent, cause_pks)
+        scan_stmt_entity_cols(then_branch, ectx, ad_idx, cause_ent, cause_pks)
+        scan_stmt_entity_cols(else_branch, ectx, ad_idx, cause_ent, cause_pks)
       }
       @ontology.TransitionStmt::KeyOrBornBranch(on_existing~, on_born~) => {
-        scan_stmt_entity_cols(on_existing, ectx)
-        scan_stmt_entity_cols(on_born, ectx)
+        scan_stmt_entity_cols(on_existing, ectx, ad_idx, cause_ent, cause_pks)
+        scan_stmt_entity_cols(on_born, ectx, ad_idx, cause_ent, cause_pks)
       }
     }
   }
 
-  for ad in active_decls {
+  for ad_idx = 0; ad_idx < active_decls.length(); ad_idx = ad_idx + 1 {
+    let ad = active_decls[ad_idx]
     let d = ad.decl
     let ent = d.target_ent
     if d.cause_ent.length() > 0 {
@@ -3370,7 +3396,7 @@ fn compute_fold_entity_scopes(
           caller_id: input.caller_id,
           now_ms: input.now_ms,
         }
-        scan_stmt_entity_cols(d.body, ectx)
+        scan_stmt_entity_cols(d.body, ectx, ad_idx, d.cause_ent, ad.cause_pks)
         match d.match_spec {
           @ontology.MatchSpec::MatchConst(const_pk~) => add_pk(ent, const_pk)
           @ontology.MatchSpec::MatchBorn(id_expr~)
@@ -3386,7 +3412,14 @@ fn compute_fold_entity_scopes(
             }
           @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
             match extra_filter {
-              Some(ef) => scan_expr_entity_cols(ef, ectx)
+              Some(ef) =>
+                scan_expr_entity_cols(
+                  ef,
+                  ectx,
+                  ad_idx,
+                  d.cause_ent,
+                  ad.cause_pks,
+                )
               None => ()
             }
             if target_col == "id" {
