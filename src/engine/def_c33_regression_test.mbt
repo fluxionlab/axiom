@@ -319,6 +319,7 @@ async test "def_c33_01: DelayFromSource & CalendarDayCutover staying in active_s
     let day0 = @calendar.epoch_day_from_civil(2026, 7, 1).unwrap()
     let day1 = @calendar.epoch_day_from_civil(2026, 7, 2).unwrap()
     let src0 = day0 * 86400_000L + 10_000L
+    let per0 = day1 * 86400_000L + 1_000L
 
     let _ = eng.dispatch(
       "create_stay",
@@ -326,7 +327,7 @@ async test "def_c33_01: DelayFromSource & CalendarDayCutover staying in active_s
         params=Map([
           ("id", @driver.SqlValue::Text("t1")),
           ("src_ts_ms", @driver.SqlValue::Int(src0)),
-          ("per_ts_ms", @driver.SqlValue::Int(src0)),
+          ("per_ts_ms", @driver.SqlValue::Int(per0)),
         ]),
         now_ms=src0,
       ),
@@ -430,10 +431,10 @@ async test "def_c33_01: DelayFromSource & CalendarDayCutover staying in active_s
       0,
     )
 
-    // 4. Explicit `periodic_t` firing advances `per_ts_ms += 5000` -> MUST re-arm at `src0 + 10000` with bumped gen!
+    // 4. Explicit `periodic_t` firing advances `per_ts_ms += 5000` -> MUST re-arm at `per0 + 10000` with bumped gen!
     let due_p1 = eng.scan_due_timers(
       timer_name="periodic_t",
-      now_ms=src0 + 5000L,
+      now_ms=per0 + 5000L,
     )
     assert_eq(due_p1.length(), 1)
     match
@@ -441,13 +442,13 @@ async test "def_c33_01: DelayFromSource & CalendarDayCutover staying in active_s
         timer_name="periodic_t",
         host_id="t1",
         expected_gen=due_p1[0].timer_gen,
-        now_ms=src0 + 5000L,
+        now_ms=per0 + 5000L,
       ) {
       @engine.TimerFireOutcome::Fired(_) => ()
       _ => fail("expected periodic_t to fire")
     }
     let r_per = s31_find_row(eng.read_table("c33_tm_stay"), "t1")
-    assert_eq(s31_row_int_opt(r_per, "due_per_ms"), Some(src0 + 10000L))
+    assert_eq(s31_row_int_opt(r_per, "due_per_ms"), Some(per0 + 10000L))
     assert_true(
       s31_row_int_opt(r_per, "_timer_gen_periodic_t").unwrap_or(0L) >
       due_p1[0].timer_gen,

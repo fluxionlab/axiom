@@ -67,6 +67,8 @@ fn parse_ep_attempt_status(s : String) -> ExternalProcessAttemptStatus {
 
 ///|
 /// Splits a `causal_root_key` of the form `"<Entity>:<id>"` at its first `':'`.
+/// Returns `("", "")` when no `':'` is present so entity-prefixed timers never spuriously
+/// match an empty `id`, while full-key-column timers `(None, Some(full_key_col))` still match `$1`.
 fn split_causal_root_key(key : String) -> (String, String) {
   let chars = key.to_array()
   let mut idx : Int32 = -1
@@ -77,13 +79,47 @@ fn split_causal_root_key(key : String) -> (String, String) {
     }
   }
   if idx < 0 {
-    (key, "")
+    ("", "")
   } else {
     (
       key.clamped_view(end=idx).to_owned(),
       key.clamped_view(start=idx + 1).to_owned(),
     )
   }
+}
+
+///|
+/// Exact symmetric predicate matching `@sql_compiler.compile_causal_root_earliest_due_timer_op`
+/// across all 6 `(causal_root_entity, causal_root_col)` combinations (`DEF-C37-01`).
+/// Returns `false` ONLY when it is statically provable that at most ONE single-row PK timer
+/// instance in the entire schema can match `root_ent` (so `CausalRootEarliestDueTimer` can be
+/// elided with 100% behavioral equivalence).
+fn causal_root_needs_multi_timer_arbitration(
+  root_ent : String,
+  timers : ReadOnlyArray[@ontology.TimerDecl],
+) -> Bool {
+  let mut match_count : Int32 = 0
+  let mut any_non_pk = false
+  for tm in timers {
+    let matches_root = match (tm.causal_root_entity, tm.causal_root_col) {
+      (Some(re), _) => root_ent.length() > 0 && re == root_ent
+      (None, Some(c)) =>
+        if c == "id" {
+          root_ent.length() > 0 && tm.host_entity == root_ent
+        } else {
+          true
+        }
+      (None, None) => root_ent.length() > 0 && tm.host_entity == root_ent
+    }
+    if matches_root {
+      match_count = match_count + 1
+      match tm.causal_root_col {
+        Some(c) => if c != "id" { any_non_pk = true }
+        None => ()
+      }
+    }
+  }
+  match_count >= 2 || (match_count == 1 && any_non_pk)
 }
 
 ///|
@@ -993,16 +1029,25 @@ pub async fn Engine::settle_external_receipt(
 }
 
 ///|
-/// Moves a pending receipt to `failed_manual_review` (retaining its blocking causal-order
-/// position until explicitly dismissed or settled, `D-08.2` & `D-09.3`).
+/// Moves a pending receipt to `failed_manual_review` inside a `SERIALIZABLE` transaction with:
+/// - Standalone first-statement `"_CausalRoot_"` version-anchor UPSERT + bounded `40001`/`40P01` retry;
+/// - In-transaction `FOR UPDATE` state check enforcing terminal-state immutability
+///   (`settled` -> `Refused("RECEIPT_ALREADY_SETTLED")`, `dismissed` -> `Refused("RECEIPT_ALREADY_DISMISSED")`).
 pub async fn Engine::mark_external_receipt_manual_review(
   self : Engine,
   receipt_id~ : String,
   reason~ : String,
   now_ms~ : Int64,
 ) -> Unit raise EngineError {
+  if receipt_id.length() == 0 {
+    raise EngineError::InvalidParam(
+      name="receipt_id",
+      reason="receipt_id must not be empty",
+    )
+  }
+  // Read ONLY immutable `causal_root_key` pre-tx so `"_CausalRoot_"` UPSERT is standalone Stmt #1
   let pre = self.driver.query(
-    "SELECT \"causal_root_key\", \"unattributed_personal_fields\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
+    "SELECT \"causal_root_key\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
     [@driver.SqlValue::Text(receipt_id)],
   ) catch {
     err => raise map_non_tx_driver_error(err)
@@ -1017,7 +1062,6 @@ pub async fn Engine::mark_external_receipt_manual_review(
     Some(@driver.SqlValue::Text(s)) => s
     _ => ""
   }
-  let unattr_raw = pre[0].get_at(1).unwrap_or(@driver.SqlValue::Null)
   let anchor_sql = match @sql_compiler.compile_causal_root_anchor_upsert_op() {
     @sql_compiler.SqlPlanOp::CausalRootAnchorUpsert(sql~) => sql
     _ => ""
@@ -1026,52 +1070,165 @@ pub async fn Engine::mark_external_receipt_manual_review(
     @sql_compiler.SqlPlanOp::ExternalReceiptMarkStatus(sql~) => sql
     _ => ""
   }
-  let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
-    err => raise map_non_tx_driver_error(err)
-  }
-  let res : Result[Unit, EngineError] = try {
-    let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
-      err => raise map_tx_error(err, tx, during_commit=false)
+
+  let mut last_retry_sqlstate : String? = None
+  let mut last_retry_msg : String = ""
+
+  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+      err =>
+        match err.classify(during_commit=false) {
+          @driver.DriverFailureKind::RetryableConflict => {
+            last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
+            last_retry_msg = driver_error_message(err)
+            if attempt < self.max_retries {
+              continue
+            }
+            raise EngineError::RetryExhausted(
+              attempts=attempt,
+              last_sqlstate=last_retry_sqlstate,
+              message=last_retry_msg,
+            )
+          }
+          _ => raise map_non_tx_driver_error(err)
+        }
     }
-    let _ = tx.query(mark_sql, [
-      @driver.SqlValue::Text(receipt_id),
-      @driver.SqlValue::Text("failed_manual_review"),
-      @driver.SqlValue::Null,
-      unattr_raw,
-      @driver.SqlValue::Text(reason),
-      @driver.SqlValue::Int(now_ms),
-    ]) catch {
-      err => raise map_tx_error(err, tx, during_commit=false)
-    }
-    Ok(())
-  } catch {
-    err => Err(err)
-  }
-  match res {
-    Err(e) => {
-      self.driver.rollback(tx) catch {
-        _ => ()
+
+    let attempt_res : Result[Unit, (EngineError, Bool, String?, String)] = try {
+      // 1. Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
+      let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
       }
-      raise e
-    }
-    Ok(_) =>
-      self.driver.commit(tx) catch {
-        err => raise map_tx_error(err, tx, during_commit=true)
+      // 2. Lock receipt row inside tx and read live status + metadata (zero TOCTOU)
+      let locked = tx.query(
+        "SELECT \"status\", \"unattributed_personal_fields\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text FOR UPDATE",
+        [@driver.SqlValue::Text(receipt_id)],
+      ) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
       }
+      if locked.length() == 0 {
+        raise EngineError::InvalidParam(
+          name="receipt_id",
+          reason="unknown external receipt '\{receipt_id}'",
+        )
+      }
+      let cur_status = match locked[0].get_at(0) {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+      let unattr_raw = locked[0].get_at(1).unwrap_or(@driver.SqlValue::Null)
+      if cur_status == "settled" {
+        raise EngineError::Refused(code="RECEIPT_ALREADY_SETTLED")
+      }
+      if cur_status == "dismissed" {
+        raise EngineError::Refused(code="RECEIPT_ALREADY_DISMISSED")
+      }
+      let _ = tx.query(mark_sql, [
+        @driver.SqlValue::Text(receipt_id),
+        @driver.SqlValue::Text("failed_manual_review"),
+        @driver.SqlValue::Null,
+        unattr_raw,
+        @driver.SqlValue::Text(reason),
+        @driver.SqlValue::Int(now_ms),
+      ]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+      Ok(())
+    } catch {
+      EngineError::DriverFailure(message~) => {
+        let (is_ret, ss_opt, clean_msg) = parse_retryable_driver_failure(
+          message,
+        )
+        if is_ret {
+          Err(
+            (
+              EngineError::DriverFailure(message=clean_msg),
+              true,
+              ss_opt,
+              clean_msg,
+            ),
+          )
+        } else {
+          Err((EngineError::DriverFailure(message~), false, None, message))
+        }
+      }
+      err => Err((err, false, None, ""))
+    }
+
+    match attempt_res {
+      Err((err, should_retry, sqlstate_opt, msg)) => {
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        if should_retry {
+          last_retry_sqlstate = sqlstate_opt
+          last_retry_msg = msg
+          if attempt < self.max_retries {
+            continue
+          }
+          raise EngineError::RetryExhausted(
+            attempts=attempt,
+            last_sqlstate=last_retry_sqlstate,
+            message=last_retry_msg,
+          )
+        }
+        raise err
+      }
+      Ok(_) => {
+        let commit_res : Result[Unit, @driver.DriverError] = try {
+          self.driver.commit(tx)
+          Ok(())
+        } catch {
+          err => Err(err)
+        }
+        match commit_res {
+          Ok(_) => return
+          Err(cerr) => {
+            if is_retryable_driver_error(cerr, tx, during_commit=true) {
+              last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
+              last_retry_msg = driver_error_message(cerr)
+              if attempt < self.max_retries {
+                continue
+              }
+              raise EngineError::RetryExhausted(
+                attempts=attempt,
+                last_sqlstate=last_retry_sqlstate,
+                message=last_retry_msg,
+              )
+            }
+            raise map_tx_error(cerr, tx, during_commit=true)
+          }
+        }
+      }
+    }
   }
+
+  raise EngineError::RetryExhausted(
+    attempts=self.max_retries,
+    last_sqlstate=last_retry_sqlstate,
+    message=last_retry_msg,
+  )
 }
 
 ///|
-/// Dismisses/closes an external receipt (`failed_manual_review` or `pending`), physically
-/// erasing any `unattributed_personal_fields` from `payload_json` (`D-09.3`) and unblocking
-/// subsequent receipts/timers on the same `causal_root_key`.
+/// Dismisses/closes an external receipt (`failed_manual_review` or `pending`) inside a `SERIALIZABLE`
+/// transaction with bounded `40001`/`40P01` retry, in-tx `FOR UPDATE` read (zero pre-tx TOCTOU),
+/// terminal-state immutability (`settled` -> `Refused("RECEIPT_ALREADY_SETTLED")`, `dismissed` -> idempotent no-op),
+/// and physical redaction of `unattributed_personal_fields` from `payload_json` (`D-09.3`).
 pub async fn Engine::dismiss_external_receipt(
   self : Engine,
   receipt_id~ : String,
   now_ms~ : Int64,
 ) -> Unit raise EngineError {
+  if receipt_id.length() == 0 {
+    raise EngineError::InvalidParam(
+      name="receipt_id",
+      reason="receipt_id must not be empty",
+    )
+  }
+  // Read ONLY immutable `causal_root_key` pre-tx so `"_CausalRoot_"` UPSERT is standalone Stmt #1
   let pre = self.driver.query(
-    "SELECT \"causal_root_key\", \"payload_json\", \"unattributed_personal_fields\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
+    "SELECT \"causal_root_key\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
     [@driver.SqlValue::Text(receipt_id)],
   ) catch {
     err => raise map_non_tx_driver_error(err)
@@ -1086,42 +1243,6 @@ pub async fn Engine::dismiss_external_receipt(
     Some(@driver.SqlValue::Text(s)) => s
     _ => ""
   }
-  let payload_raw = match pre[0].get_at(1) {
-    Some(@driver.SqlValue::Text(s)) => s
-    _ => "{}"
-  }
-  let unattr_raw = match pre[0].get_at(2) {
-    Some(@driver.SqlValue::Text(s)) => Some(s)
-    _ => None
-  }
-  let unattr_fields = parse_unattributed_fields_json(unattr_raw)
-  let redacted_payload : @driver.SqlValue = if unattr_fields.length() > 0 {
-    let parsed = @text.parse_json_strict(payload_raw) catch {
-      _ => @json.Json::object(Map([]))
-    }
-    match parsed {
-      @json.Json::Object(obj) => {
-        let cleaned : Map[String, @json.Json] = Map([])
-        let drop_set : Map[String, Bool] = Map([])
-        for f in unattr_fields {
-          drop_set[f] = true
-        }
-        for k, v in obj {
-          if !drop_set.contains(k) {
-            cleaned[k] = v
-          }
-        }
-        @driver.SqlValue::Text(
-          @text.json_text(
-            @text.json_with_sorted_keys(@json.Json::object(cleaned)),
-          ),
-        )
-      }
-      _ => @driver.SqlValue::Text("{}")
-    }
-  } else {
-    @driver.SqlValue::Null
-  }
 
   let anchor_sql = match @sql_compiler.compile_causal_root_anchor_upsert_op() {
     @sql_compiler.SqlPlanOp::CausalRootAnchorUpsert(sql~) => sql
@@ -1131,39 +1252,187 @@ pub async fn Engine::dismiss_external_receipt(
     @sql_compiler.SqlPlanOp::ExternalReceiptMarkStatus(sql~) => sql
     _ => ""
   }
-  let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
-    err => raise map_non_tx_driver_error(err)
-  }
-  let res : Result[Unit, EngineError] = try {
-    let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
-      err => raise map_tx_error(err, tx, during_commit=false)
+
+  let mut last_retry_sqlstate : String? = None
+  let mut last_retry_msg : String = ""
+
+  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+      err =>
+        match err.classify(during_commit=false) {
+          @driver.DriverFailureKind::RetryableConflict => {
+            last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
+            last_retry_msg = driver_error_message(err)
+            if attempt < self.max_retries {
+              continue
+            }
+            raise EngineError::RetryExhausted(
+              attempts=attempt,
+              last_sqlstate=last_retry_sqlstate,
+              message=last_retry_msg,
+            )
+          }
+          _ => raise map_non_tx_driver_error(err)
+        }
     }
-    let _ = tx.query(mark_sql, [
-      @driver.SqlValue::Text(receipt_id),
-      @driver.SqlValue::Text("dismissed"),
-      redacted_payload,
-      @driver.SqlValue::Null,
-      @driver.SqlValue::Null,
-      @driver.SqlValue::Int(now_ms),
-    ]) catch {
-      err => raise map_tx_error(err, tx, during_commit=false)
-    }
-    Ok(())
-  } catch {
-    err => Err(err)
-  }
-  match res {
-    Err(e) => {
-      self.driver.rollback(tx) catch {
-        _ => ()
+
+    let attempt_res : Result[Bool, (EngineError, Bool, String?, String)] = try {
+      // 1. Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
+      let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
       }
-      raise e
-    }
-    Ok(_) =>
-      self.driver.commit(tx) catch {
-        err => raise map_tx_error(err, tx, during_commit=true)
+      // 2. Lock receipt row inside tx and read live status, payload, and unattributed fields (zero TOCTOU)
+      let locked = tx.query(
+        "SELECT \"status\", \"payload_json\", \"unattributed_personal_fields\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text FOR UPDATE",
+        [@driver.SqlValue::Text(receipt_id)],
+      ) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
       }
+      if locked.length() == 0 {
+        raise EngineError::InvalidParam(
+          name="receipt_id",
+          reason="unknown external receipt '\{receipt_id}'",
+        )
+      }
+      let cur_status = match locked[0].get_at(0) {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+      if cur_status == "settled" {
+        raise EngineError::Refused(code="RECEIPT_ALREADY_SETTLED")
+      }
+      if cur_status == "dismissed" {
+        // Already dismissed: idempotent no-op without mutating row
+        Ok(false)
+      } else {
+        let payload_raw = match locked[0].get_at(1) {
+          Some(@driver.SqlValue::Text(s)) => s
+          _ => "{}"
+        }
+        let unattr_raw = match locked[0].get_at(2) {
+          Some(@driver.SqlValue::Text(s)) => Some(s)
+          _ => None
+        }
+        let unattr_fields = parse_unattributed_fields_json(unattr_raw)
+        let redacted_payload : @driver.SqlValue = if unattr_fields.length() > 0 {
+          let parsed = @text.parse_json_strict(payload_raw) catch {
+            _ => @json.Json::object(Map([]))
+          }
+          match parsed {
+            @json.Json::Object(obj) => {
+              let cleaned : Map[String, @json.Json] = Map([])
+              let drop_set : Map[String, Bool] = Map([])
+              for f in unattr_fields {
+                drop_set[f] = true
+              }
+              for k, v in obj {
+                if !drop_set.contains(k) {
+                  cleaned[k] = v
+                }
+              }
+              @driver.SqlValue::Text(
+                @text.json_text(
+                  @text.json_with_sorted_keys(@json.Json::object(cleaned)),
+                ),
+              )
+            }
+            _ => @driver.SqlValue::Text("{}")
+          }
+        } else {
+          @driver.SqlValue::Null
+        }
+        let _ = tx.query(mark_sql, [
+          @driver.SqlValue::Text(receipt_id),
+          @driver.SqlValue::Text("dismissed"),
+          redacted_payload,
+          @driver.SqlValue::Null,
+          @driver.SqlValue::Null,
+          @driver.SqlValue::Int(now_ms),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        Ok(true)
+      }
+    } catch {
+      EngineError::DriverFailure(message~) => {
+        let (is_ret, ss_opt, clean_msg) = parse_retryable_driver_failure(
+          message,
+        )
+        if is_ret {
+          Err(
+            (
+              EngineError::DriverFailure(message=clean_msg),
+              true,
+              ss_opt,
+              clean_msg,
+            ),
+          )
+        } else {
+          Err((EngineError::DriverFailure(message~), false, None, message))
+        }
+      }
+      err => Err((err, false, None, ""))
+    }
+
+    match attempt_res {
+      Err((err, should_retry, sqlstate_opt, msg)) => {
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        if should_retry {
+          last_retry_sqlstate = sqlstate_opt
+          last_retry_msg = msg
+          if attempt < self.max_retries {
+            continue
+          }
+          raise EngineError::RetryExhausted(
+            attempts=attempt,
+            last_sqlstate=last_retry_sqlstate,
+            message=last_retry_msg,
+          )
+        }
+        raise err
+      }
+      Ok(false) => {
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        return
+      }
+      Ok(true) => {
+        let commit_res : Result[Unit, @driver.DriverError] = try {
+          self.driver.commit(tx)
+          Ok(())
+        } catch {
+          err => Err(err)
+        }
+        match commit_res {
+          Ok(_) => return
+          Err(cerr) => {
+            if is_retryable_driver_error(cerr, tx, during_commit=true) {
+              last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
+              last_retry_msg = driver_error_message(cerr)
+              if attempt < self.max_retries {
+                continue
+              }
+              raise EngineError::RetryExhausted(
+                attempts=attempt,
+                last_sqlstate=last_retry_sqlstate,
+                message=last_retry_msg,
+              )
+            }
+            raise map_tx_error(cerr, tx, during_commit=true)
+          }
+        }
+      }
+    }
   }
+
+  raise EngineError::RetryExhausted(
+    attempts=self.max_retries,
+    last_sqlstate=last_retry_sqlstate,
+    message=last_retry_msg,
+  )
 }
 
 ///|

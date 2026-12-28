@@ -1699,8 +1699,6 @@ pub async fn Engine::fire_due_timer(
 
   // Resolve initial `causal_root_key` BEFORE opening `SERIALIZABLE` tx so the standalone
   // `"_CausalRoot_"` UPSERT is literally Statement #1 inside the transaction (`D-08.2`).
-  let has_explicit_causal_root = tm.causal_root_entity is Some(_) ||
-    tm.causal_root_col is Some(_)
   let has_non_pk_root_col = match tm.causal_root_col {
     Some(rc) => rc != "id"
     None => false
@@ -1894,58 +1892,64 @@ pub async fn Engine::fire_due_timer(
                         .unwrap_or(@driver.SqlValue::Int(0L)),
                       ).unwrap_or(0L)
                       deferred_reason = Some("receipt:\{bid}@\{bts}")
-                    } else if has_explicit_causal_root {
+                    } else {
                       let (root_ent, root_id) = split_causal_root_key(crk)
-                      let earliest_op = @sql_compiler.compile_causal_root_earliest_due_timer_op(
-                        root_ent,
-                        self.plan.timers(),
-                      )
-                      let earliest_sql = match earliest_op {
-                        @sql_compiler.SqlPlanOp::CausalRootEarliestDueTimer(
-                          sql~,
-                          ..
-                        ) => sql
-                        _ => ""
-                      }
-                      let e_rows = tx.query(earliest_sql, [
-                        @driver.SqlValue::Text(crk),
-                        @driver.SqlValue::Text(root_id),
-                        @driver.SqlValue::Int(now_ms),
-                      ]) catch {
-                        err => raise map_tx_error(err, tx, during_commit=false)
-                      }
-                      if e_rows.length() > 0 {
-                        let e_due = sql_value_as_int64(
-                          e_rows[0]
-                          .get_at(0)
-                          .unwrap_or(@driver.SqlValue::Int(0L)),
-                        ).unwrap_or(0L)
-                        let e_ent = match e_rows[0].get_at(1) {
-                          Some(@driver.SqlValue::Text(s)) => s
+                      if causal_root_needs_multi_timer_arbitration(
+                          root_ent,
+                          self.plan.timers(),
+                        ) {
+                        let earliest_op = @sql_compiler.compile_causal_root_earliest_due_timer_op(
+                          root_ent,
+                          self.plan.timers(),
+                        )
+                        let earliest_sql = match earliest_op {
+                          @sql_compiler.SqlPlanOp::CausalRootEarliestDueTimer(
+                            sql~,
+                            ..
+                          ) => sql
                           _ => ""
                         }
-                        let e_hid = match e_rows[0].get_at(2) {
-                          Some(@driver.SqlValue::Text(s)) => s
-                          _ => ""
+                        let e_rows = tx.query(earliest_sql, [
+                          @driver.SqlValue::Text(crk),
+                          @driver.SqlValue::Text(root_id),
+                          @driver.SqlValue::Int(now_ms),
+                        ]) catch {
+                          err =>
+                            raise map_tx_error(err, tx, during_commit=false)
                         }
-                        let e_tname = match e_rows[0].get_at(3) {
-                          Some(@driver.SqlValue::Text(s)) => s
-                          _ => ""
-                        }
-                        if compare_timer_tuple(
-                            e_due,
-                            e_ent,
-                            e_hid,
-                            e_tname,
-                            actual_due_ms,
-                            tm.host_entity,
-                            host_id,
-                            tm.name,
-                          ) <
-                          0 {
-                          deferred_reason = Some(
-                            "timer:\{e_ent}:\{e_hid}:\{e_tname}@\{e_due}",
-                          )
+                        if e_rows.length() > 0 {
+                          let e_due = sql_value_as_int64(
+                            e_rows[0]
+                            .get_at(0)
+                            .unwrap_or(@driver.SqlValue::Int(0L)),
+                          ).unwrap_or(0L)
+                          let e_ent = match e_rows[0].get_at(1) {
+                            Some(@driver.SqlValue::Text(s)) => s
+                            _ => ""
+                          }
+                          let e_hid = match e_rows[0].get_at(2) {
+                            Some(@driver.SqlValue::Text(s)) => s
+                            _ => ""
+                          }
+                          let e_tname = match e_rows[0].get_at(3) {
+                            Some(@driver.SqlValue::Text(s)) => s
+                            _ => ""
+                          }
+                          if compare_timer_tuple(
+                              e_due,
+                              e_ent,
+                              e_hid,
+                              e_tname,
+                              actual_due_ms,
+                              tm.host_entity,
+                              host_id,
+                              tm.name,
+                            ) <
+                            0 {
+                            deferred_reason = Some(
+                              "timer:\{e_ent}:\{e_hid}:\{e_tname}@\{e_due}",
+                            )
+                          }
                         }
                       }
                     }

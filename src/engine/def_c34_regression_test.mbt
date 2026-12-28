@@ -490,9 +490,15 @@ async test "def_c34_01_a_multilayer_cascade_active_states: inactive->active1->ac
     assert_eq(c34_i64(r6, "due_cal"), Some(expected_cal_due))
     assert_eq(c34_i64(r6, "_timer_gen_tm_cal"), Some(3L))
 
-    // 8. Fire `tm_cal` whose target exits active_states (`reminded -> expired`):
-    //    `tm_cal` gen increments EXACTLY ONCE (`3 -> 4`, no redundant second bump),
-    //    while `tm_delay` disarms (`4 -> 5`, `due_delay = None`)!
+    // 8. Under strict 5-tuple order, earlier `tm_delay` fires first (`gen 4 -> 5`), then `tm_cal`
+    //    whose target exits active_states (`reminded -> expired`) fires with EXACTLY ONE gen bump (`3 -> 4`)!
+    let f1b = eng.fire_due_timer(
+      timer_name="tm_delay",
+      host_id="h1",
+      expected_gen=4L,
+      now_ms=expected_delay_due + 400L,
+    )
+    assert_true(f1b is @engine.TimerFireOutcome::Fired(_))
     let f2 = eng.fire_due_timer(
       timer_name="tm_cal",
       host_id="h1",
@@ -505,7 +511,7 @@ async test "def_c34_01_a_multilayer_cascade_active_states: inactive->active1->ac
     assert_eq(c34_i64(r7, "due_cal"), None)
     assert_eq(c34_i64(r7, "_timer_gen_tm_cal"), Some(4L))
     assert_eq(c34_i64(r7, "due_delay"), None)
-    assert_eq(c34_i64(r7, "_timer_gen_tm_delay"), Some(5L))
+    assert_eq(c34_i64(r7, "_timer_gen_tm_delay"), Some(6L))
 
     // 9. Inactive -> inactive (`expired -> cancelled`) must NOT bump any `_timer_gen`!
     let _ = eng.dispatch(
@@ -518,7 +524,7 @@ async test "def_c34_01_a_multilayer_cascade_active_states: inactive->active1->ac
     let r8 = c34_read_row(pg, "c34_casc_host", "h1", cols)
     assert_eq(c34_str(r8, "state"), Some("cancelled"))
     assert_eq(c34_i64(r8, "_timer_gen_tm_cal"), Some(4L))
-    assert_eq(c34_i64(r8, "_timer_gen_tm_delay"), Some(5L))
+    assert_eq(c34_i64(r8, "_timer_gen_tm_delay"), Some(6L))
   })
 }
 
@@ -1076,10 +1082,10 @@ async test "def_c34_01_b_all_four_derived_ivm_unchanged_and_changed: Extremum, G
     assert_eq(c34_i64(r5, "own_scalar_ts"), Some(30000L))
     assert_eq(c34_i64(r5, "_timer_gen_tm_own"), Some(1L))
 
-    // --- Fire ALL 5 timers so ALL 5 are DISARMED ---
+    // --- Fire ALL 5 timers in strict 5-tuple due order (`tm_own@31000 < tm_lk@41000 < tm_sum@51000 < tm_post@51500 < tm_ext@52000`) ---
     assert_true(
       eng.fire_due_timer(
-        timer_name="tm_ext",
+        timer_name="tm_own",
         host_id="h1",
         expected_gen=1L,
         now_ms=90000L,
@@ -1088,7 +1094,7 @@ async test "def_c34_01_b_all_four_derived_ivm_unchanged_and_changed: Extremum, G
     )
     assert_true(
       eng.fire_due_timer(
-        timer_name="tm_post",
+        timer_name="tm_lk",
         host_id="h1",
         expected_gen=1L,
         now_ms=90000L,
@@ -1106,7 +1112,7 @@ async test "def_c34_01_b_all_four_derived_ivm_unchanged_and_changed: Extremum, G
     )
     assert_true(
       eng.fire_due_timer(
-        timer_name="tm_lk",
+        timer_name="tm_post",
         host_id="h1",
         expected_gen=1L,
         now_ms=90000L,
@@ -1115,7 +1121,7 @@ async test "def_c34_01_b_all_four_derived_ivm_unchanged_and_changed: Extremum, G
     )
     assert_true(
       eng.fire_due_timer(
-        timer_name="tm_own",
+        timer_name="tm_ext",
         host_id="h1",
         expected_gen=1L,
         now_ms=90000L,
@@ -1635,7 +1641,7 @@ async test "def_c34_01_c_mode_c_ifelse_noop_and_mode_d_self_assign_all_schedules
     assert_eq(c34_i64(r4_w2, "_timer_gen_tm_del"), Some(2L))
     assert_eq(c34_i64(r4_w2, "_timer_gen_tm_cal"), Some(2L))
 
-    // 5. Fire ALL 3 timers on w1 using original expected_gen=1L -> ALL 3 succeed (`Fired`) and disarm (`gen=2`)!
+    // 5. Fire ALL 3 timers on w1 in strict 5-tuple due order (`tm_dir < tm_del < tm_cal`) using original expected_gen=1L -> ALL 3 succeed (`Fired`) and disarm (`gen=2`)!
     assert_true(
       eng.fire_due_timer(
         timer_name="tm_dir",

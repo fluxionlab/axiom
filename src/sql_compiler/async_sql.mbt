@@ -380,15 +380,15 @@ pub fn compile_causal_root_earliest_due_timer_op(
   let branches : Array[String] = []
   for tm in timers {
     let matches_root = match (tm.causal_root_entity, tm.causal_root_col) {
-      (Some(re), _) => re == root_entity
+      (Some(re), _) => root_entity.length() > 0 && re == root_entity
       (None, Some(c)) =>
         if c == "id" {
-          tm.host_entity == root_entity
+          root_entity.length() > 0 && tm.host_entity == root_entity
         } else {
-          // Direct full causal_root_key column can match any root_entity
+          // Direct full causal_root_key column can match any causal_root_key (with or without ':')
           true
         }
-      (None, None) => tm.host_entity == root_entity
+      (None, None) => root_entity.length() > 0 && tm.host_entity == root_entity
     }
     if !matches_root {
       continue
