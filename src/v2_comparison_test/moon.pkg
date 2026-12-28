@@ -1,0 +1,25 @@
+import {
+  "fluxionlab/axiom",
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/engine",
+  "fluxionlab/axiom/ontology",
+  "fluxionlab/axiom/plan",
+  "fluxionlab/axiom/runtime",
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+} for "test"
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async/fs",
+} for "test"
+
+supported_targets = "native+js"
+
+options(
+  targets: {
+    "report_io_native_test.mbt": [ "native" ],
+    "report_io_js_test.mbt": [ "js" ],
+  },
+)
