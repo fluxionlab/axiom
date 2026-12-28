@@ -3,11 +3,13 @@
 /// `tables[entity][row_id][col_name] = SqlValue`.
 priv struct MemState {
   tables : Map[String, Map[String, Map[String, @driver.SqlValue]]]
+  scoped_entities : Map[String, Bool]
+  s0_ref : MemState?
 }
 
 ///|
 fn MemState::new() -> MemState {
-  { tables: Map([]), }
+  { tables: Map([]), scoped_entities: Map([]), s0_ref: None, }
 }
 
 ///|
@@ -24,7 +26,15 @@ fn MemState::clone(self : MemState) -> MemState {
     }
     out[ent] = ent_copy
   }
-  { tables: out, }
+  let scoped_copy : Map[String, Bool] = Map([])
+  for k, v in self.scoped_entities {
+    scoped_copy[k] = v
+  }
+  let orig_s0 : MemState? = match self.s0_ref {
+    Some(r) => Some(r)
+    None => Some(self)
+  }
+  { tables: out, scoped_entities: scoped_copy, s0_ref: orig_s0, }
 }
 
 ///|
@@ -155,7 +165,7 @@ fn eval_cell_on_state(
   }
   let cr = @ontology.ColRef::new(ent, col)
   match engine.derived_defs.get(cr) {
-    Some(def) => eval_derived_def_on_state(engine, st, ent, rid, def)
+    Some(def) => eval_derived_def_on_state(engine, st, ent, rid, col, def)
     None =>
       match st.get_row(ent, rid) {
         Some(row) => row.get(col).unwrap_or(@driver.SqlValue::Null)
@@ -413,6 +423,7 @@ fn eval_derived_def_on_state(
   st : MemState,
   host_ent : String,
   host_rid : String,
+  dcol : String,
   def : @ontology.DerivedDef,
 ) -> @driver.SqlValue raise EngineError {
   match def {
@@ -431,6 +442,176 @@ fn eval_derived_def_on_state(
       agg~,
       filter~,
     ) => {
+      // When `source_entity` was loaded with an indexed WHERE scope, PostgreSQL already holds
+      // the exact materialized aggregate on `s0[host_ent][host_rid][dcol]`; evaluate via
+      // `s0_materialized + sum_{touched r}(contrib(st, r) - contrib(s0, r))` in O(|touched|).
+      if st.scoped_entities.contains(source_entity) &&
+        group_by_fks.length() == 1 &&
+        (match agg {
+          @ontology.AggOp::Count | @ontology.AggOp::Sum(_) => true
+          _ => false
+        }) {
+        let is_dec = match
+          engine.col_types.get(@ontology.ColRef::new(host_ent, dcol)) {
+          Some(@ontology.ColumnValueType::Decimal(..)) => true
+          _ => false
+        }
+        let default_zero = match
+          engine.col_types.get(@ontology.ColRef::new(host_ent, dcol)) {
+          Some(@ontology.ColumnValueType::Decimal(scale~, ..)) =>
+            @driver.SqlValue::decimal_from_unscaled(
+              @bigint.BigInt::from_int(0),
+              scale~,
+            )
+          _ => @driver.SqlValue::Int(0L)
+        }
+        match st.s0_ref {
+          None =>
+            match st.get_row(host_ent, host_rid) {
+              Some(hrow) =>
+                match hrow.get(dcol) {
+                  Some(v) =>
+                    if v.is_null() {
+                      return default_zero
+                    } else {
+                      return v
+                    }
+                  None => return default_zero
+                }
+              None => return default_zero
+            }
+          Some(orig_s0) =>
+            match orig_s0.get_row(host_ent, host_rid) {
+              Some(s0_hrow) => {
+                let base_v = match s0_hrow.get(dcol) {
+                  Some(v) => if v.is_null() { default_zero } else { v }
+                  None => default_zero
+                }
+                let fk = group_by_fks[0]
+                let parent_key = if fk.parent_ref_col == "id" {
+                  @driver.SqlValue::Text(host_rid)
+                } else {
+                  eval_cell_on_state(
+                    engine,
+                    st,
+                    host_ent,
+                    host_rid,
+                    fk.parent_ref_col,
+                  )
+                }
+                let seen_src : Map[String, Bool] = Map([])
+                let touched_src : Array[String] = []
+                for snap in [orig_s0, st] {
+                  for sid in snap.sorted_row_ids(source_entity) {
+                    if !seen_src.contains(sid) {
+                      seen_src[sid] = true
+                      touched_src.push(sid)
+                    }
+                  }
+                }
+                fn contrib_on(
+                  snap : MemState,
+                  sid : String,
+                ) -> @driver.SqlValue? raise EngineError {
+                  if snap.get_row(source_entity, sid) is None {
+                    return None
+                  }
+                  let sv = eval_cell_on_state(
+                    engine,
+                    snap,
+                    source_entity,
+                    sid,
+                    fk.child_fk_col,
+                  )
+                  if sv.is_null() ||
+                    parent_key.is_null() ||
+                    !sql_value_eq_semantic(sv, parent_key) {
+                    return None
+                  }
+                  match filter {
+                    Some(f) => {
+                      let fv = eval_expr_on_single_state(
+                        engine, snap, f, source_entity, sid,
+                      )
+                      if sql_value_as_bool(fv) != Some(true) {
+                        return None
+                      }
+                    }
+                    None => ()
+                  }
+                  match agg {
+                    @ontology.AggOp::Count => Some(@driver.SqlValue::Int(1L))
+                    @ontology.AggOp::Sum(expr) => {
+                      let ev = eval_expr_on_single_state(
+                        engine, snap, expr, source_entity, sid,
+                      )
+                      if ev.is_null() {
+                        None
+                      } else {
+                        Some(ev)
+                      }
+                    }
+                    _ => None
+                  }
+                }
+                if is_dec {
+                  let init_dec = match base_v.as_decimal_unscaled() {
+                    Some(p) => p
+                    None => (@bigint.BigInt::from_int(0), 0)
+                  }
+                  let mut acc_u = init_dec.0
+                  let mut acc_sc = init_dec.1
+                  for sid in touched_src {
+                    match contrib_on(orig_s0, sid) {
+                      Some(ov) =>
+                        match ov.as_decimal_unscaled() {
+                          Some((u, sc)) => {
+                            let (nu, nsc) = decimal_add(acc_u, acc_sc, -u, sc)
+                            acc_u = nu
+                            acc_sc = nsc
+                          }
+                          None => ()
+                        }
+                      None => ()
+                    }
+                    match contrib_on(st, sid) {
+                      Some(nv) =>
+                        match nv.as_decimal_unscaled() {
+                          Some((u, sc)) => {
+                            let (nu, nsc) = decimal_add(acc_u, acc_sc, u, sc)
+                            acc_u = nu
+                            acc_sc = nsc
+                          }
+                          None => ()
+                        }
+                      None => ()
+                    }
+                  }
+                  return @driver.SqlValue::decimal_from_unscaled(
+                    acc_u,
+                    scale=acc_sc,
+                  )
+                } else {
+                  let mut acc_i = sql_value_as_int64(base_v).unwrap_or(0L)
+                  for sid in touched_src {
+                    match contrib_on(orig_s0, sid) {
+                      Some(ov) =>
+                        acc_i = acc_i - sql_value_as_int64(ov).unwrap_or(0L)
+                      None => ()
+                    }
+                    match contrib_on(st, sid) {
+                      Some(nv) =>
+                        acc_i = acc_i + sql_value_as_int64(nv).unwrap_or(0L)
+                      None => ()
+                    }
+                  }
+                  return @driver.SqlValue::Int(acc_i)
+                }
+              }
+              None => ()
+            }
+        }
+      }
       // Resolve parent group key tuple on host row
       let parent_keys : Array[@driver.SqlValue] = []
       for fk in group_by_fks {

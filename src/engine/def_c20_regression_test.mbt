@@ -749,6 +749,91 @@ async test "def_c20_02: Expr::CausePk in Mode C Patch, Branch, and extra_filter 
       [],
     )
     assert_eq(r_sum1[0].get_at(0), Some(@driver.SqlValue::Text("s_skip")))
+
+    // 3. `c22` engineering note regression: pure `MatchByColEq(..., CausePkScalar)` + `Expr::CausePk`
+    //    must yield strictly identical `sql_count`, `total_bound_params`, and `normalized_sql_templates`
+    //    across M=1 vs M=20 cause rows!
+    let mod_c22_note = @ontology.SchemaModule::new(
+      "m_c22_cause_pk_const",
+      entities=[as_.build_spec(), ab.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "close_grp_only",
+          params=[
+            {
+              name: "grp",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          actions=[
+            @ontology.bind_action(
+              "a_close_grp_only",
+              t_close_one,
+              match_spec=@ontology.MatchSpec::MatchByColEq(
+                target_col="grp",
+                scalar=@ontology.ScalarRef::ParamScalar("grp"),
+                extra_filter=None,
+              ),
+            ),
+          ],
+        ),
+      ],
+      cascade_rules=[
+        @ontology.bind_transition_on_enter(
+          "r_cancel_only",
+          es,
+          cause_state="closed",
+          t_cancel_with_cause,
+          match_spec=@ontology.MatchSpec::MatchByColEq(
+            target_col="slot_id",
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            extra_filter=Some(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::Neq,
+                @ontology.Expr::CausePk,
+                @ontology.Expr::LitString("s_never"),
+              ),
+            ),
+          ),
+        ),
+      ],
+    )
+    let _ = pg.execute("DROP SCHEMA public CASCADE", [])
+    let _ = pg.execute("CREATE SCHEMA public", [])
+    let plan_c22 = @plan.compile_modules([mod_c22_note]) catch {
+      _ => fail("m_c22_cause_pk_const compile failed")
+    }
+    let cd_c22 = @driver.CountingDriver::new(pg)
+    let cd_c22_drv : &@driver.DatabaseDriver = cd_c22
+    let eng_c22 = @engine.Engine::open(cd_c22_drv, plan_c22)
+    let _ = pg.execute(
+      "INSERT INTO \"c20_c_slot\" (\"id\", \"grp\", \"state\") VALUES ('cs_1_1', 'g_1', 'open') UNION ALL SELECT 'cs_20_' || g, 'g_20', 'open' FROM generate_series(1, 20) AS g",
+      [],
+    )
+    let _ = pg.execute(
+      "INSERT INTO \"c20_c_book\" (\"id\", \"slot_id\", \"state\", \"cancelled_by\", \"branch_tag\") VALUES ('cb_1_1', 'cs_1_1', 'held', '', '') UNION ALL SELECT 'cb_20_' || g, 'cs_20_' || g, 'held', '', '' FROM generate_series(1, 20) AS g",
+      [],
+    )
+    cd_c22.reset()
+    let _ = eng_c22.dispatch(
+      "close_grp_only",
+      input=@engine.DispatchInput::new(
+        params=Map([("grp", @driver.SqlValue::Text("g_1"))]),
+      ),
+    )
+    let snap_1 = cd_c22.snapshot()
+    cd_c22.reset()
+    let _ = eng_c22.dispatch(
+      "close_grp_only",
+      input=@engine.DispatchInput::new(
+        params=Map([("grp", @driver.SqlValue::Text("g_20"))]),
+      ),
+    )
+    let snap_20 = cd_c22.snapshot()
+    assert_eq(snap_1.sql_count, snap_20.sql_count)
+    assert_eq(snap_1.total_bound_params, snap_20.total_bound_params)
+    assert_eq(snap_1.normalized_sql_templates, snap_20.normalized_sql_templates)
   })
 }
 

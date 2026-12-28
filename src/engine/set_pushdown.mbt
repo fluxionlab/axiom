@@ -1332,33 +1332,35 @@ fn prepare_flat_update_plan(
     let uses_cpk = stmt_uses_cause_pk(d.body) || extra_uses_cpk
     let mut cause_pk_expr_for_decl : String? = None
     if uses_cpk {
-      if ad.cause_pks.length() == 0 {
-        let slot = binder.bind_value(
-          "__cause_pk_\{idx}",
-          @driver.SqlValue::Text(""),
-          hint_ty=Some(@ontology.ColumnValueType::Text),
-        )
-        cause_pk_expr_for_decl = Some(slot)
-      } else if ad.cause_pks.length() == 1 {
-        let slot = binder.bind_value(
-          "__cause_pk_\{idx}",
-          @driver.SqlValue::Text(ad.cause_pks[0]),
-          hint_ty=Some(@ontology.ColumnValueType::Text),
-        )
-        cause_pk_expr_for_decl = Some(slot)
-      } else {
-        // Multi-cause: uniquely resolved per target row ONLY for `MatchByColEq(..., CausePkScalar)`!
-        match d.match_spec {
-          @ontology.MatchSpec::MatchByColEq(
-            target_col~,
-            scalar=@ontology.ScalarRef::CausePkScalar,
-            ..
-          ) =>
-            cause_pk_expr_for_decl = Some(
-              "(t.\{@sql_compiler.quote_pg_ident(target_col)}::text)",
+      // Handle `MatchByColEq(..., CausePkScalar)` uniformly for `cause_pks.length() >= 1`
+      // so `total_bound_params` and `normalized_sql_templates` are invariant across M=1/20/1000 (`c22` note).
+      match d.match_spec {
+        @ontology.MatchSpec::MatchByColEq(
+          target_col~,
+          scalar=@ontology.ScalarRef::CausePkScalar,
+          ..
+        ) if ad.cause_pks.length() >= 1 =>
+          cause_pk_expr_for_decl = Some(
+            "(t.\{@sql_compiler.quote_pg_ident(target_col)}::text)",
+          )
+        _ =>
+          if ad.cause_pks.length() == 0 {
+            let slot = binder.bind_value(
+              "__cause_pk_\{idx}",
+              @driver.SqlValue::Text(""),
+              hint_ty=Some(@ontology.ColumnValueType::Text),
             )
-          _ => return None
-        }
+            cause_pk_expr_for_decl = Some(slot)
+          } else if ad.cause_pks.length() == 1 {
+            let slot = binder.bind_value(
+              "__cause_pk_\{idx}",
+              @driver.SqlValue::Text(ad.cause_pks[0]),
+              hint_ty=Some(@ontology.ColumnValueType::Text),
+            )
+            cause_pk_expr_for_decl = Some(slot)
+          } else {
+            return None
+          }
       }
     }
 
@@ -1454,6 +1456,19 @@ fn prepare_flat_update_plan(
           }
           None => p0
         }
+      }
+      @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) => {
+        if ad.cause_pks.length() == 0 || d.cause_ent.length() == 0 {
+          return None
+        }
+        let arr_slot = binder.bind_text_array(
+          "__cause_pks_\{idx}",
+          ad.cause_pks,
+        )
+        let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
+        let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
+        let ctbl = @sql_compiler.quote_pg_ident(d.cause_ent)
+        "t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{cfk_q} IS NOT NULL))"
       }
       _ => return None
     }
@@ -1701,14 +1716,76 @@ fn compute_fold_entity_scopes(
 ) -> Map[String, (String, Array[@driver.SqlValue])] raise EngineError {
   // Identify entities that require a full table load because a derived GroupAggregate/Extremum
   // or Lookup target scan reads arbitrary rows from them.
+  // Single-FK `Count`/`Sum` on `"id"` with no host births and no downstream derived columns
+  // stays indexed-scoped via PG-materialized `s0 + delta` (`O(1)` rows, `0 Seq Scan`)!
+  let born_ents : Map[String, Bool] = Map([])
+  for ad in active_decls {
+    if ad.decl.pure_born || ad.decl.key_or_born {
+      born_ents[ad.decl.target_ent] = true
+    }
+  }
+  fn can_delta_scope_group_agg(
+    host_ent : String,
+    dcol : String,
+    source_entity : String,
+    group_by_fks : ReadOnlyArray[@ontology.FkPair],
+    agg : @ontology.AggOp,
+    filter : @ontology.Expr?,
+  ) -> Bool {
+    if group_by_fks.length() != 1 ||
+      host_ent == source_entity ||
+      born_ents.contains(host_ent) ||
+      group_by_fks[0].parent_ref_col != "id" {
+      return false
+    }
+    if engine.plan
+      .derived_graph()
+      .closure_of(@ontology.ColRef::new(host_ent, dcol))
+      .length() >
+      0 {
+      return false
+    }
+    match agg {
+      @ontology.AggOp::Count => ()
+      @ontology.AggOp::Sum(e) =>
+        if @ontology.expr_has_cross_row_or_entity_read(e, source_entity) {
+          return false
+        }
+      _ => return false
+    }
+    match filter {
+      Some(f) =>
+        if @ontology.expr_has_cross_row_or_entity_read(f, source_entity) {
+          return false
+        }
+      None => ()
+    }
+    true
+  }
   let full_load_ents : Map[String, Bool] = Map([])
   for ent in needed_ents {
     match engine.entity_map.get(ent) {
       Some(sp) =>
         for dd in sp.derived() {
           match dd.def() {
-            @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
-            | @ontology.DerivedDef::Extremum(source_entity~, ..) => {
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity~,
+              group_by_fks~,
+              agg~,
+              filter~,
+            ) =>
+              if !can_delta_scope_group_agg(
+                  ent,
+                  dd.col(),
+                  source_entity,
+                  group_by_fks,
+                  agg,
+                  filter,
+                ) {
+                full_load_ents[source_entity] = true
+                full_load_ents[ent] = true
+              }
+            @ontology.DerivedDef::Extremum(source_entity~, ..) => {
               full_load_ents[source_entity] = true
               full_load_ents[ent] = true
             }
@@ -1724,8 +1801,25 @@ fn compute_fold_entity_scopes(
   }
   for cr, ddef in engine.derived_defs {
     match ddef {
-      @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
-      | @ontology.DerivedDef::Extremum(source_entity~, ..) =>
+      @ontology.DerivedDef::GroupAggregate(
+        source_entity~,
+        group_by_fks~,
+        agg~,
+        filter~,
+      ) =>
+        if needed_ents.contains(source_entity) &&
+          !can_delta_scope_group_agg(
+            cr.entity,
+            cr.col,
+            source_entity,
+            group_by_fks,
+            agg,
+            filter,
+          ) {
+          full_load_ents[source_entity] = true
+          full_load_ents[cr.entity] = true
+        }
+      @ontology.DerivedDef::Extremum(source_entity~, ..) =>
         if needed_ents.contains(source_entity) {
           full_load_ents[source_entity] = true
           full_load_ents[cr.entity] = true
@@ -1954,6 +2048,23 @@ fn compute_fold_entity_scopes(
               }
             }
           }
+          @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) =>
+            if d.cause_ent.length() > 0 && ad.cause_pks.length() > 0 {
+              let b = get_binder(ent)
+              let arr_slot = b.bind_text_array(
+                "__sc_upfk_\{d.cause_ent}_\{fk_col}",
+                ad.cause_pks,
+              )
+              let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
+              let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
+              let ctbl = @sql_compiler.quote_pg_ident(d.cause_ent)
+              add_where(
+                ent,
+                "\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{cfk_q} IS NOT NULL))",
+              )
+            } else {
+              full_load_ents[ent] = true
+            }
           _ => full_load_ents[ent] = true
         }
       }

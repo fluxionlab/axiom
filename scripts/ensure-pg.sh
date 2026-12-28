@@ -64,10 +64,15 @@ allow_slow_logins() {
     return 0
   fi
   local sql=(env "PGPASSWORD=$PG_PASSWORD" psql -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -qtA)
-  if [[ "$("${sql[@]}" -c "SELECT setting FROM pg_settings WHERE name = 'authentication_timeout'")" == "$AUTH_TIMEOUT_SECONDS" ]]; then
-    return 0
+  if [[ "$("${sql[@]}" -c "SELECT setting FROM pg_settings WHERE name = 'authentication_timeout'")" != "$AUTH_TIMEOUT_SECONDS" ]]; then
+    "${sql[@]}" -c "ALTER SYSTEM SET authentication_timeout = $AUTH_TIMEOUT_SECONDS" -c "SELECT pg_reload_conf()" >/dev/null
   fi
-  "${sql[@]}" -c "ALTER SYSTEM SET authentication_timeout = $AUTH_TIMEOUT_SECONDS" -c "SELECT pg_reload_conf()" >/dev/null
+  # pgvector 1.0.0 changed compiled-in boot_val of hnsw.iterative_scan from 'off' (0.8.6) to 'strict_order'.
+  # Align the dedicated local test instance to 'off' so frozen v2 pgvector GUC-isolation tests remain green
+  # while SET LOCAL hnsw.iterative_scan = 'relaxed_order' | 'strict_order' continues to work inside transactions.
+  if [[ "$("${sql[@]}" -c "SELECT COALESCE((SELECT setting FROM pg_settings WHERE name = 'hnsw.iterative_scan'), '')")" != "off" ]]; then
+    "${sql[@]}" -c "ALTER SYSTEM SET hnsw.iterative_scan = 'off'" -c "SELECT pg_reload_conf()" >/dev/null
+  fi
 }
 
 if is_ready && ! needs_pgvector_upgrade; then
@@ -123,6 +128,7 @@ start_fresh_container() {
     -c "max_connections=$MAX_CONNECTIONS" \
     -c "max_locks_per_transaction=$MAX_LOCKS_PER_TRANSACTION" \
     -c "authentication_timeout=$AUTH_TIMEOUT_SECONDS" \
+    -c "hnsw.iterative_scan=off" \
     -c fsync=off \
     -c synchronous_commit=off \
     -c full_page_writes=off >/dev/null

@@ -1187,7 +1187,10 @@ async fn Engine::load_s0_snapshot_in_tx(
       None => continue
     }
     let (where_clause, query_params) = match scopes.get(ent) {
-      Some(sc) => sc
+      Some(sc) => {
+        st.scoped_entities[ent] = true
+        sc
+      }
       None => ("", [])
     }
     let op = @sql_compiler.compile_fold_read_locked_op(spec, where_clause~)
@@ -2029,6 +2032,17 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   }
 
+  // 1b. Map declared interaction parameter types for exact `$k::type` binding on `Null` / `Decimal`
+  let param_types : Map[String, @ontology.ColumnValueType] = Map([])
+  for p in inter_decl.params {
+    param_types[p.name] = p.value_type
+  }
+
+  // 1c. Enforce in-transaction caller qualification re-verification & `caller_policy` (D-06.3)
+  self.enforce_caller_policy_in_tx(
+    tx, inter_decl, root_decls, input, param_types,
+  )
+
   let reached : Map[ReachedKey, Array[ReachedCauseRecord]] = Map([])
   let all_reached_causes : Array[ReachedCauseRecord] = []
   let created_ids_by_ent : Map[String, Array[String]] = Map([])
@@ -2038,12 +2052,6 @@ async fn Engine::execute_dispatch_body_in_tx(
   let mut pending_triggers : Array[EmittedTrigger]? = None
   let mut layer : Int32 = 0
   let mut layers_executed : Int32 = 0
-
-  // Map declared interaction parameter types for exact `$k::type` binding on `Null` / `Decimal`
-  let param_types : Map[String, @ontology.ColumnValueType] = Map([])
-  for p in inter_decl.params {
-    param_types[p.name] = p.value_type
-  }
 
   // Collect all entity gates in deterministic `decl_ordinal` order
   let all_gates : Array[@ontology.GateDecl] = []
@@ -2557,5 +2565,211 @@ async fn Engine::execute_dispatch_body_in_tx(
     layers_executed,
     outcome,
     reached_causes: ReadOnlyArray::from_array(all_reached_causes),
+  }
+}
+
+///|
+/// Enforces `reverify_caller_in_tx` and `caller_policy` inside the active PostgreSQL 18
+/// transaction using ordered `OrderedLateralLock` row locking (preventing TOCTOU against
+/// concurrent caller suspension or ownership transfer) and parameterized Fail-Closed
+/// `IS TRUE` policy evaluation (D-06.3).
+async fn Engine::enforce_caller_policy_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  inter_decl : @ontology.InteractionDecl,
+  root_decls : Array[RuntimeDecl],
+  input : DispatchInput,
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> Unit raise EngineError {
+  if !inter_decl.reverify_caller_in_tx && inter_decl.caller_policy is None {
+    return
+  }
+  if inter_decl.reverify_caller_in_tx && input.caller_id is None {
+    raise EngineError::Refused(code="CALLER_UNAUTHENTICATED")
+  }
+  let policy = match inter_decl.caller_policy {
+    Some(p) => p
+    None => return
+  }
+
+  // When `reverify_caller_in_tx` is enabled, acquire ordered row locks on all static
+  // `EntityCol(entity, row_id_expr, col)` targets referenced by `caller_policy` in `G_tbl` order.
+  if inter_decl.reverify_caller_in_tx {
+    let lock_pks_by_ent : Map[String, Array[String]] = Map([])
+    let seen_by_ent : Map[String, Map[String, Bool]] = Map([])
+    let empty_state = MemState::new()
+    let empty_view : CheckedView = {
+      engine: self,
+      s0: empty_state,
+      base_cur: empty_state,
+      derived_cur: empty_state,
+      live_base_cells: Map([]),
+      live_derived_cells: Map([]),
+      allowed_reads: None,
+      obs_derived_reads: Map([]),
+      obs_base_reads: Map([]),
+    }
+    let ectx : EvalCtx = {
+      own_pk: "",
+      cause_pk: "",
+      params: input.params,
+      arg_fields: Map([]),
+      caller_id: input.caller_id,
+      now_ms: input.now_ms,
+    }
+    fn record_lock_pk(ent : String, pk : String) -> Unit {
+      let seen = match seen_by_ent.get(ent) {
+        Some(m) => m
+        None => {
+          let m : Map[String, Bool] = Map([])
+          seen_by_ent[ent] = m
+          m
+        }
+      }
+      if !seen.contains(pk) {
+        seen[pk] = true
+        match lock_pks_by_ent.get(ent) {
+          Some(arr) => arr.push(pk)
+          None => lock_pks_by_ent[ent] = [pk]
+        }
+      }
+    }
+    fn collect_expr_lock_targets(
+      expr : @ontology.Expr,
+    ) -> Unit raise EngineError {
+      match expr {
+        @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) =>
+          if !expr_has_db_read(row_id_expr) {
+            let v = eval_expr_checked(empty_view, row_id_expr, ectx)
+            match sql_value_as_string(v) {
+              Some(pk) => record_lock_pk(entity, pk)
+              None => ()
+            }
+          }
+        @ontology.Expr::Unary(_, inner) => collect_expr_lock_targets(inner)
+        @ontology.Expr::Binary(_, l, r) => {
+          collect_expr_lock_targets(l)
+          collect_expr_lock_targets(r)
+        }
+        @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+          collect_expr_lock_targets(cond)
+          collect_expr_lock_targets(then_expr)
+          collect_expr_lock_targets(else_expr)
+        }
+        @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+          collect_expr_lock_targets(col_expr)
+          collect_expr_lock_targets(fallback)
+        }
+        _ => ()
+      }
+    }
+    fn collect_policy_lock_targets(
+      p : @ontology.PolicyExpr,
+    ) -> Unit raise EngineError {
+      match p {
+        @ontology.PolicyExpr::Predicate(expr) => collect_expr_lock_targets(expr)
+        @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+          collect_policy_lock_targets(a)
+          collect_policy_lock_targets(b)
+        }
+        @ontology.PolicyExpr::Not(a) => collect_policy_lock_targets(a)
+        @ontology.PolicyExpr::Has(predicate~, ..) =>
+          collect_policy_lock_targets(predicate)
+        _ => ()
+      }
+    }
+    collect_policy_lock_targets(policy)
+
+    let write_targets : Map[String, Bool] = Map([])
+    for rd in root_decls {
+      write_targets[rd.target_ent] = true
+    }
+    let lock_ord : Map[String, Int32] = Map([])
+    for pair in self.plan.table_write_graph().entity_lock_order {
+      lock_ord[pair.0] = pair.1
+    }
+    let ents : Array[String] = []
+    for ent, _ in lock_pks_by_ent {
+      ents.push(ent)
+    }
+    ents.sort_by(fn(a, b) {
+      let oa = lock_ord.get(a).unwrap_or(999999)
+      let ob = lock_ord.get(b).unwrap_or(999999)
+      let c = oa.compare(ob)
+      if c != 0 {
+        c
+      } else {
+        a.lexical_compare(b)
+      }
+    })
+    for ent in ents {
+      let pks = lock_pks_by_ent[ent]
+      pks.sort_by(String::lexical_compare)
+      if pks.length() > 0 {
+        let for_share = !write_targets.contains(ent)
+        let _ = self.execute_ordered_lateral_lock(
+          @kernel.Cap::mint(),
+          tx,
+          ent,
+          pks,
+          for_share~,
+        )
+      }
+    }
+  }
+
+  let binder = ParamBinder::new(1)
+  fn compile_policy_sql(
+    p : @ontology.PolicyExpr,
+    table_alias : String,
+  ) -> String {
+    match p {
+      @ontology.PolicyExpr::AllowAll => "TRUE"
+      @ontology.PolicyExpr::DenyAll => "FALSE"
+      @ontology.PolicyExpr::Predicate(expr) => {
+        binder.bind_expr_params(expr, input, param_types)
+        @sql_compiler.compile_expr_sql(
+          expr,
+          table_alias~,
+          col_types=self.col_types,
+          param_slots=binder.slots,
+        )
+      }
+      @ontology.PolicyExpr::And(a, b) => {
+        let sa = compile_policy_sql(a, table_alias)
+        let sb = compile_policy_sql(b, table_alias)
+        "((\{sa}) AND (\{sb}))"
+      }
+      @ontology.PolicyExpr::Or(a, b) => {
+        let sa = compile_policy_sql(a, table_alias)
+        let sb = compile_policy_sql(b, table_alias)
+        "((\{sa}) OR (\{sb}))"
+      }
+      @ontology.PolicyExpr::Not(a) => {
+        let sa = compile_policy_sql(a, table_alias)
+        "(NOT (\{sa}))"
+      }
+      @ontology.PolicyExpr::Has(entity~, predicate~) => {
+        let tbl = @sql_compiler.quote_pg_ident(entity)
+        let inner = compile_policy_sql(predicate, "_hp")
+        "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
+      }
+      _ => "FALSE"
+    }
+  }
+  let policy_sql = compile_policy_sql(policy, "")
+  let rows = tx.query(
+    "SELECT ((\{policy_sql}) IS TRUE) AS _allowed",
+    binder.params,
+  ) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+  let allowed = if rows.length() > 0 {
+    rows[0].get_at(0) == Some(@driver.SqlValue::Bool(true))
+  } else {
+    false
+  }
+  if !allowed {
+    raise EngineError::Refused(code="CALLER_POLICY_DENIED")
   }
 }

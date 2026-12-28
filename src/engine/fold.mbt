@@ -1342,6 +1342,9 @@ fn execute_layer_fold(
       if anc.length() == 0 {
         return s0
       }
+      if anc.length() == applied_effects.length() {
+        return nxt
+      }
       let st_tmp = s0.clone()
       let anc_list : Array[Int32] = []
       for u_i, _ in anc {
