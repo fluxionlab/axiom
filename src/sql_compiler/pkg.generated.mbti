@@ -69,11 +69,11 @@ pub fn compile_same_row_scalar_cols_refresh_sql(@plan.CompiledPlan, String, Read
 
 pub fn compile_same_row_scalar_refresh_op(@plan.CompiledPlan, String) -> SqlPlanOp?
 
-pub fn compile_set_birth_with_change_op(@ontology.EntitySpec, ivm_ctes? : ReadOnlyArray[String], return_state_col_idx? : Int32?) -> SqlPlanOp
+pub fn compile_set_birth_with_change_op(@ontology.EntitySpec, ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?) -> SqlPlanOp
 
 pub fn compile_set_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, String, String, String, @ontology.AggOp, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], is_decimal? : Bool) -> String?
 
-pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?) -> SqlPlanOp
+pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?) -> SqlPlanOp
 
 pub fn compile_symmetric_unique_ddl(@plan.CompiledUniqueConstraint) -> String
 

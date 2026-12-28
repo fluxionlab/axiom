@@ -414,6 +414,7 @@ fn try_build_set_ivm_ctes_for_entity(
 ) -> (
   Array[String],
   Array[String],
+  Array[String],
   Array[(@ontology.ColRef, @ontology.DerivedDef)],
 )? {
   let spec = match engine.entity_map.get(entity) {
@@ -538,7 +539,7 @@ fn try_build_set_ivm_ctes_for_entity(
       None => return None
     }
   }
-  Some((ivm_ctes, same_row_scalar_cols, lookup_refreshes))
+  Some((ivm_ctes, host_order, same_row_scalar_cols, lookup_refreshes))
 }
 
 ///|
@@ -778,6 +779,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         born_ids~,
         born_col_arrays~,
         state_col_idx~,
+        ivm_host_col_idx~,
         same_row_scalar_cols~,
         lookup_refreshes~,
       ) => {
@@ -804,6 +806,21 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           let ver = sql_value_as_int64(
             r.get_at(1).unwrap_or(@driver.SqlValue::Int(1L)),
           ).unwrap_or(1L)
+          // Check if this row carries an IVM host `_version` update from `ivm_u_<i>` (`DEF-C23-01`)
+          match ivm_host_col_idx {
+            Some(hcol) =>
+              match r.get_at(hcol) {
+                Some(@driver.SqlValue::Text(host_ent)) => {
+                  record_touched_row_and_version(
+                    touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid,
+                    ver,
+                  )
+                  continue
+                }
+                _ => ()
+              }
+            None => ()
+          }
           ret_ids.push(rid)
           match created_ids_by_ent.get(entity) {
             Some(arr) => arr.push(rid)
@@ -845,6 +862,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         sql~,
         extra_params~,
         state_col_idx~,
+        ivm_host_col_idx~,
         reached_spec_opt~,
         same_row_scalar_cols~,
         lookup_refreshes~,
@@ -878,6 +896,21 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           let ver = sql_value_as_int64(
             r.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
           ).unwrap_or(0L)
+          // Check if this row carries an IVM host `_version` update from `ivm_u_<i>` (`DEF-C23-01`)
+          match ivm_host_col_idx {
+            Some(hcol) =>
+              match r.get_at(hcol) {
+                Some(@driver.SqlValue::Text(host_ent)) => {
+                  record_touched_row_and_version(
+                    touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid,
+                    ver,
+                  )
+                  continue
+                }
+                _ => ()
+              }
+            None => ()
+          }
           ret_ids.push(rid)
           record_touched_row_and_version(
             touched_ids_by_ent, updated_max_version_by_ent, entity, rid, ver,
@@ -991,6 +1024,7 @@ priv enum FlatEntityExecPlan {
     born_ids~ : Array[String],
     born_col_arrays~ : Array[String],
     state_col_idx~ : Int32?,
+    ivm_host_col_idx~ : Int32?,
     same_row_scalar_cols~ : Array[String],
     lookup_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
   )
@@ -1000,6 +1034,7 @@ priv enum FlatEntityExecPlan {
     sql~ : String,
     extra_params~ : Array[@driver.SqlValue],
     state_col_idx~ : Int32?,
+    ivm_host_col_idx~ : Int32?,
     reached_spec_opt~ : @sql_compiler.SetReachedSpec?,
     same_row_scalar_cols~ : Array[String],
     lookup_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
@@ -1095,9 +1130,9 @@ fn prepare_flat_birth_plan(
     written_cols[c.name] = true
   }
 
-  let (ivm_ctes, same_row_scalar_cols, lookup_refreshes) = match
+  let (ivm_ctes, ivm_host_entities, same_row_scalar_cols, lookup_refreshes) = match
     try_build_set_ivm_ctes_for_entity(engine, entity, true, written_cols) {
-    Some(triple) => triple
+    Some(quad) => quad
     None => return None
   }
 
@@ -1205,9 +1240,20 @@ fn prepare_flat_birth_plan(
     )
   }
   let state_col_idx = entity_state_col_index(engine, spec)
+  let ivm_host_col_idx : Int32? = if ivm_host_entities.length() == 0 {
+    None
+  } else {
+    Some(
+      match state_col_idx {
+        Some(_) => 3
+        None => 2
+      },
+    )
+  }
   let op = @sql_compiler.compile_set_birth_with_change_op(
     spec,
     ivm_ctes=ReadOnlyArray::from_array(ivm_ctes),
+    ivm_host_entities=ReadOnlyArray::from_array(ivm_host_entities),
     return_state_col_idx=state_col_idx,
   )
   let sql = match op {
@@ -1221,6 +1267,7 @@ fn prepare_flat_birth_plan(
       born_ids~,
       born_col_arrays~,
       state_col_idx~,
+      ivm_host_col_idx~,
       same_row_scalar_cols~,
       lookup_refreshes~,
     ),
@@ -1301,9 +1348,9 @@ fn prepare_flat_update_plan(
     }
   }
 
-  let (ivm_ctes, same_row_scalar_cols, lookup_refreshes) = match
+  let (ivm_ctes, ivm_host_entities, same_row_scalar_cols, lookup_refreshes) = match
     try_build_set_ivm_ctes_for_entity(engine, entity, false, written_cols) {
-    Some(triple) => triple
+    Some(quad) => quad
     None => return None
   }
 
@@ -1529,6 +1576,18 @@ fn prepare_flat_update_plan(
   }
 
   let state_col_idx = entity_state_col_index(engine, spec)
+  let ivm_host_col_idx : Int32? = if ivm_host_entities.length() == 0 {
+    None
+  } else {
+    let mut c : Int32 = 2
+    if state_col_idx is Some(_) {
+      c = c + 2
+    }
+    if return_cause_pk_sql is Some(_) {
+      c = c + 1
+    }
+    Some(c)
+  }
   let reached_arr : Array[@sql_compiler.SetReachedSpec] = match
     reached_spec_opt {
     Some(rs) => [rs]
@@ -1539,6 +1598,7 @@ fn prepare_flat_update_plan(
     ReadOnlyArray::from_array(branches),
     reached_specs=ReadOnlyArray::from_array(reached_arr),
     ivm_ctes=ReadOnlyArray::from_array(ivm_ctes),
+    ivm_host_entities=ReadOnlyArray::from_array(ivm_host_entities),
     return_state_col_idx=state_col_idx,
     return_cause_pk_sql~,
   )
@@ -1553,6 +1613,7 @@ fn prepare_flat_update_plan(
       sql~,
       extra_params=binder.params,
       state_col_idx~,
+      ivm_host_col_idx~,
       reached_spec_opt~,
       same_row_scalar_cols~,
       lookup_refreshes~,

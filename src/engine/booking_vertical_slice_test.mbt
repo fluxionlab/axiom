@@ -1079,7 +1079,8 @@ async test "booking_s14_04: manual close from open and full bumps parent anchor 
     let (st_after, taken_after, ver_after) = bk_query_slot(pg, "s_full")
     assert_eq(st_after, "closed")
     assert_eq(taken_after, 0L)
-    assert_eq(ver_after, ver_before + 1L)
+    // Layer 0 close (+1) + Layer 1 Mode C IVM delta (+1) == ver_before + 2, strictly matching UpdatedVersion!
+    assert_eq(ver_after, ver_before + 2L)
     match r_close.outcome {
       @engine.DispatchOutcome::UpdatedVersion(entity="bk_slot", version~) =>
         assert_eq(version, ver_after)
@@ -1130,7 +1131,7 @@ async test "booking_s14_04: manual close from open and full bumps parent anchor 
       ),
     )
     let (_, _, v_open_before) = bk_query_slot(pg, "s_open")
-    let _ = eng.dispatch(
+    let r_close_open = eng.dispatch(
       "close_slot",
       input=@engine.DispatchInput::new(
         params=Map([("slot_id", @driver.SqlValue::Text("s_open"))]),
@@ -1140,7 +1141,12 @@ async test "booking_s14_04: manual close from open and full bumps parent anchor 
     let (st_o, taken_o, v_open_after) = bk_query_slot(pg, "s_open")
     assert_eq(st_o, "closed")
     assert_eq(taken_o, 0L)
-    assert_true(v_open_after > v_open_before)
+    assert_eq(v_open_after, v_open_before + 2L)
+    match r_close_open.outcome {
+      @engine.DispatchOutcome::UpdatedVersion(entity="bk_slot", version~) =>
+        assert_eq(version, v_open_after)
+      _ => fail("expected UpdatedVersion on open slot close")
+    }
     assert_eq(
       bk_query_booking_states(pg, "s_open").get("bo_1"),
       Some("cancelled"),

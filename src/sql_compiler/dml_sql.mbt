@@ -357,6 +357,7 @@ pub fn compile_set_update_with_change_op(
   branches : ReadOnlyArray[SetBranchSpec],
   reached_specs~ : ReadOnlyArray[SetReachedSpec] = ReadOnlyArray::from_array([]),
   ivm_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  ivm_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   return_state_col_idx~ : Int32? = None,
   return_cause_pk_sql~ : String? = None,
 ) -> SqlPlanOp {
@@ -442,7 +443,27 @@ pub fn compile_set_update_with_change_op(
     Some(csql) => buf.write_string(", (\{csql})::text AS _cause_pk")
     None => ()
   }
-  buf.write_string(" FROM upd AS u ORDER BY u._row_id COLLATE \"C\" ASC")
+  if ivm_host_entities.length() == 0 {
+    buf.write_string(" FROM upd AS u ORDER BY u._row_id COLLATE \"C\" ASC")
+  } else {
+    buf.write_string(", NULL::text AS _ivm_host_ent FROM upd AS u")
+    for h_idx = 0; h_idx < ivm_host_entities.length(); h_idx = h_idx + 1 {
+      let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
+      buf.write_string(" UNION ALL SELECT _h._row_id, _h._new_ver")
+      match return_state_col_idx {
+        Some(_) => buf.write_string(", NULL::text, NULL::text")
+        None => ()
+      }
+      match return_cause_pk_sql {
+        Some(_) => buf.write_string(", NULL::text")
+        None => ()
+      }
+      buf.write_string(
+        ", \{host_lit}::text AS _ivm_host_ent FROM ivm_u_\{h_idx} AS _h",
+      )
+    }
+    buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
+  }
   SqlPlanOp::SetUpdateWithChange(entity=spec.name(), sql=buf.to_string())
 }
 
@@ -453,6 +474,7 @@ pub fn compile_set_update_with_change_op(
 pub fn compile_set_birth_with_change_op(
   spec : @ontology.EntitySpec,
   ivm_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  ivm_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   return_state_col_idx~ : Int32? = None,
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
@@ -498,7 +520,23 @@ pub fn compile_set_birth_with_change_op(
     Some(si) => buf.write_string(", u._new_\{si}::text AS _new_st")
     None => ()
   }
-  buf.write_string(" FROM ins AS u ORDER BY u._row_id COLLATE \"C\" ASC")
+  if ivm_host_entities.length() == 0 {
+    buf.write_string(" FROM ins AS u ORDER BY u._row_id COLLATE \"C\" ASC")
+  } else {
+    buf.write_string(", NULL::text AS _ivm_host_ent FROM ins AS u")
+    for h_idx = 0; h_idx < ivm_host_entities.length(); h_idx = h_idx + 1 {
+      let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
+      buf.write_string(" UNION ALL SELECT _h._row_id, _h._new_ver")
+      match return_state_col_idx {
+        Some(_) => buf.write_string(", NULL::text")
+        None => ()
+      }
+      buf.write_string(
+        ", \{host_lit}::text AS _ivm_host_ent FROM ivm_u_\{h_idx} AS _h",
+      )
+    }
+    buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
+  }
   SqlPlanOp::SetBirthWithChange(entity=spec.name(), sql=buf.to_string())
 }
 

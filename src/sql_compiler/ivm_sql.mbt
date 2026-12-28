@@ -14,7 +14,7 @@ pub fn compile_count_sum_delta_op(
   let dcol = quote_pg_ident(derived_col)
   let pref = quote_pg_ident(parent_ref_col)
   let delta_arr_ty = if is_decimal { "numeric[]" } else { "bigint[]" }
-  let sql = "UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{dcol} = COALESCE(h.\{dcol}, 0) + d.delta FROM UNNEST($1::text[], $2::\{delta_arr_ty}) AS d(ref_k, delta) WHERE h.\{pref} = d.ref_k AND h.\{pref} = ANY($1::text[])"
+  let sql = "UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{dcol} = COALESCE(h.\{dcol}, 0) + d.delta FROM UNNEST($1::text[], $2::\{delta_arr_ty}) AS d(ref_k, delta) WHERE h.\{pref} = d.ref_k AND h.\{pref} = ANY($1::text[]) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver"
   SqlPlanOp::IvmCountSumDelta(
     host_entity~,
     derived_col~,
@@ -324,13 +324,8 @@ pub fn compile_merged_host_ivm_delta_cte(
   } else {
     "\"id\""
   }
-  let ver_bump = if is_birth {
-    "\"_version\" = h.\"_version\" + 1, "
-  } else {
-    ""
-  }
   Some(
-    "ivm_d_\{cte_idx} AS (SELECT _raw.ref_k\{sel_buf.to_string()} FROM (\{union_buf.to_string()}) AS _raw GROUP BY _raw.ref_k HAVING \{having_buf.to_string()}), ivm_u_\{cte_idx} AS (UPDATE \{host_tbl} AS h SET \{ver_bump}\{set_buf.to_string()} FROM ivm_d_\{cte_idx} AS _d WHERE h.\{join_col} = _d.ref_k AND h.\{join_col} = ANY(ARRAY(SELECT _ak.ref_k FROM ivm_d_\{cte_idx} AS _ak)))",
+    "ivm_d_\{cte_idx} AS (SELECT _raw.ref_k\{sel_buf.to_string()} FROM (\{union_buf.to_string()}) AS _raw GROUP BY _raw.ref_k HAVING \{having_buf.to_string()}), ivm_u_\{cte_idx} AS (UPDATE \{host_tbl} AS h SET \"_version\" = h.\"_version\" + 1, \{set_buf.to_string()} FROM ivm_d_\{cte_idx} AS _d WHERE h.\{join_col} = _d.ref_k AND h.\{join_col} = ANY(ARRAY(SELECT _ak.ref_k FROM ivm_d_\{cte_idx} AS _ak)) RETURNING h.\"id\" AS _row_id, h.\"_version\" AS _new_ver)",
   )
 }
 

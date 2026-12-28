@@ -420,6 +420,8 @@ async fn Engine::refresh_layer_ivm_in_tx(
   nxt : MemState,
   net_births : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
   net_updates : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+  updated_max_version_by_ent : Map[String, Int64],
 ) -> Unit raise EngineError {
   // Collect touched columns and touched row IDs per entity
   let touched_ent_rows : Map[String, Map[String, Bool]] = Map([])
@@ -728,11 +730,29 @@ async fn Engine::refresh_layer_ivm_in_tx(
             } else {
               @driver.SqlValue::Text(encode_pg_int64_array(delta_int_vals))
             }
-            let _ = tx.execute(sql, [
+            let ivm_rows = tx.query(sql, [
               @driver.SqlValue::Text(encode_pg_text_array(delta_keys)),
               delta_param,
             ]) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            // Propagate incremented host `_version` directly from `RETURNING` (`DEF-C23-01`)
+            for ir in ivm_rows {
+              match ir.get_at(0) {
+                Some(@driver.SqlValue::Text(hrid)) => {
+                  let hver = sql_value_as_int64(
+                    ir.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                  ).unwrap_or(0L)
+                  record_touched_row_and_version(
+                    touched_ids_by_ent,
+                    updated_max_version_by_ent,
+                    d_cr.entity,
+                    hrid,
+                    hver,
+                  )
+                }
+                _ => ()
+              }
             }
             // Mark affected host rows for downstream SameRowScalar refresh (e.g. Scenario 39, 87)
             let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
@@ -2387,6 +2407,8 @@ async fn Engine::execute_dispatch_body_in_tx(
       fold_res.nxt,
       fold_res.net_births,
       fold_res.net_updates,
+      touched_ids_by_ent,
+      updated_max_version_by_ent,
     )
 
     // Evaluate layer-end Fail-Closed `IS NOT TRUE` `GateDecl` checks on PostgreSQL 18
