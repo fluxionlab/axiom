@@ -5742,3 +5742,371 @@ test "def_c33_03_plan: validate_timers rejects MatchBorn/non-id/MatchConst, call
       )
   }
 }
+
+///|
+enum PlanS32Order {
+  Witness
+}
+
+///|
+enum PlanS32Child {
+  Witness
+}
+
+///|
+test "m03_s32 plan: ExternalProcessDecl & TimerDecl causal_root validations, Secret prohibition, settlement checks, and index synthesis" {
+  let (auth_o, ent_o, (o_st, o_amt, o_cust, o_sec, o_due, o_int_bad)) = @ontology.define_entity(
+    PlanS32Order::Witness,
+    "s32_ord",
+    fn(m) {
+      let st = m.state_col(
+        "state",
+        states=["paying", "paid", "failed", "cancelled", "refunding"],
+        initial_states=["paying"],
+      )
+      let amt = m.fact_int("amount")
+      let cust = m.fact_string("customer_id")
+      let sec = m.fact_secret_string("secret_card")
+      let due = m.registered_timestamp("expire_due_ms", nullable=true)
+      let ib = m.fact_int("bad_root_int")
+      (st, amt, cust, sec, due, ib)
+    },
+  )
+  let (auth_c, ent_c, (c_st, c_ord, c_due)) = @ontology.define_entity(
+    PlanS32Child::Witness,
+    "s32_child",
+    fn(m) {
+      let st = m.state_col("state", states=["open", "closed"], initial_states=[
+        "open",
+      ])
+      let ord = m.fact_string("order_id")
+      let due = m.registered_timestamp("child_due_ms", nullable=true)
+      (st, ord, due)
+    },
+  )
+  let _ = (o_sec, o_due, o_int_bad, c_ord, c_due)
+
+  let tr_paid = auth_o.export_transition(
+    "mark_paid",
+    from_states=Some(["paying"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_o, o_st, "paid")]),
+  )
+  let tr_fail = auth_o.export_transition(
+    "mark_failed",
+    from_states=Some(["paying"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_o, o_st, "failed")]),
+  )
+  let tr_cancel = auth_o.export_transition(
+    "mark_cancelled",
+    from_states=Some(["paying"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_o, o_st, "cancelled")]),
+  )
+  let tr_late_ref = auth_o.export_transition(
+    "mark_refunding",
+    from_states=Some(["cancelled"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_o, o_st, "refunding")]),
+  )
+  let tr_child_close = auth_c.export_transition(
+    "close_child",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_c, c_st, "closed")]),
+  )
+  let tr_caller_leak = auth_o.export_transition(
+    "bad_caller",
+    from_states=Some(["paying"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(auth_o, o_st, "paid"),
+      @ontology.patch_set(auth_o, o_due, @ontology.Expr::CallerId),
+    ]),
+  )
+  let p_id : @ontology.ParamDecl = {
+    name: "id",
+    value_type: @ontology.ColumnValueType::Text,
+    required: true,
+  }
+  let inter_paid = @ontology.InteractionDecl::new("on_pay_ok", params=[p_id], actions=[
+    @ontology.bind_action(
+      "mark_paid",
+      tr_paid,
+      match_spec=@ontology.MatchSpec::MatchByColEq(
+        target_col="id",
+        scalar=@ontology.ScalarRef::ParamScalar("id"),
+        extra_filter=None,
+      ),
+    ),
+  ])
+  let inter_fail = @ontology.InteractionDecl::new(
+    "on_pay_fail",
+    params=[p_id],
+    actions=[
+      @ontology.bind_action(
+        "mark_failed",
+        tr_fail,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+  let inter_late = @ontology.InteractionDecl::new(
+    "on_pay_late",
+    params=[p_id],
+    actions=[
+      @ontology.bind_action(
+        "mark_refunding",
+        tr_late_ref,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+
+  // 1. Positive compilation with causal-root parent/child timers + primary & compensation ExternalProcesses
+  let ok_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_s32_ok",
+      entities=[auth_o.build_spec(), auth_c.build_spec()],
+      interactions=[inter_paid, inter_fail, inter_late],
+      timers=[
+        @ontology.TimerDecl::on_transition(
+          name="ord_exp",
+          host=ent_o,
+          due_at_col="expire_due_ms",
+          transition=tr_cancel,
+          active_states=["paying"],
+          causal_root_col=Some("id"),
+        ),
+        @ontology.TimerDecl::on_transition(
+          name="child_exp",
+          host=ent_c,
+          due_at_col="child_due_ms",
+          transition=tr_child_close,
+          active_states=["open"],
+          causal_root_entity=Some("s32_ord"),
+          causal_root_col=Some("order_id"),
+        ),
+      ],
+      external_processes=[
+        @ontology.ExternalProcessDecl::new(
+          name="charge_card",
+          host_entity="s32_ord",
+          trigger_on_born=true,
+          trigger_state=Some("paying"),
+          input_cols=[
+            @ontology.project_field(o_amt),
+            @ontology.project_field(o_cust),
+          ],
+          idempotency_contract=@ontology.AdapterIdempotencyContract::AtomicIdempotent,
+          timeout_ms=15000L,
+          causal_root_col=Some("id"),
+          subject_id_col=Some("customer_id"),
+          on_success_interaction=Some("on_pay_ok"),
+          on_failure_interaction=Some("on_pay_fail"),
+          active_states=["paying"],
+          late_success_host_states=["cancelled"],
+          compensation_kind=Some("auto_refund"),
+          compensation_process_name=Some("refund_card"),
+          on_late_success_interaction=Some("on_pay_late"),
+        ),
+        @ontology.ExternalProcessDecl::new(
+          name="refund_card",
+          host_entity="s32_ord",
+          idempotency_contract=@ontology.AdapterIdempotencyContract::NonIdempotent,
+          timeout_ms=20000L,
+          subject_id_col=Some("customer_id"),
+        ),
+      ],
+    ),
+  ])
+  assert_eq(ok_plan.external_processes().length(), 2)
+  let mut has_child_root_idx = false
+  let mut has_rcpt_root_idx = false
+  let mut has_rcpt_prov_idx = false
+  let mut has_ep_claim_idx = false
+  let mut has_ep_token_idx = false
+  let mut has_ep_fence_idx = false
+  for idx in ok_plan.indexes() {
+    if idx.name == "idx_s32_child_timer_child_exp_root_due" {
+      has_child_root_idx = true
+    }
+    if idx.name == "idx__ExternalReceipt__root_status_recv" {
+      has_rcpt_root_idx = true
+    }
+    if idx.name == "idx__ExternalReceipt__provider_dedup" {
+      has_rcpt_prov_idx = true
+    }
+    if idx.name == "idx__ExternalProcessAttempt__pending_claim" {
+      has_ep_claim_idx = true
+    }
+    if idx.name == "idx__ExternalProcessAttempt__claim_token" {
+      has_ep_token_idx = true
+    }
+    if idx.name == "idx__ExternalProcessAttempt__host_fence" {
+      has_ep_fence_idx = true
+    }
+  }
+  assert_true(has_child_root_idx)
+  assert_true(has_rcpt_root_idx)
+  assert_true(has_rcpt_prov_idx)
+  assert_true(has_ep_claim_idx)
+  assert_true(has_ep_token_idx)
+  assert_true(has_ep_fence_idx)
+
+  // 2. Negative: Secret column in `ExternalProcessDecl.causal_root_col` -> SecretColumnProjectionForbidden
+  let n_sec_root : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_s32_n1", entities=[auth_o.build_spec()], external_processes=[
+        @ontology.ExternalProcessDecl::new(
+          name="ep_sec_root",
+          host_entity="s32_ord",
+          trigger_on_born=true,
+          causal_root_col=Some("secret_card"),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    n_sec_root is Err(@plan.PlanError::SecretColumnProjectionForbidden(..)),
+  )
+
+  // 3. Negative: Secret column in `TimerDecl.causal_root_col` -> SecretColumnProjectionForbidden
+  let n_tm_sec : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_s32_n2", entities=[auth_o.build_spec()], timers=[
+        @ontology.TimerDecl::on_transition(
+          name="t_sec_root",
+          host=ent_o,
+          due_at_col="expire_due_ms",
+          transition=tr_cancel,
+          causal_root_col=Some("secret_card"),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    n_tm_sec is Err(@plan.PlanError::SecretColumnProjectionForbidden(..)),
+  )
+
+  // 4. Negative: Non-Text `TimerDecl.causal_root_col` -> InvalidTimerSpec
+  let n_tm_int : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_s32_n3", entities=[auth_o.build_spec()], timers=[
+        @ontology.TimerDecl::on_transition(
+          name="t_int_root",
+          host=ent_o,
+          due_at_col="expire_due_ms",
+          transition=tr_cancel,
+          causal_root_col=Some("bad_root_int"),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(n_tm_int is Err(@plan.PlanError::InvalidTimerSpec(..)))
+
+  // 5. Negative: Duplicate ExternalProcessDecl name -> DuplicateExternalProcessDeclaration
+  let n_dup : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_s32_n4", entities=[auth_o.build_spec()], external_processes=[
+        @ontology.ExternalProcessDecl::new(
+          name="dup_ep",
+          host_entity="s32_ord",
+          trigger_on_born=true,
+        ),
+        @ontology.ExternalProcessDecl::new(
+          name="dup_ep",
+          host_entity="s32_ord",
+          trigger_on_born=true,
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    n_dup is Err(@plan.PlanError::DuplicateExternalProcessDeclaration(..)),
+  )
+
+  // 6. Negative: Overlapping `active_states` and `late_success_host_states` -> InvalidExternalProcessSpec
+  let n_overlap : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_s32_n5", entities=[auth_o.build_spec()], external_processes=[
+        @ontology.ExternalProcessDecl::new(
+          name="ep_overlap",
+          host_entity="s32_ord",
+          trigger_on_born=true,
+          active_states=["paying"],
+          late_success_host_states=["paying"],
+          compensation_kind=Some("refund"),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(n_overlap is Err(@plan.PlanError::InvalidExternalProcessSpec(..)))
+
+  // 7. Negative: `late_success_host_states` without `compensation_kind` -> InvalidExternalProcessSpec
+  let n_nocomp : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_s32_n6", entities=[auth_o.build_spec()], external_processes=[
+        @ontology.ExternalProcessDecl::new(
+          name="ep_nocomp",
+          host_entity="s32_ord",
+          trigger_on_born=true,
+          late_success_host_states=["cancelled"],
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(n_nocomp is Err(@plan.PlanError::InvalidExternalProcessSpec(..)))
+
+  // 8. Negative: settlement interaction referencing `Expr::CallerId` -> InvalidExternalProcessSpec
+  let inter_bad_caller = @ontology.InteractionDecl::new(
+    "inter_bad_caller",
+    params=[p_id],
+    actions=[
+      @ontology.bind_action(
+        "bad_caller",
+        tr_caller_leak,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+  let n_caller : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_s32_n7",
+        entities=[auth_o.build_spec()],
+        interactions=[inter_bad_caller],
+        external_processes=[
+          @ontology.ExternalProcessDecl::new(
+            name="ep_bad_caller",
+            host_entity="s32_ord",
+            trigger_on_born=true,
+            on_success_interaction=Some("inter_bad_caller"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(n_caller is Err(@plan.PlanError::InvalidExternalProcessSpec(..)))
+}

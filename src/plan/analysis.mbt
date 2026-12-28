@@ -643,6 +643,7 @@ fn synthesize_indexes(
   compiled_queries : Array[CompiledQueryPlan],
   all_outboxes : Array[@ontology.OutboxDecl],
   all_timers : Array[@ontology.TimerDecl],
+  all_external_processes : Array[@ontology.ExternalProcessDecl],
 ) -> Array[CompiledIndexSpec] {
   let out : Array[CompiledIndexSpec] = []
   let seen : Map[String, Bool] = Map([])
@@ -1154,7 +1155,7 @@ fn synthesize_indexes(
     }
   }
 
-  // 7. Host entity partial composite indexes for column-fenced timers (`0 Seq Scan` due scan)
+  // 7. Host entity partial composite indexes for column-fenced timers (`0 Seq Scan` due & causal-root scans)
   for tm in all_timers {
     let q_due = StringBuilder()
     q_due.write_char('"')
@@ -1178,6 +1179,144 @@ fn synthesize_indexes(
       partial_where: Some("\{due_ident} IS NOT NULL"),
       vector_metric: None,
       reason: "timer_due_scan:\{tm.name}",
+    })
+    match tm.causal_root_col {
+      Some(rcol) =>
+        if rcol != "id" {
+          let q_rc = StringBuilder()
+          q_rc.write_char('"')
+          for ch in rcol {
+            if ch == '"' {
+              q_rc.write_string("\"\"")
+            } else {
+              q_rc.write_char(ch)
+            }
+          }
+          q_rc.write_char('"')
+          let rc_ident = q_rc.to_string()
+          add_idx({
+            name: "idx_\{tm.host_entity}_timer_\{tm.name}_root_due",
+            entity: tm.host_entity,
+            cols: ReadOnlyArray::from_array([
+              (rcol, @ontology.SortDir::AscNullsFirst),
+              (tm.due_at_col, @ontology.SortDir::AscNullsFirst),
+              ("id", @ontology.SortDir::AscNullsFirst),
+            ]),
+            unique: false,
+            partial_where: Some(
+              "\{due_ident} IS NOT NULL AND \{rc_ident} IS NOT NULL",
+            ),
+            vector_metric: None,
+            reason: "timer_causal_root_due_scan:\{tm.name}",
+          })
+        }
+      None => ()
+    }
+  }
+
+  // 8. Permanent `"_ExternalReceipt_"` composite & partial indexes (`D-08.2` 5-tuple arbitration & `D-09.3` erasure)
+  add_idx({
+    name: "idx__ExternalReceipt__root_status_recv",
+    entity: "_ExternalReceipt_",
+    cols: ReadOnlyArray::from_array([
+      ("causal_root_key", @ontology.SortDir::AscNullsFirst),
+      ("status", @ontology.SortDir::AscNullsFirst),
+      ("received_at_ms", @ontology.SortDir::AscNullsFirst),
+      ("receipt_seq", @ontology.SortDir::AscNullsFirst),
+    ]),
+    unique: false,
+    partial_where: None,
+    vector_metric: None,
+    reason: "internal_external_receipt_causal_order",
+  })
+  add_idx({
+    name: "idx__ExternalReceipt__provider_dedup",
+    entity: "_ExternalReceipt_",
+    cols: ReadOnlyArray::from_array([
+      ("port_name", @ontology.SortDir::AscNullsFirst),
+      ("provider_receipt_id", @ontology.SortDir::AscNullsFirst),
+    ]),
+    unique: true,
+    partial_where: Some("\"provider_receipt_id\" IS NOT NULL"),
+    vector_metric: None,
+    reason: "internal_external_receipt_provider_dedup",
+  })
+  add_idx({
+    name: "idx__ExternalReceipt__subject_id",
+    entity: "_ExternalReceipt_",
+    cols: ReadOnlyArray::from_array([
+      ("subject_entity", @ontology.SortDir::AscNullsFirst),
+      ("subject_id", @ontology.SortDir::AscNullsFirst),
+    ]),
+    unique: false,
+    partial_where: Some("\"subject_id\" IS NOT NULL"),
+    vector_metric: None,
+    reason: "internal_external_receipt_subject_erasure",
+  })
+
+  // 9. Fenced `"_ExternalProcessAttempt_"` partial & lookup indexes (`D-08.3`, `R-06`, `0 Seq Scan`)
+  if all_external_processes.length() > 0 {
+    add_idx({
+      name: "idx__ExternalProcessAttempt__pending_claim",
+      entity: "_ExternalProcessAttempt_",
+      cols: ReadOnlyArray::from_array([
+        ("process_name", @ontology.SortDir::AscNullsFirst),
+        ("next_attempt_at_ms", @ontology.SortDir::AscNullsFirst),
+        ("id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: Some("\"status\" = 'pending'"),
+      vector_metric: None,
+      reason: "internal_ep_pending_claim",
+    })
+    add_idx({
+      name: "idx__ExternalProcessAttempt__processing_lease",
+      entity: "_ExternalProcessAttempt_",
+      cols: ReadOnlyArray::from_array([
+        ("lease_until_ms", @ontology.SortDir::AscNullsFirst),
+        ("id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: Some("\"status\" = 'processing'"),
+      vector_metric: None,
+      reason: "internal_ep_processing_lease",
+    })
+    add_idx({
+      name: "idx__ExternalProcessAttempt__claim_token",
+      entity: "_ExternalProcessAttempt_",
+      cols: ReadOnlyArray::from_array([
+        ("claim_lease_token", @ontology.SortDir::AscNullsFirst),
+        ("id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: Some("\"claim_lease_token\" IS NOT NULL"),
+      vector_metric: None,
+      reason: "internal_ep_fault_domain_a_claim_reconcile",
+    })
+    add_idx({
+      name: "idx__ExternalProcessAttempt__host_fence",
+      entity: "_ExternalProcessAttempt_",
+      cols: ReadOnlyArray::from_array([
+        ("process_name", @ontology.SortDir::AscNullsFirst),
+        ("host_entity", @ontology.SortDir::AscNullsFirst),
+        ("host_id", @ontology.SortDir::AscNullsFirst),
+        ("attempt_fence", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: None,
+      vector_metric: None,
+      reason: "internal_ep_host_fence_settlement",
+    })
+    add_idx({
+      name: "idx__ExternalProcessAttempt__subject_id",
+      entity: "_ExternalProcessAttempt_",
+      cols: ReadOnlyArray::from_array([
+        ("subject_id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: Some("\"subject_id\" IS NOT NULL"),
+      vector_metric: None,
+      reason: "internal_ep_subject_erasure",
     })
   }
 

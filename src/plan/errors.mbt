@@ -85,4 +85,6 @@ pub(all) suberror PlanError {
   DuplicateTimerDeclaration(timer~ : String)
   InvalidTimerSpec(timer~ : String, reason~ : String)
   InvalidTimerTimezone(timer~ : String, timezone~ : String)
+  DuplicateExternalProcessDeclaration(process~ : String)
+  InvalidExternalProcessSpec(process~ : String, reason~ : String)
 }

@@ -87,6 +87,12 @@ pub fn ActionDecl::transition_tag(Self) -> String?
 pub fn ActionDecl::valid_from_states(Self) -> ReadOnlyArray[String]?
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AdapterIdempotencyContract {
+  AtomicIdempotent
+  NonIdempotent
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AggOp {
   Count
   Sum(Expr)
@@ -288,9 +294,28 @@ pub(all) enum Expr {
 pub(all) struct ExternalProcessDecl {
   name : String
   host_entity : String
+  trigger_on_born : Bool
+  trigger_state : String?
+  trigger_on_enter_only : Bool
   input_cols : ReadOnlyArray[ProjectedCol]
+  idempotency_contract : AdapterIdempotencyContract
   timeout_ms : Int64
+  max_attempts : Int32
+  base_backoff_ms : Int64
+  max_backoff_ms : Int64
+  causal_root_entity : String?
+  causal_root_col : String?
+  subject_id_col : String?
+  on_success_interaction : String?
+  on_failure_interaction : String?
+  host_id_param : String
+  active_states : ReadOnlyArray[String]
+  late_success_host_states : ReadOnlyArray[String]
+  compensation_kind : String?
+  compensation_process_name : String?
+  on_late_success_interaction : String?
 }
+pub fn ExternalProcessDecl::new(name~ : String, host_entity~ : String, trigger_on_born? : Bool, trigger_state? : String?, trigger_on_enter_only? : Bool, input_cols? : Array[ProjectedCol], idempotency_contract? : AdapterIdempotencyContract, timeout_ms? : Int64, max_attempts? : Int32, base_backoff_ms? : Int64, max_backoff_ms? : Int64, causal_root_entity? : String?, causal_root_col? : String?, subject_id_col? : String?, on_success_interaction? : String?, on_failure_interaction? : String?, host_id_param? : String, active_states? : Array[String], late_success_host_states? : Array[String], compensation_kind? : String?, compensation_process_name? : String?, on_late_success_interaction? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ExtremumKind {
@@ -689,10 +714,12 @@ pub(all) struct TimerDecl {
   host_id_param : String
   target_action : ActionDecl?
   timezone : String?
+  causal_root_entity : String?
+  causal_root_col : String?
 }
-pub fn TimerDecl::new(name~ : String, host_entity~ : String, due_at_col~ : String, active_states? : Array[String], schedule? : TimerSchedule, target_transition_name~ : String, target_interaction? : String?, host_id_param? : String, target_action? : ActionDecl?, timezone? : String?) -> Self
-pub fn[E] TimerDecl::on_shared_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : SharedTransition[E], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, timezone? : String?) -> Self
-pub fn[E, P] TimerDecl::on_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : NamedTransition[E, P], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, param_expr? : Expr?, timezone? : String?) -> Self
+pub fn TimerDecl::new(name~ : String, host_entity~ : String, due_at_col~ : String, active_states? : Array[String], schedule? : TimerSchedule, target_transition_name~ : String, target_interaction? : String?, host_id_param? : String, target_action? : ActionDecl?, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?) -> Self
+pub fn[E] TimerDecl::on_shared_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : SharedTransition[E], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?) -> Self
+pub fn[E, P] TimerDecl::on_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : NamedTransition[E, P], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, param_expr? : Expr?, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TimerSchedule {

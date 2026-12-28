@@ -1194,6 +1194,8 @@ async test "m03_s31_04: multi-timer host independence, source_ts re-arm, stale f
         Some(@engine.TimerFireOutcome::Fired(_)) => fired_cnt = fired_cnt + 1
         Some(@engine.TimerFireOutcome::StaleFenceSkipped) =>
           skipped_cnt = skipped_cnt + 1
+        Some(@engine.TimerFireOutcome::DeferredByCausalOrder(reason~)) =>
+          fail("unexpected DeferredByCausalOrder: \{reason}")
         None => fail("missing outcome")
       }
     }
@@ -1936,6 +1938,8 @@ async test "m03_s31_07: DirectDueCol timer with target_interaction binding + non
       @engine.TimerFireOutcome::Fired(_) => ()
       @engine.TimerFireOutcome::StaleFenceSkipped =>
         fail("expected DirectDueCol timer to fire with gen=2")
+      @engine.TimerFireOutcome::DeferredByCausalOrder(reason~) =>
+        fail("unexpected DeferredByCausalOrder: \{reason}")
     }
     let r3 = s31_find_row(eng.read_table("s31_direct"), "d1")
     assert_eq(s31_row_str(r3, "state"), "timed_out")

@@ -103,6 +103,28 @@ pub(all) enum SqlPlanOp {
   TimerRearmBatch(entity~ : String, timer~ : String, sql~ : String)
   TimerScanDue(entity~ : String, timer~ : String, sql~ : String)
   TimerFenceLockCheck(entity~ : String, timer~ : String, sql~ : String)
+  CausalRootAnchorUpsert(sql~ : String)
+  ExternalReceiptIngest(sql~ : String)
+  ExternalReceiptArbitrateHead(sql~ : String)
+  ExternalReceiptMarkStatus(sql~ : String)
+  CausalRootBlockingReceiptCheck(sql~ : String)
+  CausalRootEarliestDueTimer(root_entity~ : String, sql~ : String)
+  ExternalProcessBumpFenceBatch(
+    entity~ : String,
+    process~ : String,
+    sql~ : String,
+  )
+  ExternalProcessEnqueueBatch(sql~ : String)
+  ExternalProcessClaimBatch(sql~ : String)
+  ExternalProcessReconcileClaim(sql~ : String)
+  ExternalProcessMarkDispatched(sql~ : String)
+  ExternalProcessReclaimExpiredLeases(sql~ : String)
+  ExternalProcessFailBatch(sql~ : String)
+  ExternalProcessSettleLockCheck(
+    entity~ : String,
+    process~ : String,
+    sql~ : String,
+  )
 }
 
 ///|
@@ -145,6 +167,20 @@ pub(all) enum PlanOpTag {
   TimerRearmBatchTag
   TimerScanDueTag
   TimerFenceLockCheckTag
+  CausalRootAnchorUpsertTag
+  ExternalReceiptIngestTag
+  ExternalReceiptArbitrateHeadTag
+  ExternalReceiptMarkStatusTag
+  CausalRootBlockingReceiptCheckTag
+  CausalRootEarliestDueTimerTag
+  ExternalProcessBumpFenceBatchTag
+  ExternalProcessEnqueueBatchTag
+  ExternalProcessClaimBatchTag
+  ExternalProcessReconcileClaimTag
+  ExternalProcessMarkDispatchedTag
+  ExternalProcessReclaimExpiredLeasesTag
+  ExternalProcessFailBatchTag
+  ExternalProcessSettleLockCheckTag
 }
 
 ///|
@@ -197,6 +233,33 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
     SqlPlanOp::TimerRearmBatch(..) => PlanOpTag::TimerRearmBatchTag
     SqlPlanOp::TimerScanDue(..) => PlanOpTag::TimerScanDueTag
     SqlPlanOp::TimerFenceLockCheck(..) => PlanOpTag::TimerFenceLockCheckTag
+    SqlPlanOp::CausalRootAnchorUpsert(..) =>
+      PlanOpTag::CausalRootAnchorUpsertTag
+    SqlPlanOp::ExternalReceiptIngest(..) => PlanOpTag::ExternalReceiptIngestTag
+    SqlPlanOp::ExternalReceiptArbitrateHead(..) =>
+      PlanOpTag::ExternalReceiptArbitrateHeadTag
+    SqlPlanOp::ExternalReceiptMarkStatus(..) =>
+      PlanOpTag::ExternalReceiptMarkStatusTag
+    SqlPlanOp::CausalRootBlockingReceiptCheck(..) =>
+      PlanOpTag::CausalRootBlockingReceiptCheckTag
+    SqlPlanOp::CausalRootEarliestDueTimer(..) =>
+      PlanOpTag::CausalRootEarliestDueTimerTag
+    SqlPlanOp::ExternalProcessBumpFenceBatch(..) =>
+      PlanOpTag::ExternalProcessBumpFenceBatchTag
+    SqlPlanOp::ExternalProcessEnqueueBatch(..) =>
+      PlanOpTag::ExternalProcessEnqueueBatchTag
+    SqlPlanOp::ExternalProcessClaimBatch(..) =>
+      PlanOpTag::ExternalProcessClaimBatchTag
+    SqlPlanOp::ExternalProcessReconcileClaim(..) =>
+      PlanOpTag::ExternalProcessReconcileClaimTag
+    SqlPlanOp::ExternalProcessMarkDispatched(..) =>
+      PlanOpTag::ExternalProcessMarkDispatchedTag
+    SqlPlanOp::ExternalProcessReclaimExpiredLeases(..) =>
+      PlanOpTag::ExternalProcessReclaimExpiredLeasesTag
+    SqlPlanOp::ExternalProcessFailBatch(..) =>
+      PlanOpTag::ExternalProcessFailBatchTag
+    SqlPlanOp::ExternalProcessSettleLockCheck(..) =>
+      PlanOpTag::ExternalProcessSettleLockCheckTag
   }
 }
 
@@ -373,6 +436,53 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
       timer="expire",
       sql="UPDATE \"sample\" AS h SET \"due_at_ms\" = NULL, \"_timer_gen_expire\" = h.\"_timer_gen_expire\" + 1 WHERE h.\"id\" = $1::text AND h.\"_timer_gen_expire\" = $2::bigint AND h.\"due_at_ms\" IS NOT NULL AND h.\"due_at_ms\" <= $3::bigint RETURNING h.\"id\", h.\"_timer_gen_expire\"",
     ),
+    SqlPlanOp::CausalRootAnchorUpsert(
+      sql="INSERT INTO \"_CausalRoot_\" (\"causal_root_key\", \"_version\") VALUES ($1::text, 1) ON CONFLICT (\"causal_root_key\") DO UPDATE SET \"_version\" = \"_CausalRoot_\".\"_version\" + 1",
+    ),
+    SqlPlanOp::ExternalReceiptIngest(
+      sql="WITH \"existing\" AS (SELECT \"id\" FROM \"_ExternalReceipt_\" WHERE $6::text IS NOT NULL AND \"port_name\" = $1::text AND \"provider_receipt_id\" = $6::text LIMIT 1) SELECT \"id\" FROM \"existing\"",
+    ),
+    SqlPlanOp::ExternalReceiptArbitrateHead(
+      sql="WITH \"target\" AS (SELECT r.\"id\" FROM \"_ExternalReceipt_\" AS r WHERE r.\"id\" = $1::text FOR UPDATE) SELECT \"id\" FROM \"target\"",
+    ),
+    SqlPlanOp::ExternalReceiptMarkStatus(
+      sql="UPDATE \"_ExternalReceipt_\" SET \"status\" = $2::text, \"updated_at_ms\" = $3::bigint WHERE \"id\" = $1::text RETURNING \"id\"",
+    ),
+    SqlPlanOp::CausalRootBlockingReceiptCheck(
+      sql="SELECT r.\"id\", r.\"received_at_ms\" FROM \"_ExternalReceipt_\" AS r WHERE r.\"causal_root_key\" = $1::text AND r.\"status\" = 'pending' AND r.\"received_at_ms\" <= $2::bigint ORDER BY r.\"received_at_ms\" ASC NULLS FIRST, r.\"receipt_seq\" ASC NULLS FIRST LIMIT 1",
+    ),
+    SqlPlanOp::CausalRootEarliestDueTimer(
+      root_entity="sample",
+      sql="SELECT h.\"due_at_ms\", 'sample'::text AS \"host_entity\", h.\"id\" AS \"host_id\", 'expire'::text AS \"timer_name\" FROM \"sample\" AS h WHERE h.\"id\" = $2::text AND h.\"due_at_ms\" IS NOT NULL AND h.\"due_at_ms\" <= $3::bigint ORDER BY h.\"due_at_ms\" ASC NULLS FIRST, h.\"id\" COLLATE \"C\" ASC NULLS FIRST LIMIT 1",
+    ),
+    SqlPlanOp::ExternalProcessBumpFenceBatch(
+      entity="sample",
+      process="charge",
+      sql="UPDATE \"sample\" AS h SET \"_ep_fence_charge\" = h.\"_ep_fence_charge\" + 1 WHERE h.\"id\" = ANY($1::text[]) RETURNING h.\"id\", h.\"_ep_fence_charge\"",
+    ),
+    SqlPlanOp::ExternalProcessEnqueueBatch(
+      sql="INSERT INTO \"_ExternalProcessAttempt_\" (\"tx_id\", \"process_name\", \"host_entity\", \"host_id\", \"attempt_fence\", \"op_idempotency_key\", \"idempotency_contract\", \"payload_json\", \"next_attempt_at_ms\", \"created_at_ms\", \"updated_at_ms\") SELECT $1::bigint, u.p, u.he, u.hid, u.f, u.k, u.c, u.pl, $12::bigint, $12::bigint, $12::bigint FROM UNNEST($2::text[], $3::text[], $4::text[], $5::bigint[], $6::text[], $7::text[], $8::text[]) AS u(p, he, hid, f, k, c, pl) ON CONFLICT (\"op_idempotency_key\") DO NOTHING RETURNING \"id\", \"op_idempotency_key\"",
+    ),
+    SqlPlanOp::ExternalProcessClaimBatch(
+      sql="WITH \"picked\" AS (SELECT a.\"id\" FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"status\" = 'pending' AND a.\"process_name\" = ANY($1::text[]) AND a.\"next_attempt_at_ms\" <= $2::bigint ORDER BY a.\"process_name\" COLLATE \"C\" ASC NULLS FIRST, a.\"next_attempt_at_ms\" ASC NULLS FIRST, a.\"id\" COLLATE \"C\" ASC NULLS FIRST LIMIT $3::integer FOR UPDATE SKIP LOCKED) UPDATE \"_ExternalProcessAttempt_\" AS target SET \"status\" = 'processing', \"attempts\" = target.\"attempts\" + 1, \"claim_lease_token\" = $4::text, \"lease_owner\" = $5::text, \"lease_until_ms\" = $6::bigint, \"updated_at_ms\" = $2::bigint FROM \"picked\" WHERE target.\"id\" = \"picked\".\"id\" RETURNING target.\"id\"",
+    ),
+    SqlPlanOp::ExternalProcessReconcileClaim(
+      sql="SELECT a.\"id\" FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"claim_lease_token\" = $1::text ORDER BY a.\"id\" COLLATE \"C\" ASC",
+    ),
+    SqlPlanOp::ExternalProcessMarkDispatched(
+      sql="UPDATE \"_ExternalProcessAttempt_\" SET \"dispatch_started_at_ms\" = COALESCE(\"dispatch_started_at_ms\", $3::bigint), \"updated_at_ms\" = $3::bigint WHERE \"id\" = ANY($1::text[]) AND \"status\" = 'processing' AND \"lease_owner\" = $2::text RETURNING \"id\", \"dispatch_started_at_ms\"",
+    ),
+    SqlPlanOp::ExternalProcessReclaimExpiredLeases(
+      sql="WITH \"expired\" AS (SELECT a.\"id\" FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"status\" = 'processing' AND a.\"lease_until_ms\" <= $1::bigint ORDER BY a.\"lease_until_ms\" ASC NULLS FIRST, a.\"id\" COLLATE \"C\" ASC NULLS FIRST LIMIT $2::integer FOR UPDATE SKIP LOCKED) UPDATE \"_ExternalProcessAttempt_\" AS a SET \"status\" = CASE WHEN a.\"idempotency_contract\" = 'non_idempotent' AND a.\"dispatch_started_at_ms\" IS NOT NULL THEN 'awaiting_reconciliation' WHEN a.\"attempts\" >= a.\"max_attempts\" THEN 'dead_letter' ELSE 'pending' END, \"lease_owner\" = NULL, \"lease_until_ms\" = NULL, \"claim_lease_token\" = NULL, \"updated_at_ms\" = $1::bigint FROM \"expired\" WHERE a.\"id\" = \"expired\".\"id\" RETURNING a.\"id\", a.\"status\", a.\"attempts\", a.\"op_idempotency_key\"",
+    ),
+    SqlPlanOp::ExternalProcessFailBatch(
+      sql="WITH \"errs\" AS (SELECT u.id COLLATE \"C\" AS id, u.err AS err, u.uncertain AS uncertain FROM UNNEST($1::text[], $2::text[], $3::boolean[]) AS u(id, err, uncertain)) UPDATE \"_ExternalProcessAttempt_\" AS a SET \"status\" = CASE WHEN a.\"idempotency_contract\" = 'non_idempotent' AND a.\"dispatch_started_at_ms\" IS NOT NULL AND \"errs\".uncertain THEN 'awaiting_reconciliation' WHEN a.\"attempts\" >= a.\"max_attempts\" THEN 'dead_letter' ELSE 'pending' END, \"lease_owner\" = NULL, \"lease_until_ms\" = NULL, \"claim_lease_token\" = NULL, \"last_error\" = \"errs\".err, \"updated_at_ms\" = $5::bigint FROM \"errs\" WHERE a.\"id\" = \"errs\".id AND a.\"id\" = ANY($1::text[]) AND a.\"status\" = 'processing' AND a.\"lease_owner\" = $4::text RETURNING a.\"id\", a.\"status\", a.\"attempts\", a.\"next_attempt_at_ms\"",
+    ),
+    SqlPlanOp::ExternalProcessSettleLockCheck(
+      entity="sample",
+      process="charge",
+      sql="SELECT h.\"id\", h.\"_ep_fence_charge\", a.\"id\", a.\"status\" FROM \"sample\" AS h JOIN \"_ExternalProcessAttempt_\" AS a ON a.\"process_name\" = $2::text AND a.\"host_entity\" = $3::text AND a.\"host_id\" = h.\"id\" AND a.\"attempt_fence\" = $4::bigint WHERE h.\"id\" = $1::text FOR NO KEY UPDATE OF h FOR UPDATE OF a",
+    ),
   ])
 }
 
@@ -416,6 +526,20 @@ pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
     PlanOpTag::TimerRearmBatchTag,
     PlanOpTag::TimerScanDueTag,
     PlanOpTag::TimerFenceLockCheckTag,
+    PlanOpTag::CausalRootAnchorUpsertTag,
+    PlanOpTag::ExternalReceiptIngestTag,
+    PlanOpTag::ExternalReceiptArbitrateHeadTag,
+    PlanOpTag::ExternalReceiptMarkStatusTag,
+    PlanOpTag::CausalRootBlockingReceiptCheckTag,
+    PlanOpTag::CausalRootEarliestDueTimerTag,
+    PlanOpTag::ExternalProcessBumpFenceBatchTag,
+    PlanOpTag::ExternalProcessEnqueueBatchTag,
+    PlanOpTag::ExternalProcessClaimBatchTag,
+    PlanOpTag::ExternalProcessReconcileClaimTag,
+    PlanOpTag::ExternalProcessMarkDispatchedTag,
+    PlanOpTag::ExternalProcessReclaimExpiredLeasesTag,
+    PlanOpTag::ExternalProcessFailBatchTag,
+    PlanOpTag::ExternalProcessSettleLockCheckTag,
   ])
 }
 
@@ -432,6 +556,8 @@ pub(all) struct CompiledSqlBundle {
   query_ops : ReadOnlyArray[(String, SqlPlanOp)]
   outbox_ops : ReadOnlyArray[SqlPlanOp]
   timer_ops : ReadOnlyArray[SqlPlanOp]
+  causal_receipt_ops : ReadOnlyArray[SqlPlanOp]
+  external_process_ops : ReadOnlyArray[SqlPlanOp]
   has_deferred_constraints : Bool
   internal_seal : Int32
 }

@@ -3686,6 +3686,7 @@ async fn Engine::execute_dispatch_body_in_tx(
   attempt : Int32,
   skip_scc_gates~ : Bool = false,
   fired_timer_disarmed~ : (String, String, String)? = None,
+  skip_ep_arm~ : (String, String)? = None,
 ) -> DispatchResult raise EngineError {
   // 1. Acquire `G_tbl` SCC advisory lock gates (`scc_gate_id ASC`) before any row lock (D-06.1)
   if !skip_scc_gates && compiled_inter.required_scc_gates.length() > 0 {
@@ -3749,9 +3750,11 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   })
 
-  // Helper: checks if an entity has any outgoing cascade rule, derived column/dependent, gate, outbox, or timer
+  // Helper: checks if an entity has any outgoing cascade rule, derived column/dependent, gate, outbox, timer, or external process
   fn entity_has_post_layer_hooks(ent : String) -> Bool {
-    if self.outboxes_by_ent.contains(ent) || self.timers_by_ent.contains(ent) {
+    if self.outboxes_by_ent.contains(ent) ||
+      self.timers_by_ent.contains(ent) ||
+      self.external_processes_by_ent.contains(ent) {
       return true
     }
     for r in rule_decls {
@@ -4365,8 +4368,8 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   }
 
-  // Atomically arm/re-arm/disarm column-fenced timers & enqueue transactional `"_Outbox_"` messages
-  // inside the SAME transaction before deferred constraints & Outcome materialization (D-08.1..2)
+  // Atomically arm/re-arm/disarm column-fenced timers, arm fenced external processes,
+  // & enqueue transactional `"_Outbox_"` messages inside the SAME transaction (D-08.1..3)
   self.apply_outboxes_and_timers_in_tx(
     tx,
     input.now_ms,
@@ -4377,6 +4380,7 @@ async fn Engine::execute_dispatch_body_in_tx(
     tx_visited_states_by_row,
     tx_initial_col_vals,
     fired_timer_disarmed,
+    skip_ep_arm~,
   )
 
   // Enforce deferred FK / UNIQUE constraints before commit ONLY if a touched entity participates in one

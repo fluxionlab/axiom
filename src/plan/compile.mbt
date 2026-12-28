@@ -787,9 +787,10 @@ pub fn compile_modules(
     interaction_norm_actions.push(acts)
   }
 
-  // Validate declarative transactional Outboxes & column-fenced Timers
+  // Validate declarative transactional Outboxes, column-fenced Timers, & fenced ExternalProcesses
   validate_outboxes(ctx, all_outboxes)
   let timer_targets = validate_timers(ctx, all_timers, shared_tag_registry)
+  validate_external_processes(ctx, all_external_processes)
   for tt in timer_targets {
     match tt.synthetic {
       Some((_, norm_act)) => {
@@ -972,7 +973,7 @@ pub fn compile_modules(
 
   // Pass 7: Automatic composite index synthesis.
   let indexes = synthesize_indexes(
-    ctx, all_norm_decls, compiled_queries, all_outboxes, all_timers,
+    ctx, all_norm_decls, compiled_queries, all_outboxes, all_timers, all_external_processes,
   )
 
   // Pass 8: Additional non-blocking listing diagnostics (unequal-depth diamonds, cross-derived reads, WAR cycles, mixed fold+set).

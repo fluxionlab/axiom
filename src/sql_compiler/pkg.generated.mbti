@@ -29,6 +29,14 @@ pub fn compile_advisory_scc_gate_op(ReadOnlyArray[Int64]) -> SqlPlanOp
 
 pub fn compile_all_ddl(@plan.CompiledPlan) -> ReadOnlyArray[String]
 
+pub fn compile_causal_root_anchor_upsert_op() -> SqlPlanOp
+
+pub fn compile_causal_root_blocking_receipt_check_op() -> SqlPlanOp
+
+pub fn compile_causal_root_earliest_due_timer_op(String, ReadOnlyArray[@ontology.TimerDecl]) -> SqlPlanOp
+
+pub fn compile_causal_root_table_ddl() -> String
+
 pub fn compile_change_table_ddl() -> String
 
 pub fn compile_cleanup_dispatch_reached_op() -> SqlPlanOp
@@ -47,9 +55,39 @@ pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp
 
 pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String]) -> String?
 
-pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType], timers? : ReadOnlyArray[@ontology.TimerDecl]) -> String
+pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType], timers? : ReadOnlyArray[@ontology.TimerDecl], external_processes? : ReadOnlyArray[@ontology.ExternalProcessDecl]) -> String
 
 pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?) -> String
+
+pub fn compile_external_process_attempt_sequence_ddl() -> String
+
+pub fn compile_external_process_attempt_table_ddl() -> String
+
+pub fn compile_external_process_bump_fence_batch_op(@ontology.ExternalProcessDecl) -> SqlPlanOp
+
+pub fn compile_external_process_claim_batch_op() -> SqlPlanOp
+
+pub fn compile_external_process_enqueue_batch_op() -> SqlPlanOp
+
+pub fn compile_external_process_fail_batch_op() -> SqlPlanOp
+
+pub fn compile_external_process_mark_dispatched_op() -> SqlPlanOp
+
+pub fn compile_external_process_reclaim_expired_leases_op() -> SqlPlanOp
+
+pub fn compile_external_process_reconcile_claim_op() -> SqlPlanOp
+
+pub fn compile_external_process_settle_lock_check_op(@ontology.ExternalProcessDecl, state_col? : String?) -> SqlPlanOp
+
+pub fn compile_external_receipt_arbitrate_head_op() -> SqlPlanOp
+
+pub fn compile_external_receipt_ingest_op() -> SqlPlanOp
+
+pub fn compile_external_receipt_mark_status_op() -> SqlPlanOp
+
+pub fn compile_external_receipt_sequence_ddl() -> String
+
+pub fn compile_external_receipt_table_ddl() -> String
 
 pub fn compile_extremum_key_extract_cte(Int32, @ontology.EntitySpec, ReadOnlyArray[@ontology.FkPair]) -> String?
 
@@ -149,6 +187,8 @@ pub fn compile_timer_scan_due_op(@ontology.TimerDecl) -> SqlPlanOp
 
 pub fn compile_war_sibling_cte_op(ReadOnlyArray[WarCycleTableUpdate]) -> SqlPlanOp
 
+pub fn ep_fence_col_name(String) -> String
+
 pub fn fold_stage_table_name(String) -> String
 
 pub fn infer_agg_accumulator_scale(String, String, @ontology.AggOp, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> Int32
@@ -204,6 +244,8 @@ pub(all) struct CompiledSqlBundle {
   query_ops : ReadOnlyArray[(String, SqlPlanOp)]
   outbox_ops : ReadOnlyArray[SqlPlanOp]
   timer_ops : ReadOnlyArray[SqlPlanOp]
+  causal_receipt_ops : ReadOnlyArray[SqlPlanOp]
+  external_process_ops : ReadOnlyArray[SqlPlanOp]
   has_deferred_constraints : Bool
   internal_seal : Int32
 }
@@ -271,6 +313,20 @@ pub(all) enum PlanOpTag {
   TimerRearmBatchTag
   TimerScanDueTag
   TimerFenceLockCheckTag
+  CausalRootAnchorUpsertTag
+  ExternalReceiptIngestTag
+  ExternalReceiptArbitrateHeadTag
+  ExternalReceiptMarkStatusTag
+  CausalRootBlockingReceiptCheckTag
+  CausalRootEarliestDueTimerTag
+  ExternalProcessBumpFenceBatchTag
+  ExternalProcessEnqueueBatchTag
+  ExternalProcessClaimBatchTag
+  ExternalProcessReconcileClaimTag
+  ExternalProcessMarkDispatchedTag
+  ExternalProcessReclaimExpiredLeasesTag
+  ExternalProcessFailBatchTag
+  ExternalProcessSettleLockCheckTag
 }
 
 #derive(Eq, @debug.Debug)
@@ -341,6 +397,20 @@ pub(all) enum SqlPlanOp {
   TimerRearmBatch(entity~ : String, timer~ : String, sql~ : String)
   TimerScanDue(entity~ : String, timer~ : String, sql~ : String)
   TimerFenceLockCheck(entity~ : String, timer~ : String, sql~ : String)
+  CausalRootAnchorUpsert(sql~ : String)
+  ExternalReceiptIngest(sql~ : String)
+  ExternalReceiptArbitrateHead(sql~ : String)
+  ExternalReceiptMarkStatus(sql~ : String)
+  CausalRootBlockingReceiptCheck(sql~ : String)
+  CausalRootEarliestDueTimer(root_entity~ : String, sql~ : String)
+  ExternalProcessBumpFenceBatch(entity~ : String, process~ : String, sql~ : String)
+  ExternalProcessEnqueueBatch(sql~ : String)
+  ExternalProcessClaimBatch(sql~ : String)
+  ExternalProcessReconcileClaim(sql~ : String)
+  ExternalProcessMarkDispatched(sql~ : String)
+  ExternalProcessReclaimExpiredLeases(sql~ : String)
+  ExternalProcessFailBatch(sql~ : String)
+  ExternalProcessSettleLockCheck(entity~ : String, process~ : String, sql~ : String)
 }
 pub fn SqlPlanOp::op_tag(Self) -> PlanOpTag
 

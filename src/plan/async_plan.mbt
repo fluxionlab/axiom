@@ -560,6 +560,53 @@ fn validate_timers(
       None => ()
     }
 
+    // Validate optional causal root correlation (`D-08.2`)
+    match tm.causal_root_entity {
+      Some(re) =>
+        if re.length() == 0 || !ctx.entities.contains(re) {
+          raise PlanError::UnknownEntity(
+            entity=re,
+            context="timer_causal_root:\{tm.name}",
+          )
+        }
+      None => ()
+    }
+    match tm.causal_root_col {
+      Some(rcol) =>
+        if rcol.length() == 0 {
+          raise PlanError::InvalidTimerSpec(
+            timer=tm.name,
+            reason="causal_root_col must not be empty",
+          )
+        } else if rcol != "id" {
+          let rcr = @ontology.ColRef::new(tm.host_entity, rcol)
+          match ctx.columns.get(rcr) {
+            None =>
+              raise PlanError::UnknownColumn(
+                entity=tm.host_entity,
+                col=rcol,
+                context="timer_causal_root:\{tm.name}",
+              )
+            Some(cdecl) => {
+              if is_secret_sensitivity(cdecl.sensitivity) {
+                raise PlanError::SecretColumnProjectionForbidden(
+                  context="timer_causal_root:\{tm.name}",
+                  entity=tm.host_entity,
+                  col=rcol,
+                )
+              }
+              if !is_text_col_type(cdecl.value_type) {
+                raise PlanError::InvalidTimerSpec(
+                  timer=tm.name,
+                  reason="causal_root_col '\{rcol}' must have Text column type",
+                )
+              }
+            }
+          }
+        }
+      None => ()
+    }
+
     // Exhaustively validate `TimerSchedule` (zero wildcard arms)
     match tm.schedule {
       @ontology.TimerSchedule::DirectDueCol => ()
@@ -824,4 +871,578 @@ fn validate_timers(
   }
 
   targets
+}
+
+///|
+/// Exhaustively validates expressions inside an `ExternalProcessDecl` settlement interaction
+/// (`D-08.3`, zero wildcard arms over `@ontology.Expr`).
+fn validate_ep_expr_refs(
+  proc_name : String,
+  expr : @ontology.Expr,
+  allowed_params : Map[String, Bool],
+  allow_arg_field : Bool,
+) -> Unit raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::Param(p) =>
+      if !allowed_params.contains(p) {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=proc_name,
+          reason="settlement interaction references undeclared parameter '\{p}'",
+        )
+      }
+    @ontology.Expr::CallerId =>
+      raise PlanError::InvalidExternalProcessSpec(
+        process=proc_name,
+        reason="settlement interaction cannot reference Expr::CallerId (system-driven settlement has no caller)",
+      )
+    @ontology.Expr::ArgField(f) =>
+      if !allow_arg_field {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=proc_name,
+          reason="settlement interaction references Expr::ArgField('\{f}') without a bound param_expr",
+        )
+      }
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      validate_ep_expr_refs(
+        proc_name, row_id_expr, allowed_params, allow_arg_field,
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      validate_ep_expr_refs(proc_name, inner, allowed_params, allow_arg_field)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_ep_expr_refs(proc_name, lhs, allowed_params, allow_arg_field)
+      validate_ep_expr_refs(proc_name, rhs, allowed_params, allow_arg_field)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_ep_expr_refs(proc_name, cond, allowed_params, allow_arg_field)
+      validate_ep_expr_refs(
+        proc_name, then_expr, allowed_params, allow_arg_field,
+      )
+      validate_ep_expr_refs(
+        proc_name, else_expr, allowed_params, allow_arg_field,
+      )
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      validate_ep_expr_refs(
+        proc_name, col_expr, allowed_params, allow_arg_field,
+      )
+      validate_ep_expr_refs(
+        proc_name, fallback, allowed_params, allow_arg_field,
+      )
+    }
+  }
+}
+
+///|
+/// Exhaustively validates all statements inside an `ExternalProcessDecl` settlement interaction
+/// (zero wildcard arms over `@ontology.TransitionStmt` / `FieldPatchKind`).
+fn validate_ep_stmt_refs(
+  proc_name : String,
+  stmt : @ontology.TransitionStmt,
+  allowed_params : Map[String, Bool],
+  allow_arg_field : Bool,
+) -> Unit raise PlanError {
+  match stmt {
+    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Patch(patches) =>
+      for p in patches {
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            validate_ep_expr_refs(
+              proc_name, expr, allowed_params, allow_arg_field,
+            )
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            validate_ep_expr_refs(
+              proc_name, delta, allowed_params, allow_arg_field,
+            )
+          @ontology.FieldPatchKind::SetState(..) => ()
+        }
+      }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      validate_ep_expr_refs(proc_name, cond, allowed_params, allow_arg_field)
+      validate_ep_stmt_refs(
+        proc_name, then_branch, allowed_params, allow_arg_field,
+      )
+      validate_ep_stmt_refs(
+        proc_name, else_branch, allowed_params, allow_arg_field,
+      )
+    }
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
+      validate_ep_stmt_refs(proc_name, on_born, allowed_params, allow_arg_field)
+      validate_ep_stmt_refs(
+        proc_name, on_existing, allowed_params, allow_arg_field,
+      )
+    }
+  }
+}
+
+///|
+/// Validates a settlement interaction (`on_success` / `on_failure` / `on_late_success`)
+/// bound on an `ExternalProcessDecl` at `validate_timer_bound_action` strictness.
+fn validate_ep_settlement_interaction(
+  ctx : CompileCtx,
+  ep : @ontology.ExternalProcessDecl,
+  host_ent : @ontology.EntitySpec,
+  role_label : String,
+  inter_name : String,
+) -> Unit raise PlanError {
+  if inter_name.length() == 0 {
+    raise PlanError::InvalidExternalProcessSpec(
+      process=ep.name,
+      reason="\{role_label} must not be empty",
+    )
+  }
+  let mut found : @ontology.InteractionDecl? = None
+  for idecl in ctx.all_interactions {
+    if idecl.name == inter_name {
+      found = Some(idecl)
+      break
+    }
+  }
+  let idecl = match found {
+    Some(d) => d
+    None =>
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="unknown \{role_label} interaction '\{inter_name}'",
+      )
+  }
+  if idecl.caller_policy is Some(_) || idecl.reverify_caller_in_tx {
+    raise PlanError::InvalidExternalProcessSpec(
+      process=ep.name,
+      reason="\{role_label} interaction '\{inter_name}' must not declare caller_policy or reverify_caller_in_tx",
+    )
+  }
+  if idecl.actions.length() == 0 {
+    raise PlanError::InvalidExternalProcessSpec(
+      process=ep.name,
+      reason="\{role_label} interaction '\{inter_name}' has no root actions",
+    )
+  }
+  let mut found_host_param = false
+  let allowed_params : Map[String, Bool] = Map([])
+  for p in idecl.params {
+    if p.name == ep.host_id_param {
+      found_host_param = true
+      if !is_text_col_type(p.value_type) {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="host_id_param '\{ep.host_id_param}' on \{role_label} interaction '\{inter_name}' must have Text type",
+        )
+      }
+      allowed_params[p.name] = true
+    } else if p.required {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="\{role_label} interaction '\{inter_name}' requires unsupported parameter '\{p.name}'",
+      )
+    } else {
+      allowed_params[p.name] = true
+    }
+  }
+  if !found_host_param {
+    raise PlanError::InvalidExternalProcessSpec(
+      process=ep.name,
+      reason="\{role_label} interaction '\{inter_name}' is missing Text parameter '\{ep.host_id_param}'",
+    )
+  }
+  for act in idecl.actions {
+    if act.target_ent() != ep.host_entity {
+      raise PlanError::TargetOwnershipViolation(
+        decl="external_process:\{ep.name}:\{role_label}",
+        expected_entity=ep.host_entity,
+        actual_entity=act.target_ent(),
+      )
+    }
+    if act.owner_id() != host_ent.owner_id() {
+      raise PlanError::OwnerMismatch(
+        entity=ep.host_entity,
+        expected_owner_id=host_ent.owner_id(),
+        actual_owner_id=act.owner_id(),
+      )
+    }
+    if act.is_batch() {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="\{role_label} action '\{act.name()}' must not be a batch action",
+      )
+    }
+    match act.match_spec() {
+      @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
+        if target_col != "id" ||
+          scalar != @ontology.ScalarRef::ParamScalar(ep.host_id_param) {
+          raise PlanError::InvalidExternalProcessSpec(
+            process=ep.name,
+            reason="\{role_label} action '\{act.name()}' MatchByColEq must match id = ParamScalar('\{ep.host_id_param}')",
+          )
+        }
+        match extra_filter {
+          Some(ef) => validate_ep_expr_refs(ep.name, ef, allowed_params, false)
+          None => ()
+        }
+      }
+      @ontology.MatchSpec::MatchBorn(..)
+      | @ontology.MatchSpec::MatchKeyOrBorn(..)
+      | @ontology.MatchSpec::MatchSelf
+      | @ontology.MatchSpec::MatchConst(..)
+      | @ontology.MatchSpec::MatchUpFk(..) =>
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="\{role_label} action '\{act.name()}' must use MatchByColEq(target_col=\"id\", scalar=ParamScalar('\{ep.host_id_param}'))",
+        )
+    }
+    match act.param_expr() {
+      Some(pe) => validate_ep_expr_refs(ep.name, pe, allowed_params, false)
+      None => ()
+    }
+    match act.order() {
+      Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+        validate_ep_expr_refs(
+          ep.name,
+          expr,
+          allowed_params,
+          act.param_expr() is Some(_),
+        )
+      Some(@ontology.OrderSpec::ConstOrder(_))
+      | Some(@ontology.OrderSpec::TargetColOrder(..))
+      | Some(@ontology.OrderSpec::CauseColOrder(..))
+      | None => ()
+    }
+    validate_ep_stmt_refs(
+      ep.name,
+      act.body(),
+      allowed_params,
+      act.param_expr() is Some(_),
+    )
+  }
+}
+
+///|
+/// Validates all declarative fenced `ExternalProcessDecl` specifications at compile time
+/// (`D-08.3`, `R-06`):
+/// - Unique non-empty process names and known `host_entity`
+/// - No collision with synthesized host fence column `"_ep_fence_<name>"`
+/// - Valid timeout/retry/backoff bounds
+/// - Strict `FieldSensitivity::Secret` prohibition on `input_cols`, `causal_root_col`, `subject_id_col`
+/// - Valid trigger conditions (or referenced as a compensation target), valid & disjoint states
+/// - Valid compensation target & strict settlement interaction checks
+fn validate_external_processes(
+  ctx : CompileCtx,
+  processes : Array[@ontology.ExternalProcessDecl],
+) -> Unit raise PlanError {
+  let by_name : Map[String, @ontology.ExternalProcessDecl] = Map([])
+  let comp_targets : Map[String, Bool] = Map([])
+  for ep in processes {
+    if ep.name.length() == 0 {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="external process name must not be empty",
+      )
+    }
+    if by_name.contains(ep.name) {
+      raise PlanError::DuplicateExternalProcessDeclaration(process=ep.name)
+    }
+    by_name[ep.name] = ep
+    match ep.compensation_process_name {
+      Some(cpn) => comp_targets[cpn] = true
+      None => ()
+    }
+  }
+
+  for ep in processes {
+    let host_ent = match ctx.entities.get(ep.host_entity) {
+      Some(e) => e
+      None =>
+        raise PlanError::UnknownEntity(
+          entity=ep.host_entity,
+          context="external_process:\{ep.name}",
+        )
+    }
+
+    // Reject collision between synthesized `"_ep_fence_<name>"` and any declared column
+    let fence_col = "_ep_fence_\{ep.name}"
+    if ctx.columns.contains(@ontology.ColRef::new(ep.host_entity, fence_col)) {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="synthesized attempt fence column '\{fence_col}' collides with declared column on '\{ep.host_entity}'",
+      )
+    }
+
+    // Trigger requirement (unless solely used as a compensation target process)
+    if !ep.trigger_on_born &&
+      ep.trigger_state is None &&
+      !comp_targets.contains(ep.name) {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="external process must declare trigger_on_born=true, a trigger_state, or be referenced as a compensation_process_name",
+      )
+    }
+
+    match ep.trigger_state {
+      Some(st) => {
+        if st.length() == 0 {
+          raise PlanError::InvalidExternalProcessSpec(
+            process=ep.name,
+            reason="trigger_state must not be empty",
+          )
+        }
+        if !entity_has_declared_state(ctx, ep.host_entity, st) {
+          raise PlanError::InvalidExternalProcessSpec(
+            process=ep.name,
+            reason="unknown trigger_state '\{st}' on entity '\{ep.host_entity}'",
+          )
+        }
+      }
+      None => ()
+    }
+
+    // Timeout & retry/backoff bounds
+    if ep.timeout_ms <= 0L {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="timeout_ms must be > 0",
+      )
+    }
+    if ep.max_attempts < 1 {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="max_attempts must be >= 1",
+      )
+    }
+    if ep.base_backoff_ms < 0L {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="base_backoff_ms must be >= 0",
+      )
+    }
+    if ep.max_backoff_ms < ep.base_backoff_ms {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="max_backoff_ms must be >= base_backoff_ms",
+      )
+    }
+    if ep.host_id_param.length() == 0 {
+      raise PlanError::InvalidExternalProcessSpec(
+        process=ep.name,
+        reason="host_id_param must not be empty",
+      )
+    }
+
+    // Validate active_states & late_success_host_states exist and are disjoint
+    let active_set : Map[String, Bool] = Map([])
+    for st in ep.active_states {
+      if !entity_has_declared_state(ctx, ep.host_entity, st) {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="unknown active_state '\{st}' on entity '\{ep.host_entity}'",
+        )
+      }
+      active_set[st] = true
+    }
+    for st in ep.late_success_host_states {
+      if !entity_has_declared_state(ctx, ep.host_entity, st) {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="unknown late_success_host_state '\{st}' on entity '\{ep.host_entity}'",
+        )
+      }
+      if active_set.contains(st) {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="state '\{st}' cannot appear in both active_states and late_success_host_states",
+        )
+      }
+    }
+
+    // Validate compensation binding
+    if ep.late_success_host_states.length() > 0 {
+      match ep.compensation_kind {
+        Some(ck) =>
+          if ck.length() == 0 {
+            raise PlanError::InvalidExternalProcessSpec(
+              process=ep.name,
+              reason="compensation_kind must not be empty when late_success_host_states is declared",
+            )
+          }
+        None =>
+          raise PlanError::InvalidExternalProcessSpec(
+            process=ep.name,
+            reason="compensation_kind is required when late_success_host_states is declared",
+          )
+      }
+    }
+    match ep.compensation_process_name {
+      Some(cpn) => {
+        if cpn == ep.name {
+          raise PlanError::InvalidExternalProcessSpec(
+            process=ep.name,
+            reason="compensation_process_name cannot reference itself ('\{cpn}')",
+          )
+        }
+        match by_name.get(cpn) {
+          None =>
+            raise PlanError::InvalidExternalProcessSpec(
+              process=ep.name,
+              reason="unknown compensation_process_name '\{cpn}'",
+            )
+          Some(comp_ep) =>
+            if comp_ep.host_entity != ep.host_entity {
+              raise PlanError::InvalidExternalProcessSpec(
+                process=ep.name,
+                reason="compensation_process_name '\{cpn}' host_entity '\{comp_ep.host_entity}' must match '\{ep.host_entity}'",
+              )
+            }
+        }
+      }
+      None => ()
+    }
+
+    // Validate input_cols: belong to host_entity, exist, and NEVER Secret (`D-08.3` / `D-09.2` O5)
+    for pcol in ep.input_cols {
+      if is_secret_sensitivity(pcol.sensitivity()) {
+        raise PlanError::SecretColumnProjectionForbidden(
+          context="external_process_input:\{ep.name}",
+          entity=pcol.entity(),
+          col=pcol.col(),
+        )
+      }
+      if pcol.entity() != ep.host_entity {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="input column '\{pcol.entity()}.\{pcol.col()}' does not belong to host_entity '\{ep.host_entity}'",
+        )
+      }
+      if pcol.col() != "id" {
+        let cr = @ontology.ColRef::new(ep.host_entity, pcol.col())
+        match ctx.columns.get(cr) {
+          None =>
+            raise PlanError::UnknownColumn(
+              entity=ep.host_entity,
+              col=pcol.col(),
+              context="external_process_input:\{ep.name}",
+            )
+          Some(cdecl) =>
+            if is_secret_sensitivity(cdecl.sensitivity) {
+              raise PlanError::SecretColumnProjectionForbidden(
+                context="external_process_input:\{ep.name}",
+                entity=ep.host_entity,
+                col=pcol.col(),
+              )
+            }
+        }
+      }
+    }
+
+    // Validate optional causal_root_entity / causal_root_col
+    match ep.causal_root_entity {
+      Some(re) =>
+        if re.length() == 0 || !ctx.entities.contains(re) {
+          raise PlanError::UnknownEntity(
+            entity=re,
+            context="external_process_causal_root:\{ep.name}",
+          )
+        }
+      None => ()
+    }
+    match ep.causal_root_col {
+      Some(rcol) =>
+        if rcol.length() == 0 {
+          raise PlanError::InvalidExternalProcessSpec(
+            process=ep.name,
+            reason="causal_root_col must not be empty",
+          )
+        } else if rcol != "id" {
+          let rcr = @ontology.ColRef::new(ep.host_entity, rcol)
+          match ctx.columns.get(rcr) {
+            None =>
+              raise PlanError::UnknownColumn(
+                entity=ep.host_entity,
+                col=rcol,
+                context="external_process_causal_root:\{ep.name}",
+              )
+            Some(cdecl) => {
+              if is_secret_sensitivity(cdecl.sensitivity) {
+                raise PlanError::SecretColumnProjectionForbidden(
+                  context="external_process_causal_root:\{ep.name}",
+                  entity=ep.host_entity,
+                  col=rcol,
+                )
+              }
+              if !is_text_col_type(cdecl.value_type) {
+                raise PlanError::InvalidExternalProcessSpec(
+                  process=ep.name,
+                  reason="causal_root_col '\{rcol}' must have Text column type",
+                )
+              }
+            }
+          }
+        }
+      None => ()
+    }
+
+    // Validate optional subject_id_col
+    match ep.subject_id_col {
+      Some(scol) =>
+        if scol != "id" {
+          let cr = @ontology.ColRef::new(ep.host_entity, scol)
+          match ctx.columns.get(cr) {
+            None =>
+              raise PlanError::UnknownColumn(
+                entity=ep.host_entity,
+                col=scol,
+                context="external_process_subject:\{ep.name}",
+              )
+            Some(cdecl) => {
+              if is_secret_sensitivity(cdecl.sensitivity) {
+                raise PlanError::SecretColumnProjectionForbidden(
+                  context="external_process_subject:\{ep.name}",
+                  entity=ep.host_entity,
+                  col=scol,
+                )
+              }
+              if !is_text_col_type(cdecl.value_type) {
+                raise PlanError::InvalidExternalProcessSpec(
+                  process=ep.name,
+                  reason="subject_id_col '\{scol}' must have Text column type",
+                )
+              }
+            }
+          }
+        }
+      None => ()
+    }
+
+    // Validate bound settlement interactions
+    match ep.on_success_interaction {
+      Some(nm) =>
+        validate_ep_settlement_interaction(
+          ctx, ep, host_ent, "on_success_interaction", nm,
+        )
+      None => ()
+    }
+    match ep.on_failure_interaction {
+      Some(nm) =>
+        validate_ep_settlement_interaction(
+          ctx, ep, host_ent, "on_failure_interaction", nm,
+        )
+      None => ()
+    }
+    match ep.on_late_success_interaction {
+      Some(nm) =>
+        validate_ep_settlement_interaction(
+          ctx, ep, host_ent, "on_late_success_interaction", nm,
+        )
+      None => ()
+    }
+  }
 }

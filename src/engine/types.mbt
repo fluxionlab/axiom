@@ -213,11 +213,192 @@ pub(all) struct DueTimerEntry {
 }
 
 ///|
-/// Outcome of attempting to fire a due timer under its per-timer generation fence.
+/// Outcome of attempting to fire a due timer under its per-timer generation fence
+/// and `"_CausalRoot_"` 5-tuple symmetric total order arbitration (`D-08.2`).
 #derive(Eq, Debug)
 pub(all) enum TimerFireOutcome {
   Fired(DispatchResult)
   StaleFenceSkipped
+  DeferredByCausalOrder(reason~ : String)
+}
+
+///|
+/// Status of a persisted inbound external receipt in `"_ExternalReceipt_"` (`D-08.2`, `D-09.3`).
+#derive(Eq, Debug)
+pub(all) enum ReceiptStatus {
+  Pending
+  Settled
+  FailedManualReview
+  Dismissed
+}
+
+///|
+/// A persisted inbound external receipt record from `"_ExternalReceipt_"`.
+#derive(Eq, Debug)
+pub(all) struct ExternalReceiptRecord {
+  id : String
+  port_name : String
+  correlation_key : String
+  causal_root_key : String
+  receipt_seq : Int64
+  provider_receipt_id : String?
+  received_at_ms : Int64
+  status : ReceiptStatus
+  payload_json : String
+  subject_entity : String?
+  subject_id : String?
+  unattributed_personal_fields : ReadOnlyArray[String]
+  last_error : String?
+  created_at_ms : Int64
+  updated_at_ms : Int64
+}
+
+///|
+/// Outcome of attempting to settle a persisted `"_ExternalReceipt_"` under `"_CausalRoot_"`
+/// 5-tuple symmetric total order arbitration (`D-08.2`).
+#derive(Eq, Debug)
+pub(all) enum ReceiptSettleOutcome {
+  Settled(
+    receipt_id~ : String,
+    dispatch~ : DispatchResult?,
+    process_settlement~ : SettleOutcome?,
+  )
+  AlreadySettled(receipt_id~ : String)
+  DeferredByEarlierReceipt(blocking_receipt_id~ : String, blocking_seq~ : Int64)
+  DeferredByEarlierTimer(
+    timer_name~ : String,
+    host_entity~ : String,
+    host_id~ : String,
+    due_at_ms~ : Int64,
+  )
+  MovedToManualReview(receipt_id~ : String, reason~ : String)
+}
+
+///|
+/// Status of a fenced external process attempt in `"_ExternalProcessAttempt_"` (`D-08.3`, `R-06`).
+#derive(Eq, Debug)
+pub(all) enum ExternalProcessAttemptStatus {
+  Pending
+  Processing
+  AwaitingReconciliation
+  Settled
+  DeadLetter
+}
+
+///|
+/// A persisted fenced external process attempt record from `"_ExternalProcessAttempt_"`.
+#derive(Eq, Debug)
+pub(all) struct ExternalProcessAttempt {
+  id : String
+  tx_id : Int64
+  process_name : String
+  host_entity : String
+  host_id : String
+  attempt_fence : Int64
+  op_idempotency_key : String
+  compensation_kind : String?
+  source_process_name : String?
+  matched_attempt_fence : Int64?
+  causal_root_key : String?
+  subject_id : String?
+  idempotency_contract : @ontology.AdapterIdempotencyContract
+  payload_json : String
+  status : ExternalProcessAttemptStatus
+  attempts : Int32
+  max_attempts : Int32
+  base_backoff_ms : Int64
+  max_backoff_ms : Int64
+  timeout_ms : Int64
+  next_attempt_at_ms : Int64
+  claim_lease_token : String?
+  lease_owner : String?
+  lease_until_ms : Int64?
+  dispatch_started_at_ms : Int64?
+  settled_outcome : String?
+  provider_receipt_id : String?
+  last_error : String?
+}
+
+///|
+/// Result of Fault Domain A resilient claiming (`claim_or_reconcile_external_process_batch`).
+#derive(Eq, Debug)
+pub(all) struct ExternalProcessClaimOutcome {
+  attempts : ReadOnlyArray[ExternalProcessAttempt]
+  reconciled_existing : Bool
+  reclaimed_after_rollback : Bool
+}
+
+///|
+/// Result of failing a claimed external process attempt (`fail_external_process`).
+#derive(Eq, Debug)
+pub(all) struct ExternalProcessFailResult {
+  id : String
+  status : ExternalProcessAttemptStatus
+  attempts : Int32
+  next_attempt_at_ms : Int64
+}
+
+///|
+/// Result of reclaiming an expired external process attempt lease (`reclaim_expired_external_process_leases`).
+#derive(Eq, Debug)
+pub(all) struct ExternalProcessReclaimResult {
+  id : String
+  status : ExternalProcessAttemptStatus
+  attempts : Int32
+  op_idempotency_key : String
+}
+
+///|
+/// Settlement outcome kind reported to `Engine::settle_external_process`.
+#derive(Eq, Debug)
+pub(all) enum ExternalProcessSettlementKind {
+  Succeeded
+  Failed(reason~ : String)
+}
+
+///|
+/// Atomic idempotent outcome of `Engine::settle_external_process` (`D-08.3`, `R-06`).
+#derive(Eq, Debug)
+pub(all) enum SettleOutcome {
+  Applied(
+    dispatch~ : DispatchResult?,
+    compensation_attempt_id~ : String?,
+    compensation_idempotency_key~ : String?,
+  )
+  AlreadySettled
+  StaleAttemptIgnored
+}
+
+///|
+/// Binds an inbound receipt settlement atomically to a fenced `ExternalProcess` settlement
+/// in the same `SERIALIZABLE` transaction (`D-08.2` + `D-08.3`).
+pub struct ExternalProcessReceiptBinding {
+  process_name : String
+  host_id : String
+  attempt_fence : Int64
+  outcome : ExternalProcessSettlementKind
+  extra_params : Map[String, @driver.SqlValue]
+}
+
+///|
+pub fn ExternalProcessReceiptBinding::new(
+  process_name~ : String,
+  host_id~ : String,
+  attempt_fence~ : Int64,
+  outcome~ : ExternalProcessSettlementKind,
+  extra_params~ : Map[String, @driver.SqlValue] = Map([]),
+) -> ExternalProcessReceiptBinding {
+  { process_name, host_id, attempt_fence, outcome, extra_params, }
+}
+
+///|
+/// Explicit reconciliation action for a `NonIdempotent` attempt parked in `awaiting_reconciliation`.
+#derive(Eq, Debug)
+pub(all) enum NonIdempotentReconcileAction {
+  /// Remote reconciliation proved the in-flight request was never applied; re-queue to `pending`.
+  ConfirmNeverApplied
+  /// Mark attempt as terminally failed in dead-letter without invoking remote gateway again.
+  AbandonToDeadLetter(reason~ : String)
 }
 
 ///|
@@ -235,6 +416,11 @@ pub struct Engine {
   priv outboxes_by_ent : Map[String, Array[@ontology.OutboxDecl]]
   priv timers_by_ent : Map[String, Array[@ontology.TimerDecl]]
   priv timer_by_name : Map[String, @ontology.TimerDecl]
+  priv external_processes_by_ent : Map[
+    String,
+    Array[@ontology.ExternalProcessDecl],
+  ]
+  priv external_process_by_name : Map[String, @ontology.ExternalProcessDecl]
 }
 
 ///|
@@ -261,6 +447,12 @@ pub fn Engine::new(
   let outboxes_by_ent : Map[String, Array[@ontology.OutboxDecl]] = Map([])
   let timers_by_ent : Map[String, Array[@ontology.TimerDecl]] = Map([])
   let timer_by_name : Map[String, @ontology.TimerDecl] = Map([])
+  let external_processes_by_ent : Map[
+    String,
+    Array[@ontology.ExternalProcessDecl],
+  ] = Map([])
+  let external_process_by_name : Map[String, @ontology.ExternalProcessDecl] = Map([],
+  )
 
   for ob in plan.outboxes() {
     match outboxes_by_ent.get(ob.source_entity) {
@@ -273,6 +465,13 @@ pub fn Engine::new(
     match timers_by_ent.get(tm.host_entity) {
       Some(arr) => arr.push(tm)
       None => timers_by_ent[tm.host_entity] = [tm]
+    }
+  }
+  for ep in plan.external_processes() {
+    external_process_by_name[ep.name] = ep
+    match external_processes_by_ent.get(ep.host_entity) {
+      Some(arr) => arr.push(ep)
+      None => external_processes_by_ent[ep.host_entity] = [ep]
     }
   }
 
@@ -311,6 +510,8 @@ pub fn Engine::new(
     outboxes_by_ent,
     timers_by_ent,
     timer_by_name,
+    external_processes_by_ent,
+    external_process_by_name,
   }
 }
 

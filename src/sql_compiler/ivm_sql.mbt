@@ -2598,10 +2598,59 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
   }
 
   let timer_ops : Array[SqlPlanOp] = []
+  let causal_receipt_ops : Array[SqlPlanOp] = []
+  let causal_roots_emitted : Map[String, Bool] = Map([])
   for tm in plan.timers() {
     timer_ops.push(compile_timer_rearm_batch_op(tm))
     timer_ops.push(compile_timer_scan_due_op(tm))
     timer_ops.push(compile_timer_fence_lock_check_op(tm))
+    let root_ent = tm.causal_root_entity.unwrap_or(tm.host_entity)
+    if !causal_roots_emitted.contains(root_ent) {
+      causal_roots_emitted[root_ent] = true
+      causal_receipt_ops.push(
+        compile_causal_root_earliest_due_timer_op(root_ent, plan.timers()),
+      )
+    }
+  }
+  causal_receipt_ops.push(compile_causal_root_anchor_upsert_op())
+  causal_receipt_ops.push(compile_external_receipt_ingest_op())
+  causal_receipt_ops.push(compile_external_receipt_arbitrate_head_op())
+  causal_receipt_ops.push(compile_external_receipt_mark_status_op())
+  causal_receipt_ops.push(compile_causal_root_blocking_receipt_check_op())
+
+  let external_process_ops : Array[SqlPlanOp] = []
+  if plan.external_processes().length() > 0 {
+    let ent_state_col_map : Map[String, String] = Map([])
+    for ent in plan.entities() {
+      for c in ent.columns() {
+        match c.role {
+          @ontology.ColumnRoleKind::State(..) =>
+            if !ent_state_col_map.contains(ent.name()) {
+              ent_state_col_map[ent.name()] = c.name
+            }
+          _ => ()
+        }
+      }
+    }
+    for ep in plan.external_processes() {
+      external_process_ops.push(
+        compile_external_process_bump_fence_batch_op(ep),
+      )
+      external_process_ops.push(
+        compile_external_process_settle_lock_check_op(
+          ep,
+          state_col=ent_state_col_map.get(ep.host_entity),
+        ),
+      )
+    }
+    external_process_ops.push(compile_external_process_enqueue_batch_op())
+    external_process_ops.push(compile_external_process_claim_batch_op())
+    external_process_ops.push(compile_external_process_reconcile_claim_op())
+    external_process_ops.push(compile_external_process_mark_dispatched_op())
+    external_process_ops.push(
+      compile_external_process_reclaim_expired_leases_op(),
+    )
+    external_process_ops.push(compile_external_process_fail_batch_op())
   }
 
   let seal = @plan.compiled_plan_internal_seal(@kernel.Cap::mint(), plan)
@@ -2617,6 +2666,8 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     query_ops: ReadOnlyArray::from_array(query_ops),
     outbox_ops: ReadOnlyArray::from_array(outbox_ops),
     timer_ops: ReadOnlyArray::from_array(timer_ops),
+    causal_receipt_ops: ReadOnlyArray::from_array(causal_receipt_ops),
+    external_process_ops: ReadOnlyArray::from_array(external_process_ops),
     has_deferred_constraints: has_deferred,
     internal_seal: seal,
   }

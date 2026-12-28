@@ -489,15 +489,20 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
   tx_visited_states_by_row : Map[(String, String), Array[String?]],
   tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
   fired_timer_disarmed : (String, String, String)?,
+  skip_ep_arm~ : (String, String)? = None,
 ) -> Unit raise EngineError {
-  if self.outboxes_by_ent.length() == 0 && self.timers_by_ent.length() == 0 {
+  if self.outboxes_by_ent.length() == 0 &&
+    self.timers_by_ent.length() == 0 &&
+    self.external_processes_by_ent.length() == 0 {
     return
   }
 
-  // Collect deterministic sorted list of touched entities that own outboxes or timers
+  // Collect deterministic sorted list of touched entities that own outboxes, timers, or external processes
   let relevant_ents : Array[String] = []
   for ent, _ in touched_ids_by_ent {
-    if self.outboxes_by_ent.contains(ent) || self.timers_by_ent.contains(ent) {
+    if self.outboxes_by_ent.contains(ent) ||
+      self.timers_by_ent.contains(ent) ||
+      self.external_processes_by_ent.contains(ent) {
       relevant_ents.push(ent)
     }
   }
@@ -529,6 +534,24 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
   let ob_base_backoffs : Array[Int64] = []
   let ob_max_backoffs : Array[Int64] = []
 
+  // Accumulators for the single transaction-wide `ExternalProcessEnqueueBatch`
+  let ep_proc_names : Array[String] = []
+  let ep_host_ents : Array[String] = []
+  let ep_host_ids : Array[String] = []
+  let ep_fences : Array[Int64] = []
+  let ep_op_keys : Array[String] = []
+  let ep_comp_kinds : Array[String?] = []
+  let ep_src_procs : Array[String?] = []
+  let ep_matched_fences : Array[Int64?] = []
+  let ep_causal_roots : Array[String?] = []
+  let ep_subject_ids : Array[String?] = []
+  let ep_contracts : Array[String] = []
+  let ep_payload_jsons : Array[String] = []
+  let ep_max_attempts : Array[Int32] = []
+  let ep_base_backoffs : Array[Int64] = []
+  let ep_max_backoffs : Array[Int64] = []
+  let ep_timeouts : Array[Int64] = []
+
   for ent in relevant_ents {
     let touched_map = touched_ids_by_ent.get(ent).unwrap_or(Map([]))
     let rids : Array[String] = []
@@ -542,6 +565,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
 
     let ent_outboxes = self.outboxes_by_ent.get(ent).unwrap_or([])
     let ent_timers = self.timers_by_ent.get(ent).unwrap_or([])
+    let ent_eps = self.external_processes_by_ent.get(ent).unwrap_or([])
 
     // Determine the exact minimal set of columns to read for this entity in 1 batched SELECT
     let col_seen : Map[String, Bool] = Map([("id", true)])
@@ -583,6 +607,19 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         add_fetch_col(dk)
       }
       match ob.subject_id_col {
+        Some(sc) => add_fetch_col(sc)
+        None => ()
+      }
+    }
+    for ep in ent_eps {
+      for ic in ep.input_cols {
+        add_fetch_col(ic.col())
+      }
+      match ep.causal_root_col {
+        Some(rc) => add_fetch_col(rc)
+        None => ()
+      }
+      match ep.subject_id_col {
         Some(sc) => add_fetch_col(sc)
         None => ()
       }
@@ -936,6 +973,151 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         ob_max_backoffs.push(ob.max_backoff_ms)
       }
     }
+
+    // 3. Evaluate and arm fenced `ExternalProcessDecl`s (`D-08.3`, `N-15` exact state entry detection)
+    for ep in ent_eps {
+      if !ep.trigger_on_born && ep.trigger_state is None {
+        continue
+      }
+      let triggered_rows : Array[(String, Map[String, @driver.SqlValue])] = []
+      for entry in row_maps {
+        let rid = entry.0
+        let rmap = entry.1
+        match skip_ep_arm {
+          Some((sp, shid)) => if sp == ep.name && shid == rid { continue }
+          None => ()
+        }
+        let is_born = born_set.contains(rid)
+        let cur_state : String? = match state_col_opt {
+          Some(sc) =>
+            match rmap.get(sc) {
+              Some(@driver.SqlValue::Text(s)) => Some(s)
+              _ => None
+            }
+          None => None
+        }
+        let born_fires = ep.trigger_on_born && is_born
+        let state_fires = match ep.trigger_state {
+          None => false
+          Some(target_st) =>
+            if cur_state != Some(target_st) {
+              false
+            } else if !ep.trigger_on_enter_only || is_born {
+              true
+            } else {
+              let init_st = match tx_initial_state.get((ent, rid)) {
+                Some(s) => s
+                None => cur_state
+              }
+              if init_st != Some(target_st) {
+                true
+              } else {
+                let visited = tx_visited_states_by_row
+                  .get((ent, rid))
+                  .unwrap_or([])
+                let mut left_target = false
+                for vst in visited {
+                  if vst != Some(target_st) {
+                    left_target = true
+                    break
+                  }
+                }
+                left_target
+              }
+            }
+        }
+        if born_fires || state_fires {
+          triggered_rows.push((rid, rmap))
+        }
+      }
+
+      if triggered_rows.length() > 0 {
+        let bump_ids : Array[String] = []
+        for tr in triggered_rows {
+          bump_ids.push(tr.0)
+        }
+        let bump_op = @sql_compiler.compile_external_process_bump_fence_batch_op(
+          ep,
+        )
+        let bump_sql = match bump_op {
+          @sql_compiler.SqlPlanOp::ExternalProcessBumpFenceBatch(sql~, ..) =>
+            sql
+          _ => ""
+        }
+        let bumped_rows = tx.query(bump_sql, [
+          @driver.SqlValue::Text(encode_pg_text_array(bump_ids)),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        let new_fence_by_id : Map[String, Int64] = Map([])
+        for br in bumped_rows {
+          match br.get_at(0) {
+            Some(@driver.SqlValue::Text(hid)) =>
+              new_fence_by_id[hid] = sql_value_as_int64(
+                br.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+              ).unwrap_or(0L)
+            _ => ()
+          }
+        }
+        let contract_str = adapter_contract_to_sql(ep.idempotency_contract)
+        for tr in triggered_rows {
+          let rid = tr.0
+          let rmap = tr.1
+          let fence = match new_fence_by_id.get(rid) {
+            Some(f) => f
+            None => continue
+          }
+          let op_key = compute_external_process_op_key(ep.name, rid, fence)
+          let obj : Map[String, @json.Json] = Map([])
+          obj["id"] = @json.Json::string(rid)
+          obj["attempt_fence"] = @json.Json::number(
+            fence.to_double(),
+            repr=fence.to_string(),
+          )
+          obj["op_idempotency_key"] = @json.Json::string(op_key)
+          for icol in ep.input_cols {
+            let cname = icol.col()
+            let v = rmap.get(cname).unwrap_or(@driver.SqlValue::Null)
+            let cty = self.col_types.get(@ontology.ColRef::new(ent, cname))
+            obj[cname] = sql_value_to_outbox_json(v, cty)
+          }
+          let payload_json = @text.json_text(
+            @text.json_with_sorted_keys(@json.Json::object(obj)),
+          )
+          let crk = resolve_causal_root_key_from_row(
+            ent,
+            rid,
+            rmap,
+            ep.causal_root_entity,
+            ep.causal_root_col,
+          )
+          let subj_id : String? = match ep.subject_id_col {
+            Some(scol) =>
+              match rmap.get(scol) {
+                Some(@driver.SqlValue::Text(s)) => Some(s)
+                _ => None
+              }
+            None => None
+          }
+          ep_proc_names.push(ep.name)
+          ep_host_ents.push(ent)
+          ep_host_ids.push(rid)
+          ep_fences.push(fence)
+          ep_op_keys.push(op_key)
+          ep_comp_kinds.push(None)
+          ep_src_procs.push(None)
+          ep_matched_fences.push(None)
+          ep_causal_roots.push(crk)
+          ep_subject_ids.push(subj_id)
+          ep_contracts.push(contract_str)
+          ep_payload_jsons.push(payload_json)
+          ep_max_attempts.push(ep.max_attempts)
+          ep_base_backoffs.push(ep.base_backoff_ms)
+          ep_max_backoffs.push(ep.max_backoff_ms)
+          ep_timeouts.push(ep.timeout_ms)
+        }
+      }
+    }
   }
 
   // Execute ONE transaction-wide `O(1)` `OutboxEnqueueBatch` statement for all emitted messages
@@ -958,6 +1140,37 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
       @driver.SqlValue::Text(encode_pg_int32_array(ob_max_attempts)),
       @driver.SqlValue::Text(encode_pg_int64_array(ob_base_backoffs)),
       @driver.SqlValue::Text(encode_pg_int64_array(ob_max_backoffs)),
+      @driver.SqlValue::Int(now_ms),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+  }
+
+  // Execute ONE transaction-wide `O(1)` `ExternalProcessEnqueueBatch` statement for all armed attempts
+  if ep_proc_names.length() > 0 {
+    let ep_op = @sql_compiler.compile_external_process_enqueue_batch_op()
+    let ep_sql = match ep_op {
+      @sql_compiler.SqlPlanOp::ExternalProcessEnqueueBatch(sql~) => sql
+      _ => ""
+    }
+    let _ = tx.query(ep_sql, [
+      @driver.SqlValue::Int(tx.tx_id()),
+      @driver.SqlValue::Text(encode_pg_text_array(ep_proc_names)),
+      @driver.SqlValue::Text(encode_pg_text_array(ep_host_ents)),
+      @driver.SqlValue::Text(encode_pg_text_array(ep_host_ids)),
+      @driver.SqlValue::Text(encode_pg_int64_array(ep_fences)),
+      @driver.SqlValue::Text(encode_pg_text_array(ep_op_keys)),
+      @driver.SqlValue::Text(encode_pg_opt_text_array(ep_comp_kinds)),
+      @driver.SqlValue::Text(encode_pg_opt_text_array(ep_src_procs)),
+      @driver.SqlValue::Text(encode_pg_opt_int64_array(ep_matched_fences)),
+      @driver.SqlValue::Text(encode_pg_opt_text_array(ep_causal_roots)),
+      @driver.SqlValue::Text(encode_pg_opt_text_array(ep_subject_ids)),
+      @driver.SqlValue::Text(encode_pg_text_array(ep_contracts)),
+      @driver.SqlValue::Text(encode_pg_text_array(ep_payload_jsons)),
+      @driver.SqlValue::Text(encode_pg_int32_array(ep_max_attempts)),
+      @driver.SqlValue::Text(encode_pg_int64_array(ep_base_backoffs)),
+      @driver.SqlValue::Text(encode_pg_int64_array(ep_max_backoffs)),
+      @driver.SqlValue::Text(encode_pg_int64_array(ep_timeouts)),
       @driver.SqlValue::Int(now_ms),
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
@@ -1432,10 +1645,13 @@ pub async fn Engine::scan_due_timers(
 }
 
 ///|
-/// Fires a due timer inside a single transaction under host row lock and monotonic
-/// `"_timer_gen_<name>" = expected_gen` generation fence verification (D-08.2).
-/// If the host row is missing, disarmed, not yet due, or its generation fence has advanced
-/// (e.g. due to re-arming or concurrent firing), idempotently returns `StaleFenceSkipped`.
+/// Fires a due timer inside a single `SERIALIZABLE` transaction under:
+/// 1. Standalone first-statement `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`),
+///    guaranteeing concurrent receipt ingests trigger `40001` snapshot refresh with zero stale-snapshot race;
+/// 2. Host row lock & monotonic `"_timer_gen_<name>" = expected_gen` verification;
+/// 3. Full 5-tuple symmetric total order arbitration
+///    `(event_time_ms ASC, kind_rank ASC, host_entity COLLATE "C" ASC, host_id COLLATE "C" ASC, timer_name COLLATE "C" ASC)`
+///    across all open receipts (`kind_rank = 0`) and all armed due timers (`kind_rank = 1`) on `causal_root_key`.
 pub async fn Engine::fire_due_timer(
   self : Engine,
   timer_name~ : String,
@@ -1475,22 +1691,92 @@ pub async fn Engine::fire_due_timer(
   params_map[tm.host_id_param] = @driver.SqlValue::Text(host_id)
   let input = DispatchInput::new(params=params_map, now_ms~)
 
+  let tbl = @sql_compiler.quote_pg_ident(tm.host_entity)
+  let due_q = @sql_compiler.quote_pg_ident(tm.due_at_col)
+  let gen_q = @sql_compiler.quote_pg_ident(
+    @sql_compiler.timer_gen_col_name(tm.name),
+  )
+
+  // Resolve initial `causal_root_key` BEFORE opening `SERIALIZABLE` tx so the standalone
+  // `"_CausalRoot_"` UPSERT is literally Statement #1 inside the transaction (`D-08.2`).
+  let has_explicit_causal_root = tm.causal_root_entity is Some(_) ||
+    tm.causal_root_col is Some(_)
+  let has_non_pk_root_col = match tm.causal_root_col {
+    Some(rc) => rc != "id"
+    None => false
+  }
+  let mut causal_root_key : String? = match
+    (tm.causal_root_entity, tm.causal_root_col) {
+    (Some(re), None) => Some("\{re}:\{host_id}")
+    (Some(re), Some(rc)) =>
+      if rc == "id" {
+        Some("\{re}:\{host_id}")
+      } else {
+        None
+      }
+    (None, None) => Some("\{tm.host_entity}:\{host_id}")
+    (None, Some(rc)) =>
+      if rc == "id" {
+        Some("\{tm.host_entity}:\{host_id}")
+      } else {
+        None
+      }
+  }
+  let mut expected_root_col_val : String? = None
+  if has_non_pk_root_col {
+    let rcol = tm.causal_root_col.unwrap_or("id")
+    let rc_q = @sql_compiler.quote_pg_ident(rcol)
+    let pre_rows = self.driver.query(
+      "SELECT h.\{rc_q} FROM \{tbl} AS h WHERE h.\"id\" = $1::text",
+      [@driver.SqlValue::Text(host_id)],
+    ) catch {
+      err => raise map_non_tx_driver_error(err)
+    }
+    if pre_rows.length() == 0 {
+      return TimerFireOutcome::StaleFenceSkipped
+    }
+    match pre_rows[0].get_at(0) {
+      Some(@driver.SqlValue::Text(v)) => {
+        expected_root_col_val = Some(v)
+        causal_root_key = match tm.causal_root_entity {
+          Some(re) => Some("\{re}:\{v}")
+          None => Some(v)
+        }
+      }
+      _ => {
+        expected_root_col_val = None
+        causal_root_key = None
+      }
+    }
+  }
+
+  let anchor_sql = match @sql_compiler.compile_causal_root_anchor_upsert_op() {
+    @sql_compiler.SqlPlanOp::CausalRootAnchorUpsert(sql~) => sql
+    _ => ""
+  }
+  let blocking_rcpt_sql = match
+    @sql_compiler.compile_causal_root_blocking_receipt_check_op() {
+    @sql_compiler.SqlPlanOp::CausalRootBlockingReceiptCheck(sql~) => sql
+    _ => ""
+  }
+  let host_lock_sql = if has_non_pk_root_col {
+    let rcol = tm.causal_root_col.unwrap_or("id")
+    let rc_q = @sql_compiler.quote_pg_ident(rcol)
+    "SELECT h.\{due_q}, h.\{gen_q}, h.\{rc_q} FROM \{tbl} AS h WHERE h.\"id\" = $1::text FOR NO KEY UPDATE"
+  } else {
+    "SELECT h.\{due_q}, h.\{gen_q} FROM \{tbl} AS h WHERE h.\"id\" = $1::text FOR NO KEY UPDATE"
+  }
   let fence_op = @sql_compiler.compile_timer_fence_lock_check_op(tm)
   let fence_sql = match fence_op {
     @sql_compiler.SqlPlanOp::TimerFenceLockCheck(sql~, ..) => sql
     _ => ""
   }
 
-  let drv_iso = match compiled_inter.isolation {
-    @plan.IsolationLevel::ReadCommitted => @driver.IsolationLevel::ReadCommitted
-    @plan.IsolationLevel::Serializable => @driver.IsolationLevel::Serializable
-  }
-
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
-    let tx = self.driver.begin_transaction(drv_iso) catch {
+    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
       err =>
         match err.classify(during_commit=false) {
           @driver.DriverFailureKind::RetryableConflict => {
@@ -1509,11 +1795,22 @@ pub async fn Engine::fire_due_timer(
         }
     }
 
+    let mut need_root_retry = false
     let attempt_res : Result[
       TimerFireOutcome,
       (EngineError, Bool, String?, String),
     ] = try {
-      // Acquire G_tbl SCC advisory gates BEFORE row lock if needed (D-06.1)
+      // 1. Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
+      match causal_root_key {
+        Some(crk) => {
+          let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+        }
+        None => ()
+      }
+
+      // 2. Acquire `G_tbl` SCC advisory gates BEFORE business row locks if needed (`D-06.1`)
       if compiled_inter.required_scc_gates.length() > 0 {
         let gate_arr : Array[Int64] = []
         for gid in compiled_inter.required_scc_gates {
@@ -1533,29 +1830,164 @@ pub async fn Engine::fire_due_timer(
         }
       }
 
-      // Atomic PK row-locked fence check & disarm (`_timer_gen_<name> = expected_gen`)
-      let fence_rows = tx.query(fence_sql, [
-        @driver.SqlValue::Text(host_id),
-        @driver.SqlValue::Int(expected_gen),
-        @driver.SqlValue::Int(now_ms),
-      ]) catch {
+      // 3. Row-lock host and verify own generation fence & due eligibility FIRST
+      let h_rows = tx.query(host_lock_sql, [@driver.SqlValue::Text(host_id)]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
-      if fence_rows.length() == 0 {
+      if h_rows.length() == 0 {
         Ok(TimerFireOutcome::StaleFenceSkipped)
       } else {
-        let res = self.execute_dispatch_body_in_tx(
-          tx,
-          compiled_inter,
-          inter_decl,
-          root_decls,
-          rule_decls,
-          input,
-          attempt,
-          skip_scc_gates=true,
-          fired_timer_disarmed=Some((tm.host_entity, host_id, tm.name)),
-        )
-        Ok(TimerFireOutcome::Fired(res))
+        let actual_due_opt = match h_rows[0].get_at(0) {
+          Some(v) => sql_value_as_int64(v)
+          None => None
+        }
+        let actual_gen = sql_value_as_int64(
+          h_rows[0].get_at(1).unwrap_or(@driver.SqlValue::Int(-1L)),
+        ).unwrap_or(-1L)
+        if has_non_pk_root_col {
+          let live_root_val : String? = match h_rows[0].get_at(2) {
+            Some(@driver.SqlValue::Text(s)) => Some(s)
+            _ => None
+          }
+          if live_root_val != expected_root_col_val {
+            expected_root_col_val = live_root_val
+            causal_root_key = match live_root_val {
+              Some(v) =>
+                match tm.causal_root_entity {
+                  Some(re) => Some("\{re}:\{v}")
+                  None => Some(v)
+                }
+              None => None
+            }
+            need_root_retry = true
+          }
+        }
+        if need_root_retry {
+          Ok(TimerFireOutcome::StaleFenceSkipped)
+        } else {
+          match actual_due_opt {
+            None => Ok(TimerFireOutcome::StaleFenceSkipped)
+            Some(actual_due_ms) =>
+              if actual_gen != expected_gen || actual_due_ms > now_ms {
+                Ok(TimerFireOutcome::StaleFenceSkipped)
+              } else {
+                // 4. Symmetric 5-tuple total order arbitration on `causal_root_key` (`D-08.2`):
+                //    (a) Any open receipt (`pending` | `failed_manual_review`) with `received_at_ms <= actual_due_ms` wins (`kind_rank 0 < 1`)
+                //    (b) Any earlier armed due timer on `causal_root_key` with smaller `(due_at_ms, host_entity, host_id, timer_name)` wins
+                let mut deferred_reason : String? = None
+                match causal_root_key {
+                  Some(crk) => {
+                    let rcpt_rows = tx.query(blocking_rcpt_sql, [
+                      @driver.SqlValue::Text(crk),
+                      @driver.SqlValue::Int(actual_due_ms),
+                    ]) catch {
+                      err => raise map_tx_error(err, tx, during_commit=false)
+                    }
+                    if rcpt_rows.length() > 0 {
+                      let bid = match rcpt_rows[0].get_at(0) {
+                        Some(@driver.SqlValue::Text(s)) => s
+                        _ => ""
+                      }
+                      let bts = sql_value_as_int64(
+                        rcpt_rows[0]
+                        .get_at(1)
+                        .unwrap_or(@driver.SqlValue::Int(0L)),
+                      ).unwrap_or(0L)
+                      deferred_reason = Some("receipt:\{bid}@\{bts}")
+                    } else if has_explicit_causal_root {
+                      let (root_ent, root_id) = split_causal_root_key(crk)
+                      let earliest_op = @sql_compiler.compile_causal_root_earliest_due_timer_op(
+                        root_ent,
+                        self.plan.timers(),
+                      )
+                      let earliest_sql = match earliest_op {
+                        @sql_compiler.SqlPlanOp::CausalRootEarliestDueTimer(
+                          sql~,
+                          ..
+                        ) => sql
+                        _ => ""
+                      }
+                      let e_rows = tx.query(earliest_sql, [
+                        @driver.SqlValue::Text(crk),
+                        @driver.SqlValue::Text(root_id),
+                        @driver.SqlValue::Int(now_ms),
+                      ]) catch {
+                        err => raise map_tx_error(err, tx, during_commit=false)
+                      }
+                      if e_rows.length() > 0 {
+                        let e_due = sql_value_as_int64(
+                          e_rows[0]
+                          .get_at(0)
+                          .unwrap_or(@driver.SqlValue::Int(0L)),
+                        ).unwrap_or(0L)
+                        let e_ent = match e_rows[0].get_at(1) {
+                          Some(@driver.SqlValue::Text(s)) => s
+                          _ => ""
+                        }
+                        let e_hid = match e_rows[0].get_at(2) {
+                          Some(@driver.SqlValue::Text(s)) => s
+                          _ => ""
+                        }
+                        let e_tname = match e_rows[0].get_at(3) {
+                          Some(@driver.SqlValue::Text(s)) => s
+                          _ => ""
+                        }
+                        if compare_timer_tuple(
+                            e_due,
+                            e_ent,
+                            e_hid,
+                            e_tname,
+                            actual_due_ms,
+                            tm.host_entity,
+                            host_id,
+                            tm.name,
+                          ) <
+                          0 {
+                          deferred_reason = Some(
+                            "timer:\{e_ent}:\{e_hid}:\{e_tname}@\{e_due}",
+                          )
+                        }
+                      }
+                    }
+                  }
+                  None => ()
+                }
+
+                match deferred_reason {
+                  Some(reason) =>
+                    Ok(TimerFireOutcome::DeferredByCausalOrder(reason~))
+                  None => {
+                    // 5. Atomic disarm & generation fence increment, then execute bound target action
+                    let fence_rows = tx.query(fence_sql, [
+                      @driver.SqlValue::Text(host_id),
+                      @driver.SqlValue::Int(expected_gen),
+                      @driver.SqlValue::Int(now_ms),
+                    ]) catch {
+                      err => raise map_tx_error(err, tx, during_commit=false)
+                    }
+                    if fence_rows.length() == 0 {
+                      Ok(TimerFireOutcome::StaleFenceSkipped)
+                    } else {
+                      let res = self.execute_dispatch_body_in_tx(
+                        tx,
+                        compiled_inter,
+                        inter_decl,
+                        root_decls,
+                        rule_decls,
+                        input,
+                        attempt,
+                        skip_scc_gates=true,
+                        fired_timer_disarmed=Some(
+                          (tm.host_entity, host_id, tm.name),
+                        ),
+                      )
+                      Ok(TimerFireOutcome::Fired(res))
+                    }
+                  }
+                }
+              }
+          }
+        }
       }
     } catch {
       EngineError::DriverFailure(message~) => {
@@ -1576,6 +2008,20 @@ pub async fn Engine::fire_due_timer(
         }
       }
       err => Err((err, false, None, ""))
+    }
+
+    if need_root_retry {
+      self.driver.rollback(tx) catch {
+        _ => ()
+      }
+      if attempt < self.max_retries {
+        continue
+      }
+      raise EngineError::RetryExhausted(
+        attempts=attempt,
+        last_sqlstate=Some("40001"),
+        message="causal_root_col changed concurrently while firing timer",
+      )
     }
 
     match attempt_res {
@@ -1602,6 +2048,12 @@ pub async fn Engine::fire_due_timer(
           _ => ()
         }
         return TimerFireOutcome::StaleFenceSkipped
+      }
+      Ok(TimerFireOutcome::DeferredByCausalOrder(reason~)) => {
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        return TimerFireOutcome::DeferredByCausalOrder(reason~)
       }
       Ok(TimerFireOutcome::Fired(res)) => {
         let commit_res : Result[Unit, @driver.DriverError] = try {

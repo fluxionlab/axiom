@@ -1859,12 +1859,12 @@ enum ScS31Host {
 }
 
 ///|
-test "m03_s31 sql_compiler: 36-variant SqlPlanOp bijection, _Outbox_ & per-timer _timer_gen DDL, partial indexes, and async SQL ops" {
-  // 1. Verify 36-variant 1-to-1 bijection between SqlPlanOp and PlanOpTag
+test "m03_s31 sql_compiler: 50-variant SqlPlanOp bijection, _Outbox_ & per-timer _timer_gen DDL, partial indexes, and async SQL ops" {
+  // 1. Verify 50-variant 1-to-1 bijection between SqlPlanOp and PlanOpTag
   let samples = @sql_compiler.all_sql_plan_op_variants_sample()
   let tags = @sql_compiler.all_plan_op_tags()
-  assert_eq(samples.length(), 36)
-  assert_eq(tags.length(), 36)
+  assert_eq(samples.length(), 50)
+  assert_eq(tags.length(), 50)
   let seen : Map[@sql_compiler.PlanOpTag, Bool] = Map([])
   for op in samples {
     let tg = op.op_tag()
@@ -2020,4 +2020,177 @@ test "m03_s31 sql_compiler: 36-variant SqlPlanOp bijection, _Outbox_ & per-timer
     bundle.timer_ops[2].op_tag(),
     @sql_compiler.PlanOpTag::TimerFenceLockCheckTag,
   )
+}
+
+///|
+enum ScS32Order {
+  Witness
+}
+
+///|
+enum ScS32Child {
+  Witness
+}
+
+///|
+test "m03_s32 sql_compiler: _CausalRoot_, _ExternalReceipt_, _ExternalProcessAttempt_ DDL, host _ep_fence_, and 14 new async SqlPlanOps" {
+  let (auth_o, ent_o, (o_st, o_amt, o_due)) = @ontology.define_entity(
+    ScS32Order::Witness,
+    "sc_s32_ord",
+    fn(m) {
+      let st = m.state_col("state", states=["paying", "paid", "cancelled"], initial_states=[
+        "paying",
+      ])
+      let amt = m.fact_int("amount")
+      let due = m.registered_timestamp("due_ms", nullable=true)
+      (st, amt, due)
+    },
+  )
+  let (auth_c, ent_c, (c_st, c_ord, c_due)) = @ontology.define_entity(
+    ScS32Child::Witness,
+    "sc_s32_child",
+    fn(m) {
+      let st = m.state_col("state", states=["open", "expired"], initial_states=[
+        "open",
+      ])
+      let ord = m.fact_string("order_id")
+      let due = m.registered_timestamp("child_due_ms", nullable=true)
+      (st, ord, due)
+    },
+  )
+  let _ = (o_due, c_ord, c_due)
+  let tr_can = auth_o.export_transition(
+    "cancel_ord",
+    from_states=Some(["paying"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_o, o_st, "cancelled")]),
+  )
+  let tr_cexp = auth_c.export_transition(
+    "expire_child",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_c, c_st, "expired")]),
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_sc_s32",
+      entities=[auth_o.build_spec(), auth_c.build_spec()],
+      timers=[
+        @ontology.TimerDecl::on_transition(
+          name="ord_timeout",
+          host=ent_o,
+          due_at_col="due_ms",
+          transition=tr_can,
+          active_states=["paying"],
+          causal_root_col=Some("id"),
+        ),
+        @ontology.TimerDecl::on_transition(
+          name="child_timeout",
+          host=ent_c,
+          due_at_col="child_due_ms",
+          transition=tr_cexp,
+          active_states=["open"],
+          causal_root_entity=Some("sc_s32_ord"),
+          causal_root_col=Some("order_id"),
+        ),
+      ],
+      external_processes=[
+        @ontology.ExternalProcessDecl::new(
+          name="pay_charge",
+          host_entity="sc_s32_ord",
+          trigger_on_born=true,
+          input_cols=[@ontology.project_field(o_amt)],
+          idempotency_contract=@ontology.AdapterIdempotencyContract::AtomicIdempotent,
+          late_success_host_states=["cancelled"],
+          compensation_kind=Some("auto_refund"),
+        ),
+      ],
+    ),
+  ])
+  let bundle = @sql_compiler.compile_plan(plan)
+
+  // Verify permanent DDL tables, host _ep_fence_ column, and synthesized partial indexes
+  let mut has_cr_tbl = false
+  let mut has_rcpt_tbl = false
+  let mut has_epa_tbl = false
+  let mut has_host_fence = false
+  let mut has_child_root_idx = false
+  let mut has_ep_token_idx = false
+  for ddl in bundle.ddl_statements {
+    if ddl.contains("CREATE TABLE IF NOT EXISTS \"_CausalRoot_\"") &&
+      ddl.contains("\"causal_root_key\" TEXT COLLATE \"C\" PRIMARY KEY") {
+      has_cr_tbl = true
+    }
+    if ddl.contains("CREATE TABLE IF NOT EXISTS \"_ExternalReceipt_\"") &&
+      ddl.contains("\"unattributed_personal_fields\"") &&
+      ddl.contains("\"subject_entity\"") &&
+      ddl.contains("\"subject_id\"") {
+      has_rcpt_tbl = true
+    }
+    if ddl.contains("CREATE TABLE IF NOT EXISTS \"_ExternalProcessAttempt_\"") &&
+      ddl.contains("UNIQUE (\"op_idempotency_key\")") &&
+      ddl.contains("\"dispatch_started_at_ms\"") &&
+      ddl.contains("\"claim_lease_token\"") {
+      has_epa_tbl = true
+    }
+    if ddl.contains("CREATE TABLE IF NOT EXISTS \"sc_s32_ord\"") &&
+      ddl.contains("\"_ep_fence_pay_charge\" BIGINT NOT NULL DEFAULT 0") {
+      has_host_fence = true
+    }
+    if ddl.contains("idx_sc_s32_child_timer_child_timeout_root_due") &&
+      ddl.contains("\"order_id\" COLLATE \"C\"") {
+      has_child_root_idx = true
+    }
+    if ddl.contains("idx__ExternalProcessAttempt__claim_token") &&
+      ddl.contains("WHERE \"claim_lease_token\" IS NOT NULL") {
+      has_ep_token_idx = true
+    }
+  }
+  assert_true(has_cr_tbl)
+  assert_true(has_rcpt_tbl)
+  assert_true(has_epa_tbl)
+  assert_true(has_host_fence)
+  assert_true(has_child_root_idx)
+  assert_true(has_ep_token_idx)
+
+  // Verify standalone CausalRootAnchorUpsert (no WITH CTE)
+  match @sql_compiler.compile_causal_root_anchor_upsert_op() {
+    @sql_compiler.SqlPlanOp::CausalRootAnchorUpsert(sql~) => {
+      assert_true(sql.contains("INSERT INTO \"_CausalRoot_\""))
+      assert_true(sql.contains("ON CONFLICT (\"causal_root_key\") DO UPDATE"))
+      assert_false(sql.contains("WITH "))
+    }
+    _ => fail("expected CausalRootAnchorUpsert")
+  }
+
+  // Verify cross-entity 5-tuple UNION ALL earliest due timer SQL
+  match
+    @sql_compiler.compile_causal_root_earliest_due_timer_op(
+      "sc_s32_ord",
+      plan.timers(),
+    ) {
+    @sql_compiler.SqlPlanOp::CausalRootEarliestDueTimer(sql~, ..) => {
+      assert_true(sql.contains("\"sc_s32_ord\""))
+      assert_true(sql.contains("\"sc_s32_child\""))
+      assert_true(sql.contains("UNION ALL"))
+      assert_true(
+        sql.contains(
+          "ORDER BY \"due_at_ms\" ASC NULLS FIRST, \"host_entity\" COLLATE \"C\" ASC, \"host_id\" COLLATE \"C\" ASC, \"timer_name\" COLLATE \"C\" ASC LIMIT 1",
+        ),
+      )
+    }
+    _ => fail("expected CausalRootEarliestDueTimer")
+  }
+
+  // Verify Fault Domain B non-idempotent routing to awaiting_reconciliation in SQL
+  match @sql_compiler.compile_external_process_reclaim_expired_leases_op() {
+    @sql_compiler.SqlPlanOp::ExternalProcessReclaimExpiredLeases(sql~) => {
+      assert_true(sql.contains("'non_idempotent'"))
+      assert_true(sql.contains("\"dispatch_started_at_ms\" IS NOT NULL"))
+      assert_true(sql.contains("'awaiting_reconciliation'"))
+    }
+    _ => fail("expected ExternalProcessReclaimExpiredLeases")
+  }
+
+  // Verify bundle carries causal_receipt_ops and external_process_ops
+  assert_eq(bundle.causal_receipt_ops.length(), 6)
+  assert_eq(bundle.external_process_ops.length(), 8)
 }

@@ -11,6 +11,10 @@ import {
 }
 
 // Values
+pub fn compute_external_process_compensation_key(String, String, String, Int64) -> String
+
+pub fn compute_external_process_op_key(String, String, Int64) -> String
+
 pub fn compute_timer_due_at_ms(@ontology.TimerSchedule, source_ts_ms? : Int64?, tz_col_val? : String?, direct_due_ms? : Int64?, fallback_timezone? : String?) -> Int64? raise EngineError
 
 // Errors
@@ -74,25 +78,137 @@ pub struct Engine {
 }
 pub async fn Engine::ack_outbox(Self, ids~ : Array[String], lease_owner~ : String, now_ms~ : Int64) -> Int32 raise EngineError
 pub async fn Engine::acquire_fairness_gate(Self, @kernel.Cap, &@driver.TransactionConn, Int64, exclusive~ : Bool) -> Unit raise EngineError
+pub async fn Engine::claim_external_process_batch(Self, process_names~ : Array[String], limit~ : Int32, claim_lease_token~ : String, lease_owner~ : String, now_ms~ : Int64, lease_duration_ms? : Int64) -> Array[ExternalProcessAttempt] raise EngineError
+pub async fn Engine::claim_or_reconcile_external_process_batch(Self, process_names~ : Array[String], limit~ : Int32, claim_lease_token~ : String, fallback_claim_lease_token~ : String, lease_owner~ : String, now_ms~ : Int64, lease_duration_ms? : Int64) -> ExternalProcessClaimOutcome raise EngineError
 pub async fn Engine::claim_outbox_batch(Self, topics~ : Array[String], limit~ : Int32, lease_owner~ : String, now_ms~ : Int64, lease_duration_ms? : Int64, reclaim_expired? : Bool) -> Array[OutboxMessage] raise EngineError
 pub fn Engine::compile_query_sql(Self, String, input? : QueryInput) -> (@sql_compiler.SqlPlanOp, Array[@driver.SqlValue]) raise EngineError
 pub fn Engine::compiled_sql(Self) -> @sql_compiler.CompiledSqlBundle
+pub async fn Engine::dismiss_external_receipt(Self, receipt_id~ : String, now_ms~ : Int64) -> Unit raise EngineError
 pub async fn Engine::dispatch(Self, String, input? : DispatchInput) -> DispatchResult raise EngineError
 pub async fn Engine::execute_mixed_fold_set_publish_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Int32, Array[(String, Map[String, @driver.SqlValue])], Array[(String, Map[String, @driver.SqlValue])], ReadOnlyArray[@sql_compiler.SetBranchSpec], extra_set_params? : Array[@driver.SqlValue]) -> Array[(String, String)] raise EngineError
 pub async fn Engine::execute_ordered_lateral_lock(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[String], ref_col? : String, for_share? : Bool) -> Array[String] raise EngineError
+pub async fn Engine::fail_external_process(Self, failures~ : Array[(String, String, Bool)], lease_owner~ : String, now_ms~ : Int64) -> Array[ExternalProcessFailResult] raise EngineError
 pub async fn Engine::fail_outbox(Self, failures~ : Array[(String, String)], lease_owner~ : String, now_ms~ : Int64) -> Array[OutboxFailResult] raise EngineError
 pub async fn Engine::fire_due_timer(Self, timer_name~ : String, host_id~ : String, expected_gen~ : Int64, now_ms~ : Int64) -> TimerFireOutcome raise EngineError
+pub async fn Engine::ingest_external_receipt(Self, port_name~ : String, correlation_key~ : String, causal_root_key~ : String, received_at_ms~ : Int64, payload_json~ : String, provider_receipt_id? : String?, subject_entity? : String?, subject_id? : String?, unattributed_personal_fields? : Array[String], initial_manual_review_reason? : String?, now_ms? : Int64?) -> ExternalReceiptRecord raise EngineError
 pub async fn Engine::install_schema(Self) -> Unit raise EngineError
+pub async fn Engine::mark_external_process_dispatch_started(Self, ids~ : Array[String], lease_owner~ : String, now_ms~ : Int64) -> Int32 raise EngineError
+pub async fn Engine::mark_external_receipt_manual_review(Self, receipt_id~ : String, reason~ : String, now_ms~ : Int64) -> Unit raise EngineError
 pub fn Engine::new(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32) -> Self raise EngineError
 pub async fn Engine::open(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32) -> Self raise EngineError
 pub fn Engine::plan(Self) -> @plan.CompiledPlan
 pub async fn Engine::query(Self, String, input? : QueryInput) -> QueryResult raise EngineError
 pub async fn Engine::read_changes(Self, Int64) -> Array[@driver.SqlRow] raise EngineError
+pub async fn Engine::read_external_process_attempts(Self, process_name? : String?) -> Array[ExternalProcessAttempt] raise EngineError
+pub async fn Engine::read_external_receipts(Self, causal_root_key? : String?) -> Array[ExternalReceiptRecord] raise EngineError
 pub async fn Engine::read_outbox_rows(Self, topic? : String?) -> Array[OutboxMessage] raise EngineError
 pub async fn Engine::read_table(Self, String) -> Array[@driver.SqlRow] raise EngineError
+pub async fn Engine::reclaim_expired_external_process_leases(Self, now_ms~ : Int64, limit? : Int32) -> Array[ExternalProcessReclaimResult] raise EngineError
 pub async fn Engine::reclaim_expired_outbox_leases(Self, now_ms~ : Int64, limit? : Int32) -> Int32 raise EngineError
+pub async fn Engine::reconcile_external_process_claim(Self, claim_lease_token~ : String) -> Array[ExternalProcessAttempt] raise EngineError
+pub async fn Engine::reconcile_non_idempotent_attempt(Self, attempt_id~ : String, action~ : NonIdempotentReconcileAction, now_ms~ : Int64) -> ExternalProcessAttemptStatus raise EngineError
 pub async fn Engine::scan_due_timers(Self, timer_name~ : String, now_ms~ : Int64, limit? : Int32) -> Array[DueTimerEntry] raise EngineError
 pub async fn Engine::seed_rows(Self, @kernel.Cap, String, Array[Array[(String, @driver.SqlValue)]]) -> Unit raise EngineError
+pub async fn Engine::settle_external_process(Self, process_name~ : String, host_id~ : String, attempt_fence~ : Int64, outcome~ : ExternalProcessSettlementKind, provider_receipt_id? : String?, now_ms? : Int64, extra_params? : Map[String, @driver.SqlValue]) -> SettleOutcome raise EngineError
+pub async fn Engine::settle_external_receipt(Self, receipt_id~ : String, now_ms~ : Int64, causal_root_key? : String?, interaction_name? : String?, input? : DispatchInput?, external_process_settlement? : ExternalProcessReceiptBinding?) -> ReceiptSettleOutcome raise EngineError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalProcessAttempt {
+  id : String
+  tx_id : Int64
+  process_name : String
+  host_entity : String
+  host_id : String
+  attempt_fence : Int64
+  op_idempotency_key : String
+  compensation_kind : String?
+  source_process_name : String?
+  matched_attempt_fence : Int64?
+  causal_root_key : String?
+  subject_id : String?
+  idempotency_contract : @ontology.AdapterIdempotencyContract
+  payload_json : String
+  status : ExternalProcessAttemptStatus
+  attempts : Int32
+  max_attempts : Int32
+  base_backoff_ms : Int64
+  max_backoff_ms : Int64
+  timeout_ms : Int64
+  next_attempt_at_ms : Int64
+  claim_lease_token : String?
+  lease_owner : String?
+  lease_until_ms : Int64?
+  dispatch_started_at_ms : Int64?
+  settled_outcome : String?
+  provider_receipt_id : String?
+  last_error : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExternalProcessAttemptStatus {
+  Pending
+  Processing
+  AwaitingReconciliation
+  Settled
+  DeadLetter
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalProcessClaimOutcome {
+  attempts : ReadOnlyArray[ExternalProcessAttempt]
+  reconciled_existing : Bool
+  reclaimed_after_rollback : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalProcessFailResult {
+  id : String
+  status : ExternalProcessAttemptStatus
+  attempts : Int32
+  next_attempt_at_ms : Int64
+}
+
+pub struct ExternalProcessReceiptBinding {
+  process_name : String
+  host_id : String
+  attempt_fence : Int64
+  outcome : ExternalProcessSettlementKind
+  extra_params : Map[String, @driver.SqlValue]
+}
+pub fn ExternalProcessReceiptBinding::new(process_name~ : String, host_id~ : String, attempt_fence~ : Int64, outcome~ : ExternalProcessSettlementKind, extra_params? : Map[String, @driver.SqlValue]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalProcessReclaimResult {
+  id : String
+  status : ExternalProcessAttemptStatus
+  attempts : Int32
+  op_idempotency_key : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExternalProcessSettlementKind {
+  Succeeded
+  Failed(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalReceiptRecord {
+  id : String
+  port_name : String
+  correlation_key : String
+  causal_root_key : String
+  receipt_seq : Int64
+  provider_receipt_id : String?
+  received_at_ms : Int64
+  status : ReceiptStatus
+  payload_json : String
+  subject_entity : String?
+  subject_id : String?
+  unattributed_personal_fields : ReadOnlyArray[String]
+  last_error : String?
+  created_at_ms : Int64
+  updated_at_ms : Int64
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct KeysetCursor {
@@ -102,6 +218,12 @@ pub(all) struct KeysetCursor {
 }
 pub fn KeysetCursor::decode_token(String) -> Self raise EngineError
 pub fn KeysetCursor::encode_token(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NonIdempotentReconcileAction {
+  ConfirmNeverApplied
+  AbandonToDeadLetter(reason~ : String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct OutboxFailResult {
@@ -172,9 +294,34 @@ pub(all) struct ReachedCauseRecord {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReceiptSettleOutcome {
+  Settled(receipt_id~ : String, dispatch~ : DispatchResult?, process_settlement~ : SettleOutcome?)
+  AlreadySettled(receipt_id~ : String)
+  DeferredByEarlierReceipt(blocking_receipt_id~ : String, blocking_seq~ : Int64)
+  DeferredByEarlierTimer(timer_name~ : String, host_entity~ : String, host_id~ : String, due_at_ms~ : Int64)
+  MovedToManualReview(receipt_id~ : String, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReceiptStatus {
+  Pending
+  Settled
+  FailedManualReview
+  Dismissed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettleOutcome {
+  Applied(dispatch~ : DispatchResult?, compensation_attempt_id~ : String?, compensation_idempotency_key~ : String?)
+  AlreadySettled
+  StaleAttemptIgnored
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum TimerFireOutcome {
   Fired(DispatchResult)
   StaleFenceSkipped
+  DeferredByCausalOrder(reason~ : String)
 }
 
 // Type aliases

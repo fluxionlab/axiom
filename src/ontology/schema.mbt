@@ -1320,6 +1320,8 @@ pub(all) struct TimerDecl {
   host_id_param : String
   target_action : ActionDecl?
   timezone : String?
+  causal_root_entity : String?
+  causal_root_col : String?
 }
 
 ///|
@@ -1334,6 +1336,8 @@ pub fn TimerDecl::new(
   host_id_param~ : String = "id",
   target_action~ : ActionDecl? = None,
   timezone~ : String? = None,
+  causal_root_entity~ : String? = None,
+  causal_root_col~ : String? = None,
 ) -> TimerDecl {
   {
     name,
@@ -1346,6 +1350,8 @@ pub fn TimerDecl::new(
     host_id_param,
     target_action,
     timezone,
+    causal_root_entity,
+    causal_root_col,
   }
 }
 
@@ -1361,6 +1367,8 @@ pub fn[E, P] TimerDecl::on_transition(
   host_id_param~ : String = "id",
   param_expr~ : Expr? = None,
   timezone~ : String? = None,
+  causal_root_entity~ : String? = None,
+  causal_root_col~ : String? = None,
 ) -> TimerDecl {
   let act = bind_action(
     transition.name(),
@@ -1383,6 +1391,8 @@ pub fn[E, P] TimerDecl::on_transition(
     host_id_param,
     target_action: Some(act),
     timezone,
+    causal_root_entity,
+    causal_root_col,
   }
 }
 
@@ -1397,6 +1407,8 @@ pub fn[E] TimerDecl::on_shared_transition(
   schedule~ : TimerSchedule = TimerSchedule::DirectDueCol,
   host_id_param~ : String = "id",
   timezone~ : String? = None,
+  causal_root_entity~ : String? = None,
+  causal_root_col~ : String? = None,
 ) -> TimerDecl {
   let act = bind_shared_action(
     transition.name(),
@@ -1418,17 +1430,103 @@ pub fn[E] TimerDecl::on_shared_transition(
     host_id_param,
     target_action: Some(act),
     timezone,
+    causal_root_entity,
+    causal_root_col,
   }
 }
 
 ///|
-/// Declarative fenced external process specification.
+/// Declares whether an external adapter supports atomic idempotency deduplication by
+/// `op_idempotency_key` across the full retry window (`D-08.3`, `R-06`).
+#derive(Eq, Debug)
+pub(all) enum AdapterIdempotencyContract {
+  /// Downstream gateway atomically deduplicates requests sharing `op_idempotency_key`.
+  AtomicIdempotent
+  /// Downstream gateway does NOT guarantee atomic deduplication: once `dispatch_started_at_ms`
+  /// is recorded, lease expiration MUST NOT blindly re-dispatch and transitions to
+  /// `awaiting_reconciliation`.
+  NonIdempotent
+}
+
+///|
+/// Declarative fenced external process specification (`D-08.3`, `R-06`).
 #derive(Eq, Debug)
 pub(all) struct ExternalProcessDecl {
   name : String
   host_entity : String
+  trigger_on_born : Bool
+  trigger_state : String?
+  trigger_on_enter_only : Bool
   input_cols : ReadOnlyArray[ProjectedCol]
+  idempotency_contract : AdapterIdempotencyContract
   timeout_ms : Int64
+  max_attempts : Int32
+  base_backoff_ms : Int64
+  max_backoff_ms : Int64
+  causal_root_entity : String?
+  causal_root_col : String?
+  subject_id_col : String?
+  on_success_interaction : String?
+  on_failure_interaction : String?
+  host_id_param : String
+  active_states : ReadOnlyArray[String]
+  late_success_host_states : ReadOnlyArray[String]
+  compensation_kind : String?
+  compensation_process_name : String?
+  on_late_success_interaction : String?
+}
+
+///|
+pub fn ExternalProcessDecl::new(
+  name~ : String,
+  host_entity~ : String,
+  trigger_on_born~ : Bool = false,
+  trigger_state~ : String? = None,
+  trigger_on_enter_only~ : Bool = true,
+  input_cols~ : Array[ProjectedCol] = [],
+  idempotency_contract~ : AdapterIdempotencyContract = AdapterIdempotencyContract::AtomicIdempotent,
+  timeout_ms~ : Int64 = 30000L,
+  max_attempts~ : Int32 = 5,
+  base_backoff_ms~ : Int64 = 1000L,
+  max_backoff_ms~ : Int64 = 60000L,
+  causal_root_entity~ : String? = None,
+  causal_root_col~ : String? = None,
+  subject_id_col~ : String? = None,
+  on_success_interaction~ : String? = None,
+  on_failure_interaction~ : String? = None,
+  host_id_param~ : String = "id",
+  active_states~ : Array[String] = [],
+  late_success_host_states~ : Array[String] = [],
+  compensation_kind~ : String? = None,
+  compensation_process_name~ : String? = None,
+  on_late_success_interaction~ : String? = None,
+) -> ExternalProcessDecl {
+  {
+    name,
+    host_entity,
+    trigger_on_born,
+    trigger_state,
+    trigger_on_enter_only,
+    input_cols: ReadOnlyArray::from_array(input_cols),
+    idempotency_contract,
+    timeout_ms,
+    max_attempts,
+    base_backoff_ms,
+    max_backoff_ms,
+    causal_root_entity,
+    causal_root_col,
+    subject_id_col,
+    on_success_interaction,
+    on_failure_interaction,
+    host_id_param,
+    active_states: ReadOnlyArray::from_array(active_states),
+    late_success_host_states: ReadOnlyArray::from_array(
+      late_success_host_states,
+    ),
+    compensation_kind,
+    compensation_process_name,
+    on_late_success_interaction,
+  }
 }
 
 ///|

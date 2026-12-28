@@ -117,6 +117,12 @@ pub fn timer_gen_col_name(timer_name : String) -> String {
 }
 
 ///|
+/// Hidden per-external-process monotonic attempt fence column name `"_ep_fence_<name>"` (`BIGINT`).
+pub fn ep_fence_col_name(process_name : String) -> String {
+  "_ep_fence_\{process_name}"
+}
+
+///|
 /// Infers the persistent wide accumulator scale `s_in` for a `KeyedProjection` `Sum` column.
 pub fn infer_kp_sum_accumulator_scale(
   host_entity : String,
@@ -275,6 +281,8 @@ pub fn compile_entity_table_ddl(
   uniques : ReadOnlyArray[@plan.CompiledUniqueConstraint],
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   timers~ : ReadOnlyArray[@ontology.TimerDecl] = ReadOnlyArray::from_array([]),
+  external_processes~ : ReadOnlyArray[@ontology.ExternalProcessDecl] = ReadOnlyArray::from_array([],
+  ),
 ) -> String {
   let buf = StringBuilder()
   let tbl = quote_pg_ident(spec.name())
@@ -403,6 +411,14 @@ pub fn compile_entity_table_ddl(
     if tm.host_entity == spec.name() {
       let gen_col = quote_pg_ident(timer_gen_col_name(tm.name))
       buf.write_string(",\n  \{gen_col} BIGINT NOT NULL DEFAULT 0")
+    }
+  }
+
+  // Persistent hidden per-external-process attempt fence columns `"_ep_fence_<name>"` (D-08.3)
+  for ep in external_processes {
+    if ep.host_entity == spec.name() {
+      let fence_col = quote_pg_ident(ep_fence_col_name(ep.name))
+      buf.write_string(",\n  \{fence_col} BIGINT NOT NULL DEFAULT 0")
     }
   }
 
@@ -610,6 +626,94 @@ pub fn compile_outbox_table_ddl() -> String {
 }
 
 ///|
+/// Compiles PostgreSQL 18 DDL for the permanent `"_CausalRoot_"` version anchor table (`D-08.2`).
+pub fn compile_causal_root_table_ddl() -> String {
+  (
+    #|CREATE TABLE IF NOT EXISTS "_CausalRoot_" (
+    #|  "causal_root_key" TEXT COLLATE "C" PRIMARY KEY,
+    #|  "_version" BIGINT NOT NULL DEFAULT 1
+    #|)
+  )
+}
+
+///|
+/// Compiles PostgreSQL 18 DDL for the monotonic external receipt ID sequence.
+pub fn compile_external_receipt_sequence_ddl() -> String {
+  "CREATE SEQUENCE IF NOT EXISTS \"_external_receipt_id_seq\""
+}
+
+///|
+/// Compiles PostgreSQL 18 DDL for the permanent `"_ExternalReceipt_"` inbound sequencing table (`D-08.2`, `D-09.3`).
+pub fn compile_external_receipt_table_ddl() -> String {
+  (
+    #|CREATE TABLE IF NOT EXISTS "_ExternalReceipt_" (
+    #|  "id" TEXT COLLATE "C" PRIMARY KEY DEFAULT ('rcpt_' || lpad(nextval('"_external_receipt_id_seq"')::text, 20, '0')),
+    #|  "port_name" TEXT COLLATE "C" NOT NULL,
+    #|  "correlation_key" TEXT COLLATE "C" NOT NULL,
+    #|  "causal_root_key" TEXT COLLATE "C" NOT NULL,
+    #|  "receipt_seq" BIGINT NOT NULL,
+    #|  "provider_receipt_id" TEXT COLLATE "C",
+    #|  "received_at_ms" BIGINT NOT NULL,
+    #|  "status" TEXT COLLATE "C" NOT NULL DEFAULT 'pending',
+    #|  "payload_json" TEXT NOT NULL,
+    #|  "subject_entity" TEXT COLLATE "C",
+    #|  "subject_id" TEXT COLLATE "C",
+    #|  "unattributed_personal_fields" TEXT,
+    #|  "last_error" TEXT,
+    #|  "created_at_ms" BIGINT NOT NULL,
+    #|  "updated_at_ms" BIGINT NOT NULL,
+    #|  CONSTRAINT "_ext_receipt_port_corr_seq_uq" UNIQUE ("port_name", "correlation_key", "receipt_seq")
+    #|)
+  )
+}
+
+///|
+/// Compiles PostgreSQL 18 DDL for the monotonic external process attempt ID sequence.
+pub fn compile_external_process_attempt_sequence_ddl() -> String {
+  "CREATE SEQUENCE IF NOT EXISTS \"_external_process_attempt_id_seq\""
+}
+
+///|
+/// Compiles PostgreSQL 18 DDL for the fenced `"_ExternalProcessAttempt_"` table (`D-08.3`, `R-06`).
+pub fn compile_external_process_attempt_table_ddl() -> String {
+  (
+    #|CREATE TABLE IF NOT EXISTS "_ExternalProcessAttempt_" (
+    #|  "id" TEXT COLLATE "C" PRIMARY KEY DEFAULT ('epa_' || lpad(nextval('"_external_process_attempt_id_seq"')::text, 20, '0')),
+    #|  "tx_id" BIGINT NOT NULL,
+    #|  "process_name" TEXT COLLATE "C" NOT NULL,
+    #|  "host_entity" TEXT COLLATE "C" NOT NULL,
+    #|  "host_id" TEXT COLLATE "C" NOT NULL,
+    #|  "attempt_fence" BIGINT NOT NULL,
+    #|  "op_idempotency_key" TEXT COLLATE "C" NOT NULL,
+    #|  "compensation_kind" TEXT COLLATE "C",
+    #|  "source_process_name" TEXT COLLATE "C",
+    #|  "matched_attempt_fence" BIGINT,
+    #|  "causal_root_key" TEXT COLLATE "C",
+    #|  "subject_id" TEXT COLLATE "C",
+    #|  "idempotency_contract" TEXT COLLATE "C" NOT NULL,
+    #|  "payload_json" TEXT NOT NULL,
+    #|  "status" TEXT COLLATE "C" NOT NULL DEFAULT 'pending',
+    #|  "attempts" INTEGER NOT NULL DEFAULT 0,
+    #|  "max_attempts" INTEGER NOT NULL DEFAULT 5,
+    #|  "base_backoff_ms" BIGINT NOT NULL DEFAULT 1000,
+    #|  "max_backoff_ms" BIGINT NOT NULL DEFAULT 60000,
+    #|  "timeout_ms" BIGINT NOT NULL DEFAULT 30000,
+    #|  "next_attempt_at_ms" BIGINT NOT NULL,
+    #|  "claim_lease_token" TEXT COLLATE "C",
+    #|  "lease_owner" TEXT COLLATE "C",
+    #|  "lease_until_ms" BIGINT,
+    #|  "dispatch_started_at_ms" BIGINT,
+    #|  "settled_outcome" TEXT COLLATE "C",
+    #|  "provider_receipt_id" TEXT COLLATE "C",
+    #|  "last_error" TEXT,
+    #|  "created_at_ms" BIGINT NOT NULL,
+    #|  "updated_at_ms" BIGINT NOT NULL,
+    #|  CONSTRAINT "_ep_attempt_op_idemp_uq" UNIQUE ("op_idempotency_key")
+    #|)
+  )
+}
+
+///|
 /// Compiles PostgreSQL 18 DDL for a symmetric unique constraint (`LEAST`/`GREATEST`).
 pub fn compile_symmetric_unique_ddl(
   uq : @plan.CompiledUniqueConstraint,
@@ -676,6 +780,37 @@ pub fn compile_index_ddl(
               col_name == "source_row_id" ||
               col_name == "lease_owner"
             )
+          ) ||
+          (
+            idx.entity == "_ExternalReceipt_" &&
+            (
+              col_name == "port_name" ||
+              col_name == "correlation_key" ||
+              col_name == "causal_root_key" ||
+              col_name == "provider_receipt_id" ||
+              col_name == "status" ||
+              col_name == "subject_entity" ||
+              col_name == "subject_id"
+            )
+          ) ||
+          (
+            idx.entity == "_ExternalProcessAttempt_" &&
+            (
+              col_name == "process_name" ||
+              col_name == "host_entity" ||
+              col_name == "host_id" ||
+              col_name == "op_idempotency_key" ||
+              col_name == "compensation_kind" ||
+              col_name == "source_process_name" ||
+              col_name == "causal_root_key" ||
+              col_name == "subject_id" ||
+              col_name == "idempotency_contract" ||
+              col_name == "status" ||
+              col_name == "claim_lease_token" ||
+              col_name == "lease_owner" ||
+              col_name == "settled_outcome" ||
+              col_name == "provider_receipt_id"
+            )
           ) {
           true
         } else {
@@ -732,9 +867,16 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   stmts.push(compile_change_table_ddl())
   stmts.push(compile_dispatch_reached_table_ddl())
   stmts.push(compile_group_anchor_table_ddl())
+  stmts.push(compile_causal_root_table_ddl())
+  stmts.push(compile_external_receipt_sequence_ddl())
+  stmts.push(compile_external_receipt_table_ddl())
   if plan.outboxes().length() > 0 {
     stmts.push(compile_outbox_sequence_ddl())
     stmts.push(compile_outbox_table_ddl())
+  }
+  if plan.external_processes().length() > 0 {
+    stmts.push(compile_external_process_attempt_sequence_ddl())
+    stmts.push(compile_external_process_attempt_table_ddl())
   }
 
   for ent in plan.entities() {
@@ -744,6 +886,7 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
         plan.unique_constraints(),
         col_types,
         timers=plan.timers(),
+        external_processes=plan.external_processes(),
       ),
     )
   }
