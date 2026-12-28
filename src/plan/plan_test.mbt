@@ -4138,3 +4138,447 @@ test "def_c29_02: multi-table SCC containing self-ref Lookup or self-ref GroupAg
     1,
   )
 }
+
+///|
+enum PlanS23Doc {
+  Witness
+}
+
+///|
+enum PlanS23Tenant {
+  Witness
+}
+
+///|
+test "m02_s23 plan: dual-mode Nearest Mode B (public & exclusive partial HNSW) vs Mode A fallbacks (policy, coexisting global+partial, parameterized, force_exact)" {
+  // 1. Public table -> Mode B HnswApprox + global HNSW synthesized
+  let (auth_pub, _, (f_title, _f_emb_pub)) = @ontology.define_entity(
+    PlanS23Doc::Witness,
+    "pub_doc",
+    fn(m) {
+      let title = m.registered_string("title")
+      let emb = m.registered_vector("emb", dims=8)
+      (title, emb)
+    },
+  )
+  let plan_pub = @plan.compile_modules([
+    @ontology.SchemaModule::new("pub_vec", entities=[auth_pub.build_spec()], queries=[
+      @ontology.QuerySpec::new(
+        name="q_pub_cos",
+        entity="pub_doc",
+        projections=[@ontology.project_field(f_title)],
+        nearest=Some(
+          @ontology.NearestSpec::new(
+            vector_col="emb",
+            metric=@ontology.VectorMetric::Cosine,
+            limit=10,
+            ann_k=20,
+          ),
+        ),
+      ),
+    ]),
+  ])
+  match plan_pub.compiled_query("q_pub_cos").unwrap().nearest_mode {
+    Some(@plan.NearestExecutionMode::HnswApprox(partition_where=None, ..)) => ()
+    _ => fail("expected public Mode B HnswApprox")
+  }
+  let mut pub_hnsw_count = 0
+  for idx in plan_pub.indexes() {
+    if idx.entity == "pub_doc" && idx.vector_metric is Some(_) {
+      pub_hnsw_count = pub_hnsw_count + 1
+      assert_true(idx.partial_where is None)
+    }
+  }
+  assert_eq(pub_hnsw_count, 1)
+
+  // 2. Row-excluding policy without exclusive partial HNSW -> Mode A AuthorizedExact, ZERO HNSW, policy B-Tree synthesized
+  let (auth_pol, _, (p_tenant, p_vis, _p_emb)) = @ontology.define_entity(
+    PlanS23Doc::Witness,
+    "pol_doc",
+    fn(m) {
+      let tenant = m.fact_string("tenant_id")
+      let vis = m.registered_bool("visible")
+      let emb = m.registered_vector("emb", dims=8)
+      (tenant, vis, emb)
+    },
+  )
+  let plan_pol = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "pol_vec",
+      entities=[auth_pol.build_spec()],
+      policies=[
+        @ontology.PolicySpec::new(
+          name="tenant_vis",
+          entity="pol_doc",
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::And,
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::Eq,
+                @ontology.Expr::TargetCol(entity="pol_doc", col="tenant_id"),
+                @ontology.Expr::Param("tenant_id"),
+              ),
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::Eq,
+                @ontology.Expr::TargetCol(entity="pol_doc", col="visible"),
+                @ontology.Expr::LitBool(true),
+              ),
+            ),
+          ),
+        ),
+      ],
+      queries=[
+        @ontology.QuerySpec::new(
+          name="q_pol_near",
+          entity="pol_doc",
+          params=[
+            {
+              name: "tenant_id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          projections=[
+            @ontology.project_field(p_tenant),
+            @ontology.project_field(p_vis),
+          ],
+          nearest=Some(
+            @ontology.NearestSpec::new(
+              vector_col="emb",
+              metric=@ontology.VectorMetric::Cosine,
+              limit=5,
+              ann_k=10,
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_pol.compiled_query("q_pol_near").unwrap().nearest_mode,
+    Some(@plan.NearestExecutionMode::AuthorizedExact),
+  )
+  let mut pol_hnsw = 0
+  let mut pol_btree = 0
+  for idx in plan_pol.indexes() {
+    if idx.entity == "pol_doc" {
+      if idx.vector_metric is Some(_) {
+        pol_hnsw = pol_hnsw + 1
+      } else {
+        pol_btree = pol_btree + 1
+      }
+    }
+  }
+  assert_eq(pol_hnsw, 0)
+  assert_true(pol_btree >= 1)
+
+  // 3. Exclusive per-partition partial HNSW + static literal -> Mode B; parameterized $tenant_id -> Mode A; force_exact -> Mode A
+  let (auth_part, _, (pt_tenant, _pt_emb)) = @ontology.define_entity(
+    PlanS23Tenant::Witness,
+    "part_doc",
+    fn(m) {
+      let tenant = m.fact_string("tenant_id")
+      let emb = m.registered_vector("emb", dims=8)
+      (tenant, emb)
+    },
+  )
+  let plan_part = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "part_vec",
+      entities=[
+        auth_part.build_spec(vector_indexes=[
+          @ontology.VectorIndexDecl::new(
+            name="idx_part_hnsw_t1",
+            vector_col="emb",
+            metric=@ontology.VectorMetric::Cosine,
+            partition_pred=Some(("tenant_id", "t1")),
+          ),
+          @ontology.VectorIndexDecl::new(
+            name="idx_part_hnsw_t2",
+            vector_col="emb",
+            metric=@ontology.VectorMetric::Cosine,
+            partition_pred=Some(("tenant_id", "t2")),
+          ),
+        ]),
+      ],
+      policies=[
+        @ontology.PolicySpec::new(
+          name="part_tenant_pol",
+          entity="part_doc",
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.Expr::TargetCol(entity="part_doc", col="tenant_id"),
+              @ontology.Expr::Param("tenant_id"),
+            ),
+          ),
+        ),
+      ],
+      queries=[
+        @ontology.QuerySpec::new(
+          name="q_part_lit_t1",
+          entity="part_doc",
+          params=[
+            {
+              name: "tenant_id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          projections=[@ontology.project_field(pt_tenant)],
+          nearest=Some(
+            @ontology.NearestSpec::new(
+              vector_col="emb",
+              metric=@ontology.VectorMetric::Cosine,
+              limit=10,
+              ann_k=20,
+              partition_literal=Some(("tenant_id", "t1")),
+            ),
+          ),
+        ),
+        @ontology.QuerySpec::new(
+          name="q_part_param_only",
+          entity="part_doc",
+          params=[
+            {
+              name: "tenant_id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          projections=[@ontology.project_field(pt_tenant)],
+          nearest=Some(
+            @ontology.NearestSpec::new(
+              vector_col="emb",
+              metric=@ontology.VectorMetric::Cosine,
+              limit=10,
+              ann_k=20,
+            ),
+          ),
+        ),
+        @ontology.QuerySpec::new(
+          name="q_part_force_exact",
+          entity="part_doc",
+          params=[
+            {
+              name: "tenant_id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          projections=[@ontology.project_field(pt_tenant)],
+          nearest=Some(
+            @ontology.NearestSpec::new(
+              vector_col="emb",
+              metric=@ontology.VectorMetric::Cosine,
+              limit=10,
+              ann_k=20,
+              partition_literal=Some(("tenant_id", "t1")),
+              force_exact=true,
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_part.compiled_query("q_part_lit_t1").unwrap().nearest_mode,
+    Some(
+      @plan.NearestExecutionMode::HnswApprox(
+        index_name="idx_part_hnsw_t1",
+        partition_where=Some("(\"tenant_id\" = 't1')"),
+      ),
+    ),
+  )
+  assert_eq(
+    plan_part.compiled_query("q_part_param_only").unwrap().nearest_mode,
+    Some(@plan.NearestExecutionMode::AuthorizedExact),
+  )
+  assert_eq(
+    plan_part.compiled_query("q_part_force_exact").unwrap().nearest_mode,
+    Some(@plan.NearestExecutionMode::AuthorizedExact),
+  )
+  // Verify NO global HNSW was synthesized on part_doc (only the 2 partial HNSW indexes)
+  let mut part_global_hnsw = 0
+  let mut part_partial_hnsw = 0
+  for idx in plan_part.indexes() {
+    if idx.entity == "part_doc" && idx.vector_metric is Some(_) {
+      match idx.partial_where {
+        None => part_global_hnsw = part_global_hnsw + 1
+        Some(_) => part_partial_hnsw = part_partial_hnsw + 1
+      }
+    }
+  }
+  assert_eq(part_global_hnsw, 0)
+  assert_eq(part_partial_hnsw, 2)
+
+  // 4. Coexisting global + partial HNSW MUST force Mode A even when static partition_literal matches
+  let (auth_coex, _, (cx_tenant, _cx_emb)) = @ontology.define_entity(
+    PlanS23Tenant::Witness,
+    "coex_doc",
+    fn(m) {
+      let tenant = m.fact_string("tenant_id")
+      let emb = m.registered_vector("emb", dims=8)
+      (tenant, emb)
+    },
+  )
+  let plan_coex = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "coex_vec",
+      entities=[
+        auth_coex.build_spec(vector_indexes=[
+          @ontology.VectorIndexDecl::new(
+            name="idx_coex_global",
+            vector_col="emb",
+            metric=@ontology.VectorMetric::Cosine,
+            partition_pred=None,
+          ),
+          @ontology.VectorIndexDecl::new(
+            name="idx_coex_t1",
+            vector_col="emb",
+            metric=@ontology.VectorMetric::Cosine,
+            partition_pred=Some(("tenant_id", "t1")),
+          ),
+        ]),
+      ],
+      queries=[
+        @ontology.QuerySpec::new(
+          name="q_coex_t1",
+          entity="coex_doc",
+          projections=[@ontology.project_field(cx_tenant)],
+          nearest=Some(
+            @ontology.NearestSpec::new(
+              vector_col="emb",
+              metric=@ontology.VectorMetric::Cosine,
+              limit=10,
+              ann_k=20,
+              partition_literal=Some(("tenant_id", "t1")),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_coex.compiled_query("q_coex_t1").unwrap().nearest_mode,
+    Some(@plan.NearestExecutionMode::AuthorizedExact),
+  )
+  assert_true(plan_coex.listing().contains("coexisting global + partial HNSW"))
+}
+
+///|
+test "m02_s23 plan: query/outcome visibility, Secret filter rejection, CountOnly guard, and Personal sort cursor fallback" {
+  let (auth_u, _, (u_pub, u_pii, _u_sec, u_priv)) = @ontology.define_entity(
+    PlanS23Doc::Witness,
+    "user_acct",
+    fn(m) {
+      let pub_name = m.registered_string("pub_name")
+      let pii_email = m.registered_personal_string(
+        "email",
+        subject_entity="user_acct",
+        subject_path=["id"],
+      )
+      let sec = m.registered_secret_string("api_secret")
+      let priv_note = m.registered_string("priv_note")
+      (pub_name, pii_email, sec, priv_note)
+    },
+  )
+  let b_u = auth_u.export_birth(
+    "create_u",
+    body=@ontology.TransitionStmt::Patch(
+      ReadOnlyArray::from_array([
+        @ontology.patch_set(auth_u, u_pub, @ontology.Expr::LitString("a")),
+        @ontology.patch_set(auth_u, u_priv, @ontology.Expr::LitString("p")),
+      ]),
+    ),
+  )
+
+  // 1. Personal sort column triggers cursor_fallback_to_immutable_anchor
+  let p_ok = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_pii_sort", entities=[auth_u.build_spec()], queries=[
+      @ontology.QuerySpec::new(
+        name="q_pii_sort",
+        entity="user_acct",
+        projections=[
+          @ontology.project_field(u_pub),
+          @ontology.project_field(u_pii),
+        ],
+        order_by=[("email", @ontology.SortDir::AscNullsFirst)],
+        limit=Some(10),
+      ),
+    ]),
+  ])
+  let cq = p_ok.compiled_query("q_pii_sort").unwrap()
+  assert_true(cq.has_erasable_sort_col)
+  assert_true(cq.cursor_fallback_to_immutable_anchor)
+  assert_true(p_ok.listing().contains("cursor_immutable_anchor_fallback"))
+
+  // 2. Secret column in query filter is statically rejected
+  let secret_flt_res : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_sec_flt", entities=[auth_u.build_spec()], queries=[
+        @ontology.QuerySpec::new(
+          name="q_sec_flt",
+          entity="user_acct",
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::Eq,
+                @ontology.Expr::TargetCol(entity="user_acct", col="api_secret"),
+                @ontology.Expr::LitString("x"),
+              ),
+            ),
+          ),
+          projections=[@ontology.project_field(u_pub)],
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match secret_flt_res {
+    Err(@plan.PlanError::SecretColumnProjectionForbidden(col="api_secret", ..)) =>
+      ()
+    _ => fail("expected SecretColumnProjectionForbidden on filter")
+  }
+
+  // 3. OutcomeSpec::Projected referencing column outside policy shows_cols intersection is rejected
+  let out_vis_res : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_out_vis",
+        entities=[auth_u.build_spec()],
+        policies=[
+          @ontology.PolicySpec::new(
+            name="pol_a",
+            entity="user_acct",
+            shows_cols=["pub_name"],
+            predicate=@ontology.PolicyExpr::AllowAll,
+          ),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "make_u",
+            actions=[
+              @ontology.bind_birth_action(
+                "act_b",
+                b_u,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+            outcome=@ontology.OutcomeSpec::Projected(
+              entity="user_acct",
+              cols=ReadOnlyArray::from_array([@ontology.project_field(u_priv)]),
+            ),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match out_vis_res {
+    Err(@plan.PlanError::OutcomeColumnNotVisible(col="priv_note", ..)) => ()
+    _ => fail("expected OutcomeColumnNotVisible")
+  }
+}

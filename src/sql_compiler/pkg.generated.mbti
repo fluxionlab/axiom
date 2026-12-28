@@ -45,6 +45,8 @@ pub fn compile_dispatch_reached_table_ddl() -> String
 
 pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp
 
+pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String]) -> String?
+
 pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
 
 pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?) -> String
@@ -105,6 +107,8 @@ pub fn compile_ordered_lateral_lock_op(String, ref_col? : String, for_share? : B
 
 pub fn compile_plan(@plan.CompiledPlan) -> CompiledSqlBundle
 
+pub fn compile_read_query(@plan.CompiledPlan, @ontology.QuerySpec, @plan.CompiledQueryPlan, cursor_null_mask? : ReadOnlyArray[Bool]?, limit_override? : Int32?) -> CompiledReadQuery
+
 pub fn compile_record_reached_cause_change_sql() -> String
 
 pub fn compile_record_reached_op() -> SqlPlanOp
@@ -143,6 +147,8 @@ pub fn non_derived_columns(@ontology.EntitySpec) -> ReadOnlyArray[@ontology.Colu
 
 pub fn pg_array_type(@ontology.ColumnValueType) -> String
 
+pub fn pg_cast_from_array_elem(String, @ontology.ColumnValueType) -> String
+
 pub fn pg_column_type(@ontology.ColumnValueType) -> String
 
 pub fn quote_pg_ident(String) -> String
@@ -155,6 +161,17 @@ pub fn sql_bundle_internal_seal(@kernel.Cap, CompiledSqlBundle) -> Int32
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) struct CompiledReadQuery {
+  op : SqlPlanOp
+  sql : String
+  bindings : ReadOnlyArray[QueryParamBinding]
+  output_cols : ReadOnlyArray[String]
+  cursor_hidden_cols : Int32
+  cursor_col_names : ReadOnlyArray[String]
+  anchor_only : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CompiledSqlBundle {
   ddl_statements : ReadOnlyArray[String]
   entity_fold_writeback_ops : ReadOnlyArray[(String, SqlPlanOp)]
@@ -162,6 +179,7 @@ pub(all) struct CompiledSqlBundle {
   ivm_ops : ReadOnlyArray[SqlPlanOp]
   gate_ops : ReadOnlyArray[SqlPlanOp]
   interaction_ops : ReadOnlyArray[(String, ReadOnlyArray[SqlPlanOp])]
+  query_ops : ReadOnlyArray[(String, SqlPlanOp)]
   has_deferred_constraints : Bool
   internal_seal : Int32
 }
@@ -216,6 +234,24 @@ pub(all) enum PlanOpTag {
   RecordReachedCauseTag
   CleanupDispatchReachedTag
   EnforceDeferredConstraintsTag
+  ReadQuerySelectTag
+  ReadQuerySeekCursorTag
+  ReadQueryGroupByTag
+  ReadQueryNearestExactTag
+  ReadQueryNearestHnswTag
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QueryParamBinding {
+  UserParam(name~ : String, value_type~ : @ontology.ColumnValueType)
+  CallerId
+  NowMs
+  CursorCol(col_index~ : Int32, col_name~ : String, value_type~ : @ontology.ColumnValueType)
+  CursorAnchorId
+  QueryLimit(default_limit~ : Int32)
+  NearestVector(param_name~ : String)
+  NearestAnnK(ann_k~ : Int32)
+  NearestLimit(limit~ : Int32)
 }
 
 #derive(Eq, @debug.Debug)
@@ -260,6 +296,11 @@ pub(all) enum SqlPlanOp {
   RecordReachedCause(sql~ : String)
   CleanupDispatchReached(sql~ : String)
   EnforceDeferredConstraints(sql~ : String)
+  ReadQuerySelect(query~ : String, entity~ : String, sql~ : String)
+  ReadQuerySeekCursor(query~ : String, entity~ : String, null_mask~ : String, sql~ : String)
+  ReadQueryGroupBy(query~ : String, entity~ : String, sql~ : String)
+  ReadQueryNearestExact(query~ : String, entity~ : String, metric~ : @ontology.VectorMetric, sql~ : String)
+  ReadQueryNearestHnsw(query~ : String, entity~ : String, metric~ : @ontology.VectorMetric, sql~ : String)
 }
 pub fn SqlPlanOp::op_tag(Self) -> PlanOpTag
 

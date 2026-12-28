@@ -1434,6 +1434,11 @@ fn eval_expr_checked(
       view.read_cell(entity, ctx.own_pk, col)
     @ontology.Expr::CauseCol(entity~, col~) =>
       view.read_cell(entity, ctx.cause_pk, col)
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      raise EngineError::SafetyViolation(
+        kind="INVALID_WRITE_EXPR",
+        detail="JoinCol(\{join_alias}.\{col}) is only valid in read queries",
+      )
     @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
       let rid_v = eval_expr_checked(view, row_id_expr, ctx)
       match sql_value_as_string(rid_v) {

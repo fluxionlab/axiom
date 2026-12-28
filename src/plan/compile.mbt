@@ -787,28 +787,9 @@ pub fn compile_modules(
     interaction_norm_actions.push(acts)
   }
 
-  // Validate Secret column projection prohibition in QuerySpecs.
-  for q in ctx.all_queries {
-    if !ctx.entities.contains(q.entity) {
-      raise PlanError::UnknownEntity(entity=q.entity, context="query:\{q.name}")
-    }
-    for pcol in q.projections {
-      let cr = @ontology.ColRef::new(pcol.entity(), pcol.col())
-      match ctx.columns.get(cr) {
-        Some(cdecl) =>
-          match cdecl.sensitivity {
-            @ontology.FieldSensitivity::Secret =>
-              raise PlanError::SecretColumnProjectionForbidden(
-                context="query_projection:\{q.name}",
-                entity=q.entity,
-                col=pcol.col(),
-              )
-            _ => ()
-          }
-        None => ()
-      }
-    }
-  }
+  // Validate declared vector indexes, policies, interaction OutcomeSpecs, and compile QuerySpecs.
+  validate_vector_indexes_policies_and_outcomes(ctx, all_policies)
+  let compiled_queries = validate_and_compile_queries(ctx, all_policies)
 
   // Pass 2: Graph 1 derived column acyclicity & multi-hop transitive closure.
   let (derived_graph, _, closure_map) = validate_and_build_graph1(ctx)
@@ -891,7 +872,7 @@ pub fn compile_modules(
   }
 
   // Pass 7: Automatic composite index synthesis.
-  let indexes = synthesize_indexes(ctx, all_norm_decls)
+  let indexes = synthesize_indexes(ctx, all_norm_decls, compiled_queries)
 
   // Pass 8: Additional non-blocking listing diagnostics (unequal-depth diamonds, cross-derived reads, WAR cycles, mixed fold+set).
   for entry in derived_graph.direct_deps {
@@ -956,6 +937,7 @@ pub fn compile_modules(
     cascade_graph,
     table_write_graph,
     interactions: ReadOnlyArray::from_array(compiled_interactions),
+    compiled_queries: ReadOnlyArray::from_array(compiled_queries),
     listing_items: ReadOnlyArray::from_array(ctx.listing_items),
   }
 }

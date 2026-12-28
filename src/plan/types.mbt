@@ -180,6 +180,31 @@ pub(all) struct CompiledInteractionPlan {
 }
 
 ///|
+/// Static execution mode for a `pgvector` `Nearest` query (D-07.2, codex-review-r4 #12).
+/// - `AuthorizedExact` (Mode A): `WITH "auth_rows" AS MATERIALIZED (...) ORDER BY dist ASC, id COLLATE "C" ASC LIMIT k`
+/// - `HnswApprox` (Mode B): HNSW index scan (strictly public table or exclusive per-partition partial HNSW)
+#derive(Eq, Debug)
+pub(all) enum NearestExecutionMode {
+  AuthorizedExact
+  HnswApprox(index_name~ : String, partition_where~ : String?)
+}
+
+///|
+/// Compiled read-only query plan including resolved policies, cursor anchor fallback,
+/// and dual-mode `Nearest` selection.
+#derive(Eq, Debug)
+pub(all) struct CompiledQueryPlan {
+  name : String
+  entity : String
+  applicable_policies : ReadOnlyArray[@ontology.PolicySpec]
+  has_row_excluding_policy : Bool
+  has_erasable_sort_col : Bool
+  cursor_fallback_to_immutable_anchor : Bool
+  nearest_mode : NearestExecutionMode?
+  effective_order_by : ReadOnlyArray[(String, @ontology.SortDir)]
+}
+
+///|
 /// Structured diagnostic entry included in `CompiledPlan::listing()`.
 #derive(Eq, Debug)
 pub(all) struct ListingItem {
@@ -206,6 +231,7 @@ pub struct CompiledPlan {
   priv cascade_graph : CascadeGraphPlan
   priv table_write_graph : TableWriteGraphPlan
   priv interactions : ReadOnlyArray[CompiledInteractionPlan]
+  priv compiled_queries : ReadOnlyArray[CompiledQueryPlan]
   priv listing_items : ReadOnlyArray[ListingItem]
 }
 
@@ -277,6 +303,39 @@ pub fn CompiledPlan::queries(
   self : CompiledPlan,
 ) -> ReadOnlyArray[@ontology.QuerySpec] {
   self.queries
+}
+
+///|
+pub fn CompiledPlan::query_spec(
+  self : CompiledPlan,
+  name : String,
+) -> @ontology.QuerySpec? {
+  for q in self.queries {
+    if q.name == name {
+      return Some(q)
+    }
+  }
+  None
+}
+
+///|
+pub fn CompiledPlan::compiled_queries(
+  self : CompiledPlan,
+) -> ReadOnlyArray[CompiledQueryPlan] {
+  self.compiled_queries
+}
+
+///|
+pub fn CompiledPlan::compiled_query(
+  self : CompiledPlan,
+  name : String,
+) -> CompiledQueryPlan? {
+  for cq in self.compiled_queries {
+    if cq.name == name {
+      return Some(cq)
+    }
+  }
+  None
 }
 
 ///|

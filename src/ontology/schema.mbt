@@ -263,6 +263,29 @@ pub fn[E] EntityAuthority::define_gate(
 }
 
 ///|
+/// Declarative physical PostgreSQL `pgvector` HNSW index specification on an entity.
+/// `partition_pred: Some((col, literal))` declares a physically isolated per-partition
+/// partial HNSW index (`WHERE "col" = 'literal'`).
+/// `partition_pred: None` declares a shared global HNSW index.
+#derive(Eq, Debug)
+pub(all) struct VectorIndexDecl {
+  name : String
+  vector_col : String
+  metric : VectorMetric
+  partition_pred : (String, String)?
+}
+
+///|
+pub fn VectorIndexDecl::new(
+  name~ : String,
+  vector_col~ : String,
+  metric~ : VectorMetric,
+  partition_pred~ : (String, String)? = None,
+) -> VectorIndexDecl {
+  { name, vector_col, metric, partition_pred, }
+}
+
+///|
 /// Immutable target-owned specification of an entity for `SchemaModule` assembly
 /// (constructed exclusively via `EntityAuthority::build_spec`).
 #derive(Eq, Debug)
@@ -276,6 +299,7 @@ pub struct EntitySpec {
   priv foreign_keys : ReadOnlyArray[ForeignKeyConstraint]
   priv derived : ReadOnlyArray[DerivedColumnDecl]
   priv gates : ReadOnlyArray[GateDecl]
+  priv vector_indexes : ReadOnlyArray[VectorIndexDecl]
 }
 
 ///|
@@ -330,6 +354,13 @@ pub fn EntitySpec::gates(self : EntitySpec) -> ReadOnlyArray[GateDecl] {
 }
 
 ///|
+pub fn EntitySpec::vector_indexes(
+  self : EntitySpec,
+) -> ReadOnlyArray[VectorIndexDecl] {
+  self.vector_indexes
+}
+
+///|
 /// Freezes an entity's complete immutable specification from its `EntityAuthority[E]`.
 pub fn[E] EntityAuthority::build_spec(
   self : EntityAuthority[E],
@@ -339,6 +370,7 @@ pub fn[E] EntityAuthority::build_spec(
   foreign_keys~ : Array[ForeignKeyConstraint] = [],
   derived~ : Array[DerivedColumnDecl] = [],
   gates~ : Array[GateDecl] = [],
+  vector_indexes~ : Array[VectorIndexDecl] = [],
 ) -> EntitySpec {
   // Automatically collect FKs declared via ImmutableRefRole / mutable_ref_target if not duplicated
   let fk_list : Array[ForeignKeyConstraint] = foreign_keys.copy()
@@ -388,6 +420,7 @@ pub fn[E] EntityAuthority::build_spec(
     foreign_keys: ReadOnlyArray::from_array(fk_list),
     derived: ReadOnlyArray::from_array(derived),
     gates: ReadOnlyArray::from_array(gates),
+    vector_indexes: ReadOnlyArray::from_array(vector_indexes),
   }
 }
 
@@ -1049,25 +1082,158 @@ pub(all) struct PolicySpec {
 }
 
 ///|
-/// Vector nearest-neighbor query ordering descriptor.
+pub fn PolicySpec::new(
+  name~ : String,
+  entity~ : String,
+  mode~ : PolicyMode = PolicyMode::Allow,
+  shows_cols~ : Array[String] = [],
+  predicate~ : PolicyExpr,
+) -> PolicySpec {
+  {
+    name,
+    entity,
+    mode,
+    shows_cols: ReadOnlyArray::from_array(shows_cols),
+    predicate,
+  }
+}
+
+///|
+/// Single left-join hop in a multi-hop read query path:
+/// `LEFT JOIN "<target_entity>" AS "<alias>" ON "<from_alias>"."<from_fk_col>" = "<alias>"."<target_ref_col>"`.
+/// `from_alias == ""` or `"t"` references the root query entity table.
+#derive(Eq, Debug)
+pub(all) struct QueryJoinHop {
+  join_alias : String
+  from_alias : String
+  from_fk_col : String
+  target_entity : String
+  target_ref_col : String
+}
+
+///|
+pub fn QueryJoinHop::new(
+  join_alias~ : String,
+  from_alias~ : String = "",
+  from_fk_col~ : String,
+  target_entity~ : String,
+  target_ref_col~ : String = "id",
+) -> QueryJoinHop {
+  { join_alias, from_alias, from_fk_col, target_entity, target_ref_col, }
+}
+
+///|
+/// Supported read-side `GROUP BY` aggregate operators.
+#derive(Eq, Debug)
+pub(all) enum QueryAggOp {
+  CountAll
+  CountCol(col~ : String)
+  Sum(col~ : String, out_precision~ : Int32?, out_scale~ : Int32?)
+  Min(col~ : String)
+  Max(col~ : String)
+  Avg(
+    col~ : String,
+    rounding~ : RoundingMode,
+    out_precision~ : Int32,
+    out_scale~ : Int32,
+  )
+}
+
+///|
+/// Named aggregate output column in a `GROUP BY` / aggregate read query.
+#derive(Eq, Debug)
+pub(all) struct QueryAggCol {
+  output_name : String
+  op : QueryAggOp
+}
+
+///|
+pub fn QueryAggCol::new(output_name~ : String, op~ : QueryAggOp) -> QueryAggCol {
+  { output_name, op, }
+}
+
+///|
+/// Vector nearest-neighbor query ordering descriptor (Mode A exact vs Mode B HNSW).
 #derive(Eq, Debug)
 pub(all) struct NearestSpec {
   vector_col : String
   metric : VectorMetric
+  param_name : String
   limit : Int32
+  ann_k : Int32
+  partition_literal : (String, String)?
+  force_exact : Bool
 }
 
 ///|
-/// Declarative read-only query specification.
+pub fn NearestSpec::new(
+  vector_col~ : String,
+  metric~ : VectorMetric,
+  param_name~ : String = "query_vec",
+  limit~ : Int32,
+  ann_k~ : Int32 = 0,
+  partition_literal~ : (String, String)? = None,
+  force_exact~ : Bool = false,
+) -> NearestSpec {
+  let eff_ann_k = if ann_k > 0 { ann_k } else { limit * 2 }
+  {
+    vector_col,
+    metric,
+    param_name,
+    limit,
+    ann_k: eff_ann_k,
+    partition_literal,
+    force_exact,
+  }
+}
+
+///|
+/// Declarative read-only query specification compiled to a single `WITH ... SELECT` statement.
 #derive(Eq, Debug)
 pub(all) struct QuerySpec {
   name : String
   entity : String
+  params : ReadOnlyArray[ParamDecl]
+  joins : ReadOnlyArray[QueryJoinHop]
   filter : QueryFilter?
   projections : ReadOnlyArray[ProjectedCol]
+  join_projections : ReadOnlyArray[(String, String, String)]
   order_by : ReadOnlyArray[(String, SortDir)]
   group_by : ReadOnlyArray[String]
+  aggregates : ReadOnlyArray[QueryAggCol]
   nearest : NearestSpec?
+  limit : Int32?
+}
+
+///|
+pub fn QuerySpec::new(
+  name~ : String,
+  entity~ : String,
+  params~ : Array[ParamDecl] = [],
+  joins~ : Array[QueryJoinHop] = [],
+  filter~ : QueryFilter? = None,
+  projections~ : Array[ProjectedCol] = [],
+  join_projections~ : Array[(String, String, String)] = [],
+  order_by~ : Array[(String, SortDir)] = [],
+  group_by~ : Array[String] = [],
+  aggregates~ : Array[QueryAggCol] = [],
+  nearest~ : NearestSpec? = None,
+  limit~ : Int32? = None,
+) -> QuerySpec {
+  {
+    name,
+    entity,
+    params: ReadOnlyArray::from_array(params),
+    joins: ReadOnlyArray::from_array(joins),
+    filter,
+    projections: ReadOnlyArray::from_array(projections),
+    join_projections: ReadOnlyArray::from_array(join_projections),
+    order_by: ReadOnlyArray::from_array(order_by),
+    group_by: ReadOnlyArray::from_array(group_by),
+    aggregates: ReadOnlyArray::from_array(aggregates),
+    nearest,
+    limit,
+  }
 }
 
 ///|

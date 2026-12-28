@@ -1,0 +1,971 @@
+///|
+fn plan_quote_ident(ident : String) -> String {
+  let buf = StringBuilder()
+  buf.write_char('"')
+  for ch in ident {
+    if ch == '"' {
+      buf.write_string("\"\"")
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  buf.write_char('"')
+  buf.to_string()
+}
+
+///|
+fn plan_quote_lit(s : String) -> String {
+  let buf = StringBuilder()
+  buf.write_char('\'')
+  for ch in s {
+    if ch == '\'' {
+      buf.write_string("''")
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  buf.write_char('\'')
+  buf.to_string()
+}
+
+///|
+fn format_partition_where(col : String, lit : String) -> String {
+  "(\{plan_quote_ident(col)} = \{plan_quote_lit(lit)})"
+}
+
+///|
+/// Checks whether a `PolicyExpr` references only columns belonging to `pcol` on `entity`
+/// (with no cross-entity `Has`, `IsLive`, `OnlyToExclude`, `DenyAll`, or other columns).
+fn policy_expr_is_partition_only(
+  p : @ontology.PolicyExpr,
+  entity : String,
+  pcol : String,
+) -> Bool {
+  match p {
+    @ontology.PolicyExpr::AllowAll => true
+    @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::Has(..)
+    | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::OnlyToExclude => false
+    @ontology.PolicyExpr::OnlyBy(col~) => col == pcol
+    @ontology.PolicyExpr::Predicate(expr) => {
+      let reads = @ontology.extract_expr_reads(expr)
+      if reads.length() == 0 {
+        return false
+      }
+      for cr in reads {
+        if cr.entity != entity || cr.col != pcol {
+          return false
+        }
+      }
+      true
+    }
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
+      policy_expr_is_partition_only(a, entity, pcol) &&
+      policy_expr_is_partition_only(b, entity, pcol)
+    @ontology.PolicyExpr::Not(inner) =>
+      policy_expr_is_partition_only(inner, entity, pcol)
+  }
+}
+
+///|
+/// Collects root-entity equality filter column names (`TargetCol(entity, col) = ...`)
+/// from an expression for automatic B-Tree index synthesis.
+fn collect_eq_cols_from_expr(
+  expr : @ontology.Expr,
+  entity : String,
+  seen : Map[String, Bool],
+  out : Array[String],
+) -> Unit {
+  match expr {
+    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) => {
+      collect_eq_cols_from_expr(l, entity, seen, out)
+      collect_eq_cols_from_expr(r, entity, seen, out)
+    }
+    @ontology.Expr::Binary(@ontology.BinaryOp::Eq, l, r) => {
+      match l {
+        @ontology.Expr::TargetCol(entity=e, col~) =>
+          if e == entity && col != "id" && !seen.contains(col) {
+            seen[col] = true
+            out.push(col)
+          }
+        _ => ()
+      }
+      match r {
+        @ontology.Expr::TargetCol(entity=e, col~) =>
+          if e == entity && col != "id" && !seen.contains(col) {
+            seen[col] = true
+            out.push(col)
+          }
+        _ => ()
+      }
+    }
+    _ => ()
+  }
+}
+
+///|
+fn collect_eq_cols_from_policy(
+  p : @ontology.PolicyExpr,
+  entity : String,
+  seen : Map[String, Bool],
+  out : Array[String],
+) -> Unit {
+  match p {
+    @ontology.PolicyExpr::Predicate(expr) =>
+      collect_eq_cols_from_expr(expr, entity, seen, out)
+    @ontology.PolicyExpr::OnlyBy(col~) =>
+      if col != "id" && !seen.contains(col) {
+        seen[col] = true
+        out.push(col)
+      }
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+      collect_eq_cols_from_policy(a, entity, seen, out)
+      collect_eq_cols_from_policy(b, entity, seen, out)
+    }
+    _ => ()
+  }
+}
+
+///|
+/// Computes the visible column allowlist across all policies on `entity`.
+/// Returns `None` if visibility is unrestricted (no policy restricts `shows_cols`),
+/// or `Some(allowed_map)` containing the intersection across all disjunctive allow policies.
+fn compute_entity_visible_cols(
+  policies : Array[@ontology.PolicySpec],
+  entity : String,
+) -> (Bool, Map[String, Bool]?) {
+  let allow_policies : Array[@ontology.PolicySpec] = []
+  let mut has_count_only = false
+  for p in policies {
+    if p.entity != entity {
+      continue
+    }
+    match p.mode {
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+        allow_policies.push(p)
+      @ontology.PolicyMode::CountOnly => has_count_only = true
+      @ontology.PolicyMode::OnlyToExclude => ()
+    }
+  }
+  if allow_policies.length() == 0 {
+    if has_count_only {
+      return (true, Some(Map([])))
+    }
+    return (false, None)
+  }
+  let mut has_any_shows = false
+  for p in allow_policies {
+    if p.shows_cols.length() > 0 {
+      has_any_shows = true
+      break
+    }
+  }
+  if !has_any_shows {
+    return (false, None)
+  }
+  // Intersection across all disjunctive allow policies (D-09.2 Q2)
+  let mut inter : Map[String, Bool]? = None
+  for p in allow_policies {
+    let pset : Map[String, Bool] = Map([])
+    for c in p.shows_cols {
+      pset[c] = true
+    }
+    match inter {
+      None => inter = Some(pset)
+      Some(cur) => {
+        let next : Map[String, Bool] = Map([])
+        for k, _ in cur {
+          if pset.contains(k) {
+            next[k] = true
+          }
+        }
+        inter = Some(next)
+      }
+    }
+  }
+  (false, inter)
+}
+
+///|
+fn check_col_not_secret_and_visible(
+  ctx : CompileCtx,
+  context : String,
+  query_name : String,
+  entity : String,
+  col : String,
+  visible_cols : Map[String, Bool]?,
+  is_outcome~ : Bool = false,
+) -> Unit raise PlanError {
+  if col == "id" || col == "_version" {
+    return
+  }
+  let cr = @ontology.ColRef::new(entity, col)
+  match ctx.columns.get(cr) {
+    None => raise PlanError::UnknownColumn(entity~, col~, context~)
+    Some(cdecl) => {
+      match cdecl.sensitivity {
+        @ontology.FieldSensitivity::Secret =>
+          raise PlanError::SecretColumnProjectionForbidden(
+            context~,
+            entity~,
+            col~,
+          )
+        _ => ()
+      }
+      match visible_cols {
+        Some(allowed) =>
+          if !allowed.contains(col) {
+            if is_outcome {
+              raise PlanError::OutcomeColumnNotVisible(
+                interaction=query_name,
+                entity~,
+                col~,
+              )
+            } else {
+              raise PlanError::QueryColumnNotVisible(
+                query=query_name,
+                entity~,
+                col~,
+              )
+            }
+          }
+        None => ()
+      }
+    }
+  }
+}
+
+///|
+fn validate_query_expr(
+  ctx : CompileCtx,
+  query_name : String,
+  root_entity : String,
+  join_entities : Map[String, String],
+  root_visible_cols : Map[String, Bool]?,
+  all_policies : Array[@ontology.PolicySpec],
+  expr : @ontology.Expr,
+) -> Unit raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(_)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetCol(entity~, col~) => {
+      if entity != root_entity {
+        raise PlanError::InvalidQuerySpec(
+          query=query_name,
+          reason="filter TargetCol entity '\{entity}' does not match query entity '\{root_entity}'",
+        )
+      }
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_filter:\{query_name}",
+        query_name,
+        entity,
+        col,
+        root_visible_cols,
+      )
+    }
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      match join_entities.get(join_alias) {
+        None =>
+          raise PlanError::InvalidQuerySpec(
+            query=query_name,
+            reason="unknown join alias '\{join_alias}' in query expression",
+          )
+        Some(jent) => {
+          let (_, jvis) = compute_entity_visible_cols(all_policies, jent)
+          check_col_not_secret_and_visible(
+            ctx,
+            "query_join_filter:\{query_name}",
+            query_name,
+            jent,
+            col,
+            jvis,
+          )
+        }
+      }
+    @ontology.Expr::CauseCol(..) =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="CauseCol is not valid in read query expressions",
+      )
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        row_id_expr,
+      )
+      let (_, evis) = compute_entity_visible_cols(all_policies, entity)
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_entity_col:\{query_name}",
+        query_name,
+        entity,
+        col,
+        evis,
+      )
+    }
+    @ontology.Expr::Unary(_, inner) =>
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        inner,
+      )
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        lhs,
+      )
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        rhs,
+      )
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        cond,
+      )
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        then_expr,
+      )
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        else_expr,
+      )
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      // `VisibleOr` permits reading a partially-visible non-Secret column with a fallback
+      for cr in @ontology.extract_expr_reads(col_expr) {
+        if cr.col != "id" {
+          match ctx.columns.get(cr) {
+            None =>
+              raise PlanError::UnknownColumn(
+                entity=cr.entity,
+                col=cr.col,
+                context="query_visible_or:\{query_name}",
+              )
+            Some(cdecl) =>
+              match cdecl.sensitivity {
+                @ontology.FieldSensitivity::Secret =>
+                  raise PlanError::SecretColumnProjectionForbidden(
+                    context="query_visible_or:\{query_name}",
+                    entity=cr.entity,
+                    col=cr.col,
+                  )
+                _ => ()
+              }
+          }
+        }
+      }
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        fallback,
+      )
+    }
+  }
+}
+
+///|
+/// Validates all `EntitySpec.vector_indexes`, `PolicySpec`s, and `InteractionDecl.outcome`s.
+fn validate_vector_indexes_policies_and_outcomes(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+) -> Unit raise PlanError {
+  // 1. Validate declared vector indexes on every entity
+  for ent_name in ctx.entity_names {
+    let ent = ctx.entities[ent_name]
+    let seen_names : Map[String, Bool] = Map([])
+    for vi in ent.vector_indexes() {
+      if seen_names.contains(vi.name) {
+        raise PlanError::InvalidVectorIndexDeclaration(
+          entity=ent_name,
+          index=vi.name,
+          reason="duplicate vector index name",
+        )
+      }
+      seen_names[vi.name] = true
+      let vcr = @ontology.ColRef::new(ent_name, vi.vector_col)
+      match ctx.columns.get(vcr) {
+        Some(cdecl) =>
+          match cdecl.value_type {
+            @ontology.ColumnValueType::Vector(..) => ()
+            _ =>
+              raise PlanError::InvalidVectorIndexDeclaration(
+                entity=ent_name,
+                index=vi.name,
+                reason="column '\{vi.vector_col}' is not a Vector column",
+              )
+          }
+        None =>
+          raise PlanError::UnknownColumn(
+            entity=ent_name,
+            col=vi.vector_col,
+            context="vector_index:\{vi.name}",
+          )
+      }
+      match vi.partition_pred {
+        Some((pcol, _)) =>
+          match ctx.columns.get(@ontology.ColRef::new(ent_name, pcol)) {
+            None =>
+              raise PlanError::UnknownColumn(
+                entity=ent_name,
+                col=pcol,
+                context="vector_index_partition:\{vi.name}",
+              )
+            Some(pcdecl) =>
+              match pcdecl.value_type {
+                @ontology.ColumnValueType::Vector(..)
+                | @ontology.ColumnValueType::Bytes
+                | @ontology.ColumnValueType::Json =>
+                  raise PlanError::InvalidVectorIndexDeclaration(
+                    entity=ent_name,
+                    index=vi.name,
+                    reason="partition predicate column '\{pcol}' must be scalar",
+                  )
+                _ => ()
+              }
+          }
+        None => ()
+      }
+    }
+  }
+
+  // 2. Validate policies
+  for pol in all_policies {
+    if !ctx.entities.contains(pol.entity) {
+      raise PlanError::UnknownEntity(
+        entity=pol.entity,
+        context="policy:\{pol.name}",
+      )
+    }
+    for col in pol.shows_cols {
+      if col != "id" &&
+        col != "_version" &&
+        !ctx.columns.contains(@ontology.ColRef::new(pol.entity, col)) {
+        raise PlanError::UnknownColumn(
+          entity=pol.entity,
+          col~,
+          context="policy_shows:\{pol.name}",
+        )
+      }
+    }
+    match pol.mode {
+      @ontology.PolicyMode::OnlyBy(col~) =>
+        if col != "id" &&
+          !ctx.columns.contains(@ontology.ColRef::new(pol.entity, col)) {
+          raise PlanError::UnknownColumn(
+            entity=pol.entity,
+            col~,
+            context="policy_only_by:\{pol.name}",
+          )
+        }
+      _ => ()
+    }
+  }
+
+  // 3. Validate all 4 constructors of `OutcomeSpec` on every interaction (D-07.3)
+  for inter in ctx.all_interactions {
+    match inter.outcome {
+      @ontology.OutcomeSpec::Unit => ()
+      @ontology.OutcomeSpec::CreatedIds(entity~) =>
+        if !ctx.entities.contains(entity) {
+          raise PlanError::UnknownEntity(
+            entity~,
+            context="interaction_outcome:\{inter.name}",
+          )
+        }
+      @ontology.OutcomeSpec::UpdatedVersion(entity~) =>
+        if !ctx.entities.contains(entity) {
+          raise PlanError::UnknownEntity(
+            entity~,
+            context="interaction_outcome:\{inter.name}",
+          )
+        }
+      @ontology.OutcomeSpec::Projected(entity~, cols~) => {
+        if !ctx.entities.contains(entity) {
+          raise PlanError::UnknownEntity(
+            entity~,
+            context="interaction_outcome:\{inter.name}",
+          )
+        }
+        let (count_only_mode, visible_cols) = compute_entity_visible_cols(
+          all_policies, entity,
+        )
+        if count_only_mode {
+          raise PlanError::OutcomeColumnNotVisible(
+            interaction=inter.name,
+            entity~,
+            col="id",
+          )
+        }
+        for pcol in cols {
+          if pcol.entity() != entity {
+            raise PlanError::UnknownEntity(
+              entity=pcol.entity(),
+              context="interaction_outcome_col:\{inter.name}",
+            )
+          }
+          check_col_not_secret_and_visible(
+            ctx,
+            "interaction_outcome:\{inter.name}",
+            inter.name,
+            entity,
+            pcol.col(),
+            visible_cols,
+            is_outcome=true,
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Validates all `QuerySpec`s and builds `CompiledQueryPlan`s including dual-mode
+/// `Nearest` Mode A vs Mode B static decision (`D-07.2`, `codex-review-r4 #12`).
+fn validate_and_compile_queries(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+) -> Array[CompiledQueryPlan] raise PlanError {
+  let out : Array[CompiledQueryPlan] = []
+  let seen_q : Map[String, Bool] = Map([])
+
+  for q in ctx.all_queries {
+    if seen_q.contains(q.name) {
+      raise PlanError::DuplicateQueryDeclaration(query=q.name)
+    }
+    seen_q[q.name] = true
+    let root_spec = match ctx.entities.get(q.entity) {
+      None =>
+        raise PlanError::UnknownEntity(
+          entity=q.entity,
+          context="query:\{q.name}",
+        )
+      Some(s) => s
+    }
+
+    // Collect applicable policies on root entity
+    let app_policies : Array[@ontology.PolicySpec] = []
+    let mut has_row_excluding_policy = false
+    for pol in all_policies {
+      if pol.entity == q.entity {
+        app_policies.push(pol)
+        match pol.mode {
+          @ontology.PolicyMode::Allow =>
+            if pol.predicate != @ontology.PolicyExpr::AllowAll {
+              has_row_excluding_policy = true
+            }
+          _ => has_row_excluding_policy = true
+        }
+      }
+    }
+    let (count_only_mode, root_visible_cols) = compute_entity_visible_cols(
+      all_policies,
+      q.entity,
+    )
+
+    // Validate multi-hop `LEFT JOIN` path chain
+    let join_entities : Map[String, String] = Map([])
+    for hop in q.joins {
+      if hop.join_alias == "" ||
+        hop.join_alias == "t" ||
+        join_entities.contains(hop.join_alias) {
+        raise PlanError::InvalidQuerySpec(
+          query=q.name,
+          reason="invalid or duplicate join alias '\{hop.join_alias}'",
+        )
+      }
+      let from_ent = if hop.from_alias == "" || hop.from_alias == "t" {
+        q.entity
+      } else {
+        match join_entities.get(hop.from_alias) {
+          Some(fe) => fe
+          None =>
+            raise PlanError::InvalidQuerySpec(
+              query=q.name,
+              reason="join hop '\{hop.join_alias}' references unknown prior alias '\{hop.from_alias}'",
+            )
+        }
+      }
+      if hop.from_fk_col != "id" &&
+        !ctx.columns.contains(@ontology.ColRef::new(from_ent, hop.from_fk_col)) {
+        raise PlanError::UnknownColumn(
+          entity=from_ent,
+          col=hop.from_fk_col,
+          context="query_join_fk:\{q.name}",
+        )
+      }
+      if !ctx.entities.contains(hop.target_entity) {
+        raise PlanError::UnknownEntity(
+          entity=hop.target_entity,
+          context="query_join_target:\{q.name}",
+        )
+      }
+      if hop.target_ref_col != "id" &&
+        !ctx.columns.contains(
+          @ontology.ColRef::new(hop.target_entity, hop.target_ref_col),
+        ) {
+        raise PlanError::UnknownColumn(
+          entity=hop.target_entity,
+          col=hop.target_ref_col,
+          context="query_join_ref:\{q.name}",
+        )
+      }
+      join_entities[hop.join_alias] = hop.target_entity
+    }
+
+    // Validate projections
+    let is_group_query = q.group_by.length() > 0 || q.aggregates.length() > 0
+    if count_only_mode && (!is_group_query || q.projections.length() > 0) {
+      raise PlanError::InvalidQuerySpec(
+        query=q.name,
+        reason="count-only policy forbids row-returning projections",
+      )
+    }
+    for pcol in q.projections {
+      if pcol.entity() != q.entity {
+        raise PlanError::InvalidQuerySpec(
+          query=q.name,
+          reason="projection column '\{pcol.entity()}.\{pcol.col()}' does not belong to root entity '\{q.entity}'",
+        )
+      }
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_projection:\{q.name}",
+        q.name,
+        q.entity,
+        pcol.col(),
+        root_visible_cols,
+      )
+    }
+    for jp in q.join_projections {
+      let (jalias, jcol, _) = jp
+      match join_entities.get(jalias) {
+        None =>
+          raise PlanError::InvalidQuerySpec(
+            query=q.name,
+            reason="join_projection references unknown join alias '\{jalias}'",
+          )
+        Some(jent) => {
+          let (_, jvis) = compute_entity_visible_cols(all_policies, jent)
+          check_col_not_secret_and_visible(
+            ctx,
+            "query_join_projection:\{q.name}",
+            q.name,
+            jent,
+            jcol,
+            jvis,
+          )
+        }
+      }
+    }
+
+    // Validate filter expression
+    match q.filter {
+      Some(qf) =>
+        validate_query_expr(
+          ctx,
+          q.name,
+          q.entity,
+          join_entities,
+          root_visible_cols,
+          all_policies,
+          qf.expr(),
+        )
+      None => ()
+    }
+
+    // Validate GROUP BY and aggregates
+    for gcol in q.group_by {
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_group_by:\{q.name}",
+        q.name,
+        q.entity,
+        gcol,
+        root_visible_cols,
+      )
+    }
+    for agg in q.aggregates {
+      match agg.op {
+        @ontology.QueryAggOp::CountAll => ()
+        @ontology.QueryAggOp::CountCol(col~)
+        | @ontology.QueryAggOp::Sum(col~, ..)
+        | @ontology.QueryAggOp::Min(col~)
+        | @ontology.QueryAggOp::Max(col~) =>
+          check_col_not_secret_and_visible(
+            ctx,
+            "query_aggregate:\{q.name}",
+            q.name,
+            q.entity,
+            col,
+            root_visible_cols,
+          )
+        @ontology.QueryAggOp::Avg(col~, out_precision~, out_scale~, ..) => {
+          check_col_not_secret_and_visible(
+            ctx,
+            "query_aggregate:\{q.name}",
+            q.name,
+            q.entity,
+            col,
+            root_visible_cols,
+          )
+          if out_precision < 1 ||
+            out_precision > 18 ||
+            out_scale < 0 ||
+            out_scale > out_precision {
+            raise PlanError::InvalidQuerySpec(
+              query=q.name,
+              reason="AVG out_precision/out_scale (\{out_precision}, \{out_scale}) out of valid Decimal(1..18) bounds",
+            )
+          }
+          match ctx.columns.get(@ontology.ColRef::new(q.entity, col)) {
+            Some(cdecl) =>
+              match cdecl.value_type {
+                @ontology.ColumnValueType::Int64
+                | @ontology.ColumnValueType::Decimal(..) => ()
+                _ =>
+                  raise PlanError::InvalidQuerySpec(
+                    query=q.name,
+                    reason="AVG column '\{col}' must be Int64 or Decimal",
+                  )
+              }
+            None => ()
+          }
+        }
+      }
+    }
+
+    // Validate ORDER BY and detect erasable Personal sort column fallback
+    let mut has_erasable_sort_col = false
+    let eff_order : Array[(String, @ontology.SortDir)] = []
+    for ob in q.order_by {
+      let (ocol, odir) = ob
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_order_by:\{q.name}",
+        q.name,
+        q.entity,
+        ocol,
+        root_visible_cols,
+      )
+      if ocol != "id" {
+        match ctx.columns.get(@ontology.ColRef::new(q.entity, ocol)) {
+          Some(cdecl) =>
+            match cdecl.sensitivity {
+              @ontology.FieldSensitivity::Personal(..) =>
+                has_erasable_sort_col = true
+              _ => ()
+            }
+          None => ()
+        }
+        eff_order.push((ocol, odir))
+      }
+    }
+    if has_erasable_sort_col {
+      ctx.listing_items.push({
+        category: "cursor_immutable_anchor_fallback",
+        subject: "\{q.entity}:\{q.name}",
+        detail: "order_by references erasable Personal column; cursor continuation falls back to immutable id anchor",
+      })
+    }
+
+    // Validate NearestSpec and determine Mode A (AuthorizedExact) vs Mode B (HnswApprox)
+    let nearest_mode : NearestExecutionMode? = match q.nearest {
+      None => None
+      Some(ns) => {
+        if is_group_query {
+          raise PlanError::InvalidQuerySpec(
+            query=q.name,
+            reason="cannot combine Nearest with GROUP BY or aggregates",
+          )
+        }
+        if ns.limit <= 0 {
+          raise PlanError::InvalidQuerySpec(
+            query=q.name,
+            reason="Nearest limit must be > 0",
+          )
+        }
+        if ns.ann_k < ns.limit {
+          raise PlanError::InvalidQuerySpec(
+            query=q.name,
+            reason="Nearest ann_k (\{ns.ann_k}) must be >= limit (\{ns.limit})",
+          )
+        }
+        let vcr = @ontology.ColRef::new(q.entity, ns.vector_col)
+        match ctx.columns.get(vcr) {
+          None =>
+            raise PlanError::UnknownColumn(
+              entity=q.entity,
+              col=ns.vector_col,
+              context="query_nearest:\{q.name}",
+            )
+          Some(cdecl) => {
+            match cdecl.sensitivity {
+              @ontology.FieldSensitivity::Secret =>
+                raise PlanError::SecretColumnProjectionForbidden(
+                  context="query_nearest:\{q.name}",
+                  entity=q.entity,
+                  col=ns.vector_col,
+                )
+              _ => ()
+            }
+            match cdecl.value_type {
+              @ontology.ColumnValueType::Vector(..) => ()
+              _ =>
+                raise PlanError::InvalidQuerySpec(
+                  query=q.name,
+                  reason="Nearest column '\{ns.vector_col}' is not a Vector column",
+                )
+            }
+          }
+        }
+        match ns.partition_literal {
+          Some((pcol, _)) =>
+            if pcol != "id" &&
+              !ctx.columns.contains(@ontology.ColRef::new(q.entity, pcol)) {
+              raise PlanError::UnknownColumn(
+                entity=q.entity,
+                col=pcol,
+                context="query_nearest_partition:\{q.name}",
+              )
+            }
+          None => ()
+        }
+
+        // Inspect physical VectorIndexDecls on `(q.entity, ns.vector_col)` (codex-review-r4 #12)
+        let mut has_global_hnsw = false
+        let mut has_any_partial_hnsw = false
+        let mut matching_partial_idx : @ontology.VectorIndexDecl? = None
+        let mut matching_global_idx : @ontology.VectorIndexDecl? = None
+        for vi in root_spec.vector_indexes() {
+          if vi.vector_col == ns.vector_col {
+            match vi.partition_pred {
+              None => {
+                has_global_hnsw = true
+                if vi.metric == ns.metric {
+                  matching_global_idx = Some(vi)
+                }
+              }
+              Some(pp) => {
+                has_any_partial_hnsw = true
+                match ns.partition_literal {
+                  Some(qpp) =>
+                    if pp == qpp && vi.metric == ns.metric {
+                      matching_partial_idx = Some(vi)
+                    }
+                  None => ()
+                }
+              }
+            }
+          }
+        }
+
+        let coexisting_global_and_partial = has_global_hnsw &&
+          has_any_partial_hnsw
+        if ns.force_exact {
+          ctx.listing_items.push({
+            category: "nearest_mode_a_fallback",
+            subject: "\{q.entity}:\{q.name}",
+            detail: "Mode A (AuthorizedExact): force_exact=true (deterministic exact distance sort)",
+          })
+          Some(NearestExecutionMode::AuthorizedExact)
+        } else if coexisting_global_and_partial {
+          ctx.listing_items.push({
+            category: "nearest_mode_a_fallback",
+            subject: "\{q.entity}:\{q.name}",
+            detail: "Mode A (AuthorizedExact): coexisting global + partial HNSW on \{q.entity}.\{ns.vector_col} forbids Mode B HNSW",
+          })
+          Some(NearestExecutionMode::AuthorizedExact)
+        } else if !has_row_excluding_policy &&
+          !has_any_partial_hnsw &&
+          q.filter is None &&
+          q.joins.length() == 0 &&
+          ns.partition_literal is None {
+          // Case B1: Public table with zero excluding policies
+          let idx_name = match matching_global_idx {
+            Some(vi) => vi.name
+            None => {
+              let msuf = match ns.metric {
+                @ontology.VectorMetric::Cosine => "cos"
+                @ontology.VectorMetric::L2 => "l2"
+              }
+              "idx_\{q.entity}_hnsw_\{ns.vector_col}_\{msuf}"
+            }
+          }
+          Some(
+            NearestExecutionMode::HnswApprox(
+              index_name=idx_name,
+              partition_where=None,
+            ),
+          )
+        } else if !has_global_hnsw &&
+          matching_partial_idx is Some(pidx) &&
+          ns.partition_literal is Some((pcol, plit)) &&
+          q.filter is None &&
+          q.joins.length() == 0 {
+          // Case B2: Exclusive per-partition partial HNSW with static literal partition predicate.
+          // Verify every policy on `q.entity` is strictly partition-only on `pcol` (no extra hidden-column policy).
+          let mut all_pol_partition_only = true
+          for pol in app_policies {
+            match pol.mode {
+              @ontology.PolicyMode::Allow =>
+                if !policy_expr_is_partition_only(pol.predicate, q.entity, pcol) {
+                  all_pol_partition_only = false
+                  break
+                }
+              _ => {
+                all_pol_partition_only = false
+                break
+              }
+            }
+          }
+          if all_pol_partition_only {
+            Some(
+              NearestExecutionMode::HnswApprox(
+                index_name=pidx.name,
+                partition_where=Some(format_partition_where(pcol, plit)),
+              ),
+            )
+          } else {
+            ctx.listing_items.push({
+              category: "nearest_mode_a_fallback",
+              subject: "\{q.entity}:\{q.name}",
+              detail: "Mode A (AuthorizedExact): non-partition row-excluding policy present on \{q.entity}",
+            })
+            Some(NearestExecutionMode::AuthorizedExact)
+          }
+        } else {
+          ctx.listing_items.push({
+            category: "nearest_mode_a_fallback",
+            subject: "\{q.entity}:\{q.name}",
+            detail: "Mode A (AuthorizedExact): row-excluding policy or non-literal partition predicate on \{q.entity}",
+          })
+          Some(NearestExecutionMode::AuthorizedExact)
+        }
+      }
+    }
+
+    out.push({
+      name: q.name,
+      entity: q.entity,
+      applicable_policies: ReadOnlyArray::from_array(app_policies),
+      has_row_excluding_policy,
+      has_erasable_sort_col,
+      cursor_fallback_to_immutable_anchor: has_erasable_sort_col,
+      nearest_mode,
+      effective_order_by: ReadOnlyArray::from_array(eff_order),
+    })
+  }
+
+  out
+}

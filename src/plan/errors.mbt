@@ -67,4 +67,17 @@ pub(all) suberror PlanError {
     entity~ : String,
     col~ : String,
   )
+  DuplicateQueryDeclaration(query~ : String)
+  InvalidQuerySpec(query~ : String, reason~ : String)
+  QueryColumnNotVisible(query~ : String, entity~ : String, col~ : String)
+  OutcomeColumnNotVisible(
+    interaction~ : String,
+    entity~ : String,
+    col~ : String,
+  )
+  InvalidVectorIndexDeclaration(
+    entity~ : String,
+    index~ : String,
+    reason~ : String,
+  )
 }

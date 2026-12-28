@@ -75,6 +75,26 @@ pub(all) enum SqlPlanOp {
   RecordReachedCause(sql~ : String)
   CleanupDispatchReached(sql~ : String)
   EnforceDeferredConstraints(sql~ : String)
+  ReadQuerySelect(query~ : String, entity~ : String, sql~ : String)
+  ReadQuerySeekCursor(
+    query~ : String,
+    entity~ : String,
+    null_mask~ : String,
+    sql~ : String,
+  )
+  ReadQueryGroupBy(query~ : String, entity~ : String, sql~ : String)
+  ReadQueryNearestExact(
+    query~ : String,
+    entity~ : String,
+    metric~ : @ontology.VectorMetric,
+    sql~ : String,
+  )
+  ReadQueryNearestHnsw(
+    query~ : String,
+    entity~ : String,
+    metric~ : @ontology.VectorMetric,
+    sql~ : String,
+  )
 }
 
 ///|
@@ -104,6 +124,11 @@ pub(all) enum PlanOpTag {
   RecordReachedCauseTag
   CleanupDispatchReachedTag
   EnforceDeferredConstraintsTag
+  ReadQuerySelectTag
+  ReadQuerySeekCursorTag
+  ReadQueryGroupByTag
+  ReadQueryNearestExactTag
+  ReadQueryNearestHnswTag
 }
 
 ///|
@@ -142,6 +167,11 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
       PlanOpTag::CleanupDispatchReachedTag
     SqlPlanOp::EnforceDeferredConstraints(..) =>
       PlanOpTag::EnforceDeferredConstraintsTag
+    SqlPlanOp::ReadQuerySelect(..) => PlanOpTag::ReadQuerySelectTag
+    SqlPlanOp::ReadQuerySeekCursor(..) => PlanOpTag::ReadQuerySeekCursorTag
+    SqlPlanOp::ReadQueryGroupBy(..) => PlanOpTag::ReadQueryGroupByTag
+    SqlPlanOp::ReadQueryNearestExact(..) => PlanOpTag::ReadQueryNearestExactTag
+    SqlPlanOp::ReadQueryNearestHnsw(..) => PlanOpTag::ReadQueryNearestHnswTag
   }
 }
 
@@ -260,6 +290,34 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
       sql="DELETE FROM \"_DispatchReached_\" WHERE \"tx_id\" = $1::bigint",
     ),
     SqlPlanOp::EnforceDeferredConstraints(sql="SET CONSTRAINTS ALL IMMEDIATE"),
+    SqlPlanOp::ReadQuerySelect(
+      query="sample_q",
+      entity="sample",
+      sql="WITH \"_base\" AS (SELECT t.\"id\" AS \"id\" FROM \"sample\" AS t WHERE TRUE) SELECT \"id\" FROM \"_base\" ORDER BY \"id\" COLLATE \"C\" ASC",
+    ),
+    SqlPlanOp::ReadQuerySeekCursor(
+      query="sample_q",
+      entity="sample",
+      null_mask="0",
+      sql="WITH \"_seek\" AS ((SELECT t.\"id\" AS \"id\", t.\"score\" AS \"_cur_0\", t.\"id\" AS \"_cur_id\" FROM \"sample\" AS t WHERE (t.\"score\" > $1::bigint) ORDER BY t.\"score\" ASC NULLS FIRST, t.\"id\" COLLATE \"C\" ASC LIMIT $2::integer) UNION ALL (SELECT t.\"id\" AS \"id\", t.\"score\" AS \"_cur_0\", t.\"id\" AS \"_cur_id\" FROM \"sample\" AS t WHERE (t.\"score\" = $1::bigint AND t.\"id\" COLLATE \"C\" > $3::text) ORDER BY t.\"score\" ASC NULLS FIRST, t.\"id\" COLLATE \"C\" ASC LIMIT $2::integer)) SELECT \"id\", \"_cur_0\", \"_cur_id\" FROM \"_seek\" ORDER BY \"_cur_0\" ASC NULLS FIRST, \"_cur_id\" COLLATE \"C\" ASC LIMIT $2::integer",
+    ),
+    SqlPlanOp::ReadQueryGroupBy(
+      query="sample_grp",
+      entity="sample",
+      sql="WITH \"_grp\" AS (SELECT t.\"dept\" AS \"dept\", COUNT(*) AS \"_a0\" FROM \"sample\" AS t WHERE TRUE GROUP BY t.\"dept\") SELECT \"_grp\".\"dept\" AS \"dept\", \"_grp\".\"_a0\" AS \"cnt\" FROM \"_grp\" ORDER BY \"_grp\".\"dept\" COLLATE \"C\" ASC NULLS FIRST",
+    ),
+    SqlPlanOp::ReadQueryNearestExact(
+      query="sample_near_exact",
+      entity="sample",
+      metric=@ontology.VectorMetric::Cosine,
+      sql="WITH \"auth_rows\" AS MATERIALIZED (SELECT t.\"id\" AS \"_row_id\", t.\"id\" AS \"id\", t.\"emb\" AS \"_vec\" FROM \"sample\" AS t WHERE t.\"tenant_id\" = $1::text AND t.\"emb\" IS NOT NULL) SELECT \"id\", (\"_vec\" <=> $2::vector) AS \"_dist\" FROM \"auth_rows\" ORDER BY (\"_vec\" <=> $2::vector) ASC, \"_row_id\" COLLATE \"C\" ASC LIMIT $3::integer",
+    ),
+    SqlPlanOp::ReadQueryNearestHnsw(
+      query="sample_near_hnsw",
+      entity="sample",
+      metric=@ontology.VectorMetric::L2,
+      sql="WITH \"_ann\" AS (SELECT t.\"id\" AS \"_row_id\", t.\"id\" AS \"id\", (t.\"emb\" <-> $1::vector) AS \"_dist\" FROM \"sample\" AS t WHERE TRUE ORDER BY t.\"emb\" <-> $1::vector ASC LIMIT $2::integer) SELECT \"id\", \"_dist\" FROM \"_ann\" ORDER BY \"_dist\" ASC, \"_row_id\" COLLATE \"C\" ASC LIMIT $3::integer",
+    ),
   ])
 }
 
@@ -290,6 +348,11 @@ pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
     PlanOpTag::RecordReachedCauseTag,
     PlanOpTag::CleanupDispatchReachedTag,
     PlanOpTag::EnforceDeferredConstraintsTag,
+    PlanOpTag::ReadQuerySelectTag,
+    PlanOpTag::ReadQuerySeekCursorTag,
+    PlanOpTag::ReadQueryGroupByTag,
+    PlanOpTag::ReadQueryNearestExactTag,
+    PlanOpTag::ReadQueryNearestHnswTag,
   ])
 }
 
@@ -303,6 +366,7 @@ pub(all) struct CompiledSqlBundle {
   ivm_ops : ReadOnlyArray[SqlPlanOp]
   gate_ops : ReadOnlyArray[SqlPlanOp]
   interaction_ops : ReadOnlyArray[(String, ReadOnlyArray[SqlPlanOp])]
+  query_ops : ReadOnlyArray[(String, SqlPlanOp)]
   has_deferred_constraints : Bool
   internal_seal : Int32
 }

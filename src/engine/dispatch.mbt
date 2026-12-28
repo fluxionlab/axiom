@@ -62,7 +62,13 @@ pub async fn Engine::seed_rows(
   }
   buf.write_string(") SELECT b.row_id")
   for i = 0; i < non_derived.length(); i = i + 1 {
-    buf.write_string(", b.c\{i}")
+    buf.write_string(", ")
+    buf.write_string(
+      @sql_compiler.pg_cast_from_array_elem(
+        "b.c\{i}",
+        non_derived[i].value_type,
+      ),
+    )
   }
   buf.write_string(" FROM UNNEST($1::text[]")
   for i = 0; i < non_derived.length(); i = i + 1 {
@@ -4185,7 +4191,15 @@ async fn Engine::execute_dispatch_body_in_tx(
   let outcome : DispatchOutcome = match inter_decl.outcome {
     @ontology.OutcomeSpec::Unit => DispatchOutcome::Unit
     @ontology.OutcomeSpec::CreatedIds(entity~) => {
-      let ids = created_ids_by_ent.get(entity).unwrap_or([])
+      let raw_ids = created_ids_by_ent.get(entity).unwrap_or([])
+      let seen_ids : Map[String, Bool] = Map([])
+      let ids : Array[String] = []
+      for rid in raw_ids {
+        if !seen_ids.contains(rid) {
+          seen_ids[rid] = true
+          ids.push(rid)
+        }
+      }
       ids.sort_by(String::lexical_compare)
       DispatchOutcome::CreatedIds(entity~, ids=ReadOnlyArray::from_array(ids))
     }
@@ -4239,14 +4253,70 @@ async fn Engine::execute_dispatch_body_in_tx(
         ids.sort_by(String::lexical_compare)
         let tbl = @sql_compiler.quote_pg_ident(entity)
         let col_buf = StringBuilder()
-        col_buf.write_string("\"id\"")
+        col_buf.write_string("t.\"id\"")
+        let seen_cols : Map[String, Bool] = Map([("id", true)])
         for c in cols {
-          col_buf.write_string(", ")
-          col_buf.write_string(@sql_compiler.quote_pg_ident(c.col()))
+          if !seen_cols.contains(c.col()) {
+            seen_cols[c.col()] = true
+            col_buf.write_string(", t.")
+            col_buf.write_string(@sql_compiler.quote_pg_ident(c.col()))
+          }
+        }
+        // Push entity row-level visibility policies into Outcome::Projected (D-07.3)
+        let ent_policies : Array[@ontology.PolicySpec] = []
+        for pol in self.plan.policies() {
+          if pol.entity == entity {
+            ent_policies.push(pol)
+          }
+        }
+        let binder = ParamBinder::new(2)
+        fn bind_outcome_policy_params(p : @ontology.PolicyExpr) -> Unit {
+          match p {
+            @ontology.PolicyExpr::Predicate(expr) =>
+              binder.bind_expr_params(expr, input, param_types)
+            @ontology.PolicyExpr::OnlyBy(col~) => {
+              let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
+              let _ = binder.bind_value(col, v, hint_ty=param_types.get(col))
+            }
+            @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+              bind_outcome_policy_params(a)
+              bind_outcome_policy_params(b)
+            }
+            @ontology.PolicyExpr::Not(a) => bind_outcome_policy_params(a)
+            @ontology.PolicyExpr::Has(predicate~, ..) =>
+              bind_outcome_policy_params(predicate)
+            _ => ()
+          }
+        }
+        for pol in ent_policies {
+          bind_outcome_policy_params(pol.predicate)
+          match pol.mode {
+            @ontology.PolicyMode::OnlyBy(col~) => {
+              let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
+              let _ = binder.bind_value(col, v, hint_ty=param_types.get(col))
+            }
+            _ => ()
+          }
+        }
+        let pol_where = match
+          @sql_compiler.compile_entity_policies_sql(
+            ReadOnlyArray::from_array(ent_policies),
+            table_alias="t",
+            col_types=self.col_types,
+            param_slots=binder.slots,
+          ) {
+          Some(ps) => " AND (\{ps})"
+          None => ""
+        }
+        let qparams : Array[@driver.SqlValue] = [
+          @driver.SqlValue::Text(encode_pg_text_array(ids)),
+        ]
+        for bp in binder.params {
+          qparams.push(bp)
         }
         let rows = tx.query(
-          "SELECT \{col_buf.to_string()} FROM \{tbl} WHERE \"id\" = ANY($1::text[]) ORDER BY \"id\" COLLATE \"C\" ASC",
-          [@driver.SqlValue::Text(encode_pg_text_array(ids))],
+          "SELECT \{col_buf.to_string()} FROM \{tbl} AS t WHERE t.\"id\" = ANY($1::text[])\{pol_where} ORDER BY t.\"id\" COLLATE \"C\" ASC",
+          qparams,
         ) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }

@@ -234,7 +234,7 @@ pub fn[E] Entity::owner_id(Self[E]) -> Int32
 pub struct EntityAuthority[E] {
   // private fields
 }
-pub fn[E] EntityAuthority::build_spec(Self[E], record_changes? : Bool, checks? : Array[CheckConstraint], uniques? : Array[UniqueConstraint], foreign_keys? : Array[ForeignKeyConstraint], derived? : Array[DerivedColumnDecl], gates? : Array[GateDecl]) -> EntitySpec
+pub fn[E] EntityAuthority::build_spec(Self[E], record_changes? : Bool, checks? : Array[CheckConstraint], uniques? : Array[UniqueConstraint], foreign_keys? : Array[ForeignKeyConstraint], derived? : Array[DerivedColumnDecl], gates? : Array[GateDecl], vector_indexes? : Array[VectorIndexDecl]) -> EntitySpec
 pub fn[E] EntityAuthority::columns(Self[E]) -> ReadOnlyArray[ColumnDecl]
 pub fn[E, V, Vis] EntityAuthority::define_derived(Self[E], Field[E, V, DerivedRole, Vis], DerivedDef) -> DerivedColumnDecl
 pub fn[E] EntityAuthority::define_gate(Self[E], String, entered_state~ : String, refusal_code~ : String, predicate~ : Expr, decl_ordinal? : Int32) -> GateDecl
@@ -259,6 +259,7 @@ pub fn EntitySpec::name(Self) -> String
 pub fn EntitySpec::owner_id(Self) -> Int32
 pub fn EntitySpec::record_changes(Self) -> Bool
 pub fn EntitySpec::uniques(Self) -> ReadOnlyArray[UniqueConstraint]
+pub fn EntitySpec::vector_indexes(Self) -> ReadOnlyArray[VectorIndexDecl]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Expr {
@@ -270,6 +271,7 @@ pub(all) enum Expr {
   TargetCol(entity~ : String, col~ : String)
   CauseCol(entity~ : String, col~ : String)
   EntityCol(entity~ : String, row_id_expr~ : Expr, col~ : String)
+  JoinCol(join_alias~ : String, col~ : String)
   Param(String)
   ArgField(String)
   TargetPk
@@ -445,8 +447,13 @@ pub fn[E, P] NamedTransition::target_entity(Self[E, P]) -> String
 pub(all) struct NearestSpec {
   vector_col : String
   metric : VectorMetric
+  param_name : String
   limit : Int32
+  ann_k : Int32
+  partition_literal : (String, String)?
+  force_exact : Bool
 }
+pub fn NearestSpec::new(vector_col~ : String, metric~ : VectorMetric, param_name? : String, limit~ : Int32, ann_k? : Int32, partition_literal? : (String, String)?, force_exact? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OrderSpec {
@@ -514,6 +521,7 @@ pub(all) struct PolicySpec {
   shows_cols : ReadOnlyArray[String]
   predicate : PolicyExpr
 }
+pub fn PolicySpec::new(name~ : String, entity~ : String, mode? : PolicyMode, shows_cols? : Array[String], predicate~ : PolicyExpr) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct ProjectedCol {
@@ -534,21 +542,54 @@ pub struct PublicVis {
 pub impl ProjectableVis for PublicVis
 
 #derive(Eq, @debug.Debug)
+pub(all) struct QueryAggCol {
+  output_name : String
+  op : QueryAggOp
+}
+pub fn QueryAggCol::new(output_name~ : String, op~ : QueryAggOp) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QueryAggOp {
+  CountAll
+  CountCol(col~ : String)
+  Sum(col~ : String, out_precision~ : Int32?, out_scale~ : Int32?)
+  Min(col~ : String)
+  Max(col~ : String)
+  Avg(col~ : String, rounding~ : RoundingMode, out_precision~ : Int32, out_scale~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct QueryFilter {
   // private fields
 }
 pub fn QueryFilter::expr(Self) -> Expr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct QueryJoinHop {
+  join_alias : String
+  from_alias : String
+  from_fk_col : String
+  target_entity : String
+  target_ref_col : String
+}
+pub fn QueryJoinHop::new(join_alias~ : String, from_alias? : String, from_fk_col~ : String, target_entity~ : String, target_ref_col? : String) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct QuerySpec {
   name : String
   entity : String
+  params : ReadOnlyArray[ParamDecl]
+  joins : ReadOnlyArray[QueryJoinHop]
   filter : QueryFilter?
   projections : ReadOnlyArray[ProjectedCol]
+  join_projections : ReadOnlyArray[(String, String, String)]
   order_by : ReadOnlyArray[(String, SortDir)]
   group_by : ReadOnlyArray[String]
+  aggregates : ReadOnlyArray[QueryAggCol]
   nearest : NearestSpec?
+  limit : Int32?
 }
+pub fn QuerySpec::new(name~ : String, entity~ : String, params? : Array[ParamDecl], joins? : Array[QueryJoinHop], filter? : QueryFilter?, projections? : Array[ProjectedCol], join_projections? : Array[(String, String, String)], order_by? : Array[(String, SortDir)], group_by? : Array[String], aggregates? : Array[QueryAggCol], nearest? : NearestSpec?, limit? : Int32?) -> Self
 
 pub struct RegisteredRole {
 }
@@ -665,6 +706,15 @@ pub(all) enum UniqueConstraint {
   UniqueCols(name~ : String, cols~ : ReadOnlyArray[String])
   SymmetricUnique(name~ : String, col_a~ : String, col_b~ : String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorIndexDecl {
+  name : String
+  vector_col : String
+  metric : VectorMetric
+  partition_pred : (String, String)?
+}
+pub fn VectorIndexDecl::new(name~ : String, vector_col~ : String, metric~ : VectorMetric, partition_pred? : (String, String)?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VectorMetric {

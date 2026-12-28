@@ -3,10 +3,12 @@ import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/ontology",
   "fluxionlab/axiom/plan",
   "fluxionlab/axiom/sql_compiler",
   "moonbitlang/core/bigint",
+  "moonbitlang/core/json",
 }
 
 import {

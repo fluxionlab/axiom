@@ -629,10 +629,12 @@ fn stmt_has_cross_row_read(
 
 ///|
 /// Automatically synthesizes and deduplicates composite secondary indexes from
-/// IVM definitions, foreign keys, match predicates, queries, and internal `_Change_`.
+/// IVM definitions, foreign keys, match predicates, explicit vector indexes,
+/// compiled read queries (strictly respecting Mode A vs Mode B `#12`), and internal `_Change_`.
 fn synthesize_indexes(
   ctx : CompileCtx,
   all_decls : Array[NormDecl],
+  compiled_queries : Array[CompiledQueryPlan],
 ) -> Array[CompiledIndexSpec] {
   let out : Array[CompiledIndexSpec] = []
   let seen : Map[String, Bool] = Map([])
@@ -654,6 +656,10 @@ fn synthesize_indexes(
     match spec.vector_metric {
       Some(@ontology.VectorMetric::Cosine) => key.write_string("|V:cos")
       Some(@ontology.VectorMetric::L2) => key.write_string("|V:l2")
+      None => ()
+    }
+    match spec.partial_where {
+      Some(pw) => key.write_string("|W:\{pw}")
       None => ()
     }
     let k = key.to_string()
@@ -839,12 +845,84 @@ fn synthesize_indexes(
     }
   }
 
-  // 4. Query order_by and vector HNSW indexes
+  // 4. Explicit entity-declared VectorIndexDecls (global or per-partition partial HNSW)
+  for ent_name in ctx.entity_names {
+    let ent = ctx.entities[ent_name]
+    for vi in ent.vector_indexes() {
+      let pwhere = match vi.partition_pred {
+        Some((pcol, plit)) => Some(format_partition_where(pcol, plit))
+        None => None
+      }
+      add_idx({
+        name: vi.name,
+        entity: ent_name,
+        cols: ReadOnlyArray::from_array([
+          (vi.vector_col, @ontology.SortDir::AscNullsFirst),
+        ]),
+        unique: false,
+        partial_where: pwhere,
+        vector_metric: Some(vi.metric),
+        reason: "declared_vector_index:\{ent_name}.\{vi.vector_col}",
+      })
+    }
+  }
+
+  // 5. Query composite B-Tree indexes & Mode B-only HNSW indexes (`codex-review-r4 #12`)
+  let cq_map : Map[String, CompiledQueryPlan] = Map([])
+  for cq in compiled_queries {
+    cq_map[cq.name] = cq
+  }
   for q in ctx.all_queries {
+    let cq_opt = cq_map.get(q.name)
+    // Extract static equality filter & policy columns on `q.entity`
+    let eq_seen : Map[String, Bool] = Map([])
+    let eq_cols : Array[String] = []
+    match cq_opt {
+      Some(cq) =>
+        for pol in cq.applicable_policies {
+          collect_eq_cols_from_policy(pol.predicate, q.entity, eq_seen, eq_cols)
+        }
+      None => ()
+    }
+    match q.filter {
+      Some(qf) =>
+        collect_eq_cols_from_expr(qf.expr(), q.entity, eq_seen, eq_cols)
+      None => ()
+    }
+
+    // Join target reference column indexes (if not PK `"id"`)
+    for hop in q.joins {
+      if hop.target_ref_col != "id" {
+        add_idx({
+          name: "idx_\{hop.target_entity}_jref_\{hop.target_ref_col}",
+          entity: hop.target_entity,
+          cols: ReadOnlyArray::from_array([
+            (hop.target_ref_col, @ontology.SortDir::AscNullsFirst),
+            ("id", @ontology.SortDir::AscNullsFirst),
+          ]),
+          unique: false,
+          partial_where: None,
+          vector_metric: None,
+          reason: "query_join_ref:\{q.name}",
+        })
+      }
+    }
+
+    // Query ORDER BY / GROUP BY / Filter composite B-Tree index
     if q.order_by.length() > 0 {
       let cols : Array[(String, @ontology.SortDir)] = []
+      let used : Map[String, Bool] = Map([])
+      for ec in eq_cols {
+        if !used.contains(ec) {
+          used[ec] = true
+          cols.push((ec, @ontology.SortDir::AscNullsFirst))
+        }
+      }
       for ob in q.order_by {
-        cols.push(ob)
+        if ob.0 != "id" && !used.contains(ob.0) {
+          used[ob.0] = true
+          cols.push(ob)
+        }
       }
       cols.push(("id", @ontology.SortDir::AscNullsFirst))
       add_idx({
@@ -856,21 +934,98 @@ fn synthesize_indexes(
         vector_metric: None,
         reason: "query_cursor:\{q.name}",
       })
+    } else if q.group_by.length() > 0 {
+      let cols : Array[(String, @ontology.SortDir)] = []
+      let used : Map[String, Bool] = Map([])
+      for ec in eq_cols {
+        if !used.contains(ec) {
+          used[ec] = true
+          cols.push((ec, @ontology.SortDir::AscNullsFirst))
+        }
+      }
+      for gc in q.group_by {
+        if gc != "id" && !used.contains(gc) {
+          used[gc] = true
+          cols.push((gc, @ontology.SortDir::AscNullsFirst))
+        }
+      }
+      cols.push(("id", @ontology.SortDir::AscNullsFirst))
+      add_idx({
+        name: "idx_\{q.entity}_grp_\{q.name}",
+        entity: q.entity,
+        cols: ReadOnlyArray::from_array(cols),
+        unique: false,
+        partial_where: None,
+        vector_metric: None,
+        reason: "query_group_by:\{q.name}",
+      })
+    } else if eq_cols.length() > 0 {
+      let cols : Array[(String, @ontology.SortDir)] = []
+      for ec in eq_cols {
+        cols.push((ec, @ontology.SortDir::AscNullsFirst))
+      }
+      cols.push(("id", @ontology.SortDir::AscNullsFirst))
+      add_idx({
+        name: "idx_\{q.entity}_flt_\{q.name}",
+        entity: q.entity,
+        cols: ReadOnlyArray::from_array(cols),
+        unique: false,
+        partial_where: None,
+        vector_metric: None,
+        reason: "query_filter_policy:\{q.name}",
+      })
     }
-    match q.nearest {
-      Some(ns) =>
-        add_idx({
-          name: "idx_\{q.entity}_hnsw_\{ns.vector_col}",
-          entity: q.entity,
-          cols: ReadOnlyArray::from_array([
-            (ns.vector_col, @ontology.SortDir::AscNullsFirst),
-          ]),
-          unique: false,
-          partial_where: None,
-          vector_metric: Some(ns.metric),
-          reason: "query_nearest:\{q.name}",
-        })
-      None => ()
+
+    // Nearest index synthesis: STRICTLY Mode B only (NEVER synthesize global HNSW for Mode A!)
+    match (q.nearest, cq_opt) {
+      (Some(ns), Some(cq)) =>
+        match cq.nearest_mode {
+          Some(NearestExecutionMode::HnswApprox(index_name~, partition_where~)) =>
+            add_idx({
+              name: index_name,
+              entity: q.entity,
+              cols: ReadOnlyArray::from_array([
+                (ns.vector_col, @ontology.SortDir::AscNullsFirst),
+              ]),
+              unique: false,
+              partial_where: partition_where,
+              vector_metric: Some(ns.metric),
+              reason: "query_nearest_mode_b:\{q.name}",
+            })
+          Some(NearestExecutionMode::AuthorizedExact) => {
+            // Synthesize policy/filter B-Tree index for Mode A `WITH "auth_rows" AS MATERIALIZED (...)`
+            let pcols : Array[(String, @ontology.SortDir)] = []
+            let pused : Map[String, Bool] = Map([])
+            for ec in eq_cols {
+              if !pused.contains(ec) {
+                pused[ec] = true
+                pcols.push((ec, @ontology.SortDir::AscNullsFirst))
+              }
+            }
+            match ns.partition_literal {
+              Some((pc, _)) =>
+                if !pused.contains(pc) {
+                  pused[pc] = true
+                  pcols.push((pc, @ontology.SortDir::AscNullsFirst))
+                }
+              None => ()
+            }
+            if pcols.length() > 0 {
+              pcols.push(("id", @ontology.SortDir::AscNullsFirst))
+              add_idx({
+                name: "idx_\{q.entity}_auth_\{q.name}",
+                entity: q.entity,
+                cols: ReadOnlyArray::from_array(pcols),
+                unique: false,
+                partial_where: None,
+                vector_metric: None,
+                reason: "query_nearest_mode_a_policy_btree:\{q.name}",
+              })
+            }
+          }
+          None => ()
+        }
+      _ => ()
     }
   }
 

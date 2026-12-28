@@ -62,6 +62,19 @@ pub fn pg_array_type(ty : @ontology.ColumnValueType) -> String {
 }
 
 ///|
+/// Wraps an unnested array element expression with an explicit cast when PostgreSQL
+/// requires one (e.g. `text[]` elements inserted into a `vector(d)` column).
+pub fn pg_cast_from_array_elem(
+  expr_sql : String,
+  ty : @ontology.ColumnValueType,
+) -> String {
+  match ty {
+    @ontology.ColumnValueType::Vector(..) => "(\{expr_sql})::vector"
+    _ => expr_sql
+  }
+}
+
+///|
 /// Returns the per-entity staging table name `"_FoldStage_<Entity>"`.
 pub fn fold_stage_table_name(entity : String) -> String {
   "_FoldStage_\{entity}"
@@ -633,13 +646,21 @@ pub fn compile_index_ddl(
 /// and synthesized composite/vector indexes).
 pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([])
+  let mut has_vector_col = false
   for ent in plan.entities() {
     for c in ent.columns() {
       col_types[@ontology.ColRef::new(ent.name(), c.name)] = c.value_type
+      match c.value_type {
+        @ontology.ColumnValueType::Vector(..) => has_vector_col = true
+        _ => ()
+      }
     }
   }
 
   let stmts : Array[String] = []
+  if has_vector_col {
+    stmts.push("CREATE EXTENSION IF NOT EXISTS vector")
+  }
   stmts.push(compile_change_table_ddl())
   stmts.push(compile_dispatch_reached_table_ddl())
   stmts.push(compile_group_anchor_table_ddl())

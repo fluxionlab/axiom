@@ -5,8 +5,10 @@ pub(all) suberror EngineError {
   UnsupportedDialect(dialect~ : String)
   UnsupportedServerVersion(version_num~ : Int32)
   UnknownInteraction(name~ : String)
+  UnknownQuery(name~ : String)
   UnknownEntity(entity~ : String)
   InvalidParam(name~ : String, reason~ : String)
+  InvalidCursor(reason~ : String)
   Refused(code~ : String)
   ConstraintRefused(
     sqlstate~ : String?,
@@ -29,9 +31,11 @@ pub impl Show for EngineError with fn output(self, logger) {
       logger.write_string("UnsupportedServerVersion(\{version_num})")
     UnknownInteraction(name~) =>
       logger.write_string("UnknownInteraction(\{name})")
+    UnknownQuery(name~) => logger.write_string("UnknownQuery(\{name})")
     UnknownEntity(entity~) => logger.write_string("UnknownEntity(\{entity})")
     InvalidParam(name~, reason~) =>
       logger.write_string("InvalidParam(\{name}: \{reason})")
+    InvalidCursor(reason~) => logger.write_string("InvalidCursor(\{reason})")
     Refused(code~) => logger.write_string("Refused(\{code})")
     ConstraintRefused(sqlstate~, constraint~, message~) => {
       let s = sqlstate.unwrap_or("")
@@ -112,7 +116,48 @@ pub fn DispatchInput::new(
 }
 
 ///|
-/// PostgreSQL 18-only write-side execution engine.
+/// Decoded keyset pagination cursor carrying the exact sort-column values (with known
+/// null mask) and immutable `"id"` tie-breaker anchor (`D-07.2`).
+#derive(Eq, Debug)
+pub(all) struct KeysetCursor {
+  values : ReadOnlyArray[(String, @driver.SqlValue)]
+  anchor_id : String
+  anchor_only : Bool
+}
+
+///|
+/// Input parameters for a pure read-only `Engine::query` call.
+pub struct QueryInput {
+  params : Map[String, @driver.SqlValue]
+  caller_id : String?
+  now_ms : Int64
+  cursor : KeysetCursor?
+  limit_override : Int32?
+}
+
+///|
+pub fn QueryInput::new(
+  params~ : Map[String, @driver.SqlValue] = Map([]),
+  caller_id~ : String? = None,
+  now_ms~ : Int64 = 0L,
+  cursor~ : KeysetCursor? = None,
+  limit_override~ : Int32? = None,
+) -> QueryInput {
+  { params, caller_id, now_ms, cursor, limit_override, }
+}
+
+///|
+/// Result of a pure read-only `Engine::query` execution (`tx_attempts == 0, sql_count == 1`).
+#derive(Eq, Debug)
+pub(all) struct QueryResult {
+  rows : ReadOnlyArray[ReadOnlyArray[(String, @driver.SqlValue)]]
+  next_cursor : KeysetCursor?
+  compiled_sql : String
+  op_tag : @sql_compiler.PlanOpTag
+}
+
+///|
+/// PostgreSQL 18-only write-side and read-side execution engine.
 pub struct Engine {
   priv driver : &@driver.DatabaseDriver
   priv plan : @plan.CompiledPlan

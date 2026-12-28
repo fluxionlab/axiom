@@ -1165,12 +1165,12 @@ test "def_c26_01 compiler contract: Param/ArgField Decimal Div uses exact fracti
 }
 
 ///|
-test "m02_s22 compiler contracts: KeyedProjection DDL/merge/delete-zero/Mode-C CTE, Lookup target anchor + reverse refresh, SCC gate ASC, and 23-variant bijection" {
-  // 1. Verify SqlPlanOp 1-to-1 bijection across all 23 variants
+test "m02_s22 compiler contracts: KeyedProjection DDL/merge/delete-zero/Mode-C CTE, Lookup target anchor + reverse refresh, SCC gate ASC, and 28-variant bijection" {
+  // 1. Verify SqlPlanOp 1-to-1 bijection across all 28 variants
   let samples = @sql_compiler.all_sql_plan_op_variants_sample()
   let tags = @sql_compiler.all_plan_op_tags()
   assert_eq(samples.length(), tags.length())
-  assert_eq(samples.length(), 23)
+  assert_eq(samples.length(), 28)
 
   // 2. Verify AdvisorySccGate explicitly deduplicates & sorts ASC
   match
@@ -1461,4 +1461,276 @@ test "def_c29_03_04: compile_set_kp_delta_cte merges same-source streams without
       "RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver",
     ),
   )
+}
+
+///|
+enum ScS23Order {
+  Witness
+}
+
+///|
+enum ScS23Cust {
+  Witness
+}
+
+///|
+enum ScS23Reg {
+  Witness
+}
+
+///|
+test "m02_s23 sql_compiler: single-SQL read queries, 3VL LEFT JOIN witness, WITH _seek UNION ALL branches, GROUP BY 0-ULP AVG, and dual-mode Nearest DDL" {
+  let (auth_reg, ent_reg, (r_tier, _r_blk)) = @ontology.define_entity(
+    ScS23Reg::Witness,
+    "s23_reg",
+    fn(m) {
+      let tier = m.registered_string("tier", nullable=true)
+      let blk = m.registered_bool("blocked", nullable=true)
+      (tier, blk)
+    },
+  )
+  let (auth_cust, ent_cust, (_c_reg, _c_name)) = @ontology.define_entity(
+    ScS23Cust::Witness,
+    "s23_cust",
+    fn(m) {
+      let reg = m.registered_ref(ent_reg, "reg_id", nullable=true)
+      let nm = m.registered_string("name", nullable=true)
+      (reg, nm)
+    },
+  )
+  let (auth_ord, _, (o_cust, o_cat, o_score, _o_amt, o_pii, _o_emb)) = @ontology.define_entity(
+    ScS23Order::Witness,
+    "s23_ord",
+    fn(m) {
+      let cust = m.registered_ref(ent_cust, "cust_id", nullable=true)
+      let cat = m.registered_string("cat", nullable=true)
+      let score = m.registered_int("score", nullable=true)
+      let amt = m.registered_decimal(
+        "amt",
+        precision=18,
+        scale=17,
+        nullable=true,
+      )
+      let pii = m.registered_personal_string(
+        "contact",
+        subject_entity="s23_ord",
+        subject_path=["id"],
+      )
+      let emb = m.registered_vector("emb", dims=8, nullable=true)
+      (cust, cat, score, amt, pii, emb)
+    },
+  )
+
+  let q_3vl = @ontology.QuerySpec::new(
+    name="q_3vl",
+    entity="s23_ord",
+    joins=[
+      @ontology.QueryJoinHop::new(
+        join_alias="c",
+        from_fk_col="cust_id",
+        target_entity="s23_cust",
+      ),
+      @ontology.QueryJoinHop::new(
+        join_alias="r",
+        from_alias="c",
+        from_fk_col="reg_id",
+        target_entity="s23_reg",
+      ),
+    ],
+    filter=Some(
+      @ontology.query_where(
+        @ontology.Expr::Unary(
+          @ontology.UnaryOp::Not,
+          @ontology.Expr::Binary(
+            @ontology.BinaryOp::Eq,
+            @ontology.Expr::JoinCol(join_alias="r", col="blocked"),
+            @ontology.Expr::LitBool(true),
+          ),
+        ),
+      ),
+    ),
+    projections=[
+      @ontology.project_field(o_cust),
+      @ontology.project_field(o_cat),
+    ],
+    join_projections=[("r", "tier", "reg_tier")],
+  )
+  let q_seek = @ontology.QuerySpec::new(
+    name="q_seek",
+    entity="s23_ord",
+    projections=[
+      @ontology.project_field(o_cat),
+      @ontology.project_field(o_score),
+    ],
+    order_by=[
+      ("cat", @ontology.SortDir::AscNullsFirst),
+      ("score", @ontology.SortDir::DescNullsLast),
+    ],
+    limit=Some(10),
+  )
+  let q_pii_seek = @ontology.QuerySpec::new(
+    name="q_pii_seek",
+    entity="s23_ord",
+    projections=[@ontology.project_field(o_pii)],
+    order_by=[("contact", @ontology.SortDir::AscNullsFirst)],
+    limit=Some(10),
+  )
+  let q_grp = @ontology.QuerySpec::new(
+    name="q_grp",
+    entity="s23_ord",
+    group_by=["cat"],
+    aggregates=[
+      @ontology.QueryAggCol::new(
+        output_name="cnt",
+        op=@ontology.QueryAggOp::CountAll,
+      ),
+      @ontology.QueryAggCol::new(
+        output_name="avg_hu",
+        op=@ontology.QueryAggOp::Avg(
+          col="amt",
+          rounding=@ontology.RoundingMode::HalfUp,
+          out_precision=18,
+          out_scale=17,
+        ),
+      ),
+    ],
+  )
+  let q_near_hnsw = @ontology.QuerySpec::new(
+    name="q_near_hnsw",
+    entity="s23_ord",
+    projections=[@ontology.project_field(o_cat)],
+    nearest=Some(
+      @ontology.NearestSpec::new(
+        vector_col="emb",
+        metric=@ontology.VectorMetric::L2,
+        limit=10,
+        ann_k=20,
+      ),
+    ),
+  )
+  let q_near_exact = @ontology.QuerySpec::new(
+    name="q_near_exact",
+    entity="s23_ord",
+    projections=[@ontology.project_field(o_cat)],
+    nearest=Some(
+      @ontology.NearestSpec::new(
+        vector_col="emb",
+        metric=@ontology.VectorMetric::Cosine,
+        limit=10,
+        ann_k=20,
+        force_exact=true,
+      ),
+    ),
+  )
+  let _ = r_tier
+
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "sc_s23",
+      entities=[
+        auth_reg.build_spec(),
+        auth_cust.build_spec(),
+        auth_ord.build_spec(),
+      ],
+      queries=[q_3vl, q_seek, q_pii_seek, q_grp, q_near_hnsw, q_near_exact],
+    ),
+  ])
+
+  let bundle = @sql_compiler.compile_plan(plan)
+  // 1. Vector extension DDL emitted first
+  assert_eq(bundle.ddl_statements[0], "CREATE EXTENSION IF NOT EXISTS vector")
+  assert_eq(bundle.query_ops.length(), 6)
+
+  // 2. 3VL LEFT JOIN witness protection in NOT (...)
+  let c_3vl = @sql_compiler.compile_read_query(
+    plan,
+    q_3vl,
+    plan.compiled_query("q_3vl").unwrap(),
+  )
+  assert_eq(c_3vl.op.op_tag(), @sql_compiler.PlanOpTag::ReadQuerySelectTag)
+  assert_true(
+    c_3vl.sql.contains("\"c\".\"id\" IS NOT NULL AND \"r\".\"id\" IS NOT NULL"),
+  )
+  assert_true(c_3vl.sql.contains("LEFT JOIN \"s23_cust\" AS \"c\""))
+  assert_true(c_3vl.sql.contains("LEFT JOIN \"s23_reg\" AS \"r\""))
+
+  // 3. WITH "_seek" AS (... UNION ALL ...) branch counts across null masks
+  let c_seek_00 = @sql_compiler.compile_read_query(
+    plan,
+    q_seek,
+    plan.compiled_query("q_seek").unwrap(),
+    cursor_null_mask=Some(ReadOnlyArray::from_array([false, false])),
+  )
+  assert_eq(
+    c_seek_00.op.op_tag(),
+    @sql_compiler.PlanOpTag::ReadQuerySeekCursorTag,
+  )
+  assert_true(c_seek_00.sql.has_prefix("WITH \"_seek\" AS ("))
+  assert_false(c_seek_00.sql.contains("IS NOT DISTINCT FROM"))
+  assert_false(c_seek_00.sql.contains(" OR "))
+  // 4 branches for (ASC non-null: 1, DESC non-null: 2, id: 1) => 3 UNION ALL separators
+  assert_eq(c_seek_00.sql.split(" UNION ALL ").collect().length(), 4)
+
+  let c_seek_01 = @sql_compiler.compile_read_query(
+    plan,
+    q_seek,
+    plan.compiled_query("q_seek").unwrap(),
+    cursor_null_mask=Some(ReadOnlyArray::from_array([false, true])),
+  )
+  // 2 branches for (ASC non-null: 1, DESC null: 0, id: 1)
+  assert_eq(c_seek_01.sql.split(" UNION ALL ").collect().length(), 2)
+
+  // 4. Erasable Personal sort fallback -> anchor_only single branch
+  let c_pii = @sql_compiler.compile_read_query(
+    plan,
+    q_pii_seek,
+    plan.compiled_query("q_pii_seek").unwrap(),
+    cursor_null_mask=Some(ReadOnlyArray::from_array([])),
+  )
+  assert_true(c_pii.anchor_only)
+  assert_eq(c_pii.sql.split(" UNION ALL ").collect().length(), 1)
+  assert_true(c_pii.sql.contains("t.\"id\" COLLATE \"C\" > "))
+
+  // 5. GROUP BY 0-ULP AVG (`* '1e-17'::numeric`)
+  let c_grp = @sql_compiler.compile_read_query(
+    plan,
+    q_grp,
+    plan.compiled_query("q_grp").unwrap(),
+  )
+  assert_eq(c_grp.op.op_tag(), @sql_compiler.PlanOpTag::ReadQueryGroupByTag)
+  assert_true(c_grp.sql.has_prefix("WITH \"_grp\" AS ("))
+  assert_true(c_grp.sql.contains("DIV(ABS(_nd._n), _nd._d)"))
+  assert_true(c_grp.sql.contains("* '1e-17'::numeric"))
+
+  // 6. Dual-mode Nearest (L2 HNSW Mode B `<->` + `vector_l2_ops` vs Cosine Exact Mode A `<=>`)
+  let c_hnsw = @sql_compiler.compile_read_query(
+    plan,
+    q_near_hnsw,
+    plan.compiled_query("q_near_hnsw").unwrap(),
+  )
+  assert_eq(
+    c_hnsw.op.op_tag(),
+    @sql_compiler.PlanOpTag::ReadQueryNearestHnswTag,
+  )
+  assert_true(c_hnsw.sql.has_prefix("WITH \"_ann\" AS ("))
+  assert_true(c_hnsw.sql.contains("<->"))
+  let mut has_l2_ops = false
+  for s in bundle.ddl_statements {
+    if s.contains("USING hnsw") && s.contains("vector_l2_ops") {
+      has_l2_ops = true
+    }
+  }
+  assert_true(has_l2_ops)
+
+  let c_exact = @sql_compiler.compile_read_query(
+    plan,
+    q_near_exact,
+    plan.compiled_query("q_near_exact").unwrap(),
+  )
+  assert_eq(
+    c_exact.op.op_tag(),
+    @sql_compiler.PlanOpTag::ReadQueryNearestExactTag,
+  )
+  assert_true(c_exact.sql.has_prefix("WITH \"auth_rows\" AS MATERIALIZED ("))
+  assert_true(c_exact.sql.contains("<=>"))
 }

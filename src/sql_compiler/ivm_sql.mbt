@@ -2497,6 +2497,17 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     interaction_ops.push((ip.name, ReadOnlyArray::from_array(ops)))
   }
 
+  let query_ops : Array[(String, SqlPlanOp)] = []
+  for q in plan.queries() {
+    match plan.compiled_query(q.name) {
+      Some(cqp) => {
+        let compiled = compile_read_query(plan, q, cqp)
+        query_ops.push((q.name, compiled.op))
+      }
+      None => ()
+    }
+  }
+
   let seal = @plan.compiled_plan_internal_seal(@kernel.Cap::mint(), plan)
   {
     ddl_statements,
@@ -2507,6 +2518,7 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     ivm_ops: ReadOnlyArray::from_array(ivm_ops),
     gate_ops: ReadOnlyArray::from_array(gate_ops),
     interaction_ops: ReadOnlyArray::from_array(interaction_ops),
+    query_ops: ReadOnlyArray::from_array(query_ops),
     has_deferred_constraints: has_deferred,
     internal_seal: seal,
   }

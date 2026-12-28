@@ -17,8 +17,10 @@ pub(all) suberror EngineError {
   UnsupportedDialect(dialect~ : String)
   UnsupportedServerVersion(version_num~ : Int32)
   UnknownInteraction(name~ : String)
+  UnknownQuery(name~ : String)
   UnknownEntity(entity~ : String)
   InvalidParam(name~ : String, reason~ : String)
+  InvalidCursor(reason~ : String)
   Refused(code~ : String)
   ConstraintRefused(sqlstate~ : String?, constraint~ : String?, message~ : String)
   RetryExhausted(attempts~ : Int32, last_sqlstate~ : String?, message~ : String)
@@ -60,6 +62,7 @@ pub struct Engine {
   // private fields
 }
 pub async fn Engine::acquire_fairness_gate(Self, @kernel.Cap, &@driver.TransactionConn, Int64, exclusive~ : Bool) -> Unit raise EngineError
+pub fn Engine::compile_query_sql(Self, String, input? : QueryInput) -> (@sql_compiler.SqlPlanOp, Array[@driver.SqlValue]) raise EngineError
 pub fn Engine::compiled_sql(Self) -> @sql_compiler.CompiledSqlBundle
 pub async fn Engine::dispatch(Self, String, input? : DispatchInput) -> DispatchResult raise EngineError
 pub async fn Engine::execute_mixed_fold_set_publish_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Int32, Array[(String, Map[String, @driver.SqlValue])], Array[(String, Map[String, @driver.SqlValue])], ReadOnlyArray[@sql_compiler.SetBranchSpec], extra_set_params? : Array[@driver.SqlValue]) -> Array[(String, String)] raise EngineError
@@ -68,9 +71,36 @@ pub async fn Engine::install_schema(Self) -> Unit raise EngineError
 pub fn Engine::new(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32) -> Self raise EngineError
 pub async fn Engine::open(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32) -> Self raise EngineError
 pub fn Engine::plan(Self) -> @plan.CompiledPlan
+pub async fn Engine::query(Self, String, input? : QueryInput) -> QueryResult raise EngineError
 pub async fn Engine::read_changes(Self, Int64) -> Array[@driver.SqlRow] raise EngineError
 pub async fn Engine::read_table(Self, String) -> Array[@driver.SqlRow] raise EngineError
 pub async fn Engine::seed_rows(Self, @kernel.Cap, String, Array[Array[(String, @driver.SqlValue)]]) -> Unit raise EngineError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeysetCursor {
+  values : ReadOnlyArray[(String, @driver.SqlValue)]
+  anchor_id : String
+  anchor_only : Bool
+}
+pub fn KeysetCursor::decode_token(String) -> Self raise EngineError
+pub fn KeysetCursor::encode_token(Self) -> String
+
+pub struct QueryInput {
+  params : Map[String, @driver.SqlValue]
+  caller_id : String?
+  now_ms : Int64
+  cursor : KeysetCursor?
+  limit_override : Int32?
+}
+pub fn QueryInput::new(params? : Map[String, @driver.SqlValue], caller_id? : String?, now_ms? : Int64, cursor? : KeysetCursor?, limit_override? : Int32?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueryResult {
+  rows : ReadOnlyArray[ReadOnlyArray[(String, @driver.SqlValue)]]
+  next_cursor : KeysetCursor?
+  compiled_sql : String
+  op_tag : @sql_compiler.PlanOpTag
+}
 
 #derive(Compare, Eq, @debug.Debug)
 pub(all) struct ReachedCauseRecord {

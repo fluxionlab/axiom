@@ -60,6 +60,7 @@ pub(all) enum Expr {
   TargetCol(entity~ : String, col~ : String)
   CauseCol(entity~ : String, col~ : String)
   EntityCol(entity~ : String, row_id_expr~ : Expr, col~ : String)
+  JoinCol(join_alias~ : String, col~ : String)
   Param(String)
   ArgField(String)
   TargetPk
@@ -126,6 +127,7 @@ fn collect_expr_reads_into(
     | LitString(_)
     | LitBool(_)
     | LitNull
+    | JoinCol(..)
     | Param(_)
     | ArgField(_)
     | TargetPk
@@ -195,6 +197,7 @@ pub fn expr_has_cross_row_or_entity_read(
     TargetCol(entity~, ..) => entity != own_entity
     CauseCol(..) => true
     EntityCol(..) => true
+    JoinCol(..) => true
     Unary(_, inner) => expr_has_cross_row_or_entity_read(inner, own_entity)
     Binary(_, lhs, rhs) =>
       expr_has_cross_row_or_entity_read(lhs, own_entity) ||
@@ -222,6 +225,7 @@ pub fn expr_uses_external_input(expr : Expr) -> Bool {
     | LitNull
     | TargetCol(..)
     | TargetPk
+    | JoinCol(..)
     | CallerId
     | NowMs => false
     EntityCol(row_id_expr~, ..) => expr_uses_external_input(row_id_expr)

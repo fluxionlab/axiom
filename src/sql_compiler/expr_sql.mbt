@@ -80,6 +80,7 @@ fn expr_is_decimal(
         Some(@ontology.ColumnValueType::Decimal(..)) => true
         _ => false
       }
+    @ontology.Expr::JoinCol(..) => false
     @ontology.Expr::Unary(op, inner) =>
       match op {
         @ontology.UnaryOp::Neg | @ontology.UnaryOp::Abs =>
@@ -234,6 +235,8 @@ pub fn compile_expr_sql(
         None => qual_col(table_alias, col)
       }
     @ontology.Expr::CauseCol(col~, ..) => qual_col("cause", col)
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      "\{quote_pg_ident(join_alias)}.\{quote_pg_ident(col)}"
     @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
       let id_sql = compile_expr_sql(
         row_id_expr,

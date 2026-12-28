@@ -141,7 +141,8 @@ pub fn compile_fold_writeback_op(spec : @ontology.EntitySpec) -> SqlPlanOp {
   }
   buf.write_string(") SELECT b.row_id")
   for i = 0; i < k; i = i + 1 {
-    buf.write_string(", b.c\{i}")
+    buf.write_string(", ")
+    buf.write_string(pg_cast_from_array_elem("b.c\{i}", cols[i].value_type))
   }
   buf.write_string(" FROM UNNEST($3::text[]")
   for i = 0; i < k; i = i + 1 {
@@ -162,7 +163,10 @@ pub fn compile_fold_writeback_op(spec : @ontology.EntitySpec) -> SqlPlanOp {
   )
   for i = 0; i < k; i = i + 1 {
     let q = quote_pg_ident(cols[i].name)
-    buf.write_string(", \{q} = CASE WHEN v.h\{i} THEN v.c\{i} ELSE t.\{q} END")
+    let cast_val = pg_cast_from_array_elem("v.c\{i}", cols[i].value_type)
+    buf.write_string(
+      ", \{q} = CASE WHEN v.h\{i} THEN \{cast_val} ELSE t.\{q} END",
+    )
   }
   buf.write_string(" FROM UNNEST($\{upd_ids_slot}::text[]")
   for i = 0; i < k; i = i + 1 {
@@ -222,7 +226,8 @@ pub fn compile_fold_stage_upsert_op(spec : @ontology.EntitySpec) -> SqlPlanOp {
   }
   buf.write_string(") SELECT $1::bigint, v.row_id, v.is_born")
   for i = 0; i < k; i = i + 1 {
-    buf.write_string(", v.h\{i}, v.c\{i}")
+    let cast_val = pg_cast_from_array_elem("v.c\{i}", cols[i].value_type)
+    buf.write_string(", v.h\{i}, \{cast_val}")
   }
   buf.write_string(" FROM UNNEST($2::text[], $3::boolean[]")
   for i = 0; i < k; i = i + 1 {
@@ -548,7 +553,8 @@ pub fn compile_set_birth_with_change_op(
   }
   buf.write_string(") SELECT b.row_id")
   for i = 0; i < k; i = i + 1 {
-    buf.write_string(", b.c\{i}")
+    buf.write_string(", ")
+    buf.write_string(pg_cast_from_array_elem("b.c\{i}", cols[i].value_type))
   }
   buf.write_string(" FROM UNNEST($3::text[]")
   for i = 0; i < k; i = i + 1 {
