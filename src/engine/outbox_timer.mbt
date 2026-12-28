@@ -509,7 +509,20 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
   if relevant_ents.length() == 0 {
     return
   }
-  relevant_ents.sort_by(String::lexical_compare)
+  let ot_lock_ord : Map[String, Int32] = Map([])
+  for pair in self.plan.table_write_graph().entity_lock_order {
+    ot_lock_ord[pair.0] = pair.1
+  }
+  relevant_ents.sort_by(fn(a, b) {
+    let oa = ot_lock_ord.get(a).unwrap_or(999999)
+    let ob = ot_lock_ord.get(b).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      a.lexical_compare(b)
+    }
+  })
 
   // Build fast lookup of born row IDs per entity
   let born_set_by_ent : Map[String, Map[String, Bool]] = Map([])

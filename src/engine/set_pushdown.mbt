@@ -4487,13 +4487,15 @@ fn compute_fold_entity_scopes(
     }
   }
 
-  // `DEF-C47-02` Mode D delta-scoping `G_tbl` guard:
-  // Any delta-scoped IVM host `h` (empty `pks` & empty `extra_where` so its rows would not
-  // be locked until `refresh_layer_ivm_in_tx`) MUST NOT have a strictly lower `G_tbl` rank
-  // than any entity `e` that acquires row locks during `load_s0_snapshot_in_tx`.
-  // Otherwise, pre-lock `h`'s exact affected rows in `load_s0_snapshot_in_tx` AT `h`'s `G_tbl`
-  // rank (via indexed FK subquery when sound, or full-load fallback) so actual PG row-level
-  // locks strictly follow `G_tbl.entity_lock_order`!
+  // `DEF-C47-02` / `DEF-C48-01` Mode D unified low-rank IVM host completeness pre-lock:
+  // Any non-`full_load` entity `ent` driven by a write in this Mode D segment whose `G_tbl`
+  // rank is strictly lower than `max_pre_ent` (the highest-rank entity acquiring any row lock
+  // before `refresh_layer_ivm_in_tx`, including `full_load`, scoped `pks`/`extra_where`, and
+  // all `active_decls` write targets) MUST have ALL of its affected host rows pre-locked in
+  // `load_s0_snapshot_in_tx` AT `ent`'s `G_tbl` rank — regardless of whether `pks_by_ent[ent]`
+  // or `extra_where_by_ent[ent]` is already non-empty (`c48_probe_2`), covering EVERY
+  // `DerivedDef` on `ent` independently without `added_any` masking (`c49`), and covering
+  // mutable `Registered` FK writes & births (`c48_probe_1`)!
   let scope_lock_ord : Map[String, Int32] = Map([])
   for pair in engine.plan.table_write_graph().entity_lock_order {
     scope_lock_ord[pair.0] = pair.1
@@ -4508,33 +4510,142 @@ fn compute_fold_entity_scopes(
     }
   }
 
-  let mut max_pre_ent : String? = None
-  for ent in needed_ents {
-    let is_delta_host = !full_load_ents.contains(ent) &&
-      pks_by_ent.get(ent).unwrap_or([]).length() == 0 &&
-      extra_where_by_ent.get(ent).unwrap_or([]).length() == 0
-    if !is_delta_host {
-      match max_pre_ent {
-        None => max_pre_ent = Some(ent)
-        Some(cur) => if scope_rank_gt(ent, cur) { max_pre_ent = Some(ent) }
+  let written_ents : Map[String, Bool] = Map([])
+  let driven_sources : Map[String, Bool] = Map([])
+  for ad in active_decls {
+    let d = ad.decl
+    written_ents[d.target_ent] = true
+    driven_sources[d.target_ent] = true
+    for wc, _ in d.w_cols {
+      for dcr in engine.plan.derived_graph().closure_of(wc) {
+        driven_sources[dcr.entity] = true
+      }
+    }
+    for fc, _ in d.fact_init_cols {
+      for dcr in engine.plan.derived_graph().closure_of(fc) {
+        driven_sources[dcr.entity] = true
+      }
+    }
+    if d.pure_born || d.key_or_born {
+      for
+        dcr in engine.plan
+        .derived_graph()
+        .closure_of(@ontology.ColRef::new(d.target_ent, "id")) {
+        driven_sources[dcr.entity] = true
       }
     }
   }
+
+  let mut max_pre_ent : String? = None
+  fn consider_pre_ent(ent : String) -> Unit {
+    match max_pre_ent {
+      None => max_pre_ent = Some(ent)
+      Some(cur) => if scope_rank_gt(ent, cur) { max_pre_ent = Some(ent) }
+    }
+  }
+
+  for ent in needed_ents {
+    let acquires_pre_lock = full_load_ents.contains(ent) ||
+      written_ents.contains(ent) ||
+      pks_by_ent.get(ent).unwrap_or([]).length() > 0 ||
+      extra_where_by_ent.get(ent).unwrap_or([]).length() > 0
+    if acquires_pre_lock {
+      consider_pre_ent(ent)
+    }
+  }
+  for went, _ in written_ents {
+    consider_pre_ent(went)
+  }
+
+  // Helper: collects all statically/index-boundable target host PKs assigned to `fk_col`
+  // inside `stmt` across all branches; handles pure expressions (`Literal`/`Param`/`ArgField`)
+  // AND previous-layer `CauseCol(cause_ent, cc)` via indexed PK subquery (`payment_s33` `s13`);
+  // returns `false` if any assignment requires any other DB read, `AddDelta`, or non-Text value
+  // (forcing safe `full_load` fallback).
+  fn collect_static_fk_pks_from_stmt(
+    stmt : @ontology.TransitionStmt,
+    fk_col : String,
+    ectx : EvalCtx,
+    host_ent : String,
+    cause_ent : String,
+    cause_pks : Array[String],
+    ad_idx : Int32,
+  ) -> Bool raise EngineError {
+    match stmt {
+      @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
+        true
+      @ontology.TransitionStmt::Patch(patches) => {
+        for p in patches {
+          if p.col() != fk_col {
+            continue
+          }
+          match p.kind() {
+            @ontology.FieldPatchKind::Set(expr~, ..) =>
+              match expr {
+                @ontology.Expr::CauseCol(entity=ce, col=cc) if ce == cause_ent &&
+                  cause_ent.length() > 0 &&
+                  cause_pks.length() > 0 &&
+                  !written_ents.contains(ce) => {
+                  let hb = get_binder(host_ent)
+                  let arr_slot = hb.bind_text_array(
+                    "__dh_ccol_\{ad_idx}_\{ce}_\{cc}",
+                    cause_pks,
+                  )
+                  let ctbl = @sql_compiler.quote_pg_ident(ce)
+                  let ccol_q = @sql_compiler.quote_pg_ident(cc)
+                  add_where(
+                    host_ent,
+                    "\"id\" = ANY(ARRAY(SELECT _c.\{ccol_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{ccol_q} IS NOT NULL))",
+                  )
+                }
+                _ => {
+                  if expr_has_db_read(expr) {
+                    return false
+                  }
+                  let v = eval_expr_checked(empty_view, expr, ectx)
+                  match v {
+                    @driver.SqlValue::Text(hid) => add_pk(host_ent, hid)
+                    @driver.SqlValue::Null => ()
+                    _ => return false
+                  }
+                }
+              }
+            @ontology.FieldPatchKind::AddDelta(..) => return false
+            @ontology.FieldPatchKind::SetState(..) => ()
+          }
+        }
+        true
+      }
+      @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
+        collect_static_fk_pks_from_stmt(
+          then_branch, fk_col, ectx, host_ent, cause_ent, cause_pks, ad_idx,
+        ) &&
+        collect_static_fk_pks_from_stmt(
+          else_branch, fk_col, ectx, host_ent, cause_ent, cause_pks, ad_idx,
+        )
+      @ontology.TransitionStmt::KeyOrBornBranch(on_existing~, on_born~) =>
+        collect_static_fk_pks_from_stmt(
+          on_existing, fk_col, ectx, host_ent, cause_ent, cause_pks, ad_idx,
+        ) &&
+        collect_static_fk_pks_from_stmt(
+          on_born, fk_col, ectx, host_ent, cause_ent, cause_pks, ad_idx,
+        )
+    }
+  }
+
   match max_pre_ent {
     Some(hi_pre) =>
       for ent in needed_ents {
-        let is_delta_host = !full_load_ents.contains(ent) &&
-          pks_by_ent.get(ent).unwrap_or([]).length() == 0 &&
-          extra_where_by_ent.get(ent).unwrap_or([]).length() == 0
-        if !is_delta_host {
+        if full_load_ents.contains(ent) {
           continue
         }
         if !scope_rank_gt(hi_pre, ent) {
           continue
         }
-        // `ent` has strictly lower `G_tbl` rank than `hi_pre`: pre-lock its affected rows in `s0`!
-        let mut can_idx_prelock = true
-        let mut added_any = false
+        // `ent` has strictly lower `G_tbl` rank than `hi_pre`: verify EVERY `DerivedDef`
+        // targeting `ent` driven by this Mode D segment independently (zero bypass for
+        // partially scoped `pks`/`extra_where`, zero `added_any` masking across defs!).
+        let mut all_defs_covered = true
         for cr, ddef in engine.derived_defs {
           if cr.entity != ent {
             continue
@@ -4545,33 +4656,109 @@ fn compute_fold_entity_scopes(
               group_by_fks~,
               ..
             ) =>
-              if needed_ents.contains(source_entity) {
-                if group_by_fks.length() == 1 &&
-                  group_by_fks[0].parent_ref_col == "id" &&
-                  !full_load_ents.contains(source_entity) &&
-                  !born_ents.contains(source_entity) {
+              if driven_sources.contains(source_entity) {
+                if group_by_fks.length() != 1 ||
+                  group_by_fks[0].parent_ref_col != "id" ||
+                  full_load_ents.contains(source_entity) ||
+                  !written_ents.contains(source_entity) {
+                  all_defs_covered = false
+                  break
+                }
+                let fk_col = group_by_fks[0].child_fk_col
+                let fk_cr = @ontology.ColRef::new(source_entity, fk_col)
+                let mut has_existing_upd = false
+                let mut def_ok = true
+                for ad_i = 0; ad_i < active_decls.length(); ad_i = ad_i + 1 {
+                  let ad = active_decls[ad_i]
+                  if ad.decl.target_ent != source_entity {
+                    continue
+                  }
+                  if !ad.decl.pure_born {
+                    has_existing_upd = true
+                  }
+                  let writes_fk = ad.decl.w_cols.contains(fk_cr) ||
+                    ad.decl.fact_init_cols.contains(fk_cr) ||
+                    ad.decl.pure_born ||
+                    ad.decl.key_or_born
+                  if writes_fk {
+                    let items : Array[Map[String, @driver.SqlValue]] = if ad.decl.is_batch {
+                      input.batch_items.get(ad.decl.name).unwrap_or([])
+                    } else {
+                      match input.batch_items.get(ad.decl.name) {
+                        Some(arr) =>
+                          if arr.length() > 0 {
+                            [arr[0]]
+                          } else {
+                            [Map([])]
+                          }
+                        None => [Map([])]
+                      }
+                    }
+                    let cause_list : Array[String] = if ad.cause_pks.length() >
+                      0 {
+                      ad.cause_pks
+                    } else {
+                      [""]
+                    }
+                    for cpk in cause_list {
+                      for item in items {
+                        let ectx : EvalCtx = {
+                          own_pk: "",
+                          cause_pk: cpk,
+                          params: input.params,
+                          arg_fields: item,
+                          caller_id: input.caller_id,
+                          now_ms: input.now_ms,
+                        }
+                        if !collect_static_fk_pks_from_stmt(
+                            ad.decl.body,
+                            fk_col,
+                            ectx,
+                            ent,
+                            ad.decl.cause_ent,
+                            ad.cause_pks,
+                            ad_i,
+                          ) {
+                          def_ok = false
+                          break
+                        }
+                      }
+                      if !def_ok {
+                        break
+                      }
+                    }
+                  }
+                  if !def_ok {
+                    break
+                  }
+                }
+                if !def_ok {
+                  all_defs_covered = false
+                  break
+                }
+                if has_existing_upd {
                   let src_pks = pks_by_ent.get(source_entity).unwrap_or([])
                   let src_extras = extra_where_by_ent
                     .get(source_entity)
                     .unwrap_or([])
+                  if src_pks.length() == 0 && src_extras.length() == 0 {
+                    all_defs_covered = false
+                    break
+                  }
                   let stbl = @sql_compiler.quote_pg_ident(source_entity)
-                  let cfk_q = @sql_compiler.quote_pg_ident(
-                    group_by_fks[0].child_fk_col,
-                  )
+                  let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
                   let hb = get_binder(ent)
                   if src_pks.length() > 0 {
                     let s_slot = hb.bind_text_array(
-                      "__dh_pks_\{source_entity}_\{group_by_fks[0].child_fk_col}",
+                      "__dh_pks_\{source_entity}_\{fk_col}",
                       src_pks,
                     )
                     add_where(
                       ent,
                       "\"id\" = ANY(ARRAY(SELECT _s.\{cfk_q} FROM \{stbl} AS _s WHERE _s.\"id\" = ANY(\{s_slot}) AND _s.\{cfk_q} IS NOT NULL))",
                     )
-                    added_any = true
                   }
                   if src_extras.length() > 0 {
-                    // Rebind source extra-where parameters into `ent`'s binder with shifted slots
                     let src_params = match binder_by_ent.get(source_entity) {
                       Some(sb) => sb.params
                       None => []
@@ -4584,7 +4771,6 @@ fn compute_fold_entity_scopes(
                       let shifted = if slot_offset == 0 {
                         ew
                       } else {
-                        // Rewrite `$k` (k >= 2) to `$(k + slot_offset)`
                         let rbuf = StringBuilder()
                         let mut idx = 0
                         while idx < ew.length() {
@@ -4620,12 +4806,8 @@ fn compute_fold_entity_scopes(
                         ent,
                         "\"id\" = ANY(ARRAY(SELECT _s.\{cfk_q} FROM \{stbl} AS _s WHERE (\{shifted}) AND _s.\{cfk_q} IS NOT NULL))",
                       )
-                      added_any = true
                     }
                   }
-                } else {
-                  can_idx_prelock = false
-                  break
                 }
               }
             @ontology.DerivedDef::KeyedProjection(
@@ -4633,21 +4815,31 @@ fn compute_fold_entity_scopes(
               extra_sources~,
               ..
             ) => {
-              let mut hit = needed_ents.contains(source_entity)
+              let mut hit = driven_sources.contains(source_entity)
               for es in extra_sources {
-                if needed_ents.contains(es.source_entity) {
+                if driven_sources.contains(es.source_entity) {
                   hit = true
                 }
               }
               if hit {
-                can_idx_prelock = false
+                all_defs_covered = false
                 break
               }
             }
-            _ => ()
+            @ontology.DerivedDef::Extremum(source_entity~, ..) =>
+              if driven_sources.contains(source_entity) {
+                all_defs_covered = false
+                break
+              }
+            @ontology.DerivedDef::Lookup(target_entity~, ..) =>
+              if driven_sources.contains(target_entity) {
+                all_defs_covered = false
+                break
+              }
+            @ontology.DerivedDef::SameRowScalar(..) => ()
           }
         }
-        if !can_idx_prelock || !added_any {
+        if !all_defs_covered {
           full_load_ents[ent] = true
         }
       }

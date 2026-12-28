@@ -380,7 +380,26 @@ async fn Engine::enforce_subject_not_erased_in_tx(
   if eplans.length() == 0 {
     return
   }
+  // Order multi-subject `FOR SHARE` erasure checks strictly by `G_tbl.entity_lock_order` (`N-17`)
+  let lock_ord : Map[String, Int32] = Map([])
+  for pair in self.plan.table_write_graph().entity_lock_order {
+    lock_ord[pair.0] = pair.1
+  }
+  let sorted_eplans : Array[@plan.SubjectErasurePlan] = []
   for ep in eplans {
+    sorted_eplans.push(ep)
+  }
+  sorted_eplans.sort_by(fn(a, b) {
+    let oa = lock_ord.get(a.subject_entity).unwrap_or(999999)
+    let ob = lock_ord.get(b.subject_entity).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      a.subject_entity.lexical_compare(b.subject_entity)
+    }
+  })
+  for ep in sorted_eplans {
     let subj = ep.subject_entity
     let direct_ids : Array[String] = []
     match touched_ids_by_ent.get(subj) {
@@ -522,8 +541,26 @@ pub async fn Engine::erase_subject(
   let tombstone_op = @sql_compiler.compile_subject_tombstone_lock_op(
     subject_entity,
   )
-  let biz_ops : Array[@sql_compiler.SqlPlanOp] = []
+  let erase_lock_ord : Map[String, Int32] = Map([])
+  for pair in self.plan.table_write_graph().entity_lock_order {
+    erase_lock_ord[pair.0] = pair.1
+  }
+  let sorted_targets : Array[@plan.SubjectErasureTarget] = []
   for tgt in erasure_plan.targets {
+    sorted_targets.push(tgt)
+  }
+  sorted_targets.sort_by(fn(a, b) {
+    let oa = erase_lock_ord.get(a.entity).unwrap_or(999999)
+    let ob = erase_lock_ord.get(b.entity).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      a.entity.lexical_compare(b.entity)
+    }
+  })
+  let biz_ops : Array[@sql_compiler.SqlPlanOp] = []
+  for tgt in sorted_targets {
     match self.entity_map.get(tgt.entity) {
       Some(spec) =>
         biz_ops.push(

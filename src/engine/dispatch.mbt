@@ -3018,7 +3018,20 @@ fn try_compile_war_sibling_cte_layer(
   if ent_list.length() < 2 {
     return None
   }
-  ent_list.sort_by(String::lexical_compare)
+  let war_lock_ord : Map[String, Int32] = Map([])
+  for pair in engine.plan.table_write_graph().entity_lock_order {
+    war_lock_ord[pair.0] = pair.1
+  }
+  ent_list.sort_by(fn(a, b) {
+    let oa = war_lock_ord.get(a).unwrap_or(999999)
+    let ob = war_lock_ord.get(b).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      a.lexical_compare(b)
+    }
+  })
   let members : Array[@sql_compiler.WarCycleTableUpdate] = []
   let binder = ParamBinder::new(3)
 
