@@ -58,7 +58,7 @@ moon check --deny-warn --target js
 
 echo "==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)..."
 PURE_PKGS=()
-for d in src/core src/sql; do
+for d in src/core src/sql src/internal/kernel src/internal/text src/internal/digest src/internal/calendar src/ontology src/plan src/sql_compiler; do
   if [[ -f "$d/moon.pkg" ]]; then
     PURE_PKGS+=("./$d")
   fi
@@ -66,7 +66,9 @@ done
 if [[ ${#PURE_PKGS[@]} -gt 0 ]]; then
   for p in "${PURE_PKGS[@]}"; do
     moon check --deny-warn --target wasm-gc "$p"
-    moon test --target wasm-gc "$p"
+    if find "${p#./}" -maxdepth 1 -name '*test.mbt' | grep -q .; then
+      moon test --target wasm-gc "$p"
+    fi
   done
 else
   echo "  (no pure FFI-free src/core or src/sql subpackage yet; verifying root package on wasm-gc if FFI-free)"
@@ -75,6 +77,10 @@ else
     moon test --target wasm-gc ./src
   fi
 fi
+
+echo "==> [4.5/6] Running negative-compile, import-boundary, and static architecture gates..."
+bash scripts/must-not-compile.sh
+python3 scripts/every-bound-is-needed.py
 
 # macOS keeps a state for each TCP connection, for some 90 s after it is closed, and at most 10000 of
 # them; beyond that a new connection times out. The whole suite opens more than fit. So it runs in

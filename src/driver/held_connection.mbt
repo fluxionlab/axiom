@@ -181,3 +181,8 @@ impl TransactionConn for HeldTxConn with fn rollback_to_savepoint(self, name) {
   self.held.ensure_open(self.id)
   self.held.conn.rollback_to_savepoint(name)
 }
+
+///|
+impl TransactionConn for HeldTxConn with fn last_constraint_name(self) {
+  self.held.conn.last_constraint_name()
+}

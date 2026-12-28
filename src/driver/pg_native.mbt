@@ -240,6 +240,7 @@ priv struct PgConnSlot {
   mut broken : Bool
   /// The first error of the transaction that is open that no savepoint took back
   mut failure : DriverError?
+  mut tx_constraint_sink : Ref[String?]?
   mut closed : Bool
   mut waiting : Bool
   mut notify_closed : Bool
@@ -316,6 +317,7 @@ pub struct PostgresDriver {
   priv url : String
   priv db_name : String
   priv max_conns : Int32
+  priv hnsw_ef_search : Int32?
   priv mut closed : Bool
   priv mut total_conns : Int32
   priv mut in_flight_conns : Int32
@@ -330,6 +332,7 @@ priv struct PostgresTxConn {
   driver : PostgresDriver
   tx_id : Int64
   isolation : IsolationLevel
+  last_constraint : Ref[String?]
 }
 
 ///|
@@ -341,7 +344,10 @@ priv struct PostgresAdvisoryLock {
 }
 
 ///|
-async fn connect_pg_nonblocking(url : String) -> PgConnSlot raise DriverError {
+async fn connect_pg_nonblocking(
+  url : String,
+  hnsw_ef_search : Int32?,
+) -> PgConnSlot raise DriverError {
   let conn = c_pg_connect_start(@utf8.encode(url))
   errdefer c_pg_finish(conn)
   if c_pg_has_conn(conn) == 0 {
@@ -371,6 +377,7 @@ async fn connect_pg_nonblocking(url : String) -> PgConnSlot raise DriverError {
     notify_buf: FixedArray::make(64, b'\x00'),
     broken: false,
     failure: None,
+    tx_constraint_sink: None,
     closed: false,
     waiting: false,
     notify_closed: false,
@@ -379,6 +386,16 @@ async fn connect_pg_nonblocking(url : String) -> PgConnSlot raise DriverError {
   while true {
     let st = c_pg_connect_poll(slot.handle)
     if st == 0 {
+      let stmts = ["SET jit = off"]
+      if hnsw_ef_search is Some(ef) {
+        stmts.push("SET hnsw.ef_search = " + ef.to_string())
+      }
+      for stmt in stmts {
+        let set_res = run_pg_raw_native(slot, stmt, []) catch {
+          err => raise DriverError::ConnectionFailed(driver_error_summary(err))
+        }
+        c_pg_res_clear(set_res)
+      }
       return slot
     }
     if st < 0 {
@@ -423,6 +440,9 @@ async fn run_pg_raw_native(
   sql : String,
   params : Array[SqlValue],
 ) -> PgResHandle raise DriverError {
+  if slot.tx_constraint_sink is Some(sink) {
+    sink.val = None
+  }
   if slot.broken || c_pg_is_ok(slot.handle) == 0 {
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
@@ -431,10 +451,11 @@ async fn run_pg_raw_native(
   refuse_unheld_text(Postgres, sql, params)
   let encoded = encode_pg_params_native(params)
   if c_pg_send_query(slot.handle, @utf8.encode(sql), encoded) == 0 {
+    let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
     if c_pg_is_ok(slot.handle) == 0 {
       slot.broken = true
+      raise DriverError::ConnectionFailed(msg)
     }
-    let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
     raise DriverError::QueryFailed(sqlstate=None, message=msg)
   }
   let mut wire_busy = true
@@ -447,7 +468,7 @@ async fn run_pg_raw_native(
     if f < 0 {
       slot.broken = true
       let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
-      raise DriverError::QueryFailed(sqlstate=None, message=msg)
+      raise DriverError::ConnectionFailed(msg)
     }
     wait_pg_event(slot, PG_WAIT_READ_WRITE)
   }
@@ -459,7 +480,7 @@ async fn run_pg_raw_native(
     if r < 0 {
       slot.broken = true
       let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
-      raise DriverError::QueryFailed(sqlstate=None, message=msg)
+      raise DriverError::ConnectionFailed(msg)
     }
     wait_pg_event(slot, PG_WAIT_READ)
   }
@@ -484,12 +505,16 @@ async fn run_pg_raw_native(
     None
   }
   let column_opt = if column_str.length() > 0 { Some(column_str) } else { None }
-  if c_pg_is_ok(slot.handle) == 0 || is_connection_fatal_sqlstate(sqlstate_opt) {
-    slot.broken = true
+  if slot.tx_constraint_sink is Some(sink) {
+    sink.val = constraint_opt
   }
-  let err = classify_postgres_error(
+  let mut err = classify_postgres_error(
     sqlstate_opt, constraint_opt, column_opt, msg,
   )
+  if c_pg_is_ok(slot.handle) == 0 || is_connection_fatal_sqlstate(sqlstate_opt) {
+    slot.broken = true
+    err = lost_with_connection(err)
+  }
   if slot.failure is None {
     slot.failure = Some(err)
   }
@@ -540,12 +565,14 @@ fn decode_pg_rows_native(res : PgResHandle) -> Array[SqlRow] {
 pub async fn PostgresDriver::open(
   url : String,
   max_connections~ : Int32 = 8,
+  hnsw_ef_search~ : Int32? = None,
 ) -> PostgresDriver raise DriverError {
   if max_connections <= 0 {
     raise DriverError::ConnectionFailed("max_connections must be >= 1")
   }
+  let validated_ef = validate_hnsw_ef_search(hnsw_ef_search)
   refuse_unheld_address(Postgres, url)
-  let initial_slot = connect_pg_nonblocking(url)
+  let initial_slot = connect_pg_nonblocking(url, validated_ef)
   let mut keep_initial = false
   errdefer (if !keep_initial { destroy_pg_slot(initial_slot, false) })
   let res = run_pg_raw_native(initial_slot, "SELECT 1", []) catch {
@@ -557,6 +584,7 @@ pub async fn PostgresDriver::open(
     url,
     db_name: extract_pg_url_database(url),
     max_conns: max_connections,
+    hnsw_ef_search: validated_ef,
     closed: false,
     total_conns: 1,
     in_flight_conns: 0,
@@ -565,6 +593,11 @@ pub async fn PostgresDriver::open(
     active_txs: {},
     active_advisory_locks: Map([]),
   }
+}
+
+///|
+pub fn PostgresDriver::hnsw_ef_search(self : PostgresDriver) -> Int32? {
+  self.hnsw_ef_search
 }
 
 ///|
@@ -641,7 +674,7 @@ async fn PostgresDriver::acquire_conn(
         }
         self.pool_cond.signal()
       }
-      let slot = connect_pg_nonblocking(self.url)
+      let slot = connect_pg_nonblocking(self.url, self.hnsw_ef_search)
       if self.closed {
         destroy_pg_slot(slot, false)
         raise DriverError::Closed
@@ -659,6 +692,7 @@ fn PostgresDriver::release_conn(
   slot : PgConnSlot,
   force_destroy : Bool,
 ) -> Unit {
+  slot.tx_constraint_sink = None
   if self.in_flight_conns > 0 {
     self.in_flight_conns = self.in_flight_conns - 1
   }
@@ -767,6 +801,14 @@ impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
   )
   c_pg_res_clear(res)
   slot.failure = None
+  if slot.tx_constraint_sink is Some(sink) {
+    sink.val = None
+  }
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn last_constraint_name(self) {
+  self.last_constraint.val
 }
 
 ///|
@@ -812,9 +854,16 @@ pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
   let res = run_pg_raw_native(slot, isolation_begin_sql(isolation), [])
   c_pg_res_clear(res)
   slot.failure = None
+  let constraint_sink : Ref[String?] = Ref(None)
+  slot.tx_constraint_sink = Some(constraint_sink)
   let tid = next_global_tx_id()
   self.active_txs.set(tid, slot)
-  PostgresTxConn::{ driver: self, tx_id: tid, isolation, }
+  PostgresTxConn::{
+    driver: self,
+    tx_id: tid,
+    isolation,
+    last_constraint: constraint_sink,
+  }
 }
 
 ///|
@@ -907,7 +956,7 @@ pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
   key,
 ) {
   self.ensure_open()
-  let slot = connect_pg_nonblocking(self.url)
+  let slot = connect_pg_nonblocking(self.url, self.hnsw_ef_search)
   let mut keep_slot = false
   errdefer (if !keep_slot { destroy_pg_slot(slot, true) })
   if self.closed {

@@ -277,6 +277,38 @@ pub fn parse_json_of_any_depth(text : String) -> Json raise JsonTextError {
 }
 
 ///|
+/// Strict JSON parser for the target-owned engine.
+/// Enables `preserve_number_repr=true` and `reject_duplicate_keys=true` (rejecting
+/// top-level, nested, and Unicode-escape-equivalent duplicate object keys), guards
+/// against unpaired UTF-16 surrogates outside string literals without aborting, and
+/// enforces the nesting depth bound `limit` (default `MAX_JSON_DEPTH`).
+pub fn parse_json_strict(
+  text : String,
+  limit~ : Int32 = MAX_JSON_DEPTH,
+) -> Json raise JsonTextError {
+  if text.length() > 2 * limit && json_text_is_too_deep(text, limit~) {
+    raise TooDeep
+  }
+  if has_half_pair(text) && has_half_pair_outside_strings(text) {
+    return @json.parse(without_half_pairs(text), reject_duplicate_keys=true) catch {
+      err => raise NotJson(err)
+    }
+  }
+  let value = @json.parse(
+    text,
+    preserve_number_repr=true,
+    reject_duplicate_keys=true,
+  ) catch {
+    err => raise NotJson(err)
+  }
+  let normalized = with_one_text_each(value)
+  if text.length() > 2 * limit && json_is_too_deep(normalized, limit~) {
+    raise TooDeep
+  }
+  normalized
+}
+
+///|
 /// Whether half a surrogate pair is in no string of the JSON text `text`. In
 /// text that is not JSON a string may be taken to begin or end elsewhere than it
 /// does; `@json.parse` stops before that.

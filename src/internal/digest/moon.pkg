@@ -1,0 +1,1 @@
+// Pure MoonBit SHA-256 and HMAC-SHA-256 digests (zero FFI: native, js, wasm-gc).

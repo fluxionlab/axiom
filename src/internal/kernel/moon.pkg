@@ -1,1 +1,1 @@
-supported_targets = "native+js"
+// Capability token internal package (zero FFI: native, js, wasm-gc).

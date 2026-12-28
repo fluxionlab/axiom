@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/calendar"
+
+// Values
+pub const MAX_EPOCH_DAY : Int64 = 106751991167
+
+pub const MAX_TIMESTAMP_MS : Int64 = 9223372036854775807
+
+pub fn add_days(Int64, Int64) -> Int64 raise CalendarError
+
+pub fn canonical_zone_of(String) -> String?
+
+pub fn civil_date_from_epoch_day(Int64) -> (Int32, Int32, Int32) raise CalendarError
+
+pub fn epoch_day_at(Int64, String) -> Int64 raise CalendarError
+
+pub fn epoch_day_from_civil(Int32, Int32, Int32) -> Int64?
+
+pub fn format_epoch_day(Int64) -> String
+
+pub fn is_valid_epoch_day(Int64) -> Bool
+
+pub fn is_valid_zone(String) -> Bool
+
+pub fn minute_of_day(Int64, String) -> Int64 raise CalendarError
+
+pub fn timestamp_ms_at(Int64, Int64, String) -> Int64 raise CalendarError
+
+pub let tzdb_version : String
+
+pub fn weekday(Int64) -> Int32 raise CalendarError
+
+pub fn weekday_at(Int64, String) -> Int32 raise CalendarError
+
+pub let weekdays : ReadOnlyArray[String]
+
+// Errors
+pub(all) suberror CalendarError {
+  CalendarError(String)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits

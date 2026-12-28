@@ -46,6 +46,30 @@ pub fn SqlValue::as_decimal(self : SqlValue) -> @core.DecimalValue? {
 }
 
 ///|
+/// Constructs a `SqlValue::Decimal` from an arbitrary-precision unscaled integer
+/// and a non-negative `scale` without exposing `@core.DecimalValue` to callers.
+pub fn SqlValue::decimal_from_unscaled(
+  unscaled : @bigint.BigInt,
+  scale~ : Int32,
+) -> SqlValue {
+  if scale < 0 {
+    abort("decimal scale must be non-negative: " + scale.to_string())
+  }
+  SqlValue::Decimal(@core.DecimalValue::{ unscaled, scale, })
+}
+
+///|
+/// Extracts `(unscaled, scale)` from `SqlValue::Decimal` without exposing `@core.DecimalValue`.
+pub fn SqlValue::as_decimal_unscaled(
+  self : SqlValue,
+) -> (@bigint.BigInt, Int32)? {
+  match self {
+    SqlValue::Decimal(d) => Some((d.unscaled, d.scale))
+    _ => None
+  }
+}
+
+///|
 pub fn SqlValue::as_text(self : SqlValue) -> String? {
   match self {
     SqlValue::Text(s) => Some(s)
@@ -329,6 +353,92 @@ pub(all) suberror DriverError {
   ConnectionBusy(String)
   Closed
   Unsupported(String)
+}
+
+///|
+/// Coarse-grained operational classification of a `DriverError` for retry loops,
+/// indeterminate-commit recovery, and native SQL constraint mapping.
+#derive(Eq, Debug)
+pub(all) enum DriverFailureKind {
+  ConnectionLost
+  IndeterminateCommit
+  ConstraintRefused(sqlstate~ : String?, constraint~ : String?)
+  RetryableConflict
+  Other
+}
+
+///|
+/// Returns whether the underlying database connection was lost, either locally
+/// (`ConnectionFailed`) or via a PostgreSQL fatal connection SQLSTATE (`08*`,
+/// `57P01`, `57P02`, `57P03`).
+pub fn DriverError::lost_connection(self : DriverError) -> Bool {
+  match self {
+    ConnectionFailed(_) => true
+    QueryFailed(sqlstate~, ..) => is_connection_fatal_sqlstate(sqlstate)
+    _ => false
+  }
+}
+
+///|
+fn first_non_empty(primary : String?, fallback : String?) -> String? {
+  match normalize_non_empty(primary) {
+    Some(s) => Some(s)
+    None => normalize_non_empty(fallback)
+  }
+}
+
+///|
+/// Classifies a `DriverError` into an operational `DriverFailureKind`.
+/// Pass `during_commit=true` when the error occurred during `COMMIT` so lost
+/// connections are distinguished as `IndeterminateCommit`, and pass
+/// `constraint_hint=tx.last_constraint_name()` to preserve PostgreSQL
+/// `PG_DIAG_CONSTRAINT_NAME` diagnostics (including deferred `23503` FK errors).
+pub fn DriverError::classify(
+  self : DriverError,
+  during_commit~ : Bool = false,
+  constraint_hint~ : String? = None,
+) -> DriverFailureKind {
+  if self.lost_connection() {
+    if during_commit {
+      return DriverFailureKind::IndeterminateCommit
+    } else {
+      return DriverFailureKind::ConnectionLost
+    }
+  }
+  match self {
+    UniqueViolation(constraint~, ..) =>
+      DriverFailureKind::ConstraintRefused(
+        sqlstate=Some("23505"),
+        constraint=first_non_empty(constraint, constraint_hint),
+      )
+    CheckViolation(constraint~, ..) =>
+      DriverFailureKind::ConstraintRefused(
+        sqlstate=Some("23514"),
+        constraint=first_non_empty(constraint, constraint_hint),
+      )
+    ForeignKeyViolation(..) =>
+      DriverFailureKind::ConstraintRefused(
+        sqlstate=Some("23503"),
+        constraint=normalize_non_empty(constraint_hint),
+      )
+    NotNullViolation(..) =>
+      DriverFailureKind::ConstraintRefused(
+        sqlstate=Some("23502"),
+        constraint=normalize_non_empty(constraint_hint),
+      )
+    RetryableConflict(..) => DriverFailureKind::RetryableConflict
+    QueryFailed(sqlstate~, ..) =>
+      match normalize_non_empty(sqlstate) {
+        Some("40001") | Some("40P01") => DriverFailureKind::RetryableConflict
+        Some("23505") | Some("23514") | Some("23503") | Some("23502") as code =>
+          DriverFailureKind::ConstraintRefused(
+            sqlstate=code,
+            constraint=normalize_non_empty(constraint_hint),
+          )
+        _ => DriverFailureKind::Other
+      }
+    _ => DriverFailureKind::Other
+  }
 }
 
 ///|

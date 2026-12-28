@@ -74,9 +74,10 @@ extern "js" fn js_pg_create_pool(url : String, max_conns : Int32) -> JsPgPool =
 ///|
 extern "js" fn js_pg_pool_connect(
   pool : JsPgPool,
+  hnsw_ef_search : Int32,
   signal : @js_async.AbortSignal,
 ) -> @js_async.Promise[JsPgConnectResult] =
-  #| (pool, signal) => {
+  #| (pool, hnswEfSearch, signal) => {
   #|   return new Promise((resolve, reject) => {
   #|     if (pool.__axiomClosed) {
   #|       resolve({ ok: false, client: null, message: "pool closed" });
@@ -110,7 +111,24 @@ extern "js" fn js_pg_pool_connect(
   #|     if (signal) signal.addEventListener("abort", onAbort, { once: true });
   #|     if (pool.__axiomWaiters) pool.__axiomWaiters.add(onClose);
   #|     pool.connect().then(
-  #|       (client) => {
+  #|       async (client) => {
+  #|         if (!client.__axiomSet) {
+  #|           try {
+  #|             await client.query("SET jit = off");
+  #|             if (hnswEfSearch > 0) {
+  #|               await client.query("SET hnsw.ef_search = " + String(hnswEfSearch));
+  #|             }
+  #|             client.__axiomSet = true;
+  #|           } catch (err) {
+  #|             cleanup();
+  #|             try { client.release(true); } catch (_) {}
+  #|             if (!done) {
+  #|               done = true;
+  #|               resolve({ ok: false, client: null, message: String(err?.message || err) });
+  #|             }
+  #|             return;
+  #|           }
+  #|         }
   #|         cleanup();
   #|         if (done || pool.__axiomClosed) {
   #|           try { client.release(true); } catch (_) {}
@@ -170,9 +188,10 @@ extern "js" fn js_pg_client_release(c : JsPgClient, destroy : Bool) -> Unit =
 ///|
 extern "js" fn js_pg_dedicated_connect(
   url : String,
+  hnsw_ef_search : Int32,
   signal : @js_async.AbortSignal,
 ) -> @js_async.Promise[JsPgConnectResult] =
-  #| (url, signal) => {
+  #| (url, hnswEfSearch, signal) => {
   #|   return new Promise((resolve, reject) => {
   #|     const { Client, types } = require("pg");
   #|     const byteaParser = types.getTypeParser(17, "text");
@@ -207,7 +226,23 @@ extern "js" fn js_pg_dedicated_connect(
   #|     }
   #|     if (signal) signal.addEventListener("abort", onAbort, { once: true });
   #|     client.connect().then(
-  #|       () => {
+  #|       async () => {
+  #|         try {
+  #|           await client.query("SET jit = off");
+  #|           if (hnswEfSearch > 0) {
+  #|             await client.query("SET hnsw.ef_search = " + String(hnswEfSearch));
+  #|           }
+  #|           client.__axiomSet = true;
+  #|         } catch (err) {
+  #|           if (signal) signal.removeEventListener("abort", onAbort);
+  #|           client.__axiomReleased = true;
+  #|           try { client.end().catch(() => {}); } catch (_) {}
+  #|           if (!done) {
+  #|             done = true;
+  #|             resolve({ ok: false, client: null, message: String(err?.message || err) });
+  #|           }
+  #|           return;
+  #|         }
   #|         if (signal) signal.removeEventListener("abort", onAbort);
   #|         if (done) {
   #|           client.__axiomReleased = true;
@@ -527,6 +562,7 @@ priv struct PgJsConnSlot {
   mut broken : Bool
   /// The first error of the transaction that is open that no savepoint took back
   mut failure : DriverError?
+  mut tx_constraint_sink : Ref[String?]?
 }
 
 ///|
@@ -535,6 +571,7 @@ pub struct PostgresDriver {
   priv url : String
   priv db_name : String
   priv max_conns : Int32
+  priv hnsw_ef_search : Int32?
   priv pool : JsPgPool
   priv mut closed : Bool
   priv mut in_flight_conns : Int32
@@ -547,6 +584,7 @@ priv struct PostgresTxConn {
   driver : PostgresDriver
   tx_id : Int64
   isolation : IsolationLevel
+  last_constraint : Ref[String?]
 }
 
 ///|
@@ -582,6 +620,9 @@ async fn run_pg_raw_js(
   sql : String,
   params : Array[SqlValue],
 ) -> JsPgQueryResult raise DriverError {
+  if slot.tx_constraint_sink is Some(sink) {
+    sink.val = None
+  }
   if slot.broken || js_pg_client_is_broken(slot.client) {
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
@@ -591,7 +632,7 @@ async fn run_pg_raw_js(
   let res = js_pg_client_query(slot.client, sql, encode_pg_params_js(params)).wait() catch {
     err => {
       slot.broken = true
-      raise DriverError::QueryFailed(sqlstate=None, message=err.to_string())
+      raise DriverError::ConnectionFailed(err.to_string())
     }
   }
   if js_pg_res_ok(res) {
@@ -612,12 +653,16 @@ async fn run_pg_raw_js(
     None
   }
   let column_opt = if column_str.length() > 0 { Some(column_str) } else { None }
-  if js_pg_res_broken(res) || is_connection_fatal_sqlstate(sqlstate_opt) {
-    slot.broken = true
+  if slot.tx_constraint_sink is Some(sink) {
+    sink.val = constraint_opt
   }
-  let err = classify_postgres_error(
+  let mut err = classify_postgres_error(
     sqlstate_opt, constraint_opt, column_opt, msg,
   )
+  if js_pg_res_broken(res) || is_connection_fatal_sqlstate(sqlstate_opt) {
+    slot.broken = true
+    err = lost_with_connection(err)
+  }
   if slot.failure is None {
     slot.failure = Some(err)
   }
@@ -669,14 +714,17 @@ fn decode_pg_rows_js(res : JsPgQueryResult) -> Array[SqlRow] {
 pub async fn PostgresDriver::open(
   url : String,
   max_connections~ : Int32 = 8,
+  hnsw_ef_search~ : Int32? = None,
 ) -> PostgresDriver raise DriverError {
   if max_connections <= 0 {
     raise DriverError::ConnectionFailed("max_connections must be >= 1")
   }
+  let validated_ef = validate_hnsw_ef_search(hnsw_ef_search)
+  let ef_arg = validated_ef.unwrap_or(0)
   refuse_unheld_address(Postgres, url)
   let pool = js_pg_create_pool(url, max_connections)
   let conn_res = @js_async.run_promise(fn(signal) {
-    js_pg_pool_connect(pool, signal)
+    js_pg_pool_connect(pool, ef_arg, signal)
   }) catch {
     err => {
       js_pg_pool_end(pool).wait() catch {
@@ -696,6 +744,7 @@ pub async fn PostgresDriver::open(
     client: js_pg_conn_res_client(conn_res),
     broken: false,
     failure: None,
+    tx_constraint_sink: None,
   }
   let _ = run_pg_raw_js(slot, "SELECT 1", []) catch {
     err => {
@@ -711,12 +760,18 @@ pub async fn PostgresDriver::open(
     url,
     db_name: extract_pg_url_database(url),
     max_conns: max_connections,
+    hnsw_ef_search: validated_ef,
     pool,
     closed: false,
     in_flight_conns: 0,
     active_txs: {},
     active_advisory_locks: Map([]),
   }
+}
+
+///|
+pub fn PostgresDriver::hnsw_ef_search(self : PostgresDriver) -> Int32? {
+  self.hnsw_ef_search
 }
 
 ///|
@@ -763,8 +818,9 @@ async fn PostgresDriver::acquire_conn(
   self : PostgresDriver,
 ) -> PgJsConnSlot raise DriverError {
   self.ensure_open()
+  let ef_arg = self.hnsw_ef_search.unwrap_or(0)
   let conn_res = @js_async.run_promise(fn(signal) {
-    js_pg_pool_connect(self.pool, signal)
+    js_pg_pool_connect(self.pool, ef_arg, signal)
   }) catch {
     err => raise DriverError::ConnectionFailed(err.to_string())
   }
@@ -780,7 +836,7 @@ async fn PostgresDriver::acquire_conn(
     raise DriverError::Closed
   }
   self.in_flight_conns = self.in_flight_conns + 1
-  { client, broken: false, failure: None, }
+  { client, broken: false, failure: None, tx_constraint_sink: None, }
 }
 
 ///|
@@ -788,8 +844,9 @@ async fn PostgresDriver::connect_dedicated_conn(
   self : PostgresDriver,
 ) -> PgJsConnSlot raise DriverError {
   self.ensure_open()
+  let ef_arg = self.hnsw_ef_search.unwrap_or(0)
   let conn_res = @js_async.run_promise(fn(signal) {
-    js_pg_dedicated_connect(self.url, signal)
+    js_pg_dedicated_connect(self.url, ef_arg, signal)
   }) catch {
     err => raise DriverError::ConnectionFailed(err.to_string())
   }
@@ -806,7 +863,7 @@ async fn PostgresDriver::connect_dedicated_conn(
     }
     raise DriverError::Closed
   }
-  { client, broken: false, failure: None, }
+  { client, broken: false, failure: None, tx_constraint_sink: None, }
 }
 
 ///|
@@ -815,6 +872,7 @@ fn PostgresDriver::release_conn(
   slot : PgJsConnSlot,
   force_destroy : Bool,
 ) -> Unit {
+  slot.tx_constraint_sink = None
   if self.in_flight_conns > 0 {
     self.in_flight_conns = self.in_flight_conns - 1
   }
@@ -913,6 +971,14 @@ impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
     [],
   )
   slot.failure = None
+  if slot.tx_constraint_sink is Some(sink) {
+    sink.val = None
+  }
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn last_constraint_name(self) {
+  self.last_constraint.val
 }
 
 ///|
@@ -959,9 +1025,16 @@ pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
   errdefer self.release_conn(slot, true)
   let _ = run_pg_raw_js(slot, isolation_begin_sql(isolation), [])
   slot.failure = None
+  let constraint_sink : Ref[String?] = Ref(None)
+  slot.tx_constraint_sink = Some(constraint_sink)
   let tid = next_global_tx_id()
   self.active_txs.set(tid, slot)
-  PostgresTxConn::{ driver: self, tx_id: tid, isolation, }
+  PostgresTxConn::{
+    driver: self,
+    tx_id: tid,
+    isolation,
+    last_constraint: constraint_sink,
+  }
 }
 
 ///|

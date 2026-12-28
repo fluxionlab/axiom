@@ -352,3 +352,62 @@ test "what is stored under the text of a number is found under the texts it had"
     )
   }
 }
+
+///|
+test "parse_json_strict rejects duplicate keys including nested and unicode-escaped equivalents" {
+  let cases = [
+    "{\"a\":1,\"a\":2}", "{\"outer\":{\"k\":1,\"k\":2}}", "{\"a\":1,\"\\u0061\":2}",
+    "{\"nested\":[{\"x\":true,\"\\u0078\":false}]}",
+  ]
+  for raw in cases {
+    let rejected = try {
+      ignore(@text.parse_json_strict(raw))
+      false
+    } catch {
+      @text.JsonTextError::NotJson(_) => true
+      @text.JsonTextError::TooDeep => false
+    }
+    assert_true(rejected)
+  }
+  // Distinct keys and exact number representation preservation succeed.
+  let parsed = @text.parse_json_strict(
+    "{\"a\":9007199254740993,\"b\":{\"c\":0.10000000000000000001}}",
+  )
+  assert_eq(
+    @text.json_text(@text.json_with_sorted_keys(parsed)),
+    "{\"a\":9007199254740993,\"b\":{\"c\":0.10000000000000000001}}",
+  )
+}
+
+///|
+test "parse_json_strict guards unpaired UTF-16 surrogates and enforces depth limit" {
+  // Unpaired trailing surrogate outside JSON string is rejected cleanly without crashing.
+  let buf = StringBuilder()
+  buf.write_string("{\"a\":1}")
+  buf.write_char(Int32::unsafe_to_char(0xDC00))
+  let bad_surrogate = buf.to_string()
+  let surrogate_rejected = try {
+    ignore(@text.parse_json_strict(bad_surrogate))
+    false
+  } catch {
+    @text.JsonTextError::NotJson(_) => true
+    @text.JsonTextError::TooDeep => false
+  }
+  assert_true(surrogate_rejected)
+
+  // Nesting depth at MAX_JSON_DEPTH succeeds; MAX_JSON_DEPTH + 1 raises TooDeep.
+  let ok_depth = "[".repeat(@text.MAX_JSON_DEPTH) +
+    "]".repeat(@text.MAX_JSON_DEPTH)
+  let _ = @text.parse_json_strict(ok_depth)
+
+  let too_deep_text = "[".repeat(@text.MAX_JSON_DEPTH + 1) +
+    "]".repeat(@text.MAX_JSON_DEPTH + 1)
+  let depth_rejected = try {
+    ignore(@text.parse_json_strict(too_deep_text))
+    false
+  } catch {
+    @text.JsonTextError::TooDeep => true
+    @text.JsonTextError::NotJson(_) => false
+  }
+  assert_true(depth_rejected)
+}

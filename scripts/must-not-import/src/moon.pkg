@@ -1,0 +1,7 @@
+// External modules must be refused from importing any internal package of fluxionlab/axiom.
+import {
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/internal/digest",
+  "fluxionlab/axiom/internal/calendar",
+}

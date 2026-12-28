@@ -11,6 +11,15 @@ pub(open) trait TransactionConn {
   async fn savepoint(Self, String) -> Unit raise DriverError
   async fn release_savepoint(Self, String) -> Unit raise DriverError
   async fn rollback_to_savepoint(Self, String) -> Unit raise DriverError
+  /// Returns the native protocol constraint name (`PG_DIAG_CONSTRAINT_NAME` /
+  /// `err.constraint`) captured from the most recent failed statement on this
+  /// transaction (cleared before each subsequent statement), or `None`.
+  fn last_constraint_name(Self) -> String? = _
+}
+
+///|
+impl TransactionConn with fn last_constraint_name(_self) {
+  None
 }
 
 ///|

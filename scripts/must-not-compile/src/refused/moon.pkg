@@ -1,0 +1,6 @@
+import {
+  "fluxionlab/axiom/driver",
+  "moonbitlang/core/bigint",
+}
+
+supported_targets = "native+js"

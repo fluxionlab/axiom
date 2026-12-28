@@ -29,6 +29,43 @@ fn classify_postgres_error(
 }
 
 ///|
+/// Reclassifies a statement failure observed on a broken connection as `ConnectionFailed`
+/// whenever the server did not report a genuine 5-character SQLSTATE (for example, socket
+/// reset or Node.js POSIX error codes like `ECONNRESET` / `EPIPE`).
+fn lost_with_connection(error : DriverError) -> DriverError {
+  match error {
+    QueryFailed(sqlstate=None, message~) => ConnectionFailed(message)
+    QueryFailed(sqlstate=Some(code), message~) if !is_sqlstate(code) =>
+      ConnectionFailed(message)
+    error => error
+  }
+}
+
+///|
+/// Returns whether `code` is a valid 5-character PostgreSQL SQLSTATE containing at least one digit.
+fn is_sqlstate(code : String) -> Bool {
+  code.length() == 5 &&
+  code.iter().all(c => c is ('0'..<='9' | 'A'..<='Z')) &&
+  code.iter().any(c => c is ('0'..<='9'))
+}
+
+///|
+/// Validates optional `hnsw.ef_search` session setting (range `1..=1000`).
+fn validate_hnsw_ef_search(ef : Int32?) -> Int32? raise DriverError {
+  match ef {
+    None => None
+    Some(v) =>
+      if v < 1 || v > 1000 {
+        raise DriverError::ConnectionFailed(
+          "hnsw_ef_search must be in range 1..=1000, got " + v.to_string(),
+        )
+      } else {
+        Some(v)
+      }
+  }
+}
+
+///|
 fn is_connection_fatal_sqlstate(sqlstate : String?) -> Bool {
   match normalize_non_empty(sqlstate) {
     Some(code) =>

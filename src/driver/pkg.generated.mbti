@@ -4,6 +4,7 @@ package "fluxionlab/axiom/driver"
 import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/internal/kernel",
+  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
 }
 
@@ -11,6 +12,8 @@ import {
 pub fn current_time_ms() -> Int64
 
 pub fn get_env(String) -> String?
+
+pub fn normalize_sql_template(String) -> String
 
 pub fn test_pg_base_url() -> String raise DriverError
 
@@ -39,8 +42,25 @@ pub(all) suberror DriverError {
   Closed
   Unsupported(String)
 }
+pub fn DriverError::classify(Self, during_commit? : Bool, constraint_hint? : String?) -> DriverFailureKind
+pub fn DriverError::lost_connection(Self) -> Bool
 
 // Types and methods
+pub struct CountingDriver {
+  // private fields
+}
+pub fn CountingDriver::committed_tx(Self) -> Int32
+pub fn CountingDriver::max_bound_params_per_stmt(Self) -> Int32
+pub fn CountingDriver::new(&DatabaseDriver) -> Self
+pub fn CountingDriver::normalized_sql_templates(Self) -> ReadOnlyArray[String]
+pub fn CountingDriver::reset(Self) -> Unit
+pub fn CountingDriver::rolled_back_tx(Self) -> Int32
+pub fn CountingDriver::snapshot(Self) -> SqlCountSnapshot
+pub fn CountingDriver::sql_count(Self) -> Int32
+pub fn CountingDriver::total_bound_params(Self) -> Int32
+pub fn CountingDriver::tx_attempts(Self) -> Int32
+pub impl DatabaseDriver for CountingDriver
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Dialect {
   Sqlite
@@ -74,6 +94,15 @@ pub fn DriverCapability::postgres() -> Self
 pub fn DriverCapability::sqlite() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DriverFailureKind {
+  ConnectionLost
+  IndeterminateCommit
+  ConstraintRefused(sqlstate~ : String?, constraint~ : String?)
+  RetryableConflict
+  Other
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ExecResult {
   rows_affected : Int64
   last_insert_rowid : Int64?
@@ -92,11 +121,23 @@ pub struct PostgresDriver {
 pub fn PostgresDriver::active_advisory_lock_count(Self) -> Int32
 pub fn PostgresDriver::active_tx_count(Self) -> Int32
 pub fn PostgresDriver::database_name(Self) -> String
+pub fn PostgresDriver::hnsw_ef_search(Self) -> Int32?
 pub fn PostgresDriver::in_flight_count(Self) -> Int32
 pub fn PostgresDriver::max_connections(Self) -> Int32
-pub async fn PostgresDriver::open(String, max_connections? : Int32) -> Self raise DriverError
+pub async fn PostgresDriver::open(String, max_connections? : Int32, hnsw_ef_search? : Int32?) -> Self raise DriverError
 pub fn PostgresDriver::url(Self) -> String
 pub impl DatabaseDriver for PostgresDriver
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SqlCountSnapshot {
+  tx_attempts : Int32
+  committed_tx : Int32
+  rolled_back_tx : Int32
+  sql_count : Int32
+  max_bound_params_per_stmt : Int32
+  total_bound_params : Int32
+  normalized_sql_templates : ReadOnlyArray[String]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SqlRow {
@@ -121,9 +162,11 @@ pub(all) enum SqlValue {
 pub fn SqlValue::as_bool(Self) -> Bool?
 pub fn SqlValue::as_bytes(Self) -> Bytes?
 pub fn SqlValue::as_decimal(Self) -> @core.DecimalValue?
+pub fn SqlValue::as_decimal_unscaled(Self) -> (@bigint.BigInt, Int32)?
 pub fn SqlValue::as_float(Self) -> Double?
 pub fn SqlValue::as_int(Self) -> Int64?
 pub fn SqlValue::as_text(Self) -> String?
+pub fn SqlValue::decimal_from_unscaled(@bigint.BigInt, scale~ : Int32) -> Self
 pub fn SqlValue::is_null(Self) -> Bool
 
 pub struct SqliteDriver {
@@ -164,4 +207,5 @@ pub(open) trait TransactionConn {
   async fn savepoint(Self, String) -> Unit raise DriverError
   async fn release_savepoint(Self, String) -> Unit raise DriverError
   async fn rollback_to_savepoint(Self, String) -> Unit raise DriverError
+  fn last_constraint_name(Self) -> String? = _
 }
