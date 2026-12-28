@@ -1918,6 +1918,11 @@ fn compile_simple_stmt_to_branches(
     @ontology.TransitionStmt::Patch(patches) => {
       let assigns : Array[(String, String)] = []
       for p in patches {
+        let target_div_scale = match
+          col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
+          Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
+          _ => None
+        }
         let rhs = match p.kind() {
           @ontology.FieldPatchKind::Set(expr~, ..) =>
             @sql_compiler.compile_expr_sql(
@@ -1926,6 +1931,7 @@ fn compile_simple_stmt_to_branches(
               col_types~,
               subst_map~,
               param_slots~,
+              target_div_scale~,
             )
           @ontology.FieldPatchKind::AddDelta(delta~) => {
             let d = @sql_compiler.compile_expr_sql(
@@ -1934,6 +1940,7 @@ fn compile_simple_stmt_to_branches(
               col_types~,
               subst_map~,
               param_slots~,
+              target_div_scale~,
             )
             "(t.\{@sql_compiler.quote_pg_ident(p.col())} + (\{d}))"
           }

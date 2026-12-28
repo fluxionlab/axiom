@@ -1247,6 +1247,7 @@ fn eval_expr_checked(
   view : CheckedView,
   expr : @ontology.Expr,
   ctx : EvalCtx,
+  target_div_scale~ : Int32? = None,
 ) -> @driver.SqlValue raise EngineError {
   match expr {
     @ontology.Expr::LitInt(n) => @driver.SqlValue::Int(n)
@@ -1282,7 +1283,16 @@ fn eval_expr_checked(
       }
     @ontology.Expr::NowMs => @driver.SqlValue::Int(ctx.now_ms)
     @ontology.Expr::Unary(op, inner) => {
-      let v = eval_expr_checked(view, inner, ctx)
+      let inner_div_scale = match op {
+        @ontology.UnaryOp::Neg | @ontology.UnaryOp::Abs => target_div_scale
+        _ => None
+      }
+      let v = eval_expr_checked(
+        view,
+        inner,
+        ctx,
+        target_div_scale=inner_div_scale,
+      )
       eval_unary_op(op, v)
     }
     @ontology.Expr::Binary(op, lhs, rhs) =>
@@ -1317,33 +1327,33 @@ fn eval_expr_checked(
           }
         }
         @ontology.BinaryOp::Coalesce => {
-          let lv = eval_expr_checked(view, lhs, ctx)
+          let lv = eval_expr_checked(view, lhs, ctx, target_div_scale~)
           if !lv.is_null() {
             lv
           } else {
-            eval_expr_checked(view, rhs, ctx)
+            eval_expr_checked(view, rhs, ctx, target_div_scale~)
           }
         }
         _ => {
           let lv = eval_expr_checked(view, lhs, ctx)
           let rv = eval_expr_checked(view, rhs, ctx)
-          eval_binary_op(op, lv, rv)
+          eval_binary_op(op, lv, rv, target_div_scale~)
         }
       }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
       let cv = eval_expr_checked(view, cond, ctx)
       if sql_value_as_bool(cv) == Some(true) {
-        eval_expr_checked(view, then_expr, ctx)
+        eval_expr_checked(view, then_expr, ctx, target_div_scale~)
       } else {
-        eval_expr_checked(view, else_expr, ctx)
+        eval_expr_checked(view, else_expr, ctx, target_div_scale~)
       }
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      let cv = eval_expr_checked(view, col_expr, ctx)
+      let cv = eval_expr_checked(view, col_expr, ctx, target_div_scale~)
       if !cv.is_null() {
         cv
       } else {
-        eval_expr_checked(view, fallback, ctx)
+        eval_expr_checked(view, fallback, ctx, target_div_scale~)
       }
     }
   }
@@ -1376,11 +1386,20 @@ fn eval_stmt_checked(
     @ontology.TransitionStmt::Patch(patches) => {
       let out : Array[(String, String, PatchOpVal)] = []
       for p in patches {
+        let target_div_scale = match
+          view.engine.col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
+          Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
+          _ => None
+        }
         let val = match p.kind() {
           @ontology.FieldPatchKind::Set(expr~, ..) =>
-            PatchOpVal::SetVal(eval_expr_checked(view, expr, ctx))
+            PatchOpVal::SetVal(
+              eval_expr_checked(view, expr, ctx, target_div_scale~),
+            )
           @ontology.FieldPatchKind::AddDelta(delta~) =>
-            PatchOpVal::AddVal(eval_expr_checked(view, delta, ctx))
+            PatchOpVal::AddVal(
+              eval_expr_checked(view, delta, ctx, target_div_scale~),
+            )
           @ontology.FieldPatchKind::SetState(state~) =>
             PatchOpVal::SetVal(@driver.SqlValue::Text(state))
         }

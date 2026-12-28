@@ -44,14 +44,35 @@ fn qual_col(table_alias : String, col : String) -> String {
 }
 
 ///|
+fn slot_is_pg_numeric(slot_opt : String?) -> Bool {
+  match slot_opt {
+    Some(s) => s.contains("::numeric") || s.contains("::NUMERIC")
+    None => false
+  }
+}
+
+///|
 /// Infers whether a closed `Expr` evaluates to a `Decimal` / `numeric` value (used to emit
-/// exact integer `DIV/MOD + * '1e-<s>'::numeric` instead of PG bare `/` `select_div_scale=16`).
+/// exact fractional `DIV/MOD + * '1e-<s>'::numeric` instead of PG bare `/` `select_div_scale=16`).
+/// Exhaustively covers ALL `@ontology.Expr` constructors including `Param` and `ArgField` (`N-14`).
 fn expr_is_decimal(
   expr : @ontology.Expr,
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  param_slots : Map[String, String],
 ) -> Bool {
   match expr {
     @ontology.Expr::LitDecimal(..) => true
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => false
+    @ontology.Expr::Param(name) => slot_is_pg_numeric(param_slots.get(name))
+    @ontology.Expr::ArgField(name) =>
+      slot_is_pg_numeric(param_slots.get("arg:\{name}"))
     @ontology.Expr::TargetCol(entity~, col~)
     | @ontology.Expr::CauseCol(entity~, col~)
     | @ontology.Expr::EntityCol(entity~, col~, ..) =>
@@ -59,9 +80,15 @@ fn expr_is_decimal(
         Some(@ontology.ColumnValueType::Decimal(..)) => true
         _ => false
       }
-    @ontology.Expr::Unary(@ontology.UnaryOp::Neg, inner)
-    | @ontology.Expr::Unary(@ontology.UnaryOp::Abs, inner) =>
-      expr_is_decimal(inner, col_types)
+    @ontology.Expr::Unary(op, inner) =>
+      match op {
+        @ontology.UnaryOp::Neg | @ontology.UnaryOp::Abs =>
+          expr_is_decimal(inner, col_types, param_slots)
+        @ontology.UnaryOp::Not
+        | @ontology.UnaryOp::IsNull
+        | @ontology.UnaryOp::IsNotNull
+        | @ontology.UnaryOp::Substring(..) => false
+      }
     @ontology.Expr::Binary(op, l, r) =>
       match op {
         @ontology.BinaryOp::Add
@@ -71,55 +98,58 @@ fn expr_is_decimal(
         | @ontology.BinaryOp::Min
         | @ontology.BinaryOp::Max
         | @ontology.BinaryOp::Coalesce =>
-          expr_is_decimal(l, col_types) || expr_is_decimal(r, col_types)
-        _ => false
+          expr_is_decimal(l, col_types, param_slots) ||
+          expr_is_decimal(r, col_types, param_slots)
+        @ontology.BinaryOp::Mod
+        | @ontology.BinaryOp::Eq
+        | @ontology.BinaryOp::Neq
+        | @ontology.BinaryOp::Lt
+        | @ontology.BinaryOp::Lte
+        | @ontology.BinaryOp::Gt
+        | @ontology.BinaryOp::Gte
+        | @ontology.BinaryOp::And
+        | @ontology.BinaryOp::Or => false
       }
     @ontology.Expr::IfElse(then_expr~, else_expr~, ..) =>
-      expr_is_decimal(then_expr, col_types) ||
-      expr_is_decimal(else_expr, col_types)
+      expr_is_decimal(then_expr, col_types, param_slots) ||
+      expr_is_decimal(else_expr, col_types, param_slots)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
-      expr_is_decimal(col_expr, col_types) ||
-      expr_is_decimal(fallback, col_types)
-    _ => false
+      expr_is_decimal(col_expr, col_types, param_slots) ||
+      expr_is_decimal(fallback, col_types, param_slots)
   }
 }
 
 ///|
 /// Compiles PostgreSQL 18 `0-ULP` exact binary decimal division `(l_sql / r_sql)` rounded
-/// `HalfUp` to `target_scale` via signed integer `DIV/MOD` + compile-time
-/// `* '1e-<target_scale>'::numeric` (eliminating PG `numeric_div` `select_div_scale=16`
-/// truncation on `NUMERIC(18, 17)` and returning `NULL` on div-by-zero, D-05.4).
+/// `HalfUp` via PG 18 exact fractional `DIV/MOD` + exact decimal unit scaling (eliminating
+/// both static-scale truncation on fractional `Param`/`ArgField` operands AND PG `numeric_div`
+/// `select_div_scale=16` truncation on `NUMERIC(18, 17)`, returning `NULL` on div-by-zero,
+/// D-05.4 & DEF-C26-01).
+/// - When `target_scale >= 0`: uses compile-time `* '10^s'::numeric` / `* '1e-<s>'::numeric`.
+/// - When `target_scale < 0`: computes dynamic `GREATEST(COALESCE(scale(a), 0), COALESCE(scale(b), 0), 24)`
+///   matching `eval.mbt`'s `max(sa, sb, 24)` bit-for-bit.
 pub fn compile_decimal_binary_div_sql(
   l_sql : String,
   r_sql : String,
-  sl : Int32,
-  sr : Int32,
+  _sl : Int32,
+  _sr : Int32,
   target_scale : Int32,
 ) -> String {
-  let u_l = if sl > 0 {
-    "CAST((\{l_sql})::numeric * '\{pow10_decimal_literal(sl)}'::numeric AS NUMERIC(64, 0))"
+  if target_scale >= 0 {
+    let scale_up = if target_scale > 0 {
+      " * '\{pow10_decimal_literal(target_scale)}'::numeric"
+    } else {
+      ""
+    }
+    let scale_down = if target_scale > 0 {
+      " * '1e-\{target_scale}'::numeric"
+    } else {
+      ""
+    }
+    "(SELECT CASE WHEN _nd._den IS NULL OR _nd._den = 0 OR _nd._num IS NULL THEN NULL::numeric ELSE (SELECT (CASE WHEN _q._neg THEN -(_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END) ELSE (_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END) END)\{scale_down} FROM (SELECT _nd._neg AS _neg, _nd._d AS _d, DIV(_nd._n, _nd._d) AS _q, MOD(_nd._n, _nd._d) AS _r) AS _q) END FROM (SELECT _raw._num AS _num, _raw._den AS _den, ((_raw._num < 0) <> (_raw._den < 0)) AS _neg, (ABS(_raw._num)\{scale_up}) AS _n, ABS(_raw._den) AS _d FROM (SELECT (\{l_sql})::numeric AS _num, (\{r_sql})::numeric AS _den) AS _raw) AS _nd)"
   } else {
-    "CAST((\{l_sql})::numeric AS NUMERIC(64, 0))"
+    "(SELECT CASE WHEN _nd._den IS NULL OR _nd._den = 0 OR _nd._num IS NULL THEN NULL::numeric ELSE (SELECT (CASE WHEN _q._neg THEN -(_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END) ELSE (_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END) END) * ('1e-' || _q._s)::numeric FROM (SELECT _nd._neg AS _neg, _nd._d AS _d, _nd._s AS _s, DIV(_nd._n, _nd._d) AS _q, MOD(_nd._n, _nd._d) AS _r) AS _q) END FROM (SELECT _raw._num AS _num, _raw._den AS _den, _raw._s AS _s, ((_raw._num < 0) <> (_raw._den < 0)) AS _neg, (ABS(_raw._num) * ('1e' || _raw._s)::numeric) AS _n, ABS(_raw._den) AS _d FROM (SELECT _base._num AS _num, _base._den AS _den, GREATEST(COALESCE(scale(_base._num), 0), COALESCE(scale(_base._den), 0), 24) AS _s FROM (SELECT (\{l_sql})::numeric AS _num, (\{r_sql})::numeric AS _den) AS _base) AS _raw) AS _nd)"
   }
-  let u_r = if sr > 0 {
-    "CAST((\{r_sql})::numeric * '\{pow10_decimal_literal(sr)}'::numeric AS NUMERIC(64, 0))"
-  } else {
-    "CAST((\{r_sql})::numeric AS NUMERIC(64, 0))"
-  }
-  let shift = target_scale + sr - sl
-  let (num_i, den_i) = if shift > 0 {
-    ("(\{u_l} * '\{pow10_decimal_literal(shift)}'::numeric)", u_r)
-  } else if shift < 0 {
-    (u_l, "(\{u_r} * '\{pow10_decimal_literal(-shift)}'::numeric)")
-  } else {
-    (u_l, u_r)
-  }
-  let scale_mul = if target_scale > 0 {
-    " * '1e-\{target_scale}'::numeric"
-  } else {
-    ""
-  }
-  "(SELECT CASE WHEN _nd._den IS NULL OR _nd._den = 0 OR _nd._num IS NULL THEN NULL::numeric ELSE (SELECT (CASE WHEN _q._n < 0 THEN -(_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END) ELSE (_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END) END)\{scale_mul} FROM (SELECT _nd._n AS _n, _nd._d AS _d, DIV(ABS(_nd._n), _nd._d) AS _q, MOD(ABS(_nd._n), _nd._d) AS _r) AS _q) END FROM (SELECT _raw._num AS _num, _raw._den AS _den, CASE WHEN _raw._den < 0 THEN -(_raw._num) ELSE _raw._num END AS _n, ABS(_raw._den) AS _d FROM (SELECT (\{num_i}) AS _num, (\{den_i}) AS _den) AS _raw) AS _nd)"
 }
 
 ///|
@@ -299,21 +329,13 @@ pub fn compile_expr_sql(
         @ontology.BinaryOp::Sub => "((\{l}) - (\{r}))"
         @ontology.BinaryOp::Mul => "((\{l}) * (\{r}))"
         @ontology.BinaryOp::Div =>
-          if expr_is_decimal(lhs, col_types) || expr_is_decimal(rhs, col_types) {
-            let sl = infer_expr_decimal_scale(lhs, col_types)
-            let sr = infer_expr_decimal_scale(rhs, col_types)
+          if expr_is_decimal(lhs, col_types, param_slots) ||
+            expr_is_decimal(rhs, col_types, param_slots) {
             let div_sc = match target_div_scale {
               Some(s) => s
-              None => {
-                let m = if sl > sr { sl } else { sr }
-                if m > 24 {
-                  m
-                } else {
-                  24
-                }
-              }
+              None => -1
             }
-            compile_decimal_binary_div_sql(l, r, sl, sr, div_sc)
+            compile_decimal_binary_div_sql(l, r, 0, 0, div_sc)
           } else {
             "((\{l}) / NULLIF((\{r}), 0))"
           }
@@ -414,7 +436,8 @@ pub fn infer_expr_decimal_scale(
         | @ontology.BinaryOp::Max
         | @ontology.BinaryOp::Coalesce => if sl > sr { sl } else { sr }
         @ontology.BinaryOp::Div =>
-          if expr_is_decimal(l, col_types) || expr_is_decimal(r, col_types) {
+          if expr_is_decimal(l, col_types, Map([])) ||
+            expr_is_decimal(r, col_types, Map([])) {
             let m = if sl > sr { sl } else { sr }
             if m > 24 {
               m

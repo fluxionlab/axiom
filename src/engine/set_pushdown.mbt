@@ -1668,11 +1668,16 @@ fn prepare_flat_birth_plan(
         let row_vals : Map[String, @driver.SqlValue] = Map([])
         row_vals["id"] = @driver.SqlValue::Text(pk)
         for p in patches {
+          let target_div_scale = match
+            engine.col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
+            Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
+            _ => None
+          }
           let v = match p.kind() {
             @ontology.FieldPatchKind::Set(expr~, ..) =>
-              eval_expr_checked(empty_view, expr, row_ctx)
+              eval_expr_checked(empty_view, expr, row_ctx, target_div_scale~)
             @ontology.FieldPatchKind::AddDelta(delta~) =>
-              eval_expr_checked(empty_view, delta, row_ctx)
+              eval_expr_checked(empty_view, delta, row_ctx, target_div_scale~)
             @ontology.FieldPatchKind::SetState(state~) =>
               @driver.SqlValue::Text(state)
           }

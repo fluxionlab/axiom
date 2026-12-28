@@ -1752,6 +1752,11 @@ fn compile_plan_time_branches_for_entity(
       @ontology.TransitionStmt::Patch(patches) => {
         let assigns : Array[(String, String)] = []
         for p in patches {
+          let target_div_scale = match
+            col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
+            Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
+            _ => None
+          }
           let rhs = match p.kind() {
             @ontology.FieldPatchKind::Set(expr~, ..) =>
               compile_expr_sql(
@@ -1760,6 +1765,7 @@ fn compile_plan_time_branches_for_entity(
                 col_types~,
                 subst_map~,
                 param_slots~,
+                target_div_scale~,
               )
             @ontology.FieldPatchKind::AddDelta(delta~) => {
               let d = compile_expr_sql(
@@ -1768,6 +1774,7 @@ fn compile_plan_time_branches_for_entity(
                 col_types~,
                 subst_map~,
                 param_slots~,
+                target_div_scale~,
               )
               "(t.\{quote_pg_ident(p.col())} + (\{d}))"
             }

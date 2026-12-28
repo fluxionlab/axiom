@@ -985,10 +985,11 @@ test "def_c25_01..03 compiler contracts: SameRowScalar 0-ULP Div & CAST(NUMERIC)
     d_plan, "sc_c25_div",
   )
   let q17_sql = subst["q17"]
-  assert_true(q17_sql.contains("DIV(ABS(_nd._n), _nd._d)"))
+  assert_true(q17_sql.contains("DIV(_nd._n, _nd._d)"))
   assert_true(q17_sql.contains("* '1e-17'::numeric"))
   assert_true(q17_sql.contains("AS NUMERIC(18, 17)"))
   assert_false(q17_sql.contains("/ NULLIF"))
+  assert_false(q17_sql.contains("NUMERIC(64, 0)"))
   assert_true(subst["sub"].contains("AS NUMERIC(18, 2)"))
 
   // DEF-C25-02: 1-col non-FK parent_ref_col="id" Extremum triggers is_natural_key_grouping=true & GroupAnchorUpsert
@@ -1081,4 +1082,84 @@ test "def_c25_01..03 compiler contracts: SameRowScalar 0-ULP Div & CAST(NUMERIC)
     }
     _ => fail("expected OrderedLateralLock")
   }
+}
+
+///|
+test "def_c26_01 compiler contract: Param/ArgField Decimal Div uses exact fractional DIV/MOD (zero NUMERIC(64,0) truncation) while Int64/Int64 stays integer div" {
+  let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([
+    (
+      @ontology.ColRef::new("e", "x"),
+      @ontology.ColumnValueType::Decimal(precision=18, scale=2),
+    ),
+    (@ontology.ColRef::new("e", "ia"), @ontology.ColumnValueType::Int64),
+  ])
+  let pslots : Map[String, String] = Map([
+    ("p_dec", "($3::numeric)"),
+    ("p_dec2", "($4::NUMERIC(18, 2))"),
+    ("p_int", "($5::bigint)"),
+    ("arg:a_dec", "($6::numeric)"),
+    ("arg:b_dec", "($7::numeric)"),
+  ])
+  // 1. TargetCol(Decimal) / Param(Decimal) with target_div_scale=Some(4): fractional DIV/MOD, ZERO NUMERIC(64,0)!
+  let s1 = @sql_compiler.compile_expr_sql(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Div,
+      @ontology.Expr::TargetCol(entity="e", col="x"),
+      @ontology.Expr::Param("p_dec"),
+    ),
+    col_types~,
+    param_slots=pslots,
+    target_div_scale=Some(4),
+  )
+  assert_true(s1.contains("DIV(_nd._n, _nd._d)"))
+  assert_true(s1.contains("* '1e-4'::numeric"))
+  assert_false(s1.contains("NUMERIC(64, 0)"))
+  assert_false(s1.contains("/ NULLIF"))
+
+  // 2. Param(Decimal) / Param(Decimal) with target_div_scale=Some(17): hits exact DIV/MOD (NOT bare `/`!)
+  let s2 = @sql_compiler.compile_expr_sql(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Div,
+      @ontology.Expr::Param("p_dec"),
+      @ontology.Expr::Param("p_dec2"),
+    ),
+    col_types~,
+    param_slots=pslots,
+    target_div_scale=Some(17),
+  )
+  assert_true(s2.contains("DIV(_nd._n, _nd._d)"))
+  assert_true(s2.contains("* '1e-17'::numeric"))
+  assert_false(s2.contains("/ NULLIF"))
+
+  // 3. ArgField(Decimal) / ArgField(Decimal) with target_div_scale=None: dynamic GREATEST(scale, 24)!
+  let s3 = @sql_compiler.compile_expr_sql(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Div,
+      @ontology.Expr::ArgField("a_dec"),
+      @ontology.Expr::ArgField("b_dec"),
+    ),
+    col_types~,
+    param_slots=pslots,
+    target_div_scale=None,
+  )
+  assert_true(
+    s3.contains(
+      "GREATEST(COALESCE(scale(_base._num), 0), COALESCE(scale(_base._den), 0), 24)",
+    ),
+  )
+  assert_true(s3.contains("DIV(_nd._n, _nd._d)"))
+  assert_false(s3.contains("/ NULLIF"))
+
+  // 4. Pure Int64 / Int64 (`TargetCol(Int64) / Param(Int64)`): stays integer division!
+  let s4 = @sql_compiler.compile_expr_sql(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Div,
+      @ontology.Expr::TargetCol(entity="e", col="ia"),
+      @ontology.Expr::Param("p_int"),
+    ),
+    col_types~,
+    param_slots=pslots,
+  )
+  assert_true(s4.contains("/ NULLIF"))
+  assert_false(s4.contains("DIV("))
 }
