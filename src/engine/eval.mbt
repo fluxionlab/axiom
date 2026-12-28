@@ -182,6 +182,7 @@ fn eval_expr_on_single_state(
   own_ent : String,
   own_pk : String,
   same_row_only~ : Bool = false,
+  target_div_scale~ : Int32? = None,
 ) -> @driver.SqlValue raise EngineError {
   match expr {
     @ontology.Expr::LitInt(n) => @driver.SqlValue::Int(n)
@@ -226,6 +227,10 @@ fn eval_expr_on_single_state(
       }
     }
     @ontology.Expr::Unary(op, inner) => {
+      let inner_div_scale = match op {
+        @ontology.UnaryOp::Neg | @ontology.UnaryOp::Abs => target_div_scale
+        _ => None
+      }
       let v = eval_expr_on_single_state(
         engine,
         st,
@@ -233,6 +238,7 @@ fn eval_expr_on_single_state(
         own_ent,
         own_pk,
         same_row_only~,
+        target_div_scale=inner_div_scale,
       )
       eval_unary_op(op, v)
     }
@@ -328,6 +334,7 @@ fn eval_expr_on_single_state(
             own_ent,
             own_pk,
             same_row_only~,
+            target_div_scale~,
           )
           if !lv.is_null() {
             lv
@@ -339,6 +346,7 @@ fn eval_expr_on_single_state(
               own_ent,
               own_pk,
               same_row_only~,
+              target_div_scale~,
             )
           }
         }
@@ -359,7 +367,7 @@ fn eval_expr_on_single_state(
             own_pk,
             same_row_only~,
           )
-          eval_binary_op(op, lv, rv)
+          eval_binary_op(op, lv, rv, target_div_scale~)
         }
       }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
@@ -379,6 +387,7 @@ fn eval_expr_on_single_state(
           own_ent,
           own_pk,
           same_row_only~,
+          target_div_scale~,
         )
       } else {
         eval_expr_on_single_state(
@@ -388,6 +397,7 @@ fn eval_expr_on_single_state(
           own_ent,
           own_pk,
           same_row_only~,
+          target_div_scale~,
         )
       }
     }
@@ -399,6 +409,7 @@ fn eval_expr_on_single_state(
         own_ent,
         own_pk,
         same_row_only~,
+        target_div_scale~,
       )
       if !cv.is_null() {
         cv
@@ -410,6 +421,7 @@ fn eval_expr_on_single_state(
           own_ent,
           own_pk,
           same_row_only~,
+          target_div_scale~,
         )
       }
     }
@@ -428,6 +440,11 @@ fn eval_derived_def_on_state(
 ) -> @driver.SqlValue raise EngineError {
   match def {
     @ontology.DerivedDef::SameRowScalar(expr~) => {
+      let target_div_scale = match
+        engine.col_types.get(@ontology.ColRef::new(host_ent, dcol)) {
+        Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
+        _ => None
+      }
       let raw = eval_expr_on_single_state(
         engine,
         st,
@@ -435,6 +452,7 @@ fn eval_derived_def_on_state(
         host_ent,
         host_rid,
         same_row_only=true,
+        target_div_scale~,
       )
       match engine.col_types.get(@ontology.ColRef::new(host_ent, dcol)) {
         Some(@ontology.ColumnValueType::Decimal(scale~, ..)) =>
@@ -1049,6 +1067,7 @@ fn eval_binary_op(
   op : @ontology.BinaryOp,
   lv : @driver.SqlValue,
   rv : @driver.SqlValue,
+  target_div_scale~ : Int32? = None,
 ) -> @driver.SqlValue {
   match op {
     @ontology.BinaryOp::Eq =>
@@ -1123,16 +1142,16 @@ fn eval_binary_op(
         _ =>
           match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) => {
-              let target_sc = if sa > sb {
-                if sa > 16 {
-                  sa
-                } else {
-                  16
+              let target_sc = match target_div_scale {
+                Some(s) => s
+                None => {
+                  let m = if sa > sb { sa } else { sb }
+                  if m > 24 {
+                    m
+                  } else {
+                    24
+                  }
                 }
-              } else if sb > 16 {
-                sb
-              } else {
-                16
               }
               decimal_div_exact(
                 ua,

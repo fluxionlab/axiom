@@ -37,6 +37,8 @@ pub fn compile_count_sum_delta_op(String, String, String, String, String, is_dec
 
 pub fn compile_count_sum_recompute_sql(String, String, String, String, String, @ontology.AggOp, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], Map[String, String]) -> String
 
+pub fn compile_decimal_binary_div_sql(String, String, Int32, Int32, Int32) -> String
+
 pub fn compile_decimal_round_div_sql(String, String, Int32, Int32, Int32, @ontology.RoundingMode) -> String
 
 pub fn compile_dispatch_reached_table_ddl() -> String
@@ -45,7 +47,7 @@ pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp
 
 pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
 
-pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String]) -> String
+pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?) -> String
 
 pub fn compile_extremum_key_extract_cte(Int32, @ontology.EntitySpec, ReadOnlyArray[@ontology.FkPair]) -> String?
 
@@ -85,7 +87,7 @@ pub fn compile_merged_host_multi_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec
 
 pub fn compile_mixed_fold_set_single_publish_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec]) -> SqlPlanOp
 
-pub fn compile_ordered_lateral_lock_op(String, ref_col? : String, for_share? : Bool) -> SqlPlanOp
+pub fn compile_ordered_lateral_lock_op(String, ref_col? : String, for_share? : Bool, ref_col_type? : @ontology.ColumnValueType) -> SqlPlanOp
 
 pub fn compile_plan(@plan.CompiledPlan) -> CompiledSqlBundle
 
@@ -112,6 +114,8 @@ pub fn fold_stage_table_name(String) -> String
 pub fn infer_agg_accumulator_scale(String, String, @ontology.AggOp, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> Int32
 
 pub fn infer_expr_decimal_scale(@ontology.Expr, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> Int32
+
+pub fn is_natural_key_grouping(@plan.CompiledPlan, String, String, ReadOnlyArray[@ontology.FkPair]) -> Bool
 
 pub fn non_derived_columns(@ontology.EntitySpec) -> ReadOnlyArray[@ontology.ColumnDecl]
 

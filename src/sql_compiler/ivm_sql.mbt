@@ -54,6 +54,39 @@ fn pg_escaped_tuple_expr(exprs : Array[String]) -> String {
 }
 
 ///|
+/// Unified natural-key grouping predicate (D-05.1, D-05.2): returns `true` for ANY
+/// `GroupAggregate` or `Extremum` whose `group_by_fks` uses a multi-column key (`length > 1`)
+/// OR a single-column key without a matching physical FK constraint `(child_fk_col, host_entity,
+/// parent_ref_col)` on `source_entity` (covering both `parent_ref_col == "id"` and `!= "id"`).
+pub fn is_natural_key_grouping(
+  plan : @plan.CompiledPlan,
+  host_entity : String,
+  source_entity : String,
+  group_by_fks : ReadOnlyArray[@ontology.FkPair],
+) -> Bool {
+  if group_by_fks.length() == 0 {
+    return false
+  }
+  if group_by_fks.length() > 1 {
+    return true
+  }
+  let fk0 = group_by_fks[0]
+  match plan.entity(source_entity) {
+    Some(spec) => {
+      for fk in spec.foreign_keys() {
+        if fk.child_fk_col == fk0.child_fk_col &&
+          fk.target_entity == host_entity &&
+          fk.parent_ref_col == fk0.parent_ref_col {
+          return false
+        }
+      }
+      true
+    }
+    None => true
+  }
+}
+
+///|
 /// Compiles the standalone deduplicated, `COLLATE "C"` ascending `_GroupAnchor_` pre-statement
 /// UPSERT (D-05.1) preventing PG `21000` on duplicate batch keys and RC/SSI stale snapshots.
 /// Bound params: `$1` = `agg_ids` (`text[]`), `$2` = `group_key_hashes` (`text[]`).
@@ -612,24 +645,47 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
           continue
         }
         match src_derived.get(cr.col) {
-          Some(@ontology.DerivedDef::SameRowScalar(expr~)) => {
-            if !is_birth {
-              let oe = compile_expr_sql(
-                expr,
-                table_alias="u",
-                col_types~,
-                subst_map=old_subst,
-              )
-              old_subst[cr.col] = "(\{oe})"
+          Some(@ontology.DerivedDef::SameRowScalar(expr~)) =>
+            match col_types.get(cr) {
+              Some(@ontology.ColumnValueType::Decimal(precision~, scale~)) => {
+                if !is_birth {
+                  let oe = compile_expr_sql(
+                    expr,
+                    table_alias="u",
+                    col_types~,
+                    subst_map=old_subst,
+                    target_div_scale=Some(scale),
+                  )
+                  old_subst[cr.col] = "CAST((\{oe}) AS NUMERIC(\{precision}, \{scale}))"
+                }
+                let ne = compile_expr_sql(
+                  expr,
+                  table_alias="u",
+                  col_types~,
+                  subst_map=new_subst,
+                  target_div_scale=Some(scale),
+                )
+                new_subst[cr.col] = "CAST((\{ne}) AS NUMERIC(\{precision}, \{scale}))"
+              }
+              _ => {
+                if !is_birth {
+                  let oe = compile_expr_sql(
+                    expr,
+                    table_alias="u",
+                    col_types~,
+                    subst_map=old_subst,
+                  )
+                  old_subst[cr.col] = "(\{oe})"
+                }
+                let ne = compile_expr_sql(
+                  expr,
+                  table_alias="u",
+                  col_types~,
+                  subst_map=new_subst,
+                )
+                new_subst[cr.col] = "(\{ne})"
+              }
             }
-            let ne = compile_expr_sql(
-              expr,
-              table_alias="u",
-              col_types~,
-              subst_map=new_subst,
-            )
-            new_subst[cr.col] = "(\{ne})"
-          }
           _ => ()
         }
       }
@@ -1374,7 +1430,13 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 agg~,
                 ..
               ) => {
-                if !group_anchor_emitted && group_by_fks.length() > 1 {
+                if !group_anchor_emitted &&
+                  is_natural_key_grouping(
+                    plan,
+                    cr.entity,
+                    source_entity,
+                    group_by_fks,
+                  ) {
                   group_anchor_emitted = true
                   ivm_ops.push(compile_group_anchor_upsert_op())
                 }
@@ -1398,7 +1460,17 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 order_col~,
                 value_col~,
                 filter~,
-              ) =>
+              ) => {
+                if !group_anchor_emitted &&
+                  is_natural_key_grouping(
+                    plan,
+                    cr.entity,
+                    source_entity,
+                    group_by_fks,
+                  ) {
+                  group_anchor_emitted = true
+                  ivm_ops.push(compile_group_anchor_upsert_op())
+                }
                 if group_by_fks.length() >= 1 {
                   let src_subst = build_same_row_scalar_subst_map(
                     plan,
@@ -1420,6 +1492,7 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                     ),
                   )
                 }
+              }
               @ontology.DerivedDef::Lookup(
                 pointer_fk~,
                 target_entity~,

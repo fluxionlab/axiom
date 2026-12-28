@@ -28,17 +28,24 @@ pub fn compile_advisory_fairness_gate_op(
 }
 
 ///|
-/// Compiles deduplicated, `COLLATE "C"` ascending `CROSS JOIN LATERAL` locking SQL (D-06.1).
-/// Supports locking by `"id"` or by any immediate immutable unique `ref_col`.
+/// Compiles deduplicated, ascending `CROSS JOIN LATERAL` locking SQL (D-06.1).
+/// Supports locking by `"id"` or by any column `ref_col` of any declared `ColumnValueType`
+/// (`Text` attaches `COLLATE "C"`; non-`Text` uses typed `UNNEST($1::<arr_ty>)`).
 pub fn compile_ordered_lateral_lock_op(
   entity : String,
   ref_col~ : String = "id",
   for_share~ : Bool = false,
+  ref_col_type~ : @ontology.ColumnValueType = @ontology.ColumnValueType::Text,
 ) -> SqlPlanOp {
   let tbl = quote_pg_ident(entity)
   let rcol = quote_pg_ident(ref_col)
   let lock_mode = if for_share { "FOR SHARE" } else { "FOR NO KEY UPDATE" }
-  let sql = "SELECT l.\"id\" FROM (SELECT u.k COLLATE \"C\" AS k FROM UNNEST($1::text[]) AS u(k) GROUP BY u.k COLLATE \"C\" ORDER BY u.k COLLATE \"C\" ASC) AS keys CROSS JOIN LATERAL (SELECT \"id\" FROM \{tbl} WHERE \{rcol} = keys.k ORDER BY \"id\" COLLATE \"C\" ASC \{lock_mode}) AS l"
+  let arr_ty = pg_array_type(ref_col_type)
+  let coll = match ref_col_type {
+    @ontology.ColumnValueType::Text => " COLLATE \"C\""
+    _ => ""
+  }
+  let sql = "SELECT l.\"id\" FROM (SELECT u.k\{coll} AS k FROM UNNEST($1::\{arr_ty}) AS u(k) GROUP BY u.k\{coll} ORDER BY u.k\{coll} ASC) AS keys CROSS JOIN LATERAL (SELECT \"id\" FROM \{tbl} WHERE \{rcol} = keys.k ORDER BY \"id\" COLLATE \"C\" ASC \{lock_mode}) AS l"
   SqlPlanOp::OrderedLateralLock(entity~, ref_col~, for_share~, sql~)
 }
 

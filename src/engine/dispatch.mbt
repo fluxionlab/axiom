@@ -145,29 +145,38 @@ pub async fn Engine::read_changes(
 }
 
 ///|
-/// Acquires deduplicated, `COLLATE "C"` ascending `CROSS JOIN LATERAL` row locks on PG 18.
-pub async fn Engine::execute_ordered_lateral_lock(
+/// Internal typed `OrderedLateralLock` helper supporting any declared `ref_col` type
+/// (`Text`, `Int64`, `Decimal`, `Bool`, `TimestampMs`) with typed PG array encoding (DEF-C25-03).
+async fn Engine::execute_ordered_lateral_lock_typed(
   self : Engine,
-  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity : String,
-  keys : Array[String],
+  keys : Array[@driver.SqlValue],
   ref_col~ : String = "id",
   for_share~ : Bool = false,
 ) -> Array[String] raise EngineError {
   if !self.entity_map.contains(entity) {
     raise EngineError::UnknownEntity(entity~)
   }
+  let ref_col_type = if ref_col == "id" {
+    @ontology.ColumnValueType::Text
+  } else {
+    self.col_types
+    .get(@ontology.ColRef::new(entity, ref_col))
+    .unwrap_or(@ontology.ColumnValueType::Text)
+  }
   let op = @sql_compiler.compile_ordered_lateral_lock_op(
     entity,
     ref_col~,
     for_share~,
+    ref_col_type~,
   )
   let sql = match op {
     @sql_compiler.SqlPlanOp::OrderedLateralLock(sql~, ..) => sql
     _ => ""
   }
-  let rows = tx.query(sql, [@driver.SqlValue::Text(encode_pg_text_array(keys))]) catch {
+  let arr_lit = encode_pg_sql_value_array(keys, ref_col_type)
+  let rows = tx.query(sql, [@driver.SqlValue::Text(arr_lit)]) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
   let locked_ids : Array[String] = []
@@ -178,6 +187,44 @@ pub async fn Engine::execute_ordered_lateral_lock(
     }
   }
   locked_ids
+}
+
+///|
+/// Acquires deduplicated, ascending `CROSS JOIN LATERAL` row locks on PG 18.
+pub async fn Engine::execute_ordered_lateral_lock(
+  self : Engine,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  entity : String,
+  keys : Array[String],
+  ref_col~ : String = "id",
+  for_share~ : Bool = false,
+) -> Array[String] raise EngineError {
+  let typed_keys : Array[@driver.SqlValue] = []
+  let ref_col_type = if ref_col == "id" {
+    @ontology.ColumnValueType::Text
+  } else {
+    self.col_types
+    .get(@ontology.ColRef::new(entity, ref_col))
+    .unwrap_or(@ontology.ColumnValueType::Text)
+  }
+  for k in keys {
+    match ref_col_type {
+      @ontology.ColumnValueType::Int64
+      | @ontology.ColumnValueType::TimestampMs =>
+        typed_keys.push(@driver.SqlValue::Int(parse_int64_simple(k)))
+      @ontology.ColumnValueType::Bool =>
+        typed_keys.push(@driver.SqlValue::Bool(k == "true" || k == "t"))
+      _ => typed_keys.push(@driver.SqlValue::Text(k))
+    }
+  }
+  self.execute_ordered_lateral_lock_typed(
+    tx,
+    entity,
+    typed_keys,
+    ref_col~,
+    for_share~,
+  )
 }
 
 ///|
@@ -286,35 +333,20 @@ fn extract_sqlstate_from_driver_error(err : @driver.DriverError) -> String? {
 }
 
 ///|
-/// Returns true when a `GroupAggregate` uses a natural key (multi-column `group_by_fks.length() > 1`,
-/// or a single-column non-`"id"` key with no matching physical FK constraint on `source_entity`),
-/// requiring a standalone deduplicated pre-statement `"_GroupAnchor_"` UPSERT (D-05.1).
+/// Unified natural-key grouping check delegating to `@sql_compiler.is_natural_key_grouping`
+/// (covering BOTH `GroupAggregate` AND `Extremum`, multi-col AND 1-col non-FK including `"id"`).
 fn is_natural_key_group_agg(
   engine : Engine,
   host_ent : String,
   source_ent : String,
   group_by_fks : ReadOnlyArray[@ontology.FkPair],
 ) -> Bool {
-  if group_by_fks.length() > 1 {
-    return true
-  }
-  if group_by_fks.length() == 1 && group_by_fks[0].parent_ref_col != "id" {
-    let fk0 = group_by_fks[0]
-    match engine.entity_map.get(source_ent) {
-      Some(spec) => {
-        for fk in spec.foreign_keys() {
-          if fk.child_fk_col == fk0.child_fk_col &&
-            fk.target_entity == host_ent &&
-            fk.parent_ref_col == fk0.parent_ref_col {
-            return false
-          }
-        }
-        return true
-      }
-      None => return true
-    }
-  }
-  false
+  @sql_compiler.is_natural_key_grouping(
+    engine.plan,
+    host_ent,
+    source_ent,
+    group_by_fks,
+  )
 }
 
 ///|
@@ -690,7 +722,8 @@ async fn Engine::refresh_layer_ivm_in_tx(
     match self.derived_defs.get(d_cr) {
       Some(
         @ontology.DerivedDef::GroupAggregate(source_entity~, group_by_fks~, ..),
-      ) =>
+      )
+      | Some(@ontology.DerivedDef::Extremum(source_entity~, group_by_fks~, ..)) =>
         if is_natural_key_group_agg(
             self,
             d_cr.entity,
@@ -2815,7 +2848,8 @@ async fn Engine::execute_dispatch_body_in_tx(
             source_entity~,
             group_by_fks~,
             ..
-          ) =>
+          )
+          | @ontology.DerivedDef::Extremum(source_entity~, group_by_fks~, ..) =>
             if is_natural_key_group_agg(
                 self,
                 d_cr.entity,
@@ -2891,6 +2925,18 @@ async fn Engine::execute_dispatch_body_in_tx(
                 now_ms: input.now_ms,
               }
               let vals : Map[String, @driver.SqlValue] = Map([])
+              let id_expr_opt = match d.match_spec {
+                @ontology.MatchSpec::MatchBorn(id_expr~)
+                | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => Some(id_expr)
+                _ => None
+              }
+              match id_expr_opt {
+                Some(ie) =>
+                  if !expr_has_db_read(ie) {
+                    vals["id"] = eval_expr_checked(pre_empty_view, ie, ectx)
+                  }
+                None => ()
+              }
               for p in ps {
                 let v = match p.kind() {
                   @ontology.FieldPatchKind::Set(expr~, ..) =>

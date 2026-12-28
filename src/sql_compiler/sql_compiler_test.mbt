@@ -939,3 +939,146 @@ test "s21 N-13: merged multi-key IVM CTE emits at most ONE UPDATE per host table
     ),
   )
 }
+
+///|
+test "def_c25_01..03 compiler contracts: SameRowScalar 0-ULP Div & CAST(NUMERIC), Extremum natural-key anchor, typed OrderedLateralLock" {
+  // DEF-C25-01: Decimal(18,17) SameRowScalar Div emits DIV/MOD + * '1e-17'::numeric + CAST(... AS NUMERIC(18, 17))
+  let (ad, _ed, (d_n, d_d, d_q17, d_sub)) = @ontology.define_entity(
+    ScNatHost::Witness,
+    "sc_c25_div",
+    fn(m) {
+      (
+        m.registered_decimal("num", precision=18, scale=0),
+        m.registered_decimal("den", precision=18, scale=0),
+        m.derived_decimal("q17", precision=18, scale=17, nullable=true),
+        m.derived_decimal("sub", precision=18, scale=2),
+      )
+    },
+  )
+  let d_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_sc_c25_div", entities=[
+      ad.build_spec(derived=[
+        ad.define_derived(
+          d_q17,
+          @ontology.DerivedDef::SameRowScalar(
+            expr=@ontology.Expr::Binary(
+              @ontology.BinaryOp::Div,
+              @ontology.field_expr(d_n),
+              @ontology.field_expr(d_d),
+            ),
+          ),
+        ),
+        ad.define_derived(
+          d_sub,
+          @ontology.DerivedDef::SameRowScalar(
+            expr=@ontology.Expr::Binary(
+              @ontology.BinaryOp::Mul,
+              @ontology.field_expr(d_n),
+              @ontology.field_expr(d_d),
+            ),
+          ),
+        ),
+      ]),
+    ]),
+  ])
+  let subst = @sql_compiler.build_same_row_scalar_subst_map(
+    d_plan, "sc_c25_div",
+  )
+  let q17_sql = subst["q17"]
+  assert_true(q17_sql.contains("DIV(ABS(_nd._n), _nd._d)"))
+  assert_true(q17_sql.contains("* '1e-17'::numeric"))
+  assert_true(q17_sql.contains("AS NUMERIC(18, 17)"))
+  assert_false(q17_sql.contains("/ NULLIF"))
+  assert_true(subst["sub"].contains("AS NUMERIC(18, 2)"))
+
+  // DEF-C25-02: 1-col non-FK parent_ref_col="id" Extremum triggers is_natural_key_grouping=true & GroupAnchorUpsert
+  let (ah, _eh, (_hl, h_lat)) = @ontology.define_entity(
+    ScNatHost::Witness,
+    "sc_c25_eh",
+    fn(m) { (m.fact_string("lbl"), m.derived_int("lat", nullable=true)) },
+  )
+  let (ai, _ei, (_ihk, _its, _iv)) = @ontology.define_entity(
+    ScNatItem::Witness,
+    "sc_c25_ei",
+    fn(m) {
+      (
+        m.registered_string("hk"),
+        m.registered_int("ts"),
+        m.registered_int("val"),
+      )
+    },
+  )
+  let id_fks = ReadOnlyArray::from_array([
+    @ontology.FkPair::new("hk", parent_ref_col="id"),
+  ])
+  let e_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_sc_c25_ext", entities=[
+      ah.build_spec(derived=[
+        ah.define_derived(
+          h_lat,
+          @ontology.DerivedDef::Extremum(
+            source_entity="sc_c25_ei",
+            group_by_fks=id_fks,
+            kind=@ontology.ExtremumKind::Latest,
+            order_col="ts",
+            value_col="val",
+            filter=None,
+          ),
+        ),
+      ]),
+      ai.build_spec(),
+    ]),
+  ])
+  assert_true(
+    @sql_compiler.is_natural_key_grouping(
+      e_plan, "sc_c25_eh", "sc_c25_ei", id_fks,
+    ),
+  )
+  let e_bundle = @sql_compiler.compile_plan(e_plan)
+  let mut has_ga = false
+  for op in e_bundle.ivm_ops {
+    match op {
+      @sql_compiler.SqlPlanOp::GroupAnchorUpsert(..) => has_ga = true
+      _ => ()
+    }
+  }
+  assert_true(has_ga)
+
+  // DEF-C25-03: Typed OrderedLateralLock for Int64 / Decimal / Bool omits COLLATE "C" on u.k
+  match
+    @sql_compiler.compile_ordered_lateral_lock_op(
+      "items",
+      ref_col="year",
+      ref_col_type=@ontology.ColumnValueType::Int64,
+    ) {
+    @sql_compiler.SqlPlanOp::OrderedLateralLock(sql~, ..) => {
+      assert_true(sql.contains("UNNEST($1::bigint[])"))
+      assert_false(sql.contains("u.k COLLATE \"C\""))
+    }
+    _ => fail("expected OrderedLateralLock")
+  }
+  match
+    @sql_compiler.compile_ordered_lateral_lock_op(
+      "items",
+      ref_col="price",
+      ref_col_type=@ontology.ColumnValueType::Decimal(precision=18, scale=2),
+    ) {
+    @sql_compiler.SqlPlanOp::OrderedLateralLock(sql~, ..) => {
+      assert_true(sql.contains("UNNEST($1::numeric[])"))
+      assert_false(sql.contains("u.k COLLATE \"C\""))
+    }
+    _ => fail("expected OrderedLateralLock")
+  }
+  match
+    @sql_compiler.compile_ordered_lateral_lock_op(
+      "items",
+      ref_col="flag",
+      ref_col_type=@ontology.ColumnValueType::Bool,
+    ) {
+    @sql_compiler.SqlPlanOp::OrderedLateralLock(sql~, ..) => {
+      assert_true(sql.contains("UNNEST($1::boolean[])"))
+      assert_false(sql.contains("u.k COLLATE \"C\""))
+    }
+    _ => fail("expected OrderedLateralLock")
+  }
+}

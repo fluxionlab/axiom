@@ -44,9 +44,88 @@ fn qual_col(table_alias : String, col : String) -> String {
 }
 
 ///|
+/// Infers whether a closed `Expr` evaluates to a `Decimal` / `numeric` value (used to emit
+/// exact integer `DIV/MOD + * '1e-<s>'::numeric` instead of PG bare `/` `select_div_scale=16`).
+fn expr_is_decimal(
+  expr : @ontology.Expr,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> Bool {
+  match expr {
+    @ontology.Expr::LitDecimal(..) => true
+    @ontology.Expr::TargetCol(entity~, col~)
+    | @ontology.Expr::CauseCol(entity~, col~)
+    | @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      match col_types.get(@ontology.ColRef::new(entity, col)) {
+        Some(@ontology.ColumnValueType::Decimal(..)) => true
+        _ => false
+      }
+    @ontology.Expr::Unary(@ontology.UnaryOp::Neg, inner)
+    | @ontology.Expr::Unary(@ontology.UnaryOp::Abs, inner) =>
+      expr_is_decimal(inner, col_types)
+    @ontology.Expr::Binary(op, l, r) =>
+      match op {
+        @ontology.BinaryOp::Add
+        | @ontology.BinaryOp::Sub
+        | @ontology.BinaryOp::Mul
+        | @ontology.BinaryOp::Div
+        | @ontology.BinaryOp::Min
+        | @ontology.BinaryOp::Max
+        | @ontology.BinaryOp::Coalesce =>
+          expr_is_decimal(l, col_types) || expr_is_decimal(r, col_types)
+        _ => false
+      }
+    @ontology.Expr::IfElse(then_expr~, else_expr~, ..) =>
+      expr_is_decimal(then_expr, col_types) ||
+      expr_is_decimal(else_expr, col_types)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_is_decimal(col_expr, col_types) ||
+      expr_is_decimal(fallback, col_types)
+    _ => false
+  }
+}
+
+///|
+/// Compiles PostgreSQL 18 `0-ULP` exact binary decimal division `(l_sql / r_sql)` rounded
+/// `HalfUp` to `target_scale` via signed integer `DIV/MOD` + compile-time
+/// `* '1e-<target_scale>'::numeric` (eliminating PG `numeric_div` `select_div_scale=16`
+/// truncation on `NUMERIC(18, 17)` and returning `NULL` on div-by-zero, D-05.4).
+pub fn compile_decimal_binary_div_sql(
+  l_sql : String,
+  r_sql : String,
+  sl : Int32,
+  sr : Int32,
+  target_scale : Int32,
+) -> String {
+  let u_l = if sl > 0 {
+    "CAST((\{l_sql})::numeric * '\{pow10_decimal_literal(sl)}'::numeric AS NUMERIC(64, 0))"
+  } else {
+    "CAST((\{l_sql})::numeric AS NUMERIC(64, 0))"
+  }
+  let u_r = if sr > 0 {
+    "CAST((\{r_sql})::numeric * '\{pow10_decimal_literal(sr)}'::numeric AS NUMERIC(64, 0))"
+  } else {
+    "CAST((\{r_sql})::numeric AS NUMERIC(64, 0))"
+  }
+  let shift = target_scale + sr - sl
+  let (num_i, den_i) = if shift > 0 {
+    ("(\{u_l} * '\{pow10_decimal_literal(shift)}'::numeric)", u_r)
+  } else if shift < 0 {
+    (u_l, "(\{u_r} * '\{pow10_decimal_literal(-shift)}'::numeric)")
+  } else {
+    (u_l, u_r)
+  }
+  let scale_mul = if target_scale > 0 {
+    " * '1e-\{target_scale}'::numeric"
+  } else {
+    ""
+  }
+  "(SELECT CASE WHEN _nd._den IS NULL OR _nd._den = 0 OR _nd._num IS NULL THEN NULL::numeric ELSE (SELECT (CASE WHEN _q._n < 0 THEN -(_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END) ELSE (_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END) END)\{scale_mul} FROM (SELECT _nd._n AS _n, _nd._d AS _d, DIV(ABS(_nd._n), _nd._d) AS _q, MOD(ABS(_nd._n), _nd._d) AS _r) AS _q) END FROM (SELECT _raw._num AS _num, _raw._den AS _den, CASE WHEN _raw._den < 0 THEN -(_raw._num) ELSE _raw._num END AS _n, ABS(_raw._den) AS _d FROM (SELECT (\{num_i}) AS _num, (\{den_i}) AS _den) AS _raw) AS _nd)"
+}
+
+///|
 /// Builds the topological symbol-substitution map for an entity's `SameRowScalar` derived
 /// columns so every derived expression expands to a pure base-column SQL expression with
-/// zero cyclic or stale-column references (D-05.4).
+/// zero cyclic or stale-column references and declared `NUMERIC(p, s)` scale parity (D-05.4).
 pub fn build_same_row_scalar_subst_map(
   plan : @plan.CompiledPlan,
   entity : String,
@@ -68,15 +147,28 @@ pub fn build_same_row_scalar_subst_map(
       continue
     }
     match derived_defs.get(cr) {
-      Some(@ontology.DerivedDef::SameRowScalar(expr~)) => {
-        let sql_expr = compile_expr_sql(
-          expr,
-          table_alias~,
-          col_types~,
-          subst_map~,
-        )
-        subst_map[cr.col] = "(\{sql_expr})"
-      }
+      Some(@ontology.DerivedDef::SameRowScalar(expr~)) =>
+        match col_types.get(cr) {
+          Some(@ontology.ColumnValueType::Decimal(precision~, scale~)) => {
+            let sql_expr = compile_expr_sql(
+              expr,
+              table_alias~,
+              col_types~,
+              subst_map~,
+              target_div_scale=Some(scale),
+            )
+            subst_map[cr.col] = "CAST((\{sql_expr}) AS NUMERIC(\{precision}, \{scale}))"
+          }
+          _ => {
+            let sql_expr = compile_expr_sql(
+              expr,
+              table_alias~,
+              col_types~,
+              subst_map~,
+            )
+            subst_map[cr.col] = "(\{sql_expr})"
+          }
+        }
       _ => ()
     }
   }
@@ -93,6 +185,7 @@ pub fn compile_expr_sql(
   col_types~ : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([]),
   subst_map~ : Map[String, String] = Map([]),
   param_slots~ : Map[String, String] = Map([]),
+  target_div_scale~ : Int32? = None,
 ) -> String {
   match expr {
     @ontology.Expr::LitInt(n) => "\{n}::bigint"
@@ -150,12 +243,17 @@ pub fn compile_expr_sql(
         None => "0::bigint"
       }
     @ontology.Expr::Unary(op, inner) => {
+      let inner_div_scale = match op {
+        @ontology.UnaryOp::Neg | @ontology.UnaryOp::Abs => target_div_scale
+        _ => None
+      }
       let s = compile_expr_sql(
         inner,
         table_alias~,
         col_types~,
         subst_map~,
         param_slots~,
+        target_div_scale=inner_div_scale,
       )
       match op {
         @ontology.UnaryOp::Not => "(NOT (\{s}))"
@@ -171,12 +269,17 @@ pub fn compile_expr_sql(
       }
     }
     @ontology.Expr::Binary(op, lhs, rhs) => {
+      let child_div_scale = match op {
+        @ontology.BinaryOp::Coalesce => target_div_scale
+        _ => None
+      }
       let l = compile_expr_sql(
         lhs,
         table_alias~,
         col_types~,
         subst_map~,
         param_slots~,
+        target_div_scale=child_div_scale,
       )
       let r = compile_expr_sql(
         rhs,
@@ -184,6 +287,7 @@ pub fn compile_expr_sql(
         col_types~,
         subst_map~,
         param_slots~,
+        target_div_scale=child_div_scale,
       )
       match op {
         @ontology.BinaryOp::Add =>
@@ -194,7 +298,25 @@ pub fn compile_expr_sql(
           }
         @ontology.BinaryOp::Sub => "((\{l}) - (\{r}))"
         @ontology.BinaryOp::Mul => "((\{l}) * (\{r}))"
-        @ontology.BinaryOp::Div => "((\{l}) / NULLIF((\{r}), 0))"
+        @ontology.BinaryOp::Div =>
+          if expr_is_decimal(lhs, col_types) || expr_is_decimal(rhs, col_types) {
+            let sl = infer_expr_decimal_scale(lhs, col_types)
+            let sr = infer_expr_decimal_scale(rhs, col_types)
+            let div_sc = match target_div_scale {
+              Some(s) => s
+              None => {
+                let m = if sl > sr { sl } else { sr }
+                if m > 24 {
+                  m
+                } else {
+                  24
+                }
+              }
+            }
+            compile_decimal_binary_div_sql(l, r, sl, sr, div_sc)
+          } else {
+            "((\{l}) / NULLIF((\{r}), 0))"
+          }
         @ontology.BinaryOp::Mod => "((\{l}) % NULLIF((\{r}), 0))"
         @ontology.BinaryOp::Eq => "((\{l}) = (\{r}))"
         @ontology.BinaryOp::Neq => "((\{l}) <> (\{r}))"
@@ -223,6 +345,7 @@ pub fn compile_expr_sql(
         col_types~,
         subst_map~,
         param_slots~,
+        target_div_scale~,
       )
       let e = compile_expr_sql(
         else_expr,
@@ -230,6 +353,7 @@ pub fn compile_expr_sql(
         col_types~,
         subst_map~,
         param_slots~,
+        target_div_scale~,
       )
       "(CASE WHEN (\{c}) THEN (\{t}) ELSE (\{e}) END)"
     }
@@ -240,6 +364,7 @@ pub fn compile_expr_sql(
         col_types~,
         subst_map~,
         param_slots~,
+        target_div_scale~,
       )
       let f = compile_expr_sql(
         fallback,
@@ -247,6 +372,7 @@ pub fn compile_expr_sql(
         col_types~,
         subst_map~,
         param_slots~,
+        target_div_scale~,
       )
       "COALESCE((\{c}), (\{f}))"
     }
@@ -287,6 +413,17 @@ pub fn infer_expr_decimal_scale(
         | @ontology.BinaryOp::Min
         | @ontology.BinaryOp::Max
         | @ontology.BinaryOp::Coalesce => if sl > sr { sl } else { sr }
+        @ontology.BinaryOp::Div =>
+          if expr_is_decimal(l, col_types) || expr_is_decimal(r, col_types) {
+            let m = if sl > sr { sl } else { sr }
+            if m > 24 {
+              m
+            } else {
+              24
+            }
+          } else {
+            0
+          }
         _ => 0
       }
     }

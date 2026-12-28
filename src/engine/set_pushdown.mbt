@@ -627,6 +627,18 @@ fn try_build_set_ivm_ctes_for_entity(
             if !check_downstream_only_host_scalars(d_cr) {
               return None
             }
+            if is_natural_key_group_agg(
+                engine,
+                d_cr.entity,
+                source_entity,
+                group_by_fks,
+              ) {
+              let pcols : Array[String] = []
+              for fk in group_by_fks {
+                pcols.push(fk.parent_ref_col)
+              }
+              host_birth_anchors.push(("\{d_cr.entity}.\{d_cr.col}", pcols))
+            }
             born_host_recomputes.push((d_cr, edef))
             continue
           }
@@ -637,6 +649,17 @@ fn try_build_set_ivm_ctes_for_entity(
         }
         if !check_downstream_only_host_scalars(d_cr) {
           return None
+        }
+        if is_natural_key_group_agg(
+            engine,
+            d_cr.entity,
+            source_entity,
+            group_by_fks,
+          ) {
+          src_natural_key_anchors.push({
+            agg_id: "\{d_cr.entity}.\{d_cr.col}",
+            group_by_fks,
+          })
         }
         extremum_refreshes.push((d_cr, edef))
       }
@@ -1161,10 +1184,9 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           }
           None => ()
         }
-        // Optional deterministic multi-row `OrderedLateralLock` before set UPDATE
+        // Optional deterministic multi-row `OrderedLateralLock` before set UPDATE (typed per ref_col!)
         for llock in lateral_locks {
-          let _ = self.execute_ordered_lateral_lock(
-            @kernel.Cap::mint(),
+          let _ = self.execute_ordered_lateral_lock_typed(
             tx,
             entity,
             llock.1,
@@ -1428,7 +1450,7 @@ priv enum FlatEntityExecPlan {
   Update(
     entity~ : String,
     anchor_sql_opt~ : (String, Array[@driver.SqlValue])?,
-    lateral_locks~ : Array[(String, Array[String])],
+    lateral_locks~ : Array[(String, Array[@driver.SqlValue])],
     sql~ : String,
     extra_params~ : Array[@driver.SqlValue],
     state_col_idx~ : Int32?,
@@ -1876,14 +1898,14 @@ fn prepare_flat_update_plan(
     only_patch_cols : Map[String, Bool]?,
   ) -> (
     Array[@sql_compiler.SetBranchSpec],
-    Array[(String, Array[String])],
+    Array[(String, Array[@driver.SqlValue])],
     Array[@driver.SqlValue],
     @sql_compiler.SetReachedSpec?,
     String?,
   )? {
     let binder = ParamBinder::new(start_slot)
     let branches : Array[@sql_compiler.SetBranchSpec] = []
-    let lateral_locks : Array[(String, Array[String])] = []
+    let lateral_locks : Array[(String, Array[@driver.SqlValue])] = []
     let mut reached_spec_opt : @sql_compiler.SetReachedSpec? = None
     let mut return_cause_pk_sql : String? = None
 
@@ -1969,7 +1991,7 @@ fn prepare_flat_update_plan(
                 hint_ty=Some(@ontology.ColumnValueType::Text),
               )
               if target_col != "id" {
-                lateral_locks.push((target_col, [c]))
+                lateral_locks.push((target_col, [@driver.SqlValue::Text(c)]))
               }
               "t.\{col_q} = \{slot}"
             }
@@ -1977,15 +1999,19 @@ fn prepare_flat_update_plan(
               let pval = input.params
                 .get(pname)
                 .unwrap_or(@driver.SqlValue::Null)
-              let slot = binder.bind_value(
-                pname,
-                pval,
-                hint_ty=param_types.get(pname),
+              let col_ty_opt = engine.col_types.get(
+                @ontology.ColRef::new(entity, target_col),
               )
+              let hint_ty = match param_types.get(pname) {
+                Some(t) => Some(t)
+                None => col_ty_opt
+              }
+              let slot = binder.bind_value(pname, pval, hint_ty~)
               if target_col != "id" {
-                match sql_value_as_string(pval) {
-                  Some(s) => lateral_locks.push((target_col, [s]))
-                  None => ()
+                if !pval.is_null() {
+                  lateral_locks.push((target_col, [pval]))
+                } else {
+                  lateral_locks.push((target_col, []))
                 }
               }
               "t.\{col_q} = \{slot}"
@@ -1999,7 +2025,11 @@ fn prepare_flat_update_plan(
                 ad.cause_pks,
               )
               if target_col != "id" {
-                lateral_locks.push((target_col, ad.cause_pks))
+                let cpk_vals : Array[@driver.SqlValue] = []
+                for cpk in ad.cause_pks {
+                  cpk_vals.push(@driver.SqlValue::Text(cpk))
+                }
+                lateral_locks.push((target_col, cpk_vals))
               }
               match entity_non_derived_col_index(spec, target_col) {
                 Some(ci) => cause_pk_col_sql = "u._old_\{ci}::text"
