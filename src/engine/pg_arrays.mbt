@@ -55,6 +55,20 @@ fn encode_pg_bool_array(vals : Array[Bool]) -> String {
 }
 
 ///|
+fn encode_pg_int32_array(vals : Array[Int32]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_string(vals[i].to_string())
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
 fn decimal_unscaled_to_pg_string(
   unscaled : @bigint.BigInt,
   scale : Int32,

@@ -607,7 +607,15 @@ fn eval_unary_op(
       match v {
         @driver.SqlValue::Int(n) =>
           @driver.SqlValue::Int(if n < 0L { -n } else { n })
-        _ => @driver.SqlValue::Null
+        _ =>
+          match v.as_decimal_unscaled() {
+            Some((u, sc)) => {
+              let zero = @bigint.BigInt::from_int(0)
+              let abs_u = if u < zero { -u } else { u }
+              @driver.SqlValue::decimal_from_unscaled(abs_u, scale=sc)
+            }
+            None => @driver.SqlValue::Null
+          }
       }
     @ontology.UnaryOp::Substring(start~, length~) =>
       match sql_value_as_string(v) {
@@ -691,7 +699,12 @@ fn eval_binary_op(
       match (lv, rv) {
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(a * b)
-        _ => @driver.SqlValue::Null
+        _ =>
+          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+            (Some((ua, sa)), Some((ub, sb))) =>
+              @driver.SqlValue::decimal_from_unscaled(ua * ub, scale=sa + sb)
+            _ => @driver.SqlValue::Null
+          }
       }
     @ontology.BinaryOp::Div =>
       match (lv, rv) {
@@ -750,13 +763,31 @@ fn eval_binary_op(
       match (lv, rv) {
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(if a < b { a } else { b })
-        _ => @driver.SqlValue::Null
+        _ =>
+          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+            (Some((ua, sa)), Some((ub, sb))) =>
+              if decimal_compare(ua, sa, ub, sb) <= 0 {
+                lv
+              } else {
+                rv
+              }
+            _ => @driver.SqlValue::Null
+          }
       }
     @ontology.BinaryOp::Max =>
       match (lv, rv) {
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(if a > b { a } else { b })
-        _ => @driver.SqlValue::Null
+        _ =>
+          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+            (Some((ua, sa)), Some((ub, sb))) =>
+              if decimal_compare(ua, sa, ub, sb) >= 0 {
+                lv
+              } else {
+                rv
+              }
+            _ => @driver.SqlValue::Null
+          }
       }
     _ => @driver.SqlValue::Null
   }

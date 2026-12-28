@@ -229,10 +229,38 @@ fn map_tx_error(
       }
       EngineError::ConstraintRefused(sqlstate~, constraint~, message=msg)
     }
-    @driver.DriverFailureKind::RetryableConflict =>
-      EngineError::DriverFailure(message="RETRYABLE:\{msg}")
+    @driver.DriverFailureKind::RetryableConflict => {
+      let ss = extract_sqlstate_from_driver_error(err).unwrap_or("")
+      EngineError::DriverFailure(message="RETRYABLE[\{ss}]:\{msg}")
+    }
     @driver.DriverFailureKind::Other => EngineError::DriverFailure(message=msg)
   }
+}
+
+///|
+fn parse_retryable_driver_failure(message : String) -> (Bool, String?, String) {
+  if !message.has_prefix("RETRYABLE[") {
+    return (false, None, message)
+  }
+  let rest = message.clamped_view(start=10).to_owned()
+  let mut close_idx : Int32 = -1
+  let chars : Array[Char] = rest.iter().collect()
+  for i = 0; i < chars.length(); i = i + 1 {
+    if chars[i] == ']' {
+      close_idx = i
+      break
+    }
+  }
+  if close_idx < 0 {
+    return (true, None, message)
+  }
+  let ss = rest.clamped_view(end=close_idx).to_owned()
+  let after = if close_idx + 2 <= rest.length() {
+    rest.clamped_view(start=close_idx + 2).to_owned()
+  } else {
+    rest
+  }
+  (true, if ss.length() > 0 { Some(ss) } else { None }, after)
 }
 
 ///|
@@ -264,40 +292,37 @@ async fn Engine::refresh_all_derived_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
 ) -> Unit raise EngineError {
-  let scalar_done : Map[String, Bool] = Map([])
   for d_cr in self.plan.derived_graph().topo_order {
     match self.derived_defs.get(d_cr) {
       None => ()
       Some(@ontology.DerivedDef::SameRowScalar(..)) =>
-        if !scalar_done.contains(d_cr.entity) {
-          scalar_done[d_cr.entity] = true
-          match
-            @sql_compiler.compile_same_row_scalar_refresh_op(
-              self.plan,
-              d_cr.entity,
-            ) {
-            Some(@sql_compiler.SqlPlanOp::IvmSameRowScalarRefresh(sql~, ..)) => {
-              let tbl = @sql_compiler.quote_pg_ident(d_cr.entity)
-              let id_rows = tx.query("SELECT \"id\" FROM \{tbl}", []) catch {
-                err => raise map_tx_error(err, tx, during_commit=false)
-              }
-              let ids : Array[String] = []
-              for r in id_rows {
-                match r.get_at(0) {
-                  Some(@driver.SqlValue::Text(s)) => ids.push(s)
-                  _ => ()
-                }
-              }
-              if ids.length() > 0 {
-                let _ = tx.execute(sql, [
-                  @driver.SqlValue::Text(encode_pg_text_array(ids)),
-                ]) catch {
-                  err => raise map_tx_error(err, tx, during_commit=false)
-                }
+        match
+          @sql_compiler.compile_same_row_scalar_cols_refresh_sql(
+            self.plan,
+            d_cr.entity,
+            ReadOnlyArray::from_array([d_cr.col]),
+          ) {
+          Some(sql) => {
+            let tbl = @sql_compiler.quote_pg_ident(d_cr.entity)
+            let id_rows = tx.query("SELECT \"id\" FROM \{tbl}", []) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            let ids : Array[String] = []
+            for r in id_rows {
+              match r.get_at(0) {
+                Some(@driver.SqlValue::Text(s)) => ids.push(s)
+                _ => ()
               }
             }
-            _ => ()
+            if ids.length() > 0 {
+              let _ = tx.execute(sql, [
+                @driver.SqlValue::Text(encode_pg_text_array(ids)),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+            }
           }
+          None => ()
         }
       Some(
         @ontology.DerivedDef::GroupAggregate(
@@ -483,11 +508,12 @@ async fn Engine::refresh_layer_ivm_in_tx(
         }
         if row_set.length() > 0 {
           match
-            @sql_compiler.compile_same_row_scalar_refresh_op(
+            @sql_compiler.compile_same_row_scalar_cols_refresh_sql(
               self.plan,
               d_cr.entity,
+              ReadOnlyArray::from_array([d_cr.col]),
             ) {
-            Some(@sql_compiler.SqlPlanOp::IvmSameRowScalarRefresh(sql~, ..)) => {
+            Some(sql) => {
               let ids : Array[String] = []
               for rid, _ in row_set {
                 ids.push(rid)
@@ -513,7 +539,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
                 }
               }
             }
-            _ => ()
+            None => ()
           }
         }
       }
@@ -886,6 +912,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
 /// Flushes net births and net updates for one entity to PostgreSQL 18 using the compiled
 /// single-statement constant-parameter `FoldWriteBackWithChange` (`UNNEST + ANY($upd_ids::text[])`)
 /// with complete non-derived column `OLD IS DISTINCT FROM NEW` `_Change_` auditing.
+/// Returns `(_row_id, _kind, _new_ver)` for every born/updated row.
 async fn Engine::flush_entity_fold_writeback_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
@@ -893,9 +920,9 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
   layer : Int32,
   births : Array[(String, Map[String, @driver.SqlValue])],
   updates : Array[(String, Map[String, @driver.SqlValue])],
-) -> Unit raise EngineError {
+) -> Array[(String, String, Int64)] raise EngineError {
   if births.length() == 0 && updates.length() == 0 {
-    return
+    return []
   }
   let spec = self.entity_map[entity]
   let cols = @sql_compiler.non_derived_columns(spec)
@@ -957,9 +984,22 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
     )
   }
 
-  let _ = tx.query(sql, params) catch {
+  let rows = tx.query(sql, params) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  let out : Array[(String, String, Int64)] = []
+  for r in rows {
+    match (r.get_at(0), r.get_at(1)) {
+      (Some(@driver.SqlValue::Text(rid)), Some(@driver.SqlValue::Text(kind))) => {
+        let ver = sql_value_as_int64(
+          r.get_at(2).unwrap_or(@driver.SqlValue::Int(0L)),
+        ).unwrap_or(0L)
+        out.push((rid, kind, ver))
+      }
+      _ => ()
+    }
+  }
+  out
 }
 
 ///|
@@ -1084,11 +1124,13 @@ pub async fn Engine::execute_mixed_fold_set_publish_in_tx(
 
 ///|
 /// Loads a PostgreSQL snapshot of the required entities in `G_tbl` `entity_lock_order`
-/// using `ORDER BY "id" COLLATE "C" ASC FOR NO KEY UPDATE`.
+/// using `ORDER BY "id" COLLATE "C" ASC FOR NO KEY UPDATE`, applying per-entity indexed
+/// candidate `WHERE` scopes whenever statically sound (`DEF-C19-01`).
 async fn Engine::load_s0_snapshot_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
   entities_needed : Array[String],
+  scopes~ : Map[String, (String, Array[@driver.SqlValue])] = Map([]),
 ) -> MemState raise EngineError {
   let lock_ord : Map[String, Int32] = Map([])
   for pair in self.plan.table_write_graph().entity_lock_order {
@@ -1110,12 +1152,16 @@ async fn Engine::load_s0_snapshot_in_tx(
       Some(s) => s
       None => continue
     }
-    let op = @sql_compiler.compile_fold_read_locked_op(spec)
+    let (where_clause, query_params) = match scopes.get(ent) {
+      Some(sc) => sc
+      None => ("", [])
+    }
+    let op = @sql_compiler.compile_fold_read_locked_op(spec, where_clause~)
     let sql = match op {
       @sql_compiler.SqlPlanOp::FoldReadLocked(sql~, ..) => sql
       _ => ""
     }
-    let rows = tx.query(sql, []) catch {
+    let rows = tx.query(sql, query_params) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
     let ent_map : Map[String, Map[String, @driver.SqlValue]] = Map([])
@@ -1137,12 +1183,14 @@ async fn Engine::load_s0_snapshot_in_tx(
 
 ///|
 /// Checks whether a layer's active declarations can execute via the zero-row-pull
-/// PostgreSQL 18 cross-table `WAR` cycle sibling CTE fast path (D-04.2, Scenario 17).
+/// PostgreSQL 18 cross-table `WAR` cycle sibling CTE fast path (D-04.2, Scenario 17),
+/// binding all runtime parameters via positional `$k::type` placeholders (`DEF-C19-03`).
 fn try_compile_war_sibling_cte_layer(
   engine : Engine,
   active_decls : Array[RuntimeDecl],
   input : DispatchInput,
-) -> (@sql_compiler.SqlPlanOp, Array[(String, String)])? {
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> (@sql_compiler.SqlPlanOp, Array[@driver.SqlValue])? {
   // Require all active decls to be simple non-born, non-batch, non-refusing, non-reached
   // `MatchConst` updates without `KeyOrBornBranch` so sibling CTEs share PG 18 `s0`.
   if active_decls.length() < 2 {
@@ -1162,7 +1210,8 @@ fn try_compile_war_sibling_cte_layer(
       @ontology.MatchSpec::MatchConst(..) => ()
       _ => return None
     }
-    if stmt_has_refuse_or_key_or_born(d.body) {
+    if stmt_has_refuse_or_key_or_born(d.body) ||
+      stmt_uses_cause_col_or_arg(d.body) {
       return None
     }
     match by_ent.get(d.target_ent) {
@@ -1178,19 +1227,7 @@ fn try_compile_war_sibling_cte_layer(
   }
   ent_list.sort_by(String::lexical_compare)
   let members : Array[@sql_compiler.WarCycleTableUpdate] = []
-  let expected_targets : Array[(String, String)] = []
-  let param_slots : Map[String, String] = Map([])
-  for pname, pval in input.params {
-    match pval {
-      @driver.SqlValue::Text(s) =>
-        param_slots[pname] = @sql_compiler.quote_pg_literal(s)
-      @driver.SqlValue::Int(n) => param_slots[pname] = "\{n}::bigint"
-      @driver.SqlValue::Bool(b) =>
-        param_slots[pname] = if b { "TRUE" } else { "FALSE" }
-      @driver.SqlValue::Null => param_slots[pname] = "NULL"
-      _ => return None
-    }
-  }
+  let binder = ParamBinder::new(3)
 
   for ent in ent_list {
     let spec = match engine.entity_map.get(ent) {
@@ -1204,11 +1241,11 @@ fn try_compile_war_sibling_cte_layer(
     )
     let branches : Array[@sql_compiler.SetBranchSpec] = []
     for d in by_ent[ent] {
+      binder.bind_stmt_params(d.body, input, param_types)
       let pk = match d.match_spec {
         @ontology.MatchSpec::MatchConst(const_pk~) => const_pk
         _ => return None
       }
-      expected_targets.push((ent, pk))
       let base_pred = "t.\"id\" = \{@sql_compiler.quote_pg_literal(pk)}"
       let pred_with_from = match d.from_states {
         Some(fs) => {
@@ -1231,7 +1268,7 @@ fn try_compile_war_sibling_cte_layer(
         pred_with_from,
         engine.col_types,
         subst_map,
-        param_slots,
+        binder.slots,
       )
       match compiled_brs {
         None => return None
@@ -1248,7 +1285,7 @@ fn try_compile_war_sibling_cte_layer(
       @sql_compiler.compile_war_sibling_cte_op(
         ReadOnlyArray::from_array(members),
       ),
-      expected_targets,
+      binder.params,
     ),
   )
 }
@@ -1355,17 +1392,19 @@ fn compile_simple_stmt_to_branches(
 
 ///|
 /// Attempts to execute a Layer-0 mixed fold+set single-entity interaction via the
-/// constant-SQL `_FoldStage_<Entity>` single-publish protocol (D-04.4):
-/// 1. Indexed PK-scoped locked read `WHERE "id" = ANY($1::text[])` (always 1 stmt even for M=0)
-/// 2. `FoldStageUpsert` into `"_FoldStage_<Entity>"` (always 1 stmt even for M=0)
-/// 3. `MixedFoldSetSinglePublish` (single zero-self-join `UPDATE` + `born_ins` + full `_Change_` + `clean_stage`)
+/// constant-SQL `_FoldStage_<Entity>` single-publish protocol (D-04.4), using `$k::type`
+/// bound parameters everywhere (`DEF-C19-03`) and unaffected by unrelated schema entities
+/// having cascades, derived columns, or gates (`DEF-C19-01`).
 async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
   lp : @plan.CompiledLayerPlan,
   root_decls : Array[RuntimeDecl],
   input : DispatchInput,
+  param_types : Map[String, @ontology.ColumnValueType],
   created_ids_by_ent : Map[String, Array[String]],
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+  updated_max_version_by_ent : Map[String, Int64],
 ) -> Bool raise EngineError {
   if lp.mixed_fold_set_entities.length() != 1 {
     return false
@@ -1401,19 +1440,8 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     return false
   }
 
-  // Compile all set_decls to pure SQL `SetBranchSpec`s
-  let param_slots : Map[String, String] = Map([])
-  for pname, pval in input.params {
-    match pval {
-      @driver.SqlValue::Text(s) =>
-        param_slots[pname] = @sql_compiler.quote_pg_literal(s)
-      @driver.SqlValue::Int(n) => param_slots[pname] = "\{n}::bigint"
-      @driver.SqlValue::Bool(b) =>
-        param_slots[pname] = if b { "TRUE" } else { "FALSE" }
-      @driver.SqlValue::Null => param_slots[pname] = "NULL"
-      _ => return false
-    }
-  }
+  // Compile all set_decls to pure SQL `SetBranchSpec`s with `$4+` bound params
+  let set_binder = ParamBinder::new(4)
   let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
     self.plan,
     mixed_ent,
@@ -1426,9 +1454,12 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
       sd.is_batch ||
       sd.transition_tag is Some(_) ||
       sd.reached_state is Some(_) ||
-      stmt_has_refuse_or_key_or_born(sd.body) {
+      sd.valid_from_states is Some(_) ||
+      stmt_has_refuse_or_key_or_born(sd.body) ||
+      stmt_uses_cause_col_or_arg(sd.body) {
       return false
     }
+    set_binder.bind_stmt_params(sd.body, input, param_types)
     let base_pred = match sd.match_spec {
       @ontology.MatchSpec::MatchConst(const_pk~) =>
         "t.\"id\" = \{@sql_compiler.quote_pg_literal(const_pk)}"
@@ -1436,25 +1467,28 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
         let sc_sql = match scalar {
           @ontology.ScalarRef::ConstScalar(c) =>
             @sql_compiler.quote_pg_literal(c)
-          @ontology.ScalarRef::ParamScalar(p) =>
-            match param_slots.get(p) {
-              Some(s) => s
-              None => return false
-            }
+          @ontology.ScalarRef::ParamScalar(p) => {
+            let pval = input.params.get(p).unwrap_or(@driver.SqlValue::Null)
+            set_binder.bind_value(p, pval, hint_ty=param_types.get(p))
+          }
           @ontology.ScalarRef::CausePkScalar => return false
         }
         let col_q = @sql_compiler.quote_pg_ident(target_col)
         let p0 = "t.\{col_q} = \{sc_sql}"
         match extra_filter {
           Some(ef) => {
+            if expr_uses_cause_col_or_arg(ef) {
+              return false
+            }
+            set_binder.bind_expr_params(ef, input, param_types)
             let ef_sql = @sql_compiler.compile_expr_sql(
               ef,
               table_alias="t",
               col_types=self.col_types,
               subst_map~,
-              param_slots~,
+              param_slots=set_binder.slots,
             )
-            "(\{p0} AND (\{ef_sql}))"
+            "(\{p0} AND ((\{ef_sql}) IS TRUE))"
           }
           None => p0
         }
@@ -1483,7 +1517,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
         pred_with_from,
         self.col_types,
         subst_map,
-        param_slots,
+        set_binder.slots,
       ) {
       None => return false
       Some(brs) =>
@@ -1493,8 +1527,8 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     }
   }
 
-  // Extract indexed WHERE predicates for fold_decls (supports both PK-scoped and MatchByColEq
-  // indexed predicates so 20k+ row tables stay `0 Seq Scan`!)
+  // Extract indexed WHERE predicates for fold_decls using `$2+` bound params
+  let read_binder = ParamBinder::new(2)
   let pk_seen : Map[String, Bool] = Map([])
   let fold_pks : Array[String] = []
   let fold_extra_where : Array[String] = []
@@ -1567,11 +1601,10 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
           let sc_sql = match scalar {
             @ontology.ScalarRef::ConstScalar(c) =>
               @sql_compiler.quote_pg_literal(c)
-            @ontology.ScalarRef::ParamScalar(p) =>
-              match param_slots.get(p) {
-                Some(s) => s
-                None => return false
-              }
+            @ontology.ScalarRef::ParamScalar(p) => {
+              let pval = input.params.get(p).unwrap_or(@driver.SqlValue::Null)
+              read_binder.bind_value(p, pval, hint_ty=param_types.get(p))
+            }
             @ontology.ScalarRef::CausePkScalar => return false
           }
           let pred = "\{@sql_compiler.quote_pg_ident(target_col)} = \{sc_sql}"
@@ -1606,9 +1639,13 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     @sql_compiler.SqlPlanOp::FoldReadLocked(sql~, ..) => sql
     _ => ""
   }
-  let rows = tx.query(read_sql, [
+  let read_params : Array[@driver.SqlValue] = [
     @driver.SqlValue::Text(encode_pg_text_array(fold_pks)),
-  ]) catch {
+  ]
+  for rp in read_binder.params {
+    read_params.push(rp)
+  }
+  let rows = tx.query(read_sql, read_params) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
   let s0 = MemState::new()
@@ -1671,8 +1708,8 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     }
   }
 
-  // Statements 2 & 3: FoldStageUpsert + MixedFoldSetSinglePublish
-  let _ = self.execute_mixed_fold_set_publish_in_tx(
+  // Statements 2 & 3: FoldStageUpsert + MixedFoldSetSinglePublish (with `$4+` bound set params)
+  let pub_rows = self.execute_mixed_fold_set_publish_in_tx(
     @kernel.Cap::mint(),
     tx,
     mixed_ent,
@@ -1680,7 +1717,17 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     births,
     upds,
     ReadOnlyArray::from_array(set_branches),
+    extra_set_params=set_binder.params,
   )
+  for pr in pub_rows {
+    record_touched_row_and_version(
+      touched_ids_by_ent,
+      updated_max_version_by_ent,
+      mixed_ent,
+      pr.0,
+      0L,
+    )
+  }
   true
 }
 
@@ -1820,12 +1867,23 @@ pub async fn Engine::dispatch(
       )
       Ok(res)
     } catch {
-      EngineError::DriverFailure(message~) =>
-        if message.has_prefix("RETRYABLE:") {
-          Err((EngineError::DriverFailure(message~), true, None, message))
+      EngineError::DriverFailure(message~) => {
+        let (is_ret, ss_opt, clean_msg) = parse_retryable_driver_failure(
+          message,
+        )
+        if is_ret {
+          Err(
+            (
+              EngineError::DriverFailure(message=clean_msg),
+              true,
+              ss_opt,
+              clean_msg,
+            ),
+          )
         } else {
           Err((EngineError::DriverFailure(message~), false, None, message))
         }
+      }
       err => Err((err, false, None, ""))
     }
 
@@ -1919,15 +1977,17 @@ async fn Engine::execute_dispatch_body_in_tx(
   let reached : Map[ReachedKey, Array[ReachedCauseRecord]] = Map([])
   let all_reached_causes : Array[ReachedCauseRecord] = []
   let created_ids_by_ent : Map[String, Array[String]] = Map([])
+  let touched_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
+  let updated_max_version_by_ent : Map[String, Int64] = Map([])
   let mut used_dispatch_reached = false
   let mut pending_triggers : Array[EmittedTrigger]? = None
   let mut layer : Int32 = 0
   let mut layers_executed : Int32 = 0
 
-  // All entities in schema for full s0 snapshot consistency across derived dependencies
-  let all_ent_names : Array[String] = []
-  for ent in self.plan.entities() {
-    all_ent_names.push(ent.name())
+  // Map declared interaction parameter types for exact `$k::type` binding on `Null` / `Decimal`
+  let param_types : Map[String, @ontology.ColumnValueType] = Map([])
+  for p in inter_decl.params {
+    param_types[p.name] = p.value_type
   }
 
   // Collect all entity gates in deterministic `decl_ordinal` order
@@ -1946,51 +2006,203 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   })
 
-  while true {
-    // Fast path for Layer 0 cross-table `WAR` cycle (Scenario 17): single PG 18 sibling CTE statement!
-    if pending_triggers is None &&
-      compiled_inter.layers.length() > 0 &&
-      compiled_inter.layers[0].has_cross_table_war_cycle &&
-      compiled_inter.layers[0].fold_entities.length() == 0 &&
-      rule_decls.length() == 0 &&
-      all_gates.length() == 0 &&
-      self.plan.derived_graph().topo_order.length() == 0 {
-      match try_compile_war_sibling_cte_layer(self, root_decls, input) {
-        Some((@sql_compiler.SqlPlanOp::CrossTableWarSiblingCte(sql~, ..), _)) => {
-          let _ = tx.query(sql, [
-            @driver.SqlValue::Int(tx.tx_id()),
-            @driver.SqlValue::Int(0L),
-          ]) catch {
-            err => raise map_tx_error(err, tx, during_commit=false)
+  // Helper: checks if an entity has any outgoing cascade rule, derived column/dependent, or gate
+  fn entity_has_post_layer_hooks(ent : String) -> Bool {
+    for r in rule_decls {
+      if r.cause_ent == ent {
+        return true
+      }
+    }
+    for g in all_gates {
+      if g.entity() == ent {
+        return true
+      }
+    }
+    match self.entity_map.get(ent) {
+      Some(sp) => {
+        if sp.derived().length() > 0 {
+          return true
+        }
+        for c in sp.columns() {
+          if self.plan
+            .derived_graph()
+            .closure_of(@ontology.ColRef::new(ent, c.name))
+            .length() >
+            0 {
+            return true
           }
-          layers_executed = 1
+        }
+      }
+      None => ()
+    }
+    false
+  }
+
+  while true {
+    // 1. Build active declarations for this layer BEFORE touching PostgreSQL!
+    //    If pending_triggers matches 0 cascade rules, exit immediately with 0 SQL!
+    let active_layer_decls : Array[ActiveLayerDecl] = []
+    match pending_triggers {
+      None =>
+        for act in root_decls {
+          active_layer_decls.push({ decl: act, cause_pks: [], })
+        }
+      Some(trigs) => {
+        if trigs.length() == 0 {
           break
         }
-        _ => ()
+        for r in rule_decls {
+          let matched_cpks : Array[String] = []
+          let seen_cpk : Map[String, Bool] = Map([])
+          for trig in trigs {
+            let matches_trig = if r.cause_on_born {
+              trig.is_born && trig.entity == r.cause_ent
+            } else {
+              !trig.is_born &&
+              trig.entity == r.cause_ent &&
+              trig.state == r.cause_state
+            }
+            if matches_trig && !seen_cpk.contains(trig.row_id) {
+              seen_cpk[trig.row_id] = true
+              matched_cpks.push(trig.row_id)
+            }
+          }
+          if matched_cpks.length() > 0 {
+            matched_cpks.sort_by(String::lexical_compare)
+            active_layer_decls.push({ decl: r, cause_pks: matched_cpks, })
+          }
+        }
+      }
+    }
+    if active_layer_decls.length() == 0 {
+      break
+    }
+
+    let lp_opt : @plan.CompiledLayerPlan? = if layer >= 0 &&
+      layer < compiled_inter.layers.length() {
+      Some(compiled_inter.layers[layer])
+    } else {
+      None
+    }
+
+    // Mode A: Layer 0 cross-table `WAR` cycle (Scenario 17): single PG 18 sibling CTE statement
+    // with `$k::type` bound parameters (`DEF-C19-03`), unrestricted by unrelated schema extras!
+    if pending_triggers is None {
+      match lp_opt {
+        Some(lp0) =>
+          if lp0.has_cross_table_war_cycle && lp0.fold_entities.length() == 0 {
+            let mut war_ent_has_hooks = false
+            for d in root_decls {
+              if entity_has_post_layer_hooks(d.target_ent) {
+                war_ent_has_hooks = true
+                break
+              }
+            }
+            if !war_ent_has_hooks {
+              match
+                try_compile_war_sibling_cte_layer(
+                  self, root_decls, input, param_types,
+                ) {
+                Some(
+                  (
+                    @sql_compiler.SqlPlanOp::CrossTableWarSiblingCte(sql~, ..),
+                    war_params,
+                  ),
+                ) => {
+                  let params : Array[@driver.SqlValue] = [
+                    @driver.SqlValue::Int(tx.tx_id()),
+                    @driver.SqlValue::Int(0L),
+                  ]
+                  for wp in war_params {
+                    params.push(wp)
+                  }
+                  let wrows = tx.query(sql, params) catch {
+                    err => raise map_tx_error(err, tx, during_commit=false)
+                  }
+                  for wr in wrows {
+                    match (wr.get_at(0), wr.get_at(1)) {
+                      (
+                        Some(@driver.SqlValue::Text(ent)),
+                        Some(@driver.SqlValue::Text(rid)),
+                      ) => {
+                        let ver = sql_value_as_int64(
+                          wr.get_at(2).unwrap_or(@driver.SqlValue::Int(0L)),
+                        ).unwrap_or(0L)
+                        record_touched_row_and_version(
+                          touched_ids_by_ent, updated_max_version_by_ent, ent, rid,
+                          ver,
+                        )
+                      }
+                      _ => ()
+                    }
+                  }
+                  layers_executed = 1
+                  break
+                }
+                _ => ()
+              }
+            }
+          }
+        None => ()
       }
     }
 
-    // Fast path for Layer 0 mixed fold+set single-entity publish via `_FoldStage_<Entity>` (D-04.4)
-    if pending_triggers is None &&
-      compiled_inter.layers.length() > 0 &&
-      compiled_inter.layers[0].mixed_fold_set_entities.length() == 1 &&
-      rule_decls.length() == 0 &&
-      all_gates.length() == 0 &&
-      self.plan.derived_graph().topo_order.length() == 0 {
-      if self.try_execute_mixed_fold_set_layer0_in_tx(
-          tx,
-          compiled_inter.layers[0],
-          root_decls,
-          input,
-          created_ids_by_ent,
-        ) {
-        layers_executed = 1
+    // Mode B: Layer 0 mixed fold+set single-entity publish via `"_FoldStage_<Entity>"` (D-04.4),
+    // allowed even when unrelated schema entities have cascades, derived columns, or gates (`DEF-C19-01`)!
+    if pending_triggers is None {
+      match lp_opt {
+        Some(lp0) =>
+          if lp0.mixed_fold_set_entities.length() == 1 &&
+            !entity_has_post_layer_hooks(lp0.mixed_fold_set_entities[0]) {
+            if self.try_execute_mixed_fold_set_layer0_in_tx(
+                tx, lp0, root_decls, input, param_types, created_ids_by_ent, touched_ids_by_ent,
+                updated_max_version_by_ent,
+              ) {
+              layers_executed = 1
+              break
+            }
+          }
+        None => ()
+      }
+    }
+
+    // Mode C: Zero-row-pull flat set SQL pushdown (`SetBirthWithChange` / `SetUpdateWithChange` /
+    // `OrderedLateralLock` / embedded Rule-6 & single-FK Count/Sum IVM CTEs) (`DEF-C19-01..03`)!
+    let (flat_handled, flat_used_reached, flat_triggers) = self.try_execute_flat_set_layer_in_tx(
+      tx, layer, lp_opt, active_layer_decls, input, param_types, all_gates, reached,
+      used_dispatch_reached, created_ids_by_ent, touched_ids_by_ent, updated_max_version_by_ent,
+      all_reached_causes,
+    )
+    if flat_handled {
+      layers_executed = layers_executed + 1
+      if flat_used_reached {
+        used_dispatch_reached = true
+      }
+      if pending_triggers is None {
+        layer = 1
+      } else if flat_triggers.length() > 0 {
+        layer = layer + 1
+      }
+      if layer > compiled_inter.max_layers {
+        raise EngineError::SafetyViolation(
+          kind="CASCADE_BOUND_EXCEEDED",
+          detail="layer \{layer} > max_layers \{compiled_inter.max_layers}",
+        )
+      }
+      pending_triggers = Some(flat_triggers)
+      if flat_triggers.length() == 0 {
         break
       }
+      continue
     }
 
-    // Load locked `s0` snapshot from PostgreSQL 18 in `G_tbl` lock order
-    let s0 = self.load_s0_snapshot_in_tx(tx, all_ent_names)
+    // Mode D: Targeted scoped `FoldOp` — loads ONLY entities needed by this layer,
+    // with indexed candidate `WHERE` scopes whenever statically sound (NEVER unrelated tables!)
+    let needed_ents = compute_needed_fold_entities(self, active_layer_decls)
+    let fold_scopes = compute_fold_entity_scopes(
+      self, active_layer_decls, needed_ents, input, param_types,
+    )
+    let s0 = self.load_s0_snapshot_in_tx(tx, needed_ents, scopes=fold_scopes)
 
     let invs : Array[Invocation] = []
     match pending_triggers {
@@ -2079,47 +2291,30 @@ async fn Engine::execute_dispatch_body_in_tx(
           None => created_ids_by_ent[ent] = [b.0]
         }
       }
-      self.flush_entity_fold_writeback_in_tx(tx, ent, layer, births, upds)
+      let wb_rows = self.flush_entity_fold_writeback_in_tx(
+        tx, ent, layer, births, upds,
+      )
+      for wbr in wb_rows {
+        record_touched_row_and_version(
+          touched_ids_by_ent,
+          updated_max_version_by_ent,
+          ent,
+          wbr.0,
+          wbr.2,
+        )
+      }
     }
 
     // Persist Rule-6 `_DispatchReached_` keys & occurrence-level `_reached_cause` `_Change_` rows
-    if fold_res.new_reached_keys.length() > 0 {
+    // using strictly `O(1)` batched `UNNEST` SQL (`DEF-C19-02`)!
+    if persist_reached_batched_in_tx(
+        tx,
+        layer,
+        fold_res.new_reached_keys,
+        fold_res.new_reached_causes,
+        all_reached_causes,
+      ) {
       used_dispatch_reached = true
-      let op = @sql_compiler.compile_record_reached_op()
-      let sql = match op {
-        @sql_compiler.SqlPlanOp::RecordReachedCause(sql~) => sql
-        _ => ""
-      }
-      for rkey in fold_res.new_reached_keys {
-        let _ = tx.execute(sql, [
-          @driver.SqlValue::Int(tx.tx_id()),
-          @driver.SqlValue::Text(rkey.transition_tag),
-          @driver.SqlValue::Text(rkey.entity),
-          @driver.SqlValue::Text(rkey.row_id),
-          @driver.SqlValue::Text(rkey.target_state),
-        ]) catch {
-          err => raise map_tx_error(err, tx, during_commit=false)
-        }
-      }
-    }
-    if fold_res.new_reached_causes.length() > 0 {
-      let cause_sql = @sql_compiler.compile_record_reached_cause_change_sql()
-      for rec in fold_res.new_reached_causes {
-        all_reached_causes.push(rec)
-        let _ = tx.execute(cause_sql, [
-          @driver.SqlValue::Int(tx.tx_id()),
-          @driver.SqlValue::Int(layer.to_int64()),
-          @driver.SqlValue::Text(rec.entity),
-          @driver.SqlValue::Text(rec.row_id),
-          @driver.SqlValue::Text(rec.target_state),
-          @driver.SqlValue::Text(rec.cause_name),
-          @driver.SqlValue::Text(rec.cause_ent),
-          @driver.SqlValue::Text(rec.cause_pk),
-          @driver.SqlValue::Int(rec.payload_index.to_int64()),
-        ]) catch {
-          err => raise map_tx_error(err, tx, during_commit=false)
-        }
-      }
     }
 
     // Refresh PostgreSQL 18 IVM derived columns (`Count`/`Sum`, `SameRowScalar`, `Lookup`)
@@ -2182,15 +2377,24 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   }
 
-  // Enforce deferred FK / UNIQUE constraints before commit so constraint names are captured
+  // Enforce deferred FK / UNIQUE constraints before commit ONLY if a touched entity participates in one
   if self.compiled_sql.has_deferred_constraints {
-    let op = @sql_compiler.compile_enforce_deferred_constraints_op()
-    let sql = match op {
-      @sql_compiler.SqlPlanOp::EnforceDeferredConstraints(sql~) => sql
-      _ => "SET CONSTRAINTS ALL IMMEDIATE"
+    let mut need_deferred_check = false
+    for ent, _ in touched_ids_by_ent {
+      if entity_participates_in_deferred_constraints(self, ent) {
+        need_deferred_check = true
+        break
+      }
     }
-    let _ = tx.execute(sql, []) catch {
-      err => raise map_tx_error(err, tx, during_commit=false)
+    if need_deferred_check {
+      let op = @sql_compiler.compile_enforce_deferred_constraints_op()
+      let sql = match op {
+        @sql_compiler.SqlPlanOp::EnforceDeferredConstraints(sql~) => sql
+        _ => "SET CONSTRAINTS ALL IMMEDIATE"
+      }
+      let _ = tx.execute(sql, []) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
     }
   }
 
@@ -2206,7 +2410,7 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   }
 
-  // Materialize declared `OutcomeSpec`
+  // Materialize declared `OutcomeSpec` strictly scoped to actually touched rows (`DEF-C19-04`)
   let outcome : DispatchOutcome = match inter_decl.outcome {
     @ontology.OutcomeSpec::Unit => DispatchOutcome::Unit
     @ontology.OutcomeSpec::CreatedIds(entity~) => {
@@ -2215,45 +2419,79 @@ async fn Engine::execute_dispatch_body_in_tx(
       DispatchOutcome::CreatedIds(entity~, ids=ReadOnlyArray::from_array(ids))
     }
     @ontology.OutcomeSpec::UpdatedVersion(entity~) => {
-      let tbl = @sql_compiler.quote_pg_ident(entity)
-      let rows = tx.query("SELECT COALESCE(MAX(\"_version\"), 0) FROM \{tbl}", []) catch {
-        err => raise map_tx_error(err, tx, during_commit=false)
-      }
-      let ver = if rows.length() > 0 {
-        sql_value_as_int64(
-          rows[0].get_at(0).unwrap_or(@driver.SqlValue::Int(0L)),
-        ).unwrap_or(0L)
+      let cached_ver = updated_max_version_by_ent.get(entity).unwrap_or(0L)
+      let ver = if cached_ver > 0L {
+        cached_ver
       } else {
-        0L
+        let ids : Array[String] = []
+        match touched_ids_by_ent.get(entity) {
+          Some(rm) =>
+            for rid, _ in rm {
+              ids.push(rid)
+            }
+          None => ()
+        }
+        if ids.length() == 0 {
+          0L
+        } else {
+          ids.sort_by(String::lexical_compare)
+          let tbl = @sql_compiler.quote_pg_ident(entity)
+          let rows = tx.query(
+            "SELECT COALESCE(MAX(\"_version\"), 0) FROM \{tbl} WHERE \"id\" = ANY($1::text[])",
+            [@driver.SqlValue::Text(encode_pg_text_array(ids))],
+          ) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          if rows.length() > 0 {
+            sql_value_as_int64(
+              rows[0].get_at(0).unwrap_or(@driver.SqlValue::Int(0L)),
+            ).unwrap_or(0L)
+          } else {
+            0L
+          }
+        }
       }
       DispatchOutcome::UpdatedVersion(entity~, version=ver)
     }
     @ontology.OutcomeSpec::Projected(entity~, cols~) => {
-      let tbl = @sql_compiler.quote_pg_ident(entity)
-      let col_buf = StringBuilder()
-      col_buf.write_string("\"id\"")
-      for c in cols {
-        col_buf.write_string(", ")
-        col_buf.write_string(@sql_compiler.quote_pg_ident(c.col()))
+      let ids : Array[String] = []
+      match touched_ids_by_ent.get(entity) {
+        Some(rm) =>
+          for rid, _ in rm {
+            ids.push(rid)
+          }
+        None => ()
       }
-      let rows = tx.query(
-        "SELECT \{col_buf.to_string()} FROM \{tbl} ORDER BY \"id\" COLLATE \"C\" ASC",
-        [],
-      ) catch {
-        err => raise map_tx_error(err, tx, during_commit=false)
-      }
-      let out_rows : Array[ReadOnlyArray[(String, @driver.SqlValue)]] = []
-      for r in rows {
-        let pairs : Array[(String, @driver.SqlValue)] = []
-        for i = 0; i < r.columns.length(); i = i + 1 {
-          pairs.push((r.columns[i], r.values[i]))
+      if ids.length() == 0 {
+        DispatchOutcome::Projected(entity~, rows=ReadOnlyArray::from_array([]))
+      } else {
+        ids.sort_by(String::lexical_compare)
+        let tbl = @sql_compiler.quote_pg_ident(entity)
+        let col_buf = StringBuilder()
+        col_buf.write_string("\"id\"")
+        for c in cols {
+          col_buf.write_string(", ")
+          col_buf.write_string(@sql_compiler.quote_pg_ident(c.col()))
         }
-        out_rows.push(ReadOnlyArray::from_array(pairs))
+        let rows = tx.query(
+          "SELECT \{col_buf.to_string()} FROM \{tbl} WHERE \"id\" = ANY($1::text[]) ORDER BY \"id\" COLLATE \"C\" ASC",
+          [@driver.SqlValue::Text(encode_pg_text_array(ids))],
+        ) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        let out_rows : Array[ReadOnlyArray[(String, @driver.SqlValue)]] = []
+        for r in rows {
+          let pairs : Array[(String, @driver.SqlValue)] = []
+          for i = 0; i < r.columns.length(); i = i + 1 {
+            pairs.push((r.columns[i], r.values[i]))
+          }
+          out_rows.push(ReadOnlyArray::from_array(pairs))
+        }
+        DispatchOutcome::Projected(
+          entity~,
+          rows=ReadOnlyArray::from_array(out_rows),
+        )
       }
-      DispatchOutcome::Projected(
-        entity~,
-        rows=ReadOnlyArray::from_array(out_rows),
-      )
     }
   }
 

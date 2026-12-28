@@ -65,7 +65,8 @@ pub fn compile_fold_read_locked_op(
 }
 
 ///|
-/// Helper: builds `RETURNING OLD.*, NEW.*` and full non-derived column `_Change_` projection clauses.
+/// Helper: builds `RETURNING OLD.*, NEW.*` (including `_version` as `_new_ver`)
+/// and full non-derived column `_Change_` projection clauses.
 fn build_full_returning_and_change_values(
   cols : ReadOnlyArray[@ontology.ColumnDecl],
   alias_prefix : String,
@@ -74,8 +75,8 @@ fn build_full_returning_and_change_values(
   let vals_ins = StringBuilder()
   let ret_upd = StringBuilder()
   let vals_upd = StringBuilder()
-  ret_ins.write_string("\"id\" AS _row_id")
-  ret_upd.write_string("OLD.\"id\" AS _row_id")
+  ret_ins.write_string("\"id\" AS _row_id, \"_version\" AS _new_ver")
+  ret_upd.write_string("OLD.\"id\" AS _row_id, NEW.\"_version\" AS _new_ver")
   for i = 0; i < cols.length(); i = i + 1 {
     let c = cols[i]
     let q = quote_pg_ident(c.name)
@@ -181,7 +182,7 @@ pub fn compile_fold_writeback_op(spec : @ontology.EntitySpec) -> SqlPlanOp {
   }
 
   buf.write_string(
-    " SELECT _row_id, 'born' AS _kind FROM born_ins UNION ALL SELECT _row_id, 'upd' AS _kind FROM upd",
+    " SELECT _row_id, 'born' AS _kind, _new_ver FROM born_ins UNION ALL SELECT _row_id, 'upd' AS _kind, _new_ver FROM upd",
   )
   SqlPlanOp::FoldWriteBackWithChange(entity=spec.name(), sql=buf.to_string())
 }
@@ -327,17 +328,37 @@ pub fn compile_mixed_fold_set_single_publish_op(
     ", clean_stage AS (DELETE FROM \{stage_tbl} WHERE \"tx_id\" = $1::bigint)",
   )
   buf.write_string(
-    " SELECT _row_id, 'born' AS _kind FROM born_ins UNION ALL SELECT _row_id, 'upd' AS _kind FROM upd",
+    " SELECT _row_id, 'born' AS _kind, _new_ver FROM born_ins UNION ALL SELECT _row_id, 'upd' AS _kind, _new_ver FROM upd",
   )
   SqlPlanOp::MixedFoldSetSinglePublish(entity=spec.name(), sql=buf.to_string())
 }
 
 ///|
-/// Compiles a merged single-table pure set `UPDATE ... RETURNING OLD.*, NEW.*` + `_Change_` op (D-04.2).
+/// Rule-6 `_DispatchReached_` + `_reached_cause` metadata embedded into `SetUpdateWithChange`
+/// so multi-row set transitions execute in strictly `O(1)` SQL statements for any `M`.
+#derive(Eq, Debug)
+pub(all) struct SetReachedSpec {
+  transition_tag : String
+  target_state : String
+  cause_name : String
+  cause_ent : String
+  cause_pk_sql : String
+  payload_index : Int32
+  state_col_idx : Int32
+}
+
+///|
+/// Compiles a merged single-table pure set `UPDATE ... RETURNING OLD.*, NEW.*` + `_Change_` op (D-04.2),
+/// optionally embedding Rule-6 `_DispatchReached_`/`_reached_cause` CTEs and cross-table IVM delta CTEs
+/// so the entire layer executes in 1 constant SQL statement regardless of affected row count `M`.
 /// Bound params: `$1` = `tx_id`, `$2` = `layer`, plus any `$3+` referenced by `branches`.
 pub fn compile_set_update_with_change_op(
   spec : @ontology.EntitySpec,
   branches : ReadOnlyArray[SetBranchSpec],
+  reached_specs~ : ReadOnlyArray[SetReachedSpec] = ReadOnlyArray::from_array([]),
+  ivm_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  return_state_col_idx~ : Int32? = None,
+  return_cause_pk_sql~ : String? = None,
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
   let k = cols.length()
@@ -390,15 +411,49 @@ pub fn compile_set_update_with_change_op(
       ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM upd AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val)",
     )
   }
-  buf.write_string(" SELECT _row_id FROM upd")
+  for r_i = 0; r_i < reached_specs.length(); r_i = r_i + 1 {
+    let rs = reached_specs[r_i]
+    let tag_lit = quote_pg_literal(rs.transition_tag)
+    let st_lit = quote_pg_literal(rs.target_state)
+    let cname_lit = quote_pg_literal(rs.cause_name)
+    let cent_lit = quote_pg_literal(rs.cause_ent)
+    let old_st = "u._old_\{rs.state_col_idx}"
+    let new_st = "u._new_\{rs.state_col_idx}"
+    buf.write_string(
+      ", reach_ins_\{r_i} AS (INSERT INTO \"_DispatchReached_\" (\"tx_id\", \"transition_name\", \"entity\", \"row_id\", \"target_state\") SELECT $1::bigint, \{tag_lit}, \{ent_lit}, u._row_id, \{st_lit} FROM upd AS u WHERE \{old_st} IS DISTINCT FROM \{new_st} AND \{new_st} = \{st_lit} ON CONFLICT DO NOTHING)",
+    )
+    buf.write_string(
+      ", reach_chg_\{r_i} AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\", \"cause_name\", \"cause_ent\", \"cause_pk\", \"payload_index\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, '_reached_cause', NULL::text, \{st_lit}, \{cname_lit}, \{cent_lit}, \{rs.cause_pk_sql}, \{rs.payload_index}::integer FROM upd AS u WHERE \{old_st} IS DISTINCT FROM \{new_st} AND \{new_st} = \{st_lit})",
+    )
+  }
+  for ivm_cte in ivm_ctes {
+    buf.write_string(", ")
+    buf.write_string(ivm_cte)
+  }
+  buf.write_string(" SELECT u._row_id, u._new_ver")
+  match return_state_col_idx {
+    Some(si) =>
+      buf.write_string(
+        ", u._old_\{si}::text AS _old_st, u._new_\{si}::text AS _new_st",
+      )
+    None => ()
+  }
+  match return_cause_pk_sql {
+    Some(csql) => buf.write_string(", (\{csql})::text AS _cause_pk")
+    None => ()
+  }
+  buf.write_string(" FROM upd AS u ORDER BY u._row_id COLLATE \"C\" ASC")
   SqlPlanOp::SetUpdateWithChange(entity=spec.name(), sql=buf.to_string())
 }
 
 ///|
-/// Compiles a pure set-birth `WITH ins AS (INSERT ... RETURNING ...) INSERT INTO "_Change_"` op (D-04.2).
+/// Compiles a pure set-birth `WITH ins AS (INSERT ... RETURNING ...) INSERT INTO "_Change_"` op (D-04.2),
+/// optionally embedding cross-table single-FK `Count`/`Sum` delta IVM CTEs directly in the `WITH`.
 /// Bound params: `$1` = `tx_id`, `$2` = `layer`, `$3` = `row_ids` (`text[]`), `$4..$(3+K)` = typed column arrays.
 pub fn compile_set_birth_with_change_op(
   spec : @ontology.EntitySpec,
+  ivm_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  return_state_col_idx~ : Int32? = None,
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
   let k = cols.length()
@@ -434,7 +489,16 @@ pub fn compile_set_birth_with_change_op(
       ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, NULL::text, c.new_val FROM ins AS u CROSS JOIN LATERAL (VALUES \{vals_ins}) AS c(col_name, new_val) WHERE c.new_val IS NOT NULL)",
     )
   }
-  buf.write_string(" SELECT _row_id FROM ins")
+  for ivm_cte in ivm_ctes {
+    buf.write_string(", ")
+    buf.write_string(ivm_cte)
+  }
+  buf.write_string(" SELECT u._row_id, u._new_ver")
+  match return_state_col_idx {
+    Some(si) => buf.write_string(", u._new_\{si}::text AS _new_st")
+    None => ()
+  }
+  buf.write_string(" FROM ins AS u ORDER BY u._row_id COLLATE \"C\" ASC")
   SqlPlanOp::SetBirthWithChange(entity=spec.name(), sql=buf.to_string())
 }
 
@@ -515,7 +579,9 @@ pub fn compile_war_sibling_cte_op(
         "SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM \{cte_name} AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val",
       )
     }
-    ret_selects.push("SELECT \{ent_lit} AS _entity, _row_id FROM \{cte_name}")
+    ret_selects.push(
+      "SELECT \{ent_lit} AS _entity, _row_id, _new_ver FROM \{cte_name}",
+    )
   }
 
   if chg_selects.length() > 0 {
@@ -545,17 +611,23 @@ pub fn compile_war_sibling_cte_op(
 }
 
 ///|
-/// Compiles Rule-6 `_DispatchReached_` insertion SQL (primary genuine state entry).
+/// Compiles `O(1)` batched `UNNEST` Rule-6 `_DispatchReached_` insertion SQL (primary genuine state entry).
+/// Bound params: `$1` = `tx_id` (`bigint`), `$2` = `transition_names` (`text[]`),
+/// `$3` = `entities` (`text[]`), `$4` = `row_ids` (`text[]`), `$5` = `target_states` (`text[]`).
 pub fn compile_record_reached_op() -> SqlPlanOp {
   SqlPlanOp::RecordReachedCause(
-    sql="INSERT INTO \"_DispatchReached_\" (\"tx_id\", \"transition_name\", \"entity\", \"row_id\", \"target_state\") VALUES ($1::bigint, $2::text, $3::text, $4::text, $5::text) ON CONFLICT DO NOTHING",
+    sql="INSERT INTO \"_DispatchReached_\" (\"tx_id\", \"transition_name\", \"entity\", \"row_id\", \"target_state\") SELECT $1::bigint, v.tname, v.ent, v.rid, v.tst FROM UNNEST($2::text[], $3::text[], $4::text[], $5::text[]) AS v(tname, ent, rid, tst) ON CONFLICT DO NOTHING",
   )
 }
 
 ///|
-/// Compiles Rule-6 occurrence-level cause `_Change_` recording SQL (`col_name = '_reached_cause'`).
+/// Compiles `O(1)` batched `UNNEST` Rule-6 occurrence-level cause `_Change_` recording SQL (`col_name = '_reached_cause'`).
+/// Bound params: `$1` = `tx_id` (`bigint`), `$2` = `layer` (`integer`),
+/// `$3` = `entities` (`text[]`), `$4` = `row_ids` (`text[]`), `$5` = `target_states` (`text[]`),
+/// `$6` = `cause_names` (`text[]`), `$7` = `cause_ents` (`text[]`), `$8` = `cause_pks` (`text[]`),
+/// `$9` = `payload_indices` (`integer[]`).
 pub fn compile_record_reached_cause_change_sql() -> String {
-  "INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\", \"cause_name\", \"cause_ent\", \"cause_pk\", \"payload_index\") VALUES ($1::bigint, $2::integer, $3::text, $4::text, '_reached_cause', NULL, $5::text, $6::text, $7::text, $8::text, $9::integer)"
+  "INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\", \"cause_name\", \"cause_ent\", \"cause_pk\", \"payload_index\") SELECT $1::bigint, $2::integer, v.ent, v.rid, '_reached_cause', NULL::text, v.tst, v.cname, v.cent, v.cpk, v.pidx FROM UNNEST($3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::integer[]) AS v(ent, rid, tst, cname, cent, cpk, pidx)"
 }
 
 ///|

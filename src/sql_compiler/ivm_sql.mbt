@@ -113,6 +113,136 @@ pub fn compile_same_row_scalar_refresh_op(
 }
 
 ///|
+/// Compiles a targeted `SameRowScalar` refresh `UPDATE` SQL for a specific subset of derived
+/// columns on `entity` (supporting entities that have both pre-aggregate and post-aggregate
+/// `SameRowScalar` columns in `DerivedGraphPlan::topo_order`).
+/// Bound param: `$1` = `row_ids` (`text[]`).
+pub fn compile_same_row_scalar_cols_refresh_sql(
+  plan : @plan.CompiledPlan,
+  entity : String,
+  cols : ReadOnlyArray[String],
+) -> String? {
+  let subst_map = build_same_row_scalar_subst_map(plan, entity, table_alias="t")
+  let valid_cols : Array[String] = []
+  for col in cols {
+    if subst_map.contains(col) {
+      valid_cols.push(col)
+    }
+  }
+  if valid_cols.length() == 0 {
+    return None
+  }
+  let tbl = quote_pg_ident(entity)
+  let buf = StringBuilder()
+  buf.write_string("UPDATE \{tbl} AS t SET ")
+  for i = 0; i < valid_cols.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_string(", ")
+    }
+    let col = valid_cols[i]
+    buf.write_string(quote_pg_ident(col))
+    buf.write_string(" = ")
+    buf.write_string(subst_map[col])
+  }
+  buf.write_string(" WHERE t.\"id\" = ANY($1::text[])")
+  Some(buf.to_string())
+}
+
+///|
+/// Compiles a cross-table single-FK `Count`/`Sum` delta IVM CTE pair (`ivm_d_<idx>`, `ivm_u_<idx>`)
+/// directly consuming the `OLD`/`NEW` columns projected by `upd` (or `NEW` columns of `ins` for births)
+/// inside `SetUpdateWithChange` / `SetBirthWithChange` so multi-row set DML + IVM runs in 1 SQL stmt.
+pub fn compile_set_ivm_delta_cte(
+  cte_idx : Int32,
+  is_birth : Bool,
+  source_spec : @ontology.EntitySpec,
+  host_entity : String,
+  derived_col : String,
+  child_fk_col : String,
+  parent_ref_col : String,
+  agg : @ontology.AggOp,
+  filter : @ontology.Expr?,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  is_decimal~ : Bool = false,
+) -> String? {
+  let src_cols = non_derived_columns(source_spec)
+  let mut fk_idx : Int32 = -1
+  let old_subst : Map[String, String] = Map([])
+  let new_subst : Map[String, String] = Map([])
+  for i = 0; i < src_cols.length(); i = i + 1 {
+    let cname = src_cols[i].name
+    if cname == child_fk_col {
+      fk_idx = i
+    }
+    old_subst[cname] = "u._old_\{i}"
+    new_subst[cname] = "u._new_\{i}"
+  }
+  if fk_idx < 0 {
+    return None
+  }
+  let src_cte = if is_birth { "ins" } else { "upd" }
+  let delta_cast = if is_decimal { "numeric" } else { "bigint" }
+  let host_tbl = quote_pg_ident(host_entity)
+  let dcol = quote_pg_ident(derived_col)
+  let pref = quote_pg_ident(parent_ref_col)
+
+  let new_val_sql = match agg {
+    @ontology.AggOp::Count => "1::bigint"
+    @ontology.AggOp::Sum(expr) =>
+      compile_expr_sql(expr, table_alias="u", col_types~, subst_map=new_subst)
+    _ => return None
+  }
+  let old_val_sql = match agg {
+    @ontology.AggOp::Count => "(-1)::bigint"
+    @ontology.AggOp::Sum(expr) => {
+      let e = compile_expr_sql(
+        expr,
+        table_alias="u",
+        col_types~,
+        subst_map=old_subst,
+      )
+      "(-(\{e}))"
+    }
+    _ => return None
+  }
+  let new_filter_sql = match filter {
+    Some(f) => {
+      let fs = compile_expr_sql(
+        f,
+        table_alias="u",
+        col_types~,
+        subst_map=new_subst,
+      )
+      " AND ((\{fs}) IS TRUE)"
+    }
+    None => ""
+  }
+  let old_filter_sql = match filter {
+    Some(f) => {
+      let fs = compile_expr_sql(
+        f,
+        table_alias="u",
+        col_types~,
+        subst_map=old_subst,
+      )
+      " AND ((\{fs}) IS TRUE)"
+    }
+    None => ""
+  }
+
+  let new_part = "SELECT u._new_\{fk_idx}::text AS ref_k, (\{new_val_sql})::\{delta_cast} AS delta FROM \{src_cte} AS u WHERE u._new_\{fk_idx} IS NOT NULL\{new_filter_sql}"
+  let union_body = if is_birth {
+    new_part
+  } else {
+    let old_part = "SELECT u._old_\{fk_idx}::text AS ref_k, (\{old_val_sql})::\{delta_cast} AS delta FROM \{src_cte} AS u WHERE u._old_\{fk_idx} IS NOT NULL\{old_filter_sql}"
+    "\{old_part} UNION ALL \{new_part}"
+  }
+  Some(
+    "ivm_d_\{cte_idx} AS (SELECT _raw.ref_k, SUM(_raw.delta)::\{delta_cast} AS total_delta FROM (\{union_body}) AS _raw GROUP BY _raw.ref_k HAVING SUM(_raw.delta) <> 0), ivm_u_\{cte_idx} AS (UPDATE \{host_tbl} AS h SET \{dcol} = COALESCE(h.\{dcol}, 0) + _d.total_delta FROM ivm_d_\{cte_idx} AS _d WHERE h.\{pref} = _d.ref_k)",
+  )
+}
+
+///|
 /// Compiles ordered-lock `Lookup` refresh SQL updating materialized target attributes
 /// on affected host rows `h."id" = ANY($1::text[])` (D-05.3).
 pub fn compile_lookup_refresh_op(
@@ -304,16 +434,26 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     if ip.required_scc_gates.length() > 0 {
       ops.push(compile_advisory_scc_gate_op(ip.required_scc_gates))
     }
-    for lp in ip.layers {
+    let inter_decl_opt = plan.interaction_decl(ip.name)
+    for l_idx = 0; l_idx < ip.layers.length(); l_idx = l_idx + 1 {
+      let lp = ip.layers[l_idx]
       if lp.has_cross_table_war_cycle {
         let members : Array[WarCycleTableUpdate] = []
         for e in lp.war_entity_order {
           match entity_specs.get(e) {
-            Some(sp) =>
+            Some(sp) => {
+              let brs = if l_idx == 0 {
+                compile_plan_time_branches_for_entity(
+                  plan, inter_decl_opt, sp, col_types, 3,
+                )
+              } else {
+                []
+              }
               members.push({
                 spec: sp,
-                branches: ReadOnlyArray::from_array([]),
+                branches: ReadOnlyArray::from_array(brs),
               })
+            }
             None => ()
           }
         }
@@ -335,25 +475,46 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 }
               }
               if is_mixed {
+                let set_brs = if l_idx == 0 {
+                  compile_plan_time_branches_for_entity(
+                    plan, inter_decl_opt, sp, col_types, 4,
+                  )
+                } else {
+                  []
+                }
                 ops.push(compile_fold_read_locked_op(sp))
                 ops.push(compile_fold_stage_upsert_op(sp))
                 ops.push(
                   compile_mixed_fold_set_single_publish_op(
                     sp,
-                    ReadOnlyArray::from_array([]),
+                    ReadOnlyArray::from_array(set_brs),
                   ),
                 )
               } else if is_fold {
                 ops.push(compile_fold_read_locked_op(sp))
                 ops.push(compile_fold_writeback_op(sp))
               } else {
-                ops.push(compile_ordered_lateral_lock_op(e))
-                ops.push(
-                  compile_set_update_with_change_op(
-                    sp,
-                    ReadOnlyArray::from_array([]),
-                  ),
+                let has_pure_birth = has_plan_time_pure_birth_for_entity(
+                  inter_decl_opt, e,
                 )
+                if l_idx == 0 && has_pure_birth {
+                  ops.push(compile_set_birth_with_change_op(sp))
+                } else {
+                  let brs = if l_idx == 0 {
+                    compile_plan_time_branches_for_entity(
+                      plan, inter_decl_opt, sp, col_types, 3,
+                    )
+                  } else {
+                    []
+                  }
+                  ops.push(compile_ordered_lateral_lock_op(e))
+                  ops.push(
+                    compile_set_update_with_change_op(
+                      sp,
+                      ReadOnlyArray::from_array(brs),
+                    ),
+                  )
+                }
               }
             }
             None => ()
@@ -381,4 +542,148 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     has_deferred_constraints: has_deferred,
     internal_seal: seal,
   }
+}
+
+///|
+fn has_plan_time_pure_birth_for_entity(
+  inter_decl_opt : @ontology.InteractionDecl?,
+  entity : String,
+) -> Bool {
+  match inter_decl_opt {
+    None => false
+    Some(idecl) => {
+      for a in idecl.actions {
+        if a.target_ent() == entity {
+          match a.match_spec() {
+            @ontology.MatchSpec::MatchBorn(..) => return true
+            _ => ()
+          }
+        }
+      }
+      false
+    }
+  }
+}
+
+///|
+fn compile_plan_time_branches_for_entity(
+  plan : @plan.CompiledPlan,
+  inter_decl_opt : @ontology.InteractionDecl?,
+  spec : @ontology.EntitySpec,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  start_slot : Int32,
+) -> Array[SetBranchSpec] {
+  let out : Array[SetBranchSpec] = []
+  let idecl = match inter_decl_opt {
+    Some(d) => d
+    None => return out
+  }
+  let param_slots : Map[String, String] = Map([])
+  let mut slot = start_slot
+  for p in idecl.params {
+    let ty = pg_column_type(p.value_type)
+    param_slots[p.name] = "($\{slot}::\{ty})"
+    slot = slot + 1
+  }
+  let subst_map = build_same_row_scalar_subst_map(
+    plan,
+    spec.name(),
+    table_alias="t",
+  )
+  let mut state_col = "state"
+  for c in spec.columns() {
+    if c.role is @ontology.ColumnRoleKind::State(..) {
+      state_col = c.name
+      break
+    }
+  }
+  for a in idecl.actions {
+    if a.target_ent() != spec.name() {
+      continue
+    }
+    let base_pred = match a.match_spec() {
+      @ontology.MatchSpec::MatchConst(const_pk~) =>
+        "t.\"id\" = \{quote_pg_literal(const_pk)}"
+      @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
+        let sc_sql = match scalar {
+          @ontology.ScalarRef::ConstScalar(c) => quote_pg_literal(c)
+          @ontology.ScalarRef::ParamScalar(pname) =>
+            match param_slots.get(pname) {
+              Some(s) => s
+              None => {
+                let s = "($\{slot}::text)"
+                param_slots[pname] = s
+                slot = slot + 1
+                s
+              }
+            }
+          @ontology.ScalarRef::CausePkScalar => continue
+        }
+        let p0 = "t.\{quote_pg_ident(target_col)} = \{sc_sql}"
+        match extra_filter {
+          Some(ef) => {
+            let ef_sql = compile_expr_sql(
+              ef,
+              table_alias="t",
+              col_types~,
+              subst_map~,
+              param_slots~,
+            )
+            "(\{p0} AND (\{ef_sql}))"
+          }
+          None => p0
+        }
+      }
+      _ => continue
+    }
+    let pred = match a.from_states() {
+      Some(fs) => {
+        let in_buf = StringBuilder()
+        for i = 0; i < fs.length(); i = i + 1 {
+          if i > 0 {
+            in_buf.write_string(", ")
+          }
+          in_buf.write_string(quote_pg_literal(fs[i]))
+        }
+        "(\{base_pred} AND t.\{quote_pg_ident(state_col)} IN (\{in_buf.to_string()}))"
+      }
+      None => base_pred
+    }
+    match a.body() {
+      @ontology.TransitionStmt::Patch(patches) => {
+        let assigns : Array[(String, String)] = []
+        for p in patches {
+          let rhs = match p.kind() {
+            @ontology.FieldPatchKind::Set(expr~, ..) =>
+              compile_expr_sql(
+                expr,
+                table_alias="t",
+                col_types~,
+                subst_map~,
+                param_slots~,
+              )
+            @ontology.FieldPatchKind::AddDelta(delta~) => {
+              let d = compile_expr_sql(
+                delta,
+                table_alias="t",
+                col_types~,
+                subst_map~,
+                param_slots~,
+              )
+              "(t.\{quote_pg_ident(p.col())} + (\{d}))"
+            }
+            @ontology.FieldPatchKind::SetState(state~) =>
+              quote_pg_literal(state)
+          }
+          assigns.push((p.col(), rhs))
+        }
+        out.push({
+          predicate_sql: pred,
+          col_assignments: ReadOnlyArray::from_array(assigns),
+        })
+      }
+      _ => ()
+    }
+  }
+  out
 }
