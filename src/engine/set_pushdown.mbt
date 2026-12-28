@@ -909,7 +909,8 @@ fn try_build_set_ivm_ctes_for_entity(
 ///|
 /// Persists Rule-6 `_DispatchReached_` keys and `_reached_cause` `_Change_` rows in strictly
 /// `O(1)` SQL statements (1 `UNNEST` statement each, independent of row count `M`) (`DEF-C19-02`).
-async fn persist_reached_batched_in_tx(
+async fn Engine::persist_reached_batched_in_tx(
+  self : Engine,
   tx : &@driver.TransactionConn,
   layer : Int32,
   new_reached_keys : Array[ReachedKey],
@@ -943,6 +944,7 @@ async fn persist_reached_batched_in_tx(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(op.op_tag())
   }
   if new_reached_causes.length() > 0 {
     let ents : Array[String] = []
@@ -976,6 +978,7 @@ async fn persist_reached_batched_in_tx(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(@sql_compiler.PlanOpTag::RecordReachedCauseTag)
   }
   used
 }
@@ -1083,10 +1086,19 @@ fn map_sets_intersect(a : Map[String, Bool], b : Map[String, Bool]) -> Bool {
 }
 
 ///|
-/// Partitions a non-WAR-cycle layer into independent zero-row-pull Mode C entity plans
-/// (`pre_c_plans` before the first Mode D entity, `post_c_plans` after) and remaining Mode D
-/// declarations (`mode_d_decls`), preserving exact `(war_ord, G_tbl entity_lock_order)` and
-/// proving 100% read/write/IVM/gate disjointness between Mode C and Mode D partitions (`DEF-C45-02`).
+/// Contiguous ordered execution segment within a non-WAR-cycle layer, strictly following
+/// `(war_ord, G_tbl entity_lock_order)` with zero lock-order inversions (`DEF-C46-01`).
+priv enum LayerExecSegment {
+  ModeC(Array[FlatEntityExecPlan])
+  ModeD(Array[ActiveLayerDecl])
+}
+
+///|
+/// Partitions a non-WAR-cycle layer into strictly ordered contiguous Mode C (zero-row-pull)
+/// and Mode D (`FoldOp`) segments along `(war_ord, G_tbl entity_lock_order)`, preserving
+/// exact `G_tbl` lock acquisition order across arbitrary alternating `[D1, C1, D2, ...]`
+/// layers, keeping coupled Mode D components in a single `s0` snapshot, and proving 100%
+/// read/write/IVM/gate disjointness between segments (`DEF-C45-02`, `DEF-C46-01`).
 fn Engine::partition_layer_mode_c_and_mode_d(
   self : Engine,
   lp_opt : @plan.CompiledLayerPlan?,
@@ -1095,20 +1107,17 @@ fn Engine::partition_layer_mode_c_and_mode_d(
   param_types : Map[String, @ontology.ColumnValueType],
   all_gates : Array[@ontology.GateDecl],
   already_used_dispatch_reached : Bool,
-) -> (
-  Array[FlatEntityExecPlan],
-  Array[ActiveLayerDecl],
-  Array[FlatEntityExecPlan],
-) raise EngineError {
+  tx_locked_entities : Map[String, Bool],
+) -> Array[LayerExecSegment] raise EngineError {
   if active_decls.length() == 0 {
-    return ([], [], [])
+    return []
   }
   let lp = match lp_opt {
     Some(p) => p
-    None => return ([], active_decls, [])
+    None => return [LayerExecSegment::ModeD(active_decls)]
   }
   if lp.mixed_fold_set_entities.length() > 0 || lp.has_cross_table_war_cycle {
-    return ([], active_decls, [])
+    return [LayerExecSegment::ModeD(active_decls)]
   }
 
   let fold_ents : Map[String, Bool] = Map([])
@@ -1207,11 +1216,11 @@ fn Engine::partition_layer_mode_c_and_mode_d(
         None => ()
       }
     }
-    return (all_c, [], [])
+    return [LayerExecSegment::ModeC(all_c)]
   }
   // Fast path: 100% Mode D (no Mode C candidates)
   if cand_c.length() == 0 {
-    return ([], active_decls, [])
+    return [LayerExecSegment::ModeD(active_decls)]
   }
 
   // Compute conservative write & read footprints per entity for fixpoint coupling check
@@ -1290,53 +1299,185 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     read_fp_by_ent[ent] = rfp
   }
 
-  // Iterative fixpoint demotion: demote any Mode C candidate that has read/write/IVM/Rule-6
-  // coupling with any Mode D entity so `s0` snapshot & write-set semantics remain 100% identical!
-  let mut changed = true
-  while changed {
-    changed = false
-    let d_read : Map[String, Bool] = Map([])
-    let d_write : Map[String, Bool] = Map([])
-    let d_reached_tags : Map[String, Bool] = Map([])
-    for dent, _ in mode_d_ent {
-      match read_fp_by_ent.get(dent) {
-        Some(m) =>
-          for k, _ in m {
-            d_read[k] = true
-          }
+  // Index positions and per-entity Rule-6 tags for coupling & interval segmentation (`DEF-C46-01`)
+  let pos_of_ent : Map[String, Int32] = Map([])
+  let tags_by_ent : Map[String, Map[String, Bool]] = Map([])
+  for i = 0; i < ent_list.length(); i = i + 1 {
+    let ent = ent_list[i]
+    pos_of_ent[ent] = i
+    let tm : Map[String, Bool] = Map([])
+    for ad in by_ent[ent] {
+      match ad.decl.transition_tag {
+        Some(tag) => tm[tag] = true
         None => ()
       }
-      match write_fp_by_ent.get(dent) {
-        Some(m) =>
-          for k, _ in m {
-            d_write[k] = true
-          }
-        None => ()
+    }
+    tags_by_ent[ent] = tm
+  }
+
+  fn lock_rank_gt(a : String, b : String) -> Bool {
+    let oa = lock_ord.get(a).unwrap_or(999999)
+    let ob = lock_ord.get(b).unwrap_or(999999)
+    if oa != ob {
+      oa > ob
+    } else {
+      a.lexical_compare(b) > 0
+    }
+  }
+
+  fn entities_coupled(u : String, v : String) -> Bool {
+    if u == v {
+      return true
+    }
+    let uw = write_fp_by_ent[u]
+    let ur = read_fp_by_ent[u]
+    let vw = write_fp_by_ent[v]
+    let vr = read_fp_by_ent[v]
+    if map_sets_intersect(uw, vr) ||
+      map_sets_intersect(ur, vw) ||
+      map_sets_intersect(uw, vw) {
+      return true
+    }
+    map_sets_intersect(tags_by_ent[u], tags_by_ent[v])
+  }
+
+  fn compute_merged_mode_d_intervals() -> Array[(Int32, Int32)] {
+    let d_ents : Array[String] = []
+    for ent in ent_list {
+      if mode_d_ent.contains(ent) {
+        d_ents.push(ent)
       }
-      for ad in by_ent[dent] {
-        match ad.decl.transition_tag {
-          Some(tag) => d_reached_tags[tag] = true
-          None => ()
+    }
+    let visited : Map[String, Bool] = Map([])
+    let raw_intervals : Array[(Int32, Int32)] = []
+    for start in d_ents {
+      if visited.contains(start) {
+        continue
+      }
+      visited[start] = true
+      let queue : Array[String] = [start]
+      let mut q_idx = 0
+      let mut lo = pos_of_ent[start]
+      let mut hi = lo
+      while q_idx < queue.length() {
+        let cur = queue[q_idx]
+        q_idx = q_idx + 1
+        let cp = pos_of_ent[cur]
+        if cp < lo {
+          lo = cp
+        }
+        if cp > hi {
+          hi = cp
+        }
+        // Extend upper bound if `cur` locks an un-locked external entity whose `G_tbl`
+        // rank exceeds a later entity in `ent_list`, preventing out-of-order lock acquisition.
+        for x, _ in read_fp_by_ent[cur] {
+          if !tx_locked_entities.contains(x) {
+            for j = cp + 1; j < ent_list.length(); j = j + 1 {
+              if lock_rank_gt(x, ent_list[j]) && j > hi {
+                hi = j
+              }
+            }
+          }
+        }
+        for x, _ in write_fp_by_ent[cur] {
+          if !tx_locked_entities.contains(x) {
+            for j = cp + 1; j < ent_list.length(); j = j + 1 {
+              if lock_rank_gt(x, ent_list[j]) && j > hi {
+                hi = j
+              }
+            }
+          }
+        }
+        for nxt_d in d_ents {
+          if !visited.contains(nxt_d) && entities_coupled(cur, nxt_d) {
+            visited[nxt_d] = true
+            queue.push(nxt_d)
+          }
+        }
+      }
+      raw_intervals.push((lo, hi))
+    }
+    raw_intervals.sort_by(fn(a, b) {
+      let c = a.0.compare(b.0)
+      if c != 0 {
+        c
+      } else {
+        a.1.compare(b.1)
+      }
+    })
+    let merged : Array[(Int32, Int32)] = []
+    for iv in raw_intervals {
+      if merged.length() == 0 {
+        merged.push(iv)
+      } else {
+        let last_idx = merged.length() - 1
+        let prev = merged[last_idx]
+        if iv.0 <= prev.1 {
+          let new_hi = if iv.1 > prev.1 { iv.1 } else { prev.1 }
+          merged[last_idx] = (prev.0, new_hi)
+        } else {
+          merged.push(iv)
         }
       }
     }
+    merged
+  }
+
+  // Iterative fixpoint demotion:
+  // 1. Demote any Mode C candidate coupled (read/write/IVM/Rule-6) with any Mode D entity;
+  // 2. Demote any Mode C candidate whose `pos` falls inside any coupled Mode D component's
+  //    merged `[lo, hi]` interval on `ent_list`;
+  // 3. Demote any Mode C candidate that locks an un-locked IVM target entity with `G_tbl`
+  //    rank strictly greater than a later Mode D entity in `ent_list`.
+  let mut changed = true
+  let mut merged_d_intervals : Array[(Int32, Int32)] = []
+  while changed {
+    changed = false
     let to_demote : Array[String] = []
+    let demote_seen : Map[String, Bool] = Map([])
+    fn mark_demote(ent : String) -> Unit {
+      if !demote_seen.contains(ent) {
+        demote_seen[ent] = true
+        to_demote.push(ent)
+      }
+    }
+
     for cent, _ in cand_c {
-      let cw = write_fp_by_ent[cent]
-      let cr = read_fp_by_ent[cent]
-      let mut coupled = map_sets_intersect(cw, d_read) ||
-        map_sets_intersect(cr, d_write) ||
-        map_sets_intersect(cw, d_write)
-      if !coupled {
-        for ad in by_ent[cent] {
-          match ad.decl.transition_tag {
-            Some(tag) => if d_reached_tags.contains(tag) { coupled = true }
-            None => ()
-          }
+      for dent, _ in mode_d_ent {
+        if entities_coupled(cent, dent) {
+          mark_demote(cent)
+          break
         }
       }
-      if coupled {
-        to_demote.push(cent)
+    }
+    merged_d_intervals = compute_merged_mode_d_intervals()
+    for cent, _ in cand_c {
+      if demote_seen.contains(cent) {
+        continue
+      }
+      let cp = pos_of_ent[cent]
+      for iv in merged_d_intervals {
+        if cp >= iv.0 && cp <= iv.1 {
+          mark_demote(cent)
+          break
+        }
+      }
+      if !demote_seen.contains(cent) {
+        for x, _ in write_fp_by_ent[cent] {
+          if !tx_locked_entities.contains(x) {
+            for j = cp + 1; j < ent_list.length(); j = j + 1 {
+              if mode_d_ent.contains(ent_list[j]) &&
+                lock_rank_gt(x, ent_list[j]) {
+                mark_demote(cent)
+                break
+              }
+            }
+          }
+          if demote_seen.contains(cent) {
+            break
+          }
+        }
       }
     }
     for ent in to_demote {
@@ -1347,33 +1488,52 @@ fn Engine::partition_layer_mode_c_and_mode_d(
   }
 
   if cand_c.length() == 0 {
-    return ([], active_decls, [])
+    return [LayerExecSegment::ModeD(active_decls)]
   }
 
-  // Split Mode C entities into `pre_c_plans` (before first Mode D entity in `G_tbl` order)
-  // and `post_c_plans` (after first Mode D entity in `G_tbl` order) so every entity locks
-  // strictly in its exact compiled `(war_ord, G_tbl entity_lock_order)`!
-  let mut first_d_pos : Int32 = ent_list.length()
-  for i = 0; i < ent_list.length(); i = i + 1 {
-    if mode_d_ent.contains(ent_list[i]) {
-      first_d_pos = i
-      break
-    }
-  }
-  let pre_c : Array[FlatEntityExecPlan] = []
-  let post_c : Array[FlatEntityExecPlan] = []
-  let mode_d_decls : Array[ActiveLayerDecl] = []
-  for i = 0; i < ent_list.length(); i = i + 1 {
-    let ent = ent_list[i]
-    match cand_c.get(ent) {
-      Some(p) => if i < first_d_pos { pre_c.push(p) } else { post_c.push(p) }
-      None =>
-        for ad in by_ent[ent] {
-          mode_d_decls.push(ad)
+  // Emit strictly ordered contiguous Mode C / Mode D segments along `ent_list`!
+  let segments : Array[LayerExecSegment] = []
+  let mut iv_idx = 0
+  let mut cur_c : Array[FlatEntityExecPlan] = []
+  let mut i = 0
+  while i < ent_list.length() {
+    if iv_idx < merged_d_intervals.length() && i == merged_d_intervals[iv_idx].0 {
+      if cur_c.length() > 0 {
+        segments.push(LayerExecSegment::ModeC(cur_c))
+        cur_c = []
+      }
+      let hi = merged_d_intervals[iv_idx].1
+      let d_decls : Array[ActiveLayerDecl] = []
+      let mut j = i
+      while j <= hi {
+        for ad in by_ent[ent_list[j]] {
+          d_decls.push(ad)
         }
+        j = j + 1
+      }
+      segments.push(LayerExecSegment::ModeD(d_decls))
+      iv_idx = iv_idx + 1
+      i = hi + 1
+    } else {
+      let ent = ent_list[i]
+      match cand_c.get(ent) {
+        Some(p) => cur_c.push(p)
+        None => {
+          // Defensive fallback: single Mode D entity outside interval
+          if cur_c.length() > 0 {
+            segments.push(LayerExecSegment::ModeC(cur_c))
+            cur_c = []
+          }
+          segments.push(LayerExecSegment::ModeD(by_ent[ent]))
+        }
+      }
+      i = i + 1
     }
   }
-  (pre_c, mode_d_decls, post_c)
+  if cur_c.length() > 0 {
+    segments.push(LayerExecSegment::ModeC(cur_c))
+  }
+  segments
 }
 
 ///|
@@ -1445,7 +1605,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         }
         // 1. Standalone deduplicated `_GroupAnchor_` pre-statement UPSERT (D-05.1)
         if anchor_agg_ids.length() > 0 {
-          execute_group_anchor_upsert_in_tx(
+          self.execute_group_anchor_upsert_in_tx(
             tx, anchor_agg_ids, anchor_key_hashes,
           )
         }
@@ -1460,6 +1620,9 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         let rows = tx.query(sql, params) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(
+          @sql_compiler.PlanOpTag::SetBirthWithChangeTag,
+        )
         let ret_ids : Array[String] = []
         let affected_host_ids : Map[String, Array[String]] = Map([])
         let affected_host_seen : Map[(String, String), Bool] = Map([])
@@ -1601,6 +1764,9 @@ async fn Engine::execute_flat_entity_plans_in_tx(
                 ]) catch {
                   err => raise map_tx_error(err, tx, during_commit=false)
                 }
+                self.record_executed_op_tag(
+                  @sql_compiler.PlanOpTag::IvmCountSumDeltaTag,
+                )
                 for hrid in ret_ids {
                   mark_affected_host(d_cr.entity, hrid)
                 }
@@ -1635,6 +1801,9 @@ async fn Engine::execute_flat_entity_plans_in_tx(
                 ]) catch {
                   err => raise map_tx_error(err, tx, during_commit=false)
                 }
+                self.record_executed_op_tag(
+                  @sql_compiler.PlanOpTag::IvmExtremumRefreshTag,
+                )
                 for hrid in ret_ids {
                   mark_affected_host(d_cr.entity, hrid)
                 }
@@ -1686,6 +1855,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
               let erows = tx.query(esql, eparams) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
               }
+              self.record_executed_op_tag(op.op_tag())
               let d_cty = self.col_types.get(d_cr)
               for er in erows {
                 match er.get_at(0) {
@@ -1754,6 +1924,9 @@ async fn Engine::execute_flat_entity_plans_in_tx(
             let _ = tx.execute(asql, aparams) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
             }
+            self.record_executed_op_tag(
+              @sql_compiler.PlanOpTag::GroupAnchorUpsertTag,
+            )
           }
           None => ()
         }
@@ -1810,6 +1983,9 @@ async fn Engine::execute_flat_entity_plans_in_tx(
           let _ = tx.query(merged_lock_sql, lock_params) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
           }
+          self.record_executed_op_tag(
+            @sql_compiler.PlanOpTag::OrderedLateralLockTag,
+          )
         }
         let params : Array[@driver.SqlValue] = [
           @driver.SqlValue::Int(tx.tx_id()),
@@ -1821,6 +1997,9 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         let rows = tx.query(sql, params) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(
+          @sql_compiler.PlanOpTag::SetUpdateWithChangeTag,
+        )
         let ret_ids : Array[String] = []
         let affected_host_ids : Map[String, Array[String]] = Map([])
         let affected_host_seen : Map[(String, String), Bool] = Map([])
@@ -2043,6 +2222,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
               let erows = tx.query(esql, eparams) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
               }
+              self.record_executed_op_tag(op.op_tag())
               let d_cty = self.col_types.get(d_cr)
               for er in erows {
                 match er.get_at(0) {
@@ -2117,6 +2297,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(del_op.op_tag())
   }
 
   (used_reached, emitted_triggers, entered_states)
@@ -2197,6 +2378,7 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(op.op_tag())
       for ar in arows {
         match ar.get_at(0) {
           Some(@driver.SqlValue::Text(trid)) => {
@@ -2255,6 +2437,9 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(
+          @sql_compiler.PlanOpTag::IvmLookupRefreshTag,
+        )
         for dr in drows {
           match dr.get_at(0) {
             Some(@driver.SqlValue::Text(tid)) =>
@@ -2296,6 +2481,9 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
           ]) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
           }
+          self.record_executed_op_tag(
+            @sql_compiler.PlanOpTag::IvmSameRowScalarRefreshTag,
+          )
           for sr in srows {
             match sr.get_at(0) {
               Some(@driver.SqlValue::Text(tid)) =>
@@ -2364,6 +2552,9 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(
+          @sql_compiler.PlanOpTag::IvmLookupReverseRefreshTag,
+        )
         for rr in rrows {
           match rr.get_at(0) {
             Some(@driver.SqlValue::Text(hrid)) => {
@@ -2428,6 +2619,9 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
           ]) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
           }
+          self.record_executed_op_tag(
+            @sql_compiler.PlanOpTag::IvmSameRowScalarRefreshTag,
+          )
           for hr in hrows {
             match hr.get_at(0) {
               Some(@driver.SqlValue::Text(hid)) =>
@@ -3465,6 +3659,74 @@ fn compute_fold_entity_scopes(
     }
     true
   }
+  let decl_reads_ent : Map[String, Bool] = Map([])
+  for ad in active_decls {
+    for rc, _ in ad.decl.r_cols {
+      decl_reads_ent[rc.entity] = true
+    }
+    stmt_collect_entities(ad.decl.body, decl_reads_ent)
+  }
+  fn can_delta_scope_kp(
+    host_ent : String,
+    source_entity : String,
+    value_expr : @ontology.Expr,
+    filter : @ontology.Expr?,
+    extra_sources : ReadOnlyArray[@ontology.KeyedProjectionSource],
+  ) -> Bool {
+    if extra_sources.length() > 0 ||
+      host_ent == source_entity ||
+      born_ents.contains(host_ent) ||
+      decl_reads_ent.contains(host_ent) {
+      return false
+    }
+    // Disallow if any entity derives from `host_ent` (e.g. Lookup targeting KP host)
+    for dcr, ddef in engine.derived_defs {
+      if dcr.entity == host_ent {
+        match ddef {
+          @ontology.DerivedDef::KeyedProjection(..) => ()
+          _ => return false
+        }
+      } else {
+        match ddef {
+          @ontology.DerivedDef::GroupAggregate(source_entity=se, ..)
+          | @ontology.DerivedDef::Extremum(source_entity=se, ..) =>
+            if se == host_ent {
+              return false
+            }
+          @ontology.DerivedDef::Lookup(target_entity=te, ..) =>
+            if te == host_ent {
+              return false
+            }
+          @ontology.DerivedDef::KeyedProjection(
+            source_entity=se,
+            extra_sources=es,
+            ..
+          ) => {
+            if se == host_ent {
+              return false
+            }
+            for x in es {
+              if x.source_entity == host_ent {
+                return false
+              }
+            }
+          }
+          @ontology.DerivedDef::SameRowScalar(..) => ()
+        }
+      }
+    }
+    if @ontology.expr_has_cross_row_or_entity_read(value_expr, source_entity) {
+      return false
+    }
+    match filter {
+      Some(f) =>
+        if @ontology.expr_has_cross_row_or_entity_read(f, source_entity) {
+          return false
+        }
+      None => ()
+    }
+    true
+  }
   let full_load_ents : Map[String, Bool] = Map([])
   for ent in needed_ents {
     match engine.entity_map.get(ent) {
@@ -3498,15 +3760,20 @@ fn compute_fold_entity_scopes(
             }
             @ontology.DerivedDef::KeyedProjection(
               source_entity~,
+              value_expr~,
+              filter~,
               extra_sources~,
               ..
-            ) => {
-              full_load_ents[source_entity] = true
-              for es in extra_sources {
-                full_load_ents[es.source_entity] = true
+            ) =>
+              if !can_delta_scope_kp(
+                  ent, source_entity, value_expr, filter, extra_sources,
+                ) {
+                full_load_ents[source_entity] = true
+                for es in extra_sources {
+                  full_load_ents[es.source_entity] = true
+                }
+                full_load_ents[ent] = true
               }
-              full_load_ents[ent] = true
-            }
             _ => ()
           }
         }
@@ -3543,7 +3810,13 @@ fn compute_fold_entity_scopes(
           full_load_ents[target_entity] = true
           full_load_ents[cr.entity] = true
         }
-      @ontology.DerivedDef::KeyedProjection(source_entity~, extra_sources~, ..) => {
+      @ontology.DerivedDef::KeyedProjection(
+        source_entity~,
+        value_expr~,
+        filter~,
+        extra_sources~,
+        ..
+      ) => {
         let mut hit = needed_ents.contains(source_entity)
         if !hit {
           for es in extra_sources {
@@ -3553,7 +3826,14 @@ fn compute_fold_entity_scopes(
             }
           }
         }
-        if hit {
+        if hit &&
+          !can_delta_scope_kp(
+            cr.entity,
+            source_entity,
+            value_expr,
+            filter,
+            extra_sources,
+          ) {
           full_load_ents[source_entity] = true
           for es in extra_sources {
             full_load_ents[es.source_entity] = true

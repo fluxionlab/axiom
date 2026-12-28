@@ -1154,6 +1154,7 @@ priv struct LayerFoldResult {
   emitted_triggers : Array[EmittedTrigger]
   entered_states : Array[(String, String, String)]
   touched_entities : Array[String]
+  refusals : Array[(RefusalKey, String)]
 }
 
 ///|
@@ -1174,6 +1175,7 @@ fn execute_layer_fold(
   invs : Array[Invocation],
   input : DispatchInput,
   layer_index : Int32,
+  defer_refusals~ : Bool = false,
 ) -> LayerFoldResult raise EngineError {
   if invs.length() == 0 {
     return {
@@ -1185,6 +1187,7 @@ fn execute_layer_fold(
       emitted_triggers: [],
       entered_states: [],
       touched_entities: [],
+      refusals: [],
     }
   }
 
@@ -1986,6 +1989,19 @@ fn execute_layer_fold(
 
   if layer_refusals.length() > 0 {
     layer_refusals.sort_by(fn(a, b) { Compare::compare(a.0, b.0) })
+    if defer_refusals {
+      return {
+        nxt,
+        net_births: Map([]),
+        net_updates: Map([]),
+        new_reached_keys: [],
+        new_reached_causes: [],
+        emitted_triggers: [],
+        entered_states: [],
+        touched_entities: [],
+        refusals: layer_refusals,
+      }
+    }
     raise EngineError::Refused(code=layer_refusals[0].1)
   }
 
@@ -2077,5 +2093,6 @@ fn execute_layer_fold(
     emitted_triggers,
     entered_states,
     touched_entities,
+    refusals: [],
   }
 }

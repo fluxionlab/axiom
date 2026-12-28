@@ -411,6 +411,7 @@ async fn Engine::enforce_subject_not_erased_in_tx(
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(guard_op.op_tag())
       for r in rows {
         if r.get_at(1) == Some(@driver.SqlValue::Bool(true)) {
           raise EngineError::Refused(code="SUBJECT_ERASED")
@@ -469,6 +470,9 @@ async fn Engine::enforce_subject_not_erased_in_tx(
     let rows = tx.query(sql, params) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(
+      @sql_compiler.PlanOpTag::SubjectErasedGuardCheckTag,
+    )
     for r in rows {
       if r.get_at(1) == Some(@driver.SqlValue::Bool(true)) {
         raise EngineError::Refused(code="SUBJECT_ERASED")
@@ -590,6 +594,7 @@ pub async fn Engine::erase_subject(
       let tomb_rows = tx.query(tomb_sql, subj_param) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(tombstone_op.op_tag())
       executed_tags.push(tombstone_op.op_tag())
       let subject_found = tomb_rows.length() > 0
 
@@ -602,6 +607,7 @@ pub async fn Engine::erase_subject(
         let _ = tx.execute(bsql, subj_param) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(bop.op_tag())
         executed_tags.push(bop.op_tag())
       }
 
@@ -614,6 +620,7 @@ pub async fn Engine::erase_subject(
         let _ = tx.execute(isql, subj_param) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(iop.op_tag())
         executed_tags.push(iop.op_tag())
       }
 

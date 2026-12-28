@@ -271,7 +271,7 @@ pub fn compile_subject_erase_receipt_table_op(
     )
   }
   buf.write_string(
-    ") UPDATE \"_ExternalReceipt_\" AS r SET \"payload_json\" = '{}', \"last_error\" = NULL, \"unattributed_personal_fields\" = NULL, \"subject_id\" = NULL FROM \"_rcpt_ids\" AS t WHERE r.\"id\" = t.\"id\"",
+    ") UPDATE \"_ExternalReceipt_\" AS r SET \"payload_json\" = '{}', \"last_error\" = NULL, \"unattributed_personal_fields\" = NULL, \"subject_id\" = NULL, \"status\" = CASE WHEN r.\"status\" = 'failed_manual_review' THEN 'dismissed' ELSE r.\"status\" END FROM \"_rcpt_ids\" AS t WHERE r.\"id\" = t.\"id\"",
   )
   SqlPlanOp::SubjectEraseTable(entity="_ExternalReceipt_", sql=buf.to_string())
 }

@@ -185,6 +185,7 @@ async fn Engine::execute_ordered_lateral_lock_typed(
   let rows = tx.query(sql, [@driver.SqlValue::Text(arr_lit)]) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(op.op_tag())
   let locked_ids : Array[String] = []
   for r in rows {
     match r.get_at(0) {
@@ -236,7 +237,7 @@ pub async fn Engine::execute_ordered_lateral_lock(
 ///|
 /// Acquires a reader/writer fairness advisory lock gate inside an active PG 18 transaction (D-06.1).
 pub async fn Engine::acquire_fairness_gate(
-  _self : Engine,
+  self : Engine,
   _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   bucket_key : Int64,
@@ -253,6 +254,7 @@ pub async fn Engine::acquire_fairness_gate(
   let _ = tx.query(sql, [@driver.SqlValue::Int(bucket_key)]) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(op.op_tag())
 }
 
 ///|
@@ -358,7 +360,8 @@ fn is_natural_key_group_agg(
 ///|
 /// Executes the standalone deduplicated, `COLLATE "C"` ascending `"_GroupAnchor_"` pre-statement
 /// UPSERT (D-05.1).
-async fn execute_group_anchor_upsert_in_tx(
+async fn Engine::execute_group_anchor_upsert_in_tx(
+  self : Engine,
   tx : &@driver.TransactionConn,
   agg_ids : Array[String],
   key_hashes : Array[String],
@@ -377,6 +380,7 @@ async fn execute_group_anchor_upsert_in_tx(
   ]) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(op.op_tag())
 }
 
 ///|
@@ -915,6 +919,7 @@ async fn Engine::execute_kp_layer_merge_in_tx(
   let res_rows = tx.query(merge_sql, params) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(merge_op.op_tag())
 
   let dead_ids : Array[String] = []
   let hr_map = match scalar_refreshed_rows.get(host_ent) {
@@ -1041,6 +1046,7 @@ async fn Engine::execute_kp_layer_merge_in_tx(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(del_op.op_tag())
     match nxt.tables.get(host_ent) {
       Some(tbl_map) =>
         for did in dead_ids {
@@ -1088,6 +1094,9 @@ async fn Engine::refresh_all_derived_in_tx(
               ]) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
               }
+              self.record_executed_op_tag(
+                @sql_compiler.PlanOpTag::IvmSameRowScalarRefreshTag,
+              )
             }
           }
           None => ()
@@ -1463,7 +1472,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
     }
   }
   if anchor_agg_ids.length() > 0 {
-    execute_group_anchor_upsert_in_tx(tx, anchor_agg_ids, anchor_hashes)
+    self.execute_group_anchor_upsert_in_tx(tx, anchor_agg_ids, anchor_hashes)
   }
 
   let scalar_refreshed_rows : Map[String, Map[String, Bool]] = Map([])
@@ -1519,6 +1528,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
               ]) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
               }
+              self.record_executed_op_tag(
+                @sql_compiler.PlanOpTag::IvmSameRowScalarRefreshTag,
+              )
               let d_cty = self.col_types.get(d_cr)
               for sr in sc_rows {
                 match sr.get_at(0) {
@@ -1826,6 +1838,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
             let ivm_rows = tx.query(sql, params) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
             }
+            self.record_executed_op_tag(op.op_tag())
             let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
               Some(m) => m
               None => {
@@ -1901,6 +1914,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
             ]) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
             }
+            self.record_executed_op_tag(
+              @sql_compiler.PlanOpTag::IvmCountSumDeltaTag,
+            )
             let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
               Some(m) => m
               None => {
@@ -2021,6 +2037,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
             let ext_rows = tx.query(sql, params) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
             }
+            self.record_executed_op_tag(op.op_tag())
             let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
               Some(m) => m
               None => {
@@ -2091,6 +2108,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
             ]) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
             }
+            self.record_executed_op_tag(
+              @sql_compiler.PlanOpTag::IvmExtremumRefreshTag,
+            )
             let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
               Some(m) => m
               None => {
@@ -2199,6 +2219,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
                 ]) catch {
                   err => raise map_tx_error(err, tx, during_commit=false)
                 }
+                self.record_executed_op_tag(anchor_op.op_tag())
                 for ar in arows {
                   match ar.get_at(0) {
                     Some(@driver.SqlValue::Text(trid)) => {
@@ -2227,6 +2248,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
               ]) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
               }
+              self.record_executed_op_tag(
+                @sql_compiler.PlanOpTag::IvmLookupRefreshTag,
+              )
               for dr in drows {
                 match dr.get_at(0) {
                   Some(@driver.SqlValue::Text(hrid)) =>
@@ -2384,6 +2408,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
             ]) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
             }
+            self.record_executed_op_tag(
+              @sql_compiler.PlanOpTag::IvmLookupReverseRefreshTag,
+            )
             let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
               Some(m) => m
               None => {
@@ -2487,6 +2514,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
               ]) catch {
                 err => raise map_tx_error(err, tx, during_commit=false)
               }
+              self.record_executed_op_tag(
+                @sql_compiler.PlanOpTag::IvmLookupReverseRefreshTag,
+              )
               let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
                 Some(m) => m
                 None => {
@@ -2643,6 +2673,7 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
   let rows = tx.query(sql, params) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(op.op_tag())
   let out : Array[(String, String, Int64)] = []
   for r in rows {
     match (r.get_at(0), r.get_at(1)) {
@@ -2743,6 +2774,7 @@ async fn Engine::execute_mixed_fold_set_publish_with_versions_in_tx(
   let _ = tx.execute(stage_sql, stage_params) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(stage_op.op_tag())
 
   // Statement 2: MixedFoldSetSinglePublish
   let pub_op = @sql_compiler.compile_mixed_fold_set_single_publish_op(
@@ -2763,6 +2795,7 @@ async fn Engine::execute_mixed_fold_set_publish_with_versions_in_tx(
   let rows = tx.query(pub_sql, pub_params) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(pub_op.op_tag())
   let out : Array[(String, String, Int64)] = []
   for r in rows {
     match (r.get_at(0), r.get_at(1)) {
@@ -2857,6 +2890,7 @@ async fn Engine::load_s0_snapshot_in_tx(
     let rows = tx.query(sql, query_params) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(op.op_tag())
     let ent_map : Map[String, Map[String, @driver.SqlValue]] = Map([])
     for row in rows {
       let pk = match row.get("id") {
@@ -3369,6 +3403,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
   let rows = tx.query(read_sql, read_params) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(read_op.op_tag())
   let s0 = MemState::new()
   let ent_map : Map[String, Map[String, @driver.SqlValue]] = Map([])
   for row in rows {
@@ -3706,6 +3741,7 @@ async fn Engine::execute_dispatch_body_in_tx(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(gate_op.op_tag())
   }
 
   // 1b. Map declared interaction parameter types for exact `$k::type` binding on `Null` / `Decimal`
@@ -3744,6 +3780,7 @@ async fn Engine::execute_dispatch_body_in_tx(
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(lk_op.op_tag())
       if existing.length() > 0 {
         let stored_sha = match existing[0].get_at(0) {
           Some(@driver.SqlValue::Text(s)) => s
@@ -3779,6 +3816,7 @@ async fn Engine::execute_dispatch_body_in_tx(
   let tx_visited_states_by_row : Map[(String, String), Array[String?]] = Map([])
   let tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue] = Map([],
   )
+  let tx_locked_entities : Map[String, Bool] = Map([])
   let mut used_dispatch_reached = false
   let mut pending_triggers : Array[EmittedTrigger]? = None
   let mut layer : Int32 = 0
@@ -3918,6 +3956,9 @@ async fn Engine::execute_dispatch_body_in_tx(
                   let wrows = tx.query(sql, params) catch {
                     err => raise map_tx_error(err, tx, during_commit=false)
                   }
+                  self.record_executed_op_tag(
+                    @sql_compiler.PlanOpTag::CrossTableWarSiblingCteTag,
+                  )
                   for wr in wrows {
                     match (wr.get_at(0), wr.get_at(1)) {
                       (
@@ -3965,445 +4006,472 @@ async fn Engine::execute_dispatch_body_in_tx(
       }
     }
 
-    // Mode C / Hybrid Mode C + Mode D partition (`DEF-C19-01..03`, `DEF-C45-02`):
-    // Independent Mode C entities execute via zero-row-pull flat set SQL in exact
-    // `(war_ord, G_tbl entity_lock_order)` without being dragged into Mode D by a
-    // sibling entity's `Refuse` / Rule-6 branch!
-    let (pre_c_plans, mode_d_decls, post_c_plans) = self.partition_layer_mode_c_and_mode_d(
+    // Mode C / Hybrid Mode C + Mode D segmented execution (`DEF-C19-01..03`, `DEF-C45-02`, `DEF-C46-01`):
+    // Partitions the layer into strictly ordered contiguous Mode C (zero-row-pull) and Mode D
+    // segments along `(war_ord, G_tbl entity_lock_order)` with zero lock-order inversions and
+    // cross-segment deterministic declaration-order `RefusalKey` arbitration!
+    let layer_segments = self.partition_layer_mode_c_and_mode_d(
       lp_opt, active_layer_decls, input, param_types, all_gates, used_dispatch_reached,
+      tx_locked_entities,
     )
     let layer_triggers : Array[EmittedTrigger] = []
     let layer_entered_states : Array[(String, String, String)] = []
+    let layer_fold_refusals : Array[(RefusalKey, String)] = []
     let mut layer_did_work = false
 
-    // Phase A: Zero-row-pull Mode C entities preceding the first Mode D entity in `G_tbl` order
-    if pre_c_plans.length() > 0 {
-      let (c_used_r, c_trigs, c_entered) = self.execute_flat_entity_plans_in_tx(
-        tx, layer, pre_c_plans, reached, created_ids_by_ent, touched_ids_by_ent,
-        updated_max_version_by_ent, all_reached_causes, tx_initial_state, tx_entered_states,
-        tx_visited_states_by_row, tx_initial_col_vals,
-      )
-      layer_did_work = true
-      if c_used_r {
-        used_dispatch_reached = true
-      }
-      for t in c_trigs {
-        layer_triggers.push(t)
-      }
-      for est in c_entered {
-        layer_entered_states.push(est)
-      }
-    }
-
-    // Phase B: Targeted scoped Mode D (`FoldOp`) ONLY on remaining `mode_d_decls`
-    if mode_d_decls.length() > 0 {
-      let already_anchored_pairs : Map[(String, String), Bool] = Map([])
-      // Pre-snapshot standalone `_GroupAnchor_` UPSERT for static birth inputs (ensuring SERIALIZABLE
-      // late host births / detail births hit `_GroupAnchor_` before loading `s0`, D-05.1).
-      let pre_anchor_aids : Array[String] = []
-      let pre_anchor_hashes : Array[String] = []
-      let pre_empty_st = MemState::new()
-      let pre_empty_view : CheckedView = {
-        engine: self,
-        s0: pre_empty_st,
-        base_cur: pre_empty_st,
-        derived_cur: pre_empty_st,
-        live_base_cells: Map([]),
-        live_derived_cells: Map([]),
-        allowed_reads: None,
-        obs_derived_reads: Map([]),
-        obs_base_reads: Map([]),
-      }
-      for ad in mode_d_decls {
-        let d = ad.decl
-        if !d.pure_born && !d.key_or_born {
-          continue
-        }
-        // Check if `d.target_ent` is a natural-key host or source entity
-        let nat_defs : Array[(String, Array[String])] = []
-        for d_cr, ddef in self.derived_defs {
-          match ddef {
-            @ontology.DerivedDef::GroupAggregate(
-              source_entity~,
-              group_by_fks~,
-              ..
-            )
-            | @ontology.DerivedDef::Extremum(source_entity~, group_by_fks~, ..) =>
-              if is_natural_key_group_agg(
-                  self,
-                  d_cr.entity,
-                  source_entity,
-                  group_by_fks,
-                ) {
-                let aid = "\{d_cr.entity}.\{d_cr.col}"
-                if d_cr.entity == d.target_ent {
-                  let cols : Array[String] = []
-                  for fk in group_by_fks {
-                    cols.push(fk.parent_ref_col)
-                  }
-                  nat_defs.push((aid, cols))
-                }
-                if source_entity == d.target_ent {
-                  let cols : Array[String] = []
-                  for fk in group_by_fks {
-                    cols.push(fk.child_fk_col)
-                  }
-                  nat_defs.push((aid, cols))
-                }
-              }
-            _ => ()
+    for seg in layer_segments {
+      match seg {
+        LayerExecSegment::ModeC(c_plans) => {
+          if layer_fold_refusals.length() > 0 || c_plans.length() == 0 {
+            continue
+          }
+          for ep in c_plans {
+            match ep {
+              FlatEntityExecPlan::Birth(entity~, ..)
+              | FlatEntityExecPlan::Update(entity~, ..) =>
+                tx_locked_entities[entity] = true
+            }
+          }
+          let (c_used_r, c_trigs, c_entered) = self.execute_flat_entity_plans_in_tx(
+            tx, layer, c_plans, reached, created_ids_by_ent, touched_ids_by_ent,
+            updated_max_version_by_ent, all_reached_causes, tx_initial_state, tx_entered_states,
+            tx_visited_states_by_row, tx_initial_col_vals,
+          )
+          layer_did_work = true
+          if c_used_r {
+            used_dispatch_reached = true
+          }
+          for t in c_trigs {
+            layer_triggers.push(t)
+          }
+          for est in c_entered {
+            layer_entered_states.push(est)
           }
         }
-        if nat_defs.length() == 0 {
-          continue
-        }
-        let birth_patches_opt : ReadOnlyArray[@ontology.FieldPatch]? = match
-          d.body {
-          @ontology.TransitionStmt::Patch(ps) => Some(ps)
-          @ontology.TransitionStmt::KeyOrBornBranch(
-            on_born=@ontology.TransitionStmt::Patch(ps),
-            ..
-          ) => Some(ps)
-          _ => None
-        }
-        match birth_patches_opt {
-          None => ()
-          Some(ps) => {
-            let mut all_pure = true
-            for p in ps {
-              match p.kind() {
-                @ontology.FieldPatchKind::Set(expr~, ..) =>
-                  if expr_has_db_read(expr) {
-                    all_pure = false
-                    break
-                  }
-                @ontology.FieldPatchKind::AddDelta(delta~) =>
-                  if expr_has_db_read(delta) {
-                    all_pure = false
-                    break
-                  }
-                @ontology.FieldPatchKind::SetState(..) => ()
+        LayerExecSegment::ModeD(mode_d_decls) => {
+          if mode_d_decls.length() == 0 {
+            continue
+          }
+          let already_anchored_pairs : Map[(String, String), Bool] = Map([])
+          // Pre-snapshot standalone `_GroupAnchor_` UPSERT for static birth inputs (ensuring SERIALIZABLE
+          // late host births / detail births hit `_GroupAnchor_` before loading `s0`, D-05.1).
+          let pre_anchor_aids : Array[String] = []
+          let pre_anchor_hashes : Array[String] = []
+          let pre_empty_st = MemState::new()
+          let pre_empty_view : CheckedView = {
+            engine: self,
+            s0: pre_empty_st,
+            base_cur: pre_empty_st,
+            derived_cur: pre_empty_st,
+            live_base_cells: Map([]),
+            live_derived_cells: Map([]),
+            allowed_reads: None,
+            obs_derived_reads: Map([]),
+            obs_base_reads: Map([]),
+          }
+          if layer_fold_refusals.length() == 0 {
+            for ad in mode_d_decls {
+              let d = ad.decl
+              if !d.pure_born && !d.key_or_born {
+                continue
               }
-            }
-            if all_pure {
-              let items : Array[Map[String, @driver.SqlValue]] = if d.is_batch {
-                input.batch_items.get(d.name).unwrap_or([])
-              } else {
-                match input.batch_items.get(d.name) {
-                  Some(arr) =>
-                    if arr.length() > 0 {
-                      [arr[0]]
+              let nat_defs : Array[(String, Array[String])] = []
+              for d_cr, ddef in self.derived_defs {
+                match ddef {
+                  @ontology.DerivedDef::GroupAggregate(
+                    source_entity~,
+                    group_by_fks~,
+                    ..
+                  )
+                  | @ontology.DerivedDef::Extremum(
+                    source_entity~,
+                    group_by_fks~,
+                    ..
+                  ) =>
+                    if is_natural_key_group_agg(
+                        self,
+                        d_cr.entity,
+                        source_entity,
+                        group_by_fks,
+                      ) {
+                      let aid = "\{d_cr.entity}.\{d_cr.col}"
+                      if d_cr.entity == d.target_ent {
+                        let cols : Array[String] = []
+                        for fk in group_by_fks {
+                          cols.push(fk.parent_ref_col)
+                        }
+                        nat_defs.push((aid, cols))
+                      }
+                      if source_entity == d.target_ent {
+                        let cols : Array[String] = []
+                        for fk in group_by_fks {
+                          cols.push(fk.child_fk_col)
+                        }
+                        nat_defs.push((aid, cols))
+                      }
+                    }
+                  _ => ()
+                }
+              }
+              if nat_defs.length() == 0 {
+                continue
+              }
+              let birth_patches_opt : ReadOnlyArray[@ontology.FieldPatch]? = match
+                d.body {
+                @ontology.TransitionStmt::Patch(ps) => Some(ps)
+                @ontology.TransitionStmt::KeyOrBornBranch(
+                  on_born=@ontology.TransitionStmt::Patch(ps),
+                  ..
+                ) => Some(ps)
+                _ => None
+              }
+              match birth_patches_opt {
+                None => ()
+                Some(ps) => {
+                  let mut all_pure = true
+                  for p in ps {
+                    match p.kind() {
+                      @ontology.FieldPatchKind::Set(expr~, ..) =>
+                        if expr_has_db_read(expr) {
+                          all_pure = false
+                          break
+                        }
+                      @ontology.FieldPatchKind::AddDelta(delta~) =>
+                        if expr_has_db_read(delta) {
+                          all_pure = false
+                          break
+                        }
+                      @ontology.FieldPatchKind::SetState(..) => ()
+                    }
+                  }
+                  if all_pure {
+                    let items : Array[Map[String, @driver.SqlValue]] = if d.is_batch {
+                      input.batch_items.get(d.name).unwrap_or([])
                     } else {
-                      [Map([])]
+                      match input.batch_items.get(d.name) {
+                        Some(arr) =>
+                          if arr.length() > 0 {
+                            [arr[0]]
+                          } else {
+                            [Map([])]
+                          }
+                        None => [Map([])]
+                      }
                     }
-                  None => [Map([])]
-                }
-              }
-              for item in items {
-                let ectx : EvalCtx = {
-                  own_pk: "",
-                  cause_pk: "",
-                  params: input.params,
-                  arg_fields: item,
-                  caller_id: input.caller_id,
-                  now_ms: input.now_ms,
-                }
-                let vals : Map[String, @driver.SqlValue] = Map([])
-                let id_expr_opt = match d.match_spec {
-                  @ontology.MatchSpec::MatchBorn(id_expr~)
-                  | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
-                    Some(id_expr)
-                  _ => None
-                }
-                match id_expr_opt {
-                  Some(ie) =>
-                    if !expr_has_db_read(ie) {
-                      vals["id"] = eval_expr_checked(pre_empty_view, ie, ectx)
-                    }
-                  None => ()
-                }
-                for p in ps {
-                  let v = match p.kind() {
-                    @ontology.FieldPatchKind::Set(expr~, ..) =>
-                      eval_expr_checked(pre_empty_view, expr, ectx)
-                    @ontology.FieldPatchKind::AddDelta(delta~) =>
-                      eval_expr_checked(pre_empty_view, delta, ectx)
-                    @ontology.FieldPatchKind::SetState(state~) =>
-                      @driver.SqlValue::Text(state)
-                  }
-                  vals[p.col()] = v
-                }
-                for nd in nat_defs {
-                  let parts : Array[String] = []
-                  let mut ok = true
-                  for c in nd.1 {
-                    let kty = self.col_types.get(
-                      @ontology.ColRef::new(d.target_ent, c),
-                    )
-                    match vals.get(c) {
-                      Some(v) =>
-                        match sql_value_as_canonical_key_string(v, kty) {
-                          Some(s) => parts.push(s)
-                          None => {
-                            ok = false
-                            break
+                    for item in items {
+                      let ectx : EvalCtx = {
+                        own_pk: "",
+                        cause_pk: "",
+                        params: input.params,
+                        arg_fields: item,
+                        caller_id: input.caller_id,
+                        now_ms: input.now_ms,
+                      }
+                      let vals : Map[String, @driver.SqlValue] = Map([])
+                      let id_expr_opt = match d.match_spec {
+                        @ontology.MatchSpec::MatchBorn(id_expr~)
+                        | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+                          Some(id_expr)
+                        _ => None
+                      }
+                      match id_expr_opt {
+                        Some(ie) =>
+                          if !expr_has_db_read(ie) {
+                            vals["id"] = eval_expr_checked(
+                              pre_empty_view, ie, ectx,
+                            )
+                          }
+                        None => ()
+                      }
+                      for p in ps {
+                        let v = match p.kind() {
+                          @ontology.FieldPatchKind::Set(expr~, ..) =>
+                            eval_expr_checked(pre_empty_view, expr, ectx)
+                          @ontology.FieldPatchKind::AddDelta(delta~) =>
+                            eval_expr_checked(pre_empty_view, delta, ectx)
+                          @ontology.FieldPatchKind::SetState(state~) =>
+                            @driver.SqlValue::Text(state)
+                        }
+                        vals[p.col()] = v
+                      }
+                      for nd in nat_defs {
+                        let parts : Array[String] = []
+                        let mut ok = true
+                        for c in nd.1 {
+                          let kty = self.col_types.get(
+                            @ontology.ColRef::new(d.target_ent, c),
+                          )
+                          match vals.get(c) {
+                            Some(v) =>
+                              match sql_value_as_canonical_key_string(v, kty) {
+                                Some(s) => parts.push(s)
+                                None => {
+                                  ok = false
+                                  break
+                                }
+                              }
+                            None => {
+                              ok = false
+                              break
+                            }
                           }
                         }
-                      None => {
-                        ok = false
-                        break
+                        if ok {
+                          let h = hash_group_key_tuple(parts)
+                          pre_anchor_aids.push(nd.0)
+                          pre_anchor_hashes.push(h)
+                          already_anchored_pairs[(nd.0, h)] = true
+                        }
                       }
                     }
                   }
-                  if ok {
-                    let h = hash_group_key_tuple(parts)
-                    pre_anchor_aids.push(nd.0)
-                    pre_anchor_hashes.push(h)
-                    already_anchored_pairs[(nd.0, h)] = true
+                }
+              }
+            }
+            if pre_anchor_aids.length() > 0 {
+              self.execute_group_anchor_upsert_in_tx(
+                tx, pre_anchor_aids, pre_anchor_hashes,
+              )
+            }
+          }
+
+          let needed_ents = compute_needed_fold_entities(self, mode_d_decls)
+          for ne in needed_ents {
+            tx_locked_entities[ne] = true
+          }
+          let fold_scopes = compute_fold_entity_scopes(
+            self, mode_d_decls, needed_ents, input, param_types,
+          )
+          let s0 = self.load_s0_snapshot_in_tx(
+            tx,
+            needed_ents,
+            scopes=fold_scopes,
+          )
+
+          let mode_d_ent_set : Map[String, Bool] = Map([])
+          for ad in mode_d_decls {
+            mode_d_ent_set[ad.decl.target_ent] = true
+          }
+
+          let invs : Array[Invocation] = []
+          match pending_triggers {
+            None =>
+              for ad in mode_d_decls {
+                let act = ad.decl
+                if act.is_batch {
+                  let items = input.batch_items.get(act.name).unwrap_or([])
+                  for p_idx = 0; p_idx < items.length(); p_idx = p_idx + 1 {
+                    let insts = instantiate_decl_against_s0(
+                      self,
+                      s0,
+                      reached,
+                      act,
+                      "root",
+                      "",
+                      p_idx,
+                      items[p_idx],
+                      input,
+                    )
+                    for inv in insts {
+                      invs.push(inv)
+                    }
+                  }
+                } else {
+                  let single_args = match input.batch_items.get(act.name) {
+                    Some(arr) => if arr.length() > 0 { arr[0] } else { Map([]) }
+                    None => Map([])
+                  }
+                  let insts = instantiate_decl_against_s0(
+                    self, s0, reached, act, "root", "", 0, single_args, input,
+                  )
+                  for inv in insts {
+                    invs.push(inv)
                   }
                 }
               }
-            }
-          }
-        }
-      }
-      if pre_anchor_aids.length() > 0 {
-        execute_group_anchor_upsert_in_tx(
-          tx, pre_anchor_aids, pre_anchor_hashes,
-        )
-      }
-
-      let needed_ents = compute_needed_fold_entities(self, mode_d_decls)
-      let fold_scopes = compute_fold_entity_scopes(
-        self, mode_d_decls, needed_ents, input, param_types,
-      )
-      let s0 = self.load_s0_snapshot_in_tx(tx, needed_ents, scopes=fold_scopes)
-
-      let mode_d_ent_set : Map[String, Bool] = Map([])
-      for ad in mode_d_decls {
-        mode_d_ent_set[ad.decl.target_ent] = true
-      }
-
-      let invs : Array[Invocation] = []
-      match pending_triggers {
-        None =>
-          for ad in mode_d_decls {
-            let act = ad.decl
-            if act.is_batch {
-              let items = input.batch_items.get(act.name).unwrap_or([])
-              for p_idx = 0; p_idx < items.length(); p_idx = p_idx + 1 {
-                let insts = instantiate_decl_against_s0(
-                  self,
-                  s0,
-                  reached,
-                  act,
-                  "root",
-                  "",
-                  p_idx,
-                  items[p_idx],
-                  input,
-                )
-                for inv in insts {
-                  invs.push(inv)
-                }
-              }
-            } else {
-              let single_args = match input.batch_items.get(act.name) {
-                Some(arr) => if arr.length() > 0 { arr[0] } else { Map([]) }
-                None => Map([])
-              }
-              let insts = instantiate_decl_against_s0(
-                self, s0, reached, act, "root", "", 0, single_args, input,
-              )
-              for inv in insts {
-                invs.push(inv)
-              }
-            }
-          }
-        Some(trigs) =>
-          for trig in trigs {
-            for r in rule_decls {
-              if !mode_d_ent_set.contains(r.target_ent) {
-                continue
-              }
-              let matches_trig = if r.cause_on_born {
-                trig.is_born && trig.entity == r.cause_ent
-              } else {
-                !trig.is_born &&
-                trig.entity == r.cause_ent &&
-                trig.state == r.cause_state
-              }
-              if matches_trig {
-                let insts = instantiate_decl_against_s0(
-                  self,
-                  s0,
-                  reached,
-                  r,
-                  trig.entity,
-                  trig.row_id,
-                  0,
-                  Map([]),
-                  input,
-                )
-                for inv in insts {
-                  invs.push(inv)
-                }
-              }
-            }
-          }
-      }
-
-      if invs.length() > 0 {
-        // Execute non-speculative canonical-order `FoldOp` for Mode D entities in this layer
-        let fold_res = execute_layer_fold(self, s0, reached, invs, input, layer)
-        layer_did_work = true
-        for est in fold_res.entered_states {
-          record_tx_state_entry(
-            tx_entered_states,
-            tx_visited_states_by_row,
-            est.0,
-            est.2,
-            Some(est.1),
-          )
-          layer_entered_states.push(est)
-        }
-
-        // Flush net births and net updates to PostgreSQL 18 with full `_Change_` audit projection
-        for ent in fold_res.touched_entities {
-          let births = fold_res.net_births.get(ent).unwrap_or([])
-          let upds = fold_res.net_updates.get(ent).unwrap_or([])
-          let st_col_opt = self.entity_state_col.get(ent)
-          let watch_cols = timer_watch_cols_for_entity(self, ent)
-          for u in upds {
-            match s0.get_row(ent, u.0) {
-              Some(old_row) => {
-                // Capture exact pre-tx initial state (capture-once) and NULL-state transitions (`DEF-C34-01`)
-                match st_col_opt {
-                  Some(sc) => {
-                    let old_s_opt : String? = match old_row.get(sc) {
-                      Some(@driver.SqlValue::Text(old_s)) =>
-                        if old_s.length() > 0 {
-                          Some(old_s)
-                        } else {
-                          None
-                        }
-                      _ => None
-                    }
-                    record_tx_initial_state(
-                      tx_initial_state,
-                      ent,
-                      u.0,
-                      old_s_opt,
+            Some(trigs) =>
+              for trig in trigs {
+                for r in rule_decls {
+                  if !mode_d_ent_set.contains(r.target_ent) {
+                    continue
+                  }
+                  let matches_trig = if r.cause_on_born {
+                    trig.is_born && trig.entity == r.cause_ent
+                  } else {
+                    !trig.is_born &&
+                    trig.entity == r.cause_ent &&
+                    trig.state == r.cause_state
+                  }
+                  if matches_trig {
+                    let insts = instantiate_decl_against_s0(
+                      self,
+                      s0,
+                      reached,
+                      r,
+                      trig.entity,
+                      trig.row_id,
+                      0,
+                      Map([]),
+                      input,
                     )
-                    match u.1.get(sc) {
-                      Some(new_v) => {
-                        let new_s_opt : String? = match new_v {
-                          @driver.SqlValue::Text(ns) =>
-                            if ns.length() > 0 {
-                              Some(ns)
+                    for inv in insts {
+                      invs.push(inv)
+                    }
+                  }
+                }
+              }
+          }
+
+          if invs.length() > 0 {
+            let fold_res = execute_layer_fold(
+              self,
+              s0,
+              reached,
+              invs,
+              input,
+              layer,
+              defer_refusals=true,
+            )
+            if fold_res.refusals.length() > 0 {
+              for rf in fold_res.refusals {
+                layer_fold_refusals.push(rf)
+              }
+              continue
+            }
+            if layer_fold_refusals.length() > 0 {
+              continue
+            }
+            layer_did_work = true
+            for est in fold_res.entered_states {
+              record_tx_state_entry(
+                tx_entered_states,
+                tx_visited_states_by_row,
+                est.0,
+                est.2,
+                Some(est.1),
+              )
+              layer_entered_states.push(est)
+            }
+
+            // Flush net births and net updates to PostgreSQL 18 with full `_Change_` audit projection
+            for ent in fold_res.touched_entities {
+              let births = fold_res.net_births.get(ent).unwrap_or([])
+              let upds = fold_res.net_updates.get(ent).unwrap_or([])
+              let st_col_opt = self.entity_state_col.get(ent)
+              let watch_cols = timer_watch_cols_for_entity(self, ent)
+              for u in upds {
+                match s0.get_row(ent, u.0) {
+                  Some(old_row) => {
+                    match st_col_opt {
+                      Some(sc) => {
+                        let old_s_opt : String? = match old_row.get(sc) {
+                          Some(@driver.SqlValue::Text(old_s)) =>
+                            if old_s.length() > 0 {
+                              Some(old_s)
                             } else {
                               None
                             }
                           _ => None
                         }
-                        if old_s_opt != new_s_opt && new_s_opt is None {
-                          record_tx_state_entry(
-                            tx_entered_states,
-                            tx_visited_states_by_row,
-                            ent,
-                            u.0,
-                            None,
-                          )
+                        record_tx_initial_state(
+                          tx_initial_state,
+                          ent,
+                          u.0,
+                          old_s_opt,
+                        )
+                        match u.1.get(sc) {
+                          Some(new_v) => {
+                            let new_s_opt : String? = match new_v {
+                              @driver.SqlValue::Text(ns) =>
+                                if ns.length() > 0 {
+                                  Some(ns)
+                                } else {
+                                  None
+                                }
+                              _ => None
+                            }
+                            if old_s_opt != new_s_opt && new_s_opt is None {
+                              record_tx_state_entry(
+                                tx_entered_states,
+                                tx_visited_states_by_row,
+                                ent,
+                                u.0,
+                                None,
+                              )
+                            }
+                          }
+                          None => ()
                         }
                       }
                       None => ()
                     }
+                    for wc in watch_cols {
+                      if u.1.contains(wc) {
+                        record_tx_initial_col_val(
+                          tx_initial_col_vals,
+                          ent,
+                          u.0,
+                          wc,
+                          old_row.get(wc).unwrap_or(@driver.SqlValue::Null),
+                        )
+                      }
+                    }
                   }
                   None => ()
                 }
-                // Capture exact pre-tx values for every timer schedule trigger col patched in `u.1` (`DEF-C34-01`)
-                for wc in watch_cols {
-                  if u.1.contains(wc) {
-                    record_tx_initial_col_val(
-                      tx_initial_col_vals,
-                      ent,
-                      u.0,
-                      wc,
-                      old_row.get(wc).unwrap_or(@driver.SqlValue::Null),
-                    )
-                  }
+              }
+              for b in births {
+                match created_ids_by_ent.get(ent) {
+                  Some(arr) => arr.push(b.0)
+                  None => created_ids_by_ent[ent] = [b.0]
                 }
               }
-              None => ()
+              let wb_rows = self.flush_entity_fold_writeback_in_tx(
+                tx, ent, layer, births, upds,
+              )
+              for wbr in wb_rows {
+                record_touched_row_and_version(
+                  touched_ids_by_ent,
+                  updated_max_version_by_ent,
+                  ent,
+                  wbr.0,
+                  wbr.2,
+                )
+              }
             }
-          }
-          for b in births {
-            match created_ids_by_ent.get(ent) {
-              Some(arr) => arr.push(b.0)
-              None => created_ids_by_ent[ent] = [b.0]
+
+            if self.persist_reached_batched_in_tx(
+                tx,
+                layer,
+                fold_res.new_reached_keys,
+                fold_res.new_reached_causes,
+                all_reached_causes,
+              ) {
+              used_dispatch_reached = true
             }
-          }
-          let wb_rows = self.flush_entity_fold_writeback_in_tx(
-            tx, ent, layer, births, upds,
-          )
-          for wbr in wb_rows {
-            record_touched_row_and_version(
+
+            self.refresh_layer_ivm_in_tx(
+              tx,
+              s0,
+              fold_res.nxt,
+              fold_res.net_births,
+              fold_res.net_updates,
               touched_ids_by_ent,
               updated_max_version_by_ent,
-              ent,
-              wbr.0,
-              wbr.2,
+              already_anchored_pairs,
+              tx_initial_col_vals,
             )
+            for t in fold_res.emitted_triggers {
+              layer_triggers.push(t)
+            }
           }
-        }
-
-        // Persist Rule-6 `_DispatchReached_` keys & occurrence-level `_reached_cause` `_Change_` rows
-        // using strictly `O(1)` batched `UNNEST` SQL (`DEF-C19-02`)!
-        if persist_reached_batched_in_tx(
-            tx,
-            layer,
-            fold_res.new_reached_keys,
-            fold_res.new_reached_causes,
-            all_reached_causes,
-          ) {
-          used_dispatch_reached = true
-        }
-
-        // Refresh PostgreSQL 18 IVM derived columns (`GroupAggregate`, `Extremum`, `SameRowScalar`, `Lookup`)
-        self.refresh_layer_ivm_in_tx(
-          tx,
-          s0,
-          fold_res.nxt,
-          fold_res.net_births,
-          fold_res.net_updates,
-          touched_ids_by_ent,
-          updated_max_version_by_ent,
-          already_anchored_pairs,
-          tx_initial_col_vals,
-        )
-        for t in fold_res.emitted_triggers {
-          layer_triggers.push(t)
         }
       }
     }
 
-    // Phase C: Zero-row-pull Mode C entities following the first Mode D entity in `G_tbl` order
-    if post_c_plans.length() > 0 {
-      let (c_used_r, c_trigs, c_entered) = self.execute_flat_entity_plans_in_tx(
-        tx, layer, post_c_plans, reached, created_ids_by_ent, touched_ids_by_ent,
-        updated_max_version_by_ent, all_reached_causes, tx_initial_state, tx_entered_states,
-        tx_visited_states_by_row, tx_initial_col_vals,
-      )
-      layer_did_work = true
-      if c_used_r {
-        used_dispatch_reached = true
-      }
-      for t in c_trigs {
-        layer_triggers.push(t)
-      }
-      for est in c_entered {
-        layer_entered_states.push(est)
-      }
+    if layer_fold_refusals.length() > 0 {
+      layer_fold_refusals.sort_by(fn(a, b) { Compare::compare(a.0, b.0) })
+      raise EngineError::Refused(code=layer_fold_refusals[0].1)
     }
 
     if !layer_did_work {
@@ -4440,6 +4508,7 @@ async fn Engine::execute_dispatch_body_in_tx(
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(gate_op.op_tag())
         if failed_rows.length() > 0 {
           raise EngineError::Refused(code=g.refusal_code())
         }
@@ -4496,6 +4565,7 @@ async fn Engine::execute_dispatch_body_in_tx(
       let _ = tx.execute(sql, []) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(op.op_tag())
     }
   }
 
@@ -4512,6 +4582,7 @@ async fn Engine::execute_dispatch_body_in_tx(
     let _ = tx.execute(sql, [@driver.SqlValue::Int(tx.tx_id())]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(op.op_tag())
   }
 
   // Materialize declared `OutcomeSpec` strictly scoped to actually touched rows (`DEF-C19-04`)
@@ -4715,8 +4786,19 @@ async fn Engine::execute_dispatch_body_in_tx(
         @driver.SqlValue::Int(input.now_ms),
         @driver.SqlValue::Text(encode_pg_text_array(subject_refs)),
       ]) catch {
-        err => raise map_tx_error(err, tx, during_commit=false)
+        err => {
+          let mapped = map_tx_error(err, tx, during_commit=false)
+          match mapped {
+            EngineError::Refused(code="DUPLICATE_PRIMARY_KEY:_Idempotency_")
+            | EngineError::ConstraintRefused(sqlstate=Some("23505"), ..) =>
+              raise EngineError::DriverFailure(
+                message="RETRYABLE[23505]:concurrent idempotency_key insert race",
+              )
+            _ => raise mapped
+          }
+        }
       }
+      self.record_executed_op_tag(rec_op.op_tag())
     }
     _ => ()
   }

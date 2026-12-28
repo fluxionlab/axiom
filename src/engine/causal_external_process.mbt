@@ -534,6 +534,9 @@ pub async fn Engine::ingest_external_receipt(
       let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(causal_root_key)]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(
+        @sql_compiler.PlanOpTag::CausalRootAnchorUpsertTag,
+      )
       let rows = tx.query(ingest_sql, [
         @driver.SqlValue::Text(port_name),
         @driver.SqlValue::Text(correlation_key),
@@ -559,6 +562,9 @@ pub async fn Engine::ingest_external_receipt(
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(
+        @sql_compiler.PlanOpTag::ExternalReceiptIngestTag,
+      )
       if rows.length() == 0 {
         raise EngineError::DriverFailure(
           message="ExternalReceiptIngest returned 0 rows",
@@ -777,6 +783,9 @@ pub async fn Engine::settle_external_receipt(
       let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(resolved_crk)]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(
+        @sql_compiler.PlanOpTag::CausalRootAnchorUpsertTag,
+      )
 
       // 2. Lock receipt, verify head-of-sequence, and compute borrowed `effective_at_ms`
       let a_rows = tx.query(arb_sql, [
@@ -785,6 +794,9 @@ pub async fn Engine::settle_external_receipt(
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(
+        @sql_compiler.PlanOpTag::ExternalReceiptArbitrateHeadTag,
+      )
       if a_rows.length() == 0 {
         raise EngineError::InvalidParam(
           name="receipt_id",
@@ -856,6 +868,9 @@ pub async fn Engine::settle_external_receipt(
             ]) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
             }
+            self.record_executed_op_tag(
+              @sql_compiler.PlanOpTag::CausalRootEarliestDueTimerTag,
+            )
             let mut deferred_timer : ReceiptSettleOutcome? = None
             if t_rows.length() > 0 {
               let t_due = sql_value_as_int64(
@@ -929,6 +944,9 @@ pub async fn Engine::settle_external_receipt(
                 ]) catch {
                   err => raise map_tx_error(err, tx, during_commit=false)
                 }
+                self.record_executed_op_tag(
+                  @sql_compiler.PlanOpTag::ExternalReceiptMarkStatusTag,
+                )
                 Ok(
                   ReceiptSettleOutcome::Settled(
                     receipt_id~,
@@ -1133,6 +1151,9 @@ pub async fn Engine::mark_external_receipt_manual_review(
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(
+        @sql_compiler.PlanOpTag::ExternalReceiptMarkStatusTag,
+      )
       Ok(())
     } catch {
       EngineError::DriverFailure(message~) => {
@@ -1521,6 +1542,9 @@ pub async fn Engine::claim_external_process_batch(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(
+      @sql_compiler.PlanOpTag::ExternalProcessClaimBatchTag,
+    )
     let out : Array[ExternalProcessAttempt] = []
     for r in rows {
       out.push(row_to_external_process_attempt(r))
@@ -1571,6 +1595,9 @@ pub async fn Engine::reconcile_external_process_claim(
   let rows = self.driver.query(sql, [@driver.SqlValue::Text(claim_lease_token)]) catch {
     err => raise map_non_tx_driver_error(err)
   }
+  self.record_executed_op_tag(
+    @sql_compiler.PlanOpTag::ExternalProcessReconcileClaimTag,
+  )
   let out : Array[ExternalProcessAttempt] = []
   for r in rows {
     out.push(row_to_external_process_attempt(r))
@@ -1674,6 +1701,9 @@ pub async fn Engine::mark_external_process_dispatch_started(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(
+      @sql_compiler.PlanOpTag::ExternalProcessMarkDispatchedTag,
+    )
     Ok(rows.length())
   } catch {
     err => Err(err)
@@ -1739,6 +1769,9 @@ pub async fn Engine::fail_external_process(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(
+      @sql_compiler.PlanOpTag::ExternalProcessFailBatchTag,
+    )
     let out : Array[ExternalProcessFailResult] = []
     for r in rows {
       let id = match r.get_at(0) {
@@ -1811,6 +1844,9 @@ pub async fn Engine::reclaim_expired_external_process_leases(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(
+      @sql_compiler.PlanOpTag::ExternalProcessReclaimExpiredLeasesTag,
+    )
     let out : Array[ExternalProcessReclaimResult] = []
     for r in rows {
       let id = match r.get_at(0) {
@@ -1995,6 +2031,7 @@ async fn Engine::execute_settle_external_process_in_tx(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(gate_op.op_tag())
   }
 
   let state_col_opt = self.entity_state_col.get(ep.host_entity)
@@ -2014,6 +2051,7 @@ async fn Engine::execute_settle_external_process_in_tx(
   ]) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
+  self.record_executed_op_tag(lock_op.op_tag())
   if l_rows.length() == 0 {
     return SettleOutcome::StaleAttemptIgnored
   }
@@ -2142,6 +2180,7 @@ async fn Engine::execute_settle_external_process_in_tx(
                     ]) catch {
                       err => raise map_tx_error(err, tx, during_commit=false)
                     }
+                    self.record_executed_op_tag(bump_op.op_tag())
                     let new_cf = if brows.length() > 0 {
                       sql_value_as_int64(
                         brows[0].get_at(1).unwrap_or(@driver.SqlValue::Int(1L)),
@@ -2214,6 +2253,9 @@ async fn Engine::execute_settle_external_process_in_tx(
             ]) catch {
               err => raise map_tx_error(err, tx, during_commit=false)
             }
+            self.record_executed_op_tag(
+              @sql_compiler.PlanOpTag::ExternalProcessEnqueueBatchTag,
+            )
             let comp_att_id : String? = if comp_rows.length() > 0 {
               match comp_rows[0].get_at(0) {
                 Some(@driver.SqlValue::Text(s)) => Some(s)
@@ -2405,6 +2447,9 @@ pub async fn Engine::settle_external_process(
           let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
           }
+          self.record_executed_op_tag(
+            @sql_compiler.PlanOpTag::CausalRootAnchorUpsertTag,
+          )
         }
         None => ()
       }

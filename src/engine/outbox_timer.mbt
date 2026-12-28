@@ -879,6 +879,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(op.op_tag())
       }
     }
 
@@ -1049,6 +1050,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(bump_op.op_tag())
         let new_fence_by_id : Map[String, Int64] = Map([])
         for br in bumped_rows {
           match br.get_at(0) {
@@ -1144,6 +1146,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(op.op_tag())
   }
 
   // Execute ONE transaction-wide `O(1)` `ExternalProcessEnqueueBatch` statement for all armed attempts
@@ -1175,6 +1178,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(ep_op.op_tag())
   }
 }
 
@@ -1338,6 +1342,7 @@ pub async fn Engine::claim_outbox_batch(
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
+      self.record_executed_op_tag(rec_op.op_tag())
     }
     let rows = tx.query(claim_sql, [
       @driver.SqlValue::Text(encode_pg_text_array(topics)),
@@ -1348,6 +1353,7 @@ pub async fn Engine::claim_outbox_batch(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(claim_op.op_tag())
     let msgs : Array[OutboxMessage] = []
     for r in rows {
       msgs.push(row_to_outbox_message(r, Some(OutboxStatus::Processing)))
@@ -1407,6 +1413,7 @@ pub async fn Engine::ack_outbox(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(op.op_tag())
     Ok(rows.length())
   } catch {
     err => Err(err)
@@ -1468,6 +1475,7 @@ pub async fn Engine::fail_outbox(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(op.op_tag())
     let out : Array[OutboxFailResult] = []
     for r in rows {
       let id = match r.get_at(0) {
@@ -1538,6 +1546,7 @@ pub async fn Engine::reclaim_expired_outbox_leases(
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
+    self.record_executed_op_tag(op.op_tag())
     Ok(rows.length())
   } catch {
     err => Err(err)
@@ -1621,6 +1630,7 @@ pub async fn Engine::scan_due_timers(
   ]) catch {
     err => raise map_non_tx_driver_error(err)
   }
+  self.record_executed_op_tag(op.op_tag())
   let out : Array[DueTimerEntry] = []
   for r in rows {
     let host_id = match r.get_at(0) {
@@ -1804,6 +1814,9 @@ pub async fn Engine::fire_due_timer(
           let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
           }
+          self.record_executed_op_tag(
+            @sql_compiler.PlanOpTag::CausalRootAnchorUpsertTag,
+          )
         }
         None => ()
       }
@@ -1826,6 +1839,7 @@ pub async fn Engine::fire_due_timer(
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        self.record_executed_op_tag(gate_op.op_tag())
       }
 
       // 3. Row-lock host and verify own generation fence & due eligibility FIRST
@@ -1881,6 +1895,9 @@ pub async fn Engine::fire_due_timer(
                     ]) catch {
                       err => raise map_tx_error(err, tx, during_commit=false)
                     }
+                    self.record_executed_op_tag(
+                      @sql_compiler.PlanOpTag::CausalRootBlockingReceiptCheckTag,
+                    )
                     if rcpt_rows.length() > 0 {
                       let bid = match rcpt_rows[0].get_at(0) {
                         Some(@driver.SqlValue::Text(s)) => s
@@ -1917,6 +1934,7 @@ pub async fn Engine::fire_due_timer(
                           err =>
                             raise map_tx_error(err, tx, during_commit=false)
                         }
+                        self.record_executed_op_tag(earliest_op.op_tag())
                         if e_rows.length() > 0 {
                           let e_due = sql_value_as_int64(
                             e_rows[0]
@@ -1969,6 +1987,7 @@ pub async fn Engine::fire_due_timer(
                     ]) catch {
                       err => raise map_tx_error(err, tx, during_commit=false)
                     }
+                    self.record_executed_op_tag(fence_op.op_tag())
                     if fence_rows.length() == 0 {
                       Ok(TimerFireOutcome::StaleFenceSkipped)
                     } else {

@@ -108,6 +108,7 @@ pub async fn Engine::dispatch(Self, String, input? : DispatchInput) -> DispatchR
 pub async fn Engine::erase_subject(Self, subject_entity~ : String, subject_id~ : String, now_ms? : Int64) -> SubjectErasureResult raise EngineError
 pub async fn Engine::execute_mixed_fold_set_publish_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Int32, Array[(String, Map[String, @driver.SqlValue])], Array[(String, Map[String, @driver.SqlValue])], ReadOnlyArray[@sql_compiler.SetBranchSpec], extra_set_params? : Array[@driver.SqlValue]) -> Array[(String, String)] raise EngineError
 pub async fn Engine::execute_ordered_lateral_lock(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[String], ref_col? : String, for_share? : Bool) -> Array[String] raise EngineError
+pub fn Engine::executed_op_tags(Self) -> ReadOnlyArray[@sql_compiler.PlanOpTag]
 pub async fn Engine::fail_external_process(Self, failures~ : Array[(String, String, Bool)], lease_owner~ : String, now_ms~ : Int64) -> Array[ExternalProcessFailResult] raise EngineError
 pub async fn Engine::fail_outbox(Self, failures~ : Array[(String, String)], lease_owner~ : String, now_ms~ : Int64) -> Array[OutboxFailResult] raise EngineError
 pub async fn Engine::fire_due_timer(Self, timer_name~ : String, host_id~ : String, expected_gen~ : Int64, now_ms~ : Int64) -> TimerFireOutcome raise EngineError
@@ -128,6 +129,7 @@ pub async fn Engine::reclaim_expired_external_process_leases(Self, now_ms~ : Int
 pub async fn Engine::reclaim_expired_outbox_leases(Self, now_ms~ : Int64, limit? : Int32) -> Int32 raise EngineError
 pub async fn Engine::reconcile_external_process_claim(Self, claim_lease_token~ : String) -> Array[ExternalProcessAttempt] raise EngineError
 pub async fn Engine::reconcile_non_idempotent_attempt(Self, attempt_id~ : String, action~ : NonIdempotentReconcileAction, now_ms~ : Int64) -> ExternalProcessAttemptStatus raise EngineError
+pub fn Engine::reset_executed_op_tags(Self) -> Unit
 pub async fn Engine::scan_canary_across_public_schema(Self, String) -> CanaryScanReport raise EngineError
 pub async fn Engine::scan_due_timers(Self, timer_name~ : String, now_ms~ : Int64, limit? : Int32) -> Array[DueTimerEntry] raise EngineError
 pub async fn Engine::seed_rows(Self, @kernel.Cap, String, Array[Array[(String, @driver.SqlValue)]]) -> Unit raise EngineError

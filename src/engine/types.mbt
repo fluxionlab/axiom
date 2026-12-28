@@ -489,6 +489,7 @@ pub struct Engine {
   ]
   priv external_process_by_name : Map[String, @ontology.ExternalProcessDecl]
   priv fk_targets : Map[@ontology.ColRef, String]
+  priv executed_op_tags_set : Map[@sql_compiler.PlanOpTag, Bool]
 }
 
 ///|
@@ -582,6 +583,7 @@ pub fn Engine::new(
     external_processes_by_ent,
     external_process_by_name,
     fk_targets,
+    executed_op_tags_set: Map([]),
   }
 }
 
@@ -626,6 +628,34 @@ pub fn Engine::plan(self : Engine) -> @plan.CompiledPlan {
 ///|
 pub fn Engine::compiled_sql(self : Engine) -> @sql_compiler.CompiledSqlBundle {
   self.compiled_sql
+}
+
+///|
+fn Engine::record_executed_op_tag(
+  self : Engine,
+  tag : @sql_compiler.PlanOpTag,
+) -> Unit {
+  self.executed_op_tags_set[tag] = true
+}
+
+///|
+/// Resets the recorded set of `PlanOpTag`s observed during actual PostgreSQL SQL execution.
+pub fn Engine::reset_executed_op_tags(self : Engine) -> Unit {
+  self.executed_op_tags_set.clear()
+}
+
+///|
+/// Returns the deterministically sorted set of `PlanOpTag`s actually executed against
+/// PostgreSQL on this `Engine` since construction or the last `reset_executed_op_tags()`.
+pub fn Engine::executed_op_tags(
+  self : Engine,
+) -> ReadOnlyArray[@sql_compiler.PlanOpTag] {
+  let tags : Array[@sql_compiler.PlanOpTag] = []
+  for tag, _ in self.executed_op_tags_set {
+    tags.push(tag)
+  }
+  tags.sort_by(Compare::compare)
+  ReadOnlyArray::from_array(tags)
 }
 
 ///|

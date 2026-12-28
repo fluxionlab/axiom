@@ -746,6 +746,7 @@ pub async fn Engine::query(
     }
   }
 
+  self.record_executed_op_tag(compiled.op.op_tag())
   {
     rows: ReadOnlyArray::from_array(out_rows),
     next_cursor,
