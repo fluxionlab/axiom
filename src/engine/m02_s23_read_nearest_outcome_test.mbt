@@ -1974,7 +1974,7 @@ async test "m02_s23_06: full-constructor Outcome (Unit, CreatedIds, UpdatedVersi
           @ontology.PolicySpec::new(
             name="item_owner_vis",
             entity="out_item",
-            shows_cols=["val", "state"],
+            shows_cols=["val", "state", "_version"],
             predicate=@ontology.PolicyExpr::Predicate(
               @ontology.Expr::Binary(
                 @ontology.BinaryOp::Eq,

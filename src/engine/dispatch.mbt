@@ -4626,27 +4626,29 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   }
 
-  // O3: Persist idempotency replay record atomically in the same transaction
+  // O3: Persist idempotency replay record atomically in the same transaction (`DEF-C40-01`:
+  // attribute `subject_id` from touched subject rows first and store `tx_id` so admin/system
+  // and multi-subject child-entity dispatches are all cleanly erased via `_Change_.tx_id`).
   match (input.idempotency_key, idemp_payload_sha256) {
     (Some(ikey), Some(sha)) => {
-      // Attribute subject_id for cross-database erasure: caller_id or first touched subject row
-      let mut attr_subject : @driver.SqlValue = match input.caller_id {
-        Some(cid) => @driver.SqlValue::Text(cid)
-        None => @driver.SqlValue::Null
+      let mut attr_subject : @driver.SqlValue = @driver.SqlValue::Null
+      for subj in self.plan.subject_entities() {
+        match touched_ids_by_ent.get(subj) {
+          Some(rm) =>
+            for rid, _ in rm {
+              attr_subject = @driver.SqlValue::Text(rid)
+              break
+            }
+          None => ()
+        }
+        if attr_subject != @driver.SqlValue::Null {
+          break
+        }
       }
       if attr_subject == @driver.SqlValue::Null {
-        for subj in self.plan.subject_entities() {
-          match touched_ids_by_ent.get(subj) {
-            Some(rm) =>
-              for rid, _ in rm {
-                attr_subject = @driver.SqlValue::Text(rid)
-                break
-              }
-            None => ()
-          }
-          if attr_subject != @driver.SqlValue::Null {
-            break
-          }
+        match input.caller_id {
+          Some(cid) => attr_subject = @driver.SqlValue::Text(cid)
+          None => ()
         }
       }
       let outcome_json = encode_dispatch_outcome_json(outcome)
@@ -4663,6 +4665,7 @@ async fn Engine::execute_dispatch_body_in_tx(
         attr_subject,
         @driver.SqlValue::Text(outcome_json),
         @driver.SqlValue::Int(input.now_ms),
+        @driver.SqlValue::Int(tx.tx_id()),
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
@@ -4888,16 +4891,17 @@ async fn Engine::enforce_caller_policy_in_tx(
                 let tbl = @sql_compiler.quote_pg_ident(tgt)
                 "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{s}) AND _lv.\"_erased\" = FALSE)"
               }
-              None => "((\{s}) IS NOT NULL)"
+              None => "FALSE"
             }
           @ontology.Expr::CallerId =>
+            // `DEF-C40-04`: Fail-Closed (never silently degrade to `IS NOT NULL`!)
             if subj_ents.length() == 1 {
               let tbl = @sql_compiler.quote_pg_ident(subj_ents[0])
               "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{s}) AND _lv.\"_erased\" = FALSE)"
             } else {
-              "((\{s}) IS NOT NULL)"
+              "FALSE"
             }
-          _ => "((\{s}) IS NOT NULL)"
+          _ => "FALSE"
         }
       }
       @ontology.PolicyExpr::IsLiveEntity(

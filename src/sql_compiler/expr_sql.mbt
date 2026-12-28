@@ -207,6 +207,53 @@ pub fn build_same_row_scalar_subst_map(
 }
 
 ///|
+/// Exhaustively collects all `ColRef` (root/entity) and `(join_alias, col)` references inside an
+/// `Expr` for policy-aware `Expr::VisibleOr` guard generation (`DEF-C40-02`, zero wildcards `N-14`).
+fn collect_visible_or_refs(
+  expr : @ontology.Expr,
+  out_cols : Array[@ontology.ColRef],
+  out_joins : Array[(String, String)],
+) -> Unit {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetCol(entity~, col~)
+    | @ontology.Expr::CauseCol(entity~, col~) =>
+      out_cols.push(@ontology.ColRef::new(entity, col))
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      out_joins.push((join_alias, col))
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      out_cols.push(@ontology.ColRef::new(entity, col))
+      collect_visible_or_refs(row_id_expr, out_cols, out_joins)
+    }
+    @ontology.Expr::Unary(_, inner) =>
+      collect_visible_or_refs(inner, out_cols, out_joins)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      collect_visible_or_refs(lhs, out_cols, out_joins)
+      collect_visible_or_refs(rhs, out_cols, out_joins)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      collect_visible_or_refs(cond, out_cols, out_joins)
+      collect_visible_or_refs(then_expr, out_cols, out_joins)
+      collect_visible_or_refs(else_expr, out_cols, out_joins)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      collect_visible_or_refs(col_expr, out_cols, out_joins)
+      collect_visible_or_refs(fallback, out_cols, out_joins)
+    }
+  }
+}
+
+///|
 /// Compiles a closed `@ontology.Expr` to a PostgreSQL 18 SQL expression string.
 /// Performs topological symbol substitution for same-row scalar derived columns
 /// listed in `subst_map`, and inserts `NULLIF(rhs, 0)` div-by-zero protection.
@@ -218,6 +265,7 @@ pub fn compile_expr_sql(
   param_slots~ : Map[String, String] = Map([]),
   target_div_scale~ : Int32? = None,
   visible_or_conds~ : Map[@ontology.ColRef, String] = Map([]),
+  join_visible_or_conds~ : Map[(String, String), String] = Map([]),
 ) -> String {
   match expr {
     @ontology.Expr::LitInt(n) => "\{n}::bigint"
@@ -246,6 +294,7 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let tbl = quote_pg_ident(entity)
       let qcol = quote_pg_ident(col)
@@ -290,6 +339,7 @@ pub fn compile_expr_sql(
         param_slots~,
         target_div_scale=inner_div_scale,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       match op {
         @ontology.UnaryOp::Not => "(NOT (\{s}))"
@@ -317,6 +367,7 @@ pub fn compile_expr_sql(
         param_slots~,
         target_div_scale=child_div_scale,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let r = compile_expr_sql(
         rhs,
@@ -326,6 +377,7 @@ pub fn compile_expr_sql(
         param_slots~,
         target_div_scale=child_div_scale,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       match op {
         @ontology.BinaryOp::Add =>
@@ -369,6 +421,7 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let t = compile_expr_sql(
         then_expr,
@@ -378,6 +431,7 @@ pub fn compile_expr_sql(
         param_slots~,
         target_div_scale~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let e = compile_expr_sql(
         else_expr,
@@ -387,12 +441,14 @@ pub fn compile_expr_sql(
         param_slots~,
         target_div_scale~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       "(CASE WHEN (\{c}) THEN (\{t}) ELSE (\{e}) END)"
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      // Policy-aware evaluation (`D-09.2` Q2): unauthorized branches ALWAYS evaluate to
-      // `fallback` even when the underlying column is non-NULL (never degrades to `COALESCE`).
+      // Policy-aware evaluation (`D-09.2` Q2, `DEF-C40-02`): unauthorized branches on BOTH root
+      // and joined aliases ALWAYS evaluate to `fallback` even when the underlying column is
+      // non-NULL (never degrades to `COALESCE` or unguarded raw column output).
       let c = compile_expr_sql(
         col_expr,
         table_alias~,
@@ -401,6 +457,7 @@ pub fn compile_expr_sql(
         param_slots~,
         target_div_scale~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let f = compile_expr_sql(
         fallback,
@@ -410,15 +467,28 @@ pub fn compile_expr_sql(
         param_slots~,
         target_div_scale~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
-      let reads = @ontology.extract_expr_reads(col_expr)
-      if visible_or_conds.length() == 0 || reads.length() == 0 {
+      let ref_cols : Array[@ontology.ColRef] = []
+      let ref_joins : Array[(String, String)] = []
+      collect_visible_or_refs(col_expr, ref_cols, ref_joins)
+      if ref_cols.length() == 0 && ref_joins.length() == 0 {
         "(\{c})"
       } else {
         let conds : Array[String] = []
         let mut forced_false = false
-        for cr in reads {
+        for cr in ref_cols {
           match visible_or_conds.get(cr) {
+            Some("TRUE") => ()
+            Some("FALSE") => forced_false = true
+            Some(cond_sql) => conds.push("(\{cond_sql})")
+            None => ()
+          }
+        }
+        for jr in ref_joins {
+          // For a joined alias column, require both the joined row's existence AND column policy
+          conds.push("(\{quote_pg_ident(jr.0)}.\"id\" IS NOT NULL)")
+          match join_visible_or_conds.get(jr) {
             Some("TRUE") => ()
             Some("FALSE") => forced_false = true
             Some(cond_sql) => conds.push("(\{cond_sql})")

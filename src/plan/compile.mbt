@@ -805,15 +805,24 @@ pub fn compile_modules(
     }
   }
 
-  // Validate declared vector indexes, policies, interaction OutcomeSpecs, privacy flows,
-  // erasure plans, and compile QuerySpecs.
-  validate_vector_indexes_policies_and_outcomes(ctx, all_policies)
-  let compiled_queries = validate_and_compile_queries(ctx, all_policies)
-  validate_all_interactions_privacy_flow(ctx, all_policies)
+  // Build cross-database erasure plans first so `subject_entities` is available to Q5 `IsLive`
+  // Fail-Closed validation, then validate vector indexes, policies, OutcomeSpecs, QuerySpecs,
+  // Graph 1 derived sensitivity/visibility inheritance (`O1`), and `L_pc` privacy flows (`Q11`/`O2`).
   let erasure_plans = build_subject_erasure_plans(ctx)
+  let subject_entities : Array[String] = []
+  for ep in erasure_plans {
+    subject_entities.push(ep.subject_entity)
+  }
+  validate_vector_indexes_policies_and_outcomes(
+    ctx, all_policies, subject_entities,
+  )
+  let compiled_queries = validate_and_compile_queries(ctx, all_policies)
 
-  // Pass 2: Graph 1 derived column acyclicity & multi-hop transitive closure.
-  let (derived_graph, _, closure_map) = validate_and_build_graph1(ctx)
+  // Pass 2: Graph 1 derived column acyclicity, `O1` sensitivity/visibility inheritance, & multi-hop closure.
+  let (derived_graph, _, closure_map) = validate_and_build_graph1(
+    ctx, all_policies,
+  )
+  validate_all_interactions_privacy_flow(ctx, all_policies, closure_map)
 
   // Pass 3: Graph 2 first-class `Born | Enters` cascade graph, Tarjan SCC potential & <= 64 bound.
   let (cascade_graph_base, scc_infos) = build_and_validate_graph2(

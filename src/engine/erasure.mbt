@@ -310,7 +310,9 @@ pub async fn Engine::erase_subject(
       @sql_compiler.compile_subject_erase_outbox_table_op(erasure_plan),
     )
   }
-  internal_ops.push(@sql_compiler.compile_subject_erase_idempotency_table_op())
+  internal_ops.push(
+    @sql_compiler.compile_subject_erase_idempotency_table_op(erasure_plan),
+  )
   internal_ops.push(
     @sql_compiler.compile_subject_erase_receipt_table_op(erasure_plan),
   )
@@ -507,7 +509,9 @@ pub fn Engine::compile_erase_subject_sql(
   if self.plan.outboxes().length() > 0 {
     ops.push(@sql_compiler.compile_subject_erase_outbox_table_op(erasure_plan))
   }
-  ops.push(@sql_compiler.compile_subject_erase_idempotency_table_op())
+  ops.push(
+    @sql_compiler.compile_subject_erase_idempotency_table_op(erasure_plan),
+  )
   ops.push(@sql_compiler.compile_subject_erase_receipt_table_op(erasure_plan))
   ops.push(
     @sql_compiler.compile_subject_erase_causal_root_table_op(erasure_plan),

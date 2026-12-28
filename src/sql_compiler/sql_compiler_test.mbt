@@ -2358,7 +2358,7 @@ test "m04_s41 sql_compiler: policy-aware VisibleOr (non-COALESCE), real IsLive E
   let ops : Array[@sql_compiler.SqlPlanOp] = [
     @sql_compiler.compile_subject_erase_change_table_op(ep),
     @sql_compiler.compile_subject_erase_outbox_table_op(ep),
-    @sql_compiler.compile_subject_erase_idempotency_table_op(),
+    @sql_compiler.compile_subject_erase_idempotency_table_op(ep),
     @sql_compiler.compile_subject_erase_receipt_table_op(ep),
     @sql_compiler.compile_subject_erase_causal_root_table_op(ep),
     @sql_compiler.compile_subject_erase_ep_attempt_table_op(ep),

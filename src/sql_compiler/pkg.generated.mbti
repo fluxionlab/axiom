@@ -55,11 +55,11 @@ pub fn compile_dispatch_reached_table_ddl() -> String
 
 pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp
 
-pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String], fk_targets? : Map[@ontology.ColRef, String], subject_entities? : ReadOnlyArray[String]) -> String?
+pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String], fk_targets? : Map[@ontology.ColRef, String], subject_entities? : ReadOnlyArray[String], onlyby_param_map? : Map[String, String], strict_onlyby_map? : Bool) -> String?
 
 pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType], timers? : ReadOnlyArray[@ontology.TimerDecl], external_processes? : ReadOnlyArray[@ontology.ExternalProcessDecl]) -> String
 
-pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?, visible_or_conds? : Map[@ontology.ColRef, String]) -> String
+pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?, visible_or_conds? : Map[@ontology.ColRef, String], join_visible_or_conds? : Map[(String, String), String]) -> String
 
 pub fn compile_external_process_attempt_sequence_ddl() -> String
 
@@ -193,7 +193,7 @@ pub fn compile_subject_erase_change_table_op(@plan.SubjectErasurePlan) -> SqlPla
 
 pub fn compile_subject_erase_ep_attempt_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
 
-pub fn compile_subject_erase_idempotency_table_op() -> SqlPlanOp
+pub fn compile_subject_erase_idempotency_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
 
 pub fn compile_subject_erase_outbox_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
 

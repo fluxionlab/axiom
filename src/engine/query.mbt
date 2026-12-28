@@ -499,20 +499,30 @@ fn Engine::compile_and_bind_query(
       }
     }
   }
-  for pol in cqp.applicable_policies {
-    match pol.mode {
-      @ontology.PolicyMode::OnlyBy(col~) =>
-        match input.params.get(col) {
-          None | Some(@driver.SqlValue::Null) =>
-            raise EngineError::InvalidParam(
-              name=col,
-              reason="OnlyBy credential parameter '\{col}' must be provided and non-null (Q6)",
-            )
-          _ => ()
+  // Q6 + DEF-C40-04: Enforce non-null `OnlyBy` credential parameter ONLY when no disjunctive
+  // non-OnlyBy `Allow` branch exists, using the exact resolved parameter name from `CompiledQueryPlan`.
+  if !cqp.has_non_onlyby_allow {
+    let ob_map : Map[String, String] = Map([])
+    for pair in cqp.onlyby_param_bindings {
+      ob_map[pair.0] = pair.1
+    }
+    for pol in cqp.applicable_policies {
+      match pol.mode {
+        @ontology.PolicyMode::OnlyBy(col~) => {
+          let pname = ob_map.get(col).unwrap_or(col)
+          match input.params.get(pname) {
+            None | Some(@driver.SqlValue::Null) =>
+              raise EngineError::InvalidParam(
+                name=pname,
+                reason="OnlyBy credential parameter '\{pname}' (for column '\{col}') must be provided and non-null (Q6)",
+              )
+            _ => ()
+          }
         }
-      @ontology.PolicyMode::Allow
-      | @ontology.PolicyMode::OnlyToExclude
-      | @ontology.PolicyMode::CountOnly => ()
+        @ontology.PolicyMode::Allow
+        | @ontology.PolicyMode::OnlyToExclude
+        | @ontology.PolicyMode::CountOnly => ()
+      }
     }
   }
   match input.limit_override {

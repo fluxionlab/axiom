@@ -290,25 +290,37 @@ fn alloc_expr_slots(alloc : QuerySlotAlloc, expr : @ontology.Expr) -> Unit {
 fn alloc_policy_slots(
   alloc : QuerySlotAlloc,
   pol : @ontology.PolicyExpr,
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
 ) -> Unit {
   match pol {
     @ontology.PolicyExpr::AllowAll
     | @ontology.PolicyExpr::DenyAll
     | @ontology.PolicyExpr::OnlyToExclude => ()
     @ontology.PolicyExpr::Predicate(expr) => alloc_expr_slots(alloc, expr)
-    @ontology.PolicyExpr::OnlyBy(col~) => {
-      let _ = alloc.alloc_user_param(col)
-    }
+    @ontology.PolicyExpr::OnlyBy(col~) =>
+      match onlyby_param_map.get(col) {
+        Some(pname) => {
+          let _ = alloc.alloc_user_param(pname)
+        }
+        None => if !strict_onlyby_map { let _ = alloc.alloc_user_param(col) }
+      }
     @ontology.PolicyExpr::Has(predicate~, ..) =>
-      alloc_policy_slots(alloc, predicate)
+      alloc_policy_slots(
+        alloc,
+        predicate,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
     @ontology.PolicyExpr::IsLive(subject_expr~, ..)
     | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
       alloc_expr_slots(alloc, subject_expr)
     @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
-      alloc_policy_slots(alloc, a)
-      alloc_policy_slots(alloc, b)
+      alloc_policy_slots(alloc, a, onlyby_param_map~, strict_onlyby_map~)
+      alloc_policy_slots(alloc, b, onlyby_param_map~, strict_onlyby_map~)
     }
-    @ontology.PolicyExpr::Not(inner) => alloc_policy_slots(alloc, inner)
+    @ontology.PolicyExpr::Not(inner) =>
+      alloc_policy_slots(alloc, inner, onlyby_param_map~, strict_onlyby_map~)
   }
 }
 
@@ -449,6 +461,7 @@ fn compile_query_predicate_sql(
   join_entities : Map[String, String],
   attach_witnesses : Bool,
   visible_or_conds~ : Map[@ontology.ColRef, String] = Map([]),
+  join_visible_or_conds~ : Map[(String, String), String] = Map([]),
 ) -> String {
   match expr {
     @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) => {
@@ -461,6 +474,7 @@ fn compile_query_predicate_sql(
         join_entities,
         attach_witnesses,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let rs = compile_query_predicate_sql(
         r,
@@ -471,6 +485,7 @@ fn compile_query_predicate_sql(
         join_entities,
         attach_witnesses,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       "((\{ls}) AND (\{rs}))"
     }
@@ -484,6 +499,7 @@ fn compile_query_predicate_sql(
         join_entities,
         attach_witnesses,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let rs = compile_query_predicate_sql(
         r,
@@ -494,6 +510,7 @@ fn compile_query_predicate_sql(
         join_entities,
         attach_witnesses,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       "((\{ls}) OR (\{rs}))"
     }
@@ -507,6 +524,7 @@ fn compile_query_predicate_sql(
         join_entities,
         false,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let base = "(NOT (\{inner_sql}))"
       if attach_witnesses {
@@ -525,6 +543,7 @@ fn compile_query_predicate_sql(
         col_types~,
         param_slots~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let base = "((\{inner_sql}) IS NULL)"
       // Preserve explicit hop-absence test `JoinCol(alias, "id") IS NULL`,
@@ -551,6 +570,7 @@ fn compile_query_predicate_sql(
         col_types~,
         param_slots~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let base = "((\{inner_sql}) IS NOT NULL)"
       if attach_witnesses {
@@ -572,6 +592,7 @@ fn compile_query_predicate_sql(
         join_entities,
         false,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let ts = compile_expr_sql(
         then_expr,
@@ -579,6 +600,7 @@ fn compile_query_predicate_sql(
         col_types~,
         param_slots~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let es = compile_expr_sql(
         else_expr,
@@ -586,6 +608,7 @@ fn compile_query_predicate_sql(
         col_types~,
         param_slots~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       let base = "(CASE WHEN (\{cs}) THEN (\{ts}) ELSE (\{es}) END)"
       if attach_witnesses {
@@ -611,6 +634,7 @@ fn compile_query_predicate_sql(
             col_types~,
             param_slots~,
             visible_or_conds~,
+            join_visible_or_conds~,
           )
           let rs = compile_expr_sql(
             r,
@@ -618,6 +642,7 @@ fn compile_query_predicate_sql(
             col_types~,
             param_slots~,
             visible_or_conds~,
+            join_visible_or_conds~,
           )
           let is_ord = match op {
             @ontology.BinaryOp::Lt
@@ -661,6 +686,7 @@ fn compile_query_predicate_sql(
             col_types~,
             param_slots~,
             visible_or_conds~,
+            join_visible_or_conds~,
           )
       }
     _ =>
@@ -670,6 +696,7 @@ fn compile_query_predicate_sql(
         col_types~,
         param_slots~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
   }
 }
@@ -744,6 +771,8 @@ fn compile_policy_expr_sql(
   join_entities : Map[String, String],
   fk_targets~ : Map[@ontology.ColRef, String] = Map([]),
   subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
 ) -> String {
   match pol {
     @ontology.PolicyExpr::AllowAll => "TRUE"
@@ -753,8 +782,19 @@ fn compile_policy_expr_sql(
         expr, table_alias, col_types, param_slots, join_chains, join_entities, true,
       )
     @ontology.PolicyExpr::OnlyBy(col~) => {
-      let slot = param_slots.get(col).unwrap_or("NULL")
-      "(\{qual_col(table_alias, col)} = \{slot})"
+      let resolved_param : String? = match onlyby_param_map.get(col) {
+        Some(p) => Some(p)
+        None => if strict_onlyby_map { None } else { Some(col) }
+      }
+      match resolved_param {
+        Some(pname) =>
+          match param_slots.get(pname) {
+            Some(slot) =>
+              "((\{slot}) IS NOT NULL AND \{qual_col(table_alias, col)} = \{slot})"
+            None => "FALSE"
+          }
+        None => "FALSE"
+      }
     }
     @ontology.PolicyExpr::OnlyToExclude => "FALSE"
     @ontology.PolicyExpr::And(a, b) => {
@@ -767,6 +807,8 @@ fn compile_policy_expr_sql(
         join_entities,
         fk_targets~,
         subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
       )
       let sb = compile_policy_expr_sql(
         b,
@@ -777,6 +819,8 @@ fn compile_policy_expr_sql(
         join_entities,
         fk_targets~,
         subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
       )
       "((\{sa}) AND (\{sb}))"
     }
@@ -790,6 +834,8 @@ fn compile_policy_expr_sql(
         join_entities,
         fk_targets~,
         subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
       )
       let sb = compile_policy_expr_sql(
         b,
@@ -800,6 +846,8 @@ fn compile_policy_expr_sql(
         join_entities,
         fk_targets~,
         subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
       )
       "((\{sa}) OR (\{sb}))"
     }
@@ -813,6 +861,8 @@ fn compile_policy_expr_sql(
         join_entities,
         fk_targets~,
         subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
       )
       "(NOT COALESCE((\{si}), FALSE))"
     }
@@ -827,6 +877,8 @@ fn compile_policy_expr_sql(
         Map([]),
         fk_targets~,
         subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
       )
       "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
     }
@@ -847,9 +899,10 @@ fn compile_policy_expr_sql(
                 None,
                 ReadOnlyArray::from_array([]),
               )
-            None => "((\{s}) IS NOT NULL)"
+            None => "FALSE"
           }
         @ontology.Expr::CallerId =>
+          // `DEF-C40-04`: Fail-Closed (never silently degrade to `IS NOT NULL`!)
           if subject_entities.length() == 1 {
             compile_is_live_exists_sql(
               subject_entities[0],
@@ -858,9 +911,9 @@ fn compile_policy_expr_sql(
               ReadOnlyArray::from_array([]),
             )
           } else {
-            "((\{s}) IS NOT NULL)"
+            "FALSE"
           }
-        _ => "((\{s}) IS NOT NULL)"
+        _ => "FALSE"
       }
     }
     @ontology.PolicyExpr::IsLiveEntity(
@@ -884,7 +937,7 @@ fn compile_policy_expr_sql(
 /// Compiles all applicable `PolicySpec`s on an entity into a single index-friendly
 /// PostgreSQL `WHERE` predicate (disjunctive `OR` across Allow/OnlyBy policies,
 /// conjunctive `AND NOT COALESCE(..., FALSE)` across `OnlyToExclude` policies).
-/// Shared between read-side `Engine::query` and write-side `OutcomeSpec::Projected`.
+/// Shared between read-side `Engine::query`, `LEFT JOIN` pushdown, and write-side `OutcomeSpec::Projected`.
 pub fn compile_entity_policies_sql(
   policies : ReadOnlyArray[@ontology.PolicySpec],
   table_alias~ : String = "t",
@@ -892,6 +945,8 @@ pub fn compile_entity_policies_sql(
   param_slots~ : Map[String, String] = Map([]),
   fk_targets~ : Map[@ontology.ColRef, String] = Map([]),
   subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
 ) -> String? {
   let empty_chains : Map[String, Array[String]] = Map([])
   let empty_jents : Map[String, String] = Map([])
@@ -915,6 +970,8 @@ pub fn compile_entity_policies_sql(
               empty_jents,
               fk_targets~,
               subject_entities~,
+              onlyby_param_map~,
+              strict_onlyby_map~,
             ),
           )
         }
@@ -928,6 +985,8 @@ pub fn compile_entity_policies_sql(
           empty_jents,
           fk_targets~,
           subject_entities~,
+          onlyby_param_map~,
+          strict_onlyby_map~,
         )
         if pol.predicate == @ontology.PolicyExpr::AllowAll {
           allow_parts.push(by_eq)
@@ -941,6 +1000,8 @@ pub fn compile_entity_policies_sql(
             empty_jents,
             fk_targets~,
             subject_entities~,
+            onlyby_param_map~,
+            strict_onlyby_map~,
           )
           allow_parts.push("(\{by_eq} AND \{extra})")
         }
@@ -955,6 +1016,8 @@ pub fn compile_entity_policies_sql(
           empty_jents,
           fk_targets~,
           subject_entities~,
+          onlyby_param_map~,
+          strict_onlyby_map~,
         )
         excl_parts.push("(NOT COALESCE((\{ex}), FALSE))")
       }
@@ -970,6 +1033,8 @@ pub fn compile_entity_policies_sql(
               empty_jents,
               fk_targets~,
               subject_entities~,
+              onlyby_param_map~,
+              strict_onlyby_map~,
             ),
           )
         } else {
@@ -1015,8 +1080,16 @@ pub fn compile_entity_policies_sql(
 }
 
 ///|
+/// Builds `LEFT JOIN` clauses with target-entity row-policy pushdown into each `ON` clause
+/// (`DEF-C40-02`) so unauthorized target rows evaluate to NULL and remain indistinguishable from
+/// absent rows while leaving unrestricted joins and 3VL witnesses untouched.
 fn build_left_joins_sql(
+  plan : @plan.CompiledPlan,
   joins : ReadOnlyArray[@ontology.QueryJoinHop],
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  param_slots : Map[String, String],
+  fk_targets : Map[@ontology.ColRef, String],
+  subject_entities : ReadOnlyArray[String],
 ) -> String {
   if joins.length() == 0 {
     return ""
@@ -1033,6 +1106,27 @@ fn build_left_joins_sql(
     buf.write_string(
       " LEFT JOIN \{tgt} AS \{to_a} ON \{from_a}.\{quote_pg_ident(hop.from_fk_col)} = \{to_a}.\{quote_pg_ident(hop.target_ref_col)}",
     )
+    let tgt_pols : Array[@ontology.PolicySpec] = []
+    for p in plan.policies() {
+      if p.entity == hop.target_entity {
+        tgt_pols.push(p)
+      }
+    }
+    if tgt_pols.length() > 0 {
+      match
+        compile_entity_policies_sql(
+          ReadOnlyArray::from_array(tgt_pols),
+          table_alias=to_a,
+          col_types~,
+          param_slots~,
+          fk_targets~,
+          subject_entities~,
+          strict_onlyby_map=true,
+        ) {
+        Some(pol_sql) => buf.write_string(" AND (\{pol_sql})")
+        None => ()
+      }
+    }
   }
   buf.to_string()
 }
@@ -1083,6 +1177,8 @@ fn build_visible_or_conds(
   param_slots : Map[String, String],
   fk_targets : Map[@ontology.ColRef, String],
   subject_entities : ReadOnlyArray[String],
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
 ) -> Map[@ontology.ColRef, String] {
   let out : Map[@ontology.ColRef, String] = Map([])
   let mut any_shows_restriction = false
@@ -1114,6 +1210,8 @@ fn build_visible_or_conds(
           empty_jents,
           fk_targets~,
           subject_entities~,
+          onlyby_param_map~,
+          strict_onlyby_map~,
         )
         excl_parts.push("(NOT COALESCE((\{ex}), FALSE))")
       }
@@ -1168,6 +1266,8 @@ fn build_visible_or_conds(
                 empty_jents,
                 fk_targets~,
                 subject_entities~,
+                onlyby_param_map~,
+                strict_onlyby_map~,
               ),
             )
           }
@@ -1181,6 +1281,8 @@ fn build_visible_or_conds(
             empty_jents,
             fk_targets~,
             subject_entities~,
+            onlyby_param_map~,
+            strict_onlyby_map~,
           )
           if pol.predicate == @ontology.PolicyExpr::AllowAll {
             branch_conds.push(by_eq)
@@ -1194,6 +1296,8 @@ fn build_visible_or_conds(
               empty_jents,
               fk_targets~,
               subject_entities~,
+              onlyby_param_map~,
+              strict_onlyby_map~,
             )
             branch_conds.push("(\{by_eq} AND \{extra})")
           }
@@ -1253,6 +1357,7 @@ fn build_row_projection_clauses(
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   param_slots : Map[String, String],
   visible_or_conds : Map[@ontology.ColRef, String],
+  join_visible_or_conds : Map[(String, String), String],
 ) -> (String, String, Array[String]) {
   let inner_parts : Array[String] = []
   let outer_parts : Array[String] = []
@@ -1309,6 +1414,7 @@ fn build_row_projection_clauses(
         col_types~,
         param_slots~,
         visible_or_conds~,
+        join_visible_or_conds~,
       )
       inner_parts.push("(\{esql}) AS \{qa}")
       outer_parts.push(qa)
@@ -1452,15 +1558,36 @@ pub fn compile_read_query(
   let fk_targets = build_fk_target_map(plan)
   let subject_entities = plan.subject_entities()
 
+  let onlyby_param_map : Map[String, String] = Map([])
+  for pair in cqp.onlyby_param_bindings {
+    onlyby_param_map[pair.0] = pair.1
+  }
+
   let alloc = QuerySlotAlloc::new(q.params)
-  // Pre-allocate policy, filter, rel_filter, computed_projection, & optional filter slots in deterministic order
+  // Pre-allocate policy, joined-entity policy, filter, rel_filter, computed_projection, & optional filter slots
   for pol in cqp.applicable_policies {
-    alloc_policy_slots(alloc, pol.predicate)
+    alloc_policy_slots(
+      alloc,
+      pol.predicate,
+      onlyby_param_map~,
+      strict_onlyby_map=true,
+    )
     match pol.mode {
-      @ontology.PolicyMode::OnlyBy(col~) => {
-        let _ = alloc.alloc_user_param(col)
-      }
+      @ontology.PolicyMode::OnlyBy(col~) =>
+        match onlyby_param_map.get(col) {
+          Some(pname) => {
+            let _ = alloc.alloc_user_param(pname)
+          }
+          None => ()
+        }
       _ => ()
+    }
+  }
+  for hop in q.joins {
+    for p in plan.policies() {
+      if p.entity == hop.target_entity {
+        alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
+      }
     }
   }
   match q.filter {
@@ -1509,10 +1636,17 @@ pub fn compile_read_query(
   }
 
   let (join_chains, join_entities) = build_join_chains(q.joins)
-  let joins_sql = build_left_joins_sql(q.joins)
+  let joins_sql = build_left_joins_sql(
+    plan,
+    q.joins,
+    col_types,
+    alloc.slots,
+    fk_targets,
+    subject_entities,
+  )
   let tbl = quote_pg_ident(q.entity)
 
-  // Build policy-aware `VisibleOr` conditions for `q.entity` (`D-09.2` Q2)
+  // Build policy-aware `VisibleOr` conditions for `q.entity` AND every joined alias (`D-09.2` Q2, `DEF-C40-02`)
   let visible_or_conds = build_visible_or_conds(
     q.entity,
     cqp.applicable_policies,
@@ -1522,7 +1656,34 @@ pub fn compile_read_query(
     alloc.slots,
     fk_targets,
     subject_entities,
+    onlyby_param_map~,
+    strict_onlyby_map=true,
   )
+  let join_visible_or_conds : Map[(String, String), String] = Map([])
+  for hop in q.joins {
+    let tgt_pols : Array[@ontology.PolicySpec] = []
+    for p in plan.policies() {
+      if p.entity == hop.target_entity {
+        tgt_pols.push(p)
+      }
+    }
+    if tgt_pols.length() > 0 {
+      let j_conds = build_visible_or_conds(
+        hop.target_entity,
+        ReadOnlyArray::from_array(tgt_pols),
+        plan.entity(hop.target_entity),
+        quote_pg_ident(hop.join_alias),
+        col_types,
+        alloc.slots,
+        fk_targets,
+        subject_entities,
+        strict_onlyby_map=true,
+      )
+      for cr, csql in j_conds {
+        join_visible_or_conds[(hop.join_alias, cr.col)] = csql
+      }
+    }
+  }
 
   // Compile combined WHERE (policies AND filter AND rel_filters AND authorized optional_filters)
   let where_parts : Array[String] = []
@@ -1534,6 +1695,8 @@ pub fn compile_read_query(
       param_slots=alloc.slots,
       fk_targets~,
       subject_entities~,
+      onlyby_param_map~,
+      strict_onlyby_map=true,
     ) {
     Some(psql) => where_parts.push(psql)
     None => ()
@@ -1550,6 +1713,7 @@ pub fn compile_read_query(
           join_entities,
           true,
           visible_or_conds~,
+          join_visible_or_conds~,
         ),
       )
     None => ()
@@ -1757,6 +1921,7 @@ pub fn compile_read_query(
         col_types,
         alloc.slots,
         visible_or_conds,
+        join_visible_or_conds,
       )
       out_names.push("_dist")
 
@@ -1843,6 +2008,7 @@ pub fn compile_read_query(
     col_types,
     alloc.slots,
     visible_or_conds,
+    join_visible_or_conds,
   )
   let base_order = match order_by_override {
     Some(ov) => ov

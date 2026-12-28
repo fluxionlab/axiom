@@ -1,4 +1,9 @@
 ///|
+enum C31User {
+  Witness
+}
+
+///|
 enum C31Doc {
   Witness
 }
@@ -325,6 +330,27 @@ async test "def_c31_02: 5,000-row PG 18.7 EXPLAIN 0 Seq Scan for PolicyMode::Onl
 ///|
 async test "def_c31_03: OutcomeSpec::Projected under PolicyExpr::IsLive and PolicyMode::OnlyBy returns authorized rows" {
   @driver.with_isolated_pg_db("def_c31_03_outcome_islive", async fn(pg) {
+    // 0. Live subject entity (`DEF-C40-04`: IsLive(CallerId) requires exactly 1 Personal subject entity)
+    let (auth_u, _, u_email) = @ontology.define_entity(
+      C31User::Witness,
+      "c31_live_user",
+      fn(m) {
+        m.registered_personal_string(
+          "email",
+          subject_entity="c31_live_user",
+          subject_path=["id"],
+          nullable=true,
+        )
+      },
+    )
+    let b_u = auth_u.export_birth(
+      "birth_live_u",
+      body=@ontology.TransitionStmt::Patch(
+        ReadOnlyArray::from_array([
+          @ontology.birth_set(auth_u, u_email, @ontology.Expr::Param("email")),
+        ]),
+      ),
+    )
     // 1. PolicyExpr::IsLive(subject_expr=CallerId)
     let (auth_i, _, i_val) = @ontology.define_entity(
       C31Item::Witness,
@@ -362,7 +388,11 @@ async test "def_c31_03: OutcomeSpec::Projected under PolicyExpr::IsLive and Poli
     let plan = @plan.compile_modules([
       @ontology.SchemaModule::new(
         "m_def_c31_03",
-        entities=[auth_i.build_spec(), auth_ob.build_spec()],
+        entities=[
+          auth_u.build_spec(),
+          auth_i.build_spec(),
+          auth_ob.build_spec(),
+        ],
         policies=[
           @ontology.PolicySpec::new(
             name="pol_live_caller",
@@ -382,6 +412,28 @@ async test "def_c31_03: OutcomeSpec::Projected under PolicyExpr::IsLive and Poli
           ),
         ],
         interactions=[
+          @ontology.InteractionDecl::new(
+            "create_live_u",
+            params=[
+              {
+                name: "id",
+                value_type: @ontology.ColumnValueType::Text,
+                required: true,
+              },
+              {
+                name: "email",
+                value_type: @ontology.ColumnValueType::Text,
+                required: true,
+              },
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "a_bu",
+                b_u,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+          ),
           @ontology.InteractionDecl::new(
             "create_live",
             params=[
@@ -444,6 +496,17 @@ async test "def_c31_03: OutcomeSpec::Projected under PolicyExpr::IsLive and Poli
     ])
 
     let eng = @engine.Engine::open(pg, plan)
+
+    // Seed live subject "alice"
+    let _ = eng.dispatch(
+      "create_live_u",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("id", @driver.SqlValue::Text("alice")),
+          ("email", @driver.SqlValue::Text("alice@example.com")),
+        ]),
+      ),
+    )
 
     // With caller_id=Some("alice"), IsLive(CallerId) evaluates TRUE -> returns 1 projected row
     let r_live = eng.dispatch(

@@ -333,9 +333,14 @@ fn compute_entity_visible_cols(
   if !has_any_shows {
     return (false, None)
   }
-  // Intersection across all disjunctive allow policies (D-09.2 Q2)
+  // Intersection across all disjunctive allow policies (`D-09.2` Q2, `DEF-C40-02`):
+  // `shows_cols = []` denotes the universal column set (identity element for intersection),
+  // consistent with `compute_entity_any_branch_visible_cols`, `build_visible_or_conds`, and runtime Q12.
   let mut inter : Map[String, Bool]? = None
   for p in allow_policies {
+    if p.shows_cols.length() == 0 {
+      continue
+    }
     let pset : Map[String, Bool] = Map([])
     for c in p.shows_cols {
       pset[c] = true
@@ -464,6 +469,211 @@ fn check_col_not_secret_and_visible(
 }
 
 ///|
+
+///|
+/// Exhaustively validates `col_expr` inside `Expr::VisibleOr(col_expr~, fallback~)` (`D-09.2` Q2,
+/// `DEF-C40-02`, zero wildcards `N-14`):
+/// - `TargetCol`: enforces `entity == root_entity`, non-Secret, non-CountOnly, and visible in at
+///   least one allow branch of `root_entity`;
+/// - `JoinCol`: resolves `join_alias`, enforces non-Secret, non-CountOnly, and visible in at least
+///   one allow branch of the joined entity (SQL emits real policy-aware `CASE WHEN` on `join_alias`);
+/// - `EntityCol`: correlated subqueries carry no joined row policy guard, so enforces unconditional
+///   visibility and non-Secret via `check_col_not_secret_and_visible` (never degrades to raw output).
+fn validate_visible_or_inner_expr(
+  ctx : CompileCtx,
+  query_name : String,
+  root_entity : String,
+  join_entities : Map[String, String],
+  root_visible_cols : Map[String, Bool]?,
+  all_policies : Array[@ontology.PolicySpec],
+  expr : @ontology.Expr,
+) -> Unit raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetCol(entity~, col~) => {
+      if entity != root_entity {
+        raise PlanError::InvalidQuerySpec(
+          query=query_name,
+          reason="VisibleOr TargetCol entity '\{entity}' does not match query entity '\{root_entity}'",
+        )
+      }
+      if col == "id" {
+        return
+      }
+      let (is_co, _) = compute_entity_visible_cols(all_policies, entity)
+      if is_co {
+        raise PlanError::CountOnlyViolation(
+          query=query_name,
+          entity~,
+          reason="VisibleOr cannot project column from CountOnly entity '\{entity}'",
+        )
+      }
+      if col != "_version" {
+        match ctx.columns.get(@ontology.ColRef::new(entity, col)) {
+          None =>
+            raise PlanError::UnknownColumn(
+              entity~,
+              col~,
+              context="query_visible_or:\{query_name}",
+            )
+          Some(cdecl) =>
+            match cdecl.sensitivity {
+              @ontology.FieldSensitivity::Secret =>
+                raise PlanError::SecretColumnProjectionForbidden(
+                  context="query_visible_or:\{query_name}",
+                  entity~,
+                  col~,
+                )
+              @ontology.FieldSensitivity::Public
+              | @ontology.FieldSensitivity::Personal(..) => ()
+            }
+        }
+      }
+      match compute_entity_any_branch_visible_cols(all_policies, entity) {
+        Some(any_vis) =>
+          if !any_vis.contains(col) {
+            raise PlanError::QueryColumnNotVisible(
+              query=query_name,
+              entity~,
+              col~,
+            )
+          }
+        None => ()
+      }
+    }
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      match join_entities.get(join_alias) {
+        None =>
+          raise PlanError::InvalidQuerySpec(
+            query=query_name,
+            reason="unknown join alias '\{join_alias}' in VisibleOr expression",
+          )
+        Some(jent) => {
+          let (j_co, _) = compute_entity_visible_cols(all_policies, jent)
+          if j_co {
+            raise PlanError::CountOnlyViolation(
+              query=query_name,
+              entity=jent,
+              reason="VisibleOr cannot project JoinCol from CountOnly entity '\{jent}'",
+            )
+          }
+          if col == "id" {
+            return
+          }
+          if col != "_version" {
+            match ctx.columns.get(@ontology.ColRef::new(jent, col)) {
+              None =>
+                raise PlanError::UnknownColumn(
+                  entity=jent,
+                  col~,
+                  context="query_visible_or_join:\{query_name}",
+                )
+              Some(cdecl) =>
+                match cdecl.sensitivity {
+                  @ontology.FieldSensitivity::Secret =>
+                    raise PlanError::SecretColumnProjectionForbidden(
+                      context="query_visible_or_join:\{query_name}",
+                      entity=jent,
+                      col~,
+                    )
+                  @ontology.FieldSensitivity::Public
+                  | @ontology.FieldSensitivity::Personal(..) => ()
+                }
+            }
+          }
+          match compute_entity_any_branch_visible_cols(all_policies, jent) {
+            Some(any_vis) =>
+              if !any_vis.contains(col) {
+                raise PlanError::QueryColumnNotVisible(
+                  query=query_name,
+                  entity=jent,
+                  col~,
+                )
+              }
+            None => ()
+          }
+        }
+      }
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        row_id_expr,
+      )
+      let (e_co, evis) = compute_entity_visible_cols(all_policies, entity)
+      if e_co {
+        raise PlanError::CountOnlyViolation(
+          query=query_name,
+          entity~,
+          reason="VisibleOr cannot project EntityCol from CountOnly entity '\{entity}'",
+        )
+      }
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_visible_or_entity_col:\{query_name}",
+        query_name,
+        entity,
+        col,
+        evis,
+      )
+    }
+    @ontology.Expr::CauseCol(..) =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="CauseCol is not valid in VisibleOr read query expressions",
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        inner,
+      )
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        lhs,
+      )
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        rhs,
+      )
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        cond,
+      )
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        then_expr,
+      )
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        else_expr,
+      )
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        col_expr,
+      )
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        fallback,
+      )
+    }
+  }
+}
+
+///|
 fn validate_query_expr(
   ctx : CompileCtx,
   query_name : String,
@@ -570,46 +780,12 @@ fn validate_query_expr(
       )
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      // Q2: `VisibleOr` permits reading a non-Secret column that is authorized in at least
-      // one allow policy branch (never Secret, never completely hidden across all branches).
-      for cr in @ontology.extract_expr_reads(col_expr) {
-        if cr.col != "id" {
-          match ctx.columns.get(cr) {
-            None =>
-              raise PlanError::UnknownColumn(
-                entity=cr.entity,
-                col=cr.col,
-                context="query_visible_or:\{query_name}",
-              )
-            Some(cdecl) =>
-              match cdecl.sensitivity {
-                @ontology.FieldSensitivity::Secret =>
-                  raise PlanError::SecretColumnProjectionForbidden(
-                    context="query_visible_or:\{query_name}",
-                    entity=cr.entity,
-                    col=cr.col,
-                  )
-                @ontology.FieldSensitivity::Public
-                | @ontology.FieldSensitivity::Personal(..) =>
-                  match
-                    compute_entity_any_branch_visible_cols(
-                      all_policies,
-                      cr.entity,
-                    ) {
-                    Some(any_vis) =>
-                      if !any_vis.contains(cr.col) {
-                        raise PlanError::QueryColumnNotVisible(
-                          query=query_name,
-                          entity=cr.entity,
-                          col=cr.col,
-                        )
-                      }
-                    None => ()
-                  }
-              }
-          }
-        }
-      }
+      // Q2 + DEF-C40-02: Exhaustively validate `col_expr` across all Expr constructors
+      // (`TargetCol`, `JoinCol`, `EntityCol`, nested expressions).
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        col_expr,
+      )
       validate_query_expr(
         ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
         fallback,
@@ -731,26 +907,32 @@ fn collect_onlyby_cols_from_policy_expr(
 }
 
 ///|
-/// Checks whether `expr` top-level conjunctive (`AND`) chain binds
-/// `TargetCol(entity, col) == Param(p)` where `p` is a required parameter (`D-09.2` Q6).
-fn expr_binds_required_col_param(
+/// Finds the parameter name `p` bound by a top-level conjunctive (`AND`) equality
+/// `TargetCol(entity, col) == Param(p)` inside `expr` (`D-09.2` Q6, `DEF-C40-04`).
+fn find_filter_bound_param_for_col(
   expr : @ontology.Expr,
   entity : String,
   col : String,
-  required_params : Map[String, Bool],
-) -> Bool {
+  allowed_params : Map[String, Bool],
+) -> String? {
   match expr {
     @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) =>
-      expr_binds_required_col_param(l, entity, col, required_params) ||
-      expr_binds_required_col_param(r, entity, col, required_params)
+      match find_filter_bound_param_for_col(l, entity, col, allowed_params) {
+        Some(p) => Some(p)
+        None => find_filter_bound_param_for_col(r, entity, col, allowed_params)
+      }
     @ontology.Expr::Binary(@ontology.BinaryOp::Eq, l, r) =>
       match (l, r) {
         (@ontology.Expr::TargetCol(entity=e, col=c), @ontology.Expr::Param(p))
         | (@ontology.Expr::Param(p), @ontology.Expr::TargetCol(entity=e, col=c)) =>
-          e == entity && c == col && required_params.contains(p)
-        _ => false
+          if e == entity && c == col && allowed_params.contains(p) {
+            Some(p)
+          } else {
+            None
+          }
+        _ => None
       }
-    _ => false
+    _ => None
   }
 }
 
@@ -759,6 +941,7 @@ fn expr_binds_required_col_param(
 fn validate_vector_indexes_policies_and_outcomes(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
+  subject_entities : Array[String],
 ) -> Unit raise PlanError {
   // 1. Validate declared vector indexes on every entity
   for ent_name in ctx.entity_names {
@@ -921,6 +1104,7 @@ fn validate_vector_indexes_policies_and_outcomes(
     validate_is_live_in_policy_expr(
       ctx,
       all_policies,
+      subject_entities,
       "policy:\{pol.name}",
       Some(pol.entity),
       pol.predicate,
@@ -944,6 +1128,7 @@ fn validate_vector_indexes_policies_and_outcomes(
         validate_is_live_in_policy_expr(
           ctx,
           all_policies,
+          subject_entities,
           "interaction_caller_policy:\{inter.name}",
           None,
           cp,
@@ -952,24 +1137,55 @@ fn validate_vector_indexes_policies_and_outcomes(
     }
   }
 
-  // 3. Validate all 4 constructors of `OutcomeSpec` on every interaction (D-07.3)
+  // 3. Validate all 4 constructors of `OutcomeSpec` on every interaction (`D-07.3`, `DEF-C40-03`)
   for inter in ctx.all_interactions {
     match inter.outcome {
       @ontology.OutcomeSpec::Unit => ()
-      @ontology.OutcomeSpec::CreatedIds(entity~) =>
+      @ontology.OutcomeSpec::CreatedIds(entity~) => {
         if !ctx.entities.contains(entity) {
           raise PlanError::UnknownEntity(
             entity~,
             context="interaction_outcome:\{inter.name}",
           )
         }
-      @ontology.OutcomeSpec::UpdatedVersion(entity~) =>
+        let (count_only_mode, _) = compute_entity_visible_cols(
+          all_policies, entity,
+        )
+        if count_only_mode {
+          raise PlanError::OutcomeColumnNotVisible(
+            interaction=inter.name,
+            entity~,
+            col="id",
+          )
+        }
+      }
+      @ontology.OutcomeSpec::UpdatedVersion(entity~) => {
         if !ctx.entities.contains(entity) {
           raise PlanError::UnknownEntity(
             entity~,
             context="interaction_outcome:\{inter.name}",
           )
         }
+        let (count_only_mode, visible_cols) = compute_entity_visible_cols(
+          all_policies, entity,
+        )
+        if count_only_mode {
+          raise PlanError::OutcomeColumnNotVisible(
+            interaction=inter.name,
+            entity~,
+            col="_version",
+          )
+        }
+        check_col_not_secret_and_visible(
+          ctx,
+          "interaction_outcome:\{inter.name}",
+          inter.name,
+          entity,
+          "_version",
+          visible_cols,
+          is_outcome=true,
+        )
+      }
       @ontology.OutcomeSpec::Projected(entity~, cols~) => {
         if !ctx.entities.contains(entity) {
           raise PlanError::UnknownEntity(
@@ -1080,39 +1296,59 @@ fn validate_and_compile_queries(
       q.entity,
     )
 
-    // Q6: Under `PolicyMode::OnlyBy(col)` (with no alternative `Allow` policy), the query MUST
-    // enforce `col = $caller_param` via a required caller parameter (either declared in `q.params`
-    // for policy pushdown or explicitly bound in top-level conjunctive `q.filter`).
-    if onlyby_cols.length() > 0 && !has_non_onlyby_allow {
+    // Q6 + DEF-C40-04: Single source of truth for `OnlyBy(col)` parameter resolution across
+    // `src/plan`, `src/sql_compiler`, and `src/engine`:
+    // - Resolves either an explicitly bound `TargetCol(col) == Param(p)` in `q.filter` OR a
+    //   declared parameter named `col` in `q.params`;
+    // - When no alternative non-OnlyBy `Allow` exists, the resolved param MUST be `required: true`;
+    // - When a disjunctive non-OnlyBy `Allow` exists, an omitted `OnlyBy` param simply causes the
+    //   `OnlyBy` branch to evaluate to `FALSE` without blocking the `Allow` branch.
+    let onlyby_bindings : Array[(String, String)] = []
+    if onlyby_cols.length() > 0 {
+      let all_params : Map[String, Bool] = Map([])
       let req_params : Map[String, Bool] = Map([])
       for p in q.params {
+        all_params[p.name] = true
         if p.required {
           req_params[p.name] = true
         }
       }
       for ob_col in onlyby_cols {
-        let bound_by_req_param = req_params.contains(ob_col)
-        let bound_by_filter = match q.filter {
+        let filter_param = match q.filter {
           Some(qf) =>
-            expr_binds_required_col_param(
+            find_filter_bound_param_for_col(
               qf.expr(),
               q.entity,
               ob_col,
-              req_params,
+              if has_non_onlyby_allow {
+                all_params
+              } else {
+                req_params
+              },
             )
-          None => false
+          None => None
         }
-        if !bound_by_req_param && !bound_by_filter {
-          raise PlanError::OnlyByPredicateMissing(
-            query=q.name,
-            entity=q.entity,
-            col=ob_col,
-          )
+        match filter_param {
+          Some(pname) => onlyby_bindings.push((ob_col, pname))
+          None =>
+            if !has_non_onlyby_allow {
+              if req_params.contains(ob_col) {
+                onlyby_bindings.push((ob_col, ob_col))
+              } else {
+                raise PlanError::OnlyByPredicateMissing(
+                  query=q.name,
+                  entity=q.entity,
+                  col=ob_col,
+                )
+              }
+            } else if all_params.contains(ob_col) {
+              onlyby_bindings.push((ob_col, ob_col))
+            }
         }
       }
     }
 
-    // Validate multi-hop `LEFT JOIN` path chain
+    // Validate multi-hop `LEFT JOIN` path chain (`DEF-C40-02`: check FK & ref visibility)
     let join_entities : Map[String, String] = Map([])
     for hop in q.joins {
       if hop.target_entity.has_prefix("_") {
@@ -1141,30 +1377,49 @@ fn validate_and_compile_queries(
             )
         }
       }
-      if hop.from_fk_col != "id" &&
-        !ctx.columns.contains(@ontology.ColRef::new(from_ent, hop.from_fk_col)) {
-        raise PlanError::UnknownColumn(
+      let (from_co, from_vis) = compute_entity_visible_cols(
+        all_policies, from_ent,
+      )
+      if from_co {
+        raise PlanError::CountOnlyViolation(
+          query=q.name,
           entity=from_ent,
-          col=hop.from_fk_col,
-          context="query_join_fk:\{q.name}",
+          reason="cannot LEFT JOIN from CountOnly entity '\{from_ent}'",
         )
       }
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_join_fk:\{q.name}",
+        q.name,
+        from_ent,
+        hop.from_fk_col,
+        from_vis,
+      )
       if !ctx.entities.contains(hop.target_entity) {
         raise PlanError::UnknownEntity(
           entity=hop.target_entity,
           context="query_join_target:\{q.name}",
         )
       }
-      if hop.target_ref_col != "id" &&
-        !ctx.columns.contains(
-          @ontology.ColRef::new(hop.target_entity, hop.target_ref_col),
-        ) {
-        raise PlanError::UnknownColumn(
+      let (tgt_co, tgt_vis) = compute_entity_visible_cols(
+        all_policies,
+        hop.target_entity,
+      )
+      if tgt_co {
+        raise PlanError::CountOnlyViolation(
+          query=q.name,
           entity=hop.target_entity,
-          col=hop.target_ref_col,
-          context="query_join_ref:\{q.name}",
+          reason="cannot LEFT JOIN CountOnly entity '\{hop.target_entity}'",
         )
       }
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_join_ref:\{q.name}",
+        q.name,
+        hop.target_entity,
+        hop.target_ref_col,
+        tgt_vis,
+      )
       join_entities[hop.join_alias] = hop.target_entity
     }
 
@@ -1642,6 +1897,8 @@ fn validate_and_compile_queries(
       applicable_policies: ReadOnlyArray::from_array(app_policies),
       has_row_excluding_policy,
       is_count_only: count_only_mode,
+      has_non_onlyby_allow,
+      onlyby_param_bindings: ReadOnlyArray::from_array(onlyby_bindings),
       has_erasable_sort_col,
       cursor_fallback_to_immutable_anchor: has_erasable_sort_col,
       nearest_mode,

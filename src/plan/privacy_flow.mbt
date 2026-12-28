@@ -158,27 +158,73 @@ fn stmt_always_patches_target(stmt : @ontology.TransitionStmt) -> Bool {
 }
 
 ///|
-/// Returns true iff an entity's row existence or `_version` is observable to public readers.
-fn entity_existence_or_version_is_public(
+/// Computes the static confidentiality level of a `PolicyExpr` (exhaustive, zero wildcards, `N-14`).
+/// Used to enforce `Q11`/`O2` non-interference on `InteractionDecl.caller_policy` so reading
+/// `Secret` or policy-hidden columns without `declassified_cols` cannot create a public admission oracle.
+fn policy_expr_confidentiality_level(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  pe : @ontology.PolicyExpr,
+  declassified : Map[@ontology.ColRef, Bool],
+) -> Int32 {
+  match pe {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude
+    | @ontology.PolicyExpr::OnlyBy(..) => 0
+    @ontology.PolicyExpr::Predicate(expr)
+    | @ontology.PolicyExpr::IsLive(subject_expr=expr, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr=expr, ..) =>
+      expr_confidentiality_level(ctx, all_policies, expr, declassified)
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
+      max_level(
+        policy_expr_confidentiality_level(ctx, all_policies, a, declassified),
+        policy_expr_confidentiality_level(ctx, all_policies, b, declassified),
+      )
+    @ontology.PolicyExpr::Not(inner) =>
+      policy_expr_confidentiality_level(ctx, all_policies, inner, declassified)
+    @ontology.PolicyExpr::Has(entity~, predicate~) =>
+      max_level(
+        entity_existence_level(all_policies, entity),
+        policy_expr_confidentiality_level(
+          ctx, all_policies, predicate, declassified,
+        ),
+      )
+  }
+}
+
+///|
+/// Computes the confidentiality level of an entity's row existence under disjunctive `OR` policies
+/// (`DEF-C40-03`):
+/// - `0` (Public) when there are no positive row policies OR AT LEAST ONE positive `Allow` / `CountOnly`
+///   policy grants `AllowAll` (so public readers can observe row existence or count);
+/// - `1` (Restricted) when every positive policy restricts rows via a predicate or `OnlyBy`.
+fn entity_existence_level(
   all_policies : Array[@ontology.PolicySpec],
   entity : String,
-) -> Bool {
-  let mut has_restrictive_policy = false
+) -> Int32 {
+  let mut has_positive_policy = false
+  let mut has_public_allow_all = false
   for pol in all_policies {
     if pol.entity != entity {
       continue
     }
     match pol.mode {
-      @ontology.PolicyMode::Allow =>
-        if pol.predicate != @ontology.PolicyExpr::AllowAll {
-          has_restrictive_policy = true
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::CountOnly => {
+        has_positive_policy = true
+        if pol.predicate == @ontology.PolicyExpr::AllowAll {
+          has_public_allow_all = true
         }
-      @ontology.PolicyMode::OnlyBy(..)
-      | @ontology.PolicyMode::CountOnly
-      | @ontology.PolicyMode::OnlyToExclude => has_restrictive_policy = true
+      }
+      @ontology.PolicyMode::OnlyBy(..) => has_positive_policy = true
+      @ontology.PolicyMode::OnlyToExclude => ()
     }
   }
-  !has_restrictive_policy
+  if !has_positive_policy || has_public_allow_all {
+    0
+  } else {
+    1
+  }
 }
 
 ///|
@@ -228,6 +274,7 @@ fn FlowAcc::bump_trigger(
 fn check_stmt_privacy_flow(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
+  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
   inter_name : String,
   decl_name : String,
   target_ent : String,
@@ -256,11 +303,11 @@ fn check_stmt_privacy_flow(
       if is_pure_born {
         FlowAcc::bump_ent(acc.entity_born_pc, target_ent, pc)
         acc.bump_trigger(TriggerNode::Born(entity=target_ent), pc)
-        if pc > 0 &&
-          entity_existence_or_version_is_public(all_policies, target_ent) {
+        let exist_lvl = entity_existence_level(all_policies, target_ent)
+        if pc > exist_lvl {
           raise PlanError::ImplicitConfidentialControlFlowLeak(
             interaction=inter_name,
-            reason="decl '\{decl_name}' conditionally creates row in public entity '\{target_ent}' under confidential control-flow label L_pc=\{pc}",
+            reason="decl '\{decl_name}' conditionally creates row in entity '\{target_ent}' (existence level \{exist_lvl}) under confidential control-flow label L_pc=\{pc}",
           )
         }
       } else {
@@ -298,6 +345,22 @@ fn check_stmt_privacy_flow(
             interaction=inter_name,
             reason="decl '\{decl_name}' writes to '\{target_ent}.\{p.col()}' (level \{tgt_lvl}) with L_pc=\{pc} ⊔ L_rhs=\{rhs_lvl} = \{eff_lvl} without explicit declassification",
           )
+        }
+        // `DEF-C40-03`: Also verify every downstream derived column in Graph 1 transitive closure `F(w)`
+        let src_cr = @ontology.ColRef::new(target_ent, p.col())
+        for dcol in closure_map.get(src_cr).unwrap_or([]) {
+          let d_lvl = target_col_confidentiality_level(
+            ctx,
+            all_policies,
+            dcol.entity,
+            dcol.col,
+          )
+          if eff_lvl > d_lvl {
+            raise PlanError::ImplicitConfidentialControlFlowLeak(
+              interaction=inter_name,
+              reason="decl '\{decl_name}' writes '\{target_ent}.\{p.col()}' (L=\{eff_lvl}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (level \{d_lvl})",
+            )
+          }
         }
         // Check literal state write via Set(LitString(st)) on a state column
         match p.kind() {
@@ -340,22 +403,24 @@ fn check_stmt_privacy_flow(
         }
       }
       check_stmt_privacy_flow(
-        ctx, all_policies, inter_name, decl_name, target_ent, is_pure_born, is_key_or_born,
-        row_selection_is_conditional, then_branch, next_pc, declassified, acc,
+        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, is_pure_born,
+        is_key_or_born, row_selection_is_conditional, then_branch, next_pc, declassified,
+        acc,
       )
       check_stmt_privacy_flow(
-        ctx, all_policies, inter_name, decl_name, target_ent, is_pure_born, is_key_or_born,
-        row_selection_is_conditional, else_branch, next_pc, declassified, acc,
+        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, is_pure_born,
+        is_key_or_born, row_selection_is_conditional, else_branch, next_pc, declassified,
+        acc,
       )
     }
     @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
       check_stmt_privacy_flow(
-        ctx, all_policies, inter_name, decl_name, target_ent, true, true, row_selection_is_conditional,
-        on_born, pc, declassified, acc,
+        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, true,
+        true, row_selection_is_conditional, on_born, pc, declassified, acc,
       )
       check_stmt_privacy_flow(
-        ctx, all_policies, inter_name, decl_name, target_ent, false, true, row_selection_is_conditional,
-        on_existing, pc, declassified, acc,
+        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, false,
+        true, row_selection_is_conditional, on_existing, pc, declassified, acc,
       )
     }
   }
@@ -466,6 +531,7 @@ fn decl_guard_pc(
 fn validate_all_interactions_privacy_flow(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
+  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
 ) -> Unit raise PlanError {
   // Index cascade rules by cause trigger node for fixed-point label propagation
   let rules_by_trigger : Map[TriggerNode, Array[@ontology.CascadeRuleDecl]] = Map([],
@@ -486,6 +552,27 @@ fn validate_all_interactions_privacy_flow(
     let declassified : Map[@ontology.ColRef, Bool] = Map([])
     for dcr in inter.declassified_cols {
       declassified[dcr] = true
+    }
+
+    // `DEF-C40-03`: Include `InteractionDecl.caller_policy` in `L_pc` analysis.
+    // Because `caller_policy` emits a public `AdmissionDenied` error when false, reading any
+    // confidential (`Secret` or policy-hidden/`Personal`) column without `declassified_cols`
+    // creates a public refusal/control-flow oracle (`Q11` + `O2`).
+    let mut base_pc : Int32 = 0
+    match inter.caller_policy {
+      Some(cp) => {
+        let cp_lvl = policy_expr_confidentiality_level(
+          ctx, all_policies, cp, declassified,
+        )
+        if cp_lvl > 0 {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter.name,
+            reason="caller_policy reads confidential column (L_pc=\{cp_lvl}) without explicit declassification, creating a public admission-denial oracle (Q11/O2)",
+          )
+        }
+        base_pc = max_level(base_pc, cp_lvl)
+      }
+      None => ()
     }
 
     let acc : FlowAcc = {
@@ -526,14 +613,15 @@ fn validate_all_interactions_privacy_flow(
       check_stmt_privacy_flow(
         ctx,
         all_policies,
+        closure_map,
         inter.name,
         act.name(),
         act.target_ent(),
         is_pure_born,
         is_key_or_born,
-        cond_sel,
+        cond_sel || base_pc > 0,
         act.body(),
-        g_pc,
+        max_level(base_pc, g_pc),
         declassified,
         acc,
       )
@@ -590,6 +678,7 @@ fn validate_all_interactions_privacy_flow(
           check_stmt_privacy_flow(
             ctx,
             all_policies,
+            closure_map,
             inter.name,
             r.name(),
             r.target_ent(),
@@ -781,6 +870,7 @@ fn resolve_fk_target_entity(
 fn validate_is_live_in_policy_expr(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
+  subject_entities : Array[String],
   context : String,
   host_entity : String?,
   pe : @ontology.PolicyExpr,
@@ -793,20 +883,21 @@ fn validate_is_live_in_policy_expr(
     | @ontology.PolicyExpr::OnlyToExclude => ()
     @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
       validate_is_live_in_policy_expr(
-        ctx, all_policies, context, host_entity, a,
+        ctx, all_policies, subject_entities, context, host_entity, a,
       )
       validate_is_live_in_policy_expr(
-        ctx, all_policies, context, host_entity, b,
+        ctx, all_policies, subject_entities, context, host_entity, b,
       )
     }
     @ontology.PolicyExpr::Not(inner) =>
       validate_is_live_in_policy_expr(
-        ctx, all_policies, context, host_entity, inner,
+        ctx, all_policies, subject_entities, context, host_entity, inner,
       )
     @ontology.PolicyExpr::Has(entity~, predicate~) =>
       validate_is_live_in_policy_expr(
         ctx,
         all_policies,
+        subject_entities,
         context,
         Some(entity),
         predicate,
@@ -820,8 +911,30 @@ fn validate_is_live_in_policy_expr(
         )
       }
       match subject_expr {
-        @ontology.Expr::CallerId => ()
+        @ontology.Expr::CallerId =>
+          // `DEF-C40-04`: Fail-Closed whenever `subject_entities.length() != 1` (never silently
+          // degrade to `IS NOT NULL` and bypass `_erased = TRUE` checks!).
+          if subject_entities.length() != 1 {
+            raise PlanError::CallerNamedSubjectLivenessForbidden(
+              context~,
+              reason="is_live(CallerId) requires exactly 1 declared Personal subject entity (found \{subject_entities.length()}); use PolicyExpr::IsLiveEntity(...) explicitly (Q5)",
+            )
+          }
         @ontology.Expr::TargetCol(entity~, col~) => {
+          match host_entity {
+            Some(he) =>
+              if entity != he {
+                raise PlanError::CallerNamedSubjectLivenessForbidden(
+                  context~,
+                  reason="is_live TargetCol '\{entity}.\{col}' does not belong to host entity '\{he}' (Q5)",
+                )
+              }
+            None =>
+              raise PlanError::CallerNamedSubjectLivenessForbidden(
+                context~,
+                reason="is_live TargetCol '\{entity}.\{col}' requires a host entity row (Q5)",
+              )
+          }
           let (_, host_vis) = compute_entity_visible_cols(all_policies, entity)
           // Check FK column itself is non-Secret and visible
           match ctx.columns.get(@ontology.ColRef::new(entity, col)) {
@@ -918,6 +1031,20 @@ fn validate_is_live_in_policy_expr(
       match subject_expr {
         @ontology.Expr::CallerId => ()
         @ontology.Expr::TargetCol(entity~, col~) => {
+          match host_entity {
+            Some(he) =>
+              if entity != he {
+                raise PlanError::CallerNamedSubjectLivenessForbidden(
+                  context~,
+                  reason="is_live_entity TargetCol '\{entity}.\{col}' does not belong to host entity '\{he}' (Q5)",
+                )
+              }
+            None =>
+              raise PlanError::CallerNamedSubjectLivenessForbidden(
+                context~,
+                reason="is_live_entity TargetCol '\{entity}.\{col}' requires a host entity row (Q5)",
+              )
+          }
           let (_, host_vis) = compute_entity_visible_cols(all_policies, entity)
           match ctx.columns.get(@ontology.ColRef::new(entity, col)) {
             None => raise PlanError::UnknownColumn(entity~, col~, context~)
@@ -1036,18 +1163,42 @@ fn validate_is_live_in_policy_expr(
 }
 
 ///|
+fn encode_subject_path_key(hops : Array[SubjectPathHop]) -> String {
+  if hops.length() == 0 {
+    return ""
+  }
+  let buf = StringBuilder()
+  for i = 0; i < hops.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char('/')
+    }
+    let h = hops[i]
+    buf.write_string(
+      "\{h.from_entity}.\{h.fk_col}->\{h.to_entity}.\{h.parent_ref_col}",
+    )
+  }
+  buf.to_string()
+}
+
+///|
 /// Validates all `FieldSensitivity::Personal(subject_entity~, subject_path~)` declarations
-/// and compiles deterministic cross-database `SubjectErasurePlan`s (`D-09.3`).
+/// and compiles deterministic cross-database `SubjectErasurePlan`s (`D-09.3`, `DEF-C40-01`).
+/// Targets are grouped by `(subject_entity, entity, path_key)` so distinct ownership paths on
+/// the same entity (e.g., `buyer_contact -> ["buyer_id"]` vs `seller_contact -> ["seller_id"]`)
+/// each receive their own exact `UPDATE` statement without losing paths or touching another subject.
 fn build_subject_erasure_plans(
   ctx : CompileCtx,
 ) -> Array[SubjectErasurePlan] raise PlanError {
-  // subject_entity -> (entity -> (personal_cols, path_hops))
   let subject_order : Array[String] = []
   let subject_seen : Map[String, Bool] = Map([])
-  let by_subject_ent_cols : Map[(String, String), Array[String]] = Map([])
-  let by_subject_ent_hops : Map[(String, String), Array[SubjectPathHop]] = Map([])
-  let subject_ents_map : Map[String, Array[String]] = Map([])
-  let subject_ents_seen : Map[(String, String), Bool] = Map([])
+  let by_subject_path_cols : Map[(String, String, String), Array[String]] = Map([],
+  )
+  let by_subject_path_hops : Map[
+    (String, String, String),
+    Array[SubjectPathHop],
+  ] = Map([])
+  let subject_targets_map : Map[String, Array[(String, String)]] = Map([])
+  let subject_targets_seen : Map[(String, String, String), Bool] = Map([])
 
   for ent_name in ctx.entity_names {
     let spec = ctx.entities[ent_name]
@@ -1136,16 +1287,17 @@ fn build_subject_erasure_plans(
           if !subject_seen.contains(subject_entity) {
             subject_seen[subject_entity] = true
             subject_order.push(subject_entity)
-            subject_ents_map[subject_entity] = []
+            subject_targets_map[subject_entity] = []
           }
-          let se_key = (subject_entity, ent_name)
-          if !subject_ents_seen.contains(se_key) {
-            subject_ents_seen[se_key] = true
-            subject_ents_map[subject_entity].push(ent_name)
-            by_subject_ent_cols[se_key] = [c.name]
-            by_subject_ent_hops[se_key] = hops
+          let path_key = encode_subject_path_key(hops)
+          let sep_key = (subject_entity, ent_name, path_key)
+          if !subject_targets_seen.contains(sep_key) {
+            subject_targets_seen[sep_key] = true
+            subject_targets_map[subject_entity].push((ent_name, path_key))
+            by_subject_path_cols[sep_key] = [c.name]
+            by_subject_path_hops[sep_key] = hops
           } else {
-            by_subject_ent_cols[se_key].push(c.name)
+            by_subject_path_cols[sep_key].push(c.name)
           }
         }
         @ontology.FieldSensitivity::Public
@@ -1159,12 +1311,20 @@ fn build_subject_erasure_plans(
 
   for subj in subject_order {
     let targets : Array[SubjectErasureTarget] = []
-    let ent_list = subject_ents_map.get(subj).unwrap_or([])
-    ent_list.sort_by(String::lexical_compare)
-    for ent_name in ent_list {
-      let se_key = (subj, ent_name)
-      let pcols = by_subject_ent_cols.get(se_key).unwrap_or([])
-      let hops = by_subject_ent_hops.get(se_key).unwrap_or([])
+    let target_list = subject_targets_map.get(subj).unwrap_or([])
+    target_list.sort_by(fn(a, b) {
+      let c1 = a.0.lexical_compare(b.0)
+      if c1 != 0 {
+        c1
+      } else {
+        a.1.lexical_compare(b.1)
+      }
+    })
+    for pair in target_list {
+      let (ent_name, path_key) = pair
+      let sep_key = (subj, ent_name, path_key)
+      let pcols = by_subject_path_cols.get(sep_key).unwrap_or([])
+      let hops = by_subject_path_hops.get(sep_key).unwrap_or([])
       targets.push({
         entity: ent_name,
         personal_cols: ReadOnlyArray::from_array(pcols),

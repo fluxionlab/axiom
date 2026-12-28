@@ -169,6 +169,8 @@ pub(all) struct CompiledQueryPlan {
   applicable_policies : ReadOnlyArray[@ontology.PolicySpec]
   has_row_excluding_policy : Bool
   is_count_only : Bool
+  has_non_onlyby_allow : Bool
+  onlyby_param_bindings : ReadOnlyArray[(String, String)]
   has_erasable_sort_col : Bool
   cursor_fallback_to_immutable_anchor : Bool
   nearest_mode : NearestExecutionMode?

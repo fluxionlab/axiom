@@ -2073,7 +2073,7 @@ async test "m04_s41_06_paired_world: PG 18.7 multi-interaction sequence indistin
           @ontology.PolicySpec::new(
             name="pol_own_tenant",
             entity="pw_doc",
-            shows_cols=["tenant_id", "grp", "title", "emb"],
+            shows_cols=["tenant_id", "grp", "title", "emb", "_version"],
             predicate=@ontology.PolicyExpr::Predicate(
               @ontology.Expr::Binary(
                 @ontology.BinaryOp::Eq,
@@ -2085,7 +2085,9 @@ async test "m04_s41_06_paired_world: PG 18.7 multi-interaction sequence indistin
           @ontology.PolicySpec::new(
             name="pol_admin_note",
             entity="pw_doc",
-            shows_cols=["tenant_id", "grp", "title", "private_note", "emb"],
+            shows_cols=[
+              "tenant_id", "grp", "title", "private_note", "emb", "_version",
+            ],
             predicate=@ontology.PolicyExpr::Predicate(
               @ontology.Expr::Binary(
                 @ontology.BinaryOp::Eq,

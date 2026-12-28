@@ -602,6 +602,7 @@ pub fn compile_idempotency_table_ddl() -> String {
     #|  "subject_id" TEXT COLLATE "C",
     #|  "outcome_json" TEXT NOT NULL,
     #|  "created_at_ms" BIGINT NOT NULL,
+    #|  "tx_id" BIGINT NOT NULL DEFAULT 0,
     #|  PRIMARY KEY ("interaction_name", "idempotency_key", "caller_id")
     #|)
   )

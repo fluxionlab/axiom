@@ -487,6 +487,7 @@ fn validate_kp_source_stream(
 ///|
 fn validate_and_build_graph1(
   ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
 ) -> (
   DerivedGraphPlan,
   Map[@ontology.ColRef, Array[@ontology.ColRef]],
@@ -1020,14 +1021,28 @@ fn validate_and_build_graph1(
   }
 
   // O1: Enforce derived column (`SameRowScalar`, `GroupAggregate`, `Extremum`, `Lookup`,
-  // `KeyedProjection`) sensitivity inheritance along the full Graph 1 topological order (`D-09.2` O1).
+  // `KeyedProjection`) sensitivity AND `shows_cols` policy-visibility inheritance along the full
+  // Graph 1 topological order (`D-09.2` O1, `DEF-C40-03`).
+  let empty_declass : Map[@ontology.ColRef, Bool] = Map([])
   for dn in topo {
     let target_sens = match ctx.columns.get(dn) {
       Some(cdecl) => cdecl.sensitivity
       None => @ontology.FieldSensitivity::Public
     }
+    let is_same_row_scalar = match ctx.derived_defs.get(dn) {
+      Some(@ontology.DerivedDef::SameRowScalar(..)) => true
+      _ => false
+    }
+    let tgt_lvl = col_confidentiality_level(
+      ctx,
+      all_policies,
+      dn.entity,
+      dn.col,
+      empty_declass,
+    )
     for src in direct_deps_map.get(dn).unwrap_or([]) {
-      let src_sens = match ctx.columns.get(src) {
+      let src_decl_opt = ctx.columns.get(src)
+      let src_sens = match src_decl_opt {
         Some(sc) => sc.sensitivity
         None => @ontology.FieldSensitivity::Public
       }
@@ -1068,6 +1083,46 @@ fn validate_and_build_graph1(
               )
           }
         @ontology.FieldSensitivity::Public => ()
+      }
+      // Also enforce policy-visibility confidentiality lattice (`shows_cols` hidden base columns
+      // cannot flow into publicly visible derived columns; pure Public `ImmutableRef` join keys on
+      // cross-table aggregates/lookups remain structural addressing keys).
+      let is_cross_table_public_structural_ref = if is_same_row_scalar {
+        false
+      } else {
+        match src_decl_opt {
+          Some(sc) =>
+            match (sc.role, sc.sensitivity) {
+              (
+                @ontology.ColumnRoleKind::ImmutableRef(..),
+                @ontology.FieldSensitivity::Public,
+              ) => true
+              _ => false
+            }
+          None => false
+        }
+      }
+      if !is_cross_table_public_structural_ref {
+        let src_lvl = col_confidentiality_level(
+          ctx,
+          all_policies,
+          src.entity,
+          src.col,
+          empty_declass,
+        )
+        if src_lvl > tgt_lvl {
+          raise PlanError::DerivedSensitivityLeak(
+            entity=dn.entity,
+            col=dn.col,
+            source_entity=src.entity,
+            source_col=src.col,
+            required_sensitivity=if src_lvl >= 2 {
+              "Secret"
+            } else {
+              "PolicyHidden"
+            },
+          )
+        }
       }
     }
   }
