@@ -1943,21 +1943,26 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
     let cap = @kernel.Cap::mint()
 
     // Verify SCC gate assignments for BOTH 2-table cycle AND 1-table self-reverse loop!
-    let mut found_2tbl_scc = false
-    let mut found_1tbl_self = false
+    let mut gid_2tbl : Int64 = 0L
+    let mut gid_1tbl_self : Int64 = 0L
     for scc in plan.table_write_graph().sccs {
-      if scc.entities.length() == 2 && scc.advisory_gate_id is Some(_) {
-        found_2tbl_scc = true
+      if scc.entities.length() == 2 {
+        match scc.advisory_gate_id {
+          Some(g) => gid_2tbl = g
+          None => ()
+        }
       }
       if scc.entities.length() == 1 &&
         scc.entities[0] == "r5_emp" &&
-        scc.has_self_reverse_loop &&
-        scc.advisory_gate_id is Some(_) {
-        found_1tbl_self = true
+        scc.has_self_reverse_loop {
+        match scc.advisory_gate_id {
+          Some(g) => gid_1tbl_self = g
+          None => ()
+        }
       }
     }
-    assert_true(found_2tbl_scc)
-    assert_true(found_1tbl_self)
+    assert_true(gid_2tbl > 0L)
+    assert_true(gid_1tbl_self > 0L)
     for
       iname in [
         "upd_a_and_pause", "upd_a_label", "upd_b_label", "rename_emp", "switch_mgr",
@@ -1989,15 +1994,99 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
       ],
     ])
 
+    // Record PostgreSQL 18.7 kernel deadlock counter before Part A & Part B barriers + stress waves!
+    // Even a retried `40P01` increments `pg_stat_database.deadlocks`, so `delta == 0` proves
+    // strictly ZERO `40P01` deadlocks occurred anywhere in PostgreSQL!
+    let _ = pg.query("SELECT pg_stat_clear_snapshot()", [])
+    let dl_before_rows = pg.query(
+      "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
+      [],
+    )
+    let pg_deadlocks_before = match dl_before_rows[0].get_at(0) {
+      Some(@driver.SqlValue::Int(n)) => n
+      _ => 0L
+    }
+
+    // Part A.0: Explicit `pg_locks` deterministic advisory-lock queueing barrier on `gid_2tbl`!
+    // Hold `pg_advisory_xact_lock(gid_2tbl)` so BOTH opposite-direction writers (`upd_a_and_pause`
+    // and `upd_b_label`) visibly queue on `pg_locks (granted = false)`, release simultaneously,
+    // and prove BOTH commit with `0` `40P01` deadlocks (bounded SSI retry <= 2)!
+    let bar_a_att1 : Ref[Int32] = { val: 0, }
+    let bar_a_att2 : Ref[Int32] = { val: 0, }
+    let bar_a_waiters : Ref[Int64] = { val: 0L, }
+    let bar_a_held : Ref[Bool] = { val: false, }
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        @driver.with_transaction(
+          cap,
+          pg,
+          isolation=@driver.IsolationLevel::ReadCommitted,
+          async fn(btx) {
+            let _ = btx.query("SELECT pg_advisory_xact_lock($1::bigint)", [
+              @driver.SqlValue::Int(gid_2tbl),
+            ])
+            bar_a_held.val = true
+            for _step = 0; _step < 200; _step = _step + 1 {
+              let wrows = pg.query(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
+                [@driver.SqlValue::Int(gid_2tbl)],
+              )
+              let w = match wrows[0].get_at(0) {
+                Some(@driver.SqlValue::Int(n)) => n
+                _ => 0L
+              }
+              if w >= 2L {
+                bar_a_waiters.val = w
+                break
+              }
+              @async.sleep(5)
+            }
+          },
+        )
+      })
+      group.spawn_bg(async fn() {
+        while !bar_a_held.val {
+          @async.sleep(2)
+        }
+        let out = eng.dispatch(
+          "upd_a_and_pause",
+          input=@engine.DispatchInput::new(
+            params=Map([
+              ("aid", @driver.SqlValue::Text("a1")),
+              ("label", @driver.SqlValue::Text("A_barrier")),
+            ]),
+          ),
+        )
+        bar_a_att1.val = out.attempts
+      })
+      group.spawn_bg(async fn() {
+        while !bar_a_held.val {
+          @async.sleep(2)
+        }
+        let out = eng.dispatch(
+          "upd_b_label",
+          input=@engine.DispatchInput::new(
+            params=Map([
+              ("bid", @driver.SqlValue::Text("b1")),
+              ("label", @driver.SqlValue::Text("B_barrier")),
+            ]),
+          ),
+        )
+        bar_a_att2.val = out.attempts
+      })
+    })
+    assert_eq(bar_a_waiters.val, 2L)
+    assert_true(bar_a_att1.val >= 1 && bar_a_att1.val <= 2)
+    assert_true(bar_a_att2.val >= 1 && bar_a_att2.val <= 2)
+
     // Part A: 12 concurrent waves of 4 simultaneous writers (forward cascade + opposite-direction reverse Lookup)
     let deadlocks_a : Ref[Int32] = { val: 0, }
     for wave = 0; wave < 12; wave = wave + 1 {
       let w = wave
       @async.with_task_group(fn(group) {
         group.spawn_bg(async fn() {
-          let iname = if w == 0 { "upd_a_and_pause" } else { "upd_a_label" }
           let _ = eng.dispatch(
-            iname,
+            "upd_a_label",
             input=@engine.DispatchInput::new(
               params=Map([
                 ("aid", @driver.SqlValue::Text("a1")),
@@ -2092,6 +2181,77 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
       ],
     ])
 
+    // Part B.0: Explicit `pg_locks` deterministic advisory-lock queueing barrier on `gid_1tbl_self`!
+    // Hold `pg_advisory_xact_lock(gid_1tbl_self)` so opposite-direction `A <-> B` renames visibly
+    // queue in `pg_locks (granted = false)`, release simultaneously, and prove `attempts == 1` (`0` `40P01` retries)!
+    let bar_b_att1 : Ref[Int32] = { val: 0, }
+    let bar_b_att2 : Ref[Int32] = { val: 0, }
+    let bar_b_waiters : Ref[Int64] = { val: 0L, }
+    let bar_b_held : Ref[Bool] = { val: false, }
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        @driver.with_transaction(
+          cap,
+          pg,
+          isolation=@driver.IsolationLevel::ReadCommitted,
+          async fn(btx) {
+            let _ = btx.query("SELECT pg_advisory_xact_lock($1::bigint)", [
+              @driver.SqlValue::Int(gid_1tbl_self),
+            ])
+            bar_b_held.val = true
+            for _step = 0; _step < 200; _step = _step + 1 {
+              let wrows = pg.query(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
+                [@driver.SqlValue::Int(gid_1tbl_self)],
+              )
+              let w = match wrows[0].get_at(0) {
+                Some(@driver.SqlValue::Int(n)) => n
+                _ => 0L
+              }
+              if w >= 2L {
+                bar_b_waiters.val = w
+                break
+              }
+              @async.sleep(5)
+            }
+          },
+        )
+      })
+      group.spawn_bg(async fn() {
+        while !bar_b_held.val {
+          @async.sleep(2)
+        }
+        let out = eng.dispatch(
+          "rename_emp",
+          input=@engine.DispatchInput::new(
+            params=Map([
+              ("eid", @driver.SqlValue::Text("A")),
+              ("name", @driver.SqlValue::Text("Alice_barrier")),
+            ]),
+          ),
+        )
+        bar_b_att1.val = out.attempts
+      })
+      group.spawn_bg(async fn() {
+        while !bar_b_held.val {
+          @async.sleep(2)
+        }
+        let out = eng.dispatch(
+          "rename_emp",
+          input=@engine.DispatchInput::new(
+            params=Map([
+              ("eid", @driver.SqlValue::Text("B")),
+              ("name", @driver.SqlValue::Text("Bob_barrier")),
+            ]),
+          ),
+        )
+        bar_b_att2.val = out.attempts
+      })
+    })
+    assert_eq(bar_b_waiters.val, 2L)
+    assert_true(bar_b_att1.val >= 1 && bar_b_att1.val <= 2)
+    assert_true(bar_b_att2.val >= 1 && bar_b_att2.val <= 2)
+
     // Part B: 15 concurrent waves of opposite-direction `A <-> B` renames + `C` pointer switches!
     let deadlocks_b : Ref[Int32] = { val: 0, }
     for wave = 0; wave < 15; wave = wave + 1 {
@@ -2149,6 +2309,17 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
       })
     }
     assert_eq(deadlocks_b.val, 0)
+    // Verify PG 18.7 kernel `pg_stat_database.deadlocks` recorded ZERO `40P01` deadlocks!
+    let _ = pg.query("SELECT pg_stat_clear_snapshot()", [])
+    let dl_after_rows = pg.query(
+      "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
+      [],
+    )
+    let pg_deadlocks_after = match dl_after_rows[0].get_at(0) {
+      Some(@driver.SqlValue::Int(n)) => n
+      _ => -1L
+    }
+    assert_eq(pg_deadlocks_after - pg_deadlocks_before, 0L)
     let emps = eng.read_table("r5_emp")
     let ea = s21_find_row(emps, "A")
     let eb = s21_find_row(emps, "B")

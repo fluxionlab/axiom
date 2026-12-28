@@ -172,6 +172,46 @@ fn sql_value_as_string(v : @driver.SqlValue) -> String? {
 }
 
 ///|
+/// Formats a `SqlValue` into its canonical key string aligned with PostgreSQL's `col::text`
+/// representation for `col_ty`: in particular, `ColumnValueType::Decimal(scale~)` values are
+/// rescaled to the column's declared `scale` (e.g. `10` at scale 0 -> `"10.00"` at scale 2,
+/// `-0` -> `"0.00"`), guaranteeing bit-for-bit Mode C / Mode D hash parity (`DEF-C29-05`).
+fn sql_value_as_canonical_key_string(
+  v : @driver.SqlValue,
+  col_ty : @ontology.ColumnValueType?,
+) -> String? {
+  if v.is_null() {
+    return None
+  }
+  match col_ty {
+    Some(@ontology.ColumnValueType::Decimal(scale~, ..)) =>
+      match sql_value_as_decimal_pair(v) {
+        Some((u, s)) => {
+          let zero = @bigint.BigInt::from_int(0)
+          let norm = if s == scale {
+            let u_norm = if u == zero { zero } else { u }
+            @driver.SqlValue::decimal_from_unscaled(u_norm, scale~)
+          } else {
+            decimal_div_round_bigint(
+              u,
+              s,
+              1L,
+              scale,
+              @ontology.RoundingMode::HalfUp,
+            )
+          }
+          match norm.as_decimal_unscaled() {
+            Some((nu, ns)) => Some(decimal_unscaled_to_pg_string(nu, ns))
+            None => sql_value_as_string(norm)
+          }
+        }
+        None => sql_value_as_string(v)
+      }
+    _ => sql_value_as_string(v)
+  }
+}
+
+///|
 fn sql_value_as_int64(v : @driver.SqlValue) -> Int64? {
   match v {
     @driver.SqlValue::Int(n) => Some(n)

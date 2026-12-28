@@ -495,6 +495,7 @@ fn validate_and_build_graph1(
   let direct_deps_map : Map[@ontology.ColRef, Array[@ontology.ColRef]] = Map([])
   let derived_nodes : Array[@ontology.ColRef] = []
   let host_kp_keys : Map[String, ReadOnlyArray[String]] = Map([])
+  let host_kp_cols : Map[String, Array[@ontology.ColRef]] = Map([])
 
   for ent_name in ctx.entity_names {
     let ent_spec = ctx.entities[ent_name]
@@ -848,6 +849,72 @@ fn validate_and_build_graph1(
       ctx.derived_defs[target_cr] = d.def()
       direct_deps_map[target_cr] = deps
       derived_nodes.push(target_cr)
+      match d.def() {
+        @ontology.DerivedDef::KeyedProjection(..) =>
+          match host_kp_cols.get(d.entity()) {
+            Some(arr) => arr.push(target_cr)
+            None => host_kp_cols[d.entity()] = [target_cr]
+          }
+        _ => ()
+      }
+    }
+  }
+
+  // Row-existence dependencies for `KeyedProjection` entities: any derived column
+  // (`Lookup`, `GroupAggregate`, `Extremum`, or chained `KeyedProjection`) that reads
+  // a `KeyedProjection` entity `P` (even via a non-derived key column like `P.sku` or `P.id`)
+  // depends on `P`'s `KeyedProjection` columns so Graph 1 topological order, `closure_of`,
+  // Mode C fallback, and Mode D snapshot loading all propagate KP births/deletes completely.
+  if host_kp_cols.length() > 0 {
+    for target_cr in derived_nodes {
+      let deps = direct_deps_map[target_cr]
+      let seen : Map[@ontology.ColRef, Bool] = Map([])
+      for dep in deps {
+        seen[dep] = true
+      }
+      let ref_kp_ents : Array[String] = []
+      match ctx.derived_defs.get(target_cr) {
+        Some(@ontology.DerivedDef::Lookup(target_entity~, ..)) =>
+          if target_entity != target_cr.entity &&
+            host_kp_cols.contains(target_entity) {
+            ref_kp_ents.push(target_entity)
+          }
+        Some(
+          @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
+          | @ontology.DerivedDef::Extremum(source_entity~, ..),
+        ) =>
+          if source_entity != target_cr.entity &&
+            host_kp_cols.contains(source_entity) {
+            ref_kp_ents.push(source_entity)
+          }
+        Some(
+          @ontology.DerivedDef::KeyedProjection(
+            source_entity~,
+            extra_sources~,
+            ..
+          ),
+        ) => {
+          if source_entity != target_cr.entity &&
+            host_kp_cols.contains(source_entity) {
+            ref_kp_ents.push(source_entity)
+          }
+          for es in extra_sources {
+            if es.source_entity != target_cr.entity &&
+              host_kp_cols.contains(es.source_entity) {
+              ref_kp_ents.push(es.source_entity)
+            }
+          }
+        }
+        _ => ()
+      }
+      if ref_kp_ents.length() > 0 {
+        for kp_ent in ref_kp_ents {
+          for kp_cr in host_kp_cols.get(kp_ent).unwrap_or([]) {
+            add_col_if_new(seen, deps, kp_cr)
+          }
+        }
+        deps.sort()
+      }
     }
   }
 

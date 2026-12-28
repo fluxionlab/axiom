@@ -146,7 +146,7 @@ fn build_table_write_graph(
         has_self_loop = true
       }
     }
-    let needs_gate = ents.length() >= 2 || (ents.length() == 1 && has_self_loop)
+    let needs_gate = ents.length() >= 2 || has_self_loop
     let gate_id : Int64? = if needs_gate {
       let gid = next_gate_id
       next_gate_id = next_gate_id + 1L
@@ -250,8 +250,7 @@ fn compute_required_scc_gates(
             }
           }
         }
-        if (scc.entities.length() >= 2 && hit_count >= 2) ||
-          (scc.entities.length() == 1 && hit_self_loop) {
+        if (scc.entities.length() >= 2 && hit_count >= 2) || hit_self_loop {
           if !gate_seen.contains(gid) {
             gate_seen[gid] = true
             gates.push(gid)

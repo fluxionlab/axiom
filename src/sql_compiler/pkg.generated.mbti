@@ -83,6 +83,8 @@ pub fn compile_layer_end_gate_op(@ontology.GateDecl, Map[@ontology.ColRef, @onto
 
 pub fn compile_lookup_multi_refresh_sql(String, String, String, String, ReadOnlyArray[(String, String)]) -> String
 
+pub fn compile_lookup_multi_reverse_nullify_sql(String, String, String, String, ReadOnlyArray[String], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
+
 pub fn compile_lookup_multi_reverse_refresh_sql(String, String, String, String, ReadOnlyArray[(String, String)]) -> String
 
 pub fn compile_lookup_refresh_op(String, String, String, String, String, String) -> SqlPlanOp

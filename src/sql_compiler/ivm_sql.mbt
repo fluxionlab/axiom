@@ -1473,6 +1473,36 @@ pub fn compile_lookup_multi_reverse_refresh_sql(
 }
 
 ///|
+/// Compiles multi-column reverse `Lookup` nullification SQL when `KeyedProjection` target rows
+/// are physically deleted (net Z-Set multiplicity <= 0): locks matching hosts in
+/// `h."id" COLLATE "C" ASC FOR NO KEY UPDATE OF h` order, increments `host."_version"` ONCE,
+/// sets all materialized `derived_cols` to `NULL`, and returns `(_row_id, _new_ver)` (`0 Seq Scan`).
+/// Bound param: `$1` = typed array of deleted `parent_ref_col` values (`<pref_arr_ty>`).
+pub fn compile_lookup_multi_reverse_nullify_sql(
+  host_entity : String,
+  child_fk_col : String,
+  target_entity : String,
+  parent_ref_col : String,
+  derived_cols : ReadOnlyArray[String],
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> String {
+  let host_tbl = quote_pg_ident(host_entity)
+  let cfk = quote_pg_ident(child_fk_col)
+  let (_, pref_arr_ty, _) = col_pg_types(
+    target_entity, parent_ref_col, col_types,
+  )
+  let set_buf = StringBuilder()
+  for i = 0; i < derived_cols.length(); i = i + 1 {
+    if i > 0 {
+      set_buf.write_string(", ")
+    }
+    let dcol = quote_pg_ident(derived_cols[i])
+    set_buf.write_string("\{dcol} = NULL")
+  }
+  "WITH del_refs AS (SELECT DISTINCT u._ref FROM UNNEST($1::\{pref_arr_ty}) AS u(_ref)), locked AS (SELECT h.\"id\" AS host_id FROM \{host_tbl} AS h WHERE h.\{cfk} = ANY(ARRAY(SELECT _ref FROM del_refs)) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \{host_tbl} AS host SET \"_version\" = host.\"_version\" + 1, \{set_buf.to_string()} FROM locked WHERE host.\"id\" = locked.host_id AND host.\"id\" = ANY(ARRAY(SELECT host_id FROM locked)) RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver"
+}
+
+///|
 /// Returns all `KeyedProjection` derived column descriptors on `host_spec` along with its
 /// aligned natural key columns.
 pub fn kp_entity_columns(
@@ -1805,19 +1835,33 @@ pub fn compile_set_kp_delta_cte(
     }
   }
 
-  // Collect all `(col_name, col_type, value_expr, reducer, filter)` streams from `src_entity`
-  let streams : Array[
-    (
-      String,
-      @ontology.ColumnValueType,
-      @ontology.Expr,
-      @ontology.ProjectionReducer?,
-      @ontology.Expr?,
-    ),
-  ] = []
+  // Group all matching `(value_expr, reducer, filter)` streams from `src_entity` by target column `d.col()`
+  // so multiple filtered streams from the SAME source entity merge into ONE target column assignment (`DEF-C29-03`).
+  let col_order : Array[String] = []
+  let col_type_for_col : Map[String, @ontology.ColumnValueType] = Map([])
+  let col_streams_map : Map[
+    String,
+    Array[(@ontology.Expr, @ontology.ProjectionReducer?, @ontology.Expr?)],
+  ] = Map([])
   let host_col_types : Map[String, @ontology.ColumnValueType] = Map([])
   for c in host_spec.columns() {
     host_col_types[c.name] = c.value_type
+  }
+  fn push_col_stream(
+    cname : String,
+    cty : @ontology.ColumnValueType,
+    vexpr : @ontology.Expr,
+    red : @ontology.ProjectionReducer?,
+    flt : @ontology.Expr?,
+  ) -> Unit {
+    match col_streams_map.get(cname) {
+      Some(arr) => arr.push((vexpr, red, flt))
+      None => {
+        col_order.push(cname)
+        col_type_for_col[cname] = cty
+        col_streams_map[cname] = [(vexpr, red, flt)]
+      }
+    }
   }
   for d in host_spec.derived() {
     match d.def() {
@@ -1833,18 +1877,18 @@ pub fn compile_set_kp_delta_cte(
           .get(d.col())
           .unwrap_or(@ontology.ColumnValueType::Int64)
         if source_entity == src_entity {
-          streams.push((d.col(), cty, value_expr, reducer, filter))
+          push_col_stream(d.col(), cty, value_expr, reducer, filter)
         }
         for es in extra_sources {
           if es.source_entity == src_entity {
-            streams.push((d.col(), cty, es.value_expr, es.reducer, es.filter))
+            push_col_stream(d.col(), cty, es.value_expr, es.reducer, es.filter)
           }
         }
       }
       _ => ()
     }
   }
-  if streams.length() == 0 {
+  if col_order.length() == 0 {
     return None
   }
 
@@ -1902,41 +1946,61 @@ pub fn compile_set_kp_delta_cte(
     "\"_version\" = \{host_tbl}.\"_version\" + 1, \{mcol} = \{host_tbl}.\{mcol} + EXCLUDED.\{mcol}",
   )
 
-  for si = 0; si < streams.length(); si = si + 1 {
-    let (cname, cty, val_expr, reducer, filter) = streams[si]
+  for ci = 0; ci < col_order.length(); ci = ci + 1 {
+    let cname = col_order[ci]
+    let cty = col_type_for_col[cname]
+    let cstreams = col_streams_map[cname]
     let cq = quote_pg_ident(cname)
-    let new_act = match filter {
-      Some(f) =>
-        "((\{compile_expr_sql(f, table_alias="u", col_types~, subst_map=new_subst)}) IS TRUE)"
-      None => "TRUE"
-    }
-    let old_act = if is_birth {
-      "FALSE"
-    } else {
-      match filter {
+
+    let col_new_acts : Array[String] = []
+    let col_old_acts : Array[String] = []
+    let col_row_mults : Array[String] = []
+    for st in cstreams {
+      let filter = st.2
+      let new_act = match filter {
         Some(f) =>
-          "((\{compile_expr_sql(f, table_alias="u", col_types~, subst_map=old_subst)}) IS TRUE)"
+          "((\{compile_expr_sql(f, table_alias="u", col_types~, subst_map=new_subst)}) IS TRUE)"
         None => "TRUE"
       }
+      let old_act = if is_birth {
+        "FALSE"
+      } else {
+        match filter {
+          Some(f) =>
+            "((\{compile_expr_sql(f, table_alias="u", col_types~, subst_map=old_subst)}) IS TRUE)"
+          None => "TRUE"
+        }
+      }
+      let row_mult = if is_birth {
+        "(CASE WHEN \{new_act} THEN 1::bigint ELSE 0::bigint END)"
+      } else {
+        "((CASE WHEN \{new_act} THEN 1::bigint ELSE 0::bigint END) - (CASE WHEN \{old_act} THEN 1::bigint ELSE 0::bigint END))"
+      }
+      col_new_acts.push(new_act)
+      col_old_acts.push(old_act)
+      col_row_mults.push(row_mult)
+      mult_terms.push(row_mult)
     }
-    let row_mult = if is_birth {
-      "(CASE WHEN \{new_act} THEN 1::bigint ELSE 0::bigint END)"
-    } else {
-      "((CASE WHEN \{new_act} THEN 1::bigint ELSE 0::bigint END) - (CASE WHEN \{old_act} THEN 1::bigint ELSE 0::bigint END))"
-    }
-    mult_terms.push(row_mult)
 
-    match reducer {
+    match cstreams[0].1 {
       Some(@ontology.ProjectionReducer::Count) => {
-        agg_sels.push("SUM(\{row_mult})::bigint AS _d\{si}")
-        having_terms.push("SUM(\{row_mult}) <> 0")
+        let sum_buf = StringBuilder()
+        for m = 0; m < col_row_mults.length(); m = m + 1 {
+          if m > 0 {
+            sum_buf.write_string(" + ")
+          }
+          sum_buf.write_string(col_row_mults[m])
+        }
+        let col_mult_expr = sum_buf.to_string()
+        agg_sels.push("SUM(\{col_mult_expr})::bigint AS _d\{ci}")
+        having_terms.push("SUM(\{col_mult_expr}) <> 0")
         ins_cols_buf.write_string(", \{cq}")
-        ins_vals_buf.write_string(", d._d\{si}")
+        ins_vals_buf.write_string(", d._d\{ci}")
         upd_set_buf.write_string(
           ", \{cq} = COALESCE(\{host_tbl}.\{cq}, 0) + EXCLUDED.\{cq}",
         )
       }
-      Some(@ontology.ProjectionReducer::Sum(se)) => {
+      Some(@ontology.ProjectionReducer::Sum(_)) => {
         let is_dec = match cty {
           @ontology.ColumnValueType::Decimal(..) => true
           _ => false
@@ -1945,34 +2009,48 @@ pub fn compile_set_kp_delta_cte(
           @ontology.ColumnValueType::Decimal(scale~, ..) => Some(scale)
           _ => None
         }
-        let ne = compile_expr_sql(
-          se,
-          table_alias="u",
-          col_types~,
-          subst_map=new_subst,
-          target_div_scale~,
-        )
         let cast_ty = if is_dec { "numeric" } else { "bigint" }
-        let sum_term = if is_birth {
-          "(CASE WHEN \{new_act} THEN COALESCE((\{ne})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END)"
-        } else {
-          let oe = compile_expr_sql(
+        let sum_buf = StringBuilder()
+        for m = 0; m < cstreams.length(); m = m + 1 {
+          let se = match cstreams[m].1 {
+            Some(@ontology.ProjectionReducer::Sum(e)) => e
+            _ => cstreams[m].0
+          }
+          let new_act = col_new_acts[m]
+          let old_act = col_old_acts[m]
+          let ne = compile_expr_sql(
             se,
             table_alias="u",
             col_types~,
-            subst_map=old_subst,
+            subst_map=new_subst,
             target_div_scale~,
           )
-          "((CASE WHEN \{new_act} THEN COALESCE((\{ne})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END) - (CASE WHEN \{old_act} THEN COALESCE((\{oe})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END))"
+          let sum_term = if is_birth {
+            "(CASE WHEN \{new_act} THEN COALESCE((\{ne})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END)"
+          } else {
+            let oe = compile_expr_sql(
+              se,
+              table_alias="u",
+              col_types~,
+              subst_map=old_subst,
+              target_div_scale~,
+            )
+            "((CASE WHEN \{new_act} THEN COALESCE((\{ne})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END) - (CASE WHEN \{old_act} THEN COALESCE((\{oe})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END))"
+          }
+          if m > 0 {
+            sum_buf.write_string(" + ")
+          }
+          sum_buf.write_string(sum_term)
         }
-        agg_sels.push("SUM(\{sum_term})::\{cast_ty} AS _d\{si}")
-        having_terms.push("SUM(\{sum_term}) <> 0")
+        let col_sum_expr = sum_buf.to_string()
+        agg_sels.push("SUM(\{col_sum_expr})::\{cast_ty} AS _d\{ci}")
+        having_terms.push("SUM(\{col_sum_expr}) <> 0")
         match cty {
           @ontology.ColumnValueType::Decimal(precision~, scale~) => {
             let acc_q = quote_pg_ident(acc_sum_col_name(cname))
             ins_cols_buf.write_string(", \{acc_q}, \{cq}")
             ins_vals_buf.write_string(
-              ", d._d\{si}, CAST(d._d\{si} AS NUMERIC(\{precision}, \{scale}))",
+              ", d._d\{ci}, CAST(d._d\{ci} AS NUMERIC(\{precision}, \{scale}))",
             )
             upd_set_buf.write_string(
               ", \{acc_q} = \{host_tbl}.\{acc_q} + EXCLUDED.\{acc_q}, \{cq} = CAST((\{host_tbl}.\{acc_q} + EXCLUDED.\{acc_q}) AS NUMERIC(\{precision}, \{scale}))",
@@ -1980,7 +2058,7 @@ pub fn compile_set_kp_delta_cte(
           }
           _ => {
             ins_cols_buf.write_string(", \{cq}")
-            ins_vals_buf.write_string(", d._d\{si}")
+            ins_vals_buf.write_string(", d._d\{ci}")
             upd_set_buf.write_string(
               ", \{cq} = COALESCE(\{host_tbl}.\{cq}, 0) + EXCLUDED.\{cq}",
             )
@@ -1992,37 +2070,71 @@ pub fn compile_set_kp_delta_cte(
           @ontology.ColumnValueType::Decimal(scale~, ..) => Some(scale)
           _ => None
         }
-        let ne = compile_expr_sql(
-          val_expr,
-          table_alias="u",
-          col_types~,
-          subst_map=new_subst,
-          target_div_scale~,
-        )
-        let is_trivial_fd1 = expr_only_reads_kp_keys(
-          val_expr, src_entity, key_cols,
-        )
-        if is_trivial_fd1 {
-          agg_sels.push("(ARRAY_AGG(\{ne}))[1] AS _v\{si}")
+        let mut all_fd1 = true
+        for st in cstreams {
+          if !expr_only_reads_kp_keys(st.0, src_entity, key_cols) {
+            all_fd1 = false
+            break
+          }
+        }
+        if all_fd1 {
+          let ne0 = compile_expr_sql(
+            cstreams[0].0,
+            table_alias="u",
+            col_types~,
+            subst_map=new_subst,
+            target_div_scale~,
+          )
+          agg_sels.push("(ARRAY_AGG(\{ne0}))[1] AS _v\{ci}")
           ins_cols_buf.write_string(", \{cq}")
-          ins_vals_buf.write_string(", d._v\{si}")
+          ins_vals_buf.write_string(", d._v\{ci}")
           // Under FD-1, key_cols are immutable so value never changes on DO UPDATE
         } else {
-          let has_expr = if is_birth {
-            "BOOL_OR(\{new_act})"
-          } else {
-            "BOOL_OR(\{new_act} OR \{old_act})"
+          let has_cond_buf = StringBuilder()
+          let val_parts : Array[String] = []
+          for m = 0; m < cstreams.length(); m = m + 1 {
+            let ne = compile_expr_sql(
+              cstreams[m].0,
+              table_alias="u",
+              col_types~,
+              subst_map=new_subst,
+              target_div_scale~,
+            )
+            let new_act = col_new_acts[m]
+            let old_act = col_old_acts[m]
+            if m > 0 {
+              has_cond_buf.write_string(" OR ")
+            }
+            if is_birth {
+              has_cond_buf.write_string(new_act)
+            } else {
+              has_cond_buf.write_string("(\{new_act} OR \{old_act})")
+            }
+            val_parts.push("(ARRAY_AGG(\{ne}) FILTER (WHERE \{new_act}))[1]")
           }
-          agg_sels.push("\{has_expr} AS _h\{si}")
-          agg_sels.push(
-            "(ARRAY_AGG(\{ne}) FILTER (WHERE \{new_act}))[1] AS _v\{si}",
-          )
+          let has_expr = "BOOL_OR(\{has_cond_buf.to_string()})"
+          let val_agg_expr = if val_parts.length() == 1 {
+            val_parts[0]
+          } else {
+            let cb = StringBuilder()
+            cb.write_string("COALESCE(")
+            for m = 0; m < val_parts.length(); m = m + 1 {
+              if m > 0 {
+                cb.write_string(", ")
+              }
+              cb.write_string(val_parts[m])
+            }
+            cb.write_string(")")
+            cb.to_string()
+          }
+          agg_sels.push("\{has_expr} AS _h\{ci}")
+          agg_sels.push("\{val_agg_expr} AS _v\{ci}")
           having_terms.push(has_expr)
           needs_chk_join = true
-          chk_sel_buf.write_string(", _p.\{cq} AS _ex_\{si}")
+          chk_sel_buf.write_string(", _p.\{cq} AS _ex_\{ci}")
           ins_cols_buf.write_string(", \{cq}")
           ins_vals_buf.write_string(
-            ", CASE WHEN d._h\{si} THEN d._v\{si} ELSE _chk._ex_\{si} END",
+            ", CASE WHEN d._h\{ci} THEN d._v\{ci} ELSE _chk._ex_\{ci} END",
           )
           upd_set_buf.write_string(", \{cq} = EXCLUDED.\{cq}")
         }

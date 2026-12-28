@@ -3883,3 +3883,258 @@ test "plan s22: KeyedProjection compile-time validation (non-empty keys, immutab
       )
   }
 }
+
+///|
+enum C29PlanSccA {
+  Witness
+}
+
+///|
+enum C29PlanSccE {
+  Witness
+}
+
+///|
+enum C29PlanSccG {
+  Witness
+}
+
+///|
+enum C29PlanSccH {
+  Witness
+}
+
+///|
+test "def_c29_02: multi-table SCC containing self-ref Lookup or self-ref GroupAggregate requires gate on single-table interaction" {
+  // Case 1: 2-table SCC [c29p_a, c29p_e] where `c29p_e` has self-ref Lookup (`self_reverse_loop`)
+  let (auth_a, ent_a, (a_st, _a_eref)) = @ontology.define_entity(
+    C29PlanSccA::Witness,
+    "c29p_a",
+    fn(m) {
+      (
+        m.state_col("state", states=["open", "flagged", "closed"], initial_states=[
+          "open",
+        ]),
+        m.fact_string("e_ref"),
+      )
+    },
+  )
+  let (auth_e, ent_e, (e_st, e_name, _e_mgr, e_mname, _e_aref)) = @ontology.define_entity(
+    C29PlanSccE::Witness,
+    "c29p_e",
+    fn(m) {
+      (
+        m.state_col("state", states=["active", "paused", "archived"], initial_states=[
+          "active",
+        ]),
+        m.registered_string("name"),
+        m.registered_self_ref("mgr_id"),
+        m.derived_string("mgr_name"),
+        m.fact_string("a_ref"),
+      )
+    },
+  )
+  let t_rename = auth_e.export_transition(
+    "t_rename",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(auth_e, e_name, @ontology.Expr::Param("name")),
+    ]),
+  )
+  let t_pause = auth_e.export_transition(
+    "t_pause",
+    from_states=Some(["active"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_e, e_st, "paused")]),
+  )
+  let t_flag_a = auth_a.export_transition(
+    "t_flag_a",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_a, a_st, "flagged")]),
+  )
+  let t_close_a = auth_a.export_transition(
+    "t_close_a",
+    from_states=Some(["flagged"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_a, a_st, "closed")]),
+  )
+  let t_arch_e = auth_e.export_transition(
+    "t_arch_e",
+    from_states=Some(["paused"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_e, e_st, "archived")]),
+  )
+  let p1 = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c29_02_lkp",
+      entities=[
+        auth_a.build_spec(),
+        auth_e.build_spec(derived=[
+          auth_e.define_derived(
+            e_mname,
+            @ontology.DerivedDef::Lookup(
+              pointer_fk=@ontology.FkPair::new("mgr_id"),
+              target_entity="c29p_e",
+              target_col="name",
+            ),
+          ),
+        ]),
+      ],
+      cascade_rules=[
+        @ontology.bind_transition_on_enter(
+          "r_ea",
+          ent_e,
+          cause_state="paused",
+          t_flag_a,
+          match_spec=@ontology.MatchSpec::MatchUpFk(
+            fk_col="a_ref",
+            parent_ref_col="id",
+          ),
+        ),
+        @ontology.bind_transition_on_enter(
+          "r_ae",
+          ent_a,
+          cause_state="closed",
+          t_arch_e,
+          match_spec=@ontology.MatchSpec::MatchUpFk(
+            fk_col="e_ref",
+            parent_ref_col="id",
+          ),
+        ),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new("rename_only", actions=[
+          @ontology.bind_action(
+            "act_r",
+            t_rename,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="id",
+              scalar=@ontology.ScalarRef::ParamScalar("id"),
+              extra_filter=None,
+            ),
+          ),
+        ]),
+        @ontology.InteractionDecl::new("pause_e", actions=[
+          @ontology.bind_action(
+            "act_p",
+            t_pause,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="id",
+              scalar=@ontology.ScalarRef::ParamScalar("id"),
+              extra_filter=None,
+            ),
+          ),
+        ]),
+        @ontology.InteractionDecl::new("close_a", actions=[
+          @ontology.bind_action(
+            "act_c",
+            t_close_a,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="id",
+              scalar=@ontology.ScalarRef::ParamScalar("id"),
+              extra_filter=None,
+            ),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    p1.interaction("rename_only").unwrap().required_scc_gates.length(),
+    1,
+  )
+
+  // Case 2: 2-table SCC [c29p_g, c29p_h] where `c29p_g` has self-ref GroupAggregate (`self_reverse_loop`)
+  let (auth_g, ent_g, (g_st, _g_parent, g_cnt, _g_href)) = @ontology.define_entity(
+    C29PlanSccG::Witness,
+    "c29p_g",
+    fn(m) {
+      (
+        m.state_col("state", states=["active", "paused", "archived"], initial_states=[
+          "active",
+        ]),
+        m.registered_self_ref("parent_id"),
+        m.derived_int("child_cnt"),
+        m.fact_string("h_ref"),
+      )
+    },
+  )
+  let (auth_h, ent_h, (h_st, _h_gref)) = @ontology.define_entity(
+    C29PlanSccH::Witness,
+    "c29p_h",
+    fn(m) {
+      (
+        m.state_col("state", states=["open", "flagged", "closed"], initial_states=[
+          "open",
+        ]),
+        m.fact_string("g_ref"),
+      )
+    },
+  )
+  let b_g = auth_g.export_birth(
+    "b_g",
+    body=@ontology.patch_stmt([@ontology.birth_state(auth_g, g_st, "active")]),
+  )
+  let t_h_flag = auth_h.export_transition(
+    "t_h_flag",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_h, h_st, "flagged")]),
+  )
+  let t_g_arch = auth_g.export_transition(
+    "t_g_arch",
+    from_states=Some(["paused"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_g, g_st, "archived")]),
+  )
+  let p2 = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c29_02_agg",
+      entities=[
+        auth_g.build_spec(derived=[
+          auth_g.define_derived(
+            g_cnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="c29p_g",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("parent_id"),
+              ]),
+              agg=@ontology.AggOp::Count,
+              filter=None,
+            ),
+          ),
+        ]),
+        auth_h.build_spec(),
+      ],
+      cascade_rules=[
+        @ontology.bind_transition_on_enter(
+          "r_gh",
+          ent_g,
+          cause_state="paused",
+          t_h_flag,
+          match_spec=@ontology.MatchSpec::MatchUpFk(
+            fk_col="h_ref",
+            parent_ref_col="id",
+          ),
+        ),
+        @ontology.bind_transition_on_enter(
+          "r_hg",
+          ent_h,
+          cause_state="closed",
+          t_g_arch,
+          match_spec=@ontology.MatchSpec::MatchUpFk(
+            fk_col="g_ref",
+            parent_ref_col="id",
+          ),
+        ),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new("add_g_only", actions=[
+          @ontology.bind_birth_action(
+            "act_bg",
+            b_g,
+            id_expr=@ontology.Expr::Param("id"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    p2.interaction("add_g_only").unwrap().required_scc_gates.length(),
+    1,
+  )
+}

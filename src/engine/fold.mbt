@@ -950,7 +950,10 @@ fn compute_executed_pushed_cells(
                       } else {
                         srow.get(kc).unwrap_or(@driver.SqlValue::Null)
                       }
-                      match sql_value_as_string(v) {
+                      let kty = engine.col_types.get(
+                        @ontology.ColRef::new(d_cr.entity, kc),
+                      )
+                      match sql_value_as_canonical_key_string(v, kty) {
                         Some(ps) => parts.push(ps)
                         None => {
                           all_ok = false

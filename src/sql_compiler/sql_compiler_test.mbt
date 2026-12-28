@@ -1335,3 +1335,130 @@ test "m02_s22 compiler contracts: KeyedProjection DDL/merge/delete-zero/Mode-C C
   assert_true(has_kp_merge)
   assert_true(has_kp_del)
 }
+
+///|
+enum ScC29SameSrc {
+  Witness
+}
+
+///|
+enum ScC29SameProj {
+  Witness
+}
+
+///|
+test "def_c29_03_04: compile_set_kp_delta_cte merges same-source streams without duplicate columns and nullify SQL uses typed array" {
+  let (sa, _es, (_s_sku, s_fa, s_fb, s_va, s_vb)) = @ontology.define_entity(
+    ScC29SameSrc::Witness,
+    "sc_c29_src",
+    fn(m) {
+      (
+        m.fact_string("sku"),
+        m.registered_bool("fa"),
+        m.registered_bool("fb"),
+        m.registered_int("va"),
+        m.registered_int("vb"),
+      )
+    },
+  )
+  let (pa, _ep, (_p_sku, p_cnt, p_sum)) = @ontology.define_entity(
+    ScC29SameProj::Witness,
+    "sc_c29_proj",
+    fn(m) {
+      (m.fact_string("sku"), m.derived_int("cnt"), m.derived_int("tot_sum"))
+    },
+  )
+  let src_spec = sa.build_spec()
+  let proj_spec = pa.build_spec(derived=[
+    pa.define_derived(
+      p_cnt,
+      @ontology.DerivedDef::keyed_projection(
+        source_entity="sc_c29_src",
+        key_cols=ReadOnlyArray::from_array(["sku"]),
+        value_expr=@ontology.Expr::LitInt(1L),
+        reducer=Some(@ontology.ProjectionReducer::Count),
+        filter=Some(@ontology.field_expr(s_fa)),
+        extra_sources=ReadOnlyArray::from_array([
+          @ontology.KeyedProjectionSource::new(
+            source_entity="sc_c29_src",
+            key_cols=ReadOnlyArray::from_array(["sku"]),
+            value_expr=@ontology.Expr::LitInt(1L),
+            reducer=Some(@ontology.ProjectionReducer::Count),
+            filter=Some(@ontology.field_expr(s_fb)),
+          ),
+        ]),
+      ),
+    ),
+    pa.define_derived(
+      p_sum,
+      @ontology.DerivedDef::keyed_projection(
+        source_entity="sc_c29_src",
+        key_cols=ReadOnlyArray::from_array(["sku"]),
+        value_expr=@ontology.field_expr(s_va),
+        reducer=Some(
+          @ontology.ProjectionReducer::Sum(@ontology.field_expr(s_va)),
+        ),
+        filter=Some(@ontology.field_expr(s_fa)),
+        extra_sources=ReadOnlyArray::from_array([
+          @ontology.KeyedProjectionSource::new(
+            source_entity="sc_c29_src",
+            key_cols=ReadOnlyArray::from_array(["sku"]),
+            value_expr=@ontology.field_expr(s_vb),
+            reducer=Some(
+              @ontology.ProjectionReducer::Sum(@ontology.field_expr(s_vb)),
+            ),
+            filter=Some(@ontology.field_expr(s_fb)),
+          ),
+        ]),
+      ),
+    ),
+  ])
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_sc_c29_03", entities=[src_spec, proj_spec]),
+  ])
+  let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([])
+  for ent in plan.entities() {
+    for c in ent.columns() {
+      col_types[@ontology.ColRef::new(ent.name(), c.name)] = c.value_type
+    }
+  }
+  let cte = @sql_compiler.compile_set_kp_delta_cte(
+    0, true, src_spec, proj_spec, col_types, plan,
+  ).unwrap()
+  assert_true(
+    cte.contains(
+      "INSERT INTO \"sc_c29_proj\" (\"id\", \"sku\", \"_kp_multiplicity\", \"cnt\", \"tot_sum\")",
+    ),
+  )
+  assert_false(cte.contains("\"cnt\", \"cnt\""))
+  assert_false(cte.contains("\"tot_sum\", \"tot_sum\""))
+
+  // Verify `compile_lookup_multi_reverse_nullify_sql` uses typed non-Text `bigint[]` array + ordered lock
+  let null_col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([
+    (@ontology.ColRef::new("kp_t", "knum"), @ontology.ColumnValueType::Int64),
+  ])
+  let null_sql = @sql_compiler.compile_lookup_multi_reverse_nullify_sql(
+    "card_h",
+    "k_ptr",
+    "kp_t",
+    "knum",
+    ReadOnlyArray::from_array(["mat_a", "mat_b"]),
+    null_col_types,
+  )
+  assert_true(null_sql.contains("UNNEST($1::bigint[])"))
+  assert_true(
+    null_sql.contains(
+      "ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h",
+    ),
+  )
+  assert_true(
+    null_sql.contains(
+      "SET \"_version\" = host.\"_version\" + 1, \"mat_a\" = NULL, \"mat_b\" = NULL",
+    ),
+  )
+  assert_true(
+    null_sql.contains(
+      "RETURNING host.\"id\" AS _row_id, host.\"_version\" AS _new_ver",
+    ),
+  )
+}

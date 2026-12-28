@@ -481,6 +481,11 @@ async fn Engine::execute_kp_layer_merge_in_tx(
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   scalar_refreshed_rows : Map[String, Map[String, Bool]],
+  kp_born_ids_by_ent : Map[String, Array[String]],
+  kp_deleted_rows_by_ent : Map[
+    String,
+    Array[(String, Map[String, @driver.SqlValue])],
+  ],
 ) -> Unit raise EngineError {
   let host_ent = host_spec.name()
   let (key_cols, kp_cols) = @sql_compiler.kp_entity_columns(host_spec)
@@ -490,7 +495,8 @@ async fn Engine::execute_kp_layer_merge_in_tx(
   let is_pk_key = key_cols.length() == 1 && key_cols[0] == "id"
   let p = kp_cols.length()
 
-  // Extract `(escaped_kstr, kp_id, kvals)` for a source row on `st`
+  // Extract `(escaped_kstr, kp_id, kvals)` for a source row on `st`, normalizing `Decimal`
+  // key values to the host column's declared `ColumnValueType::Decimal(scale~)` (`DEF-C29-05`).
   fn extract_src_kp_key(
     st : MemState,
     src_ent : String,
@@ -507,7 +513,8 @@ async fn Engine::execute_kp_layer_merge_in_tx(
       } else {
         eval_cell_on_state(self, st, src_ent, srid, kc)
       }
-      match sql_value_as_string(v) {
+      let kty = self.col_types.get(@ontology.ColRef::new(host_ent, kc))
+      match sql_value_as_canonical_key_string(v, kty) {
         Some(ps) => {
           vals.push(v)
           parts.push(ps)
@@ -923,6 +930,13 @@ async fn Engine::execute_kp_layer_merge_in_tx(
     if mult <= 0L {
       dead_ids.push(rid)
     } else {
+      let was_in_s0 = s0.get_row(host_ent, rid) is Some(_)
+      if !was_in_s0 {
+        match kp_born_ids_by_ent.get(host_ent) {
+          Some(arr) => arr.push(rid)
+          None => kp_born_ids_by_ent[host_ent] = [rid]
+        }
+      }
       record_touched_row_and_version(
         touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid, ver,
       )
@@ -953,6 +967,43 @@ async fn Engine::execute_kp_layer_merge_in_tx(
   }
 
   if any_negative_mult || dead_ids.length() > 0 {
+    // Capture key values of deleted rows BEFORE removing from PG / `nxt` so downstream
+    // `Lookup` hosts can be ordered-locked and nullified (`DEF-C29-04`).
+    if dead_ids.length() > 0 {
+      let del_arr = match kp_deleted_rows_by_ent.get(host_ent) {
+        Some(arr) => arr
+        None => {
+          let arr : Array[(String, Map[String, @driver.SqlValue])] = []
+          kp_deleted_rows_by_ent[host_ent] = arr
+          arr
+        }
+      }
+      for did in dead_ids {
+        let dcols : Map[String, @driver.SqlValue] = Map([])
+        match s0.get_row(host_ent, did) {
+          Some(old_r) =>
+            for k, v in old_r {
+              dcols[k] = v
+            }
+          None => ()
+        }
+        dcols["id"] = @driver.SqlValue::Text(did)
+        match kstr_by_kp_id.get(did) {
+          Some(kstr) =>
+            match key_info.get(kstr) {
+              Some((_, kvals)) =>
+                for ki = 0; ki < key_cols.length(); ki = ki + 1 {
+                  if key_cols[ki] != "id" {
+                    dcols[key_cols[ki]] = kvals[ki]
+                  }
+                }
+              None => ()
+            }
+          None => ()
+        }
+        del_arr.push((did, dcols))
+      }
+    }
     let del_op = @sql_compiler.compile_keyed_projection_delete_zero_op(host_ent)
     let del_sql = match del_op {
       @sql_compiler.SqlPlanOp::IvmKeyedProjectionDeleteZero(sql~, ..) => sql
@@ -1188,6 +1239,8 @@ async fn Engine::refresh_all_derived_in_tx(
                 Map([]),
                 Map([]),
                 Map([]),
+                Map([]),
+                Map([]),
               )
             }
             None => ()
@@ -1280,7 +1333,8 @@ async fn Engine::refresh_layer_ivm_in_tx(
     return
   }
 
-  // Helper: extracts a non-null key tuple `(escaped_key_str, sql_values, string_parts)` from `st`.
+  // Helper: extracts a non-null key tuple `(escaped_key_str, sql_values, string_parts)` from `st`,
+  // normalizing `Decimal` columns to their declared `ColumnValueType::Decimal(scale~)` (`DEF-C29-05`).
   fn extract_row_key_tuple(
     st : MemState,
     ent : String,
@@ -1298,7 +1352,8 @@ async fn Engine::refresh_layer_ivm_in_tx(
       } else {
         eval_cell_on_state(self, st, ent, rid, cname)
       }
-      match sql_value_as_string(v) {
+      let kty = self.col_types.get(@ontology.ColRef::new(ent, cname))
+      match sql_value_as_canonical_key_string(v, kty) {
         Some(s) => {
           vals.push(v)
           parts.push(s)
@@ -1384,6 +1439,11 @@ async fn Engine::refresh_layer_ivm_in_tx(
 
   let scalar_refreshed_rows : Map[String, Map[String, Bool]] = Map([])
   let kp_refreshed_hosts : Map[String, Bool] = Map([])
+  let kp_born_ids_by_ent : Map[String, Array[String]] = Map([])
+  let kp_deleted_rows_by_ent : Map[
+    String,
+    Array[(String, Map[String, @driver.SqlValue])],
+  ] = Map([])
   let lookup_anchored_keys : Map[(String, String, String, String), Bool] = Map([])
   let lookup_direct_col_done : Map[@ontology.ColRef, Bool] = Map([])
   let lookup_reverse_col_done : Map[@ontology.ColRef, Bool] = Map([])
@@ -2132,15 +2192,23 @@ async fn Engine::refresh_layer_ivm_in_tx(
           }
         }
 
-        // 2. Target birth (including deferred-FK target-born-after-host backfill) or target attribute
-        //    update: independent post-write ordered reverse refresh (`ORDER BY h."id" COLLATE "C" ASC
+        // 2. Target birth (including deferred-FK target-born-after-host backfill and KeyedProjection
+        //    births), target attribute update, or KeyedProjection net-zero row deletion (`DEF-C29-04`):
+        //    independent post-write ordered reverse refresh (`ORDER BY h."id" COLLATE "C" ASC
         //    FOR NO KEY UPDATE OF h`, bumps host `_version` ONCE per pointer group & returns `(_row_id, _new_ver)`).
         if !lookup_reverse_col_done.contains(d_cr) {
           let target_born = net_births.get(target_entity).unwrap_or([])
           let target_upds = net_updates.get(target_entity).unwrap_or([])
+          let target_kp_born = kp_born_ids_by_ent
+            .get(target_entity)
+            .unwrap_or([])
+          let target_kp_deleted = kp_deleted_rows_by_ent
+            .get(target_entity)
+            .unwrap_or([])
           let rev_tgt_seen : Map[String, Bool] = Map([])
           let rev_target_ids : Array[String] = []
           let rev_pairs : Array[(String, String)] = []
+          let del_cols : Array[String] = []
           for ci = topo_idx; ci < topo_order.length(); ci = ci + 1 {
             let cr2 = topo_order[ci]
             if cr2.entity != d_cr.entity ||
@@ -2165,6 +2233,13 @@ async fn Engine::refresh_layer_ivm_in_tx(
                   if !rev_tgt_seen.contains(tb.0) {
                     rev_tgt_seen[tb.0] = true
                     rev_target_ids.push(tb.0)
+                  }
+                }
+                for kbid in target_kp_born {
+                  col_triggered = true
+                  if !rev_tgt_seen.contains(kbid) {
+                    rev_tgt_seen[kbid] = true
+                    rev_target_ids.push(kbid)
                   }
                 }
                 for tu in target_upds {
@@ -2192,6 +2267,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
                 lookup_reverse_col_done[cr2] = true
                 if col_triggered {
                   rev_pairs.push((cr2.col, tc2))
+                }
+                if target_kp_deleted.length() > 0 {
+                  del_cols.push(cr2.col)
                 }
               }
               _ => ()
@@ -2260,6 +2338,88 @@ async fn Engine::refresh_layer_ivm_in_tx(
               }
             }
           }
+          // Nullify hosts whose referenced `KeyedProjection` target row was physically deleted (`DEF-C29-04`)
+          if target_kp_deleted.length() > 0 && del_cols.length() > 0 {
+            let pref_col = pointer_fk.parent_ref_col
+            let pref_ty = self.col_types
+              .get(@ontology.ColRef::new(target_entity, pref_col))
+              .unwrap_or(@ontology.ColumnValueType::Text)
+            let del_ref_seen : Map[String, Bool] = Map([])
+            let del_ref_vals : Array[@driver.SqlValue] = []
+            for drow in target_kp_deleted {
+              let rv = if pref_col == "id" {
+                @driver.SqlValue::Text(drow.0)
+              } else {
+                drow.1.get(pref_col).unwrap_or(@driver.SqlValue::Null)
+              }
+              match sql_value_as_canonical_key_string(rv, Some(pref_ty)) {
+                Some(rs) =>
+                  if !del_ref_seen.contains(rs) {
+                    del_ref_seen[rs] = true
+                    del_ref_vals.push(rv)
+                  }
+                None => ()
+              }
+            }
+            if del_ref_vals.length() > 0 {
+              let null_sql = @sql_compiler.compile_lookup_multi_reverse_nullify_sql(
+                d_cr.entity,
+                pointer_fk.child_fk_col,
+                target_entity,
+                pref_col,
+                ReadOnlyArray::from_array(del_cols),
+                self.col_types,
+              )
+              let nrows = tx.query(null_sql, [
+                @driver.SqlValue::Text(
+                  encode_pg_sql_value_array(del_ref_vals, pref_ty),
+                ),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+                Some(m) => m
+                None => {
+                  let m : Map[String, Bool] = Map([])
+                  scalar_refreshed_rows[d_cr.entity] = m
+                  m
+                }
+              }
+              let tr_map = match touched_ent_rows.get(d_cr.entity) {
+                Some(m) => m
+                None => {
+                  let m : Map[String, Bool] = Map([])
+                  touched_ent_rows[d_cr.entity] = m
+                  m
+                }
+              }
+              for nr in nrows {
+                match nr.get_at(0) {
+                  Some(@driver.SqlValue::Text(hrid)) => {
+                    let hver = sql_value_as_int64(
+                      nr.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                    ).unwrap_or(0L)
+                    record_touched_row_and_version(
+                      touched_ids_by_ent,
+                      updated_max_version_by_ent,
+                      d_cr.entity,
+                      hrid,
+                      hver,
+                    )
+                    hr_map[hrid] = true
+                    tr_map[hrid] = true
+                    for dc in del_cols {
+                      match nxt.get_row(d_cr.entity, hrid) {
+                        Some(r) => r[dc] = @driver.SqlValue::Null
+                        None => ()
+                      }
+                    }
+                  }
+                  _ => ()
+                }
+              }
+            }
+          }
         }
       }
       Some(@ontology.DerivedDef::KeyedProjection(..)) =>
@@ -2269,7 +2429,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
             Some(host_spec) =>
               self.execute_kp_layer_merge_in_tx(
                 tx, host_spec, s0, nxt, touched_ent_rows, touched_ids_by_ent, updated_max_version_by_ent,
-                scalar_refreshed_rows,
+                scalar_refreshed_rows, kp_born_ids_by_ent, kp_deleted_rows_by_ent,
               )
             None => ()
           }
@@ -3772,9 +3932,12 @@ async fn Engine::execute_dispatch_body_in_tx(
                 let parts : Array[String] = []
                 let mut ok = true
                 for c in nd.1 {
+                  let kty = self.col_types.get(
+                    @ontology.ColRef::new(d.target_ent, c),
+                  )
                   match vals.get(c) {
                     Some(v) =>
-                      match sql_value_as_string(v) {
+                      match sql_value_as_canonical_key_string(v, kty) {
                         Some(s) => parts.push(s)
                         None => {
                           ok = false

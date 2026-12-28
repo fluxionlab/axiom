@@ -479,9 +479,6 @@ fn try_build_set_ivm_ctes_for_entity(
   let host_order : Array[String] = []
 
   fn record_host_post_scalar(host_ent : String, col : String) -> Unit {
-    if host_ent == entity {
-      return
-    }
     match host_post_scalar_map.get(host_ent) {
       Some(arr) => {
         for existing in arr {
@@ -829,9 +826,25 @@ fn try_build_set_ivm_ctes_for_entity(
     }
   }
   host_post_scalar_order.sort_by(String::lexical_compare)
+  let topo_rank : Map[@ontology.ColRef, Int32] = Map([])
+  let g1_topo = engine.plan.derived_graph().topo_order
+  for ti = 0; ti < g1_topo.length(); ti = ti + 1 {
+    topo_rank[g1_topo[ti]] = ti
+  }
   let host_post_scalar_cols : Array[(String, Array[String])] = []
   for he in host_post_scalar_order {
-    host_post_scalar_cols.push((he, host_post_scalar_map[he]))
+    let cols = host_post_scalar_map[he]
+    cols.sort_by(fn(a, b) {
+      let ra = topo_rank.get(@ontology.ColRef::new(he, a)).unwrap_or(999999)
+      let rb = topo_rank.get(@ontology.ColRef::new(he, b)).unwrap_or(999999)
+      let c = ra.compare(rb)
+      if c != 0 {
+        c
+      } else {
+        a.lexical_compare(b)
+      }
+    })
+    host_post_scalar_cols.push((he, cols))
   }
   Some({
     ivm_ctes,
@@ -2042,9 +2055,12 @@ fn prepare_flat_birth_plan(
           let parts : Array[String] = []
           let mut ok = true
           for fk in nat.group_by_fks {
+            let kty = engine.col_types.get(
+              @ontology.ColRef::new(entity, fk.child_fk_col),
+            )
             match row_vals.get(fk.child_fk_col) {
               Some(v) =>
-                match sql_value_as_string(v) {
+                match sql_value_as_canonical_key_string(v, kty) {
                   Some(s) => parts.push(s)
                   None => {
                     ok = false
@@ -2066,9 +2082,10 @@ fn prepare_flat_birth_plan(
           let parts : Array[String] = []
           let mut ok = true
           for pref in hba.1 {
+            let kty = engine.col_types.get(@ontology.ColRef::new(entity, pref))
             match row_vals.get(pref) {
               Some(v) =>
-                match sql_value_as_string(v) {
+                match sql_value_as_canonical_key_string(v, kty) {
                   Some(s) => parts.push(s)
                   None => {
                     ok = false
