@@ -200,6 +200,18 @@ fn EffectAcc::add_read_expr(self : EffectAcc, expr : Expr) -> Unit {
 }
 
 ///|
+
+///|
+fn is_state_col_name(col : String, state_cols : Array[String]) -> Bool {
+  for sc in state_cols {
+    if col == sc {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn EffectAcc::walk(
   self : EffectAcc,
   expected_owner_id : Int32,
@@ -207,6 +219,7 @@ fn EffectAcc::walk(
   stmt : TransitionStmt,
   is_pure_born : Bool,
   allow_fact_init : Bool,
+  state_cols : Array[String],
 ) -> Unit {
   match stmt {
     Skip | Refuse(..) => ()
@@ -240,7 +253,7 @@ fn EffectAcc::walk(
               self.w_seen[col_ref] = true
               self.w_list.push(col_ref)
             }
-            if p.col == "state" {
+            if is_state_col_name(p.col, state_cols) {
               self.writes_state = true
               match expr {
                 Expr::LitString(st) =>
@@ -258,7 +271,7 @@ fn EffectAcc::walk(
               self.w_seen[col_ref] = true
               self.w_list.push(col_ref)
             }
-            if p.col == "state" {
+            if is_state_col_name(p.col, state_cols) {
               self.writes_state = true
               self.has_dynamic_state_write = true
             }
@@ -281,14 +294,21 @@ fn EffectAcc::walk(
       self.add_read_expr(cond)
       self.walk(
         expected_owner_id, target_ent, then_branch, is_pure_born, allow_fact_init,
+        state_cols,
       )
       self.walk(
         expected_owner_id, target_ent, else_branch, is_pure_born, allow_fact_init,
+        state_cols,
       )
     }
     KeyOrBornBranch(on_born~, on_existing~) => {
-      self.walk(expected_owner_id, target_ent, on_born, false, true)
-      self.walk(expected_owner_id, target_ent, on_existing, false, false)
+      self.all_pure_add = false
+      self.walk(
+        expected_owner_id, target_ent, on_born, is_pure_born, true, state_cols,
+      )
+      self.walk(
+        expected_owner_id, target_ent, on_existing, false, false, state_cols,
+      )
     }
   }
 }
@@ -301,6 +321,7 @@ pub fn extract_body_effects(
   target_ent : String,
   stmt : TransitionStmt,
   is_pure_born~ : Bool = false,
+  state_cols~ : Array[String] = ["state"],
 ) -> BodyEffects {
   let acc : EffectAcc = {
     w_seen: Map([]),
@@ -320,7 +341,9 @@ pub fn extract_body_effects(
     foreign_owners: [],
     uses_external_input: false,
   }
-  acc.walk(expected_owner_id, target_ent, stmt, is_pure_born, is_pure_born)
+  acc.walk(
+    expected_owner_id, target_ent, stmt, is_pure_born, is_pure_born, state_cols,
+  )
   acc.w_list.sort()
   acc.f_list.sort()
   acc.bad_f_list.sort()

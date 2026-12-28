@@ -18,6 +18,9 @@ pub fn compiled_plan_internal_seal(@kernel.Cap, CompiledPlan) -> Int32
 #derive(Eq, @debug.Debug)
 pub(all) suberror PlanError {
   DuplicateEntityDeclaration(entity~ : String)
+  DuplicateColumnDeclaration(entity~ : String, col~ : String)
+  DuplicateDerivedColumnDeclaration(entity~ : String, col~ : String)
+  NonBirthTransitionCannotMatchBorn(decl~ : String)
   UnknownEntity(entity~ : String, context~ : String)
   UnknownColumn(entity~ : String, col~ : String, context~ : String)
   OwnerMismatch(entity~ : String, expected_owner_id~ : Int32, actual_owner_id~ : Int32)

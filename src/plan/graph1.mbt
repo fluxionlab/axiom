@@ -10,6 +10,7 @@ priv struct CompileCtx {
   unique_constraints : Array[CompiledUniqueConstraint]
   neq_checks : Map[(String, String, String), Bool]
   entity_states : Map[String, Map[String, Bool]]
+  entity_state_cols : Map[String, Array[String]]
   derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
   all_gates : Array[@ontology.GateDecl]
   all_interactions : Array[@ontology.InteractionDecl]
@@ -36,11 +37,13 @@ priv struct NormDecl {
   to_states : ReadOnlyArray[String]
   shared_transition : @ontology.SharedTransitionSpec?
   w_cols : ReadOnlyArray[@ontology.ColRef]
+  fact_init_cols : ReadOnlyArray[@ontology.ColRef]
   effective_r_cols : ReadOnlyArray[@ontology.ColRef]
   pure_add : Bool
   order : @ontology.OrderSpec?
   binding_ordinal : Int32
   is_batch : Bool
+  param_expr : @ontology.Expr?
 }
 
 ///|
@@ -85,9 +88,7 @@ fn NormDecl::target_mult(self : NormDecl, ctx : CompileCtx) -> Multiplicity {
   match self.match_spec {
     @ontology.MatchSpec::MatchUpFk(parent_ref_col~, ..) =>
       if parent_ref_col != "id" &&
-        ctx.mutable_cols.contains(
-          @ontology.ColRef::new(self.target_ent, parent_ref_col),
-        ) {
+        !is_valid_fk_parent_col(ctx, self.target_ent, parent_ref_col) {
         Multiplicity::Many
       } else {
         Multiplicity::One
@@ -209,6 +210,12 @@ fn validate_and_build_graph1(
         )
       }
       let target_cr = @ontology.ColRef::new(d.entity(), d.col())
+      if ctx.derived_defs.contains(target_cr) {
+        raise PlanError::DuplicateDerivedColumnDeclaration(
+          entity=d.entity(),
+          col=d.col(),
+        )
+      }
       match ctx.columns.get(target_cr) {
         None =>
           raise PlanError::UnknownColumn(

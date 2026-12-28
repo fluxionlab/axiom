@@ -301,6 +301,16 @@ fn check_abstract_layer(
         None => ()
       }
     }
+    for fcol in ex.decl.fact_init_cols {
+      ws[fcol] = true
+      match closure_map.get(fcol) {
+        Some(closed) =>
+          for c in closed {
+            fs[c] = true
+          }
+        None => ()
+      }
+    }
     for r in ex.decl.effective_r_cols {
       rs[r] = true
       all_reads[r] = true
@@ -614,9 +624,11 @@ fn simulate_interaction_layers(
   scc_infos : Array[CascadeSccInfo],
   max_layers : Int32,
   closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
-) -> (Array[CompiledLayerPlan], Int32, Array[String]) raise PlanError {
+) -> (Array[CompiledLayerPlan], Int32, Array[String], Array[NormDecl]) raise PlanError {
   let layer_plans : Array[CompiledLayerPlan] = []
   let touched_ent_set : Map[String, Bool] = Map([])
+  let reachable_seen : Map[String, Bool] = Map([])
+  let reachable_rules : Array[NormDecl] = []
   let mut checks_visited = 0
 
   // Layer 0: driven strictly by schema-level `act.is_batch` (never runtime data!).
@@ -642,8 +654,8 @@ fn simulate_interaction_layers(
     for e, _ in touched_ent_set {
       touched.push(e)
     }
-    touched.sort()
-    return (layer_plans, checks_visited, touched)
+    touched.sort_by(String::lexical_compare)
+    return (layer_plans, checks_visited, touched, reachable_rules)
   }
 
   // Index nontrivial SCCs for dual-window saturation `(scc_one_rem, scc_many_rem)`.
@@ -803,6 +815,10 @@ fn simulate_interaction_layers(
         None => ()
         Some(cmult) => {
           touched_ent_set[r.target_ent] = true
+          if !reachable_seen.contains(r.uid) {
+            reachable_seen[r.uid] = true
+            reachable_rules.push(r)
+          }
           let s_src = node_to_nt_scc.get(ckey)
           let out_mult = mult_join(cmult, r.target_mult(ctx))
           let entered_sccs : Map[Int32, Bool] = Map([])
@@ -842,6 +858,6 @@ fn simulate_interaction_layers(
   for e, _ in touched_ent_set {
     touched.push(e)
   }
-  touched.sort()
-  (layer_plans, checks_visited, touched)
+  touched.sort_by(String::lexical_compare)
+  (layer_plans, checks_visited, touched, reachable_rules)
 }

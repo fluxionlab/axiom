@@ -2492,3 +2492,795 @@ test "plan: S35 figure-8 SCC, S48 single-cause multi-target, S63 cross-layer 1:1
     _ => fail("expected S63 cross-layer overlapping 1:1 SCC CompileNeedsOrder")
   }
 }
+
+///|
+test "plan: DEF-C17-01 MatchKeyOrBorn fact_init_cols clash & no pure_add exemption" {
+  // DEF-C17-01a: unordered batch MatchKeyOrBorn writing ONLY FactRole slot_id in on_born, reading AdvSlot.taken
+  let (slot_auth, slot_ent, (_sid, _cap, taken_col)) = @ontology.define_entity(
+    W1,
+    "AdvSlot",
+    fn(m) { (m.fact_string("id"), m.fact_int("cap"), m.derived_int("taken")) },
+  )
+  let (bk_auth, _, (_bid, slot_fk, qty_col)) = @ontology.define_entity(
+    W2,
+    "AdvBooking",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.fact_ref(slot_ent, "slot_id"),
+        m.registered_int("qty"),
+      )
+    },
+  )
+  let d_taken = slot_auth.define_derived(
+    taken_col,
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity="AdvBooking",
+      group_by_fks=ReadOnlyArray::from_array([@ontology.FkPair::new("slot_id")]),
+      agg=@ontology.AggOp::Count,
+      filter=None,
+    ),
+  )
+  let kob_fact_only = bk_auth.export_birth(
+    "kob_book",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::KeyOrBornBranch(
+      on_born=@ontology.TransitionStmt::Branch(
+        cond=@ontology.Expr::Binary(
+          @ontology.BinaryOp::Lt,
+          @ontology.row_field_expr(taken_col, @ontology.Expr::LitString("s1")),
+          @ontology.Expr::LitInt(2L),
+        ),
+        then_branch=@ontology.patch_stmt([
+          @ontology.birth_set(bk_auth, slot_fk, @ontology.Expr::LitString("s1")),
+        ]),
+        else_branch=@ontology.TransitionStmt::Skip,
+      ),
+      on_existing=@ontology.TransitionStmt::Skip,
+    ),
+  )
+  let act_kob_batch = @ontology.bind_birth_action(
+    "batch_kob",
+    kob_fact_only,
+    id_expr=@ontology.Expr::ArgField("id"),
+    is_batch=true,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "def_c17_01a",
+        entities=[slot_auth.build_spec(derived=[d_taken]), bk_auth.build_spec()],
+        interactions=[
+          @ontology.InteractionDecl::new("book_kob", actions=[act_kob_batch]),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ =>
+      fail(
+        "DEF-C17-01a: expected CompileNeedsOrder for MatchKeyOrBorn fact_init_cols",
+      )
+  }
+
+  // DEF-C17-01b: MatchKeyOrBorn with on_born=Skip, on_existing=patch_add must NOT get pure_add exemption
+  let kob_add = bk_auth.export_birth(
+    "kob_add",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::KeyOrBornBranch(
+      on_born=@ontology.TransitionStmt::Skip,
+      on_existing=@ontology.patch_stmt([
+        @ontology.patch_add(bk_auth, qty_col, @ontology.Expr::LitInt(1L)),
+      ]),
+    ),
+  )
+  let k1 = @ontology.bind_birth_action(
+    "k1",
+    kob_add,
+    id_expr=@ontology.Expr::LitString("b1"),
+    binding_ordinal=1,
+  )
+  let k2 = @ontology.bind_birth_action(
+    "k2",
+    kob_add,
+    id_expr=@ontology.Expr::LitString("b1"),
+    binding_ordinal=2,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "def_c17_01b",
+        entities=[slot_auth.build_spec(), bk_auth.build_spec()],
+        interactions=[@ontology.InteractionDecl::new("go", actions=[k1, k2])],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ =>
+      fail(
+        "DEF-C17-01b: expected CompileNeedsOrder (MatchKeyOrBorn cannot use pure_add exemption)",
+      )
+  }
+
+  // DEF-C17-01c: non-birth transition using KeyOrBornBranch(on_born=birth_set(fact)) -> FactColumnImmutable
+  let sneaky_non_birth = bk_auth.export_transition(
+    "sneaky_kob",
+    body=@ontology.TransitionStmt::KeyOrBornBranch(
+      on_born=@ontology.patch_stmt([
+        @ontology.birth_set(bk_auth, slot_fk, @ontology.Expr::LitString("s1")),
+      ]),
+      on_existing=@ontology.TransitionStmt::Skip,
+    ),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "def_c17_01c",
+        entities=[slot_auth.build_spec(), bk_auth.build_spec()],
+        interactions=[
+          @ontology.InteractionDecl::new("sneak", actions=[
+            @ontology.bind_action(
+              "do_sneak",
+              sneaky_non_birth,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+            ),
+          ]),
+        ],
+      ),
+    ]) {
+    Some(
+      @plan.PlanError::FactColumnImmutable(
+        entity="AdvBooking",
+        col="slot_id",
+        ..
+      ),
+    ) => ()
+    _ =>
+      fail(
+        "DEF-C17-01c: non-birth KeyOrBornBranch mutating FactRole must raise FactColumnImmutable",
+      )
+  }
+}
+
+///|
+test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cross-row param/id/policy & F(w) overlap" {
+  // DEF-C17-02a: Serializable interaction reads AdvConfig.flag in Layer-1 cascade -> flip_config must be Serializable
+  let (cfg_auth, _, (_cid, cfg_flag)) = @ontology.define_entity(
+    W1,
+    "AdvConfig",
+    fn(m) { (m.fact_string("id"), m.registered_bool("flag")) },
+  )
+  let (ord_auth, ord_ent, (_oid, ord_st)) = @ontology.define_entity(
+    W2,
+    "AdvOrder",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.state_col("state", states=["open", "paid", "closed"], initial_states=[
+          "open",
+        ]),
+      )
+    },
+  )
+  let (aud_auth, _, (_aid, aud_note)) = @ontology.define_entity(
+    W3,
+    "AdvAudit",
+    fn(m) { (m.fact_string("id"), m.registered_string("note")) },
+  )
+  let tr_pay = ord_auth.export_transition(
+    "pay",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(ord_auth, ord_st, "paid")]),
+  )
+  let tr_aud = aud_auth.export_transition(
+    "write_aud",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.row_field_expr(cfg_flag, @ontology.Expr::LitString("c1")),
+      then_branch=@ontology.patch_stmt([
+        @ontology.patch_set(aud_auth, aud_note, @ontology.Expr::LitString("on")),
+      ]),
+      else_branch=@ontology.TransitionStmt::Skip,
+    ),
+  )
+  let tr_flip = cfg_auth.export_transition(
+    "flip",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(cfg_auth, cfg_flag, @ontology.Expr::LitBool(true)),
+    ]),
+  )
+  let r_aud = @ontology.bind_transition_on_enter(
+    "on_paid_audit",
+    ord_ent,
+    cause_state="paid",
+    tr_aud,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+  )
+  let plan_02a = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "def_c17_02a",
+      entities=[
+        cfg_auth.build_spec(),
+        ord_auth.build_spec(),
+        aud_auth.build_spec(),
+      ],
+      cascade_rules=[r_aud],
+      interactions=[
+        @ontology.InteractionDecl::new("pay_order", actions=[
+          @ontology.bind_action(
+            "do_pay",
+            tr_pay,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="o1"),
+          ),
+        ]),
+        @ontology.InteractionDecl::new("flip_config", actions=[
+          @ontology.bind_action(
+            "do_flip",
+            tr_flip,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="c1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_02a.interaction("flip_config").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+
+  // DEF-C17-02b: single-row PK interaction entering "closed" triggers cross-table gate reading AdvConfig.flag
+  let gate_cross = ord_auth.define_gate(
+    "require_cfg_flag",
+    entered_state="closed",
+    refusal_code="CFG_OFF",
+    predicate=@ontology.row_field_expr(
+      cfg_flag,
+      @ontology.Expr::LitString("c1"),
+    ),
+  )
+  let tr_close = ord_auth.export_transition(
+    "close",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(ord_auth, ord_st, "closed"),
+    ]),
+  )
+  let plan_02b = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "def_c17_02b",
+      entities=[cfg_auth.build_spec(), ord_auth.build_spec(gates=[gate_cross])],
+      interactions=[
+        @ontology.InteractionDecl::new("close_ord", actions=[
+          @ontology.bind_action(
+            "do_close",
+            tr_close,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="o1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_02b.interaction("close_ord").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+
+  // DEF-C17-02c: cross-row EntityCol inside param_expr -> Serializable
+  let tr_copy = cfg_auth.export_param_transition(
+    true,
+    "copy_flag_tr",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(cfg_auth, cfg_flag, @ontology.Expr::Param("v")),
+    ]),
+  )
+  let plan_02c = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "def_c17_02c",
+      entities=[cfg_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new("copy_flag", actions=[
+          @ontology.bind_action(
+            "do_copy",
+            tr_copy,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="c1"),
+            param_expr=Some(
+              @ontology.row_field_expr(
+                cfg_flag,
+                @ontology.Expr::LitString("c2"),
+              ),
+            ),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_02c.interaction("copy_flag").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+
+  // DEF-C17-02d: SameRowScalar push closure F(w) overlap with Serializable reader -> Serializable
+  let (it_auth, _, (_iid, it_v, it_dbl)) = @ontology.define_entity(
+    W4,
+    "AdvScalar",
+    fn(m) {
+      (m.fact_string("id"), m.registered_int("v"), m.derived_int("doubled"))
+    },
+  )
+  let d_dbl = it_auth.define_derived(
+    it_dbl,
+    @ontology.DerivedDef::SameRowScalar(
+      expr=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Mul,
+        @ontology.field_expr(it_v),
+        @ontology.Expr::LitInt(2L),
+      ),
+    ),
+  )
+  let tr_set_v = it_auth.export_transition(
+    "set_v",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(it_auth, it_v, @ontology.Expr::LitInt(5L)),
+    ]),
+  )
+  let tr_read_dbl = it_auth.export_transition(
+    "read_dbl_batch",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Gt,
+        @ontology.field_expr(it_dbl),
+        @ontology.Expr::LitInt(0L),
+      ),
+      then_branch=@ontology.TransitionStmt::Skip,
+      else_branch=@ontology.TransitionStmt::Refuse(
+        code="ZERO",
+        branch_ordinal=0,
+      ),
+    ),
+  )
+  let plan_02d = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "def_c17_02d",
+      entities=[it_auth.build_spec(derived=[d_dbl])],
+      interactions=[
+        @ontology.InteractionDecl::new("pk_write_v", actions=[
+          @ontology.bind_action(
+            "w_v",
+            tr_set_v,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="x1"),
+          ),
+        ]),
+        @ontology.InteractionDecl::new("batch_check_dbl", actions=[
+          @ontology.bind_action(
+            "chk_dbl",
+            tr_read_dbl,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="x1"),
+            is_batch=true,
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_02d.interaction("pk_write_v").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+
+  // DEF-C17-02e: MatchBorn(id_expr~) cross-row EntityCol, caller_policy Has, & MatchBorn "id" overlap
+  let born_cfg = cfg_auth.export_birth(
+    "born_cfg",
+    body=@ontology.TransitionStmt::Skip,
+  )
+  let tr_noop_cfg = cfg_auth.export_transition(
+    "noop_cfg",
+    body=@ontology.TransitionStmt::Skip,
+  )
+  let plan_02e = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "def_c17_02e",
+      entities=[cfg_auth.build_spec(), ord_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new("born_cross_id", actions=[
+          @ontology.bind_birth_action(
+            "do_born_cross",
+            born_cfg,
+            id_expr=@ontology.row_field_expr(
+              cfg_flag,
+              @ontology.Expr::LitString("c0"),
+            ),
+          ),
+        ]),
+        @ontology.InteractionDecl::new(
+          "policy_has_cross",
+          caller_policy=Some(
+            @ontology.PolicyExpr::Has(
+              entity="AdvOrder",
+              predicate=@ontology.PolicyExpr::AllowAll,
+            ),
+          ),
+          actions=[
+            @ontology.bind_action(
+              "do_pol",
+              tr_flip,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="c1"),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new("born_plain_cfg", actions=[
+          @ontology.bind_birth_action(
+            "do_born_plain",
+            born_cfg,
+            id_expr=@ontology.Expr::LitString("c9"),
+          ),
+        ]),
+        @ontology.InteractionDecl::new("ser_reads_cfg_id", actions=[
+          @ontology.bind_action(
+            "do_read_id",
+            tr_noop_cfg,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="id",
+              scalar=@ontology.ScalarRef::ConstScalar("c9"),
+              extra_filter=None,
+            ),
+            is_batch=true,
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_02e.interaction("born_cross_id").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+  assert_eq(
+    plan_02e.interaction("policy_has_cross").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+  assert_eq(
+    plan_02e.interaction("born_plain_cfg").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+}
+
+///|
+test "plan: DEF-C17-03 G_tbl entity_lock_order respects acyclic topological order (PaymentOrder -> Account)" {
+  let (po_auth, po_ent, po_st) = @ontology.define_entity(W1, "PaymentOrder", fn(
+    m,
+  ) {
+    m.state_col("state", states=["open", "paid"], initial_states=["open"])
+  })
+  let (acc_auth, _, (_aid, acc_bal)) = @ontology.define_entity(W2, "Account", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.registered_int("bal"))
+  })
+  let tr_acc = acc_auth.export_transition(
+    "credit",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(acc_auth, acc_bal, @ontology.Expr::LitInt(100L)),
+    ]),
+  )
+  let r_po_acc = @ontology.bind_transition_on_enter(
+    "on_paid_credit",
+    po_ent,
+    cause_state="paid",
+    tr_acc,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+  )
+  let _ = po_st
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "def_c17_03",
+      entities=[po_auth.build_spec(), acc_auth.build_spec()],
+      cascade_rules=[r_po_acc],
+    ),
+  ])
+  let mut ord_po = -1
+  let mut ord_acc = -1
+  for pair in plan.table_write_graph().entity_lock_order {
+    if pair.0 == "PaymentOrder" {
+      ord_po = pair.1
+    } else if pair.0 == "Account" {
+      ord_acc = pair.1
+    }
+  }
+  assert_true(ord_po >= 0 && ord_acc >= 0)
+  assert_true(ord_po < ord_acc)
+
+  // Also verify Booking -> Slot via GroupAggregate IVM (`Booking` len 7 > `Slot` len 4)
+  let (slot_auth, slot_ent, (_sid, taken_col)) = @ontology.define_entity(
+    W3,
+    "Slot",
+    fn(m) { (m.fact_string("id"), m.derived_int("taken")) },
+  )
+  let (bk_auth, _, (_bid, _sfk)) = @ontology.define_entity(W4, "Booking", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.fact_ref(slot_ent, "slot_id"))
+  })
+  let d_taken = slot_auth.define_derived(
+    taken_col,
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity="Booking",
+      group_by_fks=ReadOnlyArray::from_array([@ontology.FkPair::new("slot_id")]),
+      agg=@ontology.AggOp::Count,
+      filter=None,
+    ),
+  )
+  let plan_bs = @plan.compile_modules([
+    @ontology.SchemaModule::new("def_c17_03_bs", entities=[
+      slot_auth.build_spec(derived=[d_taken]),
+      bk_auth.build_spec(),
+    ]),
+  ])
+  let mut ord_bk = -1
+  let mut ord_slot = -1
+  for pair in plan_bs.table_write_graph().entity_lock_order {
+    if pair.0 == "Booking" {
+      ord_bk = pair.1
+    } else if pair.0 == "Slot" {
+      ord_slot = pair.1
+    }
+  }
+  assert_true(ord_bk >= 0 && ord_slot >= 0)
+  assert_true(ord_bk < ord_slot)
+}
+
+///|
+test "plan: DEF-C17-04 duplicate derived/col, DerivedRole FK in SCC, custom StateRole name, & NamedTransition MatchBorn" {
+  // DEF-C17-04a1: duplicate DerivedColumnDecl on same column -> rejected
+  let (i_auth, _, (_iid, v_col, d_col)) = @ontology.define_entity(
+    W1,
+    "AdvItem",
+    fn(m) { (m.fact_string("id"), m.registered_int("v"), m.derived_int("d")) },
+  )
+  let d1 = i_auth.define_derived(
+    d_col,
+    @ontology.DerivedDef::SameRowScalar(expr=@ontology.field_expr(v_col)),
+  )
+  let d2 = i_auth.define_derived(
+    d_col,
+    @ontology.DerivedDef::SameRowScalar(expr=@ontology.Expr::LitInt(1L)),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("def_04a1", entities=[
+        i_auth.build_spec(derived=[d1, d2]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::DuplicateDerivedColumnDeclaration(
+        entity="AdvItem",
+        col="d",
+      ),
+    ) => ()
+    _ =>
+      fail(
+        "DEF-C17-04a1: duplicate DerivedColumnDecl must raise DuplicateDerivedColumnDeclaration",
+      )
+  }
+
+  // DEF-C17-04a2: duplicate column name on same entity -> rejected
+  let (dup_auth, _, _) = @ontology.define_entity(W2, "DupCol", fn(m) {
+    let _ = m.fact_string("x")
+    m.registered_int("x")
+  })
+  match
+    compile_err([
+      @ontology.SchemaModule::new("def_04a2", entities=[dup_auth.build_spec()]),
+    ]) {
+    Some(@plan.PlanError::DuplicateColumnDeclaration(entity="DupCol", col="x")) =>
+      ()
+    _ =>
+      fail(
+        "DEF-C17-04a2: duplicate column name must raise DuplicateColumnDeclaration",
+      )
+  }
+
+  // DEF-C17-04a3: CheckConstraint::NeqCols referencing unknown column -> rejected
+  let (chk_auth, _, _) = @ontology.define_entity(W3, "BadChk", fn(m) {
+    m.fact_string("a")
+  })
+  match
+    compile_err([
+      @ontology.SchemaModule::new("def_04a3", entities=[
+        chk_auth.build_spec(checks=[
+          @ontology.CheckConstraint::NeqCols(
+            name="bad_neq",
+            col_a="a",
+            col_b="missing_b",
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::UnknownColumn(entity="BadChk", col="missing_b", ..)) =>
+      ()
+    _ =>
+      fail(
+        "DEF-C17-04a3: unknown column in CheckConstraint::NeqCols must be rejected",
+      )
+  }
+
+  // DEF-C17-04b: DerivedRole column used as FK hop in Graph 2 SCC -> MutableOrNullableFkInScc
+  let (p_auth, p_ent, p_st) = @ontology.define_entity(W1, "AdvParent", fn(m) {
+    m.state_col("state", states=["s0", "s1"], initial_states=["s0"])
+  })
+  let (c_auth, c_ent, (raw_fk, drv_fk, c_st)) = @ontology.define_entity(
+    W2,
+    "AdvChild",
+    fn(m) {
+      (
+        m.registered_string("raw_fk"),
+        m.derived_string("derived_fk", nullable=false),
+        m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+      )
+    },
+  )
+  let d_fk = c_auth.define_derived(
+    drv_fk,
+    @ontology.DerivedDef::SameRowScalar(expr=@ontology.field_expr(raw_fk)),
+  )
+  let tr_p = p_auth.export_transition(
+    "p_go",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(p_auth, p_st, "s1")]),
+  )
+  let tr_c = c_auth.export_transition(
+    "c_go",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(c_auth, c_st, "s1")]),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "def_04b",
+        entities=[p_auth.build_spec(), c_auth.build_spec(derived=[d_fk])],
+        cascade_rules=[
+          @ontology.bind_transition_on_enter(
+            "p_to_c",
+            p_ent,
+            cause_state="s1",
+            tr_c,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="derived_fk",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+          @ontology.bind_transition_on_enter(
+            "c_to_p",
+            c_ent,
+            cause_state="s1",
+            tr_p,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="derived_fk",
+              parent_ref_col="id",
+            ),
+          ),
+        ],
+      ),
+    ]) {
+    Some(
+      @plan.PlanError::MutableOrNullableFkInScc(
+        entity="AdvChild",
+        col="derived_fk",
+      ),
+    ) => ()
+    _ => fail("DEF-C17-04b: DerivedRole FK in SCC must be rejected")
+  }
+
+  // DEF-C17-04c1 & c2: custom StateRole column name "status"
+  let (st_auth, _, status_col) = @ontology.define_entity(
+    W3,
+    "CustomStatusEnt",
+    fn(m) {
+      m.state_col("status", states=["open", "closed"], initial_states=["open"])
+    },
+  )
+  let tr_ok_status = st_auth.export_transition(
+    "close_status",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(st_auth, status_col, "closed"),
+    ]),
+  )
+  let _ = @plan.compile_modules([
+    @ontology.SchemaModule::new("def_04c1", entities=[st_auth.build_spec()], interactions=[
+      @ontology.InteractionDecl::new("do_close_status", actions=[
+        @ontology.bind_action(
+          "a_ok",
+          tr_ok_status,
+          match_spec=@ontology.MatchSpec::MatchConst(const_pk="x1"),
+        ),
+      ]),
+    ]),
+  ])
+
+  let tr_dyn_status = st_auth.export_param_transition(
+    "",
+    "dyn_status",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(st_auth, status_col, @ontology.Expr::Param("dyn")),
+    ]),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("def_04c2", entities=[st_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("do_dyn_status", actions=[
+          @ontology.bind_action(
+            "a_dyn",
+            tr_dyn_status,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="x1"),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::InvalidDynamicStateWrite(
+        entity="CustomStatusEnt",
+        decl="a_dyn",
+      ),
+    ) => ()
+    _ =>
+      fail(
+        "DEF-C17-04c2: dynamic patch_set on custom StateRole col must fail with InvalidDynamicStateWrite",
+      )
+  }
+
+  // DEF-C17-04d: non-birth NamedTransition bound with MatchBorn -> rejected
+  let (nb_auth, _, (_nbid, nb_v)) = @ontology.define_entity(W4, "NonBirthEnt", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.registered_int("v"))
+  })
+  let tr_nb = nb_auth.export_transition(
+    "upd_only",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(nb_auth, nb_v, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("def_04d", entities=[nb_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("forged_birth", actions=[
+          @ontology.bind_action(
+            "forge",
+            tr_nb,
+            match_spec=@ontology.MatchSpec::MatchBorn(
+              id_expr=@ontology.Expr::LitString("n1"),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::NonBirthTransitionCannotMatchBorn(decl="forge")) => ()
+    _ =>
+      fail(
+        "DEF-C17-04d: NamedTransition bound with MatchBorn must raise NonBirthTransitionCannotMatchBorn",
+      )
+  }
+
+  // Same-class check: NamedTransition bound with MatchKeyOrBorn must also be rejected
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "def_04d_kob",
+        entities=[nb_auth.build_spec()],
+        interactions=[
+          @ontology.InteractionDecl::new("forged_kob", actions=[
+            @ontology.bind_action(
+              "forge_kob",
+              tr_nb,
+              match_spec=@ontology.MatchSpec::MatchKeyOrBorn(
+                id_expr=@ontology.Expr::LitString("n1"),
+              ),
+            ),
+          ]),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::NonBirthTransitionCannotMatchBorn(decl="forge_kob")) =>
+      ()
+    _ =>
+      fail(
+        "DEF-C17-04d: NamedTransition bound with MatchKeyOrBorn must raise NonBirthTransitionCannotMatchBorn",
+      )
+  }
+}

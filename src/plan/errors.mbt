@@ -3,6 +3,9 @@
 #derive(Eq, Debug)
 pub(all) suberror PlanError {
   DuplicateEntityDeclaration(entity~ : String)
+  DuplicateColumnDeclaration(entity~ : String, col~ : String)
+  DuplicateDerivedColumnDeclaration(entity~ : String, col~ : String)
+  NonBirthTransitionCannotMatchBorn(decl~ : String)
   UnknownEntity(entity~ : String, context~ : String)
   UnknownColumn(entity~ : String, col~ : String, context~ : String)
   OwnerMismatch(

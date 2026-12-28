@@ -40,6 +40,7 @@ fn normalize_and_validate_decl(
   binding_ordinal : Int32,
   is_batch : Bool,
   param_expr : @ontology.Expr?,
+  from_birth_handle : Bool,
   shared_tag_registry : Map[Int32, (String?, String?)],
 ) -> NormDecl raise PlanError {
   let target_spec = match ctx.entities.get(target_ent) {
@@ -91,6 +92,18 @@ fn normalize_and_validate_decl(
     _ => false
   }
 
+  // Only target-owned `NamedBirth` handles may bind to `MatchBorn` / `MatchKeyOrBorn` (DEF-C17-04d).
+  if (is_pure_born || is_key_or_born) && !from_birth_handle {
+    match shared_transition {
+      Some(_) =>
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="born_or_key_or_born_cannot_claim_shared_transition",
+        )
+      None => raise PlanError::NonBirthTransitionCannotMatchBorn(decl=name)
+    }
+  }
+
   // Validate MatchUpFk parent_ref_col is an immediate immutable unique column or "id".
   match match_spec {
     @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) => {
@@ -124,12 +137,15 @@ fn normalize_and_validate_decl(
     _ => ()
   }
 
-  // Mechanically extract effects directly from the closed `TransitionStmt` AST.
+  // Mechanically extract effects directly from the closed `TransitionStmt` AST,
+  // passing the entity's declared `ColumnRoleKind::State` column names (DEF-C17-04c).
+  let target_state_cols = ctx.entity_state_cols.get(target_ent).unwrap_or([])
   let effects = @ontology.extract_body_effects(
     target_spec.owner_id(),
     target_ent,
     body,
     is_pure_born~,
+    state_cols=target_state_cols,
   )
 
   if effects.foreign_owner_writes.length() > 0 {
@@ -188,6 +204,44 @@ fn normalize_and_validate_decl(
     }
   }
 
+  // Validate `fact_init_cols` (e.g. from `KeyOrBornBranch.on_born`, DEF-C17-01).
+  for fc in effects.fact_init_cols {
+    if fc.entity != target_ent {
+      raise PlanError::TargetOwnershipViolation(
+        decl=name,
+        expected_entity=target_ent,
+        actual_entity=fc.entity,
+      )
+    }
+    match ctx.columns.get(fc) {
+      None =>
+        raise PlanError::UnknownColumn(
+          entity=fc.entity,
+          col=fc.col,
+          context="fact_init:\{name}",
+        )
+      Some(cdecl) =>
+        match cdecl.role {
+          @ontology.ColumnRoleKind::Derived =>
+            raise PlanError::DerivedColumnWriteForbidden(
+              decl=name,
+              entity=fc.entity,
+              col=fc.col,
+            )
+          @ontology.ColumnRoleKind::Fact
+          | @ontology.ColumnRoleKind::ImmutableRef(..) =>
+            if !is_pure_born && !is_key_or_born {
+              raise PlanError::FactColumnImmutable(
+                decl=name,
+                entity=fc.entity,
+                col=fc.col,
+              )
+            }
+          _ => ()
+        }
+    }
+  }
+
   // State writes MUST declare non-empty literal `to_states` (Scenario 88 / M28).
   if effects.has_dynamic_state_write {
     raise PlanError::InvalidDynamicStateWrite(entity=target_ent, decl=name)
@@ -216,6 +270,7 @@ fn normalize_and_validate_decl(
         st.target_ent,
         st.body,
         is_pure_born=false,
+        state_cols=target_state_cols,
       )
       if st_effects.uses_external_input {
         raise PlanError::SharedTransitionViolation(
@@ -348,7 +403,9 @@ fn normalize_and_validate_decl(
     _ => ()
   }
   if from_states is Some(_) || valid_from_states is Some(_) {
-    add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "state"))
+    for sc in target_state_cols {
+      add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, sc))
+    }
   }
   match order {
     Some(@ontology.OrderSpec::TargetColOrder(col~)) =>
@@ -390,11 +447,13 @@ fn normalize_and_validate_decl(
     to_states: effects.to_states,
     shared_transition,
     w_cols: effects.w_cols,
+    fact_init_cols: effects.fact_init_cols,
     effective_r_cols: ReadOnlyArray::from_array(r_list),
-    pure_add: effects.pure_add,
+    pure_add: effects.pure_add && !is_pure_born && !is_key_or_born,
     order,
     binding_ordinal,
     is_batch,
+    param_expr,
   }
 }
 
@@ -418,6 +477,7 @@ pub fn compile_modules(
     unique_constraints: [],
     neq_checks: Map([]),
     entity_states: Map([]),
+    entity_state_cols: Map([]),
     derived_defs: Map([]),
     all_gates: [],
     all_interactions: [],
@@ -446,6 +506,12 @@ pub fn compile_modules(
       }
       for c in ent.columns() {
         let cr = @ontology.ColRef::new(ent.name(), c.name)
+        if ctx.columns.contains(cr) {
+          raise PlanError::DuplicateColumnDeclaration(
+            entity=ent.name(),
+            col=c.name,
+          )
+        }
         ctx.columns[cr] = c
         if c.nullable {
           ctx.nullable_cols[cr] = true
@@ -454,6 +520,10 @@ pub fn compile_modules(
           @ontology.ColumnRoleKind::Registered => ctx.mutable_cols[cr] = true
           @ontology.ColumnRoleKind::State(states~, initial_states~) => {
             ctx.mutable_cols[cr] = true
+            match ctx.entity_state_cols.get(ent.name()) {
+              Some(arr) => arr.push(c.name)
+              None => ctx.entity_state_cols[ent.name()] = [c.name]
+            }
             for st in states {
               add_state_to_entity(ctx, ent.name(), st)
             }
@@ -475,11 +545,34 @@ pub fn compile_modules(
       }
       for chk in ent.checks() {
         match chk {
-          @ontology.CheckConstraint::NeqCols(col_a~, col_b~, ..) => {
+          @ontology.CheckConstraint::NeqCols(name=chk_name, col_a~, col_b~) => {
+            if !ctx.columns.contains(@ontology.ColRef::new(ent.name(), col_a)) {
+              raise PlanError::UnknownColumn(
+                entity=ent.name(),
+                col=col_a,
+                context="check_constraint:\{chk_name}",
+              )
+            }
+            if !ctx.columns.contains(@ontology.ColRef::new(ent.name(), col_b)) {
+              raise PlanError::UnknownColumn(
+                entity=ent.name(),
+                col=col_b,
+                context="check_constraint:\{chk_name}",
+              )
+            }
             ctx.neq_checks[(ent.name(), col_a, col_b)] = true
             ctx.neq_checks[(ent.name(), col_b, col_a)] = true
           }
-          @ontology.CheckConstraint::Predicate(..) => ()
+          @ontology.CheckConstraint::Predicate(name=chk_name, expr~) =>
+            for cr in @ontology.extract_expr_reads(expr) {
+              if cr.col != "id" && !ctx.columns.contains(cr) {
+                raise PlanError::UnknownColumn(
+                  entity=cr.entity,
+                  col=cr.col,
+                  context="check_constraint:\{chk_name}",
+                )
+              }
+            }
         }
       }
       for g in ent.gates() {
@@ -503,7 +596,7 @@ pub fn compile_modules(
       ctx.all_queries.push(q)
     }
   }
-  ctx.entity_names.sort()
+  ctx.entity_names.sort_by(String::lexical_compare)
 
   // Pass 0b: Classify UniqueConstraints (ImmediateImmutable vs DeferredMutable).
   for ent_name in ctx.entity_names {
@@ -603,6 +696,7 @@ pub fn compile_modules(
       r.binding_ordinal(),
       false,
       r.param_expr(),
+      r.from_birth_handle(),
       shared_tag_registry,
     )
     if !nr.pure_born() {
@@ -663,6 +757,7 @@ pub fn compile_modules(
         a.binding_ordinal(),
         a.is_batch(),
         a.param_expr(),
+        a.from_birth_handle(),
         shared_tag_registry,
       )
       if !na.pure_born() {
@@ -711,10 +806,11 @@ pub fn compile_modules(
   let interaction_layer_plans : Array[Array[CompiledLayerPlan]] = []
   let interaction_checks_visited : Array[Int32] = []
   let interaction_touched : Array[Array[String]] = []
+  let interaction_reachable_rules : Array[Array[NormDecl]] = []
   let mut total_checks = 0
 
   for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
-    let (lplans, visited, touched) = simulate_interaction_layers(
+    let (lplans, visited, touched, reach_rules) = simulate_interaction_layers(
       ctx,
       interaction_norm_actions[i_idx],
       norm_rules,
@@ -725,6 +821,7 @@ pub fn compile_modules(
     interaction_layer_plans.push(lplans)
     interaction_checks_visited.push(visited)
     interaction_touched.push(touched)
+    interaction_reachable_rules.push(reach_rules)
     total_checks = total_checks + visited
   }
 
@@ -736,7 +833,8 @@ pub fn compile_modules(
 
   // Pass 5: Isolation level derivation.
   let isolation_levels = derive_isolation_levels(
-    ctx, interaction_norm_actions, interaction_layer_plans,
+    ctx, interaction_norm_actions, interaction_layer_plans, interaction_reachable_rules,
+    closure_map,
   )
 
   // Pass 6: Table-level lock/write graph `G_tbl` & SCC advisory gates.

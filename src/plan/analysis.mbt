@@ -63,26 +63,73 @@ fn build_table_write_graph(
   }
 
   let raw_sccs = tarjan_scc_int(n, adj)
+  let num_sccs = raw_sccs.length()
+  let node_to_scc : Array[Int32] = Array::make(n, -1)
+  let scc_ents : Array[Array[String]] = []
+  let scc_min_name : Array[String] = []
+  for cid = 0; cid < num_sccs; cid = cid + 1 {
+    let ents : Array[String] = []
+    for idx in raw_sccs[cid] {
+      node_to_scc[idx] = cid
+      ents.push(ctx.entity_names[idx])
+    }
+    ents.sort_by(String::lexical_compare)
+    scc_ents.push(ents)
+    scc_min_name.push(ents[0])
+  }
+
+  // Build condensation DAG over `raw_sccs` and compute Kahn topological order
+  // with deterministic `String::lexical_compare` tie-breaking so every acyclic
+  // edge `u -> v` strictly satisfies `ord(u) < ord(v)` (D-06.1).
+  let cond_adj : Array[Array[Int32]] = Array::makei(num_sccs, fn(_) { [] })
+  let cond_edge_seen : Map[(Int32, Int32), Bool] = Map([])
+  let indeg : Array[Int32] = Array::make(num_sccs, 0)
+  for u = 0; u < n; u = u + 1 {
+    let cu = node_to_scc[u]
+    for v in adj[u] {
+      let cv = node_to_scc[v]
+      if cu != cv && !cond_edge_seen.contains((cu, cv)) {
+        cond_edge_seen[(cu, cv)] = true
+        cond_adj[cu].push(cv)
+        indeg[cv] = indeg[cv] + 1
+      }
+    }
+  }
+
+  let ready : Array[Int32] = []
+  for cid = 0; cid < num_sccs; cid = cid + 1 {
+    if indeg[cid] == 0 {
+      ready.push(cid)
+    }
+  }
+  let topo_sccs : Array[Int32] = []
+  while ready.length() > 0 {
+    // Pick ready SCC with lexicographically smallest minimum entity name.
+    let mut best_pos = 0
+    for i = 1; i < ready.length(); i = i + 1 {
+      if scc_min_name[ready[i]].lexical_compare(scc_min_name[ready[best_pos]]) <
+        0 {
+        best_pos = i
+      }
+    }
+    let cu = ready.remove(best_pos)
+    topo_sccs.push(cu)
+    for cv in cond_adj[cu] {
+      indeg[cv] = indeg[cv] - 1
+      if indeg[cv] == 0 {
+        ready.push(cv)
+      }
+    }
+  }
+
   let scc_infos : Array[TableSccInfo] = []
   let entity_gates : Map[String, Array[Int64]] = Map([])
   let entity_lock_ord : Array[(String, Int32)] = []
 
-  // Sort SCCs canonically by smallest entity name for deterministic advisory_gate_id assignment.
-  let canon_sccs : Array[(String, Array[String])] = []
-  for comp in raw_sccs {
-    let ents : Array[String] = []
-    for idx in comp {
-      ents.push(ctx.entity_names[idx])
-    }
-    ents.sort()
-    canon_sccs.push((ents[0], ents))
-  }
-  canon_sccs.sort_by(fn(a, b) { a.0.compare(b.0) })
-
   let mut next_gate_id : Int64 = 10001L
   let mut lock_ord_counter = 0
-  for sid = 0; sid < canon_sccs.length(); sid = sid + 1 {
-    let ents = canon_sccs[sid].1
+  for sid = 0; sid < topo_sccs.length(); sid = sid + 1 {
+    let ents = scc_ents[topo_sccs[sid]]
     let mut has_self_loop = false
     for e in ents {
       entity_lock_ord.push((e, lock_ord_counter))
@@ -195,17 +242,74 @@ fn compute_required_scc_gates(
 }
 
 ///|
+fn collect_policy_reads_into(
+  pe : @ontology.PolicyExpr,
+  own_ent : String?,
+  out : Map[@ontology.ColRef, Bool],
+) -> Unit {
+  match pe {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude => ()
+    @ontology.PolicyExpr::Predicate(e)
+    | @ontology.PolicyExpr::IsLive(subject_expr=e, ..) =>
+      for cr in @ontology.extract_expr_reads(e) {
+        out[cr] = true
+      }
+    @ontology.PolicyExpr::Has(entity~, predicate~) =>
+      collect_policy_reads_into(predicate, Some(entity), out)
+    @ontology.PolicyExpr::OnlyBy(col~) =>
+      match own_ent {
+        Some(ent) => out[@ontology.ColRef::new(ent, col)] = true
+        None => ()
+      }
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+      collect_policy_reads_into(a, own_ent, out)
+      collect_policy_reads_into(b, own_ent, out)
+    }
+    @ontology.PolicyExpr::Not(inner) =>
+      collect_policy_reads_into(inner, own_ent, out)
+  }
+}
+
+///|
+fn policy_has_cross_row_or_entity_read(
+  pe : @ontology.PolicyExpr,
+  own_ent : String,
+) -> Bool {
+  match pe {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude
+    | @ontology.PolicyExpr::OnlyBy(..) => false
+    @ontology.PolicyExpr::Predicate(e) =>
+      @ontology.expr_has_cross_row_or_entity_read(e, own_ent)
+    @ontology.PolicyExpr::Has(..) | @ontology.PolicyExpr::IsLive(..) => true
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
+      policy_has_cross_row_or_entity_read(a, own_ent) ||
+      policy_has_cross_row_or_entity_read(b, own_ent)
+    @ontology.PolicyExpr::Not(inner) =>
+      policy_has_cross_row_or_entity_read(inner, own_ent)
+  }
+}
+
+///|
 /// Static 4-condition isolation level derivation (D-04.1):
 /// Default is `Serializable`; downgrades to `ReadCommitted` ONLY when ALL 4 conditions hold:
 /// 1. Single-entity, single-row immutable PK point write (`is_batch=false`, 0 cascade layers,
-///    `MatchBorn` or `MatchConst` or `MatchByColEq(target_col="id")`, reads ONLY own target row).
+///    `MatchBorn` or `MatchConst` or `MatchByColEq(target_col="id")`, reads ONLY own target row
+///    across body, extra_filter, param_expr, id_expr, ArgOrder, caller_policy, and activated gates).
 /// 2. Zero cross-table IVM / materialized projection involvement on target entity.
 /// 3. Zero DEFERRABLE foreign key involvement (neither outgoing nor incoming) on target entity.
-/// 4. Zero `Serializable` predicate/gate read overlap with any column written by this interaction.
+/// 4. Zero `Serializable` read overlap (root actions + all reachable cascade layers + caller_policy
+///    + all gates) with any written column (`w_cols ∪ fact_init_cols` + `MatchBorn` `"id"`) or its
+///    derived push closure `F(w)`.
 fn derive_isolation_levels(
   ctx : CompileCtx,
   interaction_actions : Array[Array[NormDecl]],
   interaction_layers : Array[Array[CompiledLayerPlan]],
+  interaction_reachable_rules : Array[Array[NormDecl]],
+  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
 ) -> Array[IsolationLevel] {
   let cross_table_ivm_entities : Map[String, Bool] = Map([])
   for col_ref, def in ctx.derived_defs {
@@ -252,7 +356,10 @@ fn derive_isolation_levels(
     let acts = interaction_actions[i]
     let layers = interaction_layers[i]
     let inter = ctx.all_interactions[i]
-    if acts.length() != 1 || layers.length() != 1 || inter.reverify_caller_in_tx {
+    if acts.length() != 1 ||
+      layers.length() != 1 ||
+      interaction_reachable_rules[i].length() > 0 ||
+      inter.reverify_caller_in_tx {
       continue
     }
     let act = acts[0]
@@ -262,7 +369,8 @@ fn derive_isolation_levels(
     let ent = act.target_ent
     // Condition 1: immutable PK point operation reading only own row on single entity.
     let pk_point_match = match act.match_spec {
-      @ontology.MatchSpec::MatchBorn(..) => true
+      @ontology.MatchSpec::MatchBorn(id_expr~) =>
+        !@ontology.expr_has_cross_row_or_entity_read(id_expr, ent)
       @ontology.MatchSpec::MatchConst(..) => true
       @ontology.MatchSpec::MatchByColEq(target_col~, extra_filter~, ..) =>
         if target_col != "id" {
@@ -288,12 +396,73 @@ fn derive_isolation_levels(
     if !only_own_entity_reads {
       continue
     }
-    // Check body has no cross-row EntityCol read even on same entity.
-    let body_has_cross_row = stmt_has_cross_row_read(
-      inter.actions[0].body(),
-      ent,
-    )
-    if body_has_cross_row {
+    // Check body, param_expr, ArgOrder, and caller_policy for any cross-row or cross-entity read.
+    if stmt_has_cross_row_read(inter.actions[0].body(), ent) {
+      continue
+    }
+    match act.param_expr {
+      Some(pe) =>
+        if @ontology.expr_has_cross_row_or_entity_read(pe, ent) {
+          continue
+        }
+      None => ()
+    }
+    match act.order {
+      Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+        if @ontology.expr_has_cross_row_or_entity_read(expr, ent) {
+          continue
+        }
+      _ => ()
+    }
+    match inter.caller_policy {
+      Some(cp) => {
+        if policy_has_cross_row_or_entity_read(cp, ent) {
+          continue
+        }
+        let cp_reads : Map[@ontology.ColRef, Bool] = Map([])
+        collect_policy_reads_into(cp, Some(ent), cp_reads)
+        let mut cp_foreign = false
+        for cr, _ in cp_reads {
+          if cr.entity != ent {
+            cp_foreign = true
+            break
+          }
+        }
+        if cp_foreign {
+          continue
+        }
+      }
+      None => ()
+    }
+    // Check any layer-end GateDecl activated by this interaction's `to_states`.
+    let mut gate_cross = false
+    for g in ctx.all_gates {
+      if g.entity() == ent {
+        let mut activated = false
+        for ts in act.to_states {
+          if ts == g.entered_state() {
+            activated = true
+            break
+          }
+        }
+        if activated {
+          if @ontology.expr_has_cross_row_or_entity_read(g.predicate(), ent) {
+            gate_cross = true
+            break
+          }
+          for cr in @ontology.extract_expr_reads(g.predicate()) {
+            if cr.entity != ent {
+              gate_cross = true
+              break
+            }
+          }
+          if gate_cross {
+            break
+          }
+        }
+      }
+    }
+    if gate_cross {
       continue
     }
     // Condition 2: zero cross-table IVM involvement.
@@ -307,8 +476,10 @@ fn derive_isolation_levels(
     levels[i] = IsolationLevel::ReadCommitted
   }
 
-  // Pass 2: Condition 4 fixpoint — any column read by a `Serializable` interaction or `gate`
-  // upgrades overlapping `ReadCommitted` writers to `Serializable`.
+  // Pass 2: Condition 4 fixpoint — any column read by a `Serializable` interaction
+  // (root actions + all reachable cascade layers + caller_policy) or any `gate` upgrades
+  // overlapping `ReadCommitted` writers (covering `w_cols ∪ fact_init_cols ∪ F(w)` + birth `"id"`)
+  // to `Serializable`.
   let mut changed = true
   while changed {
     changed = false
@@ -323,16 +494,60 @@ fn derive_isolation_levels(
             ser_reads[rc] = true
           }
         }
+        for r in interaction_reachable_rules[i] {
+          for rc in r.effective_r_cols {
+            ser_reads[rc] = true
+          }
+        }
+        match ctx.all_interactions[i].caller_policy {
+          Some(cp) =>
+            if interaction_actions[i].length() == 0 {
+              collect_policy_reads_into(cp, None, ser_reads)
+            } else {
+              for act in interaction_actions[i] {
+                collect_policy_reads_into(cp, Some(act.target_ent), ser_reads)
+              }
+            }
+          None => ()
+        }
       }
     }
     for i = 0; i < num_int; i = i + 1 {
       if levels[i] == IsolationLevel::ReadCommitted {
         let mut overlaps = false
+        fn check_col_and_push(c : @ontology.ColRef) -> Bool {
+          if ser_reads.contains(c) {
+            return true
+          }
+          match closure_map.get(c) {
+            Some(pushed) =>
+              for p in pushed {
+                if ser_reads.contains(p) {
+                  return true
+                }
+              }
+            None => ()
+          }
+          false
+        }
         for act in interaction_actions[i] {
           for wc in act.w_cols {
-            if ser_reads.contains(wc) {
+            if check_col_and_push(wc) {
               overlaps = true
               break
+            }
+          }
+          if !overlaps {
+            for fc in act.fact_init_cols {
+              if check_col_and_push(fc) {
+                overlaps = true
+                break
+              }
+            }
+          }
+          if !overlaps && (act.pure_born() || act.key_or_born()) {
+            if check_col_and_push(@ontology.ColRef::new(act.target_ent, "id")) {
+              overlaps = true
             }
           }
           if overlaps {

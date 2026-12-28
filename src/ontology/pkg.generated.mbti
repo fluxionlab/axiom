@@ -39,7 +39,7 @@ pub fn expr_has_cross_row_or_entity_read(Expr, String) -> Bool
 
 pub fn expr_uses_external_input(Expr) -> Bool
 
-pub fn extract_body_effects(Int32, String, TransitionStmt, is_pure_born? : Bool) -> BodyEffects
+pub fn extract_body_effects(Int32, String, TransitionStmt, is_pure_born? : Bool, state_cols? : Array[String]) -> BodyEffects
 
 pub fn extract_expr_reads(Expr) -> ReadOnlyArray[ColRef]
 
@@ -71,6 +71,7 @@ pub struct ActionDecl {
 pub fn ActionDecl::binding_ordinal(Self) -> Int32
 pub fn ActionDecl::body(Self) -> TransitionStmt
 pub fn ActionDecl::decl_ordinal(Self) -> Int32
+pub fn ActionDecl::from_birth_handle(Self) -> Bool
 pub fn ActionDecl::from_states(Self) -> ReadOnlyArray[String]?
 pub fn ActionDecl::is_batch(Self) -> Bool
 pub fn ActionDecl::match_spec(Self) -> MatchSpec
@@ -139,6 +140,7 @@ pub fn CascadeRuleDecl::cause_ent(Self) -> String
 pub fn CascadeRuleDecl::cause_on_born(Self) -> Bool
 pub fn CascadeRuleDecl::cause_state(Self) -> String
 pub fn CascadeRuleDecl::decl_ordinal(Self) -> Int32
+pub fn CascadeRuleDecl::from_birth_handle(Self) -> Bool
 pub fn CascadeRuleDecl::from_states(Self) -> ReadOnlyArray[String]?
 pub fn CascadeRuleDecl::match_spec(Self) -> MatchSpec
 pub fn CascadeRuleDecl::name(Self) -> String

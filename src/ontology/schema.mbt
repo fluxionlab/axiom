@@ -379,6 +379,7 @@ pub struct ActionDecl {
   priv decl_ordinal : Int32
   priv is_batch : Bool
   priv param_expr : Expr?
+  priv from_birth_handle : Bool
 }
 
 ///|
@@ -466,6 +467,11 @@ pub fn ActionDecl::param_expr(self : ActionDecl) -> Expr? {
 }
 
 ///|
+pub fn ActionDecl::from_birth_handle(self : ActionDecl) -> Bool {
+  self.from_birth_handle
+}
+
+///|
 /// Cascade rule declaration triggered by `Born(cause_ent)` or `Enters(cause_ent, cause_state)`
 /// (constructed exclusively via `bind_transition_*`, `bind_shared_transition_*`, or `bind_birth_*`).
 #derive(Eq, Debug)
@@ -488,6 +494,7 @@ pub struct CascadeRuleDecl {
   priv binding_ordinal : Int32
   priv decl_ordinal : Int32
   priv param_expr : Expr?
+  priv from_birth_handle : Bool
 }
 
 ///|
@@ -589,6 +596,11 @@ pub fn CascadeRuleDecl::param_expr(self : CascadeRuleDecl) -> Expr? {
 }
 
 ///|
+pub fn CascadeRuleDecl::from_birth_handle(self : CascadeRuleDecl) -> Bool {
+  self.from_birth_handle
+}
+
+///|
 /// Binds an interaction action to a target-owned `NamedTransition[E, P]`.
 pub fn[E, P] bind_action(
   name : String,
@@ -617,6 +629,7 @@ pub fn[E, P] bind_action(
     decl_ordinal,
     is_batch,
     param_expr,
+    from_birth_handle: false,
   }
 }
 
@@ -650,6 +663,7 @@ pub fn[E] bind_shared_action(
     decl_ordinal,
     is_batch,
     param_expr: None,
+    from_birth_handle: false,
   }
 }
 
@@ -687,6 +701,7 @@ pub fn[E, P] bind_birth_action(
     decl_ordinal,
     is_batch,
     param_expr,
+    from_birth_handle: true,
   }
 }
 
@@ -722,6 +737,7 @@ pub fn[Cause, Target, P] bind_transition_on_enter(
     binding_ordinal,
     decl_ordinal,
     param_expr,
+    from_birth_handle: false,
   }
 }
 
@@ -756,6 +772,7 @@ pub fn[Cause, Target, P] bind_transition_on_born(
     binding_ordinal,
     decl_ordinal,
     param_expr,
+    from_birth_handle: false,
   }
 }
 
@@ -792,6 +809,7 @@ pub fn[Cause, Target] bind_shared_transition_on_enter(
     binding_ordinal,
     decl_ordinal,
     param_expr: None,
+    from_birth_handle: false,
   }
 }
 
@@ -827,6 +845,7 @@ pub fn[Cause, Target] bind_shared_transition_on_born(
     binding_ordinal,
     decl_ordinal,
     param_expr: None,
+    from_birth_handle: false,
   }
 }
 
@@ -867,6 +886,7 @@ pub fn[Cause, Target, P] bind_birth_on_enter(
     binding_ordinal,
     decl_ordinal,
     param_expr,
+    from_birth_handle: true,
   }
 }
 
@@ -906,6 +926,7 @@ pub fn[Cause, Target, P] bind_birth_on_born(
     binding_ordinal,
     decl_ordinal,
     param_expr,
+    from_birth_handle: true,
   }
 }
 

@@ -256,27 +256,21 @@ fn verify_scc_common_root_potential(
     match edge.hop {
       CascadeHop::SelfHop => ()
       CascadeHop::FkToTarget(fk_col, parent_ref_col) => {
-        let fk_cr = @ontology.ColRef::new(u_ent, fk_col)
-        if ctx.mutable_cols.contains(fk_cr) || ctx.nullable_cols.contains(fk_cr) {
+        if !is_immutable_non_null_col(ctx, u_ent, fk_col) {
           raise PlanError::MutableOrNullableFkInScc(entity=u_ent, col=fk_col)
         }
-        if parent_ref_col != "id" {
-          let pr_cr = @ontology.ColRef::new(v_ent, parent_ref_col)
-          if ctx.mutable_cols.contains(pr_cr) ||
-            ctx.nullable_cols.contains(pr_cr) {
-            raise PlanError::MutableOrNullableFkInScc(
-              entity=v_ent,
-              col=parent_ref_col,
-            )
-          }
+        if parent_ref_col != "id" &&
+          !is_valid_fk_parent_col(ctx, v_ent, parent_ref_col) {
+          raise PlanError::MutableOrNullableFkInScc(
+            entity=v_ent,
+            col=parent_ref_col,
+          )
         }
       }
-      CascadeHop::FkFromTarget(fk_col) => {
-        let fk_cr = @ontology.ColRef::new(v_ent, fk_col)
-        if ctx.mutable_cols.contains(fk_cr) || ctx.nullable_cols.contains(fk_cr) {
+      CascadeHop::FkFromTarget(fk_col) =>
+        if !is_immutable_non_null_col(ctx, v_ent, fk_col) {
           raise PlanError::MutableOrNullableFkInScc(entity=v_ent, col=fk_col)
         }
-      }
       _ =>
         raise PlanError::NonFunctionalHopInScc(
           from_node=edge.src.label(),
