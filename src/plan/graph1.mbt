@@ -11,6 +11,8 @@ priv struct CompileCtx {
   neq_checks : Map[(String, String, String), Bool]
   entity_states : Map[String, Map[String, Bool]]
   entity_state_cols : Map[String, Array[String]]
+  state_col_states : Map[(String, String), Map[String, Bool]]
+  state_col_initial_states : Map[(String, String), Map[String, Bool]]
   derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
   all_gates : Array[@ontology.GateDecl]
   all_interactions : Array[@ontology.InteractionDecl]
@@ -33,6 +35,7 @@ priv struct NormDecl {
   target_ent : String
   match_spec : @ontology.MatchSpec
   from_states : ReadOnlyArray[String]?
+  from_state_col : String?
   valid_from_states : ReadOnlyArray[String]?
   to_states : ReadOnlyArray[String]
   shared_transition : @ontology.SharedTransitionSpec?
@@ -236,6 +239,67 @@ fn is_immediate_immutable_superkey(
 }
 
 ///|
+fn validate_derived_expr_purity(
+  expr : @ontology.Expr,
+  expected_entity : String,
+) -> String? {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetPk => None
+    @ontology.Expr::TargetCol(entity~, col~) =>
+      if entity != expected_entity {
+        Some(
+          "cross-entity TargetCol '\{entity}.\{col}' (expected '\{expected_entity}')",
+        )
+      } else {
+        None
+      }
+    @ontology.Expr::Param(p) =>
+      Some("derived expression cannot reference Param('\{p}')")
+    @ontology.Expr::ArgField(f) =>
+      Some("derived expression cannot reference ArgField('\{f}')")
+    @ontology.Expr::CausePk =>
+      Some("derived expression cannot reference CausePk")
+    @ontology.Expr::CauseCol(entity~, col~) =>
+      Some("derived expression cannot reference CauseCol('\{entity}.\{col}')")
+    @ontology.Expr::CallerId =>
+      Some("derived expression cannot reference runtime context CallerId")
+    @ontology.Expr::NowMs =>
+      Some("derived expression cannot reference runtime context NowMs")
+    @ontology.Expr::VisibleOr(..) =>
+      Some("derived expression cannot reference runtime context VisibleOr")
+    @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      Some(
+        "derived expression cannot read cross-row EntityCol('\{entity}.\{col}')",
+      )
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      Some(
+        "derived expression cannot read query JoinCol('\{join_alias}.\{col}')",
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      validate_derived_expr_purity(inner, expected_entity)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      match validate_derived_expr_purity(lhs, expected_entity) {
+        Some(err) => Some(err)
+        None => validate_derived_expr_purity(rhs, expected_entity)
+      }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      match validate_derived_expr_purity(cond, expected_entity) {
+        Some(err) => Some(err)
+        None =>
+          match validate_derived_expr_purity(then_expr, expected_entity) {
+            Some(err) => Some(err)
+            None => validate_derived_expr_purity(else_expr, expected_entity)
+          }
+      }
+  }
+}
+
+///|
 fn is_col_determined_by_keys_on_source(
   ctx : CompileCtx,
   source_ent : String,
@@ -257,21 +321,9 @@ fn is_col_determined_by_keys_on_source(
           match d.def() {
             @ontology.DerivedDef::SameRowScalar(expr~) => {
               visiting[col] = true
-              let reads = @ontology.extract_expr_reads(expr)
-              let mut ok = true
-              for cr in reads {
-                if cr.entity != source_ent ||
-                  !is_col_determined_by_keys_on_source(
-                    ctx,
-                    source_ent,
-                    cr.col,
-                    key_set,
-                    visiting,
-                  ) {
-                  ok = false
-                  break
-                }
-              }
+              let ok = expr_trivially_fd_by_keys_rec(
+                ctx, source_ent, expr, key_set, visiting,
+              )
               visiting.remove(col)
               return ok
             }
@@ -285,29 +337,129 @@ fn is_col_determined_by_keys_on_source(
 }
 
 ///|
+fn expr_trivially_fd_by_keys_rec(
+  ctx : CompileCtx,
+  source_ent : String,
+  expr : @ontology.Expr,
+  key_set : Map[String, Bool],
+  visiting : Map[String, Bool],
+) -> Bool {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull => true
+    @ontology.Expr::TargetPk => key_set.contains("id")
+    @ontology.Expr::TargetCol(entity~, col~) =>
+      entity == source_ent &&
+      is_col_determined_by_keys_on_source(
+        ctx, source_ent, col, key_set, visiting,
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      expr_trivially_fd_by_keys_rec(ctx, source_ent, inner, key_set, visiting)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_trivially_fd_by_keys_rec(ctx, source_ent, lhs, key_set, visiting) &&
+      expr_trivially_fd_by_keys_rec(ctx, source_ent, rhs, key_set, visiting)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_trivially_fd_by_keys_rec(ctx, source_ent, cond, key_set, visiting) &&
+      expr_trivially_fd_by_keys_rec(
+        ctx, source_ent, then_expr, key_set, visiting,
+      ) &&
+      expr_trivially_fd_by_keys_rec(
+        ctx, source_ent, else_expr, key_set, visiting,
+      )
+    _ => false
+  }
+}
+
+///|
 fn expr_trivially_fd_by_keys(
   ctx : CompileCtx,
   source_ent : String,
   expr : @ontology.Expr,
   key_set : Map[String, Bool],
 ) -> Bool {
-  let reads = @ontology.extract_expr_reads(expr)
-  for cr in reads {
-    if cr.entity != source_ent {
-      return false
-    }
-    let visiting : Map[String, Bool] = Map([])
-    if !is_col_determined_by_keys_on_source(
-        ctx,
-        source_ent,
-        cr.col,
-        key_set,
-        visiting,
-      ) {
-      return false
-    }
+  let visiting : Map[String, Bool] = Map([])
+  expr_trivially_fd_by_keys_rec(ctx, source_ent, expr, key_set, visiting)
+}
+
+///|
+fn expand_same_row_scalars_rec(
+  ctx : CompileCtx,
+  source_ent : String,
+  expr : @ontology.Expr,
+  visiting : Map[String, Bool],
+) -> @ontology.Expr {
+  match expr {
+    @ontology.Expr::TargetCol(entity~, col~) if entity == source_ent =>
+      if visiting.contains(col) {
+        expr
+      } else {
+        match ctx.entities.get(source_ent) {
+          None => expr
+          Some(sp) => {
+            for d in sp.derived() {
+              if d.col() == col {
+                match d.def() {
+                  @ontology.DerivedDef::SameRowScalar(expr=def_expr) => {
+                    visiting[col] = true
+                    let expanded = expand_same_row_scalars_rec(
+                      ctx, source_ent, def_expr, visiting,
+                    )
+                    visiting.remove(col)
+                    return expanded
+                  }
+                  _ => return expr
+                }
+              }
+            }
+            expr
+          }
+        }
+      }
+    @ontology.Expr::Unary(op, inner) =>
+      @ontology.Expr::Unary(
+        op,
+        expand_same_row_scalars_rec(ctx, source_ent, inner, visiting),
+      )
+    @ontology.Expr::Binary(op, lhs, rhs) =>
+      @ontology.Expr::Binary(
+        op,
+        expand_same_row_scalars_rec(ctx, source_ent, lhs, visiting),
+        expand_same_row_scalars_rec(ctx, source_ent, rhs, visiting),
+      )
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      @ontology.Expr::IfElse(
+        cond=expand_same_row_scalars_rec(ctx, source_ent, cond, visiting),
+        then_expr=expand_same_row_scalars_rec(
+          ctx, source_ent, then_expr, visiting,
+        ),
+        else_expr=expand_same_row_scalars_rec(
+          ctx, source_ent, else_expr, visiting,
+        ),
+      )
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      @ontology.Expr::VisibleOr(
+        col_expr=expand_same_row_scalars_rec(
+          ctx, source_ent, col_expr, visiting,
+        ),
+        fallback=expand_same_row_scalars_rec(
+          ctx, source_ent, fallback, visiting,
+        ),
+      )
+    _ => expr
   }
-  true
+}
+
+///|
+fn expand_same_row_scalars(
+  ctx : CompileCtx,
+  source_ent : String,
+  expr : @ontology.Expr,
+) -> @ontology.Expr {
+  let visiting : Map[String, Bool] = Map([])
+  expand_same_row_scalars_rec(ctx, source_ent, expr, visiting)
 }
 
 ///|
@@ -422,30 +574,38 @@ fn validate_kp_source_stream(
       add_col_if_new(seen, deps, @ontology.ColRef::new(source_entity, "id"))
     }
   }
-  // Validate value_expr has no cross-row/cross-entity reads or external input
-  if @ontology.expr_has_cross_row_or_entity_read(value_expr, source_entity) ||
-    @ontology.expr_uses_external_input(value_expr) {
-    raise PlanError::KeyedProjectionFdViolation(
-      entity=host_ent,
-      col=host_col,
-      reason="value_expr cannot read cross-row, cross-entity, or external inputs",
-    )
+  // Validate value_expr has no cross-row/cross-entity reads, external inputs, or runtime context
+  match validate_derived_expr_purity(value_expr, source_entity) {
+    Some(reason) =>
+      raise PlanError::KeyedProjectionFdViolation(
+        entity=host_ent,
+        col=host_col,
+        reason="KeyedProjection.value_expr: \{reason}",
+      )
+    None => ()
   }
   add_expr_cols_if_new(seen, deps, value_expr)
+  if expr_uses_target_pk(value_expr) {
+    add_col_if_new(seen, deps, @ontology.ColRef::new(source_entity, "id"))
+  }
   for vc in @ontology.extract_expr_reads(value_expr) {
     val_deps[vc] = true
   }
   match filter {
     Some(f) => {
-      if @ontology.expr_has_cross_row_or_entity_read(f, source_entity) ||
-        @ontology.expr_uses_external_input(f) {
-        raise PlanError::KeyedProjectionFdViolation(
-          entity=host_ent,
-          col=host_col,
-          reason="filter cannot read cross-row, cross-entity, or external inputs",
-        )
+      match validate_derived_expr_purity(f, source_entity) {
+        Some(reason) =>
+          raise PlanError::KeyedProjectionFdViolation(
+            entity=host_ent,
+            col=host_col,
+            reason="KeyedProjection.filter: \{reason}",
+          )
+        None => ()
       }
       add_expr_cols_if_new(seen, deps, f)
+      if expr_uses_target_pk(f) {
+        add_col_if_new(seen, deps, @ontology.ColRef::new(source_entity, "id"))
+      }
       for fc in @ontology.extract_expr_reads(f) {
         val_deps[fc] = true
       }
@@ -455,15 +615,19 @@ fn validate_kp_source_stream(
   match reducer {
     Some(@ontology.ProjectionReducer::Count) => ()
     Some(@ontology.ProjectionReducer::Sum(e)) => {
-      if @ontology.expr_has_cross_row_or_entity_read(e, source_entity) ||
-        @ontology.expr_uses_external_input(e) {
-        raise PlanError::KeyedProjectionFdViolation(
-          entity=host_ent,
-          col=host_col,
-          reason="Sum reducer expression cannot read cross-row, cross-entity, or external inputs",
-        )
+      match validate_derived_expr_purity(e, source_entity) {
+        Some(reason) =>
+          raise PlanError::KeyedProjectionFdViolation(
+            entity=host_ent,
+            col=host_col,
+            reason="KeyedProjection.Sum reducer: \{reason}",
+          )
+        None => ()
       }
       add_expr_cols_if_new(seen, deps, e)
+      if expr_uses_target_pk(e) {
+        add_col_if_new(seen, deps, @ontology.ColRef::new(source_entity, "id"))
+      }
       for sc in @ontology.extract_expr_reads(e) {
         val_deps[sc] = true
       }
@@ -558,14 +722,19 @@ fn validate_and_build_graph1(
       let val_deps : Map[@ontology.ColRef, Bool] = Map([])
       match d.def() {
         @ontology.DerivedDef::SameRowScalar(expr~) => {
-          if @ontology.expr_has_cross_row_or_entity_read(expr, d.entity()) {
-            raise PlanError::SameRowScalarViolation(
-              entity=d.entity(),
-              col=d.col(),
-              reason="same_row_scalar cannot read cross-row or cross-entity columns",
-            )
+          match validate_derived_expr_purity(expr, d.entity()) {
+            Some(reason) =>
+              raise PlanError::SameRowScalarViolation(
+                entity=d.entity(),
+                col=d.col(),
+                reason~,
+              )
+            None => ()
           }
           add_expr_cols_if_new(seen, deps, expr)
+          if expr_uses_target_pk(expr) {
+            add_col_if_new(seen, deps, @ontology.ColRef::new(d.entity(), "id"))
+          }
           for dep in deps {
             val_deps[dep] = true
             if dep.entity != d.entity() {
@@ -626,14 +795,55 @@ fn validate_and_build_graph1(
             | @ontology.AggOp::Average(expr=e, ..)
             | @ontology.AggOp::Any(e)
             | @ontology.AggOp::Every(e) => {
+              match validate_derived_expr_purity(e, source_entity) {
+                Some(reason) =>
+                  raise PlanError::SameRowScalarViolation(
+                    entity=d.entity(),
+                    col=d.col(),
+                    reason="GroupAggregate.agg: \{reason}",
+                  )
+                None => ()
+              }
               add_expr_cols_if_new(seen, deps, e)
+              if expr_uses_target_pk(e) {
+                add_col_if_new(
+                  seen,
+                  deps,
+                  @ontology.ColRef::new(source_entity, "id"),
+                )
+              }
               for vc in @ontology.extract_expr_reads(e) {
                 val_deps[vc] = true
               }
             }
             @ontology.AggOp::WeightedSum(value~, weight~) => {
+              match validate_derived_expr_purity(value, source_entity) {
+                Some(reason) =>
+                  raise PlanError::SameRowScalarViolation(
+                    entity=d.entity(),
+                    col=d.col(),
+                    reason="GroupAggregate.WeightedSum.value: \{reason}",
+                  )
+                None => ()
+              }
+              match validate_derived_expr_purity(weight, source_entity) {
+                Some(reason) =>
+                  raise PlanError::SameRowScalarViolation(
+                    entity=d.entity(),
+                    col=d.col(),
+                    reason="GroupAggregate.WeightedSum.weight: \{reason}",
+                  )
+                None => ()
+              }
               add_expr_cols_if_new(seen, deps, value)
               add_expr_cols_if_new(seen, deps, weight)
+              if expr_uses_target_pk(value) || expr_uses_target_pk(weight) {
+                add_col_if_new(
+                  seen,
+                  deps,
+                  @ontology.ColRef::new(source_entity, "id"),
+                )
+              }
               for vc in @ontology.extract_expr_reads(value) {
                 val_deps[vc] = true
               }
@@ -644,7 +854,23 @@ fn validate_and_build_graph1(
           }
           match filter {
             Some(f) => {
+              match validate_derived_expr_purity(f, source_entity) {
+                Some(reason) =>
+                  raise PlanError::SameRowScalarViolation(
+                    entity=d.entity(),
+                    col=d.col(),
+                    reason="GroupAggregate.filter: \{reason}",
+                  )
+                None => ()
+              }
               add_expr_cols_if_new(seen, deps, f)
+              if expr_uses_target_pk(f) {
+                add_col_if_new(
+                  seen,
+                  deps,
+                  @ontology.ColRef::new(source_entity, "id"),
+                )
+              }
               for fc in @ontology.extract_expr_reads(f) {
                 val_deps[fc] = true
               }
@@ -704,7 +930,23 @@ fn validate_and_build_graph1(
           val_deps[val_cr] = true
           match filter {
             Some(f) => {
+              match validate_derived_expr_purity(f, source_entity) {
+                Some(reason) =>
+                  raise PlanError::SameRowScalarViolation(
+                    entity=d.entity(),
+                    col=d.col(),
+                    reason="Extremum.filter: \{reason}",
+                  )
+                None => ()
+              }
               add_expr_cols_if_new(seen, deps, f)
+              if expr_uses_target_pk(f) {
+                add_col_if_new(
+                  seen,
+                  deps,
+                  @ontology.ColRef::new(source_entity, "id"),
+                )
+              }
               for fc in @ontology.extract_expr_reads(f) {
                 val_deps[fc] = true
               }
@@ -843,7 +1085,10 @@ fn validate_and_build_graph1(
               )
             }
             if reducer is None &&
-              !expr_eq_modulo_entity(value_expr, es.value_expr) {
+              !expr_eq_modulo_entity(
+                expand_same_row_scalars(ctx, source_entity, value_expr),
+                expand_same_row_scalars(ctx, es.source_entity, es.value_expr),
+              ) {
               raise PlanError::KeyedProjectionFdViolation(
                 entity=d.entity(),
                 col=d.col(),

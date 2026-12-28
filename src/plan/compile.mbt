@@ -1,4 +1,300 @@
 ///|
+fn expr_uses_target_pk(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::TargetPk => true
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      expr_uses_target_pk(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => expr_uses_target_pk(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_uses_target_pk(lhs) || expr_uses_target_pk(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_uses_target_pk(cond) ||
+      expr_uses_target_pk(then_expr) ||
+      expr_uses_target_pk(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_uses_target_pk(col_expr) || expr_uses_target_pk(fallback)
+    _ => false
+  }
+}
+
+///|
+fn stmt_uses_target_pk(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
+      false
+    @ontology.TransitionStmt::Patch(patches) => {
+      for p in patches {
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            if expr_uses_target_pk(expr) {
+              return true
+            }
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            if expr_uses_target_pk(delta) {
+              return true
+            }
+          @ontology.FieldPatchKind::SetState(..) => ()
+        }
+      }
+      false
+    }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) =>
+      expr_uses_target_pk(cond) ||
+      stmt_uses_target_pk(then_branch) ||
+      stmt_uses_target_pk(else_branch)
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) =>
+      stmt_uses_target_pk(on_born) || stmt_uses_target_pk(on_existing)
+  }
+}
+
+///|
+fn validate_write_expr(
+  ctx : CompileCtx,
+  expr : @ontology.Expr,
+  is_action : Bool,
+  cause_ent : String,
+  decl_name : String,
+) -> Unit raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=decl_name,
+        reason="write expression cannot reference JoinCol '\{join_alias}.\{col}'",
+      )
+    @ontology.Expr::CausePk =>
+      if is_action {
+        raise PlanError::InvalidCauseTrigger(
+          decl=decl_name,
+          reason="root action cannot reference Expr::CausePk",
+        )
+      }
+    @ontology.Expr::CauseCol(entity~, col~) =>
+      if is_action {
+        raise PlanError::InvalidCauseTrigger(
+          decl=decl_name,
+          reason="root action cannot reference Expr::CauseCol('\{entity}.\{col}')",
+        )
+      } else if entity != cause_ent {
+        raise PlanError::InvalidCauseTrigger(
+          decl=decl_name,
+          reason="CauseCol entity '\{entity}' does not match cascade cause_ent '\{cause_ent}'",
+        )
+      }
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) => {
+      if !ctx.entities.contains(entity) {
+        raise PlanError::UnknownEntity(
+          entity~,
+          context="EntityCol:\{decl_name}",
+        )
+      }
+      validate_write_expr(ctx, row_id_expr, is_action, cause_ent, decl_name)
+    }
+    @ontology.Expr::Unary(_, inner) =>
+      validate_write_expr(ctx, inner, is_action, cause_ent, decl_name)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_write_expr(ctx, lhs, is_action, cause_ent, decl_name)
+      validate_write_expr(ctx, rhs, is_action, cause_ent, decl_name)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_write_expr(ctx, cond, is_action, cause_ent, decl_name)
+      validate_write_expr(ctx, then_expr, is_action, cause_ent, decl_name)
+      validate_write_expr(ctx, else_expr, is_action, cause_ent, decl_name)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      validate_write_expr(ctx, col_expr, is_action, cause_ent, decl_name)
+      validate_write_expr(ctx, fallback, is_action, cause_ent, decl_name)
+    }
+  }
+}
+
+///|
+fn validate_write_stmt(
+  ctx : CompileCtx,
+  stmt : @ontology.TransitionStmt,
+  is_action : Bool,
+  is_key_or_born : Bool,
+  in_birth_ctx : Bool,
+  cause_ent : String,
+  target_ent : String,
+  target_state_cols : Array[String],
+  decl_name : String,
+  written_state_cols_seen : Map[String, Bool],
+  written_state_cols : Array[String],
+) -> Unit raise PlanError {
+  match stmt {
+    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Patch(patches) =>
+      for p in patches {
+        let mut is_st_col = false
+        for sc in target_state_cols {
+          if p.col() == sc {
+            is_st_col = true
+            break
+          }
+        }
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) => {
+            validate_write_expr(ctx, expr, is_action, cause_ent, decl_name)
+            if is_st_col {
+              if !written_state_cols_seen.contains(p.col()) {
+                written_state_cols_seen[p.col()] = true
+                written_state_cols.push(p.col())
+              }
+              match expr {
+                @ontology.Expr::LitString(st) => {
+                  let st_map = ctx.state_col_states
+                    .get((target_ent, p.col()))
+                    .unwrap_or(Map([]))
+                  if !st_map.contains(st) {
+                    raise PlanError::InvalidCauseTrigger(
+                      decl=decl_name,
+                      reason="undeclared state '\{st}' for state column '\{target_ent}.\{p.col()}'",
+                    )
+                  }
+                  if in_birth_ctx {
+                    let init_map = ctx.state_col_initial_states
+                      .get((target_ent, p.col()))
+                      .unwrap_or(Map([]))
+                    if !init_map.contains(st) {
+                      raise PlanError::InvalidCauseTrigger(
+                        decl=decl_name,
+                        reason="birth state '\{st}' is not in initial_states of '\{target_ent}.\{p.col()}'",
+                      )
+                    }
+                  }
+                }
+                _ => ()
+              }
+            }
+          }
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            validate_write_expr(ctx, delta, is_action, cause_ent, decl_name)
+          @ontology.FieldPatchKind::SetState(state~) =>
+            if is_st_col {
+              if !written_state_cols_seen.contains(p.col()) {
+                written_state_cols_seen[p.col()] = true
+                written_state_cols.push(p.col())
+              }
+              let st_map = ctx.state_col_states
+                .get((target_ent, p.col()))
+                .unwrap_or(Map([]))
+              if !st_map.contains(state) {
+                raise PlanError::InvalidCauseTrigger(
+                  decl=decl_name,
+                  reason="undeclared state '\{state}' for state column '\{target_ent}.\{p.col()}'",
+                )
+              }
+              if in_birth_ctx {
+                let init_map = ctx.state_col_initial_states
+                  .get((target_ent, p.col()))
+                  .unwrap_or(Map([]))
+                if !init_map.contains(state) {
+                  raise PlanError::InvalidCauseTrigger(
+                    decl=decl_name,
+                    reason="birth state '\{state}' is not in initial_states of '\{target_ent}.\{p.col()}'",
+                  )
+                }
+              }
+            }
+        }
+      }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      validate_write_expr(ctx, cond, is_action, cause_ent, decl_name)
+      validate_write_stmt(
+        ctx, then_branch, is_action, is_key_or_born, in_birth_ctx, cause_ent, target_ent,
+        target_state_cols, decl_name, written_state_cols_seen, written_state_cols,
+      )
+      validate_write_stmt(
+        ctx, else_branch, is_action, is_key_or_born, in_birth_ctx, cause_ent, target_ent,
+        target_state_cols, decl_name, written_state_cols_seen, written_state_cols,
+      )
+    }
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
+      validate_write_stmt(
+        ctx, on_born, is_action, is_key_or_born, true, cause_ent, target_ent, target_state_cols,
+        decl_name, written_state_cols_seen, written_state_cols,
+      )
+      validate_write_stmt(
+        ctx, on_existing, is_action, is_key_or_born, false, cause_ent, target_ent,
+        target_state_cols, decl_name, written_state_cols_seen, written_state_cols,
+      )
+    }
+  }
+}
+
+///|
+fn stmt_has_key_or_born_branch(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::KeyOrBornBranch(..) => true
+    @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
+      stmt_has_key_or_born_branch(then_branch) ||
+      stmt_has_key_or_born_branch(else_branch)
+    _ => false
+  }
+}
+
+///|
+fn resolve_and_validate_state_set_col(
+  ctx : CompileCtx,
+  target_ent : String,
+  target_state_cols : Array[String],
+  written_state_cols : Array[String],
+  states : ReadOnlyArray[String],
+  label : String,
+  decl_name : String,
+) -> String? raise PlanError {
+  if target_state_cols.length() == 0 {
+    raise PlanError::InvalidCauseTrigger(
+      decl=decl_name,
+      reason="\{label} declared on entity '\{target_ent}' with no State column",
+    )
+  }
+  let matching_cols : Array[String] = []
+  for sc in target_state_cols {
+    let st_map = ctx.state_col_states.get((target_ent, sc)).unwrap_or(Map([]))
+    let mut all_in = true
+    for s in states {
+      if !st_map.contains(s) {
+        all_in = false
+        break
+      }
+    }
+    if all_in {
+      matching_cols.push(sc)
+    }
+  }
+  if matching_cols.length() == 0 {
+    raise PlanError::InvalidCauseTrigger(
+      decl=decl_name,
+      reason="\{label} contains undeclared or cross-column states on entity '\{target_ent}'",
+    )
+  }
+  if matching_cols.length() == 1 {
+    return Some(matching_cols[0])
+  }
+  if written_state_cols.length() == 1 {
+    let wsc = written_state_cols[0]
+    for mc in matching_cols {
+      if mc == wsc {
+        return Some(wsc)
+      }
+    }
+  }
+  None
+}
+
+///|
 fn opt_array_eq(a : ReadOnlyArray[String]?, b : ReadOnlyArray[String]?) -> Bool {
   match (a, b) {
     (None, None) => true
@@ -75,10 +371,40 @@ fn normalize_and_validate_decl(
         reason="must set either cause_on_born or cause_state",
       )
     }
+    if !cause_on_born {
+      let cause_st_map = ctx.entity_states.get(cause_ent).unwrap_or(Map([]))
+      if !cause_st_map.contains(cause_state) {
+        raise PlanError::InvalidCauseTrigger(
+          decl=name,
+          reason="undeclared cause_state '\{cause_state}' on cause entity '\{cause_ent}'",
+        )
+      }
+    }
   } else {
     match order {
       Some(@ontology.OrderSpec::CauseColOrder(..)) =>
         raise PlanError::RootActionCannotUseCauseColOrder(decl=name)
+      _ => ()
+    }
+    match match_spec {
+      @ontology.MatchSpec::MatchSelf =>
+        raise PlanError::InvalidCauseTrigger(
+          decl=name,
+          reason="root action cannot use MatchSelf",
+        )
+      @ontology.MatchSpec::MatchUpFk(..) =>
+        raise PlanError::InvalidCauseTrigger(
+          decl=name,
+          reason="root action cannot use MatchUpFk",
+        )
+      @ontology.MatchSpec::MatchByColEq(
+        scalar=@ontology.ScalarRef::CausePkScalar,
+        ..
+      ) =>
+        raise PlanError::InvalidCauseTrigger(
+          decl=name,
+          reason="root action cannot use ScalarRef::CausePkScalar",
+        )
       _ => ()
     }
   }
@@ -125,7 +451,7 @@ fn normalize_and_validate_decl(
         )
       }
     }
-    @ontology.MatchSpec::MatchByColEq(target_col~, ..) =>
+    @ontology.MatchSpec::MatchByColEq(target_col~, extra_filter~, ..) => {
       if target_col != "id" &&
         !ctx.columns.contains(@ontology.ColRef::new(target_ent, target_col)) {
         raise PlanError::UnknownColumn(
@@ -134,12 +460,35 @@ fn normalize_and_validate_decl(
           context="MatchByColEq:\{name}",
         )
       }
+      match extra_filter {
+        Some(ef) => validate_write_expr(ctx, ef, is_action, cause_ent, name)
+        None => ()
+      }
+    }
+    @ontology.MatchSpec::MatchBorn(id_expr~)
+    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+      validate_write_expr(ctx, id_expr, is_action, cause_ent, name)
     _ => ()
+  }
+  match order {
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+      validate_write_expr(ctx, expr, is_action, cause_ent, name)
+    _ => ()
+  }
+  match param_expr {
+    Some(pe) => validate_write_expr(ctx, pe, is_action, cause_ent, name)
+    None => ()
   }
 
   // Mechanically extract effects directly from the closed `TransitionStmt` AST,
   // passing the entity's declared `ColumnRoleKind::State` column names (DEF-C17-04c).
   let target_state_cols = ctx.entity_state_cols.get(target_ent).unwrap_or([])
+  let written_state_cols_seen : Map[String, Bool] = Map([])
+  let written_state_cols : Array[String] = []
+  validate_write_stmt(
+    ctx, body, is_action, is_key_or_born, is_pure_born, cause_ent, target_ent, target_state_cols,
+    name, written_state_cols_seen, written_state_cols,
+  )
   let effects = @ontology.extract_body_effects(
     target_spec.owner_id(),
     target_ent,
@@ -248,6 +597,12 @@ fn normalize_and_validate_decl(
   }
   if effects.writes_state && effects.to_states.length() == 0 {
     raise PlanError::MissingToStatesOnStateWrite(entity=target_ent, decl=name)
+  }
+  if !is_key_or_born && stmt_has_key_or_born_branch(body) {
+    raise PlanError::InvalidCauseTrigger(
+      decl=name,
+      reason="KeyOrBornBranch is only allowed on MatchKeyOrBorn transitions",
+    )
   }
 
   // Validate SharedTransition strict non-override & zero-external-input invariants (Scenario 99, 100, 109, 110).
@@ -375,17 +730,63 @@ fn normalize_and_validate_decl(
     None => ()
   }
 
+  // Validate `from_states`, `valid_from_states`, and `reached_state` against declared per-column state sets
+  // and resolve `from_state_col` so multi-StateRole entities only treat same-column `from_states` as disjoint.
+  let from_state_col : String? = match from_states {
+    Some(fs) =>
+      resolve_and_validate_state_set_col(
+        ctx, target_ent, target_state_cols, written_state_cols, fs, "from_states",
+        name,
+      )
+    None => None
+  }
+  match valid_from_states {
+    Some(vfs) => {
+      let _ = resolve_and_validate_state_set_col(
+        ctx, target_ent, target_state_cols, written_state_cols, vfs, "valid_from_states",
+        name,
+      )
+    }
+    None => ()
+  }
+  match reached_state {
+    Some(rs) => {
+      let _ = resolve_and_validate_state_set_col(
+        ctx,
+        target_ent,
+        target_state_cols,
+        written_state_cols,
+        ReadOnlyArray::from_array([rs]),
+        "reached_state",
+        name,
+      )
+    }
+    None => ()
+  }
+
   // Compute complete `effective_r_cols` mechanically from AST + MatchSpec + gating + OrderSpec.
   let r_seen : Map[@ontology.ColRef, Bool] = Map([])
   let r_list : Array[@ontology.ColRef] = []
   for rc in effects.r_cols {
     add_col_if_new(r_seen, r_list, rc)
   }
+  if stmt_uses_target_pk(body) {
+    add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
+  }
   match match_spec {
-    @ontology.MatchSpec::MatchUpFk(fk_col~, ..) =>
+    @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) => {
       if !is_action {
         add_col_if_new(r_seen, r_list, @ontology.ColRef::new(cause_ent, fk_col))
       }
+      add_col_if_new(
+        r_seen,
+        r_list,
+        @ontology.ColRef::new(target_ent, parent_ref_col),
+      )
+      add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
+    }
+    @ontology.MatchSpec::MatchConst(..) | @ontology.MatchSpec::MatchSelf =>
+      add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
     @ontology.MatchSpec::MatchByColEq(target_col~, extra_filter~, ..) => {
       add_col_if_new(
         r_seen,
@@ -393,14 +794,29 @@ fn normalize_and_validate_decl(
         @ontology.ColRef::new(target_ent, target_col),
       )
       match extra_filter {
-        Some(ef) => add_expr_cols_if_new(r_seen, r_list, ef)
+        Some(ef) => {
+          add_expr_cols_if_new(r_seen, r_list, ef)
+          if expr_uses_target_pk(ef) {
+            add_col_if_new(
+              r_seen,
+              r_list,
+              @ontology.ColRef::new(target_ent, "id"),
+            )
+          }
+        }
         None => ()
       }
     }
-    @ontology.MatchSpec::MatchBorn(id_expr~)
-    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+    @ontology.MatchSpec::MatchBorn(id_expr~) => {
       add_expr_cols_if_new(r_seen, r_list, id_expr)
-    _ => ()
+      if expr_uses_target_pk(id_expr) {
+        add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
+      }
+    }
+    @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => {
+      add_expr_cols_if_new(r_seen, r_list, id_expr)
+      add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
+    }
   }
   if from_states is Some(_) || valid_from_states is Some(_) {
     for sc in target_state_cols {
@@ -412,12 +828,21 @@ fn normalize_and_validate_decl(
       add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, col))
     Some(@ontology.OrderSpec::CauseColOrder(col~)) =>
       add_col_if_new(r_seen, r_list, @ontology.ColRef::new(cause_ent, col))
-    Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) => {
       add_expr_cols_if_new(r_seen, r_list, expr)
+      if expr_uses_target_pk(expr) {
+        add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
+      }
+    }
     _ => ()
   }
   match param_expr {
-    Some(pe) => add_expr_cols_if_new(r_seen, r_list, pe)
+    Some(pe) => {
+      add_expr_cols_if_new(r_seen, r_list, pe)
+      if expr_uses_target_pk(pe) {
+        add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
+      }
+    }
     None => ()
   }
   r_list.sort()
@@ -443,6 +868,7 @@ fn normalize_and_validate_decl(
     target_ent,
     match_spec,
     from_states,
+    from_state_col,
     valid_from_states,
     to_states: effects.to_states,
     shared_transition,
@@ -478,6 +904,8 @@ pub fn compile_modules(
     neq_checks: Map([]),
     entity_states: Map([]),
     entity_state_cols: Map([]),
+    state_col_states: Map([]),
+    state_col_initial_states: Map([]),
     derived_defs: Map([]),
     all_gates: [],
     all_interactions: [],
@@ -523,17 +951,34 @@ pub fn compile_modules(
         match c.role {
           @ontology.ColumnRoleKind::Registered => ctx.mutable_cols[cr] = true
           @ontology.ColumnRoleKind::State(states~, initial_states~) => {
+            if states.length() == 0 {
+              raise PlanError::InvalidCauseTrigger(
+                decl="entity:\{ent.name()}.\{c.name}",
+                reason="State column must declare a non-empty states list",
+              )
+            }
             ctx.mutable_cols[cr] = true
             match ctx.entity_state_cols.get(ent.name()) {
               Some(arr) => arr.push(c.name)
               None => ctx.entity_state_cols[ent.name()] = [c.name]
             }
+            let st_set : Map[String, Bool] = Map([])
             for st in states {
+              st_set[st] = true
               add_state_to_entity(ctx, ent.name(), st)
             }
+            let init_set : Map[String, Bool] = Map([])
             for st in initial_states {
-              add_state_to_entity(ctx, ent.name(), st)
+              if !st_set.contains(st) {
+                raise PlanError::InvalidCauseTrigger(
+                  decl="entity:\{ent.name()}.\{c.name}",
+                  reason="initial_state '\{st}' is not declared in states of '\{ent.name()}.\{c.name}'",
+                )
+              }
+              init_set[st] = true
             }
+            ctx.state_col_states[(ent.name(), c.name)] = st_set
+            ctx.state_col_initial_states[(ent.name(), c.name)] = init_set
           }
           _ => ()
         }
@@ -585,6 +1030,13 @@ pub fn compile_modules(
             entity=ent.name(),
             expected_owner_id=ent.owner_id(),
             actual_owner_id=g.owner_id(),
+          )
+        }
+        let ent_st_map = ctx.entity_states.get(ent.name()).unwrap_or(Map([]))
+        if !ent_st_map.contains(g.entered_state()) {
+          raise PlanError::InvalidCauseTrigger(
+            decl="gate:\{ent.name()}.\{g.name()}",
+            reason="GateDecl entered_state '\{g.entered_state()}' is not declared on entity '\{ent.name()}'",
           )
         }
         ctx.all_gates.push(g)
@@ -899,6 +1351,7 @@ pub fn compile_modules(
   }
   let isolation_levels = derive_isolation_levels(
     ctx,
+    subject_entities,
     interaction_norm_actions,
     interaction_layer_plans,
     interaction_reachable_rules,
@@ -919,7 +1372,7 @@ pub fn compile_modules(
       match inter.caller_policy {
         Some(cp) => {
           let cp_reads : Map[@ontology.ColRef, Bool] = Map([])
-          collect_policy_reads_into(cp, None, cp_reads)
+          collect_policy_reads_into(ctx, subject_entities, cp, None, cp_reads)
           for cr, _ in cp_reads {
             if !gate_seed_ents.contains(cr.entity) {
               gate_seed_ents.push(cr.entity)

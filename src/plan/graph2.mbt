@@ -280,33 +280,33 @@ fn verify_scc_common_root_potential(
     }
   }
 
-  let up_adj : Map[String, Map[(String, String), Bool]] = Map([])
+  let up_adj : Map[String, Map[(String, String, String), Bool]] = Map([])
   for edge in internal_edges {
     let u_ent = edge.src.entity()
     let v_ent = edge.dst.entity()
     match edge.hop {
       CascadeHop::SelfHop => ()
-      CascadeHop::FkToTarget(fk_col, _) => {
+      CascadeHop::FkToTarget(fk_col, parent_ref_col) => {
         let m = match up_adj.get(u_ent) {
           Some(existing) => existing
           None => {
-            let fresh : Map[(String, String), Bool] = Map([])
+            let fresh : Map[(String, String, String), Bool] = Map([])
             up_adj[u_ent] = fresh
             fresh
           }
         }
-        m[(fk_col, v_ent)] = true
+        m[(fk_col, v_ent, parent_ref_col)] = true
       }
       CascadeHop::FkFromTarget(fk_col) => {
         let m = match up_adj.get(v_ent) {
           Some(existing) => existing
           None => {
-            let fresh : Map[(String, String), Bool] = Map([])
+            let fresh : Map[(String, String, String), Bool] = Map([])
             up_adj[v_ent] = fresh
             fresh
           }
         }
-        m[(fk_col, u_ent)] = true
+        m[(fk_col, u_ent, "id")] = true
       }
       _ => ()
     }
@@ -347,9 +347,9 @@ fn verify_scc_common_root_potential(
   }
   let root_ent = roots[0]
 
-  let pi_ent : Map[String, Array[(String, String, String)]] = Map([])
+  let pi_ent : Map[String, Array[(String, String, String, String)]] = Map([])
   for ent in scc_entities {
-    let chain : Array[(String, String, String)] = []
+    let chain : Array[(String, String, String, String)] = []
     let mut cur = ent
     let seen : Map[String, Bool] = Map([])
     seen[cur] = true
@@ -362,12 +362,14 @@ fn verify_scc_common_root_potential(
           }
           let mut next_fk = ""
           let mut next_parent = ""
-          for pair, _ in m {
-            next_fk = pair.0
-            next_parent = pair.1
+          let mut next_parent_ref = ""
+          for triple, _ in m {
+            next_fk = triple.0
+            next_parent = triple.1
+            next_parent_ref = triple.2
             break
           }
-          chain.push((cur, next_fk, next_parent))
+          chain.push((cur, next_fk, next_parent, next_parent_ref))
           if seen.contains(next_parent) {
             raise PlanError::EntityFkCycleInScc(entity=next_parent)
           }
@@ -383,8 +385,8 @@ fn verify_scc_common_root_potential(
   }
 
   fn chains_equal(
-    a : Array[(String, String, String)],
-    b : Array[(String, String, String)],
+    a : Array[(String, String, String, String)],
+    b : Array[(String, String, String, String)],
   ) -> Bool {
     if a.length() != b.length() {
       return false
@@ -398,9 +400,9 @@ fn verify_scc_common_root_potential(
   }
 
   fn chain_cons_equals(
-    head : (String, String, String),
-    tail : Array[(String, String, String)],
-    whole : Array[(String, String, String)],
+    head : (String, String, String, String),
+    tail : Array[(String, String, String, String)],
+    whole : Array[(String, String, String, String)],
   ) -> Bool {
     if whole.length() != tail.length() + 1 {
       return false
@@ -423,10 +425,10 @@ fn verify_scc_common_root_potential(
     let pv = pi_ent[v_ent]
     let ok = match edge.hop {
       CascadeHop::SelfHop => chains_equal(pu, pv)
-      CascadeHop::FkToTarget(fk_col, _) =>
-        chain_cons_equals((u_ent, fk_col, v_ent), pv, pu)
+      CascadeHop::FkToTarget(fk_col, parent_ref_col) =>
+        chain_cons_equals((u_ent, fk_col, v_ent, parent_ref_col), pv, pu)
       CascadeHop::FkFromTarget(fk_col) =>
-        chain_cons_equals((v_ent, fk_col, u_ent), pu, pv)
+        chain_cons_equals((v_ent, fk_col, u_ent, "id"), pu, pv)
       _ => false
     }
     if !ok {

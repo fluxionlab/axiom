@@ -265,6 +265,8 @@ fn compute_required_scc_gates(
 
 ///|
 fn collect_policy_reads_into(
+  ctx : CompileCtx,
+  subject_entities : Array[String],
   pe : @ontology.PolicyExpr,
   own_ent : String?,
   out : Map[@ontology.ColRef, Bool],
@@ -273,25 +275,82 @@ fn collect_policy_reads_into(
     @ontology.PolicyExpr::AllowAll
     | @ontology.PolicyExpr::DenyAll
     | @ontology.PolicyExpr::OnlyToExclude => ()
-    @ontology.PolicyExpr::Predicate(e)
-    | @ontology.PolicyExpr::IsLive(subject_expr=e, ..)
-    | @ontology.PolicyExpr::IsLiveEntity(subject_expr=e, ..) =>
+    @ontology.PolicyExpr::Predicate(e) => {
       for cr in @ontology.extract_expr_reads(e) {
         out[cr] = true
       }
-    @ontology.PolicyExpr::Has(entity~, predicate~) =>
-      collect_policy_reads_into(predicate, Some(entity), out)
+      if expr_uses_target_pk(e) {
+        match own_ent {
+          Some(oe) => out[@ontology.ColRef::new(oe, "id")] = true
+          None => ()
+        }
+      }
+    }
+    @ontology.PolicyExpr::IsLive(subject_expr=e, ..) => {
+      for cr in @ontology.extract_expr_reads(e) {
+        out[cr] = true
+      }
+      if expr_uses_target_pk(e) {
+        match own_ent {
+          Some(oe) => out[@ontology.ColRef::new(oe, "id")] = true
+          None => ()
+        }
+      }
+      match e {
+        @ontology.Expr::TargetCol(entity~, col~) =>
+          match resolve_fk_target_entity(ctx, entity, col) {
+            Some((tgt, _)) => out[@ontology.ColRef::new(tgt, "id")] = true
+            None => ()
+          }
+        @ontology.Expr::CallerId =>
+          for se in subject_entities {
+            out[@ontology.ColRef::new(se, "id")] = true
+          }
+        _ => ()
+      }
+    }
+    @ontology.PolicyExpr::IsLiveEntity(
+      subject_entity~,
+      subject_expr=e,
+      live_col~,
+      ..
+    ) => {
+      for cr in @ontology.extract_expr_reads(e) {
+        out[cr] = true
+      }
+      if expr_uses_target_pk(e) {
+        match own_ent {
+          Some(oe) => out[@ontology.ColRef::new(oe, "id")] = true
+          None => ()
+        }
+      }
+      out[@ontology.ColRef::new(subject_entity, "id")] = true
+      match live_col {
+        Some(lc) => out[@ontology.ColRef::new(subject_entity, lc)] = true
+        None => ()
+      }
+    }
+    @ontology.PolicyExpr::Has(entity~, predicate~) => {
+      out[@ontology.ColRef::new(entity, "id")] = true
+      collect_policy_reads_into(
+        ctx,
+        subject_entities,
+        predicate,
+        Some(entity),
+        out,
+      )
+    }
     @ontology.PolicyExpr::OnlyBy(col~) =>
       match own_ent {
         Some(ent) => out[@ontology.ColRef::new(ent, col)] = true
         None => ()
       }
     @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
-      collect_policy_reads_into(a, own_ent, out)
-      collect_policy_reads_into(b, own_ent, out)
+      collect_policy_reads_into(ctx, subject_entities, a, own_ent, out)
+      collect_policy_reads_into(ctx, subject_entities, b, own_ent, out)
     }
     @ontology.PolicyExpr::Not(inner) =>
-      collect_policy_reads_into(inner, own_ent, out)
+      collect_policy_reads_into(ctx, subject_entities, inner, own_ent, out)
   }
 }
 
@@ -331,6 +390,7 @@ fn policy_has_cross_row_or_entity_read(
 ///    derived push closure `F(w)`.
 fn derive_isolation_levels(
   ctx : CompileCtx,
+  subject_entities : Array[String],
   interaction_actions : Array[Array[NormDecl]],
   interaction_layers : Array[Array[CompiledLayerPlan]],
   interaction_reachable_rules : Array[Array[NormDecl]],
@@ -374,6 +434,9 @@ fn derive_isolation_levels(
   for g in ctx.all_gates {
     for cr in @ontology.extract_expr_reads(g.predicate()) {
       gate_read_cols[cr] = true
+    }
+    if expr_uses_target_pk(g.predicate()) {
+      gate_read_cols[@ontology.ColRef::new(g.entity(), "id")] = true
     }
   }
 
@@ -452,7 +515,13 @@ fn derive_isolation_levels(
           continue
         }
         let cp_reads : Map[@ontology.ColRef, Bool] = Map([])
-        collect_policy_reads_into(cp, Some(ent), cp_reads)
+        collect_policy_reads_into(
+          ctx,
+          subject_entities,
+          cp,
+          Some(ent),
+          cp_reads,
+        )
         let mut cp_foreign = false
         for cr, _ in cp_reads {
           if cr.entity != ent {
@@ -501,6 +570,25 @@ fn derive_isolation_levels(
     if cross_table_ivm_entities.contains(ent) {
       continue
     }
+    // Check OutcomeSpec::Projected does not read a foreign entity
+    let outcome_foreign = match inter.outcome {
+      @ontology.OutcomeSpec::Projected(entity~, cols~) => {
+        let mut foreign = entity != ent
+        if !foreign {
+          for pcol in cols {
+            if pcol.entity() != ent {
+              foreign = true
+              break
+            }
+          }
+        }
+        foreign
+      }
+      _ => false
+    }
+    if outcome_foreign {
+      continue
+    }
     // Condition 3: zero DEFERRABLE FK involvement.
     if fk_entities.contains(ent) {
       continue
@@ -539,13 +627,34 @@ fn derive_isolation_levels(
         match ctx.all_interactions[i].caller_policy {
           Some(cp) =>
             if interaction_actions[i].length() == 0 {
-              collect_policy_reads_into(cp, None, ser_reads)
+              collect_policy_reads_into(
+                ctx,
+                subject_entities,
+                cp,
+                None,
+                ser_reads,
+              )
             } else {
               for act in interaction_actions[i] {
-                collect_policy_reads_into(cp, Some(act.target_ent), ser_reads)
+                collect_policy_reads_into(
+                  ctx,
+                  subject_entities,
+                  cp,
+                  Some(act.target_ent),
+                  ser_reads,
+                )
               }
             }
           None => ()
+        }
+        match ctx.all_interactions[i].outcome {
+          @ontology.OutcomeSpec::Projected(entity~, cols~) => {
+            ser_reads[@ontology.ColRef::new(entity, "id")] = true
+            for pcol in cols {
+              ser_reads[@ontology.ColRef::new(pcol.entity(), pcol.col())] = true
+            }
+          }
+          _ => ()
         }
       }
     }
@@ -585,6 +694,29 @@ fn derive_isolation_levels(
           if !overlaps && (act.pure_born() || act.key_or_born()) {
             if check_col_and_push(@ontology.ColRef::new(act.target_ent, "id")) {
               overlaps = true
+            }
+            if !overlaps {
+              match ctx.entities.get(act.target_ent) {
+                Some(ent_spec) =>
+                  for cdecl in ent_spec.columns() {
+                    if cdecl.nullable {
+                      match cdecl.role {
+                        @ontology.ColumnRoleKind::Derived => ()
+                        _ => {
+                          let ncr = @ontology.ColRef::new(
+                            act.target_ent,
+                            cdecl.name,
+                          )
+                          if check_col_and_push(ncr) {
+                            overlaps = true
+                            break
+                          }
+                        }
+                      }
+                    }
+                  }
+                None => ()
+              }
             }
           }
           if overlaps {

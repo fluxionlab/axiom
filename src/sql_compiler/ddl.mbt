@@ -933,13 +933,24 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   }
 
   // Generate `_FoldStage_<Entity>` tables for every entity appearing in mixed fold+set layers
-  // (or fold layers) so zero per-transaction DDL is ever needed.
+  // (or fold layers) across both regular and synthetic timer interactions so zero per-transaction DDL is ever needed.
   let stage_needed : Map[String, Bool] = Map([])
   for ip in plan.interactions() {
     for lp in ip.layers {
       for e in lp.mixed_fold_set_entities {
         stage_needed[e] = true
       }
+    }
+  }
+  for tm in plan.timers() {
+    match plan.timer_interaction_plan(tm.name) {
+      Some(tip) =>
+        for lp in tip.layers {
+          for e in lp.mixed_fold_set_entities {
+            stage_needed[e] = true
+          }
+        }
+      None => ()
     }
   }
   for ent in plan.entities() {

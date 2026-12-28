@@ -3994,11 +3994,12 @@ async fn Engine::execute_dispatch_body_in_tx(
       break
     }
 
-    let lp_opt : @plan.CompiledLayerPlan? = if layer >= 0 &&
-      layer < compiled_inter.layers.length() {
-      Some(compiled_inter.layers[layer])
-    } else {
-      None
+    let mut lp_opt : @plan.CompiledLayerPlan? = None
+    for lp in compiled_inter.layers {
+      if lp.layer_index == layer {
+        lp_opt = Some(lp)
+        break
+      }
     }
 
     // Mode A: Layer 0 cross-table `WAR` cycle (Scenario 17): single PG 18 sibling CTE statement

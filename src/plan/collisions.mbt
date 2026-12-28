@@ -311,6 +311,42 @@ fn check_abstract_layer(
         None => ()
       }
     }
+    if ex.decl.pure_born() || ex.decl.key_or_born() {
+      let id_cr = @ontology.ColRef::new(ex.decl.target_ent, "id")
+      if ex.decl.key_or_born() {
+        ws[id_cr] = true
+      }
+      match closure_map.get(id_cr) {
+        Some(closed) =>
+          for c in closed {
+            fs[c] = true
+          }
+        None => ()
+      }
+      match ctx.entities.get(ex.decl.target_ent) {
+        Some(ent_spec) =>
+          for cdecl in ent_spec.columns() {
+            if cdecl.nullable {
+              match cdecl.role {
+                @ontology.ColumnRoleKind::Derived => ()
+                _ => {
+                  let cr = @ontology.ColRef::new(ex.decl.target_ent, cdecl.name)
+                  if !ws.contains(cr) {
+                    match closure_map.get(cr) {
+                      Some(closed) =>
+                        for c in closed {
+                          fs[c] = true
+                        }
+                      None => ()
+                    }
+                  }
+                }
+              }
+            }
+          }
+        None => ()
+      }
+    }
     for r in ex.decl.effective_r_cols {
       rs[r] = true
       all_reads[r] = true
@@ -355,8 +391,15 @@ fn check_abstract_layer(
           _ => false
         }
         let from_states_disjoint = if da.target_ent == db.target_ent {
-          match (da.from_states, db.from_states) {
-            (Some(fa), Some(fb)) => string_sets_disjoint(fa, fb)
+          match
+            (
+              da.from_state_col,
+              db.from_state_col,
+              da.from_states,
+              db.from_states,
+            ) {
+            (Some(col_a), Some(col_b), Some(fa), Some(fb)) if col_a == col_b =>
+              string_sets_disjoint(fa, fb)
             _ => false
           }
         } else {
@@ -603,14 +646,17 @@ fn mult_join(a : Multiplicity, b : Multiplicity) -> Multiplicity {
 }
 
 ///|
-fn snapshot_is_subset(
-  sub : Map[TriggerNode, Multiplicity],
-  sup : Map[TriggerNode, Multiplicity],
+fn snapshot_equals(
+  a : Map[TriggerNode, Multiplicity],
+  b : Map[TriggerNode, Multiplicity],
 ) -> Bool {
-  for k, v in sub {
-    match sup.get(k) {
+  if a.length() != b.length() {
+    return false
+  }
+  for k, v in a {
+    match b.get(k) {
       None => return false
-      Some(sv) => if sv != v { return false }
+      Some(bv) => if bv != v { return false }
     }
   }
   true
@@ -759,41 +805,44 @@ fn simulate_interaction_layers(
   let mut active = apply_external_entries_and_saturate(
     seed_ext, seed_scc_counts, seed_scc_many,
   )
-  let checked_supersets : Array[Map[TriggerNode, Multiplicity]] = []
+  let checked_exact : Array[(Map[TriggerNode, Multiplicity], CompiledLayerPlan)] = []
 
   for step = 0; step < max_layers; step = step + 1 {
     if active.length() == 0 {
       break
     }
-    let mut subsumed = false
-    for prev in checked_supersets {
-      if snapshot_is_subset(active, prev) {
-        subsumed = true
+    let mut cached_lp : CompiledLayerPlan? = None
+    for entry in checked_exact {
+      if snapshot_equals(active, entry.0) {
+        cached_lp = Some(entry.1)
         break
       }
     }
-    if !subsumed {
-      let layer_items : Array[ActiveItem] = []
-      for r in rule_decls {
-        let ckey = r.cause_trigger_node()
-        match active.get(ckey) {
-          Some(cmult) => {
-            touched_ent_set[r.target_ent] = true
-            layer_items.push({
-              uid: r.uid,
-              decl: r,
-              cause_key: Some(ckey),
-              cause_mult: cmult,
-            })
+    match cached_lp {
+      Some(prev_lp) => layer_plans.push({ ..prev_lp, layer_index: step + 1, })
+      None => {
+        let layer_items : Array[ActiveItem] = []
+        for r in rule_decls {
+          let ckey = r.cause_trigger_node()
+          match active.get(ckey) {
+            Some(cmult) => {
+              touched_ent_set[r.target_ent] = true
+              layer_items.push({
+                uid: r.uid,
+                decl: r,
+                cause_key: Some(ckey),
+                cause_mult: cmult,
+              })
+            }
+            None => ()
           }
-          None => ()
         }
-      }
-      if layer_items.length() > 0 {
-        let lp = check_abstract_layer(ctx, step + 1, layer_items, closure_map)
-        layer_plans.push(lp)
-        checks_visited = checks_visited + 1
-        checked_supersets.push(active)
+        if layer_items.length() > 0 {
+          let lp = check_abstract_layer(ctx, step + 1, layer_items, closure_map)
+          layer_plans.push(lp)
+          checks_visited = checks_visited + 1
+          checked_exact.push((active, lp))
+        }
       }
     }
 

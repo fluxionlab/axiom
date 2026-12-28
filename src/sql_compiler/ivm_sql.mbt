@@ -2485,12 +2485,13 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     let inter_decl_opt = plan.interaction_decl(ip.name)
     for l_idx = 0; l_idx < ip.layers.length(); l_idx = l_idx + 1 {
       let lp = ip.layers[l_idx]
+      let is_layer0 = lp.layer_index == 0
       if lp.has_cross_table_war_cycle {
         let members : Array[WarCycleTableUpdate] = []
         for e in lp.war_entity_order {
           match entity_specs.get(e) {
             Some(sp) => {
-              let brs = if l_idx == 0 {
+              let brs = if is_layer0 {
                 compile_plan_time_branches_for_entity(
                   plan, inter_decl_opt, sp, col_types, 3,
                 )
@@ -2523,7 +2524,7 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 }
               }
               if is_mixed {
-                let set_brs = if l_idx == 0 {
+                let set_brs = if is_layer0 {
                   compile_plan_time_branches_for_entity(
                     plan, inter_decl_opt, sp, col_types, 4,
                   )
@@ -2545,10 +2546,10 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 let has_pure_birth = has_plan_time_pure_birth_for_entity(
                   inter_decl_opt, e,
                 )
-                if l_idx == 0 && has_pure_birth {
+                if is_layer0 && has_pure_birth {
                   ops.push(compile_set_birth_with_change_op(sp))
                 } else {
-                  let brs = if l_idx == 0 {
+                  let brs = if is_layer0 {
                     compile_plan_time_branches_for_entity(
                       plan, inter_decl_opt, sp, col_types, 3,
                     )
