@@ -111,6 +111,12 @@ pub fn kp_multiplicity_col_name() -> String {
 }
 
 ///|
+/// Hidden per-timer monotonic generation fence column name `"_timer_gen_<name>"` (`BIGINT`).
+pub fn timer_gen_col_name(timer_name : String) -> String {
+  "_timer_gen_\{timer_name}"
+}
+
+///|
 /// Infers the persistent wide accumulator scale `s_in` for a `KeyedProjection` `Sum` column.
 pub fn infer_kp_sum_accumulator_scale(
   host_entity : String,
@@ -268,6 +274,7 @@ pub fn compile_entity_table_ddl(
   spec : @ontology.EntitySpec,
   uniques : ReadOnlyArray[@plan.CompiledUniqueConstraint],
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  timers~ : ReadOnlyArray[@ontology.TimerDecl] = ReadOnlyArray::from_array([]),
 ) -> String {
   let buf = StringBuilder()
   let tbl = quote_pg_ident(spec.name())
@@ -388,6 +395,14 @@ pub fn compile_entity_table_ddl(
           @ontology.AggOp::Count => ()
         }
       _ => ()
+    }
+  }
+
+  // Persistent hidden per-timer generation fence columns `"_timer_gen_<name>"` (D-08.2)
+  for tm in timers {
+    if tm.host_entity == spec.name() {
+      let gen_col = quote_pg_ident(timer_gen_col_name(tm.name))
+      buf.write_string(",\n  \{gen_col} BIGINT NOT NULL DEFAULT 0")
     }
   }
 
@@ -559,6 +574,42 @@ pub fn compile_group_anchor_table_ddl() -> String {
 }
 
 ///|
+/// Compiles PostgreSQL 18 DDL for the monotonic outbox ID sequence `"_outbox_id_seq"`.
+pub fn compile_outbox_sequence_ddl() -> String {
+  "CREATE SEQUENCE IF NOT EXISTS \"_outbox_id_seq\""
+}
+
+///|
+/// Compiles PostgreSQL 18 DDL for the transactional `"_Outbox_"` table (D-08.1).
+pub fn compile_outbox_table_ddl() -> String {
+  (
+    #|CREATE TABLE IF NOT EXISTS "_Outbox_" (
+    #|  "id" TEXT COLLATE "C" PRIMARY KEY DEFAULT ('ob_' || lpad(nextval('"_outbox_id_seq"')::text, 20, '0')),
+    #|  "tx_id" BIGINT NOT NULL,
+    #|  "outbox_name" TEXT COLLATE "C" NOT NULL,
+    #|  "topic" TEXT COLLATE "C" NOT NULL,
+    #|  "source_entity" TEXT COLLATE "C" NOT NULL,
+    #|  "source_row_id" TEXT COLLATE "C" NOT NULL,
+    #|  "event_kind" TEXT COLLATE "C" NOT NULL,
+    #|  "payload_json" TEXT NOT NULL,
+    #|  "dedup_key" TEXT COLLATE "C",
+    #|  "subject_id" TEXT COLLATE "C",
+    #|  "status" TEXT COLLATE "C" NOT NULL DEFAULT 'pending',
+    #|  "attempts" INTEGER NOT NULL DEFAULT 0,
+    #|  "max_attempts" INTEGER NOT NULL DEFAULT 5,
+    #|  "base_backoff_ms" BIGINT NOT NULL DEFAULT 1000,
+    #|  "max_backoff_ms" BIGINT NOT NULL DEFAULT 60000,
+    #|  "next_attempt_at_ms" BIGINT NOT NULL,
+    #|  "lease_owner" TEXT COLLATE "C",
+    #|  "lease_until_ms" BIGINT,
+    #|  "last_error" TEXT,
+    #|  "created_at_ms" BIGINT NOT NULL,
+    #|  "updated_at_ms" BIGINT NOT NULL
+    #|)
+  )
+}
+
+///|
 /// Compiles PostgreSQL 18 DDL for a symmetric unique constraint (`LEAST`/`GREATEST`).
 pub fn compile_symmetric_unique_ddl(
   uq : @plan.CompiledUniqueConstraint,
@@ -612,6 +663,19 @@ pub fn compile_index_ddl(
               col_name == "row_id" ||
               col_name == "subject_id"
             )
+          ) ||
+          (
+            idx.entity == "_Outbox_" &&
+            (
+              col_name == "topic" ||
+              col_name == "dedup_key" ||
+              col_name == "subject_id" ||
+              col_name == "status" ||
+              col_name == "outbox_name" ||
+              col_name == "source_entity" ||
+              col_name == "source_row_id" ||
+              col_name == "lease_owner"
+            )
           ) {
           true
         } else {
@@ -623,11 +687,15 @@ pub fn compile_index_ddl(
         if is_text {
           buf.write_string(" COLLATE \"C\"")
         }
-        match dir {
-          @ontology.SortDir::AscNullsFirst =>
-            buf.write_string(" ASC NULLS FIRST")
-          @ontology.SortDir::DescNullsLast =>
-            buf.write_string(" DESC NULLS LAST")
+        // For unique arbiter indexes (e.g. `_Outbox_` dedup `ON CONFLICT`), omit explicit
+        // `NULLS FIRST` so PostgreSQL arbiter index inference matches cleanly.
+        if !idx.unique {
+          match dir {
+            @ontology.SortDir::AscNullsFirst =>
+              buf.write_string(" ASC NULLS FIRST")
+            @ontology.SortDir::DescNullsLast =>
+              buf.write_string(" DESC NULLS LAST")
+          }
         }
       }
       buf.write_string(")")
@@ -664,10 +732,19 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   stmts.push(compile_change_table_ddl())
   stmts.push(compile_dispatch_reached_table_ddl())
   stmts.push(compile_group_anchor_table_ddl())
+  if plan.outboxes().length() > 0 {
+    stmts.push(compile_outbox_sequence_ddl())
+    stmts.push(compile_outbox_table_ddl())
+  }
 
   for ent in plan.entities() {
     stmts.push(
-      compile_entity_table_ddl(ent, plan.unique_constraints(), col_types),
+      compile_entity_table_ddl(
+        ent,
+        plan.unique_constraints(),
+        col_types,
+        timers=plan.timers(),
+      ),
     )
   }
 

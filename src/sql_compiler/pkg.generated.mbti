@@ -47,7 +47,7 @@ pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp
 
 pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String]) -> String?
 
-pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
+pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType], timers? : ReadOnlyArray[@ontology.TimerDecl]) -> String
 
 pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?) -> String
 
@@ -105,6 +105,20 @@ pub fn compile_mixed_fold_set_single_publish_op(@ontology.EntitySpec, ReadOnlyAr
 
 pub fn compile_ordered_lateral_lock_op(String, ref_col? : String, for_share? : Bool, ref_col_type? : @ontology.ColumnValueType) -> SqlPlanOp
 
+pub fn compile_outbox_ack_batch_op() -> SqlPlanOp
+
+pub fn compile_outbox_claim_batch_op() -> SqlPlanOp
+
+pub fn compile_outbox_enqueue_batch_op() -> SqlPlanOp
+
+pub fn compile_outbox_fail_batch_op() -> SqlPlanOp
+
+pub fn compile_outbox_reclaim_expired_leases_op() -> SqlPlanOp
+
+pub fn compile_outbox_sequence_ddl() -> String
+
+pub fn compile_outbox_table_ddl() -> String
+
 pub fn compile_plan(@plan.CompiledPlan) -> CompiledSqlBundle
 
 pub fn compile_read_query(@plan.CompiledPlan, @ontology.QuerySpec, @plan.CompiledQueryPlan, cursor_null_mask? : ReadOnlyArray[Bool]?, limit_override? : Int32?) -> CompiledReadQuery
@@ -126,6 +140,12 @@ pub fn compile_set_kp_delta_cte(Int32, Bool, @ontology.EntitySpec, @ontology.Ent
 pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?) -> SqlPlanOp
 
 pub fn compile_symmetric_unique_ddl(@plan.CompiledUniqueConstraint) -> String
+
+pub fn compile_timer_fence_lock_check_op(@ontology.TimerDecl) -> SqlPlanOp
+
+pub fn compile_timer_rearm_batch_op(@ontology.TimerDecl) -> SqlPlanOp
+
+pub fn compile_timer_scan_due_op(@ontology.TimerDecl) -> SqlPlanOp
 
 pub fn compile_war_sibling_cte_op(ReadOnlyArray[WarCycleTableUpdate]) -> SqlPlanOp
 
@@ -157,6 +177,8 @@ pub fn quote_pg_literal(String) -> String
 
 pub fn sql_bundle_internal_seal(@kernel.Cap, CompiledSqlBundle) -> Int32
 
+pub fn timer_gen_col_name(String) -> String
+
 // Errors
 
 // Types and methods
@@ -180,6 +202,8 @@ pub(all) struct CompiledSqlBundle {
   gate_ops : ReadOnlyArray[SqlPlanOp]
   interaction_ops : ReadOnlyArray[(String, ReadOnlyArray[SqlPlanOp])]
   query_ops : ReadOnlyArray[(String, SqlPlanOp)]
+  outbox_ops : ReadOnlyArray[SqlPlanOp]
+  timer_ops : ReadOnlyArray[SqlPlanOp]
   has_deferred_constraints : Bool
   internal_seal : Int32
 }
@@ -239,6 +263,14 @@ pub(all) enum PlanOpTag {
   ReadQueryGroupByTag
   ReadQueryNearestExactTag
   ReadQueryNearestHnswTag
+  OutboxEnqueueBatchTag
+  OutboxClaimBatchTag
+  OutboxAckBatchTag
+  OutboxFailBatchTag
+  OutboxReclaimExpiredLeasesTag
+  TimerRearmBatchTag
+  TimerScanDueTag
+  TimerFenceLockCheckTag
 }
 
 #derive(Eq, @debug.Debug)
@@ -301,6 +333,14 @@ pub(all) enum SqlPlanOp {
   ReadQueryGroupBy(query~ : String, entity~ : String, sql~ : String)
   ReadQueryNearestExact(query~ : String, entity~ : String, metric~ : @ontology.VectorMetric, sql~ : String)
   ReadQueryNearestHnsw(query~ : String, entity~ : String, metric~ : @ontology.VectorMetric, sql~ : String)
+  OutboxEnqueueBatch(sql~ : String)
+  OutboxClaimBatch(sql~ : String)
+  OutboxAckBatch(sql~ : String)
+  OutboxFailBatch(sql~ : String)
+  OutboxReclaimExpiredLeases(sql~ : String)
+  TimerRearmBatch(entity~ : String, timer~ : String, sql~ : String)
+  TimerScanDue(entity~ : String, timer~ : String, sql~ : String)
+  TimerFenceLockCheck(entity~ : String, timer~ : String, sql~ : String)
 }
 pub fn SqlPlanOp::op_tag(Self) -> PlanOpTag
 

@@ -3333,44 +3333,10 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
 }
 
 ///|
-/// Dispatches an interaction against PostgreSQL 18 inside a single transaction (with
-/// bounded retries on `40001` / `40P01` / `55P03` `RetryableConflict`), enforcing:
-/// - `G_tbl` SCC advisory lock gates (`pg_advisory_xact_lock`)
-/// - Non-speculative canonical-order `FoldOp` + PG 18 `UNNEST + ANY` writeback with `_Change_`
-/// - Cross-table `WAR` cycle sibling CTEs sharing PG 18 `s0` snapshot (Scenario 17)
-/// - PostgreSQL 18 IVM refresh (`Count`/`Sum` with `parent_ref_col`, `SameRowScalar`, `Lookup`)
-/// - Rule-6 `_DispatchReached_` & occurrence-level `_reached_cause` provenance
-/// - Fail-Closed `IS NOT TRUE` layer-end `GateDecl` checks
-/// - Pre-commit `SET CONSTRAINTS ALL IMMEDIATE` deferred FK/UNIQUE enforcement
-pub async fn Engine::dispatch(
+fn Engine::build_runtime_decls_for_interaction(
   self : Engine,
-  interaction_name : String,
-  input~ : DispatchInput = DispatchInput::new(),
-) -> DispatchResult raise EngineError {
-  let compiled_inter = match self.plan.interaction(interaction_name) {
-    Some(ip) => ip
-    None => raise EngineError::UnknownInteraction(name=interaction_name)
-  }
-  let inter_decl = match self.plan.interaction_decl(interaction_name) {
-    Some(d) => d
-    None => raise EngineError::UnknownInteraction(name=interaction_name)
-  }
-
-  // Validate required interaction parameters
-  for p in inter_decl.params {
-    if p.required {
-      match input.params.get(p.name) {
-        None | Some(@driver.SqlValue::Null) =>
-          raise EngineError::InvalidParam(
-            name=p.name,
-            reason="required parameter missing or null",
-          )
-        _ => ()
-      }
-    }
-  }
-
-  // Build normalized runtime declarations for root actions and cascade rules
+  inter_decl : @ontology.InteractionDecl,
+) -> (Array[RuntimeDecl], Array[RuntimeDecl]) {
   let root_decls : Array[RuntimeDecl] = []
   for a_idx = 0; a_idx < inter_decl.actions.length(); a_idx = a_idx + 1 {
     let a = inter_decl.actions[a_idx]
@@ -3430,6 +3396,50 @@ pub async fn Engine::dispatch(
       ),
     )
   }
+  (root_decls, rule_decls)
+}
+
+///|
+/// Dispatches an interaction against PostgreSQL 18 inside a single transaction (with
+/// bounded retries on `40001` / `40P01` / `55P03` `RetryableConflict`), enforcing:
+/// - `G_tbl` SCC advisory lock gates (`pg_advisory_xact_lock`)
+/// - Non-speculative canonical-order `FoldOp` + PG 18 `UNNEST + ANY` writeback with `_Change_`
+/// - Cross-table `WAR` cycle sibling CTEs sharing PG 18 `s0` snapshot (Scenario 17)
+/// - PostgreSQL 18 IVM refresh (`Count`/`Sum` with `parent_ref_col`, `SameRowScalar`, `Lookup`)
+/// - Rule-6 `_DispatchReached_` & occurrence-level `_reached_cause` provenance
+/// - Fail-Closed `IS NOT TRUE` layer-end `GateDecl` checks
+/// - Pre-commit `SET CONSTRAINTS ALL IMMEDIATE` deferred FK/UNIQUE enforcement
+pub async fn Engine::dispatch(
+  self : Engine,
+  interaction_name : String,
+  input~ : DispatchInput = DispatchInput::new(),
+) -> DispatchResult raise EngineError {
+  let compiled_inter = match self.plan.interaction(interaction_name) {
+    Some(ip) => ip
+    None => raise EngineError::UnknownInteraction(name=interaction_name)
+  }
+  let inter_decl = match self.plan.interaction_decl(interaction_name) {
+    Some(d) => d
+    None => raise EngineError::UnknownInteraction(name=interaction_name)
+  }
+
+  // Validate required interaction parameters
+  for p in inter_decl.params {
+    if p.required {
+      match input.params.get(p.name) {
+        None | Some(@driver.SqlValue::Null) =>
+          raise EngineError::InvalidParam(
+            name=p.name,
+            reason="required parameter missing or null",
+          )
+        _ => ()
+      }
+    }
+  }
+
+  let (root_decls, rule_decls) = self.build_runtime_decls_for_interaction(
+    inter_decl,
+  )
 
   let drv_iso = match compiled_inter.isolation {
     @plan.IsolationLevel::ReadCommitted => @driver.IsolationLevel::ReadCommitted
@@ -3554,9 +3564,11 @@ async fn Engine::execute_dispatch_body_in_tx(
   rule_decls : Array[RuntimeDecl],
   input : DispatchInput,
   attempt : Int32,
+  skip_scc_gates~ : Bool = false,
+  fired_timer_disarmed~ : (String, String, String)? = None,
 ) -> DispatchResult raise EngineError {
   // 1. Acquire `G_tbl` SCC advisory lock gates (`scc_gate_id ASC`) before any row lock (D-06.1)
-  if compiled_inter.required_scc_gates.length() > 0 {
+  if !skip_scc_gates && compiled_inter.required_scc_gates.length() > 0 {
     let gate_arr : Array[Int64] = []
     for gid in compiled_inter.required_scc_gates {
       gate_arr.push(gid)
@@ -3591,6 +3603,9 @@ async fn Engine::execute_dispatch_body_in_tx(
   let created_ids_by_ent : Map[String, Array[String]] = Map([])
   let touched_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
   let updated_max_version_by_ent : Map[String, Int64] = Map([])
+  let tx_entered_states : Map[(String, String, String), Bool] = Map([])
+  let tx_left_states : Map[(String, String, String), Bool] = Map([])
+  let tx_changed_cols : Map[(String, String, String), Bool] = Map([])
   let mut used_dispatch_reached = false
   let mut pending_triggers : Array[EmittedTrigger]? = None
   let mut layer : Int32 = 0
@@ -3612,8 +3627,11 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   })
 
-  // Helper: checks if an entity has any outgoing cascade rule, derived column/dependent, or gate
+  // Helper: checks if an entity has any outgoing cascade rule, derived column/dependent, gate, outbox, or timer
   fn entity_has_post_layer_hooks(ent : String) -> Bool {
+    if self.outboxes_by_ent.contains(ent) || self.timers_by_ent.contains(ent) {
+      return true
+    }
     for r in rule_decls {
       if r.cause_ent == ent {
         return true
@@ -3777,7 +3795,7 @@ async fn Engine::execute_dispatch_body_in_tx(
     let (flat_handled, flat_used_reached, flat_triggers) = self.try_execute_flat_set_layer_in_tx(
       tx, layer, lp_opt, active_layer_decls, input, param_types, all_gates, reached,
       used_dispatch_reached, created_ids_by_ent, touched_ids_by_ent, updated_max_version_by_ent,
-      all_reached_causes,
+      all_reached_causes, tx_entered_states, tx_left_states, tx_changed_cols,
     )
     if flat_handled {
       layers_executed = layers_executed + 1
@@ -4054,11 +4072,38 @@ async fn Engine::execute_dispatch_body_in_tx(
     // Execute non-speculative canonical-order `FoldOp` for this layer
     let fold_res = execute_layer_fold(self, s0, reached, invs, input, layer)
     layers_executed = layers_executed + 1
+    for est in fold_res.entered_states {
+      tx_entered_states[(est.0, est.1, est.2)] = true
+    }
 
     // Flush net births and net updates to PostgreSQL 18 with full `_Change_` audit projection
     for ent in fold_res.touched_entities {
       let births = fold_res.net_births.get(ent).unwrap_or([])
       let upds = fold_res.net_updates.get(ent).unwrap_or([])
+      let st_col_opt = self.entity_state_col.get(ent)
+      for u in upds {
+        for col_name, new_v in u.1 {
+          tx_changed_cols[(ent, u.0, col_name)] = true
+          match st_col_opt {
+            Some(sc) =>
+              if col_name == sc {
+                match s0.get_row(ent, u.0) {
+                  Some(old_row) =>
+                    match old_row.get(sc) {
+                      Some(@driver.SqlValue::Text(old_s)) =>
+                        if new_v != @driver.SqlValue::Text(old_s) &&
+                          old_s.length() > 0 {
+                          tx_left_states[(ent, old_s, u.0)] = true
+                        }
+                      _ => ()
+                    }
+                  None => ()
+                }
+              }
+            None => ()
+          }
+        }
+      }
       for b in births {
         match created_ids_by_ent.get(ent) {
           Some(arr) => arr.push(b.0)
@@ -4153,6 +4198,19 @@ async fn Engine::execute_dispatch_body_in_tx(
       break
     }
   }
+
+  // Atomically arm/re-arm/disarm column-fenced timers & enqueue transactional `"_Outbox_"` messages
+  // inside the SAME transaction before deferred constraints & Outcome materialization (D-08.1..2)
+  self.apply_outboxes_and_timers_in_tx(
+    tx,
+    input.now_ms,
+    created_ids_by_ent,
+    touched_ids_by_ent,
+    tx_entered_states,
+    tx_left_states,
+    tx_changed_cols,
+    fired_timer_disarmed,
+  )
 
   // Enforce deferred FK / UNIQUE constraints before commit ONLY if a touched entity participates in one
   if self.compiled_sql.has_deferred_constraints {

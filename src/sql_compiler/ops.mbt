@@ -95,6 +95,14 @@ pub(all) enum SqlPlanOp {
     metric~ : @ontology.VectorMetric,
     sql~ : String,
   )
+  OutboxEnqueueBatch(sql~ : String)
+  OutboxClaimBatch(sql~ : String)
+  OutboxAckBatch(sql~ : String)
+  OutboxFailBatch(sql~ : String)
+  OutboxReclaimExpiredLeases(sql~ : String)
+  TimerRearmBatch(entity~ : String, timer~ : String, sql~ : String)
+  TimerScanDue(entity~ : String, timer~ : String, sql~ : String)
+  TimerFenceLockCheck(entity~ : String, timer~ : String, sql~ : String)
 }
 
 ///|
@@ -129,6 +137,14 @@ pub(all) enum PlanOpTag {
   ReadQueryGroupByTag
   ReadQueryNearestExactTag
   ReadQueryNearestHnswTag
+  OutboxEnqueueBatchTag
+  OutboxClaimBatchTag
+  OutboxAckBatchTag
+  OutboxFailBatchTag
+  OutboxReclaimExpiredLeasesTag
+  TimerRearmBatchTag
+  TimerScanDueTag
+  TimerFenceLockCheckTag
 }
 
 ///|
@@ -172,6 +188,15 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
     SqlPlanOp::ReadQueryGroupBy(..) => PlanOpTag::ReadQueryGroupByTag
     SqlPlanOp::ReadQueryNearestExact(..) => PlanOpTag::ReadQueryNearestExactTag
     SqlPlanOp::ReadQueryNearestHnsw(..) => PlanOpTag::ReadQueryNearestHnswTag
+    SqlPlanOp::OutboxEnqueueBatch(..) => PlanOpTag::OutboxEnqueueBatchTag
+    SqlPlanOp::OutboxClaimBatch(..) => PlanOpTag::OutboxClaimBatchTag
+    SqlPlanOp::OutboxAckBatch(..) => PlanOpTag::OutboxAckBatchTag
+    SqlPlanOp::OutboxFailBatch(..) => PlanOpTag::OutboxFailBatchTag
+    SqlPlanOp::OutboxReclaimExpiredLeases(..) =>
+      PlanOpTag::OutboxReclaimExpiredLeasesTag
+    SqlPlanOp::TimerRearmBatch(..) => PlanOpTag::TimerRearmBatchTag
+    SqlPlanOp::TimerScanDue(..) => PlanOpTag::TimerScanDueTag
+    SqlPlanOp::TimerFenceLockCheck(..) => PlanOpTag::TimerFenceLockCheckTag
   }
 }
 
@@ -318,6 +343,36 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
       metric=@ontology.VectorMetric::L2,
       sql="WITH \"_ann\" AS (SELECT t.\"id\" AS \"_row_id\", t.\"id\" AS \"id\", (t.\"emb\" <-> $1::vector) AS \"_dist\" FROM \"sample\" AS t WHERE TRUE ORDER BY t.\"emb\" <-> $1::vector ASC LIMIT $2::integer) SELECT \"id\", \"_dist\" FROM \"_ann\" ORDER BY \"_dist\" ASC, \"_row_id\" COLLATE \"C\" ASC LIMIT $3::integer",
     ),
+    SqlPlanOp::OutboxEnqueueBatch(
+      sql="INSERT INTO \"_Outbox_\" (\"tx_id\", \"outbox_name\", \"topic\", \"source_entity\", \"source_row_id\", \"event_kind\", \"payload_json\", \"dedup_key\", \"subject_id\", \"status\", \"attempts\", \"max_attempts\", \"base_backoff_ms\", \"max_backoff_ms\", \"next_attempt_at_ms\", \"created_at_ms\", \"updated_at_ms\") SELECT $1::bigint, u.outbox_name, u.topic, u.source_entity, u.source_row_id, u.event_kind, u.payload_json, u.dedup_key, u.subject_id, 'pending', 0, u.max_attempts, u.base_backoff_ms, u.max_backoff_ms, $13::bigint, $13::bigint, $13::bigint FROM UNNEST($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::integer[], $11::bigint[], $12::bigint[]) AS u(outbox_name, topic, source_entity, source_row_id, event_kind, payload_json, dedup_key, subject_id, max_attempts, base_backoff_ms, max_backoff_ms) ON CONFLICT (\"topic\", \"dedup_key\") WHERE \"dedup_key\" IS NOT NULL DO NOTHING",
+    ),
+    SqlPlanOp::OutboxClaimBatch(
+      sql="WITH \"picked\" AS (SELECT o.\"id\" FROM \"_Outbox_\" AS o WHERE o.\"status\" = 'pending' AND o.\"topic\" = ANY($1::text[]) AND o.\"next_attempt_at_ms\" <= $2::bigint ORDER BY o.\"topic\" COLLATE \"C\" ASC NULLS FIRST, o.\"next_attempt_at_ms\" ASC NULLS FIRST, o.\"id\" COLLATE \"C\" ASC NULLS FIRST LIMIT $3::integer FOR UPDATE SKIP LOCKED) UPDATE \"_Outbox_\" AS target SET \"status\" = 'processing', \"attempts\" = target.\"attempts\" + 1, \"lease_owner\" = $4::text, \"lease_until_ms\" = $5::bigint, \"updated_at_ms\" = $2::bigint FROM \"picked\" WHERE target.\"id\" = \"picked\".\"id\" RETURNING target.\"id\"",
+    ),
+    SqlPlanOp::OutboxAckBatch(
+      sql="UPDATE \"_Outbox_\" AS o SET \"status\" = 'acked', \"lease_owner\" = NULL, \"lease_until_ms\" = NULL, \"updated_at_ms\" = $3::bigint WHERE o.\"id\" = ANY($1::text[]) AND o.\"status\" = 'processing' AND o.\"lease_owner\" = $2::text RETURNING o.\"id\"",
+    ),
+    SqlPlanOp::OutboxFailBatch(
+      sql="WITH \"errs\" AS (SELECT u.id COLLATE \"C\" AS id, u.err AS err FROM UNNEST($1::text[], $2::text[]) AS u(id, err)) UPDATE \"_Outbox_\" AS o SET \"status\" = CASE WHEN o.\"attempts\" >= o.\"max_attempts\" THEN 'dead_letter' ELSE 'pending' END, \"lease_owner\" = NULL, \"lease_until_ms\" = NULL, \"last_error\" = \"errs\".err, \"updated_at_ms\" = $4::bigint FROM \"errs\" WHERE o.\"id\" = \"errs\".id AND o.\"id\" = ANY($1::text[]) AND o.\"status\" = 'processing' AND o.\"lease_owner\" = $3::text RETURNING o.\"id\", o.\"status\", o.\"attempts\", o.\"next_attempt_at_ms\"",
+    ),
+    SqlPlanOp::OutboxReclaimExpiredLeases(
+      sql="WITH \"expired\" AS (SELECT o.\"id\" FROM \"_Outbox_\" AS o WHERE o.\"status\" = 'processing' AND o.\"lease_until_ms\" <= $1::bigint ORDER BY o.\"lease_until_ms\" ASC NULLS FIRST, o.\"id\" COLLATE \"C\" ASC NULLS FIRST LIMIT $2::integer FOR UPDATE SKIP LOCKED) UPDATE \"_Outbox_\" AS o SET \"status\" = CASE WHEN o.\"attempts\" >= o.\"max_attempts\" THEN 'dead_letter' ELSE 'pending' END, \"lease_owner\" = NULL, \"lease_until_ms\" = NULL, \"updated_at_ms\" = $1::bigint FROM \"expired\" WHERE o.\"id\" = \"expired\".\"id\" RETURNING o.\"id\", o.\"status\", o.\"attempts\"",
+    ),
+    SqlPlanOp::TimerRearmBatch(
+      entity="sample",
+      timer="expire",
+      sql="WITH \"arm\" AS (SELECT u.row_id COLLATE \"C\" AS row_id, u.due_val AS due_val FROM UNNEST($1::text[], $2::bigint[]) AS u(row_id, due_val)) UPDATE \"sample\" AS h SET \"due_at_ms\" = \"arm\".due_val, \"_timer_gen_expire\" = h.\"_timer_gen_expire\" + 1 FROM \"arm\" WHERE h.\"id\" = \"arm\".row_id AND h.\"id\" = ANY($1::text[]) RETURNING h.\"id\", h.\"due_at_ms\", h.\"_timer_gen_expire\"",
+    ),
+    SqlPlanOp::TimerScanDue(
+      entity="sample",
+      timer="expire",
+      sql="SELECT h.\"id\", h.\"due_at_ms\", h.\"_timer_gen_expire\" FROM \"sample\" AS h WHERE h.\"due_at_ms\" IS NOT NULL AND h.\"due_at_ms\" <= $1::bigint ORDER BY h.\"due_at_ms\" ASC NULLS FIRST, h.\"id\" COLLATE \"C\" ASC NULLS FIRST LIMIT $2::integer",
+    ),
+    SqlPlanOp::TimerFenceLockCheck(
+      entity="sample",
+      timer="expire",
+      sql="UPDATE \"sample\" AS h SET \"due_at_ms\" = NULL, \"_timer_gen_expire\" = h.\"_timer_gen_expire\" + 1 WHERE h.\"id\" = $1::text AND h.\"_timer_gen_expire\" = $2::bigint AND h.\"due_at_ms\" IS NOT NULL AND h.\"due_at_ms\" <= $3::bigint RETURNING h.\"id\", h.\"_timer_gen_expire\"",
+    ),
   ])
 }
 
@@ -353,6 +408,14 @@ pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
     PlanOpTag::ReadQueryGroupByTag,
     PlanOpTag::ReadQueryNearestExactTag,
     PlanOpTag::ReadQueryNearestHnswTag,
+    PlanOpTag::OutboxEnqueueBatchTag,
+    PlanOpTag::OutboxClaimBatchTag,
+    PlanOpTag::OutboxAckBatchTag,
+    PlanOpTag::OutboxFailBatchTag,
+    PlanOpTag::OutboxReclaimExpiredLeasesTag,
+    PlanOpTag::TimerRearmBatchTag,
+    PlanOpTag::TimerScanDueTag,
+    PlanOpTag::TimerFenceLockCheckTag,
   ])
 }
 
@@ -367,6 +430,8 @@ pub(all) struct CompiledSqlBundle {
   gate_ops : ReadOnlyArray[SqlPlanOp]
   interaction_ops : ReadOnlyArray[(String, ReadOnlyArray[SqlPlanOp])]
   query_ops : ReadOnlyArray[(String, SqlPlanOp)]
+  outbox_ops : ReadOnlyArray[SqlPlanOp]
+  timer_ops : ReadOnlyArray[SqlPlanOp]
   has_deferred_constraints : Bool
   internal_seal : Int32
 }

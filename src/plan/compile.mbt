@@ -787,6 +787,23 @@ pub fn compile_modules(
     interaction_norm_actions.push(acts)
   }
 
+  // Validate declarative transactional Outboxes & column-fenced Timers
+  validate_outboxes(ctx, all_outboxes)
+  let timer_targets = validate_timers(ctx, all_timers, shared_tag_registry)
+  for tt in timer_targets {
+    match tt.synthetic {
+      Some((_, norm_act)) => {
+        if !norm_act.pure_born() {
+          for wc in norm_act.w_cols {
+            ctx.mutable_cols[wc] = true
+          }
+        }
+        all_norm_decls.push(norm_act)
+      }
+      None => ()
+    }
+  }
+
   // Validate declared vector indexes, policies, interaction OutcomeSpecs, and compile QuerySpecs.
   validate_vector_indexes_policies_and_outcomes(ctx, all_policies)
   let compiled_queries = validate_and_compile_queries(ctx, all_policies)
@@ -822,16 +839,58 @@ pub fn compile_modules(
     total_checks = total_checks + visited
   }
 
+  // Pass 4b: Simulate synthetic timer target actions through the exact same layered collision/SCC checker.
+  let timer_syn_layers : Map[String, Array[CompiledLayerPlan]] = Map([])
+  let timer_syn_checks : Map[String, Int32] = Map([])
+  let timer_syn_touched : Map[String, Array[String]] = Map([])
+  let timer_syn_reach : Map[String, Array[NormDecl]] = Map([])
+  for tt in timer_targets {
+    match tt.synthetic {
+      Some((_, norm_act)) => {
+        let (lplans, visited, touched, reach_rules) = simulate_interaction_layers(
+          ctx,
+          [norm_act],
+          norm_rules,
+          scc_infos,
+          cascade_graph_base.max_layers,
+          closure_map,
+        )
+        timer_syn_layers[tt.timer_name] = lplans
+        timer_syn_checks[tt.timer_name] = visited
+        timer_syn_touched[tt.timer_name] = touched
+        timer_syn_reach[tt.timer_name] = reach_rules
+        total_checks = total_checks + visited
+      }
+      None => ()
+    }
+  }
+
   let cascade_graph : CascadeGraphPlan = {
     max_layers: cascade_graph_base.max_layers,
     sccs: cascade_graph_base.sccs,
     total_static_checks_visited: total_checks,
   }
 
-  // Pass 5: Isolation level derivation.
+  // Pass 5: Isolation level derivation (include synthetic timer actions & their reachable rules as Serializable readers).
+  let extra_ser_decls : Array[NormDecl] = []
+  for tt in timer_targets {
+    match tt.synthetic {
+      Some((_, norm_act)) => {
+        extra_ser_decls.push(norm_act)
+        for rr in timer_syn_reach.get(tt.timer_name).unwrap_or([]) {
+          extra_ser_decls.push(rr)
+        }
+      }
+      None => ()
+    }
+  }
   let isolation_levels = derive_isolation_levels(
-    ctx, interaction_norm_actions, interaction_layer_plans, interaction_reachable_rules,
+    ctx,
+    interaction_norm_actions,
+    interaction_layer_plans,
+    interaction_reachable_rules,
     closure_map,
+    extra_serializable_decls=extra_ser_decls,
   )
 
   // Pass 6: Table-level lock/write graph `G_tbl` & SCC advisory gates.
@@ -871,8 +930,50 @@ pub fn compile_modules(
     })
   }
 
+  // Build compiled timer interaction bindings (either synthetic target_action or existing interaction)
+  let timer_inter_decls : Array[(String, @ontology.InteractionDecl)] = []
+  let timer_inter_plans : Array[(String, CompiledInteractionPlan)] = []
+  for tt in timer_targets {
+    match tt.synthetic {
+      Some((syn_inter, _)) => {
+        let touched = timer_syn_touched.get(tt.timer_name).unwrap_or([])
+        let req_gates = compute_required_scc_gates(
+          ctx, touched, table_write_graph, self_reverse_loop,
+        )
+        let _ = timer_syn_reach.get(tt.timer_name)
+        let plan_item : CompiledInteractionPlan = {
+          name: syn_inter.name,
+          isolation: IsolationLevel::Serializable,
+          max_layers: cascade_graph.max_layers,
+          static_checks_visited: timer_syn_checks
+          .get(tt.timer_name)
+          .unwrap_or(0),
+          layers: ReadOnlyArray::from_array(
+            timer_syn_layers.get(tt.timer_name).unwrap_or([]),
+          ),
+          touched_entities: ReadOnlyArray::from_array(touched),
+          required_scc_gates: ReadOnlyArray::from_array(req_gates),
+        }
+        timer_inter_decls.push((tt.timer_name, syn_inter))
+        timer_inter_plans.push((tt.timer_name, plan_item))
+      }
+      None =>
+        match tt.existing_inter_idx {
+          Some(i_idx) => {
+            timer_inter_decls.push((tt.timer_name, ctx.all_interactions[i_idx]))
+            timer_inter_plans.push(
+              (tt.timer_name, compiled_interactions[i_idx]),
+            )
+          }
+          None => ()
+        }
+    }
+  }
+
   // Pass 7: Automatic composite index synthesis.
-  let indexes = synthesize_indexes(ctx, all_norm_decls, compiled_queries)
+  let indexes = synthesize_indexes(
+    ctx, all_norm_decls, compiled_queries, all_outboxes, all_timers,
+  )
 
   // Pass 8: Additional non-blocking listing diagnostics (unequal-depth diamonds, cross-derived reads, WAR cycles, mixed fold+set).
   for entry in derived_graph.direct_deps {
@@ -937,6 +1038,8 @@ pub fn compile_modules(
     cascade_graph,
     table_write_graph,
     interactions: ReadOnlyArray::from_array(compiled_interactions),
+    timer_interaction_decls: ReadOnlyArray::from_array(timer_inter_decls),
+    timer_interaction_plans: ReadOnlyArray::from_array(timer_inter_plans),
     compiled_queries: ReadOnlyArray::from_array(compiled_queries),
     listing_items: ReadOnlyArray::from_array(ctx.listing_items),
   }

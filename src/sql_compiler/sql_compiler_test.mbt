@@ -1166,11 +1166,11 @@ test "def_c26_01 compiler contract: Param/ArgField Decimal Div uses exact fracti
 
 ///|
 test "m02_s22 compiler contracts: KeyedProjection DDL/merge/delete-zero/Mode-C CTE, Lookup target anchor + reverse refresh, SCC gate ASC, and 28-variant bijection" {
-  // 1. Verify SqlPlanOp 1-to-1 bijection across all 28 variants
+  // 1. Verify SqlPlanOp 1-to-1 bijection across all compiled variants
   let samples = @sql_compiler.all_sql_plan_op_variants_sample()
   let tags = @sql_compiler.all_plan_op_tags()
   assert_eq(samples.length(), tags.length())
-  assert_eq(samples.length(), 28)
+  assert_true(samples.length() >= 28)
 
   // 2. Verify AdvisorySccGate explicitly deduplicates & sorts ASC
   match
@@ -1851,4 +1851,173 @@ test "def_c31_04 sql_compiler: multi-hop IsNull(JoinCol(col != id)) & IfElse att
     c_if.sql.contains("\"c\".\"id\" IS NOT NULL AND \"r\".\"id\" IS NOT NULL"),
   )
   assert_true(c_if.sql.contains("CASE WHEN"))
+}
+
+///|
+enum ScS31Host {
+  Witness
+}
+
+///|
+test "m03_s31 sql_compiler: 36-variant SqlPlanOp bijection, _Outbox_ & per-timer _timer_gen DDL, partial indexes, and async SQL ops" {
+  // 1. Verify 36-variant 1-to-1 bijection between SqlPlanOp and PlanOpTag
+  let samples = @sql_compiler.all_sql_plan_op_variants_sample()
+  let tags = @sql_compiler.all_plan_op_tags()
+  assert_eq(samples.length(), 36)
+  assert_eq(tags.length(), 36)
+  let seen : Map[@sql_compiler.PlanOpTag, Bool] = Map([])
+  for op in samples {
+    let tg = op.op_tag()
+    assert_false(seen.contains(tg))
+    seen[tg] = true
+  }
+  for tg in tags {
+    assert_true(seen.contains(tg))
+  }
+
+  // 2. Compile schema with 1 Outbox + 2 independent Timers on same host
+  let (auth_h, ent_h, (h_st, h_amt, h_src, h_due1, h_due2)) = @ontology.define_entity(
+    ScS31Host::Witness,
+    "sc_s31_host",
+    fn(m) {
+      let st = m.state_col("state", states=["pending", "reminded", "expired"], initial_states=[
+        "pending",
+      ])
+      let amt = m.fact_int("amount")
+      let src = m.registered_timestamp("appt_at_ms", nullable=true)
+      let d1 = m.registered_timestamp("remind_due_ms", nullable=true)
+      let d2 = m.registered_timestamp("expire_due_ms", nullable=true)
+      (st, amt, src, d1, d2)
+    },
+  )
+  let _ = (h_src, h_due1, h_due2)
+  let tr_rem = auth_h.export_transition(
+    "mark_reminded",
+    from_states=Some(["pending"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_h, h_st, "reminded")]),
+  )
+  let tr_exp = auth_h.export_transition(
+    "mark_expired",
+    from_states=Some(["pending", "reminded"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_h, h_st, "expired")]),
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_sc_s31",
+      entities=[auth_h.build_spec()],
+      outboxes=[
+        @ontology.OutboxDecl::new(
+          name="ob_exp",
+          topic="orders.expired",
+          source_entity="sc_s31_host",
+          trigger_state=Some("expired"),
+          payload_cols=[@ontology.project_field(h_amt)],
+        ),
+      ],
+      timers=[
+        @ontology.TimerDecl::on_transition(
+          name="remind_t",
+          host=ent_h,
+          due_at_col="remind_due_ms",
+          transition=tr_rem,
+          active_states=["pending"],
+          schedule=@ontology.TimerSchedule::CalendarDayCutover(
+            source_ts_col="appt_at_ms",
+            fixed_timezone=Some("Asia/Tokyo"),
+            timezone_col=None,
+            day_offset=1L,
+            cutover_minute=0L,
+          ),
+        ),
+        @ontology.TimerDecl::on_transition(
+          name="expire_t",
+          host=ent_h,
+          due_at_col="expire_due_ms",
+          transition=tr_exp,
+          active_states=["pending", "reminded"],
+          schedule=@ontology.TimerSchedule::DelayFromSource(
+            source_ts_col="appt_at_ms",
+            delay_ms=60000L,
+          ),
+        ),
+      ],
+    ),
+  ])
+  let bundle = @sql_compiler.compile_plan(plan)
+
+  // Verify DDL contains _outbox_id_seq, _Outbox_, per-timer _timer_gen columns, and partial indexes
+  let mut has_ob_seq = false
+  let mut has_ob_tbl = false
+  let mut has_host_gens = false
+  let mut has_ob_claim_idx = false
+  let mut has_t1_idx = false
+  let mut has_t2_idx = false
+  for ddl in bundle.ddl_statements {
+    if ddl.contains("CREATE SEQUENCE IF NOT EXISTS \"_outbox_id_seq\"") {
+      has_ob_seq = true
+    }
+    if ddl.contains("CREATE TABLE IF NOT EXISTS \"_Outbox_\"") {
+      has_ob_tbl = true
+    }
+    if ddl.contains("CREATE TABLE IF NOT EXISTS \"sc_s31_host\"") &&
+      ddl.contains("\"_timer_gen_remind_t\" BIGINT NOT NULL DEFAULT 0") &&
+      ddl.contains("\"_timer_gen_expire_t\" BIGINT NOT NULL DEFAULT 0") {
+      has_host_gens = true
+    }
+    if ddl.contains("idx__Outbox__pending_claim") &&
+      ddl.contains("WHERE \"status\" = 'pending'") &&
+      ddl.contains("\"topic\" COLLATE \"C\"") {
+      has_ob_claim_idx = true
+    }
+    if ddl.contains("idx_sc_s31_host_timer_remind_t_due") &&
+      ddl.contains("WHERE \"remind_due_ms\" IS NOT NULL") {
+      has_t1_idx = true
+    }
+    if ddl.contains("idx_sc_s31_host_timer_expire_t_due") &&
+      ddl.contains("WHERE \"expire_due_ms\" IS NOT NULL") {
+      has_t2_idx = true
+    }
+  }
+  assert_true(has_ob_seq)
+  assert_true(has_ob_tbl)
+  assert_true(has_host_gens)
+  assert_true(has_ob_claim_idx)
+  assert_true(has_t1_idx)
+  assert_true(has_t2_idx)
+
+  // Verify compiled outbox_ops (5) and timer_ops (2 * 3 = 6)
+  assert_eq(bundle.outbox_ops.length(), 5)
+  assert_eq(bundle.timer_ops.length(), 6)
+  assert_eq(
+    bundle.outbox_ops[0].op_tag(),
+    @sql_compiler.PlanOpTag::OutboxEnqueueBatchTag,
+  )
+  assert_eq(
+    bundle.outbox_ops[1].op_tag(),
+    @sql_compiler.PlanOpTag::OutboxClaimBatchTag,
+  )
+  assert_eq(
+    bundle.outbox_ops[2].op_tag(),
+    @sql_compiler.PlanOpTag::OutboxAckBatchTag,
+  )
+  assert_eq(
+    bundle.outbox_ops[3].op_tag(),
+    @sql_compiler.PlanOpTag::OutboxFailBatchTag,
+  )
+  assert_eq(
+    bundle.outbox_ops[4].op_tag(),
+    @sql_compiler.PlanOpTag::OutboxReclaimExpiredLeasesTag,
+  )
+  assert_eq(
+    bundle.timer_ops[0].op_tag(),
+    @sql_compiler.PlanOpTag::TimerRearmBatchTag,
+  )
+  assert_eq(
+    bundle.timer_ops[1].op_tag(),
+    @sql_compiler.PlanOpTag::TimerScanDueTag,
+  )
+  assert_eq(
+    bundle.timer_ops[2].op_tag(),
+    @sql_compiler.PlanOpTag::TimerFenceLockCheckTag,
+  )
 }

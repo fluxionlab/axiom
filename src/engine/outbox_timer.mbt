@@ -1,0 +1,1309 @@
+///|
+/// Encodes an array of nullable `String?` values as a PostgreSQL `text[]` literal.
+fn encode_pg_opt_text_array(vals : Array[String?]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    match vals[i] {
+      None => buf.write_string("NULL")
+      Some(s) => buf.write_string(pg_escape_array_elem(s))
+    }
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Encodes an array of nullable `Int64?` values as a PostgreSQL `bigint[]` literal.
+fn encode_pg_opt_int64_array(vals : Array[Int64?]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    match vals[i] {
+      None => buf.write_string("NULL")
+      Some(n) => buf.write_string(n.to_string())
+    }
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+fn parse_outbox_status(s : String) -> OutboxStatus {
+  match s {
+    "pending" => OutboxStatus::Pending
+    "processing" => OutboxStatus::Processing
+    "acked" => OutboxStatus::Acked
+    "dead_letter" => OutboxStatus::DeadLetter
+    _ => OutboxStatus::Pending
+  }
+}
+
+///|
+/// Converts a `SqlValue` into a canonical `@json.Json` value for outbox payload serialization.
+/// Preserves exact 64-bit integer representations via `repr` and exact fixed-point decimals as strings.
+fn sql_value_to_outbox_json(
+  v : @driver.SqlValue,
+  ty_opt : @ontology.ColumnValueType?,
+) -> @json.Json {
+  match v {
+    @driver.SqlValue::Null => @json.Json::null()
+    @driver.SqlValue::Text(s) =>
+      match ty_opt {
+        Some(@ontology.ColumnValueType::Json) =>
+          @text.parse_json_strict(s) catch {
+            _ => @json.Json::string(s)
+          }
+        _ => @json.Json::string(s)
+      }
+    @driver.SqlValue::Int(n) =>
+      @json.Json::number(n.to_double(), repr=n.to_string())
+    @driver.SqlValue::Bool(b) => @json.Json::boolean(b)
+    @driver.SqlValue::Float(f) => @json.Json::number(f)
+    @driver.SqlValue::Bytes(bs) => @json.Json::string(bs.to_string())
+    @driver.SqlValue::Decimal(_) =>
+      match v.as_decimal_unscaled() {
+        Some((u, sc)) =>
+          @json.Json::string(decimal_unscaled_to_pg_string(u, sc))
+        None => @json.Json::null()
+      }
+  }
+}
+
+///|
+/// Computes a deterministic timer `due_at_ms` from its declarative `TimerSchedule`
+/// using `@calendar` TZif v2 for `CalendarDayCutover` (handling DST spring-forward gaps
+/// and fall-back folds consistently).
+pub fn compute_timer_due_at_ms(
+  schedule : @ontology.TimerSchedule,
+  source_ts_ms~ : Int64? = None,
+  tz_col_val~ : String? = None,
+  direct_due_ms~ : Int64? = None,
+  fallback_timezone~ : String? = None,
+) -> Int64? raise EngineError {
+  match schedule {
+    @ontology.TimerSchedule::DirectDueCol => direct_due_ms
+    @ontology.TimerSchedule::DelayFromSource(delay_ms~, ..) =>
+      match source_ts_ms {
+        None => None
+        Some(src) => Some(src + delay_ms)
+      }
+    @ontology.TimerSchedule::CalendarDayCutover(
+      fixed_timezone~,
+      timezone_col~,
+      day_offset~,
+      cutover_minute~,
+      ..
+    ) =>
+      match source_ts_ms {
+        None => None
+        Some(src) => {
+          let resolved_tz = match tz_col_val {
+            Some(z) =>
+              if z.length() > 0 {
+                Some(z)
+              } else {
+                match fixed_timezone {
+                  Some(fz) => Some(fz)
+                  None => fallback_timezone
+                }
+              }
+            None =>
+              match fixed_timezone {
+                Some(fz) => Some(fz)
+                None => fallback_timezone
+              }
+          }
+          let tz = match resolved_tz {
+            Some(z) => z
+            None => {
+              let pname = timezone_col.unwrap_or("timezone")
+              raise EngineError::InvalidParam(
+                name=pname,
+                reason="missing IANA timezone for CalendarDayCutover timer",
+              )
+            }
+          }
+          if !@calendar.is_valid_zone(tz) {
+            let pname = timezone_col.unwrap_or("timezone")
+            raise EngineError::InvalidParam(
+              name=pname,
+              reason="invalid IANA timezone '\{tz}'",
+            )
+          }
+          let src_day = @calendar.epoch_day_at(src, tz) catch {
+            @calendar.CalendarError(msg) =>
+              raise EngineError::InvalidParam(name="source_ts", reason=msg)
+          }
+          let target_day = @calendar.add_days(src_day, day_offset) catch {
+            @calendar.CalendarError(msg) =>
+              raise EngineError::InvalidParam(name="day_offset", reason=msg)
+          }
+          let due_ms = @calendar.timestamp_ms_at(target_day, cutover_minute, tz) catch {
+            @calendar.CalendarError(msg) =>
+              raise EngineError::InvalidParam(name="cutover_minute", reason=msg)
+          }
+          Some(due_ms)
+        }
+      }
+  }
+}
+
+///|
+fn is_state_in_active_list(
+  state_val : String?,
+  active_states : ReadOnlyArray[String],
+) -> Bool {
+  if active_states.length() == 0 {
+    return true
+  }
+  match state_val {
+    None => false
+    Some(st) => {
+      for s in active_states {
+        if s == st {
+          return true
+        }
+      }
+      false
+    }
+  }
+}
+
+///|
+fn row_entered_any_active_state(
+  entity : String,
+  rid : String,
+  active_states : ReadOnlyArray[String],
+  tx_entered_states : Map[(String, String, String), Bool],
+) -> Bool {
+  for st in active_states {
+    if tx_entered_states.contains((entity, st, rid)) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn row_left_any_active_state(
+  entity : String,
+  rid : String,
+  active_states : ReadOnlyArray[String],
+  tx_left_states : Map[(String, String, String), Bool],
+) -> Bool {
+  for st in active_states {
+    if tx_left_states.contains((entity, st, rid)) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Atomically updates column-fenced timers (`TimerRearmBatch`) and enqueues transactional
+/// outbox messages (`OutboxEnqueueBatch`) inside the active business transaction `tx`.
+/// Strictly `O(1)` SQL statements & bound parameter slots for `M in {1, 20, 1000}`:
+/// - At most 1 batch `SELECT` per touched entity that declares outboxes or timers
+/// - At most 1 `TimerRearmBatch` (`UNNEST`) per affected timer
+/// - At most 1 `OutboxEnqueueBatch` (`UNNEST`) across all emitted outbox rows in the tx
+async fn Engine::apply_outboxes_and_timers_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  now_ms : Int64,
+  created_ids_by_ent : Map[String, Array[String]],
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+  tx_entered_states : Map[(String, String, String), Bool],
+  tx_left_states : Map[(String, String, String), Bool],
+  tx_changed_cols : Map[(String, String, String), Bool],
+  fired_timer_disarmed : (String, String, String)?,
+) -> Unit raise EngineError {
+  if self.outboxes_by_ent.length() == 0 && self.timers_by_ent.length() == 0 {
+    return
+  }
+
+  // Collect deterministic sorted list of touched entities that own outboxes or timers
+  let relevant_ents : Array[String] = []
+  for ent, _ in touched_ids_by_ent {
+    if self.outboxes_by_ent.contains(ent) || self.timers_by_ent.contains(ent) {
+      relevant_ents.push(ent)
+    }
+  }
+  if relevant_ents.length() == 0 {
+    return
+  }
+  relevant_ents.sort_by(String::lexical_compare)
+
+  // Build fast lookup of born row IDs per entity
+  let born_set_by_ent : Map[String, Map[String, Bool]] = Map([])
+  for ent, arr in created_ids_by_ent {
+    let m : Map[String, Bool] = Map([])
+    for rid in arr {
+      m[rid] = true
+    }
+    born_set_by_ent[ent] = m
+  }
+
+  // Accumulators for the single transaction-wide `OutboxEnqueueBatch`
+  let ob_names : Array[String] = []
+  let ob_topics : Array[String] = []
+  let ob_src_ents : Array[String] = []
+  let ob_src_rids : Array[String] = []
+  let ob_event_kinds : Array[String] = []
+  let ob_payload_jsons : Array[String] = []
+  let ob_dedup_keys : Array[String?] = []
+  let ob_subject_ids : Array[String?] = []
+  let ob_max_attempts : Array[Int32] = []
+  let ob_base_backoffs : Array[Int64] = []
+  let ob_max_backoffs : Array[Int64] = []
+
+  for ent in relevant_ents {
+    let touched_map = touched_ids_by_ent.get(ent).unwrap_or(Map([]))
+    let rids : Array[String] = []
+    for rid, _ in touched_map {
+      rids.push(rid)
+    }
+    if rids.length() == 0 {
+      continue
+    }
+    rids.sort_by(String::lexical_compare)
+
+    let ent_outboxes = self.outboxes_by_ent.get(ent).unwrap_or([])
+    let ent_timers = self.timers_by_ent.get(ent).unwrap_or([])
+
+    // Determine the exact minimal set of columns to read for this entity in 1 batched SELECT
+    let col_seen : Map[String, Bool] = Map([("id", true)])
+    let fetch_cols : Array[String] = ["id"]
+    fn add_fetch_col(c : String) -> Unit {
+      if c.length() > 0 && !col_seen.contains(c) {
+        col_seen[c] = true
+        fetch_cols.push(c)
+      }
+    }
+    match self.entity_state_col.get(ent) {
+      Some(sc) => add_fetch_col(sc)
+      None => ()
+    }
+    for tm in ent_timers {
+      add_fetch_col(tm.due_at_col)
+      match tm.schedule {
+        @ontology.TimerSchedule::DirectDueCol => ()
+        @ontology.TimerSchedule::DelayFromSource(source_ts_col~, ..) =>
+          add_fetch_col(source_ts_col)
+        @ontology.TimerSchedule::CalendarDayCutover(
+          source_ts_col~,
+          timezone_col~,
+          ..
+        ) => {
+          add_fetch_col(source_ts_col)
+          match timezone_col {
+            Some(tzc) => add_fetch_col(tzc)
+            None => ()
+          }
+        }
+      }
+    }
+    for ob in ent_outboxes {
+      for pc in ob.payload_cols {
+        add_fetch_col(pc.col())
+      }
+      for dk in ob.dedup_key_cols {
+        add_fetch_col(dk)
+      }
+      match ob.subject_id_col {
+        Some(sc) => add_fetch_col(sc)
+        None => ()
+      }
+    }
+
+    // 1 PK-indexed batched SELECT for all touched rows of `ent`
+    let tbl = @sql_compiler.quote_pg_ident(ent)
+    let sel_buf = StringBuilder()
+    sel_buf.write_string("SELECT ")
+    for i = 0; i < fetch_cols.length(); i = i + 1 {
+      if i > 0 {
+        sel_buf.write_string(", ")
+      }
+      sel_buf.write_string("t.")
+      sel_buf.write_string(@sql_compiler.quote_pg_ident(fetch_cols[i]))
+    }
+    sel_buf.write_string(
+      " FROM \{tbl} AS t WHERE t.\"id\" = ANY($1::text[]) ORDER BY t.\"id\" COLLATE \"C\" ASC",
+    )
+    let fetched = tx.query(sel_buf.to_string(), [
+      @driver.SqlValue::Text(encode_pg_text_array(rids)),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+
+    let row_maps : Array[(String, Map[String, @driver.SqlValue])] = []
+    for r in fetched {
+      let rmap : Map[String, @driver.SqlValue] = Map([])
+      for i = 0; i < fetch_cols.length(); i = i + 1 {
+        rmap[fetch_cols[i]] = r.get_at(i).unwrap_or(@driver.SqlValue::Null)
+      }
+      match rmap.get("id") {
+        Some(@driver.SqlValue::Text(rid)) => row_maps.push((rid, rmap))
+        _ => ()
+      }
+    }
+
+    let born_set = born_set_by_ent.get(ent).unwrap_or(Map([]))
+    let state_col_opt = self.entity_state_col.get(ent)
+
+    // 1. Evaluate and apply per-timer arm / re-arm / disarm updates (`TimerRearmBatch`)
+    for tm in ent_timers {
+      let arm_ids : Array[String] = []
+      let arm_dues : Array[Int64?] = []
+
+      for entry in row_maps {
+        let rid = entry.0
+        let rmap = entry.1
+        let is_born = born_set.contains(rid)
+        let cur_state : String? = match state_col_opt {
+          Some(sc) =>
+            match rmap.get(sc) {
+              Some(@driver.SqlValue::Text(s)) => Some(s)
+              _ => None
+            }
+          None => None
+        }
+        let cur_due : Int64? = match rmap.get(tm.due_at_col) {
+          Some(v) => sql_value_as_int64(v)
+          None => None
+        }
+        let in_active = is_state_in_active_list(cur_state, tm.active_states)
+
+        if in_active {
+          let entered_active = row_entered_any_active_state(
+            ent,
+            rid,
+            tm.active_states,
+            tx_entered_states,
+          )
+          match tm.schedule {
+            @ontology.TimerSchedule::DirectDueCol => {
+              let due_changed = tx_changed_cols.contains(
+                (ent, rid, tm.due_at_col),
+              )
+              if (is_born && cur_due is Some(_)) ||
+                (entered_active && cur_due is Some(_)) ||
+                due_changed {
+                arm_ids.push(rid)
+                arm_dues.push(cur_due)
+              }
+            }
+            @ontology.TimerSchedule::DelayFromSource(source_ts_col~, ..) => {
+              let src_val = match rmap.get(source_ts_col) {
+                Some(v) => sql_value_as_int64(v)
+                None => None
+              }
+              let expected_due = compute_timer_due_at_ms(
+                tm.schedule,
+                source_ts_ms=src_val,
+                fallback_timezone=tm.timezone,
+              )
+              let src_changed = tx_changed_cols.contains(
+                (ent, rid, source_ts_col),
+              )
+              if (is_born && expected_due is Some(_)) ||
+                (entered_active && expected_due is Some(_)) ||
+                src_changed ||
+                expected_due != cur_due {
+                // Skip no-op when already disarmed and still None without change
+                if expected_due is Some(_) || cur_due is Some(_) {
+                  arm_ids.push(rid)
+                  arm_dues.push(expected_due)
+                  // Keep in-memory row map updated so outbox payloads read fresh due_at_col!
+                  rmap[tm.due_at_col] = match expected_due {
+                    Some(d) => @driver.SqlValue::Int(d)
+                    None => @driver.SqlValue::Null
+                  }
+                }
+              }
+            }
+            @ontology.TimerSchedule::CalendarDayCutover(
+              source_ts_col~,
+              timezone_col~,
+              ..
+            ) => {
+              let src_val = match rmap.get(source_ts_col) {
+                Some(v) => sql_value_as_int64(v)
+                None => None
+              }
+              let tz_val : String? = match timezone_col {
+                Some(tzc) =>
+                  match rmap.get(tzc) {
+                    Some(@driver.SqlValue::Text(s)) => Some(s)
+                    _ => None
+                  }
+                None => None
+              }
+              let expected_due = compute_timer_due_at_ms(
+                tm.schedule,
+                source_ts_ms=src_val,
+                tz_col_val=tz_val,
+                fallback_timezone=tm.timezone,
+              )
+              let src_changed = tx_changed_cols.contains(
+                (ent, rid, source_ts_col),
+              )
+              let tz_changed = match timezone_col {
+                Some(tzc) => tx_changed_cols.contains((ent, rid, tzc))
+                None => false
+              }
+              if (is_born && expected_due is Some(_)) ||
+                (entered_active && expected_due is Some(_)) ||
+                src_changed ||
+                tz_changed ||
+                expected_due != cur_due {
+                if expected_due is Some(_) || cur_due is Some(_) {
+                  arm_ids.push(rid)
+                  arm_dues.push(expected_due)
+                  rmap[tm.due_at_col] = match expected_due {
+                    Some(d) => @driver.SqlValue::Int(d)
+                    None => @driver.SqlValue::Null
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          // Host row is outside `active_states`: disarm if currently armed (due_at_col IS NOT NULL)
+          // or if it just exited an active state in this tx (guaranteeing monotonic fence increment).
+          // Skip redundant disarm if `TimerFenceLockCheck` already disarmed this exact timer in this tx.
+          let already_fenced = match fired_timer_disarmed {
+            Some((fe, fid, ft)) => fe == ent && fid == rid && ft == tm.name
+            None => false
+          }
+          let left_active = row_left_any_active_state(
+            ent,
+            rid,
+            tm.active_states,
+            tx_left_states,
+          )
+          if !already_fenced && (cur_due is Some(_) || left_active) {
+            arm_ids.push(rid)
+            arm_dues.push(None)
+            rmap[tm.due_at_col] = @driver.SqlValue::Null
+          }
+        }
+      }
+
+      if arm_ids.length() > 0 {
+        let op = @sql_compiler.compile_timer_rearm_batch_op(tm)
+        let sql = match op {
+          @sql_compiler.SqlPlanOp::TimerRearmBatch(sql~, ..) => sql
+          _ => ""
+        }
+        let _ = tx.query(sql, [
+          @driver.SqlValue::Text(encode_pg_text_array(arm_ids)),
+          @driver.SqlValue::Text(encode_pg_opt_int64_array(arm_dues)),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+      }
+    }
+
+    // 2. Evaluate outbox triggers and assemble deterministic `@text` sorted-key JSON payloads
+    for ob in ent_outboxes {
+      for entry in row_maps {
+        let rid = entry.0
+        let rmap = entry.1
+        let is_born = born_set.contains(rid)
+        let cur_state : String? = match state_col_opt {
+          Some(sc) =>
+            match rmap.get(sc) {
+              Some(@driver.SqlValue::Text(s)) => Some(s)
+              _ => None
+            }
+          None => None
+        }
+
+        let born_fires = ob.trigger_on_born && is_born
+        let state_fires = match ob.trigger_state {
+          None => false
+          Some(target_st) =>
+            if ob.trigger_on_enter_only {
+              tx_entered_states.contains((ent, target_st, rid))
+            } else {
+              cur_state == Some(target_st)
+            }
+        }
+
+        if !born_fires && !state_fires {
+          continue
+        }
+
+        let event_kind = if born_fires && !state_fires {
+          "born"
+        } else if state_fires {
+          match ob.trigger_state {
+            Some(st) => "entered:\{st}"
+            None => "born"
+          }
+        } else {
+          "born"
+        }
+
+        // Build deterministic JSON payload using ONLY `@text.json_text` + `@text.json_with_sorted_keys`
+        let obj : Map[String, @json.Json] = Map([])
+        obj["id"] = @json.Json::string(rid)
+        for pcol in ob.payload_cols {
+          let cname = pcol.col()
+          let v = rmap.get(cname).unwrap_or(@driver.SqlValue::Null)
+          let cty = self.col_types.get(@ontology.ColRef::new(ent, cname))
+          obj[cname] = sql_value_to_outbox_json(v, cty)
+        }
+        let payload_json = @text.json_text(
+          @text.json_with_sorted_keys(@json.Json::object(obj)),
+        )
+
+        // Optional deterministic dedup key
+        let dedup_key : String? = if ob.dedup_key_cols.length() > 0 {
+          let key_buf = StringBuilder()
+          key_buf.write_string(ob.name)
+          for dk in ob.dedup_key_cols {
+            key_buf.write_char('|')
+            let v = rmap.get(dk).unwrap_or(@driver.SqlValue::Null)
+            let cty = self.col_types.get(@ontology.ColRef::new(ent, dk))
+            key_buf.write_string(
+              sql_value_as_canonical_key_string(v, cty).unwrap_or("<NULL>"),
+            )
+          }
+          Some(@digest.sha256_hex(key_buf.to_string()))
+        } else {
+          None
+        }
+
+        // Optional subject_id for M-04 subject erasure correlation
+        let subject_id : String? = match ob.subject_id_col {
+          Some(scol) =>
+            match rmap.get(scol) {
+              Some(@driver.SqlValue::Text(s)) => Some(s)
+              _ => None
+            }
+          None => None
+        }
+
+        ob_names.push(ob.name)
+        ob_topics.push(ob.topic)
+        ob_src_ents.push(ent)
+        ob_src_rids.push(rid)
+        ob_event_kinds.push(event_kind)
+        ob_payload_jsons.push(payload_json)
+        ob_dedup_keys.push(dedup_key)
+        ob_subject_ids.push(subject_id)
+        ob_max_attempts.push(ob.max_attempts)
+        ob_base_backoffs.push(ob.base_backoff_ms)
+        ob_max_backoffs.push(ob.max_backoff_ms)
+      }
+    }
+  }
+
+  // Execute ONE transaction-wide `O(1)` `OutboxEnqueueBatch` statement for all emitted messages
+  if ob_names.length() > 0 {
+    let op = @sql_compiler.compile_outbox_enqueue_batch_op()
+    let sql = match op {
+      @sql_compiler.SqlPlanOp::OutboxEnqueueBatch(sql~) => sql
+      _ => ""
+    }
+    let _ = tx.execute(sql, [
+      @driver.SqlValue::Int(tx.tx_id()),
+      @driver.SqlValue::Text(encode_pg_text_array(ob_names)),
+      @driver.SqlValue::Text(encode_pg_text_array(ob_topics)),
+      @driver.SqlValue::Text(encode_pg_text_array(ob_src_ents)),
+      @driver.SqlValue::Text(encode_pg_text_array(ob_src_rids)),
+      @driver.SqlValue::Text(encode_pg_text_array(ob_event_kinds)),
+      @driver.SqlValue::Text(encode_pg_text_array(ob_payload_jsons)),
+      @driver.SqlValue::Text(encode_pg_opt_text_array(ob_dedup_keys)),
+      @driver.SqlValue::Text(encode_pg_opt_text_array(ob_subject_ids)),
+      @driver.SqlValue::Text(encode_pg_int32_array(ob_max_attempts)),
+      @driver.SqlValue::Text(encode_pg_int64_array(ob_base_backoffs)),
+      @driver.SqlValue::Text(encode_pg_int64_array(ob_max_backoffs)),
+      @driver.SqlValue::Int(now_ms),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+  }
+}
+
+///|
+fn row_to_outbox_message(
+  r : @driver.SqlRow,
+  status_override : OutboxStatus?,
+) -> OutboxMessage {
+  let id = match r.get_at(0) {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => ""
+  }
+  let tx_id = sql_value_as_int64(
+    r.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+  ).unwrap_or(0L)
+  let outbox_name = match r.get_at(2) {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => ""
+  }
+  let topic = match r.get_at(3) {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => ""
+  }
+  let source_entity = match r.get_at(4) {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => ""
+  }
+  let source_row_id = match r.get_at(5) {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => ""
+  }
+  let event_kind = match r.get_at(6) {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => ""
+  }
+  let payload_json = match r.get_at(7) {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => "{}"
+  }
+  let dedup_key = match r.get_at(8) {
+    Some(@driver.SqlValue::Text(s)) => Some(s)
+    _ => None
+  }
+  let subject_id = match r.get_at(9) {
+    Some(@driver.SqlValue::Text(s)) => Some(s)
+    _ => None
+  }
+  let attempts = sql_value_as_int64(
+      r.get_at(10).unwrap_or(@driver.SqlValue::Int(0L)),
+    )
+    .unwrap_or(0L)
+    .to_int()
+  let max_attempts = sql_value_as_int64(
+      r.get_at(11).unwrap_or(@driver.SqlValue::Int(5L)),
+    )
+    .unwrap_or(5L)
+    .to_int()
+  let base_backoff_ms = sql_value_as_int64(
+    r.get_at(12).unwrap_or(@driver.SqlValue::Int(1000L)),
+  ).unwrap_or(1000L)
+  let max_backoff_ms = sql_value_as_int64(
+    r.get_at(13).unwrap_or(@driver.SqlValue::Int(60000L)),
+  ).unwrap_or(60000L)
+  let next_attempt_at_ms = sql_value_as_int64(
+    r.get_at(14).unwrap_or(@driver.SqlValue::Int(0L)),
+  ).unwrap_or(0L)
+  let lease_owner = match r.get_at(15) {
+    Some(@driver.SqlValue::Text(s)) => Some(s)
+    _ => None
+  }
+  let lease_until_ms = match r.get_at(16) {
+    Some(v) => sql_value_as_int64(v)
+    None => None
+  }
+  let last_error = match r.get_at(17) {
+    Some(@driver.SqlValue::Text(s)) => Some(s)
+    _ => None
+  }
+  let status = match status_override {
+    Some(st) => st
+    None =>
+      match r.get_at(18) {
+        Some(@driver.SqlValue::Text(s)) => parse_outbox_status(s)
+        _ => OutboxStatus::Pending
+      }
+  }
+  {
+    id,
+    tx_id,
+    outbox_name,
+    topic,
+    source_entity,
+    source_row_id,
+    event_kind,
+    payload_json,
+    dedup_key,
+    subject_id,
+    status,
+    attempts,
+    max_attempts,
+    base_backoff_ms,
+    max_backoff_ms,
+    next_attempt_at_ms,
+    lease_owner,
+    lease_until_ms,
+    last_error,
+  }
+}
+
+///|
+/// Claims up to `limit` pending outbox messages across multiple `topics` using PostgreSQL 18
+/// `FOR UPDATE SKIP LOCKED` in `O(1)` SQL with zero cross-entity global queue lock (D-08.1).
+pub async fn Engine::claim_outbox_batch(
+  self : Engine,
+  topics~ : Array[String],
+  limit~ : Int32,
+  lease_owner~ : String,
+  now_ms~ : Int64,
+  lease_duration_ms~ : Int64 = 30000L,
+  reclaim_expired~ : Bool = false,
+) -> Array[OutboxMessage] raise EngineError {
+  if limit <= 0 {
+    raise EngineError::InvalidParam(name="limit", reason="limit must be > 0")
+  }
+  if lease_duration_ms <= 0L {
+    raise EngineError::InvalidParam(
+      name="lease_duration_ms",
+      reason="lease_duration_ms must be > 0",
+    )
+  }
+  if lease_owner.length() == 0 {
+    raise EngineError::InvalidParam(
+      name="lease_owner",
+      reason="lease_owner must not be empty",
+    )
+  }
+  if topics.length() == 0 || self.plan.outboxes().length() == 0 {
+    return []
+  }
+
+  let lease_until_ms = now_ms + lease_duration_ms
+  let claim_op = @sql_compiler.compile_outbox_claim_batch_op()
+  let claim_sql = match claim_op {
+    @sql_compiler.SqlPlanOp::OutboxClaimBatch(sql~) => sql
+    _ => ""
+  }
+
+  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  let res : Result[Array[OutboxMessage], EngineError] = try {
+    if reclaim_expired {
+      let rec_op = @sql_compiler.compile_outbox_reclaim_expired_leases_op()
+      let rec_sql = match rec_op {
+        @sql_compiler.SqlPlanOp::OutboxReclaimExpiredLeases(sql~) => sql
+        _ => ""
+      }
+      let _ = tx.query(rec_sql, [
+        @driver.SqlValue::Int(now_ms),
+        @driver.SqlValue::Int(limit.to_int64()),
+      ]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+    }
+    let rows = tx.query(claim_sql, [
+      @driver.SqlValue::Text(encode_pg_text_array(topics)),
+      @driver.SqlValue::Int(now_ms),
+      @driver.SqlValue::Int(limit.to_int64()),
+      @driver.SqlValue::Text(lease_owner),
+      @driver.SqlValue::Int(lease_until_ms),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    let msgs : Array[OutboxMessage] = []
+    for r in rows {
+      msgs.push(row_to_outbox_message(r, Some(OutboxStatus::Processing)))
+    }
+    Ok(msgs)
+  } catch {
+    err => Err(err)
+  }
+
+  match res {
+    Err(err) => {
+      self.driver.rollback(tx) catch {
+        _ => ()
+      }
+      raise err
+    }
+    Ok(msgs) => {
+      self.driver.commit(tx) catch {
+        err => raise map_tx_error(err, tx, during_commit=true)
+      }
+      msgs
+    }
+  }
+}
+
+///|
+/// Explicitly acknowledges a batch of claimed outbox messages (owner-fenced, `O(1)` SQL).
+/// Returns the count of messages transitioned from `processing` to `acked`.
+pub async fn Engine::ack_outbox(
+  self : Engine,
+  ids~ : Array[String],
+  lease_owner~ : String,
+  now_ms~ : Int64,
+) -> Int32 raise EngineError {
+  if lease_owner.length() == 0 {
+    raise EngineError::InvalidParam(
+      name="lease_owner",
+      reason="lease_owner must not be empty",
+    )
+  }
+  if ids.length() == 0 || self.plan.outboxes().length() == 0 {
+    return 0
+  }
+  let op = @sql_compiler.compile_outbox_ack_batch_op()
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::OutboxAckBatch(sql~) => sql
+    _ => ""
+  }
+  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  let res : Result[Int32, EngineError] = try {
+    let rows = tx.query(sql, [
+      @driver.SqlValue::Text(encode_pg_text_array(ids)),
+      @driver.SqlValue::Text(lease_owner),
+      @driver.SqlValue::Int(now_ms),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    Ok(rows.length())
+  } catch {
+    err => Err(err)
+  }
+  match res {
+    Err(err) => {
+      self.driver.rollback(tx) catch {
+        _ => ()
+      }
+      raise err
+    }
+    Ok(cnt) => {
+      self.driver.commit(tx) catch {
+        err => raise map_tx_error(err, tx, during_commit=true)
+      }
+      cnt
+    }
+  }
+}
+
+///|
+/// Fails a batch of claimed outbox messages with exponential backoff retry and automatic
+/// dead-letter transition once `attempts >= max_attempts` (`O(1)` SQL).
+pub async fn Engine::fail_outbox(
+  self : Engine,
+  failures~ : Array[(String, String)],
+  lease_owner~ : String,
+  now_ms~ : Int64,
+) -> Array[OutboxFailResult] raise EngineError {
+  if lease_owner.length() == 0 {
+    raise EngineError::InvalidParam(
+      name="lease_owner",
+      reason="lease_owner must not be empty",
+    )
+  }
+  if failures.length() == 0 || self.plan.outboxes().length() == 0 {
+    return []
+  }
+  let ids : Array[String] = []
+  let errs : Array[String] = []
+  for pair in failures {
+    ids.push(pair.0)
+    errs.push(pair.1)
+  }
+  let op = @sql_compiler.compile_outbox_fail_batch_op()
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::OutboxFailBatch(sql~) => sql
+    _ => ""
+  }
+  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  let res : Result[Array[OutboxFailResult], EngineError] = try {
+    let rows = tx.query(sql, [
+      @driver.SqlValue::Text(encode_pg_text_array(ids)),
+      @driver.SqlValue::Text(encode_pg_text_array(errs)),
+      @driver.SqlValue::Text(lease_owner),
+      @driver.SqlValue::Int(now_ms),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    let out : Array[OutboxFailResult] = []
+    for r in rows {
+      let id = match r.get_at(0) {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+      let status = match r.get_at(1) {
+        Some(@driver.SqlValue::Text(s)) => parse_outbox_status(s)
+        _ => OutboxStatus::Pending
+      }
+      let attempts = sql_value_as_int64(
+          r.get_at(2).unwrap_or(@driver.SqlValue::Int(0L)),
+        )
+        .unwrap_or(0L)
+        .to_int()
+      let next_attempt_at_ms = sql_value_as_int64(
+        r.get_at(3).unwrap_or(@driver.SqlValue::Int(0L)),
+      ).unwrap_or(0L)
+      out.push({ id, status, attempts, next_attempt_at_ms, })
+    }
+    Ok(out)
+  } catch {
+    err => Err(err)
+  }
+  match res {
+    Err(err) => {
+      self.driver.rollback(tx) catch {
+        _ => ()
+      }
+      raise err
+    }
+    Ok(out) => {
+      self.driver.commit(tx) catch {
+        err => raise map_tx_error(err, tx, during_commit=true)
+      }
+      out
+    }
+  }
+}
+
+///|
+/// Reclaims expired `processing` outbox leases (`lease_until_ms <= now_ms`) using partial
+/// index `idx__Outbox__processing_lease` (`FOR UPDATE SKIP LOCKED`, `O(1)` SQL).
+/// Returns the number of messages reclaimed (to `pending` or `dead_letter`).
+pub async fn Engine::reclaim_expired_outbox_leases(
+  self : Engine,
+  now_ms~ : Int64,
+  limit~ : Int32 = 100,
+) -> Int32 raise EngineError {
+  if limit <= 0 {
+    raise EngineError::InvalidParam(name="limit", reason="limit must be > 0")
+  }
+  if self.plan.outboxes().length() == 0 {
+    return 0
+  }
+  let op = @sql_compiler.compile_outbox_reclaim_expired_leases_op()
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::OutboxReclaimExpiredLeases(sql~) => sql
+    _ => ""
+  }
+  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  let res : Result[Int32, EngineError] = try {
+    let rows = tx.query(sql, [
+      @driver.SqlValue::Int(now_ms),
+      @driver.SqlValue::Int(limit.to_int64()),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    Ok(rows.length())
+  } catch {
+    err => Err(err)
+  }
+  match res {
+    Err(err) => {
+      self.driver.rollback(tx) catch {
+        _ => ()
+      }
+      raise err
+    }
+    Ok(cnt) => {
+      self.driver.commit(tx) catch {
+        err => raise map_tx_error(err, tx, during_commit=true)
+      }
+      cnt
+    }
+  }
+}
+
+///|
+/// Pure read-only inspection of `"_Outbox_"` rows (optionally filtered by topic).
+pub async fn Engine::read_outbox_rows(
+  self : Engine,
+  topic~ : String? = None,
+) -> Array[OutboxMessage] raise EngineError {
+  if self.plan.outboxes().length() == 0 {
+    return []
+  }
+  let (sql, params) = match topic {
+    Some(t) =>
+      (
+        "SELECT \"id\", \"tx_id\", \"outbox_name\", \"topic\", \"source_entity\", \"source_row_id\", \"event_kind\", \"payload_json\", \"dedup_key\", \"subject_id\", \"attempts\", \"max_attempts\", \"base_backoff_ms\", \"max_backoff_ms\", \"next_attempt_at_ms\", \"lease_owner\", \"lease_until_ms\", \"last_error\", \"status\" FROM \"_Outbox_\" WHERE \"topic\" = $1::text ORDER BY \"id\" COLLATE \"C\" ASC",
+        [@driver.SqlValue::Text(t)],
+      )
+    None =>
+      (
+        "SELECT \"id\", \"tx_id\", \"outbox_name\", \"topic\", \"source_entity\", \"source_row_id\", \"event_kind\", \"payload_json\", \"dedup_key\", \"subject_id\", \"attempts\", \"max_attempts\", \"base_backoff_ms\", \"max_backoff_ms\", \"next_attempt_at_ms\", \"lease_owner\", \"lease_until_ms\", \"last_error\", \"status\" FROM \"_Outbox_\" ORDER BY \"id\" COLLATE \"C\" ASC",
+        [],
+      )
+  }
+  let rows = self.driver.query(sql, params) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  let out : Array[OutboxMessage] = []
+  for r in rows {
+    out.push(row_to_outbox_message(r, None))
+  }
+  out
+}
+
+///|
+/// Scans up to `limit` due entries for declared timer `timer_name` (`due_at_col <= now_ms`)
+/// using the synthesized partial composite index `idx_<host>_timer_<name>_due` (`0 Seq Scan`).
+/// Pure read-only operation (`tx_attempts == 0`, `sql_count == 1`).
+pub async fn Engine::scan_due_timers(
+  self : Engine,
+  timer_name~ : String,
+  now_ms~ : Int64,
+  limit~ : Int32 = 100,
+) -> Array[DueTimerEntry] raise EngineError {
+  if limit <= 0 {
+    raise EngineError::InvalidParam(name="limit", reason="limit must be > 0")
+  }
+  let tm = match self.timer_by_name.get(timer_name) {
+    Some(t) => t
+    None =>
+      raise EngineError::InvalidParam(
+        name="timer_name",
+        reason="unknown timer '\{timer_name}'",
+      )
+  }
+  let op = @sql_compiler.compile_timer_scan_due_op(tm)
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::TimerScanDue(sql~, ..) => sql
+    _ => ""
+  }
+  let rows = self.driver.query(sql, [
+    @driver.SqlValue::Int(now_ms),
+    @driver.SqlValue::Int(limit.to_int64()),
+  ]) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  let out : Array[DueTimerEntry] = []
+  for r in rows {
+    let host_id = match r.get_at(0) {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => continue
+    }
+    let due_at_ms = sql_value_as_int64(
+      r.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+    ).unwrap_or(0L)
+    let timer_gen = sql_value_as_int64(
+      r.get_at(2).unwrap_or(@driver.SqlValue::Int(0L)),
+    ).unwrap_or(0L)
+    out.push({
+      timer_name: tm.name,
+      host_entity: tm.host_entity,
+      host_id,
+      due_at_ms,
+      timer_gen,
+    })
+  }
+  out
+}
+
+///|
+/// Fires a due timer inside a single transaction under host row lock and monotonic
+/// `"_timer_gen_<name>" = expected_gen` generation fence verification (D-08.2).
+/// If the host row is missing, disarmed, not yet due, or its generation fence has advanced
+/// (e.g. due to re-arming or concurrent firing), idempotently returns `StaleFenceSkipped`.
+pub async fn Engine::fire_due_timer(
+  self : Engine,
+  timer_name~ : String,
+  host_id~ : String,
+  expected_gen~ : Int64,
+  now_ms~ : Int64,
+) -> TimerFireOutcome raise EngineError {
+  let tm = match self.timer_by_name.get(timer_name) {
+    Some(t) => t
+    None =>
+      raise EngineError::InvalidParam(
+        name="timer_name",
+        reason="unknown timer '\{timer_name}'",
+      )
+  }
+  let compiled_inter = match self.plan.timer_interaction_plan(timer_name) {
+    Some(p) => p
+    None =>
+      raise EngineError::InvalidParam(
+        name="timer_name",
+        reason="missing compiled target plan for timer '\{timer_name}'",
+      )
+  }
+  let inter_decl = match self.plan.timer_interaction_decl(timer_name) {
+    Some(d) => d
+    None =>
+      raise EngineError::InvalidParam(
+        name="timer_name",
+        reason="missing target interaction declaration for timer '\{timer_name}'",
+      )
+  }
+
+  let (root_decls, rule_decls) = self.build_runtime_decls_for_interaction(
+    inter_decl,
+  )
+  let params_map : Map[String, @driver.SqlValue] = Map([])
+  params_map[tm.host_id_param] = @driver.SqlValue::Text(host_id)
+  let input = DispatchInput::new(params=params_map, now_ms~)
+
+  let fence_op = @sql_compiler.compile_timer_fence_lock_check_op(tm)
+  let fence_sql = match fence_op {
+    @sql_compiler.SqlPlanOp::TimerFenceLockCheck(sql~, ..) => sql
+    _ => ""
+  }
+
+  let drv_iso = match compiled_inter.isolation {
+    @plan.IsolationLevel::ReadCommitted => @driver.IsolationLevel::ReadCommitted
+    @plan.IsolationLevel::Serializable => @driver.IsolationLevel::Serializable
+  }
+
+  let mut last_retry_sqlstate : String? = None
+  let mut last_retry_msg : String = ""
+
+  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+    let tx = self.driver.begin_transaction(drv_iso) catch {
+      err =>
+        match err.classify(during_commit=false) {
+          @driver.DriverFailureKind::RetryableConflict => {
+            last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
+            last_retry_msg = driver_error_message(err)
+            if attempt < self.max_retries {
+              continue
+            }
+            raise EngineError::RetryExhausted(
+              attempts=attempt,
+              last_sqlstate=last_retry_sqlstate,
+              message=last_retry_msg,
+            )
+          }
+          _ => raise map_non_tx_driver_error(err)
+        }
+    }
+
+    let attempt_res : Result[
+      TimerFireOutcome,
+      (EngineError, Bool, String?, String),
+    ] = try {
+      // Acquire G_tbl SCC advisory gates BEFORE row lock if needed (D-06.1)
+      if compiled_inter.required_scc_gates.length() > 0 {
+        let gate_arr : Array[Int64] = []
+        for gid in compiled_inter.required_scc_gates {
+          gate_arr.push(gid)
+        }
+        let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+          compiled_inter.required_scc_gates,
+        )
+        let gsql = match gate_op {
+          @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => sql
+          _ => ""
+        }
+        let _ = tx.query(gsql, [
+          @driver.SqlValue::Text(encode_pg_int64_array(gate_arr)),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+      }
+
+      // Atomic PK row-locked fence check & disarm (`_timer_gen_<name> = expected_gen`)
+      let fence_rows = tx.query(fence_sql, [
+        @driver.SqlValue::Text(host_id),
+        @driver.SqlValue::Int(expected_gen),
+        @driver.SqlValue::Int(now_ms),
+      ]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+      if fence_rows.length() == 0 {
+        Ok(TimerFireOutcome::StaleFenceSkipped)
+      } else {
+        let res = self.execute_dispatch_body_in_tx(
+          tx,
+          compiled_inter,
+          inter_decl,
+          root_decls,
+          rule_decls,
+          input,
+          attempt,
+          skip_scc_gates=true,
+          fired_timer_disarmed=Some((tm.host_entity, host_id, tm.name)),
+        )
+        Ok(TimerFireOutcome::Fired(res))
+      }
+    } catch {
+      EngineError::DriverFailure(message~) => {
+        let (is_ret, ss_opt, clean_msg) = parse_retryable_driver_failure(
+          message,
+        )
+        if is_ret {
+          Err(
+            (
+              EngineError::DriverFailure(message=clean_msg),
+              true,
+              ss_opt,
+              clean_msg,
+            ),
+          )
+        } else {
+          Err((EngineError::DriverFailure(message~), false, None, message))
+        }
+      }
+      err => Err((err, false, None, ""))
+    }
+
+    match attempt_res {
+      Err((err, should_retry, sqlstate_opt, msg)) => {
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        if should_retry {
+          last_retry_sqlstate = sqlstate_opt
+          last_retry_msg = msg
+          if attempt < self.max_retries {
+            continue
+          }
+          raise EngineError::RetryExhausted(
+            attempts=attempt,
+            last_sqlstate=last_retry_sqlstate,
+            message=last_retry_msg,
+          )
+        }
+        raise err
+      }
+      Ok(TimerFireOutcome::StaleFenceSkipped) => {
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        return TimerFireOutcome::StaleFenceSkipped
+      }
+      Ok(TimerFireOutcome::Fired(res)) => {
+        let commit_res : Result[Unit, @driver.DriverError] = try {
+          self.driver.commit(tx)
+          Ok(())
+        } catch {
+          err => Err(err)
+        }
+        match commit_res {
+          Ok(_) => return TimerFireOutcome::Fired(res)
+          Err(cerr) => {
+            if is_retryable_driver_error(cerr, tx, during_commit=true) {
+              last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
+              last_retry_msg = driver_error_message(cerr)
+              if attempt < self.max_retries {
+                continue
+              }
+              raise EngineError::RetryExhausted(
+                attempts=attempt,
+                last_sqlstate=last_retry_sqlstate,
+                message=last_retry_msg,
+              )
+            }
+            raise map_tx_error(cerr, tx, during_commit=true)
+          }
+        }
+      }
+    }
+  }
+
+  raise EngineError::RetryExhausted(
+    attempts=self.max_retries,
+    last_sqlstate=last_retry_sqlstate,
+    message=last_retry_msg,
+  )
+}

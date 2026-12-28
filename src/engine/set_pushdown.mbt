@@ -967,6 +967,9 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   all_reached_causes : Array[ReachedCauseRecord],
+  tx_entered_states : Map[(String, String, String), Bool],
+  tx_left_states : Map[(String, String, String), Bool],
+  tx_changed_cols : Map[(String, String, String), Bool],
 ) -> (Bool, Bool, Array[EmittedTrigger]) raise EngineError {
   if active_decls.length() == 0 {
     return (true, false, [])
@@ -1199,6 +1202,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                     is_born: false,
                   })
                   entered_states.push((entity, st, rid))
+                  tx_entered_states[(entity, st, rid)] = true
                 }
                 _ => ()
               }
@@ -1366,6 +1370,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         extremum_refreshes~,
         ext_key_tags~,
         kp_has_delete_risk~,
+        written_cols~,
       ) => {
         for kh in kp_has_delete_risk {
           kp_delete_check_hosts[kh] = true
@@ -1460,6 +1465,9 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
           record_touched_row_and_version(
             touched_ids_by_ent, updated_max_version_by_ent, entity, rid, ver,
           )
+          for wcol in written_cols {
+            tx_changed_cols[(entity, rid, wcol)] = true
+          }
           match state_col_idx {
             Some(_) => {
               let old_st = match r.get_at(2) {
@@ -1478,6 +1486,10 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                   is_born: false,
                 })
                 entered_states.push((entity, new_st, rid))
+                tx_entered_states[(entity, new_st, rid)] = true
+                if old_st.length() > 0 {
+                  tx_left_states[(entity, old_st, rid)] = true
+                }
                 match reached_spec_opt {
                   Some(rs) =>
                     if new_st == rs.target_state {
@@ -1710,6 +1722,7 @@ priv enum FlatEntityExecPlan {
     extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     ext_key_tags~ : Array[String],
     kp_has_delete_risk~ : Array[String],
+    written_cols~ : Array[String],
   )
 }
 
@@ -2604,6 +2617,41 @@ fn prepare_flat_update_plan(
     @sql_compiler.SqlPlanOp::SetUpdateWithChange(sql~, ..) => sql
     _ => return None
   }
+  let written_cols : Array[String] = []
+  let written_col_counts : Map[String, Int32] = Map([])
+  for br in branches {
+    let br_seen : Map[String, Bool] = Map([])
+    for assign in br.col_assignments {
+      if !br_seen.contains(assign.0) {
+        br_seen[assign.0] = true
+        let prev = written_col_counts.get(assign.0).unwrap_or(0)
+        if prev == 0 {
+          written_cols.push(assign.0)
+        }
+        written_col_counts[assign.0] = prev + 1
+      }
+    }
+  }
+  // If a multi-branch flat update writes a `DirectDueCol` timer's `due_at_col` in SOME
+  // but not all branches, fall back to Mode D so exact per-row old/new diff is preserved.
+  if branches.length() > 1 {
+    match engine.timers_by_ent.get(entity) {
+      Some(tms) =>
+        for tm in tms {
+          match tm.schedule {
+            @ontology.TimerSchedule::DirectDueCol => {
+              let cnt = written_col_counts.get(tm.due_at_col).unwrap_or(0)
+              if cnt > 0 && cnt < branches.length() {
+                return None
+              }
+            }
+            @ontology.TimerSchedule::DelayFromSource(..)
+            | @ontology.TimerSchedule::CalendarDayCutover(..) => ()
+          }
+        }
+      None => ()
+    }
+  }
   Some(
     FlatEntityExecPlan::Update(
       entity~,
@@ -2622,6 +2670,7 @@ fn prepare_flat_update_plan(
       extremum_refreshes=ivm_res.extremum_refreshes,
       ext_key_tags~,
       kp_has_delete_risk=ivm_res.kp_has_delete_risk,
+      written_cols~,
     ),
   )
 }

@@ -157,6 +157,70 @@ pub(all) struct QueryResult {
 }
 
 ///|
+/// Status of a transactional outbox message in `"_Outbox_"`.
+#derive(Eq, Debug)
+pub(all) enum OutboxStatus {
+  Pending
+  Processing
+  Acked
+  DeadLetter
+}
+
+///|
+/// A claimed or inspected transactional outbox message from `"_Outbox_"`.
+#derive(Eq, Debug)
+pub(all) struct OutboxMessage {
+  id : String
+  tx_id : Int64
+  outbox_name : String
+  topic : String
+  source_entity : String
+  source_row_id : String
+  event_kind : String
+  payload_json : String
+  dedup_key : String?
+  subject_id : String?
+  status : OutboxStatus
+  attempts : Int32
+  max_attempts : Int32
+  base_backoff_ms : Int64
+  max_backoff_ms : Int64
+  next_attempt_at_ms : Int64
+  lease_owner : String?
+  lease_until_ms : Int64?
+  last_error : String?
+}
+
+///|
+/// Result of failing a claimed outbox message (backoff retry or dead-letter transition).
+#derive(Eq, Debug)
+pub(all) struct OutboxFailResult {
+  id : String
+  status : OutboxStatus
+  attempts : Int32
+  next_attempt_at_ms : Int64
+}
+
+///|
+/// A due column-fenced timer discovered by `Engine::scan_due_timers`.
+#derive(Eq, Debug)
+pub(all) struct DueTimerEntry {
+  timer_name : String
+  host_entity : String
+  host_id : String
+  due_at_ms : Int64
+  timer_gen : Int64
+}
+
+///|
+/// Outcome of attempting to fire a due timer under its per-timer generation fence.
+#derive(Eq, Debug)
+pub(all) enum TimerFireOutcome {
+  Fired(DispatchResult)
+  StaleFenceSkipped
+}
+
+///|
 /// PostgreSQL 18-only write-side and read-side execution engine.
 pub struct Engine {
   priv driver : &@driver.DatabaseDriver
@@ -168,6 +232,9 @@ pub struct Engine {
   priv derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
   priv mutable_cols : Map[@ontology.ColRef, Bool]
   priv entity_state_col : Map[String, String]
+  priv outboxes_by_ent : Map[String, Array[@ontology.OutboxDecl]]
+  priv timers_by_ent : Map[String, Array[@ontology.TimerDecl]]
+  priv timer_by_name : Map[String, @ontology.TimerDecl]
 }
 
 ///|
@@ -191,6 +258,23 @@ pub fn Engine::new(
   let derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef] = Map([])
   let mutable_cols : Map[@ontology.ColRef, Bool] = Map([])
   let entity_state_col : Map[String, String] = Map([])
+  let outboxes_by_ent : Map[String, Array[@ontology.OutboxDecl]] = Map([])
+  let timers_by_ent : Map[String, Array[@ontology.TimerDecl]] = Map([])
+  let timer_by_name : Map[String, @ontology.TimerDecl] = Map([])
+
+  for ob in plan.outboxes() {
+    match outboxes_by_ent.get(ob.source_entity) {
+      Some(arr) => arr.push(ob)
+      None => outboxes_by_ent[ob.source_entity] = [ob]
+    }
+  }
+  for tm in plan.timers() {
+    timer_by_name[tm.name] = tm
+    match timers_by_ent.get(tm.host_entity) {
+      Some(arr) => arr.push(tm)
+      None => timers_by_ent[tm.host_entity] = [tm]
+    }
+  }
 
   for ent in plan.entities() {
     entity_map[ent.name()] = ent
@@ -224,6 +308,9 @@ pub fn Engine::new(
     derived_defs,
     mutable_cols,
     entity_state_col,
+    outboxes_by_ent,
+    timers_by_ent,
+    timer_by_name,
   }
 }
 

@@ -1243,19 +1243,182 @@ pub(all) struct OutboxDecl {
   name : String
   topic : String
   source_entity : String
+  trigger_on_born : Bool
   trigger_state : String?
+  trigger_on_enter_only : Bool
   payload_cols : ReadOnlyArray[ProjectedCol]
+  dedup_key_cols : ReadOnlyArray[String]
+  subject_id_col : String?
+  max_attempts : Int32
+  base_backoff_ms : Int64
+  max_backoff_ms : Int64
 }
 
 ///|
-/// Declarative deadline timer specification anchored on an entity column.
+pub fn OutboxDecl::new(
+  name~ : String,
+  topic~ : String,
+  source_entity~ : String,
+  trigger_on_born~ : Bool = false,
+  trigger_state~ : String? = None,
+  trigger_on_enter_only~ : Bool = true,
+  payload_cols~ : Array[ProjectedCol] = [],
+  dedup_key_cols~ : Array[String] = [],
+  subject_id_col~ : String? = None,
+  max_attempts~ : Int32 = 5,
+  base_backoff_ms~ : Int64 = 1000L,
+  max_backoff_ms~ : Int64 = 60000L,
+) -> OutboxDecl {
+  {
+    name,
+    topic,
+    source_entity,
+    trigger_on_born,
+    trigger_state,
+    trigger_on_enter_only,
+    payload_cols: ReadOnlyArray::from_array(payload_cols),
+    dedup_key_cols: ReadOnlyArray::from_array(dedup_key_cols),
+    subject_id_col,
+    max_attempts,
+    base_backoff_ms,
+    max_backoff_ms,
+  }
+}
+
+///|
+/// Declarative schedule mode for computing a timer's `due_at_ms`.
+#derive(Eq, Debug)
+pub(all) enum TimerSchedule {
+  /// Transitions on the host entity write `due_at_col` directly (`TimestampMs` / `Int64`).
+  DirectDueCol
+  /// Computes `due_at_ms = host[source_ts_col] + delay_ms`.
+  DelayFromSource(source_ts_col~ : String, delay_ms~ : Int64)
+  /// Computes a natural calendar day cutover using `@calendar` TZif v2:
+  /// `due_at_ms = timestamp_ms_at(add_days(epoch_day_at(host[source_ts_col], tz), day_offset), cutover_minute, tz)`.
+  /// `tz` resolves from `timezone_col` (when present and non-null) falling back to `fixed_timezone`.
+  CalendarDayCutover(
+    source_ts_col~ : String,
+    fixed_timezone~ : String?,
+    timezone_col~ : String?,
+    day_offset~ : Int64,
+    cutover_minute~ : Int64,
+  )
+}
+
+///|
+/// Declarative deadline timer specification anchored on a host entity's `due_at_col`
+/// and per-timer monotonic column fence `"_timer_gen_<name>"`.
 #derive(Eq, Debug)
 pub(all) struct TimerDecl {
   name : String
   host_entity : String
   due_at_col : String
+  active_states : ReadOnlyArray[String]
+  schedule : TimerSchedule
   target_transition_name : String
+  target_interaction : String?
+  host_id_param : String
+  target_action : ActionDecl?
   timezone : String?
+}
+
+///|
+pub fn TimerDecl::new(
+  name~ : String,
+  host_entity~ : String,
+  due_at_col~ : String,
+  active_states~ : Array[String] = [],
+  schedule~ : TimerSchedule = TimerSchedule::DirectDueCol,
+  target_transition_name~ : String,
+  target_interaction~ : String? = None,
+  host_id_param~ : String = "id",
+  target_action~ : ActionDecl? = None,
+  timezone~ : String? = None,
+) -> TimerDecl {
+  {
+    name,
+    host_entity,
+    due_at_col,
+    active_states: ReadOnlyArray::from_array(active_states),
+    schedule,
+    target_transition_name,
+    target_interaction,
+    host_id_param,
+    target_action,
+    timezone,
+  }
+}
+
+///|
+/// Binds a deadline timer directly to a target-owned `NamedTransition[E, P]` on host entity `E`.
+pub fn[E, P] TimerDecl::on_transition(
+  name~ : String,
+  host~ : Entity[E],
+  due_at_col~ : String,
+  transition~ : NamedTransition[E, P],
+  active_states~ : Array[String] = [],
+  schedule~ : TimerSchedule = TimerSchedule::DirectDueCol,
+  host_id_param~ : String = "id",
+  param_expr~ : Expr? = None,
+  timezone~ : String? = None,
+) -> TimerDecl {
+  let act = bind_action(
+    transition.name(),
+    transition,
+    match_spec=MatchSpec::MatchByColEq(
+      target_col="id",
+      scalar=ScalarRef::ParamScalar(host_id_param),
+      extra_filter=None,
+    ),
+    param_expr~,
+  )
+  {
+    name,
+    host_entity: host.name(),
+    due_at_col,
+    active_states: ReadOnlyArray::from_array(active_states),
+    schedule,
+    target_transition_name: transition.name(),
+    target_interaction: None,
+    host_id_param,
+    target_action: Some(act),
+    timezone,
+  }
+}
+
+///|
+/// Binds a deadline timer directly to a target-owned parameterless `SharedTransition[E]` on host entity `E`.
+pub fn[E] TimerDecl::on_shared_transition(
+  name~ : String,
+  host~ : Entity[E],
+  due_at_col~ : String,
+  transition~ : SharedTransition[E],
+  active_states~ : Array[String] = [],
+  schedule~ : TimerSchedule = TimerSchedule::DirectDueCol,
+  host_id_param~ : String = "id",
+  timezone~ : String? = None,
+) -> TimerDecl {
+  let act = bind_shared_action(
+    transition.name(),
+    transition,
+    match_spec=MatchSpec::MatchByColEq(
+      target_col="id",
+      scalar=ScalarRef::ParamScalar(host_id_param),
+      extra_filter=None,
+    ),
+  )
+  {
+    name,
+    host_entity: host.name(),
+    due_at_col,
+    active_states: ReadOnlyArray::from_array(active_states),
+    schedule,
+    target_transition_name: transition.name(),
+    target_interaction: None,
+    host_id_param,
+    target_action: Some(act),
+    timezone,
+  }
 }
 
 ///|

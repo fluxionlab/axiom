@@ -1,5 +1,6 @@
 // Pure FFI-free closed-algebra static compiler and planner (native, js, wasm-gc).
 import {
+  "fluxionlab/axiom/internal/calendar",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/ontology",
 }

@@ -4,12 +4,14 @@ package "fluxionlab/axiom/engine"
 import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/ontology",
   "fluxionlab/axiom/plan",
   "fluxionlab/axiom/sql_compiler",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn compute_timer_due_at_ms(@ontology.TimerSchedule, source_ts_ms? : Int64?, tz_col_val? : String?, direct_due_ms? : Int64?, fallback_timezone? : String?) -> Int64? raise EngineError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -58,22 +60,38 @@ pub(all) struct DispatchResult {
   reached_causes : ReadOnlyArray[ReachedCauseRecord]
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct DueTimerEntry {
+  timer_name : String
+  host_entity : String
+  host_id : String
+  due_at_ms : Int64
+  timer_gen : Int64
+}
+
 pub struct Engine {
   // private fields
 }
+pub async fn Engine::ack_outbox(Self, ids~ : Array[String], lease_owner~ : String, now_ms~ : Int64) -> Int32 raise EngineError
 pub async fn Engine::acquire_fairness_gate(Self, @kernel.Cap, &@driver.TransactionConn, Int64, exclusive~ : Bool) -> Unit raise EngineError
+pub async fn Engine::claim_outbox_batch(Self, topics~ : Array[String], limit~ : Int32, lease_owner~ : String, now_ms~ : Int64, lease_duration_ms? : Int64, reclaim_expired? : Bool) -> Array[OutboxMessage] raise EngineError
 pub fn Engine::compile_query_sql(Self, String, input? : QueryInput) -> (@sql_compiler.SqlPlanOp, Array[@driver.SqlValue]) raise EngineError
 pub fn Engine::compiled_sql(Self) -> @sql_compiler.CompiledSqlBundle
 pub async fn Engine::dispatch(Self, String, input? : DispatchInput) -> DispatchResult raise EngineError
 pub async fn Engine::execute_mixed_fold_set_publish_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Int32, Array[(String, Map[String, @driver.SqlValue])], Array[(String, Map[String, @driver.SqlValue])], ReadOnlyArray[@sql_compiler.SetBranchSpec], extra_set_params? : Array[@driver.SqlValue]) -> Array[(String, String)] raise EngineError
 pub async fn Engine::execute_ordered_lateral_lock(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[String], ref_col? : String, for_share? : Bool) -> Array[String] raise EngineError
+pub async fn Engine::fail_outbox(Self, failures~ : Array[(String, String)], lease_owner~ : String, now_ms~ : Int64) -> Array[OutboxFailResult] raise EngineError
+pub async fn Engine::fire_due_timer(Self, timer_name~ : String, host_id~ : String, expected_gen~ : Int64, now_ms~ : Int64) -> TimerFireOutcome raise EngineError
 pub async fn Engine::install_schema(Self) -> Unit raise EngineError
 pub fn Engine::new(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32) -> Self raise EngineError
 pub async fn Engine::open(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32) -> Self raise EngineError
 pub fn Engine::plan(Self) -> @plan.CompiledPlan
 pub async fn Engine::query(Self, String, input? : QueryInput) -> QueryResult raise EngineError
 pub async fn Engine::read_changes(Self, Int64) -> Array[@driver.SqlRow] raise EngineError
+pub async fn Engine::read_outbox_rows(Self, topic? : String?) -> Array[OutboxMessage] raise EngineError
 pub async fn Engine::read_table(Self, String) -> Array[@driver.SqlRow] raise EngineError
+pub async fn Engine::reclaim_expired_outbox_leases(Self, now_ms~ : Int64, limit? : Int32) -> Int32 raise EngineError
+pub async fn Engine::scan_due_timers(Self, timer_name~ : String, now_ms~ : Int64, limit? : Int32) -> Array[DueTimerEntry] raise EngineError
 pub async fn Engine::seed_rows(Self, @kernel.Cap, String, Array[Array[(String, @driver.SqlValue)]]) -> Unit raise EngineError
 
 #derive(Eq, @debug.Debug)
@@ -84,6 +102,45 @@ pub(all) struct KeysetCursor {
 }
 pub fn KeysetCursor::decode_token(String) -> Self raise EngineError
 pub fn KeysetCursor::encode_token(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutboxFailResult {
+  id : String
+  status : OutboxStatus
+  attempts : Int32
+  next_attempt_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutboxMessage {
+  id : String
+  tx_id : Int64
+  outbox_name : String
+  topic : String
+  source_entity : String
+  source_row_id : String
+  event_kind : String
+  payload_json : String
+  dedup_key : String?
+  subject_id : String?
+  status : OutboxStatus
+  attempts : Int32
+  max_attempts : Int32
+  base_backoff_ms : Int64
+  max_backoff_ms : Int64
+  next_attempt_at_ms : Int64
+  lease_owner : String?
+  lease_until_ms : Int64?
+  last_error : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OutboxStatus {
+  Pending
+  Processing
+  Acked
+  DeadLetter
+}
 
 pub struct QueryInput {
   params : Map[String, @driver.SqlValue]
@@ -112,6 +169,12 @@ pub(all) struct ReachedCauseRecord {
   cause_ent : String
   cause_pk : String
   payload_index : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TimerFireOutcome {
+  Fired(DispatchResult)
+  StaleFenceSkipped
 }
 
 // Type aliases

@@ -231,6 +231,12 @@ pub struct CompiledPlan {
   priv cascade_graph : CascadeGraphPlan
   priv table_write_graph : TableWriteGraphPlan
   priv interactions : ReadOnlyArray[CompiledInteractionPlan]
+  priv timer_interaction_decls : ReadOnlyArray[
+    (String, @ontology.InteractionDecl),
+  ]
+  priv timer_interaction_plans : ReadOnlyArray[
+    (String, CompiledInteractionPlan),
+  ]
   priv compiled_queries : ReadOnlyArray[CompiledQueryPlan]
   priv listing_items : ReadOnlyArray[ListingItem]
 }
@@ -405,6 +411,34 @@ pub fn CompiledPlan::interaction(
   for ip in self.interactions {
     if ip.name == name {
       return Some(ip)
+    }
+  }
+  None
+}
+
+///|
+/// Returns the compiled interaction declaration invoked when timer `timer_name` fires.
+pub fn CompiledPlan::timer_interaction_decl(
+  self : CompiledPlan,
+  timer_name : String,
+) -> @ontology.InteractionDecl? {
+  for entry in self.timer_interaction_decls {
+    if entry.0 == timer_name {
+      return Some(entry.1)
+    }
+  }
+  None
+}
+
+///|
+/// Returns the compiled interaction plan invoked when timer `timer_name` fires.
+pub fn CompiledPlan::timer_interaction_plan(
+  self : CompiledPlan,
+  timer_name : String,
+) -> CompiledInteractionPlan? {
+  for entry in self.timer_interaction_plans {
+    if entry.0 == timer_name {
+      return Some(entry.1)
     }
   }
   None

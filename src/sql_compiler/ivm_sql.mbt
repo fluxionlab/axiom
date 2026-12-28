@@ -2508,6 +2508,22 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     }
   }
 
+  let outbox_ops : Array[SqlPlanOp] = []
+  if plan.outboxes().length() > 0 {
+    outbox_ops.push(compile_outbox_enqueue_batch_op())
+    outbox_ops.push(compile_outbox_claim_batch_op())
+    outbox_ops.push(compile_outbox_ack_batch_op())
+    outbox_ops.push(compile_outbox_fail_batch_op())
+    outbox_ops.push(compile_outbox_reclaim_expired_leases_op())
+  }
+
+  let timer_ops : Array[SqlPlanOp] = []
+  for tm in plan.timers() {
+    timer_ops.push(compile_timer_rearm_batch_op(tm))
+    timer_ops.push(compile_timer_scan_due_op(tm))
+    timer_ops.push(compile_timer_fence_lock_check_op(tm))
+  }
+
   let seal = @plan.compiled_plan_internal_seal(@kernel.Cap::mint(), plan)
   {
     ddl_statements,
@@ -2519,6 +2535,8 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     gate_ops: ReadOnlyArray::from_array(gate_ops),
     interaction_ops: ReadOnlyArray::from_array(interaction_ops),
     query_ops: ReadOnlyArray::from_array(query_ops),
+    outbox_ops: ReadOnlyArray::from_array(outbox_ops),
+    timer_ops: ReadOnlyArray::from_array(timer_ops),
     has_deferred_constraints: has_deferred,
     internal_seal: seal,
   }

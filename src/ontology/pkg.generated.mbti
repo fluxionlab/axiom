@@ -468,9 +468,17 @@ pub(all) struct OutboxDecl {
   name : String
   topic : String
   source_entity : String
+  trigger_on_born : Bool
   trigger_state : String?
+  trigger_on_enter_only : Bool
   payload_cols : ReadOnlyArray[ProjectedCol]
+  dedup_key_cols : ReadOnlyArray[String]
+  subject_id_col : String?
+  max_attempts : Int32
+  base_backoff_ms : Int64
+  max_backoff_ms : Int64
 }
+pub fn OutboxDecl::new(name~ : String, topic~ : String, source_entity~ : String, trigger_on_born? : Bool, trigger_state? : String?, trigger_on_enter_only? : Bool, payload_cols? : Array[ProjectedCol], dedup_key_cols? : Array[String], subject_id_col? : String?, max_attempts? : Int32, base_backoff_ms? : Int64, max_backoff_ms? : Int64) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OutcomeSpec {
@@ -674,8 +682,23 @@ pub(all) struct TimerDecl {
   name : String
   host_entity : String
   due_at_col : String
+  active_states : ReadOnlyArray[String]
+  schedule : TimerSchedule
   target_transition_name : String
+  target_interaction : String?
+  host_id_param : String
+  target_action : ActionDecl?
   timezone : String?
+}
+pub fn TimerDecl::new(name~ : String, host_entity~ : String, due_at_col~ : String, active_states? : Array[String], schedule? : TimerSchedule, target_transition_name~ : String, target_interaction? : String?, host_id_param? : String, target_action? : ActionDecl?, timezone? : String?) -> Self
+pub fn[E] TimerDecl::on_shared_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : SharedTransition[E], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, timezone? : String?) -> Self
+pub fn[E, P] TimerDecl::on_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : NamedTransition[E, P], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, param_expr? : Expr?, timezone? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TimerSchedule {
+  DirectDueCol
+  DelayFromSource(source_ts_col~ : String, delay_ms~ : Int64)
+  CalendarDayCutover(source_ts_col~ : String, fixed_timezone~ : String?, timezone_col~ : String?, day_offset~ : Int64, cutover_minute~ : Int64)
 }
 
 pub struct TimestampMs {

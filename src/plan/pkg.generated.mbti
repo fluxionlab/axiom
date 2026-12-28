@@ -59,6 +59,11 @@ pub(all) suberror PlanError {
   QueryColumnNotVisible(query~ : String, entity~ : String, col~ : String)
   OutcomeColumnNotVisible(interaction~ : String, entity~ : String, col~ : String)
   InvalidVectorIndexDeclaration(entity~ : String, index~ : String, reason~ : String)
+  DuplicateOutboxDeclaration(outbox~ : String)
+  InvalidOutboxSpec(outbox~ : String, reason~ : String)
+  DuplicateTimerDeclaration(timer~ : String)
+  InvalidTimerSpec(timer~ : String, reason~ : String)
+  InvalidTimerTimezone(timer~ : String, timezone~ : String)
 }
 
 // Types and methods
@@ -136,6 +141,8 @@ pub fn CompiledPlan::policies(Self) -> ReadOnlyArray[@ontology.PolicySpec]
 pub fn CompiledPlan::queries(Self) -> ReadOnlyArray[@ontology.QuerySpec]
 pub fn CompiledPlan::query_spec(Self, String) -> @ontology.QuerySpec?
 pub fn CompiledPlan::table_write_graph(Self) -> TableWriteGraphPlan
+pub fn CompiledPlan::timer_interaction_decl(Self, String) -> @ontology.InteractionDecl?
+pub fn CompiledPlan::timer_interaction_plan(Self, String) -> CompiledInteractionPlan?
 pub fn CompiledPlan::timers(Self) -> ReadOnlyArray[@ontology.TimerDecl]
 pub fn CompiledPlan::unique_constraints(Self) -> ReadOnlyArray[CompiledUniqueConstraint]
 

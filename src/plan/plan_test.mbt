@@ -4863,3 +4863,533 @@ test "def_c31_02_plan: PolicyMode::OnlyBy and disjunctive OR policies synthesize
   assert_true(lead_ten)
   assert_true(lead_tag)
 }
+
+///|
+enum PlanS31Order {
+  Witness
+}
+
+///|
+enum PlanS31ShadowOrder {
+  Witness
+}
+
+///|
+enum PlanS31Other {
+  Witness
+}
+
+///|
+test "m03_s31_plan: OutboxDecl & TimerDecl compile-time validation, Secret rejection, TZif zone check, and partial index synthesis" {
+  let (
+    auth_o,
+    ent_o,
+    (o_st, o_amt, o_cust, o_tz, o_created, o_appt, o_due1, o_due2, _o_sec),
+  ) = @ontology.define_entity(PlanS31Order::Witness, "s31_order", fn(m) {
+    let st = m.state_col(
+      "state",
+      states=["draft", "pending", "paid", "expired", "cancelled"],
+      initial_states=["draft", "pending"],
+    )
+    let amt = m.fact_int("amount")
+    let cust = m.fact_string("customer_id")
+    let tz = m.registered_string("tz", nullable=true)
+    let created = m.registered_timestamp("created_at_ms", nullable=true)
+    let appt = m.registered_timestamp("appt_at_ms", nullable=true)
+    let due1 = m.registered_timestamp("remind_due_ms", nullable=true)
+    let due2 = m.registered_timestamp("expire_due_ms", nullable=true)
+    let sec = m.registered_secret_string("api_secret", nullable=true)
+    (st, amt, cust, tz, created, appt, due1, due2, sec)
+  })
+  let (auth_other, _ent_other, other_st) = @ontology.define_entity(
+    PlanS31Other::Witness,
+    "s31_other",
+    fn(m) {
+      m.state_col("state", states=["open", "closed"], initial_states=["open"])
+    },
+  )
+
+  let tr_expire = auth_o.export_transition(
+    "expire_order",
+    from_states=Some(["pending"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_o, o_st, "expired")]),
+  )
+  let tr_remind = auth_o.export_transition(
+    "mark_reminded",
+    from_states=Some(["pending"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_o, o_st, "paid")]),
+  )
+  let tr_other_close = auth_other.export_transition(
+    "close_other",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(auth_other, other_st, "closed"),
+    ]),
+  )
+
+  let inter_expire = @ontology.InteractionDecl::new(
+    "expire_order_inter",
+    params=[
+      {
+        name: "order_id",
+        value_type: @ontology.ColumnValueType::Text,
+        required: true,
+      },
+    ],
+    actions=[
+      @ontology.bind_action(
+        "expire_order",
+        tr_expire,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("order_id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+  let inter_bad_param = @ontology.InteractionDecl::new(
+    "expire_bad_param",
+    params=[
+      {
+        name: "order_id",
+        value_type: @ontology.ColumnValueType::Int64,
+        required: true,
+      },
+    ],
+    actions=[
+      @ontology.bind_action(
+        "expire_order",
+        tr_expire,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("order_id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+  let inter_extra_req = @ontology.InteractionDecl::new(
+    "expire_extra_req",
+    params=[
+      {
+        name: "order_id",
+        value_type: @ontology.ColumnValueType::Text,
+        required: true,
+      },
+      {
+        name: "reason",
+        value_type: @ontology.ColumnValueType::Text,
+        required: true,
+      },
+    ],
+    actions=[
+      @ontology.bind_action(
+        "expire_order",
+        tr_expire,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("order_id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+  let inter_other = @ontology.InteractionDecl::new(
+    "other_inter",
+    params=[
+      {
+        name: "id",
+        value_type: @ontology.ColumnValueType::Text,
+        required: true,
+      },
+    ],
+    actions=[
+      @ontology.bind_action(
+        "close_other",
+        tr_other_close,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+
+  let _ = (o_tz, o_created, o_appt, o_due1, o_due2)
+
+  // 1. Positive compilation with Outbox + 2 independent Timers on same host
+  let valid_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_s31_valid",
+      entities=[auth_o.build_spec()],
+      interactions=[inter_expire],
+      outboxes=[
+        @ontology.OutboxDecl::new(
+          name="ob_order_paid",
+          topic="billing.paid",
+          source_entity="s31_order",
+          trigger_state=Some("paid"),
+          trigger_on_enter_only=true,
+          payload_cols=[
+            @ontology.project_field(o_amt),
+            @ontology.project_field(o_cust),
+          ],
+          dedup_key_cols=["id"],
+          subject_id_col=Some("customer_id"),
+          max_attempts=4,
+          base_backoff_ms=500L,
+          max_backoff_ms=5000L,
+        ),
+      ],
+      timers=[
+        @ontology.TimerDecl::on_transition(
+          name="remind_day",
+          host=ent_o,
+          due_at_col="remind_due_ms",
+          transition=tr_remind,
+          active_states=["pending"],
+          schedule=@ontology.TimerSchedule::CalendarDayCutover(
+            source_ts_col="appt_at_ms",
+            fixed_timezone=Some("America/New_York"),
+            timezone_col=Some("tz"),
+            day_offset=1L,
+            cutover_minute=150L,
+          ),
+        ),
+        @ontology.TimerDecl::new(
+          name="pay_expire",
+          host_entity="s31_order",
+          due_at_col="expire_due_ms",
+          active_states=["pending"],
+          schedule=@ontology.TimerSchedule::DelayFromSource(
+            source_ts_col="created_at_ms",
+            delay_ms=3600000L,
+          ),
+          target_transition_name="expire_order",
+          target_interaction=Some("expire_order_inter"),
+          host_id_param="order_id",
+        ),
+      ],
+    ),
+  ])
+  assert_eq(valid_plan.outboxes().length(), 1)
+  assert_eq(valid_plan.timers().length(), 2)
+  assert_true(valid_plan.timer_interaction_plan("remind_day") is Some(_))
+  assert_true(valid_plan.timer_interaction_plan("pay_expire") is Some(_))
+
+  // Verify synthesized partial indexes for _Outbox_ and both host timers
+  let mut has_ob_claim_idx = false
+  let mut has_ob_lease_idx = false
+  let mut has_ob_dedup_idx = false
+  let mut has_ob_subj_idx = false
+  let mut has_tm1_idx = false
+  let mut has_tm2_idx = false
+  for idx in valid_plan.indexes() {
+    if idx.name == "idx__Outbox__pending_claim" &&
+      idx.partial_where == Some("\"status\" = 'pending'") {
+      has_ob_claim_idx = true
+    }
+    if idx.name == "idx__Outbox__processing_lease" &&
+      idx.partial_where == Some("\"status\" = 'processing'") {
+      has_ob_lease_idx = true
+    }
+    if idx.name == "idx__Outbox__topic_dedup" &&
+      idx.unique &&
+      idx.partial_where == Some("\"dedup_key\" IS NOT NULL") {
+      has_ob_dedup_idx = true
+    }
+    if idx.name == "idx__Outbox__subject_id" &&
+      idx.partial_where == Some("\"subject_id\" IS NOT NULL") {
+      has_ob_subj_idx = true
+    }
+    if idx.name == "idx_s31_order_timer_remind_day_due" &&
+      idx.partial_where == Some("\"remind_due_ms\" IS NOT NULL") {
+      has_tm1_idx = true
+    }
+    if idx.name == "idx_s31_order_timer_pay_expire_due" &&
+      idx.partial_where == Some("\"expire_due_ms\" IS NOT NULL") {
+      has_tm2_idx = true
+    }
+  }
+  assert_true(has_ob_claim_idx)
+  assert_true(has_ob_lease_idx)
+  assert_true(has_ob_dedup_idx)
+  assert_true(has_ob_subj_idx)
+  assert_true(has_tm1_idx)
+  assert_true(has_tm2_idx)
+
+  // 2. Negative: Outbox payload projecting a Secret column via shadow-entity ProjectedCol -> SecretColumnProjectionForbidden
+  let (_auth_sh, _ent_sh, sh_sec) = @ontology.define_entity(
+    PlanS31ShadowOrder::Witness,
+    "s31_order",
+    fn(m) { m.registered_string("api_secret", nullable=true) },
+  )
+  let r_ob_sec_payload : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_ob_sec", entities=[auth_o.build_spec()], outboxes=[
+        @ontology.OutboxDecl::new(
+          name="ob_leak",
+          topic="t",
+          source_entity="s31_order",
+          trigger_on_born=true,
+          payload_cols=[@ontology.project_field(sh_sec)],
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_ob_sec_payload {
+    Err(@plan.PlanError::SecretColumnProjectionForbidden(col="api_secret", ..)) =>
+      ()
+    _ => fail("expected SecretColumnProjectionForbidden on outbox payload_cols")
+  }
+
+  // 3. Negative: Outbox dedup_key_cols & subject_id_col referencing Secret -> SecretColumnProjectionForbidden
+  let r_ob_sec_dedup : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_ob_sec_d",
+        entities=[auth_o.build_spec()],
+        outboxes=[
+          @ontology.OutboxDecl::new(
+            name="ob_leak_d",
+            topic="t",
+            source_entity="s31_order",
+            trigger_on_born=true,
+            dedup_key_cols=["api_secret"],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_ob_sec_dedup {
+    Err(@plan.PlanError::SecretColumnProjectionForbidden(col="api_secret", ..)) =>
+      ()
+    _ =>
+      fail("expected SecretColumnProjectionForbidden on outbox dedup_key_cols")
+  }
+
+  let r_ob_sec_subj : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_ob_sec_s",
+        entities=[auth_o.build_spec()],
+        outboxes=[
+          @ontology.OutboxDecl::new(
+            name="ob_leak_s",
+            topic="t",
+            source_entity="s31_order",
+            trigger_on_born=true,
+            subject_id_col=Some("api_secret"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_ob_sec_subj {
+    Err(@plan.PlanError::SecretColumnProjectionForbidden(col="api_secret", ..)) =>
+      ()
+    _ =>
+      fail("expected SecretColumnProjectionForbidden on outbox subject_id_col")
+  }
+
+  // 4. Negative: Duplicate Outbox name
+  let r_ob_dup : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_ob_dup", entities=[auth_o.build_spec()], outboxes=[
+        @ontology.OutboxDecl::new(
+          name="dup_ob",
+          topic="t1",
+          source_entity="s31_order",
+          trigger_on_born=true,
+        ),
+        @ontology.OutboxDecl::new(
+          name="dup_ob",
+          topic="t2",
+          source_entity="s31_order",
+          trigger_on_born=true,
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_ob_dup {
+    Err(@plan.PlanError::DuplicateOutboxDeclaration(outbox="dup_ob")) => ()
+    _ => fail("expected DuplicateOutboxDeclaration")
+  }
+
+  // 5. Negative: Invalid IANA timezone rejected at compile time via @calendar.is_valid_zone
+  let r_tm_tz : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_tm_tz", entities=[auth_o.build_spec()], timers=[
+        @ontology.TimerDecl::on_transition(
+          name="bad_tz_tm",
+          host=ent_o,
+          due_at_col="remind_due_ms",
+          transition=tr_remind,
+          schedule=@ontology.TimerSchedule::CalendarDayCutover(
+            source_ts_col="appt_at_ms",
+            fixed_timezone=Some("Mars/Olympus_Mons"),
+            timezone_col=None,
+            day_offset=1L,
+            cutover_minute=0L,
+          ),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_tm_tz {
+    Err(@plan.PlanError::InvalidTimerTimezone(timezone="Mars/Olympus_Mons", ..)) =>
+      ()
+    _ => fail("expected InvalidTimerTimezone")
+  }
+
+  // 6. Negative: Duplicate timer name & duplicate (host_entity, due_at_col)
+  let r_tm_dup_name : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_tm_dup", entities=[auth_o.build_spec()], timers=[
+        @ontology.TimerDecl::on_transition(
+          name="same_tm",
+          host=ent_o,
+          due_at_col="remind_due_ms",
+          transition=tr_remind,
+        ),
+        @ontology.TimerDecl::on_transition(
+          name="same_tm",
+          host=ent_o,
+          due_at_col="expire_due_ms",
+          transition=tr_expire,
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_tm_dup_name {
+    Err(@plan.PlanError::DuplicateTimerDeclaration(timer="same_tm")) => ()
+    _ => fail("expected DuplicateTimerDeclaration")
+  }
+
+  let r_tm_dup_due : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_tm_dup_due",
+        entities=[auth_o.build_spec()],
+        timers=[
+          @ontology.TimerDecl::on_transition(
+            name="tm_a",
+            host=ent_o,
+            due_at_col="remind_due_ms",
+            transition=tr_remind,
+          ),
+          @ontology.TimerDecl::on_transition(
+            name="tm_b",
+            host=ent_o,
+            due_at_col="remind_due_ms",
+            transition=tr_expire,
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_tm_dup_due {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_b", ..)) => ()
+    _ => fail("expected InvalidTimerSpec on shared due_at_col")
+  }
+
+  // 7. Negative: Foreign target interaction ownership & param type/required mismatch
+  let r_tm_foreign : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_tm_foreign",
+        entities=[auth_o.build_spec(), auth_other.build_spec()],
+        interactions=[inter_other],
+        timers=[
+          @ontology.TimerDecl::new(
+            name="foreign_tm",
+            host_entity="s31_order",
+            due_at_col="expire_due_ms",
+            target_transition_name="close_other",
+            target_interaction=Some("other_inter"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_tm_foreign {
+    Err(
+      @plan.PlanError::TargetOwnershipViolation(
+        expected_entity="s31_order",
+        actual_entity="s31_other",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected TargetOwnershipViolation for foreign timer target")
+  }
+
+  let r_tm_bad_param : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_tm_bp",
+        entities=[auth_o.build_spec()],
+        interactions=[inter_bad_param],
+        timers=[
+          @ontology.TimerDecl::new(
+            name="bp_tm",
+            host_entity="s31_order",
+            due_at_col="expire_due_ms",
+            target_transition_name="expire_order",
+            target_interaction=Some("expire_bad_param"),
+            host_id_param="order_id",
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_tm_bad_param {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="bp_tm", ..)) => ()
+    _ => fail("expected InvalidTimerSpec for non-Text host_id_param")
+  }
+
+  let r_tm_extra_req : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_tm_er",
+        entities=[auth_o.build_spec()],
+        interactions=[inter_extra_req],
+        timers=[
+          @ontology.TimerDecl::new(
+            name="er_tm",
+            host_entity="s31_order",
+            due_at_col="expire_due_ms",
+            target_transition_name="expire_order",
+            target_interaction=Some("expire_extra_req"),
+            host_id_param="order_id",
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r_tm_extra_req {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="er_tm", ..)) => ()
+    _ => fail("expected InvalidTimerSpec for extra required param")
+  }
+}

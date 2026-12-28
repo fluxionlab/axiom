@@ -332,6 +332,7 @@ fn derive_isolation_levels(
   interaction_layers : Array[Array[CompiledLayerPlan]],
   interaction_reachable_rules : Array[Array[NormDecl]],
   closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
+  extra_serializable_decls~ : Array[NormDecl] = [],
 ) -> Array[IsolationLevel] {
   let cross_table_ivm_entities : Map[String, Bool] = Map([])
   for col_ref, def in ctx.derived_defs {
@@ -515,6 +516,11 @@ fn derive_isolation_levels(
     for cr, _ in gate_read_cols {
       ser_reads[cr] = true
     }
+    for ed in extra_serializable_decls {
+      for rc in ed.effective_r_cols {
+        ser_reads[rc] = true
+      }
+    }
     for i = 0; i < num_int; i = i + 1 {
       if levels[i] == IsolationLevel::Serializable {
         for act in interaction_actions[i] {
@@ -635,6 +641,8 @@ fn synthesize_indexes(
   ctx : CompileCtx,
   all_decls : Array[NormDecl],
   compiled_queries : Array[CompiledQueryPlan],
+  all_outboxes : Array[@ontology.OutboxDecl],
+  all_timers : Array[@ontology.TimerDecl],
 ) -> Array[CompiledIndexSpec] {
   let out : Array[CompiledIndexSpec] = []
   let seen : Map[String, Bool] = Map([])
@@ -1082,6 +1090,94 @@ fn synthesize_indexes(
       partial_where: None,
       vector_metric: None,
       reason: "internal_change_subject_erasure",
+    })
+  }
+
+  // 6. Transactional `"_Outbox_"` partial indexes (pending claim, lease reclaim, dedup, subject erasure)
+  if all_outboxes.length() > 0 {
+    add_idx({
+      name: "idx__Outbox__pending_claim",
+      entity: "_Outbox_",
+      cols: ReadOnlyArray::from_array([
+        ("topic", @ontology.SortDir::AscNullsFirst),
+        ("next_attempt_at_ms", @ontology.SortDir::AscNullsFirst),
+        ("id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: Some("\"status\" = 'pending'"),
+      vector_metric: None,
+      reason: "internal_outbox_pending_claim",
+    })
+    add_idx({
+      name: "idx__Outbox__processing_lease",
+      entity: "_Outbox_",
+      cols: ReadOnlyArray::from_array([
+        ("lease_until_ms", @ontology.SortDir::AscNullsFirst),
+        ("id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: Some("\"status\" = 'processing'"),
+      vector_metric: None,
+      reason: "internal_outbox_lease_reclaim",
+    })
+    add_idx({
+      name: "idx__Outbox__topic_dedup",
+      entity: "_Outbox_",
+      cols: ReadOnlyArray::from_array([
+        ("topic", @ontology.SortDir::AscNullsFirst),
+        ("dedup_key", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: true,
+      partial_where: Some("\"dedup_key\" IS NOT NULL"),
+      vector_metric: None,
+      reason: "internal_outbox_dedup_key",
+    })
+    let mut has_ob_subject = has_personal
+    for ob in all_outboxes {
+      if ob.subject_id_col is Some(_) {
+        has_ob_subject = true
+        break
+      }
+    }
+    if has_ob_subject {
+      add_idx({
+        name: "idx__Outbox__subject_id",
+        entity: "_Outbox_",
+        cols: ReadOnlyArray::from_array([
+          ("subject_id", @ontology.SortDir::AscNullsFirst),
+        ]),
+        unique: false,
+        partial_where: Some("\"subject_id\" IS NOT NULL"),
+        vector_metric: None,
+        reason: "internal_outbox_subject_erasure",
+      })
+    }
+  }
+
+  // 7. Host entity partial composite indexes for column-fenced timers (`0 Seq Scan` due scan)
+  for tm in all_timers {
+    let q_due = StringBuilder()
+    q_due.write_char('"')
+    for ch in tm.due_at_col {
+      if ch == '"' {
+        q_due.write_string("\"\"")
+      } else {
+        q_due.write_char(ch)
+      }
+    }
+    q_due.write_char('"')
+    let due_ident = q_due.to_string()
+    add_idx({
+      name: "idx_\{tm.host_entity}_timer_\{tm.name}_due",
+      entity: tm.host_entity,
+      cols: ReadOnlyArray::from_array([
+        (tm.due_at_col, @ontology.SortDir::AscNullsFirst),
+        ("id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: Some("\{due_ident} IS NOT NULL"),
+      vector_metric: None,
+      reason: "timer_due_scan:\{tm.name}",
     })
   }
 

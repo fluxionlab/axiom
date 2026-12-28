@@ -80,4 +80,9 @@ pub(all) suberror PlanError {
     index~ : String,
     reason~ : String,
   )
+  DuplicateOutboxDeclaration(outbox~ : String)
+  InvalidOutboxSpec(outbox~ : String, reason~ : String)
+  DuplicateTimerDeclaration(timer~ : String)
+  InvalidTimerSpec(timer~ : String, reason~ : String)
+  InvalidTimerTimezone(timer~ : String, timezone~ : String)
 }
