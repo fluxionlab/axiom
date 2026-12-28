@@ -2767,6 +2767,8 @@ async fn Engine::execute_mixed_fold_set_publish_with_versions_in_tx(
   fold_births : Array[(String, Map[String, @driver.SqlValue])],
   fold_updates : Array[(String, Map[String, @driver.SqlValue])],
   set_branches : ReadOnlyArray[@sql_compiler.SetBranchSpec],
+  additive_set_branches~ : ReadOnlyArray[@sql_compiler.SetBranchSpec] = ReadOnlyArray::from_array([],
+  ),
   extra_set_params~ : Array[@driver.SqlValue] = [],
 ) -> Array[(String, String, Int64)] raise EngineError {
   let spec = match self.entity_map.get(entity) {
@@ -2844,7 +2846,9 @@ async fn Engine::execute_mixed_fold_set_publish_with_versions_in_tx(
 
   // Statement 2: MixedFoldSetSinglePublish
   let pub_op = @sql_compiler.compile_mixed_fold_set_single_publish_op(
-    spec, set_branches,
+    spec,
+    set_branches,
+    additive_set_branches~,
   )
   let pub_sql = match pub_op {
     @sql_compiler.SqlPlanOp::MixedFoldSetSinglePublish(sql~, ..) => sql
@@ -3033,6 +3037,7 @@ fn try_compile_war_sibling_cte_layer(
     }
   })
   let members : Array[@sql_compiler.WarCycleTableUpdate] = []
+  let member_add_branches : Array[ReadOnlyArray[@sql_compiler.SetBranchSpec]] = []
   let binder = ParamBinder::new(3)
 
   for ent in ent_list {
@@ -3046,6 +3051,7 @@ fn try_compile_war_sibling_cte_layer(
       table_alias="t",
     )
     let branches : Array[@sql_compiler.SetBranchSpec] = []
+    let add_branches : Array[@sql_compiler.SetBranchSpec] = []
     for d in by_ent[ent] {
       binder.bind_stmt_params(d.body, input, param_types)
       if stmt_uses_cause_pk(d.body) {
@@ -3076,7 +3082,7 @@ fn try_compile_war_sibling_cte_layer(
         }
         None => base_pred
       }
-      let compiled_brs = compile_simple_stmt_to_branches(
+      let compiled_brs = compile_simple_stmt_to_split_branches(
         d.body,
         pred_with_from,
         engine.col_types,
@@ -3085,18 +3091,24 @@ fn try_compile_war_sibling_cte_layer(
       )
       match compiled_brs {
         None => return None
-        Some(brs) =>
-          for br in brs {
+        Some((set_brs, add_brs)) => {
+          for br in set_brs {
             branches.push(br)
           }
+          for abr in add_brs {
+            add_branches.push(abr)
+          }
+        }
       }
     }
     members.push({ spec, branches: ReadOnlyArray::from_array(branches), })
+    member_add_branches.push(ReadOnlyArray::from_array(add_branches))
   }
   Some(
     (
       @sql_compiler.compile_war_sibling_cte_op(
         ReadOnlyArray::from_array(members),
+        member_additive_branches=ReadOnlyArray::from_array(member_add_branches),
       ),
       binder.params,
     ),
@@ -3116,28 +3128,34 @@ fn stmt_has_refuse_or_key_or_born(stmt : @ontology.TransitionStmt) -> Bool {
 }
 
 ///|
-fn compile_simple_stmt_to_branches(
+/// Splits a simple `TransitionStmt` into `(set_branches, additive_branches)` where
+/// `additive_branches` store raw delta expressions (optionally multiplied by `mult_sql`)
+/// so Mode A / Mode B / Mode C sum ALL matching `AddDelta` branches rather than stopping
+/// at the first `CASE WHEN` (`B-01`).
+fn compile_simple_stmt_to_split_branches(
   stmt : @ontology.TransitionStmt,
   guard_sql : String,
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   subst_map : Map[String, String],
   param_slots : Map[String, String],
-) -> Array[@sql_compiler.SetBranchSpec]? {
+  mult_sql~ : String? = None,
+) -> (Array[@sql_compiler.SetBranchSpec], Array[@sql_compiler.SetBranchSpec])? {
   match stmt {
-    @ontology.TransitionStmt::Skip => Some([])
+    @ontology.TransitionStmt::Skip => Some(([], []))
     @ontology.TransitionStmt::Refuse(..)
     | @ontology.TransitionStmt::KeyOrBornBranch(..) => None
     @ontology.TransitionStmt::Patch(patches) => {
-      let assigns : Array[(String, String)] = []
+      let set_assigns : Array[(String, String)] = []
+      let add_assigns : Array[(String, String)] = []
       for p in patches {
         let target_div_scale = match
           col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
           Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
           _ => None
         }
-        let rhs = match p.kind() {
-          @ontology.FieldPatchKind::Set(expr~, ..) =>
-            @sql_compiler.compile_expr_sql(
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) => {
+            let rhs = @sql_compiler.compile_expr_sql(
               expr,
               table_alias="t",
               col_types~,
@@ -3145,6 +3163,8 @@ fn compile_simple_stmt_to_branches(
               param_slots~,
               target_div_scale~,
             )
+            set_assigns.push((p.col(), rhs))
+          }
           @ontology.FieldPatchKind::AddDelta(delta~) => {
             let d = @sql_compiler.compile_expr_sql(
               delta,
@@ -3154,19 +3174,31 @@ fn compile_simple_stmt_to_branches(
               param_slots~,
               target_div_scale~,
             )
-            "(t.\{@sql_compiler.quote_pg_ident(p.col())} + (\{d}))"
+            let scaled = match mult_sql {
+              Some(ms) => "((\{d}) * (\{ms}))"
+              None => d
+            }
+            add_assigns.push((p.col(), scaled))
           }
           @ontology.FieldPatchKind::SetState(state~) =>
-            @sql_compiler.quote_pg_literal(state)
+            set_assigns.push((p.col(), @sql_compiler.quote_pg_literal(state)))
         }
-        assigns.push((p.col(), rhs))
       }
-      Some([
-        {
+      let set_out : Array[@sql_compiler.SetBranchSpec] = []
+      let add_out : Array[@sql_compiler.SetBranchSpec] = []
+      if set_assigns.length() > 0 {
+        set_out.push({
           predicate_sql: guard_sql,
-          col_assignments: ReadOnlyArray::from_array(assigns),
-        },
-      ])
+          col_assignments: ReadOnlyArray::from_array(set_assigns),
+        })
+      }
+      if add_assigns.length() > 0 {
+        add_out.push({
+          predicate_sql: guard_sql,
+          col_assignments: ReadOnlyArray::from_array(add_assigns),
+        })
+      }
+      Some((set_out, add_out))
     }
     @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
       let c_sql = @sql_compiler.compile_expr_sql(
@@ -3176,36 +3208,45 @@ fn compile_simple_stmt_to_branches(
         subst_map~,
         param_slots~,
       )
-      let then_brs = match
-        compile_simple_stmt_to_branches(
+      let (then_set, then_add) = match
+        compile_simple_stmt_to_split_branches(
           then_branch,
           "((\{guard_sql}) AND ((\{c_sql}) IS TRUE))",
           col_types,
           subst_map,
           param_slots,
+          mult_sql~,
         ) {
         Some(xs) => xs
         None => return None
       }
-      let else_brs = match
-        compile_simple_stmt_to_branches(
+      let (else_set, else_add) = match
+        compile_simple_stmt_to_split_branches(
           else_branch,
           "((\{guard_sql}) AND ((\{c_sql}) IS NOT TRUE))",
           col_types,
           subst_map,
           param_slots,
+          mult_sql~,
         ) {
         Some(xs) => xs
         None => return None
       }
-      let out : Array[@sql_compiler.SetBranchSpec] = []
-      for b in then_brs {
-        out.push(b)
+      let out_set : Array[@sql_compiler.SetBranchSpec] = []
+      let out_add : Array[@sql_compiler.SetBranchSpec] = []
+      for b in then_set {
+        out_set.push(b)
       }
-      for b in else_brs {
-        out.push(b)
+      for b in else_set {
+        out_set.push(b)
       }
-      Some(out)
+      for b in then_add {
+        out_add.push(b)
+      }
+      for b in else_add {
+        out_add.push(b)
+      }
+      Some((out_set, out_add))
     }
   }
 }
@@ -3230,9 +3271,8 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     return false
   }
   let mixed_ent = lp.mixed_fold_set_entities[0]
-  let spec = match self.entity_map.get(mixed_ent) {
-    Some(s) => s
-    None => return false
+  if !self.entity_map.contains(mixed_ent) {
+    return false
   }
   for d in root_decls {
     if d.target_ent != mixed_ent {
@@ -3260,7 +3300,42 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     return false
   }
 
-  // Compile all set_decls to pure SQL `SetBranchSpec`s with `$4+` bound params
+  // `B-02`: Check `id_expr` DB/row dependency & cross-entity `G_tbl` lock-order safety
+  // before entering Mode B (fall back to Mode D if any cross-entity read has higher rank
+  // than `mixed_ent` so `MixedFoldSetSinglePublish` never inverts `G_tbl` lock order).
+  for fd in fold_decls {
+    match fd.match_spec {
+      @ontology.MatchSpec::MatchBorn(id_expr~)
+      | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+        if expr_has_row_or_db_dep(id_expr) {
+          return false
+        }
+      @ontology.MatchSpec::MatchConst(..)
+      | @ontology.MatchSpec::MatchByColEq(..) => ()
+      _ => return false
+    }
+  }
+  let fold_active_decls : Array[ActiveLayerDecl] = []
+  for fd in fold_decls {
+    fold_active_decls.push({ decl: fd, cause_pks: [], })
+  }
+  let needed_ents = compute_needed_fold_entities(self, fold_active_decls)
+  let lock_ord : Map[String, Int32] = Map([])
+  for pair in self.plan.table_write_graph().entity_lock_order {
+    lock_ord[pair.0] = pair.1
+  }
+  let mixed_rank = lock_ord.get(mixed_ent).unwrap_or(999999)
+  for ent in needed_ents {
+    if ent != mixed_ent {
+      let erank = lock_ord.get(ent).unwrap_or(999999)
+      if erank > mixed_rank ||
+        (erank == mixed_rank && ent.lexical_compare(mixed_ent) > 0) {
+        return false
+      }
+    }
+  }
+
+  // Compile all set_decls to pure SQL `(set_branches, additive_set_branches)` with `$4+` bound params
   let set_binder = ParamBinder::new(4)
   let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
     self.plan,
@@ -3268,6 +3343,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     table_alias="t",
   )
   let set_branches : Array[@sql_compiler.SetBranchSpec] = []
+  let additive_set_branches : Array[@sql_compiler.SetBranchSpec] = []
   for sd in set_decls {
     if sd.pure_born ||
       sd.key_or_born ||
@@ -3346,7 +3422,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
       None => base_pred
     }
     match
-      compile_simple_stmt_to_branches(
+      compile_simple_stmt_to_split_branches(
         sd.body,
         pred_with_from,
         self.col_types,
@@ -3354,149 +3430,24 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
         set_binder.slots,
       ) {
       None => return false
-      Some(brs) =>
-        for br in brs {
+      Some((sbrs, abrs)) => {
+        for br in sbrs {
           set_branches.push(br)
         }
-    }
-  }
-
-  // Extract indexed WHERE predicates for fold_decls using `$2+` bound params
-  let read_binder = ParamBinder::new(2)
-  let pk_seen : Map[String, Bool] = Map([])
-  let fold_pks : Array[String] = []
-  let fold_extra_where : Array[String] = []
-  let empty_state = MemState::new()
-  let empty_view : CheckedView = {
-    engine: self,
-    s0: empty_state,
-    base_cur: empty_state,
-    derived_cur: empty_state,
-    live_base_cells: Map([]),
-    live_derived_cells: Map([]),
-    allowed_reads: None,
-    obs_derived_reads: Map([]),
-    obs_base_reads: Map([]),
-  }
-
-  for fd in fold_decls {
-    let items : Array[Map[String, @driver.SqlValue]] = if fd.is_batch {
-      input.batch_items.get(fd.name).unwrap_or([])
-    } else {
-      match input.batch_items.get(fd.name) {
-        Some(arr) => if arr.length() > 0 { [arr[0]] } else { [Map([])] }
-        None => [Map([])]
-      }
-    }
-    for item in items {
-      let ectx : EvalCtx = {
-        own_pk: "",
-        cause_pk: "",
-        params: input.params,
-        arg_fields: item,
-        caller_id: input.caller_id,
-        now_ms: input.now_ms,
-      }
-      match fd.match_spec {
-        @ontology.MatchSpec::MatchConst(const_pk~) =>
-          if !pk_seen.contains(const_pk) {
-            pk_seen[const_pk] = true
-            fold_pks.push(const_pk)
-          }
-        @ontology.MatchSpec::MatchBorn(id_expr~)
-        | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => {
-          let v = eval_expr_checked(empty_view, id_expr, ectx)
-          match sql_value_as_string(v) {
-            Some(pk) =>
-              if !pk_seen.contains(pk) {
-                pk_seen[pk] = true
-                fold_pks.push(pk)
-              }
-            None => return false
-          }
+        for abr in abrs {
+          additive_set_branches.push(abr)
         }
-        @ontology.MatchSpec::MatchByColEq(target_col="id", scalar~, ..) => {
-          let v = match scalar {
-            @ontology.ScalarRef::ConstScalar(c) => @driver.SqlValue::Text(c)
-            @ontology.ScalarRef::ParamScalar(p) =>
-              input.params.get(p).unwrap_or(@driver.SqlValue::Null)
-            @ontology.ScalarRef::CausePkScalar => return false
-          }
-          match sql_value_as_string(v) {
-            Some(pk) =>
-              if !pk_seen.contains(pk) {
-                pk_seen[pk] = true
-                fold_pks.push(pk)
-              }
-            None => ()
-          }
-        }
-        @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, ..) => {
-          let sc_sql = match scalar {
-            @ontology.ScalarRef::ConstScalar(c) =>
-              @sql_compiler.quote_pg_literal(c)
-            @ontology.ScalarRef::ParamScalar(p) => {
-              let pval = input.params.get(p).unwrap_or(@driver.SqlValue::Null)
-              read_binder.bind_value(p, pval, hint_ty=param_types.get(p))
-            }
-            @ontology.ScalarRef::CausePkScalar => return false
-          }
-          let pred = "\{@sql_compiler.quote_pg_ident(target_col)} = \{sc_sql}"
-          let mut already = false
-          for ew in fold_extra_where {
-            if ew == pred {
-              already = true
-              break
-            }
-          }
-          if !already {
-            fold_extra_where.push(pred)
-          }
-        }
-        _ => return false
       }
     }
   }
-  fold_pks.sort_by(String::lexical_compare)
 
-  // Statement 1: Indexed locked read (always executed even when M == 0)
-  let where_buf = StringBuilder()
-  where_buf.write_string("\"id\" = ANY($1::text[])")
-  for ew in fold_extra_where {
-    where_buf.write_string(" OR (\{ew})")
-  }
-  let read_op = @sql_compiler.compile_fold_read_locked_op(
-    spec,
-    where_clause=where_buf.to_string(),
+  // Statement 1: Indexed locked `s0` snapshot via Mode D's unified scope/snapshot loader
+  // (loads all cross-entity and cross-row `EntityCol` dependencies, sets `s0.scoped_entities`,
+  // and keeps single-entity Mode B at the exact same 1-statement `O(1)` SQL count, `B-02`).
+  let scopes = compute_fold_entity_scopes(
+    self, fold_active_decls, needed_ents, input, param_types,
   )
-  let read_sql = match read_op {
-    @sql_compiler.SqlPlanOp::FoldReadLocked(sql~, ..) => sql
-    _ => ""
-  }
-  let read_params : Array[@driver.SqlValue] = [
-    @driver.SqlValue::Text(encode_pg_text_array(fold_pks)),
-  ]
-  for rp in read_binder.params {
-    read_params.push(rp)
-  }
-  let rows = tx.query(read_sql, read_params) catch {
-    err => raise map_tx_error(err, tx, during_commit=false)
-  }
-  self.record_executed_op_tag(read_op.op_tag())
-  let s0 = MemState::new()
-  let ent_map : Map[String, Map[String, @driver.SqlValue]] = Map([])
-  for row in rows {
-    let pk = match row.get("id") {
-      Some(@driver.SqlValue::Text(s)) => s
-      _ => continue
-    }
-    let rmap : Map[String, @driver.SqlValue] = Map([])
-    for i = 0; i < row.columns.length(); i = i + 1 {
-      rmap[row.columns[i]] = row.values[i]
-    }
-    ent_map[pk] = rmap
-  }
-  s0.tables[mixed_ent] = ent_map
+  let s0 = self.load_s0_snapshot_in_tx(tx, needed_ents, scopes~)
 
   // Run non-speculative `FoldOp` for fold_decls
   let reached : Map[ReachedKey, Array[ReachedCauseRecord]] = Map([])
@@ -3552,6 +3503,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     births,
     upds,
     ReadOnlyArray::from_array(set_branches),
+    additive_set_branches=ReadOnlyArray::from_array(additive_set_branches),
     extra_set_params=set_binder.params,
   )
   for pr in pub_rows {
@@ -4225,82 +4177,147 @@ async fn Engine::execute_dispatch_body_in_tx(
                     }
                   }
                   if all_pure {
-                    let items : Array[Map[String, @driver.SqlValue]] = if d.is_batch {
-                      input.batch_items.get(d.name).unwrap_or([])
-                    } else {
-                      match input.batch_items.get(d.name) {
-                        Some(arr) =>
-                          if arr.length() > 0 {
-                            [arr[0]]
-                          } else {
-                            [Map([])]
-                          }
-                        None => [Map([])]
-                      }
+                    let id_expr_opt = match d.match_spec {
+                      @ontology.MatchSpec::MatchBorn(id_expr~)
+                      | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+                        Some(id_expr)
+                      _ => None
                     }
-                    for item in items {
-                      let ectx : EvalCtx = {
-                        own_pk: "",
-                        cause_pk: "",
-                        params: input.params,
-                        arg_fields: item,
-                        caller_id: input.caller_id,
-                        now_ms: input.now_ms,
-                      }
-                      let vals : Map[String, @driver.SqlValue] = Map([])
-                      let id_expr_opt = match d.match_spec {
-                        @ontology.MatchSpec::MatchBorn(id_expr~)
-                        | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
-                          Some(id_expr)
-                        _ => None
-                      }
+                    let mut missing_cause_pk = false
+                    if ad.cause_pks.length() == 0 {
                       match id_expr_opt {
                         Some(ie) =>
-                          if !expr_has_db_read(ie) {
-                            vals["id"] = eval_expr_checked(
-                              pre_empty_view, ie, ectx,
-                            )
+                          if expr_uses_cause_pk(ie) {
+                            missing_cause_pk = true
                           }
                         None => ()
                       }
                       for p in ps {
-                        let v = match p.kind() {
+                        match p.kind() {
                           @ontology.FieldPatchKind::Set(expr~, ..) =>
-                            eval_expr_checked(pre_empty_view, expr, ectx)
+                            if expr_uses_cause_pk(expr) {
+                              missing_cause_pk = true
+                            }
                           @ontology.FieldPatchKind::AddDelta(delta~) =>
-                            eval_expr_checked(pre_empty_view, delta, ectx)
-                          @ontology.FieldPatchKind::SetState(state~) =>
-                            @driver.SqlValue::Text(state)
+                            if expr_uses_cause_pk(delta) {
+                              missing_cause_pk = true
+                            }
+                          @ontology.FieldPatchKind::SetState(..) => ()
                         }
-                        vals[p.col()] = v
                       }
-                      for nd in nat_defs {
-                        let parts : Array[String] = []
-                        let mut ok = true
-                        for c in nd.1 {
-                          let kty = self.col_types.get(
-                            @ontology.ColRef::new(d.target_ent, c),
-                          )
-                          match vals.get(c) {
-                            Some(v) =>
-                              match sql_value_as_canonical_key_string(v, kty) {
-                                Some(s) => parts.push(s)
+                    }
+                    if !missing_cause_pk {
+                      let items : Array[Map[String, @driver.SqlValue]] = if d.is_batch {
+                        input.batch_items.get(d.name).unwrap_or([])
+                      } else {
+                        match input.batch_items.get(d.name) {
+                          Some(arr) =>
+                            if arr.length() > 0 {
+                              [arr[0]]
+                            } else {
+                              [Map([])]
+                            }
+                          None => [Map([])]
+                        }
+                      }
+                      let cause_list : Array[String] = if ad.cause_pks.length() >
+                        0 {
+                        ad.cause_pks
+                      } else {
+                        [""]
+                      }
+                      for cpk in cause_list {
+                        for item in items {
+                          let base_ectx : EvalCtx = {
+                            own_pk: "",
+                            cause_pk: cpk,
+                            params: input.params,
+                            arg_fields: item,
+                            caller_id: input.caller_id,
+                            now_ms: input.now_ms,
+                          }
+                          let vals : Map[String, @driver.SqlValue] = Map([])
+                          let mut born_pk_opt : String? = None
+                          match id_expr_opt {
+                            Some(ie) =>
+                              if !expr_has_row_or_db_dep(ie) {
+                                let iv = eval_expr_checked(
+                                  pre_empty_view, ie, base_ectx,
+                                )
+                                vals["id"] = iv
+                                born_pk_opt = sql_value_as_string(iv)
+                              }
+                            None => ()
+                          }
+                          let row_ectx : EvalCtx = match born_pk_opt {
+                            Some(pk) => { ..base_ectx, own_pk: pk, }
+                            None => base_ectx
+                          }
+                          for p in ps {
+                            let target_div_scale = match
+                              self.col_types.get(
+                                @ontology.ColRef::new(p.entity(), p.col()),
+                              ) {
+                              Some(
+                                @ontology.ColumnValueType::Decimal(scale~, ..),
+                              ) => Some(scale)
+                              _ => None
+                            }
+                            match p.kind() {
+                              @ontology.FieldPatchKind::Set(expr~, ..) =>
+                                if born_pk_opt is Some(_) ||
+                                  !expr_uses_target_pk(expr) {
+                                  vals[p.col()] = eval_expr_checked(
+                                    pre_empty_view,
+                                    expr,
+                                    row_ectx,
+                                    target_div_scale~,
+                                  )
+                                }
+                              @ontology.FieldPatchKind::AddDelta(delta~) =>
+                                if born_pk_opt is Some(_) ||
+                                  !expr_uses_target_pk(delta) {
+                                  vals[p.col()] = eval_expr_checked(
+                                    pre_empty_view,
+                                    delta,
+                                    row_ectx,
+                                    target_div_scale~,
+                                  )
+                                }
+                              @ontology.FieldPatchKind::SetState(state~) =>
+                                vals[p.col()] = @driver.SqlValue::Text(state)
+                            }
+                          }
+                          for nd in nat_defs {
+                            let parts : Array[String] = []
+                            let mut ok = true
+                            for c in nd.1 {
+                              let kty = self.col_types.get(
+                                @ontology.ColRef::new(d.target_ent, c),
+                              )
+                              match vals.get(c) {
+                                Some(v) =>
+                                  match
+                                    sql_value_as_canonical_key_string(v, kty) {
+                                    Some(s) => parts.push(s)
+                                    None => {
+                                      ok = false
+                                      break
+                                    }
+                                  }
                                 None => {
                                   ok = false
                                   break
                                 }
                               }
-                            None => {
-                              ok = false
-                              break
+                            }
+                            if ok {
+                              let h = hash_group_key_tuple(parts)
+                              pre_anchor_aids.push(nd.0)
+                              pre_anchor_hashes.push(h)
+                              already_anchored_pairs[(nd.0, h)] = true
                             }
                           }
-                        }
-                        if ok {
-                          let h = hash_group_key_tuple(parts)
-                          pre_anchor_aids.push(nd.0)
-                          pre_anchor_hashes.push(h)
-                          already_anchored_pairs[(nd.0, h)] = true
                         }
                       }
                     }
@@ -4983,7 +5000,8 @@ async fn Engine::enforce_caller_policy_in_tx(
     ) -> Unit raise EngineError {
       match expr {
         @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) =>
-          if !expr_has_db_read(row_id_expr) {
+          if !expr_has_row_or_db_dep(row_id_expr) &&
+            !expr_uses_cause_pk(row_id_expr) {
             let v = eval_expr_checked(empty_view, row_id_expr, ectx)
             match sql_value_as_string(v) {
               Some(pk) => record_lock_pk(entity, pk)

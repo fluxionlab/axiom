@@ -1119,12 +1119,13 @@ fn apply_validated_effect(
       PatchOpVal::AddVal(dv) => {
         let cur_v = row.get(col).unwrap_or(@driver.SqlValue::Int(0L))
         let next_v = match (cur_v, dv) {
-          (@driver.SqlValue::Null, @driver.SqlValue::Int(d)) =>
-            @driver.SqlValue::Int(d)
+          (_, @driver.SqlValue::Null) => @driver.SqlValue::Null
+          (@driver.SqlValue::Null, _) => dv
           (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
             @driver.SqlValue::Int(a + b)
           _ =>
-            match (cur_v.as_decimal_unscaled(), dv.as_decimal_unscaled()) {
+            match
+              (sql_value_as_decimal_pair(cur_v), sql_value_as_decimal_pair(dv)) {
               (Some((ua, sa)), Some((ub, sb))) => {
                 let (u, s) = decimal_add(ua, sa, ub, sb)
                 @driver.SqlValue::decimal_from_unscaled(u, scale=s)

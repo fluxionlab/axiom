@@ -276,20 +276,56 @@ pub(all) struct SetBranchSpec {
 }
 
 ///|
+/// Appends SQL `WHEN (...) THEN (COALESCE(t."col", 0) + ...)` clause for one or more
+/// additive (`AddDelta`) branches targeting `col_q`, preserving `NULL` via `ELSE t."col"`
+/// when no additive branch matches the row (`B-01`).
+fn append_additive_col_sum_sql(
+  buf : StringBuilder,
+  col_q : String,
+  add_pairs : Array[(String, String)],
+) -> Unit {
+  if add_pairs.length() == 0 {
+    return
+  }
+  if add_pairs.length() == 1 {
+    buf.write_string(
+      " WHEN (\{add_pairs[0].0}) THEN (COALESCE(t.\{col_q}, 0) + (\{add_pairs[0].1}))",
+    )
+    return
+  }
+  buf.write_string(" WHEN (")
+  for i = 0; i < add_pairs.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_string(" OR ")
+    }
+    buf.write_string("(\{add_pairs[i].0})")
+  }
+  buf.write_string(") THEN (COALESCE(t.\{col_q}, 0)")
+  for i = 0; i < add_pairs.length(); i = i + 1 {
+    buf.write_string(
+      " + (CASE WHEN (\{add_pairs[i].0}) THEN (\{add_pairs[i].1}) ELSE 0 END)",
+    )
+  }
+  buf.write_string(")")
+}
+
+///|
 /// Compiles Statement 2 of the mixed fold + set single-publish protocol (D-04.4):
 /// Single zero-self-join `WITH` performing born `INSERT` + row-merged `UPDATE` (using
 /// correlated `_FoldStage_<Entity>_pkey` `Index Scan` on `has_<col>` plus `s0`-evaluated
-/// `WHEN <set_pred(t)>` branches) + complete non-derived column `OLD IS DISTINCT FROM NEW`
-/// `_Change_` audit projection + `_FoldStage_<Entity>` cleanup.
+/// `WHEN <set_pred(t)>` branches and summed `additive_set_branches`) + complete non-derived
+/// column `OLD IS DISTINCT FROM NEW` `_Change_` audit projection + `_FoldStage_<Entity>` cleanup.
 ///
 /// Bound parameter layout:
 /// - `$1`: `tx_id` (`bigint`)
 /// - `$2`: `fold_upd_ids` (`text[]`)
 /// - `$3`: `layer` (`integer`)
-/// - Extra parameters (`$4+`) referenced by `set_branches`, if any.
+/// - Extra parameters (`$4+`) referenced by `set_branches` / `additive_set_branches`, if any.
 pub fn compile_mixed_fold_set_single_publish_op(
   spec : @ontology.EntitySpec,
   set_branches : ReadOnlyArray[SetBranchSpec],
+  additive_set_branches~ : ReadOnlyArray[SetBranchSpec] = ReadOnlyArray::from_array([],
+  ),
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
   let tbl = quote_pg_ident(spec.name())
@@ -333,11 +369,23 @@ pub fn compile_mixed_fold_set_single_publish_op(
         }
       }
     }
+    let add_pairs : Array[(String, String)] = []
+    for abr in additive_set_branches {
+      for assign in abr.col_assignments {
+        if assign.0 == c.name {
+          add_pairs.push((abr.predicate_sql, assign.1))
+        }
+      }
+    }
+    append_additive_col_sum_sql(buf, q, add_pairs)
     buf.write_string(" ELSE t.\{q} END")
   }
   buf.write_string(" WHERE t.\"id\" = ANY($2::text[])")
   for br in set_branches {
     buf.write_string(" OR (\{br.predicate_sql})")
+  }
+  for abr in additive_set_branches {
+    buf.write_string(" OR (\{abr.predicate_sql})")
   }
   buf.write_string(" RETURNING \{ret_upd})")
 
@@ -408,6 +456,10 @@ fn build_old_watch_json_sql_for_upd(
 pub fn compile_set_update_with_change_op(
   spec : @ontology.EntitySpec,
   branches : ReadOnlyArray[SetBranchSpec],
+  additive_branches~ : ReadOnlyArray[SetBranchSpec] = ReadOnlyArray::from_array([],
+  ),
+  pre_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  from_clause_sql~ : String = "",
   reached_specs~ : ReadOnlyArray[SetReachedSpec] = ReadOnlyArray::from_array([]),
   ivm_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   ivm_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
@@ -430,19 +482,32 @@ pub fn compile_set_update_with_change_op(
   )
 
   let buf = StringBuilder()
+  buf.write_string("WITH ")
+  for i = 0; i < pre_ctes.length(); i = i + 1 {
+    buf.write_string(pre_ctes[i])
+    buf.write_string(", ")
+  }
   buf.write_string(
-    "WITH upd AS (UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
+    "upd AS (UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
   )
   for c in cols {
-    let mut has_assign = false
+    let mut has_set = false
     for br in branches {
       for assign in br.col_assignments {
         if assign.0 == c.name {
-          has_assign = true
+          has_set = true
         }
       }
     }
-    if has_assign {
+    let add_pairs : Array[(String, String)] = []
+    for abr in additive_branches {
+      for assign in abr.col_assignments {
+        if assign.0 == c.name {
+          add_pairs.push((abr.predicate_sql, assign.1))
+        }
+      }
+    }
+    if has_set || add_pairs.length() > 0 {
       let q = quote_pg_ident(c.name)
       buf.write_string(", \{q} = CASE")
       for br in branches {
@@ -452,18 +517,32 @@ pub fn compile_set_update_with_change_op(
           }
         }
       }
+      append_additive_col_sum_sql(buf, q, add_pairs)
       buf.write_string(" ELSE t.\{q} END")
     }
   }
+  if from_clause_sql.length() > 0 {
+    buf.write_string(" ")
+    buf.write_string(from_clause_sql)
+  }
   buf.write_string(" WHERE ")
-  if branches.length() == 0 {
+  if branches.length() == 0 && additive_branches.length() == 0 {
     buf.write_string("FALSE")
   } else {
+    let mut wrote_any = false
     for i = 0; i < branches.length(); i = i + 1 {
-      if i > 0 {
+      if wrote_any {
         buf.write_string(" OR ")
       }
       buf.write_string("(\{branches[i].predicate_sql})")
+      wrote_any = true
+    }
+    for i = 0; i < additive_branches.length(); i = i + 1 {
+      if wrote_any {
+        buf.write_string(" OR ")
+      }
+      buf.write_string("(\{additive_branches[i].predicate_sql})")
+      wrote_any = true
     }
   }
   buf.write_string(" RETURNING \{ret_upd})")
@@ -802,6 +881,8 @@ pub(all) struct WarCycleTableUpdate {
 /// Bound params: `$1` = `tx_id`, `$2` = `layer`.
 pub fn compile_war_sibling_cte_op(
   members : ReadOnlyArray[WarCycleTableUpdate],
+  member_additive_branches~ : ReadOnlyArray[ReadOnlyArray[SetBranchSpec]] = ReadOnlyArray::from_array([],
+  ),
 ) -> SqlPlanOp {
   let entities : Array[String] = []
   let buf = StringBuilder()
@@ -811,6 +892,12 @@ pub fn compile_war_sibling_cte_op(
 
   for idx = 0; idx < members.length(); idx = idx + 1 {
     let m = members[idx]
+    let m_add_brs : ReadOnlyArray[SetBranchSpec] = if idx <
+      member_additive_branches.length() {
+      member_additive_branches[idx]
+    } else {
+      ReadOnlyArray::from_array([])
+    }
     entities.push(m.spec.name())
     let cols = non_derived_columns(m.spec)
     let tbl = quote_pg_ident(m.spec.name())
@@ -826,15 +913,23 @@ pub fn compile_war_sibling_cte_op(
       "\{cte_name} AS (UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
     )
     for c in cols {
-      let mut has_assign = false
+      let mut has_set = false
       for br in m.branches {
         for assign in br.col_assignments {
           if assign.0 == c.name {
-            has_assign = true
+            has_set = true
           }
         }
       }
-      if has_assign {
+      let add_pairs : Array[(String, String)] = []
+      for abr in m_add_brs {
+        for assign in abr.col_assignments {
+          if assign.0 == c.name {
+            add_pairs.push((abr.predicate_sql, assign.1))
+          }
+        }
+      }
+      if has_set || add_pairs.length() > 0 {
         let q = quote_pg_ident(c.name)
         buf.write_string(", \{q} = CASE")
         for br in m.branches {
@@ -844,18 +939,28 @@ pub fn compile_war_sibling_cte_op(
             }
           }
         }
+        append_additive_col_sum_sql(buf, q, add_pairs)
         buf.write_string(" ELSE t.\{q} END")
       }
     }
     buf.write_string(" WHERE ")
-    if m.branches.length() == 0 {
+    if m.branches.length() == 0 && m_add_brs.length() == 0 {
       buf.write_string("FALSE")
     } else {
+      let mut wrote_any = false
       for b_i = 0; b_i < m.branches.length(); b_i = b_i + 1 {
-        if b_i > 0 {
+        if wrote_any {
           buf.write_string(" OR ")
         }
         buf.write_string("(\{m.branches[b_i].predicate_sql})")
+        wrote_any = true
+      }
+      for a_i = 0; a_i < m_add_brs.length(); a_i = a_i + 1 {
+        if wrote_any {
+          buf.write_string(" OR ")
+        }
+        buf.write_string("(\{m_add_brs[a_i].predicate_sql})")
+        wrote_any = true
       }
     }
     buf.write_string(" RETURNING \{ret_upd})")

@@ -181,6 +181,32 @@ fn expr_has_db_read(expr : @ontology.Expr) -> Bool {
 }
 
 ///|
+fn expr_uses_target_pk(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::TargetPk => true
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      expr_uses_target_pk(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => expr_uses_target_pk(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_uses_target_pk(lhs) || expr_uses_target_pk(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_uses_target_pk(cond) ||
+      expr_uses_target_pk(then_expr) ||
+      expr_uses_target_pk(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_uses_target_pk(col_expr) || expr_uses_target_pk(fallback)
+    _ => false
+  }
+}
+
+///|
+/// True when `expr` depends on database rows OR on the current target row's `TargetPk`,
+/// so it cannot be statically evaluated with an unbound `own_pk = ""` (`B-03`).
+fn expr_has_row_or_db_dep(expr : @ontology.Expr) -> Bool {
+  expr_has_db_read(expr) || expr_uses_target_pk(expr)
+}
+
+///|
 fn expr_uses_cause_pk(expr : @ontology.Expr) -> Bool {
   match expr {
     @ontology.Expr::CausePk => true
@@ -3016,7 +3042,7 @@ fn prepare_flat_birth_plan(
       @ontology.MatchSpec::MatchBorn(id_expr~) => id_expr
       _ => return None
     }
-    if expr_has_db_read(id_expr) {
+    if expr_has_row_or_db_dep(id_expr) {
       return None
     }
     let patches = match d.body {
@@ -3331,7 +3357,9 @@ fn prepare_flat_update_plan(
               }
             _ => false
           }
-          if !disjoint_from && !disjoint_by_neq_check {
+          if !disjoint_from &&
+            !disjoint_by_neq_check &&
+            !(di.pure_add && dj.pure_add) {
             return None
           }
         }
@@ -3346,6 +3374,19 @@ fn prepare_flat_update_plan(
       d.valid_from_states is Some(_) ||
       stmt_has_refuse_or_key_or_born(d.body) ||
       stmt_uses_cause_col_or_arg(d.body) {
+      return None
+    }
+    // Non-injective multi-cause non-`pure_add` updates or non-injective multi-cause `reached_state`
+    // must route to Mode D so neither effects nor extra `(row_id, cause_pk)` records are lost (`B-01`, `B-05`).
+    let is_non_inj_multi_cause = ad.cause_pks.length() > 1 &&
+      (match d.match_spec {
+        @ontology.MatchSpec::MatchByColEq(
+          scalar=@ontology.ScalarRef::CausePkScalar,
+          ..
+        ) => false
+        _ => true
+      })
+    if is_non_inj_multi_cause && (!d.pure_add || d.reached_state is Some(_)) {
       return None
     }
     if d.reached_state is Some(_) {
@@ -3380,6 +3421,9 @@ fn prepare_flat_update_plan(
     only_patch_cols : Map[String, Bool]?,
   ) -> (
     Array[@sql_compiler.SetBranchSpec],
+    Array[@sql_compiler.SetBranchSpec],
+    Array[String],
+    String,
     Array[(String, Array[@driver.SqlValue])],
     Array[@driver.SqlValue],
     @sql_compiler.SetReachedSpec?,
@@ -3387,6 +3431,9 @@ fn prepare_flat_update_plan(
   )? {
     let binder = ParamBinder::new(start_slot)
     let branches : Array[@sql_compiler.SetBranchSpec] = []
+    let additive_branches : Array[@sql_compiler.SetBranchSpec] = []
+    let pre_ctes : Array[String] = []
+    let mut from_clause_sql = ""
     let lateral_locks : Array[(String, Array[@driver.SqlValue])] = []
     let mut reached_spec_opt : @sql_compiler.SetReachedSpec? = None
     let mut return_cause_pk_sql : String? = None
@@ -3454,6 +3501,7 @@ fn prepare_flat_update_plan(
       }
 
       let mut cause_pk_col_sql = "''::text"
+      let mut mult_sql : String? = None
       let base_pred = match d.match_spec {
         @ontology.MatchSpec::MatchConst(const_pk~) => {
           let slot = binder.bind_value(
@@ -3461,6 +3509,14 @@ fn prepare_flat_update_plan(
             @driver.SqlValue::Text(const_pk),
             hint_ty=Some(@ontology.ColumnValueType::Text),
           )
+          if d.pure_add && d.cause_ent.length() > 0 {
+            let mslot = binder.bind_value(
+              "__mult_\{idx}",
+              @driver.SqlValue::Int(ad.cause_pks.length().to_int64()),
+              hint_ty=Some(@ontology.ColumnValueType::Int64),
+            )
+            mult_sql = Some(mslot)
+          }
           "t.\"id\" = \{slot}"
         }
         @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
@@ -3474,6 +3530,14 @@ fn prepare_flat_update_plan(
               )
               if target_col != "id" {
                 lateral_locks.push((target_col, [@driver.SqlValue::Text(c)]))
+              }
+              if d.pure_add && d.cause_ent.length() > 0 {
+                let mslot = binder.bind_value(
+                  "__mult_\{idx}",
+                  @driver.SqlValue::Int(ad.cause_pks.length().to_int64()),
+                  hint_ty=Some(@ontology.ColumnValueType::Int64),
+                )
+                mult_sql = Some(mslot)
               }
               "t.\{col_q} = \{slot}"
             }
@@ -3495,6 +3559,14 @@ fn prepare_flat_update_plan(
                 } else {
                   lateral_locks.push((target_col, []))
                 }
+              }
+              if d.pure_add && d.cause_ent.length() > 0 {
+                let mslot = binder.bind_value(
+                  "__mult_\{idx}",
+                  @driver.SqlValue::Int(ad.cause_pks.length().to_int64()),
+                  hint_ty=Some(@ontology.ColumnValueType::Int64),
+                )
+                mult_sql = Some(mslot)
               }
               "t.\{col_q} = \{slot}"
             }
@@ -3548,7 +3620,23 @@ fn prepare_flat_update_plan(
           let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
           let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
           let ctbl = @sql_compiler.quote_pg_ident(d.cause_ent)
-          "t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{cfk_q} IS NOT NULL))"
+          if d.pure_add {
+            // `B-01`: Pre-aggregate multiplicity per parent key in `O(1)` SQL with 0 Seq Scan
+            let agg_cte = "_agg_\{idx} AS MATERIALIZED (SELECT _c.\{cfk_q} AS _k, COUNT(*)::bigint AS _mult FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{cfk_q} IS NOT NULL GROUP BY _c.\{cfk_q})"
+            pre_ctes.push(agg_cte)
+            if ads.length() == 1 {
+              from_clause_sql = "FROM _agg_0"
+              mult_sql = Some("_agg_0._mult")
+              "(t.\{pref_q} = _agg_0._k AND t.\{pref_q} = ANY(ARRAY(SELECT _k FROM _agg_0)))"
+            } else {
+              mult_sql = Some(
+                "COALESCE((SELECT _a._mult FROM _agg_\{idx} AS _a WHERE _a._k = t.\{pref_q}), 0::bigint)",
+              )
+              "t.\{pref_q} = ANY(ARRAY(SELECT _k FROM _agg_\{idx}))"
+            }
+          } else {
+            "t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{cfk_q} IS NOT NULL))"
+          }
         }
         _ => return None
       }
@@ -3571,25 +3659,38 @@ fn prepare_flat_update_plan(
       }
 
       match
-        compile_simple_stmt_to_branches(
+        compile_simple_stmt_to_split_branches(
           d.body,
           pred_with_from,
           engine.col_types,
           subst_map,
           decl_slots,
+          mult_sql~,
         ) {
         None => return None
-        Some(brs) =>
-          for br in brs {
+        Some((sbrs, abrs)) => {
+          for br in sbrs {
             branches.push(br)
           }
+          for abr in abrs {
+            additive_branches.push(abr)
+          }
+        }
       }
 
       match d.reached_state {
-        Some(rs) => {
+        Some(rs) if only_patch_cols is None => {
           let sc_idx = match entity_state_col_index(engine, spec) {
             Some(i) => i
             None => return None
+          }
+          // `B-05`: Populate real `cause_pk` for `MatchUpFk`, `MatchConst`, and `MatchByColEq(Const|Param)`
+          if cause_pk_col_sql == "''::text" && ad.cause_pks.length() == 1 {
+            cause_pk_col_sql = binder.bind_value(
+              "__rcpk_\{idx}",
+              @driver.SqlValue::Text(ad.cause_pks[0]),
+              hint_ty=Some(@ontology.ColumnValueType::Text),
+            )
           }
           let tag = d.transition_tag.unwrap_or(d.name)
           let cent = if d.cause_ent.length() == 0 {
@@ -3608,12 +3709,15 @@ fn prepare_flat_update_plan(
           })
           return_cause_pk_sql = Some(cause_pk_col_sql)
         }
-        None => ()
+        _ => ()
       }
     }
     Some(
       (
         branches,
+        additive_branches,
+        pre_ctes,
+        from_clause_sql,
         lateral_locks,
         binder.params,
         reached_spec_opt,
@@ -3624,6 +3728,9 @@ fn prepare_flat_update_plan(
 
   let (
     branches,
+    additive_branches,
+    pre_ctes,
+    from_clause_sql,
     lateral_locks,
     extra_params,
     reached_spec_opt,
@@ -3642,11 +3749,25 @@ fn prepare_flat_update_plan(
       }
     }
     match build_update_branches_for_slot(1, Some(anchor_key_cols)) {
-      Some((a_branches, _, a_params, _, _)) => {
+      Some(
+        (
+          a_branches,
+          a_add_branches,
+          a_pre_ctes,
+          a_from_clause,
+          _,
+          a_params,
+          _,
+          _,
+        ),
+      ) => {
         let asql = @sql_compiler.compile_group_anchor_from_src_update_sql(
           entity,
           ReadOnlyArray::from_array(a_branches),
           ReadOnlyArray::from_array(ivm_res.src_natural_key_anchors),
+          additive_branches=ReadOnlyArray::from_array(a_add_branches),
+          pre_ctes=ReadOnlyArray::from_array(a_pre_ctes),
+          from_clause_sql=a_from_clause,
         )
         Some((asql, a_params))
       }
@@ -3718,6 +3839,9 @@ fn prepare_flat_update_plan(
   let op = @sql_compiler.compile_set_update_with_change_op(
     spec,
     ReadOnlyArray::from_array(branches),
+    additive_branches=ReadOnlyArray::from_array(additive_branches),
+    pre_ctes=ReadOnlyArray::from_array(pre_ctes),
+    from_clause_sql~,
     reached_specs=ReadOnlyArray::from_array(reached_arr),
     ivm_ctes=ReadOnlyArray::from_array(ivm_res.ivm_ctes),
     ivm_host_entities=ReadOnlyArray::from_array(ivm_res.ivm_host_entities),
@@ -3817,6 +3941,8 @@ fn compute_needed_fold_entities(
             read_derived_cols[cr] = true
           }
         }
+      Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+        expr_collect_entities(expr, needed)
       _ => ()
     }
   }
@@ -4303,7 +4429,7 @@ fn compute_fold_entity_scopes(
               )
             }
           _ =>
-            if expr_has_db_read(row_id_expr) {
+            if expr_has_row_or_db_dep(row_id_expr) {
               full_load_ents[entity] = true
             } else {
               let v = eval_expr_checked(empty_view, row_id_expr, ectx)
@@ -4397,11 +4523,16 @@ fn compute_fold_entity_scopes(
           now_ms: input.now_ms,
         }
         scan_stmt_entity_cols(d.body, ectx, ad_idx, d.cause_ent, ad.cause_pks)
+        match d.order {
+          Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+            scan_expr_entity_cols(expr, ectx, ad_idx, d.cause_ent, ad.cause_pks)
+          _ => ()
+        }
         match d.match_spec {
           @ontology.MatchSpec::MatchConst(const_pk~) => add_pk(ent, const_pk)
           @ontology.MatchSpec::MatchBorn(id_expr~)
           | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
-            if expr_has_db_read(id_expr) {
+            if expr_has_row_or_db_dep(id_expr) {
               full_load_ents[ent] = true
             } else {
               let v = eval_expr_checked(empty_view, id_expr, ectx)
@@ -4566,6 +4697,7 @@ fn compute_fold_entity_scopes(
     stmt : @ontology.TransitionStmt,
     fk_col : String,
     ectx : EvalCtx,
+    has_own_pk : Bool,
     host_ent : String,
     cause_ent : String,
     cause_pks : Array[String],
@@ -4599,7 +4731,8 @@ fn compute_fold_entity_scopes(
                   )
                 }
                 _ => {
-                  if expr_has_db_read(expr) {
+                  if expr_has_db_read(expr) ||
+                    (!has_own_pk && expr_uses_target_pk(expr)) {
                     return false
                   }
                   let v = eval_expr_checked(empty_view, expr, ectx)
@@ -4618,17 +4751,20 @@ fn compute_fold_entity_scopes(
       }
       @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
         collect_static_fk_pks_from_stmt(
-          then_branch, fk_col, ectx, host_ent, cause_ent, cause_pks, ad_idx,
+          then_branch, fk_col, ectx, has_own_pk, host_ent, cause_ent, cause_pks,
+          ad_idx,
         ) &&
         collect_static_fk_pks_from_stmt(
-          else_branch, fk_col, ectx, host_ent, cause_ent, cause_pks, ad_idx,
+          else_branch, fk_col, ectx, has_own_pk, host_ent, cause_ent, cause_pks,
+          ad_idx,
         )
       @ontology.TransitionStmt::KeyOrBornBranch(on_existing~, on_born~) =>
         collect_static_fk_pks_from_stmt(
-          on_existing, fk_col, ectx, host_ent, cause_ent, cause_pks, ad_idx,
+          on_existing, fk_col, ectx, has_own_pk, host_ent, cause_ent, cause_pks,
+          ad_idx,
         ) &&
         collect_static_fk_pks_from_stmt(
-          on_born, fk_col, ectx, host_ent, cause_ent, cause_pks, ad_idx,
+          on_born, fk_col, ectx, has_own_pk, host_ent, cause_ent, cause_pks, ad_idx,
         )
     }
   }
@@ -4702,7 +4838,7 @@ fn compute_fold_entity_scopes(
                     }
                     for cpk in cause_list {
                       for item in items {
-                        let ectx : EvalCtx = {
+                        let base_ectx : EvalCtx = {
                           own_pk: "",
                           cause_pk: cpk,
                           params: input.params,
@@ -4710,10 +4846,36 @@ fn compute_fold_entity_scopes(
                           caller_id: input.caller_id,
                           now_ms: input.now_ms,
                         }
+                        let (resolved_own_pk, has_own_pk) : (String, Bool) = match
+                          ad.decl.match_spec {
+                          @ontology.MatchSpec::MatchConst(const_pk~) =>
+                            (const_pk, true)
+                          @ontology.MatchSpec::MatchBorn(id_expr~)
+                          | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+                            if !expr_has_row_or_db_dep(id_expr) {
+                              match
+                                sql_value_as_string(
+                                  eval_expr_checked(
+                                    empty_view, id_expr, base_ectx,
+                                  ),
+                                ) {
+                                Some(pk) => (pk, true)
+                                None => ("", false)
+                              }
+                            } else {
+                              ("", false)
+                            }
+                          _ => ("", false)
+                        }
+                        let ectx : EvalCtx = {
+                          ..base_ectx,
+                          own_pk: resolved_own_pk,
+                        }
                         if !collect_static_fk_pks_from_stmt(
                             ad.decl.body,
                             fk_col,
                             ectx,
+                            has_own_pk,
                             ent,
                             ad.decl.cause_ent,
                             ad.cause_pks,

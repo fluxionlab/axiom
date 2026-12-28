@@ -255,7 +255,7 @@ fn sql_value_eq_semantic(a : @driver.SqlValue, b : @driver.SqlValue) -> Bool {
     (@driver.SqlValue::Text(x), @driver.SqlValue::Text(y)) => x == y
     (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) => x == y
     _ =>
-      match (a.as_decimal_unscaled(), b.as_decimal_unscaled()) {
+      match (sql_value_as_decimal_pair(a), sql_value_as_decimal_pair(b)) {
         (Some((ua, sa)), Some((ub, sb))) => decimal_compare(ua, sa, ub, sb) == 0
         _ => a == b
       }

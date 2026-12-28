@@ -594,16 +594,22 @@ fn eval_derived_def_on_state(
                   }
                 }
                 if is_dec {
-                  let init_dec = match base_v.as_decimal_unscaled() {
+                  let target_scale = match
+                    engine.col_types.get(@ontology.ColRef::new(host_ent, dcol)) {
+                    Some(@ontology.ColumnValueType::Decimal(scale~, ..)) =>
+                      scale
+                    _ => 0
+                  }
+                  let init_dec = match sql_value_as_decimal_pair(base_v) {
                     Some(p) => p
-                    None => (@bigint.BigInt::from_int(0), 0)
+                    None => (@bigint.BigInt::from_int(0), target_scale)
                   }
                   let mut acc_u = init_dec.0
                   let mut acc_sc = init_dec.1
                   for sid in touched_src {
                     match contrib_on(orig_s0, sid) {
                       Some(ov) =>
-                        match ov.as_decimal_unscaled() {
+                        match sql_value_as_decimal_pair(ov) {
                           Some((u, sc)) => {
                             let (nu, nsc) = decimal_add(acc_u, acc_sc, -u, sc)
                             acc_u = nu
@@ -615,7 +621,7 @@ fn eval_derived_def_on_state(
                     }
                     match contrib_on(st, sid) {
                       Some(nv) =>
-                        match nv.as_decimal_unscaled() {
+                        match sql_value_as_decimal_pair(nv) {
                           Some((u, sc)) => {
                             let (nu, nsc) = decimal_add(acc_u, acc_sc, u, sc)
                             acc_u = nu
@@ -626,10 +632,20 @@ fn eval_derived_def_on_state(
                       None => ()
                     }
                   }
-                  return @driver.SqlValue::decimal_from_unscaled(
-                    acc_u,
-                    scale=acc_sc,
-                  )
+                  if acc_sc == target_scale {
+                    return @driver.SqlValue::decimal_from_unscaled(
+                      acc_u,
+                      scale=target_scale,
+                    )
+                  } else {
+                    return decimal_div_round_bigint(
+                      acc_u,
+                      acc_sc,
+                      1L,
+                      target_scale,
+                      @ontology.RoundingMode::HalfUp,
+                    )
+                  }
                 } else {
                   let mut acc_i = sql_value_as_int64(base_v).unwrap_or(0L)
                   for sid in touched_src {
@@ -1345,7 +1361,21 @@ fn eval_binary_op(
           } else {
             @driver.SqlValue::Int(a % b)
           }
-        _ => @driver.SqlValue::Null
+        _ =>
+          match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
+            (Some((ua, sa)), Some((ub, sb))) => {
+              let zero = @bigint.BigInt::from_int(0)
+              if ub == zero {
+                @driver.SqlValue::Null
+              } else {
+                let m = if sa > sb { sa } else { sb }
+                let ea = if sa < m { ua * pow10_bigint(m - sa) } else { ua }
+                let eb = if sb < m { ub * pow10_bigint(m - sb) } else { ub }
+                @driver.SqlValue::decimal_from_unscaled(ea % eb, scale=m)
+              }
+            }
+            _ => @driver.SqlValue::Null
+          }
       }
     @ontology.BinaryOp::Lt
     | @ontology.BinaryOp::Lte
@@ -1360,7 +1390,7 @@ fn eval_binary_op(
         (@driver.SqlValue::Text(a), @driver.SqlValue::Text(b)) =>
           Some(a.lexical_compare(b))
         _ =>
-          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+          match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
               Some(decimal_compare(ua, sa, ub, sb))
             _ => None
@@ -1384,13 +1414,15 @@ fn eval_binary_op(
       match (lv, rv) {
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(if a < b { a } else { b })
+        (@driver.SqlValue::Text(a), @driver.SqlValue::Text(b)) =>
+          @driver.SqlValue::Text(if a.lexical_compare(b) <= 0 { a } else { b })
         _ =>
-          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+          match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
               if decimal_compare(ua, sa, ub, sb) <= 0 {
-                lv
+                @driver.SqlValue::decimal_from_unscaled(ua, scale=sa)
               } else {
-                rv
+                @driver.SqlValue::decimal_from_unscaled(ub, scale=sb)
               }
             _ => @driver.SqlValue::Null
           }
@@ -1399,13 +1431,15 @@ fn eval_binary_op(
       match (lv, rv) {
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(if a > b { a } else { b })
+        (@driver.SqlValue::Text(a), @driver.SqlValue::Text(b)) =>
+          @driver.SqlValue::Text(if a.lexical_compare(b) >= 0 { a } else { b })
         _ =>
-          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+          match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
               if decimal_compare(ua, sa, ub, sb) >= 0 {
-                lv
+                @driver.SqlValue::decimal_from_unscaled(ua, scale=sa)
               } else {
-                rv
+                @driver.SqlValue::decimal_from_unscaled(ub, scale=sb)
               }
             _ => @driver.SqlValue::Null
           }
@@ -1474,7 +1508,8 @@ fn eval_expr_checked(
     }
     @ontology.Expr::Binary(op, lhs, rhs) =>
       match op {
-        // Short-circuit evaluation matches Python `and`/`or` (required for Scenario 84!)
+        // Short-circuit + SQL 3VL (`FALSE AND _` short-circuits for Scenario 84;
+        // `NULL AND FALSE => FALSE`, `NULL OR TRUE => TRUE`, `B-04`)
         @ontology.BinaryOp::And => {
           let lv = eval_expr_checked(view, lhs, ctx)
           match sql_value_as_bool(lv) {
@@ -1486,7 +1521,13 @@ fn eval_expr_checked(
                 None => @driver.SqlValue::Null
               }
             }
-            None => @driver.SqlValue::Null
+            None => {
+              let rv = eval_expr_checked(view, rhs, ctx)
+              match sql_value_as_bool(rv) {
+                Some(false) => @driver.SqlValue::Bool(false)
+                _ => @driver.SqlValue::Null
+              }
+            }
           }
         }
         @ontology.BinaryOp::Or => {
@@ -1500,7 +1541,13 @@ fn eval_expr_checked(
                 None => @driver.SqlValue::Null
               }
             }
-            None => @driver.SqlValue::Null
+            None => {
+              let rv = eval_expr_checked(view, rhs, ctx)
+              match sql_value_as_bool(rv) {
+                Some(true) => @driver.SqlValue::Bool(true)
+                _ => @driver.SqlValue::Null
+              }
+            }
           }
         }
         @ontology.BinaryOp::Coalesce => {

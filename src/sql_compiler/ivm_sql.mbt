@@ -113,33 +113,54 @@ pub fn compile_group_anchor_from_src_update_sql(
   source_entity : String,
   branches : ReadOnlyArray[SetBranchSpec],
   targets : ReadOnlyArray[NaturalKeyAnchorTarget],
+  additive_branches~ : ReadOnlyArray[SetBranchSpec] = ReadOnlyArray::from_array([],
+  ),
+  pre_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  from_clause_sql~ : String = "",
 ) -> String {
   let src_tbl = quote_pg_ident(source_entity)
   let where_buf = StringBuilder()
-  if branches.length() == 0 {
+  if branches.length() == 0 && additive_branches.length() == 0 {
     where_buf.write_string("FALSE")
   } else {
+    let mut wrote_any = false
     for i = 0; i < branches.length(); i = i + 1 {
-      if i > 0 {
+      if wrote_any {
         where_buf.write_string(" OR ")
       }
       where_buf.write_string("(\{branches[i].predicate_sql})")
+      wrote_any = true
+    }
+    for i = 0; i < additive_branches.length(); i = i + 1 {
+      if wrote_any {
+        where_buf.write_string(" OR ")
+      }
+      where_buf.write_string("(\{additive_branches[i].predicate_sql})")
+      wrote_any = true
     }
   }
   let where_sql = where_buf.to_string()
 
   fn new_col_sql(col_name : String) -> String {
     let q = quote_pg_ident(col_name)
-    let mut has_assign = false
+    let mut has_set = false
     for br in branches {
       for a in br.col_assignments {
         if a.0 == col_name {
-          has_assign = true
+          has_set = true
           break
         }
       }
     }
-    if !has_assign {
+    let add_pairs : Array[(String, String)] = []
+    for abr in additive_branches {
+      for a in abr.col_assignments {
+        if a.0 == col_name {
+          add_pairs.push((abr.predicate_sql, a.1))
+        }
+      }
+    }
+    if !has_set && add_pairs.length() == 0 {
       return "t.\{q}"
     }
     let sb = StringBuilder()
@@ -151,8 +172,22 @@ pub fn compile_group_anchor_from_src_update_sql(
         }
       }
     }
+    append_additive_col_sum_sql(sb, q, add_pairs)
     sb.write_string(" ELSE t.\{q} END)")
     sb.to_string()
+  }
+
+  let from_extra = if from_clause_sql.length() > 0 {
+    let stripped = if from_clause_sql.has_prefix("FROM ") {
+      from_clause_sql
+      .clamped_view(start=5, end=from_clause_sql.length())
+      .to_owned()
+    } else {
+      from_clause_sql
+    }
+    ", \{stripped}"
+  } else {
+    ""
   }
 
   let union_parts : Array[String] = []
@@ -181,12 +216,12 @@ pub fn compile_group_anchor_from_src_update_sql(
     }
     let old_hash = "encode(sha256(convert_to(\{pg_escaped_tuple_expr(old_exprs)}, 'UTF8')), 'hex')"
     union_parts.push(
-      "SELECT \{aid_lit}::text AS agg_id, \{old_hash} AS group_key_hash FROM \{src_tbl} AS t WHERE (\{where_sql}) AND (\{old_nn.to_string()})",
+      "SELECT \{aid_lit}::text AS agg_id, \{old_hash} AS group_key_hash FROM \{src_tbl} AS t\{from_extra} WHERE (\{where_sql}) AND (\{old_nn.to_string()})",
     )
     if any_key_changed {
       let new_hash = "encode(sha256(convert_to(\{pg_escaped_tuple_expr(new_exprs)}, 'UTF8')), 'hex')"
       union_parts.push(
-        "SELECT \{aid_lit}::text AS agg_id, \{new_hash} AS group_key_hash FROM \{src_tbl} AS t WHERE (\{where_sql}) AND (\{new_nn.to_string()})",
+        "SELECT \{aid_lit}::text AS agg_id, \{new_hash} AS group_key_hash FROM \{src_tbl} AS t\{from_extra} WHERE (\{where_sql}) AND (\{new_nn.to_string()})",
       )
     }
   }
@@ -198,7 +233,21 @@ pub fn compile_group_anchor_from_src_update_sql(
     }
     ubuf.write_string(union_parts[i])
   }
-  "INSERT INTO \"_GroupAnchor_\" (\"agg_id\", \"group_key_hash\", \"_version\") SELECT u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\", 1 FROM (\{ubuf.to_string()}) AS u GROUP BY u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\" ORDER BY u.agg_id COLLATE \"C\" ASC, u.group_key_hash COLLATE \"C\" ASC ON CONFLICT (\"agg_id\", \"group_key_hash\") DO UPDATE SET \"_version\" = \"_GroupAnchor_\".\"_version\" + 1"
+  let cte_prefix = if pre_ctes.length() > 0 {
+    let cb = StringBuilder()
+    cb.write_string("WITH ")
+    for i = 0; i < pre_ctes.length(); i = i + 1 {
+      if i > 0 {
+        cb.write_string(", ")
+      }
+      cb.write_string(pre_ctes[i])
+    }
+    cb.write_string(" ")
+    cb.to_string()
+  } else {
+    ""
+  }
+  "\{cte_prefix}INSERT INTO \"_GroupAnchor_\" (\"agg_id\", \"group_key_hash\", \"_version\") SELECT u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\", 1 FROM (\{ubuf.to_string()}) AS u GROUP BY u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\" ORDER BY u.agg_id COLLATE \"C\" ASC, u.group_key_hash COLLATE \"C\" ASC ON CONFLICT (\"agg_id\", \"group_key_hash\") DO UPDATE SET \"_version\" = \"_GroupAnchor_\".\"_version\" + 1"
 }
 
 ///|
@@ -2807,7 +2856,7 @@ fn compile_plan_time_branches_for_entity(
                 param_slots~,
                 target_div_scale~,
               )
-              "(t.\{quote_pg_ident(p.col())} + (\{d}))"
+              "(COALESCE(t.\{quote_pg_ident(p.col())}, 0) + (\{d}))"
             }
             @ontology.FieldPatchKind::SetState(state~) =>
               quote_pg_literal(state)
