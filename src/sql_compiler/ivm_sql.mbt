@@ -149,6 +149,187 @@ pub fn compile_same_row_scalar_cols_refresh_sql(
 }
 
 ///|
+/// Descriptor for one cross-table single-FK `Count`/`Sum` `GroupAggregate` column on a shared host entity.
+#derive(Eq, Debug)
+pub(all) struct HostGroupAggSpec {
+  derived_col : String
+  child_fk_col : String
+  parent_ref_col : String
+  agg : @ontology.AggOp
+  filter : @ontology.Expr?
+  is_decimal : Bool
+}
+
+///|
+/// Compiles a merged cross-table single-FK `Count`/`Sum` delta IVM CTE pair (`ivm_d_<idx>`, `ivm_u_<idx>`)
+/// that updates ALL affected `GroupAggregate` columns on `host_entity` in ONE SINGLE `UPDATE "<host>"` CTE,
+/// preventing PostgreSQL 18 sibling same-table `UPDATE` CTE silent column drops (`DEF-C20-01`).
+/// Supports same-FK multi-aggregate (`Count` + `Sum`), dual-FK (`buyer_id` / `seller_id`), and
+/// mixed `parent_ref_col` (`id` + alternate unique column) targeting the same host entity.
+pub fn compile_merged_host_ivm_delta_cte(
+  cte_idx : Int32,
+  is_birth : Bool,
+  source_spec : @ontology.EntitySpec,
+  host_entity : String,
+  aggs : ReadOnlyArray[HostGroupAggSpec],
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> String? {
+  let n = aggs.length()
+  if n == 0 {
+    return None
+  }
+  let src_cols = non_derived_columns(source_spec)
+  let col_idx_map : Map[String, Int32] = Map([])
+  let old_subst : Map[String, String] = Map([])
+  let new_subst : Map[String, String] = Map([])
+  for i = 0; i < src_cols.length(); i = i + 1 {
+    let cname = src_cols[i].name
+    col_idx_map[cname] = i
+    old_subst[cname] = "u._old_\{i}"
+    new_subst[cname] = "u._new_\{i}"
+  }
+
+  // Check if all aggregates target the exact same `parent_ref_col` on `host_entity`
+  let first_pref = aggs[0].parent_ref_col
+  let mut all_same_pref = true
+  for j = 1; j < n; j = j + 1 {
+    if aggs[j].parent_ref_col != first_pref {
+      all_same_pref = false
+      break
+    }
+  }
+
+  let src_cte = if is_birth { "ins" } else { "upd" }
+  let host_tbl = quote_pg_ident(host_entity)
+  let union_parts : Array[String] = []
+  let casts : Array[String] = []
+  for j = 0; j < n; j = j + 1 {
+    casts.push(if aggs[j].is_decimal { "numeric" } else { "bigint" })
+  }
+
+  for j = 0; j < n; j = j + 1 {
+    let ag = aggs[j]
+    let fk_idx = match col_idx_map.get(ag.child_fk_col) {
+      Some(i) => i
+      None => return None
+    }
+    let new_val_sql = match ag.agg {
+      @ontology.AggOp::Count => "1::bigint"
+      @ontology.AggOp::Sum(expr) =>
+        compile_expr_sql(expr, table_alias="u", col_types~, subst_map=new_subst)
+      _ => return None
+    }
+    let old_val_sql = match ag.agg {
+      @ontology.AggOp::Count => "(-1)::bigint"
+      @ontology.AggOp::Sum(expr) => {
+        let e = compile_expr_sql(
+          expr,
+          table_alias="u",
+          col_types~,
+          subst_map=old_subst,
+        )
+        "(-(\{e}))"
+      }
+      _ => return None
+    }
+    let new_filter_sql = match ag.filter {
+      Some(f) => {
+        let fs = compile_expr_sql(
+          f,
+          table_alias="u",
+          col_types~,
+          subst_map=new_subst,
+        )
+        " AND ((\{fs}) IS TRUE)"
+      }
+      None => ""
+    }
+    let old_filter_sql = match ag.filter {
+      Some(f) => {
+        let fs = compile_expr_sql(
+          f,
+          table_alias="u",
+          col_types~,
+          subst_map=old_subst,
+        )
+        " AND ((\{fs}) IS TRUE)"
+      }
+      None => ""
+    }
+
+    // Build delta column list where slot `j` carries the delta and all other slots are `0::<cast>`
+    fn build_branch_sql(
+      is_old : Bool,
+      val_sql : String,
+      flt_sql : String,
+    ) -> String {
+      let fk_expr = if is_old { "u._old_\{fk_idx}" } else { "u._new_\{fk_idx}" }
+      let need_host_join = !all_same_pref && ag.parent_ref_col != "id"
+      let key_expr = if need_host_join {
+        "_h.\"id\"::text"
+      } else {
+        "\{fk_expr}::text"
+      }
+      let from_clause = if need_host_join {
+        let pref_q = quote_pg_ident(ag.parent_ref_col)
+        "FROM \{src_cte} AS u JOIN \{host_tbl} AS _h ON _h.\{pref_q} = \{fk_expr}::text"
+      } else {
+        "FROM \{src_cte} AS u"
+      }
+      let sb = StringBuilder()
+      sb.write_string("SELECT \{key_expr} AS ref_k")
+      for k = 0; k < n; k = k + 1 {
+        if k == j {
+          sb.write_string(", (\{val_sql})::\{casts[k]} AS d\{k}")
+        } else {
+          sb.write_string(", 0::\{casts[k]} AS d\{k}")
+        }
+      }
+      sb.write_string(" \{from_clause} WHERE \{fk_expr} IS NOT NULL\{flt_sql}")
+      sb.to_string()
+    }
+
+    if !is_birth {
+      union_parts.push(build_branch_sql(true, old_val_sql, old_filter_sql))
+    }
+    union_parts.push(build_branch_sql(false, new_val_sql, new_filter_sql))
+  }
+
+  let union_buf = StringBuilder()
+  for i = 0; i < union_parts.length(); i = i + 1 {
+    if i > 0 {
+      union_buf.write_string(" UNION ALL ")
+    }
+    union_buf.write_string(union_parts[i])
+  }
+
+  let sel_buf = StringBuilder()
+  let having_buf = StringBuilder()
+  let set_buf = StringBuilder()
+  for j = 0; j < n; j = j + 1 {
+    sel_buf.write_string(
+      ", COALESCE(SUM(_raw.d\{j}), 0)::\{casts[j]} AS td\{j}",
+    )
+    if j > 0 {
+      having_buf.write_string(" OR ")
+      set_buf.write_string(", ")
+    }
+    having_buf.write_string("COALESCE(SUM(_raw.d\{j}), 0) <> 0")
+    let dcol = quote_pg_ident(aggs[j].derived_col)
+    set_buf.write_string("\{dcol} = COALESCE(h.\{dcol}, 0) + _d.td\{j}")
+  }
+
+  let join_col = if all_same_pref {
+    quote_pg_ident(first_pref)
+  } else {
+    "\"id\""
+  }
+  Some(
+    "ivm_d_\{cte_idx} AS (SELECT _raw.ref_k\{sel_buf.to_string()} FROM (\{union_buf.to_string()}) AS _raw GROUP BY _raw.ref_k HAVING \{having_buf.to_string()}), ivm_u_\{cte_idx} AS (UPDATE \{host_tbl} AS h SET \{set_buf.to_string()} FROM ivm_d_\{cte_idx} AS _d WHERE h.\{join_col} = _d.ref_k)",
+  )
+}
+
+///|
 /// Compiles a cross-table single-FK `Count`/`Sum` delta IVM CTE pair (`ivm_d_<idx>`, `ivm_u_<idx>`)
 /// directly consuming the `OLD`/`NEW` columns projected by `upd` (or `NEW` columns of `ins` for births)
 /// inside `SetUpdateWithChange` / `SetBirthWithChange` so multi-row set DML + IVM runs in 1 SQL stmt.
@@ -165,80 +346,15 @@ pub fn compile_set_ivm_delta_cte(
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   is_decimal~ : Bool = false,
 ) -> String? {
-  let src_cols = non_derived_columns(source_spec)
-  let mut fk_idx : Int32 = -1
-  let old_subst : Map[String, String] = Map([])
-  let new_subst : Map[String, String] = Map([])
-  for i = 0; i < src_cols.length(); i = i + 1 {
-    let cname = src_cols[i].name
-    if cname == child_fk_col {
-      fk_idx = i
-    }
-    old_subst[cname] = "u._old_\{i}"
-    new_subst[cname] = "u._new_\{i}"
-  }
-  if fk_idx < 0 {
-    return None
-  }
-  let src_cte = if is_birth { "ins" } else { "upd" }
-  let delta_cast = if is_decimal { "numeric" } else { "bigint" }
-  let host_tbl = quote_pg_ident(host_entity)
-  let dcol = quote_pg_ident(derived_col)
-  let pref = quote_pg_ident(parent_ref_col)
-
-  let new_val_sql = match agg {
-    @ontology.AggOp::Count => "1::bigint"
-    @ontology.AggOp::Sum(expr) =>
-      compile_expr_sql(expr, table_alias="u", col_types~, subst_map=new_subst)
-    _ => return None
-  }
-  let old_val_sql = match agg {
-    @ontology.AggOp::Count => "(-1)::bigint"
-    @ontology.AggOp::Sum(expr) => {
-      let e = compile_expr_sql(
-        expr,
-        table_alias="u",
-        col_types~,
-        subst_map=old_subst,
-      )
-      "(-(\{e}))"
-    }
-    _ => return None
-  }
-  let new_filter_sql = match filter {
-    Some(f) => {
-      let fs = compile_expr_sql(
-        f,
-        table_alias="u",
-        col_types~,
-        subst_map=new_subst,
-      )
-      " AND ((\{fs}) IS TRUE)"
-    }
-    None => ""
-  }
-  let old_filter_sql = match filter {
-    Some(f) => {
-      let fs = compile_expr_sql(
-        f,
-        table_alias="u",
-        col_types~,
-        subst_map=old_subst,
-      )
-      " AND ((\{fs}) IS TRUE)"
-    }
-    None => ""
-  }
-
-  let new_part = "SELECT u._new_\{fk_idx}::text AS ref_k, (\{new_val_sql})::\{delta_cast} AS delta FROM \{src_cte} AS u WHERE u._new_\{fk_idx} IS NOT NULL\{new_filter_sql}"
-  let union_body = if is_birth {
-    new_part
-  } else {
-    let old_part = "SELECT u._old_\{fk_idx}::text AS ref_k, (\{old_val_sql})::\{delta_cast} AS delta FROM \{src_cte} AS u WHERE u._old_\{fk_idx} IS NOT NULL\{old_filter_sql}"
-    "\{old_part} UNION ALL \{new_part}"
-  }
-  Some(
-    "ivm_d_\{cte_idx} AS (SELECT _raw.ref_k, SUM(_raw.delta)::\{delta_cast} AS total_delta FROM (\{union_body}) AS _raw GROUP BY _raw.ref_k HAVING SUM(_raw.delta) <> 0), ivm_u_\{cte_idx} AS (UPDATE \{host_tbl} AS h SET \{dcol} = COALESCE(h.\{dcol}, 0) + _d.total_delta FROM ivm_d_\{cte_idx} AS _d WHERE h.\{pref} = _d.ref_k)",
+  compile_merged_host_ivm_delta_cte(
+    cte_idx,
+    is_birth,
+    source_spec,
+    host_entity,
+    ReadOnlyArray::from_array([
+      { derived_col, child_fk_col, parent_ref_col, agg, filter, is_decimal, },
+    ]),
+    col_types,
   )
 }
 

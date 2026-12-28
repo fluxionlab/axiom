@@ -53,6 +53,8 @@ pub fn compile_lookup_refresh_op(String, String, String, String, String, String)
 
 pub fn compile_lookup_reverse_refresh_sql(String, String, String, String, String, String) -> String
 
+pub fn compile_merged_host_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, ReadOnlyArray[HostGroupAggSpec], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String?
+
 pub fn compile_mixed_fold_set_single_publish_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec]) -> SqlPlanOp
 
 pub fn compile_ordered_lateral_lock_op(String, ref_col? : String, for_share? : Bool) -> SqlPlanOp
@@ -104,6 +106,16 @@ pub(all) struct CompiledSqlBundle {
   interaction_ops : ReadOnlyArray[(String, ReadOnlyArray[SqlPlanOp])]
   has_deferred_constraints : Bool
   internal_seal : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostGroupAggSpec {
+  derived_col : String
+  child_fk_col : String
+  parent_ref_col : String
+  agg : @ontology.AggOp
+  filter : @ontology.Expr?
+  is_decimal : Bool
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)

@@ -1003,15 +1003,11 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
 }
 
 ///|
-/// Executes the 2-statement mixed fold + set single-publish protocol (`FoldStageUpsert` +
-/// `MixedFoldSetSinglePublish`) on PostgreSQL 18 (D-04.4):
-/// - Unconditionally executes both statements even when `births` and `updates` are empty (`M == 0`)
-///   so `sql_count`, `bound_param_count`, and normalized SQL templates remain 100% constant across
-///   `M in {0, 1, 20, 1000}`.
-/// - Projects EVERY non-derived column of `entity` into `_Change_` with `OLD IS DISTINCT FROM NEW`.
-pub async fn Engine::execute_mixed_fold_set_publish_in_tx(
+/// Internal helper executing the 2-statement mixed fold + set single-publish protocol and
+/// returning `(_row_id, _kind, _new_ver)` from PostgreSQL `RETURNING` so Mode B propagates
+/// exact versions without any extra `SELECT COALESCE(MAX("_version"), 0)` (`DEF-C20-03`).
+async fn Engine::execute_mixed_fold_set_publish_with_versions_in_tx(
   self : Engine,
-  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity : String,
   layer : Int32,
@@ -1019,7 +1015,7 @@ pub async fn Engine::execute_mixed_fold_set_publish_in_tx(
   fold_updates : Array[(String, Map[String, @driver.SqlValue])],
   set_branches : ReadOnlyArray[@sql_compiler.SetBranchSpec],
   extra_set_params~ : Array[@driver.SqlValue] = [],
-) -> Array[(String, String)] raise EngineError {
+) -> Array[(String, String, Int64)] raise EngineError {
   let spec = match self.entity_map.get(entity) {
     Some(s) => s
     None => raise EngineError::UnknownEntity(entity~)
@@ -1111,13 +1107,51 @@ pub async fn Engine::execute_mixed_fold_set_publish_in_tx(
   let rows = tx.query(pub_sql, pub_params) catch {
     err => raise map_tx_error(err, tx, during_commit=false)
   }
-  let out : Array[(String, String)] = []
+  let out : Array[(String, String, Int64)] = []
   for r in rows {
     match (r.get_at(0), r.get_at(1)) {
-      (Some(@driver.SqlValue::Text(rid)), Some(@driver.SqlValue::Text(kind))) =>
-        out.push((rid, kind))
+      (Some(@driver.SqlValue::Text(rid)), Some(@driver.SqlValue::Text(kind))) => {
+        let ver = sql_value_as_int64(
+          r.get_at(2).unwrap_or(@driver.SqlValue::Int(0L)),
+        ).unwrap_or(0L)
+        out.push((rid, kind, ver))
+      }
       _ => ()
     }
+  }
+  out
+}
+
+///|
+/// Executes the 2-statement mixed fold + set single-publish protocol (`FoldStageUpsert` +
+/// `MixedFoldSetSinglePublish`) on PostgreSQL 18 (D-04.4):
+/// - Unconditionally executes both statements even when `births` and `updates` are empty (`M == 0`)
+///   so `sql_count`, `bound_param_count`, and normalized SQL templates remain 100% constant across
+///   `M in {0, 1, 20, 1000}`.
+/// - Projects EVERY non-derived column of `entity` into `_Change_` with `OLD IS DISTINCT FROM NEW`.
+pub async fn Engine::execute_mixed_fold_set_publish_in_tx(
+  self : Engine,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  entity : String,
+  layer : Int32,
+  fold_births : Array[(String, Map[String, @driver.SqlValue])],
+  fold_updates : Array[(String, Map[String, @driver.SqlValue])],
+  set_branches : ReadOnlyArray[@sql_compiler.SetBranchSpec],
+  extra_set_params~ : Array[@driver.SqlValue] = [],
+) -> Array[(String, String)] raise EngineError {
+  let rows = self.execute_mixed_fold_set_publish_with_versions_in_tx(
+    tx,
+    entity,
+    layer,
+    fold_births,
+    fold_updates,
+    set_branches,
+    extra_set_params~,
+  )
+  let out : Array[(String, String)] = []
+  for r in rows {
+    out.push((r.0, r.1))
   }
   out
 }
@@ -1242,6 +1276,13 @@ fn try_compile_war_sibling_cte_layer(
     let branches : Array[@sql_compiler.SetBranchSpec] = []
     for d in by_ent[ent] {
       binder.bind_stmt_params(d.body, input, param_types)
+      if stmt_uses_cause_pk(d.body) {
+        let _ = binder.bind_value(
+          "__cause_pk",
+          @driver.SqlValue::Text(""),
+          hint_ty=Some(@ontology.ColumnValueType::Text),
+        )
+      }
       let pk = match d.match_spec {
         @ontology.MatchSpec::MatchConst(const_pk~) => const_pk
         _ => return None
@@ -1460,6 +1501,13 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
       return false
     }
     set_binder.bind_stmt_params(sd.body, input, param_types)
+    if stmt_uses_cause_pk(sd.body) {
+      let _ = set_binder.bind_value(
+        "__cause_pk",
+        @driver.SqlValue::Text(""),
+        hint_ty=Some(@ontology.ColumnValueType::Text),
+      )
+    }
     let base_pred = match sd.match_spec {
       @ontology.MatchSpec::MatchConst(const_pk~) =>
         "t.\"id\" = \{@sql_compiler.quote_pg_literal(const_pk)}"
@@ -1481,6 +1529,13 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
               return false
             }
             set_binder.bind_expr_params(ef, input, param_types)
+            if expr_uses_cause_pk(ef) {
+              let _ = set_binder.bind_value(
+                "__cause_pk",
+                @driver.SqlValue::Text(""),
+                hint_ty=Some(@ontology.ColumnValueType::Text),
+              )
+            }
             let ef_sql = @sql_compiler.compile_expr_sql(
               ef,
               table_alias="t",
@@ -1708,9 +1763,9 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     }
   }
 
-  // Statements 2 & 3: FoldStageUpsert + MixedFoldSetSinglePublish (with `$4+` bound set params)
-  let pub_rows = self.execute_mixed_fold_set_publish_in_tx(
-    @kernel.Cap::mint(),
+  // Statements 2 & 3: FoldStageUpsert + MixedFoldSetSinglePublish (with `$4+` bound set params
+  // and full `_new_ver` propagation so `UpdatedVersion` issues 0 extra SELECTs, `DEF-C20-03`)
+  let pub_rows = self.execute_mixed_fold_set_publish_with_versions_in_tx(
     tx,
     mixed_ent,
     0,
@@ -1725,7 +1780,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
       updated_max_version_by_ent,
       mixed_ent,
       pr.0,
-      0L,
+      pr.2,
     )
   }
   true

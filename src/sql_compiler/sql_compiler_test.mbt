@@ -334,3 +334,175 @@ test "mixed_fold_set and gate: IS NOT TRUE and full non-derived _Change_ project
   let _ = s_a
   let _ = s_b
 }
+
+///|
+fn count_substring(haystack : String, needle : String) -> Int32 {
+  if needle.length() == 0 {
+    return 0
+  }
+  let mut count : Int32 = 0
+  let mut i = 0
+  while i + needle.length() <= haystack.length() {
+    let slice = haystack
+      .clamped_view(start=i, end=i + needle.length())
+      .to_owned()
+    if slice == needle {
+      count = count + 1
+      i = i + needle.length()
+    } else {
+      i = i + 1
+    }
+  }
+  count
+}
+
+///|
+test "def_c20_01: merged multi-aggregate IVM emits strictly one UPDATE CTE per business host table in WITH" {
+  let (auth_deal, _ent_deal, (_buyer, _seller, d_code, d_st, d_amt)) = @ontology.define_entity(
+    ScBooking::Witness,
+    "deal",
+    fn(m) {
+      let buyer = m.fact_string("buyer_id")
+      let seller = m.fact_string("seller_id")
+      let code = m.fact_string("host_code")
+      let st = m.state_col("state", states=["open", "closed"], initial_states=[
+        "open",
+      ])
+      let amt = m.fact_int("amt")
+      (buyer, seller, code, st, amt)
+    },
+  )
+  let _ = d_code
+  let deal_spec = auth_deal.build_spec()
+  let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([
+    (@ontology.ColRef::new("deal", "buyer_id"), @ontology.ColumnValueType::Text),
+    (
+      @ontology.ColRef::new("deal", "seller_id"),
+      @ontology.ColumnValueType::Text,
+    ),
+    (
+      @ontology.ColRef::new("deal", "host_code"),
+      @ontology.ColumnValueType::Text,
+    ),
+    (@ontology.ColRef::new("deal", "state"), @ontology.ColumnValueType::Text),
+    (@ontology.ColRef::new("deal", "amt"), @ontology.ColumnValueType::Int64),
+  ])
+  let open_filter = Some(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.field_expr(d_st),
+      @ontology.Expr::LitString("open"),
+    ),
+  )
+
+  // 1. Same-FK + Dual-FK targeting same host `acct` on `parent_ref_col = "id"`
+  let merged_same_pref = @sql_compiler.compile_merged_host_ivm_delta_cte(
+    0,
+    false,
+    deal_spec,
+    "acct",
+    ReadOnlyArray::from_array([
+      {
+        derived_col: "buy_cnt",
+        child_fk_col: "buyer_id",
+        parent_ref_col: "id",
+        agg: @ontology.AggOp::Count,
+        filter: open_filter,
+        is_decimal: false,
+      },
+      {
+        derived_col: "buy_sum",
+        child_fk_col: "buyer_id",
+        parent_ref_col: "id",
+        agg: @ontology.AggOp::Sum(@ontology.field_expr(d_amt)),
+        filter: open_filter,
+        is_decimal: false,
+      },
+      {
+        derived_col: "sell_cnt",
+        child_fk_col: "seller_id",
+        parent_ref_col: "id",
+        agg: @ontology.AggOp::Count,
+        filter: open_filter,
+        is_decimal: false,
+      },
+    ]),
+    col_types,
+  )
+  match merged_same_pref {
+    Some(cte_sql) => {
+      let upd_op = @sql_compiler.compile_set_update_with_change_op(
+        deal_spec,
+        ReadOnlyArray::from_array([
+          {
+            predicate_sql: "t.\"state\" = 'open'",
+            col_assignments: ReadOnlyArray::from_array([("state", "'closed'")]),
+          },
+        ]),
+        ivm_ctes=ReadOnlyArray::from_array([cte_sql]),
+      )
+      match upd_op {
+        @sql_compiler.SqlPlanOp::SetUpdateWithChange(sql~, ..) => {
+          // Strictly 1 UPDATE per business table in the top-level WITH!
+          assert_eq(count_substring(sql, "UPDATE \"deal\""), 1)
+          assert_eq(count_substring(sql, "UPDATE \"acct\""), 1)
+          assert_true(
+            sql.contains("\"buy_cnt\" = COALESCE(h.\"buy_cnt\", 0) + _d.td0"),
+          )
+          assert_true(
+            sql.contains("\"buy_sum\" = COALESCE(h.\"buy_sum\", 0) + _d.td1"),
+          )
+          assert_true(
+            sql.contains("\"sell_cnt\" = COALESCE(h.\"sell_cnt\", 0) + _d.td2"),
+          )
+        }
+        _ => fail("expected SetUpdateWithChange")
+      }
+    }
+    None => fail("expected Some merged IVM CTE")
+  }
+
+  // 2. Mixed `parent_ref_col` (`id` + `code`) targeting the SAME host `acct` on SetBirthWithChange
+  let merged_mixed_pref = @sql_compiler.compile_merged_host_ivm_delta_cte(
+    0,
+    true,
+    deal_spec,
+    "acct",
+    ReadOnlyArray::from_array([
+      {
+        derived_col: "buy_cnt",
+        child_fk_col: "buyer_id",
+        parent_ref_col: "id",
+        agg: @ontology.AggOp::Count,
+        filter: open_filter,
+        is_decimal: false,
+      },
+      {
+        derived_col: "code_cnt",
+        child_fk_col: "host_code",
+        parent_ref_col: "code",
+        agg: @ontology.AggOp::Count,
+        filter: open_filter,
+        is_decimal: false,
+      },
+    ]),
+    col_types,
+  )
+  match merged_mixed_pref {
+    Some(cte_sql) => {
+      let birth_op = @sql_compiler.compile_set_birth_with_change_op(
+        deal_spec,
+        ivm_ctes=ReadOnlyArray::from_array([cte_sql]),
+      )
+      match birth_op {
+        @sql_compiler.SqlPlanOp::SetBirthWithChange(sql~, ..) => {
+          assert_eq(count_substring(sql, "UPDATE \"acct\""), 1)
+          assert_true(sql.contains("WHERE h.\"id\" = _d.ref_k"))
+          assert_true(sql.contains("JOIN \"acct\" AS _h ON _h.\"code\""))
+        }
+        _ => fail("expected SetBirthWithChange")
+      }
+    }
+    None => fail("expected Some merged mixed-pref IVM CTE")
+  }
+}

@@ -173,6 +173,55 @@ fn expr_has_db_read(expr : @ontology.Expr) -> Bool {
 }
 
 ///|
+fn expr_uses_cause_pk(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::CausePk => true
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      expr_uses_cause_pk(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => expr_uses_cause_pk(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_uses_cause_pk(lhs) || expr_uses_cause_pk(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_uses_cause_pk(cond) ||
+      expr_uses_cause_pk(then_expr) ||
+      expr_uses_cause_pk(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_uses_cause_pk(col_expr) || expr_uses_cause_pk(fallback)
+    _ => false
+  }
+}
+
+///|
+fn stmt_uses_cause_pk(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
+      false
+    @ontology.TransitionStmt::Patch(patches) => {
+      for p in patches {
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            if expr_uses_cause_pk(expr) {
+              return true
+            }
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            if expr_uses_cause_pk(delta) {
+              return true
+            }
+          @ontology.FieldPatchKind::SetState(..) => ()
+        }
+      }
+      false
+    }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) =>
+      expr_uses_cause_pk(cond) ||
+      stmt_uses_cause_pk(then_branch) ||
+      stmt_uses_cause_pk(else_branch)
+    @ontology.TransitionStmt::KeyOrBornBranch(on_existing~, on_born~) =>
+      stmt_uses_cause_pk(on_existing) || stmt_uses_cause_pk(on_born)
+  }
+}
+
+///|
 fn expr_uses_cause_col_or_arg(expr : @ontology.Expr) -> Bool {
   match expr {
     @ontology.Expr::CauseCol(..) | @ontology.Expr::ArgField(_) => true
@@ -387,7 +436,10 @@ fn try_build_set_ivm_ctes_for_entity(
   let ivm_ctes : Array[String] = []
   let same_row_scalar_cols : Array[String] = []
   let lookup_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
-  let mut cte_idx : Int32 = 0
+  // Group cross-table `GroupAggregate`s by `host_entity` so each distinct business host table
+  // receives AT MOST ONE `UPDATE "<host>"` CTE inside the top-level `WITH` (`DEF-C20-01`)!
+  let aggs_by_host : Map[String, Array[@sql_compiler.HostGroupAggSpec]] = Map([])
+  let host_order : Array[String] = []
 
   for d_cr in engine.plan.derived_graph().topo_order {
     if !affected.contains(d_cr) {
@@ -442,25 +494,20 @@ fn try_build_set_ivm_ctes_for_entity(
           Some(@ontology.ColumnValueType::Decimal(..)) => true
           _ => false
         }
-        match
-          @sql_compiler.compile_set_ivm_delta_cte(
-            cte_idx,
-            is_birth,
-            spec,
-            d_cr.entity,
-            d_cr.col,
-            group_by_fks[0].child_fk_col,
-            group_by_fks[0].parent_ref_col,
-            agg,
-            filter,
-            engine.col_types,
-            is_decimal=is_dec,
-          ) {
-          Some(cte_sql) => {
-            ivm_ctes.push(cte_sql)
-            cte_idx = cte_idx + 1
+        let hspec : @sql_compiler.HostGroupAggSpec = {
+          derived_col: d_cr.col,
+          child_fk_col: group_by_fks[0].child_fk_col,
+          parent_ref_col: group_by_fks[0].parent_ref_col,
+          agg,
+          filter,
+          is_decimal: is_dec,
+        }
+        match aggs_by_host.get(d_cr.entity) {
+          Some(arr) => arr.push(hspec)
+          None => {
+            aggs_by_host[d_cr.entity] = [hspec]
+            host_order.push(d_cr.entity)
           }
-          None => return None
         }
       }
       Some(@ontology.DerivedDef::Lookup(..) as ldef) => {
@@ -471,6 +518,24 @@ fn try_build_set_ivm_ctes_for_entity(
         lookup_refreshes.push((d_cr, ldef))
       }
       _ => return None
+    }
+  }
+
+  host_order.sort_by(String::lexical_compare)
+  for h_idx = 0; h_idx < host_order.length(); h_idx = h_idx + 1 {
+    let host_ent = host_order[h_idx]
+    let host_aggs = aggs_by_host[host_ent]
+    match
+      @sql_compiler.compile_merged_host_ivm_delta_cte(
+        h_idx,
+        is_birth,
+        spec,
+        host_ent,
+        ReadOnlyArray::from_array(host_aggs),
+        engine.col_types,
+      ) {
+      Some(cte_sql) => ivm_ctes.push(cte_sql)
+      None => return None
     }
   }
   Some((ivm_ctes, same_row_scalar_cols, lookup_refreshes))
@@ -1258,6 +1323,64 @@ fn prepare_flat_update_plan(
     let d = ad.decl
     binder.bind_stmt_params(d.body, input, param_types)
 
+    // Check `Expr::CausePk` closure across `d.body` and `extra_filter` (`DEF-C20-02`)
+    let extra_uses_cpk = match d.match_spec {
+      @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
+        expr_uses_cause_pk(ef)
+      _ => false
+    }
+    let uses_cpk = stmt_uses_cause_pk(d.body) || extra_uses_cpk
+    let mut cause_pk_expr_for_decl : String? = None
+    if uses_cpk {
+      if ad.cause_pks.length() == 0 {
+        let slot = binder.bind_value(
+          "__cause_pk_\{idx}",
+          @driver.SqlValue::Text(""),
+          hint_ty=Some(@ontology.ColumnValueType::Text),
+        )
+        cause_pk_expr_for_decl = Some(slot)
+      } else if ad.cause_pks.length() == 1 {
+        let slot = binder.bind_value(
+          "__cause_pk_\{idx}",
+          @driver.SqlValue::Text(ad.cause_pks[0]),
+          hint_ty=Some(@ontology.ColumnValueType::Text),
+        )
+        cause_pk_expr_for_decl = Some(slot)
+      } else {
+        // Multi-cause: uniquely resolved per target row ONLY for `MatchByColEq(..., CausePkScalar)`!
+        match d.match_spec {
+          @ontology.MatchSpec::MatchByColEq(
+            target_col~,
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            ..
+          ) =>
+            cause_pk_expr_for_decl = Some(
+              "(t.\{@sql_compiler.quote_pg_ident(target_col)}::text)",
+            )
+          _ => return None
+        }
+      }
+    }
+
+    // Bind `extra_filter` params first, then build per-decl `decl_slots` with `"__cause_pk"` bound
+    match d.match_spec {
+      @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) => {
+        if expr_uses_cause_col_or_arg(ef) {
+          return None
+        }
+        binder.bind_expr_params(ef, input, param_types)
+      }
+      _ => ()
+    }
+    let decl_slots : Map[String, String] = Map([])
+    for k, v in binder.slots {
+      decl_slots[k] = v
+    }
+    match cause_pk_expr_for_decl {
+      Some(cpk_sql) => decl_slots["__cause_pk"] = cpk_sql
+      None => ()
+    }
+
     let mut cause_pk_col_sql = "''::text"
     let base_pred = match d.match_spec {
       @ontology.MatchSpec::MatchConst(const_pk~) => {
@@ -1320,16 +1443,12 @@ fn prepare_flat_update_plan(
         }
         match extra_filter {
           Some(ef) => {
-            if expr_uses_cause_col_or_arg(ef) {
-              return None
-            }
-            binder.bind_expr_params(ef, input, param_types)
             let ef_sql = @sql_compiler.compile_expr_sql(
               ef,
               table_alias="t",
               col_types=engine.col_types,
               subst_map~,
-              param_slots=binder.slots,
+              param_slots=decl_slots,
             )
             "(\{p0} AND ((\{ef_sql}) IS TRUE))"
           }
@@ -1362,7 +1481,7 @@ fn prepare_flat_update_plan(
         pred_with_from,
         engine.col_types,
         subst_map,
-        binder.slots,
+        decl_slots,
       ) {
       None => return None
       Some(brs) =>
