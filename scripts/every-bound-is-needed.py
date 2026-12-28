@@ -192,21 +192,40 @@ def strip_comments_and_strings(source: str) -> str:
     return "".join(out)
 
 
+def parse_moon_pkg_import_entries(
+    pkg_text: str,
+) -> list[tuple[str, str | None, str | None]]:
+    """Returns list of (pkg_path, alias_or_none, scope_or_none) from a moon.pkg file."""
+    cleaned = re.sub(r"//[^\n]*", "", pkg_text)
+    entries: list[tuple[str, str | None, str | None]] = []
+    block_re = re.compile(r'import\s*\{([^}]*)\}(?:\s*for\s*"([^"]+)")?', re.S)
+    entry_re = re.compile(r'"([^"]+)"(?:\s+as\s+@?([A-Za-z_][A-Za-z0-9_]*))?')
+    for m in block_re.finditer(cleaned):
+        body, scope = m.group(1), m.group(2)
+        for em in entry_re.finditer(body):
+            entries.append((em.group(1), em.group(2), scope))
+    return entries
+
+
 def parse_moon_pkg_imports(pkg_text: str) -> tuple[set[str], set[str]]:
     """Returns (non_test_axiom_imports, all_axiom_imports) from a moon.pkg file."""
-    cleaned = re.sub(r"//[^\n]*", "", pkg_text)
     non_test: set[str] = set()
     all_imports: set[str] = set()
-    pattern = re.compile(r'import\s*\{([^}]*)\}(?:\s*for\s*"([^"]+)")?', re.S)
-    for m in pattern.finditer(cleaned):
-        body, scope = m.group(1), m.group(2)
-        pkgs = re.findall(r'"([^"]+)"', body)
-        for p in pkgs:
-            if p == "fluxionlab/axiom" or p.startswith("fluxionlab/axiom/"):
-                all_imports.add(p)
-                if scope not in ("test", "wbtest"):
-                    non_test.add(p)
+    for pkg_path, _, scope in parse_moon_pkg_import_entries(pkg_text):
+        if pkg_path == "fluxionlab/axiom" or pkg_path.startswith("fluxionlab/axiom/"):
+            all_imports.add(pkg_path)
+            if scope not in ("test", "wbtest"):
+                non_test.add(pkg_path)
     return non_test, all_imports
+
+
+def aliases_for_pkg(pkg_text: str, target_pkg: str, default_alias: str) -> set[str]:
+    """Returns all `@<name>` qualifier names that can refer to `target_pkg` in a package."""
+    names = {default_alias}
+    for pkg_path, alias, _ in parse_moon_pkg_import_entries(pkg_text):
+        if pkg_path == target_pkg and alias:
+            names.add(alias)
+    return names
 
 
 def git_run(args: list[str], cwd: pathlib.Path = ROOT) -> str:
@@ -354,27 +373,39 @@ def check_closed_package_partition_and_frozen_v2(root: pathlib.Path = ROOT) -> l
 
 
 def check_mbti_no_cap_leak(pkg: str, mbti_text: str) -> list[str]:
-    """Ensures `@kernel.Cap` never appears in return types, struct fields,
+    """Ensures `@kernel.Cap` never leaks via return types, struct fields,
+    enum/suberror constructors, `pub let` values, `pub type` aliases,
     callback parameter types, or `pub(open) trait` signatures."""
     errors: list[str] = []
-    in_open_trait = False
-    in_pub_struct = False
+    block_kind: str | None = None
     for lineno, line in enumerate(mbti_text.splitlines(), 1):
         stripped = line.strip()
         if stripped.startswith("pub(open) trait "):
-            in_open_trait = True
+            block_kind = "OPEN_TRAIT"
         elif stripped.startswith("pub(all) struct ") or stripped.startswith("pub struct "):
-            in_pub_struct = True
+            block_kind = "FIELD"
+        elif (
+            stripped.startswith("pub(all) enum ")
+            or stripped.startswith("pub enum ")
+            or stripped.startswith("pub(all) suberror ")
+            or stripped.startswith("pub suberror ")
+        ):
+            block_kind = "VARIANT"
         elif stripped == "}":
-            in_open_trait = False
-            in_pub_struct = False
+            block_kind = None
 
         if "@kernel.Cap" not in stripped:
             continue
-        if in_open_trait:
+        if block_kind == "OPEN_TRAIT":
             errors.append(f"MBTI_CAP_LEAK_OPEN_TRAIT:{pkg}:{lineno}:{stripped}")
-        if in_pub_struct:
+        elif block_kind == "FIELD":
             errors.append(f"MBTI_CAP_LEAK_FIELD:{pkg}:{lineno}:{stripped}")
+        elif block_kind == "VARIANT":
+            errors.append(f"MBTI_CAP_LEAK_VARIANT:{pkg}:{lineno}:{stripped}")
+        elif stripped.startswith("pub let ") or stripped.startswith("pub const "):
+            errors.append(f"MBTI_CAP_LEAK_VALUE:{pkg}:{lineno}:{stripped}")
+        elif stripped.startswith("pub type ") or stripped.startswith("pub typealias "):
+            errors.append(f"MBTI_CAP_LEAK_TYPE:{pkg}:{lineno}:{stripped}")
         if "->" in stripped:
             rhs = stripped.split("->", 1)[1]
             if "@kernel.Cap" in rhs:
@@ -386,10 +417,14 @@ def check_mbti_no_cap_leak(pkg: str, mbti_text: str) -> list[str]:
     return errors
 
 
-def check_driver_core_symbol_allowlist_text(filename: str, text: str) -> list[str]:
+def check_driver_core_symbol_allowlist_text(
+    filename: str, text: str, core_aliases: set[str] | None = None
+) -> list[str]:
     code = strip_comments_and_strings(text)
+    aliases = core_aliases or {"core"}
+    alias_pat = "|".join(re.escape(a) for a in sorted(aliases))
     errors: list[str] = []
-    for m in re.finditer(r"@core\.([A-Za-z_][A-Za-z0-9_]*)", code):
+    for m in re.finditer(rf"@(?:{alias_pat})\.([A-Za-z_][A-Za-z0-9_]*)", code):
         sym = m.group(1)
         if sym not in ALLOWED_DRIVER_CORE_SYMBOLS:
             errors.append(f"DISALLOWED_DRIVER_CORE_SYMBOL:{sym} ({filename})")
@@ -399,28 +434,45 @@ def check_driver_core_symbol_allowlist_text(filename: str, text: str) -> list[st
 def check_driver_core_symbol_allowlist(root: pathlib.Path = ROOT) -> list[str]:
     errors: list[str] = []
     driver_dir = root / "src" / "driver"
+    pkg_file = driver_dir / "moon.pkg"
+    core_aliases = (
+        aliases_for_pkg(pkg_file.read_text(), "fluxionlab/axiom/core", "core")
+        if pkg_file.is_file()
+        else {"core"}
+    )
     for path in sorted(driver_dir.glob("*.mbt")):
         errors.extend(
             check_driver_core_symbol_allowlist_text(
-                str(path.relative_to(root)), path.read_text()
+                str(path.relative_to(root)), path.read_text(), core_aliases
             )
         )
     mbti = driver_dir / "pkg.generated.mbti"
     if mbti.is_file():
+        mbti_text = mbti.read_text()
         errors.extend(
             check_driver_core_symbol_allowlist_text(
-                str(mbti.relative_to(root)), mbti.read_text()
+                str(mbti.relative_to(root)), mbti_text, core_aliases
             )
         )
+        errors.extend(check_mbti_no_cap_leak("src/driver", mbti_text))
     return errors
 
 
-def check_new_kernel_text_json_allowlist_text(filename: str, text: str) -> list[str]:
+def check_new_kernel_text_json_allowlist_text(
+    filename: str,
+    text: str,
+    text_aliases: set[str] | None = None,
+    json_aliases: set[str] | None = None,
+) -> list[str]:
     code = strip_comments_and_strings(text)
+    t_aliases = text_aliases or {"text"}
+    j_aliases = json_aliases or {"json"}
+    t_pat = "|".join(re.escape(a) for a in sorted(t_aliases))
+    j_pat = "|".join(re.escape(a) for a in sorted(j_aliases))
     errors: list[str] = []
-    if re.search(r"@json\.parse\b|Json::stringify\b|\.stringify\(", code):
+    if re.search(rf"@(?:{j_pat})\.parse\b|Json::stringify\b|\.stringify\(", code):
         errors.append(f"FORBIDDEN_RAW_JSON_CALL:{filename}")
-    for m in re.finditer(r"@text\.([A-Za-z_][A-Za-z0-9_]*)", code):
+    for m in re.finditer(rf"@(?:{t_pat})\.([A-Za-z_][A-Za-z0-9_]*)", code):
         sym = m.group(1)
         if sym not in ALLOWED_TEXT_SYMBOLS:
             errors.append(f"DISALLOWED_TEXT_SYMBOL:{sym} ({filename})")
@@ -444,10 +496,17 @@ def check_new_kernel_text_json_allowlist(root: pathlib.Path = ROOT) -> list[str]
     for d in target_dirs:
         if not d.is_dir():
             continue
+        pkg_file = d / "moon.pkg"
+        pkg_text = pkg_file.read_text() if pkg_file.is_file() else ""
+        text_aliases = aliases_for_pkg(pkg_text, "fluxionlab/axiom/internal/text", "text")
+        json_aliases = aliases_for_pkg(pkg_text, "moonbitlang/core/json", "json")
         for path in sorted(d.glob("*.mbt")):
             errors.extend(
                 check_new_kernel_text_json_allowlist_text(
-                    str(path.relative_to(root)), path.read_text()
+                    str(path.relative_to(root)),
+                    path.read_text(),
+                    text_aliases,
+                    json_aliases,
                 )
             )
     return errors
@@ -677,30 +736,75 @@ def check_sql_plan_op_bijection(root: pathlib.Path = ROOT) -> tuple[bool, list[s
     return True, check_sql_plan_op_bijection_texts(mbti.read_text(), sources)
 
 
-def copy_workspace_for_mutation(where: pathlib.Path, active_pkgs: list[str]) -> None:
+def collect_transitive_local_packages(
+    root: pathlib.Path, active_pkgs: list[str]
+) -> list[str]:
+    """Computes the exact transitive closure of non-test local `fluxionlab/axiom/*`
+    subpackages reachable from `active_pkgs`, `scripts/must-not-compile`, and
+    `scripts/must-not-import`."""
+    queue_rels: collections.deque[str] = collections.deque()
+    seen: set[str] = set()
+
+    def enqueue_rel(rel: str) -> None:
+        rel = rel.strip("/")
+        if rel and rel not in seen and (root / "src" / rel / "moon.pkg").is_file():
+            seen.add(rel)
+            queue_rels.append(rel)
+
+    def enqueue_axiom_import(pkg_import: str) -> None:
+        prefix = "fluxionlab/axiom/"
+        if pkg_import.startswith(prefix):
+            enqueue_rel(pkg_import[len(prefix) :])
+
+    for pkg in active_pkgs:
+        enqueue_rel(pkg)
+
+    for script_mod in ("must-not-compile", "must-not-import"):
+        mod_dir = root / "scripts" / script_mod
+        if not mod_dir.is_dir():
+            continue
+        for pkg_file in sorted(mod_dir.rglob("moon.pkg")):
+            if "_build" in pkg_file.parts:
+                continue
+            non_test, _ = parse_moon_pkg_imports(pkg_file.read_text())
+            for imp in non_test:
+                enqueue_axiom_import(imp)
+
+    while queue_rels:
+        rel = queue_rels.popleft()
+        pkg_file = root / "src" / rel / "moon.pkg"
+        if not pkg_file.is_file():
+            continue
+        non_test, _ = parse_moon_pkg_imports(pkg_file.read_text())
+        for imp in non_test:
+            enqueue_axiom_import(imp)
+
+    return sorted(seen)
+
+
+def copy_workspace_for_mutation(
+    root: pathlib.Path, where: pathlib.Path, active_pkgs: list[str]
+) -> None:
     where.mkdir(parents=True, exist_ok=True)
-    shutil.copy(ROOT / "moon.mod", where / "moon.mod")
-    needed_src_dirs = [
-        "internal/kernel",
-        "internal/text",
-        "internal/digest",
-        "internal/calendar",
-        "driver",
-        "core",
-    ] + active_pkgs
+    shutil.copy(root / "moon.mod", where / "moon.mod")
+    needed_src_dirs = collect_transitive_local_packages(root, active_pkgs)
     for rel in needed_src_dirs:
-        src_p = ROOT / "src" / rel
+        src_p = root / "src" / rel
         if src_p.is_dir():
             shutil.copytree(
                 src_p,
                 where / "src" / rel,
                 ignore=shutil.ignore_patterns("*test.mbt", "_build"),
+                dirs_exist_ok=True,
             )
     (where / "scripts").mkdir(exist_ok=True)
-    shutil.copy(ROOT / "scripts" / "must-not-compile.sh", where / "scripts" / "must-not-compile.sh")
+    shutil.copy(
+        root / "scripts" / "must-not-compile.sh",
+        where / "scripts" / "must-not-compile.sh",
+    )
     for mod in ("must-not-compile", "must-not-import"):
         shutil.copytree(
-            ROOT / "scripts" / mod,
+            root / "scripts" / mod,
             where / "scripts" / mod,
             ignore=shutil.ignore_patterns("_build"),
         )
@@ -764,7 +868,7 @@ def check_public_pkg_bounds_and_mutations(root: pathlib.Path = ROOT) -> tuple[in
         workers = min(COPIES, len(mutation_jobs))
         for i in range(workers):
             wdir = pathlib.Path(tmp) / str(i)
-            copy_workspace_for_mutation(wdir, active_pkgs)
+            copy_workspace_for_mutation(root, wdir, active_pkgs)
             free.put(wdir)
 
         def run_mutation(job: tuple[str, str, str, str, str]) -> tuple[str, str | None]:
@@ -841,7 +945,7 @@ pub fn[E : @ontology.EntityRole, R : @ontology.PatchableRole[E] + @ontology.Writ
     sealed = extract_sealed_traits_from_source(sample_src)
     assert len(sealed) == 1 and "pub(open) trait PatchableRole" in sealed[0][1], sealed
 
-    # 2. @text symbol-level allowlist & raw JSON ban
+    # 2. @text symbol-level allowlist & raw JSON ban (including import aliases)
     assert check_new_kernel_text_json_allowlist_text(
         "ok.mbt",
         "let j = @text.parse_json_strict(s)\nlet out = @text.json_text(@text.json_with_sorted_keys(j))",
@@ -850,19 +954,38 @@ pub fn[E : @ontology.EntityRole, R : @ontology.PatchableRole[E] + @ontology.Writ
         "bypass.mbt", "let xs = @text.json_texts_of_earlier_versions(s)"
     )
     assert any("DISALLOWED_TEXT_SYMBOL:json_texts_of_earlier_versions" in e for e in bad_text), bad_text
+    bad_text_alias = check_new_kernel_text_json_allowlist_text(
+        "alias_bypass.mbt",
+        "let xs = @t_alias.parse_json(s)",
+        text_aliases={"text", "t_alias"},
+    )
+    assert any("DISALLOWED_TEXT_SYMBOL:parse_json" in e for e in bad_text_alias), bad_text_alias
     bad_raw = check_new_kernel_text_json_allowlist_text(
-        "raw.mbt", "let _ = @json.parse(s)"
+        "raw.mbt", "let _ = @j_alias.parse(s)", json_aliases={"json", "j_alias"}
     )
     assert any("FORBIDDEN_RAW_JSON_CALL" in e for e in bad_raw), bad_raw
 
-    # 3. driver -> @core symbol-level allowlist
+    # 3. driver -> @core symbol-level allowlist (including import aliases) & Cap leak checks
     assert check_driver_core_symbol_allowlist_text(
         "ok.mbt", "let d = @core.DecimalValue::{ unscaled, scale }"
     ) == []
     bad_core = check_driver_core_symbol_allowlist_text(
-        "leak.mbt", "let _ : @core.Property? = None"
+        "leak.mbt",
+        "let _ : @c_alias.Property? = None",
+        core_aliases={"core", "c_alias"},
     )
     assert any("DISALLOWED_DRIVER_CORE_SYMBOL:Property" in e for e in bad_core), bad_core
+    cap_leak_mbti = """
+pub(all) enum BadEnum {
+  Hold(@kernel.Cap)
+}
+pub let bad_cap : @kernel.Cap
+pub type BadAlias = @kernel.Cap
+"""
+    cap_errs = check_mbti_no_cap_leak("src/test_pkg", cap_leak_mbti)
+    assert any("MBTI_CAP_LEAK_VARIANT" in e for e in cap_errs), cap_errs
+    assert any("MBTI_CAP_LEAK_VALUE" in e for e in cap_errs), cap_errs
+    assert any("MBTI_CAP_LEAK_TYPE" in e for e in cap_errs), cap_errs
 
     # 4. SqlPlanOp 1-to-1 bijection
     good_mbti = """
@@ -902,7 +1025,167 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
     coll_errs = check_sql_plan_op_bijection_texts(good_mbti, [collapse_src])
     assert any("NON_INJECTIVE_OP_TAG_COLLAPSE" in e for e in coll_errs), coll_errs
 
-    print("SELF_TEST_PASS: multiline_bounds, text_allowlist, driver_core_allowlist, sql_plan_op_bijection all verified")
+    # 5. End-to-end real temporary MoonBit workspace mutation positive + negative self-test
+    #    (exercises transitive local closure including driver -> core -> internal/joined,
+    #    moon check self-compile, and scripts/must-not-compile.sh strict line-flip detection).
+    env = os.environ.copy()
+    env["PATH"] = (
+        f"{pathlib.Path.home() / '.moon' / 'bin'}:/opt/homebrew/opt/libpq/bin:/opt/homebrew/bin:"
+        + env.get("PATH", "")
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        syn_root = pathlib.Path(tmp) / "workspace"
+        copy_workspace_for_mutation(ROOT, syn_root, [])
+        # Verify transitive closure pulled in src/internal/joined via driver -> core
+        assert (syn_root / "src" / "internal" / "joined" / "moon.pkg").is_file(), (
+            "transitive closure missed src/internal/joined"
+        )
+
+        # Create a synthetic src/ontology package with 1 sealed trait + 1 multiline generic bound
+        onto_dir = syn_root / "src" / "ontology"
+        onto_dir.mkdir(parents=True, exist_ok=True)
+        (onto_dir / "moon.pkg").write_text(
+            'import {\n  "fluxionlab/axiom/internal/kernel",\n}\n'
+        )
+        roles_base = """///|
+pub trait SealedRole {
+  fn role_tag(Self) -> Int32
+}
+
+///|
+pub struct FactRole {}
+
+///|
+pub impl SealedRole for FactRole with fn role_tag(_self) {
+  1
+}
+
+///|
+pub fn[
+  R : SealedRole,
+] require_sealed_role(
+  r : R,
+) -> Int32 {
+  let _ = r
+  0
+}
+"""
+        (onto_dir / "roles.mbt").write_text(roles_base)
+        info_proc = subprocess.run(
+            ["moon", "info", "./src/ontology"],
+            cwd=str(syn_root),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert info_proc.returncode == 0, info_proc.stdout + info_proc.stderr
+
+        # Extend synthetic scripts/must-not-compile with negative assertions for both constraints
+        refused_dir = syn_root / "scripts" / "must-not-compile" / "src" / "refused"
+        (refused_dir / "moon.pkg").write_text(
+            'import {\n  "fluxionlab/axiom/driver",\n  "fluxionlab/axiom/ontology",\n  "moonbitlang/core/bigint",\n}\n\nsupported_targets = "native+js"\n'
+        )
+        (refused_dir / "ontology_probe.mbt").write_text(
+            """///|
+struct ForgedRole {}
+
+///|
+impl @ontology.SealedRole for ForgedRole with fn role_tag(_self) { //! 4099
+  99
+}
+
+///|
+fn cannot_pass_unsealed_int() -> Int32 {
+  @ontology.require_sealed_role(0) //! 4059
+}
+"""
+        )
+        # Discover exact compiler error codes dynamically for the two probe lines so self-test
+        # remains robust across moonc error code numbering while still asserting exact refusal.
+        probe_chk = subprocess.run(
+            ["moon", "check", "--target", "native", "--output-json"],
+            cwd=str(syn_root / "scripts" / "must-not-compile"),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        import json as _json
+
+        line_codes: dict[int, list[str]] = collections.defaultdict(list)
+        for raw_line in (probe_chk.stdout + probe_chk.stderr).splitlines():
+            try:
+                diag = _json.loads(raw_line)
+            except ValueError:
+                continue
+            if diag.get("level") == "error" and diag.get("path", "").endswith(
+                "ontology_probe.mbt"
+            ):
+                lineno = int(diag["loc"].split(":")[0])
+                line_codes[lineno].append(str(diag["error_code"]))
+        assert 5 in line_codes and 11 in line_codes, (
+            f"synthetic ontology_probe.mbt did not fail on expected lines: {dict(line_codes)}\n"
+            f"{probe_chk.stdout}{probe_chk.stderr}"
+        )
+        c5 = " ".join(sorted(line_codes[5]))
+        c11 = " ".join(sorted(line_codes[11]))
+        (refused_dir / "ontology_probe.mbt").write_text(
+            f"""///|
+struct ForgedRole {{}}
+
+///|
+impl @ontology.SealedRole for ForgedRole with fn role_tag(_self) {{ //! {c5}
+  99
+}}
+
+///|
+fn cannot_pass_unsealed_int() -> Int32 {{
+  @ontology.require_sealed_role(0) //! {c11}
+}}
+"""
+        )
+
+        # Positive E2E: both the generic bound and the sealed trait are necessary -> 0 errors
+        pkgs_n, bounds_n, e2e_errs = check_public_pkg_bounds_and_mutations(syn_root)
+        assert pkgs_n == 1 and bounds_n == 1 and e2e_errs == [], (
+            f"positive E2E mutation self-test failed: pkgs={pkgs_n} bounds={bounds_n} errs={e2e_errs}"
+        )
+
+        # Negative E2E: add a redundant generic bound with no corresponding must-not-compile line
+        (onto_dir / "roles.mbt").write_text(
+            roles_base
+            + """
+///|
+pub fn[
+  R : SealedRole,
+] redundant_bound_probe(
+  r : R,
+) -> Int32 {
+  let _ = r
+  1
+}
+"""
+        )
+        info_proc2 = subprocess.run(
+            ["moon", "info", "./src/ontology"],
+            cwd=str(syn_root),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert info_proc2.returncode == 0, info_proc2.stdout + info_proc2.stderr
+
+        pkgs_n2, bounds_n2, e2e_errs2 = check_public_pkg_bounds_and_mutations(syn_root)
+        assert pkgs_n2 == 1 and bounds_n2 == 2, (pkgs_n2, bounds_n2)
+        assert any(
+            "REDUNDANT_BOUND_OR_SEAL_NO_LINE_FLIPPED:src/ontology: redundant_bound_probe[R : SealedRole]"
+            in e
+            for e in e2e_errs2
+        ), f"negative E2E failed to catch redundant bound: {e2e_errs2}"
+
+    print(
+        "SELF_TEST_PASS: multiline_bounds, text_allowlist, driver_core_allowlist, "
+        "cap_leak_guard, sql_plan_op_bijection, e2e_workspace_mutation_pos_and_neg all verified"
+    )
     return 0
 
 
