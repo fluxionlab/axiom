@@ -77,6 +77,51 @@ fn sql_value_to_outbox_json(
 }
 
 ///|
+/// Strictly injective type-tagged JSON encoding for `OutboxDecl.dedup_key_cols` (`DEF-C33-04`).
+/// Guarantees zero collisions across delimiter characters (e.g. `|` in `("x|y", "z")` vs `("x", "y|z")`),
+/// `NULL` vs literal `"<NULL>"`, and distinct value types (exhaustive over all `SqlValue` constructors).
+fn sql_value_to_dedup_json(
+  v : @driver.SqlValue,
+  ty_opt : @ontology.ColumnValueType?,
+) -> @json.Json {
+  match v {
+    @driver.SqlValue::Null => @json.Json::null()
+    @driver.SqlValue::Text(s) =>
+      match ty_opt {
+        Some(@ontology.ColumnValueType::Decimal(..)) =>
+          @json.Json::array([@json.Json::string("d"), @json.Json::string(s)])
+        _ => @json.Json::array([@json.Json::string("t"), @json.Json::string(s)])
+      }
+    @driver.SqlValue::Int(n) =>
+      @json.Json::array([
+        @json.Json::string("i"),
+        @json.Json::string(n.to_string()),
+      ])
+    @driver.SqlValue::Bool(b) =>
+      @json.Json::array([@json.Json::string("b"), @json.Json::boolean(b)])
+    @driver.SqlValue::Float(f) =>
+      @json.Json::array([
+        @json.Json::string("f"),
+        @json.Json::string(f.to_string()),
+      ])
+    @driver.SqlValue::Bytes(bs) =>
+      @json.Json::array([
+        @json.Json::string("y"),
+        @json.Json::string(bs.to_string()),
+      ])
+    @driver.SqlValue::Decimal(_) =>
+      match v.as_decimal_unscaled() {
+        Some((u, sc)) =>
+          @json.Json::array([
+            @json.Json::string("d"),
+            @json.Json::string(decimal_unscaled_to_pg_string(u, sc)),
+          ])
+        None => @json.Json::null()
+      }
+  }
+}
+
+///|
 /// Computes a deterministic timer `due_at_ms` from its declarative `TimerSchedule`
 /// using `@calendar` TZif v2 for `CalendarDayCutover` (handling DST spring-forward gaps
 /// and fall-back folds consistently).
@@ -379,22 +424,40 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
           None => None
         }
         let in_active = is_state_in_active_list(cur_state, tm.active_states)
+        let already_fenced = match fired_timer_disarmed {
+          Some((fe, fid, ft)) => fe == ent && fid == rid && ft == tm.name
+          None => false
+        }
 
         if in_active {
-          let entered_active = row_entered_any_active_state(
-            ent,
-            rid,
-            tm.active_states,
-            tx_entered_states,
-          )
+          // A row genuinely enters `active_states` only when `active_states` is non-empty,
+          // it entered an active state in this tx, AND it did NOT transition from another active state (`DEF-C33-01`).
+          let entered_active = tm.active_states.length() > 0 &&
+            row_entered_any_active_state(
+              ent,
+              rid,
+              tm.active_states,
+              tx_entered_states,
+            ) &&
+            !row_left_any_active_state(
+              ent,
+              rid,
+              tm.active_states,
+              tx_left_states,
+            )
           match tm.schedule {
             @ontology.TimerSchedule::DirectDueCol => {
               let due_changed = tx_changed_cols.contains(
                 (ent, rid, tm.due_at_col),
               )
-              if (is_born && cur_due is Some(_)) ||
-                (entered_active && cur_due is Some(_)) ||
-                due_changed {
+              let should_arm = if already_fenced {
+                due_changed && cur_due is Some(_)
+              } else if cur_due is None {
+                due_changed
+              } else {
+                is_born || entered_active || due_changed
+              }
+              if should_arm {
                 arm_ids.push(rid)
                 arm_dues.push(cur_due)
               }
@@ -412,19 +475,28 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
               let src_changed = tx_changed_cols.contains(
                 (ent, rid, source_ts_col),
               )
-              if (is_born && expected_due is Some(_)) ||
-                (entered_active && expected_due is Some(_)) ||
+              // Strict armed vs disarmed separation (`DEF-C33-01`):
+              // - Already disarmed by `TimerFenceLockCheck` in this tx -> re-arm ONLY on explicit schedule source change
+              // - Currently disarmed (`cur_due == None`) -> arm ONLY on birth, inactive->active entry, or schedule source change (NEVER resurrect on unrelated edits!)
+              // - Currently armed (`cur_due == Some(_)`) -> re-arm/disarm on birth, entry, source change, or computed due shift
+              let should_arm = if already_fenced {
+                src_changed && expected_due is Some(_)
+              } else if cur_due is None {
+                (is_born || entered_active || src_changed) &&
+                expected_due is Some(_)
+              } else {
+                is_born ||
+                entered_active ||
                 src_changed ||
-                expected_due != cur_due {
-                // Skip no-op when already disarmed and still None without change
-                if expected_due is Some(_) || cur_due is Some(_) {
-                  arm_ids.push(rid)
-                  arm_dues.push(expected_due)
-                  // Keep in-memory row map updated so outbox payloads read fresh due_at_col!
-                  rmap[tm.due_at_col] = match expected_due {
-                    Some(d) => @driver.SqlValue::Int(d)
-                    None => @driver.SqlValue::Null
-                  }
+                expected_due != cur_due
+              }
+              if should_arm {
+                arm_ids.push(rid)
+                arm_dues.push(expected_due)
+                // Keep in-memory row map updated so outbox payloads read fresh due_at_col!
+                rmap[tm.due_at_col] = match expected_due {
+                  Some(d) => @driver.SqlValue::Int(d)
+                  None => @driver.SqlValue::Null
                 }
               }
             }
@@ -458,18 +530,24 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                 Some(tzc) => tx_changed_cols.contains((ent, rid, tzc))
                 None => false
               }
-              if (is_born && expected_due is Some(_)) ||
-                (entered_active && expected_due is Some(_)) ||
-                src_changed ||
-                tz_changed ||
-                expected_due != cur_due {
-                if expected_due is Some(_) || cur_due is Some(_) {
-                  arm_ids.push(rid)
-                  arm_dues.push(expected_due)
-                  rmap[tm.due_at_col] = match expected_due {
-                    Some(d) => @driver.SqlValue::Int(d)
-                    None => @driver.SqlValue::Null
-                  }
+              let sched_changed = src_changed || tz_changed
+              let should_arm = if already_fenced {
+                sched_changed && expected_due is Some(_)
+              } else if cur_due is None {
+                (is_born || entered_active || sched_changed) &&
+                expected_due is Some(_)
+              } else {
+                is_born ||
+                entered_active ||
+                sched_changed ||
+                expected_due != cur_due
+              }
+              if should_arm {
+                arm_ids.push(rid)
+                arm_dues.push(expected_due)
+                rmap[tm.due_at_col] = match expected_due {
+                  Some(d) => @driver.SqlValue::Int(d)
+                  None => @driver.SqlValue::Null
                 }
               }
             }
@@ -478,10 +556,6 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
           // Host row is outside `active_states`: disarm if currently armed (due_at_col IS NOT NULL)
           // or if it just exited an active state in this tx (guaranteeing monotonic fence increment).
           // Skip redundant disarm if `TimerFenceLockCheck` already disarmed this exact timer in this tx.
-          let already_fenced = match fired_timer_disarmed {
-            Some((fe, fid, ft)) => fe == ent && fid == rid && ft == tm.name
-            None => false
-          }
           let left_active = row_left_any_active_state(
             ent,
             rid,
@@ -565,19 +639,16 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
           @text.json_with_sorted_keys(@json.Json::object(obj)),
         )
 
-        // Optional deterministic dedup key
+        // Optional strictly injective dedup key via `@text.json_text` + `@digest.sha256_hex` (`DEF-C33-04`)
         let dedup_key : String? = if ob.dedup_key_cols.length() > 0 {
-          let key_buf = StringBuilder()
-          key_buf.write_string(ob.name)
+          let tuple_arr : Array[@json.Json] = [@json.Json::string(ob.name)]
           for dk in ob.dedup_key_cols {
-            key_buf.write_char('|')
             let v = rmap.get(dk).unwrap_or(@driver.SqlValue::Null)
             let cty = self.col_types.get(@ontology.ColRef::new(ent, dk))
-            key_buf.write_string(
-              sql_value_as_canonical_key_string(v, cty).unwrap_or("<NULL>"),
-            )
+            tuple_arr.push(sql_value_to_dedup_json(v, cty))
           }
-          Some(@digest.sha256_hex(key_buf.to_string()))
+          let canonical = @text.json_text(@json.Json::array(tuple_arr))
+          Some(@digest.sha256_hex(canonical))
         } else {
           None
         }

@@ -1276,6 +1276,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   already_anchored_pairs : Map[(String, String), Bool],
+  tx_changed_cols : Map[(String, String, String), Bool],
 ) -> Unit raise EngineError {
   // Collect touched columns and touched row IDs per entity
   let touched_ent_rows : Map[String, Map[String, Bool]] = Map([])
@@ -2440,6 +2441,20 @@ async fn Engine::refresh_layer_ivm_in_tx(
             None => ()
           }
         }
+    }
+  }
+
+  // Record IVM-refreshed derived columns into `tx_changed_cols` so timers backed by `Derived`
+  // source columns arm/re-arm accurately (even from `cur_due == None`, `DEF-C33-01`).
+  for dcr, _ in affected_derived {
+    if self.timers_by_ent.contains(dcr.entity) {
+      match touched_ids_by_ent.get(dcr.entity) {
+        Some(rm) =>
+          for rid, _ in rm {
+            tx_changed_cols[(dcr.entity, rid, dcr.col)] = true
+          }
+        None => ()
+      }
     }
   }
 }
@@ -4146,6 +4161,7 @@ async fn Engine::execute_dispatch_body_in_tx(
       touched_ids_by_ent,
       updated_max_version_by_ent,
       already_anchored_pairs,
+      tx_changed_cols,
     )
 
     // Evaluate layer-end Fail-Closed `IS NOT TRUE` `GateDecl` checks on PostgreSQL 18

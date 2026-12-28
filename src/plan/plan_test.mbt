@@ -5393,3 +5393,352 @@ test "m03_s31_plan: OutboxDecl & TimerDecl compile-time validation, Secret rejec
     _ => fail("expected InvalidTimerSpec for extra required param")
   }
 }
+
+///|
+enum PlanC33Host {
+  Witness
+}
+
+///|
+test "def_c33_03_plan: validate_timers rejects MatchBorn/non-id/MatchConst, caller_policy, undeclared Param, CallerId, and bare ArgField on both target_action and target_interaction" {
+  let (auth_h, ent_h, (h_st, h_note, h_grp, h_due)) = @ontology.define_entity(
+    PlanC33Host::Witness,
+    "c33_tm_host",
+    fn(m) {
+      let st = m.state_col("state", states=["open", "closed"], initial_states=[
+        "open",
+      ])
+      let note = m.registered_string("note", nullable=true)
+      let grp = m.fact_string("grp")
+      let due = m.registered_timestamp("due_at_ms", nullable=true)
+      (st, note, grp, due)
+    },
+  )
+  let _ = (h_grp, h_due)
+  let b_born = auth_h.export_birth(
+    "born_host",
+    body=@ontology.patch_stmt([
+      @ontology.birth_state(auth_h, h_st, "open"),
+      @ontology.birth_set(auth_h, h_grp, @ontology.Expr::LitString("g1")),
+    ]),
+  )
+  let t_close = auth_h.export_transition(
+    "close_host",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_h, h_st, "closed")]),
+  )
+  let t_undecl_param = auth_h.export_transition(
+    "close_with_reason",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(auth_h, h_st, "closed"),
+      @ontology.patch_set(auth_h, h_note, @ontology.Expr::Param("reason")),
+    ]),
+  )
+  let t_caller_id = auth_h.export_transition(
+    "close_with_caller",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(auth_h, h_st, "closed"),
+      @ontology.patch_set(auth_h, h_note, @ontology.Expr::CallerId),
+    ]),
+  )
+  let t_bare_arg = auth_h.export_transition(
+    "close_with_arg",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(auth_h, h_st, "closed"),
+      @ontology.patch_set(auth_h, h_note, @ontology.Expr::ArgField("why")),
+    ]),
+  )
+
+  let p_id : @ontology.ParamDecl = {
+    name: "id",
+    value_type: @ontology.ColumnValueType::Text,
+    required: true,
+  }
+
+  // 1. target_interaction with MatchBorn -> InvalidTimerSpec
+  let inter_born = @ontology.InteractionDecl::new("inter_born", params=[p_id], actions=[
+    @ontology.bind_birth_action(
+      "born_host",
+      b_born,
+      id_expr=@ontology.Expr::Param("id"),
+    ),
+  ])
+  let r1 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c33_1",
+        entities=[auth_h.build_spec()],
+        interactions=[inter_born],
+        timers=[
+          @ontology.TimerDecl::new(
+            name="tm_born",
+            host_entity="c33_tm_host",
+            due_at_col="due_at_ms",
+            target_transition_name="born_host",
+            target_interaction=Some("inter_born"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r1 {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_born", ..)) => ()
+    _ =>
+      fail(
+        "DEF-C33-03(1): expected InvalidTimerSpec for MatchBorn target_interaction",
+      )
+  }
+
+  // 2. target_interaction matching non-"id" column -> InvalidTimerSpec
+  let inter_non_id = @ontology.InteractionDecl::new(
+    "inter_non_id",
+    params=[p_id],
+    actions=[
+      @ontology.bind_action(
+        "close_host",
+        t_close,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="grp",
+          scalar=@ontology.ScalarRef::ParamScalar("id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+  let r2 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c33_2",
+        entities=[auth_h.build_spec()],
+        interactions=[inter_non_id],
+        timers=[
+          @ontology.TimerDecl::new(
+            name="tm_non_id",
+            host_entity="c33_tm_host",
+            due_at_col="due_at_ms",
+            target_transition_name="close_host",
+            target_interaction=Some("inter_non_id"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r2 {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_non_id", ..)) => ()
+    _ =>
+      fail("DEF-C33-03(2): expected InvalidTimerSpec for non-id MatchByColEq")
+  }
+
+  // 3. target_interaction with MatchConst -> InvalidTimerSpec
+  let inter_const = @ontology.InteractionDecl::new(
+    "inter_const",
+    params=[p_id],
+    actions=[
+      @ontology.bind_action(
+        "close_host",
+        t_close,
+        match_spec=@ontology.MatchSpec::MatchConst(const_pk="fixed_1"),
+      ),
+    ],
+  )
+  let r3 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c33_3",
+        entities=[auth_h.build_spec()],
+        interactions=[inter_const],
+        timers=[
+          @ontology.TimerDecl::new(
+            name="tm_const",
+            host_entity="c33_tm_host",
+            due_at_col="due_at_ms",
+            target_transition_name="close_host",
+            target_interaction=Some("inter_const"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r3 {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_const", ..)) => ()
+    _ =>
+      fail(
+        "DEF-C33-03(3): expected InvalidTimerSpec for MatchConst target_interaction",
+      )
+  }
+
+  // 4. target_interaction with caller_policy = Some(...) -> InvalidTimerSpec
+  let inter_pol = @ontology.InteractionDecl::new(
+    "inter_pol",
+    params=[p_id],
+    caller_policy=Some(
+      @ontology.PolicyExpr::Predicate(
+        @ontology.Expr::Binary(
+          @ontology.BinaryOp::Eq,
+          @ontology.Expr::CallerId,
+          @ontology.Expr::LitString("admin"),
+        ),
+      ),
+    ),
+    actions=[
+      @ontology.bind_action(
+        "close_host",
+        t_close,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+  let r4 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c33_4",
+        entities=[auth_h.build_spec()],
+        interactions=[inter_pol],
+        timers=[
+          @ontology.TimerDecl::new(
+            name="tm_pol",
+            host_entity="c33_tm_host",
+            due_at_col="due_at_ms",
+            target_transition_name="close_host",
+            target_interaction=Some("inter_pol"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r4 {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_pol", ..)) => ()
+    _ =>
+      fail(
+        "DEF-C33-03(4): expected InvalidTimerSpec for caller_policy target_interaction",
+      )
+  }
+
+  // 5. TimerDecl::on_transition referencing undeclared Param("reason") -> InvalidTimerSpec
+  let r5 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_c33_5", entities=[auth_h.build_spec()], timers=[
+        @ontology.TimerDecl::on_transition(
+          name="tm_undecl_p",
+          host=ent_h,
+          due_at_col="due_at_ms",
+          transition=t_undecl_param,
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r5 {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_undecl_p", ..)) => ()
+    _ =>
+      fail(
+        "DEF-C33-03(5): expected InvalidTimerSpec for undeclared Param in target_action",
+      )
+  }
+
+  // 6. TimerDecl::on_transition referencing Expr::CallerId -> InvalidTimerSpec
+  let r6 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_c33_6", entities=[auth_h.build_spec()], timers=[
+        @ontology.TimerDecl::on_transition(
+          name="tm_caller",
+          host=ent_h,
+          due_at_col="due_at_ms",
+          transition=t_caller_id,
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r6 {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_caller", ..)) => ()
+    _ =>
+      fail(
+        "DEF-C33-03(6): expected InvalidTimerSpec for Expr::CallerId in target_action",
+      )
+  }
+
+  // 7. TimerDecl::on_transition referencing bare Expr::ArgField without param_expr -> InvalidTimerSpec
+  let r7 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_c33_7", entities=[auth_h.build_spec()], timers=[
+        @ontology.TimerDecl::on_transition(
+          name="tm_arg",
+          host=ent_h,
+          due_at_col="due_at_ms",
+          transition=t_bare_arg,
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r7 {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_arg", ..)) => ()
+    _ =>
+      fail(
+        "DEF-C33-03(7): expected InvalidTimerSpec for bare ArgField without param_expr",
+      )
+  }
+
+  // 8. target_interaction body referencing undeclared Param("reason") -> InvalidTimerSpec
+  let inter_undecl = @ontology.InteractionDecl::new(
+    "inter_undecl",
+    params=[p_id],
+    actions=[
+      @ontology.bind_action(
+        "close_with_reason",
+        t_undecl_param,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="id",
+          scalar=@ontology.ScalarRef::ParamScalar("id"),
+          extra_filter=None,
+        ),
+      ),
+    ],
+  )
+  let r8 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c33_8",
+        entities=[auth_h.build_spec()],
+        interactions=[inter_undecl],
+        timers=[
+          @ontology.TimerDecl::new(
+            name="tm_inter_undecl",
+            host_entity="c33_tm_host",
+            due_at_col="due_at_ms",
+            target_transition_name="close_with_reason",
+            target_interaction=Some("inter_undecl"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r8 {
+    Err(@plan.PlanError::InvalidTimerSpec(timer="tm_inter_undecl", ..)) => ()
+    _ =>
+      fail(
+        "DEF-C33-03(8): expected InvalidTimerSpec for undeclared Param in target_interaction",
+      )
+  }
+}

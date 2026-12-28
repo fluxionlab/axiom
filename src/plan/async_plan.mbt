@@ -230,6 +230,211 @@ fn validate_outboxes(
 }
 
 ///|
+/// Exhaustively validates that an `@ontology.Expr` used inside a timer target action/interaction
+/// never references undeclared `Expr::Param`, `Expr::CallerId`, or bare `Expr::ArgField` without `param_expr`
+/// (`DEF-C33-03`, zero wildcards).
+fn validate_timer_expr_refs(
+  timer_name : String,
+  expr : @ontology.Expr,
+  allowed_params : Map[String, Bool],
+  allow_arg_field : Bool,
+) -> Unit raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::Param(p) =>
+      if !allowed_params.contains(p) {
+        raise PlanError::InvalidTimerSpec(
+          timer=timer_name,
+          reason="timer target references undeclared parameter '\{p}'",
+        )
+      }
+    @ontology.Expr::CallerId =>
+      raise PlanError::InvalidTimerSpec(
+        timer=timer_name,
+        reason="timer target cannot reference Expr::CallerId (system-driven execution has no caller)",
+      )
+    @ontology.Expr::ArgField(f) =>
+      if !allow_arg_field {
+        raise PlanError::InvalidTimerSpec(
+          timer=timer_name,
+          reason="timer target references Expr::ArgField('\{f}') without a bound param_expr",
+        )
+      }
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      validate_timer_expr_refs(
+        timer_name, row_id_expr, allowed_params, allow_arg_field,
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      validate_timer_expr_refs(
+        timer_name, inner, allowed_params, allow_arg_field,
+      )
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_timer_expr_refs(timer_name, lhs, allowed_params, allow_arg_field)
+      validate_timer_expr_refs(timer_name, rhs, allowed_params, allow_arg_field)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_timer_expr_refs(
+        timer_name, cond, allowed_params, allow_arg_field,
+      )
+      validate_timer_expr_refs(
+        timer_name, then_expr, allowed_params, allow_arg_field,
+      )
+      validate_timer_expr_refs(
+        timer_name, else_expr, allowed_params, allow_arg_field,
+      )
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      validate_timer_expr_refs(
+        timer_name, col_expr, allowed_params, allow_arg_field,
+      )
+      validate_timer_expr_refs(
+        timer_name, fallback, allowed_params, allow_arg_field,
+      )
+    }
+  }
+}
+
+///|
+/// Exhaustively validates all expressions inside a timer target `TransitionStmt` (`DEF-C33-03`, zero wildcards).
+fn validate_timer_stmt_refs(
+  timer_name : String,
+  stmt : @ontology.TransitionStmt,
+  allowed_params : Map[String, Bool],
+  allow_arg_field : Bool,
+) -> Unit raise PlanError {
+  match stmt {
+    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Patch(patches) =>
+      for p in patches {
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            validate_timer_expr_refs(
+              timer_name, expr, allowed_params, allow_arg_field,
+            )
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            validate_timer_expr_refs(
+              timer_name, delta, allowed_params, allow_arg_field,
+            )
+          @ontology.FieldPatchKind::SetState(..) => ()
+        }
+      }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      validate_timer_expr_refs(
+        timer_name, cond, allowed_params, allow_arg_field,
+      )
+      validate_timer_stmt_refs(
+        timer_name, then_branch, allowed_params, allow_arg_field,
+      )
+      validate_timer_stmt_refs(
+        timer_name, else_branch, allowed_params, allow_arg_field,
+      )
+    }
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
+      validate_timer_stmt_refs(
+        timer_name, on_born, allowed_params, allow_arg_field,
+      )
+      validate_timer_stmt_refs(
+        timer_name, on_existing, allowed_params, allow_arg_field,
+      )
+    }
+  }
+}
+
+///|
+/// Shared Fail-Closed validator for BOTH `target_action` and `target_interaction` timer bindings (`DEF-C33-03`):
+/// - Host ownership (`target_ent` + `owner_id`)
+/// - Non-batch single-host PK matching (`MatchByColEq(target_col="id", scalar=ParamScalar(host_id_param))`)
+/// - Exhaustive parameter / `CallerId` / `ArgField` safety across body, extra_filter, param_expr, and order.
+fn validate_timer_bound_action(
+  tm : @ontology.TimerDecl,
+  host_ent : @ontology.EntitySpec,
+  act : @ontology.ActionDecl,
+  allowed_params : Map[String, Bool],
+) -> Unit raise PlanError {
+  if act.target_ent() != tm.host_entity {
+    raise PlanError::TargetOwnershipViolation(
+      decl="timer:\{tm.name}",
+      expected_entity=tm.host_entity,
+      actual_entity=act.target_ent(),
+    )
+  }
+  if act.owner_id() != host_ent.owner_id() {
+    raise PlanError::OwnerMismatch(
+      entity=tm.host_entity,
+      expected_owner_id=host_ent.owner_id(),
+      actual_owner_id=act.owner_id(),
+    )
+  }
+  if act.is_batch() {
+    raise PlanError::InvalidTimerSpec(
+      timer=tm.name,
+      reason="timer target action '\{act.name()}' must not be a batch action",
+    )
+  }
+  match act.match_spec() {
+    @ontology.MatchSpec::MatchBorn(..)
+    | @ontology.MatchSpec::MatchKeyOrBorn(..) =>
+      raise PlanError::InvalidTimerSpec(
+        timer=tm.name,
+        reason="timer target action '\{act.name()}' must target an existing host row, not MatchBorn/MatchKeyOrBorn",
+      )
+    @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
+      if target_col != "id" ||
+        scalar != @ontology.ScalarRef::ParamScalar(tm.host_id_param) {
+        raise PlanError::InvalidTimerSpec(
+          timer=tm.name,
+          reason="timer target action '\{act.name()}' MatchByColEq must match id = ParamScalar('\{tm.host_id_param}')",
+        )
+      }
+      match extra_filter {
+        Some(ef) => validate_timer_expr_refs(tm.name, ef, allowed_params, false)
+        None => ()
+      }
+    }
+    @ontology.MatchSpec::MatchSelf
+    | @ontology.MatchSpec::MatchConst(..)
+    | @ontology.MatchSpec::MatchUpFk(..) =>
+      raise PlanError::InvalidTimerSpec(
+        timer=tm.name,
+        reason="timer target action '\{act.name()}' must use MatchByColEq(target_col=\"id\", scalar=ParamScalar('\{tm.host_id_param}'))",
+      )
+  }
+  match act.param_expr() {
+    Some(pe) => validate_timer_expr_refs(tm.name, pe, allowed_params, false)
+    None => ()
+  }
+  match act.order() {
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+      validate_timer_expr_refs(
+        tm.name,
+        expr,
+        allowed_params,
+        act.param_expr() is Some(_),
+      )
+    Some(@ontology.OrderSpec::ConstOrder(_))
+    | Some(@ontology.OrderSpec::TargetColOrder(..))
+    | Some(@ontology.OrderSpec::CauseColOrder(..))
+    | None => ()
+  }
+  validate_timer_stmt_refs(
+    tm.name,
+    act.body(),
+    allowed_params,
+    act.param_expr() is Some(_),
+  )
+}
+
+///|
 /// Normalized target resolution for a validated `TimerDecl`.
 priv struct ValidatedTimerTarget {
   timer_name : String
@@ -479,52 +684,11 @@ fn validate_timers(
       )
     }
 
-    // Validate target transition / interaction binding
+    // Validate target transition / interaction binding (unified Fail-Closed checks across both paths, DEF-C33-03)
     match tm.target_action {
       Some(act) => {
-        if act.target_ent() != tm.host_entity {
-          raise PlanError::TargetOwnershipViolation(
-            decl="timer:\{tm.name}",
-            expected_entity=tm.host_entity,
-            actual_entity=act.target_ent(),
-          )
-        }
-        if act.owner_id() != host_ent.owner_id() {
-          raise PlanError::OwnerMismatch(
-            entity=tm.host_entity,
-            expected_owner_id=host_ent.owner_id(),
-            actual_owner_id=act.owner_id(),
-          )
-        }
-        if act.is_batch() {
-          raise PlanError::InvalidTimerSpec(
-            timer=tm.name,
-            reason="timer target_action must not be a batch action",
-          )
-        }
-        match act.match_spec() {
-          @ontology.MatchSpec::MatchBorn(..)
-          | @ontology.MatchSpec::MatchKeyOrBorn(..) =>
-            raise PlanError::InvalidTimerSpec(
-              timer=tm.name,
-              reason="timer target_action must target an existing host row, not MatchBorn/MatchKeyOrBorn",
-            )
-          @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, ..) =>
-            if target_col != "id" ||
-              scalar != @ontology.ScalarRef::ParamScalar(tm.host_id_param) {
-              raise PlanError::InvalidTimerSpec(
-                timer=tm.name,
-                reason="timer target_action MatchByColEq must match id = ParamScalar('\{tm.host_id_param}')",
-              )
-            }
-          @ontology.MatchSpec::MatchSelf
-          | @ontology.MatchSpec::MatchConst(..)
-          | @ontology.MatchSpec::MatchUpFk(..) =>
-            raise PlanError::InvalidTimerSpec(
-              timer=tm.name,
-              reason="timer target_action must use MatchByColEq(target_col=\"id\", scalar=ParamScalar(host_id_param))",
-            )
-        }
+        let allowed_params : Map[String, Bool] = Map([(tm.host_id_param, true)])
+        validate_timer_bound_action(tm, host_ent, act, allowed_params)
         let norm_act = normalize_and_validate_decl(
           ctx,
           "timer_act:\{t_idx}:\{tm.name}:\{act.name()}",
@@ -594,47 +758,21 @@ fn validate_timers(
             )
           Some(i_idx) => {
             let idecl = ctx.all_interactions[i_idx]
+            if idecl.caller_policy is Some(_) || idecl.reverify_caller_in_tx {
+              raise PlanError::InvalidTimerSpec(
+                timer=tm.name,
+                reason="target interaction '\{target_inter_name}' must not declare caller_policy or reverify_caller_in_tx",
+              )
+            }
             if idecl.actions.length() == 0 {
               raise PlanError::InvalidTimerSpec(
                 timer=tm.name,
                 reason="target interaction '\{target_inter_name}' has no root actions",
               )
             }
-            let mut matched_tr_name = tm.target_transition_name.length() == 0 ||
-              tm.target_interaction is None
-            for act in idecl.actions {
-              if act.target_ent() != tm.host_entity {
-                raise PlanError::TargetOwnershipViolation(
-                  decl="timer:\{tm.name}",
-                  expected_entity=tm.host_entity,
-                  actual_entity=act.target_ent(),
-                )
-              }
-              if act.owner_id() != host_ent.owner_id() {
-                raise PlanError::OwnerMismatch(
-                  entity=tm.host_entity,
-                  expected_owner_id=host_ent.owner_id(),
-                  actual_owner_id=act.owner_id(),
-                )
-              }
-              if act.is_batch() {
-                raise PlanError::InvalidTimerSpec(
-                  timer=tm.name,
-                  reason="target interaction '\{target_inter_name}' must not use batch actions",
-                )
-              }
-              if act.name() == tm.target_transition_name {
-                matched_tr_name = true
-              }
-            }
-            if !matched_tr_name {
-              raise PlanError::InvalidTimerSpec(
-                timer=tm.name,
-                reason="target interaction '\{target_inter_name}' does not bind transition '\{tm.target_transition_name}'",
-              )
-            }
             // Parameter type matching: host_id_param must exist as Text, no other required params
             let mut found_host_param = false
+            let allowed_params : Map[String, Bool] = Map([])
             for p in idecl.params {
               if p.name == tm.host_id_param {
                 found_host_param = true
@@ -644,17 +782,34 @@ fn validate_timers(
                     reason="host_id_param '\{tm.host_id_param}' on interaction '\{target_inter_name}' must have Text type",
                   )
                 }
+                allowed_params[p.name] = true
               } else if p.required {
                 raise PlanError::InvalidTimerSpec(
                   timer=tm.name,
                   reason="target interaction '\{target_inter_name}' requires unsupported parameter '\{p.name}'",
                 )
+              } else {
+                allowed_params[p.name] = true
               }
             }
             if !found_host_param {
               raise PlanError::InvalidTimerSpec(
                 timer=tm.name,
                 reason="target interaction '\{target_inter_name}' is missing Text parameter '\{tm.host_id_param}'",
+              )
+            }
+            let mut matched_tr_name = tm.target_transition_name.length() == 0 ||
+              tm.target_interaction is None
+            for act in idecl.actions {
+              validate_timer_bound_action(tm, host_ent, act, allowed_params)
+              if act.name() == tm.target_transition_name {
+                matched_tr_name = true
+              }
+            }
+            if !matched_tr_name {
+              raise PlanError::InvalidTimerSpec(
+                timer=tm.name,
+                reason="target interaction '\{target_inter_name}' does not bind transition '\{tm.target_transition_name}'",
               )
             }
             targets.push({

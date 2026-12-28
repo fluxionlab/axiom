@@ -1171,6 +1171,22 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                     ver,
                   )
                   mark_affected_host(host_tag, rid)
+                  match self.entity_map.get(host_tag) {
+                    Some(hspec) =>
+                      for dd in hspec.derived() {
+                        match dd.def() {
+                          @ontology.DerivedDef::GroupAggregate(
+                            source_entity~,
+                            ..
+                          ) =>
+                            if source_entity == entity {
+                              tx_changed_cols[(host_tag, rid, dd.col())] = true
+                            }
+                          _ => ()
+                        }
+                      }
+                    None => ()
+                  }
                   continue
                 }
                 _ => ()
@@ -1338,6 +1354,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                       hrid,
                       hver,
                     )
+                    tx_changed_cols[(d_cr.entity, hrid, d_cr.col)] = true
                     mark_affected_host(d_cr.entity, hrid)
                   }
                   _ => ()
@@ -1350,7 +1367,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         self.run_flat_post_dml_refreshes_in_tx(
           tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
           lookup_host_anchors, lookup_direct_refreshes, lookup_reverse_refreshes,
-          touched_ids_by_ent, updated_max_version_by_ent,
+          touched_ids_by_ent, updated_max_version_by_ent, tx_changed_cols,
         )
       }
       FlatEntityExecPlan::Update(
@@ -1455,6 +1472,22 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                     ver,
                   )
                   mark_upd_affected_host(tag_or_ent, rid)
+                  match self.entity_map.get(tag_or_ent) {
+                    Some(hspec) =>
+                      for dd in hspec.derived() {
+                        match dd.def() {
+                          @ontology.DerivedDef::GroupAggregate(
+                            source_entity~,
+                            ..
+                          ) =>
+                            if source_entity == entity {
+                              tx_changed_cols[(tag_or_ent, rid, dd.col())] = true
+                            }
+                          _ => ()
+                        }
+                      }
+                    None => ()
+                  }
                   continue
                 }
                 _ => ()
@@ -1596,6 +1629,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
                       hrid,
                       hver,
                     )
+                    tx_changed_cols[(d_cr.entity, hrid, d_cr.col)] = true
                     mark_upd_affected_host(d_cr.entity, hrid)
                   }
                   _ => ()
@@ -1608,7 +1642,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
         self.run_flat_post_dml_refreshes_in_tx(
           tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
           lookup_host_anchors, lookup_direct_refreshes, lookup_reverse_refreshes,
-          touched_ids_by_ent, updated_max_version_by_ent,
+          touched_ids_by_ent, updated_max_version_by_ent, tx_changed_cols,
         )
       }
     }
@@ -1740,6 +1774,7 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
   lookup_reverse_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
+  tx_changed_cols : Map[(String, String, String), Bool],
 ) -> Unit raise EngineError {
   if touched_ids.length() > 0 {
     // 1. Target Write Version-Bump Anchor for `Lookup` host birth / pointer switch (D-05.3)
@@ -1815,6 +1850,11 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
+        for tid in touched_ids {
+          for pair in pairs {
+            tx_changed_cols[(gk.0, tid, pair.0)] = true
+          }
+        }
       }
     }
 
@@ -1832,6 +1872,11 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
             @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
           ]) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          for tid in touched_ids {
+            for sc in same_row_scalar_cols {
+              tx_changed_cols[(entity, tid, sc)] = true
+            }
           }
         }
         None => ()
@@ -1895,6 +1940,9 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
                 hrid,
                 hver,
               )
+              for pair in pairs {
+                tx_changed_cols[(gk.0, hrid, pair.0)] = true
+              }
               if !rev_host_seen.contains((gk.0, hrid)) {
                 rev_host_seen[(gk.0, hrid)] = true
                 match affected_host_ids.get(gk.0) {
@@ -1928,6 +1976,11 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
             @driver.SqlValue::Text(encode_pg_text_array(hids)),
           ]) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          for hid in hids {
+            for sc in cols {
+              tx_changed_cols[(hent, hid, sc)] = true
+            }
           }
         }
         None => ()
@@ -2632,21 +2685,32 @@ fn prepare_flat_update_plan(
       }
     }
   }
-  // If a multi-branch flat update writes a `DirectDueCol` timer's `due_at_col` in SOME
-  // but not all branches, fall back to Mode D so exact per-row old/new diff is preserved.
+  // If a multi-branch flat update writes ANY timer schedule trigger column (`due_at_col`,
+  // `source_ts_col`, or `timezone_col`) across ALL 3 `TimerSchedule` modes in SOME but not all
+  // branches, fall back to Mode D so per-row exact diffs never spuriously bump `_timer_gen` (`DEF-C33-02`).
   if branches.length() > 1 {
     match engine.timers_by_ent.get(entity) {
       Some(tms) =>
         for tm in tms {
-          match tm.schedule {
-            @ontology.TimerSchedule::DirectDueCol => {
-              let cnt = written_col_counts.get(tm.due_at_col).unwrap_or(0)
-              if cnt > 0 && cnt < branches.length() {
-                return None
+          let watch_cols : Array[String] = match tm.schedule {
+            @ontology.TimerSchedule::DirectDueCol => [tm.due_at_col]
+            @ontology.TimerSchedule::DelayFromSource(source_ts_col~, ..) =>
+              [source_ts_col]
+            @ontology.TimerSchedule::CalendarDayCutover(
+              source_ts_col~,
+              timezone_col~,
+              ..
+            ) =>
+              match timezone_col {
+                Some(tzc) => [source_ts_col, tzc]
+                None => [source_ts_col]
               }
+          }
+          for wc in watch_cols {
+            let cnt = written_col_counts.get(wc).unwrap_or(0)
+            if cnt > 0 && cnt < branches.length() {
+              return None
             }
-            @ontology.TimerSchedule::DelayFromSource(..)
-            | @ontology.TimerSchedule::CalendarDayCutover(..) => ()
           }
         }
       None => ()
